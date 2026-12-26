@@ -32,7 +32,7 @@ export const REPAIR_ID = 'repair';
  * `does` is the invoice's two short lines, and `about` the back of the card. `built` is whether the part works on the street yet: the
  * offer only draws from those, so nothing is sold that does nothing. **Prices are a first guess.**
  * `spot` is a place on the taxi with room for one part (Tyler, 2026-12-25: "One at a time" on the back of the
- * roof; the trunk works the same way, for the magnet and the ejector seat). Buying one takes off whichever was there, with nothing back for it, and `short` is what the
+ * roof; the trunk works the same way, for the magnet and the ejector seat, and a taxi wears one hat). Buying one takes off whichever was there, with nothing back for it, and `short` is what the
  * invoice calls that. A part that was replaced is for sale again.
  */
 export const PARTS = Object.freeze([
@@ -54,8 +54,12 @@ export const PARTS = Object.freeze([
     about: 'When a cop gets close it squawks, and stuns them for a few seconds.', built: true },
   { id: 'disco', name: 'Disco ball', kind: 'fun', cost: 60, does: ['Sidewalks', 'start dancing'], spot: 'roof', short: 'disco',
     about: 'People on the sidewalk stop and dance as you drive by.', built: true },
-  { id: 'sombrero', name: 'Sombrero', kind: 'fun', cost: 60, does: ['A very', 'big hat'],
+  { id: 'sombrero', name: 'Sombrero', kind: 'fun', cost: 60, does: ['A very', 'big hat'], spot: 'hat', short: 'sombrero',
     about: "It doesn't do anything. It's a very big hat.", built: true },
+  { id: 'beanie', name: 'Snow beanie', kind: 'fun', cost: 60, does: ['A cozy', 'woolly hat'], spot: 'hat', short: 'beanie',
+    about: "It doesn't do anything. But look how cozy.", built: true },
+  { id: 'cowboy', name: 'Cowboy hat', kind: 'fun', cost: 60, does: ['Yee-haw,', 'partner'], spot: 'hat', short: 'cowboy hat',
+    about: "It doesn't do anything. You'll say howdy anyway.", built: true },
 ].map((p) => Object.freeze(p)));
 /** What fitting `id` to a taxi with `parts` would take off it: another part's id, or null. */
 export function replaces(parts, id) {
@@ -88,6 +92,17 @@ export const partPrice = (id) => (dollarStore() ? 1 : partOf(id).cost);
 export const REROLL_STEP = 20;
 export const rerollPrice = (rolls) => (dollarStore() ? 1 : REROLL_STEP * (rolls + 1));
 
+const isHat = (id) => partOf(id)?.spot === 'hat';
+/**
+ * `pool` with one hat left in it, any of them. The hats do nothing, and there are three of them to four other fun
+ * parts: a ticket each made 43% of the fun cards a hat, and one between them is 20%, as it was with the sombrero alone.
+ */
+function oneHat(rng, pool, id = (p) => p) {
+  const hats = pool.filter((p) => isHat(id(p)));
+  if (hats.length < 2) return pool;
+  const keep = hats[rng.int(0, hats.length - 1)];
+  return pool.filter((p) => p === keep || !hats.includes(p));
+}
 /**
  * The parts to sell a taxi that has `parts`, useful ones first. `last` is what the dice were rolled to
  * be rid of: it comes back only where there is nothing else left to show.
@@ -96,15 +111,18 @@ export function drawOffer(rng, parts, last = []) {
   return Object.entries(OFFER).flatMap(([kind, count]) => {
     const pool = PARTS.filter((p) => p.built && p.kind === kind && !parts[p.id]).map((p) => p.id);
     const picked = [];
-    for (const from of [pool.filter((id) => !last.includes(id)), pool.filter((id) => last.includes(id))]) {
+    for (const some of [pool.filter((id) => !last.includes(id)), pool.filter((id) => last.includes(id))]) {
+      const from = oneHat(rng, picked.some(isHat) ? some.filter((id) => !isHat(id)) : some);
       while (from.length && picked.length < count) picked.push(from.splice(rng.int(0, from.length - 1), 1)[0]);
     }
     return picked;
   });
 }
+/** What is left to deal beside the cards in `not`: a second hat never is. */
+const undealt = (parts, not) => PARTS.filter((p) => p.built && !parts[p.id] && !not.includes(p.id) && !(isHat(p.id) && not.some(isHat)));
 /** `count` of the parts for sale to a taxi that has `parts`, none of them in `not`. */
 export function drawParts(rng, parts, count, not = []) {
-  const pool = PARTS.filter((p) => p.built && !parts[p.id] && !not.includes(p.id));
+  const pool = oneHat(rng, undealt(parts, not), (p) => p.id);
   const take = (from) => pool.splice(pool.indexOf(from[rng.int(0, from.length - 1)]), 1)[0].id;
   const ids = [];
   let spare = 0;
@@ -117,6 +135,8 @@ export function drawParts(rng, parts, count, not = []) {
   while (spare-- > 0 && pool.length) ids.push(take(pool));
   return ids;
 }
+/** Whether a pack could hold anything beside the cards dealt. */
+export const canOpen = (parts, ids) => undealt(parts, ids).length > 0;
 /** Whether a roll could show anything that is not on the invoice already. */
 export const canReroll = (parts, ids) => PARTS.some((p) => p.built && !parts[p.id] && !ids.includes(p.id));
 
@@ -168,7 +188,7 @@ export function createTaxiParts(store, { pack = true } = {}) {
   let offer = null;
   const showing = () => {
     const ids = offer.ids.filter((id) => !parts[id]);
-    return { ids, reroll: canReroll(parts, offer.ids) && !(pack && offer.rolls) ? rerollPrice(offer.rolls) : null };
+    return { ids, reroll: (pack ? !offer.rolls && canOpen(parts, offer.ids) : canReroll(parts, offer.ids)) ? rerollPrice(offer.rolls) : null };
   };
   return {
     parts: () => ({ ...parts }),

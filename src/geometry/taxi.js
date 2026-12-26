@@ -19,7 +19,7 @@ import { trimParts, bullBarGeometry, motorGeometry, dressWheelGeometry, createCh
 import { SIDE_PIPE, STREET_DOOR_X, streetParts, STREET_LAMPS } from './streettaxi.js';
 import {
   GOOSE, ROOF_BACK, ROOF_FRONT, DISCO, DISCO_R, BY_SEAT, gooseBodyGeometry, gooseNeckGeometry, gooseHeadGeometry,
-  gooseJawGeometry, discoPostGeometry, discoBallGeometry, sombreroGeometry,
+  gooseJawGeometry, discoPostGeometry, discoBallGeometry, HATS,
 } from './rooftoys.js';
 import { mirrorBallMaterial } from './mirrorball.js';
 import { SEAT, SEAT_COIL, seatBaseGeometry, seatGeometry, seatSpringGeometry, seatSqueeze } from './ejectorseat.js';
@@ -559,7 +559,7 @@ export function createTaxiMesh() {
     addGhostOutline(light, { rim: 0.08 });
   }
 
-  const fitted = { bar: 0, engine: 0, tyres: 0, cham: 0, glove: 0, magnet: 0, eject: 0, goose: 0, disco: 0, sombrero: 0 };
+  const fitted = { bar: 0, engine: 0, tyres: 0, cham: 0, glove: 0, magnet: 0, eject: 0, goose: 0, disco: 0, sombrero: 0, beanie: 0, cowboy: 0 };
   const damage = buildDamage(group, lightPods, bumpers, shell.material, mirrors, fitted);
   const door = buildDoors(group, shell.material);
   const upgrades = buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted, stockRears, sign, hat, doors: door.panels });
@@ -626,7 +626,7 @@ export function createTaxiMesh() {
   return {
     group,
     damage,
-    /** Bolt on what the garage sold: `{ bar, engine, tyres, cham, glove, magnet, eject, goose, disco, sombrero }`, a level each (game/upgrades.js). */
+    /** Bolt on what the garage sold: `{ bar, engine, tyres, cham, glove, magnet, eject, goose, disco, sombrero, beanie, cowboy }`, a level each (game/upgrades.js). */
     setParts: upgrades.set,
     /** A part's own Object3D by its id, for the garage's bolt-on animation; null for one with no mesh. */
     partMesh: upgrades.partMesh,
@@ -759,7 +759,8 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     seatFrame.position.set(-Math.sin(lean) * h * 0.6, h, Math.sin(sway) * h * 0.6);
     seatFrame.rotation.set(sway, 0, lean);
     // Hung on the headrest, or on the head of whoever is sitting there.
-    if (sombrero.parent === seatFrame) sombrero.position.set(-0.3 + 0.32 * head, SEAT.top - 0.12 + 0.6 * head, 0);
+    const worn = hatOn();
+    if (worn?.parent === seatFrame) worn.position.set(-0.3 + 0.32 * head, SEAT.top - 0.12 + 0.6 * head, 0);
     if (!seatCoil.geometry.userData.flex) return;
     const [a, b, c, d] = seatBend;
     a.set(0, SEAT_COIL.from, 0);
@@ -836,7 +837,9 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
   discoBall.position.y = DISCO.up;
   // The one part that is not on the shell's paint: a tile is a mirror, and shows the street (or the garage).
   discoBall.material = mirrorBallMaterial();
-  const sombrero = mesh('taxi-part-sombrero');
+  // The shop's hats, a mesh each and one on at a time (`spot` in game/upgrades.js).
+  const hats = Object.fromEntries(Object.keys(HATS).map((id) => [id, mesh(`taxi-part-${id}`)]));
+  const hatOn = () => { for (const id in hats) if (fitted[id]) return hats[id]; return null; };
   const poseGoose = ({ yaw = 0, pitch = 1.25, neck = GOOSE.rest, jaw = 0, level = 1, head = 1 } = {}) => {
     goose.rotation.y = yaw;
     gooseHead.position.set(Math.cos(pitch) * neck, Math.sin(pitch) * neck, 0);
@@ -864,19 +867,20 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     goose.position.x = fitted.eject ? BY_SEAT.goose : ROOF_BACK;
     discoRig.position.x = fitted.eject ? BY_SEAT.disco : DISCO.x;
     discoRig.rotation.z = fitted.eject ? BY_SEAT.tilt : DISCO.tilt;
-    const santa = Boolean(hat) && !(back || fitted.disco || fitted.sombrero);
+    const worn = hatOn();
+    const santa = Boolean(hat) && !(back || fitted.disco || worn);
     if (hat) hat.anchor.visible = santa;
-    // The sign makes way for what stands up straight behind it, the Santa hat included. Under a sombrero it
+    // The sign makes way for what stands up straight behind it, the Santa hat included. Under a shop hat it
     // has to be home: that is the only place the crown is tall enough to hold it.
     if (sign) sign.anchor.position.x = back ? ROOF_FRONT : santa ? SIGN_BY_HAT : SIGN_HOME;
-    if (!fitted.sombrero) return;
+    if (!worn) return;
     // On top of whatever is up there, or on whoever is in the ejector seat: a hat goes on a head.
     const wearer = fitted.goose ? gooseHead : fitted.disco ? discoRig : fitted.eject ? seatFrame : group;
-    if (sombrero.parent !== wearer) wearer.add(sombrero);
-    if (fitted.goose) sombrero.position.set(-0.02, GOOSE.head * 0.65, 0);
-    else if (fitted.disco) sombrero.position.set(0, DISCO.up + DISCO_R - 0.42, 0);
-    else if (!fitted.eject) sombrero.position.set((ROOF_FRONT + ROOF_BACK) / 2, ROOF_Y + 0.02, 0);
-    sombrero.scale.setScalar(fitted.goose ? 0.5 : fitted.eject ? 0.68 : 1);
+    if (worn.parent !== wearer) wearer.add(worn);
+    if (fitted.goose) worn.position.set(-0.02, GOOSE.head * 0.65, 0);
+    else if (fitted.disco) worn.position.set(0, DISCO.up + DISCO_R - 0.42, 0);
+    else if (!fitted.eject) worn.position.set((ROOF_FRONT + ROOF_BACK) / 2, ROOF_Y + 0.02, 0);
+    worn.scale.setScalar(fitted.goose ? 0.5 : fitted.eject ? 0.68 : 1);
     if (fitted.eject) placeSeat();
   };
   const wheels = wheelAnchors(CAR_LEN, CAR_W).map((a) => {
@@ -977,8 +981,10 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
       }
       setShown(discoPost, fitted.disco > 0);
       setShown(discoBall, fitted.disco > 0);
-      if (fitted.sombrero) wear(sombrero, get('sombrero', sombreroGeometry));
-      setShown(sombrero, fitted.sombrero > 0);
+      for (const id in hats) {
+        if (fitted[id]) wear(hats[id], get(id, HATS[id]));
+        setShown(hats[id], fitted[id] > 0);
+      }
       dressRoof();
     },
     updatePaint: (yaw) => paint.update(yaw),
@@ -1000,7 +1006,7 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     poseGoose,
     spinDisco(angle) { discoBall.rotation.y = angle; },
     setCoat: (n) => paint.setCoat(n),
-    partMesh: (id) => ({ bar, engine: motor, glove, magnet, eject: seatRig, goose, disco: discoRig, sombrero })[id] ?? null,
+    partMesh: (id) => ({ bar, engine: motor, glove, magnet, eject: seatRig, goose, disco: discoRig, ...hats })[id] ?? null,
   };
 }
 /** The old box body's nose, for the glove's plate: flat, and square at the top. */

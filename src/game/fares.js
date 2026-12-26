@@ -2492,7 +2492,8 @@ export function createFareSystem(rng, scene, {
     // The race keeps the kerb at RACE_WAITING on its own short gap, rather than on the pressure
     // curve, which was built to ration riders for a board where every one let go was a strike —
     // and ahead of the hand-off beats, which time a lone next rider and have no say over a kerb of three.
-    if (race() && state.delivered >= 1) {
+    // Not before the first drop-off, which is a new player's lesson — unless the shift is already on.
+    if (race() && (state.delivered >= 1 || waves()?.begun())) {
       // Survival sizes the kerb and the gap by wave, and holds the board for a cleared wave's
       // breather — see game/waves.js.
       const wave = waves();
