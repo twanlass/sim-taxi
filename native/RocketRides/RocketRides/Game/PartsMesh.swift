@@ -9,7 +9,7 @@ import simd
 // glove's coil, the seat's and the goose's neck are bent to a curve every frame, so the kit holds them
 // straight, and `patches` hands the renderer the bent ones. The web's two arcs hold eight bolts each in one
 // geometry and draw one of them; the kit holds a node a bolt. A hat goes on a head, and a node here
-// cannot change parents, so the sombrero is four: on the roof, on the goose, on the ball and on the ejector seat.
+// cannot change parents, so each of the shop's hats is four: on the roof, on the goose, on the ball and on the ejector seat.
 
 private func f3(_ v: V3) -> SIMD3<Float> { SIMD3(Float(v.x), Float(v.y), Float(v.z)) }
 private func fq(_ q: Q4) -> simd_quatf { simd_quatf(ix: Float(q.x), iy: Float(q.y), iz: Float(q.z), r: Float(q.w)) }
@@ -21,11 +21,11 @@ final class PartsMesh {
     private let seat: (base: KitNode, spring: KitNode, seat: KitNode, frame: KitNode)?
     private let goose: (bird: KitNode, meshes: [KitNode], head: KitNode, jaw: KitNode)?
     private let disco: (post: KitNode, ball: KitNode, rig: KitNode)?
-    private let hats: (roof: KitNode, goose: KitNode, disco: KitNode, seat: KitNode)?
+    private let hats: [(id: String, roof: KitNode, goose: KitNode, disco: KitNode, seat: KitNode)]
     private let beam: [KitNode]
     private(set) var missing: [String] = []
 
-    /// Before anything walks the taxi (`TaxiMesh`): it adds three nodes to it.
+    /// Before anything walks the taxi (`TaxiMesh`): it adds each hat's other places to it.
     init(kit: Kit, taxi: KitNode, rig: PartsRig) {
         self.rig = rig
         var lost: [String] = []
@@ -52,12 +52,20 @@ final class PartsMesh {
             goose = (g, [b, n, h, j], over(h), j)
         } else { goose = nil }
         if let p = node("taxi-part-disco"), let b = node("taxi-part-disco-ball") { disco = (p, b, over(b)) } else { disco = nil }
-        if let hat = node("taxi-part-sombrero"), let goose, let disco, let seat {
-            hats = (hat, kit.clone(hat, under: goose.head), kit.clone(hat, under: over(disco.ball)), kit.clone(hat, under: seat.frame))
-            hats!.roof.position = f3(V3((ROOF_FRONT + ROOF_BACK) / 2, TAXI_ROOF_Y + 0.02, 0))
-            hats!.goose.position = f3(V3(-0.02, GOOSE.head * 0.65, 0))
-            hats!.disco.position = f3(V3(0, DISCO.up + DISCO_R - 0.42, 0))
-        } else { hats = nil }
+        var worn: [(id: String, roof: KitNode, goose: KitNode, disco: KitNode, seat: KitNode)] = []
+        if let goose, let disco, let seat {
+            for id in HAT_IDS {
+                let name = "taxi-part-\(id)"
+                // One grafted into the kit by itself (tools/kitgraft.mjs) is not on the taxi yet.
+                guard let hat = kit.node(name, under: taxi) ?? kit.node(name).map({ kit.clone($0, under: taxi) }) else { lost.append(name); continue }
+                let set = (id: id, roof: hat, goose: kit.clone(hat, under: goose.head), disco: kit.clone(hat, under: over(disco.ball)), seat: kit.clone(hat, under: seat.frame))
+                set.roof.position = f3(V3((ROOF_FRONT + ROOF_BACK) / 2, TAXI_ROOF_Y + 0.02, 0))
+                set.goose.position = f3(V3(-0.02, GOOSE.head * 0.65, 0))
+                set.disco.position = f3(V3(0, DISCO.up + DISCO_R - 0.42, 0))
+                worn.append(set)
+            }
+        }
+        hats = worn
         missing = lost
     }
 
@@ -69,7 +77,7 @@ final class PartsMesh {
 
     /// `dressRoof`: whether the holiday hat gives way, and where the sign stands for what is behind it
     /// (nil: its own place).
-    var hidesHoliday: Bool { rig.has("goose") || rig.has("disco") || rig.has("sombrero") }
+    var hidesHoliday: Bool { rig.has("goose") || rig.has("disco") || HAT_IDS.contains { rig.has($0) } }
     var signX: Float? { rig.has("goose") || (rig.has("disco") && rig.has("eject")) ? Float(ROOF_FRONT) : nil }
 
     /// Every frame, off the rig: `zap` and `far` are the magnet's two arcs, `sun` (the way to it) and `dark` the ball's light.
@@ -118,8 +126,8 @@ final class PartsMesh {
         }
         self.dark = dark
         self.sun = sun
-        if let h = hats {
-            let on = rig.has("sombrero"), bird = rig.has("goose"), ball = rig.has("disco") && !bird, chair = rig.has("eject") && !bird && !ball
+        for h in hats {
+            let on = rig.has(h.id), bird = rig.has("goose"), ball = rig.has("disco") && !bird, chair = rig.has("eject") && !bird && !ball
             show(h.goose, on && bird, 0.5)
             show(h.disco, on && ball)
             show(h.seat, on && chair, 0.68)

@@ -1630,10 +1630,11 @@ puts back the dark blurred well and the NES B and A discs.
   met within 37° of straight along it is slid along; a harder one ends the drift unpaid.
   - **Which thumb lands first does not matter.** A brake up to 0.45s ahead of the stick (`DRIFT_LEAD`)
     is the same move, and the speed it had cost is given back.
-  - **Gas pays.** Held past 0.2s (`DRIFT_HOLD_MIN`, the 🎛 panel's *Drift hold*) and then back on the
+  - **Gas pays.** Held past 0.12s (`DRIFT_HOLD_MIN`, the 🎛 panel's *Drift hold*) and then back on the
     gas it kicks, once the nose has come round 30° (`DRIFT_HOLD_KICK_DEG`), counted from the start of
     the corner rather than from the brake (`cornerSwept`).
-  - **A tap is a brake.** Let go inside 0.2s, the slide ends at once, the gas after it pays nothing,
+  - **A tap is a brake.** Let go inside 0.12s (0.2s until Tyler, 2026-12-26: "activating a drift
+    boost is a little harder now"), the slide ends at once, the gas after it pays nothing,
     and the car then brakes for as long as the tap was down (`tapDebt`): until it is let go there is no
     telling it from a drift. Tyler, 2026-12-21: "a short brake tap and then gas to not be a boost
     (make it easy to corner and control speed)".
@@ -1684,7 +1685,9 @@ puts back the dark blurred well and the NES B and A discs.
   end post or railing, which a street corner does not have, and a wall ends a drift unpaid: a drift
   that had swung far enough and was ended by a wall within the last 12 units counts as still sliding
   (`wallSlideAt`; Tyler, after the first fix: "Even when drifting over a bridge I get the boost flames
-  just no air"). One launch per crossing; slower than cruise or on a slant it drives over the hump.
+  just no air"). A kick flies on whichever pedal it was let go onto, the gas or Loco: until 2026-12-26
+  the launch asked for Loco, so a kick on the plain gas crossed the crest flat (Tyler: "much harder to
+  hit a max air off a bridge"). The flat hop, with no kick, is still Loco's. One launch per crossing; slower than cruise or on a slant it drives over the hump.
   Tyler, 2026-12-01: "make ... big air work". `?freeair=classic` drives over the arches flat (and
   takes Mega Air below with it).
 - **The drawbridge: a wall, or Mega Air.** Off the lanes the taxi is deaf to the closures, so the
@@ -1701,7 +1704,7 @@ puts back the dark blurred well and the NES B and A discs.
   is a hop with no flip, no slow-mo and no combo step, and one short of the far arm goes on through
   it the way the flat smash does. With them flat (the arms coming down before the lift,
   the end of the lowering, the arms going back up) it smashes through both arms and drives straight
-  across. Past 45°, off the gas or too slow, the arms are the wall. Tyler, 2026-12-01: "do the draw
+  across. "On the gas" is Loco, or either pedal with a drift kick in hand. Past 45°, off the gas or too slow, the arms are the wall. Tyler, 2026-12-01: "do the draw
   bridge"; 2026-12-03: "when the drawbridge is at like not its full tilt ... I should be able to smash
   through the barricade and make the jump". It first gave only where the rails' gate does, rising
   through 8°–45°, a couple of seconds of the cycle; `?bridgesmash=classic` keeps that.
@@ -5318,20 +5321,25 @@ run. There are no levels.
 | Roof goose `goose` | fun | honks, and its squawk stuns whoever chases you | $90 |
 | Disco ball `disco` | fun | the sidewalks dance | $60 |
 | Sombrero `sombrero` | fun | a very big hat | $60 |
+| Snow beanie `beanie` | fun | a woolly hat with a pom-pom | $60 |
+| Cowboy hat `cowboy` | fun | a brown hat with a sheriff's star | $60 |
 | The pack | one a break | two more parts in the deck | $20 |
 
 The stock and the draw are `game/upgrades.js`, with the reasons for each effect's shape. What matters:
 
-- **Only a `built` part is ever offered**, so nothing is sold that does nothing. All ten are built.
+- **Only a `built` part is ever offered**, so nothing is sold that does nothing. All twelve are built. (The hats do nothing on purpose.)
 - **One offer stands for a whole break** (a shift in Arcade, a day in Story). Driving out and back in
   shows the same parts, less what was bought, so the only way to new ones is the pack, once.
+- **The hats share one ticket in the draw**, and a deck never holds two. They do nothing, so with a ticket each 43% of
+  the fun cards were a hat (three in seven); sharing, it is one in five.
 - **Short of one kind, the other fills in**, and with nothing new left to put in it there is no pack.
 - **The classic menus still roll dice** (`createTaxiParts(store, { pack: false })`): two useful parts and two fun,
   and $20, then $20 more each time, swaps them for four others.
 - **The back of the roof holds one part** (Tyler, 2026-12-25): the goose or the disco ball (`spot` in the
   stock). **So does the trunk:** the rider magnet or the ejector seat, which are bolted to the same lid.
+  **And a taxi wears one hat:** the sombrero, the snow beanie or the cowboy hat.
   Buying one takes off whichever is there, with no refund, and that one can be offered again. The card says so
-  in red first ("Replaces goose"), and trying one on lifts the old one off until the next card. `?parts=all` puts the goose and the magnet there; of a list, the last named wins.
+  in red first ("Replaces goose"), and trying one on lifts the old one off until the next card. `?parts=all` puts the goose, the magnet and the sombrero on; of a list, the last named wins.
 - **The ram bar is double the HP** (Tyler, 2026-12-26), kept as half the damage of every hit so there is
   still one 0 to 100 scale. Nothing ever wrecked a fresh taxi in one hit; what wrecks it now is the fifth
   flat-out head-on rather than the third, or any hit it can no longer pay for. It used to halve small
@@ -5556,11 +5564,13 @@ beams are drawn through the air: Tyler ruled out god rays.
 (`slip` in `game/patrol.js`), and comes in a new set of colours each shift (`COATS`,
 `geometry/taxiparts.js`).
 
-**The sombrero** (`sombrero`) is a hat, and goes on top of whatever is up there: the goose's
+**The hats** (`sombrero`, `beanie`, `cowboy`; `HATS` in `geometry/rooftoys.js`) do nothing, and all cost the same, since
+nothing else sets them apart. One is worn at a time. It goes on top of whatever is up there: the goose's
 head, the ball, the ejector seat's headrest (or the head of whoever is in it), or the bare roof
 (`dressRoof`, `geometry/taxi.js`). The goose slides the taxi sign
 forward to make room; the ball leans back out of its way, or slides it too when the ejector seat has it upright. Any of the roof's parts takes the holidays'
-Santa hat off, and the sign it had pushed forward goes home: a sombrero's crown only hides it there.
+Santa hat off, and the sign it had pushed forward goes home: a crown only hides it there. So a new hat's crown has to be big enough for
+the sign and for the mirror ball, which the probe checks for the sign.
 
 ## Repairs at the depot
 

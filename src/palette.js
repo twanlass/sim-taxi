@@ -749,6 +749,12 @@ export const PALETTE = {
   sombreroStraw: '#E2B45C',
   sombreroRed: '#D2382B',
   sombreroGreen: '#2F9E5B',
+  // The other two hats. Neither may go near the taxi's yellow or the sombrero's straw, or it reads as roof.
+  beanieKnit: '#2C6FC4',
+  beanieWool: '#F6F1E6',
+  beanieRed: '#D8402F',
+  cowboyFelt: '#8B5230',
+  cowboyBand: '#33211A',
   partGold: '#E0A93A',
   partFog: '#FFE9A8',
   partTail: '#B3231C',
