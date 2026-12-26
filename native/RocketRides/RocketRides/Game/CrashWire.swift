@@ -538,6 +538,7 @@ final class CrashWire {
         }
         collisions.update(dt)
         taxiDamage.update(dt)
+        game.parts?.loss?.update(dt)
         carDamage.update(dt)
         for shell in shells + crushShells where !(shell.guest is GuestWreck) {
             traffic.writeWreckShell(shell.car, shell.node.visible ? shell.node.matrix : zeroMatrix, keep: shell.node.tint.x,

@@ -313,6 +313,8 @@ export function createEjector({ taxi, group, frame = group, fitted = () => false
       person.rest();
       rider = { person, home: home.clone(), from, at: from.clone(), yaw: 0, t: 0, sat: false };
     },
+    /** Whether anybody is in it or on their way, or it is still up on its spring from the last one. */
+    busy: () => rider !== null || since < POP_DOWN,
     holding: (person) => rider !== null && rider.person === person,
     /** They are simply off it: a wreck, a cleared board, a rider who gave up. */
     release(person) {

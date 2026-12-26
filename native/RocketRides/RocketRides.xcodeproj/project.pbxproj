@@ -31,6 +31,7 @@
 		94F012BA137862E594AA4E8D /* RiderFall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04CDD077DD790640B8427839 /* RiderFall.swift */; };
 		96490C25303B01E3D9B3B41A /* StreetParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BA3951C743E023B6CDC0900 /* StreetParts.swift */; };
 		82B9CBE4778EF1A453521795 /* PartsRig.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF4BA10962367D2CAF81C288 /* PartsRig.swift */; };
+		82B9CBE4778EF1A4535217A5 /* PartLoss.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF4BA10962367D2CAF81C298 /* PartLoss.swift */; };
 		C3C04DEA6C4EC5CC1EB6F902 /* Upgrades.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF4CF7FCE04B9DE9E578C4AE /* Upgrades.swift */; };
 		A40DA8FCD67E5B1AFA7BD7BF /* Tumble.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDE569C7F01FCACF68D80981 /* Tumble.swift */; };
 		F61BF1F1D4ACB2A2FDDD6D0F /* PartSprings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45CB0B3F950F3829225FF04B /* PartSprings.swift */; };
@@ -632,6 +633,7 @@
 		1139AF6697B185501FA97881 /* RiderFall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04CDD077DD790640B8427839 /* RiderFall.swift */; };
 		4CA13FC38ADFDEF971BFB246 /* StreetParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BA3951C743E023B6CDC0900 /* StreetParts.swift */; };
 		3DD3063A0C8CEE92C8298E23 /* PartsRig.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF4BA10962367D2CAF81C288 /* PartsRig.swift */; };
+		3DD3063A0C8CEE92C8298E33 /* PartLoss.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF4BA10962367D2CAF81C298 /* PartLoss.swift */; };
 		0C2E813DADA971E33506A0B2 /* Upgrades.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF4CF7FCE04B9DE9E578C4AE /* Upgrades.swift */; };
 		A6B028BBA4C918D445287787 /* Tumble.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDE569C7F01FCACF68D80981 /* Tumble.swift */; };
 		29BC3395523BF9486A31F99B /* PartSprings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45CB0B3F950F3829225FF04B /* PartSprings.swift */; };
@@ -763,6 +765,7 @@
 		04CDD077DD790640B8427839 /* RiderFall.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RiderFall.swift; sourceTree = "<group>"; };
 		3BA3951C743E023B6CDC0900 /* StreetParts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreetParts.swift; sourceTree = "<group>"; };
 		CF4BA10962367D2CAF81C288 /* PartsRig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PartsRig.swift; sourceTree = "<group>"; };
+		CF4BA10962367D2CAF81C298 /* PartLoss.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PartLoss.swift; sourceTree = "<group>"; };
 		CF4CF7FCE04B9DE9E578C4AE /* Upgrades.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Upgrades.swift; sourceTree = "<group>"; };
 		FDE569C7F01FCACF68D80981 /* Tumble.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tumble.swift; sourceTree = "<group>"; };
 		45CB0B3F950F3829225FF04B /* PartSprings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PartSprings.swift; sourceTree = "<group>"; };
@@ -1119,6 +1122,7 @@
 				04CDD077DD790640B8427839 /* RiderFall.swift */,
 				3BA3951C743E023B6CDC0900 /* StreetParts.swift */,
 				CF4BA10962367D2CAF81C288 /* PartsRig.swift */,
+				CF4BA10962367D2CAF81C298 /* PartLoss.swift */,
 				CF4CF7FCE04B9DE9E578C4AE /* Upgrades.swift */,
 				FDE569C7F01FCACF68D80981 /* Tumble.swift */,
 				45CB0B3F950F3829225FF04B /* PartSprings.swift */,
@@ -1744,6 +1748,7 @@
 				94F012BA137862E594AA4E8D /* RiderFall.swift in Sources */,
 				96490C25303B01E3D9B3B41A /* StreetParts.swift in Sources */,
 				82B9CBE4778EF1A453521795 /* PartsRig.swift in Sources */,
+				82B9CBE4778EF1A4535217A5 /* PartLoss.swift in Sources */,
 				C3C04DEA6C4EC5CC1EB6F902 /* Upgrades.swift in Sources */,
 				A40DA8FCD67E5B1AFA7BD7BF /* Tumble.swift in Sources */,
 				F61BF1F1D4ACB2A2FDDD6D0F /* PartSprings.swift in Sources */,
@@ -2048,6 +2053,7 @@
 				1139AF6697B185501FA97881 /* RiderFall.swift in Sources */,
 				4CA13FC38ADFDEF971BFB246 /* StreetParts.swift in Sources */,
 				3DD3063A0C8CEE92C8298E23 /* PartsRig.swift in Sources */,
+				3DD3063A0C8CEE92C8298E33 /* PartLoss.swift in Sources */,
 				0C2E813DADA971E33506A0B2 /* Upgrades.swift in Sources */,
 				A6B028BBA4C918D445287787 /* Tumble.swift in Sources */,
 				29BC3395523BF9486A31F99B /* PartSprings.swift in Sources */,

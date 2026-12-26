@@ -1950,7 +1950,8 @@ play zoom on its own. Each adds a distinct ingredient rather than turning the la
    free end on the road throwing sparks while the car moves — at the corner that has taken the most
    hits, nose or tail, so the sparks come off where the damage is. The lid is a
    damped spring on its hinge, kicked by the road, by the car's own acceleration and by every hit;
-   it slams against the body and bounces back up. A first cut that wobbled it ±0.2 rad on a sine
+   it slams against the body and bounces back up. The shop's parts ride on the lids and one on the
+   trunk can be [torn off](gameplay.md#what-damage-does-to-the-parts). A first cut that wobbled it ±0.2 rad on a sine
    read as a lid that was simply open.
 3. **≤ 60%**: smoke off the bonnet walking from steam (`damageSmokeLight`) to black
    (`damageSmokeDark`) and getting faster, and the car sitting low on its damaged side and rattling
