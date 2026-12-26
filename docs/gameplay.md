@@ -3189,10 +3189,10 @@ with no clocks the kerb choice is mostly "the nearest one", and the skill is all
 **A shift missed by a few feet plays in slow motion** (game/nearmiss.js; Tyler, 2026-12-26: "a slow mo
 fail screen that shows you just coming up short"). When the rider aboard at the buzzer was the one that
 would have made the quota, and the taxi was within `NEAR_GAP` (36 units, under two blocks) of dropping
-them, their ring stays up and the world drops to 0.12 of its speed, easing back over 2.6 s
+them, their ring stays up (and nothing else of theirs, nor the shift bar) and the world drops to 0.12 of its speed, easing back over 2.6 s
 (`nearMissScale`). The camera frames the taxi and the ring together on wall time, the taxi brakes by itself and
-always stops outside the ring's reach (`rollShort`), and "So close!" lands bottom centre over how
-far it was, at 4 feet to a unit. At 2.9 s the iris closes on the empty ring, and the "Shift Missed!"
+always stops outside the ring's reach (`rollShort`), and once the camera has settled (0.65 s) "So close!" lands
+bottom centre, under the pair whichever way the taxi came (`nearMissShot`), over how far it was, at 4 feet to a unit. At 2.9 s the iris closes on the empty ring, and the "Shift Missed!"
 card adds "The last was 27 ft away." Every other miss (nobody aboard, further off, two short, or a
 rider whose drop-off is still hidden) ends the plain way. `?nearmiss=classic` ends all of them that way.
 
