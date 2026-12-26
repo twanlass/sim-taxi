@@ -162,6 +162,7 @@ import { createRivalMesh, underglowGeometry, createPulse, pulseStep, createRace,
 import { createHydraulics, LIFT_MIN, LIFT_MAX } from '../src/game/hydraulics.js';
 import { scrapePaint } from '../src/garage/scrapes.js';
 import { createGarageRoom, ROOM, ROOM_VIEW } from '../src/geometry/garageroom.js';
+import { onScreen } from '../src/game/garagecards.js';
 import { STORM, STORM_TIME, createStorm, stormAt, whirlAt } from '../src/game/repairstorm.js';
 import { billRows } from '../src/game/garagebill.js';
 import { TAXI_DECK_Y, TAXI_TAILPIPE_BACK, TAXI_SIDE_PIPES, TAXI_REAR_AXLE_BACK, TAXI_TAILPIPE_HEIGHT, TAXI_SCALE as TAXI_SCALE_TOP } from '../src/geometry/taxi.js';
@@ -14263,6 +14264,14 @@ function rideToPickup() {
     check('the garage room: brings no light of its own, which would relink the city', lights === 0);
     check('the garage room: its camera looks in from the front, over the floor, at the back wall and the left one',
       ROOM_VIEW.x > 0 && ROOM_VIEW.y > 0 && ROOM_VIEW.z > 0 && ROOM.back < 0 && ROOM.left < 0);
+  }
+
+  // The gyroscope answers in the phone's own axes, and the deck shifts in the screen's (game/garagecards.js).
+  {
+    const same = (p, x, y) => Math.abs(p.x - x) < 1e-9 && Math.abs(p.y - y) < 1e-9;
+    check('the garage deck: turned on its left side (90) the phone\'s x is the screen\'s up, and on its right (270) down',
+      same(onScreen(1, 2, 0), 1, 2) && same(onScreen(1, 0, 90), 0, 1) && same(onScreen(0, 1, 90), -1, 0)
+      && same(onScreen(1, 0, 270), 0, -1) && same(onScreen(0, 1, 270), 1, 0));
   }
 
   // The repair on its lift (game/repairstorm.js): the dents go where nobody can see them go, and nothing is left

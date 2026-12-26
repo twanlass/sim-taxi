@@ -505,9 +505,13 @@ final class Game {
                 }
             },
             sparks: { [unowned fx] p, yaw, count, speed in fx.sparks.burst(p.x, p.y, p.z, yaw, count, speed, reach: 0.75, lift: 1.3, floor: floor) },
+            puff: { [unowned fx] p, yaw, scale in fx.dust.add(p.x, p.z, yaw, scale, 0.1, y: p.y, drift: 0.4) },
+            ring: { [unowned fx] p in fx.dust.burst(p.x, p.z, 0, 10, 0.25, ring: 0.6, y: p.y) },
+            smoke: { [unowned self] dt, health, foot, yaw in self.crash?.taxiDamage.smoke(dt, health, foot, yaw) },
             flames: { [unowned fx] dt, car, on in
                 fx.locoFlame.update(dt, car, on)
                 fx.sparks.update(dt)
+                fx.dust.update(dt)
             },
             shine: { [unowned fx] in fx.glint.fire(towards: $0, facing: $1) },
             glint: { [unowned fx] in fx.glint.update($0, taxiWorld: $1) },
