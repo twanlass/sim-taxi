@@ -802,6 +802,44 @@ different claim from the one this section was written to defend: nothing about t
 imposed* can end the run, and a player who drives the getaway has chosen to finish it. The drop-off
 fills the tank to pay for the chase, so the choice is "boost clear", not "hope".
 
+### The getaway's checkpoints
+
+Until 2026-12-24, and still under `?getaway=classic`. Replaced by
+[losing the police](gameplay.md#losing-the-police): four corners to touch is a delivery route with
+sirens on, and nothing the police did changed where the player drove.
+
+`ROBBER_CHECKPOINTS` in `game/fares.js`. A getaway is not one leg: the taxi has to touch **four
+checkpoints** before the drop-off, and each one pours the boost tank full again (`'checkpoint'` in
+main.js, the same pour as the boarding tank) with a "Checkpoint 1/4" rising off the cab. The mark
+the taxi is driving at *is* the checkpoint — a **white** ring rather than one in the clock's
+colour, with a dot in the middle that grows out and fades, over and over (`setWaypoint` in
+geometry/targetring.js), so a waypoint never reads as the end of the trip. (A diamond was tried
+first and read as another fare crystal.) It hops on to the next corner on arrival, turning back
+into the ordinary ring for the drop-off, and the route
+re-dispatches itself. The clock keeps running straight through; only the drop-off pays.
+
+The drop-off is drawn first, exactly as before (the far side of the map), and the checkpoints
+between it and the bank by random darts: every leg at least 3 blocks so a checkpoint is somewhere
+to drive *to*, and the whole chain at most 3 blocks per checkpoint longer than the straight
+getaway, because a longer getaway is paid for out of every kerbside clock that runs while it does.
+Every leg is budgeted into the robber's one clock, so the 60% over the driving still holds. A board
+too full for four gets fewer.
+
+Measured over 38 cities, with four: the driving goes from a median 41.5s to 99.7s (×2.45, worst
+×3.9), and the robber's clock sits at a median 190s. (Two checkpoints measured 68.4s, ×1.74.)
+
+**Each checkpoint calls in another cop** (`wanted` in game/robbery.js): the fleet is
+`POLICE_FLEET` at the bank and one more per checkpoint touched, up to `POLICE_REINFORCEMENTS`, each
+arriving behind the taxi through the ordinary top-up. Both the top-up and the recycle wait on one
+gap clock, so the top-up ticks it itself and goes first; otherwise it loses every race to the
+recycle and only fires while no cop is lost.
+
+Four checkpoints were expensive for the board before the riders stepped aside: 9.9 fares · $237 at
+a 1.5s reaction against 12.7 · $358 with no checkpoints, over 30 paired autoplay runs. With the
+board held they **gain**: 14.2 fares · $406 at 1.5s and 15.7 · $439 at 4s — a getaway is now a
+paid breather for the kerb. If that reads as too generous, the lever is to let the clocks run at a
+fraction rather than hold.
+
 ### The getaway's clock
 
 Until 2026-10-23 (`?robberclock=classic`) the robber carried an ordinary urgency crystal over the

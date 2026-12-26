@@ -160,10 +160,11 @@ function buildPolaroid(photo) {
  */
 const STILL_OPEN_MS = 720;
 
-function buildStill(photo) {
+function buildStill(photo, reel) {
   const node = el('div', 'run-end-still');
   photo.classList.add('run-end-frame');
   node.append(photo);
+  if (reel) node.append(reel);
   return {
     node,
     play(delay) {
@@ -662,7 +663,8 @@ function buildBoard(entries, youId) {
  */
 /**
  * `photo`, when given, is a canvas holding one frame of the ending (game/polaroid.js) and goes up
- * as a polaroid over the title — or, with `photoStill`, as a flat still under the reason. `footHint` puts "Tap to continue" at the foot of the screen rather
+ * as a polaroid over the title — or, with `photoStill`, as a flat still under the reason, with
+ * `reel` (game/reelframe.js, the run's highlights) laid over it. `footHint` puts "Tap to continue" at the foot of the screen rather
  * than over the retry pill's slot; `?gameover=classic` turns both off. `statCount` is the paced
  * count-up with white values (PACE_COUNTED); false is `?statcount=classic`. `tapRetry` ends the
  * card on a pulsing "Tap to continue" instead of the Play again pill; false is `?playagain=classic`.
@@ -674,7 +676,7 @@ function buildBoard(entries, youId) {
  * out there, so the ending gets a few seconds of song under it (Tyler, 2026-10-23).
  */
 export function showRunEnd(root, {
-  title, reason, stats, scores = null, onRetry, finale = null, photo = null, photoStill = false, footHint = true, statCount = true, tapRetry = true, fit = true,
+  title, reason, stats, scores = null, onRetry, finale = null, photo = null, photoStill = false, reel = null, footHint = true, statCount = true, tapRetry = true, fit = true,
   // What the last prompt says, the one whose tap starts the next run — "Replay Saturday" in Story,
   // "Play again" in Arcade (main.js `retryLabel`). The pill wears it too.
   retryLabel = 'Play again',
@@ -699,7 +701,7 @@ export function showRunEnd(root, {
   const statsScreen = buildStats(stats, statCount);
   body.append(statsScreen.node);
   const polaroid = photo && !photoStill ? buildPolaroid(photo) : null;
-  const shot = photo && photoStill ? buildStill(photo) : null;
+  const shot = photo && photoStill ? buildStill(photo, reel) : null;
   // Two halves: what happened (print, title, reason) and what to do about it (stats, table,
   // button). In portrait both are `display: contents` and the card is the one centred column it
   // always was; on a short landscape screen — Joystick mode turns the phone sideways — they stand

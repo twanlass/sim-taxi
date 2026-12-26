@@ -590,6 +590,25 @@
       @media (min-width: 540px) {
         #shift-bar { top: 0; height: var(--hud-row); }
       }
+      /* The getaway's heat meter (game/heatmeter.js), in the shift bar's place while it is up. */
+      #heat-meter[hidden] { display: none; }
+      #heat-meter {
+        position: absolute; top: calc(var(--hud-row) + 2px);
+        left: calc(50vw - var(--hud-side) - var(--safe-left)); translate: -50% 0;
+        width: 148px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+        gap: 5px;
+      }
+      #heat-meter .heat-label {
+        font-size: 13px; line-height: 14px; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap;
+        /* Red on a sunlit wall is unreadable bare. */
+        text-shadow: 0 0 3px rgba(18, 19, 24, 0.85), 0 1px 2px rgba(18, 19, 24, 0.9);
+      }
+      #heat-meter .heat-track {
+        position: relative; width: 100%; height: 8px; border-radius: 4px; overflow: hidden;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+      }
+      #heat-meter .heat-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; }
+      @media (min-width: 540px) { #heat-meter { top: 0; height: var(--hud-row); } }
       .shift-bar.is-snap .shift-bar-fill, .shift-bar.is-snap .shift-bar-taxi { transition: none; }
       .shift-bar.is-break .shift-bar-label { color: #6BE08A; }
       /* A timed shift's last seconds (game/shiftbar.js LATE_SECS), in the shift clock's own red. */
@@ -1282,6 +1301,49 @@
       #run-end .run-end-frame {
         display: block; width: 100%; height: auto; aspect-ratio: 1.6; background: #222;
       }
+
+      /* The highlight reel (game/reelframe.js), over the still in the same frame: clear until it
+         plays, so the still shows first and again between laps. The whole frame is the button. */
+      #run-end .run-end-still { position: relative; }
+      .reel-frame {
+        position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0;
+        background: none; color: #fff; cursor: pointer; font: inherit;
+      }
+      .reel-frame .reel-canvas { display: block; width: 100%; height: 100%; opacity: 0; }
+      .reel-frame.is-playing .reel-canvas { opacity: 1; }
+      .reel-caption {
+        position: absolute; left: 10px; bottom: 8px; display: flex; align-items: baseline; gap: 6px;
+        font: 700 14px/1 var(--game-font); color: #fff; pointer-events: none;
+        text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65), 0 0 12px rgba(0, 0, 0, 0.4);
+      }
+      .reel-caption b { font-weight: 700; }
+      .reel-caption i { font-style: normal; color: #F5C130; font-variant-numeric: tabular-nums; }
+      .reel-expand {
+        position: absolute; right: 8px; top: 8px; width: 24px; height: 24px; border-radius: 12px;
+        display: grid; place-items: center; background: rgba(0, 0, 0, 0.45);
+      }
+      .reel-expand svg {
+        width: 13px; height: 13px; fill: none; stroke: #fff; stroke-width: 2.6;
+        stroke-linecap: round; stroke-linejoin: round;
+      }
+      /* Full screen: the card and the iris step aside and the game's own canvas is the picture. */
+      #reel-full {
+        position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 31;
+        touch-action: none; cursor: pointer; user-select: none; -webkit-user-select: none;
+      }
+      #reel-full[hidden] { display: none; }
+      #reel-full .reel-caption {
+        left: calc(28px + var(--safe-left)); bottom: calc(24px + var(--safe-bottom)); gap: 10px;
+        font-size: clamp(24px, 7vmin, 40px);
+      }
+      #reel-full .reel-close {
+        position: absolute; right: calc(28px + var(--safe-right)); bottom: calc(28px + var(--safe-bottom));
+        font: 500 15px/1 var(--game-font); color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
+      }
+      body.reel-open #iris { display: none; }
+      body.reel-open #run-end { visibility: hidden; }
+      /* `body.replaying #stick` loses to the later `body.steer-stick #stick`, so it is said again here. */
+      body.reel-open.steer-stick #stick { display: none; }
 
       /* Room for the foot hint (the default; `?runendfit=classic` is the layout below without it).
          The hint is `position: fixed` and out of the flow, so the card centred itself in the whole
@@ -3574,6 +3636,8 @@
       </div>
       <!-- The default: the same numbers as a notched bar with a mini taxi, top centre (game/shiftbar.js). -->
       <div id="shift-bar" class="shift-bar" role="status" aria-label="Shift 1" hidden></div>
+      <!-- The robbery getaway's heat: drains while no cop can see the taxi (game/heatmeter.js). -->
+      <div id="heat-meter" role="status" hidden></div>
       <div id="strikes" role="img" aria-label="No riders lost" hidden>
         <span class="strike"></span><span class="strike"></span><span class="strike"></span>
       </div>

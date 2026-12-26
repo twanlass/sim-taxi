@@ -3190,6 +3190,13 @@ and its riders walk to a back door 0.1 further back.
 **Uncompiled**: the shader, `GameBridge.swift` and the renderer's side; the logic is compiled and traced in
 the cloud. Not seen on screen.
 
+## Not ported: the heat getaway
+
+The web's robbery getaway is a heat chase since 2026-12-24
+([gameplay.md](gameplay.md#losing-the-police)): `runHeat`, `steerBlind`, `search`, `reveal`, `rescind` and the heat meter.
+The app still plays the four checkpoints, the web's `?getaway=classic`. Traces that stage a robbery
+compare only with `setGetawayMode('classic')` (game/fares.js) on the web side.
+
 ## The street taxi and its parts (port of #984)
 
 The app draws the taxi from the kit by node name, so the new body itself is a **bake**: `src/geometry/taxi.js`
