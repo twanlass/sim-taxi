@@ -153,6 +153,8 @@ final class FareSlotNodes {
     let destRing: RingNodes?
     // The crystal ('fareMarker' > 'crystal' / 'mystery') and the kerb disc under it.
     let marker: KitNode, crystal: KitNode?, mystery: KitNode?
+    /// Each with its black outline hull, which fades with it.
+    let crystalLayers: [KitNode], mysteryLayers: [KitNode]
     let kerbRing: RingNodes?
     /// A special rider's glyph: a copy of the question mark and its outline, whose vertices are
     /// swapped for the kind's (Game/RiderGlyph.swift, through `Game.geometries()`).
@@ -173,6 +175,11 @@ final class FareSlotNodes {
         destRing = kit.node("targetRing", under: destination).map { RingNodes(kit, $0) }
         crystal = kit.node("crystal", under: marker)
         mystery = kit.node("mystery", under: marker)
+        crystalLayers = crystal.map { [$0] + kit.descendants(of: $0) } ?? []
+        mysteryLayers = mystery.map { [$0] + kit.descendants(of: $0) } ?? []
+        // Baked opaque: a blend would not write depth and the black hull would show through it, so the
+        // question mark dissolves (three blends it).
+        for n in mysteryLayers { n.dissolve = true }
         // The marker's own disc sits on the slot's root, beside the pins.
         kerbRing = kit.children(of: root).first { $0.name == "targetRing" }.map { RingNodes(kit, $0) }
     }
@@ -217,6 +224,8 @@ final class FareSlotNodes {
         marker.visible = m.groupVisible
         marker.position = f3(m.groupPosition)
         marker.setScale(m.groupScale)
+        // The edge mark's fade for distance (faremarker.js `setFade`), and its halo with it.
+        for n in crystalLayers + mysteryLayers { n.opacity = Float(1 - m.fade) }
         if let crystal {
             crystal.visible = m.meshVisible
             crystal.position = f3(m.meshPosition)
@@ -230,7 +239,7 @@ final class FareSlotNodes {
             crystal.tintsEmissive = true
             crystal.fill = Float(m.uFill)
             crystal.glow = Float((Diamond.EMISSIVE + (Diamond.HIGHLIGHT_EMISSIVE - Diamond.EMISSIVE) * m.highlight) / Diamond.EMISSIVE)
-            crystal.bloom = Float(m.emissiveScale)
+            crystal.bloom = Float(m.emissiveScale * (1 - m.fade))
         }
         if let mystery {
             mystery.visible = m.mysteryVisible
@@ -239,7 +248,7 @@ final class FareSlotNodes {
             let q = m.mysteryQuaternion
             mystery.quaternion = simd_quatf(ix: Float(q.x), iy: Float(q.y), iz: Float(q.z), r: Float(q.w))
             mystery.glow = Float((Diamond.EMISSIVE + (Diamond.HIGHLIGHT_EMISSIVE - Diamond.EMISSIVE) * m.highlight) / Diamond.EMISSIVE)
-            mystery.bloom = Float(m.emissiveScale)
+            mystery.bloom = Float(m.emissiveScale * (1 - m.fade))
         }
         if let kind = m.glyph, let mystery {
             if glyph == nil {
@@ -259,8 +268,12 @@ final class FareSlotNodes {
             fill.materialColor = hue
             fill.glow = 0
             fill.lift = hue * Float(Diamond.EMISSIVE + (Diamond.HIGHLIGHT_EMISSIVE - Diamond.EMISSIVE) * m.highlight)
-            fill.bloom = Float(m.emissiveScale)
-            glyph!.rim?.bloom = Float(m.emissiveScale)
+            fill.bloom = Float(m.emissiveScale * (1 - m.fade))
+            glyph!.rim?.bloom = Float(m.emissiveScale * (1 - m.fade))
+            for n in [fill, glyph!.rim] {
+                n?.dissolve = true
+                n?.opacity = Float(1 - m.fade)
+            }
         }
         glyph?.fill.visible = m.glyph != nil
         kerbRing?.pose(m.ring, baked: fareColor(URGENCY_SEGMENTS), glow: m.emissiveScale)

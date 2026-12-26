@@ -197,10 +197,17 @@ const EDGE_ARROW_GAP = 6;      // px between the pie's rim and the arrow's centr
 // (BACKGROUND_SCALE, game/faremarker.js): that is only while the seat is full, when no rider has an
 // edge mark. `?edgesize=classic` draws every one at full size.
 const EDGE_NEAR = 40;          // two blocks: about where a rider first drops out of frame
-const EDGE_FAR = 140;          // seven blocks, most of the way across the island
+const EDGE_FAR = 120;          // six blocks
 const EDGE_FAR_SCALE = 0.6;    // 32px down to 19: any smaller and the pie's slices stop reading
+// Size alone was not enough (Tyler, 2026-12-26: "maybe vibrancy or opacity too?"), so the mark turns
+// see-through on the same distance, down to 55%. Draining the colour toward grey was tried beside it:
+// the black outline carries most of the mark at this size and stayed at full strength, and an orange
+// clock went the colour of the road. Fading keeps the hue, which is the clock.
+const EDGE_FAR_FADE = 0.45;
 const EDGE_SIZE = typeof window === 'undefined'
   || new URLSearchParams(window.location.search).get('edgesize') !== 'classic';
+/** How see-through an edge mark is for a rider `d` street-units away, 0 up to EDGE_FAR_FADE. */
+export const edgeFadeFor = (d) => (EDGE_FAR_FADE * (1 - edgeSizeFor(d))) / (1 - EDGE_FAR_SCALE);
 /** Size of an edge mark for a rider `d` street-units from the taxi, 1 down to EDGE_FAR_SCALE. */
 export function edgeSizeFor(d) {
   if (!EDGE_SIZE) return 1;
@@ -249,6 +256,15 @@ export function spreadAlongBand(items, minX, maxX, minY, maxY, sep = EDGE_PIE_SE
   const parked = items.filter((it) => it.off >= 0.01).map((it) => ({ it, t: along(it.px, it.py) }));
   if (parked.length < 2) return;
   parked.sort((a, b) => a.t - b.t);
+  // The perimeter is a loop and `t` starts at its top-left corner, so two pies either side of that
+  // corner are neighbours a whole lap apart. Start counting from the widest gap instead.
+  let first = 0;
+  let widest = parked[0].t + P - parked[parked.length - 1].t;
+  for (let i = 1; i < parked.length; i++) {
+    const gap = parked[i].t - parked[i - 1].t;
+    if (gap > widest) { widest = gap; first = i; }
+  }
+  for (const p of parked.splice(0, first)) parked.push({ it: p.it, t: p.t + P });
   // Runs closer than `sep`, merged until none overlap: each laid out at `sep` about its mean.
   let runs = parked.map((p) => ({ members: [p], mean: p.t }));
   for (let merged = true; merged;) {
@@ -540,7 +556,7 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
     return { a, z: projected.z, sx, sy, px, py, off: Math.hypot(px - sx, py - sy) };
   }
 
-  function edgePie(arrow, fare, world, color, band, placed, size) {
+  function edgePie(arrow, fare, world, color, band, placed, size, fade) {
     const marker = fare.slot.marker;
     const { w, h } = band;
     const { a, sx, sy, px, py } = placed;
@@ -559,7 +575,7 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
       unprojected.set((px / w) * 2 - 1, -((py / h) * 2 - 1), placed.z).unproject(camera).sub(a);
       camera.getWorldDirection(viewDir);
       unprojected.addScaledVector(viewDir, -EDGE_PIE_LIFT * ramp);
-      marker.setShift(unprojected.x, unprojected.y, unprojected.z, scale);
+      marker.setShift(unprojected.x, unprojected.y, unprojected.z, scale, fade * ramp);
       shiftedNow.add(marker);
     }
 
@@ -609,7 +625,7 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
       py + Math.sin(ang) * (rimPx + EDGE_ARROW_GAP + half)));
     arrow.el.style.left = `${ax}px`;
     arrow.el.style.top = `${ay}px`;
-    arrow.el.style.opacity = alpha.toFixed(3);
+    arrow.el.style.opacity = (alpha * (1 - fade)).toFixed(3);
     arrow.el.style.transform = `translate(-50%, -50%) rotate(${((ang * 180) / Math.PI).toFixed(2)}deg) scale(${size.toFixed(3)})`;
     // The hit pad is inside the scaled box, so it is let out by what the scale takes: a far rider's
     // arrow is smaller to look at and no harder to press.
@@ -740,8 +756,8 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
       if (placements.has(fare)) {
         // No knock to follow: the pie that knocks is the one on the edge.
         arrow.marker = null;
-        const size = from ? edgeSizeFor(Math.abs(c.x - from.x) + Math.abs(c.z - from.z)) : 1;
-        edgePie(arrow, fare, c, colour, band, placements.get(fare), size);
+        const away = from ? Math.abs(c.x - from.x) + Math.abs(c.z - from.z) : 0;
+        edgePie(arrow, fare, c, colour, band, placements.get(fare), edgeSizeFor(away), edgeFadeFor(away));
         slot += 1;
         continue;
       }

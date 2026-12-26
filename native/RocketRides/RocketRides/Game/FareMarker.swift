@@ -66,6 +66,8 @@ final class FareMarker {
     var groupPosition = SIMD3<Double>(0, 0, 0)
     /// farepointers.js's edge pie grows or shrinks the whole marker on the frame edge (`group.scale`).
     var groupScale = 1.0
+    /// How see-through the mark is for its rider's distance while it rides the edge, 0 solid.
+    private(set) var fade = 0.0
     /// The crystal, local to the group.
     var meshVisible = true
     var meshPosition = SIMD3<Double>(0, 0, 0)
@@ -230,6 +232,7 @@ final class FareMarker {
         anchor = SIMD3(x, FareMarkerConsts.LIFT, z)
         shift = .zero
         groupScale = 1
+        fade = 0
         groupPosition = anchor
         ring.position = SIMD3(x, FareConsts.KERB_H + RING_Y, z)
         ring.appear()
@@ -242,8 +245,9 @@ final class FareMarker {
     func anchorPoint() -> SIMD3<Double> { anchor }
     /// faremarker.js `setShift`: slide the crystal off its anchor (the edge pie), applied at once as
     /// well as on every `update`; ignored mid-transfer.
-    func setShift(_ offset: SIMD3<Double>, scale: Double = 1) {
+    func setShift(_ offset: SIMD3<Double>, scale: Double = 1, fade: Double = 0) {
         if transferAt != nil || transferPending { return }
+        self.fade = fade
         shift = offset
         groupScale = scale
         groupPosition = anchor + shift
@@ -254,6 +258,7 @@ final class FareMarker {
         transferPending = true
         shift = .zero
         groupScale = 1
+        fade = 0
         if !mysteryVisible && glyph == nil { meshVisible = true }
         ring.vanish()
     }
@@ -261,6 +266,7 @@ final class FareMarker {
         groupVisible = false
         shift = .zero
         groupScale = 1
+        fade = 0
         refuseAt = nil
         refusePending = false
         lastElapsed = nil

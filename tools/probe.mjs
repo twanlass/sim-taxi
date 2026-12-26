@@ -194,7 +194,7 @@ import {
   bounceOffset, KICK_SCALE, KICK_HOP, RIM_SCALE, RIM_OFFSET, EMISSIVE, HIGHLIGHT_EMISSIVE,
   DIAMOND_HALF_H, BOUNCE_HEIGHT, PLUMBOB_CLASSIC, HOURGLASS_TILT, insideHourglass, MARKER_SHAPE, PIE_TURN, PIE_FACES_PER_WEDGE, pieWedgeOf, PIE_SLICES, PIE_RIM, pieShown,
 } from '../src/geometry/diamond.js';
-import { edgeSizeFor } from '../src/game/farepointers.js';
+import { edgeFadeFor, edgeSizeFor, spreadAlongBand } from '../src/game/farepointers.js';
 import { BACKGROUND_SCALE, CRYSTAL_TOP, createFareMarker, sliceKnockScale } from '../src/game/faremarker.js';
 import { QUESTION_GEO } from '../src/geometry/questionmark.js';
 import { createPerson, HIGHLIGHT_EMISSIVE as RIDER_HIGHLIGHT, PERSON_HIP } from '../src/geometry/person.js';
@@ -4527,10 +4527,20 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
 
   // Off-screen riders are sized by how far they are (game/farepointers.js): full size near, smaller
   // with every block out to a floor, and never a step.
-  const edgeSizes = [0, 40, 60, 80, 100, 120, 140, 400].map(edgeSizeFor);
+  const edgeSizes = [0, 40, 60, 80, 90, 105, 120, 400].map(edgeSizeFor);
   check('a farther off-screen rider has a smaller edge mark',
     edgeSizes[0] === 1 && edgeSizes[1] === 1 && Math.abs(edgeSizes[6] - 0.6) < 1e-9 && edgeSizes[7] === edgeSizes[6]
     && edgeSizes.slice(1, 7).every((v, k, a) => k === 0 || v < a[k - 1]), edgeSizes.map((v) => v.toFixed(2)).join(' '));
+  check('...and a fainter one, on the same distance',
+    edgeFadeFor(40) === 0 && Math.abs(edgeFadeFor(120) - 0.45) < 1e-9
+    && edgeFadeFor(60) > 0 && edgeFadeFor(60) < edgeFadeFor(100));
+  // Two pies either side of the band's top-left corner are neighbours, though the perimeter's own
+  // count puts them a lap apart.
+  const cornered = [{ px: 40, py: 36, off: 50 }, { px: 36, py: 44, off: 50 }];
+  spreadAlongBand(cornered, 36, 800, 36, 350);
+  check('off-screen pies spread apart round the corner of the frame too',
+    Math.abs(cornered[0].px - 36) + Math.abs(cornered[0].py - 36)
+    + Math.abs(cornered[1].px - 36) + Math.abs(cornered[1].py - 36) > 47.9, JSON.stringify(cornered));
   check('the board goes two deep with one aboard', sawWaiterWhileCarrying);
   check('a rider on the kerb steps back while the seat is full', steppedBack);
   check('...at 75% size, without their clock changing colour', shrankInHue);
