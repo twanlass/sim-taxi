@@ -30,7 +30,7 @@ private let HP_EASE_FROM = 0.6
 private let HP_EASE = 0.3
 
 let SHIFT_CLOCK = 120.0
-let WARMUP_CLOCK = 45.0
+let WARMUP_CLOCK = 60.0
 func shiftClockFor(_ n: Int) -> Double { n == 1 ? WARMUP_CLOCK : SHIFT_CLOCK }
 func timedQuotaFor(_ n: Int) -> Int { n == 1 ? 1 : 1 + n }
 /// Patrol cruisers on the streets in timed shift `n`, in place of the Difficulty mode's count.

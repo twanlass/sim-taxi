@@ -143,16 +143,18 @@ const HP_EASE = 0.3;
 export const SHIFT_CLOCK = 120;
 /**
  * Shift 1 is a warm-up instead (Tyler, 2026-12-24: "for the first shift... a 30 second intro round"):
- * one rider, and 45 s to do it in rather than 30, because a pickup and a drop-off is about 32 s of
- * perfect cruising (below) and a new player missing the first shift would end the run on the spot.
+ * one rider, and 60 s to do it in rather than 30, because a pickup and a drop-off is about 32 s of
+ * perfect cruising (below) and a new player missing the first shift would end the run on the spot. It was
+ * 45 while a rider aboard on the buzzer was still honoured; without that, the perfect player at cruise
+ * missed it in 12 of 30 cities, against 3 of 30 at 60.
  */
-export const WARMUP_CLOCK = 45;
+export const WARMUP_CLOCK = 60;
 export const shiftClockFor = (n) => (n === 1 ? WARMUP_CLOCK : SHIFT_CLOCK);
 /**
  * Drop-offs a timed shift needs: 1 in the warm-up, 3 in shift 2, then one more a shift. Sized off `node tools/waves.mjs 12 1.5
  * timed`: the headless perfect player taking the nearest rider on a kerb of three makes one about
  * every 32 s at cruise, so a two-minute shift holds three to four. Measured (12 cities): it reaches
- * shift 3 (p10 3, p90 4) in a median 6.1 minutes, 9 drop-offs, and every run ends on a missed quota.
+ * shift 3 (p10 3, p90 3) in a median 6.0 minutes, 8 drop-offs, and every run ends on a missed quota.
  * On a flat two-minute clock with quotas of 2, 3, 4 it reached shift 4 in 9.1 minutes, and on 90 s
  * shift 3 in 5.5. A person is slower than that player and faster on Loco than it is (it holds Loco
  * blind and wrecks on 10 runs in 12), and has the shop to come, so these are a first guess for tuning
