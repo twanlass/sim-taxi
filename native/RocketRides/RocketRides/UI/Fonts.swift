@@ -85,6 +85,7 @@ enum UIPalette {
     static let taxiBody: UInt32 = 0xF5C130
     static let taxiTrim: UInt32 = 0x2B2B30
     static let ink: UInt32 = 0x121318          // shiftBarInk, shiftBarNotch, the text outlines
+    static let shiftStartTrack: UInt32 = 0x5A5D68   // the bar's track on the shift start screen's black
     static let loadTrack: UInt32 = 0x2A2A2E
     static let loadFill: UInt32 = 0xF5C130
     static let billPaper: UInt32 = 0xDDEBCB, billTint: UInt32 = 0x9CCB9B, billInk: UInt32 = 0x1F6B3F

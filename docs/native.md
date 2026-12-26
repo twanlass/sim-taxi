@@ -3117,7 +3117,7 @@ as on Loco (`kickInHand`, `onPedal`), both as the web.
 "2 more!" warning in `ShiftBar.label` (which the HUD draws from), the patrols by shift. `-wave N` opens on shift
 N, unranked. The title has one Play (`Days.modeAtBoot`); launching with `-story classic` brings Story back.
 `errand` holds the break's countdown while the garage has the taxi. What a break offers beside the garage is
-[the off-duty events](#the-off-duty-events-port-of-997). A rider aboard at 0:00 is lost, quota in or not. `tools/faretrace.mjs` runs five timed
+[the off-duty events](#the-off-duty-events-port-of-997). A rider aboard at 0:00 is lost, quota in or not. `tools/faretrace.mjs` runs six timed
 scenarios and they match. Its driver had been stuck at the first junction since #964 (a lane shorter than its step
 handed the car back one), so the older scenarios say something again too: they showed the app keeping
 fractions of a second on Story's rider clocks, now whole seconds as the web's. What still differs is the
@@ -3138,6 +3138,23 @@ the three-finger press. The jump is the web's: a cut to black, `Opening.goInside
 cut finds the screen already black. It needs what a visit needs (the kit's garage room and the deck), so the Apple TV gets
 the fade and no button. `-shiftdone classic` is the compact card. The rules compile and trace on Linux; the two UI files were
 only parsed there, and are **uncompiled**.
+
+## The start of a shift, and shift 1 at once (port of #1022)
+
+`Game/ShiftStart.swift` is the beats, the count, the flight and the rules (`beginFirstShift`, `updateShiftStart`);
+`UI/ShiftStartView.swift` draws it. It runs as [the end of a shift](#the-end-of-a-shift-and-the-shop-button-port-of-1011)
+does, on `Game.frame`'s wall time, and `RunFlow` emits `.shiftStart` in place of the compact card (`ownShiftStart`).
+The big bar is the HUD's own `ShiftBarView` drawn at `k` times its size (`Big`), not scaled up, which would blur it; the
+HUD's is hidden while it stands in (`shiftBarAway`), and where it waits is arithmetic on set line heights. The tap that skips
+to the flight is only listened for: `ControlsRecognizer` sees every touch on the window and reports it (`touchDown`).
+
+Shift 1 starts as the taxi is handed over (`Waves.begin`), its first rider counts, and `Tutorial.skipRider` drops the
+"Hey! Taxi!". A player who has never finished a ride (`simTaxi.firstRideDone`, or a saved score with a fare in it) keeps the untimed
+one. `-shiftstart classic` and `-firstride classic` are the web's toggles; the stills aids get neither. The Apple TV gets the
+screen, and no button to skip it.
+
+The `timed-begin` run of `tools/faretrace.mjs` matches the web exactly, and the beats to 1e-16, **compiled on Linux**, as is all of
+`Game/`. The view was only type-checked there, against a stand-in for SwiftUI: **uncompiled**, and not seen on a phone.
 
 ## The cash pile (port of #999) and the candy cane route (port of #998)
 
