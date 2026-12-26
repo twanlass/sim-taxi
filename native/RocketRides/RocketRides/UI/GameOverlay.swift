@@ -100,10 +100,12 @@ struct GameOverlay: View {
                     RunEndView(model: model, layout: layout, actions: actions)
                     NewMoveView(model: model, layout: layout, actions: actions)
                 }
-                .opacity(model.garage == nil ? 1 : 0)
-                .allowsHitTesting(model.garage == nil)
+                // The highlight reel over the whole screen (`body.reel-open`): the card and the iris step aside.
+                .opacity(model.garage == nil && !model.reelFull ? 1 : 0)
+                .allowsHitTesting(model.garage == nil && !model.reelFull)
                 .accessibilityHidden(model.garage != nil)
                 if let deck = model.garage { GarageMenuHost(deck: deck) }
+                if model.reelFull { ReelFullView(model: model, layout: layout, actions: actions) }
                 WipeView(model: model)
                 // The startup screen over everything (UI/SplashHost.swift), its load bar over that.
                 if splash.covering { SplashHost().ignoresSafeArea() }
