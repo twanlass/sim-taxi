@@ -20,6 +20,7 @@ import { RIGHT, UP, VIEW_DIR } from '../src/game/camera.js';
 import { snapStick } from '../src/game/joystick.js';
 import { DIR, leftOf, lineX, lineZ, GRID_I, GRID_J, SIDEWALK_EXTRA, riverBanks, isArterialX, isArterialZ, LANE, BLOCK } from '../src/city/grid.js';
 import { TAXI_HALF_L, TAXI_HALF_W } from '../src/game/scatter.js';
+import { createTaxiMesh } from '../src/geometry/taxi.js';
 import { createFreeDrive, nudgeRoundPosts, NUDGE_MARGIN, NUDGE_BODY, createCollider, roadCorridors, screenToGround, headingToStick, magnet, stickMagnet, FREE_TUNING } from '../src/game/freedrive.js';
 import { turnHeading, turnReach, TAP_DEG, RAMP } from '../src/game/keysteer.js';
 import { throughTurn } from '../src/game/freedrive.js';
@@ -505,6 +506,17 @@ taxi.stickNudge = 0;
       const control = runPast(0, false);
       check('...and with no nudge (?ltrainposts=classic) it drives through it (the control)', control.closest < 0.5,
         `closest ${control.closest.toFixed(2)}`);
+      // The body it steers round with is the car that is drawn: a wider taxi than `NUDGE_BODY` goes by
+      // with its flank in the column (the street taxi did, at 1.0 against its 1.26 shell).
+      const mesh = createTaxiMesh().group;
+      mesh.updateMatrixWorld(true);
+      const shell = mesh.getObjectByName('taxi-shell');
+      // Its own geometry, not its children's: hidden damage parts hang off it.
+      shell.geometry.computeBoundingBox();
+      const box = shell.geometry.boundingBox.clone().applyMatrix4(shell.matrixWorld);
+      const drawn = Math.max(-box.min.z, box.max.z);
+      check('the sidestep clears the taxi as drawn, not a narrower one', drawn <= NUDGE_BODY + NUDGE_MARGIN && drawn > NUDGE_BODY - 0.3,
+        `shell reaches ${drawn.toFixed(2)}, NUDGE_BODY ${NUDGE_BODY}`);
       // Standing still inside the clearance, it is put out of it.
       const q = nudgeRoundPosts(0.3, 0, null, null, 0, NUDGE_BODY, [{ x: 0, z: 0, r: FOOT }]);
       check('a body standing on a column is put out of it', Math.abs(Math.hypot(0.3 + q.x, q.z) - (C + NUDGE_MARGIN)) < 1e-9);
