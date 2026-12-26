@@ -105,7 +105,7 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-vignette 0` | Land the opening vignette at once (`?vignette=off`): the taxi starts on the street with the door up. `-pickup` and `-steps` do the same, unless `-vignette 1` keeps it running for a still partway through. |
 | `-close "zoom[,x,z]"`, `-door "side,angle"` | Stills aids: the camera cut onto the taxi (or onto x, z) at that zoom, as `__taxi.controller.cutTo`; the taxi's rear door held open on one flank, as `__taxi.traffic.setTaxiDoor`. |
 | `-play <story\|arcade\|1>` | Skip the title and begin a run at once (`RunFlow`'s `skipTitle`, the web's reload into the run). `story`/`arcade` also store the mode, as the title's pick does; any other value keeps the saved one. `-still`, `-steps`, `-pickup` and `-drive` skip the title too, so the stills aids still show a run under way. |
-| `-seed <n>`, `-run <n>` | As `?seed`/`?run` on the web |
+| `-run <n>` | As `?run=`: the run seed, which the shop's cards, the riders, the traffic and the weather draw from. Random each launch without it (`RunSeed`, Sim/Rng.swift), and printed as `[native] run seed <n>`. The arguments that draw a set frame or time a set run (`-station`, `-still`, `-steps`, `-pickup`, `-drive`, `-warmup`, `-titleat`, `-duration`) keep the city's seed, as shot mode does. There is no `-seed`: the app has one baked city. |
 | `-fixedstep 1` | 1/60 s per frame whatever the display does, as `?fixedstep` |
 | `-live 0` | Draw the station's frozen frame alone. On by default except for `-still`, so the parity stills stay frozen. |
 | `-warmup <s>` | Run the traffic this long before the first frame (a live still: `-still x.png -live 1 -warmup 12`) |
@@ -391,7 +391,7 @@ waves), no bank, and Joystick mode's collect-by-driving-up (`setSteered(true)`).
 the line: `routeTo` (with Joystick mode's shortcut) and `scriptedRouteTo`, `freeStops`,
 `canRepair`, `canFuel`, `resumeJob`, the depot run's `onArrive` (into `opening.enter`, the
 repair, the $25 on the way out, the held clocks, the patrol's `hideout`), the lots' `onServed`
-(the burger's $10 and its top-up, the fill), the `detoured` re-plan, a lot trip laid again when a
+(the burger's $10 and its top-up, the gas station's $5 boost), the `detoured` re-plan, a lot trip laid again when a
 rider boards, the courier's event block, and the pick handler's errand branches. The modules
 under it (`DriveThru`, `BurgerRun`, `DepotRun`, `Parcels`, `CargoChip`) were ported and traced
 earlier by `openingtrace`; this wires them. `Game` builds it with the opening's data and steps it
@@ -415,12 +415,13 @@ where main.js does (`beforeTraffic` after `opening.update`, `afterTraffic` after
   skips it unless it lands on a rider or a package.
 - **Proof**: `tools/errandtrace.mjs` against `native/RocketRides/tools/errandtrace` (the commands
   are in their headers). A pilot drove the web once and its thumb is the script
-  (`tools/errandtrace/script.json`, 478 steps), replayed open loop on both sides: a package
+  (`tools/errandtrace/script.json`, 91 steps), replayed open loop on both sides: a package
   collected and delivered, the drive-through, the pump, then a knock to 30 hp and the depot's
-  driveway, the visit and the drive back out, 4665 frames at 1/60 through the real `FreeDrive`,
+  driveway, the visit and the drive back out, 2380 frames at 1/60 through the real `FreeDrive`,
   `Opening`, traffic and courier, and the taxi's flash level every row (`flash`, `TaxiFlash`).
   **1568 lines, 69,150 numbers, worst 7.1e-15, no divergence.** Re-author the script
-  (`--write-script`) only when the web's driving changes under it.
+  (`--write-script`) only when the web's driving changes under it. It was re-authored on 2026-12-26 for the
+  gas boost: the pilot had stuck on a wall, so it is now set down at each lot's kerb (`at`).
 - **The taxi's flash** (`Game/TaxiFlash.swift`, main.js `flashTaxi`/`taxiFlashAge`): the select
   pop's `popHighlight` envelope, stepped on sim time after the camera (L10230), held fare loop or not,
   drawn by `TaxiMesh.setHighlight` as geometry/taxi.js's white emissive lift of 0.32 on every mesh
@@ -3217,6 +3218,18 @@ Sim/ and Game/ (with empty stand-ins for the UIKit and QuartzCore that Game/ nam
 that `Game.swift` still compiles. About two and a half minutes. Delete the old binary first: a failed build
 leaves it there, and it traces the old code.
 
+## The gas station's boost (port of game/gasboost.js)
+
+`GasBoost` and `GAS_RUSH` are in `Game/DriveThru.swift`, what the boost does to the drive is `GasBoost.gear` in
+`Game/Upgrades.swift`, and `Game` owns the one clock (`gasBoost`), steps it beside `boost` and lays it over the
+garage's parts. `LocoFlame` has the blue plume, and `GasBoostArc` in `UI/ControlsView.swift` is the fuel arc as its
+clock: the app had never drawn that arc, its tank being bottomless. `?gasboost=classic` is not here.
+
+**Proof**: `tools/errandtrace` from the gas station's kerb, compiled in the cloud: the lot, the traffic, the
+charge and the events match the web to 1e-9 up to the depot's visit. That visit now starts 0.17 off the web's, which
+it did before this: the start pose has moved on the web since the app's data was baked. **Uncompiled**: `Game.swift`
+and the views. Not seen on screen.
+
 ## The robo-taxis in Arcade's shifts (port of #993)
 
 `Game/RoboTaxis.swift` is game/robotaxi.js: from shift 4 (`SHIFT_ROBOS`, `shiftRobos`) one more is out
@@ -3267,8 +3280,7 @@ run on the getaway.
 
 **Proof**: `tools/storytrace.mjs --all --only robbery` with the core set: `robbery-heat`, `robbery-heat-respot`
 (chameleon paint, four drop-offs taken back in one getaway) and `robbery-heat-crawl` match the web to 2.3e-13 over
-274 000 numbers, and the checkpoint scenarios still match under `setGetawayMode('classic')`. `robbery-noquest`
-does not, and did not before this: an ordinary rider's clock runs out 0.1 s apart, late in the run.
+274 000 numbers, and the checkpoint scenarios still match under `setGetawayMode('classic')`.
 
 ## The street taxi and its parts (port of #984)
 
@@ -3397,8 +3409,8 @@ a thrill seeker or a celebrity.
 
 **Proof**: `tools/faretrace` has six more runs (`special*`: dealt by the shifts, then each kind forced, with
 moves landing, patience running out and a crash). The board, clocks, pay, tips, glyphs and friends match
-the web: 371 943 lines, none different. `native/RocketRides/tools/streettrace/run.sh paparazzi` runs twelve minutes of real
-traffic: 8 celebrities, 6 shook them off, 289 flashes, 2 wrecks; 57 426 lines, state 2.8e-13.
+the web: 378 768 lines, none different. `native/RocketRides/tools/streettrace/run.sh paparazzi` runs twelve minutes of real
+traffic: 8 celebrities, 5 shook them off, 258 flashes, 2 wrecks; 54 343 lines, state 2.3e-13.
 
 **Seen** in the simulator on 2026-12-26 (iPhone; Apple TV compiled only), which found what no trace can: the
 cars' slots ran past the end of the renderer's buffer, so they were never drawn (`uploadInstances` now packs

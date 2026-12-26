@@ -140,6 +140,8 @@ final class Game {
     // Free driving (Joystick mode, the default): game/freedrive.js, game/boost.js.
     private(set) var freeDrive: FreeDrive?
     let boost = Boost()
+    /// What a stop at the gas station bought (game/gasboost.js).
+    let gasBoost = GasBoost()
     private var pedal: String?
     private var pending = 0.0
     static let step = 1.0 / 60
@@ -179,7 +181,7 @@ final class Game {
     let clips = MoveClips()
     /// A frame the New Move card holds the world still under (main.js L9224): `cityAudio` (L7841).
     var onCardFrame: ((Double) -> Void)? = nil
-    /// The city seed the app ships (the bake) and this run's seed.
+    /// The city seed the app ships (the bake), and this launch's run seed (Sim/Rng.swift `RunSeed`).
     static let citySeed: UInt32 = 296
     let runSeed: UInt32
 
@@ -225,7 +227,7 @@ final class Game {
         return ScreenXY(x: (dx - dz) * inv * ppu, y: (dx + dz) * (sinElev * inv) * ppu)
     }
 
-    init(kit: Kit?, runSeed: UInt32 = Game.citySeed) throws {
+    init(kit: Kit?, runSeed: UInt32) throws {
         // `prefers-reduced-motion` for the fare markers' slice knock and the speech cards.
         FareMarker.reducedMotion = { Game.reducedMotion() }
         SpeechModel.reducedMotion = { Game.reducedMotion() }
@@ -330,7 +332,7 @@ final class Game {
             _ = Difficulty.setMode(GameSettings.shared.get().difficulty)
             let worn = PartsWire(game: self, rig: partsRig)
             parts = worn
-            freeDrive?.gear = { worn.owned.gear() }
+            freeDrive?.gear = { [unowned self] in self.gasBoost.gear(worn.owned.gear()) }
             hoopers?.dancing = dancingAt
             var o = FareSystem.Options()
             o.magnet = worn.magnet
@@ -562,7 +564,7 @@ final class Game {
             concealed: { fares.concealed() }, fareSpots: { fares.occupiedSpots() },
             charge: { fares.charge($0) }, credit: { fares.credit($0) }, riding: { fares.carrying() != nil },
             directRider: {
-                if let riding = fares.carrying(), !riding.veiled { fares.markDirected(riding, pop: false) }
+                if let riding = fares.carrying(), !riding.veiled, !riding.hot { fares.markDirected(riding, pop: false) }
             })
         // `-parcel 1`: the courier's gate opened at once, as shot mode's `untilParcel` does
         // (`delivered` faked past PARCEL_MIN_DELIVERED), for a still of a package on its pad.
@@ -574,6 +576,7 @@ final class Game {
             opening: { [unowned self] in self.opening },
             tankMissing: { [unowned self] in max(0, 1 - (self.boost.state.fuel + self.boost.state.pending) / BOOST_DURATION) },
             topUp: { [unowned self] in self.boost.topUp($0) },
+            gasBoost: { [unowned self] in self.gasBoost.start() },
             flyEnergy: { [unowned self] amount in       // energybits.js HANDOFF, no sparks (bottomless)
                 _ = self.timers.setTimeout({ [weak self] in self?.boost.topUp(amount) }, 1000)
             },
@@ -618,7 +621,7 @@ final class Game {
             case .repairTaken:                                  // depotCall.hide(); repairUsed.set() (L4826)
                 self.shell?.depotCall?.hide()
                 Progress.pageStore?.setItem("simTaxi.used.repair", "1")
-            case .earning, .cargo: self.onErrandCue?(c)
+            case .earning, .label, .cargo: self.onErrandCue?(c)
             case .spawned(let p):
                 let c = cornerFor(p.pickup.i, p.pickup.j)
                 print("[parcels] t=\(Int((self.errands?.parcels.state.elapsed ?? 0) * 60)) \(p.kind) at \(p.pickup.i),\(p.pickup.j) (kerb \(Int(c.x)),\(Int(c.z))) to \(p.dropoff.i),\(p.dropoff.j) $\(Int(p.value))")
@@ -1098,7 +1101,7 @@ final class Game {
                 case .cutToDoor: opening?.cutToDoor()
                 case .offAir: titleCam.backToTitle()         // L8941: `titleFramed = false; storyCam = null`
                 case .titleReopen: titleCam.title.reopen()   // titlescreen.js `reopen`: the drift's clock from 0
-                case .boostReset: boost.reset()
+                case .boostReset: boost.reset(); gasBoost.reset()
                 case .weatherTurnReset: weather?.reset()   // the tick begins it again (main.js L9482)
                 case .plowReset: snowScene?.reset()
                 // main.js L8830-8833: the cars the run spawned (the extra cruisers, the guests' ambient
@@ -1253,6 +1256,10 @@ final class Game {
         // main.js L9306-9535: the pedals, then the taxi's flags, then the wheel.
         boost.update(dt)
         boost.state.fuel = BOOST_DURATION     // Joystick mode's tank is bottomless
+        // main.js `tickGasBoost`: its clock stands while something else has the wheel.
+        if !taxi.staged { gasBoost.update(dt) }
+        taxi.motor = gasBoost.gear(parts?.owned.gear() ?? Gear()).top
+        taxi.gasBoost = gasBoost.active()
         boost.setTrickle(false)
         taxi.boost = boost.isEngaged() && !taxi.staged
         taxi.boostEasing = boost.isCoolingDown()
@@ -1654,8 +1661,7 @@ final class Game {
     }
     private static let GUIDE_SETTLE = 0.35
     private func steerGuide(_ dt: Double) -> RideGuide? {
-        // No drop-off to guide to while a thrill seeker keeps it to themselves.
-        // A robber still hot has no drop-off to guide to (`FareSystem.reveal`).
+        // No drop-off to guide to: a thrill seeker keeping it to themselves, a robber still hot (`FareSystem.reveal`).
         guard let riding = fares?.carrying(), !riding.veiled, !riding.hot else { rideGuide = nil; return nil }
         let taxi = traffic.taxi
         if rideGuide == nil || rideGuide!.rider !== riding || rideGuide!.target != riding.target || rideGuide!.target.onto != riding.target.onto {

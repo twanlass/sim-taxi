@@ -162,7 +162,7 @@ final class FarePointerModel {
         var slot = 0
         let canTap = onTap != nil && tappable()
         if canTap != interactive { interactive = canTap }
-        // A thrill seeker who has not named their drop-off yet has no arrow to point, nor a robber still hot.
+        // No arrow to point: a thrill seeker who has not named their drop-off, a robber still hot.
         if let aboard, aboard.stage == "riding", !aboard.veiled, !aboard.hot {
             let c = pinLocation(aboard.target.i, aboard.target.j)
             let arrow = arrowAt(slot)

@@ -1056,9 +1056,8 @@ final class FareSystem {
                 return events
             }
             if !fare.directed && !(steered && (fare.stage == "riding" || carrying() == nil)) { continue }
-            // Nowhere to arrive at yet: a thrill seeker has not named it.
-            if fare.veiled { continue }
-            if fare.hot { continue }   // a robber still hot has nowhere to be dropped yet (`reveal`)
+            // Nowhere to arrive at yet: a robber still hot (`reveal`), a thrill seeker who has not named it.
+            if fare.hot || fare.veiled { continue }
             if fare.stage == "waiting" && fare.stand != nil && bankStop?.tight == true {
                 if !atBankSteps(taxiCar) { continue }
             } else if distanceToTarget(fare, taxiCar) >= ARRIVE_RADIUS {
@@ -1113,7 +1112,7 @@ final class FareSystem {
             for fare in state.fares where fare.stage == "waiting" { clear(fare) }
             // Just short of the quota with the drop-off in sight, their ring stays for the shot to be about.
             var feet: Int? = nil
-            if let aboard, outcome == .missed, nearMissOn, !aboard.veiled, !aboard.hot {   // neither has a ring to be short of
+            if let aboard, !aboard.veiled, !aboard.hot, outcome == .missed, nearMissOn {   // neither has a ring to be short of
                 feet = feetShort(need: shift.quota(), got: shift.state.cleared, seats: aboard.party, gap: distanceToTarget(aboard, taxiCar) - ARRIVE_RADIUS)
             }
             // Off the board either way, with whatever still showed them: a figure caught climbing in, the

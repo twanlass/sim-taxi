@@ -196,6 +196,7 @@ extension GameUI {
             guard let self, let game else { return }
             switch c {
             case .earning(let amount): self.model.popEarning(Int(amount.rounded()), size: self.size)
+            case .label(let text): self.model.popLabel(text)
             case .cargo(let kind, let at):
                 let chip = self.model.cargoChip
                 let now = CACurrentMediaTime() * 1000
@@ -423,8 +424,7 @@ extension GameUI {
         var pointers: [HUDModel.FarePointer] = []
         var slid = Set<Int>()
         if let r = fares.carrying(), r.stage == "riding" {
-            // A thrill seeker who has not named their drop-off yet has no arrow to point (`veiled`).
-            // A robber still hot has no drop-off to point at (`FareSystem.reveal`).
+            // No drop-off to point at: a thrill seeker who has not named it (`veiled`), a robber still hot.
             if !r.veiled && !r.hot {
                 let c = cornerFor(r.target.i, r.target.j)
                 pointers.append(.init(id: r.slot.index, screen: screen(c.x, 0.1, c.z), dropoff: true,
