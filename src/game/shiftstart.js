@@ -89,7 +89,7 @@ export function createShiftStart({ parent = document.body, slot }) {
       card = el('div', '');
       card.id = 'shift-start';
       card.setAttribute('role', 'status');
-      card.setAttribute('aria-label', `Shift ${shift}. ${quota} ${quota === 1 ? 'fare' : 'fares'} needed in ${mmss(seconds)}.`);
+      card.setAttribute('aria-label', `Next: Shift ${shift}. ${quota} ${quota === 1 ? 'fare' : 'fares'} needed in ${mmss(seconds)}.`);
       card.style.setProperty('--title-at', `${BLACK_AT}ms`);
       card.style.setProperty('--stats-at', `${COUNT_AT - 120}ms`);
       const stats = el('div', 'shift-done-stats');
@@ -106,7 +106,7 @@ export function createShiftStart({ parent = document.body, slot }) {
       // the black can lift while the bar stays solid.
       const berth = el('div', 'shift-start-berth');
       const words = el('div', 'shift-start-words');
-      words.append(el('div', 'shift-done-title', `Shift ${shift}`), stats);
+      words.append(el('div', 'shift-done-title', `Next: Shift ${shift}`), stats);
       card.append(words, berth);
       meter = el('div', 'shift-bar');
       meter.id = 'shift-start-meter';

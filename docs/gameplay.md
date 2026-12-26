@@ -3175,7 +3175,7 @@ compact card and no button.
 
 **A shift opens on black too** (game/shiftstart.js, Tyler, 2026-12-26: "show how many fares needed,
 time allotted, preview the meter that shows progress then animate it up into place so there's a
-connection made"). The sim slows to a stop, "Shift 3" lands over the fares needed and the time on the
+connection made"). The sim slows to a stop, "Next: Shift 3" lands over the fares needed and the time on the
 clock, and the shift bar stands big under them, its notches coming in one per fare as the number
 counts up. After a second to read it, the bar shrinks up into its place in the HUD while the street
 fades back. It takes 2.65 s (`START_BEATS`), none of it off the shift's clock, and a tap once the
