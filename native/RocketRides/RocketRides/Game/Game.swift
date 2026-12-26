@@ -63,10 +63,10 @@ final class Game {
     /// run's end and the restart. It drives the fare loop's shift; the commands it queues are
     /// answered here (the taxi's part) and handed on through `onFlow` (the screens' part).
     private(set) var flow: RunFlow?
-    /// `-wave N` opens Arcade on shift N (the web's `?wave=`), unranked.
-    let waves = Waves(timed: true, start: max(1, UserDefaults.standard.integer(forKey: "wave")))
     /// The shop's parts, fitted and at work (Game/PartsWire.swift).
     private(set) var parts: PartsWire? = nil
+    /// `-wave N` opens Arcade on shift N (the web's `?wave=`), unranked.
+    let waves = Waves(timed: true, start: max(1, UserDefaults.standard.integer(forKey: "wave")))
     /// setTimeout's clock for the flow and its cards: ms, advanced by the sim's own steps.
     let timers = Timers()
     /// The pause screen is up: nothing steps (main.js's loop skips the tick while paused).
@@ -1235,8 +1235,8 @@ final class Game {
         onTick?(dt)
         shell?.update(dt)                                    // L9728, L9895-9925: the tutorial, the depot's line, the order talk
         updateFares(dt)                                      // L9941-10060
-        paintClaims()                                        // main.js L11054: a locked rider's disc and pie go cyan
         parts?.afterFares(dt)                                // the magnet, the seat, the goose, the ball
+        paintClaims()                                        // main.js L11054: a locked rider's disc and pie go cyan
         crash?.updateLate(dt)                                // L9896
         updateRouteBand(dt)                                  // L10245-10257
         updateRoboLines(dt)                                  // main.js `updateRoboLines`

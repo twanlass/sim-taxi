@@ -120,15 +120,15 @@ export const GLINT_CORE = Object.freeze([0.16, 0.42, 0.25]);
 
 /**
  * One star's material: additive, `uStrength` 0..1 on its uniforms, drawn on a 2×2 quad. Shared with
- * the disco ball's stars (game/sparkles.js) and the paparazzi's camera flashes (game/paparazzi.js), which are the same four-point star in white
+ * the paparazzi's camera flashes (game/paparazzi.js), which are the same four-point star in white
  * with a much fatter middle (`core`, as GLINT_CORE). Same source whatever the colour and the core,
  * so three compiles every one of them to one program.
  */
-export function createStarMaterial(colourKey = 'glint', core = GLINT_CORE, strength = 0) {
+export function createStarMaterial(colourKey = 'glint', core = GLINT_CORE) {
   const glsl = new THREE.ShaderMaterial({
     uniforms: {
       uColor: { value: color(colourKey) },
-      uStrength: { value: strength },
+      uStrength: { value: 0 },
       uCore: { value: new THREE.Vector3(...core) },
     },
     vertexShader: VERT,
@@ -138,6 +138,13 @@ export function createStarMaterial(colourKey = 'glint', core = GLINT_CORE, stren
     blending: THREE.AdditiveBlending,
   });
   return gpuMaterials() ? unlitTwin(glsl, glintNodes, { display: true }) : glsl;
+}
+
+/** The taxi's own gold star at a fixed strength, for the mirror ball's sparkles (game/sparkles.js). */
+export function starMaterial(strength = 0) {
+  const material = createStarMaterial('glint');
+  material.uniforms.uStrength.value = strength;
+  return material;
 }
 
 /**

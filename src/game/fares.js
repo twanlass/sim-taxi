@@ -2255,6 +2255,8 @@ export function createFareSystem(rng, scene, {
    * where its own tick will drive it home. The fare has already been removed from `state.fares`
    * by the caller, so the slot is free to be reused as soon as the animation completes.
    *
+   * `own` is false for a rider leaving a robo-taxi, which has none of the taxi's parts.
+   *
    * `hold` is the robber: they get to the kerb and stop there rather than fading, and this returns
    * a handle on the figure (null otherwise) that the arrest poses and lets go of — game/arrest.js.
    *

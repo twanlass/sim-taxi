@@ -5443,7 +5443,8 @@ under the seat, the seat shoots up on its spring and boings back down over a sec
 rider goes up on a small flame of their own, `OVER` 11.5 units clear of the roofs, with three twisting
 strands of white air behind them (`drawStream`). They come down through the top of the building on their
 corner in a puff of dust. Where that corner is a park or a plaza they come down on the kerb and walk off,
-as they do off the magnet (`game/riderfall.js`). Robbers use the door both ways: the arrest needs them on the kerb. The seat folds
+as they do off the magnet (`game/riderfall.js`). Robbers use the door both ways: the arrest needs them on the kerb. So does a
+group, with the magnet too, since either part holds one rider. The seat folds
 face down over the trunk while the taxi goes in and out of the garage, whose door is lower than its headrest.
 
 **The chrome wheels** (`tyres`) turn the handbrake drift into a power slide. Every taxi's drift pays one

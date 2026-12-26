@@ -3109,6 +3109,37 @@ official `swift:6.0-noble` image on Docker's registry; `tools/linux/get-swift.py
 with `-I /tmp/swx -L /tmp/swx -lsimd` added; `tools/linux/build-faretrace.sh` is the fare loop's, on the files
 that do without the renderer.
 
+## The robo-taxis in Arcade's shifts (port of #993)
+
+`Game/RoboTaxis.swift` is game/robotaxi.js: from shift 4 (`SHIFT_ROBOS`, `shiftRobos`) one more is out
+each shift up to four, quicker and shorter at the kerb. Each hunts a waiting rider by road distance,
+claims them, boards, drives them to their drop-off and pays nobody. Nobody is taken off duty.
+
+- **The ram**: `CrashWire` calls `disable` on a robo-taxi the taxi hits: it stands down ten seconds with
+  its lamps blinking orange, and a rider aboard pops out onto the nearest free kerb
+  (`FareSystem.robotSpill`, `Fare.spilled`). A wreck spills them too. Picking that rider up, or one a
+  robo-taxi had claimed, is the `snatch` combo.
+- **Drawn**: the pod's skin with its gull-wing door, ball tyres and lamps, the cyan pie over an occupied
+  one, the thin cyan route lines (`Game.updateRoboLines`, copies of the kit's `route-line`), the claimed
+  rider's cyan disc, pie and off-screen pointer (`Game.pointerColour`), the sparks, the ghost outline.
+- **The fourth pod** is a copy (`KitNode.clone`): the committed kit has three, baked before #993. The next
+  full bake brings the fourth and the copying stops on its own. **Nothing new needs baking.**
+- **The belly band's trace** is a shader effect of its own (`EFFECT_ROBO_BAND`). The web reads it off an
+  `aTrace` attribute the kit does not carry, so the app derives it from the vertex's x and z, within 0.013
+  of a lap of the web's.
+- **Debug**: `-robotaxi soon` brings them on from the start, and `-crashguest robo` stages a wreck with one.
+- **Not ported**: the claim ring on the road (the rider race never draws it) and the first-lock
+  follow-cam's half-a-block spawn (`?lockbeat=classic`, off by default).
+
+**Proof**: `native/RocketRides/tools/streettrace/run.sh robotaxi`, the real traffic and the real fare
+board through shifts 3 to 8 and back to 5. Over 385 seconds: 16 riders stolen, 5 delivered,
+11 spilled, 17 rams and 3 wrecks; 899 394 lines, state 2.8e-13, nodes 3.8e-6. The harness put the web in the
+old taxi body (`tools/streettrace/oldtaxi.mjs`), because the app did not have the garage's street body then
+and its riders walk to a back door 0.1 further back.
+
+**Uncompiled**: the shader, `GameBridge.swift` and the renderer's side; the logic is compiled and traced in
+the cloud. Not seen on screen.
+
 ## The street taxi and its parts (port of #984)
 
 The app draws the taxi from the kit by node name, so the new body itself is a **bake**: `src/geometry/taxi.js`
@@ -3204,34 +3235,3 @@ app. The goose is silent on both until there are recordings.
 `tools/partstrace.mjs` runs eight scripted drives on both and compares every number the parts draw from; see
 the head of that file for the two commands. 2026-12-25: 18,300 lines each, the same to the sixth decimal but
 for a car the glove has sent rolling, which drifts apart by up to 0.003 units.
-
-## The robo-taxis in Arcade's shifts (port of #993)
-
-`Game/RoboTaxis.swift` is game/robotaxi.js: from shift 4 (`SHIFT_ROBOS`, `shiftRobos`) one more is out
-each shift up to four, quicker and shorter at the kerb. Each hunts a waiting rider by road distance,
-claims them, boards, drives them to their drop-off and pays nobody. Nobody is taken off duty.
-
-- **The ram**: `CrashWire` calls `disable` on a robo-taxi the taxi hits: it stands down ten seconds with
-  its lamps blinking orange, and a rider aboard pops out onto the nearest free kerb
-  (`FareSystem.robotSpill`, `Fare.spilled`). A wreck spills them too. Picking that rider up, or one a
-  robo-taxi had claimed, is the `snatch` combo.
-- **Drawn**: the pod's skin with its gull-wing door, ball tyres and lamps, the cyan pie over an occupied
-  one, the thin cyan route lines (`Game.updateRoboLines`, copies of the kit's `route-line`), the claimed
-  rider's cyan disc, pie and off-screen pointer (`Game.pointerColour`), the sparks, the ghost outline.
-- **The fourth pod** is a copy (`KitNode.clone`): the committed kit has three, baked before #993. The next
-  full bake brings the fourth and the copying stops on its own. **Nothing new needs baking.**
-- **The belly band's trace** is a shader effect of its own (`EFFECT_ROBO_BAND`). The web reads it off an
-  `aTrace` attribute the kit does not carry, so the app derives it from the vertex's x and z, within 0.013
-  of a lap of the web's.
-- **Debug**: `-robotaxi soon` brings them on from the start, and `-crashguest robo` stages a wreck with one.
-- **Not ported**: the claim ring on the road (the rider race never draws it) and the first-lock
-  follow-cam's half-a-block spawn (`?lockbeat=classic`, off by default).
-
-**Proof**: `native/RocketRides/tools/streettrace/run.sh robotaxi`, the real traffic and the real fare
-board through shifts 3 to 8 and back to 5. Over 385 seconds: 16 riders stolen, 5 delivered,
-11 spilled, 17 rams and 3 wrecks; 899 394 lines, state 2.8e-13, nodes 3.8e-6. The harness puts the web in the
-old taxi body (`tools/streettrace/oldtaxi.mjs`), because the app does not have the garage's street body yet
-and its riders walk to a back door 0.1 further back.
-
-**Uncompiled**: the shader, `GameBridge.swift` and the renderer's side; the logic is compiled and traced in
-the cloud. Not seen on screen.
