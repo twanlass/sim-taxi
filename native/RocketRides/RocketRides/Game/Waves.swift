@@ -52,6 +52,8 @@ final class Waves {
         var shiftLeft: Double? = nil
         /// Drop-offs in the shift just cleared, for the screen that counts them up (Game/ShiftDone.swift).
         var last = 0
+        /// The shift whose break has been called time on (`endBreak`), or 0.
+        var called = 0
     }
     enum Buzzer { case cleared, missed }
     var state = State()
@@ -100,6 +102,17 @@ final class Waves {
     func breakLeft(_ elapsed: Double) -> Double { max(0, state.holdUntil - elapsed) }
     /// Stops the break's countdown for `dt`: the garage has the taxi, and the break is for getting there.
     func holdBreak(_ dt: Double, _ elapsed: Double) { if timed && elapsed - dt < state.holdUntil { state.holdUntil += dt } }
+    /// Calls time on the break, `after` seconds from now: its errand is done, so what is left on it would only
+    /// be waited out. Never makes a break longer. False outside one.
+    @discardableResult
+    func endBreak(_ elapsed: Double, _ after: Double = 0) -> Bool {
+        guard timed, elapsed < state.holdUntil else { return false }
+        state.holdUntil = min(state.holdUntil, elapsed + after)
+        state.called = state.wave
+        return true
+    }
+    /// True in the last beat of a break that `endBreak` has called: too late to start anything in it.
+    func closing(_ elapsed: Double) -> Bool { state.called == state.wave && elapsed < state.holdUntil }
     /// True while the break holds every clock on the board. Always, timed.
     func clocksHeld(_ elapsed: Double) -> Bool { timed || holdClocks && elapsed < state.holdUntil }
     /// A timed shift's clock, stopped through the break and before the first shift. True on the frame

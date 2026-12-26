@@ -195,6 +195,8 @@ export function createWaves({ breather = BREAK_SECONDS, holdClocks = true, timed
     shiftLeft: null,
     // Drop-offs in the shift just cleared, for the screen that counts them up (game/shiftdone.js).
     last: 0,
+    // The shift whose break has been called time on (`endBreak`), or 0.
+    called: 0,
   };
 
   // The next shift: a fresh clock after the break, and the kerb held through it.
@@ -240,6 +242,20 @@ export function createWaves({ breather = BREAK_SECONDS, holdClocks = true, timed
      * for getting to one, not for doing it in (a race alone outlasts it). fares.js calls it.
      */
     holdBreak(dt, elapsed) { if (timed && elapsed - dt < state.holdUntil) state.holdUntil += dt; },
+
+    /**
+     * Calls time on the break, `after` seconds from now: its errand is done, so what is left on it would
+     * only be waited out. Never makes a break longer. Returns false outside one.
+     */
+    endBreak(elapsed, after = 0) {
+      if (!timed || elapsed >= state.holdUntil) return false;
+      state.holdUntil = Math.min(state.holdUntil, elapsed + after);
+      state.called = state.wave;
+      return true;
+    },
+
+    /** True in the last beat of a break that `endBreak` has called: too late to start anything in it. */
+    closing: (elapsed) => state.called === state.wave && elapsed < state.holdUntil,
 
     /** True while the break holds every clock on the board — see BREAK_SECONDS. Always, timed. */
     clocksHeld: (elapsed) => timed || (holdClocks && elapsed < state.holdUntil),
@@ -313,7 +329,7 @@ export function createWaves({ breather = BREAK_SECONDS, holdClocks = true, timed
 
     reset() {
       Object.assign(state, {
-        wave: start, cleared: 0, heat: 0, holdUntil: -Infinity, best: start, shiftLeft: null, last: 0,
+        wave: start, cleared: 0, heat: 0, holdUntil: -Infinity, best: start, shiftLeft: null, last: 0, called: 0,
       });
     },
   };

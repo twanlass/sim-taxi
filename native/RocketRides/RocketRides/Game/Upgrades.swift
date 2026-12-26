@@ -111,6 +111,20 @@ func gearFor(_ parts: PartLevels) -> Gear {
                 slide: on("tyres"), slip: on("cham") ? SLIP : 1)
 }
 
+// game/gasboost.js `gear`: the parts as the gas station's boost leaves them. The hot rod's own step on a
+// stock taxi, a smaller one on top of the hot rod.
+private let TOP_OVER = 0.1
+private let PULL_OVER = 0.15
+extension GasBoost {
+    func gear(_ g: Gear) -> Gear {
+        if left <= 0 { return g }
+        var out = g
+        out.top = g.top > 1 ? g.top + TOP_OVER : TOP
+        out.pull = g.pull > 1 ? g.pull + PULL_OVER : PULL
+        return out
+    }
+}
+
 let PARTS_KEY = "simtaxi.parts"
 /// A 1 or a 0 each, one to a spot, the last one named. A car saved when the parts had levels keeps
 /// the ones it had.

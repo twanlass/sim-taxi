@@ -13,6 +13,11 @@ final class OffDuty {
     let santa: SantaRun?
     /// How long the snow called in for Santa lasts at least, in seconds: the event and a shift after.
     private static let SNOW_HOLD = 90.0
+    /// How long an event's result gets before the shift's screen takes over: its card and its money.
+    static let EVENT_BEAT = 2.5
+    /// `-breakend classic` (`?breakend=classic`): what is left of the 20 s runs after an event or a purchase.
+    private static let breakEndClassic = UserDefaults.standard.string(forKey: "breakend") == "classic"
+    private var eventWasOn = false
     /// palette.js `presentWraps[0]`: the edge arrow's colour while it points at a present.
     private static let PRESENT_COLOR = UInt32(PRESENT_WRAPS[0])
 
@@ -41,6 +46,14 @@ final class OffDuty {
     func shut(_ name: String) -> Bool { (game.flow?.storyOnlyEvents() ?? false) && !events.open(name) }
     /// One of the two on a clock has the taxi: the break's countdown holds, and the Shop button stays away.
     func active() -> Bool { (lunch?.active() ?? false) || (santa?.active() ?? false) }
+    /// main.js `offDutyEventOn`: any of the four has the taxi.
+    func eventOn() -> Bool { (game.story?.getaway() ?? false) || (game.story?.race?.active() ?? false) || active() }
+    /// main.js `callBreak`: the break has been used, by an event that is over (won or lost) or by something
+    /// bought in the garage, so the next shift starts `after` seconds from now. Nothing else is offered in the beat.
+    func callBreak(_ after: Double) {
+        guard !OffDuty.breakEndClassic, let fares = game.fares, !fares.state.gameOver, let flow = game.flow else { return }
+        if flow.waves.endBreak(fares.state.elapsed, after) { events.take() }
+    }
     /// What an event under way puts on the shift bar in place of the break's countdown.
     func label() -> String? { lunch?.label() ?? santa?.label() }
 
@@ -81,6 +94,10 @@ final class OffDuty {
         if let santa {
             for e in santa.update(dt, at, open: events.open("santa") && !blocked(fares), taken: taken, over: over) { santaEvent(e, fares) }
         }
+        // main.js `endBreakAfterEvent`: one that has just ended ends the break.
+        let on = eventOn()
+        if eventWasOn && !on { callBreak(OffDuty.EVENT_BEAT) }
+        eventWasOn = on
     }
 
     private func card(_ word: String, _ sub: String) { game.onFlow?(.dayCard(word: word, sub: sub, compact: true)) }

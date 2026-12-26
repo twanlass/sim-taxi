@@ -80,10 +80,15 @@ final class GameView: UIView {
         cap = settings.scalePinned ? Double(settings.scale) : resolution(picked)
         ratio = min(Double(native), cap)
         fpsCap = settings.fpsPinned ? settings.fps : frameRate(picked)
+        // Before the load leaves the main thread: `mathRandom` is replaced here, and the startup screen
+        // draws from it on this thread. A pinned launch keeps the stream it is declared with.
+        let run = RunSeed.pick(city: Game.citySeed)
+        if !run.pinned { seedMathRandom(run.seed) }
+        print("[native] run seed \(run.seed)")                 // the same run again: -run <this>
         guard let device = MTLCreateSystemDefaultDevice() else { return }
         // -still: one frame written and out, synchronously, as the stills tools expect.
         if let still = settings.still {
-            install(GameView.build(device: device, settings: settings, progress: nil))
+            install(GameView.build(device: device, settings: settings, runSeed: run.seed, progress: nil))
             renderer?.writeStill(to: still)
             exit(0)
         }
@@ -95,7 +100,7 @@ final class GameView: UIView {
         let splash = SplashDirector.shared
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             splash.mark("load start")
-            let built = GameView.build(device: device, settings: settings, progress: splash.progress)
+            let built = GameView.build(device: device, settings: settings, runSeed: run.seed, progress: splash.progress)
             splash.loadScene()
             DispatchQueue.main.async { self?.install(built) }
         }
@@ -127,14 +132,14 @@ final class GameView: UIView {
 
     /// What loads off the main thread: the renderer (the city and kit read, every pipeline compiled)
     /// and the game, with the steps a launch argument asks for. Touches no view.
-    private static func build(device: MTLDevice, settings: Settings, progress: ((String, Double) -> Void)?) -> (Renderer?, Game?) {
+    private static func build(device: MTLDevice, settings: Settings, runSeed: UInt32, progress: ((String, Double) -> Void)?) -> (Renderer?, Game?) {
         let renderer: Renderer
         do { renderer = try Renderer(device: device, settings: settings, progress: progress) } catch { print("[native] load failed: \(error)"); return (nil, nil) }
         progress?("game", 0)
         // -frozen 1: the kit as it was baked, from the bake's own camera (the look's parity still).
         guard (settings.live || renderer.kit != nil) && !UserDefaults.standard.bool(forKey: "frozen") else { return (renderer, nil) }
         do {
-            let game = try Game(kit: renderer.kit)
+            let game = try Game(kit: renderer.kit, runSeed: runSeed)
             progress?("traffic", 0)
             game.fastWeatherSetting = { GameSettings.shared.get().fastWeather }
             dollarStore = { GameSettings.shared.get().dollarStore }

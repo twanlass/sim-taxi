@@ -63,6 +63,7 @@ extension Game {
               garageMenu != nil, shopStock != nil, garageRoom != nil else { return false }
         let taxi = traffic.taxi
         return opening?.phase() == "done" && flow.wavesOn() && waves.breakLeft(fares.state.elapsed) > 0
+            && !waves.closing(fares.state.elapsed)
             && shopVisited != waves.state.wave && !fares.state.gameOver && !taxi.crashed && !taxi.staged
             && !(story?.getaway() ?? false) && !(story?.race?.busy() ?? false) && !(story?.raceAsking() ?? false)
             && !(offDuty?.active() ?? false)

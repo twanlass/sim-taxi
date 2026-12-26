@@ -297,7 +297,10 @@
       }
       body.shot-mode #boost-meter { display: none; }
       /* A bottomless tank (steering without `?fuel=limited`) has nothing to show. */
-      body.fuel-bottomless #boost-meter { display: none; }
+      body.fuel-bottomless:not(.gas-boost) #boost-meter { display: none; }
+      /* ...until the gas station's boost gives it one: the arc is its clock, running down. Without what
+         else stands on the arc, which that mode does not show. */
+      body.fuel-bottomless #boost-meter .runs, body.fuel-bottomless #boost-meter #chase-siren { display: none; }
       /* A short green bump when the flying earning lands and the total ticks up, so the counter
          registers the event rather than silently changing digits. Driven from JS by toggling the
          class off/on around a reflow — CSS animations only re-fire when the class transitions. */

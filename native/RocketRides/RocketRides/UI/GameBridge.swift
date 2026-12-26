@@ -196,6 +196,7 @@ extension GameUI {
             guard let self, let game else { return }
             switch c {
             case .earning(let amount): self.model.popEarning(Int(amount.rounded()), size: self.size)
+            case .label(let text): self.model.popLabel(text)
             case .cargo(let kind, let at):
                 let chip = self.model.cargoChip
                 let now = CACurrentMediaTime() * 1000
