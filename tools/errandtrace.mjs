@@ -99,13 +99,14 @@ const route = await import('../src/game/route.js');
 const { createCityCamera, PLAY_ZOOM, PHONE_PX_PER_UNIT, QUARTER_VIEW } = await import('../src/game/camera.js');
 const { createOpening, entryPath } = await import('../src/game/opening.js');
 const { createDriveThru } = await import('../src/game/drivethru.js');
+const { GAS_BOOST_PRICE, GAS_RUSH, GAS_RUSH_DWELL } = await import('../src/game/gasboost.js');
 const { createBurgerRun } = await import('../src/game/burgerrun.js');
 const { createDepotRun } = await import('../src/game/depotrun.js');
 const { createParcelSystem } = await import('../src/game/parcels.js');
 const { createFreeDrive, headingToStick } = await import('../src/game/freedrive.js');
 const { createBoost, BOOST_DURATION, BOOST_BURGER_REWARD, BOOST_PARCEL_REWARD } = await import('../src/game/boost.js');
 const { DEAD_ZONE: STICK_DEAD_ZONE } = await import('../src/game/joystick.js');
-const { setTapSites, intersectionCentre, BURGER_PRICE, REPAIR_PRICE, GAS_PRICE, gasPriceFor } = await import('../src/game/fares.js');
+const { setTapSites, intersectionCentre, BURGER_PRICE, REPAIR_PRICE } = await import('../src/game/fares.js');
 const { setHeightField } = await import('../src/game/sightline.js');
 const { popHighlight, POP_TIME } = await import('../src/game/selectpop.js');
 
@@ -261,26 +262,23 @@ function run({ pilot = null, steps = [], summary = false } = {}) {
     : null;
   const GAS_ENTER_CHANCE = 0.2;
   const GAS_DWELL = 4.0;
-  const GAS_TAXI_DWELL = 2.4;
   const gasLot = gasPump
     ? createDriveThru({
       site: gasPump.site, cars: traffic.cars, rng: makeRng(RUN + 319), enterChance: GAS_ENTER_CHANCE,
-      dwells: { ambient: [GAS_DWELL], taxi: [GAS_TAXI_DWELL] }, serveOnArrival: true,
+      dwells: { ambient: [GAS_DWELL], taxi: [GAS_RUSH_DWELL] }, serveOnArrival: true, rush: GAS_RUSH,
     })
     : null;
   const tankMissing = () => Math.max(0, 1 - (boost.state.fuel + boost.state.pending) / BOOST_DURATION);
-  const GAS_FULL = 0.02;
   const gasRun = gasLot
     ? createBurgerRun({
       site: gasPump.site, lot: gasLot, taxi: traffic.taxi, routeTo: scriptedRouteTo,
       onServed: () => {
-        const money = fares.state.money;
-        const missing = Math.min(tankMissing(), money / GAS_PRICE);
-        if (missing < GAS_FULL / 2) return;
+        if (fares.state.money < GAS_BOOST_PRICE) return;
+        ev('gas-boost');
         // The fill's `boost.topUp`, logged: the tank is bottomless here, as on the default path.
-        ev('topup', { amount: missing });
-        const paid = fares.charge(Math.min(gasPriceFor(missing), money));
-        if (paid > 0) popEarning(-paid);
+        ev('topup', { amount: tankMissing() });
+        popEarning(-fares.charge(GAS_BOOST_PRICE));
+        ev('label', { text: 'Turbo gas!' });
         haptic('burger');
       },
       onFinish: (handBack) => resumeJob(handBack),
@@ -335,7 +333,7 @@ function run({ pilot = null, steps = [], summary = false } = {}) {
     const near = (site) => Math.hypot(t.x - site.entry.x, t.z - site.entry.z) < FREE_LOT_NEAR;
     const lotsOpen = free && !getaway() && !race?.busy() && !lotRunActive();
     burgerRun?.arm(lotsOpen && near(burger.site));
-    gasRun?.arm(lotsOpen && near(gasPump.site));
+    gasRun?.arm(lotsOpen && near(gasPump.site) && fares.state.money >= GAS_BOOST_PRICE);
     if (!depotRun || !opening) return;
     const site = garage.site;
     const close = free && canRepair() && Math.hypot(t.x - site.kerbX, t.z - site.doorZ) < FREE_BECKON;
@@ -368,6 +366,7 @@ function run({ pilot = null, steps = [], summary = false } = {}) {
     for (const s of todo) {
       if ('stick' in s) stick = s.stick ? { dx: s.stick[0], dy: s.stick[1], len: Math.hypot(s.stick[0], s.stick[1]) } : null;
       if ('hp' in s) taxi.hp = s.hp;
+      if ('at' in s) freeDrive.place(...s.at);
       if ('pedal' in s && s.pedal !== pedal) {
         if (pedal === 'gas') boost.release();
         if (pedal === 'brake') brakeHeld = false;
@@ -518,16 +517,19 @@ function makePilot() {
     return out;
   };
   // The kerbside lane a lot's mouth opens off, then up the lot's own path to just past its kerb.
+  // Set down in the mouth, half turned in (`at`): the way there is tools/freetrace.mjs's to trace, and a
+  // pilot that drove it stuck on a wall as soon as the walls changed.
   const lotLeg = (key) => ({
+    at: (w) => {
+      const { path, enterS } = w[key].site;
+      const q = path.at(enterS * 0.7);
+      const t = path.tangentAt(enterS * 0.7);
+      return [q.x, q.z, Math.atan2(-t.z, t.x)];
+    },
     plan: (w) => {
       const site = w[key].site;
-      const js = junctions(w.taxi, site.approach, site.approach.d);
-      js.pop();
       const at = (s) => { const q = site.path.at(s); return [q.x, q.z]; };
-      // The last junction before the mouth slowly, then along the kerbside lane and up the kerb.
-      const near = js.pop();
-      return [...js, [near[0], near[1], { reach: 3, vmax: 8 }], [site.entry.x + 3, site.entry.z, { reach: 1.5, vmax: 5 }],
-        [...at(site.enterS + 0.5), { reach: 1, vmax: 4 }], [...at(site.enterS + 4), { reach: 1, vmax: 4 }]];
+      return [[...at(site.enterS + 0.5), { reach: 1, vmax: 4 }], [...at(site.enterS + 4), { reach: 1, vmax: 4 }]];
     },
     done: (w) => w[key === 'burger' ? 'burgerRun' : 'gasRun'].state.stage === 'off' && w.since > 3
       && !w.taxi.staged && w.ran,
@@ -544,15 +546,17 @@ function makePilot() {
   legs.push(lotLeg('gasPump'));
   legs.push({
     hp: 30,
+    at: (w) => {
+      const path = entryPath(w.garage.site);
+      const s = path.fillet.length * 0.3;
+      const t = path.tangentAt(s);
+      return [path.at(s).x, path.at(s).z, Math.atan2(-t.z, t.x)];
+    },
     plan: (w) => {
       const site = w.garage.site;
-      const js = junctions(w.taxi, site.merge, 1);
       const path = entryPath(site);
       const at = (s) => { const q = path.at(s); return [q.x, q.z]; };
-      js.pop();
-      const near = js.pop();
-      return [...js, [near[0], near[1], { reach: 3, vmax: 8 }], [path.mouth.x, path.mouth.z - 2.5, { reach: 1.5, vmax: 5 }],
-        [...at(path.fillet.length * 0.5), { reach: 1, vmax: 4 }], [...at(path.fillet.length + 1.5), { reach: 0.6, vmax: 3 }]];
+      return [[...at(path.fillet.length * 0.5), { reach: 1, vmax: 4 }], [...at(path.fillet.length + 1.5), { reach: 0.6, vmax: 3 }]];
     },
     done: (w) => w.opening.phase() === 'done' && w.since > 8 && w.visited,
   });
@@ -575,9 +579,10 @@ function makePilot() {
         if (k >= legs.length) { last = null; return { stick: null, pedal: null, f }; }
         if (legs[k].hp != null) { taxi.hp = legs[k].hp; }
         if (!w.parcels.state.parcels.length && k < 2) { k -= 1; started = f; return null; }
+        const set = legs[k].at?.(w);
         pts = legs[k].plan(w);
         p = 0;
-        const out = { f, ...(legs[k].hp != null ? { hp: legs[k].hp } : {}) };
+        const out = { f, ...(legs[k].hp != null ? { hp: legs[k].hp } : {}), ...(set ? { at: set } : {}) };
         return Object.keys(out).length > 1 ? out : null;
       }
       if (k >= legs.length) return null;

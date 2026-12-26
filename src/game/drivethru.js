@@ -212,11 +212,15 @@ const smoothstep = (k) => (k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k));
  * @param serveOnArrival  mark the taxi's ticket served on the frame it *stands* at the last stop
  *                        rather than when it leaves it — a pump pours while the car waits, where a
  *                        window hands the order over at the end of its wait.
+ * @param rush  how fast the lot runs for the taxi, or null for the ambient cars' own pace: `{ cap, lane,
+ *              exit, accel, brake, behind, ahead }`, the first two replacing `ENTRY_CAP` and `LANE_V`, the
+ *              last two the gap it wants on the road. Whoever is in front hurries too: a promise of three seconds
+ *              is not worth much from behind a car with four left at the pump. See game/gasboost.js.
  */
 export function createDriveThru({
   site, cars, rng, enterChance = ENTER_CHANCE,
   dwells = { ambient: [ORDER_DWELL, PICKUP_DWELL], taxi: [TAXI_ORDER_DWELL, TAXI_PICKUP_DWELL] },
-  serveOnArrival = false,
+  serveOnArrival = false, rush = null,
 }) {
   // The lane every car drives, and — on a site that has one — the same lane the other way
   // (`site.reverse`), which only a free-driven taxi that pulled in over the far kerb is put on. One
@@ -283,14 +287,14 @@ export function createDriveThru({
   const fedRecently = (car) => clock - (fed.get(car) ?? -Infinity) < FED_COOLDOWN;
 
   /** Is there room on the lane the car is about to land on? */
-  const mergeClear = ({ merge }) => {
+  const mergeClear = ({ merge }, { behind, ahead } = { behind: MERGE_BEHIND, ahead: MERGE_AHEAD }) => {
     const outV = laneVec(merge.d);
     return !cars.some((car) => {
       if (car.crashed || car.staged) return false;
       const dx = car.x - merge.point.x;
       const dz = car.z - merge.point.z;
       const along = dx * outV.x + dz * outV.z;
-      return Math.abs(dx * outV.z - dz * outV.x) < MERGE_LATERAL && along > -MERGE_BEHIND && along < MERGE_AHEAD;
+      return Math.abs(dx * outV.z - dz * outV.x) < MERGE_LATERAL && along > -behind && along < ahead;
     });
   };
 
@@ -314,7 +318,9 @@ export function createDriveThru({
   }
 
   /** Cruise speed for this part of the path — the arcs are corners and the lot is a car park. */
-  const cruiseAt = (s, { enterS, holdS }) => {
+  const cruiseAt = (s, { enterS, holdS }, taxi) => {
+    // An ambient car in a hurry still pulls out at its own pace: it is landing among cars at theirs.
+    if (rush && ticket && (taxi || s < holdS)) return s < holdS ? rush.lane : rush.exit;
     if (s < enterS) return ENTRY_V;
     if (s < holdS) return LANE_V;
     return EXIT_V;
@@ -328,7 +334,7 @@ export function createDriveThru({
   };
 
   function take(car, s0, forTicket = null, way = main) {
-    const v = Math.min(car.v, ENTRY_CAP);
+    const v = Math.min(car.v, rush && forTicket ? rush.cap : ENTRY_CAP);
     const pose = poseAt(s0, way);
     // Staged *at* its pose rather than at the origin: `stageCar` primes the steering and wheel
     // differencers off the yaw it is handed, and a car staged pointing east and then placed
@@ -447,6 +453,11 @@ export function createDriveThru({
     for (let index = 0; index < queue.length; index++) {
       const entry = queue[index];
       const { path, stops, holdS } = entry.way;
+      const taxi = Boolean(entry.ticket);
+      const brake = rush && ticket ? rush.brake : BRAKE;
+      const accel = rush && ticket ? rush.accel : ACCEL;
+      // In the taxi's way with nothing left to do but stand there: off it goes.
+      if (rush && ticket && !taxi) entry.dwell = 0;
 
       // A wreck in the lot stays where it is. Only the taxi can be one — ambient cars in here are
       // out of the collision test entirely (see the top of this file) — and it is how a run that
@@ -466,7 +477,7 @@ export function createDriveThru({
       } else if (entry.s < holdS) {
         // Past the last window and up to the kerb. The question closes at the line, exactly as it
         // would in traffic: a car half way round the last arc is committed.
-        if (!mergeClear(entry.way) && entry.held < HOLD_MAX) {
+        if (!mergeClear(entry.way, rush && taxi ? rush : undefined) && entry.held < HOLD_MAX) {
           entry.held += dt;
           limit = holdS;
         }
@@ -479,10 +490,13 @@ export function createDriveThru({
       // shuffle forward the way one does — each car's cap is set by where the car ahead of it got
       // to, so the whole line eases rather than lurching.
       const room = Math.max(0, limit - entry.s);
-      const cap = Math.min(cruiseAt(entry.s, entry.way), Math.sqrt(2 * BRAKE * room));
+      // ...except that the end of the path is not a stop to a taxi in a hurry: it goes out onto the road
+      // rolling, where an ambient car all but stands at the end of the arc and pulls away from there.
+      const rolling = rush && taxi && limit === path.total;
+      const cap = Math.min(cruiseAt(entry.s, entry.way, taxi), rolling ? Infinity : Math.sqrt(2 * brake * room));
       entry.v = cap < entry.v
-        ? Math.max(cap, entry.v - BRAKE * dt)
-        : Math.min(cap, entry.v + ACCEL * dt);
+        ? Math.max(cap, entry.v - brake * dt)
+        : Math.min(cap, entry.v + accel * dt);
       entry.s = Math.min(limit, entry.s + entry.v * dt);
 
       // Sitting at a window. Keyed on being *at* the stop and stopped, not on the clock, so a car

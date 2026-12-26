@@ -138,6 +138,8 @@ final class Game {
     // Free driving (Joystick mode, the default): game/freedrive.js, game/boost.js.
     private(set) var freeDrive: FreeDrive?
     let boost = Boost()
+    /// What a stop at the gas station bought (game/gasboost.js).
+    let gasBoost = GasBoost()
     private var pedal: String?
     private var pending = 0.0
     static let step = 1.0 / 60
@@ -328,7 +330,7 @@ final class Game {
             _ = Difficulty.setMode(GameSettings.shared.get().difficulty)
             let worn = PartsWire(game: self, rig: partsRig)
             parts = worn
-            freeDrive?.gear = { worn.owned.gear() }
+            freeDrive?.gear = { [unowned self] in self.gasBoost.gear(worn.owned.gear()) }
             hoopers?.dancing = dancingAt
             var o = FareSystem.Options()
             o.magnet = worn.magnet
@@ -348,8 +350,7 @@ final class Game {
             // The race from the tap to the line, the getaway to its drop-off, the garage from the door
             // in, and the off-duty events on a clock.
             o.errand = { [unowned self] in
-                (self.story?.getaway() ?? false) || (self.story?.race?.active() ?? false)
-                    || (self.opening?.visiting() ?? false) || (self.offDuty?.active() ?? false)
+                (self.offDuty?.eventOn() ?? false) || (self.opening?.visiting() ?? false)
             }
             // main.js `clockHeld`: a rider a robo-taxi has locked on to keeps their clock.
             o.clockHeld = { [unowned self] in self.robotaxis?.claimOf($0) != nil }
@@ -561,6 +562,7 @@ final class Game {
             opening: { [unowned self] in self.opening },
             tankMissing: { [unowned self] in max(0, 1 - (self.boost.state.fuel + self.boost.state.pending) / BOOST_DURATION) },
             topUp: { [unowned self] in self.boost.topUp($0) },
+            gasBoost: { [unowned self] in self.gasBoost.start() },
             flyEnergy: { [unowned self] amount in       // energybits.js HANDOFF, no sparks (bottomless)
                 _ = self.timers.setTimeout({ [weak self] in self?.boost.topUp(amount) }, 1000)
             },
@@ -584,8 +586,9 @@ final class Game {
             stock: { [unowned self] in self.garageMenu == nil || self.garageRoom == nil ? nil : self.shopStock },
             shopHours: { [unowned self] in                      // open all run where there are no breaks (Story)
                 guard UserDefaults.standard.string(forKey: "shophours") != "classic", let flow = self.flow, flow.wavesOn() else { return true }
-                return flow.waves.breakLeft(fares.state.elapsed) > 0
+                return flow.waves.breakLeft(fares.state.elapsed) > 0 && !flow.waves.closing(fares.state.elapsed)
             },
+            boughtOut: { [unowned self] in self.offDuty?.callBreak(0) },
             openShop: { [unowned self] visit, till in
                 self.shopVisited = self.waves.state.wave
                 self.enterShop(visit, till)
@@ -604,7 +607,7 @@ final class Game {
             case .repairTaken:                                  // depotCall.hide(); repairUsed.set() (L4826)
                 self.shell?.depotCall?.hide()
                 Progress.pageStore?.setItem("simTaxi.used.repair", "1")
-            case .earning, .cargo: self.onErrandCue?(c)
+            case .earning, .label, .cargo: self.onErrandCue?(c)
             case .spawned(let p):
                 let c = cornerFor(p.pickup.i, p.pickup.j)
                 print("[parcels] t=\(Int((self.errands?.parcels.state.elapsed ?? 0) * 60)) \(p.kind) at \(p.pickup.i),\(p.pickup.j) (kerb \(Int(c.x)),\(Int(c.z))) to \(p.dropoff.i),\(p.dropoff.j) $\(Int(p.value))")
@@ -1083,7 +1086,7 @@ final class Game {
                 case .cutToDoor: opening?.cutToDoor()
                 case .offAir: titleCam.backToTitle()         // L8941: `titleFramed = false; storyCam = null`
                 case .titleReopen: titleCam.title.reopen()   // titlescreen.js `reopen`: the drift's clock from 0
-                case .boostReset: boost.reset()
+                case .boostReset: boost.reset(); gasBoost.reset()
                 case .weatherTurnReset: weather?.reset()   // the tick begins it again (main.js L9482)
                 case .plowReset: snowScene?.reset()
                 // main.js L8830-8833: the cars the run spawned (the extra cruisers, the guests' ambient
@@ -1238,6 +1241,10 @@ final class Game {
         // main.js L9306-9535: the pedals, then the taxi's flags, then the wheel.
         boost.update(dt)
         boost.state.fuel = BOOST_DURATION     // Joystick mode's tank is bottomless
+        // main.js `tickGasBoost`: its clock stands while something else has the wheel.
+        if !taxi.staged { gasBoost.update(dt) }
+        taxi.motor = gasBoost.gear(parts?.owned.gear() ?? Gear()).top
+        taxi.gasBoost = gasBoost.active()
         boost.setTrickle(false)
         taxi.boost = boost.isEngaged() && !taxi.staged
         taxi.boostEasing = boost.isCoolingDown()
@@ -1339,6 +1346,8 @@ final class Game {
             case "delivered":
                 if let fare = e.fare { crash?.reels?.dropped(fare) }
                 if !rideFlag.get() { rideFlag.set() }
+                // The bank rider who was only a rider is the break's event too.
+                if e.fare?.offDuty == true { offDuty?.callBreak(OffDuty.EVENT_BEAT) }
                 taxi.route = []; taxi.pendingTarget = nil
                 traffic.setTaxiOccupied(false)
             case "checkpoint":
