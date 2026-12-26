@@ -3327,7 +3327,7 @@ chase of #1000.
 `OffDuty.active()` is true while the lunch rush or Santa has the taxi: the break's countdown holds, and a Shop
 button should stay away.
 
-Launch arguments: `-breakevents classic`, `-lunchrush classic`, `-santaevent classic` as the web's toggles, and
+Launch arguments: `-breakevents classic`, `-lunchrush classic`, `-santaevent classic`, `-raceoffer classic` as the web's toggles, and
 `-breakevent race|bank|lunch|santa` to make every break offer that one (`-wave 2` to reach a break sooner). Santa
 follows the device's month; `-holiday on` brings him in any other.
 

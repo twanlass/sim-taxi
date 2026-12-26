@@ -3193,7 +3193,9 @@ compact card and no button.
 
 **Off duty, the city offers one world event** (game/breakevents.js, Tyler, 2026-12-24: "in between
 shifts, we bring back the world events"). The player drives into the garage (or jumps there with
-the button above), or to the event, or neither, while the 20 s count down. The violet racer turns up near the taxi, the bank
+the button above), or to the event, or neither, while the 20 s count down. The violet racer turns up a second in
+and offers from wherever they are, the "!" at the screen edge if need be (`?raceoffer=classic` waits for
+them to come within three blocks or into view, which one break in five never saw), the bank
 rider appears on the steps under the purple "!", or one of the two events built for the breaks:
 
 - **The lunch rush** (game/lunchrush.js; Tyler: "a busy lunch time delivery; you pick up ~3 burgers and
