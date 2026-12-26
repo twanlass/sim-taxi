@@ -1232,12 +1232,33 @@ final class FreeDrive {
     }
 
     /// Put the taxi somewhere by hand mid-drive (`-crash`, Game/CrashWire.swift): the body and this
-    /// module's own copy of where it is, so the next step carries on from there. Not in the web.
+    /// module's own copy of where it is, so the next step carries on from there (freedrive.js `place`).
     func place(x: Double, z: Double, yaw: Double, v: Double) {
         self.x = x; self.z = z; self.yaw = yaw
         slip = 0; spin = 0; lean = 0
         taxi.x = x; taxi.z = z; taxi.yaw = yaw; taxi.freeLean = 0; taxi.v = v
         taxi.prevSteerYaw = yaw
+        // A turn the pilot was flying belonged to where the car was (`PILOT_DONE`), and a body put down by
+        // hand is not still flying whatever arc it was on.
+        pilotTurn = nil; pilotWant = nil; laneEase = 1; pilotVeto = false; stickWas = false; pushPick = nil; pilotDeferred = nil; through = nil
+        taxi.hopFrom = nil; taxi.hopBig = false; taxi.hopKind = nil; taxi.airPlan = nil; taxi.megaPlan = nil; archLaunched = false
+    }
+
+    /// How the body is moving over the ground, u/s: the nose's speed and the slide together.
+    func velocity() -> XZ {
+        let v = taxi.v
+        return XZ(x: jsCos(yaw) * v - jsSin(yaw) * slip, z: -jsSin(yaw) * v - jsCos(yaw) * slip)
+    }
+    /// Another player's cab in the way (Fare Thieves, Game/ThievesMatch.swift): move the body by
+    /// (dx, dz) and give it this velocity. The model keeps its own x/z, so writing `taxi.x` from
+    /// outside is undone on the next frame; what is not along the nose becomes slide, and the walls
+    /// have the last word when the next `update` moves it.
+    func shove(_ dx: Double, _ dz: Double, _ vx: Double, _ vz: Double) {
+        x += dx; z += dz
+        taxi.x = x; taxi.z = z
+        taxi.v = jsCos(yaw) * vx - jsSin(yaw) * vz
+        slip = -jsSin(yaw) * vx - jsCos(yaw) * vz
+        drifting = false; kickLeft = 0; uturnLeft = 0
     }
 
     func update(_ dt: Double) {
