@@ -348,9 +348,9 @@ final class Renderer {
         /// The paint's pipeline (function constants 4 and 5): 0 none, 1 the paint, 2 with the room.
         var gloss: UInt8 = 0
         /// Under `lite`, what this draw compiles in (function constants 7-9, Shaders.metal `isLite`):
-        /// 1 the paving, 2 the L train's fade, 4 the water. All static draw state.
+        /// 1 the paving, 2 the L train's fade, 4 the water, 16 the wet ground. All static draw state.
         var feats: UInt8 {
-            (u.flags & 512 != 0 ? 1 : 0) | (u.flags & Renderer.LFADE != 0 ? 2 : 0) | (u.water != 0 ? 4 : 0) | (Item.kills(u) ? 8 : 0)
+            (u.flags & 512 != 0 ? 1 : 0) | (u.flags & Renderer.LFADE != 0 ? 2 : 0) | (u.water != 0 ? 4 : 0) | (Item.kills(u) ? 8 : 0) | (u.flags & 1048576 != 0 ? 16 : 0)
         }
         /// Whether a draw can discard a fragment (8, function constant 10): an alpha test, a
         /// dissolve, the pie, a switched light, the L's dither.
@@ -382,8 +382,13 @@ final class Renderer {
     private var facedLists: [Int: Faced] = [:]
     /// Draws whose node has moved since their list was made: whole tiles from then on.
     private var facedMoved = Set<Int>()
-    /// Index lists `faced` may still make this frame. One: a big mesh's takes the A10X about a millisecond.
-    private var facedBudget = 1
+    /// The lists are made on a queue of their own, all of a view's at once, and used from the frame after.
+    /// Made one a frame they were not all in until a run was half a minute old at the rain's frame rate.
+    private let facedQueue = DispatchQueue(label: "trimmed lists", qos: .userInitiated)
+    private let facedLock = NSLock()
+    private var facedDone: [(Int, Faced)] = []
+    private var facedAsked = Set<Int>(), facedCount = 0
+    private var facedNow = false
     /// `-faces 0`: every triangle of a tile again.
     private let faces = UserDefaults.standard.object(forKey: "faces") == nil || UserDefaults.standard.bool(forKey: "faces")
     /// `-fewrain 0`: every streak and splash sent again, seen or not.
@@ -391,6 +396,23 @@ final class Renderer {
     /// `-mirrorevery 2` (a trial, `lite`): the mirror drawn every second frame and shown twice.
     private let mirrorEvery = max(1, UserDefaults.standard.integer(forKey: "mirrorevery"))
     private var mirrorAge = Int.max
+    /// A switch that is on unless `-name 0`.
+    static func on(_ name: String) -> Bool { UserDefaults.standard.object(forKey: name) == nil || UserDefaults.standard.bool(forKey: name) }
+    /// The parts of the wet ground's shader under `lite` (WeatherWetLite.h, function constant 11), added
+    /// up in `-rain <n>`, so each can be timed alone: 0 is the shader as it was. The two that leave the
+    /// picture as it is are on; the other two change it slightly and wait to be looked at.
+    enum RainCut {
+        static let ground = 1   // set per draw, not by the flag
+        static let few = 2, blurred = 4, tile = 8          // 4 mirror reads; or 1 of a blurred copy; the ripples' tile
+        static let skip = 16, lattice = 32                 // no work where nothing shows; the noises off the map
+        static let none = 64, noMirror = 128               // to time only: no wet ground at all; no mirror drawn or read
+        static let shipped = skip | lattice
+    }
+    private let rainCut = UserDefaults.standard.object(forKey: "rain") == nil ? RainCut.shipped : UserDefaults.standard.integer(forKey: "rain")
+    /// `-lens 0`: no drops on the lens. `-raindry 1`: every pixel of the ground told at run time that it
+    /// is dry: against `-rain 112`, which has no wet ground compiled in, it says whether this GPU skips
+    /// a branch's work or does it and throws it away.
+    private let lensShown = Renderer.on("lens"), rainDry = UserDefaults.standard.bool(forKey: "raindry")
     /// `-tricount 1`: triangles by pass and draw name, printed with a still.
     private let tricount = UserDefaults.standard.bool(forKey: "tricount")
     private var bodyBounds: [Int: (lo: SIMD3<Float>, hi: SIMD3<Float>)] = [:]
@@ -714,6 +736,7 @@ final class Renderer {
             roadPaint.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: &zero, bytesPerRow: 4)
             if let amt = paint["uRoadPaintAmt"], amt.contains(where: { $0 != 0 }) { print("[native] the road paint is on and this file has no map") }
         }
+        if lite { try layers?.buildWetTiles(lib, ripples: rainCut & RainCut.tile != 0, blurred: rainCut & RainCut.blurred != 0, color: Renderer.colorFormat) }
         // Every pipeline up front, as the game's warm-up does: none compiles mid-run.
         let every = draws + Array(kitItems.values)
         for (k, it) in every.enumerated() {
@@ -824,14 +847,42 @@ final class Renderer {
             return f.side == side && simd_distance(f.back, back) < 0.01 ? f.tiles : t
         }
         let all = t.runs.reduce(0) { $0 + $1.count }
-        if facedBudget <= 0 || all < 36 { return t }
-        facedBudget -= 1
+        if all < 36 { return t }
+        if facedNow {   // a still is one frame: every list now, or it would show nothing of them
+            let f = Faced(world: u.world, back: back, side: side, tiles: trimmed(it, u.world, t, pass, back, side))
+            facedLists[key] = f
+            return f.tiles
+        }
+        if facedAsked.insert(key).inserted {
+            let world = u.world
+            facedQueue.async { [weak self] in
+                guard let self else { return }
+                let f = Faced(world: world, back: back, side: side, tiles: self.trimmed(it, world, t, pass, back, side))
+                self.facedLock.lock(); self.facedDone.append((key, f)); self.facedLock.unlock()
+            }
+        }
+        return t
+    }
+
+    /// The lists the queue has finished, taken in between frames.
+    private func takeFaced() {
+        facedLock.lock(); let done = facedDone; facedDone = []; facedLock.unlock()
+        for (key, f) in done where !facedMoved.contains(key / 3) { facedLists[key] = f }
+        facedCount += done.count
+        // Said once a batch is all in, so a time per second can be read against it (tools/tvfps.py).
+        if !done.isEmpty && facedCount == facedAsked.count { print("[native] trimmed lists ready: \(facedCount)") }
+    }
+
+    /// `faced`'s work, on `facedQueue`: it reads only a mesh's own numbers, which nothing rewrites (a
+    /// patched mesh never gets here).
+    private func trimmed(_ it: Item, _ world: simd_float4x4, _ t: Tiles, _ pass: Pass, _ back: SIMD3<Float>, _ side: Int) -> Tiles {
+        let all = t.runs.reduce(0) { $0 + $1.count }
         let pos = it.blob.contents().advanced(by: it.g.position).assumingMemoryBound(to: Float.self)
         let ix = t.index.contents().advanced(by: t.offset).assumingMemoryBound(to: UInt32.self)
-        let m = simd_float3x3(columns: (SIMD3(u.world.columns.0.x, u.world.columns.0.y, u.world.columns.0.z),
-                                        SIMD3(u.world.columns.1.x, u.world.columns.1.y, u.world.columns.1.z),
-                                        SIMD3(u.world.columns.2.x, u.world.columns.2.y, u.world.columns.2.z)))
-        let lift = u.world.columns.3.y
+        let m = simd_float3x3(columns: (SIMD3(world.columns.0.x, world.columns.0.y, world.columns.0.z),
+                                        SIMD3(world.columns.1.x, world.columns.1.y, world.columns.1.z),
+                                        SIMD3(world.columns.2.x, world.columns.2.y, world.columns.2.z)))
+        let lift = world.columns.3.y
         func at(_ k: Int) -> SIMD3<Float> { let v = Int(ix[k]) * 3; return m * SIMD3(pos[v], pos[v + 1], pos[v + 2]) }
         // Kept: within 2% of edge on, for a list used up to 0.01 off its own view and for rounding.
         let turned: Float = side == 0 ? 1 : side == 1 ? -1 : 0
@@ -851,9 +902,7 @@ final class Renderer {
             if out.count > start { runs.append(.init(start: start, count: out.count - start, lo: r.lo, hi: r.hi)) }
         }
         let b = out.isEmpty ? t.index : device.makeBuffer(bytes: out, length: out.count * 4, options: .storageModeShared)!
-        let f = Tiles(index: b, offset: out.isEmpty ? t.offset : 0, runs: runs)
-        facedLists[key] = Faced(world: u.world, back: back, side: side, tiles: f)
-        return f
+        return Tiles(index: b, offset: out.isEmpty ? t.offset : 0, runs: runs)
     }
 
     /// The instances of a pool the pass can show, as ranges of its own buffers (the shaders index them by
@@ -957,6 +1006,10 @@ final class Renderer {
         c.setConstantValue(&water, type: .bool, index: 9)
         var kill = feats & 8 != 0
         c.setConstantValue(&kill, type: .bool, index: 10)
+        // Only the wet ground's pipelines differ by its parts; the noise map is everyone's.
+        let wetHere = lite && weatherOn && feats & 16 != 0 && rainCut & RainCut.none == 0
+        var wet = UInt32(wetHere ? rainCut | RainCut.ground : rainCut & RainCut.lattice)
+        if lite { c.setConstantValue(&wet, type: .uint, index: 11) }
         return c
     }
 
@@ -974,7 +1027,9 @@ final class Renderer {
         let samples = mirror ? 1 : settings.msaa
         // Off `lite` these are uniform tests: one pipeline as before. A blended draw and the mirror's
         // small target hide nothing worth skipping, so they keep the discard and share a pipeline.
-        let feats = lite ? (blend || mirror || !hsr ? rawFeats | 8 : rawFeats) : 15
+        var feats = lite ? (blend || mirror || !hsr ? rawFeats | 8 : rawFeats) : 15
+        // There is no mirror in the mirror, and no wet ground in a build without it.
+        if mirror || rainCut & RainCut.none != 0 { feats &= 15 }
         let key = "\(mask)-\(gloss)-\(blend)-\(additive)-\(colorWrite)-\(mrt)-\(samples)" + (lite ? "-f\(feats)" : "")
         if let p = pipes[key] { return p }
         let c = constants(mask: mask, mrt: mrt, gloss: gloss, feats: feats)
@@ -1664,12 +1719,14 @@ final class Renderer {
         if let inputs, inputs.look.mirrorOn, let wuNow = wu, let maps {
             mirrorAge = mirrorAge == .max ? .max : mirrorAge + 1
             if !lite || mirrorAge >= mirrorEvery {
-                encodeMirror(cb, f, wuNow, maps, sky: inputs.mirrorSky, w: renderW, h: renderH)
+                if !lite || rainCut & RainCut.noMirror == 0 { encodeMirror(cb, f, wuNow, maps, sky: inputs.mirrorSky, w: renderW, h: renderH) }
+                if lite { layers?.drawWetTiles(cb, time: wuNow.rainGround.y) }
                 mirrorAge = 0
             }
             passDone("mirror")
             mirrored = true
         } else { mirrorAge = .max }
+        if lite && rainDry { wu?.rainGround.x = 0 }
 
         // The sharpen's own pass, where there is no composite to carry it: the frame drawn into a
         // texture of the drawable's size first (game/gpusharpen.js `begin`).
@@ -1814,7 +1871,7 @@ final class Renderer {
             let shown = garage.flatMap { focus?.encode(cb, frame: frameTex, depth: depthTex, shot: $0) } ?? frameTex
 
             // While the glass is wet the frame ends in a target of the lens's own (main.js L809-817).
-            let lens = inputs?.look.lensOn == true && wu != nil ? layers : nil
+            let lens = inputs?.look.lensOn == true && lensShown && wu != nil ? layers : nil
             let finished = lens?.ensureLensSource(w: target.width, h: target.height, color: Renderer.colorFormat) ?? target
             let cp = MTLRenderPassDescriptor()
             cp.colorAttachments[0].texture = finished
@@ -2330,6 +2387,10 @@ final class Renderer {
         e.setFragmentTexture(maps?.wet ?? layers.blank, index: 5)
         e.setFragmentTexture(mirror ?? layers.blank, index: 6)
         e.setFragmentTexture(maps?.tracks ?? layers.blank, index: 7)
+        if lite {
+            e.setFragmentTexture(mirror == nil ? layers.blank : layers.mirrorBlurred ?? layers.blank, index: 10)
+            e.setFragmentTexture(mirror == nil ? layers.blank : layers.ripples ?? layers.blank, index: 11)
+        }
     }
 
     /// The mirror (rain.js L437-455): the frame's draws from `Rain.mirrorCamera`, into a target half
@@ -2424,9 +2485,9 @@ final class Renderer {
         let tex = device.makeTexture(descriptor: td)!
         let buf = device.makeBuffer(length: width * height * 4, options: .storageModeShared)!
         let cb = queue.makeCommandBuffer()!
-        facedBudget = .max   // a still is one frame: every list now, or it would show nothing of them
+        facedNow = true
         encode(cb, target: tex, renderW: width, renderH: height)
-        facedBudget = 1
+        facedNow = false
         if tricount { printTally() }
         let b = cb.makeBlitCommandEncoder()!
         b.copy(from: tex, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(), sourceSize: MTLSize(width: width, height: height, depth: 1),
@@ -2580,7 +2641,7 @@ final class Renderer {
 
     func frame(layer: CAMetalLayer) {
         recover()
-        facedBudget = 1
+        takeFaced()
         guard inFlight.wait(timeout: .now() + 0.1) == .success else { faults.waited(); return }
         if let req = stillRequest {
             stillRequest = nil

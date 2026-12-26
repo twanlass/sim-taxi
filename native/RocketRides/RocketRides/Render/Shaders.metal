@@ -340,6 +340,7 @@ static float3 toLinear(float3 c) {
     return select(pow((max(c, 0.0) + 0.055) / 1.055, 2.4), c / 12.92, c <= 0.04045);
 }
 constant float3 LUMA = float3(0.2126, 0.7152, 0.0722);
+#include "Weather/WeatherWetLite.h"
 
 // The colour grade on a display colour (gradeDisplay, game/gpufog.js).
 static float3 gradeDisplay(constant Frame& f, texture3d<float> lut, float3 display) {
@@ -857,7 +858,9 @@ fragment FOut fs_main(VOut in [[stage_in]],
                       texture2d<float> mirror [[texture(6), function_constant(useWeather)]],
                       texture2d<float> tracks [[texture(7), function_constant(useWeather)]],
                       constant Gloss& G [[buffer(6), function_constant(useGloss)]],
-                      texture2d<float> glossCity [[texture(8), function_constant(useGloss)]]) {
+                      texture2d<float> glossCity [[texture(8), function_constant(useGloss)]],
+                      texture2d<float> mirrorBlurred [[texture(10), function_constant(useBlurred)]],
+                      texture2d<float> rippleTile [[texture(11), function_constant(useRippleTile)]]) {
     FOut o;
     if (useGlow) o.glow = float4(0.0);
     if (d.flags & 32) {   // a stencil mask or a shader effect: its fill and blend, none of its look
@@ -1057,10 +1060,12 @@ fragment FOut fs_main(VOut in [[stage_in]],
     // factor, the wet leaves', then the snow's cover. Lit surfaces only, as on the web.
     WetTerms wt = { 0.0, 0.0, 0.0, 0.0, 0.0 };
     if (useWeather && (d.flags & 1)) {
-        if ((d.flags & 1048576u) && wu.rainGround.x > 0.0)
+        if (isLite) {   // the ground's is per pipeline here (`wetGround`)
+            if (wetGround && wu.rainGround.x > 0.0) albedo *= wetAlbedoLite(nz, in.wpos, albedo, wu, wetMap, weatherClamp, wt);
+        } else if ((d.flags & 1048576u) && wu.rainGround.x > 0.0)
             albedo *= wetAlbedo(in.wpos, albedo, 0.0, wu, wetMap, weatherClamp, wt);
         if ((d.flags & 2097152u) && (wu.rainGround.x > 0.0 || wu.cell.w > 0.5))
-            albedo *= wetFoliage(in.wpos, albedo, wu, wetMap, weatherClamp);
+            albedo *= isLite ? wetFoliageLite(nz, in.wpos, albedo, wu, wetMap, weatherClamp) : wetFoliage(in.wpos, albedo, wu, wetMap, weatherClamp);
         if ((d.flags & 4194304u) && wu.snow.x > 0.0)
             albedo = snowCover(albedo, in.wpos, (d.flags & 8388608u) != 0u, wu, tracks, weatherClamp);
     }
@@ -1106,7 +1111,7 @@ fragment FOut fs_main(VOut in [[stage_in]],
         if (useWeather) {
             // isLite: no cloud shadows (0.8 ms of the A10X's busiest view); a storm cell still darkens.
             float share = !isLite && wu.cloud.x > 0.0 ? cloudSunAt(nz, in.wpos.xz, wu.cloud.z, wu.cloud.x, wu.cloud.w, wu.cloudDrift.xy) : 1.0;
-            float shade = wu.cell.w > 0.5 ? cellShadeU(in.wpos.xz, wu) : 0.0;
+            float shade = wu.cell.w > 0.5 ? (isLite ? cellShadeLite(nz, in.wpos.xz, wu) : cellShadeU(in.wpos.xz, wu)) : 0.0;
             float flash = wu.cellMisc.z;
             cloudSunK = mix(wu.cloud.y, 1.0, share) * (1.0 - shade * 0.88 + flash * shade * 1.3);
             cloudSkyK = 1.0 - shade * 0.3 + flash * shade * 1.6;
@@ -1174,7 +1179,10 @@ fragment FOut fs_main(VOut in [[stage_in]],
         }
         // WetLighting.finish (gpuwet.js): the mirror, the ripples' sheen and the glint, after the
         // shadow tint and the paving, before the haze. Only where the map says it has rained.
-        if (useWeather && wt.here > 0.0)
+        if (useWeather && isLite) {
+            if (wetGround && wt.here > 0.0)
+                lin = wetFinishLite(nz, lin, in.wpos, in.pos.xy / wu.screenSize.xy, direct, wt, wu, mirror, mirrorBlurred, rippleTile, weatherClamp);
+        } else if (useWeather && wt.here > 0.0)
             lin = wetFinish(lin, in.wpos, in.pos.xy / wu.screenSize.xy, direct, wt, wu, mirror, weatherClamp);
         if (useWater && d.water != 0) {
             float3 h = normalize(f.sunDir.xyz + normalize(f.camPos.xyz - in.wpos));

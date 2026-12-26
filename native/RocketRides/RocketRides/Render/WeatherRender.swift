@@ -103,6 +103,13 @@ final class WeatherLayers {
     private(set) var mirror: MTLTexture?
     private(set) var mirrorDepth: MTLTexture?
     private(set) var lensSource: MTLTexture?
+    /// `lite`, by the parts of the rain in use (Renderer.swift `RainCut`): the mirror smeared once, and
+    /// this frame's ripples over a tile (WeatherWetTiles.metal).
+    private(set) var mirrorBlurred: MTLTexture?
+    private(set) var ripples: MTLTexture?
+    private var ripplePipe, mirrorBlurPipe: MTLRenderPipelineState?
+    /// `-streaks 0`, `-splashes 0`: the rain without them, to time what each costs.
+    private let streaksOn = Renderer.on("streaks"), splashesOn = Renderer.on("splashes")
 
     init(device: MTLDevice, lib: MTLLibrary, colorFormat: MTLPixelFormat, depthFormat: MTLPixelFormat,
          extra: [MTLPixelFormat], samples: Int = 1) throws {
@@ -208,6 +215,45 @@ final class WeatherLayers {
         return (mirror!, mirrorDepth!)
     }
 
+    /// The pipelines of the two small targets, built with the rest so none compiles mid-run.
+    func buildWetTiles(_ lib: MTLLibrary, ripples: Bool, blurred: Bool, color: MTLPixelFormat) throws {
+        func make(_ name: String, _ format: MTLPixelFormat) throws -> MTLRenderPipelineState {
+            let p = MTLRenderPipelineDescriptor()
+            p.vertexFunction = lib.makeFunction(name: "weather_wettile_vertex")
+            p.fragmentFunction = lib.makeFunction(name: name)
+            p.colorAttachments[0].pixelFormat = format
+            return try device.makeRenderPipelineState(descriptor: p)
+        }
+        if ripples { ripplePipe = try make("weather_ripple_fragment", .rg16Float) }
+        if blurred { mirrorBlurPipe = try make("weather_mirrorblur_fragment", color) }
+    }
+
+    /// Draws them, for the parts that were built. 256 texels: 16 to a cell, about what a cell covers on
+    /// the TV, for a fifteenth of the pixels the ground had worked the same rings out in.
+    func drawWetTiles(_ cb: MTLCommandBuffer, time: Float) {
+        func pass(_ pipe: MTLRenderPipelineState, into t: MTLTexture, _ label: String, _ bind: (MTLRenderCommandEncoder) -> Void) {
+            let rp = MTLRenderPassDescriptor()
+            rp.colorAttachments[0].texture = t
+            rp.colorAttachments[0].loadAction = .dontCare
+            rp.colorAttachments[0].storeAction = .store
+            guard let e = cb.makeRenderCommandEncoder(descriptor: rp) else { return }
+            e.label = label
+            e.setRenderPipelineState(pipe)
+            bind(e)
+            e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            e.endEncoding()
+        }
+        if let ripplePipe {
+            ripples = target(.rg16Float, 256, 256, ripples)
+            var t = time
+            pass(ripplePipe, into: ripples!, "ripples") { $0.setFragmentBytes(&t, length: 4, index: 0) }
+        }
+        if let mirrorBlurPipe, let mirror {
+            mirrorBlurred = target(mirror.pixelFormat, mirror.width, mirror.height, mirrorBlurred)
+            pass(mirrorBlurPipe, into: mirrorBlurred!, "mirror blur") { $0.setFragmentTexture(mirror, index: 0); $0.setFragmentSamplerState(sampler, index: 0) }
+        }
+    }
+
     /// The finished frame, for the lens to read (main.js L809-817 ends the frame in a target of the
     /// lens's own while the glass is wet).
     func ensureLensSource(w: Int, h: Int, color: MTLPixelFormat) -> MTLTexture {
@@ -290,8 +336,8 @@ final class WeatherLayers {
     func draw(_ e: MTLRenderCommandEncoder, wu: inout WeatherUBytes, look: LookState, bolt: [Float], wet: MTLTexture,
               depth: MTLDepthStencilState, few: Int? = nil) {
         let rain = look.rainEnabled
-        let streaks = rain && look.streaks.uOpacity > 0 ? min(look.streaks.instanceCount, streakCap) : 0
-        let splashes = rain && look.splashes.uDensity > 0 && look.clouds.uCell.w > 0.5
+        let streaks = rain && streaksOn && look.streaks.uOpacity > 0 ? min(look.streaks.instanceCount, streakCap) : 0
+        let splashes = rain && splashesOn && look.splashes.uDensity > 0 && look.clouds.uCell.w > 0.5
         // The shafts' alpha carries smoothstep(0.08, 0.35, cover): under 0.08 they draw nothing.
         let shafts = rain && look.clouds.uCloudCover > 0.08 && look.shafts.uStrength > 0
             // From 0.97 no sun comes through (`cloudSun`): forty wide quads of nothing, blended.

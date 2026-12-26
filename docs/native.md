@@ -2934,8 +2934,9 @@ in sun and 37-38 in a storm, the puddles' mirror 6 on top, shadow 4.1 in both.
 snow, taxi parked and sliding, in three cities, before and after with `tools/macstill`):
 
 - triangles turned away from the pass's eye, and in the puddles' mirror those under its clip plane
-  (`faced`). The play camera and the sun never turn, so each tile's index list is made once, one a
-  frame, over the first seconds. A replay's camera, a moving node and a swaying tree get the whole tile;
+  (`faced`). The play camera and the sun never turn, so each tile's index list is made once, all of a
+  view's on a background queue, and used from the frame after (`[native] trimmed lists ready`). They
+  were made one a frame at first: 428 of them, so a 9 fps timing run ended with a third in use. A replay's camera, a moving node and a swaying tree get the whole tile;
 - instances off the screen (`bodies`): a pool is the whole city's cars, and the shadow and the mirror
   drew it all too. Drawn as ranges from `baseInstance`, so the buffers are untouched;
 - tyre marks that have faded out, and marks at all in the mirror where they face only up;
@@ -2949,9 +2950,36 @@ snow, taxi parked and sliding, in three cities, before and after with `tools/mac
 | main, streaks and splashes | 25,518 | 3,602 |
 | shadow | 68,131 | 32,669 |
 
-Their time on the TV is not measured yet: `tools/tvfps.py <dir> short` does it. `-faces 0` and
-`-fewrain 0` turn the first three and the last off. `-tricount 1` prints the counts, by pass and draw,
+On the TV (2026-12-26, `tools/tvfps.py <dir> short`) they took the sun's GPU time from 30 to 24 ms for
+twelve seconds, then it went back to 29, in the second the roadworks were placed; `sun-works` and
+`sun-no-works` in the script are there to tell those from the clock. In rain they gave half a frame a
+second (23.3 to 23.9): that is pixels, below. `-faces 0` and `-fewrain 0` turn the first three and the last off. `-tricount 1` prints the counts, by pass and draw,
 with a still.
+
+**The wet ground, in parts.** Rain downtown takes 42 ms a frame at 1260x709 with the cuts above, and 33
+is the most an even 30 allows. `WeatherWetLite.h` is the wet ground's shader again with parts that swap one at
+a time, under function constant 11, so `lite` only; every other device compiles `WeatherWet.h` as before
+(nine phone stills, 0 pixels changed). `-rain <n>` adds them up:
+
+| n | part | in play |
+|---|---|---|
+| 2 | the mirror's smear in 4 reads, not 9 | no |
+| 4 | the smear drawn once at the mirror's own size, then one read (a second in puddles) | no |
+| 8 | the ripples drawn once a frame into a 256-texel tile, 16 cells a side, and read from it | no |
+| 16 | nothing worked out for walls, dry ground and ground too little wet to show it | yes |
+| 32 | the noises off the lattice map, and a squall's edge only near its edge | yes |
+| 64, 128 | to time only: no wet ground at all; no mirror drawn or read | |
+
+The parts in play move some pixels by at most 7 levels of 255. The mirror and ripple parts can be seen side by side in
+`shots/tvos-rain/`, and wait for that look and for the TV's numbers. Only the ground's own draws compile
+the block now, 5 pipelines of 43 downtown, so the largest pipeline fell from 389 to 350 MB in `metal-tt` for
+`applegpu_g9g` (3.7 s either way; `metal-tt` itself is 100 MB of that). `-streaks 0`, `-splashes 0` and
+`-lens 0` drop those draws, and `-raindry 1` tells every pixel at run time that it is dry: if that is as
+fast as `-rain 64`, the GPU does skip a branch's work. `tools/tvfps.py <dir> rain` times them all, about 11 minutes.
+
+If these are not enough: the shadow map (4 ms) is drawn whole every frame though most of the city never moves.
+Kept once for the standing city and copied under the movers each frame, it would cost the copy and the cars.
+Not built.
 
 `-mirrorevery 2` draws the mirror every second frame. **Off, and not worth turning on:** while the
 taxi drives, the camera moves up to 25 pixels a frame (at 1440 wide), so on every other frame each
