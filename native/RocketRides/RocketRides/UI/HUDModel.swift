@@ -291,10 +291,18 @@ final class HUDModel: ObservableObject {
         var retryLabel = "Play again"   // `retryLabel(s)`
         /// The still under the reason: the frame the iris closed onto (`photo`, `photoStill`).
         var still: UIImage? = nil
+        /// The run left highlights to play over it (UI/ReelView.swift).
+        var reel = false
 
         static func == (a: RunEnd, b: RunEnd) -> Bool { a.id == b.id }
     }
     @Published var runEnd: RunEnd? = nil
+    /// The highlight reel's cut on now: its caption, and a number of its own so each slides in. Nil on
+    /// the closing still and with no reel playing.
+    struct ReelCut: Equatable { var label: String, value: String, serial: Int }
+    @Published var reelCut: ReelCut? = nil
+    /// The reel is over the whole screen (`body.reel-open`).
+    @Published var reelFull = false
     /// For the preview and tests: open the card already at "entry" or "board".
     var runEndOpensAt: String? = nil
     /// `scores.onName` (`Recorded.setName`): called with the initials, answers the updated table.

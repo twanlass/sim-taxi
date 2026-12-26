@@ -134,6 +134,7 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-crash <s>` | A crash on demand: `s` seconds into the run (counted once the vignette is done and the taxi is free driving), the taxi is put 9 units in front of the nearest car that has that much lane left and is off the bridges, facing it at 20 u/s with the gas held and 1 hit point left. The collision check then wrecks it for real, through `onImpact`: the blast, the shells, the driver (if the closing speed reaches `EJECT_CLOSING`), the replay, the iris and the card. The web has no such parameter; `__taxi.wreck()` in the console is the nearest thing. It fires again on every run after Play Again. `-crash 1 -play arcade -vignette 0` is the quick way to watch it. |
 | `-robbery <1\|now\|off>` | The bank robbery (Game/GameStory.swift). `1`: Monday's rules (`today.bank === 'force'`), so the bank rider comes after the second drop-off and is always the robbery, in any day of the week. `now`: that, and `robbery.force()` a second after the opening hands over, wherever the taxi is (the cut, the robber's line, the alarm and the getaway in the first 15 s). `off`: no bank rider. |
 | `-getaway classic` | As `?getaway=classic`: the getaway's four checkpoints instead of the heat meter. |
+| `-reel classic` | As `?reel=classic`: the run-end card with only the still of the ending in its frame. |
 | `-race <1\|classic>` | The street race. `1`: `?race=soon` (the first racer four seconds into the run, no drop-offs needed) and the day's "no racers today" lifted. `classic`: no racers, as `?race=classic`. |
 | `-raceyes <s>`, `-raceburn 1` | `tools/macstill` only, with `-race 1 -viaframe 1`: the racer's offer is taken (tag, then "Yep"), the wipe closes at once, the taxi readies at the line, and the steps stop `s` seconds into the race; with `-raceburn 1` the gas goes down through the count instead and the steps stop `s` seconds into it (the burnout). Prints each race phase as `[macstill] race: <phase>`. `shots/ghosts-race.jpg`. |
 | `-heli 1` | The police helicopter flies over the taxi for the whole run, robbery or not (no web equivalent). |
@@ -2688,7 +2689,9 @@ clone could not resolve the older commits.
 | `Game/Garbage.swift` | `src/game/garbage.js`, `src/geometry/garbage.js` (the truck's numbers) | 07397d63 |
 | `Game/Blast.swift` | `src/game/blast.js` | f18cf74e |
 | `Game/Wreckage.swift`, `Ejection.swift`, `Windshield.swift` | `src/game/wreckage.js`, `ejection.js`, `windshield.js` | f18cf74e |
-| `Game/Replay.swift` | `src/game/replay.js` | f0dfa372 |
+| `Game/Replay.swift` | `src/game/replay.js` | 7451749b |
+| `Game/Highlights.swift` | `src/game/highlights.js` | 7451749b |
+| `UI/ReelView.swift` | `src/game/reelframe.js` | 7451749b |
 | `Game/IrisOut.swift` | `src/game/iris.js` | c0e48ea1 |
 | `Game/HitCue.swift` | `src/game/hitcue.js` | 7019369e |
 | `Game/TaxiDamage.swift`, `TaxiDamageRig.swift` | `src/game/taxidamage.js`, `src/geometry/damage.js`, `src/geometry/taxi.js` (`buildDamage`) | f18cf74e |
@@ -3352,6 +3355,10 @@ the arrow and the label on the shift bar. The race and the robbery are the story
 starts, and an offer nobody took drives off (`Race.withdraw`). The robbery is the
 [heat getaway](#the-heat-getaway-port-of-1000).
 
+**The break ends once it has been used** (`OffDuty.callBreak`, port of the web's): 2.5 s after an event is
+over, won or lost, or as the taxi leaves the garage with something bought (`Errands.Hooks.boughtOut`).
+`-breakend classic` runs the full 20 s.
+
 `OffDuty.active()` is true while the lunch rush or Santa has the taxi: the break's countdown holds, and the Shop
 button stays away (`Game.shopOffered`).
 
@@ -3367,3 +3374,24 @@ holidays. `tools/kit.mjs` grafts it from its first holiday city, so a full bake 
 called in for Santa on three seeds, taken, left to run out, never taken and cut off by the run's end: 1.5 million
 numbers, worst 2e-15 apart. The whole game was also run there with no
 screen, one break per event. The UI files (`HUDView`, `GameBridge`, `StoryBridge`) are not compiled there.
+
+## The highlight reel (port of #1006)
+
+The run's best moves play in the run-end card's frame, over the still, as on the web
+([gameplay.md](gameplay.md#the-highlight-reel)): same moves, same picks, same cameras. `-reel classic` keeps the
+plain still.
+
+- **`Game/Highlights.swift`** is game/highlights.js: the spotter, the shelf, the reel. `HighlightReel` is the web's
+  `createReel`; `Reel` was taken by the New Move clips.
+- **`Game/Replay.swift`** has the tape's `lift` and the drawing of a clip taken off it, 3.8 s long.
+- **`Game/ReelWire.swift`** is main.js's part, and one thing the web does not need. There a clip is written straight
+  into the scene. Here `Game.pose` poses the kit afresh every frame, so what the tape shows is worn over it just
+  before the kit resolves its matrices and taken off just after.
+- **`UI/ReelView.swift`** is game/reelframe.js. In the card the city is drawn into a Metal layer of the frame's own
+  and the game's layer is left alone, as for a New Move clip. Full screen the card and the iris step aside. On the
+  Apple TV up opens it and ✕ or ○ closes it.
+- **A clip costs about 3 MB**: 12 MB for a full shelf of four, dropped at Play Again.
+
+**Proof**: `tools/crashtrace.mjs highlights replay` with `build.sh Highlights Replay`: 718 samples, 107 543 numbers,
+1e-14 apart at most. The whole game short of the renderer and the screens also ran on Linux: a shift driven to
+its end, the reel starting by itself, going round, opening, closing, and the wreck back in its place after it.

@@ -1799,6 +1799,28 @@ const breakEvents = createBreakEvents({
     && waves.breakLeft(fares.state.elapsed) > 0,
 });
 const eventShut = (name) => storyOnlyEvents() && !breakEvents.open(name);
+// The next shift starts as soon as the break has been used: an event taken and over, won or lost, or
+// something bought in the garage (Tyler, 2026-12-26: "I want to kill the awk idle time after you repair
+// your taxi and emerge with time on the clock"). Leaving the garage with nothing bought leaves the break
+// running. `?breakend=classic` runs what is left of the 20 s after either.
+const breakEndClassic = new URLSearchParams(window.location.search).get('breakend') === 'classic';
+// How long an event's result gets before the shift's screen takes over: its card and its money.
+const EVENT_BEAT = 2.5;
+/** Has an off-duty event got the taxi? From the tap to the line, or to the drop-off, or its last pad. */
+const offDutyEventOn = () => getaway() || Boolean(race?.active())
+  || Boolean(lunchRush?.active()) || Boolean(santaRun?.active());
+function callBreak(after) {
+  if (breakEndClassic || fares.state.gameOver) return;
+  // Nothing else is offered in the beat.
+  if (waves.endBreak(fares.state.elapsed, after)) breakEvents.take();
+}
+let eventWasOn = false;
+/** Every live frame, after the events have had theirs: one that has just ended ends the break. */
+function endBreakAfterEvent() {
+  const on = offDutyEventOn();
+  if (eventWasOn && !on) callBreak(EVENT_BEAT);
+  eventWasOn = on;
+}
 // Who a robo-taxi is after, filled in once the robo-taxis exist (they are built off the board, so
 // after it). A locked rider's clock holds; `?riders=classic` lets it run.
 let roboClaimOf = () => null;
@@ -1840,8 +1862,7 @@ const fares = tagFx(scene, () => createFareSystem(makeRng(runSeed + 55), scene, 
   santaOn: () => holiday,
   breakBank: () => breakEvents.open('bank'),
   // The race from the tap to the line, the getaway to its drop-off, the garage from the door in.
-  errand: () => getaway() || Boolean(race?.active()) || Boolean(opening?.visiting())
-    || Boolean(lunchRush?.active()) || Boolean(santaRun?.active()),
+  errand: () => offDutyEventOn() || Boolean(opening?.visiting()),
   bankOpen: () => !eventShut('bank') && (today === null || today.bank !== 'off'),
   // The bank rider's coin loads with every one who rides — BANK_ROBBER_STEP in game/fares.js.
   risingOdds: new URLSearchParams(window.location.search).get('robberyodds') !== 'classic',
@@ -2091,6 +2112,8 @@ const depotRun = garage && !shot
     onArrive: (s0, handBack, side, free = false) => {
       // What the visit took out of this shift's till, popped once the car is back outside.
       let bill = 0;
+      // Anything bought, a repair included: the break ends as the taxi is handed back (`callBreak`).
+      let bought = false;
       // Driven in by a free taxi (`freeStops`) rather than tapped: what the tap would have done.
       if (free && opening && !opening.visiting() && opening.phase() === 'done') {
         haptic('pick');
@@ -2100,13 +2123,14 @@ const depotRun = garage && !shot
       if (!opening?.enter(s0, {
         side,
         // Behind the shut door, so nobody sees the damage go. With the shop it is bought in there.
-        onRepair: () => { if (!garageShopOn) mendTaxi(); },
+        onRepair: () => { if (!garageShopOn) { mendTaxi(); bought = true; } },
         onShop: !garageShopOn ? null : (resume) => {
           const health = Math.max(0, traffic.taxi.hp / TAXI_HP);
           let worked = false;
           sfx?.duckMusic(true);
           const buy = (ids) => {
             worked = true;
+            bought = true;
             bill += payGarage(garageParts.bill(ids, health));
             if (ids.includes(REPAIR_ID)) mendTaxi();
             garageParts.fit(ids.filter((id) => id !== REPAIR_ID));
@@ -2122,7 +2146,7 @@ const depotRun = garage && !shot
             no: 417 + garageVisits++,
           }, {
             onPay: buy,
-            onReroll: (price) => { bill += payGarage(price); return garageParts.reroll(shopRng); },
+            onReroll: (price) => { bought = true; bill += payGarage(price); return garageParts.reroll(shopRng); },
             onLeave: out,
             // No room to show: the garage does what it did before it had one.
             onFail: () => { if (health < 1) buy([REPAIR_ID]); out(); },
@@ -2142,7 +2166,7 @@ const depotRun = garage && !shot
           const paid = garageShopOn ? bill : fares.charge(REPAIR_PRICE);
           if (paid > 0) popEarning(-paid);
         },
-        onDone: holdFareClocks,
+        onDone: () => { holdFareClocks(); if (bought) callBreak(0); },
       })) return false;
       shopVisited = waves.state.wave;
       // The roll in and the door coming down are the time the room has to build itself in.
@@ -5942,7 +5966,8 @@ function freeStops() {
  * no breaks to visit it in (Story, `?wavebreak=classic`) it is open all run, as it was.
  */
 function shopHours() {
-  return shopHoursClassic || waveBreakClassic || !wavesOn() || waves.breakLeft(fares.state.elapsed) > 0;
+  return shopHoursClassic || waveBreakClassic || !wavesOn()
+    || (waves.breakLeft(fares.state.elapsed) > 0 && !waves.closing(fares.state.elapsed));
 }
 
 /** May the Shop button be up: off duty, with the taxi the player's own and the garage free. */
@@ -5950,6 +5975,7 @@ function shopOffered() {
   const taxi = traffic.taxi;
   return garageShopOn && Boolean(depotRun) && opening?.phase() === 'done'
     && wavesOn() && waves.breakLeft(fares.state.elapsed) > 0 && shopVisited !== waves.state.wave
+    && !waves.closing(fares.state.elapsed)
     && !fares.state.gameOver && !taxi.crashed && !taxi.staged
     && !getaway() && !race?.busy() && !raceAsking()
     // A lunch rush or Santa's presents run on a clock, and the garage would spend it.
@@ -11272,6 +11298,7 @@ function tick() {
   if (breakEvents.current() && (race?.active() || getaway())) breakEvents.take();
   updateLunchRush(dt);
   updateSantaRun(dt);
+  endBreakAfterEvent();
   updateEventMark(dt);
   if (eventShut('race')) race?.withdraw();
   race?.update(dt);
@@ -11582,6 +11609,8 @@ function tick() {
         shiftCard(`Shift ${fare.wave - 1} done!`, hurt ? 'Off duty · repairs at the garage' : 'Off duty');
       }
     } else if (type === 'delivered') {
+      // The bank rider who was only a rider is the break's event too.
+      if (fare.offDuty) callBreak(EVENT_BEAT);
       // The shift's clock only when this one counted toward its quota (game/highlights.js `dropped`).
       spotter?.dropped(simClock, fare.value, wavesOn() && waves.timed && !(waves.breakLeft(fares.state.elapsed) > 0)
         && waves.state.cleared <= waves.quota() ? waves.state.shiftLeft : null);
