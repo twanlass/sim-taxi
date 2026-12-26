@@ -268,11 +268,10 @@ final class FareSlotNodes {
             fill.materialColor = hue
             fill.glow = 0
             fill.lift = hue * Float(Diamond.EMISSIVE + (Diamond.HIGHLIGHT_EMISSIVE - Diamond.EMISSIVE) * m.highlight)
-            fill.bloom = Float(m.emissiveScale * (1 - m.fade))
-            glyph!.rim?.bloom = Float(m.emissiveScale * (1 - m.fade))
-            for n in [fill, glyph!.rim] {
-                n?.dissolve = true
-                n?.opacity = Float(1 - m.fade)
+            // Faded with distance as the question mark is; the copy carries its `dissolve`.
+            for n in [fill, glyph!.rim].compactMap({ $0 }) {
+                n.opacity = Float(1 - m.fade)
+                n.bloom = Float(m.emissiveScale * (1 - m.fade))
             }
         }
         glyph?.fill.visible = m.glyph != nil
