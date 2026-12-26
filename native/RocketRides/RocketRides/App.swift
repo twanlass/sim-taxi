@@ -74,7 +74,8 @@ final class GameView: UIView {
         nativeScale = native
         let picked = GameSettings.shared.get()
         #if os(tvOS)
-        slowTV = MTLCreateSystemDefaultDevice().map(Renderer.isLite) ?? false
+        // `-lite 1` too, so a simulator can run this TV's pacing; no other device passes it.
+        slowTV = MTLCreateSystemDefaultDevice().map(Renderer.isLite) ?? false || UserDefaults.standard.bool(forKey: "lite")
         #endif
         cap = settings.scalePinned ? Double(settings.scale) : resolution(picked)
         ratio = min(Double(native), cap)

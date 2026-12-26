@@ -2421,13 +2421,21 @@ final class Renderer {
         encode(cb, target: drawable.texture, renderW: rw, renderH: rh)
         if faultPlan != nil { faultOnPurpose(cb) }
         let stats = self.stats
-        let hold = holdFor
-        if hold > 0 { cb.present(drawable, afterMinimumDuration: hold) } else { cb.present(drawable) }
+        #if targetEnvironment(simulator)
+        // The simulators' SDKs leave out the timed present and the presented handler; the devices'
+        // have both. So nothing is held here, and `held` is worked out from when the GPU finished.
+        cb.present(drawable)
+        #else
+        if holdFor > 0 { cb.present(drawable, afterMinimumDuration: holdFor) } else { cb.present(drawable) }
+        #if os(tvOS)
+        drawable.addPresentedHandler { stats.shown(at: $0.presentedTime) }
+        #endif
+        #endif
         cb.addCompletedHandler { [inFlight, faults] cb in
             faults.note(cb)
-            // fps counts completed frames: this SDK has no drawable presented handler any more, and
-            // with the display link pacing submissions a completed frame is a presented one.
-            stats.presented(at: cb.gpuEndTime, hold: hold)
+            // fps counts completed frames: with the display link pacing submissions, a completed
+            // frame is a presented one.
+            stats.completed(at: cb.gpuEndTime)
             stats.gpu(ms: (cb.gpuEndTime - cb.gpuStartTime) * 1000)
             inFlight.signal()
         }
@@ -2528,8 +2536,8 @@ private final class PassTime {
 /// GPU milliseconds per command buffer and presented-frame times, rolled up once a second.
 final class Stats {
     /// `held`: how many refreshes of the screen each frame was up for, as "2x29 3x1". Smooth is one
-    /// number, whatever it is. Worked out, not reported: a frame goes up at the first refresh after the
-    /// GPU finishes it, and not before the one it replaces has had `holdFor`.
+    /// number, whatever it is. On an Apple TV it is the system's own `presentedTime`; elsewhere it is
+    /// worked out, a frame going up at the first refresh after the GPU finishes it.
     struct Second { let held: String; let fps: Double; let median: Double; let p95: Double; let frames: Int }
     struct Summary: Encodable { let fps: Double; let medianGpuMs: Double; let p95GpuMs: Double; let frames: Int; let seconds: Int; let held: String }
     private let lock = NSLock()
@@ -2543,19 +2551,27 @@ final class Stats {
 
     func gpu(ms: Double) { lock.lock(); if ms > 0 { gpuSecond.append(ms) }; lock.unlock() }
     func refresh(at t: CFTimeInterval, every d: CFTimeInterval) { lock.lock(); refreshAt = t; refreshFor = d; lock.unlock() }
-    func presented(at t: CFTimeInterval, hold: Double) {
+    func completed(at t: CFTimeInterval) {
         lock.lock(); defer { lock.unlock() }
         presents += 1
+        #if !os(tvOS) || targetEnvironment(simulator)
         guard refreshFor > 0, t > 0 else { return }
         // Counted from the newest refresh known, so its length being a hair out never adds up.
-        var up = refreshAt + ((t - refreshAt) / refreshFor).rounded(.up) * refreshFor
+        up(at: refreshAt + ((t - refreshAt) / refreshFor).rounded(.up) * refreshFor)
+        #endif
+    }
+    /// The system's word for when a frame went up: 0 for one that never did, whose time then counts
+    /// towards the frame it should have replaced.
+    func shown(at t: CFTimeInterval) {
+        lock.lock(); defer { lock.unlock() }
+        if refreshFor > 0, t > 0 { up(at: t) }
+    }
+    private func up(at t: CFTimeInterval) {
         if shownAt > 0 {
-            let least = max(1, Int((hold / refreshFor).rounded(.up)))
-            let n = max(least, Int(((up - shownAt) / refreshFor).rounded()))
-            up = max(up, shownAt + Double(least) * refreshFor)
+            let n = Int(((t - shownAt) / refreshFor).rounded())
             if n <= 60 { held[n, default: 0] += 1 }   // longer is the game having drawn nothing (a card, the loading)
         }
-        shownAt = up
+        shownAt = t
     }
     private static func text(_ h: [Int: Int]) -> String {
         h.isEmpty ? "-" : h.sorted { $0.key < $1.key }.map { "\($0.key)x\($0.value)" }.joined(separator: " ")

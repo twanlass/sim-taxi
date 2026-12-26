@@ -2911,9 +2911,11 @@ Now, on this TV only:
 - **The sim takes whole steps.** The link's interval is rounded to whole refreshes, so a frame never
   runs one step and the next three.
 
-The once-a-second log has `held 2x29 3x1`: frames by how many refreshes each was up for (worked out
-from when the GPU finished, not reported by the system). One number is smooth. `-fps 60` is the old
-behaviour, for a before and after.
+The once-a-second log has `held 2x29 3x1`: frames by how many refreshes each was up for. One number is
+smooth. On an Apple TV it comes from the drawable's `presentedTime`; on the phone and in a simulator,
+whose SDK has neither that nor `afterMinimumDuration`, it is worked out from when the GPU finished.
+`-fps 60` is the old behaviour, for a before and after. `-lite 1` gives a simulator this pacing, all
+but the hold.
 
 `-passtime 1` prints GPU time per pass. It waits on each frame, which lets the GPU clock drop, so it
 reads high: use it to compare passes, and a run without it for the frame rate. `-cull 0` and `-hsr 0`
