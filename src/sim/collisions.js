@@ -1,5 +1,5 @@
 import {
-  CAR_LEN, TRUCK_LEN, CIRCLE_R, circleOffsetOf, knockCar, shoveCar,
+  CAR_LEN, TRUCK_LEN, CIRCLE_R, circleOffsetOf, knockCar, shoveCar, KNOCK_TRAVEL,
   onDriftLaunch, hopProgress, DRIFT_LAUNCH_CLEAR, airborneHeight,
 } from './traffic.js';
 import { TAXI_TAILPIPE_BACK } from '../geometry/taxi.js';
@@ -149,6 +149,25 @@ const LEAN_MIN = 0.3;
 // *takes* (a truck running into its flank) still leaves it driving, and so does ramming a cop: the
 // robbery's roadblocks are there to be smashed through, and a taxi stalled against a chasing cop
 // is "Busted!" under the capture model the frame its boost tail would have run out.
+
+// The ram bar's plow (Tyler, 2026-12-26: "bump cars etc more out of your way"). A car the taxi meets
+// nose first is thrown sideways off the taxi's line instead of being hit and stopped against: the taxi
+// keeps PLOW_KEEP of its speed and Loco stays down, and for PLOW_CLEAR the two are only kept apart, as
+// with a punched car, so the taxi drives through the gap. PLOW_SIDE is how far off the line it is thrown,
+// and where its slide is stopped: the last of the way to the 2.31 where two bodies clear each other is the
+// taxi's own push, and the shop fronts are 3.6 from the
+// middle of the lane. Left to slide, with the taxi's own push on top, it ended 3.5 off and half inside one.
+// With nowhere to go on either side it is a plain hit. A crossing car is side on, so it takes its own half length more. It still costs the hit. A
+// truck stops the taxi as ever: it takes a harder knock, and there is no shoving it a car's width.
+const PLOW_MIN = 4;                // u/s of closing: under it, it is a nudge
+const PLOW_NOSE = 0.5;             // cosine of the contact off the taxi's nose
+const PLOW_KEEP = 0.8;
+const PLOW_CLEAR = 0.7;            // s
+const PLOW_SIDE = 2.2;             // units
+const PLOW_SIDE_ACROSS = 3.2;
+const PLOW_LEAST = 1;              // units moved, however far off the line it already was
+const PLOW_STUN = 1.6;             // s
+const BAR_SHOVE = 1.6;             // any other hit's shove, with the bar on
 
 // A truck is 5.6 long against a car's 3.4, and the two circles used to sit at the car's offsets
 // on it too — which left 0.7 of cab and 0.7 of cargo box at either end that nothing tested, and
@@ -324,7 +343,9 @@ export const crushable = (car) => !car.staged && !car.isTaxi && !car.crashed;
  *   below). Off by default for the same reason as `lethalPolice`: every tool that counts bumps off
  *   a held pill measures in the currency of a taxi that keeps driving. main.js turns it on.
  */
-export function createCollisions(cars, taxi, { lethalPolice = false, bumpStop = false, hitType = false } = {}) {
+export function createCollisions(cars, taxi, {
+  lethalPolice = false, bumpStop = false, hitType = false, room = () => true,
+} = {}) {
   const listeners = [];
   const bumpListeners = [];
   const onImpact = (cb) => { listeners.push(cb); };
@@ -341,11 +362,17 @@ export function createCollisions(cars, taxi, { lethalPolice = false, bumpStop = 
   // had left low it was the wreck (Tyler, 2026-11-07: "I hit loco and hit it again. It immediately
   // was wrecked"). It is leaned on rather than charged until the two have come apart once.
   let stalledOn = null;
+  // Each car the ram bar has plowed: until when, and the line it is being cleared off.
+  const plowed = new Map();
 
   function update(dt = 1 / 60) {
     clock += dt;
     // A crashed taxi is done for good, and so is anything it has already hit.
     if (taxi.crashed) return;
+    for (const [car, p] of plowed) {
+      if (p.until <= clock) plowed.delete(car);
+      else if (car.knock && (car.x - p.x) * p.nx + (car.z - p.z) * p.nz >= p.far) car.knock.vx = car.knock.vz = 0;
+    }
     const armed = taxi.boost;
     // A staged taxi is being driven by a cut scene (the depot, the drive-through) that owns its
     // position — over kerbs, across the apron — and nothing it passes is a contact. main.js already
@@ -385,6 +412,12 @@ export function createCollisions(cars, taxi, { lethalPolice = false, bumpStop = 
       // stop the taxi dead against a car it is meant to be sailing past.
       if (other.gloved) {
         shoveCar(other, pen.nx * pen.depth, pen.nz * pen.depth);
+        continue;
+      }
+      // And one the ram bar has just plowed, until it has had time to get clear.
+      if (plowed.has(other)) {
+        shoveCar(other, pen.nx * pen.depth, pen.nz * pen.depth);
+        lastTouch.set(other, clock);
         continue;
       }
       if (!armed) {
@@ -440,8 +473,8 @@ export function createCollisions(cars, taxi, { lethalPolice = false, bumpStop = 
     if (taxi.hp != null) {
       // `?god` (main.js sets `taxi.god`): the hit lands as a bump and costs nothing.
       const damage = taxi.god ? 0 : lethalPolice && other.police ? taxi.hp
-        // The bull bar (game/upgrades.js) takes its share here, so every hit on a car is priced by it.
-        : armored(hitType ? impactDamage(impact) : bumpDamage(closing), impact, taxi.armor ?? 0);
+        // The ram bar (game/upgrades.js) takes its share here, so every hit on a car is priced by it.
+        : armored(hitType ? impactDamage(impact) : bumpDamage(closing), taxi.armor ?? 0);
       taxi.hp = Math.max(0, taxi.hp - damage);
       if (taxi.hp > 0) {
         bump(other, closing, damage, pen.cx, pen.cz, pen, impact);
@@ -520,6 +553,30 @@ export function createCollisions(cars, taxi, { lethalPolice = false, bumpStop = 
     }
   }
 
+  /** Throw `other` sideways out of the taxi's line, to whichever side it is on or going. False if there is no room. */
+  function plow(other, closing) {
+    const fx = Math.cos(taxi.yaw);
+    const fz = -Math.sin(taxi.yaw);
+    const side = (other.x - taxi.x) * -fz + (other.z - taxi.z) * fx;
+    const on = Math.cos(other.yaw) * fx - Math.sin(other.yaw) * fz;
+    const over = Math.cos(other.yaw) * -fz - Math.sin(other.yaw) * fx;
+    // Square in front goes right, to the kerb: left is the oncoming lane.
+    let dir = Math.abs(side) > 0.6 ? Math.sign(side) : Math.abs(other.v * over) > 2 ? Math.sign(other.v * over) : 1;
+    const lined = Math.abs(on) > REAR_END;
+    const want = lined ? PLOW_SIDE : PLOW_SIDE_ACROSS;
+    const goes = (d) => Math.max(PLOW_LEAST, want - side * d);
+    const open = (d) => room(other.x - fz * d * (goes(d) + 0.9), other.z + fx * d * (goes(d) + 0.9));
+    if (!open(dir)) dir = -dir;
+    if (!open(dir)) return false;
+    const v = goes(dir) * KNOCK_TRAVEL * Math.min(1, closing / 8);
+    if (on < REAR_END) other.v = 0;
+    // Less of a spin along the road: a car slewed across it needs half a unit more to be clear of the taxi.
+    const spin = dir * (STRUCK_SPIN_BASE + closing * STRUCK_SPIN_PER_UNIT) * (lined ? 0.4 : 1);
+    knockCar(other, -fz * dir * v, fx * dir * v, spin, PLOW_STUN, v);
+    plowed.set(other, { until: clock + PLOW_CLEAR, x: taxi.x, z: taxi.z, nx: -fz * dir, nz: fx * dir, far: want });
+    return true;
+  }
+
   function bump(other, closing, damage, px, pz, pen, impact = closing) {
     // Shoved along the contact normal, which gives every angle of hit the answer it wants without
     // a case per angle: a rear-end pushes the car on down its lane, a T-bone pushes it sideways
@@ -552,27 +609,33 @@ export function createCollisions(cars, taxi, { lethalPolice = false, bumpStop = 
       && (other.x - taxi.x) * ofx + (other.z - taxi.z) * ofz > 0;
     const square = Math.max(0, nx * ofx + nz * ofz);
     const mass = other.isTruck ? TRUCK_MASS : 1;
-    if (rearEnd) other.v = Math.max(other.v, speed * LAUNCH / mass);
-    const shove = SHOVE_BASE + closing * SHOVE_PER_UNIT;
+    const bar = Boolean(taxi.armor);
+    const plows = bar && taxiStruck && !other.isTruck && closing >= PLOW_MIN && fx * nx + fz * nz > PLOW_NOSE
+      && plow(other, closing);
+    if (rearEnd && !plows) other.v = Math.max(other.v, speed * LAUNCH / mass);
+    const shove = (SHOVE_BASE + closing * SHOVE_PER_UNIT) * (bar ? BAR_SHOVE : 1);
     // The launch already carries a rear-ended car down its lane, so only the sideways part of the
     // normal is left for the knock to throw — shoving it forward as well would double the push.
     const lx = rearEnd ? nx - ofx * square : nx;
     const lz = rearEnd ? nz - ofz * square : nz;
-    knockCar(other, lx * shove / mass, lz * shove / mass,
-      side * (STRUCK_SPIN_BASE + closing * STRUCK_SPIN_PER_UNIT) * (rearEnd ? 0.4 : 1) / mass,
-      rearEnd ? 0 : STRUCK_STUN);
-    const recoil = shove * TAXI_RECOIL * mass;
-    knockCar(taxi, -nx * recoil, -nz * recoil, -side * TAXI_SPIN * mass);
+    if (!plows) {
+      knockCar(other, lx * shove / mass, lz * shove / mass,
+        side * (STRUCK_SPIN_BASE + closing * STRUCK_SPIN_PER_UNIT) * (rearEnd ? 0.4 : 1) / mass,
+        rearEnd ? 0 : STRUCK_STUN);
+      // The bar's extra shove is the other car's: the taxi is thrown back no harder than it was.
+      const recoil = shove / (bar ? BAR_SHOVE : 1) * TAXI_RECOIL * mass;
+      knockCar(taxi, -nx * recoil, -nz * recoil, -side * TAXI_SPIN * mass);
+    }
     // Disarmed on the spot as well, so nothing else this frame's loop reaches is charged — main.js
     // drops the pill itself from its bump listener, and the next frame's `taxi.boost` follows it.
-    const stalled = bumpStop && taxiStruck && !other.police && !(hitType && impact < GLANCE_STALL);
+    const stalled = bumpStop && !plows && taxiStruck && !other.police && !(hitType && impact < GLANCE_STALL);
     if (stalled) {
       stalledOn = other;
       taxi.v = 0;
       taxi.stalled = true;
       taxi.boost = false;
     } else {
-      taxi.v *= BUMP_KEEP / mass;
+      taxi.v *= plows ? PLOW_KEEP : BUMP_KEEP / mass;
     }
     for (const cb of bumpListeners) {
       cb({ x: px, z: pz, speed, closing, damage, hp: taxi.hp, taxi, other, nx, nz, rearEnd, taxiStruck,

@@ -206,7 +206,7 @@ import { createLunchRush } from './game/lunchrush.js';
 import { createSantaRun, PRESENT_PAY } from './game/santarun.js';
 import { PARCEL_COLOR } from './game/urgency.js';
 import { DAYS, dayByKey, loadWeek, clearDay, resetWeek, spendBank, modeAtBoot, storyKept } from './game/days.js';
-import { armored, createTaxiParts, REPAIR_ID } from './game/upgrades.js';
+import { wallArmored, createTaxiParts, REPAIR_ID } from './game/upgrades.js';
 import { partsFromUrl, createGlove } from './game/streetparts.js';
 import { createMagnet } from './game/magnet.js';
 import { createGoose } from './game/goose.js';
@@ -4626,6 +4626,8 @@ const collisions = createCollisions(traffic.cars, traffic.taxi, {
   // does not stop the taxi dead (GLANCE_* in sim/collisions.js). `?hits=classic` prices off closing
   // speed alone, with the old 12 HP floor and the old smoke lines (game/taxidamage.js).
   hitType: new URLSearchParams(window.location.search).get('hits') !== 'classic',
+  // Where the ram bar can shove a car: not into a shop front, or the river (the glove's own rule).
+  room: (x, z) => heightAt(x, z) < 0.8 && !overRiver(x, z),
 });
 
 // Hit points. Arming `hp` is what turns every contact but the last into a bump rather than the
@@ -5143,7 +5145,7 @@ function smashGraveWall({ chunk, x, z, dx, dz, into, r }) {
   // The point of contact, on the wall's face: the body's edge toward it.
   const cx = x + dx * r * 0.8;
   const cz = z + dz * r * 0.8;
-  const damage = GOD ? 0 : armored(Math.round(impactDamage(into) * WALL_HIT_SHARE), into, taxi.armor ?? 0);
+  const damage = GOD ? 0 : wallArmored(Math.round(impactDamage(into) * WALL_HIT_SHARE), taxi.armor ?? 0);
   // `?bot` keeps its run alive until it wrecks itself on traffic (game/perfbot.js).
   if (perfBot?.immortal()) taxi.hp = Math.max(1, taxi.hp - damage);
   else taxi.hp = Math.max(0, taxi.hp - damage);
