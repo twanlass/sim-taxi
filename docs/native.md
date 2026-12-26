@@ -2416,8 +2416,13 @@ paused behind it. `-ink tone|heavy|yours|quiet|rush` for a still.
   hung in the air, and a boat's with it.
 - **Police share the traffic's pools,** so a police car is marked in its instance matrices: the last row of the
   first column, zero in any transform, which `drawMatrix` drops again.
-- **Not with Antialiasing on,** which has no share target and no last pass; the row sleeps and says so. Not in
-  the garage either, where it would draw over the blur. The TV has no row.
+- **Not with Antialiasing on,** which has no share target and no last pass; the row sleeps and says so. The
+  TV has no row.
+- **The garage shop wears the same look** (`InkLook.indoors`), less the white ring, the faded color and the speed
+  lines: one car in a room needs no telling apart, and the room's lamp is worth keeping. Its soft focus is off while it is
+  inked, since the lines come off the depth and would lie sharp over the blur. `-garageroom 1 -ink quiet`.
+- **The last pass measures depth with the camera it was drawn with.** It used the city's 1,399 units in the garage too,
+  whose camera is 124 deep: every step read 11 times too large, for the ink and for the occlusion both.
 - The web's other looks (hatching, print colors) are not ported.
 
 ## The graveyard wall comes down (port of #961)

@@ -1200,8 +1200,8 @@ final class Renderer {
             SIMD2(min(max(r / spanX, lo / halfW), hi / halfW), min(max(r / spanY, lo / halfH), hi / halfH))
         }
         let tight = a?.ringTight ?? 0.4, broad = a?.ringBroad ?? 1
-        let cam = view.camera!
-        let depthScale = (cam.far ?? 1400) - (cam.near ?? 1)
+        // Off the camera the frame was drawn with: the garage's depth is 124 units deep and the city's 1,399.
+        let depthScale = camera.map { $0.far - $0.near } ?? (view.camera!.far ?? 1400) - (view.camera!.near ?? 1)
         let passes = view.look?.passes
         var u = AOU(tight: ring(tight), broad: ring(broad), tightWorld: tight, broadWorld: broad, depthScale: depthScale,
                     strength: passes?.ao == false || Renderer.flagOff("occlusion") ? 0 : (a?.strength ?? 0.45), falloff: a?.falloff ?? 1.15, maxDepthDiff: a?.maxDepthDiff ?? 2)
@@ -1665,9 +1665,11 @@ final class Renderer {
                 passDone("bloom")
             }
 
-            // In the garage what stands well behind or in front of the taxi is out of focus.
+            // In the garage what stands well behind or in front of the taxi is out of focus, unless it is inked: a
+            // line is drawn off the depth, so it would lie sharp over the blur (gpuframe.js, the same).
+            let ink = inkPipe == nil ? nil : garage == nil ? ComicInk.look : ComicInk.look?.indoors
             if garage == nil { focus = nil } else if focus == nil { focus = GarageFocus(device: device, lib: lib, format: Renderer.colorFormat) }
-            let shown = garage.flatMap { focus?.encode(cb, frame: frameTex, depth: depthTex, shot: $0) } ?? frameTex
+            let shown = ink != nil ? frameTex : garage.flatMap { focus?.encode(cb, frame: frameTex, depth: depthTex, shot: $0) } ?? frameTex
 
             // While the glass is wet the frame ends in a target of the lens's own (main.js L809-817).
             let lens = inputs?.look.lensOn == true && wu != nil ? layers : nil
@@ -1678,10 +1680,9 @@ final class Renderer {
             cp.colorAttachments[0].storeAction = .store
             let ce = cb.makeRenderCommandEncoder(descriptor: cp)!
             ce.label = "composite"
-            // The garage keeps its own finish: the ink would draw over the blur behind the taxi.
-            if let look = ComicInk.look, let inkPipe, garage == nil {
+            if let ink, let inkPipe {
                 let spanX = 2 / projection(aspect: Float(renderW) / Float(renderH)).columns.0.x
-                var k = ComicInk.uniforms(look, w: renderW, h: renderH, points: pointsHigh ?? Float(renderH), spanX: spanX, viewProj: f.viewProj)
+                var k = ComicInk.uniforms(ink, w: renderW, h: renderH, points: pointsHigh ?? Float(renderH), spanX: spanX, viewProj: f.viewProj)
                 ce.setRenderPipelineState(inkPipe)
                 ce.setFragmentBytes(&k, length: MemoryLayout<InkU>.stride, index: 1)
             } else { ce.setRenderPipelineState(compositePipe) }
