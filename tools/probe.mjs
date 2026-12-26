@@ -24921,16 +24921,55 @@ let chopperOrder; // likewise
   w.delivered({ elapsed: 10 });
   w.state.shiftLeft = 0.01;
   w.tick(1, 50);
-  const outcome = w.buzzer({ aboard: false, elapsed: 50 });
+  const outcome = w.buzzer({ elapsed: 50 });
   w.delivered({ elapsed: 55, count: 2 });
   const carried = w.state.cleared;
   const before = w.breakLeft(55);
   for (let t = 55; t < 115; t += 1) w.holdBreak(1, t + 1);
   const after = w.breakLeft(115);
   w.holdBreak(1, 200);
-  check('timed shifts: an errand stops the break\'s countdown, and a rider carried over it counts to the next shift',
+  check('timed shifts: an errand stops the break\'s countdown, and a drop-off during it counts to the next shift',
     outcome === 'cleared' && carried === 2 && Math.abs(before - after) < 1e-9 && w.breakLeft(200) === 0,
     `break ${before.toFixed(1)}s left before a 60s errand, ${after.toFixed(1)}s after, ${carried} counted`);
+
+  // Through the real fare system: whoever is aboard at 0:00 is gone, unpaid and uncounted, whether the
+  // quota was in or their drop-off would have made it.
+  const ended = (short) => {
+    const rScene = new THREE.Scene();
+    const rTraffic = createTraffic(makeRng(seed + 44), rScene, 24);
+    const rw = createWaves({ timed: true });
+    const rFares = createFareSystem(makeRng(seed + 55), rScene, { race: () => true, waves: () => rw });
+    rTraffic.warmup(5);
+    const send = (fare) => {
+      const r = findRoute(planOrigin(rTraffic.taxi), fare.target);
+      if (r) { rTraffic.taxi.route = r; rTraffic.taxi.routeConsumed = false; rFares.markDirected(fare); }
+    };
+    let aboard = null;
+    let end = null;
+    let last = null;
+    for (let f = 0; f < 60 * 240 && !end; f++) {
+      rTraffic.update(1 / 60);
+      for (const { type, fare } of rFares.update(1 / 60, rTraffic.taxi)) {
+        if (type === 'spawned' && !rFares.carrying()) send(fare);
+        if (type === 'pickup') {
+          aboard = fare;
+          rw.state.cleared = rw.quota() - (short ? 1 : 0);
+          rw.state.shiftLeft = 0.5;
+        }
+        if (type === 'wave' || type === 'shift-over') { end = type; last = fare; }
+      }
+    }
+    return { end, aboard, lost: last?.lost ?? null, empty: !rFares.carrying(), money: rFares.state.money, s: rw.state, over: rFares.state.gameOver };
+  };
+  const over = ended(false);
+  const short = ended(true);
+  check('timed shifts: a rider aboard at the buzzer is lost, unpaid and uncounted, with the quota in',
+    over.end === 'wave' && over.aboard && over.lost === over.aboard && over.empty && over.money === 0 && !over.over
+      && over.s.wave === 2 && over.s.cleared === 0 && over.s.last === 1,
+    `${over.end}, $${over.money}, shift ${over.s.wave}`);
+  check('timed shifts: and one who would have made the quota does not save the shift',
+    short.end === 'shift-over' && short.aboard && short.empty && short.money === 0 && short.over && short.s.wave === 1,
+    `${short.end}, $${short.money}, shift ${short.s.wave}`);
 
   const black = BEATS.down + BEATS.title + BEATS.count;
   check('timed shifts: a cleared shift stops on black with its count finished, and the street comes back',

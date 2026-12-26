@@ -948,15 +948,15 @@ final class FareSystem {
         // Arcade's timed shift, after the fares so a drop-off on the buzzer's own frame counts.
         if o.race() && !state.gameOver && !state.paused, let shift = o.waves(), shift.timed, shift.tick(dt, state.elapsed) {
             let aboard = carrying()
-            let outcome = shift.buzzer(aboard: aboard != nil, elapsed: state.elapsed)
-            // Whatever the outcome, the kerb empties: the shift ended on them, so nobody is struck.
+            let outcome = shift.buzzer(elapsed: state.elapsed)
+            // Whatever the outcome, the kerb empties: the shift ended on them, so nobody is struck. The
+            // rider aboard goes too, unpaid and uncounted: the taxi comes out of the fade to black empty.
             for fare in state.fares where fare.stage == "waiting" { clear(fare) }
+            if let aboard { clear(aboard) }
             switch outcome {
-            case .cleared: events.append(FareEvent(type: "wave", fare: nil, wave: shift.state.wave))
-            case .lastRide: emit("shift-buzzer", aboard)
+            case .cleared: events.append(FareEvent(type: "wave", fare: aboard, wave: shift.state.wave))
             case .missed:
                 let need = shift.quota()
-                if let aboard { clear(aboard) }
                 state.gameOver = true
                 state.failTitle = "Shift Missed!"
                 state.failReason = "\(shift.state.cleared) of the \(need) \(need == 1 ? "rider" : "riders") shift \(shift.state.wave) needed."

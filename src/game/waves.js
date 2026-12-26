@@ -134,8 +134,9 @@ const HP_EASE = 0.3;
  * buzzer clears the shift if the quota is in, and ends the run if it is not ("Shift missed!").
  * Hitting the quota early does **not** end the shift: the rest of the clock is for riders over the
  * quota, which pay like any other, so the run is a maximiser with a floor under each shift. A rider
- * aboard on the buzzer who would make the quota is honoured ("Last ride!"); one who could not is
- * not waited for.
+ * still aboard on the buzzer counts for nothing and is gone with the shift, unpaid (fares.js), even one
+ * who would have made the quota. That one used to be honoured ("Last ride!"); Tyler, 2026-12-26: "Feels
+ * like a loophole. If you don't complete the run during the shift it shouldn't count."
  *
  * Shift 1's clock starts on the tutorial fare's drop-off, so the tutorial never spends it.
  */
@@ -183,10 +184,8 @@ export function createWaves({ breather = BREAK_SECONDS, holdClocks = true, timed
     // The deepest wave reached, for the run-end card.
     best: start,
     // Timed shifts only: seconds left on this shift's clock (null until shift 1 starts, on the
-    // tutorial fare's drop-off), and whether the buzzer has gone with the quota riding on the rider
-    // aboard.
+    // tutorial fare's drop-off).
     shiftLeft: null,
-    lastRide: false,
     // Drop-offs in the shift just cleared, for the screen that counts them up (game/shiftdone.js).
     last: 0,
   };
@@ -198,7 +197,6 @@ export function createWaves({ breather = BREAK_SECONDS, holdClocks = true, timed
     state.best = Math.max(state.best, state.wave);
     state.cleared = 0;
     state.holdUntil = elapsed + breather;
-    state.lastRide = false;
     if (timed) state.shiftLeft = shiftClockFor(state.wave);
     return state.wave;
   }
@@ -224,8 +222,8 @@ export function createWaves({ breather = BREAK_SECONDS, holdClocks = true, timed
     /** Seconds between top-ups right now: the wave's, shortened when the player has room. */
     gap: (hp = 1) => (timed ? TIMED_GAP : gapFor(state.wave) * (1 - GAP_SWING * effectiveHeat(hp))),
 
-    /** True while a cleared wave's breather holds new riders back, or a timed buzzer's last ride runs. */
-    holding: (elapsed) => elapsed < state.holdUntil || state.lastRide,
+    /** True while a cleared wave's breather holds new riders back. */
+    holding: (elapsed) => elapsed < state.holdUntil,
 
     /** Seconds left on the break between waves, 0 outside one. */
     breakLeft: (elapsed) => Math.max(0, state.holdUntil - elapsed),
@@ -244,21 +242,19 @@ export function createWaves({ breather = BREAK_SECONDS, holdClocks = true, timed
      * the frame it reaches 0:00, else null. Stopped through the break and before shift 1.
      */
     tick(dt, elapsed) {
-      if (!timed || state.shiftLeft === null || state.lastRide || elapsed < state.holdUntil) return null;
+      if (!timed || state.shiftLeft === null || elapsed < state.holdUntil) return null;
       state.shiftLeft = Math.max(0, state.shiftLeft - dt);
       return state.shiftLeft === 0 ? 'buzzer' : null;
     },
 
     /**
-     * The buzzer. `aboard` is whether a rider is in the car, `count` how many of them. Returns 'cleared' (quota in, next shift
-     * on its break), 'last-ride' (one short with that rider aboard: their drop-off clears it) or
-     * 'missed' (the run is over).
+     * The buzzer. Returns 'cleared' (quota in, next shift on its break) or 'missed' (the run is over).
+     * Only drop-offs made by now count: whoever is aboard does not.
      */
-    buzzer({ aboard, elapsed, count = 1 }) {
-      const need = quota(state.wave);
-      if (state.cleared >= need) { advance(elapsed); return 'cleared'; }
-      if (aboard && state.cleared + count >= need) { state.lastRide = true; return 'last-ride'; }
-      return 'missed';
+    buzzer({ elapsed }) {
+      if (state.cleared < quota(state.wave)) return 'missed';
+      advance(elapsed);
+      return 'cleared';
     },
 
     /**
@@ -282,11 +278,8 @@ export function createWaves({ breather = BREAK_SECONDS, holdClocks = true, timed
       if (timed) {
         // The tutorial fare starts shift 1's clock and counts for nothing toward it.
         if (state.shiftLeft === null) { state.shiftLeft = shiftClockFor(state.wave); return null; }
-        // A rider still aboard from the last shift, dropped off duty, is a head start on this
-        // one, so a pickup in a shift's last seconds is still worth making.
         state.cleared += count;
-        // The honoured last ride: its drop-off is the quota, so it clears the shift.
-        return state.lastRide ? advance(elapsed) : null;
+        return null;
       }
       state.heat = clamp(state.heat + HEAT_STEP + HEAT_PER_MARGIN * (clamp(margin, 0, 1) - TARGET_MARGIN)
         + (mult >= 2 ? HEAT_COMBO : 0), -1, 1);
@@ -304,7 +297,7 @@ export function createWaves({ breather = BREAK_SECONDS, holdClocks = true, timed
 
     reset() {
       Object.assign(state, {
-        wave: start, cleared: 0, heat: 0, holdUntil: -Infinity, best: start, shiftLeft: null, lastRide: false, last: 0,
+        wave: start, cleared: 0, heat: 0, holdUntil: -Infinity, best: start, shiftLeft: null, last: 0,
       });
     },
   };

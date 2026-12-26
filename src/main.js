@@ -5724,8 +5724,8 @@ function updateShiftDone() {
 
 /**
  * The Shop button: straight into the garage from wherever the taxi is, behind a cut to black, then
- * out of its door as after any visit. A rider still aboard comes along: off duty there is no clock
- * for the visit to hold on them, which is what `canRepair` refuses a drive in for.
+ * out of its door as after any visit. The bank's rider comes along if they are aboard: off duty there is
+ * no clock for the visit to hold on them, which is what `canRepair` refuses a drive in for.
  */
 function jumpToShop() {
   const go = () => {
@@ -11153,6 +11153,15 @@ function tick() {
       // button are game/shiftdone.js. Otherwise the break is already holding new riders (and, by default,
       // every clock) back; the card says so, and names the garage while there is damage to mend. "Shift N" itself lands when the break runs out (`showWaveHud`).
       haptic('perfect');
+      // The rider still aboard went with the shift (fares.js), so the taxi is free. A trip to
+      // a lot or the garage keeps its own route.
+      if (fare.lost) {
+        if (traffic.taxi.pendingTarget === fare.lost.target) {
+          traffic.taxi.route = [];
+          traffic.taxi.pendingTarget = null;
+        }
+        traffic.setTaxiOccupied(false);
+      }
       if (shiftDone) showShiftDone();
       else if (waveBreakClassic) popLabel(`Shift ${fare.wave}`, 'is-wave');
       else {
@@ -11231,7 +11240,7 @@ function tick() {
       // sign goes back to vacant rather than holding "occupied" over a cab nobody is in.
       traffic.setTaxiOccupied(false);
     } else if (type === 'shift-buzzer') {
-      // 0:00. The kerb has emptied (fares.js `closeShift`); a rider aboard is the last ride and is
+      // 0:00. The kerb has emptied (fares.js `closeShift`, Story's clock only); a rider aboard is the last ride and is
       // driven out, and with nobody aboard 'shift-over' lands on this same frame.
       haptic('perfect-lost');
       if (fare) popLabel('Last ride!');

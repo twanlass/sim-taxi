@@ -319,6 +319,10 @@ final class HUDModel: ObservableObject {
     /// The iris changes every frame it is up, so it lives in an object of its own that only
     /// IrisView observes: published here, it re-ran all the HUD's views on each of those frames.
     let irisLive = IrisLive()
+    /// The end of a shift, black over everything (UI/ShiftDoneView.swift), live the same way.
+    let shiftDoneLive = ShiftDoneLive()
+    /// The off-duty Shop button is up.
+    @Published var shopUp = false
     /// The iris is shut: the screen is black, so the city need not be drawn (App.swift skips the
     /// renderer). Not published; nothing on screen reads it.
     var irisShut: Bool {
