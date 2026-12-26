@@ -3157,30 +3157,22 @@ reaches shift 3 (p10 3, p90 4) in a median 6.1 minutes and 9 drop-offs, every ru
 missed quota. The risk it carries: a rider's destination is not shown until they are aboard, so
 with no clocks the kerb choice is mostly "the nearest one", and the skill is all in the driving.
 
-**A finished shift gets a screen** (game/shiftdone.js, Tyler, 2026-12-26: "a proper shift complete
-screen / segue to make it clear you've completed a shift", with "a cta bottom center to 'shop' as a
-quick tap action to jump to the garage"). The city winds down to a stop over 0.65 s (`WIND_DOWN_MS`),
-dims, and "Shift 2 complete!" lands over it with the riders made, what was earned
-since the last such screen (events and tips included, garage spending added back) and the taxi's
-health, red under half. It waits for as long as the player likes: the 20 s off duty start on the far
-side of it. If the taxi is in the air or in a drive-through at the buzzer, the screen waits for it,
-with the countdown held.
-
-- **Shop**, bottom centre, carries the cash there is to spend and cuts through black straight into
-  the [garage shop](#the-garage-shop), from anywhere on the map (`jumpToShop` in main.js, `goInside`
-  in game/opening.js). The taxi comes out of the garage door as after any visit, with the whole break
-  still to run. A rider still aboard comes along. The room is built behind the screen (`warm`).
-- **Keep driving**, under it, starts the break in the street.
-- The buttons ignore the first 0.8 s (`ARM_MS`) and a tap anywhere else does nothing, because the
-  buzzer goes with both thumbs on the controls. Enter is Shop, Escape is Keep driving, Space (Loco)
-  does nothing, and a pad rings Shop first.
-
-`?shiftdone=classic` is the compact card over live play it replaced. A wreck during the wind-down is
-the end of the run and takes the screen down.
+**A finished shift says so, then offers the shop** (game/shiftdone.js, Tyler, 2026-12-26: "Simpler;
+fade in / out, non blocking so after fade out show the shop button in game"). "Shift 2 complete!"
+fades in and out over 2.3 s (`TITLE_MS`) in the top of the screen while play runs on under it, and
+takes no touches. Then a yellow **Shop** button stands bottom centre, between the stick and the
+pedals, for what is left of the break. It cuts through black straight into the
+[garage shop](#the-garage-shop) from anywhere on the map (`jumpToShop` in main.js, `goInside` in
+game/opening.js), and the taxi comes out of the garage door as after any visit, with the rest of the
+break still to run. A rider still aboard comes along. Pressed in mid air, the jump waits for the
+landing. The button is gone once the garage has been visited that break, while a race or a getaway
+has the taxi, and when the next shift starts (`shopOffered`). It works with both thumbs busy: it
+answers pointer events, since iOS sends no click for a third finger. `?shiftdone=classic` is the
+compact card and no button.
 
 **Off duty, the city offers one world event** (game/breakevents.js, Tyler, 2026-12-24: "in between
-shifts, we bring back the world events"). The player drives into the garage (or jumps there from the
-screen above), or to
+shifts, we bring back the world events"). The player drives into the garage (or jumps there with
+the button above), or to
 the event, or neither, while the 20 s count down. The violet racer turns up near the taxi, or the bank
 rider appears on the steps under the purple "!". The order is shuffled once a run and cycled, so
 neither repeats before the other has had a break. The countdown stops while the garage, a race or a

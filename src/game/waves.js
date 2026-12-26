@@ -187,13 +187,10 @@ export function createWaves({ breather = BREAK_SECONDS, holdClocks = true, timed
     // aboard.
     shiftLeft: null,
     lastRide: false,
-    // The shift just cleared, `{ shift, done, quota }`, for the screen that says so (game/shiftdone.js).
-    last: null,
   };
 
   // The next shift: a fresh clock after the break, and the kerb held through it.
   function advance(elapsed) {
-    state.last = { shift: state.wave, done: state.cleared, quota: quota(state.wave) };
     state.wave += 1;
     state.best = Math.max(state.best, state.wave);
     state.cleared = 0;
@@ -304,7 +301,7 @@ export function createWaves({ breather = BREAK_SECONDS, holdClocks = true, timed
 
     reset() {
       Object.assign(state, {
-        wave: start, cleared: 0, heat: 0, holdUntil: -Infinity, best: start, shiftLeft: null, lastRide: false, last: null,
+        wave: start, cleared: 0, heat: 0, holdUntil: -Infinity, best: start, shiftLeft: null, lastRide: false,
       });
     },
   };

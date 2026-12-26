@@ -758,8 +758,8 @@ export function createOpening({
 
   /**
    * A visit just begun with `enter`, cut to the shop: the drive in and the door coming down are
-   * skipped, and everything from the shut door on is the visit's own. For the shift complete screen's
-   * Shop button, behind its cut to black (main.js `jumpToShop`).
+   * skipped, and everything from the shut door on is the visit's own. For the off-duty Shop
+   * button, behind its cut to black (main.js `jumpToShop`).
    */
   function goInside() {
     if (phase !== 'enter') return false;

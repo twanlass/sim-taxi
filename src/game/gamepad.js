@@ -67,7 +67,7 @@ const MENU_PUSH = 0.55;
 const HUD = '#boost, #brake, #stick, #pause, #taxi-finder';
 // The body classes under which the screen is a menu rather than a run. Not `coach-open`: the
 // tutorial's bubbles stand over a live run, and Loco is what clears them (`holdLocoMode`).
-const MENU_CLASSES = ['title-up', 'is-paused', 'game-over', 'new-move-open', 'shift-done-open'];
+const MENU_CLASSES = ['title-up', 'is-paused', 'game-over', 'new-move-open'];
 
 /**
  * Radial dead zone, rescaled so the push grows from 0 at its edge: `{ x, y, mag }` or null.
