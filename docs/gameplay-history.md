@@ -1770,7 +1770,7 @@ the same way. Measured in Joystick mode, 20 combinations of leaf angle (8° to 4
 u/s) all came down between 4.3 and 5.5 units past the bank. The taxi flipped twice off the drawbridge
 and barrel-rolled off an arch. Tyler: "we need to make it more physics based and probably drop the
 roll". `?bridgeair=classic` keeps it; what replaced it is
-[The bridge jumps, on physics](river.md#the-bridge-jumps-on-physics).
+[The bridge jumps, on physics](river.md#the-bridge-jumps-on-physics). The arch's roll was gone for an afternoon.
 
 ## The gas station that sold fuel
 

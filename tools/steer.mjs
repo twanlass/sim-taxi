@@ -8,6 +8,7 @@
  * 3. Hands off, it goes straight on wherever it can and never stops at a dead end.
  */
 import * as THREE from 'three';
+import { createAirTrails } from '../src/game/airtrails.js';
 import { makeRng } from '../src/util/rng.js';
 import { createTraffic, boostCruise, SPEED, stageCar, releaseCar, placeCar, setFreeTraffic, airborneHeight, setBridgeStunt, setBridgeAir, planJump, clearsGap, JUMP_G } from '../src/sim/traffic.js';
 import { createDrawbridge } from '../src/game/drawbridge.js';
@@ -1727,15 +1728,37 @@ taxi.stickNudge = 0;
         lands.length = 0;
         let top = 0;
         let big = false;
-        let rolled = false;
+        // The barrel roll: the lowest the body's own up gets, where it is as the wheels meet the road, and
+        // how near the road the turning body comes (the drawn shell's corners, sills to roof).
+        let minUp = 1;
+        let landUp = 1;
+        let clear = Infinity;
+        const wind = createAirTrails(new THREE.Scene());
+        let windiest = 0;
         for (let t = 0; t < 3 && !lands.length; t += STEP) {
           fa.update(STEP);
           traffic.update(STEP);
           top = Math.max(top, airborneHeight(taxi));
           big ||= taxi.hopBig === true;
+          const { quaternion, position } = traffic.taxiGroup;
+          const upY = (vx, vy, vz) => new THREE.Vector3(vx, vy, vz).applyQuaternion(quaternion).y;
+          landUp = upY(0, 1, 0);
+          minUp = Math.min(minUp, landUp);
+          if (landUp < 0.7) {
+            for (const sx of [-2, 2]) {
+              for (const sy of [0.2, 1.9]) {
+                for (const sz of [-1.18, 1.18]) {
+                  clear = Math.min(clear, position.y + upY(sx, sy, sz) - deckHeightAt(position.x, position.z).y);
+                }
+              }
+            }
+          }
+          wind.update(t, taxi);
+          const alphas = wind.mesh.geometry.attributes.color;
+          for (let k = 0; wind.mesh.visible && k < alphas.count; k++) windiest = Math.max(windiest, alphas.getW(k));
         }
         for (let t = 0; t < 0.2; t += STEP) { fa.update(STEP); traffic.update(STEP); }
-        return { top, big, land: lands[0], z: taxi.z, inside: fa.drivable(taxi.x, taxi.z) };
+        return { minUp, landUp, clear, windiest, top, big, land: lands[0], z: taxi.z, inside: fa.drivable(taxi.x, taxi.z) };
       };
       const hop = fly();
       const air = fly({ kick: true });
@@ -1745,6 +1768,11 @@ taxi.stickNudge = 0;
         archI >= 0 && hop.land && !hop.land.big && hop.top > 0.5 && hop.top < 3
         && air.land?.big && air.top > hop.top + 1 && air.land.z > banks.z1 && air.inside,
         `hop ${hop.top.toFixed(1)} high, Big Air ${air.top.toFixed(1)} high landing at z ${air.land?.z.toFixed(1)} (far bank ${banks.z1.toFixed(1)})`);
+      check('...barrel-rolling clear of the road on the way and down on its wheels, where the hop stays level',
+        air.minUp < -0.95 && air.landUp > 0.9 && air.clear > 0.1 && hop.minUp > 0.7,
+        `lowest up ${air.minUp.toFixed(2)}, ${air.landUp.toFixed(2)} at touchdown, ${air.clear.toFixed(2)} clear; hop ${hop.minUp.toFixed(2)}`);
+      check('...with the wind off its back corners, and none off the hop',
+        air.windiest > 0.3 && hop.windiest === 0, `alpha ${air.windiest.toFixed(2)}, hop ${hop.windiest.toFixed(2)}`);
       check('...across the deck at a slant, or under ?freeair=classic, it does neither',
         !slant.land && slant.top === 0 && !off.land && off.top === 0,
         `slant ${slant.top.toFixed(1)}, classic ${off.top.toFixed(1)}`);

@@ -3199,7 +3199,7 @@ leaves it there, and it traces the old code.
 
 ## The bridge jumps, on physics (port of #1033)
 
-Both bridges in Joystick mode fly on the taxi's own speed and the ramp's own angle, and the flip and the roll are
+Both bridges in Joystick mode fly on the taxi's own speed and the ramp's own angle, and the flip is
 gone in every mode ([river.md](river.md#the-bridge-jumps-on-physics)). `planJump`, `climbStep` and `clearsGap` are in
 `Sim/Air.swift`, the pose and the landing in `Sim/TrafficUpdate.swift`, the climb, the runway and the arms that stop a
 taxi too slow for the gap in `Game/FreeDrive.swift`, and the lighter slow-mo in `Game/CrashWire.swift`. The web keeps
@@ -3211,6 +3211,11 @@ low, flat, and two too slow, stopped by the arms) and both arches, both ways, 4,
 jumps are in `simtrace`'s `stunts`, worst 6.8e-13. `CrashWire`'s slow-mo is compiled, not traced. Not seen on a phone.
 
 `stunts` had named the drawbridge's street in the app's old city and crashed on both sides; it names seed 296's now.
+**The barrel roll and its wind.** Big Air off an arch rolls (`rollPlan` and `airRollAt` in `Sim/Air.swift`, on
+`JumpPlan` as on `AirPlan`). `Game/AirTrails.swift` is game/airtrails.js, the two streaks off the back corners: a mesh
+the game rewrites, on a copy of the plane's streamers' node for the material, so no bake is owed. `-airtrails classic`
+flies without. Traced: `ambienttrace airtrails`, 480 samples, the same to the last bit; the roll is in the pose `freetrace` compares.
+
 `GasBoost` is in `Game/Upgrades.swift`, beside its `gear`, so that `tools/freetrace` builds again.
 
 ## The gas station's boost (port of game/gasboost.js)
