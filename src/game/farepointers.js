@@ -679,7 +679,9 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
 
     // A thrill seeker who has not named their drop-off yet has no arrow to point (fares.js `veiled`).
     if (aboard && aboard.stage === 'riding' && !aboard.veiled) {
-      const c = pinLocation(aboard.target.i, aboard.target.j);
+      // `at`: a stand-in with a world point of its own rather than a kerb corner (an off-duty
+      // event's mark, main.js `offDutyPointer`).
+      const c = aboard.at ?? pinLocation(aboard.target.i, aboard.target.j);
       const arrow = arrowAt(slot);
       followKnocks(arrow, aboard, aim(arrow, c, colorOf ? colorOf(aboard) : null, true));
       slot += 1;

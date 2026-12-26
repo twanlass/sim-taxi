@@ -59,6 +59,9 @@ import { createRideShare, fleetFor, spawnGapFor, SHARE } from '../src/game/rides
 import { shiftDoneScale, shiftDoneCount, BEATS, TOTAL_MS } from '../src/game/shiftdone.js';
 import { createWaves, quotaFor, kerbSize, gapFor, paceFor, PATIENCE_SWING, GAP_SWING, BREAK_SECONDS, timedQuotaFor, shiftClockFor, patrolsFor } from '../src/game/waves.js';
 import { createBreakEvents, EVENTS } from '../src/game/breakevents.js';
+import { createLunchRush, offDutyCorner, BAGS, BAG_PAY, CLEAR_BONUS, COLD_SECONDS } from '../src/game/lunchrush.js';
+import { createSantaRun, PRESENTS, PRESENT_PAY, COLLECT_SECONDS } from '../src/game/santarun.js';
+import { createWeatherTurn, coverAt as weatherCoverAt } from '../src/game/weather.js';
 import { roboShellParts, roboBandGeometry, roboWellLiners, createRoboTaxiMesh, roboDoorGeometries } from '../src/geometry/robotaxi.js';
 import { setFareSeconds } from '../src/game/fares.js';
 import { ROBO_SPEED } from '../src/sim/traffic.js';
@@ -24946,6 +24949,82 @@ let chopperOrder; // likewise
   on = false;
   check('break events: each comes round before any repeats, once a break, and never during a shift',
     new Set(seen).size === EVENTS.length && !again && ev.current() === null, seen.join(','));
+
+  // The lunch rush (game/lunchrush.js): offered on a corner, three pads on legal corners spread round
+  // town once the taxi reaches it, paid per pad plus the set; and binned, not charged, when cold.
+  {
+    const lScene = new THREE.Scene();
+    const pickup = allIntersections().find((sp) => offDutyCorner(sp));
+    const lunch = createLunchRush({ scene: lScene, rng: makeRng(seed + 798), pickup });
+    const at = (sp) => intersectionCentre(sp.i, sp.j);
+    const far = { x: 9999, z: 9999 };
+    const kinds = (evs) => evs.map((e) => e.type);
+    const offered = kinds(lunch.update(0.1, far, { open: true }));
+    const started = lunch.update(0.1, at(pickup), { open: true });
+    const drops = lunch.state.drops.map(({ i, j }) => ({ i, j }));
+    const legal = drops.every((d, k) => offDutyCorner(d, [pickup, ...drops.filter((_, n) => n !== k)])
+      && drops.every((o, n) => n === k || blockDistance(d, o) >= 2));
+    let paid = 0;
+    for (const d of drops) {
+      for (const e of lunch.update(0.1, at(d), { open: false })) paid += (e.value ?? 0) + (e.bonus ?? 0);
+    }
+    lunch.update(0.1, far, { open: true });
+    lunch.update(0.1, at(pickup), { open: true });
+    let cold = null;
+    for (let t = 0; t < COLD_SECONDS + 1 && !cold; t += 0.5) cold = lunch.update(0.5, far).find((e) => e.type === 'finished') ?? null;
+    check('lunch rush: offered at the joint, three legal spread pads, paid per bag plus the set, binned free when cold',
+      offered.join() === 'offered' && kinds(started).join() === 'started' && drops.length === BAGS && legal
+        && paid === BAGS * BAG_PAY + CLEAR_BONUS && cold && !cold.cleared && cold.bonus === 0 && lunch.state.phase === 'idle',
+      `${drops.map((d) => `${d.i},${d.j}`).join(' ')} paid $${paid}, cold ${JSON.stringify(cold)}`);
+  }
+
+  // Santa (game/santarun.js): a present two or three blocks from the taxi; taken, the sleigh throws
+  // every present onto a lane near it, and each one the taxi drives through is collected.
+  {
+    const sScene = new THREE.Scene();
+    const santa = createSantaRun({ scene: sScene, rng: makeRng(seed + 799) });
+    const home = allIntersections().find((sp) => offDutyCorner(sp) && sp.i === 2) ?? allIntersections()[0];
+    const taxi = { ...intersectionCentre(home.i, home.j) };
+    santa.update(0.1, taxi, { open: true });
+    const spot = santa.state.spot;
+    const near = spot && blockDistance(spot, home) >= 2 && blockDistance(spot, home) <= 3 && offDutyCorner(spot);
+    Object.assign(taxi, intersectionCentre(spot.i, spot.j));
+    santa.update(0.1, taxi, { open: true });
+    const running = santa.state.phase === 'run';
+    // Off to one side, out of reach, while they come down.
+    const watch = { x: 9999, z: 9999 };
+    for (let k = 0; k < 600 && santa.state.thrown < PRESENTS; k++) santa.update(1 / 60, watch, { open: false });
+    for (let k = 0; k < 240; k++) santa.update(1 / 60, watch, { open: false });
+    const net = cityNetwork();
+    const lanePts = [];
+    for (const lane of net.lanes) if (lane.path) for (let d = 0; d <= lane.length; d += 0.5) lanePts.push(lane.path.at(d));
+    const lying = santa.state.targets.map((t) => santa.nearestPresent(t)).filter(Boolean);
+    const offRoad = lying.filter((p) => !lanePts.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 3.2));
+    let got = 0;
+    for (const p of lying) for (const e of santa.update(1 / 60, { ...p }, { open: false })) if (e.type === 'collected') got += 1;
+    const paidBefore = santa.state.held;
+    const santaAt = intersectionCentre(santa.state.home.i, santa.state.home.j);
+    const back = santa.update(1 / 60, santaAt, { open: false });
+    const paid = back.filter((e) => e.type === 'returned').reduce((a, e) => a + e.value, 0);
+    const done = back.find((e) => e.type === 'finished');
+    check('santa: present offered 2-3 blocks from the taxi, all twelve thrown onto lanes, collected, and paid for at Santa',
+      near && running && santa.state.thrown === PRESENTS && lying.length === PRESENTS && offRoad.length === 0 && got === PRESENTS
+        && paidBefore === PRESENTS && paid === PRESENTS * PRESENT_PAY && done?.lost === 0,
+      `offer ${spot?.i},${spot?.j} from ${home.i},${home.j}; ${lying.length} lying, ${offRoad.length} off the road, ${got} collected, $${paid} at Santa; clock ${COLLECT_SECONDS}s`);
+  }
+
+  // Santa's snow (weather.js `snowIn`): called in with the offer, it covers the far corner of the
+  // island inside the 20 s break.
+  {
+    const wt = createWeatherTurn({ pick: () => 0.1, kind: 'sun' });
+    wt.begin();
+    wt.snowIn(60);
+    let secs = 0;
+    const corner = (s) => weatherCoverAt(wt.front, wt.state.depth, -s * wt.front.x, -s * wt.front.z);
+    while (secs < 30 && corner(1.4) < 0.6) { wt.update(0.1); secs += 0.1; }
+    check('santa snow: the far corner is snowed in inside the break',
+      secs <= BREAK_SECONDS && wt.state.kind === 'snow', `${secs.toFixed(1)}s to cover 0.6 at the far corner`);
+  }
 
   // Live: the bank rider turns up off duty with the kerb shut, and is gone when the shift starts.
   setCityOccluders(buildings.mesh);
