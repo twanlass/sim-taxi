@@ -179,7 +179,7 @@ final class Game {
     let clips = MoveClips()
     /// A frame the New Move card holds the world still under (main.js L9224): `cityAudio` (L7841).
     var onCardFrame: ((Double) -> Void)? = nil
-    /// The city seed the app ships (the bake) and this run's seed.
+    /// The city seed the app ships (the bake), and this launch's run seed (Sim/Rng.swift `RunSeed`).
     static let citySeed: UInt32 = 296
     let runSeed: UInt32
 
@@ -225,7 +225,7 @@ final class Game {
         return ScreenXY(x: (dx - dz) * inv * ppu, y: (dx + dz) * (sinElev * inv) * ppu)
     }
 
-    init(kit: Kit?, runSeed: UInt32 = Game.citySeed) throws {
+    init(kit: Kit?, runSeed: UInt32) throws {
         // `prefers-reduced-motion` for the fare markers' slice knock and the speech cards.
         FareMarker.reducedMotion = { Game.reducedMotion() }
         SpeechModel.reducedMotion = { Game.reducedMotion() }
