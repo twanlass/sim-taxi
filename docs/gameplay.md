@@ -1628,10 +1628,11 @@ puts back the dark blurred well and the NES B and A discs.
   met within 37° of straight along it is slid along; a harder one ends the drift unpaid.
   - **Which thumb lands first does not matter.** A brake up to 0.45s ahead of the stick (`DRIFT_LEAD`)
     is the same move, and the speed it had cost is given back.
-  - **Gas pays.** Held past 0.2s (`DRIFT_HOLD_MIN`, the 🎛 panel's *Drift hold*) and then back on the
+  - **Gas pays.** Held past 0.12s (`DRIFT_HOLD_MIN`, the 🎛 panel's *Drift hold*) and then back on the
     gas it kicks, once the nose has come round 30° (`DRIFT_HOLD_KICK_DEG`), counted from the start of
     the corner rather than from the brake (`cornerSwept`).
-  - **A tap is a brake.** Let go inside 0.2s, the slide ends at once, the gas after it pays nothing,
+  - **A tap is a brake.** Let go inside 0.12s (0.2s until Tyler, 2026-12-26: "activating a drift
+    boost is a little harder now"), the slide ends at once, the gas after it pays nothing,
     and the car then brakes for as long as the tap was down (`tapDebt`): until it is let go there is no
     telling it from a drift. Tyler, 2026-12-21: "a short brake tap and then gas to not be a boost
     (make it easy to corner and control speed)".
@@ -1682,7 +1683,9 @@ puts back the dark blurred well and the NES B and A discs.
   end post or railing, which a street corner does not have, and a wall ends a drift unpaid: a drift
   that had swung far enough and was ended by a wall within the last 12 units counts as still sliding
   (`wallSlideAt`; Tyler, after the first fix: "Even when drifting over a bridge I get the boost flames
-  just no air"). One launch per crossing; slower than cruise or on a slant it drives over the hump.
+  just no air"). A kick flies on whichever pedal it was let go onto, the gas or Loco: until 2026-12-26
+  the launch asked for Loco, so a kick on the plain gas crossed the crest flat (Tyler: "much harder to
+  hit a max air off a bridge"). The flat hop, with no kick, is still Loco's. One launch per crossing; slower than cruise or on a slant it drives over the hump.
   Tyler, 2026-12-01: "make ... big air work". `?freeair=classic` drives over the arches flat (and
   takes Mega Air below with it).
 - **The drawbridge: a wall, or Mega Air.** Off the lanes the taxi is deaf to the closures, so the
@@ -1699,7 +1702,7 @@ puts back the dark blurred well and the NES B and A discs.
   is a hop with no flip, no slow-mo and no combo step, and one short of the far arm goes on through
   it the way the flat smash does. With them flat (the arms coming down before the lift,
   the end of the lowering, the arms going back up) it smashes through both arms and drives straight
-  across. Past 45°, off the gas or too slow, the arms are the wall. Tyler, 2026-12-01: "do the draw
+  across. "On the gas" is Loco, or either pedal with a drift kick in hand. Past 45°, off the gas or too slow, the arms are the wall. Tyler, 2026-12-01: "do the draw
   bridge"; 2026-12-03: "when the drawbridge is at like not its full tilt ... I should be able to smash
   through the barricade and make the jump". It first gave only where the rails' gate does, rising
   through 8°–45°, a couple of seconds of the cycle; `?bridgesmash=classic` keeps that.
