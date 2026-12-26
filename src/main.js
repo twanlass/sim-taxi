@@ -189,7 +189,7 @@ import { createTutorial, LOCO_HINT_HOLD } from './game/tutorial.js';
 import { createOpening, entryPath } from './game/opening.js';
 import { createGlint } from './game/glint.js';
 import { createWipe } from './game/wipe.js';
-import { createFarePointers } from './game/farepointers.js';
+import { createFarePointers, readSafeInsets } from './game/farepointers.js';
 import { createSirenGlow } from './game/sirenglow.js';
 import { createRobberyGlow } from './game/robberyglow.js';
 import { createRouteLine, routePath, pointAlongPath, ROUTE_OPACITY, ROUTE_BLEND_DEFAULT } from './game/routeline.js';
@@ -203,9 +203,12 @@ import {
 } from './util/geo.js';
 import * as difficulty from './game/difficulty.js';
 import { createWaves, quotaFor, timedQuotaFor, shiftClockFor, patrolsFor, BREATHER } from './game/waves.js';
-import { createBreakEvents } from './game/breakevents.js';
+import { createBreakEvents, EVENTS as BREAK_EVENTS } from './game/breakevents.js';
+import { createLunchRush } from './game/lunchrush.js';
+import { createSantaRun, PRESENT_PAY } from './game/santarun.js';
+import { PARCEL_COLOR } from './game/urgency.js';
 import { DAYS, dayByKey, loadWeek, clearDay, resetWeek, spendBank, modeAtBoot, storyKept } from './game/days.js';
-import { armored, createTaxiParts, REPAIR_ID } from './game/upgrades.js';
+import { wallArmored, createTaxiParts, REPAIR_ID } from './game/upgrades.js';
 import { partsFromUrl, createGlove } from './game/streetparts.js';
 import { createMagnet } from './game/magnet.js';
 import { createGoose } from './game/goose.js';
@@ -215,6 +218,8 @@ import { ROOF_BACK, DISCO } from './geometry/rooftoys.js';
 import { createSlideSparks } from './game/slidesparks.js';
 import { createEjector } from './game/ejector.js';
 import { createGarageShop } from './game/garageshop.js';
+import { createGarageVisit } from './game/garageroom.js';
+import { createGarageBill } from './game/garagebill.js';
 import { showDayCard } from './game/daycard.js';
 import { createShiftBar } from './game/shiftbar.js';
 import { createShiftDone } from './game/shiftdone.js';
@@ -1624,7 +1629,12 @@ const MODE_KEY = 'simtaxi.mode';
 // and into how it drives. The stock is game/upgrades.js, the room src/garage/. `?garage=classic` is the
 // flat $25 repair behind the door, and a taxi nothing can be bolted to.
 const garageShopOn = new URLSearchParams(window.location.search).get('garage') !== 'classic';
-const garageParts = createTaxiParts(weekStore);
+// The garage opens between shifts only, repairs and all (`shopHours`). `?shophours=classic` is a garage open all run.
+const shopHoursClassic = new URLSearchParams(window.location.search).get('shophours') === 'classic';
+// The deck of cards sells a pack of two more parts; the menus before it (`?garageui=bill`, `?garageroom=classic`) roll dice.
+const garagePack = new URLSearchParams(window.location.search).get('garageui') !== 'bill'
+  && new URLSearchParams(window.location.search).get('garageroom') !== 'classic';
+const garageParts = createTaxiParts(weekStore, { pack: garagePack });
 // `?parts=glove,magnet` (or `all`): parts on the taxi without the shop, for testing (game/streetparts.js).
 // Laid over whatever the shop fitted, every run, until the shop puts something else in the same spot.
 const urlParts = partsFromUrl(window.location.search) ?? {};
@@ -1751,8 +1761,14 @@ const storyOnlyEvents = () => runMode === 'arcade' && !arcadeEventsClassic && !d
 // break between timed shifts offers one of them (game/breakevents.js). `?breakevents=classic` is
 // breaks with the garage and nothing else.
 const breakEventsClassic = new URLSearchParams(window.location.search).get('breakevents') === 'classic';
+// Which events this city can offer: the lunch rush needs the burger joint, Santa the holidays.
+// `?lunchrush=classic` and `?santaevent=classic` leave either one out.
+const lunchRushClassic = new URLSearchParams(window.location.search).get('lunchrush') === 'classic';
+const santaEventClassic = new URLSearchParams(window.location.search).get('santaevent') === 'classic';
 const breakEvents = createBreakEvents({
   rng: makeRng(runSeed + 7401),
+  names: BREAK_EVENTS.filter((name) => (name !== 'lunch' || (burger && !lunchRushClassic))
+    && (name !== 'santa' || (holiday && !santaEventClassic))),
   shift: () => waves.state.wave,
   onBreak: () => !breakEventsClassic && storyOnlyEvents() && wavesOn() && waves.timed
     && waves.breakLeft(fares.state.elapsed) > 0,
@@ -1798,7 +1814,8 @@ const fares = tagFx(scene, () => createFareSystem(makeRng(runSeed + 55), scene, 
   santaOn: () => holiday,
   breakBank: () => breakEvents.open('bank'),
   // The race from the tap to the line, the getaway to its drop-off, the garage from the door in.
-  errand: () => getaway() || Boolean(race?.active()) || Boolean(opening?.visiting()),
+  errand: () => getaway() || Boolean(race?.active()) || Boolean(opening?.visiting())
+    || Boolean(lunchRush?.active()) || Boolean(santaRun?.active()),
   bankOpen: () => !eventShut('bank') && (today === null || today.bank !== 'off'),
   // The bank rider's coin loads with every one who rides — BANK_ROBBER_STEP in game/fares.js.
   risingOdds: new URLSearchParams(window.location.search).get('robberyodds') !== 'classic',
@@ -1837,6 +1854,16 @@ const parcels = parcelsEnabled
     },
     towardHud: towardCargoDock,
   }))
+  : null;
+// The lunch rush, an off-duty event (game/lunchrush.js): three orders from the joint's own corner,
+// the same corner the courier's burgers come from, to pads round town before they go cold.
+const lunchRush = burger && !shot && !lunchRushClassic
+  ? createLunchRush({ scene, rng: makeRng(runSeed + 7411), pickup: { i: burger.site.bi + 1, j: burger.site.bj + 1 } })
+  : null;
+// Santa's sleigh, the holidays' off-duty event (game/santarun.js): a present on a corner near the
+// taxi, then the sleigh over the city throwing presents into the snowy streets.
+const santaRun = holiday && !shot && !santaEventClassic
+  ? tagFx(scene, () => createSantaRun({ scene, rng: makeRng(runSeed + 7421) }))
   : null;
 // Seconds since the taxi's flourish was fired, or null when it is not running. See the frame loop —
 // it lights the whole car for the length of a select pop.
@@ -1969,8 +1996,43 @@ const activeLotRun = () => lotRuns.find((run) => run.active()) ?? null;
 // `holdFareClocks`.
 // `?garageroute=classic` is the depot reached by its right turn in only — the lap round the block
 // whenever the taxi comes down the far side of the road (see the header of game/depotrun.js).
-const garageShop = createGarageShop({ ratio: () => Math.min(window.devicePixelRatio || 1, 2), keep: !backgroundDropsGpuWork() });
+// Inside is a room of the game's own, drawn by the game (game/garageroom.js). `?garageroom=classic` is the
+// page it replaced: a second renderer in a frame over the game (game/garageshop.js, src/garage/).
+const garagePage = new URLSearchParams(window.location.search).get('garageroom') === 'classic';
+const garageShop = garagePage || !garageShopOn || shot
+  ? createGarageShop({ ratio: () => Math.min(window.devicePixelRatio || 1, 2), keep: !backgroundDropsGpuWork() })
+  : createGarageVisit({
+    scene, sun, hemi, viewport, insets: readSafeInsets,
+    group: traffic.taxiGroup, taxi: traffic.taxi, setParts: traffic.setTaxiParts, partMesh: traffic.taxiPartMesh,
+    updatePaint: traffic.updateTaxiPaint,
+    // Built further down; nothing here is touched before the taxi first turns in.
+    damage: { preview: (on) => taxiDamage.preview(on) },
+    sparks: { burst: (...args) => sparks.burst(...args), update: (dt) => sparks.update(dt) },
+    flame: { update: (...args) => locoFlame.update(...args) },
+    setHeadlights: (level) => taxiHeadlights?.setLevel(level),
+    setGlove: traffic.setTaxiGlove,
+    setShadowGround: (y) => splitShadow?.setGround(y),
+    // WebGPU only: the WebGL frame has no depth of everything drawn to blur by.
+    setFocus: (range, distance) => gpuFrame?.setFocus(range, distance),
+    glint: { fire: (view) => glint?.fire(view), update: (dt) => glint?.update(dt) },
+    cut: (atBlack) => { if (!wipe?.cut(atBlack)) atBlack(); },
+    // `?garageui=bill` is the paper invoice down the left, in place of the deck of cards.
+    ...(new URLSearchParams(window.location.search).get('garageui') === 'bill' ? { createMenu: createGarageBill } : null),
+  });
 let garageVisits = 0;
+/** `?shop`: stood in the garage with made-up money, for trying its menu on a phone. Leaving opens the next offer. */
+function shopBench() {
+  const parts = createTaxiParts(null, { pack: garagePack });
+  parts.load(false);
+  const visit = () => garageShop.open({
+    cash: 600, parts: parts.parts(), offer: parts.offer(`bench ${garageVisits}`, shopRng), health: 0.5, no: 417 + garageVisits++,
+  }, {
+    onPay: (ids) => parts.fit(ids.filter((id) => id !== REPAIR_ID)),
+    onReroll: () => parts.reroll(shopRng),
+    onLeave: () => { parts.load(false); visit(); },
+  });
+  visit();
+}
 /** The taxi as good as new. */
 function mendTaxi() {
   traffic.taxi.hp = TAXI_HP;
@@ -2044,7 +2106,7 @@ const depotRun = garage && !shot
       })) return false;
       shopVisited = waves.state.wave;
       // The roll in and the door coming down are the time the room has to build itself in.
-      if (garageShopOn) garageShop.warm();
+      if (garageShopOn && garagePage) garageShop.warm();
       // `stageCar` has already emptied the route; the target goes with it, so the band comes down
       // and nothing reads the depot as still being where the taxi is headed.
       traffic.taxi.pendingTarget = null;
@@ -4078,6 +4140,88 @@ function updateBankMark(dt) {
   bankMarkRoot.classList.toggle('at-edge', bankMark.atEdge());
 }
 
+// The off-duty events' own "!" (the lunch rush's order, Santa's present), the bank mark's speech tag
+// on a root of its own so the two never fight over one bubble. Unlike the bank's it stays up at the
+// screen edge: nothing else points at these.
+const eventMarkRoot = document.getElementById('event-mark');
+const eventMark = questMarks && !shot && eventMarkRoot ? createSpeech(eventMarkRoot, { viewport }) : null;
+let eventMarkAt = null;
+function updateEventMark(dt) {
+  if (!eventMark) return;
+  const at = (lunchRush?.offering() ? lunchRush.offerAt() : null)
+    ?? (santaRun?.offering() ? santaRun.offerAt() : null)
+    ?? santaRun?.homeAt() ?? null;
+  if (at?.x !== eventMarkAt?.x || at?.z !== eventMarkAt?.z) {
+    eventMarkAt = at;
+    if (at) eventMark.showTag(() => projectToScreen(at.x, MARKER_BASE, at.z), { quest: true });
+    else eventMark.hide();
+  }
+  eventMark.update(dt);
+}
+/** Anything that owns the taxi or the run keeps an off-duty event from being offered. */
+const offDutyBlocked = () => traffic.taxi.staged || getaway() || patrol.busy() || fares.state.gameOver
+  || fareLoopHeld() || Boolean(lotRunActive() || depotRun?.active() || race?.busy()) || Boolean(fares.carrying());
+/** The lunch rush's frame: offered while the break says so, cash and cards off its events. */
+function updateLunchRush(dt) {
+  if (!lunchRush) return;
+  const taken = [...fares.occupiedSpots(), ...(parcels?.occupiedSpots() ?? [])];
+  const open = breakEvents.open('lunch') && !offDutyBlocked();
+  for (const e of lunchRush.update(dt, traffic.taxi, { open, taken, over: fares.state.gameOver })) {
+    if (e.type === 'started') {
+      breakEvents.take();
+      shiftCard('Lunch rush!', `${e.bags} orders before they go cold`);
+      haptic('parcel-in');
+      flashTaxi();
+      if (!parcels?.carrying()) cargoChip?.setCarrying(true, 'food');
+    } else if (e.type === 'delivered') {
+      fares.credit(e.value);
+      popEarning(e.value);
+      haptic('parcel-out');
+    } else if (e.type === 'finished') {
+      if (e.bonus > 0) {
+        fares.credit(e.bonus);
+        popEarning(e.bonus);
+      }
+      shiftCard(e.cleared ? 'All delivered!' : 'Lunch went cold', e.cleared
+        ? `Bonus $${e.bonus}` : `${e.delivered} of ${e.delivered + e.cold} delivered`);
+      haptic(e.cleared ? 'perfect' : 'snap');
+      if (!parcels?.carrying()) cargoChip?.setCarrying(false);
+    } else if (e.type === 'withdrawn' && !parcels?.carrying()) cargoChip?.setCarrying(false);
+  }
+}
+
+/** Santa's frame: the snow called in with the offer, a dollar pop per present. */
+function updateSantaRun(dt) {
+  if (!santaRun) return;
+  const taken = [...fares.occupiedSpots(), ...(parcels?.occupiedSpots() ?? [])];
+  const open = breakEvents.open('santa') && !offDutyBlocked();
+  for (const e of santaRun.update(dt, traffic.taxi, { open, taken, over: fares.state.gameOver })) {
+    if (e.type === 'offered') {
+      // "even more fun if the ground is covered in snow!!" It sweeps in while the break runs.
+      if (runMode === 'arcade') weatherTurn?.snowIn(COLLECT_SNOW_HOLD);
+    } else if (e.type === 'started') {
+      breakEvents.take();
+      shiftCard('Ho ho ho!', `Bring Santa back his ${e.presents} presents`);
+      haptic('perfect');
+      flashTaxi();
+    } else if (e.type === 'collected') {
+      haptic('parcel-in');
+      flashTaxi();
+    } else if (e.type === 'returned') {
+      // Paid on the hand-back (Tyler: "help return presents to santa!").
+      fares.credit(e.value);
+      popEarning(e.value);
+      popLabel('Ho ho ho!');
+      haptic('perfect');
+    } else if (e.type === 'finished') {
+      shiftCard(e.lost === 0 ? 'Every present back!' : 'Presents', `${e.returned} of ${e.thrown} back · $${e.returned * PRESENT_PAY}`);
+      haptic(e.lost === 0 ? 'perfect' : 'snap');
+    }
+  }
+}
+/** How long the snow called in for Santa lasts at least, in seconds: the event and a shift after. */
+const COLLECT_SNOW_HOLD = 90;
+
 /**
  * Everything the player sees off the race: the bubble, the count, the money. game/race.js knows a
  * race happened; what a run's cash and a tank are for is this file's.
@@ -4567,6 +4711,8 @@ const collisions = createCollisions(traffic.cars, traffic.taxi, {
   // does not stop the taxi dead (GLANCE_* in sim/collisions.js). `?hits=classic` prices off closing
   // speed alone, with the old 12 HP floor and the old smoke lines (game/taxidamage.js).
   hitType: new URLSearchParams(window.location.search).get('hits') !== 'classic',
+  // Where the ram bar can shove a car: not into a shop front, or the river (the glove's own rule).
+  room: (x, z) => heightAt(x, z) < 0.8 && !overRiver(x, z),
 });
 
 // Hit points. Arming `hp` is what turns every contact but the last into a bump rather than the
@@ -5085,7 +5231,7 @@ function smashGraveWall({ chunk, x, z, dx, dz, into, r }) {
   // The point of contact, on the wall's face: the body's edge toward it.
   const cx = x + dx * r * 0.8;
   const cz = z + dz * r * 0.8;
-  const damage = GOD ? 0 : armored(Math.round(impactDamage(into) * WALL_HIT_SHARE), into, taxi.armor ?? 0);
+  const damage = GOD ? 0 : wallArmored(Math.round(impactDamage(into) * WALL_HIT_SHARE), taxi.armor ?? 0);
   // `?bot` keeps its run alive until it wrecks itself on traffic (game/perfbot.js).
   if (perfBot?.immortal()) taxi.hp = Math.max(1, taxi.hp - damage);
   else taxi.hp = Math.max(0, taxi.hp - damage);
@@ -5582,7 +5728,7 @@ const canFuel = () => Boolean(gasRun) && !getaway() && !race?.busy() && tankMiss
  * A tap on the depot: in for repairs, and since the shop for parts, so an undamaged car is let in too.
  * (`?garage=classic` refuses one: there was nothing to fix, and a visit holds every clock on the board,
  * so a free one was a pause button with a garage on it. It still is; now it is one worth having.)
- * Refused while the depot is busy, which covers the run's own opening, and with a rider
+ * Refused on shift (`shopHours`), while the depot is busy, which covers the run's own opening, and with a rider
  * aboard — nobody hails a cab to sit in its garage, and the visit's held clocks would pause the very
  * fare that is in the back.
  */
@@ -5601,7 +5747,7 @@ function sendForRepairs() {
 //    (`arm` in game/burgerrun.js), and turning in over the entrance kerb is the turn in (`onTheLot`
 //    in game/drivethru.js). Driving past the mouth is not (Tyler, 2026-12-02: "I just drove straight
 //    past the burger joint and got sucked into it ... have the player drive up onto the curb").
-//  - **The garage.** An empty taxi (only a damaged one under `?garage=classic`) within `FREE_BECKON` of the door raises it (`beckon` in
+//  - **The garage.** An empty taxi (only a damaged one under `?garage=classic`, and none on shift, `shopHours`) within `FREE_BECKON` of the door raises it (`beckon` in
 //    game/opening.js), and being up either driveway past its kerb, within `FREE_CATCH_IN` of the way
 //    in (`nearIn`), starts the repair visit.
 // Taps still work as before. `?freestops=classic` leaves only the taps.
@@ -5635,13 +5781,24 @@ function freeStops() {
   }
 }
 
+/**
+ * Is the garage open at all? Between shifts only, repairs included (Tyler, 2026-12-26: "close the shop
+ * entirely until shift end. That's the challenge. No repairs till you clear your shift"). Where there are
+ * no breaks to visit it in (Story, `?wavebreak=classic`) it is open all run, as it was.
+ */
+function shopHours() {
+  return shopHoursClassic || waveBreakClassic || !wavesOn() || waves.breakLeft(fares.state.elapsed) > 0;
+}
+
 /** May the Shop button be up: off duty, with the taxi the player's own and the garage free. */
 function shopOffered() {
   const taxi = traffic.taxi;
   return garageShopOn && Boolean(depotRun) && opening?.phase() === 'done'
     && wavesOn() && waves.breakLeft(fares.state.elapsed) > 0 && shopVisited !== waves.state.wave
     && !fares.state.gameOver && !taxi.crashed && !taxi.staged
-    && !getaway() && !race?.busy() && !raceAsking();
+    && !getaway() && !race?.busy() && !raceAsking()
+    // A lunch rush or Santa's presents run on a clock, and the garage would spend it.
+    && !lunchRush?.active() && !santaRun?.active();
 }
 
 /** A timed shift is made: to black, and what it came to. */
@@ -5683,6 +5840,7 @@ function jumpToShop() {
 /** Whether a tap on the depot would be taken right now — `sendForRepairs`'s refusals, and the picker's. */
 function canRepair() {
   if (!depotRun || !opening || opening.running() || opening.visiting()) return false;
+  if (!shopHours()) return false;
   // Shut for a getaway — see `getaway` — and for a race the taxi is lined up for or running.
   if (getaway() || race?.busy()) return false;
   // Nor while anything else is driving the car — the drive-through, mostly. A route planned under a
@@ -6566,6 +6724,26 @@ function showShiftClock(left) {
 // rule says otherwise.
 let waveHudShown = '';
 let waveOnBreak = false;
+/** What an off-duty event under way puts on the shift bar in place of the break's countdown. */
+const offDutyLabel = () => lunchRush?.label() ?? santaRun?.label() ?? null;
+const PRESENT_COLOR = new THREE.Color(PALETTE.presentWraps[0]);
+const offDutyAim = { offDuty: true, stage: 'riding', target: { i: 0, j: 0 }, colour: PARCEL_COLOR };
+/** The stand-in fare the edge arrow aims at while an off-duty event has marks out, or null. */
+function offDutyPointer() {
+  const drop = lunchRush?.active() ? lunchRush.nearestDrop(traffic.taxi) : null;
+  if (drop) {
+    offDutyAim.target.i = drop.i;
+    offDutyAim.target.j = drop.j;
+    offDutyAim.at = null;
+    offDutyAim.colour = PARCEL_COLOR;
+    return offDutyAim;
+  }
+  const present = santaRun?.active() ? santaRun.nextMark(traffic.taxi) : null;
+  if (!present) return null;
+  offDutyAim.at = present;
+  offDutyAim.colour = PRESENT_COLOR;
+  return offDutyAim;
+}
 const shiftBar = hud.shiftBar && !shiftBarClassic ? createShiftBar(hud.shiftBar) : null;
 function showWaveHud() {
   const on = wavesOn() && runBegun;
@@ -6589,7 +6767,7 @@ function showWaveHud() {
     const prev = Math.max(1, wave - 1);
     const quotaOf = waves.timed ? timedQuotaFor : quotaFor;
     shiftBar.set(breakLeft > 0
-      ? { shift: wave, done: quotaOf(prev), quota: quotaOf(prev), breakSecs: Math.ceil(breakLeft) }
+      ? { shift: wave, done: quotaOf(prev), quota: quotaOf(prev), breakSecs: Math.ceil(breakLeft), event: offDutyLabel() }
       : { shift: wave, done: cleared, quota: quotaOf(wave), clock });
   }
   if (breakLeft > 0) {
@@ -9815,6 +9993,8 @@ function resetRun({ toTitle = false } = {}) {
   traffic.clearPolice();
   getawayPin.reset();
   parcels?.reset();
+  lunchRush?.reset();
+  santaRun?.reset();
   cargoChip?.setCarrying(false);
   // The graveyard wall, whole again, and whatever was painted on it.
   if (graveWall) {
@@ -10129,8 +10309,16 @@ function frame(t) {
   // and a city frame behind it is GPU the drop needs. The sim waits too — the dt clamp below is the
   // whole of the catch-up when it lets go, and the governor ignores a gap that long.
   if (splashCovers()) { perf.skip(); return; }
-  // Inside the garage, whose page has the screen and the GPU to itself (game/garageshop.js).
-  if (garageShop.isOpen()) { perf.skip(); return; }
+  // Inside the garage the city stands still and the room is what gets drawn (game/garageroom.js), or its
+  // page has the screen and the GPU to itself (`?garageroom=classic`).
+  if (garageShop.isOpen()) {
+    perf.skip();
+    if (!garageShop.frame || (frameRateCap() < 60 && t - lastFrameAt < 1000 / frameRateCap() - 4)) return;
+    lastFrameAt = t;
+    garageShop.frame(t);
+    if (garageShop.isOpen()) renderFrame(garageShop.camera);
+    return;
+  }
   // The ⚙️ panel's cost heatmap is redrawing the held frame on its own clock (game/drawcalls.js).
   if (holdFrames()) { perf.skip(); return; }
   if (frameRateCap() < 60 && t - lastFrameAt < 1000 / frameRateCap() - 4) return;
@@ -10584,6 +10772,15 @@ function tick() {
   burgerRun?.update(dt);
   gasRun?.update(dt);
   driveThruSpeaker();
+  // Sent in off duty, and the next shift started on the way: the garage has shut, so the trip is off and
+  // the taxi goes back to its job.
+  if (depotRun?.active() && !shopHours()) {
+    const { handBack } = depotRun.state;
+    depotRun.abandon();
+    traffic.taxi.route = [];
+    traffic.taxi.pendingTarget = null;
+    resumeJob(handBack);
+  }
   // ...and the depot's catch at its driveway, on the same timing: it reads where last frame's
   // `traffic.update` left the taxi, and a car taken here is staged before this frame's render pass.
   depotRun?.update(dt);
@@ -10802,6 +10999,9 @@ function tick() {
   if (fares.state.gameOver) race?.abandon();
   // One event a break: taken, nothing else is offered; not taken, the racer goes when the break does.
   if (breakEvents.current() && (race?.active() || getaway())) breakEvents.take();
+  updateLunchRush(dt);
+  updateSantaRun(dt);
+  updateEventMark(dt);
   if (eventShut('race')) race?.withdraw();
   race?.update(dt);
   // After the traffic step: the photographers' bodies are posed by it.
@@ -11001,9 +11201,10 @@ function tick() {
     mark: questMarks && traffic.taxi.hp <= TAXI_HP * SMOKE_FRACTION && canRepair(),
   });
   updateBankMark(dt);
-  const repairTipDue = depotCall
+  // Nor on shift, when the garage is shut (`shopHours`): a car smoking then hears it in the break.
+  const repairTipDue = shopHours() && (depotCall
     ? !depotCallSaid && !repairUsed.get()
-    : garage && newMove && !repairCard.seen.get();
+    : garage && newMove && !repairCard.seen.get());
   if (repairTipDue) {
     if (traffic.taxi.hp > TAXI_HP * SMOKE_FRACTION) repairCardIn = -1;
     else if (repairCardIn < 0) repairCardIn = SHOW_DELAY;
@@ -11441,9 +11642,11 @@ function tick() {
   // your riders shows from the edge of the frame (Tyler, 2026-11-27).
   // `farePointers` reads a THREE.Color (`getHexString`), so the cyan is one too — a palette hex
   // string here took the whole frame loop down on the first lock (Tyler's phone, 2026-11-27).
-  const pointerColour = (f) => (f.stage === 'waiting' && riderRace() && robotaxis?.claimOf(f)
+  const pointerColour = (f) => (f.offDuty ? f.colour : f.stage === 'waiting' && riderRace() && robotaxis?.claimOf(f)
     ? ROBO_POINTER_COLOUR : fares.colorOf(f));
-  farePointers.update(aboard, fares.state.gameOver ? [] : fares.waitingAll(), pointerColour);
+  // With the cab empty, an off-duty event's nearest mark takes the drop-off's big arrow: the next
+  // lunch order's pad. A stand-in shaped like a riding fare, which is all the arrows read.
+  farePointers.update(aboard ?? offDutyPointer(), fares.state.gameOver ? [] : fares.waitingAll(), pointerColour, traffic.taxi);
   // The race's lock-on: a rider a robo-taxi is after wears its cyan on their disc. The first lock
   // of a run is shown rather than just painted (`startLockBeat`): the disc stays its own colour
   // until the camera, following the robo-taxi, brings the rider into frame.
@@ -12221,6 +12424,8 @@ if (shot) {
       .then(() => warmFirstDrawsInSteps(scene, warmDraw, { onStep: warmStep, yieldFrame, renderer }))
       .catch((error) => console.error('[taxi] warm-up', error))
       .finally(() => {
+        // The garage's room is over the city where no slice above can see it (game/garageroom.js).
+        if (garageShop.camera) garageShop.warm(renderFrame);
         renderFrame();
         canvas.style.opacity = '';
         startRun();
@@ -12346,6 +12551,7 @@ function startRun() {
   // When the run could start, for timing a load from the console: performance.getEntriesByName(...).
   performance.mark('taxi:ready');
   resolveReady();
+  if (garageShop.camera && new URLSearchParams(window.location.search).has('shop')) shopBench();
 }
 
 // The ⚙️ panel's draw-call census and group tint (game/drawcalls.js). Also on `window.__taxi` for the
@@ -12471,7 +12677,7 @@ window.__taxi = {
   /** The garage shop (game/upgrades.js): `wear({ bar: 1, engine: 0 })` bolts parts on or takes them off
    *  without paying or saving, `offer()` is what is for sale this break, `visit()` drives straight in from wherever the taxi is. */
   garageShop: {
-    parts: garageParts.parts, gear: garageParts.gear, open: garageShop.isOpen,
+    parts: garageParts.parts, gear: garageParts.gear, open: garageShop.isOpen, room: garageShop,
     wear: (parts) => { garageParts.put(parts); wearParts(); },
     offer: () => garageParts.offer(shopBreak(), shopRng),
     visit: () => { if (canRepair()) { depotRun.arm(true); depotRun.arrive(0, 'near'); } return Boolean(opening?.visiting()); },
@@ -12589,6 +12795,11 @@ window.__taxi = {
   fares,
   /** The package courier, or null under `?parcels=0` and in shot mode. See game/parcels.js. */
   parcels,
+  /** The off-duty events: which one this break offers, and the lunch rush itself. */
+  breakEvents,
+  lunchRush,
+  santaRun,
+  offDutyBlocked,
   /**
    * The HUD's courier box, for `tools/smoke.mjs` — null whenever `parcels` is. Everything about this
    * chip is browser-only (a WebGL context in a DOM node, and now a Web Animation carrying it in from

@@ -80,11 +80,11 @@ final class Errands {
         var hideout: () -> Void = {}
         /// The garage shop (Game/GarageVisit.swift). `stock` nil: the flat repair behind the door.
         var stock: () -> ShopStock? = { nil }
+        /// main.js `shopHours`, the garage opens between shifts only, repairs and all.
+        var shopHours: () -> Bool = { true }
         var openShop: (ShopVisit, ShopTill) -> Void = { _, till in till.onFail() }
-        var warmShop: () -> Void = {}
         /// `shopBreak()`, and the day's name for the invoice.
         var shopBreak: () -> String = { "" }
-        var dayName: () -> String = { "Today" }
         /// `bankedCash()` and `payGarage(amount)`, which answers what the till paid.
         var bankedCash: () -> Double = { 0 }
         var payGarage: (Double) -> Double = { _ in 0 }
@@ -107,9 +107,8 @@ final class Errands {
     let burgerSite: LotSite?
     let gasSite: LotSite?
     let garageSite: GarageSite?
-    /// main.js `shopRng` (run + 751) and `garageVisits`.
+    /// main.js `shopRng` (run + 751).
     private let shopRng: Rng
-    private var garageVisits = 0
     /// main.js `garageLeft`: the taxi has been clear of the door since it last came out of it.
     private var garageLeft = false
     private var lotRuns: [BurgerRun] { [burgerRun, gasRun].compactMap { $0 } }
@@ -221,10 +220,12 @@ final class Errands {
 
     // MARK: The gates
 
+    /// main.js `shopHours`: is the garage open at all? No repairs until the shift is cleared either.
+    func shopHours() -> Bool { hooks.shopHours() }
     /// main.js `canRepair` (L4868).
     func canRepair() -> Bool {
         guard depotRun != nil, let opening = hooks.opening(), !opening.running(), !opening.visiting() else { return false }
-        if hooks.getaway() || hooks.raceBusy() { return false }
+        if !shopHours() || hooks.getaway() || hooks.raceBusy() { return false }
         if taxi.staged || ((taxi.hp ?? TAXI_HP) >= TAXI_HP && hooks.stock() == nil) { return false }
         return !board.riding()
     }
@@ -251,6 +252,14 @@ final class Errands {
         gasLot?.update(dt)
         burgerRun?.update(dt)
         gasRun?.update(dt)
+        // Sent in off duty, and the next shift started on the way: the garage has shut and the trip is off.
+        if let run = depotRun, run.active(), !shopHours() {
+            let back = run.state.handBack
+            run.abandon()
+            taxi.route = []
+            taxi.pendingRoute = nil
+            resumeJob(back)
+        }
         depotRun?.update(dt)
     }
     private func freeStops() {
@@ -293,8 +302,6 @@ final class Errands {
             if paid > 0 { self.onCue(.earning(-paid)) }
         }, onDone: { [unowned self] in self.hooks.holdFareClocks() }, side: side)
         if !entered { return false }
-        // The roll in and the door coming down are the time the room has to build itself in.
-        if stock != nil { hooks.warmShop() }
         taxi.pendingRoute = nil
         hooks.holdFareClocks()
         hooks.hideout()
@@ -317,8 +324,7 @@ final class Errands {
         }
         let visit = ShopVisit(cash: hooks.bankedCash() + board.money(), parts: stock.parts(),
                               offer: stock.offer(hooks.shopBreak(), shopRng), health: health,
-                              day: hooks.dayName(), no: 417 + garageVisits, flat: stock.flat())
-        garageVisits += 1
+                              flat: stock.flat())
         hooks.openShop(visit, ShopTill(onPay: buy, onReroll: { [unowned self] price in
             spent(self.hooks.payGarage(price))
             return stock.reroll(self.shopRng)

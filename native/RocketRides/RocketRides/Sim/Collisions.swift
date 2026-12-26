@@ -17,17 +17,12 @@ func impactDamage(_ impact: Double) -> Double {
 }
 let GLANCE_STALL = 8.0
 
-// The ram bar (game/upgrades.js `armored`), here because Sim/ builds without Game/. It takes half off
-// *small* hits and nothing off big ones: between these impacts (u/s into the other car) it stops helping.
+// The ram bar (game/upgrades.js `armored`), here because Sim/ builds without Game/. Double the hit
+// points, kept as half the damage of every hit, and a quarter for a graveyard wall. Not rounded, as there.
 private let ARMOR = 0.5
-private let ARMOR_FULL = 10.0
-private let ARMOR_NONE = 22.0
-/// `damage` as the ram bar leaves it, for a hit of `impact` u/s. `bar` is whether there is one.
-func armored(_ damage: Double, _ impact: Double, _ bar: Double) -> Double {
-    if bar == 0 { return damage }
-    let reach = 1 - min(1, max(0, (impact - ARMOR_FULL) / (ARMOR_NONE - ARMOR_FULL)))
-    return max(1, jsRound(damage * (1 - ARMOR * reach)))
-}
+private let WALL_ARMOR = 0.25
+func armored(_ damage: Double, _ bar: Double) -> Double { bar != 0 ? damage * ARMOR : damage }
+func wallArmored(_ damage: Double, _ bar: Double) -> Double { bar != 0 ? damage * WALL_ARMOR : damage }
 let BUMP_KEEP = 0.45
 let STRUCK_STUN = 1.4
 let REAR_END = 0.7
@@ -41,6 +36,16 @@ let TAXI_SPIN = 0.9
 let TRUCK_MASS = 2.5
 let PUSH_V = 1.5
 let LEAN_MIN = 0.3
+// The ram bar's plow: a car met nose first is thrown sideways off the taxi's line (collisions.js `plow`).
+private let PLOW_MIN = 4.0
+private let PLOW_NOSE = 0.5
+private let PLOW_KEEP = 0.8
+private let PLOW_CLEAR = 0.7
+private let PLOW_SIDE = 2.2
+private let PLOW_SIDE_ACROSS = 3.2
+private let PLOW_LEAST = 1.0
+private let PLOW_STUN = 1.6
+private let BAR_SHOVE = 1.6
 
 func carCircles(_ car: Car) -> [XZ] {
     let off = circleOffsetOf(car)
@@ -131,9 +136,15 @@ final class Collisions {
     private var clock = 0.0
     private var lastTouch: [ObjectIdentifier: (car: Car, at: Double)] = [:]   // a Map keyed on the car: it holds the car
     private var stalledOn: Car? = nil
+    /// Each car the ram bar has plowed: until when, and the line it is being cleared off.
+    private struct Plowed { let car: Car; let until, x, z, nx, nz, far: Double }
+    private var plowed: [ObjectIdentifier: Plowed] = [:]
+    /// Where the ram bar can shove a car: not into a shop front, or the river.
+    private let room: (Double, Double) -> Bool
 
-    init(_ traffic: Traffic, lethalPolice: Bool = false, bumpStop: Bool = false, hitType: Bool = false) {
-        self.traffic = traffic; taxi = traffic.taxi
+    init(_ traffic: Traffic, lethalPolice: Bool = false, bumpStop: Bool = false, hitType: Bool = false,
+         room: @escaping (Double, Double) -> Bool = { _, _ in true }) {
+        self.traffic = traffic; taxi = traffic.taxi; self.room = room
         self.lethalPolice = lethalPolice; self.bumpStop = bumpStop; self.hitType = hitType
     }
     func onImpact(_ cb: @escaping (ImpactEvent) -> Void) { listeners.append(cb) }
@@ -143,6 +154,14 @@ final class Collisions {
     func update(_ dt: Double = 1.0 / 60) {
         clock += dt
         if taxi.crashed { return }
+        for (id, p) in plowed {
+            if p.until <= clock {
+                plowed[id] = nil
+            } else if p.car.knock != nil, (p.car.x - p.x) * p.nx + (p.car.z - p.z) * p.nz >= p.far {
+                p.car.knock!.vx = 0
+                p.car.knock!.vz = 0
+            }
+        }
         let armed = taxi.boost
         if !armed && taxi.staged { return }
         if onDriftLaunch(taxi) && airborneHeight(taxi) > DRIFT_LAUNCH_CLEAR { return }
@@ -162,6 +181,12 @@ final class Collisions {
             // taxi's line: kept apart while it goes, but never charged, and never `lean`ed on.
             if other.gloved {
                 shoveCar(other, pen.nx * pen.depth, pen.nz * pen.depth)
+                continue
+            }
+            // And one the ram bar has just plowed, until it has had time to get clear.
+            if plowed[ObjectIdentifier(other)] != nil {
+                shoveCar(other, pen.nx * pen.depth, pen.nz * pen.depth)
+                lastTouch[ObjectIdentifier(other)] = (other, clock)
                 continue
             }
             if !armed {
@@ -192,7 +217,7 @@ final class Collisions {
         let closing = hypot(rvx, rvz)
         let impact = hitType ? hitImpact(closing, abs(rvx * pen.nx + rvz * pen.nz)) : closing
         if let hp = taxi.hp {
-            let damage = lethalPolice && other.police ? hp : armored(hitType ? impactDamage(impact) : bumpDamage(closing), impact, taxi.armor)
+            let damage = lethalPolice && other.police ? hp : armored(hitType ? impactDamage(impact) : bumpDamage(closing), taxi.armor)
             taxi.hp = max(0, hp - damage)
             if taxi.hp! > 0 {
                 bump(other, closing, damage, pen.cx, pen.cz, pen, impact)
@@ -245,6 +270,28 @@ final class Collisions {
         let event = CrushEvent(x: pen.cx, z: pen.cz, speed: speed, taxi: taxi, other: other, airborne: airborne, splash: splash)
         for cb in crushListeners { cb(event) }
     }
+    /// Throw `other` sideways out of the taxi's line, to whichever side it is on or going. False if there is no room.
+    private func plow(_ other: Car, _ closing: Double) -> Bool {
+        let fx = cos(taxi.yaw)
+        let fz = -sin(taxi.yaw)
+        let side = (other.x - taxi.x) * -fz + (other.z - taxi.z) * fx
+        let on = cos(other.yaw) * fx - sin(other.yaw) * fz
+        let over = cos(other.yaw) * -fz - sin(other.yaw) * fx
+        var dir = abs(side) > 0.6 ? jsSign(side) : abs(other.v * over) > 2 ? jsSign(other.v * over) : 1
+        let lined = abs(on) > REAR_END
+        let want = lined ? PLOW_SIDE : PLOW_SIDE_ACROSS
+        func goes(_ d: Double) -> Double { max(PLOW_LEAST, want - side * d) }
+        func open(_ d: Double) -> Bool { room(other.x - fz * d * (goes(d) + 0.9), other.z + fx * d * (goes(d) + 0.9)) }
+        if !open(dir) { dir = -dir }
+        if !open(dir) { return false }
+        let v = goes(dir) * KNOCK_TRAVEL * min(1, closing / 8)
+        if on < REAR_END { other.v = 0 }
+        let spin = dir * (STRUCK_SPIN_BASE + closing * STRUCK_SPIN_PER_UNIT) * (lined ? 0.4 : 1)
+        knockCar(other, -fz * dir * v, fx * dir * v, spin, PLOW_STUN, maxV: v)
+        plowed[ObjectIdentifier(other)] = Plowed(car: other, until: clock + PLOW_CLEAR, x: taxi.x, z: taxi.z,
+                                                  nx: -fz * dir, nz: fx * dir, far: want)
+        return true
+    }
     private func bump(_ other: Car, _ closing: Double, _ damage: Double, _ px: Double, _ pz: Double, _ pen: Penetration, _ impact: Double) {
         let (nx, nz) = (pen.nx, pen.nz)
         let taxiIn = (cos(taxi.yaw) * nx - sin(taxi.yaw) * nz) * taxi.v
@@ -261,23 +308,27 @@ final class Collisions {
         let rearEnd = fx * ofx + fz * ofz > REAR_END && (other.x - taxi.x) * ofx + (other.z - taxi.z) * ofz > 0
         let square = max(0, nx * ofx + nz * ofz)
         let mass = other.isTruck ? TRUCK_MASS : 1
-        if rearEnd { other.v = max(other.v, speed * LAUNCH / mass) }
-        let shove = SHOVE_BASE + closing * SHOVE_PER_UNIT
+        let bar = taxi.armor != 0
+        let plows = bar && taxiStruck && !other.isTruck && closing >= PLOW_MIN && fx * nx + fz * nz > PLOW_NOSE
+            && plow(other, closing)
+        if rearEnd && !plows { other.v = max(other.v, speed * LAUNCH / mass) }
+        let shove = (SHOVE_BASE + closing * SHOVE_PER_UNIT) * (bar ? BAR_SHOVE : 1)
         let lx = rearEnd ? nx - ofx * square : nx
         let lz = rearEnd ? nz - ofz * square : nz
-        knockCar(other, lx * shove / mass, lz * shove / mass,
-                 side * (STRUCK_SPIN_BASE + closing * STRUCK_SPIN_PER_UNIT) * (rearEnd ? 0.4 : 1) / mass,
-                 rearEnd ? 0 : STRUCK_STUN)
-        let recoil = shove * TAXI_RECOIL * mass
-        knockCar(taxi, -nx * recoil, -nz * recoil, -side * TAXI_SPIN * mass)
-        let stalled = bumpStop && taxiStruck && !other.police && !(hitType && impact < GLANCE_STALL)
+        if !plows {
+            let spin = side * (STRUCK_SPIN_BASE + closing * STRUCK_SPIN_PER_UNIT) * (rearEnd ? 0.4 : 1) / mass
+            knockCar(other, lx * shove / mass, lz * shove / mass, spin, rearEnd ? 0 : STRUCK_STUN)
+            let recoil = shove / (bar ? BAR_SHOVE : 1) * TAXI_RECOIL * mass
+            knockCar(taxi, -nx * recoil, -nz * recoil, -side * TAXI_SPIN * mass)
+        }
+        let stalled = bumpStop && !plows && taxiStruck && !other.police && !(hitType && impact < GLANCE_STALL)
         if stalled {
             stalledOn = other
             taxi.v = 0
             taxi.stalled = true
             taxi.boost = false
         } else {
-            taxi.v *= BUMP_KEEP / mass
+            taxi.v *= plows ? PLOW_KEEP : BUMP_KEEP / mass
         }
         let event = BumpEvent(x: px, z: pz, speed: speed, closing: closing, damage: damage, hp: taxi.hp, taxi: taxi, other: other,
                               nx: nx, nz: nz, rearEnd: rearEnd, taxiStruck: taxiStruck, stalled: stalled)

@@ -34,6 +34,8 @@ if (clash.length) throw new Error(`the kit already has ${clash.join(', ')}: re-b
 const query = `?seed=${NATIVE_CITY}&run=${NATIVE_CITY}&dev&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1&holiday=off`;
 const { browser, page } = await openGame({ base, query, width: 852, height: 393, dpr: 2, adapter: arg('adapter', 'hardware') });
 await page.waitForFunction(() => window.__taxi?.traffic, null, { timeout: 240000 });
+// The warm-up shows and hides the garage's room itself, so a graft has to come after it.
+await page.waitForFunction(() => performance.getEntriesByName('taxi:ready').length, null, { timeout: 240000 });
 await page.waitForTimeout(Number(arg('wait', '4000')));
 // A pool registered with util/emptypools.js is hidden while it is empty, and a hidden mesh has no
 // key. Shown for the dump and put back as it was in the graft, as kit.mjs's pools are (hidden, and
@@ -44,7 +46,8 @@ const wasVisible = await page.evaluate((names) => names.map((n) => {
   if (o) o.visible = true;
   return v;
 }), names);
-const keys = await dumpScene(page, { keysOnly: true });
+// `tree`, or a mesh that is hidden until it is wanted (the repair's cloud) would not be listed.
+const keys = await dumpScene(page, { keysOnly: true, tree: true });
 const want = new Set(names);
 const only = keys.filter((k) => want.has(k.top)).map((k) => k.key);
 const part = await dumpScene(page, { only, tree: true });

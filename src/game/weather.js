@@ -66,6 +66,13 @@ export const RATE = 0.012;
 export const COVER_MAX = 1.1;
 /** How fast the depth drains when the snow moves on: the edge pulls back at twice the speed it came. */
 export const MELT = 2 * RATE;
+/**
+ * Santa's snow (game/santarun.js, `snowIn`): the depth builds this many times faster and the sky
+ * comes in over `RUSH_SKY` seconds, so the edge sweeps the island in ~16 s rather than ~90 (to 0.6
+ * at the far corner, measured in tools/probe.mjs) — inside the 20 s break.
+ */
+const RUSH = 9;
+const RUSH_SKY = 5;
 /** Where it starts: this far out toward a corner, as a share of the half-spans. */
 const START_OUT = 0.7;
 /** The deepest the start gets: deep enough to cover the far corner, ~200 units off, to the cap. */
@@ -106,6 +113,8 @@ export function createWeatherTurn({ fast = () => false, pick = Math.random, kind
     closed: false,
     /** How many times a squall spell has begun this run: main.js restarts the squall's clock on each. */
     opened: 0,
+    /** A snow spell called in for Santa (`snowIn`): it builds at `RUSH` times the rate. */
+    rush: false,
     front,
   };
 
@@ -130,14 +139,16 @@ export function createWeatherTurn({ fast = () => false, pick = Math.random, kind
     state.until = state.clock + SPELL_MIN + pick() * (SPELL_MAX - SPELL_MIN);
     if (next === 'snow' && state.depth <= 0) aim();
     if (next === 'squall' && was !== 'squall') state.opened += 1;
+    state.rush = false;
   }
 
   function step(dt) {
     state.clock += dt;
     if (state.clock >= state.until) start(choose(NEXT[state.kind]));
     const snowing = state.kind === 'snow';
-    state.depth = snowing ? Math.min(DEPTH_MAX, state.depth + RATE * dt) : Math.max(0, state.depth - MELT * dt);
-    state.snow = snowing ? Math.min(1, state.snow + dt / SNOW_IN) : Math.max(0, state.snow - dt / SNOW_OUT);
+    const rate = state.rush ? RATE * RUSH : RATE;
+    state.depth = snowing ? Math.min(DEPTH_MAX, state.depth + rate * dt) : Math.max(0, state.depth - MELT * dt);
+    state.snow = snowing ? Math.min(1, state.snow + dt / (state.rush ? RUSH_SKY : SNOW_IN)) : Math.max(0, state.snow - dt / SNOW_OUT);
     state.closed = state.kind !== 'squall';
   }
 
@@ -167,6 +178,16 @@ export function createWeatherTurn({ fast = () => false, pick = Math.random, kind
       if (state.running) return;
       state.running = true;
       state.closed = state.kind !== 'squall';
+    },
+    /**
+     * Snow now, for Santa: a snow spell of at least `hold` seconds that builds `RUSH` times as fast.
+     * A spell already snowing keeps its corner and is only lengthened and hurried.
+     */
+    snowIn(hold = 60) {
+      if (state.kind !== 'snow') start('snow');
+      state.until = Math.max(state.until, state.clock + hold);
+      state.rush = true;
+      state.closed = true;
     },
     /** Clock stopped, bare ground and a fresh first roll, for the next run. */
     reset() { state.running = false; first(); },

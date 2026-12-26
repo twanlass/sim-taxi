@@ -134,6 +134,14 @@ extension GameUI {
             guard let self, let game else { return }
             self.answer(c, game)
         }
+        #if os(iOS)
+        // The garage's deck of cards (UI/GarageMenuView.swift), and the cut to black in and out of the room.
+        let deck = GarageDeck()
+        deck.calm = { UIAccessibility.isReduceMotionEnabled }
+        game.garageMenu = deck
+        game.onGarage = { [weak self] up in self?.model.garage = up ? deck : nil }
+        game.cutToBlack = { [weak self] atBlack in if self?.model.cut(atBlack) != true { atBlack() } }
+        #endif
         model.runMode = flow.runMode == "arcade" ? .arcade : .story
         model.resetMoney()
         ShellBridge.attach(game, model)
@@ -420,11 +428,13 @@ extension GameUI {
                                                    slicesLeft: f.slot.marker.slicesLeft(), knocks: f.slot.marker.knockCount(), world: SIMD2(k.x, k.z))
                 let m = f.slot.marker
                 if let layout = model.layout, m.groupVisible {
+                    let away = abs(k.x - taxi.x) + abs(k.z - taxi.z)
                     let e = FarePointers.edgePie(pie: pies[n], disc: disc, pxPerUnit: pxPerUnit,
-                                                 w: Double(size.width), h: Double(size.height), safe: layout.safe, parked: parked[n])
+                                                 w: Double(size.width), h: Double(size.height), safe: layout.safe, parked: parked[n],
+                                                 size: FarePointers.edgeSizeFor(away), fade: FarePointers.edgeFadeFor(away))
                     // Screen points to world: right along the camera's x, down against its y, and the
                     // lift toward the eye, which moves nothing on screen under the ortho camera.
-                    m.setShift(cam.right * (e.dx / pxPerUnit) - cam.up * (e.dy / pxPerUnit) + cam.back * e.lift, scale: e.scale)
+                    m.setShift(cam.right * (e.dx / pxPerUnit) - cam.up * (e.dy / pxPerUnit) + cam.back * e.lift, scale: e.scale, fade: e.fade)
                     pointer.edgePie = true
                     pointer.edge = e.arrow
                     pointer.knocks = 0   // the pie that knocks is the one on the edge
