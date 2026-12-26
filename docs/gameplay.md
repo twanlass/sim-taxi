@@ -3157,9 +3157,25 @@ reaches shift 3 (p10 3, p90 4) in a median 6.1 minutes and 9 drop-offs, every ru
 missed quota. The risk it carries: a rider's destination is not shown until they are aboard, so
 with no clocks the kerb choice is mostly "the nearest one", and the skill is all in the driving.
 
+**A finished shift fades to black, counts itself up, then offers the shop** (game/shiftdone.js,
+Tyler, 2026-12-26: "a fade to black though to really like pause the game ... shift complete, count up
+really quickly how much money was earned and fares collected, and then fade back to the game"). The
+sim slows to a stop as the screen goes black, "Shift complete" lands, the shift's fares and what was
+earned since the last one count up in 0.65 s, and the street fades back with the sim picking up. It
+takes 2.65 s in all (`BEATS`) with nothing to press, and the 20 s off duty do not run under it.
+Then a yellow **Shop** button stands bottom centre, between the stick and the
+pedals, for what is left of the break. It cuts through black straight into the
+[garage shop](#the-garage-shop) from anywhere on the map (`jumpToShop` in main.js, `goInside` in
+game/opening.js), and the taxi comes out of the garage door as after any visit, with the rest of the
+break still to run. A rider still aboard comes along. Pressed in mid air, the jump waits for the
+landing. The button is gone once the garage has been visited that break, while a race, a getaway,
+a lunch rush or Santa's presents have the taxi, and when the next shift starts (`shopOffered`). It works with both thumbs busy: it
+answers pointer events, since iOS sends no click for a third finger. `?shiftdone=classic` is the
+compact card and no button.
+
 **Off duty, the city offers one world event** (game/breakevents.js, Tyler, 2026-12-24: "in between
-shifts, we bring back the world events"). There is no menu: the player drives into the garage, or to
-the event, or neither, while the 20 s count down. The violet racer turns up near the taxi, the bank
+shifts, we bring back the world events"). The player drives into the garage (or jumps there with the
+button above), or to the event, or neither, while the 20 s count down. The violet racer turns up near the taxi, the bank
 rider appears on the steps under the purple "!", or one of the two events built for the breaks:
 
 - **The lunch rush** (game/lunchrush.js; Tyler: "a busy lunch time delivery; you pick up ~3 burgers and
@@ -5459,7 +5475,8 @@ under the seat, the seat shoots up on its spring and boings back down over a sec
 rider goes up on a small flame of their own, `OVER` 11.5 units clear of the roofs, with three twisting
 strands of white air behind them (`drawStream`). They come down through the top of the building on their
 corner in a puff of dust. Where that corner is a park or a plaza they come down on the kerb and walk off,
-as they do off the magnet (`game/riderfall.js`). Robbers use the door both ways: the arrest needs them on the kerb. The seat folds
+as they do off the magnet (`game/riderfall.js`). Robbers use the door both ways: the arrest needs them on the kerb. So does a
+group, with the magnet too, since either part holds one rider. The seat folds
 face down over the trunk while the taxi goes in and out of the garage, whose door is lower than its headrest.
 
 **The chrome wheels** (`tyres`) turn the handbrake drift into a power slide. Every taxi's drift pays one
