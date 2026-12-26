@@ -5287,7 +5287,7 @@ run. There are no levels.
 
 | Part | Kind | What it does | Price |
 |---|---|---|---|
-| Repairs | always there | full HP, and the damage goes | $10 to $40, by how much is missing |
+| Repairs | always there, and on shift too | full HP, and the damage goes | $10 to $40, by how much is missing |
 | Ram bar `bar` | useful | half off small hits | $120 |
 | Hot rod motor `engine` | useful | top speed +18%, pull +35%, gas and Loco both. Loco burns out of its side pipes, one flame each side | $180 |
 | Chrome wheels `tyres` | useful | a held drift charges a bigger boost | $120 |
@@ -5332,8 +5332,15 @@ back, through a failed day and into the next week; `?day=reset` clears them with
 run starts stock and saves nothing, or the score table would be ranking garages. A pinned `?day=`
 drives the saved car without spending or saving.
 
-**An undamaged taxi is let in**, by tap or by driving up. In Joystick mode the door therefore goes up
-for any empty taxi, so it stays shut until the taxi has been out of range once (`garageLeft`):
+**The shop is open between shifts only** (`shopHours` in main.js; Tyler, 2026-12-26: "I think the shop
+should only be open between rounds"). On shift the garage still repairs: a damaged taxi goes in and comes
+back out with no stop inside, for the shop's own repair price or whatever is in the till if that is less, and
+an undamaged one finds the door shut. Which visit it is gets settled at the turn in, where the break's
+countdown stops, and a taxi on its way in for parts when the next shift starts is sent back to its job.
+Story has no shifts, so there it is open all day. `?shophours=classic` is a shop open all run.
+
+**Off duty an undamaged taxi is let in**, by tap or by driving up. In Joystick mode the door therefore goes up
+for any empty taxi in a break, so it stays shut until the taxi has been out of range once (`garageLeft`):
 without that it opened again behind every drive-out. A rider still has to be dropped off first.
 
 **Handling does nothing in tap mode**, where the taxi takes every corner on rails. Speed does: it is on

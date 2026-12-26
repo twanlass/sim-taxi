@@ -80,6 +80,8 @@ final class Errands {
         var hideout: () -> Void = {}
         /// The garage shop (Game/GarageVisit.swift). `stock` nil: the flat repair behind the door.
         var stock: () -> ShopStock? = { nil }
+        /// main.js `shopHours`, less there being a shop at all: parts are sold between shifts only.
+        var shopHours: () -> Bool = { true }
         var openShop: (ShopVisit, ShopTill) -> Void = { _, till in till.onFail() }
         /// `shopBreak()`, and the day's name for the invoice.
         var shopBreak: () -> String = { "" }
@@ -218,11 +220,13 @@ final class Errands {
 
     // MARK: The gates
 
+    /// main.js `shopHours`: is the garage selling parts? On shift it repairs and nothing else.
+    func shopHours() -> Bool { hooks.stock() != nil && hooks.shopHours() }
     /// main.js `canRepair` (L4868).
     func canRepair() -> Bool {
         guard depotRun != nil, let opening = hooks.opening(), !opening.running(), !opening.visiting() else { return false }
         if hooks.getaway() || hooks.raceBusy() { return false }
-        if taxi.staged || ((taxi.hp ?? TAXI_HP) >= TAXI_HP && hooks.stock() == nil) { return false }
+        if taxi.staged || ((taxi.hp ?? TAXI_HP) >= TAXI_HP && !shopHours()) { return false }
         return !board.riding()
     }
     /// main.js `canFuel` (L4812).
@@ -248,6 +252,14 @@ final class Errands {
         gasLot?.update(dt)
         burgerRun?.update(dt)
         gasRun?.update(dt)
+        // Sent in for parts off duty, and the next shift started on the way: the trip is off.
+        if let run = depotRun, run.active(), (taxi.hp ?? TAXI_HP) >= TAXI_HP, !shopHours() {
+            let back = run.state.handBack
+            run.abandon()
+            taxi.route = []
+            taxi.pendingRoute = nil
+            resumeJob(back)
+        }
         depotRun?.update(dt)
     }
     private func freeStops() {
@@ -278,15 +290,20 @@ final class Errands {
             onCue(.haptic("pick"))
             onCue(.repairTaken)
         }
-        let stock = hooks.stock()
+        // Settled at the turn in: the visit is the shop, or (`onShift`) the same repair at the shop's price
+        // with no stop inside, or with no shop at all the flat one.
+        let stock = shopHours() ? hooks.stock() : nil
+        let onShift = stock == nil ? hooks.stock() : nil
         // What the visit took out of this shift's till, popped once the car is back outside.
         var bill = 0.0
         let entered = opening.enter(s0, onRepair: { [unowned self] in
             // With the shop it is bought in there.
-            if stock == nil { self.mend() }
+            guard stock == nil else { return }
+            if let onShift { bill = self.hooks.payGarage(onShift.bill([ShopStock.REPAIR], max(0, (self.taxi.hp ?? TAXI_HP) / TAXI_HP))) }
+            self.mend()
         }, onShop: stock.map { stock in { [unowned self] resume in self.shop(stock, resume) { bill += $0 } } }, onRelease: { [unowned self] in
             if self.taxi.pendingTarget == nil { self.resumeJob(handBack) }
-            let paid = stock == nil ? self.board.charge(REPAIR_PRICE) : bill
+            let paid = stock == nil && onShift == nil ? self.board.charge(REPAIR_PRICE) : bill
             if paid > 0 { self.onCue(.earning(-paid)) }
         }, onDone: { [unowned self] in self.hooks.holdFareClocks() }, side: side)
         if !entered { return false }
