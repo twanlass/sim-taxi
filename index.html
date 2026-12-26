@@ -1443,6 +1443,13 @@
         /* 24px further in than the inset: the fuel arc's crown reaches past the button's box. */
         --gas-left: calc(100% - var(--ctl-right) - var(--gas-d) - 24px);
         --stick-d: 116px;
+        /* Up from the pedals' line and out toward the edge, to where Tyler circled his thumb's rest on a
+           screenshot (2026-12-26, 874 x 402): its centre 98 in and 113 up, from 120 and 73. The way out is
+           into the notch's inset, where the round well still clears the Dynamic Island by about 2px
+           (an older, deeper notch hides about 7px of its edge), and
+           stops at the bottom's own gap on a screen with no notch. */
+        --stick-out: 22px;
+        --stick-up: 40px;
       }
       body.steer-stick #cargo-dock {
         left: calc(var(--gas-left) - var(--pedal-gap) - var(--brake-d) + (var(--brake-d) - 42px) / 2);
@@ -1451,7 +1458,8 @@
       #stick { display: none; }
       body.steer-stick #stick {
         display: block;
-        position: fixed; left: var(--ctl-left); bottom: calc(var(--ctl-bottom) + (var(--gas-d) - var(--stick-d)) / 2);
+        position: fixed; left: max(var(--ctl-inset), calc(var(--ctl-left) - var(--stick-out)));
+        bottom: calc(var(--ctl-bottom) + (var(--gas-d) - var(--stick-d)) / 2 + var(--stick-up));
         width: var(--stick-d); height: var(--stick-d); z-index: 20;
         user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none;
       }
@@ -1460,17 +1468,6 @@
       /* With the centre landing under the thumb (game/joystick.js) there is no aiming at the well, so
          the reach is a thumb wide all round. */
       body.stick-lands #stick::before { inset: -48px; }
-      /* ...and on a phone held sideways the thumb can land anywhere lower left, over the city and under
-         every other control. Only while the stick itself is up; a mouse keeps the map. The two numbers
-         are `STICK_ZONE_W` and `STICK_ZONE_H` in the app's HUDLayout.swift. */
-      #stick-zone {
-        display: none; position: fixed; left: 0; bottom: 0; width: 45vw; height: 70vh; z-index: 1;
-        user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none;
-      }
-      @media (pointer: coarse) and (orientation: landscape) {
-        body.steer-stick.stick-lands.hud-ready:not(.hud-away):not(.title-up):not(.game-over):not(.replaying):not(.is-paused):not(.pad-active):not(.shot-mode) #stick-zone,
-        body.steer-stick.stick-lands.pedals-ready:not(.hud-away):not(.title-up):not(.game-over):not(.replaying):not(.is-paused):not(.pad-active):not(.shot-mode) #stick-zone { display: block; }
-      }
       #stick .stick-well {
         position: absolute; inset: 0; border-radius: 50%;
         background: rgba(12, 14, 20, 0.42);
@@ -3884,7 +3881,6 @@
       </svg>
     </button>
     <!-- The steering stick (game/joystick.js): Pac-Man steering's control, bottom left. -->
-    <div id="stick-zone" aria-hidden="true"></div>
     <div id="stick" role="group" aria-label="Steering stick"><div class="stick-well"></div><div class="stick-knob"></div></div>
     <div id="rider-finder-stack" role="group" aria-label="Waiting riders"></div>
     <!-- Up only while the taxi is completely off-frame; a tap rides the camera back to it. Empty

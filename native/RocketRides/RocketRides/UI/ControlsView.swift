@@ -38,10 +38,6 @@ final class ControlsInput {
     /// snaps to is the rails' business, so the projection it is handed does not matter here.
     private let joystick = Joystick(toScreen: { x, y in ScreenXY(x: x, y: y) }, mode: { GameSettings.shared.stickMode() })
     private(set) var stickTouch: Int?
-    /// A press on the zone that may yet be a tap on the city: when it came down, and nil once it steers.
-    private var zoneAt: TimeInterval?
-    /// joystick.js `onTap`: where a press on the zone lifted without steering.
-    var onTap: ((CGPoint) -> Void)?
     // main.js `pedalPointer`, `pedalOn`, `pedalZones`.
     private(set) var pedalTouch: Int?
     private(set) var pedalOn: Pedal?
@@ -64,14 +60,8 @@ final class ControlsInput {
         return nil
     }
 
-    /// `#stick-zone`: the lower left of the screen, for a stick that lands under the thumb.
-    private func inZone(_ p: CGPoint) -> Bool {
-        GameSettings.shared.stickMode() != .classic && layout.stickZone.contains(p)
-    }
-    /// Would a touch landing here be a control's? `city`: it is on the open city, nothing over it.
-    func claims(_ p: CGPoint, city: Bool = false) -> Bool {
-        pedalAt(p) != nil || (stickTouch == nil && (stickHit.contains(p) || (city && inZone(p))))
-    }
+    /// Would a touch landing here be a control's?
+    func claims(_ p: CGPoint) -> Bool { pedalAt(p) != nil || (stickHit.contains(p) && stickTouch == nil) }
 
     /// "Claimed" is the finger's business and not the pedal's: the claim moves either way and only
     /// the press is conditional, which is what `pedalHold` reports and what paints `is-held`.
@@ -101,7 +91,6 @@ final class ControlsInput {
     private func releaseStick() {
         if let id = stickTouch { joystick.release(id: id) }
         stickTouch = nil
-        zoneAt = nil
         state?.stickHeld = false
         state?.knob = .zero
         state?.well = .zero
@@ -113,9 +102,9 @@ final class ControlsInput {
         if pedalTouch != nil || pedalOn != nil { dropPedalGesture() }
     }
 
-    /// Answers whether the touch was taken. `city` as in `claims`; `at` is the touch's timestamp.
+    /// Answers whether the touch was taken.
     @discardableResult
-    func began(_ id: Int, _ p: CGPoint, city: Bool = false, at: TimeInterval = 0) -> Bool {
+    func began(_ id: Int, _ p: CGPoint) -> Bool {
         if let pedal = pedalAt(p) {
             // Measured at the press, as the web does, with the pedals at rest. A second finger
             // arriving on the row takes the gesture over (`pedalPointer = event.pointerId`).
@@ -124,12 +113,10 @@ final class ControlsInput {
             engagePedal(pedal)
             return true
         }
-        let onStick = stickHit.contains(p)
-        if stickTouch == nil, onStick || (city && inZone(p)) {
+        if stickHit.contains(p), stickTouch == nil {
             let c = layout.stick.mid
             joystick.press(id: id, x: p.x, y: p.y, centreX: c.x, centreY: c.y, isPrimary: true)
             stickTouch = id
-            zoneAt = onStick ? nil : at
             state?.stickHeld = true
             readStick()
             return true
@@ -140,7 +127,6 @@ final class ControlsInput {
     func moved(_ id: Int, _ p: CGPoint) {
         if id == stickTouch {
             joystick.move(id: id, x: p.x, y: p.y)
-            if let v = joystick.vector(), v.len >= DEAD_ZONE { zoneAt = nil }
             readStick()
         } else if id == pedalTouch {
             let next = pedalAfterMove(zones, pedalOn?.rawValue ?? -1, p.x, p.y)
@@ -148,13 +134,8 @@ final class ControlsInput {
         }
     }
 
-    /// `lift`: where and when the finger lifted, or nil for a touch the system took away.
-    func ended(_ id: Int, lift: (at: CGPoint, time: TimeInterval)? = nil) {
-        if id == stickTouch {
-            let tapped = zoneAt.flatMap { down in lift.flatMap { $0.time - down < STICK_TAP_S ? $0.at : nil } }
-            releaseStick()
-            if let tapped { onTap?(tapped) }
-        }
+    func ended(_ id: Int) {
+        if id == stickTouch { releaseStick() }
         if id == pedalTouch { dropPedalGesture() }
     }
 }
@@ -179,10 +160,7 @@ final class ControlsRecognizer: UIGestureRecognizer {
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
         for touch in touches {
             let p = touch.location(in: view)
-            // The zone is under everything (`z-index: 1`): only a touch the city itself would get, and
-            // not on a mark or a talker's tag that the city draws there.
-            let city = (touch.view as? GameView).map { !$0.hasMark(at: touch.location(in: $0)) } ?? false
-            if live, input.began(id(touch), p, city: city, at: touch.timestamp) {
+            if live, input.began(id(touch), p) {
                 mine.insert(touch)
             } else {
                 ignore(touch, for: event)
@@ -198,7 +176,7 @@ final class ControlsRecognizer: UIGestureRecognizer {
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
         for touch in touches where mine.contains(touch) {
-            input.ended(id(touch), lift: (touch.location(in: view), touch.timestamp))
+            input.ended(id(touch))
             mine.remove(touch)
         }
         if mine.isEmpty && (state == .began || state == .changed) { state = .ended }
@@ -258,7 +236,6 @@ struct ControlsTouchLayer: UIViewRepresentable {
         input.layout = layout
         input.actions = actions
         input.state = state
-        input.onTap = { p in GameView.current?.zoneTapped(p) }
         view.recognizer.live = live
     }
     static func dismantleUIView(_ view: ControlsAnchorView, coordinator: ()) {

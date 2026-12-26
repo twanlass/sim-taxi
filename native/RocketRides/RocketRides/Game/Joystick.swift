@@ -15,9 +15,6 @@ let STICK_FEEL = (travel: 48.0, dead: 8.0)
 /// `STICK_MODES`: how the stick is held, and the first is the default. `float`: the centre is where
 /// the thumb came down. `follow`: it trails the thumb past the rim too. `classic`: the drawn centre.
 enum StickMode: String, CaseIterable { case float, follow, classic }
-/// `TAP_S`: a press on the zone round the stick let go sooner than this, never having steered, was a
-/// tap on the city.
-let STICK_TAP_S = 0.3
 /// main.js's names for the two (`STICK_TRAVEL`, `STICK_DEAD_ZONE`).
 let STICK_TRAVEL = KNOB_TRAVEL
 let STICK_DEAD_ZONE = DEAD_ZONE

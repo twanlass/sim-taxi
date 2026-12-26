@@ -2149,20 +2149,20 @@ only gives a heading, with no smoothing after it, so every slip of the thumb is 
 | Heading a 3px slip costs at the rim | 5.0° | 3.6° | |
 | Does nothing for the first | 12px (35%) | 8px (17%) | 22% |
 
-The well and the knob are drawn where the centre is and go home on release.
+The well and the knob are drawn where the centre is and go home on release, and the press area reaches
+48px round the well instead of 24, since there is nothing to aim at. A press area covering the whole
+lower left of the screen was built and driven the same day, and taken out (Tyler: "Bigger touch area
+doesn't feel great").
 
-**It can land anywhere lower left** (Tyler, the same day: "What about making the joystick touch area
-bigger?"). On a phone held sideways the left 45% of the screen's lower 70% is the stick's
-(`#stick-zone`), under every other control, so a pointer, a bubble or a button there keeps its press.
-What it costs is dragging the map from that corner; the rest of the screen still pans. A press that
-lifts within 0.3s (`TAP_S`) without steering is handed to the picker as a tap on the city, so a rider
-or the garage under it still answers. In portrait, and with a mouse, the press area is 48px round the well.
+**Where it rests** is Tyler's circle on a screenshot of the phone (the same day: "It needs to come up and
+in a little"): 40px up from the pedals' line and 22px out toward the edge (`--stick-up`, `--stick-out`),
+its centre 98 in and 113 up on an 874 x 402 phone, from 120 and 73. The way out reaches into the notch's
+inset; the well clears the Dynamic Island there by about 2px, and an older notch hides about 7px of its edge. The pedals did not move.
 
 **The Stick row** on the Settings page (five taps on the heading, live from the pause screen) picks
 between three: Float, the default (Tyler, after driving all three on the phone: "I think float feels
 best"); Follow, whose centre trails the thumb past the rim (`followCentre` in game/joystick.js), so a
-thumb 90px out is 57px from the opposite push rather than Float's 98; and Old, with the small press
-area. `?stick=` does the same for a load. The Drive panel's touch **Throw** and **Dead zone** sliders tune the first two.
+thumb 90px out is 57px from the opposite push rather than Float's 98; and Old. `?stick=` does the same for a load. The Drive panel's touch **Throw** and **Dead zone** sliders tune the first two.
 
 **What it costs**: a press on the drawn stick's edge used to steer at once, and now says nothing until
 the thumb has moved 8px. A longer throw is also a longer reach from the rim to the opposite push for a
