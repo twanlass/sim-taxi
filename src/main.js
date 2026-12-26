@@ -222,6 +222,7 @@ import { showDayCard } from './game/daycard.js';
 import { createShiftBar } from './game/shiftbar.js';
 import { createHeatMeter } from './game/heatmeter.js';
 import { createShiftDone } from './game/shiftdone.js';
+import { createShiftStart } from './game/shiftstart.js';
 import { createHomeScreenTip } from './game/homescreen.js';
 import { createTitleScreen, TITLE_CAM } from './game/titlescreen.js';
 import { BACKSTORY_VOICES, backstoryMode, backstoryVoiced, tellBackstory, wantsBackstory } from './game/backstory.js';
@@ -1682,8 +1683,7 @@ function planShift(day, mode) {
   return day?.seconds ?? SHIFT_SECONDS;
 }
 // `?wave=N`: Arcade opens on shift N, for testing what arrives late (robo-taxis from 4). It always
-// opens Arcade, whatever mode was played last, and the run is unranked. The opening rider still
-// comes first and starts that shift's clock. Not `?shift=`: Story owns that one.
+// opens Arcade, whatever mode was played last, and the run is unranked. Not `?shift=`: Story owns that one.
 const startWave = (() => {
   const n = Math.floor(Number(new URLSearchParams(window.location.search).get('wave')));
   return Number.isFinite(n) && n > 1 ? n : 1;
@@ -1747,8 +1747,14 @@ let shopDue = false;
 let shopVisited = 0;
 // Everything earned by the last shift's end, so the next can say what it made.
 let shiftEarnedFrom = 0;
-// `?wave=N`: Arcade opens on shift N, for testing what arrives late (robo-taxis from 4). The
-// tutorial rider still comes first and starts that shift's clock. Not `?shift=`: Story owns it.
+// Has this player ever finished a ride? A saved score says so for anyone who played before the flag.
+const firstRideClassic = new URLSearchParams(window.location.search).get('firstride') === 'classic';
+const rideFlag = createSeenFlag({ key: 'simTaxi.firstRideDone' });
+const scoredBefore = [undefined, SHIFT_TABLE].some((table) => loadScores(undefined, table).some((e) => e.fares > 0));
+const rodeBefore = () => rideFlag.get() || (scoredBefore && !demo.on());
+// When (performance.now) the start screen of a shift that has just begun may come up, or null
+// (game/shiftstart.js; built beside the shift bar, which it flies into).
+let shiftStartDue = null;
 // Story's set pieces stay in Story (Tyler, 2026-12-05: "the bank robbery and the street racer, we
 // shouldn't spawn these during arcade mode"). Arcade is the kerb and nothing else: no bank rider
 // (so no robbery), no violet racer. Live, because the title picks the mode after this is built.
@@ -5767,6 +5773,37 @@ function updateShiftDone() {
   else if (traffic.taxi.hopFrom == null) { shopDue = false; jumpToShop(); }
 }
 
+// A new player's shift 1 starts on a drop-off, and its payout gets this long before the black.
+const FIRST_SHIFT_WAIT = 1100;
+
+/**
+ * Shift 1 starts the moment the taxi is the player's, and its first rider counts (Tyler, 2026-12-26:
+ * "why doesn't the first shift start right away?"). It used to wait on an untimed ride, every run.
+ * That ride is now for a player who has never finished one (`rodeBefore`). `?firstride=classic` gives it
+ * to everyone, as it was.
+ */
+function beginFirstShift() {
+  if (!wavesOn() || !waves.timed || waves.begun() || !runBegun || firstRideClassic || !rodeBefore()) return;
+  if (fareLoopHeld() || cityEntry.running() || fares.state.gameOver || debugMode) return;
+  tutorial?.skipRider?.();
+  waves.begin();
+  // The HUD's own cue that a shift has started, whatever it last drew (`showWaveHud`).
+  waveOnBreak = true;
+}
+
+/** Every live frame: the start screen of a shift that has begun, once the taxi is down on the road. */
+function updateShiftStart() {
+  if (shiftStartDue === null) return;
+  const taxi = traffic.taxi;
+  if (fares.state.gameOver || taxi.crashed) { shiftStartDue = null; return; }
+  // None of the wait comes out of the shift.
+  waves.rewind();
+  if (performance.now() < shiftStartDue || taxi.hopFrom != null || taxi.staged) return;
+  shiftStartDue = null;
+  const { wave } = waves.state;
+  shiftStart.show({ shift: wave, quota: timedQuotaFor(wave), seconds: shiftClockFor(wave) });
+}
+
 /**
  * The Shop button: straight into the garage from wherever the taxi is, behind a cut to black, then
  * out of its door as after any visit. The bank's rider comes along if they are aboard: off duty there is
@@ -6698,6 +6735,12 @@ function offDutyPointer() {
   return offDutyAim;
 }
 const shiftBar = hud.shiftBar && !shiftBarClassic ? createShiftBar(hud.shiftBar) : null;
+// A timed shift opens on its own screen: the fares it needs, its clock, and this bar big under them,
+// which then flies up into place (game/shiftstart.js, Tyler, 2026-12-26). `?shiftstart=classic` is the
+// compact caption over live play.
+const shiftStart = shiftBar && !shot && waves.timed && !waveBreakClassic
+  && new URLSearchParams(window.location.search).get('shiftstart') !== 'classic'
+  ? createShiftStart({ slot: hud.shiftBar }) : null;
 function showWaveHud() {
   const on = wavesOn() && runBegun;
   document.body.classList.toggle('waves-on', on);
@@ -6708,8 +6751,8 @@ function showWaveHud() {
   hud.waveHud.hidden = !on || !!shiftBar;
   if (!on) { waveHudShown = ''; waveOnBreak = false; shiftBar?.reset(); return; }
   const { wave, cleared, shiftLeft } = waves.state;
-  // Timed: the bar's label carries the shift's clock, and the tutorial fare's drop-off (which starts
-  // shift 1's) says "Shift 1" the way the end of a break does.
+  // Timed: the bar's label carries the shift's clock, and shift 1 starting (`beginFirstShift`, or a
+  // new player's untimed drop-off) says "Shift 1" the way the end of a break does.
   const clock = waves.timed && shiftLeft !== null ? Math.ceil(shiftLeft) : null;
   if (waves.timed && shiftLeft === null) waveOnBreak = true;
   // The break: the row counts it down instead, and the frame it runs out says "Shift N".
@@ -6734,12 +6777,13 @@ function showWaveHud() {
     hud.waveHud.setAttribute('aria-label', `Break: shift ${wave} in ${secs} seconds`);
     return;
   }
-  // Before shift 1's clock starts (the tutorial fare) there is nothing to announce yet.
+  // Before shift 1's clock starts (the opening, a new player's untimed ride) there is nothing to announce yet.
   if (waves.timed && shiftLeft === null) return;
   if (waveOnBreak) {
     waveOnBreak = false;
     if (!fares.state.gameOver) {
-      shiftCard(`Shift ${wave}`, waves.timed
+      if (shiftStart) shiftStartDue = performance.now() + (wave === startWave && fares.state.delivered > 0 ? FIRST_SHIFT_WAIT : 0);
+      else shiftCard(`Shift ${wave}`, waves.timed
         ? `${timedQuotaFor(wave)} ${timedQuotaFor(wave) === 1 ? 'rider' : 'riders'} in ${formatRunTime(shiftClockFor(wave))}`
         : `${quotaFor(wave)} riders`);
       haptic('perfect');
@@ -10030,6 +10074,8 @@ function resetRun({ toTitle = false } = {}) {
   disco.reset();
   waves.reset();
   shiftDone?.reset();
+  shiftStart?.reset();
+  shiftStartDue = null;
   shopDue = false;
   shopVisited = 0;
   shiftEarnedFrom = 0;
@@ -10344,9 +10390,9 @@ function tick() {
     stillDrawn = true;
     return;
   }
-  // A finished shift, once it is black (game/shiftdone.js): the pause's freeze, drawn once for the same
+  // A finished or starting shift, once it is black (game/shiftdone.js, shiftstart.js): the pause's freeze, drawn once for the same
   // reason. The radio plays on; the engine does not. Not over a wreck on the last moving frame.
-  if (shiftDone?.scale() === 0 && !traffic.taxi.crashed && !fares.state.gameOver) {
+  if ((shiftDone?.scale() === 0 || shiftStart?.scale() === 0) && !traffic.taxi.crashed && !fares.state.gameOver) {
     sfx?.still();
     if (!stillDrawn) renderFrame();
     stillDrawn = true;
@@ -10486,7 +10532,13 @@ function tick() {
     if (fares.state.gameOver || traffic.taxi.crashed) shiftDone.reset();
     dt *= shiftDone.scale();
   }
+  if (shiftStart) {
+    if (fares.state.gameOver || traffic.taxi.crashed) shiftStart.reset();
+    dt *= shiftStart.scale();
+  }
   updateShiftDone();
+  beginFirstShift();
+  updateShiftStart();
   simClock += dt;
 
   // A taxi at a pickup window cannot move, and a pill leaned on there would pour the whole tank
@@ -11164,6 +11216,7 @@ function tick() {
   // spawns the next one in the same tick — so this is a list rather than a single event.
   for (const { type, fare } of
     (fareLoopHeld() ? NO_FARE_EVENTS : fares.update(dt, traffic.taxi))) {
+    if (type === 'delivered' && !rideFlag.get()) rideFlag.set();
     // The bank rider's coin came up tails: they are off the board, and the robber takes the seat
     // they were about to — `onBoard` above dispatches the getaway and the bank job's cut opens.
     if (type === 'swapped') {
