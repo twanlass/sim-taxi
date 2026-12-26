@@ -32,7 +32,7 @@ export const REPAIR_ID = 'repair';
  * `does` is the invoice's two short lines, and `about` the back of the card. `built` is whether the part works on the street yet: the
  * offer only draws from those, so nothing is sold that does nothing. **Prices are a first guess.**
  * `spot` is a place on the taxi with room for one part (Tyler, 2026-12-25: "One at a time" on the back of the
- * roof; the trunk works the same way, for the magnet and the ejector seat). Buying one takes off whichever was there, with nothing back for it, and `short` is what the
+ * roof; the trunk works the same way, for the magnet and the ejector seat, and a taxi wears one hat). Buying one takes off whichever was there, with nothing back for it, and `short` is what the
  * invoice calls that. A part that was replaced is for sale again.
  */
 export const PARTS = Object.freeze([
@@ -54,8 +54,12 @@ export const PARTS = Object.freeze([
     about: 'When a cop gets close it squawks, and stuns them for a few seconds.', built: true },
   { id: 'disco', name: 'Disco ball', kind: 'fun', cost: 60, does: ['Sidewalks', 'start dancing'], spot: 'roof', short: 'disco',
     about: 'People on the sidewalk stop and dance as you drive by.', built: true },
-  { id: 'sombrero', name: 'Sombrero', kind: 'fun', cost: 60, does: ['A very', 'big hat'],
+  { id: 'sombrero', name: 'Sombrero', kind: 'fun', cost: 60, does: ['A very', 'big hat'], spot: 'hat', short: 'sombrero',
     about: "It doesn't do anything. It's a very big hat.", built: true },
+  { id: 'beanie', name: 'Snow beanie', kind: 'fun', cost: 60, does: ['A cozy', 'woolly hat'], spot: 'hat', short: 'beanie',
+    about: "It doesn't do anything. But look how cozy.", built: true },
+  { id: 'cowboy', name: 'Cowboy hat', kind: 'fun', cost: 60, does: ['Yee-haw,', 'partner'], spot: 'hat', short: 'cowboy hat',
+    about: "It doesn't do anything. You'll say howdy anyway.", built: true },
 ].map((p) => Object.freeze(p)));
 /** What fitting `id` to a taxi with `parts` would take off it: another part's id, or null. */
 export function replaces(parts, id) {

@@ -62,7 +62,7 @@ final class TaxiMesh {
         if kit.node("santaHat", under: g) == nil, other == nil, let spec = kit.node("santaHat", under: kit.node("taxi-santa-hat") ?? g) {
             kit.clone(spec, under: g).visible = false
         }
-        // As the hat does: it adds the sombrero's other two places to the taxi.
+        // As the hat does: it adds the shop hats' other places to the taxi.
         street = rig.map { PartsMesh(kit: kit, taxi: g, rig: $0) }
         if let a = kit.node("santaHat", under: g), let band = kit.node("santaHatBand", under: a),
            let cone = kit.node("santaHatCone", under: a) {
@@ -152,7 +152,7 @@ final class TaxiMesh {
     }
 
     /// The hat on (a holiday) or off, and the roof sign forward of it or back in its place
-    /// (geometry/taxi.js: the sign at `x + SIGN_FORWARD` while the hat is out, and home under a sombrero,
+    /// (geometry/taxi.js: the sign at `x + SIGN_FORWARD` while the hat is out, and home under a shop hat,
     /// whose crown only holds it there), posed off the spring:
     /// the cone's lean and sway about its pivot, the body's squash. Every frame the taxi is drawn,
     /// since a clip's stand-in is put back to its baked pose between takes (`kitRestore`).

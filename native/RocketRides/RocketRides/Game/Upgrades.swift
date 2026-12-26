@@ -24,7 +24,9 @@ let PARTS: [Part] = [
     Part(id: "cham", name: "Chameleon", kind: "fun", cost: 150, does: ["Cops lose you", "twice as fast"]),
     Part(id: "goose", name: "Roof goose", kind: "fun", cost: 90, does: ["Its squawk", "stuns cops"], spot: "roof", short: "goose"),
     Part(id: "disco", name: "Disco ball", kind: "fun", cost: 60, does: ["Sidewalks", "start dancing"], spot: "roof", short: "disco"),
-    Part(id: "sombrero", name: "Sombrero", kind: "fun", cost: 60, does: ["A very", "big hat"]),
+    Part(id: "sombrero", name: "Sombrero", kind: "fun", cost: 60, does: ["A very", "big hat"], spot: "hat", short: "sombrero"),
+    Part(id: "beanie", name: "Snow beanie", kind: "fun", cost: 60, does: ["A cozy", "woolly hat"], spot: "hat", short: "beanie"),
+    Part(id: "cowboy", name: "Cowboy hat", kind: "fun", cost: 60, does: ["Yee-haw,", "partner"], spot: "hat", short: "cowboy hat"),
 ]
 /// A part's level by its id: 1 on the taxi, 0 not.
 typealias PartLevels = [String: Int]
