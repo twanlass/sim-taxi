@@ -5,7 +5,7 @@ import { roadPaintSaver } from './tools/roadpaint-save.mjs';
 import { tuneSaver } from './tools/tune-save.mjs';
 import { driveLogSaver } from './tools/drivelog-save.mjs';
 
-// Four pages, not one. The game is `/`, and the garage shop it opens in a frame is `/garage/`
+// Five pages, not one. The game is `/`, and the garage shop it opens in a frame is `/garage/`
 // (docs/gameplay.md). The passing lab is `/lab/` — see docs/lab.md for what the lab is and why it
 // isn't reachable from the game — and the talk is `/talk/` (docs/talk.md).
 //
@@ -27,6 +27,8 @@ export default defineConfig({
         lab: fileURLToPath(new URL('./lab/index.html', import.meta.url)),
         // The garage shop, which the game shows in a frame (src/game/garageshop.js). Part of the app.
         garage: fileURLToPath(new URL('./garage/index.html', import.meta.url)),
+        // Fare Thieves, the shared-screen multiplayer prototype (docs/thieves.md).
+        thieves: fileURLToPath(new URL('./thieves/index.html', import.meta.url)),
         talk: fileURLToPath(new URL('./talk/index.html', import.meta.url)),
       },
       output: {

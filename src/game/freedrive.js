@@ -2904,6 +2904,24 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       // On the ground: a body put down by hand is not still flying whatever arc it was on.
       taxi.hopFrom = null; taxi.hopBig = false; taxi.hopKind = null; taxi.airPlan = null; taxi.megaPlan = null; archLaunched = false;
     },
+    /** How the body is moving over the ground, u/s: the nose's speed and the slide together. */
+    velocity() {
+      const v = taxi.v;
+      return { x: Math.cos(yaw) * v - Math.sin(yaw) * slip, z: -Math.sin(yaw) * v - Math.cos(yaw) * slip };
+    },
+    /**
+     * Another player's cab in the way (Fare Thieves, src/thieves/match.js): move the body by
+     * (dx, dz) and give it this velocity. The model keeps its own x/z, so writing `taxi.x` from
+     * outside is undone on the next frame; what is not along the nose becomes slide, and the walls
+     * have the last word when the next `update` moves it.
+     */
+    shove(dx, dz, vx, vz) {
+      x += dx; z += dz;
+      taxi.x = x; taxi.z = z;
+      taxi.v = Math.cos(yaw) * vx - Math.sin(yaw) * vz;
+      slip = -Math.sin(yaw) * vx - Math.cos(yaw) * vz;
+      drifting = false; kickLeft = 0; uturnLeft = 0;
+    },
     /** Hand the car a drift kick, as if one had just paid out (the tools). */
     kick(seconds = DRIFT_CHAIN.carry[0], speed = 0) { kickLeft = seconds; kickV = speed; },
     /** The live numbers (`FREE_TUNING` shape): write to them and the next frame drives on them. */
