@@ -1403,6 +1403,10 @@ the furniture is there to be driven through: [it goes over](#the-post-box-and-th
 trees are passed under like any other. The building's own wall there is one box, and being smaller is also
 what keeps that box inside the kerb.
 
+No flower beds here or on the two greens: each had one lone mound, on the point's bare pavement or half
+over a lawn's edge, and they read as dropped there ("Rogue flower pots", Tyler, 2026-12-26). The trees are
+drawn from the same stream after them, so `spentBeds` still spends the beds' draws (city/props.js).
+
 **The point always faces the camera.** With the stem running the other way the building stood in front of
 the junction and hid it.
 
