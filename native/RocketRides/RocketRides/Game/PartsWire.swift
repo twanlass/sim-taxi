@@ -32,6 +32,8 @@ final class PartsWire {
     let squawk = Squawk()
     let disco: Disco
     private(set) var slides: SlideSparks! = nil
+    /// Nil under `-partdamage classic`, and until there is a taxi to damage.
+    private(set) var loss: PartLoss? = nil
     private var fx: PartsFx? = nil
     private unowned let game: Game
     /// `-parts glove,magnet` (or `all`; the web's `?parts=`): on the taxi without going to the shop,
@@ -88,12 +90,40 @@ final class PartsWire {
     /// main.js `wearParts`: what is fitted, on the drawn taxi and in the places the sim reads it off the
     /// car. Whoever changes `owned` calls this after.
     func wear() {
+        if loss == nil, let crash = game.crash { breakable(crash) }
         rig.fitted = owned.parts()
         let gear = owned.gear(), taxi = game.traffic.taxi
         taxi.armor = gear.armor
         taxi.motor = gear.top
         game.crash?.taxiRig.hold(glove: rig.has("glove"), trunk: rig.has("magnet") || rig.has("eject"))
         game.setTaxiFit(TaxiFit(bar: rig.has("bar"), engine: rig.has("engine"), tyres: rig.has("tyres"), cham: rig.has("cham")))
+    }
+
+    /// main.js `partLoss`: a hit hard enough, low enough, and whichever of the two is on the trunk comes off.
+    private func breakable(_ crash: CrashWire) {
+        let node = crash.taxiRig.trunkLoad
+        rig.load = { (node.position, node.quaternion, node.scale.x, node.visible) }
+        if TaxiDamageRig.PARTS_HOLD { return }
+        let game = self.game, rig = self.rig
+        let l = PartLoss(taxi: game.traffic.taxi, damage: crash.taxiRig,
+                         carried: { rig.has("magnet") ? "magnet" : rig.has("eject") ? "eject" : nil },
+                         busy: { [unowned self] in magnet.busy || ejector.busy },
+                         // Off the car's books at once, and drawn until it has landed.
+                         lose: { [unowned self] id in owned.lose(id); wear(); rig.torn = id },
+                         done: {})
+        l.onTear = { [unowned game] at in
+            let back = game.traffic.taxi.yaw + Double.pi
+            game.fx?.sparks.burst(at.x, at.y - 0.5, at.z, back, 14, 7)
+            game.fx?.dust.burst(at.x, at.z, back, 8, 0.5)
+            game.onSound?(.haptic("bump"))
+        }
+        l.onLand = { [unowned game] at, speed in
+            game.fx?.sparks.burst(at.x, ROAD_Y + 0.1, at.z, speed, 6, 4)
+            game.fx?.dust.burst(at.x, at.z, 0, 6, 0.35)
+        }
+        crash.taxiDamage.onHit = { [unowned l] in l.hit() }
+        crash.taxiDamage.onReset = { [unowned l, rig] in l.reset(); rig.torn = nil }
+        loss = l
     }
 
     /// The garage's lift: `ids` on the drawn taxi, the glove out where it can be seen, and nothing the car

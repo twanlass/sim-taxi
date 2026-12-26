@@ -748,6 +748,7 @@
         text-align: center; color: #fff; font-family: var(--game-font); text-shadow: 0 3px 14px rgba(10, 20, 40, 0.75);
         animation: near-miss-in 0.4s var(--words-at) cubic-bezier(0.34, 1.56, 0.64, 1) both; transition: opacity 0.2s ease;
       }
+      body.near-miss .shift-bar { opacity: 0; transition: opacity 0.2s ease; }
       #near-miss.is-leaving { opacity: 0; animation: none; }
       /* Upright the row leaves no gap, so they stand over it. */
       @media (orientation: portrait) { #near-miss { bottom: calc(var(--ctl-bottom) + var(--ctl-h) + 20px); } }

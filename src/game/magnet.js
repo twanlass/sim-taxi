@@ -280,6 +280,8 @@ export function createMagnet({ taxi, group, mount = null, fitted = () => false, 
       rider = { person, home: home.clone(), from: at, turn: person.group.quaternion.clone(), t: 0, stuck: false };
       sinceDrop = Infinity;
     },
+    /** Whether anybody is on it, or on their way. */
+    busy: () => rider !== null,
     holding: (person) => rider !== null && rider.person === person,
     /**
      * Let go, and answer the fall, for the caller to `step`: from where they are to `home`, the point the

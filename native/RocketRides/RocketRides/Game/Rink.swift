@@ -143,10 +143,18 @@ final class Rink {
         var nextKind = 0
         /// The web's `holder` (a kid's scaled by RINK_KID_SCALE) and the figure in it.
         let holder = T3Object()
-        let person = Person()
+        let person: Person
         /// `createDodger({ person })`, and where they skate back to: nil without a watch.
         var dodge: Dodger?
-        init(kid: Bool, coatIndex: Int, hairIndex: Int, lane: Int, s: Double, speed: Double, phase: Double) {
+        /// `tone` is who they are under the coat (the web's `tone: i`); a girl has her `hairdo`, tights, a
+        /// skirt and `muffs`.
+        init(kid: Bool, coatIndex: Int, hairIndex: Int, tone: Int, girl: (hairdo: Int, muffs: Int)? = nil,
+             lane: Int, s: Double, speed: Double, phase: Double) {
+            func hex(_ v: UInt32) -> String { "#" + String(format: "%06X", v) }
+            person = Person(look: standardLook(body: hex(RINK_COATS[coatIndex]), legs: hex(girl != nil ? RINK_TIGHTS : RINK_TROUSERS),
+                                               hair: hex(RINK_HAIR[hairIndex]), hairdo: girl.map { RINK_HAIRDOS[$0.hairdo] }, skirt: girl != nil,
+                                               earmuffs: girl.map { hex(RINK_MUFFS[$0.muffs]) }, tone: tone))
+            if let girl { self.girl = true; hairdo = girl.hairdo; muffs = girl.muffs }
             self.kid = kid; self.coatIndex = coatIndex; self.hairIndex = hairIndex
             coat = RINK_COATS[coatIndex]; hair = RINK_HAIR[hairIndex]
             self.lane = lane; self.s = s; self.speed = speed; pace = speed; self.phase = phase
@@ -201,7 +209,7 @@ final class Rink {
             let speed = rng.range(SKATE_SPEED.0, SKATE_SPEED.1) * (kid ? 0.8 : 1)
             let s = laneLength(lanes[lane]) * ((Double(slot) + rng.range(0.1, 0.4)) / Double(max(1, onLane)))
             let phase = rng.range(0, Double.pi * 2)
-            let sk = Skater(kid: kid, coatIndex: i % RINK_COATS.count, hairIndex: hair, lane: lane, s: s, speed: speed, phase: phase)
+            let sk = Skater(kid: kid, coatIndex: i % RINK_COATS.count, hairIndex: hair, tone: i, lane: lane, s: s, speed: speed, phase: phase)
             group.add(sk.holder)
             skaters.append(sk)
         }
@@ -321,8 +329,8 @@ extension Rink {
             let z = sin(a) * aim.hz * f
             let pace = rng.range(SKATE_SPEED.0, SKATE_SPEED.1) * (kid ? 0.8 : 1)
             let phase = rng.range(0, Double.pi * 2)
-            let sk = Skater(kid: kid, coatIndex: i % RINK_COATS.count, hairIndex: hair, lane: -1, s: 0, speed: pace, phase: phase)
-            sk.girl = girl; sk.showOff = showOff; sk.hairdo = hairdo; sk.muffs = muffs
+            let sk = Skater(kid: kid, coatIndex: i % RINK_COATS.count, hairIndex: hair, tone: i, girl: girl ? (hairdo, muffs) : nil, lane: -1, s: 0, speed: pace, phase: phase)
+            sk.showOff = showOff
             sk.px = x; sk.pz = z
             sk.heading = atan2(-sin(a) * aim.hx, cos(a) * aim.hz)
             sk.nextTrick = rng.range(2, TRICK_GAP.1)

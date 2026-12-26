@@ -126,7 +126,7 @@ final class StoryWire {
     let robberyGlow: RobberyGlow
     // The bank job's two figures: the bystander (bound to 'bank-bystander-figure') and the robber,
     // posed over the robber's fare slot for the length of the cut.
-    private let bystander = Person()
+    private let bystander = Person(look: castLook("suit"))
     private var bystanderRig: T3Rig? = nil
     private var robberFigure: Person? = nil
     private var robberRig: T3Rig? = nil
@@ -145,6 +145,10 @@ final class StoryWire {
     static let ROBBER_LINES = ["Get me outta here!!!", "LET'S GO! COPS ARE EVERYWHERE!",
                                "Drive! DRIVE! Step on it!", "Don't just sit there — floor it!"]
     static let ROBBER_TIP_Y = 2.8
+    #if os(tvOS)
+    /// How near the racer the taxi pulls up to be asked (`askByDrivingUp`).
+    static let PAD_ASK = 11.0
+    #endif
 
     // main.js's loose state.
     private var radioIn = 0.0
@@ -435,9 +439,10 @@ final class StoryWire {
         robberDoorOpen = true
         robberBoarding = true
         guard let job = bankJob else { robberIn(); return }
-        let figure = Person()
+        // A block person is the one already standing in the slot; the classic robber is a rig of its own.
+        let figure = fare.slot.passenger.standing?.block ?? Person()
         robberFigure = figure
-        if let kit = game.kit, let slot = kit.node("fareSlot\(fare.slot.index)"),
+        if fare.slot.passenger.standing?.block == nil, let kit = game.kit, let slot = kit.node("fareSlot\(fare.slot.index)"),
            let passenger = kit.node("passenger", under: slot), let post = kit.node("post", under: passenger),
            let node = kit.node("person", under: post) {
             let rig = T3Rig(kit: kit)
@@ -598,6 +603,9 @@ final class StoryWire {
         // Not taken, the racer goes when the break does.
         if eventShut("race") { race.withdraw() }
         race.update(dt)
+        #if os(tvOS)
+        askByDrivingUp(race)
+        #endif
         if race.state.phase == "waiting" && talk["raceTalk"] != nil { hush("raceTalk") }
         let now = game.timers.now
         let due = raceAfter.filter { $0.at <= now }
@@ -891,6 +899,16 @@ final class StoryWire {
     func raceReply(_ index: Int) {
         if index == 0 { acceptRace() } else { race?.decline() }
     }
+
+    #if os(tvOS)
+    /// With no finger to tap the racer, pulling up beside them asks (`GameUIActions.padAnswer` replies).
+    private func askByDrivingUp(_ race: Race) {
+        guard race.offering(), !race.state.asked, let at = race.rivalAt() else { return }
+        if jsHypot(at.x - taxi.x, at.z - taxi.z) < StoryWire.PAD_ASK && fares.carrying() == nil && !fares.state.gameOver {
+            print("[pad] pulled up by the racer"); race.ask()
+        }
+    }
+    #endif
 
     /// `acceptRace` (L3892): the first tap asks, the second takes it on.
     private func acceptRace() {

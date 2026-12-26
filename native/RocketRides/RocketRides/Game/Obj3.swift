@@ -68,6 +68,16 @@ struct T3Quat: Equatable {
         z = c1 * c2 * s3 + s1 * s2 * c3
         w = c1 * c2 * c3 - s1 * s2 * s3
     }
+    /// Quaternion.setFromEuler, order 'YXZ' (BODY_EULER_ORDER, util/geo.js): turned first, then tipped along
+    /// the way it is facing.
+    init(eulerYXZ e: T3Vec) {
+        let c1 = cos(e.x / 2), c2 = cos(e.y / 2), c3 = cos(e.z / 2)
+        let s1 = sin(e.x / 2), s2 = sin(e.y / 2), s3 = sin(e.z / 2)
+        x = s1 * c2 * c3 + c1 * s2 * s3
+        y = c1 * s2 * c3 - s1 * c2 * s3
+        z = c1 * c2 * s3 - s1 * s2 * c3
+        w = c1 * c2 * c3 + s1 * s2 * s3
+    }
     init() {}
     init(_ x: Double, _ y: Double, _ z: Double, _ w: Double) { self.x = x; self.y = y; self.z = z; self.w = w }
     /// Quaternion.setFromAxisAngle (the axis is assumed normalized).
@@ -78,9 +88,13 @@ struct T3Quat: Equatable {
     /// Quaternion.setFromRotationMatrix (the upper 3x3 is a pure rotation).
     init(rotation m: T3Mat4) {
         let te = m.e
-        let m11 = te[0], m12 = te[4], m13 = te[8]
-        let m21 = te[1], m22 = te[5], m23 = te[9]
-        let m31 = te[2], m32 = te[6], m33 = te[10]
+        self.init(basisX: T3Vec(te[0], te[1], te[2]), T3Vec(te[4], te[5], te[6]), T3Vec(te[8], te[9], te[10]))
+    }
+    /// The same off the three axes, for a caller that has them and no matrix (its elements are an array).
+    init(basisX a: T3Vec, _ b: T3Vec, _ c: T3Vec) {
+        let m11 = a.x, m12 = b.x, m13 = c.x
+        let m21 = a.y, m22 = b.y, m23 = c.y
+        let m31 = a.z, m32 = b.z, m33 = c.z
         let trace = m11 + m22 + m33
         if trace > 0 {
             let s = 0.5 / (trace + 1.0).squareRoot()
@@ -115,6 +129,28 @@ struct T3Quat: Equatable {
                a.y * b.w + a.w * b.y + a.z * b.x - a.x * b.z,
                a.z * b.w + a.w * b.z + a.x * b.y - a.y * b.x,
                a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z)
+    }
+
+    /// Quaternion.invert: the conjugate, for a rotation.
+    var inverse: T3Quat { T3Quat(-x, -y, -z, w) }
+    /// Vector3.applyQuaternion.
+    func apply(_ v: T3Vec) -> T3Vec {
+        let tx = 2 * (y * v.z - z * v.y), ty = 2 * (z * v.x - x * v.z), tz = 2 * (x * v.y - y * v.x)
+        return T3Vec(v.x + w * tx + y * tz - z * ty, v.y + w * ty + z * tx - x * tz, v.z + w * tz + x * ty - y * tx)
+    }
+    /// Euler.setFromQuaternion's x alone: how far it is pitched, in order 'YXZ'.
+    var pitchYXZ: Double { asin(-max(-1, min(1, 2 * (y * z - w * x)))) }
+    /// Euler.setFromQuaternion.
+    func euler(yxz: Bool) -> T3Vec {
+        let m11 = 1 - 2 * (y * y + z * z), m12 = 2 * (x * y - w * z), m13 = 2 * (x * z + w * y)
+        let m21 = 2 * (x * y + w * z), m22 = 1 - 2 * (x * x + z * z), m23 = 2 * (y * z - w * x)
+        let m31 = 2 * (x * z - w * y), m32 = 2 * (y * z + w * x), m33 = 1 - 2 * (x * x + y * y)
+        if yxz {
+            let ex = asin(-max(-1, min(1, m23)))
+            return abs(m23) < 0.9999999 ? T3Vec(ex, atan2(m13, m33), atan2(m21, m22)) : T3Vec(ex, atan2(-m31, m11), 0)
+        }
+        let ey = asin(max(-1, min(1, m13)))
+        return abs(m13) < 0.9999999 ? T3Vec(atan2(-m23, m33), ey, atan2(-m12, m11)) : T3Vec(atan2(m32, m22), ey, 0)
     }
 
     mutating func normalize() {
@@ -309,7 +345,9 @@ struct T3Mat4 {
 final class T3Object {
     var name: String
     var position = T3Vec(0, 0, 0)
-    var rotation = T3Vec(0, 0, 0) { didSet { quaternion = T3Quat(euler: rotation) } }
+    var rotation = T3Vec(0, 0, 0) { didSet { quaternion = yxz ? T3Quat(eulerYXZ: rotation) : T3Quat(euler: rotation) } }
+    /// `rotation.order = 'YXZ'` (a block person's group, Person.swift).
+    var yxz = false
     var quaternion = T3Quat()
     var scale = T3Vec(1, 1, 1)
     var visible = true
@@ -328,6 +366,8 @@ final class T3Object {
 
     /// The kit node this poses (T3Rig.bind).
     var node: KitNode?
+    /// Binds itself, and whatever is under it, in place of the names (a block person: PeopleSkins.swift).
+    var binds: ((T3Rig, KitNode) -> Void)?
 
     init(_ name: String = "") { self.name = name }
 
@@ -433,6 +473,7 @@ final class T3Rig {
     func bind(_ object: T3Object, to node: KitNode) -> [String] {
         var missing: [String] = []
         register(object, to: node)
+        if let own = object.binds { own(self, node); return [] }
         let kids = kit.children(of: node)
         var used = Set<Int>()
         for child in object.children where !child.name.isEmpty {

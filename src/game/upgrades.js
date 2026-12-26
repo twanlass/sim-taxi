@@ -206,6 +206,12 @@ export function createTaxiParts(store, { pack = true } = {}) {
       for (const id of ids) if (partOf(id)) parts = withPart(parts, id);
       if (saves) try { store?.setItem(PARTS_KEY, JSON.stringify(parts)); } catch { /* see read() in days.js */ }
     },
+    /** One torn off by a crash (game/partloss.js): for sale again, with nothing back for it. */
+    lose(id) {
+      if (!partOf(id)) return;
+      parts = { ...parts, [id]: 0 };
+      if (saves) try { store?.setItem(PARTS_KEY, JSON.stringify(parts)); } catch { /* see read() in days.js */ }
+    },
     /** Any set of parts, for the tools: on the car, never in the store. */
     put(next) { for (const id of Object.keys(next)) if (partOf(id)) parts = next[id] > 0 ? withPart(parts, id) : { ...parts, [id]: 0 }; },
     /** What `ids` cost right now. */

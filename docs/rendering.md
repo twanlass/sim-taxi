@@ -1434,10 +1434,10 @@ What the WebGPU path draws today, and what it does not:
   `/workshop/` and `/lab/` are always WebGL: each draws with a `WebGLRenderer` of its own, which
   cannot compile a node material (the workshop's taxi threw in its chip patch until `gpu.js` learned
   the two paths).
-- **An `onBeforeCompile` patch is ignored**, silently, and `__taxi.unported()` only lists the ones
-  on built-in materials: a patch chained onto a `propMaterial()` (a node material here) is never
-  called and never reported. The L train's fade and intro went missing that way and were found
-  by reading `fadeMaterial`, not by the list.
+- **An `onBeforeCompile` patch is ignored**, silently. `__taxi.unported()` lists them, and since
+  2026-12-26 that includes one chained onto a `propMaterial()` (a node material here), which it used
+  to skip. The L train's fade and intro went missing that way, and so did the taxi's chipped paint
+  (`geometry/taxiscratches.js`), for weeks each.
 - **Patches on built-in materials are nodes set on the material itself**, made once and shared,
   with what differs read off the mesh being drawn (`uniform().onObjectUpdate(({ object }) => ...)`
   from a bag in `material.userData`): the fare marker's fill and the disc's beam
