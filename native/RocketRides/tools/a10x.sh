@@ -5,7 +5,11 @@
 #
 #   tools/a10x.sh pack <a10x.binarchive> <default.metallib>   after a harvest: writes both files
 #   tools/a10x.sh verify                                      unpacks and checks the SHA-256
-#   tools/a10x.sh bundle <out> [default.metallib]             verify, write it to <out>, warn if stale
+#   tools/a10x.sh bundle <out> [default.metallib]             verify, copy the packed file to <out>, warn if stale
+#
+# The app carries it packed and unpacks it on its first launch (Renderer.swift, unpackArchive): bare it
+# is a Mach-O, and the codesign of an export takes it for code and fails. That reader wants what `pack`
+# writes: one ustar header, then the file.
 #
 # A wrong SHA-256 is an error. A stale archive is a warning: the game compiles what it misses.
 set -eu
@@ -35,7 +39,7 @@ case "${1:-}" in
     cp "$2" "$dir/a10x.binarchive"
     # Nobody's name or clock in the tar.
     touch -t 202601010000 "$dir/a10x.binarchive"
-    tar --uid 0 --gid 0 --uname '' --gname '' --no-xattrs --no-mac-metadata -cJf "$packed" -C "$dir" a10x.binarchive
+    tar --uid 0 --gid 0 --uname '' --gname '' --no-xattrs --no-mac-metadata --format ustar -cJf "$packed" -C "$dir" a10x.binarchive
     printf 'archive %s\nsources %s\nmetallib %s\nxcode %s\n' "$(sha "$2")" "$(sources)" "$(sha "$3")" \
       "$(xcodebuild -version | tr '\n' ' ' | sed 's/ $//')" > "$sums"
     cat "$sums" ;;
@@ -44,7 +48,8 @@ case "${1:-}" in
     unpack "$out"; echo "a10x archive ok: $(want archive)" ;;
   bundle)
     [ -n "${2:-}" ] || fail "usage: a10x.sh bundle <out> [default.metallib]"
-    unpack "$2"
+    out=$(mktemp); trap 'rm -f "$out"' EXIT
+    unpack "$out"; cp "$packed" "$2"
     if [ "$(sources)" != "$(want sources)" ]; then
       echo "warning: STALE a10x.binarchive: the shaders under Render/ changed since it was harvested, so a 2017 Apple TV compiles for up to two minutes on its first launch. Harvest again (docs/native.md, \"The first launch on the 2017 Apple TV\")"
     elif [ -n "${3:-}" ] && [ -s "$3" ] && [ "$(sha "$3")" != "$(want metallib)" ]; then
