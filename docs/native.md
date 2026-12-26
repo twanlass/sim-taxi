@@ -3324,8 +3324,8 @@ the arrow and the label on the shift bar. The race and the robbery are the story
 starts, and an offer nobody took drives off (`Race.withdraw`). The robbery is the one main has, without the heat
 chase of #1000.
 
-`OffDuty.active()` is true while the lunch rush or Santa has the taxi: the break's countdown holds, and a Shop
-button should stay away.
+`OffDuty.active()` is true while the lunch rush or Santa has the taxi: the break's countdown holds, and the Shop
+button stays away (`Game.shopOffered`).
 
 Launch arguments: `-breakevents classic`, `-lunchrush classic`, `-santaevent classic`, `-raceoffer classic` as the web's toggles, and
 `-breakevent race|bank|lunch|santa` to make every break offer that one (`-wave 2` to reach a break sooner). Santa
