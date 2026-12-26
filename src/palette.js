@@ -1990,3 +1990,56 @@ export const GARAGE_ROOM = Object.freeze({
   whirlTyre: '#17181C', whirlGrey: '#5B6068', whirlTrim: '#D5DAE0', whirlGlass: '#1B2531', whirlSign: '#F6E3B0', whirlCham: '#8A3DF0',
   driver: '#E23B2E', cone: '#FF7A1A', conePale: '#F4F1E8', brass: '#C9A23A',
 });
+
+/**
+ * The people (geometry/people.js): riders, neighbors, players, and the few with something else for a
+ * head. `cast` is each named person's own colors; the lists under it are what a dealt stranger draws
+ * from. Skins run the whole range on purpose, and clothes stay off the taxi's yellow and the riders'
+ * gold (see `passenger`), so nobody standing about reads as a marker.
+ */
+export const PEOPLE = Object.freeze({
+  skin: ['#F5CDB0', '#EEC39E', '#E2A982', '#D9A47C', '#B9825A', '#A8714A', '#84543A', '#6B4430', '#523324'],
+  /** From this index on, only the two darkest hair colors are dealt. */
+  deepSkinFrom: 5,
+  hair: ['#1C1614', '#241713', '#4A2C1C', '#8A4A22', '#D1622B', '#D9B26A', '#D5D2CD'],
+  top: ['#1F9C8F', '#C23B30', '#F2EFE6', '#A24A78', '#EA6A2C', '#2B3A63', '#6F9B7C', '#E98A9C', '#3F6FB0', '#24232B', '#8A6BB0'],
+  legs: ['#2F3140', '#39465C', '#5A4A6E', '#4A5A8A', '#C7A16B', '#59534E', '#3F6FB0'],
+  suit: ['#2B3A63', '#4A4D57', '#6A4A3A', '#2D6F73'],
+  shoe: ['#F3EFE6', '#5B3A22', '#221D1C', '#C0392B', '#3F6FB0'],
+  hijab: ['#3A6EA5', '#A24A78', '#2F7A63', '#C98A3A', '#3B3A4A'],
+  turban: ['#E07B2A', '#B83A4A', '#2F7A8C', '#6B5BA8'],
+  mohawk: ['#E0468A', '#3FB6A8', '#8A6BB0', '#EA6A2C'],
+  ink: '#120E0C', soleDark: '#17120F', solePale: '#CFC7B8', lip: '#8D4A3A', trim: '#F2EFE6',
+  packFlap: '#B5362B', turbanPin: '#C9661D', earring: '#F0B428', bead: '#B98A3E',
+  hat: '#F5B81F', hatRidge: '#FFD257', band: '#F7F4E6', chefHat: '#FBF8F1', button: '#F2E6D8',
+  cast: {
+    tall: { skin: '#6B4430', hair: '#1C1614', top: '#1F9C8F', legs: '#2F3140', shoe: '#F3EFE6' },
+    big: { skin: '#EFC09C', hair: '#8A4A22', beard: '#8A4A22', top: '#C23B30', check: '#7D211C', legs: '#39465C', shoe: '#5B3A22' },
+    round: { skin: '#A8714A', hair: '#1D1917', tash: '#1D1917', top: '#F2EFE6', tie: '#D9482F', legs: '#5A4A6E', shoe: '#221D1C' },
+    long: { skin: '#B67A52', hair: '#241713', top: '#D4562F', dress: '#D4562F', legs: '#B67A52', shoe: '#2B3A63' },
+    hijab: { skin: '#D9A47C', hair: '#3A6EA5', top: '#E9E2D3', dress: '#E9E2D3', legs: '#E9E2D3', shoe: '#7A4A34' },
+    gran: { skin: '#EEC39E', hair: '#D5D2CD', glasses: '#8A2F3C', top: '#A24A78', dress: '#5D6470', legs: '#EEC39E', shoe: '#4A3030' },
+    afro: { skin: '#84543A', hair: '#231815', top: '#EA6A2C', legs: '#3F6FB0', shoe: '#F7F3EA' },
+    turban: { skin: '#B9825A', hair: '#E07B2A', beard: '#2A211D', top: '#2B3A63', shirt: '#F2EFE6', tie: '#E07B2A', legs: '#2B3A63', shoe: '#2A1C16' },
+    kid: { skin: '#F5CDB0', hair: '#D1622B', top: '#F7F3EA', check: '#3F8F5B', pack: '#E0483A', legs: '#4A5A8A', shoe: '#3F6FB0' },
+    suit: { skin: '#E2A982', hair: '#2A1B18', top: '#3D4F7C', lapel: '#2F3D63', shirt: '#F2EFE6', legs: '#3D4F7C', shoe: '#1F1B1C' },
+    locs: { skin: '#5D3A29', hair: '#1F1613', top: '#E8523F', stripe: '#F6E3BD', legs: '#C7A16B', shoe: '#F3EFE6' },
+    hood: { skin: '#F0C4A0', hair: '#3A2A22', top: '#6F9B7C', legs: '#2F3140', shoe: '#E8523F' },
+    builder: { skin: '#A9704B', hair: '#241A16', top: '#4B5A6B', vest: '#F07A26', legs: '#5A4A3A', shoe: '#C08A44' },
+    mohawk: { skin: '#F2CBB0', hair: '#E0468A', top: '#24232B', stripe: '#E0468A', legs: '#4C5E8C', shoe: '#24232B' },
+    grandpa: { skin: '#D8A27C', hair: '#DEDAD3', tash: '#DEDAD3', cap: '#7A6A4C', top: '#9A7B4F', shirt: '#F2EFE6', legs: '#59534E', shoe: '#3A2A22' },
+    expecting: { skin: '#F1C9A5', hair: '#17141A', top: '#E98A9C', legs: '#46506B', shoe: '#F3EFE6' },
+    chef: { skin: '#7A4C34', hair: '#1B1512', top: '#FBF8F1', apron: '#D9482F', legs: '#6D7683', shoe: '#24232B' },
+    tv: { skin: '#F2EFE6', top: '#2D6F73', legs: '#2D6F73', shirt: '#F2EFE6', tie: '#EA6A2C', shoe: '#2A1A14' },
+    cactus: { skin: '#4F9A57', top: '#C9A04A', legs: '#C9A04A', shirt: '#F2EFE6', tie: '#3D7D4C', shoe: '#7A4326' },
+    toaster: { skin: '#E7B48E', top: '#F2EFE6', check: '#E48A9A', legs: '#4A5A8A', shoe: '#E0483A' },
+    light: { skin: '#A8714A', top: '#4B5A6B', vest: '#9CC23A', legs: '#2F3140', shoe: '#5B3A22' },
+    robber: { skin: '#E2A982', hair: '#1D1917', top: '#2B2E38', mask: '#1A1A1E', cap: '#23232A', eye: '#F4F1EA', legs: '#23242C', shoe: '#17181C', sack: '#DDD6C0' },
+  },
+  heads: {
+    tvCase: '#D9652B', tvFrame: '#3A2418', tvKnob: '#F6E6C8', tvScreen: '#C5EAD6', tvAerial: '#B9B3A8',
+    pot: '#C8643A', potRim: '#D9754A', cactus: '#4F9A57', cactusRib: '#3C7F49', spine: '#FFF6D8', petal: '#F0569A', pollen: '#FFD23E',
+    toaster: '#8FC7C4', toasterTrim: '#3B4A52', slot: '#1F1A18', crust: '#B9752F', bread: '#F0CF95',
+    light: '#E8A81F', lightFace: '#23262B', red: '#FF4A36', redOff: '#57211C', amberOff: '#57461A', green: '#4FE08A', greenOff: '#1D4A30',
+  },
+});

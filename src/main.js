@@ -90,7 +90,7 @@ import { createVanish } from './game/vanish.js';
 import { createCrushSlowMo } from './game/crushslowmo.js';
 import { createPolice, parkedCruiser } from './sim/police.js';
 import {
-  createFareSystem, cornerFor, kerbFor, setFareSeconds, getFareSeconds, isFareClockPinned, BURGER_PRICE, REPAIR_PRICE,
+  createFareSystem, cornerFor, intersectionCentre, kerbFor, setFareSeconds, getFareSeconds, isFareClockPinned, BURGER_PRICE, REPAIR_PRICE,
   gasPriceFor, GAS_PRICE,
   BOARD_SECONDS, MAX_STRIKES, RATING_FLOOR, ratingFor, SHIFT_SECONDS,
   setTapSites,
@@ -139,6 +139,7 @@ import { createPoliceHeli } from './game/policeheli.js';
 import { createBirds, chooseRoosts } from './game/birds.js';
 import { createDucks } from './game/ducks.js';
 import { createHoopers } from './game/hoopers.js';
+import { createNeighbors, planNeighbors, NEIGHBORS_CLASSIC } from './game/neighbors.js';
 import { SCATTER, createTaxiWatch } from './game/scatter.js';
 import { createRink } from './game/rink.js';
 import { createBoombox } from './game/boombox.js';
@@ -227,6 +228,7 @@ import { showDayCard } from './game/daycard.js';
 import { createShiftBar } from './game/shiftbar.js';
 import { createHeatMeter } from './game/heatmeter.js';
 import { createShiftDone } from './game/shiftdone.js';
+import { createNearMissCard, nearMissScale, nearMissZoom, rollShort, NEAR_BEATS } from './game/nearmiss.js';
 import { createShiftStart } from './game/shiftstart.js';
 import { createHomeScreenTip } from './game/homescreen.js';
 import { createTitleScreen, TITLE_CAM } from './game/titlescreen.js';
@@ -1224,7 +1226,8 @@ if (southShore) {
 }
 // Held onto for its `pad`: exactly one roof in the city carries a landing circle, and the
 // helicopter below has to be told which one — see `choosePad` in city/buildings.js.
-const stopPanes = rain.enabled ? collectPanes() : null;
+// The neighbors queue at the shop doors it finds (game/neighbors.js), so a dry city collects them too.
+const stopPanes = rain.enabled || !NEIGHBORS_CLASSIC ? collectPanes() : null;
 // The season, before anything plants a tree: the parks, the medians and the courtyards all grow the
 // same broadleaf, and autumn is one fact about the whole city (`autumnBase` in city/props.js).
 const fall = getFall();
@@ -1261,7 +1264,8 @@ if (horizon) scene.add(horizon.mesh);
 // Rain Mode's city lights — lit windows over the panes just built, and street lamps. A wet street
 // is a mirror for lamps, and a daytime city has almost none. See game/citylights.js. Their own
 // streams, so switching the rain on cannot move a building.
-const paneFaces = stopPanes ? stopPanes() : null;
+const cityFaces = stopPanes ? stopPanes() : [];
+const paneFaces = rain.enabled ? cityFaces : null;
 const litPanes = paneFaces ? litWindows(makeRng(seed + 391), paneFaces) : null;
 if (litPanes) scene.add(litPanes);
 // Held onto for the entrance animation below — the trees rise out of the parks the same way the
@@ -1827,6 +1831,7 @@ const fares = tagFx(scene, () => createFareSystem(makeRng(runSeed + 55), scene, 
   // Who is carrying luggage — LUGGAGE_SHARE in game/fares.js.
   luggageRng: makeRng(runSeed + 58),
   specialRng: makeRng(runSeed + 59),
+  looksRng: makeRng(runSeed + 60),
   shift: shiftSeconds,
   target: today?.target ?? null,
   // Santa (game/fares.js, SANTA_PAYOUT) is about for the holidays (`holiday`, December and January).
@@ -3360,6 +3365,48 @@ for (const mesh of robotaxis?.emissiveMeshes ?? []) markEmissive(mesh, 'siren');
 const roboDebug = robotaxis && new URLSearchParams(window.location.search).has('robodebug')
   ? createRoboDebug(scene, robotaxis) : null;
 
+// The people who live here (game/neighbors.js): walking round their block, in line at a shop, on the
+// park benches, talking on the grass. Built here because it is the first point where everything they
+// have to keep off is standing: the sightline field, the lamps, the street props, the bags. Run seed
+// for who is out and where. `?neighbors=classic` for none.
+const NEIGHBOR_AREAS = [...lampKeepOff(props), ...(donutSite?.carRect ? [donutSite.carRect] : [])];
+const NEIGHBOR_POINTS = [
+  ...lampSpots.map((p) => ({ ...p, r: 0.2 })), ...streetPropPlan.map((p) => ({ x: p.x, z: p.z, r: 0.7 })),
+  ...garbage.piles.map((p) => ({ x: p.x, z: p.z, r: 1 })),
+  ...(props.statue ? [{ x: props.statue.x, z: props.statue.z, r: 3 }] : []),
+  ...(props.boombox ? [{ x: props.boombox.x, z: props.boombox.z, r: 0.8 }] : []),
+  ...props.benches.map((p) => ({ x: p.x, z: p.z, r: 0.9 })),
+];
+/** What a neighbor can stand next to: a kerb, a bench, a lawn. Taller than this is in the way. */
+const NEIGHBOR_STEP = 0.9;
+/** Up on a block rather than out in the road. */
+const onBlock = (x, z) => layout.some(({ bounds: b, type }) => type !== 'river' && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1);
+/** Nothing standing within `r` of here. The field's cells are half a unit, so a ring of eight will do. */
+function neighborClear(x, z, r) {
+  for (const p of NEIGHBOR_POINTS) if (Math.hypot(p.x - x, p.z - z) < p.r + r) return false;
+  for (const a of NEIGHBOR_AREAS) {
+    if (a.r !== undefined ? Math.hypot(a.x - x, a.z - z) < a.r + r
+      : x > a.x0 - r && x < a.x1 + r && z > a.z0 - r && z < a.z1 + r) return false;
+  }
+  if (heightAt(x, z) > NEIGHBOR_STEP) return false;
+  for (let k = 0; k < 8; k++) {
+    if (heightAt(x + Math.cos(k * Math.PI / 4) * r, z + Math.sin(k * Math.PI / 4) * r) > NEIGHBOR_STEP) return false;
+  }
+  return true;
+}
+const neighborRng = makeRng(runSeed + 941);
+const neighbors = NEIGHBORS_CLASSIC ? null : createNeighbors(scene, neighborRng, planNeighbors(neighborRng, {
+  blocks: layout, benches: props.benches, clear: neighborClear,
+  doors: entrances(cityFaces),   // the shop doors, for the lines
+}), {
+  watch: scatterWatch, clear: neighborClear, dancingAt,
+  // Following its lanes the taxi is only ever on the pavement during an overtake that chose it, and
+  // nobody should jump at a car turning a corner. Steered, it can come from anywhere.
+  reachable: () => steerFree || onBlock(traffic.taxi.x, traffic.taxi.z),
+  ridersAt: () => fares.waitingAll().map((f) => f.slot.passenger.group.position),
+  groundAt: (x, z) => (onBlock(x, z) ? KERB_H + 0.01 : ROAD_Y),
+});
+
 // The city's entrance: buildings and trees rise out of the ground in a wave that spreads from the
 // taxi's spawn — the run starts where the player's car is, and the city builds itself outward from
 // them — with a puff of dust off each building's footprint as it lands. See game/cityentry.js. It
@@ -3384,6 +3431,7 @@ const cityEntry = createCityEntry({
     ...(vet ? [vet.entryObject] : []), ...(donut?.entryObjects ?? []), ...(crane ? [crane.entryObject] : []),
     ...(graveyard ? [graveyard.entryObject] : []),
     ...hoopers.entryObjects, ...rink.entryObjects, ...boombox.entryObjects, ...skaters.entryObjects,
+    ...(neighbors?.entryObjects ?? []),
     ...tubeMan.entryObjects, ...(roadside?.entryObjects ?? []), ...(ltrain?.entryObjects ?? []),
     ...streetProps.entryObjects, ...garbage.entryObjects],
   sites: [...city.entrySites, ...(garage ? [garage.entrySite] : []),
@@ -4083,6 +4131,7 @@ const raceParam = new URLSearchParams(window.location.search).get('race');
 // No "Ready?" to tap (Tyler cut it): the count starts as soon as the camera is back from the
 // finish. `?racetap=classic` keeps it — the count waits on a tap on the racer's "Ready?".
 const raceTapClassic = new URLSearchParams(window.location.search).get('racetap') === 'classic';
+const raceOfferClassic = new URLSearchParams(window.location.search).get('raceoffer') === 'classic';
 race = shot || raceParam === 'classic' ? null : createRace({
   rng: makeRng(runSeed + 743), scene, traffic, routeTo: scriptedRouteTo,
   soon: raceParam === 'soon',
@@ -4096,6 +4145,9 @@ race = shot || raceParam === 'classic' ? null : createRace({
   // Demo mode: the first racer turns up after the first drop-off rather than the 2nd to 4th.
   firstDue: demo.on() ? 1 : null,
   dueNow: () => (storyOnlyEvents() ? breakEvents.open('race') : null),
+  // A break is 20 seconds, so its racer offers at once from wherever it is. `?raceoffer=classic`: once
+  // it has wandered within three blocks, or into view, as in Story.
+  atOnce: () => !raceOfferClassic && storyOnlyEvents() && breakEvents.open('race'),
   // The rocket start: Loco pressed on the count's "2" and held to the green launches on the drift's
   // tier-1 kick. `?rocketstart=classic` has no such thing.
   loco: () => boost.state.held,
@@ -5894,6 +5946,40 @@ function showShiftDone() {
   shiftEarnedFrom = total;
 }
 
+// A shift missed just short of its last drop-off (game/nearmiss.js): `{ since, v, ring, c, reach }` from the
+// buzzer until the next run. `ring` is the drop's mark, `c` the junction its reach is measured from.
+let nearMiss = null;
+const nearMissCard = createNearMissCard();
+function beginNearMiss({ feet, target, reach }) {
+  const taxi = traffic.taxi;
+  const ring = cornerFor(target.i, target.j);
+  nearMiss = { since: performance.now(), v: taxi.v, ring, c: intersectionCentre(target.i, target.j), reach };
+  endSpot = { x: (taxi.x + ring.x) / 2, z: (taxi.z + ring.z) / 2 };
+  endZoom = nearMissZoom(Math.hypot(taxi.x - ring.x, taxi.z - ring.z));
+  crashBannerAt = nearMiss.since + NEAR_BEATS.hold;
+  nearMissCard.show(feet);
+}
+/** Each frame of it: the taxi, out of the player's hands, rolls on and stops short. */
+function updateNearMiss(dt) {
+  const n = nearMiss;
+  if (!n || n.v <= 0) return;
+  const taxi = traffic.taxi;
+  const roll = rollShort(n.v, Math.hypot(taxi.x - n.c.x, taxi.z - n.c.z) - n.reach, dt);
+  n.v = roll.v;
+  const x = taxi.x + Math.cos(taxi.yaw) * roll.step;
+  const z = taxi.z - Math.sin(taxi.yaw) * roll.step;
+  // Not into a wall, nor into the car in front: it is out of the collisions' hands too.
+  const shut = freeDrive && freeDrive.collider.distance(x, z) < freeDrive.tune.bodyR
+    || traffic.cars.some((car) => car !== taxi && !car.crashed && Math.hypot(car.x - x, car.z - z) < NEAR_MISS_CLEAR);
+  if (shut) { n.v = 0; return; }
+  // The group by hand: a crashed taxi is not one the traffic draws.
+  traffic.taxiGroup.position.x += x - taxi.x;
+  traffic.taxiGroup.position.z += z - taxi.z;
+  taxi.x = x;
+  taxi.z = z;
+}
+const NEAR_MISS_CLEAR = 4.2;
+
 /** Every live frame: the Shop button up or down, and the jump once it is pressed and safe to make. */
 function updateShiftDone() {
   if (!shiftDone) return;
@@ -7684,7 +7770,11 @@ function updateHud(dt) {
     // `frame()`); this carries on from wherever it got to — a replay tapped past early, a bust and
     // a timeout start it here from open.
     if (iris && !iris.done() && (irisSpot || endSpot) && !reducedMotion()) {
-      if (!iris.active()) iris.start(irisSpot ?? { ...endSpot, y: 0.6 });
+      if (!iris.active()) {
+        // Just short: from the gap to the empty ring at the end of it.
+        if (nearMiss) { endSpot = nearMiss.ring; endZoom = TIMEOUT_ZOOM; nearMissCard.leave(); }
+        iris.start(irisSpot ?? { ...endSpot, y: 0.6 });
+      }
       else iris.tick();
       // The still, on the first frame the circle is down on its subject. Drawn again here so the
       // frame is in the buffer to be read; the iris itself is CSS, so it is not in the picture.
@@ -10215,6 +10305,8 @@ function resetRun({ toTitle = false } = {}) {
   disco.reset();
   waves.reset();
   shiftDone?.reset();
+  nearMiss = null;
+  nearMissCard.hide();
   shiftStart?.reset();
   shiftStartDue = null;
   shopDue = false;
@@ -10685,6 +10777,10 @@ function tick() {
   } else {
     dt *= crushScale;
   }
+  if (nearMiss) {
+    dt *= nearMissScale(nowMs - nearMiss.since);
+    updateNearMiss(dt);
+  }
   if (shiftDone) {
     // A wreck on the way down to black is the run's end, and that has its own screen.
     if (fares.state.gameOver || traffic.taxi.crashed) shiftDone.reset();
@@ -10834,6 +10930,7 @@ function tick() {
   // the second argument so the bounce and the notes land on the track's beat (game/boombox.js).
   boombox.update(dt);
   skaters.update(dt);
+  neighbors?.update(dt, camera);
   if (ltrain) {
     // Held from the ⚙️ panel (`holds`), it stands where it is, its bed still playing.
     if (!holds.ltrain) ltrain.update(dt);
@@ -11237,7 +11334,8 @@ function tick() {
     opening.frameCamera(dt);
   } else if (endSpot) {
     // Pushed in under the iris (game/iris.js), and on a quicker ease so the push lands inside it.
-    controller.focusOn(endSpot.x, endSpot.z, endZoom * (iris?.zoom() ?? 1), dt, aspect(),
+    // Just short is all slow motion, so its camera runs on the wall clock or it would never get there.
+    controller.focusOn(endSpot.x, endSpot.z, endZoom * (iris?.zoom() ?? 1), nearMiss ? wallDt : dt, aspect(),
       iris?.active() ? 4.5 : 2.4);
   } else if (raceShot) {
     // The street race's faceoff: the two cars side by side, close up, from the cut until the
@@ -11541,6 +11639,7 @@ function tick() {
       endSpot = { x: traffic.taxi.x, z: traffic.taxi.z };
       endZoom = TIMEOUT_ZOOM;
       crashBannerAt = performance.now() + SHIFT_BANNER_DELAY;
+      if (fares.state.nearMiss) beginNearMiss(fares.state.nearMiss);
       // A missed Arcade quota can end the run with a rider aboard (fares.js clears them), so the
       // roof sign goes back to vacant; on a Story shift the seat is already empty here.
       traffic.setTaxiOccupied(false);
@@ -13062,6 +13161,8 @@ window.__taxi = {
   rink,
   /** The players on the basketball court, and `hoopers.court` the court — absent if the city has none. */
   hoopers,
+  /** Everybody else (game/neighbors.js): `people`, and the `batches` they are drawn in. Null under `?neighbors=classic`. */
+  neighbors, neighborClear,
   /** The taxi as the park's people see it (game/scatter.js): `guarded`, `dives`, `runs`. Null under `?scatter=classic`. */
   scatter: scatterWatch,
   /** The boom box beside the court — `boombox.emitter` is where its music will play from. */

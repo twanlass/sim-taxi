@@ -7,7 +7,9 @@ import Foundation
 //
 // **Timed shifts** are the default (`?timedshift=classic` on the web is the waves above): nobody on
 // the board has a clock or walks off, and a shift is a clock with a quota under it. The buzzer clears
-// it or ends the run; a rider still aboard counts for nothing and is gone with the shift.
+// it or ends the run; a rider still aboard counts for nothing and is gone with the shift. The first one
+// starts as the run does (`begin`) and its first rider counts, except for a player who has never
+// finished a ride: theirs is untimed, starts the clock as they get out, and counts for nothing.
 
 private func clamp(_ v: Double, _ lo: Double, _ hi: Double) -> Double { max(lo, min(hi, v)) }
 func quotaFor(_ n: Int) -> Int { min(8, 2 + n) }
@@ -45,7 +47,8 @@ final class Waves {
         var heat = 0.0
         var holdUntil = -Double.infinity    // sim time (fares `state.elapsed`) until which a cleared wave holds new riders back
         var best = 1                        // the deepest wave reached, for the run-end card
-        /// Timed: seconds left on this shift's clock, nil until the opening rider's drop-off starts it.
+        /// Timed: seconds left on this shift's clock, nil until the first shift starts (`begin`, or a new player's
+        /// untimed first drop-off).
         var shiftLeft: Double? = nil
         /// Drop-offs in the shift just cleared, for the screen that counts them up (Game/ShiftDone.swift).
         var last = 0
@@ -106,6 +109,12 @@ final class Waves {
         state.shiftLeft = max(0, left - dt)
         return state.shiftLeft == 0
     }
+    /// The run's first shift starts now, with its first rider counting.
+    func begin() { if timed && state.shiftLeft == nil { state.shiftLeft = shiftClockFor(state.wave) } }
+    /// True once a timed run's first shift has started.
+    func begun() -> Bool { timed && state.shiftLeft != nil }
+    /// Puts a timed shift's clock back to full: its start screen is not up yet (Game/ShiftStart.swift).
+    func rewind() { if timed && state.shiftLeft != nil { state.shiftLeft = shiftClockFor(state.wave) } }
     /// The buzzer. Only drop-offs made by now count: whoever is aboard does not.
     func buzzer(elapsed: Double) -> Buzzer {
         if state.cleared < quota() { return .missed }
@@ -126,7 +135,7 @@ final class Waves {
     /// `count` is how many riders got out (timed shifts only).
     func delivered(margin: Double, mult: Double = 1, elapsed: Double, count: Int = 1) -> Int? {
         if timed {
-            // The opening rider starts the first shift's clock and counts for nothing toward it.
+            // A new player's untimed first ride: it starts the first shift's clock and counts for nothing.
             if state.shiftLeft == nil { state.shiftLeft = shiftClockFor(state.wave); return nil }
             state.cleared += count
             return nil

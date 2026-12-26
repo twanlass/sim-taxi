@@ -3185,6 +3185,16 @@ before it, shift 1's one rider could be anywhere, and it missed 12 of 30 (3 of 3
 at 60; Tyler kept 45, 2026-12-26); now that rider is the run's easy first. The risk it carries: a rider's destination is not shown until they are aboard, so
 with no clocks the kerb choice is mostly "the nearest one", and the skill is all in the driving.
 
+**A shift missed by a few feet plays in slow motion** (game/nearmiss.js; Tyler, 2026-12-26: "a slow mo
+fail screen that shows you just coming up short"). When the rider aboard at the buzzer was the one that
+would have made the quota, and the taxi was within `NEAR_GAP` (36 units, under two blocks) of dropping
+them, their ring stays up and the world drops to 0.12 of its speed, easing back over 2.6 s
+(`nearMissScale`). The camera frames the taxi and the ring together on wall time, the taxi brakes by itself and
+always stops outside the ring's reach (`rollShort`), and "So close!" lands bottom centre over how
+far it was, at 4 feet to a unit. At 2.9 s the iris closes on the empty ring, and the "Shift Missed!"
+card adds "The last was 27 ft away." Every other miss (nobody aboard, further off, two short, or a
+rider whose drop-off is still hidden) ends the plain way. `?nearmiss=classic` ends all of them that way.
+
 **A finished shift fades to black, counts itself up, then offers the shop** (game/shiftdone.js,
 Tyler, 2026-12-26: "a fade to black though to really like pause the game ... shift complete, count up
 really quickly how much money was earned and fares collected, and then fade back to the game"). The
@@ -3223,8 +3233,11 @@ caption over live play.
 
 **Off duty, the city offers one world event** (game/breakevents.js, Tyler, 2026-12-24: "in between
 shifts, we bring back the world events"). The player drives into the garage (or jumps there with
-the button above), or to the event, or neither, while the 20 s count down. The violet racer turns up near the taxi, the bank
-rider appears on the steps under the purple "!", or one of the two events built for the breaks:
+the button above), or to the event, or neither, while the 20 s count down. The violet racer turns up a second in
+and offers from wherever they are, the "!" at the screen edge if need be (`?raceoffer=classic` waits for
+them to come within three blocks or into view, which one break in five never saw), the bank
+rider appears on the steps at once under the purple "!", even with a courier's package on that corner
+or the taxi close by (only a taxi level with the steps holds them back), or one of the two events built for the breaks:
 
 - **The lunch rush** (game/lunchrush.js; Tyler: "a busy lunch time delivery; you pick up ~3 burgers and
   need to drop them around town"). A food order stands on the burger joint's own corner under the
@@ -3680,29 +3693,19 @@ for the chase, so the choice is "boost clear", not "hope".
 
 ### The robber
 
-`geometry/person.js`. A mask right across the eyes, a cap over the hair, a dark jacket pulled over
-the torso, the sleeves tinted to match, and a pale sack swinging off the left hand.
+A mask right across the eyes, a cap, a striped top and a pale sack in the left hand (`ROBBER` in
+`geometry/people.js`).
 
 **It is the figure that has to say this is not an ordinary fare** — that and
 [the radio call](#dispatch-breaks-in), and nothing else. The building and the police cars are already saying it.
 
-It is **additive and switchable**, not a second person, and the reason is the pool. There is one
-figure per fare slot, built once and handed to every fare that occupies it, so a robber cannot be a
-differently-coloured `createPerson`. Nor can the base figure simply be repainted: its torso, head
-and hair are merged into one mesh with the colours baked into the vertices, so tinting the jacket
-tints the face with it. Five boxes that start hidden sidestep both — and the two that *are* a
-repaint (the sleeves) are separate meshes in one flat colour each, where `material.color` multiplies
-cleanly with nothing else on that mesh to spoil.
+It is a look the slot's figure wears (`setRobber`), not a second person: there is one figure per fare
+slot, built once and handed to every fare that occupies it. The sack is pale because against dark
+clothes a dark bag is invisible, and it is the one part that says *why*.
 
-The jacket was added after looking at the first build. A mask and a cap on a figure still wearing
-the board's pale shirt read as **a man in a hat**: at 24px the torso is the largest thing on the
-figure, and it was still saying "ordinary fare" louder than the head was saying anything. The sack
-is the opposite problem and the reason it is pale — against a black mask, a black cap and a black
-jacket, a dark bag is invisible, and it is the one part of the kit that says *why*.
-
-The kit is deliberately **not** cleared by `rest()`, unlike every other piece of pooled state on the
+The look is deliberately **not** cleared by `rest()`, unlike every other piece of pooled state on the
 rig. `rest()` runs mid-fare — a robber is rested on the frame they appear, and again when they get
-out at the far end — and a kit that came off there would take the mask off halfway through the
+out at the far end — and one that came off there would take the mask off halfway through the
 event. What owns it is the spawn: `spawnRobber` puts it on, and `spawnFare` takes it off, which is
 the one place a slot changes hands.
 

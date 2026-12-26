@@ -4,7 +4,7 @@
 // title → backstory → day card → playing → pause, and a run end with its initials and board.
 // `-uibg black` puts the web reference's black canvas behind it.
 //
-// States: splash title settings credits backstory daycard playing held arcade cargo cargofly pops radio coach
+// States: splash title settings credits backstory daycard playing held arcade cargo cargofly pops radio coach heat heatcool
 //         paused pausesettings iris runend runend-entry runend-board newmove selftest
 //         sirenglow robberyglow replayflash (the screen's washes, the HUD away; `-flashat <p>` holds
 //         the replay's white flash at that progress, default 0.25)
@@ -58,6 +58,10 @@ final class UIPreview: GameUIActions {
             controls.knob = CGSize(width: 20, height: -19)
             controls.heldPedal = .boost
         case "arcade": run(.arcade)
+        case "heat", "heatcool":
+            // The getaway's meter: seen, and out of sight and cooling.
+            run(.arcade)
+            model.heat = .init(fill: state == "heat" ? 0.8 : 0.35, seen: state == "heat")
         case "cargo":
             run(.story)
             model.cargoKind = "parcel"

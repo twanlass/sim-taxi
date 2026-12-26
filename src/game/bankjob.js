@@ -3,6 +3,7 @@ import { ALARM_DEPTH, ALARM_H, ALARM_W, bankFrontage } from '../city/bank.js';
 import { KERB_H } from '../city/ground.js';
 import { SIDEWALK_EXTRA } from '../city/grid.js';
 import { createPerson } from '../geometry/person.js';
+import { CAST } from '../geometry/people.js';
 import { TAXI_SCALE, TAXI_TAILPIPE_BACK, TAXI_TAILPIPE_HEIGHT, taxiDoorPoint, taxiSideToward } from '../geometry/taxi.js';
 import { PALETTE } from '../palette.js';
 import { CAR_LEN, CAR_W, TRUCK_LEN, TRUCK_W } from '../sim/traffic.js';
@@ -461,7 +462,7 @@ export function createBankJob({
   const tilt = new THREE.Group();
   tilt.name = 'bank-bystander-tilt';
   spot.add(tilt);
-  const bystander = createPerson({ pickable: null });
+  const bystander = createPerson({ pickable: null, look: CAST.suit });
   bystander.group.name = 'bank-bystander-figure';
   tilt.add(bystander.group);
   spot.visible = scenery;

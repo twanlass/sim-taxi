@@ -56,6 +56,7 @@ import { createStreetProps, planStreetProps } from '../src/game/streetprops.js';
 import { createGarbage, planTrashPiles } from '../src/game/garbage.js';
 import { createRoboTaxis, RACE, DOWN_SECONDS, shiftRobos, SHIFT_ROBOS } from '../src/game/robotaxi.js';
 import { createRideShare, fleetFor, spawnGapFor, SHARE } from '../src/game/rideshare.js';
+import { feetShort, nearMissScale, rollShort, NEAR_GAP, NEAR_BEATS } from '../src/game/nearmiss.js';
 import { shiftDoneScale, shiftDoneCount, BEATS, TOTAL_MS } from '../src/game/shiftdone.js';
 import { shiftStartScale, shiftStartCount, shiftStartFlight, shiftStartWords, START_BEATS, START_MS, FLY_AT } from '../src/game/shiftstart.js';
 import { createWaves, quotaFor, kerbSize, gapFor, paceFor, PATIENCE_SWING, GAP_SWING, BREAK_SECONDS, timedQuotaFor, shiftClockFor, patrolsFor } from '../src/game/waves.js';
@@ -199,6 +200,7 @@ import {
 import { edgeFadeFor, edgeSizeFor, spreadAlongBand } from '../src/game/farepointers.js';
 import { BACKGROUND_SCALE, CRYSTAL_TOP, createFareMarker, sliceKnockScale } from '../src/game/faremarker.js';
 import { QUESTION_GEO } from '../src/geometry/questionmark.js';
+import { ROBBER } from '../src/geometry/people.js';
 import { createPerson, HIGHLIGHT_EMISSIVE as RIDER_HIGHLIGHT, PERSON_HIP } from '../src/geometry/person.js';
 import { SEAT } from '../src/geometry/ejectorseat.js';
 import { POP_SCALE_DIAMOND, POP_SCALE_RIDER, POP_TIME } from '../src/game/selectpop.js';
@@ -2565,7 +2567,7 @@ if (GAS_MODE !== 'classic') {
       let wasPhase = null;
       let plantAt = null;
       let pushFrom = 0;
-      const shin = rd.person.meshes[5];
+      const shin = rd.person.joints.shinL;
       for (let step = 0; step < 300 * 60; step++) {
         crew.update(1 / 60);
         crew.group.updateMatrixWorld(true);
@@ -2619,8 +2621,8 @@ if (GAS_MODE !== 'classic') {
       const n = 60 * 60;
       for (let i = 0; i < n; i++) {
         crew.update(1 / 60);
-        knee += p.meshes[5].rotation.x / n;
-        waist += p.meshes[0].parent.rotation.x / n;
+        knee += p.joints.shinL.rotation.x / n;
+        waist += p.joints.chest.rotation.x / n;
       }
       return { knee, waist };
     };
@@ -9508,10 +9510,15 @@ function rideToPickup() {
   // hidden on every figure, geometry/person.js) stands a bobble well over an ordinary head.
   figure.group.updateMatrixWorld(true);
   const headBox = new THREE.Box3();
+  // Vertex by vertex and through the bones: the figure is one skinned mesh, whose own geometry is
+  // authored joint by joint about the origin.
+  const at = new THREE.Vector3();
   figure.group.traverseVisible((m) => {
     if (!m.isMesh) return;
-    m.geometry.computeBoundingBox();
-    headBox.union(m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld));
+    m.skeleton?.update();
+    for (let i = 0; i < m.geometry.attributes.position.count; i++) {
+      headBox.expandByPoint(m.getVertexPosition(i, at).applyMatrix4(m.matrixWorld));
+    }
   });
   const head = headBox.max.y;
   const tip = CURSE_LIFT * SCREEN_PER_WORLD_Y - TAIL_DROP;
@@ -20626,19 +20633,11 @@ let chopperOrder; // likewise
     {
       const kitted = runEvent();
       const robber = kitted.boarded[0];
-      // Walked rather than read off `group.children`, because two of the four pieces are not
-      // there: the sack hangs off the left *arm*, so that it swings with it. A helper that only
-      // looked one level down would score the kit as two pieces and pass while the bag stayed on
-      // the next rider's hand.
-      // Only the robber's own pieces are counted: every figure also carries Santa's kit, hidden
-      // (geometry/person.js), which has nothing to do with this event.
-      const hidden = (slot) => {
-        let n = 0;
-        slot.passenger.standing.group.traverse((m) => { if (m.userData.kit === 'robber' && m.visible === false) n += 1; });
-        return n;
-      };
+      // Who the figure is, rather than which pieces it has on: a robber is a look of their own
+      // (geometry/people.js), so the mask, the stripes and the sack come and go together.
+      const masked = (slot) => slot.passenger.standing.look === ROBBER;
       check('the robber comes out of the bank in a mask',
-        robber && hidden(robber.slot) === 0, 'every piece of the kit is visible');
+        Boolean(robber) && masked(robber.slot));
 
       // Hand the slot on to an ordinary rider and the kit has to go with the robber. `spawnFare`
       // is the one place a slot changes hands, and the one place `rest()` cannot help — it
@@ -20651,8 +20650,7 @@ let chopperOrder; // likewise
       }
       const reused = kitted.fares.state.fares.find((x) => x.slot === slot);
       check('...and the next rider on that slot is not wearing it',
-        Boolean(reused) && hidden(slot) === 5,
-        reused ? `${hidden(slot)} of 5 pieces hidden` : 'slot never came back round');
+        Boolean(reused) && !masked(slot), reused ? '' : 'slot never came back round');
     }
 
     // --- They come after you ---------------------------------------------------
@@ -25202,7 +25200,7 @@ let chopperOrder; // likewise
         if (type === 'wave' || type === 'shift-over') { end = type; last = fare; }
       }
     }
-    return { end, aboard, lost: last?.lost ?? null, empty: !rFares.carrying(), money: rFares.state.money, s: rw.state, over: rFares.state.gameOver };
+    return { end, aboard, lost: last?.lost ?? null, empty: !rFares.carrying(), near: rFares.state.nearMiss, money: rFares.state.money, s: rw.state, over: rFares.state.gameOver };
   };
   const over = ended(false);
   const short = ended(true);
@@ -25211,8 +25209,31 @@ let chopperOrder; // likewise
       && over.s.wave === 2 && over.s.cleared === 0 && over.s.last === 1,
     `${over.end}, $${over.money}, shift ${over.s.wave}`);
   check('timed shifts: and one who would have made the quota does not save the shift',
-    short.end === 'shift-over' && short.aboard && short.empty && short.money === 0 && short.over && short.s.wave === 1,
+    short.end === 'shift-over' && short.aboard && short.empty === (short.near === null) && short.money === 0 && short.over && short.s.wave === 1,
     `${short.end}, $${short.money}, shift ${short.s.wave}`);
+
+  // Just short (game/nearmiss.js): only for the drop-off that would have made it, and close; the taxi's
+  // roll stops outside the drop's reach from any speed and gap, and one at cruise (14 u/s) has stopped by
+  // the time the iris starts. A boosting one with room ahead is still rolling then, short of the ring.
+  let into = 0;
+  let still = 0;
+  for (const v0 of [2, 8, 14, 31]) {
+    for (const room of [0.2, 2, 8, NEAR_GAP]) {
+      let v = v0;
+      let left = room;
+      for (let ms = 0; ms < NEAR_BEATS.hold; ms += 1000 / 60) {
+        const roll = rollShort(v, left, nearMissScale(ms) / 60);
+        v = roll.v;
+        left -= roll.step;
+      }
+      if (left <= 0) into += 1;
+      if (v > 0 && v0 <= 14) still += 1;
+    }
+  }
+  check('timed shifts: just short is one drop-off away and in sight, and the taxi never rolls into its reach',
+    feetShort({ need: 3, got: 2, seats: 1, gap: 8 }) === 32 && feetShort({ need: 3, got: 1, seats: 1, gap: 8 }) === null
+      && feetShort({ need: 3, got: 1, seats: 2, gap: 0.05 }) === 1 && feetShort({ need: 3, got: 2, seats: 1, gap: NEAR_GAP + 1 }) === null
+      && into === 0 && still === 0, `${into} reached it, ${still} still rolling`);
 
   const black = BEATS.down + BEATS.title + BEATS.count;
   check('timed shifts: a cleared shift stops on black with its count finished, and the street comes back',
@@ -25340,22 +25361,26 @@ let chopperOrder; // likewise
   let busy = false;
   const bFares = createFareSystem(makeRng(seed + 797), bScene, {
     race: () => true, waves: () => bw, bankOpen: () => bw.breakLeft(bFares.state.elapsed) > 0, breakBank: () => bw.breakLeft(bFares.state.elapsed) > 0, errand: () => busy,
+    // A courier's package waiting on the bank's own corner, which nobody picks up.
+    reserved: () => [at],
   });
-  const at = { i: bTraffic.taxi.i > 2 ? 0 : 4, j: bTraffic.taxi.j > 2 ? 0 : 5 };
-  bFares.setBankStop({ x: lineX(at.i) + 8, z: lineZ(at.j) + 8, away: { x: 1, z: 0 }, junction: at, tight: true });
+  // The junction the taxi is headed for, with the steps clear of it.
+  const at = { i: bTraffic.taxi.i, j: bTraffic.taxi.j };
+  bFares.setBankStop({ x: bTraffic.taxi.x + 30, z: bTraffic.taxi.z + 30, away: { x: 1, z: 0 }, junction: at, tight: true });
   bFares.state.delivered = 2;
   bw.state.wave = 2;
   bw.state.shiftLeft = 120;
   bw.state.holdUntil = BREAK_SECONDS;
   const step = (secs) => { for (let k = 0; k < secs * 60; k++) { bTraffic.update(1 / 60); bFares.update(1 / 60, bTraffic.taxi); } };
-  step(5);
+  step(1 / 60);
   const offered = bFares.state.fares.map((f) => Boolean(f.bank)).join();
+  step(5 - 1 / 60);
   busy = true;
   step(30);
   const held = bw.breakLeft(bFares.state.elapsed);
   busy = false;
   step(BREAK_SECONDS);
-  check('break events: the bank rider comes off duty, alone, and leaves as the shift starts',
+  check('break events: the bank rider comes the moment the break starts, whatever package waits there and wherever the taxi is headed, alone, and leaves as the shift starts',
     offered === 'true' && Math.abs(held - (BREAK_SECONDS - 5)) < 0.1
     && bFares.state.fares.length > 0 && !bFares.state.fares.some((f) => f.bank),
     `off duty [${offered}], ${held.toFixed(1)}s left after a 30s errand, then ${bFares.state.fares.length} ordinary riders`);
@@ -26608,14 +26633,23 @@ for (const viewName of ['side', 'quarter']) {
     debug.staticShadow.camera.layers.mask === (1 << STATIC_SHADOW_LAYER));
   check('split shadow: the static map is not redrawn every frame', debug.staticShadow.autoUpdate === false);
   {
-    // Jointed figures: one proxy draw in the movers' pass, the pieces everywhere else.
+    // A figure in pieces (`?people=classic`'s nine): one proxy draw in the movers' pass, the pieces
+    // everywhere else. Nine boxes stand in for it; the default figure is one mesh and needs no proxy.
+    const { addShadowProxy, SHADOW_PROXY_LAYER, beginProxyPass, endProxyPass } = await import('../src/game/shadowproxy.js');
     const { createPerson } = await import('../src/geometry/person.js');
-    const { SHADOW_PROXY_LAYER, beginProxyPass, endProxyPass } = await import('../src/game/shadowproxy.js');
-    const fig = createPerson({ pickable: null });
-    let proxy = null;
-    fig.group.traverse((o) => { if (o.isSkinnedMesh && o.name === 'person-shadow') proxy = o; });
+    const drawn = [];
+    createPerson({ pickable: null }).group.traverseVisible((o) => { if (o.isMesh) drawn.push(o); });
+    check('a person is one draw', drawn.length === 1, `${drawn.length}`);
+    const fig = { group: new THREE.Group() };
+    fig.meshes = Array.from({ length: 9 }, () => {
+      const piece = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial());
+      piece.castShadow = true;
+      fig.group.add(piece);
+      return piece;
+    });
+    const proxy = addShadowProxy(fig.meshes, fig.group, 'person-shadow');
     const torso = fig.meshes[0];
-    check('shadow proxy: a person carries one, on a layer only the movers\' map draws',
+    check('shadow proxy: a figure in pieces carries one, on a layer only the movers\' map draws',
       proxy && proxy.layers.mask === (1 << SHADOW_PROXY_LAYER) && !proxy.castShadow);
     check('shadow proxy: it holds the same nine pieces', proxy?.skeleton.bones.length === 9 && proxy.skeleton.bones[0] === torso);
     sc.add(fig.group);

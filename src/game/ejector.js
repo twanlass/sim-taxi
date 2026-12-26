@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { SEAT, TRAIL, blastGeometry, tongueGeometry, trailGeometry } from '../geometry/ejectorseat.js';
-import { PERSON_HIP } from '../geometry/person.js';
+import { PERSON_HIP, PEOPLE_CLASSIC } from '../geometry/person.js';
 import { unlitMaterial } from '../util/geo.js';
 import { color } from '../palette.js';
 import { createCarForces, createSpring } from './partsprings.js';
@@ -185,7 +185,8 @@ export function createEjector({ taxi, group, frame = group, fitted = () => false
       const bounce = person.run(rider.t * 24);
       rider.at.set(from.x + dx / d * go, from.y, from.z + dz / d * go);
       rider.yaw = Math.atan2(dx, dz);
-      person.group.rotation.set(-0.22, rider.yaw, 0, 'YXZ');
+      // The old figure leaned back into its run; the block people carry their own lean.
+      person.group.rotation.set(PEOPLE_CLASSIC ? -0.22 : 0, rider.yaw, 0, 'YXZ');
       q.copy(person.group.quaternion);
       person.group.rotation.order = 'XYZ';
       putFigure(person, rider.home, at.copy(rider.at).setY(from.y + bounce), q);

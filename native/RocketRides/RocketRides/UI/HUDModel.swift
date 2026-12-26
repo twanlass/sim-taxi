@@ -72,6 +72,15 @@ final class HUDModel: ObservableObject {
     @Published var strikesShown = false
     /// Nil unless `wavesOn() && runBegun` (`body.waves-on`).
     @Published var shiftBar: ShiftBarState? = nil
+    /// The robbery getaway's heat (heatmeter.js), in the shift bar's place from the alarm until the
+    /// police are lost. Nil otherwise.
+    struct HeatState: Equatable {
+        /// 0...1, in the web's half percents.
+        var fill = 1.0
+        /// A cop can see the taxi, so it is not falling.
+        var seen = true
+    }
+    @Published var heat: HeatState? = nil
     /// `fares.state.strikes` (`showStrikes`, L5948). Drawn only with the shift bar (Arcade waves).
     @Published var strikes = 0
     static let MAX_STRIKES = 3
@@ -324,8 +333,13 @@ final class HUDModel: ObservableObject {
     let irisLive = IrisLive()
     /// The end of a shift, black over everything (UI/ShiftDoneView.swift), live the same way.
     let shiftDoneLive = ShiftDoneLive()
+    /// The start of one (UI/ShiftStartView.swift), and whether its big bar is standing in for the HUD's.
+    let shiftStartLive = ShiftStartLive()
+    @Published var shiftBarAway = false
     /// The off-duty Shop button is up.
     @Published var shopUp = false
+    /// "So close!": the feet a missed shift was short by (UI/NearMissView.swift).
+    @Published var nearMissFeet: Int? = nil
     /// The iris is shut: the screen is black, so the city need not be drawn (App.swift skips the
     /// renderer). Not published; nothing on screen reads it.
     var irisShut: Bool {

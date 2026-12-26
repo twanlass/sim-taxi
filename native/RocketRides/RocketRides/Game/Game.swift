@@ -76,9 +76,19 @@ final class Game {
     /// (one a break), and what the run had earned when the last shift ended.
     let shiftDone = ShiftDone()
     var shopUp = false
+    /// The start of one (Game/ShiftStart.swift), and when it may come up, on the flow's clock.
+    let shiftStart = ShiftStart()
+    var shiftStartDue: Double? = nil
+    /// Has this player ever finished a ride? A saved score says so for anyone who played before the flag.
+    lazy var rideFlag = SeenFlag(key: "simTaxi.firstRideDone")
+    lazy var scoredBefore = [HighScores.KEY, HighScores.SHIFT_TABLE].contains { HighScores.loadScores(Progress.pageStore, $0).contains { $0.fares > 0 } }
     var shopDue = false
     var shopVisited = 0
     var shiftEarnedFrom = 0.0
+    /// A shift missed by a few feet, while its ending plays (Game/NearMiss.swift).
+    var nearMiss: NearMissShot?
+    /// This step's wall time, before the slow motion.
+    private var wallStep = 0.0
     /// wipe.js `covering()`, from the UI: the fare loop holds while a cut is black.
     var wipeCovering: () -> Bool = { false }
     /// Every command the flow queued, after the game has done its part of it (UI/GameBridge.swift).
@@ -946,7 +956,7 @@ final class Game {
         h.irisWanted = { [unowned self] in !Game.reducedMotion() && (self.crash?.irisWanted ?? false) }
         h.irisDone = { [unowned self] in self.crash?.iris.done() ?? true }
         h.irisActive = { [unowned self] in self.crash?.iris.active() ?? false }
-        h.irisStart = { [unowned self] in self.crash?.irisStart() }
+        h.irisStart = { [unowned self] in self.nearMissIris(); self.crash?.irisStart() }
         h.modeChosen = { [unowned self] in self.fitSavedParts() }
         h.offDutyLabel = { [unowned self] in self.offDuty?.label() }
         h.irisTick = { [unowned self] in self.crash?.irisTick() }
@@ -960,6 +970,7 @@ final class Game {
                        gameCenter: Game.gameCenter,
                        moves: newMove == nil ? [] : MoveKeys.cards(makeClip: makeMoveClip), newMove: newMove, hooks: h, skipTitle: skipTitle)
         flow?.ownShiftScreen = ShiftDone.on
+        flow?.ownShiftStart = ShiftStart.on
         // The web reloads into a Snow Day (or out of one); the app rebuilds the weather instead.
         if let w = weather, let f = flow, w.snowDay != f.snowDay, UserDefaults.standard.object(forKey: "snow") == nil {
             makeWeather(snowDay: f.snowDay)
@@ -1042,6 +1053,8 @@ final class Game {
                 crash?.ended(ending)
             case .startReplay:
                 crash?.startReplay()
+            case .shiftStart:
+                cueShiftStart()
             case .clearRoute:
                 taxi.route = []; taxi.pendingTarget = nil
             case .releaseControls:
@@ -1063,7 +1076,7 @@ final class Game {
                 case .comboReset: combo.reset(); parts?.reset()
                 case .holdFareClocks: holdFareClocks()
                 case .taxiRebaseline: shell?.rebaseline()
-                case .runVarsZero: shell?.resetRun(); mapCamera.reset(); resetShiftDone()
+                case .runVarsZero: shell?.resetRun(); mapCamera.reset(); resetShiftDone(); resetShiftStart(); nearMiss = nil
                 case .stageOpening: stageOpening()
                 case .cutToDoor: opening?.cutToDoor()
                 case .offAir: titleCam.backToTitle()         // L8941: `titleFramed = false; storyCam = null`
@@ -1142,8 +1155,9 @@ final class Game {
         // The web's timers run on the wall clock (`performance.now()`): these on the steps of it.
         timers.advance(by: wallDt * 1000)
         shiftDone.step(wallDt * 1000)
+        shiftStart.step(wallDt * 1000)
         // A wreck on the way down to black is the run's end, and that has its own screen.
-        if traffic.taxi.crashed || fares?.state.gameOver ?? false { shiftDone.reset() }
+        if traffic.taxi.crashed || fares?.state.gameOver ?? false { shiftDone.reset(); shiftStart.reset() }
         if story?.frozen(wallDt) == true {                   // story: the robber's line, the bank job's cut, the racer's question (L9185-9214)
             onSound?(.still)
             return
@@ -1153,11 +1167,17 @@ final class Game {
         if newMove?.isOpen() == true { onCardFrame?(wallDt); return }
         if let flow { perform(flow.frame()) }                // L9245, before the tick
         if let crash, crash.replayFrame(wallDt) { return }
-        // A finished shift, once it is black: nothing steps. The radio plays on; the engine does not.
-        let slow = shiftDone.scale()
+        // A finished or starting shift, once it is black: nothing steps. The radio plays on; the engine does not.
+        let slow = shiftDone.scale() * shiftStart.scale()
         if slow == 0 { onSound?(.still); return }
         updateShop()
-        tick((crash?.dilate(wallDt) ?? wallDt) * slow)
+        beginFirstShift()
+        updateShiftStart()
+        wallStep = wallDt
+        let near = nearMiss.map { nearMissScale(timers.now - $0.since) } ?? 1
+        let dt = (crash?.dilate(wallDt) ?? wallDt) * slow * near
+        updateNearMiss(dt)
+        tick(dt)
     }
 
     /// A tap while the crash replay plays skips it (main.js `skipReplay`). Answers whether it took it.
@@ -1312,6 +1332,7 @@ final class Game {
                 traffic.setTaxiOccupied(true)
                 errands?.fareBoarded()                       // L9975: a trip to a lot, laid again from here
             case "delivered":
+                if !rideFlag.get() { rideFlag.set() }
                 taxi.route = []; taxi.pendingTarget = nil
                 traffic.setTaxiOccupied(false)
             case "checkpoint":
@@ -1332,7 +1353,9 @@ final class Game {
             }
             shell?.fareEvent(e)                              // L10089-10107: a walkout breaks the combo
             onFareEvent?(e)
+            let rolling = taxi.v                             // the ending stops the taxi
             if let fe = Game.flowEvent(e) { perform(flow.fareEvent(fe)) }
+            if e.type == "shift-over", let near = fares.state.nearMiss { beginNearMiss(near, v: rolling) }
             print("[fares] t=\(Int(fares.state.elapsed * 60)) \(e.type) slot \(e.fare?.slot.index ?? -1) $\(Int(fares.state.money)) delivered \(fares.state.delivered) strikes \(fares.state.strikes)")
         }
         errands?.afterFares(dt)                              // L10148: the courier
@@ -1591,7 +1614,8 @@ final class Game {
     }
     private static let GUIDE_SETTLE = 0.35
     private func steerGuide(_ dt: Double) -> RideGuide? {
-        guard let riding = fares?.carrying() else { rideGuide = nil; return nil }
+        // A robber still hot has no drop-off to guide to (`FareSystem.reveal`).
+        guard let riding = fares?.carrying(), !riding.hot else { rideGuide = nil; return nil }
         let taxi = traffic.taxi
         if rideGuide == nil || rideGuide!.rider !== riding || rideGuide!.target != riding.target || rideGuide!.target.onto != riding.target.onto {
             let origin = planOrigin(taxi)
@@ -1657,7 +1681,8 @@ final class Game {
                 return true
             }
             if let crash, let spot = endSpot {                 // L9804: the ending, closing with the iris
-                camera.focusOn(spot.x, spot.z, crash.endZoom * crash.iris.zoom(), dt, aspect, crash.iris.active() ? 4.5 : 2.4)
+                camera.focusOn(spot.x, spot.z, crash.endZoom * crash.iris.zoom(),
+                                 self.nearMiss == nil ? dt : self.wallStep, aspect, crash.iris.active() ? 4.5 : 2.4)
                 return true
             }
             return story?.frameCamera(dt) == true             // story: the bust's pull-in, the race's shots

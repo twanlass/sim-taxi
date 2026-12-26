@@ -8,7 +8,9 @@ import { createPassengerPin, createDestinationPin, PASSENGER_HIT } from '../geom
 import { RIGHT, VIEW_UP } from './camera.js';
 import { createPerson } from '../geometry/person.js';
 import { inkAs } from './inkclass.js';
+import { OBJECT_HEADS, createLookDeck } from '../geometry/people.js';
 import { EJECT_REACH } from './ejector.js';
+import { feetShort, nearMissOn } from './nearmiss.js';
 import { taxiSideToward, taxiDoorPoint } from '../geometry/taxi.js';
 import { createCurseBubble } from '../geometry/cursebubble.js';
 import { createFareMarker } from './faremarker.js';
@@ -252,6 +254,16 @@ const LUGGAGE_SHARE = 0.4;
 const LUGGAGE_ON = typeof location !== 'undefined'
   ? new URLSearchParams(location.search).get('luggage') !== 'classic'
   : globalThis.process?.env?.LUGGAGE !== 'classic';
+
+// Riders are dealt from a deck of strangers (geometry/people.js), two of the fifty with a cactus or a
+// traffic light for a head.
+const LOOKS = 50;
+/** Seconds each slot's hail is behind the one before it. */
+const WAVE_STAGGER = 1.37;
+// The share of the clock left when a rider starts to lose their temper; at nothing they are stamping.
+// A quarter, which is where the marker's own ring has gone red: any earlier and a board of riders with
+// half their time in hand looks angry with you.
+const TEMPER_FROM = 0.25;
 
 // --- The bank rider ---------------------------------------------------------------
 //
@@ -1065,6 +1077,8 @@ export function createFareSystem(rng, scene, {
   luggageRng = makeRng(58),
   // Who is a special rider (game/specialriders.js) — main.js hands in one off the run seed.
   specialRng = makeRng(59),
+  // Who each rider is (geometry/people.js) — main.js hands in one off the run seed.
+  looksRng = makeRng(60),
   // A kind to force on every eligible spawn, for the tools (undefined: the URL's `?special=`).
   forceSpecial = undefined,
 } = {}) {
@@ -1103,6 +1117,9 @@ export function createFareSystem(rng, scene, {
     // Set by the timeout below and read once by main.js — null until then, and on a wreck or a bust
     // for good.
     failSpot: null,
+    // A shift missed by a rider who was nearly there: how far short, and where they were going
+    // (game/nearmiss.js). Null for every other ending.
+    nearMiss: null,
     // Holds every fare's countdown where it stands — the opening tutorial sets it while it is
     // talking (see game/tutorial.js). Only the *clock* stops: fares still spawn, riders still
     // wave, diamonds still bob, and the city behind the bubble carries on. A player being told how
@@ -1125,6 +1142,7 @@ export function createFareSystem(rng, scene, {
   const specials = createSpecialRiders({
     rng: specialRng, ...(forceSpecial === undefined ? {} : { forced: forceSpecial }),
   });
+  const looks = createLookDeck(looksRng, LOOKS);
   const partyOf = (slot) => (slot.party ??= createParty(slot.passenger.postGroup));
   // The signs of a kerb corner's offset from its junction — which way its two kerbs run.
   const cornerSigns = (i, j) => {
@@ -1526,8 +1544,13 @@ export function createFareSystem(rng, scene, {
     // ...and not on a junction another fare, the courier or the taxi's next turn has spoken for.
     // `freeCorner`'s sightline and river tests are about the kerb corner, which is not where this
     // rider stands — the bank's front faces the camera by construction (city/bank.js).
-    if (spokenFor(taxiCar).some((a) => a.i === junction.i && a.j === junction.j)) return false;
-    if (reserved().some((a) => (a.i === junction.i && a.j === junction.j) || onSameBlock(junction, a))) return false;
+    // In a break either could cost them all of it (a package waits until it is fetched, a taxi may be
+    // parked there), so only a taxi level with the steps holds them back: it would have a robber in
+    // the seat it never drove up to.
+    if (breakBank()) {
+      if (atBankSteps(taxiCar)) return false;
+    } else if (spokenFor(taxiCar).some((a) => a.i === junction.i && a.j === junction.j)) return false;
+    if (!breakBank() && reserved().some((a) => (a.i === junction.i && a.j === junction.j) || onSameBlock(junction, a))) return false;
     // ...and not onto a building a rider is already waiting at (see `freeCorner`).
     const bank = blockAt(bankStop.x, bankStop.z);
     if (state.fares.some((f) => f.stage === 'waiting' && sameBlock(riderBlock(f), bank))) return false;
@@ -1800,6 +1823,10 @@ export function createFareSystem(rng, scene, {
     // the one piece of pooled figure state `rest()` deliberately does not clear (see `setRobber`
     // in geometry/person.js), so a spawn is the only place they can come off.
     slot.passenger.standing?.setRobber?.(false);
+    // A new person every time. The thrill seeker and the celebrity are always the same two heads, so
+    // the figure says who they are from as far off as the glyph over it does.
+    const look = looks.next();
+    slot.passenger.standing?.setLook?.({ thrill: OBJECT_HEADS.toaster, celeb: OBJECT_HEADS.tv }[special] ?? look);
     slot.passenger.standing?.setSanta?.(santa);
     if (santa) santaSeen = true;
     // Rolled for every rider so the stream advances the same however the special cases fall.
@@ -1825,7 +1852,7 @@ export function createFareSystem(rng, scene, {
     // The group's friends stand beside the leader; on any other rider a slot's friends stay hidden.
     if (fare.party > 1) {
       const { sx, sz } = cornerSigns(spot.i, spot.j);
-      partyOf(slot).show(fare.party - 1, sx, sz);
+      partyOf(slot).show(fare.party - 1, sx, sz, looks.next);
     } else slot.party?.hide();
 
     return fare;
@@ -2737,7 +2764,10 @@ export function createFareSystem(rng, scene, {
           // `wave` sets the arms and leaves the chest and shins where the last dance step had them.
           if (passenger.dancing) passenger.standing.rest();
           passenger.dancing = false;
-          passenger.standing.wave(state.elapsed);
+          // Out of step with one another, and out of patience as the clock runs down. Everybody hops
+          // every few seconds, and a board of riders hopping on the same frame is a chorus line.
+          const left = fare.timeLeft / fare.limit;
+          passenger.standing.wave(state.elapsed + fare.slot.index * WAVE_STAGGER, fare.vip ? 0 : 1 - left / TEMPER_FROM);
         }
         // ...and swell them if the player has just picked them (see `markDirected`).
         //
@@ -3069,14 +3099,19 @@ export function createFareSystem(rng, scene, {
       // rider aboard goes too, unpaid and uncounted (Tyler, 2026-12-26: "you should lose any rider on
       // board when the shift ends"): the taxi comes out of the fade to black empty.
       for (const fare of [...state.fares]) { if (fare.stage === 'waiting') clear(fare); }
-      if (aboard) clear(aboard);
+      // Just short of the quota with the drop-off in sight, their ring stays for the shot to be about.
+      const gap = aboard && outcome === 'missed' && nearMissOn() ? distanceToTarget(aboard, taxiCar) - ARRIVE_RADIUS : Infinity;
+      const feet = aboard && !aboard.veiled && !aboard.hot   // neither has a ring to be short of
+        ? feetShort({ need: timedWave.quota(), got: timedWave.state.cleared, seats: aboard.party ?? 1, gap }) : null;
+      if (feet !== null) state.nearMiss = { feet, target: aboard.target, reach: ARRIVE_RADIUS };
+      else if (aboard) clear(aboard);
       if (outcome === 'cleared') emit('wave', { wave: timedWave.state.wave, lost: aboard });
       else {
         const need = timedWave.quota();
         const got = timedWave.state.cleared;
         state.gameOver = true;
         state.failTitle = 'Shift Missed!';
-        state.failReason = `${got} of the ${need} ${need === 1 ? 'rider' : 'riders'} shift ${timedWave.state.wave} needed.`;
+        state.failReason = `${got} of the ${need} ${need === 1 ? 'rider' : 'riders'} shift ${timedWave.state.wave} needed.${feet === null ? '' : ` The last was ${feet} ft away.`}`;
         emit('shift-over', null);
       }
     }
