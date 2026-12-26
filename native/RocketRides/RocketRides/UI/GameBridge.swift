@@ -432,7 +432,8 @@ extension GameUI {
                 let m = f.slot.marker
                 if let layout = model.layout, m.groupVisible {
                     let e = FarePointers.edgePie(pie: pies[n], disc: disc, pxPerUnit: pxPerUnit,
-                                                 w: Double(size.width), h: Double(size.height), safe: layout.safe, parked: parked[n])
+                                                 w: Double(size.width), h: Double(size.height), safe: layout.safe, parked: parked[n],
+                                                 size: FarePointers.edgeSizeFor(abs(k.x - taxi.x) + abs(k.z - taxi.z)))
                     // Screen points to world: right along the camera's x, down against its y, and the
                     // lift toward the eye, which moves nothing on screen under the ortho camera.
                     m.setShift(cam.right * (e.dx / pxPerUnit) - cam.up * (e.dy / pxPerUnit) + cam.back * e.lift, scale: e.scale)

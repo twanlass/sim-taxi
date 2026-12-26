@@ -359,7 +359,12 @@ Now: [Extra fares and prioritisation](gameplay.md#extra-fares-and-prioritisation
 
 Now: [The board steps back while the seat is full](gameplay.md#the-board-steps-back-while-the-seat-is-full).
 
-**The crystal keeps its size and its hue; the glow and the bounce are what go.** It was shrunk to half for a
+**The disc used to stay, darkened** (until 2026-12-26): 0.42× on the rim and fill, half opacity on the
+fill, and no sweep. The argument was that the disc survives a rider standing behind a tower, and its
+colour is that rider's clock. In play the ring still read as a rider you could pick up, so it goes away
+and the pie, at 75%, carries the clock alone.
+
+**The crystal kept its size and its hue; the glow and the bounce were what went.** It was shrunk to half for a
 first cut and that came back wrong: it read as a *different, smaller kind of marker* rather than as
 the same one turned down, and it took the hue — which is the clock — down with it in screen area.
 The glow is the right thing to spend instead, because the bloom's spill is an order of magnitude

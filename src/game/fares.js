@@ -2820,8 +2820,8 @@ export function createFareSystem(rng, scene, {
       // the disc the taxi is driving at are never a level apart.
       if (fare.stage === 'riding') paintDropoff(fare, level);
       // One seat: a rider on the kerb cannot be taken while someone is in the car, so their mark
-      // steps back for as long as that holds — a half-size crystal over a darkened disc with no
-      // sweep (game/faremarker.js). Reconciled every frame rather than latched at the pickup,
+      // steps back for as long as that holds — a 75% crystal with no glow and no disc
+      // (game/faremarker.js). Reconciled every frame rather than latched at the pickup,
       // because the seat empties through four different exits (a drop-off, a crash, a VIP expiring,
       // the run ending) and only one of them is a place a latch could be released.
       //

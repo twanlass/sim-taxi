@@ -5005,24 +5005,18 @@ beam of the same hue as the rim beneath it read as brighter rather than merely t
 Because the patch changes what the material draws without changing its constructor parameters, it
 carries its own `customProgramCacheKey` — see the trap in [CLAUDE.md](../CLAUDE.md) about
 `onBeforeCompile` and three's program cache. `setColor` paints it the same colour as the rim and
-fill; `tools/probe.mjs` reads all three back together and expects one hex, repeated three times —
-except on a **backgrounded** disc, below, where only the rim and fill carry the dim.
+fill; `tools/probe.mjs` reads all three back together and expects one hex, repeated three times.
 
 The beam has to be told to spin: `ring.update(elapsed)` is called from `game/faremarker.js`'s own
 per-frame `update` while the rider's disc is visible, and from `game/fares.js`'s fare loop while a
 fare is `riding`, for the drop-off's. Neither ring ticks while hidden.
 
-**`setDim(0..1)` steps a disc back behind the fare in the car.** A waiting rider cannot be picked up
-while the seat is full, so their mark turns down for as long as that holds — see
-[gameplay.md](gameplay.md#the-board-steps-back-while-the-seat-is-full) for why the disc *darkens*
-rather than disappearing. Mechanically it is a colour scale (0.42× on the rim and fill) plus half
-again off the fill's opacity, with the sweep fading on `opacity` and then dropping out of the draw
-entirely. Scaling the colour rather than fading the material is what keeps it cheap: two of the three
-layers are opaque `unlitMaterial`s whose colour *is* their light, and turning them transparent to dim
-them would move them into three's transparent queue for a look change. The dim and the clock write
-the same channel, so both go through one `paint()` — otherwise a level change would repaint a
-backgrounded disc at full brightness four times a fare. The caller (`game/faremarker.js`) owns the
-easing; this only ever applies the number it is handed.
+**`setAway(0..1)` puts a disc away behind the fare in the car.** A waiting rider cannot be picked up
+while the seat is full, so their disc goes for as long as that holds, see
+[gameplay.md](gameplay.md#the-board-steps-back-while-the-seat-is-full). It is a size multiplied onto
+the arrival and exit, down the exit's own curve, and the rim, fill and sweep leave the draw list once
+it reaches 1. It is a state rather than a `vanish()`, so it can reverse halfway and `group.visible`
+still means "this disc has a rider". The caller (`game/faremarker.js`) owns the easing.
 
 **`pulse()` swells a disc once and settles**, borrowing the select pop's own envelope at
 `PULSE_SCALE = 0.16` — about +4px of radius on a 27px disc, half the crystal's 0.34 because the two
@@ -5410,6 +5404,14 @@ Two riders off in nearly the same direction would clamp to the same spot, so the
 spread along the band (`spreadAlongBand`): any run closer than 48px round the band's perimeter is
 laid out at exactly 48px about its own middle. It is continuous, so a pair eases apart rather than
 jumping, and two pies crossing swap through a point where neither moves (Tyler, 2026-12-24).
+
+**The farther the rider, the smaller the edge mark** (`edgeSizeFor`, Tyler, 2026-12-26). The pie and its
+arrow are full size, 32px, within 40 units of the taxi and shrink linearly to 60% at 140, so the
+biggest one on the frame is the nearest rider. Distance is |dx| + |dz|, the streets' own measure,
+and it is absolute rather than a ranking, so two riders about as far off look about the same. The
+arrow's hit pad keeps its size. It never appears beside the 75% pie of
+[a rider you can't take yet](gameplay.md#the-board-steps-back-while-the-seat-is-full): with the seat
+full no rider has an edge mark at all. `?edgesize=classic` draws them all at full size.
 
 **Two kinds, two shapes, and they are exclusive.** The drop-off is an arrow; a waiting rider is a
 **pin** (`PIN_SVG`, `.is-pin`, 40px): a round head with a nub aimed at their corner, and in the head a

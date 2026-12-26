@@ -39,16 +39,14 @@ struct RingNodes {
         group.visible = ring.visible
         group.position = f3(ring.position)
         group.setScale(ring.scale)
-        // LOOK: rim and fill are the base colour times `colorScale` (the step back behind the fare
-        // in the car); the sweep and the dot stay at full strength. A checkpoint is white.
+        // LOOK: every layer wears the base colour. A checkpoint is white.
         let base = ring.isWaypoint() ? "#FFFFFF" : ring.color
-        rim?.tint = tint(base, from: baked, scale: ring.colorScale)
-        fill?.tint = tint(base, from: baked, scale: ring.colorScale)
+        rim?.tint = tint(base, from: baked)
+        fill?.tint = tint(base, from: baked)
         sweep?.tint = tint(base, from: baked)
         dot?.tint = tint(base, from: baked)
-        fill?.opacity = Float(ring.fillOpacity / ROUTE_OPACITY)     // LOOK: baked at ROUTE_OPACITY
-        sweep?.opacity = Float(ring.sweepOpacity)
-        sweep?.visible = ring.sweepVisible
+        // Put away while the seat is full: no layer draws.
+        for n in [rim, fill, sweep] { n?.visible = ring.layersVisible }
         // The beam's `uHead` and `uTail` (radians): the renderer's ring-sweep shader (DrawU flag
         // 134217728, `Renderer.SWEEP`) fades each fragment by how far it trails the head.
         sweep?.shade = 134217728
