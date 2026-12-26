@@ -13,6 +13,8 @@ import { createGpuCapture } from './game/gpucapture.js';
 import { createGpuSharpen } from './game/gpusharpen.js';
 import { createGpuFrame, STRENGTH as GPU_AO_STRENGTH } from './game/gpuframe.js';
 import { createGpuCrt } from './game/gpucrt.js';
+import { INK_LOOKS } from './game/gpuink.js';
+import { createInkSwitch } from './game/inkswitch.js';
 import { enableGlow } from './game/gpubloom.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 // First, before anything builds a material: it patches three's fog chunk for every program.
@@ -547,7 +549,12 @@ const gpuCapture = GPU ? createGpuCapture(renderer, { samples: budget.msaa ? 4 :
 const gpuCrt = gpuCrtOn ? createGpuCrt(renderer, { still: Boolean(shot) }) : null;
 const sharpenAmount = getSharpen();
 const sharpenOn = sharpenAmount > 0 && budget.pixelRatioCap < 2;
-let gpuFrame = gpuAo ? createGpuFrame(renderer, { crt: gpuCrt, sharpen: sharpenOn ? sharpenAmount : 0 }) : null;
+// The ink preview (game/gpuink.js), with its switch on the right edge. It lives in the frame's last pass, so it
+// needs that pass; `?ink=classic` builds neither.
+const inkParam = new URLSearchParams(window.location.search).get('ink');
+const inkOn = gpuAo && inkParam !== 'classic';
+let gpuFrame = gpuAo ? createGpuFrame(renderer, { crt: gpuCrt, sharpen: sharpenOn ? sharpenAmount : 0, ink: inkOn }) : null;
+const inkSwitch = inkOn ? createInkSwitch({ pinned: inkParam, hidden: Boolean(shot) }) : null;
 // The render scale's sharpen: inside the occlusion's last pass where there is one (above), its own
 // pass where the frame goes straight to the canvas. Decided at launch; a Quality change to Ultra
 // mid-run leaves it on, which costs four taps a pixel and sharpens nothing much.
@@ -846,6 +853,7 @@ function renderFrame(cam = camera) {
     if (gpuFrame) {
       gpuCapture?.begin();   // sizes the capture target; the frame takes the renderer from here
       gpuFrame.begin();
+      if (inkSwitch) gpuFrame.setInk(INK_LOOKS[inkSwitch.look(cam === camera ? 'city' : 'garage')] ?? null);
       renderPath.render(scene, cam, { rain, rainLightsOn, diag });
       // Drops on the glass: while it is wet the frame ends in the lens's own target and the lens
       // puts it on the destination (`lensSource` in game/rain.js). Only on this path; without the
@@ -12500,6 +12508,8 @@ if (!shot && wantsDebugPanel) {
 }
 
 window.__taxi = {
+  // The ink preview's switch (game/inkswitch.js): `ink.set('comic')`.
+  ink: inkSwitch,
   scene,
   /** The rider magnet (game/magnet.js). */
   magnet,

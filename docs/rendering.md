@@ -2652,6 +2652,34 @@ storage once and a table of a different size would not fit. The texture is a `Da
 `clone()` returns itself: built-in materials clone ShaderLib's uniforms, and a cloned texture never
 uploads.
 
+## Ink — `game/gpuink.js`
+
+**A preview, WebGPU only.** Black outlines, flatter color and halftone dots in the shadows, over the finished
+frame. Two arrows under the pause button (`game/inkswitch.js`) step through today's look and eight others while
+the game runs, with the frame rate beside them: three strengths in the game's own colors (`lines`, `tone`,
+`comic`), and five that print in inks of their own (`noir`, `manga`, `clear`, `riso`, `wood`). A look is a row
+of numbers in `INK_LOOKS` plus four inks in `INK_PRINTS` (palette.js), so a new one is not a new shader.
+Strong colors come back through the inks (`keep`), so the taxi and a rider's green still read in noir. The city opens on `tone` and the garage on `comic`; each
+place keeps its own choice. `?ink=classic` builds neither.
+
+It is another version of the frame's last pass (`inkQuad` in `game/gpuframe.js`), so there is no second
+drawing of the city, and "Today" runs exactly the pass the game always ran. It reads the depth texture the
+occlusion already needs: a step in depth is an outline and a change of slope is a crease. The garage's soft
+focus is off while it is inked.
+
+Three things it has to get right:
+
+- **Depth taps land on whole texels.** The CRT screen bends the coordinate, and a tap at a fraction of a
+  texel rounded differently on either side, which drew the flat road as creased, in black rings.
+- **Steelwork takes less line.** The train tracks, the crane and the railings closed up into solid black
+  until gaps with something nearer on both sides, and bars with nothing either side, took a fraction of it.
+- **The depth is read before the rim's `If`.** Three declares a texture's size at its first use, and that
+  was inside the branch.
+
+Cost: up to 8 more color and 16 more depth reads a pixel, plus 4 color reads for paint edges. In software (SwiftShader, 852x393
+at 1.7x) the whole frame took about 8% longer for `lines`, 18% for `tone` and 14% for `comic`, which are
+within a few percent of each other's noise (before the other five were added; not re-measured). **No phone has been measured.**
+
 ## Bloom — `game/bloom.js`
 
 Spill around every self-lit thing in the game: brake pods and indicators on every vehicle, a

@@ -739,6 +739,18 @@
       }
       /* ...and then Shop, bottom centre between the stick and the pedals. Where the gas has the
          centre (tapping to drive) or the row leaves no gap (upright), it stands over the row. */
+      /* The ink preview's switch (game/inkswitch.js): over the garage's cards as well as the city. */
+      #ink-switch[hidden] { display: none; }
+      #ink-switch {
+        position: fixed; z-index: 60; right: calc(var(--safe-right, 0px) + 12px); top: calc(var(--hud-top) + 48px);
+        display: flex; align-items: center; border-radius: 10px; overflow: hidden;
+        background: rgba(14, 13, 22, 0.78); font: 600 13px/1 'Space Grotesk', sans-serif; color: #fff;
+      }
+      #ink-switch button { width: 40px; height: 38px; padding: 0 0 3px; border: 0; background: none; color: #ffd400; font: 700 24px/1 'Space Grotesk', sans-serif; }
+      #ink-switch span { pointer-events: none; }
+      #ink-switch output { min-width: 74px; text-align: center; }
+      #ink-switch small { min-width: 40px; padding-right: 10px; font-size: 10px; text-align: right; opacity: 0.75; }
+      body:is(.shot-mode, .hud-away) #ink-switch { display: none; }
       #shop-now[hidden] { display: none; }
       #shop-now {
         position: fixed; left: 50%; bottom: calc(var(--ctl-bottom) + var(--ctl-h) + 20px); z-index: 20;
