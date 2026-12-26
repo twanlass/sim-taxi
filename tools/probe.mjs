@@ -163,6 +163,7 @@ import { createRivalMesh, underglowGeometry, createPulse, pulseStep, createRace,
 import { createHydraulics, LIFT_MIN, LIFT_MAX } from '../src/game/hydraulics.js';
 import { scrapePaint } from '../src/garage/scrapes.js';
 import { createGarageRoom, ROOM, ROOM_VIEW } from '../src/geometry/garageroom.js';
+import { onScreen } from '../src/game/garagecards.js';
 import { STORM, STORM_TIME, createStorm, stormAt, whirlAt } from '../src/game/repairstorm.js';
 import { billRows } from '../src/game/garagebill.js';
 import { TAXI_DECK_Y, TAXI_TAILPIPE_BACK, TAXI_SIDE_PIPES, TAXI_REAR_AXLE_BACK, TAXI_TAILPIPE_HEIGHT, TAXI_SCALE as TAXI_SCALE_TOP } from '../src/geometry/taxi.js';
@@ -14283,6 +14284,14 @@ function rideToPickup() {
       ROOM_VIEW.x > 0 && ROOM_VIEW.y > 0 && ROOM_VIEW.z > 0 && ROOM.back < 0 && ROOM.left < 0);
   }
 
+  // The gyroscope answers in the phone's own axes, and the deck shifts in the screen's (game/garagecards.js).
+  {
+    const same = (p, x, y) => Math.abs(p.x - x) < 1e-9 && Math.abs(p.y - y) < 1e-9;
+    check('the garage deck: turned on its left side (90) the phone\'s x is the screen\'s up, and on its right (270) down',
+      same(onScreen(1, 2, 0), 1, 2) && same(onScreen(1, 0, 90), 0, 1) && same(onScreen(0, 1, 90), -1, 0)
+      && same(onScreen(1, 0, 270), 0, -1) && same(onScreen(0, 1, 270), 1, 0));
+  }
+
   // The repair on its lift (game/repairstorm.js): the dents go where nobody can see them go, and nothing is left
   // of the cloud afterwards, whether it ran its course or was cut short.
   {
@@ -24858,6 +24867,36 @@ let chopperOrder; // likewise
   check('no fire can break out on the depot or the burger joint',
     cities > 0 && sites > 0 && onDepot === 0 && onBurger === 0,
     `${sites} candidate sites over ${cities} cities with a depot, ${onDepot} on it, ${onBurger} on the joint`);
+}
+
+// --- The repair-me pulse (criticalPulse in game/taxidamage.js) ------------------------------------
+// On a stub handle, so it draws nothing from the rng and leaves no mark on the taxi the checks above
+// drive: nothing just above the line, an intermittent beat at it, gone once mended or wrecked.
+{
+  const quiet = () => {};
+  let red = 0;
+  const handle = new Proxy({}, { get: (_, k) => (k === 'setFlash' ? (a) => { red = a; } : quiet) });
+  const pTaxi = { x: 0, z: 0, yaw: 0, v: 0, hp: TAXI_HP };
+  const pDamage = createTaxiDamage({
+    damage: handle, group: new THREE.Group(), taxi: pTaxi, maxHp: TAXI_HP, roadY: 0,
+    sparks: { burst: quiet }, dust: { add: quiet }, rng: () => 0.5,
+  });
+  const reds = (hp) => {
+    pTaxi.hp = hp;
+    return Array.from({ length: 180 }, () => { pDamage.update(1 / 60); return red; });
+  };
+  pDamage.hit(1, 0.5);
+  reds(35);   // the hit's own flash
+  const above = Math.max(...reds(35));
+  const at = reds(34);
+  const lit = at.filter((r) => r > 0.02).length / at.length;
+  const mended = reds(90).slice(1);
+  reds(20);
+  while (red < 0.3) pDamage.update(1 / 60);
+  pDamage.scuff(1, 0);
+  check('the taxi beats red at 34 HP and not at 35, resting between, and stops when mended or wrecked',
+    above === 0 && Math.max(...at) > 0.4 && lit > 0.2 && lit < 0.5 && Math.max(...mended) === 0 && red === 0,
+    `peak ${Math.max(...at).toFixed(2)}, lit ${(lit * 100).toFixed(0)}% of the time`);
 }
 
 // --- The bag piles and the garbage truck (game/garbage.js) --------------------------------------

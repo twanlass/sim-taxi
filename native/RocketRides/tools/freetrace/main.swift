@@ -68,7 +68,8 @@ if args.count > 3 && args[3] == "--camera" {
     exit(worst > 1e-9 ? 1 : 0)
 }
 
-struct Step { var f: Int; var stick: StickVector??; var pedal: String??; var live: Bool?; var staged: Bool? }
+struct Step { var f: Int; var stick: StickVector??; var pedal: String??; var live: Bool?; var staged: Bool?
+    var place: (x: Double, z: Double, yaw: Double, v: Double)?; var kick: (Double, Double)? }
 struct BridgeStep { var f: Int; var phase: String; var barred: Bool; var angle: Double; var rate: Double }
 struct Parked { var k: Int; var d: Int; var i: Int; var j: Int; var back: Double }
 struct Script { var name: String; var seconds: Double; var start: (x: Double, z: Double, yaw: Double, v: Double)?; var steps: [Step]; var bridge: [BridgeStep]; var cars: [Parked] = [] }
@@ -86,6 +87,8 @@ func loadScripts(_ path: String) throws -> [Script] {
             if let p = s["pedal"] { step.pedal = .some(p as? String) }
             step.live = s["live"] as? Bool
             step.staged = s["staged"] as? Bool
+            if let p = s["place"] as? [String: Any] { step.place = (d(p["x"]), d(p["z"]), d(p["yaw"]), d(p["v"])) }
+            if let k = s["kick"] as? [Any] { step.kick = (d(k[0]), d(k[1])) }
             return step
         }
         let bridge: [BridgeStep] = (o["bridge"] as? [[String: Any]] ?? []).map {
@@ -215,6 +218,8 @@ func run(_ script: Script) -> String {
             if let st = s.stick { stick = st }
             if let l = s.live { live = l }
             if let st = s.staged { taxi.staged = st }
+            if let p = s.place { freeDrive.place(p.x, p.z, p.yaw); taxi.v = p.v }
+            if let k = s.kick { freeDrive.kick(k.0, k.1) }
             if let p = s.pedal, p != pedal {
                 if pedal == "gas" { boost.release() }
                 if pedal == "brake" { brakeHeld = false }

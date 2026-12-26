@@ -2088,7 +2088,8 @@ const garageShop = garagePage || !garageShopOn || shot
     group: traffic.taxiGroup, taxi: traffic.taxi, setParts: traffic.setTaxiParts, partMesh: traffic.taxiPartMesh,
     updatePaint: traffic.updateTaxiPaint,
     // Built further down; nothing here is touched before the taxi first turns in.
-    damage: { preview: (on) => taxiDamage.preview(on) },
+    damage: { preview: (on) => taxiDamage.preview(on), smoke: (...args) => taxiDamage.smoke(...args) },
+    dust: { add: (...args) => dust.add(...args), burst: (...args) => dust.burst(...args), update: (dt) => dust.update(dt) },
     sparks: { burst: (...args) => sparks.burst(...args), update: (dt) => sparks.update(dt) },
     flame: { update: (...args) => locoFlame.update(...args) },
     setHeadlights: (level) => taxiHeadlights?.setLevel(level),
@@ -4928,6 +4929,9 @@ const taxiDamage = createTaxiDamage({
   classic: new URLSearchParams(window.location.search).get('damage') === 'classic',
   // The paint dulling toward `taxiGrime` instead of chipping to the metal (geometry/taxiscratches.js).
   tint: new URLSearchParams(window.location.search).get('taxidamage') === 'classic',
+  // The body beating red at critical health. Off under the old ladder too.
+  pulse: new URLSearchParams(window.location.search).get('critpulse') !== 'classic'
+    && new URLSearchParams(window.location.search).get('damage') !== 'classic',
 });
 // Every hit the taxi takes goes through `hit`, so the pad's rumble hangs off it here rather than
 // beside each of its callers.

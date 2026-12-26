@@ -71,7 +71,7 @@ func garageRows(_ visit: ShopVisit, sold: [String]) -> [GarageRow] {
     }
 }
 
-/// `createPuffs`: round puffs that swell and shrink away to nothing, solid the whole time.
+/// `createPuffs`: the chameleon's paint mist (smoke in here is the street's own). Round puffs that swell and shrink away to nothing, solid the whole time.
 struct GaragePuffs {
     static let poolName = "garage-room-puffs"
     private struct Puff { var t = 0.0, life = 0.0, size = 0.0, p = V3(0, 0, 0), v = V3(0, 0, 0) }
@@ -84,9 +84,9 @@ struct GaragePuffs {
         update(0)
     }
     /// At (x, y, z) in the room.
-    mutating func add(_ x: Double, _ y: Double, _ z: Double, _ size: Double, _ tint: V3, _ life: Double, _ spread: Double = 0, _ rand: () -> Double) {
+    mutating func add(_ x: Double, _ y: Double, _ z: Double, _ size: Double, _ tint: V3, _ life: Double, _ rand: () -> Double) {
         guard !live.isEmpty else { return }
-        let far = jsHypot(x, z) == 0 ? 1 : jsHypot(x, z), out = 0.5 + spread
+        let far = jsHypot(x, z) == 0 ? 1 : jsHypot(x, z), out = 0.5
         var o = Puff()
         o.life = life * (0.8 + 0.4 * rand())
         o.size = size * (0.75 + 0.5 * rand())
@@ -133,7 +133,7 @@ final class GarageRoom {
     private static let FILL = CM.color(0x8FA8E0), BOUNCE = CM.color(0x4A4858)
     /// Seconds after paying that the first card lands on the car, and between one and the next (`LANDS`).
     static let LANDS = (first: 0.2, each: 0.23)
-    private static let LAMP = CM.color(0xFFE9C4), SMOKE = CM.color(0xD9DCE2)
+    private static let LAMP = CM.color(0xFFE9C4)
     /// The taxi's own yellow, and what a chameleon smears into (palette.js `whirlCham`).
     private static let YELLOW = CM.color(0xF5C130), CHAM = CM.color(0x8A3DF0)
     private static let MIST = [0x7D5CFF, 0x38C6FF, 0x5BE3A1, 0xFF6FC2].map { CM.color($0) }
@@ -148,7 +148,13 @@ final class GarageRoom {
         var place: ((position: V3, quaternion: Q4)?) -> Void
         /// `sparks.burst`, at a world point.
         var sparks: (V3, _ yaw: Double, _ count: Int, _ speed: Double) -> Void
-        /// Every frame: the sparks, and the side pipes' flame while `on`.
+        /// `dust.add`: one puff of the street's dust, at a world point.
+        var puff: (V3, _ yaw: Double, _ scale: Double) -> Void
+        /// `dust.burst`, a small ring of it round a world point.
+        var ring: (V3) -> Void
+        /// `damage.smoke`: what comes off the hood of a car with this much health standing here.
+        var smoke: (_ dt: Double, _ health: Double, _ foot: V3, _ yaw: Double) -> Void
+        /// Every frame: the sparks and the dust, and the side pipes' flame while `on`.
         var flames: (_ dt: Double, LocoFlameCar, _ on: Bool) -> Void
         /// The star off the fender, seen from this way (`glint.fire`), and every frame of it with the taxi's matrix.
         var shine: (_ towards: V3, _ facing: Q4) -> Void
@@ -176,7 +182,7 @@ final class GarageRoom {
     private struct Act { let id: String; var t = 0.0; let from: Double; var turn = 0.0 }
     private var act: Act?
     private var paid = 0.0, owed: (() -> Void)?
-    private var clock = 0.0, idle = 0.0, smokeIn = 0.0, revs = 0.0
+    private var clock = 0.0, idle = 0.0, revs = 0.0
     private var leaving = false, dragging = false
     private(set) var plate = (h: 0.0, v: 0.0, to: 0.0, spin: 0.0, spinV: 0.0, aim: nil as Double?)
     private(set) var body = (sus: 0.0, susV: 0.0, pitch: 0.0, pitchV: 0.0, air: 0.0, airV: 0.0)
@@ -219,7 +225,7 @@ final class GarageRoom {
         self.till = till
         sold = []
         on = []; lands = []; act = nil; owed = nil
-        paid = 0; clock = 0; idle = 0; revs = 0; smokeIn = 0
+        paid = 0; clock = 0; idle = 0; revs = 0
         leaving = false; dragging = false
         plate = (GarageRoom.LOW, 0, GarageRoom.LOW, GarageRoom.REST, 0, nil)
         body = (0, 0, 0, 0, 0, 0)
@@ -395,7 +401,7 @@ final class GarageRoom {
         bump(-1.6)
         for _ in 0..<5 {
             let x = (rand() - 0.5) * 3, y = 0.9 + rand() * 0.6
-            puff(x, y, (rand() - 0.5) * 1.8, 0.38, GarageRoom.SMOKE, 0.6)
+            puff(x, y, (rand() - 0.5) * 1.8, 0.65)
         }
     }
 
@@ -445,7 +451,7 @@ final class GarageRoom {
             spark(0.95, 1.25, 0, 30, 3)
             for _ in 0..<7 {
                 let x = 0.9 + (rand() - 0.5) * 0.6
-                puff(x, 1.3, (rand() - 0.5) * 0.9, 0.42, GarageRoom.SMOKE, 0.8)
+                puff(x, 1.3, (rand() - 0.5) * 0.9, 0.7)
             }
         }
         // And it clears its throat: two barks out of the side pipes.
@@ -477,7 +483,8 @@ final class GarageRoom {
             let hue = GarageRoom.MIST[min(GarageRoom.MIST.count - 1, Int(rand() * Double(GarageRoom.MIST.count)))]
             for s in [-1.0, 1.0] {
                 let x = (rand() - 0.5) * 3.6
-                puff(x, 0.5 + rand() * 1.1, s * 1.05, 0.6, hue, 0.55)
+                let p = world(x, 0.5 + rand() * 1.1, s * 1.05)
+                puffs.add(p.x, p.y - GarageRoom.UP, p.z, 0.6, hue, 0.55, hooks.rand)
             }
         }
         if hit.at(T * 0.9) { bump(-1.2); spark(0, 1.9, 0, 18, 2) }
@@ -513,10 +520,7 @@ final class GarageRoom {
         return s.position + applyQuaternion(V3(x, y, z) * TAXI_SCALE, s.quaternion)
     }
     private func spark(_ x: Double, _ y: Double, _ z: Double, _ count: Int, _ speed: Double) { hooks.sparks(world(x, y, z), rand() * 7, count, speed) }
-    private func puff(_ x: Double, _ y: Double, _ z: Double, _ size: Double, _ tint: V3, _ life: Double) {
-        let p = world(x, y, z)
-        puffs.add(p.x, p.y - GarageRoom.UP, p.z, size, tint, life, 0, hooks.rand)
-    }
+    private func puff(_ x: Double, _ y: Double, _ z: Double, _ scale: Double) { hooks.puff(world(x, y, z), rand() * 7, scale) }
     private func bump(_ v: Double) { plate.v += v; body.susV += v * 0.5 }
 
     // MARK: The frame
@@ -567,10 +571,7 @@ final class GarageRoom {
         if beat(0.55) { plate.to = 0.2 }
         if beat(0.71) {
             plate.to = GarageRoom.HIGH
-            for i in 0..<10 {
-                let a = Double(i) * 0.63
-                puffs.add(cos(a) * 0.6, 0.12, sin(a) * 0.6, 0.26, GarageRoom.SMOKE, 0.7, 2.2, hooks.rand)
-            }
+            hooks.ring(V3(0, GarageRoom.UP + 0.12, 0))
         }
         if beat(0.88) && !hooks.calm() { body.airV = 3; body.pitchV += 0.5 }
         if beat(1.35) { menu?.away(false) }
@@ -619,11 +620,8 @@ final class GarageRoom {
         hooks.glint(dt, compose(at.position, at.quaternion, V3(repeating: TAXI_SCALE)))
 
         // Hurt enough to smoke, unless something is being tried on: the plume stands right where the motor goes.
-        smokeIn -= dt
-        if visit!.health < 0.75 && on.isEmpty && smokeIn <= 0 {
-            smokeIn = 0.16
-            puff(1.3, 1.45, (rand() - 0.5) * 0.5, 0.3, GarageRoom.SMOKE, 1.3)
-        }
+        // Twice as thick as on the street, where a car this size is 30 px long and the wisps are close together.
+        if visit!.health < 1 && on.isEmpty { hooks.smoke(dt * 2, visit!.health, standing.position, plate.spin) }
         revs = max(0, revs - dt)
         var car = LocoFlameCar()
         car.yaw = plate.spin
