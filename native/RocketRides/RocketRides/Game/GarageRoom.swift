@@ -125,7 +125,7 @@ final class GarageRoom {
     private static let REST = -0.42, LOW = 0.3, HIGH = 1.5
     /// Which way to turn the car to see each part.
     private static let ANGLE = ["bar": -0.55, "engine": -0.45, "tyres": 0.12, "glove": -0.8, "magnet": 2.5,
-                                "eject": 2.5, "goose": -0.4, "disco": 2.5, "sombrero": -0.4]
+                                "eject": 2.5, "goose": -0.4, "disco": 2.5, "sombrero": -0.4, "beanie": -0.4, "cowboy": -0.6]
     /// Seconds each part takes to go on.
     private static let TRY = ["bar": 0.95, "engine": 1.7, "tyres": 1.15, "cham": 1.5, REPAIR_ID: RepairStorm.TIME]
     private static let DROP = 0.95, FALL = 0.32, PAID_FOR = 1.2, IDLE_AFTER = 2.6
@@ -195,7 +195,8 @@ final class GarageRoom {
         sign = ["garage-room-neon", "garage-room-neon-wash"].compactMap { kit.node($0) }
         var hung: [String: KitNode] = [:]
         for (id, name) in [("bar", "taxi-part-bar"), ("engine", "taxi-part-motor"), ("glove", "taxi-part-glove"), ("magnet", "taxi-part-magnet"),
-                           ("eject", "taxi-eject"), ("goose", "taxi-goose"), ("disco", "taxi-disco"), ("sombrero", "taxi-part-sombrero")] {
+                           ("eject", "taxi-eject"), ("goose", "taxi-goose"), ("disco", "taxi-disco"), ("sombrero", "taxi-part-sombrero"),
+                           ("beanie", "taxi-part-beanie"), ("cowboy", "taxi-part-cowboy")] {
             hung[id] = kit.node(name, under: taxi)
         }
         parts = hung

@@ -45,7 +45,11 @@ import { createBoostMeter } from '../src/game/boostmeter.js';
 import { setHeightField, sightlineClear, heightAt, groundLineClear } from '../src/game/sightline.js';
 import {
   createFareSystem, cornerSeen, onTapSite, setTapSites, cornerFor, intersectionCentre, ratingFor, gasPriceFor, setFareSeconds,
+  setGetawayMode,
 } from '../src/game/fares.js';
+
+// The app still plays the four checkpoints (docs/native.md, "Not ported: the heat getaway").
+setGetawayMode('classic');
 
 const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -427,6 +431,8 @@ const SCENARIOS = [
   { name: 'special-bored', run: 64, mode: 'timed', special: 'thrill', bank: 'off', hop: 0.9, pick: 2, seconds: 420, nap: [70, 60], reset: true },
   { name: 'special-celeb', run: 65, mode: 'timed', special: 'celeb', bank: 'off', hop: 0.8, pick: 0, seconds: 420, move: 9, reset: true },
   { name: 'special-crash', run: 66, mode: 'timed', special: 'group', bank: 'off', hop: 0.7, pick: 0, seconds: 120, crashAt: 47, reset: true },
+  // The first shift on from the first frame (`begin`), its clock held full now and then (`rewind`).
+  { name: 'timed-begin', run: 56, mode: 'timed', bank: 'off', hop: 0.7, pick: 0, seconds: 420, reset: true, begin: true },
   { name: 'crawl', run: 49, mode: 'plain', bank: 'force', hop: 4.5, pick: 0, seconds: 420, reset: true },
 ];
 const BANK_JUNCTION = { i: 2, j: 1 };
@@ -553,6 +559,7 @@ for (const sc of SCENARIOS) {
     const notes = [];
     frame = n;
     hp = 1 - 0.6 * ((n % 600) / 600);
+    if (sc.begin) { waves.begin(); if (n % 3000 < 30) waves.rewind(); }
     if (sc.extras) {
       if (n % 200 === 50) {
         const got = combo.land(COMBO_KEYS[Math.floor(n / 200) % COMBO_KEYS.length], 1 + (Math.floor(n / 200) % 3));

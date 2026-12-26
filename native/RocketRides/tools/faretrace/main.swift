@@ -314,6 +314,8 @@ struct Scenario {
     var nap: (Double, Double)? = nil
     var start = 1
     var special: SpecialKind? = nil, move: Double? = nil
+    /// The first shift is on from the first frame, its opening clock held full for a second (`begin`, `rewind`).
+    var begin = false
 }
 let SCENARIOS: [Scenario] = [
     Scenario(name: "fri", run: 11, mode: "story", shift: 150, target: 150, floor: 0, bank: "off", hop: 0.9, pick: 0, seconds: 190),
@@ -351,6 +353,7 @@ let SCENARIOS: [Scenario] = [
     Scenario(name: "special-bored", run: 64, mode: "timed", hop: 0.9, pick: 2, seconds: 420, reset: true, nap: (70, 60), special: .thrill),
     Scenario(name: "special-celeb", run: 65, mode: "timed", hop: 0.8, pick: 0, seconds: 420, reset: true, special: .celeb, move: 9),
     Scenario(name: "special-crash", run: 66, mode: "timed", hop: 0.7, pick: 0, seconds: 120, reset: true, crashAt: 47, special: .group),
+    Scenario(name: "timed-begin", run: 56, mode: "timed", hop: 0.7, pick: 0, seconds: 420, reset: true, begin: true),
     Scenario(name: "crawl", run: 49, mode: "plain", bank: "force", hop: 4.5, pick: 0, seconds: 420, reset: true),
 ]
 let BANK_JUNCTION = Spot(i: 2, j: 1)
@@ -464,6 +467,7 @@ for sc in SCENARIOS {
         frame = n
         var notes: [J] = []
         hp = 1 - 0.6 * (Double(n % 600) / 600)
+        if sc.begin { waves?.begin(); if n % 3000 < 30 { waves?.rewind() } }
         if sc.extras {
             if n % 200 == 50 {
                 let got = combo.land(COMBO_KEYS[(n / 200) % COMBO_KEYS.count], 1 + ((n / 200) % 3))!

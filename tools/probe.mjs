@@ -57,6 +57,7 @@ import { createGarbage, planTrashPiles } from '../src/game/garbage.js';
 import { createRoboTaxis, RACE, DOWN_SECONDS, shiftRobos, SHIFT_ROBOS } from '../src/game/robotaxi.js';
 import { createRideShare, fleetFor, spawnGapFor, SHARE } from '../src/game/rideshare.js';
 import { shiftDoneScale, shiftDoneCount, BEATS, TOTAL_MS } from '../src/game/shiftdone.js';
+import { shiftStartScale, shiftStartCount, shiftStartFlight, shiftStartWords, START_BEATS, START_MS, FLY_AT } from '../src/game/shiftstart.js';
 import { createWaves, quotaFor, kerbSize, gapFor, paceFor, PATIENCE_SWING, GAP_SWING, BREAK_SECONDS, timedQuotaFor, shiftClockFor, patrolsFor } from '../src/game/waves.js';
 import { createBreakEvents, EVENTS } from '../src/game/breakevents.js';
 import { createLunchRush, offDutyCorner, BAGS, BAG_PAY, CLEAR_BONUS, COLD_SECONDS } from '../src/game/lunchrush.js';
@@ -122,7 +123,7 @@ import { createGlove, gloveStretch, gloveCock, partsFromUrl } from '../src/game/
 import { createMagnet, MAGNET_REACH } from '../src/game/magnet.js';
 import { createEjector, EJECT_REACH, blastSize, seatPop } from '../src/game/ejector.js';
 import { createGoose, SQUAWK_REACH } from '../src/game/goose.js';
-import { discoBallGeometry } from '../src/geometry/rooftoys.js';
+import { HATS, discoBallGeometry } from '../src/geometry/rooftoys.js';
 import { createDisco, dancingAt, DANCE_REACH } from '../src/game/disco.js';
 import { createCollisions, TAXI_HP, bumpDamage, hitImpact, impactDamage, penetration, setCrush, setCrushSplash, CRUSH_SPLASH } from '../src/sim/collisions.js';
 import { createTaxiDamage } from '../src/game/taxidamage.js';
@@ -141,7 +142,7 @@ import {
 } from '../src/game/robberyglow.js';
 import {
   createFareSystem, cornerFor, cornerSeen, setTapSites, onTapSite, intersectionCentre, blockDistance, priceFor, RACE_WAITING, RACE_PATIENCE, MAX_FARES, MAX_STRIKES, RATING_START, RATING_FLOOR, ratingFor,
-  ROBBER_CHECKPOINTS,
+  ROBBER_CHECKPOINTS, setGetawayMode, HIDEOUT_MIN, HIDEOUT_MAX,
   ARRIVE_RADIUS, onSameBlock, onWaterBlock, CURSE_LIFT, BURGER_PRICE, waitingTargets, stampFareMarker, BOARD_SECONDS,
 } from '../src/game/fares.js';
 import { createCurseBubble, TAIL_DROP } from '../src/geometry/cursebubble.js';
@@ -171,7 +172,7 @@ import { BOARD_MAX } from '../src/game/difficulty.js';
 import { LOCO_PACE_SELF } from './autoplay.mjs';
 import { planRun as planBankRun, cutShot as bankCutShot, frameCut as frameBankCut, carObstacle as bankCarObstacle } from '../src/game/bankjob.js';
 import { bankFrontage } from '../src/city/bank.js';
-import { createRobbery, TRIGGER_RANGE as ROBBERY_TRIGGER_RANGE, LOST_RANGE, STAND_DOWN_TIMEOUT, STAND_DOWN_RANGE } from '../src/game/robbery.js';
+import { createRobbery, HEAT_COOL, HEAT_RISE, HEAT_RESCIND, TRIGGER_RANGE as ROBBERY_TRIGGER_RANGE, LOST_RANGE, STAND_DOWN_TIMEOUT, STAND_DOWN_RANGE } from '../src/game/robbery.js';
 import {
   createPatrol, createPin, ESCAPE_BLOCKS, TOUCH_SLACK, SIGHT_HOLD, PIN_HOLD, PIN_SPEED,
 } from '../src/game/patrol.js';
@@ -290,6 +291,7 @@ import { createTitleReel, SHOT as REEL_SHOT } from '../src/game/titlereel.js';
 import { placeSpeech } from '../src/game/speech.js';
 import { createCrushSlowMo, CRUSH_SLOW_MIN, CRUSH_SLOW_HOLD, CRUSH_SLOW_HOLD_MAX, CRUSH_SLOW_OUT } from '../src/game/crushslowmo.js';
 import { stillCrop, STILL_ASPECT } from '../src/game/polaroid.js';
+import { createShelf, createSpotter, pickBest, planCuts, reelRate, CLIP_MAX } from '../src/game/highlights.js';
 import { irisRadius, irisZoom, IRIS_CLOSE_MS, IRIS_HOLD_MS, IRIS_SHUT_MS, IRIS_MS, IRIS_ZOOM } from '../src/game/iris.js';
 
 const seed = Number(process.argv[2] ?? 71624);
@@ -4121,7 +4123,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     last.day === DAYS.length - 1 && last.weeks === 1 && last.bank === 190, JSON.stringify(last));
   // The garage shop (game/upgrades.js): what a part costs, what it does, and who keeps it.
   {
-    const { PARTS, OFFER, DEALT, PACKED, REPAIR_ID, partPrice, rerollPrice, repairPrice, armored, gearFor, drawOffer, drawParts, replaces, createTaxiParts } = await import('../src/game/upgrades.js');
+    const { PARTS, OFFER, DEALT, PACKED, REPAIR_ID, partPrice, rerollPrice, repairPrice, armored, gearFor, drawOffer, drawParts, canOpen, partOf, replaces, createTaxiParts } = await import('../src/game/upgrades.js');
     const { spendBank } = await import('../src/game/days.js');
     const { impactDamage } = await import('../src/sim/collisions.js');
     check('garage: a repair is free on a whole car and dearer the worse it is',
@@ -4148,7 +4150,9 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     // The offer: what is drawn, over a lot of draws, and what a roll of the dice does to it.
     const dice = makeRng(seed + 743);
     const kindOf = (id) => PARTS.find((p) => p.id === id).kind;
-    const left = (kind, parts = {}) => PARTS.filter((p) => p.built && p.kind === kind && !parts[p.id]).length;
+    // The hats share one ticket: however many are left, they are one part's worth, and none beside a dealt one.
+    const tickets = (list) => list.filter((p) => p.spot !== 'hat').length + (list.some((p) => p.spot === 'hat') ? 1 : 0);
+    const left = (kind, parts = {}, not = []) => tickets(PARTS.filter((p) => p.built && p.kind === kind && !parts[p.id] && !not.includes(p.id)));
     const seen = new Set();
     let honest = true;
     for (let k = 0; k < 200; k++) {
@@ -4163,7 +4167,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       // Whatever a roll could replace, it does.
       for (const kind in OFFER) {
         const kept = next.filter((id) => kindOf(id) === kind && first.includes(id)).length;
-        if (kept !== Math.max(0, Math.min(OFFER[kind], left(kind, parts)) * 2 - left(kind, parts))) honest = false;
+        if (kept !== Math.max(0, Math.min(OFFER[kind], left(kind, parts)) - left(kind, parts, first))) honest = false;
       }
     }
     {
@@ -4181,7 +4185,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       let right = true;
       for (let k = 0; k < 200; k++) {
         const parts = Object.fromEntries(PARTS.map((p) => [p.id, dice.chance(k % 2 ? 0.6 : 0) ? 1 : 0]));
-        const free = PARTS.filter((p) => p.built && !parts[p.id]).length;
+        const free = tickets(PARTS.filter((p) => p.built && !parts[p.id]));
         const dealt = drawParts(dice, parts, DEALT);
         const extra = drawParts(dice, parts, PACKED, dealt);
         const all = [...dealt, ...extra];
@@ -4230,7 +4234,27 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     const trunk = onTrunk();
     const last = String(onRoof());
     check('garage: a full taxi is only sold what would replace something',
-      last === 'disco' && trunk === 'eject' && bare.reroll === null && String([...bare.ids].sort()) === 'goose,magnet', String(bare.ids));
+      last === 'disco' && trunk === 'eject' && bare.ids.length === 3 && bare.ids.filter((id) => partOf(id).spot === 'hat').length === 1 && bare.ids.every((id) => replaces(third.parts(), id)), String(bare.ids));
+    {
+      const isHat = (id) => partOf(id).spot === 'hat';
+      const N = 4000; let dealt = 0; let most = 0; const seen = new Set();
+      for (let k = 0; k < N; k++) {
+        const deck = drawParts(dice, {}, DEALT);
+        const all = [...deck, ...drawParts(dice, {}, PACKED, deck)];
+        dealt += deck.filter(isHat).length;
+        most = Math.max(most, all.filter(isHat).length);
+        all.filter(isHat).forEach((id) => seen.add(id));
+      }
+      // A taxi with everything but two of the hats: one in the deck, and then no pack to sell.
+      const rest = createTaxiParts(null);
+      rest.put(Object.fromEntries(PARTS.filter((p) => !['goose', 'magnet', 'beanie', 'cowboy'].includes(p.id)).map((p) => [p.id, 1])));
+      const only = rest.offer('hats', dice);
+      check('garage: the hats share one ticket, every hat comes up, and no deck or pack makes it two',
+        Math.abs(dealt / N - 0.2) < 0.03 && most === 1 && seen.size === 3
+        && only.ids.filter(isHat).length <= 1 && drawParts(dice, rest.parts(), PACKED, ['beanie']).every((id) => !isHat(id))
+        && !canOpen(rest.parts(), ['goose', 'magnet', 'beanie']) && canOpen(rest.parts(), ['goose', 'magnet']),
+        `${(100 * dealt / N).toFixed(1)}% of fun cards`);
+    }
     third.fit(['goose']);
     const swapped = String(onRoof());
     third.put({ goose: 1, disco: 1, magnet: 1 });
@@ -4238,8 +4262,8 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     saved.load(true);
     check('garage: buying for a taken spot takes off what was there, and leaves the rest of the car',
       swapped === 'goose' && String(onRoof()) === 'disco' && onTrunk() === 'magnet' && saved.level('goose') === 1 && saved.level('disco') === 0
-      && third.level('bar') === 1 && third.level('sombrero') === 1
-      && replaces({ goose: 1 }, 'disco') === 'goose' && replaces({ goose: 1 }, 'goose') === null && replaces({ goose: 1 }, 'sombrero') === null && replaces({ magnet: 1 }, 'eject') === 'magnet' && replaces({ goose: 1 }, 'eject') === null
+      && third.level('bar') === 1 && third.level('cowboy') === 1 && third.level('sombrero') === 0 && third.level('beanie') === 0
+      && replaces({ goose: 1 }, 'disco') === 'goose' && replaces({ goose: 1 }, 'goose') === null && replaces({ goose: 1 }, 'sombrero') === null && replaces({ sombrero: 1 }, 'beanie') === 'sombrero' && replaces({ beanie: 1 }, 'cowboy') === 'beanie' && replaces({ magnet: 1 }, 'eject') === 'magnet' && replaces({ goose: 1 }, 'eject') === null
       && third.offer('next', dice).ids.length === 2);
     const url = (parts) => { third.load(false); third.put(partsFromUrl(`?parts=${parts}`)); return `${onRoof()} ${onTrunk()}`; };
     check('?parts= puts one part on the back of the roof and one on the trunk, the last one named', url('all') === 'goose magnet' && url('goose,disco') === 'disco ' && url('magnet,disco,eject,goose') === 'goose eject');
@@ -5648,7 +5672,8 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       // its mount, twenty-one, and the ejector seat, its plate and its spring, twenty-four. The roof's take it to
       // thirty without the mirror ball, whose tiles have no paint to light. And the two back doors that
       // swing open for a rider (`openDoor`, geometry/streettaxi.js): thirty-two.
-      moved.filter(Boolean).length === 32
+      // The roof's had one hat, and there are three: thirty-four.
+      moved.filter(Boolean).length === 34
       && new Set(movedTo).size === 1
       && back.every((h, n) => h === dark[n]),
       `${moved.filter(Boolean).length} parts moved to ${new Set(movedTo).size} value(s), all restored ${back.every((h, n) => h === dark[n])}`);
@@ -14264,7 +14289,7 @@ function rideToPickup() {
     const car = createTaxiMesh();
     const named = (n) => car.group.getObjectByName(n);
     const shown = (n) => { let o = named(n); let on = Boolean(o); for (; o; o = o.parent) on &&= o.visible; return on; };
-    const roof = ['taxi-part-goose', 'taxi-part-disco-ball', 'taxi-part-sombrero'];
+    const roof = ['taxi-part-goose', 'taxi-part-disco-ball', ...Object.keys(HATS).map((id) => `taxi-part-${id}`)];
     const bare = roof.every((n) => !shown(n));
     const signAt = car.sign?.anchor.position.x;
     const sign = car.sign?.anchor;
@@ -14291,13 +14316,36 @@ function rideToPickup() {
     car.setSeat({ up: 0.9 });
     const faceted = [];
     car.group.traverse((m) => {
-      if (!/^taxi-part-(glove|magnet|seat|goose|sombrero)/.test(m.name) || !m.geometry) return;
+      if (!/^taxi-part-(glove|magnet|seat|goose|sombrero|beanie|cowboy)/.test(m.name) || !m.geometry) return;
       const was = m.geometry.attributes.normal;
       const soft = softenNormals(m.geometry.clone(), 40).attributes.normal;
       let off = 0;
       for (let i = 0; i < was.count; i++) if (was.getX(i) * soft.getX(i) + was.getY(i) * soft.getY(i) + was.getZ(i) * soft.getZ(i) < 0.97) off += 1;
       if (off / was.count > 0.1) faceted.push(`${m.name} ${Math.round(off / was.count * 100)}%`);
     });
+    // The new hats are skins wound by hand (`skin` in rooftoys.js), and came out inside out at first. Judged by the
+    // wall of the crown, whose every face has to look away from the middle.
+    const inside = Object.entries(HATS).filter(([id]) => id !== 'sombrero').map(([id, make]) => {
+      const { position: p } = make().attributes;
+      const [a, b, c] = [0, 1, 2].map(() => new THREE.Vector3());
+      let bad = 0; let seen = 0;
+      for (let i = 0; i < p.count; i += 3) {
+        a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1); c.fromBufferAttribute(p, i + 2);
+        const mid = a.clone().add(b).add(c).divideScalar(3);
+        // Over the brim's root and under the dome.
+        if (mid.y < 0.3 || mid.y > 0.6 || Math.hypot(mid.x, mid.z) > 0.64) continue;
+        seen += 1;
+        if (b.sub(a).cross(c.sub(a)).dot(mid.setY(0)) <= 0) bad += 1;
+      }
+      return seen > 50 && bad === 0 ? null : `${id}: ${bad} of ${seen}`;
+    }).filter(Boolean);
+    check('the beanie and the cowboy hat are wound facing out', inside.length === 0, inside.join(', '));
+    const swaps = Object.keys(HATS).map((id) => {
+      car.setParts({ sombrero: 0, beanie: 0, cowboy: 0, [id]: 1 });
+      return Object.keys(HATS).filter((k) => shown(`taxi-part-${k}`)).join() === id;
+    });
+    car.setParts({ beanie: 0, cowboy: 0 });
+    check('one hat shows at a time, the one that is fitted', swaps.every(Boolean));
     car.setParts({ goose: 0, eject: 1, sombrero: 1 });
     const onSeat = named('taxi-part-sombrero').parent === named('taxi-part-seat').parent;
     check('the street parts are smooth, not faceted', faceted.length === 0, faceted.join(', '));
@@ -14378,8 +14426,8 @@ function rideToPickup() {
   // Two more for the chrome bumpers (geometry/bumpers.js), masked without a rim for the reason the
   // damage pieces are: a 0.2 bar inside the shell's hull, too thin to carry one of its own. The
   // damage pieces include the chequer on the shut bonnet and boot, which go when their lid opens.
-  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 56,
-    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 20 garage parts)`);
+  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 58,
+    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 22 garage parts)`);
 
   // Every vehicle drawn as ordinary meshes — a `skin` in sim/traffic.js — wears its own outline
   // (`outlineVehicle`): the instanced pool in game/carghosts.js reads instances, and these have
@@ -14696,13 +14744,13 @@ function rideToPickup() {
       if (n.dot(mid.clone().sub(best)) <= 0) inward += 1;
     }
     check('every face of the Santa hat\'s cone faces outwards', faces > 100 && inward === 0, `${faces} faces, ${inward} wound inside out`);
-    // A sombrero takes the Santa hat's place, and its crown has to hide the sign: left forward, the sign
+    // A shop hat takes the Santa hat's place, and its crown has to hide the sign: left forward, the sign
     // came 0.21 out through the front of it.
-    if (dressed.sign) {
+    if (dressed.sign) for (const id of Object.keys(HATS)) {
       const beside = dressed.sign.anchor.position.x;
-      dressed.setParts({ sombrero: 1 });
+      dressed.setParts({ [id]: 1 });
       dressed.group.updateMatrixWorld(true);
-      const straw = dressed.group.getObjectByName('taxi-part-sombrero');
+      const straw = dressed.group.getObjectByName(`taxi-part-${id}`);
       const side = straw.material.side;
       straw.material.side = THREE.DoubleSide;
       const axis = straw.getWorldPosition(new THREE.Vector3());
@@ -14722,8 +14770,8 @@ function rideToPickup() {
         }
       }
       straw.material.side = side;
-      dressed.setParts({ sombrero: 0 });
-      check('the roof sign stays inside a sombrero worn at the holidays, and goes back beside the Santa hat',
+      dressed.setParts({ [id]: 0 });
+      check(`the roof sign stays inside a ${id} worn at the holidays, and goes back beside the Santa hat`,
         tested > 10 && out < 1e-3 && dressed.sign.anchor.position.x === beside, `${out.toFixed(2)} out over ${tested} points`);
     }
     // The band clears the roof sign's trim along the car (both in car-local units, before TAXI_SCALE).
@@ -20133,7 +20181,10 @@ let chopperOrder; // likewise
   if (bank) {
     // A scene per scenario: the trigger is a fact about where the taxi is, so each of these drives
     // the taxi to the bank's own door and then changes exactly one of the gates.
-    const runEvent = ({ delivered = 5, carrying = false, cooldown = null } = {}) => {
+    // The checkpoint getaway (`?getaway=classic`) for everything down to the heat chase's own block:
+    // the fleet's driving, the roadblocks and the arrest are shared, and measured on this one.
+    setGetawayMode('classic');
+    const runEvent = ({ delivered = 5, carrying = false, cooldown = null, slip } = {}) => {
       const s2 = new THREE.Scene();
       const t2 = createTraffic(makeRng(seed + 44), s2, 10, 18);
       const f2 = createFareSystem(makeRng(seed + 55), s2);
@@ -20141,7 +20192,7 @@ let chopperOrder; // likewise
       f2.state.delivered = delivered;
       const boarded = [];
       const rob = createRobbery({
-        site: bank, taxi: t2.taxi, fares: f2, traffic: t2, onBoard: (fare) => boarded.push(fare),
+        site: bank, taxi: t2.taxi, fares: f2, traffic: t2, onBoard: (fare) => boarded.push(fare), slip,
       });
       if (cooldown !== null) rob.state.since = cooldown;
       // Stand the taxi on the bank's doorstep rather than driving it there: what is under test is
@@ -21356,6 +21407,96 @@ let chopperOrder; // likewise
       check('...and a touch only counts once the chase has had a moment to start',
         caughtAt !== null && caughtAt >= 1.4,
         caughtAt === null ? 'never caught' : `caught at ${caughtAt.toFixed(2)}s`);
+    }
+
+    // --- The heat chase, the default getaway -----------------------------------------------
+    //
+    // `heatGetaway` in game/fares.js, `runHeat` in game/robbery.js. Stepped without the traffic so
+    // the cops stay where they are put: sight is a distance here, and the city's walls are the
+    // sightline's own checks. How hard they are to lose on the road is `tools/heat.mjs`.
+    setGetawayMode(null);
+    {
+      const ev = runEvent();
+      const { rob: hr, fares: hf, traffic: ht } = ev;
+      const r = ev.boarded[0];
+      const put = (d) => ht.policeCars.forEach((c, k) => { c.x = ht.taxi.x + d + k; c.z = ht.taxi.z; });
+      const step = (secs, d) => {
+        for (let f = 0; f < secs * 60; f++) { put(d); hr.update(1 / 60); }
+      };
+      const ring = r?.slot.destination.group;
+      check('a robber gets in hot: no checkpoints and no drop-off on the map',
+        Boolean(r?.hot) && r.checkpoints.length === 0 && !ring.visible && hr.state.heat === 1);
+      if (r?.hot) {
+        let early = 0;
+        for (let i = 0; i <= GRID_I; i++) {
+          for (let j = 0; j <= GRID_J; j++) {
+            const c = intersectionCentre(i, j);
+            for (const e of hf.update(1 / 60, { ...ht.taxi, x: c.x, z: c.z })) if (e.type === 'delivered') early += 1;
+          }
+        }
+        check('...and no corner takes them while they are', early === 0 && hf.carrying() === r);
+        // Nobody has seen the taxi yet: the meter waits for the police to arrive.
+        step(5, 1000);
+        check('the heat holds until a cop has seen the taxi', r.heat === 1, r.heat.toFixed(2));
+        step(3, 10);
+        const pinned = r.heat;
+        step(HEAT_COOL / 2, 1000);
+        const half = r.heat;
+        step(2, 10);
+        const back = r.heat;
+        check('in sight it stays up, out of sight it falls, and a sighting puts some back',
+          pinned === 1 && Math.abs(half - 0.5) < 0.02 && Math.abs(back - half - 2 * HEAT_RISE) < 0.02,
+          `${pinned.toFixed(2)} -> ${half.toFixed(2)} -> ${back.toFixed(2)}`);
+        const cops = ht.policeCars.length;
+        step(HEAT_COOL, 1000);
+        const d = blockDistance(r.target, { i: ht.taxi.i, j: ht.taxi.j });
+        check('at nothing the drop-off appears, a short drive off',
+          !r.hot && hr.state.lost === 1 && ring.visible && !r.slot.destination.ring.isWaypoint()
+            && r.target === r.dropoff && d >= HIDEOUT_MIN && d <= HIDEOUT_MAX, `${d} blocks`);
+        // Seen again on the way: a glimpse is forgiven, a second in sight takes the drop-off back.
+        step(0.5, 10);
+        const glimpse = !r.hot && ring.visible && r.heat > 0;
+        step(3, 1000);
+        const forgiven = !r.hot && r.heat === 0;
+        step(1.1, 10);
+        const c0 = intersectionCentre(r.target.i, r.target.j);
+        const paid = hf.update(1 / 60, { ...ht.taxi, x: c0.x, z: c0.z }).length;
+        check('spotted on the way, the heat climbs and the drop-off is taken back',
+          glimpse && forgiven && r.hot && !ring.visible && paid === 0 && hr.state.respotted === 1
+            && hr.state.heat >= HEAT_RESCIND, `heat ${r.heat.toFixed(2)}, events ${paid}`);
+        step(HEAT_COOL, 1000);
+        check('...and losing them again puts another one up', !r.hot && ring.visible && hr.state.lost === 2);
+        step(1.1, 10);
+        check('...which takes longer in sight to lose', !r.hot && r.heat > 0 && r.heat < HEAT_RESCIND, r.heat.toFixed(2));
+        step(5, 1000);
+        check('...and a blind fleet is not sent in behind the taxi', ht.policeCars.length === cops,
+          `${cops} -> ${ht.policeCars.length}`);
+        const c = intersectionCentre(r.target.i, r.target.j);
+        ht.taxi.x = c.x;
+        ht.taxi.z = c.z;
+        const before = hf.state.money;
+        const got = hf.update(1 / 60, ht.taxi).map((e) => e.type);
+        hr.update(1 / 60);
+        check('...which pays the robbery and ends it',
+          got.includes('delivered') && hf.state.money - before === 150 && !hr.state.active,
+          `$${hf.state.money - before}`);
+      }
+    }
+    {
+      // The chameleon paint: a quarter of the clock out of sight takes half the heat.
+      const { gearFor } = await import('../src/game/upgrades.js');
+      const SLIP = gearFor({ cham: true }).slip;
+      const { rob: hr, traffic: ht, boarded: [r] } = runEvent({ slip: () => SLIP });
+      const step = (secs, d) => {
+        for (let f = 0; f < secs * 60; f++) {
+          ht.policeCars.forEach((c, k) => { c.x = ht.taxi.x + d + k; c.z = ht.taxi.z; });
+          hr.update(1 / 60);
+        }
+      };
+      step(3, 10);
+      step(HEAT_COOL / 4, 1000);
+      check('the chameleon paint cools the getaway at its own rate', Boolean(r?.hot)
+        && Math.abs(r.heat - (1 - SLIP / 4)) < 0.02, `${r?.heat?.toFixed(2)} at ${SLIP}x`);
     }
   }
 }
@@ -25079,6 +25220,29 @@ let chopperOrder; // likewise
     && shiftDoneCount(BEATS.down) === 0 && shiftDoneCount(black) === 1 && shiftDoneScale(TOTAL_MS) === 1 && TOTAL_MS < 3500,
     `${w.state.last} fare, ${TOTAL_MS} ms`);
 
+  // A run after the player's first: the clock is on from the start and the first rider counts.
+  const quick = createWaves({ timed: true });
+  const waiting = quick.begun();
+  quick.begin();
+  const opened = quick.begun() && quick.state.shiftLeft === shiftClockFor(1);
+  quick.state.shiftLeft -= 5;
+  quick.begin();
+  quick.delivered({ elapsed: 5 });
+  check('timed shifts: shift 1 starts with the run, once, and its first rider counts',
+    !waiting && opened && quick.state.shiftLeft === shiftClockFor(1) - 5 && quick.state.cleared === 1
+    && quick.buzzer({ elapsed: 45 }) === 'cleared',
+    `${quick.state.last} counted`);
+
+  const counted = FLY_AT - START_BEATS.read;
+  w.state.shiftLeft -= 3;
+  w.rewind();
+  check('timed shifts: the start screen holds the city until every fare is counted, and its bar lands in the HUD\'s slot',
+    shiftStartScale(0) === 1 && shiftStartScale(START_BEATS.down) === 0 && shiftStartScale(FLY_AT) === 0 && shiftStartScale(START_MS) === 1
+    && ns.every((n) => shiftStartCount(START_BEATS.down, timedQuotaFor(n)) === 0 && shiftStartCount(counted, timedQuotaFor(n)) === timedQuotaFor(n))
+    && shiftStartWords(FLY_AT) === 1 && shiftStartWords(FLY_AT + START_BEATS.fly / 2) === 0 && shiftStartFlight(FLY_AT) === 0 && shiftStartFlight(START_MS) === 1 && START_MS < 3000
+    && w.state.shiftLeft === shiftClockFor(w.state.wave),
+    `${START_MS} ms, clock back to ${w.state.shiftLeft}s`);
+
   let shift = 2;
   let on = true;
   const ev = createBreakEvents({ rng: makeRng(seed + 795), shift: () => shift, onBreak: () => on });
@@ -26790,6 +26954,147 @@ for (const viewName of ['side', 'quarter']) {
   for (let ms = 0, zp = 1; ms <= IRIS_MS; ms += 10) { const z = irisZoom(ms); if (z > zp + 1e-9 || z < IRIS_ZOOM - 1e-9) zMono = false; zp = z; }
   check('iris: the push-in eases from 1 to IRIS_ZOOM and stops there',
     irisZoom(0) === 1 && Math.abs(irisZoom(IRIS_MS) - IRIS_ZOOM) < 1e-9 && zMono);
+}
+
+// The highlight reel's eye (game/highlights.js): what it calls a move and, more to the point, what it
+// does not. Driven off hand-written paths, since all it reads is positions.
+{
+  const DT = 1 / 60;
+  // `path(t)` answers { x, z, yaw } for the taxi, `other(t)` the same for one oncoming car.
+  // `other` is one car's path or several; `stick` its angle over time; `at` hands the spotter to a
+  // callback at a time of the check's choosing.
+  const watch = (seconds, path, other = null, { bumpAt = null, bump, live = () => true, stick = () => null, at = null, chase = false } = {}) => {
+    const out = [];
+    const spotter = createSpotter({ onMoment: (m) => out.push(m), onClaim: (w) => out.push({ claim: true, ...w }) });
+    const taxi = { x: 0, z: 0, yaw: 0, isTaxi: true, drifts: 0, hopFrom: null };
+    const paths = other ? [other].flat() : [];
+    const cars = paths.map(() => ({ x: 0, z: 0, yaw: 0 }));
+    for (let t = 0; t <= seconds; t += DT) {
+      Object.assign(taxi, path(t));
+      paths.forEach((p, k) => Object.assign(cars[k], p(t)));
+      if (bumpAt !== null && Math.abs(t - bumpAt) < DT / 2) spotter.bumped(t, bump);
+      if (at && Math.abs(t - at[0]) < DT / 2) at[1](spotter, t);
+      spotter.update(t, taxi, [taxi, ...cars], live(t), stick(t), chase ? cars : null);
+    }
+    return out;
+  };
+  const straight = (t) => ({ x: 20 * t, z: 0, yaw: 0 });
+  // Two circles of CIRCLE_R each: `lateral` 2.6 is ~0.3 of daylight, a lane apart is 4.5.
+  const oncoming = (lateral) => (t) => ({ x: 40 - 8 * t, z: lateral, yaw: Math.PI });
+  // Head on at it, then a 2.6 sidestep over 0.4s that is finished just before they meet at 40/28.
+  const dodge = (t) => {
+    const k = Math.min(1, Math.max(0, (t - 0.9) / 0.4));
+    return { x: 20 * t, z: -2.6 * k, yaw: k > 0 && k < 1 ? Math.atan2(2.6 / 0.4, 20) : 0 };
+  };
+  const flick = (t) => (t > 0.9 && t < 1.3 ? 0.5 : 0);
+  const near = watch(3, dodge, oncoming(0), { stick: flick });
+  const say = (list) => list.map((m) => `${m.label} ${m.value} at ${m.peak.toFixed(2)}`).join();
+  check('highlights: a car steered out of the way of is one close call',
+    near.length === 1 && near[0].label === 'Close call' && Math.abs(near[0].peak - 40 / 28) < 0.15, say(near));
+  check('highlights: driving past a car is not, however near, nor is wiggling the stick past one that was never going to hit',
+    watch(3, straight, oncoming(2.6)).length === 0
+    && watch(3, straight, oncoming(2.6), { stick: flick }).length === 0
+    && watch(3, dodge, oncoming(0)).length === 0);
+  const threaded = watch(3, straight, [oncoming(2.6), oncoming(-2.6)], { stick: flick });
+  check('highlights: between two cars counts once the stick is what took it there',
+    threaded.some((m) => m.label === 'Threaded') && watch(3, straight, [oncoming(2.6), oncoming(-2.6)]).length === 0, say(threaded));
+  check('highlights: a car the boxing glove threw clear is not a close call',
+    watch(3, dodge, (t) => ({ ...oncoming(0)(t), gloved: t > 1.3 }), { stick: flick }).length === 0);
+  check('highlights: a dodge that ended in a hit, and one in a cut scene, are not',
+    watch(3, dodge, oncoming(0), { stick: flick, bumpAt: 40 / 28 }).length === 0
+    && watch(3, dodge, oncoming(0), { stick: flick, live: () => false }).length === 0);
+  const slant = { v: 20, slant: 0.3, stalled: false };
+  const scraped = watch(3, straight, null, { bumpAt: 1, bump: slant });
+  check('highlights: a slanting hit driven on from is a scrape; a square one, a stop, and a scrape into a crash are not',
+    scraped.length === 1 && scraped[0].label === 'Scrape'
+    && watch(3, straight, null, { bumpAt: 1, bump: { ...slant, slant: 0.9 } }).length === 0
+    && watch(3, straight, null, { bumpAt: 1, bump: { ...slant, stalled: true } }).length === 0
+    && watch(3, straight, null, { bumpAt: 1, bump: slant, at: [1.3, (s, t) => s.bumped(t)] }).length === 0, say(scraped));
+  const slide = (deg, seconds, drifts) => (t) => {
+    const on = t > 1 && t < 1 + seconds;
+    return { x: 18 * t, z: 0, yaw: on ? (deg * Math.PI) / 180 : 0, drifts: t >= 1 + seconds ? drifts : 0 };
+  };
+  const drifted = watch(3, slide(50, 0.6, 1));
+  check('highlights: a paid drift counts, a normal corner\'s 10 degrees of slip does not',
+    drifted.length === 1 && drifted[0].kind === 'drift' && drifted[0].value === '50°'
+    && watch(3, slide(10, 1, 0)).length === 0, drifted.map((m) => `${m.value} ${m.score.toFixed(2)}`).join());
+  const drop = (t, clock) => [t, (s, now) => s.dropped(now, 24, clock)];
+  const slidIn = watch(3, slide(50, 0.6, 1), null, { at: drop(1.4) });
+  const slidOut = watch(3, slide(50, 0.6, 1), null, { at: drop(2.0) });
+  const slidAfter = watch(3, slide(50, 0.6, 1), null, { at: drop(0.6) });
+  const buzzer = watch(3, straight, null, { at: drop(1.5, 2.1) });
+  check('highlights: a drop-off out of a slide is a drift drop-off, mid slide or just either side of it, and a plain one is nothing',
+    slidAfter.length === 1 && slidAfter[0].label === 'Drift drop-off' &&
+    slidIn.length === 1 && slidIn[0].label === 'Drift drop-off' && slidIn[0].value === '$24'
+    && slidOut.at(-1).label === 'Drift drop-off' && slidOut.at(-1).score > slidOut[0].score
+    && watch(3, straight, null, { at: drop(1.5) }).length === 0 && watch(3, straight, null, { at: drop(1.5, 40) }).length === 0,
+    `${say(slidIn)} / ${say(slidOut)}`);
+  check('highlights: a drop-off the shift needed in its last seconds is a buzzer beater',
+    buzzer.length === 1 && buzzer[0].label === 'Buzzer beater' && buzzer[0].value === '2.1s left', say(buzzer));
+  const fly = (t) => ({ x: 20 * t, z: 0, yaw: 0, hopFrom: t > 1 && t < 1.8 ? 1 : null, hopKind: 'loco' });
+  const landed = watch(3, fly, null, { at: [1.7, (s, t) => s.crushed(t, 3)] });
+  check('highlights: coming down on cars is worth more than the air it came from, and slows down for the landing',
+    landed.length === 1 && landed[0].label === "Crushin' It" && landed[0].value === '3 cars' && Math.abs(landed[0].peak - 1.7) < 0.02, say(landed));
+  // A slide let go of at 1.6, then off the bridge `wait` later with the exit kick in hand, or without.
+  const carry = (wait, hopBig) => (t) => ({
+    ...slide(50, 0.6, 1)(t), hopFrom: t > 1.6 + wait && t < 2.5 + wait ? 1 : null, hopKind: 'loco', hopBig,
+  });
+  const apex = [2, (s, t) => s.crushed(t, 1)];
+  const carried = watch(4, carry(0.3, true), null, { at: apex });
+  const flown = (list) => list.find((m) => m.kind === 'air');
+  check('highlights: a drift carried into the air is one move that takes the drift back; a flat hop or a long gap is not',
+    flown(carried).covers === drifted[0].peak && flown(carried).score > drifted[0].score && flown(carried).from <= 1
+    && watch(4, carry(0.3, false), null, { at: apex }).every((m) => m.covers === undefined)
+    && watch(5, carry(1.2, true), null, { at: [3, apex[1]] }).every((m) => m.covers === undefined), say(carried));
+  // A cop 12 back that closes to 3.6 at 2.5s and falls away again, and one that never gets near.
+  const tail = (closest) => (t) => ({ x: 20 * t - closest - 6 * Math.abs(t - 2.5), z: 0, yaw: 0 });
+  const lose = [4, (s, t) => s.lost(t, 1)];
+  const shaken = watch(5, straight, tail(3.6), { chase: true, at: lose });
+  const spotted = watch(5, straight, (t) => ({ x: 20 * t - 3.6 - 6 * t, z: 0, yaw: 0 }), { chase: true, at: lose });
+  const never = watch(5, straight, tail(20), { chase: true, at: lose });
+  const caught = watch(5, straight, tail(3.6), { chase: true });
+  check('highlights: losing the cops is its chase\'s closest shave, and only once they are lost and only if there was one',
+    shaken.at(-1).claim && shaken.at(-1).label === 'Lost the cops' && shaken.at(-1).value === '4s chase'
+    && shaken.at(-2).held && Math.abs(shaken.at(-2).peak - 2.5) < 0.15
+    && never.length === 0 && spotted.length === 0 && caught.length > 0 && caught.every((m) => m.held), JSON.stringify(shaken.at(-1)));
+  const long = watch(9, slide(50, 6, 1));
+  check('highlights: a clip never outlasts the tape', long.length === 1 && long[0].to - long[0].from <= CLIP_MAX + 1e-9);
+
+  const moment = (kind, score, peak) => ({ kind, score, peak, from: peak - 1, to: peak + 1 });
+  const crowd = [1, 0.95, 0.9, 0.85, 0.8].map((s, k) => moment('near', s, k * 5)).concat(moment('drift', 0.5, 40), moment('air', 0.6, 50));
+  const best = pickBest(crowd);
+  check('highlights: five close calls do not crowd out the one drift and the one jump',
+    best.length === 4 && best.some((m) => m.kind === 'drift') && best.some((m) => m.kind === 'air'));
+  const lifts = [];
+  const shelf = createShelf({ lift: (from, to) => { lifts.push([from, to]); return { step: () => true, clip: {} }; } });
+  shelf.add(moment('near', 1, 5));
+  shelf.update(5.3);
+  shelf.flush(9);
+  check('highlights: a move cut short by the wreck ends where the run did, not in the fireball',
+    lifts.length === 1 && lifts[0][1] === 5.3 && shelf.clips().length === 1, JSON.stringify(lifts));
+  const chaseShelf = () => {
+    const s = createShelf({ lift: () => ({ step: () => true, clip: {} }) });
+    s.add(moment('near', 0.9, 5));
+    s.update(6.1);
+    s.add({ ...moment('cops', 1, 5.5), held: true });
+    s.update(6.6);
+    return s;
+  };
+  const held = chaseShelf();
+  const before = held.clips().map((m) => m.kind).join();
+  held.claim({ score: 1.1, label: 'Lost the cops' });
+  const ended = chaseShelf();
+  ended.flush(9);
+  check('highlights: a chase\'s shave is kept off the reel until they are lost, then beats the lesser move it overlaps',
+    before === 'near' && held.clips().map((m) => m.label ?? m.kind).join() === 'Lost the cops'
+    && ended.clips().map((m) => m.kind).join() === 'near', `${before} / ${held.clips().map((m) => m.kind)}`);
+  const cuts = planCuts([moment('air', 1.1, 5)]);
+  check('highlights: one clip still makes a montage, inside its own recording, and none makes nothing',
+    cuts.length === 3 && planCuts([]).length === 0
+    && cuts.every((c) => c.from >= c.moment.from && c.to <= c.moment.to && c.to > c.from)
+    && planCuts(best).at(-1).moment === best.reduce((a, b) => (b.score > a.score ? b : a)));
+  check('highlights: slow motion lands on the peak and is over by the ends of the clip',
+    Math.abs(reelRate(0, { slow: 0.3, ramp: 0.2 }) - 0.3) < 1e-9 && reelRate(-0.9, { slow: 0.3, ramp: 0.2 }) > 1);
 }
 
 // The run-end still (game/polaroid.js): a 16:10 crop centred on the iris's circle, wholly inside
