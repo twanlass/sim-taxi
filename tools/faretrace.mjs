@@ -624,7 +624,7 @@ for (const sc of SCENARIOS) {
         picks: [...new Set(fares.pickables().map((o) => `${o.userData.fareSlot}:${o.name === 'destination' ? 'destination' : 'passenger'}`))],
       };
       row.combo = [r(combo.state.mult), combo.state.landed, r(combo.state.best)];
-      row.waves = waves ? [waves.state.wave, waves.state.cleared, r(waves.state.heat), r(waves.state.holdUntil), waves.state.best, r(waves.state.shiftLeft), waves.state.lastRide] : null;
+      row.waves = waves ? [waves.state.wave, waves.state.cleared, r(waves.state.heat), r(waves.state.holdUntil), waves.state.best, r(waves.state.shiftLeft), waves.state.last] : null;
       row.slots = [...seen.keys()].sort((p, q) => p - q).map((k) => slotView(seen.get(k))).filter(shown);
     }
     emit(row);

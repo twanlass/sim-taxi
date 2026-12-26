@@ -109,6 +109,11 @@ check('every special kind has a mark', KINDS.every((k) => markOf({ special: k, p
 }
 
 // --- Rides ------------------------------------------------------------------------------------
+// These are about the ride, so the shift never gets to 0:00 under one: the buzzer takes whoever is
+// aboard (game/fares.js), and a ride cut off there says nothing about its rider.
+const holdClock = (waves) => {
+  if (waves.state.shiftLeft !== null) waves.state.shiftLeft = Math.max(30, waves.state.shiftLeft);
+};
 function ride(kind, seed, { land = false } = {}) {
   const waves = createWaves({ timed: true });
   const seen = { picked: [], delivered: [], gaveUp: 0, landed: 0, deliveredWhileVeiled: 0, quota: [] };
@@ -118,6 +123,7 @@ function ride(kind, seed, { land = false } = {}) {
     fares: 12, robbery: false, pick: 'nearest',
     fareOptions: { race: () => true, waves: () => waves, forceSpecial: kind },
     onEvents(events, fares, elapsed) {
+      holdClock(waves);
       for (const { type, fare } of events) {
         if (type === 'pickup' && fare.special) {
           seen.picked.push(fare);
@@ -163,9 +169,6 @@ function ride(kind, seed, { land = false } = {}) {
   waves.delivered({ margin: 1, elapsed: 0 });   // the tutorial fare starts the clock
   waves.delivered({ margin: 1, elapsed: 1, count: 3 });
   check('a group of three counts three toward the quota', waves.state.cleared === 3, `${waves.state.cleared}`);
-  waves.state.cleared = 0;
-  check('a group aboard on the buzzer can make the last ride',
-    waves.buzzer({ aboard: true, count: waves.quota(), elapsed: 2 }) === 'last-ride');
 }
 {
   let picked = 0;
@@ -220,6 +223,7 @@ function ride(kind, seed, { land = false } = {}) {
       fares: 6, robbery: false, pick: 'nearest',
       fareOptions: { race: () => true, waves: () => waves, forceSpecial: 'celeb' },
       onEvents(events, fares, elapsed, { traffic, dt }) {
+        holdClock(waves);
         pap ??= createPaparazzi({
           scene: new THREE.Scene(), traffic, rng: makeRng(61 + k),
           seen: (x, z) => Math.hypot(x - traffic.taxi.x, z - traffic.taxi.z) < 40,
@@ -272,6 +276,7 @@ function ride(kind, seed, { land = false } = {}) {
     fares: 6, robbery: false, pick: 'nearest',
     fareOptions: { race: () => true, waves: () => waves, forceSpecial: 'celeb' },
     onEvents(events, fares, elapsed, { traffic, dt }) {
+      holdClock(waves);
       pap ??= createPaparazzi({
         scene: new THREE.Scene(), traffic, rng: makeRng(62),
         seen: (x, z) => Math.hypot(x - traffic.taxi.x, z - traffic.taxi.z) < 40,

@@ -540,7 +540,7 @@ for sc in SCENARIOS {
             ])))
             row.append(("combo", .a([r(combo.state.mult), .i(combo.state.landed), r(combo.state.best)])))
             row.append(("waves", waves == nil ? .null : .a([.i(waves!.state.wave), .i(waves!.state.cleared), r(waves!.state.heat),
-                                                            r(waves!.state.holdUntil), .i(waves!.state.best), r(waves!.state.shiftLeft), .b(waves!.state.lastRide)])))
+                                                            r(waves!.state.holdUntil), .i(waves!.state.best), r(waves!.state.shiftLeft), .i(waves!.state.last)])))
             row.append(("slots", .a(seen.sorted().map { slotView(fares.slots[$0]) }.filter { $0.1 }.map { $0.0 })))
         }
         emit(row)

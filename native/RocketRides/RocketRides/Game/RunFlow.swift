@@ -627,6 +627,9 @@ final class RunFlow {
         case shiftOver
     }
 
+    /// A finished shift has a screen of its own (Game/ShiftDone.swift), so no compact card.
+    var ownShiftScreen = false
+
     /// One event out of `fares.update`, in the order it returned them. Only the events the flow
     /// answers are here; what main.js does with the rest (sound, labels, the taxi's route) stays
     /// with whoever wires the fare loop (map section 4a).
@@ -636,7 +639,7 @@ final class RunFlow {
         switch event {
         case .wave(let next):                                   // L9979
             emit(.haptic("perfect"))
-            emit(.dayCard(word: "Shift \(next - 1) done!", sub: h.taxiHurt() ? "Off duty · repairs at the garage" : "Off duty", compact: true))
+            if !ownShiftScreen { emit(.dayCard(word: "Shift \(next - 1) done!", sub: h.taxiHurt() ? "Off duty · repairs at the garage" : "Off duty", compact: true)) }
         case .delivered(let mults):                             // L9993
             if shareOn() && fares.delivered > 1 { rideShare.youDelivered(mults.reduce(1, *)) }
         case .failed:                                           // L10037
