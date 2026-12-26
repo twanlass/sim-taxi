@@ -133,6 +133,8 @@ final class Game {
     private(set) var boombox: Boombox?
     private(set) var skaters: Skaters?
     private var peopleRig: T3Rig?
+    /// The people who live here (Game/Neighbors.swift): nil under `-neighbors classic`.
+    private(set) var neighbors: Neighbors?
     /// The Snow Day's city, rink, plow and lights (Game/SnowDay.swift), rebuilt with the weather.
     private(set) var snowScene: SnowDay?
     private var people: PeopleState?
@@ -343,6 +345,7 @@ final class Game {
             o.rating = true
             o.beatRng = Rng(Int(runSeed) + 57)
             o.luggageRng = Rng(Int(runSeed) + 58)
+            o.looksRng = Rng(Int(runSeed) + 60)
             o.specialRng = Rng(Int(runSeed) + 59)
             // story: the bank rider (L1639-1647), behind GameStory's gates.
             o.bankOpen = { [unowned self] in self.story?.bankOpen() ?? false }
@@ -366,6 +369,17 @@ final class Game {
             fares = f
             makeFlow(skipTitle: Game.skipsTitle())
             makeRoboTaxis(kit: kit, fares: f)
+            // main.js `createNeighbors`: after the sightline field they keep off (FareCity.load).
+            if let kit, !NEIGHBORS_CLASSIC, let city = people?.neighbors {
+                let n = Neighbors(rng: Rng(Int(runSeed) + 941), city: city, watch: watch)
+                n.reachable = { [unowned self] in
+                    self.freeDrive != nil || city.onBlock(self.traffic.taxi.x, self.traffic.taxi.z)
+                }
+                n.ridersAt = { [unowned f] in f.waitingAll().map { XZ(x: $0.slot.passenger.groupPosition.x, z: $0.slot.passenger.groupPosition.z) } }
+                n.dancingAt = dancingAt
+                n.bind(kit)
+                neighbors = n
+            }
             // Two black cars on the taxi's tail for a celebrity's ride. Shaken off, the celebrity tips,
             // paid at the drop-off with the fare.
             paparazzi = Paparazzi(traffic: traffic, rng: Rng(Int(runSeed) + 61),
@@ -506,9 +520,13 @@ final class Game {
                 }
             },
             sparks: { [unowned fx] p, yaw, count, speed in fx.sparks.burst(p.x, p.y, p.z, yaw, count, speed, reach: 0.75, lift: 1.3, floor: floor) },
+            puff: { [unowned fx] p, yaw, scale in fx.dust.add(p.x, p.z, yaw, scale, 0.1, y: p.y, drift: 0.4) },
+            ring: { [unowned fx] p in fx.dust.burst(p.x, p.z, 0, 10, 0.25, ring: 0.6, y: p.y) },
+            smoke: { [unowned self] dt, health, foot, yaw in self.crash?.taxiDamage.smoke(dt, health, foot, yaw) },
             flames: { [unowned fx] dt, car, on in
                 fx.locoFlame.update(dt, car, on)
                 fx.sparks.update(dt)
+                fx.dust.update(dt)
             },
             shine: { [unowned fx] in fx.glint.fire(towards: $0, facing: $1) },
             glint: { [unowned fx] in fx.glint.update($0, taxiWorld: $1) },
@@ -652,7 +670,7 @@ final class Game {
             let rw = Roadwork(rng: Rng(run + 177), kit: kit, net: net, edges: edges, keepClear: keepClear,
                               project: { [unowned self] p in let s = self.camera.project(p); return SIMD3(s.x, s.y, 0) },
                               setRoadworkLanes: { setRoadworkLanes($0) },
-                              makePerson: { _, holder in RoadworkFigure(kit: kit, holder: holder) })
+                              makePerson: { n, holder in RoadworkFigure(n, kit: kit, holder: holder) })
             rw.onBump { [unowned self] amp in
                 self.camera.kickShake(0.35 * amp)                                    // L3396
                 self.onSound?(.roadworkBump(amp: amp))
@@ -1241,6 +1259,12 @@ final class Game {
         hoopers?.update(dt)
         boombox?.update(dt)
         skaters?.update(dt)
+        // A sphere against the frame, as the web tests each against the camera's frustum.
+        let up = camera.viewZoom(), across = up * viewSize.x / max(1, viewSize.y)
+        neighbors?.update(dt) { [camera] at, r in
+            let p = camera.project(at)
+            return abs(p.x) < 1 + r / across && abs(p.y) < 1 + r / up
+        }
         snowScene?.updatePeople(dt)                            // the rink (L9422 on a Snow Day)
         ltrain?.update(dt)                                   // main.js L9426
         ltrain?.setFadePoints(ltrainFadePoints())            // L9431 (GameShaders.swift)
@@ -1730,7 +1754,8 @@ final class Game {
             }
             if let crash, let spot = endSpot {                 // L9804: the ending, closing with the iris
                 camera.focusOn(spot.x, spot.z, crash.endZoom * crash.iris.zoom(),
-                                 self.nearMiss == nil ? dt : self.wallStep, aspect, crash.iris.active() ? 4.5 : 2.4)
+                                 self.nearMiss == nil ? dt : self.wallStep, aspect,
+                                 crash.iris.active() ? 4.5 : self.nearMiss == nil ? 2.4 : NEAR_EASE)
                 return true
             }
             return story?.frameCamera(dt) == true             // story: the bust's pull-in, the race's shots
@@ -1822,6 +1847,7 @@ final class Game {
         if let o = snowScene, let g = kit.node("snowplow") { ghostGroups.append((o.tapeRoot, g)) }
         for robo in robotaxis?.robos ?? [] { if let g = robo.kitGroup { ghostGroups.append((robo.tapeRoot, g)) } }
         carGhosts.pose(kit: kit, groups: ghostGroups)
+        PeopleSkins.pose(kit)
         crash?.reels?.wear()
         kit.update()
         crash?.reels?.takeOff()
@@ -1837,6 +1863,8 @@ final class Game {
         if routeLine.visible { out["route-line"] = routeLine.geometry }
         if rivalLine.visible { out["rival-line"] = rivalLine.geometry }
         for (k, line) in roboLines.enumerated() where line.visible { out["robo-line-\(k)"] = line.geometry }
+        if let kit { PeopleSkins.geometries(kit, into: &out) }
+        if let neighbors { out[Neighbors.KEY] = neighbors.geometry() }
         // The special riders' glyphs, while one is up (Game/RiderGlyph.swift).
         for slot in fares?.slots ?? [] {
             guard slot.marker.groupVisible, let kind = slot.marker.glyph else { continue }

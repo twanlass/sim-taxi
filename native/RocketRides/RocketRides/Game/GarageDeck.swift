@@ -56,6 +56,15 @@ final class GarageDeck: GarageMenu {
     /// A card sent left goes this far from the stack, then back under it once it no longer overlaps.
     private static let ASIDE = 206.0, CLEAR = 190.0
     static let SHAKE = 0.32
+    /// The stack shifts as the phone is turned in the hand, as if its cards lay at different depths: the top one
+    /// `top` at the most, each one under it `each` less. The gyroscope's speed added up, with `home` seconds to
+    /// forget it in, so however the phone is held is level.
+    private static let TILT = (full: 0.2, home: 2.5, most: 0.6, top: 14.0, each: 7.0)
+    /// The gyroscope's own x and y, on a screen turned `degrees` from upright.
+    static func onScreen(_ x: Double, _ y: Double, _ degrees: Double) -> (x: Double, y: Double) {
+        let a = degrees * .pi / 180
+        return (x * cos(a) - y * sin(a), x * sin(a) + y * cos(a))
+    }
 
     struct Plan: Equatable {
         var k = 1.0, W = 844.0, H = GarageDeck.STAGE, wide = true
@@ -72,6 +81,8 @@ final class GarageDeck: GarageMenu {
     var insets: () -> (top: Double, right: Double, bottom: Double, left: Double) = { (0, 0, 0, 0) }
     var payWidth = 146.0
     var calm: () -> Bool = { false }
+    /// How fast the phone is turning about the screen's own axes, radians a second.
+    var turning: () -> (x: Double, y: Double) = { (0, 0) }
     var rand: () -> Double = { mathRandom() }
 
     private(set) var plan = Plan()
@@ -91,7 +102,7 @@ final class GarageDeck: GarageMenu {
     private var count: (from: Double, to: Double, at: Double)?
     private var todo: [(at: Double, run: () -> Void)] = []
     private var worn: [String] = []
-    private var idle = 0.0, learned = false
+    private var idle = 0.0, learned = false, turned = (x: 0.0, y: 0.0)
     private enum Grip { case lift, pack, card, pick, none }
     private struct Drag {
         var x0, y0, lastX, gx, gy: Double
@@ -131,9 +142,13 @@ final class GarageDeck: GarageMenu {
             }
         }
     }
+    private func turn(_ dt: Double) {
+        let rate = isAway ? (x: 0, y: 0) : turning(), keep = exp(-dt / GarageDeck.TILT.home), most = GarageDeck.TILT.most
+        turned = (max(-most, min(most, turned.x + rate.x * dt)) * keep, max(-most, min(most, turned.y + rate.y * dt)) * keep)
+    }
     /// Where each one belongs.
     private func lay() {
-        let hide = isAway || show?.busy == true
+        let hide = isAway || show?.busy == true, still = calm()
         // Until someone has put a card on, the top one leans towards the taxi now and then.
         let beat = idle.truncatingRemainder(dividingBy: 3.2)
         let lean = learned || calm() || drag != nil || hide || beat >= 0.9 || idle <= 3.2 ? 0 : max(0, sin(beat / 0.9 * .pi)) * 22
@@ -144,8 +159,9 @@ final class GarageDeck: GarageMenu {
             if c.under && c.x < plan.deckX - GarageDeck.CLEAR { c.under = false }
             if c.under { c.z = 5; c.go(plan.deckX - GarageDeck.ASIDE, plan.deckY + 12, -14, c.full); continue }
             if c.out { c.z = 95; c.go(plan.deckX - GarageDeck.ASIDE, plan.deckY + 12, -14, c.full); continue }
-            let n = Double(i)
-            c.go(plan.deckX + n * 10 + (i == 0 ? lean : 0), plan.deckY + n * 5, i == 0 ? -2 + lean * 0.1 : n * 2.5, c.full * (1 - n * 0.04))
+            let n = Double(i), by = still ? 0 : GarageDeck.TILT.top - n * GarageDeck.TILT.each
+            c.go(plan.deckX + n * 10 + (i == 0 ? lean : 0) + tanh(turned.y / GarageDeck.TILT.full) * by,
+                 plan.deckY + n * 5 + tanh(turned.x / GarageDeck.TILT.full) * by, i == 0 ? -2 + lean * 0.1 : n * 2.5, c.full * (1 - n * 0.04))
         }
         let x1 = plan.W - plan.right - max(146, payWidth) - 46
         let x0 = plan.wide ? plan.deckX + 172 : plan.right + 30
@@ -162,6 +178,7 @@ final class GarageDeck: GarageMenu {
         let due = todo.filter { $0.at <= clock }
         todo.removeAll { $0.at <= clock }
         for d in due { d.run() }
+        turn(dt)
         lay()
         show?.tick(dt)
         if show?.phase == .over { show = nil }
@@ -373,7 +390,7 @@ final class GarageDeck: GarageMenu {
         show = nil; drag = nil; count = nil
         near = false; paidNow = false
         spot = .deck
-        idle = 0; bar = 0; ring = 0
+        idle = 0; bar = 0; ring = 0; turned = (0, 0)
         shook = (-9, -9, -9)
     }
     func away(_ gone: Bool) {

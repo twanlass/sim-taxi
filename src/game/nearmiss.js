@@ -27,7 +27,7 @@ export function feetShort({ need, got, seats, gap }) {
 }
 
 /** Wall-clock ms: the slow motion, the words landing, and the hold before the iris takes the shot. */
-export const NEAR_BEATS = Object.freeze({ slow: 2600, words: 350, hold: 2900 });
+export const NEAR_BEATS = Object.freeze({ slow: 2600, words: 650, hold: 2900 });
 /** The time scale it opens at, and what it has eased back to by the end of `slow`. */
 const SLOW_FROM = 0.12;
 const SLOW_TO = 0.6;
@@ -56,6 +56,19 @@ export function rollShort(v, room, dt) {
 /** The camera's stop: both ends of the gap in frame with room round them, `across` units apart. */
 export const nearMissZoom = (across) => Math.min(58, Math.max(30, 18 + across * 1.15));
 
+/** How far the pair sits above the middle, as a share of the half-height: the words have the foot. */
+const LIFT = 0.16;
+/** Down-screen on the ground is +x and +z alike, and the 33° view shows 0.545 of a unit of it. */
+const DOWN = 1 / (0.545 * Math.SQRT2);
+/** Where the camera looks for a taxi and a ring this far apart. */
+export function nearMissShot(taxi, ring) {
+  const zoom = nearMissZoom(Math.hypot(taxi.x - ring.x, taxi.z - ring.z));
+  const down = zoom * LIFT * DOWN;
+  return { x: (taxi.x + ring.x) / 2 + down, z: (taxi.z + ring.z) / 2 + down, zoom };
+}
+/** The camera's ease into it, faster than an ending's 2.4: it has settled when the words land. */
+export const NEAR_EASE = 5;
+
 export const nearMissOn = () => new URLSearchParams(globalThis.window?.location.search ?? '').get('nearmiss') !== 'classic';
 
 /** The words. */
@@ -76,9 +89,11 @@ export function createNearMissCard({ parent = document.body } = {}) {
       line.textContent = `${feet} ft short`;
       card.append(title, line);
       parent.append(card);
+      // The shift bar's red "0:00 · 1 more!" would be saying it twice.
+      document.body.classList.add('near-miss');
     },
     /** The iris is closing on the ring: the words go before it reaches them. */
     leave() { card?.classList.add('is-leaving'); },
-    hide() { card?.remove(); card = null; },
+    hide() { card?.remove(); card = null; if (typeof document !== 'undefined') document.body?.classList.remove('near-miss'); },
   };
 }

@@ -404,7 +404,7 @@ extension GameUI {
         if model.shiftDoneLive.card != game.shiftDone.card { model.shiftDoneLive.card = game.shiftDone.card }
         model.put(\.nearMissFeet, game.nearMiss.flatMap { $0.leaving ? nil : $0.feet })
         if model.shiftStartLive.card != game.shiftStart.card { model.shiftStartLive.card = game.shiftStart.card }
-        model.put(\.shiftBarAway, !game.paused && (game.shiftStart.card?.ms ?? 0) >= ShiftStartBeats.blackAt)
+        model.put(\.shiftBarAway, game.nearMiss != nil || !game.paused && (game.shiftStart.card?.ms ?? 0) >= ShiftStartBeats.blackAt)
         #if os(tvOS)
         // The question stands where the button does, and stops the step that would take it away.
         model.put(\.shopUp, game.shopUp && model.screen == .playing && !(game.story?.raceAsking() ?? false))

@@ -73,6 +73,8 @@ final class Ejection {
     let pivot = CrNode("ejection-pivot")
     let holder = CrNode("ejection-holder")
     private(set) var limbs = Limbs()
+    /// A block person poses its own joints (CrashWire.swift): `person.tumble(t, limp)`.
+    var onTumble: ((Double, Double) -> Void)?
     private let roadY: Double
     private let onLand: ((Double, Double, Double) -> Void)?
     private(set) var flight: Flight? = nil
@@ -204,6 +206,7 @@ final class Ejection {
     /// eased into a sprawled starfish as `limp` goes 0 to 1. (It also zeroes the person group's
     /// own rotation and position and sets its scale to 1.)
     private func tumble(_ t: Double, _ limp: Double) {
+        onTumble?(t, limp)
         let live = 1 - limp
         let mill = sin(t * 15)
         let pedal = sin(t * 17)
