@@ -25173,6 +25173,27 @@ let chopperOrder; // likewise
     outcome === 'cleared' && carried === 2 && Math.abs(before - after) < 1e-9 && w.breakLeft(200) === 0,
     `break ${before.toFixed(1)}s left before a 60s errand, ${after.toFixed(1)}s after, ${carried} counted`);
 
+  // `endBreak` (main.js `callBreak`): time called on a break, by an event over or a purchase.
+  const c = createWaves({ timed: true });
+  c.state.shiftLeft = 0;
+  const outside = c.endBreak(10, 2);
+  c.state.cleared = 1;
+  c.buzzer({ elapsed: 50 });
+  const plain = c.closing(55);
+  c.endBreak(55, 2.5);
+  const beat = [c.breakLeft(55), c.closing(56), c.closing(58), c.breakLeft(58)];
+  c.state.cleared = 9;
+  c.buzzer({ elapsed: 200 });
+  const later = c.closing(201);
+  // Two seconds left, a beat of 2.5 does not stretch it; and none at all ends it on the spot.
+  c.endBreak(200 + BREAK_SECONDS - 2, 2.5);
+  const cut = c.breakLeft(200 + BREAK_SECONDS - 2);
+  c.endBreak(200 + BREAK_SECONDS - 1);
+  const now = c.breakLeft(200 + BREAK_SECONDS - 1);
+  check('timed shifts: a break called ends after its beat, never later than it would have, and only that break',
+    !outside && !plain && beat.join() === '2.5,true,false,0' && !later && cut === 2 && now === 0,
+    `beat ${beat.join()}, late call ${cut}s, no beat ${now}s`);
+
   // Through the real fare system: whoever is aboard at 0:00 is gone, unpaid and uncounted, whether the
   // quota was in or their drop-off would have made it.
   const ended = (short) => {

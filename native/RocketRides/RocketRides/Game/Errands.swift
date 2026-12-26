@@ -82,6 +82,8 @@ final class Errands {
         var stock: () -> ShopStock? = { nil }
         /// main.js `shopHours`, the garage opens between shifts only, repairs and all.
         var shopHours: () -> Bool = { true }
+        /// main.js `callBreak(0)`: out of the garage with something bought, a repair included.
+        var boughtOut: () -> Void = {}
         var openShop: (ShopVisit, ShopTill) -> Void = { _, till in till.onFail() }
         /// `shopBreak()`, and the day's name for the invoice.
         var shopBreak: () -> String = { "" }
@@ -293,14 +295,19 @@ final class Errands {
         let stock = hooks.stock()
         // What the visit took out of this shift's till, popped once the car is back outside.
         var bill = 0.0
+        // Anything bought, a repair included: the break ends as the taxi is handed back.
+        var bought = false
         let entered = opening.enter(s0, onRepair: { [unowned self] in
             // With the shop it is bought in there.
-            if stock == nil { self.mend() }
-        }, onShop: stock.map { stock in { [unowned self] resume in self.shop(stock, resume) { bill += $0 } } }, onRelease: { [unowned self] in
+            if stock == nil { self.mend(); bought = true }
+        }, onShop: stock.map { stock in { [unowned self] resume in self.shop(stock, resume) { bill += $0; bought = true } } }, onRelease: { [unowned self] in
             if self.taxi.pendingTarget == nil { self.resumeJob(handBack) }
             let paid = stock == nil ? self.board.charge(REPAIR_PRICE) : bill
             if paid > 0 { self.onCue(.earning(-paid)) }
-        }, onDone: { [unowned self] in self.hooks.holdFareClocks() }, side: side)
+        }, onDone: { [unowned self] in
+            self.hooks.holdFareClocks()
+            if bought { self.hooks.boughtOut() }
+        }, side: side)
         if !entered { return false }
         taxi.pendingRoute = nil
         hooks.holdFareClocks()
