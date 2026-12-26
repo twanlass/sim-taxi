@@ -206,7 +206,7 @@ import { createLunchRush } from './game/lunchrush.js';
 import { createSantaRun, PRESENT_PAY } from './game/santarun.js';
 import { PARCEL_COLOR } from './game/urgency.js';
 import { DAYS, dayByKey, loadWeek, clearDay, resetWeek, spendBank, modeAtBoot, storyKept } from './game/days.js';
-import { wallArmored, createTaxiParts, repairPrice, REPAIR_ID } from './game/upgrades.js';
+import { wallArmored, createTaxiParts, REPAIR_ID } from './game/upgrades.js';
 import { partsFromUrl, createGlove } from './game/streetparts.js';
 import { createMagnet } from './game/magnet.js';
 import { createGoose } from './game/goose.js';
@@ -1628,7 +1628,7 @@ const MODE_KEY = 'simtaxi.mode';
 // and into how it drives. The stock is game/upgrades.js, the room src/garage/. `?garage=classic` is the
 // flat $25 repair behind the door, and a taxi nothing can be bolted to.
 const garageShopOn = new URLSearchParams(window.location.search).get('garage') !== 'classic';
-// Parts are sold between shifts only (`shopHours`); on shift the garage just repairs. `?shophours=classic` is a shop open all run.
+// The garage opens between shifts only, repairs and all (`shopHours`). `?shophours=classic` is a garage open all run.
 const shopHoursClassic = new URLSearchParams(window.location.search).get('shophours') === 'classic';
 // The deck of cards sells a pack of two more parts; the menus before it (`?garageui=bill`, `?garageroom=classic`) roll dice.
 const garagePack = new URLSearchParams(window.location.search).get('garageui') !== 'bill'
@@ -2050,8 +2050,6 @@ const depotRun = garage && !shot
     onArrive: (s0, handBack, side, free = false) => {
       // What the visit took out of this shift's till, popped once the car is back outside.
       let bill = 0;
-      // Settled at the turn in: the break's countdown is held from here, and the visit is one or the other.
-      const selling = shopHours();
       // Driven in by a free taxi (`freeStops`) rather than tapped: what the tap would have done.
       if (free && opening && !opening.visiting() && opening.phase() === 'done') {
         haptic('pick');
@@ -2061,13 +2059,8 @@ const depotRun = garage && !shot
       if (!opening?.enter(s0, {
         side,
         // Behind the shut door, so nobody sees the damage go. With the shop it is bought in there.
-        onRepair: () => {
-          if (selling) return;
-          // On shift the shop is shut: the same repair at the shop's price, with no stop inside.
-          if (garageShopOn) bill = payGarage(repairPrice(Math.max(0, traffic.taxi.hp / TAXI_HP)));
-          mendTaxi();
-        },
-        onShop: !selling ? null : (resume) => {
+        onRepair: () => { if (!garageShopOn) mendTaxi(); },
+        onShop: !garageShopOn ? null : (resume) => {
           const health = Math.max(0, traffic.taxi.hp / TAXI_HP);
           let worked = false;
           sfx?.duckMusic(true);
@@ -2112,7 +2105,7 @@ const depotRun = garage && !shot
       })) return false;
       shopVisited = waves.state.wave;
       // The roll in and the door coming down are the time the room has to build itself in.
-      if (selling && garagePage) garageShop.warm();
+      if (garageShopOn && garagePage) garageShop.warm();
       // `stageCar` has already emptied the route; the target goes with it, so the band comes down
       // and nothing reads the depot as still being where the taxi is headed.
       traffic.taxi.pendingTarget = null;
@@ -5679,10 +5672,10 @@ const canFuel = () => Boolean(gasRun) && !getaway() && !race?.busy() && tankMiss
   && fares.state.money >= 1;
 
 /**
- * A tap on the depot: in for repairs, and off duty for parts, so an undamaged car is let in then too.
- * (On shift, and under `?garage=classic`, one is refused: there was nothing to fix, and a visit holds every clock on the board,
+ * A tap on the depot: in for repairs, and since the shop for parts, so an undamaged car is let in too.
+ * (`?garage=classic` refuses one: there was nothing to fix, and a visit holds every clock on the board,
  * so a free one was a pause button with a garage on it. It still is; now it is one worth having.)
- * Refused while the depot is busy, which covers the run's own opening, and with a rider
+ * Refused on shift (`shopHours`), while the depot is busy, which covers the run's own opening, and with a rider
  * aboard — nobody hails a cab to sit in its garage, and the visit's held clocks would pause the very
  * fare that is in the back.
  */
@@ -5701,7 +5694,7 @@ function sendForRepairs() {
 //    (`arm` in game/burgerrun.js), and turning in over the entrance kerb is the turn in (`onTheLot`
 //    in game/drivethru.js). Driving past the mouth is not (Tyler, 2026-12-02: "I just drove straight
 //    past the burger joint and got sucked into it ... have the player drive up onto the curb").
-//  - **The garage.** An empty taxi (only a damaged one while the shop is shut, `shopHours`) within `FREE_BECKON` of the door raises it (`beckon` in
+//  - **The garage.** An empty taxi (only a damaged one under `?garage=classic`, and none on shift, `shopHours`) within `FREE_BECKON` of the door raises it (`beckon` in
 //    game/opening.js), and being up either driveway past its kerb, within `FREE_CATCH_IN` of the way
 //    in (`nearIn`), starts the repair visit.
 // Taps still work as before. `?freestops=classic` leaves only the taps.
@@ -5736,12 +5729,11 @@ function freeStops() {
 }
 
 /**
- * Is the garage selling parts? Between shifts only (Tyler, 2026-12-26: "I think the shop should only be
- * open between rounds"). On shift it repairs and nothing else, so an undamaged taxi is not let in. Where
- * there are no breaks to shop in (Story, `?wavebreak=classic`) it is open all run, as it was.
+ * Is the garage open at all? Between shifts only, repairs included (Tyler, 2026-12-26: "close the shop
+ * entirely until shift end. That's the challenge. No repairs till you clear your shift"). Where there are
+ * no breaks to visit it in (Story, `?wavebreak=classic`) it is open all run, as it was.
  */
 function shopHours() {
-  if (!garageShopOn) return false;
   return shopHoursClassic || waveBreakClassic || !wavesOn() || waves.breakLeft(fares.state.elapsed) > 0;
 }
 
@@ -5795,11 +5787,12 @@ function jumpToShop() {
 /** Whether a tap on the depot would be taken right now — `sendForRepairs`'s refusals, and the picker's. */
 function canRepair() {
   if (!depotRun || !opening || opening.running() || opening.visiting()) return false;
+  if (!shopHours()) return false;
   // Shut for a getaway — see `getaway` — and for a race the taxi is lined up for or running.
   if (getaway() || race?.busy()) return false;
   // Nor while anything else is driving the car — the drive-through, mostly. A route planned under a
   // staged taxi would be overwritten by the job that trip hands back on the way out.
-  if (traffic.taxi.staged || (traffic.taxi.hp >= TAXI_HP && !shopHours())) return false;
+  if (traffic.taxi.staged || (traffic.taxi.hp >= TAXI_HP && !garageShopOn)) return false;
   return !fares.carrying();
 }
 
@@ -10704,9 +10697,9 @@ function tick() {
   burgerRun?.update(dt);
   gasRun?.update(dt);
   driveThruSpeaker();
-  // Sent in for parts off duty, and the next shift started on the way: nothing there for a taxi with
-  // no damage now, so the trip is off and it goes back to its job.
-  if (depotRun?.active() && traffic.taxi.hp >= TAXI_HP && !shopHours()) {
+  // Sent in off duty, and the next shift started on the way: the garage has shut, so the trip is off and
+  // the taxi goes back to its job.
+  if (depotRun?.active() && !shopHours()) {
     const { handBack } = depotRun.state;
     depotRun.abandon();
     traffic.taxi.route = [];
@@ -11137,9 +11130,10 @@ function tick() {
     mark: questMarks && traffic.taxi.hp <= TAXI_HP * SMOKE_FRACTION && canRepair(),
   });
   updateBankMark(dt);
-  const repairTipDue = depotCall
+  // Nor on shift, when the garage is shut (`shopHours`): a car smoking then hears it in the break.
+  const repairTipDue = shopHours() && (depotCall
     ? !depotCallSaid && !repairUsed.get()
-    : garage && newMove && !repairCard.seen.get();
+    : garage && newMove && !repairCard.seen.get());
   if (repairTipDue) {
     if (traffic.taxi.hp > TAXI_HP * SMOKE_FRACTION) repairCardIn = -1;
     else if (repairCardIn < 0) repairCardIn = SHOW_DELAY;
