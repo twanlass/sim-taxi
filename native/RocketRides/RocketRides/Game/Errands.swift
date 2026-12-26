@@ -24,6 +24,8 @@ final class Errands {
         /// `popEarning(amount)` off the taxi: a parcel's pay, or (negative) the burger, the fill or
         /// the repair.
         case earning(Double)
+        /// `popLabel(text)`: a word off the taxi's roof.
+        case label(String)
         /// `cargoChip.flyIn` (with where the lifted load had got to) / `setCarrying(false)`.
         case cargo(kind: String?, from: ParcelSystem.Landed?)
         /// `flashTaxi()`: a package collected (`TaxiFlash`).
@@ -59,6 +61,8 @@ final class Errands {
         /// `tankMissing()`, and `boost.topUp` (the gas station's fill, poured straight in at the pump).
         var tankMissing: () -> Double = { 0 }
         var topUp: (Double) -> Void = { _ in }
+        /// `gasBoost.start()` (game/gasboost.js).
+        var gasBoost: () -> Void = {}
         /// `flyEnergyToBoost({ onArrive: () => boost.topUp(amount) })` (game/energybits.js): the
         /// burger's and a delivered package's fuel. Into a bottomless tank (the default path,
         /// `fuel-bottomless`) the web flies no sparks, since the gauge they fly at is hidden: it
@@ -120,8 +124,6 @@ final class Errands {
     // L1749-1751, L1760.
     static let GAS_ENTER_CHANCE = 0.2
     static let GAS_DWELL = 4.0
-    static let GAS_TAXI_DWELL = 2.4
-    static let GAS_FULL = 0.02
 
     /// main.js L1669 (parcels, run + 255), L1698 (the burger lot, run + 311), L1753 (the gas lot,
     /// run + 319), L1810 (the depot run). `cars` is the traffic's live list.
@@ -139,7 +141,7 @@ final class Errands {
         burgerLot = burger.map { DriveThru(site: $0, cars: cars, rng: Rng(runSeed + 311)) }
         gasLot = gas.map {
             DriveThru(site: $0, cars: cars, rng: Rng(runSeed + 319), enterChance: Errands.GAS_ENTER_CHANCE,
-                      dwells: DriveThru.Dwells(ambient: [Errands.GAS_DWELL], taxi: [Errands.GAS_TAXI_DWELL]), serveOnArrival: true)
+                      dwells: DriveThru.Dwells(ambient: [Errands.GAS_DWELL], taxi: [GAS_RUSH_DWELL]), serveOnArrival: true, rush: GAS_RUSH)
         }
         let routed: RouteTo = { [unowned self] target, onto, via in self.scriptedRouteTo(target, onto: onto, via: via) }
         if let burger, let lot = burgerLot {
@@ -154,14 +156,12 @@ final class Errands {
         }
         if let gas, let lot = gasLot {
             gasRun = BurgerRun(site: gas, lot: lot, taxi: taxi, routeTo: routed, onServed: { [unowned self] in
-                // L1765: what the tank is missing, as far as the till runs to it. On the default
-                // path the tank is bottomless, so this is never more than a lap through the lane.
-                let money = self.board.money()
-                let missing = min(self.hooks.tankMissing(), money / GAS_PRICE)
-                if missing < Errands.GAS_FULL / 2 { return }
-                self.hooks.topUp(missing)
-                let paid = self.board.charge(min(gasPriceFor(missing), money))
-                if paid > 0 { self.onCue(.earning(-paid)) }
+                // The boost (game/gasboost.js), $5 and never on credit; `?gasboost=classic` is not here.
+                if self.board.money() < GAS_BOOST_PRICE { return }
+                self.hooks.gasBoost()
+                self.hooks.topUp(self.hooks.tankMissing())
+                self.onCue(.earning(-self.board.charge(GAS_BOOST_PRICE)))
+                self.onCue(.label("Turbo gas!"))
                 self.onCue(.haptic("burger"))
             }, onFinish: { [unowned self] back in self.resumeJob(back) })
         }
@@ -231,7 +231,7 @@ final class Errands {
     }
     /// main.js `canFuel` (L4812).
     func canFuel() -> Bool {
-        gasRun != nil && !hooks.getaway() && !hooks.raceBusy() && hooks.tankMissing() >= Errands.GAS_FULL && board.money() >= 1
+        gasRun != nil && !hooks.getaway() && !hooks.raceBusy() && board.money() >= GAS_BOOST_PRICE
     }
     func lotRunActive() -> Bool { lotRuns.contains { $0.active() } }
     private func activeLotRun() -> BurgerRun? { lotRuns.first { $0.active() } }
@@ -268,7 +268,8 @@ final class Errands {
         func near(_ site: LotSite) -> Bool { jsHypot(t.x - site.entry.x, t.z - site.entry.z) < Errands.FREE_LOT_NEAR }
         let lotsOpen = free && !hooks.getaway() && !hooks.raceBusy() && !lotRunActive()
         if let run = burgerRun, let site = burgerSite { run.arm(lotsOpen && near(site)) }
-        if let run = gasRun, let site = gasSite { run.arm(lotsOpen && near(site)) }
+        // Not held for a taxi that cannot pay: it drives across the forecourt like anywhere else.
+        if let run = gasRun, let site = gasSite { run.arm(lotsOpen && near(site) && canFuel()) }
         guard let depotRun, let opening = hooks.opening(), let site = garageSite else { return }
         let range = jsHypot(t.x - site.kerbX, t.z - site.doorZ)
         // Not for the car that has just come out of it: an undamaged taxi is wanted in now, and the door

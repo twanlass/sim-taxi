@@ -44,7 +44,24 @@ private func laneVec(_ d: Int) -> (x: Double, z: Double) {
 }
 private func smoothstep(_ k: Double) -> Double { k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k) }
 
+/// game/gasboost.js: what a stop at the gas station buys. The numbers' reasons are there. What it does to
+/// the drive is `gear`, in Upgrades.swift beside the hot rod's.
+let GAS_BOOST_PRICE = 5.0
+let GAS_BOOST_TIME = 15.0
+let GAS_RUSH = DriveThru.Rush(cap: 11, lane: 11, exit: 14, accel: 26, brake: 30, behind: 8, ahead: 9)
+let GAS_RUSH_DWELL = 0.45
+final class GasBoost {
+    private(set) var left = 0.0
+    func start() { left = GAS_BOOST_TIME }
+    func update(_ dt: Double) { left = max(0, left - dt) }
+    func reset() { left = 0 }
+    func active() -> Bool { left > 0 }
+    func fraction() -> Double { left / GAS_BOOST_TIME }
+}
+
 final class DriveThru {
+    /// How fast the lot runs for the taxi, and for whoever is in front of it (drivethru.js `rush`).
+    struct Rush { let cap, lane, exit, accel, brake, behind, ahead: Double }
     /// The player's place in the lot: `invited` (expected at the mouth), `inlot`, `out`.
     final class Ticket {
         let car: Car
@@ -80,6 +97,7 @@ final class DriveThru {
     let enterChance: Double
     let dwells: Dwells
     let serveOnArrival: Bool
+    let rush: Rush?
     private let APRON_Y: Double
     private let main: LotWay
     /// The same lane the other way, for a free taxi in over the far kerb; it has the lot to itself.
@@ -96,9 +114,9 @@ final class DriveThru {
     /// main.js L1700 (burger: defaults, rng `run + 311`) and L1750 (gas: `enterChance: 0.2`,
     /// `dwells: Dwells(ambient: [4.0], taxi: [2.4])`, `serveOnArrival: true`, rng `run + 319`).
     init(site: LotSite, cars: @escaping () -> [Car], rng: Rng, enterChance: Double = ENTER_CHANCE, dwells: Dwells = Dwells(),
-         serveOnArrival: Bool = false, apronY: Double = OpeningData.shared.APRON_Y) {
+         serveOnArrival: Bool = false, rush: Rush? = nil, apronY: Double = OpeningData.shared.APRON_Y) {
         self.site = site; self.cars = cars; self.rng = rng; self.enterChance = enterChance; self.dwells = dwells
-        self.serveOnArrival = serveOnArrival; APRON_Y = apronY
+        self.serveOnArrival = serveOnArrival; self.rush = rush; APRON_Y = apronY
         main = LotWay(path: site.path, enterS: site.enterS, exitS: site.exitS, holdS: site.holdS, stops: site.stops, merge: site.merge)
         back = site.reverse
         stops = site.stops
@@ -130,7 +148,7 @@ final class DriveThru {
     var isGuest: (Car) -> Bool = { $0.guest }
     private func eligible(_ car: Car) -> Bool { !car.isTaxi && !car.police && !isGuest(car) && atTheMouth(car) }
     private func fedRecently(_ car: Car) -> Bool { clock - (fed[ObjectIdentifier(car)] ?? -Double.infinity) < FED_COOLDOWN }
-    private func mergeClear(_ way: LotWay) -> Bool {
+    private func mergeClear(_ way: LotWay, _ behind: Double, _ ahead: Double) -> Bool {
         let m = way.merge.point
         let v = laneVec(way.merge.d)
         return !cars().contains { car in
@@ -138,7 +156,7 @@ final class DriveThru {
             let dx = car.x - m.x
             let dz = car.z - m.z
             let along = dx * v.x + dz * v.z
-            return abs(dx * v.z - dz * v.x) < MERGE_LATERAL && along > -MERGE_BEHIND && along < MERGE_AHEAD
+            return abs(dx * v.z - dz * v.x) < MERGE_LATERAL && along > -behind && along < ahead
         }
     }
     private func dwellFor(_ index: Int, _ taxi: Bool = false) -> Double {
@@ -151,7 +169,9 @@ final class DriveThru {
         let down = smoothstep((s - (way.exitS - KERB_AFTER)) / (KERB_BEFORE + KERB_AFTER))
         return APRON_Y * (up - down)
     }
-    private func cruiseAt(_ s: Double, _ way: LotWay) -> Double {
+    private func cruiseAt(_ s: Double, _ way: LotWay, _ taxi: Bool) -> Double {
+        // An ambient car in a hurry still pulls out at its own pace: it is landing among cars at theirs.
+        if let rush, ticket != nil, taxi || s < way.holdS { return s < way.holdS ? rush.lane : rush.exit }
         if s < way.enterS { return ENTRY_V }
         if s < way.holdS { return LANE_V }
         return EXIT_V
@@ -163,7 +183,7 @@ final class DriveThru {
     }
     private func take(_ car: Car, _ s0: Double, _ forTicket: Ticket? = nil, _ along: LotWay? = nil) {
         let way = along ?? main
-        let v = min(car.v, ENTRY_CAP)
+        let v = min(car.v, forTicket != nil ? rush?.cap ?? ENTRY_CAP : ENTRY_CAP)
         let pose = poseAt(s0, way)
         stageCar(car, pose.x, pose.z, pose.yaw)
         car.v = v
@@ -242,6 +262,12 @@ final class DriveThru {
             let entry = queue[index]
             let way = entry.way
             let stops = way.stops
+            let taxi = entry.ticket != nil
+            let hurry = ticket != nil ? rush : nil
+            let brake = hurry?.brake ?? LOT_BRAKE
+            let accel = hurry?.accel ?? LOT_ACCEL
+            // In the taxi's way with nothing left to do but stand there: off it goes.
+            if hurry != nil && !taxi { entry.dwell = 0 }
             if entry.car.crashed {
                 entry.v = 0
                 entry.car.v = 0
@@ -251,15 +277,18 @@ final class DriveThru {
             if entry.next < stops.count {
                 limit = stops[entry.next]
             } else if entry.s < way.holdS {
-                if !mergeClear(way) && entry.held < HOLD_MAX {
+                let gap = taxi ? rush : nil
+                if !mergeClear(way, gap?.behind ?? MERGE_BEHIND, gap?.ahead ?? MERGE_AHEAD) && entry.held < HOLD_MAX {
                     entry.held += dt
                     limit = way.holdS
                 }
             }
             if index > 0 { limit = min(limit, queue[index - 1].s - GAP) }
             let room2 = max(0, limit - entry.s)
-            let cap = min(cruiseAt(entry.s, way), (2 * LOT_BRAKE * room2).squareRoot())
-            entry.v = cap < entry.v ? max(cap, entry.v - LOT_BRAKE * dt) : min(cap, entry.v + LOT_ACCEL * dt)
+            // The end of the path is not a stop to a taxi in a hurry: it goes out onto the road rolling.
+            let rolling = rush != nil && taxi && limit == way.path.total
+            let cap = min(cruiseAt(entry.s, way, taxi), rolling ? Double.infinity : (2 * brake * room2).squareRoot())
+            entry.v = cap < entry.v ? max(cap, entry.v - brake * dt) : min(cap, entry.v + accel * dt)
             entry.s = min(limit, entry.s + entry.v * dt)
             if entry.next < stops.count && entry.s >= stops[entry.next] - 0.06 && entry.v < 0.25 {
                 if serveOnArrival, let t = entry.ticket, entry.next == stops.count - 1 { t.served = true }

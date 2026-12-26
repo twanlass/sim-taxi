@@ -101,6 +101,8 @@ final class HUDModel: ObservableObject {
     @Published var fuelFill = 0.0
     @Published var fuelPulse = 0.0
     @Published var boostActive = false
+    /// `gasBoost.fraction()` (game/gasboost.js), the arc over the pedal while it runs, in steps.
+    @Published var gasBoost = 0.0
     @Published var boostEmpty = false
     @Published var boostCharging = false
 
