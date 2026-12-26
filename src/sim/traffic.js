@@ -4246,6 +4246,8 @@ export const KNOCK_DRAG = 3.5;         // 1/s, on both the slide and the spin
 export const KNOCK_MAX_V = 8;          // u/s cap on the shove
 export const KNOCK_MAX_SPIN = 4;       // rad/s cap, ~65° of slew before the drag takes it
 const KNOCK_SLIDE = 0.45;              // s of slide before the driver has it back (drag leaves 21%)
+/** The speed that slides a knocked car one unit, all told, before its driver has it back. */
+export const KNOCK_TRAVEL = KNOCK_DRAG / (1 - Math.exp(-KNOCK_DRAG * KNOCK_SLIDE));
 const RECOVER_LOOK = 3.5;              // units ahead on the lane the driver aims at
 const RECOVER_MAX_HEADING = 0.6;       // rad, ~34°: the steepest line back in
 const RECOVER_RADIUS = 3;              // units, the tightest circle the recovery turns on
@@ -4253,16 +4255,18 @@ const RECOVER_LON = 5;                 // units of road over which a fore-aft of
 
 /**
  * Shove `car` by (vx, vz) u/s with `spin` rad/s of slew, and hold it stopped for `stun` seconds.
+ * `maxV` lets the ram bar's plow past the usual cap: it has checked there is room.
  * A second knock on a car still reacting to the first adds to it rather than restarting it.
  */
 const newKnock = () => ({ x: 0, z: 0, yaw: 0, vx: 0, vz: 0, spin: 0, t: 0 });
 
-export function knockCar(car, vx, vz, spin, stun = 0) {
+export function knockCar(car, vx, vz, spin, stun = 0, maxV = KNOCK_MAX_V) {
   const k = car.knock ?? (car.knock = newKnock());
   k.vx += vx;
   k.vz += vz;
   const v = Math.hypot(k.vx, k.vz);
-  if (v > KNOCK_MAX_V) { k.vx *= KNOCK_MAX_V / v; k.vz *= KNOCK_MAX_V / v; }
+  const cap = Math.max(maxV, KNOCK_MAX_V);
+  if (v > cap) { k.vx *= cap / v; k.vz *= cap / v; }
   k.spin = Math.max(-KNOCK_MAX_SPIN, Math.min(KNOCK_MAX_SPIN, k.spin + spin));
   k.t = 0;
   car.stun = Math.max(car.stun ?? 0, stun);

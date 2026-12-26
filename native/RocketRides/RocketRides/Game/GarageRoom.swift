@@ -125,16 +125,17 @@ final class GarageRoom {
     private static let REST = -0.42, LOW = 0.3, HIGH = 1.5
     /// Which way to turn the car to see each part.
     private static let ANGLE = ["bar": -0.55, "engine": -0.45, "tyres": 0.12, "glove": -0.8, "magnet": 2.5,
-                                "eject": 2.5, "goose": -0.4, "disco": 2.5, "sombrero": -0.4]
+                                "eject": 2.5, "goose": -0.4, "disco": 2.5, "sombrero": -0.4, "beanie": -0.4, "cowboy": -0.6]
     /// Seconds each part takes to go on.
-    private static let TRY = ["bar": 0.95, "engine": 1.7, "tyres": 1.15, "cham": 1.5, REPAIR_ID: 3.0]
+    private static let TRY = ["bar": 0.95, "engine": 1.7, "tyres": 1.15, "cham": 1.5, REPAIR_ID: RepairStorm.TIME]
     private static let DROP = 0.95, FALL = 0.32, PAID_FOR = 1.2, IDLE_AFTER = 2.6
-    private static let REPAIR_DONE = 2.5
     /// palette.js `GARAGE_ROOM`.
     private static let FILL = CM.color(0x8FA8E0), BOUNCE = CM.color(0x4A4858)
     /// Seconds after paying that the first card lands on the car, and between one and the next (`LANDS`).
     static let LANDS = (first: 0.2, each: 0.23)
-    private static let LAMP = CM.color(0xFFE9C4), SMOKE = CM.color(0xD9DCE2), DUST = CM.color(0xF2E6CF)
+    private static let LAMP = CM.color(0xFFE9C4), SMOKE = CM.color(0xD9DCE2)
+    /// The taxi's own yellow, and what a chameleon smears into (palette.js `whirlCham`).
+    private static let YELLOW = CM.color(0xF5C130), CHAM = CM.color(0x8A3DF0)
     private static let MIST = [0x7D5CFF, 0x38C6FF, 0x5BE3A1, 0xFF6FC2].map { CM.color($0) }
 
     /// What the room does to the rest of the game.
@@ -149,6 +150,9 @@ final class GarageRoom {
         var sparks: (V3, _ yaw: Double, _ count: Int, _ speed: Double) -> Void
         /// Every frame: the sparks, and the side pipes' flame while `on`.
         var flames: (_ dt: Double, LocoFlameCar, _ on: Bool) -> Void
+        /// The star off the fender, seen from this way (`glint.fire`), and every frame of it with the taxi's matrix.
+        var shine: (_ towards: V3, _ facing: Q4) -> Void
+        var glint: (_ dt: Double, _ taxi: M4) -> Void
         /// Fade to black, then this.
         var cut: (@escaping () -> Void) -> Void
         var viewport: () -> SIMD2<Double>
@@ -177,6 +181,8 @@ final class GarageRoom {
     private(set) var plate = (h: 0.0, v: 0.0, to: 0.0, spin: 0.0, spinV: 0.0, aim: nil as Double?)
     private(set) var body = (sus: 0.0, susV: 0.0, pitch: 0.0, pitchV: 0.0, air: 0.0, airV: 0.0)
     private(set) var puffs: GaragePuffs
+    /// The repair's cloud. Nil from a kit baked before it: the taxi then whirls by itself.
+    let storm: RepairStorm?
     private var moved: [(node: KitNode, home: SIMD3<Float>)] = []
     private var power = 1.0
     private(set) var shot = GarageShot()
@@ -189,7 +195,8 @@ final class GarageRoom {
         sign = ["garage-room-neon", "garage-room-neon-wash"].compactMap { kit.node($0) }
         var hung: [String: KitNode] = [:]
         for (id, name) in [("bar", "taxi-part-bar"), ("engine", "taxi-part-motor"), ("glove", "taxi-part-glove"), ("magnet", "taxi-part-magnet"),
-                           ("eject", "taxi-eject"), ("goose", "taxi-goose"), ("disco", "taxi-disco"), ("sombrero", "taxi-part-sombrero")] {
+                           ("eject", "taxi-eject"), ("goose", "taxi-goose"), ("disco", "taxi-disco"), ("sombrero", "taxi-part-sombrero"),
+                           ("beanie", "taxi-part-beanie"), ("cowboy", "taxi-part-cowboy")] {
             hung[id] = kit.node(name, under: taxi)
         }
         parts = hung
@@ -197,6 +204,7 @@ final class GarageRoom {
             kit.node("taxi-part-wheel-\(name)", under: taxi).map { ($0, side) }
         }
         puffs = GaragePuffs(puffCount)
+        storm = RepairStorm(kit: kit, view: GarageRoom.VIEW, rand: hooks.rand)
         room.visible = false
     }
 
@@ -216,6 +224,7 @@ final class GarageRoom {
         plate = (GarageRoom.LOW, 0, GarageRoom.LOW, GarageRoom.REST, 0, nil)
         body = (0, 0, 0, 0, 0, 0)
         room.visible = true
+        storm?.open(true)
         menu?.open(true)
         menu?.away(true)
         draw()
@@ -238,6 +247,9 @@ final class GarageRoom {
         lands = []
         menu?.open(false)
         room.visible = false
+        storm?.open(false)
+        lift.visible = true
+        hooks.glint(10, compose(V3(0, 0, 0), identityQ, V3(1, 1, 1)))
         var gone = LocoFlameCar()
         gone.crashed = true
         hooks.flames(10, gone, false)
@@ -265,26 +277,30 @@ final class GarageRoom {
         let fixed = on.contains(REPAIR_ID)
         on = want
         idle = 0
-        if fixed != on.contains(REPAIR_ID) { hooks.mended(!fixed) }
+        // The dents go inside the cloud, unless something else is going on over the top of it.
+        if added.last != REPAIR_ID && fixed != on.contains(REPAIR_ID) { hooks.mended(!fixed) }
         hooks.wear(wearing())
         guard let id = added.last else { offPuff(); return }
-        // The dents going are the whole show: the three second fight is for when it is paid for.
-        if id == REPAIR_ID { bump(1.6); spark(0, 1.9, 0, 24, 2); return }
         begin(id)
-        if hooks.calm() { finish() }
+        if hooks.calm() {
+            // With motion turned down it is there at once; a repair is one puff of dust and the star.
+            finish()
+            if id == REPAIR_ID { storm?.cut(puff: true); shine() }
+        }
     }
     func pay() {
         guard let now = visit, !leaving, paid <= 0, !on.isEmpty else { return }
         let sum = on.reduce(0) { $0 + (price($1) ?? 0) }
         if sum > now.cash { return }
-        finish()
+        // Buying is no reason to stop a repair that is still going, or most of them would never be seen.
+        let fighting = act?.id == REPAIR_ID
+        if !fighting { finish() }
         let till = self.till, ids = on, parts = ids.filter { $0 != REPAIR_ID }
-        if parts.count == ids.count || hooks.calm() { till?.onPay(ids) }
+        if !fighting || act!.t >= RepairStorm.MEND { till?.onPay(ids) }
         else {
             // Paid for first, and mended inside the cloud.
             if !parts.isEmpty { till?.onPay(parts) }
             owed = { till?.onPay([REPAIR_ID]) }
-            begin(REPAIR_ID)
         }
         if parts.count < ids.count { visit!.health = 1 }
         for id in parts {
@@ -337,7 +353,7 @@ final class GarageRoom {
             plate.aim = nil
             let lap = Double.pi * 2
             let over = (GarageRoom.REST - plate.spin).truncatingRemainder(dividingBy: lap) + lap
-            a.turn = over.truncatingRemainder(dividingBy: lap) + (id == "cham" ? 1 : 7) * lap
+            a.turn = over.truncatingRemainder(dividingBy: lap) + (id == "cham" ? 1 : RepairStorm.LAPS - 1) * lap
         } else { plate.aim = GarageRoom.ANGLE[id] ?? GarageRoom.REST }
         act = a
         if id != REPAIR_ID { hooks.wear(wearing()) }
@@ -364,7 +380,7 @@ final class GarageRoom {
         guard let a = act else { return }
         letGo()
         if a.id == "tyres" { for w in wheels { w.node.setEuler(0, 0, 0) } }
-        if a.id == REPAIR_ID { hooks.mended(true); settle() }
+        if a.id == REPAIR_ID { hooks.mended(true); settle(); if a.t < RepairStorm.TIME { storm?.cut() } }
         if a.turn != 0 { plate.spin = GarageRoom.REST }
         act = nil
         revs = min(revs, 0.3)
@@ -468,26 +484,22 @@ final class GarageRoom {
     }
     /// A cartoon fight in a dust cloud: wind up, whirl, and a long ease out that stops on the resting angle.
     private func repair(_ a: Act, _ hit: Beat) {
-        let up = 0.4, holdFor = 1.35, down = 1.25, t = a.t
-        let left = max(0, 1 - max(0, t - up - holdFor) / down)
-        let speed = a.turn / (up / 2 + holdFor + down / 3)
-        plate.spin = a.from + speed * (t < up ? (t * t) / (2 * up) : up / 2 + min(holdFor, t - up) + (down / 3) * (1 - left * left * left))
+        let whirl = RepairStorm.whirl(a.t)
+        plate.spin = a.from + a.turn * whirl.turn
         plate.spinV = 0
+        storm?.show(a.t, whirl.speed * (a.turn / (RepairStorm.UP / 2 + RepairStorm.HOLD + RepairStorm.DOWN / 3)))
         if hit.at(0) { bump(2.6) }
-        if t < up + holdFor {
-            if hit.every(0.05) { body.susV += (rand() - 0.5) * 2.2; body.pitchV += rand() - 0.5 }
-            if hit.every(0.016) {
-                let way = rand() * 7, out = 2 * rand()
-                puff(cos(way) * out, 0.3 + rand() * 1.5, sin(way) * 1.5, 1.1, GarageRoom.DUST, 0.65)
-            }
-            if hit.every(0.16) {
-                let x = (rand() - 0.5) * 2.6, y = 0.6 + rand()
-                spark(x, y, (rand() < 0.5 ? -1 : 1) * 0.9, 9, 5)
-            }
-        }
-        if hit.at(1) { hooks.mended(true); settle() }
-        if hit.at(GarageRoom.REPAIR_DONE) { bump(-1.4); spark(0, 1.9, 0, 24, 2) }
+        if a.t < RepairStorm.UP + RepairStorm.HOLD && hit.every(0.05) { body.susV += (rand() - 0.5) * 2.2; body.pitchV += rand() - 0.5 }
+        if hit.at(RepairStorm.MEND) { hooks.mended(true); settle() }
+        if hit.at(RepairStorm.TIME) { bump(-2.4); shine() }
     }
+    /// The star off its fender, as on the way out of the garage.
+    private func shine() {
+        let z = GarageRoom.VIEW, x = v3Normalize(v3Cross(V3(0, 1, 0), z))
+        hooks.shine(z, quatFromRotationMatrix(makeBasis(x, v3Cross(z, x), z)))
+    }
+    /// The taxi is a smear inside the cloud, and not drawn itself.
+    var hidesTaxi: Bool { visit != nil && storm?.hidesTaxi == true }
 
     // MARK: The car's own space, for sparks and smoke
 
@@ -542,6 +554,7 @@ final class GarageRoom {
     private func pose() {
         lift.position.y = Float(plate.h)
         lift.setEuler(0, plate.spin, 0)
+        lift.visible = !hidesTaxi
         ram.scale.y = Float(max(0.02, plate.h - 0.3))
         for n in sign { n.tint = SIMD3(repeating: Float(power)); n.bloom = Float(power) }
         hooks.place(standing)
@@ -600,7 +613,10 @@ final class GarageRoom {
             plate.aim = nil
             plate.spin += dt * 0.1 * min(1, (idle - GarageRoom.IDLE_AFTER) / 1.5)
         }
+        storm?.update(dt, h: plate.h, coat: (wearing()["cham"] ?? 0) > 0 ? GarageRoom.CHAM : GarageRoom.YELLOW)
         pose()
+        let at = standing
+        hooks.glint(dt, compose(at.position, at.quaternion, V3(repeating: TAXI_SCALE)))
 
         // Hurt enough to smoke, unless something is being tried on: the plume stands right where the motor goes.
         smokeIn -= dt

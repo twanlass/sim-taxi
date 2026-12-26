@@ -105,8 +105,8 @@ export function fillNodesOn(material, uniforms, K, flipped = false) {
   const nodes = fills.get(key);
   material.userData.fill = uniforms;
   material.colorNode = nodes.color;
-  // The GLSL writes the alpha outright; three would multiply the colour's by the material's.
-  material.opacityNode = float(1);
+  // Multiplied onto the fill's own alpha, as the GLSL does: the whole mark's fade (`setOpacity`).
+  material.opacityNode = materialOpacity;
   material.emissiveNode = nodes.emissive;
   if (nodes.mask) material.maskNode = nodes.mask;
   if (nodes.normal) material.normalNode = nodes.normal;

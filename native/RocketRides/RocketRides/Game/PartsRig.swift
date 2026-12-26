@@ -2,7 +2,7 @@ import Foundation
 import simd
 
 // Where the shop's bolt-on parts stand on the taxi and how they move on it: geometry/taxi.js
-// `buildUpgrades` (the glove, the magnet, the ejector seat, the goose, the mirror ball, the sombrero) and the
+// `buildUpgrades` (the glove, the magnet, the ejector seat, the goose, the mirror ball, the hats) and the
 // numbers it reads off geometry/{boxingglove,magnet,ejectorseat,rooftoys,flex}.js. The meshes are the
 // kit's; this is the pose alone, with no kit in it, so tools/partstrace builds it and traces it against
 // the web's. `PartsMesh.swift` copies it onto the nodes. Car-local throughout, before TAXI_SCALE.
@@ -208,7 +208,7 @@ final class PartsRig {
         let at = applyQuaternion(applyQuaternion(v, s.turn) + s.position, PartsRig.seatRound) + PartsRig.seatRoot
         return (toWorld(at), multiplyQuaternions(multiplyQuaternions(pose().quaternion, PartsRig.seatRound), s.turn))
     }
-    /// The sombrero in the seat's frame: hung on the headrest, or on the head of whoever is sitting there.
+    /// A shop hat in the seat's frame: hung on the headrest, or on the head of whoever is sitting there.
     var seatHat: V3 { V3(-0.3 + 0.32 * seat.hat, SEAT.top - 0.12 + 0.6 * seat.hat, 0) }
 
     // --- The goose ---

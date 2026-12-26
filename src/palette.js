@@ -85,9 +85,14 @@ export const PALETTE = {
   // same no-gloss rule as the load bar.
   shiftBarTrack: 'rgba(18, 19, 24, 0.55)',
   shiftBarFill: '#F5C130',
+  // The same track on the start screen's black, where the dark one vanishes (game/shiftstart.js).
+  shiftStartTrack: '#5A5D68',
   shiftBarNotch: '#121318',
   shiftBarTaxi: '#F5C130',
   shiftBarInk: '#121318',
+  // The getaway's heat meter (game/heatmeter.js): seen by a cop, and out of sight and cooling.
+  heatSeen: '#FF5A4A',
+  heatHidden: '#7FD3FF',
   // The stick's debug line off the taxi's nose (game/steerline.js): the raw thumb, and the street it
   // snapped to in the taxi's yellow.
   steerLineStick: '#FFFFFF',
@@ -760,6 +765,12 @@ export const PALETTE = {
   sombreroStraw: '#E2B45C',
   sombreroRed: '#D2382B',
   sombreroGreen: '#2F9E5B',
+  // The other two hats. Neither may go near the taxi's yellow or the sombrero's straw, or it reads as roof.
+  beanieKnit: '#2C6FC4',
+  beanieWool: '#F6F1E6',
+  beanieRed: '#D8402F',
+  cowboyFelt: '#8B5230',
+  cowboyBand: '#33211A',
   partGold: '#E0A93A',
   partFog: '#FFE9A8',
   partTail: '#B3231C',
@@ -1973,5 +1984,9 @@ export const GARAGE_ROOM = Object.freeze({
   plateOrange: '#E8792B', plateTeal: '#1F7F78', plateCream: '#FBF3DC', wrap: '#B98A55', cup: '#D9DFE6',
   can: '#2D7FD6',
   // The lamp over the lift, and the mist the chameleon paint goes on in.
-  lamp: '#FFE9C4', fill: '#8FA8E0', bounce: '#4A4858', smoke: '#D9DCE2', dust: '#F2E6CF', mist: ['#7D5CFF', '#38C6FF', '#5BE3A1', '#FF6FC2'],
+  lamp: '#FFE9C4', fill: '#8FA8E0', bounce: '#4A4858', smoke: '#D9DCE2', mist: ['#7D5CFF', '#38C6FF', '#5BE3A1', '#FF6FC2'],
+  // The repair's dust: a lump's lit side and its shaded one, tinted from the cloud's top to its foot, and what the taxi smears into inside it.
+  stormLit: '#FFF6E6', stormShade: '#7F7276', stormTop: '#E2CDAE', stormFoot: '#9A8D92', stormLine: '#FFF3DC',
+  whirlTyre: '#17181C', whirlGrey: '#5B6068', whirlTrim: '#D5DAE0', whirlGlass: '#1B2531', whirlSign: '#F6E3B0', whirlCham: '#8A3DF0',
+  driver: '#E23B2E', cone: '#FF7A1A', conePale: '#F4F1E8', brass: '#C9A23A',
 });

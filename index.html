@@ -544,34 +544,37 @@
       #shift-bar {
         position: absolute; top: calc(var(--hud-row) + 2px);
         left: calc(50vw - var(--hud-side) - var(--safe-left)); translate: -50% 0;
-        width: 148px; display: flex; flex-direction: column; align-items: center; justify-content: center;
-        gap: 5px;
+        width: 148px;
       }
-      #shift-bar .shift-bar-label {
+      /* The bar itself, wherever it is: the HUD's, or the start screen's big one (#shift-start-meter). */
+      .shift-bar {
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
+      }
+      .shift-bar .shift-bar-label {
         font-size: 13px; line-height: 14px; letter-spacing: 0.08em; text-transform: uppercase;
         font-variant-numeric: tabular-nums; white-space: nowrap;
       }
-      #shift-bar .shift-bar-track {
+      .shift-bar .shift-bar-track {
         position: relative; width: 100%; height: 8px; border-radius: 4px;
         box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
       }
-      #shift-bar .shift-bar-fill {
+      .shift-bar .shift-bar-fill {
         position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 4px;
         transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
       }
-      #shift-bar .shift-bar-notches { position: absolute; inset: 0; }
-      #shift-bar .shift-bar-notch {
+      .shift-bar .shift-bar-notches { position: absolute; inset: 0; }
+      .shift-bar .shift-bar-notch {
         position: absolute; top: 1px; bottom: 1px; width: 2px; translate: -50% 0; border-radius: 1px;
         opacity: 0.7;
       }
       /* The taxi sits on the track with its wheels on the bar's top edge, its nose on the fill's front. */
-      #shift-bar .shift-bar-taxi {
+      .shift-bar .shift-bar-taxi {
         position: absolute; left: 0; bottom: 3px; width: 26px; height: 15px; translate: -60% 0;
         transition: left 0.55s cubic-bezier(0.22, 1, 0.36, 1);
         filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35));
       }
-      #shift-bar .shift-bar-taxi svg { display: block; width: 100%; height: 100%; overflow: visible; }
-      #shift-bar .shift-bar-taxi.is-hop svg { animation: shift-bar-hop 0.55s cubic-bezier(0.22, 1, 0.36, 1); }
+      .shift-bar .shift-bar-taxi svg { display: block; width: 100%; height: 100%; overflow: visible; }
+      .shift-bar .shift-bar-taxi.is-hop svg { animation: shift-bar-hop 0.55s cubic-bezier(0.22, 1, 0.36, 1); }
       @keyframes shift-bar-hop {
         0% { transform: translateY(0); }
         35% { transform: translateY(-5px) rotate(-6deg); }
@@ -587,14 +590,33 @@
       @media (min-width: 540px) {
         #shift-bar { top: 0; height: var(--hud-row); }
       }
-      #shift-bar.is-snap .shift-bar-fill, #shift-bar.is-snap .shift-bar-taxi { transition: none; }
-      #shift-bar.is-break .shift-bar-label { color: #6BE08A; }
+      /* The getaway's heat meter (game/heatmeter.js), in the shift bar's place while it is up. */
+      #heat-meter[hidden] { display: none; }
+      #heat-meter {
+        position: absolute; top: calc(var(--hud-row) + 2px);
+        left: calc(50vw - var(--hud-side) - var(--safe-left)); translate: -50% 0;
+        width: 148px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+        gap: 5px;
+      }
+      #heat-meter .heat-label {
+        font-size: 13px; line-height: 14px; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap;
+        /* Red on a sunlit wall is unreadable bare. */
+        text-shadow: 0 0 3px rgba(18, 19, 24, 0.85), 0 1px 2px rgba(18, 19, 24, 0.9);
+      }
+      #heat-meter .heat-track {
+        position: relative; width: 100%; height: 8px; border-radius: 4px; overflow: hidden;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+      }
+      #heat-meter .heat-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; }
+      @media (min-width: 540px) { #heat-meter { top: 0; height: var(--hud-row); } }
+      .shift-bar.is-snap .shift-bar-fill, .shift-bar.is-snap .shift-bar-taxi { transition: none; }
+      .shift-bar.is-break .shift-bar-label { color: #6BE08A; }
       /* A timed shift's last seconds (game/shiftbar.js LATE_SECS), in the shift clock's own red. */
-      #shift-bar.is-late .shift-bar-label { color: #FF5A4A; display: inline-block; animation: shift-bar-late 1s ease-in-out infinite; }
+      .shift-bar.is-late .shift-bar-label { color: #FF5A4A; display: inline-block; animation: shift-bar-late 1s ease-in-out infinite; }
       @keyframes shift-bar-late { 50% { transform: scale(1.12); } }
-      @media (prefers-reduced-motion: reduce) { #shift-bar.is-late .shift-bar-label { animation: none; } }
+      @media (prefers-reduced-motion: reduce) { .shift-bar.is-late .shift-bar-label { animation: none; } }
       @media (prefers-reduced-motion: reduce) {
-        #shift-bar .shift-bar-taxi.is-hop svg { animation: none; }
+        .shift-bar .shift-bar-taxi.is-hop svg { animation: none; }
       }
       #rating {
         display: flex; align-items: center; gap: 5px; margin-top: 4px;
@@ -710,32 +732,42 @@
 
       /* A finished shift (game/shiftdone.js): black over everything, the HUD and the pause veil
          included, its opacity written by the module; the title and the counted-up numbers on it. */
-      #shift-done {
+      #shift-done, #shift-start {
         position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 27; opacity: 0;
         display: flex; flex-direction: column; align-items: center; justify-content: center;
         gap: clamp(20px, 6vh, 44px); background: #000; color: #fff; text-align: center;
         font-family: var(--game-font); touch-action: none; user-select: none; -webkit-user-select: none;
       }
       /* The stick and the pedals still feel the thumbs through it. */
-      body.steer-stick #shift-done { pointer-events: none; }
-      #shift-done .shift-done-title {
+      body.steer-stick :is(#shift-done, #shift-start) { pointer-events: none; }
+      .shift-done-title {
         font-size: clamp(36px, min(10vw, 17vh), 84px); font-weight: 700; line-height: 1; letter-spacing: -0.01em;
         animation: shift-done-title 0.4s var(--title-at) cubic-bezier(0.34, 1.56, 0.64, 1) both;
       }
-      #shift-done .shift-done-stats {
+      .shift-done-stats {
         display: flex; gap: clamp(36px, 9vw, 88px); animation: shift-done-stats 0.25s var(--stats-at) ease-out both;
       }
-      #shift-done .shift-done-stat { display: flex; flex-direction: column; align-items: center; gap: 6px; }
-      #shift-done .shift-done-num {
+      .shift-done-stat { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+      .shift-done-num {
         font-size: clamp(36px, min(9vw, 14vh), 64px); font-weight: 700; line-height: 1; color: #F5C130;
         font-variant-numeric: tabular-nums;
       }
-      #shift-done .shift-done-label { font-size: 17px; font-weight: 500; line-height: 1.2; color: rgba(255, 255, 255, 0.75); }
+      .shift-done-label { font-size: 17px; font-weight: 500; line-height: 1.2; color: rgba(255, 255, 255, 0.75); }
       @keyframes shift-done-title { from { transform: scale(0.8); opacity: 0; } to { transform: none; opacity: 1; } }
       @keyframes shift-done-stats { from { transform: translateY(12px); opacity: 0; } to { transform: none; opacity: 1; } }
       @media (prefers-reduced-motion: reduce) {
         @keyframes shift-done-title { from { opacity: 0; } to { opacity: 1; } }
         @keyframes shift-done-stats { from { opacity: 0; } to { opacity: 1; } }
+      }
+      /* A shift's start (game/shiftstart.js) wears the same black and type, with the shift bar big under
+         the numbers. The bar is its own layer over the black, laid on the HUD's bar and moved by the
+         module, so it flies up solid while the black lifts. The type is #hud's, which it stands in for. */
+      #shift-start { opacity: 1; background: transparent; }
+      .shift-start-words { display: flex; flex-direction: column; align-items: center; gap: inherit; }
+      .shift-start-berth { width: min(64vw, 420px); height: clamp(44px, 14vh, 72px); }
+      #shift-start-meter {
+        position: fixed; z-index: 27; pointer-events: none; opacity: 0; transform-origin: center;
+        font: 900 14px/1.2 var(--hud-font); color: #fff; text-shadow: var(--hud-shadow); user-select: none;
       }
       /* ...and then Shop, bottom centre between the stick and the pedals. Where the gas has the
          centre (tapping to drive) or the row leaves no gap (upright), it stands over the row. */
@@ -1282,6 +1314,49 @@
         display: block; width: 100%; height: auto; aspect-ratio: 1.6; background: #222;
       }
 
+      /* The highlight reel (game/reelframe.js), over the still in the same frame: clear until it
+         plays, so the still shows first and again between laps. The whole frame is the button. */
+      #run-end .run-end-still { position: relative; }
+      .reel-frame {
+        position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0;
+        background: none; color: #fff; cursor: pointer; font: inherit;
+      }
+      .reel-frame .reel-canvas { display: block; width: 100%; height: 100%; opacity: 0; }
+      .reel-frame.is-playing .reel-canvas { opacity: 1; }
+      .reel-caption {
+        position: absolute; left: 10px; bottom: 8px; display: flex; align-items: baseline; gap: 6px;
+        font: 700 14px/1 var(--game-font); color: #fff; pointer-events: none;
+        text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65), 0 0 12px rgba(0, 0, 0, 0.4);
+      }
+      .reel-caption b { font-weight: 700; }
+      .reel-caption i { font-style: normal; color: #F5C130; font-variant-numeric: tabular-nums; }
+      .reel-expand {
+        position: absolute; right: 8px; top: 8px; width: 24px; height: 24px; border-radius: 12px;
+        display: grid; place-items: center; background: rgba(0, 0, 0, 0.45);
+      }
+      .reel-expand svg {
+        width: 13px; height: 13px; fill: none; stroke: #fff; stroke-width: 2.6;
+        stroke-linecap: round; stroke-linejoin: round;
+      }
+      /* Full screen: the card and the iris step aside and the game's own canvas is the picture. */
+      #reel-full {
+        position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 31;
+        touch-action: none; cursor: pointer; user-select: none; -webkit-user-select: none;
+      }
+      #reel-full[hidden] { display: none; }
+      #reel-full .reel-caption {
+        left: calc(28px + var(--safe-left)); bottom: calc(24px + var(--safe-bottom)); gap: 10px;
+        font-size: clamp(24px, 7vmin, 40px);
+      }
+      #reel-full .reel-close {
+        position: absolute; right: calc(28px + var(--safe-right)); bottom: calc(28px + var(--safe-bottom));
+        font: 500 15px/1 var(--game-font); color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
+      }
+      body.reel-open #iris { display: none; }
+      body.reel-open #run-end { visibility: hidden; }
+      /* `body.replaying #stick` loses to the later `body.steer-stick #stick`, so it is said again here. */
+      body.reel-open.steer-stick #stick { display: none; }
+
       /* Room for the foot hint (the default; `?runendfit=classic` is the layout below without it).
          The hint is `position: fixed` and out of the flow, so the card centred itself in the whole
          blackout and, on a phone, ran its table down under the hint: on a 393×852 iPhone the fifth
@@ -1455,6 +1530,12 @@
         /* 24px further in than the inset: the fuel arc's crown reaches past the button's box. */
         --gas-left: calc(100% - var(--ctl-right) - var(--gas-d) - 24px);
         --stick-d: 116px;
+        /* Its resting spot, the same distance from the left edge as from the bottom (Tyler, 2026-12-26:
+           "make center of the joy the same distance from the bottom and left"). The height is where he
+           circled his thumb's rest on a screenshot, 40 up from the pedals' line: 113 to the centre both
+           ways on an 874 x 402 phone, which leaves the drawn edge 55 in, clear of the Dynamic Island. */
+        --stick-up: 40px;
+        --stick-edge: calc(var(--ctl-bottom) + (var(--gas-d) - var(--stick-d)) / 2 + var(--stick-up));
       }
       body.steer-stick #cargo-dock {
         left: calc(var(--gas-left) - var(--pedal-gap) - var(--brake-d) + (var(--brake-d) - 42px) / 2);
@@ -1463,25 +1544,28 @@
       #stick { display: none; }
       body.steer-stick #stick {
         display: block;
-        position: fixed; left: var(--ctl-left); bottom: calc(var(--ctl-bottom) + (var(--gas-d) - var(--stick-d)) / 2);
+        position: fixed; left: var(--stick-edge); bottom: var(--stick-edge);
         width: var(--stick-d); height: var(--stick-d); z-index: 20;
         user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none;
       }
       /* The thumb's reach, as the pedals have: a thumb lands off the drawn well more often than on it. */
       #stick::before { content: ''; position: absolute; inset: -24px; }
+      /* With the centre landing under the thumb (game/joystick.js) there is no aiming at the well, so
+         the reach is a thumb wide all round. */
+      body.stick-lands #stick::before { inset: -48px; }
       #stick .stick-well {
         position: absolute; inset: 0; border-radius: 50%;
         background: rgba(12, 14, 20, 0.42);
         box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.35);
         -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
-        pointer-events: none;
+        pointer-events: none; transition: transform 0.12s ease;
       }
       #stick .stick-knob {
         position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px 0 0 -27px;
         border-radius: 50%; background: #23262E; box-shadow: 0 0 0 3px #0B0C10, 0 3px 0 3px rgba(0, 0, 0, 0.35);
         pointer-events: none; transition: transform 0.12s ease;
       }
-      #stick.is-held .stick-knob { transition: none; }
+      #stick.is-held .stick-knob, #stick.is-held .stick-well { transition: none; }
       /* --- A game controller (game/gamepad.js) ---------------------------------
          With a pad in hand the touch stick has nothing to say, so it goes; the pedals stay, because
          they show the hold. The ring is the pad's focus on a menu: a thick yellow outline clear of
@@ -1613,14 +1697,14 @@
         background: rgba(255, 255, 255, 0.16);
         box-shadow: 0 2px 12px rgba(0, 0, 0, 0.14);
         -webkit-backdrop-filter: none; backdrop-filter: none;
-        transition: opacity 0.25s ease;
+        transition: transform 0.12s ease, opacity 0.25s ease;
       }
       body.controls-glass #stick .stick-knob {
         background: rgba(255, 255, 255, 0.5);
         box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.7), 0 2px 8px rgba(0, 0, 0, 0.2);
         transition: transform 0.12s ease, opacity 0.25s ease;
       }
-      body.controls-glass #stick.is-held .stick-well { opacity: 0.45; }
+      body.controls-glass #stick.is-held .stick-well { opacity: 0.45; transition: opacity 0.25s ease; }
       body.controls-glass #stick.is-held .stick-knob { opacity: 0.7; transition: opacity 0.25s ease; }
 
       body.shot-mode #boost, body.shot-mode #brake, body.shot-mode #gas, body.shot-mode #stick { display: none; }
@@ -1840,6 +1924,7 @@
       body.big-pointers .fare-pointer.is-pin { width: 56px; height: 56px; }
       /* The edge pie's arrow (game/farepointers.js): small, since the 3D pie beside it is the mark. */
       .fare-pointer.is-edge, body.big-pointers .fare-pointer.is-edge { width: 32px; height: 32px; }
+      #fare-pointers.can-tap .fare-pointer.is-edge::before { inset: var(--edge-pad, -8px); }
       body.shot-mode .fare-pointer, body.game-over .fare-pointer { display: none; }
 
 
@@ -3562,7 +3647,9 @@
         <span class="wave-num">Shift 1</span><span class="wave-left">3 to go</span>
       </div>
       <!-- The default: the same numbers as a notched bar with a mini taxi, top centre (game/shiftbar.js). -->
-      <div id="shift-bar" role="status" aria-label="Shift 1" hidden></div>
+      <div id="shift-bar" class="shift-bar" role="status" aria-label="Shift 1" hidden></div>
+      <!-- The robbery getaway's heat: drains while no cop can see the taxi (game/heatmeter.js). -->
+      <div id="heat-meter" role="status" hidden></div>
       <div id="strikes" role="img" aria-label="No riders lost" hidden>
         <span class="strike"></span><span class="strike"></span><span class="strike"></span>
       </div>

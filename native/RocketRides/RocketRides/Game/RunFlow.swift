@@ -262,6 +262,8 @@ final class RunFlow {
         /// `iris.start(irisSpot ?? {...endSpot, y: 0.6})` and `iris.tick()` (L6495).
         var irisStart: () -> Void = {}
         var irisTick: () -> Void = {}
+        /// main.js `offDutyLabel()`: what an off-duty event under way puts on the shift bar.
+        var offDutyLabel: () -> String? = { nil }
         var reducedMotion: () -> Bool = { false }
         /// `perfBot?.immortal()`: never in the app.
         var immortal: () -> Bool = { false }
@@ -290,7 +292,7 @@ final class RunFlow {
     let shiftBar = ShiftBar()
     /// What `shiftBar.set` was last handed, for a view that draws from the numbers; nil while the
     /// bar is hidden.
-    private(set) var shiftBarArgs: (shift: Int, done: Int, quota: Int, breakSecs: Int, clock: Int?)? = nil
+    private(set) var shiftBarArgs: (shift: Int, done: Int, quota: Int, breakSecs: Int, clock: Int?, event: String?)? = nil
     let waves: Waves
     let rideShare = RideShare()
 
@@ -482,9 +484,9 @@ final class RunFlow {
         let clock = waves.timed ? waves.state.shiftLeft.map { Int($0.rounded(.up)) } : nil
         let unstarted = waves.timed && waves.state.shiftLeft == nil
         if unstarted { waveOnBreak = true }
-        shiftBarArgs = breakLeft > 0 ? (wave, waves.quotaOf(prev), waves.quotaOf(prev), Int(breakLeft.rounded(.up)), nil)
-            : (wave, cleared, waves.quota(), 0, clock)
-        if let a = shiftBarArgs { shiftBar.set(shift: a.shift, done: a.done, quota: a.quota, breakSecs: a.breakSecs, clock: a.clock) }
+        shiftBarArgs = breakLeft > 0 ? (wave, waves.quotaOf(prev), waves.quotaOf(prev), Int(breakLeft.rounded(.up)), nil, h.offDutyLabel())
+            : (wave, cleared, waves.quota(), 0, clock, nil)
+        if let a = shiftBarArgs { shiftBar.set(shift: a.shift, done: a.done, quota: a.quota, breakSecs: a.breakSecs, clock: a.clock, event: a.event) }
         if breakLeft > 0 {
             waveOnBreak = true
             let secs = Int(breakLeft.rounded(.up))
@@ -627,6 +629,9 @@ final class RunFlow {
         case shiftOver
     }
 
+    /// A finished shift has a screen of its own (Game/ShiftDone.swift), so no compact card.
+    var ownShiftScreen = false
+
     /// One event out of `fares.update`, in the order it returned them. Only the events the flow
     /// answers are here; what main.js does with the rest (sound, labels, the taxi's route) stays
     /// with whoever wires the fare loop (map section 4a).
@@ -636,7 +641,7 @@ final class RunFlow {
         switch event {
         case .wave(let next):                                   // L9979
             emit(.haptic("perfect"))
-            emit(.dayCard(word: "Shift \(next - 1) done!", sub: h.taxiHurt() ? "Off duty · repairs at the garage" : "Off duty", compact: true))
+            if !ownShiftScreen { emit(.dayCard(word: "Shift \(next - 1) done!", sub: h.taxiHurt() ? "Off duty · repairs at the garage" : "Off duty", compact: true)) }
         case .delivered(let mults):                             // L9993
             if shareOn() && fares.delivered > 1 { rideShare.youDelivered(mults.reduce(1, *)) }
         case .failed:                                           // L10037

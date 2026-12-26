@@ -14,9 +14,10 @@
  * headless checks can buy things.
  *
  * **What the first ones do, and why those shapes.**
- * - The ram bar takes half off *small* hits and nothing off big ones (`armored`). More raw hit points
- *   would have made a flat-out T-bone survivable, and Tyler wants big fast hits to stay deadly: what the
- *   bar buys is a scrappier drive, not permission to run reds.
+ * - The ram bar is double the hit points (Tyler, 2026-12-26), kept as half the damage of every hit
+ *   (`armored`) so the smoke lines, the repair price and a bar bought half way through a wreck all go on
+ *   reading one 0 to 100 scale. A graveyard wall costs it a quarter (`wallArmored`), and it clears cars
+ *   out of the way (`plow`, sim/collisions.js). It used to halve small hits only, and nobody felt it.
  * - The motor raises the gas's top as well as Loco's, so it is felt between corners and not only on the
  *   button.
  * - The wheels charge a held drift into a bigger kick (`DRIFT_CHARGE`, game/freedrive.js). They used to be
@@ -31,12 +32,12 @@ export const REPAIR_ID = 'repair';
  * `does` is the invoice's two short lines, and `about` the back of the card. `built` is whether the part works on the street yet: the
  * offer only draws from those, so nothing is sold that does nothing. **Prices are a first guess.**
  * `spot` is a place on the taxi with room for one part (Tyler, 2026-12-25: "One at a time" on the back of the
- * roof; the trunk works the same way, for the magnet and the ejector seat). Buying one takes off whichever was there, with nothing back for it, and `short` is what the
+ * roof; the trunk works the same way, for the magnet and the ejector seat, and a taxi wears one hat). Buying one takes off whichever was there, with nothing back for it, and `short` is what the
  * invoice calls that. A part that was replaced is for sale again.
  */
 export const PARTS = Object.freeze([
-  { id: 'bar', name: 'Ram bar', kind: 'useful', cost: 120, does: ['Bumps cost', 'half the HP'],
-    about: 'Small hits cost half the HP. A big crash still wrecks you.', built: true },
+  { id: 'bar', name: 'Ram bar', kind: 'useful', cost: 120, does: ['Double the HP,', 'shoves cars'],
+    about: 'Twice the HP. Cars get shoved out of your way, and stone walls barely hurt.', built: true },
   { id: 'engine', name: 'Hot rod motor', kind: 'useful', cost: 180, does: ['Faster gas,', 'faster Loco'],
     about: 'Quicker off the line, and a higher top speed. Loco Mode is faster too.', built: true },
   { id: 'tyres', name: 'Chrome wheels', kind: 'useful', cost: 120, does: ['Hold a drift,', 'bigger boost'],
@@ -53,8 +54,12 @@ export const PARTS = Object.freeze([
     about: 'When a cop gets close it squawks, and stuns them for a few seconds.', built: true },
   { id: 'disco', name: 'Disco ball', kind: 'fun', cost: 60, does: ['Sidewalks', 'start dancing'], spot: 'roof', short: 'disco',
     about: 'People on the sidewalk stop and dance as you drive by.', built: true },
-  { id: 'sombrero', name: 'Sombrero', kind: 'fun', cost: 60, does: ['A very', 'big hat'],
+  { id: 'sombrero', name: 'Sombrero', kind: 'fun', cost: 60, does: ['A very', 'big hat'], spot: 'hat', short: 'sombrero',
     about: "It doesn't do anything. It's a very big hat.", built: true },
+  { id: 'beanie', name: 'Snow beanie', kind: 'fun', cost: 60, does: ['A cozy', 'woolly hat'], spot: 'hat', short: 'beanie',
+    about: "It doesn't do anything. But look how cozy.", built: true },
+  { id: 'cowboy', name: 'Cowboy hat', kind: 'fun', cost: 60, does: ['Yee-haw,', 'partner'], spot: 'hat', short: 'cowboy hat',
+    about: "It doesn't do anything. You'll say howdy anyway.", built: true },
 ].map((p) => Object.freeze(p)));
 /** What fitting `id` to a taxi with `parts` would take off it: another part's id, or null. */
 export function replaces(parts, id) {
@@ -87,6 +92,17 @@ export const partPrice = (id) => (dollarStore() ? 1 : partOf(id).cost);
 export const REROLL_STEP = 20;
 export const rerollPrice = (rolls) => (dollarStore() ? 1 : REROLL_STEP * (rolls + 1));
 
+const isHat = (id) => partOf(id)?.spot === 'hat';
+/**
+ * `pool` with one hat left in it, any of them. The hats do nothing, and there are three of them to four other fun
+ * parts: a ticket each made 43% of the fun cards a hat, and one between them is 20%, as it was with the sombrero alone.
+ */
+function oneHat(rng, pool, id = (p) => p) {
+  const hats = pool.filter((p) => isHat(id(p)));
+  if (hats.length < 2) return pool;
+  const keep = hats[rng.int(0, hats.length - 1)];
+  return pool.filter((p) => p === keep || !hats.includes(p));
+}
 /**
  * The parts to sell a taxi that has `parts`, useful ones first. `last` is what the dice were rolled to
  * be rid of: it comes back only where there is nothing else left to show.
@@ -95,15 +111,18 @@ export function drawOffer(rng, parts, last = []) {
   return Object.entries(OFFER).flatMap(([kind, count]) => {
     const pool = PARTS.filter((p) => p.built && p.kind === kind && !parts[p.id]).map((p) => p.id);
     const picked = [];
-    for (const from of [pool.filter((id) => !last.includes(id)), pool.filter((id) => last.includes(id))]) {
+    for (const some of [pool.filter((id) => !last.includes(id)), pool.filter((id) => last.includes(id))]) {
+      const from = oneHat(rng, picked.some(isHat) ? some.filter((id) => !isHat(id)) : some);
       while (from.length && picked.length < count) picked.push(from.splice(rng.int(0, from.length - 1), 1)[0]);
     }
     return picked;
   });
 }
+/** What is left to deal beside the cards in `not`: a second hat never is. */
+const undealt = (parts, not) => PARTS.filter((p) => p.built && !parts[p.id] && !not.includes(p.id) && !(isHat(p.id) && not.some(isHat)));
 /** `count` of the parts for sale to a taxi that has `parts`, none of them in `not`. */
 export function drawParts(rng, parts, count, not = []) {
-  const pool = PARTS.filter((p) => p.built && !parts[p.id] && !not.includes(p.id));
+  const pool = oneHat(rng, undealt(parts, not), (p) => p.id);
   const take = (from) => pool.splice(pool.indexOf(from[rng.int(0, from.length - 1)]), 1)[0].id;
   const ids = [];
   let spare = 0;
@@ -116,6 +135,8 @@ export function drawParts(rng, parts, count, not = []) {
   while (spare-- > 0 && pool.length) ids.push(take(pool));
   return ids;
 }
+/** Whether a pack could hold anything beside the cards dealt. */
+export const canOpen = (parts, ids) => undealt(parts, ids).length > 0;
 /** Whether a roll could show anything that is not on the invoice already. */
 export const canReroll = (parts, ids) => PARTS.some((p) => p.built && !parts[p.id] && !ids.includes(p.id));
 
@@ -130,22 +151,18 @@ export function repairPrice(health) {
 
 // What each is worth: the top step of the levels they used to have, since one buy has to be felt.
 const ARMOR = 0.5;
+const WALL_ARMOR = 0.25;
 const TOP = 1.18;
 const PULL = 1.35;
 const SLIP = 2;
 
-// Impacts (u/s into the other car, sim/collisions.js) between which the bar stops helping. A
-// tailgate at Loco is ~10 and gets the lot; a T-bone at Loco is 17-21 and gets a sliver; a head-on is
-// 30 and gets nothing.
-const ARMOR_FULL = 10;
-const ARMOR_NONE = 22;
-
-/** `damage` as the ram bar leaves it, for a hit of `impact` u/s. `bar` is whether there is one. */
-export function armored(damage, impact, bar) {
-  if (!bar) return damage;
-  const reach = 1 - Math.min(1, Math.max(0, (impact - ARMOR_FULL) / (ARMOR_NONE - ARMOR_FULL)));
-  return Math.max(1, Math.round(damage * (1 - ARMOR * reach)));
-}
+/**
+ * `damage` as the ram bar leaves it. `bar` is whether there is one. Not rounded: a head-on is 49, and half
+ * of that rounded up is a wreck on the fourth, where double the HP is a wreck on the fifth.
+ */
+export const armored = (damage, bar) => (bar ? damage * ARMOR : damage);
+/** The same for a graveyard wall, which is the thing a ram bar is for. */
+export const wallArmored = (damage, bar) => (bar ? damage * WALL_ARMOR : damage);
 
 /** What a set of parts does to the drive: multipliers on the stock car's own numbers. */
 export function gearFor({ bar, engine, tyres, cham }) {
@@ -171,7 +188,7 @@ export function createTaxiParts(store, { pack = true } = {}) {
   let offer = null;
   const showing = () => {
     const ids = offer.ids.filter((id) => !parts[id]);
-    return { ids, reroll: canReroll(parts, offer.ids) && !(pack && offer.rolls) ? rerollPrice(offer.rolls) : null };
+    return { ids, reroll: (pack ? !offer.rolls && canOpen(parts, offer.ids) : canReroll(parts, offer.ids)) ? rerollPrice(offer.rolls) : null };
   };
   return {
     parts: () => ({ ...parts }),
