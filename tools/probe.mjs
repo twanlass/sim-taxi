@@ -25237,22 +25237,26 @@ let chopperOrder; // likewise
   let busy = false;
   const bFares = createFareSystem(makeRng(seed + 797), bScene, {
     race: () => true, waves: () => bw, bankOpen: () => bw.breakLeft(bFares.state.elapsed) > 0, breakBank: () => bw.breakLeft(bFares.state.elapsed) > 0, errand: () => busy,
+    // A courier's package waiting on the bank's own corner, which nobody picks up.
+    reserved: () => [at],
   });
-  const at = { i: bTraffic.taxi.i > 2 ? 0 : 4, j: bTraffic.taxi.j > 2 ? 0 : 5 };
-  bFares.setBankStop({ x: lineX(at.i) + 8, z: lineZ(at.j) + 8, away: { x: 1, z: 0 }, junction: at, tight: true });
+  // The junction the taxi is headed for, with the steps clear of it.
+  const at = { i: bTraffic.taxi.i, j: bTraffic.taxi.j };
+  bFares.setBankStop({ x: bTraffic.taxi.x + 30, z: bTraffic.taxi.z + 30, away: { x: 1, z: 0 }, junction: at, tight: true });
   bFares.state.delivered = 2;
   bw.state.wave = 2;
   bw.state.shiftLeft = 120;
   bw.state.holdUntil = BREAK_SECONDS;
   const step = (secs) => { for (let k = 0; k < secs * 60; k++) { bTraffic.update(1 / 60); bFares.update(1 / 60, bTraffic.taxi); } };
-  step(5);
+  step(1 / 60);
   const offered = bFares.state.fares.map((f) => Boolean(f.bank)).join();
+  step(5 - 1 / 60);
   busy = true;
   step(30);
   const held = bw.breakLeft(bFares.state.elapsed);
   busy = false;
   step(BREAK_SECONDS);
-  check('break events: the bank rider comes off duty, alone, and leaves as the shift starts',
+  check('break events: the bank rider comes the moment the break starts, whatever package waits there and wherever the taxi is headed, alone, and leaves as the shift starts',
     offered === 'true' && Math.abs(held - (BREAK_SECONDS - 5)) < 0.1
     && bFares.state.fares.length > 0 && !bFares.state.fares.some((f) => f.bank),
     `off duty [${offered}], ${held.toFixed(1)}s left after a 30s errand, then ${bFares.state.fares.length} ordinary riders`);

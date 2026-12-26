@@ -1524,8 +1524,13 @@ export function createFareSystem(rng, scene, {
     // ...and not on a junction another fare, the courier or the taxi's next turn has spoken for.
     // `freeCorner`'s sightline and river tests are about the kerb corner, which is not where this
     // rider stands — the bank's front faces the camera by construction (city/bank.js).
-    if (spokenFor(taxiCar).some((a) => a.i === junction.i && a.j === junction.j)) return false;
-    if (reserved().some((a) => (a.i === junction.i && a.j === junction.j) || onSameBlock(junction, a))) return false;
+    // In a break either could cost them all of it (a package waits until it is fetched, a taxi may be
+    // parked there), so only a taxi level with the steps holds them back: it would have a robber in
+    // the seat it never drove up to.
+    if (breakBank()) {
+      if (atBankSteps(taxiCar)) return false;
+    } else if (spokenFor(taxiCar).some((a) => a.i === junction.i && a.j === junction.j)) return false;
+    if (!breakBank() && reserved().some((a) => (a.i === junction.i && a.j === junction.j) || onSameBlock(junction, a))) return false;
     // ...and not onto a building a rider is already waiting at (see `freeCorner`).
     const bank = blockAt(bankStop.x, bankStop.z);
     if (state.fares.some((f) => f.stage === 'waiting' && sameBlock(riderBlock(f), bank))) return false;
