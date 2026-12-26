@@ -2975,16 +2975,16 @@ export function createFareSystem(rng, scene, {
     const timedWave = race() && !state.gameOver ? waves() : null;
     if (timedWave?.timed && !state.paused && timedWave.tick(dt, state.elapsed) === 'buzzer') {
       const aboard = carrying();
-      // How many seats the rider aboard fills: a group can make the quota in one drop-off.
-      const outcome = timedWave.buzzer({ aboard: Boolean(aboard), count: aboard?.party ?? 1, elapsed: state.elapsed });
-      // Whatever the outcome, the kerb empties: the shift ended on them, so nobody is struck.
+      const outcome = timedWave.buzzer({ elapsed: state.elapsed });
+      // Whatever the outcome, the kerb empties: the shift ended on them, so nobody is struck. The
+      // rider aboard goes too, unpaid and uncounted (Tyler, 2026-12-26: "you should lose any rider on
+      // board when the shift ends"): the taxi comes out of the fade to black empty.
       for (const fare of [...state.fares]) { if (fare.stage === 'waiting') clear(fare); }
-      if (outcome === 'cleared') emit('wave', { wave: timedWave.state.wave });
-      else if (outcome === 'last-ride') emit('shift-buzzer', aboard);
+      if (aboard) clear(aboard);
+      if (outcome === 'cleared') emit('wave', { wave: timedWave.state.wave, lost: aboard });
       else {
         const need = timedWave.quota();
         const got = timedWave.state.cleared;
-        if (aboard) clear(aboard);
         state.gameOver = true;
         state.failTitle = 'Shift Missed!';
         state.failReason = `${got} of the ${need} ${need === 1 ? 'rider' : 'riders'} shift ${timedWave.state.wave} needed.`;

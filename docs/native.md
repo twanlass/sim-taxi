@@ -3082,12 +3082,28 @@ already has a `DRIFT_LEAD` of its own. All 18 scripts of `tools/freetrace.mjs` m
 `Waves(timed: true)` is the app's Arcade: `Waves.swift`, the buzzer in `FareSystem.update`, the clock and the
 "2 more!" warning in `ShiftBar.label` (which the HUD draws from), the patrols by shift. `-wave N` opens on shift
 N, unranked. The title has one Play (`Days.modeAtBoot`); launching with `-story classic` brings Story back.
-`errand` holds the break's countdown while the garage has the taxi. What a break offers
-beside the garage is [the off-duty events](#the-off-duty-events-port-of-997). `tools/faretrace.mjs` runs five timed scenarios, with a missed quota and a last ride in
-them, and they match. Its driver had been stuck at the first junction since #964 (a lane shorter than its step
+`errand` holds the break's countdown while the garage has the taxi. What a break offers beside
+the garage is [the off-duty events](#the-off-duty-events-port-of-997). A rider aboard at 0:00 is lost, quota in or not. `tools/faretrace.mjs` runs five timed
+scenarios and they match, with the web's special riders off (no port of those here yet). Its driver had been stuck at the first junction since #964 (a lane shorter than its step
 handed the car back one), so the older scenarios say something again too: they showed the app keeping
 fractions of a second on Story's rider clocks, now whole seconds as the web's. What still differs is the
 boarding figure by 0.006, which is the new taxi body's door.
+
+## The end of a shift and the Shop button (port of #1011)
+
+`Game/ShiftDone.swift` is the beats, the count and the rules (`shopOffered`, `jumpToShop`);
+`UI/ShiftDoneView.swift` draws both. The screen's clock is stepped by `Game.frame` on wall time, which slows `tick` by
+its scale and steps nothing while it is black, so it also holds under the pause, and the pause menu is
+drawn in its place. A wreck or the run's end on the way down takes it off. The wave event carries the rider
+lost with the shift as its `fare` (the web's `lost`), and the flow's compact card is off while the screen has the job
+(`RunFlow.ownShiftScreen`).
+
+The button is not a SwiftUI button. It is pressed with a third finger while the stick and a pedal are held, so
+`ControlsInput` takes it with those two, on the lift, and `ShopButton` only draws; `-uipreview selftest` covers
+the three-finger press. The jump is the web's: a cut to black, `Opening.goInside()`, and the room's own
+cut finds the screen already black. It needs what a visit needs (the kit's garage room and the deck), so the Apple TV gets
+the fade and no button. `-shiftdone classic` is the compact card. The rules compile and trace on Linux; the two UI files were
+only parsed there, and are **uncompiled**.
 
 ## The cash pile (port of #999) and the candy cane route (port of #998)
 
@@ -3253,8 +3269,8 @@ the arrow and the label on the shift bar. The race and the robbery are the story
 starts, and an offer nobody took drives off (`Race.withdraw`). The robbery is the one main has, without the heat
 chase of #1000.
 
-`OffDuty.active()` is true while the lunch rush or Santa has the taxi: the break's countdown holds, and a Shop
-button should stay away.
+`OffDuty.active()` is true while the lunch rush or Santa has the taxi: the break's countdown holds, and the Shop
+button stays away (`Game.shopOffered`).
 
 Launch arguments: `-breakevents classic`, `-lunchrush classic`, `-santaevent classic` as the web's toggles, and
 `-breakevent race|bank|lunch|santa` to make every break offer that one (`-wave 2` to reach a break sooner). Santa
