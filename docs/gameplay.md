@@ -5304,6 +5304,8 @@ The stock and the draw are `game/upgrades.js`, with the reasons for each effect'
 - **Only a `built` part is ever offered**, so nothing is sold that does nothing. All twelve are built. (The hats do nothing on purpose.)
 - **One offer stands for a whole break** (a shift in Arcade, a day in Story). Driving out and back in
   shows the same parts, less what was bought, so the only way to new ones is the pack, once.
+- **The hats share one ticket in the draw**, and a deck never holds two. They do nothing, so with a ticket each 43% of
+  the fun cards were a hat (three in seven); sharing, it is one in five.
 - **Short of one kind, the other fills in**, and with nothing new left to put in it there is no pack.
 - **The classic menus still roll dice** (`createTaxiParts(store, { pack: false })`): two useful parts and two fun,
   and $20, then $20 more each time, swaps them for four others.

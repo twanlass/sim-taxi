@@ -55,9 +55,22 @@ func partPrice(_ id: String) -> Double { dollarStore() ? 1 : partOf(id)!.cost }
 let PACK_PRICE = 20.0
 func packPrice() -> Double { dollarStore() ? 1 : PACK_PRICE }
 
+private func isHat(_ id: String) -> Bool { partOf(id)?.spot == "hat" }
+/// What is left to deal beside the cards in `not`: a second hat never is.
+private func undealt(_ parts: PartLevels, _ not: [String]) -> [Part] {
+    let hatOut = not.contains(where: isHat)
+    return PARTS.filter { $0.built && (parts[$0.id] ?? 0) == 0 && !not.contains($0.id) && !(hatOut && isHat($0.id)) }
+}
+/// `pool` with one hat left in it, any of them: they share a ticket, since they do nothing.
+private func oneHat(_ rng: Rng, _ pool: [Part]) -> [Part] {
+    let hats = pool.filter { isHat($0.id) }
+    if hats.count < 2 { return pool }
+    let keep = hats[rng.int(0, hats.count - 1)].id
+    return pool.filter { $0.id == keep || !isHat($0.id) }
+}
 /// `count` of the parts for sale to a taxi that has `parts`, none of them in `not`.
 func drawParts(_ rng: Rng, _ parts: PartLevels, _ count: [(kind: String, count: Int)], _ not: [String] = []) -> [String] {
-    var pool = PARTS.filter { $0.built && (parts[$0.id] ?? 0) == 0 && !not.contains($0.id) }
+    var pool = oneHat(rng, undealt(parts, not))
     func take(_ from: [Part]) -> String {
         let id = from[rng.int(0, from.count - 1)].id
         pool.removeAll { $0.id == id }
@@ -75,7 +88,7 @@ func drawParts(_ rng: Rng, _ parts: PartLevels, _ count: [(kind: String, count: 
 }
 /// Whether a pack could hold anything that is not out already.
 func canReroll(_ parts: PartLevels, _ ids: [String]) -> Bool {
-    PARTS.contains { $0.built && (parts[$0.id] ?? 0) == 0 && !ids.contains($0.id) }
+    !undealt(parts, ids).isEmpty
 }
 
 /// A repair, by how much of the car is missing: $10 for a scratch, $40 for one on its last legs.

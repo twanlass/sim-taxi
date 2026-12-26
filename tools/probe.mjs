@@ -4121,7 +4121,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     last.day === DAYS.length - 1 && last.weeks === 1 && last.bank === 190, JSON.stringify(last));
   // The garage shop (game/upgrades.js): what a part costs, what it does, and who keeps it.
   {
-    const { PARTS, OFFER, DEALT, PACKED, REPAIR_ID, partPrice, rerollPrice, repairPrice, armored, gearFor, drawOffer, drawParts, replaces, createTaxiParts } = await import('../src/game/upgrades.js');
+    const { PARTS, OFFER, DEALT, PACKED, REPAIR_ID, partPrice, rerollPrice, repairPrice, armored, gearFor, drawOffer, drawParts, canOpen, partOf, replaces, createTaxiParts } = await import('../src/game/upgrades.js');
     const { spendBank } = await import('../src/game/days.js');
     const { impactDamage } = await import('../src/sim/collisions.js');
     check('garage: a repair is free on a whole car and dearer the worse it is',
@@ -4148,7 +4148,9 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     // The offer: what is drawn, over a lot of draws, and what a roll of the dice does to it.
     const dice = makeRng(seed + 743);
     const kindOf = (id) => PARTS.find((p) => p.id === id).kind;
-    const left = (kind, parts = {}) => PARTS.filter((p) => p.built && p.kind === kind && !parts[p.id]).length;
+    // The hats share one ticket: however many are left, they are one part's worth, and none beside a dealt one.
+    const tickets = (list) => list.filter((p) => p.spot !== 'hat').length + (list.some((p) => p.spot === 'hat') ? 1 : 0);
+    const left = (kind, parts = {}, not = []) => tickets(PARTS.filter((p) => p.built && p.kind === kind && !parts[p.id] && !not.includes(p.id)));
     const seen = new Set();
     let honest = true;
     for (let k = 0; k < 200; k++) {
@@ -4163,7 +4165,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       // Whatever a roll could replace, it does.
       for (const kind in OFFER) {
         const kept = next.filter((id) => kindOf(id) === kind && first.includes(id)).length;
-        if (kept !== Math.max(0, Math.min(OFFER[kind], left(kind, parts)) * 2 - left(kind, parts))) honest = false;
+        if (kept !== Math.max(0, Math.min(OFFER[kind], left(kind, parts)) - left(kind, parts, first))) honest = false;
       }
     }
     {
@@ -4181,7 +4183,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       let right = true;
       for (let k = 0; k < 200; k++) {
         const parts = Object.fromEntries(PARTS.map((p) => [p.id, dice.chance(k % 2 ? 0.6 : 0) ? 1 : 0]));
-        const free = PARTS.filter((p) => p.built && !parts[p.id]).length;
+        const free = tickets(PARTS.filter((p) => p.built && !parts[p.id]));
         const dealt = drawParts(dice, parts, DEALT);
         const extra = drawParts(dice, parts, PACKED, dealt);
         const all = [...dealt, ...extra];
@@ -4230,7 +4232,27 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     const trunk = onTrunk();
     const last = String(onRoof());
     check('garage: a full taxi is only sold what would replace something',
-      last === 'disco' && trunk === 'eject' && bare.ids.length === 3 && bare.ids.every((id) => replaces(third.parts(), id)), String(bare.ids));
+      last === 'disco' && trunk === 'eject' && bare.ids.length === 3 && bare.ids.filter((id) => partOf(id).spot === 'hat').length === 1 && bare.ids.every((id) => replaces(third.parts(), id)), String(bare.ids));
+    {
+      const isHat = (id) => partOf(id).spot === 'hat';
+      const N = 4000; let dealt = 0; let most = 0; const seen = new Set();
+      for (let k = 0; k < N; k++) {
+        const deck = drawParts(dice, {}, DEALT);
+        const all = [...deck, ...drawParts(dice, {}, PACKED, deck)];
+        dealt += deck.filter(isHat).length;
+        most = Math.max(most, all.filter(isHat).length);
+        all.filter(isHat).forEach((id) => seen.add(id));
+      }
+      // A taxi with everything but two of the hats: one in the deck, and then no pack to sell.
+      const rest = createTaxiParts(null);
+      rest.put(Object.fromEntries(PARTS.filter((p) => !['goose', 'magnet', 'beanie', 'cowboy'].includes(p.id)).map((p) => [p.id, 1])));
+      const only = rest.offer('hats', dice);
+      check('garage: the hats share one ticket, every hat comes up, and no deck or pack makes it two',
+        Math.abs(dealt / N - 0.2) < 0.03 && most === 1 && seen.size === 3
+        && only.ids.filter(isHat).length <= 1 && drawParts(dice, rest.parts(), PACKED, ['beanie']).every((id) => !isHat(id))
+        && !canOpen(rest.parts(), ['goose', 'magnet', 'beanie']) && canOpen(rest.parts(), ['goose', 'magnet']),
+        `${(100 * dealt / N).toFixed(1)}% of fun cards`);
+    }
     third.fit(['goose']);
     const swapped = String(onRoof());
     third.put({ goose: 1, disco: 1, magnet: 1 });
