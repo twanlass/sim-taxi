@@ -265,6 +265,13 @@ struct SettingsRows: View {
                 }
                 // Renderer, Joystick mode, the Drive panel and Demo mode are the web build's own
                 // switches (they reload the page or open its debug panels) and are not ported.
+                #if os(iOS)
+                // menupage.js's Stick row: live, so two feels can be compared from the pause screen.
+                SettingsRow(label: "Stick", first: false, asleep: GameSettings.STICK_ASKED != nil) {
+                    MenuSegments(options: [("float", "Float"), ("follow", "Follow"), ("classic", "Old")],
+                                 picked: GameSettings.stickMode(values.stick).rawValue) { key in change { $0.stick = key } }.fixedSize()
+                }
+                #endif
                 toggle("Fast weather", values.fastWeather) { $0.fastWeather.toggle() }
                 toggle("Big city", values.bigCity) { $0.bigCity.toggle() }
                 toggle("$1 store", values.dollarStore) { $0.dollarStore.toggle() }
