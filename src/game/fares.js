@@ -450,11 +450,11 @@ export const heatGetaway = () => (getawayMode ?? (typeof window !== 'undefined'
 
 /**
  * How far from the taxi the drop-off turns up once the heat is gone, in blocks. Near enough that
- * the trip there is a short run rather than a second getaway — the drive was the losing — and far
- * enough that it is somewhere to drive *to*, not the corner the taxi is sitting on.
+ * the trip there is a short run, and far enough for the police to have a chance of seeing it: at 2-4
+ * it took six seconds, and nobody was spotted again (HEAT_RESCIND in game/robbery.js).
  */
-export const HIDEOUT_MIN = 2;
-export const HIDEOUT_MAX = 4;
+export const HIDEOUT_MIN = 3;
+export const HIDEOUT_MAX = 5;
 
 // --- The combo meter -------------------------------------------------------------
 //
@@ -1982,7 +1982,7 @@ export function createFareSystem(rng, scene, {
    * random so the same chase does not always end on the same kerb. Too full a board for that band
    * widens it, and a board with nothing free at all falls back to `pickIntersection`.
    */
-  function revealHideout(fare, taxiCar, away = []) {
+  function reveal(fare, taxiCar, away = []) {
     if (!fare?.hot) return null;
     const free = freeCorner(taxiCar, fare.pickup);
     const from = { i: taxiCar.i, j: taxiCar.j };
@@ -2012,6 +2012,18 @@ export function createFareSystem(rng, scene, {
     destination.ring.setWaypoint(false);
     destination.ring.appear();
     return dropoff;
+  }
+
+  /**
+   * Spotted on the way to it (HEAT_RESCIND in game/robbery.js): take the drop-off off the map again.
+   * The robber is hot once more, with nowhere to go until `reveal` draws a fresh corner. `heat` is left
+   * where the sighting put it.
+   */
+  function rescind(fare) {
+    if (!fare || !fare.robber || fare.hot || !state.fares.includes(fare)) return false;
+    fare.hot = true;
+    fare.slot.destination.group.visible = false;
+    return true;
   }
 
   /**
@@ -2966,10 +2978,10 @@ export function createFareSystem(rng, scene, {
       // The seat still holds one — a waiting rider is skipped while somebody is aboard, and the
       // first pickup of a frame fills it before the loop reaches a second rider on the same corner.
       if (!fare.directed && !(steered && (fare.stage === 'riding' || !carrying()))) continue;
+      // A robber still hot has nowhere to be dropped yet — see `reveal`.
+      if (fare.hot) continue;
       // Nowhere to arrive at yet: a thrill seeker has not named it (game/specialriders.js).
       if (fare.veiled) continue;
-      // A robber still hot has nowhere to be dropped yet — see `revealHideout`.
-      if (fare.hot) continue;
       // The bank rider is collected from the steps rather than the corner — see BANK_REACH_ALONG.
       if (fare.stage === 'waiting' && fare.stand && bankStop?.tight) {
         if (!atBankSteps(taxiCar)) continue;
@@ -3382,7 +3394,8 @@ export function createFareSystem(rng, scene, {
     refuse,
     /** A robber gets into the taxi outside the bank — see `spawnRobber` and game/robbery.js. */
     spawnRobber,
-    reveal: revealHideout,
+    reveal,
+    rescind,
     /**
      * Turn the bank rider on: `{ junction, x, z, away, swapReady }` — the junction they are picked
      * up at, the doorstep they stand on, the unit direction they walk off in if their clock runs

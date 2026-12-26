@@ -3094,13 +3094,6 @@ run, dumps just those two pools and grafts them under a visible `graft-turf` gro
 kit; the next full bake carries them the ordinary way (`turf-tracks` is in bake.mjs `MOVES_LATER`).
 `graft` moved from kit.mjs to rrsc.mjs for it. Ported in the cloud, **uncompiled**.
 
-## Not ported: the heat getaway
-
-The web's robbery getaway is a heat chase since 2026-12-24
-([gameplay.md](gameplay.md#losing-the-police)): `runHeat`, `steerBlind`, `reveal` and the heat meter.
-The app still plays the four checkpoints, the web's `?getaway=classic`. Traces that stage a robbery
-compare only with `setGetawayMode('classic')` (game/fares.js) on the web side.
-
 ## The Joystick drift on ice (port of #1002)
 
 `FreeDrive.swift` slides the way `driftIce` does ([gameplay.md](gameplay.md)): the course comes round to
@@ -3223,6 +3216,13 @@ and its riders walk to a back door 0.1 further back.
 
 **Uncompiled**: the shader, `GameBridge.swift` and the renderer's side; the logic is compiled and traced in
 the cloud. Not seen on screen.
+
+## Not ported: the heat getaway
+
+The web's robbery getaway is a heat chase since 2026-12-24
+([gameplay.md](gameplay.md#losing-the-police)): `runHeat`, `steerBlind`, `search`, `reveal`, `rescind` and the heat meter.
+The app still plays the four checkpoints, the web's `?getaway=classic`. Traces that stage a robbery
+compare only with `setGetawayMode('classic')` (game/fares.js) on the web side.
 
 ## The street taxi and its parts (port of #984)
 

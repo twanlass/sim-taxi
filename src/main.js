@@ -2213,6 +2213,9 @@ const classicRobberyCam = new URLSearchParams(window.location.search).get('robbe
 const bankFare = robberyIntro && new URLSearchParams(window.location.search).get('bankfare') !== 'classic';
 // Playtest shortcut: start every run on the getaway. Unranked — see `isRankedRun`.
 const GETAWAY_NOW = new URLSearchParams(window.location.search).get('getaway') === 'now';
+// One city in seven has nowhere to put a bank (11 of 80 sampled), which would leave the shortcut doing
+// nothing. A random city loads again for another; a pinned one is the city that was asked for.
+if (GETAWAY_NOW && !city.bank && !seedPinned && !shot) window.location.reload();
 const robbery = city.bank && !shot
   ? createRobbery({
     site: city.bank,
@@ -2244,6 +2247,13 @@ const robbery = city.bank && !shot
       traffic.taxi.route = [];
       traffic.taxi.pendingTarget = null;
       dispatchToDropoff(fare);
+    },
+    // Seen again on the way there: no drop-off any more, so no route to it either.
+    onRespotted: () => {
+      popLabel('Spotted!');
+      haptic('bump');
+      traffic.taxi.route = [];
+      traffic.taxi.pendingTarget = null;
     },
     // The frame the robber is in the car. It is the ordinary `'pickup'` handler's job, said once
     // here rather than smuggled into the event loop: the seat is full, the route the taxi was
@@ -2838,7 +2848,7 @@ let rideGuide = null;
 function steerGuide(dt = 0) {
   const riding = fares.carrying();
   // No drop-off to guide to while a thrill seeker keeps it to themselves.
-  if (!riding || riding.veiled || riding.hot) { rideGuide = null; return null; }
+  if (!riding || riding.hot || riding.veiled) { rideGuide = null; return null; }
   const taxi = traffic.taxi;
   if (rideGuide?.target !== riding.target) {
     const origin = planOrigin(taxi);
@@ -5547,11 +5557,11 @@ function routeTo(target, { via = null, along = null, maxDetour, onto = target?.o
  * cruising on random turns until the rider's clock runs out.
  */
 function dispatchToDropoff(fare) {
-  // A thrill seeker has not named it yet (game/specialriders.js): the taxi drives on as it was.
-  if (fare.veiled) return;
   // A robber still hot has no drop-off yet (`reveal` in game/fares.js): the taxi keeps rolling and
   // the player picks the streets.
   if (fare.hot) return;
+  // A thrill seeker has not named it yet (game/specialriders.js): the taxi drives on as it was.
+  if (fare.veiled) return;
   if (routeTo(fare.target)) {
     fares.markDirected(fare);
     return;
@@ -5854,7 +5864,7 @@ function canRepair() {
 function resumeJob(handBack) {
   const riding = fares.carrying();
   if (riding) {
-    if (!riding.veiled && !riding.hot && routeTo(riding.target)) fares.markDirected(riding, { pop: false });
+    if (!riding.hot && !riding.veiled && routeTo(riding.target)) fares.markDirected(riding, { pop: false });
     return;
   }
   if (!handBack) return;
@@ -6712,6 +6722,11 @@ function showShiftClock(left) {
 // rule says otherwise.
 let waveHudShown = '';
 let waveOnBreak = false;
+// The robbery getaway's heat, in the shift bar's place while the robber is still hot. Up from the
+// alarm, so it does not sit over the bank's cut or the robber's line.
+const heatEl = document.getElementById('heat-meter');
+const heatMeter = heatEl ? createHeatMeter(heatEl) : null;
+const heatOn = () => Boolean(robbery?.state.alarmed && robbery.state.heat > 0) && !fares.state.gameOver;
 /** What an off-duty event under way puts on the shift bar in place of the break's countdown. */
 const offDutyLabel = () => lunchRush?.label() ?? santaRun?.label() ?? null;
 const PRESENT_COLOR = new THREE.Color(PALETTE.presentWraps[0]);
@@ -6732,11 +6747,6 @@ function offDutyPointer() {
   offDutyAim.colour = PRESENT_COLOR;
   return offDutyAim;
 }
-// The robbery getaway's heat, in the shift bar's place while the robber is still hot. Up from the
-// alarm, so it does not sit over the bank's cut or the robber's line.
-const heatEl = document.getElementById('heat-meter');
-const heatMeter = heatEl ? createHeatMeter(heatEl) : null;
-const heatOn = () => Boolean(robbery?.state.alarmed && robbery.state.heat > 0) && !fares.state.gameOver;
 const shiftBar = hud.shiftBar && !shiftBarClassic ? createShiftBar(hud.shiftBar) : null;
 // A timed shift opens on its own screen: the fares it needs, its clock, and this bar big under them,
 // which then flies up into place (game/shiftstart.js, Tyler, 2026-12-26). `?shiftstart=classic` is the

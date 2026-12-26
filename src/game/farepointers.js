@@ -718,9 +718,9 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
       host.classList.toggle('can-tap', canTap);
     }
 
-    // A thrill seeker who has not named their drop-off yet has no arrow to point (fares.js `veiled`),
-    // nor a robber still hot (`revealHideout`).
-    if (aboard && aboard.stage === 'riding' && !aboard.veiled && !aboard.hot) {
+    // A robber still hot has no drop-off to point at (`reveal` in game/fares.js).
+    // A thrill seeker who has not named their drop-off yet has no arrow to point (fares.js `veiled`).
+    if (aboard && aboard.stage === 'riding' && !aboard.hot && !aboard.veiled) {
       // `at`: a stand-in with a world point of its own rather than a kerb corner (an off-duty
       // event's mark, main.js `offDutyPointer`).
       const c = aboard.at ?? pinLocation(aboard.target.i, aboard.target.j);

@@ -3724,15 +3724,16 @@ and risk the wreck, or hold off and risk the clock — a choice.
 **hot**, with nowhere to be dropped: no ring, no route band, no edge arrow. The **heat meter** takes
 the [shift bar](#the-shift)'s place at the top of the screen and runs down only while **no cop can
 see the taxi**. When it is empty, "Lost them!" rises off the cab and the drop-off appears
-`HIDEOUT_MIN`–`HIDEOUT_MAX` (2–4) blocks away, on one of the corners furthest from the nearest cop.
-It stays there: being seen again on the way does not take it back. (Tyler, 2026-12-24;
+`HIDEOUT_MIN`–`HIDEOUT_MAX` (3–5) blocks away, on one of the corners furthest from the nearest cop.
+A cop who sees the taxi on the way there can [take it back](#spotted-again). (Tyler, 2026-12-24;
 `?getaway=classic` is the [four checkpoints](gameplay-history.md#the-getaways-checkpoints).)
 
 - **Seeing** is the patrol's test: a clear line over the city's height field (`groundLineClear`),
   within `SIGHT_RANGE`, one block. The way out is corners and distance, not speed alone.
 - **The meter** empties in `HEAT_COOL` = 7 s out of sight, not necessarily in one go. A sighting
   puts back `HEAT_RISE` = 0.05 a second. It holds full until a cop has first seen the taxi
-  (`HEAT_ARRIVE`, 12 s at most), since the police arrive from off screen.
+  (`HEAT_ARRIVE`, 12 s at most), since the police arrive from off screen. The chameleon paint
+  empties it twice as fast (`slip`), as it does a patrol's clocks.
 - **A blind police force acts blind.** Out of sight, the fleet drives to the junction where it last
   saw the taxi, nobody is sent in behind it and no roadblock goes up. The helicopter's searchlight
   waits over that junction too.
@@ -3740,14 +3741,31 @@ It stays there: being seen again on the way does not take it back. (Tyler, 2026-
 - The label says which way it is going: red "Lose the cops", blue "Out of sight".
   The [siren](#the-chase) winds down with it.
 
-There is no refill on the way, unlike the checkpoints. That only matters to tap steering: Joystick
-mode's tank is bottomless, the last column here. Measured with `node tools/heat.mjs` (8 staged getaways a row, 60 s each):
+#### Spotted again
+
+The police do not give up once the drop-off is showing (Tyler, 2026-12-26). They **search** the streets
+round it (`search`): each cop works through the corners nearby, and one left too far behind is swapped
+for one coming in on that side of town, out of frame.
+
+- **Seen on the way, the meter comes back up**, at `HEAT_RESPOT` (half the meter a second). Duck out of
+  sight and it drains again with the drop-off still there.
+- **At `HEAT_RESCIND`, half, the drop-off is taken back** (`rescind` in `game/fares.js`): "Spotted!", ring
+  and route gone, the robber hot again. That is one second in sight. Losing them again, 3.5 s from there,
+  puts up a new one somewhere else.
+- **Each time takes longer in sight**: one second, then two, then three. Without that, a run of bad
+  corners lost five drop-offs in a row.
+
+There is no boost refill on the way, unlike the checkpoints. That only matters to tap steering: Joystick
+mode's tank is bottomless, the last column here. Measured with `node tools/heat.mjs` (8 staged getaways a
+row, 90 s each): how many lost the police and the median time, then how many got the robber paid out.
 
 | | off the pill | full tank | Loco throughout |
 |---|---|---|---|
-| one route across town | 1 of 8 lost | 8 of 8, median 9 s | 8 of 8, median 9 s |
-| turning at every junction | 1 of 8 | 6 of 8, median 17 s | 8 of 8, median 17 s |
-| lapping one block | 0 of 8 | 2 of 8 | 4 of 8, median 36 s |
+| one route across town | 1 of 8, 0 paid | 8 of 8 at 9 s, 8 paid at 18 s | 8 of 8 at 9 s, 8 paid at 16 s |
+| turning at every junction | 1 of 8, 0 paid | 7 of 8 at 17 s, 3 paid | 8 of 8 at 17 s, 7 paid at 39 s |
+| lapping one block | 0 of 8 | 2 of 8, 2 paid | 5 of 8 at 36 s, 5 paid at 48 s |
+
+On Loco throughout, 3 of the 8 straight runs lost a drop-off on the way, and 7 of the 8 zigzags.
 
 That taxi keeps to lanes and signals and never drifts, so read it as an order rather than a
 prediction for a player on the stick.
@@ -5601,7 +5619,7 @@ It throws no light on the street ([history](gameplay-history.md#the-disco-balls-
 beams are drawn through the air: Tyler ruled out god rays.
 
 **The chameleon paint** (`cham`) runs both of the clocks a police chase is lost on at twice the speed
-(`slip` in `game/patrol.js`), and comes in a new set of colours each shift (`COATS`,
+(`slip` in `game/patrol.js`) and the getaway's heat (`game/robbery.js`), and comes in a new set of colours each shift (`COATS`,
 `geometry/taxiparts.js`).
 
 **The hats** (`sombrero`, `beanie`, `cowboy`; `HATS` in `geometry/rooftoys.js`) do nothing, and all cost the same, since

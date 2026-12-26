@@ -213,6 +213,7 @@ export function play(runSeed, citySeed,
         else driveAt(fare.target);
       },
       onCooled: (fare) => driveAt(fare.target),
+      onRespotted: () => { taxi.route = []; },
     })
     : null;
   function driveAt(target) {
