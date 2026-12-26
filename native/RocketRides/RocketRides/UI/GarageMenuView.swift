@@ -1,4 +1,3 @@
-#if os(iOS)
 import SwiftUI
 import UIKit
 
@@ -340,7 +339,7 @@ private final class PackNode: CardNode {
         off.isHidden = !torn
         shadow.isHidden = torn
         body.mask = torn ? bodyCut : nil
-        finger.isHidden = show?.hint != true
+        finger.isHidden = show?.hint != true || deck.byPad   // the button is named under it instead
         guard let show else {
             pack.transform = CATransform3DMakeTranslation(no, 0, 0)
             return
@@ -383,9 +382,19 @@ final class GarageMenuView: UIView {
     private let stage = plain(), ring = CAShapeLayer(), dim = plain(), flash = plain(), label = plain()
     private let cash = UILabel(), exit = UIButton(type: .custom), pay = UIButton(type: .custom)
     private var nodes: [CardNode] = [], bits: [CALayer] = []
-    private var plan: GarageDeck.Plan?, said = "", money = "", paying = ""
+    private var plan: GarageDeck.Plan?, said = "", money = "", paying = "", payLit = false, exitLit = false
     private var touch: UITouch?
     private lazy var spoken = DeckElement(self, deck)
+    /// Round the card a controller is on, from behind it.
+    private let lit = CAShapeLayer()
+    #if os(tvOS)
+    /// Read from across a room: the counter and Exit bigger than the phone's, and what the buttons do.
+    private static let BIG: CGFloat = 1.6
+    private let hint = UILabel()
+    private var hinted = ""
+    #else
+    private static let BIG: CGFloat = 1
+    #endif
 
     init(_ deck: GarageDeck) {
         self.deck = deck
@@ -400,10 +409,14 @@ final class GarageMenuView: UIView {
             l.opacity = 0
             stage.addSublayer(l)
         }
-        cash.font = GameFont.ui(HUDLayout.HUD_COUNT_SIZE, 700, tabular: true)
+        lit.path = CGPath(roundedRect: CGRect(x: -GarageDeck.CARD.w / 2 - 9, y: -GarageDeck.CARD.h / 2 - 9, width: GarageDeck.CARD.w + 18, height: GarageDeck.CARD.h + 18),
+                          cornerWidth: 32, cornerHeight: 32, transform: nil)
+        lit.fillColor = Ink.taxi.cgColor
+        lit.isHidden = true
+        stage.addSublayer(lit)
+        cash.font = GameFont.ui(HUDLayout.HUD_COUNT_SIZE * GarageMenuView.BIG, 700, tabular: true)
         cash.textColor = .white
-        let line: [NSAttributedString.Key: Any] = [.font: GameFont.ui(20, 700), .foregroundColor: UIColor.white, .underlineStyle: NSUnderlineStyle.thick.rawValue]
-        exit.setAttributedTitle(NSAttributedString(string: "Exit", attributes: line), for: .normal)
+        name(exit: .white)
         exit.contentEdgeInsets = UIEdgeInsets(top: 0, left: 14, bottom: 0, right: 14)
         for v in [cash, exit] as [UIView] { shade(v, 0.25, 2, 1) }
         pay.titleLabel?.font = GameFont.ui(24, 700)
@@ -415,6 +428,12 @@ final class GarageMenuView: UIView {
         exit.addAction(UIAction { [weak deck] _ in deck?.exit() }, for: .touchUpInside)
         pay.addAction(UIAction { [weak deck] _ in deck?.pay() }, for: .touchUpInside)
         for v in [cash, exit, pay] as [UIView] { addSubview(v) }
+        #if os(tvOS)
+        isUserInteractionEnabled = false   // or tvOS's own focus lands on Exit
+        hint.textAlignment = .center
+        shade(hint, 0.35, 2, 1)
+        addSubview(hint)
+        #endif
         accessibilityElements = [cash, spoken, pay, exit]
         deck.onFrame = { [weak self] in self?.draw() }
         deck.insets = { [weak self] in
@@ -423,6 +442,10 @@ final class GarageMenuView: UIView {
         }
     }
     required init?(coder: NSCoder) { fatalError() }
+    private func name(exit ink: UIColor) {
+        let line: [NSAttributedString.Key: Any] = [.font: GameFont.ui(20 * GarageMenuView.BIG, 700), .foregroundColor: ink, .underlineStyle: NSUnderlineStyle.thick.rawValue]
+        exit.setAttributedTitle(NSAttributedString(string: "Exit", attributes: line), for: .normal)
+    }
     private func shade(_ v: UIView, _ much: Float, _ down: CGFloat, _ blur: CGFloat) {
         v.layer.shadowColor = Ink.shade.cgColor
         v.layer.shadowOpacity = much
@@ -431,7 +454,7 @@ final class GarageMenuView: UIView {
     }
 
     /// Enough pixels for a card at the size it is shown, a whole number so that a turn of the phone repaints little.
-    private var scale: CGFloat { max(1, min(4, (GarageDeck.TOP * 1.06 * deck.plan.k * (window?.screen.scale ?? 3)).rounded(.up))) }
+    private var scale: CGFloat { max(1, min(deck.byPad ? 3 : 4, (GarageDeck.TOP * 1.06 * deck.plan.k * (window?.screen.scale ?? 3)).rounded(.up))) }
 
     private func lay(_ p: GarageDeck.Plan) {
         plan = p
@@ -465,6 +488,23 @@ final class GarageMenuView: UIView {
             n.show(deck, scale)
         }
 
+        let at = deck.padSpot, busy = deck.show?.busy == true
+        let on: DeckCard?
+        switch at {
+        case .deck: on = busy || deck.isAway ? nil : deck.deck.first.flatMap { $0.under ? nil : $0 }
+        case .pick(let i): on = busy || deck.isAway ? nil : deck.picks[i]
+        default: on = nil
+        }
+        lit.isHidden = on == nil
+        if let on {
+            // A small card gets the same width of edge as the big one, and the pack's picture is another shape.
+            let grow = on.pack ? 1 : 1 + 0.03 * (GarageDeck.TOP / max(0.1, on.s) - 1)
+            let shape = (w: on.size.w / GarageDeck.CARD.w, h: on.size.h / GarageDeck.CARD.h)
+            lit.position = CGPoint(x: on.x, y: on.y)
+            lit.zPosition = CGFloat(on.z) - 0.5
+            lit.setAffineTransform(CGAffineTransform(rotationAngle: on.r * .pi / 180).scaledBy(x: max(0.01, on.s * grow * shape.w), y: max(0.01, on.s * grow * shape.h)))
+        }
+
         ring.opacity = Float(deck.ring)
         ring.strokeColor = deck.near ? Ink.taxi.cgColor : UIColor.white.cgColor
         ring.fillColor = deck.near ? Ink.taxi.withAlphaComponent(0.16).cgColor : nil
@@ -476,7 +516,7 @@ final class GarageMenuView: UIView {
         cash.textColor = deck.counting ? Ink.hit : .white
         if text != money {
             money = text
-            cash.attributedText = NSAttributedString(string: text, attributes: [.kern: HUDLayout.HUD_COUNT_SIZE * 0.05])
+            cash.attributedText = NSAttributedString(string: text, attributes: [.kern: HUDLayout.HUD_COUNT_SIZE * 0.05 * GarageMenuView.BIG])
             cash.sizeToFit()
         }
         let row = 13 + safe.top + HUDLayout.HUD_ROW / 2
@@ -484,13 +524,19 @@ final class GarageMenuView: UIView {
         if exit.bounds.isEmpty { exit.bounds.size = CGSize(width: exit.intrinsicContentSize.width, height: 44) }
         exit.center = CGPoint(x: bounds.width - HUDLayout.HUD_SIDE - safe.right + 14 - exit.bounds.width / 2, y: row)
         for v in [cash, exit, pay] as [UIView] { v.alpha = deck.bar }
+        if at != nil, exitLit != (at == .exit) {
+            exitLit = at == .exit
+            name(exit: exitLit ? Ink.taxi : .white)
+        }
 
         pay.isHidden = deck.picks.isEmpty
-        if !pay.isHidden, deck.payText != paying {
+        // By controller it is yellow only while it is the one lit, as a menu's row is.
+        if !pay.isHidden, deck.payText != paying || payLit != (at == .pay) {
             paying = deck.payText
+            payLit = at == .pay
             pay.setTitle(paying, for: .normal)
             pay.setTitleColor(deck.short ? Ink.redInk : Ink.ink, for: .normal)
-            pay.backgroundColor = deck.short ? Ink.paper : Ink.taxi
+            pay.backgroundColor = (at == nil ? !deck.short : payLit) ? Ink.taxi : Ink.paper
             pay.transform = .identity
             pay.bounds.size = CGSize(width: max(146, pay.intrinsicContentSize.width), height: 72)
             pay.layer.shadowPath = CGPath(roundedRect: pay.bounds, cornerWidth: 14, cornerHeight: 14, transform: nil)
@@ -501,7 +547,7 @@ final class GarageMenuView: UIView {
 
         dim.opacity = Float(deck.show?.dim ?? 0)
         flash.opacity = Float(deck.show?.flash ?? 0)
-        label.opacity = Float(deck.show?.labelAlpha ?? 0)
+        label.opacity = deck.byPad ? 0 : Float(deck.show?.labelAlpha ?? 0)
         if let show = deck.show, show.label != said {
             said = show.label
             label.bounds.size = CGSize(width: 240, height: 24)
@@ -509,7 +555,58 @@ final class GarageMenuView: UIView {
             label.contents = CardArt.paint(label.bounds.size, scale) { _ in CardArt.text(show.label, 19, .white, x: 120, top: 0, line: 24) }
         }
         scraps(deck.show?.bits ?? [])
+        #if os(tvOS)
+        tell(p, busy)
+        #endif
     }
+    #if os(tvOS)
+    /// What the buttons do where the controller is, by the names on the pad in hand: under the deck, or under
+    /// the pack while it is being opened.
+    private func tell(_ p: GarageDeck.Plan, _ busy: Bool) {
+        var says: [(Gamepad.Face, String)] = []
+        if let show = deck.show, busy {
+            switch show.phase {
+            case .rising, .tear: says = [(.confirm, "Open"), (.back, "Put it back")]
+            case .reveal: says = [(.confirm, "Flip")]
+            default: break
+            }
+        } else {
+            switch deck.padSpot {
+            case .deck: says = [(.confirm, deck.deck.first?.pack == true ? "Open" : "Try it on")]
+            case .pick: says = [(.confirm, "Take off")]
+            case .pay: says = [(.confirm, "Buy")]
+            case .exit: says = [(.confirm, "Leave")]
+            default: break
+            }
+            says.append((.back, deck.picks.isEmpty ? "Leave" : "Take off"))
+            if deck.padSpot == .pick(0) || says[0].1 == says[says.count - 1].1 { says.removeLast() }
+        }
+        let size = 11.5 * p.k, font = GameFont.ui(size, 700)
+        let key = "\(Int(size)) \(says.map { "\(Gamepad.shared.sign($0.0)) \($0.1)" })"
+        if key != hinted {
+            hinted = key
+            let line = NSMutableAttributedString()
+            for (i, s) in says.enumerated() {
+                if i > 0 { line.append(NSAttributedString(string: "      ")) }
+                switch Gamepad.shared.sign(s.0) {
+                case .text(let t): line.append(NSAttributedString(string: t, attributes: [.foregroundColor: Ink.taxi]))
+                case .symbol(let n):
+                    let a = NSTextAttachment()
+                    a.image = UIImage(systemName: n, withConfiguration: UIImage.SymbolConfiguration(font: font))?.withTintColor(Ink.taxi, renderingMode: .alwaysOriginal)
+                    line.append(NSAttributedString(attachment: a))
+                case .none: break
+                }
+                line.append(NSAttributedString(string: "  " + s.1))
+            }
+            line.addAttribute(.font, value: font, range: NSRange(location: 0, length: line.length))
+            hint.textColor = .white
+            hint.attributedText = line
+            hint.sizeToFit()
+        }
+        hint.alpha = busy ? deck.show?.labelAlpha ?? 0 : deck.bar
+        hint.center = CGPoint(x: (busy ? p.W / 2 : p.deckX) * p.k, y: (busy ? p.H - 30 : p.H - 42) * p.k)
+    }
+    #endif
     private func scraps(_ all: [PackOpening.Bit]) {
         while bits.count < all.count {
             let l = CALayer()
@@ -535,6 +632,7 @@ final class GarageMenuView: UIView {
 
     // MARK: The finger
 
+    #if os(iOS)
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard touch == nil, let t = touches.first else { return }
         touch = t
@@ -556,6 +654,7 @@ final class GarageMenuView: UIView {
         let p = t.location(in: self)
         deck.up(p.x, p.y, at: t.timestamp, lifted: lifted)
     }
+    #endif
 }
 
 /// The deck for VoiceOver: swipe up or down for the next card, double tap to put it on.
@@ -588,4 +687,3 @@ private final class DeckElement: UIAccessibilityElement {
     override func accessibilityIncrement() { if deck.show?.busy != true { deck.next() } }
     override func accessibilityDecrement() { if let last = deck.picks.last, deck.show?.busy != true { deck.takeOff(last) } }
 }
-#endif

@@ -75,7 +75,7 @@ final class NewMove {
                           keys: [("boost", "boost"), ("brake1", "brake"), ("brake2", "brake")])),
     ]
     /// The depot's card: the same layer and clip mount, about the garage. No keys.
-    static let REPAIR = MoveDef(seenKey: "simTaxi.seen.repair", after: 0, line: "Tap for Repairs", title: "Taxi Garage", keys: [])
+    static let REPAIR = MoveDef(seenKey: "simTaxi.seen.repair", after: 0, line: PadCopy.REPAIRS, title: "Taxi Garage", keys: [])
     /// Seconds between the unlocking delivery and the card (only under `?newmove=classic`, and the depot's card).
     static let SHOW_DELAY = 0.9
     // A tap that lands this soon after the card opens was aimed at the game, not the card.

@@ -86,6 +86,7 @@ final class Game {
     lazy var scoredBefore = [HighScores.KEY, HighScores.SHIFT_TABLE].contains { HighScores.loadScores(Progress.pageStore, $0).contains { $0.fares > 0 } }
     var shopDue = false
     var shopVisited = 0
+    var shiftCleared = false            // `-shiftclear` has had its shift
     var shiftEarnedFrom = 0.0
     /// A shift missed by a few feet, while its ending plays (Game/NearMiss.swift).
     var nearMiss: NearMissShot?

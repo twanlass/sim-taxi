@@ -104,6 +104,13 @@ enum PadCopy {
         return Text(line)
     }
 
+    /// The garage's New Move card, and the depot's call: driven into, with no finger to tap it.
+    #if os(tvOS)
+    static let REPAIRS = "Drive in for Repairs"
+    #else
+    static let REPAIRS = "Tap for Repairs"
+    #endif
+
     static var CONTINUE: String {
         #if os(tvOS)
         guard let name = Gamepad.shared.confirmName else { return "Press \(SPOT) to continue" }
@@ -113,6 +120,27 @@ enum PadCopy {
         #endif
     }
 }
+
+#if os(tvOS)
+/// A controller's button as it is printed, on a dark disc.
+struct PadBadge: View {
+    var face: Gamepad.Face
+    var size: CGFloat
+
+    var body: some View {
+        ZStack {
+            Circle().fill(Color(hex: 0x16120A))
+            switch Gamepad.shared.sign(face) {
+            case .text(let t): Text(t).font(.system(size: size * 0.52, weight: .bold))
+            case .symbol(let n): Image(systemName: n).font(.system(size: size * 0.6, weight: .bold))
+            case .none: EmptyView()
+            }
+        }
+        .foregroundColor(Color(hex: UIPalette.taxiBody))
+        .frame(width: size, height: size)
+    }
+}
+#endif
 
 /// The controller's place in whichever menu is up. The phone never selects a row.
 final class PadMenu: ObservableObject {

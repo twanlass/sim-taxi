@@ -585,6 +585,7 @@
 		ED44FB0D3E32EA5F1940A45F /* GameBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EF68CAD3B0453D7DF8B96A3 /* GameBridge.swift */; };
 		ED6D138316BE2A65C175567F /* StreetProps.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B9C436FB8C02ED6884DDC9D /* StreetProps.swift */; };
 		EDF3E8655CF0C35DDA83E7AF /* audio in Resources */ = {isa = PBXBuildFile; fileRef = 35F0D4EFB6408693E848FEC5 /* audio */; };
+		5B1E0C7A4D92F36A81C7E405 /* garage in Resources */ = {isa = PBXBuildFile; fileRef = 3824795E4E1FBF0F72F1CF99 /* garage */; };
 		37E90FA3DFA238FA62729E81 /* garage in Resources */ = {isa = PBXBuildFile; fileRef = 3824795E4E1FBF0F72F1CF99 /* garage */; };
 		EE25E72C92937F520A3ED46E /* SoundScript.swift in Sources */ = {isa = PBXBuildFile; fileRef = A145D102E05405859CDD1623 /* SoundScript.swift */; };
 		EF4B6F00408E854E345151EC /* SirenGlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 501E49D2748592F0355EC2D1 /* SirenGlow.swift */; };
@@ -1541,6 +1542,7 @@
 				5DC66897D6E27BB4D593CAC8 /* SpaceGrotesk.ttf in Resources */,
 				5C20EF20C0E8D8819D4CE335 /* ambient.json in Resources */,
 				00E503D52374B1B979BD7C81 /* audio in Resources */,
+				5B1E0C7A4D92F36A81C7E405 /* garage in Resources */,
 				B1FF0067B6D0EB0CC38FEBE7 /* city.bin in Resources */,
 				86F9C152543F7A582F8C2858 /* fares.json in Resources */,
 				979B957904999B4D190A059C /* game.json in Resources */,

@@ -94,4 +94,27 @@ struct ShopButton: View {
             .accessibilityAction { if up { actions.shop() } }
     }
 }
+#else
+/// The same pill on the Apple TV, with the button that presses it: one with no part in the driving
+/// (Platform/Gamepad.swift), so it is there with the gas held.
+struct PadShopButton: View {
+    var up: Bool
+    var layout: HUDLayout
+
+    var body: some View {
+        let ink = Color(hex: 0x16120A)
+        HStack(spacing: 14) {
+            PadBadge(face: .top, size: 46)
+            Text("Shop").font(.game(36, 700)).foregroundColor(ink)
+        }
+        .padding(.leading, 20).padding(.trailing, 34)
+        .frame(height: 84)
+        .background(Capsule().fill(Color(hex: UIPalette.taxiBody)).overlay(Capsule().strokeBorder(ink, lineWidth: 3)))
+        .fixedSize()
+        .position(x: layout.size.width / 2, y: layout.size.height - layout.safe.bottom - 24 - 42)
+        .opacity(up ? 1 : 0)
+        .animation(up ? .cssEaseOut(0.3) : nil, value: up)
+        .accessibilityHidden(!up)
+    }
+}
 #endif
