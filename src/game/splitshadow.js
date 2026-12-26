@@ -292,6 +292,8 @@ export function createSplitShadow(sun, {
   const lightView = new THREE.Matrix4();
   const fitted = { half: islandHalf, cx: 0, cy: 0 };
   const NDC = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+  // The ground the view stands on: the street's, but for a visit inside the garage, far above it.
+  let ground = 0;
   // Refitting on a frame `MOVER_HALF` skips is harmless: the receivers read `shadow.matrix`, which
   // three only recomputes when the map is drawn, so a stale map is always read through its own frustum.
   function fitDynamic(camera) {
@@ -306,7 +308,7 @@ export function createSplitShadow(sun, {
     for (const [nx, ny] of NDC) {
       rayA.set(nx, ny, -1).unproject(camera);
       rayB.set(nx, ny, 1).unproject(camera);
-      for (const h of [0, FIT_TOP]) {
+      for (const h of [ground, ground + FIT_TOP]) {
         const t = (h - rayA.y) / (rayB.y - rayA.y);
         corner.lerpVectors(rayA, rayB, Number.isFinite(t) ? t : 0).applyMatrix4(lightView);
         minX = Math.min(minX, corner.x); maxX = Math.max(maxX, corner.x);
@@ -545,6 +547,8 @@ export function createSplitShadow(sun, {
     softness: () => softness,
     /** The run has started: close the static set (it closes by itself `PROMOTE_FRAMES` in otherwise). */
     settle,
+    /** Fit the movers' map to a view of a floor at `y` instead of the street (game/garageroom.js). */
+    setGround(y) { ground = y; },
     /** Redraw the standing city's map on the next frame. */
     invalidate(reason = 'asked') { dirty(reason); },
     /** Whether a mesh is drawn into the static map. */

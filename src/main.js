@@ -187,7 +187,7 @@ import { createTutorial, LOCO_HINT_HOLD } from './game/tutorial.js';
 import { createOpening, entryPath } from './game/opening.js';
 import { createGlint } from './game/glint.js';
 import { createWipe } from './game/wipe.js';
-import { createFarePointers } from './game/farepointers.js';
+import { createFarePointers, readSafeInsets } from './game/farepointers.js';
 import { createSirenGlow } from './game/sirenglow.js';
 import { createRobberyGlow } from './game/robberyglow.js';
 import { createRouteLine, routePath, pointAlongPath, ROUTE_OPACITY, ROUTE_BLEND_DEFAULT } from './game/routeline.js';
@@ -216,6 +216,8 @@ import { ROOF_BACK, DISCO } from './geometry/rooftoys.js';
 import { createSlideSparks } from './game/slidesparks.js';
 import { createEjector } from './game/ejector.js';
 import { createGarageShop } from './game/garageshop.js';
+import { createGarageVisit } from './game/garageroom.js';
+import { createGarageBill } from './game/garagebill.js';
 import { showDayCard } from './game/daycard.js';
 import { createShiftBar } from './game/shiftbar.js';
 import { createShiftDone } from './game/shiftdone.js';
@@ -1625,7 +1627,10 @@ const MODE_KEY = 'simtaxi.mode';
 // and into how it drives. The stock is game/upgrades.js, the room src/garage/. `?garage=classic` is the
 // flat $25 repair behind the door, and a taxi nothing can be bolted to.
 const garageShopOn = new URLSearchParams(window.location.search).get('garage') !== 'classic';
-const garageParts = createTaxiParts(weekStore);
+// The deck of cards sells a pack of two more parts; the menus before it (`?garageui=bill`, `?garageroom=classic`) roll dice.
+const garagePack = new URLSearchParams(window.location.search).get('garageui') !== 'bill'
+  && new URLSearchParams(window.location.search).get('garageroom') !== 'classic';
+const garageParts = createTaxiParts(weekStore, { pack: garagePack });
 // `?parts=glove,magnet` (or `all`): parts on the taxi without the shop, for testing (game/streetparts.js).
 // Laid over whatever the shop fitted, every run, until the shop puts something else in the same spot.
 const urlParts = partsFromUrl(window.location.search) ?? {};
@@ -1987,8 +1992,42 @@ const activeLotRun = () => lotRuns.find((run) => run.active()) ?? null;
 // `holdFareClocks`.
 // `?garageroute=classic` is the depot reached by its right turn in only — the lap round the block
 // whenever the taxi comes down the far side of the road (see the header of game/depotrun.js).
-const garageShop = createGarageShop({ ratio: () => Math.min(window.devicePixelRatio || 1, 2), keep: !backgroundDropsGpuWork() });
+// Inside is a room of the game's own, drawn by the game (game/garageroom.js). `?garageroom=classic` is the
+// page it replaced: a second renderer in a frame over the game (game/garageshop.js, src/garage/).
+const garagePage = new URLSearchParams(window.location.search).get('garageroom') === 'classic';
+const garageShop = garagePage || !garageShopOn || shot
+  ? createGarageShop({ ratio: () => Math.min(window.devicePixelRatio || 1, 2), keep: !backgroundDropsGpuWork() })
+  : createGarageVisit({
+    scene, sun, hemi, viewport, insets: readSafeInsets,
+    group: traffic.taxiGroup, taxi: traffic.taxi, setParts: traffic.setTaxiParts, partMesh: traffic.taxiPartMesh,
+    updatePaint: traffic.updateTaxiPaint,
+    // Built further down; nothing here is touched before the taxi first turns in.
+    damage: { preview: (on) => taxiDamage.preview(on) },
+    sparks: { burst: (...args) => sparks.burst(...args), update: (dt) => sparks.update(dt) },
+    flame: { update: (...args) => locoFlame.update(...args) },
+    setHeadlights: (level) => taxiHeadlights?.setLevel(level),
+    setGlove: traffic.setTaxiGlove,
+    setShadowGround: (y) => splitShadow?.setGround(y),
+    // WebGPU only: the WebGL frame has no depth of everything drawn to blur by.
+    setFocus: (range, distance) => gpuFrame?.setFocus(range, distance),
+    cut: (atBlack) => { if (!wipe?.cut(atBlack)) atBlack(); },
+    // `?garageui=bill` is the paper invoice down the left, in place of the deck of cards.
+    ...(new URLSearchParams(window.location.search).get('garageui') === 'bill' ? { createMenu: createGarageBill } : null),
+  });
 let garageVisits = 0;
+/** `?shop`: stood in the garage with made-up money, for trying its menu on a phone. Leaving opens the next offer. */
+function shopBench() {
+  const parts = createTaxiParts(null, { pack: garagePack });
+  parts.load(false);
+  const visit = () => garageShop.open({
+    cash: 600, parts: parts.parts(), offer: parts.offer(`bench ${garageVisits}`, shopRng), health: 0.5, no: 417 + garageVisits++,
+  }, {
+    onPay: (ids) => parts.fit(ids.filter((id) => id !== REPAIR_ID)),
+    onReroll: () => parts.reroll(shopRng),
+    onLeave: () => { parts.load(false); visit(); },
+  });
+  visit();
+}
 /** The taxi as good as new. */
 function mendTaxi() {
   traffic.taxi.hp = TAXI_HP;
@@ -2062,7 +2101,7 @@ const depotRun = garage && !shot
       })) return false;
       shopVisited = waves.state.wave;
       // The roll in and the door coming down are the time the room has to build itself in.
-      if (garageShopOn) garageShop.warm();
+      if (garageShopOn && garagePage) garageShop.warm();
       // `stageCar` has already emptied the route; the target goes with it, so the band comes down
       // and nothing reads the depot as still being where the taxi is headed.
       traffic.taxi.pendingTarget = null;
@@ -10160,8 +10199,16 @@ function frame(t) {
   // and a city frame behind it is GPU the drop needs. The sim waits too — the dt clamp below is the
   // whole of the catch-up when it lets go, and the governor ignores a gap that long.
   if (splashCovers()) { perf.skip(); return; }
-  // Inside the garage, whose page has the screen and the GPU to itself (game/garageshop.js).
-  if (garageShop.isOpen()) { perf.skip(); return; }
+  // Inside the garage the city stands still and the room is what gets drawn (game/garageroom.js), or its
+  // page has the screen and the GPU to itself (`?garageroom=classic`).
+  if (garageShop.isOpen()) {
+    perf.skip();
+    if (!garageShop.frame || (frameRateCap() < 60 && t - lastFrameAt < 1000 / frameRateCap() - 4)) return;
+    lastFrameAt = t;
+    garageShop.frame(t);
+    if (garageShop.isOpen()) renderFrame(garageShop.camera);
+    return;
+  }
   // The ⚙️ panel's cost heatmap is redrawing the held frame on its own clock (game/drawcalls.js).
   if (holdFrames()) { perf.skip(); return; }
   if (frameRateCap() < 60 && t - lastFrameAt < 1000 / frameRateCap() - 4) return;
@@ -12236,6 +12283,8 @@ if (shot) {
       .then(() => warmFirstDrawsInSteps(scene, warmDraw, { onStep: warmStep, yieldFrame, renderer }))
       .catch((error) => console.error('[taxi] warm-up', error))
       .finally(() => {
+        // The garage's room is over the city where no slice above can see it (game/garageroom.js).
+        if (garageShop.camera) garageShop.warm(renderFrame);
         renderFrame();
         canvas.style.opacity = '';
         startRun();
@@ -12361,6 +12410,7 @@ function startRun() {
   // When the run could start, for timing a load from the console: performance.getEntriesByName(...).
   performance.mark('taxi:ready');
   resolveReady();
+  if (garageShop.camera && new URLSearchParams(window.location.search).has('shop')) shopBench();
 }
 
 // The ⚙️ panel's draw-call census and group tint (game/drawcalls.js). Also on `window.__taxi` for the
@@ -12486,7 +12536,7 @@ window.__taxi = {
   /** The garage shop (game/upgrades.js): `wear({ bar: 1, engine: 0 })` bolts parts on or takes them off
    *  without paying or saving, `offer()` is what is for sale this break, `visit()` drives straight in from wherever the taxi is. */
   garageShop: {
-    parts: garageParts.parts, gear: garageParts.gear, open: garageShop.isOpen,
+    parts: garageParts.parts, gear: garageParts.gear, open: garageShop.isOpen, room: garageShop,
     wear: (parts) => { garageParts.put(parts); wearParts(); },
     offer: () => garageParts.offer(shopBreak(), shopRng),
     visit: () => { if (canRepair()) { depotRun.arm(true); depotRun.arrive(0, 'near'); } return Boolean(opening?.visiting()); },
