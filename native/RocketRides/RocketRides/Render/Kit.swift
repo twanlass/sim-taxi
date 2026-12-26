@@ -34,7 +34,7 @@ final class KitNode {
     let index: Int
     let name: String
     let type: String
-    let parent: Int
+    fileprivate(set) var parent: Int
     var position: SIMD3<Float>
     var quaternion: simd_quatf
     var scale: SIMD3<Float>
@@ -117,6 +117,10 @@ final class KitNode {
     /// two nodes share a name: a clone of a mesh the web builds twice (the race rival's route band,
     /// a second `route-line`). nil: the node's name.
     var geometryKey: String? = nil
+    /// The taxi's yellow swapped for this colour (linear) in the mesh's own vertex colours: a cab of
+    /// Fare Thieves. A tint would colour the tyres too. The renderer keeps one set of colours a paint
+    /// (`thievesRepaint`).
+    var repaint: SIMD3<Float>? = nil
 
     init(_ i: Int, _ n: KitNodeData) {
         renderOrder = n.renderOrder ?? 0
@@ -198,6 +202,16 @@ final class Kit {
         }
         return copy(root, parent?.index ?? root.parent)
     }
+    /// The same at the top of the tree, for a copy placed in the world by hand (Game/ThievesMode.swift).
+    func cloneTreeToTop(_ root: KitNode) -> KitNode {
+        let at = roots.count
+        let c = clone(root)
+        if c.parent < 0 { return c }
+        nodes[c.parent].children.removeAll { $0 == c.index }
+        c.parent = -1
+        roots.insert(c.index, at: at)
+        return c
+    }
 
     /// A copy of one node's mesh as a node of its own at the top of the tree, standing at the origin:
     /// what a mesh the game writes in world space hangs on (the neighbors, Game/PeopleSkins.swift).
@@ -257,6 +271,29 @@ final class Kit {
             }
         }
     }
+}
+
+/// src/thieves/cab.js `repaint`: every vertex that is a shade of the taxi's yellow, the same shade of `to`.
+func thievesRepaint(_ colors: [Float], to: SIMD3<Float>) -> [Float] {
+    /// three's `Color.getHSL`, the hue and the saturation.
+    func hs(_ r: Float, _ g: Float, _ b: Float) -> (h: Float, s: Float) {
+        let hi = max(r, g, b), lo = min(r, g, b), d = hi - lo
+        if d == 0 { return (0, 0) }
+        let l = (hi + lo) / 2
+        let h = hi == r ? (g - b) / d + (g < b ? 6 : 0) : hi == g ? (b - r) / d + 2 : (r - g) / d + 4
+        return (h / 6, l <= 0.5 ? d / (hi + lo) : d / (2 - hi - lo))
+    }
+    let from = hexLinear("#F5C130")                                 // palette.js taxiBody
+    let want = hs(from.x, from.y, from.z).h, peak = max(from.x, from.y, from.z)
+    var out = colors
+    for k in stride(from: 0, to: colors.count - 2, by: 3) {
+        let (r, g, b) = (colors[k], colors[k + 1], colors[k + 2])
+        let c = hs(r, g, b)
+        if c.s < 0.6 || abs(c.h - want) > 0.035 { continue }
+        let shade = max(r, g, b) / peak
+        out[k] = to.x * shade; out[k + 1] = to.y * shade; out[k + 2] = to.z * shade
+    }
+    return out
 }
 
 // The uber shader's own effects (Render/Shaders.metal), here rather than in Renderer.swift so the

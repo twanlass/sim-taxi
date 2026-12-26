@@ -171,6 +171,8 @@ final class Boats {
     }
 
     private func spanX() -> Double? { drawSpan?.cx }
+    /// False keeps the span down: a tug waits short of it and no bridge opens under a round of Fare Thieves.
+    var mayAsk = true
 
     func update(_ dt: Double) {
         state.bargeIn -= dt
@@ -219,7 +221,7 @@ final class Boats {
             let wanting = boats.contains { b in
                 b.kind == "tug" && b.asked && (gate - b.x) * b.dir >= -K.RELEASE_PAST && abs(b.x) <= K.OFF_MAP(b.x)
             }
-            if wanting { drawbridge.request() } else if state.wanting { drawbridge.release() }
+            if wanting && mayAsk { drawbridge.request() } else if state.wanting { drawbridge.release() }
             state.wanting = wanting
         }
 

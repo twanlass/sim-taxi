@@ -145,6 +145,35 @@ final class GameDriveActions: GameUIActions {
 
     /// The title's Scores row: `showGameCenterBoard()` (titlescreen.js), Apple's own board.
     func showScores() { Game.gameCenter.showGameCenterBoard() }
+
+    /// Fare Thieves (Game/ThievesMode.swift), in at a cut's black and out at another.
+    func fareThieves() { enterThieves(robots: nil) }
+    func enterThieves(robots: Int?) {
+        guard let game, model.screen == .title, game.thieves == nil else { return }
+        _ = model.cut { [weak self] in
+            guard let self, game.enterThieves(), let mode = game.thieves else { return }
+            mode.read = { id in
+                #if os(tvOS)
+                return Gamepad.shared.thievesInput(id)
+                #else
+                return ThievesInput()
+                #endif
+            }
+            mode.onLeave = { [weak self] in _ = self?.model.cut { game.leaveThieves() } }
+            var played = false
+            mode.onScreen = { [weak self] screen in
+                switch screen {
+                case .play:
+                    if played { self?.gameSound?.newRun() } else { self?.gameSound?.sound.goOnAir() }
+                    played = true
+                case .lobby: self?.gameSound?.sound.offAir()
+                case .results: break
+                }
+            }
+            model.screen = .thieves
+            if let robots { mode.robots(robots) }
+        }
+    }
 }
 
 extension GameUI {
@@ -378,6 +407,12 @@ extension GameUI {
     /// one aboard).
     func feed(_ game: Game, size: CGSize) {
         guard preview == nil, let fares = game.fares, let flow = game.flow else { return }
+        // `-thieves lobby|<cabs>`: past the title, into the lobby or a round of robots.
+        if !thievesAsked, model.screen == .title, let ask = UserDefaults.standard.string(forKey: "thieves") {
+            thievesAsked = true
+            (actions as? GameDriveActions)?.enterThieves(robots: Int(ask))
+        }
+        if let mode = game.thieves { feedThieves(mode, game, size: size); return }
         lastSize = size
         model.lastLayoutSize = size
         // In a run, the HUD and the pedals arrive at the vignette's handover (main.js `pedalsDue`).
@@ -514,6 +549,7 @@ private var lastSize = CGSize(width: 874, height: 402)
 private var cashFedAt = 0.0
 /// The game's sound (Audio/GameSound.swift), once the game exists; nil without `audio/` in the bundle.
 private var gameSound: GameSound?
+private var thievesAsked = false
 /// Gives each run-end card its own id, so the view opens it afresh.
 private var runEndCards = 0
 private var reelCuts = 0

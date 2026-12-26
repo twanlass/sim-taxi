@@ -92,8 +92,8 @@ final class GameSound {
         case .copSpotted(let x, let z): sound.event(.copSpotted(x: x, z: z))
         case .bustRam: sound.event(.bustRam)
         case .robberDoorSlam: sound.event(.robberDoorSlam)
-        case .play(let name, let x, let z):
-            if let x, let z { sound.sfx.play(name, SfxPlayOptions(at: sound.audio.placeAt(x, z))) } else { sound.play(name) }
+        case .play(let name, let x, let z, let gain):
+            if let x, let z { sound.sfx.play(name, SfxPlayOptions(gain: gain, at: sound.audio.placeAt(x, z))) } else { sound.play(name, gain: gain) }
         case .raceSkid(let x, let z): sound.event(.raceSkid(x: x, z: z))
         case .roadworkSmash(let stunt):
             if stunt { sound.haptic("drift-kick") }
@@ -122,9 +122,11 @@ final class GameSound {
     /// main.js L9460 and L9536-9614, after the step.
     private func frame(_ dt: Double) {
         guard let game else { return }
-        let taxi = game.traffic.taxi
+        // Fare Thieves: one engine for the table, whichever cab is going fastest, and none in its lobby.
+        let thieves = game.thieves
+        let taxi = thieves?.loudest ?? game.traffic.taxi
         let over = game.fares?.state.gameOver ?? false
-        catchUp(taxi, over: over)
+        if !(thieves?.quiet ?? false) { catchUp(game.traffic.taxi, over: over) }
         copRubber(game)
         raceBurnout(dt, game, over: over)
 
@@ -138,9 +140,9 @@ final class GameSound {
         f.taxiX = taxi.x
         f.taxiZ = taxi.z
         f.top = boostCruise()
-        f.holding = game.boost.isEngaged() && !game.boost.isCoolingDown()
+        f.holding = thieves == nil && game.boost.isEngaged() && !game.boost.isCoolingDown()
         f.over = over
-        f.menu = game.flow?.parked() ?? false          // `!runBegun`
+        f.menu = thieves?.quiet ?? game.flow?.parked() ?? false          // `!runBegun`
         f.sirens = game.traffic.cars.filter { $0.siren && !$0.crashed }.map { (x: $0.x, z: $0.z) }
         f.rotor = game.story?.heli?.loudness(taxi.x, taxi.z) ?? 0
         f.ambient = ambient(game)

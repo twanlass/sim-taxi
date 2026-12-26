@@ -97,6 +97,7 @@ enum UIPalette {
     static let stolen: UInt32 = 0x3FE9FF
     static let made: UInt32 = 0x6BE36B         // #day-goal.is-made
     static let farePointer: UInt32 = 0x3ECF5A
+    static let thievesGrey: UInt32 = 0xB9BEC9  // Fare Thieves' small print and empty seats
     static let veil = Color(rgb: 6, 14, 22, 0.72)   // #pause-veil, #new-move
 }
 

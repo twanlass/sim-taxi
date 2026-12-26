@@ -24,7 +24,7 @@ enum SoundCue {
     /// The cab door shutting behind the robber as the getaway starts (L9220).
     case robberDoorSlam
     /// The bank job's cut (bankjob.js `play`, main.js L2992): a door, the bystander's shout.
-    case play(String, x: Double?, z: Double?)
+    case play(String, x: Double?, z: Double?, gain: Double = 1)
     /// The race's fishtail is TaxiFx's own; the losing racer's skid as it pulls up (L3812).
     case raceSkid(x: Double, z: Double)
     /// Through the roadworks' trestle (L3383-3391): `stunt` is the Stuntman's buzz (not on the way out).

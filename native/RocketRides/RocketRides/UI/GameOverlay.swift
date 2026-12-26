@@ -90,6 +90,7 @@ struct GameOverlay: View {
                         TitleView(model: model, layout: layout, actions: actions, settings: ui.settings)
                             .transition(.opacity.animation(.cssEaseIn(TitleScreen.LEAVE_MS / 1000)))
                     }
+                    if model.screen == .thieves { ThievesView(live: model.thieves, layout: layout) }
                     PauseView(model: model, layout: layout, actions: actions, settings: ui.settings)
                     PauseButton(model: model, layout: layout, actions: actions)
                     NearMissView(feet: model.nearMissFeet, layout: layout)

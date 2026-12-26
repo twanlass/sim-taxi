@@ -249,7 +249,7 @@ final class Game {
         traffic = Traffic(net: net, rng: Rng(Int(runSeed) + 44), count: Difficulty.carCount(0), maxCars: Difficulty.carCount(.infinity),
                           truckChance: TRUCK_CHANCE, minTrucks: 1, classicChance: CLASSIC_CHANCE)
         camera = CityCamera(aspect: 874.0 / 402, zoom: PLAY_ZOOM, target: XZ(x: 0, z: 0))
-        camera.fit = { [unowned self] in self.landscapeFit() * self.quarterScale }
+        camera.fit = { [unowned self] in self.thieves == nil ? self.landscapeFit() * self.quarterScale : 1 }
         let partsRig = PartsRig(pose: { [unowned traffic] in (traffic.taxiPose.position, traffic.taxiPose.quaternion) })
         if let kit { taxiMesh = TaxiMesh(kit: kit, rig: partsRig) }
         // traffic.js L8828 `updateTaxiSign(dt, car.v)`: the Santa hat's spring (geometry/santahat.js).
@@ -264,6 +264,7 @@ final class Game {
         traffic.onSignSettle = { [weak m = taxiMesh] in m?.roofSignState.settle() }
         if let gurl = Bundle.main.url(forResource: "game", withExtension: "json") {
             let g = try GameData.load(gurl)
+            streets = g
             let taxi = traffic.taxi
             // main.js L4493: the wall's lengths go into the collider as `breakables`. The rubble's throws
             // are `Math.random` on the web; a stream of their own here.
@@ -271,6 +272,7 @@ final class Game {
             // The skate park the taxi rides (`groundAt`, main.js `SKATE_RIDE`): its ramps are the
             // wheels' ground, read from Data/people.json whether or not the riders are drawn.
             let park = Bundle.main.url(forResource: "people", withExtension: "json").flatMap { try? PeopleState.load($0).skatepark }
+            skateGround = { x, z in park.flatMap { skateHeight($0, x, z) } }
             // main.js L2688.
             freeDrive = FreeDrive(
                 taxi: taxi,
@@ -283,7 +285,7 @@ final class Game {
                 gasHeld: { [unowned self] in self.boost.state.held && !taxi.staged },
                 drawbridge: { [unowned self] in self.drawbridge },
                 breakables: grave?.breakables,
-                groundAt: { x, z in park.flatMap { skateHeight($0, x, z) } },
+                groundAt: skateGround,
                 // Read only, for the corner pilot to pick an opening past (`PILOT_RUN`).
                 nearby: { [unowned traffic] in traffic.cars })
             // main.js `nudgePosts`: the L's columns, steered round.
@@ -309,7 +311,7 @@ final class Game {
         }
         if let aurl = Bundle.main.url(forResource: "ambient", withExtension: "json") {
             let f = try GameFx(url: aurl, citySeed: Int(Game.citySeed), runSeed: Int(runSeed))
-            f.taxiFx.freeDriveActive = { [unowned self] in self.freeDrive?.active() ?? false }
+            f.taxiFx.freeDriveActive = { [unowned self] in self.thieves != nil || self.freeDrive?.active() ?? false }
             // main.js `groundWetAt`: the squall's wet trail under the taxi (`?storm` is not ported).
             // Left at its stub (always 0) the wet tracks and the spray never laid a mark.
             f.taxiFx.groundWetAt = { [unowned self] x, z in self.weather?.squall?.wetAt(x, z) ?? 0 }
@@ -320,6 +322,7 @@ final class Game {
             f.onShake = { [unowned self] k in self.camera.kickShake(k) }
             f.taxiFx.onEvent = { [unowned self] e in
                 if case .shake(let k) = e { self.camera.kickShake(k) }
+                if self.thieves?.quiet ?? false { return }
                 self.onTaxiFx?(e)
             }
             // main.js L3424: a landing's dust and marks.
@@ -416,8 +419,9 @@ final class Game {
                 // step on the meter and its shake (Game/SmashPay.swift).
                 streetProps?.dust = { [unowned self] x, z, yaw, count, power in self.fx?.dust.burst(x, z, yaw, count, power) }
                 streetProps?.onSmash.append { [unowned self] kind, _, _ in
+                    if self.thieves?.quiet ?? false { return }
                     self.onSound?(.propSmash(cart: kind == "cart"))
-                    self.smashPay.propSmash(kind: kind)
+                    if self.thieves == nil { self.smashPay.propSmash(kind: kind) }
                 }
             } else {
                 print("[native] world.json does not match this port: \(bad.prefix(4))")
@@ -1179,6 +1183,16 @@ final class Game {
             return
         }
         if paused { pose(); return }
+        if thieves != nil {
+            pending = min(pending + max(0, seconds), 0.1)
+            while pending >= Game.step - 1e-9, let round = thieves {
+                timers.advance(by: Game.step * 1000)
+                round.step(Game.step)
+                pending -= Game.step
+            }
+            pose()
+            return
+        }
         pending = min(pending + max(0, seconds), 0.25)
         while pending >= Game.step - 1e-9 && !shopOpen {
             frame(Game.step)
@@ -1363,6 +1377,111 @@ final class Game {
         story?.afterCamera(dt)                               // story: the bank job on game time (L9851)
         crash?.record()                                      // L10353, last
         crash?.reels?.tick()                                 // main.js L11820
+    }
+
+    // MARK: Fare Thieves (Game/ThievesMode.swift)
+
+    /// Two to four cabs on this city, from the title menu; nil in a solo game and on the title.
+    private(set) var thieves: ThievesMode?
+    /// What the free-driven taxi may not drive through, kept for the other cabs' own driving.
+    private var streets: GameData?
+    private var skateGround: (Double, Double) -> Double? = { _, _ in nil }
+
+    /// Off the title and into Fare Thieves' lobby. The run is left parked behind it, so nothing of the
+    /// solo game (the fares, the weather clock, the shifts) moves until `leaveThieves` puts it back.
+    @discardableResult
+    func enterThieves() -> Bool {
+        guard thieves == nil, let kit, let streets, flow?.parked() ?? false else { return false }
+        var city = ThievesCity(streets)
+        city.groundAt = skateGround
+        city.drawbridge = { [unowned self] in self.drawbridge }
+        traffic.trimToStart()
+        roadwork?.reset()
+        parts?.reset()
+        setTaxiFit(TaxiFit())
+        let taxi = traffic.taxi
+        taxi.staged = false; taxi.crashed = false; taxi.route = []; taxi.pendingTarget = nil; taxi.hp = TAXI_HP
+        traffic.setTaxiOccupied(false, instant: true)
+        taxiFlash.off()
+        taxiMesh?.setGhostOutlines(true)
+        routeLine.hide()
+        boats?.mayAsk = false
+        drawbridge?.release()
+        carGhosts.off = true
+        pending = 0
+        guard let mode = ThievesMode(game: self, kit: kit, city: city) else { leaveThieves(); return false }
+        thieves = mode
+        camera.apply(aspect)
+        return true
+    }
+
+    /// Back to the title: the other cabs off the road, and the run's own reset for everything else.
+    func leaveThieves() {
+        thieves?.leave()
+        thieves = nil
+        watch.others = []
+        boats?.mayAsk = true
+        carGhosts.off = false
+        paused = false
+        pending = 0
+        if let flow { perform(flow.resetRun(toTitle: true)) }
+        camera.apply(aspect)
+    }
+
+    /// The city round the cabs, one step: the same calls as `tick`, less everything that belongs to a
+    /// solo run. `drive` moves the cabs and the traffic.
+    func thievesTick(_ dt: Double, cabs: () -> [ThievesCab], drive: () -> Void) {
+        let taxi = traffic.taxi
+        var dark = 0.0
+        darkBefore = darkNow
+        if let w = weather {
+            let look = w.update(dt, camera: weatherCamera(), taxi: XZ(x: camera.state.target.x, z: camera.state.target.z), viewH: viewSize.y)
+            dark = 1 - wSmoothstep(look.sunIntensity, 0.3, 2.6)
+        }
+        darkNow = dark
+        fx?.updateEarly(dt, taxi: taxi, taxiWorld: compose(traffic.taxiPose.position, traffic.taxiPose.quaternion, SIMD3(repeating: TAXI_SCALE)),
+                        free: true, dark: dark)
+        watch.update(dt, taxi, airborneHeight(taxi))
+        let rest = cabs().dropFirst()
+        while watch.others.count < rest.count { watch.others.append(TaxiWatch()) }
+        if watch.others.count > rest.count { watch.others.removeLast(watch.others.count - rest.count) }
+        for (w, cab) in zip(watch.others, rest) { w.update(dt, cab.car, airborneHeight(cab.car)) }
+        hoopers?.update(dt)
+        boombox?.update(dt)
+        skaters?.update(dt)
+        let up = camera.viewZoom(), across = up * aspect
+        neighbors?.update(dt) { [camera] at, r in
+            let p = camera.project(at)
+            return abs(p.x) < 1 + r / across && abs(p.y) < 1 + r / up
+        }
+        snowScene?.updatePeople(dt)
+        ltrain?.update(dt)
+        ltrain?.setFadePoints(cabs().map { (x: $0.car.x, z: $0.car.z, strength: nil) })
+        if let l = ltrain {
+            let at = l.plan.world(l.state.x)
+            l.setBeams(max(runningLightsAt(at.x, at.z), dark))
+        }
+        taxi.swipeOffset = 0; taxi.swipeSlope = 0
+        for (k, cab) in cabs().enumerated() {
+            let c = cab.car
+            let box = StreetPropsTaxi(x: c.x, z: c.z, yaw: c.yaw, v: c.v, free: true, crashed: false, staged: false, passOffset: c.passOffset)
+            if k == 0 { streetProps?.update(dt, box) } else { streetProps?.alsoHit(box) }
+        }
+        for flock in flocks { flock.update(dt, taxi) }
+        if !(weather?.holiday ?? false) { ducks?.update(dt) }
+        drive()
+        crash?.followTaxi()
+        carGhosts.update(dt, traffic)
+        boats?.update(dt)
+        drawbridge?.update(dt, traffic.cars)
+        flatbed?.update(dt, taxi, traffic.cars)
+        boxSpill?.update(dt, traffic.cars)
+        garbage?.update(dt)
+        snowScene?.updatePlow(dt)
+        onTick?(dt)
+        fx?.updateLate(dt, taxi: taxi, boosting: taxi.boost)
+        waterTime += dt
+        edgeFogTime += dt
     }
 
     /// main.js L9941-10060, the part of each event that is the game's rather than the sound's
@@ -1813,6 +1932,7 @@ final class Game {
         }
         story?.pose(kit: kit)                                // story: after the board, which it overrides in the cut
         poseClip(kit)                                        // the New Move card's stand-in
+        thieves?.pose()                                      // after everything it stands in for
         func poseBand(_ band: KitNode, _ line: RouteLine) {
             band.visible = line.visible
             let u = line.u

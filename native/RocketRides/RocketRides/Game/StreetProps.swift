@@ -258,6 +258,9 @@ final class StreetProps {
         return c * c * (3 - 2 * c)
     }
 
+    /// Another player's cab (Fare Thieves), against the same props as this frame's taxi.
+    func alsoHit(_ taxi: StreetPropsTaxi) { steer(taxi) }
+
     private func stepProp(_ prop: StreetProp, _ dt: Double, _ taxi: StreetPropsTaxi?) {
         prop.t += dt
         if prop.state == "falling" || prop.state == "lying" || prop.state == "sinking" {

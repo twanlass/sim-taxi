@@ -25,7 +25,9 @@ final class HUDModel: ObservableObject {
     /// titlescreen.js `play()` does). `.playing`: from `onPlay` to the run's end, pause aside.
     /// `.paused`: `pause.state.paused`. `.runEnd`: `#run-end` up (`body.game-over`).
     /// `.newMove`: a New Move card over the run end (`body.new-move-after-run.new-move-open`).
-    enum Screen: Equatable { case inert, splash, title, backstory, playing, paused, runEnd, newMove }
+    /// `.thieves`: Fare Thieves, whose own screens are in `thieves` (UI/ThievesView.swift).
+    enum Screen: Equatable { case inert, splash, title, backstory, playing, paused, runEnd, newMove, thieves }
+    let thieves = ThievesLive()
     @Published var screen: Screen = .inert
 
     /// `runMode` (main.js L1580), persisted under `simtaxi.mode`.

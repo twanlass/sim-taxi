@@ -42,6 +42,8 @@ protocol GameUIActions: AnyObject {
     func play()
     /// The Scores row: `showGameCenterBoard()`.
     func showScores()
+    /// The Fare Thieves row (the Apple TV): `Game.enterThieves` behind a cut to black.
+    func fareThieves()
 
     // Settings (menupage.js `settingsRows`)
 
@@ -106,6 +108,7 @@ extension GameUIActions {
     func backstoryLine(_ index: Int) -> Double? { nil }
     func play() {}
     func showScores() {}
+    func fareThieves() {}
     func settingsChanged(_ values: GameSettingsValues) {}
     func soundChanged(_ on: Bool) {}
     func shop() {}
