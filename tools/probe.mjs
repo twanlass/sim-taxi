@@ -4140,9 +4140,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     check('garage: every part has its own id, a price, a kind and two short lines',
       new Set(PARTS.map((p) => p.id)).size === PARTS.length
       && PARTS.every((p) => p.cost > 0 && p.kind in OFFER && p.does.length === 2 && p.does.every((d) => d.length <= 16)));
-    const share = (v) => armored(impactDamage(v), v, 1) / impactDamage(v);
-    check('garage: the ram bar halves a tailgate and does nothing for a head-on',
-      share(8) < 0.55 && share(24) === 1 && armored(40, 8, 0) === 40, `x${share(8).toFixed(2)} at 8 u/s, x${share(24)} at 24`);
+    check('garage: the ram bar halves every hit', armored(24, 1) === 12 && armored(49, 1) === 24.5 && armored(40, 0) === 40);
     check('garage: a stock car drives stock', Object.entries(gearFor({})).every(([k, v]) => v === (k === 'armor' ? 0 : k === 'slide' ? false : 1)));
 
     // The offer: what is drawn, over a lot of draws, and what a roll of the dice does to it.
@@ -9875,6 +9873,65 @@ function rideToPickup() {
   for (let f = 0; f < 60 && !hTaxi.crashed; f++) hCollisions.update(1 / 60);
   check('the hit that empties the bar is the wreck', hTaxi.crashed && next.crashed && wrecks === 1
     && hTaxi.hp === 0, `crashed ${hTaxi.crashed}, ${wrecks} wrecks, hp ${hTaxi.hp}`);
+}
+
+// --- The ram bar's plow: a car met nose first is thrown out of the taxi's line ------
+// The taxi held on a straight line at boost cruise through a car, from behind, across and head on. With
+// the bar it is charged half, once, keeps driving, and the car ends up off its line; without, it stops.
+{
+  const { armored, wallArmored } = await import('../src/game/upgrades.js');
+  const { impactDamage } = await import('../src/sim/collisions.js');
+  const stage = (turn, armor, room = () => true) => {
+    const pTraffic = createTraffic(makeRng(seed + 45), new THREE.Scene(), CARS_DEFAULT);
+    const pTaxi = pTraffic.taxi;
+    const hits = [];
+    const rams = createCollisions(pTraffic.cars, pTaxi, { bumpStop: true, hitType: true, room });
+    rams.onBump((e) => hits.push(e));
+    pTaxi.hp = TAXI_HP;
+    pTaxi.armor = armor;
+    pTraffic.warmup(3);
+    // Well clear of its junction, so it is a car in a lane for as long as this takes.
+    const good = (c) => !c.isTaxi && !c.isTruck && c.state === 'drive' && c.v > 5 && c.s > 3 && c.s < 6;
+    for (let f = 0; f < 60 * 40 && !pTraffic.cars.some(good); f++) pTraffic.update(1 / 60);
+    const target = pTraffic.cars.find(good);
+    pTaxi.staged = true;
+    pTaxi.yaw = target.yaw + turn;
+    const fx = Math.cos(pTaxi.yaw);
+    const fz = -Math.sin(pTaxi.yaw);
+    pTaxi.x = target.x - fx * 4;
+    pTaxi.z = target.z - fz * 4;
+    let v = 19;
+    let deep = 0;
+    for (let f = 0; f < 60; f++) {
+      pTaxi.v = v;
+      pTaxi.boost = v > 0;
+      rams.update(1 / 60);
+      v = pTaxi.v;
+      pTaxi.x += fx * v / 60;
+      pTaxi.z += fz * v / 60;
+      pTraffic.update(1 / 60);
+      deep = Math.max(deep, penetration(pTaxi, target)?.depth ?? 0);
+    }
+    const off = (target.x - pTaxi.x) * -fz + (target.z - pTaxi.z) * fx;
+    const past = -((target.x - pTaxi.x) * fx + (target.z - pTaxi.z) * fz);
+    return { hits, v, off, past, deep, hp: pTaxi.hp, stalled: Boolean(pTaxi.stalled), only: hits.filter((e) => e.other === target).length };
+  };
+  const ways = { behind: 0, across: Math.PI / 2, 'head on': Math.PI };
+  for (const [name, turn] of Object.entries(ways)) {
+    const on = stage(turn, 1);
+    const stock = stage(turn, 0);
+    const hit = on.hits[0];
+    check(`the ram bar throws a car out of the way and drives on: ${name}`,
+      on.only === 1 && !on.stalled && on.v > 14 && Math.abs(on.off) > 2.3 && Math.abs(on.off) < (turn === Math.PI / 2 ? 3.6 : 2.8) && on.past > 3 && on.deep < 1
+        && hit.damage === stock.hits[0].damage / 2 && stock.stalled,
+      `${on.only} hits, ${hit?.damage} HP, ${on.v.toFixed(1)} u/s after, ${on.off.toFixed(2)} off the line, ${on.past.toFixed(1)} past it, ${on.deep.toFixed(2)} deep`);
+  }
+  check('with no room on either side the ram bar\'s hit is a plain one, and stops the taxi', stage(0, 1, () => false).stalled);
+  const hits = (damage) => Math.ceil(TAXI_HP / damage);
+  const head = impactDamage(30);
+  check('the ram bar is double the HP: a head-on wrecks on the fifth, not the third',
+    hits(head) === 3 && hits(armored(head, 1)) === 5, `${head} HP, ${armored(head, 1)} with the bar`);
+  check('and a graveyard wall costs a quarter', wallArmored(8, 1) === 2 && wallArmored(8, 0) === 8);
 }
 
 // --- The bump stop: a hit the taxi delivers parks it until the next press --------
