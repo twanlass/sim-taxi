@@ -106,7 +106,7 @@ import { deckHeightAt as spillDeckHeight, BRIDGES_INLAND } from '../src/city/riv
 import { createFire } from '../src/game/fire.js';
 import { clearCityOccluders } from '../src/game/sightline.js';
 import { createGraffiti, planGraffiti, MAX_PIECES as GRAFFITI_MAX } from '../src/city/graffiti.js';
-import { TRUCK_LEN, TRUCK_BOX_LEN, setBridgeStunt, setMegaFlip, MEGA_AIR_HEIGHT } from '../src/sim/traffic.js';
+import { TRUCK_LEN, TRUCK_BOX_LEN, setBridgeAir, setBridgeStunt, setMegaFlip, MEGA_AIR_HEIGHT } from '../src/sim/traffic.js';
 import { archedBodyGeometries, archOutlines, archCeiling, WHEEL_W, ARCH_R } from '../src/geometry/wheels.js';
 import { CRATE, CRATE_REST_Y, CRATE_CHIP_REST_Y, DECK_TOP, DECK_REAR } from '../src/geometry/crate.js';
 import { createDust } from '../src/game/dust.js';
@@ -22752,6 +22752,11 @@ let chopperOrder; // likewise
       lTraffic.dispose?.();
       return { big, peak, landing, landLane, landS, air, minUp, landUp, airV, detoured, plan };
     };
+    // The roll went with `?bridgeair=classic` (2026-12-26): the shipped flight keeps its wheels down.
+    const plainAir = fly(DIR.PZ);
+    check('Big Air flies with its wheels down: no barrel roll', plainAir.big && plainAir.minUp > 0.3,
+      `lowest up ${plainAir.minUp.toFixed(2)}`);
+    setBridgeAir('classic');
     const straight = fly(DIR.PZ);
     const detour = fly(DIR.PX, { late: [DIR.PX, DIR.PX] });
     setBigAirStyle('classic');
@@ -22760,6 +22765,7 @@ let chopperOrder; // likewise
     setBarrelRoll('classic');
     const level = fly(DIR.PZ);
     setBarrelRoll();
+    setBridgeAir();
     // The carry runs out over the water, which is the ordinary case: a tier-1 kick's is 0.6s.
     const held = fly(DIR.PZ, { carry: 0.1 });
     const letGo = fly(DIR.PZ, { carry: 0.1, release: true });
@@ -22768,7 +22774,7 @@ let chopperOrder; // likewise
       && letGo.airV >= held.airV - 0.01 && letGo.landing.v >= held.landing.v - 0.01,
       `slowest in the air ${letGo.airV.toFixed(1)} u/s let go against ${held.airV.toFixed(1)} held, `
       + `${letGo.landing?.v.toFixed(1)} against ${held.landing?.v.toFixed(1)} at touchdown`);
-    check('the drift launch barrel-rolls the taxi upside down and lands it on its wheels',
+    check('under ?bridgeair=classic the drift launch barrel-rolls the taxi upside down and lands it on its wheels',
       straight.minUp < -0.95 && straight.landUp > 0.95,
       `lowest up ${straight.minUp.toFixed(2)}, ${straight.landUp?.toFixed(2)} at touchdown`);
     check('...and neither the ordinary hop nor ?barrelroll=classic rolls at all',
@@ -22795,11 +22801,11 @@ let chopperOrder; // likewise
     const slow = fly(DIR.PZ, { v: 24 });
     check('Big Air is a projectile: a faster kick flies longer and higher, and every one lands on the street',
       slow.big && fast.big && slow.plan && fast.plan
-      && fast.plan.natural > straight.plan.natural && straight.plan.natural > slow.plan.natural
-      && fast.peak > straight.peak + 0.5 && straight.peak > slow.peak + 0.5
-      && [slow, straight, fast].every((r) => r.landLane && cityNetwork().dirOfLane(r.landLane) === DIR.PZ
+      && fast.plan.natural > plainAir.plan.natural && plainAir.plan.natural > slow.plan.natural
+      && fast.peak > plainAir.peak + 0.5 && plainAir.peak > slow.peak + 0.5
+      && [slow, plainAir, fast].every((r) => r.landLane && cityNetwork().dirOfLane(r.landLane) === DIR.PZ
         && r.landS < r.landLane.length - STOP_SETBACK - 1),
-      [slow, straight, fast].map((r) => `${r.airV.toFixed(0)} u/s: ${r.air?.toFixed(1)} long (natural `
+      [slow, plainAir, fast].map((r) => `${r.airV.toFixed(0)} u/s: ${r.air?.toFixed(1)} long (natural `
         + `${r.plan?.natural.toFixed(1)}), ${r.peak.toFixed(1)} up, down at s ${r.landS?.toFixed(1)}`).join('; '));
     setAirPhysics('classic');
     const cSlow = fly(DIR.PZ, { v: 24 });
@@ -22950,16 +22956,21 @@ let chopperOrder; // likewise
       return out;
     };
     if (bLine !== null) {
+      const plain = jump();
+      check('Mega Air flies with its wheels down: no front flip', plain.kind === 'bridge' && plain.minUp > 0.3,
+        `lowest up ${plain.minUp.toFixed(2)}`);
+      setBridgeAir('classic');
       const j = jump();
       check('a taxi routed over the drawbridge waits at the line while the arms are down',
         j.held > 30 && !j.early, `${j.held} frames held, on the deck before Loco ${j.early}`);
       check('Loco on the rising leaves is Mega Air, launched inside the window',
         j.kind === 'bridge' && j.liftAt >= STUNT_FROM && j.liftAt <= STUNT_TO && j.knocked,
         `kind ${j.kind}, leaf at ${((j.liftAt ?? 0) * 180 / Math.PI).toFixed(1)}°, arm knocked ${j.knocked}`);
-      check('...higher than Big Air, front-flipped upside down, and down on its wheels',
+      check('...higher than Big Air, under ?bridgeair=classic front-flipped upside down, and down on its wheels',
         j.peak > MEGA_AIR_HEIGHT * 0.9 && j.minUp < -0.95 && j.landUp > 0.9,
         `peak ${j.peak.toFixed(2)}, lowest up ${j.minUp.toFixed(2)}, ${j.landUp?.toFixed(2)} at touchdown`);
       const once = jump({ flip: 'classic' });
+      setBridgeAir();
       check('...flipping twice, where ?megaflip=classic flips once, both landing on the wheels',
         j.inverted === 2 && once.inverted === 1 && once.landUp > 0.9,
         `${j.inverted} turns, classic ${once.inverted} at ${once.landUp?.toFixed(2)} on touchdown`);

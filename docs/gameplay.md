@@ -1669,7 +1669,7 @@ puts back the dark blurred well and the NES B and A discs.
 - **Big Air off the arches.** On the gas over an arched bridge, within 20° of straight along it
   (`ARCH_ALIGN`), the taxi leaves the deck `HOP_LEN / 2` short of the crest on the rails' hop, and
   with a drift kick in hand (or one that ran out on its own within the last 12 units,
-  `DRIFT_LAUNCH_GRACE`) the hop is Big Air: 10 high, 20 long, the barrel roll, the slow-mo, the slam,
+  `DRIFT_LAUNCH_GRACE`) the hop is Big Air, as long and as high as its speed makes it ([river.md](river.md#the-bridge-jumps-on-physics)): the slow-mo, the slam,
   Crushin' It and the combo, all the traffic model's own (`launchHop`; it poses the arc off
   `taxi.travelled` and fires the landing). The free model squares the heading onto the bridge as it
   leaves and flies the car straight on, deaf to the stick and the brake and over the far bank's
@@ -1698,11 +1698,12 @@ puts back the dark blurred well and the NES B and A discs.
   (`bridgeSmash`): on the gas at hop speed, lined up within 20° and reaching within 1.5 units of the
   near arm (`MEGA_AIR_REACH`), the arm gives whenever the leaves are below 45°, rising or falling. With
   the leaves up more than 2° (`SMASH_FLAT`), or lifting at all, the taxi knocks the arm and flies the
-  traffic model's bridge arc, squared onto the span: up the leaf and off the tip as a projectile whose
-  kick scales with the leaf's angle ([river.md](river.md#jumping-it-mega-air), `megaRamp`). From 8° it
-  is the full thing: the double flip and the slow-mo, down past the far bank, Mega Air +3. Below 6° it
-  is a hop with no flip, no slow-mo and no combo step, and one short of the far arm goes on through
-  it the way the flat smash does. With them flat (the arms coming down before the lift,
+  traffic model's bridge arc, squared onto the span: up the leaf at its own speed and off the tip as a
+  projectile, its height and length set by that speed and the leaf's angle
+  ([river.md](river.md#the-bridge-jumps-on-physics)). Clear of the far bank and over an ordinary hop's
+  height it is Mega Air +3, with the slow-mo and the slam. Anything smaller is a hop, and one low over
+  the far arm goes through it the way the flat smash does. The arms only give to a taxi going fast
+  enough to clear the gap. With them flat (the arms coming down before the lift,
   the end of the lowering, the arms going back up) it smashes through both arms and drives straight
   across. "On the gas" is Loco, or either pedal with a drift kick in hand. Past 45°, off the gas or too slow, the arms are the wall. Tyler, 2026-12-01: "do the draw
   bridge"; 2026-12-03: "when the drawbridge is at like not its full tilt ... I should be able to smash

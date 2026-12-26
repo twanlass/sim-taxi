@@ -9,7 +9,7 @@
  */
 import * as THREE from 'three';
 import { makeRng } from '../src/util/rng.js';
-import { createTraffic, boostCruise, SPEED, stageCar, releaseCar, placeCar, setFreeTraffic, airborneHeight, setBridgeStunt } from '../src/sim/traffic.js';
+import { createTraffic, boostCruise, SPEED, stageCar, releaseCar, placeCar, setFreeTraffic, airborneHeight, setBridgeStunt, setBridgeAir, planJump, clearsGap, JUMP_G } from '../src/sim/traffic.js';
 import { createDrawbridge } from '../src/game/drawbridge.js';
 import { deckHeightAt, bridgeLines, riverCrossing, waterEdges, bridgeSpan, RAIL_W } from '../src/city/river.js';
 import { createLayout } from '../src/city/layout.js';
@@ -1743,7 +1743,7 @@ taxi.stickNudge = 0;
       const off = fly({ kick: true, bigAir: 0 });
       check('off the arch: on the gas the taxi hops the crest, and with a kick it flies Big Air past the far bank',
         archI >= 0 && hop.land && !hop.land.big && hop.top > 0.5 && hop.top < 3
-        && air.land?.big && air.top > 9 && air.land.z > banks.z1 && air.inside,
+        && air.land?.big && air.top > hop.top + 1 && air.land.z > banks.z1 && air.inside,
         `hop ${hop.top.toFixed(1)} high, Big Air ${air.top.toFixed(1)} high landing at z ${air.land?.z.toFixed(1)} (far bank ${banks.z1.toFixed(1)})`);
       check('...across the deck at a slant, or under ?freeair=classic, it does neither',
         !slant.land && slant.top === 0 && !off.land && off.top === 0,
@@ -1820,7 +1820,7 @@ taxi.stickNudge = 0;
       const lands = [];
       traffic.onTaxiLand((e) => lands.push(e));
       setBridgeStunt(db?.stunt ?? null);
-      const cross = ({ phase, lift = 0, gas = true, gate = 1, smash = 1, barrier = 1, kick = 0 }) => {
+      const cross = ({ phase, lift = 0, gas = true, gate = 1, smash = 1, barrier = 1, kick = 0, from = 16, v = null }) => {
         db.state.phase = phase;
         db.state.lift = lift;
         db.state.barrier = barrier;
@@ -1832,21 +1832,26 @@ taxi.stickNudge = 0;
         fb.tune.bridgeGate = gate;
         fb.tune.bridgeSmash = smash;
         fb.update(STEP);
-        fb.place(db.arms.cx + 2, db.arms.z0 - 16, -Math.PI / 2);
+        fb.place(db.arms.cx + 2, db.arms.z0 - from, -Math.PI / 2);
         taxi.v = gas ? boostCruise() : SPEED;
         taxi.stalled = false;
         taxi.braking = false;
-        if (kick) { fb.update(STEP); fb.kick(kick, boostCruise() * 1.4); }
+        if (v != null) { fb.update(1e-6); taxi.v = v; }
+        if (kick) { fb.update(STEP); fb.kick(kick, v ?? boostCruise() * 1.4); }
         lands.length = 0;
         let mega = false;
+        let top = 0;
+        let minUp = 1;
         for (let t = 0; t < 3.5 && !lands.length; t += STEP) {
           fb.update(STEP);
           traffic.update(STEP);
           mega ||= taxi.hopKind === 'bridge';
+          top = Math.max(top, airborneHeight(taxi));
+          minUp = Math.min(minUp, new THREE.Vector3(0, 1, 0).applyQuaternion(traffic.taxiGroup.quaternion).y);
         }
         for (let t = 0; t < 0.3; t += STEP) { fb.update(STEP); traffic.update(STEP); }
         const hit = [0, 1].map((k) => db.state.knocked[k] >= 0 || db.state.broken[k]);
-        return { z: taxi.z, mega, land: lands[0], knocked: hit[0], both: hit[0] && hit[1] };
+        return { z: taxi.z, mega, inside: fb.drivable(taxi.x, taxi.z), land: lands[0], top, minUp, knocked: hit[0], both: hit[0] && hit[1] };
       };
       if (!db) check('the drawbridge builds headless', false);
       else {
@@ -1883,6 +1888,37 @@ taxi.stickNudge = 0;
           `early landed ${early.land?.z.toFixed(1)} big ${early.land?.big}, reached ${early.z.toFixed(1)}, both arms ${early.both}`);
         check('...flat with the arms down, it smashes through both arms and drives across',
           !flat.mega && flat.z > db.arms.z1 && flat.both, `reached z ${flat.z.toFixed(1)}, both knocked ${flat.both}`);
+        // On the physics (`planJump`): the taxi's own speed and the leaf's own angle say how far and
+        // how high, one at a time, and it keeps its wheels down (Tyler, 2026-12-26).
+        const lift = (d) => d / 70;
+        const at = (d, v) => cross({ phase: 'lowering', lift: lift(d), from: 3.5, kick: 0.6, v });
+        const speeds = [31, 34, 37.6].map((v) => at(25, v));
+        const angles = [10, 18, 26].map((d) => at(d, 34));
+        const rises = (rows, f) => rows.every((r, k) => k === 0 || f(r) > f(rows[k - 1]) + 1);
+        const says = (rows) => rows.map((r) => `${r.top.toFixed(1)} up, down ${(r.land?.z - db.span.z1).toFixed(1)} past the bank`).join('; ');
+        check('a drawbridge jump goes further and higher the faster the taxi',
+          rises(speeds, (r) => r.land.z) && rises(speeds, (r) => r.top), says(speeds));
+        check('...and the steeper the leaf', rises(angles, (r) => r.land.z) && rises(angles, (r) => r.top), says(angles));
+        check('...with no flip and no roll', [...speeds, ...angles].every((r) => r.minUp > 0.6),
+          `lowest up ${Math.min(...[...speeds, ...angles].map((r) => r.minUp)).toFixed(2)}`);
+        // The ground runs out at the coast: a jump that would clear it comes down on the last of it, as
+        // high as it was going to go.
+        const far = at(44, 60);
+        const free = planJump(60, (44 * Math.PI) / 180, 5);
+        check('...but never off the edge of the map',
+          far.land && far.inside && far.land.z < db.span.z0 + free.len - 5 && far.top > free.apex * 0.8,
+          `down at z ${far.land?.z.toFixed(1)}, where the free flight is ${free.len.toFixed(1)} long off the lip, ${far.top.toFixed(1)} up`);
+        const p = planJump(30, 0.4, 3);
+        check('...one gravity: the flight time, length and touchdown speed agree',
+          Math.abs(p.y0 + p.vy * p.t - (JUMP_G / 2) * p.t ** 2) < 1e-9 && Math.abs(p.len - p.vx * p.t) < 1e-9, `t ${p.t.toFixed(2)}`);
+        const pull = { top: 24, pull: 24 };
+        check('...and the arms only give to a taxi that will clear the gap',
+          clearsGap(24, 3, 0.7, 7.6, pull) && !clearsGap(8.5, 0.5, 0.9, 7.6, { top: 9, pull: 6 }), '');
+        setBridgeAir('classic');
+        const old = [31, 37.6].map((v) => at(18, v));
+        setBridgeAir();
+        check('...and ?bridgeair=classic is the assisted flight, flip and all',
+          old.every((r) => r.minUp < -0.9 && r.top > 10), says(old));
         check('...past 45°, and under ?bridgesmash=classic coming down, the arms are still the wall',
           !steep.mega && steep.z < db.arms.z0 && !oldFalling.mega && oldFalling.z < db.arms.z0,
           `steep ${steep.z.toFixed(1)}, classic ${oldFalling.z.toFixed(1)} against ${db.arms.z0.toFixed(1)}`);
