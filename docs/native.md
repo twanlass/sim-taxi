@@ -2654,7 +2654,7 @@ clone could not resolve the older commits.
 | `Sim/Curves.swift` | `src/city/curves.js` | b5753cb5 |
 | `Sim/RoadNet.swift` | `src/city/roadnet.js` (queries; the network is baked), `src/city/river.js` (`deckHeightAt`) | b5753cb5 |
 | `Sim/Traffic.swift` | `src/sim/traffic.js`: constants, Loco tuning, signals, closures, the `Car`, the following and passing predicates | 72f5c5c7 |
-| `Sim/Air.swift` | `src/sim/traffic.js`: hops, Big Air, Mega Air, the landing bounce | 72f5c5c7 |
+| `Sim/Air.swift` | `src/sim/traffic.js`: hops, Big Air, Mega Air, the bridge jumps' `planJump`, the landing bounce | 72f5c5c7, 862fe1a2 |
 | `Sim/TrafficMoves.swift` | `src/sim/traffic.js`: U-turn, handbrake spin, drift and chain, fishtail, slip, `placeCar`/`stageCar`/`releaseCar`, knocks | 72f5c5c7 |
 | `Sim/TrafficFleet.swift` | `src/sim/traffic.js` `createTraffic`: spawning, car count, police, guests, skins, wrecks, sealing | 72f5c5c7 |
 | `Game/WorldPressure.swift` | `src/main.js` (`applyWorldPressure`, the traffic's construction), `src/game/difficulty.js` (`carCount`) | 05efa9d0 |
@@ -3192,9 +3192,25 @@ Sim/ and Game/ (with empty stand-ins for the UIKit and QuartzCore that Game/ nam
 that `Game.swift` still compiles. About two and a half minutes. Delete the old binary first: a failed build
 leaves it there, and it traces the old code.
 
+## The bridge jumps, on physics (port of #1033)
+
+Both bridges in Joystick mode fly on the taxi's own speed and the ramp's own angle, and the flip and the roll are
+gone in every mode ([river.md](river.md#the-bridge-jumps-on-physics)). `planJump`, `climbStep` and `clearsGap` are in
+`Sim/Air.swift`, the pose and the landing in `Sim/TrafficUpdate.swift`, the climb, the runway and the arms that stop a
+taxi too slow for the gap in `Game/FreeDrive.swift`, and the lighter slow-mo in `Game/CrashWire.swift`. The web keeps
+one plan field with a `phys` flag; here the physics flight is a `JumpPlan` of its own, `Car.jumpPlan`.
+`setBridgeAir("classic")` is the old flights.
+
+**Proof**: the `bridgejumps` script of `tools/freetrace.mjs`: sixteen jumps over the drawbridge (leaves rising, falling,
+low, flat, and two too slow, stopped by the arms) and both arches, both ways, 4,800 frames, worst 8.5e-13. The rails'
+jumps are in `simtrace`'s `stunts`, worst 6.8e-13. `CrashWire`'s slow-mo is compiled, not traced. Not seen on a phone.
+
+`stunts` had named the drawbridge's street in the app's old city and crashed on both sides; it names seed 296's now.
+`GasBoost` is in `Game/Upgrades.swift`, beside its `gear`, so that `tools/freetrace` builds again.
+
 ## The gas station's boost (port of game/gasboost.js)
 
-`GasBoost` and `GAS_RUSH` are in `Game/DriveThru.swift`, what the boost does to the drive is `GasBoost.gear` in
+`GAS_RUSH` is in `Game/DriveThru.swift`, `GasBoost` and what it does to the drive (`gear`) in
 `Game/Upgrades.swift`, and `Game` owns the one clock (`gasBoost`), steps it beside `boost` and lays it over the
 garage's parts. `LocoFlame` has the blue plume, and `GasBoostArc` in `UI/ControlsView.swift` is the fuel arc as its
 clock: the app had never drawn that arc, its tank being bottomless. `?gasboost=classic` is not here.

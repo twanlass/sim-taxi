@@ -433,6 +433,8 @@ var bigAirDetour = true
 func setBigAirStyle(_ name: String?) { bigAirDetour = name != "classic" }
 var airPhysicsOn = true
 func setAirPhysics(_ name: String?) { airPhysicsOn = name != "classic" }
+var bridgeAirOn = true
+func setBridgeAir(_ name: String?) { bridgeAirOn = name != "classic" }
 var hopFloorOn = true
 func setHopStyle(_ name: String?) { hopFloorOn = name != "classic" }
 var barrelRollOn = true
@@ -620,6 +622,13 @@ final class Car {
     var hopLen = 0.0
     var airPlan: AirPlan? = nil
     var megaPlan: MegaPlan? = nil
+    /// A free-driven bridge jump on `planJump` (the web's `megaPlan.phys` / `airPlan.phys`), where on the
+    /// odometer it left the lip, whether the leaf was driven free, the speed up it, and the road past it.
+    var jumpPlan: JumpPlan? = nil
+    var airFrom = 0.0
+    var stuntFree = false
+    var rampV = 0.0
+    var stuntRunway = Double.infinity
     var bounceT: Double? = nil
     var leanYaw: Double? = nil, bumpAt: Double? = nil, bumpN: Int? = nil
     /// main.js `turfTyres`: 2.2 on a lawn, closer and harder bumps (traffic.js `car.rough`).
