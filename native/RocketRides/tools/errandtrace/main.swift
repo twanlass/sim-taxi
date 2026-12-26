@@ -54,7 +54,7 @@ do {
 let data = try OpeningData.load(URL(fileURLWithPath: args[3]))
 let game = try GameData.load(URL(fileURLWithPath: args[4]))
 
-struct Step { var f: Int; var stick: StickVector??; var pedal: String??; var hp: Double? }
+struct Step { var f: Int; var stick: StickVector??; var pedal: String??; var hp: Double?; var at: [Double]? }
 let scriptRoot = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: args[5]))) as! [String: Any]
 let frames = scriptRoot["frames"] as! Int
 let steps: [Step] = (scriptRoot["steps"] as! [[String: Any]]).map { s in
@@ -66,6 +66,7 @@ let steps: [Step] = (scriptRoot["steps"] as! [[String: Any]]).map { s in
     }
     if let p = s["pedal"] { step.pedal = .some(p as? String) }
     if let h = s["hp"] { step.hp = d(h) }
+    if let a = s["at"] as? [Any] { step.at = a.map { d($0) } }
     return step
 }
 var stepsAt: [Int: [Step]] = [:]
@@ -131,6 +132,7 @@ errands.hooks = Errands.Hooks(
     freeActive: { freeDrive.active() }, getaway: { false }, raceBusy: { false }, opening: { opening },
     tankMissing: { max(0, 1 - (boost.state.fuel + boost.state.pending) / BOOST_DURATION) },
     topUp: { ev("topup", [("amount", .n($0))]) },
+    gasBoost: { ev("gas-boost") },
     flyEnergy: { ev("topup", [("amount", .n($0))]) },
     repaired: { ev("repaired") },
     holdFareClocks: { ev("hold-clocks", [("held", .b(opening.visiting()))]) },
@@ -143,6 +145,7 @@ errands.onCue = { c in
     switch c {
     case .haptic(let name): ev("haptic", [("name", .s(name))])
     case .earning(let amount): ev("earning", [("amount", .n(amount))])
+    case .label(let text): ev("label", [("text", .s(text))])
     case .cargo(let kind, let at):
         ev("cargo", [("kind", kind == nil ? .null : .s(kind!)), ("at", at == nil ? .null : .a([.n(at!.x), .n(at!.y), .n(at!.z), .n(at!.yaw)]))])
     case .flash: ev("flash"); taxiFlash.flash()
@@ -171,6 +174,7 @@ for f in 0..<frames {
     for s in stepsAt[f] ?? [] {
         if let st = s.stick { stick = st }
         if let hp = s.hp { taxi.hp = hp }
+        if let at = s.at { freeDrive.place(at[0], at[1], at[2]) }
         if let p = s.pedal, p != pedal {
             if pedal == "gas" { boost.release() }
             if pedal == "brake" { brakeHeld = false }

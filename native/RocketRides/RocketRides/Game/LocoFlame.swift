@@ -32,6 +32,9 @@ private let barrelOffset = BARREL_OFFSET
 private let barrelSplay = 0.0
 private let SURGE_LEN = 0.8
 private let SURGE_EASE = 0.08
+private let GAS_LEN = 0.5
+private let GAS_TIER = 1
+private let GAS_EASE = 0.25
 
 // How much nearer the camera the side pipes' pair is drawn: it moves nothing on screen (the view is
 // orthographic) and brings the near flame out in front of the back tire it passes.
@@ -55,11 +58,13 @@ struct LocoFlameCar {
     var shownBarrel = 0.0, shownFlip = 0.0, shownLift = 0.0, shownPitch = 0.0
     /// The hot rod's side pipes, or nil for the tailpipe.
     var sidePipes: SidePipes? = nil
+    var gasBoost = false
     init() {}
     init(_ car: Car) {
         x = car.x; z = car.z; yaw = car.yaw; crashed = car.crashed
         shownBarrel = car.shownBarrel; shownFlip = car.shownFlip; shownLift = car.shownLift; shownPitch = car.shownPitch
         sidePipes = car.sidePipes
+        gasBoost = car.gasBoost
     }
 }
 
@@ -70,6 +75,7 @@ final class LocoFlame {
         var split = 0.0     // 0 one plume, 1 the drift kick's two: eased toward `surge`
         var size = 1.0      // the kick's chain tier as a scale on the pair
         var tier = 0.0      // which chain colour the pair burns, 0..2
+        var gas = 0.0       // 1 on the gas station's boost: longer, and blue
     }
     let name: String
     private let tailBack: Double, tailHeight: Double
@@ -115,6 +121,8 @@ final class LocoFlame {
         let sizeTo = 1 + (size - 1) * state.split
         state.size += jsSign(sizeTo - state.size) * min(abs(sizeTo - state.size), dt / SURGE_EASE)
         if surge { state.tier += jsSign(tier - state.tier) * min(abs(tier - state.tier), dt / SURGE_EASE) }
+        let gasTo = car.gasBoost ? 1.0 : 0.0
+        state.gas += jsSign(gasTo - state.gas) * min(abs(gasTo - state.gas), dt / GAS_EASE)
 
         let step = dt / (want > state.heat ? ATTACK : RELEASE)
         state.heat = want > state.heat ? min(want, state.heat + step) : max(want, state.heat - step)
@@ -148,7 +156,7 @@ final class LocoFlame {
         if pipes != nil { groupPosition += flameVIEW_DIR * PIPE_TOWARD }
         let pulse = 1 + 0.1 * sin(clock * 23) + 0.05 * sin(clock * 41)
         groupScale = V3(
-            heat * pulse * (1 + SURGE_LEN * state.split) * state.size,
+            heat * pulse * (1 + SURGE_LEN * state.split) * (1 + GAS_LEN * state.gas) * state.size,
             heat * (2 - pulse) * state.size,
             state.size)
         // Round, so it swells and thins across the car as it does up and down. On the barrels, since
@@ -176,7 +184,7 @@ final class LocoFlame {
             let ramp = driftColors[k]
             let lo = min(Int(state.tier.rounded(.down)), ramp.count - 1)
             let tierColor = colorLerp(ramp[lo], ramp[min(lo + 1, ramp.count - 1)], state.tier - Double(lo))
-            layerColors[k] = colorLerp(baseColors[k], tierColor, state.split)
+            layerColors[k] = colorLerp(colorLerp(baseColors[k], ramp[GAS_TIER], state.gas), tierColor, state.split)
         }
     }
 
