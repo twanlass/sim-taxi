@@ -77,7 +77,7 @@ private func busts(_ heads: [(x: Double, y: Double, r: Double, z: Double)]) -> [
     heads.flatMap { [GlyphPart(points: disc($0.x, $0.y, $0.r), z: $0.z), GlyphPart(points: shoulders($0.x, $0.y, $0.r), z: $0.z)] }
 }
 private let HEAD_R = 0.5
-private let PARTS: [String: [GlyphPart]] = [
+private let GLYPH_PARTS: [String: [GlyphPart]] = [
     "thrill": [GlyphPart(points: [(-0.15, 1.2), (0.75, 1.2), (0.22, 0.25), (0.78, 0.25), (-0.45, -1.3), (-0.02, -0.12), (-0.6, -0.12)]
         .map { P2($0.0 * 1.35, $0.1) })],
     "celeb": [GlyphPart(points: (0..<10).map { i in
@@ -100,7 +100,7 @@ enum RiderGlyph {
     static func geometry(_ kind: String, rim: Bool) -> DynamicGeometry {
         let k = key(kind, rim: rim)
         if let hit = cache[k] { return hit }
-        let g = build(PARTS[kind]!, grow: rim ? RIM_WORLD : 0)
+        let g = build(GLYPH_PARTS[kind]!, grow: rim ? RIM_WORLD : 0)
         cache[k] = g
         return g
     }

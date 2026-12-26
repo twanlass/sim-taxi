@@ -33,6 +33,12 @@ final class FareSystem {
         var errand: () -> Bool = { false }
         /// The taxi's health as a 0..1 fraction, for the waves' tuner.
         var taxiHealth: () -> Double = { 1 }
+        /// The rider magnet (Magnet.swift): it stands in for the run to the door and the hop out.
+        var magnet: Magnet? = nil
+        /// The ejector seat (Ejector.swift): they ride on the trunk, and are fired off it from further away.
+        var ejector: Ejector? = nil
+        /// Whether the disco ball is near enough to (x, z) to dance to (Disco.swift).
+        var dancingAt: ((Double, Double) -> Bool)? = nil
         /// A waiting rider whose clock is held: a robo-taxi has locked on to them.
         var clockHeld: (Fare) -> Bool = { _ in false }
         /// The hand-off beat's own stream (run seed + 57) and the luggage's (run seed + 58).
@@ -379,8 +385,6 @@ final class FareSystem {
                 fare.limit = max(Difficulty.getTuning().clockFloor, jsRound(fare.limit * fare.patience!))
             }
         }
-        // Whole seconds, as the web's (it scales the clock by the garage's part here).
-        if !isFareClockPinned() { fare.limit = jsRound(fare.limit) }
         fare.timeLeft = fare.limit
         if bank {
             slot.passenger.groupPosition = SIMD3(fare.stand!.x, 0.12, fare.stand!.z)
@@ -504,6 +508,15 @@ final class FareSystem {
             fare.thrillLeft = THRILL_PATIENCE
         } else { showDropoff(fare) }
         fare.slot.marker.beginTransfer()
+        // Into the ejector seat or off the kerb by the rider magnet, and the door stays shut. A group
+        // still walks on: either part holds one.
+        let takes = ([o.ejector, o.magnet] as [RiderHold?]).compactMap { $0 }.first { $0.on() }
+        if let takes, !fare.scripted, fare.party == 1, let standing = fare.slot.passenger.standing {
+            fare.held = takes
+            fare.boarding = nil
+            let pin = fare.slot.passenger
+            takes.grab(standing, homeOf(fare.slot), show: { [weak pin] in pin?.groupVisible = $0 })
+        }
     }
     /// The drop-off's disc down for the fare aboard.
     private func showDropoff(_ fare: Fare) {
@@ -541,6 +554,8 @@ final class FareSystem {
         nameDropoff(fare, landed: true)
         return true
     }
+    /// The world point a slot's figure is posed about: its kerb corner, at pavement height.
+    private func homeOf(_ slot: FareSlot) -> SIMD3<Double> { slot.passenger.groupPosition + slot.passenger.postPosition }
 
     // --- the robo-taxis' side of the board (Game/RoboTaxis.swift, Arcade from shift 4).
     func stealable() -> [Fare] {
@@ -576,7 +591,7 @@ final class FareSystem {
         guard let at = exits.firstIndex(where: { $0.ride === ride }) else { return false }
         let slot = exits[at].slot
         exits.remove(at: at)
-        _ = beginExit(slot, ride.dropoff, car)
+        _ = beginExit(slot, ride.dropoff, car, own: false)
         return true
     }
     /// The robo-taxi carrying (or boarding) this ride was rammed: the rider pops out and lands on the
@@ -636,16 +651,30 @@ final class FareSystem {
     }
 
     private func clear(_ fare: Fare) {
+        fare.held?.letGo(fare.slot.passenger.standing)
         fare.slot.passenger.groupVisible = false
         fare.slot.party.hide()
         fare.slot.destination.groupVisible = false
         fare.slot.marker.hide()
         if let at = state.fares.firstIndex(where: { $0 === fare }) { state.fares.remove(at: at) }
     }
-    /// The rider gets out at the drop-off and walks to the kerb; a robber (`hold`) stays there.
-    private func beginExit(_ slot: FareSlot, _ target2: Spot, _ taxiCar: Car, hold: Bool = false) -> FareFigure? {
+    /// The rider gets out at the drop-off and walks to the kerb; a robber (`hold`) stays there. `own` is
+    /// false for one leaving a robo-taxi, which has none of the taxi's parts.
+    private func beginExit(_ slot: FareSlot, _ target2: Spot, _ taxiCar: Car, hold: Bool = false, own: Bool = true) -> FareFigure? {
         place(slot.passenger, target2.i, target2.j)
-        slot.passenger.standing?.rest()
+        // Switched off, they drop off the back and walk from where they land.
+        // With the ejector seat they go up instead. Not a group, whose friends the parts don't carry,
+        // nor a rider getting out of a robo-taxi.
+        var drop: RiderDrop? = own ? o.magnet?.release(slot.passenger.standing, homeOf(slot)) : nil
+        if own, slot.party.count == 0, !hold, let ejector = o.ejector, ejector.on(), let standing = slot.passenger.standing {
+            let centre = intersectionCentre(target2.i, target2.j)
+            let corner = cornerFor(target2.i, target2.j)
+            let inward = XZ(x: jsSign(corner.x - centre.x), z: jsSign(corner.z - centre.z))
+            drop = ejector.launch(standing, homeOf(slot), inward)
+        } else {
+            o.ejector?.letGo(slot.passenger.standing)
+        }
+        if drop == nil { slot.passenger.standing?.rest() }
         // A group's friends get out with the leader and run to their own spots on this kerb.
         if slot.party.count > 0 {
             let s = cornerSigns(target2.i, target2.j)
@@ -659,6 +688,7 @@ final class FareSystem {
         // Captured now: the taxi is about to drive off, and the rider lands where the drop-off happened.
         entry.run = (taxiCar.x - kerb.x, taxiCar.z - kerb.z)
         entry.hold = hold ? (false, false, false, 0) : nil
+        entry.drop = drop
         exits.append(entry)
         if !hold { return nil }
         return FareFigure(standing: slot.passenger.standing, x: kerb.x, z: kerb.z, entry: entry)
@@ -666,6 +696,7 @@ final class FareSystem {
     /// A rider who gave up storms off swearing: out of the cab toward the kerb, or along the kerb.
     private func beginBail(_ fare: Fare, _ taxiCar: Car, keepDestination: Bool = false) {
         let slot = fare.slot
+        fare.held?.letGo(slot.passenger.standing)
         let run: (dx: Double, dz: Double)
         if fare.stage == "riding" {
             slot.passenger.groupPosition = SIMD3(taxiCar.x, 0.12, taxiCar.z)
@@ -708,6 +739,13 @@ final class FareSystem {
             let t = min(1, e.elapsed / (e.bail ? BAIL_SECONDS : e.stolen != nil ? BOARD_SECONDS : EXIT_SECONDS))
             let standing = e.slot.passenger.standing
             if e.ride?.aboard == true { continue }
+            if let d = e.drop {
+                if !d.step(dt) { continue }
+                e.slot.passenger.groupVisible = false
+                standing?.rest()
+                exits.remove(at: i)
+                continue
+            }
             if let fare = e.spill {
                 standing?.exit(min(t, EXIT_HOLD_AT), e.run.dx, e.run.dz)
                 if t >= EXIT_HOLD_AT {
@@ -829,7 +867,17 @@ final class FareSystem {
         for fare in live {
             let passenger = fare.slot.passenger, marker = fare.slot.marker
             if fare.stage == "waiting", let standing = passenger.standing {
-                standing.wave(state.elapsed)
+                // Hailing, unless the disco ball is going by.
+                let kerb = kerbFor(fare)
+                if let dancingAt = o.dancingAt, dancingAt(kerb.x, kerb.z) {
+                    standing.dance(state.elapsed + Double(fare.slot.index) * 0.13)
+                    passenger.dancing = true
+                } else {
+                    // `wave` sets the arms and leaves the chest and shins where the last dance step had them.
+                    if passenger.dancing { standing.rest() }
+                    passenger.dancing = false
+                    standing.wave(state.elapsed)
+                }
                 if fare.popPending {
                     fare.popAt = state.elapsed
                     fare.popPending = false
@@ -944,7 +992,12 @@ final class FareSystem {
             if fare.veiled { continue }
             if fare.stage == "waiting" && fare.stand != nil && bankStop?.tight == true {
                 if !atBankSteps(taxiCar) { continue }
-            } else if distanceToTarget(fare, taxiCar) >= ARRIVE_RADIUS { continue }
+            } else if distanceToTarget(fare, taxiCar) >= ARRIVE_RADIUS {
+                let pulled = fare.stage == "waiting" && o.magnet?.reaches(taxiCar, kerbFor(fare)) == true
+                let fired = fare.stage == "riding" && !fare.robber && (fare.checkpoints ?? []).isEmpty
+                    && o.ejector?.on() == true && distanceToTarget(fare, taxiCar) < EJECT_REACH
+                if !pulled && !fired { continue }
+            }
             if fare.stage == "waiting" {
                 if fare.robberRoll, let stop = bankStop, stop.swapReady(fare) {
                     clear(fare)
@@ -1007,11 +1060,12 @@ final class FareSystem {
         if state.closing && !state.gameOver && carrying() == nil {
             state.gameOver = true
             if let target = state.target {
-                state.cleared = state.money >= target
+                let earned = state.money + state.invested
+                state.cleared = earned >= target
                 state.failTitle = state.cleared! ? "Day Cleared!" : "Came Up Short!"
                 state.failReason = state.cleared!
-                    ? "$\(jsNumber(state.money)) against a $\(jsNumber(target)) target."
-                    : "$\(jsNumber(state.money)) of the $\(jsNumber(target)) you needed."
+                    ? "$\(jsNumber(earned)) against a $\(jsNumber(target)) target."
+                    : "$\(jsNumber(earned)) of the $\(jsNumber(target)) you needed."
             } else {
                 state.failTitle = "Shift Over!"
                 state.failReason = "You drove \(state.delivered) \(state.delivered == 1 ? "rider" : "riders") this shift."
@@ -1111,6 +1165,13 @@ final class FareSystem {
     func charge(_ amount: Double) -> Double {
         let taken = min(amount, state.money)
         state.money -= taken
+        return taken
+    }
+    /// `charge`, for the garage: what it takes still counts toward the target and the score.
+    @discardableResult
+    func invest(_ amount: Double) -> Double {
+        let taken = charge(amount)
+        state.invested += taken
         return taken
     }
     // demoBail (the ⚙️ panel's ⚡ on `angry`) and settleMarkers (shot mode) are not ported.

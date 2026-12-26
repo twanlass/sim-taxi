@@ -66,7 +66,11 @@ const VERT = /* glsl */ `
   varying vec2 vUv;
   void main() {
     vUv = uv * 2.0 - 1.0;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    vec4 at = vec4(position, 1.0);
+    #ifdef USE_INSTANCING
+      at = instanceMatrix * at;
+    #endif
+    gl_Position = projectionMatrix * modelViewMatrix * at;
   }
 `;
 
@@ -111,10 +115,6 @@ function glintNodes(u) {
   return { color: u.uColor.mul(min(a, 1.4)).mul(u.uStrength) };
 }
 
-/**
- * @param scene     the scene the stars are drawn in
- * @param taxiGroup the player's car mesh, which the stars ride
- */
 /** The glint's hot middle: core radius, halo radius and halo weight, as shares of the quad. */
 export const GLINT_CORE = Object.freeze([0.16, 0.42, 0.25]);
 
@@ -140,9 +140,20 @@ export function createStarMaterial(colourKey = 'glint', core = GLINT_CORE) {
   return gpuMaterials() ? unlitTwin(glsl, glintNodes, { display: true }) : glsl;
 }
 
+/** The taxi's own gold star at a fixed strength, for the mirror ball's sparkles (game/sparkles.js). */
+export function starMaterial(strength = 0) {
+  const material = createStarMaterial('glint');
+  material.uniforms.uStrength.value = strength;
+  return material;
+}
+
+/**
+ * @param scene     the scene the stars are drawn in
+ * @param taxiGroup the player's car mesh, which the stars ride
+ */
 export function createGlint({ scene, taxiGroup }) {
   const geometry = new THREE.PlaneGeometry(2, 2);
-  // One material each, for the strength. Same source, so three compiles them to one program.
+  // One material each, for the strength.
   const stars = STARS.map((star, n) => {
     const material = createStarMaterial('glint');
     const mesh = new THREE.Mesh(geometry, material);

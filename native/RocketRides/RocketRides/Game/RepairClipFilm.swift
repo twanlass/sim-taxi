@@ -55,6 +55,7 @@ final class RepairClipFilm: ClipFilm {
         }
         group.scale = CV3(repeating: TAXI_SCALE)
         rig = TaxiDamageRig(group: group, pods: podRest)
+        rig.fit(bar: standin.parts.fit.bar, engine: standin.parts.fit.engine)
         let rng = Rng(7)
         damage = TaxiDamage(damage: rig, taxi: car, maxHp: 1, fx: fx, roadY: ROAD_Y, rng: { rng.next() })
         // The parts CrashWire binds on the player's taxi, here under the clone.

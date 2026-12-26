@@ -673,8 +673,8 @@ extension Traffic {
                 }
                 let cruiseCap = cruiseCapFor(car)
                 let drifting = driftHolds(car)
-                let topSpeed = drifting ? car.drift!.v : fullPower ? overdriveTop() : cruiseCap
-                let accel = fullPower || drifting ? boostAccel(car.v) : chaseAccelFor(car)
+                let topSpeed = drifting ? car.drift!.v : fullPower ? overdriveTop() * car.motor : cruiseCap
+                let accel = fullPower || drifting ? boostAccel(car.v / car.motor) * car.motor : chaseAccelFor(car)
                 let swingCap2 = swing != nil
                     ? sqrt(UTURN_SPEED * UTURN_SPEED + 2 * hardBrake() * max(0, swing!.lo - UTURN_MARGIN / 2 - car.s))
                     : Double.infinity
@@ -705,7 +705,7 @@ extension Traffic {
                 if car.lateTurn != nil { retakeCrossing(car) }
                 let turn = car.turn!
                 let straightOn2 = turn.hand == "straight"
-                let cruise = fullPower ? boostCruise() : cruiseCapFor(car)
+                let cruise = fullPower ? boostCruise() * car.motor : cruiseCapFor(car)
                 let straightTop = fullPower ? overdriveTop() : cruise
                 let isRight = turn.hand == "right"
                 let chaseTurn = CORNER_SPEED + (cruise * CHASE_CORNER_SPEED - CORNER_SPEED) * car.chase
@@ -1321,8 +1321,14 @@ extension Traffic {
                 car.poseQuaternion = q
                 continue
             }
-            let pos = SIMD3(car.x, ROAD_Y + bob + lift + mount + car.kerbLift + deckY + car.jolt, car.z)
-            let quat = quatYXZ(roll, car.yaw, shownPitch)
+            // `toss.y`: come down on the pavement, and driving off it again (Game/Tumble.swift).
+            var pos = SIMD3(car.x, ROAD_Y + bob + lift + mount + car.kerbLift + deckY + car.jolt + (car.toss?.y ?? 0), car.z)
+            var quat = quatYXZ(roll, car.yaw, shownPitch)
+            // Thrown by the boxing glove: a loose body with its own place and turn, and no springs under it.
+            if let toss = car.toss, let q = toss.q {
+                pos = SIMD3(car.x + toss.x, ROAD_Y + toss.y, car.z + toss.z)
+                quat = q
+            }
             car.posePosition = pos
             car.poseQuaternion = quat
             var matrix = compose(pos, quat, SIMD3(1, 1, 1))

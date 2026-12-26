@@ -1,10 +1,10 @@
 // game/locoflame.js: the taxi's plume (`createLocoFlame(scene)`) and the racer's
 // (`{ back: CAR_LEN / 2 + 0.05 }`) through a scripted car: boost on and off, the drift kick's
 // surge at each chain tier (`DRIFT_CHAIN.flame[tier]`, `tier`), a barrel roll, a flip, lift and
-// pitch in the air, a crash, slow-motion frames. The car's timeline is handed to the Swift side.
+// pitch in the air, a crash, slow-motion frames, and the hot rod's side pipes for a stretch of each. The car's timeline is handed to the Swift side.
 import * as THREE from 'three';
 import { createLocoFlame, FLAME_FRAMES, FLAME_LEN, FLAME_FRAME_TIME, FLAME_LAYER_SCALES } from '../../src/game/locoflame.js';
-import { TAXI_TAILPIPE_BACK, TAXI_TAILPIPE_HEIGHT, TAXI_ROLL_PIVOT } from '../../src/geometry/taxi.js';
+import { TAXI_TAILPIPE_BACK, TAXI_TAILPIPE_HEIGHT, TAXI_ROLL_PIVOT, TAXI_SIDE_PIPES } from '../../src/geometry/taxi.js';
 import { CAR_LEN, DRIFT_CHAIN } from '../../src/sim/traffic.js';
 
 const NO_CAR = { x: 0, z: 0, yaw: 0, crashed: false };
@@ -32,6 +32,7 @@ export default function run(t) {
       size: DRIFT_CHAIN.flame[Math.max(0, driftTier - 1)],
       tier: Math.max(0, driftTier - 1),
       racer: frame >= 100 && frame < 500 ? { x: -s * 3, z: s * 2, yaw: 0.4 + s * 0.2, crashed: false } : null,
+      sidePipes: (frame >= 60 && frame < 240) || (frame >= 560 && frame < 860) ? TAXI_SIDE_PIPES : null,
       racerOn: frame >= 150 && frame < 450 && frame % 200 > 20,
     });
   }
@@ -50,7 +51,7 @@ export default function run(t) {
     racerFlame.update(f.dt, f.racer ?? NO_CAR, f.racerOn);
     if (frame % 2 === 0) {
       t.emit(frame, {
-        consts: { TAXI_TAILPIPE_BACK, TAXI_TAILPIPE_HEIGHT, TAXI_ROLL_PIVOT, FLAME_FRAMES, FLAME_LEN, FLAME_FRAME_TIME, FLAME_LAYER_SCALES },
+        consts: { TAXI_TAILPIPE_BACK, TAXI_TAILPIPE_HEIGHT, TAXI_ROLL_PIVOT, FLAME_FRAMES, FLAME_LEN, FLAME_FRAME_TIME, FLAME_LAYER_SCALES, TAXI_SIDE_PIPES },
         taxi: view(locoFlame), racer: view(racerFlame),
       });
     }

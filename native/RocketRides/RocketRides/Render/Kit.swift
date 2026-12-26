@@ -10,6 +10,7 @@ struct KitNodeData: Decodable {
     let name: String; let type: String; let parent: Int
     let position: [Float]; let quaternion: [Float]; let scale: [Float]
     let visible: Bool; let renderOrder: Float?; let draw: Int?; let baked: Bool?; let shape: [Float]?
+    let bodyCount: Int?
 }
 
 /// A three.js `PointLight` as the frame sees it: no shadow, three's distance falloff
@@ -41,6 +42,8 @@ final class KitNode {
     /// A lamp pod's own shape, which its level scales (geometry/lights.js `userData.shape`).
     let shape: SIMD3<Float>?
     let draw: Int?
+    /// The taxi's shell: how many of its vertices are body, before its stock rear wheels (geometry/taxi.js `bodyCount`).
+    let bodyVertices: Int?
     fileprivate(set) var children: [Int] = []
     fileprivate(set) var world = matrix_identity_float4x4
     /// Visible, and so is every node above it.
@@ -52,7 +55,7 @@ final class KitNode {
     fileprivate init(_ i: Int, copying n: KitNode, parent p: Int) {
         index = i; name = n.name; type = n.type; parent = p
         position = n.position; quaternion = n.quaternion; scale = n.scale; visible = n.visible
-        shape = n.shape; draw = n.draw; rest = n.rest; renderOrder = n.renderOrder
+        shape = n.shape; draw = n.draw; bodyVertices = n.bodyVertices; rest = n.rest; renderOrder = n.renderOrder
         dissolve = n.dissolve; opaque = n.opaque; tintsEmissive = n.tintsEmissive
         castShadow = n.castShadow; materialOpacity = n.materialOpacity; bloomScale = n.bloomScale
         materialColor = n.materialColor
@@ -124,6 +127,7 @@ final class KitNode {
         visible = n.visible
         shape = n.shape.map { SIMD3($0[0], $0[1], $0[2]) }
         draw = n.draw
+        bodyVertices = n.bodyCount
         rest = (position, quaternion, scale, visible)
     }
 

@@ -25,6 +25,8 @@ import simd
 enum CrashCue {
     /// `onBump` (L4150-4157): `comboLost`, the bump emptied the combo meter.
     case bump(closing: Double, comboLost: Bool)
+    /// The bump's sound at a gain of its own, and no buzz: the boxing glove's punch and what it throws.
+    case thump(gain: Double)
     /// `onImpact` (L4297): `sfx crash`, Loco's loop off.
     case wreck
     /// `crushBang` (L4216).
@@ -134,6 +136,8 @@ final class CrashWire {
         walk(taxiGroup)
         return out
     }()
+    /// Whoever is in the ejector seat. The web hangs them off the taxi, whose whole tree is on the tape.
+    private lazy var seatedRider = SeatedRiderNode { [unowned self] in self.game.parts?.ejector }
     private var guestTapeNodes: [ObjectIdentifier: [TapeNode]] = [:]
     private var tapeRoots: [TapeNode] {
         var out = taxiTapeNodes
@@ -143,6 +147,7 @@ final class CrashWire {
             }
             out += guestTapeNodes[id] ?? []
         }
+        out.append(seatedRider)
         return out
     }
     /// Every owner that dresses a car in a group of its own: the racer, the garbage truck, the fire

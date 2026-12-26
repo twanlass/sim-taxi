@@ -12,6 +12,10 @@ let DMG_BOOT_HINGE_X = -0.2 - CAR_LEN * 0.25
 let DMG_HOOD_HINGE_X = -0.2 + CAR_LEN * 0.25
 let DMG_HOOD_LEN = CAR_LEN / 2 - DMG_HOOD_HINGE_X - 0.02
 let DMG_BODY_TOP = 1.18 + CHASSIS_LIFT
+/// The taxi's own lids hang on the street body's lines (geometry/streettaxi.js `hingeX`: the foot of
+/// each window), not on the box cars' `DMG_*_HINGE_X`.
+let TAXI_HOOD_HINGE_X = 0.86
+let TAXI_BOOT_HINGE_X = -1.1
 let DMG_BOOT_LEN = CAR_LEN / 2 + DMG_BOOT_HINGE_X - 0.02
 let DMG_LAMP_SIZE = CV3(0.24, 0.46, 0.46)
 /// Where a loose lamp's wire is fixed: the top of its housing, a touch proud of the body.
@@ -44,7 +48,10 @@ final class TaxiDamageRig {
     let group: CrNode
     let bootHinge = CrNode("taxi-boot-hinge"), hole = CrNode("taxi-boot-hole")
     let hoodHinge = CrNode("taxi-hood-hinge"), bay = CrNode("taxi-hood-bay")
+    /// The shut lids, checks and all (the box body's were the checks alone, hence the names).
     let bonnetChequer = CrNode("taxi-bonnet-chequer"), bootChequer = CrNode("taxi-boot-chequer")
+    /// The shut hood with a motor through it, in the plain one's place (the kit's own copy, tools/kit.mjs).
+    let bonnetCut = CrNode("taxi-bonnet-cut")
     let brokenScreen = CrNode("taxi-broken-screen")
     let bumperHingeNode = CrNode("taxi-bumper-hinge")
     private let bar = CrNode("taxi-bumper-bar")
@@ -82,16 +89,42 @@ final class TaxiDamageRig {
     private(set) var flash = 0.0
     /// `setGrime`: a multiply toward `taxiGrime`. Only driven under ?taxidamage=classic.
     private(set) var grime = 0.0
+    /// The garage's parts that change how the car comes apart (geometry/taxi.js `fitted`): a bull bar
+    /// does not come off, and a hood with a motor through it has no lid to spring.
+    private(set) var barFitted = false, engine = false
+    /// A boxing glove is bolted to the hood, and its spring through the ram bar ties it down; the rider
+    /// magnet and the ejector seat are bolted to the trunk's lid, and hold it shut.
+    private var glove = false, trunk = false
+    func hold(glove: Bool, trunk: Bool) { self.glove = glove; self.trunk = trunk }
+    /// How far the sprung hood is open, 0 shut (`damage.onHood`): the glove's plate goes up with it.
+    private(set) var hoodAngle = 0.0
+    /// geometry/taxi.js `setParts`' half of it, right after a buy: the front bumper gives way to the bar,
+    /// and a hood standing open is gone with the motor's arrival.
+    func fit(bar: Bool, engine: Bool) {
+        barFitted = bar
+        self.engine = engine
+        if let front = bumpers.first(where: { $0.end > 0 }) { front.node.visible = !bar }
+        if engine {
+            hoodHinge.setShown(false)
+            bay.setShown(false)
+        }
+        showBonnet()
+    }
+    private func showBonnet() {
+        bonnetChequer.visible = !hoodHinge.visible && !engine
+        bonnetCut.setShown(!hoodHinge.visible && engine)
+    }
 
     /// `pods`: the taxi's six light pods in the web's order (taxi-brake-0/1, taxi-turn-left-0/1,
     /// taxi-turn-right-0/1) with their rest positions (the kit's `rest.position`).
     init(group: CrNode, pods: [(name: String, position: CV3)]) {
         self.group = group
-        bootHinge.position = CV3(DMG_BOOT_HINGE_X, DMG_BODY_TOP, 0)
-        hoodHinge.position = CV3(DMG_HOOD_HINGE_X, DMG_BODY_TOP, 0)
+        bootHinge.position = CV3(TAXI_BOOT_HINGE_X, DMG_BODY_TOP, 0)
+        hoodHinge.position = CV3(TAXI_HOOD_HINGE_X, DMG_BODY_TOP, 0)
         bumperHingeNode.add(bar)
         for n in [bootHinge, hole, hoodHinge, bay, brokenScreen, bumperHingeNode] { n.setShown(false); group.add(n) }
-        group.add(bonnetChequer); group.add(bootChequer)
+        group.add(bonnetChequer); group.add(bootChequer); group.add(bonnetCut)
+        bonnetCut.setShown(false)
         for sx in [1.0, -1.0] {
             for sz in [1.0, -1.0] {
                 let mine = pods.filter { CM.sign($0.position.x) == sx && CM.sign($0.position.z) == sz }
@@ -106,7 +139,7 @@ final class TaxiDamageRig {
     }
     /// Every node this writes, for the kit.
     var nodes: [CrNode] {
-        [bootHinge, hole, hoodHinge, bay, bonnetChequer, bootChequer, brokenScreen, bumperHingeNode]
+        [bootHinge, hole, hoodHinge, bay, bonnetChequer, bonnetCut, bootChequer, brokenScreen, bumperHingeNode]
             + lamps.flatMap { [$0.housing, $0.wire] }
     }
 
@@ -136,7 +169,7 @@ final class TaxiDamageRig {
     }
     /// The boot lid's opening angle in radians, or nil to put it away altogether.
     func setBoot(_ angle: Double?) {
-        let shown = angle != nil
+        let shown = angle != nil && !trunk
         bootHinge.setShown(shown)
         hole.setShown(shown)
         bootChequer.visible = !shown
@@ -144,17 +177,20 @@ final class TaxiDamageRig {
     }
     /// The bonnet's opening angle in radians (free edge up), or nil to put it away.
     func setHood(_ angle: Double?) {
-        let shown = angle != nil
+        let shown = angle != nil && !engine && !(glove && barFitted)
         hoodHinge.setShown(shown)
         bay.setShown(shown)
-        bonnetChequer.visible = !shown
-        if let angle { hoodHinge.setEuler(0, 0, angle) }
+        showBonnet()
+        if shown, let angle { hoodHinge.setEuler(0, 0, angle) }
+        hoodAngle = shown ? angle ?? 0 : 0
     }
     /// Hang a bumper by its corner on `side` at `end`, `lift` radians short of resting on the
     /// road; side 0 puts it away.
-    func setBumper(_ side: Double, _ end: Double = -1, _ lift: Double = 0) {
+    func setBumper(_ side: Double, _ at: Double = -1, _ lift: Double = 0) {
+        // A bull bar does not come off, so a car wearing one drags its back bumper instead.
+        let end = barFitted ? -1 : at
         bumperHingeNode.setShown(side != 0)
-        for b in bumpers { b.node.visible = side == 0 || b.end != end }
+        for b in bumpers { b.node.visible = (side == 0 || b.end != end) && !(b.end > 0 && barFitted) }
         if side == 0 { return }
         let h = bumperHinge(CAR_LEN, CAR_W, side, end, lift)
         bumperHingeNode.position = h.position
@@ -178,10 +214,10 @@ final class TaxiDamageRig {
         hole.setShown(false)
         hoodHinge.setShown(false)
         bay.setShown(false)
-        bonnetChequer.visible = true
+        showBonnet()
         bootChequer.visible = true
         bumperHingeNode.setShown(false)
-        for b in bumpers { b.node.visible = true }
+        for b in bumpers { b.node.visible = !(b.end > 0 && barFitted) }
         for m in mirrors { m.node.visible = true }
         brokenScreen.setShown(false)
     }

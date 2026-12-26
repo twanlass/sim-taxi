@@ -68,6 +68,12 @@ private let PH_PITCH_SPEED = 0.006         // and nose-down with speed, as the r
 private let PH_ATTITUDE_MAX = 0.45
 private let PH_ATTITUDE_EASE = 3.0
 private let PH_TURN_RATE = 1.6             // rad/s
+/// A roof goose's squawk (`stun`): how far it drops, how fast it turns round on itself, how hard it
+/// rocks, and the seconds over which the last of it goes.
+private let PH_REEL_DROP = 3.5
+private let PH_REEL_SPIN = 4.2             // rad/s
+private let PH_REEL_ROLL = 0.5
+private let PH_REEL_EASE = 0.8
 /// The jitter every hovering helicopter has. Two sines a channel: (amplitude, rate, phase).
 private let PH_WOBBLE_ROLL = [(0.05, 1.5, 0.0), (0.025, 2.7, 1.3)]
 private let PH_WOBBLE_PITCH = [(0.03, 1.1, 0.5), (0.016, 2.4, 2.0)]
@@ -151,6 +157,8 @@ final class PoliceHeli {
         var fade = 0.0
         var light = 0.0                 // the searchlight, 0..1
         var aim = XZ(x: 0, z: 0)
+        var stun = 0.0                  // s it is still reeling for (`stun`)
+        var dip = 0.0                   // and how far that has it below its station
         var seen: XZ? = nil             // what it was last given to watch, for the tools
     }
     private(set) var state = State()
@@ -291,6 +299,13 @@ final class PoliceHeli {
     }
 
     private func updateTrack(_ dt: Double, _ target: PoliceHeliTarget) {
+        if state.stun > 0 {
+            // Nobody flying it: it drifts to a stop turning round on itself, and the light goes out.
+            fly(dt, state.vx * 0.2, state.vz * 0.2, state.yaw)
+            state.yaw = phWrapAngle(state.yaw + PH_REEL_SPIN * min(1, state.stun / PH_REEL_EASE) * dt)
+            state.light = max(0, state.light - 9 * dt)
+            return
+        }
         let at = station(target)
         let dx = at.x - state.x
         let dz = at.z - state.z
@@ -341,10 +356,11 @@ final class PoliceHeli {
     }
 
     private func poseHeli() {
-        group.position = SIMD3(state.x, state.y, state.z)
-        group.quaternion = phQuat(state.roll + phWaves(PH_WOBBLE_ROLL, state.t),
+        let reel = min(1, state.stun / PH_REEL_EASE)
+        group.position = SIMD3(state.x, state.y - state.dip, state.z)
+        group.quaternion = phQuat(state.roll + phWaves(PH_WOBBLE_ROLL, state.t) + PH_REEL_ROLL * reel * sin(state.t * 9),
                                   state.yaw + phWaves(PH_WOBBLE_YAW, state.t),
-                                  state.pitch + phWaves(PH_WOBBLE_PITCH, state.t), "YXZ")
+                                  state.pitch + phWaves(PH_WOBBLE_PITCH, state.t) + PH_REEL_ROLL * 0.6 * reel * sin(state.t * 7.3 + 1), "YXZ")
         mainHubRotationY = state.rotor
         tailHubRotationZ = state.rotor * PH_TAIL_RATIO
         // setRotorBlur(1): a blur is a function of rotor speed, and this one never idles.
@@ -432,6 +448,8 @@ final class PoliceHeli {
             state.mode = "track"
         }
         state.t += dt
+        state.stun = max(0, state.stun - dt)
+        state.dip += ((state.stun > 0.4 ? PH_REEL_DROP : 0) - state.dip) * (1 - exp(-dt * 3.5))
         state.rotor += PH_ROTOR_FLIGHT * dt
 
         if state.mode == "track" {
@@ -444,6 +462,9 @@ final class PoliceHeli {
         poseHeli()
         poseLight()
     }
+
+    /// What the roof goose does to it (game/goose.js): `seconds` of reeling, only while it is watching.
+    func stun(_ seconds: Double) { if state.mode == "track" { state.stun = max(state.stun, seconds) } }
 
     /// Up, or on its way in or out.
     func busy() -> Bool { state.mode != "away" }

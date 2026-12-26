@@ -95,7 +95,7 @@ final class FigureNodes {
     func pose(_ st: FarePerson, offset: SIMD3<Double> = .zero, at kerb: SIMD3<Float> = .zero) {
         person.position = f3(st.position + offset)
         person.setEuler(st.rotation.x, st.rotation.y, st.rotation.z)
-        person.setScale(st.scale)
+        person.scale = SIMD3(Float(st.scale), Float(st.scale), Float(st.depth))
         person.visible = st.visible
         chest?.setEuler(st.chest.x, st.chest.y, st.chest.z)
         legL?.setEuler(st.legL.x, st.legL.y, st.legL.z)
