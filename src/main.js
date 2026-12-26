@@ -2414,7 +2414,10 @@ const makePatrol = (cruiser, k) => createPatrol({
   // A ram at speed is a hit like any other, charged through the same path a boosted one is.
   onRammed: (cop) => { collisions.strike(cop); },
   // Said by the cruiser that lost you, from over its own roof — `?copchat=classic` only.
-  onLost: (cop) => { if (copChat && !fares.state.gameOver) radio?.show(LOST_CALL, cop); },
+  onLost: (cop) => {
+    if (copChat && !fares.state.gameOver) radio?.show(LOST_CALL, cop);
+    spotter?.lost(simClock, 1);
+  },
   onHid: (cop) => { if (copChat && !fares.state.gameOver) radio?.show(LOST_CALL, cop); },
 });
 /**
@@ -4595,7 +4598,15 @@ function grabIrisHold() {
 const reelOn = Boolean(tape && snapshot && !irisClassic && !reelClassic);
 const shelf = reelOn ? createShelf(tape) : null;
 if (reelOn) fareSlots = scene.children.filter((o) => /^fareSlot/.test(o.name));
-const spotter = reelOn ? createSpotter({ onMoment: (moment) => shelf.add(moment) }) : null;
+const spotter = reelOn ? createSpotter({
+  onMoment: (moment) => shelf.add(moment), onClaim: (worth) => shelf.claim(worth),
+}) : null;
+/** The cops after the taxi just now, or null: a getaway's fleet, or a patrol giving chase. */
+const copsChasing = () => {
+  const cops = getaway() ? traffic.policeCars.filter((c) => !c.crashed)
+    : patrols.filter((p) => p.state.phase === 'chase').map((p) => p.state.cop).filter(Boolean);
+  return cops.length || getaway() ? cops : null;
+};
 const reelFrame = reelOn ? createReelFrame({
   source: renderer.domElement,
   onOpen: () => { reel.start(); sizeForReel(); reel.rewind(); },
@@ -11757,7 +11768,8 @@ function tick() {
   if (spotter) {
     spotter.update(simClock, traffic.taxi, traffic.cars, runBegun && !fares.state.gameOver
       && !traffic.taxi.staged && !traffic.taxi.crashed && !opening?.visiting() && !lotRunHolds(),
-    freeDrive?.debug.push ? Math.atan2(freeDrive.debug.push.dy, freeDrive.debug.push.dx) : null);
+    freeDrive?.debug.push ? Math.atan2(freeDrive.debug.push.dy, freeDrive.debug.push.dx) : null,
+    copsChasing());
     if (!fares.state.gameOver) shelf.update(simClock);
   }
   tapeImpact = false;

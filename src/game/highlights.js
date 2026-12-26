@@ -79,9 +79,22 @@ const SCRAPE_CLEAN = 0.6;
 const DROP_SLIDE = 0.8;
 // ...and one with this much or less of the shift's clock left is a buzzer beater.
 const BUZZER = 5;
+// A flight that starts within this of the end of a slide is that drift carried into Big Air: the exit
+// kick is what flew it. Longer and the slide would be off the front of the clip.
+const DRIFT_AIR = 0.8;
+// Losing the cops. Nothing much is on screen when it happens (that is what losing them is), so what is
+// shown is the closest shave of the chase it ended: a cop within HUNT_NEAR, scored by how near, how
+// fast and how sideways. A chase that never had one is not a highlight. The tape is far shorter than a
+// chase, so the shave is lifted as it goes by and held until they are lost, or never used.
+const HUNT_NEAR = 7;
+const HUNT_WORTH = 0.3;
+// Being spotted happens beside a cop. It is only a shave once that cop has been after the taxi a while.
+const HUNT_FROM = 1.5;
+const HUNT_SETTLE = 0.6;     // seconds without a better one before a shave is called
+const HUNT_BETTER = 1.15;    // and how much better a later one has to be, each being a copy off the tape
 // Sim seconds kept either side of a move. The run-up is what makes it readable at a glance.
-const LEAD = { air: 0.35, drift: 0.35, near: 0.75, drop: 0.3, smash: 0.8 };
-const TAIL = { air: 0.45, drift: 0.35, near: 0.6, drop: 1.1, smash: 0.75 };
+const LEAD = { air: 0.35, drift: 0.35, near: 0.75, drop: 0.3, smash: 0.8, cops: 1.1 };
+const TAIL = { air: 0.45, drift: 0.35, near: 0.6, drop: 1.1, smash: 0.75, cops: 0.9 };
 /** The longest a clip may be, in sim seconds: inside the tape's ring with time left to lift it. */
 export const CLIP_MAX = 2.6;
 // Under this a move is not worth showing. A flat hop off an arch scores ~0.28.
@@ -91,9 +104,11 @@ const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /**
  * Called once a sim step with the clock the tape is stamped in. `onMoment` gets
- * `{ kind, score, from, to, peak, label, value }` on the frame a move is over.
+ * `{ kind, score, from, to, peak, label, value }` on the frame a move is over. One with `held` set is
+ * a shave from a chase that is not won yet; `onClaim` gets the score, label and value it turned out
+ * to be worth if it is.
  */
-export function createSpotter({ onMoment }) {
+export function createSpotter({ onMoment, onClaim = () => {} }) {
   let last = null;
   let air = null;
   let drift = null;
@@ -104,6 +119,8 @@ export function createSpotter({ onMoment }) {
   let scrape = null;       // a scrape waiting to see whether it was clean
   let slid = null;         // the last slide that ended, for a drop-off just after it
   let paidOut = null;      // the last drop-off that was not in a slide, for a slide just after it
+
+  let hunt = null;         // the police chase going on, and its closest shave so far
 
   function emit(kind, start, end, peak, score, label, value, extra = {}) {
     if (score < WORTH) return;
@@ -118,9 +135,14 @@ export function createSpotter({ onMoment }) {
   }
 
   function endAir(t) {
-    const score = air.top / 10;
+    const d = air.slide;
+    // Always over the drift it came from, which may have been called already: `covers` takes it back.
+    const score = d ? Math.max(air.top / 10 + 0.3, (d.score ?? 0) + 0.02) : air.top / 10;
+    const start = d ? d.start : air.start;
+    const extra = d ? { covers: d.peak } : {};
     // Coming down on a car is the better half of the flight, so that is what it slows down for.
-    if (air.crushed) emit('air', air.start, t + 0.4, air.crushedAt, score + 0.35, "Crushin' It", air.crushed > 1 ? `${air.crushed} cars` : `from ${Math.round(air.top * FEET)} ft`);
+    if (air.crushed) emit('air', start, t + 0.4, air.crushedAt, score + 0.35, "Crushin' It", air.crushed > 1 ? `${air.crushed} cars` : `from ${Math.round(air.top * FEET)} ft`, extra);
+    else if (d) emit('air', start, t, air.peak, score, `Drift to ${air.bridge ? 'Mega' : 'Big'} Air`, `${Math.round(air.top * FEET)} ft`, extra);
     else emit('air', air.start, t, air.peak, score, air.bridge ? 'Mega Air' : 'Big Air', `${Math.round(air.top * FEET)} ft`);
     air = null;
   }
@@ -141,6 +163,25 @@ export function createSpotter({ onMoment }) {
     }
     emit('drift', d.start, d.last, d.peak, d.score, 'Drift',
       `${Math.round(THREE.MathUtils.radToDeg(d.top))}°`);
+  }
+
+  /** One step of a chase: `cops` are the cars in it. */
+  function chased(t, taxi, cops, speed, angle) {
+    hunt ??= { start: t, best: 0, shave: null };
+    let gap = Infinity;
+    for (const cop of cops) {
+      if (Math.abs(cop.x - taxi.x) < 12 && Math.abs(cop.z - taxi.z) < 12) gap = Math.min(gap, contact(taxi, cop).d - 2 * CIRCLE_R);
+    }
+    const q = Math.max(0, 1 - Math.max(0, gap) / HUNT_NEAR) * Math.min(1.2, speed / 20) * (1 + 0.6 * Math.min(1, angle / 0.6));
+    if (t - hunt.start > HUNT_FROM && q > HUNT_WORTH && q > hunt.best * HUNT_BETTER && q > (hunt.shave?.q ?? 0)) hunt.shave = { q, t };
+    if (hunt.shave && t - hunt.shave.t > HUNT_SETTLE) callShave();
+  }
+
+  function callShave() {
+    const { q, t } = hunt.shave;
+    hunt.best = q;
+    hunt.shave = null;
+    emit('cops', t, t, t, 1, '', '', { held: true });
   }
 
   /** How far the stick has swung over the stretch of `trail` from `from` to `to`, radians. */
@@ -188,9 +229,9 @@ export function createSpotter({ onMoment }) {
 
   return {
     /** `live` is false whenever the driving is not the player's: a cut scene, the title, the end. */
-    update(t, taxi, cars, live, stick = null) {
+    update(t, taxi, cars, live, stick = null, cops = null) {
       const dt = last ? t - last.t : 0;
-      if (!live) { last = null; air = null; drift = null; near.clear(); trail = []; scrape = null; slid = null; return; }
+      if (!live) { last = null; air = null; drift = null; near.clear(); trail = []; scrape = null; slid = null; hunt = null; return; }
       if (last && dt <= 1e-6) return;
       const was = last;
       last = { t, x: taxi.x, z: taxi.z };
@@ -209,7 +250,13 @@ export function createSpotter({ onMoment }) {
 
       const height = airborneHeight(taxi);
       if (taxi.hopFrom != null) {
-        air ??= { start: t, top: 0, peak: t, bridge: taxi.hopKind === 'bridge' };
+        if (!air) {
+          const d = drift ?? slid;
+          const carried = taxi.hopBig && d && t - d.last < DRIFT_AIR && d.last - d.start > DRIFT_TIME * 0.6;
+          air = { start: t, top: 0, peak: t, bridge: taxi.hopKind === 'bridge', slide: carried ? d : null };
+          // The slide is the flight's now, and not a drift of its own as well.
+          if (carried) { drift = null; slid = null; }
+        }
         if (height > air.top) { air.top = height; air.peak = t; }
       } else if (air) endAir(t);
 
@@ -224,6 +271,9 @@ export function createSpotter({ onMoment }) {
         drift.sum += angle * dt * Math.min(1.2, speed / 18);
         if (angle > drift.top) { drift.top = angle; drift.peak = t; }
       } else if (drift && t - drift.last > SLIDE_GAP) endDrift(taxi);
+
+      if (cops) chased(t, taxi, cops, speed, angle);
+      else hunt = null;
 
       for (const car of cars) {
         if (car === taxi || car.isTaxi || car.crashed) continue;
@@ -285,13 +335,21 @@ export function createSpotter({ onMoment }) {
       if (sliding) d.dropped = true;
       paidOut = sliding || beat ? null : { t, pay };
     },
+    /** The police have lost the taxi, `score` being what kind of chase it was. */
+    lost(t, score) {
+      if (!hunt) return;
+      if (hunt.shave) callShave();
+      const { best, start } = hunt;
+      hunt = null;
+      if (best) onClaim({ score: score + 0.15 * Math.min(1, best), label: 'Lost the cops', value: `${Math.round(t - start)}s chase` });
+    },
     /** Something driven through on purpose: a roadworks barricade, a robo-taxi with a rider in it. */
     smashed(t, label, v, score) {
       if (last) emit('smash', t, t, t, score, label, `${Math.round(v * MPH_PER_UNIT)} mph`);
     },
     reset() {
       last = null; air = null; drift = null; near = new Map(); bumpedAt = -Infinity;
-      trail = []; lastPass = null; scrape = null; slid = null; paidOut = null;
+      trail = []; lastPass = null; scrape = null; slid = null; paidOut = null; hunt = null;
     },
   };
 }
@@ -331,18 +389,38 @@ export function createShelf(tape) {
   let lifting = null;      // { moment, job }
   let lived = Infinity;    // the last clock the run was still going at
 
-  const add = (moment) => {
-    const rival = [...kept, ...waiting, ...(lifting ? [lifting.moment] : [])]
-      .find((m) => Math.abs(m.peak - moment.peak) < SAME);
-    if (rival) {
-      if (rival.score >= moment.score) return;
-      kept = kept.filter((m) => m !== rival);
-      waiting = waiting.filter((m) => m !== rival);
-      if (lifting?.moment === rival) lifting = null;
-    }
+  let shave = null;        // a chase's closest shave: lifted, on the way, or waiting, and not yet won
+
+  /** Clear the shelf of the same piece of driving. False if what is there already is the better of it. */
+  const beats = (moment) => {
+    const rivals = [...kept, ...waiting, ...(lifting ? [lifting.moment] : [])]
+      .filter((m) => m !== moment && !m.held && (Math.abs(m.peak - moment.peak) < SAME || m.peak === moment.covers));
+    if (rivals.some((m) => m.score >= moment.score)) return false;
+    kept = kept.filter((m) => !rivals.includes(m));
+    waiting = waiting.filter((m) => !rivals.includes(m));
+    if (rivals.includes(lifting?.moment)) lifting = null;
     // Only a move that would make the reel is worth the copy.
-    if (!pickBest([...kept, moment]).includes(moment)) return;
+    return pickBest([...kept, moment]).includes(moment);
+  };
+
+  const add = (moment) => {
+    if (moment.held) {
+      waiting = waiting.filter((m) => m !== shave);
+      shave = moment;
+    } else if (!beats(moment)) return;
     waiting.push(moment);
+  };
+
+  /** The chase the shave is from was won: it is a move like any other now, worth `worth`. */
+  const claim = (worth) => {
+    const moment = shave;
+    shave = null;
+    if (!moment) return;
+    Object.assign(moment, worth, { held: false });
+    if (!beats(moment)) {
+      waiting = waiting.filter((m) => m !== moment);
+      if (lifting?.moment === moment) lifting = null;
+    } else if (moment.clip) kept = pickBest([...kept, moment]);
   };
 
   function update(t, all = false) {
@@ -357,23 +435,29 @@ export function createShelf(tape) {
     lifting = null;
     if (!job.clip) return;
     moment.clip = job.clip;
+    // Held until its chase is won (`claim`), and let go of if a better one has come along since.
+    if (moment.held) return;
     kept = pickBest([...kept, moment]);
   }
 
   return {
     add,
+    claim,
     update,
     /**
      * The run is over: finish whatever is part way. A move whose tail was still being recorded is cut
      * where the run was, or a close call a moment before the wreck ends in the wreck's fireball.
      */
     flush(t) {
+      waiting = waiting.filter((m) => !m.held);
+      if (lifting?.moment.held) lifting = null;
+      shave = null;
       for (const m of waiting) m.to = Math.min(m.to, lived);
       while (lifting || waiting.length) update(t, true);
     },
     clips: () => kept,
     bytes: () => kept.reduce((sum, m) => sum + m.clip.bytes(), 0),
-    reset() { kept = []; waiting = []; lifting = null; lived = Infinity; },
+    reset() { kept = []; waiting = []; lifting = null; shave = null; lived = Infinity; },
   };
 }
 
@@ -390,6 +474,8 @@ const SHOOT = {
   near: { zoom: [7, 5], slow: 0.22, ramp: 0.13, pitches: [22, 33], orbit: 9 },
   drop: { zoom: [7.5, 5.4], slow: 0.45, ramp: 0.3, pitches: [24, 33], orbit: 16 },
   smash: { zoom: [8.5, 6], slow: 0.25, ramp: 0.18, pitches: [20, 33], orbit: 12 },
+  // Wide enough for the cop as well.
+  cops: { zoom: [10, 7.5], slow: 0.35, ramp: 0.25, pitches: [24, 33], orbit: 16 },
 };
 const YAW_STEP = 15;
 // As the replay's: a view square to the streets flattens the city into a plan.

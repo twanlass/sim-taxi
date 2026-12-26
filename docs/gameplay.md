@@ -6102,6 +6102,8 @@ so does `?reel=classic`. Under reduced motion it waits for the tap.
 | Move | Is | Scored by | Caption |
 |---|---|---|---|
 | Crushin' It | a flight that came down on a car | height, +0.35 | how many cars, or the height it came from |
+| Lost the cops | the closest shave of a chase the taxi got away from: a cop within 7 units, 1.5s or more into it (being spotted happens beside one), if there was one. Being lost is an empty road, so the shave is what is shown, lifted off the tape as it goes by and held until they are lost | fixed, 1 to 1.15 off a patrol and 0.25 more off a robbery | how long the chase was |
+| Drift to Big Air | a big flight within 0.8s of the end of a slide. It takes the drift's own clip back | height + 0.3, always over the drift | the apex in feet |
 | Big Air, Mega Air | a flight; a flat hop off an arch is too low | height | the apex in feet |
 | Buzzer beater | a drop-off the shift's quota needed with 5s or less on its clock | fixed, 1.3 | the seconds left |
 | Drift drop-off | a drop-off within 0.8s of a slide, on either side of it (the rider is out as the taxi enters the corner, often before the tail lets go) | a hair over the drift itself, at least 1.05 | the fare |

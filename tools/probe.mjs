@@ -26870,9 +26870,9 @@ for (const viewName of ['side', 'quarter']) {
   // `path(t)` answers { x, z, yaw } for the taxi, `other(t)` the same for one oncoming car.
   // `other` is one car's path or several; `stick` its angle over time; `at` hands the spotter to a
   // callback at a time of the check's choosing.
-  const watch = (seconds, path, other = null, { bumpAt = null, bump, live = () => true, stick = () => null, at = null } = {}) => {
+  const watch = (seconds, path, other = null, { bumpAt = null, bump, live = () => true, stick = () => null, at = null, chase = false } = {}) => {
     const out = [];
-    const spotter = createSpotter({ onMoment: (m) => out.push(m) });
+    const spotter = createSpotter({ onMoment: (m) => out.push(m), onClaim: (w) => out.push({ claim: true, ...w }) });
     const taxi = { x: 0, z: 0, yaw: 0, isTaxi: true, drifts: 0, hopFrom: null };
     const paths = other ? [other].flat() : [];
     const cars = paths.map(() => ({ x: 0, z: 0, yaw: 0 }));
@@ -26881,7 +26881,7 @@ for (const viewName of ['side', 'quarter']) {
       paths.forEach((p, k) => Object.assign(cars[k], p(t)));
       if (bumpAt !== null && Math.abs(t - bumpAt) < DT / 2) spotter.bumped(t, bump);
       if (at && Math.abs(t - at[0]) < DT / 2) at[1](spotter, t);
-      spotter.update(t, taxi, [taxi, ...cars], live(t), stick(t));
+      spotter.update(t, taxi, [taxi, ...cars], live(t), stick(t), chase ? cars : null);
     }
     return out;
   };
@@ -26942,6 +26942,28 @@ for (const viewName of ['side', 'quarter']) {
   const landed = watch(3, fly, null, { at: [1.7, (s, t) => s.crushed(t, 3)] });
   check('highlights: coming down on cars is worth more than the air it came from, and slows down for the landing',
     landed.length === 1 && landed[0].label === "Crushin' It" && landed[0].value === '3 cars' && Math.abs(landed[0].peak - 1.7) < 0.02, say(landed));
+  // A slide let go of at 1.6, then off the bridge `wait` later with the exit kick in hand, or without.
+  const carry = (wait, hopBig) => (t) => ({
+    ...slide(50, 0.6, 1)(t), hopFrom: t > 1.6 + wait && t < 2.5 + wait ? 1 : null, hopKind: 'loco', hopBig,
+  });
+  const apex = [2, (s, t) => s.crushed(t, 1)];
+  const carried = watch(4, carry(0.3, true), null, { at: apex });
+  const flown = (list) => list.find((m) => m.kind === 'air');
+  check('highlights: a drift carried into the air is one move that takes the drift back; a flat hop or a long gap is not',
+    flown(carried).covers === drifted[0].peak && flown(carried).score > drifted[0].score && flown(carried).from <= 1
+    && watch(4, carry(0.3, false), null, { at: apex }).every((m) => m.covers === undefined)
+    && watch(5, carry(1.2, true), null, { at: [3, apex[1]] }).every((m) => m.covers === undefined), say(carried));
+  // A cop 12 back that closes to 3.6 at 2.5s and falls away again, and one that never gets near.
+  const tail = (closest) => (t) => ({ x: 20 * t - closest - 6 * Math.abs(t - 2.5), z: 0, yaw: 0 });
+  const lose = [4, (s, t) => s.lost(t, 1)];
+  const shaken = watch(5, straight, tail(3.6), { chase: true, at: lose });
+  const spotted = watch(5, straight, (t) => ({ x: 20 * t - 3.6 - 6 * t, z: 0, yaw: 0 }), { chase: true, at: lose });
+  const never = watch(5, straight, tail(20), { chase: true, at: lose });
+  const caught = watch(5, straight, tail(3.6), { chase: true });
+  check('highlights: losing the cops is its chase\'s closest shave, and only once they are lost and only if there was one',
+    shaken.at(-1).claim && shaken.at(-1).label === 'Lost the cops' && shaken.at(-1).value === '4s chase'
+    && shaken.at(-2).held && Math.abs(shaken.at(-2).peak - 2.5) < 0.15
+    && never.length === 0 && spotted.length === 0 && caught.length > 0 && caught.every((m) => m.held), JSON.stringify(shaken.at(-1)));
   const long = watch(9, slide(50, 6, 1));
   check('highlights: a clip never outlasts the tape', long.length === 1 && long[0].to - long[0].from <= CLIP_MAX + 1e-9);
 
@@ -26957,6 +26979,22 @@ for (const viewName of ['side', 'quarter']) {
   shelf.flush(9);
   check('highlights: a move cut short by the wreck ends where the run did, not in the fireball',
     lifts.length === 1 && lifts[0][1] === 5.3 && shelf.clips().length === 1, JSON.stringify(lifts));
+  const chaseShelf = () => {
+    const s = createShelf({ lift: () => ({ step: () => true, clip: {} }) });
+    s.add(moment('near', 0.9, 5));
+    s.update(6.1);
+    s.add({ ...moment('cops', 1, 5.5), held: true });
+    s.update(6.6);
+    return s;
+  };
+  const held = chaseShelf();
+  const before = held.clips().map((m) => m.kind).join();
+  held.claim({ score: 1.1, label: 'Lost the cops' });
+  const ended = chaseShelf();
+  ended.flush(9);
+  check('highlights: a chase\'s shave is kept off the reel until they are lost, then beats the lesser move it overlaps',
+    before === 'near' && held.clips().map((m) => m.label ?? m.kind).join() === 'Lost the cops'
+    && ended.clips().map((m) => m.kind).join() === 'near', `${before} / ${held.clips().map((m) => m.kind)}`);
   const cuts = planCuts([moment('air', 1.1, 5)]);
   check('highlights: one clip still makes a montage, inside its own recording, and none makes nothing',
     cuts.length === 3 && planCuts([]).length === 0
