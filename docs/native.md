@@ -2929,6 +2929,37 @@ On the TV, 2026-12-26, taxi driving, 35 s a run (share of frames up for 1, 2 and
 Rain and storms draw about 28 fps, so they miss 30 and stay uneven. `-passtime` downtown: main 30-32 ms
 in sun and 37-38 in a storm, the puddles' mirror 6 on top, shadow 4.1 in both.
 
+**What this TV no longer sends** (`lite` only, no pixel changed: 14 stills of rain, storm, sun and
+snow, taxi parked and sliding, in three cities, before and after with `tools/macstill`):
+
+- triangles turned away from the pass's eye, and in the puddles' mirror those under its clip plane
+  (`faced`). The play camera and the sun never turn, so each tile's index list is made once, one a
+  frame, over the first seconds. A replay's camera, a moving node and a swaying tree get the whole tile;
+- instances off the screen (`bodies`): a pool is the whole city's cars, and the shadow and the mirror
+  drew it all too. Drawn as ranges from `baseInstance`, so the buffers are untouched;
+- tyre marks that have faded out, and marks at all in the mirror where they face only up;
+- rain nobody can see (`WeatherLayers.falling`): streaks off the screen or past the cell's edge, and
+  splashes between two landings, which are 84% of them.
+
+| triangles, downtown in the rain (seed 296, step 3000) | before | after |
+|---|---|---|
+| mirror | 89,517 | 29,921 |
+| main, the city | 118,895 | 58,643 |
+| main, streaks and splashes | 25,518 | 3,602 |
+| shadow | 68,131 | 32,669 |
+
+Their time on the TV is not measured yet: `tools/tvfps.py <dir> short` does it. `-faces 0` and
+`-fewrain 0` turn the first three and the last off. `-tricount 1` prints the counts, by pass and draw,
+with a still.
+
+`-mirrorevery 2` draws the mirror every second frame. **Off, and not worth turning on:** while the
+taxi drives, the camera moves up to 25 pixels a frame (at 1440 wide), so on every other frame each
+reflection stands that far off its building and then jumps back, 15 times a second.
+
+**The governor waits four seconds** into a run on this TV (`SETTLE_LITE`). It judged the first two,
+while textures and pipelines were still arriving, stepped down to 1260x709 and stayed there for the
+30 s a step up takes.
+
 `-passtime 1` prints GPU time per pass. It waits on each frame, which lets the GPU clock drop, so it
 reads high: use it to compare passes, and a run without it for the frame rate. `-cull 0` and `-hsr 0`
 turn off the tiles and the discard split. `-crash` with `-fixedstep 1` ends in the busiest view.

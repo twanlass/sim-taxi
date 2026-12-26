@@ -267,6 +267,10 @@ final class GameView: UIView {
     }
     /// The 2017 Apple TV 4K (`Renderer.isLite`): a lower resolution, and a governor that aims at 30 fps.
     private var slowTV = false
+    /// When the run on screen began, on the link's clock (0: none), and how long after it `slowTV`'s
+    /// governor starts to count.
+    private var runSince: CFTimeInterval = 0
+    private static let SETTLE_LITE: CFTimeInterval = 4
 
     /// main.js L706-731: the governor over the drawable's scale, the phone's thermal state into it,
     /// and the Quality row's resolution and frame rate live from Settings.
@@ -495,7 +499,11 @@ final class GameView: UIView {
         // means the next `nextDrawable()` is the new size.
         if let governor, let link, !SplashDirector.shared.covering {
             let m = GameUI.shared.model
-            governor.frame(link.timestamp * 1000, !m.paused && !m.gameOver)
+            // The slow TV's first seconds of a run are pipelines and textures arriving, not load: judged,
+            // they stepped it down for the half minute a step up takes (docs/native.md, "Quality").
+            if game == nil || m.gameOver { runSince = 0 } else if runSince == 0 { runSince = link.timestamp }
+            let settling = slowTV && link.timestamp - runSince < Self.SETTLE_LITE
+            governor.frame(link.timestamp * 1000, !m.paused && !m.gameOver && !settling)
         }
         let t0 = CACurrentMediaTime()
         var t1 = t0, t2 = t0, t3 = t0

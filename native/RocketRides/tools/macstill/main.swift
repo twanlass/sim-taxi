@@ -156,6 +156,7 @@ func soak(_ i: Int) {
     RunLoop.main.run(until: Date())
     if i % 600 == 0 { print("[soak] step \(i) run \(runs) taxi \(Int(t.x)), \(Int(t.z)) v \(Int(t.v)) over \(game.fares?.state.gameOver ?? false)") }
 }
+let stillBefore = UserDefaults.standard.integer(forKey: "before")
 for i in 0..<stepCount {
     if i == flyoverStep { game.fx?.flyover.launch() }
     if let wait = raceYes, let story = game.story, let race = story.race {
@@ -178,6 +179,11 @@ for i in 0..<stepCount {
     }
     if viaFrame { game.frame(Game.step) } else { game.tick(Game.step) }
     if soakEvery > 0 { soak(i) }
+    // -before <n>: a still of the frame n steps earlier first (<still>.before.png). With
+    // `-mirrorevery 2` the last still then wears that frame's mirror, as every second frame would.
+    if stillBefore > 0, i == stepCount - 1 - stillBefore, let path = settings.still {
+        game.pose(); feed(); renderer.writeStill(to: path + ".before.png")
+    }
     if replayAt.count == 2, let p = game.crash?.replay.progress(), p.shot == Int(replayAt[0]), p.u >= replayAt[1] {
         print("[macstill] replay: cut \(p.shot) at u \(p.u)")
         break
