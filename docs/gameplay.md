@@ -2127,6 +2127,38 @@ adjust smaller values more easily"): a row may carry a `curve` exponent, and the
 and Smoothing 3, the dead zones 1.6, so the values a tuned car actually sits at (3.6u, 4.5u,
 0.01s) land mid-track rather than in the first few pixels.
 
+### The touch stick
+
+Tyler, 2026-12-26: "It felt more dialed when testing on Mac with the ps4 controller vs iPhone." The
+driving is the same code with the same numbers for both; what differs is what reaches it. The stick
+only gives a heading, with no smoothing after it, so every slip of the thumb is the car's to follow.
+
+| | Old stick | Now | PS4 pad |
+|---|---|---|---|
+| Centre | The drawn one, wherever the thumb lands | Where the thumb lands | Under the thumb |
+| Throw | 34px | 48px | The stick's |
+| Heading a 3px slip costs at the rim | 5.0° | 3.6° | |
+| Does nothing for the first | 12px (35%) | 8px (17%) | 22% |
+
+The well and the knob are drawn where the centre is and go home on release, and the press area reaches
+48px round the well instead of 24, since there is nothing to aim at. A press area covering the whole
+lower left of the screen was built and driven the same day, and taken out (Tyler: "Bigger touch area
+doesn't feel great").
+
+**Where it rests** is as far from the left edge as from the bottom (`--stick-edge`; Tyler, the same day:
+"make center of the joy the same distance from the bottom and left"), at the height he circled on a
+screenshot of the phone: 40px up from the pedals' line (`--stick-up`), so 113 to the centre both ways on
+an 874 x 402 phone, from 120 in and 73 up. The well clears the Dynamic Island there. The pedals did not move.
+
+**The Stick row** on the Settings page (five taps on the heading, live from the pause screen) picks
+between three: Float, the default (Tyler, after driving all three on the phone: "I think float feels
+best"); Follow, whose centre trails the thumb past the rim (`followCentre` in game/joystick.js), so a
+thumb 90px out is 57px from the opposite push rather than Float's 98; and Old. `?stick=` does the same for a load. The Drive panel's touch **Throw** and **Dead zone** sliders tune the first two.
+
+**What it costs**: a press on the drawn stick's edge used to steer at once, and now says nothing until
+the thumb has moved 8px. A longer throw is also a longer reach from the rim to the opposite push for a
+thumb that stays exactly on it: 56px against 46.
+
 ### A game controller
 
 A PS4 DualShock 4, or any pad the browser reports with the standard mapping, plays the whole game
