@@ -23,6 +23,7 @@
  *
  * `--diff` compares strings and booleans exactly and numbers to 2e-6: the bent tubes are single precision.
  */
+import './classicpeople.mjs';
 import { NATIVE_CITY } from './nativecity.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 import * as THREE from 'three';

@@ -12,7 +12,7 @@ import { spawnSync } from 'node:child_process';
 // Boot the browser-only modules in node before anything else. They construct fine outside a
 // browser, and a scope slip in scene.js shipped undetected because nothing headless imported it.
 const BOOT = ['../src/game/scene.js', '../src/game/splitshadow.js', '../src/game/debugpanel.js', '../src/game/overdraw.js', '../src/game/matedit.js', '../src/game/tunesave.js', '../src/city/proclevers.js', '../src/geometry/taxi.js', '../src/game/daycard.js', '../src/game/shiftdone.js', '../src/game/shiftstart.js', '../src/game/days.js',
-  '../src/game/faremarker.js', '../src/geometry/person.js', '../src/game/routeline.js',
+  '../src/game/faremarker.js', '../src/geometry/person.js', '../src/geometry/people.js', '../src/geometry/blockperson.js', '../src/geometry/blockmoves.js', '../src/game/neighbors.js', '../src/game/routeline.js',
   '../src/game/pathdrag.js', '../src/game/steer.js', '../src/game/joystick.js', '../src/game/steerline.js', '../src/game/freedrive.js', '../src/game/drivetune.js', '../src/game/drivedebug.js', '../src/game/wallviz.js', '../src/game/gamepad.js', '../src/game/keysteer.js', '../src/util/orientation.js', '../src/game/steertip.js', '../src/game/sfx.js', '../src/game/audiopanel.js', '../src/game/soundrings.js',
   '../src/game/soundpins.js', '../src/game/phoneframe.js', '../src/game/quicktips.js', '../src/game/quicktips.js',
   '../src/game/dust.js', '../src/game/spray.js', '../src/game/blast.js', '../src/game/flyover.js', '../src/game/birds.js', '../src/game/ducks.js',
@@ -101,6 +101,9 @@ const TOOLS = [
   // The park's people get out of the taxi's way (game/scatter.js): driven through at every speed,
   // heading, drift and Big Air, nobody is ever drawn under it, and they all go back to play.
   { name: 'scatter', args: ['tools/scatter.mjs'],     pick: /(\d+\/\d+) checks passed/ },
+  // The people who are only passing (game/neighbors.js): out of the road, out of the walls, hands
+  // down, and never under the taxi.
+  { name: 'neighbors', args: ['tools/neighbors.mjs'], pick: /(\d+\/\d+) checks passed/ },
   // The skate park ridden (`skateHeight`): in, through and out from every side, never stranded.
   { name: 'skate',   args: ['tools/skatesweep.mjs', '--check'], pick: /(\d+\/\d+) checks passed/ },
   { name: 'bends',   args: ['tools/bendsweep.mjs', '--check'], pick: /(\d+\/\d+) checks passed/ },

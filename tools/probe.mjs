@@ -199,6 +199,7 @@ import {
 import { edgeFadeFor, edgeSizeFor, spreadAlongBand } from '../src/game/farepointers.js';
 import { BACKGROUND_SCALE, CRYSTAL_TOP, createFareMarker, sliceKnockScale } from '../src/game/faremarker.js';
 import { QUESTION_GEO } from '../src/geometry/questionmark.js';
+import { ROBBER } from '../src/geometry/people.js';
 import { createPerson, HIGHLIGHT_EMISSIVE as RIDER_HIGHLIGHT, PERSON_HIP } from '../src/geometry/person.js';
 import { SEAT } from '../src/geometry/ejectorseat.js';
 import { POP_SCALE_DIAMOND, POP_SCALE_RIDER, POP_TIME } from '../src/game/selectpop.js';
@@ -2564,7 +2565,7 @@ if (GAS_MODE !== 'classic') {
       let wasPhase = null;
       let plantAt = null;
       let pushFrom = 0;
-      const shin = rd.person.meshes[5];
+      const shin = rd.person.joints.shinL;
       for (let step = 0; step < 300 * 60; step++) {
         crew.update(1 / 60);
         crew.group.updateMatrixWorld(true);
@@ -2618,8 +2619,8 @@ if (GAS_MODE !== 'classic') {
       const n = 60 * 60;
       for (let i = 0; i < n; i++) {
         crew.update(1 / 60);
-        knee += p.meshes[5].rotation.x / n;
-        waist += p.meshes[0].parent.rotation.x / n;
+        knee += p.joints.shinL.rotation.x / n;
+        waist += p.joints.chest.rotation.x / n;
       }
       return { knee, waist };
     };
@@ -9507,10 +9508,15 @@ function rideToPickup() {
   // hidden on every figure, geometry/person.js) stands a bobble well over an ordinary head.
   figure.group.updateMatrixWorld(true);
   const headBox = new THREE.Box3();
+  // Vertex by vertex and through the bones: the figure is one skinned mesh, whose own geometry is
+  // authored joint by joint about the origin.
+  const at = new THREE.Vector3();
   figure.group.traverseVisible((m) => {
     if (!m.isMesh) return;
-    m.geometry.computeBoundingBox();
-    headBox.union(m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld));
+    m.skeleton?.update();
+    for (let i = 0; i < m.geometry.attributes.position.count; i++) {
+      headBox.expandByPoint(m.getVertexPosition(i, at).applyMatrix4(m.matrixWorld));
+    }
   });
   const head = headBox.max.y;
   const tip = CURSE_LIFT * SCREEN_PER_WORLD_Y - TAIL_DROP;
@@ -20622,19 +20628,11 @@ let chopperOrder; // likewise
     {
       const kitted = runEvent();
       const robber = kitted.boarded[0];
-      // Walked rather than read off `group.children`, because two of the four pieces are not
-      // there: the sack hangs off the left *arm*, so that it swings with it. A helper that only
-      // looked one level down would score the kit as two pieces and pass while the bag stayed on
-      // the next rider's hand.
-      // Only the robber's own pieces are counted: every figure also carries Santa's kit, hidden
-      // (geometry/person.js), which has nothing to do with this event.
-      const hidden = (slot) => {
-        let n = 0;
-        slot.passenger.standing.group.traverse((m) => { if (m.userData.kit === 'robber' && m.visible === false) n += 1; });
-        return n;
-      };
+      // Who the figure is, rather than which pieces it has on: a robber is a look of their own
+      // (geometry/people.js), so the mask, the stripes and the sack come and go together.
+      const masked = (slot) => slot.passenger.standing.look === ROBBER;
       check('the robber comes out of the bank in a mask',
-        robber && hidden(robber.slot) === 0, 'every piece of the kit is visible');
+        Boolean(robber) && masked(robber.slot));
 
       // Hand the slot on to an ordinary rider and the kit has to go with the robber. `spawnFare`
       // is the one place a slot changes hands, and the one place `rest()` cannot help — it
@@ -20647,8 +20645,7 @@ let chopperOrder; // likewise
       }
       const reused = kitted.fares.state.fares.find((x) => x.slot === slot);
       check('...and the next rider on that slot is not wearing it',
-        Boolean(reused) && hidden(slot) === 5,
-        reused ? `${hidden(slot)} of 5 pieces hidden` : 'slot never came back round');
+        Boolean(reused) && !masked(slot), reused ? '' : 'slot never came back round');
     }
 
     // --- They come after you ---------------------------------------------------
@@ -26514,14 +26511,23 @@ for (const viewName of ['side', 'quarter']) {
     debug.staticShadow.camera.layers.mask === (1 << STATIC_SHADOW_LAYER));
   check('split shadow: the static map is not redrawn every frame', debug.staticShadow.autoUpdate === false);
   {
-    // Jointed figures: one proxy draw in the movers' pass, the pieces everywhere else.
+    // A figure in pieces (`?people=classic`'s nine): one proxy draw in the movers' pass, the pieces
+    // everywhere else. Nine boxes stand in for it; the default figure is one mesh and needs no proxy.
+    const { addShadowProxy, SHADOW_PROXY_LAYER, beginProxyPass, endProxyPass } = await import('../src/game/shadowproxy.js');
     const { createPerson } = await import('../src/geometry/person.js');
-    const { SHADOW_PROXY_LAYER, beginProxyPass, endProxyPass } = await import('../src/game/shadowproxy.js');
-    const fig = createPerson({ pickable: null });
-    let proxy = null;
-    fig.group.traverse((o) => { if (o.isSkinnedMesh && o.name === 'person-shadow') proxy = o; });
+    const drawn = [];
+    createPerson({ pickable: null }).group.traverseVisible((o) => { if (o.isMesh) drawn.push(o); });
+    check('a person is one draw', drawn.length === 1, `${drawn.length}`);
+    const fig = { group: new THREE.Group() };
+    fig.meshes = Array.from({ length: 9 }, () => {
+      const piece = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial());
+      piece.castShadow = true;
+      fig.group.add(piece);
+      return piece;
+    });
+    const proxy = addShadowProxy(fig.meshes, fig.group, 'person-shadow');
     const torso = fig.meshes[0];
-    check('shadow proxy: a person carries one, on a layer only the movers\' map draws',
+    check('shadow proxy: a figure in pieces carries one, on a layer only the movers\' map draws',
       proxy && proxy.layers.mask === (1 << SHADOW_PROXY_LAYER) && !proxy.castShadow);
     check('shadow proxy: it holds the same nine pieces', proxy?.skeleton.bones.length === 9 && proxy.skeleton.bones[0] === torso);
     sc.add(fig.group);

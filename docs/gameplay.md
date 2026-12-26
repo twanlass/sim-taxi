@@ -3648,29 +3648,19 @@ for the chase, so the choice is "boost clear", not "hope".
 
 ### The robber
 
-`geometry/person.js`. A mask right across the eyes, a cap over the hair, a dark jacket pulled over
-the torso, the sleeves tinted to match, and a pale sack swinging off the left hand.
+A mask right across the eyes, a cap, a striped top and a pale sack in the left hand (`ROBBER` in
+`geometry/people.js`).
 
 **It is the figure that has to say this is not an ordinary fare** — that and
 [the radio call](#dispatch-breaks-in), and nothing else. The building and the police cars are already saying it.
 
-It is **additive and switchable**, not a second person, and the reason is the pool. There is one
-figure per fare slot, built once and handed to every fare that occupies it, so a robber cannot be a
-differently-coloured `createPerson`. Nor can the base figure simply be repainted: its torso, head
-and hair are merged into one mesh with the colours baked into the vertices, so tinting the jacket
-tints the face with it. Five boxes that start hidden sidestep both — and the two that *are* a
-repaint (the sleeves) are separate meshes in one flat colour each, where `material.color` multiplies
-cleanly with nothing else on that mesh to spoil.
+It is a look the slot's figure wears (`setRobber`), not a second person: there is one figure per fare
+slot, built once and handed to every fare that occupies it. The sack is pale because against dark
+clothes a dark bag is invisible, and it is the one part that says *why*.
 
-The jacket was added after looking at the first build. A mask and a cap on a figure still wearing
-the board's pale shirt read as **a man in a hat**: at 24px the torso is the largest thing on the
-figure, and it was still saying "ordinary fare" louder than the head was saying anything. The sack
-is the opposite problem and the reason it is pale — against a black mask, a black cap and a black
-jacket, a dark bag is invisible, and it is the one part of the kit that says *why*.
-
-The kit is deliberately **not** cleared by `rest()`, unlike every other piece of pooled state on the
+The look is deliberately **not** cleared by `rest()`, unlike every other piece of pooled state on the
 rig. `rest()` runs mid-fare — a robber is rested on the frame they appear, and again when they get
-out at the far end — and a kit that came off there would take the mask off halfway through the
+out at the far end — and one that came off there would take the mask off halfway through the
 event. What owns it is the spawn: `spawnRobber` puts it on, and `spawnFare` takes it off, which is
 the one place a slot changes hands.
 

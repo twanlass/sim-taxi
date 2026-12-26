@@ -1,14 +1,31 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { bakeColor, propMaterial } from '../util/geo.js';
+import { BODY_EULER_ORDER, bakeColor, propMaterial } from '../util/geo.js';
 import { PALETTE } from '../palette.js';
 import { stampGhostMask } from './ghostoutline.js';
 import { alsoWarmAs } from '../util/warmvariants.js';
 import { SCALE2_CLASSIC } from '../city/grid.js';
 import { LUGGAGE_KINDS, HAND_HELD, luggageGeometry } from './luggage.js';
 import { addShadowProxy } from '../game/shadowproxy.js';
+import { createBlockBody } from './blockperson.js';
+import { ANKLE, ROBBER, SANTA, standardLook } from './people.js';
+import * as moves from './blockmoves.js';
 
 let warmedFade = false;
+
+/**
+ * `?people=classic` for the figure this file used to be all of: nine plain boxes in one shape. By
+ * default a person is a **block person** (geometry/people.js, geometry/blockperson.js): the same
+ * boxes with hands, shoes, eyes that blink, a body type, and shoulders that turn against their hips.
+ *
+ * Both live behind `createPerson`. The joints below are meshes in the old figure and bones in the
+ * new, under the same names, so every pose that writes limb angles works on either; the moves a
+ * rider makes all day (hailing, running, standing, walking) have a new version that only the new
+ * figure has the joints for.
+ */
+export const PEOPLE_CLASSIC = (typeof location !== 'undefined'
+  ? new URLSearchParams(location.search).get('people')
+  : globalThis.process?.env?.PEOPLE) === 'classic';
 
 // A blocky figure: a rider hailing a cab and running to it, and — same rig, different colours —
 // a road worker standing in a closed street until the taxi comes at them.
@@ -232,120 +249,24 @@ export function shotPose(k) {
   return { rx, rz: -0.42, elbow, lift: lift * PERSON_SCALE };
 }
 
+// Scratch for `plantFoot`.
+const ik = new THREE.Vector3();
+const ikM = new THREE.Matrix4();
+
 /**
- * @param body  torso and arm colour
- * @param legs  trouser colour
- * @param hair  the slab on top of the head
- * @param hat   if given, a hard hat in this colour on top of the hair — brim and crown
- * @param hairdo  `'long'` (hair down the back to the shoulders) or `'ponytail'`, on top of the slab;
- *                null for the short crop everyone else has. The rink's girls (game/rink.js).
- * @param skirt   a short skirt over the hips in the body's colour — a skating dress, with the torso.
- * @param earmuffs  if given, earmuffs in this colour: a band over the crown and a pad on each ear.
- * @param pickable  the `userData.pickable` kind, or null for a figure that is scenery. The picker
- *                  works off an explicit target list (`fares.pickables()`), so a road worker is
- *                  unreachable either way — but a figure tagged as a passenger it can never be is
- *                  a trap laid for whoever next raycasts the scene rather than a list.
+ * Every pose that writes limb angles, over whatever joints it is given: the old figure's meshes or
+ * the new one's bones. `F.runCycle` replaces the run, which all of the running moves share.
+ *
+ * `tip` scales the lean each running pose puts on the whole figure. It was meant to be forward and
+ * never was: a negative turn about X tips the head back, and on the default Euler order it tips
+ * sideways as well for anyone not running due south. The old figure keeps it (1); the new one folds
+ * at the waist instead (0), and leans into a hop the right way round (`hopTip`).
  */
-export function createPerson({
-  body = PALETTE.passenger, legs = LEGS, hair = HAIR, hat = null, pickable = 'passenger',
-  hairdo = null, skirt = false, earmuffs = null,
-} = {}) {
-  const group = new THREE.Group();
-
-  // Torso + head + hair: merged, since none of them articulate.
-  const bodyParts = [];
-  const box = (w, h, d, x, y, z, col) => {
-    const geo = new THREE.BoxGeometry(w, h, d);
-    geo.translate(x, y, z);
-    bodyParts.push(bakeColor(geo, new THREE.Color(col)));
-  };
-  box(1.0, 1.3, 0.6, 0, 1.8, 0, body);          // torso
-  box(0.62, 0.62, 0.62, 0, 2.75, 0, SKIN);      // head
-  box(0.68, HAIR_H, 0.68, 0, HAIR_Y, 0, hair);  // hair
-  if (hat) {
-    // Brim first, then crown. Both wider than the head so the hat reads as *worn* rather than as
-    // a second head — at play zoom the silhouette is the only thing carrying it.
-    box(0.86, 0.09, 0.86, 0, 3.29, 0, hat);
-    box(0.56, 0.3, 0.56, 0, 3.48, 0, hat);
-  }
-  // The rink's girls. Every part is proud of whatever it lies against or buried in it, never level
-  // with it: two faces on one plane is a tie. The head is 0.62 a side about (0, 2.75, 0), the hair
-  // slab 0.68 x 0.2 at HAIR_Y, the torso 1.0 x 1.3 x 0.6 about y 1.8, and the face is +z.
-  if (hairdo === 'long') {
-    // Down the back of the head to the shoulders: a panel a shade narrower than the slab, so its
-    // sides are not the slab's sides, standing 0.07 off the back of the head.
-    box(0.64, 0.86, 0.16, 0, 2.8, -0.31, hair);
-  } else if (hairdo === 'ponytail') {
-    // Gathered high at the back and hanging: a knot, then the tail.
-    box(0.26, 0.22, 0.2, 0, 3.08, -0.4, hair);
-    box(0.2, 0.5, 0.16, 0, 2.78, -0.46, hair);
-  }
-  if (skirt) {
-    // Wider and deeper than the torso, its top buried in it, so it flares over the hips. It rides
-    // on `chest` with the torso, which pivots at the hip, so it folds forward with a skater's lean.
-    box(1.14, 0.36, 0.74, 0, 1.12, 0, body);
-  }
-  if (earmuffs) {
-    // A band over the crown 0.01 clear of the slab's top, down each side 0.01 clear of the slab's
-    // sides, to a pad over each ear whose inner face is buried in the head.
-    const top = HAIR_Y + HAIR_H / 2;
-    box(0.78, 0.07, 0.12, 0, top + 0.045, 0.02, earmuffs);
-    for (const side of [-1, 1]) {
-      box(0.06, 0.36, 0.12, side * 0.38, top - 0.14, 0.02, earmuffs);
-      box(0.17, 0.3, 0.3, side * 0.385, 2.8, 0.02, earmuffs);
-    }
-  }
-
-  const merged = mergeGeometries(bodyParts, false);
-  bodyParts.forEach((p) => p.dispose());
-  const torso = new THREE.Mesh(merged, propMaterial());
-  torso.castShadow = true;
-  if (pickable) torso.userData.pickable = pickable;
-  // Everything above the hips hangs off `chest`, pivoted at hip height, so a pose can fold the body
-  // at the waist instead of tipping the whole figure about its feet. Identity for every pose but
-  // `ride` — the skater was the one figure that read as stiff for want of it, a crouch with the
-  // back held bolt upright — and `rest()` puts it back, so nothing else ever sees it move.
-  const rig = new THREE.Group();
-  rig.scale.setScalar(PERSON_SCALE);
-  group.add(rig);
-  const chest = new THREE.Group();
-  chest.position.y = HIP_Y;
-  rig.add(chest);
-  torso.position.y = -HIP_Y;
-  chest.add(torso);
-  // Names for the native port, which poses these nodes by name out of the kit (docs/native.md).
-  group.name = 'person';
-  rig.name = 'rig';
-  chest.name = 'chest';
-  torso.name = 'torso';
-
-  // Each limb hangs *below* its own origin, so the mesh pivots at the top (hip or shoulder) when
-  // rotated. Same trick the old right arm used for its hail-a-cab swing; the other three now share
-  // it so a running cycle can move them. The lower half of each is parented to the upper at the
-  // joint, the same way, so it pivots at the knee or elbow and rides along with the swing.
-  //
-  // Bend signs, since every pose below writes them: a knee bends with **positive** `rotation.x`
-  // (foot back), an elbow with **negative** (hand forward), both in the limb's own frame.
-  const limb = (w, h, d, hexCol, x, y, parent, lap = 0) => {
-    const geo = new THREE.BoxGeometry(w, h + lap, d);
-    geo.translate(0, (lap - h) / 2, 0);
-    const mesh = new THREE.Mesh(bakeColor(geo, new THREE.Color(hexCol)), propMaterial());
-    mesh.castShadow = true;
-    if (pickable) mesh.userData.pickable = pickable;
-    mesh.position.set(x, y, 0);
-    parent.add(mesh);
-    return mesh;
-  };
-
-  const legL = limb(0.34, THIGH_LEN, 0.34, legs, -0.26, HIP_Y, rig);
-  const legR = limb(0.34, THIGH_LEN, 0.34, legs, 0.26, HIP_Y, rig);
-  const armL = limb(0.26, UPPER_ARM_LEN, 0.26, body, -0.72, SHOULDER_Y - HIP_Y, chest);
-  const armR = limb(0.26, UPPER_ARM_LEN, 0.26, body, 0.72, SHOULDER_Y - HIP_Y, chest);
-  const shinL = limb(0.31, SHIN_LEN, 0.31, legs, 0, -THIGH_LEN, legL, JOINT_LAP);
-  const shinR = limb(0.31, SHIN_LEN, 0.31, legs, 0, -THIGH_LEN, legR, JOINT_LAP);
-  const foreL = limb(0.235, FOREARM_LEN, 0.235, body, 0, -UPPER_ARM_LEN, armL, JOINT_LAP);
-  const foreR = limb(0.235, FOREARM_LEN, 0.235, body, 0, -UPPER_ARM_LEN, armR, JOINT_LAP);
-  for (const [name, mesh] of Object.entries({ legL, legR, armL, armR, shinL, shinR, foreL, foreR })) mesh.name = name;
+function createPoses(F) {
+  const {
+    group, rig, chest, legL, legR, shinL, shinR, armL, armR, foreL, foreR, setOpacity,
+    tip = 1, hopTip = 1,
+  } = F;
 
   /** Knee and elbow bends in one call, so no pose can forget to set one and inherit the last. */
   function bend(kneeL, kneeR, elbowL, elbowR) {
@@ -364,123 +285,6 @@ export function createPerson({
     return Math.acos(Math.max(-1, Math.min(1, 1 - drop / LEG_LEN)));
   }
 
-  // --- The robber's kit, built hidden --------------------------------------
-  //
-  // Built for every figure rather than only the ones that will wear it, and that is the cheaper
-  // answer rather than the lazy one: three boxes is 36 triangles against a figure that is already
-  // several hundred, and building them on demand would mean allocating geometry on the frame a
-  // robbery fires. `visible = false` costs nothing — three skips a hidden mesh before it reaches
-  // the render list.
-  //
-  // The mask and the cap hang off `chest` (see above) rather than off the torso mesh, since neither the head
-  // nor the hair articulates and `group` is what the animations yaw and lean. The sack hangs off
-  // the left forearm, whose origin is its own elbow — so `-FOREARM_LEN` is the hand.
-  const kit = (w, h, d, x, y, z, col, parent) => {
-    const geo = new THREE.BoxGeometry(w, h, d);
-    geo.translate(x, y, z);
-    const mesh = new THREE.Mesh(bakeColor(geo, new THREE.Color(col)), propMaterial());
-    mesh.castShadow = true;
-    // Deliberately *not* tagged `pickable`. The mask is the widest thing on the head and a raycast
-    // that found it instead of the torso would report a hit on a mesh no fare owns.
-    mesh.visible = false;
-    parent.add(mesh);
-    return mesh;
-  };
-  const mask = kit(MASK_W, MASK_H, MASK_W, 0, MASK_Y - HIP_Y, 0, MASK, chest);
-  const cap = kit(0.72, 0.26, 0.72, 0, HAIR_Y + 0.05 - HIP_Y, 0, CAP, chest);
-  // Over the torso, which is 1.0 x 1.3 x 0.6 at y 1.8. Proud on all three axes so no face of it is
-  // ever coplanar with the one underneath — two surfaces on one plane is the tie this project has
-  // been bitten by before, and a jacket that z-fought with the shirt it covers would flicker on
-  // exactly the figure the player is being asked to look at.
-  const jacket = kit(1.07, 1.37, 0.67, 0, 1.8 - HIP_Y, 0, JACKET, chest);
-  // A swag sack: a fat cube at the end of the arm with a pinched neck above it, so the silhouette
-  // is a bag being carried rather than a brick being held. Pale, because it is the one part of the
-  // kit that is *not* dark — against a black mask, a black cap and a black jacket, a dark bag is
-  // invisible and the figure has nothing saying what it just did.
-  const sackBag = kit(0.52, 0.50, 0.46, 0, -FOREARM_LEN - 0.22, 0.08, SACK, foreL);
-  const sackNeck = kit(0.20, 0.18, 0.20, 0, -FOREARM_LEN + 0.04, 0.08, SACK, foreL);
-  const robberKit = [mask, cap, jacket, sackBag, sackNeck];
-  for (const mesh of robberKit) mesh.userData.kit = 'robber';
-  for (const [name, mesh] of Object.entries({ mask, cap, jacket, sackBag, sackNeck })) mesh.name = `robber-${name}`;
-
-  // --- Santa's kit, built hidden the same way -------------------------------
-  //
-  // The Snow Day's one special rider (game/fares.js, `wantsSanta`). The same argument as the
-  // robber's: a dozen boxes per figure is cheap, and building them on the frame Santa turns up is
-  // not. The coat is the jacket's box in red, the belt stands proud of the coat by 0.015 all round
-  // and the beard proud of the face, so nothing here shares a plane with what it covers. The sack
-  // is the robber's swag sack grown and browned — the same hand, the same reason: a silhouette that
-  // says what this person is for.
-  const coat = kit(1.07, 1.37, 0.67, 0, 1.8 - HIP_Y, 0, PALETTE.santaRed, chest);
-  const belt = kit(1.1, 0.16, 0.7, 0, 1.36 - HIP_Y, 0, PALETTE.santaBelt, chest);
-  const coatTrim = kit(0.16, 1.39, 0.69, 0, 1.8 - HIP_Y, 0.001, PALETTE.santaFur, chest);
-  // Face front is +z (an elbow's negative bend brings the hand forward). Under the eyes, past the chin.
-  const beard = kit(0.58, 0.42, 0.12, 0, 2.55 - HIP_Y, 0.34, PALETTE.santaFur, chest);
-  // The brim tops out 0.02 over the hair slab rather than level with it: level is a coplanar ring.
-  const hatBrim = kit(0.74, 0.12, 0.74, 0, HAIR_Y + 0.06 - HIP_Y, 0, PALETTE.santaFur, chest);
-  const hatCrown = kit(0.56, 0.34, 0.56, 0, HAIR_Y + 0.27 - HIP_Y, -0.04, PALETTE.santaRed, chest);
-  const hatTip = kit(0.3, 0.22, 0.3, 0, HAIR_Y + 0.5 - HIP_Y, -0.12, PALETTE.santaRed, chest);
-  const bobble = kit(0.18, 0.18, 0.18, 0, HAIR_Y + 0.66 - HIP_Y, -0.2, PALETTE.santaFur, chest);
-  const toySack = kit(0.7, 0.68, 0.62, 0, -FOREARM_LEN - 0.3, 0.1, PALETTE.santaSack, foreL);
-  const toyNeck = kit(0.24, 0.2, 0.24, 0, -FOREARM_LEN + 0.06, 0.1, PALETTE.santaSack, foreL);
-  const santaKit = [coat, belt, coatTrim, beard, hatBrim, hatCrown, hatTip, bobble, toySack, toyNeck];
-  for (const mesh of santaKit) mesh.userData.kit = 'santa';
-  for (const [name, mesh] of Object.entries({ coat, belt, coatTrim, beard, hatBrim, hatCrown, hatTip, bobble, toySack, toyNeck })) mesh.name = `santa-${name}`;
-  // Sleeves red and boots black, as a multiply on each limb's own baked colour (see `setRobber`):
-  // the ratio of the colour wanted to the colour it was built in, so the arm comes out exactly
-  // santaRed whatever `body` this figure wears.
-  const tintTo = (from, to) => {
-    const a = new THREE.Color(from);
-    const b = new THREE.Color(to);
-    return new THREE.Color(b.r / Math.max(a.r, 1e-3), b.g / Math.max(a.g, 1e-3), b.b / Math.max(a.b, 1e-3));
-  };
-  const sleeveRed = tintTo(body, PALETTE.santaRed);
-  const trouserRed = tintTo(legs, PALETTE.santaRed);
-  const bootBlack = tintTo(legs, PALETTE.santaBelt);
-
-  // --- Luggage, built hidden the same way ------------------------------------
-  //
-  // A share of riders carry a bag (geometry/luggage.js, picked in game/fares.js). One merged mesh
-  // per kind, so a rider with a bag is one extra draw call. The bags hang off a `bagPivot`
-  // at the left hand rather than off the forearm itself, and `hang()` keeps that pivot plumb: the
-  // run cycle carries the elbow at −0.9 and swings the arm ±0.7, and a suitcase rigid on the
-  // forearm stood out level in front of the runner like a tray. Hung, it swings under the fist.
-  const bagPivot = new THREE.Group();
-  bagPivot.position.y = -FOREARM_LEN;
-  bagPivot.name = 'bagPivot';
-  foreL.add(bagPivot);
-  const luggage = {};
-  for (const kind of LUGGAGE_KINDS) {
-    const mesh = new THREE.Mesh(luggageGeometry(kind), propMaterial({ smooth: true }));
-    mesh.castShadow = true;
-    mesh.visible = false;
-    mesh.userData.kit = 'luggage';
-    mesh.name = `luggage-${kind}`;
-    (HAND_HELD.has(kind) ? bagPivot : chest).add(mesh);   // every kind today is hand-held
-    luggage[kind] = mesh;
-  }
-  const luggageKit = Object.values(luggage);
-  let carrying = null;
-
-  /** Cancel the arm's swing (and most of the body's lean) on the bag, so it hangs straight down. */
-  function hang() {
-    if (!carrying || !HAND_HELD.has(carrying)) return;
-    bagPivot.rotation.x = -(group.rotation.x + chest.rotation.x + armL.rotation.x + foreL.rotation.x);
-  }
-
-  /**
-   * A bag in the rider's left hand (`'suitcase'`, `'duffel'`) in `color`, or none (`null`). Owned
-   * like the robber's and Santa's kits: set at spawn in game/fares.js, never cleared by `rest()`,
-   * so the bag that went into the taxi comes out of it again at the drop-off.
-   */
-  function setLuggage(kind = null, color = '#FFFFFF') {
-    carrying = kind && luggage[kind] ? kind : null;
-    for (const k of LUGGAGE_KINDS) luggage[k].visible = k === carrying;
-    if (carrying) luggage[carrying].material.color.set(color);
-    bagPivot.rotation.set(0, 0, 0);
-    hang();
-  }
-
   /**
    * One frame of the run cycle, returning the body bob that goes with it.
    *
@@ -489,6 +293,7 @@ export function createPerson({
    * verbatim between board() and exit() before there was a third caller to keep in step.
    */
   function runCycle(cadence) {
+    if (F.runCycle) return F.runCycle(cadence);
     const legSwing = Math.sin(cadence) * 0.95;
     const armSwing = Math.sin(cadence) * 0.7;
 
@@ -508,116 +313,8 @@ export function createPerson({
       -0.9 - Math.max(0, armSwing) * 0.4, -0.9 - Math.max(0, -armSwing) * 0.4);
 
     // Slight forward lean, so the run has weight.
-    group.rotation.x = -0.22;
+    group.rotation.x = -0.22 * tip;
     return Math.abs(Math.sin(cadence)) * 0.18;
-  }
-
-  // Every mesh on the figure carries its own material (torso + four limbs), so the exit fade can
-  // dim all of them together. Collected up front rather than walked from `group.children` on every
-  // frame — the set is fixed for the lifetime of the person.
-  const meshes = [torso, legL, legR, armL, armR, shinL, shinR, foreL, foreR, ...robberKit, ...santaKit, ...luggageKit];
-  // Every figure stamps the ghost mask where it draws (see stampGhostMask), so the taxi's yellow rim
-  // never traces a person. A rim draws wherever something in the depth buffer sits in front of the
-  // taxi, and a rider stepping up to the door, climbing out at the kerb or standing between the
-  // camera and the cab is in front of it just as a tower is: unstamped, the rim drew their
-  // silhouette across the car. Stencil state, not shader source, so it links nothing.
-  for (const mesh of meshes) stampGhostMask(mesh.material);
-  // The first figure built stands for all of them in the warm-up: a fading figure is another
-  // pipeline under WebGPU (util/warmvariants.js), and every figure's is the same one.
-  if (!warmedFade) {
-    warmedFade = true;
-    for (const mesh of meshes) alsoWarmAs(mesh.material, { transparent: true, depthWrite: false });
-  }
-
-  /**
-   * Set the whole figure's opacity. `1` returns the meshes to opaque (no blend cost).
-   *
-   * `material.transparent` and `depthWrite` are shader-define switches — flipping them at
-   * runtime does nothing until `needsUpdate` triggers a program recompile. The old version
-   * changed `opacity` but the material stayed opaque, so the rider never faded and popped off
-   * when `visible` finally flipped. Track the last-set flag to only invalidate on transitions.
-   */
-  function setOpacity(a) {
-    for (const mesh of meshes) {
-      const opaque = a >= 1;
-      const wasTransparent = mesh.material.transparent;
-      if (opaque === wasTransparent) {
-        mesh.material.transparent = !opaque;
-        mesh.material.depthWrite = opaque;
-        mesh.material.needsUpdate = true;
-      }
-      mesh.material.opacity = a;
-    }
-  }
-
-  /**
-   * Light the whole figure, 0..1 — the colour half of the select pop.
-   *
-   * A shared white emissive rather than a tint per mesh: five materials writing five different
-   * colours is five things to keep in step, and the flash is over in a third of a second. `0` puts
-   * the emissive back to black, which is what every figure that is not being tapped sits at.
-   */
-  function highlight(amount) {
-    const lift = HIGHLIGHT_EMISSIVE * amount;
-    for (const mesh of meshes) mesh.material.emissive.setScalar(lift);
-  }
-
-  /** Zero every articulated joint and undo any pose the boarding pass left behind. */
-  function rest() {
-    legL.rotation.set(0, 0, 0);
-    legR.rotation.set(0, 0, 0);
-    armL.rotation.set(0, 0, 0);
-    armR.rotation.set(0, 0, 0);
-    bend(0, 0, 0, 0);
-    chest.rotation.set(0, 0, 0);
-    group.position.set(0, 0, 0);
-    group.rotation.set(0, 0, 0);
-    group.scale.setScalar(1);
-    group.visible = true;
-    setOpacity(1);
-    // Slot reuse: a rider tapped in the last third of a second of their life would otherwise hand
-    // the next figure on this rig a flash nobody asked for.
-    highlight(0);
-  }
-
-  /**
-   * Wear the mask, the cap and the sack — or take them off again.
-   *
-   * Deliberately **not** reset by `rest()`, unlike every other piece of pooled state on this rig.
-   * `rest()` runs mid-fare (a robber is rested on the frame they appear, and again when they get
-   * out at the far end) and a kit that came off there would take the mask off the figure halfway
-   * through its own event. What owns it is the spawn: `game/fares.js` sets it true in
-   * `spawnRobber` and false for every ordinary rider in `spawnFare`, which is the one place a slot
-   * changes hands.
-   */
-  function setRobber(on) {
-    for (const mesh of robberKit) mesh.visible = on;
-    // The sleeves. A tint rather than a fifth box: an arm is one mesh in one flat colour, so
-    // multiplying it is exact and costs nothing, and it keeps the jacket's own colour reading as
-    // the *same* garment whatever `body` this figure was built with.
-    const sleeve = on ? SLEEVE_TINT : 1;
-    for (const arm of [armL, armR, foreL, foreR]) arm.material.color.setScalar(sleeve);
-  }
-
-  /**
-   * Santa on or off: the coat, beard, hat and toy sack, and the limbs tinted to match. Owned the
-   * way the robber's kit is — set at spawn in game/fares.js and cleared there for every ordinary
-   * rider, never by `rest()`.
-   */
-  function setSanta(on) {
-    for (const mesh of santaKit) mesh.visible = on;
-    for (const arm of [armL, armR, foreL, foreR]) {
-      if (on) arm.material.color.copy(sleeveRed);
-      else arm.material.color.setScalar(1);
-    }
-    for (const leg of [legL, legR]) {
-      if (on) leg.material.color.copy(trouserRed);
-      else leg.material.color.setScalar(1);
-    }
-    for (const shin of [shinL, shinR]) {
-      if (on) shin.material.color.copy(bootBlack);
-      else shin.material.color.setScalar(1);
-    }
   }
 
   /**
@@ -683,7 +380,7 @@ export function createPerson({
       armL.rotation.set(0.6, 0, 0);
       armR.rotation.set(0.6, 0, 0);
       bend(1.5, 1.5, -0.5, -0.5);
-      group.rotation.x = -0.4;
+      group.rotation.x = -0.4 * hopTip;
       group.position.set(dx + (inX - dx) * jump, arcY, dz + (inZ - dz) * jump);
 
       // Shrink toward vanish as they duck into the cabin — a scale-down + hop reads as "in".
@@ -724,7 +421,7 @@ export function createPerson({
     armL.rotation.set(0.6, 0, 0);
     armR.rotation.set(0.6, 0, 0);
     bend(1.5, 1.5, -0.5, -0.5);
-    group.rotation.x = -0.4;
+    group.rotation.x = -0.4 * hopTip;
     group.position.set(fromX + (inX - fromX) * jump, Math.sin(jump * Math.PI) * 0.5 + jump * 0.5,
       fromZ + (inZ - fromZ) * jump);
     group.scale.setScalar(1 - jump * 0.7);
@@ -756,7 +453,7 @@ export function createPerson({
       armL.rotation.set(0.6 * jump, 0, 0);
       armR.rotation.set(0.6 * jump, 0, 0);
       bend(1.5 * jump, 1.5 * jump, -0.5 * jump, -0.5 * jump);
-      group.rotation.x = -0.4 * jump;
+      group.rotation.x = -0.4 * hopTip * jump;
       group.position.set(dx * slide, arcY, dz * slide);
       group.scale.setScalar(1 - jump * 0.7);
       setOpacity(1);
@@ -812,7 +509,7 @@ export function createPerson({
       armL.rotation.set(0.6 * jump, 0, 0);
       armR.rotation.set(0.6 * jump, 0, 0);
       bend(1.5 * jump, 1.5 * jump, -0.5 * jump, -0.5 * jump);
-      group.rotation.x = -0.4 * jump;
+      group.rotation.x = -0.4 * hopTip * jump;
       group.position.set(0, Math.sin(jump * Math.PI) * 1.6 + jump * 0.9, 0);
       group.scale.setScalar(1 - jump * 0.7);
       setOpacity(1);
@@ -879,7 +576,7 @@ export function createPerson({
       armL.rotation.set(0, 0, -0.35);
       armR.rotation.set(0, 0, 0.35);   // hands out, the universal "what was that"
       bend(0.12, 0.12, -0.5, -0.5);    // palms forward, knees soft
-      group.rotation.x = -0.22 * (1 - settle);
+      group.rotation.x = -0.22 * tip * (1 - settle);
       group.rotation.y = Math.atan2(dx, dz) + Math.PI * settle;
       group.position.set(dx, 0, dz);
     }
@@ -927,7 +624,7 @@ export function createPerson({
       legR.rotation.set(-sink, 0, 0);
       armL.rotation.set(-0.3, 0, -0.18);
       bend(2 * sink, 2 * sink, -0.7, arm.elbow);
-      group.rotation.x = -0.08;
+      group.rotation.x = -0.08 * tip;
       group.position.set(0, -0.05, 0);
     } else {
       const swing = Math.sin(cadence);
@@ -937,7 +634,7 @@ export function createPerson({
       armL.rotation.set(-0.3 - swing * 0.4, 0, -0.18);
       // The run cycle's knee timing at about two thirds of its fold: a jog, not a sprint.
       bend(0.15 + Math.max(0, -c) * 0.7, 0.15 + Math.max(0, c) * 0.7, -0.7, arm.elbow);
-      group.rotation.x = -0.14;
+      group.rotation.x = -0.14 * tip;
       group.position.set(0, Math.abs(swing) * 0.09, 0);
     }
     group.rotation.y = 0;
@@ -1143,8 +840,6 @@ export function createPerson({
    * tipped by `rotation.x` — so the thigh's local +Z, (0, −sin x, cos x), has no X component and the
    * plane condition is one equation in `x` alone. `z` then falls out of the thigh's direction.
    */
-  const ik = new THREE.Vector3();
-  const ikM = new THREE.Matrix4();
   function plantFoot(target) {
     group.updateMatrix();
     rig.updateMatrix();
@@ -1184,7 +879,7 @@ export function createPerson({
     bend(0.1 + Math.max(0, -c) * 0.55, 0.1 + Math.max(0, c) * 0.55,
       -0.25 + (side < 0 ? 0.2 * carry : 0), -0.25 + (side > 0 ? 0.2 * carry : 0));
     chest.rotation.set(0, 0, 0);
-    group.rotation.set(-0.05, 0, 0);
+    group.rotation.set(-0.05 * tip, 0, 0);
     group.position.set(0, 0, 0);
     group.scale.setScalar(1);
     return Math.abs(s) * 0.06;
@@ -1368,6 +1063,363 @@ export function createPerson({
     group.scale.setScalar(1);
   }
 
+  return {
+    wave, board, run, hopIn, exit, bail, idle, flee, surrender, dribble, shoot, chase,
+    watch, skate, ride, iceSkate, iceTrick, footAt, plantFoot, walk, stand, tumble, dance, dangle, perch, dive, bend,
+  };
+}
+
+/**
+ * @param body  torso and arm colour
+ * @param legs  trouser colour
+ * @param hair  the slab on top of the head
+ * @param hat   if given, a hard hat in this colour on top of the hair — brim and crown
+ * @param hairdo  `'long'` (hair down the back to the shoulders) or `'ponytail'`, on top of the slab;
+ *                null for the short crop everyone else has. The rink's girls (game/rink.js).
+ * @param skirt   a short skirt over the hips in the body's colour — a skating dress, with the torso.
+ * @param earmuffs  if given, earmuffs in this colour: a band over the crown and a pad on each ear.
+ * @param look    who this is (geometry/people.js), overriding every colour above. Without one the figure
+ *                gets the standard build in those colours, which is what anything holding a ball or
+ *                standing on a deck wants (see `STANDARD` there).
+ * @param style   further options for `standardLook`: skin, shoes, shorts, `hatKind`.
+ * @param batched  a figure somebody else draws: no mesh, only `bones` for a skeleton of theirs
+ *                 (game/neighbors.js). New people only.
+ * @param tone    which skin and hair a figure without a look gets; pass an index for a mixed crowd.
+ * @param pickable  the `userData.pickable` kind, or null for a figure that is scenery. The picker
+ *                  works off an explicit target list (`fares.pickables()`), so a road worker is
+ *                  unreachable either way — but a figure tagged as a passenger it can never be is
+ *                  a trap laid for whoever next raycasts the scene rather than a list.
+ */
+export function createPerson({
+  body = PALETTE.passenger, legs = LEGS, hair = HAIR, hat = null, pickable = 'passenger',
+  hairdo = null, skirt = false, earmuffs = null, look = null, style = null, tone = 0, batched = false,
+} = {}) {
+  if (!PEOPLE_CLASSIC) {
+    return createBlockPerson(look ?? standardLook({ body, legs, hair, hat, hairdo, skirt, earmuffs, tone, ...style }), pickable, batched);
+  }
+  const group = new THREE.Group();
+
+  // Torso + head + hair: merged, since none of them articulate.
+  const bodyParts = [];
+  const box = (w, h, d, x, y, z, col) => {
+    const geo = new THREE.BoxGeometry(w, h, d);
+    geo.translate(x, y, z);
+    bodyParts.push(bakeColor(geo, new THREE.Color(col)));
+  };
+  box(1.0, 1.3, 0.6, 0, 1.8, 0, body);          // torso
+  box(0.62, 0.62, 0.62, 0, 2.75, 0, SKIN);      // head
+  box(0.68, HAIR_H, 0.68, 0, HAIR_Y, 0, hair);  // hair
+  if (hat) {
+    // Brim first, then crown. Both wider than the head so the hat reads as *worn* rather than as
+    // a second head — at play zoom the silhouette is the only thing carrying it.
+    box(0.86, 0.09, 0.86, 0, 3.29, 0, hat);
+    box(0.56, 0.3, 0.56, 0, 3.48, 0, hat);
+  }
+  // The rink's girls. Every part is proud of whatever it lies against or buried in it, never level
+  // with it: two faces on one plane is a tie. The head is 0.62 a side about (0, 2.75, 0), the hair
+  // slab 0.68 x 0.2 at HAIR_Y, the torso 1.0 x 1.3 x 0.6 about y 1.8, and the face is +z.
+  if (hairdo === 'long') {
+    // Down the back of the head to the shoulders: a panel a shade narrower than the slab, so its
+    // sides are not the slab's sides, standing 0.07 off the back of the head.
+    box(0.64, 0.86, 0.16, 0, 2.8, -0.31, hair);
+  } else if (hairdo === 'ponytail') {
+    // Gathered high at the back and hanging: a knot, then the tail.
+    box(0.26, 0.22, 0.2, 0, 3.08, -0.4, hair);
+    box(0.2, 0.5, 0.16, 0, 2.78, -0.46, hair);
+  }
+  if (skirt) {
+    // Wider and deeper than the torso, its top buried in it, so it flares over the hips. It rides
+    // on `chest` with the torso, which pivots at the hip, so it folds forward with a skater's lean.
+    box(1.14, 0.36, 0.74, 0, 1.12, 0, body);
+  }
+  if (earmuffs) {
+    // A band over the crown 0.01 clear of the slab's top, down each side 0.01 clear of the slab's
+    // sides, to a pad over each ear whose inner face is buried in the head.
+    const top = HAIR_Y + HAIR_H / 2;
+    box(0.78, 0.07, 0.12, 0, top + 0.045, 0.02, earmuffs);
+    for (const side of [-1, 1]) {
+      box(0.06, 0.36, 0.12, side * 0.38, top - 0.14, 0.02, earmuffs);
+      box(0.17, 0.3, 0.3, side * 0.385, 2.8, 0.02, earmuffs);
+    }
+  }
+
+  const merged = mergeGeometries(bodyParts, false);
+  bodyParts.forEach((p) => p.dispose());
+  const torso = new THREE.Mesh(merged, propMaterial());
+  torso.castShadow = true;
+  if (pickable) torso.userData.pickable = pickable;
+  // Everything above the hips hangs off `chest`, pivoted at hip height, so a pose can fold the body
+  // at the waist instead of tipping the whole figure about its feet. Identity for every pose but
+  // `ride` — the skater was the one figure that read as stiff for want of it, a crouch with the
+  // back held bolt upright — and `rest()` puts it back, so nothing else ever sees it move.
+  const rig = new THREE.Group();
+  rig.scale.setScalar(PERSON_SCALE);
+  group.add(rig);
+  const chest = new THREE.Group();
+  chest.position.y = HIP_Y;
+  rig.add(chest);
+  torso.position.y = -HIP_Y;
+  chest.add(torso);
+  // Names for the native port, which poses these nodes by name out of the kit (docs/native.md).
+  group.name = 'person';
+  rig.name = 'rig';
+  chest.name = 'chest';
+  torso.name = 'torso';
+
+  // Each limb hangs *below* its own origin, so the mesh pivots at the top (hip or shoulder) when
+  // rotated. Same trick the old right arm used for its hail-a-cab swing; the other three now share
+  // it so a running cycle can move them. The lower half of each is parented to the upper at the
+  // joint, the same way, so it pivots at the knee or elbow and rides along with the swing.
+  //
+  // Bend signs, since every pose below writes them: a knee bends with **positive** `rotation.x`
+  // (foot back), an elbow with **negative** (hand forward), both in the limb's own frame.
+  const limb = (w, h, d, hexCol, x, y, parent, lap = 0) => {
+    const geo = new THREE.BoxGeometry(w, h + lap, d);
+    geo.translate(0, (lap - h) / 2, 0);
+    const mesh = new THREE.Mesh(bakeColor(geo, new THREE.Color(hexCol)), propMaterial());
+    mesh.castShadow = true;
+    if (pickable) mesh.userData.pickable = pickable;
+    mesh.position.set(x, y, 0);
+    parent.add(mesh);
+    return mesh;
+  };
+
+  const legL = limb(0.34, THIGH_LEN, 0.34, legs, -0.26, HIP_Y, rig);
+  const legR = limb(0.34, THIGH_LEN, 0.34, legs, 0.26, HIP_Y, rig);
+  const armL = limb(0.26, UPPER_ARM_LEN, 0.26, body, -0.72, SHOULDER_Y - HIP_Y, chest);
+  const armR = limb(0.26, UPPER_ARM_LEN, 0.26, body, 0.72, SHOULDER_Y - HIP_Y, chest);
+  const shinL = limb(0.31, SHIN_LEN, 0.31, legs, 0, -THIGH_LEN, legL, JOINT_LAP);
+  const shinR = limb(0.31, SHIN_LEN, 0.31, legs, 0, -THIGH_LEN, legR, JOINT_LAP);
+  const foreL = limb(0.235, FOREARM_LEN, 0.235, body, 0, -UPPER_ARM_LEN, armL, JOINT_LAP);
+  const foreR = limb(0.235, FOREARM_LEN, 0.235, body, 0, -UPPER_ARM_LEN, armR, JOINT_LAP);
+  for (const [name, mesh] of Object.entries({ legL, legR, armL, armR, shinL, shinR, foreL, foreR })) mesh.name = name;
+
+  // --- The robber's kit, built hidden --------------------------------------
+  //
+  // Built for every figure rather than only the ones that will wear it, and that is the cheaper
+  // answer rather than the lazy one: three boxes is 36 triangles against a figure that is already
+  // several hundred, and building them on demand would mean allocating geometry on the frame a
+  // robbery fires. `visible = false` costs nothing — three skips a hidden mesh before it reaches
+  // the render list.
+  //
+  // The mask and the cap hang off `chest` (see above) rather than off the torso mesh, since neither the head
+  // nor the hair articulates and `group` is what the animations yaw and lean. The sack hangs off
+  // the left forearm, whose origin is its own elbow — so `-FOREARM_LEN` is the hand.
+  const kit = (w, h, d, x, y, z, col, parent) => {
+    const geo = new THREE.BoxGeometry(w, h, d);
+    geo.translate(x, y, z);
+    const mesh = new THREE.Mesh(bakeColor(geo, new THREE.Color(col)), propMaterial());
+    mesh.castShadow = true;
+    // Deliberately *not* tagged `pickable`. The mask is the widest thing on the head and a raycast
+    // that found it instead of the torso would report a hit on a mesh no fare owns.
+    mesh.visible = false;
+    parent.add(mesh);
+    return mesh;
+  };
+  const mask = kit(MASK_W, MASK_H, MASK_W, 0, MASK_Y - HIP_Y, 0, MASK, chest);
+  const cap = kit(0.72, 0.26, 0.72, 0, HAIR_Y + 0.05 - HIP_Y, 0, CAP, chest);
+  // Over the torso, which is 1.0 x 1.3 x 0.6 at y 1.8. Proud on all three axes so no face of it is
+  // ever coplanar with the one underneath — two surfaces on one plane is the tie this project has
+  // been bitten by before, and a jacket that z-fought with the shirt it covers would flicker on
+  // exactly the figure the player is being asked to look at.
+  const jacket = kit(1.07, 1.37, 0.67, 0, 1.8 - HIP_Y, 0, JACKET, chest);
+  // A swag sack: a fat cube at the end of the arm with a pinched neck above it, so the silhouette
+  // is a bag being carried rather than a brick being held. Pale, because it is the one part of the
+  // kit that is *not* dark — against a black mask, a black cap and a black jacket, a dark bag is
+  // invisible and the figure has nothing saying what it just did.
+  const sackBag = kit(0.52, 0.50, 0.46, 0, -FOREARM_LEN - 0.22, 0.08, SACK, foreL);
+  const sackNeck = kit(0.20, 0.18, 0.20, 0, -FOREARM_LEN + 0.04, 0.08, SACK, foreL);
+  const robberKit = [mask, cap, jacket, sackBag, sackNeck];
+  for (const mesh of robberKit) mesh.userData.kit = 'robber';
+  for (const [name, mesh] of Object.entries({ mask, cap, jacket, sackBag, sackNeck })) mesh.name = `robber-${name}`;
+
+  // --- Santa's kit, built hidden the same way -------------------------------
+  //
+  // The Snow Day's one special rider (game/fares.js, `wantsSanta`). The same argument as the
+  // robber's: a dozen boxes per figure is cheap, and building them on the frame Santa turns up is
+  // not. The coat is the jacket's box in red, the belt stands proud of the coat by 0.015 all round
+  // and the beard proud of the face, so nothing here shares a plane with what it covers. The sack
+  // is the robber's swag sack grown and browned — the same hand, the same reason: a silhouette that
+  // says what this person is for.
+  const coat = kit(1.07, 1.37, 0.67, 0, 1.8 - HIP_Y, 0, PALETTE.santaRed, chest);
+  const belt = kit(1.1, 0.16, 0.7, 0, 1.36 - HIP_Y, 0, PALETTE.santaBelt, chest);
+  const coatTrim = kit(0.16, 1.39, 0.69, 0, 1.8 - HIP_Y, 0.001, PALETTE.santaFur, chest);
+  // Face front is +z (an elbow's negative bend brings the hand forward). Under the eyes, past the chin.
+  const beard = kit(0.58, 0.42, 0.12, 0, 2.55 - HIP_Y, 0.34, PALETTE.santaFur, chest);
+  // The brim tops out 0.02 over the hair slab rather than level with it: level is a coplanar ring.
+  const hatBrim = kit(0.74, 0.12, 0.74, 0, HAIR_Y + 0.06 - HIP_Y, 0, PALETTE.santaFur, chest);
+  const hatCrown = kit(0.56, 0.34, 0.56, 0, HAIR_Y + 0.27 - HIP_Y, -0.04, PALETTE.santaRed, chest);
+  const hatTip = kit(0.3, 0.22, 0.3, 0, HAIR_Y + 0.5 - HIP_Y, -0.12, PALETTE.santaRed, chest);
+  const bobble = kit(0.18, 0.18, 0.18, 0, HAIR_Y + 0.66 - HIP_Y, -0.2, PALETTE.santaFur, chest);
+  const toySack = kit(0.7, 0.68, 0.62, 0, -FOREARM_LEN - 0.3, 0.1, PALETTE.santaSack, foreL);
+  const toyNeck = kit(0.24, 0.2, 0.24, 0, -FOREARM_LEN + 0.06, 0.1, PALETTE.santaSack, foreL);
+  const santaKit = [coat, belt, coatTrim, beard, hatBrim, hatCrown, hatTip, bobble, toySack, toyNeck];
+  for (const mesh of santaKit) mesh.userData.kit = 'santa';
+  for (const [name, mesh] of Object.entries({ coat, belt, coatTrim, beard, hatBrim, hatCrown, hatTip, bobble, toySack, toyNeck })) mesh.name = `santa-${name}`;
+  // Sleeves red and boots black, as a multiply on each limb's own baked colour (see `setRobber`):
+  // the ratio of the colour wanted to the colour it was built in, so the arm comes out exactly
+  // santaRed whatever `body` this figure wears.
+  const tintTo = (from, to) => {
+    const a = new THREE.Color(from);
+    const b = new THREE.Color(to);
+    return new THREE.Color(b.r / Math.max(a.r, 1e-3), b.g / Math.max(a.g, 1e-3), b.b / Math.max(a.b, 1e-3));
+  };
+  const sleeveRed = tintTo(body, PALETTE.santaRed);
+  const trouserRed = tintTo(legs, PALETTE.santaRed);
+  const bootBlack = tintTo(legs, PALETTE.santaBelt);
+
+  // --- Luggage, built hidden the same way ------------------------------------
+  //
+  // A share of riders carry a bag (geometry/luggage.js, picked in game/fares.js). One merged mesh
+  // per kind, so a rider with a bag is one extra draw call. The bags hang off a `bagPivot`
+  // at the left hand rather than off the forearm itself, and `hang()` keeps that pivot plumb: the
+  // run cycle carries the elbow at −0.9 and swings the arm ±0.7, and a suitcase rigid on the
+  // forearm stood out level in front of the runner like a tray. Hung, it swings under the fist.
+  const bagPivot = new THREE.Group();
+  bagPivot.position.y = -FOREARM_LEN;
+  bagPivot.name = 'bagPivot';
+  foreL.add(bagPivot);
+  const luggage = {};
+  for (const kind of LUGGAGE_KINDS) {
+    const mesh = new THREE.Mesh(luggageGeometry(kind), propMaterial({ smooth: true }));
+    mesh.castShadow = true;
+    mesh.visible = false;
+    mesh.userData.kit = 'luggage';
+    mesh.name = `luggage-${kind}`;
+    (HAND_HELD.has(kind) ? bagPivot : chest).add(mesh);   // every kind today is hand-held
+    luggage[kind] = mesh;
+  }
+  const luggageKit = Object.values(luggage);
+  let carrying = null;
+
+  /** Cancel the arm's swing (and most of the body's lean) on the bag, so it hangs straight down. */
+  function hang() {
+    if (!carrying || !HAND_HELD.has(carrying)) return;
+    bagPivot.rotation.x = -(group.rotation.x + chest.rotation.x + armL.rotation.x + foreL.rotation.x);
+  }
+
+  /**
+   * A bag in the rider's left hand (`'suitcase'`, `'duffel'`) in `color`, or none (`null`). Owned
+   * like the robber's and Santa's kits: set at spawn in game/fares.js, never cleared by `rest()`,
+   * so the bag that went into the taxi comes out of it again at the drop-off.
+   */
+  function setLuggage(kind = null, color = '#FFFFFF') {
+    carrying = kind && luggage[kind] ? kind : null;
+    for (const k of LUGGAGE_KINDS) luggage[k].visible = k === carrying;
+    if (carrying) luggage[carrying].material.color.set(color);
+    bagPivot.rotation.set(0, 0, 0);
+    hang();
+  }
+
+  const poses = createPoses({ group, rig, chest, legL, legR, shinL, shinR, armL, armR, foreL, foreR, setOpacity });
+  // Every mesh on the figure carries its own material (torso + four limbs), so the exit fade can
+  // dim all of them together. Collected up front rather than walked from `group.children` on every
+  // frame — the set is fixed for the lifetime of the person.
+  const meshes = [torso, legL, legR, armL, armR, shinL, shinR, foreL, foreR, ...robberKit, ...santaKit, ...luggageKit];
+  // Every figure stamps the ghost mask where it draws (see stampGhostMask), so the taxi's yellow rim
+  // never traces a person. A rim draws wherever something in the depth buffer sits in front of the
+  // taxi, and a rider stepping up to the door, climbing out at the kerb or standing between the
+  // camera and the cab is in front of it just as a tower is: unstamped, the rim drew their
+  // silhouette across the car. Stencil state, not shader source, so it links nothing.
+  for (const mesh of meshes) stampGhostMask(mesh.material);
+  // The first figure built stands for all of them in the warm-up: a fading figure is another
+  // pipeline under WebGPU (util/warmvariants.js), and every figure's is the same one.
+  if (!warmedFade) {
+    warmedFade = true;
+    for (const mesh of meshes) alsoWarmAs(mesh.material, { transparent: true, depthWrite: false });
+  }
+
+  /**
+   * Set the whole figure's opacity. `1` returns the meshes to opaque (no blend cost).
+   *
+   * `material.transparent` and `depthWrite` are shader-define switches — flipping them at
+   * runtime does nothing until `needsUpdate` triggers a program recompile. The old version
+   * changed `opacity` but the material stayed opaque, so the rider never faded and popped off
+   * when `visible` finally flipped. Track the last-set flag to only invalidate on transitions.
+   */
+  function setOpacity(a) {
+    for (const mesh of meshes) {
+      const opaque = a >= 1;
+      const wasTransparent = mesh.material.transparent;
+      if (opaque === wasTransparent) {
+        mesh.material.transparent = !opaque;
+        mesh.material.depthWrite = opaque;
+        mesh.material.needsUpdate = true;
+      }
+      mesh.material.opacity = a;
+    }
+  }
+
+  /**
+   * Light the whole figure, 0..1 — the colour half of the select pop.
+   *
+   * A shared white emissive rather than a tint per mesh: five materials writing five different
+   * colours is five things to keep in step, and the flash is over in a third of a second. `0` puts
+   * the emissive back to black, which is what every figure that is not being tapped sits at.
+   */
+  function highlight(amount) {
+    const lift = HIGHLIGHT_EMISSIVE * amount;
+    for (const mesh of meshes) mesh.material.emissive.setScalar(lift);
+  }
+
+  /** Zero every articulated joint and undo any pose the boarding pass left behind. */
+  function rest() {
+    legL.rotation.set(0, 0, 0);
+    legR.rotation.set(0, 0, 0);
+    armL.rotation.set(0, 0, 0);
+    armR.rotation.set(0, 0, 0);
+    poses.bend(0, 0, 0, 0);
+    chest.rotation.set(0, 0, 0);
+    group.position.set(0, 0, 0);
+    group.rotation.set(0, 0, 0);
+    group.scale.setScalar(1);
+    group.visible = true;
+    setOpacity(1);
+    // Slot reuse: a rider tapped in the last third of a second of their life would otherwise hand
+    // the next figure on this rig a flash nobody asked for.
+    highlight(0);
+  }
+
+  /**
+   * Wear the mask, the cap and the sack — or take them off again.
+   *
+   * Deliberately **not** reset by `rest()`, unlike every other piece of pooled state on this rig.
+   * `rest()` runs mid-fare (a robber is rested on the frame they appear, and again when they get
+   * out at the far end) and a kit that came off there would take the mask off the figure halfway
+   * through its own event. What owns it is the spawn: `game/fares.js` sets it true in
+   * `spawnRobber` and false for every ordinary rider in `spawnFare`, which is the one place a slot
+   * changes hands.
+   */
+  function setRobber(on) {
+    for (const mesh of robberKit) mesh.visible = on;
+    // The sleeves. A tint rather than a fifth box: an arm is one mesh in one flat colour, so
+    // multiplying it is exact and costs nothing, and it keeps the jacket's own colour reading as
+    // the *same* garment whatever `body` this figure was built with.
+    const sleeve = on ? SLEEVE_TINT : 1;
+    for (const arm of [armL, armR, foreL, foreR]) arm.material.color.setScalar(sleeve);
+  }
+
+  /**
+   * Santa on or off: the coat, beard, hat and toy sack, and the limbs tinted to match. Owned the
+   * way the robber's kit is — set at spawn in game/fares.js and cleared there for every ordinary
+   * rider, never by `rest()`.
+   */
+  function setSanta(on) {
+    for (const mesh of santaKit) mesh.visible = on;
+    for (const arm of [armL, armR, foreL, foreR]) {
+      if (on) arm.material.color.copy(sleeveRed);
+      else arm.material.color.setScalar(1);
+    }
+    for (const leg of [legL, legR]) {
+      if (on) leg.material.color.copy(trouserRed);
+      else leg.material.color.setScalar(1);
+    }
+    for (const shin of [shinL, shinR]) {
+      if (on) shin.material.color.copy(bootBlack);
+      else shin.material.color.setScalar(1);
+    }
+  }
+
   // Names for the native port's kit (docs/native.md): every joint a pose turns is addressable there.
   group.name = 'person';
   rig.name = 'person-rig';
@@ -1382,20 +1434,164 @@ export function createPerson({
   for (const kind of LUGGAGE_KINDS) luggage[kind].name = `luggage-${kind}`;
 
   rest();
-  wave(0);
+  poses.wave(0);
   // One shadow draw for the nine pieces in the movers' map (game/shadowproxy.js).
   addShadowProxy([torso, legL, legR, armL, armR, shinL, shinR, foreL, foreR], group, 'person-shadow');
   // Every pose a rider can strike with a bag in hand re-plumbs it afterwards (see `hang`). Wrapped
   // here rather than written into each pose, so a new pose cannot forget to.
-  const hung = (fn) => (...args) => { const r = fn(...args); hang(); return r; };
+  const hung = {};
+  for (const name of CARRYING_POSES) {
+    hung[name] = (...args) => { const r = poses[name](...args); hang(); return r; };
+  }
   // `meshes` is exported for anything that has to reach every material on the figure — the road
   // crew's fade does. `group.children` is not that list any more: the shins and forearms hang off
   // the limb above them.
   return {
-    group, meshes, highlight, setRobber, setSanta, setLuggage,
-    wave: hung(wave), board: hung(board), run: hung(run), hopIn: hung(hopIn), exit: hung(exit),
-    bail: hung(bail), rest: hung(rest), idle: hung(idle), flee: hung(flee), surrender: hung(surrender),
-    dive: hung(dive), dangle: hung(dangle), perch: hung(perch), dance: hung(dance),
-    setOpacity, dribble, shoot, chase, watch, tumble, skate, ride, iceSkate, iceTrick, footAt, plantFoot, walk, stand,
+    ...poses, ...hung, group, meshes, joints: { chest, legL, legR, shinL, shinR, armL, armR, foreL, foreR }, highlight, setRobber, setSanta, setLuggage, setOpacity,
+    rest: () => { rest(); hang(); },
   };
+}
+
+/** The poses anybody can be in with a bag in their hand. */
+const CARRYING_POSES = [
+  'wave', 'board', 'run', 'hopIn', 'exit', 'bail', 'idle', 'flee', 'surrender', 'dive', 'dangle', 'perch', 'dance',
+];
+
+/** Poses with nothing under the feet. */
+const AIRBORNE = new Set(['board', 'bail', 'hopIn', 'dive', 'dangle', 'perch', 'tumble']);
+
+/**
+ * The block person: the same moves behind the same API, on the skeleton in geometry/blockperson.js,
+ * and a few only this figure can do.
+ *
+ * - `setLook(look)` turns the figure into somebody else (the fare slots are pooled, so a rider is a
+ *   different person every time one is reused).
+ * - `wave(t, temper)` hails, and as `temper` goes 0 to 1 it becomes a tantrum.
+ * - `loiter(kind, t)` stands about: `'idle'`, `'phone'`, `'chat'`, `'tapping'`.
+ * - `stroll(cycles, t)` walks; `strollRate(speed)` is how many cycles a second keep the feet planted.
+ * - `sit(t, seatY, kind)` sits on something `seatY` high in world units.
+ */
+function createBlockPerson(look, pickable, batched) {
+  const group = new THREE.Group();
+  group.name = 'person';
+  // Turned first, then tipped: a pose's lean is along the way it is facing, whichever way that is.
+  group.rotation.order = BODY_EULER_ORDER;
+  const rig = new THREE.Group();
+  rig.name = 'person-rig';
+  rig.scale.setScalar(PERSON_SCALE);
+  group.add(rig);
+
+  const body = createBlockBody(look, rig, { batched });
+  if (body.mesh) group.add(body.mesh);
+  if (body.mesh && pickable) body.mesh.userData.pickable = pickable;
+
+  // The bags stay meshes of their own: one rider in three has one, and they are recoloured per rider.
+  const luggage = {};
+  for (const kind of batched ? [] : LUGGAGE_KINDS) {
+    const mesh = new THREE.Mesh(luggageGeometry(kind), propMaterial({ smooth: true }));
+    mesh.castShadow = true;
+    mesh.visible = false;
+    mesh.userData.kit = 'luggage';
+    mesh.name = `luggage-${kind}`;
+    body.joints.bagPivot.add(mesh);
+    luggage[kind] = mesh;
+  }
+  const meshes = body.mesh ? [body.mesh, ...Object.values(luggage)] : [];
+  for (const mesh of meshes) stampGhostMask(mesh.material);   // see createPerson
+  if (!warmedFade && !batched) {
+    warmedFade = true;
+    for (const mesh of meshes) alsoWarmAs(mesh.material, { transparent: true, depthWrite: false });
+  }
+
+  function setOpacity(a) {
+    for (const { material } of meshes) {
+      const opaque = a >= 1;
+      if (opaque === material.transparent) {
+        material.transparent = !opaque;
+        material.depthWrite = opaque;
+        material.needsUpdate = true;
+      }
+      material.opacity = a;
+    }
+  }
+
+  function highlight(amount) {
+    for (const { material } of meshes) material.emissive.setScalar(HIGHLIGHT_EMISSIVE * amount);
+  }
+
+  const { legL, legR, shinL, shinR, armL, armR, foreL, foreR, chest } = body.joints;
+  const poses = createPoses({
+    group, rig, chest, legL, legR, shinL, shinR, armL, armR, foreL, foreR, setOpacity, tip: 0, hopTip: -0.9,
+    // The bob is in the pose, so there is none to hand back.
+    runCycle: (cadence) => { group.rotation.x = 0; body.solve(moves.run(cadence / (Math.PI * 2), body.move)); return 0; },
+  });
+
+  const settle = (feet = 'flat') => {
+    body.finish({ feet, pitch: group.rotation.x });
+    body.plumb(group.quaternion);
+  };
+  const api = {};
+  for (const [name, fn] of Object.entries(poses)) {
+    if (name === 'bend' || name === 'footAt' || name === 'plantFoot') continue;
+    api[name] = (...args) => {
+      body.begin();
+      const r = fn(...args);
+      settle(AIRBORNE.has(name) ? 'loose' : 'flat');
+      return r;
+    };
+  }
+
+  /** A solved pose, standing on the spot. `yaw` is left to whoever placed the figure. */
+  const strike = (p) => {
+    group.position.set(0, 0, 0);
+    group.rotation.x = 0;
+    group.rotation.z = 0;
+    group.scale.setScalar(1);
+    body.solve(p);
+    settle();
+  };
+
+  Object.assign(api, {
+    group, meshes, joints: body.joints, bones: body.bones, highlight, setOpacity,
+    footAt: poses.footAt,
+    plantFoot: (target) => { poses.plantFoot(target); body.levelFoot(); },
+    rest() {
+      group.position.set(0, 0, 0);
+      group.rotation.set(0, 0, 0);
+      group.scale.setScalar(1);
+      group.visible = true;
+      setOpacity(1);
+      highlight(0);
+      body.solve(moves.idle(0));
+      settle();
+    },
+    wave(t, temper = 0) {
+      group.rotation.y = Math.sin(t * 0.9) * 0.25;
+      const k = moves.clamp(temper);
+      const hail = moves.hail(t, body.move);
+      strike(k > 0 ? moves.mix(hail, moves.rage(t), k) : hail);
+    },
+    loiter(kind, t) { strike(moves[kind](t)); },
+    stroll(cycles, t) { strike(moves.walk(cycles, t, body.move)); },
+    strollRate: (speed) => moves.walkRate(speed / PERSON_SCALE, body.dims.leg),
+    sit(t, seatY, kind = 0) {
+      // The bench is under the thighs, not under the hip joints.
+      const seat = seatY / PERSON_SCALE + body.dims.legHalf;
+      strike(moves.sit(t, 1 - (seat - ANKLE) / body.dims.leg, kind));
+    },
+    setLook: (next) => { usual = next; body.setLook(next); },
+    setRobber: (on) => body.setLook(on ? ROBBER : usual),
+    setSanta: (on) => body.setLook(on ? SANTA : usual),
+    setLuggage(kind = null, color = '#FFFFFF') {
+      for (const k of Object.keys(luggage)) luggage[k].visible = k === kind;
+      if (luggage[kind]) luggage[kind].material.color.set(color);
+    },
+  });
+  let usual = look;
+  // Not in the list above: `Object.assign` would have read it once and kept the answer.
+  Object.defineProperty(api, 'look', { enumerable: true, get: () => body.look });
+
+  api.rest();
+  api.wave(0);
+  return api;
 }
