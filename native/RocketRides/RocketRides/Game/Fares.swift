@@ -27,6 +27,15 @@ struct Spot: Equatable {
     var onto: Int? = nil
     static func == (a: Spot, b: Spot) -> Bool { a.i == b.i && a.j == b.j }
 }
+/// The robbery's getaway is a heat chase; `setGetawayMode("classic")` (`-getaway classic`) keeps the four
+/// checkpoints and the far-side drop-off, as the web's `?getaway=classic`.
+private var getawayMode: String? = nil
+func setGetawayMode(_ mode: String?) { getawayMode = mode }
+func heatGetaway() -> Bool { getawayMode != "classic" }
+/// How far from the taxi the drop-off turns up once the heat is gone, in blocks.
+let HIDEOUT_MIN = 3
+let HIDEOUT_MAX = 5
+
 func blockDistance(_ a: Spot, _ b: Spot) -> Int { abs(a.i - b.i) + abs(a.j - b.j) }
 func priceFor(_ pickup: Spot, _ dropoff: Spot) -> Double { FARE_BASE + FARE_PER_BLOCK * Double(blockDistance(pickup, dropoff)) }
 let MAX_FARES = 4
@@ -425,6 +434,10 @@ final class Fare {
     var clockless = false
     var checkpoints: [Spot]? = nil
     var checkpointsTotal = 0
+    /// The heat chase (Robbery.swift): the police are still on the robber, so there is no drop-off yet
+    /// (`FareSystem.reveal`) and `target` is a placeholder. `heat` is the robbery's to run down.
+    var hot = false
+    var heat = 0.0
     var bonusMax: Double? = nil
     var scripted = false
     /// The part they are riding on rather than in the car: the seat (Ejector.swift) or the magnet (Magnet.swift).

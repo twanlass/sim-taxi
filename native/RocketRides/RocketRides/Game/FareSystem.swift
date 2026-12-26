@@ -423,16 +423,21 @@ final class FareSystem {
     }
 
     /// A robber gets into the taxi outside the bank (game/robbery.js): a fare that starts riding,
-    /// with checkpoints to touch on the way to a far drop-off and, by default, no clock.
+    /// with nowhere to go until the police are lost (`reveal`) and, by default, no clock. Under
+    /// `heatGetaway() == false`, checkpoints to touch on the way to a far drop-off.
     @discardableResult
     func spawnRobber(_ taxiCar: Car, _ at: Spot, _ from: XZ, scripted: Bool = false) -> Fare? {
         if carrying() != nil || state.gameOver { return nil }
         guard let slot = freeSlot() else { return nil }
         let dropoff = pickFarthest(taxiCar, at, ROBBER_DROPOFF_SPREAD) ?? pickIntersection(taxiCar, nil, nil, at)
-        let checkpoints = pickCheckpoints(taxiCar, at, dropoff, ROBBER_CHECKPOINTS)
+        // The heat chase: the far drop-off above only budgets the clock; the real one is `reveal`'s.
+        let hot = heatGetaway()
+        let checkpoints = hot ? [] : pickCheckpoints(taxiCar, at, dropoff, ROBBER_CHECKPOINTS)
         let budget = budgetFor(taxiCar, at, dropoff, via: checkpoints)
-        let fare = Fare(slot: slot, stage: "riding", target: checkpoints.first ?? dropoff, pickup: at)
+        let fare = Fare(slot: slot, stage: "riding", target: hot ? at : checkpoints.first ?? dropoff, pickup: at)
         fare.robber = true
+        fare.hot = hot
+        fare.heat = hot ? 1 : 0
         // No clock (`?robberclock=classic` gives it one): the seconds stay full, so the bonus pays
         // in full and the timeout branch never sees them.
         fare.clockless = true
@@ -467,12 +472,56 @@ final class FareSystem {
         place(destination, fare.target.i, fare.target.j)
         destination.ring!.setWaypoint(!checkpoints.isEmpty)
         destination.ring!.appear()
+        // Hot: no ring until there is somewhere to go.
+        if hot { destination.groupVisible = false }
         // `!scripted && !fare.clockless`: never on the default path (clockless), kept for the pin.
         if !scripted && !fare.clockless {
             slot.marker.showAt(URGENCY_SEGMENTS, from.x, from.z, false, false)
             slot.marker.beginTransfer()
         }
         return fare
+    }
+    /// The heat is gone (Robbery.swift): draw the robber's drop-off and put its ring on the map. A free
+    /// corner HIDEOUT_MIN to HIDEOUT_MAX blocks from the taxi, off the bank's block, one of the three
+    /// furthest from the nearest cop in `away`; a board too full for that widens the band.
+    @discardableResult
+    func reveal(_ fare: Fare?, _ taxiCar: Car, _ away: [XZ] = []) -> Spot? {
+        guard let fare, fare.hot else { return nil }
+        let free = freeCorner(taxiCar, fare.pickup)
+        let from = Spot(i: taxiCar.i, j: taxiCar.j)
+        var options: [(spot: Spot, d: Int, room: Double)] = []
+        for i in 0...GRID_I {
+            for j in 0...GRID_J where free(i, j) {
+                let at = Spot(i: i, j: j)
+                let x = nodeX(i, j), z = nodeZ(i, j)
+                options.append((at, blockDistance(at, from), away.map { hypot($0.x - x, $0.z - z) }.min() ?? 0))
+            }
+        }
+        var pool = options.filter { $0.d >= HIDEOUT_MIN && $0.d <= HIDEOUT_MAX }
+        if pool.isEmpty { pool = options.filter { $0.d >= 1 } }
+        // A stable sort, as the web's is.
+        pool = pool.enumerated().sorted {
+            $0.element.room != $1.element.room ? $0.element.room > $1.element.room : $0.offset < $1.offset
+        }.map { $0.element }
+        let dropoff = pool.isEmpty ? pickIntersection(taxiCar, nil, nil, fare.pickup) : pool[rng.int(0, min(3, pool.count) - 1)].spot
+        fare.hot = false
+        fare.heat = 0
+        fare.dropoff = dropoff
+        fare.target = dropoff
+        fare.blocks = blockDistance(fare.pickup, dropoff)
+        let destination = fare.slot.destination
+        place(destination, dropoff.i, dropoff.j)
+        destination.ring!.setWaypoint(false)
+        destination.ring!.appear()
+        return dropoff
+    }
+    /// Spotted on the way to it: the drop-off comes off the map, and the robber is hot again until
+    /// `reveal` draws a fresh corner. `heat` stays where the sighting put it.
+    func rescind(_ fare: Fare?) -> Bool {
+        guard let fare, fare.robber, !fare.hot, state.fares.contains(where: { $0 === fare }) else { return false }
+        fare.hot = true
+        fare.slot.destination.groupVisible = false
+        return true
     }
     /// The bank job's robber is in: the figure and the crystal are handed back.
     func boardScripted(_ fare: Fare?, _ x: Double, _ z: Double) {
@@ -827,7 +876,7 @@ final class FareSystem {
     /// An `early` beat: the next rider appears a second or two before the drop-off lands.
     private func leavingSoon(_ taxiCar: Car) -> Bool {
         guard let riding = carrying(), !riding.beatSpent, riding.beat?.kind == "early" else { return false }
-        if !(riding.checkpoints ?? []).isEmpty { return false }
+        if riding.hot || !(riding.checkpoints ?? []).isEmpty { return false }
         if taxiCar.i != riding.target.i || taxiCar.j != riding.target.j { return false }
         let speed = max(BEAT_ETA_MIN_SPEED, abs(taxiCar.v))
         return (distanceToTarget(riding, taxiCar) - ARRIVE_RADIUS) / speed <= riding.beat!.secs
@@ -1007,8 +1056,8 @@ final class FareSystem {
                 return events
             }
             if !fare.directed && !(steered && (fare.stage == "riding" || carrying() == nil)) { continue }
-            // Nowhere to arrive at yet: a thrill seeker has not named it.
-            if fare.veiled { continue }
+            // Nowhere to arrive at yet: a robber still hot (`reveal`), a thrill seeker who has not named it.
+            if fare.hot || fare.veiled { continue }
             if fare.stage == "waiting" && fare.stand != nil && bankStop?.tight == true {
                 if !atBankSteps(taxiCar) { continue }
             } else if distanceToTarget(fare, taxiCar) >= ARRIVE_RADIUS {
@@ -1063,7 +1112,7 @@ final class FareSystem {
             for fare in state.fares where fare.stage == "waiting" { clear(fare) }
             // Just short of the quota with the drop-off in sight, their ring stays for the shot to be about.
             var feet: Int? = nil
-            if let aboard, !aboard.veiled, outcome == .missed, nearMissOn {   // a veiled drop-off has no ring to be short of
+            if let aboard, !aboard.veiled, !aboard.hot, outcome == .missed, nearMissOn {   // neither has a ring to be short of
                 feet = feetShort(need: shift.quota(), got: shift.state.cleared, seats: aboard.party, gap: distanceToTarget(aboard, taxiCar) - ARRIVE_RADIUS)
             }
             if let feet, let aboard {

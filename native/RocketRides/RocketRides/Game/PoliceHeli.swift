@@ -567,6 +567,8 @@ final class PoliceHeliSpotter {
         /// A car by identity, read live, and `traffic.policeCars.includes(car)`.
         var car: (AnyObject) -> Car
         var inFleet: (AnyObject) -> Bool
+        /// A heat chase with no cop in sight of the taxi: the junction it was last seen at.
+        var lastSeen: () -> XZ? = { nil }
     }
     private let inputs: Inputs
     /// The car the robber was put in, once the arrest has handed it back to traffic: `{ car, left }`.
@@ -579,6 +581,8 @@ final class PoliceHeliSpotter {
             if !inputs.alarmed() { return nil }
             guard let f = inputs.riding(),
                   !(f.checkpointsTotal - f.checkpointsLeft < min(PoliceHeliSpotter.HELI_FROM_CHECKPOINT, f.checkpointsTotal)) else { return nil }
+            // Breaking the line of sight loses the helicopter too: it holds over where the taxi was last seen.
+            if let last = inputs.lastSeen() { return PoliceHeliTarget(x: last.x, z: last.z) }
             let t = inputs.taxi()
             return PoliceHeliTarget(x: t.x, z: t.z, yaw: t.yaw, moving: t.v > 1)
         }

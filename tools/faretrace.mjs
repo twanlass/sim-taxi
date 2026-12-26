@@ -45,11 +45,7 @@ import { createBoostMeter } from '../src/game/boostmeter.js';
 import { setHeightField, sightlineClear, heightAt, groundLineClear } from '../src/game/sightline.js';
 import {
   createFareSystem, cornerSeen, onTapSite, setTapSites, cornerFor, intersectionCentre, ratingFor, gasPriceFor, setFareSeconds,
-  setGetawayMode,
 } from '../src/game/fares.js';
-
-// The app still plays the four checkpoints (docs/native.md, "Not ported: the heat getaway").
-setGetawayMode('classic');
 
 const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);

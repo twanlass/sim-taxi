@@ -563,7 +563,7 @@ final class Game {
             concealed: { fares.concealed() }, fareSpots: { fares.occupiedSpots() },
             charge: { fares.charge($0) }, credit: { fares.credit($0) }, riding: { fares.carrying() != nil },
             directRider: {
-                if let riding = fares.carrying(), !riding.veiled { fares.markDirected(riding, pop: false) }
+                if let riding = fares.carrying(), !riding.veiled, !riding.hot { fares.markDirected(riding, pop: false) }
             })
         // `-parcel 1`: the courier's gate opened at once, as shot mode's `untilParcel` does
         // (`delivered` faked past PARCEL_MIN_DELIVERED), for a still of a package on its pad.
@@ -1646,8 +1646,8 @@ final class Game {
     }
     private static let GUIDE_SETTLE = 0.35
     private func steerGuide(_ dt: Double) -> RideGuide? {
-        // No drop-off to guide to while a thrill seeker keeps it to themselves.
-        guard let riding = fares?.carrying(), !riding.veiled else { rideGuide = nil; return nil }
+        // No drop-off to guide to: a thrill seeker keeping it to themselves, a robber still hot (`FareSystem.reveal`).
+        guard let riding = fares?.carrying(), !riding.veiled, !riding.hot else { rideGuide = nil; return nil }
         let taxi = traffic.taxi
         if rideGuide == nil || rideGuide!.rider !== riding || rideGuide!.target != riding.target || rideGuide!.target.onto != riding.target.onto {
             let origin = planOrigin(taxi)
