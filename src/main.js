@@ -2244,6 +2244,7 @@ const robbery = city.bank && !shot
     handOff: (cops) => patrol.pursueNearest(cops),
     // The police have lost the taxi: the drop-off is on the map now, so drive at it.
     onCooled: (fare) => {
+      spotter?.lost(simClock, 1.25);
       popLabel('Lost them!');
       haptic('perfect');
       traffic.taxi.route = [];
