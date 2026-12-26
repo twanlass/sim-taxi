@@ -44,6 +44,7 @@ function build(seed, count, seats = null) {
 function round(seed, count) {
   const { match } = build(seed, count);
   const framing = createFraming();
+  const got = { thief: 0, victim: 0, other: 0 };
   const tally = { call: 0, pickup: 0, steal: 0, deliver: 0, ram: 0, bump: 0 };
   let lost = 0;
   let inWall = 0;
@@ -58,6 +59,11 @@ function round(seed, count) {
     for (const e of match.drain()) {
       if (e.type in tally) tally[e.type] += 1;
       if (e.type === 'deliver') paid += e.fare;
+      if (e.type === 'steal') e.rider.by = e.thief;
+      if (e.type === 'pickup' && e.rider.by) {
+        got[e.back ? 'victim' : e.cab === e.rider.by ? 'thief' : 'other'] += 1;
+        e.rider.by = null;
+      }
     }
     framing.update(STEP, framePoints(cabPoints(), match.goals()), ASPECT);
     widest = Math.max(widest, framing.view.zoom);
@@ -69,7 +75,7 @@ function round(seed, count) {
       if (cab.rider && cab.rider.holder !== cab) bad += 1;
     }
   }
-  return { match, tally, lost, inWall, widest, tightest, bad, paid };
+  return { match, got, tally, lost, inWall, widest, tightest, bad, paid };
 }
 
 for (const count of [2, 3, 4]) {
@@ -78,7 +84,7 @@ for (const count of [2, 3, 4]) {
     const cash = r.match.cabs.map((c) => `$${c.cash}`).join(' ');
     const { tally: t } = r;
     check(`${count} cabs play a whole round`, r.match.state.phase === 'over' && r.bad === 0 && t.deliver >= 3 && t.pickup > t.deliver - 1,
-      `${t.deliver} delivered, ${t.steal} stolen, ${t.ram} rams, ${t.bump} bumps; ${cash}`);
+      `${t.deliver} delivered, ${t.steal} stolen, ${t.ram} rams, ${t.bump} bumps; ${cash}; loose riders went to the thief ${r.got.thief}, the fumbler ${r.got.victim}, a third ${r.got.other}`);
     check(`${count} cabs: every fare paid is on somebody's card`, r.paid === r.match.cabs.reduce((s, c) => s + c.cash, 0));
     check(`${count} cabs: no cab ever leaves the frame or goes under the cards`, r.lost === 0, `${r.lost} frames, zoom ${r.tightest.toFixed(0)}–${r.widest.toFixed(0)}`);
     check(`${count} cabs: no cab ends up inside a wall`, r.inWall === 0, `${r.inWall} frames`);
@@ -88,8 +94,8 @@ for (const count of [2, 3, 4]) {
 // The steal's own rule, staged: a cab driven into a carrier's side.
 {
   const still = () => ({ stick: null, gas: false, loco: false, brake: false });
-  const hit = (vThief, vOwn) => {
-    const { match } = build(11, 2, [still, still]);
+  const hit = (vThief, vOwn, seed = 11) => {
+    const { match } = build(seed, 2, [still, still]);
     while (match.state.phase !== 'play') match.update(STEP);
     const [victim, thief] = match.cabs;
     const rider = match.riders[0];
@@ -103,11 +109,29 @@ for (const count of [2, 3, 4]) {
     thief.car.v = vThief;
     victim.car.v = vOwn;
     match.drain();
-    for (let k = 0; k < 40; k++) match.update(STEP);
-    return { stolen: match.drain().some((e) => e.type === 'steal'), rider, victim, thief };
+    let early = false;
+    let flew = null;
+    let from = null;
+    let stolen = false;
+    for (let k = 0; k < 240 && flew === null; k++) {
+      match.update(STEP);
+      const seen = match.drain();
+      if (seen.some((e) => e.type === 'steal')) { stolen = true; from = { x: rider.x, z: rider.z }; }
+      if (seen.some((e) => e.type === 'pickup') && rider.bounces === 0) early = true;
+      if (stolen && rider.state !== 'air') flew = Math.hypot(rider.x - from.x, rider.z - from.z);
+    }
+    const reachable = victim.drive.collider.distance(rider.x, rider.z) > 1;
+    return { stolen, rider, victim, thief, early, flew, reachable };
   };
   const hard = hit(STEAL_V + 8, 0);
-  check('a hard ram pops the rider out, worth more', hard.stolen && hard.rider.fare === 30 && hard.victim.rider === null, `$${hard.rider.fare}`);
+  check('a hard ram pops the rider out, worth more', hard.stolen && hard.rider.fare === 30, `$${hard.rider.fare}`);
+  const soft = [1, 7, 11, 23].map((seed) => hit(STEAL_V + 2, 0, seed));
+  const loco = [1, 7, 11, 23].map((seed) => hit(24, -8, seed));
+  const mean = (runs) => runs.reduce((s, r) => s + r.flew, 0) / runs.length;
+  check('the harder the hit, the farther the fumble', mean(loco) > mean(soft) + 3,
+    `${mean(soft).toFixed(1)} units off a soft one, ${mean(loco).toFixed(1)} head on at Loco`);
+  check('nobody has them before the first bounce, and they come down where a cab can go',
+    [...soft, ...loco].every((r) => r.stolen && !r.early && r.reachable));
   check('a nudge does not', !hit(4, 0).stolen);
   check('nor does backing hard into somebody: the carrier who hits first keeps the rider', !hit(0, -18).stolen);
 }

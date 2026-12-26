@@ -30,7 +30,7 @@ import { createLookDeck } from '../geometry/people.js';
 import { createTargetRing } from '../geometry/targetring.js';
 import { PALETTE } from '../palette.js';
 import { createCity } from './city.js';
-import { createMatch } from './match.js';
+import { createMatch, STEAL_V } from './match.js';
 import { createBot, createWays } from './bots.js';
 import { createFraming, framePoints } from './framing.js';
 import { goalSpots } from './spots.js';
@@ -42,7 +42,9 @@ const MAX = 4;
 const AMBIENT_CARS = 12;
 const STEP = 1 / 60;
 const STEAL_SLOW = 0.3;          // the clock's speed as a steal lands
-const STEAL_SLOW_FOR = 0.35;     // real seconds of it
+const STEAL_SLOW_FOR = [0.3, 0.6]; // real seconds of it, softest steal to hardest
+const WAIST = 1.25;              // what a thrown rider turns over about, in figure units
+const GET_UP = 0.22;             // s to be back on their feet after the last bounce
 const RIDER_SIZE = 1.35;         // over the game's, because this camera stands further back
 const PAINT_NAMES = ['Yellow', 'Red', 'Blue', 'Green'];
 const RIDER_BACK = 0.75;         // behind the roof sign, in the taxi's own units
@@ -103,10 +105,18 @@ const deck = createLookDeck(makeRng(seed + 79), 16);
 const figures = Array.from({ length: 2 }, () => {
   const person = createPerson({ look: deck.next(), pickable: null });
   const ring = createTargetRing(PALETTE.thievesGoal);
-  person.group.visible = false;
-  scene.add(person.group, ring.group);
+  // Feet, waist, figure: a tumble turns about the middle of the body (`tumble` in geometry/person.js).
+  const root = new THREE.Group();
+  const waist = new THREE.Group();
+  const hang = new THREE.Group();
+  waist.position.y = WAIST;
+  hang.position.y = -WAIST;
+  root.add(waist.add(hang.add(person.group)));
+  root.scale.setScalar(RIDER_SIZE);
+  root.visible = false;
+  scene.add(root, ring.group);
   ring.group.visible = false;
-  return { person, ring, looks: 0, colour: null };
+  return { person, root, waist, ring, looks: 0, colour: null };
 });
 
 const sfx = createSfx({ rng: makeRng(seed + 811) });
@@ -160,12 +170,16 @@ function hear() {
       if (quiet()) continue;
       sfx.play('bump', { gain: 0.5 + hard * 0.5 });
     } else if (e.type === 'steal') {
-      slow = STEAL_SLOW_FOR;
-      controller.kickShake(1.8);
-      sparks.burst(e.x, 1.2, e.z, e.thief.car.yaw, 14, 8);
-      hud.pop('Stolen!', e.x, e.z, paint(e.thief.index));
-      if (!quiet()) { sfx.play('crash', { gain: 0.6 }); sfx.play('angry'); }
+      const hard = Math.min(1, Math.max(0, (e.closing - STEAL_V) / 24));
+      slow = STEAL_SLOW_FOR[0] + (STEAL_SLOW_FOR[1] - STEAL_SLOW_FOR[0]) * hard;
+      controller.kickShake(1.6 + hard * 1.6);
+      sparks.burst(e.x, 1.2, e.z, e.thief.car.yaw, Math.round(12 + hard * 16), 8);
+      hud.pop('Fumble!', e.x, e.z, paint(e.thief.index));
+      if (!quiet()) { sfx.play('crash', { gain: 0.6 + hard * 0.4 }); sfx.play('angry'); }
+    } else if (e.type === 'bounce') {
+      dust.burst(e.x, e.z, 0, 7, 0.4);
     } else if (e.type === 'pickup') {
+      if (e.back) hud.pop('Got them back!', e.cab.car.x, e.cab.car.z, paint(e.cab.index));
       if (!quiet()) sfx.play('doorClose');
     } else if (e.type === 'deliver') {
       hud.pop(`+$${e.fare}`, e.x, e.z, paint(e.cab.index));
@@ -216,9 +230,9 @@ function pose(dt) {
 
   figures.forEach((f, k) => {
     const r = match.riders[k];
-    const { person, ring } = f;
+    const { person, root, waist, ring } = f;
     const show = Boolean(r) && r.state !== 'off';
-    person.group.visible = show;
+    root.visible = show;
     ring.group.visible = Boolean(r) && (r.state === 'wait' || r.state === 'ride');
     if (!show) return;
     if (r.looks !== f.looks) { f.looks = r.looks; person.setLook?.(deck.next()); }
@@ -231,16 +245,25 @@ function pose(dt) {
     if (r.state === 'wait') ring.settle?.();
     ring.update(elapsed);
 
-    person.wave(elapsed + k, r.state === 'ride' || r.state === 'air' ? 1 : 0);
-    person.group.scale.setScalar(RIDER_SIZE);
+    if (r.state === 'air') {
+      person.tumble(r.t);
+      root.position.set(r.x, r.y, r.z);
+      root.rotation.y = Math.atan2(r.vx, r.vz);
+      waist.rotation.x = r.spin;
+      return;
+    }
+    person.wave(elapsed + k, r.state === 'ride' ? 1 : 0);
+    // On their feet again the short way round.
+    const over = Math.atan2(Math.sin(waist.rotation.x), Math.cos(waist.rotation.x));
+    waist.rotation.x = r.state === 'wait' && r.t < GET_UP ? over * Math.exp(-dt * 14) : 0;
     if (r.state === 'ride') {
       const { group } = bodies[r.holder.index];
       group.updateMatrixWorld();
-      person.group.position.copy(group.localToWorld(roof.set(-RIDER_BACK, TAXI_ROOF_Y, 0)));
-      person.group.rotation.set(0, r.holder.car.yaw + Math.PI / 2, 0);
+      root.position.copy(group.localToWorld(roof.set(-RIDER_BACK, TAXI_ROOF_Y, 0)));
+      root.rotation.y = r.holder.car.yaw + Math.PI / 2;
     } else {
-      person.group.position.set(r.x, r.y, r.z);
-      person.group.rotation.set(0, r.state === 'air' ? r.t * 14 : Math.PI / 4, 0);
+      root.position.set(r.x, r.y, r.z);
+      root.rotation.y = Math.PI / 4;
     }
   });
 }

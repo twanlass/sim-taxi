@@ -8,13 +8,19 @@ be judged with friends on a couch before any of it is ported. It is not linked f
 
 Two minutes, most cash wins. There is always one fewer rider than cabs, up to two, so somebody has to
 steal. Drive through a rider to pick them up and through their ring to drop them off, at any speed.
-A ram pops the rider out of the roof, onto the road nearby, and **anyone** can have them.
+A ram pops the rider out of the roof and **anyone** can have them.
+
+**The fumble.** The rider comes loose like a fumbled football (Tyler, 2026-12-26: "the rider bounces a
+little farther away (or based on impact speed) … that way you can re-capture the rider if you fumble").
+The harder the hit the farther they go, they touch down three times, each bounce kicks off its own way
+and walls send them back. Nobody can have them before the first bounce, and from then on anybody can
+scoop them up in mid-tumble, the cab that lost them included.
 
 | Rule | Number | Where |
 |---|---|---|
 | A ram steals | the hitter brings ≥ 8 u/s, and more than the carrier does | `STEAL_V` |
 | A rider pays | $20, plus $10 for every time they were stolen | `BASE_FARE`, `STEAL_BONUS` |
-| The robbed cab cannot pick up again for | 2 s, the throw included | `VICTIM_LOCK` |
+| A fumble carries them | 9 units off the softest steal, up to 27 | `FUMBLE_MIN`, `FUMBLE_MAX` |
 | Loco | 2.4 s of tank, 6 s to refill | `LOCO_SECONDS`, `LOCO_REFILL` |
 
 The second half of the steal rule is the defence: a carrier who turns and hits first keeps the rider.

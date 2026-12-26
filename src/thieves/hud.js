@@ -75,14 +75,14 @@ export function createHud(camera) {
     const u = Math.min(w, h * 1.78) / 100;
     match.riders.forEach((r, k) => {
       const g = goals[k];
-      const show = r.state === 'wait' || r.state === 'ride';
+      const show = r.state !== 'off';
       g.node.hidden = !show;
       if (!show) return;
       const ride = r.state === 'ride';
       const spot = ride ? r.to : r;
       g.node.style.setProperty('--c', ride ? paint(r.holder.index) : PALETTE.thievesGoal);
       g.tag.textContent = ride ? `Drop $${r.fare}` : `$${r.fare}`;
-      const p = project(spot.x, ride ? 2.5 : 4.8, spot.z);
+      const p = project(spot.x, ride ? 2.5 : r.y + 4.8, spot.z);
       const pad = { l: u * 6, r: u * 6, t: u * 13, b: u * 4 };
       const off = p.x < pad.l || p.x > w - pad.r || p.y < pad.t || p.y > h - pad.b;
       g.node.classList.toggle('off', off);

@@ -89,7 +89,8 @@ export function createBot({ match, way, rng, keen = 0.6 }) {
     let best = null;
     for (const r of riders) {
       if (r.state !== 'wait' && r.state !== 'ride' && r.state !== 'air') continue;
-      const at = r.state === 'air' ? r.land : r;
+      // A loose one is met where the next bounce or so will put it.
+      const at = r.state === 'air' ? { x: r.x + r.vx * 0.35, z: r.z + r.vz * 0.35 } : r;
       let d = Math.hypot(at.x - cab.car.x, at.z - cab.car.z);
       // A rider somebody else is nearer to is worth less; a carrier is worth chasing.
       if (r.state === 'wait' && cabs.some((c) => c !== cab && !c.rider

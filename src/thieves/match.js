@@ -21,9 +21,22 @@ export const BASE_FARE = 20;
 export const STEAL_BONUS = 10;
 export const PICKUP_R = 4.6;
 export const DROP_R = 5.6;
-const THROW_TIME = 0.75;
-const THROW_REACH = 8;
-const VICTIM_LOCK = 1.3;         // s before the cab that lost them can pick them back up
+// The fumble (Tyler, 2026-12-26: "the rider bounces a little farther away (or based on impact speed)
+// kinda like a fumbled football … that way you can re-capture the rider if you fumble"). The harder the
+// hit the farther they go, each bounce kicks off its own way, and they are a loose ball from the first
+// one: nobody can have them before it, and after it the cab that lost them has as good a claim as any.
+export const FUMBLE_MIN = 9;     // units they travel off the softest hit that steals…
+export const FUMBLE_MAX = 27;    // …and the hardest, a block and a bit
+const FUMBLE_PER = 0.72;         // units more for each u/s of closing speed over STEAL_V
+const FUMBLE_BOUNCES = 3;        // the touch-downs, the last of which they stay on
+const FUMBLE_G = 34;
+const FUMBLE_KEEP = 0.62;        // of the way they were going, kept by a bounce
+const FUMBLE_HOP = 0.58;         // …and of the way up
+const FUMBLE_FAN = 0.6;          // rad either side of the hit they set off
+const FUMBLE_KINK = [0.35, 1.1]; // rad a bounce turns them, either way
+const FUMBLE_ROOM = 1.6;         // clear of a wall, so a cab can always get to them
+const CATCH_Y = 3;               // no higher than this off the ground to be scooped up
+const ROOF = 2.2;
 const RESPAWN = 1.2;
 const LOCO_SECONDS = 2.4;
 const LOCO_REFILL = 6;
@@ -58,7 +71,7 @@ export function createMatch({ traffic, net, rng, seats, spots, drive = {}, secon
       : traffic.enterGuest(middle, { isTruck: false, clearance: 6, tries: 6 });
     if (!car) throw new Error('no road for a cab');
     cabs.push({ index, car, seat: seats[index], input: { stick: null, gas: false, loco: false, brake: false },
-      fuel: 1, burning: false, cash: 0, rider: null, lock: 0, steals: 0, fares: 0 });
+      fuel: 1, burning: false, cash: 0, rider: null, steals: 0, fares: 0 });
   });
   const cars = cabs.map((c) => c.car);
   // Everyone else on the road, for the game's own cab-against-traffic collisions. A cab on another
@@ -96,7 +109,7 @@ export function createMatch({ traffic, net, rng, seats, spots, drive = {}, secon
       const t = lane.path.tangentAt(lane.length / 2);
       Object.assign(cab.car, { x: spot.p.x, z: spot.p.z, yaw: Math.atan2(-t.z, t.x), v: 0, stun: 0, free: true });
       cab.drive.place(cab.car.x, cab.car.z, cab.car.yaw);
-      Object.assign(cab, { fuel: 1, burning: false, cash: 0, rider: null, lock: 0, steals: 0, fares: 0 });
+      Object.assign(cab, { fuel: 1, burning: false, cash: 0, rider: null, steals: 0, fares: 0 });
     }
     // Nobody starts the round parked inside a car: whatever is standing where a cab goes moves on.
     for (const other of ambient) {
@@ -140,6 +153,7 @@ export function createMatch({ traffic, net, rng, seats, spots, drive = {}, secon
     rider.fare = BASE_FARE;
     rider.state = 'wait';
     rider.holder = null;
+    rider.lost = null;
     rider.t = 0;
     rider.looks = (rider.looks ?? -1) + 1;
     events.push({ type: 'call', rider });
@@ -157,22 +171,64 @@ export function createMatch({ traffic, net, rng, seats, spots, drive = {}, secon
     state.t = COUNTDOWN;
   }
 
-  /** Out of the roof and onto the nearest ground a cab can reach, roughly the way they were hit. */
-  function spill(rider, from, nx, nz) {
-    const roads = from.drive.collider;
-    let land = null;
-    for (const reach of [THROW_REACH, THROW_REACH * 0.7, 4]) {
-      for (let k = 0; k < 12 && !land; k++) {
-        const a = Math.atan2(nz, nx) + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 6);
-        const p = { x: from.car.x + Math.cos(a) * reach, z: from.car.z + Math.sin(a) * reach };
-        if (roads.distance(p.x, p.z) > 1.6) land = p;
-      }
-      if (land) break;
+  /** Out of the roof and down the road: which way they were hit, give or take, and as far as the hit was hard. */
+  function spill(rider, from, nx, nz, closing) {
+    const reach = Math.min(FUMBLE_MAX, FUMBLE_MIN + Math.max(0, closing - STEAL_V) * FUMBLE_PER);
+    const up = 8 + Math.min(9, closing * 0.3);
+    // How long the whole thing takes, and so how fast they set off to cover `reach` in it.
+    let vy = up;
+    let share = 1;
+    let time = (up + Math.sqrt(up * up + 2 * FUMBLE_G * ROOF)) / FUMBLE_G;
+    for (let k = 1; k < FUMBLE_BOUNCES; k++) {
+      vy *= FUMBLE_HOP;
+      share *= FUMBLE_KEEP;
+      time += (share * 2 * vy) / FUMBLE_G;
     }
-    land ??= { x: from.car.x, z: from.car.z };
-    Object.assign(rider, { state: 'air', t: 0, from: { x: from.car.x, z: from.car.z }, land, holder: null });
+    const a = Math.atan2(nz, nx) + rng.range(-FUMBLE_FAN, FUMBLE_FAN);
+    const v = reach / time;
+    Object.assign(rider, {
+      state: 'air', t: 0, holder: null, bounces: 0, spin: 0,
+      x: from.car.x, z: from.car.z, y: ROOF, vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: up, hop: up,
+    });
     from.rider = null;
-    from.lock = VICTIM_LOCK + THROW_TIME;
+  }
+
+  /** One step of a loose rider: a bouncing ball that walls send back. */
+  function tumble(r, dt) {
+    const roads = cabs[0].drive.collider;
+    const room = roads.distance(r.x, r.z);
+    const x = r.x + r.vx * dt;
+    const z = r.z + r.vz * dt;
+    const next = roads.distance(x, z);
+    if (next < FUMBLE_ROOM && next < room) {
+      const e = 0.2;
+      let gx = roads.distance(r.x + e, r.z) - roads.distance(r.x - e, r.z);
+      let gz = roads.distance(r.x, r.z + e) - roads.distance(r.x, r.z - e);
+      const l = Math.hypot(gx, gz) || 1;
+      gx /= l; gz /= l;
+      const into = r.vx * gx + r.vz * gz;
+      if (into < 0) { r.vx -= 1.8 * into * gx; r.vz -= 1.8 * into * gz; }
+      // Knocked out over a kerb already too tight for a cab: walked back out to where one fits.
+      if (room < FUMBLE_ROOM) { r.x += gx * 8 * dt; r.z += gz * 8 * dt; }
+    } else { r.x = x; r.z = z; }
+    r.vy -= FUMBLE_G * dt;
+    r.y += r.vy * dt;
+    r.spin += dt * (5 + Math.hypot(r.vx, r.vz) * 0.5);
+    if (r.y > 0) return;
+    r.y = 0;
+    r.bounces += 1;
+    events.push({ type: 'bounce', rider: r, x: r.x, z: r.z });
+    // A last touch-down somewhere a cab cannot go is not the last one.
+    if (r.bounces >= FUMBLE_BOUNCES && roads.distance(r.x, r.z) >= FUMBLE_ROOM - 0.4) {
+      Object.assign(r, { state: 'wait', t: 0 });
+      return;
+    }
+    const kink = rng.range(...FUMBLE_KINK) * (rng.chance(0.5) ? 1 : -1);
+    const c = Math.cos(kink) * FUMBLE_KEEP;
+    const s = Math.sin(kink) * FUMBLE_KEEP;
+    [r.vx, r.vz] = [r.vx * c - r.vz * s, r.vx * s + r.vz * c];
+    r.hop *= FUMBLE_HOP;
+    r.vy = Math.max(3, r.hop);
   }
 
   function ram(a, b, dt) {
@@ -208,10 +264,11 @@ export function createMatch({ traffic, net, rng, seats, spots, drive = {}, secon
       if (victim.rider) {
         const rider = victim.rider;
         const s = thief === a ? 1 : -1;
-        spill(rider, victim, nx * s, nz * s);
+        spill(rider, victim, nx * s, nz * s, closing);
         rider.fare += STEAL_BONUS;
         thief.steals += 1;
-        events.push({ type: 'steal', thief, victim, rider, x: pen.cx, z: pen.cz });
+        rider.lost = victim;
+        events.push({ type: 'steal', thief, victim, rider, closing, x: pen.cx, z: pen.cz });
       }
     }
   }
@@ -220,26 +277,19 @@ export function createMatch({ traffic, net, rng, seats, spots, drive = {}, secon
     for (const r of riders) {
       r.t += dt;
       if (r.state === 'off') { if (r.t > RESPAWN) call(r); continue; }
-      if (r.state === 'air') {
-        const u = Math.min(1, r.t / THROW_TIME);
-        r.x = r.from.x + (r.land.x - r.from.x) * u;
-        r.z = r.from.z + (r.land.z - r.from.z) * u;
-        r.y = 2 + 5.5 * Math.sin(Math.PI * u) - 2 * u;
-        if (u >= 1) { r.state = 'wait'; r.t = 0; r.y = 0; }
-        continue;
-      }
-      if (r.state === 'wait') {
+      if (r.state === 'air') tumble(r, dt);
+      if (r.state === 'wait' || (r.state === 'air' && r.bounces > 0 && r.y < CATCH_Y)) {
         let near = null;
         for (const c of cabs) {
-          if (c.rider || c.lock > 0 || airborneHeight(c.car) > 1) continue;
+          if (c.rider || airborneHeight(c.car) > 1) continue;
           const d = dist(c.car, r);
           if (d < PICKUP_R && (!near || d < near.d)) near = { c, d };
         }
         if (near) {
-          r.state = 'ride';
-          r.holder = near.c;
+          const back = r.lost === near.c;
+          Object.assign(r, { state: 'ride', holder: near.c, lost: null });
           near.c.rider = r;
-          events.push({ type: 'pickup', cab: near.c, rider: r });
+          events.push({ type: 'pickup', cab: near.c, rider: r, back });
         }
         continue;
       }
@@ -272,7 +322,6 @@ export function createMatch({ traffic, net, rng, seats, spots, drive = {}, secon
     const play = state.phase === 'play';
     for (const cab of cabs) {
       const { car } = cab;
-      cab.lock = Math.max(0, cab.lock - dt);
       car.stun = Math.max(0, (car.stun ?? 0) - dt);
       cab.input = play ? cab.seat(cab, dt) : { stick: null, gas: false, loco: false, brake: state.phase === 'over' };
       const wants = cab.input.loco && !cab.input.brake && !(car.stun > 0);
@@ -301,9 +350,9 @@ export function createMatch({ traffic, net, rng, seats, spots, drive = {}, secon
     state, cabs, riders, reset, update,
     /** What happened since the last call: rams, steals, pickups, deliveries. */
     drain: () => events.splice(0),
-    /** The goals on the board: each waiting rider, and each carried rider's drop-off. */
-    goals: () => riders.filter((r) => r.state === 'wait' || r.state === 'ride')
-      .map((r) => (r.state === 'wait' ? { x: r.x, z: r.z, rider: r, kind: 'rider' }
+    /** The goals on the board: each waiting or tumbling rider, and each carried rider's drop-off. */
+    goals: () => riders.filter((r) => r.state !== 'off')
+      .map((r) => (r.state !== 'ride' ? { x: r.x, z: r.z, rider: r, kind: 'rider' }
         : { x: r.to.x, z: r.to.z, rider: r, kind: 'drop' })),
     /** Best first. Equal cash is a tie, whatever order they come in. */
     standing: () => [...cabs].sort((a, b) => b.cash - a.cash || b.steals - a.steals),
