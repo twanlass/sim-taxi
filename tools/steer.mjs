@@ -2293,6 +2293,40 @@ taxi.stickNudge = 0;
     `${withT.made}/${withT.runs}, lane error worst ${withT.latMax.toFixed(2)}; without it ${without.made}`);
   check('through: ...touching no wall', withT.walls === 0, `${withT.walls}, against ${without.walls} without`);
 
+  // Lane assist waits out a corner's slide (`LANE_SETTLE`): right-left-right at Loco with the stick
+  // on the exit street, and the nose does not swing past that street to fetch the lane mid-slide.
+  const zigzag = (tune) => {
+    const car = { x: 0, z: 0, yaw: 0, v: 0, travelled: 0 };
+    let want = 0;
+    const rim = () => { const s = headingToStick(want, toScreen, FREE_TUNING.stickCorrect); return { dx: s.x * 34, dy: s.y * 34, len: 34 }; };
+    const zig = createFreeDrive({ taxi: car, net: vnet, toScreen, live: () => true, stick: rim, gasHeld: () => true,
+      locoHeld: () => true, locoSpeed: () => 24.2, tune: { ...FREE_TUNING, ...tune } });
+    const lane = vnet.laneById.get('1,2-2,2:f');
+    const from = lane.path.at(4);
+    zig.update(1 / 60);
+    zig.place(from.x, from.z, 0);
+    car.v = 20;
+    let worst = 0;
+    let sign = 0;
+    for (const [i, j, next] of [[2, 2, -Math.PI / 2], [2, 3, 0], [3, 3, -Math.PI / 2], [3, 4, 0]]) {
+      const node = vnet.nodeById.get(`${i},${j}`);
+      for (let k = 0; k < 150; k += 1) {
+        const ahead = (node.x - car.x) * Math.cos(want) - (node.z - car.z) * Math.sin(want);
+        if (ahead < 8) break;
+        zig.update(1 / 60);
+        const past = Math.atan2(Math.sin(car.yaw - want), Math.cos(car.yaw - want)) * sign;
+        worst = Math.max(worst, past);
+      }
+      sign = Math.sign(next - want);
+      want = next;
+    }
+    return (worst * 180) / Math.PI;
+  };
+  const settled = zigzag({});
+  const midSlide = zigzag({ laneSettle: 0 });
+  check('lane assist: out of a right-left-right at Loco the nose stays on the street', settled < 8 && midSlide > settled + 8,
+    `${settled.toFixed(1)}° past, ${midSlide.toFixed(1)}° with ?lanesettle=classic`);
+
   // A push takes the car back: picked up on the V's arm, then the stick swings the other way.
   const taxi = { x: 0, z: 0, yaw: 0, v: 0, travelled: 0 };
   let push = null;

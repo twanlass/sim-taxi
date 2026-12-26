@@ -476,6 +476,15 @@ const PILOT_DONE_LAT = 0.35;
 // as a reversal stays one until it is `REVERSE_HYST` past the cone.
 const REVERSE_HYST = (8 * Math.PI) / 180;
 const PILOT_EASE = 0.4;
+// Lane assist waits out the slide of a corner (Tyler, 2026-12-26: "the car is just over correcting a
+// lot ... out of turns. I do a lot of right left right to cut through blocks"). With the stick held,
+// a car sliding faster than this (u/s sideways) gets no lane pull, and the pull comes back over
+// `PILOT_EASE` once the slide is spent. A turn at Loco leaves the car sliding wide of the lane it is
+// joining, and lane assist read that as a car off its lane: it bent the nose up to `keepMax` past the
+// street to fetch it back, while the slide was already bringing it round and the thumb was often on
+// its way to the next corner. Scripted right-left-rights at Loco, 153 turns: the nose more than 15°
+// past the exit street on 30 before and 4 after, the median 4.7° -> 0°.
+const LANE_SETTLE = 1.5;
 // **Lane assist through a bent junction** (Tyler, 2026-12-24, hands off down the V's arm and into the
 // depot: "the lane assist doesn't work here"). Lane assist knows lanes, and a junction box has none:
 // on a grid crossroads the lane carrying on lines up with the one arriving, so holding it across the
@@ -648,6 +657,9 @@ export const FREE_TUNING = Object.freeze({
   // Lane assist follows a bent junction's own path onto the road carrying on (`LANE_THROUGH`); 0 is
   // `?lanethrough=classic`, where it let go at the end of the lane.
   laneThrough: 1,
+  // Lane assist waits for a corner's slide to end before it pulls on a held stick (`LANE_SETTLE`);
+  // 0 is `?lanesettle=classic`, where it pulled mid-slide.
+  laneSettle: 1,
 });
 
 // The pad's steering where it differs from the thumb's: the Drive panel keeps one steering profile
@@ -1652,7 +1664,8 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
   // 0.6s, 477 of 1,296 scripted turns touched a wall against 403 for the pilot that flies them all
   // (405 with this).
   let pilotDeferred = null;
-  // Lane assist's share coming back after a pilot turn, 0 → 1 over `PILOT_EASE`; 1 when none has run.
+  // Lane assist's share coming back after a pilot turn or a slide (`LANE_SETTLE`), 0 → 1 over
+  // `PILOT_EASE`; 1 when neither has run.
   let laneEase = 1;
   /**
    * The opening the pilot flies down the exit street (`PILOT_RUN`): an offset from lane piece `c`'s
@@ -2475,6 +2488,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       if (debug.corrected != null && target !== debug.corrected) debug.snapped = target;
       // Not backing up: lane assist steers toward the lane running the way the car is *going*. Not
       // while the pilot is flying a turn either: it owns the line until the turn is done.
+      if (tune.laneSettle && Math.abs(slip) > LANE_SETTLE) laneEase = 0;
       if (assist && !backing && !drifting && !pilotTurn) target = laneAssist(target, v);
       // The turn detent: a nose coming round onto a street is held on it (`DETENT`).
       // Once caught it holds for as long as the stick stays put near that street — the corner's own

@@ -240,6 +240,8 @@ private let PILOT_DONE_LAT = 0.35
 // far past the cone.
 private let REVERSE_HYST = 8 * Double.pi / 180
 private let PILOT_EASE = 0.4
+/// Lane assist waits out a corner's slide: no lane pull on a held stick above this sideways speed.
+private let LANE_SETTLE = 1.5
 // Lane assist through a bent junction (`LANE_THROUGH`, `throughTurn`): picked up within
 // `THROUGH_PICK` of the box, along the lane, the turn and `THROUGH_RUN` of the road beyond, held
 // until `THROUGH_DONE` down it and square, aiming `THROUGH_LOOK` seconds of travel ahead.
@@ -421,6 +423,9 @@ struct FreeTuning {
     // Lane assist follows a bent junction's own path onto the road carrying on (`LANE_THROUGH`); 0 is
     // `?lanethrough=classic`.
     var laneThrough = 1.0
+    // Lane assist waits for a corner's slide to end before it pulls on a held stick (`LANE_SETTLE`);
+    // 0 is the web's `?lanesettle=classic`.
+    var laneSettle = 1.0
 }
 let FREE_TUNING = FreeTuning()
 
@@ -828,7 +833,7 @@ final class FreeDrive {
     private var pushPick: String? = nil
     // The street a push was turning for while the pilot left the steering to it (`PILOT_LESS`).
     private var pilotDeferred: Double? = nil
-    // Lane assist's share coming back after a pilot turn, 0 → 1 over `PILOT_EASE`.
+    // Lane assist's share coming back after a pilot turn or a slide, 0 → 1 over `PILOT_EASE`.
     private var laneEase = 1.0
 
     private struct Seen { let car: Car; let idx: Int; let fx: Double, fz: Double, v: Double, len: Double, w: Double, side0: Double }
@@ -1533,6 +1538,7 @@ final class FreeDrive {
             if assist { t = settleOn(t, assistRad) }
             if debug.corrected != nil && t != debug.corrected! { debug.snapped = t }
             // Not while the pilot is flying a turn: it owns the line until the turn is done.
+            if tune.laneSettle != 0 && abs(slip) > LANE_SETTLE { laneEase = 0 }
             if assist && !backing && !drifting && pilotTurn == nil { t = laneAssist(t, v) }
             if tune.turnDetent == 0 || backing || drifting || uturnLeft > 0 || pilotTurn != nil {
                 dropDetent(drifting ? "drift" : uturnLeft > 0 ? "U-turn" : backing ? "reversing" : pilotTurn != nil ? "pilot" : "off")
