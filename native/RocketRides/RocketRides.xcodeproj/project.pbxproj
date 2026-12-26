@@ -176,6 +176,7 @@
 		45F5EBC6EFED31D6728849FD /* Impact.swift in Sources */ = {isa = PBXBuildFile; fileRef = 975CC291E3CD8F55293807CB /* Impact.swift */; };
 		473F16FA90F4D76A4DEFA106 /* TrafficUpdate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 679FDC747F53B516123FDDC7 /* TrafficUpdate.swift */; };
 		4779A373C015E136A7EC8ED1 /* RenderQuality.swift in Sources */ = {isa = PBXBuildFile; fileRef = F747E35B6CFAB6CE20986961 /* RenderQuality.swift */; };
+		7FA3A7780162BE7DC9EC72FE /* FramePacer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D10AC3DD4F014D13E48AB48 /* FramePacer.swift */; };
 		A9F3D29F02529B2003DC6EA9 /* GarageFocus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A963BBCEED6E337B486C41 /* GarageFocus.swift */; };
 		48E96C636BA555597E0C078D /* RepairClip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 965DDC0EE16176B7EBCD803E /* RepairClip.swift */; };
 		4A184C4CD2349024629516CC /* GuestTape.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F39B7365AF07D4527195AE5 /* GuestTape.swift */; };
@@ -257,6 +258,7 @@
 		6BEE3E3C0326FDE80BBB5042 /* IrisOut.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDC5EC0F3F6B0BA6149F354D /* IrisOut.swift */; };
 		6C4D162C6EA1282D19193F38 /* JSMath.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53DB8BB29544F4736275CF3C /* JSMath.swift */; };
 		6CF517F1A57479469AA405F4 /* RenderQuality.swift in Sources */ = {isa = PBXBuildFile; fileRef = F747E35B6CFAB6CE20986961 /* RenderQuality.swift */; };
+		313D7524E13882EEE6DA34D9 /* FramePacer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D10AC3DD4F014D13E48AB48 /* FramePacer.swift */; };
 		750BAC9F592D2B5C957DAF9E /* GarageFocus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70A963BBCEED6E337B486C41 /* GarageFocus.swift */; };
 		6D2FCB5AEE81CD1BC7CDCEE4 /* Squall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BDCC1B9D639737E88C9A548 /* Squall.swift */; };
 		6D996F55DE13668FD40BE282 /* Ducks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55040F2AF2AC5C4D642244D7 /* Ducks.swift */; };
@@ -964,6 +966,7 @@
 		F68D09C59D0FDEFF292B1CA9 /* SplashRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplashRenderer.swift; sourceTree = "<group>"; };
 		F6A3B96738ECFE870ACFFF38 /* RepairClipFilm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RepairClipFilm.swift; sourceTree = "<group>"; };
 		F747E35B6CFAB6CE20986961 /* RenderQuality.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenderQuality.swift; sourceTree = "<group>"; };
+		7D10AC3DD4F014D13E48AB48 /* FramePacer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FramePacer.swift; sourceTree = "<group>"; };
 		70A963BBCEED6E337B486C41 /* GarageFocus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GarageFocus.swift; sourceTree = "<group>"; };
 		F7F2EFE8191C7E2A6F7A0097 /* TaxiFlash.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaxiFlash.swift; sourceTree = "<group>"; };
 		F953EE1E894E0BEF93B2DE3B /* DepotCall.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DepotCall.swift; sourceTree = "<group>"; };
@@ -991,6 +994,7 @@
 				68093A1A816BB957DBEB1788 /* ProcU.h */,
 				146978EC582B71E621924015 /* Renderer.swift */,
 				F747E35B6CFAB6CE20986961 /* RenderQuality.swift */,
+				7D10AC3DD4F014D13E48AB48 /* FramePacer.swift */,
 				70A963BBCEED6E337B486C41 /* GarageFocus.swift */,
 				55960A1CFDF8B73EBB9441FF /* Scene.swift */,
 				2ECEEA4B278ABDF65DC44E83 /* Shaders.metal */,
@@ -1814,6 +1818,7 @@
 				2DF53C506BAAA3A41C93A692 /* Rain.swift in Sources */,
 				BE8389D21731B995AFF37BF1 /* Recovery.swift in Sources */,
 				6CF517F1A57479469AA405F4 /* RenderQuality.swift in Sources */,
+				313D7524E13882EEE6DA34D9 /* FramePacer.swift in Sources */,
 				750BAC9F592D2B5C957DAF9E /* GarageFocus.swift in Sources */,
 				62C12911C9380B49B3D395C3 /* Renderer.swift in Sources */,
 				48E96C636BA555597E0C078D /* RepairClip.swift in Sources */,
@@ -2119,6 +2124,7 @@
 				FF99E5E872033B2116A42086 /* Rain.swift in Sources */,
 				12746B7552503689A42E6A81 /* Recovery.swift in Sources */,
 				4779A373C015E136A7EC8ED1 /* RenderQuality.swift in Sources */,
+				7FA3A7780162BE7DC9EC72FE /* FramePacer.swift in Sources */,
 				A9F3D29F02529B2003DC6EA9 /* GarageFocus.swift in Sources */,
 				D0EA906E3A2AA1EE459CF2F1 /* Renderer.swift in Sources */,
 				2FE667E86FB661D56A0E88E4 /* RepairClip.swift in Sources */,

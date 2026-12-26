@@ -159,7 +159,7 @@ final class GameView: UIView {
     /// The loaded renderer and game, on the main thread: the last launch arguments, then the UI.
     private func install(_ built: (Renderer?, Game?)) {
         renderer = built.0
-        renderer?.holdFor = holdFor
+        pacePresents()
         waiting.removeFromSuperview()
         // A renderer that failed to load (a pipeline the GPU's compiler gave up on: the 2017 Apple
         // TV's A10X, docs/native.md "tvOS") said so only in the log, and the bar sat on its last
@@ -243,13 +243,19 @@ final class GameView: UIView {
     private func paceLink() {
         let r = Float(fpsCap)
         link?.preferredFrameRateRange = CAFrameRateRange(minimum: r, maximum: r, preferred: r)
+        pacePresents()
+    }
+
+    private func pacePresents() {
         renderer?.holdFor = holdFor
+        if holdFor > 0, renderer?.pacer == nil { renderer?.pacer = FramePacer(keep: UserDefaults.standard.bool(forKey: "pacelog")) }
     }
 
     /// The least time a frame stays up, on the 2017 Apple TV's 30: two refreshes, less a margin so a
     /// refresh a hair under 1/60 s still counts. The link alone does not even the picture out: a frame
     /// takes the GPU most of its 33 ms, so some finish just before a refresh and some just after, and
-    /// each is shown at the first refresh it can make. 0 leaves presents as they were.
+    /// each is shown at the first refresh it can make. 0 leaves presents as they were. It says that frames are
+    /// held; which refresh each goes up at is `FramePacer`'s, as the least time alone did not hold them.
     private var holdFor: Double { slowTV && fpsCap <= 30 ? 1 / Double(fpsCap) - 0.004 : 0 }
 
     /// The Quality row's frame rate, and 30 at most on the 2017 Apple TV. Asked for 60 it drew 29-42:
@@ -499,6 +505,8 @@ final class GameView: UIView {
 
     @objc private func step() {
         guard bounds.width > 0 else { return }
+        // Two refreshes behind: draw nothing this once. Before the governor, which must see the longer gap.
+        if holdFor > 0, !Renderer.paceMin, let pacer = renderer?.pacer, pacer.skip() { return }
         // main.js L9103: before the draw, from live frames only (a pause, a run over, the startup
         // screen are cheap and would read as headroom). A step resizes the drawable, which here only
         // means the next `nextDrawable()` is the new size.
@@ -653,6 +661,7 @@ final class GameView: UIView {
         let line = String(format: "[native] t=%d fps %.0f held %@ gpu med %.2f ms p95 %.2f ms thermal %@ drawable %dx%d alloc %d MB",
                           seconds, s.fps, s.held, s.median, s.p95, thermalName(), Int(ds.width), Int(ds.height), renderer.device.currentAllocatedSize / 1_000_000)
         log(line)
+        if holdFor > 0, let pace = renderer.pacer?.drainSecond() { log(pace) }
         // Whatever kept a frame off the screen this second, and what else can hold the picture.
         if let why = renderer.faults.drainSecond() {
             let m = GameUI.shared.model
@@ -673,6 +682,7 @@ final class GameView: UIView {
         if settings.duration > 0 && Double(seconds) >= settings.duration {
             let sum = renderer.summary()
             let json = String(data: try! JSONEncoder().encode(sum), encoding: .utf8)!
+            if let pacer = renderer.pacer, pacer.keep { print(pacer.rows().joined(separator: "\n")) }
             log("SUMMARY \(settings.tag) \(json) thermal \(thermalName())")
             let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
             try? json.write(to: docs.appendingPathComponent("summary-\(settings.tag).json"), atomically: true, encoding: .utf8)

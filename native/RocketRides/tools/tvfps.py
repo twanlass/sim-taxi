@@ -7,6 +7,8 @@ itself (-duration). docs/native.md, "Even frames". Eight 35 s runs and two of 30
 and downtown sun as the check: about 7 minutes.
    tools/tvfps.py <out dir> rain           what each part of the wet ground's shader costs, at the size the
 TV settles on in rain, then the finished thing: about 11 minutes, 2 of them the first launch's compiles.
+   tools/tvfps.py <out dir> verify         frames given their refresh (FramePacer) and the city's shadows kept,
+against neither: about 7 minutes, 2 of them compiles. Every frame's times are in the logs (`[pacelog]`).
    tools/tvfps.py <out dir> report [run ...]   the table again from the logs of `rain`; no TV"""
 import os, re, subprocess, sys, time
 B, TV = 'com.twanlass.rocketrides.native', 'Living Room'
@@ -53,7 +55,16 @@ RUNS['sun-works'], RUNS['sun-no-works'] = (26, SCENES['city'] + STEP), (26, SCEN
 RAIN = (['compile'] + [n for n in RUNS if n.startswith('play-')]
         + [f'part-{n}' for n in ('was', 'all', 'mirror4', 'mirror1', 'tile', 'skip', 'lattice', 'was-again')]
         + [f'part-{n}' for n in ('no-wet', 'no-mirror', 'told-dry', 'no-drops', 'no-lens')] + ['sun-works', 'sun-no-works'])
-PARKED = ('wet', 'hit', 'dry', 'pass-hit', 'part', 'play', 'sun-works', 'sun-no-works')
+# The pacer and the kept shadow map, with neither, with each, and as shipped. The storm's run is long enough to see its end, where
+# frames went uneven before. `drive` moves; `pin` has no 30 to round to, so it gives the shadow map's milliseconds.
+OLD_PACE, OLD_SHADOW, LOG = ['-pace', 'min'], ['-shadowkeep', '0'], ['-pacelog', '1']
+RUNS['storm-new'], RUNS['storm-old'] = (22, HIT + LOG), (22, HIT + LOG + OLD_PACE + OLD_SHADOW)
+RUNS['storm-old-pace'], RUNS['storm-old-shadow'] = (22, HIT + LOG + OLD_PACE), (22, HIT + LOG + OLD_SHADOW)
+RUNS['drive-new'] = (22, SCENES['rain'] + ['-steps', '3000'] + LOG)
+RUNS['pin-new'], RUNS['pin-old-shadow'] = (12, PIN), (12, PIN + OLD_SHADOW)
+RUNS['dry-sun-new'], RUNS['dry-sun-old'] = (16, SCENES['city'] + STEP + LOG), (16, SCENES['city'] + STEP + LOG + OLD_PACE + OLD_SHADOW)
+VERIFY = ['compile', 'storm-new', 'storm-old', 'pin-new', 'pin-old-shadow', 'drive-new', 'dry-sun-new', 'storm-old-pace', 'storm-old-shadow', 'dry-sun-old']
+PARKED = ('storm-new', 'storm-old', 'pin', 'wet', 'hit', 'dry', 'pass-hit', 'part', 'play', 'sun-works', 'sun-no-works')
 
 def frame_ms(log, first=3, last=99):
     """Milliseconds a frame was up for, from how many refreshes each was held (whole-number fps is too coarse)."""
@@ -71,6 +82,8 @@ def report(out, names):
         compiled = re.findall(r'compiled: (\d+)', log)
         line = f'{n:16}{frame_ms(log):6.1f} ms'
         if n.startswith('part-') and was: line += f'  {frame_ms(log) - sum(was) / len(was):+5.1f}'
+        lag = [float(x) for x in re.findall(r'\[pace\] lag med ([\d.]+)', log)][3:]
+        if lag: line += f'  lag {sorted(lag)[len(lag) // 2]:.0f} ms'
         print(line, ' '.join(size), f'compiled {compiled[0] if compiled else "?"}')
         if n.startswith('sun'):
             # The GPU's time each second, with what happened in it: a step at the same second in both runs is the
@@ -85,7 +98,7 @@ def report(out, names):
 
 out = sys.argv[1]
 if sys.argv[2:3] == ['report']: report(out, sys.argv[3:] or RAIN); sys.exit()
-for name in SHORT if sys.argv[2:] == ['short'] else RAIN if sys.argv[2:] == ['rain'] else sys.argv[2:] or list(RUNS):
+for name in SHORT if sys.argv[2:] == ['short'] else RAIN if sys.argv[2:] == ['rain'] else VERIFY if sys.argv[2:] == ['verify'] else sys.argv[2:] or list(RUNS):
     secs, extra = RUNS[name]
     t = time.time()
     args = ['-gamecenter', '0', '-simTaxi.muted', '1', '-play', 'arcade', '-tutorial', '0', '-vignette', '0', '-seed', '296',
@@ -99,4 +112,4 @@ for name in SHORT if sys.argv[2:] == ['short'] else RAIN if sys.argv[2:] == ['ra
     log = open(f'{out}/{name}.log', errors='replace').read()
     print(f'{name}: exit {code}, {time.time() - t:.0f} s;', (re.findall(r'SUMMARY.*', log) or ['no SUMMARY: ' + log[-400:]])[0], flush=True)
     if 'SUMMARY' not in log: sys.exit(1)
-if sys.argv[2:] == ['rain']: report(out, RAIN)
+if sys.argv[2:] in (['rain'], ['verify']): report(out, RAIN if sys.argv[2] == 'rain' else VERIFY)

@@ -223,7 +223,7 @@ a target of ≤2: `shots/slice1.jpg`. What the app draws now, each from the WebG
 - **Lighting**: three's Lambert terms with the `1/π` it normalises by, the hemisphere, and the prop
   materials' shadow tint (`util/gpumaterial.js`). The shadow is one hardware-bilinear compare off a
   normal-biased receiver (`splitshadow.js` at softness 0), each caster culled by its material's
-  `shadowSide`. One 4096 map stands in for the static 4096 and the fitted dynamic 1024.
+  `shadowSide`. One 4096 map stands in for the static 4096 and the fitted dynamic 1024 (the 2017 Apple TV splits them again: "Even frames").
 - **The frame in display space.** The target is `bgra8Unorm`, not sRGB, because every web material
   ends display-encoded and blends there. The sky dome, the haze, the edge fog bank (`gpufog.js`,
   shaded sides and regions) and the colour grade (the 33³ LUT, exported as floats) all follow.
@@ -2906,9 +2906,11 @@ and nothing between them is. Until 2026-12-26 this TV's display link asked for 6
 Now, on this TV only:
 
 - **The link asks for 30** (`TV_FPS_LITE`), whatever the Quality row says.
-- **A frame is up for two refreshes at least** (`present(afterMinimumDuration:)`, `holdFor`). A frame
-  takes most of its 33 ms, so without this one that finishes just before a refresh and one that
-  finishes just after are shown one refresh apart from even.
+- **Each frame is given the refresh it goes up at** (`Render/FramePacer.swift`): three after its link
+  callback, or the first it can make once the GPU is done, and never less than two after the frame before.
+  A frame that finishes just before a refresh and one that finishes just after are then shown alike. A late
+  one costs one hold of three, and those after it stay even, one refresh later. Two behind, a callback draws
+  nothing and the sim steps twice as far, so the delay to the player does not build up.
 - **The sim takes whole steps.** The link's interval is rounded to whole refreshes, so a frame never
   runs one step and the next three.
 
@@ -2917,6 +2919,15 @@ smooth. On an Apple TV it comes from the drawable's `presentedTime`; on the phon
 whose SDK has neither that nor `afterMinimumDuration`, it is worked out from when the GPU finished.
 `-fps 60` is the old behaviour, for a before and after. `-lite 1` gives a simulator this pacing, all
 but the hold.
+
+`present(afterMinimumDuration:)` (`holdFor`) did this job at first and did not hold: at the end of a storm the
+GPU took 26 ms, no callback was late, and frames were up for 1, 2 and 3 refreshes (42 / 210 / 46). `-pace min`
+is that again. `tools/pacetest/run.sh` runs the pacer against a made-up screen and GPU: a frame's work that ends near
+a refresh gives the same 1, 2, 3 without it and only 2 with it. That is the likely cause, not a proven one. The
+price is lag, by that model: 50 ms from the callback to the screen where a light frame took 39-41, the
+same where it took 50, and less where the GPU is behind (67 for 93). Once a second the log has `[pace] lag ...
+slips ... skips ... misses`, and `-pacelog 1` prints every frame's times at the end of a run: submitted, GPU done, given, shown.
+**Not yet seen on the TV.**
 
 On the TV, 2026-12-26, taxi driving, 35 s a run (share of frames up for 1, 2 and 3 refreshes):
 
@@ -2966,15 +2977,15 @@ a time, under function constant 11, so `lite` only; every other device compiles 
 | n | part | in play |
 |---|---|---|
 | 2 | the mirror's smear in 4 reads, not 9 | no |
-| 4 | the smear drawn once at the mirror's own size, then one read (a second in puddles) | no |
-| 8 | the ripples drawn once a frame into a 256-texel tile, 16 cells a side, and read from it | no |
+| 4 | the smear drawn once at the mirror's own size, then one read (a second in puddles) | yes |
+| 8 | the ripples drawn once a frame into a 256-texel tile, 16 cells a side, and read from it | yes |
 | 16 | nothing worked out for walls, dry ground and ground too little wet to show it | yes |
 | 32 | the noises off the lattice map, and a squall's edge only near its edge | yes |
 | 64, 128 | to time only: no wet ground at all; no mirror drawn or read | |
 
 On the TV (2026-12-26, overhead rain, worked out from `held` after the third second):
 
-| | before (`-rain 0`) | 16 + 32, in play | all (`-rain 60`) |
+| | before (`-rain 0`) | 16 + 32 (`-rain 48`) | in play (`-rain 60`) |
 |---|---|---|---|
 | 1260x709, pinned, no 30 to round to | 40.1 ms | 36.1 | 33.9 |
 | 1260x709, as played, rain / storm | 39.9 / 40.0 ms | | 34.1 / 33.6 |
@@ -2986,16 +2997,22 @@ alone, 64 and 128 are not timed: that sitting ran out of time. A part's first la
 In the storm run's last six seconds the GPU took 26 ms and frames were still up for 1, 2 and 3 refreshes
 in turn: that is pacing, not cost, and its cause is not known.
 
-The parts in play move some pixels by at most 7 levels of 255. The mirror and ripple parts can be seen side by side in
-`shots/tvos-rain/`, and wait for that look and for the TV's numbers. Only the ground's own draws compile
+Parts 16 and 32 move some pixels by at most 7 levels of 255. The mirror and ripple parts can be seen side by side in
+`shots/tvos-rain/`: a touch softer and fainter, and Tyler chose them (2026-12-26). Only the ground's own draws compile
 the block now, 5 pipelines of 43 downtown, so the largest pipeline fell from 389 to 350 MB in `metal-tt` for
 `applegpu_g9g` (3.7 s either way; `metal-tt` itself is 100 MB of that). `-streaks 0`, `-splashes 0` and
 `-lens 0` drop those draws, and `-raindry 1` tells every pixel at run time that it is dry: if that is as
 fast as `-rain 64`, the GPU does skip a branch's work. `tools/tvfps.py <dir> rain` times them all, about 11 minutes.
 
-If these are not enough: the shadow map (4 ms) is drawn whole every frame though most of the city never moves.
-Kept once for the standing city and copied under the movers each frame, it would cost the copy and the cars.
-Not built.
+**The city's shadows, kept** (`splitShadows`, `lite` only, `-shadowkeep 0` off; the web's
+[split](rendering.md)). The one 4096 map was cleared, drawn and stored whole every frame, 64 MB, about 4 ms. Now it
+holds what stands still and is drawn again only when that changes; what moves goes into a 2048 map fitted to the
+view, every frame, and the ground reads both. Everything starts out still, and a draw found moved, swaying, rewritten
+or filled by the sim is a mover from then on: 4-6 drawings in a run's first two seconds, then none in two 20-second drives
+(`[shadow] city drawn again` says when). Downtown in a storm the pass sends 10,664 triangles in 6 draws,
+from 33,913 in 58. The buildings' shadows are the same map and the same pixels; a car's edge moves by a texel, 0.062 of a unit where
+it was 0.071. A view too wide for that (the whole island) and the garage draw the one map, as before. It costs one more shadow read a pixel
+and 16 MB. **Not yet timed on the TV.**
 
 `-mirrorevery 2` draws the mirror every second frame. **Off, and not worth turning on:** while the
 taxi drives, the camera moves up to 25 pixels a frame (at 1440 wide), so on every other frame each
