@@ -588,6 +588,8 @@ final class GameView: UIView {
                 renderer.weather = game.weatherInputs()
                 renderer.pointsHigh = Float(bounds.height)
             }
+            let taxi = game.traffic.taxi
+            ComicInk.step(x: taxi.x, z: taxi.z, loco: taxi.boost && !taxi.boostEasing && !taxi.crashed, clock: game.waterTime)
             renderer.garage = game.garageShot
             if let shot = game.garageShot {
                 // Indoors: its own camera and lamp, and none of the city's weather or lamps.
