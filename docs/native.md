@@ -2935,8 +2935,14 @@ Its first launch compiled for 134-136 s. The app now carries that GPU's compiled
 archive, none compiled.
 
 - **In git packed:** `Data/a10x.binarchive.tar.xz`, 1.4 MB for 45, with `Data/a10x.sums` beside it.
-  The TV build's last phase unpacks it (`tools/a10x.sh bundle`), so a clean clone has it. A file that
-  is not its committed SHA-256 fails the build. The phone's app does not carry it.
+  The TV build's last phase copies it in packed, as `a10x.pipelines` (`tools/a10x.sh bundle`), so a
+  clean clone has it. A file that is not its committed SHA-256 fails the build. The phone's app does
+  not carry it.
+- **Never bare in the app.** The app unpacks it into `Library/Caches` on its first launch
+  (`unpackArchive`, `Renderer.swift`). Metal writes a Mach-O, and the codesign of an *export* takes any
+  Mach-O in the bundle for code: "operation inapplicable or not supported for this type of code". The
+  archive itself is green, so an unsigned or development build does not show it. Xcode Cloud's first TV
+  builds all failed this way (build 537, 2026-12-26).
 - **A stale one is slow, never wrong.** Metal matches a pipeline by its functions and state, so after
   a shader change the changed ones miss and compile. The log counts them:
   `[native] pipelines from the archive: 65, compiled: 0`. A tvOS update may also turn it away; that is untested.
@@ -3154,8 +3160,9 @@ Shift 1 starts as the taxi is handed over (`Waves.begin`), its first rider count
 one. `-shiftstart classic` and `-firstride classic` are the web's toggles; the stills aids get neither. The Apple TV gets the
 screen, and no button to skip it.
 
-The `timed-begin` run of `tools/faretrace.mjs` matches the web exactly, and the beats to 1e-16, **compiled on Linux**, as is all of
-`Game/`. The view was only type-checked there, against a stand-in for SwiftUI: **uncompiled**, and not seen on a phone.
+The `timed-begin` run of `tools/faretrace.mjs` matches the web exactly, and the beats to 1e-16, on Linux. It builds
+for iPhone and Apple TV, and in the simulator (`-wave 3`) the bar lands on the HUD's with no visible jump. Not yet checked: its pace on
+a phone, the tap that skips it with a thumb on the stick, and a new player's shift 1.
 
 ## The cash pile (port of #999) and the candy cane route (port of #998)
 

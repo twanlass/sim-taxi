@@ -1,3 +1,4 @@
+import CryptoKit
 import Metal
 #if canImport(MetalFX) && !os(tvOS)  // tvOS has MetalFX only from 27.1 (the TV target is 17); the TV draws 1080p native (TV_SCALE)
 import MetalFX
@@ -944,10 +945,41 @@ final class Renderer {
         let d = UserDefaults.standard
         if d.bool(forKey: "harvest") { harvest = try? device.makeBinaryArchive(descriptor: MTLBinaryArchiveDescriptor()) }
         guard d.object(forKey: "archive") == nil || d.bool(forKey: "archive"),
-              let url = Bundle.main.url(forResource: Renderer.ARCHIVE, withExtension: "binarchive") else { return }
-        let desc = MTLBinaryArchiveDescriptor()
-        desc.url = url
-        do { archive = try device.makeBinaryArchive(descriptor: desc) } catch { print("[native] pipeline archive: \(error)") }
+              let packed = Bundle.main.url(forResource: Renderer.ARCHIVE, withExtension: "pipelines") else { return }
+        do {
+            let desc = MTLBinaryArchiveDescriptor()
+            desc.url = try Renderer.unpackArchive(packed)
+            archive = try device.makeBinaryArchive(descriptor: desc)
+        } catch { print("[native] pipeline archive: \(error)") }
+    }
+
+    /// The archive as a file Metal can open, unpacked into Library/Caches on the first launch and found
+    /// there on the next. **It cannot ship as it is:** Metal writes a Mach-O, and the export's codesign
+    /// takes any Mach-O in the bundle for code and refuses this one ("operation inapplicable or not
+    /// supported for this type of code", Xcode Cloud build 537). So the app carries git's own packed
+    /// copy (tools/a10x.sh): an .xz of a tar holding the one file. The name is the packed copy's hash,
+    /// so an update unpacks its own and drops the last one; the system may also empty Caches, which
+    /// only means unpacking again.
+    private static func unpackArchive(_ packed: URL) throws -> URL {
+        let fm = FileManager.default
+        let caches = fm.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        let xz = try Data(contentsOf: packed)
+        let hash = SHA256.hash(data: xz).prefix(8).map { String(format: "%02x", $0) }.joined()
+        let prefix = "\(ARCHIVE)-"
+        let url = caches.appendingPathComponent("\(prefix)\(hash).binarchive")
+        if fm.fileExists(atPath: url.path) { return url }
+        let t0 = CACurrentMediaTime()
+        let tar = try (xz as NSData).decompressed(using: .lzma) as Data
+        // One ustar header: the size is octal text at 124, the file starts at 512.
+        let digits = tar.count > 512 ? String(decoding: tar[124..<136], as: UTF8.self).trimmingCharacters(in: CharacterSet(charactersIn: " \0")) : ""
+        guard let size = Int(digits, radix: 8), size > 0, tar.count >= 512 + size else { throw CocoaError(.fileReadCorruptFile) }
+        try fm.createDirectory(at: caches, withIntermediateDirectories: true)
+        for old in (try? fm.contentsOfDirectory(at: caches, includingPropertiesForKeys: nil)) ?? [] where old.lastPathComponent.hasPrefix(prefix) {
+            try? fm.removeItem(at: old)
+        }
+        try tar.subdata(in: 512..<(512 + size)).write(to: url, options: .atomic)
+        print(String(format: "[native] pipeline archive unpacked in %.2f s", CACurrentMediaTime() - t0))
+        return url
     }
 
     private func built(_ p: MTLRenderPipelineDescriptor) throws -> MTLRenderPipelineState {

@@ -1619,7 +1619,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "RES=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\"\nrm -f \"$RES/a10x.binarchive\"\nif [ \"$PLATFORM_NAME\" != \"appletvos\" ]; then exit 0; fi\n\"$SRCROOT/tools/a10x.sh\" bundle \"$RES/a10x.binarchive\" \"$RES/default.metallib\"\n";
+			shellScript = "RES=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\"\nrm -f \"$RES/a10x.binarchive\" \"$RES/a10x.pipelines\"\nif [ \"$PLATFORM_NAME\" != \"appletvos\" ]; then exit 0; fi\n\"$SRCROOT/tools/a10x.sh\" bundle \"$RES/a10x.pipelines\" \"$RES/default.metallib\"\n";
 		};
 		F64ACA90354FBC11640221F7 /* Check the bake */ = {
 			isa = PBXShellScriptBuildPhase;
