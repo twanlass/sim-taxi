@@ -582,9 +582,13 @@ final class CrashWire {
     /// main.js `leafHop`: a hop off a leaf too low for the flip gets no slow-mo hang.
     private func leafHop(_ car: Car) -> Bool {
         guard car.hopKind == "bridge" else { return false }
+        if let plan = car.jumpPlan { return !plan.flip }
         if let plan = car.megaPlan { return !plan.flip }
         return !megaFlipsAt(game.drawbridge?.angle() ?? .pi)
     }
+
+    /// main.js `jumpFlown`: a bridge jump on `planJump`, the climb up the leaf included.
+    private func jumpFlown(_ car: Car) -> Bool { (car.stuntFree && car.hopKind == "bridge") || car.jumpPlan != nil }
 
     func dilate(_ wallDt: Double) -> Double {
         let now = nowMs
@@ -593,6 +597,8 @@ final class CrashWire {
         if let e = game.flow?.ending, now < e.slowMoUntil {
             let t = 1 - (e.slowMoUntil - now) / RunFlow.SLOW_MO_DURATION
             dt *= min(crushScale, e.slowMoMin + (1 - e.slowMoMin) * t)
+        } else if onDriftLaunch(game.traffic.taxi), jumpFlown(game.traffic.taxi), !leafHop(game.traffic.taxi) {
+            dt *= min(crushScale, launchTimeScale(airProgress(game.traffic.taxi), JUMP_SLOW_MO_MIN))
         } else if onDriftLaunch(game.traffic.taxi), let u = hopProgress(game.traffic.taxi), !leafHop(game.traffic.taxi) {
             // The drift launch's hang (L9292): slowed toward the apex, full speed at both ends.
             let taxi = game.traffic.taxi
