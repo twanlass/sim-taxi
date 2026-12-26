@@ -49,9 +49,12 @@ struct RunEndView: View {
         .contentShape(Rectangle())
         .onTapGesture { tapped() }
         // A controller (Platform/Gamepad.swift): ✕ is the tap, and the initials are dialled.
-        .onPad(cross: { if shown && stage != .entry { tapped() } })
+        .onPad(cross: { if shown && !model.reelFull && stage != .entry { tapped() } })
         #if os(tvOS)
         .onReceive(Gamepad.presses.publisher(for: Gamepad.pressNote)) { note in
+            if model.reelFull { return }
+            // Up plays the highlights, wherever up is not turning an initial.
+            if shown && stage != .entry && card?.reel == true, let press = note.userInfo?["press"] as? Gamepad.Press, press == .up { openReel() }
             if shown && stage == .entry, let press = note.userInfo?["press"] as? Gamepad.Press { dial(press) }
         }
         #endif
@@ -61,6 +64,10 @@ struct RunEndView: View {
         .onAppear { if shown { open() } }
         .onChange(of: shown) { now in if now { open() } else { close() } }
         .onChange(of: model.runEnd?.id) { _ in if shown { open() } }
+        #if !os(tvOS)
+        // Back from the reel: the keyboard it put away comes up again.
+        .onChange(of: model.reelFull) { full in if !full && shown && stage == .entry { typing = true } }
+        #endif
         // The New Move card closed: runend.js `finale(playRetry)` comes back to the retry prompt.
         .onChange(of: model.screen) { now in if now == .runEnd && card != nil && stage != .entry && tap == .none && hint == nil && finaleAsked { playRetry() } }
         .followsKeyboard(changed: { top in
@@ -132,8 +139,8 @@ struct RunEndView: View {
                     .frame(minHeight: 1.5 * reasonSize)
                     .opacity(0.72)
                     .modifier(RiseIn(ms: ms - RunEndPace.REASON_AT))
-                if let still = card.still {
-                    stillView(still, ms: ms)
+                if card.still != nil || card.reel {
+                    stillView(card, ms: ms)
                         .padding(.top, min(24, max(12, 0.03 * vh)))
                 }
             }
@@ -145,7 +152,8 @@ struct RunEndView: View {
     /// the reason, 12pt corners and a white hairline. It opens out of the black as a circle growing
     /// from its middle (`circle(0%)` → `circle(75%)` over 720ms, 120ms after the reason), the
     /// ending's iris played backwards. Most of the left column: `clamp(180px, 72vh, 320px)`.
-    private func stillView(_ image: UIImage, ms: Double) -> some View {
+    /// The highlight reel plays in it, over the still (UI/ReelView.swift).
+    private func stillView(_ card: HUDModel.RunEnd, ms: Double) -> some View {
         let w = min(vw / 2 - 40, min(320, max(180, 0.72 * vh)))
         let h = w / 1.6
         let t = min(1, max(0, (ms - RunEndPace.REASON_AT - 120) / 720))
@@ -154,9 +162,11 @@ struct RunEndView: View {
         let pct = e < 0.35 ? 18 * e / 0.35 : 18 + (75 - 18) * (e - 0.35) / 0.65
         // CSS `circle(p%)` is p% of sqrt((w² + h²) / 2).
         let r = pct / 100 * sqrt((w * w + h * h) / 2)
-        return Image(uiImage: image)
-            .resizable()
-            .interpolation(.high)
+        return ZStack {
+            Color(hex: 0x222222)
+            if let image = card.still { Image(uiImage: image).resizable().interpolation(.high) }
+            if card.reel { ReelFrame(model: model, open: openReel) }
+        }
             .frame(width: w, height: h)
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.white.opacity(0.14), lineWidth: 1))
@@ -330,6 +340,11 @@ struct RunEndView: View {
         }
         let total = RunEndPace.REVEAL_MS + RunEndPace.STATS_AT + RunEndPace.statsDuration(next.stats.count)
         after(total) { if card?.id == id && stage == .stats && tap == .skipStats { awaitReview() } }
+    }
+
+    private func openReel() {
+        typing = false
+        actions.openReel()
     }
 
     private func close() {
