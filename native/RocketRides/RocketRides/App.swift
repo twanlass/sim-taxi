@@ -564,7 +564,8 @@ final class GameView: UIView {
     private func noteHitch(_ t0: Double, _ t1: Double, _ t2: Double, _ t3: Double, _ t4: Double) {
         defer { lastStepEnd = t4 }
         let outside = lastStepEnd == 0 ? 0 : t0 - lastStepEnd
-        guard t4 - t0 > 0.025 || outside > 0.025 else { return }
+        let late = max(0.025, 1.5 / Double(fpsCap))   // at 30 the usual gap is itself over 25 ms
+        guard t4 - t0 > 0.025 || outside > late else { return }
         log(String(format: "[hitch] t=%.2f game %.1f feed %.1f sync %.1f encode %.1f between %.1f ms screen %@",
                    t0, (t1 - t0) * 1000, (t2 - t1) * 1000, (t3 - t2) * 1000, (t4 - t3) * 1000, outside * 1000,
                    "\(GameUI.shared.model.screen)"))

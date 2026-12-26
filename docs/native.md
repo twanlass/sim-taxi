@@ -2917,6 +2917,18 @@ whose SDK has neither that nor `afterMinimumDuration`, it is worked out from whe
 `-fps 60` is the old behaviour, for a before and after. `-lite 1` gives a simulator this pacing, all
 but the hold.
 
+On the TV, 2026-12-26, taxi driving, 35 s a run (share of frames up for 1, 2 and 3 refreshes):
+
+| scene | even 30 | `-fps 60` |
+|---|---|---|
+| sun | 0 / 100 / 0 | 42 / 58 / 0 |
+| downtown with the river in view | 0 / 99 / 0 | 41 / 59 / 0 |
+| rain | 0 / 83 / 17 | 1 / 83 / 16 |
+| storm, downtown | 1 / 80 / 19 | 1 / 86 / 13 |
+
+Rain and storms draw about 28 fps, so they miss 30 and stay uneven. `-passtime` downtown: main 30-32 ms
+in sun and 37-38 in a storm, the puddles' mirror 6 on top, shadow 4.1 in both.
+
 `-passtime 1` prints GPU time per pass. It waits on each frame, which lets the GPU clock drop, so it
 reads high: use it to compare passes, and a run without it for the frame rate. `-cull 0` and `-hsr 0`
 turn off the tiles and the discard split. `-crash` with `-fixedstep 1` ends in the busiest view.
