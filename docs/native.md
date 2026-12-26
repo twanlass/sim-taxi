@@ -3342,6 +3342,10 @@ the arrow and the label on the shift bar. The race and the robbery are the story
 starts, and an offer nobody took drives off (`Race.withdraw`). The robbery is the
 [heat getaway](#the-heat-getaway-port-of-1000).
 
+**The break ends once it has been used** (`OffDuty.callBreak`, port of the web's): 2.5 s after an event is
+over, won or lost, or as the taxi leaves the garage with something bought (`Errands.Hooks.boughtOut`).
+`-breakend classic` runs the full 20 s.
+
 `OffDuty.active()` is true while the lunch rush or Santa has the taxi: the break's countdown holds, and the Shop
 button stays away (`Game.shopOffered`).
 
