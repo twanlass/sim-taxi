@@ -630,6 +630,9 @@ final class RunFlow {
     /// A finished shift has a screen of its own (Game/ShiftDone.swift), so no compact card.
     var ownShiftScreen = false
 
+    /// The card waits `ms` from now: a missed shift with a shot of its own (Game/NearMiss.swift).
+    func holdBanner(_ ms: Double) { crashBannerAt = timers.now + ms }
+
     /// One event out of `fares.update`, in the order it returned them. Only the events the flow
     /// answers are here; what main.js does with the rest (sound, labels, the taxi's route) stays
     /// with whoever wires the fare loop (map section 4a).

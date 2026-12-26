@@ -8,6 +8,7 @@ import { createPassengerPin, createDestinationPin, PASSENGER_HIT } from '../geom
 import { RIGHT, VIEW_UP } from './camera.js';
 import { createPerson } from '../geometry/person.js';
 import { EJECT_REACH } from './ejector.js';
+import { feetShort, nearMissOn } from './nearmiss.js';
 import { taxiSideToward, taxiDoorPoint } from '../geometry/taxi.js';
 import { createCurseBubble } from '../geometry/cursebubble.js';
 import { createFareMarker } from './faremarker.js';
@@ -1079,6 +1080,9 @@ export function createFareSystem(rng, scene, {
     // Set by the timeout below and read once by main.js — null until then, and on a wreck or a bust
     // for good.
     failSpot: null,
+    // A shift missed by a rider who was nearly there: how far short, and where they were going
+    // (game/nearmiss.js). Null for every other ending.
+    nearMiss: null,
     // Holds every fare's countdown where it stands — the opening tutorial sets it while it is
     // talking (see game/tutorial.js). Only the *clock* stops: fares still spawn, riders still
     // wave, diamonds still bob, and the city behind the bubble carries on. A player being told how
@@ -2980,14 +2984,19 @@ export function createFareSystem(rng, scene, {
       // rider aboard goes too, unpaid and uncounted (Tyler, 2026-12-26: "you should lose any rider on
       // board when the shift ends"): the taxi comes out of the fade to black empty.
       for (const fare of [...state.fares]) { if (fare.stage === 'waiting') clear(fare); }
-      if (aboard) clear(aboard);
+      // Just short of the quota with the drop-off in sight, their ring stays for the shot to be about.
+      const gap = aboard && outcome === 'missed' && nearMissOn() ? distanceToTarget(aboard, taxiCar) - ARRIVE_RADIUS : Infinity;
+      const feet = aboard && !aboard.veiled
+        ? feetShort({ need: timedWave.quota(), got: timedWave.state.cleared, seats: aboard.party ?? 1, gap }) : null;
+      if (feet !== null) state.nearMiss = { feet, target: aboard.target, reach: ARRIVE_RADIUS };
+      else if (aboard) clear(aboard);
       if (outcome === 'cleared') emit('wave', { wave: timedWave.state.wave, lost: aboard });
       else {
         const need = timedWave.quota();
         const got = timedWave.state.cleared;
         state.gameOver = true;
         state.failTitle = 'Shift Missed!';
-        state.failReason = `${got} of the ${need} ${need === 1 ? 'rider' : 'riders'} shift ${timedWave.state.wave} needed.`;
+        state.failReason = `${got} of the ${need} ${need === 1 ? 'rider' : 'riders'} shift ${timedWave.state.wave} needed.${feet === null ? '' : ` The last was ${feet} ft away.`}`;
         emit('shift-over', null);
       }
     }

@@ -511,6 +511,8 @@ struct FareState {
     var failReason: String? = nil
     /// Where the closing shot looks when a clock ran out (a wreck or a bust is at the taxi).
     var failSpot: XZ? = nil
+    /// A shift missed by a rider who was nearly there (Game/NearMiss.swift); nil for every other ending.
+    var nearMiss: NearMissResult? = nil
     /// Holds every fare's countdown where it stands; `elapsed` keeps running.
     var paused = false
     /// Bank riders who rode since the last robbery. Loads the coin.

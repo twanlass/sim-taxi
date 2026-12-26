@@ -662,6 +662,12 @@ final class CrashWire {
         endZoom = RunFlow.WRECK_ZOOM
     }
 
+    /// A missed shift's own shot (Game/NearMiss.swift).
+    func look(at spot: XZ, zoom: Double) {
+        endSpot = spot
+        endZoom = zoom
+    }
+
     /// The run ended (the flow's `.end`): a timeout looks at the corner the fare was lost on, the
     /// shift's end at the taxi (L10050, L10074); the wreck set its own spot in `impact`.
     func ended(_ e: RunFlow.Ending) {
