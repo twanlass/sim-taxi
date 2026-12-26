@@ -158,6 +158,7 @@ import { createRivalMesh, underglowGeometry, createPulse, pulseStep, createRace,
 import { createHydraulics, LIFT_MIN, LIFT_MAX } from '../src/game/hydraulics.js';
 import { scrapePaint } from '../src/garage/scrapes.js';
 import { createGarageRoom, ROOM, ROOM_VIEW } from '../src/geometry/garageroom.js';
+import { STORM, STORM_TIME, createStorm, stormAt, whirlAt } from '../src/game/repairstorm.js';
 import { billRows } from '../src/game/garagebill.js';
 import { TAXI_DECK_Y, TAXI_TAILPIPE_BACK, TAXI_SIDE_PIPES, TAXI_REAR_AXLE_BACK, TAXI_TAILPIPE_HEIGHT, TAXI_SCALE as TAXI_SCALE_TOP } from '../src/geometry/taxi.js';
 import { createLocoFlame, setFlameStyle } from '../src/game/locoflame.js';
@@ -14196,6 +14197,37 @@ function rideToPickup() {
     check('the garage room: brings no light of its own, which would relink the city', lights === 0);
     check('the garage room: its camera looks in from the front, over the floor, at the back wall and the left one',
       ROOM_VIEW.x > 0 && ROOM_VIEW.y > 0 && ROOM_VIEW.z > 0 && ROOM.back < 0 && ROOM.left < 0);
+  }
+
+  // The repair on its lift (game/repairstorm.js): the dents go where nobody can see them go, and nothing is left
+  // of the cloud afterwards, whether it ran its course or was cut short.
+  {
+    const storm = createStorm({ rand: makeRng(5).next });
+    const camera = new THREE.Quaternion();
+    const step = (t) => { storm.show(t, 16 * whirlAt(t).speed); storm.update(1 / 60, { h: 1.5, camera, coat: '#FFC21A' }); };
+    const showing = () => storm.group.children.filter((m) => m.visible).length;
+    let lights = 0;
+    storm.group.traverse((m) => { if (m.isLight) lights += 1; });
+    check('the repair: brings no light of its own', lights === 0);
+    let back = 0;
+    let most = 0;
+    for (let t = 0, was = 0; t <= STORM_TIME; t += 1 / 60) {
+      if (whirlAt(t).turn < was) back += 1;
+      was = whirlAt(t).turn;
+      step(t);
+      most = Math.max(most, storm.state().flying);
+      if (Math.abs(t - STORM.mend) < 1 / 120) check('the repair: the taxi is out of sight in the cloud when its dents go', storm.hidesTaxi() && stormAt(t).cloud > 0.9);
+    }
+    check('the repair: only ever turns forward, and stops where it should', back === 0 && Math.abs(whirlAt(STORM_TIME).turn - 1) < 1e-9 && whirlAt(STORM_TIME).speed === 0);
+    check('the repair: tools fly out of it', most >= 4, `${most} in the air at once`);
+    step(STORM_TIME);
+    check('the repair: nothing is left in the air at the end', showing() === 0, `${showing()} meshes still drawn`);
+    for (let t = 0; t < 1.2; t += 1 / 60) step(t);
+    const before = showing();
+    storm.cut();
+    const shown = !storm.hidesTaxi();
+    for (let i = 0; i < 75; i++) storm.update(1 / 60, { h: 1.5, camera, coat: '#FFC21A' });
+    check('the repair: cut short, the taxi is back at once and the cloud blows away', before > 6 && shown && showing() === 0, `${before} meshes, then ${showing()}`);
   }
 
   // The garage's parts (geometry/taxiparts.js): drawn only when fitted, in place of what they replace,

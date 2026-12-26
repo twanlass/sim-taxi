@@ -1963,5 +1963,9 @@ export const GARAGE_ROOM = Object.freeze({
   plateOrange: '#E8792B', plateTeal: '#1F7F78', plateCream: '#FBF3DC', wrap: '#B98A55', cup: '#D9DFE6',
   can: '#2D7FD6',
   // The lamp over the lift, and the mist the chameleon paint goes on in.
-  lamp: '#FFE9C4', fill: '#8FA8E0', bounce: '#4A4858', smoke: '#D9DCE2', dust: '#F2E6CF', mist: ['#7D5CFF', '#38C6FF', '#5BE3A1', '#FF6FC2'],
+  lamp: '#FFE9C4', fill: '#8FA8E0', bounce: '#4A4858', smoke: '#D9DCE2', mist: ['#7D5CFF', '#38C6FF', '#5BE3A1', '#FF6FC2'],
+  // The repair's dust: a lump's lit side and its shaded one, tinted from the cloud's top to its foot, and what the taxi smears into inside it.
+  stormLit: '#FFF6E6', stormShade: '#7F7276', stormTop: '#E2CDAE', stormFoot: '#9A8D92', stormLine: '#FFF3DC',
+  whirlTyre: '#17181C', whirlGrey: '#5B6068', whirlTrim: '#D5DAE0', whirlGlass: '#1B2531', whirlSign: '#F6E3B0', whirlCham: '#8A3DF0',
+  driver: '#E23B2E', cone: '#FF7A1A', conePale: '#F4F1E8', brass: '#C9A23A',
 });

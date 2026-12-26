@@ -48,7 +48,14 @@ final class Glint {
 
     init(color: SIMD3<Double> = SIMD3(1, 0.9046611743890203, 0.6724431569510133)) { self.color = color }
 
-    func fire() { t = 0 }
+    /// Toward the camera, and the way a star turns to face it: the city's, or the garage's room's.
+    private var towards = VIEW_DIR, facing = BILLBOARD
+
+    func fire(towards dir: V3 = VIEW_DIR, facing q: Q4 = BILLBOARD) {
+        t = 0
+        towards = dir
+        facing = q
+    }
 
     /// `taxiWorld` is the taxi group's world matrix (`taxiGroup.matrixWorld`) this frame.
     func update(_ dt: Double, taxiWorld: M4) {
@@ -65,9 +72,9 @@ final class Glint {
             stars[n].visible = level > 0
             if !(level > 0) { continue }
             let at = v3ApplyMatrix4(star.at, taxiWorld)
-            stars[n].position = at + VIEW_DIR * STANDOFF
+            stars[n].position = at + towards * STANDOFF
             let tilt = TILT + TILT_STEP * Double(n)
-            stars[n].quaternion = multiplyQuaternions(BILLBOARD, axisAngle(Glint.axis, tilt + SPIN * (local / LIFE)))
+            stars[n].quaternion = multiplyQuaternions(facing, axisAngle(Glint.axis, tilt + SPIN * (local / LIFE)))
             stars[n].scale = SIZE * star.size * (0.35 + 0.65 * level)
             stars[n].level = level
         }

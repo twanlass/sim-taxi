@@ -489,6 +489,8 @@ final class Game {
                 fx.locoFlame.update(dt, car, on)
                 fx.sparks.update(dt)
             },
+            shine: { [unowned fx] in fx.glint.fire(towards: $0, facing: $1) },
+            glint: { [unowned fx] in fx.glint.update($0, taxiWorld: $1) },
             cut: { [unowned self] in if let cut = self.cutToBlack { cut($0) } else { $0() } },
             viewport: { [unowned self] in self.viewSize },
             calm: { [unowned self] in self.garageMenu?.calm() ?? false }))
@@ -1692,6 +1694,7 @@ final class Game {
         taxiMesh?.parts.paint.update(lift ?? traffic.taxi.yaw)
         taxiMesh?.setHighlight(taxiFlashPin ?? taxiFlash.level)
         crash?.pose(kit: kit)                // the taxi's group off the wreck's stand-in, its parts, the driver
+        if lift != nil, garageRoom?.hidesTaxi == true { taxiMesh?.group.visible = false }
         parts?.pose(dark: lift == nil ? darkNow : 0)
         drawbridge?.pose(kit: kit, lampOn: world?.lampOn, lampOff: world?.lampOff)
         boats?.pose(kit: kit)
@@ -1806,7 +1809,10 @@ final class Game {
         for flock in flocks { out.merge(flock.instances()) { a, _ in a } }
         if let story { out.merge(story.instances()) { a, _ in a } }   // story: the cash trail
         out.merge(carGhosts.instances()) { a, _ in a }
-        if garageShot != nil, let room = garageRoom { out[GaragePuffs.poolName] = room.puffs.set }
+        if garageShot != nil, let room = garageRoom {
+            out[GaragePuffs.poolName] = room.puffs.set
+            if let storm = room.storm { out[RepairStorm.poolName] = storm.set }
+        }
         // Cars fading in the traffic's own pools: a crushed car's shell (game/vanish.js) and the
         // cruiser's skin (sim/police.js), each dissolved by instance alpha on its slots.
         // The cruiser's shadow goes at half (sim/police.js: the shadow pass cannot dissolve); a
