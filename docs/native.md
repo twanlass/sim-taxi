@@ -168,7 +168,8 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-gloss 0` | Native only: the paint, the rim line and the glass off (their draws lit as plain props, function constants 4 and 5 off), for a cost A/B. |
 | `-gputime <n>` | With `-still`: the same frame encoded `n` more times and the median of their GPU spans printed (`[spike] gpu ms median …`). `tools/macstill` reads it too, which is the cost measure that needs no simulator. |
 | `-splash <t\|off>` | The startup screen ([below](#the-startup-screen-native-splash)): `t` holds it at timeline time t once the game is ready (stepped at 1/60, as the web's `?splashat=<t>`; the word stands at 1.05, the car lands at 1.77), with no fade; `off` launches without it. `tools/macstill` takes `-splash <t>` too and writes the splash alone at `-stillw`×`-stillh` (default 1704×786); a t under 1.05 (`0`) is the word standing through the load. |
-| `-padscript <steps>` | tvOS only ([tvOS](#tvos-the-apple-tv)): a game controller's buttons held from the command line, for a simulator with no pad, through the same path a pad takes. `;`-separated, seconds after the pad starts: `gas:1-9`, `brake:9-10`, `stick:x,y:1-9` (the pad's own axes, y up), and presses `pause:12`, `cross:14`, `back:3`. A `stick` held 0.2 s moves a menu one row. |
+| `-shiftclear <s>` | Test aid (Game/ShiftDone.swift): the first shift to start is `s` seconds long with its quota in and $400 in the till, so a shift's end, the Shop button and a real visit can be had without driving one. With `-breakevent`, each event too. A device that has never finished a ride wants `-simTaxi.firstRideDone 1`. |
+| `-padscript <steps>` | tvOS only ([tvOS](#tvos-the-apple-tv)): a game controller's buttons held from the command line, for a simulator with no pad, through the same path a pad takes. `;`-separated, seconds after the pad starts: `gas:1-9`, `brake:9-10`, `stick:x,y:1-9` (the pad's own axes, y up), and presses `pause:12`, `cross:14`, `back:3`, `top:24` (△). A `stick` held 0.2 s moves a menu one row. |
 
 ## What the app adds that the web lacks
 
@@ -2527,9 +2528,22 @@ the same guards they do.
 |---|---|---|
 | Left stick | Steer: free driving's heading, in the touch knob's units (`STICK_TRAVEL`) past gamepad.js's 0.22 radial dead zone | Moves a menu's selection, as the d-pad does |
 | ✕, R2 (over 0.35) | Gas (Loco's pedal) | ✕ picks in a menu, and is the tap elsewhere: the next backstory line, the day card, the iris, the run end, the New Move card |
+| △ (a Joy-Con's top button) | The Shop button, off duty | — |
 | □, L2 | Brake (wins a tie with the gas) | — |
 | L1, R1 | Slide: the brake again | — |
 | ○, Options | Pause | Back; resume from pause |
+
+**In the garage** the pad works the same deck the finger does (`GarageDeck.padMove`, `padPick`, `padBack`;
+`byPad` lights one place). The stick or d-pad goes left and right through the cards (`previous` is the app's
+own: a finger only goes forward), down to what is on the taxi and Buy, and up to Exit. ✕ tries a card on,
+takes a worn one off, buys or leaves, and opens and flips a pack; ○ or Options takes the last part off, and with
+nothing on leaves. What is lit is yellow, and a line under the cards says what ✕ and ○ do by the names on the pad
+in hand (`Gamepad.sign`; `-padname ps4|xbox|switch|joycon|remote` pins them for a still).
+
+**In a run** ✕ is also the tap that lands anywhere (`padTap`): past the crash replay, the robber's line, the opening
+and the next shift's screen. The street racer has no finger to tap it, so pulling up beside it (`PAD_ASK`) asks,
+and since the question stops the world it is answered as a screen is: ✕ Yep, ○ Nope, neither in its first 0.6 s.
+Lunch, Santa and the bank rider are driven to.
 
 Rumble: one transient on the controller's haptics engine per buzz, harder for crashes and bumps.
 
@@ -2552,11 +2566,8 @@ com.twanlass.rocketrides.native simTaxi.muted -string 1`).
 
 **What's left** (the estimate is in the PR):
 
-- **Some touch-only things have no button**: speech replies, "Tap the garage", the street racer's
-  "Tap me".
 - **A 10-foot HUD**: the phone's point sizes are kept on a 1920×1080-point screen, so the HUD and
-  above all the run-end card read small from a couch. The HUD wants scaling up and the touch-only
-  hints ("Tap the garage…") rewording for the pad.
+  above all the run-end card and the speech bubbles read small from a couch. The HUD wants scaling up.
 - **App Store bits**: `GCSupportsControllerUserInteraction` is set and the extended
   gamepad profile listed, but the App Store's "game controller required" listing needs checking
   against the Siri Remote requirement.
@@ -2899,7 +2910,7 @@ yet run on hardware.
 **The fix is `lite`** (`Renderer.isLite`, GPU family 3 only; `-lite 1|0` forces it on or off). The
 features that were uniform tests become function constants (Shaders.metal `isLite`, constants 7 to
 10), so each draw compiles only what it wears: 58 pipelines where every other GPU builds 40, each
-under 2 s and 135 MB. Every other device keeps its shaders: its stills differ from main's by 0 pixels.
+under 2 s and 135 MB then; 3.7 s at most, 70 s for all 39, and 388 MB, on 2026-12-26 (Xcode 27.2, the tool's own memory included). Every other device keeps its shaders: its stills differ from main's by 0 pixels.
 
 A renderer that fails to load now says so on the loading screen ("This device couldn't build the
 city's graphics.") instead of holding its last caption for good. Before this it reported the failure
@@ -3151,8 +3162,8 @@ lost with the shift as its `fare` (the web's `lost`), and the flow's compact car
 The button is not a SwiftUI button. It is pressed with a third finger while the stick and a pedal are held, so
 `ControlsInput` takes it with those two, on the lift, and `ShopButton` only draws; `-uipreview selftest` covers
 the three-finger press. The jump is the web's: a cut to black, `Opening.goInside()`, and the room's own
-cut finds the screen already black. It needs what a visit needs (the kit's garage room and the deck), so the Apple TV gets
-the fade and no button. `-shiftdone classic` is the compact card. The rules compile and trace on Linux; the two UI files were
+cut finds the screen already black. It needs what a visit needs (the kit's garage room and the deck), which the Apple TV has too: its
+button (`PadShopButton`) prints the pad button that presses it. `-shiftdone classic` is the compact card. The rules compile and trace on Linux; the two UI files were
 only parsed there, and are **uncompiled**.
 
 ## The start of a shift, and shift 1 at once (port of #1022)
@@ -3166,8 +3177,7 @@ to the flight is only listened for: `ControlsRecognizer` sees every touch on the
 
 Shift 1 starts as the taxi is handed over (`Waves.begin`), its first rider counts, and `Tutorial.skipRider` drops the
 "Hey! Taxi!". A player who has never finished a ride (`simTaxi.firstRideDone`, or a saved score with a fare in it) keeps the untimed
-one. `-shiftstart classic` and `-firstride classic` are the web's toggles; the stills aids get neither. The Apple TV gets the
-screen, and no button to skip it.
+one. `-shiftstart classic` and `-firstride classic` are the web's toggles; the stills aids get neither. On the Apple TV ✕ skips it.
 
 The `timed-begin` run of `tools/faretrace.mjs` matches the web exactly, and the beats to 1e-16, on Linux. It builds
 for iPhone and Apple TV, and in the simulator (`-wave 3`) the bar lands on the HUD's with no visible jump. Not yet checked: its pace on
@@ -3323,18 +3333,18 @@ The garage is a room of the game's own renderer, with a deck of cards over it in
 
 - **The room** is `Game/GarageRoom.swift`: the lift, the taxi on it, the lights and the visit's timing, over the
   `garage-room-*` nodes of the kit. **A kit baked before them has no room, and a visit is then the flat repair**,
-  as it is on the Apple TV, which has no cards.
+  as it is with `garageMenu` nil.
 - **The repair** is `Game/RepairStorm.swift` (`game/repairstorm.js`) over the kit's `garage-storm-*` nodes. A kit
   without them mends the taxi with no cloud. `tools/kitgraft.mjs --names garage-storm` puts them in one.
 - **The cards** are two files with no UIKit in them: `Game/GarageDeck.swift` (the rules, springs and gestures of
   game/garagecards.js) and `Game/PackOpening.swift` (packopening.js). They speak a stage 390 units across the
   screen's short side. `UI/GarageMenuView.swift` draws them after each tick and hands them the finger.
 - **A card is painted once and then only moved**: one image a side, repainted when its wording changes. The
-  pictures are the web's own `assets/garage/card-*.webp`, bundled by reference as `garage/` (the iPhone target).
-- **`GameBridge.attach` is the switch**: it hands `Game.garageMenu` a deck on iOS and nothing on tvOS.
+  pictures are the web's own `assets/garage/card-*.webp`, bundled by reference as `garage/`.
+- **`GameBridge.attach` is the switch**: it hands `Game.garageMenu` a deck, worked by a finger on iOS and by [the controller](#tvos-the-apple-tv) on tvOS.
 - **The blur** behind the car is `Render/GarageFocus.{swift,metal}`, a half-size pass before the composite that
-  exists only while the room does. Its library is its own file so that `Shaders.metal`, and with it the 2017
-  Apple TV's stored pipelines, stay as they are.
+  exists only while the room does. Its library is its own file so that `Shaders.metal` stays as it is. Its two pipelines are in
+  the 2017 Apple TV's stored ones (`focusPipes`), and are made with the rest at launch there.
 - What the garage takes comes out of banked cash first and then the till, and `invested` counts it back into
   the day's target, the score and the card (`RunFares.earned`). While the player is inside, `Game.shopOpen`
   holds the sim, and the radio ducks.

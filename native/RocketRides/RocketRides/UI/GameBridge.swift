@@ -62,7 +62,7 @@ final class GameDriveActions: GameUIActions {
     // MARK: pause (pause.js; main.js L8587-8600)
 
     func pause() {
-        guard let game, let flow = game.flow, model.screen == .playing, flow.canPause() else { return }
+        guard let game, let flow = game.flow, model.screen == .playing, flow.canPause(), !game.shopOpen else { return }
         game.paused = true
         game.setPedal(nil)
         game.stick = nil
@@ -77,6 +77,18 @@ final class GameDriveActions: GameUIActions {
     }
 
     func shop() { game?.pressShop() }
+    /// The taps a run answers wherever they land, for a controller's press: past the crash replay, the
+    /// robber's line, the opening or a visit's drive out, and the next shift's screen.
+    func padTap() {
+        guard let game, !game.skipReplay() else { return }
+        if game.story?.robberLineOpen == true { print("[pad] past the robber's line"); game.story?.closeRobberLine(); return }
+        if game.story?.race?.ready() == true { return }
+        if game.skipOpening() { print("[pad] past the opening"); return }
+        if game.shiftStart.card != nil { print("[pad] past the shift's start") }
+        game.shiftStart.skip()
+    }
+    func padAsking() -> Bool { game?.story?.raceAsking() ?? false }
+    func padAnswer(_ yes: Bool) { if padAsking() { game?.story?.raceReply(yes ? 0 : 1) } }
 
     func quitToTitle() {
         guard let game, let flow = game.flow else { return }
@@ -152,14 +164,15 @@ extension GameUI {
             guard let self, let game else { return }
             self.answer(c, game)
         }
-        #if os(iOS)
         // The garage's deck of cards (UI/GarageMenuView.swift), and the cut to black in and out of the room.
         let deck = GarageDeck()
         deck.calm = { UIAccessibility.isReduceMotionEnabled }
+        #if os(tvOS)
+        deck.byPad = true       // Platform/Gamepad.swift works it
+        #endif
         game.garageMenu = deck
         game.onGarage = { [weak self] up in self?.model.garage = up ? deck : nil }
         game.cutToBlack = { [weak self] atBlack in if self?.model.cut(atBlack) != true { atBlack() } }
-        #endif
         model.runMode = flow.runMode == "arcade" ? .arcade : .story
         model.resetMoney()
         ShellBridge.attach(game, model)
@@ -392,7 +405,12 @@ extension GameUI {
         model.put(\.nearMissFeet, game.nearMiss.flatMap { $0.leaving ? nil : $0.feet })
         if model.shiftStartLive.card != game.shiftStart.card { model.shiftStartLive.card = game.shiftStart.card }
         model.put(\.shiftBarAway, game.nearMiss != nil || !game.paused && (game.shiftStart.card?.ms ?? 0) >= ShiftStartBeats.blackAt)
+        #if os(tvOS)
+        // The question stands where the button does, and stops the step that would take it away.
+        model.put(\.shopUp, game.shopUp && model.screen == .playing && !(game.story?.raceAsking() ?? false))
+        #else
         model.put(\.shopUp, game.shopUp && model.screen == .playing)
+        #endif
         model.put(\.strikesShown, !h.strikesHidden)
         model.put(\.strikes, h.strikes)
         // The crash replay hides the HUD (`body.replaying`); the iris closes over the frame.
