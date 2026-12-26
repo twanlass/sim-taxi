@@ -5283,7 +5283,7 @@ run. There are no levels.
 | Part | Kind | What it does | Price |
 |---|---|---|---|
 | Repairs | always there | full HP, and the damage goes | $10 to $40, by how much is missing |
-| Ram bar `bar` | useful | half off small hits | $120 |
+| Ram bar `bar` | useful | double the HP, throws cars aside, a quarter of the damage from graveyard walls | $120 |
 | Hot rod motor `engine` | useful | top speed +18%, pull +35%, gas and Loco both. Loco burns out of its side pipes, one flame each side | $180 |
 | Chrome wheels `tyres` | useful | a held drift charges a bigger boost | $120 |
 | Boxing glove `glove` | useful | punches cars out of the way | $200 |
@@ -5307,8 +5307,14 @@ The stock and the draw are `game/upgrades.js`, with the reasons for each effect'
   stock). **So does the trunk:** the rider magnet or the ejector seat, which are bolted to the same lid.
   Buying one takes off whichever is there, with no refund, and that one can be offered again. The card says so
   in red first ("Replaces goose"), and trying one on lifts the old one off until the next card. `?parts=all` puts the goose and the magnet there; of a list, the last named wins.
-- **The ram bar never touches a big hit.** Its share runs out between 10 and 22 u/s of impact, so a
-  tailgate costs half and a flat-out T-bone or a head-on still ends the run.
+- **The ram bar is double the HP** (Tyler, 2026-12-26), kept as half the damage of every hit so there is
+  still one 0 to 100 scale. Nothing ever wrecked a fresh taxi in one hit; what wrecks it now is the fifth
+  flat-out head-on rather than the third, or any hit it can no longer pay for. It used to halve small
+  hits only ([history](gameplay-history.md#the-ram-bar-that-halved-small-hits)).
+- **It clears the road too.** A car met nose first is thrown sideways out of the taxi's line, to the side it
+  is on or going, or the kerb; the taxi keeps 80% of its speed and Loco stays down (`plow` in
+  `sim/collisions.js`). Without the bar the same hit stops the taxi dead. Trucks still do, with it on, and so
+  does a car with a wall or the river on both sides of it.
 - **The chameleon is an escape and not a fare multiplier.** A multiplier pays for itself, which makes
   buying it first the only right answer. It was 25% more rider patience at first, which had nothing to do
   with being painted.
@@ -5327,8 +5333,15 @@ back, through a failed day and into the next week; `?day=reset` clears them with
 run starts stock and saves nothing, or the score table would be ranking garages. A pinned `?day=`
 drives the saved car without spending or saving.
 
-**An undamaged taxi is let in**, by tap or by driving up. In Joystick mode the door therefore goes up
-for any empty taxi, so it stays shut until the taxi has been out of range once (`garageLeft`):
+**The garage is shut until the shift is cleared**, repairs and all (`shopHours` in main.js; Tyler,
+2026-12-26: "close the shop entirely until shift end. That's the challenge. No repairs till you clear your
+shift"). On shift a tap on it does nothing, the door stays down for a taxi that drives up, and neither its
+"!" nor [its tip](#the-depots-tip) goes up; a car that smokes on shift gets the tip in the break. A taxi
+still on its way there when the next shift starts is sent back to its job. Story has no shifts, so there it
+is open all day. `?shophours=classic` is a garage open all run.
+
+**Off duty an undamaged taxi is let in**, by tap or by driving up. In Joystick mode the door therefore goes up
+for any empty taxi in a break, so it stays shut until the taxi has been out of range once (`garageLeft`):
 without that it opened again behind every drive-out. A rider still has to be dropped off first.
 
 **Handling does nothing in tap mode**, where the taxi takes every corner on rails. Speed does: it is on
@@ -5519,7 +5532,7 @@ Santa hat off, and the sign it had pushed forward goes home: a sombrero's crown 
 
 ## Repairs at the depot
 
-**Tap the depot with a damaged taxi** and it drives itself back to its garage, goes in, and comes
+**Tap the depot with a damaged taxi** between shifts ([when it is open](#the-garage-shop)) and it drives itself back to its garage, goes in, and comes
 back out with its [hit points](traffic.md#bumps-and-hit-points) full and every piece of
 [damage](traffic.md#bumps-and-hit-points) gone. The visit is
 [the opening vignette](#the-opening-vignette) played backwards and then forwards: the camera comes
@@ -5549,7 +5562,7 @@ already on its way in defers it, and it is tried again every half second while t
 `__taxi.depotCall.show()` says it.
 
 **The door wears the side-quest "!"** for as long as a tap there would send the smoking taxi in:
-`SMOKE_FRACTION` or worse, and `canRepair` (no rider aboard, no getaway or race, the depot free).
+`SMOKE_FRACTION` or worse, and `canRepair` (off duty, no rider aboard, no getaway or race, the depot free).
 It is the racer's tag with no card, so the player always has something to tap, every run and not just
 for the 4.5s the line is up (Tyler, 2026-10-21). It does not answer to the tips setting: it is a
 marker, not a lesson. When the line times out its "…" turns straight into the "!"; at the screen

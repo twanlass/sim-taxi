@@ -553,6 +553,10 @@ final class Game {
             holdFareClocks: { [unowned self] in self.holdFareClocks() },
             hideout: { [unowned self] in self.story?.hideout() },
             stock: { [unowned self] in self.garageMenu == nil || self.garageRoom == nil ? nil : self.shopStock },
+            shopHours: { [unowned self] in                      // open all run where there are no breaks (Story)
+                guard UserDefaults.standard.string(forKey: "shophours") != "classic", let flow = self.flow, flow.wavesOn() else { return true }
+                return flow.waves.breakLeft(fares.state.elapsed) > 0
+            },
             openShop: { [unowned self] visit, till in self.enterShop(visit, till) },
             shopBreak: { [unowned self] in                      // L1628
                 guard let flow = self.flow else { return "" }
