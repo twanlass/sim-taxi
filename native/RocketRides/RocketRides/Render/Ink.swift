@@ -19,6 +19,15 @@ struct InkLook {
     /// The heavy outline's width in points round everything that drives; 0 for none.
     var traffic: Float = 0
     var clean: Float = 0, signal: Float = 0, scenery: Float = 1, soft: Float = 0, wash: Float = 0, road: Float = 1, rush: Float = 0
+
+    /// gpuink.js `INDOORS`: in the garage the taxi has nothing to be told from, so no white ring; and the room
+    /// keeps its color and its lamp, and more of the shade on the car.
+    var indoors: InkLook {
+        var k = self
+        k.signal = 0; k.wash = 0; k.rush = 0
+        k.clean *= 0.6
+        return k
+    }
 }
 
 /// inkclass.js `INK`: whose a pixel is, as the share target's blue carries it.
