@@ -177,6 +177,9 @@ final class ShellWire {
         game.holdFareClocks()
     }
 
+    /// Shift 1 is on from the start for anyone who has finished a ride before (`beginFirstShift`).
+    func skipRider() { tutorial?.skipRider() }
+
     /// The gas pedal went down (`holdLocoMode` L6770): it answers the first two beats, not the third.
     func gasPressed() { tutorial?.dismiss() }
     /// A tap anywhere (the tutorial's `click` on window).

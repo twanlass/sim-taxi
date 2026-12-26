@@ -721,7 +721,8 @@ final class FareSystem {
     private func shouldRefill(_ taxiCar: Car) -> Bool {
         if state.closing { return false }
         if concealed() { return false }
-        if o.race() && state.delivered >= 1 {
+        // Not before the first drop-off, which is a new player's lesson, unless the shift is already on.
+        if o.race() && (state.delivered >= 1 || o.waves()?.begun() == true) {
             if let wave = o.waves() {
                 if wave.holding(state.elapsed) { return false }
                 if state.fares.isEmpty { return true }
