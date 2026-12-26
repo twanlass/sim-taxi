@@ -24775,6 +24775,36 @@ let chopperOrder; // likewise
     `${sites} candidate sites over ${cities} cities with a depot, ${onDepot} on it, ${onBurger} on the joint`);
 }
 
+// --- The repair-me pulse (criticalPulse in game/taxidamage.js) ------------------------------------
+// On a stub handle, so it draws nothing from the rng and leaves no mark on the taxi the checks above
+// drive: nothing just above the line, an intermittent beat at it, gone once mended or wrecked.
+{
+  const quiet = () => {};
+  let red = 0;
+  const handle = new Proxy({}, { get: (_, k) => (k === 'setFlash' ? (a) => { red = a; } : quiet) });
+  const pTaxi = { x: 0, z: 0, yaw: 0, v: 0, hp: TAXI_HP };
+  const pDamage = createTaxiDamage({
+    damage: handle, group: new THREE.Group(), taxi: pTaxi, maxHp: TAXI_HP, roadY: 0,
+    sparks: { burst: quiet }, dust: { add: quiet }, rng: () => 0.5,
+  });
+  const reds = (hp) => {
+    pTaxi.hp = hp;
+    return Array.from({ length: 180 }, () => { pDamage.update(1 / 60); return red; });
+  };
+  pDamage.hit(1, 0.5);
+  reds(35);   // the hit's own flash
+  const above = Math.max(...reds(35));
+  const at = reds(34);
+  const lit = at.filter((r) => r > 0.02).length / at.length;
+  const mended = reds(90).slice(1);
+  reds(20);
+  while (red < 0.3) pDamage.update(1 / 60);
+  pDamage.scuff(1, 0);
+  check('the taxi beats red at 34 HP and not at 35, resting between, and stops when mended or wrecked',
+    above === 0 && Math.max(...at) > 0.4 && lit > 0.2 && lit < 0.5 && Math.max(...mended) === 0 && red === 0,
+    `peak ${Math.max(...at).toFixed(2)}, lit ${(lit * 100).toFixed(0)}% of the time`);
+}
+
 // --- The bag piles and the garbage truck (game/garbage.js) --------------------------------------
 // Piles where the camera sees them and nowhere a rider stands; and the truck, a car in traffic,
 // actually going round them — stopping in its lane with the hopper level with the bags, short of

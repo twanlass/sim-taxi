@@ -1958,7 +1958,10 @@ play zoom on its own. Each adds a distinct ingredient rather than turning the la
    car, and from it one can, so smoke always comes before the hit that ends it.
 4. **≤ 34%**: under all of that, a thin dark plume that never stops — a small puff every 0.04s,
    standing or driving — so a car one hit from the end is never seen without it. The billows above
-   come and go; this is the one thing that is always there.
+   come and go; this is the one thing that is always there. From the same line the body **beats red**,
+   twice and then a rest, every 1.5s until it is mended (`criticalPulse`; `?critpulse=classic` for
+   none). It is the car saying it needs a repair: a health bar over the roof was mocked up on
+   2026-12-26 and dropped, because the caret or the rider's clock is already up there.
 
 **On top of the tiers, from the first hit** (the default since PR #456; `?damage=classic` for the
 ladder above on its own). The tiers all wait for a threshold, so the commonest first hit — a 24-HP

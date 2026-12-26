@@ -149,6 +149,7 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?vehiclepaint=classic` | The plane, helicopters, boats, container ships and L train back on the plain flat material instead of the cars' paint | | ported | [rendering.md](rendering.md#every-other-vehicle) |
 | `?classics=classic` / `=0.3` | No convertibles or camper vans / that chance per car, capped at 0.5 (default 1 in 40) | #495 | ported | [traffic.md](traffic.md) |
 | `?damage=classic` | The taxi's damage ladder before the first-hit flash, grime and steam | #456 | ported | [gameplay.md](gameplay.md) |
+| `?critpulse=classic` | No red pulse on the taxi at critical health (34% or less), only the plume | | ported | [traffic.md](traffic.md) |
 | `?wreck=flat` / `=classic` / `=quick` | The unlit ring of fire that was the default until 2026-10-20, the original fireball, or the quick cut. The default is `burn`: shaded fire, firelight on the road, the wrecks left burning | #398 | ported | [rendering.md](rendering.md#wreck--gameblastjs-gamewreckagejs) |
 | `?hits=classic` | Hits priced off closing speed alone with a 12 HP floor, every hit stalls the taxi, and the old damage lines (boot 67%, smoke 34%, plume 20%) instead of pricing by how square the hit lands, glances not stalling, and boot 80% / smoke 60% / plume 34% | | ported | [traffic.md](traffic.md#bumps-and-hit-points) |
 | `?bumpstop=classic` | After hitting a car the taxi keeps 45% of its speed and drives on into it, instead of stopping until the next press of Loco | | ported | [traffic.md](traffic.md) |

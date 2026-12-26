@@ -76,6 +76,24 @@ const smokeDrift = (moving) => 0.15 + 0.85 * moving;
 // And the rattle starts at amber instead of red, so a car with its boot up also *drives* broken.
 const FLASH_TIME = 0.3;           // s, both pulses
 const FLASH_PEAK = 0.55;          // emissive at the top of a pulse
+// **The repair-me pulse** (the default; `?critpulse=classic` for none). From CRITICAL down the body
+// beats red, twice and then a rest, until it is mended. Tyler, 2026-12-26, over a health bar that was
+// mocked up and dropped: the caret or the rider's clock already sits over the car, and a third gauge
+// there was one too many, so the car itself says it. A heartbeat rather than a steady blink so it
+// is told apart from the hit flash (one quick double, on contact) and from the police bars (never
+// off). Each beat is nearly twice the hit flash's, slow enough to read as a glow and not as a hit.
+const PULSE_EVERY = 1.5;          // s from one pair of beats to the next
+const PULSE_BEAT = 0.27;          // s, one beat
+const PULSE_GAP = 0.33;           // s between the starts of the pair
+const PULSE_PEAK = 0.6;           // emissive at the top of a beat
+/** The pulse's level `t` seconds into it: sin² over each of the two beats, 0 through the rest. */
+export function criticalPulse(t) {
+  const at = t % PULSE_EVERY;
+  const beat = at < PULSE_GAP ? at : at - PULSE_GAP;
+  if (beat >= PULSE_BEAT) return 0;
+  const s = Math.sin(Math.PI * (beat / PULSE_BEAT));
+  return PULSE_PEAK * s * s;
+}
 const GRIME_FIRST = 0.4;          // grime after any hit at all... (`?taxidamage=classic`)
 const GRIME_EASE = 4;             // 1/s — it soaks in over a quarter second rather than snapping
 // **The chipped paint** (the default; `?taxidamage=classic` for the grime). Tyler, 2026-10-21: the
@@ -181,6 +199,7 @@ export const looseLamp = (end, side, rng = Math.random) =>
 
 export function createTaxiDamage({
   damage, group, taxi, maxHp, sparks, dust, roadY, rng = Math.random, classic = false, tint = false,
+  pulse = !classic,
 }) {
   const smokeLight = color('damageSmokeLight');
   const smokeDark = color('damageSmokeDark');
@@ -207,6 +226,7 @@ export function createTaxiDamage({
   const hood = { angle: 0, v: 0, roadIn: 0.1, rest: HOOD_REST, open: false };
   let lastV = 0;
   let flashT = Infinity;
+  let pulseT = -1;              // s into the repair-me pulse, −1 while the car does not need it
   let grime = 0;
   let steamIn = 0;
 
@@ -312,6 +332,14 @@ export function createTaxiDamage({
         flashT += dt;
         const s = Math.sin(Math.PI * 2 * Math.min(1, flashT / FLASH_TIME));
         damage.setFlash?.(flashT < FLASH_TIME ? FLASH_PEAK * s * s : 0);
+        // The hit's own flash has the paint; the pulse opens on its rest once that is done.
+        if (pulseT >= 0) pulseT = PULSE_GAP + PULSE_BEAT;
+      } else if (pulse && hits && fraction() <= CRITICAL) {
+        pulseT = pulseT < 0 ? 0 : pulseT + dt;
+        damage.setFlash?.(criticalPulse(pulseT));
+      } else if (pulseT >= 0) {
+        pulseT = -1;
+        damage.setFlash?.(0);
       }
       if (tint) {
         const want = hits ? GRIME_FIRST + (1 - GRIME_FIRST) * (1 - fraction()) : 0;
@@ -414,6 +442,10 @@ export function createTaxiDamage({
     corners.set(key, (corners.get(key) ?? 0) + 1);
     hits += 1;
     wear(0);
+    // `update` stops at the crash, so a beat caught halfway up would stay lit on the wreck.
+    flashT = Infinity;
+    pulseT = -1;
+    damage.setFlash?.(0);
   }
 
   function reset() {
@@ -429,6 +461,7 @@ export function createTaxiDamage({
     worst = { end: -1, side: 1 };
     side = 1;
     flashT = Infinity;
+    pulseT = -1;
     grime = 0;
     steamIn = 0;
     damage.reset();
