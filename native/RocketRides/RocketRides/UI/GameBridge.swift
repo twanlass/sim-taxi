@@ -442,8 +442,8 @@ extension GameUI {
         var pointers: [HUDModel.FarePointer] = []
         var slid = Set<Int>()
         if let r = fares.carrying(), r.stage == "riding" {
-            // A robber still hot has no drop-off to point at (`FareSystem.reveal`).
-            if !r.hot {
+            // No drop-off to point at: a thrill seeker who has not named it (`veiled`), a robber still hot.
+            if !r.veiled && !r.hot {
                 let c = cornerFor(r.target.i, r.target.j)
                 pointers.append(.init(id: r.slot.index, screen: screen(c.x, 0.1, c.z), dropoff: true,
                                       color: UInt32(fares.colorOf(r).dropFirst(), radix: 16) ?? 0xFFFFFF, world: SIMD2(c.x, c.z)))
