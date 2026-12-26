@@ -274,8 +274,12 @@ final class FareSystem {
         // Off duty the break is short and the bank is its one event, so it is there from the start of it.
         let forced = o.forceBank() || o.breakBank()
         if !forced && (abs(junction.i - near.i) > SPAWN_RADIUS || abs(junction.j - near.j) > SPAWN_RADIUS) { return false }
-        if spokenFor(taxiCar).contains(where: { $0.i == junction.i && $0.j == junction.j }) { return false }
-        if o.reserved().contains(where: { $0.i == junction.i && $0.j == junction.j || onSameBlock(junction, $0) }) { return false }
+        // In a break a package or a parked taxi could cost them all of it, so only a taxi level with
+        // the steps holds them back.
+        if o.breakBank() {
+            if atBankSteps(taxiCar) { return false }
+        } else if spokenFor(taxiCar).contains(where: { $0.i == junction.i && $0.j == junction.j }) { return false }
+        if !o.breakBank() && o.reserved().contains(where: { $0.i == junction.i && $0.j == junction.j || onSameBlock(junction, $0) }) { return false }
         let bank = blockAt(stop.x, stop.z)
         if state.fares.contains(where: { $0.stage == "waiting" && riderBlock($0) == bank }) { return false }
         return forced || rng.chance(BANK_CHANCE)
