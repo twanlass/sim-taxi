@@ -316,6 +316,9 @@ final class Race: TapedGuest {
     private let bass: () -> Double
     private let readyGate: Bool, lateReveal: Bool, snapCut: Bool
     private let loco: () -> Bool
+    /// Says outright whether a racer is due, in place of the delivery count (Arcade offers one off
+    /// duty); nil leaves it to the count.
+    private let dueNow: () -> Bool?
     private let rocketStart: Bool, fishtail: Bool, midFlag: Bool
     private var rivalChase = RaceK.RIVAL_CHASE
 
@@ -348,13 +351,13 @@ final class Race: TapedGuest {
          canStart: @escaping () -> Bool = { true }, seen: @escaping (Car, Bool) -> Bool = { _, _ in false },
          delivered: @escaping () -> Int = { 0 }, onEvent: @escaping (String, RaceDetail) -> Void = { _, _ in },
          soon: Bool = false, bass: @escaping () -> Double = { 0 }, hydraulics: Bool = true, readyGate: Bool = true,
-         lateReveal: Bool = true, snapCut: Bool = true, firstDue: Int? = nil, loco: @escaping () -> Bool = { false },
+         lateReveal: Bool = true, snapCut: Bool = true, firstDue: Int? = nil, dueNow: @escaping () -> Bool? = { nil }, loco: @escaping () -> Bool = { false },
          rocketStart: Bool = true, fishtail: Bool = true, midFlag: Bool = false,
          racerGlow: String = "#2FE6FF", waypoint: String = "#FFFFFF") {
         self.rng = rng; self.traffic = traffic; taxi = traffic.taxi; self.routeTo = routeTo
         self.blocked = blocked; self.interrupted = interrupted; self.canStart = canStart; self.seen = seen
         self.delivered = delivered; tell = onEvent; self.soon = soon; self.bass = bass
-        self.readyGate = readyGate; self.lateReveal = lateReveal; self.snapCut = snapCut; self.loco = loco
+        self.readyGate = readyGate; self.lateReveal = lateReveal; self.snapCut = snapCut; self.loco = loco; self.dueNow = dueNow
         self.rocketStart = rocketStart; self.fishtail = fishtail; self.midFlag = midFlag
         glowColor = raceLinear(racerGlow)
         rival = RaceRivalMesh(glowColor: glowColor)
@@ -1088,7 +1091,7 @@ final class Race: TapedGuest {
 
         switch state.phase {
         case "waiting":
-            if !blocked() && delivered() >= state.dueAt {
+            if !blocked() && (dueNow() ?? (delivered() >= state.dueAt)) {
                 state.cooldown -= dt
                 if state.cooldown <= 0 && !summon() { state.cooldown = RaceK.RETRY_WAIT }
             }
@@ -1249,6 +1252,12 @@ final class Race: TapedGuest {
     func revealing() -> Bool { state.phase == "reveal" }
     /// Where the bubble pins: the rival's roof, or nil with no rival on the road.
     func rivalAt() -> XZ? { state.car.map { XZ(x: $0.x, z: $0.z) } }
+    /// The offer lapses (the break it was made in is over): the racer drives off, a race on carries on.
+    func withdraw() {
+        if state.phase != "offer" { return }
+        offerOff(state.car)
+        leave()
+    }
     /// Called off a run ending, so a race cannot outlive it.
     func abandon() {
         if state.phase == "waiting" || state.phase == "leaving" { return }
