@@ -3122,8 +3122,9 @@ Shift 1 starts as the taxi is handed over (`Waves.begin`), its first rider count
 one. `-shiftstart classic` and `-firstride classic` are the web's toggles; the stills aids get neither. The Apple TV gets the
 screen, and no button to skip it.
 
-The `timed-begin` run of `tools/faretrace.mjs` matches the web exactly, and the beats to 1e-16, **compiled on Linux**, as is all of
-`Game/`. The view was only type-checked there, against a stand-in for SwiftUI: **uncompiled**, and not seen on a phone.
+The `timed-begin` run of `tools/faretrace.mjs` matches the web exactly, and the beats to 1e-16, on Linux. It builds
+for iPhone and Apple TV, and in the simulator (`-wave 3`) the bar lands on the HUD's with no visible jump. Not yet checked: its pace on
+a phone, the tap that skips it with a thumb on the stick, and a new player's shift 1.
 
 ## The cash pile (port of #999) and the candy cane route (port of #998)
 
