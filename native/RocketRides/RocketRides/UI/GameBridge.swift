@@ -81,9 +81,11 @@ final class GameDriveActions: GameUIActions {
     /// robber's line, the opening or a visit's drive out, and the next shift's screen.
     func padTap() {
         guard let game, !game.skipReplay() else { return }
-        if game.story?.robberLineOpen == true { game.story?.closeRobberLine(); return }
+        if game.story?.robberLineOpen == true { print("[pad] past the robber's line"); game.story?.closeRobberLine(); return }
         if game.story?.race?.ready() == true { return }
-        if !game.skipOpening() { game.shiftStart.skip() }
+        if game.skipOpening() { print("[pad] past the opening"); return }
+        if game.shiftStart.card != nil { print("[pad] past the shift's start") }
+        game.shiftStart.skip()
     }
     func padAsking() -> Bool { game?.story?.raceAsking() ?? false }
     func padAnswer(_ yes: Bool) { if padAsking() { game?.story?.raceReply(yes ? 0 : 1) } }
