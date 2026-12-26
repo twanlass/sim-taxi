@@ -45,9 +45,13 @@ RUNS['part-no-drops'] = (12, PIN + ['-rain', '0', '-streaks', '0', '-splashes', 
 RUNS['part-no-lens'] = (12, PIN + ['-rain', '0', '-lens', '0'])
 RUNS['part-was-again'] = (12, PIN + ['-rain', '0'])
 # As played, before and after; then the sun, with the roadworks and without, past where its gain ended.
-RUNS['play-was'], RUNS['play-all'] = (18, HIT + ['-rain', '0']), (18, HIT + ['-rain', '60'])
+for s, a in {'rain': WET, 'storm': HIT}.items():
+    for c, m in (('was', '0'), ('all', '60')): RUNS[f'play-{s}-{c}'] = (18, a + ['-rain', m])
 RUNS['sun-works'], RUNS['sun-no-works'] = (26, SCENES['city'] + STEP), (26, SCENES['city'] + STEP + ['-roadworks', '0'])
-RAIN = ['compile'] + [n for n in RUNS if n.startswith('part-')] + ['play-was', 'play-all', 'sun-works', 'sun-no-works']
+# What decides most comes first, in case the sitting is cut short: play, each part, where the rest goes, the sun.
+RAIN = (['compile'] + [n for n in RUNS if n.startswith('play-')]
+        + [f'part-{n}' for n in ('was', 'all', 'mirror4', 'mirror1', 'tile', 'skip', 'lattice', 'was-again')]
+        + [f'part-{n}' for n in ('no-wet', 'no-mirror', 'told-dry', 'no-drops', 'no-lens')] + ['sun-works', 'sun-no-works'])
 PARKED = ('wet', 'hit', 'dry', 'pass-hit', 'part', 'play', 'sun-works', 'sun-no-works')
 
 def frame_ms(log, first=3, last=99):
