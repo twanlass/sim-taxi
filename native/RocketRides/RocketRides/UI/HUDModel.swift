@@ -72,6 +72,15 @@ final class HUDModel: ObservableObject {
     @Published var strikesShown = false
     /// Nil unless `wavesOn() && runBegun` (`body.waves-on`).
     @Published var shiftBar: ShiftBarState? = nil
+    /// The robbery getaway's heat (heatmeter.js), in the shift bar's place from the alarm until the
+    /// police are lost. Nil otherwise.
+    struct HeatState: Equatable {
+        /// 0...1, in the web's half percents.
+        var fill = 1.0
+        /// A cop can see the taxi, so it is not falling.
+        var seen = true
+    }
+    @Published var heat: HeatState? = nil
     /// `fares.state.strikes` (`showStrikes`, L5948). Drawn only with the shift bar (Arcade waves).
     @Published var strikes = 0
     static let MAX_STRIKES = 3

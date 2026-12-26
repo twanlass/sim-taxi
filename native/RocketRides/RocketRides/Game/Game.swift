@@ -1591,7 +1591,8 @@ final class Game {
     }
     private static let GUIDE_SETTLE = 0.35
     private func steerGuide(_ dt: Double) -> RideGuide? {
-        guard let riding = fares?.carrying() else { rideGuide = nil; return nil }
+        // A robber still hot has no drop-off to guide to (`FareSystem.reveal`).
+        guard let riding = fares?.carrying(), !riding.hot else { rideGuide = nil; return nil }
         let taxi = traffic.taxi
         if rideGuide == nil || rideGuide!.rider !== riding || rideGuide!.target != riding.target || rideGuide!.target.onto != riding.target.onto {
             let origin = planOrigin(taxi)

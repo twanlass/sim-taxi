@@ -10,6 +10,8 @@ private let CT_SHOT_X = 30.0
 private let CT_SHOT_Z = 18.0
 private let CT_BOARD_AFTER = 60
 private let CT_LINE_AFTER = 90
+/// A run whose getaway loses a drop-off (`robbery-heat-respot`).
+private let HEAT_RESPOT_RUN = 10.0
 
 /// tools/storytrace/_arreststub.mjs: the scene at the drop-off as a recorder (see that file).
 final class StubArrest: RobberyArrest {
@@ -134,6 +136,10 @@ private func sameGoal(_ a: Spot?, _ b: Spot?) -> Bool {
 
 struct CoreScript {
     var robbery = false
+    /// The getaway is the heat chase; without it, the four checkpoints.
+    var heat = false
+    /// How fast the heat falls out of sight (the chameleon paint's 2).
+    var slip = 1.0
     /// core.mjs `script.runOffset`: the same harness on another run seed.
     var runOffset = 0.0
     var quest = true
@@ -151,6 +157,7 @@ private func spot2J(_ s: Patrol.Spot2?) -> J { s == nil ? .null : .a([J.num(s!.i
 
 private func corePlay(_ ctx: TraceCtx, _ script: CoreScript) {
     let run = Int(ctx.run + script.runOffset)
+    setGetawayMode(script.heat ? "heat" : "classic")
     let net = try! RoadNet.load(ctx.data.appendingPathComponent("sim.json"))
     cityNet = net
     try! FareCity.load(ctx.data.appendingPathComponent("fares.json"))
@@ -220,7 +227,7 @@ private func corePlay(_ ctx: TraceCtx, _ script: CoreScript) {
                 taxi.route = []
                 ctl.routed = nil
                 traffic.setTaxiOccupied(true)
-                if W.routeTo(fare.target) { _ = fares.markDirected(fare) } else { taxi.parked = true }
+                if fare.hot || W.routeTo(fare.target) { _ = fares.markDirected(fare) } else { taxi.parked = true }
                 ctl.at(CT_BOARD_AFTER, "boardScripted") {
                     fares.boardScripted(fare, taxi.x, taxi.z)
                     ctl.at(CT_LINE_AFTER, "raiseAlarm") { W.robbery!.raiseAlarm() }
@@ -231,7 +238,19 @@ private func corePlay(_ ctx: TraceCtx, _ script: CoreScript) {
                 let cop = W.patrol.pursueNearest(cops)
                 ctl.ev("handOff", [("cops", .a(cops.map { W.carIndex($0) })), ("cop", W.carIndex(cop))])
             },
-            inShot: inShot, scripted: true, trigger: "fare", forced: { false })
+            inShot: inShot, scripted: true, trigger: "fare", forced: { false },
+            onCooled: { fare in
+                ctl.ev("cooled", [("at", spotJ(fare.target))])
+                taxi.route = []
+                ctl.routed = nil
+                _ = fares.markDirected(fare)
+            },
+            onRespotted: { _ in
+                ctl.ev("respotted")
+                taxi.route = []
+                ctl.routed = nil
+            },
+            slip: { script.slip })
         let bj = story["bankjob"] as! [String: Any]
         let home = bj["home"] as! [String: Double]
         let along = (story["bankFrontage"] as! [String: Any])["along"] as! [String: Double]
@@ -293,6 +312,8 @@ private func corePlay(_ ctx: TraceCtx, _ script: CoreScript) {
                 ("standingDown", J.num(r.standingDown)), ("count", J.num(r.count)), ("roadblocks", J.num(r.roadblocks)),
                 ("sinceBlock", J.num(r.sinceBlock)), ("pairs", J.num(r.pairs)), ("range", J.num(robbery.range())),
                 ("canOffer", .b(robbery.canOffer())), ("arrest", .b(robbery.arrest!.active())),
+                ("heat", .a([.b(r.heatChase), J.num(r.heat), .b(r.seen), .b(r.spotted), J.num(r.sinceAlarm), J.num(r.lost), J.num(r.respotted)])),
+                ("lastSeen", r.lastSeen == nil ? .null : .a([J.num(r.lastSeen!.i), J.num(r.lastSeen!.j)])),
             ])))
             let fs = fares.state
             out.append(("fares", .o([
@@ -301,6 +322,7 @@ private func corePlay(_ ctx: TraceCtx, _ script: CoreScript) {
                     ("slot", J.num(f.slot.index)), ("stage", .s(f.stage)), ("robber", .b(f.robber)), ("bank", .b(f.bank)),
                     ("target", spotJ(f.target)), ("checkpoints", f.checkpoints == nil ? .null : .a(f.checkpoints!.map(spotJ))),
                     ("directed", .b(f.directed)), ("scripted", .b(f.scripted)), ("boarding", J.num(f.boarding)),
+                    ("hot", .b(f.hot)), ("heat", J.num(f.heat)), ("ring", .b(f.slot.destination.groupVisible)), ("blocks", J.num(f.blocks)),
                 ]) })),
             ])))
         }
@@ -331,7 +353,8 @@ private func corePlay(_ ctx: TraceCtx, _ script: CoreScript) {
                     W.routeTo(next.target)
                 }
             }
-            let goal = job?.target ?? ctl.target
+            // A robber still hot has nowhere to go: the harness wanders.
+            let goal = job != nil && !job!.hot ? job!.target : ctl.target
             if let goal, taxi.route.isEmpty || !sameGoal(ctl.routed, goal) { W.routeTo(goal) }
             else if goal == nil && ctl.wander && taxi.route.isEmpty {
                 // Object literal: `i` is drawn before `j`.
@@ -594,6 +617,15 @@ let coreScenarios: [String: Scenario] = [
             }
         }
     }, done: { W in W.ctl.cut != nil && W.ctl.frame > W.ctl.cut! + 600 })) },
+    "robbery-heat": { ctx in corePlay(ctx, CoreScript(robbery: true, heat: true, frames: 60 * 200, setup: { W in W.fares!.state.delivered = 2 }, input: { W in
+        W.ctl.loco = W.robbery!.state.alarmed
+    }, done: { W in W.robbery!.state.count >= 1 && !W.robbery!.state.active && W.traffic.policeCars.allSatisfy { $0.patrol } })) },
+    "robbery-heat-respot": { ctx in corePlay(ctx, CoreScript(robbery: true, heat: true, slip: 2, runOffset: HEAT_RESPOT_RUN, frames: 60 * 200, setup: { W in W.fares!.state.delivered = 2 }, input: { W in
+        W.ctl.loco = W.robbery!.state.alarmed && (W.ctl.frame % 600) < 400
+    }, done: { W in W.robbery!.state.count >= 1 && !W.robbery!.state.active && W.traffic.policeCars.allSatisfy { $0.patrol } })) },
+    "robbery-heat-crawl": { ctx in corePlay(ctx, CoreScript(robbery: true, heat: true, runOffset: 6, frames: 60 * 150, setup: { W in W.fares!.state.delivered = 2 }, input: { W in
+        W.ctl.loco = false
+    }, done: { _ in false })) },
     "patrol-cross": { ctx in corePlay(ctx, CoreScript(frames: 60 * 150, done: { W in W.patrol.state.patrols >= 2 && W.patrol.state.phase == "off" })) },
     "patrol-catch": { ctx in corePlay(ctx, CoreScript(frames: 60 * 150, input: { W in
         let ctl = W.ctl

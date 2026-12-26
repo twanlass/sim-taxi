@@ -133,6 +133,7 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-strike 1` | Lightning on the frame a still draws (after `-steps`) |
 | `-crash <s>` | A crash on demand: `s` seconds into the run (counted once the vignette is done and the taxi is free driving), the taxi is put 9 units in front of the nearest car that has that much lane left and is off the bridges, facing it at 20 u/s with the gas held and 1 hit point left. The collision check then wrecks it for real, through `onImpact`: the blast, the shells, the driver (if the closing speed reaches `EJECT_CLOSING`), the replay, the iris and the card. The web has no such parameter; `__taxi.wreck()` in the console is the nearest thing. It fires again on every run after Play Again. `-crash 1 -play arcade -vignette 0` is the quick way to watch it. |
 | `-robbery <1\|now\|off>` | The bank robbery (Game/GameStory.swift). `1`: Monday's rules (`today.bank === 'force'`), so the bank rider comes after the second drop-off and is always the robbery, in any day of the week. `now`: that, and `robbery.force()` a second after the opening hands over, wherever the taxi is (the cut, the robber's line, the alarm and the getaway in the first 15 s). `off`: no bank rider. |
+| `-getaway classic` | As `?getaway=classic`: the getaway's four checkpoints instead of the heat meter. |
 | `-race <1\|classic>` | The street race. `1`: `?race=soon` (the first racer four seconds into the run, no drop-offs needed) and the day's "no racers today" lifted. `classic`: no racers, as `?race=classic`. |
 | `-raceyes <s>`, `-raceburn 1` | `tools/macstill` only, with `-race 1 -viaframe 1`: the racer's offer is taken (tag, then "Yep"), the wipe closes at once, the taxi readies at the line, and the steps stop `s` seconds into the race; with `-raceburn 1` the gas goes down through the count instead and the steps stop `s` seconds into it (the burnout). Prints each race phase as `[macstill] race: <phase>`. `shots/ghosts-race.jpg`. |
 | `-heli 1` | The police helicopter flies over the taxi for the whole run, robbery or not (no web equivalent). |
@@ -2703,7 +2704,7 @@ clone could not resolve the older commits.
 | `Game/MapPan.swift` | `src/game/camera.js` (`attachDragPan`, `PAN_SLOP`, `PAN_LIMIT_*`); `src/main.js` `cameraTakenOver`, `releaseCameraToPlayer`, the camera return, `panToTaxi`, `lookAtMark`, `lookAtTalker`, `rideHomeAfterPick`, the camera list from `updateCameraReturn` down and the Loco punch (L2432-2499, L5129-5370, L9758-9864); `src/game/pick.js` (the tap's slop); `src/game/farepointers.js` (the pointer's press) | f18cf74e |
 | `Game/Hydraulics.swift`, `Vanish.swift`, `CrushSlowMo.swift` | `src/game/hydraulics.js`, `vanish.js`, `crushslowmo.js` | 820c970f, 0d6711e8, 5c415377 |
 | `Game/Patrol.swift` | `src/game/patrol.js` (the cruiser's life, the pin) | 91374738 |
-| `Game/Robbery.swift` | `src/game/robbery.js` (arrest.js as a protocol) | 91374738 |
+| `Game/Robbery.swift` | `src/game/robbery.js` (arrest.js as a protocol) | 6f2fd616 |
 | `Game/BankJob.swift` | `src/game/bankjob.js` (+ main.js's `fares.setBankStop` inputs) | 91374738 |
 | `Game/PoliceHeli.swift` | `src/game/policeheli.js`; main.js `heliTarget` (untraced) | 91374738 |
 | `Game/GameShaders.swift`, `Render/Shaders.metal`: effects, L fade, tree sway | `src/game/gpultrain.js`, `policeheli.js`, `manholesteam.js`, `treesway.js`, `windshield.js`, `src/geometry/lights.js` (`coneNodes`) | 5228e06f |
@@ -3172,12 +3173,27 @@ and its riders walk to a back door 0.1 further back.
 **Uncompiled**: the shader, `GameBridge.swift` and the renderer's side; the logic is compiled and traced in
 the cloud. Not seen on screen.
 
-## Not ported: the heat getaway
+## The heat getaway (port of #1000)
 
-The web's robbery getaway is a heat chase since 2026-12-24
-([gameplay.md](gameplay.md#losing-the-police)): `runHeat`, `steerBlind`, `search`, `reveal`, `rescind` and the heat meter.
-The app still plays the four checkpoints, the web's `?getaway=classic`. Traces that stage a robbery
-compare only with `setGetawayMode('classic')` (game/fares.js) on the web side.
+The robbery's getaway is the web's ([gameplay.md](gameplay.md#losing-the-police)): no checkpoints, a heat meter
+that only falls while no cop can see the taxi, a drop-off 3 to 5 blocks off once it is empty, and that drop-off
+taken back when they spot the taxi again. `-getaway classic` is the four checkpoints; `-robbery now` opens the
+run on the getaway.
+
+- **`Game/Robbery.swift`** is `runHeat`, `steerBlind` and `search`; `FareSystem.reveal` and `rescind` put the
+  drop-off on the map and take it off. A cop's `searching` lives in `CopNotes` like its other robbery fields.
+- **The chameleon paint** (`Gear.slip`) empties the meter twice as fast, as it shortens a patrol's chase.
+- **A robber still hot has nowhere to go**: no route band, no edge arrow, no ring, no arrival (`Fare.hot`).
+- **The meter** (`HeatMeterView` in `UI/HUDView.swift`) takes the shift bar's place. In Story it hangs a row
+  under the shift clock, which keeps running. `-uipreview heat` and `heatcool` show its two looks.
+- **The helicopter** holds over the junction the taxi was last seen at while no cop can see it
+  (`PoliceHeliSpotter.Inputs.lastSeen`).
+- **Not ported**: the chase siren's cooling, because the siren itself is not.
+
+**Proof**: `tools/storytrace.mjs --all --only robbery` with the core set: `robbery-heat`, `robbery-heat-respot`
+(chameleon paint, four drop-offs taken back in one getaway) and `robbery-heat-crawl` match the web to 2.3e-13 over
+274 000 numbers, and the checkpoint scenarios still match under `setGetawayMode('classic')`. `robbery-noquest`
+does not, and did not before this: an ordinary rider's clock runs out 0.1 s apart, late in the run.
 
 ## The street taxi and its parts (port of #984)
 
@@ -3288,8 +3304,8 @@ holidays Santa's sleigh. `Game/BreakEvents.swift` is the shuffle, `LunchRush.swi
 events of their own, and `OffDuty.swift` main.js's wiring of them: who is blocked, the cash, the cards, the "!",
 the arrow and the label on the shift bar. The race and the robbery are the story's own, let through by
 `StoryWire.eventShut`; the bank rider spawns in `FareSystem.update` (`breakBank`) and goes as the next shift
-starts, and an offer nobody took drives off (`Race.withdraw`). The robbery is the one main has, without the heat
-chase of #1000.
+starts, and an offer nobody took drives off (`Race.withdraw`). The robbery is the
+[heat getaway](#the-heat-getaway-port-of-1000).
 
 `OffDuty.active()` is true while the lunch rush or Santa has the taxi: the break's countdown holds, and the Shop
 button stays away (`Game.shopOffered`).

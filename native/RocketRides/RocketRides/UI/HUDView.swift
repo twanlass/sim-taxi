@@ -23,7 +23,9 @@ struct HUDView: View {
             .offset(x: layout.hudLeft, y: layout.hudTop)
 
             Group {
-                if let bar = model.shiftBar {
+                if let heat = model.heat, model.shiftLeft == nil {
+                    HeatMeterView(heat: heat)
+                } else if let bar = model.shiftBar {
                     ShiftBarView(bar: bar)
                 } else if let left = model.shiftLeft {
                     ShiftClockView(left: left)
@@ -31,6 +33,12 @@ struct HUDView: View {
             }
             .frame(height: HUDLayout.HUD_ROW)
             .position(x: layout.size.width / 2, y: layout.hudTop + HUDLayout.HUD_ROW / 2)
+            // Story's shift clock keeps running through a getaway, so there the meter hangs under it.
+            if let heat = model.heat, model.shiftLeft != nil {
+                HeatMeterView(heat: heat)
+                    .frame(height: HUDLayout.HUD_ROW)
+                    .position(x: layout.size.width / 2, y: layout.hudTop + HUDLayout.HUD_ROW * 1.5)
+            }
         }
         .frame(width: layout.size.width, height: layout.size.height, alignment: .topLeading)
         .foregroundColor(.white)
@@ -185,6 +193,33 @@ private struct StopwatchIcon: Shape {
         p.move(to: CGPoint(x: 12 * k, y: 3 * k))
         p.addLine(to: CGPoint(x: 12 * k, y: 6 * k))
         return p
+    }
+}
+
+/// src/game/heatmeter.js: how badly the police want the taxi, and whether one can see it. The label and
+/// the colour say why the bar is or is not moving.
+private struct HeatMeterView: View {
+    var heat: HUDModel.HeatState
+
+    var body: some View {
+        let tint = Color(hex: heat.seen ? UIPalette.alarm : UIPalette.heatHidden)
+        VStack(spacing: 5) {
+            Text(heat.seen ? "LOSE THE COPS" : "OUT OF SIGHT")
+                .font(.game(13, 700)).tracking(1.04)
+                .foregroundColor(tint)
+                // Red on a sunlit wall is unreadable bare.
+                .shadow(color: Color(rgb: 18, 19, 24, 0.85), radius: 1.5)
+                .shadow(color: Color(rgb: 18, 19, 24, 0.9), radius: 1, x: 0, y: 1)
+                .fixedSize()
+                .frame(height: 14)
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color(rgb: 18, 19, 24, 0.55))
+                    .shadow(color: .black.opacity(0.25), radius: 1, x: 0, y: 1)
+                Rectangle().fill(tint).frame(width: ShiftBarView.WIDTH * CGFloat(heat.fill))
+            }
+            .frame(width: ShiftBarView.WIDTH, height: 8)
+            .clipShape(Capsule())
+        }
     }
 }
 
