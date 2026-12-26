@@ -30,6 +30,8 @@ enum ShellBridge {
     /// Each frame, after GameBridge's own feed.
     static func feed(_ game: Game, _ model: HUDModel, size: CGSize) {
         feedNewMove(game, model)
+        // In 180 steps, not every frame: a published value redraws the controls.
+        model.put(\.gasBoost, (game.gasBoost.fraction() * 180).rounded(.up) / 180)
         guard let shell = game.shell else { return }
         func screen(_ p: SIMD2<Double>) -> CGPoint { CGPoint(x: p.x, y: p.y) }
         let robberTalk = game.story?.robberLineOpen ?? false
