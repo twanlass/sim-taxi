@@ -268,7 +268,7 @@ enum UISelfTest {
         let layout = HUDLayout(size: CGSize(width: 874, height: 402), safe: .init(top: 0, right: 62, bottom: 20, left: 62))
         check("boost box", layout.boost == CGRect(x: 688, y: 279, width: 100, height: 100), "\(layout.boost)")
         check("brake box", layout.brake == CGRect(x: 610, y: 296, width: 66, height: 66), "\(layout.brake)")
-        check("stick box", layout.stick == CGRect(x: 40, y: 231, width: 116, height: 116), "\(layout.stick)")
+        check("stick box", layout.stick == CGRect(x: 55, y: 231, width: 116, height: 116), "\(layout.stick)")
         check("pause box", layout.pause == CGRect(x: 744, y: 12.5, width: 42, height: 42), "\(layout.pause)")
         check("cargo box", layout.cargoDock == CGRect(x: 622, y: 223, width: 42, height: 42), "\(layout.cargoDock)")
 
@@ -283,7 +283,7 @@ enum UISelfTest {
         input.began(1, CGPoint(x: 120, y: 329))
         input.moved(1, CGPoint(x: 220, y: 329))
         check("stick vector", log.events.last == "stick 34,0", "\(log.events)")
-        check("knob at the rim, well where the thumb landed", abs(state.knob.width - (22 + STICK_FEEL.travel)) < 1e-9 && abs(state.well.width - 22) < 1e-9 && abs(state.well.height - 40) < 1e-9 && state.stickHeld, "\(state.knob) \(state.well)")
+        check("knob at the rim, well where the thumb landed", abs(state.knob.width - (7 + STICK_FEEL.travel)) < 1e-9 && abs(state.well.width - 7) < 1e-9 && abs(state.well.height - 40) < 1e-9 && state.stickHeld, "\(state.knob) \(state.well)")
         // A second thumb on the Loco pill while the stick is held.
         input.began(2, CGPoint(x: 738, y: 329))
         check("pedal with the stick held", state.heldPedal == .boost && state.stickHeld && log.events.last == "hold boost", "\(log.events)")

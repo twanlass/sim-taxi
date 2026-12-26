@@ -2154,10 +2154,10 @@ The well and the knob are drawn where the centre is and go home on release, and 
 lower left of the screen was built and driven the same day, and taken out (Tyler: "Bigger touch area
 doesn't feel great").
 
-**Where it rests** is Tyler's circle on a screenshot of the phone (the same day: "It needs to come up and
-in a little"): 40px up from the pedals' line and 22px out toward the edge (`--stick-up`, `--stick-out`),
-its centre 98 in and 113 up on an 874 x 402 phone, from 120 and 73. The way out reaches into the notch's
-inset; the well clears the Dynamic Island there by about 2px, and an older notch hides about 7px of its edge. The pedals did not move.
+**Where it rests** is as far from the left edge as from the bottom (`--stick-edge`; Tyler, the same day:
+"make center of the joy the same distance from the bottom and left"), at the height he circled on a
+screenshot of the phone: 40px up from the pedals' line (`--stick-up`), so 113 to the centre both ways on
+an 874 x 402 phone, from 120 in and 73 up. The well clears the Dynamic Island there. The pedals did not move.
 
 **The Stick row** on the Settings page (five taps on the heading, live from the pause screen) picks
 between three: Float, the default (Tyler, after driving all three on the phone: "I think float feels
