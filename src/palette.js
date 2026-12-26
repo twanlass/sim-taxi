@@ -72,6 +72,8 @@ export const PALETTE = {
   // same no-gloss rule as the load bar.
   shiftBarTrack: 'rgba(18, 19, 24, 0.55)',
   shiftBarFill: '#F5C130',
+  // The same track on the start screen's black, where the dark one vanishes (game/shiftstart.js).
+  shiftStartTrack: '#5A5D68',
   shiftBarNotch: '#121318',
   shiftBarTaxi: '#F5C130',
   shiftBarInk: '#121318',

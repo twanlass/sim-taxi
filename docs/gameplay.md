@@ -3173,6 +3173,18 @@ a lunch rush or Santa's presents have the taxi, and when the next shift starts (
 answers pointer events, since iOS sends no click for a third finger. `?shiftdone=classic` is the
 compact card and no button.
 
+**A shift opens on black too** (game/shiftstart.js, Tyler, 2026-12-26: "show how many fares needed,
+time allotted, preview the meter that shows progress then animate it up into place so there's a
+connection made"). The sim slows to a stop, "Shift 3" lands over the fares needed and the time on the
+clock, and the shift bar stands big under them, its notches coming in one per fare as the number
+counts up. After a second to read it, the bar shrinks up into its place in the HUD while the street
+fades back. It takes 2.65 s (`START_BEATS`), none of it off the shift's clock, and a tap once the
+numbers are in goes straight to the flight. The big bar is a second one laid over the HUD's own and
+moved by a transform, so it lands exactly wherever the HUD's is. Shift 1 starts on a drop-off, so its
+screen waits 1.1 s for the payout (`FIRST_SHIFT_WAIT`), and any shift's waits for a taxi in the air to
+land; the clock is held at full meanwhile (`waves.rewind`). `?shiftstart=classic` is the compact
+caption over live play.
+
 **Off duty, the city offers one world event** (game/breakevents.js, Tyler, 2026-12-24: "in between
 shifts, we bring back the world events"). The player drives into the garage (or jumps there with
 the button above), or to the event, or neither, while the 20 s count down. The violet racer turns up near the taxi, the bank

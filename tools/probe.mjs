@@ -57,6 +57,7 @@ import { createGarbage, planTrashPiles } from '../src/game/garbage.js';
 import { createRoboTaxis, RACE, DOWN_SECONDS, shiftRobos, SHIFT_ROBOS } from '../src/game/robotaxi.js';
 import { createRideShare, fleetFor, spawnGapFor, SHARE } from '../src/game/rideshare.js';
 import { shiftDoneScale, shiftDoneCount, BEATS, TOTAL_MS } from '../src/game/shiftdone.js';
+import { shiftStartScale, shiftStartCount, shiftStartFlight, shiftStartWords, START_BEATS, START_MS, FLY_AT } from '../src/game/shiftstart.js';
 import { createWaves, quotaFor, kerbSize, gapFor, paceFor, PATIENCE_SWING, GAP_SWING, BREAK_SECONDS, timedQuotaFor, shiftClockFor, patrolsFor } from '../src/game/waves.js';
 import { createBreakEvents, EVENTS } from '../src/game/breakevents.js';
 import { createLunchRush, offDutyCorner, BAGS, BAG_PAY, CLEAR_BONUS, COLD_SECONDS } from '../src/game/lunchrush.js';
@@ -24994,6 +24995,16 @@ let chopperOrder; // likewise
     w.state.last === 1 && shiftDoneScale(0) === 1 && shiftDoneScale(BEATS.down) === 0 && shiftDoneScale(black + BEATS.read) === 0
     && shiftDoneCount(BEATS.down) === 0 && shiftDoneCount(black) === 1 && shiftDoneScale(TOTAL_MS) === 1 && TOTAL_MS < 3500,
     `${w.state.last} fare, ${TOTAL_MS} ms`);
+
+  const counted = FLY_AT - START_BEATS.read;
+  w.state.shiftLeft -= 3;
+  w.rewind();
+  check('timed shifts: the start screen holds the city until every fare is counted, and its bar lands in the HUD\'s slot',
+    shiftStartScale(0) === 1 && shiftStartScale(START_BEATS.down) === 0 && shiftStartScale(FLY_AT) === 0 && shiftStartScale(START_MS) === 1
+    && ns.every((n) => shiftStartCount(START_BEATS.down, timedQuotaFor(n)) === 0 && shiftStartCount(counted, timedQuotaFor(n)) === timedQuotaFor(n))
+    && shiftStartWords(FLY_AT) === 1 && shiftStartWords(FLY_AT + START_BEATS.fly / 2) === 0 && shiftStartFlight(FLY_AT) === 0 && shiftStartFlight(START_MS) === 1 && START_MS < 3000
+    && w.state.shiftLeft === shiftClockFor(w.state.wave),
+    `${START_MS} ms, clock back to ${w.state.shiftLeft}s`);
 
   let shift = 2;
   let on = true;

@@ -249,6 +249,9 @@ export function createWaves({ breather = BREAK_SECONDS, holdClocks = true, timed
       return state.shiftLeft === 0 ? 'buzzer' : null;
     },
 
+    /** Puts a timed shift's clock back to full: its start screen is not up yet (main.js `updateShiftStart`). */
+    rewind() { if (timed && state.shiftLeft !== null) state.shiftLeft = shiftClockFor(state.wave); },
+
     /**
      * The buzzer. `aboard` is whether a rider is in the car, `count` how many of them. Returns 'cleared' (quota in, next shift
      * on its break), 'last-ride' (one short with that rider aboard: their drop-off clears it) or

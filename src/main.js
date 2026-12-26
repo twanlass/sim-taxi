@@ -221,6 +221,7 @@ import { createGarageBill } from './game/garagebill.js';
 import { showDayCard } from './game/daycard.js';
 import { createShiftBar } from './game/shiftbar.js';
 import { createShiftDone } from './game/shiftdone.js';
+import { createShiftStart } from './game/shiftstart.js';
 import { createHomeScreenTip } from './game/homescreen.js';
 import { createTitleScreen, TITLE_CAM } from './game/titlescreen.js';
 import { BACKSTORY_VOICES, backstoryMode, backstoryVoiced, tellBackstory, wantsBackstory } from './game/backstory.js';
@@ -1746,6 +1747,9 @@ let shopDue = false;
 let shopVisited = 0;
 // Everything earned by the last shift's end, so the next can say what it made.
 let shiftEarnedFrom = 0;
+// When (performance.now) the start screen of a shift that has just begun may come up, or null
+// (game/shiftstart.js; built beside the shift bar, which it flies into).
+let shiftStartDue = null;
 // `?wave=N`: Arcade opens on shift N, for testing what arrives late (robo-taxis from 4). The
 // tutorial rider still comes first and starts that shift's clock. Not `?shift=`: Story owns it.
 // Story's set pieces stay in Story (Tyler, 2026-12-05: "the bank robbery and the street racer, we
@@ -5735,6 +5739,22 @@ function updateShiftDone() {
   else if (traffic.taxi.hopFrom == null) { shopDue = false; jumpToShop(); }
 }
 
+// Shift 1 starts on a drop-off, and its payout gets this long before the start screen's black.
+const FIRST_SHIFT_WAIT = 1100;
+
+/** Every live frame: the start screen of a shift that has begun, once the taxi is down on the road. */
+function updateShiftStart() {
+  if (shiftStartDue === null) return;
+  const taxi = traffic.taxi;
+  if (fares.state.gameOver || taxi.crashed) { shiftStartDue = null; return; }
+  // None of the wait comes out of the shift.
+  waves.rewind();
+  if (performance.now() < shiftStartDue || taxi.hopFrom != null || taxi.staged) return;
+  shiftStartDue = null;
+  const { wave } = waves.state;
+  shiftStart.show({ shift: wave, quota: timedQuotaFor(wave), seconds: shiftClockFor(wave) });
+}
+
 /**
  * The Shop button: straight into the garage from wherever the taxi is, behind a cut to black, then
  * out of its door as after any visit. A rider still aboard comes along: off duty there is no clock
@@ -6661,6 +6681,12 @@ function offDutyPointer() {
   return offDutyAim;
 }
 const shiftBar = hud.shiftBar && !shiftBarClassic ? createShiftBar(hud.shiftBar) : null;
+// A timed shift opens on its own screen: the fares it needs, its clock, and this bar big under them,
+// which then flies up into place (game/shiftstart.js, Tyler, 2026-12-26). `?shiftstart=classic` is the
+// compact caption over live play.
+const shiftStart = shiftBar && !shot && waves.timed && !waveBreakClassic
+  && new URLSearchParams(window.location.search).get('shiftstart') !== 'classic'
+  ? createShiftStart({ slot: hud.shiftBar }) : null;
 function showWaveHud() {
   const on = wavesOn() && runBegun;
   document.body.classList.toggle('waves-on', on);
@@ -6702,7 +6728,8 @@ function showWaveHud() {
   if (waveOnBreak) {
     waveOnBreak = false;
     if (!fares.state.gameOver) {
-      shiftCard(`Shift ${wave}`, waves.timed
+      if (shiftStart) shiftStartDue = performance.now() + (wave === startWave ? FIRST_SHIFT_WAIT : 0);
+      else shiftCard(`Shift ${wave}`, waves.timed
         ? `${timedQuotaFor(wave)} ${timedQuotaFor(wave) === 1 ? 'rider' : 'riders'} in ${formatRunTime(shiftClockFor(wave))}`
         : `${quotaFor(wave)} riders`);
       haptic('perfect');
@@ -9993,6 +10020,8 @@ function resetRun({ toTitle = false } = {}) {
   disco.reset();
   waves.reset();
   shiftDone?.reset();
+  shiftStart?.reset();
+  shiftStartDue = null;
   shopDue = false;
   shopVisited = 0;
   shiftEarnedFrom = 0;
@@ -10307,9 +10336,9 @@ function tick() {
     stillDrawn = true;
     return;
   }
-  // A finished shift, once it is black (game/shiftdone.js): the pause's freeze, drawn once for the same
+  // A finished or starting shift, once it is black (game/shiftdone.js, shiftstart.js): the pause's freeze, drawn once for the same
   // reason. The radio plays on; the engine does not. Not over a wreck on the last moving frame.
-  if (shiftDone?.scale() === 0 && !traffic.taxi.crashed && !fares.state.gameOver) {
+  if ((shiftDone?.scale() === 0 || shiftStart?.scale() === 0) && !traffic.taxi.crashed && !fares.state.gameOver) {
     sfx?.still();
     if (!stillDrawn) renderFrame();
     stillDrawn = true;
@@ -10449,7 +10478,12 @@ function tick() {
     if (fares.state.gameOver || traffic.taxi.crashed) shiftDone.reset();
     dt *= shiftDone.scale();
   }
+  if (shiftStart) {
+    if (fares.state.gameOver || traffic.taxi.crashed) shiftStart.reset();
+    dt *= shiftStart.scale();
+  }
   updateShiftDone();
+  updateShiftStart();
   simClock += dt;
 
   // A taxi at a pickup window cannot move, and a pill leaned on there would pour the whole tank
