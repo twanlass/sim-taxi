@@ -1,7 +1,7 @@
 /**
  * The ink preview's switch: a name between two arrows, under the pause button, that steps through today's look
  * and each of `INK_LOOKS` (game/gpuink.js) while the game runs. The city and the garage each keep
- * their own choice, because the garage stands a heavier hand than the street does.
+ * their own choice.
  *
  * The number beside it is the frame rate over the last second, which is what decides whether any of this ships.
  */
@@ -11,7 +11,7 @@ const CHOICES = [
   ['quiet', '4 Quiet city'], ['rush', '5 Loco lines'],
   ['lines', 'Lines'], ['comic', 'Comic'], ['noir', 'Noir'], ['manga', 'Manga'], ['clear', 'Clear line'], ['riso', 'Riso'], ['wood', 'Woodblock'],
 ];
-const DEFAULTS = { city: 'rush', garage: 'comic' };
+const DEFAULTS = { city: 'rush', garage: 'quiet' };
 
 const known = (look) => CHOICES.some(([id]) => id === look);
 

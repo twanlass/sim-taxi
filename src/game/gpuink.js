@@ -68,6 +68,14 @@ export const INK_LOOKS = {
   wood: { ...BASE, width: 1.7, flat: 1, steps: 4, gamma: 1.65, contrast: 1.15, press: 0.8, cool: 0.5, keep: 0.9, dots: 0.3, hatch: 1, cell: 5, from: 0.45, inks: INK_PRINTS.wood },
 };
 
+/**
+ * A look in the garage: the taxi keeps its heavy outline, but there is nothing to tell it from, so no white ring;
+ * and the room keeps its color and its lamp, and more of the shade on the car.
+ */
+const INDOORS = { signal: 0, wash: 0, rush: 0 };
+const indoors = Object.fromEntries(Object.entries(INK_LOOKS).map(([k, v]) => [k, { ...v, ...INDOORS, clean: v.clean * 0.6 }]));
+export const inkLookFor = (id, inGarage) => (inGarage ? indoors : INK_LOOKS)[id] ?? null;
+
 // World units one surface has to stand in front of the next for a line to go between them. A kerb is under
 // the bottom of it and keeps only its crease; a car's body over the road is past the top.
 const STEP_MIN = 0.35;

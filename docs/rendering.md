@@ -2659,8 +2659,9 @@ frame. Two arrows under the pause button (`game/inkswitch.js`) step through toda
 the game runs, with the frame rate beside them: three strengths in the game's own colors (`lines`, `tone`,
 `comic`), and five that print in inks of their own (`noir`, `manga`, `clear`, `riso`, `wood`). A look is a row
 of numbers in `INK_LOOKS` plus four inks in `INK_PRINTS` (palette.js), so a new one is not a new shader.
-Strong colors come back through the inks (`keep`), so the taxi and a rider's green still read in noir. The city opens on `rush` and the garage on `comic`; each
-place keeps its own choice. `?ink=classic` builds neither.
+Strong colors come back through the inks (`keep`), so the taxi and a rider's green still read in noir. The city opens on `rush` and the garage on `quiet`; each
+place keeps its own choice. Indoors (`inkLookFor`) a look drops its white ring, its faded color and its speed
+lines, so the garage keeps its lamp and the taxi only its heavy outline. `?ink=classic` builds neither.
 
 It is another version of the frame's last pass (`inkQuad` in `game/gpuframe.js`), so there is no second
 drawing of the city, and "Today" runs exactly the pass the game always ran. It reads the depth texture the

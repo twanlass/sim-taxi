@@ -13,7 +13,7 @@ import { createGpuCapture } from './game/gpucapture.js';
 import { createGpuSharpen } from './game/gpusharpen.js';
 import { createGpuFrame, STRENGTH as GPU_AO_STRENGTH } from './game/gpuframe.js';
 import { createGpuCrt } from './game/gpucrt.js';
-import { INK_LOOKS } from './game/gpuink.js';
+import { inkLookFor } from './game/gpuink.js';
 import { createInkSwitch } from './game/inkswitch.js';
 import { inkAs, paceState } from './game/inkclass.js';
 import { enableGlow } from './game/gpubloom.js';
@@ -863,7 +863,7 @@ function renderFrame(cam = camera) {
     if (gpuFrame) {
       gpuCapture?.begin();   // sizes the capture target; the frame takes the renderer from here
       gpuFrame.begin();
-      if (inkSwitch) gpuFrame.setInk(INK_LOOKS[inkSwitch.look(cam === camera ? 'city' : 'garage')] ?? null, cam === camera ? inkScene : null);
+      if (inkSwitch) gpuFrame.setInk(inkLookFor(inkSwitch.look(cam === camera ? 'city' : 'garage'), cam !== camera), cam === camera ? inkScene : null);
       renderPath.render(scene, cam, { rain, rainLightsOn, diag });
       // Drops on the glass: while it is wet the frame ends in the lens's own target and the lens
       // puts it on the destination (`lensSource` in game/rain.js). Only on this path; without the
