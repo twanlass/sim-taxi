@@ -49,7 +49,7 @@
  * on when one of those takes the wheel back (`taxi.free = false`).
  */
 import { cityNetwork } from '../city/roadnet.js';
-import { CAR_LEN, CAR_W, TRUCK_LEN, TRUCK_W, SPEED, DRIFT_CHAIN, HOP_LEN, HOP_MIN_V, DRIFT_LAUNCH_GRACE, MEGA_AIR_PAST, launchHop, airborneHeight } from '../sim/traffic.js';
+import { CAR_LEN, CAR_W, TRUCK_LEN, TRUCK_W, SPEED, DRIFT_CHAIN, HOP_LEN, HOP_MIN_V, DRIFT_LAUNCH_GRACE, MEGA_AIR_PAST, bridgeAir, climbStep, clearsGap, launchHop, airborneHeight } from '../sim/traffic.js';
 import { deckHeightAt, bridgeLines, bridgeSpan, waterEdges, RAIL_W } from '../city/river.js';
 import { GRID_I, GRID_J, LANE, lineX, lineZ, riverBanks, SLAB_MARGIN, BIG_CITY } from '../city/grid.js';
 import { EDGE_FADE, SLAB_RADIUS } from '../city/ground.js';
@@ -272,6 +272,15 @@ const ARCH_ALIGN_SLIDE = (35 * Math.PI) / 180;
 // How far short of the arm the launch reaches back, past the body's own radius: a frame at Loco is
 // 0.4 units, so 1.5 is several frames' warning before the wall would have stopped it.
 const MEGA_AIR_REACH = 1.5;
+// The runway a bridge jump looks for (`runwayFrom`): how far past the bank it starts looking (clear of
+// the arms, which are still a wall when it asks), how far on it looks, and how much road it keeps
+// between the touchdown and whatever the street ends at.
+const JUMP_BANK = 3.5;
+const JUMP_RUNWAY = 80;
+const JUMP_STOP = 4;
+// The fastest a leaf rises: the peak of its smoothstep, 1.5 x 70° over the 6.8 s lift.
+const LEAF_MIN_V = 4;
+const LEAF_RATE = (1.5 * 70 * Math.PI) / 180 / 6.8;
 // Smashing the arms (`bridgeSmash`; Tyler, 2026-12-03: "when the drawbridge is at like not its full
 // tilt ... I should be able to smash through the barricade and make the jump"). The rails' window —
 // on the way up, 8°–45° — was the only time the arms gave, and it lasts a couple of seconds of a
@@ -2173,7 +2182,21 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     // left with, deaf to the stick and the brake (a distance-paced arc on a car that stops is a car
     // parked ten units up), and over whatever is under it — the far bank's walls are below it.
     if (taxi.hopFrom != null) {
-      v = Math.max(taxi.v, archV);
+      if (taxi.hopKind === 'bridge' && taxi.stuntFree) {
+        // Up the leaf on the engine and against gravity (`climbStep`), at the speed the car has
+        // *along* it, so its ground speed is that by the cosine. `archV` is the surface speed until
+        // the lip, where the traffic model plans the flight off it; from there it is the flight's.
+        if (taxi.megaPlan) archV = v = taxi.megaPlan.vx;
+        else {
+          const on = (z - taxi.stuntHinge) * taxi.stuntDir > 0;
+          const th = on ? (drawbridge()?.stunt?.angle() ?? 0) : 0;
+          // The floor is a backstop: `clearsGap` has already said it gets to the lip.
+          archV = Math.max(LEAF_MIN_V, climbStep(archV, th, dt, { top, pull: tune.locoAccel * fitted.pull }));
+          taxi.rampV = archV;
+          v = archV * Math.cos(th);
+        }
+      } else if (taxi.airPlan?.phys) archV = v = taxi.airPlan.vx;
+      else v = Math.max(taxi.v, archV);
       drifting = false;
       charge = 0;
       giveBack = 0;
@@ -2188,6 +2211,12 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       const pz = z;
       x += Math.cos(yaw) * v * dt;
       z -= Math.sin(yaw) * v * dt;
+      // Over the far arm it is over it for good; through it, low off a shallow leaf, it goes.
+      const gates = smashing && taxi.stuntFree && drawbridge()?.arms;
+      if (gates && (smashing.dir > 0 ? z > gates.z1 : z < gates.z0)) {
+        if (airborneHeight(taxi) < ARM_TOP) drawbridge().stunt?.knock(smashing.far, { dir: smashing.dir, v, x });
+        smashing = null;
+      }
       taxi.x = x;
       taxi.z = z;
       taxi.yaw = yaw;
@@ -2597,6 +2626,15 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       if (past && airborneHeight(taxi) < ARM_TOP) stunt?.knock(smashing.far, { dir: smashing.dir, v, x });
       if (!bridge?.barred || past || back) smashing = null;
     }
+    // How much road there is straight on from `z0`, past the far bank, to come down on: a jump
+    // may fly any distance, but not into a building at the end of the street (`planJump`).
+    const runwayFrom = (atX, z0, dir, bankZ) => {
+      const from = Math.abs(bankZ - z0);
+      for (let d = from; d < from + JUMP_RUNWAY; d += 0.5) {
+        if (roads.distance(atX, z0 + dir * d) < tune.bodyR) return Math.max(from + 1, d - JUMP_STOP);
+      }
+      return from + JUMP_RUNWAY;
+    };
     let verdict = null;
     if (stunt && tune.bridgeSmash) {
       const a = stunt.angle();
@@ -2612,6 +2650,14 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       if (Math.abs(along) >= Math.cos(ARCH_ALIGN)
         && Math.abs(x - arms.cx) < arms.half && gap > -0.5 && gap <= tune.bodyR + MEGA_AIR_REACH) {
         const laneId = bridge.laneIds[dir > 0 ? 0 : 1];
+        // The arms only give to a taxi that will clear the gap: too slow for the angle the leaves are
+        // at, they are the wall they are to a taxi off the gas. Nothing falls short into the river.
+        if (verdict === 'go' && bridgeAir()) {
+          const h0 = stunt.hingeFor(laneId);
+          const rate = bridge.state?.phase === 'lifting' ? LEAF_RATE : 0;
+          if (h0 && stunt.angle() > SMASH_FLAT && !clearsGap(v, (h0.z - z) * dir, stunt.angle(), stunt.leafLen,
+            { top, pull: tune.locoAccel * fitted.pull, rate })) verdict = null;
+        }
         if (verdict === 'flat') {
           smashing = { dir, far: bridge.laneIds[dir > 0 ? 1 : 0] };
           stunt.knock(laneId, { dir, v, x });
@@ -2624,7 +2670,8 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
           yaw = dir > 0 ? -Math.PI / 2 : Math.PI / 2;
           spin = 0;
           slip = 0;
-          v = Math.max(v, top);
+          const phys = bridgeAir();
+          if (!phys) v = Math.max(v, top);
           archV = v;
           kickSpentAt = null;
           // The traffic model's own arc (sim/traffic.js, `hopKind: 'bridge'`): up the leaf at its
@@ -2632,6 +2679,12 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
           const land = beyond.path.at(0).z + hinge.dir * MEGA_AIR_PAST;
           launchHop(taxi, true);
           taxi.hopKind = 'bridge';
+          taxi.stuntFree = phys;
+          taxi.rampV = v;
+          if (phys) {
+            const bank = hinge.z + hinge.dir * 2 * stunt.leafLen;
+            taxi.stuntRunway = runwayFrom(x, hinge.z, hinge.dir, bank + hinge.dir * JUMP_BANK);
+          }
           taxi.airPlan = null;
           taxi.megaPlan = null;
           taxi.hopLen = Math.abs(land - z);
@@ -2684,7 +2737,14 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
         archV = v;
         // Flown on the physics at the speed it leaves with (`planBigAir`), not `taxi.v`, which this
         // frame has not written yet.
-        launchHop(taxi, kicked, { v, dz: along > 0 ? 1 : -1, spin: spinWay });
+        const dir = along > 0 ? 1 : -1;
+        const banks = kicked && bridgeAir() ? riverBanks() : null;
+        const runway = banks ? runwayFrom(x, z, dir, (dir > 0 ? banks.z1 : banks.z0) + dir * JUMP_BANK) : null;
+        // The launch reads the deck under the car, which the traffic model has where it last was.
+        taxi.x = x;
+        taxi.z = z;
+        launchHop(taxi, kicked, { v, dz: dir, spin: spinWay, runway });
+        if (taxi.airPlan?.phys) archV = v = taxi.airPlan.vx;
       }
     }
 

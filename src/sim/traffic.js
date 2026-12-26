@@ -509,8 +509,115 @@ export function planMegaAir(v, th, y0, window = null) {
   return { v, y0, apex, len, k, xp: Math.sqrt(a / k), natural, vyLand: 2 * Math.sqrt(apex * k) * v, flip };
 }
 
+// --- Bridge jumps: one projectile for the drawbridge and the arches ------------------
+//
+// Tyler, 2026-12-26: "the max air / draw bridge jump needs some love. I think we need to make it more
+// physics based and probably drop the roll; physics based in that it needs to account for speed of
+// taxi and bridge angle in determining how far the taxi goes". The flights above were projectiles
+// with the answer filled in: every drawbridge jump was put up to Loco's top speed, given a 30° lip
+// kick, held between 10.5 and 17 up and refitted to come down in the first street past the far bank,
+// so a crawl off an 8° leaf and a drift kick off a 45° one landed in the same few units.
+//
+// Free driving (`car.airFree`) now flies both bridges on `planJump` and nothing else:
+//  - The taxi goes up the leaf at the speed it arrived with, the engine pulling it and `JUMP_G`
+//    holding it back, so a steep leaf costs speed (game/freedrive.js, "up the leaf").
+//  - It leaves at that speed along the ramp: `v cos` forward, `v sin` up. The up part is multiplied by
+//    `JUMP_POP`, the springs letting go at the lip. It is a multiple, not an added angle, so a
+//    flat leaf is still a flat road.
+//  - One gravity after that, no floor, no ceiling and no landing spot. Length goes as the square of
+//    the speed, so it is what a player feels first.
+// Measured with tools/bridgejump.mjs; the table is in docs/river.md, "The bridge jumps, on physics".
+//
+// The two things it is not free to do: it never comes down where there is no road (`runway`, which
+// takes forward speed off and leaves the arc's height and time alone), and the arms only give to a
+// taxi that is going to clear the gap (`clearsGap`).
+//
+// The rails keep the assisted flights: an arc there is render-only on a lane, and has to end short of
+// the next hold line. `?bridgeair=classic` puts the old flights, the flip and the roll back everywhere.
+export const JUMP_G = 38;
+export const JUMP_POP = 1.4;
+// The slam's reference: the vertical speed a kicked taxi comes down at off a mid-window leaf.
+const JUMP_REF_VY = 24;
+// How far the nose follows the arc once it is falling, and the most it may drop. On the way up it is
+// all of the ramp's own angle, so the body does not jerk as the wheels leave.
+const JUMP_FALL_FOLLOW = 0.5;
+const JUMP_FALL_MAX = 0.5;
+let bridgeAirOn = true;
+
+/** `?bridgeair=classic`: the assisted flights, the double flip and the barrel roll. */
+export function setBridgeAir(name) {
+  bridgeAirOn = name !== 'classic';
+}
+export const bridgeAir = () => bridgeAirOn;
+
+/**
+ * A jump off a ramp at `th` radians, `y0` up, at `v` along the ramp:
+ * `{ phys, vx, vy, y0, th, t, len, natural, apex, xp, vyLand }`, lengths from the lip down to road
+ * level. `runway` is how far there is road to come down on, from the lip.
+ */
+export function planJump(v, th, y0, runway = Infinity) {
+  const vy = JUMP_POP * v * Math.sin(th);
+  const vyLand = Math.sqrt(vy * vy + 2 * JUMP_G * y0);
+  const t = Math.max(1e-3, (vy + vyLand) / JUMP_G);
+  const natural = v * Math.cos(th) * t;
+  const len = Math.max(1e-3, Math.min(natural, runway));
+  const vx = len / t;
+  return { phys: true, v, vx, vy, y0, th, t, len, natural, apex: y0 + (vy * vy) / (2 * JUMP_G), xp: (vx * vy) / JUMP_G, vyLand };
+}
+
+/** Height over the road, `x` units on from the lip. */
+export function jumpHeightAt(plan, x) {
+  const t = x / plan.vx;
+  return Math.max(0, plan.y0 + plan.vy * t - (JUMP_G / 2) * t * t);
+}
+
+/** The body's pitch there: the ramp's own angle at the lip, nose down past the apex. */
+export function jumpPitchAt(plan, x) {
+  const vyNow = plan.vy - JUMP_G * (x / plan.vx);
+  if (vyNow >= 0) return plan.vy > 1e-6 ? (plan.th * vyNow) / plan.vy : 0;
+  return Math.max(-JUMP_FALL_MAX, JUMP_FALL_FOLLOW * Math.atan2(vyNow, plan.vx));
+}
+
+/**
+ * One step of the run up to and up a leaf at `th`: the engine up to `top`, gravity down the slope.
+ * Returns the new speed along the surface.
+ */
+export function climbStep(v, th, dt, { top, pull }) {
+  const thrust = v < top ? Math.min(pull * dt, top - v) : 0;
+  return Math.max(0, v + thrust - JUMP_G * Math.sin(th) * dt);
+}
+
+/**
+ * Whether a taxi `run` units short of the hinge at `v` gets up the leaf and over the gap to the far
+ * one. `rate` is how fast the leaf is still rising, rad/s.
+ */
+export function clearsGap(v, run, th, leafLen, { top, pull, rate = 0 }) {
+  const dt = 1 / 60;
+  let h = -run;
+  for (let k = 0; k < 240; k++) {
+    const on = h > 0;
+    v = climbStep(v, on ? th : 0, dt, { top, pull });
+    h += v * Math.cos(on ? th : 0) * dt;
+    th += rate * dt;
+    if (h >= leafLen * Math.cos(th)) {
+      const gap = 2 * leafLen * (1 - Math.cos(th));
+      // Level with the lip it left, where the far leaf's is.
+      return (2 * v * Math.cos(th) * JUMP_POP * v * Math.sin(th)) / JUMP_G >= gap;
+    }
+  }
+  return false;
+}
+
+/** How far through the air part of a bridge jump the taxi is, 0 to 1; 0 while still on the leaf. */
+export function airProgress(car) {
+  const plan = car.megaPlan?.phys ? car.megaPlan : car.airPlan?.phys ? car.airPlan : null;
+  if (car.hopFrom == null || !plan) return 0;
+  return Math.min(1, Math.max(0, (car.travelled - car.airFrom) / plan.len));
+}
+
 /** The front flip's angle, in radians (negative: nose over), `v` of the way through the flight. */
 export function megaFlipAt(v) {
+  if (bridgeAirOn) return 0;
   if (v <= FLIP_FROM || v >= flipTo) return 0;
   const k = (v - FLIP_FROM) / (flipTo - FLIP_FROM);
   return -Math.PI * 2 * flipTurns * k * k * (3 - 2 * k);
@@ -528,6 +635,7 @@ const hopLenOf = (car) => (car.hopKind === 'bridge' ? car.hopLen
 export function airborneHeight(car) {
   if (car.hopFrom == null) return 0;
   if (car.hopKind === 'bridge') return car.stuntAir ?? 0;
+  if (car.hopBig && car.airPlan?.phys) return car.stuntAir ?? 0;
   if (car.hopBig && car.airPlan) return airHeightAt(car.airPlan, hopProgress(car));
   return (car.hopBig ? DRIFT_LAUNCH_HEIGHT : HOP_HEIGHT) * Math.sin(Math.PI * hopProgress(car));
 }
@@ -829,7 +937,7 @@ const airHeightAt = (plan, u) => 4 * plan.apex * u * (1 - u);
 
 /** The physical roll, in radians, `u` of the way through a planned flight. */
 function airRollAt(plan, u) {
-  if (!barrelRollOn || u <= BARREL_FROM || u >= BARREL_TO) return 0;
+  if (bridgeAirOn || !barrelRollOn || u <= BARREL_FROM || u >= BARREL_TO) return 0;
   const k = (u - BARREL_FROM) / (BARREL_TO - BARREL_FROM);
   const a = AIR_SPIN_RAMP;
   // A trapezoid of angular speed: up over `a`, flat, down over the last `a`. Its integral, scaled to
@@ -909,23 +1017,28 @@ export function setBarrelRoll(name) {
 
 /** The barrel roll's angle, in radians, `u` of the way through a drift launch. 0 outside it. */
 export function barrelRollAt(u) {
-  if (!barrelRollOn || u <= BARREL_FROM || u >= BARREL_TO) return 0;
+  if (bridgeAirOn || !barrelRollOn || u <= BARREL_FROM || u >= BARREL_TO) return 0;
   const k = (u - BARREL_FROM) / (BARREL_TO - BARREL_FROM);
   return Math.PI * 2 * k * k * (3 - 2 * k);
 }
 
 /**
  * Launch `car` off a ramp. Idempotent while already airborne — a second barricade doesn't stack.
- * `big` is the drift launch (see DRIFT_LAUNCH_LEN) rather than the ordinary hop.
+ * `big` is the drift launch (see DRIFT_LAUNCH_LEN) rather than the ordinary hop. `runway` (free
+ * driving's, units of road ahead to come down on) flies it on `planJump` off the deck's own slope.
  */
-export function launchHop(car, big = false, { v = car.v, dz = null, spin = 1 } = {}) {
+export function launchHop(car, big = false, { v = car.v, dz = null, spin = 1, runway = null } = {}) {
   if (car.hopFrom != null) return;
   car.hopFrom = car.travelled;
   car.hopBig = big;
   car.hopSeenAt = null;
   car.airPlan = null;
   car.megaPlan = null;
-  if (big && airPhysicsOn) {
+  car.airFrom = car.travelled;
+  if (big && runway != null) {
+    const deck = deckHeightAt(car.x, car.z);
+    car.airPlan = planJump(v, Math.atan(Math.abs(deck.dydz)), deck.y, runway);
+  } else if (big && airPhysicsOn) {
     // Heading along the span: the caller knows (free driving squares the yaw onto it); on the rails
     // it is the lane's direction.
     const dir = dz ?? (car.d != null ? dirSign(car.d) : Math.sign(-Math.sin(car.yaw)) || 1);
@@ -8382,6 +8495,7 @@ export function createTraffic(
           car.v = Math.max(car.v, overdriveTop());
           launchHop(car, true);
           car.hopKind = 'bridge';
+          car.stuntFree = false;
           car.airPlan = null;
           car.hopLen = Math.abs(land - car.z);
           car.stuntHinge = hinge.z;
@@ -8779,7 +8893,8 @@ export function createTraffic(
         // The floor (see HOP_FLOOR_V): whatever the car fell short of the floor's pace this frame is
         // taken off the launch point, so every reader of the arc — `hopProgress` included — sees
         // the same progress without knowing the floor exists.
-        if (hopFloorOn && car.hopSeenAt != null) {
+        // Not a free-driven bridge jump's: its speed is its own, and the leaf has a floor of its own.
+        if (hopFloorOn && car.hopSeenAt != null && !(bridge && car.stuntFree) && !car.airPlan?.phys) {
           const short = HOP_FLOOR_V * dt - (car.travelled - car.hopSeenAt);
           if (short > 0) car.hopFrom -= short;
         }
@@ -8799,6 +8914,8 @@ export function createTraffic(
           // On the physics (see AIR_G) the slam is as hard as the taxi comes down: the squat scales
           // with the vertical speed at touchdown, which on a parabola is the pop it left with.
           car.bounceGain = !stunt ? 1
+            : (car.megaPlan ?? car.airPlan)?.phys
+              ? DRIFT_SLAM * Math.min(1.4, Math.max(0.5, (car.megaPlan ?? car.airPlan).vyLand / JUMP_REF_VY))
             : !bridge && car.airPlan ? DRIFT_SLAM * Math.min(1.4, Math.max(0.75, car.airPlan.vy / AIR_POP))
               : bridge && car.megaPlan
                 ? DRIFT_SLAM * Math.min(1.4, Math.max(0.75, car.megaPlan.vyLand / MEGA_REF_VY_LAND))
@@ -8824,7 +8941,21 @@ export function createTraffic(
             // hop over a river rather than the biggest thing the taxi does.
             if (car.stuntTip == null) {
               car.stuntTip = { h: Math.max(reach, h), y: (bridgeStunt?.leafLen ?? 0) * Math.sin(th), th };
-              if (airPhysicsOn) {
+              if (car.stuntFree) {
+                // Free driving (`planJump`): the speed it got up the leaf with and the leaf's own
+                // angle, and it comes down where that puts it.
+                const tip = car.stuntTip;
+                const plan = planJump(car.rampV, th, tip.y, car.stuntRunway - tip.h);
+                const farH = 2 * (bridgeStunt?.leafLen ?? 0);
+                // Clear of the far bank and higher than an ordinary hop is the stunt (the slam, the
+                // slow-mo, Mega Air +3); short of the bank it comes down on the far leaf.
+                plan.flip = tip.h + plan.len > farH && plan.apex > HOP_HEIGHT;
+                const landH = Math.max(tip.h + plan.len, farH);
+                car.airFrom = car.travelled - (h - tip.h);
+                car.hopLen = car.airFrom - car.hopFrom + landH - tip.h;
+                car.stuntLand = car.stuntHinge + car.stuntDir * landH;
+                car.megaPlan = plan;
+              } else if (airPhysicsOn) {
                 // Planned here, not at the launch: the leaf is still rising under the car, so its
                 // angle and the tip's height are only known as the wheels leave it. The landing
                 // moves with the plan, and the arc's length (`hopLen`, from the launch) with it.
@@ -8855,14 +8986,19 @@ export function createTraffic(
               // the body pointed part-way along it like Big Air's. Measured in travel past the tip,
               // which is `v * plan.len` whenever the flight ends where the parabola does.
               const x = Math.max(0, flown - tip.h);
-              airY = x <= plan.len ? plan.apex - plan.k * (x - plan.xp) ** 2 : 0;
-              const climb = -2 * plan.k * (x - plan.xp);
-              airPitch = Math.max(-AIR_PITCH_MAX, Math.min(AIR_PITCH_MAX, AIR_PITCH_FOLLOW * Math.atan(climb)));
+              if (plan.phys) {
+                airY = jumpHeightAt(plan, x);
+                airPitch = jumpPitchAt(plan, x);
+              } else {
+                airY = x <= plan.len ? plan.apex - plan.k * (x - plan.xp) ** 2 : 0;
+                const climb = -2 * plan.k * (x - plan.xp);
+                airPitch = Math.max(-AIR_PITCH_MAX, Math.min(AIR_PITCH_MAX, AIR_PITCH_FOLLOW * Math.atan(climb)));
+              }
               // A hop short of the far bank comes down on the far leaf, which is rising (or
               // falling) at the same angle from its own hinge, and rides down it.
               const leafLen = bridgeStunt?.leafLen ?? 0;
               const fromFar = 2 * leafLen - flown;
-              const farY = !plan.flip && fromFar >= 0 && fromFar <= leafLen * Math.cos(th)
+              const farY = (plan.phys || !plan.flip) && fromFar >= 0 && fromFar <= leafLen * Math.cos(th)
                 ? fromFar * Math.tan(th) : 0;
               if (farY >= airY) {
                 airY = farY;
@@ -8876,6 +9012,15 @@ export function createTraffic(
             flip = !plan || plan.flip ? megaFlipAt(v) : 0;
           }
           car.stuntAir = airY + rampY;
+        } else if (big && car.airPlan?.phys) {
+          // Off an arch in free driving. The plan is over the road, and the deck under the car is
+          // added back below like it is for any car on it, so it comes off here.
+          const x = car.travelled - car.airFrom;
+          const deck = deckHeightAt(car.x, car.z);
+          const over = jumpHeightAt(car.airPlan, x);
+          car.stuntAir = over;
+          airY = Math.max(0, over - deck.y);
+          airPitch = jumpPitchAt(car.airPlan, x) - Math.atan(deck.dydz) * Math.sign(-Math.sin(car.yaw));
         } else if (big && car.airPlan) {
           // A projectile (see AIR_G): the parabola, the body pointed part-way along its velocity,
           // and the roll spun at a rate.
