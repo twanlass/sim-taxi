@@ -430,18 +430,28 @@ final class Game {
 
     private var burgerSite: LotSite?
 
-    /// The garage shop: what it sells (`shopStock`, set by whoever has the taxi's parts) and the screen its
-    /// room is shown on (`openShop` and `warmShop`, Platform/GarageShop.swift). A visit goes inside when
-    /// both are there.
+    /// The garage shop: what it sells (`shopStock`, set by whoever has the taxi's parts), the room it is sold in
+    /// and the menu that works it (`garageMenu`, the UI's). A visit goes inside when all three are there; on the
+    /// Apple TV, or with a kit baked before the room, it is the flat repair behind the door.
     var shopStock: ShopStock?
-    var openShop: ((ShopVisit, ShopTill) -> Void)?
-    var warmShop: (() -> Void)?
-    /// `garageShop.isOpen()`: nothing in the game steps or draws under the room.
+    /// `garageShop.isOpen()`: nothing in the game steps under the room.
     private(set) var shopOpen = false
-    /// The room in the city's own scene (Game/GarageRoom.swift), from the first visit on. Used once it has a
-    /// menu to be worked by (`garageMenu`, the UI's); until then a visit is `openShop`'s web page.
+    /// The room in the city's own scene (Game/GarageRoom.swift).
     private(set) lazy var garageRoom: GarageRoom? = makeGarageRoom()
-    weak var garageMenu: GarageMenu?
+    /// The deck of cards (GarageDeck.swift), once there is a view to draw it.
+    var garageMenu: GarageDeck? {
+        didSet {
+            guard let deck = garageMenu, let room = garageRoom else { return }
+            room.menu = deck
+            deck.onWear = { [unowned room] in room.wear($0) }
+            deck.onPay = { [unowned room] in room.pay() }
+            deck.onRoll = { [unowned room] in room.reroll() }
+            deck.onExit = { [unowned room] in room.leave() }
+            deck.onDrag = { [unowned room] in room.drag($0, held: $1) }
+        }
+    }
+    /// The room is up, or gone: the rest of the HUD goes and comes back with it.
+    var onGarage: ((Bool) -> Void)?
     /// main.js `wipe.cut(atBlack)`: the UI's.
     var cutToBlack: ((@escaping () -> Void) -> Void)?
     private func makeGarageRoom() -> GarageRoom? {
@@ -450,6 +460,7 @@ final class Game {
         let floor = GarageRoom.UP + 0.05
         return GarageRoom(kit: kit, taxi: taxiMesh.group, hooks: GarageRoom.Hooks(
             wear: { [unowned parts] in parts.tryOn($0) },
+            mended: { [unowned self] in self.crash?.taxiDamage.preview($0) },
             place: { [unowned self] at in
                 // The traffic's pose and the damage rig's copy of it, which leans with the damage.
                 let group = self.crash?.taxiGroup
@@ -471,33 +482,44 @@ final class Game {
                 fx.sparks.update(dt)
             },
             cut: { [unowned self] in if let cut = self.cutToBlack { cut($0) } else { $0() } },
-            viewport: { [unowned self] in self.viewSize }))
+            viewport: { [unowned self] in self.viewSize },
+            calm: { [unowned self] in self.garageMenu?.calm() ?? false }))
     }
     /// In the room right now: its camera and light, for the renderer.
     var garageShot: GarageShot? { shopOpen && garageRoom?.isOpen == true ? garageRoom?.shot : nil }
-    /// `-garageroom 1`: straight into the room, with nothing to work it by, for a still.
+    /// `-garageroom 1`: stood in the garage with made-up money, for trying its menu (the web's `?shop`). Leaving
+    /// opens the next offer.
     func garageRoomAid() {
-        guard UserDefaults.standard.bool(forKey: "garageroom"), !shopOpen, let room = garageRoom else { return }
+        guard UserDefaults.standard.bool(forKey: "garageroom"), !shopOpen, garageMenu != nil, let room = garageRoom else { return }
         shopOpen = true
-        room.open(ShopVisit(cash: 600, parts: parts?.owned.parts() ?? [:], offer: ShopOffer(ids: ["engine", "tyres", "goose", "cham"], reroll: 20),
-                            health: 1, day: "", no: 417, flat: nil),
-                  ShopTill(onPay: { _ in }, onReroll: { _ in ShopOffer(ids: [], reroll: nil) }, onLeave: {}, onFail: {}))
-        if let part = UserDefaults.standard.string(forKey: "garagepart") { room.pick(part) }
+        onGarage?(true)
+        let own = TaxiParts(nil), rng = Rng(Int(runSeed) + 751)
+        func show(_ s: TaxiParts.Showing) -> ShopOffer { ShopOffer(ids: s.ids, reroll: s.reroll) }
+        var no = 0
+        func visit() {
+            no += 1
+            own.load(false)
+            room.open(ShopVisit(cash: 600, parts: own.parts(), offer: show(own.offer("bench \(no)", rng)), health: 0.5, flat: nil),
+                      ShopTill(onPay: { own.fit($0) }, onReroll: { _ in show(own.reroll(rng)) }, onLeave: visit, onFail: {}))
+        }
+        visit()
     }
 
     private func enterShop(_ visit: ShopVisit, _ till: ShopTill) {
+        guard garageMenu != nil, let room = garageRoom else { return till.onFail() }
         shopOpen = true
         onSound?(.still)
-        var till = till
-        let (leave, fail) = (till.onLeave, till.onFail)
-        till.onLeave = { [unowned self] in self.shopOpen = false; leave() }
-        till.onFail = { [unowned self] in self.shopOpen = false; fail() }
-        if let menu = garageMenu, let room = garageRoom {
-            room.menu = menu
-            let inside = till
-            let go = { room.open(visit, inside) }
-            if let cutToBlack { cutToBlack(go) } else { go() }
-        } else if let openShop { openShop(visit, till) } else { till.onFail() }
+        var inside = till
+        inside.onLeave = { [unowned self] in
+            self.shopOpen = false
+            self.onGarage?(false)
+            till.onLeave()
+        }
+        let go = { [unowned self] in
+            self.onGarage?(true)
+            room.open(visit, inside)
+        }
+        if let cutToBlack { cutToBlack(go) } else { go() }
     }
 
     /// main.js L1669-1855: the courier, the two lots and their trips, the depot run, over the fare
@@ -544,14 +566,12 @@ final class Game {
             },
             holdFareClocks: { [unowned self] in self.holdFareClocks() },
             hideout: { [unowned self] in self.story?.hideout() },
-            stock: { [unowned self] in self.openShop == nil && self.garageMenu == nil ? nil : self.shopStock },
+            stock: { [unowned self] in self.garageMenu == nil || self.garageRoom == nil ? nil : self.shopStock },
             openShop: { [unowned self] visit, till in self.enterShop(visit, till) },
-            warmShop: { [unowned self] in self.warmShop?() },
             shopBreak: { [unowned self] in                      // L1628
                 guard let flow = self.flow else { return "" }
                 return flow.today.map { "day \($0.index)" } ?? "shift \(flow.waves.state.wave)"
             },
-            dayName: { [unowned self] in self.flow?.today?.day.name ?? "Today" },
             bankedCash: { [unowned self] in self.flow?.bankedCash() ?? 0 },
             payGarage: { [unowned self] amount in               // L1633: banked cash first
                 fares.invest(amount - (self.flow?.spendBank(amount) ?? 0))

@@ -4119,7 +4119,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     last.day === DAYS.length - 1 && last.weeks === 1 && last.bank === 190, JSON.stringify(last));
   // The garage shop (game/upgrades.js): what a part costs, what it does, and who keeps it.
   {
-    const { PARTS, OFFER, REPAIR_ID, partPrice, rerollPrice, repairPrice, armored, gearFor, drawOffer, replaces, createTaxiParts } = await import('../src/game/upgrades.js');
+    const { PARTS, OFFER, DEALT, PACKED, REPAIR_ID, partPrice, rerollPrice, repairPrice, armored, gearFor, drawOffer, drawParts, replaces, createTaxiParts } = await import('../src/game/upgrades.js');
     const { spendBank } = await import('../src/game/days.js');
     const { impactDamage } = await import('../src/sim/collisions.js');
     check('garage: a repair is free on a whole car and dearer the worse it is',
@@ -4173,10 +4173,32 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
         fix.text === `$${repairPrice(0.5)}` && bar.text === 'Paid' && disco.on && !bar.on && /goose/i.test(disco.warn) && !bar.warn
           && rows({ health: 1 })[0].text === 'OK' && rows({ own: { bar: 1 } })[1].text === 'OK' && rows({ flat: 1 })[1].text === '$1');
     }
-    check('garage: an offer is two useful and two fun parts, built and not owned, and a roll replaces all it can',
+    check('garage: a roll of the dice is two useful and two fun parts, built and not owned, and a roll replaces all it can',
       honest && PARTS.every((p) => seen.has(p.id) === p.built), `${seen.size} parts on sale`);
 
-    const shop = createTaxiParts(store);
+    {
+      const count = (ids, kind) => ids.filter((id) => kindOf(id) === kind).length;
+      let right = true;
+      for (let k = 0; k < 200; k++) {
+        const parts = Object.fromEntries(PARTS.map((p) => [p.id, dice.chance(k % 2 ? 0.6 : 0) ? 1 : 0]));
+        const free = PARTS.filter((p) => p.built && !parts[p.id]).length;
+        const dealt = drawParts(dice, parts, DEALT);
+        const extra = drawParts(dice, parts, PACKED, dealt);
+        const all = [...dealt, ...extra];
+        if (new Set(all).size !== all.length || all.some((id) => parts[id])) right = false;
+        if (dealt.length !== Math.min(3, free) || extra.length !== Math.min(2, free - dealt.length)) right = false;
+        if (k % 2 === 0) for (const kind in DEALT) if (count(dealt, kind) !== DEALT[kind] || count(extra, kind) !== PACKED[kind]) right = false;
+      }
+      const deck = createTaxiParts(null);
+      deck.load(false);
+      const door = deck.offer('shift 1', dice);
+      const opened = deck.reroll(dice);
+      check('garage: three parts at the door, and one pack a break that adds two new ones to them',
+        right && door.ids.length === 3 && door.reroll === rerollPrice(0) && String(opened.ids.slice(0, 3)) === String(door.ids)
+        && opened.ids.length === 5 && opened.reroll === null && deck.offer('shift 1', dice).ids.length === 5 && deck.offer('shift 2', dice).reroll !== null);
+    }
+
+    const shop = createTaxiParts(store, { pack: false });
     shop.load(true);
     const up = shop.offer('shift 1', dice);
     const again = shop.offer('shift 1', dice);
@@ -4196,7 +4218,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       && later.level('bar') === 1 && later.level('engine') === 1 && later.bill(['bar'], 1) === 0);
     later.load(false);
     later.fit(['tyres']);
-    const third = createTaxiParts(store);
+    const third = createTaxiParts(store, { pack: false });
     third.load(true);
     check('garage: Arcade starts stock and saves nothing', later.level('bar') === 0 && later.level('tyres') === 1 && third.level('tyres') === 0);
     for (const p of PARTS) third.fit([p.id]);

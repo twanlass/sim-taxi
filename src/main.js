@@ -1628,7 +1628,10 @@ const MODE_KEY = 'simtaxi.mode';
 // and into how it drives. The stock is game/upgrades.js, the room src/garage/. `?garage=classic` is the
 // flat $25 repair behind the door, and a taxi nothing can be bolted to.
 const garageShopOn = new URLSearchParams(window.location.search).get('garage') !== 'classic';
-const garageParts = createTaxiParts(weekStore);
+// The deck of cards sells a pack of two more parts; the menus before it (`?garageui=bill`, `?garageroom=classic`) roll dice.
+const garagePack = new URLSearchParams(window.location.search).get('garageui') !== 'bill'
+  && new URLSearchParams(window.location.search).get('garageroom') !== 'classic';
+const garageParts = createTaxiParts(weekStore, { pack: garagePack });
 // `?parts=glove,magnet` (or `all`): parts on the taxi without the shop, for testing (game/streetparts.js).
 // Laid over whatever the shop fitted, every run, until the shop puts something else in the same spot.
 const urlParts = partsFromUrl(window.location.search) ?? {};
@@ -2006,14 +2009,16 @@ const garageShop = garagePage || !garageShopOn || shot
     setHeadlights: (level) => taxiHeadlights?.setLevel(level),
     setGlove: traffic.setTaxiGlove,
     setShadowGround: (y) => splitShadow?.setGround(y),
+    // WebGPU only: the WebGL frame has no depth of everything drawn to blur by.
+    setFocus: (range, distance) => gpuFrame?.setFocus(range, distance),
     cut: (atBlack) => { if (!wipe?.cut(atBlack)) atBlack(); },
-    // `?garageui=bill` is the paper invoice down the left, in place of the hand of cards.
+    // `?garageui=bill` is the paper invoice down the left, in place of the deck of cards.
     ...(new URLSearchParams(window.location.search).get('garageui') === 'bill' ? { createMenu: createGarageBill } : null),
   });
 let garageVisits = 0;
 /** `?shop`: stood in the garage with made-up money, for trying its menu on a phone. Leaving opens the next offer. */
 function shopBench() {
-  const parts = createTaxiParts(null);
+  const parts = createTaxiParts(null, { pack: garagePack });
   parts.load(false);
   const visit = () => garageShop.open({
     cash: 600, parts: parts.parts(), offer: parts.offer(`bench ${garageVisits}`, shopRng), health: 0.5, no: 417 + garageVisits++,

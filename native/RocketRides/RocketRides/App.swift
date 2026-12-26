@@ -177,24 +177,8 @@ final class GameView: UIView {
         if !GameSettings.shared.scanlines() { Renderer.crtOn = false }
         Gamepad.shared.start()       // on the Apple TV a controller does instead (Platform/Gamepad.swift)
         #endif
-        #if os(iOS)
-        game.warmShop = { [weak self] in self?.garageShop()?.warm() }
-        game.openShop = { [weak self] visit, till in
-            guard let shop = self?.garageShop() else { return till.onFail() }
-            shop.open(visit, till)
-        }
-        #endif
         SplashDirector.shared.gameAttached { GameUI.shared.releaseTitle() }
     }
-
-    #if os(iOS)
-    /// The garage's room (Platform/GarageShop.swift), over the window so it covers the SwiftUI overlay too.
-    private var shop: GarageShop?
-    private func garageShop() -> GarageShop? {
-        if shop == nil, let window { shop = GarageShop(window: window) }
-        return shop
-    }
-    #endif
 
     private func setUpLayer(device: MTLDevice, native: CGFloat) {
         #if os(iOS)
@@ -494,7 +478,7 @@ final class GameView: UIView {
         var t1 = t0, t2 = t0, t3 = t0
         game?.garageRoomAid()
         if let game, game.shopOpen, game.garageShot == nil {
-            // main.js's frame loop returns here too: the garage's web page covers all of it.
+            // The screen is on its way to black before the room opens: the last frame stands.
             lastStep = 0
             return
         }

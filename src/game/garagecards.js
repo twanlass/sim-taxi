@@ -1,18 +1,22 @@
-import { REPAIR_ID, partOf } from './upgrades.js';
+import { partOf } from './upgrades.js';
 import { usd } from './garagebill.js';
+import { PACK_CSS, createOpening, packHtml } from './packopening.js';
 
 /**
- * The garage's menu as a hand of cards (Tyler, 2026-12-25). The one picked up stands on the left at nearly
- * the height of the screen, the rest lie face up in a row under the taxi, and the taxi on the right wears
- * whatever is picked up. Same calls as the invoice it replaces (game/garagebill.js, `?garageui=bill`), so
- * the room does not know which it has.
+ * The garage's menu as a deck of cards (Tyler, 2026-12-25, picked from nine prototypes): a stack on the left
+ * with one card on top, the taxi on the right. **Left sends the top card to the bottom of the stack, right
+ * puts it on the taxi.** The deck loops, so there is no way back and none is needed: a swipe back was tried
+ * and "makes it too hard to select a card and apply it".
  *
- * **Nothing here is a buy button.** A finger along the cards goes through them, and a finger that carries the
- * big card up towards the taxi buys it: past `ARM` the card says to let go, short of it the card drops back.
- * Only the big one can be carried, so a part has always been seen on the taxi before it can be paid for.
+ * Nothing is charged for trying. What is on the taxi stands bottom right as small cards beside a **Buy**
+ * button with the total, and a tap on one takes it off again. Any number go on at once, except that a part
+ * whose place is taken sends the other back to the deck.
  *
- * **The re-roll is a sealed pack**, last in the row: swiped up like a card, its top tears off and the next
- * four parts come out of it into the hand.
+ * At the back of the deck is a sealed pack with two more parts in it, one to a visit, and opening it is an
+ * event of its own (game/packopening.js).
+ *
+ * Same calls as the invoice (game/garagebill.js, `?garageui=bill`), but for `onWear(ids)`: this one says
+ * everything the taxi should be trying on rather than toggling one part at a time.
  *
  * The pictures are the taxi's own parts, shot by tools/shopcards.mjs.
  */
@@ -22,79 +26,96 @@ const picture = (id) => new URL(`../../assets/garage/card-${id}.webp`, import.me
 const PACK = 'pack';
 
 const COLORS = {
-  paper: '#f3e4bd', ink: '#1d2f57', soft: '#3b4f7c', red: '#d92d20', redInk: '#b3200f', green: '#1f7a3d',
+  paper: '#f3e4bd', ink: '#1d2f57', soft: '#3b4f7c', red: '#d92d20', redInk: '#b3200f',
   useful: '#2f66c9', fun: '#8a4bc9', repair: '#e39a2d', taxi: '#f7bd1c',
 };
-/** A card as laid out, which is the big one; those in the row are the same card at `SMALL`. */
-const CARD = { w: 240, h: 350 };
-const SMALL = 0.35;
-/** What the room should fit beside the cards, in world units: closer than the invoice left it. */
+/** Everything is laid out on a stage this many px along its short side, and scaled to the screen. */
+const STAGE = 390;
+/** A card as laid out, twice the size it is ever shown at on the stage, so that it is never blown up. */
+const CARD = { w: 264, h: 368 };
+const TOP = 0.7;          // the scale of the one on top
+const PACK_TOP = 0.588;   // and of the pack, which is laid out taller
+const PICK = 0.21;        // and of one that is on the taxi
+/** What the room should fit beside the deck, in world units: closer than the invoice left it. */
 const FRAME = { wide: 7, tall: 6.2, y: 2.98 };
-const SETTLE = 140;       // ms a card has to be the big one before the taxi tries it on
+const REACH = 70;         // px right after which letting go puts it on, and left for the next
+const FLICK = { v: 0.35, d: 18 };   // or this fast, in px a ms, and at least this far
+const TRAIL = 110;        // ms the speed of a flick is taken over
 const SLOP = 7;           // px a finger may wander and still be a tap
-const ARM = 84;           // px up, at a phone's size, after which letting go buys it
-const FLICK = 0.75;       // px a ms, up: thrown, which buys it from any height
-const TEAR = 420;         // ms from the pack's top coming off to the cards coming out
-const FLY = 190;          // ms from a card leaving the finger to it reaching the taxi
-const FIGHT = 3000;       // ms the taxi is left alone after a repair, which is a cloud with spanners in it
+/** A card sent left goes this far from the stack, then back under it once it no longer overlaps. */
+const ASIDE = 206;
+const CLEAR = 190;
+const STAGGER = 0.23;     // seconds between two cards paid for together (`LANDS` in game/garageroom.js)
+
+/** A seal with a scalloped edge, in percent. */
+const SEAL = `polygon(${Array.from({ length: 72 }, (_, i) => {
+  const r = 47.5 + 2.5 * Math.cos((i / 72) * Math.PI * 2 * 18);
+  const a = (i / 72) * Math.PI * 2;
+  return `${(50 + r * Math.cos(a)).toFixed(1)}% ${(50 + r * Math.sin(a)).toFixed(1)}%`;
+}).join(',')})`;
+
+const CHECKS = `repeating-conic-gradient(${COLORS.ink} 0 25%, ${COLORS.taxi} 0 50%) 50% 50% / 28px 28px`;
 
 const CSS = `
 #garage-ui { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; z-index: 4000; touch-action: none; overflow: hidden;
   font-family: var(--game-font, 'Space Grotesk', sans-serif); color: ${COLORS.ink}; cursor: grab;
   user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 #garage-ui[hidden] { display: none; }
-#garage-ui .gc-top { position: absolute; top: calc(13px + var(--safe-top, 0px)); right: calc(20px + var(--safe-right, 0px)); display: flex; align-items: center; gap: 18px; transition: opacity .3s; }
-#garage-ui .gc-cash { color: #fff; font-weight: 900; font-size: 34px; line-height: 41px; text-shadow: 0 2px 2px rgba(0, 0, 0, 0.25); pointer-events: none; }
+#garage-ui .gc-top { position: absolute; z-index: 1; top: var(--hud-top, 13px); left: calc(var(--hud-side, 26px) + var(--safe-left, 0px)); right: calc(var(--hud-side, 26px) + var(--safe-right, 0px));
+  display: flex; align-items: center; justify-content: space-between; color: #fff; text-shadow: var(--hud-shadow, 0 2px 2px rgba(0, 0, 0, 0.25)); pointer-events: none; transition: opacity .3s; }
+#garage-ui .gc-cash { font-weight: 900; font-size: var(--hud-count-size, 34px); line-height: var(--hud-row, 41px); letter-spacing: .05em; font-variant-numeric: tabular-nums; }
 #garage-ui .gc-cash.hit { color: #ff8a78; }
-#garage-ui .gc-exit { font: inherit; border: 0; margin: 0; height: 44px; padding: 0 20px; border-radius: 9px; background: ${COLORS.paper};
-  color: ${COLORS.ink}; font-size: 18px; font-weight: 700; cursor: pointer; touch-action: none; }
-#garage-ui.away .gc-top { opacity: 0; }
-#garage-ui .gc-card { position: absolute; left: 0; top: 0; width: ${CARD.w}px; height: ${CARD.h}px; will-change: transform; outline: 0; }
-#garage-ui .gc-body { position: absolute; inset: 0; box-sizing: border-box; border-radius: 20px; background: ${COLORS.paper};
-  box-shadow: 0 5px 0 rgba(10, 21, 38, .35), 0 0 0 1.5px rgba(10, 21, 38, .25); text-align: center; }
-#garage-ui .gc-art { position: absolute; left: 9px; right: 9px; top: 9px; height: 262px; border-radius: 13px; overflow: hidden; transition: height .2s; }
-#garage-ui .gc-big .gc-art { height: 204px; }
-#garage-ui .gc-art img { position: absolute; left: 50%; top: 50%; width: 214px; height: 214px; translate: -50% -50%; pointer-events: none; }
-#garage-ui .gc-big .gc-art img { width: 200px; height: 200px; }
-#garage-ui .gc-tag { position: absolute; left: 0; right: 0; bottom: 5px; font-size: 62px; line-height: 70px; font-weight: 700; letter-spacing: -1px; }
-#garage-ui .gc-text { position: absolute; left: 9px; right: 9px; top: 217px; bottom: 9px; display: flex; flex-direction: column; align-items: center; opacity: 0; }
-#garage-ui .gc-big .gc-text { opacity: 1; transition: opacity .18s .08s; }
-#garage-ui .gc-big .gc-tag { opacity: 0; }
-#garage-ui .gc-name { font-size: 25px; line-height: 28px; font-weight: 700; letter-spacing: -.5px; white-space: nowrap; }
-#garage-ui .gc-does { font-size: 14px; line-height: 16px; font-weight: 500; color: ${COLORS.soft}; height: 32px; display: flex; align-items: center; text-wrap: balance; }
-#garage-ui .gc-does.warn { color: ${COLORS.redInk}; font-weight: 700; }
-#garage-ui .gc-price { font-size: 33px; line-height: 34px; font-weight: 700; letter-spacing: -.5px; }
-#garage-ui .gc-hint { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: auto; font-size: 14px; line-height: 20px; font-weight: 700; color: ${COLORS.soft}; white-space: nowrap; }
-#garage-ui .gc-hint::before { content: ''; width: 8px; height: 8px; margin-top: 5px; box-sizing: border-box; border: solid currentColor; border-width: 3px 0 0 3px; transform: rotate(45deg); animation: gc-up 1.3s ease-in-out infinite; }
-@keyframes gc-up { 50% { transform: translateY(-4px) rotate(45deg); } }
-#garage-ui .gc-armed .gc-hint { color: ${COLORS.green}; }
-#garage-ui .gc-no .gc-hint, #garage-ui .gc-no .gc-tag { color: ${COLORS.redInk}; }
-#garage-ui .gc-no .gc-hint::before { display: none; }
+#garage-ui button { font: inherit; border: 0; margin: 0; cursor: pointer; touch-action: none; }
+#garage-ui button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+#garage-ui .gc-exit { height: 44px; margin: 0 -14px 0 0; padding: 0 14px; background: none; color: #fff; text-shadow: inherit; font-size: 20px; font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; pointer-events: auto; }
+#garage-ui.away .gc-top, #garage-ui.away .gc-pay, #garage-ui.opening .gc-top, #garage-ui.opening .gc-pay { opacity: 0; pointer-events: none; }
+#garage-ui .gc-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; }
+#garage-ui .gc-ring { position: absolute; box-sizing: border-box; border: 5px dashed #fff; border-radius: 50%; opacity: 0; pointer-events: none; }
+#garage-ui .gc-ring.near { border-style: solid; border-color: ${COLORS.taxi}; background: rgba(247, 189, 28, .16); }
+#garage-ui button.gc-pay { position: absolute; right: 14px; bottom: 14px; z-index: 500; min-width: 146px; height: 72px; padding: 0 16px; border-radius: 14px; box-sizing: border-box; border: 2.5px solid ${COLORS.ink};
+  background: ${COLORS.taxi}; color: ${COLORS.ink}; font-size: 24px; font-weight: 700; box-shadow: 0 4px 0 rgba(10, 21, 38, .35); transition: opacity .25s; }
+#garage-ui button.gc-pay.short { background: ${COLORS.paper}; color: ${COLORS.redInk}; }
+#garage-ui button.gc-pay[hidden] { display: none; }
+#garage-ui .gc-card { position: absolute; left: 0; top: 0; width: ${CARD.w}px; height: ${CARD.h}px; outline: 0; }
+@media (pointer: coarse) { #garage-ui .gc-card { will-change: transform; } }
+#garage-ui .gc-front, #garage-ui .gc-rear { position: absolute; inset: 0; box-sizing: border-box; border-radius: 24px; border: 3.5px solid ${COLORS.ink}; background: ${COLORS.paper}; box-shadow: 0 7px 0 rgba(10, 21, 38, .3); text-align: center; }
+#garage-ui .gc-art { position: absolute; left: 9px; right: 9px; top: 9px; height: 240px; border-radius: 15px; overflow: hidden; }
+#garage-ui .gc-art img { position: absolute; left: 50%; top: 50%; width: 234px; height: 234px; translate: -50% -50%; pointer-events: none; }
+#garage-ui .gc-name { position: absolute; left: 0; right: 0; top: 256px; font-size: 30px; line-height: 34px; font-weight: 700; letter-spacing: -.5px; white-space: nowrap; }
+#garage-ui .gc-does { position: absolute; left: 14px; right: 14px; top: 291px; font-size: 24px; line-height: 27px; font-weight: 500; color: ${COLORS.soft}; text-wrap: balance; }
+#garage-ui .gc-warn { position: absolute; left: 50%; bottom: 8px; translate: -50% 0; padding: 0 12px; border-radius: 8px; background: ${COLORS.paper}; color: ${COLORS.redInk}; font-size: 21px; line-height: 32px; font-weight: 700; white-space: nowrap; }
+#garage-ui .gc-warn:empty { display: none; }
+#garage-ui .gc-tag { position: absolute; right: -15px; top: 18px; width: 132px; height: 62px; transform: rotate(4deg); }
+#garage-ui .gc-tag svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: #fff; stroke: ${COLORS.ink}; stroke-width: 2; filter: drop-shadow(0 3px 1px rgba(10, 21, 38, .3)); }
+#garage-ui .gc-tag circle { fill: ${COLORS.ink}; stroke: none; }
+#garage-ui .gc-tag b { position: absolute; left: 32px; right: 8px; top: 0; text-align: center; font-size: 36px; line-height: 61px; font-weight: 700; letter-spacing: -1px; }
+#garage-ui .gc-stamp { position: absolute; left: 50%; top: 96px; translate: -50% 0; rotate: -8deg; padding: 4px 20px; border: 6px solid ${COLORS.red}; border-radius: 14px; background: ${COLORS.paper}; color: ${COLORS.red}; font-size: 40px; line-height: 48px; font-weight: 700; white-space: nowrap; opacity: 0; }
+#garage-ui .gc-try .gc-stamp { opacity: 1; }
+#garage-ui .gc-rear { visibility: hidden; }
+#garage-ui .gc-rear::after { content: '?'; position: absolute; inset: 9px; display: grid; place-items: center; border-radius: 15px; background: ${COLORS.ink}; color: ${COLORS.taxi}; font-size: 150px; font-weight: 700; }
+#garage-ui .gc-pack { width: 300px; height: 438px; filter: drop-shadow(0 6px 0 rgba(10, 21, 38, .3)); }
 #garage-ui .gc-pack img { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-#garage-ui .gc-foil, #garage-ui .gc-lip { position: absolute; inset: 0; filter: drop-shadow(0 5px 0 rgba(10, 21, 38, .35)); }
-#garage-ui .gc-foil img { clip-path: inset(9% 0 0 0); }
-#garage-ui .gc-lip { transform-origin: 100% 9%; }
-#garage-ui .gc-lip img { clip-path: inset(0 0 91% 0); }
-#garage-ui .gc-torn .gc-lip { animation: gc-tear .42s cubic-bezier(.5,0,.8,.6) forwards; }
-@keyframes gc-tear { 45% { transform: rotate(16deg); } 100% { transform: translate(120px, 260px) rotate(150deg); opacity: 0; } }
-#garage-ui .gc-pack .gc-tag { left: auto; right: -14px; bottom: -8px; min-width: 122px; padding: 0 16px; border-radius: 22px; box-sizing: border-box; background: ${COLORS.paper}; transform: rotate(-5deg); text-align: center; }
-#garage-ui .gc-pack .gc-text { left: 22px; right: 22px; top: auto; bottom: 13px; height: 62px; border-radius: 12px; background: ${COLORS.paper}; justify-content: center; }
-#garage-ui .gc-pack .gc-name, #garage-ui .gc-pack .gc-does { display: none; }
-#garage-ui .gc-pack .gc-hint { margin: 0; }
+#garage-ui .gc-seal { position: absolute; right: 10px; bottom: 66px; width: 124px; height: 124px; transform: rotate(-9deg); filter: drop-shadow(0 2px 1px rgba(10, 21, 38, .5)); }
+#garage-ui .gc-holo { position: absolute; inset: 0; clip-path: ${SEAL};
+  background:
+    linear-gradient(115deg, transparent 38%, rgba(255, 255, 255, .95) 49%, rgba(255, 255, 255, .2) 54%, transparent 62%) var(--glare, 40%) 0 / 300% 100%,
+    repeating-conic-gradient(from calc(var(--turn, 20deg) * -2) at 30% 25%, rgba(255, 255, 255, .42) 0 1deg, transparent 7deg 20deg),
+    repeating-radial-gradient(circle at 70% 80%, rgba(255, 255, 255, .22) 0 1px, transparent 2px 6px),
+    conic-gradient(from var(--turn, 20deg) at 45% 55%, #ff2f9e, #ffb400, #c6f500, #00d98b, #00b4ff, #7a4dff, #ff2f9e, #ffb400, #2be88f, #00b4ff, #a63dff, #ff2f9e); }
+#garage-ui .gc-holo::after { content: ''; position: absolute; inset: 9px; border-radius: 50%; border: 3px solid #fff; }
+#garage-ui .gc-seal b { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 50px; font-weight: 700; letter-spacing: -2px; color: ${COLORS.ink};
+  -webkit-text-stroke: 8px #fff; paint-order: stroke fill; }
 #garage-ui .gc-shake { animation: gc-shake .32s ease-out; }
-@keyframes gc-shake { 20% { transform: translateX(9px); } 45% { transform: translateX(-7px); } 70% { transform: translateX(4px); } }
+@keyframes gc-shake { 20% { translate: 9px 0; } 45% { translate: -7px 0; } 70% { translate: 4px 0; } }
+${PACK_CSS}
 @media (prefers-reduced-motion: reduce) { #garage-ui *, #garage-ui { animation: none !important; transition: none !important; } }
 body.in-garage > :not(#garage-ui, canvas, #wipe, script, style) { visibility: hidden; }
 `;
+const TAG = '<svg viewBox="0 0 66 31"><path d="M15 2H61a2.500 2.500 0 0 1 2.500 2.500V26a2.500 2.500 0 0 1-2.500 2.500H15L3 15.250Z"/><circle cx="12.500" cy="15.250" r="2.600"/></svg>';
 
-/** How crooked a card was put down, in degrees: its own, so it does not change as the hand moves. */
-function crooked(id) {
-  let h = 7;
-  for (const c of id) h = (h * 31 + c.charCodeAt(0)) % 997;
-  return (h % 2 ? 1 : -1) * (1.6 + (h % 5) * 0.65);
-}
+const clash = (a, b) => a !== b && Boolean(partOf(a)?.spot) && partOf(a).spot === partOf(b)?.spot;
 
-export function createGarageCards({ onPick, onRoll, onPay, onExit, onDrag }) {
+export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.append(style);
@@ -103,227 +124,295 @@ export function createGarageCards({ onPick, onRoll, onPay, onExit, onDrag }) {
   root.className = 'away';
   root.hidden = true;
   root.innerHTML = `
-    <div class="gc-hand" role="group" aria-label="Upgrades"></div>
+    <div class="gc-stage" role="group" aria-label="Upgrades"><div class="gc-ring"></div><button type="button" class="gc-pay" hidden></button></div>
     <div class="gc-top"><div class="gc-cash" role="status"></div><button type="button" class="gc-exit">Exit</button></div>`;
   document.body.append(root);
-  const hand = root.querySelector('.gc-hand');
+  const stage = root.querySelector('.gc-stage');
+  const ring = root.querySelector('.gc-ring');
+  const payEl = root.querySelector('.gc-pay');
   const cash = root.querySelector('.gc-cash');
   root.querySelector('.gc-exit').addEventListener('click', onExit);
+  payEl.addEventListener('click', () => pay());
 
-  let cards = [];        // `{ id, el, row, pos }`, left to right, the picked up one among them
-  let gone = [];         // cards on their way out of the hand, `{ el, pos, to, until }`
-  let at = 0;            // which one is picked up
-  let asked;             // the id the taxi was last told to try on
-  let changed = 0;       // when that last changed
-  let last = 0;
-  let open = false;
-  let counting = 0;
+  let things = [];       // every card and pack on the stage, each on its own springs
+  let deck = [];         // top one first
+  let picks = [];        // on the taxi and not paid for, in the order they went on
+  let show = null;       // a pack being opened
+  let have = 0;
   let paidNow = false;
-  let quietUntil = 0;    // nothing is tried on before this
-  let busy = null;       // a card on its way to the taxi, or a pack being torn: `{ until, run }`
-  let spill = false;     // the next hand comes out of the pack
-  /** Where everything goes, in px, for this size of screen. */
-  let plan = { k: 1, big: { x: 0, y: 0, s: 1 }, row: { x0: 0, x1: 1, y: 0, s: SMALL }, taxi: { x: 0, y: 0 }, h: 1 };
-  const picked = () => cards[at];
-  const go = (i) => {
-    const n = Math.max(0, Math.min(cards.length - 1, i));
-    if (n === at || busy || drag?.lift) return;
-    at = n;
-    changed = performance.now();
-    words();
-  };
+  let open = false;
+  let last = 0;
+  let clock = 0;
+  let todo = [];         // `{ at, run }`, in seconds of `clock`
+  let counting = 0;
+  let worn = '';         // what the taxi was last told
+  let idle = 0;          // seconds the deck has been left alone, and whether a card was ever put on
+  let learned = false;
+  /** Where everything goes, in stage px. */
+  let plan = { k: 1, W: 844, H: STAGE, deck: { x: 165, y: 200 }, right: 14, bottom: 14, taxi: { x: 600, y: 170 }, wide: true };
+  const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const away = () => root.classList.contains('away');
+  const after = (s, run) => todo.push({ at: clock + s, run });
 
+  // --- a card, on springs
   function make(id) {
     const el = document.createElement('div');
-    el.className = id === PACK ? 'gc-card gc-pack' : 'gc-card';
+    const pack = id === PACK;
+    const [w, h] = pack ? [300, 438] : [CARD.w, CARD.h];
+    el.className = pack ? 'gc-card gc-pack' : 'gc-card';
     el.setAttribute('role', 'button');
-    const text = '<div class="gc-text"><div class="gc-name"></div><div class="gc-does"></div><div class="gc-price"></div><div class="gc-hint"></div></div><div class="gc-tag"></div>';
-    const img = `<img alt="" draggable="false" src="${picture(id)}">`;
-    el.innerHTML = id === PACK ? `<div class="gc-foil">${img}</div><div class="gc-lip">${img}</div>${text}`
-      : `<div class="gc-body"><div class="gc-art" style="background:${COLORS[partOf(id)?.kind ?? id]}">${img}</div>${text}</div>`;
-    hand.append(el);
-    return { id, el, row: null, tilt: crooked(id), pos: null, wait: 0 };
+    el.innerHTML = pack
+      ? packHtml(picture(id), '<div class="gc-seal"><div class="gc-holo"></div><b class="gc-price"></b></div>')
+      : `<div class="gc-front"><div class="gc-art" style="background:${COLORS[partOf(id)?.kind ?? id]}"><img alt="" draggable="false" src="${picture(id)}"><div class="gc-warn"></div></div>
+          <div class="gc-tag">${TAG}<b class="gc-price"></b></div><div class="gc-name"></div><div class="gc-does"></div><div class="gc-stamp">TRY IT</div></div><div class="gc-rear"></div>`;
+    stage.append(el);
+    const c = {
+      id, el, row: null, full: pack ? PACK_TOP : TOP, x: plan.deck.x, y: plan.H + 200, r: 0, s: pack ? PACK_TOP : TOP,
+      vx: 0, vy: 0, vr: 0, vs: 0, k: 210, z: 10, held: false, out: false, gone: false, from: 0,
+      to: { x: plan.deck.x, y: plan.H + 200, r: 0, s: pack ? PACK_TOP : TOP },
+      go(x, y, r = 0, s = c.to.s) { Object.assign(c.to, { x, y, r, s }); },
+      drop() { el.remove(); things = things.filter((o) => o !== c); },
+    };
+    things.push(c);
+    return c;
   }
-
-  /** Where card `i` belongs. The row closes up over the one that is picked up. */
-  function home(i) {
-    const c = cards[i];
-    if (i === at) return { ...plan.big, r: c.tilt * 0.75 };
-    const n = Math.max(1, cards.length - 1);
-    const slot = i < at ? i : i - 1;
-    const { x0, x1, y, s } = plan.row;
-    const wide = CARD.w * s;
-    const pitch = Math.min(wide * 1.12, n > 1 ? (x1 - x0 - wide) / (n - 1) : 0);
-    return { x: (x0 + x1) / 2 + (slot - (n - 1) / 2) * pitch, y: y + c.tilt * plan.k, s, r: c.tilt * 1.3 };
-  }
-  const put = (el, { x, y, s, r }) => { el.style.transform = `translate(${x - CARD.w / 2}px, ${y - CARD.h / 2}px) rotate(${r}deg) scale(${s})`; };
-  const ease = (pos, to, u) => { for (const key of ['x', 'y', 's', 'r']) pos[key] += (to[key] - pos[key]) * u; };
-
-  function lay(dt, now) {
-    const away = root.classList.contains('away');
-    cards.forEach((c, i) => {
-      const to = home(i);
-      const under = { ...to, y: plan.h + CARD.h * to.s };
-      // Coming in, each a beat after the one before it.
-      if (!c.pos) c.pos = { ...under };
-      if (away) { ease(c.pos, under, 1 - Math.exp(-dt * 11)); c.wait = now + 90 * i; }
-      else if (i === at && drag?.lift) {
-        const { x, y, s, r } = to;
-        ease(c.pos, { x: x + drag.dx, y: y + drag.dy, s: s * (1 - 0.4 * drag.up), r: r * (1 - drag.up) }, 1 - Math.exp(-dt * 45));
-      } else if (busy?.card === c) ease(c.pos, busy.to, 1 - Math.exp(-dt * 16));
-      else if (now >= c.wait) {
-        if (i === at && drag?.browse) to.x += drag.nudge;
-        ease(c.pos, to, 1 - Math.exp(-dt * 14));
+  function move(dt) {
+    for (let i = 0; i < 4; i++) {
+      for (const c of things) {
+        // Under a finger it is stiff enough to be the finger's; let go, it overshoots a little.
+        const k = c.held ? 2600 : c.k;
+        const d = 2 * Math.sqrt(k) * (c.held ? 0.98 : calm() ? 1 : 0.72);
+        for (const p of ['x', 'y', 'r', 's']) {
+          c[`v${p}`] += ((c.to[p] - c[p]) * k - c[`v${p}`] * d) * (dt / 4);
+          c[p] += c[`v${p}`] * (dt / 4);
+        }
       }
-      put(c.el, c.pos);
-      c.el.style.zIndex = String(i === at ? 30 : 10 + i);
-      c.el.classList.toggle('gc-big', i === at);
+    }
+    for (const c of things) {
+      const [w, h] = c.id === PACK ? [300, 438] : [CARD.w, CARD.h];
+      c.el.style.transform = `translate(${c.x - w / 2}px, ${c.y - h / 2}px) rotate(${c.r}deg) scale(${Math.max(0.01, c.s)})`;
+      c.el.style.zIndex = String(c.held ? Math.max(480, c.z) : c.z);
+    }
+  }
+  /** Where each one belongs. */
+  function lay() {
+    const { W, H, deck: at } = plan;
+    const hide = away() || Boolean(show?.busy);
+    // Until someone has put a card on, the top one leans towards the taxi now and then.
+    const lean = learned || calm() || drag || hide ? 0 : Math.max(0, Math.sin(((idle % 3.2) / 0.9) * Math.PI)) * ((idle % 3.2) < 0.9 && idle > 3.2 ? 22 : 0);
+    deck.forEach((c, i) => {
+      if (c.held || c.gone) return;
+      c.z = 60 - i;
+      if (hide || clock < c.from) { c.go(at.x, H + 190, 0, c.full); return; }
+      if (c.out && c.x < at.x - CLEAR) c.out = false;
+      if (c.out) { c.z = 95; c.go(at.x - ASIDE, at.y + 12, -14, c.full); return; }
+      c.go(at.x + i * 10 + (i ? 0 : lean), at.y + i * 5, i ? i * 2.5 : -2 + lean * 0.1, c.full * (1 - i * 0.04));
     });
-    gone = gone.filter((g) => {
-      ease(g.pos, g.to, 1 - Math.exp(-dt * g.rate));
-      put(g.el, g.pos);
-      g.el.style.opacity = String(Math.min(1, (g.until - now) / 120));
-      if (now < g.until) return true;
-      g.el.remove();
-      return false;
+    const x1 = W - plan.right - Math.max(146, payEl.offsetWidth) - 46;
+    const x0 = plan.wide ? at.x + 172 : plan.right + 30;
+    const pitch = Math.min(62, (x1 - x0) / Math.max(1, picks.length - 1));
+    picks.forEach((c, i) => {
+      c.z = 70 + i;
+      c.go(x1 - (picks.length - 1 - i) * pitch, away() ? H + 90 : H - plan.bottom - 36, 0, PICK);
     });
   }
-  const verb = (id) => (id === PACK ? 'open' : id === REPAIR_ID ? 'repair' : 'buy');
-  const short = (c) => c.row.price > c.row.have;
+  function shine(now) {
+    const c = deck.find((o) => o.id === PACK) ?? things.find((o) => o.id === PACK);
+    if (!c) return;
+    // The sticker catches the light as the pack moves, and a little by itself.
+    const tip = c.r * 9 + c.x * 0.25 + (calm() ? 0 : now * 0.012);
+    const holo = c.el.querySelector('.gc-holo');
+    holo.style.setProperty('--turn', `${tip.toFixed(1)}deg`);
+    holo.style.setProperty('--glare', `${(50 + 50 * Math.sin(tip * 0.045)).toFixed(1)}%`);
+  }
+
+  // --- what is on the taxi
+  const total = () => picks.reduce((n, c) => n + (c.row?.price ?? 0), 0);
+  /** The taxi wears every pick, and the card under the finger in place of whatever it would replace. */
+  function wear(id = null) {
+    const ids = [...picks.map((c) => c.id).filter((k) => !id || !clash(k, id)), ...(id ? [id] : [])];
+    if (String(ids) === worn) return;
+    worn = String(ids);
+    onWear(ids);
+  }
   function words() {
-    cards.forEach((c, i) => {
-      if (!c.row) return;
-      const { name, does, price, warn, have } = c.row;
-      const set = (at_, text) => { c.el.querySelector(at_).textContent = text; };
+    for (const c of things) {
+      if (!c.row) continue;
+      const set = (at, text) => { const el = c.el.querySelector(at); if (el) el.textContent = text; };
+      const { name, does, price, warn } = c.row;
       set('.gc-name', name);
-      set('.gc-does', warn ?? does.join(' '));
+      set('.gc-does', does.join(' '));
+      set('.gc-warn', warn ?? '');
       set('.gc-price', usd(price));
-      set('.gc-tag', usd(price));
-      const armed = i === at && Boolean(drag?.armed);
-      set('.gc-hint', short(c) ? `${usd(price - have)} short` : armed ? `Let go to ${verb(c.id)}` : `Swipe up to ${verb(c.id)}`);
-      c.el.querySelector('.gc-does').classList.toggle('warn', Boolean(warn));
-      c.el.classList.toggle('gc-no', short(c));
-      c.el.classList.toggle('gc-armed', armed);
-      c.el.tabIndex = i === at ? 0 : -1;
-      c.el.setAttribute('aria-label', `${name}, ${usd(price)}. ${warn ?? does.join(' ')}`);
-    });
+      const top = c === deck[0] && !show?.busy;
+      c.el.tabIndex = top || picks.includes(c) ? 0 : -1;
+      c.el.setAttribute('aria-hidden', String(!top && !picks.includes(c)));
+      c.el.setAttribute('aria-label', `${picks.includes(c) ? 'Take off: ' : ''}${name}, ${usd(price)}. ${does.join(' ')}${warn ? `. ${warn}` : ''}`);
+    }
+    const n = total();
+    payEl.hidden = !picks.length;
+    payEl.classList.toggle('short', n > have);
+    payEl.textContent = n > have ? `${usd(n - have)} short` : `Buy ${usd(n)}`;
   }
-  function shake() {
-    const c = picked();
-    const el = c?.el.querySelector(c.id === PACK ? '.gc-foil' : '.gc-body');
-    if (!el) return;
+  function shake(el) {
     el.classList.remove('gc-shake');
     void el.offsetWidth;
     el.classList.add('gc-shake');
   }
-  function ask(id) {
-    if (asked === id) return;
-    asked = id;
-    onPick(id === PACK ? null : id);
+  function next() {
+    const c = deck[0];
+    if (!c) return;
+    deck.push(deck.shift());
+    c.out = true;
+    words();
   }
-  /** The big card, bought: it goes to the taxi, or its top comes off, and then it is paid for. */
-  function buy() {
-    const card = picked();
-    if (!card?.row || busy || paidNow || root.classList.contains('away')) return;
-    if (short(card)) { shake(); return; }
-    const now = performance.now();
-    if (card.id === PACK) {
-      card.el.classList.add('gc-torn');
-      busy = { card, to: { ...plan.big, r: 0 }, until: now + TEAR, run: onRoll };
-      return;
-    }
-    // It may have been thrown up before the taxi had it on.
-    ask(card.id);
-    busy = {
-      card, to: { ...plan.taxi, s: 0.12, r: 24 }, until: now + FLY,
-      run() {
-        asked = undefined;
-        if (card.id === REPAIR_ID) quietUntil = performance.now() + FIGHT;
-        onPay();
+  /** Put the top card on the taxi. The pack comes up to be opened instead. */
+  function apply() {
+    const c = deck[0];
+    if (!c?.row || away() || show) return;
+    learned = true;
+    if (c.id === PACK) { unwrap(c); return; }
+    for (const o of picks.filter((p) => clash(p.id, c.id))) { picks = picks.filter((p) => p !== o); deck.push(o); }
+    deck = deck.filter((o) => o !== c);
+    picks.push(c);
+    wear();
+    words();
+  }
+  function takeOff(c) {
+    picks = picks.filter((o) => o !== c);
+    deck.unshift(c);
+    wear();
+    words();
+  }
+  function pay() {
+    if (!picks.length || paidNow || show || away()) return;
+    if (total() > have) { shake(payEl); return; }
+    onPay();
+  }
+  function unwrap(c) {
+    if (paidNow) return;
+    if (c.row.price > have) { shake(c.el.querySelector('.gp-pack')); shake(cash); return; }
+    deck = deck.filter((o) => o !== c);
+    wear();
+    root.classList.add('opening');
+    show = createOpening({
+      stage, width: plan.W, height: plan.H, pack: c, calm: calm(),
+      onPaid: onRoll,
+      onDone(cards) {
+        root.classList.remove('opening');
+        for (const o of cards) { o.k = 150; o.from = 0; }
+        after(0.6, () => { for (const o of cards) o.k = 210; });
+        deck.unshift(...cards);
+        words();
       },
-    };
+      onCancel() {
+        root.classList.remove('opening');
+        c.k = 210;
+        deck.unshift(c);
+        words();
+      },
+    });
+    words();
   }
 
-  // One finger: along the cards it goes through them, up from the big one it buys, on the taxi it turns the lift.
+  // --- one finger: on the deck it swipes the top card, on the taxi it turns the lift
   let drag = null;
+  const spot = (e) => ({ x: e.clientX / plan.k, y: e.clientY / plan.k });
   root.addEventListener('pointerdown', (e) => {
-    if (drag || e.target.closest('.gc-exit')) return;
+    if (drag || away() || e.target.closest('button')) return;
+    const p = spot(e);
     const el = e.target.closest('.gc-card');
-    const on = cards.findIndex((c) => c.el === el);
-    const row = e.clientY > plan.row.y - (CARD.h * plan.row.s) / 2 - 8;
-    drag = {
-      id: e.pointerId, x: e.clientX, x0: e.clientX, y0: e.clientY, t: e.timeStamp, vx: 0, vy: 0, px: e.clientX, py: e.clientY,
-      on, big: on === at && on >= 0, cards: on >= 0 || row, from: at, dx: 0, dy: 0, up: 0, nudge: 0, lift: false, browse: false, armed: false,
-    };
+    drag = { id: e.pointerId, x0: p.x, y0: p.y, last: e.clientX, tap: true, trail: [[e.timeStamp, p.x]], kind: 'lift', card: null, near: false };
     root.setPointerCapture(e.pointerId);
-    if (!drag.cards) onDrag(0, true);
+    idle = 0;
+    if (show?.busy) { drag.kind = 'pack'; show.down({ ...p, tap: true }); return; }
+    const pick = picks.find((c) => c.el === el);
+    const [top] = deck;
+    if (pick) Object.assign(drag, { kind: 'pick', card: pick });
+    else if (deck.some((c) => c.el === el) || (Math.abs(p.x - plan.deck.x) < 130 && Math.abs(p.y - plan.deck.y) < 190)) {
+      // One that is still on its way round the stack is not on top of it yet.
+      if (top && !top.out) { Object.assign(drag, { kind: 'card', card: top, gx: top.x - p.x, gy: top.y - p.y }); top.held = true; }
+      else drag.kind = 'none';
+    } else onDrag(0, true);
   });
   root.addEventListener('pointermove', (e) => {
     if (!drag || e.pointerId !== drag.id) return;
-    const dt = Math.max(1, e.timeStamp - drag.t);
-    drag.vx = drag.vx * 0.5 + ((e.clientX - drag.px) / dt) * 0.5;
-    drag.vy = drag.vy * 0.5 + ((e.clientY - drag.py) / dt) * 0.5;
-    drag.t = e.timeStamp; drag.px = e.clientX; drag.py = e.clientY;
-    if (!drag.cards) { onDrag(e.clientX - drag.x, true); drag.x = e.clientX; return; }
-    const dx = e.clientX - drag.x0;
-    const dy = e.clientY - drag.y0;
-    if (!drag.lift && !drag.browse) {
-      if (Math.hypot(dx, dy) < SLOP) return;
-      if (drag.big && !busy && !paidNow && dy < 0 && -dy > Math.abs(dx) * 0.55) drag.lift = true;
-      else drag.browse = true;
+    const p = spot(e);
+    const [dx, dy] = [p.x - drag.x0, p.y - drag.y0];
+    if (Math.hypot(dx, dy) > SLOP) drag.tap = false;
+    drag.trail.push([e.timeStamp, p.x]);
+    if (drag.kind === 'pack') show?.move({ ...p, tap: drag.tap });
+    else if (drag.kind === 'lift') { onDrag(e.clientX - drag.last, true); drag.last = e.clientX; } else if (drag.kind === 'card') {
+      const c = drag.card;
+      const near = dx > REACH;
+      c.go(p.x + drag.gx, p.y + drag.gy, -2 + dx * 0.06, c.full * (near ? 1.06 : 1));
+      if (near === drag.near) return;
+      drag.near = near;
+      c.el.classList.toggle('gc-try', near);
+      ring.classList.toggle('near', near);
+      if (c.id !== PACK) wear(near ? c.id : null);
     }
-    if (drag.lift) {
-      // One that can't be paid for comes up a little way and no further.
-      const give = short(picked()) ? 0.22 : 1;
-      drag.dx = dx * give; drag.dy = Math.min(0, dy) * give;
-      drag.up = Math.min(1, -drag.dy / (ARM * plan.k));
-      const armed = drag.up >= 1;
-      if (armed !== drag.armed) { drag.armed = armed; words(); }
-      return;
-    }
-    const each = (drag.big ? 90 : 58) * plan.k;
-    const want = drag.from - dx / each;
-    drag.nudge = drag.big ? Math.max(-26, Math.min(26, dx * 0.25)) * plan.k : 0;
-    go(Math.round(want));
   });
-  const drop = (e) => {
+  const letGo = (e) => {
     if (!drag || e.pointerId !== drag.id) return;
     const d = drag;
-    const live = e.type === 'pointerup' && e.timeStamp - d.t < 80;
+    const p = spot(e);
+    const up = e.type === 'pointerup';
     drag = null;
-    if (!d.cards) { onDrag(0, false); return; }
-    if (d.lift) {
-      words();
-      if (e.type === 'pointerup' && (d.armed || (live && -d.vy > FLICK && d.dy < -24 * plan.k) || short(picked()))) buy();
-      return;
-    }
-    if (d.browse) {
-      // A short flick is still one card.
-      if (live && at === d.from && Math.abs(d.vx) > 0.35) go(at - Math.sign(d.vx));
-      else if (d.on >= 0 && !d.big && at === d.from && Math.abs(e.clientX - d.x0) < 20) go(d.on);
-      return;
-    }
-    if (e.type === 'pointerup' && d.on >= 0) go(d.on);
+    if (d.kind === 'pack') { show?.up({ ...p, tap: up && d.tap }); return; }
+    if (d.kind === 'lift') { onDrag(0, false); return; }
+    if (d.kind === 'pick') { if (up && picks.includes(d.card)) takeOff(d.card); return; }
+    if (d.kind !== 'card') return;
+    const c = d.card;
+    c.held = false;
+    c.el.classList.remove('gc-try');
+    ring.classList.remove('near');
+    // Speed over the last tenth of a second: the last event alone reads zero when the lift comes a beat after it.
+    const trail = d.trail.filter(([t]) => e.timeStamp - t < TRAIL);
+    const dx = p.x - d.x0;
+    const v = trail.length > 1 ? (p.x - trail[0][1]) / Math.max(16, e.timeStamp - trail[0][0]) : 0;
+    const side = !up || deck[0] !== c ? 0
+      : dx > REACH || (v > FLICK.v && dx > FLICK.d) ? 1 : dx < -REACH || (v < -FLICK.v && dx < -FLICK.d) ? -1 : 0;
+    if (side > 0) apply();
+    else if (side < 0) next();
+    wear();
   };
-  root.addEventListener('pointerup', drop);
-  root.addEventListener('pointercancel', drop);
-  // A finger's click is `drop`'s; this is a screen reader's.
-  hand.addEventListener('click', (e) => { if (e.detail === 0 && e.target.closest('.gc-big')) buy(); });
+  root.addEventListener('pointerup', letGo);
+  root.addEventListener('pointercancel', letGo);
+  // A finger's click is `letGo`'s; this is a screen reader's.
+  stage.addEventListener('click', (e) => {
+    const el = e.detail === 0 && e.target.closest('.gc-card');
+    if (!el) return;
+    const pick = picks.find((c) => c.el === el);
+    if (show?.busy) show.advance();
+    else if (pick) takeOff(pick);
+    else apply();
+  });
   let wheel = 0;
   root.addEventListener('wheel', (e) => {
+    if (show?.busy || away()) return;
     wheel += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-    if (Math.abs(wheel) > 60) { go(at + Math.sign(wheel)); wheel = 0; }
+    if (Math.abs(wheel) > 60) { wheel = 0; if (!deck[0]?.out) next(); }
   }, { passive: true });
 
+  /** The same for keys and a pad: `next`, `apply`, `back` takes the last one off, `pay`, `exit`. */
+  function press(what) {
+    if (away() || drag) return;
+    idle = 0;
+    if (show?.busy) { if (what === 'exit') show.cancel(); else show.advance(); return; }
+    if (what === 'next') next();
+    else if (what === 'apply') apply();
+    else if (what === 'back') { if (picks.length) takeOff(picks.at(-1)); } else if (what === 'pay') { if (picks.length) pay(); else apply(); } else onExit();
+  }
+  const KEYS = { ArrowLeft: 'next', ArrowRight: 'apply', ArrowDown: 'back', Backspace: 'back', Enter: 'pay', ' ': 'apply', Escape: 'exit' };
   // Nothing typed in here is for the game underneath.
   const keys = (e) => {
     if (!open) return;
     e.stopPropagation();
-    if (e.type !== 'keydown') return;
-    if (e.key === 'Escape') onExit();
-    else if (e.key === 'ArrowLeft') go(at - 1);
-    else if (e.key === 'ArrowRight') go(at + 1);
-    else if ((e.key === 'Enter' || e.key === 'ArrowUp') && !e.repeat) { e.preventDefault(); if (e.key === 'Enter' && document.activeElement?.classList.contains('gc-exit')) onExit(); else buy(); }
+    // A focused button takes its own Enter and space.
+    if (e.type !== 'keydown' || e.repeat || !KEYS[e.key] || (document.activeElement?.closest?.('#garage-ui button') && (e.key === 'Enter' || e.key === ' '))) return;
+    e.preventDefault();
+    press(KEYS[e.key]);
   };
   for (const type of ['keydown', 'keyup']) window.addEventListener(type, keys, { capture: true });
 
@@ -333,41 +422,36 @@ export function createGarageCards({ onPick, onRoll, onPay, onExit, onDrag }) {
     if (!p) return;
     const fresh = (name, down) => { const hit = down && !held[name]; held[name] = down; return hit; };
     const x = p.axes[0] ?? 0;
-    const step = fresh('right', p.buttons[15]?.pressed || x > 0.6) - fresh('left', p.buttons[14]?.pressed || x < -0.6);
-    if (step) go(at + step);
-    if (fresh('a', p.buttons[0]?.pressed)) buy();
-    if (fresh('b', p.buttons[1]?.pressed)) onExit();
-  }
-
-  /** Out of the hand: a bought card is already at the taxi, and anything else drops off the bottom. */
-  function discard(c, now) {
-    const sold = busy?.card === c && c.id !== PACK;
-    c.el.classList.remove('gc-big');
-    c.el.style.zIndex = '40';
-    c.el.style.pointerEvents = 'none';
-    const pos = c.pos ?? { x: 0, y: plan.h * 2, s: 0.1, r: 0 };
-    gone.push({ el: c.el, pos, rate: sold ? 16 : 9, until: now + (sold ? 160 : 420), to: sold ? { ...plan.taxi, s: 0.05, r: 40 } : { ...pos, y: plan.h + CARD.h, r: pos.r + 14 } });
+    if (fresh('left', p.buttons[14]?.pressed || x < -0.6)) press('next');
+    if (fresh('right', p.buttons[15]?.pressed || x > 0.6)) press('apply');
+    if (fresh('a', p.buttons[0]?.pressed)) press('pay');
+    if (fresh('x', p.buttons[2]?.pressed)) press('back');
+    if (fresh('b', p.buttons[1]?.pressed)) press('exit');
   }
 
   return {
     root,
     frame: FRAME,
-    /** A repair shows nothing until it is paid for: a three second fight on the way past would be in the way. */
+    /** A repair is shown by the dents going; the three second fight is for when it is paid for. */
     quietRepair: true,
     /** Every frame while the room is up. */
     readPad() {
       const now = performance.now();
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
-      if (busy && now >= busy.until) {
-        const { run } = busy;
-        run();
-        busy = null;
-      }
-      lay(dt, now);
-      if (root.classList.contains('away')) return;
-      if (!paidNow && !busy && !drag?.lift && cards.length && now > quietUntil && now - changed > SETTLE) ask(picked().id);
-      pad();
+      clock += dt;
+      if (!drag) idle += dt;
+      const due = todo.filter((d) => d.at <= clock);
+      todo = todo.filter((d) => d.at > clock);
+      for (const d of due) d.run();
+      lay();
+      show?.tick(dt, now);
+      if (show?.over) show = null;
+      move(dt);
+      shine(now);
+      const far = drag?.kind === 'card' ? drag.card.x - (drag.x0 + drag.gx) : 0;
+      ring.style.opacity = String(Math.max(0, Math.min(1, (far - 15) / 40)));
+      if (!away()) pad();
     },
     open(isOpen) {
       open = isOpen;
@@ -376,63 +460,59 @@ export function createGarageCards({ onPick, onRoll, onPay, onExit, onDrag }) {
       if (!isOpen) return;
       cancelAnimationFrame(counting);
       cash.classList.remove('hit');
-      hand.replaceChildren();
-      cards = []; gone = [];
-      at = 0; asked = undefined; drag = null; busy = null; spill = false; quietUntil = 0;
+      show?.stop();
+      root.classList.remove('opening');
+      for (const c of [...things]) c.drop();
+      deck = []; picks = []; todo = []; show = null; drag = null; worn = ''; idle = 0; paidNow = false;
     },
-    away(gone_) { root.classList.toggle('away', gone_); },
+    away(gone) {
+      root.classList.toggle('away', gone);
+      // Dealt in from the bottom of the stack up.
+      if (!gone) deck.forEach((c, i) => { c.from = clock + 0.07 * (deck.length - 1 - i); });
+    },
     /** Where the cards go, and the room they leave the taxi, `{ x, y, w, h }`. */
     place(w, h, safe) {
       const wide = w > h;
-      const k = Math.min(1.7, Math.max(0.72, wide ? h / 393 : w / 390));
-      const bottom = 9 + Math.max(0, safe.bottom - 8);
-      const s = SMALL * k;
-      const big = wide ? Math.min(k, (h - 26) / (CARD.h + 14)) : Math.min(w * 0.62 / CARD.w, h * 0.36 / CARD.h);
-      const left = safe.left + 20 * k;
-      const x0 = wide ? left + CARD.w * big + 26 * k : 12;
-      const x1 = w - safe.right - 14;
-      const rowY = h - bottom - (CARD.h * s) / 2;
-      const top = wide ? 0 : safe.top + 56;
-      const floor = wide ? rowY - CARD.h * s * 0.34 : rowY - CARD.h * (s / 2 + big) - 34;
-      plan = {
-        k, h,
-        big: { x: wide ? left + (CARD.w * big) / 2 : w / 2, y: wide ? h / 2 : rowY - CARD.h * (s + big) / 2 - 20, s: big },
-        row: { x0, x1, y: rowY, s },
-        taxi: { x: (x0 + x1) / 2, y: (top + floor) / 2 },
-      };
-      return { x: x0, y: top, w: x1 - x0, h: floor - top };
+      const k = Math.min(w, h) / STAGE;
+      const [W, H] = [w / k, h / k];
+      const left = Math.max(0, safe.left / k - 12);
+      const right = 14 + safe.right / k;
+      const bottom = 14 + Math.max(0, safe.bottom / k - 8);
+      const at = wide ? { x: left + 128 + Math.min(40, (W - 640) * 0.18), y: H / 2 + 4 } : { x: 148, y: H - bottom - 250 };
+      const clear = wide ? { x: at.x + 130, y: 14, w: W - right - at.x - 130, h: H - bottom - 78 } : { x: 10, y: 60 + safe.top / k, w: W - 20, h: H - bottom - 460 - safe.top / k };
+      const u = Math.min(clear.w / FRAME.wide, clear.h / FRAME.tall);
+      const taxi = { x: clear.x + clear.w / 2, y: clear.y + clear.h / 2 };
+      const old = plan;
+      plan = { k, W, H, wide, deck: at, right, bottom, taxi };
+      if (old.k !== k || old.W !== W || old.H !== H || old.right !== right || old.bottom !== bottom || !stage.style.width) {
+        Object.assign(stage.style, { width: `${W}px`, height: `${H}px`, transform: `scale(${k})` });
+        Object.assign(payEl.style, { right: `${right}px`, bottom: `${bottom}px` });
+        // Over the hazard ring painted on the room's floor, as its camera sees it.
+        const [rx, ry] = [u * 3.4, u * 0.92];
+        Object.assign(ring.style, { left: `${taxi.x - rx}px`, top: `${taxi.y + u * 2.87 - ry}px`, width: `${rx * 2}px`, height: `${ry * 2}px` });
+      }
+      return { x: clear.x * k, y: clear.y * k, w: clear.w * k, h: clear.h * k };
     },
-    /** As the invoice's: `rows` is the repair and then the parts for sale. What can't be bought isn't in the hand. */
-    draw({ rows, cash: have, roll, paid }) {
-      const now = performance.now();
-      const list = rows.filter((r) => r.price !== null && !r.sold).map((r) => ({ ...r, have }));
-      if (roll !== null) list.push({ id: PACK, name: 'New parts', does: ['Four other parts'], price: roll, sold: false, warn: null, have });
-      const fresh = !cards.length && !gone.length;
-      const before = cards;
-      // A roll's own pack is spent: the one at the end of the new hand is another.
-      const keep = spill ? [] : before;
-      cards = list.map((row) => {
-        const c = keep.find((o) => o.id === row.id) ?? make(row.id);
-        c.row = row;
-        return c;
-      });
-      for (const c of before) if (!cards.includes(c)) discard(c, now);
-      if (paidNow && !paid) { changed = now; asked = undefined; }
+    /** As the invoice's: `rows` is the repair and then the parts for sale. What can't be bought isn't in the deck. */
+    draw({ rows, cash: left, roll, paid }) {
+      have = left;
       paidNow = paid;
-      if (spill) {
-        // Out of the pack's mouth, one after another; the repair was never in it and comes back from below.
-        let n = 0;
-        for (const c of cards) {
-          if (c.id === REPAIR_ID || c.id === PACK) { c.wait = now + 500; continue; }
-          c.pos = { x: plan.big.x, y: plan.big.y - CARD.h * plan.big.s * 0.35, s: SMALL * plan.k, r: c.tilt };
-          c.wait = now + 110 * n++;
-        }
-        at = Math.max(0, cards.findIndex((c) => c.id !== REPAIR_ID && c.id !== PACK));
-        asked = undefined;
-        changed = now + 600;
-        spill = false;
-      } else if (fresh) at = 0;
-      at = Math.max(0, Math.min(cards.length - 1, at));
+      const list = rows.filter((r) => r.price !== null && !r.sold);
+      if (roll !== null) list.push({ id: PACK, name: 'New parts', does: ['Two more', 'parts'], price: roll, warn: null });
+      const row = (c) => list.find((r) => r.id === c.id);
+      // Paid for: into the taxi with them, one after another.
+      picks.filter((c) => !row(c)).forEach((c, i) => {
+        after(i * STAGGER, () => { c.k = 420; c.z = 90; c.go(plan.taxi.x, plan.taxi.y, 0, 0.05); after(0.2, () => c.drop()); });
+      });
+      picks = picks.filter(row);
+      for (const c of deck.filter((o) => !row(o))) c.drop();
+      deck = deck.filter(row);
+      worn = String(picks.map((c) => c.id));
+      const shown = things.filter((c) => deck.includes(c) || picks.includes(c));
+      const fresh = list.filter((r) => !shown.some((c) => c.id === r.id) && !(r.id === PACK && show)).map((r) => make(r.id));
+      for (const c of things) c.row = row(c) ?? c.row;
+      if (show?.phase === 'burst') show.deal(fresh);
+      else { deck.push(...fresh); if (!away()) for (const c of fresh) c.from = clock + 0.3; }
       words();
       cash.textContent = usd(have);
     },
@@ -449,8 +529,8 @@ export function createGarageCards({ onPick, onRoll, onPay, onExit, onDrag }) {
       };
       step();
     },
-    roll() { spill = true; },
-    shakeTotal: shake,
-    shakeDice: shake,
+    roll() {},
+    shakeTotal: () => shake(payEl),
+    shakeDice: () => shake(cash),
   };
 }

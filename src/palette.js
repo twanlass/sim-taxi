@@ -1963,5 +1963,5 @@ export const GARAGE_ROOM = Object.freeze({
   plateOrange: '#E8792B', plateTeal: '#1F7F78', plateCream: '#FBF3DC', wrap: '#B98A55', cup: '#D9DFE6',
   can: '#2D7FD6',
   // The lamp over the lift, and the mist the chameleon paint goes on in.
-  lamp: '#FFF0D6', smoke: '#D9DCE2', dust: '#F2E6CF', mist: ['#7D5CFF', '#38C6FF', '#5BE3A1', '#FF6FC2'],
+  lamp: '#FFE9C4', fill: '#8FA8E0', bounce: '#4A4858', smoke: '#D9DCE2', dust: '#F2E6CF', mist: ['#7D5CFF', '#38C6FF', '#5BE3A1', '#FF6FC2'],
 });

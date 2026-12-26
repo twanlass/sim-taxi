@@ -5288,15 +5288,14 @@ the coin flip with the car wash, and the old pump island.
 
 A visit to the garage goes **inside** (Tyler, 2026-12-22). The taxi drives in and the door comes down
 as it always did; then the screen cuts to black and the player is in the shop, with the taxi on a lift
-in the middle and **a hand of upgrade cards along the bottom** (Tyler, 2026-12-25). Swiping through them, or
-tapping one, plays the work on the car as each reaches the middle. **One thing is bought at a time**, and
-only the middle card's red button buys it: that stamps the card and leaves the part on. **Exit** (or Escape,
+on the right and **a deck of upgrade cards on the left** (Tyler, 2026-12-25). A card swiped right goes on the
+taxi, one swiped left goes to the bottom of the deck, and **Buy** buys everything that is on. **Exit** (or Escape,
 or a pad's right button) sends the taxi back out, past the door with the welding light under it if anything was bought.
 Anything tried on but not paid for comes off. `?garage=classic` is the visit without the room: the flat $25 repair
 [below](#repairs-at-the-depot), damaged cars only.
 
-Under the repair are **two useful parts and two fun ones, drawn at random, and the dice**: a paid roll
-that swaps them for others and takes off whatever was being tried on (Tyler, 2026-12-24). Every part is a **single buy** that stays on for the
+The deck is the repair, **three parts drawn at random** (two useful, one fun: `DEALT`), and at the back **a sealed
+pack that adds two more** (one of each: `PACKED`; Tyler, 2026-12-25). Every part is a **single buy** that stays on for the
 run. There are no levels.
 
 | Part | Kind | What it does | Price |
@@ -5312,19 +5311,20 @@ run. There are no levels.
 | Roof goose `goose` | fun | honks, and its squawk stuns whoever chases you | $90 |
 | Disco ball `disco` | fun | the sidewalks dance | $60 |
 | Sombrero `sombrero` | fun | a very big hat | $60 |
-| The dice | always there | another four parts | $20, then $20 more each roll that break |
+| The pack | one a break | two more parts in the deck | $20 |
 
 The stock and the draw are `game/upgrades.js`, with the reasons for each effect's shape. What matters:
 
 - **Only a `built` part is ever offered**, so nothing is sold that does nothing. All ten are built.
 - **One offer stands for a whole break** (a shift in Arcade, a day in Story). Driving out and back in
-  shows the same four, less what was bought, so the only way to new ones is the dice.
-- **A roll replaces everything it can.** A part comes back only when there are not enough others of its
-  kind. With nothing else left the dice are out of play, and the line says so.
+  shows the same parts, less what was bought, so the only way to new ones is the pack, once.
+- **Short of one kind, the other fills in**, and with nothing new left to put in it there is no pack.
+- **The classic menus still roll dice** (`createTaxiParts(store, { pack: false })`): two useful parts and two fun,
+  and $20, then $20 more each time, swaps them for four others.
 - **The back of the roof holds one part** (Tyler, 2026-12-25): the goose or the disco ball (`spot` in the
   stock). **So does the trunk:** the rider magnet or the ejector seat, which are bolted to the same lid.
-  Buying one takes off whichever is there, with no refund, and that one can be offered again. The card says so in
-  red first ("Replaces goose"), and trying one on lifts the old one off until the next card. `?parts=all` puts the goose and the magnet there; of a list, the last named wins.
+  Buying one takes off whichever is there, with no refund, and that one can be offered again. The card says so
+  in red first ("Replaces goose"), and trying one on lifts the old one off until the next card. `?parts=all` puts the goose and the magnet there; of a list, the last named wins.
 - **The ram bar never touches a big hit.** Its share runs out between 10 and 22 u/s of impact, so a
   tailgate costs half and a flat-out T-bone or a head-on still ends the run.
 - **The chameleon is an escape and not a fare multiplier.** A multiplier pays for itself, which makes
@@ -5332,7 +5332,7 @@ The stock and the draw are `game/upgrades.js`, with the reasons for each effect'
   with being painted.
 
 **All of the prices are a first guess** and the first thing to tune. For testing, the **$1 store** row on the settings
-page (hidden until five taps on the heading) makes every part, roll and repair $1 (`dollarStore` in
+page (hidden until five taps on the heading) makes every part, pack and repair $1 (`dollarStore` in
 `game/upgrades.js`). A run with it on is never ranked.
 
 **Who pays.** In Story the wallet is the cash banked by earlier days plus this shift's, and the bank
@@ -5363,23 +5363,33 @@ Opening it costs no load: its shaders are linked with the rest at boot (`warm`).
 - **`geometry/garageroom.js` builds the room**: two walls, a floor, the door with daylight under it, the tool
   chest, wrench board, trash can, corkboard and plates. No ceiling, front or right-hand wall, since the
   camera never sees them.
-- **No light is added.** A light that comes and goes relinks the whole city. The sun is turned over the
-  camera's shoulder for the visit and put back, and the dark corners, the daylight on the floor and the
+- **No light is added.** A light that comes and goes relinks the whole city. The sun is turned to come from the
+  right for the visit, over a low blue fill, and put back, and the dark corners, the daylight on the floor and the
   neon's wash are painted into the vertices.
-- **The work is functions of the seconds since it started** (`TRY`), so a tap on another row can cut one short
+- **The taxi is the one thing in focus** (Tyler, 2026-12-25: "Lighting is flat; taxi is no longer in focus"). It
+  stands in the lamp's pool with a lit side and a shaded one, the room falls away to a fifth of the light, and what
+  is well behind or in front of it is blurred (`FOCUS`; `setFocus` in `game/gpuframe.js`, a second last pass that
+  only the garage runs). WebGPU only: the WebGL frame keeps no depth of everything it draws.
+- **The work is functions of the seconds since it started** (`TRY`), so another card can cut one short
   anywhere, and the native app runs the same numbers.
 - The smoke is the room's own round puffs. The street's dust is faceted and see-through, which is right at
   8 px and looked like broken glass at 80. The taxi's yellow outline is off in here, or it would draw the car
   through them.
-- **The menu is a hand of cards** (`game/garagecards.js`), page elements over the picture: the one
-  picked up stands big on the left, the rest lie face up in a row under the taxi, and each is put down a little
-  crooked. There is no buy button. Swiping along the cards goes through them, and swiping the big one up
-  towards the taxi buys it (`ARM`, or a throw faster than `FLICK`); only the big one can be carried, so a part
-  has always been seen on the taxi before it is paid for. A bought card leaves the hand. The re-roll is a sealed
-  pack at the end of the row: swiped up, its top tears off and the next four parts come out of it. The
-  repair is the one card that shows nothing on the way past: its three seconds of work play once it is paid
-  for, and the damage goes inside the cloud. A drag on the taxi turns the car. The pictures are the
-  taxi's own parts, shot by `tools/shopcards.mjs` into `assets/garage/`; run it again when a part changes.
+- **The menu is a deck of cards** (`game/garagecards.js`; Tyler, 2026-12-25, picked from nine touch prototypes),
+  page elements over the picture: a stack on the left with one card on top, its price on a tag over the picture.
+  **Left sends the top card to the bottom of the stack, right puts it on the taxi**, past `REACH` or as a flick.
+  Past it the card says TRY IT and the part is already going on; pulled back, it comes off. There is no swipe
+  back: the deck loops, and the one that was tried "makes it too hard to select a card and apply it".
+- **Nothing is charged until Buy.** What is on the taxi stands small beside the button with the total, a tap puts
+  one back, and any number are paid for at once. Over the player's cash the button says by how much. A part
+  whose spot is taken sends the other back to the deck. The dents go when a repair is tried on, and its three
+  seconds of work play once it is paid for. A drag on the taxi turns the car.
+- **The pack is an event** (`game/packopening.js`): it comes up big with the lights down, a finger along its top
+  tears the foil, and two cards burst out face down to be tapped over. They land on top of the deck, at their
+  normal price. The $20 goes as the foil gives way; a tap well beside a whole pack puts it back for nothing.
+- Left alone before anyone has tried a card on, the top one leans towards the taxi now and then. Keys: left, right,
+  down to take the last one off, Enter to pay. The pictures are the taxi's own parts, shot by
+  `tools/shopcards.mjs` into `assets/garage/`; run it again when a part changes.
 - `?garageui=bill` is the paper invoice down the left (`game/garagebill.js`), rows to tick and a Pay button. Both
   answer the same calls, so the room does not know which it has.
 - `?shop` stands the page straight in the room with $600 of made-up money.
