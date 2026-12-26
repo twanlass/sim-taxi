@@ -116,6 +116,8 @@ final class Ejector: RiderHold {
     }
     /// Somebody is sitting there and the ride is still on.
     var riding: Bool { rider?.sat == true }
+    /// Whether anybody is in it or on their way, or it is still up on its spring from the last one.
+    var busy: Bool { rider != nil || since < POP_DOWN }
     func on() -> Bool { fitted() && !taxi.crashed && !taxi.staged }
 
     /// Where a rider's hips are in the seat this frame, in the world, and how they are turned.

@@ -48,7 +48,7 @@ export { LOW as SMOKE_FRACTION, MID as BOOT_FRACTION };
 // The last warning. The billows above come and go in puffs; this is a stream — small, dark, one
 // every PLUME_EVERY whatever the car is doing, standing or driving — so a car that is nearly done
 // is never seen without it. The pool is 200 puffs of a second each; 25 a second is an eighth of it.
-const CRITICAL = HITS_CLASSIC ? 0.2 : 0.34;
+export const CRITICAL = HITS_CLASSIC ? 0.2 : 0.34;
 const PLUME_EVERY = 0.04;         // s
 const PLUME_SIZE = 0.8;
 // Where the smoke comes from: just above the bonnet, which is the top of the body — TAXI_DECK_Y, 1.77
