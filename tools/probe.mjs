@@ -73,6 +73,8 @@ import { truckPaint } from '../src/sim/traffic.js';
 import { createCarWash } from '../src/city/carwash.js';
 import { createGasStation, gasStationSite } from '../src/city/gasstation.js';
 import { gasPriceFor, GAS_PRICE, kerbFor } from '../src/game/fares.js';
+import { createGasBoost, GAS_BOOST_TIME, GAS_RUSH, GAS_RUSH_DWELL } from '../src/game/gasboost.js';
+import { gearFor as gasGearFor } from '../src/game/upgrades.js';
 import { collectPanes, entrances, lampKeepOff, streetLamps } from '../src/game/citylights.js';
 import { GAS_MODE, LOT_Y, ROADSIDE_MODE, roadsideCorner, roadsideKind } from '../src/city/roadside.js';
 import { onLawn } from '../src/city/ground.js';
@@ -1965,6 +1967,21 @@ if (GAS_MODE !== 'classic') {
     gasPriceFor(1) === GAS_PRICE && gasPriceFor(0.001) === 1 && gasPriceFor(1 / 3) === 5,
     `${gasPriceFor(1)}, ${gasPriceFor(0.001)}, ${gasPriceFor(1 / 3)}`);
 
+  // The boost a stop buys (game/gasboost.js): the hot rod's numbers on a stock taxi, a little more on one
+  // that has it, one clock however many stops, and nothing left behind.
+  {
+    const b = createGasBoost();
+    const stock = gasGearFor({}), rod = gasGearFor({ engine: 1 });
+    const before = b.gear(stock);
+    b.start(); b.update(GAS_BOOST_TIME - 1); b.start();
+    const on = b.gear(stock), over = b.gear(rod), full = b.fraction();
+    b.update(GAS_BOOST_TIME + 1);
+    check('gas boost: a stock taxi gets the hot rod\'s pull and top, a hot rod a little more, and it runs out',
+      before === stock && on.top === rod.top && on.pull === rod.pull && on.slide === stock.slide
+        && over.top > rod.top && over.pull > rod.pull && over.top < rod.top ** 2 && full === 1 && !b.active() && b.gear(rod) === rod,
+      `top ${on.top}, over a hot rod ${over.top.toFixed(2)}`);
+  }
+
   if (tripSite) {
     createLayout(makeRng(tripSite.seed));
     const { site } = tripSite;
@@ -1972,7 +1989,7 @@ if (GAS_MODE !== 'classic') {
     const gTraffic = createTraffic(makeRng(tripSite.seed + 44), gScene, 12);
     gTraffic.warmup(10);
     const lot = createDriveThru({ site, cars: gTraffic.cars, rng: makeRng(tripSite.seed + 319),
-      enterChance: 0.2, dwells: { ambient: [4], taxi: [2.4] }, serveOnArrival: true });
+      enterChance: 0.2, dwells: { ambient: [4], taxi: [GAS_RUSH_DWELL] }, serveOnArrival: true, rush: GAS_RUSH });
     const taxi = gTraffic.taxi;
     const routeTo = (target, { via = null, onto = null } = {}) => {
       const route = onto !== null ? findRouteOnto(planOrigin(taxi), target, onto)
@@ -2016,16 +2033,19 @@ if (GAS_MODE !== 'classic') {
       const free = createFreeDrive({ taxi, stick: () => null, toScreen: (dx, dz) => ({ x: dx, y: dz }),
         live: () => !taxi.staged, gasHeld: () => true, locoHeld: () => false });
       taxi.route = []; taxi.pendingTarget = null;
+      let inside = 0, blocked = 0;   // seconds in the lot, and how many of them waiting for a gap in the road
       const drive = (x, z, yaw, v, seconds) => {
         free.update(S);
         free.place(x, z, yaw);
         taxi.v = v;
         let took = false, out = false;
+        inside = 0; blocked = 0;
         for (let n = 0; n < 60 * seconds && !out; n++) {
           run.arm(!took);
           free.update(S); lot.update(S); run.update(S); gTraffic.update(S);
           const inLot = lot.state.queue.some((e) => e.car === taxi);
           took ||= inLot;
+          if (inLot) { inside += S; blocked = lot.state.queue.find((e) => e.car === taxi).held; }
           out = took && !inLot && !taxi.staged;
         }
         run.arm(false);
@@ -2038,6 +2058,20 @@ if (GAS_MODE !== 'classic') {
       const turnIn = drive(inP.x, inP.z, Math.atan2(-inT.z, inT.x), 4, 40);
       check('gas station: a free taxi driving past the mouth stays on the road; one over the entrance kerb is taken in and let out',
         !past.took && turnIn.took && turnIn.out, `past taken ${past.took}; turned in: taken ${turnIn.took}, out ${turnIn.out}`);
+      // Tyler, 2026-12-26: "make the drive through much faster like 2-3 seconds". A gap in the road is the
+      // road's to give, so that wait is not counted.
+      check('gas station: the whole visit is 2 to 3 seconds, traffic allowing', inside - blocked >= 2 && inside - blocked <= 3,
+        `${inside.toFixed(2)}s, ${blocked.toFixed(2)} of it waiting for a gap`);
+      // ...and with the lot full, which is hurried off while the taxi is still coming down the street
+      // (`FREE_LOT_NEAR` in main.js, 24 units), rather than waited out.
+      {
+        lot.settle();
+        const parked = lot.state.queue.length;
+        drive(site.entry.x - 24 * Math.cos(inYaw), site.entry.z, inYaw, 16, 1.5);
+        const again = drive(inP.x, inP.z, Math.atan2(-inT.z, inT.x), 4, 40);
+        check('gas station: cars already at the pump are hurried out of the taxi\'s way', parked === 3
+          && again.took && again.out && inside - blocked <= 4.5, `${parked} cars, ${inside.toFixed(2)}s, ${blocked.toFixed(2)} waiting for a gap`);
+      }
       // ...and from the front: past that kerb is past it, over it is filled up and let out the back.
       if (site.reverse) {
         const paidWas = paid;

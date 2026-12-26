@@ -97,6 +97,7 @@ import { createDrawCallInspector } from './game/drawcalls.js';
 import { createOverdrawView } from './game/overdraw.js';
 import { createPhoneFrame } from './game/phoneframe.js';
 import { createDriveThru } from './game/drivethru.js';
+import { createGasBoost, GAS_BOOST_PRICE, GAS_RUSH, GAS_RUSH_DWELL } from './game/gasboost.js';
 import { createBurgerRun } from './game/burgerrun.js';
 import { createDepotRun } from './game/depotrun.js';
 import {
@@ -1641,6 +1642,19 @@ const shopHoursClassic = new URLSearchParams(window.location.search).get('shopho
 const garagePack = new URLSearchParams(window.location.search).get('garageui') !== 'bill'
   && new URLSearchParams(window.location.search).get('garageroom') !== 'classic';
 const garageParts = createTaxiParts(weekStore, { pack: garagePack });
+// A stop at the gas station is a short speed boost (game/gasboost.js). `?gasboost=classic` sells fuel, as it did.
+const gasBoost = new URLSearchParams(window.location.search).get('gasboost') !== 'classic' ? createGasBoost() : null;
+/** What the taxi drives by this moment: the parts bolted on, and what is in the tank. */
+const taxiGear = () => gasBoost?.gear(garageParts.gear()) ?? garageParts.gear();
+/** The boost's clock, and the places the sim and the flame read it off the car. */
+function tickGasBoost(dt) {
+  if (!gasBoost) return;
+  const { taxi } = traffic;
+  if (!taxi.staged) gasBoost.update(dt);
+  taxi.motor = taxiGear().top;
+  taxi.gasBoost = gasBoost.active();
+  document.body.classList.toggle('gas-boost', taxi.gasBoost);
+}
 // `?parts=glove,magnet` (or `all`): parts on the taxi without the shop, for testing (game/streetparts.js).
 // Laid over whatever the shop fitted, every run, until the shop puts something else in the same spot.
 const urlParts = partsFromUrl(window.location.search) ?? {};
@@ -1657,7 +1671,7 @@ function fitSavedParts() {
 }
 /** Put what is fitted on the drawn taxi, and in the two places the sim reads it off the car. */
 function wearParts() {
-  const gear = garageParts.gear();
+  const gear = taxiGear();
   wornParts = garageParts.parts();
   traffic.setTaxiParts(wornParts);
   traffic.taxi.armor = gear.armor;
@@ -1965,11 +1979,12 @@ const burgerRun = driveThru
 // pump in use now and then before they think to try it. The run seed's stream, as the joint's.
 //
 // The taxi's stop is the pour: served on the frame it stands at the pump (`serveOnArrival`), and
-// 2.4s there is the pour's own length from empty (half a tank a second, `POUR_RATE` in boost.js)
-// plus a beat, so the dial is full before the car pulls away.
+// under `?gasboost=classic` 2.4s there is the pour's own length from empty (half a tank a second,
+// `POUR_RATE` in boost.js) plus a beat, so the dial is full before the car pulls away. By default there is
+// no pour to wait for: the whole visit is 2 to 3 seconds (`GAS_RUSH`).
 const GAS_ENTER_CHANCE = 0.2;
 const GAS_DWELL = 4.0;
-const GAS_TAXI_DWELL = 2.4;
+const GAS_TAXI_DWELL = gasBoost ? GAS_RUSH_DWELL : 2.4;
 const gasLot = gasPump
   ? createDriveThru({
     site: gasPump.site,
@@ -1978,6 +1993,7 @@ const gasLot = gasPump
     enterChance: GAS_ENTER_CHANCE,
     dwells: { ambient: [GAS_DWELL], taxi: [GAS_TAXI_DWELL] },
     serveOnArrival: true,
+    rush: gasBoost ? GAS_RUSH : null,
   })
   : null;
 /** What the tank is missing, 0..1, counting fuel already pouring in. */
@@ -2000,8 +2016,20 @@ const gasRun = gasLot
     // loco, but it didn't cost me any money"). The burger can afford that rule because 2.25s of
     // boost is a treat; a whole tank is not. So the fill is capped at `money / GAS_PRICE` of a tank,
     // and the tap is refused on an empty till (`canFuel`).
+    //
+    // That is `?gasboost=classic`. The boost is $5 flat, with a full tank thrown in where there is a tank
+    // to fill, and never on credit either: nobody short of it gets this far (`canFuel`).
     onServed: () => {
       const money = fares.state.money;
+      if (gasBoost) {
+        if (money < GAS_BOOST_PRICE) return;
+        gasBoost.start();
+        boost.topUp(tankMissing());
+        popEarning(-fares.charge(GAS_BOOST_PRICE));
+        popLabel('Turbo gas!');
+        haptic('burger');
+        return;
+      }
       const missing = Math.min(tankMissing(), money / GAS_PRICE);
       if (missing < GAS_FULL / 2) return;
       boost.topUp(missing);
@@ -3076,7 +3104,7 @@ const freeDrive = steerFree && stick ? createFreeDrive({
   capsules: copCapsule ? [copCapsule] : [],
   breakables: graveyard?.wall ?? null,
   onSmash: (hit) => smashGraveWall(hit),
-  gear: () => garageParts.gear(),
+  gear: taxiGear,
   locoSpeed: () => boostCruise(),
   // The burn, not `taxi.boost`: that one carries the boost's one-second tail for the rules.
   locoHeld: () => boost.isActive() && !traffic.taxi.staged,
@@ -5868,8 +5896,9 @@ function sendForBurger() {
 }
 
 /**
- * A tap on the gas station: in to fill up, for `gasPriceFor` what the tank is missing. Refused on a
- * full tank, as the depot refuses an undamaged car; otherwise as ungated as the burger — a rider in
+ * A tap on the gas station: in for the boost, for `GAS_BOOST_PRICE`, refused on a till without it
+ * (`?gasboost=classic`: to fill up, for `gasPriceFor` what the tank is missing, refused on a full one);
+ * otherwise as ungated as the burger — a rider in
  * the back rides along and their clock keeps running. See `gasRun`.
  */
 function sendForGas() {
@@ -5877,8 +5906,8 @@ function sendForGas() {
   if (gasRun.send()) haptic('pick');
 }
 /** Whether a tap on the gas station would be taken right now. */
-const canFuel = () => Boolean(gasRun) && !getaway() && !race?.busy() && tankMissing() >= GAS_FULL
-  && fares.state.money >= 1;
+const canFuel = () => Boolean(gasRun) && !getaway() && !race?.busy()
+  && (gasBoost ? fares.state.money >= GAS_BOOST_PRICE : tankMissing() >= GAS_FULL && fares.state.money >= 1);
 
 /**
  * A tap on the depot: in for repairs, and since the shop for parts, so an undamaged car is let in too.
@@ -5918,7 +5947,8 @@ function freeStops() {
   const near = (site) => Math.hypot(t.x - site.entry.x, t.z - site.entry.z) < FREE_LOT_NEAR;
   const lotsOpen = free && !getaway() && !race?.busy() && !lotRunActive();
   burgerRun?.arm(lotsOpen && near(burger.site));
-  gasRun?.arm(lotsOpen && near(gasPump.site));
+  // Not held for a taxi that cannot pay: it drives across the forecourt like anywhere else.
+  gasRun?.arm(lotsOpen && near(gasPump.site) && (!gasBoost || canFuel()));
   if (!depotRun || !opening) return;
   const site = garage.site;
   const range = Math.hypot(t.x - site.kerbX, t.z - site.doorZ);
@@ -8023,7 +8053,9 @@ function updateBoostButton(dt) {
   // trickle stops and the button wakes. What it must NOT buy is the pill's 4Hz flutter; a dead
   // button bouncing reads as pressable, so `#boost.is-charging` takes the movement back out.
   const charging = boost.isCharging();
-  boostMeter.update(dt, boost.fraction(), boost.state.pending > 0 || charging);
+  // A bottomless tank has no level to show, so the arc is the gas boost's clock while there is one.
+  const clocked = document.body.classList.contains('fuel-bottomless') && gasBoost?.active();
+  boostMeter.update(dt, clocked ? gasBoost.fraction() : boost.fraction(), !clocked && (boost.state.pending > 0 || charging));
 
   for (const el of [boostButton, boostMeterEl]) {
     if (!el) continue;
@@ -8113,10 +8145,25 @@ const BUMP_RESUME_PAUSE = 0.5;     // s
 const bumpResumeOn = new URLSearchParams(window.location.search).get('bumpresume') !== 'classic';
 let stalledFor = 0;
 
+// The same for a lot's exit. The lot lets the pedal go for as long as it has the taxi (the release
+// beside `boost.update`), so a thumb held through the stop came back onto the road with a dead pedal
+// and the taxi coasting: 14 u/s down to 6 over two seconds, on a tank of turbo gas.
+let lotHadPedal = false;
+function resumeAfterLot() {
+  const has = lotRunHolds();
+  if (lotHadPedal && !has && !pause?.state.paused) pressHeldPedal();
+  lotHadPedal = has;
+}
+
 function resumeAfterBump(dt) {
   if (!bumpResumeOn || !traffic.taxi.stalled) { stalledFor = 0; return; }
   stalledFor += dt;
   if (stalledFor < BUMP_RESUME_PAUSE || pause?.state.paused) return;
+  pressHeldPedal();
+}
+
+/** Presses again whatever pedal, key or trigger is still down, through the hold a new press goes through. */
+function pressHeldPedal() {
   // The brake is a pedal too, and a thumb on it is asking the car to stay put.
   if (pedalOn && pedalOn.el !== brakeButton) {
     if (pedalOn.hold()) pedalOn.el.classList.add('is-held');
@@ -10215,6 +10262,7 @@ function resetRun({ toTitle = false } = {}) {
 
   // The input, so nothing held through the card carries into the new run.
   boost.release();
+  gasBoost?.reset();
   releaseBrake();
   releaseGas();
   dropPedalGesture();
@@ -10838,6 +10886,7 @@ function tick() {
   // the whole time"), so the gauge is hidden (`fuel-bottomless`) and a drift kick pays no fuel.
   const bottomless = steerOn && !fuelLimited;
   if (bottomless) boost.state.fuel = BOOST_DURATION;
+  tickGasBoost(dt);
   document.body.classList.toggle('fuel-bottomless', bottomless);
   boost.setTrickle(!combinedGas());
   // The tank running dry under a held pill drops the car from Loco to gas speed (`combinedGas`);
@@ -10850,6 +10899,7 @@ function tick() {
   // seconds the floor takes to come back. And a cut scene owns a staged taxi outright.
   if (traffic.taxi.stalled && (boost.isEmpty() || traffic.taxi.staged)) traffic.taxi.stalled = false;
   resumeAfterBump(dt);
+  resumeAfterLot();
   // Latched here rather than on the press, because the whole point of it is that it cannot be
   // answered by one — see `locoHeld` where it is declared. Read every frame off the same hold clock
   // the camera's push-in uses, which stops with a paused run rather than banking the pause.
@@ -13149,6 +13199,7 @@ window.__taxi = {
    */
   gasLot,
   gasRun,
+  gasBoost,
   /** The drive-through's subtitles — `start()` plays the cards without the visit. See game/ordertalk.js. */
   orderTalk,
   /**
