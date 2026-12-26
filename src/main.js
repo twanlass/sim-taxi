@@ -5720,7 +5720,9 @@ function shopOffered() {
   return garageShopOn && Boolean(depotRun) && opening?.phase() === 'done'
     && wavesOn() && waves.breakLeft(fares.state.elapsed) > 0 && shopVisited !== waves.state.wave
     && !fares.state.gameOver && !taxi.crashed && !taxi.staged
-    && !getaway() && !race?.busy() && !raceAsking() && !lunchRush?.active() && !santaRun?.active();
+    && !getaway() && !race?.busy() && !raceAsking()
+    // A lunch rush or Santa's presents run on a clock, and the garage would spend it.
+    && !lunchRush?.active() && !santaRun?.active();
 }
 
 /** A timed shift is made: to black, and what it came to. */
