@@ -1710,3 +1710,10 @@ go: it tested its arc only before the turn began, so a flick mid-turn could stee
 graveyard wall; it re-picked the nearest lane every frame, and once flipped to a street behind that
 wall; it finished turnarounds after the stick was let go; and it swung the nose up to 30° past the
 exit street. `?pilotless=classic` keeps it.
+
+## The ram bar that halved small hits
+
+Until 2026-12-26 the ram bar took half off hits under 10 u/s of impact, less and less up to 22, and nothing
+off anything harder, so a flat-out T-bone or a head-on cost the same with it on. The taxi still stopped dead
+against whatever it hit. Tyler, after playing it: "ram bar should give you double the hp, bump cars etc more
+out of your way, and help you take much less damage from the graveyard walls".
