@@ -3,7 +3,7 @@
 // here. Included by Shaders.metal, which has `viewDepthAt`, `AOU` and the samplers.
 //
 // Whose each pixel is arrives in the share target's blue (Render/Ink.swift `InkClass`, inkclass.js):
-// 0 the city, 1/8 the ground, 2/8 a rider, 3/8 police, 1/2 traffic, 1 the taxi.
+// 0 the city, 1/16 leaves and grass, 1/8 the ground, 2/8 a rider, 3/8 police, 1/2 traffic, 1 the taxi.
 
 struct InkU {
     float4 frame;   // xy the frame's size in pixels, zw where the world's origin lands on it
@@ -27,6 +27,8 @@ constant float INK_SIGNAL_RING = 1.9;
 static float inkLuma(float3 c) { return dot(c, float3(0.299, 0.587, 0.114)); }
 static float2 inkChroma(float3 c) { return float2(c.r - c.g, c.b - (c.r + c.g) * 0.5); }
 static float inkMover(float k) { return step(3.0 / 16.0, k); }
+/// Alpha cards: hundreds of cut-out edges to a tree, and a line round each was all noise.
+static float inkCard(float k) { return step(1.0 / 32.0, k) * step(k, 3.0 / 32.0); }
 static float inkCop(float k) { return step(5.0 / 16.0, k) * step(k, 7.0 / 16.0); }
 static float inkYours(float k) { return max(step(0.875, k), step(k, 5.0 / 16.0)); }
 
@@ -55,7 +57,7 @@ static float3 inked(constant InkU& u, constant AOU& a, texture2d<float> frame, t
     float ground = 1.0 - step(0.9999, depth.sample(nearestClamp, at));
     float3 src = frame.sample(linearClamp, at).rgb;
     float own = share.sample(nearestClamp, at).b;
-    float me = inkMover(own), fresh = me * u.who.z;
+    float me = inkMover(own), fresh = me * u.who.z, bare = 1.0 - inkCard(own);
 
     // Flat colour: the brushwork averaged out of a surface, never across an edge or a change of paint.
     float3 sum = float3(0.0);
@@ -76,7 +78,7 @@ static float3 inked(constant InkU& u, constant AOU& a, texture2d<float> frame, t
     float l = inkLuma(soft);
     float lift = pow(max(l, 1e-4), 0.82) * u.light.y;
     float cut = (floor(lift) + smoothstep(0.35, 0.65, fract(lift))) / u.light.y;
-    float3 col = soft * (mix(l, cut, u.light.x) / max(l, 0.004));
+    float3 col = soft * (mix(l, cut, u.light.x * bare) / max(l, 0.004));
     float hi = max(max(src.r, src.g), src.b);
     float vivid = smoothstep(0.44, 0.68, (hi - min(min(src.r, src.g), src.b)) / max(hi, 0.05)) * smoothstep(0.3, 0.55, hi);
     col = mix(float3(inkLuma(col)), col, 1.0 + u.who.x);
@@ -90,9 +92,9 @@ static float3 inked(constant InkU& u, constant AOU& a, texture2d<float> frame, t
     float shade = clamp((u.tone.w - raw) / 0.3, 0.0, 1.0);
     float edge = 2.2 / (u.tone.z * u.pen.x);
     float spot = smoothstep(-edge, edge, shade * 0.72 - (1.0 - cell)) * smoothstep(0.0, 0.2, shade);
-    float street = step(1.0 / 16.0, own) * (1.0 - me);
-    col = mix(col, mix(col * 0.42, INK_BLACK, 0.25), spot * u.tone.y * (1.0 - fresh) * mix(1.0, u.city.w, street) * 0.85 * ground);
-    col = mix(col, INK_BLACK, u.light.w * (1.0 - fresh) * (1.0 - smoothstep(0.08, 0.15, l)) * ground);
+    float street = step(3.0 / 32.0, own) * (1.0 - me);
+    col = mix(col, mix(col * 0.42, INK_BLACK, 0.25), spot * u.tone.y * bare * (1.0 - fresh) * mix(1.0, u.city.w, street) * 0.85 * ground);
+    col = mix(col, INK_BLACK, u.light.w * bare * (1.0 - fresh) * (1.0 - smoothstep(0.08, 0.15, l)) * ground);
 
     // The thin lines. Whole texels, from this texel's own middle: the CRT screen bends `at`, and a tap at
     // a fraction of one rounded differently on either side, which drew the flat road as creased.
@@ -100,7 +102,12 @@ static float3 inked(constant InkU& u, constant AOU& a, texture2d<float> frame, t
     float2 d = texel * u.pen.z, d3 = d * INK_LATTICE;
     float4 r = float4(viewDepthAt(depth, a, middle + float2(d.x, 0)), viewDepthAt(depth, a, middle - float2(d.x, 0)),
                       viewDepthAt(depth, a, middle + float2(0, d.y)), viewDepthAt(depth, a, middle - float2(0, d.y))) - z0;
-    float across = r.x + r.y, down = r.z + r.w;
+    // The five pixels' owners. Beside a leaf or a blade of grass an axis says nothing: both of its taps go,
+    // since one alone reads any sloping ground as a crease.
+    float2 east = share.sample(nearestClamp, middle + float2(d.x, 0)).ba, west = share.sample(nearestClamp, middle - float2(d.x, 0)).ba;
+    float2 south = share.sample(nearestClamp, middle + float2(0, d.y)).ba, north = share.sample(nearestClamp, middle - float2(0, d.y)).ba;
+    float flatX = 1.0 - max(inkCard(east.x), inkCard(west.x)), flatY = 1.0 - max(inkCard(south.x), inkCard(north.x));
+    float across = (r.x + r.y) * flatX, down = (r.z + r.w) * flatY;
     float stepped = smoothstep(INK_STEP_MIN, INK_STEP_FULL, max(-across, -down));
     float bend = max(abs(across), abs(down)) / (u.pen.z * u.pen.y);
     float crease = smoothstep(INK_BEND_MIN, INK_BEND_FULL, bend) * step(max(across, down), INK_STEP_MIN);
@@ -114,15 +121,13 @@ static float3 inked(constant InkU& u, constant AOU& a, texture2d<float> frame, t
     // Paint against paint on one plane: the checker on the taxi, a sign's face.
     float2 px = inkChroma(frame.sample(linearClamp, at + float2(d.x, 0)).rgb) - inkChroma(frame.sample(linearClamp, at - float2(d.x, 0)).rgb);
     float2 py = inkChroma(frame.sample(linearClamp, at + float2(0, d.y)).rgb) - inkChroma(frame.sample(linearClamp, at - float2(0, d.y)).rgb);
-    float painted = smoothstep(0.24, 0.42, max(length(px), length(py))) * 0.6;
+    float painted = smoothstep(0.24, 0.42, max(length(px) * flatX, length(py) * flatY)) * 0.6;
     float line = max(max(stepped * open, crease * bar), painted * min(open, bar));
     float3 pen = mix(INK_BLACK, col * 0.4, u.city.y * (1.0 - me));
     // Land faded into the sky still has its depth, so its lines were left hanging in the air. The clearest of
     // the pixel and its neighbours counts: a roof against the sky keeps the line that is drawn on the sky.
-    float seen = max(share.sample(nearestClamp, middle).a,
-                     max(max(share.sample(nearestClamp, middle + float2(d.x, 0)).a, share.sample(nearestClamp, middle - float2(d.x, 0)).a),
-                         max(share.sample(nearestClamp, middle + float2(0, d.y)).a, share.sample(nearestClamp, middle - float2(0, d.y)).a)));
-    col = mix(col, pen, clamp(line, 0.0, 1.0) * smoothstep(0.2, 0.5, seen) * u.tone.x * mix(u.city.x, 1.0 - fresh * 0.55, me));
+    float seen = max(share.sample(nearestClamp, middle).a, max(max(east.y, west.y), max(south.y, north.y)));
+    col = mix(col, pen, clamp(line, 0.0, 1.0) * bare * smoothstep(0.2, 0.5, seen) * u.tone.x * mix(u.city.x, 1.0 - fresh * 0.55, me));
     col *= 1.0 + fresh * 0.3;
 
     // What drives, outlined from outside, so a car keeps all of its paint.
