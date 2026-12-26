@@ -14,6 +14,10 @@ import { rendererStatus } from '../util/gpu.js';
 import { QUALITIES } from './settings.js';
 import { BIG_CITY } from '../city/grid.js';
 import { MODES } from './difficulty.js';
+import { STICK_MODES } from './joystick.js';
+
+// The Stick row's names for `STICK_MODES`.
+const STICK_LABELS = { follow: 'Follow', float: 'Float', classic: 'Old' };
 
 /** Taps on a Settings heading that reveal the hidden rows (or hide them again), and the most time
  *  between two of them. */
@@ -221,6 +225,13 @@ export function settingsRows(body, { sound, settings, demo = null, header = null
     (on) => settings.set({ driveButton: on }));
   driveButtonRow.row.classList.toggle('is-asleep', !settings.get().joystick);
   body.append(driveButtonRow.row);
+  // How the touch stick is held (`stick`; `STICK_MODES` in game/joystick.js). Live, so two feels can be
+  // compared from the pause screen. `?stick=` on the URL outranks it, so then it reads as asleep.
+  const stickForced = STICK_MODES.find((m) => m === new URLSearchParams(window.location.search).get('stick'));
+  const stickRow = choiceRow('Stick', STICK_MODES.map((value) => ({ value, text: STICK_LABELS[value] })),
+    () => stickForced ?? settings.get().stick ?? STICK_MODES[0], (value) => settings.set({ stick: value }));
+  stickRow.row.classList.toggle('is-asleep', Boolean(stickForced) || !settings.get().joystick);
+  body.append(stickRow.row);
   // Fast weather (`fastWeather`, game/weather.js): an Arcade run's weather clock at 4x. Live.
   const fastWeatherRow = toggleRow('Fast weather', () => settings.get().fastWeather,
     (on) => settings.set({ fastWeather: on }));
@@ -242,7 +253,7 @@ export function settingsRows(body, { sound, settings, demo = null, header = null
   const demoRow = demo ? toggleRow('Demo mode', () => demo.on(), (on) => demo.set(on)) : null;
   // Everything but the sound, Quality and Antialiasing rows, hidden with Demo mode's until revealed.
   // With no `demo` there are no taps to reveal them with, so they show.
-  const extraRows = [tipsRow, introRow, ...hapticRows, difficultyRow, rendererRow, joystickRow, driveButtonRow, fastWeatherRow, bigCityRow, dollarStoreRow];
+  const extraRows = [tipsRow, introRow, ...hapticRows, difficultyRow, rendererRow, joystickRow, driveButtonRow, stickRow, fastWeatherRow, bigCityRow, dollarStoreRow];
   const hideExtras = settingsLayout() === 'sound' && demo !== null;
   const paintDemo = () => {
     for (const r of extraRows) r.row.hidden = hideExtras && !demo.revealed();

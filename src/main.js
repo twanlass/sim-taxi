@@ -259,7 +259,7 @@ import { createCashTrail } from './game/cashtrail.js';
 import { setCityOccluders, sightlineClear, buildHeightField, heightAt } from './game/sightline.js';
 import { createBootleg, COMBO_GAP_MS as BOOTLEG_GAP_MS } from './game/bootleg.js';
 import { createSteer, decisionLane } from './game/steer.js';
-import { createJoystick, KNOB_TRAVEL as STICK_TRAVEL, DEAD_ZONE as STICK_DEAD_ZONE } from './game/joystick.js';
+import { createJoystick, KNOB_TRAVEL as STICK_TRAVEL, DEAD_ZONE as STICK_DEAD_ZONE, STICK_FEEL, STICK_MODES } from './game/joystick.js';
 import { createFreeDrive, FREE_TUNING, PAD_STEER, buildingBoxes } from './game/freedrive.js';
 import { QUARTER_VIEW } from './game/camera.js';
 import { createDriveDebug } from './game/drivedebug.js';
@@ -2636,9 +2636,10 @@ const LANDSCAPE_MAX_H = 600;
 const padViewOn = new URLSearchParams(window.location.search).get('padview') !== 'classic';
 // The two sticks' dead zones, live: the Drive panel (game/drivetune.js) tunes each on its own, the
 // thumb on glass and the pad's spring being different things to tune (Tyler, 2026-12-03: "joystick
-// feels diff on mobile vs my ps4 controller"). `touch` in CSS px of knob travel, `pad` 0..1 of the
-// stick's throw.
-const STICK_DEAD_DEFAULT = Object.freeze({ touch: STICK_DEAD_ZONE, pad: PAD_DEAD });
+// feels diff on mobile vs my ps4 controller"). `touch` in CSS px of thumb, `pad` 0..1 of the stick's
+// throw; and `throw`, the touch stick's own, in CSS px. The two touch numbers are for the stick that
+// lands under the thumb; `?stick=classic` keeps its own (game/joystick.js).
+const STICK_DEAD_DEFAULT = Object.freeze({ touch: STICK_FEEL.dead, pad: PAD_DEAD, throw: STICK_FEEL.travel });
 const stickDead = { ...STICK_DEAD_DEFAULT };
 // Tells the Drive panel which stick is steering, once the panel exists (`useInput` there).
 let useStickInput = () => {};
@@ -2905,6 +2906,12 @@ function trimPathFrom(path, x, z, from) {
   return { at: best.k, path: [head, ...path.slice(best.k + 1)] };
 }
 const stickEl = document.getElementById('stick');
+// How the stick is held (`STICK_MODES` in game/joystick.js): `?stick=`, or the Settings page's Stick row.
+const stickAsked = STICK_MODES.find((m) => m === new URLSearchParams(window.location.search).get('stick'));
+const stickMode = () => stickAsked ?? settings.get().stick ?? STICK_MODES[0];
+const paintStickMode = () => document.body.classList.toggle('stick-lands', stickMode() !== 'classic');
+paintStickMode();
+settings.onChange(paintStickMode);
 const stick = steerStick && stickEl ? createJoystick({
   el: stickEl,
   toScreen: steerToScreen,
@@ -2914,6 +2921,8 @@ const stick = steerStick && stickEl ? createJoystick({
     ? (() => { let last = null; return (dir) => { if (dir != null && dir !== last) steer.count(); last = dir; }; })()
     : (dir) => steer.push(dir),
   back: () => { const at = decisionLane(traffic.taxi); return at ? opposite(at.d) : null; },
+  mode: stickMode,
+  feel: () => ({ travel: stickDead.throw, dead: Math.min(stickDead.touch, stickDead.throw - 1) }),
 }) : null;
 fares.setSteered(steerOn);
 // What a free taxi cannot drive through: the buildings, and nothing smaller. A field of its own
@@ -3039,7 +3048,7 @@ const freeDrive = steerFree && stick ? createFreeDrive({
     const k = keySteer?.vector();
     if (k) { useStickInput('pad'); return k; }
     const v = stick.vector();
-    if (!v || v.len < stickDead.touch) return null;
+    if (!v || v.len < STICK_DEAD_ZONE) return null;
     useStickInput('touch');
     return v;
   },
