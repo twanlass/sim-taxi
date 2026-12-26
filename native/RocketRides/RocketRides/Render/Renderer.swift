@@ -252,7 +252,8 @@ final class Renderer {
     /// (`installNodeGrade`, game/gpufog.js), so the targets are plain unorm, not sRGB.
     static let colorFormat = MTLPixelFormat.bgra8Unorm
     /// r the fill share the occlusion takes down, g the rim line's share (`rimShare`, the paint).
-    static let shareFormat = MTLPixelFormat.rg8Unorm
+    // b is whose the pixel is, for the ink (Render/Ink.swift); there is no three-channel 8-bit target.
+    static let shareFormat = MTLPixelFormat.rgba8Unorm
     let device: MTLDevice
     private var queue: MTLCommandQueue
     let city: SceneFile
@@ -315,6 +316,7 @@ final class Renderer {
     private var shadowPipe: MTLRenderPipelineState!
     private var aoPipe: MTLRenderPipelineState!
     private var compositePipe: MTLRenderPipelineState!
+    private var inkPipe: MTLRenderPipelineState!
     /// The bloom (game/gpubloom.js): on when the station's look has it, and only through the frame target.
     private var glow = false
     private var glowFirstPipe: MTLRenderPipelineState!, glowDownPipe: MTLRenderPipelineState!, glowUpPipe: MTLRenderPipelineState!
@@ -563,6 +565,7 @@ final class Renderer {
                 let t = min(max(1 / min(gd.invHalf[0], gd.invHalf[2]) - 3, 0), 1)
                 u.glossK = SIMD4(1 - t * t * (3 - 2 * t), g.finish != nil ? 1 : 0, room ? 1 : 0, 0)
             }
+            u.glossK.w = InkClass.of(name: d.name, top: d.top, transparent: d.transparent, depthWrite: d.depthWrite)
             var item = Item(d: d, g: g, u: u, mask: mask, blob: part.blob, map: map, alphaMap: alphaMap, dynamic: dynamic, order: di)
             item.gloss = gloss
             if pi == 0, let k = d.key, let bits = hidesBits[k] { item.hiddenIn = bits }
@@ -931,6 +934,10 @@ final class Renderer {
         q.fragmentFunction = try lib.makeFunction(name: "fs_composite", constantValues: c)
         q.colorAttachments[0].pixelFormat = Renderer.colorFormat
         compositePipe = try built(q)
+        if !lite {   // the 2017 Apple TV has no Ink row, and compiles slowly enough
+            q.fragmentFunction = try lib.makeFunction(name: "fs_composite_ink", constantValues: c)
+            inkPipe = try built(q)
+        }
         q.fragmentFunction = try lib.makeFunction(name: "fs_sharpen", constantValues: c)
         sharpenPipe = try built(q)
         q.colorAttachments[0].pixelFormat = .rgba16Float
@@ -1397,6 +1404,10 @@ final class Renderer {
         frameSlot = (frameSlot + 1) % 3
         for (name, rings) in dynBuffers {
             guard var set = instances[name] else { dynCounts[name] = nil; continue }
+            if ComicInk.look != nil, let cab = instances["carPoliceCab"],
+               let per = InkClass.perCar(name, wheels: max(1, (instances["carWheels"]?.count ?? 0) / max(1, cab.count))) {
+                InkClass.stamp(&set, per: per, cab: cab)
+            }
             if lite && cull { Renderer.dropEmpty(&set) }
             let n = min(set.count, dynCapacity[name] ?? 0, set.matrices.count / 16)
             dynCounts[name] = n
@@ -1632,7 +1643,13 @@ final class Renderer {
             cp.colorAttachments[0].storeAction = .store
             let ce = cb.makeRenderCommandEncoder(descriptor: cp)!
             ce.label = "composite"
-            ce.setRenderPipelineState(compositePipe)
+            // The garage keeps its own finish: the ink would draw over the blur behind the taxi.
+            if let look = ComicInk.look, let inkPipe, garage == nil {
+                let spanX = 2 / projection(aspect: Float(renderW) / Float(renderH)).columns.0.x
+                var k = ComicInk.uniforms(look, w: renderW, h: renderH, points: pointsHigh ?? Float(renderH), spanX: spanX, viewProj: f.viewProj)
+                ce.setRenderPipelineState(inkPipe)
+                ce.setFragmentBytes(&k, length: MemoryLayout<InkU>.stride, index: 1)
+            } else { ce.setRenderPipelineState(compositePipe) }
             a.sharpen = sharpen
             ce.setFragmentBytes(&a, length: MemoryLayout<AOU>.stride, index: 0)
             ce.setFragmentTexture(shown, index: 0)

@@ -216,6 +216,33 @@ private struct MenuSegments: View {
     }
 }
 
+/// A pick from a list too long for segments: its name between two arrows, round and round.
+private struct MenuStepper: View {
+    var options: [(key: String, label: String)]
+    var picked: String
+    var pick: (String) -> Void
+
+    private func arrow(_ glyph: String, _ by: Int) -> some View {
+        Button {
+            let at = options.firstIndex { $0.key == picked } ?? 0
+            pick(options[(at + by + options.count) % options.count].key)
+        } label: {
+            Text(glyph).font(.game(24, 600)).offset(y: -1).frame(width: 44, height: 33).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            arrow("‹", -1)
+            Text(options.first { $0.key == picked }?.label ?? "").font(.game(16, 600)).lineLimit(1).frame(width: 90)
+            arrow("›", 1)
+        }
+        .padding(3)
+        .background(Capsule().fill(Color.white.opacity(0.18)))
+    }
+}
+
 /// menupage.js `settingsRows`: Sound, the two volumes, Quality and Antialiasing; five taps on the
 /// page's header bring out the rest. Each change is written to the store, then told to the game.
 struct SettingsRows: View {
@@ -225,6 +252,7 @@ struct SettingsRows: View {
     var onBack: () -> Void = {}
     @State private var values = GameSettingsValues()
     @State private var soundOn = true
+    @State private var ink = ComicInk.picked()
     #if os(tvOS)
     @State private var scanlines = GameSettings.shared.scanlines()
     @State private var camera = GameSettings.shared.tvCamera()
@@ -253,6 +281,13 @@ struct SettingsRows: View {
                 MenuSegments(options: QUALITIES.map { ($0.key, $0.value.label) }, picked: values.quality) { key in change { $0.quality = key } }
             }
             toggle(values.antialias != settings.atLaunch().antialias ? "Antialiasing (next launch)" : "Antialiasing", values.antialias, row: 4) { $0.antialias.toggle() }
+            #if os(iOS)
+            // The ink preview, live: the paused street behind the page takes the look at once. Antialiasing
+            // does without the pass it is drawn in.
+            SettingsRow(label: settings.atLaunch().antialias ? "Ink (needs Antialiasing off)" : "Ink", first: false, asleep: settings.atLaunch().antialias) {
+                MenuStepper(options: ComicInk.LOOKS.map { ($0.key, $0.label) }, picked: ink) { key in ink = key; ComicInk.pick(key) }
+            }
+            #endif
             #if os(tvOS)
             SettingsRow(label: "Scanlines", first: false, row: 5) { MenuSwitch(on: scanlines) }
             SettingsRow(label: "Camera", first: false, row: 6) {

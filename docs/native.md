@@ -2394,6 +2394,22 @@ marks each state the phone reports.
 - The New Move clip's layer (`ClipLayerUIView.scale`) follows the ratio, so the card is drawn at the
   city's own density.
 
+## The ink looks (`Render/Ink.h`, `Render/Ink.swift`, port of #1015)
+
+A preview, off by default: Settings has an **Ink** row on the iPhone (Off, Dots, Traffic, Yours, Quiet city,
+Loco lines), kept in a key of its own (`simTaxi.ink`) and live, so it can be stepped through with the game
+paused behind it. `-ink tone|heavy|yours|quiet|rush` for a still.
+
+- **It is another version of the last pass.** `fs_composite_ink` is `fs_composite` with `inked` (Ink.h) on the
+  end, so there is no second drawing of the city, and Off runs the pass the app always ran.
+- **Whose each pixel is** rides in the share target's blue, which is why that target went from two 8-bit
+  channels to four, looks on or off. `InkClass` names each draw's owner once, from its kit name.
+- **Police share the traffic's pools,** so a police car is marked in its instance matrices: the last row of the
+  first column, zero in any transform, which `drawMatrix` drops again.
+- **Not with Antialiasing on,** which has no share target and no last pass; the row sleeps and says so. Not in
+  the garage either, where it would draw over the blur. The TV has no row.
+- The web's other looks (hatching, print colors) are not ported.
+
 ## The graveyard wall comes down (port of #961)
 
 In Joystick mode the graveyard's low wall breaks ([city.md](city.md#the-graveyard)), and the
@@ -2712,6 +2728,7 @@ clone could not resolve the older commits.
 | `Game/SplashLogo.swift` | `src/game/splashlogo.js`, `src/game/logoglyphs.js` | 8adf26b7 |
 | `Audio/SplashSound.swift` | `src/game/splashsound.js` | 8adf26b7 |
 | `UI/CreditEgg.swift`, `UI/CreditEggView.swift` | `src/game/creditegg.js`, `index.html` (`.title-credit-claude`, `.title-egg*`, `title-egg-flicker`) | 8adf26b7 |
+| `Render/Ink.swift`, `Render/Ink.h` | `src/game/gpuink.js`, `src/game/inkclass.js` (PR #1015) | 8c13252c |
 | `Game/CarGhosts.swift` | `src/game/carghosts.js`, `src/geometry/ghostoutline.js` (`set`), `src/main.js` L3912, L9683 | bb75883b |
 | `Game/StreetRubber.swift`; `StoryWire.streetFx`, `Game.rivalLine`, `GameFx.racerFlame` | `src/main.js` `copRubber`, `raceRubber`, `raceBurnout`, `COP_REAR`, `racerFlame`, `rivalLine` (L3016-3031, L4482-4486, L8224-8340, L10266-10285) | bb75883b |
 
