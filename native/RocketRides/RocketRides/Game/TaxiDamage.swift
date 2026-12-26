@@ -9,7 +9,7 @@ import simd
 // ?hits=classic is not ported: these are the default thresholds.
 let BOOT_FRACTION = 0.8      // MID
 let SMOKE_FRACTION = 0.6     // LOW
-private let CRITICAL = 0.34
+let CRITICAL = 0.34
 private let PLUME_EVERY = 0.04
 private let PLUME_SIZE = 0.8
 private let SMOKE_Y = TAXI_DECK_Y + 0.1
@@ -159,6 +159,8 @@ final class TaxiDamage {
         let f = fraction()
         return f <= SMOKE_FRACTION ? 3 : f <= BOOT_FRACTION ? 2 : 1
     }
+    /// After a hit and before a reset, for what hangs on the trunk (PartLoss.swift).
+    var onHit: () -> Void = {}, onReset: () -> Void = {}
     /// A bump at world (x, z). main.js L4133 wraps this to rumble a gamepad first (not ported).
     func hit(_ x: Double, _ z: Double, rearEnd: Bool = false) {
         let dx = x - taxi.x
@@ -166,6 +168,7 @@ final class TaxiDamage {
         let lx = dx * cos(taxi.yaw) - dz * sin(taxi.yaw)
         let lz = dx * sin(taxi.yaw) + dz * cos(taxi.yaw)
         let key = "\(lx >= 0 ? 1 : -1),\(lz >= 0 ? 1 : -1)"
+        defer { onHit() }
         bump(key)
         var top = -1
         for (k, n) in corners {
@@ -312,6 +315,7 @@ final class TaxiDamage {
         wear(0)
     }
     func reset() {
+        onReset()
         hits = 0
         lamps.removeAll()
         mirrorsOff.removeAll()

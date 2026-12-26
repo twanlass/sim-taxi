@@ -92,25 +92,45 @@ final class TaxiDamageRig {
     /// `setGrime`: a multiply toward `taxiGrime`. Only driven under ?taxidamage=classic.
     private(set) var grime = 0.0
     /// The garage's parts that change how the car comes apart (geometry/taxi.js `fitted`): a bull bar
-    /// does not come off, and a hood with a motor through it has no lid to spring.
+    /// does not come off, and a hood with a motor through it swings as one piece with its hole.
     private(set) var barFitted = false, engine = false
-    /// A boxing glove is bolted to the hood, and its spring through the ram bar ties it down; the rider
-    /// magnet and the ejector seat are bolted to the trunk's lid, and hold it shut.
+    /// `-partdamage classic`: what the shop bolts on holds a lid shut, as it did until 2026-12-26. Now the lid
+    /// flaps with the part on it, less far under a load (geometry/taxi.js has the reasons).
+    static let PARTS_HOLD = UserDefaults.standard.string(forKey: "partdamage") == "classic"
+    static let TRUNK_LOADED = 0.36, HOOD_STRAPPED = 0.3, HOOD_MOTOR = 0.6
+    /// A boxing glove is bolted to the hood, and with its spring through the ram bar only lets it chatter; the
+    /// rider magnet and the ejector seat are bolted to the trunk's lid, and ride up and down on it.
     private var glove = false, trunk = false
-    func hold(glove: Bool, trunk: Bool) { self.glove = glove; self.trunk = trunk }
+    func hold(glove: Bool, trunk: Bool) { self.glove = glove; self.trunk = trunk; setBoot(bootAt); setHood(hoodAt) }
+    /// What the lids were last told, for a part that arrives in between: the garage's try-on.
+    private var bootAt: Double? = nil, hoodAt: Double? = nil
+    /// Everything on the trunk's lid is drawn through this, in the car's own space: the lid turns it about the
+    /// hinge, and a hit can throw it (PartLoss.swift). Under `group`, so the replay's tape has it.
+    let trunkLoad = CrNode("taxi-trunk-load")
+    /// What was on the trunk is in the air, so the lid is its own again.
+    private(set) var loadLoose = false
+    func setTrunkLoose(_ on: Bool) {
+        loadLoose = on
+        // Gone, until the next thing is bolted there.
+        if !on { trunkLoad.visible = false; swingLoad(0) } else { trunkLoad.visible = true }
+    }
+    private func swingLoad(_ angle: Double) {
+        if loadLoose { return }
+        // -z, as the lid. The origin goes round the hinge with it, the node's own space being the car's.
+        let c = cos(angle), s = sin(angle), hx = TAXI_BOOT_HINGE_X, by = DMG_BODY_TOP
+        trunkLoad.setEuler(0, 0, -angle)
+        trunkLoad.position = CV3(hx - hx * c - by * s, by + hx * s - by * c, 0)
+        trunkLoad.scale = CV3(1, 1, 1)
+    }
     /// How far the sprung hood is open, 0 shut (`damage.onHood`): the glove's plate goes up with it.
     private(set) var hoodAngle = 0.0
     /// geometry/taxi.js `setParts`' half of it, right after a buy: the front bumper gives way to the bar,
-    /// and a hood standing open is gone with the motor's arrival.
+    /// and a hood standing open gives way to the one with the motor's hole in it (`setHood` opens that).
     func fit(bar: Bool, engine: Bool) {
         barFitted = bar
         self.engine = engine
         if let front = bumpers.first(where: { $0.end > 0 }) { front.node.visible = !bar }
-        if engine {
-            hoodHinge.setShown(false)
-            bay.setShown(false)
-        }
-        showBonnet()
+        setHood(hoodAt)
     }
     private func showBonnet() {
         bonnetChequer.visible = !hoodHinge.visible && !engine
@@ -126,6 +146,7 @@ final class TaxiDamageRig {
         bumperHingeNode.add(bar)
         for n in [bootHinge, hole, hoodHinge, bay, brokenScreen, bumperHingeNode] { n.setShown(false); group.add(n) }
         group.add(bonnetChequer); group.add(bootChequer); group.add(bonnetCut)
+        group.add(trunkLoad)
         bonnetCut.setShown(false)
         for sx in [1.0, -1.0] {
             for sz in [1.0, -1.0] {
@@ -171,20 +192,30 @@ final class TaxiDamageRig {
     }
     /// The boot lid's opening angle in radians, or nil to put it away altogether.
     func setBoot(_ angle: Double?) {
-        let shown = angle != nil && !trunk
+        bootAt = angle
+        let shown = angle != nil && !(TaxiDamageRig.PARTS_HOLD && trunk)
         bootHinge.setShown(shown)
         hole.setShown(shown)
         bootChequer.visible = !shown
-        if let angle { bootHinge.setEuler(0, 0, -angle) }
+        let drawn = shown ? (angle ?? 0) * (trunk ? TaxiDamageRig.TRUNK_LOADED : 1) : 0
+        if shown { bootHinge.setEuler(0, 0, -drawn) }
+        swingLoad(drawn)
     }
     /// The bonnet's opening angle in radians (free edge up), or nil to put it away.
     func setHood(_ angle: Double?) {
-        let shown = angle != nil && !engine && !(glove && barFitted)
-        hoodHinge.setShown(shown)
-        bay.setShown(shown)
+        hoodAt = angle
+        let strapped = glove && barFitted
+        let sprung = angle != nil && !(TaxiDamageRig.PARTS_HOLD && (engine || strapped))
+        let drawn = sprung ? (angle ?? 0) * min(strapped ? TaxiDamageRig.HOOD_STRAPPED : 1, engine ? TaxiDamageRig.HOOD_MOTOR : 1) : 0
+        hoodHinge.setShown(sprung && !engine)
+        bay.setShown(sprung)
         showBonnet()
-        if shown, let angle { hoodHinge.setEuler(0, 0, angle) }
-        hoodAngle = shown ? angle ?? 0 : 0
+        if sprung && !engine { hoodHinge.setEuler(0, 0, drawn) }
+        // The one with the motor's hole is modeled in the car's own space, so its origin goes round the hinge too.
+        let swung = engine ? drawn : 0, hx = TAXI_HOOD_HINGE_X, by = DMG_BODY_TOP
+        bonnetCut.setEuler(0, 0, swung)
+        bonnetCut.position = CV3(hx - hx * cos(swung) + by * sin(swung), by - hx * sin(swung) - by * cos(swung), 0)
+        hoodAngle = drawn
     }
     /// Hang a bumper by its corner on `side` at `end`, `lift` radians short of resting on the
     /// road; side 0 puts it away.
@@ -212,12 +243,8 @@ final class TaxiDamageRig {
             let p = lamp.key.split(separator: ",").map { Double($0)! }
             setLamp(p[0], p[1], nil)
         }
-        bootHinge.setShown(false)
-        hole.setShown(false)
-        hoodHinge.setShown(false)
-        bay.setShown(false)
-        showBonnet()
-        bootChequer.visible = true
+        setBoot(nil)
+        setHood(nil)
         bumperHingeNode.setShown(false)
         for b in bumpers { b.node.visible = !(b.end > 0 && barFitted) }
         for m in mirrors { m.node.visible = true }
