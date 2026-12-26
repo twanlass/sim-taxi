@@ -70,7 +70,7 @@ thumb from one to the other without lifting ([the pedal slide](gameplay.md#the-p
   out of it.
 - **Drift**: Loco, tap the brake, Loco again round a corner, for a slide and an exit kick that
   refunds some of the tank. Kicks chain, up to three tiers.
-- **Big Air**: carry a drift kick over an arched bridge and the taxi launches off it in a barrel roll
+- **Big Air**: carry a drift kick over an arched bridge and the taxi launches off it, as far as its speed throws it
   ([river.md](river.md#the-drift-launch)).
 
 The first three unlock as you deliver, and each is taught by a card **after the run** that unlocked

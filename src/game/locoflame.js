@@ -118,6 +118,10 @@ const SURGE_LEN = 0.8;
 // How fast the split eases in and out, so the second barrel slides out of the first rather than
 // popping in beside it.
 const SURGE_EASE = 0.08;
+// The gas station's boost: the plume half as long again and in the drift chain's blue, for as long as it lasts.
+const GAS_LEN = 0.5;
+const GAS_TIER = 1;
+const GAS_EASE = 0.25;
 
 // Cross-sections along the tongue. 10 is what it takes for the ruffle to read as an edge that
 // wavers rather than as a polygon with a kink in it, at 2 triangles a section.
@@ -280,6 +284,7 @@ export function createLocoFlame(scene, { back: tailBack = TAXI_TAILPIPE_BACK, he
     split: 0,    // 0 one plume, 1 the drift kick's two — eased toward `surge`
     size: 1,     // the kick's chain tier as a scale on the pair — eased toward `size`
     tier: 0,     // which chain colour the pair burns, 0..2 — eased toward `tier`, so it shifts hue
+    gas: 0,      // 1 on the gas station's boost (`car.gasBoost`): longer, and blue
   };
 
   let clock = 0;
@@ -287,7 +292,7 @@ export function createLocoFlame(scene, { back: tailBack = TAXI_TAILPIPE_BACK, he
   /**
    * @param dt   sim seconds, so a paused run holds the flame rather than letting it flicker on
    * @param car  the taxi — where it is and how its body is tipped, `crashed`, and `sidePipes` ({ back, height,
-   *             side, splay }, or null for the tailpipe)
+   *             side, splay }, or null for the tailpipe), and `gasBoost` (game/gasboost.js)
    * @param on   is Loco Mode being held right now?
    * @param surge is the drift kick on? Splits the plume into two and lengthens it — and burns even
    *              with the pill up, since the kick is speed the flame should be answering for.
@@ -303,6 +308,8 @@ export function createLocoFlame(scene, { back: tailBack = TAXI_TAILPIPE_BACK, he
     state.size += Math.sign(sizeTo - state.size) * Math.min(Math.abs(sizeTo - state.size), dt / SURGE_EASE);
     // Only moves while the pair is lit, so a chain breaking does not fade the dying flame to violet.
     if (surge) state.tier += Math.sign(tier - state.tier) * Math.min(Math.abs(tier - state.tier), dt / SURGE_EASE);
+    const gasTo = car.gasBoost ? 1 : 0;
+    state.gas += Math.sign(gasTo - state.gas) * Math.min(Math.abs(gasTo - state.gas), dt / GAS_EASE);
     const step = dt / (want > state.heat ? ATTACK : RELEASE);
     state.heat = want > state.heat
       ? Math.min(want, state.heat + step)
@@ -356,7 +363,7 @@ export function createLocoFlame(scene, { back: tailBack = TAXI_TAILPIPE_BACK, he
     // Two beats rather than one. A single sine is a plume *breathing*; the second, faster and
     // shallower, is what stops the length and the flipbook from locking into one visible period.
     const pulse = 1 + 0.10 * Math.sin(clock * 23) + 0.05 * Math.sin(clock * 41);
-    group.scale.set(heat * pulse * (1 + SURGE_LEN * state.split) * state.size,
+    group.scale.set(heat * pulse * (1 + SURGE_LEN * state.split) * (1 + GAS_LEN * state.gas) * state.size,
       heat * (2 - pulse) * state.size, state.size);
     // Round, so it swells and thins across the car as it does up and down. On the barrels, because the
     // group's Z also carries how far apart they stand.
@@ -391,7 +398,8 @@ export function createLocoFlame(scene, { back: tailBack = TAXI_TAILPIPE_BACK, he
       const ramp = driftColors[k];
       const lo = Math.min(Math.floor(state.tier), ramp.length - 1);
       tierColor.lerpColors(ramp[lo], ramp[Math.min(lo + 1, ramp.length - 1)], state.tier - lo);
-      material.color.lerpColors(baseColors[k], tierColor, state.split);
+      material.color.lerpColors(baseColors[k], ramp[GAS_TIER], state.gas);
+      material.color.lerp(tierColor, state.split);
     });
   }
 
