@@ -6,9 +6,9 @@ import { flexible } from './flex.js';
 import { mirrorBallGeometry } from './mirrorball.js';
 
 // The shop's fun parts that stand on the taxi's roof: the goose (game/goose.js), the mirror ball
-// (game/disco.js) and the sombrero. Car-local, before TAXI_SCALE, each about its own foot.
+// (game/disco.js) and the hats. Car-local, before TAXI_SCALE, each about its own foot.
 //
-// The back of the roof is one spot, and the goose and the ball share it: one at a time (Tyler, 2026-12-25; `spot` in game/upgrades.js). The taxi sign keeps the front, and the sombrero goes on
+// The back of the roof is one spot, and the goose and the ball share it: one at a time (Tyler, 2026-12-25; `spot` in game/upgrades.js). The taxi sign keeps the front, and a hat (`HATS`, one at a time as well) goes on
 // top of whatever is there: the goose's head, or the head of whoever is in the ejector seat. The holidays' Santa hat comes off for any of them.
 //
 // The ejector seat stands on the trunk right behind them, and they move up to give it room (`BY_SEAT`).
@@ -194,7 +194,7 @@ export const discoPostGeometry = () => join([
 /** The ball itself: geometry/mirrorball.js. */
 export const discoBallGeometry = () => mirrorBallGeometry(DISCO_R);
 
-// --- The sombrero ----------------------------------------------------------------------------------
+// --- The hats ----------------------------------------------------------------------------------
 
 /** About the middle of the underside of its brim. Oversized for a car: the brim is wider than the roof. */
 export function sombreroGeometry() {
@@ -213,3 +213,128 @@ export function sombreroGeometry() {
   }
   return join(parts);
 }
+
+/** A closed-round sheet: `at(u, v)` is a point, `u` 0..1 round the hat (from the front, over the right side) and `v` 0..1 from the first ring to the last, facing out as `v` climbs. */
+function skin(at, round, rows, name) {
+  const P = [];
+  const ring = (r) => Array.from({ length: round }, (_, k) => at(k / round, r / rows));
+  for (let r = 0; r < rows; r++) {
+    const [lo, hi] = [ring(r), ring(r + 1)];
+    for (let k = 0; k < round; k++) {
+      const n = (k + 1) % round;
+      for (const tri of [[lo[k], lo[n], hi[k]], [lo[n], hi[n], hi[k]]]) {
+        // The last ring of a crown is one point, and half its triangles are nothing.
+        if (tri.some((p, i) => tri.some((q, j) => j > i && Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 1e-6))) continue;
+        P.push(...tri.flat());
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  g.computeVertexNormals();
+  return paint(g, name);
+}
+
+// Every crown has to swallow the taxi sign, which stands inside it: 0.43 out at the corners and 0.3 tall. And
+// the mirror ball, 0.46 across the middle and 0.42 up into it.
+
+/**
+ * A knitted beanie: a fat folded cuff, a ribbed dome with a snow band round it, and a pom-pom. The pom-pom is
+ * most of what says beanie at play zoom, where the whole hat is 11 px across, so it is a big one.
+ */
+export function beanieGeometry() {
+  const RIBS = 18;
+  const rib = (u, deep) => 1 + deep * Math.cos(u * Math.PI * 2 * RIBS);
+  // A section of the hat, from its profile: `[radius, height]`s, ribbed by `deep`.
+  const knit = (points, name, deep) => {
+    const curve = new THREE.SplineCurve(points.map(([x, y]) => new THREE.Vector2(x, y)));
+    return skin((u, v) => {
+      const p = curve.getPoint(v);
+      const a = -u * Math.PI * 2;
+      const r = p.x * rib(u, deep);
+      return [Math.cos(a) * r, p.y, Math.sin(a) * r];
+    }, RIBS * 4, (points.length - 1) * 2, name);
+  };
+  const parts = [
+    knit([[0.5, 0.02], [0.61, 0], [0.69, 0.07], [0.7, 0.18], [0.66, 0.28], [0.56, 0.3]], 'beanieWool', 0.022),
+    knit([[0.6, 0.26], [0.615, 0.36], [0.605, 0.44]], 'beanieKnit', 0.018),
+    knit([[0.605, 0.44], [0.59, 0.51], [0.56, 0.58]], 'beanieRed', 0.018),
+    knit([[0.56, 0.58], [0.47, 0.73], [0.32, 0.86], [0.16, 0.93], [0, 0.95]], 'beanieKnit', 0.018),
+  ];
+  // The pom-pom: a ball with its surface pushed in and out, by position so that no corner comes apart.
+  const pom = new THREE.IcosahedronGeometry(1, 8);
+  const at = pom.attributes.position;
+  for (let i = 0; i < at.count; i++) {
+    const [x, y, z] = [at.getX(i), at.getY(i), at.getZ(i)];
+    const r = 0.27 * (1 + 0.07 * Math.sin(x * 9 + 1) * Math.sin(y * 9) * Math.sin(z * 9 + 2) + 0.05 * Math.sin(x * 5 + z * 6));
+    at.setXYZ(i, x * r, y * r + 1.13, z * r);
+  }
+  parts.push(paint(pom, 'beanieWool'));
+  return join(parts);
+}
+
+/**
+ * A cowboy hat, its front to the front of the car: a brim rolled up at the sides and dipped at the front and back, and
+ * a tall crown with a crease down the middle and a pinch either side of the front.
+ */
+export function cowboyHatGeometry() {
+  const LONG = 0.6;
+  const WIDE = 0.52;
+  const spin = (u) => { const a = -u * Math.PI * 2; return [Math.cos(a), Math.sin(a)]; };
+  // The brim at `out` 0..1 from the crown to the edge.
+  const brim = (u, out, up) => {
+    const [c, s] = spin(u);
+    const side = s * s;
+    const x = c * (LONG - 0.06 + out * 0.72);
+    // Rolled in as well as up: past the turn it is climbing, not reaching.
+    const z = s * (WIDE - 0.06 + (out - 0.2 * out ** 3 * side) * 0.66);
+    return [x, 0.02 + up + 0.52 * side * side * out ** 2.2 - 0.07 * (1 - side) * out * out, z];
+  };
+  const THICK = 0.055;
+  const crown = (u, v) => {
+    const [c, s] = spin(u);
+    // Up the wall, then in over the top.
+    const wall = Math.min(1, v / 0.62);
+    const over = Math.max(0, (v - 0.62) / 0.38);
+    const size = (1 - 0.15 * wall) * Math.cos(over * Math.PI / 2);
+    let x = c * LONG * size;
+    let z = s * WIDE * size;
+    let y = 0.72 * wall + 0.13 * Math.sin(over * Math.PI / 2);
+    // Taller at the front, dented down the middle, and pinched where a thumb and finger would take it.
+    y += 0.07 * wall * wall * (x / LONG);
+    y -= 0.21 * over * Math.exp(-((z / 0.17) ** 2)) * (0.75 + 0.25 * x / LONG);
+    const high = Math.max(0, (y - 0.4) / 0.45);
+    z *= 1 - 0.34 * high * Math.exp(-(((x - 0.4) / 0.2) ** 2));
+    return [x, y, z];
+  };
+  // The band follows the crown a little proud of it.
+  const band = (from, to, out, name) => skin((u, v) => {
+    const [c, s] = spin(u);
+    const y = from + (to - from) * v;
+    const size = 1 - 0.15 * (y / 0.72);
+    const edge = v === 0 || v === 1 ? 0 : out;
+    return [c * (LONG * size + edge), y + 0.07 * (y / 0.72) ** 2 * c * size, s * (WIDE * size + edge)];
+  }, 48, 4, name);
+  const parts = [
+    skin((u, v) => brim(u, v, THICK), 64, 10, 'cowboyFelt'),
+    skin((u, v) => brim(u, 1 - v, 0), 64, 10, 'cowboyFelt'),
+    skin((u, v) => { const [x, y, z] = brim(u, 1, 0); const [c, s] = spin(u); const out = 0.028 * Math.sin(v * Math.PI); return [x + c * out, y + THICK * (1 - v), z + s * out]; }, 64, 4, 'cowboyFelt'),
+    skin(crown, 64, 26, 'cowboyFelt'),
+    band(0.05, 0.22, 0.03, 'cowboyBand'),
+  ];
+  // A gold star on the front of the band.
+  const star = new THREE.Shape(Array.from({ length: 10 }, (_, k) => {
+    const a = Math.PI / 2 + (k * Math.PI) / 5;
+    const r = k % 2 ? 0.055 : 0.13;
+    return new THREE.Vector2(Math.cos(a) * r, Math.sin(a) * r);
+  }));
+  const badge = new THREE.ExtrudeGeometry(star, { depth: 0.03, bevelEnabled: false }).rotateY(Math.PI / 2).translate(LONG + 0.01, 0.15, 0);
+  parts.push(paint(badge, 'partGold', FINISH.PAINT));
+  return join(parts);
+}
+
+/**
+ * The hats by their shop ids. Each is about the middle of the underside of its brim, at the same size, so that
+ * one `dressRoof` (geometry/taxi.js) puts any of them on any head.
+ */
+export const HATS = Object.freeze({ sombrero: sombreroGeometry, beanie: beanieGeometry, cowboy: cowboyHatGeometry });

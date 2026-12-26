@@ -3077,6 +3077,9 @@ is not ported, being 1 by default. The web's `DRIFT_LEAD` is `BRAKE_LEAD` here: 
 already has a `DRIFT_LEAD` of its own. All 18 scripts of `tools/freetrace.mjs` match the web to 1e-8,
 **compiled on Linux** (below), not yet on a phone.
 
+Since: a tap is under 0.12s (`driftHoldMin`, was 0.2), and a drift kick flies off a bridge on the gas as well
+as on Loco (`kickInHand`, `onPedal`), both as the web.
+
 ## Timed shifts and the one Play (port of #988)
 
 `Waves(timed: true)` is the app's Arcade: `Waves.swift`, the buzzer in `FareSystem.update`, the clock and the
@@ -3118,6 +3121,17 @@ boot. Every band carries `pinch` in the colour's third channel now, so the arrow
 covers' drop under the band is geometry and arrives with the next bake. `-candycane classic` paints him the clock's
 colour. The shader is **uncompiled**.
 
+## The stick under the thumb
+
+`Game/Joystick.swift` has the web's three ways of holding the stick (`StickMode`,
+[gameplay.md](gameplay.md#the-touch-stick)): Float by default, and the Stick row among the hidden Settings
+rows, live; `-stick float|follow|classic` pins one for a launch. The Drive panel's Throw and Dead zone
+sliders are the web's alone. 1,200 moves of a scripted thumb, 400 in each mode, give the web's push, knob
+and well to nine decimals.
+
+The app also defers the system's bottom-edge gesture now (`defersSystemGestures` in `App.swift`), as the web
+shell always has: the pedals stand 23 points off that edge, and the stick's press area comes within 7.
+
 ## Compiling the logic in the cloud
 
 A cloud container has no Xcode, but everything without UIKit or Metal in it compiles there with Swift's own
@@ -3157,6 +3171,13 @@ and its riders walk to a back door 0.1 further back.
 
 **Uncompiled**: the shader, `GameBridge.swift` and the renderer's side; the logic is compiled and traced in
 the cloud. Not seen on screen.
+
+## Not ported: the heat getaway
+
+The web's robbery getaway is a heat chase since 2026-12-24
+([gameplay.md](gameplay.md#losing-the-police)): `runHeat`, `steerBlind`, `search`, `reveal`, `rescind` and the heat meter.
+The app still plays the four checkpoints, the web's `?getaway=classic`. Traces that stage a robbery
+compare only with `setGetawayMode('classic')` (game/fares.js) on the web side.
 
 ## The street taxi and its parts (port of #984)
 
@@ -3220,7 +3241,7 @@ The garage is a room of the game's own renderer, with a deck of cards over it in
 
 ## The rest of the shop's parts (port of #995)
 
-The glove, the rider magnet, the ejector seat, the goose, the disco ball and the sombrero, and what all ten
+The glove, the rider magnet, the ejector seat, the goose, the disco ball and the hats, and what all twelve
 parts do to the drive. The garage sells them (`PartsWire` sets `Game.shopStock`), and `-parts glove,goose` (or
 `all`) puts them on without a visit, as `?parts=` does on the web.
 
@@ -3243,8 +3264,9 @@ calls `setTaxiFit` for the four looks above and hands the rest to the rig, the c
   writes those colors past the grade; here they go through it.
 - **An arc is eight nodes.** The web draws a run of one geometry's index; `tools/kit.mjs` cuts each arc into
   `taxi-magnet-zap-0...7` and `taxi-magnet-beam-0...7`, one shown at a time.
-- **There are four sombreros,** because a node cannot change parents: on the roof, the goose, the ball and
-  the ejector seat.
+- **There are four of each hat,** because a node cannot change parents: on the roof, the goose, the ball and
+  the ejector seat. The beanie and the cowboy hat were grafted into the kit (`tools/kitgraft.mjs --worn beanie,cowboy`),
+  so `PartsMesh` puts them on the taxi itself; a full bake has them there already.
 - **The rider in the ejector seat is posed in the world every frame,** where the web hangs them off the seat.
   The crash tape gets them as a node of their own (`SeatedRiderNode`, `GuestTape.swift`). The air behind an
   ejected rider is one node, `eject-stream`, whose every corner is rewritten as a `TaxiPatch`.

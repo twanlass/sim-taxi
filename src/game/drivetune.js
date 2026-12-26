@@ -76,7 +76,7 @@ const GRIP = [
   ['Drift grip', 'driftGrip', 1, 60, 0.5, num(1, ' u/s²'), 'Sideways grip while drifting — lower slides further'],
   ['Drift corner', 'iceTurn', 1, 5, 0.1, num(1, ' rad/s'), 'How fast a drift comes round the corner — lower slides wider'],
   ['Drift angle', 'iceAngle', 10, 80, 1, num(0, '°'), 'How far the tail hangs out while drifting'],
-  ['Drift hold', 'driftHoldMin', 0, 1, 0.05, num(2, 's'), 'How long the brake must be held mid-turn to break into a drift — a shorter tap just brakes (0 = any press)'],
+  ['Drift hold', 'driftHoldMin', 0, 1, 0.01, num(2, 's'), 'How long the brake must be held mid-turn to break into a drift — a shorter tap just brakes (0 = any press)'],
   ['Handbrake grip', 'driftHoldGrip', 1, 60, 0.5, num(1, ' u/s²'), 'Sideways grip as a handbrake drift breaks away — lower slides further'],
   ['Grip comes back', 'driftGripRamp', 0, 2, 0.05, num(2, 's'), 'How long a handbrake drift takes to bite back to full grip — longer slides further'],
   ['Drift turn', 'driftTurn', 1, 3, 0.05, num(2, '×'), 'How much faster the nose swings while drifting'],
@@ -142,8 +142,11 @@ const PER_INPUT = [...STEERING.map((r) => r[1]), ...ASSISTS.map((r) => r[1]), 't
 const INPUTS = { touch: 'Touch stick', pad: 'Gamepad' };
 // Each stick's dead zone (main.js `stickDead`), in that stick's own units.
 const DEAD_ROWS = {
-  touch: ['Dead zone', 'touch', 0, 34, 0.5, num(1, ' px'), 'Touch stick: how far the thumb moves before it steers (of 34 px travel)', 1.6],
-  pad: ['Dead zone', 'pad', 0, 0.6, 0.005, num(3), 'Gamepad: how far the stick is pushed before it steers (0..1 of its throw)', 1.6],
+  touch: [
+    ['Dead zone', 'touch', 0, 34, 0.5, num(1, ' px'), 'Touch stick: how far the thumb moves before it steers (not the Old stick)', 1.6],
+    ['Throw', 'throw', 20, 90, 1, num(0, ' px'), 'Touch stick: thumb travel to the rim. Longer is steadier, shorter is quicker (not the Old stick)'],
+  ],
+  pad: [['Dead zone', 'pad', 0, 0.6, 0.005, num(3), 'Gamepad: how far the stick is pushed before it steers (0..1 of its throw)', 1.6]],
 };
 // Slider resolution: positions along the track, mapped through each row's curve.
 const TRACK = 1000;
@@ -163,7 +166,7 @@ function store(data) {
  * @param debugViz   `{ on: () => boolean, set: (on) => void }` — the steering overlay (game/drivedebug.js)
  * @param quarter    the live ¾-view camera numbers (`QUARTER_VIEW` shape)
  * @param quarterDefault their shipped values
- * @param dead       the live stick dead zones, `{ touch, pad }` (main.js `stickDead`)
+ * @param dead       the live stick dead zones and the touch stick's throw, `{ touch, pad, throw }` (main.js `stickDead`)
  * @param deadDefault their shipped values
  * @param input      which stick is steering at boot, 'touch' or 'pad'
  * @param padDefault the pad's steering where it differs from `carDefault` (`PAD_STEER`)
@@ -339,7 +342,7 @@ export function createDriveTune({ car, carDefault, gameLoco, debugViz,
     const shared = Object.fromEntries(Object.entries(car).filter(([k]) => !PER_INPUT.includes(k)));
     const text = JSON.stringify({
       car: { ...shared, loco: car.loco ?? gameLoco() },
-      touch: { ...profiles.touch, deadZone: dead.touch },
+      touch: { ...profiles.touch, deadZone: dead.touch, throw: dead.throw },
       pad: { ...profiles.pad, deadZone: dead.pad },
       quarter: { ...quarter },
     }, null, 2);
@@ -390,7 +393,7 @@ export function createDriveTune({ car, carDefault, gameLoco, debugViz,
     deadRows[kind] = document.createElement('div');
     quick.append(deadRows[kind]);
     host = deadRows[kind];
-    section(null, dead, deadDefault, [DEAD_ROWS[kind]]);
+    section(null, dead, deadDefault, DEAD_ROWS[kind]);
   }
   host = quick;
   // The grip row reads out where a full turn starts sliding, which needs the live car and top speed.

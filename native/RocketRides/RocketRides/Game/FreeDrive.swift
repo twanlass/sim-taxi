@@ -383,7 +383,7 @@ struct FreeTuning {
     // and how long the brake must be held for a drift rather than a tap, seconds.
     var iceTurn = 2.5
     var iceAngle = 48.0
-    var driftHoldMin = 0.2
+    var driftHoldMin = 0.12
     var driftKick = 1.0
     var kickPower = 1.0
     var kickTime = 1.0
@@ -1281,6 +1281,11 @@ final class FreeDrive {
         let held = !reversing && ((taxi.braking && !handbrake) || taxi.stalled || taxi.stun > 0)
         // `gasPedal` is on: no cruise. (Off, hands off holds `cruise` and Loco is a boost on top.)
         let loco = !held && locoHeld()
+        // A drift kick in hand, or just spent, flies off a bridge on either pedal.
+        func kickInHand() -> Bool {
+            kickLeft > 0 || (kickSpentAt != nil && taxi.travelled - kickSpentAt! <= DRIFT_LAUNCH_GRACE)
+        }
+        let onPedal = loco || (!held && gasHeld())
         let want = reversing ? -tune.reverseSpeed : held ? 0 : handbrake ? v : loco ? top : gasHeld() ? min(tune.gasTop * fitted.top, top) : creepWant()
         if reversing {
             v = v > want ? max(want, v - tune.reverseAccel * dt) : min(want, v + tune.brake * dt)
@@ -1625,7 +1630,7 @@ final class FreeDrive {
         if let stunt, let bridge {
             // `bridgeSmash` is on. (Off, `?bridgesmash=classic`, the verdict is the gate's own "go".)
             let a = stunt.angle()
-            verdict = !bridge.barred || !loco || a > stunt.window.to ? nil
+            verdict = !bridge.barred || !(loco || (onPedal && kickInHand())) || a > stunt.window.to ? nil
                 : bridge.phase == "lifting" || a >= SMASH_FLAT ? "go" : "flat"
         }
         if let verdict, let stunt, let bridge, smashing == nil, v >= HOP_MIN_V, !drifting, uturnLeft <= 0 {
@@ -1675,10 +1680,10 @@ final class FreeDrive {
             let sliding = drifting && tune.driftKick != 0 && taxi.stun == 0 && swept >= DRIFT_HOLD_KICK_DEG * Double.pi / 180 && fast
             let scraped = !sliding && wallSlideAt != nil && kickLeft <= 0 && taxi.stun == 0 && fast
                 && taxi.travelled - wallSlideAt! <= DRIFT_LAUNCH_GRACE
-            let kickedAlready = kickLeft > 0 || (kickSpentAt != nil && taxi.travelled - kickSpentAt! <= DRIFT_LAUNCH_GRACE)
+            let kickedAlready = kickInHand()
             let along = -jsSin(yaw)
             let ahead = deck.toCrest * jsSign(along)
-            let go = sliding || scraped || (loco && v >= HOP_MIN_V && !drifting)
+            let go = sliding || scraped || ((loco || (onPedal && kickedAlready)) && v >= HOP_MIN_V && !drifting)
             let align = sliding || scraped || kickedAlready ? ARCH_ALIGN_SLIDE : ARCH_ALIGN
             if go && abs(along) >= jsCos(align) && ahead > 0 && ahead <= HOP_LEN / 2 {
                 archLaunched = true
@@ -1687,7 +1692,7 @@ final class FreeDrive {
                     wallSlideAt = nil
                     kickTier()
                 }
-                let kicked = kickLeft > 0 || (kickSpentAt != nil && taxi.travelled - kickSpentAt! <= DRIFT_LAUNCH_GRACE)
+                let kicked = kickInHand()
                 let spinWay = jsSign(slip != 0 ? slip : spin != 0 ? spin : 1)
                 // Squared onto the bridge: the flight is a straight line along the road it left.
                 yaw = along > 0 ? -Double.pi / 2 : Double.pi / 2

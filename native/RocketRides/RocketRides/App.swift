@@ -25,6 +25,12 @@ struct RocketRidesApp: App {
             }
                 .hidesStatusBar()
                 .persistentSystemOverlays(.hidden)
+                // The stick and the pedals sit on the bottom edge, where iOS holds a touch back while it
+                // decides whether it is a swipe home. The web shell defers it too
+                // (ios/SimTaxi/GameViewController.swift `preferredScreenEdgesDeferringSystemGestures`).
+                #if os(iOS)
+                .defersSystemGestures(on: .bottom)
+                #endif
         }
     }
 }
