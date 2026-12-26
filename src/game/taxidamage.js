@@ -291,6 +291,44 @@ export function createTaxiDamage({
   }
 
   /**
+   * What comes off the bonnet of a car with `f` of its HP left, standing at `at` (its foot): steam from the
+   * first hit down to the red line, then smoke going from white to dark, and the plume under that at the end.
+   * Its own function because the taxi on the garage's lift smokes too (game/garageroom.js), and is the same car.
+   */
+  function smoke(dt, f, at, moving = 0) {
+    const x = at.x + Math.cos(at.yaw) * SMOKE_AHEAD;
+    const z = at.z - Math.sin(at.yaw) * SMOKE_AHEAD;
+    const y = at.y + SMOKE_Y;
+    const drift = smokeDrift(moving);
+    if (f > LOW) {
+      if (classic) return;
+      const worse = Math.min(1, Math.max(0, (1 - f) / (1 - LOW)));
+      steamIn -= dt;
+      if (steamIn <= 0) {
+        steamIn = STEAM_SLOW + (STEAM_FAST - STEAM_SLOW) * worse;
+        dust.add(x, z, at.yaw, STEAM_SIZE + 0.3 * worse, 0.2, smokeLight, y, drift);
+      }
+      return;
+    }
+    // 0 at the top of the red, 1 at empty.
+    const worse = Math.min(1, Math.max(0, 1 - f / LOW));
+    smokeIn -= dt;
+    if (smokeIn <= 0) {
+      smokeIn = SMOKE_SLOW + (SMOKE_FAST - SMOKE_SLOW) * worse;
+      smokeTint.copy(smokeLight).lerp(smokeDark, worse);
+      // Bigger than the old one-size wisp (0.35), which could not be picked out even zoomed in:
+      // a puff has to be a few pixels across at play zoom to register as smoke rather than grit.
+      dust.add(x, z, at.yaw, 0.9 + 0.5 * worse, 0.25, smokeTint, y, drift);
+    }
+    if (f > CRITICAL) return;
+    plumeIn -= dt;
+    if (plumeIn <= 0) {
+      plumeIn = PLUME_EVERY;
+      dust.add(x, z, at.yaw, PLUME_SIZE, 0.08, smokeDark, y, drift);
+    }
+  }
+
+  /**
    * Once a frame, after the sim has written the taxi's transform — the lean and the rattle are
    * added on top of it, and it is rewritten from scratch next frame, so nothing accumulates.
    */
@@ -318,17 +356,8 @@ export function createTaxiDamage({
         grime += (want - grime) * Math.min(1, dt * GRIME_EASE);
         damage.setGrime?.(grime);
       }
-      // Steam from the first hit down to the red line, where the smoke below takes over.
-      if (t === 1 || t === 2) {
-        const worse = Math.min(1, Math.max(0, (1 - fraction()) / (1 - LOW)));
-        steamIn -= dt;
-        if (steamIn <= 0) {
-          steamIn = STEAM_SLOW + (STEAM_FAST - STEAM_SLOW) * worse;
-          dust.add(taxi.x + Math.cos(taxi.yaw) * SMOKE_AHEAD, taxi.z - Math.sin(taxi.yaw) * SMOKE_AHEAD,
-            taxi.yaw, STEAM_SIZE + 0.3 * worse, 0.2, smokeLight, roadY + SMOKE_Y, smokeDrift(moving));
-        }
-      }
     }
+    if (hits) smoke(dt, fraction(), { x: taxi.x, y: roadY, z: taxi.z, yaw: taxi.yaw }, moving);
     for (const lamp of lamps.values()) {
       stepLamp(lamp, dt, moving, accel, rng);
       damage.setLamp(lamp.end, lamp.side, lamp.angle);
@@ -364,28 +393,6 @@ export function createTaxiDamage({
     }
 
     if (t >= 3) {
-      const f = fraction();
-      // 0 at the top of the red, 1 at empty.
-      const worse = Math.min(1, Math.max(0, 1 - f / LOW));
-      smokeIn -= dt;
-      if (smokeIn <= 0) {
-        smokeIn = SMOKE_SLOW + (SMOKE_FAST - SMOKE_SLOW) * worse;
-        smokeTint.copy(smokeLight).lerp(smokeDark, worse);
-        // Bigger than the old one-size wisp (0.35), which could not be picked out even zoomed in:
-        // a puff has to be a few pixels across at play zoom to register as smoke rather than grit.
-        dust.add(taxi.x + Math.cos(taxi.yaw) * SMOKE_AHEAD, taxi.z - Math.sin(taxi.yaw) * SMOKE_AHEAD,
-          taxi.yaw, 0.9 + 0.5 * worse, 0.25, smokeTint, roadY + SMOKE_Y, smokeDrift(moving));
-      }
-
-      if (f <= CRITICAL) {
-        plumeIn -= dt;
-        if (plumeIn <= 0) {
-          plumeIn = PLUME_EVERY;
-          dust.add(taxi.x + Math.cos(taxi.yaw) * SMOKE_AHEAD, taxi.z - Math.sin(taxi.yaw) * SMOKE_AHEAD,
-            taxi.yaw, PLUME_SIZE, 0.08, smokeDark, roadY + SMOKE_Y, smokeDrift(moving));
-        }
-      }
-
       // Low on the damaged side. Roll + tips the top toward the car's right (see the lean notes
       // in sim/traffic.js), so the list toward `side` is +side.
       group.rotation.x += side * LEAN;
@@ -449,7 +456,7 @@ export function createTaxiDamage({
   }
 
   return {
-    hit, scuff, update, reset, tier, preview,
+    hit, scuff, update, reset, tier, preview, smoke,
     bootAngle: () => boot.angle,
     hoodAngle: () => (hood.open ? hood.angle : null),
     lampAngle: (end, s) => lamps.get(`${end},${s}`)?.angle ?? null,

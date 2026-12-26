@@ -186,9 +186,10 @@ export function createEjector({ taxi, group, frame = group, fitted = () => false
       rider.at.set(from.x + dx / d * go, from.y, from.z + dz / d * go);
       rider.yaw = Math.atan2(dx, dz);
       // The old figure leaned back into its run; the block people carry their own lean.
+      const { order } = person.group.rotation;
       person.group.rotation.set(PEOPLE_CLASSIC ? -0.22 : 0, rider.yaw, 0, 'YXZ');
       q.copy(person.group.quaternion);
-      person.group.rotation.order = 'XYZ';
+      person.group.rotation.order = order;
       putFigure(person, rider.home, at.copy(rider.at).setY(from.y + bounce), q);
       return;
     }

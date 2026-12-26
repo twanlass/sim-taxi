@@ -3189,10 +3189,10 @@ with no clocks the kerb choice is mostly "the nearest one", and the skill is all
 **A shift missed by a few feet plays in slow motion** (game/nearmiss.js; Tyler, 2026-12-26: "a slow mo
 fail screen that shows you just coming up short"). When the rider aboard at the buzzer was the one that
 would have made the quota, and the taxi was within `NEAR_GAP` (36 units, under two blocks) of dropping
-them, their ring stays up and the world drops to 0.12 of its speed, easing back over 2.6 s
+them, their ring stays up (and nothing else of theirs, nor the shift bar) and the world drops to 0.12 of its speed, easing back over 2.6 s
 (`nearMissScale`). The camera frames the taxi and the ring together on wall time, the taxi brakes by itself and
-always stops outside the ring's reach (`rollShort`), and "So close!" lands bottom centre over how
-far it was, at 4 feet to a unit. At 2.9 s the iris closes on the empty ring, and the "Shift Missed!"
+always stops outside the ring's reach (`rollShort`), and once the camera has settled (0.65 s) "So close!" lands
+bottom centre, under the pair whichever way the taxi came (`nearMissShot`), over how far it was, at 4 feet to a unit. At 2.9 s the iris closes on the empty ring, and the "Shift Missed!"
 card adds "The last was 27 ft away." Every other miss (nobody aboard, further off, two short, or a
 rider whose drop-off is still hidden) ends the plain way. `?nearmiss=classic` ends all of them that way.
 
@@ -5480,9 +5480,11 @@ Opening it costs no load: its shaders are linked with the rest at boot (`warm`).
   Buying does not stop it. Another card does, and the cloud blows away in 0.4 s. With motion turned down it is one
   puff and the star. The look is in the vertices, so the native app draws the same meshes with no shader of its own,
   and an all but clear ball in the cloud writes the depth that keeps the focus pass from blurring it.
-- The smoke is the room's own round puffs. The street's dust is faceted and see-through, which is right at
-  8 px and looked like broken glass at 80. The taxi's yellow outline is off in here, or it would draw the car
-  through them.
+- **The smoke and dust are the street's own** (Tyler, 2026-12-26: "replace this bubble smoke/steam w/ the same stuff
+  from in game"): the same `game/dust.js` puffs, and off a hurt taxi the same steam, smoke and dark plume by the same
+  HP (`taxiDamage.smoke`), at twice the rate because the car fills the screen here. Only the chameleon's paint mist
+  is still round solid puffs: street puffs in four bright colors over the car read as broken glass. The taxi's yellow
+  outline is off in here, or it would draw the car through all of it.
 - **The menu is a deck of cards** (`game/garagecards.js`; Tyler, 2026-12-25, picked from nine touch prototypes),
   page elements over the picture: a stack on the left with one card on top, its price on a tag over the picture.
   **Left sends the top card to the bottom of the stack, right puts it on the taxi**, past `REACH` or as a flick.
@@ -5491,6 +5493,11 @@ Opening it costs no load: its shaders are linked with the rest at boot (`warm`).
 - **Nothing is charged until Buy.** What is on the taxi stands small beside the button with the total, a tap puts
   one back, and any number are paid for at once. Over the player's cash the button says by how much. A part
   whose spot is taken sends the other back to the deck. A drag on the taxi turns the car.
+- **The stack shifts as the phone is turned in the hand** (Tyler, 2026-12-26), as if its cards lay at different
+  depths: the top one 14 px of the 390 at the most, each one under it 7 less, so the back of the stack goes the other
+  way (`TILT`). It is the gyroscope's speed added up and forgotten over 2.5 s, so any grip is level. Not with motion
+  turned down. The app reads the gyroscope without asking. An iPhone's browser shows a permission prompt first, so
+  there it is off unless `?tilt=ask`; Android's browser just works. `?tilt=classic` holds the stack still.
 - **The pack is an event** (`game/packopening.js`): it comes up big with the lights down, a finger along its top
   tears the foil, and two cards burst out face down to be tapped over. They land on top of the deck, at their
   normal price. The $20 goes as the foil gives way; a tap well beside a whole pack puts it back for nothing.

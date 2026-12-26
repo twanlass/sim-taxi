@@ -56,7 +56,7 @@ import { createStreetProps, planStreetProps } from '../src/game/streetprops.js';
 import { createGarbage, planTrashPiles } from '../src/game/garbage.js';
 import { createRoboTaxis, RACE, DOWN_SECONDS, shiftRobos, SHIFT_ROBOS } from '../src/game/robotaxi.js';
 import { createRideShare, fleetFor, spawnGapFor, SHARE } from '../src/game/rideshare.js';
-import { feetShort, nearMissScale, rollShort, NEAR_GAP, NEAR_BEATS } from '../src/game/nearmiss.js';
+import { feetShort, nearMissScale, rollShort, nearMissShot, NEAR_GAP, NEAR_BEATS, NEAR_EASE } from '../src/game/nearmiss.js';
 import { shiftDoneScale, shiftDoneCount, BEATS, TOTAL_MS } from '../src/game/shiftdone.js';
 import { shiftStartScale, shiftStartCount, shiftStartFlight, shiftStartWords, START_BEATS, START_MS, FLY_AT } from '../src/game/shiftstart.js';
 import { createWaves, quotaFor, kerbSize, gapFor, paceFor, PATIENCE_SWING, GAP_SWING, BREAK_SECONDS, timedQuotaFor, shiftClockFor, patrolsFor } from '../src/game/waves.js';
@@ -163,6 +163,7 @@ import { createRivalMesh, underglowGeometry, createPulse, pulseStep, createRace,
 import { createHydraulics, LIFT_MIN, LIFT_MAX } from '../src/game/hydraulics.js';
 import { scrapePaint } from '../src/garage/scrapes.js';
 import { createGarageRoom, ROOM, ROOM_VIEW } from '../src/geometry/garageroom.js';
+import { onScreen } from '../src/game/garagecards.js';
 import { STORM, STORM_TIME, createStorm, stormAt, whirlAt } from '../src/game/repairstorm.js';
 import { billRows } from '../src/game/garagebill.js';
 import { TAXI_DECK_Y, TAXI_TAILPIPE_BACK, TAXI_SIDE_PIPES, TAXI_REAR_AXLE_BACK, TAXI_TAILPIPE_HEIGHT, TAXI_SCALE as TAXI_SCALE_TOP } from '../src/geometry/taxi.js';
@@ -14283,6 +14284,14 @@ function rideToPickup() {
       ROOM_VIEW.x > 0 && ROOM_VIEW.y > 0 && ROOM_VIEW.z > 0 && ROOM.back < 0 && ROOM.left < 0);
   }
 
+  // The gyroscope answers in the phone's own axes, and the deck shifts in the screen's (game/garagecards.js).
+  {
+    const same = (p, x, y) => Math.abs(p.x - x) < 1e-9 && Math.abs(p.y - y) < 1e-9;
+    check('the garage deck: turned on its left side (90) the phone\'s x is the screen\'s up, and on its right (270) down',
+      same(onScreen(1, 2, 0), 1, 2) && same(onScreen(1, 0, 90), 0, 1) && same(onScreen(0, 1, 90), -1, 0)
+      && same(onScreen(1, 0, 270), 0, -1) && same(onScreen(0, 1, 270), 1, 0));
+  }
+
   // The repair on its lift (game/repairstorm.js): the dents go where nobody can see them go, and nothing is left
   // of the cloud afterwards, whether it ran its course or was cut short.
   {
@@ -25360,7 +25369,8 @@ let chopperOrder; // likewise
       && over.s.wave === 2 && over.s.cleared === 0 && over.s.last === 1,
     `${over.end}, $${over.money}, shift ${over.s.wave}`);
   check('timed shifts: and one who would have made the quota does not save the shift',
-    short.end === 'shift-over' && short.aboard && short.empty === (short.near === null) && short.money === 0 && short.over && short.s.wave === 1,
+    short.end === 'shift-over' && short.aboard && short.empty && short.aboard.slot.destination.group.visible === (short.near !== null)
+      && short.money === 0 && short.over && short.s.wave === 1,
     `${short.end}, $${short.money}, shift ${short.s.wave}`);
 
   // Just short (game/nearmiss.js): only for the drop-off that would have made it, and close; the taxi's
@@ -25385,6 +25395,20 @@ let chopperOrder; // likewise
     feetShort({ need: 3, got: 2, seats: 1, gap: 8 }) === 32 && feetShort({ need: 3, got: 1, seats: 1, gap: 8 }) === null
       && feetShort({ need: 3, got: 1, seats: 2, gap: 0.05 }) === 1 && feetShort({ need: 3, got: 2, seats: 1, gap: NEAR_GAP + 1 }) === null
       && into === 0 && still === 0, `${into} reached it, ${still} still rolling`);
+
+  // Whichever way the taxi came, the whole ring is over the words by the time they land: they reach up
+  // to about 0.42 of the half-height under the middle, and the ring stands 0.545 of its own radius below itself.
+  let lowest = Infinity;
+  for (let a = 0; a < 16; a++) {
+    for (const gap of [8, 20, NEAR_GAP + 9.6]) {
+      const taxi = { x: Math.cos(a * Math.PI / 8) * gap, z: Math.sin(a * Math.PI / 8) * gap };
+      const shot = nearMissShot(taxi, { x: 0, z: 0 });
+      lowest = Math.min(lowest, (0.545 * ((shot.x + shot.z) / Math.SQRT2 - RING_R)) / shot.zoom);
+    }
+  }
+  const unsettled = Math.exp(-NEAR_EASE * NEAR_BEATS.words / 1000);
+  check('timed shifts: just short keeps the ring over the words, and the camera is there before them',
+    lowest > -0.42 && unsettled < 0.05, `ring down to ${lowest.toFixed(2)}, ${(unsettled * 100).toFixed(0)}% of the move left`);
 
   const black = BEATS.down + BEATS.title + BEATS.count;
   check('timed shifts: a cleared shift stops on black with its count finished, and the street comes back',

@@ -97,6 +97,14 @@ let FIRST_FARE_MAX_BLOCKS = 1
 /// `?firstpickup=classic` there). The old draw put about one first rider in six behind the cab.
 let FIRST_PICKUP_AHEAD = true
 let FIRST_FARE_MAX_TRIP_BLOCKS = 2
+// Riders are dealt from a deck of strangers (People.swift), two of the fifty with a cactus or a
+// traffic light for a head.
+let RIDER_LOOKS = 50
+/// Seconds each slot's hail is behind the one before it.
+let WAVE_STAGGER = 1.37
+/// The share of the clock left when a rider starts to lose their temper; at nothing they are stamping.
+/// A quarter, which is where the marker's own ring has gone red.
+let TEMPER_FROM = 0.25
 let FIRST_FARE_MIN_CLOCK = 45.0
 private var fareSecondsOverride: Double? = nil
 func setFareSeconds(_ s: Double?) { fareSecondsOverride = s }

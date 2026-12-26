@@ -83,9 +83,7 @@ export function planNeighbors(rng, { blocks, benches = [], doors = [], clear }) 
   const used = new Set();
   const nearCorner = (x, z, b) => Math.min(Math.abs(x - b.x0), Math.abs(x - b.x1)) < CORNER_ROOM
     && Math.min(Math.abs(z - b.z0), Math.abs(z - b.z1)) < CORNER_ROOM;
-  // Not the blocks a Y or V junction has cut a corner off: their real kerb is not their bounds.
-  const square = (block) => !(blocks.bends ?? []).some((b) => b.lower?.includes(block) || b.bentEdge?.(block) !== null && b.bentEdge?.(block) !== undefined);
-  const built = blocks.filter((b) => b.type === 'built' && square(b));
+  const built = blocks.filter((b) => b.type === 'built' && squareBlock(blocks, b));
 
   // Lines at shop doors the camera can see into: along the shopfront, beside the door rather than
   // across it, the first of them facing it and the rest facing the one in front.
@@ -158,6 +156,10 @@ export function planNeighbors(rng, { blocks, benches = [], doors = [], clear }) 
 
   return { walkers, spots };
 }
+
+/** Not a block a Y or V junction has cut a corner off: its real kerb is not its bounds. */
+export const squareBlock = (blocks, block) => !(blocks.bends ?? [])
+  .some((b) => b.lower?.includes(block) || (b.bentEdge?.(block) ?? null) !== null);
 
 function shuffled(rng, list) {
   const out = [...list];

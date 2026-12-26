@@ -268,6 +268,8 @@ final class Renderer {
     var garage: GarageShot?
     /// Its blur, for as long as the visit lasts.
     private var focus: GarageFocus?
+    /// Kept once made. On the 2017 Apple TV made with the rest, so the shipped archive holds them.
+    private lazy var focusPipes = GarageFocus.pipes(lib: lib, format: Renderer.colorFormat) { [unowned self] in try built($0) }
     /// Clocks the game advances (main.js `tickRiverWater`, `tickEdgeFog`, the CRT's flicker). Nil
     /// leaves the file's frozen value.
     var waterTime: Float?
@@ -628,7 +630,7 @@ final class Renderer {
             }
             let extra: [MTLPixelFormat] = settings.ao ? (glow ? [Renderer.shareFormat, .rgba8Unorm] : [Renderer.shareFormat]) : []
             layers = try WeatherLayers(device: device, lib: lib, colorFormat: Renderer.colorFormat, depthFormat: Renderer.depthFormat, extra: extra,
-                                       samples: settings.msaa)
+                                       samples: settings.msaa, build: built)
         }
         // three's order: opaque, then transparent; within each by renderOrder, and the transparent
         // back to front by the object's own position (WebGLRenderList / RenderList `reversePainterSortStable`).
@@ -715,6 +717,7 @@ final class Renderer {
         for it in kitItems.values where it.d.name == "route-line" && it.d.blending == 2 {
             _ = try pipe(mask: it.mask, gloss: it.gloss, feats: it.feats, blend: true, additive: false, colorWrite: it.d.colorWrite != false)
         }
+        if lite { _ = focusPipes }
         closeArchive()
         if lite && cull { for it in every { tile(it) } }
         let sd = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float, width: mapSize, height: mapSize, mipmapped: false)
@@ -1654,7 +1657,7 @@ final class Renderer {
             }
 
             // In the garage what stands well behind or in front of the taxi is out of focus.
-            if garage == nil { focus = nil } else if focus == nil { focus = GarageFocus(device: device, lib: lib, format: Renderer.colorFormat) }
+            if garage == nil { focus = nil } else if focus == nil { focus = focusPipes.map { GarageFocus(device: device, pipes: $0) } }
             let shown = garage.flatMap { focus?.encode(cb, frame: frameTex, depth: depthTex, shot: $0) } ?? frameTex
 
             // While the glass is wet the frame ends in a target of the lens's own (main.js L809-817).
