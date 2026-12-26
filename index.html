@@ -738,6 +738,20 @@
         gap: clamp(20px, 6vh, 44px); background: #000; color: #fff; text-align: center;
         font-family: var(--game-font); touch-action: none; user-select: none; -webkit-user-select: none;
       }
+      /* A shift missed by a few feet (game/nearmiss.js): two lines at the foot of the slow
+         motion, between the stick and the pedals, since the car and the ring have the middle. */
+      #near-miss {
+        position: fixed; left: 0; right: 0; bottom: calc(var(--ctl-bottom) + 6px); z-index: 27; pointer-events: none;
+        text-align: center; color: #fff; font-family: var(--game-font); text-shadow: 0 3px 14px rgba(10, 20, 40, 0.75);
+        animation: near-miss-in 0.4s var(--words-at) cubic-bezier(0.34, 1.56, 0.64, 1) both; transition: opacity 0.2s ease;
+      }
+      #near-miss.is-leaving { opacity: 0; animation: none; }
+      /* Upright the row leaves no gap, so they stand over it. */
+      @media (orientation: portrait) { #near-miss { bottom: calc(var(--ctl-bottom) + var(--ctl-h) + 20px); } }
+      #near-miss .near-miss-title { font-size: clamp(36px, min(10vw, 17vh), 84px); font-weight: 700; line-height: 1; letter-spacing: -0.01em; }
+      #near-miss .near-miss-line { margin-top: 8px; font-size: clamp(20px, min(5vw, 8vh), 34px); font-weight: 700; line-height: 1.1; color: #F5C130; }
+      @keyframes near-miss-in { from { transform: scale(0.8); opacity: 0; } to { transform: none; opacity: 1; } }
+      @media (prefers-reduced-motion: reduce) { @keyframes near-miss-in { from { opacity: 0; } to { opacity: 1; } } }
       /* The stick and the pedals still feel the thumbs through it. */
       body.steer-stick :is(#shift-done, #shift-start) { pointer-events: none; }
       .shift-done-title {

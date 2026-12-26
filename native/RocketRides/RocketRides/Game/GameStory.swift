@@ -96,6 +96,8 @@ struct StoryDebug {
     }
 }
 
+private let raceOfferClassic = UserDefaults.standard.string(forKey: "raceoffer") == "classic"
+
 final class StoryWire {
     private unowned let game: Game
     let debug = StoryDebug.read()
@@ -324,6 +326,8 @@ final class StoryWire {
             soon: debug.race == "1", bass: { [unowned game] in game.musicBass() },   // L3588 `sfx.bass`
             hydraulics: true, readyGate: false, lateReveal: true, snapCut: true, firstDue: nil,
             dueNow: { [unowned self] in self.storyOnly() ? self.game.offDuty?.events.open("race") ?? false : nil },
+            // main.js `atOnce`; `-raceoffer classic` waits for the racer to come within reach, as Story does.
+            atOnce: { [unowned self] in !raceOfferClassic && self.storyOnly() && (self.game.offDuty?.events.open("race") ?? false) },
             loco: { [unowned game] in game.boost.state.held },
             rocketStart: true, fishtail: true, midFlag: false,
             racerGlow: r?["racerGlow"] as? String ?? "#2FE6FF", waypoint: r?["waypoint"] as? String ?? "#FFFFFF")
