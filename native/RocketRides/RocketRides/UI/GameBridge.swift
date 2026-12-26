@@ -103,8 +103,19 @@ final class GameDriveActions: GameUIActions {
     /// their own). False and the view goes on to the retry prompt.
     func runEndFinale() -> Bool {
         guard let game, let commands = game.flow?.runEndFinale() else { return false }
+        closeReel()
+        game.crash?.reels?.stop()                    // the card's clip films the city, so the reel lets go of it
         game.perform(commands)
         return true
+    }
+
+    func openReel() {
+        guard let reels = game?.crash?.reels, reels.open() else { return }
+        model.reelFull = true
+    }
+    func closeReel() {
+        game?.crash?.reels?.close()
+        model.reelFull = false
     }
 
     /// A tap on the card (the view keeps the 300 ms guard): its `onClose` plays the next card or
@@ -131,6 +142,10 @@ extension GameUI {
         guard preview == nil, let flow = game.flow else { return }
         actions = GameDriveActions(game: game, model: model)
         gameSound = GameSound(game: game)
+        game.crash?.reels?.onCut = { [weak self] moment in
+            reelCuts += 1
+            self?.model.reelCut = moment.map { .init(label: $0.label, value: $0.value, serial: reelCuts) }
+        }
         game.wipeCovering = { [weak self] in self?.model.wipeCovering ?? false }
         game.onFlow = { [weak self, weak game] c in
             guard let self, let game else { return }
@@ -250,6 +265,7 @@ extension GameUI {
             case .pauseOff: game.paused = false
             case .bannerClear:
                 model.runEnd = nil
+                model.reelFull = false
                 model.onScoreName = nil
             case .bodyClasses: model.hudAway = false
             case .labelsClear: model.clearPops()
@@ -321,6 +337,7 @@ extension GameUI {
         }
         var end = HUDModel.RunEnd(id: runEndCards, title: card.title, reason: card.reason, stats: stats, retryLabel: card.retryLabel)
         end.still = game.crash?.still.map { UIImage(cgImage: $0) }
+        end.reel = game.crash?.reels?.prepare() ?? false
         if let scores = card.scores {
             end.scoreRank = scores.rank
             end.scoreId = scores.id
@@ -476,3 +493,4 @@ private var cashFedAt = 0.0
 private var gameSound: GameSound?
 /// Gives each run-end card its own id, so the view opens it afresh.
 private var runEndCards = 0
+private var reelCuts = 0

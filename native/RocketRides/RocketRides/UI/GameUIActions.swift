@@ -74,6 +74,9 @@ protocol GameUIActions: AnyObject {
     /// The board is done: `finale` → `showUnlockedMoves(playAgain)`. Answer true if a New Move card
     /// is coming (the game then sets `screen = .newMove`); false and the UI shows the retry prompt.
     func runEndFinale() -> Bool
+    /// The highlight reel in the card was tapped (reelframe.js `onOpen`), and the tap that puts it back.
+    func openReel()
+    func closeReel()
     /// The New Move card was tapped shut (newmove.js `onClose`).
     func newMoveClosed()
     /// "Play again" / "Play Saturday": `playAgain()` (L8717).
@@ -107,6 +110,8 @@ extension GameUIActions {
     func runEndStatsShown() {}
     func initialsEntered(_ name: String) {}
     func runEndFinale() -> Bool { false }
+    func openReel() {}
+    func closeReel() {}
     func newMoveClosed() {}
     func playAgain() {}
 }

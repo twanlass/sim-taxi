@@ -85,7 +85,8 @@ final class FareSlotNodes {
         guard let root = kit.node("fareSlot\(index)"),
               let passenger = kit.node("passenger", under: root), let passPost = kit.node("post", under: passenger),
               let person = kit.node("person", under: passPost),
-              let destination = kit.node("destination", under: root), let destPost = kit.node("post", under: destination),
+              // `fareDestination` in a kit baked since #1006, which gave the web's group a name of its own.
+              let destination = kit.node("fareDestination", under: root) ?? kit.node("destination", under: root), let destPost = kit.node("post", under: destination),
               let marker = kit.node("fareMarker", under: root) else { return nil }
         self.root = root; self.passenger = passenger; self.passPost = passPost; self.person = person
         self.destination = destination; self.destPost = destPost; self.marker = marker

@@ -633,6 +633,7 @@ final class Game {
             // way out); its combo step, its fuel, the shake and the dust are Game/SmashPay.swift's.
             rw.onSmash { [unowned self] e in
                 self.onSound?(.roadworkSmash(stunt: !e.exit && !(self.fares?.state.gameOver ?? false)))
+                if !e.exit, let crash = self.crash { crash.reels?.spotter.smashed(crash.simClock, "Roadworks", self.traffic.taxi.v, 0.7) }
                 self.smashPay.roadworkSmash(e)
             }
             // For stills (`-close`): where the zone went and where its crew stands.
@@ -1028,6 +1029,7 @@ final class Game {
     func perform(_ commands: [RunFlow.Command]) {
         let taxi = traffic.taxi
         for c in commands {
+            if case .reset = c { crash?.reels?.reset() }     // main.js L10075, before anything is put back
             story?.perform(c)                                // story: its reset steps
             switch c {
             case .startBackstory:                            // L8386 `startBackstory`: the camera to the garage
@@ -1153,6 +1155,8 @@ final class Game {
         if newMove?.isOpen() == true { onCardFrame?(wallDt); return }
         if let flow { perform(flow.frame()) }                // L9245, before the tick
         if let crash, crash.replayFrame(wallDt) { return }
+        // The highlight reel in the run-end card (main.js L10648): the replay's freeze again.
+        if crash?.reels?.frame(wallDt) == true { onCardFrame?(wallDt); return }
         // A finished shift, once it is black: nothing steps. The radio plays on; the engine does not.
         let slow = shiftDone.scale()
         if slow == 0 { onSound?(.still); return }
@@ -1290,6 +1294,7 @@ final class Game {
         taxiFlash.update(dt)
         story?.afterCamera(dt)                               // story: the bank job on game time (L9851)
         crash?.record()                                      // L10353, last
+        crash?.reels?.tick()                                 // main.js L11820
     }
 
     /// main.js L9941-10060, the part of each event that is the game's rather than the sound's
@@ -1312,6 +1317,7 @@ final class Game {
                 traffic.setTaxiOccupied(true)
                 errands?.fareBoarded()                       // L9975: a trip to a lot, laid again from here
             case "delivered":
+                if let fare = e.fare { crash?.reels?.dropped(fare) }
                 taxi.route = []; taxi.pendingTarget = nil
                 traffic.setTaxiOccupied(false)
             case "checkpoint":
@@ -1749,7 +1755,9 @@ final class Game {
         if let o = snowScene, let g = kit.node("snowplow") { ghostGroups.append((o.tapeRoot, g)) }
         for robo in robotaxis?.robos ?? [] { if let g = robo.kitGroup { ghostGroups.append((robo.tapeRoot, g)) } }
         carGhosts.pose(kit: kit, groups: ghostGroups)
+        crash?.reels?.wear()
         kit.update()
+        crash?.reels?.takeOff()
     }
 
     /// The frame's point lights (Renderer.swift `PointLight`): the cop cars' and the cruiser's.
@@ -1768,7 +1776,7 @@ final class Game {
 
     /// Every pool the game fills this frame, by its mesh's name: the replay's frame while it plays.
     func vehicles() -> [String: InstanceSet] {
-        if let crash, crash.replaying { return crash.replayVehicles() }
+        if let crash, crash.replaying || crash.reels?.active == true { return crash.replayVehicles() }
         var out = liveVehicles()
         clipVehicles(&out)
         return out
