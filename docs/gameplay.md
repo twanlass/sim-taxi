@@ -3303,10 +3303,11 @@ fixed hue (`special*` in palette.js), and the glyph rides to the roof at pickup 
   re-planned only when that junction changes. They are guests in traffic like the fire engine: they
   queue, take reds through a clear street the way a chasing cop does, and can be rammed and wrecked.
   At 70% of a cop's chase lift (`CHASE_SHARE`) they catch a cruising taxi and lose a boosting one.
-  Within 16 units and on screen they fire camera flashes, the garage glint's star in white
+  Within 24 units (`SHOOT_DIST`) and on screen they fire camera flashes, the garage glint's star in white
   (`createStarMaterial`, game/glint.js). Get every car 30 units back, or wrecked, for 2.5 s running
   (`LOSE_DIST`, `LOSE_TIME`), and once one of them has taken a picture (they come on further off than
-  30, so before that there is nobody to lose), and the celebrity tips 1.5× the fare (`CELEB_TIP`, paid at the
+  30, so before that there is nobody to lose) and the taxi is a block from where it was in the last
+  one (`FLEE_DIST`: a parked taxi's photographers circle, and can pass 30 by themselves), and the celebrity tips 1.5× the fare (`CELEB_TIP`, paid at the
   drop-off through `fares.tipAboard`). The cars then drive off and leave the road out of frame. Still
   on your tail at the drop-off means no tip. If 8 s pass with no picture taken, a car that is out of
   frame comes on again, nearer (`CATCH_GIVE`). Unlike a cop, nothing pulls over for them
@@ -3316,8 +3317,8 @@ fixed hue (`special*` in palette.js), and the glyph rides to the roof at pickup 
 on every rider from shift 1 (after the tutorial fare), one at a time, for testing; `?special=off` or
 `?specialriders=classic` turns them off. `node tools/specials.mjs` checks the glyphs, the policy and
 all three rides, the photographers included: they come on, catch a taxi that never boosts on
-a ride of 15 s or more, shoot, are never lost before catching up, pay the tip once shaken off, and
-leave the road after the drop-off.
+a ride of 15 s or more, shoot, are never lost before catching up or by a parked taxi, pay the tip once shaken
+off, and leave the road after the drop-off.
 
 ### Ride share
 

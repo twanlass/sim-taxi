@@ -25,10 +25,13 @@ let CHASE_SHARE = 0.7
 /// World units off the taxi that count as left behind, and for how long all of them have to be.
 let LOSE_DIST = 30.0
 let LOSE_TIME = 2.5
+/// And how far the taxi has to have driven from where the last picture was taken: a parked taxi's
+/// photographers can circle past LOSE_DIST on their own.
+let FLEE_DIST = 20.0
 /// A car this long out with no picture taken yet comes on again, nearer, once it is out of frame.
 let CATCH_GIVE = 8.0
 /// In range for a picture, and the seconds between flashes.
-let SHOOT_DIST = 16.0
+let SHOOT_DIST = 24.0
 private let SHOOT_GAP = (0.35, 0.9)
 private let ENTER_MIN = 16.0
 private let OFF_FRAME = 0.5
@@ -75,6 +78,8 @@ final class Paparazzi {
         var lost = false
         /// Flashes fired this ride.
         var shots = 0
+        /// Where the taxi was in the last picture (FLEE_DIST).
+        var shotX = 0.0, shotZ = 0.0
     }
     private(set) var state = State()
     let rigs = (0..<PAP_CARS).map { _ in Rig() }
@@ -187,6 +192,8 @@ final class Paparazzi {
         flashes[nextFlash].tilt += 0.9
         nextFlash = (nextFlash + 1) % FLASHES
         state.shots += 1
+        state.shotX = taxi.x
+        state.shotZ = taxi.z
     }
 
     private func drawFlashes(_ dt: Double) {
@@ -245,10 +252,11 @@ final class Paparazzi {
         }
 
         // Lost them: every car a long way back or wrecked, for long enough, and only once one has
-        // taken a picture: a tail that has not arrived yet cannot be shaken.
+        // taken a picture and the taxi has driven off from there.
         if let fare = state.fare, !state.lost {
+            let fled = state.shots > 0 && hypot(taxi.x - state.shotX, taxi.z - state.shotZ) > FLEE_DIST
             let left = rigs.allSatisfy { rig in
-                rig.out && (rig.wrecked || (state.shots > 0 && rig.car.map { hypot($0.x - taxi.x, $0.z - taxi.z) > LOSE_DIST } ?? false))
+                rig.out && (rig.wrecked || (fled && rig.car.map { hypot($0.x - taxi.x, $0.z - taxi.z) > LOSE_DIST } ?? false))
             }
             state.behind = left ? state.behind + dt : 0
             if state.behind >= LOSE_TIME {

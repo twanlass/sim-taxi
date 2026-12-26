@@ -40,14 +40,25 @@ export const CHASE_SHARE = 0.7;
 export const LOSE_DIST = 30;
 export const LOSE_TIME = 2.5;
 /**
+ * And how far the *taxi* has to have driven from where the last picture was taken. A parked taxi's
+ * photographers keep circling, and the lap can take both of them past LOSE_DIST: in the native app on
+ * 2026-12-26 one tipped $17 without the taxi ever moving. A block.
+ */
+export const FLEE_DIST = 20;
+/**
  * **They cannot be lost before one of them has taken a picture**: a tail has to have been seen to be
  * shaken. A car this long on the road with no picture taken yet comes on again, nearer, once it is out
  * of frame. Until 2026-12-26 this long out (15s) counted as shaken off instead, and in 72 rides 17 tipped
  * with no car ever within 20 units, 10 of the 24 in a parked taxi.
  */
 export const CATCH_GIVE = 8;
-/** In range for a picture, in world units, and the seconds between flashes. */
-export const SHOOT_DIST = 16;
+/**
+ * In range for a picture, in world units, and the seconds between flashes. 16 until 2026-12-26: a
+ * car queued at the junction behind a parked taxi sits 18 to 22 off, and 7 of 32 parked rides went 90s
+ * without a flash. At 24 none did, and with FLEE_DIST none of the 32 tipped; Loco Mode loses them in
+ * 32 of 32 either way, median 12.7s (14.5 at 16).
+ */
+export const SHOOT_DIST = 24;
 const SHOOT_GAP = [0.35, 0.9];
 /** How far off the taxi a car may come on, at least — a block, so it arrives rather than appears. */
 const ENTER_MIN = 16;
@@ -131,6 +142,9 @@ export function createPaparazzi({ scene, traffic, rng, seen = () => true, onLost
     lost: false,
     /** Flashes fired this ride. None yet, and there is nobody to lose. */
     shots: 0,
+    /** Where the taxi was in the last picture (FLEE_DIST). */
+    shotX: 0,
+    shotZ: 0,
   };
   let aimKey = null;
 
@@ -250,6 +264,8 @@ export function createPaparazzi({ scene, traffic, rng, seen = () => true, onLost
     flash.t = 0;
     flash.tilt += 0.9;
     state.shots += 1;
+    state.shotX = taxi.x;
+    state.shotZ = taxi.z;
   }
 
   const spin = new THREE.Quaternion();
@@ -316,12 +332,14 @@ export function createPaparazzi({ scene, traffic, rng, seen = () => true, onLost
     }
 
     // Lost them: every car is a long way back or wrecked, for long enough. Only once one has taken
-    // a picture (one does for both: waiting on each took Loco Mode a median 27s, not 13): a car comes on a block or more off, often further than LOSE_DIST, and a
+    // a picture (one does for both: waiting on each took Loco Mode a median 27s, not
+    // 13) and the taxi has driven off from there: a car comes on a block or more off, often further than LOSE_DIST, and a
     // tail that has not arrived yet cannot be shaken — the first cut paid the tip before either
     // car had been seen. A car still due to come on counts as on your tail for the same reason.
     if (state.fare && !state.lost) {
+      const fled = state.shots > 0 && Math.hypot(taxi.x - state.shotX, taxi.z - state.shotZ) > FLEE_DIST;
       const left = rigs.every((rig) => rig.out && (rig.wrecked
-        || (rig.car && state.shots > 0 && Math.hypot(rig.car.x - taxi.x, rig.car.z - taxi.z) > LOSE_DIST)));
+        || (rig.car && fled && Math.hypot(rig.car.x - taxi.x, rig.car.z - taxi.z) > LOSE_DIST)));
       state.behind = left ? state.behind + dt : 0;
       if (state.behind >= LOSE_TIME) {
         state.lost = true;
