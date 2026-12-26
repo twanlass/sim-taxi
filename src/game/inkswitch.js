@@ -5,12 +5,13 @@
  *
  * The number beside it is the frame rate over the last second, which is what decides whether any of this ships.
  */
-const KEY = 'simtaxi.ink';
+const KEY = 'simtaxi.ink2';
 const CHOICES = [
-  ['today', 'Today'], ['lines', '1 Lines'], ['tone', '2 Dots'], ['comic', '3 Comic'], ['noir', 'Noir'],
-  ['manga', 'Manga'], ['clear', 'Clear line'], ['riso', 'Riso'], ['wood', 'Woodblock'],
+  ['today', 'Today'], ['tone', 'Dots'], ['heavy', '1 Traffic'], ['pace', '2 Moving'], ['yours', '3 Yours'],
+  ['quiet', '4 Quiet city'], ['rush', '5 Loco lines'],
+  ['lines', 'Lines'], ['comic', 'Comic'], ['noir', 'Noir'], ['manga', 'Manga'], ['clear', 'Clear line'], ['riso', 'Riso'], ['wood', 'Woodblock'],
 ];
-const DEFAULTS = { city: 'tone', garage: 'comic' };
+const DEFAULTS = { city: 'rush', garage: 'comic' };
 
 const known = (look) => CHOICES.some(([id]) => id === look);
 
@@ -21,7 +22,7 @@ function load() {
   } catch { return { ...DEFAULTS }; }
 }
 
-/** `pinned` (`?ink=lines|tone|comic|today`) holds one look in both places until an arrow is pressed. */
+/** `pinned` (`?ink=<look>`) holds one look in both places until an arrow is pressed. */
 export function createInkSwitch({ pinned = null, hidden = false } = {}) {
   const picks = known(pinned) ? { city: pinned, garage: pinned } : load();
   let place = 'city';

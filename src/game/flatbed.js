@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { inkAs } from './inkclass.js';
 import { skipWhenEmpty } from '../util/emptypools.js';
 import { CAR_LEN, CAR_W, TRUCK_LEN, TRUCK_W, TRUCK_BOX_X } from '../sim/traffic.js';
 import { TAXI_TAILPIPE_BACK } from '../geometry/taxi.js';
@@ -145,7 +146,7 @@ export const LOAD_YAW = 0.04;
 export function createFlatbed(rng, scene, traffic, camera = null, { soon = false } = {}) {
   const group = new THREE.Group();
   group.name = 'flatbed';
-  scene.add(group);
+  scene.add(inkAs(group, 'traffic'));
 
   const smashListeners = [];
   const landListeners = [];

@@ -13,6 +13,9 @@ export const INK_PRINTS = {
   wood: ['#17233F', '#2F5D86', '#D99B6C', '#F6E9CC'],
 };
 
+/** The ring the ink draws round what is yours, and round the police. */
+export const INK_SIGNALS = { mine: '#FFFFFF', law: '#FF3B30' };
+
 export const PALETTE = {
   // Light sky blue overhead, going paler — not white — at the horizon.
   //

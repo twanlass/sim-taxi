@@ -2655,17 +2655,33 @@ uploads.
 ## Ink — `game/gpuink.js`
 
 **A preview, WebGPU only.** Black outlines, flatter color and halftone dots in the shadows, over the finished
-frame. Two arrows under the pause button (`game/inkswitch.js`) step through today's look and eight others while
+frame. Two arrows under the pause button (`game/inkswitch.js`) step through today's look and the others while
 the game runs, with the frame rate beside them: three strengths in the game's own colors (`lines`, `tone`,
 `comic`), and five that print in inks of their own (`noir`, `manga`, `clear`, `riso`, `wood`). A look is a row
 of numbers in `INK_LOOKS` plus four inks in `INK_PRINTS` (palette.js), so a new one is not a new shader.
-Strong colors come back through the inks (`keep`), so the taxi and a rider's green still read in noir. The city opens on `tone` and the garage on `comic`; each
+Strong colors come back through the inks (`keep`), so the taxi and a rider's green still read in noir. The city opens on `rush` and the garage on `comic`; each
 place keeps its own choice. `?ink=classic` builds neither.
 
 It is another version of the frame's last pass (`inkQuad` in `game/gpuframe.js`), so there is no second
 drawing of the city, and "Today" runs exactly the pass the game always ran. It reads the depth texture the
 occlusion already needs: a step in depth is an outline and a change of slope is a crease. The garage's soft
 focus is off while it is inked.
+
+**The weight of a line says something** in the five looks built on `tone`. The frame's second attachment had
+a channel free, and it carries whose each pixel is (`game/inkclass.js`): scenery, ground, rider, police, traffic,
+taxi. Transparent things that write no depth (a headlight's pool, a disc on the road) stay scenery.
+
+- `heavy`: a 2 px outline round everything that drives, thinner lines on the city, and no dots or black on car paint.
+- `pace`: the same, but a car earns the outline by moving. A car stopped at a red is as solid as a moving one, so
+  this hides a hazard; it is here to be compared.
+- `yours`: a white ring outside the black on the taxi and waiting riders, a red one on police.
+- `quiet`: the city's lines print in a darker shade of what they stand on, and the dots leave the road, and
+  the city's color fades (`wash`) while cars, riders and anything strongly colored, the route included, keep theirs.
+- `rush`: `quiet`, plus speed lines from the picture's edges in Loco Mode.
+
+The outline is a ring of taps outside the car, so it covers road and never the car's paint. A car's speed (and
+whether it is police this minute) rides in the unused last row of its instance matrix, so traffic needs no new
+attribute. Off (`?ink=classic`), that row stays zero.
 
 Three things it has to get right:
 
@@ -2678,7 +2694,7 @@ Three things it has to get right:
 
 Cost: up to 8 more color and 16 more depth reads a pixel, plus 4 color reads for paint edges. In software (SwiftShader, 852x393
 at 1.7x) the whole frame took about 8% longer for `lines`, 18% for `tone` and 14% for `comic`, which are
-within a few percent of each other's noise (before the other five were added; not re-measured). **No phone has been measured.**
+within a few percent of each other's noise (before the others were added; not re-measured). The outline adds up to 30 reads of the class channel a pixel. **No phone has been measured.**
 
 ## Bloom — `game/bloom.js`
 
