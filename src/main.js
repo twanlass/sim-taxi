@@ -205,6 +205,7 @@ import { armored, createTaxiParts, REPAIR_ID } from './game/upgrades.js';
 import { createGarageShop } from './game/garageshop.js';
 import { showDayCard } from './game/daycard.js';
 import { createShiftBar } from './game/shiftbar.js';
+import { createShiftDone } from './game/shiftdone.js';
 import { createHomeScreenTip } from './game/homescreen.js';
 import { createTitleScreen, TITLE_CAM } from './game/titlescreen.js';
 import { BACKSTORY_VOICES, backstoryMode, backstoryVoiced, tellBackstory, wantsBackstory } from './game/backstory.js';
@@ -1706,6 +1707,17 @@ const waves = createWaves({
   start: startWave,
 });
 const wavesOn = () => riderRace() && !arcadeClassic;
+// A finished shift stops the city and says so, with the garage a tap away (game/shiftdone.js, Tyler,
+// 2026-12-26). `?shiftdone=classic` is the compact card over live play. Timed shifts only, and never
+// under the scripted players (bot, bench, soak), who have no thumb to leave it with.
+const shiftDone = !shot && !timedShiftClassic && !waveBreakClassic
+  && new URLSearchParams(window.location.search).get('shiftdone') !== 'classic'
+  && !['bot', 'bench', 'soak'].some((k) => new URLSearchParams(window.location.search).has(k))
+  ? createShiftDone() : null;
+// The buzzer has gone but the taxi is in the air or in a scene of its own: the screen waits for it.
+let shiftDoneDue = false;
+// Everything earned up to the last shift complete screen, so the next one can say what this shift made.
+let shiftEarnedFrom = 0;
 // `?wave=N`: Arcade opens on shift N, for testing what arrives late (robo-taxis from 4). The
 // tutorial rider still comes first and starts that shift's clock. Not `?shift=`: Story owns it.
 // Story's set pieces stay in Story (Tyler, 2026-12-05: "the bank robbery and the street racer, we
@@ -1747,7 +1759,9 @@ const fares = tagFx(scene, () => createFareSystem(makeRng(runSeed + 55), scene, 
   santaOn: () => holiday,
   breakBank: () => breakEvents.open('bank'),
   // The race from the tap to the line, the getaway to its drop-off, the garage from the door in.
-  errand: () => getaway() || Boolean(race?.active()) || Boolean(opening?.visiting()),
+  // And the shift complete screen, up or waiting to come up: the break starts on the far side of it.
+  errand: () => getaway() || Boolean(race?.active()) || Boolean(opening?.visiting())
+    || shiftDoneDue || Boolean(shiftDone?.isOpen()),
   bankOpen: () => !eventShut('bank') && (today === null || today.bank !== 'off'),
   // The bank rider's coin loads with every one who rides — BANK_ROBBER_STEP in game/fares.js.
   risingOdds: new URLSearchParams(window.location.search).get('robberyodds') !== 'classic',
@@ -1974,7 +1988,8 @@ const depotRun = garage && !shot
             // No room to show: the garage does what it did before it had one.
             onFail: () => { if (health < 1) buy([REPAIR_ID]); out(); },
           });
-          if (wipe) wipe.cut(inside); else inside();
+          // Already black when the visit was a jump from the shift complete screen (`jumpToShop`).
+          if (!wipe?.cut(inside)) inside();
         },
         // The car is back on the lane, 5.5 units short of a junction: put a job under it before it
         // gets there. A route the player planned while it was inside stands — `stageCar` never saw
@@ -5376,6 +5391,51 @@ function freeStops() {
   }
 }
 
+/** The shift complete screen, for the shift waves.js has just closed. Called once the taxi is free. */
+function openShiftDone() {
+  shiftDoneDue = false;
+  const { shift, done } = waves.state.last;
+  const earned = fares.state.money + fares.state.invested;
+  const next = waves.state.wave;
+  const health = Math.max(0, Math.round((100 * traffic.taxi.hp) / TAXI_HP));
+  const canShop = Boolean(garageShopOn && depotRun && opening?.phase() === 'done');
+  // The room starts building behind the screen, so the jump lands in it rather than on a black wait.
+  if (canShop) garageShop.warm();
+  boost.release();
+  releaseGas();
+  releaseBrake();
+  shiftDone.open({
+    shift,
+    stats: [
+      { label: 'Riders', value: `${done}` },
+      { label: 'Earned', value: `$${Math.max(0, earned - shiftEarnedFrom)}` },
+      { label: 'Taxi health', value: `${health}%`, tone: health < 50 ? 'bad' : null },
+    ],
+    next: `Next: shift ${next}, ${timedQuotaFor(next)} riders in ${formatRunTime(shiftClockFor(next))}`,
+    cash: fares.state.money,
+    onShop: canShop ? jumpToShop : null,
+    onKeep: () => {},
+  });
+  shiftEarnedFrom = earned;
+}
+
+/**
+ * The shift complete screen's Shop: straight into the garage from wherever the taxi is, behind a cut
+ * to black, then out of its door as after any visit. A rider still aboard comes along: off duty there
+ * is no clock for the visit to hold on them, which is what `canRepair` refuses a drive in for.
+ */
+function jumpToShop() {
+  const go = () => {
+    shiftDone.close();
+    // A trip there by tap is overtaken by this one.
+    depotRun.abandon();
+    depotRun.arm(true);
+    depotRun.arrive(0, 'near');
+    opening.goInside();
+  };
+  if (!wipe?.cut(go)) go();
+}
+
 /** Whether a tap on the depot would be taken right now — `sendForRepairs`'s refusals, and the picker's. */
 function canRepair() {
   if (!depotRun || !opening || opening.running() || opening.visiting()) return false;
@@ -6278,7 +6338,8 @@ function showWaveHud() {
   const clock = waves.timed && shiftLeft !== null ? Math.ceil(shiftLeft) : null;
   if (waves.timed && shiftLeft === null) waveOnBreak = true;
   // The break: the row counts it down instead, and the frame it runs out says "Shift N".
-  const breakLeft = waveBreakClassic ? 0 : waves.breakLeft(fares.state.elapsed);
+  // Less a hair: `holdBreak` adds up in floats, and 20.0000001 would count as 21.
+  const breakLeft = waveBreakClassic ? 0 : Math.max(0, waves.breakLeft(fares.state.elapsed) - 1e-6);
   // The bar holds the shift just cleared full through the break, then starts the next one empty.
   if (shiftBar) {
     const prev = Math.max(1, wave - 1);
@@ -9580,6 +9641,9 @@ function resetRun({ toTitle = false } = {}) {
   // The run's own numbers.
   fares.reset();
   waves.reset();
+  shiftDone?.close();
+  shiftDoneDue = false;
+  shiftEarnedFrom = 0;
   breakEvents.reset();
   combo.reset();
   boost.reset();
@@ -9883,6 +9947,15 @@ function tick() {
     stillDrawn = true;
     return;
   }
+  // The shift complete screen, once the city has wound down under it (`shiftDone.scale` below): the
+  // pause's freeze, drawn once for the same reason. The radio plays on; the engine does not.
+  // Not over a wreck on the last moving frame: that falls through, and the run's end takes the screen down.
+  if (shiftDone?.isOpen() && shiftDone.scale() === 0 && !traffic.taxi.crashed && !fares.state.gameOver) {
+    sfx?.still();
+    if (!stillDrawn) renderFrame();
+    stillDrawn = true;
+    return;
+  }
   stillDrawn = false;
   // `?debug`'s inspect mode: the same freeze as the pause with nothing drawn over the city, and the
   // camera handed to game/inspect.js — which moves it from input events, so all this has to do is
@@ -10011,6 +10084,14 @@ function tick() {
       traffic.taxi.hopKind === 'bridge' ? MEGA_SLOW_MO_MIN : LAUNCH_SLOW_MO_MIN));
   } else {
     dt *= crushScale;
+  }
+  // The shift complete screen, held back until the taxi is down on the road and nobody else's. It
+  // stops the city over WIND_DOWN_MS rather than on one frame; a wreck inside that is the run's end.
+  if (shiftDone) {
+    const taxi = traffic.taxi;
+    if (fares.state.gameOver || taxi.crashed) { shiftDoneDue = false; shiftDone.close(); }
+    else if (shiftDoneDue && !taxi.staged && taxi.hopFrom == null && !opening?.visiting()) openShiftDone();
+    dt *= shiftDone.scale(nowMs);
   }
   simClock += dt;
 
@@ -10703,11 +10784,12 @@ function tick() {
       // target and `depotRun.update` stands down on the next frame. A car already staged in the
       // driveway finishes its visit and `resumeJob` hands it the drop-off on the way out.
     } else if (type === 'wave') {
-      // A wave cleared — see game/waves.js. The break is already holding new riders (and, by
-      // default, every clock) back; the card says so, and names the garage while there is damage
-      // to mend. "Shift N" itself lands when the break runs out (`showWaveHud`).
+      // A wave cleared — see game/waves.js. A timed shift gets a screen of its own
+      // (`openShiftDone`). Otherwise the break is already holding new riders (and, by default,
+      // every clock) back; the card says so, and names the garage while there is damage to mend. "Shift N" itself lands when the break runs out (`showWaveHud`).
       haptic('perfect');
-      if (waveBreakClassic) popLabel(`Shift ${fare.wave}`, 'is-wave');
+      if (shiftDone) shiftDoneDue = true;
+      else if (waveBreakClassic) popLabel(`Shift ${fare.wave}`, 'is-wave');
       else {
         const hurt = traffic.taxi.hp < TAXI_HP;
         // "Off duty" is the break's player name (Tyler, 2026-12-24).

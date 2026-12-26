@@ -107,6 +107,7 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?shiftrobos=classic` | Arcade's shifts never bring robo-taxis (by default they come on at shift 4, one more and keener each shift) | | ported | [gameplay.md](gameplay.md#robo-taxis) |
 | `?robotaxi=classic` | No robo-taxis: nobody else in town takes your riders | | ported | [gameplay.md](gameplay.md#robo-taxis) |
 | `?shiftbar=classic` | Arcade survival's shift count as text under the cash ("Shift 3  4 to go") instead of the notched bar with a mini taxi top centre, and the full-size clear and start cards instead of the compact ones | | ported | [gameplay.md](gameplay.md#survival-waves) |
+| `?shiftdone=classic` | The end of a timed shift as a small card over live play, instead of the shift complete screen that stops the city and offers the garage | | web only | [gameplay.md](gameplay.md#survival-waves) |
 | `?wavebreak=classic` | Arcade survival without the break between waves: a 4 s beat with no new riders while every clock keeps running, a small "Shift N" pop instead of the clear and start cards, and no countdown on the HUD | | ported | [gameplay.md](gameplay.md#survival-waves) |
 | `?breakevents=classic` | No street race or bank robbery in the breaks between Arcade's timed shifts: the garage and nothing else | | web only | [gameplay.md](gameplay.md#survival-waves) |
 | `?story=classic` | Story and Arcade on the title, instead of the one Play that starts Arcade's shifts | | ported | [gameplay.md](gameplay.md#the-week) |

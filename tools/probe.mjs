@@ -56,6 +56,7 @@ import { createStreetProps, planStreetProps } from '../src/game/streetprops.js';
 import { createGarbage, planTrashPiles } from '../src/game/garbage.js';
 import { createRoboTaxis, RACE, DOWN_SECONDS, shiftRobos, SHIFT_ROBOS } from '../src/game/robotaxi.js';
 import { createRideShare, fleetFor, spawnGapFor, SHARE } from '../src/game/rideshare.js';
+import { windDown, WIND_DOWN_MS, ARM_MS } from '../src/game/shiftdone.js';
 import { createWaves, quotaFor, kerbSize, gapFor, paceFor, PATIENCE_SWING, GAP_SWING, BREAK_SECONDS, timedQuotaFor, shiftClockFor, patrolsFor } from '../src/game/waves.js';
 import { createBreakEvents, EVENTS } from '../src/game/breakevents.js';
 import { roboShellParts, roboBandGeometry, roboWellLiners, createRoboTaxiMesh, roboDoorGeometries } from '../src/geometry/robotaxi.js';
@@ -24372,6 +24373,11 @@ let chopperOrder; // likewise
   check('timed shifts: an errand stops the break\'s countdown, and a rider carried over it counts to the next shift',
     outcome === 'cleared' && carried === 2 && Math.abs(before - after) < 1e-9 && w.breakLeft(200) === 0,
     `break ${before.toFixed(1)}s left before a 60s errand, ${after.toFixed(1)}s after, ${carried} counted`);
+
+  check('timed shifts: a cleared shift says what it made, for the shift complete screen',
+    w.state.last?.shift === 1 && w.state.last.done === 1 && w.state.last.quota === timedQuotaFor(1)
+    && windDown(0) === 1 && windDown(WIND_DOWN_MS / 2) < 0.5 && windDown(WIND_DOWN_MS) === 0 && ARM_MS > WIND_DOWN_MS,
+    JSON.stringify(w.state.last));
 
   let shift = 2;
   let on = true;
