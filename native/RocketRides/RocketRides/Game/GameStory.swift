@@ -201,7 +201,7 @@ final class StoryWire {
                    onSpotted: { [unowned self] cop in self.game.onSound?(.copSpotted(x: cop.x, z: cop.z)) },   // L2136: pick and the chirp
                    onCaught: { [unowned self] _, ram in self.bust(ram) },
                    onRammed: { [unowned self] cop in self.onPatrolRammed?(cop) },
-                   onLost: { _ in }, onHid: { _ in })
+                   onLost: { [unowned self] _ in self.lostThem(1) }, onHid: { _ in })
         }
         for (k, p) in patrols.enumerated() {
             p.state.cooldown += Double(k) * 12
@@ -216,6 +216,11 @@ final class StoryWire {
         setGetawayMode(UserDefaults.standard.string(forKey: "getaway"))
         if debug.robbery != "off" { buildRobbery(story, door: XZ(x: door["x"]!, z: door["z"]!)) }
         buildRace(story)
+    }
+
+    /// The police have lost the taxi: worth `score` to the highlight reel (Game/Highlights.swift `lost`).
+    private func lostThem(_ score: Double) {
+        if let crash = game.crash { crash.reels?.spotter.lost(crash.simClock, score) }
     }
 
     // MARK: building
@@ -238,6 +243,7 @@ final class StoryWire {
             forced: { [unowned self] in self.debug.robbery == "1" || self.debug.robbery == "now" },
             // The police have lost the taxi: the drop-off is on the map now, and marked, as at the bank.
             onCooled: { [unowned self] fare in
+                self.lostThem(1.25)
                 self.cue(.label("Lost them!", cls: [], ms: nil, center: nil))
                 self.cue(.haptic("perfect"))
                 self.taxi.route = []
