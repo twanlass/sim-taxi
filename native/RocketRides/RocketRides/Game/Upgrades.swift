@@ -115,7 +115,15 @@ func gearFor(_ parts: PartLevels) -> Gear {
 // stock taxi, a smaller one on top of the hot rod.
 private let TOP_OVER = 0.1
 private let PULL_OVER = 0.15
-extension GasBoost {
+let GAS_BOOST_TIME = 15.0
+final class GasBoost {
+    private(set) var left = 0.0
+    func start() { left = GAS_BOOST_TIME }
+    func update(_ dt: Double) { left = max(0, left - dt) }
+    func reset() { left = 0 }
+    func active() -> Bool { left > 0 }
+    func fraction() -> Double { left / GAS_BOOST_TIME }
+
     func gear(_ g: Gear) -> Gear {
         if left <= 0 { return g }
         var out = g
