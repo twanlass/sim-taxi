@@ -388,6 +388,7 @@ extension GameUI {
         model.put(\.shiftBar, flow.shiftBarArgs.map { .init(shift: $0.shift, done: $0.done, quota: $0.quota, breakSecs: $0.breakSecs, clock: $0.clock, event: $0.event) })
         model.put(\.heat, game.story?.heatShown().map { .init(fill: ($0.heat * 200).rounded() / 200, seen: $0.seen) })
         if model.shiftDoneLive.card != game.shiftDone.card { model.shiftDoneLive.card = game.shiftDone.card }
+        model.put(\.nearMissFeet, game.nearMiss.flatMap { $0.leaving ? nil : $0.feet })
         if model.shiftStartLive.card != game.shiftStart.card { model.shiftStartLive.card = game.shiftStart.card }
         model.put(\.shiftBarAway, !game.paused && (game.shiftStart.card?.ms ?? 0) >= ShiftStartBeats.blackAt)
         model.put(\.shopUp, game.shopUp && model.screen == .playing)

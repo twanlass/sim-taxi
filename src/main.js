@@ -87,7 +87,7 @@ import { createVanish } from './game/vanish.js';
 import { createCrushSlowMo } from './game/crushslowmo.js';
 import { createPolice, parkedCruiser } from './sim/police.js';
 import {
-  createFareSystem, cornerFor, kerbFor, setFareSeconds, getFareSeconds, isFareClockPinned, BURGER_PRICE, REPAIR_PRICE,
+  createFareSystem, cornerFor, intersectionCentre, kerbFor, setFareSeconds, getFareSeconds, isFareClockPinned, BURGER_PRICE, REPAIR_PRICE,
   gasPriceFor, GAS_PRICE,
   BOARD_SECONDS, MAX_STRIKES, RATING_FLOOR, ratingFor, SHIFT_SECONDS,
   setTapSites,
@@ -224,6 +224,7 @@ import { showDayCard } from './game/daycard.js';
 import { createShiftBar } from './game/shiftbar.js';
 import { createHeatMeter } from './game/heatmeter.js';
 import { createShiftDone } from './game/shiftdone.js';
+import { createNearMissCard, nearMissScale, nearMissZoom, rollShort, NEAR_BEATS } from './game/nearmiss.js';
 import { createShiftStart } from './game/shiftstart.js';
 import { createHomeScreenTip } from './game/homescreen.js';
 import { createTitleScreen, TITLE_CAM } from './game/titlescreen.js';
@@ -5886,6 +5887,40 @@ function showShiftDone() {
   shiftEarnedFrom = total;
 }
 
+// A shift missed just short of its last drop-off (game/nearmiss.js): `{ since, v, ring, c, reach }` from the
+// buzzer until the next run. `ring` is the drop's mark, `c` the junction its reach is measured from.
+let nearMiss = null;
+const nearMissCard = createNearMissCard();
+function beginNearMiss({ feet, target, reach }) {
+  const taxi = traffic.taxi;
+  const ring = cornerFor(target.i, target.j);
+  nearMiss = { since: performance.now(), v: taxi.v, ring, c: intersectionCentre(target.i, target.j), reach };
+  endSpot = { x: (taxi.x + ring.x) / 2, z: (taxi.z + ring.z) / 2 };
+  endZoom = nearMissZoom(Math.hypot(taxi.x - ring.x, taxi.z - ring.z));
+  crashBannerAt = nearMiss.since + NEAR_BEATS.hold;
+  nearMissCard.show(feet);
+}
+/** Each frame of it: the taxi, out of the player's hands, rolls on and stops short. */
+function updateNearMiss(dt) {
+  const n = nearMiss;
+  if (!n || n.v <= 0) return;
+  const taxi = traffic.taxi;
+  const roll = rollShort(n.v, Math.hypot(taxi.x - n.c.x, taxi.z - n.c.z) - n.reach, dt);
+  n.v = roll.v;
+  const x = taxi.x + Math.cos(taxi.yaw) * roll.step;
+  const z = taxi.z - Math.sin(taxi.yaw) * roll.step;
+  // Not into a wall, nor into the car in front: it is out of the collisions' hands too.
+  const shut = freeDrive && freeDrive.collider.distance(x, z) < freeDrive.tune.bodyR
+    || traffic.cars.some((car) => car !== taxi && !car.crashed && Math.hypot(car.x - x, car.z - z) < NEAR_MISS_CLEAR);
+  if (shut) { n.v = 0; return; }
+  // The group by hand: a crashed taxi is not one the traffic draws.
+  traffic.taxiGroup.position.x += x - taxi.x;
+  traffic.taxiGroup.position.z += z - taxi.z;
+  taxi.x = x;
+  taxi.z = z;
+}
+const NEAR_MISS_CLEAR = 4.2;
+
 /** Every live frame: the Shop button up or down, and the jump once it is pressed and safe to make. */
 function updateShiftDone() {
   if (!shiftDone) return;
@@ -7676,7 +7711,11 @@ function updateHud(dt) {
     // `frame()`); this carries on from wherever it got to — a replay tapped past early, a bust and
     // a timeout start it here from open.
     if (iris && !iris.done() && (irisSpot || endSpot) && !reducedMotion()) {
-      if (!iris.active()) iris.start(irisSpot ?? { ...endSpot, y: 0.6 });
+      if (!iris.active()) {
+        // Just short: from the gap to the empty ring at the end of it.
+        if (nearMiss) { endSpot = nearMiss.ring; endZoom = TIMEOUT_ZOOM; nearMissCard.leave(); }
+        iris.start(irisSpot ?? { ...endSpot, y: 0.6 });
+      }
       else iris.tick();
       // The still, on the first frame the circle is down on its subject. Drawn again here so the
       // frame is in the buffer to be read; the iris itself is CSS, so it is not in the picture.
@@ -10207,6 +10246,8 @@ function resetRun({ toTitle = false } = {}) {
   disco.reset();
   waves.reset();
   shiftDone?.reset();
+  nearMiss = null;
+  nearMissCard.hide();
   shiftStart?.reset();
   shiftStartDue = null;
   shopDue = false;
@@ -10676,6 +10717,10 @@ function tick() {
       traffic.taxi.hopKind === 'bridge' ? MEGA_SLOW_MO_MIN : LAUNCH_SLOW_MO_MIN));
   } else {
     dt *= crushScale;
+  }
+  if (nearMiss) {
+    dt *= nearMissScale(nowMs - nearMiss.since);
+    updateNearMiss(dt);
   }
   if (shiftDone) {
     // A wreck on the way down to black is the run's end, and that has its own screen.
@@ -11222,7 +11267,8 @@ function tick() {
     opening.frameCamera(dt);
   } else if (endSpot) {
     // Pushed in under the iris (game/iris.js), and on a quicker ease so the push lands inside it.
-    controller.focusOn(endSpot.x, endSpot.z, endZoom * (iris?.zoom() ?? 1), dt, aspect(),
+    // Just short is all slow motion, so its camera runs on the wall clock or it would never get there.
+    controller.focusOn(endSpot.x, endSpot.z, endZoom * (iris?.zoom() ?? 1), nearMiss ? wallDt : dt, aspect(),
       iris?.active() ? 4.5 : 2.4);
   } else if (raceShot) {
     // The street race's faceoff: the two cars side by side, close up, from the cut until the
@@ -11526,6 +11572,7 @@ function tick() {
       endSpot = { x: traffic.taxi.x, z: traffic.taxi.z };
       endZoom = TIMEOUT_ZOOM;
       crashBannerAt = performance.now() + SHIFT_BANNER_DELAY;
+      if (fares.state.nearMiss) beginNearMiss(fares.state.nearMiss);
       // A missed Arcade quota can end the run with a rider aboard (fares.js clears them), so the
       // roof sign goes back to vacant; on a Story shift the seat is already empty here.
       traffic.setTaxiOccupied(false);

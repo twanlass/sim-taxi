@@ -56,6 +56,7 @@ import { createStreetProps, planStreetProps } from '../src/game/streetprops.js';
 import { createGarbage, planTrashPiles } from '../src/game/garbage.js';
 import { createRoboTaxis, RACE, DOWN_SECONDS, shiftRobos, SHIFT_ROBOS } from '../src/game/robotaxi.js';
 import { createRideShare, fleetFor, spawnGapFor, SHARE } from '../src/game/rideshare.js';
+import { feetShort, nearMissScale, rollShort, NEAR_GAP, NEAR_BEATS } from '../src/game/nearmiss.js';
 import { shiftDoneScale, shiftDoneCount, BEATS, TOTAL_MS } from '../src/game/shiftdone.js';
 import { shiftStartScale, shiftStartCount, shiftStartFlight, shiftStartWords, START_BEATS, START_MS, FLY_AT } from '../src/game/shiftstart.js';
 import { createWaves, quotaFor, kerbSize, gapFor, paceFor, PATIENCE_SWING, GAP_SWING, BREAK_SECONDS, timedQuotaFor, shiftClockFor, patrolsFor } from '../src/game/waves.js';
@@ -25202,7 +25203,7 @@ let chopperOrder; // likewise
         if (type === 'wave' || type === 'shift-over') { end = type; last = fare; }
       }
     }
-    return { end, aboard, lost: last?.lost ?? null, empty: !rFares.carrying(), money: rFares.state.money, s: rw.state, over: rFares.state.gameOver };
+    return { end, aboard, lost: last?.lost ?? null, empty: !rFares.carrying(), near: rFares.state.nearMiss, money: rFares.state.money, s: rw.state, over: rFares.state.gameOver };
   };
   const over = ended(false);
   const short = ended(true);
@@ -25211,8 +25212,31 @@ let chopperOrder; // likewise
       && over.s.wave === 2 && over.s.cleared === 0 && over.s.last === 1,
     `${over.end}, $${over.money}, shift ${over.s.wave}`);
   check('timed shifts: and one who would have made the quota does not save the shift',
-    short.end === 'shift-over' && short.aboard && short.empty && short.money === 0 && short.over && short.s.wave === 1,
+    short.end === 'shift-over' && short.aboard && short.empty === (short.near === null) && short.money === 0 && short.over && short.s.wave === 1,
     `${short.end}, $${short.money}, shift ${short.s.wave}`);
+
+  // Just short (game/nearmiss.js): only for the drop-off that would have made it, and close; the taxi's
+  // roll stops outside the drop's reach from any speed and gap, and one at cruise (14 u/s) has stopped by
+  // the time the iris starts. A boosting one with room ahead is still rolling then, short of the ring.
+  let into = 0;
+  let still = 0;
+  for (const v0 of [2, 8, 14, 31]) {
+    for (const room of [0.2, 2, 8, NEAR_GAP]) {
+      let v = v0;
+      let left = room;
+      for (let ms = 0; ms < NEAR_BEATS.hold; ms += 1000 / 60) {
+        const roll = rollShort(v, left, nearMissScale(ms) / 60);
+        v = roll.v;
+        left -= roll.step;
+      }
+      if (left <= 0) into += 1;
+      if (v > 0 && v0 <= 14) still += 1;
+    }
+  }
+  check('timed shifts: just short is one drop-off away and in sight, and the taxi never rolls into its reach',
+    feetShort({ need: 3, got: 2, seats: 1, gap: 8 }) === 32 && feetShort({ need: 3, got: 1, seats: 1, gap: 8 }) === null
+      && feetShort({ need: 3, got: 1, seats: 2, gap: 0.05 }) === 1 && feetShort({ need: 3, got: 2, seats: 1, gap: NEAR_GAP + 1 }) === null
+      && into === 0 && still === 0, `${into} reached it, ${still} still rolling`);
 
   const black = BEATS.down + BEATS.title + BEATS.count;
   check('timed shifts: a cleared shift stops on black with its count finished, and the street comes back',
