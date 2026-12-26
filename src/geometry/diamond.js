@@ -803,7 +803,8 @@ ${flipped ? '\tnormal = -normal;\n' : ''}\tfloat sheen = (1.0 - below) * pow(1.0
 ${PIE ? `\t// The pie's eaten slices are a flat black tint, not glass of the hue: no sheen, no glow.
 \tdiffuseColor = mix(vec4(0.0, 0.0, 0.0, ${glsl(PIE_EATEN_ALPHA)}), diffuseColor, below);
 \ttotalEmissiveRadiance *= below;
-` : ''}`);
+` : ''}\t// The whole mark's own fade, over whatever the fill made of it (setOpacity).
+\tdiffuseColor.a *= opacity;`);
   };
 
   return uniforms;
@@ -941,6 +942,14 @@ export function createDiamond(colorHex) {
       stream?.material.emissive.set(value);
       // The glass and the surface are the same hue restated, so they follow it to the next level.
       shadeVessel();
+    },
+    /**
+     * Fade the crystal and its outline together, 1 solid down to 0. The crystal draws first and writes
+     * depth, so the outline stays a ring round it rather than showing through.
+     */
+    setOpacity(amount) {
+      mesh.material.opacity = amount;
+      rim.material.opacity = amount;
     },
     /**
      * Light the crystal up, 0..1 — the colour half of the select pop.

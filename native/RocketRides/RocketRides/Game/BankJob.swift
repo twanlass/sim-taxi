@@ -132,7 +132,7 @@ struct BankJobSite {
     var lampOff = SIMD3<Double>(0.2704977910022518, 0.023153366173251363, 0.015996293361446288)
     var TAXI_TAILPIPE_HEIGHT = 0.74
     /// `taxiDoorPoint`'s car-local x of the rear door's middle.
-    var doorLocalX = -0.6962
+    var doorLocalX = -0.59
 
     /// `f.at(u, v, y)`: `along` across the facade and `out` toward the street, from `front`.
     func at(_ u: Double, _ v: Double) -> XZ {

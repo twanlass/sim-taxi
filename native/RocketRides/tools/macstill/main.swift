@@ -41,7 +41,8 @@ if settings.station != nil {
     renderer.writeStill(to: settings.still ?? "still.png")
     exit(0)
 }
-let game = try Game(kit: renderer.kit)
+// The city's seed unless `-run` says otherwise: a still has to come out the same twice.
+let game = try Game(kit: renderer.kit, runSeed: UserDefaults.standard.object(forKey: "run") == nil ? Game.citySeed : RunSeed.pick(city: Game.citySeed).seed)
 // The graveyard's baked meshes bound before the steps, so a smash in them is written (App.swift binds on its first frame).
 _ = game.positionPatches(bake: { renderer.bakedPositions($0) })
 game.fastWeatherSetting = { GameSettings.shared.get().fastWeather }

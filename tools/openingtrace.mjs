@@ -19,7 +19,7 @@
  *               1  a package: routed to its pickup when it spawns, to its drop-off when collected
  *               2  the gas station's pump lane (game/burgerrun.js on the gas site)
  *               3  the burger joint's drive-through, with its speaker's subtitles
- *               4  the garage: the trip there, the repair visit, the release
+ *               4  the garage: the trip there, the visit with its shop, the release with a ram bar on
  *               5  a second package, tapped (its corner's swell) and delivered
  *               6  five more seconds, then stop
  *             `routeTo` here is main.js's `scriptedRouteTo` without the late turn or the onward leg.
@@ -239,6 +239,7 @@ const dt = 1 / 60;
 const aspect = () => VW / VH;
 const traffic = createTraffic(makeRng(run + 44), scene, 24, 24, TRUCK_CHANCE, 1, CLASSIC_CHANCE);
 const taxi = traffic.taxi;
+taxi.noseReach = traffic.taxiNoseReach(); // main.js: the car stands back from the garage door by it
 const controller = createCityCamera(aspect(), { zoom: PLAY_ZOOM, target: [0, 0] });
 const project = (x, y, z) => {
   const v = new THREE.Vector3(x, y, z).project(controller.camera);
@@ -271,6 +272,9 @@ const burgerRun = createBurgerRun({ site: burgerAt, lot: burgerLot, taxi, routeT
   onServed: () => log.push({ e: 'burger-served' }), onFinish: (back) => { log.push({ e: 'burger-finish' }); routeTo(back); } });
 const gasRun = createBurgerRun({ site: gasAt, lot: gasLot, taxi, routeTo,
   onServed: () => log.push({ e: 'gas-served' }), onFinish: (back) => { log.push({ e: 'gas-finish' }); routeTo(back); } });
+// The shop between the door coming down and the work: a second and a half inside, then out with a ram bar on.
+let inside = null;
+const SHOP_FRAMES = 90;
 const depotRun = createDepotRun({
   site: garage.site, mouth: entryPath(garage.site).mouth, farMouth: entryPath(garage.site, 'far')?.mouth ?? null,
   cars: traffic.cars, taxi, routeTo,
@@ -278,6 +282,7 @@ const depotRun = createDepotRun({
     if (!opening.enter(s0, {
       side,
       onRepair: () => log.push({ e: 'repair' }),
+      onShop: (resume) => { log.push({ e: 'shop' }); inside = { left: SHOP_FRAMES, resume }; },
       onRelease: () => { log.push({ e: 'release' }); if (!taxi.pendingTarget && back) routeTo(back); },
       onDone: () => log.push({ e: 'visit-done' }),
     })) return false;
@@ -340,6 +345,13 @@ const lamp = garage.exitLamp;
 for (; frame < 60 * 900 && phase < 7; frame++) {
   advanceTimers(dt);
   garage.update(dt);
+  if (inside && --inside.left === 0) {
+    const { resume } = inside;
+    inside = null;
+    traffic.setTaxiParts({ bar: 1, engine: 0, tyres: 0, cham: 0 });
+    taxi.noseReach = traffic.taxiNoseReach();
+    resume(true);
+  }
   opening.update(dt);
   burgerLot.update(dt);
   gasLot.update(dt);

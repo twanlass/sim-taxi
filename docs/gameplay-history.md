@@ -59,6 +59,35 @@ car. The parts that carried over took the top step of their old levels.
 | Handling | chrome wheels; whitewalls; gold | grip +15 / 30 / 50%, turning circle −6 / 12 / 18% | $60 / 140 / 260 |
 | Mystery | chameleon paint | riders wait 25% longer | $500 |
 
+**A page of its own in a frame (2026-12-23 to 2026-12-25).** Tyler asked for it to be "ported to the game
+and native": it was a second renderer with its own lights and shiny chrome, it did not look like the game around
+it, it took seconds to load, and the native app could only show it in a web view, which an Apple TV does not
+have. `?garageroom=classic` still opens it, and what it was:
+
+> **The taxi on the lift is the street's own** (`src/garage/streettwin.js`), as a look test. The
+> close-up taxi (`taximid.js`) is still built, undrawn: the animations play on it and the street's copies
+> them each frame. A part the close-up one has no model of drops on from above: it is whatever
+> `taxi.partMesh(id)` answers with (geometry/taxi.js), standing on its own origin. The street's
+> borrows four things from it that only show this close: the room reflected in glass and chrome, the lit
+> headlights, fog lamps and tail lights, and the lettered plates.
+> `?garagetaxi=classic` draws the close-up one instead.
+>
+> Its worn paint is the garage's own (`src/garage/scrapes.js`): bundles of long scratches on the fenders, doors
+> and nose, and small chips along the wheel arches and bottom edges, in a steel darker than the paint with a
+> thin dark edge. The street's square chips are sized for a car 31 pixels long, and up close they ran together
+> into a cream panel (Tyler, 2026-12-24). The scratches grow in as the car's health drops and a repair clears them.
+>
+> **The room is a page of its own**, `/garage/` (`src/garage/`), shown in a frame by
+> `game/garageshop.js`. It is WebGL with its own lighting, patched shader chunks and values in the shared
+> paint uniforms, and none of that can share a page with the city. The game stops drawing while it is
+> open. The frame starts building as the taxi turns in, so the drive in and the closing door cover most of
+> it, and it is ready once its shaders are linked and one frame has been drawn. It is then kept, hidden and
+> stopped, and every later visit opens at once. A phone cannot hold two graphics contexts comfortably, so
+> there it is thrown away after each visit and built again on the next. If it is not ready in 20 seconds,
+> or its page fails, the visit falls back to a plain repair. Opened by itself, `/garage/` is the
+> workbench: made-up money, and a **Lighting** panel whose values are kept in the browser and used in the game on the same address.
+> The game's LUT is off in here unless that panel turns it on.
+
 ## The title screen
 
 [Now](gameplay.md#the-title-screen): a sharp city with the menu fading in, over one slow slide.
@@ -330,7 +359,12 @@ Now: [Extra fares and prioritisation](gameplay.md#extra-fares-and-prioritisation
 
 Now: [The board steps back while the seat is full](gameplay.md#the-board-steps-back-while-the-seat-is-full).
 
-**The crystal keeps its size and its hue; the glow and the bounce are what go.** It was shrunk to half for a
+**The disc used to stay, darkened** (until 2026-12-26): 0.42× on the rim and fill, half opacity on the
+fill, and no sweep. The argument was that the disc survives a rider standing behind a tower, and its
+colour is that rider's clock. In play the ring still read as a rider you could pick up, so it goes away
+and the pie, at 75%, carries the clock alone.
+
+**The crystal kept its size and its hue; the glow and the bounce were what went.** It was shrunk to half for a
 first cut and that came back wrong: it read as a *different, smaller kind of marker* rather than as
 the same one turned down, and it took the hue — which is the clock — down with it in screen area.
 The glow is the right thing to spend instead, because the bloom's spill is an order of magnitude
@@ -767,6 +801,44 @@ caught on a touch is "Busted!", though ramming it on the pill is only a bump" ([
 different claim from the one this section was written to defend: nothing about the event *being
 imposed* can end the run, and a player who drives the getaway has chosen to finish it. The drop-off
 fills the tank to pay for the chase, so the choice is "boost clear", not "hope".
+
+### The getaway's checkpoints
+
+Until 2026-12-24, and still under `?getaway=classic`. Replaced by
+[losing the police](gameplay.md#losing-the-police): four corners to touch is a delivery route with
+sirens on, and nothing the police did changed where the player drove.
+
+`ROBBER_CHECKPOINTS` in `game/fares.js`. A getaway is not one leg: the taxi has to touch **four
+checkpoints** before the drop-off, and each one pours the boost tank full again (`'checkpoint'` in
+main.js, the same pour as the boarding tank) with a "Checkpoint 1/4" rising off the cab. The mark
+the taxi is driving at *is* the checkpoint — a **white** ring rather than one in the clock's
+colour, with a dot in the middle that grows out and fades, over and over (`setWaypoint` in
+geometry/targetring.js), so a waypoint never reads as the end of the trip. (A diamond was tried
+first and read as another fare crystal.) It hops on to the next corner on arrival, turning back
+into the ordinary ring for the drop-off, and the route
+re-dispatches itself. The clock keeps running straight through; only the drop-off pays.
+
+The drop-off is drawn first, exactly as before (the far side of the map), and the checkpoints
+between it and the bank by random darts: every leg at least 3 blocks so a checkpoint is somewhere
+to drive *to*, and the whole chain at most 3 blocks per checkpoint longer than the straight
+getaway, because a longer getaway is paid for out of every kerbside clock that runs while it does.
+Every leg is budgeted into the robber's one clock, so the 60% over the driving still holds. A board
+too full for four gets fewer.
+
+Measured over 38 cities, with four: the driving goes from a median 41.5s to 99.7s (×2.45, worst
+×3.9), and the robber's clock sits at a median 190s. (Two checkpoints measured 68.4s, ×1.74.)
+
+**Each checkpoint calls in another cop** (`wanted` in game/robbery.js): the fleet is
+`POLICE_FLEET` at the bank and one more per checkpoint touched, up to `POLICE_REINFORCEMENTS`, each
+arriving behind the taxi through the ordinary top-up. Both the top-up and the recycle wait on one
+gap clock, so the top-up ticks it itself and goes first; otherwise it loses every race to the
+recycle and only fires while no cop is lost.
+
+Four checkpoints were expensive for the board before the riders stepped aside: 9.9 fares · $237 at
+a 1.5s reaction against 12.7 · $358 with no checkpoints, over 30 paired autoplay runs. With the
+board held they **gain**: 14.2 fares · $406 at 1.5s and 15.7 · $439 at 4s — a getaway is now a
+paid breather for the kerb. If that reads as too generous, the lever is to let the clocks run at a
+fraction rather than hold.
 
 ### The getaway's clock
 
@@ -1542,11 +1614,28 @@ the thumb did, refilled by drop-offs, packages, gas stations and long drifts. Ty
 worry that a fixed burst loses the feathering a hold gives ("agree. let's go back to the way loco
 was"), and asked for brake, gas and Loco in one row instead.
 
+## The disco ball's light spots (2026-12-25)
+
+The ball threw 14 coloured discs on the road, and then 30 that also climbed building walls and crossed car roofs,
+each the end of a beam followed through the city's height field. Cut the same day: flat ovals of colour on a sunlit
+street read as decals and not as light, however they moved (Tyler: "the projected effects aren't reading").
+
+## The ejector hatch (2026-12-25)
+
+The ejector seat was a red hatch in the back of the roof. Riders got in by the door as usual, and at the
+drop-off the lid flipped up and they went out through it on a small flame, 7 units over the roofs. Nothing
+about the ride itself showed the part was on. After playing it on his phone Tyler asked for a real seat with
+the rider up on the roof in it, a run, jump and flip to get there, and a bigger way off it.
+
+That seat stood at the back of the roof facing forward for an afternoon, and shared the spot with the goose
+and the disco ball. Tyler moved it to a mount on the trunk, facing backward, where it shares with the rider
+magnet instead. While both could be fitted the magnet was only reach, and its riders ended up in the seat.
+
 ## Joystick mode's carving handbrake (2026-12-25)
 
 Until the slide on ice (`driftIce`), the held handbrake was a real brake for its first 0.2s and then
 carved on tyre grip: the nose snapped to the stick, and what the tyres took back from the slide went
-onto it, at `driftHoldGrip` (18 u/s²) while the brake was held and climbing
+onto it, at `driftHoldGrip` (18 u/s²; 32 on the chrome wheels) while the brake was held and climbing
 to the full 46 once it was let go. Two things were wrong with it on a street corner at the gas's 16
 u/s. The brake window took the car from 16 to 9 before the slide had begun, and a brake that landed a
 quarter second before the stick never started a slide at all and stopped the car dead. And the slide
@@ -1664,3 +1753,33 @@ go: it tested its arc only before the turn began, so a flick mid-turn could stee
 graveyard wall; it re-picked the nearest lane every frame, and once flipped to a street behind that
 wall; it finished turnarounds after the stick was let go; and it swung the nose up to 30° past the
 exit street. `?pilotless=classic` keeps it.
+
+## The ram bar that halved small hits
+
+Until 2026-12-26 the ram bar took half off hits under 10 u/s of impact, less and less up to 22, and nothing
+off anything harder, so a flat-out T-bone or a head-on cost the same with it on. The taxi still stopped dead
+against whatever it hit. Tyler, after playing it: "ram bar should give you double the hp, bump cars etc more
+out of your way, and help you take much less damage from the graveyard walls".
+
+## Bridge jumps with a landing assist (until 2026-12-26)
+
+From 2026-12-05 both bridge jumps were called projectiles and mostly were not. A drawbridge jump was put
+up to Loco's top speed on the way up the leaf, given a 30° lip kick, held between 10.5 and 17 up, and
+refitted to land in the first street past the far bank; Big Air was held between 7 and 13 and refitted
+the same way. Measured in Joystick mode, 20 combinations of leaf angle (8° to 44°) and speed (10 to 22
+u/s) all came down between 4.3 and 5.5 units past the bank. The taxi flipped twice off the drawbridge
+and barrel-rolled off an arch. Tyler: "we need to make it more physics based and probably drop the
+roll". `?bridgeair=classic` keeps it; what replaced it is
+[The bridge jumps, on physics](river.md#the-bridge-jumps-on-physics).
+
+## The gas station that sold fuel
+
+2026-11-29 to 2026-12-26, and still `?gasboost=classic`. Tyler asked for it as "charge you, I don't know, $15 for
+a full tank". The pump filled whatever the tank was missing while the car stood at it for 2.4s, and charged that
+share of $15, rounded up to a dollar (`GAS_PRICE`, `gasPriceFor` in `game/fares.js`): a flat $15 would have made
+the burger's 2.25s of Loco for $10 a joke. A full tank refused the tap, and the pump poured only what the till
+could pay for, because a run opens on $0 and "pay what you have" made the first visit of every run a free tank.
+
+What ended it was Joystick mode, whose tank is bottomless: a stop there held the taxi for seven seconds and did
+nothing. The lane ran the other way until 2026-12-22, in at the front and out through the +X kerb, which kept a
+post and a pump off the canopy's far corner.

@@ -548,14 +548,18 @@ func approachRoom(_ d: Int, _ i: Int, _ j: Int) -> Double {
 
 // --- Knocks --------------------------------------------------------------------------------------
 
-func knockCar(_ car: Car, _ vx: Double, _ vz: Double, _ spin: Double, _ stun: Double = 0) {
+/// The speed that slides a knocked car one unit, all told, before its driver has it back.
+let KNOCK_TRAVEL = KNOCK_DRAG / (1 - exp(-KNOCK_DRAG * KNOCK_SLIDE))
+
+func knockCar(_ car: Car, _ vx: Double, _ vz: Double, _ spin: Double, _ stun: Double = 0, maxV: Double = KNOCK_MAX_V) {
     var k = car.knock ?? Knock()
     k.vx += vx
     k.vz += vz
     let v = hypot(k.vx, k.vz)
-    if v > KNOCK_MAX_V {
-        k.vx *= KNOCK_MAX_V / v
-        k.vz *= KNOCK_MAX_V / v
+    let cap = max(maxV, KNOCK_MAX_V)
+    if v > cap {
+        k.vx *= cap / v
+        k.vz *= cap / v
     }
     k.spin = max(-KNOCK_MAX_SPIN, min(KNOCK_MAX_SPIN, k.spin + spin))
     k.t = 0
@@ -608,7 +612,8 @@ func applyKnock(_ car: Car, _ dt: Double) {
             let turn = max(-ds / RECOVER_RADIUS, min(ds / RECOVER_RADIUS, aim - h))
             h += turn
             lat -= sin(h) * ds
-            lon -= lon * min(1, ds / RECOVER_LON)
+            // Never faster than the car is going, or one thrown a long way up its lane rolls backwards.
+            lon -= jsSign(lon) * min(abs(lon) * min(1, ds / RECOVER_LON), ds * 0.6)
             k.yaw = h
             car.wheelAngle = max(-STEER_MAX, min(STEER_MAX, atan(WHEELBASE * turn / ds)))
         }

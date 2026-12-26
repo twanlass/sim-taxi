@@ -74,6 +74,8 @@ async function world(seed, run, { robbery: withRobbery = false } = {}) {
 /**
  * One scripted run. `script` is what differs between scenarios:
  *   robbery               build the fare loop and the robbery too
+ *   heat                  the getaway is the heat chase; without it, the four checkpoints
+ *   slip                  how fast the heat falls out of sight (the chameleon paint's 2)
  *   frames                how many frames at most
  *   setup(W, ctl)         once, before the first frame
  *   input(W, ctl)         each frame, before the traffic update: the pedals, Loco, a tap
@@ -84,6 +86,7 @@ export async function play({ seed, run, every, emit }, script) {
   run += script.runOffset ?? 0;
   const W = await world(seed, run, { robbery: Boolean(script.robbery) });
   const { G, T, Rt, F, P, R, traffic, police, taxi, makeRng } = W;
+  F.setGetawayMode(script.heat ? 'heat' : 'classic');
   const arng = makeRng(run + 1000);
   let frame = 0;
   let events = [];
@@ -186,6 +189,9 @@ export async function play({ seed, run, every, emit }, script) {
       holdAlarm: true,
       busy: () => patrol.busy() || Boolean(ctl.busy),
       forced: () => false,
+      slip: () => script.slip ?? 1,
+      onCooled: (fare) => { ev('cooled', { at: [fare.target.i, fare.target.j] }); taxi.route = []; ctl.routed = null; fares.markDirected(fare); },
+      onRespotted: () => { ev('respotted'); taxi.route = []; ctl.routed = null; },
       inShot,
       handOff: (cops) => {
         const cop = patrol.pursueNearest(cops);
@@ -199,7 +205,7 @@ export async function play({ seed, run, every, emit }, script) {
         taxi.route = [];
         ctl.routed = null;
         traffic.setTaxiOccupied(true);
-        if (routeTo(fare.target)) fares.markDirected(fare);
+        if (fare.hot || routeTo(fare.target)) fares.markDirected(fare);
         else taxi.parked = true;
         ctl.at(BOARD_AFTER, 'boardScripted', () => {
           fares.boardScripted(fare, taxi.x, taxi.z);
@@ -263,6 +269,7 @@ export async function play({ seed, run, every, emit }, script) {
         active: r.active, alarmed: r.alarmed, since: num(r.since), sinceEntry: num(r.sinceEntry), standingDown: num(r.standingDown),
         count: r.count, roadblocks: r.roadblocks, sinceBlock: num(r.sinceBlock), pairs: r.pairs, range: num(robbery.range()),
         canOffer: robbery.canOffer(), arrest: robbery.arrest.active(),
+        heat: [r.heatChase, num(r.heat), r.seen, r.spotted, num(r.sinceAlarm), r.lost, r.respotted], lastSeen: spotOf(r.lastSeen),
       };
       const fs = fares.state;
       out.fares = {
@@ -270,7 +277,8 @@ export async function play({ seed, run, every, emit }, script) {
         list: fs.fares.map((f) => ({
           slot: f.slot.index, stage: f.stage, robber: Boolean(f.robber), bank: Boolean(f.bank), target: spotOf(f.target),
           checkpoints: f.checkpoints ? f.checkpoints.map(spotOf) : null, directed: Boolean(f.directed),
-          scripted: Boolean(f.scripted), boarding: num(f.boarding ?? null),
+          scripted: Boolean(f.scripted), boarding: num(f.boarding ?? null), hot: Boolean(f.hot), heat: num(f.heat ?? 0),
+          ring: f.slot.destination.group.visible, blocks: f.blocks,
         })),
       };
     }
@@ -294,7 +302,8 @@ export async function play({ seed, run, every, emit }, script) {
         const next = fares.waitingAll()[0];
         if (next) { fares.markDirected(next); routeTo(next.target); }
       }
-      const goal = job ? job.target : ctl.target;
+      // A robber still hot has nowhere to go: the harness wanders.
+      const goal = job && !job.hot ? job.target : ctl.target;
       if (goal && (!taxi.route.length || !sameGoal(ctl.routed, goal))) routeTo(goal);
       else if (!goal && ctl.wander && !taxi.route.length) routeTo({ i: arng.int(1, G.GRID_I - 1), j: arng.int(1, G.GRID_J - 1) });
     }
@@ -341,6 +350,8 @@ export async function play({ seed, run, every, emit }, script) {
   emit({ end: frame, patrol: patrol.state.phase, robbery: robbery ? robbery.state.count : null });
 }
 
+/** A run whose getaway loses a drop-off (`robbery-heat-respot`). */
+const HEAT_RESPOT_RUN = 10;
 const BOARD_AFTER = 60;   // the bank job's cut: the robber's run to the cab
 const LINE_AFTER = 90;    // the robber's line, then the alarm (`robberIn`, main.js L2019)
 
@@ -623,6 +634,34 @@ export const scenarios = {
       }
     },
     done: (W, ctl) => ctl.cut != null && ctl.frame() > ctl.cut + 600,
+  }),
+  // The heat chase: the taxi wanders on Loco until the police lose it, the drop-off is drawn and driven
+  // to, the fleet searching round it.
+  'robbery-heat': (ctx) => play(ctx, {
+    robbery: true, heat: true,
+    frames: 60 * 200,
+    setup: (W) => { W.fares.state.delivered = 2; },
+    input: (W, ctl) => { ctl.loco = W.robbery.state.alarmed; },
+    done: (W) => W.robbery.state.count >= 1 && !W.robbery.state.active && W.traffic.policeCars.every((c) => c.patrol),
+  }),
+  // The same with the chameleon paint, on Loco in bursts, from another run: spotted on the way, the
+  // drop-off taken back and lost again.
+  'robbery-heat-respot': (ctx) => play(ctx, {
+    robbery: true, heat: true, slip: 2,
+    runOffset: HEAT_RESPOT_RUN,
+    frames: 60 * 200,
+    setup: (W) => { W.fares.state.delivered = 2; },
+    input: (W, ctl) => { ctl.loco = W.robbery.state.alarmed && (ctl.frame() % 600) < 400; },
+    done: (W) => W.robbery.state.count >= 1 && !W.robbery.state.active && W.traffic.policeCars.every((c) => c.patrol),
+  }),
+  // No Loco: the heat hardly falls. Two and a half minutes of the blind fleet, sightings and roadblocks.
+  'robbery-heat-crawl': (ctx) => play(ctx, {
+    robbery: true, heat: true,
+    runOffset: 6,
+    frames: 60 * 150,
+    setup: (W) => { W.fares.state.delivered = 2; },
+    input: (W, ctl) => { ctl.loco = false; },
+    done: () => false,
   }),
   // Off → the opening cooldown → in from an edge near the taxi → the lap of the corners round it →
   // PATROL_TIME → out by the far edge → the skin driven off alone (`exiting`) → retired → the next.

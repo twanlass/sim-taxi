@@ -106,6 +106,7 @@ func runScenario(_ path: String) throws {
                           truckChance: TRUCK_CHANCE, minTrucks: 1, classicChance: CLASSIC_CHANCE, rig: rig)
     let taxi = traffic.taxi
     let hp = d(sc["hp"])
+    taxi.armor = d(sc["armor"]) ?? 0
     if let hp { taxi.hp = hp }
     var collisions: Collisions? = nil
     if let c = sc["collisions"] as? [String: Any] {

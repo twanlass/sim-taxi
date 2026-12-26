@@ -13,7 +13,7 @@ final class Game {
     let traffic: Traffic
     let camera: CityCamera
     let kit: Kit?
-    private var taxiMesh: TaxiMesh?
+    private(set) var taxiMesh: TaxiMesh?
     /// The cargo dock's resting centre in viewport points (the UI's layout), or nil with no HUD.
     var cargoDockCentre: () -> SIMD2<Double>? = { nil }
     /// main.js `projectToScreen(x, y, z)`: a world point in viewport points (y down).
@@ -53,6 +53,8 @@ final class Game {
     /// The robo-taxis (Game/RoboTaxis.swift), and the thin cyan route line each one draws (main.js
     /// `roboLines`), on clones of the kit's `route-line`.
     private(set) var robotaxis: RoboTaxis?
+    /// A celebrity's photographers (Game/Paparazzi.swift).
+    private(set) var paparazzi: Paparazzi?
     private var roboLines: [RouteLine] = []
     private var roboLineNodes: [KitNode] = []
     /// The taxi's trail and the ambient motion (Data/ambient.json).
@@ -63,12 +65,33 @@ final class Game {
     /// run's end and the restart. It drives the fare loop's shift; the commands it queues are
     /// answered here (the taxi's part) and handed on through `onFlow` (the screens' part).
     private(set) var flow: RunFlow?
+    /// The shop's parts, fitted and at work (Game/PartsWire.swift).
+    private(set) var parts: PartsWire? = nil
     /// `-wave N` opens Arcade on shift N (the web's `?wave=`), unranked.
     let waves = Waves(timed: true, start: max(1, UserDefaults.standard.integer(forKey: "wave")))
     /// setTimeout's clock for the flow and its cards: ms, advanced by the sim's own steps.
     let timers = Timers()
     /// The pause screen is up: nothing steps (main.js's loop skips the tick while paused).
     var paused = false
+    /// The end of a shift and the off-duty Shop button (Game/ShiftDone.swift): the screen's clock,
+    /// whether the button is up, its press waiting on a landing, the shift whose break has had its visit
+    /// (one a break), and what the run had earned when the last shift ended.
+    let shiftDone = ShiftDone()
+    var shopUp = false
+    /// The start of one (Game/ShiftStart.swift), and when it may come up, on the flow's clock.
+    let shiftStart = ShiftStart()
+    var shiftStartDue: Double? = nil
+    /// Has this player ever finished a ride? A saved score says so for anyone who played before the flag.
+    lazy var rideFlag = SeenFlag(key: "simTaxi.firstRideDone")
+    lazy var scoredBefore = [HighScores.KEY, HighScores.SHIFT_TABLE].contains { HighScores.loadScores(Progress.pageStore, $0).contains { $0.fares > 0 } }
+    var shopDue = false
+    var shopVisited = 0
+    var shiftCleared = false            // `-shiftclear` has had its shift
+    var shiftEarnedFrom = 0.0
+    /// A shift missed by a few feet, while its ending plays (Game/NearMiss.swift).
+    var nearMiss: NearMissShot?
+    /// This step's wall time, before the slow motion.
+    private var wallStep = 0.0
     /// wipe.js `covering()`, from the UI: the fare loop holds while a cut is black.
     var wipeCovering: () -> Bool = { false }
     /// Every command the flow queued, after the game has done its part of it (UI/GameBridge.swift).
@@ -110,6 +133,8 @@ final class Game {
     private(set) var boombox: Boombox?
     private(set) var skaters: Skaters?
     private var peopleRig: T3Rig?
+    /// The people who live here (Game/Neighbors.swift): nil under `-neighbors classic`.
+    private(set) var neighbors: Neighbors?
     /// The Snow Day's city, rink, plow and lights (Game/SnowDay.swift), rebuilt with the weather.
     private(set) var snowScene: SnowDay?
     private var people: PeopleState?
@@ -118,6 +143,8 @@ final class Game {
     // Free driving (Joystick mode, the default): game/freedrive.js, game/boost.js.
     private(set) var freeDrive: FreeDrive?
     let boost = Boost()
+    /// What a stop at the gas station bought (game/gasboost.js).
+    let gasBoost = GasBoost()
     private var pedal: String?
     private var pending = 0.0
     static let step = 1.0 / 60
@@ -157,7 +184,7 @@ final class Game {
     let clips = MoveClips()
     /// A frame the New Move card holds the world still under (main.js L9224): `cityAudio` (L7841).
     var onCardFrame: ((Double) -> Void)? = nil
-    /// The city seed the app ships (the bake) and this run's seed.
+    /// The city seed the app ships (the bake), and this launch's run seed (Sim/Rng.swift `RunSeed`).
     static let citySeed: UInt32 = 296
     let runSeed: UInt32
 
@@ -181,7 +208,10 @@ final class Game {
             shell?.gasPressed()                               // L6770: the press answers the tutorial's first beats
             if boost.press() {
                 onSound?(.loco(crashed: taxi.crashed))        // kickLocoMode (L6831): the buzz even wrecked
-                if !taxi.crashed { taxi.wheelieT = 0 }
+                if !taxi.crashed {
+                    taxi.wheelieT = 0
+                    fx?.flames.bark(taxi)
+                }
             }
             story?.locoPressed()                              // story: L6846
         } else if p == "brake" {
@@ -200,7 +230,7 @@ final class Game {
         return ScreenXY(x: (dx - dz) * inv * ppu, y: (dx + dz) * (sinElev * inv) * ppu)
     }
 
-    init(kit: Kit?, runSeed: UInt32 = Game.citySeed) throws {
+    init(kit: Kit?, runSeed: UInt32) throws {
         // `prefers-reduced-motion` for the fare markers' slice knock and the speech cards.
         FareMarker.reducedMotion = { Game.reducedMotion() }
         SpeechModel.reducedMotion = { Game.reducedMotion() }
@@ -220,9 +250,11 @@ final class Game {
                           truckChance: TRUCK_CHANCE, minTrucks: 1, classicChance: CLASSIC_CHANCE)
         camera = CityCamera(aspect: 874.0 / 402, zoom: PLAY_ZOOM, target: XZ(x: 0, z: 0))
         camera.fit = { [unowned self] in self.landscapeFit() * self.quarterScale }
-        if let kit { taxiMesh = TaxiMesh(kit: kit) }
+        let partsRig = PartsRig(pose: { [unowned traffic] in (traffic.taxiPose.position, traffic.taxiPose.quaternion) })
+        if let kit { taxiMesh = TaxiMesh(kit: kit, rig: partsRig) }
         // traffic.js L8828 `updateTaxiSign(dt, car.v)`: the Santa hat's spring (geometry/santahat.js).
         traffic.updateSign = { [weak m = taxiMesh] dt, v in
+            m?.parts.roll(v * dt)                             // `rollTaxiWheels(car.v * dt)`
             m?.roofSignState.update(dt, v)
             if TaxiMesh.holiday { m?.santaHat.update(dt, v) }
         }
@@ -301,20 +333,34 @@ final class Game {
             // (it plans the day at boot, and again on each pick and reset). The bank rider is the
             // story's (GameStory.swift); the courier's corners are reserved (Errands). Joystick mode collects by driving up.
             _ = Difficulty.setMode(GameSettings.shared.get().difficulty)
+            let worn = PartsWire(game: self, rig: partsRig)
+            parts = worn
+            freeDrive?.gear = { [unowned self] in self.gasBoost.gear(worn.owned.gear()) }
+            hoopers?.dancing = dancingAt
             var o = FareSystem.Options()
+            o.magnet = worn.magnet
+            o.ejector = worn.ejector
+            o.dancingAt = dancingAt
             o.taxiHealth = { [unowned self] in max(0, (self.traffic.taxi.hp ?? TAXI_HP) / TAXI_HP) }
             o.rating = true
             o.beatRng = Rng(Int(runSeed) + 57)
             o.luggageRng = Rng(Int(runSeed) + 58)
+            o.looksRng = Rng(Int(runSeed) + 60)
+            o.specialRng = Rng(Int(runSeed) + 59)
             // story: the bank rider (L1639-1647), behind GameStory's gates.
             o.bankOpen = { [unowned self] in self.story?.bankOpen() ?? false }
             o.forceRob = { [unowned self] in self.story?.bankForced() ?? false }
             o.forceBank = { [unowned self] in self.story?.bankForced() ?? false }
             o.race = { [unowned self] in self.flow?.riderRace() ?? false }       // L1626
             o.waves = { [unowned self] in self.flow?.wavesForFares() }
+            o.breakBank = { [unowned self] in self.offDuty?.events.open("bank") ?? false }
+            // The race from the tap to the line, the getaway to its drop-off, the garage from the door
+            // in, and the off-duty events on a clock.
+            o.errand = { [unowned self] in
+                (self.offDuty?.eventOn() ?? false) || (self.opening?.visiting() ?? false)
+            }
             // main.js `clockHeld`: a rider a robo-taxi has locked on to keeps their clock.
             o.clockHeld = { [unowned self] in self.robotaxis?.claimOf($0) != nil }
-            o.errand = { [unowned self] in self.opening?.visiting() ?? false }
             o.judgeRun = { [unowned self] _ in self.combo.judge() }
             o.reserved = { [unowned self] in self.errands?.parcels.occupiedSpots() ?? [] }   // L1648
             o.santaOn = { [unowned self] in self.weather?.holiday ?? false }                  // L1645: the holidays
@@ -323,6 +369,26 @@ final class Game {
             fares = f
             makeFlow(skipTitle: Game.skipsTitle())
             makeRoboTaxis(kit: kit, fares: f)
+            // main.js `createNeighbors`: after the sightline field they keep off (FareCity.load).
+            if let kit, !NEIGHBORS_CLASSIC, let city = people?.neighbors {
+                let n = Neighbors(rng: Rng(Int(runSeed) + 941), city: city, watch: watch)
+                n.reachable = { [unowned self] in
+                    self.freeDrive != nil || city.onBlock(self.traffic.taxi.x, self.traffic.taxi.z)
+                }
+                n.ridersAt = { [unowned f] in f.waitingAll().map { XZ(x: $0.slot.passenger.groupPosition.x, z: $0.slot.passenger.groupPosition.z) } }
+                n.dancingAt = dancingAt
+                n.bind(kit)
+                neighbors = n
+            }
+            // Two black cars on the taxi's tail for a celebrity's ride. Shaken off, the celebrity tips,
+            // paid at the drop-off with the fare.
+            paparazzi = Paparazzi(traffic: traffic, rng: Rng(Int(runSeed) + 61),
+                                  seen: { [unowned self] x, z, margin in self.story?.inShot(x, z, margin) ?? true },
+                                  onLost: { [unowned self, unowned f] _ in
+                let tip = f.tipAboard(CELEB_TIP)
+                self.onSound?(.haptic("perfect"))
+                self.onFlow?(.popLabel(tip > 0 ? "Lost them! Tip +$\(Int(tip))" : "Lost them!"))
+            })
             if let kit {
                 let p = FaresPose(kit: kit)
                 if !p.missing.isEmpty { print("[native] fares: the kit lacks slots \(p.missing): re-bake it") }
@@ -360,6 +426,7 @@ final class Game {
         buildStreetLife(kit: kit, simURL: url)
         // After the effects and the box spill, which its hooks fire (main.js L2958-3087, L4074-4404).
         crash = CrashWire(game: self, kit: kit)
+        fitSavedParts()
         if let ourl = Bundle.main.url(forResource: "opening", withExtension: "json") {
             let data = try OpeningData.load(ourl)
             burgerSite = data.burger
@@ -392,6 +459,7 @@ final class Game {
             // patrol.js `onRammed`: a cruiser that rams the taxi is a collision (main.js L2145).
             story?.onPatrolRammed = { [unowned self] cop in _ = self.crash?.collisions.strike(cop) }
             shell = ShellWire(game: self, garage: garageSite, burger: burgerSite)
+            offDuty = OffDuty(game: self, lunchPickup: OpeningData.shared.foodPickups["food"])
             // The depot's line waits on `canRepair`, the order's subtitles on the lot holding the taxi
             // (`-depotcall 1` keeps the line forced, for a still).
             if let errands, let shell {
@@ -402,6 +470,106 @@ final class Game {
     }
 
     private var burgerSite: LotSite?
+    /// The events of the breaks between shifts (Game/OffDuty.swift).
+    private(set) var offDuty: OffDuty?
+
+    /// The garage shop: what it sells (`shopStock`, set by whoever has the taxi's parts), the room it is sold in
+    /// and the menu that works it (`garageMenu`, the UI's). A visit goes inside when all three are there; on the
+    /// Apple TV, or with a kit baked before the room, it is the flat repair behind the door.
+    var shopStock: ShopStock?
+    /// `garageShop.isOpen()`: nothing in the game steps under the room.
+    private(set) var shopOpen = false
+    /// The room in the city's own scene (Game/GarageRoom.swift).
+    private(set) lazy var garageRoom: GarageRoom? = makeGarageRoom()
+    /// The deck of cards (GarageDeck.swift), once there is a view to draw it.
+    var garageMenu: GarageDeck? {
+        didSet {
+            guard let deck = garageMenu, let room = garageRoom else { return }
+            room.menu = deck
+            deck.onWear = { [unowned room] in room.wear($0) }
+            deck.onPay = { [unowned room] in room.pay() }
+            deck.onRoll = { [unowned room] in room.reroll() }
+            deck.onExit = { [unowned room] in room.leave() }
+            deck.onDrag = { [unowned room] in room.drag($0, held: $1) }
+        }
+    }
+    /// The room is up, or gone: the rest of the HUD goes and comes back with it.
+    var onGarage: ((Bool) -> Void)?
+    /// main.js `wipe.cut(atBlack)`: the UI's.
+    var cutToBlack: ((@escaping () -> Void) -> Void)?
+    private func makeGarageRoom() -> GarageRoom? {
+        guard let kit, let taxiMesh, let fx, let parts else { return nil }
+        var was: (pose: TaxiPose, position: V3, quaternion: Q4)?
+        let floor = GarageRoom.UP + 0.05
+        return GarageRoom(kit: kit, taxi: taxiMesh.group, hooks: GarageRoom.Hooks(
+            wear: { [unowned parts] in parts.tryOn($0) },
+            mended: { [unowned self] in self.crash?.taxiDamage.preview($0) },
+            place: { [unowned self] at in
+                // The traffic's pose and the damage rig's copy of it, which leans with the damage.
+                let group = self.crash?.taxiGroup
+                if let at {
+                    if was == nil { was = (self.traffic.taxiPose, group?.position ?? at.position, group?.quaternion ?? at.quaternion) }
+                    self.traffic.taxiPose = TaxiPose(position: at.position, quaternion: at.quaternion)
+                    group?.position = at.position
+                    group?.quaternion = at.quaternion
+                } else if let old = was {
+                    self.traffic.taxiPose = old.pose
+                    group?.position = old.position
+                    group?.quaternion = old.quaternion
+                    was = nil
+                }
+            },
+            sparks: { [unowned fx] p, yaw, count, speed in fx.sparks.burst(p.x, p.y, p.z, yaw, count, speed, reach: 0.75, lift: 1.3, floor: floor) },
+            puff: { [unowned fx] p, yaw, scale in fx.dust.add(p.x, p.z, yaw, scale, 0.1, y: p.y, drift: 0.4) },
+            ring: { [unowned fx] p in fx.dust.burst(p.x, p.z, 0, 10, 0.25, ring: 0.6, y: p.y) },
+            smoke: { [unowned self] dt, health, foot, yaw in self.crash?.taxiDamage.smoke(dt, health, foot, yaw) },
+            flames: { [unowned fx] dt, car, on in
+                fx.locoFlame.update(dt, car, on)
+                fx.sparks.update(dt)
+                fx.dust.update(dt)
+            },
+            shine: { [unowned fx] in fx.glint.fire(towards: $0, facing: $1) },
+            glint: { [unowned fx] in fx.glint.update($0, taxiWorld: $1) },
+            cut: { [unowned self] in if let cut = self.cutToBlack { cut($0) } else { $0() } },
+            viewport: { [unowned self] in self.viewSize },
+            calm: { [unowned self] in self.garageMenu?.calm() ?? false }))
+    }
+    /// In the room right now: its camera and light, for the renderer.
+    var garageShot: GarageShot? { shopOpen && garageRoom?.isOpen == true ? garageRoom?.shot : nil }
+    /// `-garageroom 1`: stood in the garage with made-up money, for trying its menu (the web's `?shop`). Leaving
+    /// opens the next offer.
+    func garageRoomAid() {
+        guard UserDefaults.standard.bool(forKey: "garageroom"), !shopOpen, garageMenu != nil, let room = garageRoom else { return }
+        shopOpen = true
+        onGarage?(true)
+        let own = TaxiParts(nil), rng = Rng(Int(runSeed) + 751)
+        func show(_ s: TaxiParts.Showing) -> ShopOffer { ShopOffer(ids: s.ids, reroll: s.reroll) }
+        var no = 0
+        func visit() {
+            no += 1
+            own.load(false)
+            room.open(ShopVisit(cash: 600, parts: own.parts(), offer: show(own.offer("bench \(no)", rng)), health: 0.5, flat: nil),
+                      ShopTill(onPay: { own.fit($0) }, onReroll: { _ in show(own.reroll(rng)) }, onLeave: visit, onFail: {}))
+        }
+        visit()
+    }
+
+    private func enterShop(_ visit: ShopVisit, _ till: ShopTill) {
+        guard garageMenu != nil, let room = garageRoom else { return till.onFail() }
+        shopOpen = true
+        onSound?(.still)
+        var inside = till
+        inside.onLeave = { [unowned self] in
+            self.shopOpen = false
+            self.onGarage?(false)
+            till.onLeave()
+        }
+        let go = { [unowned self] in
+            self.onGarage?(true)
+            room.open(visit, inside)
+        }
+        if let cutToBlack { cutToBlack(go) } else { go() }
+    }
 
     /// main.js L1669-1855: the courier, the two lots and their trips, the depot run, over the fare
     /// board and the opening (which `stageOpening` builds again every run, so it is read late).
@@ -414,7 +582,9 @@ final class Game {
             money: { fares.state.money }, delivered: { fares.state.delivered }, over: { fares.state.gameOver },
             concealed: { fares.concealed() }, fareSpots: { fares.occupiedSpots() },
             charge: { fares.charge($0) }, credit: { fares.credit($0) }, riding: { fares.carrying() != nil },
-            directRider: { _ = fares.markDirected(fares.carrying(), pop: false) })
+            directRider: {
+                if let riding = fares.carrying(), !riding.veiled, !riding.hot { fares.markDirected(riding, pop: false) }
+            })
         // `-parcel 1`: the courier's gate opened at once, as shot mode's `untilParcel` does
         // (`delivered` faked past PARCEL_MIN_DELIVERED), for a still of a package on its pad.
         if UserDefaults.standard.bool(forKey: "parcel") { e.board.delivered = { max(9, fares.state.delivered) } }
@@ -425,6 +595,7 @@ final class Game {
             opening: { [unowned self] in self.opening },
             tankMissing: { [unowned self] in max(0, 1 - (self.boost.state.fuel + self.boost.state.pending) / BOOST_DURATION) },
             topUp: { [unowned self] in self.boost.topUp($0) },
+            gasBoost: { [unowned self] in self.gasBoost.start() },
             flyEnergy: { [unowned self] amount in       // energybits.js HANDOFF, no sparks (bottomless)
                 _ = self.timers.setTimeout({ [weak self] in self?.boost.topUp(amount) }, 1000)
             },
@@ -444,14 +615,32 @@ final class Game {
                 self.crash?.hitCue.clear()
             },
             holdFareClocks: { [unowned self] in self.holdFareClocks() },
-            hideout: { [unowned self] in self.story?.hideout() })
+            hideout: { [unowned self] in self.story?.hideout() },
+            stock: { [unowned self] in self.garageMenu == nil || self.garageRoom == nil ? nil : self.shopStock },
+            shopHours: { [unowned self] in                      // open all run where there are no breaks (Story)
+                guard UserDefaults.standard.string(forKey: "shophours") != "classic", let flow = self.flow, flow.wavesOn() else { return true }
+                return flow.waves.breakLeft(fares.state.elapsed) > 0 && !flow.waves.closing(fares.state.elapsed)
+            },
+            boughtOut: { [unowned self] in self.offDuty?.callBreak(0) },
+            openShop: { [unowned self] visit, till in
+                self.shopVisited = self.waves.state.wave
+                self.enterShop(visit, till)
+            },
+            shopBreak: { [unowned self] in                      // L1628
+                guard let flow = self.flow else { return "" }
+                return flow.today.map { "day \($0.index)" } ?? "shift \(flow.waves.state.wave)"
+            },
+            bankedCash: { [unowned self] in self.flow?.bankedCash() ?? 0 },
+            payGarage: { [unowned self] amount in               // L1633: banked cash first
+                fares.invest(amount - (self.flow?.spendBank(amount) ?? 0))
+            })
         e.onCue = { [unowned self] c in
             switch c {
             case .haptic(let name): self.onSound?(.haptic(name))
             case .repairTaken:                                  // depotCall.hide(); repairUsed.set() (L4826)
                 self.shell?.depotCall?.hide()
                 Progress.pageStore?.setItem("simTaxi.used.repair", "1")
-            case .earning, .cargo: self.onErrandCue?(c)
+            case .earning, .label, .cargo: self.onErrandCue?(c)
             case .spawned(let p):
                 let c = cornerFor(p.pickup.i, p.pickup.j)
                 print("[parcels] t=\(Int((self.errands?.parcels.state.elapsed ?? 0) * 60)) \(p.kind) at \(p.pickup.i),\(p.pickup.j) (kerb \(Int(c.x)),\(Int(c.z))) to \(p.dropoff.i),\(p.dropoff.j) $\(Int(p.value))")
@@ -481,7 +670,7 @@ final class Game {
             let rw = Roadwork(rng: Rng(run + 177), kit: kit, net: net, edges: edges, keepClear: keepClear,
                               project: { [unowned self] p in let s = self.camera.project(p); return SIMD3(s.x, s.y, 0) },
                               setRoadworkLanes: { setRoadworkLanes($0) },
-                              makePerson: { _, holder in RoadworkFigure(kit: kit, holder: holder) })
+                              makePerson: { n, holder in RoadworkFigure(n, kit: kit, holder: holder) })
             rw.onBump { [unowned self] amp in
                 self.camera.kickShake(0.35 * amp)                                    // L3396
                 self.onSound?(.roadworkBump(amp: amp))
@@ -490,6 +679,7 @@ final class Game {
             // way out); its combo step, its fuel, the shake and the dust are Game/SmashPay.swift's.
             rw.onSmash { [unowned self] e in
                 self.onSound?(.roadworkSmash(stunt: !e.exit && !(self.fares?.state.gameOver ?? false)))
+                if !e.exit, let crash = self.crash { crash.reels?.spotter.smashed(crash.simClock, "Roadworks", self.traffic.taxi.v, 0.7) }
                 self.smashPay.roadworkSmash(e)
             }
             // For stills (`-close`): where the zone went and where its crew stands.
@@ -764,6 +954,27 @@ final class Game {
         }
     }
 
+    /// The taxi's meshes the garage's parts rewrite (Game/TaxiParts.swift), for the renderer.
+    func taxiPatches(bake: (String) -> BakedMesh?) -> [TaxiPatch] {
+        (taxiMesh?.parts.patches(bake: bake) ?? []) + (taxiMesh?.street?.patches(bake: bake) ?? [])
+            + (parts?.patches() ?? [])
+    }
+
+    /// main.js `fitSavedParts()`: the parts this run starts with.
+    private func fitSavedParts() {
+        parts?.fitSaved(arcade: flow?.runMode == "arcade", saves: flow?.today.map { !$0.pinned } ?? false)
+    }
+
+    /// main.js `wearParts()`: what is bolted to the taxi. Its look, how it comes apart and where the
+    /// flame leaves it; what it does to the driving is the driving's to read.
+    func setTaxiFit(_ fit: TaxiFit) {
+        taxiMesh?.parts.set(fit)
+        crash?.taxiRig.fit(bar: fit.bar, engine: fit.engine)
+        traffic.taxi.sidePipes = fit.engine ? TAXI_SIDE_PIPES : nil
+        traffic.taxi.noseReach = fit.bar ? TAXI_NOSE_BAR : TAXI_NOSE
+    }
+    var taxiFit: TaxiFit { taxiMesh?.parts.fit ?? TaxiFit() }
+
     func doorPatch() -> (positions: [Float], version: Int)? {
         guard let g = fx?.garage, !g.doorPositions.isEmpty else { return nil }
         return (g.doorPositions, g.doorVersion)
@@ -782,17 +993,21 @@ final class Game {
         h.irisWanted = { [unowned self] in !Game.reducedMotion() && (self.crash?.irisWanted ?? false) }
         h.irisDone = { [unowned self] in self.crash?.iris.done() ?? true }
         h.irisActive = { [unowned self] in self.crash?.iris.active() ?? false }
-        h.irisStart = { [unowned self] in self.crash?.irisStart() }
+        h.irisStart = { [unowned self] in self.nearMissIris(); self.crash?.irisStart() }
+        h.modeChosen = { [unowned self] in self.fitSavedParts() }
+        h.offDutyLabel = { [unowned self] in self.offDuty?.label() }
         h.irisTick = { [unowned self] in self.crash?.irisTick() }
         let stills = ["still", "steps", "pickup", "drive"].contains { UserDefaults.standard.object(forKey: $0) != nil }
         // The stills aids stand in for the web's shot mode, which is unranked: no Game Center score.
-        h.unranked = { stills }
+        h.unranked = { stills || dollarStore() }
         newMove = stills ? nil : NewMove(timers: timers, bubble: CoachBubble(onDismiss: {}), onClose: { [unowned self] in
             if let flow = self.flow { self.perform(flow.newMoveClosed()) }
         }, format: formatMult, tier: { max(0, min(4, Int($0.rounded(.down)) - 1)) })   // main.js `comboFlameTier`
         flow = RunFlow(store: Progress.pageStore, settings: GameSettings.shared, fares: fares, waves: waves, timers: timers,
                        gameCenter: Game.gameCenter,
                        moves: newMove == nil ? [] : MoveKeys.cards(makeClip: makeMoveClip), newMove: newMove, hooks: h, skipTitle: skipTitle)
+        flow?.ownShiftScreen = ShiftDone.on
+        flow?.ownShiftStart = ShiftStart.on
         // The web reloads into a Snow Day (or out of one); the app rebuilds the weather instead.
         if let w = weather, let f = flow, w.snowDay != f.snowDay, UserDefaults.standard.object(forKey: "snow") == nil {
             makeWeather(snowDay: f.snowDay)
@@ -861,6 +1076,7 @@ final class Game {
     func perform(_ commands: [RunFlow.Command]) {
         let taxi = traffic.taxi
         for c in commands {
+            if case .reset = c { crash?.reels?.reset() }     // main.js L10075, before anything is put back
             story?.perform(c)                                // story: its reset steps
             switch c {
             case .startBackstory:                            // L8386 `startBackstory`: the camera to the garage
@@ -875,6 +1091,8 @@ final class Game {
                 crash?.ended(ending)
             case .startReplay:
                 crash?.startReplay()
+            case .shiftStart:
+                cueShiftStart()
             case .clearRoute:
                 taxi.route = []; taxi.pendingTarget = nil
             case .releaseControls:
@@ -893,15 +1111,16 @@ final class Game {
                     routeLine.hide()
                 case .taxiVacant: traffic.setTaxiOccupied(false, instant: true)   // L8868
                 case .taxiHighlightOff: traffic.setTaxiHighlight(false); taxiFlash.off()
-                case .comboReset: combo.reset()
+                case .comboReset: combo.reset(); parts?.reset()
+                case .raceReset: paparazzi?.reset()          // main.js resetRun: right after `race.reset()`
                 case .holdFareClocks: holdFareClocks()
                 case .taxiRebaseline: shell?.rebaseline()
-                case .runVarsZero: shell?.resetRun(); mapCamera.reset()
+                case .runVarsZero: shell?.resetRun(); mapCamera.reset(); resetShiftDone(); resetShiftStart(); nearMiss = nil
                 case .stageOpening: stageOpening()
                 case .cutToDoor: opening?.cutToDoor()
                 case .offAir: titleCam.backToTitle()         // L8941: `titleFramed = false; storyCam = null`
                 case .titleReopen: titleCam.title.reopen()   // titlescreen.js `reopen`: the drift's clock from 0
-                case .boostReset: boost.reset()
+                case .boostReset: boost.reset(); gasBoost.reset()
                 case .weatherTurnReset: weather?.reset()   // the tick begins it again (main.js L9482)
                 case .plowReset: snowScene?.reset()
                 // main.js L8830-8833: the cars the run spawned (the extra cruisers, the guests' ambient
@@ -910,7 +1129,9 @@ final class Game {
                 case .roadworkReset: roadwork?.reset()
                 case .lotRunsAbandon: errands?.abandonLots()
                 case .depotRunAbandon: errands?.abandonDepot()
-                case .parcelsReset: errands?.resetParcels()
+                case .parcelsReset:
+                    errands?.resetParcels()
+                    offDuty?.reset()
                 case .cargoChipOff: errands?.cargoOff()
                 case .graveWallRestore: graveSmash?.restore()
                 default: break
@@ -953,9 +1174,13 @@ final class Game {
         #if os(tvOS)
         stepTVFit(seconds)
         #endif
+        if shopOpen {
+            if let room = garageRoom, room.isOpen { room.frame(seconds); pose() }
+            return
+        }
         if paused { pose(); return }
         pending = min(pending + max(0, seconds), 0.25)
-        while pending >= Game.step - 1e-9 {
+        while pending >= Game.step - 1e-9 && !shopOpen {
             frame(Game.step)
             pending -= Game.step
         }
@@ -968,6 +1193,10 @@ final class Game {
     func frame(_ wallDt: Double) {
         // The web's timers run on the wall clock (`performance.now()`): these on the steps of it.
         timers.advance(by: wallDt * 1000)
+        shiftDone.step(wallDt * 1000)
+        shiftStart.step(wallDt * 1000)
+        // A wreck on the way down to black is the run's end, and that has its own screen.
+        if traffic.taxi.crashed || fares?.state.gameOver ?? false { shiftDone.reset(); shiftStart.reset() }
         if story?.frozen(wallDt) == true {                   // story: the robber's line, the bank job's cut, the racer's question (L9185-9214)
             onSound?(.still)
             return
@@ -977,7 +1206,19 @@ final class Game {
         if newMove?.isOpen() == true { onCardFrame?(wallDt); return }
         if let flow { perform(flow.frame()) }                // L9245, before the tick
         if let crash, crash.replayFrame(wallDt) { return }
-        tick(crash?.dilate(wallDt) ?? wallDt)
+        // The highlight reel in the run-end card (main.js L10648): the replay's freeze again.
+        if crash?.reels?.frame(wallDt) == true { onCardFrame?(wallDt); return }
+        // A finished or starting shift, once it is black: nothing steps. The radio plays on; the engine does not.
+        let slow = shiftDone.scale() * shiftStart.scale()
+        if slow == 0 { onSound?(.still); return }
+        updateShop()
+        beginFirstShift()
+        updateShiftStart()
+        wallStep = wallDt
+        let near = nearMiss.map { nearMissScale(timers.now - $0.since) } ?? 1
+        let dt = (crash?.dilate(wallDt) ?? wallDt) * slow * near
+        updateNearMiss(dt)
+        tick(dt)
     }
 
     /// A tap while the crash replay plays skips it (main.js `skipReplay`). Answers whether it took it.
@@ -1018,6 +1259,12 @@ final class Game {
         hoopers?.update(dt)
         boombox?.update(dt)
         skaters?.update(dt)
+        // A sphere against the frame, as the web tests each against the camera's frustum.
+        let up = camera.viewZoom(), across = up * viewSize.x / max(1, viewSize.y)
+        neighbors?.update(dt) { [camera] at, r in
+            let p = camera.project(at)
+            return abs(p.x) < 1 + r / across && abs(p.y) < 1 + r / up
+        }
         snowScene?.updatePeople(dt)                            // the rink (L9422 on a Snow Day)
         ltrain?.update(dt)                                   // main.js L9426
         ltrain?.setFadePoints(ltrainFadePoints())            // L9431 (GameShaders.swift)
@@ -1034,6 +1281,10 @@ final class Game {
         // main.js L9306-9535: the pedals, then the taxi's flags, then the wheel.
         boost.update(dt)
         boost.state.fuel = BOOST_DURATION     // Joystick mode's tank is bottomless
+        // main.js `tickGasBoost`: its clock stands while something else has the wheel.
+        if !taxi.staged { gasBoost.update(dt) }
+        taxi.motor = gasBoost.gear(parts?.owned.gear() ?? Gear()).top
+        taxi.gasBoost = gasBoost.active()
         boost.setTrickle(false)
         taxi.boost = boost.isEngaged() && !taxi.staged
         taxi.boostEasing = boost.isCoolingDown()
@@ -1066,6 +1317,7 @@ final class Game {
         taxi.stickNudge = 0
         story?.beforeTraffic(dt)                             // story: the bust's shove, the race's brake, the helicopter
         traffic.update(dt)
+        parts?.afterTraffic(dt)                              // main.js `glove.update`, ahead of the collisions
         crash?.afterTraffic(dt)                              // L9639-9644: the collisions, the damage
         shell?.afterTraffic()                                // L9575: a drift's kick lands on the combo meter
         errands?.afterTraffic()                              // L9597: a detour re-planned by its owner
@@ -1086,17 +1338,21 @@ final class Game {
         garbage?.update(dt)
         snowScene?.updatePlow(dt)                              // L9716
         robotaxis?.update(dt)                                // main.js L10427: its skins are posed by the traffic step
+        offDuty?.update(dt)                                  // the breaks' events (main.js L10867), before the race they may offer
         story?.afterStreet(dt)                               // story: the race (L9715)
+        paparazzi?.update(dt, fares.flatMap { $0.state.gameOver ? nil : $0.carrying() })
         if debugPickup { debugDriveToRider(dt) }
         onTick?(dt)
         shell?.update(dt)                                    // L9728, L9895-9925: the tutorial, the depot's line, the order talk
         updateFares(dt)                                      // L9941-10060
+        parts?.afterFares(dt)                                // the magnet, the seat, the goose, the ball
         paintClaims()                                        // main.js L11054: a locked rider's disc and pie go cyan
         crash?.updateLate(dt)                                // L9896
         updateRouteBand(dt)                                  // L10245-10257
         updateRoboLines(dt)                                  // main.js `updateRoboLines`
         story?.lateFx(dt)                                    // story: cop lights, cash trail, glows (L10286-10348)
         fx?.updateLate(dt, taxi: taxi, boosting: boost.isActive())
+        parts?.updateSlides(dt)
         story?.streetFx(dt)                                  // L10284-10288: the racer's plume, the cops' and the race's rubber
         waterTime += dt
         edgeFogTime += dt
@@ -1106,6 +1362,7 @@ final class Game {
         taxiFlash.update(dt)
         story?.afterCamera(dt)                               // story: the bank job on game time (L9851)
         crash?.record()                                      // L10353, last
+        crash?.reels?.tick()                                 // main.js L11820
     }
 
     /// main.js L9941-10060, the part of each event that is the game's rather than the sound's
@@ -1127,20 +1384,50 @@ final class Game {
                 taxi.route = []; taxi.pendingTarget = nil
                 traffic.setTaxiOccupied(true)
                 errands?.fareBoarded()                       // L9975: a trip to a lot, laid again from here
+                // Special riders say what they want on the way in (Game/SpecialRiders.swift).
+                if let fare = e.fare, fare.special != nil {
+                    if fare.party > 1 { onFlow?(.popLabel("Party of \(fare.party)!")) }
+                    if let move = fare.thrill { onFlow?(.popLabel(move.ask)) }
+                    if fare.special == .celeb { onFlow?(.popLabel("Lose the paparazzi!")) }
+                    // `dispatchToDropoff`: directed, so the band wears their hue. Not while a thrill
+                    // seeker still keeps the drop-off to themselves.
+                    if !fare.veiled { fares.markDirected(fare) }
+                }
+            case "thrill-landed", "thrill-gave-up":
+                // They named the drop-off: landed, they tip; out of patience, they don't.
+                if e.type == "thrill-landed" {
+                    onSound?(.haptic("perfect"))
+                    onFlow?(.popLabel("Woo! Tip +$\(Int(e.fare?.tip ?? 0))"))
+                } else { onFlow?(.popLabel("Boring. Just drive.")) }
+                fares.markDirected(e.fare)
             case "delivered":
+                if let fare = e.fare { crash?.reels?.dropped(fare) }
+                if !rideFlag.get() { rideFlag.set() }
+                // The bank rider who was only a rider is the break's event too.
+                if e.fare?.offDuty == true { offDuty?.callBreak(OffDuty.EVENT_BEAT) }
                 taxi.route = []; taxi.pendingTarget = nil
                 traffic.setTaxiOccupied(false)
             case "checkpoint":
                 taxi.route = []; taxi.pendingTarget = nil
             case "stolen":                                    // the taxi was on its way to them: nobody to collect
                 if e.fare?.directed == true { taxi.route = []; taxi.pendingTarget = nil }
+            case "wave":
+                // The rider still aboard went with the shift, so the taxi is free. A trip to a lot or the
+                // garage keeps its own route.
+                if let lost = e.fare {
+                    if let to = taxi.pendingTarget, to.i == lost.target.i, to.j == lost.target.j { taxi.route = []; taxi.pendingTarget = nil }
+                    traffic.setTaxiOccupied(false)
+                }
+                showShiftDone()
             case "failed":
                 traffic.setTaxiOccupied(false)
             default: break
             }
             shell?.fareEvent(e)                              // L10089-10107: a walkout breaks the combo
             onFareEvent?(e)
+            let rolling = taxi.v                             // the ending stops the taxi
             if let fe = Game.flowEvent(e) { perform(flow.fareEvent(fe)) }
+            if e.type == "shift-over", let near = fares.state.nearMiss { beginNearMiss(near, v: rolling) }
             print("[fares] t=\(Int(fares.state.elapsed * 60)) \(e.type) slot \(e.fare?.slot.index ?? -1) $\(Int(fares.state.money)) delivered \(fares.state.delivered) strikes \(fares.state.strikes)")
         }
         errands?.afterFares(dt)                              // L10148: the courier
@@ -1399,7 +1686,8 @@ final class Game {
     }
     private static let GUIDE_SETTLE = 0.35
     private func steerGuide(_ dt: Double) -> RideGuide? {
-        guard let riding = fares?.carrying() else { rideGuide = nil; return nil }
+        // No drop-off to guide to: a thrill seeker keeping it to themselves, a robber still hot (`FareSystem.reveal`).
+        guard let riding = fares?.carrying(), !riding.veiled, !riding.hot else { rideGuide = nil; return nil }
         let taxi = traffic.taxi
         if rideGuide == nil || rideGuide!.rider !== riding || rideGuide!.target != riding.target || rideGuide!.target.onto != riding.target.onto {
             let origin = planOrigin(taxi)
@@ -1465,7 +1753,9 @@ final class Game {
                 return true
             }
             if let crash, let spot = endSpot {                 // L9804: the ending, closing with the iris
-                camera.focusOn(spot.x, spot.z, crash.endZoom * crash.iris.zoom(), dt, aspect, crash.iris.active() ? 4.5 : 2.4)
+                camera.focusOn(spot.x, spot.z, crash.endZoom * crash.iris.zoom(),
+                                 self.nearMiss == nil ? dt : self.wallStep, aspect,
+                                 crash.iris.active() ? 4.5 : self.nearMiss == nil ? 2.4 : NEAR_EASE)
                 return true
             }
             return story?.frameCamera(dt) == true             // story: the bust's pull-in, the race's shots
@@ -1477,8 +1767,13 @@ final class Game {
     func pose() {
         guard let kit else { return }
         taxiMesh?.pose(traffic.taxiPose, doorSide: traffic.taxiDoorSide, door: traffic.taxiDoor)
+        // In the garage's room the car turns on its lift, with its lights off.
+        let lift = garageShot == nil ? nil : garageRoom?.plate.spin
+        taxiMesh?.parts.paint.update(lift ?? traffic.taxi.yaw)
         taxiMesh?.setHighlight(taxiFlashPin ?? taxiFlash.level)
         crash?.pose(kit: kit)                // the taxi's group off the wreck's stand-in, its parts, the driver
+        if lift != nil, garageRoom?.hidesTaxi == true { taxiMesh?.group.visible = false }
+        parts?.pose(dark: lift == nil ? darkNow : 0)
         drawbridge?.pose(kit: kit, lampOn: world?.lampOn, lampOff: world?.lampOff)
         boats?.pose(kit: kit)
         ltrain?.pose(kit: kit)
@@ -1501,6 +1796,8 @@ final class Game {
         fx?.pose(kit: kit)
         if let fares { faresPose?.pose(fares) }
         errands?.pose(kit: kit)
+        paparazzi?.pose(kit: kit)                            // the photographers' flashes
+        offDuty?.pose(kit: kit)
         if let look = weather?.look {
             // The city's lights (main.js `rainLightsOn`, L2949), the panes included: only in a city with
             // rain. A Snow Day builds none of them (`collectPanes` runs only under `rain.enabled`,
@@ -1510,7 +1807,7 @@ final class Game {
             // 0, and the whole group off while the taxi is wrecked (main.js L9410).
             if let group = kit.node("taxiHeadlights") {
                 group.visible = !traffic.taxi.crashed
-                let level = Float(look.taxiHeadlights * (1 - taxiInDepot()))
+                let level = lift != nil ? 0 : Float(look.taxiHeadlights * (1 - taxiInDepot()))
                 for part in kit.children(of: group) { part.scale = SIMD3(repeating: level); part.visible = level > 0 }
             }
         }
@@ -1550,7 +1847,10 @@ final class Game {
         if let o = snowScene, let g = kit.node("snowplow") { ghostGroups.append((o.tapeRoot, g)) }
         for robo in robotaxis?.robos ?? [] { if let g = robo.kitGroup { ghostGroups.append((robo.tapeRoot, g)) } }
         carGhosts.pose(kit: kit, groups: ghostGroups)
+        PeopleSkins.pose(kit)
+        crash?.reels?.wear()
         kit.update()
+        crash?.reels?.takeOff()
     }
 
     /// The frame's point lights (Renderer.swift `PointLight`): the cop cars' and the cruiser's.
@@ -1563,13 +1863,20 @@ final class Game {
         if routeLine.visible { out["route-line"] = routeLine.geometry }
         if rivalLine.visible { out["rival-line"] = rivalLine.geometry }
         for (k, line) in roboLines.enumerated() where line.visible { out["robo-line-\(k)"] = line.geometry }
+        if let kit { PeopleSkins.geometries(kit, into: &out) }
+        if let neighbors { out[Neighbors.KEY] = neighbors.geometry() }
+        // The special riders' glyphs, while one is up (Game/RiderGlyph.swift).
+        for slot in fares?.slots ?? [] {
+            guard slot.marker.groupVisible, let kind = slot.marker.glyph else { continue }
+            for rim in [false, true] { out[RiderGlyph.key(kind, rim: rim)] = RiderGlyph.geometry(kind, rim: rim) }
+        }
         clipGeometries(&out)
         return out
     }
 
     /// Every pool the game fills this frame, by its mesh's name: the replay's frame while it plays.
     func vehicles() -> [String: InstanceSet] {
-        if let crash, crash.replaying { return crash.replayVehicles() }
+        if let crash, crash.replaying || crash.reels?.active == true { return crash.replayVehicles() }
         var out = liveVehicles()
         clipVehicles(&out)
         return out
@@ -1585,7 +1892,12 @@ final class Game {
         }
         for flock in flocks { out.merge(flock.instances()) { a, _ in a } }
         if let story { out.merge(story.instances()) { a, _ in a } }   // story: the cash trail
+        if let offDuty { out.merge(offDuty.instances()) { a, _ in a } }   // Santa's presents
         out.merge(carGhosts.instances()) { a, _ in a }
+        if garageShot != nil, let room = garageRoom {
+            out[GaragePuffs.poolName] = room.puffs.set
+            if let storm = room.storm { out[RepairStorm.poolName] = storm.set }
+        }
         // Cars fading in the traffic's own pools: a crushed car's shell (game/vanish.js) and the
         // cruiser's skin (sim/police.js), each dissolved by instance alpha on its slots.
         // The cruiser's shadow goes at half (sim/police.js: the shadow pass cannot dissolve); a
@@ -1596,6 +1908,7 @@ final class Game {
         for (car, alpha) in story?.cruiserFades() ?? [] {
             for (mesh, slot) in traffic.slotsOf(car) { out[mesh.name]?.fade(slot, alpha, cast: alpha >= 0.5) }
         }
+        paparazzi?.draw(into: &out)
         // No ducks on the ice: an empty set rather than none, which would draw the baked flock.
         let frozen = (weather?.holiday ?? false) ? ["ducks-body": InstanceSet()] : nil
         for m in [frozen ?? ducks?.instances(), snowScene?.instances(), roadwork?.instances(), flatbed?.instances(), boxSpill?.instances(),
@@ -1622,6 +1935,7 @@ extension DrawbridgeStunt: FreeBridgeStunt {}
 /// The fare loop as the run flow reads and drives it (RunFlow.swift `RunFares`).
 extension FareSystem: RunFares {
     var money: Double { state.money }
+    var earned: Double { state.money + state.invested }
     var delivered: Int { state.delivered }
     var elapsed: Double { state.elapsed }
     var strikes: Int { state.strikes }
@@ -1649,16 +1963,5 @@ extension Traffic {
             for e in 0..<2 { out.append((.carBumpers, i * 2 + e)) }
         }
         return out
-    }
-}
-
-extension InstanceSet {
-    /// One instance's alpha, the rest left at 1: the renderer dissolves an opaque pool by it.
-    /// `cast: false` keeps the slot out of the shadow pass: the renderer reads a negative alpha as
-    /// that (Shaders.metal `vs_shadow`) and draws its magnitude.
-    mutating func fade(_ slot: Int, _ alpha: Double, cast: Bool = true) {
-        guard slot < count else { return }
-        if alphas.count < count { alphas += [Float](repeating: 1, count: count - alphas.count) }
-        alphas[slot] = Float(cast ? alpha : -alpha)
     }
 }

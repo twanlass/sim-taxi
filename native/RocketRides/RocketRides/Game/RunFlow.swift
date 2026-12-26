@@ -41,6 +41,8 @@ import Foundation
 /// `reset`, `crash`). FareSystem on the fares branch has all of these under `state`; adapt it there.
 protocol RunFares: AnyObject {
     var money: Double { get }
+    /// ...and what was spent at the garage out of it: what the run is judged on.
+    var earned: Double { get }
     var delivered: Int { get }
     var elapsed: Double { get }
     var strikes: Int { get }
@@ -212,6 +214,8 @@ final class RunFlow {
         case dropTutorial
         /// `showDayCard` (L5688, L1613): the day's name, or a compact shift card.
         case dayCard(word: String, sub: String?, compact: Bool)
+        /// A timed shift has started and the game shows its own screen for it (`ownShiftStart`).
+        case shiftStart
         case haptic(String)
         /// `popLabel('Last ride!')` (L10063).
         case popLabel(String)
@@ -247,6 +251,8 @@ final class RunFlow {
         /// `taxi.hp < TAXI_HP` (L9985): the break card names the garage.
         var taxiHurt: () -> Bool = { false }
         var taxiCrashed: () -> Bool = { false }
+        /// `fitSavedParts()`: the parts on the taxi, for the mode this run is.
+        var modeChosen: () -> Void = {}
         /// `combo.state.best`.
         var comboBest: () -> Double = { 1 }
         /// `isFareClockPinned()` and `pinnedCars !== null`: tuning tools, never on the default path.
@@ -258,6 +264,8 @@ final class RunFlow {
         /// `iris.start(irisSpot ?? {...endSpot, y: 0.6})` and `iris.tick()` (L6495).
         var irisStart: () -> Void = {}
         var irisTick: () -> Void = {}
+        /// main.js `offDutyLabel()`: what an off-duty event under way puts on the shift bar.
+        var offDutyLabel: () -> String? = { nil }
         var reducedMotion: () -> Bool = { false }
         /// `perfBot?.immortal()`: never in the app.
         var immortal: () -> Bool = { false }
@@ -286,7 +294,7 @@ final class RunFlow {
     let shiftBar = ShiftBar()
     /// What `shiftBar.set` was last handed, for a view that draws from the numbers; nil while the
     /// bar is hidden.
-    private(set) var shiftBarArgs: (shift: Int, done: Int, quota: Int, breakSecs: Int, clock: Int?)? = nil
+    private(set) var shiftBarArgs: (shift: Int, done: Int, quota: Int, breakSecs: Int, clock: Int?, event: String?)? = nil
     let waves: Waves
     let rideShare = RideShare()
 
@@ -397,6 +405,7 @@ final class RunFlow {
         fares.setShift(shiftSeconds, today?.day.target)
         shiftShown = nil
         goalShown = nil
+        h.modeChosen()
         showModeHud()
     }
 
@@ -423,6 +432,13 @@ final class RunFlow {
         if fares.cleared == true && !last && !today.pinned { return "Play \(Days.DAYS[today.index + 1].name)" }
         return "Replay \(today.day.name)"
     }
+
+    /// main.js `bankedCash`: the cash banked by earlier days, where this run may spend it.
+    func bankedCash() -> Double {
+        guard let today, !today.pinned, runMode != "arcade" else { return 0 }
+        return Days.loadWeek(store).bank
+    }
+    func spendBank(_ amount: Double) -> Double { bankedCash() > 0 ? Days.spendBank(store, amount) : 0 }
 
     // main.js L5705: a cleared day banks its cash and moves the week on; a fail leaves the save alone.
     private func closeDay() -> String? {
@@ -465,14 +481,14 @@ final class RunFlow {
         let breakLeft = waves.breakLeft(fares.elapsed)
         // The bar holds the shift just cleared full through the break, then starts the next one empty.
         let prev = max(1, wave - 1)
-        // Timed: the bar's label carries the shift's clock, and the opening rider's drop-off (which
-        // starts the first shift's) says "Shift 1" the way the end of a break does.
+        // Timed: the bar's label carries the shift's clock, and shift 1 starting (`beginFirstShift`,
+        // or a new player's untimed drop-off) says "Shift 1" the way the end of a break does.
         let clock = waves.timed ? waves.state.shiftLeft.map { Int($0.rounded(.up)) } : nil
         let unstarted = waves.timed && waves.state.shiftLeft == nil
         if unstarted { waveOnBreak = true }
-        shiftBarArgs = breakLeft > 0 ? (wave, waves.quotaOf(prev), waves.quotaOf(prev), Int(breakLeft.rounded(.up)), nil)
-            : (wave, cleared, waves.quota(), 0, clock)
-        if let a = shiftBarArgs { shiftBar.set(shift: a.shift, done: a.done, quota: a.quota, breakSecs: a.breakSecs, clock: a.clock) }
+        shiftBarArgs = breakLeft > 0 ? (wave, waves.quotaOf(prev), waves.quotaOf(prev), Int(breakLeft.rounded(.up)), nil, h.offDutyLabel())
+            : (wave, cleared, waves.quota(), 0, clock, nil)
+        if let a = shiftBarArgs { shiftBar.set(shift: a.shift, done: a.done, quota: a.quota, breakSecs: a.breakSecs, clock: a.clock, event: a.event) }
         if breakLeft > 0 {
             waveOnBreak = true
             let secs = Int(breakLeft.rounded(.up))
@@ -490,7 +506,7 @@ final class RunFlow {
             if !fares.gameOver {
                 let need = waves.quota()
                 let sub = waves.timed ? "\(need) \(need == 1 ? "rider" : "riders") in \(RunFlow.formatRunTime(shiftClockFor(wave)))" : "\(need) riders"
-                emit(.dayCard(word: "Shift \(wave)", sub: sub, compact: true))
+                emit(ownShiftStart ? .shiftStart : .dayCard(word: "Shift \(wave)", sub: sub, compact: true))
                 emit(.haptic("perfect"))
             }
         }
@@ -615,6 +631,16 @@ final class RunFlow {
         case shiftOver
     }
 
+    /// A finished shift has a screen of its own (Game/ShiftDone.swift), so no compact card.
+    var ownShiftScreen = false
+    /// The start of a shift has a screen of its own (Game/ShiftStart.swift): `.shiftStart` in place of the compact card.
+    var ownShiftStart = false
+    /// The next live frame says that a shift has started, whatever the bar last drew.
+    func cueShift() { waveOnBreak = true }
+
+    /// The card waits `ms` from now: a missed shift with a shot of its own (Game/NearMiss.swift).
+    func holdBanner(_ ms: Double) { crashBannerAt = timers.now + ms }
+
     /// One event out of `fares.update`, in the order it returned them. Only the events the flow
     /// answers are here; what main.js does with the rest (sound, labels, the taxi's route) stays
     /// with whoever wires the fare loop (map section 4a).
@@ -624,7 +650,7 @@ final class RunFlow {
         switch event {
         case .wave(let next):                                   // L9979
             emit(.haptic("perfect"))
-            emit(.dayCard(word: "Shift \(next - 1) done!", sub: h.taxiHurt() ? "Off duty · repairs at the garage" : "Off duty", compact: true))
+            if !ownShiftScreen { emit(.dayCard(word: "Shift \(next - 1) done!", sub: h.taxiHurt() ? "Off duty · repairs at the garage" : "Off duty", compact: true)) }
         case .delivered(let mults):                             // L9993
             if shareOn() && fares.delivered > 1 { rideShare.youDelivered(mults.reduce(1, *)) }
         case .failed:                                           // L10037
@@ -728,7 +754,7 @@ final class RunFlow {
     // main.js L6446: offer the run to the table and build what the card needs to show it.
     private func collectScores() -> RunEndScores? {
         if !isRankedRun() { return nil }
-        let result = HighScores.recordRun(cash: fares.money, fares: Double(fares.delivered), seconds: fares.elapsed,
+        let result = HighScores.recordRun(cash: fares.earned, fares: Double(fares.delivered), seconds: fares.elapsed,
                                           shift: Difficulty.shiftFor(Double(fares.delivered)).name,
                                           store, scoreTable ?? HighScores.KEY)
         if result.entries.isEmpty { return nil }
@@ -740,13 +766,13 @@ final class RunFlow {
     private func submitArcadeRun() {
         if runMode != "arcade" || today != nil || shiftSeconds != nil { return }
         if !isRankedRun() || h.demoOn() { return }
-        if gameCenter?.submitArcadeScore(fares.money) == true { emit(.submittedArcadeScore(fares.money)) }
+        if gameCenter?.submitArcadeScore(fares.earned) == true { emit(.submittedArcadeScore(fares.earned)) }
     }
 
     /// The card's three rows (main.js L6521–6536).
     func runEndStats() -> [RunEndStat] {
         var stats = [
-            RunEndStat(label: "Cash", value: fares.money, format: { "$\(JS.numberString($0))" }),
+            RunEndStat(label: "Cash", value: fares.earned, format: { "$\(JS.numberString($0))" }),
             // Counts in tenths because the roll is integer, and floors at 1x.
             RunEndStat(label: "Max combo", value: (h.comboBest() * 10 + 0.5).rounded(.down), format: { formatMult(max(1, $0 / 10)) }, reveal: .type),
         ]
@@ -771,7 +797,7 @@ final class RunFlow {
     private func updateHudNow(_ openingDone: Bool) {
         showShiftClock(fares.shiftLeft)
         showWaveHud()
-        showDayGoal(fares.money)
+        showDayGoal(fares.earned)
         if !dayAnnounced && runBegun && !fares.gameOver && openingDone { announceDay() }
         if fares.gameOver && runEndCard == nil {
             // Every ending holds the card while its own closing beat plays. Wall clock.

@@ -7,6 +7,9 @@ import { KERB_H } from '../city/ground.js';
 import { createPassengerPin, createDestinationPin, PASSENGER_HIT } from '../geometry/marker.js';
 import { RIGHT, VIEW_UP } from './camera.js';
 import { createPerson } from '../geometry/person.js';
+import { OBJECT_HEADS, createLookDeck } from '../geometry/people.js';
+import { EJECT_REACH } from './ejector.js';
+import { feetShort, nearMissOn } from './nearmiss.js';
 import { taxiSideToward, taxiDoorPoint } from '../geometry/taxi.js';
 import { createCurseBubble } from '../geometry/cursebubble.js';
 import { createFareMarker } from './faremarker.js';
@@ -18,6 +21,9 @@ import { chainSeconds, planOrigin } from './route.js';
 import * as difficulty from './difficulty.js';
 import { makeRng } from '../util/rng.js';
 import { LUGGAGE_ODDS, LUGGAGE_COLORS } from '../geometry/luggage.js';
+import {
+  createSpecialRiders, createParty, markOf, partyPay, THRILL_TIP, THRILL_PATIENCE,
+} from './specialriders.js';
 
 // The fare loop: a passenger waits at an intersection under a diamond coloured by how long they'll
 // keep waiting, the taxi collects them, a drop-off ring appears in that same colour, the taxi
@@ -248,6 +254,16 @@ const LUGGAGE_ON = typeof location !== 'undefined'
   ? new URLSearchParams(location.search).get('luggage') !== 'classic'
   : globalThis.process?.env?.LUGGAGE !== 'classic';
 
+// Riders are dealt from a deck of strangers (geometry/people.js), two of the fifty with a cactus or a
+// traffic light for a head.
+const LOOKS = 50;
+/** Seconds each slot's hail is behind the one before it. */
+const WAVE_STAGGER = 1.37;
+// The share of the clock left when a rider starts to lose their temper; at nothing they are stamping.
+// A quarter, which is where the marker's own ring has gone red: any earlier and a board of riders with
+// half their time in hand looks angry with you.
+const TEMPER_FROM = 0.25;
+
 // --- The bank rider ---------------------------------------------------------------
 //
 // A rider on the bank's steps, and the only way a robbery starts (the default; `?bankfare=classic`
@@ -429,6 +445,28 @@ const CHECKPOINT_MIN_LEG = 3;
 // blocks are fifteen at the least, so a flat cap of 6 (what two checkpoints shipped with) leaves
 // no chain at all on most cities.
 const CHECKPOINT_EXTRA_EACH = 3;
+
+/**
+ * **The getaway is a heat chase by default** (Tyler, 2026-12-24): no checkpoints and no drop-off to
+ * start with. The robber gets in hot, the HUD's heat meter runs down only while no cop can see the
+ * taxi (game/robbery.js, `HEAT_COOL`), and when it is empty the drop-off appears a few blocks off —
+ * `reveal` below. `?getaway=classic` keeps the four checkpoints and the far-side drop-off.
+ *
+ * Read live and overridable, because the headless tools have no URL: `setGetawayMode('classic')`
+ * runs the checkpoint suites, and their default is the heat chase like the game's.
+ */
+let getawayMode = null;
+export const setGetawayMode = (mode) => { getawayMode = mode; };
+export const heatGetaway = () => (getawayMode ?? (typeof window !== 'undefined'
+  ? new URLSearchParams(window.location.search).get('getaway') : null)) !== 'classic';
+
+/**
+ * How far from the taxi the drop-off turns up once the heat is gone, in blocks. Near enough that
+ * the trip there is a short run, and far enough for the police to have a chance of seeing it: at 2-4
+ * it took six seconds, and nobody was spotted again (HEAT_RESCIND in game/robbery.js).
+ */
+export const HIDEOUT_MIN = 3;
+export const HIDEOUT_MAX = 5;
 
 // --- The combo meter -------------------------------------------------------------
 //
@@ -963,6 +1001,7 @@ function createSlot(scene, index) {
 
   passenger.group.visible = false;
   destination.group.visible = false;
+  destination.group.name = 'fareDestination';
   root.add(passenger.group);
   root.add(destination.group);
 
@@ -1021,15 +1060,26 @@ export function createFareSystem(rng, scene, {
   errand = () => false,
   // The taxi's health as a 0..1 fraction, for the waves' tuner (a battered taxi eases the clocks).
   taxiHealth = () => 1,
-  // A multiplier on every rider's clock, stamped as they appear: the garage's Mystery part.
-  patience = () => 1,
   // A waiting rider whose clock is held — a robo-taxi has locked on to them (main.js). Read every
   // frame; true stops their countdown where it stands, false lets it run on from there.
   clockHeld = () => false,
+  // The rider magnet (game/magnet.js), or null: it stands in for the run to the door and the hop out, and
+  // reaches further than the corner.
+  magnet = null,
+  // The ejector seat (game/ejector.js), or null: they ride on the trunk, and are fired off it from further away.
+  ejector = null,
+  // (x, z) => whether the disco ball is near enough to dance to (game/disco.js), or null.
+  dancingAt = null,
   // The hand-off beat's own stream — see BEAT_WEIGHTS. main.js hands in one off the run seed.
   beatRng = makeRng(57),
   // Who carries a bag, and which — see LUGGAGE_SHARE. main.js hands in one off the run seed.
   luggageRng = makeRng(58),
+  // Who is a special rider (game/specialriders.js) — main.js hands in one off the run seed.
+  specialRng = makeRng(59),
+  // Who each rider is (geometry/people.js) — main.js hands in one off the run seed.
+  looksRng = makeRng(60),
+  // A kind to force on every eligible spawn, for the tools (undefined: the URL's `?special=`).
+  forceSpecial = undefined,
 } = {}) {
   const state = {
     // Active fares, newest last. At most MAX_FARES, and up to MAX_FARES - 1 of them can be
@@ -1066,6 +1116,9 @@ export function createFareSystem(rng, scene, {
     // Set by the timeout below and read once by main.js — null until then, and on a wreck or a bust
     // for good.
     failSpot: null,
+    // A shift missed by a rider who was nearly there: how far short, and where they were going
+    // (game/nearmiss.js). Null for every other ending.
+    nearMiss: null,
     // Holds every fare's countdown where it stands — the opening tutorial sets it while it is
     // talking (see game/tutorial.js). Only the *clock* stops: fares still spawn, riders still
     // wave, diamonds still bob, and the city behind the bubble carries on. A player being told how
@@ -1084,6 +1137,18 @@ export function createFareSystem(rng, scene, {
   const freshState = structuredClone(state);
 
   const slots = Array.from({ length: MAX_FARES + RACE_SPARE_SLOTS }, (_, index) => createSlot(scene, index));
+  // Special riders (game/specialriders.js): who is one, and the group's extra figures per slot.
+  const specials = createSpecialRiders({
+    rng: specialRng, ...(forceSpecial === undefined ? {} : { forced: forceSpecial }),
+  });
+  const looks = createLookDeck(looksRng, LOOKS);
+  const partyOf = (slot) => (slot.party ??= createParty(slot.passenger.postGroup));
+  // The signs of a kerb corner's offset from its junction — which way its two kerbs run.
+  const cornerSigns = (i, j) => {
+    const centre = intersectionCentre(i, j);
+    const corner = cornerFor(i, j);
+    return { sx: Math.sign(corner.x - centre.x), sz: Math.sign(corner.z - centre.z) };
+  };
 
   // Delivered riders that are still animating out of the taxi. Kept separate from `state.fares` so
   // an exit-in-progress does not gate the next spawn — the puzzle is over the moment a fare is
@@ -1478,8 +1543,13 @@ export function createFareSystem(rng, scene, {
     // ...and not on a junction another fare, the courier or the taxi's next turn has spoken for.
     // `freeCorner`'s sightline and river tests are about the kerb corner, which is not where this
     // rider stands — the bank's front faces the camera by construction (city/bank.js).
-    if (spokenFor(taxiCar).some((a) => a.i === junction.i && a.j === junction.j)) return false;
-    if (reserved().some((a) => (a.i === junction.i && a.j === junction.j) || onSameBlock(junction, a))) return false;
+    // In a break either could cost them all of it (a package waits until it is fetched, a taxi may be
+    // parked there), so only a taxi level with the steps holds them back: it would have a robber in
+    // the seat it never drove up to.
+    if (breakBank()) {
+      if (atBankSteps(taxiCar)) return false;
+    } else if (spokenFor(taxiCar).some((a) => a.i === junction.i && a.j === junction.j)) return false;
+    if (!breakBank() && reserved().some((a) => (a.i === junction.i && a.j === junction.j) || onSameBlock(junction, a))) return false;
     // ...and not onto a building a rider is already waiting at (see `freeCorner`).
     const bank = blockAt(bankStop.x, bankStop.z);
     if (state.fares.some((f) => f.stage === 'waiting' && sameBlock(riderBlock(f), bank))) return false;
@@ -1597,10 +1667,23 @@ export function createFareSystem(rng, scene, {
       : (isFirstEver && FIRST_PICKUP_AHEAD && pickAhead(taxiCar))
         || pickIntersection(taxiCar, near, isFirstEver ? FIRST_FARE_MAX_BLOCKS : null);
     const robberRoll = bank && rng.chance(robberOdds());
+    // A special rider (game/specialriders.js): timed Arcade shifts only, and never over an event of
+    // its own. Drawn off its own stream, so a special turning up does not move where anyone spawns.
+    const special = !vip && !bank && !santa && race()
+      ? specials.draw({ wave: waves(), first: isFirstEver, board: state.fares })
+      : null;
     const fare = {
       slot,
       stage: 'waiting',
       vip,
+      special,
+      // A group's head count, leader included (1 for everyone else) — what the drop-off counts
+      // toward the shift's quota.
+      party: special === 'group' ? specials.partySize() : 1,
+      // A thrill seeker's move (specialriders.js THRILL_MOVES), and whether the drop-off is still
+      // theirs to name — `veiled` until the move lands or they give up (`nameDropoff`).
+      thrill: special === 'thrill' ? specials.thrillMove() : null,
+      veiled: false,
       // The bank rider (see BANK_CHANCE): where they stand, and the coin. `stand` goes at pickup.
       bank,
       stand: bank ? { x: bankStop.x, z: bankStop.z } : null,
@@ -1675,6 +1758,8 @@ export function createFareSystem(rng, scene, {
     // the drop-off, because it is about how the trip gets driven (see "The combo meter").
     fare.vipMultiplier = vip ? VIP_PAYOUT : santa ? SANTA_PAYOUT : 1;
     fare.value = Math.round(priceFor(spot, fare.dropoff) * fare.vipMultiplier);
+    // A group pays per seat (specialriders.js `partyPay`).
+    if (fare.party > 1) fare.value = partyPay(fare.value, fare.party);
 
     // The clock, last: it is budgeted from the trip that was just decided, plus whatever the taxi
     // is already committed to finishing. Both ends of the trip are now known, which is the
@@ -1718,8 +1803,6 @@ export function createFareSystem(rng, scene, {
         fare.limit = Math.max(difficulty.getTuning().clockFloor, Math.round(fare.limit * fare.patience));
       }
     }
-    // The chameleon paint: the ride is worth waiting for (game/upgrades.js).
-    if (!isFareClockPinned()) fare.limit = Math.round(fare.limit * patience());
     fare.timeLeft = fare.limit;
 
     if (bank) {
@@ -1739,13 +1822,17 @@ export function createFareSystem(rng, scene, {
     // the one piece of pooled figure state `rest()` deliberately does not clear (see `setRobber`
     // in geometry/person.js), so a spawn is the only place they can come off.
     slot.passenger.standing?.setRobber?.(false);
+    // A new person every time. The thrill seeker and the celebrity are always the same two heads, so
+    // the figure says who they are from as far off as the glyph over it does.
+    const look = looks.next();
+    slot.passenger.standing?.setLook?.({ thrill: OBJECT_HEADS.toaster, celeb: OBJECT_HEADS.tv }[special] ?? look);
     slot.passenger.standing?.setSanta?.(santa);
     if (santa) santaSeen = true;
     // Rolled for every rider so the stream advances the same however the special cases fall.
     const bagRoll = luggageRng.next();
     const bagKind = luggageRng.pick(LUGGAGE_ODDS);
     const bagColor = luggageRng.pick(LUGGAGE_COLORS);
-    const bagged = LUGGAGE_ON && !santa && !bank && !vip && bagRoll < LUGGAGE_SHARE;
+    const bagged = LUGGAGE_ON && !santa && !bank && !vip && !special && bagRoll < LUGGAGE_SHARE;
     slot.passenger.standing?.setLuggage?.(bagged ? bagKind : null, bagColor);
     fare.luggage = bagged ? bagKind : null;
 
@@ -1760,7 +1847,12 @@ export function createFareSystem(rng, scene, {
     // the car opens *already* stepped back rather than shrinking in front of the player
     // (game/faremarker.js). Passed here rather than set on the marker afterwards because these
     // slots are pooled and the loop does not tick a fare on the frame it spawns.
-    slot.marker.showAt(URGENCY_SEGMENTS, corner.x, corner.z, vip, Boolean(carrying()), fare.quest);
+    slot.marker.showAt(URGENCY_SEGMENTS, corner.x, corner.z, vip, Boolean(carrying()), fare.quest, markOf(fare));
+    // The group's friends stand beside the leader; on any other rider a slot's friends stay hidden.
+    if (fare.party > 1) {
+      const { sx, sz } = cornerSigns(spot.i, spot.j);
+      partyOf(slot).show(fare.party - 1, sx, sz, looks.next);
+    } else slot.party?.hide();
 
     return fare;
   }
@@ -1803,8 +1895,11 @@ export function createFareSystem(rng, scene, {
     // the fallback for a board with nothing free, and has its own last resorts.
     const dropoff = pickFarthest(taxiCar, at, ROBBER_DROPOFF_SPREAD)
       ?? pickIntersection(taxiCar, null, null, at);
-    // ...and the corners to touch on the way, each a full tank — see ROBBER_CHECKPOINTS.
-    const checkpoints = pickCheckpoints(taxiCar, at, dropoff, ROBBER_CHECKPOINTS);
+    // ...and the corners to touch on the way, each a full tank — see ROBBER_CHECKPOINTS. None under
+    // the heat chase (`heatGetaway`): there the far drop-off above only budgets the clock, and the
+    // real one is drawn when the heat is gone (`reveal`).
+    const hot = heatGetaway();
+    const checkpoints = hot ? [] : pickCheckpoints(taxiCar, at, dropoff, ROBBER_CHECKPOINTS);
 
     // Its own trip and its checkpoints, nothing else: there is nobody in the seat for it to queue
     // behind — the trigger refuses while there is.
@@ -1823,7 +1918,12 @@ export function createFareSystem(rng, scene, {
       // last is reached, then the drop-off. `blocks` stays the bank-to-drop-off distance.
       checkpoints,
       checkpointsTotal: checkpoints.length,
-      target: checkpoints[0] ?? dropoff,
+      // The heat chase: no drop-off yet, and nothing on the map to drive to. `target` stays on the
+      // bank's junction as a placeholder every reader can dereference, and the arrival test skips a
+      // hot fare outright — see `reveal`. `heat` is game/robbery.js's to run down.
+      hot,
+      heat: hot ? 1 : 0,
+      target: hot ? at : (checkpoints[0] ?? dropoff),
       pickup: at,
       dropoff,
       blocks: blockDistance(at, dropoff),
@@ -1885,6 +1985,8 @@ export function createFareSystem(rng, scene, {
     place(destination, fare.target.i, fare.target.j);
     destination.ring.setWaypoint(checkpoints.length > 0);
     destination.ring.appear();
+    // Hot: no ring until there is somewhere to go.
+    if (hot) destination.group.visible = false;
     // A scripted robber's crystal waits for them to be in the car: it would otherwise hang over
     // the bank's steps for the whole of a run it is not part of.
     if (!scripted && !fare.clockless) {
@@ -1893,6 +1995,58 @@ export function createFareSystem(rng, scene, {
     }
 
     return fare;
+  }
+
+  /**
+   * The heat is gone (game/robbery.js): draw the robber's drop-off and put its ring on the map.
+   *
+   * A free corner `HIDEOUT_MIN`–`HIDEOUT_MAX` blocks from the taxi, off the bank's block, and of
+   * those the one furthest from the nearest cop in `away` (world points), from the best three at
+   * random so the same chase does not always end on the same kerb. Too full a board for that band
+   * widens it, and a board with nothing free at all falls back to `pickIntersection`.
+   */
+  function reveal(fare, taxiCar, away = []) {
+    if (!fare?.hot) return null;
+    const free = freeCorner(taxiCar, fare.pickup);
+    const from = { i: taxiCar.i, j: taxiCar.j };
+    const options = [];
+    for (let i = 0; i <= GRID_I; i++) {
+      for (let j = 0; j <= GRID_J; j++) {
+        if (!free(i, j)) continue;
+        const d = blockDistance({ i, j }, from);
+        const x = nodeX(i, j);
+        const z = nodeZ(i, j);
+        const room = away.length ? Math.min(...away.map((c) => Math.hypot(c.x - x, c.z - z))) : 0;
+        options.push({ i, j, d, room });
+      }
+    }
+    let pool = options.filter((o) => o.d >= HIDEOUT_MIN && o.d <= HIDEOUT_MAX);
+    if (!pool.length) pool = options.filter((o) => o.d >= 1);
+    pool.sort((a, b) => b.room - a.room);
+    const pick = pool.length ? pool[rng.int(0, Math.min(3, pool.length) - 1)] : null;
+    const dropoff = pick ? { i: pick.i, j: pick.j } : pickIntersection(taxiCar, null, null, fare.pickup);
+    fare.hot = false;
+    fare.heat = 0;
+    fare.dropoff = dropoff;
+    fare.target = dropoff;
+    fare.blocks = blockDistance(fare.pickup, dropoff);
+    const { destination } = fare.slot;
+    place(destination, dropoff.i, dropoff.j);
+    destination.ring.setWaypoint(false);
+    destination.ring.appear();
+    return dropoff;
+  }
+
+  /**
+   * Spotted on the way to it (HEAT_RESCIND in game/robbery.js): take the drop-off off the map again.
+   * The robber is hot once more, with nowhere to go until `reveal` draws a fresh corner. `heat` is left
+   * where the sighting put it.
+   */
+  function rescind(fare) {
+    if (!fare || !fare.robber || fare.hot || !state.fares.includes(fare)) return false;
+    fare.hot = true;
+    fare.slot.destination.group.visible = false;
+    return true;
   }
 
   /**
@@ -1927,7 +2081,15 @@ export function createFareSystem(rng, scene, {
    * One function so the three can never disagree — a band arriving red at an orange disc is two
    * answers to one question, the same way an orange rider with a yellow chip was.
    */
-  const colorOf = (fare) => fareColor(urgencyLevel(urgencyOf(fare)), fare.vip);
+  // A special rider's fixed hue (game/specialriders.js) wherever their colour is read: the route
+  // band, the off-screen arrow, the drop-off ring.
+  // A THREE.Color like fareColor's (game/farepointers.js reads `getHexString` off it), one per hue.
+  const hues = new Map();
+  const hueOf = (hex) => { if (!hues.has(hex)) hues.set(hex, new THREE.Color(hex)); return hues.get(hex); };
+  const colorOf = (fare) => {
+    const mark = markOf(fare);
+    return mark ? hueOf(mark.colour) : fareColor(urgencyLevel(urgencyOf(fare)), fare.vip);
+  };
 
   /**
    * Paint this fare's drop-off ring, if the level it is standing at has actually moved.
@@ -1940,7 +2102,7 @@ export function createFareSystem(rng, scene, {
   function paintDropoff(fare, level) {
     if (fare.ringLevel === level) return;
     fare.ringLevel = level;
-    fare.slot.destination.ring.setColor(fareColor(level, fare.vip));
+    fare.slot.destination.ring.setColor(markOf(fare)?.colour ?? fareColor(level, fare.vip));
   }
 
   function beginRide(fare) {
@@ -1949,6 +2111,7 @@ export function createFareSystem(rng, scene, {
     fare.boardingFrom = kerbFor(fare);
     fare.stand = null;
     fare.boarding = 0;
+    fare.held = null;
     // A rider standing next to the taxi when they were tapped can be collected mid-pop — the pop is
     // 0.4s and the drive is usually seconds, but not always. The waiting branch that drives the
     // swell stops running here, so land the figure back at full size before it starts running.
@@ -1981,6 +2144,29 @@ export function createFareSystem(rng, scene, {
     // to be worth reading: the deadline the player is racing is exactly the one attached to the
     // rider in the car, and the ring is the thing they are driving at.
     fare.ringLevel = null;
+    // A thrill seeker keeps it to themselves until the move lands (game/specialriders.js): no ring,
+    // no arrow, no arrival — `nameDropoff` does all of this below when they name it.
+    if (fare.thrill) {
+      fare.veiled = true;
+      fare.thrillLeft = THRILL_PATIENCE;
+    } else showDropoff(fare);
+    // The rider is aboard, so the deadline is the car's problem now — and the marker goes with
+    // them, off the kerb corner it has been waiting on and across to the roof. Nothing is created
+    // or destroyed at the hand-off, which is the point: it is the same clock, visibly moving.
+    fare.slot.marker.beginTransfer();
+    // Into the ejector seat or off the kerb by the rider magnet, and the door stays shut. A
+    // group still walks on: either part holds one.
+    const takes = [ejector, magnet].find((part) => part?.on());
+    if (takes && !fare.scripted && !(fare.party > 1) && fare.slot.passenger.standing) {
+      fare.held = takes;
+      fare.boarding = undefined;
+      takes.grab(fare.slot.passenger.standing, homeOf(fare.slot));
+    }
+  }
+
+  /** Put the drop-off ring down for the fare aboard. Split out of `beginRide` for `nameDropoff`. */
+  function showDropoff(fare) {
+    // A special rider's ring wears their hue, as their disc on the kerb did (`paintDropoff`).
     paintDropoff(fare, urgencyLevel(urgencyOf(fare)));
     place(fare.slot.destination, fare.dropoff.i, fare.dropoff.j);
     // The slot may last have carried a getaway's checkpoint.
@@ -1990,11 +2176,49 @@ export function createFareSystem(rng, scene, {
     // one frame read as two events; two moving in opposite directions read as the one thing that is
     // actually happening — this clock changing ends of the trip.
     fare.slot.destination.ring.appear();
-    // The rider is aboard, so the deadline is the car's problem now — and the marker goes with
-    // them, off the kerb corner it has been waiting on and across to the roof. Nothing is created
-    // or destroyed at the hand-off, which is the point: it is the same clock, visibly moving.
-    fare.slot.marker.beginTransfer();
   }
+
+  /**
+   * A thrill seeker names their drop-off: `landed` (the move they asked for — the tip goes on the
+   * fare) or they gave up waiting (THRILL_PATIENCE, no tip). Raised as an event on the next update.
+   */
+  function nameDropoff(fare, landed) {
+    if (!fare.veiled) return;
+    fare.veiled = false;
+    if (landed) {
+      fare.tip = Math.round(fare.value * THRILL_TIP);
+      fare.value += fare.tip;
+    }
+    showDropoff(fare);
+    pendingEvents.push({ type: landed ? 'thrill-landed' : 'thrill-gave-up', fare });
+  }
+
+  /**
+   * Tip the rider aboard `share` of their fare (a celebrity who got away from the photographers,
+   * game/paparazzi.js). Paid at the drop-off with the rest. Answers the tip, or 0 with nobody aboard.
+   */
+  function tipAboard(share) {
+    const fare = carrying();
+    if (!fare) return 0;
+    const tip = Math.round(fare.value * share);
+    fare.tip = (fare.tip ?? 0) + tip;
+    fare.value += tip;
+    return tip;
+  }
+
+  /**
+   * main.js landed a combo move (`landCombo`, keyed as game/combometer.js keys them). A thrill
+   * seeker aboard who asked for it names their drop-off. Answers whether it did.
+   */
+  function moveLanded(key) {
+    const fare = carrying();
+    if (!fare?.veiled || !fare.thrill.accepts.includes(key)) return false;
+    nameDropoff(fare, true);
+    return true;
+  }
+
+  /** The world point a slot's figure is posed about: its kerb corner, at pavement height. */
+  const homeOf = ({ passenger: { group, postGroup } }) => group.position.clone().add(postGroup.position);
 
   /**
    * Riders a robo-taxi (game/robotaxi.js) may take: an ordinary fare still on the kerb. Never the
@@ -2005,7 +2229,7 @@ export function createFareSystem(rng, scene, {
   function stealable() {
     if (state.gameOver || concealed() || state.delivered < 1) return [];
     return state.fares.filter((f) => f.stage === 'waiting' && !f.vip && !f.bank && !f.robber
-      && !f.quest && !f.stand && !f.scripted);
+      && !f.quest && !f.stand && !f.scripted && !f.special);
   }
 
   /**
@@ -2052,7 +2276,7 @@ export function createFareSystem(rng, scene, {
     if (at === -1) return false;
     const { slot } = exits[at];
     exits.splice(at, 1);
-    beginExit(slot, ride.dropoff, car);
+    beginExit(slot, ride.dropoff, car, { own: false });
     return true;
   }
 
@@ -2126,7 +2350,9 @@ export function createFareSystem(rng, scene, {
   }
 
   function clear(fare) {
+    fare.held?.release(fare.slot.passenger.standing);
     fare.slot.passenger.group.visible = false;
+    fare.slot.party?.hide();
     fare.slot.destination.group.visible = false;
     fare.slot.marker.hide();
     const at = state.fares.indexOf(fare);
@@ -2141,12 +2367,34 @@ export function createFareSystem(rng, scene, {
    * where its own tick will drive it home. The fare has already been removed from `state.fares`
    * by the caller, so the slot is free to be reused as soon as the animation completes.
    *
+   * `own` is false for a rider leaving a robo-taxi, which has none of the taxi's parts.
+   *
    * `hold` is the robber: they get to the kerb and stop there rather than fading, and this returns
    * a handle on the figure (null otherwise) that the arrest poses and lets go of — game/arrest.js.
+   *
+   * `own` is false for a rider leaving a robo-taxi, which has none of the taxi's parts.
    */
-  function beginExit(slot, target, taxiCar, { hold = false } = {}) {
+  function beginExit(slot, target, taxiCar, { hold = false, own = true } = {}) {
     place(slot.passenger, target.i, target.j);
-    slot.passenger.standing?.rest?.();
+    // Switched off, they drop off the back and walk from where they land.
+    // With the ejector seat they go up instead.
+    // Not a group, whose friends the parts don't carry, nor a rider getting out of a robo-taxi.
+    const parts = own && !slot.party?.count();
+    let drop = (own && magnet?.release(slot.passenger.standing, homeOf(slot))) || null;
+    if (parts && !hold && ejector?.on() && slot.passenger.standing) {
+      const centre = intersectionCentre(target.i, target.j);
+      const corner = cornerFor(target.i, target.j);
+      const inward = { x: Math.sign(corner.x - centre.x), z: Math.sign(corner.z - centre.z) };
+      drop = ejector.launch(slot.passenger.standing, homeOf(slot), inward);
+    } else {
+      ejector?.release(slot.passenger.standing);
+    }
+    if (!drop) slot.passenger.standing?.rest?.();
+    // A group's friends get out with the leader and run to their own spots on this kerb.
+    if (slot.party?.count()) {
+      const { sx, sz } = cornerSigns(target.i, target.j);
+      slot.party.show(slot.party.count(), sx, sz);
+    }
     slot.passenger.group.visible = true;
     slot.destination.group.visible = false;
     // The clock stops here: the marker has ridden all the way in on the taxi, and the figure it
@@ -2161,6 +2409,7 @@ export function createFareSystem(rng, scene, {
       // `exit()` runs *from* the taxi *to* the pin's own origin, so the offset points at the car.
       run: { dx: taxiCar.x - kerb.x, dz: taxiCar.z - kerb.z },
       elapsed: 0,
+      drop,
       // A robber does not walk off: they get to the kerb and stay there for the police
       // (game/arrest.js), and the handle returned below is how.
       hold: hold ? { settled: false, done: false, fade: false, since: 0 } : null,
@@ -2208,6 +2457,7 @@ export function createFareSystem(rng, scene, {
    */
   function beginBail(fare, taxiCar, { keepDestination = false } = {}) {
     const { slot } = fare;
+    fare.held?.release(slot.passenger.standing);
     let run;
     if (fare.stage === 'riding') {
       // Out of the car, wherever the car happens to be. The pin root carries the world position
@@ -2264,6 +2514,13 @@ export function createFareSystem(rng, scene, {
       e.elapsed += dt;
       const t = Math.min(1, e.elapsed / (e.bail ? BAIL_SECONDS : e.stolen ? BOARD_SECONDS : EXIT_SECONDS));
       const { standing } = e.slot.passenger;
+      if (e.drop) {
+        if (!e.drop.step(dt)) continue;
+        e.slot.passenger.group.visible = false;
+        standing.rest();
+        exits.splice(i, 1);
+        continue;
+      }
       if (e.ride?.aboard) continue;   // in the robo-taxi, out of sight, until `robotDropoff`
       if (e.spill) {
         // Popped out of a rammed robo-taxi (`robotSpill`): the hop and run to the kerb, then onto
@@ -2307,9 +2564,11 @@ export function createFareSystem(rng, scene, {
         if (!e.hold.done) continue;
       } else {
         standing?.exit?.(t, e.run.dx, e.run.dz);
+        if (e.slot.party?.count()) e.slot.party.exit(t, e.run.dx, e.run.dz);
       }
       if (t >= 1 || e.hold?.done) {
         e.slot.passenger.group.visible = false;
+        e.slot.party?.hide();
         e.slot.curse.hide();
         standing?.rest?.();
         exits.splice(i, 1);
@@ -2341,7 +2600,8 @@ export function createFareSystem(rng, scene, {
     // The race keeps the kerb at RACE_WAITING on its own short gap, rather than on the pressure
     // curve, which was built to ration riders for a board where every one let go was a strike —
     // and ahead of the hand-off beats, which time a lone next rider and have no say over a kerb of three.
-    if (race() && state.delivered >= 1) {
+    // Not before the first drop-off, which is a new player's lesson — unless the shift is already on.
+    if (race() && (state.delivered >= 1 || waves()?.begun())) {
       // Survival sizes the kerb and the gap by wave, and holds the board for a cleared wave's
       // breather — see game/waves.js.
       const wave = waves();
@@ -2383,7 +2643,7 @@ export function createFareSystem(rng, scene, {
     if (!riding || riding.beatSpent || riding.beat?.kind !== 'early') return false;
     // A getaway's checkpoints come first; only the last leg ends in a drop-off. (No spawn runs
     // during one anyway — `concealed` — so this is belt and braces.)
-    if (riding.checkpoints?.length || !taxiCar) return false;
+    if (riding.hot || riding.checkpoints?.length || !taxiCar) return false;
     // The drop-off has to be the junction the taxi is driving into. A straight line to the corner
     // is no ETA when the route laps the block to come at it from the right side (one-ways, the
     // kerb it stops on): measured that way, the early rider turned up 5-6s ahead instead of 1-2.
@@ -2494,7 +2754,20 @@ export function createFareSystem(rng, scene, {
 
       // Wave the waiting rider. Driven off sim time so it stays deterministic for screenshots.
       if (fare.stage === 'waiting' && passenger.standing) {
-        passenger.standing.wave(state.elapsed);
+        // Hailing, unless the disco ball is going by.
+        const kerb = dancingAt === null ? null : kerbFor(fare);
+        if (kerb && dancingAt(kerb.x, kerb.z)) {
+          passenger.standing.dance(state.elapsed + fare.slot.index * 0.13);
+          passenger.dancing = true;
+        } else {
+          // `wave` sets the arms and leaves the chest and shins where the last dance step had them.
+          if (passenger.dancing) passenger.standing.rest();
+          passenger.dancing = false;
+          // Out of step with one another, and out of patience as the clock runs down. Everybody hops
+          // every few seconds, and a board of riders hopping on the same frame is a chorus line.
+          const left = fare.timeLeft / fare.limit;
+          passenger.standing.wave(state.elapsed + fare.slot.index * WAVE_STAGGER, fare.vip ? 0 : 1 - left / TEMPER_FROM);
+        }
         // ...and swell them if the player has just picked them (see `markDirected`).
         //
         // On `postGroup` rather than on the figure's own group for two reasons. `wave` writes
@@ -2520,6 +2793,10 @@ export function createFareSystem(rng, scene, {
         passenger.postGroup.scale.setScalar(1 + pop * POP_SCALE_RIDER);
         // Both written every frame, so the frame a pop retires is the one that puts the figure back.
         passenger.standing.highlight(glow);
+        if (fare.party > 1) {
+          fare.slot.party.wave(state.elapsed);
+          fare.slot.party.highlight(glow);
+        }
       }
       // The drop-off is a ring on the road and holds still — nothing to tick but the beam circling
       // its rim. It used to bounce a floating head, on the grounds that the thing you are being
@@ -2528,6 +2805,12 @@ export function createFareSystem(rng, scene, {
       if (fare.stage === 'riding') {
         fare.slot.destination.ring.update(state.elapsed);
         fare.ridingFor += dt;
+        // A thrill seeker waiting on their move runs out of patience (THRILL_PATIENCE) and names
+        // the drop-off anyway, untipped. Held with the fare clocks (a pause, the tutorial).
+        if (fare.veiled && !state.paused) {
+          fare.thrillLeft -= dt;
+          if (fare.thrillLeft <= 0) nameDropoff(fare, false);
+        }
         // Boarding animation: the marker stays visible for BOARD_SECONDS after pickup while the
         // figure runs across the kerb and hops into the taxi. `boardingFrom` was captured at the
         // pickup instant; the delta to the taxi's *current* position is re-read every frame, which
@@ -2548,6 +2831,10 @@ export function createFareSystem(rng, scene, {
           taxiDoorPoint(taxiCar, fare.boardingSide, -DOOR_REACH, doorIn);
           passenger.standing.board(t, doorRun.x - kerb.x, doorRun.z - kerb.z,
             doorIn.x - kerb.x, doorIn.z - kerb.z);
+          if (fare.party > 1) {
+            fare.slot.party.board(t, doorRun.x - kerb.x, doorRun.z - kerb.z,
+              doorIn.x - kerb.x, doorIn.z - kerb.z);
+          }
           if (t >= 1) {
             passenger.group.visible = false;
             fare.boarding = undefined;
@@ -2577,8 +2864,8 @@ export function createFareSystem(rng, scene, {
       // the disc the taxi is driving at are never a level apart.
       if (fare.stage === 'riding') paintDropoff(fare, level);
       // One seat: a rider on the kerb cannot be taken while someone is in the car, so their mark
-      // steps back for as long as that holds — a half-size crystal over a darkened disc with no
-      // sweep (game/faremarker.js). Reconciled every frame rather than latched at the pickup,
+      // steps back for as long as that holds — a 75% crystal with no glow and no disc
+      // (game/faremarker.js). Reconciled every frame rather than latched at the pickup,
       // because the seat empties through four different exits (a drop-off, a crash, a VIP expiring,
       // the run ending) and only one of them is a place a latch could be released.
       //
@@ -2717,10 +3004,17 @@ export function createFareSystem(rng, scene, {
       // The seat still holds one — a waiting rider is skipped while somebody is aboard, and the
       // first pickup of a frame fills it before the loop reaches a second rider on the same corner.
       if (!fare.directed && !(steered && (fare.stage === 'riding' || !carrying()))) continue;
+      // A robber still hot has nowhere to be dropped yet — see `reveal`.
+      if (fare.hot) continue;
+      // Nowhere to arrive at yet: a thrill seeker has not named it (game/specialriders.js).
+      if (fare.veiled) continue;
       // The bank rider is collected from the steps rather than the corner — see BANK_REACH_ALONG.
       if (fare.stage === 'waiting' && fare.stand && bankStop?.tight) {
         if (!atBankSteps(taxiCar)) continue;
-      } else if (distanceToTarget(fare, taxiCar) >= ARRIVE_RADIUS) continue;
+      } else if (distanceToTarget(fare, taxiCar) >= ARRIVE_RADIUS
+        && !(fare.stage === 'waiting' && magnet?.reaches(taxiCar, kerbFor(fare)))
+        && !(fare.stage === 'riding' && !fare.robber && !fare.checkpoints?.length && ejector?.on()
+          && distanceToTarget(fare, taxiCar) < EJECT_REACH)) continue;
 
       if (fare.stage === 'waiting') {
         // The bank rider's coin, read now: the robbery takes their seat if it came up tails and the
@@ -2786,6 +3080,8 @@ export function createFareSystem(rng, scene, {
             margin: fare.limit > 0 ? fare.timeLeft / fare.limit : 0,
             mult: verdict.mult,
             elapsed: state.elapsed,
+            // A group's drop-off counts once per rider (game/specialriders.js).
+            count: fare.party ?? 1,
           });
           if (next !== null) emit('wave', { wave: next });
         }
@@ -2797,18 +3093,29 @@ export function createFareSystem(rng, scene, {
     const timedWave = race() && !state.gameOver ? waves() : null;
     if (timedWave?.timed && !state.paused && timedWave.tick(dt, state.elapsed) === 'buzzer') {
       const aboard = carrying();
-      const outcome = timedWave.buzzer({ aboard: Boolean(aboard), elapsed: state.elapsed });
-      // Whatever the outcome, the kerb empties: the shift ended on them, so nobody is struck.
+      const outcome = timedWave.buzzer({ elapsed: state.elapsed });
+      // Whatever the outcome, the kerb empties: the shift ended on them, so nobody is struck. The
+      // rider aboard goes too, unpaid and uncounted (Tyler, 2026-12-26: "you should lose any rider on
+      // board when the shift ends"): the taxi comes out of the fade to black empty.
       for (const fare of [...state.fares]) { if (fare.stage === 'waiting') clear(fare); }
-      if (outcome === 'cleared') emit('wave', { wave: timedWave.state.wave });
-      else if (outcome === 'last-ride') emit('shift-buzzer', aboard);
+      // Just short of the quota with the drop-off in sight, their ring stays for the shot to be about.
+      const gap = aboard && outcome === 'missed' && nearMissOn() ? distanceToTarget(aboard, taxiCar) - ARRIVE_RADIUS : Infinity;
+      const feet = aboard && !aboard.veiled && !aboard.hot   // neither has a ring to be short of
+        ? feetShort({ need: timedWave.quota(), got: timedWave.state.cleared, seats: aboard.party ?? 1, gap }) : null;
+      // Off the board either way, with whatever still showed them: a figure caught climbing in, the
+      // clock over the roof, which would hang in the air as the taxi rolls on from under it.
+      if (aboard) clear(aboard);
+      if (feet !== null) {
+        state.nearMiss = { feet, target: aboard.target, reach: ARRIVE_RADIUS };
+        aboard.slot.destination.group.visible = true;
+      }
+      if (outcome === 'cleared') emit('wave', { wave: timedWave.state.wave, lost: aboard });
       else {
         const need = timedWave.quota();
         const got = timedWave.state.cleared;
-        if (aboard) clear(aboard);
         state.gameOver = true;
         state.failTitle = 'Shift Missed!';
-        state.failReason = `${got} of the ${need} ${need === 1 ? 'rider' : 'riders'} shift ${timedWave.state.wave} needed.`;
+        state.failReason = `${got} of the ${need} ${need === 1 ? 'rider' : 'riders'} shift ${timedWave.state.wave} needed.${feet === null ? '' : ` The last was ${feet} ft away.`}`;
         emit('shift-over', null);
       }
     }
@@ -2969,6 +3276,7 @@ export function createFareSystem(rng, scene, {
     for (const e of exits) {
       e.slot.passenger.group.visible = false;
       e.slot.passenger.standing?.rest?.();
+      e.slot.party?.hide();
     }
     exits.length = 0;
     pendingEvents.length = 0;
@@ -2997,6 +3305,8 @@ export function createFareSystem(rng, scene, {
     lastVipAt = -Infinity;
     lastBankAt = -Infinity;
     santaSeen = false;
+    specials.reset();
+    for (const slot of slots) slot.party?.hide();
     waves()?.reset();
   }
 
@@ -3056,6 +3366,12 @@ export function createFareSystem(rng, scene, {
       return taken;
     },
     crash,
+    /** A combo move landed — a thrill seeker aboard may name their drop-off. See `moveLanded`. */
+    moveLanded,
+    /** Tip the rider aboard a share of their fare — see `tipAboard`. */
+    tipAboard,
+    /** The special riders' spawn policy (game/specialriders.js), for the tools and `__taxi`. */
+    specials,
     /**
      * The ⚙️ panel's ⚡ on `angry`: a rider stands on the kerb and storms off swearing, purple
      * bubble and all, exactly as a lost rider does (`beginBail`) — with no fare behind it, so
@@ -3114,6 +3430,8 @@ export function createFareSystem(rng, scene, {
     refuse,
     /** A robber gets into the taxi outside the bank — see `spawnRobber` and game/robbery.js. */
     spawnRobber,
+    reveal,
+    rescind,
     /**
      * Turn the bank rider on: `{ junction, x, z, away, swapReady }` — the junction they are picked
      * up at, the doorstep they stand on, the unit direction they walk off in if their clock runs
@@ -3142,6 +3460,8 @@ export function createFareSystem(rng, scene, {
     carrying,
     waiting,
     waitingAll,
+    /** Where a rider is standing: `{ x, z }` on the kerb. */
+    kerbFor,
     /** A getaway is running and the rest of the board is off the map — see `concealed`. */
     concealed,
     /** Hold the board the way a getaway does, while `fn()` says so — the street race's. */

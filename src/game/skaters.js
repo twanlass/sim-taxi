@@ -294,8 +294,8 @@ export function createSkaters(scene, rng, park, {
   const laneOf = (feature) => lanes.find((l) => l.feature === feature);
 
   /** The figure and the board, in the hierarchy every mode poses. */
-  function buildRig({ body, legs, hair, deck }) {
-    const person = createPerson({ body, legs, hair, pickable: null });
+  function buildRig({ body, legs, hair, deck, tone = 0 }) {
+    const person = createPerson({ body, legs, hair, tone, pickable: null });
     // holder — on the surface, in the board's frame
     //   tiltPivot — at one truck, for lifting the other end (a kickturn, a manual, an ollie's pop)
     //     tiltInner
@@ -405,7 +405,7 @@ export function createSkaters(scene, rng, park, {
       const style = makeStyle(rng, BASE);
       const rig = buildRig({
         body: tops[order[i]], legs: rng.chance(0.5) ? PALETTE.skaterPants : PALETTE.skaterPantsB,
-        hair: rng.pick(hairs), deck: decks[order[(i + 1) % 3]],
+        hair: rng.pick(hairs), deck: decks[order[(i + 1) % 3]], tone: order[i] * 2 + 1,
       });
       const side = rng.chance(0.5) ? 1 : -1;
       riders.push(makeRider(rig, {

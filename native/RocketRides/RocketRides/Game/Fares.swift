@@ -27,6 +27,15 @@ struct Spot: Equatable {
     var onto: Int? = nil
     static func == (a: Spot, b: Spot) -> Bool { a.i == b.i && a.j == b.j }
 }
+/// The robbery's getaway is a heat chase; `setGetawayMode("classic")` (`-getaway classic`) keeps the four
+/// checkpoints and the far-side drop-off, as the web's `?getaway=classic`.
+private var getawayMode: String? = nil
+func setGetawayMode(_ mode: String?) { getawayMode = mode }
+func heatGetaway() -> Bool { getawayMode != "classic" }
+/// How far from the taxi the drop-off turns up once the heat is gone, in blocks.
+let HIDEOUT_MIN = 3
+let HIDEOUT_MAX = 5
+
 func blockDistance(_ a: Spot, _ b: Spot) -> Int { abs(a.i - b.i) + abs(a.j - b.j) }
 func priceFor(_ pickup: Spot, _ dropoff: Spot) -> Double { FARE_BASE + FARE_PER_BLOCK * Double(blockDistance(pickup, dropoff)) }
 let MAX_FARES = 4
@@ -88,6 +97,14 @@ let FIRST_FARE_MAX_BLOCKS = 1
 /// `?firstpickup=classic` there). The old draw put about one first rider in six behind the cab.
 let FIRST_PICKUP_AHEAD = true
 let FIRST_FARE_MAX_TRIP_BLOCKS = 2
+// Riders are dealt from a deck of strangers (People.swift), two of the fifty with a cactus or a
+// traffic light for a head.
+let RIDER_LOOKS = 50
+/// Seconds each slot's hail is behind the one before it.
+let WAVE_STAGGER = 1.37
+/// The share of the clock left when a rider starts to lose their temper; at nothing they are stamping.
+/// A quarter, which is where the marker's own ring has gone red.
+let TEMPER_FROM = 0.25
 let FIRST_FARE_MIN_CLOCK = 45.0
 private var fareSecondsOverride: Double? = nil
 func setFareSeconds(_ s: Double?) { fareSecondsOverride = s }
@@ -112,7 +129,7 @@ enum FareConsts {
     /// camera.js VIEW_UP, as three computes it.
     static var VIEW_UP = SIMD3<Double>(-0.38558920260388424, 0.8382373969649657, -0.38558920260388424)
     /// geometry/taxi.js `taxiDoorPoint`: the rear door's middle in car-local x, the flank's local z.
-    static var DOOR_LOCAL_X = -0.6962
+    static var DOOR_LOCAL_X = -0.59
     static var DOOR_FLANK_Z = 1.003
     static var LUGGAGE_ODDS = ["suitcase", "suitcase", "duffel"]
     static var LUGGAGE_COLORS = ["#2E9AA6", "#E0614F", "#E8B03A", "#4A68C9", "#8E4FA8", "#6E8A3A"]
@@ -329,6 +346,8 @@ final class PinView {
     var postScale = 1.0
     let standing: FarePerson?
     let ring: TargetRing?
+    /// Danced last frame (Disco.swift), so the next wave starts from rest.
+    var dancing = false
     init(standing: FarePerson? = nil, ring: TargetRing? = nil) { self.standing = standing; self.ring = ring }
 }
 
@@ -342,6 +361,8 @@ final class FareSlot {
     let destination: PinView
     let marker: FareMarker
     let curse = CurseBubble()
+    /// A group's friends (`slot.party`), empty for everyone else.
+    let party = FareParty()
     init(index: Int) {
         self.index = index
         passenger = PinView(standing: FarePerson())
@@ -384,6 +405,8 @@ final class Fare {
     // The purple "!" is a promise that this rider is the robbery (or Santa).
     var quest = false
     var santa = false
+    /// A bank rider who turned up in a break (Game/BreakEvents.swift): they go as the next shift starts.
+    var offDuty = false
     /// What the taxi is being sent at right now: the pickup, then the checkpoints, then the drop-off.
     var target: Spot
     /// Where they were picked up; `target` moves on at `beginRide`.
@@ -405,13 +428,28 @@ final class Fare {
     var vipMultiplier = 1.0
     var patience: Double? = nil
     var luggage: String? = nil
+    // A special rider (Game/SpecialRiders.swift): the kind, a group's head count (leader included, 1
+    // for everyone else), a thrill seeker's move, whether the drop-off is still theirs to name and
+    // how long they give the player, and the tip already on `value`.
+    var special: SpecialKind? = nil
+    var party = 1
+    var thrill: ThrillMove? = nil
+    var veiled = false
+    var thrillLeft = 0.0
+    var tip = 0.0
     // The robber.
     var robber = false
     var clockless = false
     var checkpoints: [Spot]? = nil
     var checkpointsTotal = 0
+    /// The heat chase (Robbery.swift): the police are still on the robber, so there is no drop-off yet
+    /// (`FareSystem.reveal`) and `target` is a placeholder. `heat` is the robbery's to run down.
+    var hot = false
+    var heat = 0.0
     var bonusMax: Double? = nil
     var scripted = false
+    /// The part they are riding on rather than in the car: the seat (Ejector.swift) or the magnet (Magnet.swift).
+    var held: RiderHold? = nil
     // Boarding: the run from the kerb into the cab, 0..BOARD_SECONDS, nil once in.
     var boardingFrom: XZ? = nil
     var boarding: Double? = nil
@@ -426,6 +464,15 @@ final class Fare {
     var basePay: Double? = nil
     var figure: FareFigure? = nil
     init(slot: FareSlot, stage: String, target: Spot, pickup: Spot) { self.slot = slot; self.stage = stage; self.target = target; self.pickup = pickup }
+}
+
+/// A part of the taxi that takes a rider off the kerb and carries them where they can be seen.
+protocol RiderHold: AnyObject {
+    func on() -> Bool
+    /// `home` is the world point the figure's slot is parked at; `show` the slot's own switch.
+    func grab(_ person: FarePerson, _ home: SIMD3<Double>, show: @escaping (Bool) -> Void)
+    /// They are simply off it: a wreck, a cleared board, a rider who gave up.
+    func letGo(_ person: FarePerson?)
 }
 
 /// A robo-taxi's ride (Game/RoboTaxis.swift).
@@ -443,12 +490,14 @@ final class FareExit {
     var hold: (settled: Bool, done: Bool, fade: Bool, since: Double)? = nil
     var stolen: (rx: Double, rz: Double, ix: Double, iz: Double)? = nil
     var ride: FareRide? = nil
+    /// Off the magnet or out of the ejector seat: this steps the whole way out.
+    var drop: RiderDrop? = nil
     /// Popped out of a rammed robo-taxi: the fare, back on the board once the hop to the kerb lands.
     var spill: Fare? = nil
     init(slot: FareSlot) { self.slot = slot }
 }
 
-/// `{ type, fare }`; a `'wave'` event carries the new wave's number in the fare's place.
+/// `{ type, fare }`; a `'wave'` event carries the new wave's number, and as its `fare` the rider lost with the shift (the web's `lost`).
 struct FareEvent {
     let type: String
     let fare: Fare?
@@ -475,6 +524,9 @@ struct FareState {
     var fares: [Fare] = []
     var elapsed = 0.0
     var money = 0.0
+    /// Spent at the garage out of this run's till. Counted back in wherever the run is judged (the day's
+    /// target, the score): a player who buys a motor has still earned the money.
+    var invested = 0.0
     var delivered = 0
     /// Riders let go on the kerb this run.
     var strikes = 0
@@ -493,6 +545,8 @@ struct FareState {
     var failReason: String? = nil
     /// Where the closing shot looks when a clock ran out (a wreck or a bust is at the taxi).
     var failSpot: XZ? = nil
+    /// A shift missed by a rider who was nearly there (Game/NearMiss.swift); nil for every other ending.
+    var nearMiss: NearMissResult? = nil
     /// Holds every fare's countdown where it stands; `elapsed` keeps running.
     var paused = false
     /// Bank riders who rode since the last robbery. Loads the coin.

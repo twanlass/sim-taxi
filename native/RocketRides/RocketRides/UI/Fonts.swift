@@ -85,12 +85,14 @@ enum UIPalette {
     static let taxiBody: UInt32 = 0xF5C130
     static let taxiTrim: UInt32 = 0x2B2B30
     static let ink: UInt32 = 0x121318          // shiftBarInk, shiftBarNotch, the text outlines
+    static let shiftStartTrack: UInt32 = 0x5A5D68   // the bar's track on the shift start screen's black
     static let loadTrack: UInt32 = 0x2A2A2E
     static let loadFill: UInt32 = 0xF5C130
     static let billPaper: UInt32 = 0xDDEBCB, billTint: UInt32 = 0x9CCB9B, billInk: UInt32 = 0x1F6B3F
     static let earn: UInt32 = 0x6BE08A         // .earning, money-bump
     static let charge: UInt32 = 0xFF7A6B       // .earning.is-charge, money-charge
-    static let alarm: UInt32 = 0xFF5A4A        // strikes, the low shift clock
+    static let alarm: UInt32 = 0xFF5A4A        // strikes, the low shift clock, heatSeen
+    static let heatHidden: UInt32 = 0x7FD3FF
     static let combo: UInt32 = 0xB27CFF        // .earning.run-combo
     static let stolen: UInt32 = 0x3FE9FF
     static let made: UInt32 = 0x6BE36B         // #day-goal.is-made

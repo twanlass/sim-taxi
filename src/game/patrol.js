@@ -337,11 +337,12 @@ export function holdArrest(cop) {
  * @param resume   a cop that loses the taxi goes back on patrol (`resumePatrol`) rather than
  *                 standing down. Off by default so the tools' stand-down checks keep the rule they
  *                 measured; main.js turns it on unless `?standdown=classic`
+ * @param slip     how fast the two escape clocks run up, 1 for an ordinary taxi (the chameleon paint)
  * @param onLost   `(cop) => void` — the taxi got away
  * @param onHid    `(cop) => void` — the taxi got away into the depot (`hideout`)
  */
 export function createPatrol({
-  rng, police, traffic, taxi, blocked = () => false, capture = false, resume = false,
+  rng, police, traffic, taxi, blocked = () => false, capture = false, resume = false, slip = () => 1,
   onSpotted = () => {}, onCaught = () => {}, onRammed = () => {}, onLost = () => {}, onHid = () => {},
 }) {
   const pin = createPin(taxi);
@@ -849,8 +850,8 @@ export function createPatrol({
       catchTaxi(cop);
       return;
     }
-    state.clear = near > ESCAPE_RANGE ? state.clear + dt : Math.max(0, state.clear - dt);
-    state.unseen = seen ? Math.max(0, state.unseen - dt) : state.unseen + dt;
+    state.clear = near > ESCAPE_RANGE ? state.clear + dt * slip() : Math.max(0, state.clear - dt);
+    state.unseen = seen ? Math.max(0, state.unseen - dt) : state.unseen + dt * slip();
     if (state.clear >= ESCAPE_HOLD || state.unseen >= SIGHT_HOLD || state.elapsed > CHASE_MAX) {
       state.lost += 1;
       if (resume) resumePatrol(cop);

@@ -6,6 +6,7 @@ import {
 } from '../geometry/person.js';
 import { COURT_TOP_Y, RIM_R, RIM_Y, onCourt } from '../city/blacktop.js';
 import { createDodger } from './scatter.js';
+import { dancingAt } from './disco.js';
 
 // The players on the basketball court (city/blacktop.js): one or two people shooting around, not a
 // game. Each has a ball and a hoop of their own and stays on their own half — dribble out to a
@@ -69,8 +70,8 @@ export function createHoopers(scene, rng, court, { watch = null } = {}) {
   // shooting at the back of a backboard is a player half hidden by it.
   const ends = [-1, 1].slice(0, count);
   const looks = [
-    { body: PALETTE.hooperA, legs: PALETTE.hooperShorts, hair: '#2E2520' },
-    { body: PALETTE.hooperB, legs: PALETTE.hooperShorts, hair: '#5A4334' },
+    { body: PALETTE.hooperA, legs: PALETTE.hooperShorts, hair: '#2E2520', tone: 1, style: { shorts: true } },
+    { body: PALETTE.hooperB, legs: PALETTE.hooperShorts, hair: '#5A4334', tone: 5, style: { shorts: true } },
   ];
 
   const ballGeometry = bakeColor(new THREE.IcosahedronGeometry(BALL_R, 1), new THREE.Color(PALETTE.basketball));
@@ -409,7 +410,9 @@ export function createHoopers(scene, rng, court, { watch = null } = {}) {
     player.holder.rotation.y = player.yaw;
 
     const b = player.ball;
-    if (player.state === 'dribble') {
+    if (dancingAt(at.x, at.z)) {
+      player.person.dance(player.t);
+    } else if (player.state === 'dribble') {
       player.person.dribble(player.bounce, player.moving ? player.cadence : null);
     } else if (player.state === 'shoot') {
       player.person.shoot(Math.min(1, player.t / SHOT_TIME));

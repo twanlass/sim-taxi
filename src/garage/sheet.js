@@ -213,7 +213,10 @@ export function createSheet(cv, calm) {
       c.rect(50, y, 300 * w, RH);
       c.clip();
       t(54, m + 9, r.name, `27px ${HAND}`, INK);
-      r.does.forEach((d, k) => t(DOES, m + 3.4 + (k - (r.does.length - 1) / 2) * 11.5, d, `500 10.5px ${SG}`, BLUE));
+      r.does.forEach((d, k) => {
+        const last = r.warn && k === r.does.length - 1;
+        t(DOES, m + 3.4 + (k - (r.does.length - 1) / 2) * 11.5, d, `${last ? 700 : 500} 10.5px ${SG}`, last ? RED : BLUE);
+      });
       t(338, m + 9, r.price, `25px ${HAND}`, r.sold ? RED : INK, 'right');
       c.restore();
       if (r.on) {

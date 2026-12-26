@@ -54,7 +54,7 @@ struct FarePointersView: View {
                     if pointer.edgePie {
                         if let e = pointer.edge {
                             FarePointerView(pointer: pointer, aim: .init(x: e.x, y: e.y, angleDeg: e.angleDeg), index: index,
-                                            held: model.heldPointer == pointer.id, edgeArrow: true)
+                                            held: model.heldPointer == pointer.id, edgeArrow: true, edgeSize: e.size)
                                 .opacity(e.alpha)
                         }
                     } else if let aim = FarePointers.aim(sx: pointer.screen.x, sy: pointer.screen.y, w: layout.size.width, h: layout.size.height, safe: layout.safe, dropoff: pointer.dropoff) {
@@ -76,10 +76,11 @@ private struct FarePointerView: View {
     var held = false
     /// `.is-edge`: the edge pie's small arrow beside the rider's own 3D pie.
     var edgeArrow = false
+    var edgeSize = FarePointers.EDGE_ARROW_SIZE
     @State private var knockAt = Date.distantPast
 
     var body: some View {
-        let d = edgeArrow ? FarePointers.EDGE_ARROW_SIZE : pointer.dropoff ? FarePointers.DROPOFF_SIZE : FarePointers.PIN_SIZE
+        let d = edgeArrow ? edgeSize : pointer.dropoff ? FarePointers.DROPOFF_SIZE : FarePointers.PIN_SIZE
         TimelineView(.animation) { ctx in
             // `fare-pointer-nudge 1.3s ease-in-out infinite`, each pointer a golden-ratio step out of phase.
             let t = ctx.date.timeIntervalSinceReferenceDate + Double(index) * FarePointers.NUDGE_PHASE_STEP

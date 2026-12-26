@@ -96,6 +96,8 @@ struct StoryDebug {
     }
 }
 
+private let raceOfferClassic = UserDefaults.standard.string(forKey: "raceoffer") == "classic"
+
 final class StoryWire {
     private unowned let game: Game
     let debug = StoryDebug.read()
@@ -124,7 +126,7 @@ final class StoryWire {
     let robberyGlow: RobberyGlow
     // The bank job's two figures: the bystander (bound to 'bank-bystander-figure') and the robber,
     // posed over the robber's fare slot for the length of the cut.
-    private let bystander = Person()
+    private let bystander = Person(look: castLook("suit"))
     private var bystanderRig: T3Rig? = nil
     private var robberFigure: Person? = nil
     private var robberRig: T3Rig? = nil
@@ -143,6 +145,10 @@ final class StoryWire {
     static let ROBBER_LINES = ["Get me outta here!!!", "LET'S GO! COPS ARE EVERYWHERE!",
                                "Drive! DRIVE! Step on it!", "Don't just sit there — floor it!"]
     static let ROBBER_TIP_Y = 2.8
+    #if os(tvOS)
+    /// How near the racer the taxi pulls up to be asked (`askByDrivingUp`).
+    static let PAD_ASK = 11.0
+    #endif
 
     // main.js's loose state.
     private var radioIn = 0.0
@@ -199,16 +205,26 @@ final class StoryWire {
                    onSpotted: { [unowned self] cop in self.game.onSound?(.copSpotted(x: cop.x, z: cop.z)) },   // L2136: pick and the chirp
                    onCaught: { [unowned self] _, ram in self.bust(ram) },
                    onRammed: { [unowned self] cop in self.onPatrolRammed?(cop) },
-                   onLost: { _ in }, onHid: { _ in })
+                   onLost: { [unowned self] _ in self.lostThem(1) }, onHid: { _ in })
         }
-        for (k, p) in patrols.enumerated() { p.state.cooldown += Double(k) * 12 }
+        for (k, p) in patrols.enumerated() {
+            p.state.cooldown += Double(k) * 12
+            p.slip = { [unowned self] in self.game.parts?.owned.gear().slip ?? 1 }   // the chameleon paint
+        }
         guard let story, let bank = story["bank"] as? [String: Any], let door = bank["door"] as? [String: Double] else {
             print("[native] story.json is not in the bundle: no robbery (run tools/storystate.mjs)")
             buildRace(story)
             return
         }
+        // `-getaway classic`: the four checkpoints, as `?getaway=classic`.
+        setGetawayMode(UserDefaults.standard.string(forKey: "getaway"))
         if debug.robbery != "off" { buildRobbery(story, door: XZ(x: door["x"]!, z: door["z"]!)) }
         buildRace(story)
+    }
+
+    /// The police have lost the taxi: worth `score` to the highlight reel (Game/Highlights.swift `lost`).
+    private func lostThem(_ score: Double) {
+        if let crash = game.crash { crash.reels?.spotter.lost(crash.simClock, score) }
     }
 
     // MARK: building
@@ -224,11 +240,28 @@ final class StoryWire {
         let robbery = Robbery(site: RobberySite(door: door), taxi: taxi, fares: fares, traffic: traffic, arrest: arrest,
             onBoard: { [unowned self] fare in self.robberBoarded(fare) },
             holdAlarm: true,
-            busy: { [unowned self] in self.patrolBusy() || self.storyOnly() },
+            busy: { [unowned self] in self.patrolBusy() || self.eventShut("bank") },
             handOff: { [unowned self] cops in _ = self.pursueNearest(cops) },
             inShot: { [unowned self] x, z in self.inShot(x, z) },
             scripted: true, trigger: "fare",
-            forced: { [unowned self] in self.debug.robbery == "1" || self.debug.robbery == "now" })
+            forced: { [unowned self] in self.debug.robbery == "1" || self.debug.robbery == "now" },
+            // The police have lost the taxi: the drop-off is on the map now, and marked, as at the bank.
+            onCooled: { [unowned self] fare in
+                self.lostThem(1.25)
+                self.cue(.label("Lost them!", cls: [], ms: nil, center: nil))
+                self.cue(.haptic("perfect"))
+                self.taxi.route = []
+                self.taxi.pendingTarget = nil
+                _ = self.fares.markDirected(fare)
+            },
+            // Seen again on the way there: no drop-off any more, so no route to it either.
+            onRespotted: { [unowned self] _ in
+                self.cue(.label("Spotted!", cls: [], ms: nil, center: nil))
+                self.cue(.haptic("bump"))
+                self.taxi.route = []
+                self.taxi.pendingTarget = nil
+            },
+            slip: { [unowned self] in self.game.parts?.owned.gear().slip ?? 1 })
         self.robbery = robbery
         // The cut (L2986) and the bank stop it hands the fare loop (L3000).
         if let url = Bundle.main.url(forResource: "story", withExtension: "json"), let site = BankJobSite.load(url) {
@@ -264,7 +297,12 @@ final class StoryWire {
             boarder: { arrest.scene.boarder() },
             convergeJunction: { arrest.scene.state.phase == "converge" ? arrest.scene.junction().map { XZ(x: nodeX($0.i, $0.j), z: nodeZ($0.i, $0.j)) } : nil },
             car: { o in let c = o as! Car; return PoliceHeliSpotter.Car(x: c.x, z: c.z, yaw: c.yaw, v: c.v, crashed: c.crashed) },
-            inFleet: { o in traffic.policeCars.contains { $0 === (o as! Car) } }))
+            inFleet: { o in traffic.policeCars.contains { $0 === (o as! Car) } },
+            lastSeen: {
+                let s = robbery.state
+                guard s.heatChase, !s.seen, let at = s.lastSeen else { return nil }
+                return XZ(x: nodeX(at.i, at.j), z: nodeZ(at.i, at.j))
+            }))
     }
 
     private func buildRace(_ story: [String: Any]?) {
@@ -291,6 +329,9 @@ final class StoryWire {
             onEvent: { [unowned self] type, detail in self.onRaceEvent(type, detail) },
             soon: debug.race == "1", bass: { [unowned game] in game.musicBass() },   // L3588 `sfx.bass`
             hydraulics: true, readyGate: false, lateReveal: true, snapCut: true, firstDue: nil,
+            dueNow: { [unowned self] in self.storyOnly() ? self.game.offDuty?.events.open("race") ?? false : nil },
+            // main.js `atOnce`; `-raceoffer classic` waits for the racer to come within reach, as Story does.
+            atOnce: { [unowned self] in !raceOfferClassic && self.storyOnly() && (self.game.offDuty?.events.open("race") ?? false) },
             loco: { [unowned game] in game.boost.state.held },
             rocketStart: true, fishtail: true, midFlag: false,
             racerGlow: r?["racerGlow"] as? String ?? "#2FE6FF", waypoint: r?["waypoint"] as? String ?? "#FFFFFF")
@@ -302,8 +343,15 @@ final class StoryWire {
 
     /// `storyOnlyEvents()` (L1621): Arcade has no bank rider and no racer.
     func storyOnly() -> Bool { flow?.storyOnlyEvents() ?? false }
+    /// `eventShut(name)`: ...except in the break that offers this one (Game/OffDuty.swift).
+    func eventShut(_ name: String) -> Bool { game.offDuty?.shut(name) ?? storyOnly() }
     /// `getaway()` (L2108).
     func getaway() -> Bool { robbery?.state.active ?? false }
+    /// `heatOn()`: the heat for the meter, from the alarm until it runs out (UI/GameBridge.swift).
+    func heatShown() -> (heat: Double, seen: Bool)? {
+        guard let s = robbery?.state, s.alarmed, s.heat > 0, !fares.state.gameOver else { return nil }
+        return (s.heat, s.seen)
+    }
     /// Timed shifts set their own count, by shift (`patrolsFor`).
     private func patrolsOut() -> Int {
         if let w = flow?.wavesForFares(), w.timed { return patrolsFor(w.state.wave) }
@@ -326,9 +374,9 @@ final class StoryWire {
     /// The depot's `patrol.hideout()` (L1853).
     @discardableResult func hideout() -> Bool { patrols.map { $0.hideout() }.contains(true) }
 
-    /// fares.js `bankOpen` (L1639): Story, and not on a day the bank is shut.
+    /// fares.js `bankOpen` (L1639): Story or the bank's break, and not on a day the bank is shut.
     func bankOpen() -> Bool {
-        if robbery == nil || storyOnly() { return false }
+        if robbery == nil || eventShut("bank") { return false }
         if debug.robbery == "1" || debug.robbery == "now" { return true }
         return flow?.today.map { $0.day.bank != "off" } ?? true
     }
@@ -338,7 +386,7 @@ final class StoryWire {
     }
     private func raceBlocked() -> Bool {
         let dayOff = !(debug.race == "1") && (flow?.today.map { !$0.day.race } ?? false)
-        return dayOff || storyOnly() || taxi.staged || getaway() || patrolBusy() || fares.state.gameOver
+        return dayOff || eventShut("race") || taxi.staged || getaway() || patrolBusy() || fares.state.gameOver
             || (flow?.fareLoopHeld(openingRunning: game.openingBusy, wipeCovering: game.wipeCovering()) ?? false)
     }
     /// `raceAsking()` (L3635): "Wanna race?" is up, waiting on its "Yep" or "Nope".
@@ -391,9 +439,10 @@ final class StoryWire {
         robberDoorOpen = true
         robberBoarding = true
         guard let job = bankJob else { robberIn(); return }
-        let figure = Person()
+        // A block person is the one already standing in the slot; the classic robber is a rig of its own.
+        let figure = fare.slot.passenger.standing?.block ?? Person()
         robberFigure = figure
-        if let kit = game.kit, let slot = kit.node("fareSlot\(fare.slot.index)"),
+        if fare.slot.passenger.standing?.block == nil, let kit = game.kit, let slot = kit.node("fareSlot\(fare.slot.index)"),
            let passenger = kit.node("passenger", under: slot), let post = kit.node("post", under: passenger),
            let node = kit.node("person", under: post) {
             let rig = T3Rig(kit: kit)
@@ -548,9 +597,15 @@ final class StoryWire {
 
     /// After the street's modules (L9715-9719): the race.
     func afterStreet(_ dt: Double) {
+        updateEventMark()
         guard let race else { return }
         if fares.state.gameOver { race.abandon() }
+        // Not taken, the racer goes when the break does.
+        if eventShut("race") { race.withdraw() }
         race.update(dt)
+        #if os(tvOS)
+        askByDrivingUp(race)
+        #endif
         if race.state.phase == "waiting" && talk["raceTalk"] != nil { hush("raceTalk") }
         let now = game.timers.now
         let due = raceAfter.filter { $0.at <= now }
@@ -612,6 +667,15 @@ final class StoryWire {
                 say("bankMark", "", "", at: { SIMD3(m.groupPosition.x, FareMarkerConsts.MARKER_BASE, m.groupPosition.z) }, tagOnly: true, quest: true)
             }
         } else if talk["bankMark"] != nil { hush("bankMark") }
+    }
+    /// The "!" over an off-duty event's mark (`updateEventMark`, L4131): Game/OffDuty.swift says where.
+    private func updateEventMark() {
+        if game.offDuty?.mark() != nil {
+            if talk["eventMark"] == nil {
+                say("eventMark", "", "", at: { [unowned self] in self.game.offDuty?.mark().map { SIMD3($0.x, FareMarkerConsts.MARKER_BASE, $0.z) } },
+                    tagOnly: true, quest: true)
+            }
+        } else if talk["eventMark"] != nil { hush("eventMark") }
     }
 
     /// The press of Loco Mode (`holdLocoMode`, L6846): a fistful of notes off a getaway.
@@ -780,8 +844,7 @@ final class StoryWire {
             camera.kickShake(0.5)
             if let fx = game.fx {                            // L3780-3786: all four tyres' rubber, the bark of flame
                 fx.taxiFx.stampAllRubber(taxi)
-                let p = taxiTailpipe(taxi)
-                fx.flames.burst(p.x, p.y, p.z, p.yaw)
+                fx.flames.bark(taxi)
             }
         case "fishtail":
             cue(.haptic("snap"))
@@ -836,6 +899,16 @@ final class StoryWire {
     func raceReply(_ index: Int) {
         if index == 0 { acceptRace() } else { race?.decline() }
     }
+
+    #if os(tvOS)
+    /// With no finger to tap the racer, pulling up beside them asks (`GameUIActions.padAnswer` replies).
+    private func askByDrivingUp(_ race: Race) {
+        guard race.offering(), !race.state.asked, let at = race.rivalAt() else { return }
+        if jsHypot(at.x - taxi.x, at.z - taxi.z) < StoryWire.PAD_ASK && fares.carrying() == nil && !fares.state.gameOver {
+            print("[pad] pulled up by the racer"); race.ask()
+        }
+    }
+    #endif
 
     /// `acceptRace` (L3892): the first tap asks, the second takes it on.
     private func acceptRace() {

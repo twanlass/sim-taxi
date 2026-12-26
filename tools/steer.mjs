@@ -9,7 +9,7 @@
  */
 import * as THREE from 'three';
 import { makeRng } from '../src/util/rng.js';
-import { createTraffic, boostCruise, SPEED, stageCar, releaseCar, placeCar, setFreeTraffic, airborneHeight, setBridgeStunt } from '../src/sim/traffic.js';
+import { createTraffic, boostCruise, SPEED, stageCar, releaseCar, placeCar, setFreeTraffic, airborneHeight, setBridgeStunt, setBridgeAir, planJump, clearsGap, JUMP_G } from '../src/sim/traffic.js';
 import { createDrawbridge } from '../src/game/drawbridge.js';
 import { deckHeightAt, bridgeLines, riverCrossing, waterEdges, bridgeSpan, RAIL_W } from '../src/city/river.js';
 import { createLayout } from '../src/city/layout.js';
@@ -17,7 +17,9 @@ import { findRoute, planOrigin, allIntersections } from '../src/game/route.js';
 import { intersectionCentre, ARRIVE_RADIUS } from '../src/game/fares.js';
 import { steerPlan, readSwipe, decisionLane, exitDirs } from '../src/game/steer.js';
 import { RIGHT, UP, VIEW_DIR } from '../src/game/camera.js';
-import { snapStick } from '../src/game/joystick.js';
+import {
+  snapStick, stickPush, followCentre, createJoystick, KNOB_TRAVEL, DEAD_ZONE, STICK_FEEL,
+} from '../src/game/joystick.js';
 import { DIR, leftOf, lineX, lineZ, GRID_I, GRID_J, SIDEWALK_EXTRA, riverBanks, isArterialX, isArterialZ, LANE, BLOCK } from '../src/city/grid.js';
 import { TAXI_HALF_L, TAXI_HALF_W } from '../src/game/scatter.js';
 import { createTaxiMesh } from '../src/geometry/taxi.js';
@@ -88,6 +90,51 @@ check('a hold keeps -Z through a wobble just below the horizontal',
 check('fresh, the same push reads +X', snapStick(...nearRight(-5), toScreen) === DIR.PX);
 check('a hold gives -Z up once the push is well past the border',
   snapStick(...nearRight(-20), toScreen, { prev: DIR.NZ }) === DIR.PX);
+
+// The stick under the thumb (`STICK_MODES`), driven by the events a thumb makes on a stick whose drawn
+// centre is (100, 300).
+{
+  const thumb = (mode) => {
+    const on = {};
+    const part = () => ({ style: {} });
+    const parts = { '.stick-knob': part(), '.stick-well': part() };
+    const el = {
+      querySelector: (q) => parts[q], addEventListener: (type, fn) => { on[type] = fn; }, setPointerCapture() {},
+      classList: { add() {}, remove() {} }, getBoundingClientRect: () => ({ left: 42, top: 242, width: 116, height: 116 }),
+    };
+    const stick = createJoystick({ el, toScreen, onPush() {}, mode: () => mode });
+    const at = (type) => (x, y) => { on[type]({ clientX: x, clientY: y, pointerId: 1, isPrimary: true, preventDefault() {} }); return stick.vector(); };
+    return { down: at('pointerdown'), move: at('pointermove'), up: at('pointerup'), parts };
+  };
+  const pushed = (v) => Boolean(v) && v.len >= DEAD_ZONE;
+  for (const mode of ['follow', 'float']) {
+    const t = thumb(mode);
+    check(`stick ${mode}: landing 30px off the drawn centre steers nothing`, !pushed(t.down(130, 300)));
+    check(`stick ${mode}: a thumb settling inside the dead zone steers nothing`, !pushed(t.move(130 + STICK_FEEL.dead - 1, 300)));
+    const v = t.move(130, 300 - STICK_FEEL.dead - 1);
+    check(`stick ${mode}: past it, the push is off where the thumb landed`, pushed(v) && Math.abs(v.dx) < 1e-9 && v.dy < 0);
+    check(`stick ${mode}: at the rim it is the classic stick's full push`, Math.abs(t.move(130 + STICK_FEEL.travel, 300).len - KNOB_TRAVEL) < 1e-9);
+    t.up(130, 300);
+    check(`stick ${mode}: let go, the drawing goes home`, t.parts['.stick-well'].style.transform === '' && t.parts['.stick-knob'].style.transform === '');
+  }
+  check('stick classic: landing 30px off the drawn centre is already a push', pushed(thumb('classic').down(130, 300)));
+  // How far back a thumb that has run 90px right has to come before the push is to the left.
+  const wayBack = (mode) => {
+    const t = thumb(mode);
+    t.down(100, 300);
+    t.move(190, 300);
+    for (let x = 189; x > -200; x--) { const v = t.move(x, 300); if (pushed(v) && v.dx < 0) return 190 - x; }
+    return Infinity;
+  };
+  const back = { follow: wayBack('follow'), float: wayBack('float'), classic: wayBack('classic') };
+  check('stick follow: the other way is never further off than the rim and the dead zone',
+    back.follow <= STICK_FEEL.travel + STICK_FEEL.dead + 1 && back.follow < back.classic && back.follow < back.float,
+    `follow ${back.follow}px, float ${back.float}, classic ${back.classic}`);
+  const c = followCentre(0, 0, 30, 40, 40);
+  check('stick follow: the centre is towed along behind the thumb', Math.abs(c.cx - 6) < 1e-9 && Math.abs(c.cy - 8) < 1e-9);
+  check('stick: the push grows all the way out', [4, 8, 20, 30, 40, 48, 90].every((r, i, all) => i === 0
+    || stickPush(r, 0, STICK_FEEL).len >= stickPush(all[i - 1], 0, STICK_FEEL).len));
+}
 
 // --- 2. A steered taxi arrives -------------------------------------------------------------------
 const STEP = 1 / 60;
@@ -897,12 +944,11 @@ taxi.stickNudge = 0;
       check('letting go of Loco is back to cruise within half a second', top > boostCruise() - 0.5 && taxi.v < SPEED + 0.3,
         `${top.toFixed(1)} → ${taxi.v.toFixed(1)} u/s`);
     }
-    // The garage's motor and wheels (game/upgrades.js): a fitted car is faster, pulls away harder and
-    // turns tighter than a stock one.
+    // The garage's motor (game/upgrades.js): a fitted car is faster and pulls away harder than a stock one.
     {
       const { gearFor } = await import('../src/game/upgrades.js');
       const runs = [0, 1].map((level) => {
-        const gear = gearFor({ engine: level, tyres: level });
+        const gear = gearFor({ engine: level });
         let gas = true;
         let push = null;
         const g = createFreeDrive({ taxi, toScreen, live: () => true, stick: () => push, net, gear: () => gear,
@@ -916,28 +962,52 @@ taxi.stickNudge = 0;
         let half = null;
         for (let t = 0; t < 2.2; t += STEP) { g.update(STEP); if (half === null && taxi.v > 8) half = t; }
         const top = taxi.v;
-        // A quarter turn at full gas: how much further down the old street it carries before it is round.
-        g.place(0, lineZ(0) + 30, -Math.PI / 2);
-        taxi.v = 15;
-        const east = toScreen(1, 0);
-        push = { dx: east.x * 34, dy: east.y * 34, len: 34 };
-        g.update(STEP);      // `place` is only on the car once a step has run
-        const from = taxi.z;
-        let was = { x: taxi.x, z: taxi.z };
-        let round = null;
-        let carry = 0;
-        for (let t = STEP; t < 1.2; t += STEP) {
-          g.update(STEP);
-          carry = Math.max(carry, Math.abs(taxi.z - from));
-          if (round === null && Math.abs(taxi.z - was.z) < 0.15 * Math.abs(taxi.x - was.x)) round = t;
-          was = { x: taxi.x, z: taxi.z };
-        }
-        gas = false;
-        return { top, half, carry, round };
+        return { top, half };
       });
-      const up = (k) => runs.every((r, i) => i === 0 || (k === 'top' ? r[k] > runs[i - 1][k] : r[k] < runs[i - 1][k]));
-      check('garage parts: a fitted car is faster, quicker off the line and turns harder', up('top') && up('half') && up('round') && runs[1].carry < runs[0].carry,
-        runs.map((r) => `${r.top.toFixed(1)}u/s ${r.half?.toFixed(2)}s round in ${r.round?.toFixed(2)}s, ${r.carry.toFixed(1)}u`).join(' | '));
+      const [stock, fitted] = runs;
+      check('garage parts: a fitted car is faster and quicker off the line', fitted.top > stock.top && fitted.half < stock.half,
+        runs.map((r) => `${r.top.toFixed(1)}u/s ${r.half?.toFixed(2)}s`).join(' | '));
+      // The chrome wheels' power slide (`DRIFT_CHARGE`): the longer the handbrake is held through a slide,
+      // the longer and faster the kick, against one kick whatever the hold on stock wheels; and a brake
+      // held down a straight charges nothing.
+      const slide = (slideOn, hold, deg = 90, back = Infinity) => {
+        let push = null;
+        let gas = true;
+        const g = createFreeDrive({ taxi, toScreen, live: () => true, stick: () => push, net,
+          gear: () => gearFor({ tyres: slideOn ? 1 : 0 }), locoSpeed: () => boostCruise(), locoHeld: () => gas && !taxi.braking });
+        g.tune.turnDetent = 0;
+        g.update(STEP);
+        g.place(lineX(0) + 6, lineZ(0), 0);
+        taxi.v = 22;
+        taxi.stalled = false;
+        taxi.braking = false;
+        g.update(STEP);
+        const aim = (d) => {
+          const sv = toScreen(Math.cos(-d * (Math.PI / 180)), -Math.sin(-d * (Math.PI / 180)));
+          push = { dx: sv.x * 34, dy: sv.y * 34, len: 34 };
+        };
+        aim(deg);
+        if (deg) for (let t = 0; t < 0.05; t += STEP) g.update(STEP);
+        taxi.braking = true;
+        let level = 0;
+        for (let t = 0; t < hold; t += STEP) { if (t >= back) aim(0); g.update(STEP); level = Math.max(level, taxi.slideLevel); }
+        taxi.braking = false;
+        let kick = 0;
+        for (let t = 0; t < 0.1; t += STEP) { g.update(STEP); kick = Math.max(kick, g.debug.kick); }
+        return { level, kick, after: taxi.slideLevel };
+      };
+      const holds = [0.3, 0.5, 0.8, 1.3];
+      // The last swings the stick back the other way 0.6 s in: one corner alone is spent before the third step.
+      const wheels = holds.map((h, i) => slide(true, h, 90, i === 3 ? 0.6 : Infinity));
+      const plain = holds.map((h) => slide(false, h));
+      const straight = slide(true, 1.3, 0);
+      check('chrome wheels: a slide held longer charges a longer kick, in three steps',
+        wheels.every((w, i) => w.level === i && w.after === 0 && (i === 0 || w.kick > wheels[i - 1].kick * 1.2)),
+        wheels.map((w, i) => `${holds[i]}s: step ${w.level}, ${w.kick.toFixed(2)}s`).join(' | '));
+      check('...stock wheels pay the one kick however long the hold, and the first step is worth the same',
+        plain.every((p) => p.level === 0 && Math.abs(p.kick - plain[0].kick) < 0.05) && Math.abs(wheels[0].kick - plain[0].kick) < 0.02,
+        plain.map((p) => p.kick.toFixed(2)).join(' '));
+      check('...and a brake held down a straight charges nothing', straight.level === 0, `step ${straight.level}`);
     }
     // The gas pedal: no cruise. Off the pedals it rolls to a stop, the gas takes it to `gasTop`, Loco
     // (a button of its own) on to the top, the brake stops it.
@@ -1685,7 +1755,7 @@ taxi.stickNudge = 0;
       const off = fly({ kick: true, bigAir: 0 });
       check('off the arch: on the gas the taxi hops the crest, and with a kick it flies Big Air past the far bank',
         archI >= 0 && hop.land && !hop.land.big && hop.top > 0.5 && hop.top < 3
-        && air.land?.big && air.top > 9 && air.land.z > banks.z1 && air.inside,
+        && air.land?.big && air.top > hop.top + 1 && air.land.z > banks.z1 && air.inside,
         `hop ${hop.top.toFixed(1)} high, Big Air ${air.top.toFixed(1)} high landing at z ${air.land?.z.toFixed(1)} (far bank ${banks.z1.toFixed(1)})`);
       check('...across the deck at a slant, or under ?freeair=classic, it does neither',
         !slant.land && slant.top === 0 && !off.land && off.top === 0,
@@ -1709,12 +1779,13 @@ taxi.stickNudge = 0;
       traffic.onTaxiLand((e) => lands.push(e));
       // Westbound on the north bank's street, turning south onto the arch `turnAt` units short of
       // it, the brake held `hold` seconds from the turn.
-      const corner = (turnAt, hold) => {
+      const corner = (turnAt, hold, pedal = 'loco') => {
         let want = Math.PI;
         let braking = false;
         const aim = () => { const sv = toScreen(Math.cos(want), -Math.sin(want)); return { dx: sv.x * 40, dy: sv.y * 40, len: 40 }; };
         const fs = createFreeDrive({ taxi, toScreen, live: () => true, stick: aim, net,
-          locoSpeed: () => boostCruise(), locoHeld: () => !braking });
+          locoSpeed: () => boostCruise(), locoHeld: () => !braking && (pedal === 'loco' || brakeAt == null), gasHeld: () => !braking });
+        let brakeAt = null;
         fs.update(STEP);
         fs.place(lineX(archI) + 30, jz - 2, Math.PI);
         taxi.v = boostCruise();
@@ -1722,7 +1793,6 @@ taxi.stickNudge = 0;
         taxi.braking = false;
         // `place` lands on the next update, so the corner below is measured from where it put the car.
         fs.update(STEP);
-        let brakeAt = null;
         let big = false;
         lands.length = 0;
         const drifts0 = taxi.drifts ?? 0;
@@ -1747,6 +1817,13 @@ taxi.stickNudge = 0;
         held.ok, held.says);
       check('...and so does one turned in late that the bridge\'s end post ends',
         scraped.ok, scraped.says);
+      // Let go before the launch, the kick flies on whichever pedal paid it; it needed Loco until
+      // 2026-12-26. A short press is a drift and a dab is not (`DRIFT_HOLD_MIN`).
+      const quick = [corner(8, 0.3, 'gas'), corner(8, 0.15, 'gas'), corner(8, 0.15)];
+      const dab = [corner(8, 0.08, 'gas'), corner(8, 0.08)];
+      check('...and so does a quick one let go onto the gas or Loco, but not a dab of the brake',
+        quick.every((r) => r.ok) && dab.every((r) => !r.ok && r.says.endsWith('+0')),
+        [...quick, ...dab].map((r) => r.says).join(' | '));
     }
     // The drawbridge: its arms down are a wall the taxi stops at; with the leaves rising through the
     // jump window and the taxi on the gas it is Mega Air over the gap; open, it is a road.
@@ -1755,32 +1832,38 @@ taxi.stickNudge = 0;
       const lands = [];
       traffic.onTaxiLand((e) => lands.push(e));
       setBridgeStunt(db?.stunt ?? null);
-      const cross = ({ phase, lift = 0, gas = true, gate = 1, smash = 1, barrier = 1 }) => {
+      const cross = ({ phase, lift = 0, gas = true, gate = 1, smash = 1, barrier = 1, kick = 0, from = 16, v = null }) => {
         db.state.phase = phase;
         db.state.lift = lift;
         db.state.barrier = barrier;
         db.state.knocked = [-1, -1];
         db.state.broken = [false, false];
         const fb = createFreeDrive({ taxi, toScreen, live: () => true, stick: () => null, net,
-          locoSpeed: () => boostCruise(), locoHeld: () => gas, drawbridge: () => db });
+          locoSpeed: () => boostCruise(), locoHeld: () => gas, gasHeld: () => true, drawbridge: () => db });
         fb.tune.turnDetent = 0;
         fb.tune.bridgeGate = gate;
         fb.tune.bridgeSmash = smash;
         fb.update(STEP);
-        fb.place(db.arms.cx + 2, db.arms.z0 - 16, -Math.PI / 2);
+        fb.place(db.arms.cx + 2, db.arms.z0 - from, -Math.PI / 2);
         taxi.v = gas ? boostCruise() : SPEED;
         taxi.stalled = false;
         taxi.braking = false;
+        if (v != null) { fb.update(1e-6); taxi.v = v; }
+        if (kick) { fb.update(STEP); fb.kick(kick, v ?? boostCruise() * 1.4); }
         lands.length = 0;
         let mega = false;
+        let top = 0;
+        let minUp = 1;
         for (let t = 0; t < 3.5 && !lands.length; t += STEP) {
           fb.update(STEP);
           traffic.update(STEP);
           mega ||= taxi.hopKind === 'bridge';
+          top = Math.max(top, airborneHeight(taxi));
+          minUp = Math.min(minUp, new THREE.Vector3(0, 1, 0).applyQuaternion(traffic.taxiGroup.quaternion).y);
         }
         for (let t = 0; t < 0.3; t += STEP) { fb.update(STEP); traffic.update(STEP); }
         const hit = [0, 1].map((k) => db.state.knocked[k] >= 0 || db.state.broken[k]);
-        return { z: taxi.z, mega, land: lands[0], knocked: hit[0], both: hit[0] && hit[1] };
+        return { z: taxi.z, mega, inside: fb.drivable(taxi.x, taxi.z), land: lands[0], top, minUp, knocked: hit[0], both: hit[0] && hit[1] };
       };
       if (!db) check('the drawbridge builds headless', false);
       else {
@@ -1803,6 +1886,9 @@ taxi.stickNudge = 0;
         check('...on the gas with the leaves rising it is Mega Air, landing past the far bank with the arm knocked',
           jump.mega && jump.land?.big && jump.land.kind === 'bridge' && jump.land.z > db.arms.z1 && jump.knocked,
           `landed at z ${jump.land?.z.toFixed(1)} (far arm ${db.arms.z1.toFixed(1)})`);
+        const kicked = cross({ phase: 'lifting', lift: 0.3, gas: false, kick: 0.6 });
+        check('...and on the plain gas with a drift kick in hand too', kicked.mega && kicked.land?.big && kicked.land.z > db.arms.z1,
+          `landed at z ${kicked.land?.z.toFixed(1)}`);
         check('...the leaves coming down below 45° are Mega Air as well',
           falling.mega && falling.land?.big && falling.land?.z > db.arms.z1 && falling.knocked,
           `falling landed ${falling.land?.z.toFixed(1)}`);
@@ -1814,6 +1900,37 @@ taxi.stickNudge = 0;
           `early landed ${early.land?.z.toFixed(1)} big ${early.land?.big}, reached ${early.z.toFixed(1)}, both arms ${early.both}`);
         check('...flat with the arms down, it smashes through both arms and drives across',
           !flat.mega && flat.z > db.arms.z1 && flat.both, `reached z ${flat.z.toFixed(1)}, both knocked ${flat.both}`);
+        // On the physics (`planJump`): the taxi's own speed and the leaf's own angle say how far and
+        // how high, one at a time, and it keeps its wheels down (Tyler, 2026-12-26).
+        const lift = (d) => d / 70;
+        const at = (d, v) => cross({ phase: 'lowering', lift: lift(d), from: 3.5, kick: 0.6, v });
+        const speeds = [31, 34, 37.6].map((v) => at(25, v));
+        const angles = [10, 18, 26].map((d) => at(d, 34));
+        const rises = (rows, f) => rows.every((r, k) => k === 0 || f(r) > f(rows[k - 1]) + 1);
+        const says = (rows) => rows.map((r) => `${r.top.toFixed(1)} up, down ${(r.land?.z - db.span.z1).toFixed(1)} past the bank`).join('; ');
+        check('a drawbridge jump goes further and higher the faster the taxi',
+          rises(speeds, (r) => r.land.z) && rises(speeds, (r) => r.top), says(speeds));
+        check('...and the steeper the leaf', rises(angles, (r) => r.land.z) && rises(angles, (r) => r.top), says(angles));
+        check('...with no flip and no roll', [...speeds, ...angles].every((r) => r.minUp > 0.6),
+          `lowest up ${Math.min(...[...speeds, ...angles].map((r) => r.minUp)).toFixed(2)}`);
+        // The ground runs out at the coast: a jump that would clear it comes down on the last of it, as
+        // high as it was going to go.
+        const far = at(44, 60);
+        const free = planJump(60, (44 * Math.PI) / 180, 5);
+        check('...but never off the edge of the map',
+          far.land && far.inside && far.land.z < db.span.z0 + free.len - 5 && far.top > free.apex * 0.8,
+          `down at z ${far.land?.z.toFixed(1)}, where the free flight is ${free.len.toFixed(1)} long off the lip, ${far.top.toFixed(1)} up`);
+        const p = planJump(30, 0.4, 3);
+        check('...one gravity: the flight time, length and touchdown speed agree',
+          Math.abs(p.y0 + p.vy * p.t - (JUMP_G / 2) * p.t ** 2) < 1e-9 && Math.abs(p.len - p.vx * p.t) < 1e-9, `t ${p.t.toFixed(2)}`);
+        const pull = { top: 24, pull: 24 };
+        check('...and the arms only give to a taxi that will clear the gap',
+          clearsGap(24, 3, 0.7, 7.6, pull) && !clearsGap(8.5, 0.5, 0.9, 7.6, { top: 9, pull: 6 }), '');
+        setBridgeAir('classic');
+        const old = [31, 37.6].map((v) => at(18, v));
+        setBridgeAir();
+        check('...and ?bridgeair=classic is the assisted flight, flip and all',
+          old.every((r) => r.minUp < -0.9 && r.top > 10), says(old));
         check('...past 45°, and under ?bridgesmash=classic coming down, the arms are still the wall',
           !steep.mega && steep.z < db.arms.z0 && !oldFalling.mega && oldFalling.z < db.arms.z0,
           `steep ${steep.z.toFixed(1)}, classic ${oldFalling.z.toFixed(1)} against ${db.arms.z0.toFixed(1)}`);
@@ -2147,6 +2264,40 @@ taxi.stickNudge = 0;
   check('through: hands off, every Y and V continuation is driven to the far street, on its lane', withT.made === withT.runs && withT.latMax < 1,
     `${withT.made}/${withT.runs}, lane error worst ${withT.latMax.toFixed(2)}; without it ${without.made}`);
   check('through: ...touching no wall', withT.walls === 0, `${withT.walls}, against ${without.walls} without`);
+
+  // Lane assist waits out a corner's slide (`LANE_SETTLE`): right-left-right at Loco with the stick
+  // on the exit street, and the nose does not swing past that street to fetch the lane mid-slide.
+  const zigzag = (tune) => {
+    const car = { x: 0, z: 0, yaw: 0, v: 0, travelled: 0 };
+    let want = 0;
+    const rim = () => { const s = headingToStick(want, toScreen, FREE_TUNING.stickCorrect); return { dx: s.x * 34, dy: s.y * 34, len: 34 }; };
+    const zig = createFreeDrive({ taxi: car, net: vnet, toScreen, live: () => true, stick: rim, gasHeld: () => true,
+      locoHeld: () => true, locoSpeed: () => 24.2, tune: { ...FREE_TUNING, ...tune } });
+    const lane = vnet.laneById.get('1,2-2,2:f');
+    const from = lane.path.at(4);
+    zig.update(1 / 60);
+    zig.place(from.x, from.z, 0);
+    car.v = 20;
+    let worst = 0;
+    let sign = 0;
+    for (const [i, j, next] of [[2, 2, -Math.PI / 2], [2, 3, 0], [3, 3, -Math.PI / 2], [3, 4, 0]]) {
+      const node = vnet.nodeById.get(`${i},${j}`);
+      for (let k = 0; k < 150; k += 1) {
+        const ahead = (node.x - car.x) * Math.cos(want) - (node.z - car.z) * Math.sin(want);
+        if (ahead < 8) break;
+        zig.update(1 / 60);
+        const past = Math.atan2(Math.sin(car.yaw - want), Math.cos(car.yaw - want)) * sign;
+        worst = Math.max(worst, past);
+      }
+      sign = Math.sign(next - want);
+      want = next;
+    }
+    return (worst * 180) / Math.PI;
+  };
+  const settled = zigzag({});
+  const midSlide = zigzag({ laneSettle: 0 });
+  check('lane assist: out of a right-left-right at Loco the nose stays on the street', settled < 8 && midSlide > settled + 8,
+    `${settled.toFixed(1)}° past, ${midSlide.toFixed(1)}° with ?lanesettle=classic`);
 
   // A push takes the car back: picked up on the V's arm, then the stick swings the other way.
   const taxi = { x: 0, z: 0, yaw: 0, v: 0, travelled: 0 };

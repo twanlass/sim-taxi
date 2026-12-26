@@ -38,7 +38,8 @@ import { createHydraulics, LIFT_MIN } from './hydraulics.js';
 // REST_TIME before it offers again. It is
 // `available` — its "…" tag up, pointing from the screen edge when the car is off it, and the tap
 // answered — while the taxi is within NEAR_BLOCKS of it with an empty cab and nothing owning the run
-// (`interrupted`: a getaway, a chase, the run ending). Too far, or a rider aboard, and the tag goes
+// (`interrupted`: a getaway, a chase, the run ending). In the break that offers it (`atOnce`) it is
+// available from anywhere, a second in. Otherwise: too far, or a rider aboard, and the tag goes
 // until that changes. It used to turn up for OFFER_TIME (30s), tail the taxi, then drive off and not
 // come back for 100-160s, so whether there was a race to be had was down to timing.
 //
@@ -71,6 +72,8 @@ const DROPS_BETWEEN = [2, 4];
 const ARRIVE_WAIT = 4;
 const SOON_WAIT = 4;            // ?race=soon
 const RETRY_WAIT = 4;           // nothing qualified this time
+// ...and both, when the offer is one break's (`atOnce`): the break is 20 seconds.
+const BREAK_WAIT = 1;
 
 // How near the taxi has to be for the racer to offer, in blocks (`blockDistance`, the junctions
 // each is heading for): "within a few blocks" (Tyler). Three on a 5×6 island is most of a quarter
@@ -556,6 +559,8 @@ export function createRivalMesh() {
  * @param firstDue the drop-off the first racer turns up at, overriding DROPS_BETWEEN — Demo mode's 1
  * @param dueNow   `() => boolean|null` — says outright whether a racer is due, in place of the delivery
  *                 count (Arcade offers one off duty); null leaves it to the count
+ * @param atOnce   `() => boolean` — is this offer a break's own: the racer arrives after BREAK_WAIT and
+ *                 offers from wherever it is, with no waiting for it to come within NEAR_BLOCKS
  * @param loco     `() => boolean` — is the Loco pill down right now; read through the count for the
  *                 rocket start
  * @param rocketStart false for `?rocketstart=classic`: the pill on the "2" is no different at the green
@@ -567,7 +572,7 @@ export function createRace({
   rng, scene, traffic, routeTo, blocked = () => false, interrupted = () => false, canStart = () => true,
   seen = () => false, delivered = () => 0, onEvent = () => {}, soon = false, bass = () => 0,
   hydraulics = true, readyGate = true, lateReveal = true, snapCut = true,
-  firstDue = null, dueNow = () => null, loco = () => false, rocketStart = true, fishtail = true, midFlag = false,
+  firstDue = null, dueNow = () => null, atOnce = () => false, loco = () => false, rocketStart = true, fishtail = true, midFlag = false,
 }) {
   const taxi = traffic.taxi;
   // Everything the player sees off the car goes through here, so the pumps hear it first.
@@ -1473,6 +1478,7 @@ export function createRace({
     switch (state.phase) {
       case 'waiting':
         if (!blocked() && (dueNow() ?? delivered() >= state.dueAt)) {
+          if (atOnce()) state.cooldown = Math.min(state.cooldown, BREAK_WAIT);
           state.cooldown -= dt;
           if (state.cooldown <= 0 && !summon()) state.cooldown = RETRY_WAIT;
         }
@@ -1482,7 +1488,9 @@ export function createRace({
         state.rest = Math.max(0, state.rest - dt);
         // A block of give once it is up, so a taxi driving along the edge of the reach does not
         // flick the tag (and its horn) on and off.
-        const near = blockDistance(taxi, car) <= NEAR_BLOCKS + (state.available ? 1 : 0);
+        // In a break there is no time for it to wander into reach: measured on 240 parked and moving
+        // taxis, 72-87% of offers were up 10 seconds in and as many as one in five never came.
+        const near = atOnce() || blockDistance(taxi, car) <= NEAR_BLOCKS + (state.available ? 1 : 0);
         // Out of reach it still offers where the player can see it: pan across the city onto the
         // car and its "…" is there (Tyler: "show the … on the car if the user pans around and sees
         // it. Only show it at edge screen when taxi is 3 blocks near"). So the edge pointer, which

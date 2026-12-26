@@ -275,6 +275,13 @@ final class Tutorial {
     func holdsCamera() -> Bool { Tutorial.CAMERA_STEPS.contains(state.step) && !cameraReleased }
     /// The player has taken the framing over (a swipe). Give up the camera but keep talking.
     func releaseCamera() { cameraReleased = true }
+    /// Not a new player: no "Hey! Taxi!", no held clocks. The Loco beat still comes if it is owed.
+    func skipRider() {
+        guard Tutorial.GATED_STEPS.contains(state.step) else { return }
+        // The camera has not gone anywhere, so `finish` has no framing to put back.
+        cameraReleased = true
+        finish()
+    }
     /// Tips switched off mid-run: take whatever is up down, for good.
     func stop() { end() }
 }

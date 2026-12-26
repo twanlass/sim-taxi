@@ -90,7 +90,14 @@ final class Flames {
     func instances() -> [String: InstanceSet] { [Flames.poolName: set] }
 }
 
-/// main.js's `flames.burst(tailpipe)` (L9550, L9583): where the taxi's tailpipe is this frame.
-func taxiTailpipe(_ car: Car) -> (x: Double, y: Double, z: Double, yaw: Double) {
-    (car.x - cos(car.yaw) * TAXI_TAILPIPE_BACK, TAXI_TAILPIPE_HEIGHT, car.z + sin(car.yaw) * TAXI_TAILPIPE_BACK, car.yaw)
+/// main.js `barkFlames(car)`: the one-shot bark of fire out of the exhaust, the tailpipe's or both of
+/// the hot rod's side pipes'.
+extension Flames {
+    func bark(_ car: Car) {
+        let p = car.sidePipes ?? SidePipes(back: TAXI_TAILPIPE_BACK, height: TAXI_TAILPIPE_HEIGHT, side: 0, splay: 0)
+        for s in p.side > 0 ? [-p.side, p.side] : [0] {
+            burst(car.x - cos(car.yaw) * p.back + sin(car.yaw) * s, p.height,
+                  car.z + sin(car.yaw) * p.back + cos(car.yaw) * s, car.yaw + jsSign(s) * p.splay)
+        }
+    }
 }

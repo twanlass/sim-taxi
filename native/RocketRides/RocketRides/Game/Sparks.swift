@@ -11,7 +11,7 @@ import simd
 // per-instance colour is a lerp HOT -> COOL fixed at birth; the per-instance alpha (`aAlpha`)
 // multiplies the fragment's alpha.
 
-private let MAX_SPARKS = 128
+private let MAX_SPARKS = 192         // 64 of them the power slide's (SlideSparks.swift)
 private let LIFE = 0.55              // seconds, before the per-spark jitter
 private let SPARK_GRAVITY = 26.0
 private let SPARK_DRAG = 2.2         // 1/s, on the horizontal velocity
@@ -60,7 +60,7 @@ final class Sparks {
     /// `count` sparks from (x, y, z), thrown back along `yaw` and carried on by `speed`.
     /// `floor` nil is the JS default `floor = y`.
     func burst(_ x: Double, _ y: Double, _ z: Double, _ yaw: Double, _ count: Int = 5, _ speed: Double = 0,
-               reach: Double = 1, lift: Double = 1, floor under: Double? = nil) {
+               reach: Double = 1, lift: Double = 1, floor under: Double? = nil, tint: V3? = nil) {
         let under = under ?? y
         let fx = cos(yaw)
         let fz = -sin(yaw)
@@ -82,7 +82,8 @@ final class Sparks {
             vy[slot] = up
             vz[slot] = -fz * back + rz * side + fz * carry
             floor[slot] = under
-            set.paint(slot, colorLerp(HOT, COOL, rng.next()))
+            // `tint` is a shower of one colour instead, and none of it hotter.
+            set.paint(slot, tint ?? colorLerp(HOT, COOL, rng.next()))
             set.alphas[slot] = 1
         }
     }

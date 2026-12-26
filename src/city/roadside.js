@@ -36,9 +36,10 @@ export const ROADSIDE_MODE = (() => {
  * The gas station became a place the taxi can be sent (2026-11-29, Tyler: "make the gas station a
  * tappable structure that you can drive through ... charge you $15 for a full tank of Loco"): its
  * pump island moved off the lane the taxi drives under the canopy (city/gasstation.js), a tap
- * sends the taxi through (game/drivethru.js, game/burgerrun.js) and the pump fills the tank for
- * `GAS_PRICE` pro rata (game/fares.js). A refuel stop that only half the cities have is not one a
- * player can learn, so every city builds one rather than rolling it against the car wash.
+ * sends the taxi through (game/drivethru.js, game/burgerrun.js) and the pump filled the tank for
+ * `GAS_PRICE` pro rata (game/fares.js); since 2026-12-26 it sells a short speed boost instead
+ * (game/gasboost.js). A stop that only half the cities have is not one a player can
+ * learn, so every city builds one rather than rolling it against the car wash.
  * `classic` is the scenery station, the coin flip and the old pump island.
  */
 export const GAS_MODE = (() => {

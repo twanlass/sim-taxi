@@ -1,0 +1,140 @@
+/**
+ * The end of a timed shift: the game fades to black and stops, "Shift complete" comes in with the
+ * fares and the money counting up fast, and it fades back to the street. Then a Shop button stands at
+ * the bottom centre for the rest of the break.
+ *
+ * Tyler, 2026-12-26, on the third go: "It needs like a fade to black though to really like pause the
+ * game ... shift complete, count up really quickly how much money was earned and fares collected, and
+ * then fade back to the game." Before it: a stopped city under a card of stats with buttons on it
+ * (one stop too many: "Simpler"), and a title that faded over live play (which never felt like a
+ * shift ending). `?shiftdone=classic` is the compact card and no button.
+ *
+ * It runs itself, about three seconds, with nothing to press. The sim slows into the black and picks
+ * up out of it (`scale`), so nothing happens to a taxi nobody can see. In Joystick mode the black lets
+ * touches through to the stick and pedals under it, so a thumb put back down early is already driving
+ * when the street returns.
+ *
+ * **The button answers pointer events rather than `click`**: off duty there is usually a thumb on the
+ * stick and another on the gas, and iOS fires no click for a finger that lands while others are down.
+ * `click` is kept for a keyboard or a screen reader.
+ *
+ * DOM only: main.js stops the sim, says when the button may show (`shopOffered`) and does the jump.
+ * `#shift-done` and `#shop-now` in index.html carry the look.
+ */
+
+/** The beats, in wall-clock ms: down to black, the title landing, the count, reading it, back up. */
+export const BEATS = Object.freeze({ down: 350, title: 300, count: 650, read: 900, up: 450 });
+const BLACK_AT = BEATS.down;
+const COUNT_AT = BLACK_AT + BEATS.title;
+const UP_AT = COUNT_AT + BEATS.count + BEATS.read;
+export const TOTAL_MS = UP_AT + BEATS.up;
+
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+/** The sim's time scale `ms` after the buzzer: 1, down to a stop by black, and up again after it. */
+export const shiftDoneScale = (ms) => (ms < UP_AT ? clamp01(1 - ms / BEATS.down) : clamp01((ms - UP_AT) / BEATS.up));
+/** How much of the count is on screen: fast, then settling onto the number. */
+export const shiftDoneCount = (ms) => 1 - (1 - clamp01((ms - COUNT_AT) / BEATS.count)) ** 3;
+
+export function createShiftDone({ parent = document.body, onShop }) {
+  let card = null;
+  let since = 0;
+  let raf = 0;
+
+  const button = document.createElement('button');
+  button.id = 'shop-now';
+  button.type = 'button';
+  button.textContent = 'Shop';
+  button.hidden = true;
+  parent.append(button);
+
+  let finger = null;
+  button.addEventListener('touchstart', (event) => {
+    if (event.cancelable) event.preventDefault();
+  }, { passive: false });
+  button.addEventListener('pointerdown', (event) => {
+    event.stopPropagation();
+    finger = event.pointerId;
+    button.classList.add('is-held');
+  });
+  const lift = (event, press) => {
+    if (event.pointerId !== finger) return;
+    finger = null;
+    button.classList.remove('is-held');
+    const r = button.getBoundingClientRect();
+    const on = event.clientX >= r.left && event.clientX <= r.right && event.clientY >= r.top && event.clientY <= r.bottom;
+    if (press && on && !button.hidden) onShop();
+  };
+  button.addEventListener('pointerup', (event) => lift(event, true));
+  button.addEventListener('pointercancel', (event) => lift(event, false));
+  // `detail` is 0 for a click no pointer made; a finger's or a mouse's was answered on its way up.
+  button.addEventListener('click', (event) => { if (event.detail === 0 && !button.hidden) onShop(); });
+
+  const age = () => performance.now() - since;
+  const el = (tag, className, text = '') => {
+    const node = document.createElement(tag);
+    node.className = className;
+    node.textContent = text;
+    return node;
+  };
+
+  function clear() {
+    cancelAnimationFrame(raf);
+    card?.remove();
+    card = null;
+  }
+
+  return {
+    /** A shift is done: `fares` dropped off in it, and `earned` in dollars. */
+    show({ fares, earned }) {
+      clear();
+      since = performance.now();
+      card = el('div', '');
+      card.id = 'shift-done';
+      card.setAttribute('role', 'status');
+      card.setAttribute('aria-label', `Shift complete. ${fares} fares, $${earned} earned.`);
+      card.style.setProperty('--title-at', `${BLACK_AT}ms`);
+      card.style.setProperty('--stats-at', `${COUNT_AT - 120}ms`);
+      const stats = el('div', 'shift-done-stats');
+      const row = (label, value, write) => {
+        const cell = el('div', 'shift-done-stat');
+        const num = el('span', 'shift-done-num', write(0));
+        // The finished number holds the width, so nothing shuffles as the digits run.
+        num.style.minWidth = `${write(value).length}ch`;
+        cell.append(num, el('span', 'shift-done-label', label));
+        stats.append(cell);
+        return (k) => { num.textContent = write(Math.round(value * k)); };
+      };
+      const counts = [
+        row(fares === 1 ? 'fare' : 'fares', fares, (n) => `${n}`),
+        row('earned', earned, (n) => `$${n}`),
+      ];
+      card.append(el('div', 'shift-done-title', 'Shift complete'), stats);
+      parent.append(card);
+      const own = card;
+      const step = () => {
+        if (card !== own) return;
+        const ms = age();
+        if (ms >= TOTAL_MS) { clear(); return; }
+        own.style.opacity = `${1 - shiftDoneScale(ms)}`;
+        const k = shiftDoneCount(ms);
+        for (const count of counts) count(k);
+        raf = requestAnimationFrame(step);
+      };
+      step();
+    },
+    /** The sim's time scale under it; 1 when it is not up. */
+    scale: () => (card ? shiftDoneScale(age()) : 1),
+    /** Every frame: may the button be up? It waits for the street to be back. */
+    offer(want) {
+      const up = want && !card;
+      if (button.hidden === !up) return;
+      button.hidden = !up;
+      finger = null;
+      button.classList.remove('is-held');
+    },
+    reset() {
+      clear();
+      button.hidden = true;
+    },
+  };
+}

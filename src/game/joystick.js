@@ -32,6 +32,25 @@
  * Holding pushes the direction every frame; letting go leaves the last one queued (the Pac-Man
  * buffer), so a flick is enough and the thumb can come off. Pushing toward the way the car is
  * already going clears the queue — the U-turn stays the brake's move.
+ *
+ * **The centre lands under the thumb** (Tyler, 2026-12-26: "It felt more dialed when testing on Mac
+ * with the ps4 controller vs iPhone"). A pad's stick is under the thumb by construction; the drawn one
+ * was measured from a fixed centre, so a thumb that landed 15px off it was already steering 15px that
+ * way, and one that wandered past the rim had all of that to come back through before it could point
+ * the other way. Three ways to hold it (`STICK_MODES`):
+ *
+ * - `float`, the default (Tyler, having driven all three on the phone: "I think float feels best"): the
+ *   centre is where the thumb came down and stays there.
+ * - `follow`: the same, and past the rim it trails along behind, so the other way is never further off
+ *   than the rim is, however far the thumb has wandered.
+ * - `classic`: the drawn centre, `KNOB_TRAVEL` and `DEAD_ZONE`.
+ *
+ * The first two also have a longer throw and a smaller dead zone (`STICK_FEEL`). At 34px a 3px slip of
+ * the thumb is 5.0° of heading; at 48 it is 3.6°. They answer in the classic stick's units
+ * (`stickPush`), as the pad does, so nothing that reads the stick knows which one is in use.
+ *
+ * The press area is the drawn stick and a thumb's width round it. The whole lower left of the screen was
+ * tried (2026-12-26) and driven: "Bigger touch area doesn't feel great".
  */
 
 // Grid direction vectors (DIR: PX, PZ, NX, NZ).
@@ -39,6 +58,11 @@ const DIR_VEC = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 // How far the knob travels, and how far it has to go before it says anything, in CSS pixels.
 export const KNOB_TRAVEL = 34;
 export const DEAD_ZONE = 12;
+// The same two for the stick that lands under the thumb, in CSS pixels. The dead zone is measured from
+// where the thumb landed, so it only has to swallow the settling of the contact, not a bad landing.
+export const STICK_FEEL = Object.freeze({ travel: 48, dead: 8 });
+/** How the stick is held, and the first is the default. */
+export const STICK_MODES = Object.freeze(['float', 'follow', 'classic']);
 // How far past a border a held push has to go before the stick changes its mind, in radians.
 const HOLD_MARGIN = (15 * Math.PI) / 180;
 // How near the border with a turn a push toward the way back has to be to take that turn, in radians.
@@ -68,34 +92,71 @@ export function snapStick(sx, sy, toScreen, { exclude = null, prev = null } = {}
   return best;
 }
 
+/** Where a centre at `(cx, cy)` goes with the thumb at `(x, y)`: towed along `travel` behind it. */
+export function followCentre(cx, cy, x, y, travel) {
+  const dx = x - cx;
+  const dy = y - cy;
+  const len = Math.hypot(dx, dy);
+  if (len <= travel) return { cx, cy };
+  const k = (len - travel) / len;
+  return { cx: cx + dx * k, cy: cy + dy * k };
+}
+
+/**
+ * A push of `(dx, dy)` px on a stick with this `travel` and `dead` zone, in the classic stick's units:
+ * under `DEAD_ZONE` long while it is inside the dead zone, then growing from there to `KNOB_TRAVEL` at
+ * the rim, on the pad's curve (`deadZone` in game/gamepad.js).
+ */
+export function stickPush(dx, dy, { travel, dead }) {
+  const raw = Math.hypot(dx, dy);
+  if (raw === 0) return { dx: 0, dy: 0, len: 0 };
+  const len = raw < dead
+    ? (raw / dead) * DEAD_ZONE * 0.999
+    : Math.max(DEAD_ZONE, Math.min(1, (raw - dead) / Math.max(1, travel - dead)) * KNOB_TRAVEL);
+  return { dx: (dx / raw) * len, dy: (dy / raw) * len, len };
+}
+
 /**
  * @param el        the #stick element (well + knob inside it)
  * @param toScreen  `(dx, dz) => { x, y }`, a world ground vector in screen pixels
  * @param onPush    called with a grid direction while the stick is pushed, and with null on release
  * @param back      () => the grid direction straight back from the taxi's next decision, or null
+ * @param mode      () => one of `STICK_MODES`, read as the thumb comes down
+ * @param feel      () => `{ travel, dead }` in CSS px for every mode but `classic`, read live
  */
-export function createJoystick({ el, toScreen, onPush, back = () => null }) {
+export function createJoystick({ el, toScreen, onPush, back = () => null, mode = () => 'classic', feel = () => STICK_FEEL }) {
   const knob = el.querySelector('.stick-knob');
+  const well = el.querySelector('.stick-well');
   let press = null;
   let picked = null;
   let vec = null;
 
   function read(event) {
+    const f = press.mode === 'classic' ? null : feel();
+    const travel = f ? f.travel : KNOB_TRAVEL;
+    if (press.mode === 'follow') Object.assign(press, followCentre(press.cx, press.cy, event.clientX, event.clientY, travel));
     const dx = event.clientX - press.cx;
     const dy = event.clientY - press.cy;
     const len = Math.hypot(dx, dy);
-    vec = { dx, dy, len };
-    const k = len > KNOB_TRAVEL ? KNOB_TRAVEL / len : 1;
-    knob.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
-    picked = len >= DEAD_ZONE ? snapStick(dx, dy, toScreen, { exclude: back(), prev: picked }) : null;
-    onPush(picked, len >= DEAD_ZONE);
+    vec = f ? stickPush(dx, dy, f) : { dx, dy, len };
+    const k = len > travel ? travel / len : 1;
+    const bx = press.cx - press.homeX;
+    const by = press.cy - press.homeY;
+    knob.style.transform = `translate(${bx + dx * k}px, ${by + dy * k}px)`;
+    if (f && well) well.style.transform = `translate(${bx}px, ${by}px)`;
+    picked = vec.len >= DEAD_ZONE ? snapStick(dx, dy, toScreen, { exclude: back(), prev: picked }) : null;
+    onPush(picked, vec.len >= DEAD_ZONE);
   }
 
   el.addEventListener('pointerdown', (event) => {
     if (!event.isPrimary && press) return;
     event.preventDefault();
     const r = el.getBoundingClientRect();
-    press = { id: event.pointerId, cx: r.left + r.width / 2, cy: r.top + r.height / 2 };
+    const homeX = r.left + r.width / 2;
+    const homeY = r.top + r.height / 2;
+    const how = mode();
+    press = { id: event.pointerId, mode: how, homeX, homeY,
+      cx: how === 'classic' ? homeX : event.clientX, cy: how === 'classic' ? homeY : event.clientY };
     try { el.setPointerCapture(event.pointerId); } catch { /* a synthetic press has no pointer to capture */ }
     el.classList.add('is-held');
     read(event);
@@ -110,6 +171,7 @@ export function createJoystick({ el, toScreen, onPush, back = () => null }) {
     vec = null;
     el.classList.remove('is-held');
     knob.style.transform = '';
+    if (well) well.style.transform = '';
     onPush(null, false);
   };
   el.addEventListener('pointerup', release);
@@ -120,7 +182,10 @@ export function createJoystick({ el, toScreen, onPush, back = () => null }) {
 
   return {
     held: () => Boolean(press),
-    /** The knob's push from the stick's centre while held, in CSS px (`{ dx, dy, len }`), else null. */
+    /**
+     * The push while held (`{ dx, dy, len }`), else null: CSS px of the classic stick's throw, past
+     * the dead zone once `len` reaches `DEAD_ZONE`.
+     */
     vector: () => vec,
     /** The street direction the current push snapped to, or null (released or in the dead zone). */
     picked: () => picked,

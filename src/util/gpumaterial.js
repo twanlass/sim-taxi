@@ -12,7 +12,7 @@
 import { MeshLambertNodeMaterial, MeshPhongNodeMaterial, PhongLightingModel } from 'three/webgpu';
 import { BackSide, DoubleSide, FrontSide } from 'three';
 import {
-  diffuseColor, dot, max, mix, positionWorld, property, smoothstep, sRGBTransferEOTF, sRGBTransferOETF, uniform, vec3,
+  diffuseColor, dot, float, max, mix, positionWorld, property, smoothstep, sRGBTransferEOTF, sRGBTransferOETF, uniform, vec3,
 } from 'three/tsl';
 
 // Set by util/geo.js, which owns SHADOW_UNIFORMS; a setter rather than an import because geo.js
@@ -135,6 +135,14 @@ const propMaterial = (Base, specular) => class extends Base {
     // After the surfaces, as the GLSL runs after the facade's courses: snow covers the wall's paint.
     const snow = this.snowy() ? shared.snow() : null;
     if (snow) diffuseColor.rgb.assign(snow(diffuseColor.rgb, Boolean(this.userData.snowDeck)));
+    // The paint calls this itself, once it has read its finish.
+    if (!this.gloss) this.chipDiffuse(builder);
+  }
+
+  // `chips`: the taxi's paint chipped to the metal (geometry/taxiscratches.js), set on the material
+  // because its own `onBeforeCompile` never runs here. Answers 1 where the fragment is a chip.
+  chipDiffuse(builder) {
+    return this.chips ? this.chips.paint(builder) : float(0);
   }
 
   // Not the vehicles (paint carries `gloss`) and not the water (city/riverwater.js says so).
@@ -146,6 +154,7 @@ const propMaterial = (Base, specular) => class extends Base {
     super.copy(source);
     this.lightingFactory = source.lightingFactory;
     this.surfaces = source.surfaces;
+    this.chips = source.chips;
     return this;
   }
 
@@ -156,7 +165,7 @@ const propMaterial = (Base, specular) => class extends Base {
   customProgramCacheKey() {
     const surfaces = (this.surfaces ?? []).map((surface) => surface.key).join(',');
     const ao = this.userData.ao === false ? 'flat' : 'ao';
-    return `brush${this.userData.brush ?? 0}|${ao}|${surfaces}|${this.lightingFactory ? this.uuid : ''}${this.snowy() ? `|snow${this.userData.snowDeck ? '-deck' : ''}` : ''}`;
+    return `brush${this.userData.brush ?? 0}|${ao}|${surfaces}|${this.lightingFactory ? this.uuid : ''}${this.snowy() ? `|snow${this.userData.snowDeck ? '-deck' : ''}` : ''}${this.chips ? `|${this.chips.key}` : ''}`;
   }
 };
 

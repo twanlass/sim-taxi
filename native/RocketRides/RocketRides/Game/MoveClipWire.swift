@@ -44,6 +44,7 @@ extension Game {
         }
         guard let standin = clips.standin else { return nil }
         kitRestore(kit, standin.group)
+        standin.wear(taxiFit)
         let crashFx = CrashFx(
             dustAdd: { x, z, yaw, scale, spread, tint, y, drift in fx.dust.add(x, z, yaw, scale, spread, tint: tint, y: y, drift: drift ?? 1) },
             sparksBurst: { x, y, z, yaw, count, speed, reach, lift in
@@ -82,6 +83,7 @@ extension Game {
         }
         guard let standin = clips.standin else { return nil }
         kitRestore(kit, standin.group)
+        standin.wear(taxiFit)
         let film = MoveClipFilm(clip: MoveClipRun(player: player, place: at, book: book), card: CLIP_CARD,
                                 hidesTraffic: hides, standin: standin, palette: palette)
         film.onDispose = { [unowned self] in self.clips.set(nil) }

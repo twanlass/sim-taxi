@@ -29,6 +29,8 @@ for (const loco of [false, true]) {
   const rows = [];
   for (let k = 0; k < CITIES; k++) {
     const waves = createWaves({ timed: TIMED });
+    // As every run after a player's first (main.js `beginFirstShift`).
+    waves.begin();
     const heats = [];
     const result = play(500 + k, 2000 + k, {
       fares: 200, reaction: REACTION, robbery: false, loco, pick: TIMED ? 'nearest' : 'urgent',

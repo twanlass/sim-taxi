@@ -25,6 +25,12 @@ struct RocketRidesApp: App {
             }
                 .hidesStatusBar()
                 .persistentSystemOverlays(.hidden)
+                // The stick and the pedals sit on the bottom edge, where iOS holds a touch back while it
+                // decides whether it is a swipe home. The web shell defers it too
+                // (ios/SimTaxi/GameViewController.swift `preferredScreenEdgesDeferringSystemGestures`).
+                #if os(iOS)
+                .defersSystemGestures(on: .bottom)
+                #endif
         }
     }
 }
@@ -73,10 +79,15 @@ final class GameView: UIView {
         cap = settings.scalePinned ? Double(settings.scale) : resolution(picked)
         ratio = min(Double(native), cap)
         fpsCap = settings.fpsPinned ? settings.fps : RenderQuality.frameRate(picked)
+        // Before the load leaves the main thread: `mathRandom` is replaced here, and the startup screen
+        // draws from it on this thread. A pinned launch keeps the stream it is declared with.
+        let run = RunSeed.pick(city: Game.citySeed)
+        if !run.pinned { seedMathRandom(run.seed) }
+        print("[native] run seed \(run.seed)")                 // the same run again: -run <this>
         guard let device = MTLCreateSystemDefaultDevice() else { return }
         // -still: one frame written and out, synchronously, as the stills tools expect.
         if let still = settings.still {
-            install(GameView.build(device: device, settings: settings, progress: nil))
+            install(GameView.build(device: device, settings: settings, runSeed: run.seed, progress: nil))
             renderer?.writeStill(to: still)
             exit(0)
         }
@@ -88,7 +99,7 @@ final class GameView: UIView {
         let splash = SplashDirector.shared
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             splash.mark("load start")
-            let built = GameView.build(device: device, settings: settings, progress: splash.progress)
+            let built = GameView.build(device: device, settings: settings, runSeed: run.seed, progress: splash.progress)
             splash.loadScene()
             DispatchQueue.main.async { self?.install(built) }
         }
@@ -120,16 +131,17 @@ final class GameView: UIView {
 
     /// What loads off the main thread: the renderer (the city and kit read, every pipeline compiled)
     /// and the game, with the steps a launch argument asks for. Touches no view.
-    private static func build(device: MTLDevice, settings: Settings, progress: ((String, Double) -> Void)?) -> (Renderer?, Game?) {
+    private static func build(device: MTLDevice, settings: Settings, runSeed: UInt32, progress: ((String, Double) -> Void)?) -> (Renderer?, Game?) {
         let renderer: Renderer
         do { renderer = try Renderer(device: device, settings: settings, progress: progress) } catch { print("[native] load failed: \(error)"); return (nil, nil) }
         progress?("game", 0)
         // -frozen 1: the kit as it was baked, from the bake's own camera (the look's parity still).
         guard (settings.live || renderer.kit != nil) && !UserDefaults.standard.bool(forKey: "frozen") else { return (renderer, nil) }
         do {
-            let game = try Game(kit: renderer.kit)
+            let game = try Game(kit: renderer.kit, runSeed: runSeed)
             progress?("traffic", 0)
             game.fastWeatherSetting = { GameSettings.shared.get().fastWeather }
+            dollarStore = { GameSettings.shared.get().dollarStore }
             game.traffic.warmup(UserDefaults.standard.double(forKey: "warmup"))
             // -steps <n>: that many fixed steps before the first frame (a still of a run under way).
             // -drive "dx,dy": a thumb held on the stick at that push, with the gas down, for those steps.
@@ -381,7 +393,7 @@ final class GameView: UIView {
         // A tap on the city skips the vignette (main.js skipVignette), and a repair visit unless it
         // lands on a rider or a package.
         if let game, game.skipOpening(at: touches.first.map { ndc($0.location(in: self)) }) { return }
-        guard let game else { return }
+        guard let game, !game.shopOpen else { return }
         let ours = controls()
         // `isPrimary`: the first finger down when no other is (anywhere: a thumb on the stick or a
         // pedal makes a map finger a second touch, and a second touch never pans).
@@ -475,6 +487,12 @@ final class GameView: UIView {
         }
         let t0 = CACurrentMediaTime()
         var t1 = t0, t2 = t0, t3 = t0
+        game?.garageRoomAid()
+        if let game, game.shopOpen, game.garageShot == nil {
+            // The screen is on its way to black before the room opens: the last frame stands.
+            lastStep = 0
+            return
+        }
         if let game, let link {
             game.viewSize = SIMD2(Double(bounds.width), Double(bounds.height))
             game.advance(lastStep == 0 ? 0 : link.targetTimestamp - lastStep)
@@ -509,7 +527,11 @@ final class GameView: UIView {
                 CATransaction.commit()
                 renderer?.frame(layer: card.metalLayer)
             }
-        } else if !GameUI.shared.model.irisShut && !SplashDirector.shared.hidesGame {
+        } else if let reels = game?.crash?.reels, reels.active, !reels.full {
+            // The highlight reel in the run-end card (Game/ReelWire.swift): the city into the card's own
+            // layer, and nothing into this one, which is behind the blackout. Nothing at all on the still.
+            if reels.showing, let card = ReelLayerUIView.current, card.ready { renderer?.frame(layer: card.metalLayer) }
+        } else if (!GameUI.shared.model.irisShut || game?.crash?.reels?.full == true) && !SplashDirector.shared.hidesGame {
             // Under the startup screen's opaque black, once its warm frames are drawn, nothing.
             renderer?.frame(layer: metalLayer)
         }
@@ -551,6 +573,11 @@ final class GameView: UIView {
         for m in game.positionPatches(bake: { [unowned renderer] in renderer.bakedPositions($0) }) {
             renderer.patchPositions(m.name, m.now, version: m.version)
         }
+        for p in game.taxiPatches(bake: { [unowned renderer] in renderer.bakedMesh($0) }) {
+            if let positions = p.positions { renderer.patchPositions(p.name, positions, version: p.version) }
+            if let normals = p.normals { renderer.patchNormals(p.name, normals, version: p.version) }
+            if let colors = p.colors { renderer.patchColors(p.name, colors, version: p.version) }
+        }
         if let film = game.clips.film {
             renderer.camera = film.camera(near: game.camera.near, far: game.camera.far)
             renderer.waterTime = Float(game.waterTime)
@@ -568,7 +595,16 @@ final class GameView: UIView {
             renderer.edgeFogTime = Float(game.edgeFogTime)
             if renderer.weatherOn {
                 renderer.weather = game.weatherInputs()
-                renderer.pointsHigh = Float(bounds.height)
+                let reels = game.crash?.reels
+                let card = reels?.active == true && reels?.full == false ? ReelLayerUIView.current : nil
+                renderer.pointsHigh = Float((card ?? self).bounds.height)
+            }
+            renderer.garage = game.garageShot
+            if let shot = game.garageShot {
+                // Indoors: its own camera and lamp, and none of the city's weather or lamps.
+                renderer.camera = (shot.view, shot.halfHeight, shot.near, shot.far)
+                renderer.weather = nil
+                renderer.pointLights = []
             }
         }
     }

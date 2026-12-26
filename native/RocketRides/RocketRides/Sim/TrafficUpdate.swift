@@ -555,7 +555,7 @@ extension Traffic {
         }
         if taxiScatter && taxiActive && taxi.boost { clearAhead(taxi, SCATTER_RANGE) }
         for car in policeCars where car.chase > 0 && !car.crashed { clearAhead(car, SCATTER_RANGE / 2) }
-        for car in cars where car.guest && car.chase > 0 && !car.crashed && !car.racer { clearAhead(car, SCATTER_RANGE / 2) }
+        for car in cars where car.guest && car.chase > 0 && !car.crashed && !car.racer && !car.paparazzi { clearAhead(car, SCATTER_RANGE / 2) }
         for car in cars {
             let target = car.fleeing ? 1.0 : 0.0
             car.scatter += (target - car.scatter) * min(1, dt * (target > car.scatter ? 12 : 1.2))
@@ -673,8 +673,8 @@ extension Traffic {
                 }
                 let cruiseCap = cruiseCapFor(car)
                 let drifting = driftHolds(car)
-                let topSpeed = drifting ? car.drift!.v : fullPower ? overdriveTop() : cruiseCap
-                let accel = fullPower || drifting ? boostAccel(car.v) : chaseAccelFor(car)
+                let topSpeed = drifting ? car.drift!.v : fullPower ? overdriveTop() * car.motor : cruiseCap
+                let accel = fullPower || drifting ? boostAccel(car.v / car.motor) * car.motor : chaseAccelFor(car)
                 let swingCap2 = swing != nil
                     ? sqrt(UTURN_SPEED * UTURN_SPEED + 2 * hardBrake() * max(0, swing!.lo - UTURN_MARGIN / 2 - car.s))
                     : Double.infinity
@@ -683,7 +683,7 @@ extension Traffic {
                     ? min(desired, car.v + accel * dt)
                     : max(desired, car.v - (car.braking || swing != nil ? hardBrake() : brake()) * dt)
                 let held: Double? = car.hopFrom == nil ? nil
-                    : car.hopKind == "bridge" ? car.megaPlan?.v : car.hopBig == true ? car.airPlan?.v : nil
+                    : car.hopKind == "bridge" ? car.jumpPlan?.v ?? car.megaPlan?.v : car.hopBig == true ? car.jumpPlan?.v ?? car.airPlan?.v : nil
                 let airHold = held != nil
                 if airHold { car.v = max(car.v, held!) }
                 var step = airHold ? car.v * dt : min(car.v * dt, max(0, allowed))
@@ -705,7 +705,7 @@ extension Traffic {
                 if car.lateTurn != nil { retakeCrossing(car) }
                 let turn = car.turn!
                 let straightOn2 = turn.hand == "straight"
-                let cruise = fullPower ? boostCruise() : cruiseCapFor(car)
+                let cruise = fullPower ? boostCruise() * car.motor : cruiseCapFor(car)
                 let straightTop = fullPower ? overdriveTop() : cruise
                 let isRight = turn.hand == "right"
                 let chaseTurn = CORNER_SPEED + (cruise * CHASE_CORNER_SPEED - CORNER_SPEED) * car.chase
@@ -985,6 +985,7 @@ extension Traffic {
                     car.v = max(car.v, overdriveTop())
                     launchHop(car, true)
                     car.hopKind = "bridge"
+                    car.stuntFree = false
                     car.airPlan = nil
                     car.hopLen = abs(land - car.z)
                     car.stuntHinge = hinge.z
@@ -1190,7 +1191,8 @@ extension Traffic {
             if car.hopFrom != nil {
                 let big = car.hopBig == true
                 let bridge = car.hopKind == "bridge"
-                if hopFloorOn, let seen = car.hopSeenAt {
+                // Not a free-driven bridge jump's: its speed is its own, and the leaf has a floor of its own.
+                if hopFloorOn, !(bridge && car.stuntFree), car.jumpPlan == nil, let seen = car.hopSeenAt {
                     let short = HOP_FLOOR_V * dt - (car.travelled - seen)
                     if short > 0 { car.hopFrom! -= short }
                 }
@@ -1204,13 +1206,15 @@ extension Traffic {
                     car.stuntAir = 0
                     car.bounceT = 0
                     // A hop off a low leaf (`megaRamp`) lands like any other hop: no slam, no Mega Air.
-                    let stunt = big && !(bridge && car.megaPlan != nil && !car.megaPlan!.flip)
+                    let stunt = big && !(bridge && (car.jumpPlan?.flip ?? car.megaPlan?.flip) == false)
                     car.bounceGain = !stunt ? 1
+                        : car.jumpPlan != nil ? DRIFT_SLAM * min(1.4, max(0.5, car.jumpPlan!.vyLand / JUMP_REF_VY))
                         : !bridge && car.airPlan != nil ? DRIFT_SLAM * min(1.4, max(0.75, car.airPlan!.vy / AIR_POP))
                         : bridge && car.megaPlan != nil ? DRIFT_SLAM * min(1.4, max(0.75, car.megaPlan!.vyLand / MEGA_REF_VY_LAND))
                         : DRIFT_SLAM
                     car.airPlan = nil
                     car.megaPlan = nil
+                    car.jumpPlan = nil
                     car.pitchV -= BOUNCE_PITCH * car.bounceGain!
                     if stunt { car.slamAt = car.travelled }
                     if car.isTaxi { emitLand(car, stunt, bridge ? "bridge" : nil) }
@@ -1225,7 +1229,21 @@ extension Traffic {
                     } else {
                         if car.stuntTip == nil {
                             car.stuntTip = StuntTip(h: max(reach, h), y: leafLen * sin(th), th: th)
-                            if airPhysicsOn {
+                            if car.stuntFree {
+                                // Free driving (`planJump`): the speed it got up the leaf with and the leaf's
+                                // own angle, and it comes down where that puts it.
+                                let tip2 = car.stuntTip!
+                                var plan2 = planJump(car.rampV, th, tip2.y, car.stuntRunway - tip2.h)
+                                let farH = 2 * leafLen
+                                // Clear of the far bank and higher than an ordinary hop is the stunt; short of
+                                // the bank it comes down on the far leaf.
+                                plan2.flip = tip2.h + plan2.len > farH && plan2.apex > HOP_HEIGHT
+                                let landH2 = max(tip2.h + plan2.len, farH)
+                                car.airFrom = car.travelled - (h - tip2.h)
+                                car.hopLen = car.airFrom - car.hopFrom! + landH2 - tip2.h
+                                car.stuntLand = car.stuntHinge! + car.stuntDir! * landH2
+                                car.jumpPlan = plan2
+                            } else if airPhysicsOn {
                                 let tip2 = car.stuntTip!
                                 let tipZ = car.stuntHinge! + car.stuntDir! * tip2.h
                                 let plan2 = planMegaAir(car.v, th, tip2.y, bigAirWindow(car.x, tipZ, car.stuntDir!))
@@ -1242,14 +1260,23 @@ extension Traffic {
                         let uNow = min(1, (car.travelled - car.hopFrom!) / car.hopLen)
                         let flown = max(h, landH - car.hopLen * (1 - uNow))
                         let v = min(1, max(0, (flown - tip.h) / span))
-                        if let plan = car.megaPlan {
+                        // A hop short of the far bank comes down on the far leaf and rides it down.
+                        let fromFar = 2 * leafLen - flown
+                        let farLeaf = fromFar >= 0 && fromFar <= leafLen * cos(th) ? fromFar * tan(th) : 0
+                        if let plan = car.jumpPlan {
+                            let x = max(0, flown - tip.h)
+                            airY = jumpHeightAt(plan, x)
+                            airPitch = jumpPitchAt(plan, x)
+                            if farLeaf >= airY {
+                                airY = farLeaf
+                                airPitch = farLeaf > 0 ? -th : 0
+                            }
+                        } else if let plan = car.megaPlan {
                             let x = max(0, flown - tip.h)
                             airY = x <= plan.len ? plan.apex - plan.k * pow(x - plan.xp, 2) : 0
                             let climb = -2 * plan.k * (x - plan.xp)
                             airPitch = max(-AIR_PITCH_MAX, min(AIR_PITCH_MAX, AIR_PITCH_FOLLOW * atan(climb)))
-                            // A hop short of the far bank comes down on the far leaf and rides it down.
-                            let fromFar = 2 * leafLen - flown
-                            let farY = !plan.flip && fromFar >= 0 && fromFar <= leafLen * cos(th) ? fromFar * tan(th) : 0
+                            let farY = plan.flip ? 0 : farLeaf
                             if farY >= airY {
                                 airY = farY
                                 airPitch = farY > 0 ? -th : 0
@@ -1262,6 +1289,15 @@ extension Traffic {
                         flip = car.megaPlan == nil || car.megaPlan!.flip ? megaFlipAt(v) : 0
                     }
                     car.stuntAir = airY + rampY
+                } else if big, let plan = car.jumpPlan {
+                    // Off an arch in free driving. The plan is over the road, and the deck under the car is
+                    // added back below like it is for any car on it, so it comes off here.
+                    let x = car.travelled - car.airFrom
+                    let deck = deckHeightAt(car.x, car.z)
+                    let over = jumpHeightAt(plan, x)
+                    car.stuntAir = over
+                    airY = max(0, over - deck.y)
+                    airPitch = jumpPitchAt(plan, x) - atan(deck.dydz) * jsSign(-sin(car.yaw))
                 } else if big, let plan = car.airPlan {
                     airY = airHeightAt(plan, u)
                     let climb = 4 * plan.apex * (1 - 2 * u) / plan.len
@@ -1321,8 +1357,14 @@ extension Traffic {
                 car.poseQuaternion = q
                 continue
             }
-            let pos = SIMD3(car.x, ROAD_Y + bob + lift + mount + car.kerbLift + deckY + car.jolt, car.z)
-            let quat = quatYXZ(roll, car.yaw, shownPitch)
+            // `toss.y`: come down on the pavement, and driving off it again (Game/Tumble.swift).
+            var pos = SIMD3(car.x, ROAD_Y + bob + lift + mount + car.kerbLift + deckY + car.jolt + (car.toss?.y ?? 0), car.z)
+            var quat = quatYXZ(roll, car.yaw, shownPitch)
+            // Thrown by the boxing glove: a loose body with its own place and turn, and no springs under it.
+            if let toss = car.toss, let q = toss.q {
+                pos = SIMD3(car.x + toss.x, ROAD_Y + toss.y, car.z + toss.z)
+                quat = q
+            }
             car.posePosition = pos
             car.poseQuaternion = quat
             var matrix = compose(pos, quat, SIMD3(1, 1, 1))

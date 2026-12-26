@@ -129,6 +129,8 @@ final class Patrol {
         state.cooldown = rng.range(5, 12)
     }
 
+    /// How fast the two escape clocks run up, 1 for an ordinary taxi (the chameleon paint, `Gear.slip`).
+    var slip: () -> Double = { 1 }
     private func gap(_ cop: Car) -> Double { hypot(cop.x - taxi.x, cop.z - taxi.z) }
     private func inSight(_ cop: Car) -> Bool { Sightline.groundLineClear(cop.x, cop.z, taxi.x, taxi.z, SIGHT_Y) }
     private func clampI(_ i: Int) -> Int { max(0, min(GRID_I, i)) }
@@ -437,8 +439,8 @@ final class Patrol {
             catchTaxi(cop)
             return
         }
-        state.clear = near > ESCAPE_RANGE ? state.clear + dt : max(0, state.clear - dt)
-        state.unseen = seen ? max(0, state.unseen - dt) : state.unseen + dt
+        state.clear = near > ESCAPE_RANGE ? state.clear + dt * slip() : max(0, state.clear - dt)
+        state.unseen = seen ? max(0, state.unseen - dt) : state.unseen + dt * slip()
         if state.clear >= ESCAPE_HOLD || state.unseen >= SIGHT_HOLD || state.elapsed > CHASE_MAX {
             state.lost += 1
             if resume { resumePatrol(cop) } else { leave(cop) }

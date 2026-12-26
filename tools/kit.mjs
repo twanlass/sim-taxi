@@ -38,12 +38,14 @@ const cityKeySet = new Set(city.header.draws.map((d) => d.key));
 // Shot mode's city and its frozen fair afternoon, but a real run rather than a shot: `?dev` goes
 // straight past the title and the opening into one, so the run's own meshes (the markers, the HUD's
 // world pieces, the pools) are built. `?hour` pins the clock where shot mode holds it.
-const query = `?seed=${KIT_SEED}&run=${KIT_SEED}&dev&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1${arg('query', '')}`;
+const query = `?seed=${KIT_SEED}&run=${KIT_SEED}&dev&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1&people=classic${arg('query', '')}`;
 // The dry, undressed city the bake holds: the holiday dressing goes by the calendar (util/shot.js
 // `getHoliday`), so a bake in December would otherwise dress it. The dressed cities are the grafts below.
 const dryQuery = `${query}&holiday=off`;
 const { browser, page } = await openGame({ base, query: dryQuery, width: 852, height: 393, dpr: 2, adapter: arg('adapter', 'hardware') });
 await page.waitForFunction(() => window.__taxi?.traffic, null, { timeout: 240000 });
+// The warm-up shows and hides the garage's room itself, so the bake reads the scene after it.
+await page.waitForFunction(() => performance.getEntriesByName('taxi:ready').length, null, { timeout: 240000 });
 await page.waitForTimeout(Number(arg('wait', '4000')));
 // The roadworks crew (game/roadwork.js `buildWorkers`) is built per zone, a minute or more into a
 // run, so the scene never has a worker in it at the bake. The native app draws them by cloning this
@@ -59,6 +61,82 @@ await page.evaluate(async () => {
   holder.visible = false;
   holder.add(person.group);
   window.__taxi.scene.add(holder);
+});
+// The garage's parts for the taxi (geometry/taxi.js `buildUpgrades`) are a triangle of nothing until they
+// are bought, and the hood takes a hole for the motor. All four are put on once, so the hidden
+// meshes hold their shapes, and taken off again; the hood with the hole stays as `taxi-bonnet-cut`,
+// hidden beside the plain one, since the app shows and hides nodes (Game/TaxiParts.swift).
+await page.evaluate(() => {
+  const { traffic, scene } = window.__taxi;
+  const on = (n) => traffic.setTaxiParts({ bar: n, engine: n, tyres: n, cham: 0 });
+  on(1);
+  const plain = scene.getObjectByName('taxi').getObjectByName('taxi-bonnet-chequer');
+  const cut = plain.clone();
+  on(0);
+  if (cut.geometry === plain.geometry) throw new Error('kit: the hood has no cut for the motor');
+  cut.name = 'taxi-bonnet-cut';
+  cut.visible = false;
+  plain.parent.add(cut);
+});
+// The rest of the shop's parts (Game/PartsMesh.swift), the same way. The hats go on first, by themselves:
+// a hat hangs off whatever is on the roof, and the app wants it on the bare one. Two things differ from the
+// web's: the glove's coil, the seat's and the goose's neck are put back straight, as they are built, since the app
+// bends them itself, and an arc's eight bolts are a node each, where the web draws a run of one geometry.
+await page.evaluate(async () => {
+  const { traffic, scene, magnet, ejector } = window.__taxi;
+  const { gloveSpringGeometry } = await import('/src/geometry/boxingglove.js');
+  const { seatSpringGeometry } = await import('/src/geometry/ejectorseat.js');
+  const { gooseNeckGeometry } = await import('/src/geometry/rooftoys.js');
+  const { markEmissive } = await import('/src/game/bloom.js');
+  const taxi = scene.getObjectByName('taxi');
+  const hats = ['sombrero', 'beanie', 'cowboy'];
+  const all = { glove: 1, magnet: 1, eject: 1, goose: 1, disco: 1 };
+  const none = Object.fromEntries([...Object.keys(all), ...hats].map((k) => [k, 0]));
+  for (const id of hats) traffic.setTaxiParts({ ...none, [id]: 1 });
+  traffic.setTaxiParts({ ...none, ...all });
+  traffic.setTaxiParts(none);
+  for (const id of hats) if (taxi.getObjectByName(`taxi-part-${id}`).parent !== taxi) throw new Error(`kit: the ${id} is not on the roof`);
+  for (const [name, make] of [['taxi-part-glove-spring', gloveSpringGeometry], ['taxi-part-seat-spring', seatSpringGeometry],
+    ['taxi-part-goose-neck', gooseNeckGeometry]]) {
+    const bent = taxi.getObjectByName(name).geometry;
+    const straight = make();
+    if (bent.attributes.position.count !== straight.attributes.position.count) throw new Error(`kit: ${name} is not fitted`);
+    for (const k of ['position', 'normal']) bent.attributes[k].array.set(straight.attributes[k].array);
+  }
+  for (const arc of [magnet.zap, magnet.beam]) {
+    const { boltLength } = arc.geometry.userData;
+    const { index } = arc.geometry;
+    if (!boltLength || index.count % boltLength) throw new Error(`kit: ${arc.name} has no bolts`);
+    for (let n = 0; n * boltLength < index.count; n++) {
+      // Its own vertices only: the arc's eight are laid one after another, so a bolt is a run of them.
+      const run = Array.from(index.array.subarray(n * boltLength, (n + 1) * boltLength));
+      const from = Math.min(...run);
+      const to = Math.max(...run) + 1;
+      const bolt = new arc.constructor(new arc.geometry.constructor(), arc.material);
+      for (const [k, a] of Object.entries(arc.geometry.attributes)) {
+        bolt.geometry.setAttribute(k, new a.constructor(a.array.slice(from * a.itemSize, to * a.itemSize), a.itemSize));
+      }
+      bolt.geometry.setIndex(run.map((i) => i - from));
+      bolt.name = `${arc.name}-${n}`;
+      bolt.position.copy(arc.position);
+      bolt.visible = false;
+      markEmissive(bolt, 'flame');
+      arc.parent.add(bolt);
+    }
+    arc.removeFromParent();
+  }
+  // The mirror ball's shader reads its tiles' color itself, so its material says it has none. The app
+  // paints each tile by rewriting that color, and has to be told to draw it.
+  taxi.getObjectByName('taxi-part-disco-ball').material.vertexColors = true;
+  // The ejected rider's flame hangs off whoever is flying, and off nobody until then.
+  const flame = ejector.flame[0].parent;
+  flame.visible = false;
+  scene.add(flame);
+  // The air behind them has no shape until somebody flies. The app lays it out itself, by the order of its
+  // corners, so any triangles will do here as long as they are triangles.
+  const { position } = ejector.stream.geometry.attributes;
+  for (let i = 0; i < position.count; i++) position.setXYZ(i, Math.floor(i / 5), i % 5, (i % 5) ** 2 * 0.1);
+  ejector.stream.geometry.computeVertexNormals();
 });
 // A café table on the square swaps its geometry for one without stools once it is hit (`spent` in
 // game/streetprops.js). The app shows and hides nodes, so each gets the bare table beside it, hidden.
@@ -275,6 +353,11 @@ if (!process.argv.includes('--nosnow')) {
         const hatAt = sh.nodes.findIndex((n) => n.name === 'santaHat');
         if (hatAt >= 0) graft(dump, [{ header: sh, blob, root: hatAt }], 'taxi-santa-hat');
         else console.warn(`${v.name}: the taxi wears no santaHat (?santahat=classic?): the app's taxi goes bare`);
+        // Santa's off-duty event (game/santarun.js), built only over the holidays and posed by
+        // Game/SantaRun.swift: shown whole, its own parts hidden until the event is on.
+        const runAt = sh.nodes.findIndex((n) => n.parent === -1 && n.name === 'santa-run');
+        if (runAt >= 0) graft(dump, [{ header: sh, blob, root: runAt }], 'graft-santa-run', { visible: true });
+        else console.warn(`${v.name}: no santa-run (?santaevent=classic?): the app's Santa event has no meshes`);
       } else if (sig !== lightsSig) {
         console.warn(`${v.name}: the holiday lights differ from the first holiday city's: the app draws the first's in both`);
       }

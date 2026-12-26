@@ -71,6 +71,7 @@ src/
     flatbed.js          one truck carries crates, hits fake bumps, drops them; anything can smash them
     boxspill.js         a rammed box truck's doors burst open and crates pour out, more for a harder hit
     birds.js            the flocks: walk the grass or a rooftop roost, startled up by the taxi, come back; two per city
+    neighbors.js        the people who are only passing: walkers, shop lines, park benches
     ducks.js            the birds on the pond: paddle, sit, dabble, never leave
     clouds.js           the weather ringing the island — placed on the screen, never over the city
     rain.js             `?rain`: overcast grade, wet mirrored streets, rain, splashes, drops on the lens
@@ -89,10 +90,14 @@ src/
     cashtrail.js        banknotes out of the back of a boosting getaway
     cashstack.js        the pile of notes beside the cash counter, and its sway in corners
     opening.js          the opening vignette: camera onto the garage door, door up, taxi out
+    garageroom.js       a visit to the garage shop: the room, the lift, trying parts on, paying
+    garagecards.js      its menu: the hand of upgrade cards (garagebill.js is the paper invoice)
     drivethru.js        who pulls into the burger joint, what they do in there, how they leave
     burgerrun.js        the secret: a tap on the joint sends the taxi through it for a splash of boost
     runend.js           the run-end blackout: stats counted out, then initials, then the table
     polaroid.js         the run-end card's print: one frame of the ending, copied off the canvas
+    highlights.js       the highlight reel: spots the run's best moves, keeps them off the tape, cuts them together
+    reelframe.js        what the reel plays in: the card's frame, and the whole screen on a tap
     highscores.js       the local top five — localStorage is the whole backend
     homescreen.js       the iOS-only "add it to your Home Screen" screen; parks the run while up
     titlescreen.js      Play / Settings / Credits over the city; parks the run until Play
@@ -101,7 +106,9 @@ src/
     pause.js            the HUD's ⏸ and the screen behind it; stops the frame loop dead
 
   geometry/             one-off models, all procedural
-    taxi.js  wheels.js  diamond.js  targetring.js  marker.js  person.js  riderdiamond.js
+    taxi.js  wheels.js  diamond.js  targetring.js  marker.js  riderdiamond.js
+    person.js           the figure everybody is: createPerson, and the poses
+    people.js  blockperson.js  blockmoves.js   who they are, the one skinned mesh, how they move
     plane.js bird.js helicopter.js cursebubble.js cloud.js crate.js
 
   util/

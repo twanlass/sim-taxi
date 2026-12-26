@@ -15,6 +15,7 @@
  */
 
 import { MODES } from './difficulty.js';
+import { STICK_MODES } from './joystick.js';
 
 export const SETTINGS_KEY = 'simTaxi.settings';
 
@@ -71,6 +72,11 @@ export const DEFAULT_SETTINGS = Object.freeze({
   // The $1 store: every part, roll and repair at the garage costs $1. A debug row, live; read straight
   // from this key's payload by `dollarStore` (game/upgrades.js), and such a run is never ranked.
   dollarStore: false,
+  // How the touch stick is held, one of `STICK_MODES` (game/joystick.js): the centre lands under the
+  // thumb and stays, lands and trails it, or is the drawn one. A debug row, live. Null is nobody's
+  // choice, the first of them: every save writes the whole object, and a default written into it
+  // would outlive a change of default.
+  stick: null,
 });
 
 /**
@@ -118,6 +124,7 @@ export function cleanSettings(raw) {
     fastWeather: typeof src.fastWeather === 'boolean' ? src.fastWeather : DEFAULT_SETTINGS.fastWeather,
     bigCity: typeof src.bigCity === 'boolean' ? src.bigCity : DEFAULT_SETTINGS.bigCity,
     dollarStore: typeof src.dollarStore === 'boolean' ? src.dollarStore : DEFAULT_SETTINGS.dollarStore,
+    stick: STICK_MODES.includes(src.stick) ? src.stick : DEFAULT_SETTINGS.stick,
   };
 }
 

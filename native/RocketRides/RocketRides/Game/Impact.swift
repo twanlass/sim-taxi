@@ -44,12 +44,13 @@ final class Impact {
     init() {}
 
     /// A star at (x, z); `closing` (u/s) sizes it. The spin's start draws from `Math.random`.
-    func fire(_ x: Double, _ z: Double, _ closing: Double = 0) {
+    /// `size` and `y` are for a smaller one somewhere else than two roofs: the boxing glove's.
+    func fire(_ x: Double, _ z: Double, _ closing: Double = 0, size: Double = 1, y: Double? = nil) {
         let n = next
         next = (next + 1) % POOL
         slots[n].age = 0
-        slots[n].r = min(MAX_R, BASE_R + closing * R_PER_UNIT)
-        slots[n].position = V3(x, LIFT, z)
+        slots[n].r = min(MAX_R, BASE_R + closing * R_PER_UNIT) * size
+        slots[n].position = V3(x, y ?? LIFT, z)
         slots[n].spin = mathRandom() * Double.pi * 2
         slots[n].visible = true
     }

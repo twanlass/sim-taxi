@@ -25,6 +25,8 @@ import simd
 enum CrashCue {
     /// `onBump` (L4150-4157): `comboLost`, the bump emptied the combo meter.
     case bump(closing: Double, comboLost: Bool)
+    /// The bump's sound at a gain of its own, and no buzz: the boxing glove's punch and what it throws.
+    case thump(gain: Double)
     /// `onImpact` (L4297): `sfx crash`, Loco's loop off.
     case wreck
     /// `crushBang` (L4216).
@@ -60,6 +62,7 @@ extension CityCamera: ReplayCamera {
     var replayZoom: Double { state.zoom }
     func replaySetShake(_ amount: Double) { state.shake = amount }
 }
+extension CityCamera: ReelCamera {}
 
 final class CrashWire {
     private unowned let game: Game
@@ -82,6 +85,10 @@ final class CrashWire {
     private(set) var tape: Tape!
     private(set) var replay: CrashReplay!
     private(set) var iris: IrisOut!
+    /// The highlight reel (Game/ReelWire.swift), nil under `-reel classic`.
+    private(set) var reels: ReelWire?
+    /// What both replays take out of the picture.
+    private(set) var cloudsNode: TapeNode?
     /// Where the ending's camera settles, and how close (L3970-3971).
     private(set) var endSpot: XZ? = nil
     private(set) var endZoom = RunFlow.WRECK_ZOOM
@@ -121,7 +128,7 @@ final class CrashWire {
     private var pileupOwed = 0
 
     /// The frame's pools as the tape reads them, and what it writes back while the replay plays.
-    private var store: [String: InstanceSet] = [:]
+    var store: [String: InstanceSet] = [:]
     private var tracks: [String: TapeSetTrack] = [:]
     private var trackOrder: [String] = []
     /// The tape's nodes (main.js L3075 `roots: traffic.drawnRoots`): the taxi's tree, then every
@@ -134,6 +141,8 @@ final class CrashWire {
         walk(taxiGroup)
         return out
     }()
+    /// Whoever is in the ejector seat. The web hangs them off the taxi, whose whole tree is on the tape.
+    private lazy var seatedRider = SeatedRiderNode { [unowned self] in self.game.parts?.ejector }
     private var guestTapeNodes: [ObjectIdentifier: [TapeNode]] = [:]
     private var tapeRoots: [TapeNode] {
         var out = taxiTapeNodes
@@ -143,6 +152,8 @@ final class CrashWire {
             }
             out += guestTapeNodes[id] ?? []
         }
+        out.append(seatedRider)
+        if let reels { out += reels.tapeRoots() }
         return out
     }
     /// Every owner that dresses a car in a group of its own: the racer, the garbage truck, the fire
@@ -166,7 +177,7 @@ final class CrashWire {
 
     /// `-crash <seconds>`: that long into the run, drive the taxi into the nearest car.
     private var forceAt: Double?
-    /// `-crashguest <1|race|garbage|fire|plow|robo>`: `-crash` picks only a guest car, any one or that one.
+    /// `-crashguest <1|race|garbage|fire|plow|robo|paparazzi>`: `-crash` picks only a guest car, any one or that one.
     private var forceGuest: String? = nil
     private var runTime = 0.0
     private var forced = false
@@ -174,10 +185,20 @@ final class CrashWire {
     // The kit's side of the bridge, found once.
     private var kitTaxi: KitNode?
     private var kitTaxiDraws: [KitNode] = []
+    /// What the hit flashes: every draw in the shell's material (the bumpers, mirrors, doors, chequers
+    /// and stock wheels wear it too) and the two lids' (geometry/taxi.js `paint`).
+    private var kitTaxiPaint: [KitNode] = []
+    private static let FLASHED: Set<String> = Set(TaxiPartsRig.PAINTED.map(\.name)
+        + ["taxi-bumper-front", "taxi-bumper-rear", "taxi-bumper-bar", "taxi-wheel-left", "taxi-wheel-right"])
     private var kitParts: [(CrNode, KitNode, Bool)] = []         // (stand-in, kit node, whole transform)
+    /// The kit nodes under the taxi whose whole pose is a stand-in's, which is on the tape itself.
+    private(set) var riggedNodes: Set<Int> = []
     private var kitPods: [(lamp: TaxiDamageRig.Lamp, node: KitNode)] = []
     private var kitEjection: [(CrNode, KitNode)] = []
     private var kitPerson: KitNode?
+    /// The block person who is thrown (`driverShirt`, `driverCap`); nil on `-people classic`, whose limbs `Ejection` works out.
+    private var driver: Person?
+    private var driverRig: T3Rig?
     /// The windscreen's starburst (windshield.js `makeFlash`): standing city in the bake (it is
     /// parked at zero scale from load), so the kit holds a copy of its own to move (tools/kit.mjs).
     private var kitFlash: KitNode?
@@ -189,7 +210,7 @@ final class CrashWire {
         let run = Int(game.runSeed)
         let fx = game.fx
         // main.js L4074: `?capture`, `?bumpstop` and `?hits` at their defaults.
-        collisions = Collisions(traffic, lethalPolice: false, bumpStop: true, hitType: true)
+        collisions = Collisions(traffic, lethalPolice: false, bumpStop: true, hitType: true, room: tossRoom)
         traffic.taxi.hp = TAXI_HP                                         // L4090
         blast = Blast(Rng(run + 88))                                      // L2958
         blast.setStyle(DEFAULT_WRECK_STYLE)
@@ -229,13 +250,14 @@ final class CrashWire {
             game.onCrashCue?(.ejectionLand(hard: hard))
         }
 
-        // L3064-3087: the tape (everything but the boats' wake) and its director.
+        // L3064-3087: the tape (everything but the boats' wake, unless the boats are on it) and its director.
+        cloudsNode = game.fx.map { CloudsGroup($0.clouds) }
         tape = Tape(pools: { [unowned self] in self.tapeTracks() }, roots: { [unowned self] in self.tapeRoots })
         replay = CrashReplay(tape: tape, controller: game.camera, aspect: { [unowned game] in game.aspect },
                              wreckage: wreckage, taxiGroup: taxiGroup,
                              overlay: { [unowned self] o in self.overlay(o) },
                              onImpact: { [unowned game] _ in game.onCrashCue?(.replayImpact) },
-                             hide: game.fx.map { [CloudsGroup($0.clouds)] } ?? [], scrub: [ejection, windshield, struckGlass],
+                             hide: cloudsNode.map { [$0] } ?? [], scrub: [ejection, windshield, struckGlass],
                              lastHold: (Iris.HOLD_MS + Iris.SHUT_MS + Iris.BLACK_MS) / 1000,
                              heightAt: Sightline.heightAt)
         // The iris (L3072): the frame in points, as the HUD's IrisView draws it.
@@ -266,6 +288,7 @@ final class CrashWire {
         if d.object(forKey: "crash") != nil { forceAt = max(0, d.double(forKey: "crash")) }
         if let g = d.string(forKey: "crashguest"), g != "0" { forceGuest = g }
         if let kit { bind(kit) }
+        reels = ReelWire(game: game, crash: self, kit: kit)
     }
 
     private var gameOver: Bool { game.fares?.state.gameOver ?? false }
@@ -281,10 +304,16 @@ final class CrashWire {
     /// `collisions.onBump` (L4135-4173).
     private func bumped(_ e: BumpEvent) {
         let traffic = game.traffic
+        reels?.spotter.bumped(simClock, v: e.speed, slant: abs(cos(traffic.taxi.yaw) * e.nx - sin(traffic.taxi.yaw) * e.nz),
+                              stalled: e.stalled || e.rearEnd)
         hitCue.hit(damage: e.damage, hp: e.hp ?? 0, taxiX: e.taxi.x, taxiZ: e.taxi.z)
         game.story?.copBumped(e.other)                       // L4143 `patrol.rammed(other)`
         // Ramming a robo-taxi takes it offline and frees its rider (Game/RoboTaxis.swift `disable`).
-        if e.other.robo, game.flow?.shareOn() == true { game.robotaxis?.disable(e.other) }
+        if e.other.robo, game.flow?.shareOn() == true, let robotaxis = game.robotaxis {
+            let spilled = robotaxis.state.spilled
+            robotaxis.disable(e.other)
+            if robotaxis.state.spilled > spilled { reels?.spotter.smashed(simClock, "Rider knocked loose", e.speed, 0.95) }
+        }
         if e.stalled { game.boost.cut() }
         let yaw = traffic.taxi.yaw
         // Native is Joystick mode only, so a hit leaves the combo meter alone (web main.js bump
@@ -424,6 +453,7 @@ final class CrashWire {
     private func crushLanding(_ e: CrushEvent) {
         if e.airborne { crushOwed = true } else if !gameOver { landCombo("crush") }
         crushSlowMo.start(nowMs)
+        reels?.spotter.crushed(simClock, 1 + e.splash.count)
         let yaw = game.traffic.taxi.yaw
         let carry = crashCarrySpeed(e.speed)
         let fx = cos(yaw) * carry * SHELL_CARRY * STRUCK_SHOVE
@@ -511,6 +541,7 @@ final class CrashWire {
         }
         collisions.update(dt)
         taxiDamage.update(dt)
+        game.parts?.loss?.update(dt)
         carDamage.update(dt)
         for shell in shells + crushShells where !(shell.guest is GuestWreck) {
             traffic.writeWreckShell(shell.car, shell.node.visible ? shell.node.matrix : zeroMatrix, keep: shell.node.tint.x,
@@ -522,7 +553,7 @@ final class CrashWire {
     /// A guest has no ambient slot to write: its wreck is drawn by its owner's own group
     /// (Game/GuestWreck.swift), so the stand-in's pose, scorch and fade go to the owner. Also after
     /// each replay step, whose `wreckage.seek` moves the stand-ins while nothing else runs.
-    private func drawGuestWrecks() {
+    func drawGuestWrecks() {
         for shell in shells + crushShells {
             guard let gw = shell.guest as? GuestWreck else { continue }
             gw.draw = guestWreckDraw(shell.node, mix: scorchMix(shell.node))
@@ -560,9 +591,13 @@ final class CrashWire {
     /// main.js `leafHop`: a hop off a leaf too low for the flip gets no slow-mo hang.
     private func leafHop(_ car: Car) -> Bool {
         guard car.hopKind == "bridge" else { return false }
+        if let plan = car.jumpPlan { return !plan.flip }
         if let plan = car.megaPlan { return !plan.flip }
         return !megaFlipsAt(game.drawbridge?.angle() ?? .pi)
     }
+
+    /// main.js `jumpFlown`: a bridge jump on `planJump`, the climb up the leaf included.
+    private func jumpFlown(_ car: Car) -> Bool { (car.stuntFree && car.hopKind == "bridge") || car.jumpPlan != nil }
 
     func dilate(_ wallDt: Double) -> Double {
         let now = nowMs
@@ -571,6 +606,8 @@ final class CrashWire {
         if let e = game.flow?.ending, now < e.slowMoUntil {
             let t = 1 - (e.slowMoUntil - now) / RunFlow.SLOW_MO_DURATION
             dt *= min(crushScale, e.slowMoMin + (1 - e.slowMoMin) * t)
+        } else if onDriftLaunch(game.traffic.taxi), jumpFlown(game.traffic.taxi), !leafHop(game.traffic.taxi) {
+            dt *= min(crushScale, launchTimeScale(airProgress(game.traffic.taxi), JUMP_SLOW_MO_MIN))
         } else if onDriftLaunch(game.traffic.taxi), let u = hopProgress(game.traffic.taxi), !leafHop(game.traffic.taxi) {
             // The drift launch's hang (L9292): slowed toward the apex, full speed at both ends.
             let taxi = game.traffic.taxi
@@ -600,6 +637,7 @@ final class CrashWire {
     /// `.startReplay` (L9249-9256).
     func startReplay() {
         store = game.liveVehicles()
+        reels?.bare()
         let ok = replay.start()
         if let flow = game.flow { game.perform(flow.replayStarted(ok)) }
     }
@@ -655,6 +693,12 @@ final class CrashWire {
     func bustEnding(_ spot: XZ) {
         endSpot = spot
         endZoom = RunFlow.WRECK_ZOOM
+    }
+
+    /// A missed shift's own shot (Game/NearMiss.swift).
+    func look(at spot: XZ, zoom: Double) {
+        endSpot = spot
+        endZoom = zoom
     }
 
     /// The run ended (the flow's `.end`): a timeout looks at the corner the fare was lost on, the
@@ -733,7 +777,7 @@ final class CrashWire {
     // MARK: - The tape's pools
 
     private func tapeTracks() -> [TapeTrack] {
-        for name in store.keys.sorted() where name != "boat-wake" && tracks[name] == nil {
+        for name in store.keys.sorted() where (name != "boat-wake" || reels != nil) && tracks[name] == nil {
             tracks[name] = TapeSetTrack(get: { [unowned self] in self.store[name] ?? InstanceSet() },
                                         put: { [unowned self] in self.store[name] = $0 })
             trackOrder.append(name)
@@ -756,6 +800,7 @@ final class CrashWire {
         var out = store
         out["windscreen-glass"] = windshield.mesh.set()
         out["struck-glass"] = struckGlass.mesh.set()
+        game.paparazzi?.drawWrecks(into: &out)
         return out
     }
 
@@ -792,10 +837,11 @@ final class CrashWire {
         print("[crash] -crash: the taxi put \(Int(FORCE_GAP)) in front of car \(victim.instanceIndex)\(guestKind(victim).map { " (the \($0))" } ?? ""), facing it")
     }
 
-    /// Which owner dressed a guest, for `-crashguest`: race, garbage, fire, plow or robo.
+    /// Which owner dressed a guest, for `-crashguest`: race, garbage, fire, plow, robo or paparazzi.
     private func guestKind(_ car: Car) -> String? {
         guard car.guest, let root = car.skinRoot else { return nil }
         if car.robo { return "robo" }
+        if car.paparazzi { return "paparazzi" }
         let id = ObjectIdentifier(root)
         if let r = game.story?.race, ObjectIdentifier(r.tapeRoot) == id { return "race" }
         if let g = game.garbage, ObjectIdentifier(g.tapeRoot) == id { return "garbage" }
@@ -811,6 +857,7 @@ final class CrashWire {
         kitTaxi = taxi
         // The scorch tints every draw under the group (wreckage.js writes each material's colour).
         kitTaxiDraws = kit.descendants(of: taxi).filter { $0.draw != nil && !$0.name.hasPrefix("ghost") }
+        kitTaxiPaint = kitTaxiDraws.filter { CrashWire.FLASHED.contains($0.name) }
         var missing: [String] = []
         func part(_ n: CrNode, _ whole: Bool) {
             if let k = kit.node(n.name, under: taxi) { kitParts.append((n, k, whole)) } else { missing.append(n.name) }
@@ -828,6 +875,14 @@ final class CrashWire {
                 if let k = kit.node(n.name, under: root) { kitEjection.append((n, k)) } else { missing.append(n.name) }
             }
             kitPerson = kit.node("person", under: root)
+            if !PEOPLE_CLASSIC, let node = kitPerson {
+                let figure = Person(look: standardLook(body: "#4F7BC0", legs: "#3C3A45", hair: "#4A3A2E", hat: "#33333C", hatKind: "cap"))
+                let rig = T3Rig(kit: kit)
+                missing += rig.bind(figure.group, to: node)
+                ejection.onTumble = { t, limp in figure.tumble(t, limp) }
+                driver = figure
+                driverRig = rig
+            }
             for name in ["legL", "legR", "armL", "armR", "shinL", "shinR", "foreL", "foreR"] {
                 kitLimbs[name] = kit.node(name, under: root)
             }
@@ -852,6 +907,7 @@ final class CrashWire {
             g.shade = ShaderFX.EFFECT
             g.params[0] = SIMD4(ShaderFX.Kind.glow.rawValue, 0, 0, 0)
         }
+        riggedNodes = Set(kitParts.filter(\.2).map(\.1.index))
         if !missing.isEmpty { print("[native] crash: the kit lacks \(missing.prefix(6)) (\(missing.count)): re-bake it") }
     }
 
@@ -868,6 +924,8 @@ final class CrashWire {
             // The scorch's other half, `lerp(base * keep, wreckChar, mix)`: the node's `toward`.
             let toward = SIMD4(v(CrashPalette.wreckChar), Float(scorchMix(taxiGroup)))
             for n in kitTaxiDraws { n.tint = tint; n.toward = toward }
+            let flash = v(CrashPalette.taxiHitFlash) * Float(taxiRig.flash)
+            for n in kitTaxiPaint { n.lift = flash }
         }
         for (n, k, whole) in kitParts {
             k.visible = n.visible
@@ -898,6 +956,10 @@ final class CrashWire {
         // The figure's own group stays where `createPerson` and `tumble` both leave it (identity at
         // scale 1: `wave(0)`'s sway is sin(0)), and every joint is written whether or not it is in
         // the air, from createPerson's default pose until the first throw (Ejection.Limbs).
+        if let driverRig {
+            driverRig.write()
+            return
+        }
         if let p = kitPerson {
             p.position = .zero
             p.quaternion = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)

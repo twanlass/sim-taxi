@@ -52,6 +52,13 @@ protocol GameUIActions: AnyObject {
 
     // Flow
 
+    /// The off-duty Shop button: `onShop` (shiftdone.js), straight into the garage.
+    func shop()
+    /// A controller's pick in a run (Platform/Gamepad.swift): the taps the phone's player lands on the city
+    /// or on a line. And the racer's "Yep" and "Nope", while `padAsking` is up and the world stands still.
+    func padTap()
+    func padAsking() -> Bool
+    func padAnswer(_ yes: Bool)
     /// The day card closed itself or was tapped (daycard.js `done`).
     func dayCardClosed()
     /// A tap anywhere during the opening vignette: `skipVignette` (L11165).
@@ -62,6 +69,8 @@ protocol GameUIActions: AnyObject {
     func speechReply(_ channel: HUDModel.SpeechChannel, _ index: Int)
     /// The iris was tapped: iris.js `onSkip`.
     func skipIris()
+    /// A finger landed anywhere, a control included. Listened for, never taken.
+    func touchDown()
 
     // Run end (runend.js; main.js L6486–6562)
 
@@ -72,6 +81,9 @@ protocol GameUIActions: AnyObject {
     /// The board is done: `finale` → `showUnlockedMoves(playAgain)`. Answer true if a New Move card
     /// is coming (the game then sets `screen = .newMove`); false and the UI shows the retry prompt.
     func runEndFinale() -> Bool
+    /// The highlight reel in the card was tapped (reelframe.js `onOpen`), and the tap that puts it back.
+    func openReel()
+    func closeReel()
     /// The New Move card was tapped shut (newmove.js `onClose`).
     func newMoveClosed()
     /// "Play again" / "Play Saturday": `playAgain()` (L8717).
@@ -96,14 +108,21 @@ extension GameUIActions {
     func showScores() {}
     func settingsChanged(_ values: GameSettingsValues) {}
     func soundChanged(_ on: Bool) {}
+    func shop() {}
+    func padTap() {}
+    func padAsking() -> Bool { false }
+    func padAnswer(_ yes: Bool) {}
     func dayCardClosed() {}
     func skipOpening() {}
     func speechDismissed(_ channel: HUDModel.SpeechChannel) {}
     func speechReply(_ channel: HUDModel.SpeechChannel, _ index: Int) {}
     func skipIris() {}
+    func touchDown() {}
     func runEndStatsShown() {}
     func initialsEntered(_ name: String) {}
     func runEndFinale() -> Bool { false }
+    func openReel() {}
+    func closeReel() {}
     func newMoveClosed() {}
     func playAgain() {}
 }

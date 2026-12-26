@@ -126,7 +126,7 @@ export function createTaxiWatch() {
  * seconds until the bumper reaches them, how far they have to go along (nx, nz) to be out of its
  * strip, and their offset from its line. Null if nothing is coming.
  */
-export function assess(px, pz, w) {
+export function assess(px, pz, w, horizon = HORIZON) {
   if (!w.live || w.speed < STILL) return null;
   const rx = px - w.x;
   const rz = pz - w.z;
@@ -152,7 +152,7 @@ export function assess(px, pz, w) {
     const front = a - halfAlong - BODY_R;
     if (a < -halfAlong - BODY_R) continue;             // behind it
     const tc = front <= 0 ? 0 : front / v;
-    if (tc > HORIZON) continue;
+    if (tc > horizon) continue;
     if (best && best.tc <= tc) continue;
     const side = lat >= 0 ? 1 : -1;
     best = { tc, need: reach - Math.abs(lat), nx: -az * side, nz: ax * side, lat, ax, az, reach };
@@ -210,7 +210,8 @@ export function underTaxi(px, pz, w) {
  * calls `apply(root)` instead. `env` is `{ groundY(x, z), free(x, z), home(), reachable() }`, any of
  * which may be left out: `free` says a spot can be run to (not into a ramp, not into the pond),
  * `home` is where to walk back to before handing over (null hands over on the spot), and
- * `reachable` false means the figure is somewhere the taxi cannot get to and need not look.
+ * `reachable` false means the figure is somewhere the taxi cannot get to and need not look, and
+ * `horizon` is how many seconds of warning this one gets in place of `HORIZON`.
  */
 export function createDodger({ person, onBegin = () => {}, onEnd = () => {} }) {
   const d = {
@@ -291,7 +292,7 @@ export function createDodger({ person, onBegin = () => {}, onEnd = () => {} }) {
         startDive(threat, w);
         return true;
       }
-      const threat = assess(x, z, w);
+      const threat = assess(x, z, w, env.horizon);
       if (!threat) return false;
       begin(x, z, yaw);
       react(threat, w, env);
@@ -322,9 +323,9 @@ export function createDodger({ person, onBegin = () => {}, onEnd = () => {} }) {
     d.t += dt;
     // Re-read the taxi wherever the figure can still move: it may have turned toward them.
     if (d.phase === 'run' || d.phase === 'look' || d.phase === 'back' || d.phase === 'down') {
-      const threat = assess(d.x, d.z, w);
+      const threat = assess(d.x, d.z, w, env.horizon);
       if (threat) {
-        const goal = d.phase === 'run' ? assess(d.tx, d.tz, w) : threat;
+        const goal = d.phase === 'run' ? assess(d.tx, d.tz, w, env.horizon) : threat;
         if (d.phase !== 'run' || goal || threat.need / RUN_SPEED > threat.tc * 0.85) {
           if (d.phase === 'down') startDive(threat, w);
           else react(threat, w, env);

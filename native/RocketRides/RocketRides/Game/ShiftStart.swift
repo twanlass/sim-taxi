@@ -1,0 +1,106 @@
+import Foundation
+
+// game/shiftstart.js: the start of a timed shift, the bookend of Game/ShiftDone.swift. The game fades
+// to black and stops, says how many fares the shift needs and how long there is, with the shift bar big
+// underneath; then the bar shrinks up into its place in the HUD as the street comes back. The clock and
+// the rules are here, the drawing is UI/ShiftStartView.swift.
+
+/// The beats, in wall-clock ms: down to black, the title landing, the count, reading it, the flight.
+enum ShiftStartBeats {
+    static let down = 300.0, title = 250.0, count = 450.0, read = 1000.0, fly = 650.0
+    static let blackAt = down
+    static let countAt = blackAt + title
+    static let readAt = countAt + count
+    static let flyAt = readAt + read
+    static let total = flyAt + fly
+}
+
+private func clamp01(_ v: Double) -> Double { max(0, min(1, v)) }
+/// The sim's time scale `ms` in: 1, down to a stop by black, and up again as the bar flies.
+func shiftStartScale(_ ms: Double) -> Double {
+    ms < ShiftStartBeats.flyAt ? clamp01(1 - ms / ShiftStartBeats.down) : clamp01((ms - ShiftStartBeats.flyAt) / ShiftStartBeats.fly)
+}
+/// Fares counted in of `quota`, one at a time through the count, a notch each.
+func shiftStartCount(_ ms: Double, _ quota: Int) -> Int {
+    Int((Double(quota) * clamp01((ms - ShiftStartBeats.countAt) / ShiftStartBeats.count)).rounded(.up))
+}
+/// The words are gone in the flight's first third, so the bar never crosses them.
+func shiftStartWords(_ ms: Double) -> Double { 1 - clamp01((ms - ShiftStartBeats.flyAt) / (ShiftStartBeats.fly * 0.35)) }
+/// How far up the bar has flown: 0 in the middle, 1 in its slot, easing at both ends.
+func shiftStartFlight(_ ms: Double) -> Double {
+    let t = clamp01((ms - ShiftStartBeats.flyAt) / ShiftStartBeats.fly)
+    return t < 0.5 ? 4 * pow(t, 3) : 1 - pow(2 - 2 * t, 3) / 2
+}
+
+final class ShiftStart {
+    /// What the screen shows: `quota` fares in `seconds`, `ms` into the beats.
+    struct Card: Equatable {
+        var shift: Int
+        var quota: Int
+        var seconds: Int
+        var ms = 0.0
+    }
+    /// Never in a still, which would be a still of a black screen.
+    static let stills = ["still", "steps", "pickup", "drive"].contains { UserDefaults.standard.object(forKey: $0) != nil }
+    /// `-shiftstart classic` (`?shiftstart=classic`): the compact "Shift 3" caption over live play.
+    static let on = !stills && UserDefaults.standard.string(forKey: "shiftstart") != "classic"
+    /// `-firstride classic` (`?firstride=classic`): every run opens on an untimed ride.
+    static let firstRideClassic = UserDefaults.standard.string(forKey: "firstride") == "classic"
+    /// A new player's shift 1 starts on a drop-off, and its payout gets this long before the black.
+    static let FIRST_WAIT = 1100.0
+
+    private(set) var card: Card?
+
+    func show(shift: Int, quota: Int, seconds: Int) { card = Card(shift: shift, quota: quota, seconds: seconds) }
+    /// Wall time, handed over by the frame loop, so the beats hold under the pause.
+    func step(_ ms: Double) {
+        guard var c = card else { return }
+        c.ms += ms
+        card = c.ms >= ShiftStartBeats.total ? nil : c
+    }
+    /// A tap once the numbers have landed goes straight to the flight.
+    func skip() {
+        guard let c = card, c.ms >= ShiftStartBeats.readAt, c.ms < ShiftStartBeats.flyAt else { return }
+        card?.ms = ShiftStartBeats.flyAt
+    }
+    /// The sim's time scale under it; 1 when it is not up.
+    func scale() -> Double { card.map { shiftStartScale($0.ms) } ?? 1 }
+    func reset() { card = nil }
+}
+
+/// main.js `beginFirstShift` and `updateShiftStart`.
+extension Game {
+    /// Shift 1 starts the moment the taxi is the player's, and its first rider counts. The untimed ride
+    /// with its "Hey! Taxi!" is for a player who has never finished one.
+    func beginFirstShift() {
+        guard let flow, let fares, flow.wavesOn(), waves.timed, !waves.begun(), flow.runBegun,
+              !ShiftStart.stills, !ShiftStart.firstRideClassic, rideFlag.get() || scoredBefore, !fares.state.gameOver,
+              !flow.fareLoopHeld(openingRunning: openingBusy, wipeCovering: wipeCovering()) else { return }
+        shell?.skipRider()
+        waves.begin()
+        flow.cueShift()
+    }
+
+    /// The flow's `.shiftStart`: the bar has seen a shift begin.
+    func cueShiftStart() {
+        let newcomer = waves.state.wave == waves.start && (fares?.state.delivered ?? 0) > 0
+        shiftStartDue = timers.now + (newcomer ? ShiftStart.FIRST_WAIT : 0)
+    }
+
+    /// Every live step: the screen of a shift that has begun, once the taxi is down on the road.
+    func updateShiftStart() {
+        guard let due = shiftStartDue else { return }
+        let taxi = traffic.taxi
+        if taxi.crashed || fares?.state.gameOver ?? false { shiftStartDue = nil; return }
+        // None of the wait comes out of the shift.
+        waves.rewind()
+        if timers.now < due || taxi.hopFrom != nil || taxi.staged { return }
+        shiftStartDue = nil
+        shiftStart.show(shift: waves.state.wave, quota: waves.quota(), seconds: Int(shiftClockFor(waves.state.wave)))
+    }
+
+    func resetShiftStart() {
+        shiftStart.reset()
+        shiftStartDue = nil
+    }
+}

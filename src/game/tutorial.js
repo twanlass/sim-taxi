@@ -520,6 +520,13 @@ export function createTutorial({
      */
     releaseCamera() { cameraReleased = true; },
     dismiss,
+    /** Not a new player: no "Hey! Taxi!", no held clocks. The Loco Mode beat still comes if it is owed. */
+    skipRider() {
+      if (!GATED_STEPS.has(state.step)) return;
+      // The tutorial's camera has not gone anywhere, so `finish` has no framing to put back.
+      cameraReleased = true;
+      finish();
+    },
     /** Tutorial tips switched off mid-run (the pause screen): take whatever is up down, for good. */
     stop: end,
   };

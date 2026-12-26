@@ -225,7 +225,9 @@ async function dumpInPage({ only, except, keysOnly, wantStill, look, tree }) {
         position: o.position.toArray(), quaternion: o.quaternion.toArray(), scale: o.scale.toArray(),
         visible: o.visible, renderOrder: o.renderOrder ?? 0, draw: null, baked: false,
         // A lamp pod's own shape, which its level scales (geometry/lights.js).
-        shape: o.userData?.shape?.isVector3 ? o.userData.shape.toArray() : undefined });
+        shape: o.userData?.shape?.isVector3 ? o.userData.shape.toArray() : undefined,
+        // The taxi's shell: its vertices before the stock rear wheels (geometry/taxi.js).
+        bodyCount: o.geometry?.userData?.bodyCount ?? undefined });
     }
     if (!o.isMesh || o.isSkinnedMesh || (!tree && !visibleChain(o))) return;
     const mat = Array.isArray(o.material) ? o.material[0] : o.material;
@@ -589,6 +591,11 @@ export function graft(dump, parts, name, { visible = false } = {}) {
       if (g.uv != null) out.uv = copy(g.uv, n * 8);
       if (g.wall != null) out.wall = copy(g.wall, n * 4);
       if (g.mat != null) out.mat = copy(g.mat, n * 16);
+      // An offset left out here still points into the part's own blob, and the app reads whatever is there:
+      // the garage's lift and tool chest came out in stripes for want of `finish`.
+      if (g.finish != null) out.finish = copy(g.finish, n * 4);
+      if (g.alpha != null) out.alpha = copy(g.alpha, n * 4);
+      if (g.pane != null) out.pane = copy(g.pane, n * 16);
       geoMap.set(gi, h.geometries.length);
       h.geometries.push(out);
       return h.geometries.length - 1;

@@ -70,6 +70,8 @@ final class Hoopers {
     private let rng: Rng
     private let watch: TaxiWatch?
     private let count: Int
+    /// Whether the taxi's disco ball reaches a spot (game/disco.js `dancingAt`), set by the game.
+    var dancing: (Double, Double) -> Bool = { _, _ in false }
     /// What the city's entrance wave grows: each holder and each ball, about the court's centre.
     private(set) var entryObjects: [(object: T3Object, x: Double, z: Double, rand: Double)] = []
 
@@ -81,10 +83,14 @@ final class Hoopers {
 
         count = rng.chance(TWO_PLAYERS) ? 2 : 1
         let ends: [Double] = Array([-1, 1].prefix(count))
-        // LOOK: the two players' shirts and hair are baked into the kit's meshes (PALETTE.hooperA /
-        // hooperB), in this order.
+        // PALETTE.hooperA, hooperB, hooperShorts. The classic figures have them baked into the kit's meshes,
+        // in this order.
+        let looks = [
+            standardLook(body: "#E4E0D6", legs: "#33363F", hair: "#2E2520", shorts: true, tone: 1),
+            standardLook(body: "#A84A3E", legs: "#33363F", hair: "#5A4334", shorts: true, tone: 5),
+        ]
         for (i, s) in ends.enumerated() {
-            let person = Person()
+            let person = Person(look: looks[i])
             let holder = T3Object("hooper-\(i)")
             holder.add(person.group)
             group.add(holder)
@@ -369,7 +375,9 @@ final class Hoopers {
         let at = court.toWorld(player.u, player.v)
         player.holder.position = T3Vec(at.x, COURT_TOP_Y, at.z)
         player.holder.rotation.y = player.yaw
-        if player.state == "dribble" {
+        if dancing(at.x, at.z) {
+            player.person.dance(player.t)
+        } else if player.state == "dribble" {
             player.person.dribble(player.bounce, player.moving ? player.cadence : nil)
         } else if player.state == "shoot" {
             player.person.shoot(min(1, player.t / SHOT_TIME))

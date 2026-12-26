@@ -48,7 +48,7 @@ export { LOW as SMOKE_FRACTION, MID as BOOT_FRACTION };
 // The last warning. The billows above come and go in puffs; this is a stream — small, dark, one
 // every PLUME_EVERY whatever the car is doing, standing or driving — so a car that is nearly done
 // is never seen without it. The pool is 200 puffs of a second each; 25 a second is an eighth of it.
-const CRITICAL = HITS_CLASSIC ? 0.2 : 0.34;
+export const CRITICAL = HITS_CLASSIC ? 0.2 : 0.34;
 const PLUME_EVERY = 0.04;         // s
 const PLUME_SIZE = 0.8;
 // Where the smoke comes from: just above the bonnet, which is the top of the body — TAXI_DECK_Y, 1.77
@@ -76,6 +76,24 @@ const smokeDrift = (moving) => 0.15 + 0.85 * moving;
 // And the rattle starts at amber instead of red, so a car with its boot up also *drives* broken.
 const FLASH_TIME = 0.3;           // s, both pulses
 const FLASH_PEAK = 0.55;          // emissive at the top of a pulse
+// **The repair-me pulse** (the default; `?critpulse=classic` for none). From CRITICAL down the body
+// beats red, twice and then a rest, until it is mended. Tyler, 2026-12-26, over a health bar that was
+// mocked up and dropped: the caret or the rider's clock already sits over the car, and a third gauge
+// there was one too many, so the car itself says it. A heartbeat rather than a steady blink so it
+// is told apart from the hit flash (one quick double, on contact) and from the police bars (never
+// off). Each beat is nearly twice the hit flash's, slow enough to read as a glow and not as a hit.
+const PULSE_EVERY = 1.5;          // s from one pair of beats to the next
+const PULSE_BEAT = 0.27;          // s, one beat
+const PULSE_GAP = 0.33;           // s between the starts of the pair
+const PULSE_PEAK = 0.6;           // emissive at the top of a beat
+/** The pulse's level `t` seconds into it: sin² over each of the two beats, 0 through the rest. */
+export function criticalPulse(t) {
+  const at = t % PULSE_EVERY;
+  const beat = at < PULSE_GAP ? at : at - PULSE_GAP;
+  if (beat >= PULSE_BEAT) return 0;
+  const s = Math.sin(Math.PI * (beat / PULSE_BEAT));
+  return PULSE_PEAK * s * s;
+}
 const GRIME_FIRST = 0.4;          // grime after any hit at all... (`?taxidamage=classic`)
 const GRIME_EASE = 4;             // 1/s — it soaks in over a quarter second rather than snapping
 // **The chipped paint** (the default; `?taxidamage=classic` for the grime). Tyler, 2026-10-21: the
@@ -181,6 +199,7 @@ export const looseLamp = (end, side, rng = Math.random) =>
 
 export function createTaxiDamage({
   damage, group, taxi, maxHp, sparks, dust, roadY, rng = Math.random, classic = false, tint = false,
+  pulse = !classic,
 }) {
   const smokeLight = color('damageSmokeLight');
   const smokeDark = color('damageSmokeDark');
@@ -207,6 +226,7 @@ export function createTaxiDamage({
   const hood = { angle: 0, v: 0, roadIn: 0.1, rest: HOOD_REST, open: false };
   let lastV = 0;
   let flashT = Infinity;
+  let pulseT = -1;              // s into the repair-me pulse, −1 while the car does not need it
   let grime = 0;
   let steamIn = 0;
 
@@ -291,6 +311,44 @@ export function createTaxiDamage({
   }
 
   /**
+   * What comes off the bonnet of a car with `f` of its HP left, standing at `at` (its foot): steam from the
+   * first hit down to the red line, then smoke going from white to dark, and the plume under that at the end.
+   * Its own function because the taxi on the garage's lift smokes too (game/garageroom.js), and is the same car.
+   */
+  function smoke(dt, f, at, moving = 0) {
+    const x = at.x + Math.cos(at.yaw) * SMOKE_AHEAD;
+    const z = at.z - Math.sin(at.yaw) * SMOKE_AHEAD;
+    const y = at.y + SMOKE_Y;
+    const drift = smokeDrift(moving);
+    if (f > LOW) {
+      if (classic) return;
+      const worse = Math.min(1, Math.max(0, (1 - f) / (1 - LOW)));
+      steamIn -= dt;
+      if (steamIn <= 0) {
+        steamIn = STEAM_SLOW + (STEAM_FAST - STEAM_SLOW) * worse;
+        dust.add(x, z, at.yaw, STEAM_SIZE + 0.3 * worse, 0.2, smokeLight, y, drift);
+      }
+      return;
+    }
+    // 0 at the top of the red, 1 at empty.
+    const worse = Math.min(1, Math.max(0, 1 - f / LOW));
+    smokeIn -= dt;
+    if (smokeIn <= 0) {
+      smokeIn = SMOKE_SLOW + (SMOKE_FAST - SMOKE_SLOW) * worse;
+      smokeTint.copy(smokeLight).lerp(smokeDark, worse);
+      // Bigger than the old one-size wisp (0.35), which could not be picked out even zoomed in:
+      // a puff has to be a few pixels across at play zoom to register as smoke rather than grit.
+      dust.add(x, z, at.yaw, 0.9 + 0.5 * worse, 0.25, smokeTint, y, drift);
+    }
+    if (f > CRITICAL) return;
+    plumeIn -= dt;
+    if (plumeIn <= 0) {
+      plumeIn = PLUME_EVERY;
+      dust.add(x, z, at.yaw, PLUME_SIZE, 0.08, smokeDark, y, drift);
+    }
+  }
+
+  /**
    * Once a frame, after the sim has written the taxi's transform — the lean and the rattle are
    * added on top of it, and it is rewritten from scratch next frame, so nothing accumulates.
    */
@@ -312,23 +370,22 @@ export function createTaxiDamage({
         flashT += dt;
         const s = Math.sin(Math.PI * 2 * Math.min(1, flashT / FLASH_TIME));
         damage.setFlash?.(flashT < FLASH_TIME ? FLASH_PEAK * s * s : 0);
+        // The hit's own flash has the paint; the pulse opens on its rest once that is done.
+        if (pulseT >= 0) pulseT = PULSE_GAP + PULSE_BEAT;
+      } else if (pulse && hits && fraction() <= CRITICAL) {
+        pulseT = pulseT < 0 ? 0 : pulseT + dt;
+        damage.setFlash?.(criticalPulse(pulseT));
+      } else if (pulseT >= 0) {
+        pulseT = -1;
+        damage.setFlash?.(0);
       }
       if (tint) {
         const want = hits ? GRIME_FIRST + (1 - GRIME_FIRST) * (1 - fraction()) : 0;
         grime += (want - grime) * Math.min(1, dt * GRIME_EASE);
         damage.setGrime?.(grime);
       }
-      // Steam from the first hit down to the red line, where the smoke below takes over.
-      if (t === 1 || t === 2) {
-        const worse = Math.min(1, Math.max(0, (1 - fraction()) / (1 - LOW)));
-        steamIn -= dt;
-        if (steamIn <= 0) {
-          steamIn = STEAM_SLOW + (STEAM_FAST - STEAM_SLOW) * worse;
-          dust.add(taxi.x + Math.cos(taxi.yaw) * SMOKE_AHEAD, taxi.z - Math.sin(taxi.yaw) * SMOKE_AHEAD,
-            taxi.yaw, STEAM_SIZE + 0.3 * worse, 0.2, smokeLight, roadY + SMOKE_Y, smokeDrift(moving));
-        }
-      }
     }
+    if (hits) smoke(dt, fraction(), { x: taxi.x, y: roadY, z: taxi.z, yaw: taxi.yaw }, moving);
     for (const lamp of lamps.values()) {
       stepLamp(lamp, dt, moving, accel, rng);
       damage.setLamp(lamp.end, lamp.side, lamp.angle);
@@ -364,28 +421,6 @@ export function createTaxiDamage({
     }
 
     if (t >= 3) {
-      const f = fraction();
-      // 0 at the top of the red, 1 at empty.
-      const worse = Math.min(1, Math.max(0, 1 - f / LOW));
-      smokeIn -= dt;
-      if (smokeIn <= 0) {
-        smokeIn = SMOKE_SLOW + (SMOKE_FAST - SMOKE_SLOW) * worse;
-        smokeTint.copy(smokeLight).lerp(smokeDark, worse);
-        // Bigger than the old one-size wisp (0.35), which could not be picked out even zoomed in:
-        // a puff has to be a few pixels across at play zoom to register as smoke rather than grit.
-        dust.add(taxi.x + Math.cos(taxi.yaw) * SMOKE_AHEAD, taxi.z - Math.sin(taxi.yaw) * SMOKE_AHEAD,
-          taxi.yaw, 0.9 + 0.5 * worse, 0.25, smokeTint, roadY + SMOKE_Y, smokeDrift(moving));
-      }
-
-      if (f <= CRITICAL) {
-        plumeIn -= dt;
-        if (plumeIn <= 0) {
-          plumeIn = PLUME_EVERY;
-          dust.add(taxi.x + Math.cos(taxi.yaw) * SMOKE_AHEAD, taxi.z - Math.sin(taxi.yaw) * SMOKE_AHEAD,
-            taxi.yaw, PLUME_SIZE, 0.08, smokeDark, roadY + SMOKE_Y, smokeDrift(moving));
-        }
-      }
-
       // Low on the damaged side. Roll + tips the top toward the car's right (see the lean notes
       // in sim/traffic.js), so the list toward `side` is +side.
       group.rotation.x += side * LEAN;
@@ -414,6 +449,10 @@ export function createTaxiDamage({
     corners.set(key, (corners.get(key) ?? 0) + 1);
     hits += 1;
     wear(0);
+    // `update` stops at the crash, so a beat caught halfway up would stay lit on the wreck.
+    flashT = Infinity;
+    pulseT = -1;
+    damage.setFlash?.(0);
   }
 
   function reset() {
@@ -429,13 +468,28 @@ export function createTaxiDamage({
     worst = { end: -1, side: 1 };
     side = 1;
     flashT = Infinity;
+    pulseT = -1;
     grime = 0;
     steamIn = 0;
     damage.reset();
   }
 
+  /** Show the car mended without mending it (the garage, trying a repair on), or as it really is again. */
+  function preview(on) {
+    damage.reset();
+    if (on) return;
+    for (const s of mirrorsOff) damage.setMirror?.(s, false);
+    wear();
+    for (const lamp of lamps.values()) damage.setLamp(lamp.end, lamp.side, lamp.angle);
+    damage.setHood(hood.open ? hood.angle : null);
+    if (tier() >= 2) {
+      damage.setBoot(boot.angle);
+      damage.setBumper(-worst.side, worst.end, 0);
+    }
+  }
+
   return {
-    hit, scuff, update, reset, tier,
+    hit, scuff, update, reset, tier, preview, smoke,
     bootAngle: () => boot.angle,
     hoodAngle: () => (hood.open ? hood.angle : null),
     lampAngle: (end, s) => lamps.get(`${end},${s}`)?.angle ?? null,

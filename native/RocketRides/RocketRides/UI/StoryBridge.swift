@@ -6,7 +6,7 @@ import SwiftUI
 enum StoryBridge {
     /// The story's channels onto the HUD's: the bank rider's "!" is a tag on the robber's root, and
     /// gives way (it comes first) to the robber's own line on it once they are in.
-    private static let channels: [(String, HUDModel.SpeechChannel)] = [("raceTalk", .raceTalk), ("radio", .radio), ("bankMark", .robberTalk), ("robberLine", .robberTalk)]
+    private static let channels: [(String, HUDModel.SpeechChannel)] = [("raceTalk", .raceTalk), ("radio", .radio), ("bankMark", .robberTalk), ("robberLine", .robberTalk), ("eventMark", .eventMark)]
     /// The id each channel last went up with, so a new line restarts the typewriter and a moving
     /// talker only moves the tag.
     private static var shown: [String: (story: Int, hud: Int)] = [:]

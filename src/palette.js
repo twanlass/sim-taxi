@@ -72,9 +72,14 @@ export const PALETTE = {
   // same no-gloss rule as the load bar.
   shiftBarTrack: 'rgba(18, 19, 24, 0.55)',
   shiftBarFill: '#F5C130',
+  // The same track on the start screen's black, where the dark one vanishes (game/shiftstart.js).
+  shiftStartTrack: '#5A5D68',
   shiftBarNotch: '#121318',
   shiftBarTaxi: '#F5C130',
   shiftBarInk: '#121318',
+  // The getaway's heat meter (game/heatmeter.js): seen by a cop, and out of sight and cooling.
+  heatSeen: '#FF5A4A',
+  heatHidden: '#7FD3FF',
   // The stick's debug line off the taxi's nose (game/steerline.js): the raw thumb, and the street it
   // snapped to in the taxi's yellow.
   steerLineStick: '#FFFFFF',
@@ -710,10 +715,49 @@ export const PALETTE = {
   taxiTrim: '#2B2B30',
   // What the garage bolts on (geometry/taxiparts.js). The iron is a step lighter than the tyres, or
   // the bar and the wheels under it are one black lump.
+  partSteel: '#A9ADB6', // the plates the glove and the magnet are bolted down by
   partIron: '#3B3E45',
   partChromeWarm: '#FFD9AE', // what the street taxi's chrome leans toward, against the sky it mirrors
   partBlock: '#8B9097',
   partRed: '#D5281F',
+  // The chrome wheels' power slide, a colour a step (game/slidesparks.js): the kart racers' own order.
+  slideCharge1: '#0A78FF',
+  slideCharge2: '#FF6A00',
+  slideCharge3: '#FF1FA8',
+  magnetZap: '#8FE3FF', // the arc between the rider magnet's tips; the bloom takes its middle to white
+  // The shop's roof parts (geometry/rooftoys.js).
+  gooseBody: '#FFFFFF',
+  gooseWing: '#DDDDE2',
+  gooseBill: '#F28A1E',
+  gooseEye: '#1D1D22',
+  gooseBrow: '#A9A9B6',
+  gooseNail: '#7A3A12', // the hard tip of the bill, the nostrils and the line of the mouth
+  gooseMouth: '#8E2436',
+  gooseTongue: '#F07C86',
+  discoBright: '#FFFFFF',
+  discoSilver: '#C3CBD6',
+  discoDark: '#7F8AA0',
+  discoPink: '#FF5FC4',
+  discoBlue: '#4FC3FF',
+  discoGold: '#FFC94A',
+  discoGreen: '#5CF08B',
+  // What the ball's tiles see of the street (geometry/mirrorball.js): deeper than the real thing, since a
+  // tile next to a white one is what makes it flash.
+  discoGrout: '#14161C',
+  discoHaze: '#F4EFE4',
+  discoRoad: '#59606C',
+  discoWallA: '#C98A5E',
+  discoWallB: '#5E6E8C',
+  discoWallC: '#E3CFA8',
+  sombreroStraw: '#E2B45C',
+  sombreroRed: '#D2382B',
+  sombreroGreen: '#2F9E5B',
+  // The other two hats. Neither may go near the taxi's yellow or the sombrero's straw, or it reads as roof.
+  beanieKnit: '#2C6FC4',
+  beanieWool: '#F6F1E6',
+  beanieRed: '#D8402F',
+  cowboyFelt: '#8B5230',
+  cowboyBand: '#33211A',
   partGold: '#E0A93A',
   partFog: '#FFE9A8',
   partTail: '#B3231C',
@@ -728,6 +772,7 @@ export const PALETTE = {
   // the roof is a sign. The core is a lemon rather than `taxiBody` so it does not merge into the
   // board it sits against.
   signFlameOuter: '#E23A22',
+  airStream: '#F6FBFF',  // the air behind a rider leaving by the ejector seat
   signFlameMid: '#FF8A1C',
   signFlameCore: '#FFE14D',
   // The ghost outline traced where the taxi is hidden behind a building — see
@@ -757,6 +802,20 @@ export const PALETTE = {
   // pale sky or a dark road, and the grawlix inside it. The text is a whisker off pure white, which
   // belongs to the waiting rider and nothing else (see `passenger`) — at this size the difference is
   // invisible and the rule stays intact.
+  // The special riders' glyphs and their discs (geometry/riderglyph.js, game/specialriders.js).
+  // Fixed hues outside everything above for the `vip` reason — a special rider has no clock to
+  // report — and outside each other, because the shape says *what* and the hue has to say
+  // "not an ordinary rider" from across the board: a group's blue, a thrill seeker's hot pink, a
+  // celebrity's gold. The gold sits warmer and deeper than the taxi's yellow so the two never
+  // read as one thing when the star rides the roof.
+  specialGroup: '#3D7BFF',
+  specialThrill: '#FF3D9A',
+  specialCeleb: '#FFB020',
+  // The celebrity's photographers (game/paparazzi.js): black cars, the darkest paint on the road
+  // but lifted off pure black so the body still shades and the gloss has something to sit on.
+  paparazziBody: '#1C1E23',
+  // Their camera flashes: the glint's star in a cold white, a flashgun rather than the sun.
+  paparazziFlash: '#F2F6FF',
   curseText: '#F6F2FA',
   curseRim: '#241C2E',
 
@@ -1725,6 +1784,19 @@ export const PALETTE = {
   santaFur: '#F4F1EA',
   santaBelt: '#1C1A1A',
   santaSack: '#8A5A2E',
+  // Santa's sleigh and the presents it drops off duty (geometry/sleigh.js, game/santarun.js). The
+  // sleigh is Santa's own red with a gold trim that reads against it at play zoom; the presents are
+  // four saturated wraps a step off the urgency colours, so a present in the road is never a fare.
+  sleighTrim: '#E2B33C',
+  sleighRunner: '#2A2622',
+  sleighSeat: '#5A1E22',
+  reindeer: '#8A5C34',
+  reindeerBelly: '#D2B08A',
+  antler: '#E4D5B5',
+  rudolphNose: '#FF2A2A',
+  harness: '#6E1E1E',
+  presentWraps: ['#D8323C', '#2F8F5B', '#3C6BD8', '#9B4FD0'],
+  presentRibbon: '#F6D45E',
   // Santa's route band (game/routeline.js, `setCandy`): a candy cane laid down the lane (Tyler,
   // 2026-12-24). The hat's red rather than the coat's, which sinks to a brown over dark asphalt; the
   // white a touch warm so it reads as sugar, not as
@@ -1879,3 +1951,82 @@ export function jitterColor(base, rng, { h = 0.01, s = 0.05, l = 0.06 } = {}) {
 }
 
 export const BUILDING_COLORS = ['concrete', 'pale', 'tan', 'brick', 'glass', 'slate'];
+
+/**
+ * Inside the garage (geometry/garageroom.js): the room the shop is sold in. The company's yellow and
+ * the chequer come from the depot's own keys above, so the inside belongs to the outside; what is here
+ * is only what the street never sees. Grey-blue shadows and one warm floor light, so the yellow taxi on
+ * the lift is the brightest thing in the frame.
+ */
+export const GARAGE_ROOM = Object.freeze({
+  floor: '#7E838A', joint: '#5A5E65', oil: '#3A3B40', oilWet: '#26272B', tread: '#5C6067',
+  wall: '#4C5462', wallSide: '#434B59', skirting: '#2F343C',
+  hazard: '#F5C130', hazardDark: '#26292F',
+  doorSlat: '#B4B9C0', doorBack: '#25282E', drum: '#3E434B', street: '#FFF1D8', sunSpill: '#FFB868',
+  neon: '#38C6FF', neonCore: '#D6F4FF', neonFill: '#0E4F73', neonOff: '#5D6A75',
+  red: '#D8301F', redDark: '#93241C', steel: '#B7BDC6', iron: '#33373D', rubber: '#1D1F23', chrome: '#DDE3EA',
+  blue: '#2F6FD0', blueDark: '#2559A8', zinc: '#A7B0B8',
+  wood: '#8A6B48', woodDark: '#3E2E20', frame: '#6B4A2C', cork: '#C08A52', handle: '#C98B46',
+  paper: '#F7F3E8', paperYellow: '#FFE063', paperGreen: '#CFE6D2', ink: '#1B1C20', inkRed: '#D8352A', sky: '#9FD0FF',
+  plateOrange: '#E8792B', plateTeal: '#1F7F78', plateCream: '#FBF3DC', wrap: '#B98A55', cup: '#D9DFE6',
+  can: '#2D7FD6',
+  // The lamp over the lift, and the mist the chameleon paint goes on in.
+  lamp: '#FFE9C4', fill: '#8FA8E0', bounce: '#4A4858', mist: ['#7D5CFF', '#38C6FF', '#5BE3A1', '#FF6FC2'],
+  // The repair's dust: a lump's lit side and its shaded one, tinted from the cloud's top to its foot, and what the taxi smears into inside it.
+  stormLit: '#FFF6E6', stormShade: '#7F7276', stormTop: '#E2CDAE', stormFoot: '#9A8D92', stormLine: '#FFF3DC',
+  whirlTyre: '#17181C', whirlGrey: '#5B6068', whirlTrim: '#D5DAE0', whirlGlass: '#1B2531', whirlSign: '#F6E3B0', whirlCham: '#8A3DF0',
+  driver: '#E23B2E', cone: '#FF7A1A', conePale: '#F4F1E8', brass: '#C9A23A',
+});
+
+/**
+ * The people (geometry/people.js): riders, neighbors, players, and the few with something else for a
+ * head. `cast` is each named person's own colors; the lists under it are what a dealt stranger draws
+ * from. Skins run the whole range on purpose, and clothes stay off the taxi's yellow and the riders'
+ * gold (see `passenger`), so nobody standing about reads as a marker.
+ */
+export const PEOPLE = Object.freeze({
+  skin: ['#F5CDB0', '#EEC39E', '#E2A982', '#D9A47C', '#B9825A', '#A8714A', '#84543A', '#6B4430', '#523324'],
+  /** From this index on, only the two darkest hair colors are dealt. */
+  deepSkinFrom: 5,
+  hair: ['#1C1614', '#241713', '#4A2C1C', '#8A4A22', '#D1622B', '#D9B26A', '#D5D2CD'],
+  top: ['#1F9C8F', '#C23B30', '#F2EFE6', '#A24A78', '#EA6A2C', '#2B3A63', '#6F9B7C', '#E98A9C', '#3F6FB0', '#24232B', '#8A6BB0'],
+  legs: ['#2F3140', '#39465C', '#5A4A6E', '#4A5A8A', '#C7A16B', '#59534E', '#3F6FB0'],
+  suit: ['#2B3A63', '#4A4D57', '#6A4A3A', '#2D6F73'],
+  shoe: ['#F3EFE6', '#5B3A22', '#221D1C', '#C0392B', '#3F6FB0'],
+  hijab: ['#3A6EA5', '#A24A78', '#2F7A63', '#C98A3A', '#3B3A4A'],
+  turban: ['#E07B2A', '#B83A4A', '#2F7A8C', '#6B5BA8'],
+  mohawk: ['#E0468A', '#3FB6A8', '#8A6BB0', '#EA6A2C'],
+  ink: '#120E0C', soleDark: '#17120F', solePale: '#CFC7B8', lip: '#8D4A3A', trim: '#F2EFE6',
+  packFlap: '#B5362B', turbanPin: '#C9661D', earring: '#F0B428', bead: '#B98A3E',
+  hat: '#F5B81F', hatRidge: '#FFD257', band: '#F7F4E6', chefHat: '#FBF8F1', button: '#F2E6D8',
+  cast: {
+    tall: { skin: '#6B4430', hair: '#1C1614', top: '#1F9C8F', legs: '#2F3140', shoe: '#F3EFE6' },
+    big: { skin: '#EFC09C', hair: '#8A4A22', beard: '#8A4A22', top: '#C23B30', check: '#7D211C', legs: '#39465C', shoe: '#5B3A22' },
+    round: { skin: '#A8714A', hair: '#1D1917', tash: '#1D1917', top: '#F2EFE6', tie: '#D9482F', legs: '#5A4A6E', shoe: '#221D1C' },
+    long: { skin: '#B67A52', hair: '#241713', top: '#D4562F', dress: '#D4562F', legs: '#B67A52', shoe: '#2B3A63' },
+    hijab: { skin: '#D9A47C', hair: '#3A6EA5', top: '#E9E2D3', dress: '#E9E2D3', legs: '#E9E2D3', shoe: '#7A4A34' },
+    gran: { skin: '#EEC39E', hair: '#D5D2CD', glasses: '#8A2F3C', top: '#A24A78', dress: '#5D6470', legs: '#EEC39E', shoe: '#4A3030' },
+    afro: { skin: '#84543A', hair: '#231815', top: '#EA6A2C', legs: '#3F6FB0', shoe: '#F7F3EA' },
+    turban: { skin: '#B9825A', hair: '#E07B2A', beard: '#2A211D', top: '#2B3A63', shirt: '#F2EFE6', tie: '#E07B2A', legs: '#2B3A63', shoe: '#2A1C16' },
+    kid: { skin: '#F5CDB0', hair: '#D1622B', top: '#F7F3EA', check: '#3F8F5B', pack: '#E0483A', legs: '#4A5A8A', shoe: '#3F6FB0' },
+    suit: { skin: '#E2A982', hair: '#2A1B18', top: '#3D4F7C', lapel: '#2F3D63', shirt: '#F2EFE6', legs: '#3D4F7C', shoe: '#1F1B1C' },
+    locs: { skin: '#5D3A29', hair: '#1F1613', top: '#E8523F', stripe: '#F6E3BD', legs: '#C7A16B', shoe: '#F3EFE6' },
+    hood: { skin: '#F0C4A0', hair: '#3A2A22', top: '#6F9B7C', legs: '#2F3140', shoe: '#E8523F' },
+    builder: { skin: '#A9704B', hair: '#241A16', top: '#4B5A6B', vest: '#F07A26', legs: '#5A4A3A', shoe: '#C08A44' },
+    mohawk: { skin: '#F2CBB0', hair: '#E0468A', top: '#24232B', stripe: '#E0468A', legs: '#4C5E8C', shoe: '#24232B' },
+    grandpa: { skin: '#D8A27C', hair: '#DEDAD3', tash: '#DEDAD3', cap: '#7A6A4C', top: '#9A7B4F', shirt: '#F2EFE6', legs: '#59534E', shoe: '#3A2A22' },
+    expecting: { skin: '#F1C9A5', hair: '#17141A', top: '#E98A9C', legs: '#46506B', shoe: '#F3EFE6' },
+    chef: { skin: '#7A4C34', hair: '#1B1512', top: '#FBF8F1', apron: '#D9482F', legs: '#6D7683', shoe: '#24232B' },
+    tv: { skin: '#F2EFE6', top: '#2D6F73', legs: '#2D6F73', shirt: '#F2EFE6', tie: '#EA6A2C', shoe: '#2A1A14' },
+    cactus: { skin: '#4F9A57', top: '#C9A04A', legs: '#C9A04A', shirt: '#F2EFE6', tie: '#3D7D4C', shoe: '#7A4326' },
+    toaster: { skin: '#E7B48E', top: '#F2EFE6', check: '#E48A9A', legs: '#4A5A8A', shoe: '#E0483A' },
+    light: { skin: '#A8714A', top: '#4B5A6B', vest: '#9CC23A', legs: '#2F3140', shoe: '#5B3A22' },
+    robber: { skin: '#E2A982', hair: '#1D1917', top: '#2B2E38', mask: '#1A1A1E', cap: '#23232A', eye: '#F4F1EA', legs: '#23242C', shoe: '#17181C', sack: '#DDD6C0' },
+  },
+  heads: {
+    tvCase: '#D9652B', tvFrame: '#3A2418', tvKnob: '#F6E6C8', tvScreen: '#C5EAD6', tvAerial: '#B9B3A8',
+    pot: '#C8643A', potRim: '#D9754A', cactus: '#4F9A57', cactusRib: '#3C7F49', spine: '#FFF6D8', petal: '#F0569A', pollen: '#FFD23E',
+    toaster: '#8FC7C4', toasterTrim: '#3B4A52', slot: '#1F1A18', crust: '#B9752F', bread: '#F0CF95',
+    light: '#E8A81F', lightFace: '#23262B', red: '#FF4A36', redOff: '#57211C', amberOff: '#57461A', green: '#4FE08A', greenOff: '#1D4A30',
+  },
+});

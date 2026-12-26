@@ -1,3 +1,4 @@
+import CryptoKit
 import Metal
 #if canImport(MetalFX) && !os(tvOS)  // tvOS has MetalFX only from 27.1 (the TV target is 17); the TV draws 1080p native (TV_SCALE)
 import MetalFX
@@ -263,6 +264,12 @@ final class Renderer {
     let kit: Kit?
     /// The game's camera (Game/Camera.swift). Nil draws from the file's own (a station's).
     var camera: (view: simd_float4x4, halfHeight: Float, near: Float, far: Float)?
+    /// The garage's room, while the frame is of it (Game/GarageRoom.swift): its own light in place of the day's.
+    var garage: GarageShot?
+    /// Its blur, for as long as the visit lasts.
+    private var focus: GarageFocus?
+    /// Kept once made. On the 2017 Apple TV made with the rest, so the shipped archive holds them.
+    private lazy var focusPipes = GarageFocus.pipes(lib: lib, format: Renderer.colorFormat) { [unowned self] in try built($0) }
     /// Clocks the game advances (main.js `tickRiverWater`, `tickEdgeFog`, the CRT's flicker). Nil
     /// leaves the file's frozen value.
     var waterTime: Float?
@@ -623,7 +630,7 @@ final class Renderer {
             }
             let extra: [MTLPixelFormat] = settings.ao ? (glow ? [Renderer.shareFormat, .rgba8Unorm] : [Renderer.shareFormat]) : []
             layers = try WeatherLayers(device: device, lib: lib, colorFormat: Renderer.colorFormat, depthFormat: Renderer.depthFormat, extra: extra,
-                                       samples: settings.msaa)
+                                       samples: settings.msaa, build: built)
         }
         // three's order: opaque, then transparent; within each by renderOrder, and the transparent
         // back to front by the object's own position (WebGLRenderList / RenderList `reversePainterSortStable`).
@@ -710,6 +717,7 @@ final class Renderer {
         for it in kitItems.values where it.d.name == "route-line" && it.d.blending == 2 {
             _ = try pipe(mask: it.mask, gloss: it.gloss, feats: it.feats, blend: true, additive: false, colorWrite: it.d.colorWrite != false)
         }
+        if lite { _ = focusPipes }
         closeArchive()
         if lite && cull { for it in every { tile(it) } }
         let sd = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float, width: mapSize, height: mapSize, mipmapped: false)
@@ -880,10 +888,41 @@ final class Renderer {
         let d = UserDefaults.standard
         if d.bool(forKey: "harvest") { harvest = try? device.makeBinaryArchive(descriptor: MTLBinaryArchiveDescriptor()) }
         guard d.object(forKey: "archive") == nil || d.bool(forKey: "archive"),
-              let url = Bundle.main.url(forResource: Renderer.ARCHIVE, withExtension: "binarchive") else { return }
-        let desc = MTLBinaryArchiveDescriptor()
-        desc.url = url
-        do { archive = try device.makeBinaryArchive(descriptor: desc) } catch { print("[native] pipeline archive: \(error)") }
+              let packed = Bundle.main.url(forResource: Renderer.ARCHIVE, withExtension: "pipelines") else { return }
+        do {
+            let desc = MTLBinaryArchiveDescriptor()
+            desc.url = try Renderer.unpackArchive(packed)
+            archive = try device.makeBinaryArchive(descriptor: desc)
+        } catch { print("[native] pipeline archive: \(error)") }
+    }
+
+    /// The archive as a file Metal can open, unpacked into Library/Caches on the first launch and found
+    /// there on the next. **It cannot ship as it is:** Metal writes a Mach-O, and the export's codesign
+    /// takes any Mach-O in the bundle for code and refuses this one ("operation inapplicable or not
+    /// supported for this type of code", Xcode Cloud build 537). So the app carries git's own packed
+    /// copy (tools/a10x.sh): an .xz of a tar holding the one file. The name is the packed copy's hash,
+    /// so an update unpacks its own and drops the last one; the system may also empty Caches, which
+    /// only means unpacking again.
+    private static func unpackArchive(_ packed: URL) throws -> URL {
+        let fm = FileManager.default
+        let caches = fm.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        let xz = try Data(contentsOf: packed)
+        let hash = SHA256.hash(data: xz).prefix(8).map { String(format: "%02x", $0) }.joined()
+        let prefix = "\(ARCHIVE)-"
+        let url = caches.appendingPathComponent("\(prefix)\(hash).binarchive")
+        if fm.fileExists(atPath: url.path) { return url }
+        let t0 = CACurrentMediaTime()
+        let tar = try (xz as NSData).decompressed(using: .lzma) as Data
+        // One ustar header: the size is octal text at 124, the file starts at 512.
+        let digits = tar.count > 512 ? String(decoding: tar[124..<136], as: UTF8.self).trimmingCharacters(in: CharacterSet(charactersIn: " \0")) : ""
+        guard let size = Int(digits, radix: 8), size > 0, tar.count >= 512 + size else { throw CocoaError(.fileReadCorruptFile) }
+        try fm.createDirectory(at: caches, withIntermediateDirectories: true)
+        for old in (try? fm.contentsOfDirectory(at: caches, includingPropertiesForKeys: nil)) ?? [] where old.lastPathComponent.hasPrefix(prefix) {
+            try? fm.removeItem(at: old)
+        }
+        try tar.subdata(in: 512..<(512 + size)).write(to: url, options: .atomic)
+        print(String(format: "[native] pipeline archive unpacked in %.2f s", CACurrentMediaTime() - t0))
+        return url
     }
 
     private func built(_ p: MTLRenderPipelineDescriptor) throws -> MTLRenderPipelineState {
@@ -1031,6 +1070,7 @@ final class Renderer {
             f.fogWarm = v4(e.consts["FOG_REGION_WARM"]?.v)
         }
         if let l = weather?.look { applyLook(l, to: &f) }
+        if let garage { light(garage, sun, to: &f) }
         let live = pointLights.filter { simd_reduce_max($0.color) > 0 }.prefix(PointLight.MAX)
         f.lights.x = Float(live.count)
         withUnsafeMutableBytes(of: &f.lightPos) { pos in
@@ -1296,6 +1336,35 @@ final class Renderer {
         let p = it.blob.contents().advanced(by: it.g.position).bindMemory(to: Float.self, capacity: n)
         return Array(UnsafeBufferPointer(start: p, count: n))
     }
+    /// The same for a baked mesh's vertex colours (the taxi's chameleon paint, Game/TaxiParts.swift).
+    func patchColors(_ name: String, _ colors: [Float], version: Int) {
+        let key = "color:" + name
+        if patched[key] == version { return }
+        patched[key] = version
+        for it in draws + Array(kitItems.values) where it.d.name == name {
+            let n = min(colors.count, it.g.vertices * 3)
+            colors.withUnsafeBytes { it.blob.contents().advanced(by: it.g.color).copyMemory(from: $0.baseAddress!, byteCount: n * 4) }
+        }
+    }
+    /// The same for its normals, with a rewritten shape (the boxing glove's coil, Game/PartsMesh.swift).
+    func patchNormals(_ name: String, _ normals: [Float], version: Int) {
+        let key = "normal:" + name
+        if patched[key] == version { return }
+        patched[key] = version
+        for it in draws + Array(kitItems.values) where it.d.name == name {
+            let n = min(normals.count, it.g.vertices * 3)
+            normals.withUnsafeBytes { it.blob.contents().advanced(by: it.g.normal).copyMemory(from: $0.baseAddress!, byteCount: n * 4) }
+        }
+    }
+    /// A baked draw's positions, normals and colours as they stand (the first draw of that name), or nil.
+    func bakedMesh(_ name: String) -> BakedMesh? {
+        guard let it = (draws + Array(kitItems.values)).first(where: { $0.d.name == name }) else { return nil }
+        let n = it.g.vertices * 3
+        func read(_ at: Int) -> [Float] {
+            Array(UnsafeBufferPointer(start: it.blob.contents().advanced(by: at).bindMemory(to: Float.self, capacity: n), count: n))
+        }
+        return BakedMesh(positions: read(it.g.position), normals: read(it.g.normal), colors: read(it.g.color))
+    }
     private struct GeoSlot { var buffer: MTLBuffer; var vertices = 0; var indices = 0; var nrm = 0, col = 0, alpha = 0, index = 0; var hasAlpha = false }
     private var geoBuffers: [String: [GeoSlot?]] = [:]
     private var geoNow: [String: GeoSlot] = [:]
@@ -1363,7 +1432,9 @@ final class Renderer {
         frameSlot = (frameSlot + 1) % 3
         for (name, rings) in dynBuffers {
             guard var set = instances[name] else { dynCounts[name] = nil; continue }
-            if lite && cull { Renderer.dropEmpty(&set) }
+            // Past its buffer (the photographers' cars, in slots beyond the traffic's own) a pool has to be
+            // packed whatever the cull says, or the live cars at its end are the ones cut off.
+            if lite && cull || set.count > (dynCapacity[name] ?? 0) { Renderer.dropEmpty(&set) }
             let n = min(set.count, dynCapacity[name] ?? 0, set.matrices.count / 16)
             dynCounts[name] = n
             if n == 0 { continue }
@@ -1585,6 +1656,10 @@ final class Renderer {
                 passDone("bloom")
             }
 
+            // In the garage what stands well behind or in front of the taxi is out of focus.
+            if garage == nil { focus = nil } else if focus == nil { focus = focusPipes.map { GarageFocus(device: device, pipes: $0) } }
+            let shown = garage.flatMap { focus?.encode(cb, frame: frameTex, depth: depthTex, shot: $0) } ?? frameTex
+
             // While the glass is wet the frame ends in a target of the lens's own (main.js L809-817).
             let lens = inputs?.look.lensOn == true && wu != nil ? layers : nil
             let finished = lens?.ensureLensSource(w: target.width, h: target.height, color: Renderer.colorFormat) ?? target
@@ -1597,7 +1672,7 @@ final class Renderer {
             ce.setRenderPipelineState(compositePipe)
             a.sharpen = sharpen
             ce.setFragmentBytes(&a, length: MemoryLayout<AOU>.stride, index: 0)
-            ce.setFragmentTexture(frameTex, index: 0)
+            ce.setFragmentTexture(shown, index: 0)
             ce.setFragmentTexture(shareTex, index: 1)
             ce.setFragmentTexture(aoTex, index: 2)
             ce.setFragmentTexture(glow ? glowChain.first : aoTex, index: 3)
@@ -2021,6 +2096,30 @@ final class Renderer {
         }
         if out.isEmpty { out = [SIMD4<Float>()] }
         return device.makeBuffer(bytes: out, length: out.count * 16, options: .storageModeShared)!
+    }
+
+    /// The garage's lamp and its shadows, no haze and no fog. The shadow map is drawn round the lift alone, at
+    /// the city's own depth, which the bias is a share of (geometry/garageroom.js under game/splitshadow.js).
+    private func light(_ g: GarageShot, _ sun: SceneFile.Sun, to f: inout FrameU) {
+        f.sunDir = SIMD4(g.sun, 0)
+        f.sunColor = SIMD4(g.sunColor, 0)
+        f.hemiSky = SIMD4(g.sky, f.hemiSky.w)
+        f.hemiGround = SIMD4(g.ground, f.hemiGround.w)
+        f.haze.w = 1e6
+        f.haze2.x = 2e6
+        f.edgeFlags = .zero
+        let p = sun.shadowProjection                  // OpenGL's: z runs -1...1
+        let near = (p[14] + 1) / p[10], far = (p[14] - 1) / p[10]
+        let z = simd_normalize(g.sun), x = simd_normalize(simd_cross(SIMD3(0, 1, 0), z)), y = simd_cross(z, x)
+        let eye = g.middle + z * (near + far) / 2
+        let view = simd_float4x4(columns: (SIMD4(x.x, y.x, z.x, 0), SIMD4(x.y, y.y, z.y, 0), SIMD4(x.z, y.z, z.z, 0),
+                                           SIMD4(-simd_dot(x, eye), -simd_dot(y, eye), -simd_dot(z, eye), 1)))
+        var ortho = matrix_identity_float4x4
+        ortho.columns.0.x = 1 / g.reach
+        ortho.columns.1.y = 1 / g.reach
+        ortho.columns.2.z = 1 / (near - far)
+        ortho.columns.3.z = near / (near - far)       // Metal's: 0...1
+        f.shadowVP = ortho * view
     }
 
     /// The frame's look from the weather (LookState's table says which header field each replaces):

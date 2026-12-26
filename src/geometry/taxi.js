@@ -17,6 +17,17 @@ import { mirrorParts, MIRRORS } from './mirrors.js';
 import { chipPaint } from './taxiscratches.js';
 import { trimParts, bullBarGeometry, motorGeometry, dressWheelGeometry, createChameleon } from './taxiparts.js';
 import { SIDE_PIPE, STREET_DOOR_X, streetParts, STREET_LAMPS } from './streettaxi.js';
+import {
+  GOOSE, ROOF_BACK, ROOF_FRONT, DISCO, DISCO_R, BY_SEAT, gooseBodyGeometry, gooseNeckGeometry, gooseHeadGeometry,
+  gooseJawGeometry, discoPostGeometry, discoBallGeometry, HATS,
+} from './rooftoys.js';
+import { mirrorBallMaterial } from './mirrorball.js';
+import { SEAT, SEAT_COIL, seatBaseGeometry, seatGeometry, seatSpringGeometry, seatSqueeze } from './ejectorseat.js';
+import { magnetGeometry, magnetMountGeometry, MAGNET_FOOT } from './magnet.js';
+import { flexTo } from './flex.js';
+import {
+  GLOVE, LEAVE, coilSqueeze, gloveSpringGeometry, gloveFistGeometry, glovePlateGeometry,
+} from './boxingglove.js';
 import { bumperGeometry, bumperLength, BUMPER_D, BUMPER_H } from './bumpers.js';
 import {
   BOOT_HINGE_X, HOOD_HINGE_X, HOOD_LEN, BODY_TOP, BOOT_LEN, LAMP_WIRE, LAMP_SIZE, lampSocket, lampHang,
@@ -55,6 +66,11 @@ const BODY = typeof location !== 'undefined'
 // body's top (1.15) up to here, and the roof from here to the cabin's top (1.75).
 const ROOF_BASE = 1.62;
 const ROOF_Y = BODY ? BODY.roofY + 0.012 : 1.75 + CHASSIS_LIFT;
+export const TAXI_ROOF_Y = ROOF_Y;
+// Which of the street body's three builds each bolt-on is drawn as. A part is one buy now, not three
+// levels, so it gets the most dressed one: the bar with its hoop, side steps and lamps, the motor with
+// its headers. The wheels stop at the second, whose metal is chrome; the third's is gold.
+const LOOK = { bar: 3, motor: 3, wheel: 2 };
 
 // The windscreen leans back: every unit of height up the cabin's front face sets it this far
 // toward the tail (0.75 ≈ 37° off vertical). A sheer front read as a delivery van; a raked one reads
@@ -66,6 +82,9 @@ export const SCREEN_FOOT = 1.15 + CHASSIS_LIFT;
 // cab is longer and the screen's foot lands just behind the front axle (x = 1.02) rather than well
 // back of it; the tail stays put.
 const CABIN_GROW = 0.25;
+/** Where the roof sign stands along the car: on its own, and with the Santa hat behind it. */
+const SIGN_HOME = BODY ? -0.12 : -0.2 + CABIN_GROW / 2;
+const SIGN_BY_HAT = -0.2 + CABIN_GROW / 2 + SIGN_FORWARD;
 const CABIN_FRONT_X = -0.2 + CAR_LEN * 0.25 + CABIN_GROW;
 
 /** Lean the vertices of `geo` at or ahead of `fromX` back by SCREEN_RAKE per unit over the foot. */
@@ -363,6 +382,7 @@ export function createTaxiMesh() {
   const merged = mergeGeometries(parts, false);
   const bodyCount = parts[0].attributes.position.count;
   parts.forEach((p) => p.dispose());
+  merged.userData.bodyCount = BODY ? bodyCount : null;   // for the native kit (tools/rrsc.mjs), which folds the rears away itself
   const stockRears = (on) => { if (BODY) merged.setDrawRange(0, on ? Infinity : bodyCount); };
 
   // Glossy paint, like the fleet's (sim/traffic.js) — a touch more coat, it is the hero car.
@@ -473,9 +493,7 @@ export function createTaxiMesh() {
     group.add(hat.anchor);
     for (const mesh of hat.meshes) mesh.userData.pickable = 'taxi';
   }
-  const sign = ROOF_SIGN ? createRoofSign({
-    x: (BODY && !hat ? -0.12 : -0.2 + CABIN_GROW / 2) + (hat ? SIGN_FORWARD : 0), y: ROOF_Y,
-  }) : null;
+  const sign = ROOF_SIGN ? createRoofSign({ x: hat ? SIGN_BY_HAT : SIGN_HOME, y: ROOF_Y }) : null;
   if (sign) {
     group.add(sign.anchor);
     for (const part of sign.parts) part.userData.pickable = 'taxi';
@@ -541,10 +559,10 @@ export function createTaxiMesh() {
     addGhostOutline(light, { rim: 0.08 });
   }
 
-  const fitted = { bar: 0, engine: 0, tyres: 0, cham: 0 };
+  const fitted = { bar: 0, engine: 0, tyres: 0, cham: 0, glove: 0, magnet: 0, eject: 0, goose: 0, disco: 0, sombrero: 0, beanie: 0, cowboy: 0 };
   const damage = buildDamage(group, lightPods, bumpers, shell.material, mirrors, fitted);
   const door = buildDoors(group, shell.material);
-  const upgrades = buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted, stockRears, doors: door.panels });
+  const upgrades = buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted, stockRears, sign, hat, doors: door.panels });
 
   // Slightly oversized against ambient traffic. The player has to find this car at a glance in a
   // street full of identically shaped vehicles.
@@ -608,8 +626,25 @@ export function createTaxiMesh() {
   return {
     group,
     damage,
-    /** Bolt on what the garage sold: `{ bar, engine, tyres, cham }`, a level each (game/upgrades.js). */
+    /** Bolt on what the garage sold: `{ bar, engine, tyres, cham, glove, magnet, eject, goose, disco, sombrero, beanie, cowboy }`, a level each (game/upgrades.js). */
     setParts: upgrades.set,
+    /** A part's own Object3D by its id, for the garage's bolt-on animation; null for one with no mesh. */
+    partMesh: upgrades.partMesh,
+    /** How far out the boxing glove is, 0 at rest to 1 at full stretch, -1 put away (game/streetparts.js). */
+    setGlove: upgrades.setGlove,
+    /** The ejector seat on its spring, and the frame a rider in it is posed off (game/ejector.js). */
+    setSeat: upgrades.setSeat,
+    seatFrame: upgrades.seatFrame,
+    /** What is bolted to the trunk lid, and whether it has come off it (game/partloss.js). */
+    trunkLoad: upgrades.trunkLoad,
+    setTrunkLoose: upgrades.setTrunkLoose,
+    /** The rider magnet's own frame, and how it stands in it (game/magnet.js). */
+    magnetFrame: upgrades.magnetFrame,
+    rockMagnet: upgrades.rockMagnet,
+    /** The roof goose's joints (game/goose.js), the mirror ball's turn (game/disco.js), the paint's set. */
+    poseGoose: upgrades.poseGoose,
+    spinDisco: upgrades.spinDisco,
+    setCoat: upgrades.setCoat,
     /** The chameleon paint's repaint, with the car's heading. Free with any other paint on. */
     updatePaint: upgrades.updatePaint,
     /** Roll the garage's wheels `dist` world units along the road, backwards if it is negative. */
@@ -658,7 +693,7 @@ export function createTaxiMesh() {
 // two frames looks as if it is turning backwards. At Loco that is what the honest number does at 60fps,
 // so a frame's roll stops at two fifths of the gap: past ~18 u/s they simply look fast.
 const ROLL_MAX = 0.4 * (Math.PI * 2 / 5);
-function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted, stockRears, doors }) {
+function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted, stockRears, sign, hat, doors }) {
   const cache = new Map();
   const get = (key, make) => { if (!cache.has(key)) cache.set(key, make()); return cache.get(key); };
   const mesh = (name, parent = group) => {
@@ -675,6 +710,198 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
   };
   const bar = mesh('taxi-part-bar');
   const motor = mesh('taxi-part-motor');
+  // The boxing glove (geometry/boxingglove.js), about its mount on the hood's lip: the plate, the coil bent
+  // from it to wherever the fist is, and the fist. The seat is the hood's own hinge, so a sprung hood takes
+  // the plate up with it.
+  const glove = new THREE.Group();
+  glove.name = 'taxi-part-glove';
+  glove.position.set(GLOVE.mountX - (BODY ? 0 : 0.05), GLOVE.y, 0);
+  group.add(glove);
+  const spring = mesh('taxi-part-glove-spring', glove);
+  const fist = mesh('taxi-part-glove-fist', glove);
+  const seat = new THREE.Group();
+  seat.position.set(damage.hoodX, BODY_TOP, 0).sub(glove.position);
+  glove.add(seat);
+  const plate = mesh('taxi-part-glove-plate', seat);
+  plate.position.set(-damage.hoodX, -BODY_TOP, 0);
+  let gloveOut = 0;
+  const gloveSway = { sway: 0, nod: 0, push: 0, aim: 0, cock: 0 };
+  const coil = [0, 1, 2, 3].map(() => new THREE.Vector3());
+  const fistAt = new THREE.Vector3();
+  const turn = new THREE.Euler(0, 0, 0, 'YZX');
+  // The rider magnet's horseshoe (geometry/magnet.js). Its arc is game/magnet.js's, hung off this.
+  // It rocks on its bolts, so the frame it stands in turns about its foot, and everything in that
+  // frame (the arc, a rider hanging off it) is still in car-local units.
+  // Everything on the trunk lid hangs off one group about the lid's hinge, which a sprung lid turns and a
+  // hit can throw (game/partloss.js). Its own space is the car's, moved to the hinge.
+  const trunkLoad = new THREE.Group();
+  trunkLoad.name = 'taxi-trunk-load';
+  group.add(trunkLoad);
+  const magnetRig = new THREE.Group();
+  magnetRig.name = 'taxi-magnet-rig';
+  magnetRig.position.set(MAGNET_FOOT.x, MAGNET_FOOT.y, 0);
+  trunkLoad.add(magnetRig);
+  const magnetFrame = new THREE.Group();
+  magnetFrame.position.copy(magnetRig.position).negate();
+  magnetRig.add(magnetFrame);
+  const magnet = mesh('taxi-part-magnet', magnetFrame);
+  const magnetMount = mesh('taxi-part-magnet-mount', trunkLoad);
+  // The ejector seat (geometry/ejectorseat.js), on the trunk and facing off the back of the car: a plate, the
+  // seat, and a coil bent from one to the other. `setSeat` stands the seat on it, and a rider sits in `seatFrame`.
+  const seatRig = new THREE.Group();
+  seatRig.name = 'taxi-eject';
+  seatRig.position.set(SEAT.x, SEAT.y, 0);
+  seatRig.rotation.y = Math.PI;
+  trunkLoad.add(seatRig);
+  const seatBase = mesh('taxi-part-seat-base', seatRig);
+  const seatCoil = mesh('taxi-part-seat-spring', seatRig);
+  const seatFrame = new THREE.Group();
+  seatFrame.name = 'taxi-eject-seat';
+  seatRig.add(seatFrame);
+  const seatMesh = mesh('taxi-part-seat', seatFrame);
+  const seatBend = [0, 1, 2, 3].map(() => new THREE.Vector3());
+  const seatPose = { up: 0, lean: 0, sway: 0, hat: 0 };
+  const placeSeat = () => {
+    const { up, lean, sway, hat: head } = seatPose;
+    const h = SEAT.rest + up;
+    seatFrame.position.set(-Math.sin(lean) * h * 0.6, h, Math.sin(sway) * h * 0.6);
+    seatFrame.rotation.set(sway, 0, lean);
+    // Hung on the headrest, or on the head of whoever is sitting there.
+    const worn = hatOn();
+    if (worn?.parent === seatFrame) worn.position.set(-0.3 + 0.32 * head, SEAT.top - 0.12 + 0.6 * head, 0);
+    if (!seatCoil.geometry.userData.flex) return;
+    const [a, b, c, d] = seatBend;
+    a.set(0, SEAT_COIL.from, 0);
+    d.copy(seatFrame.position);
+    const far = d.distanceTo(a);
+    b.set(0, SEAT_COIL.from + far * 0.4, 0);
+    c.set(0, -far * 0.4, 0).applyEuler(seatFrame.rotation).add(d);
+    flexTo(seatCoil.geometry, a, b, c, d, null, seatSqueeze(far));
+  };
+  const placeGlove = () => {
+    const { cock } = gloveSway;
+    // Stowed (any stretch under -0.5) while a cut scene has the car: the garage bay has about 0.45
+    // of room in front of the nose, the ram bar takes most of it, and the glove at rest is 1.3 more.
+    // So it is left out of `noseReach` and put away instead, all but its plate.
+    const on = fitted.glove > 0 && gloveOut > -0.5;
+    spring.scale.setScalar(on ? 1 : 0);
+    fist.scale.setScalar(on ? 1 : 0);
+    if (!on || !spring.geometry.userData.flex) return;
+    const out = Math.max(0, gloveOut);
+    const rest = GLOVE.rest + (fitted.bar ? GLOVE.pastBar : 0);
+    const len = Math.max(0.12, rest + gloveSway.push + (GLOVE.reach - rest) * gloveOut);
+    const [a, b, c, d] = coil;
+    // Where the coil starts, and which way: the collar's, wherever the hood has taken it.
+    a.set(0.05, -0.01, 0).sub(seat.position).applyEuler(seat.rotation).add(seat.position);
+    const leave = LEAVE + seat.rotation.z;
+    // The fist, loose on the end: turned to what it is punching, swung and nodded by the drive.
+    const back = fitted.bar ? GLOVE.cockedAtBar : GLOVE.cocked;
+    turn.set(0, gloveSway.sway * 1.25 - gloveSway.aim * Math.min(1, out * 3), gloveSway.nod * 1.25 - 0.1 * out + back.tilt * cock);
+    fist.quaternion.setFromEuler(turn);
+    fistAt.set(1, 0, 0).applyQuaternion(fist.quaternion);
+    d.copy(fistAt).multiplyScalar(len);
+    d.y -= (fitted.bar ? 0.08 : 0.05) + (GLOVE.drop - 0.1) * out;
+    // Cocked, it is hauled up and back; and with the hood up, it is dragged half way after it.
+    d.x += (back.x - d.x) * cock + a.x * 0.5;
+    d.y += (back.y - d.y) * cock + a.y * 0.5;
+    d.z -= d.z * cock;
+    const far = d.distanceTo(a);
+    b.set(Math.cos(leave), Math.sin(leave), 0).multiplyScalar(Math.max(0.36 * far, fitted.bar ? 0.3 : 0, 0.55 * Math.min(1, cock * 2))).add(a);
+    c.copy(fistAt).multiplyScalar(-Math.max(0.1, 0.36 * far)).add(d);
+    flexTo(spring.geometry, a, b, c, d, null, coilSqueeze(far));
+    fist.position.copy(d);
+  };
+  damage.onHood = (angle) => {
+    if (seat.rotation.z === angle) return;
+    seat.rotation.z = angle;
+    placeGlove();
+  };
+  damage.onBoot = (angle) => {
+    if (damage.loadLoose) return;
+    const { bootX } = damage;
+    const [c, s] = [Math.cos(angle), Math.sin(angle)];
+    // -z, as the lid. The origin goes round the hinge with it, the group's own space being the car's.
+    trunkLoad.rotation.set(0, 0, -angle);
+    trunkLoad.position.set(bootX - bootX * c - BODY_TOP * s, BODY_TOP + bootX * s - BODY_TOP * c, 0);
+    trunkLoad.scale.setScalar(1);
+  };
+  // The roof's fun parts (geometry/rooftoys.js). The goose is jointed: the whole bird turns on the roof,
+  // the neck is bent from the chest to wherever the head is, and the jaw hangs off that.
+  const goose = new THREE.Group();
+  goose.name = 'taxi-goose';
+  goose.position.set(ROOF_BACK, ROOF_Y, 0);
+  goose.scale.setScalar(GOOSE.size);
+  group.add(goose);
+  const gooseBody = mesh('taxi-part-goose', goose);
+  const gooseNeck = new THREE.Group();
+  gooseNeck.position.set(GOOSE.neckX, GOOSE.neckY, 0);
+  goose.add(gooseNeck);
+  const neckTube = mesh('taxi-part-goose-neck', gooseNeck);
+  const gooseHead = new THREE.Group();
+  gooseNeck.add(gooseHead);
+  const bend = [0, 1, 2, 3].map(() => new THREE.Vector3());
+  const headMesh = mesh('taxi-part-goose-head', gooseHead);
+  const jawMesh = mesh('taxi-part-goose-jaw', gooseHead);
+  jawMesh.position.set(GOOSE.jawX, GOOSE.jawY, 0);
+  // The mirror ball leans back over the rear window, and turns about its own leaning stub.
+  const discoRig = new THREE.Group();
+  discoRig.name = 'taxi-disco';
+  discoRig.position.set(DISCO.x, ROOF_Y, 0);
+  discoRig.rotation.z = DISCO.tilt;
+  group.add(discoRig);
+  const discoPost = mesh('taxi-part-disco', discoRig);
+  const discoBall = mesh('taxi-part-disco-ball', discoRig);
+  discoBall.position.y = DISCO.up;
+  // The one part that is not on the shell's paint: a tile is a mirror, and shows the street (or the garage).
+  discoBall.material = mirrorBallMaterial();
+  // The shop's hats, a mesh each and one on at a time (`spot` in game/upgrades.js).
+  const hats = Object.fromEntries(Object.keys(HATS).map((id) => [id, mesh(`taxi-part-${id}`)]));
+  const hatOn = () => { for (const id in hats) if (fitted[id]) return hats[id]; return null; };
+  const poseGoose = ({ yaw = 0, pitch = 1.25, neck = GOOSE.rest, jaw = 0, level = 1, head = 1 } = {}) => {
+    goose.rotation.y = yaw;
+    gooseHead.position.set(Math.cos(pitch) * neck, Math.sin(pitch) * neck, 0);
+    // Held flat, or looking along the neck.
+    const look = (1 - level) * pitch;
+    gooseHead.rotation.z = look;
+    if (fitted.goose) {
+      // An S standing easy, forward out of the chest and up into the back of the head; straight, at full reach.
+      const from = GOOSE.leave;
+      const into = look + 1.75 * level;
+      const [a, b, c, d] = bend;
+      a.set(0, 0, 0);
+      b.set(Math.cos(from), Math.sin(from), 0).multiplyScalar(Math.min(0.32, neck * 0.42));
+      d.copy(gooseHead.position).addScaledVector(c.set(Math.cos(look - 0.6 * level), Math.sin(look - 0.6 * level), 0), -0.05 * head);
+      c.set(Math.cos(into), Math.sin(into), 0).multiplyScalar(-neck * 0.4).add(d);
+      // The end of it swells with the head.
+      flexTo(neckTube.geometry, a, b, c, d, (u) => 1 + (head - 1) * 0.85 * u * u * u);
+    }
+    // The hat goes with it, and the bill twice over: it is what is making the noise.
+    gooseHead.scale.setScalar(head);
+    jawMesh.rotation.z = -jaw;
+  };
+  const dressRoof = () => {
+    // A seat that has been knocked off takes nobody's hat with it, and leaves the roof its room back.
+    const seatOn = fitted.eject && !damage.loadLoose;
+    const back = fitted.goose || (fitted.disco && seatOn);
+    goose.position.x = seatOn ? BY_SEAT.goose : ROOF_BACK;
+    discoRig.position.x = seatOn ? BY_SEAT.disco : DISCO.x;
+    discoRig.rotation.z = seatOn ? BY_SEAT.tilt : DISCO.tilt;
+    const worn = hatOn();
+    const santa = Boolean(hat) && !(back || fitted.disco || worn);
+    if (hat) hat.anchor.visible = santa;
+    // The sign makes way for what stands up straight behind it, the Santa hat included. Under a shop hat it
+    // has to be home: that is the only place the crown is tall enough to hold it.
+    if (sign) sign.anchor.position.x = back ? ROOF_FRONT : santa ? SIGN_BY_HAT : SIGN_HOME;
+    if (!worn) return;
+    // On top of whatever is up there, or on whoever is in the ejector seat: a hat goes on a head.
+    const wearer = fitted.goose ? gooseHead : fitted.disco ? discoRig : seatOn ? seatFrame : group;
+    if (worn.parent !== wearer) wearer.add(worn);
+    if (fitted.goose) worn.position.set(-0.02, GOOSE.head * 0.65, 0);
+    else if (fitted.disco) worn.position.set(0, DISCO.up + DISCO_R - 0.42, 0);
+    else if (!seatOn) worn.position.set((ROOF_FRONT + ROOF_BACK) / 2, ROOF_Y + 0.02, 0);
+    worn.scale.setScalar(fitted.goose ? 0.5 : seatOn ? 0.68 : 1);
+    if (seatOn) placeSeat();
+  };
   const wheels = wheelAnchors(CAR_LEN, CAR_W).map((a) => {
     const side = Math.sign(a.z);
     const front = a.front ? steered.find((w) => Math.sign(w.position.z) === side) : null;
@@ -720,13 +947,13 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     },
     set(parts) {
       Object.assign(fitted, parts);
-      if (fitted.bar) wear(bar, get(`bar${fitted.bar}`, () => (BODY ? BODY.bar(fitted.bar) : bullBarGeometry(fitted.bar))));
+      if (fitted.bar) wear(bar, get(`bar${fitted.bar}`, () => (BODY ? BODY.bar(LOOK.bar) : bullBarGeometry(fitted.bar))));
       setShown(bar, fitted.bar > 0);
-      if (fitted.engine) wear(motor, get(`motor${fitted.engine}`, () => (BODY ? BODY.motor(fitted.engine) : motorGeometry(fitted.engine))));
+      if (fitted.engine) wear(motor, get(`motor${fitted.engine}`, () => (BODY ? BODY.motor(LOOK.motor) : motorGeometry(fitted.engine))));
       setShown(motor, fitted.engine > 0);
       for (const w of wheels) {
         const { side } = w.userData;
-        if (fitted.tyres) wear(w, get(`wheel${fitted.tyres}${side}`, () => (BODY ? BODY.wheel(fitted.tyres, side) : dressWheelGeometry(fitted.tyres, side))));
+        if (fitted.tyres) wear(w, get(`wheel${fitted.tyres}${side}`, () => (BODY ? BODY.wheel(LOOK.wheel, side) : dressWheelGeometry(fitted.tyres, side))));
         setShown(w, fitted.tyres > 0);
       }
       if (BODY) {
@@ -738,10 +965,77 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
       bumpers.get(1).visible = !fitted.bar;
       damage.showBonnet();
       paint.set(fitted.cham > 0);
+      if (fitted.glove) {
+        wear(spring, get('glove-spring', gloveSpringGeometry));
+        wear(fist, get('glove-fist', gloveFistGeometry));
+        wear(plate, get('glove-plate', () => glovePlateGeometry(BODY ? BODY.hoodSkin : boxHood)));
+      }
+      setShown(plate, fitted.glove > 0);
+      spring.visible = fist.visible = fitted.glove > 0;
+      placeGlove();
+      if (fitted.magnet) {
+        wear(magnet, get('magnet', magnetGeometry));
+        wear(magnetMount, get('magnet-mount', magnetMountGeometry));
+      }
+      setShown(magnetMount, fitted.magnet > 0);
+      setShown(magnet, fitted.magnet > 0);
+      if (fitted.eject) {
+        wear(seatBase, get('seat-base', seatBaseGeometry));
+        wear(seatCoil, get('seat-spring', seatSpringGeometry));
+        wear(seatMesh, get('seat', seatGeometry));
+        placeSeat();
+      }
+      for (const m of [seatBase, seatCoil, seatMesh]) setShown(m, fitted.eject > 0);
+      if (fitted.goose) {
+        wear(gooseBody, get('goose', gooseBodyGeometry));
+        wear(neckTube, get('goose-neck', gooseNeckGeometry));
+        wear(headMesh, get('goose-head', gooseHeadGeometry));
+        wear(jawMesh, get('goose-jaw', gooseJawGeometry));
+      }
+      for (const m of [gooseBody, neckTube, headMesh, jawMesh]) setShown(m, fitted.goose > 0);
+      if (fitted.goose) poseGoose();
+      if (fitted.disco) {
+        wear(discoPost, get('disco', discoPostGeometry));
+        wear(discoBall, get('disco-ball', discoBallGeometry));
+      }
+      setShown(discoPost, fitted.disco > 0);
+      setShown(discoBall, fitted.disco > 0);
+      for (const id in hats) {
+        if (fitted[id]) wear(hats[id], get(id, HATS[id]));
+        setShown(hats[id], fitted[id] > 0);
+      }
+      dressRoof();
     },
     updatePaint: (yaw) => paint.update(yaw),
+    setGlove(out, sway = null) {
+      if (out === gloveOut && !sway) return;
+      if (sway) Object.assign(gloveSway, sway);
+      gloveOut = out;
+      placeGlove();
+    },
+    trunkLoad,
+    setTrunkLoose(on) {
+      damage.loadLoose = on;
+      if (!on) damage.onBoot(0);
+      dressRoof();
+    },
+    seatFrame,
+    /** The ejector seat on its spring: units up off its rest, radians back and to the right, and 0..1 of a rider under the hat. */
+    setSeat(pose) { Object.assign(seatPose, pose); placeSeat(); },
+    magnetFrame,
+    /** The magnet on its bolts: radians back and to the right, and how squashed along its prongs. */
+    rockMagnet(tilt, sway, squash = 1) {
+      magnetRig.rotation.set(sway, 0, tilt);
+      magnetRig.scale.set(1 + (1 - squash) * 0.5, squash, 1 + (1 - squash) * 0.5);
+    },
+    poseGoose,
+    spinDisco(angle) { discoBall.rotation.y = angle; },
+    setCoat: (n) => paint.setCoat(n),
+    partMesh: (id) => ({ bar, engine: motor, glove, magnet, eject: seatRig, goose, disco: discoRig, ...hats })[id] ?? null,
   };
 }
+/** The old box body's nose, for the glove's plate: flat, and square at the top. */
+const boxHood = (q, z, out) => new THREE.Vector3(1.69 + out, Math.min(BODY_TOP, 2.264 - q), z);
 /** A triangle of nothing: a mesh with no attributes at all is refused by the outline and AO walks. */
 function stub() {
   const g = new THREE.PlaneGeometry(0.001, 0.001).toNonIndexed();
@@ -851,6 +1145,7 @@ function buildDoors(group, paint) {
     hinge.add(panel);
     // Named for the native kit (docs/native.md), the way the mirrors are: +z is the right flank.
     hinge.name = side > 0 ? 'taxi-door-hinge-right' : 'taxi-door-hinge-left';
+    panel.name = side > 0 ? 'taxi-door-right' : 'taxi-door-left';
     gap.name = side > 0 ? 'taxi-door-gap-right' : 'taxi-door-gap-left';
     setShown(hinge, false);
     setShown(gap, false);
@@ -937,6 +1232,17 @@ export const TAXI_DRIVER_SEAT = {
 // The damage says itself through parts that come *off* the car (sign, boot, bumper), not through the
 // car changing shape.
 
+// `?partdamage=classic`: what the shop bolts on holds a lid shut, as it did until 2026-12-26. Tyler: "the trunk /
+// hood flapping are the biggest visual damage cues. can we preserve those somehow?" So now the lid flaps with
+// the part on it, less far under a load, which also keeps the seat's back out of the roof and the glove's
+// spring between the ram bar's rails.
+export const PARTS_HOLD = new URLSearchParams(globalThis.location?.search ?? '').get('partdamage') === 'classic';
+const TRUNK_LOADED = 0.36;      // of the lid's own angle, with the magnet or the seat on it
+const HOOD_STRAPPED = 0.3;      // ...and with the glove's spring through the ram bar, which yanks it back down
+const HOOD_MOTOR = 0.6;         // ...and with a motor up through it, whose stacks the hole has to clear
+/** The middle of what stands on the trunk, in the car's own space: what it tumbles about (game/partloss.js). */
+export const TRUNK_LOAD = Object.freeze(new THREE.Vector3(SEAT.x, SEAT.y + 0.7, 0));
+
 function buildDamage(group, lightPods, bumpers, chrome, mirrors, fitted = {}) {
   // The boot lid, on a hinge at the back of the cabin, over a dark opening that only shows when the
   // lid is up. The lid's underside sits exactly on the body's top face, and that is fine: it faces
@@ -954,6 +1260,7 @@ function buildDamage(group, lightPods, bumpers, chrome, mirrors, fitted = {}) {
       : mergeGeometries([bakeColor(lidGeo, color('taxiBody')), ...lidChequer(DECK_BOOT, BOOT_HINGE_X)]),
     propMaterial({ smooth: Boolean(BODY) }),
   );
+  lid.name = 'taxi-boot-lid';
   lid.castShadow = true;
   lid.receiveShadow = true;
   lid.userData.pickable = 'taxi';
@@ -979,6 +1286,7 @@ function buildDamage(group, lightPods, bumpers, chrome, mirrors, fitted = {}) {
       : mergeGeometries([bakeColor(hoodGeo, color('taxiBody')), ...lidChequer(DECK_BONNET, HOOD_HINGE_X)]),
     propMaterial({ smooth: Boolean(BODY) }),
   );
+  hood.name = 'taxi-hood-lid';
   hood.castShadow = true;
   hood.receiveShadow = true;
   hood.userData.pickable = 'taxi';
@@ -1159,21 +1467,35 @@ function buildDamage(group, lightPods, bumpers, chrome, mirrors, fitted = {}) {
     mirrors,
     /** The boot lid's opening angle in radians, or null to put it away altogether. */
     setBoot(angle) {
-      const shown = angle != null;
+      // The rider magnet and the ejector seat are bolted to the lid, and go up and down with it.
+      const loaded = !this.loadLoose && (fitted.magnet || fitted.eject);
+      const shown = angle != null && !(PARTS_HOLD && loaded);
       setShown(bootHinge, shown);
       setShown(hole, shown);
       bootChequer.visible = !shown;
-      if (shown) bootHinge.rotation.z = -angle;
+      const drawn = shown ? angle * (loaded ? TRUNK_LOADED : 1) : 0;
+      if (shown) bootHinge.rotation.z = -drawn;
+      this.onBoot?.(drawn);
     },
     /** The bonnet's opening angle in radians (free edge up), or null to put it away. */
     setHood(angle) {
-      // The hot rod's bonnet is a hole with a motor in it: there is no lid to spring.
-      const shown = angle != null && !fitted.engine;
+      const strapped = fitted.glove && fitted.bar;
+      // The old box body's hot rod has no bonnet at all, only the motor.
+      const sprung = angle != null && !(PARTS_HOLD && (fitted.engine || strapped)) && (Boolean(BODY) || !fitted.engine);
+      const drawn = sprung ? angle * Math.min(strapped ? HOOD_STRAPPED : 1, fitted.engine ? HOOD_MOTOR : 1) : 0;
+      // The hot rod's bonnet, the one with the hole for the motor, is the shut one swung about the same
+      // hinge: it is modeled in the car's own space, so its origin goes round as well.
+      const shown = sprung && !fitted.engine;
       setShown(hoodHinge, shown);
-      setShown(bay, shown);
+      setShown(bay, sprung);
       showBonnet();
       // +z lifts the free end here, where it runs forward of the hinge; the boot's runs back.
-      if (shown) hoodHinge.rotation.z = angle;
+      if (shown) hoodHinge.rotation.z = drawn;
+      const swung = fitted.engine ? drawn : 0;
+      bonnetChequer.rotation.z = swung;
+      bonnetChequer.position.set(hoodX - hoodX * Math.cos(swung) + BODY_TOP * Math.sin(swung),
+        BODY_TOP - hoodX * Math.sin(swung) - BODY_TOP * Math.cos(swung), 0);
+      this.onHood?.(drawn);
     },
     /**
      * Hang a bumper by its corner on `side` (+1 right, −1 left) at `end` (+1 the nose, −1 the tail),
@@ -1218,17 +1540,21 @@ function buildDamage(group, lightPods, bumpers, chrome, mirrors, fitted = {}) {
       this.setFlash(0);
       scratches.setWear(new Map());
       for (const [key] of lamps) this.setLamp(...key.split(',').map(Number), null);
-      setShown(bootHinge, false);
-      setShown(hole, false);
-      setShown(hoodHinge, false);
-      setShown(bay, false);
-      showBonnet();
-      bootChequer.visible = true;
+      this.setBoot(null);
+      this.setHood(null);
       setShown(bumperHinge, false);
       for (const [at, bumper] of bumpers) bumper.visible = !(at > 0 && fitted.bar);
       for (const mirror of mirrors.values()) mirror.visible = true;
       setShown(brokenScreen, false);
     },
+    hoodX,
+    /** Told the hood's angle whenever it is set, 0 for shut: the glove is bolted to it. */
+    onHood: null,
+    /** ...and the trunk lid's, for what is bolted to that. */
+    onBoot: null,
+    /** Whether what was on the trunk is in the air (game/partloss.js), so the lid is its own again. */
+    loadLoose: false,
+    bootX,
     /** The two lids and where each hangs, for the chameleon paint. */
     lids: [{ mesh: lid, x: bootX }, { mesh: hood, x: hoodX }],
     /** The new body's shut lids, which are painted too. */

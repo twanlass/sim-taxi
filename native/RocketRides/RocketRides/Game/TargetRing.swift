@@ -7,8 +7,6 @@ import Foundation
 
 let RING_R = 3.5
 let RING_Y = 0.2
-private let DIM_COLOR = 0.42
-private let DIM_FILL_OPACITY = 0.5
 private let PULSE_SCALE = 0.16
 private let TWO_PI = Double.pi * 2
 private let WAYPOINT_DOT_MIN = 0.12
@@ -36,11 +34,9 @@ final class TargetRing {
     // Paint. LOOK: the web writes these to the three materials (rim, fill, sweep, dot).
     private(set) var color: String
     private(set) var waypoint = false       // the checkpoint look: white, with the dot
-    private(set) var dim = 0.0
-    private(set) var colorScale = 1.0       // LOOK: rim and fill colour = base * this
-    private(set) var fillOpacity = ROUTE_OPACITY
-    private(set) var sweepOpacity = 1.0
-    private(set) var sweepVisible = true
+    /// How far the disc has gone away while the seat is full, 0..1; the layers are off at 1.
+    private(set) var away = 0.0
+    var layersVisible: Bool { away < 1 }
     private(set) var sweepHead = 0.0        // LOOK: the beam's `uHead`, radians
     private(set) var dotVisible = false
     private(set) var dotScale = 1.0
@@ -54,24 +50,14 @@ final class TargetRing {
 
     init(_ colorHex: String) { color = colorHex }
 
-    private func paint() {
-        colorScale = 1 + (DIM_COLOR - 1) * dim
-        fillOpacity = ROUTE_OPACITY * (1 + (DIM_FILL_OPACITY - 1) * dim)
-        sweepOpacity = 1 - dim
-        sweepVisible = dim < 1
-    }
     /// All three layers together: one mark at three weights, never different colours.
-    func setColor(_ value: String) { color = value; paint() }
+    func setColor(_ value: String) { color = value }
     /// A getaway checkpoint, or the ordinary disc.
-    func setWaypoint(_ on: Bool) { waypoint = on; dotVisible = on; paint() }
+    func setWaypoint(_ on: Bool) { waypoint = on; dotVisible = on }
     func isWaypoint() -> Bool { waypoint }
-    /// Step this disc back behind the fare in the car, 0..1.
-    func setDim(_ amount: Double) {
-        let next = max(0, min(1, amount))
-        if next == dim { return }
-        dim = next
-        paint()
-    }
+    /// Put this disc away behind the fare in the car, 0 (here) to 1 (gone): a size on top of the
+    /// arrival and exit, eased by the caller.
+    func setAway(_ amount: Double) { away = max(0, min(1, amount)) }
     /// Swell once and settle: the "not that one, *this* one" half of a refused tap.
     func pulse() {
         if !visible { return }
@@ -95,7 +81,7 @@ final class TargetRing {
         pending = nil
         grewAt = nil
         goneAt = nil
-        scale = 1
+        scale = ringShrinkScale(away)
     }
     /// Off, with no animation.
     func hideNow() {
@@ -110,7 +96,7 @@ final class TargetRing {
     func isLeaving() -> Bool { pending == "shrink" || goneAt != nil }
 
     func update(_ elapsed: Double) {
-        if sweepVisible { sweepHead = jsMod(elapsed * SWEEP_SPEED, TWO_PI) }
+        if layersVisible { sweepHead = jsMod(elapsed * SWEEP_SPEED, TWO_PI) }
         if dotVisible {
             let t = jsMod(elapsed, WAYPOINT_PERIOD) / WAYPOINT_PERIOD
             let grow = 1 - pow(1 - t, 2)
@@ -147,6 +133,6 @@ final class TargetRing {
             if since >= POP_TIME { pulseAt = nil }
             else { size *= 1 + popEnvelope(since) * PULSE_SCALE }
         }
-        scale = size
+        scale = size * ringShrinkScale(away)
     }
 }

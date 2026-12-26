@@ -62,7 +62,7 @@ final class GameDriveActions: GameUIActions {
     // MARK: pause (pause.js; main.js L8587-8600)
 
     func pause() {
-        guard let game, let flow = game.flow, model.screen == .playing, flow.canPause() else { return }
+        guard let game, let flow = game.flow, model.screen == .playing, flow.canPause(), !game.shopOpen else { return }
         game.paused = true
         game.setPedal(nil)
         game.stick = nil
@@ -75,6 +75,20 @@ final class GameDriveActions: GameUIActions {
         game?.paused = false
         model.screen = .playing
     }
+
+    func shop() { game?.pressShop() }
+    /// The taps a run answers wherever they land, for a controller's press: past the crash replay, the
+    /// robber's line, the opening or a visit's drive out, and the next shift's screen.
+    func padTap() {
+        guard let game, !game.skipReplay() else { return }
+        if game.story?.robberLineOpen == true { print("[pad] past the robber's line"); game.story?.closeRobberLine(); return }
+        if game.story?.race?.ready() == true { return }
+        if game.skipOpening() { print("[pad] past the opening"); return }
+        if game.shiftStart.card != nil { print("[pad] past the shift's start") }
+        game.shiftStart.skip()
+    }
+    func padAsking() -> Bool { game?.story?.raceAsking() ?? false }
+    func padAnswer(_ yes: Bool) { if padAsking() { game?.story?.raceReply(yes ? 0 : 1) } }
 
     func quitToTitle() {
         guard let game, let flow = game.flow else { return }
@@ -101,8 +115,19 @@ final class GameDriveActions: GameUIActions {
     /// their own). False and the view goes on to the retry prompt.
     func runEndFinale() -> Bool {
         guard let game, let commands = game.flow?.runEndFinale() else { return false }
+        closeReel()
+        game.crash?.reels?.stop()                    // the card's clip films the city, so the reel lets go of it
         game.perform(commands)
         return true
+    }
+
+    func openReel() {
+        guard let reels = game?.crash?.reels, reels.open() else { return }
+        model.reelFull = true
+    }
+    func closeReel() {
+        game?.crash?.reels?.close()
+        model.reelFull = false
     }
 
     /// A tap on the card (the view keeps the 300 ms guard): its `onClose` plays the next card or
@@ -110,6 +135,7 @@ final class GameDriveActions: GameUIActions {
     func newMoveClosed() { game?.newMove?.close() }
 
     /// The iris was tapped (iris.js `onSkip`): it jumps to black, and the card follows.
+    func touchDown() { game?.shiftStart.skip() }
     func skipIris() { game?.skipIris() }
 
     func playAgain() {
@@ -129,11 +155,24 @@ extension GameUI {
         guard preview == nil, let flow = game.flow else { return }
         actions = GameDriveActions(game: game, model: model)
         gameSound = GameSound(game: game)
+        game.crash?.reels?.onCut = { [weak self] moment in
+            reelCuts += 1
+            self?.model.reelCut = moment.map { .init(label: $0.label, value: $0.value, serial: reelCuts) }
+        }
         game.wipeCovering = { [weak self] in self?.model.wipeCovering ?? false }
         game.onFlow = { [weak self, weak game] c in
             guard let self, let game else { return }
             self.answer(c, game)
         }
+        // The garage's deck of cards (UI/GarageMenuView.swift), and the cut to black in and out of the room.
+        let deck = GarageDeck()
+        deck.calm = { UIAccessibility.isReduceMotionEnabled }
+        #if os(tvOS)
+        deck.byPad = true       // Platform/Gamepad.swift works it
+        #endif
+        game.garageMenu = deck
+        game.onGarage = { [weak self] up in self?.model.garage = up ? deck : nil }
+        game.cutToBlack = { [weak self] atBlack in if self?.model.cut(atBlack) != true { atBlack() } }
         model.runMode = flow.runMode == "arcade" ? .arcade : .story
         model.resetMoney()
         ShellBridge.attach(game, model)
@@ -170,6 +209,7 @@ extension GameUI {
             guard let self, let game else { return }
             switch c {
             case .earning(let amount): self.model.popEarning(Int(amount.rounded()), size: self.size)
+            case .label(let text): self.model.popLabel(text)
             case .cargo(let kind, let at):
                 let chip = self.model.cargoChip
                 let now = CACurrentMediaTime() * 1000
@@ -240,6 +280,7 @@ extension GameUI {
             case .pauseOff: game.paused = false
             case .bannerClear:
                 model.runEnd = nil
+                model.reelFull = false
                 model.onScoreName = nil
             case .bodyClasses: model.hudAway = false
             case .labelsClear: model.clearPops()
@@ -311,6 +352,7 @@ extension GameUI {
         }
         var end = HUDModel.RunEnd(id: runEndCards, title: card.title, reason: card.reason, stats: stats, retryLabel: card.retryLabel)
         end.still = game.crash?.still.map { UIImage(cgImage: $0) }
+        end.reel = game.crash?.reels?.prepare() ?? false
         if let scores = card.scores {
             end.scoreRank = scores.rank
             end.scoreId = scores.id
@@ -357,7 +399,18 @@ extension GameUI {
         model.put(\.dayName, h.dayGoalHidden ? nil : h.dayName)
         model.put(\.dayTarget, Int(flow.today?.day.target ?? 0))
         model.put(\.shiftLeft, h.shiftClockHidden ? nil : s.shiftLeft)
-        model.put(\.shiftBar, flow.shiftBarArgs.map { .init(shift: $0.shift, done: $0.done, quota: $0.quota, breakSecs: $0.breakSecs, clock: $0.clock) })
+        model.put(\.shiftBar, flow.shiftBarArgs.map { .init(shift: $0.shift, done: $0.done, quota: $0.quota, breakSecs: $0.breakSecs, clock: $0.clock, event: $0.event) })
+        model.put(\.heat, game.story?.heatShown().map { .init(fill: ($0.heat * 200).rounded() / 200, seen: $0.seen) })
+        if model.shiftDoneLive.card != game.shiftDone.card { model.shiftDoneLive.card = game.shiftDone.card }
+        model.put(\.nearMissFeet, game.nearMiss.flatMap { $0.leaving ? nil : $0.feet })
+        if model.shiftStartLive.card != game.shiftStart.card { model.shiftStartLive.card = game.shiftStart.card }
+        model.put(\.shiftBarAway, game.nearMiss != nil || !game.paused && (game.shiftStart.card?.ms ?? 0) >= ShiftStartBeats.blackAt)
+        #if os(tvOS)
+        // The question stands where the button does, and stops the step that would take it away.
+        model.put(\.shopUp, game.shopUp && model.screen == .playing && !(game.story?.raceAsking() ?? false))
+        #else
+        model.put(\.shopUp, game.shopUp && model.screen == .playing)
+        #endif
         model.put(\.strikesShown, !h.strikesHidden)
         model.put(\.strikes, h.strikes)
         // The crash replay hides the HUD (`body.replaying`); the iris closes over the frame.
@@ -389,9 +442,16 @@ extension GameUI {
         var pointers: [HUDModel.FarePointer] = []
         var slid = Set<Int>()
         if let r = fares.carrying(), r.stage == "riding" {
-            let c = cornerFor(r.target.i, r.target.j)
-            pointers.append(.init(id: r.slot.index, screen: screen(c.x, 0.1, c.z), dropoff: true,
-                                  color: UInt32(fares.colorOf(r).dropFirst(), radix: 16) ?? 0xFFFFFF, world: SIMD2(c.x, c.z)))
+            // No drop-off to point at: a thrill seeker who has not named it (`veiled`), a robber still hot.
+            if !r.veiled && !r.hot {
+                let c = cornerFor(r.target.i, r.target.j)
+                pointers.append(.init(id: r.slot.index, screen: screen(c.x, 0.1, c.z), dropoff: true,
+                                      color: UInt32(fares.colorOf(r).dropFirst(), radix: 16) ?? 0xFFFFFF, world: SIMD2(c.x, c.z)))
+            }
+        } else if let aim = game.offDuty?.pointer() {
+            // An off-duty event's own mark, as a drop-off's arrow (`offDutyPointer`).
+            pointers.append(.init(id: OFF_DUTY_POINTER, screen: screen(aim.at.x, 0.1, aim.at.z), dropoff: true,
+                                  color: aim.color, world: SIMD2(aim.at.x, aim.at.z)))
         } else if !s.gameOver {
             // farepointers.js's edge pie: each waiting rider's own crystal is slid into the pointers'
             // band while it is out of frame (`setShift`), drawn at the arrow's size there, and glides
@@ -420,11 +480,13 @@ extension GameUI {
                                                    slicesLeft: f.slot.marker.slicesLeft(), knocks: f.slot.marker.knockCount(), world: SIMD2(k.x, k.z))
                 let m = f.slot.marker
                 if let layout = model.layout, m.groupVisible {
+                    let away = abs(k.x - taxi.x) + abs(k.z - taxi.z)
                     let e = FarePointers.edgePie(pie: pies[n], disc: disc, pxPerUnit: pxPerUnit,
-                                                 w: Double(size.width), h: Double(size.height), safe: layout.safe, parked: parked[n])
+                                                 w: Double(size.width), h: Double(size.height), safe: layout.safe, parked: parked[n],
+                                                 size: FarePointers.edgeSizeFor(away), fade: FarePointers.edgeFadeFor(away))
                     // Screen points to world: right along the camera's x, down against its y, and the
                     // lift toward the eye, which moves nothing on screen under the ortho camera.
-                    m.setShift(cam.right * (e.dx / pxPerUnit) - cam.up * (e.dy / pxPerUnit) + cam.back * e.lift, scale: e.scale)
+                    m.setShift(cam.right * (e.dx / pxPerUnit) - cam.up * (e.dy / pxPerUnit) + cam.back * e.lift, scale: e.scale, fade: e.fade)
                     pointer.edgePie = true
                     pointer.edge = e.arrow
                     pointer.knocks = 0   // the pie that knocks is the one on the edge
@@ -445,6 +507,8 @@ extension GameUI {
     }
 }
 
+/// The off-duty events' pointer id, clear of the fares' slots.
+private let OFF_DUTY_POINTER = 90
 private var lastSize = CGSize(width: 874, height: 402)
 /// The sim clock (`game.timers`) the cash pile's sway was last run up to.
 private var cashFedAt = 0.0
@@ -452,3 +516,4 @@ private var cashFedAt = 0.0
 private var gameSound: GameSound?
 /// Gives each run-end card its own id, so the view opens it afresh.
 private var runEndCards = 0
+private var reelCuts = 0

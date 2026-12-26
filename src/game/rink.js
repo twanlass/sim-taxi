@@ -122,7 +122,7 @@ function createLaneRink(scene, rng, pond, { watch = null } = {}) {
   for (let i = 0; i < count; i++) {
     const kid = rng.chance(KIDS);
     const person = createPerson({
-      body: PALETTE[COATS[i % COATS.length]], legs: PALETTE.skaterTrousers, hair: rng.pick(HAIR), pickable: null,
+      body: PALETTE[COATS[i % COATS.length]], legs: PALETTE.skaterTrousers, hair: rng.pick(HAIR), tone: i, pickable: null,
     });
     const holder = new THREE.Group();
     holder.add(person.group);
@@ -296,7 +296,7 @@ function createFreeRink(scene, rng, pond, { watch = null } = {}) {
     const kid = !showOff && rng.chance(KIDS);
     const coat = PALETTE[COATS[i % COATS.length]];
     const person = createPerson({
-      body: coat, legs: girl ? PALETTE.skaterTights : PALETTE.skaterTrousers, hair: rng.pick(HAIR), pickable: null,
+      body: coat, legs: girl ? PALETTE.skaterTights : PALETTE.skaterTrousers, hair: rng.pick(HAIR), tone: i, pickable: null,
       ...(girl ? { hairdo: rng.chance(0.5) ? 'long' : 'ponytail', skirt: true, earmuffs: PALETTE[rng.pick(MUFFS)] } : {}),
     });
     const holder = new THREE.Group();

@@ -42,6 +42,7 @@ import { PROP_SPIN } from '../game/flyover.js';
 import { createBargeMesh, createTugMesh } from '../geometry/boat.js';
 import { createTrainMesh } from '../game/ltrain.js';
 import { createPerson } from '../geometry/person.js';
+import { CAST, OBJECT_HEADS, ROBBER, SANTA } from '../geometry/people.js';
 import { createParcel } from '../geometry/parcel.js';
 import { createFoodOrder } from '../geometry/food.js';
 import { createDonutOrder } from '../geometry/donutorder.js';
@@ -384,6 +385,11 @@ export const CATALOG = [
     source: 'src/geometry/person.js · createPerson',
     build: () => ({ object: createPerson().group }),
   },
+  ...Object.entries({ ...CAST, ...OBJECT_HEADS, robber: ROBBER, santa: SANTA }).map(([id, look]) => ({
+    id: `person-${id}`, label: `Person: ${id}`, kind: 'People & props',
+    source: 'src/geometry/people.js · CAST',
+    build: () => ({ object: createPerson({ look }).group }),
+  })),
   {
     id: 'parcel', label: 'Parcel', kind: 'People & props',
     source: 'src/geometry/parcel.js · createParcel',

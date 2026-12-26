@@ -65,11 +65,22 @@ final class HUDModel: ObservableObject {
         var breakSecs = 0
         /// A timed shift's whole seconds left, or nil.
         var clock: Int? = nil
+        /// An off-duty event's label, in place of the break's countdown while it runs.
+        var event: String? = nil
     }
     /// `#strikes` (`showWaveHud`): off through timed shifts, where nobody walks off.
     @Published var strikesShown = false
     /// Nil unless `wavesOn() && runBegun` (`body.waves-on`).
     @Published var shiftBar: ShiftBarState? = nil
+    /// The robbery getaway's heat (heatmeter.js), in the shift bar's place from the alarm until the
+    /// police are lost. Nil otherwise.
+    struct HeatState: Equatable {
+        /// 0...1, in the web's half percents.
+        var fill = 1.0
+        /// A cop can see the taxi, so it is not falling.
+        var seen = true
+    }
+    @Published var heat: HeatState? = nil
     /// `fares.state.strikes` (`showStrikes`, L5948). Drawn only with the shift bar (Arcade waves).
     @Published var strikes = 0
     static let MAX_STRIKES = 3
@@ -90,6 +101,8 @@ final class HUDModel: ObservableObject {
     @Published var fuelFill = 0.0
     @Published var fuelPulse = 0.0
     @Published var boostActive = false
+    /// `gasBoost.fraction()` (game/gasboost.js), the arc over the pedal while it runs, in steps.
+    @Published var gasBoost = 0.0
     @Published var boostEmpty = false
     @Published var boostCharging = false
 
@@ -199,8 +212,9 @@ final class HUDModel: ObservableObject {
 
     /// One per bubble root on the web. `coach` is the tutorial (`#coach`), `radio` the dispatch call
     /// (`#radio`), `radioCue` the "(turns up the radio)" cue, `depotCall` the repair tip, `orderTalk`
-    /// the drive-through, `raceTalk` the racer, `robberTalk` the robber.
-    enum SpeechChannel: String, CaseIterable { case coach, radio, radioCue, depotCall, orderTalk, raceTalk, robberTalk }
+    /// the drive-through, `raceTalk` the racer, `robberTalk` the robber,
+    /// `eventMark` the "!" over an off-duty event (`#event-mark`).
+    enum SpeechChannel: String, CaseIterable { case coach, radio, radioCue, depotCall, orderTalk, raceTalk, robberTalk, eventMark }
 
     /// speech.js `show(title, line, at, media, { tag, replies })` / `showTag(at, { quest })`.
     struct SpeechBubble: Equatable {
@@ -277,10 +291,18 @@ final class HUDModel: ObservableObject {
         var retryLabel = "Play again"   // `retryLabel(s)`
         /// The still under the reason: the frame the iris closed onto (`photo`, `photoStill`).
         var still: UIImage? = nil
+        /// The run left highlights to play over it (UI/ReelView.swift).
+        var reel = false
 
         static func == (a: RunEnd, b: RunEnd) -> Bool { a.id == b.id }
     }
     @Published var runEnd: RunEnd? = nil
+    /// The highlight reel's cut on now: its caption, and a number of its own so each slides in. Nil on
+    /// the closing still and with no reel playing.
+    struct ReelCut: Equatable { var label: String, value: String, serial: Int }
+    @Published var reelCut: ReelCut? = nil
+    /// The reel is over the whole screen (`body.reel-open`).
+    @Published var reelFull = false
     /// For the preview and tests: open the card already at "entry" or "board".
     var runEndOpensAt: String? = nil
     /// `scores.onName` (`Recorded.setName`): called with the initials, answers the updated table.
@@ -319,6 +341,15 @@ final class HUDModel: ObservableObject {
     /// The iris changes every frame it is up, so it lives in an object of its own that only
     /// IrisView observes: published here, it re-ran all the HUD's views on each of those frames.
     let irisLive = IrisLive()
+    /// The end of a shift, black over everything (UI/ShiftDoneView.swift), live the same way.
+    let shiftDoneLive = ShiftDoneLive()
+    /// The start of one (UI/ShiftStartView.swift), and whether its big bar is standing in for the HUD's.
+    let shiftStartLive = ShiftStartLive()
+    @Published var shiftBarAway = false
+    /// The off-duty Shop button is up.
+    @Published var shopUp = false
+    /// "So close!": the feet a missed shift was short by (UI/NearMissView.swift).
+    @Published var nearMissFeet: Int? = nil
     /// The iris is shut: the screen is black, so the city need not be drawn (App.swift skips the
     /// renderer). Not published; nothing on screen reads it.
     var irisShut: Bool {
@@ -401,6 +432,8 @@ final class HUDModel: ObservableObject {
         var atBlack: () -> Void
     }
     @Published var wipe: WipeCut? = nil
+    /// The deck of cards while the taxi is in the garage: it has the screen to itself.
+    @Published var garage: GarageDeck? = nil
     /// wipe.js `covering()`.
     @Published var wipeCovering = false
 

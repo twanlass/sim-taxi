@@ -21,6 +21,9 @@
 // What it does *not* record is everything else: boats, pedestrians, the sky, the clouds, skid
 // marks. The world is frozen for the replay (main.js skips the whole update block), so those stand
 // where the live beat left them — a second or two of difference, none of it in the frame.
+//
+// The highlight reel (game/highlights.js) plays off the same tape, minutes after the ring has gone
+// round: `lift` copies a stretch out of it into a clip of its own while it is still there.
 
 import * as THREE from 'three';
 import { VIEW_DIR } from './camera.js';
@@ -33,8 +36,9 @@ import { HALF_SPAN_X, HALF_SPAN_Z } from '../city/grid.js';
 // with every particle pool in it, and at 30Hz the whole ring is ~12MB rather than ~24MB.
 const TAPE_HZ = 30;
 // Longest stretch the replay can ever ask for, plus the live beat recorded after the impact. The
-// recorder stops at the replay's start, so nothing ever ages out from under a playback.
-const TAPE_SECONDS = 3.2;
+// recorder stops at the replay's start, so nothing ever ages out from under a playback. The reel's
+// clips are what set it now: CLIP_MAX (game/highlights.js) and the time `lift` takes to copy one.
+export const TAPE_SECONDS = 3.8;
 // An instance that moved further than this between two samples was reused, not moved — a pool
 // slot handed to a new particle, a car recycled at the map edge. Lerping it would fly it across
 // the city in one frame, so it snaps to whichever sample is nearer. Nothing honest covers this in
@@ -126,7 +130,11 @@ export function createTape(scene, { roots = [], exclude = () => false } = {}) {
       root.traverse((node) => {
         let data = nodes.get(node);
         if (!data) {
-          data = { values: new Float32Array((size + 1) * NODE_STRIDE), has: new Uint8Array(size + 1) };
+          data = {
+            values: new Float32Array((size + 1) * NODE_STRIDE),
+            has: new Uint8Array(size + 1),
+            root: node === root,
+          };
           nodes.set(node, data);
         }
         const o = slot * NODE_STRIDE;
@@ -294,6 +302,112 @@ export function createTape(scene, { roots = [], exclude = () => false } = {}) {
     );
   }
 
+  /**
+   * Copy the stretch between `from` and `to` out of the ring, to be played after it has aged out.
+   * Spread over frames, because it is megabytes: call `step(n)` once a frame until it answers true
+   * (oldest sample first, so the ring never overtakes it), then `clip` is the result, or null if
+   * the stretch was not there. A sample keeps only the instances up to the last one drawn, and a
+   * mesh that drew nothing throughout is left out: most particle pools are empty most of the time,
+   * and whole samples are ten times the size.
+   */
+  function lift(from, to) {
+    const want = [];
+    for (let k = 0; k < filled; k++) {
+      const slot = (head - filled + k + size) % size;
+      if (times[slot] >= from && times[slot] <= to) want.push({ slot, t: times[slot] });
+    }
+    const n = want.length;
+    const stamps = new Float64Array(n);
+    const clipTracks = new Map();
+    const clipNodes = new Map();
+    let done = 0;
+    let torn = n < 2;
+    let bytes = 0;
+
+    function copySample(k) {
+      const { slot, t } = want[k];
+      if (times[slot] !== t) { torn = true; return; }     // reused under us: the lift came too late
+      stamps[k] = t;
+      for (const track of tracks.values()) {
+        const rec = track.slots[slot];
+        if (!rec?.valid) continue;
+        let count = rec.count;
+        while (count > 0 && isZeroScale(rec.matrix, (count - 1) * 16)) count--;
+        let slots = clipTracks.get(track.mesh);
+        if (!count && !slots) continue;
+        if (!slots) clipTracks.set(track.mesh, slots = new Array(n).fill(null));
+        slots[k] = {
+          valid: true,
+          count,
+          matrix: rec.matrix.slice(0, count * 16),
+          color: rec.color ? rec.color.slice(0, count * 3) : null,
+          extras: rec.extras.map((a, e) => a.slice(0, count * track.extras[e].itemSize)),
+        };
+        bytes += slots[k].matrix.byteLength + (slots[k].color?.byteLength ?? 0)
+          + slots[k].extras.reduce((sum, a) => sum + a.byteLength, 0);
+      }
+      for (const [node, data] of nodes) {
+        if (!data.has[slot]) continue;
+        let copy = clipNodes.get(node);
+        if (!copy) {
+          copy = { values: new Float32Array(n * NODE_STRIDE), has: new Uint8Array(n) };
+          clipNodes.set(node, copy);
+          bytes += copy.values.byteLength;
+        }
+        const o = slot * NODE_STRIDE;
+        copy.values.set(data.values.subarray(o, o + NODE_STRIDE), k * NODE_STRIDE);
+        copy.has[k] = 1;
+      }
+    }
+
+    /** The two samples either side of `t`. */
+    function between(t) {
+      let b = 0;
+      while (b < n - 1 && stamps[b] < t) b++;
+      const a = b > 0 && stamps[b] > t ? b - 1 : b;
+      const alpha = b > a ? Math.max(0, (t - stamps[a]) / (stamps[b] - stamps[a])) : 0;
+      return { a, b, alpha };
+    }
+
+    const EMPTY = { valid: true, count: 0, matrix: new Float32Array(0), color: null, extras: [] };
+    const clip = {
+      from, to,
+      bytes: () => bytes,
+      /** Draw the clip as it stood at sim time `t`. Between `capture()` and `restore()` only. */
+      apply(t) {
+        const { a, b, alpha } = between(t);
+        for (const track of tracks.values()) {
+          const slots = clipTracks.get(track.mesh);
+          // Nothing of it was drawn then, so nothing of it is now: whatever the pool holds is from
+          // the end of the run.
+          if (!slots) applyTrack(track, EMPTY, EMPTY, 0);
+          else applyTrack(track, slots[a] ?? EMPTY, slots[b] ?? EMPTY, alpha);
+        }
+        for (const [node, data] of nodes) {
+          const copy = clipNodes.get(node);
+          if (copy) applyNode(node, copy, a, b, alpha);
+          // A vehicle dressed since the clip was taken was not on the road in it.
+          else if (data.root) node.visible = false;
+        }
+      },
+      positionAt(node, t, out = new THREE.Vector3()) {
+        const v = clipNodes.get(node)?.values;
+        if (!v) return null;
+        const { a, b, alpha } = between(t);
+        const at = (e) => v[a * NODE_STRIDE + e] + (v[b * NODE_STRIDE + e] - v[a * NODE_STRIDE + e]) * alpha;
+        return out.set(at(0), at(1), at(2));
+      },
+    };
+
+    return {
+      step(count = 4) {
+        for (let k = 0; k < count && done < n && !torn; k++) copySample(done++);
+        return torn || done >= n;
+      },
+      get clip() { return !torn && done >= n ? clip : null; },
+    };
+  }
+
   /** Stop sampling, and keep what the world looks like right now to hand back to afterwards. */
   function capture() {
     recording = false;
@@ -320,7 +434,7 @@ export function createTape(scene, { roots = [], exclude = () => false } = {}) {
   }
 
   return {
-    record, span, apply, positionAt, capture, restore, reset,
+    record, span, apply, positionAt, capture, restore, reset, lift,
     /** For the headless check: how many meshes and nodes are being taped. */
     stats: () => ({ tracks: tracks.size, nodes: nodes.size, samples: filled }),
   };
@@ -436,7 +550,11 @@ const Y_AXIS = new THREE.Vector3(0, 1, 0);
  * module cannot do itself: its march is hard-wired to the one view direction it has ever needed.
  */
 function clearAlong(x, y, z, yaw) {
-  viewDir.copy(VIEW_DIR).applyAxisAngle(Y_AXIS, yaw);
+  return clearToward(x, y, z, viewDir.copy(VIEW_DIR).applyAxisAngle(Y_AXIS, yaw));
+}
+
+/** The same march along any unit direction towards the camera — the reel's low angles. */
+export function clearToward(x, y, z, viewDir) {
   const step = 0.5;
   for (let d = 0.75; d < 200; d += step) {
     const py = y + viewDir.y * d;

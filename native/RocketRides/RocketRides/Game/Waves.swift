@@ -7,7 +7,9 @@ import Foundation
 //
 // **Timed shifts** are the default (`?timedshift=classic` on the web is the waves above): nobody on
 // the board has a clock or walks off, and a shift is a clock with a quota under it. The buzzer clears
-// it, waits for one last rider who would make the quota, or ends the run.
+// it or ends the run; a rider still aboard counts for nothing and is gone with the shift. The first one
+// starts as the run does (`begin`) and its first rider counts, except for a player who has never
+// finished a ride: theirs is untimed, starts the clock as they get out, and counts for nothing.
 
 private func clamp(_ v: Double, _ lo: Double, _ hi: Double) -> Double { max(lo, min(hi, v)) }
 func quotaFor(_ n: Int) -> Int { min(8, 2 + n) }
@@ -45,12 +47,15 @@ final class Waves {
         var heat = 0.0
         var holdUntil = -Double.infinity    // sim time (fares `state.elapsed`) until which a cleared wave holds new riders back
         var best = 1                        // the deepest wave reached, for the run-end card
-        /// Timed: seconds left on this shift's clock, nil until the opening rider's drop-off starts it.
+        /// Timed: seconds left on this shift's clock, nil until the first shift starts (`begin`, or a new player's
+        /// untimed first drop-off).
         var shiftLeft: Double? = nil
-        /// Timed: the buzzer has gone with the quota riding on the rider aboard.
-        var lastRide = false
+        /// Drop-offs in the shift just cleared, for the screen that counts them up (Game/ShiftDone.swift).
+        var last = 0
+        /// The shift whose break has been called time on (`endBreak`), or 0.
+        var called = 0
     }
-    enum Buzzer { case cleared, lastRide, missed }
+    enum Buzzer { case cleared, missed }
     var state = State()
     let breather: Double
     let holdClocks: Bool
@@ -74,11 +79,11 @@ final class Waves {
     /// The next shift: a fresh clock after the break, and the kerb held through it.
     @discardableResult
     private func advance(_ elapsed: Double) -> Int {
+        state.last = state.cleared
         state.wave += 1
         state.best = max(state.best, state.wave)
         state.cleared = 0
         state.holdUntil = elapsed + breather
-        state.lastRide = false
         if timed { state.shiftLeft = shiftClockFor(state.wave) }
         return state.wave
     }
@@ -91,26 +96,43 @@ final class Waves {
     func kerb() -> Int { timed ? TIMED_KERB : kerbSize(state.wave) }
     /// Seconds between top-ups right now: the wave's, shortened when the player has room.
     func gap(_ hp: Double = 1) -> Double { timed ? TIMED_GAP : gapFor(state.wave) * (1 - GAP_SWING * effectiveHeat(hp)) }
-    /// True while a cleared wave's breather holds new riders back, or a timed buzzer's last ride runs.
-    func holding(_ elapsed: Double) -> Bool { elapsed < state.holdUntil || state.lastRide }
+    /// True while a cleared wave's breather holds new riders back.
+    func holding(_ elapsed: Double) -> Bool { elapsed < state.holdUntil }
     /// Seconds left on the break between waves, 0 outside one.
     func breakLeft(_ elapsed: Double) -> Double { max(0, state.holdUntil - elapsed) }
     /// Stops the break's countdown for `dt`: the garage has the taxi, and the break is for getting there.
     func holdBreak(_ dt: Double, _ elapsed: Double) { if timed && elapsed - dt < state.holdUntil { state.holdUntil += dt } }
+    /// Calls time on the break, `after` seconds from now: its errand is done, so what is left on it would only
+    /// be waited out. Never makes a break longer. False outside one.
+    @discardableResult
+    func endBreak(_ elapsed: Double, _ after: Double = 0) -> Bool {
+        guard timed, elapsed < state.holdUntil else { return false }
+        state.holdUntil = min(state.holdUntil, elapsed + after)
+        state.called = state.wave
+        return true
+    }
+    /// True in the last beat of a break that `endBreak` has called: too late to start anything in it.
+    func closing(_ elapsed: Double) -> Bool { state.called == state.wave && elapsed < state.holdUntil }
     /// True while the break holds every clock on the board. Always, timed.
     func clocksHeld(_ elapsed: Double) -> Bool { timed || holdClocks && elapsed < state.holdUntil }
     /// A timed shift's clock, stopped through the break and before the first shift. True on the frame
     /// it reaches 0:00.
     func tick(_ dt: Double, _ elapsed: Double) -> Bool {
-        guard timed, let left = state.shiftLeft, !state.lastRide, elapsed >= state.holdUntil else { return false }
+        guard timed, let left = state.shiftLeft, elapsed >= state.holdUntil else { return false }
         state.shiftLeft = max(0, left - dt)
         return state.shiftLeft == 0
     }
-    /// The buzzer: `aboard` is whether a rider is in the car, `count` how many of them.
-    func buzzer(aboard: Bool, elapsed: Double, count: Int = 1) -> Buzzer {
-        if state.cleared >= quota() { advance(elapsed); return .cleared }
-        if aboard && state.cleared + count >= quota() { state.lastRide = true; return .lastRide }
-        return .missed
+    /// The run's first shift starts now, with its first rider counting.
+    func begin() { if timed && state.shiftLeft == nil { state.shiftLeft = shiftClockFor(state.wave) } }
+    /// True once a timed run's first shift has started.
+    func begun() -> Bool { timed && state.shiftLeft != nil }
+    /// Puts a timed shift's clock back to full: its start screen is not up yet (Game/ShiftStart.swift).
+    func rewind() { if timed && state.shiftLeft != nil { state.shiftLeft = shiftClockFor(state.wave) } }
+    /// The buzzer. Only drop-offs made by now count: whoever is aboard does not.
+    func buzzer(elapsed: Double) -> Buzzer {
+        if state.cleared < quota() { return .missed }
+        advance(elapsed)
+        return .cleared
     }
     /// A new rider's clock: the trip's seconds at cruise (plus the reaction allowance) at the wave's
     /// pace, times a patience draw, times the tuner; clamped to the curve's floor and ceiling.
@@ -126,11 +148,10 @@ final class Waves {
     /// `count` is how many riders got out (timed shifts only).
     func delivered(margin: Double, mult: Double = 1, elapsed: Double, count: Int = 1) -> Int? {
         if timed {
-            // The opening rider starts the first shift's clock and counts for nothing toward it.
+            // A new player's untimed first ride: it starts the first shift's clock and counts for nothing.
             if state.shiftLeft == nil { state.shiftLeft = shiftClockFor(state.wave); return nil }
             state.cleared += count
-            // The honoured last ride: its drop-off is the quota, so it clears the shift.
-            return state.lastRide ? advance(elapsed) : nil
+            return nil
         }
         state.heat = clamp(state.heat + HEAT_STEP + HEAT_PER_MARGIN * (clamp(margin, 0, 1) - TARGET_MARGIN) + (mult >= 2 ? HEAT_COMBO : 0), -1, 1)
         state.cleared += 1

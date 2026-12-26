@@ -535,7 +535,7 @@ export function planMedianBeds(rng, runs) {
 // So it is sized off the things around it instead: 1.9 long against a 5-unit tree, and 0.645 deep
 // against the 1.0-unit walk it sits beside — see `benchSet` for where on the lawn that puts it.
 export const BENCH_LEN = 1.9;
-const BENCH_SEAT_Y = 0.44;
+export const BENCH_SEAT_Y = 0.44;
 const BENCH_BACK_Z = -0.30;
 const BENCH_END_X = BENCH_LEN / 2 - 0.09;
 
