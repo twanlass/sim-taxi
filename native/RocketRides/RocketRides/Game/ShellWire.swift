@@ -204,6 +204,9 @@ final class ShellWire {
     @discardableResult
     func landCombo(_ key: String, _ tier: Int = 1) -> ComboLanded? {
         guard let fares = game.fares, fares.job() != nil else { return nil }
+        // A thrill seeker aboard who asked for this move names their drop-off. Before the combo's own
+        // gates: a landed move counts for them whatever it adds to the meter.
+        fares.moveLanded(key)
         let landed = game.combo.land(key, tier)
         if let l = landed, l.added > 0 { onCue?(.comboLanded(label: l.label, mult: l.mult)) }
         return landed

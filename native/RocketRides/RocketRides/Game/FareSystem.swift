@@ -38,6 +38,9 @@ final class FareSystem {
         /// The hand-off beat's own stream (run seed + 57) and the luggage's (run seed + 58).
         var beatRng = Rng(57)
         var luggageRng = Rng(58)
+        /// Who is a special rider (run seed + 59), and a kind to force on every eligible spawn.
+        var specialRng = Rng(59)
+        var forceSpecial = SpecialRiders.argForced
     }
 
     var state: FareState
@@ -54,10 +57,13 @@ final class FareSystem {
     private var santaSeen = false
     private var bankStop: BankStop? = nil
     private var lastBankAt = -Double.infinity
+    /// The special riders' spawn policy.
+    let specials: SpecialRiders
 
     init(_ rng: Rng, _ options: Options = Options()) {
         self.rng = rng
         o = options
+        specials = SpecialRiders(rng: options.specialRng, forced: options.forceSpecial)
         var s = FareState()
         s.shiftLeft = options.shift
         s.target = options.shift == nil ? nil : options.target
@@ -74,6 +80,13 @@ final class FareSystem {
         pin.postPosition = SIMD3(corner.x - centre.x, FareConsts.KERB_H, corner.z - centre.z)
         pin.postScale = 1
         pin.groupVisible = true
+    }
+
+    /// The signs of a kerb corner's offset from its junction: which way its two kerbs run.
+    private func cornerSigns(_ i: Int, _ j: Int) -> (sx: Double, sz: Double) {
+        let centre = intersectionCentre(i, j), corner = cornerFor(i, j)
+        let sign = { (v: Double) -> Double in v > 0 ? 1 : v < 0 ? -1 : 0 }
+        return (sign(corner.x - centre.x), sign(corner.z - centre.z))
     }
 
     /// The run's first pickup: a free junction one block past the taxi's next one along an exit it
@@ -325,12 +338,21 @@ final class FareSystem {
         fare.robberRoll = robberRoll
         fare.quest = (robberRoll || santa) && o.quest()
         fare.santa = santa
+        // Timed Arcade shifts only, and never over an event of its own. Off its own stream, so a
+        // special turning up does not move where anyone spawns.
+        if !vip && !bank && !santa && o.race() {
+            fare.special = specials.draw(wave: o.waves(), first: isFirstEver, board: state.fares)
+        }
+        if fare.special == .group { fare.party = specials.partySize() }
+        if fare.special == .thrill { fare.thrill = specials.thrillMove() }
         state.fares.append(fare)
         fare.dropoff = takeDropoffHint(taxiCar, spot)
             ?? pickIntersection(taxiCar, isFirstEver ? spot : nil, isFirstEver ? FIRST_FARE_MAX_TRIP_BLOCKS : nil, spot)
         fare.blocks = blockDistance(spot, fare.dropoff!)
         fare.vipMultiplier = vip ? VIP_PAYOUT : santa ? SANTA_PAYOUT : 1
         fare.value = jsRound(priceFor(spot, fare.dropoff!) * fare.vipMultiplier)
+        // A group pays per seat.
+        if fare.party > 1 { fare.value = partyPay(fare.value, fare.party) }
         let budget = budgetFor(taxiCar, spot, fare.dropoff!, vip: vip)
         fare.work = budget.work
         // The very first rider is never a panic: at least FIRST_FARE_MIN_CLOCK.
@@ -375,12 +397,17 @@ final class FareSystem {
         let bagRoll = o.luggageRng.next()
         let bagKind = o.luggageRng.pick(FareConsts.LUGGAGE_ODDS)
         let bagColor = o.luggageRng.pick(FareConsts.LUGGAGE_COLORS)
-        let bagged = LUGGAGE_ON && !santa && !bank && !vip && bagRoll < LUGGAGE_SHARE
+        let bagged = LUGGAGE_ON && !santa && !bank && !vip && fare.special == nil && bagRoll < LUGGAGE_SHARE
         slot.passenger.standing?.setLuggage(bagged ? bagKind : nil, bagColor)
         fare.luggage = bagged ? bagKind : nil
         slot.destination.groupVisible = false
         let corner = kerbFor(fare)
-        slot.marker.showAt(URGENCY_SEGMENTS, corner.x, corner.z, vip, carrying() != nil, fare.quest)
+        slot.marker.showAt(URGENCY_SEGMENTS, corner.x, corner.z, vip, carrying() != nil, fare.quest, markOf(fare))
+        // The group's friends stand beside the leader; on any other rider a slot's friends stay hidden.
+        if fare.party > 1 {
+            let s = cornerSigns(spot.i, spot.j)
+            slot.party.show(fare.party - 1, s.sx, s.sz)
+        } else { slot.party.hide() }
         return fare
     }
 
@@ -447,11 +474,13 @@ final class FareSystem {
         fare.slot.marker.beginTransfer()
     }
     private func urgencyOf(_ fare: Fare) -> Double { max(0, min(1, fare.timeLeft / fare.limit)) }
-    func colorOf(_ fare: Fare) -> String { fareColor(urgencyLevel(urgencyOf(fare)), fare.vip) }
+    /// A special rider's fixed hue wherever their colour is read: the route band, the off-screen
+    /// arrow, the drop-off's disc.
+    func colorOf(_ fare: Fare) -> String { markOf(fare)?.colour ?? fareColor(urgencyLevel(urgencyOf(fare)), fare.vip) }
     private func paintDropoff(_ fare: Fare, _ level: Int) {
         if fare.ringLevel == level { return }
         fare.ringLevel = level
-        fare.slot.destination.ring!.setColor(fareColor(level, fare.vip))
+        fare.slot.destination.ring!.setColor(markOf(fare)?.colour ?? fareColor(level, fare.vip))
     }
     private func beginRide(_ fare: Fare) {
         fare.boardingFrom = kerbFor(fare)
@@ -468,17 +497,55 @@ final class FareSystem {
         fare.beat = drawBeat()
         fare.beatSpent = false
         fare.ringLevel = nil
+        // A thrill seeker keeps it to themselves until the move lands: no ring, no arrow, no
+        // arrival. `nameDropoff` puts it down when they name it.
+        if fare.thrill != nil {
+            fare.veiled = true
+            fare.thrillLeft = THRILL_PATIENCE
+        } else { showDropoff(fare) }
+        fare.slot.marker.beginTransfer()
+    }
+    /// The drop-off's disc down for the fare aboard.
+    private func showDropoff(_ fare: Fare) {
         paintDropoff(fare, urgencyLevel(urgencyOf(fare)))
         place(fare.slot.destination, fare.dropoff!.i, fare.dropoff!.j)
         fare.slot.destination.ring!.setWaypoint(false)
         fare.slot.destination.ring!.appear()
-        fare.slot.marker.beginTransfer()
+    }
+    /// A thrill seeker names their drop-off: the move `landed` (the tip goes on the fare), or they
+    /// gave up waiting for it. Raised as an event on the next update.
+    private func nameDropoff(_ fare: Fare, landed: Bool) {
+        if !fare.veiled { return }
+        fare.veiled = false
+        if landed {
+            fare.tip = jsRound(fare.value * THRILL_TIP)
+            fare.value += fare.tip
+        }
+        showDropoff(fare)
+        pendingEvents.append(FareEvent(type: landed ? "thrill-landed" : "thrill-gave-up", fare: fare))
+    }
+    /// Tip the rider aboard `share` of their fare (a celebrity who lost the photographers), paid at
+    /// the drop-off with the rest. Answers the tip, 0 with nobody aboard.
+    @discardableResult
+    func tipAboard(_ share: Double) -> Double {
+        guard let fare = carrying() else { return 0 }
+        let tip = jsRound(fare.value * share)
+        fare.tip += tip
+        fare.value += tip
+        return tip
+    }
+    /// A combo move landed: a thrill seeker aboard who asked for it names their drop-off.
+    @discardableResult
+    func moveLanded(_ key: String) -> Bool {
+        guard let fare = carrying(), fare.veiled, fare.thrill?.accepts.contains(key) == true else { return false }
+        nameDropoff(fare, landed: true)
+        return true
     }
 
     // --- the robo-taxis' side of the board (Game/RoboTaxis.swift, Arcade from shift 4).
     func stealable() -> [Fare] {
         if state.gameOver || concealed() || state.delivered < 1 { return [] }
-        return state.fares.filter { $0.stage == "waiting" && !$0.vip && !$0.bank && !$0.robber && !$0.quest && $0.stand == nil && !$0.scripted }
+        return state.fares.filter { $0.stage == "waiting" && !$0.vip && !$0.bank && !$0.robber && !$0.quest && $0.stand == nil && !$0.scripted && $0.special == nil }
     }
     func steal(_ fare: Fare, _ car: Car) -> FareRide? {
         guard let at = state.fares.firstIndex(where: { $0 === fare }), fare.stage == "waiting" else { return nil }
@@ -570,6 +637,7 @@ final class FareSystem {
 
     private func clear(_ fare: Fare) {
         fare.slot.passenger.groupVisible = false
+        fare.slot.party.hide()
         fare.slot.destination.groupVisible = false
         fare.slot.marker.hide()
         if let at = state.fares.firstIndex(where: { $0 === fare }) { state.fares.remove(at: at) }
@@ -578,6 +646,11 @@ final class FareSystem {
     private func beginExit(_ slot: FareSlot, _ target2: Spot, _ taxiCar: Car, hold: Bool = false) -> FareFigure? {
         place(slot.passenger, target2.i, target2.j)
         slot.passenger.standing?.rest()
+        // A group's friends get out with the leader and run to their own spots on this kerb.
+        if slot.party.count > 0 {
+            let s = cornerSigns(target2.i, target2.j)
+            slot.party.show(slot.party.count, s.sx, s.sz)
+        }
         slot.passenger.groupVisible = true
         slot.destination.groupVisible = false
         slot.marker.hide()
@@ -664,9 +737,11 @@ final class FareSystem {
                 if !e.hold!.done { continue }
             } else {
                 standing?.exit(t, e.run.dx, e.run.dz)
+                if e.slot.party.count > 0 { e.slot.party.exit(t, e.run.dx, e.run.dz) }
             }
             if t >= 1 || e.hold?.done == true {
                 e.slot.passenger.groupVisible = false
+                e.slot.party.hide()
                 e.slot.curse.hide()
                 standing?.rest()
                 exits.remove(at: i)
@@ -771,10 +846,19 @@ final class FareSystem {
                 }
                 passenger.postScale = 1 + pop * POP_SCALE_RIDER
                 standing.highlight(glow)
+                if fare.party > 1 {
+                    fare.slot.party.wave(state.elapsed)
+                    fare.slot.party.highlight(glow)
+                }
             }
             if fare.stage == "riding" {
                 fare.slot.destination.ring!.update(state.elapsed)
                 fare.ridingFor += dt
+                // Out of patience, a thrill seeker names it anyway, untipped. Held with the clocks.
+                if fare.veiled && !state.paused {
+                    fare.thrillLeft -= dt
+                    if fare.thrillLeft <= 0 { nameDropoff(fare, landed: false) }
+                }
                 if fare.boarding != nil, !fare.scripted, let standing = passenger.standing {
                     fare.boarding! += dt
                     let t = min(1, fare.boarding! / BOARD_SECONDS)
@@ -784,6 +868,9 @@ final class FareSystem {
                     let doorRun = taxiDoorPoint(taxiCar, fare.boardingSide!, DOOR_STANDOFF)
                     let doorIn = taxiDoorPoint(taxiCar, fare.boardingSide!, -DOOR_REACH)
                     standing.board(t, doorRun.x - kerb.x, doorRun.z - kerb.z, doorIn.x - kerb.x, doorIn.z - kerb.z)
+                    if fare.party > 1 {
+                        fare.slot.party.board(t, doorRun.x - kerb.x, doorRun.z - kerb.z, doorIn.x - kerb.x, doorIn.z - kerb.z)
+                    }
                     if t >= 1 {
                         passenger.groupVisible = false
                         fare.boarding = nil
@@ -853,6 +940,8 @@ final class FareSystem {
                 return events
             }
             if !fare.directed && !(steered && (fare.stage == "riding" || carrying() == nil)) { continue }
+            // Nowhere to arrive at yet: a thrill seeker has not named it.
+            if fare.veiled { continue }
             if fare.stage == "waiting" && fare.stand != nil && bankStop?.tight == true {
                 if !atBankSteps(taxiCar) { continue }
             } else if distanceToTarget(fare, taxiCar) >= ARRIVE_RADIUS { continue }
@@ -887,7 +976,8 @@ final class FareSystem {
                 fare.figure = beginExit(fare.slot, fare.target, taxiCar, hold: fare.robber)
                 emit("delivered", fare)
                 if let wave = o.race() ? o.waves() : nil, !(wave.timed && fare.robber) {
-                    let next = wave.delivered(margin: fare.limit > 0 ? fare.timeLeft / fare.limit : 0, mult: verdict.mult, elapsed: state.elapsed)
+                    let next = wave.delivered(margin: fare.limit > 0 ? fare.timeLeft / fare.limit : 0, mult: verdict.mult, elapsed: state.elapsed,
+                                              count: fare.party)   // a group counts once per rider
                     if let next { events.append(FareEvent(type: "wave", fare: nil, wave: next)) }
                 }
             }
@@ -895,7 +985,7 @@ final class FareSystem {
         // Arcade's timed shift, after the fares so a drop-off on the buzzer's own frame counts.
         if o.race() && !state.gameOver && !state.paused, let shift = o.waves(), shift.timed, shift.tick(dt, state.elapsed) {
             let aboard = carrying()
-            let outcome = shift.buzzer(aboard: aboard != nil, elapsed: state.elapsed)
+            let outcome = shift.buzzer(aboard: aboard != nil, elapsed: state.elapsed, count: aboard?.party ?? 1)
             // Whatever the outcome, the kerb empties: the shift ended on them, so nobody is struck.
             for fare in state.fares where fare.stage == "waiting" { clear(fare) }
             switch outcome {
@@ -976,6 +1066,7 @@ final class FareSystem {
         for other in state.fares { clear(other) }
         for e in exits {
             e.slot.passenger.groupVisible = false
+            e.slot.party.hide()
             e.slot.passenger.standing?.rest()
         }
         exits.removeAll()
@@ -998,6 +1089,8 @@ final class FareSystem {
         lastVipAt = -Double.infinity
         lastBankAt = -Double.infinity
         santaSeen = false
+        specials.reset()
+        for slot in slots { slot.party.hide() }
         o.waves()?.reset()
     }
     /// `fareFor(object)`: the fare a picked slot belongs to.

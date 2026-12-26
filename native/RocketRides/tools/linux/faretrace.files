@@ -45,6 +45,7 @@ RocketRides/Game/Progress.swift
 RocketRides/Game/RepairClip.swift
 RocketRides/Game/RepairClipFilm.swift
 RocketRides/Game/RepairFx.swift
+RocketRides/Game/RiderGlyph.swift
 RocketRides/Game/Rink.swift
 RocketRides/Game/Roadwork.swift
 RocketRides/Game/RoofSign.swift
@@ -58,6 +59,7 @@ RocketRides/Game/Sightline.swift
 RocketRides/Game/Signs.swift
 RocketRides/Game/Skidmarks.swift
 RocketRides/Game/SmashPay.swift
+RocketRides/Game/SpecialRiders.swift
 RocketRides/Game/Speech.swift
 RocketRides/Game/Spray.swift
 RocketRides/Game/StreetMath.swift

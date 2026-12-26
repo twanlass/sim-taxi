@@ -555,7 +555,7 @@ extension Traffic {
         }
         if taxiScatter && taxiActive && taxi.boost { clearAhead(taxi, SCATTER_RANGE) }
         for car in policeCars where car.chase > 0 && !car.crashed { clearAhead(car, SCATTER_RANGE / 2) }
-        for car in cars where car.guest && car.chase > 0 && !car.crashed && !car.racer { clearAhead(car, SCATTER_RANGE / 2) }
+        for car in cars where car.guest && car.chase > 0 && !car.crashed && !car.racer && !car.paparazzi { clearAhead(car, SCATTER_RANGE / 2) }
         for car in cars {
             let target = car.fleeing ? 1.0 : 0.0
             car.scatter += (target - car.scatter) * min(1, dt * (target > car.scatter ? 12 : 1.2))
