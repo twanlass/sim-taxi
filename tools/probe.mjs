@@ -56,7 +56,7 @@ import { createStreetProps, planStreetProps } from '../src/game/streetprops.js';
 import { createGarbage, planTrashPiles } from '../src/game/garbage.js';
 import { createRoboTaxis, RACE, DOWN_SECONDS, shiftRobos, SHIFT_ROBOS } from '../src/game/robotaxi.js';
 import { createRideShare, fleetFor, spawnGapFor, SHARE } from '../src/game/rideshare.js';
-import { feetShort, nearMissScale, rollShort, NEAR_GAP, NEAR_BEATS } from '../src/game/nearmiss.js';
+import { feetShort, nearMissScale, rollShort, nearMissShot, NEAR_GAP, NEAR_BEATS, NEAR_EASE } from '../src/game/nearmiss.js';
 import { shiftDoneScale, shiftDoneCount, BEATS, TOTAL_MS } from '../src/game/shiftdone.js';
 import { shiftStartScale, shiftStartCount, shiftStartFlight, shiftStartWords, START_BEATS, START_MS, FLY_AT } from '../src/game/shiftstart.js';
 import { createWaves, quotaFor, kerbSize, gapFor, paceFor, PATIENCE_SWING, GAP_SWING, BREAK_SECONDS, timedQuotaFor, shiftClockFor, patrolsFor } from '../src/game/waves.js';
@@ -74,7 +74,8 @@ import { createCarWash } from '../src/city/carwash.js';
 import { createGasStation, gasStationSite } from '../src/city/gasstation.js';
 import { gasPriceFor, GAS_PRICE, kerbFor } from '../src/game/fares.js';
 import { createGasBoost, GAS_BOOST_TIME, GAS_RUSH, GAS_RUSH_DWELL } from '../src/game/gasboost.js';
-import { gearFor as gasGearFor } from '../src/game/upgrades.js';
+import { createTaxiParts as taxiParts, gearFor as gasGearFor } from '../src/game/upgrades.js';
+import { createPartLoss } from '../src/game/partloss.js';
 import { collectPanes, entrances, lampKeepOff, streetLamps } from '../src/game/citylights.js';
 import { GAS_MODE, LOT_Y, ROADSIDE_MODE, roadsideCorner, roadsideKind } from '../src/city/roadside.js';
 import { onLawn } from '../src/city/ground.js';
@@ -295,6 +296,8 @@ import { createTitleReel, SHOT as REEL_SHOT } from '../src/game/titlereel.js';
 import { placeSpeech } from '../src/game/speech.js';
 import { createCrushSlowMo, CRUSH_SLOW_MIN, CRUSH_SLOW_HOLD, CRUSH_SLOW_HOLD_MAX, CRUSH_SLOW_OUT } from '../src/game/crushslowmo.js';
 import { stillCrop, STILL_ASPECT } from '../src/game/polaroid.js';
+import { chipPaint } from '../src/geometry/taxiscratches.js';
+import { PropLambertNodeMaterial } from '../src/util/gpumaterial.js';
 import { createShelf, createSpotter, pickBest, planCuts, reelRate, CLIP_MAX } from '../src/game/highlights.js';
 import { irisRadius, irisZoom, IRIS_CLOSE_MS, IRIS_HOLD_MS, IRIS_SHUT_MS, IRIS_MS, IRIS_ZOOM } from '../src/game/iris.js';
 
@@ -10371,6 +10374,21 @@ function rideToPickup() {
       && m.customProgramCacheKey().endsWith('-chips');
   });
   check('the chips patch the shell\'s and both lids\' shaders, under a key of their own', patchOk);
+  // And under WebGPU, the default renderer, where `onBeforeCompile` is never called: the chips there
+  // are nodes the material has to carry (chipDiffuse), through a clone too, under a key of their own.
+  {
+    const node = () => new PropLambertNodeMaterial({ vertexColors: true });
+    const [shell, hood, boot] = [node(), node(), node()];
+    const plainKey = shell.customProgramCacheKey();
+    const onNodes = chipPaint({ shell, hood, boot });
+    onNodes.setWear(new Map([['1,1', 0.7]]));
+    check('on WebGPU the chips are nodes on all three materials, reading the one wear',
+      onNodes.materials.every((m) => m.chips?.wear.value.x === 0.7 && m.clone().chips === m.chips
+        && !Object.hasOwn(m, 'onBeforeCompile') && m.customProgramCacheKey() !== plainKey)
+      && hood.chips.offset.x > 0 && boot.chips.offset.x < 0);
+    const painted = fs.readFileSync(new URL('../src/util/gpupaint.js', import.meta.url), 'utf8');
+    check('and the glossy paint asks for them', painted.includes('this.chipDiffuse(builder)'));
+  }
   // The street taxi's doors are hand-wound panels: every triangle of one has to face out of the car.
   {
     const at = streetParts().shell().attributes.position;
@@ -14420,12 +14438,79 @@ function rideToPickup() {
     const top = () => Math.max(...pointsOf('taxi-part-glove-plate').map((v) => v.y));
     const flat = top();
     car.damage.setHood(0.45); const sprung = top();
-    car.setParts({ glove: 1, bar: 1, magnet: 1 });
-    car.damage.setHood(0.45); car.damage.setBoot(0.6);
-    const tied = Math.abs(top() - flat) < 1e-6 && !shown('taxi-hood-hinge') && !shown('taxi-boot-hinge');
-    car.damage.setHood(null); car.damage.setBoot(null);
-    check('the glove\'s plate goes up with a sprung hood; the ram bar ties the hood down, and the magnet the trunk',
-      sprung > flat + 0.2 && tied, `plate top ${flat.toFixed(2)}, ${sprung.toFixed(2)} sprung`);
+    car.setParts({ glove: 1, bar: 1 });
+    car.damage.setHood(0.45);
+    const strapped = top();
+    car.damage.setHood(null);
+    check('the glove\'s plate goes up with a sprung hood, and by less with its spring through the ram bar',
+      sprung > flat + 0.2 && strapped > flat + 0.05 && strapped < sprung - 0.05 && Math.abs(top() - flat) < 1e-6,
+      `plate top ${flat.toFixed(2)}, ${sprung.toFixed(2)} sprung, ${strapped.toFixed(2)} strapped`);
+
+    // The lids are the biggest sign of damage there is, so a part rides on one and does not hold it shut.
+    const crown = (name) => Math.max(...pointsOf(name).map((v) => v.y));
+    const settle = (parts, lid, angle) => { car.setParts({ glove: 0, bar: 0, engine: 0, magnet: 0, eject: 0, ...parts }); car.damage[lid](angle); };
+    settle({ engine: 1 }, 'setHood', null);
+    const [shutHood, motor] = [crown('taxi-bonnet-chequer'), crown('taxi-part-motor')];
+    car.damage.setHood(0.45);
+    const hoodUp = crown('taxi-bonnet-chequer') - shutHood;
+    check('the hot rod\'s hood flaps round the motor, which stays put',
+      hoodUp > 0.1 && shown('taxi-hood-bay') && !shown('taxi-hood-hinge') && crown('taxi-part-motor') === motor, `up ${hoodUp.toFixed(2)}`);
+    car.damage.setHood(null);
+    const rides = ['magnet', 'eject'].map((id) => {
+      const part = id === 'magnet' ? 'taxi-part-magnet' : 'taxi-part-seat';
+      settle({ [id]: 1 }, 'setBoot', null);
+      const down = pointsOf(part);
+      car.damage.setBoot(0.6);
+      const up = pointsOf(part);
+      const moved = Math.min(...up.map((v, i) => v.distanceTo(down[i])));
+      const open = shown('taxi-boot-hinge') && shown('taxi-boot-hole');
+      car.damage.setBoot(null);
+      const back = Math.max(...pointsOf(part).map((v, i) => v.distanceTo(down[i])));
+      return { id, moved, ok: open && moved > 0.02 && back < 1e-6 };
+    });
+    check('a sprung trunk goes up with the magnet or the seat on it, and shuts with it',
+      rides.every((r) => r.ok), rides.map((r) => `${r.id} ${r.moved.toFixed(2)}`).join(', '));
+
+    // ...and a hit in the last third takes it off (game/partloss.js).
+    {
+      settle({ eject: 1 }, 'setBoot', 0.6);
+      const hinge = named('taxi-boot-hinge');
+      const loaded = -hinge.rotation.z;
+      const cab = { hp: 100, yaw: 0, v: 8, crashed: false, staged: false };
+      let on = 'eject'; let riding = false; const sold = []; let finished = 0; const landed = [];
+      const loss = createPartLoss({
+        taxi: cab, group: car.group, load: car.trunkLoad, setLoose: car.setTrunkLoose, carried: () => on, busy: () => riding,
+        lose: (id) => { sold.push(id); on = null; }, done: () => { finished += 1; car.setParts({ eject: 0 }); }, roadY: 0, rng: () => 0.4,
+        onLand: ({ at }) => landed.push(at.x),
+      });
+      const step = (n) => { for (let i = 0; i < n; i++) { car.damage.setBoot(0.6); loss.update(1 / 60); } };
+      cab.hp = 40; loss.hit(); step(5);
+      const early = loss.flying();
+      cab.hp = 30; step(5);
+      const unhit = loss.flying();
+      riding = true; loss.hit(); step(30);
+      const waited = !loss.flying();
+      riding = false; step(2);
+      const off = loss.flying() && sold.join() === 'eject' && shown('taxi-part-seat');
+      const bare = -hinge.rotation.z;
+      let low = Infinity; let far = 0;
+      for (let i = 0; i < 100; i++) { step(1); const at = named('taxi-part-seat').getWorldPosition(new THREE.Vector3()); low = Math.min(low, at.y); far = Math.max(far, at.length()); }
+      step(60);
+      check('a hit at 34% or less tears the seat off the trunk: not before, not without a hit, not under a rider',
+        !early && !unhit && waited && off, `early ${early}, unhit ${unhit}, waited ${waited}, off ${off}`);
+      check('it lands on the road, goes, and leaves the lid flapping all the way',
+        landed.length > 0 && low > -0.6 && far > 3 && finished === 1 && !shown('taxi-part-seat') && bare > loaded * 2,
+        `${landed.length} bounces, lowest ${low.toFixed(2)}, lid ${loaded.toFixed(2)} then ${bare.toFixed(2)}`);
+      // A repair with one in the air: gone at once, and the next one is bolted where it belongs.
+      on = 'eject'; car.setParts({ eject: 1 }); cab.hp = 20; loss.hit(); step(10);
+      loss.reset(); car.damage.setBoot(null); on = 'eject'; car.setParts({ eject: 1 });
+      const l = car.trunkLoad;
+      check('a repair puts the trunk\'s load back where it belongs',
+        !loss.flying() && l.position.length() < 1e-9 && Math.abs(l.quaternion.w) > 1 - 1e-9 && l.scale.x === 1);
+      const books = taxiParts(null, { pack: false });
+      books.put({ eject: 1, goose: 1 }); books.lose('eject');
+      check('a part torn off is off the books, for sale again, and nothing else is', books.level('eject') === 0 && books.level('goose') === 1);
+    }
     check('chameleon paint comes in different colours each shift', new Set(paints).size === 5, `${new Set(paints).size} of 5 differ`);
   }
 
@@ -25275,7 +25360,8 @@ let chopperOrder; // likewise
       && over.s.wave === 2 && over.s.cleared === 0 && over.s.last === 1,
     `${over.end}, $${over.money}, shift ${over.s.wave}`);
   check('timed shifts: and one who would have made the quota does not save the shift',
-    short.end === 'shift-over' && short.aboard && short.empty === (short.near === null) && short.money === 0 && short.over && short.s.wave === 1,
+    short.end === 'shift-over' && short.aboard && short.empty && short.aboard.slot.destination.group.visible === (short.near !== null)
+      && short.money === 0 && short.over && short.s.wave === 1,
     `${short.end}, $${short.money}, shift ${short.s.wave}`);
 
   // Just short (game/nearmiss.js): only for the drop-off that would have made it, and close; the taxi's
@@ -25300,6 +25386,20 @@ let chopperOrder; // likewise
     feetShort({ need: 3, got: 2, seats: 1, gap: 8 }) === 32 && feetShort({ need: 3, got: 1, seats: 1, gap: 8 }) === null
       && feetShort({ need: 3, got: 1, seats: 2, gap: 0.05 }) === 1 && feetShort({ need: 3, got: 2, seats: 1, gap: NEAR_GAP + 1 }) === null
       && into === 0 && still === 0, `${into} reached it, ${still} still rolling`);
+
+  // Whichever way the taxi came, the whole ring is over the words by the time they land: they reach up
+  // to about 0.42 of the half-height under the middle, and the ring stands 0.545 of its own radius below itself.
+  let lowest = Infinity;
+  for (let a = 0; a < 16; a++) {
+    for (const gap of [8, 20, NEAR_GAP + 9.6]) {
+      const taxi = { x: Math.cos(a * Math.PI / 8) * gap, z: Math.sin(a * Math.PI / 8) * gap };
+      const shot = nearMissShot(taxi, { x: 0, z: 0 });
+      lowest = Math.min(lowest, (0.545 * ((shot.x + shot.z) / Math.SQRT2 - RING_R)) / shot.zoom);
+    }
+  }
+  const unsettled = Math.exp(-NEAR_EASE * NEAR_BEATS.words / 1000);
+  check('timed shifts: just short keeps the ring over the words, and the camera is there before them',
+    lowest > -0.42 && unsettled < 0.05, `ring down to ${lowest.toFixed(2)}, ${(unsettled * 100).toFixed(0)}% of the move left`);
 
   const black = BEATS.down + BEATS.title + BEATS.count;
   check('timed shifts: a cleared shift stops on black with its count finished, and the street comes back',

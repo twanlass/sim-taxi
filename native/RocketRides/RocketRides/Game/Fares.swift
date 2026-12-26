@@ -490,10 +490,10 @@ final class FareExit {
     var hold: (settled: Bool, done: Bool, fade: Bool, since: Double)? = nil
     var stolen: (rx: Double, rz: Double, ix: Double, iz: Double)? = nil
     var ride: FareRide? = nil
-    /// Off the magnet or out of the ejector seat: this steps the whole way out.
-    var drop: RiderDrop? = nil
     /// Popped out of a rammed robo-taxi: the fare, back on the board once the hop to the kerb lands.
     var spill: Fare? = nil
+    /// Off the magnet or out of the ejector seat: this steps the whole way out.
+    var drop: RiderDrop? = nil
     init(slot: FareSlot) { self.slot = slot }
 }
 

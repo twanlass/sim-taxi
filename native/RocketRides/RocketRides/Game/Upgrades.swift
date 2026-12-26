@@ -160,7 +160,16 @@ final class TaxiParts {
     /// Bolt on each of `ids`, and take off what one of them replaces.
     func fit(_ ids: [String]) {
         for id in ids where partOf(id) != nil { fitted = withPart(fitted, id) }
+        save()
+    }
+    private func save() {
         if saves { store?.setItem(PARTS_KEY, JS.stringify(.object(PARTS.map { JSMember(key: $0.id, value: .number(Double(level($0.id)))) }))) }
+    }
+    /// One torn off by a crash (PartLoss.swift): for sale again, with nothing back for it.
+    func lose(_ id: String) {
+        guard partOf(id) != nil else { return }
+        fitted[id] = 0
+        save()
     }
     /// Any set of parts, for the tools: on the car, never in the store.
     func put(_ next: [(id: String, level: Int)]) {

@@ -3189,10 +3189,10 @@ with no clocks the kerb choice is mostly "the nearest one", and the skill is all
 **A shift missed by a few feet plays in slow motion** (game/nearmiss.js; Tyler, 2026-12-26: "a slow mo
 fail screen that shows you just coming up short"). When the rider aboard at the buzzer was the one that
 would have made the quota, and the taxi was within `NEAR_GAP` (36 units, under two blocks) of dropping
-them, their ring stays up and the world drops to 0.12 of its speed, easing back over 2.6 s
+them, their ring stays up (and nothing else of theirs, nor the shift bar) and the world drops to 0.12 of its speed, easing back over 2.6 s
 (`nearMissScale`). The camera frames the taxi and the ring together on wall time, the taxi brakes by itself and
-always stops outside the ring's reach (`rollShort`), and "So close!" lands bottom centre over how
-far it was, at 4 feet to a unit. At 2.9 s the iris closes on the empty ring, and the "Shift Missed!"
+always stops outside the ring's reach (`rollShort`), and once the camera has settled (0.65 s) "So close!" lands
+bottom centre, under the pair whichever way the taxi came (`nearMissShot`), over how far it was, at 4 feet to a unit. At 2.9 s the iris closes on the empty ring, and the "Shift Missed!"
 card adds "The last was 27 ft away." Every other miss (nobody aboard, further off, two short, or a
 rider whose drop-off is still hidden) ends the plain way. `?nearmiss=classic` ends all of them that way.
 
@@ -5538,7 +5538,7 @@ the taxi for testing without the shop, laid over whatever the shop fitted.
 **The boxing glove** (`glove`) is a big red glove on a coil spring, bolted to the
 front lip of the hood by a steel plate (`geometry/boxingglove.js`). The coil bends (`geometry/flex.js`): it
 goes out between the ram bar's rails before it swings, and comes down 0.3 over a punch so as not to go in at
-a car's windows. A sprung hood takes the plate up with it, unless the ram bar is on too, which ties it down. A car about to take the taxi's nose is punched out of its line before the two
+a car's windows. A sprung hood takes the plate up with it; with the ram bar on too the spring is through its rails, and the hood only chatters. A car about to take the taxi's nose is punched out of its line before the two
 touch: the taxi pays no HP and keeps its speed, and the car gets a dent and a stun. The glove fires off the
 gap that will be left when it lands, so it reaches out further the faster the two are closing. A car square
 in front goes to the kerb, one crossing goes on the way it was heading. The fist lands with the crash's own
@@ -5564,8 +5564,8 @@ none of it: the car stays stunned on its lane, the body's place is its `knock` o
 charges the taxi nor slows it.
 
 **The rider magnet** (`magnet`) is a red horseshoe on the trunk (`geometry/magnet.js`,
-`game/magnet.js`). It is clamped in a steel ball on a short stub, bolted to the trunk lid, and rocks about that ball; the
-trunk does not spring open under it. A waiting rider the taxi could collect is pulled off the kerb from 13 units away
+`game/magnet.js`). It is clamped in a steel ball on a short stub, bolted to the trunk lid, and rocks about that ball; a
+sprung trunk [flaps with it on](#what-damage-does-to-the-parts). A waiting rider the taxi could collect is pulled off the kerb from 13 units away
 (`MAGNET_REACH`), so the taxi has to be on their street rather than at their corner. A bolt grabs
 them first (`GRIP`, 0.34 s): they are dragged off their feet, shaking. Then they are yanked across back
 first, stretched (`FLY`, 0.34 s), and the hit rocks the magnet back on its bolts and squashes it, with
@@ -5580,8 +5580,8 @@ drop-off ring are the ordinary ride's. Robbers, who start their ride in the cab,
 trunk lid and facing off the back of the car (`geometry/ejectorseat.js`), and riders ride out there in it,
 looking back the way they came (Tyler, 2026-12-25; it was
 [a hatch, and then a seat on the roof](gameplay-history.md#the-ejector-hatch-2026-12-25) first). The whole rig
-is turned round (`taxi-eject`, `geometry/taxi.js`), so in its own frame +x is still the way the seat faces. The
-trunk does not spring open under it. The goose and the ball stand further up the roof while it is on, the ball
+is turned round (`taxi-eject`, `geometry/taxi.js`), so in its own frame +x is still the way the seat faces. A
+sprung trunk [flaps with it on](#what-damage-does-to-the-parts). The goose and the ball stand further up the roof while it is on, the ball
 upright, because its back comes right up to the edge (`BY_SEAT`, `geometry/rooftoys.js`). At the kerb they run (`RUN`, 0.34 s), leap
 and turn one somersault onto it (`LEAP`, 0.6 s), which is as long as the run to the door takes, and the
 taxi never waits. Seated, the figure hangs off the seat itself: it goes over jumps with the car, the crash
@@ -5595,6 +5595,31 @@ corner in a puff of dust. Where that corner is a park or a plaza they come down 
 as they do off the magnet (`game/riderfall.js`). Robbers use the door both ways: the arrest needs them on the kerb. So does a
 group, with the magnet too, since either part holds one rider. The seat folds
 face down over the trunk while the taxi goes in and out of the garage, whose door is lower than its headrest.
+
+#### What damage does to the parts
+
+The hood and the trunk flapping are the biggest signs that the taxi is hurt, so no part holds either one shut
+(Tyler, 2026-12-26: "can we preserve those somehow? maybe you lose trunk mounted stuff if you take too much
+damage?"; `?partdamage=classic` is how it was). A lid flaps with what is on it, by less than a bare one:
+
+| On the lid | Opens to |
+|---|---|
+| Magnet or ejector seat on the trunk | 0.36 of the bare lid's angle (`TRUNK_LOADED`), or the seat's back goes into the goose |
+| Hot rod motor through the hood | 0.6 (`HOOD_MOTOR`): the hood with the motor's hole in it swings round the motor |
+| Glove on the hood, with the ram bar | 0.3 (`HOOD_STRAPPED`): the spring runs between the bar's rails |
+
+**A hit that leaves the taxi at 34% or less tears the magnet or the seat off** (`game/partloss.js`). That is where
+the dark plume starts (`CRITICAL`). It tumbles away, bounces and is gone after 2.2 s, and the bare lid flaps
+all the way. The part is lost: nothing comes back for it, and the garage can sell it again. Three limits:
+
+- It takes a *hit* down there, not just the HP. Otherwise a magnet bought without a repair would drop off on
+  the garage's driveway.
+- A rider on the part, or on the way to it, is delivered first.
+- Parts anywhere else stay on. The motor, the glove and the bar are bolted to the body.
+
+Everything on the trunk hangs off one group, `taxi-trunk-load` (`geometry/taxi.js`), which the lid turns about its
+hinge and the tear throws. The magnet's and the seat's own frames are under it, so a rider goes up and down with
+the lid, and the crash replay's tape has the lot.
 
 **The chrome wheels** (`tyres`) turn the handbrake drift into a power slide. Every taxi's drift pays one
 kick when the gas goes back down. With the wheels, a brake held on through the slide keeps charging it

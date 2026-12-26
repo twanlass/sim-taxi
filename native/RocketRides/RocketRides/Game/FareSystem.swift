@@ -804,19 +804,19 @@ final class FareSystem {
             let t = min(1, e.elapsed / (e.bail ? BAIL_SECONDS : e.stolen != nil ? BOARD_SECONDS : EXIT_SECONDS))
             let standing = e.slot.passenger.standing
             if e.ride?.aboard == true { continue }
-            if let d = e.drop {
-                if !d.step(dt) { continue }
-                e.slot.passenger.groupVisible = false
-                standing?.rest()
-                exits.remove(at: i)
-                continue
-            }
             if let fare = e.spill {
                 standing?.exit(min(t, EXIT_HOLD_AT), e.run.dx, e.run.dz)
                 if t >= EXIT_HOLD_AT {
                     exits.remove(at: i)
                     landSpill(e, fare)
                 }
+                continue
+            }
+            if let d = e.drop {
+                if !d.step(dt) { continue }
+                e.slot.passenger.groupVisible = false
+                standing?.rest()
+                exits.remove(at: i)
                 continue
             }
             if let s = e.stolen {
@@ -1127,9 +1127,13 @@ final class FareSystem {
             if let aboard, !aboard.veiled, !aboard.hot, outcome == .missed, nearMissOn {   // neither has a ring to be short of
                 feet = feetShort(need: shift.quota(), got: shift.state.cleared, seats: aboard.party, gap: distanceToTarget(aboard, taxiCar) - ARRIVE_RADIUS)
             }
+            // Off the board either way, with whatever still showed them: a figure caught climbing in, the
+            // clock over the roof, which would hang in the air as the taxi rolls on from under it.
+            if let aboard { clear(aboard) }
             if let feet, let aboard {
                 state.nearMiss = NearMissResult(feet: feet, i: aboard.target.i, j: aboard.target.j, reach: ARRIVE_RADIUS)
-            } else if let aboard { clear(aboard) }
+                aboard.slot.destination.groupVisible = true
+            }
             switch outcome {
             case .cleared: events.append(FareEvent(type: "wave", fare: aboard, wave: shift.state.wave))
             case .missed:

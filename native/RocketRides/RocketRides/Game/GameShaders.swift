@@ -16,7 +16,8 @@ extension Game {
         for slot in fares.slots where slot.rootVisible {
             // `pin.getWorldPosition`: the pin's group under the slot's root, which stands at the origin.
             for pin in [slot.passenger, slot.destination] where pin.groupVisible {
-                out.append((pin.groupPosition.x, pin.groupPosition.z, nil))
+                // The post, out on the kerb: the pin's own group stands on the middle of the junction.
+                out.append((pin.groupPosition.x + pin.postPosition.x, pin.groupPosition.z + pin.postPosition.z, nil))
             }
         }
         return out

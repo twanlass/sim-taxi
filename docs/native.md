@@ -586,7 +586,10 @@ strings compare as numbers).
   every draw under it but the ghost outline, and the damage parts by name (`taxi-boot-hinge`,
   `taxi-hood-bay`, `taxi-bumper-hinge` > `taxi-bumper-bar`, the lamp housings and wires, the
   broken screen, ...; the bumpers and mirrors are shown or hidden). The lamp pods' hang is written
-  over `TaxiMesh`'s.
+  over `TaxiMesh`'s. The hit flash (`TaxiDamageRig.flash`) is the nodes' `lift`, written here since
+  2026-12-26; before that the level was worked out and nothing read it. **The chipped paint is still
+  not drawn** (`TaxiDamageRig.wear`, read by nothing): it is decided per fragment, so it needs a few
+  lines in `Paint.h`, and any change to the shaders makes the 2017 Apple TV's stored pipelines stale.
 - *A struck car* stays in the traffic's own pools. The traffic's render pass skips a crashed car, so
   after it `traffic.writeWreckShell(car, shell.matrix, keep:)` writes the car's body, wheels and
   parts at its shell's pose, darkened by the shell's scorch; a vanished crush shell writes zeros.
@@ -2400,6 +2403,36 @@ marks each state the phone reports.
 - The New Move clip's layer (`ClipLayerUIView.scale`) follows the ratio, so the card is drawn at the
   city's own density.
 
+## The ink looks (`Render/Ink.h`, `Render/Ink.swift`, port of #1015)
+
+A preview, off by default: Settings has an **Ink** row on the iPhone (Off, Dots, Traffic, Yours, Quiet city,
+Loco lines), kept in a key of its own (`simTaxi.ink`) and live, so it can be stepped through with the game
+paused behind it. `-ink tone|heavy|yours|quiet|rush` for a still.
+
+- **It is another version of the last pass.** `fs_composite_ink` is `fs_composite` with `inked` (Ink.h) on the
+  end, so there is no second drawing of the city, and Off runs the pass the app always ran.
+- **Whose each pixel is** rides in the share target's blue, which is why that target went from two 8-bit
+  channels to four, looks on or off. `InkClass` names each draw's owner once, from its kit name.
+- **Leaf cards and grass take no ink at all** (Tyler, 2026-12-26: "too noisy"): any alpha-cut mesh has a class of
+  its own, and a pixel beside one skips that axis of the line test.
+- **The donut is a silhouette only** (`InkClass.outline`, the roof's and the courier's): no creases or paint lines
+  inside it, so its sprinkles are flecks of color.
+- **Blended draws leave the blue alone** (their pipelines' write mask): half a puff of smoke over a bumper
+  mixed traffic's half with the city's zero and landed on the police's number, so the car wore specks of red.
+- **The share's alpha falls with the haze** once it has taken more than half of a surface, and the thin lines
+  fade on it. The land past the island's rim is drawn in the sky's color but keeps its depth, so its outline
+  hung in the air, and a boat's with it.
+- **Police share the traffic's pools,** so a police car is marked in its instance matrices: the last row of the
+  first column, zero in any transform, which `drawMatrix` drops again.
+- **Not with Antialiasing on,** which has no share target and no last pass; the row sleeps and says so. The
+  TV has no row.
+- **The garage shop wears the same look** (`InkLook.indoors`), less the white ring, the faded color and the speed
+  lines: one car in a room needs no telling apart, and the room's lamp is worth keeping. Its soft focus is off while it is
+  inked, since the lines come off the depth and would lie sharp over the blur. `-garageroom 1 -ink quiet`.
+- **The last pass measures depth with the camera it was drawn with.** It used the city's 1,399 units in the garage too,
+  whose camera is 124 deep: every step read 11 times too large, for the ink and for the occlusion both.
+- The web's other looks (hatching, print colors) are not ported.
+
 ## The graveyard wall comes down (port of #961)
 
 In Joystick mode the graveyard's low wall breaks ([city.md](city.md#the-graveyard)), and the
@@ -2735,6 +2768,7 @@ clone could not resolve the older commits.
 | `Game/SplashLogo.swift` | `src/game/splashlogo.js`, `src/game/logoglyphs.js` | 8adf26b7 |
 | `Audio/SplashSound.swift` | `src/game/splashsound.js` | 8adf26b7 |
 | `UI/CreditEgg.swift`, `UI/CreditEggView.swift` | `src/game/creditegg.js`, `index.html` (`.title-credit-claude`, `.title-egg*`, `title-egg-flicker`) | 8adf26b7 |
+| `Render/Ink.swift`, `Render/Ink.h` | `src/game/gpuink.js`, `src/game/inkclass.js` (PR #1015) | 8c13252c |
 | `Game/CarGhosts.swift` | `src/game/carghosts.js`, `src/geometry/ghostoutline.js` (`set`), `src/main.js` L3912, L9683 | bb75883b |
 | `Game/StreetRubber.swift`; `StoryWire.streetFx`, `Game.rivalLine`, `GameFx.racerFlame` | `src/main.js` `copRubber`, `raceRubber`, `raceBurnout`, `COP_REAR`, `racerFlame`, `rivalLine` (L3016-3031, L4482-4486, L8224-8340, L10266-10285) | bb75883b |
 
@@ -3112,9 +3146,9 @@ as on Loco (`kickInHand`, `onPedal`), both as the web.
 `Waves(timed: true)` is the app's Arcade: `Waves.swift`, the buzzer in `FareSystem.update`, the clock and the
 "2 more!" warning in `ShiftBar.label` (which the HUD draws from), the patrols by shift. `-wave N` opens on shift
 N, unranked. The title has one Play (`Days.modeAtBoot`); launching with `-story classic` brings Story back.
-`errand` holds the break's countdown while the garage has the taxi. What a break offers beside
-the garage is [the off-duty events](#the-off-duty-events-port-of-997). A rider aboard at 0:00 is lost, quota in or not. `tools/faretrace.mjs` runs six timed
-scenarios and they match, with the web's special riders off (no port of those here yet). Its driver had been stuck at the first junction since #964 (a lane shorter than its step
+`errand` holds the break's countdown while the garage has the taxi. What a break offers beside the garage is
+[the off-duty events](#the-off-duty-events-port-of-997). A rider aboard at 0:00 is lost, quota in or not. `tools/faretrace.mjs` runs six timed
+scenarios and they match. Its driver had been stuck at the first junction since #964 (a lane shorter than its step
 handed the car back one), so the older scenarios say something again too: they showed the app keeping
 fractions of a second on Story's rider clocks, now whole seconds as the web's. What still differs is the
 boarding figure by 0.006, which is the new taxi body's door.
@@ -3158,7 +3192,9 @@ a phone, the tap that skips it with a thumb on the stick, and a new player's shi
 buzzer (`state.nearMiss`), `Game.frame` slows `tick` and rolls the taxi by hand (a crashed taxi is posed by neither the
 traffic nor the damage rig), the ending's camera steps on wall time, and `CrashWire`'s end spot moves from the gap to
 the ring when the iris starts. `-nearmiss classic` is the plain miss. `tools/faretrace` has two such misses in its timed
-scenarios (64 and 78 ft) and matches the web. The view was only parsed on Linux, and is **uncompiled**.
+scenarios (64 and 78 ft) and matches the web. Compiled for the iPhone and the Apple TV and seen in
+the simulator; the fixes from that run (the shift bar away, words after the camera, the card's reason on two lines) have been
+parsed on Linux only.
 
 ## The cash pile (port of #999) and the candy cane route (port of #998)
 
@@ -3332,10 +3368,20 @@ parts do to the drive. The garage sells them (`PartsWire` sets `Game.shopStock`)
 | `game/streetparts.js`, `game/tumble.js` | `StreetParts.swift`, `Tumble.swift` |
 | `game/{magnet,ejector,riderfall,goose,squawk,slidesparks}.js`, `game/{disco,sparkles}.js` | a file each, `Disco.swift` for the last two |
 | `geometry/mirrorball.js` | `MirrorBall` in `PartsMesh.swift` |
+| `game/partloss.js`, `geometry/taxi.js` `trunkLoad` | `PartLoss.swift`, `TaxiDamageRig.trunkLoad` |
 | `main.js`'s wiring | `PartsWire.swift` |
+
+**The trunk's load has no node in the kit.** `TaxiDamageRig.trunkLoad` is a transform under the damage rig's group,
+so the replay's tape has it, and `PartsRig` puts the magnet, its mount and the seat through it. The seat's own
+root (`taxi-eject`) is left alone, because the garage drops the seat onto the car by moving that. A part that has
+been torn off is out of `fitted` at once and drawn (`PartsRig.drawn`) until it has landed. Checked in the cloud
+against the web's modules: the magnet, the seat, the hood with the motor's hole and a whole tear agree to 1e-5.
 
 **One call when a part changes: `game.parts?.wear()`,** after changing `game.parts!.owned` (a `TaxiParts`). It
 calls `setTaxiFit` for the four looks above and hands the rest to the rig, the collisions and the drive.
+
+**The $1 store** is a hidden row in Settings, as on the web (five taps on the heading): parts, rolls and repairs
+for $1, live, and such a run goes on no table.
 
 - **The two coils and the goose's neck are bent on the CPU.** The kit holds them straight, and each frame's shape
   goes to the renderer as a `TaxiPatch` with positions and normals.

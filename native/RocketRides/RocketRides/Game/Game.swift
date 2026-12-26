@@ -65,10 +65,10 @@ final class Game {
     /// run's end and the restart. It drives the fare loop's shift; the commands it queues are
     /// answered here (the taxi's part) and handed on through `onFlow` (the screens' part).
     private(set) var flow: RunFlow?
-    /// The shop's parts, fitted and at work (Game/PartsWire.swift).
-    private(set) var parts: PartsWire? = nil
     /// `-wave N` opens Arcade on shift N (the web's `?wave=`), unranked.
     let waves = Waves(timed: true, start: max(1, UserDefaults.standard.integer(forKey: "wave")))
+    /// The shop's parts, fitted and at work (Game/PartsWire.swift).
+    private(set) var parts: PartsWire? = nil
     /// setTimeout's clock for the flow and its cards: ms, advanced by the sim's own steps.
     let timers = Timers()
     /// The pause screen is up: nothing steps (main.js's loop skips the tick while paused).
@@ -1341,8 +1341,8 @@ final class Game {
         onTick?(dt)
         shell?.update(dt)                                    // L9728, L9895-9925: the tutorial, the depot's line, the order talk
         updateFares(dt)                                      // L9941-10060
-        parts?.afterFares(dt)                                // the magnet, the seat, the goose, the ball
         paintClaims()                                        // main.js L11054: a locked rider's disc and pie go cyan
+        parts?.afterFares(dt)                                // the magnet, the seat, the goose, the ball
         crash?.updateLate(dt)                                // L9896
         updateRouteBand(dt)                                  // L10245-10257
         updateRoboLines(dt)                                  // main.js `updateRoboLines`
@@ -1750,7 +1750,8 @@ final class Game {
             }
             if let crash, let spot = endSpot {                 // L9804: the ending, closing with the iris
                 camera.focusOn(spot.x, spot.z, crash.endZoom * crash.iris.zoom(),
-                                 self.nearMiss == nil ? dt : self.wallStep, aspect, crash.iris.active() ? 4.5 : 2.4)
+                                 self.nearMiss == nil ? dt : self.wallStep, aspect,
+                                 crash.iris.active() ? 4.5 : self.nearMiss == nil ? 2.4 : NEAR_EASE)
                 return true
             }
             return story?.frameCamera(dt) == true             // story: the bust's pull-in, the race's shots

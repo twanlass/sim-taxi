@@ -635,6 +635,9 @@ export function createTaxiMesh() {
     /** The ejector seat on its spring, and the frame a rider in it is posed off (game/ejector.js). */
     setSeat: upgrades.setSeat,
     seatFrame: upgrades.seatFrame,
+    /** What is bolted to the trunk lid, and whether it has come off it (game/partloss.js). */
+    trunkLoad: upgrades.trunkLoad,
+    setTrunkLoose: upgrades.setTrunkLoose,
     /** The rider magnet's own frame, and how it stands in it (game/magnet.js). */
     magnetFrame: upgrades.magnetFrame,
     rockMagnet: upgrades.rockMagnet,
@@ -729,22 +732,27 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
   // The rider magnet's horseshoe (geometry/magnet.js). Its arc is game/magnet.js's, hung off this.
   // It rocks on its bolts, so the frame it stands in turns about its foot, and everything in that
   // frame (the arc, a rider hanging off it) is still in car-local units.
+  // Everything on the trunk lid hangs off one group about the lid's hinge, which a sprung lid turns and a
+  // hit can throw (game/partloss.js). Its own space is the car's, moved to the hinge.
+  const trunkLoad = new THREE.Group();
+  trunkLoad.name = 'taxi-trunk-load';
+  group.add(trunkLoad);
   const magnetRig = new THREE.Group();
   magnetRig.name = 'taxi-magnet-rig';
   magnetRig.position.set(MAGNET_FOOT.x, MAGNET_FOOT.y, 0);
-  group.add(magnetRig);
+  trunkLoad.add(magnetRig);
   const magnetFrame = new THREE.Group();
   magnetFrame.position.copy(magnetRig.position).negate();
   magnetRig.add(magnetFrame);
   const magnet = mesh('taxi-part-magnet', magnetFrame);
-  const magnetMount = mesh('taxi-part-magnet-mount');
+  const magnetMount = mesh('taxi-part-magnet-mount', trunkLoad);
   // The ejector seat (geometry/ejectorseat.js), on the trunk and facing off the back of the car: a plate, the
   // seat, and a coil bent from one to the other. `setSeat` stands the seat on it, and a rider sits in `seatFrame`.
   const seatRig = new THREE.Group();
   seatRig.name = 'taxi-eject';
   seatRig.position.set(SEAT.x, SEAT.y, 0);
   seatRig.rotation.y = Math.PI;
-  group.add(seatRig);
+  trunkLoad.add(seatRig);
   const seatBase = mesh('taxi-part-seat-base', seatRig);
   const seatCoil = mesh('taxi-part-seat-spring', seatRig);
   const seatFrame = new THREE.Group();
@@ -808,6 +816,15 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     seat.rotation.z = angle;
     placeGlove();
   };
+  damage.onBoot = (angle) => {
+    if (damage.loadLoose) return;
+    const { bootX } = damage;
+    const [c, s] = [Math.cos(angle), Math.sin(angle)];
+    // -z, as the lid. The origin goes round the hinge with it, the group's own space being the car's.
+    trunkLoad.rotation.set(0, 0, -angle);
+    trunkLoad.position.set(bootX - bootX * c - BODY_TOP * s, BODY_TOP + bootX * s - BODY_TOP * c, 0);
+    trunkLoad.scale.setScalar(1);
+  };
   // The roof's fun parts (geometry/rooftoys.js). The goose is jointed: the whole bird turns on the roof,
   // the neck is bent from the chest to wherever the head is, and the jaw hangs off that.
   const goose = new THREE.Group();
@@ -863,10 +880,12 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     jawMesh.rotation.z = -jaw;
   };
   const dressRoof = () => {
-    const back = fitted.goose || (fitted.disco && fitted.eject);
-    goose.position.x = fitted.eject ? BY_SEAT.goose : ROOF_BACK;
-    discoRig.position.x = fitted.eject ? BY_SEAT.disco : DISCO.x;
-    discoRig.rotation.z = fitted.eject ? BY_SEAT.tilt : DISCO.tilt;
+    // A seat that has been knocked off takes nobody's hat with it, and leaves the roof its room back.
+    const seatOn = fitted.eject && !damage.loadLoose;
+    const back = fitted.goose || (fitted.disco && seatOn);
+    goose.position.x = seatOn ? BY_SEAT.goose : ROOF_BACK;
+    discoRig.position.x = seatOn ? BY_SEAT.disco : DISCO.x;
+    discoRig.rotation.z = seatOn ? BY_SEAT.tilt : DISCO.tilt;
     const worn = hatOn();
     const santa = Boolean(hat) && !(back || fitted.disco || worn);
     if (hat) hat.anchor.visible = santa;
@@ -875,13 +894,13 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     if (sign) sign.anchor.position.x = back ? ROOF_FRONT : santa ? SIGN_BY_HAT : SIGN_HOME;
     if (!worn) return;
     // On top of whatever is up there, or on whoever is in the ejector seat: a hat goes on a head.
-    const wearer = fitted.goose ? gooseHead : fitted.disco ? discoRig : fitted.eject ? seatFrame : group;
+    const wearer = fitted.goose ? gooseHead : fitted.disco ? discoRig : seatOn ? seatFrame : group;
     if (worn.parent !== wearer) wearer.add(worn);
     if (fitted.goose) worn.position.set(-0.02, GOOSE.head * 0.65, 0);
     else if (fitted.disco) worn.position.set(0, DISCO.up + DISCO_R - 0.42, 0);
-    else if (!fitted.eject) worn.position.set((ROOF_FRONT + ROOF_BACK) / 2, ROOF_Y + 0.02, 0);
-    worn.scale.setScalar(fitted.goose ? 0.5 : fitted.eject ? 0.68 : 1);
-    if (fitted.eject) placeSeat();
+    else if (!seatOn) worn.position.set((ROOF_FRONT + ROOF_BACK) / 2, ROOF_Y + 0.02, 0);
+    worn.scale.setScalar(fitted.goose ? 0.5 : seatOn ? 0.68 : 1);
+    if (seatOn) placeSeat();
   };
   const wheels = wheelAnchors(CAR_LEN, CAR_W).map((a) => {
     const side = Math.sign(a.z);
@@ -993,6 +1012,12 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
       if (sway) Object.assign(gloveSway, sway);
       gloveOut = out;
       placeGlove();
+    },
+    trunkLoad,
+    setTrunkLoose(on) {
+      damage.loadLoose = on;
+      if (!on) damage.onBoot(0);
+      dressRoof();
     },
     seatFrame,
     /** The ejector seat on its spring: units up off its rest, radians back and to the right, and 0..1 of a rider under the hat. */
@@ -1206,6 +1231,17 @@ export const TAXI_DRIVER_SEAT = {
 // sheared off, which at play zoom reads as a modelling fault rather than as a dent — and came out.
 // The damage says itself through parts that come *off* the car (sign, boot, bumper), not through the
 // car changing shape.
+
+// `?partdamage=classic`: what the shop bolts on holds a lid shut, as it did until 2026-12-26. Tyler: "the trunk /
+// hood flapping are the biggest visual damage cues. can we preserve those somehow?" So now the lid flaps with
+// the part on it, less far under a load, which also keeps the seat's back out of the roof and the glove's
+// spring between the ram bar's rails.
+export const PARTS_HOLD = new URLSearchParams(globalThis.location?.search ?? '').get('partdamage') === 'classic';
+const TRUNK_LOADED = 0.36;      // of the lid's own angle, with the magnet or the seat on it
+const HOOD_STRAPPED = 0.3;      // ...and with the glove's spring through the ram bar, which yanks it back down
+const HOOD_MOTOR = 0.6;         // ...and with a motor up through it, whose stacks the hole has to clear
+/** The middle of what stands on the trunk, in the car's own space: what it tumbles about (game/partloss.js). */
+export const TRUNK_LOAD = Object.freeze(new THREE.Vector3(SEAT.x, SEAT.y + 0.7, 0));
 
 function buildDamage(group, lightPods, bumpers, chrome, mirrors, fitted = {}) {
   // The boot lid, on a hinge at the back of the cabin, over a dark opening that only shows when the
@@ -1431,24 +1467,35 @@ function buildDamage(group, lightPods, bumpers, chrome, mirrors, fitted = {}) {
     mirrors,
     /** The boot lid's opening angle in radians, or null to put it away altogether. */
     setBoot(angle) {
-      // The rider magnet and the ejector seat are bolted to the lid, and hold it shut.
-      const shown = angle != null && !fitted.magnet && !fitted.eject;
+      // The rider magnet and the ejector seat are bolted to the lid, and go up and down with it.
+      const loaded = !this.loadLoose && (fitted.magnet || fitted.eject);
+      const shown = angle != null && !(PARTS_HOLD && loaded);
       setShown(bootHinge, shown);
       setShown(hole, shown);
       bootChequer.visible = !shown;
-      if (shown) bootHinge.rotation.z = -angle;
+      const drawn = shown ? angle * (loaded ? TRUNK_LOADED : 1) : 0;
+      if (shown) bootHinge.rotation.z = -drawn;
+      this.onBoot?.(drawn);
     },
     /** The bonnet's opening angle in radians (free edge up), or null to put it away. */
     setHood(angle) {
-      // The hot rod's bonnet is a hole with a motor in it: there is no lid to spring. And a boxing glove
-      // bolted to it, with its spring through the ram bar, ties it down.
-      const shown = angle != null && !fitted.engine && !(fitted.glove && fitted.bar);
+      const strapped = fitted.glove && fitted.bar;
+      // The old box body's hot rod has no bonnet at all, only the motor.
+      const sprung = angle != null && !(PARTS_HOLD && (fitted.engine || strapped)) && (Boolean(BODY) || !fitted.engine);
+      const drawn = sprung ? angle * Math.min(strapped ? HOOD_STRAPPED : 1, fitted.engine ? HOOD_MOTOR : 1) : 0;
+      // The hot rod's bonnet, the one with the hole for the motor, is the shut one swung about the same
+      // hinge: it is modeled in the car's own space, so its origin goes round as well.
+      const shown = sprung && !fitted.engine;
       setShown(hoodHinge, shown);
-      setShown(bay, shown);
+      setShown(bay, sprung);
       showBonnet();
       // +z lifts the free end here, where it runs forward of the hinge; the boot's runs back.
-      if (shown) hoodHinge.rotation.z = angle;
-      this.onHood?.(shown ? angle : 0);
+      if (shown) hoodHinge.rotation.z = drawn;
+      const swung = fitted.engine ? drawn : 0;
+      bonnetChequer.rotation.z = swung;
+      bonnetChequer.position.set(hoodX - hoodX * Math.cos(swung) + BODY_TOP * Math.sin(swung),
+        BODY_TOP - hoodX * Math.sin(swung) - BODY_TOP * Math.cos(swung), 0);
+      this.onHood?.(drawn);
     },
     /**
      * Hang a bumper by its corner on `side` (+1 right, −1 left) at `end` (+1 the nose, −1 the tail),
@@ -1493,10 +1540,8 @@ function buildDamage(group, lightPods, bumpers, chrome, mirrors, fitted = {}) {
       this.setFlash(0);
       scratches.setWear(new Map());
       for (const [key] of lamps) this.setLamp(...key.split(',').map(Number), null);
-      setShown(bootHinge, false);
-      setShown(hole, false);
+      this.setBoot(null);
       this.setHood(null);
-      bootChequer.visible = true;
       setShown(bumperHinge, false);
       for (const [at, bumper] of bumpers) bumper.visible = !(at > 0 && fitted.bar);
       for (const mirror of mirrors.values()) mirror.visible = true;
@@ -1505,6 +1550,11 @@ function buildDamage(group, lightPods, bumpers, chrome, mirrors, fitted = {}) {
     hoodX,
     /** Told the hood's angle whenever it is set, 0 for shut: the glove is bolted to it. */
     onHood: null,
+    /** ...and the trunk lid's, for what is bolted to that. */
+    onBoot: null,
+    /** Whether what was on the trunk is in the air (game/partloss.js), so the lid is its own again. */
+    loadLoose: false,
+    bootX,
     /** The two lids and where each hangs, for the chameleon paint. */
     lids: [{ mesh: lid, x: bootX }, { mesh: hood, x: hoodX }],
     /** The new body's shut lids, which are painted too. */
