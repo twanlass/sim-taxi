@@ -160,6 +160,8 @@ import { createRoboTaxis, shiftRobos } from './game/robotaxi.js';
 import { createRideShare } from './game/rideshare.js';
 import { createRoboDebug } from './game/robodebug.js';
 import { createRace, WIN_PAY, LOSE_COST, TANK_FLOOR, COUNT_STEP, COUNTDOWN } from './game/race.js';
+import { createPaparazzi } from './game/paparazzi.js';
+import { CELEB_TIP } from './game/specialriders.js';
 import { createSpeech } from './game/speech.js';
 import { MARKER_BASE } from './game/faremarker.js';
 import { createFlatbed } from './game/flatbed.js';
@@ -1774,6 +1776,7 @@ const fares = tagFx(scene, () => createFareSystem(makeRng(runSeed + 55), scene, 
   beatRng: makeRng(runSeed + 57),
   // Who is carrying luggage — LUGGAGE_SHARE in game/fares.js.
   luggageRng: makeRng(runSeed + 58),
+  specialRng: makeRng(runSeed + 59),
   shift: shiftSeconds,
   target: today?.target ?? null,
   // Santa (game/fares.js, SANTA_PAYOUT) is about for the holidays (`holiday`, December and January).
@@ -2738,7 +2741,8 @@ const ROUTE_CHEVRONS = new URLSearchParams(window.location.search).get('routedir
 let rideGuide = null;
 function steerGuide(dt = 0) {
   const riding = fares.carrying();
-  if (!riding) { rideGuide = null; return null; }
+  // No drop-off to guide to while a thrill seeker keeps it to themselves.
+  if (!riding || riding.veiled) { rideGuide = null; return null; }
   const taxi = traffic.taxi;
   if (rideGuide?.target !== riding.target) {
     const origin = planOrigin(taxi);
@@ -3964,6 +3968,17 @@ race = shot || raceParam === 'classic' ? null : createRace({
   onEvent: onRaceEvent,
 });
 fares.setHold(() => Boolean(race?.holdsBoard()));
+// A celebrity's photographers (game/paparazzi.js): two black cars on the taxi's tail for the ride.
+// Shake them off and the celebrity tips, paid at the drop-off with the fare.
+const paparazzi = shot ? null : createPaparazzi({
+  scene, traffic, rng: makeRng(runSeed + 61),
+  seen: (x, z, margin) => inShot(x, z, margin),
+  onLost: () => {
+    const tip = fares.tipAboard(CELEB_TIP);
+    haptic('perfect');
+    popLabel(tip > 0 ? `Lost them! Tip +$${tip}` : 'Lost them!', 'is-special');
+  },
+});
 // The rival's speech bubble — the challenge, with the stakes on it, pinned to its roof.
 const raceTalkRoot = document.getElementById('race-talk');
 const raceTalk = race && raceTalkRoot ? createSpeech(raceTalkRoot, {
@@ -5334,6 +5349,8 @@ function routeTo(target, { via = null, along = null, maxDetour, onto = target?.o
  * cruising on random turns until the rider's clock runs out.
  */
 function dispatchToDropoff(fare) {
+  // A thrill seeker has not named it yet (game/specialriders.js): the taxi drives on as it was.
+  if (fare.veiled) return;
   if (routeTo(fare.target)) {
     fares.markDirected(fare);
     return;
@@ -5548,7 +5565,7 @@ function canRepair() {
 function resumeJob(handBack) {
   const riding = fares.carrying();
   if (riding) {
-    if (routeTo(riding.target)) fares.markDirected(riding, { pop: false });
+    if (!riding.veiled && routeTo(riding.target)) fares.markDirected(riding, { pop: false });
     return;
   }
   if (!handBack) return;
@@ -6616,6 +6633,9 @@ function updateComboTag(box) {
  */
 function landCombo(key, tier) {
   if (!fares.job()) return;
+  // A thrill seeker aboard who asked for this move names their drop-off (game/specialriders.js).
+  // Before the combo's own gates: a landed move counts for them whatever it adds to the meter.
+  fares.moveLanded(key);
   const landed = combo.land(key, tier);
   if (landed?.added > 0) comboTag.landed = true;
   if (landed?.added > 0) popLabel(`${landed.label} ${formatMult(landed.mult)}`, 'run-combo');
@@ -9633,6 +9653,7 @@ function resetRun({ toTitle = false } = {}) {
   // Everything that can be on the road for the run rather than for the city.
   robbery?.reset();
   race?.reset();
+  paparazzi?.reset();
   raceTalk?.hide();
   lotRuns.forEach((run) => run.abandon());
   depotRun?.abandon();
@@ -10594,6 +10615,8 @@ function tick() {
   if (breakEvents.current() && (race?.active() || getaway())) breakEvents.take();
   if (eventShut('race')) race?.withdraw();
   race?.update(dt);
+  // After the traffic step: the photographers' bodies are posed by it.
+  paparazzi?.update(dt, fares.state.gameOver ? null : fares.carrying());
   raceTalk?.update(dt);
   // Up for as long as the racer is on the road — its parting word included, said as it drives off.
   if (race?.state.phase === 'waiting' && raceTalk?.isOpen()) raceTalk.hide();
@@ -10838,6 +10861,10 @@ function tick() {
       // A rider tipped out of a rammed robo-taxi (`spilled`) is the same win, taken the hard way.
       if (riderRace() && (robotaxis?.claimOf(fare) || fare.spilled)) landCombo('snatch');
       if (fare.santa) popLabel('Ho ho ho!');
+      // Special riders say what they want on the way in (game/specialriders.js).
+      if (fare.party > 1) popLabel(`Party of ${fare.party}!`, 'is-special');
+      if (fare.thrill) popLabel(fare.thrill.ask, 'is-special');
+      if (fare.special === 'celeb') popLabel('Lose the paparazzi!', 'is-special');
       traffic.taxi.route = [];
       traffic.taxi.pendingTarget = null;
       // The roof sign lights up while the rider is aboard.
@@ -10858,6 +10885,14 @@ function tick() {
       // (`sendForRepairs`), so the pickup ends the trip — the drop-off above has replaced its
       // target and `depotRun.update` stands down on the next frame. A car already staged in the
       // driveway finishes its visit and `resumeJob` hands it the drop-off on the way out.
+    } else if (type === 'thrill-landed' || type === 'thrill-gave-up') {
+      // A thrill seeker named their drop-off: the ring is down, so drive (or route) there. Landed,
+      // they tip (fares.js `nameDropoff`); out of patience, they don't.
+      if (type === 'thrill-landed') {
+        haptic('perfect');
+        popLabel(`Woo! Tip +$${fare.tip}`, 'is-special');
+      } else popLabel('Boring. Just drive.', 'is-special');
+      dispatchToDropoff(fare);
     } else if (type === 'wave') {
       // A wave cleared — see game/waves.js. The break is already holding new riders (and, by
       // default, every clock) back; the card says so, and names the garage while there is damage
@@ -12426,6 +12461,7 @@ window.__taxi = {
    * bring a racer now if the taxi is free. See game/race.js.
    */
   race,
+  paparazzi,
   /** The trip back to the depot for repairs — `depotRun.send()` is the tap on the garage. */
   depotRun,
   /** The disco ball and its stars. See game/disco.js. */

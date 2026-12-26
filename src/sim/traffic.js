@@ -7406,9 +7406,10 @@ export function createTraffic(
     }
     // ...and so does a guest answering a call on `chase` — the fire engine on its way in
     // (game/fire.js). Same reach and the same rule: the siren is on, the car in front gets out of it.
-    // Not the street racer, which has no siren and goes round instead (RACER_PASS_TRIGGER).
+    // Not the street racer, which has no siren and goes round instead (RACER_PASS_TRIGGER), and not
+    // the celebrity's photographers (game/paparazzi.js): nobody pulls over for a camera.
     for (const car of cars) {
-      if (car.guest && car.chase > 0 && !car.crashed && !car.racer) clearAhead(car, SCATTER_RANGE / 2);
+      if (car.guest && car.chase > 0 && !car.crashed && !car.racer && !car.paparazzi) clearAhead(car, SCATTER_RANGE / 2);
     }
 
     for (const car of cars) {

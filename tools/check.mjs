@@ -82,6 +82,9 @@ const TOOLS = [
   // one-seed gate went red or green on which junction the spawner happened to pick.
   { name: 'fares',   args: ['tools/soak.mjs', '25', '4', '9'],
     pick: /delivered over \d+ runs: (p10 \d+ · median \d+ · p90 \d+)/ },
+  // Special riders (game/specialriders.js): the glyphs' winding, the spawn policy, and timed shifts
+  // played with each kind forced — a group counts its party, a thrill seeker's drop-off stays hidden.
+  { name: 'specials', args: ['tools/specials.mjs'],   pick: /(\d+\/\d+) checks passed/ },
   // `info` means the number printed is a metric to watch, not a threshold to fail on. The tool
   // still has to *run*: it used to be excused from its exit status entirely, which meant an import
   // error printed `ok signals ?` and the suite stayed green with a whole tool dead.
