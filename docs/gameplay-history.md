@@ -1760,3 +1760,15 @@ Until 2026-12-26 the ram bar took half off hits under 10 u/s of impact, less and
 off anything harder, so a flat-out T-bone or a head-on cost the same with it on. The taxi still stopped dead
 against whatever it hit. Tyler, after playing it: "ram bar should give you double the hp, bump cars etc more
 out of your way, and help you take much less damage from the graveyard walls".
+
+## The gas station that sold fuel
+
+2026-11-29 to 2026-12-26, and still `?gasboost=classic`. Tyler asked for it as "charge you, I don't know, $15 for
+a full tank". The pump filled whatever the tank was missing while the car stood at it for 2.4s, and charged that
+share of $15, rounded up to a dollar (`GAS_PRICE`, `gasPriceFor` in `game/fares.js`): a flat $15 would have made
+the burger's 2.25s of Loco for $10 a joke. A full tank refused the tap, and the pump poured only what the till
+could pay for, because a run opens on $0 and "pay what you have" made the first visit of every run a free tank.
+
+What ended it was Joystick mode, whose tank is bottomless: a stop there held the taxi for seven seconds and did
+nothing. The lane ran the other way until 2026-12-22, in at the front and out through the +X kerb, which kept a
+post and a pump off the canopy's far corner.

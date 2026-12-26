@@ -306,6 +306,35 @@ struct OuterShadow: View {
     }
 }
 
+/// `#boost-meter` as the gas station's clock (`body.gas-boost`, game/gasboost.js): the fuel gauge's arc
+/// over the pedal, running down. The band is one width all along, so it is a stroke here.
+private struct GasBoostArc: View {
+    var level: Double
+
+    var body: some View {
+        GeometryReader { geo in
+            let k = geo.size.width / 150
+            ZStack {
+                band(1, k).stroke(Color(red: 34 / 255, green: 21 / 255, blue: 0).opacity(0.8),
+                                  style: StrokeStyle(lineWidth: CGFloat(FuelArc.W_FULL + 2 * FuelArc.RIM) * k, lineCap: .round))
+                band(level, k).stroke(LinearGradient(colors: [Color(hex: 0xFFD500), Color(hex: 0xFF9200)], startPoint: .leading, endPoint: .trailing),
+                                      style: StrokeStyle(lineWidth: CGFloat(FuelArc.W_FULL) * k, lineCap: .round))
+            }
+        }
+    }
+
+    private func band(_ to: Double, _ k: CGFloat) -> Path {
+        Path { p in
+            let n = max(1, Int((48 * to).rounded(.up)))
+            for i in 0...n {
+                let f = FuelArc.frontAt(to * Double(i) / Double(n))
+                let at = CGPoint(x: CGFloat(f.x) * k, y: CGFloat(f.y) * k)
+                if i == 0 { p.move(to: at) } else { p.addLine(to: at) }
+            }
+        }
+    }
+}
+
 struct ControlsView: View {
     @ObservedObject var model: HUDModel
     @ObservedObject var state: ControlsState
@@ -323,6 +352,12 @@ struct ControlsView: View {
             GlassPedal(held: brakeHeld)
                 .frame(width: layout.brake.width, height: layout.brake.height)
                 .position(layout.brake.mid)
+            if model.gasBoost > 0 {
+                GasBoostArc(level: model.gasBoost)
+                    .frame(width: layout.boost.width, height: layout.boost.height)
+                    .position(layout.boost.mid)
+                    .transition(.opacity)
+            }
             GlassPedal(held: boostHeld)
                 .background(coachPulse)
                 .frame(width: layout.boost.width, height: layout.boost.height)

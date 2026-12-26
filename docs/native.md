@@ -391,7 +391,7 @@ waves), no bank, and Joystick mode's collect-by-driving-up (`setSteered(true)`).
 the line: `routeTo` (with Joystick mode's shortcut) and `scriptedRouteTo`, `freeStops`,
 `canRepair`, `canFuel`, `resumeJob`, the depot run's `onArrive` (into `opening.enter`, the
 repair, the $25 on the way out, the held clocks, the patrol's `hideout`), the lots' `onServed`
-(the burger's $10 and its top-up, the fill), the `detoured` re-plan, a lot trip laid again when a
+(the burger's $10 and its top-up, the gas station's $5 boost), the `detoured` re-plan, a lot trip laid again when a
 rider boards, the courier's event block, and the pick handler's errand branches. The modules
 under it (`DriveThru`, `BurgerRun`, `DepotRun`, `Parcels`, `CargoChip`) were ported and traced
 earlier by `openingtrace`; this wires them. `Game` builds it with the opening's data and steps it
@@ -415,12 +415,13 @@ where main.js does (`beforeTraffic` after `opening.update`, `afterTraffic` after
   skips it unless it lands on a rider or a package.
 - **Proof**: `tools/errandtrace.mjs` against `native/RocketRides/tools/errandtrace` (the commands
   are in their headers). A pilot drove the web once and its thumb is the script
-  (`tools/errandtrace/script.json`, 478 steps), replayed open loop on both sides: a package
+  (`tools/errandtrace/script.json`, 91 steps), replayed open loop on both sides: a package
   collected and delivered, the drive-through, the pump, then a knock to 30 hp and the depot's
-  driveway, the visit and the drive back out, 4665 frames at 1/60 through the real `FreeDrive`,
+  driveway, the visit and the drive back out, 2380 frames at 1/60 through the real `FreeDrive`,
   `Opening`, traffic and courier, and the taxi's flash level every row (`flash`, `TaxiFlash`).
   **1568 lines, 69,150 numbers, worst 7.1e-15, no divergence.** Re-author the script
-  (`--write-script`) only when the web's driving changes under it.
+  (`--write-script`) only when the web's driving changes under it. It was re-authored on 2026-12-26 for the
+  gas boost: the pilot had stuck on a wall, so it is now set down at each lot's kerb (`at`).
 - **The taxi's flash** (`Game/TaxiFlash.swift`, main.js `flashTaxi`/`taxiFlashAge`): the select
   pop's `popHighlight` envelope, stepped on sim time after the camera (L10230), held fare loop or not,
   drawn by `TaxiMesh.setHighlight` as geometry/taxi.js's white emissive lift of 0.32 on every mesh
@@ -3176,6 +3177,18 @@ official `swift:6.0-noble` image on Docker's registry; `tools/linux/get-swift.py
 `/opt/swiftroot`, and `tools/linux/env.sh` builds the stand-in. Then a trace tool's `build.sh` command runs
 with `-I /tmp/swx -L /tmp/swx -lsimd` added; `tools/linux/build-faretrace.sh` is the fare loop's, on the files
 that do without the renderer.
+
+## The gas station's boost (port of game/gasboost.js)
+
+`GasBoost` and `GAS_RUSH` are in `Game/DriveThru.swift`, what the boost does to the drive is `GasBoost.gear` in
+`Game/Upgrades.swift`, and `Game` owns the one clock (`gasBoost`), steps it beside `boost` and lays it over the
+garage's parts. `LocoFlame` has the blue plume, and `GasBoostArc` in `UI/ControlsView.swift` is the fuel arc as its
+clock: the app had never drawn that arc, its tank being bottomless. `?gasboost=classic` is not here.
+
+**Proof**: `tools/errandtrace` from the gas station's kerb, compiled in the cloud: the lot, the traffic, the
+charge and the events match the web to 1e-9 up to the depot's visit. That visit now starts 0.17 off the web's, which
+it did before this: the start pose has moved on the web since the app's data was baked. **Uncompiled**: `Game.swift`
+and the views. Not seen on screen.
 
 ## The robo-taxis in Arcade's shifts (port of #993)
 
