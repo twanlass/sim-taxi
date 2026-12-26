@@ -23,8 +23,7 @@ struct HUDLayout: Equatable {
     static let STICK_REACH: CGFloat = 24
     /// `body.stick-lands #stick::before { inset: -48px }`: a stick that lands under the thumb.
     static let STICK_LANDS_REACH: CGFloat = 48
-    /// `--stick-out`, `--stick-up`: from the pedals' line to where a thumb rests.
-    static let STICK_OUT: CGFloat = 22
+    /// `--stick-up`: from the pedals' line to where a thumb rests.
     static let STICK_UP: CGFloat = 40
     /// `--pedal-reach`, `--pedal-deadband`, and `--pedal-gap` under `body.controls-glass`.
     static let PEDAL_REACH = 20.0
@@ -60,8 +59,9 @@ struct HUDLayout: Equatable {
     }
     var stick: CGRect {
         let d = HUDLayout.STICK_D
-        return CGRect(x: max(ctlInset, ctlLeft - HUDLayout.STICK_OUT), y: size.height - ctlBottom - (HUDLayout.GAS_D - d) / 2 - HUDLayout.STICK_UP - d,
-                      width: d, height: d)
+        // `--stick-edge`: as far from the left as from the bottom.
+        let edge = ctlBottom + (HUDLayout.GAS_D - d) / 2 + HUDLayout.STICK_UP
+        return CGRect(x: edge, y: size.height - edge - d, width: d, height: d)
     }
     var pause: CGRect {
         CGRect(x: size.width - HUDLayout.HUD_SIDE - safe.right - HUDLayout.PAUSE_W, y: hudTop + (HUDLayout.HUD_ROW - HUDLayout.PAUSE_W) / 2,
