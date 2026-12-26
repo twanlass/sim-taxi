@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { inkAs } from '../game/inkclass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BODY_EULER_ORDER, bakeColor, hash01, propMaterial, stampEntry, unlitMaterial } from '../util/geo.js';
 import { color } from '../palette.js';
@@ -655,6 +656,7 @@ export function createDonutShop(site, { makeCruiser = null } = {}) {
   sign.castShadow = true;
   sign.receiveShadow = true;
   sign.name = 'donut-sign';
+  inkAs(sign, 'outline');
 
   // The OPEN sign in the window: a light, so unlit, and it blooms (`glow` goes to main.js as
   // `window`, the vet's strength).

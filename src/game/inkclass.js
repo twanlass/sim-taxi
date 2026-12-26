@@ -11,7 +11,8 @@
  */
 import { Fn, buffer, float, instanceIndex, uniform, varying } from 'three/tsl';
 
-export const INK = { scenery: 0, card: 1 / 16, ground: 1 / 8, person: 2 / 8, cop: 3 / 8, traffic: 1 / 2, taxi: 1 };
+/** `outline`: a silhouette and nothing inside it, for a thing whose detail is all small paint (the roof donut's sprinkles). */
+export const INK = { scenery: 0, outline: 1 / 32, card: 1 / 16, ground: 1 / 8, person: 2 / 8, cop: 3 / 8, traffic: 1 / 2, taxi: 1 };
 /** How far a car at `FULL_PACE` stands above a stopped one. */
 export const PACE_SPAN = 1 / 4;
 /** World units a second at which a car counts as fully moving: half of cruising. */

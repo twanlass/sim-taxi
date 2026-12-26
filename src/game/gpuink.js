@@ -100,7 +100,7 @@ export function createInk({ frame, share, viewDepthAt, depthAt }) {
   const beat = uniform(0);
   const [mine, law] = [INK_SIGNALS.mine, INK_SIGNALS.law].map((hex) => vec3(...channels(hex)));
   const isMover = (k) => step((INK.ground + INK.person) / 2, k);
-  const isCard = (k) => step(INK.card / 2, k).mul(step(k, (INK.card + INK.ground) / 2));
+  const isCard = (k) => step((INK.outline + INK.card) / 2, k).mul(step(k, (INK.card + INK.ground) / 2));
   const luma = (c) => dot(c, vec3(0.299, 0.587, 0.114));
   const chroma = (c) => vec2(c.r.sub(c.g), c.b.sub(c.r.add(c.g).mul(0.5)));
 
@@ -205,7 +205,8 @@ export function createInk({ frame, share, viewDepthAt, depthAt }) {
     const q = texel.mul(reach);
     const paint = (o) => chroma(frame.sample(at.add(o)).rgb).sub(chroma(frame.sample(at.sub(o)).rgb));
     const painted = smoothstep(0.24, 0.42, max(length(paint(vec2(q.x, 0))).mul(flatX), length(paint(vec2(0, q.y))).mul(flatY))).mul(0.6);
-    const line = max(max(stepped.mul(open), crease.mul(bar)), painted.mul(min(open, bar)));
+    const inside = float(1).sub(step(INK.outline / 2, own).mul(step(own, (INK.outline + INK.card) / 2)));
+    const line = max(stepped.mul(open), max(crease.mul(bar), painted.mul(min(open, bar))).mul(inside));
     const pen = mix(ink, col.mul(0.4), u.soft.mul(float(1).sub(me)));
     col.assign(mix(col, pen, clamp(line, 0, 1).mul(bare).mul(u.line).mul(mix(u.scenery, float(1).sub(fresh.mul(0.55)), me))));
     col.mulAssign(fresh.mul(0.3).add(1));
