@@ -701,7 +701,9 @@ it just stops moving the map while the player reads it.
 
 ### It runs on every new game
 
-Not just the first. The opening is two taps long, it
+Except in Arcade's timed shifts, where only a player who has never finished a ride gets the rider's line:
+for everyone else [shift 1 is already on the clock](#survival-waves) (`skipRider`). Elsewhere, not just
+the first. The opening is two taps long, it
 [does not spend the player's clock](#it-does-not-spend-the-players-clock), and it is the only thing
 in the game that frames the taxi and says which car is yours; a player back after a week gets that
 for free rather than hunting the board for their car. Remembering it across loads was tried and
@@ -3136,11 +3138,10 @@ pay like any other and show as "+N" on the shift bar, whose label carries the cl
 short of its quota in its last 20 s says so: the label turns red, pulses and reads "0:14 · 2 more!"
 (a missed quota ends the run, so it has to be seen coming). At the buzzer the kerb empties; with the quota in, the shift is cleared and the
 break below starts; one short with a rider aboard, that rider is the last ride and their drop-off
-clears it; otherwise the run ends, "Shift Missed!". Shift 1's clock starts on the tutorial fare's
-drop-off. What ends a run: a missed quota, a wreck or a bust. The tuner does not run. Measured with
+clears it; otherwise the run ends, "Shift Missed!". What ends a run: a missed quota, a wreck or a bust. The tuner does not run. Measured with
 `node tools/waves.mjs 12 1.5 timed` (the perfect player taking the nearest rider): at cruise it
-reaches shift 3 (p10 3, p90 4) in a median 6.1 minutes and 9 drop-offs, every run ending on a
-missed quota. The risk it carries: a rider's destination is not shown until they are aboard, so
+reaches shift 4 (p10 3, p90 4) in a median 7.8 minutes and 11 drop-offs, every run ending on a
+missed quota (shift 3, 6.1 minutes and 8 with the untimed first ride). The risk it carries: a rider's destination is not shown until they are aboard, so
 with no clocks the kerb choice is mostly "the nearest one", and the skill is all in the driving.
 
 **A finished shift fades to black, counts itself up, then offers the shop** (game/shiftdone.js,
@@ -3159,6 +3160,14 @@ a lunch rush or Santa's presents have the taxi, and when the next shift starts (
 answers pointer events, since iOS sends no click for a third finger. `?shiftdone=classic` is the
 compact card and no button.
 
+**Shift 1 starts as soon as the taxi is the player's, and the first rider counts** (`beginFirstShift` in
+main.js, Tyler, 2026-12-26: "why doesn't the first shift start right away?"). It used to wait for an
+untimed ride's drop-off, every run. Now only a player who has never finished a ride gets that one
+(`rodeBefore`: the `simTaxi.firstRideDone` flag, or any saved score with a fare in it), with the
+tutorial's "Hey! Taxi!"; their drop-off starts the clock and counts for nothing. The kerb holds its
+three riders from the start of the shift, and the first is still the easy one: a block ahead, going
+two at most. `?firstride=classic` gives everyone the untimed ride.
+
 **A shift opens on black too** (game/shiftstart.js, Tyler, 2026-12-26: "show how many fares needed,
 time allotted, preview the meter that shows progress then animate it up into place so there's a
 connection made"). The sim slows to a stop, "Next: Shift 3" lands over the fares needed and the time on the
@@ -3166,8 +3175,8 @@ clock, and the shift bar stands big under them, its notches coming in one per fa
 counts up. After a second to read it, the bar shrinks up into its place in the HUD while the street
 fades back. It takes 2.65 s (`START_BEATS`), none of it off the shift's clock, and a tap once the
 numbers are in goes straight to the flight. The big bar is a second one laid over the HUD's own and
-moved by a transform, so it lands exactly wherever the HUD's is. Shift 1 starts on a drop-off, so its
-screen waits 1.1 s for the payout (`FIRST_SHIFT_WAIT`), and any shift's waits for a taxi in the air to
+moved by a transform, so it lands exactly wherever the HUD's is. A new player's shift 1 starts on
+a drop-off, so its screen waits 1.1 s for the payout (`FIRST_SHIFT_WAIT`), and any shift's waits for a taxi in the air to
 land; the clock is held at full meanwhile (`waves.rewind`). `?shiftstart=classic` is the compact
 caption over live play.
 

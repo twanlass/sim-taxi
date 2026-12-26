@@ -25041,6 +25041,19 @@ let chopperOrder; // likewise
     && shiftDoneCount(BEATS.down) === 0 && shiftDoneCount(black) === 1 && shiftDoneScale(TOTAL_MS) === 1 && TOTAL_MS < 3500,
     `${w.state.last} fare, ${TOTAL_MS} ms`);
 
+  // A run after the player's first: the clock is on from the start and the first rider counts.
+  const quick = createWaves({ timed: true });
+  const waiting = quick.begun();
+  quick.begin();
+  const opened = quick.begun() && quick.state.shiftLeft === shiftClockFor(1);
+  quick.state.shiftLeft -= 5;
+  quick.begin();
+  quick.delivered({ elapsed: 5 });
+  check('timed shifts: shift 1 starts with the run, once, and its first rider counts',
+    !waiting && opened && quick.state.shiftLeft === shiftClockFor(1) - 5 && quick.state.cleared === 1
+    && quick.buzzer({ aboard: false, elapsed: 45 }) === 'cleared',
+    `${quick.state.last} counted`);
+
   const counted = FLY_AT - START_BEATS.read;
   w.state.shiftLeft -= 3;
   w.rewind();
