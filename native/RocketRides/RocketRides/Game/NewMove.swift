@@ -74,8 +74,15 @@ final class NewMove {
         ("uturn", MoveDef(seenKey: SEEN_KEY, after: 4, line: "U-Turn",
                           keys: [("boost", "boost"), ("brake1", "brake"), ("brake2", "brake")])),
     ]
+    /// The garage's New Move card, and the depot's call: driven into, with no finger to tap it.
+    /// Here and not in Platform/: the Linux traces build Game/ alone.
+    #if os(tvOS)
+    static let REPAIRS = "Drive in for Repairs"
+    #else
+    static let REPAIRS = "Tap for Repairs"
+    #endif
     /// The depot's card: the same layer and clip mount, about the garage. No keys.
-    static let REPAIR = MoveDef(seenKey: "simTaxi.seen.repair", after: 0, line: PadCopy.REPAIRS, title: "Taxi Garage", keys: [])
+    static let REPAIR = MoveDef(seenKey: "simTaxi.seen.repair", after: 0, line: REPAIRS, title: "Taxi Garage", keys: [])
     /// Seconds between the unlocking delivery and the card (only under `?newmove=classic`, and the depot's card).
     static let SHOW_DELAY = 0.9
     // A tap that lands this soon after the card opens was aimed at the game, not the card.
