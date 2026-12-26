@@ -5405,6 +5405,14 @@ spread along the band (`spreadAlongBand`): any run closer than 48px round the ba
 laid out at exactly 48px about its own middle. It is continuous, so a pair eases apart rather than
 jumping, and two pies crossing swap through a point where neither moves (Tyler, 2026-12-24).
 
+**The farther the rider, the smaller the edge mark** (`edgeSizeFor`, Tyler, 2026-12-26). The pie and its
+arrow are full size, 32px, within 40 units of the taxi and shrink linearly to 60% at 140, so the
+biggest one on the frame is the nearest rider. Distance is |dx| + |dz|, the streets' own measure,
+and it is absolute rather than a ranking, so two riders about as far off look about the same. The
+arrow's hit pad keeps its size. It never appears beside the 75% pie of
+[a rider you can't take yet](gameplay.md#the-board-steps-back-while-the-seat-is-full): with the seat
+full no rider has an edge mark at all. `?edgesize=classic` draws them all at full size.
+
 **Two kinds, two shapes, and they are exclusive.** The drop-off is an arrow; a waiting rider is a
 **pin** (`PIN_SVG`, `.is-pin`, 40px): a round head with a nub aimed at their corner, and in the head a
 dark well holding a small copy of the rider's pie, stepping down slice by slice with the one over

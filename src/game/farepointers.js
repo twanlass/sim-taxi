@@ -188,6 +188,25 @@ const EDGE_PIE_PX = 32;        // the pie's diameter on the edge, in px: the arr
 const EDGE_PIE_RAMP_PX = 36;   // offset over which the lift and the growth come in
 const EDGE_ARROW_FADE_PX = 24; // how far past RIDER_SEEN_INSET the disc goes before the arrow is solid
 const EDGE_ARROW_GAP = 6;      // px between the pie's rim and the arrow's centre, past half the arrow
+// **The farther the rider, the smaller their edge mark** (Tyler, 2026-12-26: "when multiple riders are
+// available it's hard to tell who's closest by looking at just the off screen marker"). The pie and its
+// arrow go from full size at EDGE_NEAR to EDGE_FAR_SCALE of it at EDGE_FAR, linearly. Distance is
+// |dx| + |dz| from the taxi, which is what the streets charge, and it moves smoothly where a routed
+// length would step at every junction. Measured on the ground rather than ranked, so two riders about
+// as far off look about the same. It cannot be confused with the 75% pie of a rider who can't be taken
+// (BACKGROUND_SCALE, game/faremarker.js): that is only while the seat is full, when no rider has an
+// edge mark. `?edgesize=classic` draws every one at full size.
+const EDGE_NEAR = 40;          // two blocks: about where a rider first drops out of frame
+const EDGE_FAR = 140;          // seven blocks, most of the way across the island
+const EDGE_FAR_SCALE = 0.6;    // 32px down to 19: any smaller and the pie's slices stop reading
+const EDGE_SIZE = typeof window === 'undefined'
+  || new URLSearchParams(window.location.search).get('edgesize') !== 'classic';
+/** Size of an edge mark for a rider `d` street-units from the taxi, 1 down to EDGE_FAR_SCALE. */
+export function edgeSizeFor(d) {
+  if (!EDGE_SIZE) return 1;
+  const t = Math.min(1, Math.max(0, (d - EDGE_NEAR) / (EDGE_FAR - EDGE_NEAR)));
+  return 1 + (EDGE_FAR_SCALE - 1) * t;
+}
 const PIE_WORLD_R = 1.2;       // geometry/diamond.js PIE_R, for the pie's rim on screen
 // Two riders off in nearly the same direction clamp to nearly the same spot on the band, and their
 // pies and arrows stack into one mark with a double edge (Tyler, 2026-12-24: "Need to visually
@@ -439,6 +458,7 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
       arrow.edge = false;
       arrow.el.classList.remove('is-edge');
       arrow.el.style.opacity = '';
+      arrow.el.style.removeProperty('--edge-pad');
       arrow.el.innerHTML = ARROW_SVG;
       arrow.pin = false;
       arrow.face = null;
@@ -520,7 +540,7 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
     return { a, z: projected.z, sx, sy, px, py, off: Math.hypot(px - sx, py - sy) };
   }
 
-  function edgePie(arrow, fare, world, color, band, placed) {
+  function edgePie(arrow, fare, world, color, band, placed, size) {
     const marker = fare.slot.marker;
     const { w, h } = band;
     const { a, sx, sy, px, py } = placed;
@@ -531,7 +551,7 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
     camRight.setFromMatrixColumn(camera.matrixWorld, 0);
     unprojected.copy(a).addScaledVector(camRight, PIE_WORLD_R).project(camera);
     const naturalRim = Math.max(1, Math.abs((unprojected.x * 0.5 + 0.5) * w - sx));
-    const edgeScale = EDGE_PIE_PX / 2 / naturalRim;
+    const edgeScale = (EDGE_PIE_PX * size) / 2 / naturalRim;
     const scale = 1 + (edgeScale - 1) * ramp;
     if (off < 0.01) {
       marker.setShift(0, 0, 0, 1);
@@ -578,7 +598,8 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
       }
     }
     const rimPx = naturalRim * scale;
-    const half = arrow.el.offsetWidth / 2 || 12;
+    const box = arrow.el.offsetWidth || 24;
+    const half = (box * size) / 2;
     const ang = Math.atan2(dy - py, dx - px);
     // Kept whole inside the frame: the pie is parked at the band, and the arrow sits on its outer
     // side, so on the 36px band it would otherwise hang off the edge it is pointing past.
@@ -589,7 +610,10 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
     arrow.el.style.left = `${ax}px`;
     arrow.el.style.top = `${ay}px`;
     arrow.el.style.opacity = alpha.toFixed(3);
-    arrow.el.style.transform = `translate(-50%, -50%) rotate(${((ang * 180) / Math.PI).toFixed(2)}deg)`;
+    arrow.el.style.transform = `translate(-50%, -50%) rotate(${((ang * 180) / Math.PI).toFixed(2)}deg) scale(${size.toFixed(3)})`;
+    // The hit pad is inside the scaled box, so it is let out by what the scale takes: a far rider's
+    // arrow is smaller to look at and no harder to press.
+    arrow.el.style.setProperty('--edge-pad', `${(-((box + 16) / size - box) / 2).toFixed(1)}px`);
     return true;
   }
 
@@ -646,8 +670,9 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
    * @param waiting  the fares still on the kerb; one arrow each, at their own corner, and ignored
    *                 entirely while `aboard` is riding
    * @param colorOf  `fares.colorOf`, so every arrow reads its clock off the one urgency scale
+   * @param from     where the taxi is ({ x, z }), which sizes the edge pies; omitted, all are full size
    */
-  function update(aboard, waiting = [], colorOf = null) {
+  function update(aboard, waiting = [], colorOf = null, from = null) {
     let slot = 0;
     shiftedNow.clear();
     // The edge pie unprojects a screen point into the world on this frame's camera, and three only
@@ -655,7 +680,7 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
     // a frame and swims along the edge.
     if (EDGE_PIE) camera.updateMatrixWorld();
     try {
-      slot = place(aboard, waiting, colorOf);
+      slot = place(aboard, waiting, colorOf, from);
     } finally {
       // Any crystal slid last frame and not this one goes home over its rider.
       for (const marker of shifted) if (!shiftedNow.has(marker)) marker.setShift(0, 0, 0, 1);
@@ -665,7 +690,7 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
   }
 
   /** The body of `update`; returns the first pooled slot left unused. */
-  function place(aboard, waiting, colorOf) {
+  function place(aboard, waiting, colorOf, from) {
     let slot = 0;
 
     // Re-read every frame, not latched at construction: a rotation or a resized window crosses
@@ -714,7 +739,8 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
       if (placements.has(fare)) {
         // No knock to follow: the pie that knocks is the one on the edge.
         arrow.marker = null;
-        edgePie(arrow, fare, c, colour, band, placements.get(fare));
+        const size = from ? edgeSizeFor(Math.abs(c.x - from.x) + Math.abs(c.z - from.z)) : 1;
+        edgePie(arrow, fare, c, colour, band, placements.get(fare), size);
         slot += 1;
         continue;
       }
