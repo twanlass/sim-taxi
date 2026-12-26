@@ -14,9 +14,10 @@
  * headless checks can buy things.
  *
  * **What the first ones do, and why those shapes.**
- * - The ram bar takes half off *small* hits and nothing off big ones (`armored`). More raw hit points
- *   would have made a flat-out T-bone survivable, and Tyler wants big fast hits to stay deadly: what the
- *   bar buys is a scrappier drive, not permission to run reds.
+ * - The ram bar is double the hit points (Tyler, 2026-12-26), kept as half the damage of every hit
+ *   (`armored`) so the smoke lines, the repair price and a bar bought half way through a wreck all go on
+ *   reading one 0 to 100 scale. A graveyard wall costs it a quarter (`wallArmored`), and it clears cars
+ *   out of the way (`plow`, sim/collisions.js). It used to halve small hits only, and nobody felt it.
  * - The motor raises the gas's top as well as Loco's, so it is felt between corners and not only on the
  *   button.
  * - The wheels charge a held drift into a bigger kick (`DRIFT_CHARGE`, game/freedrive.js). They used to be
@@ -35,8 +36,8 @@ export const REPAIR_ID = 'repair';
  * invoice calls that. A part that was replaced is for sale again.
  */
 export const PARTS = Object.freeze([
-  { id: 'bar', name: 'Ram bar', kind: 'useful', cost: 120, does: ['Bumps cost', 'half the HP'],
-    about: 'Small hits cost half the HP. A big crash still wrecks you.', built: true },
+  { id: 'bar', name: 'Ram bar', kind: 'useful', cost: 120, does: ['Double the HP,', 'shoves cars'],
+    about: 'Twice the HP. Cars get shoved out of your way, and stone walls barely hurt.', built: true },
   { id: 'engine', name: 'Hot rod motor', kind: 'useful', cost: 180, does: ['Faster gas,', 'faster Loco'],
     about: 'Quicker off the line, and a higher top speed. Loco Mode is faster too.', built: true },
   { id: 'tyres', name: 'Chrome wheels', kind: 'useful', cost: 120, does: ['Hold a drift,', 'bigger boost'],
@@ -130,22 +131,18 @@ export function repairPrice(health) {
 
 // What each is worth: the top step of the levels they used to have, since one buy has to be felt.
 const ARMOR = 0.5;
+const WALL_ARMOR = 0.25;
 const TOP = 1.18;
 const PULL = 1.35;
 const SLIP = 2;
 
-// Impacts (u/s into the other car, sim/collisions.js) between which the bar stops helping. A
-// tailgate at Loco is ~10 and gets the lot; a T-bone at Loco is 17-21 and gets a sliver; a head-on is
-// 30 and gets nothing.
-const ARMOR_FULL = 10;
-const ARMOR_NONE = 22;
-
-/** `damage` as the ram bar leaves it, for a hit of `impact` u/s. `bar` is whether there is one. */
-export function armored(damage, impact, bar) {
-  if (!bar) return damage;
-  const reach = 1 - Math.min(1, Math.max(0, (impact - ARMOR_FULL) / (ARMOR_NONE - ARMOR_FULL)));
-  return Math.max(1, Math.round(damage * (1 - ARMOR * reach)));
-}
+/**
+ * `damage` as the ram bar leaves it. `bar` is whether there is one. Not rounded: a head-on is 49, and half
+ * of that rounded up is a wreck on the fourth, where double the HP is a wreck on the fifth.
+ */
+export const armored = (damage, bar) => (bar ? damage * ARMOR : damage);
+/** The same for a graveyard wall, which is the thing a ram bar is for. */
+export const wallArmored = (damage, bar) => (bar ? damage * WALL_ARMOR : damage);
 
 /** What a set of parts does to the drive: multipliers on the stock car's own numbers. */
 export function gearFor({ bar, engine, tyres, cham }) {
