@@ -330,6 +330,9 @@ export function createCityCamera(aspect, { zoom = 46, target = [0, 0], fit = () 
     // set only by the crash replay (game/replay.js), which hides everything those constants serve
     // for the few seconds it holds the camera and hands back at zero.
     yaw: 0,
+    // How high the camera stands, in radians off the ground, or null for the fixed view's own
+    // (~33°). Set only by the highlight reel (game/highlights.js), through `cutTo`, for a low angle.
+    pitch: null,
   };
 
   // The half-height the frustum is actually built from. Everything that converts between world
@@ -420,6 +423,10 @@ export function createCityCamera(aspect, { zoom = 46, target = [0, 0], fit = () 
 
     if (state.yaw) viewDir.copy(VIEW_DIR).applyAxisAngle(Y_AXIS, state.yaw);
     else viewDir.copy(VIEW_DIR);
+    if (state.pitch !== null) {
+      const flat = Math.cos(state.pitch) / Math.hypot(viewDir.x, viewDir.z);
+      viewDir.set(viewDir.x * flat, Math.sin(state.pitch), viewDir.z * flat);
+    }
     camera.position.copy(state.target).addScaledVector(viewDir, DISTANCE);
     steady.left = camera.left;
     steady.right = camera.right;
@@ -457,8 +464,9 @@ export function createCityCamera(aspect, { zoom = 46, target = [0, 0], fit = () 
      * the crash replay's jump cuts are this, and it cancels a glide for the same reason every
      * other claim on the framing does.
      */
-    cutTo(x, z, zoom, yaw, aspectRatio) {
+    cutTo(x, z, zoom, yaw, aspectRatio, pitch = null) {
       glide = null;
+      state.pitch = pitch;
       state.target.set(x, 0, z);
       state.zoom = zoom;
       state.yaw = yaw;

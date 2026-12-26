@@ -77,6 +77,9 @@ export const PALETTE = {
   shiftBarNotch: '#121318',
   shiftBarTaxi: '#F5C130',
   shiftBarInk: '#121318',
+  // The getaway's heat meter (game/heatmeter.js): seen by a cop, and out of sight and cooling.
+  heatSeen: '#FF5A4A',
+  heatHidden: '#7FD3FF',
   // The stick's debug line off the taxi's nose (game/steerline.js): the raw thumb, and the street it
   // snapped to in the taxi's yellow.
   steerLineStick: '#FFFFFF',

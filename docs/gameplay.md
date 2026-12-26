@@ -2127,6 +2127,38 @@ adjust smaller values more easily"): a row may carry a `curve` exponent, and the
 and Smoothing 3, the dead zones 1.6, so the values a tuned car actually sits at (3.6u, 4.5u,
 0.01s) land mid-track rather than in the first few pixels.
 
+### The touch stick
+
+Tyler, 2026-12-26: "It felt more dialed when testing on Mac with the ps4 controller vs iPhone." The
+driving is the same code with the same numbers for both; what differs is what reaches it. The stick
+only gives a heading, with no smoothing after it, so every slip of the thumb is the car's to follow.
+
+| | Old stick | Now | PS4 pad |
+|---|---|---|---|
+| Centre | The drawn one, wherever the thumb lands | Where the thumb lands | Under the thumb |
+| Throw | 34px | 48px | The stick's |
+| Heading a 3px slip costs at the rim | 5.0° | 3.6° | |
+| Does nothing for the first | 12px (35%) | 8px (17%) | 22% |
+
+The well and the knob are drawn where the centre is and go home on release, and the press area reaches
+48px round the well instead of 24, since there is nothing to aim at. A press area covering the whole
+lower left of the screen was built and driven the same day, and taken out (Tyler: "Bigger touch area
+doesn't feel great").
+
+**Where it rests** is as far from the left edge as from the bottom (`--stick-edge`; Tyler, the same day:
+"make center of the joy the same distance from the bottom and left"), at the height he circled on a
+screenshot of the phone: 40px up from the pedals' line (`--stick-up`), so 113 to the centre both ways on
+an 874 x 402 phone, from 120 in and 73 up. The well clears the Dynamic Island there. The pedals did not move.
+
+**The Stick row** on the Settings page (five taps on the heading, live from the pause screen) picks
+between three: Float, the default (Tyler, after driving all three on the phone: "I think float feels
+best"); Follow, whose centre trails the thumb past the rim (`followCentre` in game/joystick.js), so a
+thumb 90px out is 57px from the opposite push rather than Float's 98; and Old. `?stick=` does the same for a load. The Drive panel's touch **Throw** and **Dead zone** sliders tune the first two.
+
+**What it costs**: a press on the drawn stick's edge used to steer at once, and now says nothing until
+the thumb has moved 8px. A longer throw is also a longer reach from the rim to the opposite push for a
+thumb that stays exactly on it: 56px against 46.
+
 ### A game controller
 
 A PS4 DualShock 4, or any pad the browser reports with the standard mapping, plays the whole game
@@ -3672,27 +3704,57 @@ and a getaway that opened on a dry tank was a chase the taxi could not win on sp
 whose cruise ceiling sits above an unboosted taxi's. Filling it keeps the event's choice — boost
 and risk the wreck, or hold off and risk the clock — a choice.
 
-### Checkpoints on the way
+### Losing the police
 
-`ROBBER_CHECKPOINTS` in `game/fares.js`. A getaway is not one leg: the taxi has to touch **four
-checkpoints** before the drop-off, and each one pours the boost tank full again (`'checkpoint'` in
-main.js, the same pour as the boarding tank) with a "Checkpoint 1/4" rising off the cab. The mark
-the taxi is driving at *is* the checkpoint — a **white** ring rather than one in the clock's
-colour, with a dot in the middle that grows out and fades, over and over (`setWaypoint` in
-geometry/targetring.js), so a waypoint never reads as the end of the trip. (A diamond was tried
-first and read as another fare crystal.) It hops on to the next corner on arrival, turning back
-into the ordinary ring for the drop-off, and the route
-re-dispatches itself. The clock keeps running straight through; only the drop-off pays.
+`runHeat` in `game/robbery.js`, `reveal` in `game/fares.js`, `game/heatmeter.js`. The robber gets in
+**hot**, with nowhere to be dropped: no ring, no route band, no edge arrow. The **heat meter** takes
+the [shift bar](#the-shift)'s place at the top of the screen and runs down only while **no cop can
+see the taxi**. When it is empty, "Lost them!" rises off the cab and the drop-off appears
+`HIDEOUT_MIN`–`HIDEOUT_MAX` (3–5) blocks away, on one of the corners furthest from the nearest cop.
+A cop who sees the taxi on the way there can [take it back](#spotted-again). (Tyler, 2026-12-24;
+`?getaway=classic` is the [four checkpoints](gameplay-history.md#the-getaways-checkpoints).)
 
-The drop-off is drawn first, exactly as before (the far side of the map), and the checkpoints
-between it and the bank by random darts: every leg at least 3 blocks so a checkpoint is somewhere
-to drive *to*, and the whole chain at most 3 blocks per checkpoint longer than the straight
-getaway, because a longer getaway is paid for out of every kerbside clock that runs while it does.
-Every leg is budgeted into the robber's one clock, so the 60% over the driving still holds. A board
-too full for four gets fewer.
+- **Seeing** is the patrol's test: a clear line over the city's height field (`groundLineClear`),
+  within `SIGHT_RANGE`, one block. The way out is corners and distance, not speed alone.
+- **The meter** empties in `HEAT_COOL` = 7 s out of sight, not necessarily in one go. A sighting
+  puts back `HEAT_RISE` = 0.05 a second. It holds full until a cop has first seen the taxi
+  (`HEAT_ARRIVE`, 12 s at most), since the police arrive from off screen. The chameleon paint
+  empties it twice as fast (`slip`), as it does a patrol's clocks.
+- **A blind police force acts blind.** Out of sight, the fleet drives to the junction where it last
+  saw the taxi, nobody is sent in behind it and no roadblock goes up. The helicopter's searchlight
+  waits over that junction too.
+- **A cop shaken off stays off for a while**: `HEAT_ENTRY_GAP`, 7 s between arrivals.
+- The label says which way it is going: red "Lose the cops", blue "Out of sight".
+  The [siren](#the-chase) winds down with it.
 
-Measured over 38 cities, with four: the driving goes from a median 41.5s to 99.7s (×2.45, worst
-×3.9), and the robber's clock sits at a median 190s. (Two checkpoints measured 68.4s, ×1.74.)
+#### Spotted again
+
+The police do not give up once the drop-off is showing (Tyler, 2026-12-26). They **search** the streets
+round it (`search`): each cop works through the corners nearby, and one left too far behind is swapped
+for one coming in on that side of town, out of frame.
+
+- **Seen on the way, the meter comes back up**, at `HEAT_RESPOT` (half the meter a second). Duck out of
+  sight and it drains again with the drop-off still there.
+- **At `HEAT_RESCIND`, half, the drop-off is taken back** (`rescind` in `game/fares.js`): "Spotted!", ring
+  and route gone, the robber hot again. That is one second in sight. Losing them again, 3.5 s from there,
+  puts up a new one somewhere else.
+- **Each time takes longer in sight**: one second, then two, then three. Without that, a run of bad
+  corners lost five drop-offs in a row.
+
+There is no boost refill on the way, unlike the checkpoints. That only matters to tap steering: Joystick
+mode's tank is bottomless, the last column here. Measured with `node tools/heat.mjs` (8 staged getaways a
+row, 90 s each): how many lost the police and the median time, then how many got the robber paid out.
+
+| | off the pill | full tank | Loco throughout |
+|---|---|---|---|
+| one route across town | 1 of 8, 0 paid | 8 of 8 at 9 s, 8 paid at 18 s | 8 of 8 at 9 s, 8 paid at 16 s |
+| turning at every junction | 1 of 8, 0 paid | 7 of 8 at 17 s, 3 paid | 8 of 8 at 17 s, 7 paid at 39 s |
+| lapping one block | 0 of 8 | 2 of 8, 2 paid | 5 of 8 at 36 s, 5 paid at 48 s |
+
+On Loco throughout, 3 of the 8 straight runs lost a drop-off on the way, and 7 of the 8 zigzags.
+
+That taxi keeps to lanes and signals and never drifts, so read it as an order rather than a
+prediction for a player on the stick.
 
 **The rest of the board steps aside while it runs** (`concealed` in game/fares.js). Every rider
 waiting on the kerb is hidden — figure, crystal, disc, edge arrow, finder chip, tap target — with
@@ -3700,18 +3762,6 @@ their clock **held**, and nobody new spawns; the courier's pads go too (`conceal
 game/parcels.js), and driving over one does nothing. The clock is held *because* they are hidden: a
 rider the player cannot see must not be able to time out and end the run. They come back exactly
 as they were when the getaway ends, whichever way it ends.
-
-**Each checkpoint calls in another cop** (`wanted` in game/robbery.js): the fleet is
-`POLICE_FLEET` at the bank and one more per checkpoint touched, up to `POLICE_REINFORCEMENTS`, each
-arriving behind the taxi through the ordinary top-up. Both the top-up and the recycle wait on one
-gap clock, so the top-up ticks it itself and goes first; otherwise it loses every race to the
-recycle and only fires while no cop is lost.
-
-Four checkpoints were expensive for the board before the riders stepped aside: 9.9 fares · $237 at
-a 1.5s reaction against 12.7 · $358 with no checkpoints, over 30 paired autoplay runs. With the
-board held they **gain**: 14.2 fares · $406 at 1.5s and 15.7 · $439 at 4s — a getaway is now a
-paid breather for the kerb. If that reads as too generous, the lever is to let the clocks run at a
-fraction rather than hold.
 
 ### The robber's line
 
@@ -3913,6 +3963,9 @@ under the bank rider the rate is set by `BANK_CHANCE`, its cooldown and the coin
 
 ### The getaway runs across town
 
+**`?getaway=classic` only**: the default draws its drop-off near the taxi once the police have
+[lost it](#losing-the-police).
+
 `pickFarthest` scores every free junction by block distance from the bank and draws the drop-off
 from the furthest band — the furthest, or `ROBBER_DROPOFF_SPREAD` = 1 short of it, so one city's
 robberies do not all end on the same kerb. It is filtered through the same predicate as every other
@@ -4015,8 +4068,8 @@ The gates, and each is there for its own reason:
 
 `enterPolice(n, near)` in `sim/traffic.js` brings `POLICE_FLEET` (4) cop cars onto the map from off
 screen, as near the bank as the camera allows, in the police two-tone (light-blue `policeBody`,
-white cab) with a light bar on the roof; each checkpoint calls in one more, up to
-`POLICE_REINFORCEMENTS`. They are real vehicles at the tail of the ambient pool, and they leave the
+white cab) with a light bar on the roof (`?getaway=classic`: each checkpoint calls in one more, up
+to `POLICE_REINFORCEMENTS`). They are real vehicles at the tail of the ambient pool, and they leave the
 same way — see [cop cars in ambient traffic](traffic.md#cop-cars-in-ambient-traffic). History (the
 repaint this replaced): [the police](gameplay-history.md#the-police).
 
@@ -4179,9 +4232,10 @@ the robber gets out.
 ### The police helicopter
 
 `game/policeheli.js`, the `police` livery in `geometry/helicopter.js`, `heliTarget` in `main.js`.
-Once the taxi makes its **first checkpoint** a police helicopter flies in from the far side of the
+Once the alarm is up (`?getaway=classic`: from the first checkpoint) a police helicopter flies in from the far side of the
 city and holds station behind the cab and a little toward the camera, with its searchlight on it,
-until the drop-off. There it moves over the robber on the corner for the standoff, follows the car
+until the drop-off, or over the junction the police last saw the cab at while they have
+[lost it](#losing-the-police). At the drop-off it moves over the robber on the corner for the standoff, follows the car
 the robber is put in for a few seconds as it pulls away, and leaves the island.
 
 It is **cinematic only**. Nothing in the robbery, the arrest or the patrol reads it, and it cannot
@@ -5551,7 +5605,7 @@ It throws no light on the street ([history](gameplay-history.md#the-disco-balls-
 beams are drawn through the air: Tyler ruled out god rays.
 
 **The chameleon paint** (`cham`) runs both of the clocks a police chase is lost on at twice the speed
-(`slip` in `game/patrol.js`), and comes in a new set of colours each shift (`COATS`,
+(`slip` in `game/patrol.js`) and the getaway's heat (`game/robbery.js`), and comes in a new set of colours each shift (`COATS`,
 `geometry/taxiparts.js`).
 
 **The hats** (`sombrero`, `beanie`, `cowboy`; `HATS` in `geometry/rooftoys.js`) do nothing, and all cost the same, since
@@ -6075,6 +6129,55 @@ timeout frames the closing shot the same way — and a skipped iris or reduced m
 replay's or the closing shot's frame, centred. `?wreckstill=classic` is the card with no picture, as
 the iris first shipped; `?iris=classic` is the old ending: no iris, and the polaroid below over the
 title.
+
+### The highlight reel
+
+**A second after the still opens, the run's best moves play in its frame** (`game/highlights.js`,
+`game/reelframe.js`; Tyler, 2026-12-25: "capture a few cool moves (max air, close calls, cool drifts)
+and then cut them together in a cool short montage"). Three to four cuts, about 6 to 9 seconds, worst
+first so it builds; the still of the ending holds for 1.5s; then it goes round again for as long as
+the card is up. A tap on the frame plays it full screen, and a tap there goes back to the card. It
+covers every ending, not only a wreck. A run that did nothing worth showing keeps the plain still, and
+so does `?reel=classic`. Under reduced motion it waits for the tap.
+
+*What counts.* Something the player did, not something that happened near them (Tyler, 2026-12-26:
+"just driving near cars though is not a highlight moment"):
+
+| Move | Is | Scored by | Caption |
+|---|---|---|---|
+| Crushin' It | a flight that came down on a car | height, +0.35 | how many cars, or the height it came from |
+| Lost the cops | the closest shave of a chase the taxi got away from: a cop within 7 units, 1.5s or more into it (being spotted happens beside one), if there was one. Being lost is an empty road, so the shave is what is shown, lifted off the tape as it goes by and held until they are lost | fixed, 1 to 1.15 off a patrol and 0.25 more off a robbery | how long the chase was |
+| Drift to Big Air | a big flight within 0.8s of the end of a slide. It takes the drift's own clip back | height + 0.3, always over the drift | the apex in feet |
+| Big Air, Mega Air | a flight; a flat hop off an arch is too low | height | the apex in feet |
+| Buzzer beater | a drop-off the shift's quota needed with 5s or less on its clock | fixed, 1.3 | the seconds left |
+| Drift drop-off | a drop-off within 0.8s of a slide, on either side of it (the rider is out as the taxi enters the corner, often before the tail lets go) | a hair over the drift itself, at least 1.05 | the fare |
+| Drift | over 20° between the nose and the way the car is going, for 0.35s | angle × time × speed, ×1.6 if it paid the exit kick, ×0.95 if not (Loco round a flat corner slides ~45° unasked) | the widest angle |
+| Rider knocked loose | a robo-taxi rammed with a rider in it | fixed, 0.95 | speed |
+| Close call | under 0.65 units of daylight at over 13 u/s of closing speed, *steered*: the stick moved 12° or more round it, and the line the taxi was on 0.25 to 0.9s before would have hit, or it went by mid drift | how close × how fast | the gap |
+| Threaded | the same daylight to a car on each side within 0.45s, with the stick moving | as a close call, ×1.25 | 2 cars |
+| Scrape | a hit under 0.6 of the taxi's speed into the other car, that did not stop it and is not followed by another within 0.6s | speed | speed |
+| Roadworks | the first barricade of a closed street | fixed, 0.7 | speed |
+
+Close calls need a stick, so tap-a-rider mode has none. Left out on purpose: the boxing glove, the goose
+and the magnet, which do their work by themselves.
+
+A bump takes back the close call or the drift it lands in. A move the wreck cuts short
+ends where the run did, so no clip runs on into the fireball. The best four are kept, a second of the same
+kind at 0.62 of its score and a third at 0.4, so ten close calls do not crowd out the one drift. Fewer
+than three clips and the best is shown again from another side, tighter.
+
+*It is the tape, not video.* Each clip is a stretch lifted off the [crash replay's](rendering.md#the-closing-shot)
+recording (`lift` in game/replay.js), copied four samples a frame just after the move ends, 1.5 to
+2.8MB each. So it is redrawn by the game from new angles: the view that sees the most of the move
+(buildings and the L's deck counted), from as low as 17° for a flight, with the playback dropping to 0.2 to 0.4 speed on the peak. The
+reel's tape also holds the drawbridge, the boats and the L, which the crash replay had no need of. The riders are on it
+too, so a drop-off has somebody getting out of it; pins and the route are hidden; rubber on the road and anything smashed are as the run left them, and a car the
+taxi landed on is simply gone under its fireball.
+
+*In the frame* the city is drawn to the game's own canvas behind the blackout, shrunk to 800 × 500
+while it plays, and copied out the way the still is. Full screen, the card and the iris step aside. The
+world is frozen while the reel is up, as it is for the replay, and handed back before a New Move card
+films over it or the next run starts. Not in the native app yet.
 
 ### The polaroid
 

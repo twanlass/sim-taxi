@@ -32,7 +32,7 @@ const BOOT = ['../src/game/scene.js', '../src/game/splitshadow.js', '../src/game
   '../src/game/daylight.js', '../src/game/edgefog.js', '../src/game/riderfinder.js',
   '../src/game/taxifinder.js', '../src/game/taximarker.js',
   '../src/game/farepointers.js', '../src/game/sirenglow.js', '../src/game/robberyglow.js',
-  '../src/game/vanish.js', '../src/game/wreckage.js', '../src/game/ejection.js', '../src/game/windshield.js', '../src/game/replay.js', '../src/game/runend.js', '../src/game/polaroid.js', '../src/game/iris.js',
+  '../src/game/vanish.js', '../src/game/wreckage.js', '../src/game/ejection.js', '../src/game/windshield.js', '../src/game/replay.js', '../src/game/runend.js', '../src/game/polaroid.js', '../src/game/iris.js', '../src/game/highlights.js', '../src/game/reelframe.js',
   '../src/game/impact.js', '../src/game/taxidamage.js', '../src/game/taxidoor.js',
   '../src/util/viewport.js',
   '../src/game/energybits.js', '../src/game/carghosts.js', '../src/game/homescreen.js',
@@ -49,7 +49,7 @@ const BOOT = ['../src/game/scene.js', '../src/game/splitshadow.js', '../src/game
   '../src/geometry/boat.js', '../src/game/drawbridge.js', '../src/game/boats.js', '../src/game/wake.js', '../src/game/ltrain.js', '../src/game/leaves.js', '../src/game/gulls.js',
   '../src/geometry/parcel.js', '../src/geometry/food.js', '../src/geometry/cargo.js',
   '../src/geometry/parcelpad.js', '../src/game/parcels.js',
-  '../src/game/cargochip.js', '../src/game/chasesiren.js',
+  '../src/game/cargochip.js', '../src/game/chasesiren.js', '../src/game/heatmeter.js',
   '../src/game/tutorial.js', '../src/game/titlescreen.js', '../src/game/backdrop.js', '../src/game/titlereel.js', '../src/game/creditegg.js', '../src/game/splash.js', '../src/game/loadbar.js', '../src/game/splashsound.js', '../src/game/settings.js', '../src/game/highscores.js', '../src/game/locostash.js',
   '../src/util/platform.js', '../src/util/haptics.js',
   '../src/lab/labroad.js'];
@@ -578,6 +578,54 @@ try {
       shed.apply(1 / 30);
       if (cruiser.visible) fail.push('a shed node survived its own sample');
       scene.remove(cruiser);
+    }
+    // A clip lifted out of the ring (the highlight reel, game/highlights.js) plays the same after the
+    // ring has gone round twice, hides a vehicle that only turned up later and empties a pool that
+    // was empty then; and a lift that starts too late says so rather than handing back a torn clip.
+    {
+      const stage = new THREE.Scene();
+      const pool = () => {
+        const m = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 2);
+        m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        stage.add(m);
+        return m;
+      };
+      const cars = pool();
+      const sparks = pool();
+      const put = (m, i, x, s = 1) => m.setMatrixAt(i, new THREE.Matrix4().makeScale(s, s, s).setPosition(x, 0, 0));
+      const taxi = new THREE.Group();
+      const late = new THREE.Group();
+      stage.add(taxi, late);
+      const roots = [taxi];
+      const ring = createTape(stage, { roots });
+      const roll = (from, to, lit) => {
+        for (let k = from; k < to; k++) {
+          put(cars, 0, k * 0.1); put(cars, 1, 0, 0);
+          put(sparks, 0, 5, lit ? 1 : 0); put(sparks, 1, 5, 0);
+          taxi.position.x = k * 0.2;
+          ring.record(k / 30);
+        }
+      };
+      roll(0, 60, false);
+      const stale = ring.lift(0, 1);
+      const job = ring.lift(0.5, 1.5);
+      while (!job.step(4));
+      roots.push(late);
+      roll(60, 400, true);
+      ring.capture();
+      const { clip } = job;
+      if (!clip) fail.push('a clip lifted in time came back torn');
+      else {
+        clip.apply(1 + 1 / 60);
+        if (Math.abs(cars.instanceMatrix.array[12] - 3.05) > 1e-4) fail.push(`a clip drew ${cars.instanceMatrix.array[12]} for 3.05`);
+        if (Math.abs(taxi.position.x - 6.1) > 1e-4) fail.push(`a clip's node drew ${taxi.position.x} for 6.1`);
+        if (sparks.count !== 0) fail.push('a pool that was empty in the clip still drew');
+        if (late.visible) fail.push('a vehicle from after the clip was drawn in it');
+        ring.restore();
+        if (sparks.count !== 2 || !late.visible || Math.abs(taxi.position.x - 79.8) > 1e-4) fail.push('restore after a clip did not put the live frame back');
+      }
+      while (!stale.step(4));
+      if (stale.clip) fail.push('a lift the ring overtook handed back a clip');
     }
     const wreckage = createWreckage();
     const shell = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
