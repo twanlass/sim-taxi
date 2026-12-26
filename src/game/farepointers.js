@@ -677,7 +677,8 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
     }
 
     // A robber still hot has no drop-off to point at (`reveal` in game/fares.js).
-    if (aboard && aboard.stage === 'riding' && !aboard.hot) {
+    // A thrill seeker who has not named their drop-off yet has no arrow to point (fares.js `veiled`).
+    if (aboard && aboard.stage === 'riding' && !aboard.hot && !aboard.veiled) {
       const c = pinLocation(aboard.target.i, aboard.target.j);
       const arrow = arrowAt(slot);
       followKnocks(arrow, aboard, aim(arrow, c, colorOf ? colorOf(aboard) : null, true));
