@@ -55,7 +55,7 @@ import { createParkShore } from './city/parkshore.js';
 import { createWestEdge } from './city/westedge.js';
 import { createHorizon } from './city/horizon.js';
 import { tickRiverWater, bindRiverDrawbridge, setWaterStyle } from './city/riverwater.js';
-import { createDrawbridge, drawbridgeHouses } from './game/drawbridge.js';
+import { createDrawbridge } from './game/drawbridge.js';
 import { createBoats } from './game/boats.js';
 import { createHarborShips } from './game/harborships.js';
 import { createBridge, jointParts, BRIDGE_NORMALS_CLASSIC } from './geometry/bridge.js';
@@ -3093,9 +3093,6 @@ const freeDrive = steerFree && stick ? createFreeDrive({
     ...buildingBoxes(freeSolid, { minH: FREE_SOLID_H }),
     ...(SKATE_WALL && !SKATE_RIDE && props.skatepark ? skateSolids(props.skatepark) : []),
     ...(graveyard?.solids?.boxes ?? []),
-    // The drawbridge's counterweight houses, half on the embankment walk the river's walls now
-    // leave drivable (`drawbridgeHouses`); classic walls already covered that half.
-    ...(BRIDGE_WALL ? drawbridgeHouses({ stunt: new URLSearchParams(window.location.search).get('bridgejump') !== 'classic' }) : []),
   ],
   posts: [...(TREE_WALL ? bigTrunks : []), ...(graveyard?.solids?.posts ?? [])],
   // The L's columns are steered round, not hit (`nudgeRoundPosts` in game/freedrive.js);

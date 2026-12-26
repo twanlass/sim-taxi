@@ -609,6 +609,18 @@ them. For the first few seconds of a lift the near leaf is a ramp, and the taxi 
 [Jumping it](#jumping-it-mega-air). `?bridgejump=classic` is the single long leaf hinged on the
 near bank, with no jump.
 
+**The houses stand in the channel, behind the railings, and the arms hang off them**
+(`drawbridgeHouses`; Tyler, 2026-12-26: "move these drawbridge pylons in a little bit and off the
+sidewalk ... you can kind of clip these"). Each is in the corner between the bridge's railing and the
+embankment's, footed below the water and 0.77 clear of a barge down the middle at the narrowest, so
+nothing that drives can reach one and they are not in the collider. They used to straddle the bank, 1.5
+units out over the river street and the rest on the walk, both of them drivable. Each gate arm hinges
+on the end of a beam off the -x house, reaching over the walk high enough to drive under (2.24 clear),
+and lowered it slopes down across the road to 1.05 at the tip. It had stood on a thin post of its own in
+the river street's near lane, two units from the house, and read as attached to nothing. The arms come
+down `BARRIER_SETBACK` (0.2) short of the bank, which is the leaf's hinge line: any further in and a
+raised leaf would stand through them.
+
 Each leaf's tip is a steel nose beam with a concrete sliver on its outer edge, and the 0.65 units
 behind that are black and yellow hazard plate slanted 45° in plan (`hazardPlate` in
 geometry/bridge.js). The slices are keyed off the span's own z, so lowered, the two noses read as

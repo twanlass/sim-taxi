@@ -1891,10 +1891,12 @@ taxi.stickNudge = 0;
         // On the physics (`planJump`): the taxi's own speed and the leaf's own angle say how far and
         // how high, one at a time, and it keeps its wheels down (Tyler, 2026-12-26).
         const lift = (d) => d / 70;
-        const at = (d, v) => cross({ phase: 'lowering', lift: lift(d), from: 3.5, kick: 0.6, v });
+        const at = (d, v) => cross({ phase: 'lowering', lift: lift(d), from: 4.9, kick: 0.6, v });
         const speeds = [31, 34, 37.6].map((v) => at(25, v));
         const angles = [10, 18, 26].map((d) => at(d, 34));
-        const rises = (rows, f) => rows.every((r, k) => k === 0 || f(r) > f(rows[k - 1]) + 1);
+        // By 0.8, not 1: the 31 to 34 u/s step is worth 0.9 to 1.0 of height, depending on where in a frame
+        // the taxi reaches the lip.
+        const rises = (rows, f) => rows.every((r, k) => k === 0 || f(r) > f(rows[k - 1]) + 0.8);
         const says = (rows) => rows.map((r) => `${r.top.toFixed(1)} up, down ${(r.land?.z - db.span.z1).toFixed(1)} past the bank`).join('; ');
         check('a drawbridge jump goes further and higher the faster the taxi',
           rises(speeds, (r) => r.land.z) && rises(speeds, (r) => r.top), says(speeds));

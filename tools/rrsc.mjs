@@ -630,6 +630,43 @@ export function graft(dump, parts, name, { visible = false } = {}) {
   return added;
 }
 
+/**
+ * Rewrites the top-level subtree `name` of `dump` in place from `part` (`{ header, blob, root }`, as
+ * `graft` takes): every node's transform and every draw's geometry. The nodes keep their indices, so
+ * what finds them by name or position in the tree finds them still. Throws unless the two trees have the
+ * same nodes in the same order. The old geometries stay in the file, drawn by nothing, until the next
+ * full bake. Answers how many draws were rewritten.
+ */
+export function swapSubtree(dump, part, name) {
+  const h = dump.header;
+  const under = (nodes, root) => {
+    const seen = new Set([root]);
+    nodes.forEach((n, i) => { if (seen.has(n.parent)) seen.add(i); });
+    return [...seen].sort((a, b) => a - b);
+  };
+  const at = h.nodes.findIndex((n) => n.parent === -1 && n.name === name);
+  if (at < 0) throw new Error(`the kit has no top-level node ${name}`);
+  const olds = under(h.nodes, at);
+  const news = under(part.header.nodes, part.root);
+  const shape = (nodes, ids) => ids.map((i) => `${nodes[i].name}/${nodes[i].type}/${nodes[i].draw != null}`).join(' ');
+  if (shape(h.nodes, olds) !== shape(part.header.nodes, news)) throw new Error(`${name}: the kit's nodes and the game's differ, re-bake instead`);
+  // Graft the new one in, take its geometries and drop its nodes and draws again.
+  const nodes = h.nodes.length;
+  const draws = h.draws.length;
+  const drawn = graft(dump, [part], 'swap', { visible: true });
+  const grafted = h.nodes.splice(nodes);
+  const fresh = h.draws.splice(draws);
+  olds.forEach((i, k) => {
+    const src = grafted[k + 1];      // past the graft's own group
+    const node = h.nodes[i];
+    Object.assign(node, { position: src.position, quaternion: src.quaternion, scale: src.scale });
+    if (node.draw == null) return;
+    const d = fresh[src.draw - draws];
+    Object.assign(h.draws[node.draw], { geometry: d.geometry, world: d.world, key: d.key });
+  });
+  return drawn;
+}
+
 /** Writes an RRSC file. Returns the sha256 of what was written. */
 export async function writeRRSC(path, header, blob) {
   const json = Buffer.from(JSON.stringify(header));

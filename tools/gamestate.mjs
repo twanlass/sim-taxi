@@ -7,7 +7,7 @@
  *
  * - `boxes`: the collider's boxes exactly as main.js hands them to `createFreeDrive`
  *   (`buildingBoxes(buildHeightField(city.mesh, dome, garage, burger, graveyard, roadside, vet),
- *   { minH: 1.2 })` and then the drawbridge's four counterweight houses, `drawbridgeHouses`; the
+ *   { minH: 1.2 })`; the
  *   skate park's `skateSolids` only under `?skateride=classic`, the park being ridden), read off the running game
  *   (`__taxi.freeDrive.collider.boxes`) so that nothing about main.js's build order is copied here.
  * - `capsules`: the cruiser parked at the donut shop (main.js `copCapsule`), from the same

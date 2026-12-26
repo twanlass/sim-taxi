@@ -4,7 +4,7 @@ import { bakeColor, propMaterial, unlitMaterial } from '../util/geo.js';
 import { fillMat, patchProc } from '../city/procmat.js';
 import { PALETTE, jitterColor } from '../palette.js';
 import { cityNetwork } from '../city/roadnet.js';
-import { bridgeSpan, drawbridgeLine, WATER_Y, RAIL_W } from '../city/river.js';
+import { bridgeSpan, drawbridgeLine, DECK_OVERHANG, WATER_Y, RAIL_W } from '../city/river.js';
 import { DIR } from '../city/grid.js';
 import { KERB_H } from '../city/ground.js';
 import { createBridge, abutmentParts } from '../geometry/bridge.js';
@@ -61,11 +61,32 @@ const LOWER_SECONDS = 6.0;    // gravity is on its side going down, and the beat
 const BARRIER_SECONDS = 2.2;
 const BARRIER_DROP = THREE.MathUtils.degToRad(88);
 const BARRIER_R = 0.16;
-const BARRIER_POST_H = 1.5;
-// How far back from the abutment the barrier stands. Clear of the deck itself, so a car stopped at
-// it is on the road rather than on the bridge, and clear of the footway so it does not fence the
-// pavement off with the carriageway.
-const BARRIER_SETBACK = 1.6;
+// How far back from the bank the arms come down: just short of the leaf's hinge, which is on the bank
+// line, so a leaf can stand at 70 degrees behind a lowered arm without going through it. It was 1.6,
+// which stood each arm, and the post it hung on, in the near lane of the street along the river.
+const BARRIER_SETBACK = 0.2;
+
+// The counterweight houses, one either side of the deck, and the arms hung off them.
+//
+// **They stand in the channel, behind the railings** (Tyler, 2026-12-26: "move these drawbridge pylons
+// in a little bit and off the sidewalk ... you can kind of clip these"). They used to straddle the bank:
+// 1.5 units out over the river street and the rest on the walk, both of which the taxi drives. Behind
+// the railing nothing can reach them, so they are not in the collider at all.
+const HOUSE_W = 1.6;          // across the road, x
+const HOUSE_D = 1.7;          // along it, z: at 2.2 a barge passed within 0.3 where the bank streets are wide
+const HOUSE_H = 3.0;
+const HOUSE_CAP = 0.15;       // how far the cap overhangs each face
+const HOUSE_GAP = 0.12;       // air between the cap and the railings either side of the corner
+const HOUSE_FOOT = 1.0;       // carried down past the waterline, like the abutments
+// Each arm hangs off its house on a beam reaching out over the walk (same message: the arms "don't
+// visibly look connected"). They had a 0.28 post of their own, two units from the house. The beam is
+// high enough to drive the walk under, so a lowered arm slopes down across the road from it.
+const BEAM_Y = 2.6;
+const BEAM_T = 0.4;
+const HINGE_R = 0.36;
+const HINGE_LEN = 0.8;
+const ARM_TIP_Y = 1.05;       // a lowered arm's far end, about a bumper and a bit
+const ARM_REACH = 0.92;       // how far across the far half of the carriageway the tip gets
 // The arms' stripes: how wide each one is along the arm, and the slope of its edge. 0.7 is about
 // five pixels at play zoom, the narrowest a stripe stays a stripe rather than a grey blur.
 const STRIPE_W = 0.7;
@@ -81,9 +102,9 @@ const STRIPE_SLANT = 1;
 // slower than that and at play zoom a lamp spends long enough dark to read as switched off.
 const LAMP_PERIOD = 1.0;
 const LAMP_TAIL = 1.0;
-// Where along the arm the two sit, as fractions of its length: in from each end by enough that the
-// lamp's own width stays on the bar.
-const LAMP_AT = [0.1, 0.9];
+// Where along the arm the two sit, as fractions of its length: one over each kerb of the carriageway,
+// so neither is out over the walk with the hinge.
+const LAMP_AT = [0.3, 0.9];
 // Sized against the camera rather than the bar: at play zoom one unit is ~7.7px, so this is a
 // three-pixel lamp before the bloom spreads it, which is about what a brake pod is.
 const LAMP_R = 0.24;
@@ -191,20 +212,22 @@ function stripedBar(len, dark, light) {
 }
 
 /**
- * The counterweight houses' footprints, as collider boxes (`{cx, cz, hx, hz}`) — the drawing below
- * and free driving's walls (main.js) both read them. One either side of the deck on the hinge bank,
- * and on both banks when the span splits (`stunt`). They stand half on the embankment walk, which is
- * drivable pavement since the river's walls moved out to the railings (`RAIL_WALL`, 2026-12-24), so
- * without these the taxi drove through them.
+ * The counterweight houses' footprints (`{cx, cz, hx, hz}`). One either side of the deck on the hinge
+ * bank, and on both banks when the span splits (`stunt`), each in the corner between the bridge's
+ * railing and the embankment's, on the water's side of both. `tools/probe.mjs` holds them there.
  */
 export function drawbridgeHouses({ stunt = true } = {}) {
   const line = drawbridgeLine();
   if (line === null) return [];
   const span = bridgeSpan(line);
   if (!span) return [];
-  const at = stunt ? [[span.z0, -0.4], [span.z1, 0.4]] : [[span.z0, -0.4]];
-  return at.flatMap(([hz, off]) => [-1, 1].map((sign) => ({
-    cx: span.cx + sign * (span.outer + 0.8), cz: hz + off, hx: 0.8, hz: 1.1,
+  const clear = HOUSE_CAP + HOUSE_GAP;
+  const inX = span.outer + clear + HOUSE_W / 2;
+  // The embankment's railing is centred on the water's edge.
+  const inZ = DECK_OVERHANG + RAIL_W / 2 + clear + HOUSE_D / 2;
+  const at = stunt ? [span.z0 + inZ, span.z1 - inZ] : [span.z0 + inZ];
+  return at.flatMap((cz) => [-1, 1].map((sign) => ({
+    cx: span.cx + sign * inX, cz, hx: HOUSE_W / 2, hz: HOUSE_D / 2,
   })));
 }
 
@@ -286,11 +309,12 @@ export function createDrawbridge(scene, rng, { replan = null, onLand = null, wet
   // of the leaf's swing.
   // Split, each bank hinges a leaf and gets a pair of its own.
   for (const h of drawbridgeHouses({ stunt: split })) {
-    const house = new THREE.BoxGeometry(h.hx * 2, 2.6, h.hz * 2);
-    house.translate(h.cx, 1.3, h.cz);
+    const foot = WATER_Y - HOUSE_FOOT;
+    const house = new THREE.BoxGeometry(h.hx * 2, HOUSE_H - foot, h.hz * 2);
+    house.translate(h.cx, (HOUSE_H + foot) / 2, h.cz);
     staticParts.push(bakeColor(house, houseCol));
-    const cap = new THREE.BoxGeometry(h.hx * 2 + 0.3, 0.24, h.hz * 2 + 0.3);
-    cap.translate(h.cx, 2.6 + 0.12, h.cz);
+    const cap = new THREE.BoxGeometry((h.hx + HOUSE_CAP) * 2, 0.24, (h.hz + HOUSE_CAP) * 2);
+    cap.translate(h.cx, HOUSE_H + 0.12, h.cz);
     staticParts.push(bakeColor(cap, trimCol));
   }
 
@@ -312,15 +336,22 @@ export function createDrawbridge(scene, rng, { replan = null, onLand = null, wet
   const lampGeo = new THREE.CylinderGeometry(LAMP_R, LAMP_R, LAMP_H, 8);
   const lampOn = new THREE.Color(PALETTE.lightYellow);
   const lampOff = new THREE.Color(PALETTE.gateLampOff);
+  // Both arms hang off the -x houses, and reach from there across the footway and the carriageway.
+  const house0 = drawbridgeHouses({ stunt: split })[0];
+  const inset = house0.cz - house0.hz - span.z0;       // bank to the house's near face
+  const hingeX = house0.cx;
+  const armSpan = span.cx + span.half * ARM_REACH - hingeX;
+  const armLen = Math.hypot(armSpan, BEAM_Y - ARM_TIP_Y);
+  const droop = Math.atan2(BEAM_Y - ARM_TIP_Y, armSpan);
   for (const end of [0, 1]) {
     const z = end === 0 ? span.z0 - BARRIER_SETBACK : span.z1 + BARRIER_SETBACK;
     const arm = new THREE.Group();
     arm.name = 'drawbridge-gate';
-    arm.position.set(span.cx - span.half, BARRIER_POST_H * 0.72, z);
+    arm.position.set(hingeX, BEAM_Y, z);
     // Across the whole carriageway rather than one lane of it. A barrier that covered only the
     // approach would be the truthful thing and the unreadable one: at play zoom the road is 62px
     // and half of it is a dash.
-    const len = span.half * 2 * 0.92;
+    const len = armLen;
     // The one draw this used to take for the arm's orange is kept, on the dark stripe, so every
     // `rng` draw after it lands where it did before the arms were repainted.
     const dark = jitterColor(PALETTE.gateStripeDark, rng, { l: 0.02 });
@@ -347,13 +378,21 @@ export function createDrawbridge(scene, rng, { replan = null, onLand = null, wet
       arm.add(lamp);
       lamps.push(lamp);
     }
-    // Raised is out of the way: the arm stands vertical and drops to horizontal across the road.
+    // Raised is out of the way: the arm stands vertical and drops to `droop` below level across the road.
     arm.rotation.z = BARRIER_DROP;
     group.add(arm);
 
-    const post = new THREE.BoxGeometry(0.28, BARRIER_POST_H, 0.28);
-    post.translate(span.cx - span.half, BARRIER_POST_H / 2, z);
-    const postMesh = new THREE.Mesh(bakeColor(post, trimCol), propMaterial());
+    // The beam from the house out to the arm, and the hinge drum on its end the arm comes out of.
+    const out = end === 0 ? -1 : 1;
+    const from = (end === 0 ? span.z0 : span.z1) - out * (inset + 0.1);   // a little into the house
+    const beam = new THREE.BoxGeometry(BEAM_T, BEAM_T, Math.abs(z - from));
+    beam.translate(hingeX, BEAM_Y, (z + from) / 2);
+    const drum = new THREE.CylinderGeometry(HINGE_R, HINGE_R, HINGE_LEN, 12).toNonIndexed();
+    drum.rotateX(Math.PI / 2);
+    drum.translate(hingeX, BEAM_Y, z);
+    const parts = [bakeColor(beam, dark), bakeColor(drum, dark)];
+    const postMesh = new THREE.Mesh(mergeGeometries(parts, false), propMaterial());
+    parts.forEach((p) => p.dispose());
     postMesh.name = 'drawbridge-post';
     postMesh.castShadow = true;
     group.add(postMesh);
@@ -511,7 +550,8 @@ export function createDrawbridge(scene, rng, { replan = null, onLand = null, wet
       // barricade smash, minus the barricade.
       const t = state.knocked[k];
       const knock = t < 0 ? 0 : t < 0.12 ? t / 0.12 : Math.max(0, 1 - (t - ARM_KNOCK_SECONDS) / 0.5);
-      arm.rotation.z = BARRIER_DROP * (1 - state.barrier * (1 - knock));
+      const down = state.barrier * (1 - knock);
+      arm.rotation.z = BARRIER_DROP * (1 - down) - droop * down;
     });
     // Alternating: the first lamp on each arm lights on the first half of the period and the second
     // on the other half, and both arms flash in step so the pair across the road read as one signal.

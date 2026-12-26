@@ -262,7 +262,8 @@ import {
 import { createBridge, abutmentParts, JOINT_Y } from '../src/geometry/bridge.js';
 import { createBargeMesh, createTugMesh, GULL_STAND, PERCH_CEIL } from '../src/geometry/boat.js';
 import { gullHeight, FLY_HIGH } from '../src/game/gulls.js';
-import { createDrawbridge, OPEN_SECONDS, LIFT_ANGLE as BRIDGE_LIFT_ANGLE, STUNT_FROM, STUNT_TO } from '../src/game/drawbridge.js';
+import { BARGE_BEAM } from '../src/geometry/boat.js';
+import { createDrawbridge, drawbridgeHouses, OPEN_SECONDS, LIFT_ANGLE as BRIDGE_LIFT_ANGLE, STUNT_FROM, STUNT_TO } from '../src/game/drawbridge.js';
 import { createBoats, BOAT_LANE, LANE_WANDER } from '../src/game/boats.js';
 import { FOAM_LIFE } from '../src/game/wake.js';
 import {
@@ -23073,6 +23074,46 @@ let chopperOrder; // likewise
         `apex ${window.map((p) => p.apex.toFixed(2)).join('/')}, classic 0.5° ${oldFlat.apex.toFixed(2)}`);
     }
 
+    // The counterweight houses stand on the water's side of both railings, clear of a boat, and each arm
+    // starts at the beam off one of them and comes down over the far kerb (Tyler, 2026-12-26: "move
+    // these drawbridge pylons in a little bit and off the sidewalk").
+    {
+      const hScene = new THREE.Scene();
+      const bridge = createDrawbridge(hScene, makeRng(seed + 838));
+      const span = bridge.span;
+      const edges = waterEdges();
+      const houses = drawbridgeHouses();
+      const mid = (edges.z0 + edges.z1) / 2;
+      const clearOf = houses.map((h) => Math.min(
+        Math.abs(h.cx - span.cx) - h.hx - span.outer,
+        h.cz < mid ? h.cz - h.hz - edges.z0 : edges.z1 - h.cz - h.hz,
+        Math.abs(h.cz - mid) - h.hz - BARGE_BEAM / 2 - 0.5,
+      ));
+      check('the drawbridge\'s houses stand in the channel, behind the railings and clear of a barge',
+        houses.length === 4 && clearOf.every((d) => d > 0), `clear by ${clearOf.map((d) => d.toFixed(2)).join('/')}`);
+      bridge.state.phase = 'closing';
+      bridge.state.barrier = 1;
+      bridge.settle();
+      hScene.updateMatrixWorld(true);
+      const joins = [];
+      hScene.traverse((o) => {
+        if (o.name !== 'drawbridge-gate') return;
+        const len = o.getObjectByName('drawbridge-arm').geometry.boundingBox?.max.x
+          ?? new THREE.Box3().setFromObject(o.getObjectByName('drawbridge-arm')).getSize(new THREE.Vector3()).x;
+        const root = o.localToWorld(new THREE.Vector3(0, 0, 0));
+        const tip = o.localToWorld(new THREE.Vector3(len, 0, 0));
+        joins.push({ root, tip });
+      });
+      const beams = [];
+      hScene.traverse((o) => { if (o.name === 'drawbridge-post') beams.push(new THREE.Box3().setFromObject(o)); });
+      check('...and each gate arm hangs off a beam that reaches into its house, above a taxi on the walk',
+        joins.length === 2 && joins.every(({ root, tip }, k) => beams[k].containsPoint(root) && tip.y > 0.8 && tip.y < 1.3
+          && tip.x > span.cx + span.half * 0.8
+          && beams[k].min.y > 2.1
+          && houses.some((h) => Math.abs(root.x - h.cx) < h.hx && beams[k].min.z < h.cz + h.hz && beams[k].max.z > h.cz - h.hz)),
+        joins.map(({ tip }, k) => `beam from ${beams[k].min.y.toFixed(2)} up, tip at ${tip.y.toFixed(2)}`).join('; '));
+    }
+
     // The gate arms snap (game/armbreak.js): the bar goes, the stub stays, the pieces come down on
     // the road and lie still, nothing ends up under the ground, and the next cycle mends the arm.
     {
@@ -23097,11 +23138,15 @@ let chopperOrder; // likewise
           bridge.update(1 / 60, []);
           for (const p of bridge.stunt.debris.live()) {
             peak = Math.max(peak, p.pos.y);
-            if (p.pos.y < -1e-6 && p.pos.z < bridge.arms.z0 + 1.6) under += 1;
+            if (p.pos.y < -1e-6 && p.pos.z < bridge.span.z0) under += 1;
             maxDz = Math.max(maxDz, p.pos.z - z0);
           }
         }
-        const still = bridge.stunt.debris.live().filter((p) => !p.splinter).every((p) => p.grounded);
+        // The leaves have started to part by now, and about one run in a hundred leaves a piece on the seam
+        // between them, dropping into the channel: that one is falling, as it should be.
+        const seam = (bridge.span.z0 + bridge.span.z1) / 2;
+        const still = bridge.stunt.debris.live().filter((p) => !p.splinter)
+          .every((p) => p.grounded || Math.abs(p.pos.z - seam) < 0.5);
         bridge.state.phase = 'raising';
         bridge.state.t = 10;
         for (let f = 0; f < 60 * 6; f++) bridge.update(1 / 60, []);

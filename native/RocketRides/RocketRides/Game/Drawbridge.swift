@@ -17,11 +17,17 @@ enum DrawbridgeK {
     static let BARRIER_SECONDS = 2.2
     static let BARRIER_DROP = 88 * (Double.pi / 180)
     static let BARRIER_R = 0.16
-    static let BARRIER_POST_H = 1.5
-    static let BARRIER_SETBACK = 1.6
+    static let BARRIER_SETBACK = 0.2
+    /// The counterweight houses and the beams the arms hang off.
+    static let HOUSE_W = 1.6
+    static let HOUSE_CAP = 0.15
+    static let HOUSE_GAP = 0.12
+    static let BEAM_Y = 2.6
+    static let ARM_TIP_Y = 1.05
+    static let ARM_REACH = 0.92
     static let LAMP_PERIOD = 1.0
     static let LAMP_TAIL = 1.0
-    static let LAMP_AT = [0.1, 0.9]
+    static let LAMP_AT = [0.3, 0.9]
     static let LAMP_H = 0.2
     /// The span comes down on its own after this long, whoever asked for it.
     static let HOLD_SECONDS = 20.0
@@ -229,17 +235,22 @@ final class Drawbridge {
 
     /// Each leaf's `rotation.x`: the north leaf tips back, the south one forward.
     func leafAngle(_ k: Int) -> Double { (k == 0 ? -1 : 1) * state.lift * K.LIFT_ANGLE }
-    /// Each arm's `rotation.z`: BARRIER_DROP upright, 0 across the road, thrown back up while knocked.
+    /// Each arm's `rotation.z`: BARRIER_DROP upright, `armDroop` below level across the road, thrown back up while knocked.
     func armAngle(_ k: Int) -> Double {
         let t = state.knocked[k]
         let knock = t < 0 ? 0 : t < 0.12 ? t / 0.12 : max(0, 1 - (t - K.ARM_KNOCK_SECONDS) / 0.5)
-        return K.BARRIER_DROP * (1 - state.barrier * (1 - knock))
+        let down = state.barrier * (1 - knock)
+        return K.BARRIER_DROP * (1 - down) - armDroop * down
     }
-    /// The arm's post and length (drawbridge.js builds it at `span.cx - span.half`, POST_H * 0.72 up).
+    /// The arm's hinge and length: on the end of the beam off the -x counterweight house, standing in the
+    /// channel behind the railings (drawbridge.js `drawbridgeHouses`, `hingeX`).
+    private var hingeX: Double { span.cx - (span.outer + K.HOUSE_CAP + K.HOUSE_GAP + K.HOUSE_W / 2) }
+    private var armSpan: Double { span.cx + span.half * K.ARM_REACH - hingeX }
+    private var armDroop: Double { atan2(K.BEAM_Y - K.ARM_TIP_Y, armSpan) }
     private func armPost(_ k: Int) -> V3 {
-        V3(span.cx - span.half, K.BARRIER_POST_H * 0.72, k == 0 ? span.z0 - K.BARRIER_SETBACK : span.z1 + K.BARRIER_SETBACK)
+        V3(hingeX, K.BEAM_Y, k == 0 ? span.z0 - K.BARRIER_SETBACK : span.z1 + K.BARRIER_SETBACK)
     }
-    private var armLen: Double { span.half * 2 * 0.92 }
+    private var armLen: Double { hypot(armSpan, K.BEAM_Y - K.ARM_TIP_Y) }
 
     /// Snap arm `k` where the taxi hit it (game/armbreak.js).
     func snap(_ k: Int, _ hit: ArmHit) {
