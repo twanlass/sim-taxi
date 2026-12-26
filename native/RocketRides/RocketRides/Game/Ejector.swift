@@ -143,7 +143,8 @@ final class Ejector: RiderHold {
             let at = V3(r.from.x + dx / d * go, r.from.y, r.from.z + dz / d * go)
             rider!.at = at
             rider!.yaw = atan2(dx, dz)
-            putFigure(person, r.home, V3(at.x, r.from.y + bounce, at.z), quatEuler(-0.22, rider!.yaw, 0, "YXZ"))
+            // The old figure leaned back into its run; the block people carry their own lean.
+            putFigure(person, r.home, V3(at.x, r.from.y + bounce, at.z), quatEuler(PEOPLE_CLASSIC ? -0.22 : 0, rider!.yaw, 0, "YXZ"))
             return
         }
         let u = (r.t - RUN) / LEAP

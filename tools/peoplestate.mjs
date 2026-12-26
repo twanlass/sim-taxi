@@ -11,7 +11,7 @@
  * are written too, so its loader can check it still agrees with the web.
  */
 import { NATIVE_CITY } from './nativecity.mjs';
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { makeRng } from '../src/util/rng.js';
 import { createLayout } from '../src/city/layout.js';
@@ -74,6 +74,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const seed = Number(arg('seed', NATIVE_CITY));
   const out = arg('out', 'native/RocketRides/Data/people.json');
   const state = peopleState(seed);
+  // What the neighbors keep off comes from the running game (tools/neighborsstate.mjs): kept as it was.
+  if (existsSync(out)) state.neighbors = JSON.parse(readFileSync(out, 'utf8')).neighbors;
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, JSON.stringify(state));
   console.log(`${out}: court ${state.court ? `${state.court.len}x${state.court.wid} at ${state.court.x},${state.court.z}` : 'none'}, ` +

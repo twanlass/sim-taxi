@@ -151,6 +151,8 @@ struct PeopleState: Decodable {
     let boombox: BoomboxPlan?
     let skatepark: Skatepark?
     let pond: PondPlan?
+    /// What the neighbors are placed by (tools/neighborsstate.mjs, Neighbors.swift).
+    let neighbors: NeighborCity?
 
     static func load(_ url: URL) throws -> PeopleState {
         let state = try JSONDecoder().decode(PeopleState.self, from: Data(contentsOf: url))
@@ -168,4 +170,27 @@ struct PeopleState: Decodable {
         }
         return state
     }
+}
+
+/// people.json's `neighbors`: the blocks (all but the river's), the lawns, and what is standing about.
+struct NeighborCity: Decodable {
+    struct Rect: Decodable { let x0: Double, x1: Double, z0: Double, z1: Double }
+    struct Block: Decodable {
+        let x0: Double, x1: Double, z0: Double, z1: Double
+        /// A shop block whose real kerb is its bounds.
+        let built: Bool
+        var rect: Rect { Rect(x0: x0, x1: x1, z0: z0, z1: z1) }
+    }
+    struct Plot: Decodable {
+        let x0: Double, x1: Double, z0: Double, z1: Double
+        let central: Bool
+        var rect: Rect { Rect(x0: x0, x1: x1, z0: z0, z1: z1) }
+    }
+    struct Bench: Decodable { let x: Double, z: Double, yaw: Double }
+    struct Door: Decodable { let x: Double, z: Double, nx: Double, nz: Double, half: Double }
+    struct Point: Decodable { let x: Double, z: Double, r: Double }
+    let blocks: [Block], plots: [Plot], benches: [Bench], doors: [Door], areas: [Rect], points: [Point]
+
+    /// main.js `onBlock`: up on a block rather than out in the road.
+    func onBlock(_ x: Double, _ z: Double) -> Bool { blocks.contains { x > $0.x0 && x < $0.x1 && z > $0.z0 && z < $0.z1 } }
 }

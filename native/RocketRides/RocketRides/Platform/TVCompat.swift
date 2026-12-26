@@ -114,6 +114,27 @@ enum PadCopy {
     }
 }
 
+#if os(tvOS)
+/// A controller's button as it is printed, on a dark disc.
+struct PadBadge: View {
+    var face: Gamepad.Face
+    var size: CGFloat
+
+    var body: some View {
+        ZStack {
+            Circle().fill(Color(hex: 0x16120A))
+            switch Gamepad.shared.sign(face) {
+            case .text(let t): Text(t).font(.system(size: size * 0.52, weight: .bold))
+            case .symbol(let n): Image(systemName: n).font(.system(size: size * 0.6, weight: .bold))
+            case .none: EmptyView()
+            }
+        }
+        .foregroundColor(Color(hex: UIPalette.taxiBody))
+        .frame(width: size, height: size)
+    }
+}
+#endif
+
 /// The controller's place in whichever menu is up. The phone never selects a row.
 final class PadMenu: ObservableObject {
     static let shared = PadMenu()
