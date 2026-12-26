@@ -401,6 +401,8 @@ final class HUDModel: ObservableObject {
         var atBlack: () -> Void
     }
     @Published var wipe: WipeCut? = nil
+    /// The deck of cards while the taxi is in the garage: it has the screen to itself.
+    @Published var garage: GarageDeck? = nil
     /// wipe.js `covering()`.
     @Published var wipeCovering = false
 

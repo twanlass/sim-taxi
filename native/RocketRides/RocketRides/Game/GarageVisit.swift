@@ -1,22 +1,22 @@
 import Foundation
 
 // The garage shop between the game and its room (main.js `onShop`, L1915-1945, and the `open` call of
-// game/garageshop.js). The room is the web's own page, shown by Platform/GarageShop.swift; what is for
-// sale and what a part does are Game/Upgrades.swift, which reaches this file as closures.
+// game/garageroom.js). The room is GarageRoom.swift and its menu GarageDeck.swift; what is for sale and what
+// a part does are Game/Upgrades.swift, which reaches this file as closures.
 
-/// What is on the invoice, and what the dice cost (nil: nothing left to roll for).
+/// What is for sale, and what the pack costs (nil: opened, or nothing left to put in it).
 struct ShopOffer {
     var ids: [String]
     var reroll: Double?
 }
 
-/// The counter's side of a visit (`createTaxiParts`). With none, or on the Apple TV, where there is no
-/// web view to show the room in, a visit is the flat repair behind the door.
+/// The counter's side of a visit (`createTaxiParts`). With none, or on the Apple TV, where there is no menu
+/// to work the room by, a visit is the flat repair behind the door.
 struct ShopStock {
     static let REPAIR = "repair"       // upgrades.js REPAIR_ID
     /// The parts on the taxi, by id: 1 fitted, 0 not.
     var parts: () -> [String: Int]
-    /// The break's offer (`garageParts.offer(key, rng)`), and another one for the dice.
+    /// The break's offer (`garageParts.offer(key, rng)`), and the same again with the pack opened.
     var offer: (_ key: String, _ rng: Rng) -> ShopOffer
     var reroll: (_ rng: Rng) -> ShopOffer
     /// What `ids` cost, a repair among them priced by the taxi's `health` as it came in.
@@ -27,26 +27,15 @@ struct ShopStock {
     var flat: () -> Double? = { nil }
 }
 
-/// Who has come in: `window.garage.open`'s first argument, less the screen's insets.
+/// Who has come in.
 struct ShopVisit {
     var cash: Double
     var parts: [String: Int]
     var offer: ShopOffer
     var health: Double
-    var day: String
-    var no: Int
     var flat: Double?
-
-    func object() -> [String: Any] {
-        ["cash": cash, "parts": parts, "offer": ShopVisit.object(offer), "health": health, "day": day, "no": no,
-         "flat": flat.map { $0 as Any } ?? NSNull()]
-    }
-    static func object(_ offer: ShopOffer) -> [String: Any] {
-        ["ids": offer.ids, "reroll": offer.reroll.map { $0 as Any } ?? NSNull()]
-    }
 }
-
-/// ...and its second: what the room tells the game. `onFail` is the room never having come.
+/// What the room tells the game. `onFail` is there being no room to show.
 struct ShopTill {
     var onPay: ([String]) -> Void
     var onReroll: (Double) -> ShopOffer

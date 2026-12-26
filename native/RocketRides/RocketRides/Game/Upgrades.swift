@@ -1,7 +1,7 @@
 import Foundation
 
 // game/upgrades.js: the garage shop's stock. What each part costs, what it does, which ones this taxi
-// has, and which four are on the invoice. Pure, over whatever store and dice it is handed.
+// has, and what the garage has for it. Pure, over whatever store and dice it is handed.
 //
 // `armored` (the ram bar's share of a hit) is in Sim/Collisions.swift and `Gear` in FreeDrive.swift,
 // where they are read: Sim/ and the free-drive trace build without this file.
@@ -36,35 +36,42 @@ func replaces(_ parts: PartLevels, _ id: String) -> String? {
     return PARTS.first { $0.spot == spot && $0.id != id && (parts[$0.id] ?? 0) > 0 }?.id
 }
 /// `parts` with `id` on as well, and off it whatever was in the way.
-private func withPart(_ parts: PartLevels, _ id: String) -> PartLevels {
+func withPart(_ parts: PartLevels, _ id: String) -> PartLevels {
     var out = parts
     if let old = replaces(parts, id) { out[old] = 0 }
     out[id] = 1
     return out
 }
-/// How many of each kind an offer holds, while there are that many left to sell.
-let OFFER: [(kind: String, count: Int)] = [("useful", 2), ("fun", 2)]
+/// How many of each kind are dealt at the garage's door, and are in its pack. Short of one kind, the other fills in.
+let DEALT: [(kind: String, count: Int)] = [("useful", 2), ("fun", 1)]
+let PACKED: [(kind: String, count: Int)] = [("useful", 1), ("fun", 1)]
 /// Everything in the shop at $1, for testing: the settings' debug switch, handed in by whoever has it.
 var dollarStore: () -> Bool = { false }
 func partPrice(_ id: String) -> Double { dollarStore() ? 1 : partOf(id)!.cost }
 
-/// The dice: $20, and $20 more each time in the same break.
-let REROLL_STEP = 20.0
-func rerollPrice(_ rolls: Int) -> Double { dollarStore() ? 1 : REROLL_STEP * Double(rolls + 1) }
+/// The pack.
+let PACK_PRICE = 20.0
+func packPrice() -> Double { dollarStore() ? 1 : PACK_PRICE }
 
-/// The parts to sell a taxi that has `parts`, useful ones first. `last` is what the dice were rolled
-/// to be rid of: it comes back only where there is nothing else left to show.
-func drawOffer(_ rng: Rng, _ parts: PartLevels, _ last: [String] = []) -> [String] {
-    OFFER.flatMap { kind, count -> [String] in
-        let pool = PARTS.filter { $0.built && $0.kind == kind && (parts[$0.id] ?? 0) == 0 }.map { $0.id }
-        var picked: [String] = []
-        for var from in [pool.filter { !last.contains($0) }, pool.filter { last.contains($0) }] {
-            while !from.isEmpty && picked.count < count { picked.append(from.remove(at: rng.int(0, from.count - 1))) }
-        }
-        return picked
+/// `count` of the parts for sale to a taxi that has `parts`, none of them in `not`.
+func drawParts(_ rng: Rng, _ parts: PartLevels, _ count: [(kind: String, count: Int)], _ not: [String] = []) -> [String] {
+    var pool = PARTS.filter { $0.built && (parts[$0.id] ?? 0) == 0 && !not.contains($0.id) }
+    func take(_ from: [Part]) -> String {
+        let id = from[rng.int(0, from.count - 1)].id
+        pool.removeAll { $0.id == id }
+        return id
     }
+    var ids: [String] = [], spare = 0
+    for (kind, n) in count {
+        for _ in 0..<n {
+            let from = pool.filter { $0.kind == kind }
+            if from.isEmpty { spare += 1 } else { ids.append(take(from)) }
+        }
+    }
+    while spare > 0 && !pool.isEmpty { spare -= 1; ids.append(take(pool)) }
+    return ids
 }
-/// Whether a roll could show anything that is not on the invoice already.
+/// Whether a pack could hold anything that is not out already.
 func canReroll(_ parts: PartLevels, _ ids: [String]) -> Bool {
     PARTS.contains { $0.built && (parts[$0.id] ?? 0) == 0 && !ids.contains($0.id) }
 }
@@ -105,7 +112,7 @@ private func clean(_ raw: JSValue?) -> PartLevels {
 /// nothing is written.
 final class TaxiParts {
     struct Showing { let ids: [String]; let reroll: Double? }
-    private struct Offer { let key: String; var ids: [String]; var rolls: Int }
+    private struct Offer { let key: String; var ids: [String]; var opened = false }
     private let store: Store?
     private var fitted = clean(nil)
     private var saves = false
@@ -137,19 +144,19 @@ final class TaxiParts {
         ids.reduce(0) { $0 + ($1 == REPAIR_ID ? repairPrice(health) : level($1) > 0 ? 0 : partPrice($1)) }
     }
     private func showing() -> Showing {
-        let ids = current!.ids.filter { level($0) == 0 }
-        return Showing(ids: ids, reroll: canReroll(fitted, ids) ? rerollPrice(current!.rolls) : nil)
+        let ids = current!.ids
+        return Showing(ids: ids.filter { level($0) == 0 }, reroll: !current!.opened && canReroll(fitted, ids) ? packPrice() : nil)
     }
     /// What is for sale. `key` names the break: the offer stands for the whole of it, so driving out
-    /// and back in is not a free roll.
+    /// and back in deals nothing new.
     func offer(_ key: String, _ rng: Rng) -> Showing {
-        if current?.key != key { current = Offer(key: key, ids: drawOffer(rng, fitted), rolls: 0) }
+        if current?.key != key { current = Offer(key: key, ids: drawParts(rng, fitted, DEALT)) }
         return showing()
     }
-    /// Roll the dice on the offer that is up. Whoever calls it has taken the money.
+    /// Open the break's one pack, which adds to the offer. Whoever calls it has taken the money.
     func reroll(_ rng: Rng) -> Showing {
-        current!.ids = drawOffer(rng, fitted, current!.ids)
-        current!.rolls += 1
+        current!.ids += drawParts(rng, fitted, PACKED, current!.ids)
+        current!.opened = true
         return showing()
     }
     func clear() {

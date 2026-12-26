@@ -11,27 +11,26 @@ import simd
 // which this calls and is called by, as the web's room and its cards.
 //
 // Every animation is a function of the seconds since it began (`TRY`), as on the web, so one can be cut
-// short anywhere. The web's paper invoice (`?garageui=bill`) is not here, so neither is the preview of a
-// repair: one is paid for first, and mended inside the cloud.
+// short anywhere. The menu is the web's deck of cards (GarageDeck.swift); its paper invoice
+// (`?garageui=bill`) is not here.
 
-/// A row of the menu: `billRows` in game/garagebill.js.
+/// A card of the menu: `billRows` in game/garagebill.js.
 struct GarageRow: Equatable {
     var id: String, name: String, does: [String]
     /// Nil once there is nothing to pay: bought, or a repair with nothing wrong.
     var price: Double?
-    var on = false, sold = false
+    var sold = false
     /// What buying it takes off the car, in red.
     var warn: String?
 }
-/// What the menu shows. `roll` is what the dice cost, nil when they could turn up nothing new.
+/// What the menu shows. `roll` is what the pack costs, nil with none to open.
 struct GarageSheet: Equatable {
     var rows: [GarageRow] = []
     var cash = 0.0
     var roll: Double?
     var paid = false
-    var no = 0
 }
-/// The hand of cards (UI). It calls the room back: `pick`, `pay`, `reroll`, `leave`, `drag`.
+/// The hand of cards. It calls the room back: `wear`, `pay`, `reroll`, `leave`, `drag`.
 protocol GarageMenu: AnyObject {
     /// What has to fit in the space it leaves, in world units across and up, and the height of its middle.
     var frame: (wide: Double, tall: Double, y: Double) { get }
@@ -41,8 +40,6 @@ protocol GarageMenu: AnyObject {
     func place(_ w: Double, _ h: Double) -> (x: Double, y: Double, w: Double, h: Double)
     func draw(_ sheet: GarageSheet)
     func spend(_ from: Double, _ to: Double)
-    func roll()
-    func shake()
     /// Every frame of the room.
     func tick(_ dt: Double)
 }
@@ -53,13 +50,16 @@ struct GarageShot {
     var halfHeight: Float = 1
     /// How deep it sees: the city is never inside it.
     var near: Float = 1, far: Float = 125
-    /// The way to the lamp, its light, and how much of the day's fill there is.
-    var sun = SIMD3<Float>(0, 1, 0), sunColor = SIMD3<Float>(repeating: 1), fill: Float = 1
+    /// The way to the lamp and its light, and the fill from over and under in place of the day's.
+    var sun = SIMD3<Float>(0, 1, 0), sunColor = SIMD3<Float>(repeating: 1), sky = SIMD3<Float>(repeating: 1), ground = SIMD3<Float>(repeating: 1)
+    /// How far off the taxi stands, how far either side of it is sharp, where the blur is whole, and its size
+    /// as a share of the screen's short side (`FOCUS`).
+    var focus: (at: Float, sharp: Float, soft: Float, size: Float) = (60, 2.1, 6.2, 0.013)
     /// The middle of what the shadows are drawn for, and how far out from it.
     var middle = SIMD3<Float>(0, 0, 0), reach: Float = 17
 }
 
-func garageRows(_ visit: ShopVisit, on: String?, sold: [String]) -> [GarageRow] {
+func garageRows(_ visit: ShopVisit, sold: [String]) -> [GarageRow] {
     ([REPAIR_ID] + visit.offer.ids).map { id in
         let part = id == REPAIR_ID ? nil : partOf(id)
         let list = part != nil ? partPrice(id) : repairPrice(visit.health)
@@ -67,7 +67,7 @@ func garageRows(_ visit: ShopVisit, on: String?, sold: [String]) -> [GarageRow] 
         let price: Double? = has || list == 0 ? nil : visit.flat ?? list
         let old = price == nil || part == nil ? nil : replaces(visit.parts, id)
         return GarageRow(id: id, name: part?.name ?? "Repairs", does: part?.does ?? ["Good as new"], price: price,
-                         on: id == on, sold: sold.contains(id), warn: old.map { "Replaces \(partOf($0)?.short ?? $0)" })
+                         sold: sold.contains(id), warn: old.map { "Replaces \(partOf($0)?.short ?? $0)" })
     }
 }
 
@@ -131,6 +131,9 @@ final class GarageRoom {
     private static let DROP = 0.95, FALL = 0.32, PAID_FOR = 1.2, IDLE_AFTER = 2.6
     private static let REPAIR_DONE = 2.5
     /// palette.js `GARAGE_ROOM`.
+    private static let FILL = CM.color(0x8FA8E0), BOUNCE = CM.color(0x4A4858)
+    /// Seconds after paying that the first card lands on the car, and between one and the next (`LANDS`).
+    static let LANDS = (first: 0.2, each: 0.23)
     private static let LAMP = CM.color(0xFFE9C4), SMOKE = CM.color(0xD9DCE2), DUST = CM.color(0xF2E6CF)
     private static let MIST = [0x7D5CFF, 0x38C6FF, 0x5BE3A1, 0xFF6FC2].map { CM.color($0) }
 
@@ -138,6 +141,8 @@ final class GarageRoom {
     struct Hooks {
         /// Try these parts on: on the drawn taxi, and into nothing it drives by.
         var wear: ([String: Int]) -> Void
+        /// `damage.preview`: show the car mended, or as it really is again.
+        var mended: (Bool) -> Void
         /// Put the taxi here (its foot and its turn), or nil: back where it was.
         var place: ((position: V3, quaternion: Q4)?) -> Void
         /// `sparks.burst`, at a world point.
@@ -161,7 +166,9 @@ final class GarageRoom {
     private(set) var visit: ShopVisit?
     private var till: ShopTill?
     private var sold: [String] = []
-    private(set) var on: String?
+    /// What is being tried on, in the order it went on, and when each part that was paid for lands on the car.
+    private(set) var on: [String] = []
+    private var lands: [Double] = []
     private struct Act { let id: String; var t = 0.0; let from: Double; var turn = 0.0 }
     private var act: Act?
     private var paid = 0.0, owed: (() -> Void)?
@@ -203,7 +210,7 @@ final class GarageRoom {
         visit = who
         self.till = till
         sold = []
-        on = nil; act = nil; owed = nil
+        on = []; lands = []; act = nil; owed = nil
         paid = 0; clock = 0; idle = 0; revs = 0; smokeIn = 0
         leaving = false; dragging = false
         plate = (GarageRoom.LOW, 0, GarageRoom.LOW, GarageRoom.REST, 0, nil)
@@ -225,8 +232,10 @@ final class GarageRoom {
     }
     private func close() {
         guard let visit, let till else { return }
-        if on != nil, on != REPAIR_ID { hooks.wear(visit.parts) }
-        on = nil
+        if on.contains(REPAIR_ID) { hooks.mended(false) }
+        if !on.isEmpty { hooks.wear(visit.parts) }
+        on = []
+        lands = []
         menu?.open(false)
         room.visible = false
         var gone = LocoFlameCar()
@@ -241,66 +250,63 @@ final class GarageRoom {
 
     // MARK: What the menu asks for
 
-    private func price(_ id: String) -> Double? { visit.flatMap { garageRows($0, on: nil, sold: sold).first { $0.id == id }?.price } }
+    private func price(_ id: String) -> Double? { visit.flatMap { garageRows($0, sold: sold).first { $0.id == id }?.price } }
     private func draw() {
         guard let visit else { return }
-        menu?.draw(GarageSheet(rows: garageRows(visit, on: on, sold: sold), cash: visit.cash, roll: visit.offer.reroll, paid: paid > 0, no: visit.no))
+        menu?.draw(GarageSheet(rows: garageRows(visit, sold: sold), cash: visit.cash, roll: visit.offer.reroll, paid: paid > 0))
     }
-    /// Try a part on, or take it off again; nil takes off whatever is on.
-    func pick(_ id: String?) {
-        guard visit != nil, !leaving, paid <= 0, id == nil || price(id!) != nil else { return }
+    /// Try on exactly these, whatever was on before.
+    func wear(_ ids: [String]) {
+        guard visit != nil, !leaving else { return }
+        let want = ids.filter { price($0) != nil }
+        let added = want.filter { !on.contains($0) }
+        if added.isEmpty && on.allSatisfy(want.contains) { return }
         finish()
-        // One thing at a time: whatever else was being tried on comes off for it.
-        let again = on == id
-        untick()
+        let fixed = on.contains(REPAIR_ID)
+        on = want
         idle = 0
-        if let id, !again {
-            on = id
-            if id != REPAIR_ID {
-                begin(id)
-                if hooks.calm() { act?.t = 0; finish() }
-            }
-        }
-        draw()
+        if fixed != on.contains(REPAIR_ID) { hooks.mended(!fixed) }
+        hooks.wear(wearing())
+        guard let id = added.last else { offPuff(); return }
+        // The dents going are the whole show: the three second fight is for when it is paid for.
+        if id == REPAIR_ID { bump(1.6); spark(0, 1.9, 0, 24, 2); return }
+        begin(id)
+        if hooks.calm() { finish() }
     }
     func pay() {
-        guard let now = visit, !leaving, paid <= 0, let id = on, let sum = price(id) else { return }
-        if sum > now.cash { menu?.shake(); return }
+        guard let now = visit, !leaving, paid <= 0, !on.isEmpty else { return }
+        let sum = on.reduce(0) { $0 + (price($1) ?? 0) }
+        if sum > now.cash { return }
         finish()
-        let till = self.till
-        if id == REPAIR_ID && !hooks.calm() {
-            // Paid for first, and mended inside the cloud.
-            owed = { till?.onPay([id]) }
-            begin(id)
-        } else { till?.onPay([id]) }
-        if id == REPAIR_ID { visit!.health = 1 }
+        let till = self.till, ids = on, parts = ids.filter { $0 != REPAIR_ID }
+        if parts.count == ids.count || hooks.calm() { till?.onPay(ids) }
         else {
-            if let old = replaces(now.parts, id) {
-                sold.removeAll { $0 == old }
-                visit!.parts[old] = 0
-            }
-            visit!.parts[id] = 1
+            // Paid for first, and mended inside the cloud.
+            if !parts.isEmpty { till?.onPay(parts) }
+            owed = { till?.onPay([REPAIR_ID]) }
+            begin(REPAIR_ID)
         }
-        sold.append(id)
-        on = nil
+        if parts.count < ids.count { visit!.health = 1 }
+        for id in parts {
+            if let old = replaces(visit!.parts, id) { sold.removeAll { $0 == old } }
+            visit!.parts = withPart(visit!.parts, id)
+        }
+        sold += ids
+        on = []
+        lands = ids.indices.map { clock + GarageRoom.LANDS.first + Double($0) * GarageRoom.LANDS.each }
         paid = GarageRoom.PAID_FOR
         visit!.cash -= sum
         draw()
         menu?.spend(now.cash, now.cash - sum)
-        bump(-2.2)
-        spark(0, 1.9, 0, 40, 4)
     }
-    /// Pay for another four parts, with nothing tried on.
+    /// Pay for the pack, with what is being tried on left where it is.
     func reroll() {
-        guard let now = visit, !leaving, paid <= 0, let cost = now.offer.reroll else { return }
-        if cost > now.cash { menu?.shake(); return }
+        guard let now = visit, !leaving, paid <= 0, let cost = now.offer.reroll, cost <= now.cash else { return }
         finish()
-        untick()
         if let next = till?.onReroll(cost) { visit!.offer = next }
         visit!.cash -= cost
         idle = 0
         bump(-1.2)
-        menu?.roll()
         draw()
         menu?.spend(now.cash, now.cash - cost)
     }
@@ -322,13 +328,7 @@ final class GarageRoom {
         func at(_ when: Double) -> Bool { before < when && t >= when }
         func every(_ step: Double) -> Bool { (max(0, before) / step).rounded(.down) != (t / step).rounded(.down) }
     }
-    private func wearing() -> [String: Int] {
-        var out = visit!.parts
-        guard let on, on != REPAIR_ID else { return out }
-        if let old = replaces(out, on) { out[old] = 0 }
-        out[on] = 1
-        return out
-    }
+    private func wearing() -> [String: Int] { on.filter { $0 != REPAIR_ID }.reduce(visit!.parts, withPart) }
     private func begin(_ id: String) {
         var a = Act(id: id, from: plate.spin)
         dragging = false
@@ -364,7 +364,7 @@ final class GarageRoom {
         guard let a = act else { return }
         letGo()
         if a.id == "tyres" { for w in wheels { w.node.setEuler(0, 0, 0) } }
-        if a.id == REPAIR_ID { settle() }
+        if a.id == REPAIR_ID { hooks.mended(true); settle() }
         if a.turn != 0 { plate.spin = GarageRoom.REST }
         act = nil
         revs = min(revs, 0.3)
@@ -375,11 +375,7 @@ final class GarageRoom {
         owed = nil
         pay?()
     }
-    private func untick() {
-        guard let id = on else { return }
-        on = nil
-        if id == REPAIR_ID { return }
-        hooks.wear(visit!.parts)
+    private func offPuff() {
         bump(-1.6)
         for _ in 0..<5 {
             let x = (rand() - 0.5) * 3, y = 0.9 + rand() * 0.6
@@ -489,7 +485,7 @@ final class GarageRoom {
                 spark(x, y, (rand() < 0.5 ? -1 : 1) * 0.9, 9, 5)
             }
         }
-        if hit.at(1) { settle() }
+        if hit.at(1) { hooks.mended(true); settle() }
         if hit.at(GarageRoom.REPAIR_DONE) { bump(-1.4); spark(0, 1.9, 0, 24, 2) }
     }
 
@@ -537,7 +533,9 @@ final class GarageRoom {
         let s = GarageRoom.SUN_FROM, c = GarageRoom.LAMP * GarageRoom.SUN_POWER
         shot.sun = SIMD3(Float(s.x), Float(s.y), Float(s.z))
         shot.sunColor = SIMD3(Float(c.x), Float(c.y), Float(c.z))
-        shot.fill = Float(GarageRoom.FILL_POWER)
+        func fill(_ c: V3) -> SIMD3<Float> { SIMD3(Float(c.x), Float(c.y), Float(c.z)) * Float(GarageRoom.FILL_POWER) }
+        shot.sky = fill(GarageRoom.FILL)
+        shot.ground = fill(GarageRoom.BOUNCE)
         shot.middle = SIMD3(0, Float(GarageRoom.UP), 0)
     }
     /// The lift, the ram, the sign, and the car on the plate as the springs have it.
@@ -567,6 +565,7 @@ final class GarageRoom {
         power = clock < 0.25 ? 0.12 : clock < 0.32 ? 0.7 : clock < 0.48 ? 0.16 : 1
 
         perform(dt)
+        for when in lands where beat(when) { bump(-1.8); spark(0, 1.9, 0, 30, 4) }
 
         let hv = plate.v
         plate.v += ((plate.to - plate.h) * 80 - plate.v * 5.2) * dt
@@ -605,7 +604,7 @@ final class GarageRoom {
 
         // Hurt enough to smoke, unless something is being tried on: the plume stands right where the motor goes.
         smokeIn -= dt
-        if visit!.health < 0.75 && (on == nil || on == REPAIR_ID) && smokeIn <= 0 {
+        if visit!.health < 0.75 && on.isEmpty && smokeIn <= 0 {
             smokeIn = 0.16
             puff(1.3, 1.45, (rand() - 0.5) * 0.5, 0.3, GarageRoom.SMOKE, 1.3)
         }
