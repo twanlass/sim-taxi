@@ -34,10 +34,15 @@ const STANDOFF = 60;
 const DEPTH = 125;
 /** What has to be in the clear beside the invoice, in world units across and up, and its middle's height. */
 const FRAME = { wide: 8.4, tall: 7.9, y: 2.95 };
-/** The room's sun, from over the camera's shoulder, and how much of the day's there is. */
-const SUN_FROM = new THREE.Vector3(0.3, 1.15, 0.8).normalize();
-const SUN_POWER = 2.5;
-const FILL_POWER = 0.95;
+/**
+ * The room's sun, high on the right so that the taxi has a lit side and a shaded one, and a low blue fill. Over
+ * the camera's shoulder with a fill of 0.95 it lit every face alike: "Lighting is flat; taxi is no longer in focus".
+ */
+const SUN_FROM = new THREE.Vector3(0.85, 1.1, 0.62).normalize();
+const SUN_POWER = 3;
+const FILL_POWER = 0.5;
+/** World units in front of and behind the taxi's middle that are sharp, and that are as soft as it gets. */
+const FOCUS = { sharp: 2.1, soft: 6.2, size: 0.013 };
 
 const REST = -0.42;       // how the taxi stands when nothing is being shown
 const LOW = 0.3;          // the lift down, and up
@@ -104,7 +109,7 @@ function createPuffs(mesh, rand) {
 
 export function createGarageVisit({
   scene, sun, hemi, group, taxi, setParts, partMesh, updatePaint, damage, sparks, flame, setHeadlights = () => {}, setGlove = () => {},
-  setShadowGround = () => {}, viewport, insets, cut, rand = Math.random, createMenu = createGarageCards,
+  setShadowGround = () => {}, setFocus = () => {}, viewport, insets, cut, rand = Math.random, createMenu = createGarageCards,
 }) {
   const room = createGarageRoom();
   room.group.position.y = UP;
@@ -133,7 +138,7 @@ export function createGarageVisit({
   const body = { sus: 0, susV: 0, pitch: 0, pitchV: 0, air: 0, airV: 0 };
   const was = {
     parent: null, position: new THREE.Vector3(), quaternion: new THREE.Quaternion(),
-    sun: new THREE.Vector3(), aim: new THREE.Vector3(), power: 0, fill: 0, tint: new THREE.Color(), outlined: true,
+    sun: new THREE.Vector3(), aim: new THREE.Vector3(), power: 0, fill: 0, tint: new THREE.Color(), sky: new THREE.Color(), ground: new THREE.Color(), outlined: true,
   };
   const moved = [];      // `[object, position]`: what an animation has hold of, and where it lives
 
@@ -558,12 +563,17 @@ export function createGarageVisit({
     was.power = sun.intensity;
     was.fill = hemi.intensity;
     was.tint.copy(sun.color);
+    was.sky.copy(hemi.color);
+    was.ground.copy(hemi.groundColor);
     const reach = sun.position.distanceTo(sun.target.position);
     sun.target.position.set(0, UP, 0);
     sun.position.copy(SUN_FROM).multiplyScalar(reach).add(sun.target.position);
     sun.intensity = SUN_POWER;
     sun.color.set(GARAGE_ROOM.lamp);
     hemi.intensity = FILL_POWER;
+    hemi.color.set(GARAGE_ROOM.fill);
+    hemi.groundColor.set(GARAGE_ROOM.bounce);
+    setFocus(FOCUS, STANDOFF);
     setShadowGround(UP);
     setHeadlights(0);
     // Put away while the car is in here on the game's terms, and it is what the card is selling.
@@ -572,6 +582,19 @@ export function createGarageVisit({
     // The outline that shows the car through a building shows it through a cloud of smoke as well.
     was.outlined = group.getObjectByName('ghostRim')?.visible ?? true;
     setGhostOutlines(group, false);
+  }
+  /** The city's light, focus and outlines as they were. */
+  function dayAgain() {
+    sun.position.copy(was.sun);
+    sun.target.position.copy(was.aim);
+    sun.intensity = was.power;
+    sun.color.copy(was.tint);
+    hemi.intensity = was.fill;
+    hemi.color.copy(was.sky);
+    hemi.groundColor.copy(was.ground);
+    setFocus(null);
+    setShadowGround(0);
+    setGhostOutlines(group, was.outlined);
   }
   function close() {
     const { onLeave } = hooks;
@@ -586,13 +609,7 @@ export function createGarageVisit({
     puffs.update(10);
     group.position.copy(was.position);
     group.quaternion.copy(was.quaternion);
-    sun.position.copy(was.sun);
-    sun.target.position.copy(was.aim);
-    sun.intensity = was.power;
-    sun.color.copy(was.tint);
-    hemi.intensity = was.fill;
-    setShadowGround(0);
-    setGhostOutlines(group, was.outlined);
+    dayAgain();
     visit = null;
     onLeave();
   }
@@ -638,13 +655,7 @@ export function createGarageVisit({
       aimCamera();
       try { draw3d(camera); } finally {
         room.group.visible = false;
-        sun.position.copy(was.sun);
-        sun.target.position.copy(was.aim);
-        sun.intensity = was.power;
-        sun.color.copy(was.tint);
-        hemi.intensity = was.fill;
-        setShadowGround(0);
-        setGhostOutlines(group, was.outlined);
+        dayAgain();
       }
     },
     state: () => ({ on: [...on], act: act && { ...act }, lift: { ...lift }, body: { ...body }, visit, paid, clock }),

@@ -29,12 +29,8 @@ const BODY = `polygon(${Array.from({ length: PACK.w / 10 + 1 }, (_, i) => `${i *
 export const PACK_CSS = `
 #garage-ui .gp-dim { position: absolute; inset: 0; z-index: 600; background: #12151d; opacity: .88; animation: gp-in .3s; }
 @keyframes gp-in { from { opacity: 0; } }
-#garage-ui .gp-dim, #garage-ui .gp-rays, #garage-ui .gp-label { transition: opacity .35s; }
+#garage-ui .gp-dim, #garage-ui .gp-label { transition: opacity .35s; }
 #garage-ui .gp-gone { opacity: 0 !important; }
-#garage-ui .gp-rays { position: absolute; width: 900px; height: 900px; margin: -450px; z-index: 610; opacity: 0; pointer-events: none;
-  -webkit-mask: radial-gradient(#000 8%, transparent 62%); mask: radial-gradient(#000 8%, transparent 62%); }
-#garage-ui .gp-rays div { position: absolute; inset: 0; border-radius: 50%;
-  background: repeating-conic-gradient(#f7bd1c 0 9deg, #f7bd1c00 9.5deg 20deg, #ff8a3c 20.5deg 25deg, #ff8a3c00 25.5deg 36deg); }
 #garage-ui .gp-flash { position: absolute; inset: 0; z-index: 750; opacity: 0; pointer-events: none; background: ${LIGHT}; }
 #garage-ui .gp-bits { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 760; pointer-events: none; }
 #garage-ui .gp-label { position: absolute; left: 0; right: 0; bottom: 8px; z-index: 745; text-align: center; color: #fff; font-size: 19px; line-height: 24px; font-weight: 700; pointer-events: none; }
@@ -88,11 +84,8 @@ export function createOpening({ stage, width, height, pack, calm, onPaid, onDone
     return el;
   };
   const dim = add('gp-dim');
-  const rays = add('gp-rays', '<div></div>');
   const flash = add('gp-flash');
   const label = add('gp-label', 'Tear it open');
-  rays.style.left = `${cx}px`;
-  rays.style.top = `${cy}px`;
   const canvas = document.createElement('canvas');
   canvas.className = 'gp-bits';
   canvas.width = W * 2;
@@ -114,7 +107,7 @@ export function createOpening({ stage, width, height, pack, calm, onPaid, onDone
   let stroke = false;
   let auto = false;        // torn by a button
   let finger = null;
-  let [tiltX, tiltY, fly, ray, rayTo, spin, blast] = [0, 0, 0, 0, 0.16, 0, 0];
+  let [tiltX, tiltY, fly] = [0, 0, 0];
   const after = (ms, run) => todo.push({ at: t + ms / 1000, run });
   const slit = cy + (CUT - PACK.h / 2) * BIG;
   const wide = PACK.w * BIG;
@@ -139,8 +132,6 @@ export function createOpening({ stage, width, height, pack, calm, onPaid, onDone
     phase = 'burst';
     gripped = false;
     cutTo = 1;
-    rayTo = 1;
-    blast = 1;
     label.classList.add('gp-gone');
     flash.animate([{ opacity: calm ? 0.2 : 0.72 }, { opacity: 0 }], { duration: 420, easing: 'ease-out' });
     spray(cx, slit, 110, 760, 180, Math.PI * 1.25);
@@ -161,7 +152,6 @@ export function createOpening({ stage, width, height, pack, calm, onPaid, onDone
     after(760, () => {
       pack.drop();
       cards.forEach((c, i) => after(i * 80, () => { Object.assign(c, { z: 700 + i, k: 190, wait: false }); }));
-      rayTo = 0.22;
       phase = 'reveal';
       label.textContent = 'Tap to flip';
       label.classList.remove('gp-gone');
@@ -176,7 +166,7 @@ export function createOpening({ stage, width, height, pack, calm, onPaid, onDone
     label.classList.add('gp-gone');
     after(1000, home);
   }
-  const fade = () => { for (const el of [dim, rays, label]) el.classList.add('gp-gone'); rayTo = 0; };
+  const fade = () => { for (const el of [dim, label]) el.classList.add('gp-gone'); };
   function home() {
     if (phase !== 'reveal') return;
     phase = 'home';
@@ -196,7 +186,7 @@ export function createOpening({ stage, width, height, pack, calm, onPaid, onDone
     after(400, stop);
   }
   function stop() {
-    for (const el of [dim, rays, flash, label, canvas]) el.remove();
+    for (const el of [dim, flash, label, canvas]) el.remove();
     todo = [];
     phase = 'over';
   }
@@ -276,7 +266,6 @@ export function createOpening({ stage, width, height, pack, calm, onPaid, onDone
         glow.width = `${cut * PACK.w}px`;
         glow.transform = `scaleY(${0.25 + cut * 0.9 + Math.sin(now / 60) * 0.05 * sway})`;
         part('finger').style.visibility = phase === 'tear' && cutTo === 0 && !finger ? 'visible' : '';
-        if (phase === 'tear') rayTo = 0.16 + cut * 0.5;
       }
       if (phase === 'reveal') {
         const pitch = Math.min(232, (W - 40) / cards.length);
@@ -288,12 +277,6 @@ export function createOpening({ stage, width, height, pack, calm, onPaid, onDone
         });
       }
       for (const c of cards) if (c.turned && c.flip < 1) { c.flip = calm ? 1 : Math.min(1, c.flip + dt * 4.6); turnCard(c.el, c.flip); }
-      ray += (rayTo - ray) * (1 - Math.exp(-dt * 7));
-      blast *= Math.exp(-dt * 4);
-      if (!calm) spin += dt * (9 + ray * 16 + blast * 90);
-      rays.style.opacity = ray;
-      rays.style.transform = `scale(${0.75 + ray * 0.35 + blast * 0.5})`;
-      rays.firstChild.style.transform = `rotate(${spin}deg)`;
       ink.clearRect(0, 0, W, H);
       bits = bits.filter((b) => (b.life -= dt) > 0 && b.y < H + 30);
       for (const b of bits) {

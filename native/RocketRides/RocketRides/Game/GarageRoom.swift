@@ -120,8 +120,8 @@ final class GarageRoom {
     private static let STANDOFF = 60.0
     /// geometry/garageroom.js `ROOM_VIEW`.
     private static let VIEW = v3Normalize(V3(0.6, 0.32, 1))
-    private static let SUN_FROM = v3Normalize(V3(0.3, 1.15, 0.8))
-    private static let SUN_POWER = 2.5, FILL_POWER = 0.95
+    private static let SUN_FROM = v3Normalize(V3(0.85, 1.1, 0.62))
+    private static let SUN_POWER = 3.0, FILL_POWER = 0.5
     private static let REST = -0.42, LOW = 0.3, HIGH = 1.5
     /// Which way to turn the car to see each part.
     private static let ANGLE = ["bar": -0.55, "engine": -0.45, "tyres": 0.12, "glove": -0.8, "magnet": 2.5,
@@ -131,7 +131,7 @@ final class GarageRoom {
     private static let DROP = 0.95, FALL = 0.32, PAID_FOR = 1.2, IDLE_AFTER = 2.6
     private static let REPAIR_DONE = 2.5
     /// palette.js `GARAGE_ROOM`.
-    private static let LAMP = CM.color(0xFFF0D6), SMOKE = CM.color(0xD9DCE2), DUST = CM.color(0xF2E6CF)
+    private static let LAMP = CM.color(0xFFE9C4), SMOKE = CM.color(0xD9DCE2), DUST = CM.color(0xF2E6CF)
     private static let MIST = [0x7D5CFF, 0x38C6FF, 0x5BE3A1, 0xFF6FC2].map { CM.color($0) }
 
     /// What the room does to the rest of the game.

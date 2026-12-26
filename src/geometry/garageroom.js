@@ -128,7 +128,7 @@ function card(w, h, r = 0) {
 /** How lit the room is here, 0 to 1: a pool under the work light over the lift, and the corners away in the dark. */
 export function lampAt(x, y, z) {
   const d = Math.hypot(x * 0.8, z, Math.max(0, y - 2) * 1.5);
-  return 0.5 + 0.5 * Math.exp(-((d / 7.5) ** 2));
+  return 0.2 + 0.8 * Math.exp(-((d / 5.4) ** 2));
 }
 function dim(geo) {
   const p = geo.attributes.position;
@@ -246,8 +246,10 @@ function wrenchBoard(b) {
   }
 }
 
+/** Rolled out to the edge of the ring with its drawers open to the taxi: it is being worked out of (Tyler, 2026-12-25). */
+const CHEST = [-4.55, 0, -1.25, [0, 1.12, 0]];
 function toolChest(b) {
-  const g = b.at(L + 0.98, 0, -1.7, [0, Math.PI / 2, 0]);
+  const g = b.at(...CHEST);
   const paint = { finish: FINISH.PAINT };
   g.panel(2.6, 1.7, 0.9, 0.05, C.red, 0, 1.1, -0.1, paint);
   g.panel(2.7, 0.12, 1.2, 0.04, C.iron, 0, 2, 0, { finish: FINISH.METAL });
@@ -274,6 +276,8 @@ function toolChest(b) {
 
 /** What the open drawers have lost. */
 function floorTools(b) {
+  // Between the chest and the lift.
+  b = b.at(1.55, 0, 2.1);
   wrench(b.at(-5.35, 0.055, -0.75, [-Math.PI / 2, 0, 0.5]), 0.72);
   let g = b.at(-4.75, 0, -1.75, [0, -0.5, 0]);
   const lie = [0, 0, Math.PI / 2];

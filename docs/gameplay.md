@@ -5199,7 +5199,7 @@ the coin flip with the car wash, and the old pump island.
 A visit to the garage goes **inside** (Tyler, 2026-12-22). The taxi drives in and the door comes down
 as it always did; then the screen cuts to black and the player is in the shop, with the taxi on a lift
 on the right and **a deck of upgrade cards on the left** (Tyler, 2026-12-25). A card swiped right goes on the
-taxi, one swiped left goes to the bottom of the deck, and **Pay** buys everything that is on. **Exit** (or Escape,
+taxi, one swiped left goes to the bottom of the deck, and **Buy** buys everything that is on. **Exit** (or Escape,
 or a pad's right button) sends the taxi back out, past the door with the welding light under it if anything was bought.
 Anything tried on but not paid for comes off. `?garage=classic` is the visit without the room: the flat $25 repair
 [below](#repairs-at-the-depot), damaged cars only.
@@ -5273,9 +5273,13 @@ Opening it costs no load: its shaders are linked with the rest at boot (`warm`).
 - **`geometry/garageroom.js` builds the room**: two walls, a floor, the door with daylight under it, the tool
   chest, wrench board, trash can, corkboard and plates. No ceiling, front or right-hand wall, since the
   camera never sees them.
-- **No light is added.** A light that comes and goes relinks the whole city. The sun is turned over the
-  camera's shoulder for the visit and put back, and the dark corners, the daylight on the floor and the
+- **No light is added.** A light that comes and goes relinks the whole city. The sun is turned to come from the
+  right for the visit, over a low blue fill, and put back, and the dark corners, the daylight on the floor and the
   neon's wash are painted into the vertices.
+- **The taxi is the one thing in focus** (Tyler, 2026-12-25: "Lighting is flat; taxi is no longer in focus"). It
+  stands in the lamp's pool with a lit side and a shaded one, the room falls away to a fifth of the light, and what
+  is well behind or in front of it is blurred (`FOCUS`; `setFocus` in `game/gpuframe.js`, a second last pass that
+  only the garage runs). WebGPU only: the WebGL frame keeps no depth of everything it draws.
 - **The work is functions of the seconds since it started** (`TRY`), so another card can cut one short
   anywhere, and the native app runs the same numbers.
 - The smoke is the room's own round puffs. The street's dust is faceted and see-through, which is right at
@@ -5286,7 +5290,7 @@ Opening it costs no load: its shaders are linked with the rest at boot (`warm`).
   **Left sends the top card to the bottom of the stack, right puts it on the taxi**, past `REACH` or as a flick.
   Past it the card says TRY IT and the part is already going on; pulled back, it comes off. There is no swipe
   back: the deck loops, and the one that was tried "makes it too hard to select a card and apply it".
-- **Nothing is charged until Pay.** What is on the taxi stands small beside the button with the total, a tap puts
+- **Nothing is charged until Buy.** What is on the taxi stands small beside the button with the total, a tap puts
   one back, and any number are paid for at once. Over the player's cash the button says by how much. A part
   whose spot is taken sends the other back to the deck. The dents go when a repair is tried on, and its three
   seconds of work play once it is paid for. A drag on the taxi turns the car.

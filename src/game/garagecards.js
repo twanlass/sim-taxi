@@ -8,7 +8,7 @@ import { PACK_CSS, createOpening, packHtml } from './packopening.js';
  * puts it on the taxi.** The deck loops, so there is no way back and none is needed: a swipe back was tried
  * and "makes it too hard to select a card and apply it".
  *
- * Nothing is charged for trying. What is on the taxi stands bottom right as small cards beside a **Pay**
+ * Nothing is charged for trying. What is on the taxi stands bottom right as small cards beside a **Buy**
  * button with the total, and a tap on one takes it off again. Any number go on at once, except that a part
  * whose place is taken sends the other back to the deck.
  *
@@ -26,7 +26,7 @@ const picture = (id) => new URL(`../../assets/garage/card-${id}.webp`, import.me
 const PACK = 'pack';
 
 const COLORS = {
-  paper: '#f3e4bd', ink: '#1d2f57', soft: '#3b4f7c', red: '#d92d20', redInk: '#b3200f', green: '#1f7a3d',
+  paper: '#f3e4bd', ink: '#1d2f57', soft: '#3b4f7c', red: '#d92d20', redInk: '#b3200f',
   useful: '#2f66c9', fun: '#8a4bc9', repair: '#e39a2d', taxi: '#f7bd1c',
 };
 /** Everything is laid out on a stage this many px along its short side, and scaled to the screen. */
@@ -61,18 +61,19 @@ const CSS = `
   font-family: var(--game-font, 'Space Grotesk', sans-serif); color: ${COLORS.ink}; cursor: grab;
   user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 #garage-ui[hidden] { display: none; }
-#garage-ui .gc-top { position: absolute; top: calc(13px + var(--safe-top, 0px)); right: calc(20px + var(--safe-right, 0px)); display: flex; align-items: center; gap: 18px; transition: opacity .3s; }
-#garage-ui .gc-cash { color: #fff; font-weight: 900; font-size: 34px; line-height: 41px; text-shadow: 0 2px 2px rgba(0, 0, 0, 0.25); pointer-events: none; }
+#garage-ui .gc-top { position: absolute; z-index: 1; top: var(--hud-top, 13px); left: calc(var(--hud-side, 26px) + var(--safe-left, 0px)); right: calc(var(--hud-side, 26px) + var(--safe-right, 0px));
+  display: flex; align-items: center; justify-content: space-between; color: #fff; text-shadow: var(--hud-shadow, 0 2px 2px rgba(0, 0, 0, 0.25)); pointer-events: none; transition: opacity .3s; }
+#garage-ui .gc-cash { font-weight: 900; font-size: var(--hud-count-size, 34px); line-height: var(--hud-row, 41px); letter-spacing: .05em; font-variant-numeric: tabular-nums; }
 #garage-ui .gc-cash.hit { color: #ff8a78; }
 #garage-ui button { font: inherit; border: 0; margin: 0; cursor: pointer; touch-action: none; }
 #garage-ui button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
-#garage-ui .gc-exit { height: 44px; padding: 0 20px; border-radius: 9px; background: ${COLORS.paper}; color: ${COLORS.ink}; font-size: 18px; font-weight: 700; }
+#garage-ui .gc-exit { height: 44px; margin: 0 -14px 0 0; padding: 0 14px; background: none; color: #fff; text-shadow: inherit; font-size: 20px; font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; pointer-events: auto; }
 #garage-ui.away .gc-top, #garage-ui.away .gc-pay, #garage-ui.opening .gc-top, #garage-ui.opening .gc-pay { opacity: 0; pointer-events: none; }
 #garage-ui .gc-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; }
 #garage-ui .gc-ring { position: absolute; box-sizing: border-box; border: 5px dashed #fff; border-radius: 50%; opacity: 0; pointer-events: none; }
-#garage-ui .gc-ring.near { border-style: solid; border-color: #4fd07a; background: rgba(79, 208, 122, .16); }
-#garage-ui button.gc-pay { position: absolute; right: 14px; bottom: 14px; z-index: 500; min-width: 146px; height: 72px; padding: 0 14px; border-radius: 12px;
-  background: ${COLORS.green}; color: #fff; font-size: 24px; font-weight: 700; box-shadow: 0 4px 0 rgba(10, 21, 38, .35); transition: opacity .25s; }
+#garage-ui .gc-ring.near { border-style: solid; border-color: ${COLORS.taxi}; background: rgba(247, 189, 28, .16); }
+#garage-ui button.gc-pay { position: absolute; right: 14px; bottom: 14px; z-index: 500; min-width: 146px; height: 72px; padding: 0 16px; border-radius: 14px; box-sizing: border-box; border: 2.5px solid ${COLORS.ink};
+  background: ${COLORS.taxi}; color: ${COLORS.ink}; font-size: 24px; font-weight: 700; box-shadow: 0 4px 0 rgba(10, 21, 38, .35); transition: opacity .25s; }
 #garage-ui button.gc-pay.short { background: ${COLORS.paper}; color: ${COLORS.redInk}; }
 #garage-ui button.gc-pay[hidden] { display: none; }
 #garage-ui .gc-card { position: absolute; left: 0; top: 0; width: ${CARD.w}px; height: ${CARD.h}px; outline: 0; }
@@ -88,10 +89,10 @@ const CSS = `
 #garage-ui .gc-tag svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: #fff; stroke: ${COLORS.ink}; stroke-width: 2; filter: drop-shadow(0 3px 1px rgba(10, 21, 38, .3)); }
 #garage-ui .gc-tag circle { fill: ${COLORS.ink}; stroke: none; }
 #garage-ui .gc-tag b { position: absolute; left: 32px; right: 8px; top: 0; text-align: center; font-size: 36px; line-height: 61px; font-weight: 700; letter-spacing: -1px; }
-#garage-ui .gc-stamp { position: absolute; left: 50%; top: 96px; translate: -50% 0; rotate: -8deg; padding: 4px 20px; border: 6px solid ${COLORS.green}; border-radius: 14px; background: ${COLORS.paper}; color: ${COLORS.green}; font-size: 40px; line-height: 48px; font-weight: 700; white-space: nowrap; opacity: 0; }
+#garage-ui .gc-stamp { position: absolute; left: 50%; top: 96px; translate: -50% 0; rotate: -8deg; padding: 4px 20px; border: 6px solid ${COLORS.red}; border-radius: 14px; background: ${COLORS.paper}; color: ${COLORS.red}; font-size: 40px; line-height: 48px; font-weight: 700; white-space: nowrap; opacity: 0; }
 #garage-ui .gc-try .gc-stamp { opacity: 1; }
-#garage-ui .gc-rear { visibility: hidden; background: repeating-conic-gradient(${COLORS.ink} 0 25%, ${COLORS.taxi} 0 50%) 50% 50% / 44px 44px; }
-#garage-ui .gc-rear::after { content: '?'; position: absolute; inset: 26px; display: grid; place-items: center; border-radius: 16px; border: 4px solid ${COLORS.ink}; background: ${COLORS.red}; color: #fff; font-size: 144px; font-weight: 700; }
+#garage-ui .gc-rear { visibility: hidden; }
+#garage-ui .gc-rear::after { content: '?'; position: absolute; inset: 9px; display: grid; place-items: center; border-radius: 15px; background: ${COLORS.ink}; color: ${COLORS.taxi}; font-size: 150px; font-weight: 700; }
 #garage-ui .gc-pack { width: 300px; height: 438px; filter: drop-shadow(0 6px 0 rgba(10, 21, 38, .3)); }
 #garage-ui .gc-pack img { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #garage-ui .gc-seal { position: absolute; right: 10px; bottom: 66px; width: 124px; height: 124px; transform: rotate(-9deg); filter: drop-shadow(0 2px 1px rgba(10, 21, 38, .5)); }
@@ -251,7 +252,7 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
     const n = total();
     payEl.hidden = !picks.length;
     payEl.classList.toggle('short', n > have);
-    payEl.textContent = n > have ? `${usd(n - have)} short` : `Pay ${usd(n)}`;
+    payEl.textContent = n > have ? `${usd(n - have)} short` : `Buy ${usd(n)}`;
   }
   function shake(el) {
     el.classList.remove('gc-shake');
