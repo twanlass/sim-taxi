@@ -1298,11 +1298,12 @@ extension Traffic {
                     car.stuntAir = over
                     airY = max(0, over - deck.y)
                     airPitch = jumpPitchAt(plan, x) - atan(deck.dydz) * jsSign(-sin(car.yaw))
+                    if car.isTaxi { barrel = airRollAt(turns: plan.turns, spin: plan.spin, x / plan.len) }
                 } else if big, let plan = car.airPlan {
                     airY = airHeightAt(plan, u)
                     let climb = 4 * plan.apex * (1 - 2 * u) / plan.len
                     airPitch = max(-AIR_PITCH_MAX, min(AIR_PITCH_MAX, AIR_PITCH_FOLLOW * atan(climb)))
-                    if car.isTaxi { barrel = airRollAt(plan, u) }
+                    if car.isTaxi { barrel = airRollAt(turns: plan.turns, spin: plan.spin, u) }
                 } else {
                     airY = (big ? DRIFT_LAUNCH_HEIGHT : HOP_HEIGHT) * sin(.pi * u)
                     airPitch = (big ? DRIFT_LAUNCH_PITCH : HOP_PITCH) * cos(.pi * u)
