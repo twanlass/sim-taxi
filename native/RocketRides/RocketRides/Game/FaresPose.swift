@@ -60,7 +60,9 @@ struct RingNodes {
 
 /// One slot's nodes, by the names game/fares.js `createSlot` and the builders under it give them.
 final class FareSlotNodes {
+    let kit: Kit
     let root: KitNode
+    let personRig: KitNode?
     // The rider's pin: 'passenger' > 'post' > 'person' (geometry/marker.js, geometry/person.js).
     let passenger: KitNode, passPost: KitNode, person: KitNode
     let chest: KitNode?, legL: KitNode?, legR: KitNode?, armL: KitNode?, armR: KitNode?
@@ -87,6 +89,7 @@ final class FareSlotNodes {
               let person = kit.node("person", under: passPost),
               let destination = kit.node("destination", under: root), let destPost = kit.node("post", under: destination),
               let marker = kit.node("fareMarker", under: root) else { return nil }
+        self.kit = kit; personRig = kit.node("person-rig", under: person)
         self.root = root; self.passenger = passenger; self.passPost = passPost; self.person = person
         self.destination = destination; self.destPost = destPost; self.marker = marker
         let part = { (name: String) in kit.node(name, under: person) }
@@ -127,7 +130,16 @@ final class FareSlotNodes {
         passenger.position = f3(p.groupPosition)
         passPost.position = f3(p.postPosition)
         passPost.setScale(p.postScale)
-        if let st = p.standing {
+        if let st = p.standing, let block = st.block {
+            // A block person carries its own dress, paint and bag (PeopleSkins.swift).
+            if block.skin == nil, let personRig { block.skin = BlockSkin(block, kit: kit, rig: personRig) }
+            if FaresPose.santaAid && !st.robber { block.setSanta(true) }
+            let g = block.group
+            person.position = f3(g.position)
+            person.quaternion = simd_quatf(ix: Float(g.quaternion.x), iy: Float(g.quaternion.y), iz: Float(g.quaternion.z), r: Float(g.quaternion.w))
+            person.scale = f3(g.scale)
+            person.visible = g.visible
+        } else if let st = p.standing {
             person.position = f3(st.position)
             person.setEuler(st.rotation.x, st.rotation.y, st.rotation.z)
             person.scale = SIMD3(Float(st.scale), Float(st.scale), Float(st.depth))

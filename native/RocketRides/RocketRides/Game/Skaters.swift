@@ -388,18 +388,18 @@ final class Skaters {
         carryQuat.append(T3Quat(euler: T3Vec(0, Double.pi, 0)) * carryQuat[0])
 
         // The session: two riders, each their own colours and their own style.
-        // LOOK: tops, pants, hair and decks are baked into the kit's meshes; the draws below are
-        // made all the same, because the rest of the stream follows them.
+        // The decks are baked into the kit's meshes, and the classic figures' clothes and hair with them.
+        // PALETTE.skaterA, skaterB, skaterC; skaterPants, skaterPantsB.
+        let tops = ["#5E7A8C", "#D8D2C4", "#B5553F"]
+        let hairs = ["#2E2520", "#6B4A33", "#B8863B", "#1E1B19"]
         let n = 2
         let order = v8Sort([0, 1, 2]) { _, _ in rng.next() - 0.5 }
-        _ = order
-        for _ in 0..<n {
+        for i in 0..<n {
             let style = SkaterStyle(rng, BASE)
-            _ = rng.chance(0.5)                 // legs: skaterPants or skaterPantsB
-            _ = rng.next()                      // hair: rng.pick(hairs)
+            let legs = rng.chance(0.5) ? "#3A3832" : "#4F5F70"
+            let hair = rng.pick(hairs)
             // buildRig.
-            let person = Person()
-            let i = group.children.count
+            let person = Person(look: standardLook(body: tops[order[i]], legs: legs, hair: hair, tone: order[i] * 2 + 1))
             let holder = T3Object("skater-\(i)")
             let tiltPivot = T3Object("tiltPivot")
             let tiltInner = T3Object("tiltInner")

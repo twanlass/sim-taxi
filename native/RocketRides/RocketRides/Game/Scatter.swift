@@ -16,7 +16,7 @@ let TAXI_HALF_W = CAR_W / 2 * TAXI_SCALE_
 private let BODY_R = 0.45
 private let MARGIN = 0.6
 /// How far ahead a figure looks, seconds.
-private let HORIZON = 1.2
+let HORIZON = 1.2
 private let NEAR = TAXI_HALF_L + BODY_R + 0.5
 private let STILL = 0.4
 private let RUN_SPEED = 5.2
@@ -95,7 +95,7 @@ struct ScatterThreat {
 }
 
 /// Is the taxi going to sweep over (px, pz) within the horizon, and which way is out?
-func assess(_ px: Double, _ pz: Double, _ w: TaxiWatch) -> ScatterThreat? {
+func assess(_ px: Double, _ pz: Double, _ w: TaxiWatch, _ horizon: Double = HORIZON) -> ScatterThreat? {
     if !w.live || w.speed < STILL { return nil }
     let rx = px - w.x
     let rz = pz - w.z
@@ -118,7 +118,7 @@ func assess(_ px: Double, _ pz: Double, _ w: TaxiWatch) -> ScatterThreat? {
         let front = a - halfAlong - BODY_R
         if a < -halfAlong - BODY_R { continue }
         let tc = front <= 0 ? 0 : front / v
-        if tc > HORIZON { continue }
+        if tc > horizon { continue }
         if let b = best, b.tc <= tc { continue }
         let side: Double = lat >= 0 ? 1 : -1
         best = ScatterThreat(tc: tc, need: reach - abs(lat), nx: -az * side, nz: ax * side, lat: lat, ax: ax, az: az, reach: reach)
@@ -170,6 +170,8 @@ struct DodgeEnv {
     var home: (() -> (x: Double, z: Double))? = nil
     /// Can the taxi get at them where they are at all?
     var reachable: (() -> Bool)? = nil
+    /// How many seconds of warning this one gets.
+    var horizon = HORIZON
 }
 
 struct DodgerState {
@@ -270,7 +272,7 @@ final class Dodger {
                 startDive(threat2, w)
                 return true
             }
-            guard let threat = assess(x, z, w) else { return false }
+            guard let threat = assess(x, z, w, env.horizon) else { return false }
             begin(x, z, yaw)
             react(threat, w, env)
         } else {
@@ -298,8 +300,8 @@ final class Dodger {
     private func step(_ dt: Double, _ w: TaxiWatch, _ env: DodgeEnv) {
         d.t += dt
         if d.phase == "run" || d.phase == "look" || d.phase == "back" || d.phase == "down" {
-            if let threat = assess(d.x, d.z, w) {
-                let goal = d.phase == "run" ? assess(d.tx, d.tz, w) : threat
+            if let threat = assess(d.x, d.z, w, env.horizon) {
+                let goal = d.phase == "run" ? assess(d.tx, d.tz, w, env.horizon) : threat
                 if d.phase != "run" || goal != nil || threat.need / RUN_SPEED > threat.tc * 0.85 {
                     if d.phase == "down" { startDive(threat, w) } else { react(threat, w, env) }
                 }

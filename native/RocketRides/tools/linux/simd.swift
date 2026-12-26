@@ -83,6 +83,25 @@ public struct simd_double3x3: Sendable {
     public init(_ a: SIMD3<Double>, _ b: SIMD3<Double>, _ c: SIMD3<Double>) { columns = (a, b, c) }
     public init(columns: (SIMD3<Double>, SIMD3<Double>, SIMD3<Double>)) { self.columns = columns }
     public static func * (m: Self, v: SIMD3<Double>) -> SIMD3<Double> { m.columns.0 * v.x + m.columns.1 * v.y + m.columns.2 * v.z }
+    public var transpose: Self {
+        let (a, b, c) = columns
+        return Self(SIMD3(a.x, b.x, c.x), SIMD3(a.y, b.y, c.y), SIMD3(a.z, b.z, c.z))
+    }
+    public var inverse: Self {
+        let (a, b, c) = columns
+        let r = (simd_cross(b, c), simd_cross(c, a), simd_cross(a, b))
+        let d = simd_dot(a, r.0)
+        return Self(r.0 / d, r.1 / d, r.2 / d).transpose
+    }
+}
+public struct simd_quatd: Equatable, Sendable {
+    /// (x, y, z, w), as Apple's.
+    public var vector: SIMD4<Double>
+    public init(ix: Double, iy: Double, iz: Double, r: Double) { vector = SIMD4(ix, iy, iz, r) }
+    public func act(_ v: SIMD3<Double>) -> SIMD3<Double> {
+        let imag = SIMD3(vector.x, vector.y, vector.z), t = 2 * simd_cross(imag, v)
+        return v + vector.w * t + simd_cross(imag, t)
+    }
 }
 extension simd_double4x4 {
     /// Gauss-Jordan with pivoting.

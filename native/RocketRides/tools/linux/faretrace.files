@@ -48,6 +48,10 @@ RocketRides/Game/PartSprings.swift
 RocketRides/Game/PartsMesh.swift
 RocketRides/Game/PartsRig.swift
 RocketRides/Game/Person.swift
+RocketRides/Game/People.swift
+RocketRides/Game/BlockMoves.swift
+RocketRides/Game/BlockPerson.swift
+RocketRides/Game/PeopleSkins.swift
 RocketRides/Game/Progress.swift
 RocketRides/Game/RepairClip.swift
 RocketRides/Game/RepairClipFilm.swift

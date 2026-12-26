@@ -126,7 +126,7 @@ final class StoryWire {
     let robberyGlow: RobberyGlow
     // The bank job's two figures: the bystander (bound to 'bank-bystander-figure') and the robber,
     // posed over the robber's fare slot for the length of the cut.
-    private let bystander = Person()
+    private let bystander = Person(look: castLook("suit"))
     private var bystanderRig: T3Rig? = nil
     private var robberFigure: Person? = nil
     private var robberRig: T3Rig? = nil
@@ -429,9 +429,10 @@ final class StoryWire {
         robberDoorOpen = true
         robberBoarding = true
         guard let job = bankJob else { robberIn(); return }
-        let figure = Person()
+        // A block person is the one already standing in the slot; the classic robber is a rig of its own.
+        let figure = fare.slot.passenger.standing?.block ?? Person()
         robberFigure = figure
-        if let kit = game.kit, let slot = kit.node("fareSlot\(fare.slot.index)"),
+        if fare.slot.passenger.standing?.block == nil, let kit = game.kit, let slot = kit.node("fareSlot\(fare.slot.index)"),
            let passenger = kit.node("passenger", under: slot), let post = kit.node("post", under: passenger),
            let node = kit.node("person", under: post) {
             let rig = T3Rig(kit: kit)

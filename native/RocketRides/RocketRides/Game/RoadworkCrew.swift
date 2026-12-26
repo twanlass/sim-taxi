@@ -13,12 +13,15 @@ import Foundation
 let ROADWORK_HI_VIS = "#FF7A33"
 
 final class RoadworkFigure: RoadworkPerson {
-    let person = Person(body: ROADWORK_HI_VIS)
+    let person: Person
     private var rig: T3Rig?
 
-    /// - Parameter holder: the worker's holder node (a clone of `roadwork-specimen-worker`), or nil
-    ///   (no kit, or a kit baked before the specimen): then the rig is posed and drawn nowhere.
-    init(kit: Kit?, holder: KitNode?) {
+    /// - Parameters:
+    ///   - n: which of the zone's workers this is. They are two people (`ROADWORK_CREW`).
+    ///   - holder: the worker's holder node (a clone of `roadwork-specimen-worker`), or nil
+    ///     (no kit, or a kit baked before the specimen): then the rig is posed and drawn nowhere.
+    init(_ n: Int, kit: Kit?, holder: KitNode?) {
+        person = Person(body: ROADWORK_HI_VIS, look: ROADWORK_CREW[n % ROADWORK_CREW.count])
         guard let kit, let holder, let node = kit.node("person", under: holder) else { return }
         let rig = T3Rig(kit: kit)
         rig.bind(person.group, to: node)
