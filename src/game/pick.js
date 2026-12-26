@@ -51,8 +51,6 @@ import * as THREE from 'three';
  * @param shouldIgnore () => boolean   true for a click that closed out a camera drag
  * @param claims     (kind) => boolean  whether a drawn surface of this kind outranks a stand-in in
  *                                      front of it right now. See above.
- * @returns `{ tap }`: `tap(event)` picks at a pointer event some control over the canvas decided was
- *                                      not for it (the stick's zone, game/joystick.js)
  */
 export function createPicker(
   camera, domElement, getTargets, onPick, shouldIgnore = () => false, claims = () => false,
@@ -112,10 +110,7 @@ export function createPicker(
   });
 
   function pickAt(event) {
-    if (!shouldIgnore()) pickUnder(event);
-  }
-
-  function pickUnder(event) {
+    if (shouldIgnore()) return;
     const rect = domElement.getBoundingClientRect();
     ndc.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
     ndc.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
@@ -127,9 +122,6 @@ export function createPicker(
     // answers a tap on bare road.
     else onPick(null, null, raycaster.ray);
   }
-
-  // Past `shouldIgnore`, which is about the last gesture the canvas itself had.
-  return { tap: pickUnder };
 }
 
 // How far a finger may smear and still be a tap, in px — the same 8 as `PAN_SLOP` in

@@ -2903,8 +2903,6 @@ const stickEl = document.getElementById('stick');
 // How the stick is held (`STICK_MODES` in game/joystick.js): `?stick=`, or the Settings page's Stick row.
 const stickAsked = STICK_MODES.find((m) => m === new URLSearchParams(window.location.search).get('stick'));
 const stickMode = () => stickAsked ?? settings.get().stick ?? STICK_MODES[0];
-// The picker, once it exists: a quick press on the stick's zone is a tap on whatever is under it.
-let mapPicker = null;
 const paintStickMode = () => document.body.classList.toggle('stick-lands', stickMode() !== 'classic');
 paintStickMode();
 settings.onChange(paintStickMode);
@@ -2918,13 +2916,6 @@ const stick = steerStick && stickEl ? createJoystick({
     : (dir) => steer.push(dir),
   back: () => { const at = decisionLane(traffic.taxi); return at ? opposite(at.d) : null; },
   mode: stickMode,
-  zone: document.getElementById('stick-zone'),
-  // The picker, and then the click that `touchstart`'s preventDefault swallowed, for the tutorial's
-  // "a tap anywhere" on `window`.
-  onTap: (event) => {
-    mapPicker?.tap(event);
-    event.target.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: event.clientX, clientY: event.clientY }));
-  },
   feel: () => ({ travel: stickDead.throw, dead: Math.min(stickDead.touch, stickDead.throw - 1) }),
 }) : null;
 fares.setSteered(steerOn);
@@ -5841,7 +5832,7 @@ function resumeJob(handBack) {
 // of the picker below.
 const JOB_KINDS = new Set(['passenger', 'destination', 'parcel', 'parcel-dropoff']);
 
-mapPicker = createPicker(
+createPicker(
   camera,
   renderer.domElement,
   () => [traffic.taxiGroup, ...fares.pickables(), ...(parcels?.pickables() ?? []),

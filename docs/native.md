@@ -3135,12 +3135,8 @@ rows, live; `-stick float|follow|classic` pins one for a launch. The Drive panel
 sliders are the web's alone. 1,200 moves of a scripted thumb, 400 in each mode, give the web's push, knob
 and well to nine decimals.
 
-**The zone** (`HUDLayout.stickZone`) is the web's `#stick-zone`. `ControlsRecognizer` takes a touch there only
-when the city's own view would have had it and no pointer or talker's tag is under it (`GameView.hasMark`),
-and hands a quick still press back as a tap (`GameView.zoneTapped`).
-
 The app also defers the system's bottom-edge gesture now (`defersSystemGestures` in `App.swift`), as the web
-shell always has: the stick and the pedals stand 15 to 23 points off that edge.
+shell always has: the pedals stand 23 points off that edge, and the stick's press area comes within 7.
 
 ## Compiling the logic in the cloud
 

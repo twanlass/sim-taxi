@@ -17,7 +17,7 @@ import { MODES } from './difficulty.js';
 import { STICK_MODES } from './joystick.js';
 
 // The Stick row's names for `STICK_MODES`.
-const STICK_LABELS = { float: 'Float', follow: 'Follow', classic: 'Old' };
+const STICK_LABELS = { follow: 'Follow', float: 'Float', classic: 'Old' };
 
 /** Taps on a Settings heading that reveal the hidden rows (or hide them again), and the most time
  *  between two of them. */

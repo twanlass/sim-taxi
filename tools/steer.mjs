@@ -116,35 +116,6 @@ check('a hold gives -Z up once the push is well past the border',
     t.up(130, 300);
     check(`stick ${mode}: let go, the drawing goes home`, t.parts['.stick-well'].style.transform === '' && t.parts['.stick-knob'].style.transform === '');
   }
-  // The zone round it: a quick still press is a tap on the city; one that steered, or rested, is not.
-  {
-    const taps = [];
-    const hear = (on) => ({ style: {}, addEventListener: (type, fn) => { on[type] = fn; }, setPointerCapture() {},
-      querySelector: () => ({ style: {} }), classList: { add() {}, remove() {} },
-      getBoundingClientRect: () => ({ left: 42, top: 242, width: 116, height: 116 }) });
-    const onStick = {};
-    const onZone = {};
-    const zone = hear(onZone);
-    const el = hear(onStick);
-    const stick = createJoystick({ el, zone, toScreen, onPush() {}, mode: () => 'float', onTap: (e) => taps.push(e.clientX) });
-    const go = (on, currentTarget, xs, ms) => {
-      const ev = (type, x, timeStamp) => on[type]({ type, clientX: x, clientY: 200, timeStamp, currentTarget, pointerId: 1, isPrimary: true, preventDefault() {} });
-      ev('pointerdown', xs[0], 0);
-      for (const x of xs.slice(1)) ev('pointermove', x, ms / 2);
-      const v = stick.vector();
-      ev('pointerup', xs.at(-1), ms);
-      return v;
-    };
-    check('stick zone: a thumb landing far from the drawn stick steers', pushed(go(onZone, zone, [300, 340], 100)) && !taps.length);
-    go(onZone, zone, [300, 340, 300], 100);
-    check('stick zone: a flick there and back is not a tap', !taps.length);
-    go(onZone, zone, [300, 303], 600);
-    check('stick zone: a thumb that rested is not a tap', !taps.length);
-    go(onStick, el, [100, 101], 100);
-    check('stick zone: a tap on the stick itself is not one on the city', !taps.length);
-    go(onZone, zone, [300, 303], 100);
-    check('stick zone: a quick still press is', taps.length === 1 && taps[0] === 303);
-  }
   check('stick classic: landing 30px off the drawn centre is already a push', pushed(thumb('classic').down(130, 300)));
   // How far back a thumb that has run 90px right has to come before the push is to the left.
   const wayBack = (mode) => {

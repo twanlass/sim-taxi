@@ -178,7 +178,6 @@ final class GameView: UIView {
         }
         game.pose()
         syncRenderer()
-        GameView.current = self
         GameUI.shared.attach(game)   // the stick and the pedals drive it (UI/GameBridge.swift)
         #if os(tvOS)
         if !GameSettings.shared.scanlines() { Renderer.crtOn = false }
@@ -352,8 +351,6 @@ final class GameView: UIView {
         /// On a talker's tag: the depot line's while it waits at the screen edge, the racer's always.
         var tag: (channel: HUDModel.SpeechChannel, atEdge: Bool)? = nil
     }
-    /// The one on screen, for `zoneTapped`.
-    static weak var current: GameView?
     private var mapTouches: [ObjectIdentifier: MapTouch] = [:]
 
     private func ndc(_ p: CGPoint) -> SIMD2<Double> {
@@ -384,15 +381,6 @@ final class GameView: UIView {
             }
         }
         return nil
-    }
-
-    /// Something of the city's own under the finger that is not the city: the stick's zone leaves it alone.
-    func hasMark(at p: CGPoint) -> Bool { pointerAt(p) != nil || tagAt(p) != nil }
-    /// A quick press on the stick's zone (UI/ControlsView.swift): the tap it would have been here.
-    func zoneTapped(_ p: CGPoint) {
-        guard let game, !game.shopOpen else { return }
-        game.shell?.tapped()
-        _ = game.tap(ndc(p))
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
