@@ -54,6 +54,11 @@ protocol GameUIActions: AnyObject {
 
     /// The off-duty Shop button: `onShop` (shiftdone.js), straight into the garage.
     func shop()
+    /// A controller's pick in a run (Platform/Gamepad.swift): the taps the phone's player lands on the city
+    /// or on a line. And the racer's "Yep" and "Nope", while `padAsking` is up and the world stands still.
+    func padTap()
+    func padAsking() -> Bool
+    func padAnswer(_ yes: Bool)
     /// The day card closed itself or was tapped (daycard.js `done`).
     func dayCardClosed()
     /// A tap anywhere during the opening vignette: `skipVignette` (L11165).
@@ -104,6 +109,9 @@ extension GameUIActions {
     func settingsChanged(_ values: GameSettingsValues) {}
     func soundChanged(_ on: Bool) {}
     func shop() {}
+    func padTap() {}
+    func padAsking() -> Bool { false }
+    func padAnswer(_ yes: Bool) {}
     func dayCardClosed() {}
     func skipOpening() {}
     func speechDismissed(_ channel: HUDModel.SpeechChannel) {}

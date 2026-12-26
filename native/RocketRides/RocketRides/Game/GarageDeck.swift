@@ -17,6 +17,8 @@ final class DeckCard {
     var vx = 0.0, vy = 0.0, vr = 0.0, vs = 0.0
     var k = 210.0, z = 10
     var held = false, out = false, from = 0.0
+    /// Coming back from the bottom of the stack to the top of it (`GarageDeck.previous`): behind the others until it is clear.
+    var under = false
     var to: (x: Double, y: Double, r: Double, s: Double)
     /// Over the taxi, far enough that letting go puts it on.
     var trying = false
@@ -139,6 +141,8 @@ final class GarageDeck: GarageMenu {
             c.z = 60 - i
             if hide || clock < c.from { c.go(plan.deckX, plan.H + 190, 0, c.full); continue }
             if c.out && c.x < plan.deckX - GarageDeck.CLEAR { c.out = false }
+            if c.under && c.x < plan.deckX - GarageDeck.CLEAR { c.under = false }
+            if c.under { c.z = 5; c.go(plan.deckX - GarageDeck.ASIDE, plan.deckY + 12, -14, c.full); continue }
             if c.out { c.z = 95; c.go(plan.deckX - GarageDeck.ASIDE, plan.deckY + 12, -14, c.full); continue }
             let n = Double(i)
             c.go(plan.deckX + n * 10 + (i == 0 ? lean : 0), plan.deckY + n * 5, i == 0 ? -2 + lean * 0.1 : n * 2.5, c.full * (1 - n * 0.04))
@@ -190,6 +194,15 @@ final class GarageDeck: GarageMenu {
         guard let c = deck.first else { return }
         deck.append(deck.removeFirst())
         c.out = true
+        c.under = false
+    }
+    /// The one `next` last sent away, back on top. The app's own: a finger only ever goes forward.
+    func previous() {
+        guard deck.count > 1 else { return }
+        let c = deck.removeLast()
+        deck.insert(c, at: 0)
+        c.out = false
+        c.under = true
     }
     /// Put the top card on the taxi. The pack comes up to be opened instead.
     func apply() {
@@ -298,6 +311,59 @@ final class GarageDeck: GarageMenu {
         wear()
     }
 
+    // MARK: A controller, on the Apple TV: one place at a time is its, and it works that place through the calls above
+
+    enum PadSpot: Equatable { case deck, pick(Int), pay, exit }
+    enum PadMove { case left, right, up, down }
+    /// A controller works this deck, so one place on it is always lit.
+    var byPad = false
+    private var spot = PadSpot.deck
+    /// The place that is lit, or nil for a finger's deck. What was there may have gone since: bought, or put on.
+    var padSpot: PadSpot? {
+        guard byPad else { return nil }
+        switch spot {
+        case .exit: return .exit
+        case .deck: return !deck.isEmpty ? .deck : picks.isEmpty ? .exit : .pay
+        case .pay: return !picks.isEmpty ? .pay : deck.isEmpty ? .exit : .deck
+        case .pick(let i): return !picks.isEmpty ? .pick(min(i, picks.count - 1)) : deck.isEmpty ? .exit : .deck
+        }
+    }
+    /// The deck on the left, Exit over it, and under it a row of what is on the taxi with Buy at its end.
+    func padMove(_ way: PadMove) {
+        guard let at = padSpot, !isAway, show?.busy != true else { return }
+        idle = 0
+        switch (at, way) {
+        case (.deck, .right): if deck.count > 1 { next() }
+        case (.deck, .left): previous()
+        case (.deck, .down): if !picks.isEmpty { spot = .pay }
+        case (.deck, .up): spot = .exit
+        case (.exit, .down), (.exit, .left): spot = deck.isEmpty ? .pay : .deck
+        case (.pay, .left): spot = .pick(picks.count - 1)
+        case (.pick(let i), .left): spot = .pick(max(0, i - 1))
+        case (.pick(let i), .right): spot = i + 1 < picks.count ? .pick(i + 1) : .pay
+        case (.pay, .up), (.pick, .up): spot = deck.isEmpty ? .exit : .deck
+        default: break
+        }
+    }
+    func padPick() {
+        guard let at = padSpot, !isAway else { return }
+        idle = 0
+        if let show, show.busy { show.advance(); return }
+        switch at {
+        case .deck: apply()
+        case .pick(let i): takeOff(picks[i])
+        case .pay: pay()
+        case .exit: exit()
+        }
+    }
+    /// The last thing put on comes off, and with nothing on, out. A pack not torn yet goes back for nothing.
+    func padBack() {
+        guard byPad, !isAway else { return }
+        idle = 0
+        if let show, show.busy { show.cancel(); return }
+        if let last = picks.last { takeOff(last) } else { exit() }
+    }
+
     // MARK: The room's calls
 
     func open(_ open: Bool) {
@@ -306,6 +372,7 @@ final class GarageDeck: GarageMenu {
         things = []; deck = []; picks = []; todo = []; worn = []
         show = nil; drag = nil; count = nil
         near = false; paidNow = false
+        spot = .deck
         idle = 0; bar = 0; ring = 0
         shook = (-9, -9, -9)
     }

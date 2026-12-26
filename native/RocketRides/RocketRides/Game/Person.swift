@@ -6,8 +6,16 @@ import simd
 // under the same names the web gives them) and every pose function, same names and numbers.
 // Bind `group` to the kit's `person` node with `T3Rig.bind` and `T3Rig.write()` poses it.
 //
+// Two figures live behind it, as on the web. By default a person is a **block person** (People.swift,
+// BlockPerson.swift): the joints below are bones, `body` turns them into a mesh, and the kit's own
+// figure is put away (PeopleSkins.swift). `-people classic` is the kit's nine boxes:
+//
 //   person (group) > person-rig > chest > torso, armL > foreL, armR > foreR, the kits
 //                               > legL > shinL, legR > shinR
+
+/// `?people=classic` (geometry/person.js `PEOPLE_CLASSIC`). The traces set it, before a figure is made.
+nonisolated(unsafe) var PEOPLE_CLASSIC = UserDefaults.standard.string(forKey: "people") == "classic"
+    || ProcessInfo.processInfo.environment["PEOPLE"] == "classic"
 
 let PERSON_SCALE = 0.82   // SCALE2_CLASSIC is not the default path
 let HIGHLIGHT_EMISSIVE = 0.3
@@ -131,16 +139,47 @@ final class Person {
     private(set) var robberKit: [T3Object] = []
     private(set) var santaKit: [T3Object] = []
     private(set) var luggage: [String: T3Object] = [:]
+    /// The skeleton and the mesh of a block person: nil on `-people classic`.
+    let body: BlockBody?
+    /// Who it is when it is not dressed up (`setLook`).
+    private var usual: PersonLook?
+    /// What the kit draws it with, once it is bound (PeopleSkins.swift).
+    var skin: BlockSkin?
+    private(set) var opacity = 1.0
+    private(set) var emissive = 0.0
+    /// The bag in hand, and its colour.
+    private(set) var luggageColor = "#FFFFFF"
+    /// `tip` scales the lean each running pose puts on the whole figure. It was meant to be forward and
+    /// never was; the block person folds at the waist instead (0), and leans into a hop the right way
+    /// round (`hopTip`).
+    private let tip: Double, hopTip: Double
     /// Every mesh of the figure: what `setOpacity` and `highlight` reach.
     private(set) var meshes: [T3Object] = []
-    private var carrying: String? = nil
+    private(set) var carrying: String? = nil
     private let sleeveRed: T3Vec, trouserRed: T3Vec, bootBlack: T3Vec
 
     /// `body` and `legs` are the web's colours (the meshes wear them baked): only the Santa kit's
-    /// tints are worked out from them.
-    init(body: String = "#FFFFFF", legs: String = "#3C3A45") {
+    /// tints are worked out from them. A block person wears them, and `hair` and `tone` with them,
+    /// unless `look` says who it is.
+    init(body top: String = "#FFFFFF", legs: String = "#3C3A45", hair: String = "#4A3A2E", tone: Int = 0, look: PersonLook? = nil) {
         rig.setScalar(PERSON_SCALE)
         group.add(rig)
+        if !PEOPLE_CLASSIC {
+            let who = look ?? standardLook(body: top, legs: legs, hair: hair, tone: tone)
+            usual = who
+            body = BlockBody(who, chest: chest, bagPivot: bagPivot, legL: legL, legR: legR, shinL: shinL, shinR: shinR,
+                             armL: armL, armR: armR, foreL: foreL, foreR: foreR)
+            tip = 0; hopTip = -0.9
+            sleeveRed = T3Vec(1, 1, 1); trouserRed = sleeveRed; bootBlack = sleeveRed
+            // Turned first, then tipped: a pose's lean is along the way it is facing, whichever way that is.
+            group.yxz = true
+            rig.binds = { [unowned self] rig, node in skin = BlockSkin(self, kit: rig.kit, rig: node) }
+            rest()
+            wave(0)
+            return
+        }
+        body = nil
+        tip = 1; hopTip = 1
         // The torso hangs off a chest pivot at the hips, so a rider can fold at the waist.
         chest.position.y = HIP_Y
         rig.add(chest)
@@ -175,7 +214,7 @@ final class Person {
             let a = personColor(from), b = personColor(to)
             return T3Vec(b.x / max(a.x, 1e-3), b.y / max(a.y, 1e-3), b.z / max(a.z, 1e-3))
         }
-        sleeveRed = tintTo(body, SANTA_RED)
+        sleeveRed = tintTo(top, SANTA_RED)
         trouserRed = tintTo(legs, SANTA_RED)
         bootBlack = tintTo(legs, SANTA_BELT)
 
@@ -195,6 +234,42 @@ final class Person {
         // draw of the nine pieces in the movers' shadow map. Nothing here poses it.
     }
 
+    // MARK: the block person's half
+
+    /// Around every pose that writes limb angles: what a solved pose left behind goes first, and
+    /// afterwards the parts the pose never knew about (feet, head, skirt, lids) are dressed. `loose`
+    /// is a pose with nothing under the feet.
+    private func bobbing(_ pose: () -> Double) -> Double {
+        guard let body else { return pose() }
+        body.begin()
+        let bob = pose()
+        settle()
+        return bob
+    }
+    private func posing(loose: Bool = false, _ pose: () -> Void) {
+        body?.begin()
+        pose()
+        settle(loose: loose)
+    }
+    private func settle(loose: Bool = false) {
+        body?.finish(flat: !loose, pitch: group.rotation.x)
+        body?.plumb(group.quaternion)
+    }
+    /// A solved pose, standing on the spot. `yaw` is left to whoever placed the figure.
+    private func strike(_ p: BlockPose) {
+        group.position = T3Vec(0, 0, 0)
+        group.rotation = T3Vec(0, group.rotation.y, 0)
+        group.setScalar(1)
+        body?.solve(p)
+        settle()
+    }
+    /// Turns the figure into somebody else (a block person only).
+    func setLook(_ look: PersonLook) {
+        usual = look
+        body?.setLook(look)
+    }
+    var look: PersonLook? { body?.look }
+
     private func bend(_ kneeL: Double, _ kneeR: Double, _ elbowL: Double, _ elbowR: Double) {
         shinL.rotation = T3Vec(kneeL, 0, 0)
         shinR.rotation = T3Vec(kneeR, 0, 0)
@@ -209,11 +284,16 @@ final class Person {
 
     /// The hand-held bag hangs plumb whatever the arm is doing.
     private func hang() {
-        guard let c = carrying, HAND_HELD.contains(c) else { return }
+        guard body == nil, let c = carrying, HAND_HELD.contains(c) else { return }
         bagPivot.rotation.x = -(group.rotation.x + chest.rotation.x + armL.rotation.x + foreL.rotation.x)
     }
 
     func setLuggage(_ kind: String? = nil, _ color: String = "#FFFFFF") {
+        if body != nil {
+            carrying = kind.flatMap { LUGGAGE_KINDS.contains($0) ? $0 : nil }
+            if carrying != nil { luggageColor = color }
+            return
+        }
         carrying = kind.flatMap { luggage[$0] != nil ? $0 : nil }
         for k in LUGGAGE_KINDS { luggage[k]!.visible = k == carrying }
         if let c = carrying { luggage[c]!.tint = personColor(color) }   // LOOK: material.color
@@ -222,6 +302,12 @@ final class Person {
     }
 
     private func runCycle(_ cadence: Double) -> Double {
+        if let body {
+            // The bob is in the pose, so there is none to hand back.
+            group.rotation.x = 0
+            body.solve(BlockMoves.run(cadence / (Double.pi * 2), body.look.move))
+            return 0
+        }
         let legSwing = sin(cadence) * 0.95
         let armSwing = sin(cadence) * 0.7
         legL.rotation = T3Vec(legSwing, 0, 0)
@@ -233,18 +319,20 @@ final class Person {
              0.2 + max(0, c) * 1.1,
              -0.9 - max(0, armSwing) * 0.4,
              -0.9 - max(0, -armSwing) * 0.4)
-        group.rotation.x = -0.22
+        group.rotation.x = -0.22 * tip
         return abs(sin(cadence)) * 0.18
     }
 
     /// material.opacity (and transparent / depthWrite with it) on every mesh: the kit node's opacity.
     func setOpacity(_ a: Double) {
+        opacity = a
         for mesh in meshes { mesh.opacity = a }
     }
 
     /// material.emissive on every mesh, the fare highlight: the kit node's `lift`.
     func highlight(_ amount: Double) {
         let lift = HIGHLIGHT_EMISSIVE * amount
+        emissive = lift
         for mesh in meshes { mesh.emissive = lift }
     }
 
@@ -262,15 +350,27 @@ final class Person {
         setOpacity(1)
         highlight(0)
     }
-    func rest() { restCore(); hang() }
+    func rest() {
+        guard let body else { restCore(); hang(); return }
+        group.position = T3Vec(0, 0, 0)
+        group.rotation = T3Vec(0, 0, 0)
+        group.setScalar(1)
+        group.visible = true
+        setOpacity(1)
+        highlight(0)
+        body.solve(BlockMoves.idle(0))
+        settle()
+    }
 
     func setRobber(_ on: Bool) {
+        if let body { body.setLook(on ? ROBBER_LOOK : usual!); return }
         for mesh in robberKit { mesh.visible = on }
         let sleeve = on ? SLEEVE_TINT : 1
         for arm in [armL, armR, foreL, foreR] { arm.tint = T3Vec(sleeve, sleeve, sleeve) }   // LOOK
     }
 
     func setSanta(_ on: Bool) {
+        if let body { body.setLook(on ? SANTA_LOOK : usual!); return }
         for mesh in santaKit { mesh.visible = on }
         let one = T3Vec(1, 1, 1)
         for arm in [armL, armR, foreL, foreR] { arm.tint = on ? sleeveRed : one }   // LOOK
@@ -291,9 +391,61 @@ final class Person {
         foreR.rotation.z = 0.25 + w * 0.4
         group.rotation.y = sin(t * 0.9) * 0.25
     }
-    func wave(_ t: Double) { waveCore(t); hang() }
+    /// Hailing; as `temper` goes 0 to 1 a block person's hail becomes a tantrum.
+    func wave(_ t: Double, _ temper: Double = 0) {
+        guard let body else { waveCore(t); hang(); return }
+        group.rotation.y = sin(t * 0.9) * 0.25
+        let k = blockClamp(temper)
+        let hail = BlockMoves.hail(t, body.look.move)
+        strike(k > 0 ? BlockPose.mix(hail, BlockMoves.rage(t), k) : hail)
+    }
 
-    func board(_ t: Double, _ dx: Double, _ dz: Double, _ inX: Double, _ inZ: Double) {
+    // The moves only a block person can do.
+    /// Standing about: "idle", "phone", "chat", "tapping".
+    func loiter(_ kind: String, _ t: Double) {
+        strike(kind == "phone" ? BlockMoves.phone(t) : kind == "chat" ? BlockMoves.chat(t)
+               : kind == "tapping" ? BlockMoves.tapping(t) : BlockMoves.idle(t))
+    }
+    /// Walking on the spot; `strollRate(speed)` is how many cycles a second keep the feet planted.
+    func stroll(_ cycles: Double, _ t: Double) { if let body { strike(BlockMoves.walk(cycles, t, body.look.move)) } }
+    func strollRate(_ speed: Double) -> Double { BlockMoves.walkRate(speed / PERSON_SCALE, body?.dims.leg ?? 1) }
+    /// Sitting on something `seatY` high in world units: it is under the thighs, not under the hip joints.
+    func sit(_ t: Double, _ seatY: Double, _ kind: Int = 0) {
+        guard let d = body?.dims else { return }
+        let seat = seatY / PERSON_SCALE + d.legHalf
+        strike(BlockMoves.sit(t, 1 - (seat - BLOCK_ANKLE) / d.leg, kind))
+    }
+
+    /// Stuck to the rider magnet by the back (Magnet.swift): `FarePerson.dangle`.
+    func dangle(_ t: Double, _ stream: Double = 0) { posing(loose: true) {
+        let kick = 1 - 0.65 * stream
+        let out = -0.25 - 1.15 * stream
+        legL.rotation = T3Vec(out + 0.75 * sin(t * 13) * kick, 0, -0.22)
+        legR.rotation = T3Vec(out + 0.75 * sin(t * 11.3 + 2) * kick, 0, 0.22)
+        armL.rotation = T3Vec(-1.5 + 1.1 * sin(t * 16), 0, -0.7 - 0.5 * cos(t * 9.7))
+        armR.rotation = T3Vec(-1.5 + 1.1 * sin(t * 14.6 + 1.3), 0, 0.7 + 0.5 * cos(t * 11.1))
+        bend((0.6 + 0.6 * cos(t * 13)) * kick, (0.6 + 0.6 * cos(t * 11.3 + 2)) * kick,
+             -0.5 - 0.4 * cos(t * 16), -0.5 - 0.4 * cos(t * 14.6))
+        chest.rotation = T3Vec(0.12 * sin(t * 8), 0, 0.14 * sin(t * 6.3))
+        group.setScalar(1)
+        hang()
+    } }
+    /// Sitting in the ejector seat (Ejector.swift): `FarePerson.perch`.
+    func perch(_ t: Double, _ wind: Double = 0, _ tuck: Double = 0) { posing(loose: true) {
+        let kick = 0.1 * sin(t * 7) * (0.3 + wind) * (1 - tuck)
+        legL.rotation = T3Vec(-1.45 - 0.6 * tuck + kick, 0, -0.1)
+        legR.rotation = T3Vec(-1.45 - 0.6 * tuck - kick, 0, 0.1)
+        let up = wind * (1 - tuck)
+        let raise = -0.3 - 2.4 * up - 1.0 * tuck
+        armL.rotation = T3Vec(raise + 0.2 * up * sin(t * 11), 0, -0.22 - 0.2 * up)
+        armR.rotation = T3Vec(raise + 0.2 * up * sin(t * 9.6 + 1.3), 0, 0.22 + 0.2 * up)
+        bend(1.3 + 0.8 * tuck, 1.3 + 0.8 * tuck, -0.35 - 0.8 * tuck, -0.35 - 0.8 * tuck)
+        chest.rotation = T3Vec(0.55 * tuck - 0.06 * wind, 0, 0.05 * wind * sin(t * 5))
+        group.setScalar(1)
+        hang()
+    } }
+
+    func board(_ t: Double, _ dx: Double, _ dz: Double, _ inX: Double, _ inZ: Double) { posing(loose: true) {
         let RUN_END = 0.7
         let running = t < RUN_END
         if running {
@@ -310,26 +462,28 @@ final class Person {
             armL.rotation = T3Vec(0.6, 0, 0)
             armR.rotation = T3Vec(0.6, 0, 0)
             bend(1.5, 1.5, -0.5, -0.5)
-            group.rotation.x = -0.4
+            group.rotation.x = -0.4 * hopTip
             group.position = T3Vec(dx + (inX - dx) * jump, arcY, dz + (inZ - dz) * jump)
             group.setScalar(1 - jump * 0.7)
         }
         hang()
-    }
+    } }
 
     @discardableResult
-    func run(_ cadence: Double, _ shove: Double = 0) -> Double {
+    func run(_ cadence: Double, _ shove: Double = 0) -> Double { bobbing {
         let bob = runCycle(cadence)
         if shove > 0 {
-            armR.rotation = T3Vec(-1.45 * shove + armR.rotation.x * (1 - shove), 0, 0)
+            // A solved arm is a quaternion; three keeps `rotation` in step with it.
+            let was = body == nil ? armR.rotation.x : armR.quaternion.euler(yxz: false).x
+            armR.rotation = T3Vec(-1.45 * shove + was * (1 - shove), 0, 0)
             foreR.rotation = T3Vec(-0.15 * shove + foreR.rotation.x * (1 - shove), 0, 0)
         }
         group.setScalar(1)
         hang()
         return bob
-    }
+    } }
 
-    func hopIn(_ k: Double, _ fromX: Double, _ fromZ: Double, _ inX: Double, _ inZ: Double) {
+    func hopIn(_ k: Double, _ fromX: Double, _ fromZ: Double, _ inX: Double, _ inZ: Double) { posing(loose: true) {
         let jump = max(0, min(1, k))
         group.rotation.y = atan2(inX - fromX, inZ - fromZ)
         legL.rotation = T3Vec(-1.35, 0, 0)
@@ -337,15 +491,15 @@ final class Person {
         armL.rotation = T3Vec(0.6, 0, 0)
         armR.rotation = T3Vec(0.6, 0, 0)
         bend(1.5, 1.5, -0.5, -0.5)
-        group.rotation.x = -0.4
+        group.rotation.x = -0.4 * hopTip
         group.position = T3Vec(fromX + (inX - fromX) * jump,
                                sin(jump * Double.pi) * 0.5 + jump * 0.5,
                                fromZ + (inZ - fromZ) * jump)
         group.setScalar(1 - jump * 0.7)
         hang()
-    }
+    } }
 
-    func exit(_ t: Double, _ dx: Double, _ dz: Double) {
+    func exit(_ t: Double, _ dx: Double, _ dz: Double) { posing {
         let HOP_END = 0.25
         let RUN_END = 0.75
         group.rotation.y = atan2(-dx, -dz)
@@ -358,7 +512,7 @@ final class Person {
             armL.rotation = T3Vec(0.6 * jump, 0, 0)
             armR.rotation = T3Vec(0.6 * jump, 0, 0)
             bend(1.5 * jump, 1.5 * jump, -0.5 * jump, -0.5 * jump)
-            group.rotation.x = -0.4 * jump
+            group.rotation.x = -0.4 * hopTip * jump
             group.position = T3Vec(dx * slide, arcY, dz * slide)
             group.setScalar(1 - jump * 0.7)
             setOpacity(1)
@@ -381,9 +535,9 @@ final class Person {
             setOpacity(max(0, 1 - fade))
         }
         hang()
-    }
+    } }
 
-    func bail(_ t: Double, _ dx: Double, _ dz: Double) {
+    func bail(_ t: Double, _ dx: Double, _ dz: Double) { posing(loose: true) {
         let HOP_END = 0.22
         let FADE_FROM = 0.72
         group.rotation.y = atan2(dx, dz)
@@ -394,7 +548,7 @@ final class Person {
             armL.rotation = T3Vec(0.6 * jump, 0, 0)
             armR.rotation = T3Vec(0.6 * jump, 0, 0)
             bend(1.5 * jump, 1.5 * jump, -0.5 * jump, -0.5 * jump)
-            group.rotation.x = -0.4 * jump
+            group.rotation.x = -0.4 * hopTip * jump
             group.position = T3Vec(0, sin(jump * Double.pi) * 1.6 + jump * 0.9, 0)
             group.setScalar(1 - jump * 0.7)
             setOpacity(1)
@@ -407,9 +561,9 @@ final class Person {
         group.setScalar(1)
         setOpacity(t < FADE_FROM ? 1 : max(0, 1 - (t - FADE_FROM) / (1 - FADE_FROM)))
         hang()
-    }
+    } }
 
-    func idle(_ t: Double, _ phase: Double = 0) {
+    func idle(_ t: Double, _ phase: Double = 0) { posing {
         let s = t * 0.8 + phase
         legL.rotation = T3Vec(0, 0, 0)
         legR.rotation = T3Vec(0, 0, 0)
@@ -424,9 +578,9 @@ final class Person {
         group.position = T3Vec(0, sin(s * 1.3) * 0.03, 0)
         group.setScalar(1)
         hang()
-    }
+    } }
 
-    func flee(_ t: Double, _ dx: Double, _ dz: Double) {
+    func flee(_ t: Double, _ dx: Double, _ dz: Double) { posing {
         let RUN_END = 0.8
         if t < RUN_END {
             group.rotation.y = atan2(dx, dz)
@@ -440,15 +594,15 @@ final class Person {
             armL.rotation = T3Vec(0, 0, -0.35)
             armR.rotation = T3Vec(0, 0, 0.35)
             bend(0.12, 0.12, -0.5, -0.5)
-            group.rotation.x = -0.22 * (1 - settle)
+            group.rotation.x = -0.22 * tip * (1 - settle)
             group.rotation.y = atan2(dx, dz) + Double.pi * settle
             group.position = T3Vec(dx, 0, dz)
         }
         group.setScalar(1)
         hang()
-    }
+    } }
 
-    func surrender(_ t: Double, _ dx: Double, _ dz: Double) {
+    func surrender(_ t: Double, _ dx: Double, _ dz: Double) { posing {
         legL.rotation = T3Vec(0, 0, 0)
         legR.rotation = T3Vec(0, 0, 0)
         armR.rotation = T3Vec(0, 0, 2.45 + sin(t * 13) * 0.06)
@@ -462,10 +616,10 @@ final class Person {
         group.setScalar(1)
         setOpacity(1)
         hang()
-    }
+    } }
 
     /// Dribbling: standing (`cadence` nil) or jogging.
-    func dribble(_ bounce: Double, _ cadence: Double? = nil) {
+    func dribble(_ bounce: Double, _ cadence: Double? = nil) { posing {
         let arm = dribblePose(bounce)
         armR.rotation = T3Vec(arm.rx, 0, arm.rz)
         if let cadence = cadence {
@@ -475,7 +629,7 @@ final class Person {
             legR.rotation = T3Vec(-swing * 0.6, 0, 0)
             armL.rotation = T3Vec(-0.3 - swing * 0.4, 0, -0.18)
             bend(0.15 + max(0, -c) * 0.7, 0.15 + max(0, c) * 0.7, -0.7, arm.elbow)
-            group.rotation.x = -0.14
+            group.rotation.x = -0.14 * tip
             group.position = T3Vec(0, abs(swing) * 0.09, 0)
         } else {
             let sink = crouch(0.05)
@@ -483,14 +637,14 @@ final class Person {
             legR.rotation = T3Vec(-sink, 0, 0)
             armL.rotation = T3Vec(-0.3, 0, -0.18)
             bend(2 * sink, 2 * sink, -0.7, arm.elbow)
-            group.rotation.x = -0.08
+            group.rotation.x = -0.08 * tip
             group.position = T3Vec(0, -0.05, 0)
         }
         group.rotation.y = 0
         group.setScalar(1)
-    }
+    } }
 
-    func shoot(_ k: Double) {
+    func shoot(_ k: Double) { posing {
         let pose = shotPose(k)
         armR.rotation = T3Vec(pose.rx, 0, pose.rz)
         armL.rotation = T3Vec(pose.rx, 0, -pose.rz)
@@ -505,15 +659,15 @@ final class Person {
         group.rotation.y = 0
         group.position = T3Vec(0, pose.lift, 0)
         group.setScalar(1)
-    }
+    } }
 
-    func chase(_ cadence: Double) {
+    func chase(_ cadence: Double) { posing {
         group.position = T3Vec(0, runCycle(cadence), 0)
         group.rotation.y = 0
         group.setScalar(1)
-    }
+    } }
 
-    func watch(_ t: Double) {
+    func watch(_ t: Double) { posing {
         legL.rotation = T3Vec(0, 0, 0)
         legR.rotation = T3Vec(0, 0, 0)
         armL.rotation = T3Vec(-0.15, 0, -0.12)
@@ -523,9 +677,9 @@ final class Person {
         group.rotation.y = 0
         group.position = T3Vec(0, abs(sin(t * 6)) * 0.03, 0)
         group.setScalar(1)
-    }
+    } }
 
-    func skate(_ drop: Double, _ grab: Double = 0, _ sway: Double = 0) {
+    func skate(_ drop: Double, _ grab: Double = 0, _ sway: Double = 0) { posing {
         let d = drop + grab * 0.45
         let sink = crouch(d)
         let SPREAD = 0.24
@@ -538,10 +692,10 @@ final class Person {
         group.rotation = T3Vec(0.12 + 0.25 * grab, 0, sway * 0.08)
         group.position = T3Vec(0, (-d - LEG_LEN * (1 - cos(SPREAD))) * PERSON_SCALE, 0)
         group.setScalar(1)
-    }
+    } }
 
     /// On a skateboard, side-on: each leg crouched to its own depth, folded at the waist.
-    func ride(_ p: PersonRide = PersonRide()) {
+    func ride(_ p: PersonRide = PersonRide()) { posing {
         let SPREAD = 0.24
         let FOOT_X = 0.26 + LEG_LEN * sin(SPREAD)
         let d = p.drop + p.grab * 0.45 + p.tuck * 0.35
@@ -559,9 +713,9 @@ final class Person {
         group.rotation = T3Vec(p.waist ? p.bow : p.bow + 0.25 * p.grab + 0.15 * p.tuck, p.waist ? 0.3 * p.twist : p.twist, -p.lean)
         group.position = T3Vec(0, (-d - LEG_LEN * (1 - cos(SPREAD))) * PERSON_SCALE, 0)
         group.setScalar(1)
-    }
+    } }
 
-    func iceSkate(_ phase: Double, _ lean: Double = 0) {
+    func iceSkate(_ phase: Double, _ lean: Double = 0) { posing {
         let s = sin(phase)
         let pushL = max(0, s)
         let pushR = max(0, -s)
@@ -576,12 +730,12 @@ final class Person {
         group.rotation = T3Vec(0.06, 0, -lean)
         group.position = T3Vec(0, -drop, 0)
         group.setScalar(1)
-    }
+    } }
 
     /// The rink's show-off (game/rink.js): `iceTrick(kind, k)`, k 0..1 how far into the move.
     /// "spiral" the arabesque glide, "spin" the scratch spin (arms overhead as k grows), "tuck" in
     /// the air on a jump. Numbers as the web's.
-    func iceTrick(_ kind: String, _ k: Double = 1) {
+    func iceTrick(_ kind: String, _ k: Double = 1) { posing {
         let e = max(0, min(1, k))
         if kind == "spiral" {
             legL.rotation = T3Vec(0, 0, -0.04)
@@ -612,7 +766,7 @@ final class Person {
             group.position = T3Vec(0, 0, 0)
         }
         group.setScalar(1)
-    }
+    } }
 
     /// Where the left foot is, in the frame `group` stands in.
     func footAt() -> T3Vec {
@@ -647,10 +801,11 @@ final class Person {
         let z = asin(max(-1, min(1, tx / t3Hypot(tx, ty, tz))))
         legL.rotation = T3Vec(x, 0, z)
         shinL.rotation = T3Vec(knee, 0, 0)
+        if let body { body.levelFoot(body.L) }
     }
 
     @discardableResult
-    func walk(_ cadence: Double, _ carry: Double = 0, _ side: Double = 1) -> Double {
+    func walk(_ cadence: Double, _ carry: Double = 0, _ side: Double = 1) -> Double { bobbing {
         let s = sin(cadence)
         let c = cos(cadence)
         legL.rotation = T3Vec(0.5 * s, 0, 0)
@@ -664,13 +819,13 @@ final class Person {
              -0.25 + (side < 0 ? 0.2 * carry : 0),
              -0.25 + (side > 0 ? 0.2 * carry : 0))
         chest.rotation = T3Vec(0, 0, 0)
-        group.rotation = T3Vec(-0.05, 0, 0)
+        group.rotation = T3Vec(-0.05 * tip, 0, 0)
         group.position = T3Vec(0, 0, 0)
         group.setScalar(1)
         return abs(s) * 0.06
-    }
+    } }
 
-    func stand(_ t: Double, _ o: PersonStand = PersonStand()) {
+    func stand(_ t: Double, _ o: PersonStand = PersonStand()) { posing {
         let s = t * 0.9 + o.phase
         let shift = sin(s * 0.6)
         let side = o.side
@@ -694,9 +849,9 @@ final class Person {
         group.rotation = T3Vec(0, 0, 0.03 * shift)
         group.position = T3Vec(0, -0.02 * abs(shift), 0)
         group.setScalar(1)
-    }
+    } }
 
-    func tumble(_ t: Double, _ limp: Double = 0) {
+    func tumble(_ t: Double, _ limp: Double = 0) { posing(loose: true) {
         let live = 1 - limp
         let mill = sin(t * 15)
         let pedal = sin(t * 17)
@@ -712,13 +867,13 @@ final class Person {
         group.rotation = T3Vec(0, 0, 0)
         group.position = T3Vec(0, 0, 0)
         group.setScalar(1)
-    }
+    } }
 
     /// The dive out of the taxi's way (game/scatter.js): "fly", "down", then "rise".
     /// Dancing on the spot, for the mirror ball going past (Disco.swift): two beats a second, one arm
     /// thrown up across the body and then the other, the hips going the other way, and a spin every
     /// eighth beat.
-    func dance(_ t: Double) {
+    func dance(_ t: Double) { posing {
         let beat = t * 2
         let bar = beat.rounded(.down)
         let k = beat - bar
@@ -736,9 +891,9 @@ final class Person {
         group.position = T3Vec(0.09 * s * hit, 0.12 * abs(sin(k * Double.pi)), 0)
         group.setScalar(1)
         hang()
-    }
+    } }
 
-    func dive(_ phase: String, _ k: Double = 0) {
+    func dive(_ phase: String, _ k: Double = 0) { posing(loose: true) {
         let e = { (t: Double) in t * t * (3 - 2 * t) }
         var pitch: Double, arms: Double, thighs: Double, lift: Double
         var knees = 0.15
@@ -773,5 +928,5 @@ final class Person {
         group.position = T3Vec(0, lift, shift)
         group.setScalar(1)
         hang()
-    }
+    } }
 }

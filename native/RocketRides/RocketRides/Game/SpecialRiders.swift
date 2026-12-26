@@ -105,8 +105,9 @@ final class FareParty {
     private var out: ArraySlice<Friend> { friends.prefix(count) }
 
     /// `n` friends at a kerb corner; `sx`, `sz` are the signs of its offset from the junction. The
-    /// first steps along one kerb, the second along the other.
-    func show(_ n: Int, _ sx: Double, _ sz: Double) {
+    /// first steps along one kerb, the second along the other. `look` says who each of them is; left
+    /// out, they are who they were.
+    func show(_ n: Int, _ sx: Double, _ sz: Double, _ look: (() -> PersonLook)? = nil) {
         while friends.count < n { friends.append(Friend()) }
         count = n
         for (k, f) in friends.enumerated() {
@@ -114,6 +115,7 @@ final class FareParty {
             if !f.visible { continue }
             f.dx = k == 0 ? sx * PARTY_SPACING : 0
             f.dz = k == 0 ? 0 : sz * PARTY_SPACING
+            if let look { f.figure.setLook(look()) }
             f.figure.rest()
             f.figure.setLuggage(nil)
         }

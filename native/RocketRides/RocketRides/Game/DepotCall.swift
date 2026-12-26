@@ -6,7 +6,11 @@ import simd
 // would take the car.
 
 let DEPOT_CALL_TITLE = "Taxi Garage"
+#if os(tvOS)
+let DEPOT_CALL_LINE = "Drive into the {garage} for repairs"
+#else
 let DEPOT_CALL_LINE = "Tap the {garage} for repairs"
+#endif
 let DEPOT_CALL_SECONDS = 4.5
 
 final class DepotCall {

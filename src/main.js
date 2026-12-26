@@ -3437,10 +3437,11 @@ function neighborClear(x, z, r) {
   }
   return true;
 }
+const NEIGHBOR_DOORS = NEIGHBORS_CLASSIC ? [] : entrances(cityFaces);   // the shop doors, for the lines
 const neighborRng = makeRng(runSeed + 941);
 const neighbors = NEIGHBORS_CLASSIC ? null : createNeighbors(scene, neighborRng, planNeighbors(neighborRng, {
   blocks: layout, benches: props.benches, clear: neighborClear,
-  doors: entrances(cityFaces),   // the shop doors, for the lines
+  doors: NEIGHBOR_DOORS,
 }), {
   watch: scatterWatch, clear: neighborClear, dancingAt,
   // Following its lanes the taxi is only ever on the pavement during an overtake that chose it, and
@@ -13231,6 +13232,8 @@ window.__taxi = {
   hoopers,
   /** Everybody else (game/neighbors.js): `people`, and the `batches` they are drawn in. Null under `?neighbors=classic`. */
   neighbors, neighborClear,
+  /** What they were placed by, for the native app's bake (tools/neighborsstate.mjs). */
+  neighborPlan: { areas: NEIGHBOR_AREAS, points: NEIGHBOR_POINTS, doors: NEIGHBOR_DOORS, benches: props.benches, blocks: layout },
   /** The taxi as the park's people see it (game/scatter.js): `guarded`, `dives`, `runs`. Null under `?scatter=classic`. */
   scatter: scatterWatch,
   /** The boom box beside the court — `boombox.emitter` is where its music will play from. */
