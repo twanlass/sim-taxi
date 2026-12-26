@@ -21,6 +21,8 @@ struct HUDLayout: Equatable {
     static let STICK_D: CGFloat = 116
     static let KNOB_D: CGFloat = 54
     static let STICK_REACH: CGFloat = 24
+    /// `body.stick-lands #stick::before { inset: -48px }`: a stick that lands under the thumb.
+    static let STICK_LANDS_REACH: CGFloat = 48
     /// `--pedal-reach`, `--pedal-deadband`, and `--pedal-gap` under `body.controls-glass`.
     static let PEDAL_REACH = 20.0
     static let PEDAL_DEADBAND = 8.0

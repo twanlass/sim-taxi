@@ -6,10 +6,20 @@
 import SwiftUI
 import UIKit
 
+extension GameSettings {
+    /// `-stick follow|float|classic`, for the launch.
+    static let STICK_ASKED = UserDefaults.standard.string(forKey: "stick").flatMap { StickMode(rawValue: $0) }
+    /// How a stored `stick` is held: the launch's, else the Stick row's, else the default.
+    static func stickMode(_ stored: String?) -> StickMode { STICK_ASKED ?? stored.flatMap { StickMode(rawValue: $0) } ?? StickMode.allCases[0] }
+    func stickMode() -> StickMode { GameSettings.stickMode(get().stick) }
+}
+
 /// What the fingers are doing, for the drawing.
 final class ControlsState: ObservableObject {
     /// `.stick-knob`'s translate.
     @Published var knob = CGSize.zero
+    /// `.stick-well`'s: off home while the stick stands where the thumb landed.
+    @Published var well = CGSize.zero
     /// `#stick.is-held`.
     @Published var stickHeld = false
     /// The pedal painted `is-held`: claimed by a finger *and* its `hold()` took.
@@ -26,15 +36,18 @@ final class ControlsInput {
 
     /// Game/Joystick.swift: the web's stick. Free driving reads its raw `vector()`; the street it
     /// snaps to is the rails' business, so the projection it is handed does not matter here.
-    private let joystick = Joystick(toScreen: { x, y in ScreenXY(x: x, y: y) })
+    private let joystick = Joystick(toScreen: { x, y in ScreenXY(x: x, y: y) }, mode: { GameSettings.shared.stickMode() })
     private(set) var stickTouch: Int?
     // main.js `pedalPointer`, `pedalOn`, `pedalZones`.
     private(set) var pedalTouch: Int?
     private(set) var pedalOn: Pedal?
     private var zones: [PedalRect?] = []
 
-    /// `#stick::before { inset: -24px }`.
-    private var stickHit: CGRect { layout.stick.insetBy(dx: -HUDLayout.STICK_REACH, dy: -HUDLayout.STICK_REACH) }
+    /// `#stick::before`: 24 all round, or 48 for a stick that lands under the thumb.
+    private var stickHit: CGRect {
+        let reach = GameSettings.shared.stickMode() == .classic ? HUDLayout.STICK_REACH : HUDLayout.STICK_LANDS_REACH
+        return layout.stick.insetBy(dx: -reach, dy: -reach)
+    }
     /// Each pedal's `::before`: the press target.
     private func pressRect(_ pedal: Pedal) -> PedalRect {
         pedal == .boost ? HUDLayout.pressRect(layout.boost.zone, facing: -1) : HUDLayout.pressRect(layout.brake.zone, facing: 1)
@@ -70,6 +83,8 @@ final class ControlsInput {
     private func readStick() {
         let knob = joystick.knobOffset()
         state?.knob = CGSize(width: knob.x, height: knob.y)
+        let well = joystick.wellOffset()
+        state?.well = CGSize(width: well.x, height: well.y)
         actions?.stick(joystick.vector())
     }
 
@@ -78,6 +93,7 @@ final class ControlsInput {
         stickTouch = nil
         state?.stickHeld = false
         state?.knob = .zero
+        state?.well = .zero
         actions?.stick(nil)
     }
 
@@ -303,6 +319,8 @@ struct ControlsView: View {
                 .background(OuterShadow(color: .black.opacity(0.14), blur: 12, y: 2))
                 .opacity(state.stickHeld ? 0.45 : 1)
                 .animation(.cssEase(0.25), value: state.stickHeld)
+                .offset(state.well)
+                .animation(state.stickHeld ? nil : .cssEase(0.12), value: state.well)
             Circle()
                 .fill(Color.white.opacity(0.5))
                 .overlay(Circle().strokeBorder(Color.white.opacity(0.7), lineWidth: 2).padding(-2))

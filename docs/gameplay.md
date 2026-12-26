@@ -2136,6 +2136,34 @@ adjust smaller values more easily"): a row may carry a `curve` exponent, and the
 and Smoothing 3, the dead zones 1.6, so the values a tuned car actually sits at (3.6u, 4.5u,
 0.01s) land mid-track rather than in the first few pixels.
 
+### The touch stick
+
+Tyler, 2026-12-26: "It felt more dialed when testing on Mac with the ps4 controller vs iPhone." The
+driving is the same code with the same numbers for both; what differs is what reaches it. The stick
+only gives a heading, with no smoothing after it, so every slip of the thumb is the car's to follow.
+
+| | Old stick | Now | PS4 pad |
+|---|---|---|---|
+| Centre | The drawn one, wherever the thumb lands | Where the thumb lands | Under the thumb |
+| Throw | 34px | 48px | The stick's |
+| Heading a 3px slip costs at the rim | 5.0° | 3.6° | |
+| Does nothing for the first | 12px (35%) | 8px (17%) | 22% |
+| Thumb 90px out, back to the opposite push | 102px | 57px | Rim to rim |
+
+The last row is a thumb that has wandered: the old centre never moved, so the push the other way began
+back at the middle of the drawn stick. Now the centre trails the thumb past the rim (`followCentre` in
+game/joystick.js), so the other way is always one throw off. The well and the knob are drawn where the
+centre is and go home on release, and the press area reaches 48px round the well instead of 24, since
+there is nothing to aim at.
+
+**The Stick row** on the Settings page (five taps on the heading, live from the pause screen) picks
+between three: Follow, the default; Float, which lands under the thumb and stays put; and Old. `?stick=`
+does the same for a load. The Drive panel's touch **Throw** and **Dead zone** sliders tune the first two.
+
+**What it costs**: a press on the drawn stick's edge used to steer at once, and now says nothing until
+the thumb has moved 8px. A longer throw is also a longer reach from rim to rim for a thumb that stays
+exactly on it: 57px against 47.
+
 ### A game controller
 
 A PS4 DualShock 4, or any pad the browser reports with the standard mapping, plays the whole game

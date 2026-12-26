@@ -279,11 +279,11 @@ enum UISelfTest {
         input.actions = log
         input.state = state
 
-        // A thumb on the stick, pushed right past the knob's travel.
+        // A thumb on the stick, pushed right past the knob's travel: the well trails it at the throw.
         input.began(1, CGPoint(x: 120, y: 329))
         input.moved(1, CGPoint(x: 220, y: 329))
-        check("stick vector", log.events.last == "stick 100,0", "\(log.events)")
-        check("knob clamped to KNOB_TRAVEL", abs(state.knob.width - KNOB_TRAVEL) < 1e-9 && state.stickHeld, "\(state.knob)")
+        check("stick vector", log.events.last == "stick 34,0", "\(log.events)")
+        check("knob under the thumb, well a throw behind", abs(state.knob.width - 100) < 1e-9 && abs(state.well.width - (100 - STICK_FEEL.travel)) < 1e-9 && state.stickHeld, "\(state.knob) \(state.well)")
         // A second thumb on the Loco pill while the stick is held.
         input.began(2, CGPoint(x: 738, y: 329))
         check("pedal with the stick held", state.heldPedal == .boost && state.stickHeld && log.events.last == "hold boost", "\(log.events)")
@@ -302,7 +302,7 @@ enum UISelfTest {
         input.ended(2)
         check("lift releases the pedal only", state.heldPedal == nil && state.stickHeld && log.events.last == "release brake", "\(log.events)")
         input.ended(1)
-        check("stick release", !state.stickHeld && state.knob == .zero && log.events.last == "stick nil", "\(log.events)")
+        check("stick release", !state.stickHeld && state.knob == .zero && state.well == .zero && log.events.last == "stick nil", "\(log.events)")
         // A press the game refuses is claimed but not painted.
         log.refuse = .boost
         input.began(3, CGPoint(x: 738, y: 329))

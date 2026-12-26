@@ -36,6 +36,8 @@ struct SettingsValues: Equatable {
     var bigCity = false
     /// Everything at the garage for $1, for testing (a hidden row). Such a run is never ranked.
     var dollarStore = false
+    /// How the touch stick is held (one of `STICKS`), or nil for nobody's choice: the first of them.
+    var stick: String? = nil
 }
 
 struct Quality: Equatable {
@@ -58,6 +60,9 @@ final class GameSettings {
     ]
     /// The difficulty row's legal values: `Object.hasOwn(MODES, x)` in game/difficulty.js.
     static let DIFFICULTIES = ["easy", "regular", "hard"]
+    /// The Stick row's: `StickMode`'s names (Joystick.swift), spelled here so the store's trace tools do
+    /// without the stick.
+    static let STICKS = ["follow", "float", "classic"]
 
     /// The quality a settings object asks for.
     static func qualityOf(_ values: SettingsValues) -> Quality {
@@ -89,7 +94,8 @@ final class GameSettings {
             driveButton: src["driveButton"].boolValue ?? d.driveButton,
             fastWeather: src["fastWeather"].boolValue ?? d.fastWeather,
             bigCity: src["bigCity"].boolValue ?? d.bigCity,
-            dollarStore: src["dollarStore"].boolValue ?? d.dollarStore)
+            dollarStore: src["dollarStore"].boolValue ?? d.dollarStore,
+            stick: src["stick"].stringValue.flatMap { STICKS.contains($0) ? $0 : nil } ?? d.stick)
     }
 
     /// The saved object, in `cleanSettings`'s key order (what `JSON.stringify(values)` writes).
@@ -102,6 +108,7 @@ final class GameSettings {
             JSMember(key: "joystick", value: .bool(v.joystick)), JSMember(key: "joystickPicked", value: .bool(v.joystickPicked)),
             JSMember(key: "driveButton", value: .bool(v.driveButton)), JSMember(key: "fastWeather", value: .bool(v.fastWeather)),
             JSMember(key: "bigCity", value: .bool(v.bigCity)), JSMember(key: "dollarStore", value: .bool(v.dollarStore)),
+            JSMember(key: "stick", value: v.stick.map { .string($0) } ?? .null),
         ])
     }
 
