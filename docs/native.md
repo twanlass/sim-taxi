@@ -2633,6 +2633,7 @@ clone could not resolve the older commits.
 | `Game/Holiday.swift`, `Game/SnowDay.swift` (the four cities), `Game/LookState.swift` (`holiday`), `tools/kit.mjs` (`cityVariants`, `holiday-dressing`) | `src/util/shot.js` (`getHoliday`, `HOLIDAY_MONTHS`), `src/main.js` (`holiday`: `setHoliday`, `setSantaHat`, `frozenPond`, `santaOn`, the lights' twinkle) | 25b43a61 |
 | `Game/SnowDay.swift`, `Game/Rink.swift` (the figures and dodgers), `tools/kit.mjs` (`snowday`) | `src/main.js` (the rink, the plow, the holiday lights, `santaOn`, the ducks off the ice), `src/game/rink.js`, `plow.js`, `src/geometry/plow.js` | 91374738 |
 | `Game/SantaHat.swift`, `Game/TaxiMesh.swift` (the hat, the sign forward), `tools/kit.mjs` (`taxi-santa-hat`) | `src/geometry/santahat.js`, `src/geometry/taxi.js` (`SIGN_FORWARD`) | 91374738 |
+| `Game/BreakEvents.swift`, `LunchRush.swift`, `SantaRun.swift`, `OffDuty.swift` | `src/game/breakevents.js`, `lunchrush.js`, `santarun.js`, `src/geometry/sleigh.js`, `src/main.js` (`offDutyBlocked`, `updateLunchRush`, `updateSantaRun`, `updateEventMark`, `offDutyPointer`) | b9ce1cb0 |
 | `Sim/Rng.swift` | `src/util/rng.js`, `src/util/determinism.js` | b5753cb5 |
 | `Sim/Grid.swift` | `src/city/grid.js` (defaults only) | b5753cb5 |
 | `Sim/Curves.swift` | `src/city/curves.js` | b5753cb5 |
@@ -3076,17 +3077,36 @@ is not ported, being 1 by default. The web's `DRIFT_LEAD` is `BRAKE_LEAD` here: 
 already has a `DRIFT_LEAD` of its own. All 18 scripts of `tools/freetrace.mjs` match the web to 1e-8,
 **compiled on Linux** (below), not yet on a phone.
 
+Since: a tap is under 0.12s (`driftHoldMin`, was 0.2), and a drift kick flies off a bridge on the gas as well
+as on Loco (`kickInHand`, `onPedal`), both as the web.
+
 ## Timed shifts and the one Play (port of #988)
 
 `Waves(timed: true)` is the app's Arcade: `Waves.swift`, the buzzer in `FareSystem.update`, the clock and the
 "2 more!" warning in `ShiftBar.label` (which the HUD draws from), the patrols by shift. `-wave N` opens on shift
 N, unranked. The title has one Play (`Days.modeAtBoot`); launching with `-story classic` brings Story back.
-`errand` holds the break's countdown while the garage has the taxi. Not here: the break events, so off duty is
-the garage and the clock. `tools/faretrace.mjs` runs five timed scenarios, with a missed quota and a last ride in
-them, and they match. Its driver had been stuck at the first junction since #964 (a lane shorter than its step
+`errand` holds the break's countdown while the garage has the taxi. What a break offers beside
+the garage is [the off-duty events](#the-off-duty-events-port-of-997). A rider aboard at 0:00 is lost, quota in or not. `tools/faretrace.mjs` runs five timed
+scenarios and they match, with the web's special riders off (no port of those here yet). Its driver had been stuck at the first junction since #964 (a lane shorter than its step
 handed the car back one), so the older scenarios say something again too: they showed the app keeping
 fractions of a second on Story's rider clocks, now whole seconds as the web's. What still differs is the
 boarding figure by 0.006, which is the new taxi body's door.
+
+## The end of a shift and the Shop button (port of #1011)
+
+`Game/ShiftDone.swift` is the beats, the count and the rules (`shopOffered`, `jumpToShop`);
+`UI/ShiftDoneView.swift` draws both. The screen's clock is stepped by `Game.frame` on wall time, which slows `tick` by
+its scale and steps nothing while it is black, so it also holds under the pause, and the pause menu is
+drawn in its place. A wreck or the run's end on the way down takes it off. The wave event carries the rider
+lost with the shift as its `fare` (the web's `lost`), and the flow's compact card is off while the screen has the job
+(`RunFlow.ownShiftScreen`).
+
+The button is not a SwiftUI button. It is pressed with a third finger while the stick and a pedal are held, so
+`ControlsInput` takes it with those two, on the lift, and `ShopButton` only draws; `-uipreview selftest` covers
+the three-finger press. The jump is the web's: a cut to black, `Opening.goInside()`, and the room's own
+cut finds the screen already black. It needs what a visit needs (the kit's garage room and the deck), so the Apple TV gets
+the fade and no button. `-shiftdone classic` is the compact card. The rules compile and trace on Linux; the two UI files were
+only parsed there, and are **uncompiled**.
 
 ## The cash pile (port of #999) and the candy cane route (port of #998)
 
@@ -3203,7 +3223,7 @@ The garage is a room of the game's own renderer, with a deck of cards over it in
 
 ## The rest of the shop's parts (port of #995)
 
-The glove, the rider magnet, the ejector seat, the goose, the disco ball and the sombrero, and what all ten
+The glove, the rider magnet, the ejector seat, the goose, the disco ball and the hats, and what all twelve
 parts do to the drive. The garage sells them (`PartsWire` sets `Game.shopStock`), and `-parts glove,goose` (or
 `all`) puts them on without a visit, as `?parts=` does on the web.
 
@@ -3226,8 +3246,9 @@ calls `setTaxiFit` for the four looks above and hands the rest to the rig, the c
   writes those colors past the grade; here they go through it.
 - **An arc is eight nodes.** The web draws a run of one geometry's index; `tools/kit.mjs` cuts each arc into
   `taxi-magnet-zap-0...7` and `taxi-magnet-beam-0...7`, one shown at a time.
-- **There are four sombreros,** because a node cannot change parents: on the roof, the goose, the ball and
-  the ejector seat.
+- **There are four of each hat,** because a node cannot change parents: on the roof, the goose, the ball and
+  the ejector seat. The beanie and the cowboy hat were grafted into the kit (`tools/kitgraft.mjs --worn beanie,cowboy`),
+  so `PartsMesh` puts them on the taxi itself; a full bake has them there already.
 - **The rider in the ejector seat is posed in the world every frame,** where the web hangs them off the seat.
   The crash tape gets them as a node of their own (`SeatedRiderNode`, `GuestTape.swift`). The air behind an
   ejected rider is one node, `eject-stream`, whose every corner is rewritten as a `TaxiPatch`.
@@ -3240,3 +3261,30 @@ app. The goose is silent on both until there are recordings.
 `tools/partstrace.mjs` runs eight scripted drives on both and compares every number the parts draw from; see
 the head of that file for the two commands. 2026-12-25: 18,300 lines each, the same to the sixth decimal but
 for a car the glove has sent rolling, which drifts apart by up to 0.003 units.
+
+## The off-duty events (port of #997)
+
+Each break between Arcade's shifts offers one of four events, as on the web
+([gameplay.md](gameplay.md#survival-waves)): the street race, the bank robbery, the lunch rush, and over the
+holidays Santa's sleigh. `Game/BreakEvents.swift` is the shuffle, `LunchRush.swift` and `SantaRun.swift` the two
+events of their own, and `OffDuty.swift` main.js's wiring of them: who is blocked, the cash, the cards, the "!",
+the arrow and the label on the shift bar. The race and the robbery are the story's own, let through by
+`StoryWire.eventShut`; the bank rider spawns in `FareSystem.update` (`breakBank`) and goes as the next shift
+starts, and an offer nobody took drives off (`Race.withdraw`). The robbery is the one main has, without the heat
+chase of #1000.
+
+`OffDuty.active()` is true while the lunch rush or Santa has the taxi: the break's countdown holds, and the Shop
+button stays away (`Game.shopOffered`).
+
+Launch arguments: `-breakevents classic`, `-lunchrush classic`, `-santaevent classic` as the web's toggles, and
+`-breakevent race|bank|lunch|santa` to make every break offer that one (`-wave 2` to reach a break sooner). Santa
+follows the device's month; `-holiday on` brings him in any other.
+
+**Meshes.** The lunch rush clones the courier's two pins (`Kit.clone`). Santa's are the web's `santa-run` group,
+grafted: `tools/kitgraft.mjs --names santa-run --flags '&holiday=on'`, since the web builds it only over the
+holidays. `tools/kit.mjs` grafts it from its first holiday city, so a full bake keeps it.
+
+**Checked in the cloud, not on a phone.** `tools/offdutytrace.mjs` drives both events, the shuffle and the snow
+called in for Santa on three seeds, taken, left to run out, never taken and cut off by the run's end: 1.5 million
+numbers, worst 2e-15 apart. The whole game was also run there with no
+screen, one break per event. The UI files (`HUDView`, `GameBridge`, `StoryBridge`) are not compiled there.

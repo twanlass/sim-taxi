@@ -78,8 +78,8 @@ await page.evaluate(() => {
   cut.visible = false;
   plain.parent.add(cut);
 });
-// The rest of the shop's parts (Game/PartsMesh.swift), the same way. The sombrero goes on first, by itself:
-// it hangs off whatever is on the roof, and the app wants it on the bare one. Two things differ from the
+// The rest of the shop's parts (Game/PartsMesh.swift), the same way. The hats go on first, by themselves:
+// a hat hangs off whatever is on the roof, and the app wants it on the bare one. Two things differ from the
 // web's: the glove's coil, the seat's and the goose's neck are put back straight, as they are built, since the app
 // bends them itself, and an arc's eight bolts are a node each, where the web draws a run of one geometry.
 await page.evaluate(async () => {
@@ -89,13 +89,13 @@ await page.evaluate(async () => {
   const { gooseNeckGeometry } = await import('/src/geometry/rooftoys.js');
   const { markEmissive } = await import('/src/game/bloom.js');
   const taxi = scene.getObjectByName('taxi');
+  const hats = ['sombrero', 'beanie', 'cowboy'];
   const all = { glove: 1, magnet: 1, eject: 1, goose: 1, disco: 1 };
-  const none = Object.fromEntries(Object.keys({ ...all, sombrero: 1 }).map((k) => [k, 0]));
-  traffic.setTaxiParts({ ...none, sombrero: 1 });
+  const none = Object.fromEntries([...Object.keys(all), ...hats].map((k) => [k, 0]));
+  for (const id of hats) traffic.setTaxiParts({ ...none, [id]: 1 });
   traffic.setTaxiParts({ ...none, ...all });
   traffic.setTaxiParts(none);
-  const hat = taxi.getObjectByName('taxi-part-sombrero');
-  if (hat.parent !== taxi) throw new Error('kit: the sombrero is not on the roof');
+  for (const id of hats) if (taxi.getObjectByName(`taxi-part-${id}`).parent !== taxi) throw new Error(`kit: the ${id} is not on the roof`);
   for (const [name, make] of [['taxi-part-glove-spring', gloveSpringGeometry], ['taxi-part-seat-spring', seatSpringGeometry],
     ['taxi-part-goose-neck', gooseNeckGeometry]]) {
     const bent = taxi.getObjectByName(name).geometry;
@@ -353,6 +353,11 @@ if (!process.argv.includes('--nosnow')) {
         const hatAt = sh.nodes.findIndex((n) => n.name === 'santaHat');
         if (hatAt >= 0) graft(dump, [{ header: sh, blob, root: hatAt }], 'taxi-santa-hat');
         else console.warn(`${v.name}: the taxi wears no santaHat (?santahat=classic?): the app's taxi goes bare`);
+        // Santa's off-duty event (game/santarun.js), built only over the holidays and posed by
+        // Game/SantaRun.swift: shown whole, its own parts hidden until the event is on.
+        const runAt = sh.nodes.findIndex((n) => n.parent === -1 && n.name === 'santa-run');
+        if (runAt >= 0) graft(dump, [{ header: sh, blob, root: runAt }], 'graft-santa-run', { visible: true });
+        else console.warn(`${v.name}: no santa-run (?santaevent=classic?): the app's Santa event has no meshes`);
       } else if (sig !== lightsSig) {
         console.warn(`${v.name}: the holiday lights differ from the first holiday city's: the app draws the first's in both`);
       }

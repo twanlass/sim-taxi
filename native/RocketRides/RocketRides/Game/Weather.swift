@@ -23,6 +23,10 @@ let SNOW_RATE = 0.012
 let SNOW_COVER_MAX = 1.1
 let SNOW_MELT = 2 * SNOW_RATE
 private let START_OUT = 0.7
+/// Santa's snow (`snowIn`): the depth builds this many times faster and the sky comes in over
+/// `RUSH_SKY` seconds, so the edge crosses the island inside the break.
+private let RUSH = 9.0
+private let RUSH_SKY = 5.0
 private let DEPTH_MAX = SNOW_COVER_MAX + (SNOW_RATE / SNOW_SPREAD) * 2 * hypot(HALF_SPAN_X, HALF_SPAN_Z)
 /// The Settings page's hidden Fast weather row: the clock at 4x.
 let WEATHER_FAST = 4.0
@@ -51,6 +55,8 @@ final class WeatherTurn {
         /// How many times a squall spell has begun this run.
         var opened = 0
         var front = XZ(x: 0, z: 0)
+        /// A snow spell called in for Santa (`snowIn`): it builds at `RUSH` times the rate.
+        var rush = false
     }
     private(set) var state = State()
     var front: XZ { state.front }
@@ -89,14 +95,15 @@ final class WeatherTurn {
         // A fresh start only on bare ground: snow coming back builds on what is still lying.
         if next == "snow" && state.depth <= 0 { aim() }
         if next == "squall" && was != "squall" { state.opened += 1 }
+        state.rush = false
     }
 
     private func step(_ dt: Double) {
         state.clock += dt
         if state.clock >= state.until { start(choose(WEATHER_NEXT[state.kind]!)) }
         let snowing = state.kind == "snow"
-        state.depth = snowing ? min(DEPTH_MAX, state.depth + SNOW_RATE * dt) : max(0, state.depth - SNOW_MELT * dt)
-        state.snow = snowing ? min(1, state.snow + dt / SNOW_IN) : max(0, state.snow - dt / SNOW_OUT)
+        state.depth = snowing ? min(DEPTH_MAX, state.depth + (state.rush ? SNOW_RATE * RUSH : SNOW_RATE) * dt) : max(0, state.depth - SNOW_MELT * dt)
+        state.snow = snowing ? min(1, state.snow + dt / (state.rush ? RUSH_SKY : SNOW_IN)) : max(0, state.snow - dt / SNOW_OUT)
         state.closed = state.kind != "squall"
     }
 
@@ -125,6 +132,15 @@ final class WeatherTurn {
         if state.running { return }
         state.running = true
         state.closed = state.kind != "squall"
+    }
+
+    /// Snow now, for Santa: a snow spell of at least `hold` seconds that builds `RUSH` times as fast.
+    /// A spell already snowing keeps its corner and is only lengthened and hurried.
+    func snowIn(_ hold: Double = 60) {
+        if state.kind != "snow" { start("snow") }
+        state.until = max(state.until, state.clock + hold)
+        state.rush = true
+        state.closed = true
     }
 
     /// Clock stopped, bare ground and a fresh first roll, for the next run.

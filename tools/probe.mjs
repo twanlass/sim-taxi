@@ -57,6 +57,7 @@ import { createGarbage, planTrashPiles } from '../src/game/garbage.js';
 import { createRoboTaxis, RACE, DOWN_SECONDS, shiftRobos, SHIFT_ROBOS } from '../src/game/robotaxi.js';
 import { createRideShare, fleetFor, spawnGapFor, SHARE } from '../src/game/rideshare.js';
 import { shiftDoneScale, shiftDoneCount, BEATS, TOTAL_MS } from '../src/game/shiftdone.js';
+import { shiftStartScale, shiftStartCount, shiftStartFlight, shiftStartWords, START_BEATS, START_MS, FLY_AT } from '../src/game/shiftstart.js';
 import { createWaves, quotaFor, kerbSize, gapFor, paceFor, PATIENCE_SWING, GAP_SWING, BREAK_SECONDS, timedQuotaFor, shiftClockFor, patrolsFor } from '../src/game/waves.js';
 import { createBreakEvents, EVENTS } from '../src/game/breakevents.js';
 import { createLunchRush, offDutyCorner, BAGS, BAG_PAY, CLEAR_BONUS, COLD_SECONDS } from '../src/game/lunchrush.js';
@@ -122,7 +123,7 @@ import { createGlove, gloveStretch, gloveCock, partsFromUrl } from '../src/game/
 import { createMagnet, MAGNET_REACH } from '../src/game/magnet.js';
 import { createEjector, EJECT_REACH, blastSize, seatPop } from '../src/game/ejector.js';
 import { createGoose, SQUAWK_REACH } from '../src/game/goose.js';
-import { discoBallGeometry } from '../src/geometry/rooftoys.js';
+import { HATS, discoBallGeometry } from '../src/geometry/rooftoys.js';
 import { createDisco, dancingAt, DANCE_REACH } from '../src/game/disco.js';
 import { createCollisions, TAXI_HP, bumpDamage, hitImpact, impactDamage, penetration, setCrush, setCrushSplash, CRUSH_SPLASH } from '../src/sim/collisions.js';
 import { createTaxiDamage } from '../src/game/taxidamage.js';
@@ -4122,7 +4123,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     last.day === DAYS.length - 1 && last.weeks === 1 && last.bank === 190, JSON.stringify(last));
   // The garage shop (game/upgrades.js): what a part costs, what it does, and who keeps it.
   {
-    const { PARTS, OFFER, DEALT, PACKED, REPAIR_ID, partPrice, rerollPrice, repairPrice, armored, gearFor, drawOffer, drawParts, replaces, createTaxiParts } = await import('../src/game/upgrades.js');
+    const { PARTS, OFFER, DEALT, PACKED, REPAIR_ID, partPrice, rerollPrice, repairPrice, armored, gearFor, drawOffer, drawParts, canOpen, partOf, replaces, createTaxiParts } = await import('../src/game/upgrades.js');
     const { spendBank } = await import('../src/game/days.js');
     const { impactDamage } = await import('../src/sim/collisions.js');
     check('garage: a repair is free on a whole car and dearer the worse it is',
@@ -4149,7 +4150,9 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     // The offer: what is drawn, over a lot of draws, and what a roll of the dice does to it.
     const dice = makeRng(seed + 743);
     const kindOf = (id) => PARTS.find((p) => p.id === id).kind;
-    const left = (kind, parts = {}) => PARTS.filter((p) => p.built && p.kind === kind && !parts[p.id]).length;
+    // The hats share one ticket: however many are left, they are one part's worth, and none beside a dealt one.
+    const tickets = (list) => list.filter((p) => p.spot !== 'hat').length + (list.some((p) => p.spot === 'hat') ? 1 : 0);
+    const left = (kind, parts = {}, not = []) => tickets(PARTS.filter((p) => p.built && p.kind === kind && !parts[p.id] && !not.includes(p.id)));
     const seen = new Set();
     let honest = true;
     for (let k = 0; k < 200; k++) {
@@ -4164,7 +4167,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       // Whatever a roll could replace, it does.
       for (const kind in OFFER) {
         const kept = next.filter((id) => kindOf(id) === kind && first.includes(id)).length;
-        if (kept !== Math.max(0, Math.min(OFFER[kind], left(kind, parts)) * 2 - left(kind, parts))) honest = false;
+        if (kept !== Math.max(0, Math.min(OFFER[kind], left(kind, parts)) - left(kind, parts, first))) honest = false;
       }
     }
     {
@@ -4182,7 +4185,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       let right = true;
       for (let k = 0; k < 200; k++) {
         const parts = Object.fromEntries(PARTS.map((p) => [p.id, dice.chance(k % 2 ? 0.6 : 0) ? 1 : 0]));
-        const free = PARTS.filter((p) => p.built && !parts[p.id]).length;
+        const free = tickets(PARTS.filter((p) => p.built && !parts[p.id]));
         const dealt = drawParts(dice, parts, DEALT);
         const extra = drawParts(dice, parts, PACKED, dealt);
         const all = [...dealt, ...extra];
@@ -4231,7 +4234,27 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     const trunk = onTrunk();
     const last = String(onRoof());
     check('garage: a full taxi is only sold what would replace something',
-      last === 'disco' && trunk === 'eject' && bare.reroll === null && String([...bare.ids].sort()) === 'goose,magnet', String(bare.ids));
+      last === 'disco' && trunk === 'eject' && bare.ids.length === 3 && bare.ids.filter((id) => partOf(id).spot === 'hat').length === 1 && bare.ids.every((id) => replaces(third.parts(), id)), String(bare.ids));
+    {
+      const isHat = (id) => partOf(id).spot === 'hat';
+      const N = 4000; let dealt = 0; let most = 0; const seen = new Set();
+      for (let k = 0; k < N; k++) {
+        const deck = drawParts(dice, {}, DEALT);
+        const all = [...deck, ...drawParts(dice, {}, PACKED, deck)];
+        dealt += deck.filter(isHat).length;
+        most = Math.max(most, all.filter(isHat).length);
+        all.filter(isHat).forEach((id) => seen.add(id));
+      }
+      // A taxi with everything but two of the hats: one in the deck, and then no pack to sell.
+      const rest = createTaxiParts(null);
+      rest.put(Object.fromEntries(PARTS.filter((p) => !['goose', 'magnet', 'beanie', 'cowboy'].includes(p.id)).map((p) => [p.id, 1])));
+      const only = rest.offer('hats', dice);
+      check('garage: the hats share one ticket, every hat comes up, and no deck or pack makes it two',
+        Math.abs(dealt / N - 0.2) < 0.03 && most === 1 && seen.size === 3
+        && only.ids.filter(isHat).length <= 1 && drawParts(dice, rest.parts(), PACKED, ['beanie']).every((id) => !isHat(id))
+        && !canOpen(rest.parts(), ['goose', 'magnet', 'beanie']) && canOpen(rest.parts(), ['goose', 'magnet']),
+        `${(100 * dealt / N).toFixed(1)}% of fun cards`);
+    }
     third.fit(['goose']);
     const swapped = String(onRoof());
     third.put({ goose: 1, disco: 1, magnet: 1 });
@@ -4239,8 +4262,8 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     saved.load(true);
     check('garage: buying for a taken spot takes off what was there, and leaves the rest of the car',
       swapped === 'goose' && String(onRoof()) === 'disco' && onTrunk() === 'magnet' && saved.level('goose') === 1 && saved.level('disco') === 0
-      && third.level('bar') === 1 && third.level('sombrero') === 1
-      && replaces({ goose: 1 }, 'disco') === 'goose' && replaces({ goose: 1 }, 'goose') === null && replaces({ goose: 1 }, 'sombrero') === null && replaces({ magnet: 1 }, 'eject') === 'magnet' && replaces({ goose: 1 }, 'eject') === null
+      && third.level('bar') === 1 && third.level('cowboy') === 1 && third.level('sombrero') === 0 && third.level('beanie') === 0
+      && replaces({ goose: 1 }, 'disco') === 'goose' && replaces({ goose: 1 }, 'goose') === null && replaces({ goose: 1 }, 'sombrero') === null && replaces({ sombrero: 1 }, 'beanie') === 'sombrero' && replaces({ beanie: 1 }, 'cowboy') === 'beanie' && replaces({ magnet: 1 }, 'eject') === 'magnet' && replaces({ goose: 1 }, 'eject') === null
       && third.offer('next', dice).ids.length === 2);
     const url = (parts) => { third.load(false); third.put(partsFromUrl(`?parts=${parts}`)); return `${onRoof()} ${onTrunk()}`; };
     check('?parts= puts one part on the back of the roof and one on the trunk, the last one named', url('all') === 'goose magnet' && url('goose,disco') === 'disco ' && url('magnet,disco,eject,goose') === 'goose eject');
@@ -5649,7 +5672,8 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       // its mount, twenty-one, and the ejector seat, its plate and its spring, twenty-four. The roof's take it to
       // thirty without the mirror ball, whose tiles have no paint to light. And the two back doors that
       // swing open for a rider (`openDoor`, geometry/streettaxi.js): thirty-two.
-      moved.filter(Boolean).length === 32
+      // The roof's had one hat, and there are three: thirty-four.
+      moved.filter(Boolean).length === 34
       && new Set(movedTo).size === 1
       && back.every((h, n) => h === dark[n]),
       `${moved.filter(Boolean).length} parts moved to ${new Set(movedTo).size} value(s), all restored ${back.every((h, n) => h === dark[n])}`);
@@ -14265,7 +14289,7 @@ function rideToPickup() {
     const car = createTaxiMesh();
     const named = (n) => car.group.getObjectByName(n);
     const shown = (n) => { let o = named(n); let on = Boolean(o); for (; o; o = o.parent) on &&= o.visible; return on; };
-    const roof = ['taxi-part-goose', 'taxi-part-disco-ball', 'taxi-part-sombrero'];
+    const roof = ['taxi-part-goose', 'taxi-part-disco-ball', ...Object.keys(HATS).map((id) => `taxi-part-${id}`)];
     const bare = roof.every((n) => !shown(n));
     const signAt = car.sign?.anchor.position.x;
     const sign = car.sign?.anchor;
@@ -14292,13 +14316,36 @@ function rideToPickup() {
     car.setSeat({ up: 0.9 });
     const faceted = [];
     car.group.traverse((m) => {
-      if (!/^taxi-part-(glove|magnet|seat|goose|sombrero)/.test(m.name) || !m.geometry) return;
+      if (!/^taxi-part-(glove|magnet|seat|goose|sombrero|beanie|cowboy)/.test(m.name) || !m.geometry) return;
       const was = m.geometry.attributes.normal;
       const soft = softenNormals(m.geometry.clone(), 40).attributes.normal;
       let off = 0;
       for (let i = 0; i < was.count; i++) if (was.getX(i) * soft.getX(i) + was.getY(i) * soft.getY(i) + was.getZ(i) * soft.getZ(i) < 0.97) off += 1;
       if (off / was.count > 0.1) faceted.push(`${m.name} ${Math.round(off / was.count * 100)}%`);
     });
+    // The new hats are skins wound by hand (`skin` in rooftoys.js), and came out inside out at first. Judged by the
+    // wall of the crown, whose every face has to look away from the middle.
+    const inside = Object.entries(HATS).filter(([id]) => id !== 'sombrero').map(([id, make]) => {
+      const { position: p } = make().attributes;
+      const [a, b, c] = [0, 1, 2].map(() => new THREE.Vector3());
+      let bad = 0; let seen = 0;
+      for (let i = 0; i < p.count; i += 3) {
+        a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1); c.fromBufferAttribute(p, i + 2);
+        const mid = a.clone().add(b).add(c).divideScalar(3);
+        // Over the brim's root and under the dome.
+        if (mid.y < 0.3 || mid.y > 0.6 || Math.hypot(mid.x, mid.z) > 0.64) continue;
+        seen += 1;
+        if (b.sub(a).cross(c.sub(a)).dot(mid.setY(0)) <= 0) bad += 1;
+      }
+      return seen > 50 && bad === 0 ? null : `${id}: ${bad} of ${seen}`;
+    }).filter(Boolean);
+    check('the beanie and the cowboy hat are wound facing out', inside.length === 0, inside.join(', '));
+    const swaps = Object.keys(HATS).map((id) => {
+      car.setParts({ sombrero: 0, beanie: 0, cowboy: 0, [id]: 1 });
+      return Object.keys(HATS).filter((k) => shown(`taxi-part-${k}`)).join() === id;
+    });
+    car.setParts({ beanie: 0, cowboy: 0 });
+    check('one hat shows at a time, the one that is fitted', swaps.every(Boolean));
     car.setParts({ goose: 0, eject: 1, sombrero: 1 });
     const onSeat = named('taxi-part-sombrero').parent === named('taxi-part-seat').parent;
     check('the street parts are smooth, not faceted', faceted.length === 0, faceted.join(', '));
@@ -14379,8 +14426,8 @@ function rideToPickup() {
   // Two more for the chrome bumpers (geometry/bumpers.js), masked without a rim for the reason the
   // damage pieces are: a 0.2 bar inside the shell's hull, too thin to carry one of its own. The
   // damage pieces include the chequer on the shut bonnet and boot, which go when their lid opens.
-  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 56,
-    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 20 garage parts)`);
+  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 58,
+    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 22 garage parts)`);
 
   // Every vehicle drawn as ordinary meshes — a `skin` in sim/traffic.js — wears its own outline
   // (`outlineVehicle`): the instanced pool in game/carghosts.js reads instances, and these have
@@ -14697,13 +14744,13 @@ function rideToPickup() {
       if (n.dot(mid.clone().sub(best)) <= 0) inward += 1;
     }
     check('every face of the Santa hat\'s cone faces outwards', faces > 100 && inward === 0, `${faces} faces, ${inward} wound inside out`);
-    // A sombrero takes the Santa hat's place, and its crown has to hide the sign: left forward, the sign
+    // A shop hat takes the Santa hat's place, and its crown has to hide the sign: left forward, the sign
     // came 0.21 out through the front of it.
-    if (dressed.sign) {
+    if (dressed.sign) for (const id of Object.keys(HATS)) {
       const beside = dressed.sign.anchor.position.x;
-      dressed.setParts({ sombrero: 1 });
+      dressed.setParts({ [id]: 1 });
       dressed.group.updateMatrixWorld(true);
-      const straw = dressed.group.getObjectByName('taxi-part-sombrero');
+      const straw = dressed.group.getObjectByName(`taxi-part-${id}`);
       const side = straw.material.side;
       straw.material.side = THREE.DoubleSide;
       const axis = straw.getWorldPosition(new THREE.Vector3());
@@ -14723,8 +14770,8 @@ function rideToPickup() {
         }
       }
       straw.material.side = side;
-      dressed.setParts({ sombrero: 0 });
-      check('the roof sign stays inside a sombrero worn at the holidays, and goes back beside the Santa hat',
+      dressed.setParts({ [id]: 0 });
+      check(`the roof sign stays inside a ${id} worn at the holidays, and goes back beside the Santa hat`,
         tested > 10 && out < 1e-3 && dressed.sign.anchor.position.x === beside, `${out.toFixed(2)} out over ${tested} points`);
     }
     // The band clears the roof sign's trim along the car (both in car-local units, before TAXI_SCALE).
@@ -25024,22 +25071,84 @@ let chopperOrder; // likewise
   w.delivered({ elapsed: 10 });
   w.state.shiftLeft = 0.01;
   w.tick(1, 50);
-  const outcome = w.buzzer({ aboard: false, elapsed: 50 });
+  const outcome = w.buzzer({ elapsed: 50 });
   w.delivered({ elapsed: 55, count: 2 });
   const carried = w.state.cleared;
   const before = w.breakLeft(55);
   for (let t = 55; t < 115; t += 1) w.holdBreak(1, t + 1);
   const after = w.breakLeft(115);
   w.holdBreak(1, 200);
-  check('timed shifts: an errand stops the break\'s countdown, and a rider carried over it counts to the next shift',
+  check('timed shifts: an errand stops the break\'s countdown, and a drop-off during it counts to the next shift',
     outcome === 'cleared' && carried === 2 && Math.abs(before - after) < 1e-9 && w.breakLeft(200) === 0,
     `break ${before.toFixed(1)}s left before a 60s errand, ${after.toFixed(1)}s after, ${carried} counted`);
+
+  // Through the real fare system: whoever is aboard at 0:00 is gone, unpaid and uncounted, whether the
+  // quota was in or their drop-off would have made it.
+  const ended = (short) => {
+    const rScene = new THREE.Scene();
+    const rTraffic = createTraffic(makeRng(seed + 44), rScene, 24);
+    const rw = createWaves({ timed: true });
+    const rFares = createFareSystem(makeRng(seed + 55), rScene, { race: () => true, waves: () => rw });
+    rTraffic.warmup(5);
+    const send = (fare) => {
+      const r = findRoute(planOrigin(rTraffic.taxi), fare.target);
+      if (r) { rTraffic.taxi.route = r; rTraffic.taxi.routeConsumed = false; rFares.markDirected(fare); }
+    };
+    let aboard = null;
+    let end = null;
+    let last = null;
+    for (let f = 0; f < 60 * 240 && !end; f++) {
+      rTraffic.update(1 / 60);
+      for (const { type, fare } of rFares.update(1 / 60, rTraffic.taxi)) {
+        if (type === 'spawned' && !rFares.carrying()) send(fare);
+        if (type === 'pickup') {
+          aboard = fare;
+          rw.state.cleared = rw.quota() - (short ? 1 : 0);
+          rw.state.shiftLeft = 0.5;
+        }
+        if (type === 'wave' || type === 'shift-over') { end = type; last = fare; }
+      }
+    }
+    return { end, aboard, lost: last?.lost ?? null, empty: !rFares.carrying(), money: rFares.state.money, s: rw.state, over: rFares.state.gameOver };
+  };
+  const over = ended(false);
+  const short = ended(true);
+  check('timed shifts: a rider aboard at the buzzer is lost, unpaid and uncounted, with the quota in',
+    over.end === 'wave' && over.aboard && over.lost === over.aboard && over.empty && over.money === 0 && !over.over
+      && over.s.wave === 2 && over.s.cleared === 0 && over.s.last === 1,
+    `${over.end}, $${over.money}, shift ${over.s.wave}`);
+  check('timed shifts: and one who would have made the quota does not save the shift',
+    short.end === 'shift-over' && short.aboard && short.empty && short.money === 0 && short.over && short.s.wave === 1,
+    `${short.end}, $${short.money}, shift ${short.s.wave}`);
 
   const black = BEATS.down + BEATS.title + BEATS.count;
   check('timed shifts: a cleared shift stops on black with its count finished, and the street comes back',
     w.state.last === 1 && shiftDoneScale(0) === 1 && shiftDoneScale(BEATS.down) === 0 && shiftDoneScale(black + BEATS.read) === 0
     && shiftDoneCount(BEATS.down) === 0 && shiftDoneCount(black) === 1 && shiftDoneScale(TOTAL_MS) === 1 && TOTAL_MS < 3500,
     `${w.state.last} fare, ${TOTAL_MS} ms`);
+
+  // A run after the player's first: the clock is on from the start and the first rider counts.
+  const quick = createWaves({ timed: true });
+  const waiting = quick.begun();
+  quick.begin();
+  const opened = quick.begun() && quick.state.shiftLeft === shiftClockFor(1);
+  quick.state.shiftLeft -= 5;
+  quick.begin();
+  quick.delivered({ elapsed: 5 });
+  check('timed shifts: shift 1 starts with the run, once, and its first rider counts',
+    !waiting && opened && quick.state.shiftLeft === shiftClockFor(1) - 5 && quick.state.cleared === 1
+    && quick.buzzer({ elapsed: 45 }) === 'cleared',
+    `${quick.state.last} counted`);
+
+  const counted = FLY_AT - START_BEATS.read;
+  w.state.shiftLeft -= 3;
+  w.rewind();
+  check('timed shifts: the start screen holds the city until every fare is counted, and its bar lands in the HUD\'s slot',
+    shiftStartScale(0) === 1 && shiftStartScale(START_BEATS.down) === 0 && shiftStartScale(FLY_AT) === 0 && shiftStartScale(START_MS) === 1
+    && ns.every((n) => shiftStartCount(START_BEATS.down, timedQuotaFor(n)) === 0 && shiftStartCount(counted, timedQuotaFor(n)) === timedQuotaFor(n))
+    && shiftStartWords(FLY_AT) === 1 && shiftStartWords(FLY_AT + START_BEATS.fly / 2) === 0 && shiftStartFlight(FLY_AT) === 0 && shiftStartFlight(START_MS) === 1 && START_MS < 3000
+    && w.state.shiftLeft === shiftClockFor(w.state.wave),
+    `${START_MS} ms, clock back to ${w.state.shiftLeft}s`);
 
   let shift = 2;
   let on = true;

@@ -49,7 +49,7 @@ const REST = -0.42;       // how the taxi stands when nothing is being shown
 const LOW = 0.3;          // the lift down, and up
 const HIGH = 1.5;
 /** Which way to turn the car to see each part. */
-const ANGLE = { bar: -0.55, engine: -0.45, tyres: 0.12, glove: -0.8, magnet: 2.5, eject: 2.5, goose: -0.4, disco: 2.5, sombrero: -0.4 };
+const ANGLE = { bar: -0.55, engine: -0.45, tyres: 0.12, glove: -0.8, magnet: 2.5, eject: 2.5, goose: -0.4, disco: 2.5, sombrero: -0.4, beanie: -0.4, cowboy: -0.6 };
 /** Seconds each part takes to go on. */
 const TRY = { bar: 0.95, engine: 1.7, tyres: 1.15, cham: 1.5, repair: STORM_TIME };
 const DROP = 0.95;

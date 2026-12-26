@@ -6,9 +6,12 @@ import simd
 // and the ram bar, the hot rod and the wheels are numbers on the drive (Upgrades.swift `gearFor`).
 // Pure of the renderer, so tools/partstrace runs it against the web's.
 
-/// `disco` shares the goose's spot on the roof and `eject` the magnet's on the trunk, so `all` is the goose and the magnet.
-private let NOT_IN_ALL: Set<String> = ["eject", "disco"]
-let PART_IDS = ["bar", "engine", "tyres", "cham", "glove", "magnet", "eject", "goose", "disco", "sombrero"]
+/// `disco` shares the goose's spot on the roof and `eject` the magnet's on the trunk, and there is
+/// one hat at a time, so `all` is the goose, the magnet and the sombrero.
+private let NOT_IN_ALL: Set<String> = ["eject", "disco", "beanie", "cowboy"]
+let PART_IDS = ["bar", "engine", "tyres", "cham", "glove", "magnet", "eject", "goose", "disco", "sombrero", "beanie", "cowboy"]
+/// geometry/rooftoys.js `HATS`.
+let HAT_IDS = ["sombrero", "beanie", "cowboy"]
 /// `?parts=glove,magnet` (or `all`), here `-parts`: parts on the taxi without going to the shop, in the
 /// order they were named. Unknown names are dropped; nil when it is absent.
 func partsNamed(_ raw: String?) -> [String]? {

@@ -13,16 +13,16 @@ import { createTumble } from './tumble.js';
  *
  * The ids are the shop's (agreed with the garage thread, 2026-12-24): `bar` ram bar, `engine` hot rod,
  * `tyres` chrome wheels, `cham` chameleon paint, and the new `glove`, `magnet`, `eject`, `goose`,
- * `disco`, `sombrero`. The ram bar, hot rod and wheels are numbers on the drive and live in `gearFor`
+ * `disco` and the hats (`sombrero`, `beanie`, `cowboy`). The ram bar, hot rod and wheels are numbers on the drive and live in `gearFor`
  * (game/upgrades.js); the rest are behaviours, and live here.
  *
  * Pure of the DOM and the renderer, over the sim's own car objects, so tools/probe.mjs can run them.
  */
 
-// `disco` shares the goose's spot on the roof and `eject` the magnet's on the trunk (`spot`, game/upgrades.js),
-// so `all` is the goose and the magnet.
-const NOT_IN_ALL = ['eject', 'disco'];
-export const PART_IDS = Object.freeze(['bar', 'engine', 'tyres', 'cham', 'glove', 'magnet', 'eject', 'goose', 'disco', 'sombrero']);
+// `disco` shares the goose's spot on the roof, `eject` the magnet's on the trunk, and there is one hat at a time
+// (`spot`, game/upgrades.js), so `all` is the goose, the magnet and the sombrero.
+const NOT_IN_ALL = ['eject', 'disco', 'beanie', 'cowboy'];
+export const PART_IDS = Object.freeze(['bar', 'engine', 'tyres', 'cham', 'glove', 'magnet', 'eject', 'goose', 'disco', 'sombrero', 'beanie', 'cowboy']);
 
 /**
  * `?parts=glove,magnet` (or `all`) puts parts on the taxi without going to the shop, for testing.
