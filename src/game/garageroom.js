@@ -7,7 +7,7 @@ import { TAXI_SIDE_PIPES } from '../geometry/taxi.js';
 import { BODY_EULER_ORDER } from '../util/geo.js';
 import { billRows } from './garagebill.js';
 import { createGarageCards } from './garagecards.js';
-import { REPAIR_ID, replaces } from './upgrades.js';
+import { REPAIR_ID, replaces, withPart } from './upgrades.js';
 
 /**
  * A visit to the garage: the taxi up on the lift inside, the invoice beside it, and what each part does
@@ -49,6 +49,8 @@ const TRY = { bar: 0.95, engine: 1.7, tyres: 1.15, cham: 1.5, repair: 3 };
 const DROP = 0.95;
 const FALL = 0.32;        // of that, the part in the air
 const PAID_FOR = 1.2;     // how long the stamp stays down
+/** Parts paid for together land one after another: the first this long after, and then this far apart. */
+const LANDS = { first: 0.2, each: 0.23 };
 const IDLE_AFTER = 2.6;   // seconds alone before the lift starts to turn by itself
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -113,7 +115,8 @@ export function createGarageVisit({
 
   let visit = null;      // `{ own, offer, health, cash, flat, no, sold }`
   let hooks = null;
-  let on = null;         // the id that is ticked
+  let on = [];           // what is being tried on, in the order it went on: never more than one from the invoice
+  let lands = [];        // when each part that was paid for lands on the car, in `clock`'s seconds
   let act = null;        // `{ id, t, from }`: the part going on right now
   let paid = 0;          // seconds the stamp has left
   let cost = 0;          // what it was stamped for
@@ -150,11 +153,7 @@ export function createGarageVisit({
   const bump = (v) => { lift.v += v; body.susV += v * 0.5; };
 
   // --- putting a part on
-  const wearing = () => {
-    if (!on || on === REPAIR_ID) return visit.own;
-    const old = replaces(visit.own, on);
-    return { ...visit.own, ...(old ? { [old]: 0 } : null), [on]: 1 };
-  };
+  const wearing = () => on.filter((id) => id !== REPAIR_ID).reduce(withPart, visit.own);
   const wheels = () => {
     const found = [];
     group.traverse((o) => { if (o.name.startsWith('taxi-part-wheel-')) found.push(o); });
@@ -307,22 +306,24 @@ export function createGarageVisit({
     pay?.();
   }
   function untick() {
-    if (!on) return;
-    const id = on;
-    on = null;
-    if (id === REPAIR_ID && bill.quietRepair) return;
-    if (id === REPAIR_ID) damage.preview(false);
-    else setParts(visit.own);
+    if (!on.length) return;
+    const fixed = on.includes(REPAIR_ID);
+    on = [];
+    if (fixed) damage.preview(false);
+    setParts(visit.own);
+    offPuff();
+  }
+  function offPuff() {
     bump(-1.6);
     for (let k = 0; k < 5; k++) puff((rand() - 0.5) * 3, 0.9 + rand() * 0.6, (rand() - 0.5) * 1.8, 0.38, grey, 0.6);
   }
 
   // --- the invoice
-  const priceOf = (id) => billRows({ ...visit, on: null }).find((r) => r.id === id)?.price ?? null;
-  const total = () => (on ? priceOf(on) ?? 0 : 0);
+  const priceOf = (id) => billRows(visit).find((r) => r.id === id)?.price ?? null;
+  const total = () => on.reduce((sum, id) => sum + (priceOf(id) ?? 0), 0);
   function draw() {
     bill.draw({
-      rows: billRows({ ...visit, on }), no: visit.no, cash: visit.cash, roll: visit.offer.reroll,
+      rows: billRows({ ...visit, on: on[0] }), no: visit.no, cash: visit.cash, roll: visit.offer.reroll,
       total: paid > 0 ? cost : total(), paid: paid > 0,
     });
   }
@@ -331,53 +332,79 @@ export function createGarageVisit({
     if (!visit || leaving || paid > 0 || (id !== null && priceOf(id) === null)) return;
     finish();
     // One thing at a time: whatever else was being tried on comes off for it.
-    const again = on === id;
+    const again = on.includes(id);
     untick();
     idle = 0;
-    if (id === REPAIR_ID && bill.quietRepair) on = again ? null : id;
-    else if (!again && id !== null) {
-      on = id;
+    if (!again && id !== null) {
+      on = [id];
       begin(id);
       if (calm()) { act.t = 0; finish(); }
     }
     draw();
   }
+  /** Try on exactly these, whatever was on before: the deck's way, where any number go on at once. */
+  function wear(ids) {
+    if (!visit || leaving) return;
+    const want = ids.filter((id) => priceOf(id) !== null);
+    const added = want.filter((id) => !on.includes(id));
+    const off = on.some((id) => !want.includes(id));
+    if (!added.length && !off) return;
+    finish();
+    const fixed = on.includes(REPAIR_ID);
+    on = want;
+    idle = 0;
+    if (fixed !== on.includes(REPAIR_ID)) damage.preview(!fixed);
+    setParts(wearing());
+    if (!added.length) { offPuff(); return; }
+    const id = added.at(-1);
+    if (id === REPAIR_ID) { bump(1.6); spark(0, 1.9, 0, 24, 2); return; }
+    begin(id);
+    if (calm()) finish();
+  }
   function pay() {
-    if (!visit || leaving || paid > 0 || !on) return;
+    if (!visit || leaving || paid > 0 || !on.length) return;
     const sum = total();
     if (sum > visit.cash) { bill.shakeTotal(); return; }
     finish();
-    const id = on;
-    if (id === REPAIR_ID && bill.quietRepair && !calm()) {
-      // Paid for first, and mended inside the cloud.
-      owed = () => hooks.onPay([id]);
-      begin(id);
-    } else hooks.onPay([id]);
-    if (id === REPAIR_ID) visit.health = 1;
+    const ids = on;
+    const parts = ids.filter((id) => id !== REPAIR_ID);
+    const fight = parts.length < ids.length && bill.quietRepair && !calm();
+    if (!fight) hooks.onPay(ids);
     else {
+      // Paid for first, and mended inside the cloud.
+      if (parts.length) hooks.onPay(parts);
+      owed = () => hooks.onPay([REPAIR_ID]);
+      begin(REPAIR_ID);
+    }
+    if (parts.length < ids.length) visit.health = 1;
+    for (const id of parts) {
       const old = replaces(visit.own, id);
       if (old) visit.sold = visit.sold.filter((s) => s !== old);
-      visit.own = { ...visit.own, ...(old ? { [old]: 0 } : null), [id]: 1 };
+      visit.own = withPart(visit.own, id);
     }
-    visit.sold = [...visit.sold, id];
-    on = null;
+    visit.sold = [...visit.sold, ...ids];
+    on = [];
+    // The deck throws its cards at the car, and the invoice is stamped once.
+    lands = bill.quietRepair ? ids.map((_, i) => clock + LANDS.first + i * LANDS.each) : [];
     cost = sum;
     paid = PAID_FOR;
     const had = visit.cash;
     visit.cash -= sum;
     draw();
     bill.spend(had, visit.cash);
-    bump(-2.2);
-    spark(0, 1.9, 0, 40, 4);
+    if (!lands.length) { bump(-2.2); spark(0, 1.9, 0, 40, 4); }
   }
-  /** Pay for another four parts, with nothing ticked. The native app answers `onReroll` with a promise. */
+  /**
+   * Pay for more parts: another four on the invoice, with nothing ticked, or the two in the deck's pack, with
+   * what is being tried on left where it is. The native app answers `onReroll` with a promise.
+   */
   async function reroll() {
     if (!visit || leaving || paid > 0 || rolling || visit.offer.reroll === null) return;
     const price = visit.offer.reroll;
     if (price > visit.cash) { bill.shakeDice(); return; }
     rolling = true;
     finish();
-    untick();
+    if (!bill.quietRepair) untick();
     const mine = visit;
     const next = await hooks.onReroll(price);
     rolling = false;
@@ -400,7 +427,7 @@ export function createGarageVisit({
     cut(close);
   }
   const bill = createMenu({
-    onPick: pick, onRoll: reroll, onPay: pay, onExit: leave,
+    onPick: pick, onWear: wear, onRoll: reroll, onPay: pay, onExit: leave,
     onDrag(px, held) {
       dragging = held;
       idle = 0;
@@ -461,6 +488,7 @@ export function createGarageVisit({
     for (const m of [room.neon, room.neonWash]) m.material.color.setScalar(power);
 
     perform(dt);
+    for (const when of lands) if (beat(when)) { bump(-1.8); spark(0, 1.9, 0, 30, 4); }
 
     const hv = lift.v;
     lift.v += ((lift.to - lift.h) * 80 - lift.v * 5.2) * dt;
@@ -500,7 +528,7 @@ export function createGarageVisit({
     pose();
 
     // Hurt enough to smoke, unless something is being tried on: the plume stands right where the motor goes.
-    const bare = on === null || (on === REPAIR_ID && bill.quietRepair);
+    const bare = !on.length;
     smokeIn -= dt;
     if (visit.health < 0.75 && bare && smokeIn <= 0) {
       smokeIn = 0.16;
@@ -547,9 +575,10 @@ export function createGarageVisit({
   }
   function close() {
     const { onLeave } = hooks;
-    if (on === REPAIR_ID && !bill.quietRepair) damage.preview(false);
-    else if (on) setParts(visit.own);
-    on = null;
+    if (on.includes(REPAIR_ID)) damage.preview(false);
+    if (on.length) setParts(visit.own);
+    on = [];
+    lands = [];
     bill.open(false);
     room.group.visible = false;
     flame.update(10, { x: 0, z: 0, yaw: 0, crashed: true, sidePipes: null }, false);
@@ -581,7 +610,7 @@ export function createGarageVisit({
       if (visit) return;
       hooks = on_;
       visit = { cash, own: { ...parts }, offer, health, no, flat, sold: [] };
-      on = null; act = null; paid = 0; clock = 0; leaving = false; rolling = false; idle = 0; revs = 0; dragging = false;
+      on = []; lands = []; act = null; paid = 0; clock = 0; leaving = false; rolling = false; idle = 0; revs = 0; dragging = false;
       Object.assign(lift, { h: LOW, v: 0, to: LOW, spin: REST, spinV: 0, aim: null });
       Object.assign(body, { sus: 0, susV: 0, pitch: 0, pitchV: 0, air: 0, airV: 0 });
       enter();
@@ -601,7 +630,7 @@ export function createGarageVisit({
     },
     /** For the tools: `seconds` of the room in 60ths, without waiting for them. */
     advance(seconds) { for (let i = 0; i < seconds * 60 && visit; i++) step(1 / 60); },
-    pick, pay, reroll, leave,
+    pick, wear, pay, reroll, leave,
     /** Draw it once unseen, so the visit does not wait for a program: `draw(camera)` is a frame of the game. */
     warm(draw3d) {
       if (visit) return;
@@ -618,6 +647,6 @@ export function createGarageVisit({
         setGhostOutlines(group, was.outlined);
       }
     },
-    state: () => ({ on, act: act && { ...act }, lift: { ...lift }, body: { ...body }, visit, paid, clock }),
+    state: () => ({ on: [...on], act: act && { ...act }, lift: { ...lift }, body: { ...body }, visit, paid, clock }),
   };
 }
