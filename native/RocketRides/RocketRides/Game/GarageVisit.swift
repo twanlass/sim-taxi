@@ -10,7 +10,7 @@ struct ShopOffer {
     var reroll: Double?
 }
 
-/// The counter's side of a visit (`createTaxiParts`). With none, or on the Apple TV, where there is no menu
+/// The counter's side of a visit (`createTaxiParts`). With none, or with no menu
 /// to work the room by, a visit is the flat repair behind the door.
 struct ShopStock {
     static let REPAIR = "repair"       // upgrades.js REPAIR_ID

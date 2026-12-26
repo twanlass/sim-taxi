@@ -403,11 +403,9 @@ struct SpeechBubbleView: View {
 
     @ViewBuilder private func answer(_ i: Int, _ reply: String) -> some View {
         #if os(tvOS)
-        // The first has a button (`padTalk`); the other is driving off (`askByDrivingUp`).
-        let line = i == 0 ? reply : "\(reply) (drive off)"
         HStack(spacing: 8) {
-            if i == 0 { PadBadge(face: .top, size: 34) }
-            SpeechCard(title: "", parsed: Speech.parseLine(line), shown: line.count)
+            PadBadge(face: i == 0 ? .confirm : .back, size: 34)
+            SpeechCard(title: "", parsed: Speech.parseLine(reply), shown: reply.count)
         }
         #else
         Button { actions.speechReply(channel, i) } label: {

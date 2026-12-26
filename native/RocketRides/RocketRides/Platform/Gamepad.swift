@@ -20,12 +20,12 @@ import UIKit
 // | □, L2 | Brake | — |
 // | L1, R1 | Slide: the brake, which with the stick over is the handbrake drift | — |
 // | ○, Options | Pause | Back; resume from pause |
-// | △ (a Joy-Con's top button) | The Shop button off duty, "Yep" to the racer | — |
+// | △ (a Joy-Con's top button) | The Shop button off duty | — |
 //
 // **In the garage** (`GarageDeck.padMove`, `padPick`, `padBack`) it is a screen: the stick browses the
 // cards and goes down to Buy and up to Exit, ✕ puts on and buys, ○ or Options takes the last part off
 // and then leaves. ✕ in a run is also the tap that goes anywhere (`padTap`): past the crash replay, the
-// robber's line, the opening and the next shift's screen.
+// robber's line, the opening and the next shift's screen. The racer's question is a screen too: ✕ yes, ○ no.
 //
 // **A Joy-Con drives as Mario Kart's does** (Tyler, 2026-12-22). Held sideways: the right face button
 // is gas, the bottom one brakes, SL and SR slide, − or + pauses, and the other two face buttons do
@@ -69,6 +69,7 @@ final class Gamepad {
     private var nav: Press?
     private var navAt: CFTimeInterval = 0
     private var inGarage = false, settled = false
+    private var askedAt: CFTimeInterval = 0
     /// When a pad's face button was last down, for `PadRoot`.
     private(set) var faceDownAt: CFTimeInterval = 0
     private var backDownAt: CFTimeInterval = 0
@@ -274,6 +275,20 @@ final class Gamepad {
         }
         inGarage = false
 
+        // The racer's question stops the world: ✕ yes, ○ no. Not in its first moment, when a thumb is
+        // still on the pedals the taxi pulled up with.
+        if screen == .playing, actions.padAsking() {
+            let now = CACurrentMediaTime()
+            if askedAt == 0 { askedAt = now }
+            if now - askedAt > 0.6, edge(\.cross) || edge(\.circle) {
+                print("[pad] \(b.cross ? "yes" : "no") to the racer")
+                actions.padAnswer(b.cross)
+            }
+            if edge(\.options) { release(actions); actions.pause() }
+            return
+        }
+        askedAt = 0
+
         if screen == .playing {
             // The stick: gamepad.js `deadZone`, then the touch knob's units, y flipped to screen-down.
             let m = (b.sx * b.sx + b.sy * b.sy).squareRoot()
@@ -294,7 +309,7 @@ final class Gamepad {
                 if let want { _ = actions.pedalHold(want) }
             }
             if edge(\.options) || (small == nil && !nintendo && edge(\.circle)) { release(actions); print("[pad] pause"); actions.pause(); return }
-            if edge(\.top) { print("[pad] top"); if ui.model.shopUp { actions.shop() } else { actions.padTalk() } }
+            if edge(\.top) { print("[pad] top"); if ui.model.shopUp { actions.shop() } }
             if edge(\.cross) { actions.padTap() }
         } else {
             release(actions)

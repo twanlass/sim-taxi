@@ -82,13 +82,11 @@ final class GameDriveActions: GameUIActions {
     func padTap() {
         guard let game, !game.skipReplay() else { return }
         if game.story?.robberLineOpen == true { game.story?.closeRobberLine(); return }
+        if game.story?.race?.ready() == true { return }
         if !game.skipOpening() { game.shiftStart.skip() }
     }
-    /// "Yep" to the racer, and "Ready" at the line.
-    func padTalk() {
-        guard let story = game?.story else { return }
-        if story.raceAsking() { story.raceReply(0) } else { _ = story.race?.ready() }
-    }
+    func padAsking() -> Bool { game?.story?.raceAsking() ?? false }
+    func padAnswer(_ yes: Bool) { if padAsking() { game?.story?.raceReply(yes ? 0 : 1) } }
 
     func quitToTitle() {
         guard let game, let flow = game.flow else { return }
@@ -404,7 +402,12 @@ extension GameUI {
         model.put(\.nearMissFeet, game.nearMiss.flatMap { $0.leaving ? nil : $0.feet })
         if model.shiftStartLive.card != game.shiftStart.card { model.shiftStartLive.card = game.shiftStart.card }
         model.put(\.shiftBarAway, !game.paused && (game.shiftStart.card?.ms ?? 0) >= ShiftStartBeats.blackAt)
+        #if os(tvOS)
+        // The question stands where the button does, and stops the step that would take it away.
+        model.put(\.shopUp, game.shopUp && model.screen == .playing && !(game.story?.raceAsking() ?? false))
+        #else
         model.put(\.shopUp, game.shopUp && model.screen == .playing)
+        #endif
         model.put(\.strikesShown, !h.strikesHidden)
         model.put(\.strikes, h.strikes)
         // The crash replay hides the HUD (`body.replaying`); the iris closes over the frame.

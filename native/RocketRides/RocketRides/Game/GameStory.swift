@@ -146,9 +146,8 @@ final class StoryWire {
                                "Drive! DRIVE! Step on it!", "Don't just sit there — floor it!"]
     static let ROBBER_TIP_Y = 2.8
     #if os(tvOS)
-    /// How near the racer the taxi pulls up to be asked, and how far off is a "Nope" (`askByDrivingUp`).
+    /// How near the racer the taxi pulls up to be asked (`askByDrivingUp`).
     static let PAD_ASK = 11.0
-    static let PAD_LEAVE = 20.0
     #endif
 
     // main.js's loose state.
@@ -901,14 +900,10 @@ final class StoryWire {
     }
 
     #if os(tvOS)
-    /// With no finger to tap the racer: pulling up beside them asks, a button says "Yep"
-    /// (`GameUIActions.padTalk`) and driving off says "Nope".
+    /// With no finger to tap the racer, pulling up beside them asks (`GameUIActions.padAnswer` replies).
     private func askByDrivingUp(_ race: Race) {
-        guard race.offering(), let at = race.rivalAt() else { return }
-        let far = jsHypot(at.x - taxi.x, at.z - taxi.z)
-        if race.state.asked {
-            if far > StoryWire.PAD_LEAVE { print("[pad] driven off from the racer"); race.decline() }
-        } else if far < StoryWire.PAD_ASK && fares.carrying() == nil && !fares.state.gameOver {
+        guard race.offering(), !race.state.asked, let at = race.rivalAt() else { return }
+        if jsHypot(at.x - taxi.x, at.z - taxi.z) < StoryWire.PAD_ASK && fares.carrying() == nil && !fares.state.gameOver {
             print("[pad] pulled up by the racer"); race.ask()
         }
     }
