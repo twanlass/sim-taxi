@@ -415,6 +415,22 @@ struct FreeTuning {
 }
 let FREE_TUNING = FreeTuning()
 
+/// What a set of shop parts does to the drive (`gearFor`, Game/Upgrades.swift): multipliers on the stock
+/// car's own numbers, `slide` whether the wheels charge a held drift, `slip` how much faster a cop's
+/// lose-the-taxi clocks run. Kept apart from `tune`.
+struct Gear: Equatable { var armor = 0.0, top = 1.0, pull = 1.0; var slide = false; var slip = 1.0 }
+
+/// The chrome wheels' power slide (shop part `tyres`): a handbrake held on past `driftHoldMin` keeps
+/// charging the drift's kick, in three steps shown by the sparks off the rear wheels (SlideSparks.swift),
+/// and the gas pays the step it had reached. `at` is seconds of charge; `margin` and `carry` multiply
+/// the kick's speed over the Loco top and how long it holds. Only a car whose course is still coming
+/// round to the stick charges (`ICE_CORNERING`), or a brake held down a straight would be a full charge.
+enum DRIFT_CHARGE {
+    static let at = [0.25, 0.5, 0.8]
+    static let margin = [1, 1.15, 1.3, 1.5]
+    static let carry = [1, 1.4, 1.9, 2.5]
+}
+
 /// The slowest speed a full-rate turn asks more of the tyres than they have (the tools').
 func slideOnset(_ tune: FreeTuning, _ top: Double) -> Double {
     var v = 0.5
@@ -543,6 +559,11 @@ final class FreeDrive {
     private var swept = 0.0
     private var kickV = 0.0
     private var kickLeft = 0.0
+    // The power slide: seconds charged this drift, on the chrome wheels (`DRIFT_CHARGE`).
+    private var charge = 0.0
+    private func chargeLevel() -> Int { DRIFT_CHARGE.at.filter { charge >= $0 }.count }
+    /// The parts fitted at the garage (main.js `gear: () => garageParts.gear()`).
+    var gear: () -> Gear = { Gear() }
     private var kickSpentAt: Double? = nil
     private var wallSlideAt: Double? = nil
     private var archLaunched = false
@@ -1233,7 +1254,8 @@ final class FreeDrive {
         taxi.routeOnward = nil
         taxi.parked = false
         var v = taxi.v
-        let top = tune.loco ?? locoSpeed()
+        let fitted = gear()
+        let top = (tune.loco ?? locoSpeed()) * fitted.top
         if kickLeft > 0 {
             kickLeft -= dt
             if taxi.braking || taxi.stun > 0 || kickLeft <= 0 {
@@ -1259,13 +1281,13 @@ final class FreeDrive {
         let held = !reversing && ((taxi.braking && !handbrake) || taxi.stalled || taxi.stun > 0)
         // `gasPedal` is on: no cruise. (Off, hands off holds `cruise` and Loco is a boost on top.)
         let loco = !held && locoHeld()
-        let want = reversing ? -tune.reverseSpeed : held ? 0 : handbrake ? v : loco ? top : gasHeld() ? min(tune.gasTop, top) : creepWant()
+        let want = reversing ? -tune.reverseSpeed : held ? 0 : handbrake ? v : loco ? top : gasHeld() ? min(tune.gasTop * fitted.top, top) : creepWant()
         if reversing {
             v = v > want ? max(want, v - tune.reverseAccel * dt) : min(want, v + tune.brake * dt)
         } else if v < 0 {
             v = min(max(want, 0), v + (want > 0 || taxi.braking ? tune.brake : max(tune.roll, 1)) * dt)
         } else if v < want {
-            v = min(want, v + (loco ? tune.locoAccel : tune.gasAccel) * dt)
+            v = min(want, v + (loco ? tune.locoAccel : tune.gasAccel) * fitted.pull * dt)
         } else {
             v = max(want, v - (held ? tune.brake : tune.roll) * dt)
         }
@@ -1283,8 +1305,11 @@ final class FreeDrive {
         if taxi.hopFrom != nil {
             v = max(taxi.v, archV)
             drifting = false
+            charge = 0
             giveBack = 0
             tapDebt = 0
+            taxi.slideLevel = 0
+            taxi.slideCharging = false
             uturnLeft = 0
             detentAt = nil
             spin = 0
@@ -1356,8 +1381,11 @@ final class FreeDrive {
         // `DRIFT_CHAIN.carry` seconds, through the game's own `taxi.drifts` counter.
         func kickTier() {
             chainTier = min(chainTier + 1, DRIFT_CHAIN.exit.count)
-            kickV = top * (1 + (DRIFT_CHAIN.exit[chainTier - 1] - 1) * tune.kickPower)
-            kickLeft = DRIFT_CHAIN.carry[chainTier - 1] * tune.kickTime
+            let level = chargeLevel()
+            charge = 0
+            kickV = top * (1 + (DRIFT_CHAIN.exit[chainTier - 1] - 1) * tune.kickPower * DRIFT_CHARGE.margin[level])
+            kickLeft = DRIFT_CHAIN.carry[chainTier - 1] * tune.kickTime * DRIFT_CHARGE.carry[level]
+            taxi.kickCharge = level
             v = max(v, kickV)
             taxi.driftTier = chainTier
             taxi.drifts = taxi.drifts + 1
@@ -1441,6 +1469,10 @@ final class FreeDrive {
             if to > sp && sp > 1e-3 { v *= to / sp; slip *= to / sp }
             if to >= giveBack { giveBack = 0 }
         }
+        if !drifting { charge = 0 }
+        else if fitted.slide && taxi.braking && uturnLeft <= 0 && clock - brakeDownAt >= tune.driftHoldMin && asking { charge += dt }
+        taxi.slideLevel = chargeLevel()
+        taxi.slideCharging = charge > 0
         if kickLeft > 0 && !held { v = max(v, kickV) }
         laneEase = min(1, laneEase + dt / PILOT_EASE)
 

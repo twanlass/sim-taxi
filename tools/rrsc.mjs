@@ -225,7 +225,9 @@ async function dumpInPage({ only, except, keysOnly, wantStill, look, tree }) {
         position: o.position.toArray(), quaternion: o.quaternion.toArray(), scale: o.scale.toArray(),
         visible: o.visible, renderOrder: o.renderOrder ?? 0, draw: null, baked: false,
         // A lamp pod's own shape, which its level scales (geometry/lights.js).
-        shape: o.userData?.shape?.isVector3 ? o.userData.shape.toArray() : undefined });
+        shape: o.userData?.shape?.isVector3 ? o.userData.shape.toArray() : undefined,
+        // The taxi's shell: its vertices before the stock rear wheels (geometry/taxi.js).
+        bodyCount: o.geometry?.userData?.bodyCount ?? undefined });
     }
     if (!o.isMesh || o.isSkinnedMesh || (!tree && !visibleChain(o))) return;
     const mat = Array.isArray(o.material) ? o.material[0] : o.material;

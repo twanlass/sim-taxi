@@ -161,6 +161,12 @@ let KERB_H = 0.35
 let TAXI_SCALE = 1.18
 let TAXI_DECK_Y = (1.18 + CHASSIS_LIFT) * TAXI_SCALE
 let TAXI_ROLL_PIVOT = TAXI_DECK_Y / 2
+/// The hot rod's exhaust: one pipe `side` out on each flank, turned out by `splay` radians
+/// (geometry/taxi.js `TAXI_SIDE_PIPES`, off geometry/streettaxi.js `SIDE_PIPE`).
+/// geometry/taxi.js `noseReach()`: the stock front bumper, and the ram bar's.
+let TAXI_NOSE = 2.3010000562667847, TAXI_NOSE_BAR = 2.548800101280212
+struct SidePipes: Equatable { var back: Double, height: Double, side: Double, splay: Double }
+let TAXI_SIDE_PIPES = SidePipes(back: 0.25 * TAXI_SCALE, height: 0.575 * TAXI_SCALE, side: 0.855 * TAXI_SCALE, splay: atan(0.36))
 let TAXI_TAILPIPE_BACK = (CAR_LEN / 2) * TAXI_SCALE
 let CABIN_X = -0.2
 let CABIN_H = 0.6
@@ -453,6 +459,9 @@ func setSpinStyle(_ name: String?) { spinStyle = name == "classic" ? "classic" :
 enum Hand: String { case straight, left, right }
 
 struct Knock { var x = 0.0, z = 0.0, yaw = 0.0, vx = 0.0, vz = 0.0, spin = 0.0, t = 0.0 }
+/// `car.toss` (game/tumble.js): how a car the boxing glove threw lies, drawn only. `q` nil is one back on
+/// its wheels and still `y` up, on the pavement it came down on.
+struct Toss { var x = 0.0, y = 0.0, z = 0.0; var q: SIMD4<Double>? = nil }
 struct Drift { var phase: String; var lane: String; var v: Double; var t = 0.0; var carry = 0.0; var kicked = false }
 struct Fishtail { var t = 0.0 }
 struct SlipState { var base: Double; var off = 0.0, vel = 0.0 }
@@ -536,6 +545,9 @@ final class Car {
     var parked = false, braking = false, stalled = false
     var knock: Knock? = nil
     var stun = 0.0, roadblock = 0.0
+    /// Punched by the boxing glove and not yet clear of the taxi (Collisions keeps them apart, free).
+    var gloved = false
+    var toss: Toss? = nil
     var blockAxis: Int? = nil
     var slew = 0.0
     var slewTarget: Double? = nil
@@ -545,6 +557,10 @@ final class Car {
     var brakeCheckHold = BRAKE_CHECK
     var brakeCheckAhead = false
     var isTaxi = false
+    /// The hot rod's exhaust (main.js `traffic.taxi.sidePipes`): the Loco flame's, or nil for the tailpipe.
+    var sidePipes: SidePipes? = nil
+    /// How far ahead of its middle the drawn taxi's nose reaches (`taxiNoseReach()`): longer with a ram bar.
+    var noseReach = TAXI_NOSE
     var instanceIndex = -1
     var x = 0.0, z = 0.0, yaw: Double
     var crashed = false, staged = false
@@ -629,6 +645,11 @@ final class Car {
     var freeKick = 0.0
     var freeUturn = false
     var freeUturns = 0
+    /// The chrome wheels' held slide (`DRIFT_CHARGE`, FreeDrive.swift): the step it has reached,
+    /// whether it is charging, and the step the last kick paid.
+    var slideLevel = 0, slideCharging = false, kickCharge = 0
+    /// What the garage's parts give the sim (main.js `wearParts`): the ram bar, and the motor's top.
+    var armor = 0.0, motor = 1.0
     var pendingTarget: GridTarget? = nil
 
     // The frame's scratch (the JS keeps these in Maps and Sets inside `update`).

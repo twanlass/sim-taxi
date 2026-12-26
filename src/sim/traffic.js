@@ -4328,7 +4328,8 @@ function applyKnock(car, dt) {
       const turn = Math.max(-ds / RECOVER_RADIUS, Math.min(ds / RECOVER_RADIUS, aim - h));
       h += turn;
       lat -= Math.sin(h) * ds;
-      lon -= lon * Math.min(1, ds / RECOVER_LON);
+      // Never faster than the car is going, or one thrown a long way up its lane rolls backwards.
+      lon -= Math.sign(lon) * Math.min(Math.abs(lon) * Math.min(1, ds / RECOVER_LON), ds * 0.6);
       k.yaw = h;
       // The lock that turn took, on the bicycle model the rest of the file steers by.
       car.wheelAngle = Math.max(-STEER_MAX, Math.min(STEER_MAX, Math.atan(WHEELBASE * turn / ds)));
@@ -4530,6 +4531,7 @@ export function createTraffic(
     setHighlight: setTaxiHighlight, setSteer: setTaxiSteer, setLights: setTaxiLights,
     damage: taxiDamage, setDoor: setTaxiDoor, signLamp: taxiSignLamp, updateSign: updateTaxiSign,
     settleSign: settleTaxiSign, douseSign: douseTaxiSign, setParts: setTaxiParts, updatePaint: updateTaxiPaint,
+    setGlove: setTaxiGlove, setSeat: setTaxiSeat, seatFrame, magnetFrame, rockMagnet, poseGoose, spinDisco, setCoat: setTaxiCoat, partMesh: taxiPartMesh,
     rollWheels: rollTaxiWheels, noseReach: taxiNoseReach,
   } = createTaxiMesh();
   scene.add(taxiGroup);
@@ -8989,7 +8991,9 @@ export function createTraffic(
       // lot and down the other. It was only ever read on the taxi's line above, so every car in the
       // drive-through crossed the lot at road height with its wheels sunk 0.38 into the slab —
       // invisible against dark asphalt, obvious once the lot was paved pale (2026-10-26).
-      pos.set(car.x, ROAD_Y + bob + lift + mount + car.kerbLift + deckY + (car.jolt || 0), car.z);
+      pos.set(car.x, ROAD_Y + bob + lift + mount + car.kerbLift + deckY + (car.jolt || 0)
+        // Come down on the pavement, and driving off it again (game/tumble.js).
+        + (car.toss?.y || 0), car.z);
       // The order is load-bearing and the default is wrong here. Three composes 'XYZ' as
       // Rx·Ry·Rz, so the roll lands *outside* the yaw and turns about the world X axis — which is
       // the car's own long axis only when the car is driving east. Head north or south and the
@@ -8998,6 +9002,11 @@ export function createTraffic(
       // same at every heading. (The two orders agree exactly at yaw 0, which is why the passing
       // lab — a road running due east — could never have caught this.)
       quat.setFromEuler(euler.set(roll, car.yaw, shownPitch, BODY_EULER_ORDER));
+      // Thrown by the boxing glove: a loose body with its own place and turn, and no springs under it.
+      if (car.toss?.q) {
+        pos.set(car.x + car.toss.x, ROAD_Y + car.toss.y, car.z + car.toss.z);
+        quat.copy(car.toss.q);
+      }
       matrix.compose(pos, quat, scl);
       // A car the taxi has dented keeps its body pose for game/cardamage.js, which hangs its lids
       // and lamp housings off it. Before the skin below zeroes `matrix`: the cruiser is drawn by
@@ -9066,6 +9075,8 @@ export function createTraffic(
   }
 
   return {
+    /** The shop parts' own handles on the drawn taxi (geometry/taxi.js): the glove's stretch, a part's mesh. */
+    setTaxiGlove, setTaxiSeat, seatFrame, magnetFrame, rockMagnet, poseGoose, spinDisco, setTaxiCoat, taxiPartMesh,
     cars, taxi, taxiGroup, taxiDamage, setTaxiOccupied, setTaxiHighlight, setTaxiDoor, setTaxiParts, taxiNoseReach, setCarCount, mesh,
     settleTaxiSign,
     wheelMesh, barMesh, update, warmup,

@@ -34,6 +34,7 @@ import { createLayout } from '../src/city/layout.js';
 import { createTraffic, TRUCK_CHANCE, CLASSIC_CHANCE, setBridgeStunt, placeCar } from '../src/sim/traffic.js';
 import { createFreeDrive, headingToStick } from '../src/game/freedrive.js';
 import { createBoost, BOOST_DURATION } from '../src/game/boost.js';
+import { gearFor } from '../src/game/upgrades.js';
 import { setSantaHat } from '../src/geometry/santahat.js';
 import { DEAD_ZONE as STICK_DEAD_ZONE } from '../src/game/joystick.js';
 import { createCityCamera, PLAY_ZOOM, PHONE_PX_PER_UNIT, QUARTER_VIEW } from '../src/game/camera.js';
@@ -49,6 +50,8 @@ const SCRIPTS = arg('scripts', 'native/RocketRides/tools/freetrace/scripts.json'
 const GAME = arg('game', 'native/RocketRides/Data/game.json');
 // The skate park, as the app reads it (Data/people.json): free driving rides its ramps (`groundAt`).
 const PEOPLE = arg('people', 'native/RocketRides/Data/people.json');
+// `--parts engine,tyres`: the shop's parts on the drive (FREE_PARTS=engine,tyres on the Swift side).
+const PARTS = arg('parts', null) && gearFor(Object.fromEntries(arg('parts').split(',').map((id) => [id, 1])));
 const SEED = NATIVE_CITY;
 const WIDTH = 852;
 const HEIGHT = 393;
@@ -645,7 +648,9 @@ function run(script, { summary = false, pilot = null } = {}) {
     toScreen: steerToScreen,
     live: () => live && !taxi.pendingTarget,
     assist: true,
+    ...(PARTS && { gear: () => PARTS }),
   });
+  if (PARTS) taxi.motor = PARTS.top;
   if (script.start) {
     taxi.x = script.start.x;
     taxi.z = script.start.z;
@@ -721,6 +726,7 @@ function run(script, { summary = false, pilot = null } = {}) {
       slip: r(taxi.freeSlip ?? 0), drift: Boolean(taxi.freeDrift), wallHit: r(taxi.freeWallHit ?? 0),
       contact: c ? [c.kind, r(c.x), r(c.z), r(c.nx), r(c.nz), r(c.along)] : null,
       kick: r(taxi.freeKick ?? 0), uturn: Boolean(taxi.freeUturn), uturns: taxi.freeUturns ?? 0,
+      slide: [taxi.slideLevel ?? 0, Boolean(taxi.slideCharging), taxi.kickCharge ?? 0],
       tier: taxi.driftTier ?? 0, drifts: taxi.drifts ?? 0,
       hopFrom: taxi.hopFrom == null ? null : r(taxi.hopFrom), hopKind: taxi.hopKind ?? null, hopBig: Boolean(taxi.hopBig),
       hopLen: r(taxi.hopLen ?? 0),
