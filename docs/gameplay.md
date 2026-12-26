@@ -3157,10 +3157,13 @@ reaches shift 3 (p10 3, p90 4) in a median 6.1 minutes and 9 drop-offs, every ru
 missed quota. The risk it carries: a rider's destination is not shown until they are aboard, so
 with no clocks the kerb choice is mostly "the nearest one", and the skill is all in the driving.
 
-**A finished shift says so, then offers the shop** (game/shiftdone.js, Tyler, 2026-12-26: "Simpler;
-fade in / out, non blocking so after fade out show the shop button in game"). "Shift 2 complete!"
-fades in and out over 2.3 s (`TITLE_MS`) in the top of the screen while play runs on under it, and
-takes no touches. Then a yellow **Shop** button stands bottom centre, between the stick and the
+**A finished shift fades to black, counts itself up, then offers the shop** (game/shiftdone.js,
+Tyler, 2026-12-26: "a fade to black though to really like pause the game ... shift complete, count up
+really quickly how much money was earned and fares collected, and then fade back to the game"). The
+sim slows to a stop as the screen goes black, "Shift complete" lands, the shift's fares and what was
+earned since the last one count up in 0.65 s, and the street fades back with the sim picking up. It
+takes 2.65 s in all (`BEATS`) with nothing to press, and the 20 s off duty do not run under it.
+Then a yellow **Shop** button stands bottom centre, between the stick and the
 pedals, for what is left of the break. It cuts through black straight into the
 [garage shop](#the-garage-shop) from anywhere on the map (`jumpToShop` in main.js, `goInside` in
 game/opening.js), and the taxi comes out of the garage door as after any visit, with the rest of the

@@ -708,17 +708,35 @@
         #day-card.is-out .day-card-word { animation: day-card-out 0.42s linear both; transform: none; }
       }
 
-      /* A finished shift (game/shiftdone.js): the title, in the compact card's place in the top of
-         the screen clear of the taxi, fading in and out over live play and never taking a touch. */
+      /* A finished shift (game/shiftdone.js): black over everything, the HUD and the pause veil
+         included, its opacity written by the module; the title and the counted-up numbers on it. */
       #shift-done {
-        position: fixed; left: 0; right: 0; top: calc(var(--safe-top) + 19vh); z-index: 22;
-        pointer-events: none; user-select: none; -webkit-user-select: none; text-align: center;
-        font: 700 clamp(30px, min(8vw, 13vh), 56px)/1 var(--game-font); color: #fff;
-        text-transform: uppercase; letter-spacing: 0.02em;
-        -webkit-text-stroke: clamp(5px, 0.13em, 9px) #121318; paint-order: stroke fill;
-        animation: shift-done 2.3s linear both;
+        position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 27; opacity: 0;
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+        gap: clamp(20px, 6vh, 44px); background: #000; color: #fff; text-align: center;
+        font-family: var(--game-font); touch-action: none; user-select: none; -webkit-user-select: none;
       }
-      @keyframes shift-done { 0%, 100% { opacity: 0; } 18%, 78% { opacity: 1; } }
+      /* The stick and the pedals still feel the thumbs through it. */
+      body.steer-stick #shift-done { pointer-events: none; }
+      #shift-done .shift-done-title {
+        font-size: clamp(36px, min(10vw, 17vh), 84px); font-weight: 700; line-height: 1; letter-spacing: -0.01em;
+        animation: shift-done-title 0.4s var(--title-at) cubic-bezier(0.34, 1.56, 0.64, 1) both;
+      }
+      #shift-done .shift-done-stats {
+        display: flex; gap: clamp(36px, 9vw, 88px); animation: shift-done-stats 0.25s var(--stats-at) ease-out both;
+      }
+      #shift-done .shift-done-stat { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+      #shift-done .shift-done-num {
+        font-size: clamp(36px, min(9vw, 14vh), 64px); font-weight: 700; line-height: 1; color: #F5C130;
+        font-variant-numeric: tabular-nums;
+      }
+      #shift-done .shift-done-label { font-size: 17px; font-weight: 500; line-height: 1.2; color: rgba(255, 255, 255, 0.75); }
+      @keyframes shift-done-title { from { transform: scale(0.8); opacity: 0; } to { transform: none; opacity: 1; } }
+      @keyframes shift-done-stats { from { transform: translateY(12px); opacity: 0; } to { transform: none; opacity: 1; } }
+      @media (prefers-reduced-motion: reduce) {
+        @keyframes shift-done-title { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes shift-done-stats { from { opacity: 0; } to { opacity: 1; } }
+      }
       /* ...and then Shop, bottom centre between the stick and the pedals. Where the gas has the
          centre (tapping to drive) or the row leaves no gap (upright), it stands over the row. */
       #shop-now[hidden] { display: none; }
