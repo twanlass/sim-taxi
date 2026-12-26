@@ -105,7 +105,7 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-vignette 0` | Land the opening vignette at once (`?vignette=off`): the taxi starts on the street with the door up. `-pickup` and `-steps` do the same, unless `-vignette 1` keeps it running for a still partway through. |
 | `-close "zoom[,x,z]"`, `-door "side,angle"` | Stills aids: the camera cut onto the taxi (or onto x, z) at that zoom, as `__taxi.controller.cutTo`; the taxi's rear door held open on one flank, as `__taxi.traffic.setTaxiDoor`. |
 | `-play <story\|arcade\|1>` | Skip the title and begin a run at once (`RunFlow`'s `skipTitle`, the web's reload into the run). `story`/`arcade` also store the mode, as the title's pick does; any other value keeps the saved one. `-still`, `-steps`, `-pickup` and `-drive` skip the title too, so the stills aids still show a run under way. |
-| `-seed <n>`, `-run <n>` | As `?seed`/`?run` on the web |
+| `-run <n>` | As `?run=`: the run seed, which the shop's cards, the riders, the traffic and the weather draw from. Random each launch without it (`RunSeed`, Sim/Rng.swift), and printed as `[native] run seed <n>`. The arguments that draw a set frame or time a set run (`-station`, `-still`, `-steps`, `-pickup`, `-drive`, `-warmup`, `-titleat`, `-duration`) keep the city's seed, as shot mode does. There is no `-seed`: the app has one baked city. |
 | `-fixedstep 1` | 1/60 s per frame whatever the display does, as `?fixedstep` |
 | `-live 0` | Draw the station's frozen frame alone. On by default except for `-still`, so the parity stills stay frozen. |
 | `-warmup <s>` | Run the traffic this long before the first frame (a live still: `-still x.png -live 1 -warmup 12`) |
