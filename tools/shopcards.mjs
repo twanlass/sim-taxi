@@ -4,6 +4,7 @@
  *
  *   npx vite --port 5199 &
  *   NODE_PATH=$(npm root -g) node tools/shopcards.mjs        writes assets/garage/card-<id>.webp
+ *   ... tools/shopcards.mjs beanie cowboy                    only those
  *
  * Run it again when a part's look changes. Stills and not live models: seven more meshes and a second
  * camera would cost the phone what the room itself does.
@@ -57,7 +58,7 @@ const shots = await page.evaluate(async (size) => {
     scene.remove(object);
   }
   const FROM = { bar: [1, 0.35, 0.9], engine: [0.9, 0.6, 1], tyres: [0.5, 0.15, 1], glove: [0.7, 0.35, 1], magnet: [-0.55, 1, 0.35],
-    cham: [0.8, 0.5, 1], eject: [1, 0.35, 0.6], goose: [0.7, 0.3, 1], disco: [0.6, 0.3, 1], sombrero: [0.6, 0.5, 1] };
+    cham: [0.8, 0.5, 1], eject: [1, 0.35, 0.6], goose: [0.7, 0.3, 1], disco: [0.6, 0.3, 1], sombrero: [0.6, 0.5, 1], beanie: [0.6, 0.3, 1], cowboy: [1, 0.42, 0.62] };
   for (const [id, from] of Object.entries(FROM)) {
     const car = createTaxiMesh();
     car.setParts({ [id]: 1 });
@@ -118,7 +119,9 @@ const shots = await page.evaluate(async (size) => {
   out.pack = renderer.domElement.toDataURL('image/webp', 0.9);
   return out;
 }, SIZE);
+const only = process.argv.slice(2);
 for (const [id, url] of Object.entries(shots)) {
+  if (only.length && !only.includes(id)) continue;
   const bytes = Buffer.from(url.split(',')[1], 'base64');
   writeFileSync(new URL(`../assets/garage/card-${id}.webp`, import.meta.url), bytes);
   console.log(id, bytes.length);

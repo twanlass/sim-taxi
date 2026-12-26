@@ -78,8 +78,8 @@ await page.evaluate(() => {
   cut.visible = false;
   plain.parent.add(cut);
 });
-// The rest of the shop's parts (Game/PartsMesh.swift), the same way. The sombrero goes on first, by itself:
-// it hangs off whatever is on the roof, and the app wants it on the bare one. Two things differ from the
+// The rest of the shop's parts (Game/PartsMesh.swift), the same way. The hats go on first, by themselves:
+// a hat hangs off whatever is on the roof, and the app wants it on the bare one. Two things differ from the
 // web's: the glove's coil, the seat's and the goose's neck are put back straight, as they are built, since the app
 // bends them itself, and an arc's eight bolts are a node each, where the web draws a run of one geometry.
 await page.evaluate(async () => {
@@ -89,13 +89,13 @@ await page.evaluate(async () => {
   const { gooseNeckGeometry } = await import('/src/geometry/rooftoys.js');
   const { markEmissive } = await import('/src/game/bloom.js');
   const taxi = scene.getObjectByName('taxi');
+  const hats = ['sombrero', 'beanie', 'cowboy'];
   const all = { glove: 1, magnet: 1, eject: 1, goose: 1, disco: 1 };
-  const none = Object.fromEntries(Object.keys({ ...all, sombrero: 1 }).map((k) => [k, 0]));
-  traffic.setTaxiParts({ ...none, sombrero: 1 });
+  const none = Object.fromEntries([...Object.keys(all), ...hats].map((k) => [k, 0]));
+  for (const id of hats) traffic.setTaxiParts({ ...none, [id]: 1 });
   traffic.setTaxiParts({ ...none, ...all });
   traffic.setTaxiParts(none);
-  const hat = taxi.getObjectByName('taxi-part-sombrero');
-  if (hat.parent !== taxi) throw new Error('kit: the sombrero is not on the roof');
+  for (const id of hats) if (taxi.getObjectByName(`taxi-part-${id}`).parent !== taxi) throw new Error(`kit: the ${id} is not on the roof`);
   for (const [name, make] of [['taxi-part-glove-spring', gloveSpringGeometry], ['taxi-part-seat-spring', seatSpringGeometry],
     ['taxi-part-goose-neck', gooseNeckGeometry]]) {
     const bent = taxi.getObjectByName(name).geometry;

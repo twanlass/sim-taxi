@@ -3223,7 +3223,7 @@ The garage is a room of the game's own renderer, with a deck of cards over it in
 
 ## The rest of the shop's parts (port of #995)
 
-The glove, the rider magnet, the ejector seat, the goose, the disco ball and the sombrero, and what all ten
+The glove, the rider magnet, the ejector seat, the goose, the disco ball and the hats, and what all twelve
 parts do to the drive. The garage sells them (`PartsWire` sets `Game.shopStock`), and `-parts glove,goose` (or
 `all`) puts them on without a visit, as `?parts=` does on the web.
 
@@ -3246,8 +3246,9 @@ calls `setTaxiFit` for the four looks above and hands the rest to the rig, the c
   writes those colors past the grade; here they go through it.
 - **An arc is eight nodes.** The web draws a run of one geometry's index; `tools/kit.mjs` cuts each arc into
   `taxi-magnet-zap-0...7` and `taxi-magnet-beam-0...7`, one shown at a time.
-- **There are four sombreros,** because a node cannot change parents: on the roof, the goose, the ball and
-  the ejector seat.
+- **There are four of each hat,** because a node cannot change parents: on the roof, the goose, the ball and
+  the ejector seat. The beanie and the cowboy hat were grafted into the kit (`tools/kitgraft.mjs --worn beanie,cowboy`),
+  so `PartsMesh` puts them on the taxi itself; a full bake has them there already.
 - **The rider in the ejector seat is posed in the world every frame,** where the web hangs them off the seat.
   The crash tape gets them as a node of their own (`SeatedRiderNode`, `GuestTape.swift`). The air behind an
   ejected rider is one node, `eject-stream`, whose every corner is rewritten as a `TaxiPatch`.
