@@ -3204,8 +3204,8 @@ takes 2.65 s in all (`BEATS`) with nothing to press, and the 20 s off duty do no
 Then a yellow **Shop** button stands bottom centre, between the stick and the
 pedals, for what is left of the break. It cuts through black straight into the
 [garage shop](#the-garage-shop) from anywhere on the map (`jumpToShop` in main.js, `goInside` in
-game/opening.js), and the taxi comes out of the garage door as after any visit, with the rest of the
-break still to run. Pressed in mid air, the jump waits for the
+game/opening.js), and the taxi comes out of the garage door as after any visit. Something
+bought, the next shift starts there and then; nothing, and the rest of the break is still to run. Pressed in mid air, the jump waits for the
 landing. The button is gone once the garage has been visited that break, while a race, a getaway,
 a lunch rush or Santa's presents have the taxi, and when the next shift starts (`shopOffered`). It works with both thumbs busy: it
 answers pointer events, since iOS sends no click for a third finger. `?shiftdone=classic` is the
@@ -3230,6 +3230,16 @@ moved by a transform, so it lands exactly wherever the HUD's is. A new player's 
 a drop-off, so its screen waits 1.1 s for the payout (`FIRST_SHIFT_WAIT`), and any shift's waits for a taxi in the air to
 land; the clock is held at full meanwhile (`waves.rewind`). `?shiftstart=classic` is the compact
 caption over live play.
+
+**The next shift starts as soon as the break has been used** (`callBreak` in main.js, `endBreak` in
+waves.js; Tyler, 2026-12-26: "I want to kill the awk idle time after you repair your taxi and emerge with
+time on the clock"). Three things start it, whichever comes first: the 20 s running out, an event being
+over, or the taxi leaving the garage with something bought. A repair or the pack counts as bought; leaving
+empty-handed does not, and the countdown carries on. An event lost counts the same as one won, since the
+idle time after it is the same. It gets 2.5 s first (`EVENT_BEAT`) for its card and its money, with the garage
+shut and nothing else on offer; the garage gets none, because the bill has already flown by the time the
+camera is back. So a break is one errand, and what an event pays is spent in the next one. `?breakend=classic` always runs the
+full 20 s.
 
 **Off duty, the city offers one world event** (game/breakevents.js, Tyler, 2026-12-24: "in between
 shifts, we bring back the world events"). The player drives into the garage (or jumps there with
@@ -3261,8 +3271,8 @@ or the taxi close by (only a taxi level with the steps holds them back), or one 
 
 The prices and clocks of both are untuned first guesses. The order is shuffled once a run and cycled,
 so no event repeats before every other has had a break. The countdown stops while the garage, a race or a
-getaway has the taxi (`errand` in fares.js, `holdBreak` in waves.js), so an event never eats the break
-or the next shift's clock, and what is left of the break runs after it. An event nobody took leaves
+getaway has the taxi (`errand` in fares.js, `holdBreak` in waves.js), so neither eats
+the next shift's clock. An event nobody took leaves
 as the shift starts, at no cost. A getaway keeps its own clock and does not count toward the quota. Every other time in
 Arcade both stay shut (`eventShut` in main.js). `?breakevents=classic` leaves the breaks empty.
 
