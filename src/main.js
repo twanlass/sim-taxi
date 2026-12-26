@@ -226,7 +226,7 @@ import { showDayCard } from './game/daycard.js';
 import { createShiftBar } from './game/shiftbar.js';
 import { createHeatMeter } from './game/heatmeter.js';
 import { createShiftDone } from './game/shiftdone.js';
-import { createNearMissCard, nearMissScale, nearMissZoom, rollShort, NEAR_BEATS } from './game/nearmiss.js';
+import { createNearMissCard, nearMissScale, nearMissShot, rollShort, NEAR_BEATS, NEAR_EASE } from './game/nearmiss.js';
 import { createShiftStart } from './game/shiftstart.js';
 import { createHomeScreenTip } from './game/homescreen.js';
 import { createTitleScreen, TITLE_CAM } from './game/titlescreen.js';
@@ -6006,8 +6006,8 @@ function beginNearMiss({ feet, target, reach }) {
   const taxi = traffic.taxi;
   const ring = cornerFor(target.i, target.j);
   nearMiss = { since: performance.now(), v: taxi.v, ring, c: intersectionCentre(target.i, target.j), reach };
-  endSpot = { x: (taxi.x + ring.x) / 2, z: (taxi.z + ring.z) / 2 };
-  endZoom = nearMissZoom(Math.hypot(taxi.x - ring.x, taxi.z - ring.z));
+  endSpot = nearMissShot(taxi, ring);
+  endZoom = endSpot.zoom;
   crashBannerAt = nearMiss.since + NEAR_BEATS.hold;
   nearMissCard.show(feet);
 }
@@ -9304,9 +9304,10 @@ function ltrainFadePoints() {
   const t = traffic.taxi;
   if (classicTrainFade) ltrainFade.push({ x: t.x, z: t.z });
   for (const slot of fares.slots) {
-    for (const pin of [slot.passenger.group, slot.destination.group]) {
-      if (!pin.visible || !slot.root.visible) continue;
-      pin.getWorldPosition(ltrainProbe);
+    for (const pin of [slot.passenger, slot.destination]) {
+      if (!pin.group.visible || !slot.root.visible) continue;
+      // The post, out on the kerb: the pin's own group stands on the middle of the junction.
+      pin.postGroup.getWorldPosition(ltrainProbe);
       ltrainFade.push({ x: ltrainProbe.x, z: ltrainProbe.z });
     }
   }
@@ -11404,7 +11405,7 @@ function tick() {
     // Pushed in under the iris (game/iris.js), and on a quicker ease so the push lands inside it.
     // Just short is all slow motion, so its camera runs on the wall clock or it would never get there.
     controller.focusOn(endSpot.x, endSpot.z, endZoom * (iris?.zoom() ?? 1), nearMiss ? wallDt : dt, aspect(),
-      iris?.active() ? 4.5 : 2.4);
+      iris?.active() ? 4.5 : nearMiss ? NEAR_EASE : 2.4);
   } else if (raceShot) {
     // The street race's faceoff: the two cars side by side, close up, from the cut until the
     // camera leaves to look at the finish (`onRaceEvent`). The taxi is parked, so nothing below
