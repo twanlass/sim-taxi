@@ -1773,6 +1773,19 @@ export const PALETTE = {
   santaFur: '#F4F1EA',
   santaBelt: '#1C1A1A',
   santaSack: '#8A5A2E',
+  // Santa's sleigh and the presents it drops off duty (geometry/sleigh.js, game/santarun.js). The
+  // sleigh is Santa's own red with a gold trim that reads against it at play zoom; the presents are
+  // four saturated wraps a step off the urgency colours, so a present in the road is never a fare.
+  sleighTrim: '#E2B33C',
+  sleighRunner: '#2A2622',
+  sleighSeat: '#5A1E22',
+  reindeer: '#8A5C34',
+  reindeerBelly: '#D2B08A',
+  antler: '#E4D5B5',
+  rudolphNose: '#FF2A2A',
+  harness: '#6E1E1E',
+  presentWraps: ['#D8323C', '#2F8F5B', '#3C6BD8', '#9B4FD0'],
+  presentRibbon: '#F6D45E',
   // Santa's route band (game/routeline.js, `setCandy`): a candy cane laid down the lane (Tyler,
   // 2026-12-24). The hat's red rather than the coat's, which sinks to a brown over dark asphalt; the
   // white a touch warm so it reads as sugar, not as

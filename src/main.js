@@ -201,7 +201,10 @@ import {
 } from './util/geo.js';
 import * as difficulty from './game/difficulty.js';
 import { createWaves, quotaFor, timedQuotaFor, shiftClockFor, patrolsFor, BREATHER } from './game/waves.js';
-import { createBreakEvents } from './game/breakevents.js';
+import { createBreakEvents, EVENTS as BREAK_EVENTS } from './game/breakevents.js';
+import { createLunchRush } from './game/lunchrush.js';
+import { createSantaRun, PRESENT_PAY } from './game/santarun.js';
+import { PARCEL_COLOR } from './game/urgency.js';
 import { DAYS, dayByKey, loadWeek, clearDay, resetWeek, spendBank, modeAtBoot, storyKept } from './game/days.js';
 import { armored, createTaxiParts, REPAIR_ID } from './game/upgrades.js';
 import { partsFromUrl, createGlove } from './game/streetparts.js';
@@ -1754,8 +1757,14 @@ const storyOnlyEvents = () => runMode === 'arcade' && !arcadeEventsClassic && !d
 // break between timed shifts offers one of them (game/breakevents.js). `?breakevents=classic` is
 // breaks with the garage and nothing else.
 const breakEventsClassic = new URLSearchParams(window.location.search).get('breakevents') === 'classic';
+// Which events this city can offer: the lunch rush needs the burger joint, Santa the holidays.
+// `?lunchrush=classic` and `?santaevent=classic` leave either one out.
+const lunchRushClassic = new URLSearchParams(window.location.search).get('lunchrush') === 'classic';
+const santaEventClassic = new URLSearchParams(window.location.search).get('santaevent') === 'classic';
 const breakEvents = createBreakEvents({
   rng: makeRng(runSeed + 7401),
+  names: BREAK_EVENTS.filter((name) => (name !== 'lunch' || (burger && !lunchRushClassic))
+    && (name !== 'santa' || (holiday && !santaEventClassic))),
   shift: () => waves.state.wave,
   onBreak: () => !breakEventsClassic && storyOnlyEvents() && wavesOn() && waves.timed
     && waves.breakLeft(fares.state.elapsed) > 0,
@@ -1801,7 +1810,8 @@ const fares = tagFx(scene, () => createFareSystem(makeRng(runSeed + 55), scene, 
   santaOn: () => holiday,
   breakBank: () => breakEvents.open('bank'),
   // The race from the tap to the line, the getaway to its drop-off, the garage from the door in.
-  errand: () => getaway() || Boolean(race?.active()) || Boolean(opening?.visiting()),
+  errand: () => getaway() || Boolean(race?.active()) || Boolean(opening?.visiting())
+    || Boolean(lunchRush?.active()) || Boolean(santaRun?.active()),
   bankOpen: () => !eventShut('bank') && (today === null || today.bank !== 'off'),
   // The bank rider's coin loads with every one who rides — BANK_ROBBER_STEP in game/fares.js.
   risingOdds: new URLSearchParams(window.location.search).get('robberyodds') !== 'classic',
@@ -1840,6 +1850,16 @@ const parcels = parcelsEnabled
     },
     towardHud: towardCargoDock,
   }))
+  : null;
+// The lunch rush, an off-duty event (game/lunchrush.js): three orders from the joint's own corner,
+// the same corner the courier's burgers come from, to pads round town before they go cold.
+const lunchRush = burger && !shot && !lunchRushClassic
+  ? createLunchRush({ scene, rng: makeRng(runSeed + 7411), pickup: { i: burger.site.bi + 1, j: burger.site.bj + 1 } })
+  : null;
+// Santa's sleigh, the holidays' off-duty event (game/santarun.js): a present on a corner near the
+// taxi, then the sleigh over the city throwing presents into the snowy streets.
+const santaRun = holiday && !shot && !santaEventClassic
+  ? tagFx(scene, () => createSantaRun({ scene, rng: makeRng(runSeed + 7421) }))
   : null;
 // Seconds since the taxi's flourish was fired, or null when it is not running. See the frame loop —
 // it lights the whole car for the length of a select pop.
@@ -4102,6 +4122,88 @@ function updateBankMark(dt) {
   bankMarkRoot.classList.toggle('at-edge', bankMark.atEdge());
 }
 
+// The off-duty events' own "!" (the lunch rush's order, Santa's present), the bank mark's speech tag
+// on a root of its own so the two never fight over one bubble. Unlike the bank's it stays up at the
+// screen edge: nothing else points at these.
+const eventMarkRoot = document.getElementById('event-mark');
+const eventMark = questMarks && !shot && eventMarkRoot ? createSpeech(eventMarkRoot, { viewport }) : null;
+let eventMarkAt = null;
+function updateEventMark(dt) {
+  if (!eventMark) return;
+  const at = (lunchRush?.offering() ? lunchRush.offerAt() : null)
+    ?? (santaRun?.offering() ? santaRun.offerAt() : null)
+    ?? santaRun?.homeAt() ?? null;
+  if (at?.x !== eventMarkAt?.x || at?.z !== eventMarkAt?.z) {
+    eventMarkAt = at;
+    if (at) eventMark.showTag(() => projectToScreen(at.x, MARKER_BASE, at.z), { quest: true });
+    else eventMark.hide();
+  }
+  eventMark.update(dt);
+}
+/** Anything that owns the taxi or the run keeps an off-duty event from being offered. */
+const offDutyBlocked = () => traffic.taxi.staged || getaway() || patrol.busy() || fares.state.gameOver
+  || fareLoopHeld() || Boolean(lotRunActive() || depotRun?.active() || race?.busy()) || Boolean(fares.carrying());
+/** The lunch rush's frame: offered while the break says so, cash and cards off its events. */
+function updateLunchRush(dt) {
+  if (!lunchRush) return;
+  const taken = [...fares.occupiedSpots(), ...(parcels?.occupiedSpots() ?? [])];
+  const open = breakEvents.open('lunch') && !offDutyBlocked();
+  for (const e of lunchRush.update(dt, traffic.taxi, { open, taken, over: fares.state.gameOver })) {
+    if (e.type === 'started') {
+      breakEvents.take();
+      shiftCard('Lunch rush!', `${e.bags} orders before they go cold`);
+      haptic('parcel-in');
+      flashTaxi();
+      if (!parcels?.carrying()) cargoChip?.setCarrying(true, 'food');
+    } else if (e.type === 'delivered') {
+      fares.credit(e.value);
+      popEarning(e.value);
+      haptic('parcel-out');
+    } else if (e.type === 'finished') {
+      if (e.bonus > 0) {
+        fares.credit(e.bonus);
+        popEarning(e.bonus);
+      }
+      shiftCard(e.cleared ? 'All delivered!' : 'Lunch went cold', e.cleared
+        ? `Bonus $${e.bonus}` : `${e.delivered} of ${e.delivered + e.cold} delivered`);
+      haptic(e.cleared ? 'perfect' : 'snap');
+      if (!parcels?.carrying()) cargoChip?.setCarrying(false);
+    } else if (e.type === 'withdrawn' && !parcels?.carrying()) cargoChip?.setCarrying(false);
+  }
+}
+
+/** Santa's frame: the snow called in with the offer, a dollar pop per present. */
+function updateSantaRun(dt) {
+  if (!santaRun) return;
+  const taken = [...fares.occupiedSpots(), ...(parcels?.occupiedSpots() ?? [])];
+  const open = breakEvents.open('santa') && !offDutyBlocked();
+  for (const e of santaRun.update(dt, traffic.taxi, { open, taken, over: fares.state.gameOver })) {
+    if (e.type === 'offered') {
+      // "even more fun if the ground is covered in snow!!" It sweeps in while the break runs.
+      if (runMode === 'arcade') weatherTurn?.snowIn(COLLECT_SNOW_HOLD);
+    } else if (e.type === 'started') {
+      breakEvents.take();
+      shiftCard('Ho ho ho!', `Bring Santa back his ${e.presents} presents`);
+      haptic('perfect');
+      flashTaxi();
+    } else if (e.type === 'collected') {
+      haptic('parcel-in');
+      flashTaxi();
+    } else if (e.type === 'returned') {
+      // Paid on the hand-back (Tyler: "help return presents to santa!").
+      fares.credit(e.value);
+      popEarning(e.value);
+      popLabel('Ho ho ho!');
+      haptic('perfect');
+    } else if (e.type === 'finished') {
+      shiftCard(e.lost === 0 ? 'Every present back!' : 'Presents', `${e.returned} of ${e.thrown} back · $${e.returned * PRESENT_PAY}`);
+      haptic(e.lost === 0 ? 'perfect' : 'snap');
+    }
+  }
+}
+/** How long the snow called in for Santa lasts at least, in seconds: the event and a shift after. */
+const COLLECT_SNOW_HOLD = 90;
+
 /**
  * Everything the player sees off the race: the bubble, the count, the money. game/race.js knows a
  * race happened; what a run's cash and a tank are for is this file's.
@@ -5597,7 +5699,9 @@ function shopOffered() {
   return garageShopOn && Boolean(depotRun) && opening?.phase() === 'done'
     && wavesOn() && waves.breakLeft(fares.state.elapsed) > 0 && shopVisited !== waves.state.wave
     && !fares.state.gameOver && !taxi.crashed && !taxi.staged
-    && !getaway() && !race?.busy() && !raceAsking();
+    && !getaway() && !race?.busy() && !raceAsking()
+    // A lunch rush or Santa's presents run on a clock, and the garage would spend it.
+    && !lunchRush?.active() && !santaRun?.active();
 }
 
 /** A timed shift is made: to black, and what it came to. */
@@ -6522,6 +6626,26 @@ function showShiftClock(left) {
 // rule says otherwise.
 let waveHudShown = '';
 let waveOnBreak = false;
+/** What an off-duty event under way puts on the shift bar in place of the break's countdown. */
+const offDutyLabel = () => lunchRush?.label() ?? santaRun?.label() ?? null;
+const PRESENT_COLOR = new THREE.Color(PALETTE.presentWraps[0]);
+const offDutyAim = { offDuty: true, stage: 'riding', target: { i: 0, j: 0 }, colour: PARCEL_COLOR };
+/** The stand-in fare the edge arrow aims at while an off-duty event has marks out, or null. */
+function offDutyPointer() {
+  const drop = lunchRush?.active() ? lunchRush.nearestDrop(traffic.taxi) : null;
+  if (drop) {
+    offDutyAim.target.i = drop.i;
+    offDutyAim.target.j = drop.j;
+    offDutyAim.at = null;
+    offDutyAim.colour = PARCEL_COLOR;
+    return offDutyAim;
+  }
+  const present = santaRun?.active() ? santaRun.nextMark(traffic.taxi) : null;
+  if (!present) return null;
+  offDutyAim.at = present;
+  offDutyAim.colour = PRESENT_COLOR;
+  return offDutyAim;
+}
 const shiftBar = hud.shiftBar && !shiftBarClassic ? createShiftBar(hud.shiftBar) : null;
 function showWaveHud() {
   const on = wavesOn() && runBegun;
@@ -6545,7 +6669,7 @@ function showWaveHud() {
     const prev = Math.max(1, wave - 1);
     const quotaOf = waves.timed ? timedQuotaFor : quotaFor;
     shiftBar.set(breakLeft > 0
-      ? { shift: wave, done: quotaOf(prev), quota: quotaOf(prev), breakSecs: Math.ceil(breakLeft) }
+      ? { shift: wave, done: quotaOf(prev), quota: quotaOf(prev), breakSecs: Math.ceil(breakLeft), event: offDutyLabel() }
       : { shift: wave, done: cleared, quota: quotaOf(wave), clock });
   }
   if (breakLeft > 0) {
@@ -9761,6 +9885,8 @@ function resetRun({ toTitle = false } = {}) {
   traffic.clearPolice();
   getawayPin.reset();
   parcels?.reset();
+  lunchRush?.reset();
+  santaRun?.reset();
   cargoChip?.setCarrying(false);
   // The graveyard wall, whole again, and whatever was painted on it.
   if (graveWall) {
@@ -10739,6 +10865,9 @@ function tick() {
   if (fares.state.gameOver) race?.abandon();
   // One event a break: taken, nothing else is offered; not taken, the racer goes when the break does.
   if (breakEvents.current() && (race?.active() || getaway())) breakEvents.take();
+  updateLunchRush(dt);
+  updateSantaRun(dt);
+  updateEventMark(dt);
   if (eventShut('race')) race?.withdraw();
   race?.update(dt);
   // After the traffic step: the photographers' bodies are posed by it.
@@ -11378,9 +11507,11 @@ function tick() {
   // your riders shows from the edge of the frame (Tyler, 2026-11-27).
   // `farePointers` reads a THREE.Color (`getHexString`), so the cyan is one too — a palette hex
   // string here took the whole frame loop down on the first lock (Tyler's phone, 2026-11-27).
-  const pointerColour = (f) => (f.stage === 'waiting' && riderRace() && robotaxis?.claimOf(f)
+  const pointerColour = (f) => (f.offDuty ? f.colour : f.stage === 'waiting' && riderRace() && robotaxis?.claimOf(f)
     ? ROBO_POINTER_COLOUR : fares.colorOf(f));
-  farePointers.update(aboard, fares.state.gameOver ? [] : fares.waitingAll(), pointerColour);
+  // With the cab empty, an off-duty event's nearest mark takes the drop-off's big arrow: the next
+  // lunch order's pad. A stand-in shaped like a riding fare, which is all the arrows read.
+  farePointers.update(aboard ?? offDutyPointer(), fares.state.gameOver ? [] : fares.waitingAll(), pointerColour);
   // The race's lock-on: a rider a robo-taxi is after wears its cyan on their disc. The first lock
   // of a run is shown rather than just painted (`startLockBeat`): the disc stays its own colour
   // until the camera, following the robo-taxi, brings the rider into frame.
@@ -12520,6 +12651,11 @@ window.__taxi = {
   fares,
   /** The package courier, or null under `?parcels=0` and in shot mode. See game/parcels.js. */
   parcels,
+  /** The off-duty events: which one this break offers, and the lunch rush itself. */
+  breakEvents,
+  lunchRush,
+  santaRun,
+  offDutyBlocked,
   /**
    * The HUD's courier box, for `tools/smoke.mjs` — null whenever `parcels` is. Everything about this
    * chip is browser-only (a WebGL context in a DOM node, and now a Web Animation carrying it in from
