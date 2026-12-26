@@ -2016,6 +2016,7 @@ const garageShop = garagePage || !garageShopOn || shot
     setShadowGround: (y) => splitShadow?.setGround(y),
     // WebGPU only: the WebGL frame has no depth of everything drawn to blur by.
     setFocus: (range, distance) => gpuFrame?.setFocus(range, distance),
+    glint: { fire: (view) => glint?.fire(view), update: (dt) => glint?.update(dt) },
     cut: (atBlack) => { if (!wipe?.cut(atBlack)) atBlack(); },
     // `?garageui=bill` is the paper invoice down the left, in place of the deck of cards.
     ...(new URLSearchParams(window.location.search).get('garageui') === 'bill' ? { createMenu: createGarageBill } : null),
@@ -11569,7 +11570,7 @@ function tick() {
     ? ROBO_POINTER_COLOUR : fares.colorOf(f));
   // With the cab empty, an off-duty event's nearest mark takes the drop-off's big arrow: the next
   // lunch order's pad. A stand-in shaped like a riding fare, which is all the arrows read.
-  farePointers.update(aboard ?? offDutyPointer(), fares.state.gameOver ? [] : fares.waitingAll(), pointerColour);
+  farePointers.update(aboard ?? offDutyPointer(), fares.state.gameOver ? [] : fares.waitingAll(), pointerColour, traffic.taxi);
   // The race's lock-on: a rider a robo-taxi is after wears its cyan on their disc. The first lock
   // of a run is shown rather than just painted (`startLockBeat`): the disc stays its own colour
   // until the camera, following the robo-taxi, brings the rider into frame.

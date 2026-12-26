@@ -1841,6 +1841,7 @@
       body.big-pointers .fare-pointer.is-pin { width: 56px; height: 56px; }
       /* The edge pie's arrow (game/farepointers.js): small, since the 3D pie beside it is the mark. */
       .fare-pointer.is-edge, body.big-pointers .fare-pointer.is-edge { width: 32px; height: 32px; }
+      #fare-pointers.can-tap .fare-pointer.is-edge::before { inset: var(--edge-pad, -8px); }
       body.shot-mode .fare-pointer, body.game-over .fare-pointer { display: none; }
 
 

@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { ROAD_Y } from '../sim/traffic.js';
-import { GARAGE_ROOM } from '../palette.js';
+import { GARAGE_ROOM, PALETTE } from '../palette.js';
 import { ROOM_VIEW, createGarageRoom } from '../geometry/garageroom.js';
 import { setGhostOutlines } from '../geometry/ghostoutline.js';
 import { TAXI_SIDE_PIPES } from '../geometry/taxi.js';
 import { BODY_EULER_ORDER } from '../util/geo.js';
 import { billRows } from './garagebill.js';
 import { createGarageCards } from './garagecards.js';
+import { STORM, STORM_TIME, createStorm, whirlAt } from './repairstorm.js';
 import { REPAIR_ID, replaces, withPart } from './upgrades.js';
 
 /**
@@ -50,7 +51,7 @@ const HIGH = 1.5;
 /** Which way to turn the car to see each part. */
 const ANGLE = { bar: -0.55, engine: -0.45, tyres: 0.12, glove: -0.8, magnet: 2.5, eject: 2.5, goose: -0.4, disco: 2.5, sombrero: -0.4 };
 /** Seconds each part takes to go on. */
-const TRY = { bar: 0.95, engine: 1.7, tyres: 1.15, cham: 1.5, repair: 3 };
+const TRY = { bar: 0.95, engine: 1.7, tyres: 1.15, cham: 1.5, repair: STORM_TIME };
 const DROP = 0.95;
 const FALL = 0.32;        // of that, the part in the air
 const PAID_FOR = 1.2;     // how long the stamp stays down
@@ -64,7 +65,7 @@ const smooth = (u) => u * u * (3 - 2 * u);
 const spring = (u) => (u >= 1 ? 1 : 1 - Math.exp(-6 * u) * Math.cos(u * 11));
 
 /**
- * Smoke, spray and the dust of a fight: round puffs that swell and shrink away to nothing, solid the
+ * Smoke and spray: round puffs that swell and shrink away to nothing, solid the
  * whole time. The street's dust is see-through and faceted, which is right at 8 px and reads as broken
  * glass at 80.
  */
@@ -109,12 +110,17 @@ function createPuffs(mesh, rand) {
 
 export function createGarageVisit({
   scene, sun, hemi, group, taxi, setParts, partMesh, updatePaint, damage, sparks, flame, setHeadlights = () => {}, setGlove = () => {},
-  setShadowGround = () => {}, setFocus = () => {}, viewport, insets, cut, rand = Math.random, createMenu = createGarageCards,
+  setShadowGround = () => {}, setFocus = () => {}, glint = null, viewport, insets, cut, rand = Math.random, createMenu = createGarageCards,
 }) {
   const room = createGarageRoom();
   room.group.position.y = UP;
   room.group.visible = false;
   scene.add(room.group);
+  // The repair's cloud.
+  const storm = createStorm({ rand });
+  storm.group.position.y = UP;
+  storm.group.visible = false;
+  scene.add(storm.group);
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, DEPTH);
   const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
@@ -154,7 +160,7 @@ export function createGarageVisit({
     const p = world(x, y, z).sub(room.group.position);
     puffs.add(p.x, p.y, p.z, size, tint, life);
   };
-  const [grey, pale] = [GARAGE_ROOM.smoke, GARAGE_ROOM.dust].map((hex) => new THREE.Color(hex));
+  const grey = new THREE.Color(GARAGE_ROOM.smoke);
   const bump = (v) => { lift.v += v; body.susV += v * 0.5; };
 
   // --- putting a part on
@@ -246,27 +252,18 @@ export function createGarageVisit({
     },
     // A cartoon fight in a dust cloud: wind up, whirl, and a long ease out that stops on the resting angle.
     repair(id, t, hit) {
-      const [up, holdFor, down] = [0.4, 1.35, 1.25];
-      const d = Math.max(0, t - up - holdFor) / down;
-      const w = t < up ? t / up : Math.max(0, 1 - d) ** 2;
-      const speed = act.turn / (up / 2 + holdFor + down / 3);
-      lift.spin = act.from + speed * (t < up ? (t * t) / (2 * up)
-        : up / 2 + Math.min(holdFor, t - up) + (down / 3) * (1 - Math.max(0, 1 - d) ** 3));
+      const { turn, speed } = whirlAt(t);
+      lift.spin = act.from + act.turn * turn;
       lift.spinV = 0;
+      storm.show(t, speed * (act.turn / (STORM.up / 2 + STORM.hold + STORM.down / 3)));
       if (hit(0)) bump(2.6);
-      if (t < up + holdFor) {
-        if (hit.every(0.05)) { body.susV += (rand() - 0.5) * 2.2; body.pitchV += (rand() - 0.5); }
-        if (hit.every(0.016)) {
-          const a = rand() * 7;
-          puff(Math.cos(a) * 2 * rand(), 0.3 + rand() * 1.5, Math.sin(a) * 1.5, 1.1, pale, 0.65);
-        }
-        if (hit.every(0.16)) spark((rand() - 0.5) * 2.6, 0.6 + rand(), (rand() < 0.5 ? -1 : 1) * 0.9, 9, 5);
-      }
-      if (hit(1)) { damage.preview(true); settle(); }
-      if (w > 0 && hit(T_DONE)) { bump(-1.4); spark(0, 1.9, 0, 24, 2); }
+      if (t < STORM.up + STORM.hold && hit.every(0.05)) { body.susV += (rand() - 0.5) * 2.2; body.pitchV += rand() - 0.5; }
+      if (hit(STORM.mend)) { damage.preview(true); settle(); }
+      if (hit(STORM_TIME)) { bump(-2.4); shine(); }
     },
   };
-  const T_DONE = 2.5;
+  /** The star off its fender, as on the way out of the garage. */
+  const shine = () => glint?.fire({ dir: ROOM_VIEW, quaternion: camera.quaternion });
   const MIST = GARAGE_ROOM.mist.map((hex) => new THREE.Color(hex));
 
   function begin(id) {
@@ -275,7 +272,7 @@ export function createGarageVisit({
     if (id === 'cham' || id === REPAIR_ID) {
       // Whole turns, forward, ending on the angle it rests at.
       lift.aim = null;
-      const laps = id === 'cham' ? 2 : 8;
+      const laps = id === 'cham' ? 2 : STORM.laps;
       act.turn = ((((REST - lift.spin) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) + (laps - 1) * Math.PI * 2;
     } else lift.aim = ANGLE[id] ?? REST;
     if (id !== REPAIR_ID) setParts(wearing());
@@ -299,10 +296,16 @@ export function createGarageVisit({
     const { id } = act;
     letGo();
     if (id === 'tyres') for (const w of wheels()) w.rotation.z = 0;
-    if (id === REPAIR_ID) { damage.preview(true); settle(); }
+    if (id === REPAIR_ID) { damage.preview(true); settle(); if (act.t < STORM_TIME) storm.cut(); }
     if (act.turn) lift.spin = REST;
     act = null;
     revs = Math.min(revs, 0.3);
+  }
+  /** With motion turned down it is there at once; a repair is one puff of dust and the star. */
+  function still() {
+    const { id } = act;
+    finish();
+    if (id === REPAIR_ID) { storm.cut(true); shine(); }
   }
   /** A repair that was paid for before the car had been seen to. */
   function settle() {
@@ -343,7 +346,7 @@ export function createGarageVisit({
     if (!again && id !== null) {
       on = [id];
       begin(id);
-      if (calm()) { act.t = 0; finish(); }
+      if (calm()) still();
     }
     draw();
   }
@@ -358,28 +361,28 @@ export function createGarageVisit({
     const fixed = on.includes(REPAIR_ID);
     on = want;
     idle = 0;
-    if (fixed !== on.includes(REPAIR_ID)) damage.preview(!fixed);
+    const id = added.at(-1);
+    // The dents go inside the cloud, unless something else is going on over the top of it.
+    if (id !== REPAIR_ID && fixed !== on.includes(REPAIR_ID)) damage.preview(!fixed);
     setParts(wearing());
     if (!added.length) { offPuff(); return; }
-    const id = added.at(-1);
-    if (id === REPAIR_ID) { bump(1.6); spark(0, 1.9, 0, 24, 2); return; }
     begin(id);
-    if (calm()) finish();
+    if (calm()) still();
   }
   function pay() {
     if (!visit || leaving || paid > 0 || !on.length) return;
     const sum = total();
     if (sum > visit.cash) { bill.shakeTotal(); return; }
-    finish();
+    // Buying is no reason to stop a repair that is still going, or most of them would never be seen.
+    const fighting = act?.id === REPAIR_ID;
+    if (!fighting) finish();
     const ids = on;
     const parts = ids.filter((id) => id !== REPAIR_ID);
-    const fight = parts.length < ids.length && bill.quietRepair && !calm();
-    if (!fight) hooks.onPay(ids);
+    if (!fighting || act.t >= STORM.mend) hooks.onPay(ids);
     else {
       // Paid for first, and mended inside the cloud.
       if (parts.length) hooks.onPay(parts);
       owed = () => hooks.onPay([REPAIR_ID]);
-      begin(REPAIR_ID);
     }
     if (parts.length < ids.length) visit.health = 1;
     for (const id of parts) {
@@ -390,7 +393,7 @@ export function createGarageVisit({
     visit.sold = [...visit.sold, ...ids];
     on = [];
     // The deck throws its cards at the car, and the invoice is stamped once.
-    lands = bill.quietRepair ? ids.map((_, i) => clock + LANDS.first + i * LANDS.each) : [];
+    lands = bill.deck ? ids.map((_, i) => clock + LANDS.first + i * LANDS.each) : [];
     cost = sum;
     paid = PAID_FOR;
     const had = visit.cash;
@@ -409,7 +412,7 @@ export function createGarageVisit({
     if (price > visit.cash) { bill.shakeDice(); return; }
     rolling = true;
     finish();
-    if (!bill.quietRepair) untick();
+    if (!bill.deck) untick();
     const mine = visit;
     const next = await hooks.onReroll(price);
     rolling = false;
@@ -470,6 +473,7 @@ export function createGarageVisit({
   function pose() {
     room.lift.position.y = lift.h;
     room.lift.rotation.y = lift.spin;
+    room.lift.visible = group.visible = !storm.hidesTaxi();
     room.ram.scale.y = Math.max(0.02, lift.h - 0.3);
     // On its wheels, whose foot is the group's origin; lower by however far the springs are in.
     group.position.set(0, UP + lift.h + body.air + body.sus, 0);
@@ -530,7 +534,9 @@ export function createGarageVisit({
       lift.aim = null;
       lift.spin += dt * 0.1 * Math.min(1, (idle - IDLE_AFTER) / 1.5);
     }
+    storm.update(dt, { h: lift.h, camera: camera.quaternion, coat: wearing().cham ? GARAGE_ROOM.whirlCham : PALETTE.taxiBody });
     pose();
+    glint?.update(dt);
 
     // Hurt enough to smoke, unless something is being tried on: the plume stands right where the motor goes.
     const bare = !on.length;
@@ -579,6 +585,7 @@ export function createGarageVisit({
     // Put away while the car is in here on the game's terms, and it is what the card is selling.
     setGlove(0);
     room.group.visible = true;
+    storm.group.visible = true;
     // The outline that shows the car through a building shows it through a cloud of smoke as well.
     was.outlined = group.getObjectByName('ghostRim')?.visible ?? true;
     setGhostOutlines(group, false);
@@ -604,6 +611,10 @@ export function createGarageVisit({
     lands = [];
     bill.open(false);
     room.group.visible = false;
+    storm.clear();
+    storm.group.visible = false;
+    room.lift.visible = group.visible = true;
+    glint?.update(10);
     flame.update(10, { x: 0, z: 0, yaw: 0, crashed: true, sidePipes: null }, false);
     sparks.update(10);
     puffs.update(10);
@@ -653,11 +664,16 @@ export function createGarageVisit({
       if (visit) return;
       enter();
       aimCamera();
+      // The repair's meshes are hidden until one is bought, which would leave their programs for that moment.
+      const hidden = storm.group.children;
+      for (const m of hidden) m.visible = true;
       try { draw3d(camera); } finally {
+        for (const m of hidden) m.visible = false;
+        storm.group.visible = false;
         room.group.visible = false;
         dayAgain();
       }
     },
-    state: () => ({ on: [...on], act: act && { ...act }, lift: { ...lift }, body: { ...body }, visit, paid, clock }),
+    state: () => ({ on: [...on], act: act && { ...act }, lift: { ...lift }, body: { ...body }, storm: storm.state(), visit, paid, clock }),
   };
 }
