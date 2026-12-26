@@ -268,7 +268,7 @@ struct SettingsRows: View {
                 #if os(iOS)
                 // menupage.js's Stick row: live, so two feels can be compared from the pause screen.
                 SettingsRow(label: "Stick", first: false, asleep: GameSettings.STICK_ASKED != nil) {
-                    MenuSegments(options: [("follow", "Follow"), ("float", "Float"), ("classic", "Old")],
+                    MenuSegments(options: [("float", "Float"), ("follow", "Follow"), ("classic", "Old")],
                                  picked: GameSettings.stickMode(values.stick).rawValue) { key in change { $0.stick = key } }.fixedSize()
                 }
                 #endif
