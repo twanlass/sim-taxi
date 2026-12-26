@@ -43,6 +43,7 @@ for n, m in PARTS.items(): RUNS[f'part-{n}'] = (12, PIN + ['-rain', str(m)])
 RUNS['part-told-dry'] = (12, PIN + ['-rain', '0', '-raindry', '1'])
 RUNS['part-no-drops'] = (12, PIN + ['-rain', '0', '-streaks', '0', '-splashes', '0'])
 RUNS['part-no-lens'] = (12, PIN + ['-rain', '0', '-lens', '0'])
+RUNS['part-default'] = (12, PIN + ['-rain', '48'])
 RUNS['part-was-again'] = (12, PIN + ['-rain', '0'])
 # As played, before and after; then the sun, with the roadworks and without, past where its gain ended.
 for s, a in {'rain': WET, 'storm': HIT}.items():
@@ -92,7 +93,7 @@ for name in SHORT if sys.argv[2:] == ['short'] else RAIN if sys.argv[2:] == ['ra
     with open(f'{out}/{name}.log', 'w') as f:
         try:
             r = subprocess.run(['xcrun', 'devicectl', 'device', 'process', 'launch', '--console', '--terminate-existing',
-                                '--device', TV, '--', B] + args, stdout=f, stderr=subprocess.STDOUT, timeout=300 if name == 'compile' else secs + 60)
+                                '--device', TV, '--', B] + args, stdout=f, stderr=subprocess.STDOUT, timeout=secs + 200)  # a set of -rain parts never run before compiles first
             code = r.returncode
         except subprocess.TimeoutExpired: code = 'timed out'
     log = open(f'{out}/{name}.log', errors='replace').read()

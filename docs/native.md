@@ -2951,8 +2951,10 @@ snow, taxi parked and sliding, in three cities, before and after with `tools/mac
 | shadow | 68,131 | 32,669 |
 
 On the TV (2026-12-26, `tools/tvfps.py <dir> short`) they took the sun's GPU time from 30 to 24 ms for
-twelve seconds, then it went back to 29, in the second the roadworks were placed; `sun-works` and
-`sun-no-works` in the script are there to tell those from the clock. In rain they gave half a frame a
+twelve seconds, then it went back to 29, in the second the roadworks were placed. It was not the roadworks:
+in `sun-works` and `sun-no-works` the GPU took 28.6 and 22.9 ms from the third second on, twelve seconds
+before any were placed, and nothing moved when they were. Both held an even 30. The likely reason is the GPU
+running at a lower clock when it has time to spare, so in sun read `held`, not `gpu med`. In rain they gave half a frame a
 second (23.3 to 23.9): that is pixels, below. `-faces 0` and `-fewrain 0` turn the first three and the last off. `-tricount 1` prints the counts, by pass and draw,
 with a still.
 
@@ -2969,6 +2971,20 @@ a time, under function constant 11, so `lite` only; every other device compiles 
 | 16 | nothing worked out for walls, dry ground and ground too little wet to show it | yes |
 | 32 | the noises off the lattice map, and a squall's edge only near its edge | yes |
 | 64, 128 | to time only: no wet ground at all; no mirror drawn or read | |
+
+On the TV (2026-12-26, overhead rain, worked out from `held` after the third second):
+
+| | before (`-rain 0`) | 16 + 32, in play | all (`-rain 60`) |
+|---|---|---|---|
+| 1260x709, pinned, no 30 to round to | 40.1 ms | 36.1 | 33.9 |
+| 1260x709, as played, rain / storm | 39.9 / 40.0 ms | | 34.1 / 33.6 |
+| 1440x810, as played, rain / storm | 45.9 / 46.0 ms | | 37.6 / 37.9 |
+
+Two runs of one build came within 0.1 ms. Told dry at run time the frame is 32.4 ms, so `all` has 6.1 of
+the 7.7 ms this shader can give. No streaks and splashes saves nothing, no lens drops 1.0. Parts 2, 4 and 8
+alone, 64 and 128 are not timed: that sitting ran out of time. A part's first launch may compile for more than a minute.
+In the storm run's last six seconds the GPU took 26 ms and frames were still up for 1, 2 and 3 refreshes
+in turn: that is pacing, not cost, and its cause is not known.
 
 The parts in play move some pixels by at most 7 levels of 255. The mirror and ripple parts can be seen side by side in
 `shots/tvos-rain/`, and wait for that look and for the TV's numbers. Only the ground's own draws compile
