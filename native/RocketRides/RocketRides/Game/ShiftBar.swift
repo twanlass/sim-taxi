@@ -30,11 +30,12 @@ final class ShiftBar {
 
     /// `shift` 1-based, `done` drop-offs made of `quota`; `breakSecs` > 0 while the break counts
     /// down to `shift` (the bar then shows the shift just cleared, full).
-    /// `clock` is a timed shift's whole seconds left, nil for none.
-    func set(shift: Int, done: Int, quota: Int, breakSecs: Int = 0, clock: Int? = nil) {
-        (label, isLate) = ShiftBar.label(shift: shift, done: done, quota: quota, breakSecs: breakSecs, clock: clock)
+    /// `clock` is a timed shift's whole seconds left, nil for none. `event` is an off-duty event's
+    /// label, shown in place of the break's countdown while it runs.
+    func set(shift: Int, done: Int, quota: Int, breakSecs: Int = 0, clock: Int? = nil, event: String? = nil) {
+        (label, isLate) = ShiftBar.label(shift: shift, done: done, quota: quota, breakSecs: breakSecs, clock: clock, event: event)
         isBreak = breakSecs > 0
-        accessibilityLabel = breakSecs > 0 ? "Off duty: shift \(shift) in \(breakSecs) seconds" : "Shift \(shift): \(done) of \(quota) riders"
+        accessibilityLabel = breakSecs > 0 ? event ?? "Off duty: shift \(shift) in \(breakSecs) seconds" : "Shift \(shift): \(done) of \(quota) riders"
         if quota == shownQuota && done == shownDone { return }
         let fresh = quota != shownQuota || done < shownDone
         if quota != shownQuota {
@@ -51,8 +52,8 @@ final class ShiftBar {
     /// How long before a timed shift's buzzer a shift still short of its quota warns.
     static let LATE_SECS = 20
     /// The bar's words, and whether they are the warning. Riders past the quota show as "+N".
-    static func label(shift: Int, done: Int, quota: Int, breakSecs: Int, clock: Int?) -> (String, Bool) {
-        if breakSecs > 0 { return ("Off duty · \(breakSecs)", false) }
+    static func label(shift: Int, done: Int, quota: Int, breakSecs: Int, clock: Int?, event: String? = nil) -> (String, Bool) {
+        if breakSecs > 0 { return (event ?? "Off duty · \(breakSecs)", false) }
         guard let clock else { return ("Shift \(shift)", false) }
         let time = "\(clock / 60):\(clock % 60 < 10 ? "0" : "")\(clock % 60)"
         if clock <= LATE_SECS && done < quota { return ("\(time) · \(quota - done) more!", true) }
