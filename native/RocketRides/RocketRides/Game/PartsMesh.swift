@@ -94,18 +94,30 @@ final class PartsMesh {
             }
         }
         if let m = magnet {
-            show(m.horseshoe, rig.has("magnet"))
-            show(m.mount, rig.has("magnet"))
-            m.rig.quaternion = fq(rig.magnetTurn)
-            m.rig.scale = f3(rig.magnetScale)
+            let on = rig.drawn("magnet"), lid = rig.load(), at = rig.placeMagnet()
+            show(m.horseshoe, on)
+            show(m.mount, on, Float(lid.scale))
+            m.mount.position = f3(lid.position)
+            m.mount.quaternion = fq(lid.quaternion)
+            m.rig.position = f3(at.position)
+            m.rig.quaternion = fq(at.turn)
+            m.rig.scale = f3(at.scale)
             strike(m.zap, zap)
         }
         strike(beam, far)
         if let s = seat {
-            for n in [s.base, s.spring, s.seat] { show(n, rig.has("eject")) }
-            let at = rig.placeSeat()
+            let on = rig.drawn("eject"), size = Float(rig.load().scale)
+            let root = rig.onSeatRoot(V3(0, 0, 0))
+            for n in [s.base, s.spring] {
+                show(n, on, size)
+                n.position = f3(root.position)
+                n.quaternion = fq(root.turn)
+            }
+            show(s.seat, on)
+            let up = rig.placeSeat(), at = rig.onSeatRoot(up.position, up.turn)
             s.frame.position = f3(at.position)
             s.frame.quaternion = fq(at.turn)
+            s.frame.scale = SIMD3(repeating: size)
         }
         if let g = goose {
             for n in g.meshes { show(n, rig.has("goose")) }
@@ -165,7 +177,7 @@ final class PartsMesh {
                 out.append(TaxiPatch(name: name, positions: bent.positions, normals: bent.normals, version: version))
             }
         }
-        if seat != nil, rig.has("eject") {
+        if seat != nil, rig.drawn("eject") {
             let name = "taxi-part-seat-spring"
             if chair == nil { chair = bake(name).map { seatCoil($0.positions, $0.normals) } }
             if let chair {

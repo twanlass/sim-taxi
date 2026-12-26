@@ -93,6 +93,8 @@ final class Magnet: RiderHold {
         return quatFromRotationMatrix(makeBasis(right, v3Cross(face, right), face))
     }
 
+    /// Whether anybody is on it, or on their way.
+    var busy: Bool { rider != nil }
     func on() -> Bool { fitted() && !taxi.crashed && !taxi.staged }
 
     /// Where a hanging figure's own origin (its feet) is this frame, in the world, and how it is turned.

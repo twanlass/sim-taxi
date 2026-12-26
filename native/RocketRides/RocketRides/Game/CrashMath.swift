@@ -136,6 +136,7 @@ enum CM {
 enum CrashPalette {
     static let taxiBody = CM.color(0xF5C130)
     static let taxiTrim = CM.color(0x2B2B30)
+    static let taxiHitFlash = CM.color(0xFF3A26)
     static let blastCore = CM.color(0xFFF3C4)
     static let blastGold = CM.color(0xFFA828)
     static let blastFlame = CM.color(0xFF7A1F)

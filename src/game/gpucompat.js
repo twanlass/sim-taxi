@@ -52,6 +52,13 @@ export function gpuCompat(scene) {
           const key = `${nameOf(o)}: ${what}`;
           unpatched.set(key, (unpatched.get(key) ?? 0) + 1);
         }
+        // A GLSL patch chained onto a node material is never called. It used to pass here unlisted,
+        // which is how the taxi drove for weeks without its chipped paint (geometry/taxiscratches.js).
+        if (Object.hasOwn(m, 'onBeforeCompile') && !m.userData.ported
+          && m.onBeforeCompile !== Object.getPrototypeOf(m).onBeforeCompile) {
+          const key = `${nameOf(o)}: onBeforeCompile on a node material`;
+          unpatched.set(key, (unpatched.get(key) ?? 0) + 1);
+        }
         continue;
       }
       if (m.isShaderMaterial || m.isRawShaderMaterial) {

@@ -586,7 +586,10 @@ strings compare as numbers).
   every draw under it but the ghost outline, and the damage parts by name (`taxi-boot-hinge`,
   `taxi-hood-bay`, `taxi-bumper-hinge` > `taxi-bumper-bar`, the lamp housings and wires, the
   broken screen, ...; the bumpers and mirrors are shown or hidden). The lamp pods' hang is written
-  over `TaxiMesh`'s.
+  over `TaxiMesh`'s. The hit flash (`TaxiDamageRig.flash`) is the nodes' `lift`, written here since
+  2026-12-26; before that the level was worked out and nothing read it. **The chipped paint is still
+  not drawn** (`TaxiDamageRig.wear`, read by nothing): it is decided per fragment, so it needs a few
+  lines in `Paint.h`, and any change to the shaders makes the 2017 Apple TV's stored pipelines stale.
 - *A struck car* stays in the traffic's own pools. The traffic's render pass skips a crashed car, so
   after it `traffic.writeWreckShell(car, shell.matrix, keep:)` writes the car's body, wheels and
   parts at its shell's pose, darkened by the shell's scorch; a vanished crush shell writes zeros.
@@ -3332,7 +3335,14 @@ parts do to the drive. The garage sells them (`PartsWire` sets `Game.shopStock`)
 | `game/streetparts.js`, `game/tumble.js` | `StreetParts.swift`, `Tumble.swift` |
 | `game/{magnet,ejector,riderfall,goose,squawk,slidesparks}.js`, `game/{disco,sparkles}.js` | a file each, `Disco.swift` for the last two |
 | `geometry/mirrorball.js` | `MirrorBall` in `PartsMesh.swift` |
+| `game/partloss.js`, `geometry/taxi.js` `trunkLoad` | `PartLoss.swift`, `TaxiDamageRig.trunkLoad` |
 | `main.js`'s wiring | `PartsWire.swift` |
+
+**The trunk's load has no node in the kit.** `TaxiDamageRig.trunkLoad` is a transform under the damage rig's group,
+so the replay's tape has it, and `PartsRig` puts the magnet, its mount and the seat through it. The seat's own
+root (`taxi-eject`) is left alone, because the garage drops the seat onto the car by moving that. A part that has
+been torn off is out of `fitted` at once and drawn (`PartsRig.drawn`) until it has landed. Checked in the cloud
+against the web's modules: the magnet, the seat, the hood with the motor's hole and a whole tear agree to 1e-5.
 
 **One call when a part changes: `game.parts?.wear()`,** after changing `game.parts!.owned` (a `TaxiParts`). It
 calls `setTaxiFit` for the four looks above and hands the rest to the rig, the collisions and the drive.
