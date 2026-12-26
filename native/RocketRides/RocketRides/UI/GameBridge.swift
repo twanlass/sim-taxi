@@ -112,6 +112,7 @@ final class GameDriveActions: GameUIActions {
     func newMoveClosed() { game?.newMove?.close() }
 
     /// The iris was tapped (iris.js `onSkip`): it jumps to black, and the card follows.
+    func touchDown() { game?.shiftStart.skip() }
     func skipIris() { game?.skipIris() }
 
     func playAgain() {
@@ -369,6 +370,8 @@ extension GameUI {
         model.put(\.shiftLeft, h.shiftClockHidden ? nil : s.shiftLeft)
         model.put(\.shiftBar, flow.shiftBarArgs.map { .init(shift: $0.shift, done: $0.done, quota: $0.quota, breakSecs: $0.breakSecs, clock: $0.clock, event: $0.event) })
         if model.shiftDoneLive.card != game.shiftDone.card { model.shiftDoneLive.card = game.shiftDone.card }
+        if model.shiftStartLive.card != game.shiftStart.card { model.shiftStartLive.card = game.shiftStart.card }
+        model.put(\.shiftBarAway, !game.paused && (game.shiftStart.card?.ms ?? 0) >= ShiftStartBeats.blackAt)
         model.put(\.shopUp, game.shopUp && model.screen == .playing)
         model.put(\.strikesShown, !h.strikesHidden)
         model.put(\.strikes, h.strikes)

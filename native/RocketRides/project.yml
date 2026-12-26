@@ -173,15 +173,15 @@ targets:
         buildPhase: resources
     preBuildScripts: *appPreBuild
     # The 2017 Apple TV's compiled pipelines (docs/native.md, "The first launch on the 2017 Apple
-    # TV"), unpacked from git. A wrong checksum fails the build; a stale archive is a warning.
+    # TV"), packed as in git: the export's codesign refuses the bare file. A wrong checksum fails the build; a stale archive is a warning.
     postCompileScripts:
       - name: Bundle the A10X pipelines
         basedOnDependencyAnalysis: false
         script: |
           RES="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
-          rm -f "$RES/a10x.binarchive"
+          rm -f "$RES/a10x.binarchive" "$RES/a10x.pipelines"
           if [ "$PLATFORM_NAME" != "appletvos" ]; then exit 0; fi
-          "$SRCROOT/tools/a10x.sh" bundle "$RES/a10x.binarchive" "$RES/default.metallib"
+          "$SRCROOT/tools/a10x.sh" bundle "$RES/a10x.pipelines" "$RES/default.metallib"
     # As the phone's: the App Store's id and Game Center. A build made on the Mac passes
     # `-xcconfig Config/Dev.xcconfig`; Xcode's own Run button does not (docs/native.md, "tvOS").
     configFiles:

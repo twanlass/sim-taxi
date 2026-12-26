@@ -22,7 +22,9 @@ if [ "${CI_PRODUCT_PLATFORM:-}" = "tvOS" ] && [ "$platform" != "appletvos" ]; th
   fail "an Apple TV action archived a $platform app: is its scheme RocketRidesTV?"
 fi
 if [ "$platform" = "appletvos" ]; then
-  [ -s "$app/a10x.binarchive" ] || fail "a10x.binarchive is not in the Apple TV app"
+  [ -s "$app/a10x.pipelines" ] || fail "a10x.pipelines is not in the Apple TV app"
+  # Unpacked it is a Mach-O, and the export's codesign refuses it after a green archive (build 537).
+  [ ! -e "$app/a10x.binarchive" ] || fail "a10x.binarchive is in the Apple TV app unpacked: it cannot be signed for export"
   [ -s "$app/Assets.car" ] || fail "the Apple TV app has no icon (Assets.car)"
 fi
 if codesign -d --entitlements :- "$app" 2>/dev/null | grep -q "com.apple.developer.game-center"; then

@@ -64,6 +64,8 @@ protocol GameUIActions: AnyObject {
     func speechReply(_ channel: HUDModel.SpeechChannel, _ index: Int)
     /// The iris was tapped: iris.js `onSkip`.
     func skipIris()
+    /// A finger landed anywhere, a control included. Listened for, never taken.
+    func touchDown()
 
     // Run end (runend.js; main.js L6486–6562)
 
@@ -104,6 +106,7 @@ extension GameUIActions {
     func speechDismissed(_ channel: HUDModel.SpeechChannel) {}
     func speechReply(_ channel: HUDModel.SpeechChannel, _ index: Int) {}
     func skipIris() {}
+    func touchDown() {}
     func runEndStatsShown() {}
     func initialsEntered(_ name: String) {}
     func runEndFinale() -> Bool { false }
