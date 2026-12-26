@@ -3185,6 +3185,16 @@ before it, shift 1's one rider could be anywhere, and it missed 12 of 30 (3 of 3
 at 60; Tyler kept 45, 2026-12-26); now that rider is the run's easy first. The risk it carries: a rider's destination is not shown until they are aboard, so
 with no clocks the kerb choice is mostly "the nearest one", and the skill is all in the driving.
 
+**A shift missed by a few feet plays in slow motion** (game/nearmiss.js; Tyler, 2026-12-26: "a slow mo
+fail screen that shows you just coming up short"). When the rider aboard at the buzzer was the one that
+would have made the quota, and the taxi was within `NEAR_GAP` (36 units, under two blocks) of dropping
+them, their ring stays up and the world drops to 0.12 of its speed, easing back over 2.6 s
+(`nearMissScale`). The camera frames the taxi and the ring together on wall time, the taxi brakes by itself and
+always stops outside the ring's reach (`rollShort`), and "So close!" lands bottom centre over how
+far it was, at 4 feet to a unit. At 2.9 s the iris closes on the empty ring, and the "Shift Missed!"
+card adds "The last was 27 ft away." Every other miss (nobody aboard, further off, two short, or a
+rider whose drop-off is still hidden) ends the plain way. `?nearmiss=classic` ends all of them that way.
+
 **A finished shift fades to black, counts itself up, then offers the shop** (game/shiftdone.js,
 Tyler, 2026-12-26: "a fade to black though to really like pause the game ... shift complete, count up
 really quickly how much money was earned and fares collected, and then fade back to the game"). The

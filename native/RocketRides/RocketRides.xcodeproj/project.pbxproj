@@ -295,6 +295,7 @@
 		82FACFF6005E011DC155D0B7 /* Dust.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1527348445188418C587420 /* Dust.swift */; };
 		82FBA1125C5D149F356939F6 /* DashRadioUnit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B64D3180200D272531DD875 /* DashRadioUnit.swift */; };
 		835E2321A1230EF1DE81C1ED /* FlowViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11AD8FA1CE5D925BC83B8144 /* FlowViews.swift */; };
+		5A5DE30EFE76FE8B9B23F0F4 /* NearMissView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5CB139E438B38BE20CBCA82 /* NearMissView.swift */; };
 		C1DC2EFC71AAF2FD30D7BACB /* ShiftDoneView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9453D0334BB172EFD22BBA9 /* ShiftDoneView.swift */; };
 		A384FA89177AFB82E59209D6 /* ShiftStartView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C16528D0DD4603D5529BC7BA /* ShiftStartView.swift */; };
 		83880395AA86B1F51AB70F30 /* sim.json in Resources */ = {isa = PBXBuildFile; fileRef = E3A5B4EE2DF315F072B53DA3 /* sim.json */; };
@@ -391,6 +392,7 @@
 		A89698547A1D5F5C7CE7BD34 /* CrashWire.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E95C0FF9CF457F14BBDCB97 /* CrashWire.swift */; };
 		A8EB58BD5ABC5DE40F00397E /* TaxiFlash.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7F2EFE8191C7E2A6F7A0097 /* TaxiFlash.swift */; };
 		A8F6CBD0604D39B6BB2A14F1 /* ShiftBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24FC6724DEB2AFDB3B27D6F4 /* ShiftBar.swift */; };
+		2B331CA79FF7777CEFB45D4F /* NearMiss.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9329A6D82660FBB3E552CDEA /* NearMiss.swift */; };
 		A7785E231C5A875EA6EE12EC /* ShiftDone.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68B32C9A2480CB7277177810 /* ShiftDone.swift */; };
 		BA2C4825F44B3C690807458C /* ShiftStart.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77271956AA2BADB94A9DBC9F /* ShiftStart.swift */; };
 		B62361EC6330162D7A4D6140 /* CashStack.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B2ED61F5EEB65EE86CCE31E /* CashStack.swift */; };
@@ -460,6 +462,7 @@
 		BF9B1EBBBDE85FC1CF2F5660 /* Backstory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65FA3158F40D754804816C7C /* Backstory.swift */; };
 		C01A55ADABF82D3325415C2C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 22A771A497548AE5BA14F06B /* Assets.xcassets */; };
 		C03FFC86E6E4305C06F3CAF4 /* FlowViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11AD8FA1CE5D925BC83B8144 /* FlowViews.swift */; };
+		168022F5255E52A4581C4C0F /* NearMissView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5CB139E438B38BE20CBCA82 /* NearMissView.swift */; };
 		97BB7DD2501C43DCBBC10E30 /* ShiftDoneView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9453D0334BB172EFD22BBA9 /* ShiftDoneView.swift */; };
 		1F3CB490D26A3CB8773A1747 /* ShiftStartView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C16528D0DD4603D5529BC7BA /* ShiftStartView.swift */; };
 		C13C4D3F4FB9E4AFC26CBDF8 /* BoxSpill.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BA88A5174E2B4ABDDB755A2 /* BoxSpill.swift */; };
@@ -528,6 +531,7 @@
 		DA0A98A0E08065DCDF485247 /* BurgerRun.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E94D0AD081D11D3372E8C65 /* BurgerRun.swift */; };
 		DA33D31F6CAF95F30ED736A9 /* FreeCollider.swift in Sources */ = {isa = PBXBuildFile; fileRef = B552EFD6DDE6C74600DAB8F5 /* FreeCollider.swift */; };
 		DA63A6B0D3156327932A7E7F /* ShiftBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24FC6724DEB2AFDB3B27D6F4 /* ShiftBar.swift */; };
+		26BA434361CB4FA7C2D4058E /* NearMiss.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9329A6D82660FBB3E552CDEA /* NearMiss.swift */; };
 		9288CB709F9D68FA473C032D /* ShiftDone.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68B32C9A2480CB7277177810 /* ShiftDone.swift */; };
 		9138059129567EB397CA66DF /* ShiftStart.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77271956AA2BADB94A9DBC9F /* ShiftStart.swift */; };
 		3EEAB0AD059140F4A1982464 /* CashStack.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B2ED61F5EEB65EE86CCE31E /* CashStack.swift */; };
@@ -653,6 +657,7 @@
 		0FD727150F0D9F569AA0EF38 /* LocoFlame.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocoFlame.swift; sourceTree = "<group>"; };
 		10AC6FBB19987D75BB7B113D /* WeatherU.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WeatherU.h; sourceTree = "<group>"; };
 		11AD8FA1CE5D925BC83B8144 /* FlowViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowViews.swift; sourceTree = "<group>"; };
+		C5CB139E438B38BE20CBCA82 /* NearMissView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NearMissView.swift; sourceTree = "<group>"; };
 		B9453D0334BB172EFD22BBA9 /* ShiftDoneView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShiftDoneView.swift; sourceTree = "<group>"; };
 		C16528D0DD4603D5529BC7BA /* ShiftStartView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShiftStartView.swift; sourceTree = "<group>"; };
 		122817AE7B895413F936B1F0 /* Opening.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Opening.swift; sourceTree = "<group>"; };
@@ -682,6 +687,7 @@
 		22A771A497548AE5BA14F06B /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		23E321EE84A0C3343732AA1E /* HitCue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HitCue.swift; sourceTree = "<group>"; };
 		24FC6724DEB2AFDB3B27D6F4 /* ShiftBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShiftBar.swift; sourceTree = "<group>"; };
+		9329A6D82660FBB3E552CDEA /* NearMiss.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NearMiss.swift; sourceTree = "<group>"; };
 		68B32C9A2480CB7277177810 /* ShiftDone.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShiftDone.swift; sourceTree = "<group>"; };
 		77271956AA2BADB94A9DBC9F /* ShiftStart.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShiftStart.swift; sourceTree = "<group>"; };
 		1B2ED61F5EEB65EE86CCE31E /* CashStack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CashStack.swift; sourceTree = "<group>"; };
@@ -1172,6 +1178,7 @@
 				B16D32513C668482D1315921 /* Settings.swift */,
 				E9B9862FDB35B631C5DB8E02 /* ShellWire.swift */,
 				24FC6724DEB2AFDB3B27D6F4 /* ShiftBar.swift */,
+				9329A6D82660FBB3E552CDEA /* NearMiss.swift */,
 				68B32C9A2480CB7277177810 /* ShiftDone.swift */,
 				77271956AA2BADB94A9DBC9F /* ShiftStart.swift */,
 				1B2ED61F5EEB65EE86CCE31E /* CashStack.swift */,
@@ -1373,6 +1380,7 @@
 				7DBD10B466817FE5919A44D6 /* CreditEggView.swift */,
 				BA7E3C58B5B8CD66BA2F9FF3 /* FarePointersLogic.swift */,
 				11AD8FA1CE5D925BC83B8144 /* FlowViews.swift */,
+				C5CB139E438B38BE20CBCA82 /* NearMissView.swift */,
 				B9453D0334BB172EFD22BBA9 /* ShiftDoneView.swift */,
 				C16528D0DD4603D5529BC7BA /* ShiftStartView.swift */,
 				2F84DE8D8BE43C9E5053C321 /* Fonts.swift */,
@@ -1684,6 +1692,7 @@
 				2600F636F4F25F61D37C6E3C /* Flames.swift in Sources */,
 				706FC82ECA531A0A9462642B /* Flatbed.swift in Sources */,
 				C03FFC86E6E4305C06F3CAF4 /* FlowViews.swift in Sources */,
+				168022F5255E52A4581C4C0F /* NearMissView.swift in Sources */,
 				97BB7DD2501C43DCBBC10E30 /* ShiftDoneView.swift in Sources */,
 				1F3CB490D26A3CB8773A1747 /* ShiftStartView.swift in Sources */,
 				0ADA62BE80EDB599288B70D6 /* Flyover.swift in Sources */,
@@ -1823,6 +1832,7 @@
 				A736ACC2751FF7FEF13C0D86 /* ShellBridge.swift in Sources */,
 				3EDBBDD34D540A94BEE0E21B /* ShellWire.swift in Sources */,
 				DA63A6B0D3156327932A7E7F /* ShiftBar.swift in Sources */,
+				26BA434361CB4FA7C2D4058E /* NearMiss.swift in Sources */,
 				9288CB709F9D68FA473C032D /* ShiftDone.swift in Sources */,
 				9138059129567EB397CA66DF /* ShiftStart.swift in Sources */,
 				3EEAB0AD059140F4A1982464 /* CashStack.swift in Sources */,
@@ -1983,6 +1993,7 @@
 				31BC98F46D1F6D5B728EA6EB /* Flames.swift in Sources */,
 				AA4678EC17252A3BC8A40C57 /* Flatbed.swift in Sources */,
 				835E2321A1230EF1DE81C1ED /* FlowViews.swift in Sources */,
+				5A5DE30EFE76FE8B9B23F0F4 /* NearMissView.swift in Sources */,
 				C1DC2EFC71AAF2FD30D7BACB /* ShiftDoneView.swift in Sources */,
 				A384FA89177AFB82E59209D6 /* ShiftStartView.swift in Sources */,
 				D0BA614D177BA2C5EA3FB5A2 /* Flyover.swift in Sources */,
@@ -2122,6 +2133,7 @@
 				91915A0036E92E86DA3613EF /* ShellBridge.swift in Sources */,
 				C44A08CA2EE39EE843528732 /* ShellWire.swift in Sources */,
 				A8F6CBD0604D39B6BB2A14F1 /* ShiftBar.swift in Sources */,
+				2B331CA79FF7777CEFB45D4F /* NearMiss.swift in Sources */,
 				A7785E231C5A875EA6EE12EC /* ShiftDone.swift in Sources */,
 				BA2C4825F44B3C690807458C /* ShiftStart.swift in Sources */,
 				B62361EC6330162D7A4D6140 /* CashStack.swift in Sources */,

@@ -971,14 +971,21 @@ final class FareSystem {
             // Whatever the outcome, the kerb empties: the shift ended on them, so nobody is struck. The
             // rider aboard goes too, unpaid and uncounted: the taxi comes out of the fade to black empty.
             for fare in state.fares where fare.stage == "waiting" { clear(fare) }
-            if let aboard { clear(aboard) }
+            // Just short of the quota with the drop-off in sight, their ring stays for the shot to be about.
+            var feet: Int? = nil
+            if let aboard, outcome == .missed, nearMissOn {
+                feet = feetShort(need: shift.quota(), got: shift.state.cleared, seats: 1, gap: distanceToTarget(aboard, taxiCar) - ARRIVE_RADIUS)
+            }
+            if let feet, let aboard {
+                state.nearMiss = NearMissResult(feet: feet, i: aboard.target.i, j: aboard.target.j, reach: ARRIVE_RADIUS)
+            } else if let aboard { clear(aboard) }
             switch outcome {
             case .cleared: events.append(FareEvent(type: "wave", fare: aboard, wave: shift.state.wave))
             case .missed:
                 let need = shift.quota()
                 state.gameOver = true
                 state.failTitle = "Shift Missed!"
-                state.failReason = "\(shift.state.cleared) of the \(need) \(need == 1 ? "rider" : "riders") shift \(shift.state.wave) needed."
+                state.failReason = "\(shift.state.cleared) of the \(need) \(need == 1 ? "rider" : "riders") shift \(shift.state.wave) needed." + (feet.map { " The last was \($0) ft away." } ?? "")
                 emit("shift-over", nil)
             }
         }

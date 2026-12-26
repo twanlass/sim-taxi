@@ -3132,6 +3132,14 @@ The `timed-begin` run of `tools/faretrace.mjs` matches the web exactly, and the 
 for iPhone and Apple TV, and in the simulator (`-wave 3`) the bar lands on the HUD's with no visible jump. Not yet checked: its pace on
 a phone, the tap that skips it with a thumb on the stick, and a new player's shift 1.
 
+## The slow-motion miss
+
+`Game/NearMiss.swift` holds the numbers and the shot, `UI/NearMissView.swift` the two lines. `FareSystem` decides at the
+buzzer (`state.nearMiss`), `Game.frame` slows `tick` and rolls the taxi by hand (a crashed taxi is posed by neither the
+traffic nor the damage rig), the ending's camera steps on wall time, and `CrashWire`'s end spot moves from the gap to
+the ring when the iris starts. `-nearmiss classic` is the plain miss. `tools/faretrace` has two such misses in its timed
+scenarios (64 and 78 ft) and matches the web. The view was only parsed on Linux, and is **uncompiled**.
+
 ## The cash pile (port of #999) and the candy cane route (port of #998)
 
 `CashStack.swift` is the pile's motion and projection, answering with flat strips; `CashStackView.swift` draws
