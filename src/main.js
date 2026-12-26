@@ -222,6 +222,7 @@ import { createGarageVisit } from './game/garageroom.js';
 import { createGarageBill } from './game/garagebill.js';
 import { showDayCard } from './game/daycard.js';
 import { createShiftBar } from './game/shiftbar.js';
+import { createHeatMeter } from './game/heatmeter.js';
 import { createShiftDone } from './game/shiftdone.js';
 import { createShiftStart } from './game/shiftstart.js';
 import { createHomeScreenTip } from './game/homescreen.js';
@@ -261,7 +262,7 @@ import { createCashTrail } from './game/cashtrail.js';
 import { setCityOccluders, sightlineClear, buildHeightField, heightAt } from './game/sightline.js';
 import { createBootleg, COMBO_GAP_MS as BOOTLEG_GAP_MS } from './game/bootleg.js';
 import { createSteer, decisionLane } from './game/steer.js';
-import { createJoystick, KNOB_TRAVEL as STICK_TRAVEL, DEAD_ZONE as STICK_DEAD_ZONE } from './game/joystick.js';
+import { createJoystick, KNOB_TRAVEL as STICK_TRAVEL, DEAD_ZONE as STICK_DEAD_ZONE, STICK_FEEL, STICK_MODES } from './game/joystick.js';
 import { createFreeDrive, FREE_TUNING, PAD_STEER, buildingBoxes } from './game/freedrive.js';
 import { QUARTER_VIEW } from './game/camera.js';
 import { createDriveDebug } from './game/drivedebug.js';
@@ -2212,6 +2213,11 @@ const classicRobberyCam = new URLSearchParams(window.location.search).get('robbe
 // and the robber taking their seat on tails (BANK_CHANCE in game/fares.js). `?bankfare=classic`
 // keeps the drive-past, with a bystander always outside and the alarm always on the building.
 const bankFare = robberyIntro && new URLSearchParams(window.location.search).get('bankfare') !== 'classic';
+// Playtest shortcut: start every run on the getaway. Unranked — see `isRankedRun`.
+const GETAWAY_NOW = new URLSearchParams(window.location.search).get('getaway') === 'now';
+// One city in seven has nowhere to put a bank (11 of 80 sampled), which would leave the shortcut doing
+// nothing. A random city loads again for another; a pinned one is the city that was asked for.
+if (GETAWAY_NOW && !city.bank && !seedPinned && !shot) window.location.reload();
 const robbery = city.bank && !shot
   ? createRobbery({
     site: city.bank,
@@ -2221,6 +2227,7 @@ const robbery = city.bank && !shot
     // The bank job owns the run to the cab, so the fare loop's boarding animation stands down.
     scripted: robberyIntro,
     trigger: bankFare ? 'fare' : 'drive',
+    slip: () => garageParts.gear().slip,
     // The police wait for the robber's line to be cleared — see `robberLine` above.
     holdAlarm: true,
     // ...and the robbery waits for a patrol chase to be over — see `busy` in game/robbery.js.
@@ -2235,6 +2242,21 @@ const robbery = city.bank && !shot
     // (game/arrest.js). The robber is delivered, so the chase can end the run: that is the trade
     // the drop-off asks for, and the full tank the robber boarded with is what pays for it.
     handOff: (cops) => patrol.pursueNearest(cops),
+    // The police have lost the taxi: the drop-off is on the map now, so drive at it.
+    onCooled: (fare) => {
+      popLabel('Lost them!');
+      haptic('perfect');
+      traffic.taxi.route = [];
+      traffic.taxi.pendingTarget = null;
+      dispatchToDropoff(fare);
+    },
+    // Seen again on the way there: no drop-off any more, so no route to it either.
+    onRespotted: () => {
+      popLabel('Spotted!');
+      haptic('bump');
+      traffic.taxi.route = [];
+      traffic.taxi.pendingTarget = null;
+    },
     // The frame the robber is in the car. It is the ordinary `'pickup'` handler's job, said once
     // here rather than smuggled into the event loop: the seat is full, the route the taxi was
     // driving is void, and the getaway dispatches itself exactly as any other drop-off does.
@@ -2629,9 +2651,10 @@ const LANDSCAPE_MAX_H = 600;
 const padViewOn = new URLSearchParams(window.location.search).get('padview') !== 'classic';
 // The two sticks' dead zones, live: the Drive panel (game/drivetune.js) tunes each on its own, the
 // thumb on glass and the pad's spring being different things to tune (Tyler, 2026-12-03: "joystick
-// feels diff on mobile vs my ps4 controller"). `touch` in CSS px of knob travel, `pad` 0..1 of the
-// stick's throw.
-const STICK_DEAD_DEFAULT = Object.freeze({ touch: STICK_DEAD_ZONE, pad: PAD_DEAD });
+// feels diff on mobile vs my ps4 controller"). `touch` in CSS px of thumb, `pad` 0..1 of the stick's
+// throw; and `throw`, the touch stick's own, in CSS px. The two touch numbers are for the stick that
+// lands under the thumb; `?stick=classic` keeps its own (game/joystick.js).
+const STICK_DEAD_DEFAULT = Object.freeze({ touch: STICK_FEEL.dead, pad: PAD_DEAD, throw: STICK_FEEL.travel });
 const stickDead = { ...STICK_DEAD_DEFAULT };
 // Tells the Drive panel which stick is steering, once the panel exists (`useInput` there).
 let useStickInput = () => {};
@@ -2830,7 +2853,7 @@ let rideGuide = null;
 function steerGuide(dt = 0) {
   const riding = fares.carrying();
   // No drop-off to guide to while a thrill seeker keeps it to themselves.
-  if (!riding || riding.veiled) { rideGuide = null; return null; }
+  if (!riding || riding.hot || riding.veiled) { rideGuide = null; return null; }
   const taxi = traffic.taxi;
   if (rideGuide?.target !== riding.target) {
     const origin = planOrigin(taxi);
@@ -2898,6 +2921,12 @@ function trimPathFrom(path, x, z, from) {
   return { at: best.k, path: [head, ...path.slice(best.k + 1)] };
 }
 const stickEl = document.getElementById('stick');
+// How the stick is held (`STICK_MODES` in game/joystick.js): `?stick=`, or the Settings page's Stick row.
+const stickAsked = STICK_MODES.find((m) => m === new URLSearchParams(window.location.search).get('stick'));
+const stickMode = () => stickAsked ?? settings.get().stick ?? STICK_MODES[0];
+const paintStickMode = () => document.body.classList.toggle('stick-lands', stickMode() !== 'classic');
+paintStickMode();
+settings.onChange(paintStickMode);
 const stick = steerStick && stickEl ? createJoystick({
   el: stickEl,
   toScreen: steerToScreen,
@@ -2907,6 +2936,8 @@ const stick = steerStick && stickEl ? createJoystick({
     ? (() => { let last = null; return (dir) => { if (dir != null && dir !== last) steer.count(); last = dir; }; })()
     : (dir) => steer.push(dir),
   back: () => { const at = decisionLane(traffic.taxi); return at ? opposite(at.d) : null; },
+  mode: stickMode,
+  feel: () => ({ travel: stickDead.throw, dead: Math.min(stickDead.touch, stickDead.throw - 1) }),
 }) : null;
 fares.setSteered(steerOn);
 // What a free taxi cannot drive through: the buildings, and nothing smaller. A field of its own
@@ -3032,7 +3063,7 @@ const freeDrive = steerFree && stick ? createFreeDrive({
     const k = keySteer?.vector();
     if (k) { useStickInput('pad'); return k; }
     const v = stick.vector();
-    if (!v || v.len < stickDead.touch) return null;
+    if (!v || v.len < STICK_DEAD_ZONE) return null;
     useStickInput('touch');
     return v;
   },
@@ -3548,8 +3579,8 @@ const chopper = createChopper(scene, makeRng(runSeed + 233), city.pad, {
   },
 });
 
-// The getaway's police helicopter — see game/policeheli.js. In once the taxi has made its first
-// checkpoint, its searchlight on the cab for the rest of the run to the drop-off; then over the
+// The getaway's police helicopter — see game/policeheli.js. In with the alarm (under
+// `?getaway=classic`, at the first checkpoint), its searchlight on the cab to the drop-off; then over the
 // robber on the corner through the arrest, after the car that takes them away for a few seconds,
 // and home. Cinematic only: nothing in the robbery or the patrol reads it. Null with no robbery.
 const HELI_FROM_CHECKPOINT = 1;
@@ -3574,6 +3605,12 @@ function heliTarget(dt) {
       return null;
     }
     const t = traffic.taxi;
+    // A heat chase: the searchlight is on the cab while a cop can see it and holds over the junction
+    // it was last seen at while none can, so breaking the line loses the helicopter too.
+    const last = robbery.state.lastSeen;
+    if (robbery.state.heatChase && !robbery.state.seen && last) {
+      return { x: nodeX(last.i, last.j), z: nodeZ(last.i, last.j) };
+    }
     return { x: t.x, z: t.z, yaw: t.yaw, moving: t.v > 1 };
   }
   const { arrest } = robbery;
@@ -5625,6 +5662,9 @@ function routeTo(target, { via = null, along = null, maxDetour, onto = target?.o
  * cruising on random turns until the rider's clock runs out.
  */
 function dispatchToDropoff(fare) {
+  // A robber still hot has no drop-off yet (`reveal` in game/fares.js): the taxi keeps rolling and
+  // the player picks the streets.
+  if (fare.hot) return;
   // A thrill seeker has not named it yet (game/specialriders.js): the taxi drives on as it was.
   if (fare.veiled) return;
   if (routeTo(fare.target)) {
@@ -5929,7 +5969,7 @@ function canRepair() {
 function resumeJob(handBack) {
   const riding = fares.carrying();
   if (riding) {
-    if (!riding.veiled && routeTo(riding.target)) fares.markDirected(riding, { pop: false });
+    if (!riding.hot && !riding.veiled && routeTo(riding.target)) fares.markDirected(riding, { pop: false });
     return;
   }
   if (!handBack) return;
@@ -6787,6 +6827,11 @@ function showShiftClock(left) {
 // rule says otherwise.
 let waveHudShown = '';
 let waveOnBreak = false;
+// The robbery getaway's heat, in the shift bar's place while the robber is still hot. Up from the
+// alarm, so it does not sit over the bank's cut or the robber's line.
+const heatEl = document.getElementById('heat-meter');
+const heatMeter = heatEl ? createHeatMeter(heatEl) : null;
+const heatOn = () => Boolean(robbery?.state.alarmed && robbery.state.heat > 0) && !fares.state.gameOver;
 /** What an off-duty event under way puts on the shift bar in place of the break's countdown. */
 const offDutyLabel = () => lunchRush?.label() ?? santaRun?.label() ?? null;
 const PRESENT_COLOR = new THREE.Color(PALETTE.presentWraps[0]);
@@ -6819,7 +6864,7 @@ function showWaveHud() {
   document.body.classList.toggle('waves-on', on);
   // Timed shifts have no strikes: nobody walks off, so the rings would only ever read empty.
   if (hud.strikes) hud.strikes.hidden = on ? waves.timed : ratingOn;
-  if (hud.shiftBar) hud.shiftBar.hidden = !on || !shiftBar;
+  if (hud.shiftBar) hud.shiftBar.hidden = !on || !shiftBar || heatOn();
   if (!hud.waveHud) return;
   hud.waveHud.hidden = !on || !!shiftBar;
   if (!on) { waveHudShown = ''; waveOnBreak = false; shiftBar?.reset(); return; }
@@ -7562,7 +7607,7 @@ function isRankedRun() {
   // A shift pinned to any length but the shipped one is a different-sized run on the same table.
   // `?god` is a test mode, not a score: a run nothing can end never goes on the table or to Game Center.
   // Nor does one that shopped at the settings page's $1 store.
-  return !shot && !GOD && !settings.get().dollarStore && pinnedCars === null && difficulty.getPinned() === null && !isFareClockPinned() && startWave === 1
+  return !shot && !GOD && !GETAWAY_NOW && !settings.get().dollarStore && pinnedCars === null && difficulty.getPinned() === null && !isFareClockPinned() && startWave === 1
     && (shiftSeconds === null || shiftSeconds === (today?.seconds ?? SHIFT_SECONDS));
 }
 
@@ -11258,6 +11303,10 @@ function tick() {
   // Held by the same gate the fare loop is: the opening vignette, the wipe and the Home Screen tip
   // each stop the world, and an event firing behind any of them is one the player never saw.
   if (!fareLoopHeld()) robbery?.update(dt);
+  // `?getaway=now`: the run opens on the robbery, wherever the taxi is. `count` is per run, so it is
+  // once a run and Play again does it again.
+  if (GETAWAY_NOW && robbery?.state.count === 0 && runBegun && !fareLoopHeld()
+    && !traffic.taxi.staged && !fares.state.gameOver) robbery.force();
   radio?.update(dt, { over: fares.state.gameOver });
   radioCue?.update(dt, { over: fares.state.gameOver });
   copShout?.update(dt, { over: fares.state.gameOver });
@@ -11717,10 +11766,13 @@ function tick() {
   // Up for a patrol chase or a getaway, and down for the arrest itself: once the cuffs are on, the
   // chase is over. `losing` is how far the patrol's own two escape counters have run (game/patrol.js),
   // which is what cools the lamp while the cop has lost sight of you.
+  heatMeter?.update(heatOn(), robbery?.state.heat, robbery?.state.seen);
   if (chaseSiren) {
     const chasing = patrol.state.phase === 'chase';
+    // A heat chase cools it the same way, on the meter: the lamp winds down as the police lose you.
+    const cooling = getaway() && robbery.state.heatChase && !robbery.state.seen;
     chaseSiren.update(!fares.state.gameOver && (chasing || getaway()), {
-      losing: chasing && !getaway()
+      losing: cooling ? 1 - robbery.state.heat : chasing && !getaway()
         ? Math.max(patrol.state.clear / ESCAPE_HOLD, patrol.state.unseen / SIGHT_HOLD) : 0,
       caught: patrol.state.phase === 'arrest' || fares.state.gameOver,
     });
@@ -12752,6 +12804,8 @@ window.__taxi = {
       popEarning(n);
     },
   } : null,
+  /** What this break offers, for the tools — see game/breakevents.js. */
+  breakEvents,
   /** Arcade survival's waves and tuner (game/waves.js); `on()` says whether this run plays them. */
   waves: { state: waves.state, heat: () => waves.heat(Math.max(0, traffic.taxi.hp / TAXI_HP)), on: wavesOn },
   /** Where this city's graffiti went (city/graffiti.js): one site per piece, empty on `?graffiti=classic`. */

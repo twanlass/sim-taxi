@@ -17,7 +17,9 @@ import { findRoute, planOrigin, allIntersections } from '../src/game/route.js';
 import { intersectionCentre, ARRIVE_RADIUS } from '../src/game/fares.js';
 import { steerPlan, readSwipe, decisionLane, exitDirs } from '../src/game/steer.js';
 import { RIGHT, UP, VIEW_DIR } from '../src/game/camera.js';
-import { snapStick } from '../src/game/joystick.js';
+import {
+  snapStick, stickPush, followCentre, createJoystick, KNOB_TRAVEL, DEAD_ZONE, STICK_FEEL,
+} from '../src/game/joystick.js';
 import { DIR, leftOf, lineX, lineZ, GRID_I, GRID_J, SIDEWALK_EXTRA, riverBanks, isArterialX, isArterialZ, LANE, BLOCK } from '../src/city/grid.js';
 import { TAXI_HALF_L, TAXI_HALF_W } from '../src/game/scatter.js';
 import { createFreeDrive, nudgeRoundPosts, NUDGE_MARGIN, NUDGE_BODY, createCollider, roadCorridors, screenToGround, headingToStick, magnet, stickMagnet, FREE_TUNING } from '../src/game/freedrive.js';
@@ -87,6 +89,51 @@ check('a hold keeps -Z through a wobble just below the horizontal',
 check('fresh, the same push reads +X', snapStick(...nearRight(-5), toScreen) === DIR.PX);
 check('a hold gives -Z up once the push is well past the border',
   snapStick(...nearRight(-20), toScreen, { prev: DIR.NZ }) === DIR.PX);
+
+// The stick under the thumb (`STICK_MODES`), driven by the events a thumb makes on a stick whose drawn
+// centre is (100, 300).
+{
+  const thumb = (mode) => {
+    const on = {};
+    const part = () => ({ style: {} });
+    const parts = { '.stick-knob': part(), '.stick-well': part() };
+    const el = {
+      querySelector: (q) => parts[q], addEventListener: (type, fn) => { on[type] = fn; }, setPointerCapture() {},
+      classList: { add() {}, remove() {} }, getBoundingClientRect: () => ({ left: 42, top: 242, width: 116, height: 116 }),
+    };
+    const stick = createJoystick({ el, toScreen, onPush() {}, mode: () => mode });
+    const at = (type) => (x, y) => { on[type]({ clientX: x, clientY: y, pointerId: 1, isPrimary: true, preventDefault() {} }); return stick.vector(); };
+    return { down: at('pointerdown'), move: at('pointermove'), up: at('pointerup'), parts };
+  };
+  const pushed = (v) => Boolean(v) && v.len >= DEAD_ZONE;
+  for (const mode of ['follow', 'float']) {
+    const t = thumb(mode);
+    check(`stick ${mode}: landing 30px off the drawn centre steers nothing`, !pushed(t.down(130, 300)));
+    check(`stick ${mode}: a thumb settling inside the dead zone steers nothing`, !pushed(t.move(130 + STICK_FEEL.dead - 1, 300)));
+    const v = t.move(130, 300 - STICK_FEEL.dead - 1);
+    check(`stick ${mode}: past it, the push is off where the thumb landed`, pushed(v) && Math.abs(v.dx) < 1e-9 && v.dy < 0);
+    check(`stick ${mode}: at the rim it is the classic stick's full push`, Math.abs(t.move(130 + STICK_FEEL.travel, 300).len - KNOB_TRAVEL) < 1e-9);
+    t.up(130, 300);
+    check(`stick ${mode}: let go, the drawing goes home`, t.parts['.stick-well'].style.transform === '' && t.parts['.stick-knob'].style.transform === '');
+  }
+  check('stick classic: landing 30px off the drawn centre is already a push', pushed(thumb('classic').down(130, 300)));
+  // How far back a thumb that has run 90px right has to come before the push is to the left.
+  const wayBack = (mode) => {
+    const t = thumb(mode);
+    t.down(100, 300);
+    t.move(190, 300);
+    for (let x = 189; x > -200; x--) { const v = t.move(x, 300); if (pushed(v) && v.dx < 0) return 190 - x; }
+    return Infinity;
+  };
+  const back = { follow: wayBack('follow'), float: wayBack('float'), classic: wayBack('classic') };
+  check('stick follow: the other way is never further off than the rim and the dead zone',
+    back.follow <= STICK_FEEL.travel + STICK_FEEL.dead + 1 && back.follow < back.classic && back.follow < back.float,
+    `follow ${back.follow}px, float ${back.float}, classic ${back.classic}`);
+  const c = followCentre(0, 0, 30, 40, 40);
+  check('stick follow: the centre is towed along behind the thumb', Math.abs(c.cx - 6) < 1e-9 && Math.abs(c.cy - 8) < 1e-9);
+  check('stick: the push grows all the way out', [4, 8, 20, 30, 40, 48, 90].every((r, i, all) => i === 0
+    || stickPush(r, 0, STICK_FEEL).len >= stickPush(all[i - 1], 0, STICK_FEEL).len));
+}
 
 // --- 2. A steered taxi arrives -------------------------------------------------------------------
 const STEP = 1 / 60;

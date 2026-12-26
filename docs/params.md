@@ -236,6 +236,8 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?robberycam=classic` | The bank job's cut framed the first way, averaged on the cab in the ground plane, a held Loco push-in left on, and the L's deck left solid over the shove | | ported | [gameplay.md](gameplay.md#the-cuts-framing) |
 | `?bankpickup=classic` | The bank rider is collected anywhere within `ARRIVE_RADIUS` of the bank's junction, from any side, instead of level with the steps on the bank's own street | | ported | [gameplay.md](gameplay.md#the-bank-robbery) |
 | `?robberclock=classic` | The getaway's clock: an urgency crystal over the roof, a robber who bails when it runs out, and a $50 bonus that shrinks with it | | ported | [gameplay.md](gameplay.md#no-clock-on-the-getaway) |
+| `?getaway=now` | Playtest: every run opens on the robbery, wherever the taxi is, straight into the getaway. The run is not ranked. A random city with no bank reloads for one that has it | | n/a | [gameplay.md](gameplay.md#losing-the-police) |
+| `?getaway=classic` | The robbery getaway's four checkpoints and far-side drop-off, instead of the heat meter and a drop-off that appears once the police lose you | | web only | [gameplay.md](gameplay.md#losing-the-police) |
 | `?robberyodds=classic` | The bank rider's coin stays a fair 50/50 instead of loading toward a robbery with each bank ride | #522 | ported | [gameplay.md](gameplay.md#the-bank-job) |
 | `?uturn=classic` | The first U-turn, a spin on the spot, instead of the handbrake turn | #458 | ported | [gameplay.md](gameplay.md) |
 | `?barrelroll=classic` | Big Air flown level, no barrel roll | #485 | ported | [river.md](river.md) |
@@ -259,6 +261,7 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?passpace=classic` | The overtaking taxi held back to the passed car's speed while it swings out, and to a truck's through every junction of the pass | #520 | ported | [traffic.md](traffic.md) |
 | `?hop=classic` | A hop can stall in mid-air: braking (or crawling) over the hump hangs the taxi in the air | | ported | [river.md](river.md) |
 | `?fuel=limited` | Steering's bottomless Loco tank (and hidden gauge) back to the ordinary one that drains and refills: with the combined pill, gas speed once it runs dry | | n/a | [gameplay.md](gameplay.md#steering) |
+| `?stick=float` / `=follow` / `=classic` | How Joystick mode's touch stick is held, over the Settings page's Stick row. `float` (the default): the centre is where the thumb lands. `follow`: it also trails the thumb past the rim. `classic`: the drawn centre, a 34px throw and a 12px dead zone, instead of 48 and 8 | | ported | [gameplay.md](gameplay.md#the-touch-stick) |
 | `?controls=classic` | Joystick mode's stick and pedals as they were: a dark blurred well with a dark knob, and the NES B and A discs, instead of plain translucent white glass discs with a springy press | | ported | [gameplay.md](gameplay.md#steering) |
 | `?locobutton=classic` | Joystick mode's row of three — brake, a green gas pedal and Loco on its own button — instead of gas and Loco in one pill | | ported | [gameplay.md](gameplay.md#steering) |
 | `?steer=rails` | The queued-turn stick (snap to a street, turn at the next corner, flick to overtake) instead of free driving | | n/a | [gameplay.md](gameplay.md#steering) |

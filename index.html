@@ -590,6 +590,25 @@
       @media (min-width: 540px) {
         #shift-bar { top: 0; height: var(--hud-row); }
       }
+      /* The getaway's heat meter (game/heatmeter.js), in the shift bar's place while it is up. */
+      #heat-meter[hidden] { display: none; }
+      #heat-meter {
+        position: absolute; top: calc(var(--hud-row) + 2px);
+        left: calc(50vw - var(--hud-side) - var(--safe-left)); translate: -50% 0;
+        width: 148px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+        gap: 5px;
+      }
+      #heat-meter .heat-label {
+        font-size: 13px; line-height: 14px; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap;
+        /* Red on a sunlit wall is unreadable bare. */
+        text-shadow: 0 0 3px rgba(18, 19, 24, 0.85), 0 1px 2px rgba(18, 19, 24, 0.9);
+      }
+      #heat-meter .heat-track {
+        position: relative; width: 100%; height: 8px; border-radius: 4px; overflow: hidden;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+      }
+      #heat-meter .heat-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; }
+      @media (min-width: 540px) { #heat-meter { top: 0; height: var(--hud-row); } }
       .shift-bar.is-snap .shift-bar-fill, .shift-bar.is-snap .shift-bar-taxi { transition: none; }
       .shift-bar.is-break .shift-bar-label { color: #6BE08A; }
       /* A timed shift's last seconds (game/shiftbar.js LATE_SECS), in the shift clock's own red. */
@@ -1499,6 +1518,12 @@
         /* 24px further in than the inset: the fuel arc's crown reaches past the button's box. */
         --gas-left: calc(100% - var(--ctl-right) - var(--gas-d) - 24px);
         --stick-d: 116px;
+        /* Its resting spot, the same distance from the left edge as from the bottom (Tyler, 2026-12-26:
+           "make center of the joy the same distance from the bottom and left"). The height is where he
+           circled his thumb's rest on a screenshot, 40 up from the pedals' line: 113 to the centre both
+           ways on an 874 x 402 phone, which leaves the drawn edge 55 in, clear of the Dynamic Island. */
+        --stick-up: 40px;
+        --stick-edge: calc(var(--ctl-bottom) + (var(--gas-d) - var(--stick-d)) / 2 + var(--stick-up));
       }
       body.steer-stick #cargo-dock {
         left: calc(var(--gas-left) - var(--pedal-gap) - var(--brake-d) + (var(--brake-d) - 42px) / 2);
@@ -1507,25 +1532,28 @@
       #stick { display: none; }
       body.steer-stick #stick {
         display: block;
-        position: fixed; left: var(--ctl-left); bottom: calc(var(--ctl-bottom) + (var(--gas-d) - var(--stick-d)) / 2);
+        position: fixed; left: var(--stick-edge); bottom: var(--stick-edge);
         width: var(--stick-d); height: var(--stick-d); z-index: 20;
         user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none;
       }
       /* The thumb's reach, as the pedals have: a thumb lands off the drawn well more often than on it. */
       #stick::before { content: ''; position: absolute; inset: -24px; }
+      /* With the centre landing under the thumb (game/joystick.js) there is no aiming at the well, so
+         the reach is a thumb wide all round. */
+      body.stick-lands #stick::before { inset: -48px; }
       #stick .stick-well {
         position: absolute; inset: 0; border-radius: 50%;
         background: rgba(12, 14, 20, 0.42);
         box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.35);
         -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
-        pointer-events: none;
+        pointer-events: none; transition: transform 0.12s ease;
       }
       #stick .stick-knob {
         position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px 0 0 -27px;
         border-radius: 50%; background: #23262E; box-shadow: 0 0 0 3px #0B0C10, 0 3px 0 3px rgba(0, 0, 0, 0.35);
         pointer-events: none; transition: transform 0.12s ease;
       }
-      #stick.is-held .stick-knob { transition: none; }
+      #stick.is-held .stick-knob, #stick.is-held .stick-well { transition: none; }
       /* --- A game controller (game/gamepad.js) ---------------------------------
          With a pad in hand the touch stick has nothing to say, so it goes; the pedals stay, because
          they show the hold. The ring is the pad's focus on a menu: a thick yellow outline clear of
@@ -1657,14 +1685,14 @@
         background: rgba(255, 255, 255, 0.16);
         box-shadow: 0 2px 12px rgba(0, 0, 0, 0.14);
         -webkit-backdrop-filter: none; backdrop-filter: none;
-        transition: opacity 0.25s ease;
+        transition: transform 0.12s ease, opacity 0.25s ease;
       }
       body.controls-glass #stick .stick-knob {
         background: rgba(255, 255, 255, 0.5);
         box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.7), 0 2px 8px rgba(0, 0, 0, 0.2);
         transition: transform 0.12s ease, opacity 0.25s ease;
       }
-      body.controls-glass #stick.is-held .stick-well { opacity: 0.45; }
+      body.controls-glass #stick.is-held .stick-well { opacity: 0.45; transition: opacity 0.25s ease; }
       body.controls-glass #stick.is-held .stick-knob { opacity: 0.7; transition: opacity 0.25s ease; }
 
       body.shot-mode #boost, body.shot-mode #brake, body.shot-mode #gas, body.shot-mode #stick { display: none; }
@@ -3608,6 +3636,8 @@
       </div>
       <!-- The default: the same numbers as a notched bar with a mini taxi, top centre (game/shiftbar.js). -->
       <div id="shift-bar" class="shift-bar" role="status" aria-label="Shift 1" hidden></div>
+      <!-- The robbery getaway's heat: drains while no cop can see the taxi (game/heatmeter.js). -->
+      <div id="heat-meter" role="status" hidden></div>
       <div id="strikes" role="img" aria-label="No riders lost" hidden>
         <span class="strike"></span><span class="strike"></span><span class="strike"></span>
       </div>
