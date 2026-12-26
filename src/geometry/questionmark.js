@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { unlitMaterial } from '../util/geo.js';
-import { DIAMOND_HALF_H, DIAMOND_RIM_ORDER, EMISSIVE, HIGHLIGHT_EMISSIVE } from './diamond.js';
+import { DIAMOND_HALF_H, DIAMOND_ORDER, DIAMOND_RIM_ORDER, EMISSIVE, HIGHLIGHT_EMISSIVE } from './diamond.js';
 
 // The VIP's marker: a chunky extruded question mark where every other fare wears a plumbob.
 //
@@ -147,13 +147,17 @@ export function createQuestionMark(colorHex) {
     flatShading: true,
     // Refuses the haze for the same reason the plumbob does: this is a marker, not scenery.
     fog: false,
+    // Solid until it fades for distance (`setOpacity`). In the transparent queue all along, because
+    // switching the flag at run time would compile a second program mid-run.
+    transparent: true,
   }));
+  mesh.renderOrder = DIAMOND_ORDER;
   // No shadow, like the plumbob's (geometry/diamond.js): a marker hanging in the air, not scenery.
   mesh.castShadow = false;
 
-  // Opaque, so the ordinary inverted hull works as-is: the glyph writes depth in the opaque pass,
+  // The ordinary inverted hull: the glyph draws first and writes depth,
   // and the hull's back faces fail the test everywhere but the ring around the silhouette.
-  const rim = new THREE.Mesh(RIM_GEO, unlitMaterial({ color: 0x000000, side: THREE.BackSide }));
+  const rim = new THREE.Mesh(RIM_GEO, unlitMaterial({ color: 0x000000, side: THREE.BackSide, transparent: true }));
   rim.renderOrder = DIAMOND_RIM_ORDER;
   mesh.add(rim);
 
@@ -163,6 +167,10 @@ export function createQuestionMark(colorHex) {
     setColor(value) {
       mesh.material.color.set(value);
       mesh.material.emissive.set(value);
+    },
+    setOpacity(amount) {
+      mesh.material.opacity = amount;
+      rim.material.opacity = amount;
     },
     setHighlight(amount) {
       mesh.material.emissiveIntensity = THREE.MathUtils.lerp(EMISSIVE, HIGHLIGHT_EMISSIVE, amount);

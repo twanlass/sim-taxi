@@ -1161,13 +1161,13 @@ route is planned — but it was enforced in *silence*, and a tap that does nothi
 indistinguishable from a tap that missed. So the board now says the rule twice, once before the tap
 and once after it.
 
-**Before.** A waiting rider's mark steps back for as long as the seat is full: the **glow goes off
-both halves of it**, the crystal's **bounce damps to a stop**, and the disc under their feet darkens
-(0.42× on the rim and fill, half opacity on the fill) and drops its sweep — all of it eased over
-0.3s, because a halo that vanishes on one frame reads as the marker being switched off rather than
-turned down. The bounce is *damped* rather than stopped, and it settles onto a
-height the eye already knows: `bounceOffset` is `abs(sin)` and touches 0 once a cycle, so the rest
-position is a place the marker has been landing on all along — it reads as stopping, not dropping.
+**Before.** A waiting rider's mark steps back for as long as the seat is full: the **disc under their
+feet goes away**, the **pie shrinks to 75%** (`BACKGROUND_SCALE`), its **glow goes off** and its
+**bounce damps to a stop**, all eased over 0.3s. When the seat empties the same things run backwards.
+The disc pulls back into its own centre rather than switching off, and the bounce settles onto a
+height the eye already knows: `bounceOffset` is `abs(sin)` and touches 0 once a cycle, so it reads as
+stopping, not dropping. The clock keeps draining and the pie keeps its colour and slices, so which
+rider is closest to walking off can still be read on the way to a drop-off.
 
 **And it reaches the frame edge.** The off-screen pointer arrows
 ([rendering.md](rendering.md#off-screen-fare-pointers)) go the whole way rather than dimming: with a
@@ -1187,27 +1187,13 @@ latch could be released. A rider who *spawns* while the seat is full opens alrea
 that is the fifth argument to `showAt`, passed rather than set afterwards because these markers are
 pooled and the loop does not tick a fare on the frame it spawns.
 
-**The crystal keeps its size and its hue; the glow and the bounce are what go.** Shrinking it reads
-as a *different, smaller kind of marker* rather than as the same one turned down, and takes the hue
-— which is the clock — down with it in screen area. The glow is the right thing to spend instead,
-because the bloom's spill is an order of magnitude wider than the thing spilling
-([rendering.md](rendering.md#bloom--gamebloomjs)), so it is most of
-what makes a marker carry across the city. The hop is the other half of the same claim — a thing
-that moves on its own is a thing asking to be pressed — so it damps out on the same curve. Between
-them they are the loudest pair available that doesn't touch what the marker *says*.
-`setEmissiveScale` is how the glow goes, rather than `unmarkEmissive`/`markEmissive` per
-transition: these markers are pooled and switch several times a run, and the scalar can be eased
-where a flag cannot.
-
-**The disc darkens rather than disappearing, and that is the whole design decision.** The disc is
-the half of the mark that survives this camera — a rider whose crystal is behind a tower still has
-colour on the tarmac ([corners the camera cannot see](#corners-the-camera-cannot-see)) — and the
-colour it is carrying is that rider's clock. A waiting fare running out is a
-[strike](difficulty.md#strikes), and [the clock is budgeted](#the-clock-is-budgeted) as if each
-rider were the one served next: which rider is still makeable is exactly what the player should be
-reading on the way to a drop-off. Hiding the disc would take the ordering puzzle off the road at the moment
-it is being driven. What *can* go is the sweep — the beam circling the rim means "this is a live
-target" and nothing else, so it is the one layer that was saying something untrue.
+**75%, and no disc.** The crystal at half size read as a different, smaller kind of marker, and at full
+size over a darkened disc it still read as a rider you could pick up. A disc means "go here", which is
+untrue until the seat is free. The cost is that a waiting rider whose pie is behind a tower has no mark
+on the tarmac until then. Both earlier versions are in
+[history](gameplay-history.md#the-board-steps-back-while-the-seat-is-full). `setEmissiveScale` is how
+the glow goes, rather than `unmarkEmissive`/`markEmissive` per transition: these markers are pooled and
+switch several times a run, and the scalar can be eased where a flag cannot.
 
 **After.** A refused tap gets an answer: the tapped rider's crystal shakes sideways (three swings
 over 0.34s, damped, along the screen's own right) and the **drop-off's disc swells** — "not this
@@ -5383,6 +5369,14 @@ Opening it costs no load: its shaders are linked with the rest at boot (`warm`).
   only the garage runs). WebGPU only: the WebGL frame keeps no depth of everything it draws.
 - **The work is functions of the seconds since it started** (`TRY`), so another card can cut one short
   anywhere, and the native app runs the same numbers.
+- **A repair is a cartoon fight** (`game/repairstorm.js`, meshes in `geometry/repairstorm.js`; Tyler, 2026-12-26:
+  "bring back the amazing repair effect", from the 12-22 mockup). Swiping the repair on whirls the taxi eight times
+  round in three seconds inside a cloud of dust, with tools, a cone, a spring and a wheel flying out, and it eases
+  round out of the cloud whole, with the star off its fender. The dents go at `STORM.mend`, when it cannot be seen:
+  at speed the taxi is not drawn at all but swapped for a smear of itself, a lathe of its own colors.
+  Buying does not stop it. Another card does, and the cloud blows away in 0.4 s. With motion turned down it is one
+  puff and the star. The look is in the vertices, so the native app draws the same meshes with no shader of its own,
+  and an all but clear ball in the cloud writes the depth that keeps the focus pass from blurring it.
 - The smoke is the room's own round puffs. The street's dust is faceted and see-through, which is right at
   8 px and looked like broken glass at 80. The taxi's yellow outline is off in here, or it would draw the car
   through them.
@@ -5393,8 +5387,7 @@ Opening it costs no load: its shaders are linked with the rest at boot (`warm`).
   back: the deck loops, and the one that was tried "makes it too hard to select a card and apply it".
 - **Nothing is charged until Buy.** What is on the taxi stands small beside the button with the total, a tap puts
   one back, and any number are paid for at once. Over the player's cash the button says by how much. A part
-  whose spot is taken sends the other back to the deck. The dents go when a repair is tried on, and its three
-  seconds of work play once it is paid for. A drag on the taxi turns the car.
+  whose spot is taken sends the other back to the deck. A drag on the taxi turns the car.
 - **The pack is an event** (`game/packopening.js`): it comes up big with the lights down, a finger along its top
   tears the foil, and two cards burst out face down to be tapped over. They land on top of the deck, at their
   normal price. The $20 goes as the foil gives way; a tap well beside a whole pack puts it back for nothing.

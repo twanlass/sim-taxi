@@ -145,22 +145,20 @@ const slicesIn = (fraction) => Math.max(0, Math.ceil(fraction * PIE_SLICES - 1e-
 //
 // There is one seat. `markDirected` (game/fares.js) has always refused a kerbside fare while
 // carrying one, and playtesters kept tapping them anyway — so a waiting rider's mark now steps back
-// for as long as the seat is full: the crystal shrinks, and the disc under their feet darkens and
-// loses its sweep (geometry/targetring.js).
+// for as long as the seat is full: the crystal shrinks to 75% and stops glowing and bouncing, and the
+// disc under their feet goes away (geometry/targetring.js).
 //
-// **Quieter, never gone, and never smaller.** A waiting fare's clock keeps draining while you
+// **Quieter, never gone.** A waiting fare's clock keeps draining while you
 // drive, and running one out ends the run — and `budgetFor` charges every new arrival for the whole
 // waiting queue ahead of it, so which rider is closest to the edge is exactly what the player should
 // be reading on the way to a drop-off. The step-back says "not yet", not "not there".
 //
-// The crystal was shrunk to half for a first cut and it is **back at full size**: it read as a
-// different, smaller kind of marker rather than as the same one turned down, and it took the hue —
-// which is the clock — down with it in screen area. What goes instead is the **glow** and the
-// **bounce**. Both halves of the mark are in the bloom (see markEmissive below), and the spill is
-// an order of magnitude wider than the thing spilling, so it is most of what makes a marker carry
-// across the city; the hop is the other half of the same claim, because a thing that moves on its
-// own is a thing asking to be pressed. Between them they are the loudest pair that can come off a
-// marker without touching what it *says*: same size, same hue, same place, still — no halo.
+// The crystal was shrunk to half for a first cut, which read as a different, smaller kind of marker,
+// and then kept at full size over a darkened disc, which still read as a rider you could pick up
+// (Tyler, 2026-12-26). 75% sits between them, and with the disc gone the pie is the whole mark. The
+// **glow** and the **bounce** go too: the bloom's spill is an order of magnitude wider than the thing
+// spilling, and a thing that moves on its own is a thing asking to be pressed. The hue and the slices
+// stay as they are, because they are the clock.
 //
 // **The bounce is damped, not stopped.** `bg` scales its amplitude, so a marker settles onto its
 // rest height over the same 0.3s the glow fades in rather than freezing wherever in the cycle the
@@ -176,6 +174,7 @@ const slicesIn = (fraction) => Math.max(0, Math.ceil(fraction * PIE_SLICES - 1e-
 // reason: a still marker that knocks once is a clock stepping down, which is news rather than an
 // invitation.
 const BACKGROUND_GLOW = 0;
+export const BACKGROUND_SCALE = 0.75;   // of the crystal's size, fully backgrounded
 // Seconds to cross, either way. Longer than a kick and shorter than the boarding animation, so the
 // board settles into its new reading while the rider is still climbing in rather than snapping on
 // the pickup frame — which already has a crystal in flight and two discs trading places. A halo
@@ -200,7 +199,7 @@ const BACKGROUND_EASE = 0.3;
 const REFUSE_TIME = 0.34;
 const REFUSE_HZ = 8.5;         // ~3 shakes inside the envelope
 const REFUSE_AMPLITUDE = 0.55; // world units at the first swing, ~4px at play zoom, and it is a
-                               // position offset rather than a scale, so a half-size crystal shakes
+                               // position offset rather than a scale, so a shrunken crystal shakes
                                // proportionally further rather than proportionally less
 
 /**
@@ -329,24 +328,34 @@ export function createFareMarker(scene, phase = 0) {
   // shrinking in front of the player as their first act.
   let bg = 0;
   let bgTarget = 0;
+  // How far the mark has faded for distance on the frame edge (`setShift`), 0 solid.
+  let fade = 0;
+  function setFade(next) {
+    if (next === fade) return;
+    fade = next;
+    diamond.setOpacity(1 - fade);
+    mystery.setOpacity(1 - fade);
+    for (const g of glyphs.values()) g.setOpacity(1 - fade);
+    applyBackground();
+  }
 
   /**
-   * Push the current step-back to the two things that carry it: the disc's dim, and the glow on
-   * both halves of the mark.
+   * Push the current step-back to the disc's going away and the glow on both halves of the mark. The
+   * crystal's size is the third part, and lives with the rest of its scale in `update`.
    *
-   * One function because they have to move together — a crystal with its halo gone over a disc at
-   * full brightness is not a marker turned down, it is a marker with a bug. Written unconditionally
+   * One function because they have to move together. Written unconditionally
    * on every frame the marker is visible rather than only while `bg` is moving: both setters are a
    * compare-and-return on the common path, and unconditional is one less way to leave a rider the
    * player can now take sitting there with no glow on them.
    */
   function applyBackground() {
-    ring.setDim(bg);
+    ring.setAway(bg);
     // Both groups, and both are already marked — the crystal (with its outline hull) and the disc's
     // three layers. `setEmissiveScale` folds into the pass's intensity, so 0 leaves the draw list
     // through `material.visible` rather than drawing black. See game/bloom.js.
     const glow = THREE.MathUtils.lerp(1, BACKGROUND_GLOW, bg);
-    setEmissiveScale(group, glow);
+    // A mark faded for distance gives up its halo as well.
+    setEmissiveScale(group, glow * (1 - fade));
     setEmissiveScale(ring.group, glow);
   }
   // `update` is handed sim time, not a delta — every animation in this file is a function of the
@@ -562,13 +571,14 @@ export function createFareMarker(scene, phase = 0) {
       lastElapsed = null;
       anchor.set(x, LIFT, z);
       shift.set(0, 0, 0);
+      setFade(0);
       group.scale.setScalar(1);
       group.position.copy(anchor);
       // Same corner, on the pavement: the rider stands in the middle of their own disc. It grows
       // out of its own centre rather than switching on — see targetring.js.
       ring.group.position.set(x, KERB_H + RING_Y, z);
       ring.appear();
-      diamond.mesh.scale.setScalar(1);
+      diamond.mesh.scale.setScalar(THREE.MathUtils.lerp(1, BACKGROUND_SCALE, bg));
       // Damped by the step-back here too — `update` owns this channel but does not run on the frame
       // a fare spawns (the loop snapshots its live list before it refills), and shot mode ticks the
       // loop exactly once, so a rider appearing while the seat is full would render one frame, or
@@ -592,10 +602,12 @@ export function createFareMarker(scene, phase = 0) {
      * Slide the crystal off its anchor by a world offset — the edge pie (game/farepointers.js).
      * Applied at once as well as on every `update`, so a frame on which the fare loop is held
      * (the tutorial, the vignette) still draws it where the pointer put it. Ignored mid-transfer.
-     * `scale` grows the whole marker about its own centre while it rides the edge.
+     * `scale` grows the whole marker about its own centre while it rides the edge, and `faded` makes
+     * it see-through, 0 to 1: a far rider's mark is fainter as well as smaller.
      */
-    setShift(x, y, z, scale = 1) {
+    setShift(x, y, z, scale = 1, faded = 0) {
       if (transferAt !== null || transferPending) return;
+      setFade(faded);
       shift.set(x, y, z);
       group.scale.setScalar(scale);
       group.position.copy(anchor).add(shift);
@@ -603,6 +615,7 @@ export function createFareMarker(scene, phase = 0) {
 
     beginTransfer() {
       transferPending = true;
+      setFade(0);
       shift.set(0, 0, 0);
       group.scale.setScalar(1);
       // A quest rider's crystal was hidden on the kerb; the clock it carries is real from here.
@@ -617,6 +630,7 @@ export function createFareMarker(scene, phase = 0) {
 
     hide() {
       group.visible = false;
+      setFade(0);
       shift.set(0, 0, 0);
       group.scale.setScalar(1);
       refuseAt = null;
@@ -639,7 +653,7 @@ export function createFareMarker(scene, phase = 0) {
       if (!group.visible) return;
 
       // The step-back, eased on its own delta — see `lastElapsed`. Written through to the disc
-      // every frame rather than only while it is moving: `setDim` is a compare-and-return on the
+      // every frame rather than only while it is moving: `setAway` is a compare-and-return on the
       // common path, and unconditional is one less way to leave a disc dark under a rider the
       // player can now take.
       const dt = lastElapsed === null ? 0 : Math.max(0, elapsed - lastElapsed);
@@ -756,15 +770,14 @@ export function createFareMarker(scene, phase = 0) {
       // landing inside the last five seconds should read as a knock on top of a beating marker, not
       // replace it, and a tap on that same rider has to answer over both.
       //
-      // The step-back is **not** in this sum. It used to shrink the crystal and multiply here; it
-      // is a glow now, and the crystal keeps its size through the whole of a fare's life — so a
-      // backgrounded rider still kicks, pulses and pops at exactly the size the eye has learned
-      // those gestures at.
+      // The step-back multiplies the sum rather than joining it, so a backgrounded rider still
+      // kicks, pulses and pops in the same proportion to the crystal the gesture is on.
       //
       // The slice knock is the exception: it lands on the kick's own frame every second slice, so
       // the two take the larger rather than adding (see SLICE_KNOCK).
       const knockOrKick = Math.max(kick * KICK_SCALE, knock);
-      diamond.mesh.scale.setScalar(1 + knockOrKick + pulse + pop * POP_SCALE_DIAMOND);
+      diamond.mesh.scale.setScalar((1 + knockOrKick + pulse + pop * POP_SCALE_DIAMOND)
+        * THREE.MathUtils.lerp(1, BACKGROUND_SCALE, bg));
       poseMystery(elapsed);
     },
   };
