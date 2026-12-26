@@ -154,6 +154,8 @@ import { createParcelPad, PAD_R } from '../src/geometry/parcelpad.js';
 import { createRivalMesh, underglowGeometry, createPulse, pulseStep, createRace, COUNT_STEP as RACE_COUNT_STEP, ROCKET_COUNT, COUNTDOWN as RACE_COUNTDOWN } from '../src/game/race.js';
 import { createHydraulics, LIFT_MIN, LIFT_MAX } from '../src/game/hydraulics.js';
 import { scrapePaint } from '../src/garage/scrapes.js';
+import { createGarageRoom, ROOM, ROOM_VIEW } from '../src/geometry/garageroom.js';
+import { billRows } from '../src/game/garagebill.js';
 import { TAXI_DECK_Y, TAXI_TAILPIPE_BACK, TAXI_SIDE_PIPES, TAXI_REAR_AXLE_BACK, TAXI_TAILPIPE_HEIGHT, TAXI_SCALE as TAXI_SCALE_TOP } from '../src/geometry/taxi.js';
 import { createLocoFlame, setFlameStyle } from '../src/game/locoflame.js';
 import { createParcel, PARCEL_CENTRE_Y } from '../src/geometry/parcel.js';
@@ -4114,7 +4116,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     last.day === DAYS.length - 1 && last.weeks === 1 && last.bank === 190, JSON.stringify(last));
   // The garage shop (game/upgrades.js): what a part costs, what it does, and who keeps it.
   {
-    const { PARTS, OFFER, REPAIR_ID, partPrice, rerollPrice, repairPrice, armored, gearFor, drawOffer, replaces, createTaxiParts } = await import('../src/game/upgrades.js');
+    const { PARTS, OFFER, DEALT, PACKED, REPAIR_ID, partPrice, rerollPrice, repairPrice, armored, gearFor, drawOffer, drawParts, replaces, createTaxiParts } = await import('../src/game/upgrades.js');
     const { spendBank } = await import('../src/game/days.js');
     const { impactDamage } = await import('../src/sim/collisions.js');
     check('garage: a repair is free on a whole car and dearer the worse it is',
@@ -4161,10 +4163,39 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
         if (kept !== Math.max(0, Math.min(OFFER[kind], left(kind, parts)) * 2 - left(kind, parts))) honest = false;
       }
     }
-    check('garage: an offer is two useful and two fun parts, built and not owned, and a roll replaces all it can',
+    {
+      const rows = (extra) => billRows({ offer: { ids: ['bar', 'disco'] }, own: { goose: 1 }, health: 0.5, ...extra });
+      const [fix, bar, disco] = rows({ on: 'disco', sold: ['bar'] });
+      check('garage: the invoice prices each line, says what is paid, and what a part takes the place of',
+        fix.text === `$${repairPrice(0.5)}` && bar.text === 'Paid' && disco.on && !bar.on && /goose/i.test(disco.warn) && !bar.warn
+          && rows({ health: 1 })[0].text === 'OK' && rows({ own: { bar: 1 } })[1].text === 'OK' && rows({ flat: 1 })[1].text === '$1');
+    }
+    check('garage: a roll of the dice is two useful and two fun parts, built and not owned, and a roll replaces all it can',
       honest && PARTS.every((p) => seen.has(p.id) === p.built), `${seen.size} parts on sale`);
 
-    const shop = createTaxiParts(store);
+    {
+      const count = (ids, kind) => ids.filter((id) => kindOf(id) === kind).length;
+      let right = true;
+      for (let k = 0; k < 200; k++) {
+        const parts = Object.fromEntries(PARTS.map((p) => [p.id, dice.chance(k % 2 ? 0.6 : 0) ? 1 : 0]));
+        const free = PARTS.filter((p) => p.built && !parts[p.id]).length;
+        const dealt = drawParts(dice, parts, DEALT);
+        const extra = drawParts(dice, parts, PACKED, dealt);
+        const all = [...dealt, ...extra];
+        if (new Set(all).size !== all.length || all.some((id) => parts[id])) right = false;
+        if (dealt.length !== Math.min(3, free) || extra.length !== Math.min(2, free - dealt.length)) right = false;
+        if (k % 2 === 0) for (const kind in DEALT) if (count(dealt, kind) !== DEALT[kind] || count(extra, kind) !== PACKED[kind]) right = false;
+      }
+      const deck = createTaxiParts(null);
+      deck.load(false);
+      const door = deck.offer('shift 1', dice);
+      const opened = deck.reroll(dice);
+      check('garage: three parts at the door, and one pack a break that adds two new ones to them',
+        right && door.ids.length === 3 && door.reroll === rerollPrice(0) && String(opened.ids.slice(0, 3)) === String(door.ids)
+        && opened.ids.length === 5 && opened.reroll === null && deck.offer('shift 1', dice).ids.length === 5 && deck.offer('shift 2', dice).reroll !== null);
+    }
+
+    const shop = createTaxiParts(store, { pack: false });
     shop.load(true);
     const up = shop.offer('shift 1', dice);
     const again = shop.offer('shift 1', dice);
@@ -4184,7 +4215,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       && later.level('bar') === 1 && later.level('engine') === 1 && later.bill(['bar'], 1) === 0);
     later.load(false);
     later.fit(['tyres']);
-    const third = createTaxiParts(store);
+    const third = createTaxiParts(store, { pack: false });
     third.load(true);
     check('garage: Arcade starts stock and saves nothing', later.level('bar') === 0 && later.level('tyres') === 1 && third.level('tyres') === 0);
     for (const p of PARTS) third.fit([p.id]);
@@ -14065,6 +14096,35 @@ function rideToPickup() {
 // car, a missing mask fills the silhouette instead of tracing it. The material flags ARE the
 // behaviour, so assert them here where a regression costs milliseconds, not a screenshot.
 {
+  // The room inside the garage (geometry/garageroom.js). Its floor paint is hand-wound, and there is nothing
+  // but this camera to notice a face that points away: anything lying flat low down has to face up.
+  {
+    const room = createGarageRoom();
+    let flat = 0;
+    let down = 0;
+    let lights = 0;
+    const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    room.group.traverse((m) => {
+      if (m.isLight) lights += 1;
+      if (!m.isMesh || !/-(shell|daylight|neon-wash)$/.test(m.name)) return;
+      const p = m.geometry.attributes.position;
+      const ix = m.geometry.index;
+      const n = ix ? ix.count : p.count;
+      for (let i = 0; i < n; i += 3) {
+        [a, b, c].forEach((v, k) => v.fromBufferAttribute(p, ix ? ix.getX(i + k) : i + k));
+        const top = Math.max(a.y, b.y, c.y);
+        // At nought is the underside of a wall's box, which nothing sees.
+        if (top > 0.05 || top < 1e-3 || top - Math.min(a.y, b.y, c.y) > 1e-4) continue;
+        flat += 1;
+        if (b.sub(a).cross(c.sub(a)).y <= 0) down += 1;
+      }
+    });
+    check('the garage room: everything painted on its floor faces up', flat > 2000 && down === 0, `${down} of ${flat} face down`);
+    check('the garage room: brings no light of its own, which would relink the city', lights === 0);
+    check('the garage room: its camera looks in from the front, over the floor, at the back wall and the left one',
+      ROOM_VIEW.x > 0 && ROOM_VIEW.y > 0 && ROOM_VIEW.z > 0 && ROOM.back < 0 && ROOM.left < 0);
+  }
+
   // The garage's parts (geometry/taxiparts.js): drawn only when fitted, in place of what they replace,
   // and the chameleon's repaint puts the yellow back exactly.
   {

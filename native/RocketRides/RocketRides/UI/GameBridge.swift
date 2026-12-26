@@ -134,6 +134,14 @@ extension GameUI {
             guard let self, let game else { return }
             self.answer(c, game)
         }
+        #if os(iOS)
+        // The garage's deck of cards (UI/GarageMenuView.swift), and the cut to black in and out of the room.
+        let deck = GarageDeck()
+        deck.calm = { UIAccessibility.isReduceMotionEnabled }
+        game.garageMenu = deck
+        game.onGarage = { [weak self] up in self?.model.garage = up ? deck : nil }
+        game.cutToBlack = { [weak self] atBlack in if self?.model.cut(atBlack) != true { atBlack() } }
+        #endif
         model.runMode = flow.runMode == "arcade" ? .arcade : .story
         model.resetMoney()
         ShellBridge.attach(game, model)

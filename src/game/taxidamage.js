@@ -434,8 +434,22 @@ export function createTaxiDamage({
     damage.reset();
   }
 
+  /** Show the car mended without mending it (the garage, trying a repair on), or as it really is again. */
+  function preview(on) {
+    damage.reset();
+    if (on) return;
+    for (const s of mirrorsOff) damage.setMirror?.(s, false);
+    wear();
+    for (const lamp of lamps.values()) damage.setLamp(lamp.end, lamp.side, lamp.angle);
+    damage.setHood(hood.open ? hood.angle : null);
+    if (tier() >= 2) {
+      damage.setBoot(boot.angle);
+      damage.setBumper(-worst.side, worst.end, 0);
+    }
+  }
+
   return {
-    hit, scuff, update, reset, tier,
+    hit, scuff, update, reset, tier, preview,
     bootAngle: () => boot.angle,
     hoodAngle: () => (hood.open ? hood.angle : null),
     lampAngle: (end, s) => lamps.get(`${end},${s}`)?.angle ?? null,

@@ -1,0 +1,663 @@
+import * as THREE from 'three';
+import { ROAD_Y } from '../sim/traffic.js';
+import { GARAGE_ROOM } from '../palette.js';
+import { ROOM_VIEW, createGarageRoom } from '../geometry/garageroom.js';
+import { setGhostOutlines } from '../geometry/ghostoutline.js';
+import { TAXI_SIDE_PIPES } from '../geometry/taxi.js';
+import { BODY_EULER_ORDER } from '../util/geo.js';
+import { billRows } from './garagebill.js';
+import { createGarageCards } from './garagecards.js';
+import { REPAIR_ID, replaces, withPart } from './upgrades.js';
+
+/**
+ * A visit to the garage: the taxi up on the lift inside, the invoice beside it, and what each part does
+ * as it goes on. docs/gameplay.md, "The garage shop".
+ *
+ * **It is the player's own taxi**, moved here while the city stands still, wearing whatever it has been
+ * through. Parts are tried on with the same `setTaxiParts` the street uses, so what is on the lift is
+ * exactly what drives out. The room is geometry/garageroom.js, hung over the island at `UP`, and a frame
+ * in here is a frame of the game through another camera (`renderFrame` in main.js).
+ *
+ * `?garageroom=classic` is the page this replaced: a second renderer in a frame of its own, with a
+ * close-up car and a realistic light rig (src/garage/). It took 8 s to open the first time and looked
+ * like another game.
+ *
+ * Every animation is a function of the seconds since it began (`TRY`), with nothing kept outside the
+ * state it writes, so one can be cut short anywhere, and the native app can run the same numbers
+ * (native/RocketRides/Game/GarageRoom.swift).
+ */
+
+/** How far over the city the floor is. Above the clouds, and close enough that no float is short of digits. */
+export const UP = 220;
+/** Where it stands off, and how deep it sees: the city is never inside it. */
+const STANDOFF = 60;
+const DEPTH = 125;
+/** What has to be in the clear beside the invoice, in world units across and up, and its middle's height. */
+const FRAME = { wide: 8.4, tall: 7.9, y: 2.95 };
+/**
+ * The room's sun, high on the right so that the taxi has a lit side and a shaded one, and a low blue fill. Over
+ * the camera's shoulder with a fill of 0.95 it lit every face alike: "Lighting is flat; taxi is no longer in focus".
+ */
+const SUN_FROM = new THREE.Vector3(0.85, 1.1, 0.62).normalize();
+const SUN_POWER = 3;
+const FILL_POWER = 0.5;
+/** World units in front of and behind the taxi's middle that are sharp, and that are as soft as it gets. */
+const FOCUS = { sharp: 2.1, soft: 6.2, size: 0.013 };
+
+const REST = -0.42;       // how the taxi stands when nothing is being shown
+const LOW = 0.3;          // the lift down, and up
+const HIGH = 1.5;
+/** Which way to turn the car to see each part. */
+const ANGLE = { bar: -0.55, engine: -0.45, tyres: 0.12, glove: -0.8, magnet: 2.5, eject: 2.5, goose: -0.4, disco: 2.5, sombrero: -0.4 };
+/** Seconds each part takes to go on. */
+const TRY = { bar: 0.95, engine: 1.7, tyres: 1.15, cham: 1.5, repair: 3 };
+const DROP = 0.95;
+const FALL = 0.32;        // of that, the part in the air
+const PAID_FOR = 1.2;     // how long the stamp stays down
+/** Parts paid for together land one after another: the first this long after, and then this far apart. */
+const LANDS = { first: 0.2, each: 0.23 };
+const IDLE_AFTER = 2.6;   // seconds alone before the lift starts to turn by itself
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const smooth = (u) => u * u * (3 - 2 * u);
+/** Up past 1 and back, once. */
+const spring = (u) => (u >= 1 ? 1 : 1 - Math.exp(-6 * u) * Math.cos(u * 11));
+
+/**
+ * Smoke, spray and the dust of a fight: round puffs that swell and shrink away to nothing, solid the
+ * whole time. The street's dust is see-through and faceted, which is right at 8 px and reads as broken
+ * glass at 80.
+ */
+function createPuffs(mesh, rand) {
+  const N = mesh.count;
+  const live = Array.from({ length: N }, () => ({ t: 0, life: 0, size: 0, p: new THREE.Vector3(), v: new THREE.Vector3() }));
+  const m = new THREE.Matrix4();
+  const still = new THREE.Quaternion();
+  const scale = new THREE.Vector3();
+  let next = 0;
+  function add(x, y, z, size, tint, life = 0.8, spread = 0) {
+    const i = next;
+    next = (next + 1) % N;
+    const o = live[i];
+    o.t = 0;
+    o.life = life * (0.8 + 0.4 * rand());
+    o.size = size * (0.75 + 0.5 * rand());
+    o.p.set(x, y, z);
+    // Outward from the lift, and up.
+    const far = Math.hypot(x, z) || 1;
+    const out = 0.5 + spread;
+    o.v.set((x / far) * out + (rand() - 0.5) * 0.5, 0.5 + rand() * 0.6, (z / far) * out + (rand() - 0.5) * 0.5);
+    mesh.setColorAt(i, tint);
+    mesh.instanceColor.needsUpdate = true;
+  }
+  function update(dt) {
+    live.forEach((o, i) => {
+      if (o.t >= o.life && o.life > 0) o.life = 0;
+      o.t += dt;
+      const u = o.life > 0 ? Math.min(1, o.t / o.life) : 1;
+      o.p.addScaledVector(o.v, dt);
+      o.v.multiplyScalar(Math.exp(-1.6 * dt));
+      // Up fast, then away.
+      const s = u >= 1 ? 0 : o.size * Math.min(1, u / 0.18) * (1 - Math.max(0, (u - 0.3) / 0.7) ** 1.7);
+      mesh.setMatrixAt(i, m.compose(o.p, still, scale.setScalar(s)));
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+  }
+  update(0);
+  return { add, update };
+}
+
+export function createGarageVisit({
+  scene, sun, hemi, group, taxi, setParts, partMesh, updatePaint, damage, sparks, flame, setHeadlights = () => {}, setGlove = () => {},
+  setShadowGround = () => {}, setFocus = () => {}, viewport, insets, cut, rand = Math.random, createMenu = createGarageCards,
+}) {
+  const room = createGarageRoom();
+  room.group.position.y = UP;
+  room.group.visible = false;
+  scene.add(room.group);
+  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, DEPTH);
+  const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+
+  let visit = null;      // `{ own, offer, health, cash, flat, no, sold }`
+  let hooks = null;
+  let on = [];           // what is being tried on, in the order it went on: never more than one from the invoice
+  let lands = [];        // when each part that was paid for lands on the car, in `clock`'s seconds
+  let act = null;        // `{ id, t, from }`: the part going on right now
+  let paid = 0;          // seconds the stamp has left
+  let cost = 0;          // what it was stamped for
+  let owed = null;       // a repair paid for and not done yet
+  let clock = 0;
+  let leaving = false;
+  let rolling = false;
+  let idle = 0;
+  let dragging = false;
+  let last = 0;
+  let smokeIn = 0;
+  let revs = 0;          // seconds of flame left
+  const lift = { h: LOW, v: 0, to: LOW, spin: REST, spinV: 0, aim: null };
+  const body = { sus: 0, susV: 0, pitch: 0, pitchV: 0, air: 0, airV: 0 };
+  const was = {
+    parent: null, position: new THREE.Vector3(), quaternion: new THREE.Quaternion(),
+    sun: new THREE.Vector3(), aim: new THREE.Vector3(), power: 0, fill: 0, tint: new THREE.Color(), sky: new THREE.Color(), ground: new THREE.Color(), outlined: true,
+  };
+  const moved = [];      // `[object, position]`: what an animation has hold of, and where it lives
+
+  // --- the car's own space, for sparks and smoke
+  const at = new THREE.Vector3();
+  const world = (x, y, z) => at.set(x, y, z).applyMatrix4(group.matrixWorld);
+  const spark = (x, y, z, count, speed = 0) => {
+    const p = world(x, y, z);
+    sparks.burst(p.x, p.y, p.z, rand() * 7, count, speed, { reach: 0.75, lift: 1.3, floor: UP + 0.05 });
+  };
+  const puffs = createPuffs(room.puffs, rand);
+  const puff = (x, y, z, size, tint, life = 0.8) => {
+    const p = world(x, y, z).sub(room.group.position);
+    puffs.add(p.x, p.y, p.z, size, tint, life);
+  };
+  const [grey, pale] = [GARAGE_ROOM.smoke, GARAGE_ROOM.dust].map((hex) => new THREE.Color(hex));
+  const bump = (v) => { lift.v += v; body.susV += v * 0.5; };
+
+  // --- putting a part on
+  const wearing = () => on.filter((id) => id !== REPAIR_ID).reduce(withPart, visit.own);
+  const wheels = () => {
+    const found = [];
+    group.traverse((o) => { if (o.name.startsWith('taxi-part-wheel-')) found.push(o); });
+    return found;
+  };
+  function hold(object) {
+    if (object && !moved.some(([o]) => o === object)) moved.push([object, object.position.clone()]);
+  }
+  const home = (object) => moved.find(([o]) => o === object)[1];
+  function letGo() {
+    for (const [o, p] of moved) o.position.copy(p);
+    moved.length = 0;
+  }
+
+  /** Each part's moves, `t` seconds in and `was` the frame before: what to do at a moment is `hit(when)`. */
+  const play = {
+    drop(id, t, hit) {
+      const part = partMesh(id);
+      if (!part) return;
+      if (hit(0)) hold(part);
+      const u = Math.min(1, t / FALL);
+      const after = Math.max(0, t - FALL);
+      const hop = after < 0.26 ? 0.16 * Math.sin((after / 0.26) * Math.PI) : 0;
+      part.position.y = home(part).y + 2.9 * (1 - u * u) + hop;
+      if (hit(FALL)) {
+        bump(-2.4);
+        const { x } = home(part);
+        spark(x, home(part).y + 0.1 || 1.8, 0, 26, 4);
+      }
+      if (hit(FALL + 0.26)) bump(-0.7);
+    },
+    bar(id, t, hit) {
+      const part = partMesh(id);
+      if (hit(0)) hold(part);
+      const u = Math.min(1, t / FALL);
+      const after = Math.max(0, t - FALL);
+      const kick = after < 0.22 ? 0.12 * Math.sin((after / 0.22) * Math.PI) : 0;
+      part.position.x = home(part).x + 3.2 * (1 - u * u) + kick;
+      if (hit(FALL)) {
+        bump(-1.6);
+        body.pitchV += 0.9;
+        for (const s of [-1, 1]) spark(1.8, 0.8, s * 0.5, 16, 5);
+      }
+    },
+    engine(id, t, hit) {
+      const part = partMesh(id);
+      if (hit(0)) hold(part);
+      const u = clamp((t - 0.1) / 0.55, 0, 1);
+      part.position.y = home(part).y - 0.85 * (1 - spring(u));
+      if (hit(0.12)) {
+        bump(-1.8);
+        spark(0.95, 1.25, 0, 30, 3);
+        for (let i = 0; i < 7; i++) puff(0.9 + (rand() - 0.5) * 0.6, 1.3, (rand() - 0.5) * 0.9, 0.42, grey, 0.8);
+      }
+      // And it clears its throat: two barks out of the side pipes.
+      for (const when of [0.78, 1.12]) if (hit(when)) { revs = when > 1 ? 0.5 : 0.2; bump(-0.9); body.pitchV -= 0.55; }
+    },
+    tyres(id, t, hit) {
+      const all = wheels();
+      if (hit(0)) { all.forEach(hold); bump(1.4); }
+      all.forEach((w, i) => {
+        const u = clamp((t - 0.06 * i) / 0.42, 0, 1);
+        const { side } = w.userData;
+        // Its own frame may be a steered wheel's, whose axle is still the car's.
+        w.position.z = home(w).z + side * 2.1 * (1 - u * u);
+        w.rotation.z = -side * 9 * (1 - u) ** 2;
+        if (hit(0.06 * i + 0.42)) {
+          bump(-0.8);
+          spark((i < 2 ? 1 : -1) * 1.05, 0.6, side * 1, 9, 4);
+        }
+      });
+    },
+    // The car goes round in its own spray, and comes out of it another color. The coat is on from
+    // the first frame, so the blend is under the cloud before the cloud has opened.
+    cham(id, t, hit) {
+      const T = TRY.cham;
+      lift.spin = act.from + act.turn * smooth(Math.min(1, t / T));
+      lift.spinV = 0;
+      const u = t / T;
+      if (u < 0.72 && hit.every(0.035)) {
+        const hue = MIST[Math.floor(rand() * MIST.length)];
+        for (const s of [-1, 1]) puff((rand() - 0.5) * 3.6, 0.5 + rand() * 1.1, s * 1.05, 0.6, hue, 0.55);
+      }
+      if (hit(T * 0.9)) { bump(-1.2); spark(0, 1.9, 0, 18, 2); }
+    },
+    // A cartoon fight in a dust cloud: wind up, whirl, and a long ease out that stops on the resting angle.
+    repair(id, t, hit) {
+      const [up, holdFor, down] = [0.4, 1.35, 1.25];
+      const d = Math.max(0, t - up - holdFor) / down;
+      const w = t < up ? t / up : Math.max(0, 1 - d) ** 2;
+      const speed = act.turn / (up / 2 + holdFor + down / 3);
+      lift.spin = act.from + speed * (t < up ? (t * t) / (2 * up)
+        : up / 2 + Math.min(holdFor, t - up) + (down / 3) * (1 - Math.max(0, 1 - d) ** 3));
+      lift.spinV = 0;
+      if (hit(0)) bump(2.6);
+      if (t < up + holdFor) {
+        if (hit.every(0.05)) { body.susV += (rand() - 0.5) * 2.2; body.pitchV += (rand() - 0.5); }
+        if (hit.every(0.016)) {
+          const a = rand() * 7;
+          puff(Math.cos(a) * 2 * rand(), 0.3 + rand() * 1.5, Math.sin(a) * 1.5, 1.1, pale, 0.65);
+        }
+        if (hit.every(0.16)) spark((rand() - 0.5) * 2.6, 0.6 + rand(), (rand() < 0.5 ? -1 : 1) * 0.9, 9, 5);
+      }
+      if (hit(1)) { damage.preview(true); settle(); }
+      if (w > 0 && hit(T_DONE)) { bump(-1.4); spark(0, 1.9, 0, 24, 2); }
+    },
+  };
+  const T_DONE = 2.5;
+  const MIST = GARAGE_ROOM.mist.map((hex) => new THREE.Color(hex));
+
+  function begin(id) {
+    act = { id, t: 0, from: lift.spin, turn: 0 };
+    dragging = false;
+    if (id === 'cham' || id === REPAIR_ID) {
+      // Whole turns, forward, ending on the angle it rests at.
+      lift.aim = null;
+      const laps = id === 'cham' ? 2 : 8;
+      act.turn = ((((REST - lift.spin) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) + (laps - 1) * Math.PI * 2;
+    } else lift.aim = ANGLE[id] ?? REST;
+    if (id !== REPAIR_ID) setParts(wearing());
+  }
+  /** One frame of the part that is going on. Its first frame has to be drawn already in the air. */
+  function perform(dt) {
+    if (!act) return;
+    const { id } = act;
+    const length = TRY[id] ?? DROP;
+    const before = act.t === 0 ? -1 : act.t;
+    act.t = Math.min(length, act.t + dt);
+    const { t } = act;
+    const hit = (when) => before < when && t >= when;
+    hit.every = (step) => Math.floor(Math.max(0, before) / step) !== Math.floor(t / step);
+    (play[id] ?? play.drop)(id, t, hit);
+    if (t >= length) finish();
+  }
+  /** The part in its place, however far it had got. */
+  function finish() {
+    if (!act) return;
+    const { id } = act;
+    letGo();
+    if (id === 'tyres') for (const w of wheels()) w.rotation.z = 0;
+    if (id === REPAIR_ID) { damage.preview(true); settle(); }
+    if (act.turn) lift.spin = REST;
+    act = null;
+    revs = Math.min(revs, 0.3);
+  }
+  /** A repair that was paid for before the car had been seen to. */
+  function settle() {
+    const pay = owed;
+    owed = null;
+    pay?.();
+  }
+  function untick() {
+    if (!on.length) return;
+    const fixed = on.includes(REPAIR_ID);
+    on = [];
+    if (fixed) damage.preview(false);
+    setParts(visit.own);
+    offPuff();
+  }
+  function offPuff() {
+    bump(-1.6);
+    for (let k = 0; k < 5; k++) puff((rand() - 0.5) * 3, 0.9 + rand() * 0.6, (rand() - 0.5) * 1.8, 0.38, grey, 0.6);
+  }
+
+  // --- the invoice
+  const priceOf = (id) => billRows(visit).find((r) => r.id === id)?.price ?? null;
+  const total = () => on.reduce((sum, id) => sum + (priceOf(id) ?? 0), 0);
+  function draw() {
+    bill.draw({
+      rows: billRows({ ...visit, on: on[0] }), no: visit.no, cash: visit.cash, roll: visit.offer.reroll,
+      total: paid > 0 ? cost : total(), paid: paid > 0,
+    });
+  }
+  /** Try a part on, or take it off again; `null` takes off whatever is on. */
+  function pick(id) {
+    if (!visit || leaving || paid > 0 || (id !== null && priceOf(id) === null)) return;
+    finish();
+    // One thing at a time: whatever else was being tried on comes off for it.
+    const again = on.includes(id);
+    untick();
+    idle = 0;
+    if (!again && id !== null) {
+      on = [id];
+      begin(id);
+      if (calm()) { act.t = 0; finish(); }
+    }
+    draw();
+  }
+  /** Try on exactly these, whatever was on before: the deck's way, where any number go on at once. */
+  function wear(ids) {
+    if (!visit || leaving) return;
+    const want = ids.filter((id) => priceOf(id) !== null);
+    const added = want.filter((id) => !on.includes(id));
+    const off = on.some((id) => !want.includes(id));
+    if (!added.length && !off) return;
+    finish();
+    const fixed = on.includes(REPAIR_ID);
+    on = want;
+    idle = 0;
+    if (fixed !== on.includes(REPAIR_ID)) damage.preview(!fixed);
+    setParts(wearing());
+    if (!added.length) { offPuff(); return; }
+    const id = added.at(-1);
+    if (id === REPAIR_ID) { bump(1.6); spark(0, 1.9, 0, 24, 2); return; }
+    begin(id);
+    if (calm()) finish();
+  }
+  function pay() {
+    if (!visit || leaving || paid > 0 || !on.length) return;
+    const sum = total();
+    if (sum > visit.cash) { bill.shakeTotal(); return; }
+    finish();
+    const ids = on;
+    const parts = ids.filter((id) => id !== REPAIR_ID);
+    const fight = parts.length < ids.length && bill.quietRepair && !calm();
+    if (!fight) hooks.onPay(ids);
+    else {
+      // Paid for first, and mended inside the cloud.
+      if (parts.length) hooks.onPay(parts);
+      owed = () => hooks.onPay([REPAIR_ID]);
+      begin(REPAIR_ID);
+    }
+    if (parts.length < ids.length) visit.health = 1;
+    for (const id of parts) {
+      const old = replaces(visit.own, id);
+      if (old) visit.sold = visit.sold.filter((s) => s !== old);
+      visit.own = withPart(visit.own, id);
+    }
+    visit.sold = [...visit.sold, ...ids];
+    on = [];
+    // The deck throws its cards at the car, and the invoice is stamped once.
+    lands = bill.quietRepair ? ids.map((_, i) => clock + LANDS.first + i * LANDS.each) : [];
+    cost = sum;
+    paid = PAID_FOR;
+    const had = visit.cash;
+    visit.cash -= sum;
+    draw();
+    bill.spend(had, visit.cash);
+    if (!lands.length) { bump(-2.2); spark(0, 1.9, 0, 40, 4); }
+  }
+  /**
+   * Pay for more parts: another four on the invoice, with nothing ticked, or the two in the deck's pack, with
+   * what is being tried on left where it is. The native app answers `onReroll` with a promise.
+   */
+  async function reroll() {
+    if (!visit || leaving || paid > 0 || rolling || visit.offer.reroll === null) return;
+    const price = visit.offer.reroll;
+    if (price > visit.cash) { bill.shakeDice(); return; }
+    rolling = true;
+    finish();
+    if (!bill.quietRepair) untick();
+    const mine = visit;
+    const next = await hooks.onReroll(price);
+    rolling = false;
+    if (visit !== mine) return;
+    visit.offer = next ?? visit.offer;
+    const had = visit.cash;
+    visit.cash -= price;
+    idle = 0;
+    bump(-1.2);
+    bill.roll();
+    draw();
+    bill.spend(had, visit.cash);
+  }
+  function leave() {
+    if (!visit || leaving) return;
+    leaving = true;
+    finish();
+    bill.away(true);
+    lift.to = LOW;
+    cut(close);
+  }
+  const bill = createMenu({
+    onPick: pick, onWear: wear, onRoll: reroll, onPay: pay, onExit: leave,
+    onDrag(px, held) {
+      dragging = held;
+      idle = 0;
+      if (!held || act?.turn) return;
+      lift.aim = null;
+      const by = px * 0.009;
+      lift.spin += by;
+      lift.spinV = by * 30;
+    },
+  });
+
+  // --- the frame
+  function aimCamera() {
+    const w = viewport.width();
+    const h = viewport.height();
+    const clear = bill.place(w, h, insets());
+    // Units to a pixel, so the taxi and the ring fit the space beside the paper.
+    const frame = bill.frame ?? FRAME;
+    const unit = Math.max(frame.wide / clear.w, frame.tall / clear.h);
+    camera.left = (-w / 2) * unit; camera.right = (w / 2) * unit;
+    camera.top = (h / 2) * unit; camera.bottom = (-h / 2) * unit;
+    camera.updateProjectionMatrix();
+    camera.position.copy(ROOM_VIEW).multiplyScalar(STANDOFF);
+    camera.lookAt(0, 0, 0);
+    // Slid sideways and up in its own plane until the lift stands in the middle of that space.
+    const dx = (clear.x + clear.w / 2 - w / 2) * unit;
+    const dy = (h / 2 - clear.y - clear.h / 2) * unit;
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+    camera.position.addScaledVector(right, -dx).addScaledVector(up, -dy);
+    camera.position.y += UP + frame.y;
+    camera.updateMatrixWorld();
+  }
+  /** The car on the plate, as the springs have it. */
+  function pose() {
+    room.lift.position.y = lift.h;
+    room.lift.rotation.y = lift.spin;
+    room.ram.scale.y = Math.max(0.02, lift.h - 0.3);
+    // On its wheels, whose foot is the group's origin; lower by however far the springs are in.
+    group.position.set(0, UP + lift.h + body.air + body.sus, 0);
+    group.rotation.set(0, lift.spin, body.pitch, BODY_EULER_ORDER);
+    group.updateMatrixWorld(true);
+    updatePaint(lift.spin);
+  }
+  function step(dt) {
+    clock += dt;
+    // Down on the floor as the black lifts; then a dip, and up it goes with the car leaving the plate at the top.
+    const beat = (when) => clock - dt < when && clock >= when;
+    if (beat(0.55)) lift.to = 0.2;
+    if (beat(0.71)) {
+      lift.to = HIGH;
+      for (let i = 0; i < 10; i++) puffs.add(Math.cos(i * 0.63) * 0.6, 0.12, Math.sin(i * 0.63) * 0.6, 0.26, grey, 0.7, 2.2);
+    }
+    if (beat(0.88) && !calm()) { body.airV = 3; body.pitchV += 0.5; }
+    if (beat(1.35)) bill.away(false);
+    // The sign finds its feet: a flicker, and it holds.
+    const power = clock < 0.25 ? 0.12 : clock < 0.32 ? 0.7 : clock < 0.48 ? 0.16 : 1;
+    for (const m of [room.neon, room.neonWash]) m.material.color.setScalar(power);
+
+    perform(dt);
+    for (const when of lands) if (beat(when)) { bump(-1.8); spark(0, 1.9, 0, 30, 4); }
+
+    const hv = lift.v;
+    lift.v += ((lift.to - lift.h) * 80 - lift.v * 5.2) * dt;
+    lift.h += lift.v * dt;
+    if (body.air > 0 || body.airV) {
+      body.airV -= 15 * dt;
+      body.air += body.airV * dt;
+      if (body.air <= 0) {
+        const v = body.airV;
+        body.air = 0;
+        body.susV += v * 0.8;
+        body.pitchV += v * 0.16;
+        lift.v += v * 0.35;
+        body.airV = v < -1.6 ? -v * 0.34 : 0;
+      }
+    }
+    body.susV += (-body.sus * 150 - body.susV * 5.5 - ((lift.v - hv) / Math.max(dt, 0.001)) * 0.22) * dt;
+    body.sus = clamp(body.sus + body.susV * dt, -0.1, 0.24);
+    body.pitchV += (-body.pitch * 120 - body.pitchV * 5) * dt;
+    body.pitch = clamp(body.pitch + body.pitchV * dt, -0.09, 0.09);
+
+    if (act?.turn) { /* the animation has the lift */ }
+    else if (lift.aim !== null) {
+      const a = Math.atan2(Math.sin(lift.aim - lift.spin), Math.cos(lift.aim - lift.spin));
+      lift.spin += a * Math.min(1, dt * 5);
+    } else if (!dragging) {
+      lift.spin += lift.spinV * dt;
+      lift.spinV *= Math.exp(-dt * 2.4);
+    }
+    // Left alone, it keeps turning, about a minute a lap. Any tap, drag or animation stops it.
+    if (act || dragging || leaving || clock < 1.4 || calm()) idle = 0;
+    else idle += dt;
+    if (idle > IDLE_AFTER) {
+      lift.aim = null;
+      lift.spin += dt * 0.1 * Math.min(1, (idle - IDLE_AFTER) / 1.5);
+    }
+    pose();
+
+    // Hurt enough to smoke, unless something is being tried on: the plume stands right where the motor goes.
+    const bare = !on.length;
+    smokeIn -= dt;
+    if (visit.health < 0.75 && bare && smokeIn <= 0) {
+      smokeIn = 0.16;
+      puff(1.3, 1.45, (rand() - 0.5) * 0.5, 0.3, grey, 1.3);
+    }
+    revs = Math.max(0, revs - dt);
+    flame.update(dt, {
+      x: 0, z: 0, yaw: lift.spin, crashed: false, sidePipes: TAXI_SIDE_PIPES,
+      shownLift: group.position.y - ROAD_Y, shownPitch: body.pitch,
+    }, revs > 0);
+    sparks.update(dt);
+    puffs.update(dt);
+
+    if (paid > 0) {
+      paid -= dt;
+      if (paid <= 0) { paid = 0; draw(); }
+    }
+    bill.readPad();
+  }
+
+  /** Lights, camera and car into the room. */
+  function enter() {
+    was.position.copy(group.position);
+    was.quaternion.copy(group.quaternion);
+    was.sun.copy(sun.position);
+    was.aim.copy(sun.target.position);
+    was.power = sun.intensity;
+    was.fill = hemi.intensity;
+    was.tint.copy(sun.color);
+    was.sky.copy(hemi.color);
+    was.ground.copy(hemi.groundColor);
+    const reach = sun.position.distanceTo(sun.target.position);
+    sun.target.position.set(0, UP, 0);
+    sun.position.copy(SUN_FROM).multiplyScalar(reach).add(sun.target.position);
+    sun.intensity = SUN_POWER;
+    sun.color.set(GARAGE_ROOM.lamp);
+    hemi.intensity = FILL_POWER;
+    hemi.color.set(GARAGE_ROOM.fill);
+    hemi.groundColor.set(GARAGE_ROOM.bounce);
+    setFocus(FOCUS, STANDOFF);
+    setShadowGround(UP);
+    setHeadlights(0);
+    // Put away while the car is in here on the game's terms, and it is what the card is selling.
+    setGlove(0);
+    room.group.visible = true;
+    // The outline that shows the car through a building shows it through a cloud of smoke as well.
+    was.outlined = group.getObjectByName('ghostRim')?.visible ?? true;
+    setGhostOutlines(group, false);
+  }
+  /** The city's light, focus and outlines as they were. */
+  function dayAgain() {
+    sun.position.copy(was.sun);
+    sun.target.position.copy(was.aim);
+    sun.intensity = was.power;
+    sun.color.copy(was.tint);
+    hemi.intensity = was.fill;
+    hemi.color.copy(was.sky);
+    hemi.groundColor.copy(was.ground);
+    setFocus(null);
+    setShadowGround(0);
+    setGhostOutlines(group, was.outlined);
+  }
+  function close() {
+    const { onLeave } = hooks;
+    if (on.includes(REPAIR_ID)) damage.preview(false);
+    if (on.length) setParts(visit.own);
+    on = [];
+    lands = [];
+    bill.open(false);
+    room.group.visible = false;
+    flame.update(10, { x: 0, z: 0, yaw: 0, crashed: true, sidePipes: null }, false);
+    sparks.update(10);
+    puffs.update(10);
+    group.position.copy(was.position);
+    group.quaternion.copy(was.quaternion);
+    dayAgain();
+    visit = null;
+    onLeave();
+  }
+
+  return {
+    room, camera, bill,
+    isOpen: () => visit !== null,
+    /**
+     * Open on a black screen. `visit` is `{ cash, parts, offer, health, no, flat }`: `parts` the ones fitted
+     * and `offer` what is for sale (`offer()` in game/upgrades.js). `onPay(ids)` fires as the stamp comes
+     * down, `onReroll(price)` as the dice are rolled and answers with the next offer, `onLeave()` with the
+     * screen black again and everything back where it was.
+     */
+    open({ cash, parts, offer, health, no, flat = null }, on_) {
+      if (visit) return;
+      hooks = on_;
+      visit = { cash, own: { ...parts }, offer, health, no, flat, sold: [] };
+      on = []; lands = []; act = null; paid = 0; clock = 0; leaving = false; rolling = false; idle = 0; revs = 0; dragging = false;
+      Object.assign(lift, { h: LOW, v: 0, to: LOW, spin: REST, spinV: 0, aim: null });
+      Object.assign(body, { sus: 0, susV: 0, pitch: 0, pitchV: 0, air: 0, airV: 0 });
+      enter();
+      bill.open(true);
+      bill.away(true);
+      draw();
+      last = 0;
+      aimCamera();
+      pose();
+    },
+    /** One frame, at time `t` ms: the caller draws the city through `camera` after it. */
+    frame(t) {
+      const dt = last ? Math.min(0.04, (t - last) / 1000) : 1 / 60;
+      last = t;
+      aimCamera();
+      step(dt);
+    },
+    /** For the tools: `seconds` of the room in 60ths, without waiting for them. */
+    advance(seconds) { for (let i = 0; i < seconds * 60 && visit; i++) step(1 / 60); },
+    pick, wear, pay, reroll, leave,
+    /** Draw it once unseen, so the visit does not wait for a program: `draw(camera)` is a frame of the game. */
+    warm(draw3d) {
+      if (visit) return;
+      enter();
+      aimCamera();
+      try { draw3d(camera); } finally {
+        room.group.visible = false;
+        dayAgain();
+      }
+    },
+    state: () => ({ on: [...on], act: act && { ...act }, lift: { ...lift }, body: { ...body }, visit, paid, clock }),
+  };
+}

@@ -130,6 +130,7 @@ final class GameView: UIView {
             let game = try Game(kit: renderer.kit)
             progress?("traffic", 0)
             game.fastWeatherSetting = { GameSettings.shared.get().fastWeather }
+            dollarStore = { GameSettings.shared.get().dollarStore }
             game.traffic.warmup(UserDefaults.standard.double(forKey: "warmup"))
             // -steps <n>: that many fixed steps before the first frame (a still of a run under way).
             // -drive "dx,dy": a thumb held on the stick at that push, with the gas down, for those steps.
@@ -176,24 +177,8 @@ final class GameView: UIView {
         if !GameSettings.shared.scanlines() { Renderer.crtOn = false }
         Gamepad.shared.start()       // on the Apple TV a controller does instead (Platform/Gamepad.swift)
         #endif
-        #if os(iOS)
-        game.warmShop = { [weak self] in self?.garageShop()?.warm() }
-        game.openShop = { [weak self] visit, till in
-            guard let shop = self?.garageShop() else { return till.onFail() }
-            shop.open(visit, till)
-        }
-        #endif
         SplashDirector.shared.gameAttached { GameUI.shared.releaseTitle() }
     }
-
-    #if os(iOS)
-    /// The garage's room (Platform/GarageShop.swift), over the window so it covers the SwiftUI overlay too.
-    private var shop: GarageShop?
-    private func garageShop() -> GarageShop? {
-        if shop == nil, let window { shop = GarageShop(window: window) }
-        return shop
-    }
-    #endif
 
     private func setUpLayer(device: MTLDevice, native: CGFloat) {
         #if os(iOS)
@@ -397,7 +382,7 @@ final class GameView: UIView {
         // A tap on the city skips the vignette (main.js skipVignette), and a repair visit unless it
         // lands on a rider or a package.
         if let game, game.skipOpening(at: touches.first.map { ndc($0.location(in: self)) }) { return }
-        guard let game else { return }
+        guard let game, !game.shopOpen else { return }
         let ours = controls()
         // `isPrimary`: the first finger down when no other is (anywhere: a thumb on the stick or a
         // pedal makes a map finger a second touch, and a second touch never pans).
@@ -491,8 +476,9 @@ final class GameView: UIView {
         }
         let t0 = CACurrentMediaTime()
         var t1 = t0, t2 = t0, t3 = t0
-        if let game, game.shopOpen {
-            // main.js's frame loop returns here too: the garage's room covers all of it.
+        game?.garageRoomAid()
+        if let game, game.shopOpen, game.garageShot == nil {
+            // The screen is on its way to black before the room opens: the last frame stands.
             lastStep = 0
             return
         }
@@ -595,6 +581,13 @@ final class GameView: UIView {
             if renderer.weatherOn {
                 renderer.weather = game.weatherInputs()
                 renderer.pointsHigh = Float(bounds.height)
+            }
+            renderer.garage = game.garageShot
+            if let shot = game.garageShot {
+                // Indoors: its own camera and lamp, and none of the city's weather or lamps.
+                renderer.camera = (shot.view, shot.halfHeight, shot.near, shot.far)
+                renderer.weather = nil
+                renderer.pointLights = []
             }
         }
     }

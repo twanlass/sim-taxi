@@ -113,7 +113,7 @@ final class Opening {
     struct Visit {
         var onRepair: () -> Void = {}
         /// `(resume)`, or nil for no shop. Fires with the door down to its gap: the player goes inside
-        /// (Platform/GarageShop.swift), and `resume(worked)` plays the rest, with the sparks if there was work.
+        /// (Game/GarageRoom.swift), and `resume(worked)` plays the rest, with the sparks if there was work.
         var onShop: ((@escaping (Bool) -> Void) -> Void)? = nil
         var onRelease: () -> Void = {}
         var onDone: () -> Void = {}

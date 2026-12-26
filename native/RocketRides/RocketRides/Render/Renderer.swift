@@ -263,6 +263,10 @@ final class Renderer {
     let kit: Kit?
     /// The game's camera (Game/Camera.swift). Nil draws from the file's own (a station's).
     var camera: (view: simd_float4x4, halfHeight: Float, near: Float, far: Float)?
+    /// The garage's room, while the frame is of it (Game/GarageRoom.swift): its own light in place of the day's.
+    var garage: GarageShot?
+    /// Its blur, for as long as the visit lasts.
+    private var focus: GarageFocus?
     /// Clocks the game advances (main.js `tickRiverWater`, `tickEdgeFog`, the CRT's flicker). Nil
     /// leaves the file's frozen value.
     var waterTime: Float?
@@ -1031,6 +1035,7 @@ final class Renderer {
             f.fogWarm = v4(e.consts["FOG_REGION_WARM"]?.v)
         }
         if let l = weather?.look { applyLook(l, to: &f) }
+        if let garage { light(garage, sun, to: &f) }
         let live = pointLights.filter { simd_reduce_max($0.color) > 0 }.prefix(PointLight.MAX)
         f.lights.x = Float(live.count)
         withUnsafeMutableBytes(of: &f.lightPos) { pos in
@@ -1614,6 +1619,10 @@ final class Renderer {
                 passDone("bloom")
             }
 
+            // In the garage what stands well behind or in front of the taxi is out of focus.
+            if garage == nil { focus = nil } else if focus == nil { focus = GarageFocus(device: device, lib: lib, format: Renderer.colorFormat) }
+            let shown = garage.flatMap { focus?.encode(cb, frame: frameTex, depth: depthTex, shot: $0) } ?? frameTex
+
             // While the glass is wet the frame ends in a target of the lens's own (main.js L809-817).
             let lens = inputs?.look.lensOn == true && wu != nil ? layers : nil
             let finished = lens?.ensureLensSource(w: target.width, h: target.height, color: Renderer.colorFormat) ?? target
@@ -1626,7 +1635,7 @@ final class Renderer {
             ce.setRenderPipelineState(compositePipe)
             a.sharpen = sharpen
             ce.setFragmentBytes(&a, length: MemoryLayout<AOU>.stride, index: 0)
-            ce.setFragmentTexture(frameTex, index: 0)
+            ce.setFragmentTexture(shown, index: 0)
             ce.setFragmentTexture(shareTex, index: 1)
             ce.setFragmentTexture(aoTex, index: 2)
             ce.setFragmentTexture(glow ? glowChain.first : aoTex, index: 3)
@@ -2050,6 +2059,30 @@ final class Renderer {
         }
         if out.isEmpty { out = [SIMD4<Float>()] }
         return device.makeBuffer(bytes: out, length: out.count * 16, options: .storageModeShared)!
+    }
+
+    /// The garage's lamp and its shadows, no haze and no fog. The shadow map is drawn round the lift alone, at
+    /// the city's own depth, which the bias is a share of (geometry/garageroom.js under game/splitshadow.js).
+    private func light(_ g: GarageShot, _ sun: SceneFile.Sun, to f: inout FrameU) {
+        f.sunDir = SIMD4(g.sun, 0)
+        f.sunColor = SIMD4(g.sunColor, 0)
+        f.hemiSky = SIMD4(g.sky, f.hemiSky.w)
+        f.hemiGround = SIMD4(g.ground, f.hemiGround.w)
+        f.haze.w = 1e6
+        f.haze2.x = 2e6
+        f.edgeFlags = .zero
+        let p = sun.shadowProjection                  // OpenGL's: z runs -1...1
+        let near = (p[14] + 1) / p[10], far = (p[14] - 1) / p[10]
+        let z = simd_normalize(g.sun), x = simd_normalize(simd_cross(SIMD3(0, 1, 0), z)), y = simd_cross(z, x)
+        let eye = g.middle + z * (near + far) / 2
+        let view = simd_float4x4(columns: (SIMD4(x.x, y.x, z.x, 0), SIMD4(x.y, y.y, z.y, 0), SIMD4(x.z, y.z, z.z, 0),
+                                           SIMD4(-simd_dot(x, eye), -simd_dot(y, eye), -simd_dot(z, eye), 1)))
+        var ortho = matrix_identity_float4x4
+        ortho.columns.0.x = 1 / g.reach
+        ortho.columns.1.y = 1 / g.reach
+        ortho.columns.2.z = 1 / (near - far)
+        ortho.columns.3.z = near / (near - far)       // Metal's: 0...1
+        f.shadowVP = ortho * view
     }
 
     /// The frame's look from the weather (LookState's table says which header field each replaces):
