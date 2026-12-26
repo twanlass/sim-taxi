@@ -6061,13 +6061,24 @@ the card is up. A tap on the frame plays it full screen, and a tap there goes ba
 covers every ending, not only a wreck. A run that did nothing worth showing keeps the plain still, and
 so does `?reel=classic`. Under reduced motion it waits for the tap.
 
-*What counts.* Read off positions, so Joystick mode and tap-a-rider are judged alike:
+*What counts.* Something the player did, not something that happened near them (Tyler, 2026-12-26:
+"just driving near cars though is not a highlight moment"):
 
 | Move | Is | Scored by | Caption |
 |---|---|---|---|
+| Crushin' It | a flight that came down on a car | height, +0.35 | how many cars, or the height it came from |
 | Big Air, Mega Air | a flight; a flat hop off an arch is too low | height | the apex in feet |
+| Buzzer beater | a drop-off the shift's quota needed with 5s or less on its clock | fixed, 1.3 | the seconds left |
+| Drift drop-off | a drop-off within 0.8s of a slide, on either side of it (the rider is out as the taxi enters the corner, often before the tail lets go) | a hair over the drift itself, at least 1.05 | the fare |
 | Drift | over 20° between the nose and the way the car is going, for 0.35s | angle × time × speed, ×1.6 if it paid the exit kick, ×0.95 if not (Loco round a flat corner slides ~45° unasked) | the widest angle |
-| Close call | under 0.65 units of daylight at over 13 u/s of closing speed; cars in their own lanes pass at ~2.2 | how close × how fast | the gap |
+| Rider knocked loose | a robo-taxi rammed with a rider in it | fixed, 0.95 | speed |
+| Close call | under 0.65 units of daylight at over 13 u/s of closing speed, *steered*: the stick moved 12° or more round it, and the line the taxi was on 0.25 to 0.9s before would have hit, or it went by mid drift | how close × how fast | the gap |
+| Threaded | the same daylight to a car on each side within 0.45s, with the stick moving | as a close call, ×1.25 | 2 cars |
+| Scrape | a hit under 0.6 of the taxi's speed into the other car, that did not stop it and is not followed by another within 0.6s | speed | speed |
+| Roadworks | the first barricade of a closed street | fixed, 0.7 | speed |
+
+Close calls need a stick, so tap-a-rider mode has none. Left out on purpose: the boxing glove, the goose
+and the magnet, which do their work by themselves.
 
 A bump takes back the close call or the drift it lands in. A move the wreck cuts short
 ends where the run did, so no clip runs on into the fireball. The best four are kept, a second of the same
@@ -6078,8 +6089,8 @@ than three clips and the best is shown again from another side, tighter.
 recording (`lift` in game/replay.js), copied four samples a frame just after the move ends, 1.5 to
 2.8MB each. So it is redrawn by the game from new angles: the view that sees the most of the move
 (buildings and the L's deck counted), from as low as 17° for a flight, with the playback dropping to 0.2 to 0.4 speed on the peak. The
-reel's tape also holds the drawbridge, the boats and the L, which the crash replay had no need of. Riders, pins and
-the route are hidden; rubber on the road and anything smashed are as the run left them, and a car the
+reel's tape also holds the drawbridge, the boats and the L, which the crash replay had no need of. The riders are on it
+too, so a drop-off has somebody getting out of it; pins and the route are hidden; rubber on the road and anything smashed are as the run left them, and a car the
 taxi landed on is simply gone under its fireball.
 
 *In the frame* the city is drawn to the game's own canvas behind the blackout, shrunk to 800 × 500

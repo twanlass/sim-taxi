@@ -9,8 +9,9 @@
  *
  *   - **The spotter** (`createSpotter`) watches the taxi for the length of the run and scores what
  *     it does: a flight by how high, a drift by how far round and how long, a close call by how
- *     little daylight at what closing speed. Everything is read off positions rather than off the
- *     two driving models' own flags, so Joystick mode and tap-a-rider are judged alike.
+ *     little daylight at what closing speed, and only one the player steered out of. Those are read
+ *     off positions and the stick; what the game already knows happened (a drop-off, a smash, a car
+ *     landed on) main.js tells it.
  *   - **The shelf** (`createShelf`) keeps the best CLIPS of them, each as a stretch lifted off the
  *     crash replay's tape (`lift` in game/replay.js). It is the recording, so the smoke, the
  *     traffic and the other car are the ones that were there. Nothing is video: the reel is drawn
@@ -43,6 +44,15 @@ const DRIFT_V = 9;
 const SLIDE_GAP = 0.18;
 // A close call: less than NEAR of daylight at more than NEAR_CLOSING of closing speed. Two cars
 // passing in their own lanes are ~2.2 apart, so ordinary traffic never comes near it.
+//
+// Near is not enough (Tyler, 2026-12-26: "just driving near cars though is not a highlight moment…
+// some joystick movement during the close call (active driving) or a slight scrape or sparks"). So a
+// pass has to be *steered*: the stick moved STICK_TURN or more round it, and one of
+//   - a **dodge**: on the line the taxi was on DODGE_FROM..DODGE_TO seconds earlier, it would have hit;
+//   - **sideways**: past it mid drift;
+//   - **threaded**: another car as near on the other side, within THREAD seconds.
+// A corner turned in front of a waiting car is on a line to hit it too, so a dodge that swung the
+// nose more than DODGE_TURN does not count. A tap-a-rider taxi has no stick and so no close calls.
 const NEAR = 0.65;
 const NEAR_CLOSING = 13;
 const NEAR_V = 11;
@@ -53,9 +63,25 @@ const NEAR_REACH = 9;
 // Off Loco a contact is resolved without a bump (sim/collisions.js), which leaves the two bodies
 // exactly at the envelope: that is a touch, not a miss.
 const TOUCHED = 0.05;
+const STICK_TURN = THREE.MathUtils.degToRad(12);
+const DODGE_FROM = 0.9;
+const DODGE_TO = 0.25;
+const DODGE_TURN = THREE.MathUtils.degToRad(50);
+const THREAD = 0.45;
+// A scrape: a contact spending less than this share of the taxi's speed into the other car, that did
+// not stop it. Another bump inside SCRAPE_CLEAN is a crash into something, not a scrape past it.
+const SCRAPE_SLANT = 0.6;
+const SCRAPE_V = 14;
+const SCRAPE_CLEAN = 0.6;
+// A drop-off within this of the slide it came in on is a drift drop-off, and so is one the slide
+// starts within this after: the rider is out as the taxi enters the corner, which is as often before
+// the tail has let go as after.
+const DROP_SLIDE = 0.8;
+// ...and one with this much or less of the shift's clock left is a buzzer beater.
+const BUZZER = 5;
 // Sim seconds kept either side of a move. The run-up is what makes it readable at a glance.
-const LEAD = { air: 0.35, drift: 0.35, near: 0.75 };
-const TAIL = { air: 0.45, drift: 0.35, near: 0.6 };
+const LEAD = { air: 0.35, drift: 0.35, near: 0.75, drop: 0.3, smash: 0.8 };
+const TAIL = { air: 0.45, drift: 0.35, near: 0.6, drop: 1.1, smash: 0.75 };
 /** The longest a clip may be, in sim seconds: inside the tape's ring with time left to lift it. */
 export const CLIP_MAX = 2.6;
 // Under this a move is not worth showing. A flat hop off an arch scores ~0.28.
@@ -73,6 +99,11 @@ export function createSpotter({ onMoment }) {
   let drift = null;
   let near = new Map();
   let bumpedAt = -Infinity;
+  let trail = [];          // the taxi and the stick over the last DODGE_FROM and a bit
+  let lastPass = null;     // the last near pass, for a car on the other side
+  let scrape = null;       // a scrape waiting to see whether it was clean
+  let slid = null;         // the last slide that ended, for a drop-off just after it
+  let paidOut = null;      // the last drop-off that was not in a slide, for a slide just after it
 
   function emit(kind, start, end, peak, score, label, value, extra = {}) {
     if (score < WORTH) return;
@@ -88,26 +119,78 @@ export function createSpotter({ onMoment }) {
 
   function endAir(t) {
     const score = air.top / 10;
-    emit('air', air.start, t, air.peak, score, air.bridge ? 'Mega Air' : 'Big Air', `${Math.round(air.top * FEET)} ft`);
+    // Coming down on a car is the better half of the flight, so that is what it slows down for.
+    if (air.crushed) emit('air', air.start, t + 0.4, air.crushedAt, score + 0.35, "Crushin' It", air.crushed > 1 ? `${air.crushed} cars` : `from ${Math.round(air.top * FEET)} ft`);
+    else emit('air', air.start, t, air.peak, score, air.bridge ? 'Mega Air' : 'Big Air', `${Math.round(air.top * FEET)} ft`);
     air = null;
   }
 
   function endDrift(taxi) {
     const d = drift;
     drift = null;
-    if (d.last - d.start < DRIFT_TIME) return;
+    slid = d;
+    if (d.dropped || d.last - d.start < DRIFT_TIME) return;
     // Flat out round a corner on Loco the tail steps out ~45° on its own. The one the player asked
     // for, held long enough to pay the exit kick, is the one worth showing.
     const paid = (taxi.drifts ?? 0) > d.paid ? 1.6 : 0.95;
-    emit('drift', d.start, d.last, d.peak, Math.min(1.3, d.sum * paid), 'Drift',
+    d.score = Math.min(1.3, d.sum * paid);
+    if (paidOut && d.start >= paidOut.t && d.start - paidOut.t < DROP_SLIDE) {
+      emit('drop', paidOut.t, d.last, d.peak, Math.max(1.05, d.score + 0.02), 'Drift drop-off', `$${paidOut.pay}`);
+      paidOut = null;
+      return;
+    }
+    emit('drift', d.start, d.last, d.peak, d.score, 'Drift',
       `${Math.round(THREE.MathUtils.radToDeg(d.top))}°`);
+  }
+
+  /** How far the stick has swung over the stretch of `trail` from `from` to `to`, radians. */
+  function stickSwing(from, to) {
+    let first = null;
+    let lo = 0;
+    let hi = 0;
+    for (const s of trail) {
+      if (s.t < from || s.t > to || s.stick === null) continue;
+      first ??= s.stick;
+      const d = wrapAngle(s.stick - first);
+      lo = Math.min(lo, d);
+      hi = Math.max(hi, d);
+    }
+    return hi - lo;
+  }
+
+  /** Whether the line the taxi was on before `pass` ran into the car it then missed. */
+  function dodged(pass) {
+    const end = trail.reduce((a, b) => (Math.abs(b.t - pass.at) < Math.abs(a.t - pass.at) ? b : a));
+    return trail.some((s) => {
+      const ahead = pass.at - s.t;
+      if (ahead < DODGE_TO || ahead > DODGE_FROM || Math.abs(wrapAngle(end.yaw - s.yaw)) > DODGE_TURN) return false;
+      for (let e = -0.3; e <= 0.3; e += 0.05) {
+        const a = { x: s.x + s.vx * (ahead + e), z: s.z + s.vz * (ahead + e), yaw: s.yaw };
+        const b = { x: pass.x0 + pass.cvx * e, z: pass.z0 + pass.cvz * e, yaw: pass.yaw };
+        if (contact(a, b).d < 2 * CIRCLE_R - TOUCHED) return true;
+      }
+      return false;
+    });
+  }
+
+  function endPass(pass, car) {
+    if (!(pass.gap < NEAR && pass.gap > TOUCHED && pass.closing > NEAR_CLOSING && pass.at - bumpedAt > 0.5)) return;
+    const other = lastPass;
+    lastPass = pass;
+    if (stickSwing(pass.at - DODGE_FROM, pass.at + 0.15) < STICK_TURN) return;
+    const threaded = other && other.side !== pass.side && Math.abs(other.at - pass.at) < THREAD;
+    if (!threaded && !pass.sliding && !dodged(pass)) return;
+    const score = (0.45 + 0.55 * (1 - pass.gap / NEAR)) * Math.min(1.25, pass.closing / 28) * (threaded ? 1.25 : 1);
+    emit('near', pass.at, pass.at, pass.at, score, threaded ? 'Threaded' : 'Close call',
+      threaded ? '2 cars' : pass.gap * FEET < 1 ? `${Math.max(1, Math.round(pass.gap * FEET * 12))} in` : `${(pass.gap * FEET).toFixed(1)} ft`,
+      { car });
   }
 
   return {
     /** `live` is false whenever the driving is not the player's: a cut scene, the title, the end. */
-    update(t, taxi, cars, live) {
+    update(t, taxi, cars, live, stick = null) {
       const dt = last ? t - last.t : 0;
-      if (!live) { last = null; air = null; drift = null; near.clear(); return; }
+      if (!live) { last = null; air = null; drift = null; near.clear(); trail = []; scrape = null; slid = null; return; }
       if (last && dt <= 1e-6) return;
       const was = last;
       last = { t, x: taxi.x, z: taxi.z };
@@ -115,7 +198,14 @@ export function createSpotter({ onMoment }) {
       const vx = (taxi.x - was.x) / dt;
       const vz = (taxi.z - was.z) / dt;
       const speed = Math.hypot(vx, vz);
-      if (speed > 80) { air = null; drift = null; near.clear(); return; }   // moved, not driven
+      if (speed > 80) { air = null; drift = null; near.clear(); trail = []; return; }   // moved, not driven
+      trail.push({ t, x: taxi.x, z: taxi.z, vx, vz, yaw: taxi.yaw, stick });
+      while (trail[0].t < t - 2) trail.shift();
+      if (scrape && t - scrape.t > SCRAPE_CLEAN) {
+        const { t: at, v } = scrape;
+        scrape = null;
+        emit('near', at, at, at, 0.6 + Math.min(0.5, v / 60), 'Scrape', `${Math.round(v * MPH_PER_UNIT)} mph`);
+      }
 
       const height = airborneHeight(taxi);
       if (taxi.hopFrom != null) {
@@ -154,26 +244,55 @@ export function createSpotter({ onMoment }) {
           pass.gap = gap;
           pass.at = t;
           pass.closing = speed > NEAR_V ? Math.hypot(vx - cvx, vz - cvz) : 0;
+          Object.assign(pass, { x0: car.x, z0: car.z, yaw: car.yaw, cvx, cvz, sliding: angle > SLIDE_MIN });
+          pass.side = Math.sign(vx * (car.z - taxi.z) - vz * (car.x - taxi.x));
         }
         if (gap < NEAR_CLEAR && gap < Infinity) continue;
         if (gap > pass.gap + 0.5) {
           near.delete(car);
-          if (pass.gap < NEAR && pass.gap > TOUCHED && pass.closing > NEAR_CLOSING && pass.at - bumpedAt > 0.5) {
-            const score = (0.45 + 0.55 * (1 - pass.gap / NEAR)) * Math.min(1.25, pass.closing / 28);
-            emit('near', pass.at, pass.at, pass.at, score, 'Close call',
-              pass.gap * FEET < 1 ? `${Math.max(1, Math.round(pass.gap * FEET * 12))} in` : `${(pass.gap * FEET).toFixed(1)} ft`,
-              { car });
-          }
+          endPass(pass, car);
         }
       }
     },
-    /** The taxi hit something: whatever it was in the middle of on the ground does not count. */
-    bumped(t) {
+    /**
+     * The taxi hit something: whatever it was in the middle of on the ground does not count. `slant`
+     * is the share of its speed `v` that went into the other car; a slanting hit it drove on from is
+     * a scrape, and that does.
+     */
+    bumped(t, { v = 0, slant = 1, stalled = true } = {}) {
+      const clean = !scrape && t - bumpedAt > SCRAPE_CLEAN;
       bumpedAt = t;
       near.clear();
       drift = null;
+      slid = null;
+      scrape = last && clean && !stalled && slant < SCRAPE_SLANT && v > SCRAPE_V ? { t, v } : null;
     },
-    reset() { last = null; air = null; drift = null; near = new Map(); bumpedAt = -Infinity; },
+    /** A flight came down on `count` cars. */
+    crushed(t, count) {
+      if (!air) return;
+      air.crushedAt = t;
+      air.crushed = count;
+    },
+    /** A rider was dropped off for `pay`; `clock` is what the shift had left if they were needed for it. */
+    dropped(t, pay, clock = null) {
+      if (!last) return;
+      const d = drift ?? slid;
+      const sliding = d && t - d.last < DROP_SLIDE && d.last - d.start > DRIFT_TIME * 0.6;
+      const beat = clock !== null && clock <= BUZZER;
+      if (beat) emit('drop', sliding ? d.start : t - 0.9, t, t, 1.3, 'Buzzer beater', `${clock.toFixed(1)}s left`);
+      // Always over the drift it is the end of, whether that has been called yet or not.
+      else if (sliding) emit('drop', d.start, t, t, Math.max(1.05, (d.score ?? 0) + 0.02), 'Drift drop-off', `$${pay}`);
+      if (sliding) d.dropped = true;
+      paidOut = sliding || beat ? null : { t, pay };
+    },
+    /** Something driven through on purpose: a roadworks barricade, a robo-taxi with a rider in it. */
+    smashed(t, label, v, score) {
+      if (last) emit('smash', t, t, t, score, label, `${Math.round(v * MPH_PER_UNIT)} mph`);
+    },
+    reset() {
+      last = null; air = null; drift = null; near = new Map(); bumpedAt = -Infinity;
+      trail = []; lastPass = null; scrape = null; slid = null; paidOut = null;
+    },
   };
 }
 
@@ -269,6 +388,8 @@ const SHOOT = {
   air: { zoom: [10.5, 8], slow: 0.3, ramp: 0.2, pitches: [17, 24, 33], orbit: 16 },
   drift: { zoom: [7.5, 5.6], slow: 0.42, ramp: 0.22, pitches: [24, 33], orbit: 20 },
   near: { zoom: [7, 5], slow: 0.22, ramp: 0.13, pitches: [22, 33], orbit: 9 },
+  drop: { zoom: [7.5, 5.4], slow: 0.45, ramp: 0.3, pitches: [24, 33], orbit: 16 },
+  smash: { zoom: [8.5, 6], slow: 0.25, ramp: 0.18, pitches: [20, 33], orbit: 12 },
 };
 const YAW_STEP = 15;
 // As the replay's: a view square to the streets flattens the city into a plan.
@@ -405,7 +526,7 @@ export function createReel({
     // The end of the run undone: the paint unburnt, the struck car's shell and the thrown driver away.
     wreckage.seek(-1);
     for (const s of scrub) s.seek(-1);
-    for (const o of run.hidden) o.visible = false;
+    for (const { o } of run.hidden) o.visible = false;
 
     const k = (t - cut.from) / Math.max(1e-6, cut.to - cut.from);
     const ease = k * k * (3 - 2 * k);
@@ -437,7 +558,8 @@ export function createReel({
     run = {
       cuts, index: 0, cut: null, t: 0, held: 0, laps: 0,
       live: { x: target.x, z: target.z, zoom },
-      hidden: hide().filter((o) => o?.visible),
+      // Hidden now or not: a clip may have been taped while it showed.
+      hidden: hide().filter(Boolean).map((o) => ({ o, was: o.visible })),
     };
     tape.capture();
     controller.state.shake = 0;
@@ -474,7 +596,7 @@ export function createReel({
     tape.restore();
     wreckage.seek();
     for (const s of scrub) s.seek();
-    for (const o of hidden) o.visible = true;
+    for (const { o, was } of hidden) o.visible = was;
     controller.cutTo(live.x, live.z, live.zoom, 0, aspect());
   }
 

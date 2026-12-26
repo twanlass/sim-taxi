@@ -967,6 +967,7 @@ function createSlot(scene, index) {
 
   passenger.group.visible = false;
   destination.group.visible = false;
+  destination.group.name = 'fareDestination';
   root.add(passenger.group);
   root.add(destination.group);
 

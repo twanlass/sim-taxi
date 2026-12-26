@@ -26759,32 +26759,55 @@ for (const viewName of ['side', 'quarter']) {
 {
   const DT = 1 / 60;
   // `path(t)` answers { x, z, yaw } for the taxi, `other(t)` the same for one oncoming car.
-  const watch = (seconds, path, other = null, { bumpAt = null, live = () => true } = {}) => {
+  // `other` is one car's path or several; `stick` its angle over time; `at` hands the spotter to a
+  // callback at a time of the check's choosing.
+  const watch = (seconds, path, other = null, { bumpAt = null, bump, live = () => true, stick = () => null, at = null } = {}) => {
     const out = [];
     const spotter = createSpotter({ onMoment: (m) => out.push(m) });
     const taxi = { x: 0, z: 0, yaw: 0, isTaxi: true, drifts: 0, hopFrom: null };
-    const car = { x: 0, z: 0, yaw: 0 };
+    const paths = other ? [other].flat() : [];
+    const cars = paths.map(() => ({ x: 0, z: 0, yaw: 0 }));
     for (let t = 0; t <= seconds; t += DT) {
       Object.assign(taxi, path(t));
-      if (other) Object.assign(car, other(t));
-      if (bumpAt !== null && Math.abs(t - bumpAt) < DT / 2) spotter.bumped(t);
-      spotter.update(t, taxi, other ? [taxi, car] : [taxi], live(t));
+      paths.forEach((p, k) => Object.assign(cars[k], p(t)));
+      if (bumpAt !== null && Math.abs(t - bumpAt) < DT / 2) spotter.bumped(t, bump);
+      if (at && Math.abs(t - at[0]) < DT / 2) at[1](spotter, t);
+      spotter.update(t, taxi, [taxi, ...cars], live(t), stick(t));
     }
     return out;
   };
   const straight = (t) => ({ x: 20 * t, z: 0, yaw: 0 });
   // Two circles of CIRCLE_R each: `lateral` 2.6 is ~0.3 of daylight, a lane apart is 4.5.
   const oncoming = (lateral) => (t) => ({ x: 40 - 8 * t, z: lateral, yaw: Math.PI });
-  const close = watch(3, straight, oncoming(2.6));
-  check('highlights: an oncoming car missed by a foot is one close call',
-    close.length === 1 && close[0].kind === 'near' && Math.abs(close[0].peak - 40 / 28) < 0.15,
-    close.map((m) => `${m.kind} ${m.value} at ${m.peak.toFixed(2)}`).join());
+  // Head on at it, then a 2.6 sidestep over 0.4s that is finished just before they meet at 40/28.
+  const dodge = (t) => {
+    const k = Math.min(1, Math.max(0, (t - 0.9) / 0.4));
+    return { x: 20 * t, z: -2.6 * k, yaw: k > 0 && k < 1 ? Math.atan2(2.6 / 0.4, 20) : 0 };
+  };
+  const flick = (t) => (t > 0.9 && t < 1.3 ? 0.5 : 0);
+  const near = watch(3, dodge, oncoming(0), { stick: flick });
+  const say = (list) => list.map((m) => `${m.label} ${m.value} at ${m.peak.toFixed(2)}`).join();
+  check('highlights: a car steered out of the way of is one close call',
+    near.length === 1 && near[0].label === 'Close call' && Math.abs(near[0].peak - 40 / 28) < 0.15, say(near));
+  check('highlights: driving past a car is not, however near, nor is wiggling the stick past one that was never going to hit',
+    watch(3, straight, oncoming(2.6)).length === 0
+    && watch(3, straight, oncoming(2.6), { stick: flick }).length === 0
+    && watch(3, dodge, oncoming(0)).length === 0);
+  const threaded = watch(3, straight, [oncoming(2.6), oncoming(-2.6)], { stick: flick });
+  check('highlights: between two cars counts once the stick is what took it there',
+    threaded.some((m) => m.label === 'Threaded') && watch(3, straight, [oncoming(2.6), oncoming(-2.6)]).length === 0, say(threaded));
   check('highlights: a car the boxing glove threw clear is not a close call',
-    watch(3, straight, (t) => ({ ...oncoming(2.6)(t), gloved: t > 1.3 })).length === 0);
-  check('highlights: a car in its own lane, one that was hit, and one passed in a cut scene are not',
-    watch(3, straight, oncoming(4.5)).length === 0
-    && watch(3, straight, oncoming(2.6), { bumpAt: 40 / 28 }).length === 0
-    && watch(3, straight, oncoming(2.6), { live: () => false }).length === 0);
+    watch(3, dodge, (t) => ({ ...oncoming(0)(t), gloved: t > 1.3 }), { stick: flick }).length === 0);
+  check('highlights: a dodge that ended in a hit, and one in a cut scene, are not',
+    watch(3, dodge, oncoming(0), { stick: flick, bumpAt: 40 / 28 }).length === 0
+    && watch(3, dodge, oncoming(0), { stick: flick, live: () => false }).length === 0);
+  const slant = { v: 20, slant: 0.3, stalled: false };
+  const scraped = watch(3, straight, null, { bumpAt: 1, bump: slant });
+  check('highlights: a slanting hit driven on from is a scrape; a square one, a stop, and a scrape into a crash are not',
+    scraped.length === 1 && scraped[0].label === 'Scrape'
+    && watch(3, straight, null, { bumpAt: 1, bump: { ...slant, slant: 0.9 } }).length === 0
+    && watch(3, straight, null, { bumpAt: 1, bump: { ...slant, stalled: true } }).length === 0
+    && watch(3, straight, null, { bumpAt: 1, bump: slant, at: [1.3, (s, t) => s.bumped(t)] }).length === 0, say(scraped));
   const slide = (deg, seconds, drifts) => (t) => {
     const on = t > 1 && t < 1 + seconds;
     return { x: 18 * t, z: 0, yaw: on ? (deg * Math.PI) / 180 : 0, drifts: t >= 1 + seconds ? drifts : 0 };
@@ -26793,6 +26816,23 @@ for (const viewName of ['side', 'quarter']) {
   check('highlights: a paid drift counts, a normal corner\'s 10 degrees of slip does not',
     drifted.length === 1 && drifted[0].kind === 'drift' && drifted[0].value === '50°'
     && watch(3, slide(10, 1, 0)).length === 0, drifted.map((m) => `${m.value} ${m.score.toFixed(2)}`).join());
+  const drop = (t, clock) => [t, (s, now) => s.dropped(now, 24, clock)];
+  const slidIn = watch(3, slide(50, 0.6, 1), null, { at: drop(1.4) });
+  const slidOut = watch(3, slide(50, 0.6, 1), null, { at: drop(2.0) });
+  const slidAfter = watch(3, slide(50, 0.6, 1), null, { at: drop(0.6) });
+  const buzzer = watch(3, straight, null, { at: drop(1.5, 2.1) });
+  check('highlights: a drop-off out of a slide is a drift drop-off, mid slide or just either side of it, and a plain one is nothing',
+    slidAfter.length === 1 && slidAfter[0].label === 'Drift drop-off' &&
+    slidIn.length === 1 && slidIn[0].label === 'Drift drop-off' && slidIn[0].value === '$24'
+    && slidOut.at(-1).label === 'Drift drop-off' && slidOut.at(-1).score > slidOut[0].score
+    && watch(3, straight, null, { at: drop(1.5) }).length === 0 && watch(3, straight, null, { at: drop(1.5, 40) }).length === 0,
+    `${say(slidIn)} / ${say(slidOut)}`);
+  check('highlights: a drop-off the shift needed in its last seconds is a buzzer beater',
+    buzzer.length === 1 && buzzer[0].label === 'Buzzer beater' && buzzer[0].value === '2.1s left', say(buzzer));
+  const fly = (t) => ({ x: 20 * t, z: 0, yaw: 0, hopFrom: t > 1 && t < 1.8 ? 1 : null, hopKind: 'loco' });
+  const landed = watch(3, fly, null, { at: [1.7, (s, t) => s.crushed(t, 3)] });
+  check('highlights: coming down on cars is worth more than the air it came from, and slows down for the landing',
+    landed.length === 1 && landed[0].label === "Crushin' It" && landed[0].value === '3 cars' && Math.abs(landed[0].peak - 1.7) < 0.02, say(landed));
   const long = watch(9, slide(50, 6, 1));
   check('highlights: a clip never outlasts the tape', long.length === 1 && long[0].to - long[0].from <= CLIP_MAX + 1e-9);
 

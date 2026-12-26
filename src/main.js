@@ -3467,6 +3467,7 @@ const reelClassic = new URLSearchParams(window.location.search).get('reel') === 
 // two endings fit together. The boats' wake is left off the tape because the boats are: the world
 // is frozen for the replay, and a wake playing back behind a boat standing still is a wake coming
 // off nothing.
+let fareSlots = [];            // filled once the fare loop has built them
 const tape = shot ? null : createTape(scene, {
   // The taxi's group and every group a car has worn in place of its instance — the cruisers, the
   // racer, the fire engine — kept by traffic as they are dressed (`wearSkin`). Live, so a skin
@@ -3481,6 +3482,8 @@ const tape = shot ? null : createTape(scene, {
       if (drawbridge) yield drawbridge.group;
       if (boats?.group) yield boats.group;
       if (ltrain?.group) yield ltrain.group;
+      // The riders, so a drop-off has somebody getting out of it.
+      yield* fareSlots;
     },
   },
   exclude: (mesh) => reelClassic && mesh.name === 'boat-wake',
@@ -3821,6 +3824,7 @@ roadwork.onSmash(({ x, z, exit }) => {
   // Once per street: the trestle at the far end is smashed on the way *out* now that there is no
   // ramp to hop it (`?roadworks=classic` has the hop), and paying the combo twice would make every
   // closed street worth two of anything else on the meter.
+  if (!exit) spotter?.smashed(simClock, 'Roadworks', traffic.taxi.v, 0.7);
   if (stuntman && !exit && !fares.state.gameOver) {
     flyEnergyToBoost({
       from: taxiScreenPos,
@@ -4584,6 +4588,7 @@ function grabIrisHold() {
 // only where there is a still to play over.
 const reelOn = Boolean(tape && snapshot && !irisClassic && !reelClassic);
 const shelf = reelOn ? createShelf(tape) : null;
+if (reelOn) fareSlots = scene.children.filter((o) => /^fareSlot/.test(o.name));
 const spotter = reelOn ? createSpotter({ onMoment: (moment) => shelf.add(moment) }) : null;
 const reelFrame = reelOn ? createReelFrame({
   source: renderer.domElement,
@@ -4608,10 +4613,12 @@ const reel = reelOn ? createReel({
     }
     return false;
   },
-  // The board as the run left it (riders, pins, the route band) and the clouds, which are placed by
+  // The board as the run left it (pins, the route band) and the clouds, which are placed by
   // where they land on the screen of the fixed view.
   hide: () => [clouds.group, routeLine.mesh, rivalLine?.mesh,
-    ...scene.children.filter((o) => /^(fareSlot|fareMarker|parcel|squawk|paparazzi-flash)/.test(o.name))],
+    ...scene.children.filter((o) => /^(fareMarker|parcel|squawk|paparazzi-flash)/.test(o.name)),
+    // Aboard, a rider's pie rides under their own slot rather than the scene.
+    ...fareSlots.flatMap((o) => [o.getObjectByName('fareDestination'), o.getObjectByName('fareMarker')])],
   onCut: (moment) => reelFrame.show(moment),
   // In the card the still of the ending shows between laps; full screen there is none to show.
   endHold: () => (reelFrame.open() ? 0 : END_HOLD),
@@ -4874,7 +4881,10 @@ glove.listen('bowl', (other, speed, { x, z, nx, nz }) => {
 });
 collisions.onBump(({ x, z, closing, nx, nz, speed, rearEnd, other, taxiStruck, damage, hp, taxi,
   stalled }) => {
-  spotter?.bumped(simClock);
+  spotter?.bumped(simClock, {
+    v: speed, stalled: stalled || rearEnd,
+    slant: Math.abs(Math.cos(traffic.taxi.yaw) * nx - Math.sin(traffic.taxi.yaw) * nz),
+  });
   hitCue?.hit({ damage, hp, taxi });
   // Stalled by it: the pill comes up under the thumb, with no momentum tail (`boost.cut`).
   if (stalled) boost.cut();
@@ -4885,7 +4895,11 @@ collisions.onBump(({ x, z, closing, nx, nz, speed, rearEnd, other, taxiStruck, d
   // patrol is told either way — or it would charge the same contact a second time as its own ram.
   if (other.police && (taxiStruck || !captureClassic)) patrol.rammed(other);
   // Ramming a robo-taxi takes it offline (game/robotaxi.js DOWN_SECONDS) and frees its rider.
-  if (other.robo && shareOn()) robotaxis.disable(other);
+  if (other.robo && shareOn()) {
+    const { spilled } = robotaxis.state;
+    robotaxis.disable(other);
+    if (robotaxis.state.spilled > spilled) spotter?.smashed(simClock, 'Rider knocked loose', speed, 0.95);
+  }
   // Every bump costs HP. In tap-a-rider mode any HP lost empties the combo meter
   // (game/combometer.js), and when it was showing a streak the hand is told it has gone as the
   // meter falls. In Joystick mode a hit leaves the meter alone (Tyler, 2026-12-18: "let's not reset
@@ -4973,6 +4987,7 @@ function crushLanding({ speed, other, airborne, splash }) {
   if (airborne) crushOwed = true;
   else if (!fares.state.gameOver) landCombo('crush');
   crushSlowMo.start(performance.now());
+  spotter?.crushed(simClock, 1 + splash.length);
   const yaw = traffic.taxi.yaw;
   const carry = carrySpeed(speed);
   const fx = Math.cos(yaw) * carry * SHELL_CARRY * STRUCK_SHOVE;
@@ -11296,6 +11311,9 @@ function tick() {
         shiftCard(`Shift ${fare.wave - 1} done!`, hurt ? 'Off duty · repairs at the garage' : 'Off duty');
       }
     } else if (type === 'delivered') {
+      // The shift's clock only when this one counted toward its quota (game/highlights.js `dropped`).
+      spotter?.dropped(simClock, fare.value, wavesOn() && waves.timed && !(waves.breakLeft(fares.state.elapsed) > 0)
+        && waves.state.cleared <= waves.quota() ? waves.state.shiftLeft : null);
       // Your pull on the ride share, by the drop-off's whole multiplier (combo and all). Not the
       // first drop-off: that is the one the robo-taxis come on after, and the tally starts there at
       // 50/50 (Tyler, 2026-11-29).
@@ -11676,7 +11694,8 @@ function tick() {
   // After the sample, so a move's own peak is on the tape by the time it is spotted.
   if (spotter) {
     spotter.update(simClock, traffic.taxi, traffic.cars, runBegun && !fares.state.gameOver
-      && !traffic.taxi.staged && !traffic.taxi.crashed && !opening?.visiting() && !lotRunHolds());
+      && !traffic.taxi.staged && !traffic.taxi.crashed && !opening?.visiting() && !lotRunHolds(),
+    freeDrive?.debug.push ? Math.atan2(freeDrive.debug.push.dy, freeDrive.debug.push.dx) : null);
     if (!fares.state.gameOver) shelf.update(simClock);
   }
   tapeImpact = false;
