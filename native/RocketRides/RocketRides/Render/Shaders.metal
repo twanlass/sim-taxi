@@ -936,7 +936,7 @@ fragment FOut fs_main(VOut in [[stage_in]],
         float h = normalize(in.wpos + float3(0.0, 90.0, 0.0)).y;
         float3 c = mix(f.skyBottom.rgb, f.skyTop.rgb, pow(max(h, 0.0), f.skyTop.w));
         o.color = float4(gradeDisplay(f, lut, c), 1.0);
-        if (useMRT) o.share = float4(0.0, 0.0, 0.0, 1.0);
+        if (useMRT) o.share = float4(0.0);
         return o;
     }
     float3 base = in.col;
@@ -1196,7 +1196,9 @@ fragment FOut fs_main(VOut in [[stage_in]],
     if (d.flags & 256) display = fogDisplay(f, lut, nz, lin, in.wpos, viewZ, clear);
     else display = gradeDisplay(f, lut, toDisplay(lin));
     o.color = float4(display, alpha);
-    if (useMRT) o.share = float4(share * clear, rimShare, in.ink, alpha);
+    // Where the haze has taken more than half of a surface its share's alpha says so, for the ink: the island's
+    // rim, and a boat past it, fade into the sky and their lines have to go with them.
+    if (useMRT) o.share = float4(share * clear, rimShare, in.ink, clear < 0.5 ? alpha * clear : alpha);
     // The bloom's share (game/gpubloom.js writeGlow): the light before the haze, graded, a quarter of
     // it to fit the 8-bit attachment (GLOW_RANGE), blended by the fragment's own alpha.
     if (useGlow) o.glow = float4(d.bloom > 0.0 ? gradeDisplay(f, lut, lin * d.bloom) / 4.0 : float3(0.0), alpha);

@@ -2404,6 +2404,11 @@ paused behind it. `-ink tone|heavy|yours|quiet|rush` for a still.
   end, so there is no second drawing of the city, and Off runs the pass the app always ran.
 - **Whose each pixel is** rides in the share target's blue, which is why that target went from two 8-bit
   channels to four, looks on or off. `InkClass` names each draw's owner once, from its kit name.
+- **Blended draws leave the blue alone** (their pipelines' write mask): half a puff of smoke over a bumper
+  mixed traffic's half with the city's zero and landed on the police's number, so the car wore specks of red.
+- **The share's alpha falls with the haze** once it has taken more than half of a surface, and the thin lines
+  fade on it. The land past the island's rim is drawn in the sky's color but keeps its depth, so its outline
+  hung in the air, and a boat's with it.
 - **Police share the traffic's pools,** so a police car is marked in its instance matrices: the last row of the
   first column, zero in any transform, which `drawMatrix` drops again.
 - **Not with Antialiasing on,** which has no share target and no last pass; the row sleeps and says so. Not in

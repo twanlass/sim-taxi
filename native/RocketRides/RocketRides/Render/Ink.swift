@@ -30,8 +30,9 @@ enum InkClass {
         "trucks", "truckWheels", "truckBoxes", "truckBumpers",
     ]
     private static let vehicles: Set<String> = ["flatbed", "robotaxi", "garbage-truck", "snowplow", "fire-engine", "race-rival"]
-    /// Lamps and their glow, and the ghosts' stencils: light and masks, with no outline of their own.
-    private static let unlined = ["ghost", "-brake", "-pod", "-beacon", "-glow", "-red", "-blue", "headlight", "light", "blast", "cone", "chips"]
+    /// Masks, sprays and the marks over and under a rider (faremarker.js hangs those off the scene, not off
+    /// the figure). A lamp is not here: with no owner it wore a ring of its own on the back of the car.
+    private static let unlined = ["ghost", "-glow", "blast", "cone", "chips", "ringrim", "ringfill", "ringsweep", "ringdot", "crystal", "mystery", "bubble"]
 
     static func of(name: String, top: String?, transparent: Bool, depthWrite: Bool?) -> Float {
         if transparent && depthWrite != true { return 0 }

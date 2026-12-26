@@ -117,7 +117,12 @@ static float3 inked(constant InkU& u, constant AOU& a, texture2d<float> frame, t
     float painted = smoothstep(0.24, 0.42, max(length(px), length(py))) * 0.6;
     float line = max(max(stepped * open, crease * bar), painted * min(open, bar));
     float3 pen = mix(INK_BLACK, col * 0.4, u.city.y * (1.0 - me));
-    col = mix(col, pen, clamp(line, 0.0, 1.0) * u.tone.x * mix(u.city.x, 1.0 - fresh * 0.55, me));
+    // Land faded into the sky still has its depth, so its lines were left hanging in the air. The clearest of
+    // the pixel and its neighbours counts: a roof against the sky keeps the line that is drawn on the sky.
+    float seen = max(share.sample(nearestClamp, middle).a,
+                     max(max(share.sample(nearestClamp, middle + float2(d.x, 0)).a, share.sample(nearestClamp, middle - float2(d.x, 0)).a),
+                         max(share.sample(nearestClamp, middle + float2(0, d.y)).a, share.sample(nearestClamp, middle - float2(0, d.y)).a)));
+    col = mix(col, pen, clamp(line, 0.0, 1.0) * smoothstep(0.2, 0.5, seen) * u.tone.x * mix(u.city.x, 1.0 - fresh * 0.55, me));
     col *= 1.0 + fresh * 0.3;
 
     // What drives, outlined from outside, so a car keeps all of its paint.

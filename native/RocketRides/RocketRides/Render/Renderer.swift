@@ -865,6 +865,8 @@ final class Renderer {
                 a.sourceAlphaBlendFactor = .one
                 a.destinationAlphaBlendFactor = .oneMinusSourceAlpha
             }
+            // Whose a pixel is does not blend: half a puff of smoke over a car's bumper came out as the police.
+            if mrt && colorWrite { p.colorAttachments[1].writeMask = [.red, .green, .alpha] }
         }
         let state = try built(p)
         pipes[key] = state
