@@ -327,6 +327,19 @@ final class TaxiDamage {
         steamIn = 0
         damage.reset()
     }
+    /// Show the car mended without mending it (the garage, trying a repair on), or as it really is again.
+    func preview(_ on: Bool) {
+        damage.reset()
+        if on { return }
+        for s in mirrorsOff { damage.setMirror(s, false) }
+        wear()
+        for (_, lamp) in lamps { damage.setLamp(lamp.end, lamp.side, lamp.angle) }
+        damage.setHood(hood.open ? hood.angle : nil)
+        if tier() >= 2 {
+            damage.setBoot(boot.angle)
+            damage.setBumper(-worst.side, worst.end, 0)
+        }
+    }
     func bootAngle() -> Double { boot.angle }
     func hoodAngle() -> Double? { hood.open ? hood.angle : nil }
     func lampAngle(_ end: Int, _ s: Int) -> Double? { lamps.first(where: { $0.key == "\(end),\(s)" })?.lamp.angle }
