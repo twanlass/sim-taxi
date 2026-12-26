@@ -170,6 +170,7 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-gputime <n>` | With `-still`: the same frame encoded `n` more times and the median of their GPU spans printed (`[spike] gpu ms median …`). `tools/macstill` reads it too, which is the cost measure that needs no simulator. |
 | `-splash <t\|off>` | The startup screen ([below](#the-startup-screen-native-splash)): `t` holds it at timeline time t once the game is ready (stepped at 1/60, as the web's `?splashat=<t>`; the word stands at 1.05, the car lands at 1.77), with no fade; `off` launches without it. `tools/macstill` takes `-splash <t>` too and writes the splash alone at `-stillw`×`-stillh` (default 1704×786); a t under 1.05 (`0`) is the word standing through the load. |
 | `-shiftclear <s>` | Test aid (Game/ShiftDone.swift): the first shift to start is `s` seconds long with its quota in and $400 in the till, so a shift's end, the Shop button and a real visit can be had without driving one. With `-breakevent`, each event too. A device that has never finished a ride wants `-simTaxi.firstRideDone 1`. |
+| `-thieves lobby\|<n>` | [Fare Thieves](#fare-thieves-the-multiplayer-mode) from the title: its lobby, or a round of `n` robots. `-padscript` is a player of its own there. |
 | `-padscript <steps>` | tvOS only ([tvOS](#tvos-the-apple-tv)): a game controller's buttons held from the command line, for a simulator with no pad, through the same path a pad takes. `;`-separated, seconds after the pad starts: `gas:1-9`, `brake:9-10`, `stick:x,y:1-9` (the pad's own axes, y up), and presses `pause:12`, `cross:14`, `back:3`, `top:24` (△). A `stick` held 0.2 s moves a menu one row. |
 
 ## What the app adds that the web lacks
@@ -2469,7 +2470,7 @@ compiled there. Not ported: `?firstpickup=classic`.
 A second target, `RocketRidesTV` in `project.yml`: the same sources and the same baked `Data/` as
 the phone, tvOS 17. It ships as the phone does, on `Config/Base.xcconfig`: the App Store id, one
 universal purchase, Game Center on, 2.0 ([TestFlight on the Apple TV](#testflight-on-the-apple-tv)).
-Solo, played with a PS4 controller or a single Joy-Con; no multiplayer.
+Solo with a PS4 controller or a single Joy-Con, and [Fare Thieves](#fare-thieves-the-multiplayer-mode) for two to four.
 
 **Xcode's own Run button on `RocketRidesTV` installs the real id** (`com.twanlass.rocketrides`): over a
 TestFlight copy, and its scores go to the real leaderboard. Every build made on the Mac passes
@@ -3498,3 +3499,40 @@ wrecked driver and Santa. The neighbors ([city.md](city.md#the-neighbors)) walk,
 **Proof**: `tools/blocktrace.mjs` puts 86 people through 234 poses, 35 million numbers, worst 9e-7.
 `tools/neighborstrace.mjs` runs 40 seconds of six crowds with a taxi driven at them, 233 people and 289 dodges, 2
 million numbers, worst 1.6e-5. The older traces compare the old figure unless both sides are given `PEOPLE=block`.
+
+## Fare Thieves, the multiplayer mode
+
+A row on the Apple TV's title (Tyler, 2026-12-26: "Treat as a new game mode and port to native").
+[thieves.md](thieves.md) has the rules and why they are what they are; this is what the app does with them.
+
+| File | Owns |
+|---|---|
+| `Game/ThievesMatch.swift`, `ThievesBots.swift`, `ThievesFraming.swift` | match.js, bots.js and framing.js, name for name; nothing drawn |
+| `Game/ThievesMode.swift` | The lobby, the round and the results as states, the noise, the other cabs and the riders on screen |
+| `UI/ThievesView.swift` | hud.js: cards, clock, tags, sheets |
+| `Platform/Gamepad.swift` (`pollThieves`) | Every controller at once, each by its own id |
+
+**The solo run is parked, never ended.** `Game.enterThieves` only answers on the title, where no run has
+begun, and `advance` then steps `thieves` in place of `tick`; `thievesTick` is `tick`'s city without the
+fares, the shifts and the repairs. `leaveThieves` is the run's own reset to the title.
+
+**The other cabs are clones of the taxi's kit nodes, repainted at the draw** (`KitNode.repaint`): the
+renderer binds a second colour buffer where the taxi's yellow is replaced, so there is no bake and no
+shader change, and the 2017 Apple TV's packed pipelines stay good. The clones are made on the first
+visit and kept with the kit.
+
+**The pedals differ from the web page's.** The page has Loco on ✕; here ✕ is gas, as it is in the solo
+game on the same controller:
+
+| | Gas, join, pick | Brake / drift, leave | Loco |
+|---|---|---|---|
+| PlayStation | ✕ or R2 | □, L1 or L2 (○ leaves) | △ or R1 |
+| Xbox | A or RT | X, LB or LT (B leaves) | Y or RB |
+| Switch Pro, Joy-Con pair | A | B, L or ZL | X, R or ZR |
+| One Joy-Con, sideways | right button | bottom button | top button, SL or SR |
+
+Options pauses for everybody. A controller that drops out pauses the round, and the next one to press a
+button takes its seat.
+
+`LINUX=1 tools/thievestrace/build.sh` plays robot rounds headless and asserts what `tools/thieves.mjs`
+does on the web.

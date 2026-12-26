@@ -2,7 +2,9 @@
 
 `/thieves/`: two to four players on one screen, stealing each other's riders. A web prototype of a
 local multiplayer mode for the Apple TV (Tyler, 2026-12-26), kept on a page of its own so that it can
-be judged with friends on a couch before any of it is ported. It is not linked from the game.
+be judged with friends on a couch. It is not linked from the web game. The Apple TV app has it on its
+title menu, with the pedals laid out as in the solo game:
+[native.md](native.md#fare-thieves-the-multiplayer-mode).
 
 ## The round
 
