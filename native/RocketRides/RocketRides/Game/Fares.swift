@@ -474,7 +474,7 @@ final class FareExit {
     init(slot: FareSlot) { self.slot = slot }
 }
 
-/// `{ type, fare }`; a `'wave'` event carries the new wave's number in the fare's place.
+/// `{ type, fare }`; a `'wave'` event carries the new wave's number, and as its `fare` the rider lost with the shift (the web's `lost`).
 struct FareEvent {
     let type: String
     let fare: Fare?
