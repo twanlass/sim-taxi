@@ -10222,22 +10222,6 @@ function rideToPickup() {
     `peak ${flashPeak.toFixed(2)}, now ${body.material.emissive.r.toFixed(2)}`);
   // The paint keeps its colour (Tyler, 2026-10-21: the tint did not read) and chips instead — at the
   // struck corner, the front right, more than anywhere else.
-  // The repair-me pulse: nothing just above the line, an intermittent red beat at it, gone once mended.
-  {
-    const reds = (hp) => {
-      dTaxi.hp = hp;
-      const out = [];
-      for (let n = 0; n < 180; n++) { dDamage.update(1 / 60); out.push(body.material.emissive.r); }
-      return out;
-    };
-    const above = reds(35);
-    const at = reds(34);
-    const lit = at.filter((r) => r > 0.02).length / at.length;
-    const mended = reds(90);
-    check('the body beats red at 34 HP and not at 35, with a rest between, and stops when mended',
-      Math.max(...above) === 0 && Math.max(...at) > 0.4 && lit > 0.2 && lit < 0.5
-      && Math.max(...mended) === 0, `peak ${Math.max(...at).toFixed(2)}, lit ${(lit * 100).toFixed(0)}% of the time`);
-  }
   const chips = dTraffic.taxiDamage.scratches;
   const wearList = () => [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([e, sd]) => chips.wearAt(e, sd).toFixed(2)).join(' ');
   check('and leaves the paint its own colour, chipped at the struck corner, and the bonnet steaming',
@@ -24789,6 +24773,36 @@ let chopperOrder; // likewise
   check('no fire can break out on the depot or the burger joint',
     cities > 0 && sites > 0 && onDepot === 0 && onBurger === 0,
     `${sites} candidate sites over ${cities} cities with a depot, ${onDepot} on it, ${onBurger} on the joint`);
+}
+
+// --- The repair-me pulse (criticalPulse in game/taxidamage.js) ------------------------------------
+// On a stub handle, so it draws nothing from the rng and leaves no mark on the taxi the checks above
+// drive: nothing just above the line, an intermittent beat at it, gone once mended or wrecked.
+{
+  const quiet = () => {};
+  let red = 0;
+  const handle = new Proxy({}, { get: (_, k) => (k === 'setFlash' ? (a) => { red = a; } : quiet) });
+  const pTaxi = { x: 0, z: 0, yaw: 0, v: 0, hp: TAXI_HP };
+  const pDamage = createTaxiDamage({
+    damage: handle, group: new THREE.Group(), taxi: pTaxi, maxHp: TAXI_HP, roadY: 0,
+    sparks: { burst: quiet }, dust: { add: quiet }, rng: () => 0.5,
+  });
+  const reds = (hp) => {
+    pTaxi.hp = hp;
+    return Array.from({ length: 180 }, () => { pDamage.update(1 / 60); return red; });
+  };
+  pDamage.hit(1, 0.5);
+  reds(35);   // the hit's own flash
+  const above = Math.max(...reds(35));
+  const at = reds(34);
+  const lit = at.filter((r) => r > 0.02).length / at.length;
+  const mended = reds(90).slice(1);
+  reds(20);
+  while (red < 0.3) pDamage.update(1 / 60);
+  pDamage.scuff(1, 0);
+  check('the taxi beats red at 34 HP and not at 35, resting between, and stops when mended or wrecked',
+    above === 0 && Math.max(...at) > 0.4 && lit > 0.2 && lit < 0.5 && Math.max(...mended) === 0 && red === 0,
+    `peak ${Math.max(...at).toFixed(2)}, lit ${(lit * 100).toFixed(0)}% of the time`);
 }
 
 // --- The bag piles and the garbage truck (game/garbage.js) --------------------------------------
