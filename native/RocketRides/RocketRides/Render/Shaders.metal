@@ -885,8 +885,11 @@ fragment FOut fs_main(VOut in [[stage_in]],
         float a = glintStreak(p, 1.0, 0.07) + glintStreak(p.yx, 1.0, 0.07)
             + 0.55 * (glintStreak(q, 0.45, 0.05) + glintStreak(q.yx, 0.45, 0.05));
         float r = length(p);
-        a += 0.9 * (1.0 - smoothstep(0.0, 0.16, r));
-        a += 0.25 * (1.0 - smoothstep(0.0, 0.42, r));
+        // `uCore`: the core's radius, the halo's and its weight. A camera flash (Game/Paparazzi.swift)
+        // brings a fatter one in tuneB; the glint leaves it at zero and takes GLINT_CORE.
+        float3 core = d.tuneB.x > 0.0 ? d.tuneB.xyz : float3(0.16, 0.42, 0.25);
+        a += 0.9 * (1.0 - smoothstep(0.0, core.x, r));
+        a += core.z * (1.0 - smoothstep(0.0, core.y, r));
         o.color = float4(d.tuneA.rgb * min(a, 1.4) * d.tuneA.w, 1.0);
         if (useMRT) o.share = float4(0.0);
         return o;

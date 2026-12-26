@@ -587,6 +587,8 @@ final class Car {
 
     // Fields assigned outside the spawn literal (traffic.js, collisions.js, the game layer).
     var racer = false, robo = false, guest = false, patrol = false
+    /// A celebrity's photographer (Game/Paparazzi.swift): chases like a cop with no siren.
+    var paparazzi = false
     var roboPace: Double? = nil, roboDwell: Double? = nil
     var holdsLine = false
     var joinBlock: String? = nil, holdAt: String? = nil
