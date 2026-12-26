@@ -373,7 +373,7 @@ extension GameUI {
         if model.shiftDoneLive.card != game.shiftDone.card { model.shiftDoneLive.card = game.shiftDone.card }
         model.put(\.nearMissFeet, game.nearMiss.flatMap { $0.leaving ? nil : $0.feet })
         if model.shiftStartLive.card != game.shiftStart.card { model.shiftStartLive.card = game.shiftStart.card }
-        model.put(\.shiftBarAway, !game.paused && (game.shiftStart.card?.ms ?? 0) >= ShiftStartBeats.blackAt)
+        model.put(\.shiftBarAway, game.nearMiss != nil || !game.paused && (game.shiftStart.card?.ms ?? 0) >= ShiftStartBeats.blackAt)
         model.put(\.shopUp, game.shopUp && model.screen == .playing)
         model.put(\.strikesShown, !h.strikesHidden)
         model.put(\.strikes, h.strikes)

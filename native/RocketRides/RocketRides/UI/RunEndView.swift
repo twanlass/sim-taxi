@@ -128,6 +128,7 @@ struct RunEndView: View {
                 Text(card.reason)
                     .font(.game(reasonSize, 500))
                     .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)   // two lines on a short phone, never "…"
                     .lineSpacing(1.5 * reasonSize - 1.276 * reasonSize)
                     .frame(minHeight: 1.5 * reasonSize)
                     .opacity(0.72)

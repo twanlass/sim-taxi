@@ -3102,8 +3102,13 @@ export function createFareSystem(rng, scene, {
       const gap = aboard && outcome === 'missed' && nearMissOn() ? distanceToTarget(aboard, taxiCar) - ARRIVE_RADIUS : Infinity;
       const feet = aboard && !aboard.veiled && !aboard.hot   // neither has a ring to be short of
         ? feetShort({ need: timedWave.quota(), got: timedWave.state.cleared, seats: aboard.party ?? 1, gap }) : null;
-      if (feet !== null) state.nearMiss = { feet, target: aboard.target, reach: ARRIVE_RADIUS };
-      else if (aboard) clear(aboard);
+      // Off the board either way, with whatever still showed them: a figure caught climbing in, the
+      // clock over the roof, which would hang in the air as the taxi rolls on from under it.
+      if (aboard) clear(aboard);
+      if (feet !== null) {
+        state.nearMiss = { feet, target: aboard.target, reach: ARRIVE_RADIUS };
+        aboard.slot.destination.group.visible = true;
+      }
       if (outcome === 'cleared') emit('wave', { wave: timedWave.state.wave, lost: aboard });
       else {
         const need = timedWave.quota();
