@@ -3108,6 +3108,9 @@ is not ported, being 1 by default. The web's `DRIFT_LEAD` is `BRAKE_LEAD` here: 
 already has a `DRIFT_LEAD` of its own. All 18 scripts of `tools/freetrace.mjs` match the web to 1e-8,
 **compiled on Linux** (below), not yet on a phone.
 
+Since: a tap is under 0.12s (`driftHoldMin`, was 0.2), and a drift kick flies off a bridge on the gas as well
+as on Loco (`kickInHand`, `onPedal`), both as the web.
+
 ## Timed shifts and the one Play (port of #988)
 
 `Waves(timed: true)` is the app's Arcade: `Waves.swift`, the buzzer in `FareSystem.update`, the clock and the
@@ -3264,7 +3267,7 @@ The garage is a room of the game's own renderer, with a deck of cards over it in
 
 ## The rest of the shop's parts (port of #995)
 
-The glove, the rider magnet, the ejector seat, the goose, the disco ball and the sombrero, and what all ten
+The glove, the rider magnet, the ejector seat, the goose, the disco ball and the hats, and what all twelve
 parts do to the drive. The garage sells them (`PartsWire` sets `Game.shopStock`), and `-parts glove,goose` (or
 `all`) puts them on without a visit, as `?parts=` does on the web.
 
@@ -3290,8 +3293,9 @@ for $1, live, and such a run goes on no table.
   writes those colors past the grade; here they go through it.
 - **An arc is eight nodes.** The web draws a run of one geometry's index; `tools/kit.mjs` cuts each arc into
   `taxi-magnet-zap-0...7` and `taxi-magnet-beam-0...7`, one shown at a time.
-- **There are four sombreros,** because a node cannot change parents: on the roof, the goose, the ball and
-  the ejector seat.
+- **There are four of each hat,** because a node cannot change parents: on the roof, the goose, the ball and
+  the ejector seat. The beanie and the cowboy hat were grafted into the kit (`tools/kitgraft.mjs --worn beanie,cowboy`),
+  so `PartsMesh` puts them on the taxi itself; a full bake has them there already.
 - **The rider in the ejector seat is posed in the world every frame,** where the web hangs them off the seat.
   The crash tape gets them as a node of their own (`SeatedRiderNode`, `GuestTape.swift`). The air behind an
   ejected rider is one node, `eject-stream`, whose every corner is rewritten as a `TaxiPatch`.

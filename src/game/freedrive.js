@@ -163,7 +163,11 @@ const DRIFT_CHARGE_SLIP = 2;    // u/s sideways
 // slide off a 24 u/s corner needs 16 units of road to come round, and filmed on a real street it was into
 // the far wall half a second in, with the charge barely blue. At this it needs 9, which is the street.
 const DRIFT_CHARGE_GRIP = 32;
-const DRIFT_HOLD_MIN = 0.2;  // a pad button's quick tap is ~0.1s
+// 0.12 rather than the 0.2 it opened at (Tyler, 2026-12-26: "activating a drift boost is a little harder
+// now", then "its just much harder to hit a max air off a bridge"). Driven round corners onto both arches,
+// a 0.15s press flew Big Air 81 to 97% of the time before there was a window, and never under a 0.2 one. A pad
+// button's quick tap is ~0.1s, and still only brakes.
+const DRIFT_HOLD_MIN = 0.12;
 // The slide itself (`driftIce`, the default; Tyler, 2026-12-25: "the drift isn't a drift (the car comes
 // to a stop vs like mario kart where you're sort of on ice)"). Measured on street corners before it: a
 // brake held through a turn at the gas's 16 u/s was down to 9 in its first 0.2s (the tap window above
@@ -253,6 +257,11 @@ const ARCH_ALIGN = (20 * Math.PI) / 180;
 // drift unpaid. Turned in 6 units short of the junction, 7 of 24 sampled corners onto the two arches
 // lost their slide that way and hopped flat. A drift a wall ended within `DRIFT_LAUNCH_GRACE` of the
 // launch now counts as one still sliding (`wallSlideAt`).
+// And a kick flies on whichever pedal paid it (Tyler, 2026-12-26: "much harder to hit a max air off a
+// bridge"). The arch asked for Loco, from when it was the only pedal there was, so a drift let go onto
+// the plain gas lit the flame, crossed the crest at 33 u/s and stayed on the deck: corners let go in
+// time to kick before the launch flew 0 of 256 on the gas against 256 of 256 on Loco. The flat hop is
+// still Loco's.
 const ARCH_ALIGN_SLIDE = (35 * Math.PI) / 180;
 // The drawbridge (`bridgeGate`; Tyler, 2026-12-01: "do the draw bridge"). Free driving is off the
 // lanes and deaf to the closures, so the arms are a wall: from when they start down until they are
@@ -2151,6 +2160,10 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       tapDebt = v > 0 ? tapDebt - pay : 0;
     }
     const backing = v < -1e-3;
+    // A drift kick in hand, or just spent, flies on either pedal (see `ARCH_ALIGN_SLIDE`).
+    const kickInHand = () => kickLeft > 0
+      || (kickSpentAt != null && taxi.travelled - kickSpentAt <= DRIFT_LAUNCH_GRACE);
+    const onPedal = loco || (gas && !held && gasHeld());
     // The stick aims the tail only while the car is meant to be backing. On the gas out of a reverse
     // the car is still rolling backwards for the third of a second the brake rate takes to stop it,
     // and aiming the tail then swung the nose away from where the stick was asking it to drive off.
@@ -2588,7 +2601,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     let verdict = null;
     if (stunt && tune.bridgeSmash) {
       const a = stunt.angle();
-      verdict = !bridge.barred || !loco || a > stunt.window.to ? null
+      verdict = !bridge.barred || !(loco || (onPedal && kickInHand())) || a > stunt.window.to ? null
         : bridge.state?.phase === 'lifting' || a >= SMASH_FLAT ? 'go' : 'flat';
     } else if (stunt) verdict = stunt.gate({ boost: loco }) === 'go' ? 'go' : null;
     if (verdict && !smashing && v >= HOP_MIN_V && !drifting && uturnLeft <= 0) {
@@ -2645,10 +2658,10 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       // ...or one the railing ended a few units back, with no kick paid since (see `wallSlideAt`).
       const scraped = !sliding && wallSlideAt != null && kickLeft <= 0 && !taxi.stun && fast
         && taxi.travelled - wallSlideAt <= DRIFT_LAUNCH_GRACE;
-      const kickedAlready = kickLeft > 0 || (kickSpentAt != null && taxi.travelled - kickSpentAt <= DRIFT_LAUNCH_GRACE);
+      const kickedAlready = kickInHand();
       const along = -Math.sin(yaw);
       const ahead = deck.toCrest * Math.sign(along);
-      const go = sliding || scraped || (loco && v >= HOP_MIN_V && !drifting);
+      const go = sliding || scraped || ((loco || (onPedal && kickedAlready)) && v >= HOP_MIN_V && !drifting);
       const align = sliding || scraped || kickedAlready ? ARCH_ALIGN_SLIDE : ARCH_ALIGN;
       if (go && Math.abs(along) >= Math.cos(align) && ahead > 0 && ahead <= HOP_LEN / 2) {
         archLaunched = true;
@@ -2657,7 +2670,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
           wallSlideAt = null;
           kickTier();
         }
-        const kicked = kickLeft > 0 || (kickSpentAt != null && taxi.travelled - kickSpentAt <= DRIFT_LAUNCH_GRACE);
+        const kicked = kickInHand();
         // The roll goes the way the car was sliding or turning as it left (see `airRollAt` in
         // sim/traffic.js), read before the squaring below zeroes both.
         const spinWay = Math.sign(slip || spin || 1);

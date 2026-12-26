@@ -1767,12 +1767,13 @@ taxi.stickNudge = 0;
       traffic.onTaxiLand((e) => lands.push(e));
       // Westbound on the north bank's street, turning south onto the arch `turnAt` units short of
       // it, the brake held `hold` seconds from the turn.
-      const corner = (turnAt, hold) => {
+      const corner = (turnAt, hold, pedal = 'loco') => {
         let want = Math.PI;
         let braking = false;
         const aim = () => { const sv = toScreen(Math.cos(want), -Math.sin(want)); return { dx: sv.x * 40, dy: sv.y * 40, len: 40 }; };
         const fs = createFreeDrive({ taxi, toScreen, live: () => true, stick: aim, net,
-          locoSpeed: () => boostCruise(), locoHeld: () => !braking });
+          locoSpeed: () => boostCruise(), locoHeld: () => !braking && (pedal === 'loco' || brakeAt == null), gasHeld: () => !braking });
+        let brakeAt = null;
         fs.update(STEP);
         fs.place(lineX(archI) + 30, jz - 2, Math.PI);
         taxi.v = boostCruise();
@@ -1780,7 +1781,6 @@ taxi.stickNudge = 0;
         taxi.braking = false;
         // `place` lands on the next update, so the corner below is measured from where it put the car.
         fs.update(STEP);
-        let brakeAt = null;
         let big = false;
         lands.length = 0;
         const drifts0 = taxi.drifts ?? 0;
@@ -1805,6 +1805,13 @@ taxi.stickNudge = 0;
         held.ok, held.says);
       check('...and so does one turned in late that the bridge\'s end post ends',
         scraped.ok, scraped.says);
+      // Let go before the launch, the kick flies on whichever pedal paid it; it needed Loco until
+      // 2026-12-26. A short press is a drift and a dab is not (`DRIFT_HOLD_MIN`).
+      const quick = [corner(8, 0.3, 'gas'), corner(8, 0.15, 'gas'), corner(8, 0.15)];
+      const dab = [corner(8, 0.08, 'gas'), corner(8, 0.08)];
+      check('...and so does a quick one let go onto the gas or Loco, but not a dab of the brake',
+        quick.every((r) => r.ok) && dab.every((r) => !r.ok && r.says.endsWith('+0')),
+        [...quick, ...dab].map((r) => r.says).join(' | '));
     }
     // The drawbridge: its arms down are a wall the taxi stops at; with the leaves rising through the
     // jump window and the taxi on the gas it is Mega Air over the gap; open, it is a road.
@@ -1813,14 +1820,14 @@ taxi.stickNudge = 0;
       const lands = [];
       traffic.onTaxiLand((e) => lands.push(e));
       setBridgeStunt(db?.stunt ?? null);
-      const cross = ({ phase, lift = 0, gas = true, gate = 1, smash = 1, barrier = 1 }) => {
+      const cross = ({ phase, lift = 0, gas = true, gate = 1, smash = 1, barrier = 1, kick = 0 }) => {
         db.state.phase = phase;
         db.state.lift = lift;
         db.state.barrier = barrier;
         db.state.knocked = [-1, -1];
         db.state.broken = [false, false];
         const fb = createFreeDrive({ taxi, toScreen, live: () => true, stick: () => null, net,
-          locoSpeed: () => boostCruise(), locoHeld: () => gas, drawbridge: () => db });
+          locoSpeed: () => boostCruise(), locoHeld: () => gas, gasHeld: () => true, drawbridge: () => db });
         fb.tune.turnDetent = 0;
         fb.tune.bridgeGate = gate;
         fb.tune.bridgeSmash = smash;
@@ -1829,6 +1836,7 @@ taxi.stickNudge = 0;
         taxi.v = gas ? boostCruise() : SPEED;
         taxi.stalled = false;
         taxi.braking = false;
+        if (kick) { fb.update(STEP); fb.kick(kick, boostCruise() * 1.4); }
         lands.length = 0;
         let mega = false;
         for (let t = 0; t < 3.5 && !lands.length; t += STEP) {
@@ -1861,6 +1869,9 @@ taxi.stickNudge = 0;
         check('...on the gas with the leaves rising it is Mega Air, landing past the far bank with the arm knocked',
           jump.mega && jump.land?.big && jump.land.kind === 'bridge' && jump.land.z > db.arms.z1 && jump.knocked,
           `landed at z ${jump.land?.z.toFixed(1)} (far arm ${db.arms.z1.toFixed(1)})`);
+        const kicked = cross({ phase: 'lifting', lift: 0.3, gas: false, kick: 0.6 });
+        check('...and on the plain gas with a drift kick in hand too', kicked.mega && kicked.land?.big && kicked.land.z > db.arms.z1,
+          `landed at z ${kicked.land?.z.toFixed(1)}`);
         check('...the leaves coming down below 45° are Mega Air as well',
           falling.mega && falling.land?.big && falling.land?.z > db.arms.z1 && falling.knocked,
           `falling landed ${falling.land?.z.toFixed(1)}`);
