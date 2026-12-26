@@ -29,6 +29,7 @@ enum RaceK {
     static let ARRIVE_WAIT = 4.0
     static let SOON_WAIT = 4.0            // ?race=soon
     static let RETRY_WAIT = 4.0           // nothing qualified this time
+    static let BREAK_WAIT = 1.0           // ...and both, for a break's own offer (`atOnce`)
     // How near the taxi has to be for the racer to offer, in blocks: three on a 5x6 island is most
     // of a quarter of it.
     static let NEAR_BLOCKS = 3
@@ -319,6 +320,8 @@ final class Race: TapedGuest {
     /// Says outright whether a racer is due, in place of the delivery count (Arcade offers one off
     /// duty); nil leaves it to the count.
     private let dueNow: () -> Bool?
+    /// Is this offer a break's own: the racer arrives after BREAK_WAIT and offers from wherever it is.
+    private let atOnce: () -> Bool
     private let rocketStart: Bool, fishtail: Bool, midFlag: Bool
     private var rivalChase = RaceK.RIVAL_CHASE
 
@@ -351,13 +354,13 @@ final class Race: TapedGuest {
          canStart: @escaping () -> Bool = { true }, seen: @escaping (Car, Bool) -> Bool = { _, _ in false },
          delivered: @escaping () -> Int = { 0 }, onEvent: @escaping (String, RaceDetail) -> Void = { _, _ in },
          soon: Bool = false, bass: @escaping () -> Double = { 0 }, hydraulics: Bool = true, readyGate: Bool = true,
-         lateReveal: Bool = true, snapCut: Bool = true, firstDue: Int? = nil, dueNow: @escaping () -> Bool? = { nil }, loco: @escaping () -> Bool = { false },
+         lateReveal: Bool = true, snapCut: Bool = true, firstDue: Int? = nil, dueNow: @escaping () -> Bool? = { nil }, atOnce: @escaping () -> Bool = { false }, loco: @escaping () -> Bool = { false },
          rocketStart: Bool = true, fishtail: Bool = true, midFlag: Bool = false,
          racerGlow: String = "#2FE6FF", waypoint: String = "#FFFFFF") {
         self.rng = rng; self.traffic = traffic; taxi = traffic.taxi; self.routeTo = routeTo
         self.blocked = blocked; self.interrupted = interrupted; self.canStart = canStart; self.seen = seen
         self.delivered = delivered; tell = onEvent; self.soon = soon; self.bass = bass
-        self.readyGate = readyGate; self.lateReveal = lateReveal; self.snapCut = snapCut; self.loco = loco; self.dueNow = dueNow
+        self.readyGate = readyGate; self.lateReveal = lateReveal; self.snapCut = snapCut; self.loco = loco; self.dueNow = dueNow; self.atOnce = atOnce
         self.rocketStart = rocketStart; self.fishtail = fishtail; self.midFlag = midFlag
         glowColor = raceLinear(racerGlow)
         rival = RaceRivalMesh(glowColor: glowColor)
@@ -1092,6 +1095,7 @@ final class Race: TapedGuest {
         switch state.phase {
         case "waiting":
             if !blocked() && (dueNow() ?? (delivered() >= state.dueAt)) {
+                if atOnce() { state.cooldown = min(state.cooldown, RaceK.BREAK_WAIT) }
                 state.cooldown -= dt
                 if state.cooldown <= 0 && !summon() { state.cooldown = RaceK.RETRY_WAIT }
             }
@@ -1103,7 +1107,7 @@ final class Race: TapedGuest {
             }
             state.rest = max(0, state.rest - dt)
             // Within a few blocks, or in the frame: one block of slack once it is up, so it does not flick.
-            let near2 = blockDistance(Spot(i: taxi.i, j: taxi.j), Spot(i: car.i, j: car.j)) <= RaceK.NEAR_BLOCKS + (state.available ? 1 : 0)
+            let near2 = atOnce() || blockDistance(Spot(i: taxi.i, j: taxi.j), Spot(i: car.i, j: car.j)) <= RaceK.NEAR_BLOCKS + (state.available ? 1 : 0)
             let inView = !near2 && seen(car, state.available)
             let available = state.rest == 0 && (near2 || inView) && canStart() && !interrupted()
             if available && !state.available {

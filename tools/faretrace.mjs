@@ -420,6 +420,8 @@ const SCENARIOS = [
   { name: 'timed-slow', run: 53, mode: 'timed', bank: 'off', hop: 5.5, pick: 2, seconds: 420, reset: true },
   { name: 'timed-late', run: 54, mode: 'timed', start: 4, bank: 'off', hop: 2.4, pick: 0, seconds: 420, reset: true },
   { name: 'timed-nap', run: 55, mode: 'timed', bank: 'off', hop: 0.9, pick: 1, seconds: 420, nap: [40, 17], reset: true },
+  // The first shift on from the first frame (`begin`), its clock held full now and then (`rewind`).
+  { name: 'timed-begin', run: 56, mode: 'timed', bank: 'off', hop: 0.7, pick: 0, seconds: 420, reset: true, begin: true },
   { name: 'crawl', run: 49, mode: 'plain', bank: 'force', hop: 4.5, pick: 0, seconds: 420, reset: true },
 ];
 const BANK_JUNCTION = { i: 2, j: 1 };
@@ -526,6 +528,7 @@ for (const sc of SCENARIOS) {
     const notes = [];
     frame = n;
     hp = 1 - 0.6 * ((n % 600) / 600);
+    if (sc.begin) { waves.begin(); if (n % 3000 < 30) waves.rewind(); }
     if (sc.extras) {
       if (n % 200 === 50) {
         const got = combo.land(COMBO_KEYS[Math.floor(n / 200) % COMBO_KEYS.length], 1 + (Math.floor(n / 200) % 3));
@@ -622,7 +625,7 @@ for (const sc of SCENARIOS) {
         carrying: idx(fares.carrying()), waiting: idx(fares.waiting()), all: fares.waitingAll().map(idx), concealed: fares.concealed(),
         robbing: fares.robbing(), directed: idx(fares.directed()), job: idx(fares.job()), focus: idx(fares.focus()),
         spots: fares.occupiedSpots().map(spot), odds: r(fares.robberOdds()),
-        picks: [...new Set(fares.pickables().map((o) => `${o.userData.fareSlot}:${o.name === 'destination' ? 'destination' : 'passenger'}`))],
+        picks: [...new Set(fares.pickables().map((o) => `${o.userData.fareSlot}:${/^(fareD|d)estination$/.test(o.name) ? 'destination' : 'passenger'}`))],
       };
       row.combo = [r(combo.state.mult), combo.state.landed, r(combo.state.best)];
       row.waves = waves ? [waves.state.wave, waves.state.cleared, r(waves.state.heat), r(waves.state.holdUntil), waves.state.best, r(waves.state.shiftLeft), waves.state.last] : null;

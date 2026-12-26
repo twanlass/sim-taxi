@@ -24,7 +24,8 @@ struct HUDView: View {
 
             Group {
                 if let bar = model.shiftBar {
-                    ShiftBarView(bar: bar)
+                    // The start screen's big one is drawn in its place, and lands on it.
+                    ShiftBarView(bar: bar).opacity(model.shiftBarAway ? 0 : 1)
                 } else if let left = model.shiftLeft {
                     ShiftClockView(left: left)
                 }
@@ -189,16 +190,30 @@ private struct StopwatchIcon: Shape {
 }
 
 /// src/game/shiftbar.js: "SHIFT 1" over a bar the little taxi drives along, one notch per drop-off.
-private struct ShiftBarView: View {
+struct ShiftBarView: View {
     var bar: HUDModel.ShiftBarState
     static let WIDTH: CGFloat = 148
+    /// The label's line, the gap under it, the track.
+    static let LABEL: CGFloat = 14, GAP: CGFloat = 5, TRACK: CGFloat = 8
+    /// How the start screen's big one differs (UI/ShiftStartView.swift). Drawn at `k` times the size and
+    /// not scaled up afterwards, which would blur it.
+    struct Big {
+        var k: CGFloat
+        var label: Double
+        /// The lighter track over the dark glass, which cannot be seen on black.
+        var lit: Double
+        /// Riders counted in so far: a notch stands once the one after it is.
+        var counted: Int
+    }
+    var big: Big? = nil
     @State private var hop = Date.distantPast
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
         let onBreak = bar.breakSecs > 0
+        let k = big?.k ?? 1, width = ShiftBarView.WIDTH * k
         let frac = CGFloat(bar.quota > 0 ? min(1, max(0, Double(bar.done) / Double(bar.quota))) : 0)
-        VStack(spacing: 5) {
+        VStack(spacing: ShiftBarView.GAP * k) {
             let (words, late) = ShiftBar.label(shift: bar.shift, done: bar.done, quota: bar.quota, breakSecs: bar.breakSecs, clock: bar.clock, event: bar.event)
             // `.is-late`: red, and out to 1.12 and back once a second. Still under Reduce Motion.
             TimelineView(.animation(paused: !late || still)) { ctx in
@@ -208,30 +223,33 @@ private struct ShiftBarView: View {
                     .foregroundColor(late ? Color(hex: UIPalette.alarm) : onBreak ? Color(hex: UIPalette.earn) : .white)
                     .hudShadow()
                     .fixedSize()
-                    .scaleEffect(1 + 0.12 * beat)
+                    .scaleEffect((1 + 0.12 * beat) * k)
             }
-            .frame(height: 14)
+            .opacity(big?.label ?? 1)
+            .frame(height: ShiftBarView.LABEL * k)
             ZStack(alignment: .leading) {
                 Capsule().fill(Color(rgb: 18, 19, 24, 0.55))
                     .shadow(color: .black.opacity(0.25), radius: 1, x: 0, y: 1)
-                Capsule().fill(Color(hex: UIPalette.taxiBody)).frame(width: ShiftBarView.WIDTH * frac)
+                if let big { Capsule().fill(Color(hex: UIPalette.shiftStartTrack)).opacity(big.lit) }
+                Capsule().fill(Color(hex: UIPalette.taxiBody)).frame(width: width * frac)
                 ForEach(1..<max(1, bar.quota), id: \.self) { i in
-                    RoundedRectangle(cornerRadius: 1).fill(Color(hex: UIPalette.ink, 0.7))
-                        .frame(width: 2, height: 6)
-                        .offset(x: ShiftBarView.WIDTH * CGFloat(i) / CGFloat(bar.quota) - 1)
+                    RoundedRectangle(cornerRadius: k).fill(Color(hex: UIPalette.ink, 0.7))
+                        .frame(width: 2 * k, height: 6 * k)
+                        .offset(x: width * CGFloat(i) / CGFloat(bar.quota) - k)
+                        .opacity(big.map { $0.counted > i } ?? true ? 1 : 0)
                 }
                 TimelineView(.animation(paused: Date().timeIntervalSince(hop) > 0.6)) { ctx in
                     let p = min(1, max(0, ctx.date.timeIntervalSince(hop) / 0.55))
                     MiniTaxi()
-                        .frame(width: 26, height: 15)
+                        .frame(width: 26 * k, height: 15 * k)
                         .rotationEffect(.degrees(Keyframes.perSpan(p, .rise, [(0, 0), (0.35, -6), (0.7, 0), (1, 0)])))
                         .offset(y: Keyframes.perSpan(p, .rise, [(0, 0), (0.35, -5), (0.7, 0), (0.85, -1), (1, 0)]))
                         .shadow(color: .black.opacity(0.35), radius: 0.5, x: 0, y: 1)
                 }
                 // `left: pct; bottom: 3px; translate: -60% 0` on a 26 × 15 box over the 8px track.
-                .offset(x: ShiftBarView.WIDTH * frac - 0.6 * 26, y: -(15 - 8) / 2 - 3)
+                .offset(x: width * frac - 0.6 * 26 * k, y: (-(15 - 8) / 2 - 3) * k)
             }
-            .frame(width: ShiftBarView.WIDTH, height: 8)
+            .frame(width: width, height: ShiftBarView.TRACK * k)
             .animation(.rise(0.55), value: frac)
         }
         .onChange(of: bar.done) { now in if now > 0 { hop = Date() } }

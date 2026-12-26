@@ -324,8 +324,13 @@ final class HUDModel: ObservableObject {
     let irisLive = IrisLive()
     /// The end of a shift, black over everything (UI/ShiftDoneView.swift), live the same way.
     let shiftDoneLive = ShiftDoneLive()
+    /// The start of one (UI/ShiftStartView.swift), and whether its big bar is standing in for the HUD's.
+    let shiftStartLive = ShiftStartLive()
+    @Published var shiftBarAway = false
     /// The off-duty Shop button is up.
     @Published var shopUp = false
+    /// "So close!": the feet a missed shift was short by (UI/NearMissView.swift).
+    @Published var nearMissFeet: Int? = nil
     /// The iris is shut: the screen is black, so the city need not be drawn (App.swift skips the
     /// renderer). Not published; nothing on screen reads it.
     var irisShut: Bool {
