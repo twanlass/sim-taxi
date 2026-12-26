@@ -6,6 +6,7 @@ import { GPU } from '../util/gpu.js';
 import { alsoWarmAs } from '../util/warmvariants.js';
 import { PALETTE } from '../palette.js';
 import { createPerson } from '../geometry/person.js';
+import { CAST } from '../geometry/people.js';
 import { markOccluder, unmarkOccluder } from './ssao.js';
 import {
   coneGeometry, barricadeParts, spoilParts, pitParts, sawhorseGeometry, rubbleParts, mergeAll,
@@ -128,6 +129,11 @@ const CONES = 12;
 // One sawhorse at each end of the hole (`buildStatic`). The pool WebGPU makes ahead is this big.
 const MAX_HORSES = 2;
 const WORKERS = 2;
+/** Who is on shift: one broad, one tall, both in the site's own vest and hat. */
+const CREW = [
+  { ...CAST.builder, vest: PALETTE.hiVis, hat: PALETTE.hardHat },
+  { ...CAST.tall, do: 'hardhat', vest: PALETTE.hiVis, hat: PALETTE.hardHat, top: CAST.builder.top, shoe: CAST.builder.shoe },
+];
 
 // Two rows, one either side, this far off the road centreline. Set against the car rather than by
 // eye: the taxi drives a lane centre at LANE (2.0) and is CAR_W/2 = 0.85 wide, so its flank sweeps
@@ -725,7 +731,7 @@ export function createRoadwork(rng, scene, camera = null, { keepClear = [] } = {
   function buildWorkers(edge, site) {
     for (let n = 0; n < WORKERS; n++) {
       const person = createPerson({
-        body: PALETTE.hiVis, hat: PALETTE.hardHat, pickable: null,
+        body: PALETTE.hiVis, hat: PALETTE.hardHat, pickable: null, look: CREW[n % CREW.length],
       });
       // Parented so the figure's own animations stay in the local space they are written in —
       // the same arrangement geometry/marker.js uses to stand a rider on a kerb corner.

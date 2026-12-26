@@ -7,6 +7,7 @@ import { KERB_H } from '../city/ground.js';
 import { createPassengerPin, createDestinationPin, PASSENGER_HIT } from '../geometry/marker.js';
 import { RIGHT, VIEW_UP } from './camera.js';
 import { createPerson } from '../geometry/person.js';
+import { OBJECT_HEADS, createLookDeck } from '../geometry/people.js';
 import { EJECT_REACH } from './ejector.js';
 import { feetShort, nearMissOn } from './nearmiss.js';
 import { taxiSideToward, taxiDoorPoint } from '../geometry/taxi.js';
@@ -252,6 +253,16 @@ const LUGGAGE_SHARE = 0.4;
 const LUGGAGE_ON = typeof location !== 'undefined'
   ? new URLSearchParams(location.search).get('luggage') !== 'classic'
   : globalThis.process?.env?.LUGGAGE !== 'classic';
+
+// Riders are dealt from a deck of strangers (geometry/people.js), two of the fifty with a cactus or a
+// traffic light for a head.
+const LOOKS = 50;
+/** Seconds each slot's hail is behind the one before it. */
+const WAVE_STAGGER = 1.37;
+// The share of the clock left when a rider starts to lose their temper; at nothing they are stamping.
+// A quarter, which is where the marker's own ring has gone red: any earlier and a board of riders with
+// half their time in hand looks angry with you.
+const TEMPER_FROM = 0.25;
 
 // --- The bank rider ---------------------------------------------------------------
 //
@@ -1065,6 +1076,8 @@ export function createFareSystem(rng, scene, {
   luggageRng = makeRng(58),
   // Who is a special rider (game/specialriders.js) — main.js hands in one off the run seed.
   specialRng = makeRng(59),
+  // Who each rider is (geometry/people.js) — main.js hands in one off the run seed.
+  looksRng = makeRng(60),
   // A kind to force on every eligible spawn, for the tools (undefined: the URL's `?special=`).
   forceSpecial = undefined,
 } = {}) {
@@ -1128,6 +1141,7 @@ export function createFareSystem(rng, scene, {
   const specials = createSpecialRiders({
     rng: specialRng, ...(forceSpecial === undefined ? {} : { forced: forceSpecial }),
   });
+  const looks = createLookDeck(looksRng, LOOKS);
   const partyOf = (slot) => (slot.party ??= createParty(slot.passenger.postGroup));
   // The signs of a kerb corner's offset from its junction — which way its two kerbs run.
   const cornerSigns = (i, j) => {
@@ -1808,6 +1822,10 @@ export function createFareSystem(rng, scene, {
     // the one piece of pooled figure state `rest()` deliberately does not clear (see `setRobber`
     // in geometry/person.js), so a spawn is the only place they can come off.
     slot.passenger.standing?.setRobber?.(false);
+    // A new person every time. The thrill seeker and the celebrity are always the same two heads, so
+    // the figure says who they are from as far off as the glyph over it does.
+    const look = looks.next();
+    slot.passenger.standing?.setLook?.({ thrill: OBJECT_HEADS.toaster, celeb: OBJECT_HEADS.tv }[special] ?? look);
     slot.passenger.standing?.setSanta?.(santa);
     if (santa) santaSeen = true;
     // Rolled for every rider so the stream advances the same however the special cases fall.
@@ -1833,7 +1851,7 @@ export function createFareSystem(rng, scene, {
     // The group's friends stand beside the leader; on any other rider a slot's friends stay hidden.
     if (fare.party > 1) {
       const { sx, sz } = cornerSigns(spot.i, spot.j);
-      partyOf(slot).show(fare.party - 1, sx, sz);
+      partyOf(slot).show(fare.party - 1, sx, sz, looks.next);
     } else slot.party?.hide();
 
     return fare;
@@ -2745,7 +2763,10 @@ export function createFareSystem(rng, scene, {
           // `wave` sets the arms and leaves the chest and shins where the last dance step had them.
           if (passenger.dancing) passenger.standing.rest();
           passenger.dancing = false;
-          passenger.standing.wave(state.elapsed);
+          // Out of step with one another, and out of patience as the clock runs down. Everybody hops
+          // every few seconds, and a board of riders hopping on the same frame is a chorus line.
+          const left = fare.timeLeft / fare.limit;
+          passenger.standing.wave(state.elapsed + fare.slot.index * WAVE_STAGGER, fare.vip ? 0 : 1 - left / TEMPER_FROM);
         }
         // ...and swell them if the player has just picked them (see `markDirected`).
         //

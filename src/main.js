@@ -136,6 +136,7 @@ import { createPoliceHeli } from './game/policeheli.js';
 import { createBirds, chooseRoosts } from './game/birds.js';
 import { createDucks } from './game/ducks.js';
 import { createHoopers } from './game/hoopers.js';
+import { createNeighbors, planNeighbors, NEIGHBORS_CLASSIC } from './game/neighbors.js';
 import { SCATTER, createTaxiWatch } from './game/scatter.js';
 import { createRink } from './game/rink.js';
 import { createBoombox } from './game/boombox.js';
@@ -1213,7 +1214,8 @@ if (southShore) {
 }
 // Held onto for its `pad`: exactly one roof in the city carries a landing circle, and the
 // helicopter below has to be told which one — see `choosePad` in city/buildings.js.
-const stopPanes = rain.enabled ? collectPanes() : null;
+// The neighbors queue at the shop doors it finds (game/neighbors.js), so a dry city collects them too.
+const stopPanes = rain.enabled || !NEIGHBORS_CLASSIC ? collectPanes() : null;
 // The season, before anything plants a tree: the parks, the medians and the courtyards all grow the
 // same broadleaf, and autumn is one fact about the whole city (`autumnBase` in city/props.js).
 const fall = getFall();
@@ -1250,7 +1252,8 @@ if (horizon) scene.add(horizon.mesh);
 // Rain Mode's city lights — lit windows over the panes just built, and street lamps. A wet street
 // is a mirror for lamps, and a daytime city has almost none. See game/citylights.js. Their own
 // streams, so switching the rain on cannot move a building.
-const paneFaces = stopPanes ? stopPanes() : null;
+const cityFaces = stopPanes ? stopPanes() : [];
+const paneFaces = rain.enabled ? cityFaces : null;
 const litPanes = paneFaces ? litWindows(makeRng(seed + 391), paneFaces) : null;
 if (litPanes) scene.add(litPanes);
 // Held onto for the entrance animation below — the trees rise out of the parks the same way the
@@ -1816,6 +1819,7 @@ const fares = tagFx(scene, () => createFareSystem(makeRng(runSeed + 55), scene, 
   // Who is carrying luggage — LUGGAGE_SHARE in game/fares.js.
   luggageRng: makeRng(runSeed + 58),
   specialRng: makeRng(runSeed + 59),
+  looksRng: makeRng(runSeed + 60),
   shift: shiftSeconds,
   target: today?.target ?? null,
   // Santa (game/fares.js, SANTA_PAYOUT) is about for the holidays (`holiday`, December and January).
@@ -3349,6 +3353,48 @@ for (const mesh of robotaxis?.emissiveMeshes ?? []) markEmissive(mesh, 'siren');
 const roboDebug = robotaxis && new URLSearchParams(window.location.search).has('robodebug')
   ? createRoboDebug(scene, robotaxis) : null;
 
+// The people who live here (game/neighbors.js): walking round their block, in line at a shop, on the
+// park benches, talking on the grass. Built here because it is the first point where everything they
+// have to keep off is standing: the sightline field, the lamps, the street props, the bags. Run seed
+// for who is out and where. `?neighbors=classic` for none.
+const NEIGHBOR_AREAS = [...lampKeepOff(props), ...(donutSite?.carRect ? [donutSite.carRect] : [])];
+const NEIGHBOR_POINTS = [
+  ...lampSpots.map((p) => ({ ...p, r: 0.2 })), ...streetPropPlan.map((p) => ({ x: p.x, z: p.z, r: 0.7 })),
+  ...garbage.piles.map((p) => ({ x: p.x, z: p.z, r: 1 })),
+  ...(props.statue ? [{ x: props.statue.x, z: props.statue.z, r: 3 }] : []),
+  ...(props.boombox ? [{ x: props.boombox.x, z: props.boombox.z, r: 0.8 }] : []),
+  ...props.benches.map((p) => ({ x: p.x, z: p.z, r: 0.9 })),
+];
+/** What a neighbor can stand next to: a kerb, a bench, a lawn. Taller than this is in the way. */
+const NEIGHBOR_STEP = 0.9;
+/** Up on a block rather than out in the road. */
+const onBlock = (x, z) => layout.some(({ bounds: b, type }) => type !== 'river' && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1);
+/** Nothing standing within `r` of here. The field's cells are half a unit, so a ring of eight will do. */
+function neighborClear(x, z, r) {
+  for (const p of NEIGHBOR_POINTS) if (Math.hypot(p.x - x, p.z - z) < p.r + r) return false;
+  for (const a of NEIGHBOR_AREAS) {
+    if (a.r !== undefined ? Math.hypot(a.x - x, a.z - z) < a.r + r
+      : x > a.x0 - r && x < a.x1 + r && z > a.z0 - r && z < a.z1 + r) return false;
+  }
+  if (heightAt(x, z) > NEIGHBOR_STEP) return false;
+  for (let k = 0; k < 8; k++) {
+    if (heightAt(x + Math.cos(k * Math.PI / 4) * r, z + Math.sin(k * Math.PI / 4) * r) > NEIGHBOR_STEP) return false;
+  }
+  return true;
+}
+const neighborRng = makeRng(runSeed + 941);
+const neighbors = NEIGHBORS_CLASSIC ? null : createNeighbors(scene, neighborRng, planNeighbors(neighborRng, {
+  blocks: layout, benches: props.benches, clear: neighborClear,
+  doors: entrances(cityFaces),   // the shop doors, for the lines
+}), {
+  watch: scatterWatch, clear: neighborClear, dancingAt,
+  // Following its lanes the taxi is only ever on the pavement during an overtake that chose it, and
+  // nobody should jump at a car turning a corner. Steered, it can come from anywhere.
+  reachable: () => steerFree || onBlock(traffic.taxi.x, traffic.taxi.z),
+  ridersAt: () => fares.waitingAll().map((f) => f.slot.passenger.group.position),
+  groundAt: (x, z) => (onBlock(x, z) ? KERB_H + 0.01 : ROAD_Y),
+});
+
 // The city's entrance: buildings and trees rise out of the ground in a wave that spreads from the
 // taxi's spawn — the run starts where the player's car is, and the city builds itself outward from
 // them — with a puff of dust off each building's footprint as it lands. See game/cityentry.js. It
@@ -3373,6 +3419,7 @@ const cityEntry = createCityEntry({
     ...(vet ? [vet.entryObject] : []), ...(donut?.entryObjects ?? []), ...(crane ? [crane.entryObject] : []),
     ...(graveyard ? [graveyard.entryObject] : []),
     ...hoopers.entryObjects, ...rink.entryObjects, ...boombox.entryObjects, ...skaters.entryObjects,
+    ...(neighbors?.entryObjects ?? []),
     ...tubeMan.entryObjects, ...(roadside?.entryObjects ?? []), ...(ltrain?.entryObjects ?? []),
     ...streetProps.entryObjects, ...garbage.entryObjects],
   sites: [...city.entrySites, ...(garage ? [garage.entrySite] : []),
@@ -10871,6 +10918,7 @@ function tick() {
   // the second argument so the bounce and the notes land on the track's beat (game/boombox.js).
   boombox.update(dt);
   skaters.update(dt);
+  neighbors?.update(dt, camera);
   if (ltrain) {
     // Held from the ⚙️ panel (`holds`), it stands where it is, its bed still playing.
     if (!holds.ltrain) ltrain.update(dt);
@@ -13091,6 +13139,8 @@ window.__taxi = {
   rink,
   /** The players on the basketball court, and `hoopers.court` the court — absent if the city has none. */
   hoopers,
+  /** Everybody else (game/neighbors.js): `people`, and the `batches` they are drawn in. Null under `?neighbors=classic`. */
+  neighbors, neighborClear,
   /** The taxi as the park's people see it (game/scatter.js): `guarded`, `dives`, `runs`. Null under `?scatter=classic`. */
   scatter: scatterWatch,
   /** The boom box beside the court — `boombox.emitter` is where its music will play from. */

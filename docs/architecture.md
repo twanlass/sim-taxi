@@ -71,6 +71,7 @@ src/
     flatbed.js          one truck carries crates, hits fake bumps, drops them; anything can smash them
     boxspill.js         a rammed box truck's doors burst open and crates pour out, more for a harder hit
     birds.js            the flocks: walk the grass or a rooftop roost, startled up by the taxi, come back; two per city
+    neighbors.js        the people who are only passing: walkers, shop lines, park benches
     ducks.js            the birds on the pond: paddle, sit, dabble, never leave
     clouds.js           the weather ringing the island — placed on the screen, never over the city
     rain.js             `?rain`: overcast grade, wet mirrored streets, rain, splashes, drops on the lens
@@ -105,7 +106,9 @@ src/
     pause.js            the HUD's ⏸ and the screen behind it; stops the frame loop dead
 
   geometry/             one-off models, all procedural
-    taxi.js  wheels.js  diamond.js  targetring.js  marker.js  person.js  riderdiamond.js
+    taxi.js  wheels.js  diamond.js  targetring.js  marker.js  riderdiamond.js
+    person.js           the figure everybody is: createPerson, and the poses
+    people.js  blockperson.js  blockmoves.js   who they are, the one skinned mesh, how they move
     plane.js bird.js helicopter.js cursebubble.js cloud.js crate.js
 
   util/

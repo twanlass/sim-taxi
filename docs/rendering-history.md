@@ -1009,3 +1009,14 @@ apart, all anticlockwise, easing behind whoever was ahead on the same lane. Neat
 exactly that: a line of people going round. Tyler, 2026-12-22: "a few less skaters, make a few girls,
 give them ear muffs, and have them skate around instead of being in a line? Maybe one can do tricks?"
 `?skating=classic` brings the lanes back (`createLaneRink` in game/rink.js).
+
+## The nine-box people (until 2026-12-26)
+
+[Current](city.md#the-people). Everybody was one build: nine meshes, no hands or feet, no face, with
+the colours changed per rider. A wave was one arm on a sine and every rider's was the same one at the
+same moment, and a runner leaned *backwards*: `runCycle` tipped the group by −0.22 about X on the
+default Euler order, so which way they leaned depended on which way they ran. The robber's kit was
+five boxes hidden on every figure in the game, and Santa's another handful. Tyler, 2026-12-26: "fun,
+but lacking detail and movement feels stilted". Three rounds of drawings went by first (rubber hose,
+clay, puppets and seven more) before he picked "evolved blocks". `?people=classic` keeps them, and
+the native app draws them until it is ported.

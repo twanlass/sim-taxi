@@ -76,6 +76,8 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?depotwindows=classic` | The depot's office window stays dark at night and under a squall (default: they light with the city's windows) | | ported | [city.md](city.md#the-livery) |
 | `?skater=classic` / `=stiff` | The first pair of skaters / the single skater before it got a waist joint | #461, #463 | ported | [city.md](city.md) |
 | `?skaters=classic` | One skater alone, as before the session: no crew taking turns, no coping grinds, sparks or bails, and the shallower knees | — | ported | [city.md](city.md#a-skatepark) |
+| `?people=classic` | The box people from before 2026-12-26: nine boxes each, one build, no hands, shoes or faces. Takes the neighbors out too. Headless, `PEOPLE=classic` | | web only | [city.md](city.md#the-people) |
+| `?neighbors=classic` | Nobody on the streets but riders: no walkers, no lines at shop doors, nobody on the benches | | web only | [city.md](city.md#the-neighbors) |
 | `?scatter=classic` | The hoopers, skaters and rink skaters don't scatter: the taxi drives through them as before | — | ported | [city.md](city.md#out-of-the-taxis-way) |
 | `?skatepush=classic` | The skater never pushes: it only pumps the ramps, as before the kick-push | #752 | ported | [city.md](city.md#a-skatepark) |
 | `?roadside=carwash` / `=gas` | Pin the roadside lot to the car wash or the gas station; by default every city builds the gas station (under `?gas=classic` each seed rolls one). Headless tools take `ROADSIDE=` | | n/a | [city.md](city.md#the-roadside-lot-and-its-tube-man) |
@@ -191,7 +193,7 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?statcount=classic` | The run-end stats' old pace: each value fades in with its label and rolls in 0.34s, in yellow, instead of appearing after the label lands and counting for 0.46s in white | | ported | [gameplay.md](gameplay.md#the-polaroid) |
 | `?runendfit=classic` | The run-end card at its old size: a bigger print and wider gaps, with no band held at the foot for "Tap to continue", which a five-row table then runs under on a phone | | ported | [gameplay.md](gameplay.md#the-polaroid) |
 | `?wreckstill=classic` | The run-end card with no picture on it: the iris closes and the card comes up with only the title and reason on its left, instead of a still of the frame the iris closed onto under them | | ported | [gameplay.md](gameplay.md#the-iris) |
-| `?reel=classic` | The run-end card with only the still of the ending in its frame, instead of the run's highlights playing over it | | web only | [gameplay.md](gameplay.md#the-highlight-reel) |
+| `?reel=classic` | The run-end card with only the still of the ending in its frame, instead of the run's highlights playing over it | | ported | [gameplay.md](gameplay.md#the-highlight-reel) |
 | `?iris=classic` | The run ending without the iris: the card comes straight up over the closing shot, with the polaroid of the ending over its title | | ported | [gameplay.md](gameplay.md#the-iris) |
 | `?gameover=classic` | The run-end card without the polaroid of the ending over its title, and with "Tap to continue" grey over the Play again slot instead of pulsing at the foot of the screen | | ported | [gameplay.md](gameplay.md#the-polaroid) |
 | `?loader=classic` | No load bar under the startup word, and the GPU warm-up in one frame rather than ten slices | | n/a | [gameplay.md](gameplay.md#the-startup-screen) |
