@@ -214,9 +214,13 @@ final class ExtraLife {
         scale = full.x * mix(1, GROW, smooth(t - LIFE_RISE))
         let eye = applyQuaternion(v3Normalize(V3(1, 0.92, 1)), Q4(-quaternion.x, -quaternion.y, -quaternion.z, quaternion.w))
         let cars = pos.count
-        soul.positions.withUnsafeMutableBufferPointer { P in
-            soul.colors.withUnsafeMutableBufferPointer { C in
-                soul.alphas.withUnsafeMutableBufferPointer { A in
+        // Out of the object while they are written: three open at once in one property is a conflicting access.
+        var (points, colors, alphas) = (soul.positions, soul.colors, soul.alphas)
+        soul.positions = []; soul.colors = []; soul.alphas = []
+        depth.positions = []; depth.colors = []; depth.alphas = []
+        points.withUnsafeMutableBufferPointer { P in
+            colors.withUnsafeMutableBufferPointer { C in
+                alphas.withUnsafeMutableBufferPointer { A in
                     func put(_ i: Int, _ p: V3, _ n: V3, _ paint: V3, _ a: Double, gold: Bool = false) {
                         let edge = pow(1 - max(0, min(1, n.x * eye.x + n.y * eye.y + n.z * eye.z)), 1.7)
                         P[i * 3] = Float(p.x); P[i * 3 + 1] = Float(p.y); P[i * 3 + 2] = Float(p.z)
@@ -250,6 +254,7 @@ final class ExtraLife {
                 }
             }
         }
+        soul.positions = points; soul.colors = colors; soul.alphas = alphas
         depth.positions = soul.positions; depth.colors = soul.colors; depth.alphas = soul.alphas
     }
     /// The outline of the car's waist, a rounded box, and which way it faces.
