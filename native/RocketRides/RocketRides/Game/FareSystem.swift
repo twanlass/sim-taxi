@@ -422,7 +422,7 @@ final class FareSystem {
         fare.luggage = bagged ? bagKind : nil
         slot.destination.groupVisible = false
         let corner = kerbFor(fare)
-        slot.marker.showAt(URGENCY_SEGMENTS, corner.x, corner.z, vip, carrying() != nil, fare.quest, markOf(fare))
+        slot.marker.showAt(URGENCY_SEGMENTS, corner.x, corner.z, vip, carrying() != nil, fare.quest, pinOf(fare))
         // The group's friends stand beside the leader; on any other rider a slot's friends stay hidden.
         if fare.party > 1 {
             let s = cornerSigns(spot.i, spot.j)
@@ -545,6 +545,12 @@ final class FareSystem {
     private func urgencyOf(_ fare: Fare) -> Double { max(0, min(1, fare.timeLeft / fare.limit)) }
     /// A special rider's fixed hue wherever their colour is read: the route band, the off-screen
     /// arrow, the drop-off's disc.
+    /// What stands over them: a special rider's glyph, one head for anybody else in a timed shift, and
+    /// nil for the pie (or the VIP's question mark, or the bank's "!").
+    private func pinOf(_ fare: Fare) -> SpecialMark? {
+        if let mark = markOf(fare) { return mark }
+        return PLAIN_HEADS && o.race() && o.waves()?.timed == true && !fare.vip && !fare.quest ? PLAIN_MARK : nil
+    }
     func colorOf(_ fare: Fare) -> String { markOf(fare)?.colour ?? fareColor(urgencyLevel(urgencyOf(fare)), fare.vip) }
     private func paintDropoff(_ fare: Fare, _ level: Int) {
         if fare.ringLevel == level { return }
@@ -704,7 +710,7 @@ final class FareSystem {
         if state.gameOver { e.slot.passenger.groupVisible = false; return }
         state.fares.append(fare)
         let kerb = kerbFor(fare)
-        e.slot.marker.showAt(URGENCY_SEGMENTS, kerb.x, kerb.z, fare.vip, carrying() != nil, fare.quest)
+        e.slot.marker.showAt(URGENCY_SEGMENTS, kerb.x, kerb.z, fare.vip, carrying() != nil, fare.quest, pinOf(fare))
         pendingEvents.append(FareEvent(type: "spilled", fare: fare))
     }
     func robotLose(_ ride: FareRide) {

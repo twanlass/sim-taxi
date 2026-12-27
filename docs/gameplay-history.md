@@ -1783,3 +1783,11 @@ could pay for, because a run opens on $0 and "pay what you have" made the first 
 What ended it was Joystick mode, whose tank is bottomless: a stop there held the taxi for seven seconds and did
 nothing. The lane ran the other way until 2026-12-22, in at the front and out through the +X kerb, which kept a
 post and a pump off the canopy's far corner.
+
+## The full pie over a shift's riders (2026-12-25 to 2026-12-26)
+
+[Current](gameplay.md#special-riders). When Arcade went to timed shifts its riders kept the pie, the mark of
+a clock none of them had any more, and both sizes of group wore one blue. Tyler, 2026-12-26: "do rider
+urgency matter at all now that the game is shift based?" Five replacements were drawn (one head, a hailing
+hand, a map pin, a fare coin, a taxi bubble) and one head won, since the groups already counted heads.
+`?riderpin=classic` keeps the pie.

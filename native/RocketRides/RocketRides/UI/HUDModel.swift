@@ -143,7 +143,8 @@ final class HUDModel: ObservableObject {
         /// The mark's ground point (`arrow.atX`, `atZ`): where a tap on the pointer rides the camera.
         var world = SIMD2<Double>(0, 0)
         /// A waiting rider shown by the edge pie (their own 3D crystal on the frame edge) rather
-        /// than the flat pin; `edge` is its small arrow, nil while their disc is in frame.
+        /// than the flat pin; `edge` is where a tap lands on it (or the bank rider's arrow), nil
+        /// while their disc is in frame.
         var edgePie = false
         var edge: FarePointers.EdgeArrow? = nil
     }
