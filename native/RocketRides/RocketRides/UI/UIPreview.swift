@@ -334,7 +334,10 @@ enum UISelfTest {
         // The stores.
         let store = MemoryStore()
         let settings = GameSettings(storage: .given(store))
-        check("settings defaults", settings.get() == GameSettingsValues())
+        // The app's Quality default is its own (`RenderQuality.useAppDefaults`), not the web's.
+        var shipped = GameSettingsValues()
+        shipped.quality = RenderQuality.APP_DEFAULT
+        check("settings defaults", settings.get() == shipped, "\(settings.get())")
         settings.set { $0.music = 0.4; $0.quality = "ultra" }
         check("settings persist", GameSettings(storage: .given(store)).get().music == 0.4 && GameSettings(storage: .given(store)).get().quality == "ultra")
         store.setItem(SETTINGS_KEY, "{\"music\":7,\"quality\":\"nope\",\"joystick\":false}")
