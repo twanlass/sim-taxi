@@ -288,8 +288,13 @@ final class Gamepad {
         }
     }
 
+    /// A left and a right Joy-Con that tvOS has joined into one pad, which it does by itself: the lobby
+    /// says how to part them (Tyler, 2026-12-26, with two players and one controller).
+    private(set) var joinedPair = false
+
     private func pollThieves(_ mode: ThievesMode) {
         var seen = Set<String>()
+        joinedPair = GCController.controllers().contains { $0.extendedGamepad != nil && ($0.productCategory + ($0.vendorName ?? "")).contains("Joy-Con") }
         func take(_ id: String, _ held: ThievesHeld, _ way: Double, _ input: ThievesInput) {
             seen.insert(id)
             // A pad's first sight is what it is already holding: the ✕ that picked the title's row.

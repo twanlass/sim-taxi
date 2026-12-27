@@ -17,6 +17,8 @@ struct ThievesBoard: Equatable {
     var seats: [Seat] = []
     var cabs = 4
     var joined = 0
+    /// Two Joy-Cons are playing as one pad.
+    var pair = false
     /// The results' line and its paint, and the cards best first.
     var winner = "", winnerPaint: UInt32 = 0xFFFFFF
     var podium: [Card] = []
@@ -60,6 +62,9 @@ extension GameUI {
         }
         b.cards = mode.match.cabs.map(card)
         b.cabs = mode.cabs; b.joined = mode.joined.count
+        #if os(tvOS)
+        b.pair = Gamepad.shared.joinedPair
+        #endif
         b.seats = (0..<ThievesK.MAX_CABS).map { k in
             if k < mode.joined.count { return .init(title: "P\(k + 1)", sub: "Ready", paint: hex(ThievesLook.PAINT[k]), joined: true) }
             if k < mode.cabs { return .init(title: "Robot", sub: "Join to take over", paint: hex(ThievesLook.PAINT[k]), joined: false) }
@@ -261,6 +266,10 @@ struct ThievesView: View {
                 key(.back, b.joined == 0 ? "Quit" : "Leave")
             }
             controls
+            if b.pair {
+                Text("Two Joy-Cons, two players? Hold Capture and Home for a few seconds to split them.")
+                    .font(.game(u * 1.4, 700)).foregroundColor(ThievesView.yellow)
+            }
         }
     }
     private func seat(_ s: ThievesBoard.Seat) -> some View {
