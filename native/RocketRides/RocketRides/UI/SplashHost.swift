@@ -133,7 +133,7 @@ final class SplashDirector: ObservableObject {
             let ambient = try AmbientData(Bundle.main.url(forResource: "ambient", withExtension: "json")!)
             let pools = SplashPools(ambient: ambient)
             let file = try SplashSceneFile.load(Bundle.main.url(forResource: "splashscene", withExtension: "json")!)
-            renderer.attachScene(file, skids: pools.skids)
+            renderer.attachScene(file, skids: pools.skids, part: player.part)
             DispatchQueue.main.async { player.attach(pools: pools) }
         } catch { print("[launch] splash scene failed to load: \(error)") }
     }

@@ -722,7 +722,7 @@ final class Renderer {
             want(Want(mask: it.mask, gloss: it.gloss, feats: it.feats, blend: true, additive: it.d.blending == 2, colorWrite: it.d.colorWrite != false))
             if weatherOn { want(Want(mask: it.mask, gloss: it.gloss, feats: it.feats, blend: true, additive: it.d.blending == 2, mrt: false, mirror: true)) }
         }
-        // ...and the route band's `normal` twin, which it wears as a candy cane (`additive`).
+        // ...and the route band's `normal` twin, which it wears as the painted line and as a candy cane (`additive`).
         for it in kitItems.values where it.d.name == "route-line" && it.d.blending == 2 {
             want(Want(mask: it.mask, gloss: it.gloss, feats: it.feats, blend: true, additive: false, colorWrite: it.d.colorWrite != false))
         }
@@ -838,9 +838,9 @@ final class Renderer {
     }
 
     /// Is this draw added to what is under it? As its material says, except the route band as a candy
-    /// cane (`uCandy`, pond.z): added to a sunlit road its red came out salmon.
+    /// cane (`uCandy`, pond.z: added to a sunlit road its red came out salmon) or as the painted line (`uPaint`, pond.w).
     private static func additive(_ it: Item, _ u: DrawU) -> Bool {
-        it.d.blending == 2 && !(u.flags & 131072 != 0 && u.pond.z > 0.5)
+        it.d.blending == 2 && !(u.flags & 131072 != 0 && (u.pond.z > 0.5 || u.pond.w > 0))
     }
 
     /// `mirror`: the wet ground's reflection pass (its own single-sampled target); everything else is

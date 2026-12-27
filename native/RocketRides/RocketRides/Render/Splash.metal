@@ -19,7 +19,7 @@ struct SplashFrameU {
 };
 
 // mode: 0 Lambert, 1 Phong with the gloss (the taxi), 2 unlit, 3 the logo, 4 the asphalt patch,
-// 5 the blob shadow.
+// 5 the blob shadow, 6 the mirror ball's stars.
 // flags: 1 vertex colours (rgb), 2 vertex colours with alpha (rgba: the rubber), 4 per-vertex finish,
 // 8 instanced, 16 instance colours, 32 instance alphas, 64 double-sided.
 struct SplashDrawU {
@@ -83,6 +83,13 @@ static float3 splashEncode(float3 c) {
     float3 lo = c * 12.92;
     float3 hi = pow(max(c, 0.0), 0.41666) * 1.055 - 0.055;
     return select(hi, lo, c <= 0.0031308);
+}
+
+// game/glint.js `streak`, as Shaders.metal's `glintStreak`.
+static float sp_streak(float2 q, float len, float width) {
+    float along = 1.0 - smoothstep(0.0, len, abs(q.x));
+    float across = 1.0 - smoothstep(0.0, max(width * (1.0 - abs(q.x) / len), 1e-5), abs(q.y));
+    return along * along * across;
 }
 
 // --- The asphalt: game/splash.js ASPHALT_GLSL, line for line --------------------------------------
@@ -202,6 +209,16 @@ fragment float4 splash_fs(SplashOut in [[stage_in]], bool front [[front_facing]]
         float r = length(in.color.rg - 0.5) * 2.0;   // the quad's uv rides in the colour
         float g = r < 0.55 ? mix(0.75, 0.45, r / 0.55) : mix(0.45, 0.0, saturate((r - 0.55) / 0.45));
         return float4(0.0, 0.0, 0.0, g * d.color.a);
+    }
+    if (d.mode == 6u) {
+        // A star (game/glint.js FRAG at GLINT_CORE), which writes its colour as it stands: no encode.
+        float2 p = in.color.rg * 2.0 - 1.0;          // the quad's uv, as the blob's
+        float2 q = float2(p.x - p.y, p.x + p.y) * 0.7071;
+        float a = sp_streak(p, 1.0, 0.07) + sp_streak(p.yx, 1.0, 0.07)
+            + 0.55 * (sp_streak(q, 0.45, 0.05) + sp_streak(q.yx, 0.45, 0.05));
+        float r = length(p);
+        a += 0.9 * (1.0 - smoothstep(0.0, 0.16, r)) + 0.25 * (1.0 - smoothstep(0.0, 0.42, r));
+        return float4(d.color.rgb * min(a, 1.4), 1.0);
     }
     if (d.mode == 2u) {
         return float4(splashEncode(base + d.emissive.rgb), alpha);

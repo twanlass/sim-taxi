@@ -1,0 +1,137 @@
+import * as THREE from 'three';
+import { DISCO_R } from '../geometry/rooftoys.js';
+import { createSparkles } from './sparkles.js';
+import { PARTS } from './upgrades.js';
+
+/**
+ * The shop part the startup screen's taxi comes down wearing (Tyler, 2026-12-27: "drop with a random
+ * shop item on each load"). One part, off the shop's own list, so a part added there turns up here by
+ * itself, and never the one the last load had. It is only for show: the run still starts in a stock taxi.
+ *
+ * `?splashpart=<id>` picks one (the ids are `PARTS` in game/upgrades.js), and `?splashpart=classic`
+ * is the bare taxi.
+ */
+export const LAST_KEY = 'simTaxi.splashPart';
+const IDS = PARTS.filter((p) => p.built).map((p) => p.id);
+
+/** The part for this load, or null for none. `store` may be missing or refuse; then a repeat is possible. */
+export function pickSplashPart(search, store = null, random = Math.random) {
+  const asked = new URLSearchParams(search).get('splashpart');
+  if (asked === 'classic') return null;
+  if (IDS.includes(asked)) return asked;
+  let last = null;
+  try { last = store?.getItem(LAST_KEY) ?? null; } catch { /* storage refused */ }
+  const from = IDS.filter((id) => id !== last);
+  const id = from[Math.floor(random() * from.length)];
+  try { store?.setItem(LAST_KEY, id); } catch { /* storage refused */ }
+  return id;
+}
+
+const smooth = (u) => { const k = Math.max(0, Math.min(1, u)); return k * k * (3 - 2 * k); };
+const RING = [1, 0.5, 0.22];
+
+/**
+ * How a part hangs on the car `t` seconds into the timeline: thrown up by the fall, slammed down by the
+ * landing and each bounce, dragged back by the launch. Worked out from `t` alone, so a still held at `t`
+ * and a live run draw the same thing. `at` is the timeline: `{ from, land, touchdowns, burn, ignite }`.
+ *
+ * - `up`     0..1, how hard the wind of the fall has hold of it
+ * - `ring`   the landings' wobble, + down, 1 at the slam
+ * - `drag`   0..1, thrown back by the launch
+ * - `hop`    how far something only resting on the car has come off it: 1 at the top of the fall
+ * - `look`   0..1, a glance at the camera while the car sits
+ * - `punch`  0..1, the glove going out as Loco lights
+ */
+export function splashPartPose(t, at) {
+  const up = t < at.land ? smooth((t - at.from) / 0.16) : Math.exp(-(t - at.land) * 16);
+  let ring = 0;
+  let hop = t < at.land ? up : 0;
+  at.touchdowns.forEach((t0, n) => {
+    const s = t - t0;
+    if (s < 0) return;
+    ring += RING[n] * Math.exp(-s * 5) * Math.sin(s * 21);
+    // Still coming down when the car has stopped, then a bounce of its own.
+    if (n === 0) hop = Math.max(hop, s < 0.09 ? 1 - (s / 0.09) ** 2 : 0.55 * Math.exp(-(s - 0.09) * 7) * Math.abs(Math.sin((s - 0.09) * 13)));
+  });
+  const s = t - at.ignite;
+  const drag = s < 0 ? 0 : 1 - Math.exp(-s * 10);
+  const look = smooth((t - at.touchdowns[1]) / 0.22) * (1 - smooth((t - at.burn) / 0.2));
+  let punch = 0;
+  if (s >= 0) punch = s < 0.07 ? Math.sin((s / 0.07) * Math.PI / 2) : s < 0.2 ? 1 : Math.max(0, Math.cos(Math.min(1, (s - 0.2) / 0.16) * Math.PI / 2));
+  return { up, ring, drag, hop, look, punch };
+}
+
+/**
+ * Puts `id` on `taxi` (geometry/taxi.js) and answers what moves it: `(t, pose)`, the timeline's time and
+ * the car's `splashPose`, every frame. `spin` is how far a burning-out back wheel has turned, in units.
+ */
+export function wearSplashPart(taxi, id, at) {
+  taxi.setParts({ [id]: 1 });
+  const part = taxi.partMesh(id);
+  const y = part?.position.y ?? 0;
+  let along = 0;
+  let last = null;
+  const moves = {
+    glove: (p) => taxi.setGlove(p.punch, {
+      sway: 0, nod: 0.55 * p.up - 0.45 * p.ring + 0.25 * p.drag, push: 0.3 * p.up + 0.3 * p.ring - 0.12 * p.drag * (1 - p.punch), aim: 0, cock: 0,
+    }),
+    magnet: (p) => taxi.rockMagnet(0.35 * p.ring + 0.3 * p.drag, 0, 1 + 0.2 * p.up - 0.25 * p.ring),
+    // Its seat faces off the back of the car, so back for the seat is forward for the car.
+    eject: (p) => taxi.setSeat({ up: 0.4 * p.up - 0.16 * p.ring, lean: 0.12 * p.ring - 0.22 * p.drag, sway: 0, hat: 0 }),
+    // Screaming all the way down, a look at whoever is watching, and screaming again as it goes.
+    goose: (p) => taxi.poseGoose({
+      yaw: -1.25 * p.look, pitch: 1.25 + 0.3 * p.up - 0.12 * p.ring + 0.75 * p.drag,
+      neck: 0.68 + 0.5 * p.up - 0.2 * p.ring + 0.12 * p.drag,
+      jaw: 0.95 * Math.max(p.up, p.drag), level: 1, head: 1 + 0.45 * p.up + 0.3 * p.drag,
+    }),
+    disco: (p, t) => taxi.spinDisco(t * 2.6),
+    cham: (p, t, pose) => taxi.updatePaint(pose.yaw + t * 1.1),
+    tyres: (p, t, pose) => {
+      const dt = last === null ? 0 : t - last;
+      const rolled = pose.along - along;
+      // The back pair spin against the brake through the burnout, and on while they lay rubber.
+      const burning = t >= at.burn && t < at.ignite + 0.25;
+      taxi.rollWheels(rolled, burning ? Math.max(rolled, 9 * dt) : rolled);
+      along = pose.along;
+      last = t;
+    },
+  };
+  const hat = (p) => {
+    part.position.y = y + 0.42 * p.hop;
+    part.rotation.z = 0.12 * p.hop + 0.16 * p.drag;
+  };
+  const move = moves[id] ?? (PARTS.find((q) => q.id === id)?.spot === 'hat' ? hat : null);
+  return (t, pose) => move?.(splashPartPose(t, at), t, pose);
+}
+
+/**
+ * The long arms of a full-size star here, world units (the street's 4 is for a ball eight pixels across),
+ * and how often one pops: quicker than the street's 0.45 s, because the car is only on screen for about 3 s.
+ */
+const STAR = 2.4;
+const STAR_EVERY = 0.3;
+
+/**
+ * The mirror ball's stars (game/sparkles.js), the street's own, off the ball as it falls, sits and leaves:
+ * `{ mesh, update(t, face) }`, the timeline's time and the camera's quaternion. Stepped by 1/60 at most, so
+ * a still held at `t` has the stars a live run would. Call `update` once the car is posed.
+ */
+export function createSplashStars(taxi, from) {
+  const stars = createSparkles({ every: STAR_EVERY });
+  const ball = taxi.partMesh('disco').getObjectByName('taxi-part-disco-ball');
+  const at = new THREE.Vector3();
+  let clock = from;
+  stars.mesh.visible = false;
+  return {
+    mesh: stars.mesh,
+    update(t, face) {
+      stars.mesh.visible = t > from;
+      ball.getWorldPosition(at);
+      while (clock < t - 1e-9) {
+        const dt = Math.min(1 / 60, t - clock);
+        stars.update(dt, { at, radius: DISCO_R, face, size: STAR });
+        clock += dt;
+      }
+    },
+  };
+}

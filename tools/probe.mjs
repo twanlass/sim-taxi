@@ -272,7 +272,7 @@ import {
   halfRoadX, halfRoadZ, laneOffX, laneOffZ, laneOffsetFor, medianRuns, MEDIAN_W, LANE_TO_KERB,
 } from '../src/city/grid.js';
 import { cityNetwork } from '../src/city/roadnet.js';
-import { routePath, nearestOnPath, HEAD_GAP, ONWARD_LEN, ROUTE_Y } from '../src/game/routeline.js';
+import { routePath, nearestOnPath, wigglePath, bendTo, LINE, HEAD_GAP, ONWARD_LEN, ROUTE_Y } from '../src/game/routeline.js';
 import {
   findRoute, findRouteVia, findRouteOnto, findRouteAlong, MAX_VIA_DETOUR, allIntersections, carryOn,
 } from '../src/game/route.js';
@@ -8464,6 +8464,30 @@ check('every intersection is routable from every approach', unroutable === 0,
     `${straights - wrongLane}/${straights} straight segments in lane`);
   // The band may only get shorter from behind: every point of every later path must still lie on
   // the path drawn when the route was planned.
+  // The painted line (`LINE` in game/routeline.js): its wiggle is measured from the far end, so eating the
+  // road behind the car must not move the rest of it, and it has to stay in the lane it is showing.
+  {
+    const road = [{ x: 0, z: 0 }, { x: 40, z: 0 }, { x: 44, z: 1 }, { x: 46, z: 4 }, { x: 46, z: 40 }];
+    const whole = wigglePath(road);
+    const eaten = wigglePath([{ x: 13.37, z: 0 }, ...road.slice(1)]);
+    const shared = eaten.slice(3);
+    const moved = Math.max(...shared.map((q, k) => {
+      const w = whole[whole.length - shared.length + k];
+      return Math.hypot(w.x - q.x, w.z - q.z);
+    }));
+    const stray = Math.max(...whole.map((q) => nearestOnPath(road, q.x, q.z).dist));
+    check('the painted line holds still as the taxi eats it, and stays in its lane',
+      moved < 1e-6 && stray > 0.2 && stray + LINE.width / 2 < 1.5, `moved ${moved.toFixed(6)}, strays ${stray.toFixed(2)}`);
+    const end = bendTo(road, { x: 41, z: 45 }, 3.5).at(-1);
+    const gap = Math.hypot(end.x - 41, end.z - 45);
+    check('...and runs up to the rim of the drop-off disc', Math.abs(gap - 3.5) < 1e-6, `${gap.toFixed(2)} from its middle`);
+    // The Y's lane runs past the corner its disc stands on: the line has to stop as it gets there.
+    const past = bendTo([{ x: 0, z: 0 }, { x: 40, z: 0 }, { x: 60, z: 0 }], { x: 54, z: 2.5 }, 3.5).at(-1);
+    const passGap = Math.hypot(past.x - 54, past.z - 2.5);
+    check('...where the lane runs on past the disc too', Math.abs(passGap - 3.5) < 1e-6 && past.x < 54,
+      `${passGap.toFixed(2)} from its middle, at x ${past.x.toFixed(1)}`);
+  }
+
   check('the route band never re-shapes ahead of the taxi', drift < 0.05 && frames > 300,
     `max drift ${drift.toFixed(4)} units over ${frames} frames`);
 }
@@ -26728,6 +26752,65 @@ for (const viewName of ['side', 'quarter']) {
     `exit ${splash.exitTime(phone).toFixed(2)}s, fade ${splash.fadeAt(phone).toFixed(2)}s, done ${splash.splashLength(phone).toFixed(2)}s`);
   splash.setSplashView('side');
 }
+// The shop part it comes down wearing (game/splashparts.js).
+{
+  const { LAST_KEY, pickSplashPart, wearSplashPart } = await import('../src/game/splashparts.js');
+  const splash = await import('../src/game/splash.js');
+  const { PARTS } = await import('../src/game/upgrades.js');
+  const ids = PARTS.filter((p) => p.built).map((p) => p.id);
+  const kept = new Map();
+  const store = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) };
+  const rng = makeRng(11);
+  const seen = new Set();
+  let repeats = 0;
+  for (let k = 0; k < 400; k++) {
+    const last = kept.get(LAST_KEY);
+    const id = pickSplashPart('', store, rng.next);
+    if (id === last) repeats += 1;
+    seen.add(id);
+  }
+  check('splash part: every shop part turns up, and never twice in a row', repeats === 0 && ids.every((id) => seen.has(id)),
+    `${seen.size} of ${ids.length}, ${repeats} repeats`);
+  const refuses = { getItem() { throw new Error('no'); }, setItem() { throw new Error('no'); } };
+  check('splash part: ?splashpart= picks one or none, and storage that refuses still gets a part',
+    pickSplashPart('?splashpart=classic', store) === null && pickSplashPart('?splashpart=goose', store) === 'goose'
+      && ids.includes(pickSplashPart('', refuses)) && ids.includes(pickSplashPart('?splashpart=nonsense', null)));
+  // Worn and moved through the whole drop: nothing throws and nothing goes to NaN.
+  const at = { from: splash.STAGE_IN, land: splash.LAND, touchdowns: splash.TOUCHDOWNS, burn: splash.BURN_FROM, ignite: splash.IGNITE };
+  const bad = [];
+  for (const id of ids) {
+    try {
+      const taxi = createTaxiMesh();
+      const move = wearSplashPart(taxi, id, at);
+      for (let t = at.from; t < splash.exitTime(1); t += 1 / 20) {
+        move(t, splash.splashPose(t, 1));
+        taxi.group.updateMatrixWorld(true);
+        taxi.group.traverse((o) => { if (!o.matrixWorld.elements.every(Number.isFinite)) bad.push(`${id} ${o.name} at ${t.toFixed(2)}`); });
+      }
+    } catch (e) { bad.push(`${id}: ${e.message}`); }
+  }
+  // The mirror ball's stars: on it all the way down, and the same for a held still as for a live run.
+  {
+    const { createSplashStars } = await import('../src/game/splashparts.js');
+    const taxi = createTaxiMesh();
+    wearSplashPart(taxi, 'disco', at);
+    taxi.group.updateMatrixWorld(true);
+    const face = new THREE.Quaternion();
+    const live = createSplashStars(taxi, at.from);
+    const held = createSplashStars(taxi, at.from);
+    let dark = 0; let frames = 0;
+    const lit = (m) => Array.from({ length: m.count }, (_, k) => Math.hypot(...m.instanceMatrix.array.slice(k * 16, k * 16 + 3)));
+    for (let k = 1; at.from + k / 60 < at.ignite; k++) {
+      live.update(at.from + k / 60, face);
+      frames += 1;
+      if (Math.max(...lit(live.mesh)) < 0.1) dark += 1;
+      if (k === 60) held.update(at.from + 1, face);
+      if (k === 60 && lit(live.mesh).some((v, n) => Math.abs(v - lit(held.mesh)[n]) > 1e-4)) bad.push('a held still has other stars');
+    }
+    check('splash part: the mirror ball throws stars through the drop', dark / frames < 0.1, `${dark} of ${frames} frames with none`);
+  }
+  check(`splash part: all ${ids.length} ride the drop`, bad.length === 0, bad.slice(0, 3).join('; '));
+}
 
 // The logo the taxi comes down through (game/splashlogo.js): whole and inside the frame at every
 // aspect before the drop, and the debris walked through the shipped timeline — struck by the car
@@ -26794,6 +26877,23 @@ for (const viewName of ['side', 'quarter']) {
   check('splash logo: every slab is closed and wound outward (signed volume = area x depth)', badSlabs === 0,
     `${badSlabs} of ${logo.pieces.length} off, worst ${(worst * 100).toFixed(3)}%, cap ${CAP}`);
 
+  // The uncut letters: closed too, no finer turn left to see, and the same shape as their pieces.
+  const loose = logo.letters.filter((letter) => {
+    const pos = letter.geometry.attributes.position;
+    let volume = 0;
+    for (let k = 0; k < pos.count; k += 3) {
+      a.fromBufferAttribute(pos, k); b.fromBufferAttribute(pos, k + 1); c.fromBufferAttribute(pos, k + 2);
+      volume += a.dot(n.crossVectors(b, c)) / 6;
+    }
+    const cut = letter.pieces.reduce((sum, i) => sum + logo.pieces[i].area, 0) * DEPTH;
+    // Its pieces may be short of a sliver or two (`MIN_PIECE`), never over.
+    return !(volume > cut * 0.9999 && volume < cut * 1.02);
+  });
+  check('splash logo: every uncut letter is closed and matches the pieces it breaks into', loose.length === 0,
+    loose.map((l) => l.char).join(''));
+  const still = createDebris(logo);
+  check('splash logo: every letter is whole until it is hit', logo.letters.every((l) => still.isWhole(l)));
+
   const phone = 390 / 844;
   const debris = createDebris(logo);
   const dt = 1 / 60;
@@ -26810,6 +26910,7 @@ for (const viewName of ['side', 'quarter']) {
   }
   check('splash logo: the car meets the word on its way down, before it lands',
     contactAt !== null && contactAt < splash.LAND, `contact ${contactAt?.toFixed(3)}s, land ${splash.LAND.toFixed(3)}s`);
+  check('splash logo: no letter is left whole after the drop', !logo.letters.some((l) => debris.isWhole(l)));
   check('splash logo: every piece is knocked loose by the landing', looseAtLand === logo.pieces.length,
     `${looseAtLand} of ${logo.pieces.length}`);
   check('splash logo: no piece goes through the floor', deepest > -0.02, `deepest ${deepest.toFixed(3)}`);

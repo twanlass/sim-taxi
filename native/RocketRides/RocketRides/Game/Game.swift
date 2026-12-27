@@ -100,6 +100,8 @@ final class Game {
     let combo = ComboMeter()
     /// The route band (game/routeline.js) and Joystick mode's guide to the drop-off (main.js `steerGuide`).
     let routeLine = RouteLine()
+    /// The Drop-off path look last drawn (`repaintRidePath`).
+    private var drawnPath = DropPath.look
     /// The street racer's route (main.js L4482 `rivalLine`): the same band in the racer's violet at
     /// RIVAL_LINE_OPACITY 0.22, drawn by a clone of the kit's `route-line` (the bake has one).
     let rivalLine: RouteLine = { let l = RouteLine(); l.setColor("#7B3CFF"); l.setOpacity(0.22); return l }()
@@ -1178,6 +1180,7 @@ final class Game {
             if let room = garageRoom, room.isOpen { room.frame(seconds); pose() }
             return
         }
+        repaintRidePath()
         if paused { pose(); return }
         pending = min(pending + max(0, seconds), 0.25)
         while pending >= Game.step - 1e-9 && !shopOpen {
@@ -1583,15 +1586,7 @@ final class Game {
         let taxi = traffic.taxi
         let live = !fares.state.gameOver && taxi.pendingTarget == nil   // steerLive (L2514), the parts that exist
         if live, let guide = steerGuide(dt), let path = guide.path {
-            // paintRouteBand (L4545): the directed job's urgency colour, or the taxi's yellow.
-            // Santa's trip is a candy cane, its stripes multiplied into a white band.
-            let candy = CANDY_BAND && (fares.job()?.santa ?? false)
-            routeLine.setCandy(candy)
-            if candy { routeLine.setColor("#FFFFFF") }
-            else if let job = fares.directed() { routeLine.setColor(fares.colorOf(job)) }
-            else { routeLine.setColor("#FFE873") }
-            routeLine.setChevrons(true)                       // ROUTE_CHEVRONS
-            routeLine.update(pendingTarget: guide.target, owner: guide.rider, path: path, dt)
+            drawRidePath(fares, guide, path, dt)
         } else {
             routeLine.hide()
         }
@@ -1601,6 +1596,34 @@ final class Game {
         } else {
             rivalLine.hide()
         }
+    }
+
+    /// main.js `drawRidePath`: the painted line, or the band with its arrowheads.
+    private func drawRidePath(_ fares: FareSystem, _ guide: RideGuide, _ path: RoutePath, _ dt: Double) {
+        drawnPath = DropPath.look
+        // paintRouteBand (L4545): the directed job's urgency colour, or the taxi's yellow.
+        // Santa's trip is a candy cane, its stripes multiplied into a white band.
+        let candy = CANDY_BAND && (fares.job()?.santa ?? false)
+        routeLine.setPaint(DropPath.look != "band")
+        routeLine.setCandy(candy)
+        if candy { routeLine.setColor("#FFFFFF") }
+        // The line is always the rider's aboard. `directed` marks only the special ones here (the pickup event), so
+        // by it alone an ordinary rider's line came out the fallback yellow over a green disc; the old band keeps that.
+        else if let job = fares.directed() ?? (drawnPath == "band" ? nil : guide.rider) { routeLine.setColor(fares.colorOf(job)) }
+        else { routeLine.setColor("#FFE873") }
+        routeLine.setChevrons(true)                       // ROUTE_CHEVRONS
+        // Off the lane at the end and up to the disc's rim, which stands on the pavement corner.
+        routeLine.update(pendingTarget: guide.target, owner: guide.rider, path: path, dt,
+                         to: (cornerFor(guide.target.i, guide.target.j), RING_R))
+    }
+
+    /// The Drop-off path row, live: the ride on screen changes at once, under the pause screen too.
+    private func repaintRidePath() {
+        if drawnPath == DropPath.look { return }
+        drawnPath = DropPath.look
+        guard let fares else { return }
+        fares.repaintDropoffs()
+        if routeLine.visible, let guide = rideGuide, let path = guide.path { drawRidePath(fares, guide, path, 0) }
     }
 
     /// main.js L3126-3184: the robo-taxis, built for the biggest shift. Arcade's shifts bring them
@@ -1821,7 +1844,7 @@ final class Game {
             let a = SIMD4<Float>(Float(u.length), Float(u.headGap), Float(u.fadeHead), Float(u.fadeTail))
             let b = SIMD4<Float>(Float(u.time), Float(u.reveal), Float(u.grab), Float(u.grabDist))
             let c = SIMD4<Float>(u.color, Float(u.opacity))
-            let d = SIMD4<Float>(Float(u.stop), Float(u.chevron), Float(u.candy), 0)
+            let d = SIMD4<Float>(Float(u.stop), Float(u.chevron), Float(u.candy), Float(u.paint))
             band.params = [a, b, c, d]
         }
         if let band = kit.node("route-line") {

@@ -104,11 +104,20 @@ struct SplashData: Decodable {
         let CAP: Double, DEPTH: Double, LOGO_HEIGHT: Double, LOGO_YAW: Double
     }
     struct Colour: Decodable { let hex: String; let linear: [Double] }
+    /// Triangles, float32 (tools/splashbake.mjs `packed`).
+    struct Slab: Decodable {
+        let positions: String; let normals: String; let index: String
+        func floats(_ stream: String) -> [Float] { splashCorners(stream, index) }
+    }
     struct Piece: Decodable {
         let letter: Int; let home: [Double]; let homeQuat: [Double]; let area: Double; let hull: [[Double]]
-        let positions: String; let normals: String
+        let slab: Slab
     }
-    struct Letter: Decodable { let index: Int; let char: String; let centre: [Double]; let pieces: [Int] }
+    struct Letter: Decodable {
+        let index: Int; let char: String; let centre: [Double]; let quat: [Double]; let pieces: [Int]
+        /// The letter uncut, about `centre`: what is drawn until something hits it.
+        let slab: Slab
+    }
     struct Logo: Decodable { let letters: [Letter]; let pieces: [Piece] }
     struct Finish: Decodable { let name: String; let diffuse: Double; let glint: Double; let glintSharp: Double; let sheen: Double; let sheenSharp: Double }
     let consts: Consts
@@ -136,11 +145,23 @@ func splashFloats(_ b64: String) -> [Float] {
     return d.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
 }
 
+/// One stream of a packed geometry with every corner back in its place: the bake writes a repeated one
+/// once, under a 16-bit index.
+func splashCorners(_ stream: String, _ index: String) -> [Float] {
+    let once = splashFloats(stream)
+    guard let d = Data(base64Encoded: index), !d.isEmpty else { return [] }
+    let at = d.withUnsafeBytes { Array($0.bindMemory(to: UInt16.self)) }
+    let wide = once.count / (Int(at.max() ?? 0) + 1)
+    var out = [Float](); out.reserveCapacity(at.count * wide)
+    for i in at { for k in 0..<wide { out.append(once[Int(i) * wide + k]) } }
+    return out
+}
+
 /// What `buildLogo(base)` returns, in the sim's doubles: pieces with their hulls and homes, letters
-/// with their centres. The slabs' triangles stay in the bake (`SplashData.Piece.positions`).
+/// with their centres. The slabs' triangles stay in the bake (`SplashData.Slab`).
 struct SplashLogo {
     struct Piece { let letter: Int; var home: V3; let homeQuat: Q4; let hull: [V3]; let area: Double }
-    struct Letter { let index: Int; var centre: V3; let pieces: [Int] }
+    struct Letter { let index: Int; var centre: V3; let quat: Q4; let pieces: [Int] }
     var pieces: [Piece]
     var letters: [Letter]
 
@@ -152,7 +173,8 @@ struct SplashLogo {
                   hull: p.hull.map { V3($0[0], $0[1], $0[2]) }, area: p.area)
         }
         letters = data.logo.letters.map { l in
-            Letter(index: l.index, centre: V3(l.centre[0], l.centre[1] + base, l.centre[2]), pieces: l.pieces)
+            Letter(index: l.index, centre: V3(l.centre[0], l.centre[1] + base, l.centre[2]),
+                   quat: Q4(l.quat[0], l.quat[1], l.quat[2], l.quat[3]), pieces: l.pieces)
         }
     }
 }
@@ -183,6 +205,9 @@ final class Debris {
         rng = Rng(seed)
         state = logo.pieces.map { PieceState(pos: $0.home, quat: $0.homeQuat) }
     }
+
+    /// Nothing has hit this letter yet, so it is drawn as its one uncut slab.
+    func isWhole(_ letter: SplashLogo.Letter) -> Bool { letter.pieces.allSatisfy { !state[$0].loose } }
 
     /// The resize's move of a word that is still whole (splash.js `viewport.onChange`).
     func lift(_ i: Int, _ dy: Double) { state[i].pos.y += dy }

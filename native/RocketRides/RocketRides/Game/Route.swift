@@ -281,6 +281,8 @@ private let TURN_STEPS = 10
 private let MAX_STEPS = 32      // routed junctions; the longest route across a 5×5 is well under this
 let DECK_SEGMENTS = 10          // geometry/bridge.js
 private let DECK_STEPS = DECK_SEGMENTS - 1
+/// The most points a drawn path carries, as the web's fixed buffers have it.
+let MAX_POINTS = MAX_STEPS * (TURN_STEPS + DECK_STEPS + 1) + TURN_STEPS + 4
 
 /// A point of the band's centreline. `stop` marks where the route's own target is, when the route
 /// carries on past it (`carryOn`).
@@ -302,7 +304,7 @@ private func lanePoint(_ d: Int, _ i: Int, _ j: Int, _ s: Double) -> XZ {
 }
 /// A straight over the arched bridge gets the deck's own stations: Y is a `sin^2` there, and a
 /// per-vertex formula does nothing where there are no vertices.
-private func densifyOverWater(_ path: RoutePath) -> RoutePath {
+func densifyOverWater(_ path: RoutePath) -> RoutePath {
     let pts = path.pts
     guard let banks = riverBanks(), pts.count >= 2 else { return path }
     let span = banks.z1 - banks.z0

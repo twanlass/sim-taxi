@@ -994,7 +994,7 @@ fragment FOut fs_main(VOut in [[stage_in]],
     if (d.flags & 131072) {
         // The route band (game/routeline.js routeNodeMaterial), with its uniforms as the game left
         // them: tuneA uLength, uHeadGap, uFadeHead, uFadeTail; tuneB uTime, uReveal, uGrab,
-        // uGrabDist; lobes uColor, uOpacity; pond uStop, uChevron, uCandy.
+        // uGrabDist; lobes uColor, uOpacity; pond uStop, uChevron, uCandy, uPaint.
         float dist = in.col.x / in.col.z, side = in.col.y;     // see `pinch` in RouteLine.swift
         float candy = d.pond.z;
         float4 A = d.tuneA, B = d.tuneB;
@@ -1019,6 +1019,20 @@ fragment FOut fs_main(VOut in [[stage_in]],
         float3 paint = mix(d.lobes.rgb, d.lobes.rgb * stripes, candy);
         base = mix(paint, float3(1.0), min(1.0, boost + chevLift * 0.25 + B.z * focus * 0.3));
         alpha = min(1.0, envelope + boost + chevLift);
+        if (d.pond.w > 0.0) {
+            // The painted line: crisp round ends, an edge that is not ruled and paint worn off in flecks, all of
+            // it held to the road by measuring from the destination. The sweep is the brush.
+            float lay = d.pond.w, travel = dist - A.x;
+            float end = min(dist - A.y, min(A.x, B.y) - dist) / lay;
+            float rough = 0.09 * sin(travel * 5.1) + 0.07 * sin(travel * 9.7 + side * 2.0);
+            float inEnd = clamp(end, 0.0, 1.0);
+            float edge = (0.88 + rough) * sqrt(inEnd * (2.0 - inEnd));
+            float cover = step(0.0, end) * (1.0 - smoothstep(edge - 0.12, edge, abs(side)));
+            float2 cell = floor(float2(travel * 4.0, side * lay * 4.0));
+            float fleck = step(0.93, fract(sin(dot(cell, float2(12.9898, 78.233))) * 43758.5453));
+            base = d.lobes.rgb;
+            alpha = cover * (1.0 - 0.3 * fleck) * 0.92 * onward;                          // LINE_ALPHA
+        }
     }
     float pieBelow = 1.0;
     if (d.flags & 65536) {

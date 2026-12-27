@@ -16,7 +16,8 @@ dust ring, the pale shockwave, sparks off all four wheels, a hard shake) blasts 
 pieces rain down and lie flat. The taxi falls with a bare roof; as it comes down off its first
 bounce its **roof sign pops up** — the fare drop-off's pop, a forward flip out of the roof — and lands
 on the frame the burnout starts (`SIGN_POP_AT`), the cab saying it is open for business
-(`?splashsign=classic` keeps the sign on the roof the whole way). The taxi bounces twice and sits for a beat (`SETTLE`), then does a
+(`?splashsign=classic` keeps the sign on the roof the whole way). It also comes down wearing **one part
+from the garage shop**, a different one each load ([below](#the-shop-part-it-comes-down-wearing)). The taxi bounces twice and sits for a beat (`SETTLE`), then does a
 **burnout** (`BURNOUT`, 0.7 s): it squats on its back axle and shivers, smoke pours off the back
 tyres and rubber goes down under them — the race start's burnout at this camera's scale
 (`?splashburnout=classic` skips it). Then it lights **Loco Mode** and leaves on its back wheels, laying rubber and bowling the wreckage in its path ahead of it, off the
@@ -33,12 +34,14 @@ grain).
 
 **The letters are the font's own outlines, cut into the pieces they break into.**
 `tools/logo-glyphs.py` bakes the shipped woff2 at weight 700 into `game/logoglyphs.js` (data, not a
-font loader, with each curve flattened to three facets). The facets are in the silhouette only: the
+font loader, with each curve flattened to nine facets, under 7° a turn, so none shows in the outline). The
 walls share a normal across any turn under 35° (`SMOOTH_COS`), so a bowl shades round, while the
 letters' corners, their break faces and the edge between face and side stay creased. Each glyph is then cut by two straight lines
 at angles of its own and every connected run of each cell is extruded as a slab — 49 pieces in 11
-letters — so the whole word and the wreckage are the same meshes, and a letter breaks along a clean
-line. The debris is a pure simulation the probe
+letters — so a letter breaks along a clean line. **A letter nobody has hit is drawn as one uncut slab**,
+and its pieces take its place on the frame the first of them is knocked loose (`isWhole`): slabs that
+only touch let the black through in pinholes, a dotted crack across every letter before anything had hit
+it. The debris is a pure simulation the probe
 walks through the real timeline: the car meets the word before it lands, every piece comes loose,
 none goes through the floor, all lie still by the fade. The letters are lit by a neutral light of
 their own rather than the scene's warm afternoon sun, under which pure white came out tan.
@@ -104,6 +107,21 @@ drawn. The drop itself is walked in `tools/probe.mjs`: the body never dips into 
 car starts above the frame and is gone, plume included, at `exitTime` at a phone, a square and a
 desktop aspect, under both cameras. **`?splashcam=classic`** is the first cut's camera instead: the
 game's own 33° three-quarter view, with the car leaving off the top right.
+
+### The shop part it comes down wearing
+
+`game/splashparts.js`. One at random off the shop's own list
+(`PARTS` in `game/upgrades.js`, so a part added there turns up here by itself), and never the one the
+last load had (remembered in `localStorage`). The car is the game's own taxi and wears it through the
+same `setParts` as a run, and each part has something to do: the boxing glove punches as Loco lights,
+the goose screams on the way down, looks at the camera while the car sits and screams again on the way
+out, the magnet rocks, the ejector seat springs, the disco ball turns and throws the gold stars it throws on the
+street (`createSplashStars`, a little quicker because the car is on screen for about 3 s), the chameleon paint shifts, the
+chrome wheels spin at the back through the burnout, the hats lift off the roof and land late, and the hot rod motor's Loco
+flames come out of the side pipes. All of it is worked out from the timeline's clock (`splashPartPose`), so a
+held still and a live drop agree. It is **only for show**: the run starts in a stock taxi. Handing the part over
+for the first shift would be giving away a $60 to $200 buy, which is a balance change. `?splashpart=<id>`
+picks one, `?splashpart=classic` is the bare taxi.
 
 ## The title screen
 
@@ -1986,10 +2004,22 @@ between routes. It first stayed fixed from the pickup and pointed back at a corn
 left; `?routelive=classic` keeps that, and the rails' steering still does. The empty taxi has no
 band.
 
-**Arrowheads flow down it toward the drop-off** (`setChevrons` in game/routeline.js; Tyler: "It's
-hard to tell where the destination is as the path has no direction"). The band's soft pulse says
-which way only to someone watching it roll; a chevron says it in a still frame. Shader-only, off a
-per-vertex `aSide` across the band. `?routedir=classic` leaves the band plain.
+**It is one hand-painted line** (`LINE` in game/routeline.js; Tyler, 2026-12-26: "a painted line
+on the road? maybe about 3 to 4 widths of the road lines today? maybe give it a drawn wiggle?"). Four
+centre dashes wide (0.72 units), wandering up to about half a unit off the middle of the lane, with a
+rough edge, round ends and a little paint worn off. It draws itself on from the taxi when a ride
+starts. The wiggle is measured from the destination, so the line holds still on the road and the car
+eats it from behind, and at the far end it leaves the lane and runs up to the rim of the drop-off disc
+(`bendTo`), which is what says which way it goes. Laid `normal` rather than added, so it reads as paint
+over snow and sunlit bridges too. In a timed shift the line, the disc and the drop-off's arrow wear the
+colour of the head or glyph the rider had on the kerb (`tripHue` in game/fares.js): green for one rider,
+sea green and blue for groups, pink for a thrill seeker, gold for a celebrity. Santa's trip keeps its
+candy cane band. The **Drop-off path** row in Settings (`dropPath`; Tyler: "can we make this a settings
+option? I want to try it live") steps through Rider color, Yellow and Old band, and a ride on screen
+changes at once.
+
+`?pathline=classic` brings back the lane-wide band, with the arrowheads that flowed down it toward the
+drop-off (`setChevrons`; `?routedir=classic` leaves that band plain).
 
 **The off-screen arrows are bigger and further in** (`big-pointers`; Tyler: "The offscreen markers
 could also be bigger, pulled in from the edges too"): 50px, 62px for the drop-off, clamped 72px in
@@ -2153,10 +2183,10 @@ The well and the knob are drawn where the centre is and go home on release, and 
 lower left of the screen was built and driven the same day, and taken out (Tyler: "Bigger touch area
 doesn't feel great").
 
-**Where it rests** is as far from the left edge as from the bottom (`--stick-edge`; Tyler, the same day:
-"make center of the joy the same distance from the bottom and left"), at the height he circled on a
-screenshot of the phone: 40px up from the pedals' line (`--stick-up`), so 113 to the centre both ways on
-an 874 x 402 phone, from 120 in and 73 up. The well clears the Dynamic Island there. The pedals did not move.
+**Where it rests** is on the pedals' centre line, at the left inset (Tyler, 2026-12-27: "Make it the
+same height / vert centered with gas brake"): 120 in and 73 up to the centre on an 874 x 402 phone. For
+a day it sat 113 in and 113 up, a height he had circled on a screenshot; driven, it was "too high and
+too left".
 
 **The Stick row** on the Settings page (five taps on the heading, live from the pause screen) picks
 between three: Float, the default (Tyler, after driving all three on the phone: "I think float feels

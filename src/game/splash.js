@@ -8,7 +8,7 @@ import { cullEmptyPools } from '../util/emptypools.js';
 import { createViewport } from '../util/viewport.js';
 import {
   createTaxiMesh, TAXI_TAILPIPE_BACK, TAXI_TAILPIPE_HEIGHT, TAXI_SCALE,
-  TAXI_FRONT_AXLE_FWD, TAXI_FRONT_TRACK, TAXI_REAR_AXLE_BACK, TAXI_REAR_TRACK,
+  TAXI_FRONT_AXLE_FWD, TAXI_FRONT_TRACK, TAXI_REAR_AXLE_BACK, TAXI_REAR_TRACK, TAXI_SIDE_PIPES,
 } from '../geometry/taxi.js';
 import { ROOF_SIGN, POP_IN as SIGN_POP_IN } from '../geometry/roofsign.js';
 import { setGhostOutlines } from '../geometry/ghostoutline.js';
@@ -22,6 +22,7 @@ import { createLocoFlame } from './locoflame.js';
 import { createBlast } from './blast.js';
 import { createSkidMarks } from './skidmarks.js';
 import { createSplashSound } from './splashsound.js';
+import { createSplashStars, pickSplashPart, wearSplashPart } from './splashparts.js';
 import { buildLogo, createDebris, LOGO_HEIGHT, DEPTH as LOGO_DEPTH } from './splashlogo.js';
 
 /**
@@ -423,6 +424,11 @@ const SPLASH_AT = (() => {
   return v === null || !Number.isFinite(Number(v)) ? null : Number(v);
 })();
 
+/** localStorage, or null where even asking for it throws. */
+function safeStorage() {
+  try { return window.localStorage; } catch { return null; }
+}
+
 const stillPlease = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
 /**
@@ -646,10 +652,11 @@ function blobShadow() {
  * state, `state.patch`) and takes the camera's shake from `state.shakeRight`/`shakeUp`. Split out of
  * `createSplash` so the native port can trace it headless against its own (docs/native.md, "The
  * startup screen"), with the effect pools built on a bare scene. `aspect` is a function: a rotation
- * mid-drop moves the frame under it.
+ * mid-drop moves the frame under it. `sidePipes` is where the hot rod motor's flames come out
+ * (`TAXI_SIDE_PIPES`), or null for the tailpipe.
  */
-export function createSplashSim({ aspect, debris = null, dust, sparks, flames, plume, blast, skids, sound, rng }) {
-  const car = { x: 0, z: 0, yaw: view.heading, crashed: false, shownPitch: 0, shownLift: 0, shownBarrel: 0 };
+export function createSplashSim({ aspect, debris = null, dust, sparks, flames, plume, blast, skids, sound, rng, sidePipes = null }) {
+  const car = { x: 0, z: 0, yaw: view.heading, crashed: false, shownPitch: 0, shownLift: 0, shownBarrel: 0, sidePipes };
   const state = {
     clock: -1,          // < 0: not started
     touched: 0,         // touchdowns already spent
@@ -773,12 +780,16 @@ export function createSplashSim({ aspect, debris = null, dust, sparks, flames, p
     if (BURNOUT > 0 && t >= BURN_FROM && t < IGNITE) burn(dtl, p, t);
     if (!state.ignited && t >= IGNITE) {
       state.ignited = true;
-      flames.burst(
-        p.x - Math.cos(p.yaw) * TAXI_TAILPIPE_BACK,
-        TAXI_TAILPIPE_HEIGHT,
-        p.z + Math.sin(p.yaw) * TAXI_TAILPIPE_BACK,
-        p.yaw,
-      );
+      // As `barkFlames` in main.js.
+      const { back, height, side, splay } = sidePipes ?? { back: TAXI_TAILPIPE_BACK, height: TAXI_TAILPIPE_HEIGHT, side: 0, splay: 0 };
+      for (const s of side ? [-side, side] : [0]) {
+        flames.burst(
+          p.x - Math.cos(p.yaw) * back + Math.sin(p.yaw) * s,
+          height,
+          p.z + Math.sin(p.yaw) * back + Math.cos(p.yaw) * s,
+          p.yaw + Math.sign(s) * splay,
+        );
+      }
       state.shake = Math.max(state.shake, 0.2);
       // The Loco press, as the game plays it, and the back tyres spinning up under it.
       sound.play('locoLaunch');
@@ -872,14 +883,30 @@ export function createSplash(root) {
     scene.add(mesh);
     return mesh;
   }) : [];
+  // A letter nobody has hit is one uncut slab; its pieces stand in for it once it breaks (`poseLogo`).
+  const letterMeshes = logo ? logo.letters.map((letter) => {
+    const mesh = new THREE.Mesh(letter.geometry, pieceMaterial);
+    mesh.position.copy(letter.centre);
+    mesh.quaternion.copy(letter.quat);
+    scene.add(mesh);
+    return mesh;
+  }) : [];
   const shadow = blobShadow();
   scene.add(shadow);
 
   const taxi = forWebGL(() => createTaxiMesh());
   // Nothing in this scene can hide the car, so the outline that shows it through buildings has
   // nothing to do — and with no stencil buffer asked for, it would fill the whole hull.
+  // Something from the garage shop on it, a different one each load (game/splashparts.js). On before the
+  // compile below, so the mirror ball's own shader is linked with the rest.
+  const part = pickSplashPart(window.location.search, safeStorage());
+  const movePart = part ? wearSplashPart(taxi, part, {
+    from: STAGE_IN, land: LAND, touchdowns: TOUCHDOWNS, burn: BURN_FROM, ignite: IGNITE,
+  }) : null;
   setGhostOutlines(taxi.group, false);
   scene.add(taxi.group);
+  const stars = part === 'disco' ? forWebGL(() => createSplashStars(taxi, STAGE_IN)) : null;
+  if (stars) scene.add(stars.mesh);
 
   // The game's own effect pools, the same ones the Big Air landing and the Loco press spend.
   const rng = makeRng(0x5ef1a5);
@@ -902,10 +929,11 @@ export function createSplash(root) {
   // Hidden until each letter's pop, unless the word stands through the load (`WAIT_LOGO`): then
   // this render is the frame on screen until the game has loaded, and the pieces already sit at
   // home, at scale 1, which is where the pop leaves them.
-  for (const mesh of pieceMeshes) mesh.visible = WAIT_LOGO;
+  for (const mesh of pieceMeshes) mesh.visible = false;
+  for (const mesh of letterMeshes) mesh.visible = WAIT_LOGO;
   renderer.render(scene, camera);
 
-  const sim = createSplashSim({ aspect, debris, dust, sparks, flames, plume, blast, skids, sound, rng });
+  const sim = createSplashSim({ aspect, debris, dust, sparks, flames, plume, blast, skids, sound, rng, sidePipes: part === 'engine' ? TAXI_SIDE_PIPES : null });
   let fadeFrom = Infinity; // timeline time the fade began
   let fadeLength = FADE;
   let raf = 0;
@@ -928,7 +956,7 @@ export function createSplash(root) {
     if (logo && sim.state.clock < STAGE_IN) {
       const dy = logoBase(aspect()) - wordBase;
       wordBase += dy;
-      for (const letter of logo.letters) letter.centre.y += dy;
+      logo.letters.forEach((letter, k) => { letter.centre.y += dy; letterMeshes[k].position.y += dy; });
       logo.pieces.forEach((piece, i) => {
         piece.home.y += dy;
         debris.state[i].pos.y += dy;
@@ -990,19 +1018,20 @@ export function createSplash(root) {
         const k = THREE.MathUtils.clamp((t - LOGO_POP_FROM - letter.index * LOGO_POP_STAGGER) / LOGO_POP, 0, 1);
         // An ease-out with an overshoot, so each letter lands with a little bounce of its own.
         const s = k === 0 ? 0 : 1 + 2.70158 * (k - 1) ** 3 + 1.70158 * (k - 1) ** 2;
-        for (const i of letter.pieces) {
-          const mesh = pieceMeshes[i];
-          mesh.visible = k > 0;
-          mesh.position.copy(logo.pieces[i].home).sub(letter.centre).multiplyScalar(s).add(letter.centre);
-          mesh.scale.setScalar(Math.max(1e-3, s));
-        }
+        const mesh = letterMeshes[letter.index];
+        mesh.visible = k > 0;
+        mesh.scale.setScalar(Math.max(1e-3, s));
       }
       return;
     }
+    logo.letters.forEach((letter, k) => {
+      const whole = debris.isWhole(letter);
+      letterMeshes[k].visible = whole;
+      letterMeshes[k].scale.setScalar(1);
+      for (const i of letter.pieces) pieceMeshes[i].visible = !whole;
+    });
     debris.state.forEach((s, i) => {
       const mesh = pieceMeshes[i];
-      mesh.visible = true;
-      mesh.scale.setScalar(1);
       mesh.position.copy(s.pos);
       mesh.quaternion.copy(s.quat);
     });
@@ -1012,7 +1041,7 @@ export function createSplash(root) {
   function draw() {
     const t = sim.state.clock;
     patch.material.uniforms.uOpacity.value = sim.state.patch;
-    if (sim.state.pose) pose(t, sim.state.pose);
+    if (sim.state.pose) { pose(t, sim.state.pose); movePart?.(t, sim.state.pose); stars?.update(t, camera.quaternion); }
     if (SIGN_POP) poseSign(t, sim.state.pose);
     if (logo) poseLogo(t);
     // The pools hide themselves while empty, and the switch is global (util/emptypools.js): main.js
