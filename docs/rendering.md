@@ -3609,6 +3609,10 @@ Its envelope is 0.05s up and 0.16s down — the attack answers a button press, a
 well inside `BOOST_COOLDOWN` so the flame never outlasts the mode. A wrecked taxi drops it
 immediately, the same bail `traffic.taxi.boost` gets.
 
+**It is on the replay's tape** (`tapeRoots`), so the highlight reel and the crash replay burn it where the run did.
+The tape records nodes and not materials, so each layer's color and opacity ride along as an off-scene node's
+position and scale, and `fromTape` puts them back on the material after every write.
+
 History: [the first `HALF_W`](rendering-history.md#the-tailpipe-plume--gamelocoflamejs).
 
 ### The wind off Big Air — `game/airtrails.js`
@@ -3622,7 +3626,8 @@ are left in the air where each corner has been, so the roll winds them into a he
   the ribbon is the last 0.6 s of them, about 18 units, through a Catmull-Rom curve. Straight from point to point
   it had corners in it at 30 fps, where a frame is 20° of roll.
 - **The highlight reel shows them too**, from its own angles: it asks for the clip's second (`onFrame`) and the
-  ribbon is turned to that camera. The crash replay leaves them out.
+  ribbon is turned to that camera. The last few flights' points are held, and older ones only where a reel clip
+  covers them (`keeps`), as the best jump of a run can be its first. The crash replay leaves them out.
 - **The corner is worked out from the arc, the pitch and the roll**, and not read off the drawn body, which has
   Loco's shiver on top: a quarter of a unit up and down a frame, and a kink in the line for each.
 - **Strength goes with height**, in from 0.4 off the road to full at 1.6, so they fade in at the ramp and out

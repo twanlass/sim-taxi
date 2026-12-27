@@ -100,6 +100,28 @@ final class LocoFlame {
     private(set) var opacity = 1.0
     private(set) var layerColors: [V3]
 
+    /// What of that the replay's tape writes back (Game/GuestTape.swift `PlumeTapeNode`).
+    struct Drawn {
+        var visible: Bool, position: V3, quaternion: Q4, scale: V3
+        var barrelWide: Double, barrelZ: [Double], barrelYaw: [Double], barrelVisible: [Bool]
+        var frameVisible: [Bool], twinFrameVisible: [Bool]
+        var opacity: Double, layerColors: [V3]
+    }
+    var drawn: Drawn {
+        get {
+            Drawn(visible: groupVisible, position: groupPosition, quaternion: groupQuaternion, scale: groupScale,
+                  barrelWide: barrelWide, barrelZ: barrelZ, barrelYaw: barrelYaw, barrelVisible: barrelVisible,
+                  frameVisible: frameVisible, twinFrameVisible: twinFrameVisible, opacity: opacity, layerColors: layerColors)
+        }
+        set {
+            groupVisible = newValue.visible; groupPosition = newValue.position
+            groupQuaternion = newValue.quaternion; groupScale = newValue.scale
+            barrelWide = newValue.barrelWide; barrelZ = newValue.barrelZ; barrelYaw = newValue.barrelYaw; barrelVisible = newValue.barrelVisible
+            frameVisible = newValue.frameVisible; twinFrameVisible = newValue.twinFrameVisible
+            opacity = newValue.opacity; layerColors = newValue.layerColors
+        }
+    }
+
     /// The palette: `locoFlameOuter/Mid/Core` and their Drift / Chain2 / Chain3 ramps.
     init(palette: AmbientData, back: Double = TAXI_TAILPIPE_BACK, height: Double = TAXI_TAILPIPE_HEIGHT, name: String = "loco-flame") {
         tailBack = back; tailHeight = height; self.name = name

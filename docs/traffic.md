@@ -2230,7 +2230,7 @@ old hold, as does shot mode.
 blast for the camera would have been a *different* explosion. So `createTape` samples, at 30Hz of sim
 time, every dynamic `InstancedMesh` in the scene plus every node under `traffic.drawnRoots` — the
 taxi's group and every group a car has worn in place of its instance (the cruisers, the racer, the
-fire engine). That one rule picks up far more than the two cars: the traffic, its lamp pods, and every particle pool the
+fire engine), and the two [exhaust plumes](rendering.md#the-tailpipe-plume--gamelocoflamejs). That one rule picks up far more than the two cars: the traffic, its lamp pods, and every particle pool the
 wreck is drawn with — `blast.js`, `dust.js`, `sparks.js`, `flames.js` are all instanced, `aAlpha`
 included — so what the replay shows is what the player saw. A sample is ~150KB and the ring holds
 3.2s of it. Playback interpolates between samples, with one exception: an instance that moved more

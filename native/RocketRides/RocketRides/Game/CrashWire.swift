@@ -143,6 +143,8 @@ final class CrashWire {
     }()
     /// Whoever is in the ejector seat. The web hangs them off the taxi, whose whole tree is on the tape.
     private lazy var seatedRider = SeatedRiderNode { [unowned self] in self.game.parts?.ejector }
+    /// The taxi's plume and the racer's.
+    private lazy var plumes: [TapeNode] = game.fx.map { PlumeTapeNode.all($0.locoFlame) + PlumeTapeNode.all($0.racerFlame) } ?? []
     private var guestTapeNodes: [ObjectIdentifier: [TapeNode]] = [:]
     private var tapeRoots: [TapeNode] {
         var out = taxiTapeNodes
@@ -152,6 +154,7 @@ final class CrashWire {
             }
             out += guestTapeNodes[id] ?? []
         }
+        out += plumes
         out.append(seatedRider)
         if let reels { out += reels.tapeRoots() }
         return out

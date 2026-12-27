@@ -6293,13 +6293,13 @@ recording (`lift` in game/replay.js), copied four samples a frame just after the
 2.8MB each. So it is redrawn by the game from new angles: the view that sees the most of the move
 (buildings and the L's deck counted), from as low as 17° for a flight, with the playback dropping to 0.2 to 0.4 speed on the peak. The
 reel's tape also holds the drawbridge, the boats and the L, which the crash replay had no need of. The riders are on it
-too, so a drop-off has somebody getting out of it; pins and the route are hidden; rubber on the road and anything smashed are as the run left them, and a car the
+too, so a drop-off has somebody getting out of it, and so are the taxi's and the racer's exhaust flames; pins and the route are hidden; rubber on the road and anything smashed are as the run left them, and a car the
 taxi landed on is simply gone under its fireball.
 
 *In the frame* the city is drawn to the game's own canvas behind the blackout, shrunk to 800 × 500
 while it plays, and copied out the way the still is. Full screen, the card and the iris step aside. The
 world is frozen while the reel is up, as it is for the replay, and handed back before a New Move card
-films over it or the next run starts. Not in the native app yet.
+films over it or the next run starts. The native app has it too ([native.md](native.md#the-highlight-reel-port-of-1006)).
 
 ### The polaroid
 
