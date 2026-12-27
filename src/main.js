@@ -5062,7 +5062,7 @@ goose.listen('stun', (hit) => {
 // Silent on the orb until there is a recording for it; a cop caught has the bump's own sound.
 const spookOn = new URLSearchParams(window.location.search).get('spook') !== 'classic';
 const spook = robbery && spookOn ? createSpook({
-  scene, taxi: traffic.taxi, traffic, robbery, launch: glove.tumble.launch, rng: makeRng(runSeed + 947), inShot,
+  scene, taxi: traffic.taxi, traffic, robbery, rng: makeRng(runSeed + 947), inShot,
 }) : null;
 for (const { mesh, kind } of spook?.emissiveMeshes ?? []) markEmissive(mesh, kind);
 const SPOOK_SPARK = new THREE.Color(PALETTE.spookGlow);
@@ -5072,15 +5072,18 @@ spook?.listen('take', ({ x, z }) => {
   controller.kickShake(BUMP_SHAKE);
   haptic('perfect');
 });
-spook?.listen('catch', ({ cop, pay, x, z }) => {
-  sfx?.play('bump', { gain: 0.8 });
-  impact.fire(x, z, 14, { size: 0.7, y: ROAD_Y + 1.1 });
-  sparks.burst(x, ROAD_Y + 0.8, z, traffic.taxi.yaw, 14, 9, { floor: ROAD_Y, tint: SPOOK_SPARK });
-  dust.burst(cop.x, cop.z, traffic.taxi.yaw, 8, 0.5);
-  controller.kickShake(BUMP_SHAKE);
+spook?.listen('catch', ({ pay }) => {
   haptic('bump');
   fares.credit(pay);
   popEarning(pay);
+});
+// The taxi's nose slamming shut on one it has swallowed.
+spook?.listen('shut', ({ x, z }) => {
+  sfx?.play('bump', { gain: 0.8 });
+  sparks.burst(x, ROAD_Y + 0.6, z, traffic.taxi.yaw, 18, 9, { floor: ROAD_Y, tint: SPOOK_SPARK });
+  dust.burst(x, z, traffic.taxi.yaw, 10, 0.5);
+  controller.kickShake(BUMP_SHAKE * 1.5);
+  haptic('bump');
 });
 // The disco ball (shop part `disco`, game/disco.js).
 const discoBall = traffic.taxiPartMesh('disco')?.getObjectByName('taxi-part-disco-ball');

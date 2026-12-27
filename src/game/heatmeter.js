@@ -38,7 +38,7 @@ export function createHeatMeter(el) {
         el.hidden = !on;
         if (on) {
           label.textContent = scared ? 'Cops on the run' : seen ? 'Lose the cops' : 'Out of sight';
-          const tint = scared ? PALETTE.copSpooked : seen ? PALETTE.heatSeen : PALETTE.heatHidden;
+          const tint = scared ? PALETTE.spookOrb : seen ? PALETTE.heatSeen : PALETTE.heatHidden;
           label.style.color = tint;
           fill.style.background = tint;
           el.classList.toggle('is-seen', seen);

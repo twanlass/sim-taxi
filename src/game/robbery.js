@@ -553,6 +553,8 @@ export function createRobbery({
     respotted: 0,
     /** Seconds the police have left of running scared — see `spook`. */
     spook: 0,
+    /** Cops the taxi has swallowed this getaway: that many fewer are sent (`wanted`). */
+    eaten: 0,
   };
 
   // What a run starts from, for `reset`.
@@ -867,7 +869,7 @@ export function createRobbery({
   }
 
   /**
-   * The taxi has caught one while it was scared. It is out of the chase for good: its own paint back,
+   * The boxing glove has punched one while it was scared (`eat` is the taxi's own way). It is out of the chase for good: its own paint back,
    * its bar dark, off across town, and gone once nobody can see it go (`update`). Its replacement comes
    * in on the ordinary gap, so every one caught is a stretch of the getaway with a car fewer on it.
    */
@@ -883,6 +885,18 @@ export function createRobbery({
       i: taxi.i > GRID_I / 2 ? 0 : GRID_I, j: taxi.j > GRID_J / 2 ? 0 : GRID_J,
     }, serviceLaneCost) ?? [];
     cop.routeConsumed = false;
+    return true;
+  }
+
+  /**
+   * The taxi has swallowed one (game/spook.js, which draws it going down): off the map on this frame, and
+   * not replaced for the rest of this getaway (`wanted`).
+   */
+  function eat(cop) {
+    if (!cop.spooked || cop.beaten) return false;
+    letGo(cop);
+    if (!traffic.retirePolice(cop)) return false;
+    state.eaten += 1;
     return true;
   }
 
@@ -1494,6 +1508,7 @@ export function createRobbery({
     // would begin with a cop parked across a box holding the city's traffic for the rest of its
     // `BLOCK_HOLD`.
     calm();
+    state.eaten = 0;
     for (const cop of fleet()) letGo(cop);
     // **Delivered: one after the taxi, the rest after the robber.** The nearest cop becomes the
     // patrol's chase (`handOff`), and the ones near enough to the drop-off go and surround the
@@ -1616,7 +1631,7 @@ export function createRobbery({
    */
   function wanted() {
     const reached = robber ? (robber.checkpointsTotal ?? 0) - (robber.checkpoints?.length ?? 0) : 0;
-    return POLICE_CARS + Math.min(POLICE_REINFORCEMENTS, Math.max(0, reached));
+    return POLICE_CARS + Math.min(POLICE_REINFORCEMENTS, Math.max(0, reached)) - state.eaten;
   }
 
   function update(dt) {
@@ -1693,6 +1708,7 @@ export function createRobbery({
     /** The orb's effect on the police, and one of them caught while it lasts — see game/spook.js. */
     spook,
     beat,
+    eat,
     /**
      * The bank rider's arrival asks this whether the robbery may take their seat: every gate the
      * drive-past had except the range. The seat is still the rider's at that point, so the one-seat
