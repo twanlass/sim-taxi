@@ -663,13 +663,15 @@ final class StoryWire {
         for p in patrols { p.setCooldownRange(r.0, r.1) }
     }
 
-    /// The "!" over the bank rider while they wait (`updateBankMark`, L3655).
+    /// The "!" over the bank rider or Santa while they wait (`updateBankMark`, L3655), at the marker's
+    /// anchor: its group is slid to the frame edge while they are out of frame, and up toward the camera.
+    /// StoryBridge takes it down there (`#bank-mark.at-edge`).
     private func updateBankMark() {
         let fare = fares.waitingAll().first { $0.quest && $0.slot.marker.groupVisible }
         if let fare {
             if talk["bankMark"] == nil {
                 let m = fare.slot.marker
-                say("bankMark", "", "", at: { SIMD3(m.groupPosition.x, FareMarkerConsts.MARKER_BASE, m.groupPosition.z) }, tagOnly: true, quest: true)
+                say("bankMark", "", "", at: { let a = m.anchorPoint(); return SIMD3(a.x, FareMarkerConsts.MARKER_BASE, a.z) }, tagOnly: true, quest: true)
             }
         } else if talk["bankMark"] != nil { hush("bankMark") }
     }

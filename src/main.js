@@ -4369,14 +4369,18 @@ const questMarks = new URLSearchParams(window.location.search).get('questmark') 
 const bankMarkRoot = document.getElementById('bank-mark');
 const bankMark = questMarks && !shot && bankMarkRoot ? createSpeech(bankMarkRoot, { viewport }) : null;
 let bankMarkFare = null;
-/** The "!" over the bank rider while they wait, pointing where the pie's underside would be. */
+/**
+ * The "!" over the bank rider or Santa while they wait, pointing where the pie's underside would be: at the
+ * marker's anchor, not its group, which is slid to the frame edge and up toward the camera while they are out
+ * of frame (`edgePie`). Read off that at the road's height, the "!" stood in the fog over nobody (Tyler, 2026-12-26).
+ */
 function updateBankMark(dt) {
   if (!bankMark) return;
   const fare = fares.waitingAll().find((f) => f.quest && f.slot.marker.group.visible) ?? null;
   if (fare !== bankMarkFare) {
     bankMarkFare = fare;
     if (fare) {
-      const at = fare.slot.marker.group.position;
+      const at = fare.slot.marker.anchorPoint();
       bankMark.showTag(() => projectToScreen(at.x, MARKER_BASE, at.z), { quest: true });
     } else bankMark.hide();
   }

@@ -18,9 +18,16 @@ enum StoryBridge {
             let q = game.camera.project(p)
             return CGPoint(x: (q.x + 1) / 2 * size.width, y: (1 - q.y) / 2 * size.height)
         }
+        // `#bank-mark.at-edge { visibility: hidden }`: off screen, that rider's arrow on the edge is the mark.
+        func hiddenAtEdge(_ name: String, _ t: StoryTalk) -> Bool {
+            guard name == "bankMark", let p = t.at().map(screen) else { return false }
+            let safe = model.layout?.safe ?? Speech.Insets()
+            return Double(p.x) < safe.left || Double(p.x) > Double(size.width) - safe.right
+                || Double(p.y) < safe.top || Double(p.y) > Double(size.height) - safe.bottom
+        }
         // The bubbles.
         for (name, channel) in channels {
-            guard let t = story.talk[name] else {
+            guard let t = story.talk[name], !hiddenAtEdge(name, t) else {
                 if shown[name] != nil { shown[name] = nil; model.say(channel, nil) }
                 continue
             }

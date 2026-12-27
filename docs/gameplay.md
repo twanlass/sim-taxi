@@ -3946,7 +3946,7 @@ the robber always takes the seat unless something physical is in the way. Before
 arrived inside the cooldown, or with somebody else on the kerb running low, just got in. A heads
 rider is an ordinary fare at the bank, pie, strike and all. The pie is hidden on the kerb
 (`showAt`'s `quest` in game/faremarker.js) and the purple tag stands where it was (`#bank-mark`,
-`updateBankMark` in main.js); the kerb disc stays, and the pie appears at pickup to fly to the roof
+`updateBankMark` in main.js, pinned to the marker's anchor and down while the rider is off screen); the kerb disc stays, and the pie appears at pickup to fly to the roof
 with the trip's clock. Off screen the rider's own arrow points the way, so the "!" does not wait at
 the edge as well. They still have a clock on the kerb, but with nothing showing it, running it out
 is an offer turned down rather than a rider failed: no strike, they walk off like a missed VIP.
