@@ -225,7 +225,7 @@ export function createExtraLife({ scene, group, halo, setWhite, onRespawn = () =
       C[i * 4] = gold ? r : mix(mix(pale.r, r, PAINT), rim.r, edge);
       C[i * 4 + 1] = gold ? g : mix(mix(pale.g, g, PAINT), rim.g, edge);
       C[i * 4 + 2] = gold ? b : mix(mix(pale.b, b, PAINT), rim.b, edge);
-      C[i * 4 + 3] = Math.min(1, gold || THIN + RIM * edge) * a * at.alpha;
+      C[i * 4 + 3] = Math.min(1, (gold || THIN + RIM * edge) * a) * at.alpha;
     };
     // Cloth more than car: it ripples, and more the lower down it is.
     const ripple = (y, phase) => Math.sin(t * 6 + y * 2.4 + phase);
