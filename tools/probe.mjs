@@ -18098,6 +18098,52 @@ let chopperOrder; // likewise
       `${shutAgain.lo.toFixed(2)} → ${shutAgain.hi.toFixed(2)}`);
   }
 
+  // --- The Shop button's shot: the taxi turns in off the lane and drives in at the door (`ride`).
+  {
+    const taxi = traffic.taxi;
+    const ride = (cars, tapAt = Infinity) => {
+      const controller = createCityCamera(1.6, { zoom: PLAY_ZOOM });
+      const opening = createOpening({
+        site, setDoor: garage.setDoor, taxi, taxiGroup: traffic.taxiGroup, cars, controller,
+        aspect: () => 1.6, playZoom: PLAY_ZOOM, restFraming: () => ({ x: 0, z: 0 }),
+      });
+      opening.settle();
+      taxi.v = 0;
+      const out = { shops: 0, ins: 0, spare: opening.cutIn() };
+      opening.enter(0, { onShop: () => { out.shops += 1; } });
+      opening.ride(() => { out.ins += 1; out.x = taxi.x; });
+      out.from = { x: taxi.x, z: taxi.z };
+      out.zoom = controller.state.zoom;
+      for (out.frames = 0; !out.ins && out.frames < 300; out.frames++) {
+        if (out.frames === tapAt) opening.cutIn();
+        opening.update(1 / 60);
+      }
+      // The fade: the car rolls on, and only then is it inside.
+      for (let i = 0; i < 15; i++) opening.update(1 / 60);
+      out.early = out.shops;
+      out.inside = opening.goInside() && opening.phase() === 'shop';
+      out.again = opening.cutIn();
+      return out;
+    };
+    const mouth = entryPath(site).mouth;
+    const open = ride([]);
+    check('the Shop button puts the taxi on the lane at the mouth, from a standstill',
+      Math.hypot(open.from.x - mouth.x, open.from.z - mouth.z) < 1e-9 && open.zoom < PLAY_ZOOM);
+    check('...and it is through the door in under 1.8 s, then in the shop once',
+      open.ins === 1 && open.x < site.curtainX && open.frames / 60 < 1.8 && !open.early && open.inside && open.shops === 1,
+      `${(open.frames / 60).toFixed(2)} s`);
+    const tapped = ride([], 10);
+    check('...a tap goes straight in, and is nobody\'s once inside or with no shot playing',
+      tapped.ins === 1 && tapped.frames <= 11 && tapped.inside && !tapped.again && !tapped.spare);
+    const queued = ride([{ x: mouth.x, z: mouth.z - 3, crashed: false, staged: false }]);
+    check('...and with a car on the turn in it starts off the road instead', queued.from.x < site.kerbX && queued.inside);
+    createOpening({
+      site, setDoor: garage.setDoor, taxi, taxiGroup: traffic.taxiGroup, cars: [],
+      controller: createCityCamera(1.6, { zoom: PLAY_ZOOM }),
+      aspect: () => 1.6, playZoom: PLAY_ZOOM, restFraming: () => ({ x: 0, z: 0 }),
+    }).settle();
+  }
+
   // --- The player's skip: a tap during the sequence, from behind the cut to black in game/wipe.js.
   //
   // Same handover as `settle` — that is what the two sharing a path is for — plus the one thing

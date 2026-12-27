@@ -152,7 +152,7 @@ final class Game {
     var viewSize = SIMD2<Double>(874, 402) { didSet { camera.apply(aspect) } }
     var aspect: Double { viewSize.x / viewSize.y }
     /// main.js `quarterScale`: the 3/4 views' zoom, eased in while the taxi is driven freely.
-    private var quarterScale = 1.0
+    var quarterScale = 1.0
     #if os(tvOS)
     private var tvFitEased: Double?
     #endif
@@ -913,6 +913,8 @@ final class Game {
     /// rider or a package (`JOB_KINDS`, L4934): the board is live through a visit.
     func skipOpening(at ndc: SIMD2<Double>? = nil) -> Bool {
         guard let opening, opening.holdsCamera() else { return false }
+        // The Shop button's drive in is on its way to the shop, so a tap there goes inside instead.
+        if opening.cutIn() { return true }
         if opening.visiting(), let ndc, isJobTap(ndc) { return false }
         guard opening.running() || opening.visiting() else { return false }
         opening.skip()

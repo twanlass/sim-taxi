@@ -6150,9 +6150,12 @@ function updateShiftStart() {
   shiftStart.show({ shift: wave, quota: timedQuotaFor(wave), seconds: shiftClockFor(wave) });
 }
 
+// `?shopride=classic`: the Shop button cuts to black and into the room, without the drive in.
+const shopRideClassic = new URLSearchParams(window.location.search).get('shopride') === 'classic';
+
 /**
- * The Shop button: straight into the garage from wherever the taxi is, behind a cut to black, then
- * out of its door as after any visit. The bank's rider comes along if they are aboard: off duty there is
+ * The Shop button: a jump cut from wherever the taxi is to it driving in at the garage door
+ * (`opening.ride`), through black into the room, then out of its door as after any visit. The bank's rider comes along if they are aboard: off duty there is
  * no clock for the visit to hold on them, which is what `canRepair` refuses a drive in for.
  */
 function jumpToShop() {
@@ -6163,9 +6166,12 @@ function jumpToShop() {
     depotRun.abandon();
     depotRun.arm(true);
     depotRun.arrive(0, 'near');
-    opening.goInside();
+    // The joystick's wider frame eases off (the frame loop); under a jump cut it is gone at once.
+    quarterScale = 1;
+    if (shopRideClassic) opening.goInside();
+    else opening.ride(() => { if (!wipe?.cut(opening.goInside)) opening.goInside(); });
   };
-  if (!wipe) go(); else wipe.cut(go);
+  if (!wipe || !shopRideClassic) go(); else wipe.cut(go);
 }
 
 /** Whether a tap on the depot would be taken right now — `sendForRepairs`'s refusals, and the picker's. */
@@ -6237,6 +6243,8 @@ createPicker(
     // held), and a tap on a rider has to keep meaning the rider: it plans the job the car comes
     // back out to. Anything else — the sky, the depot, the taxi — is the player asking to be let
     // out of the wait. Only once the vignette owns the camera, as the opening's skip is.
+    // The Shop button's drive in is on its way to the shop, so a tap there goes inside instead.
+    if (opening?.cutIn()) return;
     if (opening?.visiting() && opening.holdsCamera() && !JOB_KINDS.has(kind)) {
       if (wipe) wipe.cut(() => opening.skip()); else opening.skip();
       return;
