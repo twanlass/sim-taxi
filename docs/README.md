@@ -21,6 +21,7 @@ behind it that aren't obvious from the code.
 | [gameplay.md](gameplay.md#the-garage-shop) | The garage shop at `/garage/` — the room and the invoice, on its own with a Lighting panel | `src/garage/`, `garage/`, `game/upgrades.js`, `geometry/taxiparts.js` |
 | [lab.md](lab.md) | The passing lab at `/lab/` — one straight road with no lights, for watching Loco Mode overtake | `src/lab/`, `lab/` |
 | [talk.md](talk.md) | The talk at `/talk/` — slides that turn into the live game, and the game's `presenter` hook | `src/talk/`, `talk/` |
+| [breakdown.md](breakdown.md) | Breakdown videos: filming one piece of the tech for a post, from shot script to captioned MP4 | `tools/breakdown/` |
 | [workshop.md](workshop.md) | The model workshop at `/workshop/` — one model on a bench, hot-reloading, with a chat panel that has Claude Code edit its source | `src/workshop/`, `workshop/`, `tools/workshop-agent.mjs` |
 | [ios.md](ios.md) | The App Store build: the WKWebView shell, why a custom URL scheme rather than `file://`, the native flag | `ios/`, `src/util/platform.js` |
 | [native.md](native.md) | The Swift + Metal port in progress: why, the survey, the playbook, the slices, the ledger of which web commit each Swift file matches | `native/RocketRides/`, `tools/bake.mjs`, `tools/stations.mjs` |
