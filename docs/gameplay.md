@@ -1676,7 +1676,7 @@ puts back the dark blurred well and the NES B and A discs.
 - **Big Air off the arches.** On the gas over an arched bridge, within 20° of straight along it
   (`ARCH_ALIGN`), the taxi leaves the deck `HOP_LEN / 2` short of the crest on the rails' hop, and
   with a drift kick in hand (or one that ran out on its own within the last 12 units,
-  `DRIFT_LAUNCH_GRACE`) the hop is Big Air, as long and as high as its speed makes it ([river.md](river.md#the-bridge-jumps-on-physics)): the slow-mo, the slam,
+  `DRIFT_LAUNCH_GRACE`) the hop is Big Air, as long and as high as its speed makes it ([river.md](river.md#the-drift-launch)): the slow-mo, the slam,
   Crushin' It and the combo, all the traffic model's own (`launchHop`; it poses the arc off
   `taxi.travelled` and fires the landing). The free model squares the heading onto the bridge as it
   leaves and flies the car straight on, deaf to the stick and the brake and over the far bank's
@@ -1814,8 +1814,8 @@ puts back the dark blurred well and the NES B and A discs.
   the trees' shader, because the sign is its own mesh). `?signsway=classic` makes it a post again.
   The L train's columns are steered round instead (Tyler, 2026-12-22: "invisibly push the car around
   them so you never hit / run through them"): from 6 units out (`NUDGE_LOOK`) the car slides sideways
-  off its line at a steady rate until its flank (the drawn half-width, 1.0) clears the shaft by 0.05
-  as it goes by, and then carries on parallel, 1.4 over at most. Position only — speed, heading, a drift and its chain
+  off its line at a steady rate until its flank (the drawn half-width, 1.3) clears the shaft by 0.05
+  as it goes by, and then carries on parallel, 1.7 over at most. Position only — speed, heading, a drift and its chain
   are untouched, and there is no thump or spark — with the drawn nose leaning up to 20° into the
   sidestep (`nudgeRoundPosts` in game/freedrive.js). Aimed dead at one it goes the roomier side,
   the right on a tie. `?ltrainposts=classic` drives through them.
@@ -3360,10 +3360,21 @@ Timed shifts only: Story, `?timedshift=classic` and `?arcade=classic` never see 
 
 **Each wears a glyph in the pie's place** (geometry/riderglyph.js, Tyler: "We'll need to give them
 meaningful icons so players know what to do"), built like the VIP's question mark: extruded, black
-outlined, billboarded with a slow rock, the plumbob's size. It and the disc under the rider wear a
+outlined, facing the camera, the plumbob's size. It floats gently and turns slowly on a bowed upright
+(`TURN_*`, `FLOAT_HEIGHT`; Tyler, 2026-12-26), never past 34°, where the head count stops reading. It and the disc under the rider wear a
 fixed hue (`special*` in palette.js), and the glyph rides to the roof at pickup as the pie does.
 
-- **Group fare** (blue heads, one per rider): 2 or 3 friends on one kerb (Tyler: "we'll have 2-3
+**An ordinary rider wears one head** in a timed shift (`PLAIN_MARK`), at the same size as the others.
+Nobody has a clock there (`waves.clocksHeld`), so the pie stood full for the whole run and said nothing
+(Tyler, 2026-12-26). The heads count along one ramp, green to blue ("lets try putting one, two, and
+three heads side by side in shades from green to the blue"): one is the fresh clock's green, which the
+route band and the drop-off ring already wear, two is sea green (`specialGroup2`), three is blue
+(`specialGroup3`). Two stops short of a true teal, because a teal disc glows to the cyan a rider turns
+once [a robo-taxi has claimed them](#robo-taxis). One head does turn that cyan when claimed; the special
+riders never do. The pie stays wherever there is a clock to tell: Story, `?timedshift=classic` and
+`?arcade=classic`. `?riderpin=classic` keeps it in the shifts too.
+
+- **Group fare** (two sea green heads or three blue ones, one per rider): 2 or 3 friends on one kerb (Tyler: "we'll have 2-3
   people on the curb waiting"), going to the same place. They board and get out together, the drop-off
   counts once per rider toward the quota (`waves.delivered({ count })`), and each pays the trip's price (`partyPay`).
 - **Thrill seeker** (pink lightning bolt): gets in shouting a move ("Drift for me!", "Show me a Big

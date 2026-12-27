@@ -1870,6 +1870,14 @@ reboot). Measured in the simulator, Release: first launch after install word up 
 pipelines compiled 23.4 s (the simulator's cold compile), game ready 24.7 s; second launch word up
 1.46 s, pipelines 1.64 s, game ready 3.0 s, title 7.9 s.
 
+**The compile runs several pipelines at a time** (`Renderer.compile`), one lane per active core. One after
+another it was 9.8 s of a 10.9 s first launch on a 16 Pro, and 0.04 s on the second, when iOS has them cached.
+Not yet timed side by side on a phone: `[launch] N pipelines, L at a time, in S s` is the line to read, and
+`-compilers <n>` sets the lanes (1 is the old way), each on a fresh install. The 2017 Apple TV (`lite`) and a
+harvest stay at one: that compiler runs out of memory on a single pipeline, and the archive's counts are not
+locked. The keys are deduplicated first, so no two lanes build the same one, and an error in any lane still
+fails the load.
+
 ## The credit egg (`native-creditegg`)
 
 The pixel Claude after his name on the Credits page is a button, as on the web (game/creditegg.js):
@@ -1961,10 +1969,11 @@ its own way back. The app now does the same, from the same code.
   over. The app had been drawing both. Pointers are aimed at y = 0.1 and carry the mark's ground
   point for the tap.
 - **The edge pie** (farepointers.js, #982). A waiting rider out of frame keeps their own crystal,
-  slid into the 72pt band by `FareMarker.setShift` (screen offset turned into world through
+  slid to the frame edge (30pt in, 64 at the top: `FarePointers.band`) by `FareMarker.setShift` (screen offset turned into world through
   `Camera.basis()`, lifted 60 units toward the eye, scaled to 32pt across). `FarePointers.edgePie`
   does the arithmetic, `GameBridge` applies it each frame and zeroes any crystal it did not slide,
-  and the small arrow at the pie's rim is `FarePointer.edge`, faded as the disc enters the frame.
+  and `FarePointer.edge` is the pad a tap lands on. No arrow is drawn beside it (`bare`) but for the
+  bank's rider, who has no icon; `-edgearrow classic` brings the arrows and the 72pt band back.
   Pies are clamped first and spread along the band (`FarePointers.spreadAlongBand`, 48pt) before
   any is placed, so two riders in the same direction do not stack.
 - **Talkers' tags** (main.js `onEdgeTap`, `lookAtTalker`). The depot line's tag at the edge rides
@@ -2619,7 +2628,8 @@ above (`pilotturns`, `exitcar`, `bridges`, `skate`, `bends`, `bendseast`), and
 - **No turn detent** (`turnDetent` 0).
 - **The river's walls at the railings** (`bridgeWall` 1, `RAIL_WALL`): `FreeCollider` builds the
   channel and the decks from `River.waterEdges`/`bridgeSpan`, so `Data/game.json` gains no field for
-  it; it gains the drawbridge's four counterweight houses as boxes (re-baked).
+  it. The drawbridge's pillars, and the walls that ease out to them, are capsules marked `wall` in
+  `Data/game.json` (`drawbridgeWalls`).
 - **The skate park ridden** (`skateRide` 1, `groundAt`): each wheel stands on `skateHeight`
   (`Game/PeopleState.swift`, city/skatepark.js), followed at `SKATE_RATE`; the park's three boxes are
   gone from `Data/game.json`, and its riders all get out of the taxi's way (`Skaters(ramps:)`).
@@ -3080,6 +3090,13 @@ measurement in this file that names city 71624 was taken on the old one.
   table is two meshes in the kit, with its stools and without (`streetprop-cafe-spent`), because the
   app shows and hides nodes where the web swaps a geometry.
 - **Not needed.** The street tap (`streetAt`) is not ported at all: Joystick mode has no route taps.
+- **The V's flower beds** came out on 2026-12-26 without a kit re-bake: their triangles in the kit's three
+  `props` variants were made degenerate in place, so sizes, offsets and draw keys are as baked, and their
+  three hits left `ambient.json`.
+- **`city.bin` was re-baked the same day** for that and for the tufts on the junctions' lawns; `props` and
+  `grass` were the only draws that changed. Its `props` draw keeps its **old key**, because the committed
+  kit's `hides` name that mesh by it: with the new one a holiday or snow city would draw both. Bake the
+  kit after the city, as ever, and the keys agree again.
 
 ## The rink's free skaters (port of #973)
 
@@ -3149,9 +3166,9 @@ as on Loco (`kickInHand`, `onPedal`), both as the web.
 `Waves(timed: true)` is the app's Arcade: `Waves.swift`, the buzzer in `FareSystem.update`, the clock and the
 "2 more!" warning in `ShiftBar.label` (which the HUD draws from), the patrols by shift. `-wave N` opens on shift
 N, unranked. The title has one Play (`Days.modeAtBoot`); launching with `-story classic` brings Story back.
-`errand` holds the break's countdown while the garage has the taxi. What a break offers beside the garage is
-[the off-duty events](#the-off-duty-events-port-of-997). A rider aboard at 0:00 is lost, quota in or not. `tools/faretrace.mjs` runs six timed
-scenarios and they match. Its driver had been stuck at the first junction since #964 (a lane shorter than its step
+`errand` holds the break's countdown while the garage has the taxi. What a break offers beside
+the garage is [the off-duty events](#the-off-duty-events-port-of-997). A rider aboard at 0:00 is lost, quota in or not. `tools/faretrace.mjs` runs six timed
+scenarios and they match, with the web's special riders off (no port of those here yet). Its driver had been stuck at the first junction since #964 (a lane shorter than its step
 handed the car back one), so the older scenarios say something again too: they showed the app keeping
 fractions of a second on Story's rider clocks, now whole seconds as the web's. What still differs is the
 boarding figure by 0.006, which is the new taxi body's door.
@@ -3236,12 +3253,12 @@ leaves it there, and it traces the old code.
 
 ## The bridge jumps, on physics (port of #1033)
 
-Both bridges in Joystick mode fly on the taxi's own speed and the ramp's own angle, and the flip is
-gone in every mode ([river.md](river.md#the-bridge-jumps-on-physics)). `planJump`, `climbStep` and `clearsGap` are in
+The drawbridge in Joystick mode flies on the taxi's own speed and the leaf's own angle, and the flip is gone in
+every mode ([river.md](river.md#the-bridge-jumps-on-physics)). `planJump`, `climbStep` and `clearsGap` are in
 `Sim/Air.swift`, the pose and the landing in `Sim/TrafficUpdate.swift`, the climb, the runway and the arms that stop a
 taxi too slow for the gap in `Game/FreeDrive.swift`, and the lighter slow-mo in `Game/CrashWire.swift`. The web keeps
 one plan field with a `phys` flag; here the physics flight is a `JumpPlan` of its own, `Car.jumpPlan`.
-`setBridgeAir("classic")` is the old flights.
+`setBridgeAir("classic")` is the old flight. The arches flew on it for a day and are back on `planBigAir`, as on the web.
 
 **Proof**: the `bridgejumps` script of `tools/freetrace.mjs`: sixteen jumps over the drawbridge (leaves rising, falling,
 low, flat, and two too slow, stopped by the arms) and both arches, both ways, 4,800 frames, worst 8.5e-13. The rails'
@@ -3249,7 +3266,7 @@ jumps are in `simtrace`'s `stunts`, worst 6.8e-13. `CrashWire`'s slow-mo is comp
 
 `stunts` had named the drawbridge's street in the app's old city and crashed on both sides; it names seed 296's now.
 **The barrel roll and its wind.** Big Air off an arch rolls (`rollPlan` and `airRollAt` in `Sim/Air.swift`, on
-`JumpPlan` as on `AirPlan`). `Game/AirTrails.swift` is game/airtrails.js, the two streaks off the back corners: a mesh
+`AirPlan`). `Game/AirTrails.swift` is game/airtrails.js, the two streaks off the back corners: a mesh
 the game rewrites, on a copy of the plane's streamers' node for the material, so no bake is owed. `-airtrails classic`
 flies without. Traced: `ambienttrace airtrails`, 480 samples, the same to the last bit; the roll is in the pose `freetrace` compares.
 
@@ -3409,9 +3426,6 @@ against the web's modules: the magnet, the seat, the hood with the motor's hole 
 **One call when a part changes: `game.parts?.wear()`,** after changing `game.parts!.owned` (a `TaxiParts`). It
 calls `setTaxiFit` for the four looks above and hands the rest to the rig, the collisions and the drive.
 
-**The $1 store** is a hidden row in Settings, as on the web (five taps on the heading): parts, rolls and repairs
-for $1, live, and such a run goes on no table.
-
 - **The two coils and the goose's neck are bent on the CPU.** The kit holds them straight, and each frame's shape
   goes to the renderer as a `TaxiPatch` with positions and normals.
 - **The mirror ball is a color rewrite, not a shader.** A tile is flat and the camera never turns, so a tile is
@@ -3444,7 +3458,8 @@ a thrill seeker or a celebrity.
   (`runSeed + 59`), what each pays, and a group's friends (`FareParty`). `Fares.swift` and
   `FareSystem.swift` carry the fare's side: seats counted toward the quota, the veiled drop-off, the
   move asked for, the tips.
-- **`Game/RiderGlyph.swift`** builds the four icons over the head in code. **Nothing new needs baking**:
+- **`Game/RiderGlyph.swift`** builds the five icons over the head in code (one head is an ordinary rider's
+  in a timed shift, `PLAIN_MARK`; `-riderpin classic` keeps the pie). **Nothing new needs baking**:
   the glyph is a copy of the kit's question mark with its vertices swapped (`FaresPose`), and a group's
   friends are copies of the slot's own figure.
 - **`Game/Paparazzi.swift`** is the celebrity's two black cars. They have no mesh of their own here: they

@@ -193,9 +193,8 @@ const ICE_EASE = 0.3;                       // radians from the stick's heading 
 const ICE_NOSE = 11;                        // how fast the tail swings out, per second
 const ICE_SCRUB = 1;                        // u/s²
 const ICE_GRAZE = 0.8;                      // share of the speed that ran along the wall: within 37° of it
-// The course this far from the stick is still cornering: off both pedals, that is what keeps a slide
-// going, and it is what charges the chrome wheels. The slide down the straight after it does not, or the
-// third step would be free on every street.
+// The course this far from the stick is still cornering, which is what charges the chrome wheels. The
+// slide down the straight after it does not, or the third step would be free on every street.
 const ICE_CORNERING = 0.1;
 // ...and this far before the tail swings across to the other side: a thumb's wobble is not a new corner.
 const ICE_SWAP = 0.2;
@@ -293,7 +292,7 @@ const LEAF_RATE = (1.5 * 70 * Math.PI) / 180 / 6.8;
 // or off the gas, or slow, the arms are still the wall, and the taxi bounces off them.
 const SMASH_FLAT = (2 * Math.PI) / 180;
 // How high the taxi can be over the road and still go through an arm rather than over it: the arm's
-// top (game/drawbridge.js, BARRIER_POST_H * 0.72 + BARRIER_R) and a little.
+// top (game/drawbridge.js, ARM_Y + BARRIER_R) and a little.
 const ARM_TOP = 1.3;
 /** The detent's angles, for the steering overlay (game/drivedebug.js) to draw its windows. */
 export const DETENT_ANGLES = { from: DETENT_FROM, catch: DETENT, break: DETENT_BREAK, move: DETENT_MOVE };
@@ -771,10 +770,13 @@ export const NUDGE_LOOK = 6;
 /** Air between the taxi's flank and a column's shaft when it goes by, in units. */
 export const NUDGE_MARGIN = 0.05;
 /**
- * Half the taxi's drawn width: the sim's `CAR_W` 1.7 under `TAXI_SCALE` 1.18 is 2.0 across. Passed as
- * the body's radius for the columns only — sideways, which is the only way the sidestep moves it.
+ * Half the taxi's drawn width, tyre to tyre. Passed as the body's radius for the columns only —
+ * sideways, which is the only way the sidestep moves it. It was 1.0, half the old body's 2.0
+ * (`CAR_W` 1.7 under `TAXI_SCALE` 1.18), and the street taxi (geometry/taxi.js) is wider than that:
+ * its shell reaches 1.26 and its tyres 1.32, so it went by with 0.2 of its flank inside the column.
+ * tools/steer.mjs holds this to the drawn mesh.
  */
-export const NUDGE_BODY = 1.0;
+export const NUDGE_BODY = 1.3;
 /** How fast the drawn nose follows the sidestep's direction, 1/s, and the most it leans, radians. */
 const NUDGE_LEAN_RATE = 10;
 const NUDGE_LEAN = 0.35;
@@ -986,7 +988,7 @@ export function buildingBoxes(field, { minH = 1.2, gap = MERGE_GAP } = {}) {
  * @param smooth  () => the seams' rounding, in units
  * @param extra   () => one more `{ cx, cz, hx, hz }` box that is solid this frame, or null
  * @param posts   round things it stops on, hard-edged, `[{ x, z, r }]`
- * @param capsules things standing on the road, `[{ ax, az, bx, bz, r }]` — see `distance`
+ * @param capsules things standing on the road, `[{ ax, az, bx, bz, r, wall }]` — see `distance`
  * @param breakables walls that come down, `{ chunks: [{ cx, cz, hx, hz, alive }], bounds }` — the
  *                 graveyard's (city/graveyard.js `WALL_SMASH`). A length stands in the field while
  *                 `alive`; `breakableAt` says which one a point is up against.
@@ -1018,6 +1020,16 @@ export function createCollider(net = cityNetwork(), boxes = [], smooth = () => W
     for (const s of water.strips) d = smax(d, s.half - Math.abs(x - s.cx), RAIL_ROUND);
     return d;
   };
+  // The drawbridge's pillars and the ramps up to them (`drawbridgeWalls`), some sixty capsules, measured
+  // only from within `WALL_NEAR` of the lot: no road reaches further than that from its own kerb, so past
+  // it they could not be the nearest thing.
+  const WALL_NEAR = 8;
+  const walls = capsules.filter((c) => c.wall);
+  const standing = capsules.filter((c) => !c.wall);
+  const wallX = walls.flatMap((c) => [c.ax, c.bx]);
+  const wallZ = walls.flatMap((c) => [c.az, c.bz]);
+  const wallBox = { x0: Math.min(...wallX) - WALL_NEAR, x1: Math.max(...wallX) + WALL_NEAR,
+    z0: Math.min(...wallZ) - WALL_NEAR, z1: Math.max(...wallZ) + WALL_NEAR };
   // One segment a street, and a chain of short ones down the Y intersection's arcs: at a chord every
   // `BEND_STEP` the corridor's edge is the drawn kerb to within 0.02.
   const segs = net.edges.flatMap((e) => pieces(e.curve).map(({ p, q }) => (
@@ -1085,7 +1097,14 @@ export function createCollider(net = cityNetwork(), boxes = [], smooth = () => W
     // `k`, so the car's ends are round and the crevice between it and the kerb or the façade is
     // rounded shut rather than left as a notch to wedge in (Tyler, 2026-12-02: "so if it's boxy, it
     // doesn't get stuck in like a little corner or crevice").
-    for (const c of capsules) free = smin(free, capsuleDistance(x, z, c), k);
+    for (const c of standing) free = smin(free, capsuleDistance(x, z, c), k);
+    // `walls` are drawn to the line they are meant to be, so they join each other hard and the railings as
+    // the railings do.
+    if (x > wallBox.x0 && x < wallBox.x1 && z > wallBox.z0 && z < wallBox.z1) {
+      let ramp = Infinity;
+      for (const c of walls) ramp = Math.min(ramp, capsuleDistance(x, z, c));
+      free = smin(free, ramp, RAIL_ROUND);
+    }
     // The breakable wall, hard-edged like the posts: a smooth min over a length 0.46 thick would
     // round it away, and the edges of a hole are meant to be sharp — the car fits through it or it
     // does not.
@@ -1129,7 +1148,11 @@ export function createCollider(net = cityNetwork(), boxes = [], smooth = () => W
     let post = Infinity;
     for (const p of posts) post = Math.min(post, Math.hypot(x - p.x, z - p.z) - p.r);
     let cap = Infinity;
-    for (const c of capsules) cap = Math.min(cap, capsuleDistance(x, z, c));
+    for (const c of capsules) {
+      const d = capsuleDistance(x, z, c);
+      if (c.wall) built = Math.min(built, d);   // the drawbridge's pillars: stone
+      else cap = Math.min(cap, d);
+    }
     const wall = nearestBreakable(x, z)?.d ?? Infinity;
     if (wall <= post && wall <= built && wall <= cap && wall <= river && wall <= rim) return 'wall';
     if (cap <= post && cap <= built && cap <= river && cap <= rim) return 'car';
@@ -2209,8 +2232,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
           taxi.rampV = archV;
           v = archV * Math.cos(th);
         }
-      } else if (taxi.airPlan?.phys) archV = v = taxi.airPlan.vx;
-      else v = Math.max(taxi.v, archV);
+      } else v = Math.max(taxi.v, archV);
       drifting = false;
       charge = 0;
       giveBack = 0;
@@ -2225,9 +2247,11 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       const pz = z;
       x += Math.cos(yaw) * v * dt;
       z -= Math.sin(yaw) * v * dt;
-      // Over the far arm it is over it for good; through it, low off a shallow leaf, it goes.
+      // Over the far arm it is over it for good; through it, low off a shallow leaf, it goes. Past it by the
+      // body, as the drive below has it: a low hop comes down about the far arm, which stands at the bank now, and
+      // the wall back while the car was still in it threw the car 0.6 forward.
       const gates = smashing && taxi.stuntFree && drawbridge()?.arms;
-      if (gates && (smashing.dir > 0 ? z > gates.z1 : z < gates.z0)) {
+      if (gates && (smashing.dir > 0 ? z > gates.z1 + tune.bodyR : z < gates.z0 - tune.bodyR)) {
         if (airborneHeight(taxi) < ARM_TOP) drawbridge().stunt?.knock(smashing.far, { dir: smashing.dir, v, x });
         smashing = null;
       }
@@ -2752,14 +2776,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
         archV = v;
         // Flown on the physics at the speed it leaves with (`planBigAir`), not `taxi.v`, which this
         // frame has not written yet.
-        const dir = along > 0 ? 1 : -1;
-        const banks = kicked && bridgeAir() ? riverBanks() : null;
-        const runway = banks ? runwayFrom(x, z, dir, (dir > 0 ? banks.z1 : banks.z0) + dir * JUMP_BANK) : null;
-        // The launch reads the deck under the car, which the traffic model has where it last was.
-        taxi.x = x;
-        taxi.z = z;
-        launchHop(taxi, kicked, { v, dz: dir, spin: spinWay, runway });
-        if (taxi.airPlan?.phys) archV = v = taxi.airPlan.vx;
+        launchHop(taxi, kicked, { v, dz: along > 0 ? 1 : -1, spin: spinWay });
       }
     }
 

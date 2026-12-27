@@ -10,8 +10,8 @@
  * lost over half its speed, wall-touch frames, and the share of its starting speed it kept.
  */
 import { readdirSync, statSync } from 'node:fs';
-import { drawbridgeHouses } from '../src/game/drawbridge.js';
 import { createFreeDrive, FREE_TUNING, headingToStick } from '../src/game/freedrive.js';
+import { drawbridgeWalls } from '../src/game/drawbridge.js';
 import { boostCruise } from '../src/sim/traffic.js';
 import { bridgeLines, bridgeSpan } from '../src/city/river.js';
 import { loadLog, buildWorld } from './drivereplay.mjs';
@@ -44,9 +44,7 @@ export function bridgeSweep({ header, world, tune = {}, verbose = false, only = 
   const T = { ...FREE_TUNING, ...header.tune, ...tune };
   const drive = createFreeDrive({
     taxi, net: world.net, toScreen, live: () => true, stick: () => push, gasHeld: () => true, locoHeld: () => loco,
-    // The drawbridge's houses, walled since the walk became drivable (main.js), on top of a log
-    // recorded before them.
-    locoSpeed: () => boostCruise(), boxes: T.bridgeWall ? [...c.boxes, ...drawbridgeHouses()] : c.boxes, posts: c.posts, capsules: c.capsules, nudgePosts: c.nudgePosts,
+    locoSpeed: () => boostCruise(), boxes: c.boxes, posts: c.posts, capsules: [...c.capsules.filter((k) => !k.wall), ...drawbridgeWalls()], nudgePosts: c.nudgePosts,
     breakables: world.breakables, tune: T,
   });
   const rows = [];

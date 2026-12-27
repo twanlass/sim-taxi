@@ -622,7 +622,7 @@ final class Car {
     var hopLen = 0.0
     var airPlan: AirPlan? = nil
     var megaPlan: MegaPlan? = nil
-    /// A free-driven bridge jump on `planJump` (the web's `megaPlan.phys` / `airPlan.phys`), where on the
+    /// A free-driven drawbridge jump on `planJump` (the web's `megaPlan.phys`), where on the
     /// odometer it left the lip, whether the leaf was driven free, the speed up it, and the road past it.
     var jumpPlan: JumpPlan? = nil
     var airFrom = 0.0

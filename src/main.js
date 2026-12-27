@@ -57,7 +57,7 @@ import { createParkShore } from './city/parkshore.js';
 import { createWestEdge } from './city/westedge.js';
 import { createHorizon } from './city/horizon.js';
 import { tickRiverWater, bindRiverDrawbridge, setWaterStyle } from './city/riverwater.js';
-import { createDrawbridge, drawbridgeHouses } from './game/drawbridge.js';
+import { createDrawbridge, drawbridgeWalls } from './game/drawbridge.js';
 import { createBoats } from './game/boats.js';
 import { createHarborShips } from './game/harborships.js';
 import { createBridge, jointParts, BRIDGE_NORMALS_CLASSIC } from './geometry/bridge.js';
@@ -3128,15 +3128,16 @@ const freeDrive = steerFree && stick ? createFreeDrive({
     ...buildingBoxes(freeSolid, { minH: FREE_SOLID_H }),
     ...(SKATE_WALL && !SKATE_RIDE && props.skatepark ? skateSolids(props.skatepark) : []),
     ...(graveyard?.solids?.boxes ?? []),
-    // The drawbridge's counterweight houses, half on the embankment walk the river's walls now
-    // leave drivable (`drawbridgeHouses`); classic walls already covered that half.
-    ...(BRIDGE_WALL ? drawbridgeHouses({ stunt: new URLSearchParams(window.location.search).get('bridgejump') !== 'classic' }) : []),
   ],
   posts: [...(TREE_WALL ? bigTrunks : []), ...(graveyard?.solids?.posts ?? [])],
   // The L's columns are steered round, not hit (`nudgeRoundPosts` in game/freedrive.js);
   // `?ltrainposts=classic` drives through them as before.
   nudgePosts: LTRAIN_POSTS ? lColumns.map((c) => ({ x: c.x, z: c.z, r: LTRAIN_DIMENSIONS.COLUMN_W / 2 })) : [],
-  capsules: copCapsule ? [copCapsule] : [],
+  // ...and the drawbridge's corner pillars, with the walls beside them ramped (`drawbridgeWalls`).
+  capsules: [
+    ...(copCapsule ? [copCapsule] : []),
+    ...drawbridgeWalls({ stunt: new URLSearchParams(window.location.search).get('bridgejump') !== 'classic' }),
+  ],
   breakables: graveyard?.wall ?? null,
   onSmash: (hit) => smashGraveWall(hit),
   gear: taxiGear,
@@ -4731,11 +4732,10 @@ const LAUNCH_SLOW_MO_MIN = 0.4;
 // Mega Air, off the drawbridge, hangs longer: its flight is ~25 units against twenty and it has a
 // double front flip to show, so the bottom of the curve goes lower rather than the curve going longer.
 const MEGA_SLOW_MO_MIN = 0.28;
-// The physics flights (sim/traffic.js `planJump`) last 0.8-1.6s of sim on their own, against the assisted
-// ones' 0.65, so they get a lighter hang (Big Air's roll still takes ~0.65s of wall clock), over the air
-// alone: the climb up the leaf is at full speed.
+// The drawbridge's physics flight (sim/traffic.js `planJump`) lasts 0.8-1.6s of sim on its own, against the
+// assisted ones' 0.65, so it gets a lighter hang, over the air alone: the climb up the leaf is at full speed.
 const JUMP_SLOW_MO_MIN = 0.7;
-const jumpFlown = (car) => Boolean(car.stuntFree && car.hopKind === 'bridge') || Boolean(car.airPlan?.phys);
+const jumpFlown = (car) => Boolean(car.stuntFree && car.hopKind === 'bridge');
 const launchTimeScale = (u, min = LAUNCH_SLOW_MO_MIN) => 1 - (1 - min) * Math.sin(Math.PI * u) ** 2;
 
 // The wreck's replay (game/replay.js): after the live beat, three quick cuts on the moment of
@@ -13057,6 +13057,8 @@ window.__taxi = {
       popEarning(n);
     },
   } : null,
+  /** What this break offers, for the tools — see game/breakevents.js. */
+  breakEvents,
   /** Arcade survival's waves and tuner (game/waves.js); `on()` says whether this run plays them. */
   waves: { state: waves.state, heat: () => waves.heat(Math.max(0, traffic.taxi.hp / TAXI_HP)), on: wavesOn },
   /** Where this city's graffiti went (city/graffiti.js): one site per piece, empty on `?graffiti=classic`. */

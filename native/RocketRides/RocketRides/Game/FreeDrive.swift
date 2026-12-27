@@ -1335,8 +1335,7 @@ final class FreeDrive {
                     taxi.rampV = archV
                     v = archV * jsCos(th)
                 }
-            } else if let plan = taxi.jumpPlan { archV = plan.vx; v = archV }
-            else { v = max(taxi.v, archV) }
+            } else { v = max(taxi.v, archV) }
             drifting = false
             charge = 0
             giveBack = 0
@@ -1352,9 +1351,10 @@ final class FreeDrive {
             x += jsCos(yaw) * v * dt
             z -= jsSin(yaw) * v * dt
             // Over the far arm it is over it for good; through it, low off a shallow leaf, it goes.
+            // Past it by the body, or the wall is back while the car is still in it and throws it forward.
             if let sm = smashing, taxi.stuntFree, let b = drawbridge() {
                 let gates = b.freeArms
-                if sm.dir > 0 ? z > gates.z1 : z < gates.z0 {
+                if sm.dir > 0 ? z > gates.z1 + tune.bodyR : z < gates.z0 - tune.bodyR {
                     if airborneHeight(taxi) < ARM_TOP { b.freeStunt?.knock(sm.far, ArmHit(dir: sm.dir, v: v, x: x)) }
                     smashing = nil
                 }
@@ -1765,14 +1765,7 @@ final class FreeDrive {
                     kickSpentAt = nil
                 }
                 archV = v
-                let dir: Double = along > 0 ? 1 : -1
-                let banks = kicked && bridgeAirOn ? riverBanks() : nil
-                let runway = banks.map { runwayFrom(x, z, dir, (dir > 0 ? $0.z1 : $0.z0) + dir * JUMP_BANK) }
-                // The launch reads the deck under the car, which the traffic model has where it last was.
-                taxi.x = x
-                taxi.z = z
-                launchHop(taxi, kicked, v: v, dz: dir, spin: spinWay, runway: runway)
-                if let plan = taxi.jumpPlan { archV = plan.vx; v = archV }
+                launchHop(taxi, kicked, v: v, dz: along > 0 ? 1 : -1, spin: spinWay)
             }
         }
 

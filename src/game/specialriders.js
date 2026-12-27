@@ -53,11 +53,23 @@ export const perShift = (shift) => (shift < SPECIAL_FROM_SHIFT ? 0
 /** The mark over each kind: which glyph and which fixed hue (palette.js `special*`). */
 export function markOf(fare) {
   if (!fare?.special) return null;
-  if (fare.special === 'group') return { glyph: `group${fare.party}`, colour: PALETTE.specialGroup };
+  if (fare.special === 'group') {
+    return { glyph: `group${fare.party}`, colour: fare.party > 2 ? PALETTE.specialGroup3 : PALETTE.specialGroup2 };
+  }
   if (fare.special === 'thrill') return { glyph: 'thrill', colour: PALETTE.specialThrill };
   if (fare.special === 'celeb') return { glyph: 'celeb', colour: PALETTE.specialCeleb };
   return null;
 }
+
+/**
+ * An ordinary rider's mark in a timed shift: one head, the first step of the count the groups carry
+ * on with. The pie is a clock, and nobody has one there (game/waves.js `clocksHeld`), so it stood
+ * full for the whole run (Tyler, 2026-12-26: "do rider urgency matter at all now that the game is
+ * shift based?"). Its hue is the fresh clock's green, which is what the route band and the drop-off
+ * ring already wear for a fare whose clock never drains. `plain` leaves it open to a robo-taxi's
+ * claim, which no special rider can be under. `?riderpin=classic` keeps the pie.
+ */
+export const PLAIN_MARK = Object.freeze({ glyph: 'group1', colour: PALETTE.urgency.at(-1), plain: true });
 
 // --- Group fare -------------------------------------------------------------------------------
 
@@ -105,6 +117,8 @@ const params = new URLSearchParams(typeof location !== 'undefined' ? location.se
 const PARAM = params.get('special') ?? globalThis.process?.env?.SPECIAL ?? null;
 /** `?special=off` or `?specialriders=classic`: no special riders. */
 export const SPECIALS_OFF = PARAM === 'off' || params.get('specialriders') === 'classic';
+/** `?riderpin=classic`: an ordinary rider in a timed shift wears the pie. */
+export const PLAIN_HEADS = (params.get('riderpin') ?? globalThis.process?.env?.RIDERPIN) !== 'classic';
 /** `?special=<kind>`: every eligible spawn from shift 1 on is that kind, one at a time. */
 export const FORCED = KINDS.includes(PARAM) ? PARAM : null;
 

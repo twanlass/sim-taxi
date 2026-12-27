@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import { createAirTrails } from '../src/game/airtrails.js';
 import { makeRng } from '../src/util/rng.js';
 import { createTraffic, boostCruise, SPEED, stageCar, releaseCar, placeCar, setFreeTraffic, airborneHeight, setBridgeStunt, setBridgeAir, planJump, clearsGap, JUMP_G } from '../src/sim/traffic.js';
-import { createDrawbridge } from '../src/game/drawbridge.js';
+import { createDrawbridge, drawbridgeWalls } from '../src/game/drawbridge.js';
 import { deckHeightAt, bridgeLines, riverCrossing, waterEdges, bridgeSpan, RAIL_W } from '../src/city/river.js';
 import { createLayout } from '../src/city/layout.js';
 import { findRoute, planOrigin, allIntersections } from '../src/game/route.js';
@@ -23,6 +23,7 @@ import {
 } from '../src/game/joystick.js';
 import { DIR, leftOf, lineX, lineZ, GRID_I, GRID_J, SIDEWALK_EXTRA, riverBanks, isArterialX, isArterialZ, LANE, BLOCK } from '../src/city/grid.js';
 import { TAXI_HALF_L, TAXI_HALF_W } from '../src/game/scatter.js';
+import { createTaxiMesh } from '../src/geometry/taxi.js';
 import { createFreeDrive, nudgeRoundPosts, NUDGE_MARGIN, NUDGE_BODY, createCollider, roadCorridors, screenToGround, headingToStick, magnet, stickMagnet, FREE_TUNING } from '../src/game/freedrive.js';
 import { turnHeading, turnReach, TAP_DEG, RAMP } from '../src/game/keysteer.js';
 import { throughTurn } from '../src/game/freedrive.js';
@@ -553,6 +554,17 @@ taxi.stickNudge = 0;
       const control = runPast(0, false);
       check('...and with no nudge (?ltrainposts=classic) it drives through it (the control)', control.closest < 0.5,
         `closest ${control.closest.toFixed(2)}`);
+      // The body it steers round with is the car that is drawn: a wider taxi than `NUDGE_BODY` goes by
+      // with its flank in the column (the street taxi did, at 1.0 against its 1.26 shell).
+      const mesh = createTaxiMesh().group;
+      mesh.updateMatrixWorld(true);
+      const shell = mesh.getObjectByName('taxi-shell');
+      // Its own geometry, not its children's: hidden damage parts hang off it.
+      shell.geometry.computeBoundingBox();
+      const box = shell.geometry.boundingBox.clone().applyMatrix4(shell.matrixWorld);
+      const drawn = Math.max(-box.min.z, box.max.z);
+      check('the sidestep clears the taxi as drawn, not a narrower one', drawn <= NUDGE_BODY + NUDGE_MARGIN && drawn > NUDGE_BODY - 0.3,
+        `shell reaches ${drawn.toFixed(2)}, NUDGE_BODY ${NUDGE_BODY}`);
       // Standing still inside the clearance, it is put out of it.
       const q = nudgeRoundPosts(0.3, 0, null, null, 0, NUDGE_BODY, [{ x: 0, z: 0, r: FOOT }]);
       check('a body standing on a column is put out of it', Math.abs(Math.hypot(0.3 + q.x, q.z) - (C + NUDGE_MARGIN)) < 1e-9);
@@ -1766,7 +1778,7 @@ taxi.stickNudge = 0;
       const off = fly({ kick: true, bigAir: 0 });
       check('off the arch: on the gas the taxi hops the crest, and with a kick it flies Big Air past the far bank',
         archI >= 0 && hop.land && !hop.land.big && hop.top > 0.5 && hop.top < 3
-        && air.land?.big && air.top > hop.top + 1 && air.land.z > banks.z1 && air.inside,
+        && air.land?.big && air.top > 9 && air.land.z > banks.z1 && air.inside,
         `hop ${hop.top.toFixed(1)} high, Big Air ${air.top.toFixed(1)} high landing at z ${air.land?.z.toFixed(1)} (far bank ${banks.z1.toFixed(1)})`);
       check('...barrel-rolling clear of the road on the way and down on its wheels, where the hop stays level',
         air.minUp < -0.95 && air.landUp > 0.9 && air.clear > 0.1 && hop.minUp > 0.7,
@@ -1919,10 +1931,12 @@ taxi.stickNudge = 0;
         // On the physics (`planJump`): the taxi's own speed and the leaf's own angle say how far and
         // how high, one at a time, and it keeps its wheels down (Tyler, 2026-12-26).
         const lift = (d) => d / 70;
-        const at = (d, v) => cross({ phase: 'lowering', lift: lift(d), from: 3.5, kick: 0.6, v });
+        const at = (d, v) => cross({ phase: 'lowering', lift: lift(d), from: 4.9, kick: 0.6, v });
         const speeds = [31, 34, 37.6].map((v) => at(25, v));
         const angles = [10, 18, 26].map((d) => at(d, 34));
-        const rises = (rows, f) => rows.every((r, k) => k === 0 || f(r) > f(rows[k - 1]) + 1);
+        // By 0.8, not 1: the 31 to 34 u/s step is worth 0.9 to 1.0 of height, depending on where in a frame
+        // the taxi reaches the lip.
+        const rises = (rows, f) => rows.every((r, k) => k === 0 || f(r) > f(rows[k - 1]) + 0.8);
         const says = (rows) => rows.map((r) => `${r.top.toFixed(1)} up, down ${(r.land?.z - db.span.z1).toFixed(1)} past the bank`).join('; ');
         check('a drawbridge jump goes further and higher the faster the taxi',
           rises(speeds, (r) => r.land.z) && rises(speeds, (r) => r.top), says(speeds));
@@ -1953,6 +1967,44 @@ taxi.stickNudge = 0;
         check('...and open, or under ?freebridge=classic, it is a road',
           open.z > db.arms.z1 && !open.mega && classic.z > db.arms.z1,
           `open reached z ${open.z.toFixed(1)}, classic ${classic.z.toFixed(1)}`);
+      }
+      // The corner pillars (Tyler, 2026-12-26: "adjust collision geo to smoothly ramp to the pillar corner"):
+      // flat out along the river walk or the bridge's footway, hugging the railing, straight at a pillar,
+      // the taxi is carried round it and keeps its speed.
+      if (db) {
+        const runs = [];
+        const { span } = db;
+        for (const v of [10, 17, 24]) {
+          for (const off of [1.2, 1.8, 2.6]) {
+            for (const [name, x, z, yaw, done] of [
+              ...[1, -1].flatMap((sz) => [1, -1].map((sx) => [`walk ${sx} ${sz}`, span.cx + sx * 17,
+                (sz > 0 ? span.z0 + 2.15 : span.z1 - 2.15) - sz * off, sx > 0 ? Math.PI : 0, (t) => (span.cx - t.x) * sx > 0])),
+              ...[1, -1].flatMap((sz) => [1, -1].map((sx) => [`foot ${sx} ${sz}`, span.cx + sx * (span.outer - 0.2 - off),
+                (span.z0 + span.z1) / 2 + sz, sz > 0 ? Math.PI / 2 : -Math.PI / 2,
+                (t) => (sz > 0 ? t.z < span.z0 - 1 : t.z > span.z1 + 1)])),
+            ]) {
+              const push = headingToStick(yaw, toScreen);
+              const fp = createFreeDrive({ taxi, toScreen, live: () => true, stick: () => push, net, capsules: drawbridgeWalls(),
+                locoSpeed: () => boostCruise(), locoHeld: () => v > 17, gasHeld: () => true });
+              fp.tune.pilot = 0;
+              fp.update(STEP);
+              fp.place(x, z, yaw);
+              Object.assign(taxi, { v, stalled: false, braking: false, stun: 0, freeWallHit: 0 });
+              let low = Infinity;
+              let made = false;
+              for (let t = 0; t < 4 && !made; t += STEP) {
+                fp.update(STEP);
+                low = Math.min(low, taxi.v);
+                made = done(taxi);
+              }
+              runs.push({ name, v, off, made, kept: low / v });
+            }
+          }
+        }
+        const worst = runs.reduce((a, b) => (b.kept < a.kept ? b : a));
+        check('hugging the railing at a drawbridge pillar, the taxi is steered round it and keeps its speed',
+          runs.every((r) => r.made && r.kept > 0.75),
+          `${runs.filter((r) => r.made).length}/${runs.length} past, worst ${worst.name} at ${worst.v} off ${worst.off}: ${(worst.kept * 100).toFixed(0)}% kept`);
       }
       // A free taxi stopped on the deck holds the cycle in `clearing`, as any car does: the leaf never
       // lifts out from under it.
