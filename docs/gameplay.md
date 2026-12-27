@@ -2183,10 +2183,10 @@ The well and the knob are drawn where the centre is and go home on release, and 
 lower left of the screen was built and driven the same day, and taken out (Tyler: "Bigger touch area
 doesn't feel great").
 
-**Where it rests** is as far from the left edge as from the bottom (`--stick-edge`; Tyler, the same day:
-"make center of the joy the same distance from the bottom and left"), at the height he circled on a
-screenshot of the phone: 40px up from the pedals' line (`--stick-up`), so 113 to the centre both ways on
-an 874 x 402 phone, from 120 in and 73 up. The well clears the Dynamic Island there. The pedals did not move.
+**Where it rests** is on the pedals' centre line, at the left inset (Tyler, 2026-12-27: "Make it the
+same height / vert centered with gas brake"): 120 in and 73 up to the centre on an 874 x 402 phone. For
+a day it sat 113 in and 113 up, a height he had circled on a screenshot; driven, it was "too high and
+too left".
 
 **The Stick row** on the Settings page (five taps on the heading, live from the pause screen) picks
 between three: Float, the default (Tyler, after driving all three on the phone: "I think float feels
