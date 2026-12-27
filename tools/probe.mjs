@@ -5761,8 +5761,8 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       // its mount, twenty-one, and the ejector seat, its plate and its spring, twenty-four. The roof's take it to
       // thirty without the mirror ball, whose tiles have no paint to light. And the two back doors that
       // swing open for a rider (`openDoor`, geometry/streettaxi.js): thirty-two.
-      // The roof's had one hat, and there are three: thirty-four.
-      moved.filter(Boolean).length === 34
+      // The roof's had one hat, and there are three: thirty-four. And the packed airbag: thirty-five.
+      moved.filter(Boolean).length === 35
       && new Set(movedTo).size === 1
       && back.every((h, n) => h === dark[n]),
       `${moved.filter(Boolean).length} parts moved to ${new Set(movedTo).size} value(s), all restored ${back.every((h, n) => h === dark[n])}`);
@@ -10089,6 +10089,99 @@ function rideToPickup() {
   check('the ram bar is double the HP: a head-on wrecks on the fifth, not the third',
     hits(head) === 3 && hits(armored(head, 1)) === 5, `${head} HP, ${armored(head, 1)} with the bar`);
   check('and a graveyard wall costs a quarter', wallArmored(8, 1) === 2 && wallArmored(8, 0) === 8);
+}
+
+// --- The airbag: the hit that would be the wreck is a beach ball instead, once ---------------------
+// A real last-HP hit through the real collisions, then the ball bounced down a street of real traffic.
+{
+  const { AIRBAG_HP } = await import('../src/sim/collisions.js');
+  const { createBallBounce, BALL_TIME, BALL_GRACE } = await import('../src/game/airbag.js');
+  const { airbagBallGeometry, airbagPackGeometry, BALL_R } = await import('../src/geometry/airbagball.js');
+  const stage = (airbag, hp = 5) => {
+    const aTraffic = createTraffic(makeRng(seed + 45), new THREE.Scene(), CARS_DEFAULT);
+    const taxi = aTraffic.taxi;
+    const hits = createCollisions(aTraffic.cars, taxi, { bumpStop: true, hitType: true });
+    const ball = createBallBounce({ cars: aTraffic.cars, taxi });
+    const seen = { saves: 0, wrecks: 0, cars: 0, bounces: 0, popAt: null, high: 0, gap: Infinity, hurt: 0 };
+    hits.onSave(() => { seen.saves++; ball.start(); });
+    hits.onImpact(() => { seen.wrecks++; });
+    hits.onBump(() => { if (seen.saves) seen.hurt++; });
+    ball.listen('car', () => { seen.cars++; });
+    ball.listen('bounce', () => { seen.bounces++; });
+    aTraffic.warmup(3);
+    const good = (c) => !c.isTaxi && !c.isTruck && c.state === 'drive' && c.v > 5 && c.s > 3 && c.s < 6;
+    for (let f = 0; f < 60 * 40 && !aTraffic.cars.some(good); f++) aTraffic.update(1 / 60);
+    const target = aTraffic.cars.find(good);
+    let clock = 0;
+    let savedAt = 0;
+    ball.listen('pop', () => {
+      seen.popAt = clock - savedAt;
+      seen.gap = Math.min(...aTraffic.cars.filter((c) => c !== taxi && !c.crashed).map((c) => Math.hypot(c.x - taxi.x, c.z - taxi.z)));
+    });
+    Object.assign(taxi, { staged: true, yaw: target.yaw, hp, airbag });
+    const fx = Math.cos(taxi.yaw);
+    const fz = -Math.sin(taxi.yaw);
+    taxi.x = target.x - fx * 4;
+    taxi.z = target.z - fz * 4;
+    // Up and down one street, or it is out of the city in three seconds.
+    let way = 1;
+    const from = { x: taxi.x, z: taxi.z };
+    for (let f = 0; f < 60 * 8 && !taxi.crashed && seen.popAt === null; f++) {
+      const had = seen.saves;
+      taxi.v = 19;
+      taxi.boost = true;
+      hits.update(1 / 60);
+      if (seen.saves > had) savedAt = clock;
+      ball.update(1 / 60);
+      seen.high = Math.max(seen.high, ball.state()?.y ?? 0);
+      if (Math.hypot(taxi.x - from.x, taxi.z - from.z) > 24) way = Math.sign((from.x - taxi.x) * fx + (from.z - taxi.z) * fz);
+      taxi.x += way * fx * 19 / 60;
+      taxi.z += way * fz * 19 / 60;
+      aTraffic.update(1 / 60);
+      clock += 1 / 60;
+    }
+    return { ...seen, taxi, hits, target, traffic: aTraffic, ball };
+  };
+  const plain = stage(false);
+  const saved = stage(true);
+  check('the airbag saves the taxi from the hit that wrecks it without one, and goes with it',
+    plain.wrecks === 1 && plain.saves === 0 && saved.wrecks === 0 && saved.saves === 1 && saved.taxi.hp === AIRBAG_HP && saved.taxi.airbag === false && !saved.taxi.crashed,
+    `without: ${plain.wrecks} wreck; with: ${saved.saves} save, ${saved.wrecks} wrecks, ${saved.taxi.hp} HP`);
+  check('as a ball it bounces, is never hurt, and pops clear of the traffic',
+    saved.high > 2 && saved.bounces + saved.cars > 3 && saved.hurt === 0 && saved.popAt >= BALL_TIME && saved.popAt < 6.1 && (saved.gap >= 3.6 || saved.popAt >= 6) && !saved.taxi.ball,
+    `${saved.high.toFixed(1)} up, ${saved.bounces} bounces, ${saved.cars} off cars, popped at ${saved.popAt?.toFixed(2)} s, ${saved.gap.toFixed(1)} from a car`);
+  {
+    // The same hit again: nothing for as long as the grace lasts, then the wreck it always was.
+    const { taxi, hits, target, ball } = saved;
+    const ram = () => { Object.assign(taxi, { x: target.x - Math.cos(target.yaw) * 2, z: target.z + Math.sin(target.yaw) * 2, yaw: target.yaw, v: 19, boost: true, hp: 5, stalled: false, stun: 0 }); hits.update(1 / 60); };
+    ram();
+    const spared = !taxi.crashed && taxi.hp === 5;
+    for (let f = 0; f < 60 * BALL_GRACE + 2; f++) ball.update(1 / 60);
+    let k = 0;
+    // Parted first, or it is still the one contact.
+    for (; k < 5 && !taxi.crashed; k++) { taxi.x = 500; for (let f = 0; f < 90; f++) hits.update(1 / 60); ram(); }
+    check('one save to an airbag: a moment\'s grace after the pop, and the next one is the wreck',
+      spared && taxi.crashed && saved.saves === 1, `spared ${spared}, wrecked ${taxi.crashed}`);
+  }
+  // Hand-wound: every triangle of the skin faces out, and nothing of it is outside its own radius.
+  const skin = airbagBallGeometry();
+  const at = skin.attributes.position;
+  const [a, b, c, n, out] = Array.from({ length: 5 }, () => new THREE.Vector3());
+  let inside = 0;
+  let far = 0;
+  const count = skin.index ? skin.index.count : at.count;
+  const corner = (v, i) => v.fromBufferAttribute(at, skin.index ? skin.index.getX(i) : i);
+  for (let i = 0; i < count; i += 3) {
+    corner(a, i); corner(b, i + 1); corner(c, i + 2);
+    out.copy(a).add(b).add(c);
+    n.subVectors(c, b).cross(a.clone().sub(b));
+    if (n.dot(out) <= 0) inside++;
+    far = Math.max(far, a.length(), b.length(), c.length());
+  }
+  const box = new THREE.Box3().setFromBufferAttribute(airbagPackGeometry().attributes.position);
+  check('the beach ball faces outward all over, and is big enough to hold the taxi',
+    count > 3000 && inside === 0 && Math.abs(far - BALL_R) < 0.01 && BALL_R * 2 > CAR_LEN * TAXI_SCALE_TOP && box.max.z - box.min.z < 1.9,
+    `${count / 3} triangles, ${inside} inside out, ${(BALL_R * 2).toFixed(1)} across, packed ${(box.max.z - box.min.z).toFixed(2)} wide`);
 }
 
 // --- The bump stop: a hit the taxi delivers parks it until the next press --------
@@ -14634,8 +14727,8 @@ function rideToPickup() {
   // Two more for the chrome bumpers (geometry/bumpers.js), masked without a rim for the reason the
   // damage pieces are: a 0.2 bar inside the shell's hull, too thin to carry one of its own. The
   // damage pieces include the chequer on the shut bonnet and boot, which go when their lid opens.
-  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 58,
-    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 22 garage parts)`);
+  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 59,
+    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 23 garage parts)`);
 
   // Every vehicle drawn as ordinary meshes — a `skin` in sim/traffic.js — wears its own outline
   // (`outlineVehicle`): the instanced pool in game/carghosts.js reads instances, and these have

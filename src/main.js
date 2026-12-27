@@ -76,6 +76,7 @@ import { createBillboard, BILLBOARD_CLASSIC } from './city/billboard.js';
 import { createCrane, CRANE_CLASSIC } from './city/crane.js';
 import { createGraveyard, LANDMARK as GRAVEYARD_LANDMARK, wallFaces as graveWallFaces, WALL_DIMS as GRAVE_WALL } from './city/graveyard.js';
 import { createWallBreak } from './game/wallbreak.js';
+import { createAirbag } from './game/airbag.js';
 import { plantedCrowns } from './city/props.js';
 import {
   createTraffic, placeCar, TRUCK_CHANCE, CLASSIC_CHANCE, TRUCK_LEN, TRUCK_W, laysPassRubber, copLaysRubber, SPEED,
@@ -85,7 +86,7 @@ import {
   configureSignals, setGrip, setRunningLights, setRunningLightsAt, runningLightsAt, isLaneClosed, FISHTAIL_TIME,
   airborneHeight, setSlip,
 } from './sim/traffic.js';
-import { createCollisions, TAXI_HP, setCrush, setCrushSplash, impactDamage } from './sim/collisions.js';
+import { createCollisions, TAXI_HP, AIRBAG_HP, setCrush, setCrushSplash, impactDamage } from './sim/collisions.js';
 import { createVanish } from './game/vanish.js';
 import { createCrushSlowMo } from './game/crushslowmo.js';
 import { createPolice, parkedCruiser } from './sim/police.js';
@@ -1691,6 +1692,7 @@ function wearParts() {
   wornParts = garageParts.parts();
   traffic.setTaxiParts(wornParts);
   traffic.taxi.armor = gear.armor;
+  traffic.taxi.airbag = wornParts.airbag > 0;
   traffic.taxi.motor = gear.top;
   traffic.taxi.noseReach = traffic.taxiNoseReach();
   traffic.taxi.sidePipes = garageParts.level('engine') ? TAXI_SIDE_PIPES : null;
@@ -3681,6 +3683,7 @@ const tape = shot ? null : createTape(scene, {
     * [Symbol.iterator]() {
       yield* traffic.drawnRoots;
       yield* locoFlame.tapeRoots;
+      yield airbag.root;
       yield* racerFlame.tapeRoots;
       if (reelClassic) return;
       if (drawbridge) yield drawbridge.group;
@@ -4966,6 +4969,8 @@ const collisions = createCollisions(traffic.cars, traffic.taxi, {
 traffic.taxi.hp = TAXI_HP;
 // Read by sim/collisions.js, which zeroes every hit's damage under `?god` (see GOD).
 traffic.taxi.god = GOD;
+const airbag = createAirbag({ scene, cars: traffic.cars, taxi: traffic.taxi, group: traffic.taxiGroup, roadY: ROAD_Y });
+markOccluder(airbag.root);
 const impact = tagFx(scene, () => createImpact(scene, camera));
 // What the car wears for it — a crushed corner and a crooked sign, then a boot lid up and a bumper
 // dragging sparks, then smoke, a sputtering sign and a list. Tiered off the HP bar's own steps; see
@@ -5024,7 +5029,7 @@ function overRiver(x, z) {
   if (!banks || z < banks.z0 || z > banks.z1) return false;
   return !bridgeLines().some((i) => { const s = bridgeSpan(i); return Math.abs(x - s.cx) < s.outer; });
 }
-const glove = createGlove({ cars: traffic.cars, taxi: traffic.taxi, fitted: () => wornParts.glove > 0,
+const glove = createGlove({ cars: traffic.cars, taxi: traffic.taxi, fitted: () => wornParts.glove > 0 && !traffic.taxi.ball,
   group: traffic.taxiGroup,
   room: (x, z) => heightAt(x, z) < 0.8 && !overRiver(x, z),
   // The pavement or the road: a bench or a bin under it is not somewhere to stand.
@@ -5285,6 +5290,65 @@ function updateCrushShells(dt) {
   }
 }
 
+// The airbag (shop part `airbag`, game/airbag.js): the hit that would have been the wreck, below, blows the taxi up
+// into a beach ball instead. The bump's star and noise, a beat of slow motion to see what just happened, and it is
+// off the car's books: one save each.
+const AIRBAG_SLOW = 0.28;
+const AIRBAG_HOLD = 420;            // ms at that, wallclock...
+const AIRBAG_EASE = 380;            // ...and back up to speed
+let airbagAt = -Infinity;
+function airbagBeat(now) {
+  const u = (now - airbagAt - AIRBAG_HOLD) / AIRBAG_EASE;
+  return u <= 0 ? AIRBAG_SLOW : u >= 1 ? 1 : AIRBAG_SLOW + (1 - AIRBAG_SLOW) * u * u * (3 - 2 * u);
+}
+function airbagSave({ x, z, nx, nz, closing }) {
+  const { taxi } = traffic;
+  garageParts.lose('airbag');
+  wearParts();
+  airbagAt = performance.now();
+  controller.kickShake(1.6);
+  haptic('bump');
+  // No recording of an airbag or a rubber ball yet: the crash, and the jump's takes for the bounces.
+  sfx?.play('crash', { gain: 0.7, rate: 1.15 });
+  impact.fire(x, z, closing);
+  const across = Math.atan2(-nz, nx);
+  sparks.burst(x, ROAD_Y + 0.6, z, across + Math.PI / 2, 12, 8);
+  sparks.burst(x, ROAD_Y + 0.6, z, across - Math.PI / 2, 12, 8);
+  dust.burst(taxi.x, taxi.z, taxi.yaw, 20, 0.8, { ring: 1, linger: 0.9 });
+  taxiDamage.hit(x, z);
+  popLabel('Airbag!');
+  airbag.start();
+}
+collisions.onSave((hit) => {
+  airbagSave(hit);
+  carDamage.hit(hit.other, hit.x, hit.z, { closing: hit.closing });
+  if (hit.other.police) patrol.rammed(hit.other);
+  if (hit.other.robo && shareOn()) robotaxis.disable(hit.other);
+});
+airbag.listen('bounce', (speed) => {
+  const { taxi } = traffic;
+  sfx?.play('land', { gain: Math.min(0.8, 0.25 + speed * 0.03), rate: 1.25 });
+  dust.burst(taxi.x, taxi.z, taxi.yaw, 10, 0.5, { ring: 0.8 });
+  controller.kickShake(0.25);
+  haptic('bump');
+});
+airbag.listen('car', (other, { hit, y }) => {
+  sfx?.play('bump', { gain: Math.min(0.9, 0.4 + hit * 0.03) });
+  impact.fire(other.x, other.z, 12, { size: 0.6, y: ROAD_Y + Math.max(1.2, y) });
+  controller.kickShake(0.5);
+  haptic('bump');
+  carDamage.hit(other, traffic.taxi.x, traffic.taxi.z, { closing: 10 });
+  if (other.robo && shareOn()) robotaxis.disable(other);
+});
+airbag.listen('pop', () => {
+  const { taxi } = traffic;
+  sfx?.play('land', { gain: 0.9 });
+  taxiDamage.calm();
+  dust.burst(taxi.x, taxi.z, taxi.yaw, 18, 0.8, { ring: 1, linger: 0.7 });
+  controller.kickShake(0.9);
+  haptic('bump');
+});
+
 collisions.onImpact(({ x, z, speed, closing, other }) => {
   // A wrecked box truck throws out whatever was still aboard.
   boxSpill.wreck(other, closing);
@@ -5488,11 +5552,16 @@ function smashGraveWall({ chunk, x, z, dx, dz, into, r }) {
   // The point of contact, on the wall's face: the body's edge toward it.
   const cx = x + dx * r * 0.8;
   const cz = z + dz * r * 0.8;
-  const damage = GOD ? 0 : wallArmored(Math.round(impactDamage(into) * WALL_HIT_SHARE), taxi.armor ?? 0);
+  const damage = GOD || airbag.active() || taxi.ballGrace > 0 ? 0 : wallArmored(Math.round(impactDamage(into) * WALL_HIT_SHARE), taxi.armor ?? 0);
   // `?bot` keeps its run alive until it wrecks itself on traffic (game/perfbot.js).
   if (perfBot?.immortal()) taxi.hp = Math.max(1, taxi.hp - damage);
   else taxi.hp = Math.max(0, taxi.hp - damage);
   if (taxi.hp <= 0) {
+    if (taxi.airbag) {
+      taxi.hp = AIRBAG_HP;
+      airbagSave({ x: cx, z: cz, nx: dx, nz: dz, closing: into });
+      return {};
+    }
     wreckOnWall({ x: cx, z: cz, speed: v, closing: into });
     return { wrecked: true };
   }
@@ -5567,7 +5636,7 @@ function wreckOnWall({ x, z, speed, closing }) {
 function bustByPolice(ram) {
   if (fares.state.gameOver || traffic.taxi.crashed) return;
   // `?bot` keeps its run alive until it wrecks the taxi itself (game/perfbot.js); `?god` always.
-  if (GOD || perfBot?.immortal()) return;
+  if (GOD || perfBot?.immortal() || airbag.active()) return;
   if (ram) {
     const closing = Math.max(RAM_MIN_CLOSING, ram.closing);
     controller.kickShake(RAM_SHAKE);
@@ -10476,6 +10545,8 @@ function resetRun({ toTitle = false } = {}) {
   taxi.stalled = false;
   taxi.hp = TAXI_HP;
   partLoss?.reset();
+  airbag.reset();
+  taxi.headroom = 0;
   taxi.jolt = 0;
   taxi.joltRoll = 0;
   taxi.joltPitch = 0;
@@ -10964,7 +11035,7 @@ function tick() {
   // Crushin' It's beat is read every frame so it can let go on its own clock, and under the wreck
   // or the Big Air hang it takes whichever is slower — a crush lands on the hang's last few percent,
   // where the hang is already back near 1.
-  const crushScale = crushSlowMo.scale(nowMs, crushPops.length > 0);
+  const crushScale = Math.min(crushSlowMo.scale(nowMs, crushPops.length > 0), airbagBeat(nowMs));
   if (nowMs < slowMoUntil) {
     const t = 1 - (slowMoUntil - nowMs) / SLOW_MO_DURATION;
     dt *= Math.min(crushScale, slowMoMin + (1 - slowMoMin) * t);
@@ -11042,7 +11113,8 @@ function tick() {
     // Never on a staged taxi: the cooldown tail outlasts the turn in off the lane at the depot, and
     // collisions would otherwise charge a car a cut scene is driving over a kerb. `taxi.boost` is
     // what sim/collisions.js charges hits off; the unarmed shove is closed on `staged` there.
-    traffic.taxi.boost = boost.isEngaged() && !traffic.taxi.staged;
+    // A ball going down its own route runs the lights: it has no brakes. On the stick it is no more Loco than it is a car.
+    traffic.taxi.boost = (traffic.taxi.ball ? !freeDrive?.active() : boost.isEngaged()) && !traffic.taxi.staged;
     traffic.taxi.boostEasing = boost.isCoolingDown();
     // Written every frame rather than on the press, so the flag cannot be left stuck on by a
     // pointer that never came back up — a run ending under the player's thumb takes the button off
@@ -11064,8 +11136,8 @@ function tick() {
     // the pedal because `parked` stops a car dead on the frame it is set (game/race.js).
     // And the depot run's, holding a left into the garage short of the driveway for a gap.
     // And the first lock-on's follow-cam, while the camera is off watching a robo-taxi.
-    traffic.taxi.braking = (bootlegBrake && !drifting) || Boolean(race?.brakesTaxi())
-      || Boolean(depotRun?.holdsTaxi()) || Boolean(lockBeat);
+    traffic.taxi.braking = !traffic.taxi.ball && ((bootlegBrake && !drifting) || Boolean(race?.brakesTaxi())
+      || Boolean(depotRun?.holdsTaxi()) || Boolean(lockBeat));
   }
   updateBoostButton(dt);
   perfPhase('fx');
@@ -11354,8 +11426,11 @@ function tick() {
   collisions.update(dt);
   impact.update(dt);
   // After traffic has written the taxi's transform: the lean and the rattle ride on top of it.
-  taxiDamage.update(dt);
+  // Inside its airbag there is no car to lean or to smoke.
+  if (!airbag.active()) taxiDamage.update(dt);
   partLoss?.update(dt);
+  airbag.update(dt);
+  traffic.taxi.headroom = airbag.headroom();
   // After traffic too: it hangs the parts off the body matrices traffic wrote this frame.
   carDamage.update(dt);
   taxiDoor.update(dt, fares.state.fares.find((f) => f.boarding !== undefined) ?? null);
@@ -11380,7 +11455,7 @@ function tick() {
   // The getaway's cops can arrest too, under the capture model: the same pin the patrol's catch is.
   // Only once the alarm is up — the robber climbing in at the bank is a taxi stopped among nobody's
   // police yet — and never the arrest crew at the drop-off, whose cars belong to their scene.
-  if (!captureClassic && getaway() && robbery.state.alarmed && !fares.state.gameOver) {
+  if (!captureClassic && !airbag.active() && getaway() && robbery.state.alarmed && !fares.state.gameOver) {
     const cop = getawayPin.update(dt, traffic.policeCars.filter((c) => !c.patrol && !c.arrest && !c.staged));
     if (cop) {
       const ram = ramOf(cop, traffic.taxi);
@@ -12043,18 +12118,21 @@ function tick() {
   if (rivalCar && !fares.state.gameOver) rivalLine.update(rivalCar, rivalCar.route, dt);
   else rivalLine?.hide();
 
-  layRubber(dt);
-  wetTyres(dt);
+  // No tyres on the road while it is a beach ball.
+  if (!airbag.active()) {
+    layRubber(dt);
+    wetTyres(dt);
+    turfTyres();
+    kickDust();
+  }
   pondSplash();
-  turfTyres();
-  kickDust();
   // Down here with the rubber and the dust rather than up with `flames.update`, and for the same
   // reason both of those are: it is pinned to the car's position this frame, not emitted and left
   // behind. At the Loco Mode top the taxi covers 0.57 units in a frame, so a plume ticked before
   // `traffic.update` would sit visibly off the back of the bumper the whole time it burned.
   // The drift kick burns double-barrelled for as long as it holds (`carry` in DRIFT_CHAIN), and
   // bigger the further up a chain it is.
-  locoFlame.update(dt, traffic.taxi, boost.isActive(), traffic.taxi.drift?.phase === 'carry' || traffic.taxi.freeKick > 0,
+  locoFlame.update(dt, traffic.taxi, boost.isActive() && !airbag.active(), traffic.taxi.drift?.phase === 'carry' || traffic.taxi.freeKick > 0,
     DRIFT_CHAIN.flame[Math.max(0, traffic.taxi.driftTier - 1)], Math.max(0, traffic.taxi.driftTier - 1));
   airTrails?.update(simClock, traffic.taxi);
   const racer = race?.state.car;
@@ -13200,7 +13278,7 @@ window.__taxi = {
   // The bump's starburst, so a check can fire one where it can see it — see game/impact.js.
   impact,
   // And the tiers of damage the car wears, so a check can stage one — see game/taxidamage.js.
-  taxiDamage, partLoss,
+  taxiDamage, partLoss, airbag,
   // ...and on the cars it hits — see game/cardamage.js.
   carDamage,
   /**
@@ -13481,6 +13559,14 @@ window.__taxi = {
   },
   /** The run-end card's Play again, from the console or a headless check. See `rerun`. */
   playAgain: () => playAgain(),
+  /** Set the airbag off (game/airbag.js), as the last hit would, on whatever is just ahead. */
+  inflate: () => {
+    const { taxi } = traffic;
+    if (airbag.active() || taxi.crashed) return false;
+    const [nx, nz] = [Math.cos(taxi.yaw), -Math.sin(taxi.yaw)];
+    airbagSave({ x: taxi.x + nx * 2, z: taxi.z + nz * 2, nx, nz, closing: 20 });
+    return true;
+  },
   hurt: (damage = 24) => {
     const taxi = traffic.taxi;
     damage = Math.min(damage, taxi.hp - 1);
