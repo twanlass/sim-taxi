@@ -3775,6 +3775,26 @@ the hold making the chase *worse*: 4 of 10).
 With the hold in place a patrol catches a taxi off the pill every time; what the pill buys against
 it is the table above.
 
+### Pulling over for the fake siren
+
+`sirenAsks` and `stepAside` in `sim/traffic.js`, for the shop's [fake siren](gameplay.md#parts-on-the-street). While it runs,
+a car driving on the taxi's street within 44 units ahead, in either direction, moves 2.6 toward its kerb in about 0.6 s,
+stops there, and drives on once the taxi is 6 past it. It is one rule with no judgement in it (Tyler: traffic behaves
+consistently). It is not the real siren's `clearAhead`, which has the car in front speed off up the same lane.
+
+These don't move: box trucks (they don't fit), cars already in a junction, cars on a bridge (there is no kerb, so they
+go on to the bank and pull over there), police, and any car in the middle of a scene.
+
+- **2.6 is what it takes to be driven past.** The brake check's pull-over is 1.5, which clears a slewed bumper; this one has
+  to clear the 2.31 of two collision circles, with the taxi in its own lane.
+- **A car pulled over stays at its stop line, green or not.** The first build let it go on a green, and a car in a
+  junction is back in the middle of its lane: it drove out in front of the taxi it had just got out of the way of.
+- **The taxi on rails stops seeing them** once they are over (`asideNow`): it neither follows nor overtakes them, and its
+  Loco weave comes in and keeps to the middle.
+
+Measured with Loco held for a minute in each of 20 cities, 26 cars, nobody steering: 226 bumps without it, 120 with it.
+Nearly all of what is left is cars turning across a junction, which the siren leaves alone.
+
 ### What went with the siren run
 
 The priority corridor (every light on the cruiser's road held green), the pull-over and panic

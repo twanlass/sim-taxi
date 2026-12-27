@@ -5485,6 +5485,7 @@ run. There are no levels.
 | Chrome wheels `tyres` | useful | a held drift charges a bigger boost | $60 |
 | Boxing glove `glove` | useful | punches cars out of the way | $100 |
 | Rider magnet `magnet` | useful | riders fly off the curb to the taxi | $100 |
+| Fake siren `siren` | useful | cars pull onto the curb while Loco is held; cops who see it are furious | $80 |
 | Ejector seat `eject` | fun | riders sit on the trunk looking back, and are fired off it from further off | $75 |
 | Chameleon `cham` | fun | cops lose the taxi twice as fast; new colours every shift | $75 |
 | Roof goose `goose` | fun | honks, and its squawk stuns whoever chases you | $40 |
@@ -5496,7 +5497,7 @@ run. There are no levels.
 
 The stock and the draw are `game/upgrades.js`, with the reasons for each effect's shape. What matters:
 
-- **Only a `built` part is ever offered**, so nothing is sold that does nothing. All twelve are built. (The hats do nothing on purpose.)
+- **Only a `built` part is ever offered**, so nothing is sold that does nothing. All thirteen are built. (The hats do nothing on purpose.)
 - **One offer stands for a whole break** (a shift in Arcade, a day in Story). Driving out and back in
   shows the same parts, less what was bought, so the only way to new ones is the pack, once.
 - **The hats share one ticket in the draw**, and a deck never holds two. They do nothing, so with a ticket each 43% of
@@ -5504,7 +5505,7 @@ The stock and the draw are `game/upgrades.js`, with the reasons for each effect'
 - **Short of one kind, the other fills in**, and with nothing new left to put in it there is no pack.
 - **The classic menus still roll dice** (`createTaxiParts(store, { pack: false })`): two useful parts and two fun,
   and $20, then $20 more each time, swaps them for four others.
-- **The back of the roof holds one part** (Tyler, 2026-12-25): the goose or the disco ball (`spot` in the
+- **The back of the roof holds one part** (Tyler, 2026-12-25): the goose, the disco ball or the fake siren (`spot` in the
   stock). **So does the trunk:** the rider magnet or the ejector seat, which are bolted to the same lid.
   **And a taxi wears one hat:** the sombrero, the snow beanie or the cowboy hat.
   Buying one takes off whichever is there, with no refund, and that one can be offered again. The card says so
@@ -5748,6 +5749,18 @@ springs and is stunned for 2.6 s, so one squawk can stop two cops running side b
 from one to the next. It does the same to the getaway's helicopter while that has the taxi in its light: the
 light goes out and it spins and drops for three seconds (`stun` in `game/policeheli.js`), which is only for show, as
 the helicopter is. The squawk and the honk are silent until there are recordings of them. It used to bite.
+
+**The fake siren** (`siren`, `game/fakesiren.js`; Tyler, 2026-12-27) is a cheap red light stuck on the back of the roof, with
+its cord run in at the driver's window (`geometry/beacon.js`). It runs only while Loco is held: the dome flashes, two red
+beams sweep round, and every car on the taxi's street, both ways, pulls onto the kerb and stops until the taxi is by
+([traffic.md](traffic.md#pulling-over-for-the-fake-siren) has the rule, and who doesn't move). Under a hat it goes on top of
+the crown, with no cord. What it costs is the police:
+
+- **They spot it from twice as far** as they spot a boost (`FAKE_SPOT` in `game/patrol.js`).
+- **A cop that sees it is furious for the whole chase** (`FURY`): both of the clocks a chase is lost on run at half speed. A
+  comic angry mark pops over the car (`game/furymark.js`). The chameleon paint cancels it out exactly.
+
+It plays the police siren's own recording, faster and quieter ([audio.md](audio.md#what-plays-when)).
 
 **The disco sign** (`disco`, `game/disco.js`) is a mirror ball on a stub by the back edge of the roof, leaning out
 over the rear window. The taxi sign keeps its place. Riders on the kerb and the court's players within 15 units

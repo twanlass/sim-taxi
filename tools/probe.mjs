@@ -4316,14 +4316,14 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     check('garage: Arcade starts stock and saves nothing', later.level('bar') === 0 && later.level('tyres') === 1 && third.level('tyres') === 0);
     for (const p of PARTS) third.fit([p.id]);
     const bare = third.offer('sold out', dice);
-    // Everything there is room for: the back of the roof holds one of two, and so does the trunk (Tyler, 2026-12-25).
+    // Everything there is room for: the back of the roof holds one of three, and the trunk one of two (Tyler, 2026-12-25).
     const roof = PARTS.filter((p) => p.spot === 'roof').map((p) => p.id);
     const onRoof = () => roof.filter((id) => third.level(id));
     const onTrunk = () => PARTS.filter((p) => p.spot === 'trunk' && third.level(p.id)).map((p) => p.id).join();
     const trunk = onTrunk();
     const last = String(onRoof());
     check('garage: a full taxi is only sold what would replace something',
-      last === 'disco' && trunk === 'eject' && bare.ids.length === 3 && bare.ids.filter((id) => partOf(id).spot === 'hat').length === 1 && bare.ids.every((id) => replaces(third.parts(), id)), String(bare.ids));
+      last === 'disco' && trunk === 'eject' && bare.ids.length === 4 && bare.ids.filter((id) => partOf(id).spot === 'hat').length === 1 && bare.ids.every((id) => replaces(third.parts(), id)), String(bare.ids));
     {
       const isHat = (id) => partOf(id).spot === 'hat';
       const N = 4000; let dealt = 0; let most = 0; const seen = new Set();
@@ -4336,12 +4336,12 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       }
       // A taxi with everything but two of the hats: one in the deck, and then no pack to sell.
       const rest = createTaxiParts(null);
-      rest.put(Object.fromEntries(PARTS.filter((p) => !['goose', 'magnet', 'beanie', 'cowboy'].includes(p.id)).map((p) => [p.id, 1])));
+      rest.put(Object.fromEntries(PARTS.filter((p) => !['goose', 'siren', 'magnet', 'beanie', 'cowboy'].includes(p.id)).map((p) => [p.id, 1])));
       const only = rest.offer('hats', dice);
       check('garage: the hats share one ticket, every hat comes up, and no deck or pack makes it two',
         Math.abs(dealt / N - 0.2) < 0.03 && most === 1 && seen.size === 3
         && only.ids.filter(isHat).length <= 1 && drawParts(dice, rest.parts(), PACKED, ['beanie']).every((id) => !isHat(id))
-        && !canOpen(rest.parts(), ['goose', 'magnet', 'beanie']) && canOpen(rest.parts(), ['goose', 'magnet']),
+        && !canOpen(rest.parts(), ['goose', 'siren', 'magnet', 'beanie']) && canOpen(rest.parts(), ['goose', 'siren', 'magnet']),
         `${(100 * dealt / N).toFixed(1)}% of fun cards`);
     }
     third.fit(['goose']);
@@ -4353,9 +4353,9 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       swapped === 'goose' && String(onRoof()) === 'disco' && onTrunk() === 'magnet' && saved.level('goose') === 1 && saved.level('disco') === 0
       && third.level('bar') === 1 && third.level('cowboy') === 1 && third.level('sombrero') === 0 && third.level('beanie') === 0
       && replaces({ goose: 1 }, 'disco') === 'goose' && replaces({ goose: 1 }, 'goose') === null && replaces({ goose: 1 }, 'sombrero') === null && replaces({ sombrero: 1 }, 'beanie') === 'sombrero' && replaces({ beanie: 1 }, 'cowboy') === 'beanie' && replaces({ magnet: 1 }, 'eject') === 'magnet' && replaces({ goose: 1 }, 'eject') === null
-      && third.offer('next', dice).ids.length === 2);
+      && third.offer('next', dice).ids.length === 3);
     const url = (parts) => { third.load(false); third.put(partsFromUrl(`?parts=${parts}`)); return `${onRoof()} ${onTrunk()}`; };
-    check('?parts= puts one part on the back of the roof and one on the trunk, the last one named', url('all') === 'goose magnet' && url('goose,disco') === 'disco ' && url('magnet,disco,eject,goose') === 'goose eject');
+    check('?parts= puts one part on the back of the roof and one on the trunk, the last one named', url('all') === 'goose magnet' && url('goose,disco') === 'disco ' && url('disco,siren') === 'siren ' && url('magnet,disco,eject,goose') === 'goose eject');
     clearDay(store, 0, 50);
     const had = loadWeek(store).bank;
     check('garage: the bank pays what it has and no more', spendBank(store, had + 30) === had && loadWeek(store).bank === 0);
@@ -5761,8 +5761,8 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       // its mount, twenty-one, and the ejector seat, its plate and its spring, twenty-four. The roof's take it to
       // thirty without the mirror ball, whose tiles have no paint to light. And the two back doors that
       // swing open for a rider (`openDoor`, geometry/streettaxi.js): thirty-two.
-      // The roof's had one hat, and there are three: thirty-four.
-      moved.filter(Boolean).length === 34
+      // The roof's had one hat, and there are three: thirty-four. The fake siren and its cord: thirty-six.
+      moved.filter(Boolean).length === 36
       && new Set(movedTo).size === 1
       && back.every((h, n) => h === dark[n]),
       `${moved.filter(Boolean).length} parts moved to ${new Set(movedTo).size} value(s), all restored ${back.every((h, n) => h === dark[n])}`);
@@ -5773,8 +5773,9 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       // Six, not three: each lamp is a *pair* of pods and each pod is its own Mesh, because on/off
       // is a scale and a scale needs the pod's own anchor as its pivot (geometry/lights.js).
       //
-      // Seven with the roof sign's lit lens (geometry/roofsign.js), a lamp with a state of its own too.
-      dark.filter((h) => h !== 0).length === 7
+      // Seven with the roof sign's lit lens (geometry/roofsign.js), a lamp with a state of its own too, and
+      // eight with the fake siren's (geometry/beacon.js).
+      dark.filter((h) => h !== 0).length === 8
       && dark.filter((h) => h !== 0).every((h, n) => h === lit.filter((_, i) => dark[i] !== 0)[n]),
       `${dark.filter((h) => h !== 0).length} lamps, unchanged`);
   }
@@ -11888,7 +11889,7 @@ function rideToPickup() {
     `retired ${rRetiredAt?.toFixed(1)} from the taxi`);
 
   // The chameleon paint: both of the clocks a chase is lost on run at `slip` times the speed.
-  const escape = (slip) => {
+  const escape = (slip, furious = false) => {
     const scene = new THREE.Scene();
     const traffic = createTraffic(makeRng(seed + 44), scene, CARS_DEFAULT);
     const police = createPolice(scene);
@@ -11897,12 +11898,59 @@ function rideToPickup() {
     for (let step = 0; step < 60 * 60 && p.state.phase !== 'patrol'; step++) { traffic.update(1 / 60); p.update(1 / 60); }
     p.state.phase = 'chase';
     p.state.cop.chase = 1;
+    p.state.furious = furious;
     traffic.taxi.x = p.state.cop.x + 500;
     for (let step = 0; step < 6; step++) p.update(1 / 60);
     return p.state.clear;
   };
-  const [plain, painted] = [escape(1), escape(2)];
+  const [plain, painted, furious, both] = [escape(1), escape(2), escape(1, true), escape(2, true)];
+  check('a cop that has seen the fake siren takes twice as long to lose, and the paint cancels it out',
+    Math.abs(furious / plain - 0.5) < 1e-6 && Math.abs(both / plain - 1) < 1e-6, `x${(furious / plain).toFixed(2)}`);
   check('the chameleon paint loses a cop in half the time', plain > 0 && Math.abs(painted / plain - 2) < 1e-6, `x${(painted / plain).toFixed(2)}`);
+}
+
+// --- The fake siren ---------------------------------------------------------
+// The shop's stick-on light (`sirenAsks` in sim/traffic.js). A street staged with a car going the taxi's way, one
+// coming the other way and a truck, and Loco held past all three: who moves over, how far, and that they drive on.
+{
+  const net = cityNetwork();
+  const run = (lit) => {
+    const traffic = createTraffic(makeRng(seed + 44), new THREE.Scene(), 14, 14, 0.3, 1);
+    const { taxi, cars } = traffic;
+    const [ahead, oncoming] = cars.filter((c) => !c.isTaxi && !c.isTruck);
+    const truck = cars.find((c) => c.isTruck);
+    // Two blocks of one street, end to end, that run dead straight.
+    const d = [0, 1, 2, 3].find((dir) => isXAxis(dir) && dirSign(dir) > 0);
+    const straight = (a, b) => [net.laneByGrid(d, a, b), net.laneByGrid(d, a - 1, b), net.laneByGrid(opposite(d), a - 1, b)]
+      .every((l) => l && l.length > 12);
+    const [i, j] = Array.from({ length: (GRID_I - 1) * (GRID_J + 1) }, (_, k) => [2 + (k % (GRID_I - 1)), Math.floor(k / (GRID_I - 1))])
+      .find(([a, b]) => straight(a, b));
+    for (const c of cars) if (![taxi, ahead, oncoming, truck].includes(c)) stageCar(c, 500, 500, 0);
+    placeCar(taxi, d, i - 1, j, 16);
+    placeCar(ahead, d, i, j, 11);
+    placeCar(oncoming, opposite(d), i - 1, j, 9);
+    placeCar(truck, opposite(d), i - 1, j, 1);
+    ahead.v = oncoming.v = truck.v = 5;
+    taxi.v = 14;
+    taxi.route = [d, d, d];
+    const row = { ahead: 0, oncoming: 0, truck: 0, slowest: Infinity, after: 0 };
+    for (let f = 0; f < 60 * 7; f++) {
+      const past = taxi.x > ahead.x + 14;
+      taxi.boost = !past;
+      taxi.fakeSiren = lit && !past;
+      traffic.update(1 / 60);
+      for (const [k, c] of Object.entries({ ahead, oncoming, truck })) row[k] = Math.max(row[k], c.aside);
+      if (ahead.aside > 0.9) row.slowest = Math.min(row.slowest, ahead.v);
+      if (past) { row.past = true; row.after = Math.max(row.after, ahead.aside < 0.05 ? ahead.v : 0); }
+    }
+    return row;
+  };
+  const on = run(true);
+  const off = run(false);
+  check('the fake siren pulls a car on the taxi\'s street over onto the kerb, whichever way it is going',
+    on.ahead > 0.95 && on.oncoming > 0.95 && off.ahead === 0 && off.oncoming === 0, JSON.stringify(on));
+  check('...it stops there, and drives on once the taxi is by', on.slowest < 0.3 && on.past && on.after > 3);
+  check('...and a box truck stays in its lane', on.truck === 0);
 }
 
 // --- The off-screen police warning -----------------------------------------
@@ -14430,7 +14478,7 @@ function rideToPickup() {
     const car = createTaxiMesh();
     const named = (n) => car.group.getObjectByName(n);
     const shown = (n) => { let o = named(n); let on = Boolean(o); for (; o; o = o.parent) on &&= o.visible; return on; };
-    const roof = ['taxi-part-goose', 'taxi-part-disco-ball', ...Object.keys(HATS).map((id) => `taxi-part-${id}`)];
+    const roof = ['taxi-part-goose', 'taxi-part-disco-ball', 'taxi-part-siren', ...Object.keys(HATS).map((id) => `taxi-part-${id}`)];
     const bare = roof.every((n) => !shown(n));
     const signAt = car.sign?.anchor.position.x;
     const sign = car.sign?.anchor;
@@ -14457,7 +14505,7 @@ function rideToPickup() {
     car.setSeat({ up: 0.9 });
     const faceted = [];
     car.group.traverse((m) => {
-      if (!/^taxi-part-(glove|magnet|seat|goose|sombrero|beanie|cowboy)/.test(m.name) || !m.geometry) return;
+      if (!/^taxi-part-(glove|magnet|seat|goose|siren|sombrero|beanie|cowboy)/.test(m.name) || !m.geometry) return;
       const was = m.geometry.attributes.normal;
       const soft = softenNormals(m.geometry.clone(), 40).attributes.normal;
       let off = 0;
@@ -14487,6 +14535,22 @@ function rideToPickup() {
     });
     car.setParts({ beanie: 0, cowboy: 0 });
     check('one hat shows at a time, the one that is fitted', swaps.every(Boolean));
+    // The stick-on siren: on the back of a bare roof with its cord in at the window, and on top of a hat without it.
+    car.setParts({ goose: 0, eject: 0, siren: 1 });
+    const bottomOf = (n) => new THREE.Box3().setFromObject((car.group.updateMatrixWorld(true), named(n)), true).min.y;
+    const low = bottomOf('taxi-part-siren');
+    const cord = shown('taxi-part-siren-lead');
+    const perched = Object.keys(HATS).map((id) => {
+      car.setParts({ sombrero: 0, beanie: 0, cowboy: 0, [id]: 1 });
+      const at = bottomOf('taxi-part-siren');
+      return shown('taxi-part-siren') && !shown('taxi-part-siren-lead') && at > low + 0.3 ? null : `${id} ${at.toFixed(2)}`;
+    }).filter(Boolean);
+    check('the fake siren sits on the bare roof with its cord, and on top of any hat without it', cord && perched.length === 0, perched.join(', '));
+    car.setBeacon(1);
+    const lit = shown('taxi-siren-lamp');
+    car.setBeacon(0);
+    check('its lamp shows only while it is lit', lit && !shown('taxi-siren-lamp'));
+    car.setParts({ siren: 0, beanie: 0, cowboy: 0 });
     car.setParts({ goose: 0, eject: 1, sombrero: 1 });
     const onSeat = named('taxi-part-sombrero').parent === named('taxi-part-seat').parent;
     check('the street parts are smooth, not faceted', faceted.length === 0, faceted.join(', '));
@@ -14634,8 +14698,8 @@ function rideToPickup() {
   // Two more for the chrome bumpers (geometry/bumpers.js), masked without a rim for the reason the
   // damage pieces are: a 0.2 bar inside the shell's hull, too thin to carry one of its own. The
   // damage pieces include the chequer on the shut bonnet and boot, which go when their lid opens.
-  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 58,
-    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 22 garage parts)`);
+  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 61,
+    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 25 garage parts)`);
 
   // Every vehicle drawn as ordinary meshes — a `skin` in sim/traffic.js — wears its own outline
   // (`outlineVehicle`): the instanced pool in game/carghosts.js reads instances, and these have

@@ -1658,9 +1658,10 @@ export function createSfx({ rng, menuMusic = false, menuSongs = false, radioFade
    *   the run, which films the city and sounded dead without them (Tyler, 2026-10-26).
    * @param {number} [opts.siren]  0..1, how loud the nearest running siren is from where the taxi
    *   is — main.js works it out from distance (see `sirenLevel` there). 0 is no siren on the map.
+   * @param {number} [opts.sirenRate]  how fast it runs: 1 a cop's, more for the taxi's fake one.
    */
   function update(dt, taxi, {
-    cruise, top, holding, over, menu = false, city = false, siren: sirenAt = 0, rotor: rotorAt = 0, ambient: places = {},
+    cruise, top, holding, over, menu = false, city = false, siren: sirenAt = 0, sirenRate = 1, rotor: rotorAt = 0, ambient: places = {},
   }) {
     // Not `ready`: that waits for every file, and the beds start as their own files land (`start`).
     // Every voice below is null-checked until then.
@@ -1745,7 +1746,7 @@ export function createSfx({ rng, menuMusic = false, menuSongs = false, radioFade
     if (siren) {
       const g = over ? 0 : mix.sounds.siren.gain * siren.scale * Math.max(0, Math.min(1, sirenAt));
       siren.gain.gain.setTargetAtTime(g, t, over ? 0.4 : 0.25);
-      siren.src.playbackRate.setTargetAtTime(mix.sounds.siren.rate, t, 0.02);
+      siren.src.playbackRate.setTargetAtTime(mix.sounds.siren.rate * sirenRate, t, 0.02);
     }
     if (rotor) {
       const g = over ? 0 : ROTOR_GAIN * Math.max(0, Math.min(1, rotorAt));

@@ -222,6 +222,8 @@ import { createMagnet } from './game/magnet.js';
 import { createGoose } from './game/goose.js';
 import { createSquawk } from './game/squawk.js';
 import { createDisco, dancingAt } from './game/disco.js';
+import { createFakeSiren } from './game/fakesiren.js';
+import { createFuryMark } from './game/furymark.js';
 import { ROOF_BACK, DISCO } from './geometry/rooftoys.js';
 import { createSlideSparks } from './game/slidesparks.js';
 import { createEjector } from './game/ejector.js';
@@ -2510,6 +2512,8 @@ const hushTips = () => getaway() || patrol.busy() || Boolean(race?.active());
 // the bust, a boosted hit on any cop is the wreck, and a getaway's cops never arrest anybody.
 const captureClassic = new URLSearchParams(window.location.search).get('capture') === 'classic';
 const getawayPin = createPin(traffic.taxi);
+// The vein over a cop that has just seen the taxi's fake siren (game/furymark.js).
+const furyMark = tagFx(scene, () => createFuryMark(scene));
 const makePatrol = (cruiser, k) => createPatrol({
   // The first keeps the stream it always had, so an Easy run is the run it was.
   rng: makeRng(k === 0 ? runSeed + 66 : runSeed + 6600 + k),
@@ -2525,6 +2529,7 @@ const makePatrol = (cruiser, k) => createPatrol({
     haptic('pick');
     sfx?.play('chirp', { at: placeAt(cop.x, cop.z) });
   },
+  onFurious: (cop) => furyMark.show(cop),
   onCaught: (cop, ram) => bustByPolice(ram),
   capture: !captureClassic,
   // A cop that loses you goes back on patrol, bar swinging; `?standdown=classic` has it go dark and
@@ -5064,6 +5069,12 @@ const disco = createDisco({ scene, taxi: traffic.taxi, fitted: () => wornParts.d
   ballAt: (out) => discoBall?.getWorldPosition(out), sun: sun.position,
   // Night off the sun's own power, as the helicopter's searchlight reads it; a storm by the headlights.
   dark: () => Math.max(1 - THREE.MathUtils.smoothstep(sun.intensity, 0.3, 2.6), taxiNow ? runningLightsAt(traffic.taxi.x, traffic.taxi.z) : runningLevel) });
+// The fake siren (shop part `siren`, game/fakesiren.js). Read off the pill itself, not `taxi.boost`: the light is out the
+// moment the thumb lifts, and the cars drive on.
+const fakeSiren = createFakeSiren({ taxi: traffic.taxi, fitted: () => wornParts.siren > 0,
+  held: () => traffic.taxi.boost && !traffic.taxi.boostEasing && !fares.state.gameOver,
+  rig: traffic.taxiPartMesh('siren'), setLamp: traffic.setBeacon });
+markEmissive(traffic.beaconLamp, 'siren');
 // Somebody lands in the seat: a small thump. No sound until there is a recording of one.
 ejector.listen('sit', ({ x, y, z }) => {
   dust.burst(x, z, 0, 5, 0.3, { y: y - 0.3 });
@@ -9366,6 +9377,16 @@ function sirenLevel() {
   return SIREN_FLOOR + (1 - SIREN_FLOOR) * k;
 }
 
+/**
+ * What the siren bed plays: the police, or with none about the taxi's own fake siren (game/fakesiren.js), which is the
+ * same recording run fast. A cheap one ought to sound small and shrill, and it must never be taken for a cop behind you.
+ */
+const FAKE_SIREN = { siren: 0.75, sirenRate: 1.4 };
+function sirenBed() {
+  const siren = sirenLevel();
+  return siren === 0 && fakeSiren.running() ? FAKE_SIREN : { siren };
+}
+
 // --- Block 2: the city's sounds ------------------------------------------------------------------
 //
 // Everything below is heard from somewhere. `placeAt` is the one place that says how far a point is
@@ -10499,6 +10520,8 @@ function resetRun({ toTitle = false } = {}) {
   squawk.reset();
   glove.reset();
   disco.reset();
+  fakeSiren.reset();
+  furyMark.reset();
   waves.reset();
   shiftDone?.reset();
   nearMiss = null;
@@ -11319,7 +11342,7 @@ function tick() {
     holding: boost.isEngaged() && !boost.isCoolingDown(),
     over: fares.state.gameOver,
     menu: !runBegun,
-    siren: sirenLevel(),
+    ...sirenBed(),
     rotor: policeHeli ? policeHeli.loudness(traffic.taxi.x, traffic.taxi.z) : 0,
     ambient: sfx ? ambientLevels() : undefined,
   });
@@ -11919,6 +11942,8 @@ function tick() {
   goose.update(dt);
   updateSquawk(dt);
   disco.update(dt);
+  fakeSiren.update(dt);
+  furyMark.update(dt);
   traffic.setTaxiCoat(waves.state.wave);   // the chameleon paint: new colours every shift
 
   // The package courier. Ticked after the fare loop so its spawn placement sees this frame's fare
@@ -12066,7 +12091,7 @@ function tick() {
   // — the patrol cruiser's rubber included, since it is one of `traffic.policeCars` now. Off the
   // sim clock the bars strobe on
   // (`stats.time`), so the wash on the road and the lamp over it are one siren.
-  copLights.update(traffic.policeCars, traffic.taxi, traffic.stats.time);
+  copLights.update(traffic.policeCars, traffic.taxi, traffic.stats.time, fakeSiren.running() ? { lit: fakeSiren.lit() } : null);
   // Fed and then ticked, in that order and on this side of `traffic.update`: the pool only writes
   // an instance matrix in its update pass, so a note fed after it would be drawn one frame late —
   // 0.57 units of road at the Loco top, which reads as the trail starting a car length back.
@@ -13347,6 +13372,9 @@ window.__taxi = {
   paparazzi,
   /** The trip back to the depot for repairs — `depotRun.send()` is the tap on the garage. */
   depotRun,
+  /** The fake siren (game/fakesiren.js), and the mark over a cop that has seen it. */
+  fakeSiren,
+  furyMark,
   /** The disco ball and its stars. See game/disco.js. */
   disco,
   /** The glint off the fender on the way out of the garage — see game/glint.js. Null under `?glint=classic`. */
