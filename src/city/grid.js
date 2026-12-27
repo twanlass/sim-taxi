@@ -32,7 +32,18 @@ export const BIG_CITY = typeof location !== 'undefined'
     ? new URLSearchParams(location.search).get('city') === 'big'
     : storedBigCity())
   : globalThis.process?.env?.CITY === 'big';
-export const GRID_I = BIG_CITY ? 6 : 5;  // block columns
+// EXPERIMENT (4x city thread): `?grid=10x11` / `GRID=10x11` sizes the grid outright.
+const GRID_ASK = ((typeof location !== 'undefined'
+  ? new URLSearchParams(location.search).get('grid')
+  : globalThis.process?.env?.GRID) || '').match(/^(\d+)x(\d+)$/);
+// **The metro** (Tyler, 2026-12-26: "an ambitious city expansion ... 4 times its current size with
+// distinct neighborhoods"): `?city=metro` (`CITY=metro` headless) is 10 × 11 blocks, 100 of them
+// land, four times the island's 25, carved into neighbourhoods by city/hoods.js. It is not
+// `?city=big` grown: that city's edges (harbor, north park, shores) are its own and stay off here.
+export const METRO = typeof location !== 'undefined'
+  ? new URLSearchParams(location.search).get('city') === 'metro'
+  : globalThis.process?.env?.CITY === 'metro';
+export const GRID_I = GRID_ASK ? +GRID_ASK[1] : METRO ? 10 : BIG_CITY ? 6 : 5;  // block columns
 // The L train runs north-south, down the north-south arterial (Tyler, 2026-10-13: across the river
 // rather than beside it). `?lroute=classic` keeps the old east-west line. Here rather than in
 // game/ltrain.js because the river has to know: the drawbridge cannot lift under the deck, so it
@@ -53,7 +64,7 @@ export const LTRAIN_WEST = BIG_CITY && LTRAIN_NS && (typeof location !== 'undefi
 // A row more than columns, because **one of the rows is the river** (`city/river.js`). The city is
 // a block row taller than it is wide so that the water costs it neither a street nor a buildable
 // block: 36 of the 42 blocks are land, a 6×6 city's worth (25 of 30, a 5×5's, under `?city=classic`).
-export const GRID_J = BIG_CITY ? 7 : 6;  // block rows, one of them water
+export const GRID_J = GRID_ASK ? +GRID_ASK[2] : METRO ? 11 : BIG_CITY ? 7 : 6;  // block rows, one of them water
 // How wide an ordinary street is (Tyler, 2026-10-17: "making the streets a little bit wider ... I
 // want to see if it helps gameplay feel less cramped"). `touch` takes a street from 8 to 9;
 // `?streets=classic` keeps the 8-unit one. A 10-unit `half` was tried beside it and Tyler called it

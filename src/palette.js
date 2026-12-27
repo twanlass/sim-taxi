@@ -1303,6 +1303,22 @@ export const PALETTE = {
   cinemaPosterB: '#F08A3F',
   cinemaPosterC: '#8DD36B',
   cinemaGlow: '#FFE9B0',
+  // === The metro's neighbourhood kits (city/hoods/*.js). One marked section per hood: a hood's colours
+  // go between its own two markers and nowhere else, so two hoods never edit the same lines. ===
+  // --- hood:chinatown ---
+  // --- /hood:chinatown ---
+  // --- hood:harbor ---
+  // --- /hood:harbor ---
+  // --- hood:uptown ---
+  // --- /hood:uptown ---
+  // --- hood:oldtown ---
+  // --- /hood:oldtown ---
+  // --- hood:boardwalk ---
+  // --- /hood:boardwalk ---
+  // --- hood:industrial ---
+  // --- /hood:industrial ---
+  // --- hood:campus ---
+  // --- /hood:campus ---
   // The vet clinic (city/vetclinic.js): a golden cartoon dog's head on a pole over an ordinary shop,
   // with brown ears, a cream muzzle, a pink tongue, and a collar in the OPEN sign's neon blue. The
   // blue is deeper than `depotNeon` so the two signs don't read as one chain's; the red is the

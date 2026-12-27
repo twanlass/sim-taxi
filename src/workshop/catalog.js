@@ -139,19 +139,25 @@ function landmark(block, built) {
  * `node:fs` for the browser.
  */
 async function cityModules() {
-  if (import.meta.env) return import.meta.glob('../city/*.js', { eager: true });
+  // The metro's neighbourhood kits live one folder down (src/city/hoods/), one module per hood, and
+  // each exports a list (`LANDMARKS`) rather than the one a landmark module does.
+  if (import.meta.env) {
+    return { ...import.meta.glob('../city/*.js', { eager: true }), ...import.meta.glob('../city/hoods/*.js', { eager: true }) };
+  }
   const fsName = 'node:fs';
   const { readdirSync } = await import(/* @vite-ignore */ fsName);
-  const dir = new URL('../city/', import.meta.url);
-  const files = readdirSync(dir).filter((f) => f.endsWith('.js')).sort();
-  return Object.fromEntries(await Promise.all(
-    files.map(async (f) => [`../city/${f}`, await import(new URL(f, dir).href)]),
-  ));
+  const out = {};
+  for (const sub of ['', 'hoods/']) {
+    const dir = new URL(`../city/${sub}`, import.meta.url);
+    const files = readdirSync(dir).filter((f) => f.endsWith('.js')).sort();
+    for (const f of files) out[`../city/${sub}${f}`] = await import(new URL(f, dir).href);
+  }
+  return out;
 }
 
 const LANDMARKS = Object.entries(await cityModules())
-  .filter(([, mod]) => mod.LANDMARK)
-  .map(([path, mod]) => ({ ...mod.LANDMARK, file: path.split('/').pop() }))
+  .flatMap(([path, mod]) => [mod.LANDMARK, ...(mod.LANDMARKS ?? [])].filter(Boolean)
+    .map((mark) => ({ ...mark, file: path.split('/city/').pop() })))
   .sort((a, b) => a.label.localeCompare(b.label));
 
 export const CATALOG = [
