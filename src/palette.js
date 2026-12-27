@@ -1303,6 +1303,17 @@ export const PALETTE = {
   cinemaPosterB: '#F08A3F',
   cinemaPosterC: '#8DD36B',
   cinemaGlow: '#FFE9B0',
+  // The metro's placeholder blocks (city/hoods/index.js `stubKit`): what stands on a hood's block
+  // until its kit is plugged in, one flat colour a hood so the map reads at a glance. Not a look.
+  stubDowntown: '#8A8F9A',
+  stubChinatown: '#C8402F',
+  stubHarbor: '#3F7C96',
+  stubUptown: '#D8C9A0',
+  stubOldtown: '#A9714B',
+  stubBoardwalk: '#E9B44C',
+  stubIndustrial: '#6F6A5E',
+  stubCampus: '#5E9460',
+  stubRoof: '#4F5257',
   // === The metro's neighbourhood kits (city/hoods/*.js). One marked section per hood: a hood's colours
   // go between its own two markers and nowhere else, so two hoods never edit the same lines. ===
   // --- hood:chinatown ---

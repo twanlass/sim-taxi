@@ -389,7 +389,7 @@ function behindLTrain(bi, bj) {
  * single park, arterial or building — the generators downstream each run their own offset stream
  * and nothing in layout.js reads `rng` after this.
  */
-export function chooseGarageBlock(rng, blocks) {
+export function chooseGarageBlock(rng, blocks, prefer = null) {
   const candidates = blocks.filter((b) => b.type === 'built'
     // A district block is half of a merged park; a lone pocket park is already excluded by `type`.
     && (b.districtId === null || b.districtId === undefined)
@@ -403,7 +403,10 @@ export function chooseGarageBlock(rng, blocks) {
   // to spawn near the taxi, see fares.js — out on the edge of the map with the whole city behind
   // it. Falls back to the full list rather than to nothing.
   const inner = candidates.filter((b) => b.bi > 0 && b.bj > 0 && b.bj < GRID_J - 1);
-  const pool = inner.length ? inner : candidates;
+  // `prefer` narrows the pool further where it can (the metro asks for a downtown block), and is
+  // ignored where it leaves nothing. Null, the island's call, changes nothing.
+  const liked = prefer ? inner.filter(prefer) : [];
+  const pool = liked.length ? liked : inner.length ? inner : candidates;
 
   // Off the column behind the L. **One draw either way**, and the same draw indexes both lists: a
   // seed whose depot was already clear of the track keeps it exactly where it was (and so does the

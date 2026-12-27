@@ -148,6 +148,7 @@ import { createBoombox } from './game/boombox.js';
 import { createTubeMan } from './game/tubeman.js';
 import { createCarWash, LANDMARK as CARWASH_LANDMARK } from './city/carwash.js';
 import { createGasStation, LANDMARK as GAS_LANDMARK } from './city/gasstation.js';
+import { buildHoodBlocks } from './city/hoods/index.js';
 import { roadsideKind } from './city/roadside.js';
 import { createLTrain, planLTrain, LTRAIN_DIMENSIONS } from './game/ltrain.js';
 import { courtRect } from './city/blacktop.js';
@@ -1517,6 +1518,16 @@ if (roadside) {
   // so the free-drive collider and the entrance wave leave it alone, but it still shades the AO.
   roadside.movers?.forEach(markOccluder);
 }
+// The metro's neighbourhood blocks (`?city=metro`): every block city/layout.js handed to a hood's kit,
+// built by city/hoods/index.js. Null on the island, which has no hoods. Wired in exactly the way
+// the roadside business is, a list at a time: `meshes` are static (occluders, solids, the entrance
+// wave's shader), `movers` shade but are driven through, `entryObjects` grow on the CPU.
+const hoods = layout.kitBlocks?.length ? buildHoodBlocks(layout, seed + 733) : null;
+if (hoods) {
+  scene.add(hoods.group);
+  hoods.meshes.forEach(markOccluder);
+  hoods.movers.forEach(markOccluder);
+}
 // The gas station is tappable when it has a pump lane (`site.path`; `?gas=classic` and a block with
 // a closed road have none): a tap sends the taxi through to fill up (`gasRun` below). On the root
 // group, the burger joint's way, so the store, the canopy and the sign all answer.
@@ -1544,7 +1555,7 @@ const manholeSteam = createManholeSteam(scene, manholes?.userData.spots, makeRng
 const occluders = setCityOccluders(
   city.mesh, ...(city.domeMesh ? [city.domeMesh] : []), propsMesh, ...(garage?.meshes ?? []),
   ...(burger?.meshes ?? []), ...(graveyard?.meshes ?? []), ...(roadside?.meshes ?? []),
-  ...(roadside?.sign ? [roadside.sign.shell] : []),
+  ...(roadside?.sign ? [roadside.sign.shell] : []), ...(hoods?.meshes ?? []),
   ...(vet ? [vet.shell] : []), ...(donut ? [donut.sign] : []), ...billboards.flatMap((b) => [b.shell, b.poster]),
 );
 // The same field is what the cars' paint reflects (`propMaterial({ gloss })`, util/geo.js).
@@ -2716,6 +2727,7 @@ for (const [built, landmark] of [
 ]) {
   if (built) for (const [mesh, kind] of landmark.glow(built)) markEmissive(mesh, kind);
 }
+for (const piece of hoods?.pieces ?? []) for (const [mesh, kind] of piece.glow) markEmissive(mesh, kind);
 if (depotPanes) markEmissive(depotPanes, 'window');
 // The vet's OPEN sign, at the strength the depot's and the burger joint's neon bloom at.
 if (vet) markEmissive(vet.glow, 'window');
@@ -3055,7 +3067,7 @@ const freeSolid = steerFree && stick ? buildHeightField(
   city.mesh, ...(city.domeMesh ? [city.domeMesh] : []), ...(garage?.meshes ?? []),
   ...(burger?.meshes ?? []), ...(graveyard && !graveyard.wall ? graveyard.meshes : []), ...(roadside?.meshes ?? []),
   ...(!SIGN_SWAY && roadside?.sign ? [roadside.sign.shell] : []),
-  ...(vet ? [vet.shell] : []),
+  ...(vet ? [vet.shell] : []), ...(hoods?.meshes ?? []),
 ) : null;
 // And two things smaller than a building that still stop it (Tyler, 2026-12-02: "skate park ramps
 // need collision", "big trees should prob get collision"). The skatepark's two quarter pipes and its
@@ -3515,7 +3527,7 @@ const cityEntry = createCityEntry({
   // The garage rises with everything else, shell and shutter alike — both are stamped with the one
   // anchor, so it comes up as a building rather than as a building and a door.
   meshes: [city.mesh, ...city.glass, ...(city.frames ? [city.frames] : []), ...(city.domeMesh ? [city.domeMesh] : []), ...(westEdge ? [westEdge.towers, ...westEdge.glass] : []), ...(westEdge?.frames ? [westEdge.frames] : []), propsMesh, grass.mesh, canopyFuzz.mesh, ...(garage?.meshes ?? []),
-    ...(burger?.meshes ?? []), ...(graveyard?.meshes ?? []), ...(roadside?.meshes ?? []),
+    ...(burger?.meshes ?? []), ...(graveyard?.meshes ?? []), ...(roadside?.meshes ?? []), ...(hoods?.meshes ?? []),
     ...(vet?.meshes ?? []), ...(donut?.meshes ?? []), ...billboards.flatMap((b) => b.meshes), ...(crane?.meshes ?? []),
     ...(lamps ? [lamps.posts, lamps.heads] : []),
     ...(props.courtMesh ? [props.courtMesh] : []), ...(props.skateMesh ? [props.skateMesh] : []),
@@ -3529,10 +3541,10 @@ const cityEntry = createCityEntry({
     ...hoopers.entryObjects, ...rink.entryObjects, ...boombox.entryObjects, ...skaters.entryObjects,
     ...(neighbors?.entryObjects ?? []),
     ...tubeMan.entryObjects, ...(roadside?.entryObjects ?? []), ...(ltrain?.entryObjects ?? []),
-    ...streetProps.entryObjects, ...garbage.entryObjects],
+    ...streetProps.entryObjects, ...garbage.entryObjects, ...(hoods?.entryObjects ?? [])],
   sites: [...city.entrySites, ...(garage ? [garage.entrySite] : []),
     ...(burger ? [burger.entrySite] : []), ...(graveyard ? [graveyard.entrySite] : []),
-    ...(roadside ? [roadside.entrySite] : [])],
+    ...(roadside ? [roadside.entrySite] : []), ...(hoods?.entrySites ?? [])],
   dust,
   // The spawn point for now — the wave is re-aimed at the taxi's *post-warmup* position at the
   // bottom of this file, which is where the player actually first sees the car.
@@ -11146,6 +11158,7 @@ function tick() {
   vet?.update(dt);
   // The car wash's brushes and curtain, and the tube man on its corner.
   roadside?.update(dt);
+  hoods?.update(dt);
   tubeMan.update(dt);
   crane?.update(dt);
   manholeSteam.update(dt, traffic.taxi, 1 - THREE.MathUtils.smoothstep(sun.intensity, 0.3, 2.6));
@@ -13379,6 +13392,8 @@ window.__taxi = {
   tubeMan,
   /** The car wash or gas station (`?roadside=`), or null. */
   roadside,
+  /** The metro's neighbourhood blocks (`?city=metro`, city/hoods/index.js), or null on the island. */
+  hoods,
   /** The riders on the skatepark, and `skaters.park` the park — absent if the city has none. */
   skaters,
   /** The elevated train, or null under `?ltrain=classic` — see game/ltrain.js. */

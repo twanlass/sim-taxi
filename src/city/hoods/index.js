@@ -1,0 +1,158 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { hash01, propMaterial, stampEntry } from '../../util/geo.js';
+import { makeRng } from '../../util/rng.js';
+import { color, jitterColor } from '../../palette.js';
+import { LOT_Y, box } from '../roadside.js';
+
+// The metro's neighbourhood kits, and what places them (`?city=metro`, city/metro.js).
+//
+// city/layout.js hands each hood's blocks over as `block.type = 'hood'` with a `block.kit` saying
+// what goes there; this builds them. A kit is a module in this folder exporting `HOOD` to the
+// contract in README.md, and **plugging one in is one import and one entry in `KITS`** below.
+// A hood with no kit yet gets `stubKit`: a plain block in the hood's colour, so the map can be
+// read (and driven, and checked) before any kit lands.
+
+// --- The kits. Add a line each: `import { HOOD as chinatown } from './chinatown.js';` ------------
+const KITS = [
+  // chinatown, harbor, uptown, oldtown, boardwalk, industrial, campus,
+];
+
+const byId = new Map(KITS.map((hood) => [hood.id, hood]));
+
+/**
+ * `?hoodlook=chinatown:chinatown-shophouses,harbor:harbor-sheds` pins a hood to one of its filler
+ * looks, for comparing them (Tyler, 2026-12-26: "Build several neighborhood options"). Unpinned, a
+ * hood mixes all of its fillers by block. Headless tools take `HOODLOOK=`.
+ */
+const LOOK_ASK = (typeof location !== 'undefined'
+  ? new URLSearchParams(location.search).get('hoodlook')
+  : globalThis.process?.env?.HOODLOOK) || '';
+const LOOKS = new Map(LOOK_ASK.split(',').filter(Boolean).map((pair) => pair.split(':')));
+
+const cap = (id) => id[0].toUpperCase() + id.slice(1);
+
+/**
+ * The placeholder kit for a hood: fillers are two or three flat-roofed boxes in the hood's colour,
+ * landmarks one taller box with a darker cap. Built to the same contract as a real kit, so swapping
+ * one in changes nothing here.
+ */
+function stubKit(id) {
+  const build = (tall) => (block, rng) => {
+    const { x0, x1, z0, z1, cx, cz } = block.bounds;
+    const wall = color(`stub${cap(id)}`);
+    const parts = [];
+    if (tall) {
+      const h = rng.range(7, 9.5);
+      parts.push(box(x1 - x0 - 4, h, z1 - z0 - 4, cx, LOT_Y, cz, jitterColor(wall, rng, { l: 0.03 })));
+      parts.push(box(x1 - x0 - 3.6, 0.3, z1 - z0 - 3.6, cx, LOT_Y + h, cz, color('stubRoof')));
+    } else {
+      const split = rng.range(-1.2, 1.2);
+      for (const [a, b] of [[x0 + 1.2, cx + split - 0.25], [cx + split + 0.25, x1 - 1.2]]) {
+        const h = rng.range(2.8, 5.2);
+        parts.push(box(b - a, h, z1 - z0 - 2.4, (a + b) / 2, LOT_Y, cz, jitterColor(wall, rng, { l: 0.05 })));
+        parts.push(box(b - a + 0.2, 0.22, z1 - z0 - 2.2, (a + b) / 2, LOT_Y + h, cz, color('stubRoof')));
+      }
+    }
+    const shell = new THREE.Mesh(mergeGeometries(parts, false), propMaterial());
+    parts.forEach((p) => p.dispose());
+    shell.name = `stub-${id}`;
+    const group = new THREE.Group();
+    group.add(shell);
+    return { group };
+  };
+  return {
+    id, label: cap(id), stub: true,
+    fillers: [{ id: `${id}-stub`, label: `${cap(id)}: placeholder`, create: build(false) }],
+    landmarks: [{ id: `${id}-stub-mark`, label: `${cap(id)}: placeholder set piece`, create: build(true) }],
+  };
+}
+
+/** The kit for a hood: the real one if it is plugged in, the placeholder if not. */
+export const kitFor = (id) => byId.get(id) ?? stubKit(id);
+
+/** Which piece of a kit a block gets. Landmarks in order; fillers by the pinned look, or by hash. */
+function pieceFor(kit, block) {
+  const { slot, index } = block.kit;
+  if (slot === 'landmark' && kit.landmarks?.length) return kit.landmarks[index % kit.landmarks.length];
+  const fillers = kit.fillers?.length ? kit.fillers : kit.landmarks;
+  const pinned = fillers.find((f) => f.id === LOOKS.get(kit.id));
+  if (pinned) return pinned;
+  return fillers[Math.floor(hash01(block.bounds.cx * 0.37, block.bounds.cz * 0.61) * fillers.length) % fillers.length];
+}
+
+const IDENTITY = new THREE.Matrix4();
+const isStill = (mesh) => mesh.matrixWorld.equals(IDENTITY);
+
+/**
+ * Build every kit block of a layout. Returns what main.js wires in, in the shapes the other
+ * whole-block landmarks already use:
+ *
+ *   group         everything, to add to the scene
+ *   meshes        the static meshes: occluders, free-drive solids, and the entrance wave's shader
+ *   movers        meshes with a transform of their own: they shade and hide, but are not solid
+ *   entryObjects  `{ object, x, z, rand }` for the wave's CPU-grown list (game/cityentry.js)
+ *   entrySites    `{ x, z, r, rand }`, one a block, for the dust
+ *   update(dt)    every piece's own
+ *   pieces        `{ block, hood, id, built, glow }`: a piece's anchors, and its lit meshes as
+ *                 `[mesh, kind]` pairs for the bloom (the piece's own `glow(built)`, as `LANDMARK.glow`)
+ *
+ * **What a kit may leave out.** The contract only asks a piece for `{ group, update? }`. Where it
+ * also returns `meshes`/`entryObjects`/`entrySite` (as city/movietheater.js does) those are used as
+ * given; where it does not, they are worked out here: a mesh whose world matrix is the identity is
+ * static and is stamped with the block's entrance anchor if the kit did not, and anything else is a
+ * mover and grows on the CPU. So a kit that animates a mesh has to give it a transform (a pivot at
+ * the thing's own position), which it needs anyway to turn about the right point.
+ */
+export function buildHoodBlocks(blocks, seed = 0) {
+  const group = new THREE.Group();
+  group.name = 'hoods';
+  const out = { group, meshes: [], movers: [], entryObjects: [], entrySites: [], pieces: [], updaters: [] };
+  for (const block of blocks.kitBlocks ?? []) {
+    const kit = kitFor(block.kit.hood);
+    const piece = pieceFor(kit, block);
+    const { cx, cz, x0, x1, z0, z1 } = block.bounds;
+    const rng = makeRng((seed + Math.floor(hash01(cx, cz) * 1e6)) >>> 0);
+    const built = piece.create(block, rng);
+    group.add(built.group);
+    built.group.updateMatrixWorld(true);
+    const rand = hash01(cx, cz);
+    const all = [];
+    built.group.traverse((o) => { if (o.isMesh) all.push(o); });
+    const grown = new Set((built.entryObjects ?? []).map((e) => e.object));
+    const underGrown = (mesh) => { for (let o = mesh; o; o = o.parent) if (grown.has(o)) return true; return false; };
+    const meshes = built.meshes ?? all.filter((m) => isStill(m) && !underGrown(m));
+    const still = meshes.filter((m) => isStill(m) && !underGrown(m));
+    for (const mesh of still) {
+      if (!mesh.geometry.attributes.aEntry) stampEntry(mesh.geometry, cx, cz, rand);
+    }
+    const movers = all.filter((m) => !still.includes(m));
+    out.meshes.push(...still);
+    out.movers.push(...movers);
+    out.entryObjects.push(...(built.entryObjects
+      ?? movers.filter((m) => !movers.includes(m.parent)).map((object) => ({ object, x: cx, z: cz, rand }))));
+    out.entrySites.push(built.entrySite ?? { x: cx, z: cz, r: Math.max(x1 - x0, z1 - z0) / 2, rand });
+    for (const mesh of all) {
+      if (mesh.material?.transparent) continue;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+    }
+    if (built.update) out.updaters.push(built.update);
+    out.pieces.push({ block, hood: kit.id, id: piece.id, built, glow: piece.glow?.(built) ?? [] });
+  }
+  // Street dressing, a hood at a time: lantern strings, palms, bollards. Not solid, not stamped.
+  out.dress = [];
+  for (const kit of KITS) {
+    if (!kit.dress) continue;
+    const mine = blocks.filter((b) => b.hood === kit.id);
+    if (!mine.length) continue;
+    const dressed = kit.dress({ blocks: mine, rng: makeRng((seed + 7919 * (KITS.indexOf(kit) + 1)) >>> 0) });
+    if (!dressed?.group) continue;
+    group.add(dressed.group);
+    dressed.group.traverse((o) => { if (o.isMesh) out.movers.push(o); });
+    if (dressed.update) out.updaters.push(dressed.update);
+    out.dress.push({ hood: kit.id, ...dressed });
+  }
+  out.update = (dt) => { for (const fn of out.updaters) fn(dt); };
+  return out;
+}

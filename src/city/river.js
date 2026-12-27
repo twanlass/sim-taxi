@@ -4,7 +4,7 @@ import { bakeColor, propMaterial } from '../util/geo.js';
 import { PALETTE, color, jitterColor } from '../palette.js';
 import {
   GRID_I, GRID_J, lineX, lineZ, halfRoadZ, riverBanks, riverRow, segmentKey,
-  harborBasin, coastEast, coastWest, coastNorth, isArterialZ, LTRAIN_NS, BIG_CITY, SIDEWALK_EXTRA,
+  harborBasin, coastEast, coastWest, coastNorth, isArterialZ, LTRAIN_NS, BIG_CITY, SIDEWALK_EXTRA, METRO,
 } from './grid.js';
 import {
   harborPiers, coastZ, seaInset, seaStartX, coastArcStart, southShore, shoreZ, seaRimSouth, southKerbZ,
@@ -264,6 +264,16 @@ export function planRiver(rng) {
     for (const [i, kind] of crossings) if (kind === 'fixed') crossings.set(i, 'water');
     crossings.set(1, 'fixed');
     crossings.set(GRID_I - 1, 'fixed');
+    // **The metro has five** (`?city=metro`): those two, the leaf in the middle, and a fixed span on
+    // each of its two north-south arterials (lines 3 and 7, city/layout.js). Three across eleven
+    // lines left four blocks between every way over, which on a map this wide is a detour the
+    // player gives up on; five puts a crossing every second line, the island's own spacing. And
+    // every fixed span arches, so it is four Big Air jumps rather than two. The leaf up still leaves
+    // four ways across.
+    if (METRO) {
+      crossings.set(3, 'fixed');
+      crossings.set(GRID_I - 3, 'fixed');
+    }
   }
 
   // The crossings with no bridge are closed roads in the ordinary sense — `legalExits` drops them,
