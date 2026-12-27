@@ -75,6 +75,16 @@ let PULLOVER_MOUNT = 0.6
 let PULLOVER_ROLL = 0.11
 let PULLOVER_RISE = 5.0
 let PULLOVER_FALL = 2.2
+// Pulling over for the taxi's fake siren: traffic.js `SIREN_RANGE`, with the reasons.
+let SIREN_RANGE = 44.0, SIREN_PAST = 6.0
+let SIREN_LATERAL = 2.6
+let SIREN_COS = cos(50 * Double.pi / 180)
+let SIREN_MIN_V = 2.0
+let SIREN_HOLD = 0.5
+let SIREN_OVER = 7.0, SIREN_BACK = 3.2
+let SIREN_STEER_V = 9.0
+let SIREN_CLEAR = 0.9
+let SIREN_MID = 0.45
 let SCATTER_RANGE = 40.0
 let SCATTER_SPEED = 2.0
 let SCATTER_STRAIGHT_W = 0.04
@@ -366,6 +376,9 @@ func stuntPass(_ car: Car, _ id: String) -> Bool {
 
 struct LaneBlock { var axis: String; var line: Int; var s: Double; var dir: Double }
 var laneBlocks: [LaneBlock] = []
+/// The taxi and the way it is pointing, while its fake siren is running.
+struct SirenRun { let x: Double, z: Double, fx: Double, fz: Double }
+var sirenRun: SirenRun? = nil
 
 func priorityCovers(_ i: Int, _ j: Int) -> Bool { priorityJunction != nil && priorityJunction!.i == i && priorityJunction!.j == j }
 func streetAxis(_ node: Node, _ index: Int) -> String {
@@ -583,6 +596,10 @@ final class Car {
     var stageSignal: String? = nil
     var stageLampsOff = false
     var pullover = 0.0, pulloverSlope = 0.0
+    /// Pulled over for the taxi's fake siren, 0...1 (SIREN_RANGE), how fast, the steering for it, and how much longer.
+    var aside = 0.0, asideV = 0.0, asideSlope = 0.0, asideT = 0.0
+    /// The taxi's own: its fake siren is running (Game/FakeSiren.swift), and how far it has moved in off the kerb for it.
+    var fakeSiren = false, sirenMid = 0.0
     var scatter = 0.0
     var siren = false
     var chase = 0.0, pursuit = 0.0
@@ -720,6 +737,8 @@ final class Car {
         x = f.x; z = f.z; yaw = f.yaw; crashed = f.crashed; staged = f.staged
         kerbLift = f.kerbLift; stageSignal = f.stageSignal; stageLampsOff = f.stageLampsOff
         pullover = f.pullover; pulloverSlope = f.pulloverSlope; scatter = f.scatter
+        aside = f.aside; asideV = f.asideV; asideSlope = f.asideSlope; asideT = f.asideT
+        fakeSiren = f.fakeSiren; sirenMid = f.sirenMid
         siren = f.siren; chase = f.chase; pursuit = f.pursuit; ram = f.ram
         uturnWanted = f.uturnWanted; uturn = f.uturn; uturnWait = f.uturnWait; uturnGaveUp = f.uturnGaveUp
         skin = f.skin; skinLamps = f.skinLamps; skinRoot = f.skinRoot; skinMatrix = f.skinMatrix; skinPose = f.skinPose
@@ -947,7 +966,9 @@ func cruiseCapFor(_ car: Car) -> Double {
         * (1 + (CHASE_SPEED - 1) * car.chase)
         * (1 + (PURSUIT_LIFT - 1) * car.pursuit)
         * (1 - PULLOVER_BRAKE * car.pullover)
+        * (car.asideT > 0 ? max(0, 1 - 1.1 * car.aside) : 1)
 }
+func asideNow(_ car: Car) -> Bool { car.aside > SIREN_CLEAR }
 func chaseAccelFor(_ car: Car) -> Double {
     (car.robo ? ROBO_ACCEL_SCALE : 1) * max(
         ACCEL + (scatterAccel() - ACCEL) * car.scatter,

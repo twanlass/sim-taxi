@@ -2781,7 +2781,7 @@ clone could not resolve the older commits.
 | `Game/RepairStorm.swift` | `src/game/repairstorm.js`, `src/geometry/repairstorm.js` | b9ce1cb |
 | `Game/GarageDeck.swift`, `PackOpening.swift`, `UI/GarageMenuView.swift` | `src/game/garagecards.js`, `src/game/packopening.js` | 8812dd71 |
 | `Game/TaxiParts.swift`, `Game/TaxiMesh.swift` (`wear`), `tools/kit.mjs` (the fitted parts) | `src/geometry/taxiparts.js`, `src/geometry/streettaxi.js`, `src/geometry/taxi.js` (`setParts`) | f3dcb872 |
-| `Game/Upgrades.swift`, `PartSprings.swift`, `Tumble.swift`, `StreetParts.swift`, `RiderFall.swift`, `Magnet.swift`, `Ejector.swift`, `Jet.swift`, `Goose.swift`, `OilSlick.swift`, `Squawk.swift`, `SlideSparks.swift`, `Disco.swift`, `PaintTrail.swift`, `Airbag.swift`, `PartsRig.swift`, `PartsMesh.swift`, `PartsWire.swift`, `tools/partstrace` | `src/game/upgrades.js`, `src/game/streetparts.js`, `src/game/tumble.js`, `src/game/magnet.js`, `src/game/ejector.js`, `src/game/jet.js`, `src/game/riderfall.js`, `src/game/goose.js`, `src/game/oilslick.js`, `src/game/squawk.js`, `src/game/slidesparks.js`, `src/game/disco.js`, `src/game/sparkles.js`, `src/game/painttrail.js`, `src/util/gputrail.js`, `src/geometry/paintpipe.js`, `src/game/airbag.js`, `src/geometry/taxi.js` (`buildUpgrades`), `src/geometry/flex.js`, `src/geometry/mirrorball.js`, `src/geometry/boxingglove.js`, `src/geometry/magnet.js`, `src/geometry/oilplate.js`, `src/geometry/rooftoys.js`, `src/geometry/ejectorseat.js`, `src/geometry/jetengine.js` | 9cf009d1 |
+| `Game/Upgrades.swift`, `PartSprings.swift`, `Tumble.swift`, `StreetParts.swift`, `RiderFall.swift`, `Magnet.swift`, `Ejector.swift`, `Jet.swift`, `Goose.swift`, `OilSlick.swift`, `Squawk.swift`, `SlideSparks.swift`, `Disco.swift`, `PaintTrail.swift`, `Airbag.swift`, `FakeSiren.swift`, `PartsRig.swift`, `PartsMesh.swift`, `PartsWire.swift`, `tools/partstrace` | `src/game/upgrades.js`, `src/game/streetparts.js`, `src/game/tumble.js`, `src/game/magnet.js`, `src/game/ejector.js`, `src/game/jet.js`, `src/game/riderfall.js`, `src/game/goose.js`, `src/game/oilslick.js`, `src/game/squawk.js`, `src/game/slidesparks.js`, `src/game/disco.js`, `src/game/sparkles.js`, `src/game/painttrail.js`, `src/util/gputrail.js`, `src/geometry/paintpipe.js`, `src/game/airbag.js`, `src/geometry/taxi.js` (`buildUpgrades`), `src/geometry/flex.js`, `src/geometry/mirrorball.js`, `src/geometry/boxingglove.js`, `src/geometry/magnet.js`, `src/geometry/oilplate.js`, `src/geometry/rooftoys.js`, `src/geometry/ejectorseat.js`, `src/geometry/jetengine.js` | 9cf009d1 |
 | `Game/CarDamage.swift` | `src/game/cardamage.js` | b6acc948 |
 | `Game/RepairFx.swift` | `src/game/repairfx.js` | 4587615f |
 | `Game/Errands.swift` | `src/main.js`: `routeTo`, `scriptedRouteTo`, `freeStops`, `canRepair`, `canFuel`, `resumeJob`, `divertToParcel`, the depot run's and the lots' hooks (L1669-1855), the picker's package branch, the `detoured` re-plan (L9597), the courier's events (L10148) | f18cf74e |
@@ -3449,6 +3449,7 @@ parts do to the drive. The garage sells them (`PartsWire` sets `Game.shopStock`)
 | `game/streetparts.js`, `game/tumble.js` | `StreetParts.swift`, `Tumble.swift` |
 | `game/{magnet,ejector,jet,riderfall,goose,oilslick,squawk,slidesparks}.js`, `game/{disco,sparkles}.js` | a file each, `Disco.swift` for the last two |
 | `geometry/dogears.js`, `game/dog.js` | `Dog.swift` (the curves, no kit; `PartsMesh.swift` bends the meshes) |
+| `game/{fakesiren,furymark}.js`, `sim/traffic.js` `sirenAsks` | `FakeSiren.swift`, `TrafficUpdate.swift` |
 | `geometry/mirrorball.js` | `MirrorBall` in `PartsMesh.swift` |
 | `game/partloss.js`, `geometry/taxi.js` `trunkLoad` | `PartLoss.swift`, `TaxiDamageRig.trunkLoad` |
 | `game/airbag.js`, `geometry/airbagball.js` | `Airbag.swift` (`BallBounce`, and `Airbag` for the drawing), `CrashWire.airbagSave` |
@@ -3481,6 +3482,10 @@ calls `setTaxiFit` for the four looks above and hands the rest to the rig, the c
 - **The rider in the ejector seat is posed in the world every frame,** where the web hangs them off the seat.
   The crash tape gets them as a node of their own (`SeatedRiderNode`, `GuestTape.swift`). The air behind an
   ejected rider is one node, `eject-stream`, whose every corner is rewritten as a `TaxiPatch`.
+- **The fake siren is one group, `taxi-siren`,** grafted whole (`tools/kitgraft.mjs --names fury-mark --worn siren`), and its
+  beams draw with the L train's cone. How high it stands on each hat is a table (`PartsRig.CROWN`), measured off the web's
+  `crownOf`: a new hat needs a row. The cars pulling over are held to the web by `simtrace`'s `siren` scenario, four
+  minutes with 1.8e-7 the worst difference.
 - **The rocket engine is a group, grafted whole** (`kitgraft.mjs --worn jet`): `taxi-jet`, the engine and four flames, one
   shown at a time. Its shake and its fire are `PartsRig.jet`, which is on the crash tape as a node of its own
   (`JetTapeNode`), since on the web they are meshes on the taxi's tree.

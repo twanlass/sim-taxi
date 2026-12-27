@@ -45,6 +45,8 @@ final class PartsWire {
     let disco: Disco
     let dog: Dog
     let trail: PaintTrail
+    let siren: FakeSiren
+    let fury = FuryMark()
     private(set) var slides: SlideSparks! = nil
     /// Nil under `-partdamage classic`, and until there is a taxi to damage.
     private(set) var loss: PartLoss? = nil
@@ -81,7 +83,7 @@ final class PartsWire {
                           return Goose.Flyer(x: p.x, y: p.y, z: p.z, stunned: p.stun > 0, stun: { heli.stun($0) })
                       },
                       pose: { rig.goose = $0 })
-        oil = OilSlick(cars: { traffic.cars }, taxi: taxi, fitted: { rig.has("oil") },
+        oil = OilSlick(cars: { traffic.cars }, taxi: taxi, fitted: { rig.has("oil") && !taxi.ball },
                        chasers: { traffic.cars.filter { $0.chase > 0 && ($0.police || $0.paparazzi) } },
                        // Flat road only: not a lawn, a kerb, or an arched bridge, which it would lie through.
                        road: { [unowned game] x, z in
@@ -99,6 +101,9 @@ final class PartsWire {
         trail = PaintTrail(rng: Rng(Int(game.runSeed) + 877))
         drops = game.kit?.node(PaintTrail.poolName)
         drops?.visible = true   // baked hidden, empty
+        siren = FakeSiren(taxi: taxi, fitted: { rig.has("siren") },
+                          held: { [unowned game] in taxi.boost && !taxi.ball && !taxi.boostEasing && !(game.fares?.state.gameOver ?? false) },
+                          pose: { rig.beacon = $0 })
         slides = SlideSparks(throwing: { [unowned game] t in
             game.fx?.sparks.burst(t.x, t.y, t.z, t.yaw, t.count, t.v, reach: t.reach, lift: t.lift, floor: t.floor, tint: t.tint)
         }, onStep: { [unowned game] in game.onSound?(.haptic("drift")) })
@@ -194,18 +199,20 @@ final class PartsWire {
         updateOil(dt)
         disco.update(dt)
         dog.update(dt)
+        siren.update(dt)
+        fury.update(dt)
         // The chameleon paint: new colours every shift.
         game.taxiMesh?.parts.paint.setCoat(game.waves.state.wave)
     }
     /// After the Loco plume, which it burns with.
     func updateJet(_ dt: Double, boosting: Bool) {
         let taxi = game.traffic.taxi
-        jet.update(dt, boosting || taxi.drift?.phase == "carry" || taxi.freeKick > 0)
+        jet.update(dt, !taxi.ball && (boosting || taxi.drift?.phase == "carry" || taxi.freeKick > 0))
     }
     /// main.js `layPaint`, after the taxi has been posed for the frame.
     func layPaint(_ dt: Double) {
         let taxi = game.traffic.taxi
-        trail.update(dt, taxi, on: owned.level("paint") > 0 && !taxi.crashed && !taxi.staged, up: airborneHeight(taxi),
+        trail.update(dt, taxi, on: owned.level("paint") > 0 && !taxi.crashed && !taxi.staged && !taxi.ball, up: airborneHeight(taxi),
                      floor: tossGround(taxi.x, taxi.z), shift: game.waves.state.wave)
     }
     /// The paint in the air, by its node in the kit.
@@ -252,6 +259,8 @@ final class PartsWire {
         disco.reset()
         dog.reset()
         trail.reset()
+        siren.reset()
+        fury.reset()
     }
 
     /// `dark`: 0 in full sun to 1 at night or under a storm, for the ball.
@@ -262,7 +271,7 @@ final class PartsWire {
         let taxi = game.traffic.taxi
         game.taxiMesh?.street?.pose(zap: magnet.zap, beam: magnet.beam, sun: game.weather?.look.sunDirection ?? V3(0, 1, 0), dark: max(dark, runningLightsAt(taxi.x, taxi.z)))
         fx?.pose(ejector: ejector, squawk: squawk, disco: disco, slides: slides,
-                 oil: (puddles.visible, 0.35 + 0.65 * wSmoothstep(game.weather?.look.sunIntensity ?? 2.6, 0.3, 2.6)))
+                 oil: (puddles.visible, 0.35 + 0.65 * wSmoothstep(game.weather?.look.sunIntensity ?? 2.6, 0.3, 2.6)), vein: fury)
     }
 
     // MARK: What it looks, feels and sounds like

@@ -64,6 +64,8 @@ export const PARTS = Object.freeze([
     about: 'Cop on your tail? The plate flips up and pours oil. They spin out and give up. So do you, if you drive on it.', built: true },
   { id: 'airbag', name: 'Beach ball airbag', kind: 'useful', cost: 120, does: ['One saved wreck,', 'then it pops'],
     about: 'The hit that would wreck you blows the taxi up into a giant beach ball. Bounce away, pop, and keep driving. Good for one save.', built: true },
+  { id: 'siren', name: 'Fake siren', kind: 'useful', cost: 80, does: ['Cars pull over', 'on Loco'], spot: 'roof', short: 'siren',
+    about: 'Hold Loco and cars pull up on the curb to let you by. Real cops are not amused.', built: true },
   { id: 'eject', name: 'Ejector seat', kind: 'fun', cost: 75, does: ['Riders sit out', 'back, then blast'], spot: 'trunk', short: 'ejector',
     about: 'Riders sit out on your trunk. Get close and they blast off into their building.', built: true },
   { id: 'cham', name: 'Chameleon', kind: 'fun', cost: 75, does: ['Cops lose you', 'twice as fast'],

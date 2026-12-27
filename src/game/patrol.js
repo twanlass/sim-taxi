@@ -220,6 +220,15 @@ const HANDOFF_GRACE = 1.5;
  */
 const RAMMED_GRACE = 1.5;
 
+/**
+ * A cop that sees the taxi running a fake siren (the shop's, game/fakesiren.js) is furious: spotted from
+ * twice as far off, and for the rest of that chase both of the ways to lose it take twice as long. Being on
+ * the taxi's tail when the light comes on counts as seeing it. It is what the siren costs, since on an
+ * empty street it is only ever good news.
+ */
+const FAKE_SPOT = 2;
+const FURY = 0.5;
+
 // --- The capture model ------------------------------------------------------------------------
 //
 // One rule each way, the same for every cop in the game (Tyler, 2026-10-14: "hitting a cop is insta
@@ -339,15 +348,18 @@ export function holdArrest(cop) {
  *                 measured; main.js turns it on unless `?standdown=classic`
  * @param slip     how fast the two escape clocks run up, 1 for an ordinary taxi (the chameleon paint)
  * @param onLost   `(cop) => void` — the taxi got away
+ * @param onFurious `(cop) => void` — it has just seen the taxi running a fake siren (FURY)
  * @param onHid    `(cop) => void` — the taxi got away into the depot (`hideout`)
  */
 export function createPatrol({
   rng, police, traffic, taxi, blocked = () => false, capture = false, resume = false, slip = () => 1,
-  onSpotted = () => {}, onCaught = () => {}, onRammed = () => {}, onLost = () => {}, onHid = () => {},
+  onSpotted = () => {}, onCaught = () => {}, onRammed = () => {}, onLost = () => {}, onFurious = () => {}, onHid = () => {},
 }) {
   const pin = createPin(taxi);
   const state = {
     phase: 'off',
+    /** This chase's cop has seen the taxi's fake siren — see FURY. */
+    furious: false,
     /** Seconds until the next patrol comes in. The first is short: a run opens with a patrol due. */
     cooldown: rng.range(5, 12),
     cooldownRange: [16, 30],
@@ -672,6 +684,7 @@ export function createPatrol({
     cop.ram = grace <= 0;
     cop.route = [];
     state.phase = 'chase';
+    state.furious = false;
     state.elapsed = 0;
     state.clear = 0;
     state.unseen = 0;
@@ -795,7 +808,7 @@ export function createPatrol({
     if (taxi.crashed) return;   // the run is ending; leave the scene as it is for the shot
 
     const near = gap(cop);
-    const sees = boosting && near <= SPOT_RANGE && !taxi.staged;
+    const sees = boosting && near <= SPOT_RANGE * (taxi.fakeSiren ? FAKE_SPOT : 1) && !taxi.staged;
 
     if (state.phase === 'patrol') {
       // A robbery wants the streets: stand the patrol down rather than have a dark cop car
@@ -823,6 +836,8 @@ export function createPatrol({
       cop.ram = false;
     }
     const seen = inSight(cop);
+    if (seen && taxi.fakeSiren && !state.furious) { state.furious = true; onFurious(cop); }
+    const slips = slip() * (state.furious ? FURY : 1);
     steer(cop, seen);
     // Asked every frame, so it lapses the moment the taxi turns off. The U-turn re-plans nothing
     // itself: it leaves the cop with no route, and `steer` above picks that up next frame.
@@ -850,8 +865,8 @@ export function createPatrol({
       catchTaxi(cop);
       return;
     }
-    state.clear = near > ESCAPE_RANGE ? state.clear + dt * slip() : Math.max(0, state.clear - dt);
-    state.unseen = seen ? Math.max(0, state.unseen - dt) : state.unseen + dt * slip();
+    state.clear = near > ESCAPE_RANGE ? state.clear + dt * slips : Math.max(0, state.clear - dt);
+    state.unseen = seen ? Math.max(0, state.unseen - dt) : state.unseen + dt * slips;
     if (state.clear >= ESCAPE_HOLD || state.unseen >= SIGHT_HOLD || state.elapsed > CHASE_MAX) {
       state.lost += 1;
       if (resume) resumePatrol(cop);

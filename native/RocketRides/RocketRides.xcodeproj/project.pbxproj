@@ -23,6 +23,7 @@
 		BB31148E65768BFBB3420680 /* PartsWire.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D401C5D0460F82E5D866B49 /* PartsWire.swift */; };
 		B4C70738B8A8D10274BAA2DD /* PartsMesh.swift in Sources */ = {isa = PBXBuildFile; fileRef = 233D97E5EC88D135C453164D /* PartsMesh.swift */; };
 		66A863192EA747392D1C120E /* Disco.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A7CE97C1DD1379C7A18240B /* Disco.swift */; };
+		5F1E4A7C09B34D2E8C61A3F1 /* FakeSiren.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F1E4A7C09B34D2E8C61A3F0 /* FakeSiren.swift */; };
 		D675E4938D6D75FAFD9D7088 /* SlideSparks.swift in Sources */ = {isa = PBXBuildFile; fileRef = C692DC5431DF72AFD276D072 /* SlideSparks.swift */; };
 		FD6E5903EDC54073F492E3DD /* Squawk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F57FE60E155BC4470287A53 /* Squawk.swift */; };
 		26D52378411DA1E8F13FA4F3 /* Goose.swift in Sources */ = {isa = PBXBuildFile; fileRef = 408667B6533D0E1B56FF04D1 /* Goose.swift */; };
@@ -659,6 +660,7 @@
 		EBEA4A657F8ED2411059815C /* PartsWire.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D401C5D0460F82E5D866B49 /* PartsWire.swift */; };
 		40019BAC80BE2B04E06B0676 /* PartsMesh.swift in Sources */ = {isa = PBXBuildFile; fileRef = 233D97E5EC88D135C453164D /* PartsMesh.swift */; };
 		FDE13BA132744585C3A6C01A /* Disco.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A7CE97C1DD1379C7A18240B /* Disco.swift */; };
+		5F1E4A7C09B34D2E8C61A3F2 /* FakeSiren.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F1E4A7C09B34D2E8C61A3F0 /* FakeSiren.swift */; };
 		2BDC595EFBCEFC64A938CFA8 /* SlideSparks.swift in Sources */ = {isa = PBXBuildFile; fileRef = C692DC5431DF72AFD276D072 /* SlideSparks.swift */; };
 		8F931F163AEF5840C6EC721A /* Squawk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F57FE60E155BC4470287A53 /* Squawk.swift */; };
 		0A7A9D93199498B77C927449 /* Goose.swift in Sources */ = {isa = PBXBuildFile; fileRef = 408667B6533D0E1B56FF04D1 /* Goose.swift */; };
@@ -799,6 +801,7 @@
 		2D401C5D0460F82E5D866B49 /* PartsWire.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PartsWire.swift; sourceTree = "<group>"; };
 		233D97E5EC88D135C453164D /* PartsMesh.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PartsMesh.swift; sourceTree = "<group>"; };
 		1A7CE97C1DD1379C7A18240B /* Disco.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Disco.swift; sourceTree = "<group>"; };
+		5F1E4A7C09B34D2E8C61A3F0 /* FakeSiren.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FakeSiren.swift; sourceTree = "<group>"; };
 		C692DC5431DF72AFD276D072 /* SlideSparks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlideSparks.swift; sourceTree = "<group>"; };
 		7F57FE60E155BC4470287A53 /* Squawk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Squawk.swift; sourceTree = "<group>"; };
 		408667B6533D0E1B56FF04D1 /* Goose.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Goose.swift; sourceTree = "<group>"; };
@@ -1173,6 +1176,7 @@
 				2D401C5D0460F82E5D866B49 /* PartsWire.swift */,
 				233D97E5EC88D135C453164D /* PartsMesh.swift */,
 				1A7CE97C1DD1379C7A18240B /* Disco.swift */,
+				5F1E4A7C09B34D2E8C61A3F0 /* FakeSiren.swift */,
 				C692DC5431DF72AFD276D072 /* SlideSparks.swift */,
 				7F57FE60E155BC4470287A53 /* Squawk.swift */,
 				408667B6533D0E1B56FF04D1 /* Goose.swift */,
@@ -1821,6 +1825,7 @@
 				BB31148E65768BFBB3420680 /* PartsWire.swift in Sources */,
 				B4C70738B8A8D10274BAA2DD /* PartsMesh.swift in Sources */,
 				66A863192EA747392D1C120E /* Disco.swift in Sources */,
+				5F1E4A7C09B34D2E8C61A3F1 /* FakeSiren.swift in Sources */,
 				D675E4938D6D75FAFD9D7088 /* SlideSparks.swift in Sources */,
 				FD6E5903EDC54073F492E3DD /* Squawk.swift in Sources */,
 				26D52378411DA1E8F13FA4F3 /* Goose.swift in Sources */,
@@ -2144,6 +2149,7 @@
 				EBEA4A657F8ED2411059815C /* PartsWire.swift in Sources */,
 				40019BAC80BE2B04E06B0676 /* PartsMesh.swift in Sources */,
 				FDE13BA132744585C3A6C01A /* Disco.swift in Sources */,
+				5F1E4A7C09B34D2E8C61A3F2 /* FakeSiren.swift in Sources */,
 				2BDC595EFBCEFC64A938CFA8 /* SlideSparks.swift in Sources */,
 				8F931F163AEF5840C6EC721A /* Squawk.swift in Sources */,
 				0A7A9D93199498B77C927449 /* Goose.swift in Sources */,

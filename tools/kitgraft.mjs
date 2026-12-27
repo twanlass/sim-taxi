@@ -9,6 +9,7 @@
  *                               puts on the taxi.
  *                               `dog` brings its tongue too, and its ears and tongue go in straight, as kit.mjs has them. The monster
  *                               wheels are `monster-front-left` and so on, and `monster-frame` (Game/TaxiParts.swift)
+ *                               (`siren` is the whole light, `taxi-siren`: its cord, its lamp and its beams)
  *     [--swap drawbridge]       a web change to the shape of something the kit already has: its subtree is
  *                               rewritten in place, node for node, so the two trees must match by name and order
  *
@@ -31,6 +32,7 @@ function arg(name, fallback) {
 }
 const base = arg('url', 'http://localhost:5199');
 const kitPath = arg('kit', 'native/RocketRides/Data/kit.bin');
+// Parts that are more than one mesh: the group they hang in.
 const worn = arg('worn', '').split(',').filter(Boolean);
 const names = [...arg('names', '').split(',').filter(Boolean)];
 const swaps = arg('swap', '').split(',').filter(Boolean);

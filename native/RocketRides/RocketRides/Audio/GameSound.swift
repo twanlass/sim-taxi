@@ -147,6 +147,7 @@ final class GameSound {
         f.over = over
         f.menu = game.flow?.parked() ?? false          // `!runBegun`
         f.sirens = game.traffic.cars.filter { $0.siren && !$0.crashed }.map { (x: $0.x, z: $0.z) }
+        f.fakeSiren = taxi.fakeSiren
         f.rotor = game.story?.heli?.loudness(taxi.x, taxi.z) ?? 0
         f.ambient = ambient(game)
         f.city = city(game)

@@ -265,7 +265,7 @@ final class OilSlick {
         guard var m = mine else { return }
         m.t += dt
         let u = min(1, m.t / OWN_SPIN)
-        let over = u >= 1 || taxi.crashed || taxi.staged
+        let over = u >= 1 || taxi.crashed || taxi.staged || taxi.ball
         taxi.oilYaw = over ? 0 : m.dir * Double.pi * 2 * smooth(u)
         mine = over ? nil : m
         if over { for cb in onStop { cb(taxi) } }
@@ -281,7 +281,7 @@ final class OilSlick {
                 if car === taxi {
                     if slick === laying { continue }
                     if slick.off(taxi.x, taxi.z) > SLICK_HALF + ARM { slick.armed = true }
-                    if !slick.armed || mine != nil || taxi.crashed || taxi.staged || airborneHeight(taxi) > 0.05 { continue }
+                    if !slick.armed || mine != nil || taxi.ball || taxi.crashed || taxi.staged || airborneHeight(taxi) > 0.05 { continue }
                     if abs(taxi.v) < FIRE_MIN_V || !slick.under(taxi) { continue }
                     slick.armed = false
                     turn = -turn

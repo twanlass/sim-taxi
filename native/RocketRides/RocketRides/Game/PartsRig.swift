@@ -312,6 +312,18 @@ final class PartsRig {
                 applyQuaternion(V3(1, 0, 0), multiplyQuaternions(p.quaternion, q)))
     }
 
+    // --- The fake siren ---
+    /// 0 out to 1 lit, and the beams: how far round they are, and how long.
+    var beacon = (lamp: 0.0, turn: 0.0, level: 0.0)
+    /// How high each hat stands over its brim in the middle (geometry/taxi.js `crownOf`), where the light goes.
+    static let CROWN: [String: Double] = ["sombrero": 0.97, "beanie": 1.4113, "cowboy": 0.7795, "dog": 0.6932]
+    /// The hat it stands on: the one on the bare roof. On a passenger's head it is out of the light's way.
+    var beaconHat: String? { has("siren") && !has("eject") ? HAT_IDS.first { has($0) } : nil }
+    var beaconRoot: V3 {
+        if let hat = beaconHat { return V3((ROOF_FRONT + ROOF_BACK) / 2, TAXI_ROOF_Y + (PartsRig.CROWN[hat] ?? 0.5) - 0.03, 0) }
+        return V3(has("eject") ? BY_SEAT.goose : ROOF_BACK, TAXI_ROOF_Y, 0)
+    }
+
     // --- The mirror ball ---
     var discoSpin = 0.0
     var discoRoot: V3 { V3(has("eject") ? BY_SEAT.disco : DISCO.x, TAXI_ROOF_Y, 0) }

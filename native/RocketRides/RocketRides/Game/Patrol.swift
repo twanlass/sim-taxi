@@ -88,6 +88,8 @@ final class Patrol {
         var clear = 0.0
         /// The other escape clock: seconds of the taxi out of the cop's sight (SIGHT_HOLD).
         var unseen = 0.0
+        /// This chase's cop has seen the taxi's fake siren (FURY).
+        var furious = false
         /// Where a cop that has lost sight of the taxi is driving.
         var searchAt: Spot2? = nil
         var standingDown = 0.0
@@ -105,6 +107,8 @@ final class Patrol {
     var onRammed: (Car) -> Void
     var onLost: (Car) -> Void
     var onHid: (Car) -> Void
+    /// It has just seen the taxi running a fake siren (FURY).
+    var onFurious: (Car) -> Void = { _ in }
     private let pin: Pin
     private var aimedAt: String? = nil
     private var cruisingTo: Spot2? = nil
@@ -304,6 +308,7 @@ final class Patrol {
         cop.ram = grace <= 0
         cop.route = []
         state.phase = "chase"
+        state.furious = false
         state.elapsed = 0
         state.clear = 0
         state.unseen = 0
@@ -388,7 +393,7 @@ final class Patrol {
         if state.phase == "arrest" { return }
         if taxi.crashed { return }
         let near = gap(cop)
-        let sees = boosting && near <= SPOT_RANGE && !taxi.staged
+        let sees = boosting && near <= SPOT_RANGE * (taxi.fakeSiren ? FAKE_SPOT : 1) && !taxi.staged
         if state.phase == "patrol" {
             if blocked() {
                 leave(cop)
@@ -415,6 +420,11 @@ final class Patrol {
             cop.ram = false
         }
         let seen = inSight(cop)
+        if seen && taxi.fakeSiren && !state.furious {
+            state.furious = true
+            onFurious(cop)
+        }
+        let slips = slip() * (state.furious ? FURY : 1)
         steer(cop, seen)
         if cop.uturn != nil { turnedAt = state.elapsed }
         cop.uturnWanted = turnRound(cop)
@@ -439,8 +449,8 @@ final class Patrol {
             catchTaxi(cop)
             return
         }
-        state.clear = near > ESCAPE_RANGE ? state.clear + dt * slip() : max(0, state.clear - dt)
-        state.unseen = seen ? max(0, state.unseen - dt) : state.unseen + dt * slip()
+        state.clear = near > ESCAPE_RANGE ? state.clear + dt * slips : max(0, state.clear - dt)
+        state.unseen = seen ? max(0, state.unseen - dt) : state.unseen + dt * slips
         if state.clear >= ESCAPE_HOLD || state.unseen >= SIGHT_HOLD || state.elapsed > CHASE_MAX {
             state.lost += 1
             if resume { resumePatrol(cop) } else { leave(cop) }
