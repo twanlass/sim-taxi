@@ -741,6 +741,14 @@ export const PALETTE = {
   partChromeWarm: '#FFD9AE', // what the street taxi's chrome leans toward, against the sky it mirrors
   partBlock: '#8B9097',
   partRed: '#D5281F',
+  // The oil slick (geometry/oilplate.js, game/oilslick.js): black with a cold cast, so it is not a shadow on the
+  // road, and the rainbow a thin film of it turns round the rim.
+  oilInk: '#0E0F16',
+  oilFilmGold: '#E0A63C',
+  oilFilmPink: '#D8479A',
+  oilFilmViolet: '#5B45D6',
+  oilFilmTeal: '#1E9C9C',
+  oilShine: '#DCE8F4',
   // The chrome wheels' power slide, a colour a step (game/slidesparks.js): the kart racers' own order.
   slideCharge1: '#0A78FF',
   slideCharge2: '#FF6A00',
