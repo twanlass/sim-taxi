@@ -26728,6 +26728,45 @@ for (const viewName of ['side', 'quarter']) {
     `exit ${splash.exitTime(phone).toFixed(2)}s, fade ${splash.fadeAt(phone).toFixed(2)}s, done ${splash.splashLength(phone).toFixed(2)}s`);
   splash.setSplashView('side');
 }
+// The shop part it comes down wearing (game/splashparts.js).
+{
+  const { LAST_KEY, pickSplashPart, wearSplashPart } = await import('../src/game/splashparts.js');
+  const splash = await import('../src/game/splash.js');
+  const { PARTS } = await import('../src/game/upgrades.js');
+  const ids = PARTS.filter((p) => p.built).map((p) => p.id);
+  const kept = new Map();
+  const store = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) };
+  const rng = makeRng(11);
+  const seen = new Set();
+  let repeats = 0;
+  for (let k = 0; k < 400; k++) {
+    const last = kept.get(LAST_KEY);
+    const id = pickSplashPart('', store, rng.next);
+    if (id === last) repeats += 1;
+    seen.add(id);
+  }
+  check('splash part: every shop part turns up, and never twice in a row', repeats === 0 && ids.every((id) => seen.has(id)),
+    `${seen.size} of ${ids.length}, ${repeats} repeats`);
+  const refuses = { getItem() { throw new Error('no'); }, setItem() { throw new Error('no'); } };
+  check('splash part: ?splashpart= picks one or none, and storage that refuses still gets a part',
+    pickSplashPart('?splashpart=classic', store) === null && pickSplashPart('?splashpart=goose', store) === 'goose'
+      && ids.includes(pickSplashPart('', refuses)) && ids.includes(pickSplashPart('?splashpart=nonsense', null)));
+  // Worn and moved through the whole drop: nothing throws and nothing goes to NaN.
+  const at = { from: splash.STAGE_IN, land: splash.LAND, touchdowns: splash.TOUCHDOWNS, burn: splash.BURN_FROM, ignite: splash.IGNITE };
+  const bad = [];
+  for (const id of ids) {
+    try {
+      const taxi = createTaxiMesh();
+      const move = wearSplashPart(taxi, id, at);
+      for (let t = at.from; t < splash.exitTime(1); t += 1 / 20) {
+        move(t, splash.splashPose(t, 1));
+        taxi.group.updateMatrixWorld(true);
+        taxi.group.traverse((o) => { if (!o.matrixWorld.elements.every(Number.isFinite)) bad.push(`${id} ${o.name} at ${t.toFixed(2)}`); });
+      }
+    } catch (e) { bad.push(`${id}: ${e.message}`); }
+  }
+  check(`splash part: all ${ids.length} ride the drop`, bad.length === 0, bad.slice(0, 3).join('; '));
+}
 
 // The logo the taxi comes down through (game/splashlogo.js): whole and inside the frame at every
 // aspect before the drop, and the debris walked through the shipped timeline — struck by the car

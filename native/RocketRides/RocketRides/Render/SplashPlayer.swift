@@ -22,6 +22,21 @@ final class SplashPlayer {
     private(set) var fadeFrom = Double.infinity
     private(set) var fadeLength = SPLASH_FADE
 
+    /// The shop part the taxi comes down in (game/splashparts.js `pickSplashPart`): a random one, never the
+    /// last launch's, and only for show. `-splashpart <id>` picks one, `-splashpart classic` is the bare taxi.
+    static let LAST_PART = "simTaxi.splashPart"
+    static func pickPart(_ store: UserDefaults = .standard) -> String? {
+        let ids = PARTS.filter { $0.built }.map { $0.id }
+        let asked = store.string(forKey: "splashpart")
+        if asked == "classic" { return nil }
+        if let asked, ids.contains(asked) { return asked }
+        let last = store.string(forKey: LAST_PART)
+        let id = ids.filter { $0 != last }.randomElement()
+        store.set(id, forKey: LAST_PART)
+        return id
+    }
+    let part = SplashPlayer.pickPart()
+
     /// The taxi's roof sign (splash.js `poseSign`): put away until `SPLASH_SIGN_POP_AT`, then the
     /// game's pop-up, on the sim's clock so `-splash <t>` lands it where a live run would.
     let sign = RoofSign()
@@ -59,7 +74,8 @@ final class SplashPlayer {
     /// The pools and the sim, once the scene behind the word is read (`attachScene`).
     func attach(pools: SplashPools) {
         self.pools = pools
-        let s = SplashSim(data: data, debris: debris, pools: pools, sound: sound, aspect: { [weak self] in self?.aspect ?? 1 })
+        let s = SplashSim(data: data, debris: debris, pools: pools, sound: sound,
+                          sidePipes: part == "engine" ? TAXI_SIDE_PIPES : nil, aspect: { [weak self] in self?.aspect ?? 1 })
         sim = s
     }
 
@@ -116,6 +132,7 @@ final class SplashPlayer {
         st.pools = pools
         st.sign = sign.out
         let t = clock
+        st.clock = t
         guard let sim, t >= 0 else {
             // Standing through the load: every piece at home, whole (the web's first render, the
             // meshes at their homes before any step).

@@ -82,6 +82,7 @@ if (process.argv.includes('--diff')) {
 }
 
 const splash = await import('../src/game/splash.js');
+const { splashPartPose } = await import('../src/game/splashparts.js');
 const { buildLogo, createDebris, LOGO_HEIGHT, DEPTH } = await import('../src/game/splashlogo.js');
 const { makeRng } = await import('../src/util/rng.js');
 const { createDust } = await import('../src/game/dust.js');
@@ -167,6 +168,7 @@ for (const c of CASES) {
       pose: { x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, roll: p.roll, squash: p.squash, along: p.along, wheelie: p.wheelie },
       debris: debris.state.map((d) => [...d.pos.toArray(), ...d.quat.toArray(), ...d.vel.toArray(), ...d.spin.toArray(), d.loose, d.grounded, d.kicked]),
       settled: debris.settled(),
+      part: splashPartPose(t, { from: splash.STAGE_IN, land: splash.LAND, touchdowns: splash.TOUCHDOWNS, burn: splash.BURN_FROM, ignite: splash.IGNITE }),
       heard: heard.splice(0),
     }, frame % 3 === 0 ? {
       dust: pool(dust.mesh), sparks: pool(sparks.mesh), flames: pool(flames.mesh), rings: pool(blast.ringMesh),
