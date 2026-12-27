@@ -652,6 +652,8 @@ final class Car {
     var freeSlip = 0.0
     var freeDrift = false
     var freeWallHit = 0.0
+    /// How many times it has been staged (sim/traffic.js `stageCar`), for free driving to notice one it slept through.
+    var stagings = 0
     /// A breakable wall gone through this frame: how hard it was hit, u/s, or 0.
     var freeSmash = 0.0
     var freeContact: FreeContact? = nil
