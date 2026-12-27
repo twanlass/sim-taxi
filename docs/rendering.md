@@ -2654,37 +2654,32 @@ uploads.
 
 ## Ink — `game/gpuink.js`
 
-**A preview, WebGPU only.** Black outlines, flatter color and halftone dots in the shadows, over the finished
-frame. Two arrows under the pause button (`game/inkswitch.js`) step through today's look and the others while
-the game runs, with the frame rate beside them: three strengths in the game's own colors (`lines`, `tone`,
-`comic`), and five that print in inks of their own (`noir`, `manga`, `clear`, `riso`, `wood`). A look is a row
-of numbers in `INK_LOOKS` plus four inks in `INK_PRINTS` (palette.js), so a new one is not a new shader.
-Strong colors come back through the inks (`keep`), so the taxi and a rider's green still read in noir. The city opens on `rush` and the garage on `quiet`; each
-place keeps its own choice. Indoors (`inkLookFor`) a look drops its white ring, its faded color and its speed
-lines, so the garage keeps its lamp and the taxi only its heavy outline. `?ink=classic` builds neither.
+Black outlines, flatter color and halftone dots in the shadows, over the finished frame. **On by default as
+`yours`** (Tyler, 2026-12-26), WebGPU only. The Ink row in Settings steps through Off and the five looks, live
+(`ink` in `game/settings.js`; a look is a row of numbers in `INK_LOOKS`), and `?ink=<look>` outranks it.
+`?ink=classic` builds none of it. Antialiasing takes away the pass it is drawn in, so the row sleeps then and
+says why. The garage wears the same look, less its white ring, its faded color and its speed lines
+(`inkLookFor`): it keeps its lamp and the taxi only its heavy outline.
 
 It is another version of the frame's last pass (`inkQuad` in `game/gpuframe.js`), so there is no second
-drawing of the city, and "Today" runs exactly the pass the game always ran. It reads the depth texture the
+drawing of the city, and Off runs exactly the pass the game always ran. It reads the depth texture the
 occlusion already needs (leaf cards and grass, `INK.card`, are left out: their edges were all noise): a step in depth is an outline and a change of slope is a crease. The garage's soft
 focus is off while it is inked.
 
-**The weight of a line says something** in the five looks built on `tone`. The frame's second attachment had
+**The weight of a line says something** in the four looks built on `tone` (Dots). The frame's second attachment had
 a channel free, and it carries whose each pixel is (`game/inkclass.js`): scenery, ground, rider, police, traffic,
 taxi. Transparent things that write no depth (a headlight's pool, a disc on the road) stay scenery.
 
 - `heavy`: a 2 px outline round everything that drives, thinner lines on the city, and no dots or black on car paint.
-- `pace`: the same, but a car earns the outline by moving. A car stopped at a red is as solid as a moving one, so
-  this hides a hazard; it is here to be compared.
 - `yours`: a white ring outside the black on the taxi and waiting riders, a red one on police.
 - `quiet`: the city's lines print in a darker shade of what they stand on, and the dots leave the road, and
   the city's color fades (`wash`) while cars, riders and anything strongly colored, the route included, keep theirs.
 - `rush`: `quiet`, plus speed lines from the picture's edges in Loco Mode.
 
-The outline is a ring of taps outside the car, so it covers road and never the car's paint. A car's speed (and
-whether it is police this minute) rides in the unused last row of its instance matrix, so traffic needs no new
-attribute. Off (`?ink=classic`), that row stays zero.
+The outline is a ring of taps outside the car, so it covers road and never the car's paint. Whether a car is
+police this minute rides in the unused last row of its instance matrix, so traffic needs no new attribute. Off (`?ink=classic`), that row stays zero.
 
-Three things it has to get right:
+Five things it has to get right:
 
 - **Depth taps land on whole texels.** The CRT screen bends the coordinate, and a tap at a fraction of a
   texel rounded differently on either side, which drew the flat road as creased, in black rings.
@@ -2692,10 +2687,15 @@ Three things it has to get right:
   until gaps with something nearer on both sides, and bars with nothing either side, took a fraction of it.
 - **The depth is read before the rim's `If`.** Three declares a texture's size at its first use, and that
   was inside the branch.
+- **Land gone into the sky draws no line.** It keeps its depth, so the island's rim hung in the air as a thin curve.
+  Past half gone the frame's layout writes `INK.haze` for its class. The class and not the attachment's alpha:
+  three leaves blending on for opaque materials, so an alpha of zero wrote nothing at all.
+- **Police and riders are matched to the 8-bit step.** A car under half a puff of smoke blends down through both
+  numbers, and a wider match gave it specks of red.
 
-Cost: up to 8 more color and 16 more depth reads a pixel, plus 4 color reads for paint edges. In software (SwiftShader, 852x393
-at 1.7x) the whole frame took about 8% longer for `lines`, 18% for `tone` and 14% for `comic`, which are
-within a few percent of each other's noise (before the others were added; not re-measured). The outline adds up to 30 reads of the class channel a pixel. **No phone has been measured.**
+Cost: up to 8 more color and 16 more depth reads a pixel, plus 4 color reads for paint edges. The outline adds up to 30 reads of the
+class channel a pixel. In software (SwiftShader, 852x393 at 1.7x) `tone` took the whole frame about 18% longer. No web
+build has been timed on a phone; the native app's numbers are in native.md.
 
 ## Bloom — `game/bloom.js`
 

@@ -789,18 +789,6 @@
       }
       /* ...and then Shop, bottom centre between the stick and the pedals. Where the gas has the
          centre (tapping to drive) or the row leaves no gap (upright), it stands over the row. */
-      /* The ink preview's switch (game/inkswitch.js): over the garage's cards as well as the city. */
-      #ink-switch[hidden] { display: none; }
-      #ink-switch {
-        position: fixed; z-index: 60; right: calc(var(--safe-right, 0px) + 12px); top: calc(var(--hud-top) + 48px);
-        display: flex; align-items: center; border-radius: 10px; overflow: hidden;
-        background: rgba(14, 13, 22, 0.78); font: 600 13px/1 'Space Grotesk', sans-serif; color: #fff;
-      }
-      #ink-switch button { width: 40px; height: 38px; padding: 0 0 3px; border: 0; background: none; color: #ffd400; font: 700 24px/1 'Space Grotesk', sans-serif; }
-      #ink-switch span { pointer-events: none; }
-      #ink-switch output { min-width: 74px; text-align: center; }
-      #ink-switch small { min-width: 40px; padding-right: 10px; font-size: 10px; text-align: right; opacity: 0.75; }
-      body:is(.shot-mode, .hud-away) #ink-switch { display: none; }
       #shop-now[hidden] { display: none; }
       #shop-now {
         position: fixed; left: 50%; bottom: calc(var(--ctl-bottom) + var(--ctl-h) + 20px); z-index: 20;
@@ -3013,6 +3001,11 @@
         font-size: 16px; font-weight: 600; transition: background 0.18s ease, color 0.18s ease;
       }
       :is(#title-screen, #pause-veil) .title-segment[aria-checked="true"] { background: #F5C130; color: #1a1a1a; text-shadow: none; }
+
+      /* One of many between two arrows (Ink). */
+      :is(#title-screen, #pause-veil) .title-stepper { padding: 0; align-items: center; }
+      :is(#title-screen, #pause-veil) .title-stepper-arrow { width: 44px; text-align: center; height: 38px; padding: 0 0 3px; font-size: 24px; line-height: 1; }
+      :is(#title-screen, #pause-veil) .title-stepper-name { min-width: 90px; text-align: center; font-size: 16px; font-weight: 600; }
 
       /* The range input, drawn by hand in both engines' spellings. `--fill` is set from script —
          neither engine has a standard part for the run left of the thumb. `touch-action: none` so

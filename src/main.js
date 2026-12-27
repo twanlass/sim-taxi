@@ -14,8 +14,7 @@ import { createGpuSharpen } from './game/gpusharpen.js';
 import { createGpuFrame, STRENGTH as GPU_AO_STRENGTH } from './game/gpuframe.js';
 import { createGpuCrt } from './game/gpucrt.js';
 import { inkLookFor } from './game/gpuink.js';
-import { createInkSwitch } from './game/inkswitch.js';
-import { inkAs, paceState } from './game/inkclass.js';
+import { inkAs, inkState } from './game/inkclass.js';
 import { enableGlow } from './game/gpubloom.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 // First, before anything builds a material: it patches three's fog chunk for every program.
@@ -239,7 +238,7 @@ import { BACKSTORY_VOICES, backstoryMode, backstoryVoiced, tellBackstory, wantsB
 import { createTitleReel } from './game/titlereel.js';
 import { splashCovers, SPLASH_SKIP_KEY } from './game/splash.js';
 import { BACKDROP } from './game/backdrop.js';
-import { createSettings, qualityOf, QUALITIES } from './game/settings.js';
+import { createSettings, INKS, qualityOf, QUALITIES } from './game/settings.js';
 import { createPause } from './game/pause.js';
 import { createInspect } from './game/inspect.js';
 import { createMatEdit } from './game/matedit.js';
@@ -559,15 +558,15 @@ const gpuCapture = GPU ? createGpuCapture(renderer, { samples: budget.msaa ? 4 :
 const gpuCrt = gpuCrtOn ? createGpuCrt(renderer, { still: Boolean(shot) }) : null;
 const sharpenAmount = getSharpen();
 const sharpenOn = sharpenAmount > 0 && budget.pixelRatioCap < 2;
-// The ink preview (game/gpuink.js), with its switch on the right edge. It lives in the frame's last pass, so it
-// needs that pass; `?ink=classic` builds neither.
+// The comic-book ink (game/gpuink.js), in the look the Settings row picked. It lives in the frame's last pass, so
+// it needs that pass; `?ink=classic` builds none of it, and `?ink=<look>` outranks the row.
 const inkParam = new URLSearchParams(window.location.search).get('ink');
 const inkOn = gpuAo && inkParam !== 'classic';
 let gpuFrame = gpuAo ? createGpuFrame(renderer, { crt: gpuCrt, sharpen: sharpenOn ? sharpenAmount : 0, ink: inkOn }) : null;
-paceState.on = inkOn;
+inkState.on = inkOn;
 // Where the taxi is and how far into Loco, for the ink's speed lines.
 const inkScene = { x: 0, z: 0, rush: 0, time: 0 };
-const inkSwitch = inkOn ? createInkSwitch({ pinned: inkParam, hidden: Boolean(shot) }) : null;
+let inkPinned = Object.hasOwn(INKS, inkParam ?? '') ? inkParam : null;
 // The render scale's sharpen: inside the occlusion's last pass where there is one (above), its own
 // pass where the frame goes straight to the canvas. Decided at launch; a Quality change to Ultra
 // mid-run leaves it on, which costs four taps a pixel and sharpens nothing much.
@@ -866,7 +865,7 @@ function renderFrame(cam = camera) {
     if (gpuFrame) {
       gpuCapture?.begin();   // sizes the capture target; the frame takes the renderer from here
       gpuFrame.begin();
-      if (inkSwitch) gpuFrame.setInk(inkLookFor(inkSwitch.look(cam === camera ? 'city' : 'garage'), cam !== camera), cam === camera ? inkScene : null);
+      if (inkOn) gpuFrame.setInk(inkLookFor(inkPinned ?? settings.get().ink, cam !== camera), cam === camera ? inkScene : null);
       renderPath.render(scene, cam, { rain, rainLightsOn, diag });
       // Drops on the glass: while it is wet the frame ends in the lens's own target and the lens
       // puts it on the destination (`lensSource` in game/rain.js). Only on this path; without the
@@ -11288,7 +11287,7 @@ function tick() {
   // fifth blue car that punishes the thing the event asks for. Reported from a real run before the
   // rule existed: "I got busted by the actual cop car; none of the other police actually moved."
   patrol.update(dt, { boosting: boost.isEngaged() && !fares.state.gameOver });
-  if (inkSwitch) {
+  if (inkOn) {
     const fast = traffic.taxi.boost && !traffic.taxi.crashed && !traffic.taxi.boostEasing ? 1 : 0;
     inkScene.x = traffic.taxi.x;
     inkScene.z = traffic.taxi.z;
@@ -13028,8 +13027,8 @@ if (!shot && wantsDebugPanel) {
 }
 
 window.__taxi = {
-  // The ink preview's switch (game/inkswitch.js): `ink.set('comic')`.
-  ink: inkSwitch,
+  /** Hold one ink look over the Settings row's, for a still: `ink('quiet')`, `ink(null)` to let go. */
+  ink: (id) => { inkPinned = id; },
   inkScene,
   scene,
   /** The rider magnet (game/magnet.js). */

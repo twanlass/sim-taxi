@@ -3,8 +3,8 @@ import simd
 
 // The ink looks: game/gpuink.js and game/inkclass.js (PR #1015), as the Settings page's Ink row.
 // The drawing is Render/Ink.h, in the frame's last pass; this side holds the looks' numbers, says whose
-// each mesh is, and keeps the speed lines' clock. A preview: off until the row turns it on, and it needs
-// the occlusion target, so not with Antialiasing on.
+// each mesh is, and keeps the speed lines' clock. On as Yours until the row says otherwise (Tyler,
+// 2026-12-26). It needs the occlusion target, so not with Antialiasing on, and the TV does without it.
 
 /// Mirrors `InkU` in Ink.h.
 struct InkU {
@@ -93,13 +93,16 @@ enum ComicInk {
                 ("quiet", "Quiet city", quiet), ("rush", "Loco lines", rush)]
     }()
 
+    /// What a player who never touched the row gets (settings.js `DEFAULT_SETTINGS.ink`).
+    static let DEFAULT = "yours"
+
     /// The look being drawn, read by the renderer every frame. `-ink <key>` for a still.
     static var look: InkLook? = LOOKS.first { $0.key == picked() }?.look
 
     static func picked() -> String {
         if let asked = UserDefaults.standard.string(forKey: "ink"), LOOKS.contains(where: { $0.key == asked }) { return asked }
         let saved = GameSettings.shared.inkLook()
-        return LOOKS.contains { $0.key == saved } ? saved! : "off"
+        return LOOKS.contains { $0.key == saved } ? saved! : DEFAULT
     }
 
     static func pick(_ key: String) {

@@ -18,7 +18,7 @@ import {
   headlightGeometry, headlightAnchors, headlightMaterial, coneGeometry, coneMaterial, coneQuat,
 } from '../geometry/lights.js';
 import { createTaxiMesh, TAXI_ROLL_PIVOT } from '../geometry/taxi.js';
-import { inkAs, stampPace } from '../game/inkclass.js';
+import { inkAs, stampPolice } from '../game/inkclass.js';
 import { convertibleGeometry, convertibleInteriorGeometry, westfaliaGeometry } from '../geometry/classics.js';
 import { bumperGeometries, bumperAt, bumperLength, BUMPER_D, BUMPER_H } from '../geometry/bumpers.js';
 import { bumperHinge, lampSocket, lampHang } from '../geometry/damage.js';
@@ -5464,7 +5464,7 @@ export function createTraffic(
   scene.add(truckBumperMesh);
   scene.add(sirenHousingMesh);
   scene.add(policeCabMesh);
-  // What the ink preview outlines as traffic. The lamps, the beams and the bars stay out of it: they are light.
+  // What the ink outlines as traffic. The lamps, the beams and the bars stay out of it: they are light.
   for (const part of [mesh, ...classicDrawn, wheelMesh, truckMesh, truckWheelMesh, truckBoxMesh, bumperMesh, truckBumperMesh]) inkAs(part, 'traffic');
   for (const part of [sirenHousingMesh, policeCabMesh]) inkAs(part, 'cop');
   for (const light of lightMeshes) scene.add(light);
@@ -5941,8 +5941,8 @@ export function createTraffic(
     const bodyInst = bodyMeshFor(car);
     const wheelInst = car.isTruck ? truckWheelMesh : wheelMesh;
     const front = car.isTruck ? TRUCK_FRONT : FRONT;
-    // For the ink preview's outlines (game/inkclass.js), and off again before the wheels compose through it.
-    stampPace(matrix, car);
+    // For the ink's outlines (game/inkclass.js), and off again before the wheels compose through it.
+    stampPolice(matrix, car);
     bodyInst.setMatrixAt(car.instanceIndex, matrix);
     // The two bodies a car is not wearing, collapsed at its index — every frame rather than on the
     // frame it changed, for the reason the siren bar below is written for every car.

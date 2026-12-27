@@ -31,15 +31,15 @@ import * as THREE from 'three';
 import { NodeMaterial, QuadMesh } from 'three/webgpu';
 import {
   Fn, If, abs, clamp, diffuseColor, float, max, mix, mrt, output, pow, sRGBTransferEOTF, sRGBTransferOETF, smoothstep,
-  step, texture, uniform, uv, vec2, vec3, vec4,
+  step, texture, uniform, uv, vec2, vec3, vec4, select,
 } from 'three/tsl';
-import { aoShare, rimShare, rimSunLuma } from '../util/gpumaterial.js';
+import { aoShare, hazeShare, rimShare, rimSunLuma } from '../util/gpumaterial.js';
 import { GLOSS_UNIFORMS, RIM_MAX_WORLD } from '../util/geo.js';
 import { createGlowChain, glowLight, glowState, GLOW_RANGE } from './gpubloom.js';
 import { RING_BROAD, RING_TIGHT, FALLOFF, MAX_DEPTH_DIFF } from './ssao.js';
 import { rcas } from './gpusharpen.js';
 import { createInk } from './gpuink.js';
-import { inkClass } from './inkclass.js';
+import { INK, inkClass } from './inkclass.js';
 
 // The estimator's radii are clamped in texels of the WebGL pass's half-resolution buffer; kept in
 // those units so a crease is as wide here as there.
@@ -71,7 +71,9 @@ export function createGpuFrame(renderer, { strength = STRENGTH, crt = null, shar
   if (glow) target.textures[2].name = 'glow';
   const layout = mrt({
     output,
-    share: vec4(aoShare, rimShare, ink ? inkClass : 0, diffuseColor.a),
+    share: vec4(aoShare, rimShare,
+      // Land more than half gone into the sky still has its depth, and its outline was left hanging in the air.
+      ink ? select(hazeShare.greaterThan(0.5), INK.haze, inkClass) : 0, diffuseColor.a),
     ...(glow ? { glow: vec4(glowLight.div(GLOW_RANGE), output.a) } : {}),
   });
   const glowChain = glow ? createGlowChain(renderer, target.textures[2]) : null;
@@ -252,7 +254,7 @@ export function createGpuFrame(renderer, { strength = STRENGTH, crt = null, shar
   material.fragmentNode = Fn(() => (crt ? crt.screen(finish, screenOn) : finish({ at: uv() })))();
   const quad = new QuadMesh(material);
 
-  // The ink preview (game/gpuink.js): a third last pass, so switched off it costs the frame nothing. It
+  // The ink (game/gpuink.js): a third last pass, so switched off it costs the frame nothing. It
   // stands in for the garage's soft focus as well, since a blurred wall has no line to draw.
   let inkLook = null;
   let inkScene = null;

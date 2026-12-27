@@ -2405,9 +2405,9 @@ marks each state the phone reports.
 
 ## The ink looks (`Render/Ink.h`, `Render/Ink.swift`, port of #1015)
 
-A preview, off by default: Settings has an **Ink** row on the iPhone (Off, Dots, Traffic, Yours, Quiet city,
+On by default as **Yours** (Tyler, 2026-12-26). Settings has an **Ink** row on the iPhone (Off, Dots, Traffic, Yours, Quiet city,
 Loco lines), kept in a key of its own (`simTaxi.ink`) and live, so it can be stepped through with the game
-paused behind it. `-ink tone|heavy|yours|quiet|rush` for a still.
+paused behind it. `-ink off|tone|heavy|yours|quiet|rush` for a still.
 
 - **It is another version of the last pass.** `fs_composite_ink` is `fs_composite` with `inked` (Ink.h) on the
   end, so there is no second drawing of the city, and Off runs the pass the app always ran.
@@ -2424,14 +2424,16 @@ paused behind it. `-ink tone|heavy|yours|quiet|rush` for a still.
   hung in the air, and a boat's with it.
 - **Police share the traffic's pools,** so a police car is marked in its instance matrices: the last row of the
   first column, zero in any transform, which `drawMatrix` drops again.
-- **Not with Antialiasing on,** which has no share target and no last pass; the row sleeps and says so. The
-  TV has no row.
+- **Not with Antialiasing on,** which has no share target and no last pass; the row sleeps and says so.
+- **Not on the TV, any of them:** no row, no ink pipeline, and the share target stays two channels. The 2017 one only
+  just holds 30 frames a second, and this pass takes about 60 more texture reads a pixel.
 - **The garage shop wears the same look** (`InkLook.indoors`), less the white ring, the faded color and the speed
   lines: one car in a room needs no telling apart, and the room's lamp is worth keeping. Its soft focus is off while it is
   inked, since the lines come off the depth and would lie sharp over the blur. `-garageroom 1 -ink quiet`.
 - **The last pass measures depth with the camera it was drawn with.** It used the city's 1,399 units in the garage too,
   whose camera is 124 deep: every step read 11 times too large, for the ink and for the occlusion both.
-- The web's other looks (hatching, print colors) are not ported.
+- **Yours costs what Quiet city does:** the same branches and the same reads, with other numbers in them. In a Mac
+  simulator at a 16 Pro's size, noisy, a frame took 10.4 ms with ink off, 12.0 with Dots and 14.9 with Quiet city.
 
 ## The graveyard wall comes down (port of #961)
 

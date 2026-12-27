@@ -1,6 +1,6 @@
 /**
- * Comic-book ink over the finished frame: outlines, flatter color and dots in the shadows. **A preview**
- * (`?ink=classic` builds none of it), switched live by game/inkswitch.js.
+ * Comic-book ink over the finished frame: outlines, flatter color and dots in the shadows. On by default as
+ * `yours` (Tyler, 2026-12-26); the Ink row in Settings picks another look or none, live, and `?ink=classic` builds none of it.
  *
  * It costs no second drawing of the city. The frame's target already carries a depth texture for the
  * occlusion (game/gpuframe.js), and under this orthographic camera that depth is linear in view space, so
@@ -13,8 +13,7 @@
  * Neither sees a shadow's edge, which is the point: a line there reads as a seam in the road.
  *
  * **Weight is information.** Each pixel also knows whose it is (game/inkclass.js), so a look can put a
- * heavy outline on traffic and a thin one on the city, ring what is yours in white and a police car in red,
- * and let a car's line thicken with its speed. That outline is a ring of taps round the pixel looking for a car,
+ * heavy outline on traffic and a thin one on the city, and ring what is yours in white and a police car in red. That outline is a ring of taps round the pixel looking for a car,
  * drawn on the road outside it, so the car keeps every pixel of its own paint.
  *
  * The dots are fixed to the ground rather than the glass. The view never turns, so sliding their grid by where
@@ -22,50 +21,33 @@
  */
 import * as THREE from 'three';
 import { Fn, If, abs, clamp, cos, dot, float, floor, fract, length, max, min, mix, pow, smoothstep, step, uniform, vec2, vec3, vec4, atan, sin } from 'three/tsl';
-import { INK_PRINTS, INK_SIGNALS } from '../palette.js';
-import { INK, PACE_SPAN } from './inkclass.js';
+import { INK_BLACK, INK_SIGNALS } from '../palette.js';
+import { INK } from './inkclass.js';
 
 /**
- * What a look can turn, all of it live. `line` how black, `width` in CSS pixels, `cell` the pattern's pitch in
- * CSS pixels; `dots` how dark the pattern prints and `hatch` 0 for dots, 1 for pen strokes; `from` the lightness
- * the pattern starts under. `flat` averages the brushwork out, `steps` cuts the light, `gamma` over 1 lifts it,
- * `contrast` spreads it about the middle and `black` fills the darks in. `pop` is color over or under what was
- * there (-1 is none), `press` how far the frame gives way to the look's own four `inks` from dark to light, and
- * `cool` pushes what was blue, the river above all, down to the darker inks. `keep` how much of a strong color (the taxi, a rider's green) comes back through both.
+ * What a look can turn, all of it live. `line` how black, `width` in CSS pixels, `cell` the dots' pitch in CSS
+ * pixels, `dots` how dark they print and `from` the lightness they start under. `flat` averages the brushwork
+ * out, `steps` cuts the light, `gamma` over 1 lifts it, `black` fills the darks in and `pop` is color over what was there.
  *
  * The rest is what the lines tell you. `traffic` is the width, in CSS pixels, of the outline round anything that
- * drives (0 for none), `clean`
- * keeps the pattern and most of the inner lines off their paint, and `pace` is how much of it a car has to be moving to earn. `signal` rings the taxi and your
- * riders in white and the police in red. `scenery` thins the city's own lines and `soft` prints them in a darker
- * shade of what they stand on, `wash` fades the city's color and leaves the cars', `road` is how much of the dots the street keeps, and `rush` the speed lines of Loco.
+ * drives (0 for none) and `clean` keeps the dots and most of the inner lines off their paint. `signal` rings the
+ * taxi and your riders in white and the police in red. `scenery` thins the city's own lines and `soft` prints
+ * them in a darker shade of what they stand on, `wash` fades the city's color and leaves the cars', `road` is
+ * how much of the dots the street keeps, and `rush` the speed lines of Loco.
+ *
+ * Keyed as `INKS` in game/settings.js, which holds the names the row shows. Render/Ink.swift has the same rows.
  */
-const BASE = {
-  line: 1, width: 1.1, dots: 0, hatch: 0, cell: 4.2, from: 0.37, flat: 0, steps: 5, gamma: 1, contrast: 1, black: 0, pop: 0, press: 0, cool: 0, keep: 0,
-  traffic: 0, clean: 0, pace: 0, signal: 0, scenery: 1, soft: 0, wash: 0, road: 1, rush: 0,
-  inks: INK_PRINTS.plain,
+const DOTS = {
+  line: 1, width: 1.1, dots: 0.6, cell: 4.2, from: 0.37, flat: 0.45, steps: 5, gamma: 1.14, black: 0.25, pop: 0.3,
+  traffic: 0, clean: 0, signal: 0, scenery: 1, soft: 0, wash: 0, road: 1, rush: 0,
 };
-const DOTS = { ...BASE, dots: 0.6, flat: 0.45, gamma: 1.14, black: 0.25, pop: 0.3 };
 const QUIET = { ...DOTS, traffic: 2, clean: 0.8, signal: 1, scenery: 0.75, soft: 0.8, wash: 0.5, road: 0.15 };
 export const INK_LOOKS = {
-  lines: { ...BASE, line: 0.95, width: 1, pop: 0.12 },
   tone: DOTS,
-  // The five that say something with the weight of a line, each one more than the last.
   heavy: { ...DOTS, traffic: 2, clean: 0.8, scenery: 0.6 },
-  pace: { ...DOTS, traffic: 2, clean: 0.8, pace: 1, scenery: 0.6 },
   yours: { ...DOTS, traffic: 2, clean: 0.8, signal: 1, scenery: 0.6 },
   quiet: QUIET,
   rush: { ...QUIET, rush: 1 },
-  comic: { ...BASE, width: 1.5, dots: 1, flat: 1, gamma: 1.3, black: 1, pop: 0.6 },
-  // Black and bone, light cut hard in two, and nothing in color but what you are after.
-  noir: { ...BASE, width: 1.5, flat: 1, steps: 3, gamma: 1.05, contrast: 1.9, black: 1, press: 1, keep: 1, dots: 0.9, hatch: 1, cell: 3.6, from: 0.5, inks: INK_PRINTS.noir },
-  // Paper white and screentone, with a color page's wash under it.
-  manga: { ...BASE, width: 1.6, flat: 1, steps: 4, gamma: 1.75, contrast: 1.35, black: 0.8, press: 0.82, keep: 1, dots: 0.85, cell: 3.4, from: 0.46, inks: INK_PRINTS.manga },
-  // The European album: a thin even line, no pattern, clean flat pastels.
-  clear: { ...BASE, width: 0.9, flat: 1, steps: 9, gamma: 1.95, contrast: 1, pop: 0.75, press: 0.22, keep: 1, inks: INK_PRINTS.clear },
-  // Two drums of ink on cream paper, dots showing.
-  riso: { ...BASE, line: 0.9, width: 1.2, flat: 1, steps: 4, gamma: 1.6, contrast: 1.2, press: 0.92, cool: 0.45, keep: 0.75, dots: 0.8, cell: 5, from: 0.5, inks: INK_PRINTS.riso },
-  // Indigo, clay and rice paper, cut in few flat blocks.
-  wood: { ...BASE, width: 1.7, flat: 1, steps: 4, gamma: 1.65, contrast: 1.15, press: 0.8, cool: 0.5, keep: 0.9, dots: 0.3, hatch: 1, cell: 5, from: 0.45, inks: INK_PRINTS.wood },
 };
 
 /**
@@ -74,6 +56,7 @@ export const INK_LOOKS = {
  */
 const INDOORS = { signal: 0, wash: 0, rush: 0 };
 const indoors = Object.fromEntries(Object.entries(INK_LOOKS).map(([k, v]) => [k, { ...v, ...INDOORS, clean: v.clean * 0.6 }]));
+/** The look `id` names, outdoors or in the garage; null for `off`. */
 export const inkLookFor = (id, inGarage) => (inGarage ? indoors : INK_LOOKS)[id] ?? null;
 
 // World units one surface has to stand in front of the next for a line to go between them. A kerb is under
@@ -99,16 +82,20 @@ export function createInk({ frame, share, viewDepthAt, depthAt }) {
   const dpr = uniform(1);
   const world = uniform(1);   // world units a texel covers
   const reach = uniform(1);   // the line's width, in whole texels
-  const u = Object.fromEntries(Object.entries(BASE).filter(([k]) => k !== 'inks').map(([k, v]) => [k, uniform(v)]));
+  const u = Object.fromEntries(Object.entries(DOTS).map(([k, v]) => [k, uniform(v)]));
   // Display values, straight off the palette: this runs on the finished frame.
-  const inks = INK_PRINTS.plain.map(() => uniform(new THREE.Vector3()));
+  const ink = vec3(...channels(INK_BLACK));
+  const depthMax = uniform(1);   // just short of the far plane, where only sky is
   const heavy = uniform(1);   // the traffic outline's reach, in texels
   const you = uniform(new THREE.Vector2(0.5, 0.5));
   const speed = uniform(0);
   const beat = uniform(0);
   const [mine, law] = [INK_SIGNALS.mine, INK_SIGNALS.law].map((hex) => vec3(...channels(hex)));
+  // Whose, to the 8-bit step and no wider: a car under half a puff of smoke blends down through the police's
+  // number and a rider's on its way to the city's zero, and wore specks of red.
+  const isExactly = (k, kind) => step(abs(k.sub(kind)), 1 / 128);
   const isMover = (k) => step((INK.ground + INK.person) / 2, k);
-  const isCard = (k) => step((INK.outline + INK.card) / 2, k).mul(step(k, (INK.card + INK.ground) / 2));
+  const isCard = (k) => isExactly(k, INK.card);
   const luma = (c) => dot(c, vec3(0.299, 0.587, 0.114));
   const chroma = (c) => vec2(c.r.sub(c.g), c.b.sub(c.r.add(c.g).mul(0.5)));
 
@@ -121,21 +108,18 @@ export function createInk({ frame, share, viewDepthAt, depthAt }) {
     // hand it on as a difference so the occlusion, the rim and the glow already in `sharp` stay in it.
     const sum = vec3(0).toVar();
     const n = float(1).toVar();
-    If(u.flat.greaterThan(0), () => {
-      for (let i = 0; i < FLATTEN_TAPS; i++) {
-        const a = i * 2.39996;
-        const r = Math.sqrt(i + 0.5) * 1.3;
-        const offset = vec2(Math.cos(a) * r, Math.sin(a) * r).mul(dpr).mul(texel);
-        const s = frame.sample(at.add(offset)).rgb.sub(src).toVar();
-        const w = step(abs(viewDepthAt(at, offset).sub(z0)), 1.2).mul(step(length(s), 0.22)).toVar();
-        sum.addAssign(s.mul(w));
-        n.addAssign(w);
-      }
-    });
+    for (let i = 0; i < FLATTEN_TAPS; i++) {
+      const a = i * 2.39996;
+      const r = Math.sqrt(i + 0.5) * 1.3;
+      const offset = vec2(Math.cos(a) * r, Math.sin(a) * r).mul(dpr).mul(texel);
+      const s = frame.sample(at.add(offset)).rgb.sub(src).toVar();
+      const w = step(abs(viewDepthAt(at, offset).sub(z0)), 1.2).mul(step(length(s), 0.22)).toVar();
+      sum.addAssign(s.mul(w));
+      n.addAssign(w);
+    }
     const soft = max(sharp.add(sum.div(n).mul(min(u.flat.mul(1.4), 1))), 0).toVar();
     const raw = luma(soft).toVar();
     soft.assign(pow(soft, vec3(float(1).div(u.gamma))));
-    soft.assign(max(soft.sub(0.5).mul(u.contrast).add(0.5), 0));
 
     // ...then the light cut into five steps, soft-edged so a gradient does not band.
     const own = share.sample(at).b.toVar();
@@ -151,31 +135,20 @@ export function createInk({ frame, share, viewDepthAt, depthAt }) {
     col.assign(mix(vec3(luma(col)), col, u.pop.add(1)));
     // The city steps back toward gray paper. Strong color stays: the route and the discs on the road are paint
     // on scenery, and so are the shop signs.
-    const back = u.wash.mul(float(1).sub(isMover(share.sample(at).b))).mul(float(1).sub(vivid)).mul(float(1).sub(sky));
+    const me = isMover(own).toVar();
+    const back = u.wash.mul(float(1).sub(me)).mul(float(1).sub(vivid)).mul(float(1).sub(sky));
     col.assign(mix(col, vec3(luma(col)).mul(0.72).add(0.2), back));
-    // The look's own inks, dark to light.
-    const blue = smoothstep(0.08, 0.22, src.b.sub(src.r)).mul(u.cool);
-    const g = clamp(luma(col).mul(float(1).sub(blue)), 0, 1).mul(3).toVar();
-    const print = mix(mix(inks[0], inks[1], clamp(g, 0, 1)), mix(inks[2], inks[3], clamp(g.sub(2), 0, 1)), step(2, g)).toVar();
-    print.assign(mix(print, mix(inks[1], inks[2], clamp(g.sub(1), 0, 1)), step(1, g).mul(step(g, 2))));
-    col.assign(mix(col, print, u.press.mul(float(1).sub(vivid.mul(u.keep)))));
-
     // The dots: at 45 degrees, fatter the darker it is, and none where it is lit.
     const p = at.mul(size).sub(origin).div(u.cell.mul(dpr)).toVar();
     const turn = 6.28318 * Math.SQRT1_2;
     const cell = cos(p.x.add(p.y).mul(turn)).add(cos(p.x.sub(p.y).mul(turn))).mul(0.25).add(0.5);
     const shade = clamp(u.from.sub(raw).div(0.3), 0, 1).toVar();
-    const me = isMover(own).toVar();
     const fresh = me.mul(u.clean).toVar();
-    const onGround = step((INK.card + INK.ground) / 2, own).mul(float(1).sub(isMover(own)));
+    const onGround = step((INK.card + INK.ground) / 2, own).mul(float(1).sub(me));
     const edge = float(2.2).div(u.cell.mul(dpr));
     const dotted = smoothstep(edge.negate(), edge, shade.mul(0.72).sub(float(1).sub(cell)));
-    // Pen strokes: one way in half shade, crossed in full.
-    const stroke = (along, much) => smoothstep(edge.negate(), edge, much.sub(cos(along.mul(6.28318)).mul(0.5).add(0.5)));
-    const hatched = max(stroke(p.x.mul(0.5).add(p.y.mul(0.87)), shade.mul(0.55)), stroke(p.x.mul(0.5).sub(p.y.mul(0.87)), shade.mul(1.1).sub(0.6)));
-    const spot = mix(dotted, hatched, u.hatch).mul(smoothstep(0, 0.2, shade));
+    const spot = dotted.mul(smoothstep(0, 0.2, shade));
     const ground = float(1).sub(sky).toVar();
-    const ink = inks[0];
     col.assign(mix(col, mix(col.mul(0.42), ink, 0.25), spot.mul(u.dots).mul(bare).mul(float(1).sub(fresh)).mul(mix(1, u.road, onGround)).mul(0.85).mul(ground)));
     // Solid black where a drawing would just fill it in.
     col.assign(mix(col, ink, u.black.mul(bare).mul(float(1).sub(fresh)).mul(smoothstep(0.15, 0.08, l)).mul(ground)));
@@ -193,8 +166,13 @@ export function createInk({ frame, share, viewDepthAt, depthAt }) {
     // Beside a leaf or a blade of grass that axis says nothing: both of its taps go, since one alone reads any
     // sloping ground as a crease.
     const hem = texel.mul(reach).toVar();
-    const clearOf = (o) => float(1).sub(max(isCard(share.sample(middle.add(o)).b), isCard(share.sample(middle.sub(o)).b)));
-    const [flatX, flatY] = [clearOf(vec2(hem.x, 0)).toVar(), clearOf(vec2(0, hem.y)).toVar()];
+    const [se, sw, ss, sn] = [vec2(hem.x, 0), vec2(hem.x.negate(), 0), vec2(0, hem.y), vec2(0, hem.y.negate())].map((o) => share.sample(middle.add(o)).toVar());
+    const flatX = float(1).sub(max(isCard(se.b), isCard(sw.b))).toVar();
+    const flatY = float(1).sub(max(isCard(ss.b), isCard(sn.b))).toVar();
+    // No line where the pixel and all four neighbors are sky, or land faded into it. One that is neither is enough:
+    // a roof keeps the line that is drawn on the sky.
+    const land = (k, dz) => float(1).sub(isExactly(k, INK.haze)).mul(step(z0.add(dz), depthMax));
+    const seen = max(land(own, 0), max(max(land(se.b, e), land(sw.b, w)), max(land(ss.b, s), land(sn.b, nn))));
     const across = e.add(w).mul(flatX).toVar();
     const down = s.add(nn).mul(flatY).toVar();
     const stepped = smoothstep(STEP_MIN, STEP_FULL, max(across.negate(), down.negate()));
@@ -213,10 +191,10 @@ export function createInk({ frame, share, viewDepthAt, depthAt }) {
     const q = texel.mul(reach);
     const paint = (o) => chroma(frame.sample(at.add(o)).rgb).sub(chroma(frame.sample(at.sub(o)).rgb));
     const painted = smoothstep(0.24, 0.42, max(length(paint(vec2(q.x, 0))).mul(flatX), length(paint(vec2(0, q.y))).mul(flatY))).mul(0.6);
-    const inside = float(1).sub(step(INK.outline / 2, own).mul(step(own, (INK.outline + INK.card) / 2)));
+    const inside = float(1).sub(isExactly(own, INK.outline));
     const line = max(stepped.mul(open), max(crease.mul(bar), painted.mul(min(open, bar))).mul(inside));
     const pen = mix(ink, col.mul(0.4), u.soft.mul(float(1).sub(me)));
-    col.assign(mix(col, pen, clamp(line, 0, 1).mul(bare).mul(u.line).mul(mix(u.scenery, float(1).sub(fresh.mul(0.55)), me))));
+    col.assign(mix(col, pen, clamp(line, 0, 1).mul(bare).mul(seen).mul(u.line).mul(mix(u.scenery, float(1).sub(fresh.mul(0.55)), me))));
     col.mulAssign(fresh.mul(0.3).add(1));
 
     // What drives, outlined from outside. A tap counts when it lands on something that is not this pixel's
@@ -237,11 +215,10 @@ export function createInk({ frame, share, viewDepthAt, depthAt }) {
           });
         }
       };
-      const yours = (k) => max(step((INK.traffic + PACE_SPAN + INK.taxi) / 2, k), step(k, (INK.person + INK.cop) / 2));
-      const cop = (k) => step((INK.person + INK.cop) / 2, k).mul(step(k, (INK.cop + INK.traffic) / 2));
-      const moving = (k) => mix(1, max(clamp(k.sub(INK.traffic).div(PACE_SPAN), 0, 1), max(yours(k), cop(k))), u.pace);
-      look(heavy.mul(0.45), (k, hit) => near.assign(max(near, hit.mul(mix(0.6, 1, moving(k))))));
-      look(heavy, (k, hit) => near.assign(max(near, hit.mul(smoothstep(0.25, 0.6, moving(k))))));
+      const yours = (k) => max(step((INK.traffic + INK.taxi) / 2, k), isExactly(k, INK.person));
+      const cop = (k) => isExactly(k, INK.cop);
+      look(heavy.mul(0.45), (k, hit) => near.assign(max(near, hit)));
+      look(heavy, (k, hit) => near.assign(max(near, hit)));
       If(u.signal.greaterThan(0), () => look(heavy.mul(SIGNAL_RING), (k, hit) => {
         ringed.assign(max(ringed, hit.mul(yours(k))));
         police.assign(max(police, hit.mul(cop(k))));
@@ -268,7 +245,6 @@ export function createInk({ frame, share, viewDepthAt, depthAt }) {
     /** The frame's numbers, before it is drawn. `width` and `height` are the drawing buffer's. */
     update(look, camera, width, height, pixelRatio, scene = null) {
       for (const k in u) u[k].value = look[k];
-      look.inks.forEach((hex, i) => inks[i].value.fromArray(channels(hex)));
       size.value.set(width, height);
       texel.value.set(1 / width, 1 / height);
       dpr.value = pixelRatio;
@@ -280,6 +256,7 @@ export function createInk({ frame, share, viewDepthAt, depthAt }) {
         o.set(scene.x, 0, scene.z).project(camera);
         you.value.set(o.x * 0.5 + 0.5, 0.5 - o.y * 0.5);
       }
+      depthMax.value = (camera.far - camera.near) * 0.9999;
       world.value = (camera.right - camera.left) / camera.zoom / width;
       o.set(0, 0, 0).project(camera);
       origin.value.set((o.x * 0.5 + 0.5) * width, (0.5 - o.y * 0.5) * height);
