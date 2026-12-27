@@ -2403,6 +2403,39 @@ marks each state the phone reports.
 - The New Move clip's layer (`ClipLayerUIView.scale`) follows the ratio, so the card is drawn at the
   city's own density.
 
+## The ink looks (`Render/Ink.h`, `Render/Ink.swift`, port of #1015)
+
+On by default as **Yours** (Tyler, 2026-12-26). Settings has an **Ink** row on the iPhone (Off, Dots, Traffic, Yours, Quiet city,
+Loco lines), kept in a key of its own (`simTaxi.ink`) and live, so it can be stepped through with the game
+paused behind it. `-ink off|tone|heavy|yours|quiet|rush` for a still.
+
+- **It is another version of the last pass.** `fs_composite_ink` is `fs_composite` with `inked` (Ink.h) on the
+  end, so there is no second drawing of the city, and Off runs the pass the app always ran.
+- **Whose each pixel is** rides in the share target's blue, which is why that target went from two 8-bit
+  channels to four, looks on or off. `InkClass` names each draw's owner once, from its kit name.
+- **Leaf cards and grass take no ink at all** (Tyler, 2026-12-26: "too noisy"): any alpha-cut mesh has a class of
+  its own, and a pixel beside one skips that axis of the line test.
+- **The donut is a silhouette only** (`InkClass.outline`, the roof's and the courier's): no creases or paint lines
+  inside it, so its sprinkles are flecks of color.
+- **Blended draws leave the blue alone** (their pipelines' write mask): half a puff of smoke over a bumper
+  mixed traffic's half with the city's zero and landed on the police's number, so the car wore specks of red.
+- **The share's alpha falls with the haze** once it has taken more than half of a surface, and the thin lines
+  fade on it. The land past the island's rim is drawn in the sky's color but keeps its depth, so its outline
+  hung in the air, and a boat's with it.
+- **Police share the traffic's pools,** so a police car is marked in its instance matrices: the last row of the
+  first column, zero in any transform, which `drawMatrix` drops again.
+- **Not with Antialiasing on,** which has no share target and no last pass; the row sleeps and says so.
+- **Not on the TV, any of them:** no row, no ink pipeline, and the share target stays two channels. The 2017 one only
+  just holds 30 frames a second, and this pass takes about 60 more texture reads a pixel. Its build (`isLite`) also
+  compiles out the per-pixel class (`useInk`).
+- **The garage shop wears the same look** (`InkLook.indoors`), less the white ring, the faded color and the speed
+  lines: one car in a room needs no telling apart, and the room's lamp is worth keeping. Its soft focus is off while it is
+  inked, since the lines come off the depth and would lie sharp over the blur. `-garageroom 1 -ink quiet`.
+- **The last pass measures depth with the camera it was drawn with.** It used the city's 1,399 units in the garage too,
+  whose camera is 124 deep: every step read 11 times too large, for the ink and for the occlusion both.
+- **Yours costs what Quiet city does:** the same branches and the same reads, with other numbers in them. In a Mac
+  simulator at a 16 Pro's size, noisy, a frame took 10.4 ms with ink off, 12.0 with Dots and 14.9 with Quiet city.
+
 ## The graveyard wall comes down (port of #961)
 
 In Joystick mode the graveyard's low wall breaks ([city.md](city.md#the-graveyard)), and the
@@ -2586,7 +2619,8 @@ above (`pilotturns`, `exitcar`, `bridges`, `skate`, `bends`, `bendseast`), and
 - **No turn detent** (`turnDetent` 0).
 - **The river's walls at the railings** (`bridgeWall` 1, `RAIL_WALL`): `FreeCollider` builds the
   channel and the decks from `River.waterEdges`/`bridgeSpan`, so `Data/game.json` gains no field for
-  it; it gains the drawbridge's four counterweight houses as boxes (re-baked).
+  it. The drawbridge's pillars, and the walls that ease out to them, are capsules marked `wall` in
+  `Data/game.json` (`drawbridgeWalls`).
 - **The skate park ridden** (`skateRide` 1, `groundAt`): each wheel stands on `skateHeight`
   (`Game/PeopleState.swift`, city/skatepark.js), followed at `SKATE_RATE`; the park's three boxes are
   gone from `Data/game.json`, and its riders all get out of the taxi's way (`Skaters(ramps:)`).
@@ -2738,6 +2772,7 @@ clone could not resolve the older commits.
 | `Game/SplashLogo.swift` | `src/game/splashlogo.js`, `src/game/logoglyphs.js` | 8adf26b7 |
 | `Audio/SplashSound.swift` | `src/game/splashsound.js` | 8adf26b7 |
 | `UI/CreditEgg.swift`, `UI/CreditEggView.swift` | `src/game/creditegg.js`, `index.html` (`.title-credit-claude`, `.title-egg*`, `title-egg-flicker`) | 8adf26b7 |
+| `Render/Ink.swift`, `Render/Ink.h` | `src/game/gpuink.js`, `src/game/inkclass.js` (PR #1015) | 8c13252c |
 | `Game/CarGhosts.swift` | `src/game/carghosts.js`, `src/geometry/ghostoutline.js` (`set`), `src/main.js` L3912, L9683 | bb75883b |
 | `Game/StreetRubber.swift`; `StoryWire.streetFx`, `Game.rivalLine`, `GameFx.racerFlame` | `src/main.js` `copRubber`, `raceRubber`, `raceBurnout`, `COP_REAR`, `racerFlame`, `rivalLine` (L3016-3031, L4482-4486, L8224-8340, L10266-10285) | bb75883b |
 

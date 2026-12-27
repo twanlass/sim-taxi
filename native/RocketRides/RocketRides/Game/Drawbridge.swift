@@ -17,11 +17,17 @@ enum DrawbridgeK {
     static let BARRIER_SECONDS = 2.2
     static let BARRIER_DROP = 88 * (Double.pi / 180)
     static let BARRIER_R = 0.16
-    static let BARRIER_POST_H = 1.5
-    static let BARRIER_SETBACK = 1.6
+    static let BARRIER_SETBACK = 0.1
+    static let ARM_Y = 1.08
+    /// The pillars, on the corner where the footway meets the walk along the river, and the fixed end of
+    /// each footway they stand on.
+    static let HOUSE_W = 1.4
+    static let HOUSE_X = 0.35
+    static let LEDGE = River.DECK_OVERHANG + 0.1
+    static let ARM_REACH = 0.92
     static let LAMP_PERIOD = 1.0
     static let LAMP_TAIL = 1.0
-    static let LAMP_AT = [0.1, 0.9]
+    static let LAMP_AT = [0.16, 0.9]
     static let LAMP_H = 0.2
     /// The span comes down on its own after this long, whoever asked for it.
     static let HOLD_SECONDS = 20.0
@@ -229,17 +235,20 @@ final class Drawbridge {
 
     /// Each leaf's `rotation.x`: the north leaf tips back, the south one forward.
     func leafAngle(_ k: Int) -> Double { (k == 0 ? -1 : 1) * state.lift * K.LIFT_ANGLE }
-    /// Each arm's `rotation.z`: BARRIER_DROP upright, 0 across the road, thrown back up while knocked.
+    /// Each arm's `rotation.z`: BARRIER_DROP upright, level across the road, thrown back up while knocked.
     func armAngle(_ k: Int) -> Double {
         let t = state.knocked[k]
         let knock = t < 0 ? 0 : t < 0.12 ? t / 0.12 : max(0, 1 - (t - K.ARM_KNOCK_SECONDS) / 0.5)
-        return K.BARRIER_DROP * (1 - state.barrier * (1 - knock))
+        let down = state.barrier * (1 - knock)
+        return K.BARRIER_DROP * (1 - down)
     }
-    /// The arm's post and length (drawbridge.js builds it at `span.cx - span.half`, POST_H * 0.72 up).
+    /// The arm's hinge and length: on the street face of the -x pillar (drawbridge.js `drawbridgeHouses`,
+    /// `hingeX`).
+    private var hingeX: Double { span.cx - (span.half + K.HOUSE_X + K.HOUSE_W / 2) }
     private func armPost(_ k: Int) -> V3 {
-        V3(span.cx - span.half, K.BARRIER_POST_H * 0.72, k == 0 ? span.z0 - K.BARRIER_SETBACK : span.z1 + K.BARRIER_SETBACK)
+        V3(hingeX, K.ARM_Y, k == 0 ? span.z0 - K.BARRIER_SETBACK : span.z1 + K.BARRIER_SETBACK)
     }
-    private var armLen: Double { span.half * 2 * 0.92 }
+    private var armLen: Double { span.cx + span.half * K.ARM_REACH - hingeX }
 
     /// Snap arm `k` where the taxi hit it (game/armbreak.js).
     func snap(_ k: Int, _ hit: ArmHit) {
@@ -252,7 +261,10 @@ final class Drawbridge {
 
     /// What a piece lands on: the road, a leaf at its live angle, or the water between them.
     func groundAt(_ x: Double, _ z: Double) -> Double {
-        if abs(x - span.cx) > span.outer || z <= span.z0 || z >= span.z1 { return 0 }
+        let across = abs(x - span.cx)
+        if across > span.outer || z <= span.z0 || z >= span.z1 { return 0 }
+        // The fixed ends of the footways.
+        if across > span.half && (z < span.z0 + K.LEDGE || z > span.z1 - K.LEDGE) { return 0 }
         let a = angle()
         if a > K.DEBRIS_HOLD { return K.WATER_Y }
         let reach = leafLen * cos(a)
