@@ -1909,7 +1909,10 @@ export function createBuildings(rng, blocks) {
     // The two blocks below a Y intersection lose their street edge to the curve: split as ever, so
     // the draws hold, then each lot is moved back behind it (`fitLot` in city/yjunction.js).
     for (const cut of splitLot(x0, z0, x1, z1, 2, rng)) {
-      const { lot, block: on } = blocks.bends?.find((b) => b.kind === 'y')?.fitLot(block, cut) ?? { lot: cut, block };
+      // Every Y, not the first: the metro has several (`moreBends`), and `fitLot` hands back what it
+      // was given for a block that is not one of its own two.
+      const { lot, block: on } = (blocks.bends ?? []).filter((b) => b.kind === 'y')
+        .reduce((fit, y) => (fit.block === block ? y.fitLot(block, fit.lot) : fit), { lot: cut, block });
       lots.push({ lot, block: on, ghost: block.type === 'roadside' });
     }
   }
@@ -2057,12 +2060,13 @@ export function createBuildings(rng, blocks) {
   }
 
   // The wedge at the point of the V intersection, on ground no lot covers (city/flatiron.js).
-  const fork = blocks.bends?.find((b) => b.kind === 'v');
+  // One for each V: the metro has several (`moreBends` in city/yjunction.js). `eaves` stays the
+  // first one's, which is what the holiday lights string.
   let eaves = null;
-  if (fork) {
+  for (const fork of (blocks.bends ?? []).filter((b) => b.kind === 'v')) {
     const wedge = flatironParts(fork, paneSink);
     const { parts: built, x, z, r } = wedge;
-    eaves = wedge.eaves;
+    eaves ??= wedge.eaves;
     const rand = hash01(x, z);
     for (const part of built) stampEntry(part, x, z, rand);
     parts.push(...built);

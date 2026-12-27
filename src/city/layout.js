@@ -37,12 +37,13 @@ export const KIT_FILL = 0.7;
  *
  * Not every block: `KIT_FILL` of a hood's remainder goes to its fillers and the rest stays with the
  * tower generator at the hood's density, which is what keeps a hood a neighbourhood of this city
- * rather than a theme park dropped into it. A block a Y or V has bent (or stands at the foot of)
- * is left alone: its kerb is a curve and a kit builds to a square.
+ * rather than a theme park dropped into it. A block a Y or V has bent, joined or left at the foot
+ * of its stem is left alone: its kerb is a curve, or its platform is not its own, and a kit builds
+ * to a square.
  */
 function reserveKitBlocks(blocks) {
-  const nearBend = (b) => blocks.bends.some((bend) => b.bi >= bend.i - 2 && b.bi <= bend.i + 1
-    && b.bj >= bend.j - 2 && b.bj <= bend.j + 1);
+  const nearBend = (b) => blocks.bends.some((bend) => bend.upper.includes(b) || bend.lower.includes(b)
+    || bend.footBlocks.includes(b));
   const order = (b) => Math.abs(Math.sin(b.bounds.cx * 12.9898 + b.bounds.cz * 78.233) * 43758.5453) % 1;
   for (const hood of HOOD_IDS) {
     if (hood === 'downtown') continue;
@@ -51,7 +52,7 @@ function reserveKitBlocks(blocks) {
     // first by hash. Four clustered on one corner of a hood is one landmark and three props.
     const marks = [];
     const pool = [...free].sort((a, b) => order(a) - order(b));
-    while (marks.length < Math.min(KIT_LANDMARKS, Math.floor(free.length / 2)) && pool.length) {
+    while (marks.length < Math.min(KIT_LANDMARKS, free.length - 2) && pool.length) {
       const far = (b) => (marks.length
         ? Math.min(...marks.map((m) => Math.hypot(m.bounds.cx - b.bounds.cx, m.bounds.cz - b.bounds.cz)))
         : -order(b));
