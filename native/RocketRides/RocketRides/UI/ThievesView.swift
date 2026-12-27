@@ -242,7 +242,13 @@ struct ThievesView: View {
             HStack(spacing: u * 1.4) { ForEach(Array(b.seats.enumerated()), id: \.offset) { _, s in seat(s) } }
             HStack(spacing: u * 3) {
                 key(.confirm, b.joined == 0 ? "Join" : "Join, or start if you're in")
-                HStack(spacing: u * 0.6) { Text("◀  \(b.cabs) taxis  ▶").font(.game(u * 1.7, 700)).foregroundColor(.white) }
+                HStack(spacing: u * 0.6) {
+                    // Symbols: ◀ and ▶ as text come out as blue emoji.
+                    Image(systemName: "arrowtriangle.left.fill")
+                    Text("\(b.cabs) taxis")
+                    Image(systemName: "arrowtriangle.right.fill")
+                }
+                .font(.game(u * 1.7, 700)).foregroundColor(.white)
                 key(.back, b.joined == 0 ? "Quit" : "Leave")
             }
             controls
