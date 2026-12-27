@@ -25,7 +25,8 @@ final class PartsMesh {
     private let beam: [KitNode]
     /// The extra life's halo. `bobbing` is Game/ExtraLife.swift's, and `holiday` whether the Santa hat is there to clear.
     private let halo: KitNode?
-    var bobbing = 0.0, holiday = false
+    /// `haloSwing` is the startup screen's: how far it is left behind, and its extra tilt.
+    var bobbing = 0.0, holiday = false, haloSwing = (x: 0.0, y: 0.0, roll: 0.0)
     private(set) var missing: [String] = []
 
     /// Before anything walks the taxi (`TaxiMesh`): it adds each hat's other places to it.
@@ -148,9 +149,9 @@ final class PartsMesh {
             let back = rig.has("goose") || (rig.has("disco") && rig.has("eject"))
             let hat = HAT_IDS.contains { rig.has($0) } || (holiday && !hidesHoliday)
             let under = rig.has("goose") ? HALO.goose : rig.has("disco") ? HALO.disco : HALO.bare
-            halo.position = f3(V3(back || rig.has("disco") ? (rig.has("eject") ? BY_SEAT.goose : ROOF_BACK) : 0,
-                                  TAXI_ROOF_Y + under + (hat ? HALO.hat : 0) + bobbing, 0))
-            halo.setEuler(0, 0, HALO.tilt)
+            halo.position = f3(V3((back || rig.has("disco") ? (rig.has("eject") ? BY_SEAT.goose : ROOF_BACK) : 0) + haloSwing.x,
+                                  TAXI_ROOF_Y + under + (hat ? HALO.hat : 0) + bobbing + haloSwing.y, 0))
+            halo.setEuler(0, 0, HALO.tilt + haloSwing.roll)
         }
         self.dark = dark
         self.sun = sun
