@@ -774,6 +774,12 @@ export const PALETTE = {
   beanieRed: '#D8402F',
   cowboyFelt: '#8B5230',
   cowboyBand: '#33211A',
+  // The dog ears: a beagle's, darker than the cowboy's felt. The tongue is the vet clinic's dog's (`dogTongue`).
+  pupFur: '#A9632F',
+  pupBlaze: '#F7EEDD',
+  pupEar: '#5A301A',
+  pupLining: '#E79C8C',
+  pupCrease: '#D8466A',
   partGold: '#E0A93A',
   partFog: '#FFE9A8',
   partTail: '#B3231C',

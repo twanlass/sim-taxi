@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { DISCO_R } from '../geometry/rooftoys.js';
+import { dogIdle } from '../geometry/dogears.js';
 import { createSparkles } from './sparkles.js';
 import { PARTS } from './upgrades.js';
 
@@ -99,6 +100,20 @@ export function wearSplashPart(taxi, id, at) {
   const hat = (p) => {
     part.position.y = y + 0.42 * p.hop;
     part.rotation.z = 0.12 * p.hop + 0.16 * p.drag;
+  };
+  // Ears straight up on the way down, and both of them and the tongue out behind as it goes.
+  moves.dog = (p, t) => {
+    hat(p);
+    const { ears, tongue } = dogIdle(t);
+    const flap = Math.sin(t * 24);
+    ears.forEach((ear, n) => {
+      ear.back += 2 * p.up - 0.4 * p.ring + (1.45 + 0.08 * flap) * p.drag;
+      ear.out += 0.5 * p.up + 0.45 * Math.abs(p.ring) + 0.25 * p.drag;
+      ear.tip += 0.3 * p.ring + 0.3 * p.drag * (n ? flap : -flap);
+    });
+    tongue.back = Math.max(tongue.back, 0.62 * p.up, p.drag);
+    tongue.tip += 0.5 * p.ring + 0.3 * p.drag * flap;
+    taxi.setDog({ ears, tongue });
   };
   const move = moves[id] ?? (PARTS.find((q) => q.id === id)?.spot === 'hat' ? hat : null);
   return (t, pose) => move?.(splashPartPose(t, at), t, pose);

@@ -233,6 +233,20 @@ final class PartsRig {
     /// A shop hat in the seat's frame: hung on the headrest, or on the head of whoever is sitting there.
     var seatHat: V3 { V3(-0.3 + 0.32 * seat.hat, SEAT.top - 0.12 + 0.6 * seat.hat, 0) }
 
+    // --- The dog ---
+    var dog = dogIdle(0)
+    /// `placeDog`: the ears' curves off their own roots, left and right. On the ejector seat the hat faces off
+    /// the back of the car, so its left ear is the car's right.
+    func dogEars() -> [FlexCurve] {
+        let round = has("eject") && !has("goose") && !has("disco")
+        return [0, 1].map { n in earCurve(n == 1 ? 1 : -1, dog.ears[round ? 1 - n : n], way: round ? -1 : 1) }
+    }
+    /// The tongue's, or nil while it is in: the glove is bolted to the same lip.
+    func dogTongue() -> FlexCurve? {
+        if !has("dog") || has("glove") || dog.tongue.out <= 0.02 { return nil }
+        return tongueCurve(dog.tongue, bar: has("bar"), engine: has("engine"))
+    }
+
     // --- The goose ---
     var goose = GoosePose()
     var gooseRoot: V3 { V3(has("eject") ? BY_SEAT.goose : ROOF_BACK, TAXI_ROOF_Y, 0) }

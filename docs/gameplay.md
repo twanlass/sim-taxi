@@ -5492,21 +5492,22 @@ run. There are no levels.
 | Sombrero `sombrero` | fun | a very big hat | $8 |
 | Snow beanie `beanie` | fun | a woolly hat with a pom-pom | $8 |
 | Cowboy hat `cowboy` | fun | a brown hat with a sheriff's star | $8 |
+| Dog ears `dog` | fun | a hat with floppy ears, and a tongue out from under the hood | $8 |
 | The pack | one a break | two more parts in the deck | $20 |
 
 The stock and the draw are `game/upgrades.js`, with the reasons for each effect's shape. What matters:
 
-- **Only a `built` part is ever offered**, so nothing is sold that does nothing. All twelve are built. (The hats do nothing on purpose.)
+- **Only a `built` part is ever offered**, so nothing is sold that does nothing. All thirteen are built. (The hats do nothing on purpose.)
 - **One offer stands for a whole break** (a shift in Arcade, a day in Story). Driving out and back in
   shows the same parts, less what was bought, so the only way to new ones is the pack, once.
-- **The hats share one ticket in the draw**, and a deck never holds two. They do nothing, so with a ticket each 43% of
-  the fun cards were a hat (three in seven); sharing, it is one in five.
+- **The hats share one ticket in the draw**, and a deck never holds two. They do nothing, so with a ticket each half
+  of the fun cards would be a hat (four in eight); sharing, it is one in five.
 - **Short of one kind, the other fills in**, and with nothing new left to put in it there is no pack.
 - **The classic menus still roll dice** (`createTaxiParts(store, { pack: false })`): two useful parts and two fun,
   and $20, then $20 more each time, swaps them for four others.
 - **The back of the roof holds one part** (Tyler, 2026-12-25): the goose or the disco ball (`spot` in the
   stock). **So does the trunk:** the rider magnet or the ejector seat, which are bolted to the same lid.
-  **And a taxi wears one hat:** the sombrero, the snow beanie or the cowboy hat.
+  **And a taxi wears one hat:** the sombrero, the snow beanie, the cowboy hat or the dog ears.
   Buying one takes off whichever is there, with no refund, and that one can be offered again. The card says so
   in red first ("Replaces goose"), and trying one on lifts the old one off until the next card. `?parts=all` puts the goose, the magnet and the sombrero on; of a list, the last named wins.
 - **The ram bar is double the HP** (Tyler, 2026-12-26), kept as half the damage of every hit so there is
@@ -5770,13 +5771,25 @@ beams are drawn through the air: Tyler ruled out god rays.
 (`slip` in `game/patrol.js`) and the getaway's heat (`game/robbery.js`), and comes in a new set of colours each shift (`COATS`,
 `geometry/taxiparts.js`).
 
-**The hats** (`sombrero`, `beanie`, `cowboy`; `HATS` in `geometry/rooftoys.js`) do nothing, and all cost the same, since
+**The hats** (`sombrero`, `beanie`, `cowboy`, `dog`; `HATS` in `geometry/rooftoys.js`) do nothing, and all cost the same, since
 nothing else sets them apart. One is worn at a time. It goes on top of whatever is up there: the goose's
 head, the ball, the ejector seat's headrest (or the head of whoever is in it), or the bare roof
 (`dressRoof`, `geometry/taxi.js`). The goose slides the taxi sign
 forward to make room; the ball leans back out of its way, or slides it too when the ejector seat has it upright. Any of the roof's parts takes the holidays'
 Santa hat off, and the sign it had pushed forward goes home: a crown only hides it there. So a new hat's crown has to be big enough for
 the sign and for the mirror ball, which the probe checks for the sign.
+
+**The dog ears** (`dog`; Tyler, 2026-12-27) are a hat like the others and do nothing either, but they flap. The hat is
+`dogCapGeometry` in `geometry/rooftoys.js`. The two ears, and the tongue that comes with them, are straps bent to a
+curve every frame (`geometry/dogears.js`, `flexTo`), and `game/dog.js` is what moves them, off the same springs as the
+glove and the magnet:
+
+- The ears hang when the taxi stands still, stream out behind it from about 15 u/s and lift when it is in the air.
+- The tongue hangs over the grille and pants when the taxi stops, blows up over the hood from 7 to 12 u/s, and is
+  whipped from side to side in a drift. It goes over the ram bar's rail and round the hot rod's motor.
+- **With the boxing glove on the tongue stays in.** They come out from under the same lip of the hood.
+- On the ejector seat the hat faces off the back of the car, as they all do there, so the ears stream the other way
+  (`way` in `earCurve`).
 
 ## Repairs at the depot
 
