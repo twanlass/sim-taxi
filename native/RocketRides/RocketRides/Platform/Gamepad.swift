@@ -33,8 +33,7 @@ import UIKit
 // The system names them by Nintendo's labels: A is the right-hand one, B the bottom one.
 //
 // **Fare Thieves reads every pad at once** (`pollThieves`; Game/ThievesMode.swift), up to four, each by
-// its own id. Loco has a tank there and a button of its own: ✕ or R2 gas, □ or L2 or L1 brake, △ or R1
-// Loco. A sideways Joy-Con: right gas, bottom brake, the top button or SL or SR Loco.
+// its own id, with the solo game's buttons.
 //
 // The menus keep a selection of their own (`PadMenu`, Platform/TVCompat.swift) rather than tvOS's
 // focus, which put its white plate on the pause button and gave B to the system as "back": pressed on
@@ -280,10 +279,10 @@ final class Gamepad {
     /// The pedals in the words of the pad in hand, for the lobby's small print.
     var thievesControls: String {
         switch make {
-        case .playstation: return "✕ or R2 gas  ·  □ or L2 brake and drift  ·  △ or R1 Loco"
-        case .letters: return "A or RT gas  ·  X or LT brake and drift  ·  Y or RB Loco"
-        case .nintendo: return "A gas  ·  B or ZL brake and drift  ·  X or ZR Loco"
-        case .joycon: return "Right button gas  ·  Bottom button brake and drift  ·  SL or SR Loco"
+        case .playstation: return "✕ or R2 gas  ·  □ or L2 brake  ·  L1 or R1 drift"
+        case .letters: return "A or RT gas  ·  X or LT brake  ·  LB or RB drift"
+        case .nintendo: return "A gas  ·  B brake  ·  L or R drift"
+        case .joycon: return "Right button gas  ·  Bottom button brake  ·  SL or SR drift"
         case .remote: return "Each player needs a controller"
         }
     }
@@ -320,18 +319,16 @@ final class Gamepad {
                 let switchy = Gamepad.isNintendo(c)
                 let l2 = p.leftTrigger.value > Gamepad.TRIGGER_ON, r2 = p.rightTrigger.value > Gamepad.TRIGGER_ON
                 var i = ThievesInput(stick: Gamepad.push(Double(p.leftThumbstick.xAxis.value), Double(p.leftThumbstick.yAxis.value)))
-                i.gas = p.buttonA.isPressed || (!switchy && r2)
-                i.loco = p.rightShoulder.isPressed || (switchy ? p.buttonX.isPressed || r2 : p.buttonY.isPressed)
-                i.brake = l2 || p.leftShoulder.isPressed || (switchy ? p.buttonB.isPressed : p.buttonX.isPressed)
+                i.loco = p.buttonA.isPressed || (!switchy && r2)
+                i.brake = l2 || p.leftShoulder.isPressed || p.rightShoulder.isPressed || (switchy ? p.buttonB.isPressed || r2 : p.buttonX.isPressed)
                 let pad = Double(p.dpad.xAxis.value)
                 take(id, .init(go: p.buttonA.isPressed, back: p.buttonB.isPressed, menu: menu), abs(pad) > 0.01 ? pad : Double(p.leftThumbstick.xAxis.value), i)
                 if p.buttonA.isPressed || p.buttonB.isPressed || p.buttonX.isPressed || p.buttonY.isPressed { faceDownAt = CACurrentMediaTime() }
             } else if let d = Gamepad.stick(of: q) {
                 var i = ThievesInput(stick: Gamepad.push(Double(d.xAxis.value), Double(d.yAxis.value)))
-                i.gas = down(GCInputButtonA)
-                i.brake = down(GCInputButtonB)
-                i.loco = down(GCInputButtonX, GCInputLeftShoulder, GCInputRightShoulder)
-                take(id, .init(go: i.gas, back: i.brake, menu: menu), Double(d.xAxis.value), i)
+                i.loco = down(GCInputButtonA)
+                i.brake = down(GCInputButtonB, GCInputLeftShoulder, GCInputRightShoulder)
+                take(id, .init(go: i.loco, back: down(GCInputButtonB), menu: menu), Double(d.xAxis.value), i)
                 if down(GCInputButtonA, GCInputButtonB, GCInputButtonX, GCInputButtonY) { faceDownAt = CACurrentMediaTime() }
             } else {
                 // The Siri Remote can close a sheet and never takes a seat.
@@ -342,7 +339,7 @@ final class Gamepad {
             var b = Buttons()
             scripted(&b)
             take("script", .init(go: b.cross, back: b.circle, menu: b.options), 0,
-                 ThievesInput(stick: Gamepad.push(b.sx, b.sy), gas: b.gas, loco: b.top, brake: b.brake))
+                 ThievesInput(stick: Gamepad.push(b.sx, b.sy), loco: b.gas, brake: b.brake))
         }
         for id in thieves.keys where !seen.contains(id) { thieves[id] = nil; print("[pad] \(id) gone"); mode.lost(id) }
     }

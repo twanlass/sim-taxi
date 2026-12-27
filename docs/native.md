@@ -3531,15 +3531,14 @@ washed the yellow one out to cream. The holiday hat stays off (`TaxiMesh.bare`),
 The shade is violet and still takes the yellow one near to white, so every cab has its colour over it: a
 player's P-tag, a robot's bare arrow.
 
-**The pedals differ from the web page's.** The page has Loco on ✕; here ✕ is gas, as it is in the solo
-game on the same controller:
+**The pedals are the solo game's**, the gas being Loco itself, flames and all:
 
-| | Gas, join, pick | Brake / drift, leave | Loco |
-|---|---|---|---|
-| PlayStation | ✕ or R2 | □, L1 or L2 (○ leaves) | △ or R1 |
-| Xbox | A or RT | X, LB or LT (B leaves) | Y or RB |
-| Switch Pro, Joy-Con pair | A | B, L or ZL | X, R or ZR |
-| One Joy-Con, sideways | right button | bottom button | top button, SL or SR |
+| | Gas, join, pick | Brake / drift, leave |
+|---|---|---|
+| PlayStation | ✕ or R2 | □, L1, R1 or L2 (○ leaves) |
+| Xbox | A or RT | X, LB, RB or LT (B leaves) |
+| Switch Pro, Joy-Con pair | A | B, L, R, ZL or ZR |
+| One Joy-Con, sideways | right button | bottom button, SL or SR (bottom leaves) |
 
 tvOS joins a left and a right Joy-Con into one pad by itself. Holding Capture and Home for a few seconds
 parts them, and the lobby says so while a joined pair is connected.

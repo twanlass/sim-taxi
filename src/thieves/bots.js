@@ -80,6 +80,8 @@ export function createBot({ match, way, rng, keen = 0.6 }) {
   let stuck = 0;
   let back = 0;
   let side = 1;
+  let spell = 0;
+  let burn = false;
   const wait = rng.range(0.1, 0.5);
   let t = 0;
 
@@ -150,7 +152,10 @@ export function createBot({ match, way, rng, keen = 0.6 }) {
 
     const p = headingToStick(yaw, toScreen, cab.drive.tune.stickCorrect);
     const straight = off < 0.3;
-    const loco = straight && d > 7 && (cab.burning || cab.fuel > 1 - keen * 0.75)
+    // Flat out in spells, so that a player who holds the gas down gets away from one.
+    spell += dt;
+    if (spell > (burn ? 2.4 : (1 - keen) * 5)) { spell = 0; burn = !burn; }
+    const loco = straight && d > 7 && burn
       && (go.kind === 'ram' ? d < 40 : go.kind === 'drop' || d > 25);
     // Off the gas round a tight corner, or it runs wide into the far wall.
     return { stick: { dx: p.x * TRAVEL, dy: p.y * TRAVEL, len: TRAVEL }, gas: off < 0.9 || car.v < 7, loco, brake: false };

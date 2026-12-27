@@ -94,6 +94,7 @@ final class ThievesBot {
     private let keen: Double
     private var path: [XZ] = []
     private var plan = 0.0, stuck = 0.0, back = 0.0, side = 1.0, t = 0.0
+    private var spell = 0.0, burn = false
     private let wait: Double
 
     init(match: @escaping () -> ThievesMatch?, ways: ThievesWays, rng: Rng, keen: Double = 0.6) {
@@ -163,7 +164,10 @@ final class ThievesBot {
         stuck = abs(car.v) < 1.5 && car.stun <= 0 ? stuck + dt : 0
         if stuck > 0.7 { stuck = 0; back = 0.8; side = -side }
 
-        let loco = off < 0.3 && d > 7 && (cab.burning || cab.fuel > 1 - keen * 0.75)
+        // Flat out in spells, so that a player who holds the gas down gets away from one.
+        spell += dt
+        if spell > (burn ? 2.4 : (1 - keen) * 5) { spell = 0; burn.toggle() }
+        let loco = off < 0.3 && d > 7 && burn
             && (go.kind == .ram ? d < 40 : go.kind == .drop || d > 25)
         // Off the gas round a tight corner, or it runs wide into the far wall.
         return ThievesInput(stick: push(yaw), gas: off < 0.9 || car.v < 7, loco: loco)

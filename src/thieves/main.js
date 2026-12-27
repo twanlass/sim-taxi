@@ -30,7 +30,7 @@ import { createLookDeck } from '../geometry/people.js';
 import { createTargetRing } from '../geometry/targetring.js';
 import { PALETTE } from '../palette.js';
 import { createCity } from './city.js';
-import { createMatch, STEAL_V } from './match.js';
+import { createMatch } from './match.js';
 import { createBot, createWays } from './bots.js';
 import { createFraming, framePoints } from './framing.js';
 import { goalSpots } from './spots.js';
@@ -41,7 +41,8 @@ import { repaint } from './cab.js';
 const MAX = 4;
 const AMBIENT_CARS = 12;
 const STEP = 1 / 60;
-const STEAL_SLOW = 0.3;          // the clock's speed as a steal lands
+const STEAL_SLOW = 0.3;          // the clock's speed as a hard steal lands
+const STEAL_SLOW_V = 14;         // how hard, closing u/s: a touch does not stop the game
 const STEAL_SLOW_FOR = [0.3, 0.6]; // real seconds of it, softest steal to hardest
 const WAIST = 1.25;              // what a thrown rider turns over about, in figure units
 const GET_UP = 0.22;             // s to be back on their feet after the last bounce
@@ -170,11 +171,11 @@ function hear() {
       if (quiet()) continue;
       sfx.play('bump', { gain: 0.5 + hard * 0.5 });
     } else if (e.type === 'steal') {
-      const hard = Math.min(1, Math.max(0, (e.closing - STEAL_V) / 24));
-      slow = STEAL_SLOW_FOR[0] + (STEAL_SLOW_FOR[1] - STEAL_SLOW_FOR[0]) * hard;
-      controller.kickShake(1.6 + hard * 1.6);
+      const hard = Math.min(1, Math.max(0, e.closing / 32));
+      if (e.closing >= STEAL_SLOW_V) slow = STEAL_SLOW_FOR[0] + (STEAL_SLOW_FOR[1] - STEAL_SLOW_FOR[0]) * hard;
+      controller.kickShake(0.6 + hard * 2.6);
       sparks.burst(e.x, 1.2, e.z, e.thief.car.yaw, Math.round(12 + hard * 16), 8);
-      if (!quiet()) { sfx.play('crash', { gain: 0.6 + hard * 0.4 }); sfx.play('angry'); }
+      if (!quiet()) { sfx.play('crash', { gain: 0.3 + hard * 0.7 }); sfx.play('angry'); }
     } else if (e.type === 'bounce') {
       dust.burst(e.x, e.z, 0, 7, 0.4);
     } else if (e.type === 'pickup') {

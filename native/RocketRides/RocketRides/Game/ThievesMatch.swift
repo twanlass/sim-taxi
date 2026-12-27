@@ -11,18 +11,19 @@ enum ThievesK {
     static let ROUND_SECONDS = 120.0
     static let COUNTDOWN = 3.0
     static let MAX_CABS = 4
-    /// A ram takes the rider when the other cab brings at least this much speed into the contact, u/s, and
-    /// more of it than the carrier does: a carrier who turns and hits first keeps the rider.
-    static let STEAL_V = 8.0
+    /// Any touch between two cabs fumbles whoever is aboard either of them (Tyler, 2026-12-26, after the
+    /// first game on the TV: "you really have to hit another taxi hard … we should fumble on contact"), but
+    /// not in this long after they got in, s, or a scrum passes one rider round on the spot.
+    static let HOLD = 0.7
     static let BASE_FARE = 20
     static let STEAL_BONUS = 10
     static let PICKUP_R = 4.6
     static let DROP_R = 5.6
     // The fumble (Tyler, 2026-12-26: "kinda like a fumbled football"). The harder the hit the farther they
     // go, each bounce kicks off its own way, and they are a loose ball from the first one.
-    static let FUMBLE_MIN = 9.0         // units they travel off the softest hit that steals
+    static let FUMBLE_MIN = 9.0         // units they travel off a touch
     static let FUMBLE_MAX = 27.0        // and the hardest, a block and a bit
-    static let FUMBLE_PER = 0.72        // units more for each u/s of closing speed over STEAL_V
+    static let FUMBLE_PER = 0.5         // units more for each u/s of closing speed
     static let FUMBLE_BOUNCES = 3       // the touch-downs, the last of which they stay on
     static let FUMBLE_G = 34.0
     static let FUMBLE_KEEP = 0.62       // of the way they were going, kept by a bounce
@@ -36,14 +37,13 @@ enum ThievesK {
     static let CATCH_Y = 3.0
     static let ROOF = 2.2
     static let RESPAWN = 1.2
-    static let LOCO_SECONDS = 2.4
-    static let LOCO_REFILL = 6.0
-    static let LOCO_MIN = 0.12          // of a tank, to light it
     static let LOCO_V = 24.2
     static let REHIT = 0.4
     static let BOUNCE = 0.45
     static let RAM_KICK = 0.35          // extra throw for the cab that was hit, of the closing speed
-    static let RAM_STUN = 0.45
+    static let RAM_STUN = 0.25
+    static let STUN_V = 8.0             // what the other cab has to bring, u/s, to stun
+    static let LAUNCH_EVERY = 1.5       // s between launch sounds of one cab
 }
 
 /// Ground to screen, any scale: the view never turns, so it is two dot products (y is down).
@@ -51,7 +51,8 @@ func thievesToScreen(_ dx: Double, _ dz: Double) -> ScreenXY {
     ScreenXY(x: (dx * CAM_RIGHT.x + dz * CAM_RIGHT.z) * 8, y: -(dx * CAM_UP.x + dz * CAM_UP.z) * VIEW_DIR.y * 8)
 }
 
-/// What a seat is holding down: a player's controller or a robot's.
+/// What a seat is holding down: a player's controller or a robot's. `loco` is the solo game's gas pedal,
+/// flames and all, and is what every controller's gas is; `gas` alone is a robot taking a corner.
 struct ThievesInput { var stick: StickVector? = nil; var gas = false, loco = false, brake = false }
 
 struct ThievesSpot { var x: Double, z: Double; var i: Int, j: Int }
@@ -63,12 +64,12 @@ final class ThievesCab {
     fileprivate(set) var drive: FreeDrive!
     fileprivate var hits: Collisions!
     fileprivate(set) var input = ThievesInput()
-    fileprivate(set) var fuel = 1.0
     fileprivate(set) var burning = false
+    fileprivate var launched = -9.0
     fileprivate(set) var cash = 0, steals = 0, fares = 0
     var rider: ThievesRider?
     init(index: Int, car: Car, seat: @escaping (ThievesCab, Double) -> ThievesInput) { self.index = index; self.car = car; self.seat = seat }
-    fileprivate func clear() { fuel = 1; burning = false; cash = 0; rider = nil; steals = 0; fares = 0 }
+    fileprivate func clear() { burning = false; launched = -9; cash = 0; rider = nil; steals = 0; fares = 0 }
 }
 
 final class ThievesRider {
@@ -164,7 +165,7 @@ final class ThievesMatch {
             cab.drive = FreeDrive(taxi: car, stick: { [unowned cab] in cab.input.stick }, toScreen: thievesToScreen, live: { true },
                                   net: net, edges: city.edges, boxes: city.boxes, posts: city.posts, capsules: city.capsules,
                                   locoSpeed: { ThievesK.LOCO_V }, locoHeld: { [unowned cab] in cab.burning },
-                                  gasHeld: { [unowned cab] in cab.input.gas }, drawbridge: city.drawbridge,
+                                  gasHeld: { [unowned cab] in cab.input.gas || cab.input.loco }, drawbridge: city.drawbridge,
                                   groundAt: city.groundAt, edgeReach: ThievesK.EDGE_REACH, nearby: { [unowned traffic] in traffic.cars })
             cab.drive.nudgePosts = city.nudgePosts
             // The game's own cab-against-traffic collisions. A cab on another cab is this file's (`ram`).
@@ -248,7 +249,7 @@ final class ThievesMatch {
     /// Out of the roof and down the road: which way they were hit, give or take, and as far as the hit was hard.
     private func spill(_ r: ThievesRider, _ from: ThievesCab, _ nx: Double, _ nz: Double, _ closing: Double) {
         let g = ThievesK.FUMBLE_G
-        let reach = min(ThievesK.FUMBLE_MAX, ThievesK.FUMBLE_MIN + max(0, closing - ThievesK.STEAL_V) * ThievesK.FUMBLE_PER)
+        let reach = min(ThievesK.FUMBLE_MAX, ThievesK.FUMBLE_MIN + max(0, closing) * ThievesK.FUMBLE_PER)
         let up = 8 + min(9, closing * 0.3)
         // How long the whole thing takes, and so how fast they set off to cover `reach` in it.
         var vy = up, share = 1.0
@@ -326,21 +327,27 @@ final class ThievesMatch {
         }
         a.drive.shove(-nx * depth / 2, -nz * depth / 2, va.x - nx * ja, va.z - nz * ja)
         b.drive.shove(nx * depth / 2, nz * depth / 2, vb.x + nx * jb, vb.z + nz * jb)
+        fumble(a, b, nx, nz, closing, struck: inB > inA, pen.cx, pen.cz)
+        fumble(b, a, -nx, -nz, closing, struck: inA >= inB, pen.cx, pen.cz)
         if !fresh || closing < 3 { return }
         let aHits = inA >= inB
         let thief = aHits ? a : b, victim = aHits ? b : a
         let bring = aHits ? inA : inB, own = aHits ? inB : inA
         events.append(.ram(thief: thief, victim: victim, x: pen.cx, z: pen.cz, closing: closing))
-        guard bring >= ThievesK.STEAL_V, bring > own else { return }
-        victim.car.stun = max(victim.car.stun, ThievesK.RAM_STUN)
-        if let rider = victim.rider {
-            let s: Double = aHits ? 1 : -1
-            spill(rider, victim, nx * s, nz * s, closing)
-            rider.fare += ThievesK.STEAL_BONUS
-            thief.steals += 1
-            rider.lost = victim
-            events.append(.steal(thief: thief, victim: victim, rider: rider, x: pen.cx, z: pen.cz, closing: closing))
-        }
+        if bring >= ThievesK.STUN_V && bring > own { victim.car.stun = max(victim.car.stun, ThievesK.RAM_STUN) }
+    }
+
+    /// Whoever is aboard `cab` is knocked loose by `other`, which lies along (nx, nz) from it. Struck, they
+    /// go away from the hit; having done the striking, they carry on over the front.
+    private func fumble(_ cab: ThievesCab, _ other: ThievesCab, _ nx: Double, _ nz: Double, _ closing: Double, struck: Bool,
+                        _ x: Double, _ z: Double) {
+        guard let rider = cab.rider, rider.t >= ThievesK.HOLD else { return }
+        let s: Double = struck ? -1 : 1
+        spill(rider, cab, nx * s, nz * s, closing)
+        rider.fare += ThievesK.STEAL_BONUS
+        other.steals += 1
+        rider.lost = cab
+        events.append(.steal(thief: other, victim: cab, rider: rider, x: x, z: z, closing: closing))
     }
 
     private func stepRiders(_ dt: Double) {
@@ -359,7 +366,7 @@ final class ThievesMatch {
                 }
                 if let c = near?.c {
                     let back = r.lost === c
-                    r.state = .ride; r.holder = c; r.lost = nil
+                    r.state = .ride; r.t = 0; r.holder = c; r.lost = nil
                     c.rider = r
                     events.append(.pickup(cab: c, rider: r, back: back))
                 }
@@ -395,11 +402,10 @@ final class ThievesMatch {
             let car = cab.car
             car.stun = max(0, car.stun - dt)
             cab.input = play ? cab.seat(cab, dt) : ThievesInput(brake: phase == .over)
-            let wants = cab.input.loco && !cab.input.brake && car.stun <= 0
+            // Bottomless, as the solo game's is: a tank of it ran dry in 2.4 s and read as a broken button.
             let was = cab.burning
-            cab.burning = wants && (was ? cab.fuel > 0 : cab.fuel > ThievesK.LOCO_MIN)
-            if cab.burning && !was { events.append(.loco(cab)) }
-            cab.fuel = min(1, max(0, cab.fuel + (cab.burning ? -dt / ThievesK.LOCO_SECONDS : dt / ThievesK.LOCO_REFILL)))
+            cab.burning = cab.input.loco && !cab.input.brake
+            if cab.burning && !was && clock - cab.launched > ThievesK.LAUNCH_EVERY { cab.launched = clock; events.append(.loco(cab)) }
             car.boost = cab.burning
             car.braking = cab.input.brake
             car.hp = TAXI_HP                    // traffic dents nobody in a two minute round
