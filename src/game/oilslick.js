@@ -251,7 +251,7 @@ export function createOilSlick({
     if (!mine) return;
     mine.t += dt;
     const u = Math.min(1, mine.t / TAXI_SPIN);
-    const over = u >= 1 || taxi.crashed || taxi.staged;
+    const over = u >= 1 || taxi.crashed || taxi.staged || taxi.ball;
     taxi.oilYaw = over ? 0 : mine.dir * Math.PI * 2 * smooth(u);
     if (over) { mine = null; tell('stop', taxi); }
   }
@@ -267,7 +267,7 @@ export function createOilSlick({
           if (slick === laying) continue;
           const off = offLine(slick, taxi.x, taxi.z);
           if (off > SLICK_HALF + ARM) slick.armed = true;
-          if (!slick.armed || mine || taxi.crashed || taxi.staged || airborneHeight(taxi) > 0.05) continue;
+          if (!slick.armed || mine || taxi.ball || taxi.crashed || taxi.staged || airborneHeight(taxi) > 0.05) continue;
           if (Math.abs(taxi.v) < FIRE_MIN_V || !on(slick, taxi)) continue;
           slick.armed = false;
           turn = -turn;

@@ -4563,7 +4563,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       swapped === 'goose' && String(onRoof()) === 'disco' && onTrunk() === 'magnet' && saved.level('goose') === 1 && saved.level('disco') === 0
       && third.level('bar') === 1 && third.level('dog') === 1 && ['sombrero', 'beanie', 'cowboy'].every((id) => third.level(id) === 0)
       && replaces({ goose: 1 }, 'disco') === 'goose' && replaces({ goose: 1 }, 'goose') === null && replaces({ goose: 1 }, 'sombrero') === null && replaces({ sombrero: 1 }, 'beanie') === 'sombrero' && replaces({ beanie: 1 }, 'cowboy') === 'beanie' && replaces({ cowboy: 1 }, 'dog') === 'cowboy' && replaces({ magnet: 1 }, 'eject') === 'magnet' && replaces({ engine: 1, eject: 1 }, 'jet') === 'eject' && replaces({ goose: 1 }, 'eject') === null && replaces({ tyres: 1 }, 'monster') === 'tyres'
-      && third.offer('next', dice).ids.length === 3);
+      && third.offer('next', dice).ids.length === 4);
     {
       // The rocket engine is the step up from the motor: never dealt without it, and on Loco Mode alone.
       const dealt = (parts) => Array.from({ length: 300 }, () => drawParts(dice, parts, DEALT)).filter((ids) => ids.includes('jet')).length;

@@ -5104,7 +5104,7 @@ spook?.listen('catch', ({ cop, pay, x, z }) => {
 const oilPuddles = tagFx(scene, () => createOilPuddles(scene));
 rain.hideInMirror(oilPuddles.mesh);
 const oil = createOilSlick({
-  cars: traffic.cars, taxi: traffic.taxi, fitted: () => wornParts.oil > 0, pose: traffic.poseOil,
+  cars: traffic.cars, taxi: traffic.taxi, fitted: () => wornParts.oil > 0 && !traffic.taxi.ball, pose: traffic.poseOil,
   chasers: () => traffic.cars.filter((car) => car.chase > 0 && !car.spooked && (car.police || car.paparazzi)),
   // Flat road only: not a lawn, a kerb, or an arched bridge, which it would lie through.
   road: (x, z) => heightAt(x, z) < 0.05 && !onGrass(x, z) && Math.abs(deckHeightAt(x, z).y) < 0.02 && !overRiver(x, z),
@@ -5155,7 +5155,7 @@ function layPaint(dt) {
   const { taxi } = traffic;
   const { x, z } = taxi;
   paintTrail.update(dt, taxi, {
-    on: wornParts.paint > 0 && !taxi.crashed && !taxi.staged, up: airborneHeight(taxi),
+    on: wornParts.paint > 0 && !taxi.crashed && !taxi.staged && !taxi.ball, up: airborneHeight(taxi),
     floor: (heightAt(x, z) > 0.2 ? KERB_TOP : 0) + deckHeightAt(x, z).y, shift: waves.state.wave,
   });
 }
@@ -12269,7 +12269,7 @@ function tick() {
   // bigger the further up a chain it is.
   locoFlame.update(dt, traffic.taxi, boost.isActive() && !airbag.active(), traffic.taxi.drift?.phase === 'carry' || traffic.taxi.freeKick > 0,
     DRIFT_CHAIN.flame[Math.max(0, traffic.taxi.driftTier - 1)], Math.max(0, traffic.taxi.driftTier - 1));
-  jet.update(dt, boost.isActive() || traffic.taxi.drift?.phase === 'carry' || traffic.taxi.freeKick > 0);
+  jet.update(dt, !airbag.active() && (boost.isActive() || traffic.taxi.drift?.phase === 'carry' || traffic.taxi.freeKick > 0));
   airTrails?.update(simClock, traffic.taxi);
   const racer = race?.state.car;
   racerFlame.update(dt, racer ?? NO_CAR, Boolean(racer?.racer && racer.v > RACER_FLAME_SPEED));
