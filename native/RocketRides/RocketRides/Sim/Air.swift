@@ -87,8 +87,8 @@ func planMegaAir(_ v: Double, _ th: Double, _ y0: Double, _ window: AirWindow? =
 
 // Bridge jumps on physics (sim/traffic.js `planJump`, the reasons are beside it there): in free driving
 // both bridges are one projectile off the taxi's own speed and the ramp's own angle, with no height or
-// landing spot filled in. The rails keep the assisted flights above; the flip and the roll are off in
-// every mode. `setBridgeAir("classic")` is the old flights with both.
+// landing spot filled in. The rails keep the assisted flights above; the flip is off in every
+// mode and the roll is Big Air's alone, off an arch. `setBridgeAir("classic")` is the old flights with the flip.
 let JUMP_G = 38.0
 let JUMP_POP = 1.4
 let JUMP_REF_VY = 24.0
@@ -96,7 +96,7 @@ let JUMP_FALL_FOLLOW = 0.5
 let JUMP_FALL_MAX = 0.5
 
 /// `flip` is the web's name for "counts as Mega Air" (the slam, the slow-mo): nothing flips on it.
-struct JumpPlan { var v: Double, vx: Double, vy: Double, y0: Double, th: Double, t: Double, len: Double, natural: Double, apex: Double, vyLand: Double, flip = false }
+struct JumpPlan { var v: Double, vx: Double, vy: Double, y0: Double, th: Double, t: Double, len: Double, natural: Double, apex: Double, vyLand: Double, flip = false, turns = 0.0, spin = 1.0 }
 
 /// A jump off a ramp at `th` radians, `y0` up, at `v` along it. `runway` is how far there is road to
 /// come down on, from the lip: it takes forward speed off and leaves the arc's height and time alone.
@@ -215,14 +215,18 @@ func planBigAir(_ v: Double, _ window: AirWindow? = nil, _ spin: Double = 1) -> 
         g = 8 * apex * v * v / (len * len)
         vy = 4 * apex * v / len
     }
-    let flight = len / v
+    let roll = rollPlan(v, len / v, spin)
+    return AirPlan(v: v, len: len, apex: apex, vy: vy, g: g, natural: natural, turns: roll.turns, spin: roll.spin)
+}
+/// The roll a flight of `flight` seconds launched at `v` has in it.
+func rollPlan(_ v: Double, _ flight: Double, _ spin: Double) -> (turns: Double, spin: Double) {
     let refFlight = DRIFT_LAUNCH_LEN / AIR_REF_V
     let turns = max(1, (v / AIR_REF_V * flight / refFlight + 0.15).rounded(.down))
-    return AirPlan(v: v, len: len, apex: apex, vy: vy, g: g, natural: natural, turns: turns, spin: spin < 0 ? -1 : 1)
+    return (turns, spin < 0 ? -1 : 1)
 }
 func airHeightAt(_ plan: AirPlan, _ u: Double) -> Double { 4 * plan.apex * u * (1 - u) }
-func airRollAt(_ plan: AirPlan, _ u: Double) -> Double {
-    if bridgeAirOn || !barrelRollOn || u <= BARREL_FROM || u >= BARREL_TO { return 0 }
+func airRollAt(turns: Double, spin: Double, _ u: Double) -> Double {
+    if !barrelRollOn || u <= BARREL_FROM || u >= BARREL_TO { return 0 }
     let k = (u - BARREL_FROM) / (BARREL_TO - BARREL_FROM)
     let a = AIR_SPIN_RAMP
     let norm = 1 - a
@@ -230,10 +234,10 @@ func airRollAt(_ plan: AirPlan, _ u: Double) -> Double {
     if k < a { s = k * k / (2 * a * norm) }
     else if k > 1 - a { s = 1 - (1 - k) * (1 - k) / (2 * a * norm) }
     else { s = (k - a / 2) / norm }
-    return plan.spin * Double.pi * 2 * plan.turns * s
+    return spin * Double.pi * 2 * turns * s
 }
 func barrelRollAt(_ u: Double) -> Double {
-    if bridgeAirOn || !barrelRollOn || u <= BARREL_FROM || u >= BARREL_TO { return 0 }
+    if !barrelRollOn || u <= BARREL_FROM || u >= BARREL_TO { return 0 }
     let k = (u - BARREL_FROM) / (BARREL_TO - BARREL_FROM)
     return Double.pi * 2 * k * k * (3 - 2 * k)
 }
@@ -250,7 +254,9 @@ func launchHop(_ car: Car, _ big: Bool = false, v: Double? = nil, dz: Double? = 
     car.airFrom = car.travelled
     if big, let runway {
         let deck = deckHeightAt(car.x, car.z)
-        car.jumpPlan = planJump(v ?? car.v, atan(abs(deck.dydz)), deck.y, runway)
+        var plan = planJump(v ?? car.v, atan(abs(deck.dydz)), deck.y, runway)
+        (plan.turns, plan.spin) = rollPlan(v ?? car.v, plan.t, spin)
+        car.jumpPlan = plan
     } else if big && airPhysicsOn {
         let dir = dz ?? dirSign(car.d)
         car.airPlan = planBigAir(v ?? car.v, bigAirWindow(car.x, car.z, dir), spin)

@@ -1115,7 +1115,7 @@ final class Game {
                     routeLine.hide()
                 case .taxiVacant: traffic.setTaxiOccupied(false, instant: true)   // L8868
                 case .taxiHighlightOff: traffic.setTaxiHighlight(false); taxiFlash.off()
-                case .comboReset: combo.reset(); parts?.reset()
+                case .comboReset: combo.reset(); parts?.reset(); fx?.airTrails?.reset()
                 case .raceReset: paparazzi?.reset()          // main.js resetRun: right after `race.reset()`
                 case .holdFareClocks: holdFareClocks()
                 case .taxiRebaseline: shell?.rebaseline()
@@ -1365,7 +1365,7 @@ final class Game {
         updateRouteBand(dt)                                  // L10245-10257
         updateRoboLines(dt)                                  // main.js `updateRoboLines`
         story?.lateFx(dt)                                    // story: cop lights, cash trail, glows (L10286-10348)
-        fx?.updateLate(dt, taxi: taxi, boosting: boost.isActive())
+        fx?.updateLate(dt, taxi: taxi, boosting: boost.isActive(), clock: crash?.simClock ?? waterTime)
         parts?.updateSlides(dt)
         story?.streetFx(dt)                                  // L10284-10288: the racer's plume, the cops' and the race's rubber
         waterTime += dt
@@ -1912,6 +1912,7 @@ final class Game {
             // the squall's grey included.
             fx?.clouds.setTint(V3(look.cloudTint.r, look.cloudTint.g, look.cloudTint.b))
         }
+        fx?.airTrails?.aside = crash?.replaying ?? false         // main.js: the crash replay's `hide`
         fx?.pose(kit: kit)
         if let fares { faresPose?.pose(fares) }
         errands?.pose(kit: kit)

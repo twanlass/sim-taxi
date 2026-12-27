@@ -1574,6 +1574,13 @@ puts back the dark blurred well and the NES B and A discs.
   of the centre in 3.6s. It is independent of the street magnet. The first cut, "road keeping",
   only ran on a heading the magnet had snapped exactly onto a street, and bent it by a fixed angle
   per unit off centre, which weaved at speed; with the magnet at 0° it never ran at all.
+- **Lane assist waits out a corner's slide** (`LANE_SETTLE` in game/freedrive.js; Tyler, 2026-12-26:
+  "the car is just over correcting a lot … out of turns"). With the stick held, a car sliding sideways
+  at more than 1.5 u/s gets no lane pull; the pull eases back in over 0.4 s once the slide is spent. A
+  turn at Loco leaves the car sliding wide of its new lane, and lane assist used to bend the nose up
+  to 22° past the street to fetch it back, just as the thumb went for the next corner. Scripted
+  right-left-rights at Loco (153 turns, web and native identical): the nose more than 15° past the
+  exit street on 30 before and 4 after, median 4.7° → 0°. `?lanesettle=classic` pulls mid-slide.
 - **Lane assist carries on through the Y and the V** (`LANE_THROUGH`, `throughTurn` in
   game/freedrive.js; Tyler, 2026-12-24, hands off down the V's arm and into the depot: "the lane
   assist doesn't work here"). A junction box has no lanes, and at the bent junctions the road turns
