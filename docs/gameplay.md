@@ -1986,14 +1986,17 @@ between routes. It first stayed fixed from the pickup and pointed back at a corn
 left; `?routelive=classic` keeps that, and the rails' steering still does. The empty taxi has no
 band.
 
-**It is one hand-painted yellow line** (`LINE` in game/routeline.js; Tyler, 2026-12-26: "a painted line
+**It is one hand-painted line** (`LINE` in game/routeline.js; Tyler, 2026-12-26: "a painted line
 on the road? maybe about 3 to 4 widths of the road lines today? maybe give it a drawn wiggle?"). Four
 centre dashes wide (0.72 units), wandering up to about half a unit off the middle of the lane, with a
 rough edge, round ends and a little paint worn off. It draws itself on from the taxi when a ride
 starts. The wiggle is measured from the destination, so the line holds still on the road and the car
 eats it from behind, and at the far end it leaves the lane and runs up to the rim of the drop-off disc
 (`bendTo`), which is what says which way it goes. Laid `normal` rather than added, so it reads as paint
-over snow and sunlit bridges too. Santa's trip keeps its candy cane band.
+over snow and sunlit bridges too. In a timed shift the line, the disc and the drop-off's arrow wear the
+colour of the head or glyph the rider had on the kerb (`tripHue` in game/fares.js): green for one rider,
+sea green and blue for groups, pink for a thrill seeker, gold for a celebrity. Santa's trip keeps its
+candy cane band.
 
 `?pathline=classic` brings back the lane-wide band, with the arrowheads that flowed down it toward the
 drop-off (`setChevrons`; `?routedir=classic` leaves that band plain).

@@ -5700,7 +5700,7 @@ function paintRouteBand() {
   const candy = CANDY_BAND && !!fares.job()?.santa;
   routeLine.setCandy(candy);
   if (candy) routeLine.setColor('#FFFFFF');
-  else routeLine.setColor(job ? fares.colorOf(job) : PATH_LINE ? PALETTE.dropLine : PALETTE.routeLine);
+  else routeLine.setColor(job ? fares.colorOf(job) : PALETTE.routeLine);
 }
 
 // Drag the band to send the taxi round a different way. Declared here so the picker and the
