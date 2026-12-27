@@ -1030,9 +1030,11 @@ final class Renderer {
         q.fragmentFunction = try lib.makeFunction(name: "fs_composite", constantValues: c)
         q.colorAttachments[0].pixelFormat = Renderer.colorFormat
         compositePipe = try built(q)
-        #if !os(tvOS)   // no ink there
-        q.fragmentFunction = try lib.makeFunction(name: "fs_composite_ink", constantValues: c)
-        inkPipe = try built(q)
+        #if !os(tvOS)   // no ink there, nor in its shaders (`useInk`), which `-lite 1` runs here
+        if !lite {
+            q.fragmentFunction = try lib.makeFunction(name: "fs_composite_ink", constantValues: c)
+            inkPipe = try built(q)
+        }
         #endif
         q.fragmentFunction = try lib.makeFunction(name: "fs_sharpen", constantValues: c)
         sharpenPipe = try built(q)
