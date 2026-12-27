@@ -4234,6 +4234,9 @@ export function placeCar(car, d, i, j, back) {
  */
 export function stageCar(car, x, z, yaw) {
   car.staged = true;
+  // Counted, so free driving can tell it was picked up even when it is let go again before the next
+  // frame, as the street race's start and finish are (`place` in game/race.js).
+  car.stagings = (car.stagings ?? 0) + 1;
   car.x = x;
   car.z = z;
   car.yaw = yaw;

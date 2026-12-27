@@ -1755,7 +1755,7 @@ puts back the dark blurred well and the NES B and A discs.
   driveway past its kerb, within 1.6 units of the way in (`nearIn`), starts the repair visit from
   where the car is, the door carrying on from however far up it already is. Driving past either is
   driving past: the first cut caught the taxi on the lane at the mouth, the routed taxi's catch, and
-  Tyler drove straight past the burger joint and "got sucked into it" (2026-12-02). Taps still work. The gas station takes only a taxi
+  Tyler drove straight past the burger joint and "got sucked into it" (2026-12-02). A tap on one does nothing. The gas station takes only a taxi
   with the $5 for [its boost](#the-gas-station). Tyler, 2026-12-01: "make the drive throughs work on
   drive through ... have the depot open its doors when you approach and are damaged and then trigger
   the scene when the taxi pulls up". `?freestops=classic` leaves only the taps.
@@ -2102,10 +2102,14 @@ the web either way up. `?landscape=classic` turns the sideways framing off.
 twice ("Swipe to turn", over the taxi, under `?steer=swipe`). The map still pans with the stick;
 under `?steer=swipe` it does not, since the swipe is the steering.
 
-**Trips that drive themselves still do.** The garage, the drive-through, the depot and the street
-race arrive by a lane a thumb cannot be asked to find, so they route as before (`scriptedRouteTo`
-in `main.js`) and steering stands down while one holds `pendingTarget`. When one hands the taxi back
-to the job it interrupted, that job's corner plans nothing — it is the player's to drive.
+**Nothing a tap does takes the wheel** (Tyler, 2026-12-26: "the old fixed routed non joystick mode
+gets triggered"). The burger joint, the gas station and the garage are driven up to (`freeStops`), and a
+tap on one does nothing (`tapsDrive` in `main.js`). [The street race](#the-street-race) is raced by the
+player: held on the line until the green (`holdsTaxi` in game/race.js), then theirs, with the path to the
+flag and home drawn as a drop-off's is. Only its staged finish, the loser pulling up beside the winner
+after the cut, still drives the taxi. All four used to route it (`scriptedRouteTo`), and steering stood
+down for the whole trip. Tap-a-rider steering, `?steer=rails|swipe` and `?freestops=classic`, where the
+taxi cannot be driven in, keep the taps.
 
 Prototype, and the numbers have not caught up: rider clocks are still budgeted from the router's
 best route ([The clock is budgeted](#the-clock-is-budgeted)), and robo-taxis still route perfectly.
@@ -4524,7 +4528,7 @@ is a tap like every other choice in the game. Ignoring it is free: the racer jus
   30.9 u/s for 0.6s), with the drift kick's bark of fire, shake and whoosh and no word on screen
   (Tyler cut the "Rocket start!" label). It pays no combo and no fuel. Only a fresh press counts: a
   press on the "1", or a press on the "2" let go before the green, gets a plain start.
-  `?rocketstart=classic` turns it off.
+  In Joystick mode the same kick goes on the free car (`launch` in main.js). `?rocketstart=classic` turns it off.
 - **Too early fishtails** (Tyler: "if player hold loco too soon, at 3 and not 2, do a little fish
   tail then go (ala Mario kart)"). A press that comes down on the "3" (`EARLY_COUNT`), or a thumb
   already on the pill when the count starts, still held at the green: the tail steps out one way and
@@ -5347,7 +5351,8 @@ press; this is what says the mode is *still on*, which nothing but the draining 
 
 ## The burger run
 
-**Tap the burger joint.** The taxi drives itself round to the drive-through, crawls the lane, stops
+**Tap the burger joint** (or, in [Joystick mode](#steering), drive up onto its entrance: a tap does nothing
+there). The taxi drives itself round to the drive-through, crawls the lane, stops
 at the menu board and again at the pickup window, and comes back out onto the road with **15% of a
 tank** of boost — 2.25 seconds of it, the smallest top-up in the game and the only one that isn't
 paid out for a job. It is the only one the player pays *for*: **$10** off the run's cash
@@ -5537,7 +5542,7 @@ shift"). On shift a tap on it does nothing, the door stays down for a taxi that 
 still on its way there when the next shift starts is sent back to its job. Story has no shifts, so there it
 is open all day. `?shophours=classic` is a garage open all run.
 
-**Off duty an undamaged taxi is let in**, by tap or by driving up. In Joystick mode the door therefore goes up
+**Off duty an undamaged taxi is let in**, by tap or, in Joystick mode, by driving up. There the door therefore goes up
 for any empty taxi in a break, so it stays shut until the taxi has been out of range once (`garageLeft`):
 without that it opened again behind every drive-out. A rider still has to be dropped off first.
 
@@ -5770,7 +5775,7 @@ the sign and for the mirror ball, which the probe checks for the sign.
 
 ## Repairs at the depot
 
-**Tap the depot with a damaged taxi** between shifts ([when it is open](#the-garage-shop)) and it drives itself back to its garage, goes in, and comes
+**Tap the depot with a damaged taxi** (or, in [Joystick mode](#steering), drive it up the driveway) between shifts ([when it is open](#the-garage-shop)) and it drives itself back to its garage, goes in, and comes
 back out with its [hit points](traffic.md#bumps-and-hit-points) full and every piece of
 [damage](traffic.md#bumps-and-hit-points) gone. The visit is
 [the opening vignette](#the-opening-vignette) played backwards and then forwards: the camera comes
@@ -5786,7 +5791,7 @@ Nothing would otherwise say a repair is a tap on the depot. The car wears its da
 car is a warning without an instruction, and the garage is a building like any other until you know
 what it is for. So a beat (`SHOW_DELAY`, 0.9s) after the taxi starts smoking —
 `SMOKE_FRACTION`, 60% HP (34% under `?hits=classic`), the third of the four [damage tiers](../src/game/taxidamage.js) — the depot
-says so in the docked speech card: **"TAXI GARAGE / Tap the garage for repairs"**, typed out over the
+says so in the docked speech card: **"TAXI GARAGE / Tap the garage for repairs"** ("Drive into the garage for repairs" in Joystick mode), typed out over the
 fuel arc, with the card's "…" tag on the garage door (`game/depotcall.js`). Earlier and it would be
 nagging about a swinging lamp; at the 20% plume it is one hit from too late. It is not answered and
 does not stop the world: it times out after `DEPOT_CALL_SECONDS` (4.5s of game time) and comes down
