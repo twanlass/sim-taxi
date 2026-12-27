@@ -1856,6 +1856,69 @@ light direction rather than as a pale crust; cards on the far side of a lobe, wh
 camera never sees, are dropped after the draw. Covers the parks', the medians' and the courtyard's
 trees; `seed + 144`. The atlas builder both share is `util/cutout.js`.
 
+## The metro
+
+`?city=metro` (`CITY=metro` for a headless tool) is **10 × 11 blocks, 100 of them land**: four
+times the island's 25 (Tyler, 2026-12-26: "Make it 4 times its current size with distinct
+neighborhoods like a china town, a harbor area, a posh neighborhood w/ shops"). It is being built
+beside the island, which is still the default, and it is not `?city=big` grown: that city's edges
+stay off here.
+
+| File | What it owns |
+|---|---|
+| `city/metro.js` | which hood each block is in (`planHoods`, `hoodOf`, `hoodAt`, `hoodBlocks`), and how built-up each hood is (`HOOD_DENSITY`, `hoodCentrality`) |
+| `city/layout.js` | the metro's branches of `createLayout`: arterials, parks, the big park, and `reserveKitBlocks` |
+| `city/hoods/index.js` | the kits' registry and `buildHoodBlocks`, which builds every kit block and hands main.js its lists |
+| `city/hoods/<hood>.js` | one hood's kit, to the contract in `city/hoods/README.md` |
+
+**Eight neighbourhoods, drawn and then rolled.** Where a hood is has reasons: the harbor is at the
+river's east mouth, the boardwalk is the south coast (the edge nearest the camera), downtown stands
+on both banks round the drawbridge, industry is upriver of the harbor on the far bank. So the map
+is a template in `city/metro.js`, one row of letters per block row counted outward from the river,
+and a seed only moves the borders: a border block changes hands on a hash, never if it would cut a
+hood in two or leave it under eight blocks. North at the top, `~` the river:
+
+```
+OOUUUUKKKK      O old town     U uptown      K campus
+OOUUUUKKKK      D downtown     I industrial
+OOOUUUKKII      C Chinatown    H harbor      B boardwalk
+OODDDDDIII
+OODDDDDIII
+~~~~~~~~~~
+CCCDDDDHHH
+CCCDDDDHHH
+CCCCDDHHHH
+CCBBBBBBHH
+BBBBBBBBBB
+```
+
+**Density is the hood's, not a falloff from the middle.** One radial falloff over a city this wide
+puts 80 blocks in 100 in the suburbs. `hoodCentrality` gives the tower generator a value per hood
+(`HOOD_DENSITY`): downtown is the only skyline, uptown is mid-rise, the rest stay low so that their
+own landmarks are what stands up out of them.
+
+**Four arterials** (lines 3 and 7 north-south on every seed; two east-west, one a bank, rolled
+between two lines each) and **five river crossings**: fixed spans on lines 1, 3, 7 and 9 and the
+drawbridge on 5. Every fixed span arches, so that is four Big Air jumps. The L rides line 3.
+
+**Up to six Y and V junctions** (`moreBends` in `city/yjunction.js`): the island's one pair first,
+by the island's rules, then more one at a time, each the candidate furthest from those placed,
+never within three lines of another, alternating kinds, and only while the city stays connected.
+
+**A big park with a curving drive**: the 6 × 7 city's central park (`city/centralpark.js`), placed
+in a hood instead of the middle. The campus's by choice (its college green), then uptown's, old
+town's or Chinatown's, whichever has four blocks clear of the arterials. Its one-way S is the
+metro's long curve. Four ordinary park districts go to four other hoods, never downtown.
+
+**Kit blocks.** After every one-per-city landmark has taken its block, `reserveKitBlocks` hands
+each hood's free blocks to its kit: `block.type = 'hood'`, which takes the block out of the tower
+generator's hands the way `'garage'` does, and `block.kit = { hood, slot, index }`. Up to
+`KIT_LANDMARKS` (4) set pieces a hood, spread apart, then `KIT_FILL` (70%) of what is left to the
+kit's fillers; the rest stay ordinary towers at the hood's density. Downtown keeps all of its
+towers. A hood with no kit plugged in gets the placeholder kit in `city/hoods/index.js`, a plain
+block in the hood's colour, so the map can be read and driven before the kits land.
+`?hoodlook=hood:filler-id` pins a hood to one filler look, for comparing them.
+
 ## The 6 × 7 city and the central park
 
 `?city=big` (`CITY=big` for a headless tool) is 6 × 7 blocks, 36 of them land, with a **2 × 2

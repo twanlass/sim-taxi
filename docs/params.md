@@ -40,6 +40,7 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?fadewarm=classic` | Skips warming the faded (transparent) program variants at boot, so the first fade of a rider, a boat or the roadworks links its shader mid-run as it did before 2026-11-22. For A/B timing on a device | | n/a | [testing.md](testing.md) |
 | `?bridges=classic` | The island's old four crossings: both ring roads and the L's line bridged beside the drawbridge. The default (2026-10-18) is three: fixed bridges one line in from each coast and the drawbridge between them. `?city=big` is unaffected. Headless tools take `BRIDGES=classic` | | ported | [river.md](river.md#which-crossings-bridge) |
 | `?city=big` | The 6 × 7 city (36 land blocks) with the central park, harbor, north park, shores, west edge high rises, horizon filler and the L's turn west. The default is the 5 × 5 island with feathered edges. Also the ⚙️ Settings page's **Big city** switch (`bigCity`, stored, reloads); `?city=` on the URL beats the switch either way. Headless tools take `CITY=big` | #483 | n/a | [city.md](city.md) |
+| `?city=metro` | Not a version before a rework: the **metro**, the 10 × 11 city (100 land blocks, four times the island) carved into eight neighbourhoods, with four arterials, five river crossings, up to six Y and V junctions and a big park with a curving drive. Being built; the default is still the 5 × 5 island. Headless tools take `CITY=metro` | | web only | [city.md](city.md#the-metro) |
 | `?harbor=classic` | The old river mouth, with no harbor, cranes or ships | #488, #497 | ported | [river.md](river.md) |
 | `?northpark=classic` | No park past the north ring road | #483 | ported | [city.md](city.md) |
 | `?westedge=classic` | No high rises past the west ring road: the island ends at the old west coast. Headless tools take `WESTEDGE=classic` | #510 | ported | [city.md](city.md#the-west-edge-high-rises-default-westedgeclassic-to-drop-them) |
@@ -466,6 +467,8 @@ See [rendering.md](rendering.md) for all of these.
 
 | Param | Does |
 |---|---|
+| `?grid=10x11` | Sizes the block grid outright (columns × rows, one row the river), with nothing else of `?city=metro` or `?city=big`: for seeing what a size alone does to the island's generators. Headless tools take `GRID=` |
+| `?hoodlook=chinatown:chinatown-shophouses,...` | On `?city=metro`, pins a neighbourhood to one of its kit's filler looks (`hood:filler id`, comma separated) so the looks can be compared; unpinned, a hood mixes them by block. Headless tools take `HOODLOOK=`. See [city.md](city.md#the-metro) |
 | `?safe` / `=off` | All four budget flags at their cheapest (no MSAA, 1024 shadows, DPR 1, no AO). On by default on Android; `=off` restores the full budget |
 | `?msaa=off` | No multisampling |
 | `?shadows=off` / `=1024` | No sun shadows, or that map size (power of two, 256–4096) |

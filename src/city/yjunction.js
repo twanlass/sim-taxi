@@ -140,7 +140,13 @@ const METRO_BEND_GAP = 3;
 function moreBends(plans, placed, candidates, blocks, closed) {
   const sites = [...placed];
   const cells = (s) => [...s.upper, ...s.lower, ...(s.foot ?? [])];
-  const clear = (s) => sites.every((t) => Math.max(Math.abs(s.i - t.i), Math.abs(s.j - t.j)) >= METRO_BEND_GAP
+  // Nor at a corner of the depot, the drive-through or the roadside lot. Each hands a car back to
+  // the traffic model on the street outside, at a point worked out from a square junction's reach,
+  // and a bend's mouth reaches further: the drive-through's exit arc landed 0.6 short of the lane
+  // (`tools/probe.mjs`, the merge-lane checks) with a Y at the end of its street.
+  const lots = [blocks.garageBlock, blocks.burgerBlock, blocks.roadsideBlock].filter(Boolean);
+  const atLot = (n) => n && lots.some((b) => (n.i === b.bi || n.i === b.bi + 1) && (n.j === b.bj || n.j === b.bj + 1));
+  const clear = (s) => !atLot(s) && !atLot(s.mid) && sites.every((t) => Math.max(Math.abs(s.i - t.i), Math.abs(s.j - t.j)) >= METRO_BEND_GAP
     && !cells(s).some((b) => cells(t).includes(b)));
   const reach = (s) => Math.min(...sites.map((t) => Math.hypot(lineX(s.i) - lineX(t.i), lineZ(s.j) - lineZ(t.j))));
   const out = [...plans];
@@ -216,7 +222,11 @@ function sitesFor(blocks, kind) {
         }
         if (!lower.every(built)) continue;
         const parked = isSegmentClosed(i, j, top) && upper.every((b) => b.type === 'park')
-          && upper[0].districtId !== null && upper[0].districtId === upper[1].districtId;
+          && upper[0].districtId !== null && upper[0].districtId === upper[1].districtId
+          // Not the big park's (`'central'`, city/centralpark.js): its lawns are polygons round a
+          // curving road, not a district's one platform, and a Y grown out of one laid its green
+          // over them (57 u² of lawn on lawn in the metro, where the two first met).
+          && upper[0].districtId !== 'central';
         const plaza = !isSegmentClosed(i, j, top) && upper.every(built);
         if (!parked && !plaza) continue;
         sites.push({ kind, i, j, stem, plaza, upper, lower, arms: armKeys, closes: plaza ? [topKey()] : [],

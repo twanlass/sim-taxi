@@ -51,3 +51,22 @@ platform `{ x0, x1, z0, z1, cx, cz }`, 13.5 across; the pavement is already ther
   moving `InstancedMesh` sets `frustumCulled = false`.
 - Lights: no new `PointLight`s. Glow is an unlit mesh (`unlitMaterial`) the bloom picks up via `glow`.
 - Do not edit files outside your kit module, your palette section and `docs/hoods/<hood>.md`.
+
+## How the city places a kit (city/hoods/index.js)
+
+Plugging a kit in is two lines in `index.js`: `import { HOOD as chinatown } from './chinatown.js';`
+and its name in the `KITS` array. Until then the hood gets the placeholder kit.
+
+- `HOOD.id` picks the blocks: city/layout.js (`reserveKitBlocks`) marks each hood's free blocks
+  `type: 'hood'` with `block.kit = { hood, slot: 'landmark' | 'filler', index }`.
+- `HOOD.landmarks[index % length].create(block, rng)` builds landmark slot `index` (up to 4 a hood,
+  spread apart). `HOOD.fillers` are mixed by block position; `?hoodlook=<hood>:<filler id>` pins one.
+- `HOOD.dress({ blocks, rng })` is called once with every block record of the hood (all types).
+- A piece's `glow(built)` returns `[mesh, kind]` pairs for the bloom, as `LANDMARK.glow` does.
+- From what `create` returns: `group` (required) and `update(dt)`. `meshes`, `entryObjects` and
+  `entrySite` are used if given (city/movietheater.js gives all three) and worked out if not: a
+  mesh whose world matrix is the identity is static (an occluder, a free-drive solid over 1.2 tall,
+  stamped for the entrance wave), anything else is a mover and is driven through. **So an animated
+  mesh must carry a transform of its own**, a pivot at its own position, not vertices baked in
+  world space and rotated about the origin.
+- Every non-transparent mesh is set to cast and receive shadows.
