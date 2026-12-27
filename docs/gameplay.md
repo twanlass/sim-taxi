@@ -113,7 +113,8 @@ game's own 33° three-quarter view, with the car leaving off the top right.
 last load had (remembered in `localStorage`). The car is the game's own taxi and wears it through the
 same `setParts` as a run, and each part has something to do: the boxing glove punches as Loco lights,
 the goose screams on the way down, looks at the camera while the car sits and screams again on the way
-out, the magnet rocks, the ejector seat springs, the disco ball turns, the chameleon paint shifts, the
+out, the magnet rocks, the ejector seat springs, the disco ball turns and throws the gold stars it throws on the
+street (`createSplashStars`, a little quicker because the car is on screen for about 3 s), the chameleon paint shifts, the
 chrome wheels spin at the back through the burnout, the hats lift off the roof and land late, and the hot rod motor's Loco
 flames come out of the side pipes. All of it is worked out from the timeline's clock (`splashPartPose`), so a
 held still and a live drop agree. It is **only for show**: the run starts in a stock taxi. Handing the part over

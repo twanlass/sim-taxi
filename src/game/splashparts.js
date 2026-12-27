@@ -1,3 +1,6 @@
+import * as THREE from 'three';
+import { DISCO_R } from '../geometry/rooftoys.js';
+import { createSparkles } from './sparkles.js';
 import { PARTS } from './upgrades.js';
 
 /**
@@ -99,4 +102,36 @@ export function wearSplashPart(taxi, id, at) {
   };
   const move = moves[id] ?? (PARTS.find((q) => q.id === id)?.spot === 'hat' ? hat : null);
   return (t, pose) => move?.(splashPartPose(t, at), t, pose);
+}
+
+/**
+ * The long arms of a full-size star here, world units (the street's 4 is for a ball eight pixels across),
+ * and how often one pops: quicker than the street's 0.45 s, because the car is only on screen for about 3 s.
+ */
+const STAR = 2.4;
+const STAR_EVERY = 0.3;
+
+/**
+ * The mirror ball's stars (game/sparkles.js), the street's own, off the ball as it falls, sits and leaves:
+ * `{ mesh, update(t, face) }`, the timeline's time and the camera's quaternion. Stepped by 1/60 at most, so
+ * a still held at `t` has the stars a live run would. Call `update` once the car is posed.
+ */
+export function createSplashStars(taxi, from) {
+  const stars = createSparkles({ every: STAR_EVERY });
+  const ball = taxi.partMesh('disco').getObjectByName('taxi-part-disco-ball');
+  const at = new THREE.Vector3();
+  let clock = from;
+  stars.mesh.visible = false;
+  return {
+    mesh: stars.mesh,
+    update(t, face) {
+      stars.mesh.visible = t > from;
+      ball.getWorldPosition(at);
+      while (clock < t - 1e-9) {
+        const dt = Math.min(1 / 60, t - clock);
+        stars.update(dt, { at, radius: DISCO_R, face, size: STAR });
+        clock += dt;
+      }
+    },
+  };
 }

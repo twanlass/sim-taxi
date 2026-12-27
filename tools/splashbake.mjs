@@ -205,7 +205,7 @@ function bake() {
     CAP: logoMod.CAP, DEPTH: logoMod.DEPTH, LOGO_HEIGHT: logoMod.LOGO_HEIGHT, LOGO_YAW: logoMod.LOGO_YAW,
   };
   const palette = {};
-  for (const k of ['splashVoid', 'splashLogo', 'splashLogoShade', 'asphalt', 'laneMark', 'landRing', 'hemiSky', 'hemiGround', 'sun', 'loadTrack', 'loadFill']) {
+  for (const k of ['splashVoid', 'splashLogo', 'splashLogoShade', 'asphalt', 'laneMark', 'landRing', 'hemiSky', 'hemiGround', 'sun', 'loadTrack', 'loadFill', 'glint']) {
     palette[k] = { hex: PALETTE[k], linear: lin(color(k)) };
   }
   const proc = {};

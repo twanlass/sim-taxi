@@ -22,7 +22,7 @@ import { createLocoFlame } from './locoflame.js';
 import { createBlast } from './blast.js';
 import { createSkidMarks } from './skidmarks.js';
 import { createSplashSound } from './splashsound.js';
-import { pickSplashPart, wearSplashPart } from './splashparts.js';
+import { createSplashStars, pickSplashPart, wearSplashPart } from './splashparts.js';
 import { buildLogo, createDebris, LOGO_HEIGHT, DEPTH as LOGO_DEPTH } from './splashlogo.js';
 
 /**
@@ -897,6 +897,8 @@ export function createSplash(root) {
   }) : null;
   setGhostOutlines(taxi.group, false);
   scene.add(taxi.group);
+  const stars = part === 'disco' ? forWebGL(() => createSplashStars(taxi, STAGE_IN)) : null;
+  if (stars) scene.add(stars.mesh);
 
   // The game's own effect pools, the same ones the Big Air landing and the Loco press spend.
   const rng = makeRng(0x5ef1a5);
@@ -1029,7 +1031,7 @@ export function createSplash(root) {
   function draw() {
     const t = sim.state.clock;
     patch.material.uniforms.uOpacity.value = sim.state.patch;
-    if (sim.state.pose) { pose(t, sim.state.pose); movePart?.(t, sim.state.pose); }
+    if (sim.state.pose) { pose(t, sim.state.pose); movePart?.(t, sim.state.pose); stars?.update(t, camera.quaternion); }
     if (SIGN_POP) poseSign(t, sim.state.pose);
     if (logo) poseLogo(t);
     // The pools hide themselves while empty, and the switch is global (util/emptypools.js): main.js

@@ -107,6 +107,8 @@ final class SplashRenderer {
     private var pieces: [Mesh] = []
     private var patchMesh: Mesh!
     private var blobMesh: Mesh!
+    /// PlaneGeometry(2, 2), its uv riding in the colour: the mirror ball's stars.
+    private var starMesh: Mesh!
 
     // The scene behind the word.
     private(set) var kit: Kit?
@@ -184,6 +186,7 @@ final class SplashRenderer {
         var bp: [Float] = [], bn: [Float] = [], bc: [Float] = []
         for (x, z) in quad { bp += [x, 0, z]; bn += [0, 1, 0]; bc += [x + 0.5, z + 0.5, 0] }
         blobMesh = mesh(bp, bn, bc)
+        starMesh = mesh(quad.flatMap { [$0.0 * 2, $0.1 * 2, 0] }, quad.flatMap { _ in [0, 0, 1] }, bc)
     }
 
     private func mesh(_ pos: [Float], _ nrm: [Float], _ col: [Float]? = nil, _ fin: [Float]? = nil) -> Mesh {
@@ -346,6 +349,18 @@ final class SplashRenderer {
         }
         pools.plume.pose(kit: kit)
         kit.update()
+        // The mirror ball's stars (splashparts.js `createSplashStars`), light over what they land on.
+        if let worn, st.pose != nil, let ball = kit.node("taxi-part-disco-ball"), ball.shown {
+            let glint = data.linear("glint"), at = ball.world.columns.3
+            for s in worn.stars(st.clock, at: V3(Double(at.x), Double(at.y), Double(at.z))) where s.scale > 0 {
+                var u = SplashDrawU()
+                u.mode = 6
+                u.flags = 1
+                u.model = SplashRenderer.compose(s.position, s.quaternion, V3(repeating: s.scale))
+                u.color = SIMD4(Float(glint.x), Float(glint.y), Float(glint.z), 1)
+                out.append(Item(mesh: starMesh, u: u, blend: 2, write: false, cull: .back, order: 6))
+            }
+        }
         let sets: [String: InstanceSet] = [
             "dust": pools.dust.set, "sparks": pools.sparks.set, "flames": pools.flames.set,
             "blast-rings": pools.blast.ringMesh.set(), "blast-glows": pools.blast.glowMesh.set(),
@@ -587,6 +602,24 @@ final class SplashPartWorn {
         hat?.position.y = Float(TAXI_ROOF_Y + 0.02 + 0.42 * k.hop)
         hat?.setEuler(0, 0, 0.12 * k.hop + 0.16 * k.drag)
     }
+
+    /// splashparts.js `createSplashStars`: the street's stars at this camera's size, off the ball at `at`,
+    /// stepped by 1/60 at most so a still has the stars a live run would.
+    func stars(_ t: Double, at: V3) -> [Sparkles.Star] {
+        while starClock < t - 1e-9 {
+            let dt = min(1.0 / 60, t - starClock)
+            sparkles.update(dt, at: at, radius: DISCO_R, face: SplashPartWorn.FACE, size: 2.4)
+            starClock += dt
+        }
+        return sparkles.stars
+    }
+    private let sparkles = Sparkles(every: 0.3)
+    private var starClock = SPLASH_STAGE_IN
+    /// The splash camera's quaternion.
+    private static let FACE: Q4 = {
+        let z = SPLASH_VIEW.dir, x = simd_normalize(simd_cross(V3(0, 1, 0), z))
+        return quatFromRotationMatrix(makeBasis(x, simd_cross(z, x), z))
+    }()
 
     func patches() -> [TaxiPatch] { fit.patches(bake: { baked[$0] }) + mesh.patches(bake: { baked[$0] }) }
 }

@@ -26765,6 +26765,26 @@ for (const viewName of ['side', 'quarter']) {
       }
     } catch (e) { bad.push(`${id}: ${e.message}`); }
   }
+  // The mirror ball's stars: on it all the way down, and the same for a held still as for a live run.
+  {
+    const { createSplashStars } = await import('../src/game/splashparts.js');
+    const taxi = createTaxiMesh();
+    wearSplashPart(taxi, 'disco', at);
+    taxi.group.updateMatrixWorld(true);
+    const face = new THREE.Quaternion();
+    const live = createSplashStars(taxi, at.from);
+    const held = createSplashStars(taxi, at.from);
+    let dark = 0; let frames = 0;
+    const lit = (m) => Array.from({ length: m.count }, (_, k) => Math.hypot(...m.instanceMatrix.array.slice(k * 16, k * 16 + 3)));
+    for (let k = 1; at.from + k / 60 < at.ignite; k++) {
+      live.update(at.from + k / 60, face);
+      frames += 1;
+      if (Math.max(...lit(live.mesh)) < 0.1) dark += 1;
+      if (k === 60) held.update(at.from + 1, face);
+      if (k === 60 && lit(live.mesh).some((v, n) => Math.abs(v - lit(held.mesh)[n]) > 1e-4)) bad.push('a held still has other stars');
+    }
+    check('splash part: the mirror ball throws stars through the drop', dark / frames < 0.1, `${dark} of ${frames} frames with none`);
+  }
   check(`splash part: all ${ids.length} ride the drop`, bad.length === 0, bad.slice(0, 3).join('; '));
 }
 
