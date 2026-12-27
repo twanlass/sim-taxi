@@ -3877,6 +3877,26 @@ On Loco throughout, 3 of the 8 straight runs lost a drop-off on the way, and 7 o
 That taxi keeps to lanes and signals and never drifts, so read it as an order rather than a
 prediction for a player on the stick.
 
+#### The orb
+
+`game/spook.js`, with the fleet's side of it in `spook`, `calm` and `beat` in `game/robbery.js`. An easter
+egg (Tyler, 2026-12-27; `?spook=classic` takes it out): about two seconds after the police first see the
+taxi, one glowing pink orb appears mid-block, 1.6 to 3.4 blocks away and ahead by preference. It is never
+on a bridge or a closed street, and never behind a building. There is one a getaway. Left far behind and
+off screen, it moves somewhere closer.
+
+- **Drive through it and the police run away** for `SPOOK_TIME`, 8 s. Each cop turns pink inside a glowing
+  shell, shivers, loses its red ink outline and drives away from the taxi. They blink back for the last 2 s.
+- **Touching a scared cop throws it** (the glove's tumble, `game/tumble.js`) and pays `SPOOK_PAY`: $5, $10,
+  $15, then $20 a cop. A punch from the glove counts. The taxi takes no damage, and the cop is out of the
+  getaway.
+- **A scared cop does not see you.** The heat meter keeps falling, at half pace while one is in view
+  (`SPOOK_COOL`), so chasing them does not cost the escape. The meter reads "Cops on the run".
+- Nobody arrests, searches or blocks a road until it wears off. This is the one time traffic reacts to the
+  player, and it is the police only.
+- **It is silent but for the bump on a catch.** The orb's pickup, the scared police (an 8 s loop) and the
+  catch each need a recording.
+
 **The rest of the board steps aside while it runs** (`concealed` in game/fares.js). Every rider
 waiting on the kerb is hidden — figure, crystal, disc, edge arrow, finder chip, tap target — with
 their clock **held**, and nobody new spawns; the courier's pads go too (`concealed` in

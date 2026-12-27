@@ -222,6 +222,7 @@ import { partsFromUrl, createGlove } from './game/streetparts.js';
 import { createMagnet } from './game/magnet.js';
 import { createGoose } from './game/goose.js';
 import { createSquawk } from './game/squawk.js';
+import { createSpook } from './game/spook.js';
 import { createDisco, dancingAt } from './game/disco.js';
 import { createDog } from './game/dog.js';
 import { ROOF_BACK, DISCO } from './geometry/rooftoys.js';
@@ -5043,7 +5044,7 @@ const goose = createGoose({
   riders: () => fares.waitingAll().map((fare) => fares.kerbFor(fare)),
   // Cops, and a celebrity's photographers (`paparazzi`, game/paparazzi.js). `chase` alone is not enough:
   // a fire engine and a street racer drive on it too, and neither is after the taxi.
-  chasers: () => traffic.cars.filter((car) => car.chase > 0 && (car.police || car.paparazzi)),
+  chasers: () => traffic.cars.filter((car) => car.chase > 0 && !car.spooked && (car.police || car.paparazzi)),
   // The getaway's helicopter, while it has the taxi in its light. It is only for show, so this is too.
   flyers: () => (policeHeli?.state.mode === 'track' && (policeHeli.state.light > 0.5 || policeHeli.state.stun > 0) ? [policeHeli.flyer] : []),
 });
@@ -5067,6 +5068,30 @@ goose.listen('stun', (hit) => {
 });
 // The dog ears and the tongue (shop part `dog`, game/dog.js).
 const dog = createDog({ taxi: traffic.taxi, group: traffic.taxiGroup, fitted: () => wornParts.dog > 0, pose: traffic.setDog });
+// The getaway's easter egg (game/spook.js): an orb in the road that sets the cops running from the taxi.
+// Silent on the orb until there is a recording for it; a cop caught has the bump's own sound.
+const spookOn = new URLSearchParams(window.location.search).get('spook') !== 'classic';
+const spook = robbery && spookOn ? createSpook({
+  scene, taxi: traffic.taxi, traffic, robbery, launch: glove.tumble.launch, rng: makeRng(runSeed + 947), inShot,
+}) : null;
+for (const { mesh, kind } of spook?.emissiveMeshes ?? []) markEmissive(mesh, kind);
+const SPOOK_SPARK = new THREE.Color(PALETTE.spookGlow);
+spook?.listen('take', ({ x, z }) => {
+  popLabel('Boo!');
+  sparks.burst(x, ROAD_Y + 1.4, z, traffic.taxi.yaw, 26, 10, { floor: ROAD_Y, tint: SPOOK_SPARK });
+  controller.kickShake(BUMP_SHAKE);
+  haptic('perfect');
+});
+spook?.listen('catch', ({ cop, pay, x, z }) => {
+  sfx?.play('bump', { gain: 0.8 });
+  impact.fire(x, z, 14, { size: 0.7, y: ROAD_Y + 1.1 });
+  sparks.burst(x, ROAD_Y + 0.8, z, traffic.taxi.yaw, 14, 9, { floor: ROAD_Y, tint: SPOOK_SPARK });
+  dust.burst(cop.x, cop.z, traffic.taxi.yaw, 8, 0.5);
+  controller.kickShake(BUMP_SHAKE);
+  haptic('bump');
+  fares.credit(pay);
+  popEarning(pay);
+});
 // The disco ball (shop part `disco`, game/disco.js).
 const discoBall = traffic.taxiPartMesh('disco')?.getObjectByName('taxi-part-disco-ball');
 const disco = createDisco({ scene, taxi: traffic.taxi, fitted: () => wornParts.disco > 0, setSpin: traffic.spinDisco,
@@ -10435,6 +10460,7 @@ function resetRun({ toTitle = false } = {}) {
 
   // Everything that can be on the road for the run rather than for the city.
   robbery?.reset();
+  spook?.reset();
   race?.reset();
   paparazzi?.reset();
   raceTalk?.hide();
@@ -11395,6 +11421,8 @@ function tick() {
   perfPhase('collide');
   // Before the hit test: a car the glove punches this frame is out of the taxi's way by the time it runs.
   glove.update(dt);
+  // ...and so is a scared cop the taxi has just caught, which has to be in the air before it is a crash.
+  spook?.update(dt);
   // Put away while a cut scene has the car: it would stand through the garage door (geometry/taxi.js).
   traffic.setTaxiGlove(traffic.taxi.staged ? -1 : glove.stretch(), glove.hang());
   collisions.update(dt);
@@ -11427,7 +11455,7 @@ function tick() {
   // Only once the alarm is up — the robber climbing in at the bank is a taxi stopped among nobody's
   // police yet — and never the arrest crew at the drop-off, whose cars belong to their scene.
   if (!captureClassic && getaway() && robbery.state.alarmed && !fares.state.gameOver) {
-    const cop = getawayPin.update(dt, traffic.policeCars.filter((c) => !c.patrol && !c.arrest && !c.staged));
+    const cop = getawayPin.update(dt, traffic.policeCars.filter((c) => !c.patrol && !c.arrest && !c.staged && !c.spooked && !c.beaten));
     if (cop) {
       const ram = ramOf(cop, traffic.taxi);
       holdArrest(cop);
@@ -12135,7 +12163,7 @@ function tick() {
   // Up for a patrol chase or a getaway, and down for the arrest itself: once the cuffs are on, the
   // chase is over. `losing` is how far the patrol's own two escape counters have run (game/patrol.js),
   // which is what cools the lamp while the cop has lost sight of you.
-  heatMeter?.update(heatOn(), robbery?.state.heat, robbery?.state.seen);
+  heatMeter?.update(heatOn(), robbery?.state.heat, robbery?.state.seen, robbery?.state.spook > 0);
   if (chaseSiren) {
     const chasing = patrol.state.phase === 'chase';
     // A heat chase cools it the same way, on the meter: the lamp winds down as the police lose you.
@@ -12181,7 +12209,7 @@ function tick() {
   sirenGlow.update(nearestLitCruiser(), traffic.taxi);
   // Wall clock for the envelope, so the crash's slow-motion does not hold the frame up; the strobe
   // stays on the sim clock the cop cars' own bars run off.
-  robberyGlow.update(wallDt, !!robbery?.state.alarmed && !fares.state.gameOver, traffic.stats.time);
+  robberyGlow.update(wallDt, !!robbery?.state.alarmed && !(robbery.state.spook > 0) && !fares.state.gameOver, traffic.stats.time);
   // Last thing before the frame is drawn, so the sample is the frame the player sees. Stops once a
   // run is over and no replay is coming — a bust or a timeout has nothing to show.
   if (tape && (!fares.state.gameOver || replay.armed())) tape.record(simClock, tapeImpact);
@@ -13169,6 +13197,8 @@ window.__taxi = {
   goose,
   /** The boxing glove (game/streetparts.js): `pose(1)` holds it out for a still, `onPunch` for a test. */
   glove,
+  /** The getaway's orb, or null (game/spook.js): `put({ x, z })` places it. */
+  spook,
   /** The pile of notes by the counter (game/cashstack.js); `pay` moves the total the way a fare does. */
   cashStack: cashStack ? {
     state: cashStack.state,
