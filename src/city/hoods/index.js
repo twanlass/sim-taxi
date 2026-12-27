@@ -14,9 +14,15 @@ import { LOT_Y, box } from '../roadside.js';
 // read (and driven, and checked) before any kit lands.
 
 // --- The kits. Add a line each: `import { HOOD as chinatown } from './chinatown.js';` ------------
-const KITS = [
-  // chinatown, harbor, uptown, oldtown, boardwalk, industrial, campus,
-];
+import { HOOD as chinatown } from './chinatown.js';
+import { HOOD as harbor } from './harbor.js';
+import { HOOD as uptown } from './uptown.js';
+import { HOOD as oldtown } from './oldtown.js';
+import { HOOD as boardwalk } from './boardwalk.js';
+import { HOOD as industrial } from './industrial.js';
+import { HOOD as campus } from './campus.js';
+
+const KITS = [chinatown, harbor, uptown, oldtown, boardwalk, industrial, campus];
 
 const byId = new Map(KITS.map((hood) => [hood.id, hood]));
 

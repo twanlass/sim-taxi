@@ -22,8 +22,10 @@ import { clearPlantedCrowns } from './props.js';
 import { configureSignals } from '../sim/traffic.js';
 
 /** How many set pieces each hood's kit is asked for, and the share of its other blocks its fillers take. */
-export const KIT_LANDMARKS = 4;
-export const KIT_FILL = 0.7;
+export const KIT_LANDMARKS = 6;
+// All of it: with 30% left to the tower generator a hood read as the island with a few set pieces
+// in it (three kit blocks in old town on seed 296). A hood is its kit; downtown is the towers.
+export const KIT_FILL = 1;
 
 /**
  * Hand the metro's hood blocks to their kits (city/hoods/index.js): `block.type = 'hood'` takes a
@@ -52,7 +54,7 @@ function reserveKitBlocks(blocks) {
     // first by hash. Four clustered on one corner of a hood is one landmark and three props.
     const marks = [];
     const pool = [...free].sort((a, b) => order(a) - order(b));
-    while (marks.length < Math.min(KIT_LANDMARKS, free.length - 2) && pool.length) {
+    while (marks.length < Math.min(KIT_LANDMARKS, Math.ceil(free.length / 2)) && pool.length) {
       const far = (b) => (marks.length
         ? Math.min(...marks.map((m) => Math.hypot(m.bounds.cx - b.bounds.cx, m.bounds.cz - b.bounds.cz)))
         : -order(b));

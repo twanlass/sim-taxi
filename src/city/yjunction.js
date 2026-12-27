@@ -124,7 +124,9 @@ export function planBends(blocks, closed, drawbridge = null) {
 }
 
 /** How many angled junctions the metro carries, and how many lines apart any two of them stand. */
-export const METRO_BENDS = 6;
+// Four, not the six first tried: a bend spends up to six blocks (bent, joined, or left at its
+// foot) that no neighbourhood kit can build on, and six of them took a third of the hood blocks.
+export const METRO_BENDS = 4;
 const METRO_BEND_GAP = 3;
 
 /**
