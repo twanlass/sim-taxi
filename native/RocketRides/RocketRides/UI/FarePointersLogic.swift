@@ -185,7 +185,9 @@ enum FarePointers {
             return out
         }
         let half = EDGE_ARROW_SIZE * size / 2
-        let reach = naturalRim * out.scale + EDGE_ARROW_GAP + half
+        // A rider with no icon (the bank's, Santa): the arrow takes the icon's own place, already clear of
+        // the shift bar and the camera cutout. Out past a rim nobody draws, it went behind both.
+        let reach = EDGE_ARROW ? naturalRim * out.scale + EDGE_ARROW_GAP + half : 0
         let ang = atan2(dy - py, dx - px)
         out.arrow = EdgeArrow(x: min(w - half, max(half, px + cos(ang) * reach)),
                               y: min(h - half, max(half, py + sin(ang) * reach)),

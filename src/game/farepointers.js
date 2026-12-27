@@ -679,12 +679,16 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
     const box = arrow.el.offsetWidth || 24;
     const half = (box * size) / 2;
     const ang = Math.atan2(dy - py, dx - px);
+    // A rider with no icon (the bank's, Santa) has nothing parked there to stand beside, so their arrow
+    // takes the icon's own place, which is already clear of the shift bar and the camera cutout. Out past
+    // a rim nobody draws, it went under the shift bar at the top and behind the Dynamic Island at the side.
+    const reach = EDGE_ARROW ? rimPx + EDGE_ARROW_GAP + half : 0;
     // Kept whole inside the frame: the pie is parked at the band, and the arrow sits on its outer
     // side, so on the 36px band it would otherwise hang off the edge it is pointing past.
     const ax = Math.min(w - half, Math.max(half,
-      px + Math.cos(ang) * (rimPx + EDGE_ARROW_GAP + half)));
+      px + Math.cos(ang) * reach));
     const ay = Math.min(h - half, Math.max(half,
-      py + Math.sin(ang) * (rimPx + EDGE_ARROW_GAP + half)));
+      py + Math.sin(ang) * reach));
     arrow.el.style.left = `${ax}px`;
     arrow.el.style.top = `${ay}px`;
     arrow.el.style.opacity = (alpha * (1 - fade)).toFixed(3);
