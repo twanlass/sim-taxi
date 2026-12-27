@@ -3606,7 +3606,7 @@ const locoFlame = tagFx(scene, () => createLocoFlame(scene));
 // The wind off its back corners through Big Air's barrel roll (game/airtrails.js). `?airtrails=classic`
 // flies it without.
 const airTrails = new URLSearchParams(window.location.search).get('airtrails') === 'classic' ? null
-  : tagFx(scene, () => createAirTrails(scene));
+  : tagFx(scene, () => createAirTrails(scene, { keeps: () => (shelf ? shelf.clips().map((m) => m.clip) : []) }));
 // The street racer's Loco Mode (Tyler: "racer should use loco, show flames out tailpipe"). Its pace is
 // its own (`RIVAL_CHASE`, a lifted cruise ceiling), so what it shows is when it is spending it: lit
 // above RACER_FLAME_SPEED, out as it brakes for a corner, the way the player's thumb goes on and off
@@ -3667,9 +3667,12 @@ const tape = shot ? null : createTape(scene, {
   //
   // With the highlight reel, the drawbridge, the boats and the L too: its clips play back minutes
   // later, when a Mega Air would otherwise fly over a bridge that has long since come down.
-  roots: reelClassic ? traffic.drawnRoots : {
+  roots: {
     * [Symbol.iterator]() {
       yield* traffic.drawnRoots;
+      yield* locoFlame.tapeRoots;
+      yield* racerFlame.tapeRoots;
+      if (reelClassic) return;
       if (drawbridge) yield drawbridge.group;
       if (boats?.group) yield boats.group;
       if (ltrain?.group) yield ltrain.group;
@@ -3678,6 +3681,7 @@ const tape = shot ? null : createTape(scene, {
     },
   },
   exclude: (mesh) => reelClassic && mesh.name === 'boat-wake',
+  onApply: () => { locoFlame.fromTape(); racerFlame.fromTape(); },
 });
 const replayOverlay = document.getElementById('replay');
 // The iris-out that closes every run (game/iris.js) took the polaroid's place (Tyler, 2026-12-05:

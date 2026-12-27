@@ -1785,6 +1785,24 @@ taxi.stickNudge = 0;
         `lowest up ${air.minUp.toFixed(2)}, ${air.landUp.toFixed(2)} at touchdown, ${air.clear.toFixed(2)} clear; hop ${hop.minUp.toFixed(2)}`);
       check('...with the wind off its back corners, and none off the hop',
         air.windiest > 0.3 && hop.windiest === 0, `alpha ${air.windiest.toFixed(2)}, hop ${hop.windiest.toFixed(2)}`);
+      // The reel plays a run's best jump at the end of it, however many came after: its wind has to be there
+      // still, and one no clip has kept is let go.
+      {
+        const car = { x: 0, z: 0, yaw: 0, hopFrom: 0, hopBig: true, travelled: 0, shownLift: 6 };
+        const flown = (keeps) => {
+          const wind = createAirTrails(new THREE.Scene(), { keeps });
+          let t = 0;
+          for (let flight = 0; flight < 30; flight++) {
+            for (car.hopFrom = 0; t < flight * 3 + 1; t += STEP) { car.x += 0.5; car.travelled = 14; wind.update(t, car); }
+            for (car.hopFrom = null; t < flight * 3 + 3; t += STEP) wind.update(t, car);
+          }
+          return (at) => { wind.draw(at); return wind.mesh.visible; };
+        };
+        const kept = flown(() => [{ from: 3, to: 4 }]);
+        const none = flown(() => []);
+        check('...which the reel can still draw thirty flights on, for a flight it kept a clip of, and only that one',
+          kept(3.9) && !kept(0.9) && kept(87.9) && !none(3.9), `kept ${kept(3.9)}, unkept ${kept(0.9)}, last ${kept(87.9)}`);
+      }
       check('...across the deck at a slant, or under ?freeair=classic, it does neither',
         !slant.land && slant.top === 0 && !off.land && off.top === 0,
         `slant ${slant.top.toFixed(1)}, classic ${off.top.toFixed(1)}`);

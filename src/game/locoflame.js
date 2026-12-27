@@ -247,6 +247,14 @@ export function createLocoFlame(scene, { back: tailBack = TAXI_TAILPIPE_BACK, he
     depthWrite: false,
   }));
 
+  // Each material's colour and opacity as a node's position and scale, because nodes are what the replay's
+  // tape records (game/replay.js). Off the scene: nothing draws them. `fromTape` reads them back.
+  const inks = LAYERS.map(({ color }) => {
+    const ink = new THREE.Object3D();
+    ink.position.setFromColor(new THREE.Color(color));
+    return ink;
+  });
+
   const baseColors = LAYERS.map(({ color }) => new THREE.Color(color));
   const driftColors = LAYERS.map(({ drift }) => drift.map((c) => new THREE.Color(c)));
   const tierColor = new THREE.Color();
@@ -400,8 +408,21 @@ export function createLocoFlame(scene, { back: tailBack = TAXI_TAILPIPE_BACK, he
       tierColor.lerpColors(ramp[lo], ramp[Math.min(lo + 1, ramp.length - 1)], state.tier - lo);
       material.color.lerpColors(baseColors[k], ramp[GAS_TIER], state.gas);
       material.color.lerp(tierColor, state.split);
+      inks[k].position.setFromColor(material.color);
+      inks[k].scale.setScalar(heat);
     });
   }
 
-  return { group, frames, materials, state, update };
+  return {
+    group, frames, materials, state, update,
+    /** What the replay's tape records, and what it calls once it has written to them. */
+    tapeRoots: [group, ...inks],
+    fromTape() {
+      materials.forEach((material, k) => {
+        const { position: { x, y, z }, scale } = inks[k];
+        material.color.setRGB(x, y, z);
+        material.opacity = scale.x;
+      });
+    },
+  };
 }
