@@ -23,7 +23,8 @@ struct ThievesBoard: Equatable {
 }
 /// What moves with the city: every frame.
 struct ThievesPins: Equatable {
-    struct Cab: Equatable { var name: String, at: CGPoint, paint: UInt32 }
+    /// `name` is nil for a robot, whose cab wears a bare arrow.
+    struct Cab: Equatable { var name: String?, at: CGPoint, paint: UInt32 }
     /// `aim`: which way it is, in radians, once it is off the screen.
     struct Goal: Equatable { var id: Int, text: String, at: CGPoint, aim: Double?, paint: UInt32 }
     struct Pop: Equatable { var id: Int, text: String, at: CGPoint, age: Double, paint: UInt32 }
@@ -78,8 +79,7 @@ extension GameUI {
                 return CGPoint(x: (q.x + 1) / 2 * size.width, y: (1 - q.y) / 2 * size.height)
             }
             for c in mode.match.cabs {
-                guard let name = mode.name(c.index) else { continue }
-                p.cabs.append(.init(name: name, at: at(c.car.x, c.rider != nil ? 7.2 : 4.4, c.car.z), paint: hex(ThievesLook.PAINT[c.index])))
+                p.cabs.append(.init(name: mode.name(c.index), at: at(c.car.x, c.rider != nil ? 7.2 : 4.4, c.car.z), paint: hex(ThievesLook.PAINT[c.index])))
             }
             let u = ThievesLive.unit(size), w = size.width, h = size.height
             let (side, top, bottom) = (u * 6, u * 13, u * 4)
@@ -103,7 +103,7 @@ struct ThievesView: View {
     @ObservedObject var live: ThievesLive
     var layout: HUDLayout
 
-    private static let ink = Color(hex: UIPalette.ink)
+    fileprivate static let ink = Color(hex: UIPalette.ink)
     private static let yellow = Color(hex: UIPalette.taxiBody)
     private var u: CGFloat { ThievesLive.unit(layout.size) }
 
@@ -174,7 +174,16 @@ struct ThievesView: View {
             let p = pins.now
             ZStack(alignment: .topLeading) {
                 Color.clear
-                ForEach(Array(p.cabs.enumerated()), id: \.offset) { _, c in tag(c.name, u * 1.35, c.paint, tail: true).modifier(Standing(at: c.at)) }
+                ForEach(Array(p.cabs.enumerated()), id: \.offset) { _, c in
+                    // Every cab has its colour over it: the traffic has red and green cars of its own, and
+                    // the violet shade turns the yellow cab nearly white.
+                    if let name = c.name { tag(name, u * 1.35, c.paint, tail: true).modifier(Standing(at: c.at)) } else {
+                        Pointer().fill(Color(hex: c.paint))
+                            .overlay(Pointer().stroke(ThievesView.ink, style: StrokeStyle(lineWidth: u * 0.18, lineJoin: .round)))
+                            .frame(width: u * 1.1, height: u * 1.5).rotationEffect(.degrees(90)).frame(width: u * 1.5, height: u * 1.1)
+                            .modifier(Standing(at: c.at))
+                    }
+                }
                 ForEach(p.goals, id: \.id) { g in
                     if let aim = g.aim {
                         ZStack {
