@@ -1403,6 +1403,10 @@ the furniture is there to be driven through: [it goes over](#the-post-box-and-th
 trees are passed under like any other. The building's own wall there is one box, and being smaller is also
 what keeps that box inside the kerb.
 
+No flower beds here or on the two greens: each had one lone mound, on the point's bare pavement or half
+over a lawn's edge, and they read as dropped there ("Rogue flower pots", Tyler, 2026-12-26). The trees are
+drawn from the same stream after them, so `spentBeds` still spends the beds' draws (city/props.js).
+
 **The point always faces the camera.** With the stem running the other way the building stood in front of
 the junction and hid it.
 
@@ -1833,6 +1837,13 @@ spread evenly, because an even scatter reads as a texture laid over the park.
   it — the front reach matters most, since a tuft on the grave stands between the camera and the
   stone's face. About 90 tufts a lot, so ~180 triangles in the same draw. The probe checks the
   built cards against the fence, the path and the stones the graveyard reports.
+
+- **The lawns round the Y and the V grow it too** (`planJunctionGrass`). They are outlines, not a park's
+  rectangle, so nothing planted them until 2026-12-26 (Tyler: "we're not putting grass cards on all the
+  grass areas"). `lawns` on each junction's plan (city/yjunction.js) is both what `yJunctionGround` lays
+  and what the tufts are kept inside; a Y against a park plants only the stretch past the park's own
+  rectangle. Off a stream per junction, appended last to the same mesh: ~700 tufts round seed 296's V
+  and Y, and no draw call.
 
 ### Leaf fuzz on the crowns
 
