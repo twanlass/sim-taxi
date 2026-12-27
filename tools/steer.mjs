@@ -24,7 +24,7 @@ import {
 import { DIR, leftOf, lineX, lineZ, GRID_I, GRID_J, SIDEWALK_EXTRA, riverBanks, isArterialX, isArterialZ, LANE, BLOCK } from '../src/city/grid.js';
 import { TAXI_HALF_L, TAXI_HALF_W } from '../src/game/scatter.js';
 import { createTaxiMesh } from '../src/geometry/taxi.js';
-import { createFreeDrive, nudgeRoundPosts, NUDGE_MARGIN, NUDGE_BODY, createCollider, roadCorridors, screenToGround, headingToStick, magnet, stickMagnet, FREE_TUNING } from '../src/game/freedrive.js';
+import { createFreeDrive, nudgeRoundPosts, NUDGE_MARGIN, NUDGE_BODY, NUDGE_BODY_MONSTER, createCollider, roadCorridors, screenToGround, headingToStick, magnet, stickMagnet, FREE_TUNING } from '../src/game/freedrive.js';
 import { turnHeading, turnReach, TAP_DEG, RAMP } from '../src/game/keysteer.js';
 import { throughTurn } from '../src/game/freedrive.js';
 import { bendSweep, summary as bendSummary, bareWorld } from './bendsweep.mjs';
@@ -566,6 +566,13 @@ taxi.stickNudge = 0;
       const drawn = Math.max(-box.min.z, box.max.z);
       check('the sidestep clears the taxi as drawn, not a narrower one', drawn <= NUDGE_BODY + NUDGE_MARGIN && drawn > NUDGE_BODY - 0.3,
         `shell reaches ${drawn.toFixed(2)}, NUDGE_BODY ${NUDGE_BODY}`);
+      const fat = createTaxiMesh();
+      fat.setParts({ monster: 1 });
+      fat.group.updateMatrixWorld(true);
+      const wheel = new THREE.Box3();
+      for (const s of ['left', 'right']) wheel.expandByObject(fat.group.getObjectByName(`taxi-part-monster-rear-${s}`));
+      const reach = Math.max(-wheel.min.z, wheel.max.z);
+      check('and the monster wheels, which stick out further', Math.abs(reach - NUDGE_BODY_MONSTER) < 0.05, `tires reach ${reach.toFixed(2)}`);
       // Standing still inside the clearance, it is put out of it.
       const q = nudgeRoundPosts(0.3, 0, null, null, 0, NUDGE_BODY, [{ x: 0, z: 0, r: FOOT }]);
       check('a body standing on a column is put out of it', Math.abs(Math.hypot(0.3 + q.x, q.z) - (C + NUDGE_MARGIN)) < 1e-9);

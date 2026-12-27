@@ -4657,7 +4657,7 @@ export function createTraffic(
     damage: taxiDamage, setDoor: setTaxiDoor, signLamp: taxiSignLamp, updateSign: updateTaxiSign,
     settleSign: settleTaxiSign, douseSign: douseTaxiSign, setParts: setTaxiParts, updatePaint: updateTaxiPaint,
     setGlove: setTaxiGlove, setSeat: setTaxiSeat, seatFrame, jet: taxiJet, magnetFrame, rockMagnet, poseGoose, spinDisco, setDog, setCoat: setTaxiCoat, partMesh: taxiPartMesh, trunkLoad, setTrunkLoose,
-    rollWheels: rollTaxiWheels, noseReach: taxiNoseReach,
+    rollWheels: rollTaxiWheels, noseReach: taxiNoseReach, rideHeight: taxiRideHeight,
   } = createTaxiMesh();
   scene.add(inkAs(taxiGroup, 'taxi'));
 
@@ -5597,8 +5597,8 @@ export function createTraffic(
 
   /**
    * Put every written-off ambient car back on the road — Play again on the same page (main.js
-   * `rerun`). Nothing in a run brings a crashed or crushed car back, so without this each run would
-   * start with the last one's wrecks missing from the traffic. Each is re-dealt onto a lane the way
+   * `rerun`). During a run only a car the monster wheels flattened comes back (`reviveCar`), so without
+   * this each run would start with the last one's wrecks missing from the traffic. Each is re-dealt onto a lane the way
    * the city's own cars were (`spawnCars`, so it clears its neighbours), off the taxi by
    * SPAWN_CLEARANCE, and keeps its instance, paint and model. Police and guests are their owners'
    * to clear. Answers how many came back.
@@ -5607,23 +5607,27 @@ export function createTraffic(
     let revived = 0;
     for (const car of cars) {
       if (!car.crashed || car.isTaxi || car.police || car.guest) continue;
-      const before = cars.length;
-      spawnCars(rng, 1, cars, ({ lane, s }) => {
-        if (closedLanes.has(lane.id)) return false;
-        const at = lane.path.at(s);
-        return Math.hypot(at.x - taxi.x, at.z - taxi.z) >= SPAWN_CLEARANCE;
-      });
-      if (cars.length === before) continue;
-      const fresh = cars.pop();
-      for (const key of Object.keys(fresh)) if (!REVIVE_KEEP.has(key)) car[key] = fresh[key];
-      const at = car.lane.path.at(car.s);
-      car.x = at.x;
-      car.z = at.z;
-      car.yaw = dirYaw(car.d);
-      car.prevSteerYaw = car.yaw;
-      revived += 1;
+      if (reviveCar(car)) revived += 1;
     }
     return revived;
+  }
+  /** One of them, mid-run: a car the monster wheels flattened (game/rollover.js). False if there was no room for it. */
+  function reviveCar(car) {
+    const before = cars.length;
+    spawnCars(rng, 1, cars, ({ lane, s }) => {
+      if (closedLanes.has(lane.id)) return false;
+      const at = lane.path.at(s);
+      return Math.hypot(at.x - taxi.x, at.z - taxi.z) >= SPAWN_CLEARANCE;
+    });
+    if (cars.length === before) return false;
+    const fresh = cars.pop();
+    for (const key of Object.keys(fresh)) if (!REVIVE_KEEP.has(key)) car[key] = fresh[key];
+    const at = car.lane.path.at(car.s);
+    car.x = at.x;
+    car.z = at.z;
+    car.yaw = dirYaw(car.d);
+    car.prevSteerYaw = car.yaw;
+    return true;
   }
 
   /**
@@ -8733,7 +8737,8 @@ export function createTraffic(
         const swing = Math.atan2(Math.sin(turned), Math.cos(turned));
         const rate = dt > 1e-6 ? swing / dt : 0;
         const lat = car.hopFrom == null && Math.abs(rate) <= FREE_YAW_RATE_MAX ? car.v * rate : 0;
-        roll = FREE_ROLL * Math.tanh(lat / FREE_ROLL_LAT);
+        // Half as much again up on the monster wheels: the same car, a head taller.
+        roll = FREE_ROLL * (car.monster ? 1.5 : 1) * Math.tanh(lat / FREE_ROLL_LAT);
       }
       car.leanYaw = car.yaw - (car.freeLean ?? 0);
       // The road's bumps — see ROAD_BUMP_GAP. Kicks into both springs' velocities, before either
@@ -9085,7 +9090,9 @@ export function createTraffic(
       const shownPitch = car.pitch + wheelieBoost + airPitch + deckPitch + (car.joltPitch || 0);
       // How far the body is off the road and how it is pitched, for anything drawn at the car's
       // tailpipe — the Loco plume used to burn at road height under a taxi ten units up.
-      car.shownLift = airY + deckY;
+      // The monster wheels hold the taxi up (`rideHeight`), and take it over cars (`over`, game/rollover.js).
+      const ride = car.isTaxi ? taxiRideHeight() + (car.over?.lift ?? 0) : 0;
+      car.shownLift = airY + deckY + ride;
       car.shownPitch = shownPitch;
       car.shownBarrel = barrel;
       car.shownFlip = flip;
@@ -9104,7 +9111,7 @@ export function createTraffic(
         // the two position lines saying the same thing. `kerbLift` is the opening vignette's, and
         // is 0 for every frame of an ordinary run: it is how a staged taxi stands on the pavement
         // outside its garage and then comes down the dropped kerb onto the road.
-        taxiGroup.position.set(car.x, ROAD_Y + bob + lift + airY + mount + car.kerbLift + deckY, car.z);
+        taxiGroup.position.set(car.x, ROAD_Y + bob + lift + airY + mount + car.kerbLift + deckY + ride, car.z);
         // 'YXZ' — not the default — for the same reason the ambient euler below says so. See the
         // note there: with the default order the roll is applied about the *world* X axis, which
         // only doubles as the car's own axis when it happens to be driving east.
@@ -9112,7 +9119,8 @@ export function createTraffic(
         // `roll`/`shownPitch` before it: it is the road under the wheels tilting, like `deckPitch`,
         // and `kerbLift` is already the mean of the four wheels' heights, so lifting by its sagitta
         // too would float the low side off the road.
-        taxiGroup.rotation.set(roll + (car.kerbRoll || 0), car.yaw, shownPitch + (car.kerbPitch || 0),
+        taxiGroup.rotation.set(roll + (car.kerbRoll || 0) + (car.over?.roll ?? 0), car.yaw,
+          shownPitch + (car.kerbPitch || 0) + (car.over?.pitch ?? 0),
           BODY_EULER_ORDER);
         if (barrel !== 0) {
           // Post-multiplied, so the turn is about the body's own long axis *after* the pitch — a
@@ -9230,7 +9238,7 @@ export function createTraffic(
   return {
     /** The shop parts' own handles on the drawn taxi (geometry/taxi.js): the glove's stretch, a part's mesh. */
     setTaxiGlove, setTaxiSeat, seatFrame, taxiJet, magnetFrame, rockMagnet, poseGoose, spinDisco, setDog, setTaxiCoat, taxiPartMesh, trunkLoad, setTrunkLoose,
-    cars, taxi, taxiGroup, taxiDamage, setTaxiOccupied, setTaxiHighlight, setTaxiDoor, setTaxiParts, taxiNoseReach, updateTaxiPaint, setCarCount, mesh,
+    cars, taxi, taxiGroup, taxiDamage, setTaxiOccupied, setTaxiHighlight, setTaxiDoor, setTaxiParts, taxiNoseReach, taxiRideHeight, updateTaxiPaint, setCarCount, mesh,
     settleTaxiSign,
     wheelMesh, barMesh, update, warmup,
     /**
@@ -9302,6 +9310,7 @@ export function createTraffic(
     onTaxiLand: (cb) => { landListeners.push(cb); },
     wreckShell, stats,
     reviveWrecks,
+    reviveCar,
     trimToStart,
     wearSkin,
     /** Every group drawn in a car's place, the taxi's included — the crash replay tapes these. */

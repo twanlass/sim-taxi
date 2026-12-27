@@ -5484,6 +5484,7 @@ run. There are no levels.
 | Hot rod motor `engine` | useful | top speed +18%, pull +35%, gas and Loco both. Loco burns out of its side pipes, one flame each side | $90 |
 | Rocket engine `jet` | useful | Loco Mode alone: top speed another +14%, pull another +60%. Only offered with the motor on | $150 |
 | Chrome wheels `tyres` | useful | a held drift charges a bigger boost | $60 |
+| Monster wheels `monster` | useful | drives over cars and flattens them, for a third of its speed each | $120 |
 | Boxing glove `glove` | useful | punches cars out of the way | $100 |
 | Rider magnet `magnet` | useful | riders fly off the curb to the taxi | $100 |
 | Ejector seat `eject` | fun | riders sit on the trunk looking back, and are fired off it from further off | $75 |
@@ -5508,9 +5509,10 @@ The stock and the draw are `game/upgrades.js`, with the reasons for each effect'
   and $20, then $20 more each time, swaps them for four others.
 - **The back of the roof holds one part** (Tyler, 2026-12-25): the goose or the disco ball (`spot` in the
   stock). **So does the trunk:** the rider magnet, the ejector seat or the rocket engine, which are bolted to the same lid.
+  **It rides on one set of wheels:** the chrome ones or the monster ones.
   **And a taxi wears one hat:** the sombrero, the snow beanie, the cowboy hat or the dog ears.
   Buying one takes off whichever is there, with no refund, and that one can be offered again. The card says so
-  in red first ("Replaces goose"), and trying one on lifts the old one off until the next card. `?parts=all` puts the goose, the magnet and the sombrero on; of a list, the last named wins.
+  in red first ("Replaces goose"), and trying one on lifts the old one off until the next card. `?parts=all` puts the chrome wheels, the goose, the magnet and the sombrero on; of a list, the last named wins.
 - **The rocket engine needs the motor** (`needs` in the stock; Tyler, 2026-12-27: "upgrade from hotrod"). It is never
   dealt to a taxi without it, and goes on beside it.
 - **The ram bar is double the HP** (Tyler, 2026-12-26), kept as half the damage of every hit so there is
@@ -5753,6 +5755,24 @@ pays lasts 1.4, 1.9 or 2.5 times as long and is 15, 30 or 50% further over the L
 the colour it had reached. Only a car really going sideways charges, so a brake held down a straight earns
 nothing, and a full charge is about all one corner holds: it is a wide slide, and the far kerb is what it
 risks. Joystick mode only, like the handbrake drift. The wheels used to be grip and a tighter circle.
+
+**The monster wheels** (`monster`; Tyler, 2026-12-27) drive over cars. A car met nose first at 12 u/s or more
+goes flat under the taxi (`rolls` in `sim/collisions.js`), which climbs it a wheel at a time and comes down off the
+far side (`game/rollover.js`). It costs no HP. What it costs is speed, so traffic stays worth steering round:
+
+- **Each car takes 32% of the taxi's speed** (`ROLL_KEEP`), and it cannot speed up again until its wheels are back
+  on the road. In a line of parked cars that is about one on plain gas and two or three on Loco. The next one is met under 12 u/s
+  (`ROLL_MIN`), and is an ordinary hit that stops the taxi. Cars a street apart are each gone over.
+- **Box trucks and the rest of the big vehicles still stop it**, and so does anything that hits its side or tail.
+- **Cops go flat too**, and a robo-taxi goes offline and drops its rider, as a ram does.
+- **The flat car lies there 2.4 s**, then goes in the crush's puff and is dealt back into the traffic
+  somewhere else 3 s later, so a good shift does not empty the streets. Flattening one is not a combo move.
+
+They stand the taxi 0.59 higher (`rideHeight`, `geometry/taxi.js`), and it leans half as much again in turns. The
+climb is drawn only: the car drives and collides as if the road were flat. At 3.47 tall it goes under the gas station's
+canopy (3.9) and the L's crossbeams (5.35); the garage door is 3.4, so the roof sign meets the lintel by a hair,
+as the goose and the hats do. The wheels are 0.25 a side wider than the stock ones, so the L's columns are
+steered round by that much more (`NUDGE_BODY_MONSTER`).
 
 **The roof goose** (`goose`, `game/goose.js`) looks about, honks at riders on the kerb within 12 units, and
 squawks at whatever is chasing the taxi: a cop with its lights on, or a car flagged `paparazzi`, within 10
