@@ -253,7 +253,55 @@ the road: on an arch the taxi comes down about 0.3 up the far slope, and dust pu
 there hangs in the channel a metre under the car, over open water, with the arch it came off in
 between.
 
+### The bridge jumps, on physics
+
+In Joystick mode both jumps, Mega Air off the drawbridge and Big Air off an arch, are one projectile
+(`planJump` in `sim/traffic.js`; Tyler, 2026-12-26: "it needs to account for speed of taxi and bridge
+angle in determining how far the taxi goes", and "probably drop the roll"). There is no height floor or
+ceiling, no chosen landing spot, no forced launch speed, and no flip on Mega Air. Big Air's
+[barrel roll](#the-barrel-roll) went the same day and came back the same evening: "the roll for the normal
+bridge jump, not the drawbridge".
+
+- **Up the leaf** the taxi drives at the speed it arrived with: the engine pulls it on toward Loco's
+  top and gravity (`JUMP_G` = 38 u/s²) holds it back by the leaf's slope (`climbStep`). Its ground speed
+  is its speed along the leaf times the cosine.
+- **Off the lip** it keeps that forward speed, and its vertical speed is what the ramp gave it times
+  `JUMP_POP` = 1.4, the springs letting go. A multiple rather than an added angle, so a flat leaf is
+  still a flat road. An arch is the same ramp at the deck's own slope where the hop launches (about 20°).
+- **After that, one gravity.** A flight short of the far bank comes down on the far leaf and rides it.
+- **The nose** leaves at the ramp's angle, levels at the apex and drops into the landing. The slam
+  scales with the speed it comes down at. The slow-mo is lighter (0.7 at the apex) and only in the air.
+
+`node tools/bridgejump.mjs`, height and where it lands past the far bank, stock taxi with Loco held:
+
+| Speed at the arm | 8° leaf | 15° | 25° | 35° | 44° |
+|---|---|---|---|---|---|
+| 22 (Loco) | 1.3 up, 2 past | 3.0, 7 | 5.8, 12 | 9.2, 15 | 11.9, 13 |
+| 34 (second drift kick) | 1.6, 8 | 3.7, 15 | 7.5, 23 | 11.4, 25 | 14.9, 23 |
+| 37.6 (third) | 1.7, 11 | 4.2, 21 | 8.7, 30 | 13.7, 34 | 18.3, 33 |
+
+The assisted flights it replaced came down 4 to 16 past the bank and 10.5 to 17 up from every one of
+those cells. Big Air off an arch is 4.2 up and 15 past at a first kick, 4.8 and 24 at a third; it was 10
+and 10, 12 and 17. It is longer and flatter, because a 20° hump throws a car along rather than up.
+
+Two things stay outside the physics. A jump **never comes down off the map**: `runwayFrom` looks along the
+street for where the ground runs out, and a flight that would pass it gives up forward speed, with its
+height and time unchanged. And **the arms only give to a taxi that will clear the gap** (`clearsGap` runs
+the climb ahead of time), so nothing falls in the river. Loco pulls hard enough that a stock taxi over
+cruise speed clears it at every angle in the window, so in practice that is a backstop.
+
+**Mega Air** (+3, the slam, the slow-mo) is a jump that clears the far bank and gets higher than an
+ordinary hop (2.75): about 14° of leaf at Loco's speed, less with a kick. Below that it is a hop.
+
+The rails keep the assisted flights below, without the flip: an arc there is drawn over a
+lane and has to end short of the next hold line. `?bridgeair=classic` puts the assisted flights and the
+double flip back in both.
+
 ### The drift launch
+
+This section and [Mega Air's](#jumping-it-mega-air) describe the assisted flights: the rails', and
+Joystick mode's under `?bridgeair=classic`.
+
 
 A drift kick still being carried when the taxi reaches the hump (`car.drift.phase === 'carry'`)
 turns the hop into a launch (`car.hopBig`), from the same trigger point, and the launch is a
@@ -305,14 +353,20 @@ the slam: the squat and the pitch kick scaled by `DRIFT_SLAM`, a 1.6 shake, a bo
 dust. `tools/probe.mjs` asserts the chain, the brake, the let-go pill, the turning exit's detour and the collision
 skip.
 
-Mid-flight the taxi **barrel-rolls**: one full turn about its own long axis (`airRollAt` in
+### The barrel roll
+
+Off an arch, on the rails or the stick, the taxi **barrel-rolls** mid-flight: one full turn about its own long axis (`airRollAt` in
 `sim/traffic.js`; two from ~45 u/s, reachable only with the kick tuned up), spun up from 12% of the
 arc and caught level by 78%, so the takeoff still reads
 as a ramp and the slam lands on the wheels. It turns about `TAXI_ROLL_PIVOT` (half the deck height)
 rather than the origin at road level, which would swing the car round its own tyres, and the Loco
 plume (`game/locoflame.js`) swings with the tailpipe. Render-only; `?barrelroll=classic` flies it
 level. The probe asserts the body goes upside down and is upright at touchdown, and that neither
-the ordinary hop nor the classic flight rolls.
+the ordinary hop nor the classic flight rolls; `tools/steer.mjs` asserts the same off the stick, where the
+flight is flatter (4.2 up at a first kick against 10), and that the turning body stays clear of the road.
+
+Two streaks of **wind** come off its back corners while it does it and wind round each other
+([rendering.md](rendering.md#the-wind-off-big-air--gameairtrailsjs)). Mega Air flies level and has none.
 
 ## The embankment
 
@@ -733,14 +787,14 @@ slam scales with the speed it comes down at. `?airphysics=classic` is the old fi
 priority junction, barging through the far bank's box however Loco is held, the deaf brake, the
 collision skip, the slam — does the same here; collisions ask
 `airborneHeight` rather than assuming a sine. The trick is a **double front flip** (`megaFlipAt`),
-because the barrel roll is Big Air's, about the same pivot, and the Loco plume swings over the roof
+under `?bridgeair=classic` only, because the barrel roll is Big Air's, about the same pivot, and the Loco plume swings over the roof
 with the tailpipe. Two turns between 6% and 86% of the flight off the tip, smoothstepped: about 1.1s
 of wall clock under the slow-mo, peaking near 3 rev/s at the apex, level for the last tenth of a
 second before the slam. It shipped as one turn (to 80%), which Tyler found too small for the biggest
 jump in the game; `?megaflip=classic` keeps it. main.js slows the sim to 0.28 at the apex (Big Air's
 0.4) for it, and the meter pays **Mega Air +3**.
 
-Joystick mode reaches the same arc without a lane: its arms are a wall to the free taxi and the
+Joystick mode has no lane and flies [the physics](#the-bridge-jumps-on-physics) instead: its arms are a wall to the free taxi and the
 gate's `go` launches it from the near arm ([gameplay.md](gameplay.md#steering), `bridgeGate`).
 
 `tools/probe.mjs` drives it end to end: held at the line with the arms down, launched inside the

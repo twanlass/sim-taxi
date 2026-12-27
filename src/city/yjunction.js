@@ -301,8 +301,12 @@ function build({ kind, i, j, stem, plaza, upper, lower, closes, mid: midAt, foot
       { u: half, v: curve(half, off), r: 0.8 }, { u: half, v: top.v0 + 1.4, r: 1 },
     ]).map((p) => toWorld(p.u, p.v));
   })();
+  // One flower bed, on the lawn at the Y's nose. The V has none: a lone mound on the bare pavement of its
+  // point, and one half over the lawn's edge on each green, read as dropped there (Tyler, 2026-12-26:
+  // "Rogue flower pots").
   const planting = {
-    beds: [{ ...toWorld(0, curve(0, HALF_ROAD) - (kind === 'v' ? 1.9 : 2.7)), radius: kind === 'v' ? 0.7 : 0.95 }],
+    beds: kind === 'v' ? [] : [{ ...toWorld(0, curve(0, HALF_ROAD) - 2.7), radius: 0.95 }],
+    spentBeds: kind === 'v' ? 3 : 0,
     trees: plaza ? [-6.6, -10.4, -14.2].map((v, k) => toWorld(k % 2 ? 1.3 : -1.3, v)) : [],
   };
 
@@ -345,6 +349,11 @@ function build({ kind, i, j, stem, plaza, upper, lower, closes, mid: midAt, foot
     slideW, slideV,
     ends: { neg, pos, foot }, district: plaza ? null : upper[0].districtId,
     toWorld, toLocal, curve, upperOutline, lowerOutline,
+    /** The outlines of the grass `yJunctionGround` lays here, for that and for the tufts (`city/grass.js`). */
+    lawns: [
+      plaza ? green : upperOutline(1.15, 1.4, 1.8),
+      ...(kind === 'v' ? [lowerOutline(0, 1.15, 1.4), lowerOutline(1, 1.15, 1.4)] : []),
+    ],
     /** The world edge ('x0' | 'x1' | 'z0' | 'z1') of a platform that the arms run past, or null. */
     bentEdge(platform) {
       const low = lower.includes(platform);
@@ -458,14 +467,12 @@ export const SQUARE = {
 
 /**
  * The two greens beside a V's stem, planted: trees over most of each, thinning to nothing at the sharp
- * end, and a flower bed in front of them on the junction. Laid out by rejection off a stream of their
- * own, clear of the kerb and of each other.
+ * end. Laid out by rejection off a stream of their own, clear of the kerb and of each other.
  */
 function plantGreens(planting, { side, curve, toWorld, seed }) {
   const rng = makeRng(Math.floor(seed * 1e9) + 7);
   for (const s of side) {
     const taken = [];
-    const inner = Math.abs(s.u0) < Math.abs(s.u1) ? s.u0 : s.u1;
     for (let t = 0; t < 60 && taken.length < 6; t++) {
       const u = rng.range(s.u0 + 2.4, s.u1 - 2.4);
       const v = rng.range(s.v0, s.v1 - 2.4);
@@ -474,8 +481,6 @@ function plantGreens(planting, { side, curve, toWorld, seed }) {
       taken.push({ u, v });
     }
     planting.trees.push(...taken.map((p) => toWorld(p.u, p.v)));
-    const u = inner + Math.sign(inner) * 9.2;
-    planting.beds.push({ ...toWorld(u, curve(u, -HALF_ROAD) + 2.5), radius: 0.9 });
   }
 }
 
@@ -543,7 +548,7 @@ export function yJunctionGround(plan, rng, { kerbH }) {
     geo.rotateX(-Math.PI / 2);
     parts.push(bakeColor(geo, jitterColor(PALETTE.kerb, rng, { l: 0.02 })));
   };
-  const lawn = plan.plaza ? plan.green : plan.upperOutline(1.15, 1.4, 1.8);
+  const lawn = plan.lawns[0];
   kerb(plan.upperOutline());
   const walk = shapeOf(plan.upperOutline(0.15, 0.45));
   walk.holes.push(new THREE.Path(lawn.map((p) => new THREE.Vector2(p.x, -p.z))));
@@ -553,7 +558,7 @@ export function yJunctionGround(plan, rng, { kerbH }) {
     kerb(plan.lowerOutline(n));
     const pave = shapeOf(plan.lowerOutline(n, 0.15, 0.45));
     // A V's are greens, with the same walk round them as a park's.
-    const grass = plan.kind === 'v' ? plan.lowerOutline(n, 1.15, 1.4) : null;
+    const grass = plan.lawns[1 + n] ?? null;
     if (grass) pave.holes.push(new THREE.Path(grass.map((p) => new THREE.Vector2(p.x, -p.z))));
     parts.push(flat(pave, Y, jitterColor(PALETTE.sidewalk, rng, { l: 0.03 }), MAT.PAVING));
     if (grass) parts.push(flat(shapeOf(grass), Y, jitterColor(PALETTE.park, rng, { l: 0.03 }), MAT.LAWN));

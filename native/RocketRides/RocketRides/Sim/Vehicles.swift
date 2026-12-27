@@ -410,3 +410,14 @@ extension Traffic {
         return out
     }
 }
+
+extension InstanceSet {
+    /// One instance's alpha, the rest left at 1: the renderer dissolves an opaque pool by it.
+    /// `cast: false` keeps the slot out of the shadow pass: the renderer reads a negative alpha as
+    /// that (Shaders.metal `vs_shadow`) and draws its magnitude.
+    mutating func fade(_ slot: Int, _ alpha: Double, cast: Bool = true) {
+        guard slot < count else { return }
+        if alphas.count < count { alphas += [Float](repeating: 1, count: count - alphas.count) }
+        alphas[slot] = Float(cast ? alpha : -alpha)
+    }
+}

@@ -65,9 +65,10 @@ const smooth = (u) => u * u * (3 - 2 * u);
 const spring = (u) => (u >= 1 ? 1 : 1 - Math.exp(-6 * u) * Math.cos(u * 11));
 
 /**
- * Smoke and spray: round puffs that swell and shrink away to nothing, solid the
- * whole time. The street's dust is see-through and faceted, which is right at 8 px and reads as broken
- * glass at 80.
+ * The chameleon's paint mist: round puffs that swell and shrink away to nothing, solid the whole time. Smoke and
+ * dust in here are the street's own (game/dust.js; Tyler, 2026-12-26: "replace this bubble smoke/steam w/ the same
+ * stuff from in game"). White, its facets melt into a cloud; in four bright colours over the car they were tried,
+ * and read as broken glass.
  */
 function createPuffs(mesh, rand) {
   const N = mesh.count;
@@ -76,7 +77,7 @@ function createPuffs(mesh, rand) {
   const still = new THREE.Quaternion();
   const scale = new THREE.Vector3();
   let next = 0;
-  function add(x, y, z, size, tint, life = 0.8, spread = 0) {
+  function add(x, y, z, size, tint, life) {
     const i = next;
     next = (next + 1) % N;
     const o = live[i];
@@ -86,8 +87,7 @@ function createPuffs(mesh, rand) {
     o.p.set(x, y, z);
     // Outward from the lift, and up.
     const far = Math.hypot(x, z) || 1;
-    const out = 0.5 + spread;
-    o.v.set((x / far) * out + (rand() - 0.5) * 0.5, 0.5 + rand() * 0.6, (z / far) * out + (rand() - 0.5) * 0.5);
+    o.v.set((x / far) * 0.5 + (rand() - 0.5) * 0.5, 0.5 + rand() * 0.6, (z / far) * 0.5 + (rand() - 0.5) * 0.5);
     mesh.setColorAt(i, tint);
     mesh.instanceColor.needsUpdate = true;
   }
@@ -109,7 +109,7 @@ function createPuffs(mesh, rand) {
 }
 
 export function createGarageVisit({
-  scene, sun, hemi, group, taxi, setParts, partMesh, updatePaint, damage, sparks, flame, setHeadlights = () => {}, setGlove = () => {},
+  scene, sun, hemi, group, taxi, setParts, partMesh, updatePaint, damage, sparks, dust, flame, setHeadlights = () => {}, setGlove = () => {},
   setShadowGround = () => {}, setFocus = () => {}, glint = null, viewport, insets, cut, rand = Math.random, createMenu = createGarageCards,
 }) {
   const room = createGarageRoom();
@@ -138,7 +138,6 @@ export function createGarageVisit({
   let idle = 0;
   let dragging = false;
   let last = 0;
-  let smokeIn = 0;
   let revs = 0;          // seconds of flame left
   const lift = { h: LOW, v: 0, to: LOW, spin: REST, spinV: 0, aim: null };
   const body = { sus: 0, susV: 0, pitch: 0, pitchV: 0, air: 0, airV: 0 };
@@ -155,12 +154,12 @@ export function createGarageVisit({
     const p = world(x, y, z);
     sparks.burst(p.x, p.y, p.z, rand() * 7, count, speed, { reach: 0.75, lift: 1.3, floor: UP + 0.05 });
   };
-  const puffs = createPuffs(room.puffs, rand);
-  const puff = (x, y, z, size, tint, life = 0.8) => {
-    const p = world(x, y, z).sub(room.group.position);
-    puffs.add(p.x, p.y, p.z, size, tint, life);
+  /** One puff of the street's own dust. */
+  const puff = (x, y, z, scale) => {
+    const p = world(x, y, z);
+    dust.add(p.x, p.z, rand() * 7, scale, 0.1, null, p.y, 0.4);
   };
-  const grey = new THREE.Color(GARAGE_ROOM.smoke);
+  const mist = createPuffs(room.puffs, rand);
   const bump = (v) => { lift.v += v; body.susV += v * 0.5; };
 
   // --- putting a part on
@@ -217,7 +216,7 @@ export function createGarageVisit({
       if (hit(0.12)) {
         bump(-1.8);
         spark(0.95, 1.25, 0, 30, 3);
-        for (let i = 0; i < 7; i++) puff(0.9 + (rand() - 0.5) * 0.6, 1.3, (rand() - 0.5) * 0.9, 0.42, grey, 0.8);
+        for (let i = 0; i < 7; i++) puff(0.9 + (rand() - 0.5) * 0.6, 1.3, (rand() - 0.5) * 0.9, 0.7);
       }
       // And it clears its throat: two barks out of the side pipes.
       for (const when of [0.78, 1.12]) if (hit(when)) { revs = when > 1 ? 0.5 : 0.2; bump(-0.9); body.pitchV -= 0.55; }
@@ -246,7 +245,10 @@ export function createGarageVisit({
       const u = t / T;
       if (u < 0.72 && hit.every(0.035)) {
         const hue = MIST[Math.floor(rand() * MIST.length)];
-        for (const s of [-1, 1]) puff((rand() - 0.5) * 3.6, 0.5 + rand() * 1.1, s * 1.05, 0.6, hue, 0.55);
+        for (const s of [-1, 1]) {
+          const p = world((rand() - 0.5) * 3.6, 0.5 + rand() * 1.1, s * 1.05).sub(room.group.position);
+          mist.add(p.x, p.y, p.z, 0.6, hue, 0.55);
+        }
       }
       if (hit(T * 0.9)) { bump(-1.2); spark(0, 1.9, 0, 18, 2); }
     },
@@ -323,7 +325,7 @@ export function createGarageVisit({
   }
   function offPuff() {
     bump(-1.6);
-    for (let k = 0; k < 5; k++) puff((rand() - 0.5) * 3, 0.9 + rand() * 0.6, (rand() - 0.5) * 1.8, 0.38, grey, 0.6);
+    for (let k = 0; k < 5; k++) puff((rand() - 0.5) * 3, 0.9 + rand() * 0.6, (rand() - 0.5) * 1.8, 0.65);
   }
 
   // --- the invoice
@@ -488,7 +490,7 @@ export function createGarageVisit({
     if (beat(0.55)) lift.to = 0.2;
     if (beat(0.71)) {
       lift.to = HIGH;
-      for (let i = 0; i < 10; i++) puffs.add(Math.cos(i * 0.63) * 0.6, 0.12, Math.sin(i * 0.63) * 0.6, 0.26, grey, 0.7, 2.2);
+      dust.burst(0, 0, 0, 10, 0.25, { ring: 0.6, y: UP + 0.12 });
     }
     if (beat(0.88) && !calm()) { body.airV = 3; body.pitchV += 0.5; }
     if (beat(1.35)) bill.away(false);
@@ -539,19 +541,16 @@ export function createGarageVisit({
     glint?.update(dt);
 
     // Hurt enough to smoke, unless something is being tried on: the plume stands right where the motor goes.
-    const bare = !on.length;
-    smokeIn -= dt;
-    if (visit.health < 0.75 && bare && smokeIn <= 0) {
-      smokeIn = 0.16;
-      puff(1.3, 1.45, (rand() - 0.5) * 0.5, 0.3, grey, 1.3);
-    }
+    // Twice as thick as on the street, where a car this size is 30 px long and the wisps are close together.
+    if (visit.health < 1 && !on.length) damage.smoke(dt * 2, visit.health, { x: 0, y: group.position.y, z: 0, yaw: lift.spin });
     revs = Math.max(0, revs - dt);
     flame.update(dt, {
       x: 0, z: 0, yaw: lift.spin, crashed: false, sidePipes: TAXI_SIDE_PIPES,
       shownLift: group.position.y - ROAD_Y, shownPitch: body.pitch,
     }, revs > 0);
     sparks.update(dt);
-    puffs.update(dt);
+    dust.update(dt);
+    mist.update(dt);
 
     if (paid > 0) {
       paid -= dt;
@@ -617,7 +616,8 @@ export function createGarageVisit({
     glint?.update(10);
     flame.update(10, { x: 0, z: 0, yaw: 0, crashed: true, sidePipes: null }, false);
     sparks.update(10);
-    puffs.update(10);
+    dust.update(10);
+    mist.update(10);
     group.position.copy(was.position);
     group.quaternion.copy(was.quaternion);
     dayAgain();

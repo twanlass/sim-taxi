@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import {
+  abs, clamp, diffuseColor, dot, float, floor, fract, length, max, mix, positionGeometry, smoothstep, step, uniform,
+  varying, vec2, vec3, vertexColor,
+} from 'three/tsl';
 import { color } from '../palette.js';
 import { BODY_TOP, HOOD_HINGE_X, BOOT_HINGE_X } from './damage.js';
 
@@ -105,12 +109,63 @@ const CHIP_FRAGMENT = /* glsl */ `
 	}
 `;
 
+// CHIP_DECLS' hash and noise, and CHIP_FRAGMENT, as nodes: the same arithmetic, so the same voxels
+// chip on both renderers. WebGPURenderer never calls `onBeforeCompile`, and says nothing about it, so
+// until this twin (2026-12-26) the taxi on the default renderer never chipped at all.
+const chipHashNode = (at) => {
+  const p = fract(at.mul(vec3(0.1031, 0.1030, 0.0973))).toVar();
+  p.addAssign(dot(p, p.yxz.add(33.33)));
+  return fract(p.x.add(p.y).mul(p.z));
+};
+const chipNoiseNode = (p) => {
+  const i = floor(p).toVar();
+  const t = fract(p).toVar();
+  const w = t.mul(t).mul(float(3).sub(t.mul(2))).toVar();
+  const at = (x, y, z) => chipHashNode(i.add(vec3(x, y, z)));
+  return mix(
+    mix(mix(at(0, 0, 0), at(1, 0, 0), w.x), mix(at(0, 1, 0), at(1, 1, 0), w.x), w.y),
+    mix(mix(at(0, 0, 1), at(1, 0, 1), w.x), mix(at(0, 1, 1), at(1, 1, 1), w.x), w.y), w.z);
+};
+
+/**
+ * Chip the fragment's diffuse colour (util/gpumaterial.js calls it, `chipDiffuse`) and answer 1 where
+ * it did. The three uniforms are read off the material being drawn, not captured: the shell and both
+ * lids share one build of the nodes and differ in their offset.
+ */
+function chipNodes({ geometry }) {
+  if (!geometry.hasAttribute('color')) return float(0);
+  const own = (start, read) => uniform(start).onObjectUpdate(({ material }) => read(material));
+  const wear = own(new THREE.Vector4(), (m) => m.chips.wear.value);
+  const offset = own(new THREE.Vector3(), (m) => m.chips.offset);
+  const diffuse = own(new THREE.Color(), (m) => m.color);
+  const metal = color('taxiBareMetal');
+
+  const cell = floor(varying(positionGeometry).add(offset).add(GRID_SHIFT).div(CELL)).add(0.5).mul(CELL).toVar();
+  const corner = clamp(length(abs(cell.xz).sub(vec2(1.7, 0.85))).div(1.9), 0, 1);
+  const score = chipNoiseNode(cell.div(BLOB)).mul(NOISE_SHARE).add(corner.mul(1 - NOISE_SHARE)).toVar();
+  const fx = smoothstep(-0.7, 0.7, cell.x);
+  const fz = smoothstep(-0.45, 0.45, cell.z).toVar();
+  const worn = mix(mix(wear.w, wear.z, fz), mix(wear.y, wear.x, fz), fx).mul(WEAR_REACH).toVar();
+  const paint = vertexColor();
+  const yellow = step(0.45, paint.r).mul(step(paint.b, paint.r.mul(0.25)));
+  const band = CLASSIC_CHIPS ? float(1) : step(cell.y, BODY_TOP - CELL / 2)
+    .mul(max(step(HOOD_HINGE_X, cell.x), step(cell.x, BOOT_HINGE_X)));
+  // `score < worn`, strictly: at no wear at all a corner's score can be 0 too.
+  const chipped = yellow.mul(band).mul(float(1).sub(step(worn, score))).toVar();
+  diffuseColor.rgb.assign(mix(diffuseColor.rgb, vec3(metal.r, metal.g, metal.b).mul(diffuse), chipped));
+  return chipped;
+}
+
 /**
  * Chip `material` — a `propMaterial()` on the taxi — off the shared `wear` uniform. `offset` takes
  * this mesh's own space to the car's: zero on the shell, the hinge's position on a lid, so a lid
  * wears the chips its panel had when it was shut.
  */
 function chip(material, wear, offset) {
+  if (material.isNodeMaterial) {
+    material.chips = { key: `chips${CLASSIC_CHIPS ? '-classic' : ''}`, paint: chipNodes, wear, offset };
+    return;
+  }
   const base = material.onBeforeCompile;
   const baseKey = material.customProgramCacheKey;
   const uniforms = {

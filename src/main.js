@@ -78,7 +78,7 @@ import {
   createTraffic, placeCar, TRUCK_CHANCE, CLASSIC_CHANCE, TRUCK_LEN, TRUCK_W, laysPassRubber, copLaysRubber, SPEED,
   ROAD_Y, CAR_LEN, CAR_W, wheelAnchors,
   boostCruise, locoTuning, setLocoTuning, resetLocoTuning, locoRamp, LOCO_DEFAULTS, driftTaxi, kickDrift, driftHolds, DRIFT_CHAIN,
-  onDriftLaunch, hopProgress, setSpinStyle, setBarrelRoll, setMegaFlip, setBridgeStunt, setPassTurnGate, setPassPace, setHopStyle, setBigAirStyle, setAirPhysics, setLeafAir, megaFlipsAt, setFreeTraffic, setDodge, setOvertakeStyle, setPeek, setTaxiScatter, setSuspension,
+  onDriftLaunch, hopProgress, setSpinStyle, setBarrelRoll, setMegaFlip, setBridgeStunt, setPassTurnGate, setPassPace, setHopStyle, setBigAirStyle, setAirPhysics, setLeafAir, setBridgeAir, airProgress, megaFlipsAt, setFreeTraffic, setDodge, setOvertakeStyle, setPeek, setTaxiScatter, setSuspension,
   configureSignals, setGrip, setRunningLights, setRunningLightsAt, runningLightsAt, isLaneClosed, FISHTAIL_TIME,
   airborneHeight, setSlip,
 } from './sim/traffic.js';
@@ -130,6 +130,7 @@ import { createWindshield } from './game/windshield.js';
 import { createTape, createCrashReplay, REPLAY_SHOTS } from './game/replay.js';
 import { CARRY_DRAG, carrySpeed, carryTravel } from './util/carry.js';
 import { createFlyover } from './game/flyover.js';
+import { createAirTrails } from './game/airtrails.js';
 import { createSoundRings } from './game/soundrings.js';
 import { createSoundPins } from './game/soundpins.js';
 import { createChopper } from './game/chopper.js';
@@ -179,7 +180,9 @@ import { loadLocoTuning, saveLocoTuning, clearLocoTuning } from './game/locostas
 import {
   TAXI_TAILPIPE_BACK, TAXI_TAILPIPE_HEIGHT, TAXI_SIDE_PIPES, TAXI_REAR_AXLE_BACK, TAXI_REAR_TRACK,
   TAXI_FRONT_AXLE_FWD, TAXI_FRONT_TRACK, TAXI_SCALE,
+  PARTS_HOLD,
 } from './geometry/taxi.js';
+import { createPartLoss } from './game/partloss.js';
 import { createDaylight, DAY_SECONDS } from './game/daylight.js';
 import { createPicker } from './game/pick.js';
 import { createRiderFinder } from './game/riderfinder.js';
@@ -226,7 +229,7 @@ import { showDayCard } from './game/daycard.js';
 import { createShiftBar } from './game/shiftbar.js';
 import { createHeatMeter } from './game/heatmeter.js';
 import { createShiftDone } from './game/shiftdone.js';
-import { createNearMissCard, nearMissScale, nearMissZoom, rollShort, NEAR_BEATS } from './game/nearmiss.js';
+import { createNearMissCard, nearMissScale, nearMissShot, rollShort, NEAR_BEATS, NEAR_EASE } from './game/nearmiss.js';
 import { createShiftStart } from './game/shiftstart.js';
 import { createHomeScreenTip } from './game/homescreen.js';
 import { createTitleScreen, TITLE_CAM } from './game/titlescreen.js';
@@ -1840,6 +1843,25 @@ const ejector = createEjector({
 });
 scene.add(ejector.stream);
 for (const tongue of [...ejector.flame, ...ejector.blast]) markEmissive(tongue, 'flame');
+// Hit hard enough, low enough, the taxi loses whichever of the two it has (game/partloss.js).
+const partLoss = PARTS_HOLD ? null : createPartLoss({
+  taxi: traffic.taxi, group: traffic.taxiGroup, load: traffic.trunkLoad, setLoose: traffic.setTrunkLoose,
+  carried: () => (wornParts.magnet ? 'magnet' : wornParts.eject ? 'eject' : null),
+  busy: () => magnet.busy() || ejector.busy(),
+  // Off the car's books at once, and still on the drawn one until it has landed.
+  lose: (id) => { garageParts.lose(id); wearParts(); traffic.setTaxiParts({ ...wornParts, [id]: 1 }); },
+  done: () => traffic.setTaxiParts(wornParts),
+  roadY: ROAD_Y, maxHp: TAXI_HP,
+  onTear: ({ at }) => {
+    sparks.burst(at.x, at.y - 0.5, at.z, traffic.taxi.yaw + Math.PI, 14, 7);
+    dust.burst(at.x, at.z, traffic.taxi.yaw + Math.PI, 8, 0.5);
+    haptic('bump');
+  },
+  onLand: ({ at, speed }) => {
+    sparks.burst(at.x, ROAD_Y + 0.1, at.z, speed, 6, 4);
+    dust.burst(at.x, at.z, 0, 6, 0.35);
+  },
+});
 const fares = tagFx(scene, () => createFareSystem(makeRng(runSeed + 55), scene, {
   race: riderRace,
   waves: () => (wavesOn() ? waves : null),
@@ -2067,7 +2089,8 @@ const garageShop = garagePage || !garageShopOn || shot
     group: traffic.taxiGroup, taxi: traffic.taxi, setParts: traffic.setTaxiParts, partMesh: traffic.taxiPartMesh,
     updatePaint: traffic.updateTaxiPaint,
     // Built further down; nothing here is touched before the taxi first turns in.
-    damage: { preview: (on) => taxiDamage.preview(on) },
+    damage: { preview: (on) => taxiDamage.preview(on), smoke: (...args) => taxiDamage.smoke(...args) },
+    dust: { add: (...args) => dust.add(...args), burst: (...args) => dust.burst(...args), update: (dt) => dust.update(dt) },
     sparks: { burst: (...args) => sparks.burst(...args), update: (dt) => sparks.update(dt) },
     flame: { update: (...args) => locoFlame.update(...args) },
     setHeadlights: (level) => taxiHeadlights?.setLevel(level),
@@ -2097,6 +2120,7 @@ function shopBench() {
 /** The taxi as good as new. */
 function mendTaxi() {
   traffic.taxi.hp = TAXI_HP;
+  partLoss?.reset();
   taxiDamage.reset();
   hitCue?.clear();
 }
@@ -2568,6 +2592,9 @@ setAirPhysics(new URLSearchParams(window.location.search).get('airphysics'));
 // Mega Air's kick, floor and flip paid in proportion to the leaf's angle (sim/traffic.js `megaRamp`);
 // `?leafair=classic` pays them in full off a leaf that has barely moved.
 setLeafAir(new URLSearchParams(window.location.search).get('leafair'));
+// Both bridge jumps flown off the taxi's own speed and the ramp's own angle, with no flip on Mega Air
+// (sim/traffic.js `planJump`); `?bridgeair=classic` is the assisted flights with it.
+setBridgeAir(new URLSearchParams(window.location.search).get('bridgeair'));
 // A hop off a leaf too low for the flip gets no slow-mo hang: there is nothing in the air to watch.
 // Read off the plan once the taxi is off the tip and off the leaf's live angle on the way up it.
 const leafHop = (car) => car.hopKind === 'bridge'
@@ -3148,6 +3175,11 @@ if (freeDrive && new URLSearchParams(window.location.search).get('laneassist') =
 if (freeDrive && new URLSearchParams(window.location.search).get('lanethrough') === 'classic') {
   freeDrive.tune.laneThrough = 0;
 }
+// Lane assist waits for a corner's slide to end before it pulls on a held stick (`LANE_SETTLE` in
+// game/freedrive.js); `?lanesettle=classic` pulls mid-slide, which swung the nose past the street.
+if (freeDrive && new URLSearchParams(window.location.search).get('lanesettle') === 'classic') {
+  freeDrive.tune.laneSettle = 0;
+}
 // The turn detent (`turnDetent` in game/freedrive.js) is off by default since Tyler, 2026-12-24
 // ("turn off 'turn' by default; lane and pilot feel good"): lane assist and the corner pilot square
 // a turn up between them. `?turnassist=classic` puts it back, holding a nose that comes round a corner
@@ -3434,10 +3466,11 @@ function neighborClear(x, z, r) {
   }
   return true;
 }
+const NEIGHBOR_DOORS = NEIGHBORS_CLASSIC ? [] : entrances(cityFaces);   // the shop doors, for the lines
 const neighborRng = makeRng(runSeed + 941);
 const neighbors = NEIGHBORS_CLASSIC ? null : createNeighbors(scene, neighborRng, planNeighbors(neighborRng, {
   blocks: layout, benches: props.benches, clear: neighborClear,
-  doors: entrances(cityFaces),   // the shop doors, for the lines
+  doors: NEIGHBOR_DOORS,
 }), {
   watch: scatterWatch, clear: neighborClear, dancingAt,
   // Following its lanes the taxi is only ever on the pavement during an overtake that chose it, and
@@ -3557,6 +3590,10 @@ if (bankJob && bankFare) {
 // for as long as the button is held. No seed — the flicker is a flipbook on a clock, and a flame
 // that came out differently on two runs of the same seed would take the screenshots with it.
 const locoFlame = tagFx(scene, () => createLocoFlame(scene));
+// The wind off its back corners through Big Air's barrel roll (game/airtrails.js). `?airtrails=classic`
+// flies it without.
+const airTrails = new URLSearchParams(window.location.search).get('airtrails') === 'classic' ? null
+  : tagFx(scene, () => createAirTrails(scene));
 // The street racer's Loco Mode (Tyler: "racer should use loco, show flames out tailpipe"). Its pace is
 // its own (`RIVAL_CHASE`, a lifted cruise ceiling), so what it shows is when it is spending it: lit
 // above RACER_FLAME_SPEED, out as it brakes for a corner, the way the player's thumb goes on and off
@@ -3639,7 +3676,7 @@ const replay = tape && createCrashReplay({
   // The bang again on each cut, a little under the live one: it is the same crash being shown,
   // and at full gain each cut reads as another collision.
   onImpact: () => sfx?.play('crash', { gain: 0.75 }),
-  hide: [clouds.group],
+  hide: [clouds.group, airTrails?.mesh].filter(Boolean),
   scrub: [ejection, windshield, struckGlass],
   lastHold: irisClassic ? null : (IRIS_HOLD_MS + IRIS_SHUT_MS + IRIS_BLACK_MS) / 1000,
 });
@@ -4683,6 +4720,11 @@ const LAUNCH_SLOW_MO_MIN = 0.4;
 // Mega Air, off the drawbridge, hangs longer: its flight is ~25 units against twenty and it has a
 // double front flip to show, so the bottom of the curve goes lower rather than the curve going longer.
 const MEGA_SLOW_MO_MIN = 0.28;
+// The physics flights (sim/traffic.js `planJump`) last 0.8-1.6s of sim on their own, against the assisted
+// ones' 0.65, so they get a lighter hang (Big Air's roll still takes ~0.65s of wall clock), over the air
+// alone: the climb up the leaf is at full speed.
+const JUMP_SLOW_MO_MIN = 0.7;
+const jumpFlown = (car) => Boolean(car.stuntFree && car.hopKind === 'bridge') || Boolean(car.airPlan?.phys);
 const launchTimeScale = (u, min = LAUNCH_SLOW_MO_MIN) => 1 - (1 - min) * Math.sin(Math.PI * u) ** 2;
 
 // The wreck's replay (game/replay.js): after the live beat, three quick cuts on the moment of
@@ -4779,6 +4821,7 @@ const reel = reelOn ? createReel({
     // Aboard, a rider's pie rides under their own slot rather than the scene.
     ...fareSlots.flatMap((o) => [o.getObjectByName('fareDestination'), o.getObjectByName('fareMarker')])],
   onCut: (moment) => reelFrame.show(moment),
+  onFrame: (t, view) => airTrails?.draw(t, view),
   // In the card the still of the ending shows between laps; full screen there is none to show.
   endHold: () => (reelFrame.open() ? 0 : END_HOLD),
 }) : null;
@@ -4898,12 +4941,15 @@ const taxiDamage = createTaxiDamage({
   classic: new URLSearchParams(window.location.search).get('damage') === 'classic',
   // The paint dulling toward `taxiGrime` instead of chipping to the metal (geometry/taxiscratches.js).
   tint: new URLSearchParams(window.location.search).get('taxidamage') === 'classic',
+  // The body beating red at critical health. Off under the old ladder too.
+  pulse: new URLSearchParams(window.location.search).get('critpulse') !== 'classic'
+    && new URLSearchParams(window.location.search).get('damage') !== 'classic',
 });
 // Every hit the taxi takes goes through `hit`, so the pad's rumble hangs off it here rather than
 // beside each of its callers.
 {
   const hit = taxiDamage.hit;
-  taxiDamage.hit = (...args) => { gamepad?.rumble(0.8, 220); return hit(...args); };
+  taxiDamage.hit = (...args) => { gamepad?.rumble(0.8, 220); hit(...args); partLoss?.hit(); };
 }
 // ...and what the cars it hits wear: the same lids, lamps and bumper, on a pool of rigs. See
 // game/cardamage.js.
@@ -5998,8 +6044,8 @@ function beginNearMiss({ feet, target, reach }) {
   const taxi = traffic.taxi;
   const ring = cornerFor(target.i, target.j);
   nearMiss = { since: performance.now(), v: taxi.v, ring, c: intersectionCentre(target.i, target.j), reach };
-  endSpot = { x: (taxi.x + ring.x) / 2, z: (taxi.z + ring.z) / 2 };
-  endZoom = nearMissZoom(Math.hypot(taxi.x - ring.x, taxi.z - ring.z));
+  endSpot = nearMissShot(taxi, ring);
+  endZoom = endSpot.zoom;
   crashBannerAt = nearMiss.since + NEAR_BEATS.hold;
   nearMissCard.show(feet);
 }
@@ -9296,9 +9342,10 @@ function ltrainFadePoints() {
   const t = traffic.taxi;
   if (classicTrainFade) ltrainFade.push({ x: t.x, z: t.z });
   for (const slot of fares.slots) {
-    for (const pin of [slot.passenger.group, slot.destination.group]) {
-      if (!pin.visible || !slot.root.visible) continue;
-      pin.getWorldPosition(ltrainProbe);
+    for (const pin of [slot.passenger, slot.destination]) {
+      if (!pin.group.visible || !slot.root.visible) continue;
+      // The post, out on the kerb: the pin's own group stands on the middle of the junction.
+      pin.postGroup.getWorldPosition(ltrainProbe);
       ltrainFade.push({ x: ltrainProbe.x, z: ltrainProbe.z });
     }
   }
@@ -10342,6 +10389,7 @@ function resetRun({ toTitle = false } = {}) {
   taxi.braking = false;
   taxi.stalled = false;
   taxi.hp = TAXI_HP;
+  partLoss?.reset();
   taxi.jolt = 0;
   taxi.joltRoll = 0;
   taxi.joltPitch = 0;
@@ -10385,6 +10433,7 @@ function resetRun({ toTitle = false } = {}) {
   shownMoney = 0;
   if (hud.money) hud.money.textContent = '0';
   cashStack?.reset();
+  airTrails?.reset();
 
   // The run's beats in this file, back to where the boot left them.
   endSpot = null;
@@ -10833,6 +10882,8 @@ function tick() {
   if (nowMs < slowMoUntil) {
     const t = 1 - (slowMoUntil - nowMs) / SLOW_MO_DURATION;
     dt *= Math.min(crushScale, slowMoMin + (1 - slowMoMin) * t);
+  } else if (onDriftLaunch(traffic.taxi) && jumpFlown(traffic.taxi) && !leafHop(traffic.taxi)) {
+    dt *= Math.min(crushScale, launchTimeScale(airProgress(traffic.taxi), JUMP_SLOW_MO_MIN));
   } else if (onDriftLaunch(traffic.taxi) && !leafHop(traffic.taxi)) {
     dt *= Math.min(crushScale, launchTimeScale(hopProgress(traffic.taxi),
       traffic.taxi.hopKind === 'bridge' ? MEGA_SLOW_MO_MIN : LAUNCH_SLOW_MO_MIN));
@@ -11218,6 +11269,7 @@ function tick() {
   impact.update(dt);
   // After traffic has written the taxi's transform: the lean and the rattle ride on top of it.
   taxiDamage.update(dt);
+  partLoss?.update(dt);
   // After traffic too: it hangs the parts off the body matrices traffic wrote this frame.
   carDamage.update(dt);
   taxiDoor.update(dt, fares.state.fares.find((f) => f.boarding !== undefined) ?? null);
@@ -11394,7 +11446,7 @@ function tick() {
     // Pushed in under the iris (game/iris.js), and on a quicker ease so the push lands inside it.
     // Just short is all slow motion, so its camera runs on the wall clock or it would never get there.
     controller.focusOn(endSpot.x, endSpot.z, endZoom * (iris?.zoom() ?? 1), nearMiss ? wallDt : dt, aspect(),
-      iris?.active() ? 4.5 : 2.4);
+      iris?.active() ? 4.5 : nearMiss ? NEAR_EASE : 2.4);
   } else if (raceShot) {
     // The street race's faceoff: the two cars side by side, close up, from the cut until the
     // camera leaves to look at the finish (`onRaceEvent`). The taxi is parked, so nothing below
@@ -11915,6 +11967,7 @@ function tick() {
   // bigger the further up a chain it is.
   locoFlame.update(dt, traffic.taxi, boost.isActive(), traffic.taxi.drift?.phase === 'carry' || traffic.taxi.freeKick > 0,
     DRIFT_CHAIN.flame[Math.max(0, traffic.taxi.driftTier - 1)], Math.max(0, traffic.taxi.driftTier - 1));
+  airTrails?.update(simClock, traffic.taxi);
   const racer = race?.state.car;
   racerFlame.update(dt, racer ?? NO_CAR, Boolean(racer?.racer && racer.v > RACER_FLAME_SPEED));
   copRubber();
@@ -13037,6 +13090,7 @@ window.__taxi = {
   // The CRT screen's `{ state, set, preset }` — see game/crt.js.
   crt,
   locoFlame,
+  airTrails,
   // The city camera — `state.punch` is how a browser test stages a cut opening on a held Loco push-in.
   controller,
   // The combo meter — see game/combometer.js — and the drop-off that cashes it in.
@@ -13054,7 +13108,7 @@ window.__taxi = {
   // The bump's starburst, so a check can fire one where it can see it — see game/impact.js.
   impact,
   // And the tiers of damage the car wears, so a check can stage one — see game/taxidamage.js.
-  taxiDamage,
+  taxiDamage, partLoss,
   // ...and on the cars it hits — see game/cardamage.js.
   carDamage,
   /**
@@ -13221,6 +13275,8 @@ window.__taxi = {
   hoopers,
   /** Everybody else (game/neighbors.js): `people`, and the `batches` they are drawn in. Null under `?neighbors=classic`. */
   neighbors, neighborClear,
+  /** What they were placed by, for the native app's bake (tools/neighborsstate.mjs). */
+  neighborPlan: { areas: NEIGHBOR_AREAS, points: NEIGHBOR_POINTS, doors: NEIGHBOR_DOORS, benches: props.benches, blocks: layout },
   /** The taxi as the park's people see it (game/scatter.js): `guarded`, `dives`, `runs`. Null under `?scatter=classic`. */
   scatter: scatterWatch,
   /** The boom box beside the court — `boombox.emitter` is where its music will play from. */
