@@ -214,7 +214,7 @@ function densifyOverWater(pts) {
  * LINE_STEP, so it is not only on the planes the way the band is, and the true curve runs under the facets near
  * each foot of the hump: the line sank into the deck there and came out broken at both ends of the bridge.
  */
-function deckFacetAt(x, z) {
+export function deckFacetAt(x, z) {
   const banks = riverBanks();
   if (!banks || z <= banks.z0 || z >= banks.z1) return deckHeightAt(x, z).y;
   const facet = (banks.z1 - banks.z0) / DECK_SEGMENTS;

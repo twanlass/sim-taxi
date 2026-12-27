@@ -2419,6 +2419,20 @@ marks each state the phone reports.
 - The New Move clip's layer (`ClipLayerUIView.scale`) follows the ratio, so the card is drawn at the
   city's own density.
 
+## The painted drop-off line (port of #1054)
+
+`RouteLine.setPaint` draws a ride's path as the web's one painted line: `bendTo`, `wigglePath` and `deckFacetAt` in
+`Game/RouteLine.swift`, and a branch of the route band's fragment in Shaders.metal, on while `pond.w` (`uPaint`, half
+the line's width) is over 0. `Renderer.additive` lays it down `normal`, on the twin the candy cane already had, so no new
+pipeline is built. The robo-taxis' and the race rival's lines stay bands.
+
+The line, the disc and the drop-off's arrow wear the rider's own colour in a timed shift (`FareSystem.tripHue`). Settings has
+a **Drop-off path** row on the iPhone under Ink (Rider color, Yellow, Old band), kept in `simTaxi.dropPath` and live, so a
+ride on screen changes with the game paused behind the page. `-pathline rider|yellow|band` holds one for a launch. The Apple TV
+draws Rider color and has no row.
+
+**Proof**: the `line` of `tools/faretrace`'s `path` section is the drawn points and the deck's height under each.
+
 ## The ink looks (`Render/Ink.h`, `Render/Ink.swift`, port of #1015)
 
 On by default as **Yours** (Tyler, 2026-12-26). Settings has an **Ink** row on the iPhone (Off, Dots, Traffic, Yours, Quiet city,

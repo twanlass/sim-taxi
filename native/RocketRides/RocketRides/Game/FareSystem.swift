@@ -551,11 +551,26 @@ final class FareSystem {
         if let mark = markOf(fare) { return mark }
         return PLAIN_HEADS && o.race() && o.waves()?.timed == true && !fare.vip && !fare.quest ? PLAIN_MARK : nil
     }
-    func colorOf(_ fare: Fare) -> String { markOf(fare)?.colour ?? fareColor(urgencyLevel(urgencyOf(fare)), fare.vip) }
+    /// Aboard in a timed shift there is no clock to wear, so the line, the disc it runs to and the arrow keep the
+    /// colour of the head or glyph the rider had on the kerb, or one yellow, as the Drop-off path row has it. nil
+    /// leaves the fare to its clock.
+    private func tripHue(_ fare: Fare) -> String? {
+        if DropPath.look == "band" || fare.stage != "riding" || o.waves()?.timed != true || fare.quest || fare.santa { return nil }
+        return DropPath.look == "yellow" ? UrgencyPalette.dropLine : pinOf(fare)?.colour
+    }
+    func colorOf(_ fare: Fare) -> String { tripHue(fare) ?? markOf(fare)?.colour ?? fareColor(urgencyLevel(urgencyOf(fare)), fare.vip) }
     private func paintDropoff(_ fare: Fare, _ level: Int) {
         if fare.ringLevel == level { return }
         fare.ringLevel = level
-        fare.slot.destination.ring!.setColor(markOf(fare)?.colour ?? fareColor(level, fare.vip))
+        fare.slot.destination.ring!.setColor(tripHue(fare) ?? markOf(fare)?.colour ?? fareColor(level, fare.vip))
+    }
+    /// Settings changed how the path is drawn: the disc at the end of a ride takes its new colour at once.
+    func repaintDropoffs() {
+        for fare in state.fares where fare.stage == "riding" {
+            guard let level = fare.ringLevel else { continue }
+            fare.ringLevel = nil
+            paintDropoff(fare, level)
+        }
     }
     private func beginRide(_ fare: Fare) {
         fare.boardingFrom = kerbFor(fare)
