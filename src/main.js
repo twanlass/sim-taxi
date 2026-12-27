@@ -220,6 +220,7 @@ import { wallArmored, createTaxiParts, REPAIR_ID } from './game/upgrades.js';
 import { partsFromUrl, createGlove } from './game/streetparts.js';
 import { createMagnet } from './game/magnet.js';
 import { createGoose } from './game/goose.js';
+import { createOilSlick, createOilPuddles } from './game/oilslick.js';
 import { createSquawk } from './game/squawk.js';
 import { createDisco, dancingAt } from './game/disco.js';
 import { ROOF_BACK, DISCO } from './geometry/rooftoys.js';
@@ -5057,6 +5058,47 @@ goose.listen('stun', (hit) => {
   controller.kickShake(BUMP_SHAKE);
   haptic('bump');
 });
+// The oil slick (shop part `oil`, game/oilslick.js): the plate flips up at a cop on the taxi's tail, and
+// whoever drives onto what it pours goes round. A cop that does is out of the chase, whichever one it was in.
+const oilPuddles = tagFx(scene, () => createOilPuddles(scene));
+rain.hideInMirror(oilPuddles.mesh);
+const oil = createOilSlick({
+  cars: traffic.cars, taxi: traffic.taxi, fitted: () => wornParts.oil > 0, pose: traffic.poseOil,
+  chasers: () => traffic.cars.filter((car) => car.chase > 0 && (car.police || car.paparazzi)),
+  // Flat road only: not a lawn, a kerb, or an arched bridge, which it would lie through.
+  road: (x, z) => heightAt(x, z) < 0.05 && !onGrass(x, z) && Math.abs(deckHeightAt(x, z).y) < 0.02 && !overRiver(x, z),
+  room: (x, z) => heightAt(x, z) < 0.8 && !overRiver(x, z),
+  onOut: (cop) => {
+    if (!patrols.some((p) => p.spunOut(cop))) robbery?.spunOut(cop);
+    spotter?.lost(simClock, 1);
+  },
+});
+// Rubber along each tire of whatever is going round, a squeal, and dust where it stops.
+const OIL_TYRES = wheelAnchors(CAR_LEN, CAR_W).map((w) => [w.x, w.z, w.front ? 0.6 : 1]);
+const oilTrails = new Map();
+oil.listen('fire', () => haptic('pick'));
+oil.listen('spin', (car) => {
+  oilTrails.set(car, createTyreTrail(car.isTaxi ? undefined : OIL_TYRES));
+  if (car.isTaxi) { sfx?.play('skid'); controller.kickShake(BUMP_SHAKE); haptic('bump'); } else copSquealAt(car.x, car.z);
+});
+oil.listen('stop', (car) => {
+  oilTrails.delete(car);
+  if (!car.isTaxi) dust.burst(car.x, car.z, car.yaw, 10, 0.5);
+});
+oil.listen('hit', (car, { x, z }, other) => {
+  if (Math.hypot(x - traffic.taxi.x, z - traffic.taxi.z) < COP_SQUEAL_FAR) sfx?.play('bump', { gain: 0.4 });
+  impact.fire(x, z, 8, { size: 0.5, y: ROAD_Y + 1 });
+  dust.burst(x, z, 0, 8, 0.5);
+  if (other && other !== traffic.taxi) carDamage.hit(other, x, z, { closing: 8 });
+  carDamage.hit(car, x, z, { closing: 8 });
+});
+function updateOil(dt) {
+  oil.update(dt);
+  for (const [car, trail] of oilTrails) {
+    if (car.crashed || !traffic.cars.includes(car)) oilTrails.delete(car); else trail.update(car, stampSkid);
+  }
+  oilPuddles.update(oil.slicks(), 0.35 + 0.65 * THREE.MathUtils.smoothstep(sun.intensity, 0.3, 2.6));
+}
 // The disco ball (shop part `disco`, game/disco.js).
 const discoBall = traffic.taxiPartMesh('disco')?.getObjectByName('taxi-part-disco-ball');
 const disco = createDisco({ scene, taxi: traffic.taxi, fitted: () => wornParts.disco > 0, setSpin: traffic.spinDisco,
@@ -10497,6 +10539,8 @@ function resetRun({ toTitle = false } = {}) {
   ejector.reset();
   goose.reset();
   squawk.reset();
+  oil.reset();
+  oilTrails.clear();
   glove.reset();
   disco.reset();
   waves.reset();
@@ -11381,7 +11425,7 @@ function tick() {
   // Only once the alarm is up — the robber climbing in at the bank is a taxi stopped among nobody's
   // police yet — and never the arrest crew at the drop-off, whose cars belong to their scene.
   if (!captureClassic && getaway() && robbery.state.alarmed && !fares.state.gameOver) {
-    const cop = getawayPin.update(dt, traffic.policeCars.filter((c) => !c.patrol && !c.arrest && !c.staged));
+    const cop = getawayPin.update(dt, traffic.policeCars.filter((c) => !c.patrol && !c.arrest && !c.staged && !c.spunOut));
     if (cop) {
       const ram = ramOf(cop, traffic.taxi);
       holdArrest(cop);
@@ -11918,6 +11962,7 @@ function tick() {
   ejector.update(dt);
   goose.update(dt);
   updateSquawk(dt);
+  updateOil(dt);
   disco.update(dt);
   traffic.setTaxiCoat(waves.state.wave);   // the chameleon paint: new colours every shift
 
@@ -13117,6 +13162,8 @@ window.__taxi = {
   ejector,
   /** The roof goose (game/goose.js). */
   goose,
+  /** The oil slick (game/oilslick.js). */
+  oil,
   /** The boxing glove (game/streetparts.js): `pose(1)` holds it out for a still, `onPunch` for a test. */
   glove,
   /** The pile of notes by the counter (game/cashstack.js); `pay` moves the total the way a fare does. */

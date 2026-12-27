@@ -554,6 +554,11 @@ export function createRobbery({
    * block, and everything below that walks the fleet means the robbery's own cars.
    */
   const fleet = () => traffic.policeCars.filter((cop) => !cop.patrol);
+  /**
+   * ...and the ones still after the taxi: not a cop that has spun on its oil (`spunOut` below). It stays in
+   * the fleet until it is out of the picture, so nobody is sent in to replace it on the spot.
+   */
+  const hunters = () => fleet().filter((cop) => !cop.spunOut);
   const clearFleet = () => {
     arrest.abandon();
     for (const cop of fleet()) traffic.retirePolice(cop);
@@ -747,7 +752,7 @@ export function createRobbery({
     };
     const moved = !aimedAt || aimedAt.i !== at.i || aimedAt.j !== at.j || aimedAt.plan !== at.plan;
     let nth = 0;
-    for (const car of fleet()) {
+    for (const car of hunters()) {
       if (car.crashed) continue;
       car.chase = 1;
       const steps = CUT_OFF_AHEAD[nth % CUT_OFF_AHEAD.length];
@@ -790,7 +795,7 @@ export function createRobbery({
     const at = { i, j, plan: 'blind' };
     const moved = !aimedAt || aimedAt.i !== at.i || aimedAt.j !== at.j || aimedAt.plan !== at.plan;
     if (!moved) return;
-    for (const car of fleet()) {
+    for (const car of hunters()) {
       if (car.crashed) continue;
       car.chase = 1;
       car.uturnWanted = false;
@@ -819,7 +824,7 @@ export function createRobbery({
         traffic.enterPolice(1, near);
       }
     }
-    for (const car of fleet()) {
+    for (const car of hunters()) {
       if (car.crashed) continue;
       car.chase = 1;
       car.uturnWanted = false;
@@ -839,7 +844,7 @@ export function createRobbery({
 
   /** Does any cop in the fleet see the taxi? See SIGHT_RANGE. */
   function anyCopSees() {
-    for (const cop of fleet()) {
+    for (const cop of hunters()) {
       if (cop.crashed) continue;
       const dx = cop.x - taxi.x;
       const dz = cop.z - taxi.z;
@@ -965,7 +970,7 @@ export function createRobbery({
     // Blind, there is no way to be across: any roadblock standing is let go and none goes up.
     const path = state.heatChase && !state.seen ? [] : upcoming();
     const onPath = new Map(path.map((at) => [`${at.i},${at.j}`, at]));
-    for (const cop of fleet()) {
+    for (const cop of hunters()) {
       if (cop.crashed) continue;
       if (cop.blocking) {
         // Out of the box is out of the roadblock, however it got there. A partner goes when the
@@ -1085,7 +1090,7 @@ export function createRobbery({
     const J = { i: at.i, j: at.j };
     const jx = nodeX(J.i, J.j);
     const jz = nodeZ(J.i, J.j);
-    const free = fleet()
+    const free = hunters()
       .filter((c) => c !== lead && !c.crashed && !c.blocking && !c.passing && c.pass === 0
         && c.roadblock === 0 && c.state === 'drive')
       .map((c) => ({ c, d: Math.abs(c.x - jx) + Math.abs(c.z - jz) }))
@@ -1361,9 +1366,9 @@ export function createRobbery({
     // robber on the corner (game/arrest.js). Everyone else stands down as below. A robber whose
     // clock ran out is not delivered, and gets none of this: they bailed mid-street and are gone.
     if (drop && !taxi.crashed) {
-      handOff(fleet());
+      handOff(hunters());
       const at = { x: nodeX(drop.at.i, drop.at.j), z: nodeZ(drop.at.i, drop.at.j) };
-      const crew = fleet()
+      const crew = hunters()
         .filter((cop) => !cop.crashed && Math.hypot(cop.x - at.x, cop.z - at.z) <= ARREST_REACH)
         .sort((a, b) => Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z))
         .slice(0, ARREST_CREW);
@@ -1535,6 +1540,26 @@ export function createRobbery({
   return {
     state,
     update,
+    /**
+     * `cop` has spun on the taxi's oil (game/oilslick.js) and is out of this getaway: bar dark, no longer
+     * looking, and off to the far side of town as if it had been stood down (`stop`). Once it is out of the
+     * picture the fleet's own recycling sends a fresh one, so oil buys a gap and not the whole getaway.
+     */
+    spunOut(cop) {
+      if (!state.active || !fleet().includes(cop) || cop.arrest) return false;
+      cop.spunOut = true;
+      cop.siren = false;
+      cop.chase = 0;
+      cop.pursuit = 0;
+      cop.roadblock = 0;
+      cop.blocking = cop.partnerOf = cop.summoned = cop.joinBlock = cop.partnerStop = null;
+      cop.uturnWanted = false;
+      if (partner === cop) { partner = null; partnerLead = null; }
+      const out = { i: taxi.i > GRID_I / 2 ? 0 : GRID_I, j: taxi.j > GRID_J / 2 ? 0 : GRID_J };
+      cop.route = findRoute(planOrigin(cop), out, serviceLaneCost) ?? [];
+      cop.routeConsumed = false;
+      return true;
+    },
     /** Where the bank is, for the HUD and the tools. */
     site,
     junction,

@@ -24,6 +24,9 @@ import {
 import { mirrorBallMaterial } from './mirrorball.js';
 import { SEAT, SEAT_COIL, seatBaseGeometry, seatGeometry, seatSpringGeometry, seatSqueeze } from './ejectorseat.js';
 import { magnetGeometry, magnetMountGeometry, MAGNET_FOOT } from './magnet.js';
+import {
+  OIL, OIL_HINGE, OIL_TIP, oilBoxGeometry, oilPlateGeometry, oilNozzleGeometry, oilStreamGeometry,
+} from './oilplate.js';
 import { flexTo } from './flex.js';
 import {
   GLOVE, LEAVE, coilSqueeze, gloveSpringGeometry, gloveFistGeometry, glovePlateGeometry,
@@ -559,7 +562,7 @@ export function createTaxiMesh() {
     addGhostOutline(light, { rim: 0.08 });
   }
 
-  const fitted = { bar: 0, engine: 0, tyres: 0, cham: 0, glove: 0, magnet: 0, eject: 0, goose: 0, disco: 0, sombrero: 0, beanie: 0, cowboy: 0 };
+  const fitted = { bar: 0, engine: 0, tyres: 0, cham: 0, glove: 0, magnet: 0, oil: 0, eject: 0, goose: 0, disco: 0, sombrero: 0, beanie: 0, cowboy: 0 };
   const damage = buildDamage(group, lightPods, bumpers, shell.material, mirrors, fitted);
   const door = buildDoors(group, shell.material);
   const upgrades = buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted, stockRears, sign, hat, doors: door.panels });
@@ -626,7 +629,7 @@ export function createTaxiMesh() {
   return {
     group,
     damage,
-    /** Bolt on what the garage sold: `{ bar, engine, tyres, cham, glove, magnet, eject, goose, disco, sombrero, beanie, cowboy }`, a level each (game/upgrades.js). */
+    /** Bolt on what the garage sold: `{ bar, engine, tyres, cham, glove, magnet, oil, eject, goose, disco, sombrero, beanie, cowboy }`, a level each (game/upgrades.js). */
     setParts: upgrades.set,
     /** A part's own Object3D by its id, for the garage's bolt-on animation; null for one with no mesh. */
     partMesh: upgrades.partMesh,
@@ -643,6 +646,8 @@ export function createTaxiMesh() {
     rockMagnet: upgrades.rockMagnet,
     /** The roof goose's joints (game/goose.js), the mirror ball's turn (game/disco.js), the paint's set. */
     poseGoose: upgrades.poseGoose,
+    /** The oil slick's plate, nozzle and stream (game/oilslick.js). */
+    poseOil: upgrades.poseOil,
     spinDisco: upgrades.spinDisco,
     setCoat: upgrades.setCoat,
     /** The chameleon paint's repaint, with the car's heading. Free with any other paint on. */
@@ -825,6 +830,27 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     trunkLoad.position.set(bootX - bootX * c - BODY_TOP * s, BODY_TOP + bootX * s - BODY_TOP * c, 0);
     trunkLoad.scale.setScalar(1);
   };
+  // The oil slick's works (geometry/oilplate.js), over the back bumper and on the body, so a bumper knocked off
+  // leaves them there. The plate turns on its top edge, and the nozzle and what it pours slide out together.
+  const oilRig = new THREE.Group();
+  oilRig.name = 'taxi-oil';
+  group.add(oilRig);
+  const oilBox = mesh('taxi-part-oil-box', oilRig);
+  const oilPlate = mesh('taxi-part-oil-plate', oilRig);
+  oilPlate.position.set(OIL_HINGE.x, OIL_HINGE.y, 0);
+  const oilNozzle = mesh('taxi-part-oil-nozzle', oilRig);
+  const oilStream = mesh('taxi-part-oil-stream', oilRig);
+  const poseOil = ({ flip = 0, out = 0, pour = 0, t = 0 } = {}) => {
+    // -z swings a plate that hangs off its top edge out behind the car and up.
+    oilPlate.rotation.z = -OIL.open * flip - 0.09 * pour * Math.sin(t * 41);
+    oilNozzle.position.x = -OIL.out * out;
+    setShown(oilStream, fitted.oil > 0 && pour > 0);
+    if (!(pour > 0)) return;
+    // Glugs, and trails back as it falls.
+    const fat = 1 + 0.28 * Math.sin(t * 34);
+    oilStream.position.set(OIL_TIP.x + 0.02, OIL_TIP.y, 0);
+    oilStream.scale.set(fat, OIL_TIP.y * pour, fat);
+  };
   // The roof's fun parts (geometry/rooftoys.js). The goose is jointed: the whole bird turns on the roof,
   // the neck is bent from the chest to wherever the head is, and the jaw hangs off that.
   const goose = new THREE.Group();
@@ -990,6 +1016,14 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
         placeSeat();
       }
       for (const m of [seatBase, seatCoil, seatMesh]) setShown(m, fitted.eject > 0);
+      if (fitted.oil) {
+        wear(oilBox, get('oil-box', oilBoxGeometry));
+        wear(oilPlate, get('oil-plate', oilPlateGeometry));
+        wear(oilNozzle, get('oil-nozzle', oilNozzleGeometry));
+        wear(oilStream, get('oil-stream', oilStreamGeometry));
+      }
+      for (const m of [oilBox, oilPlate, oilNozzle]) setShown(m, fitted.oil > 0);
+      poseOil();
       if (fitted.goose) {
         wear(gooseBody, get('goose', gooseBodyGeometry));
         wear(neckTube, get('goose-neck', gooseNeckGeometry));
@@ -1033,9 +1067,10 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
       magnetRig.scale.set(1 + (1 - squash) * 0.5, squash, 1 + (1 - squash) * 0.5);
     },
     poseGoose,
+    poseOil,
     spinDisco(angle) { discoBall.rotation.y = angle; },
     setCoat: (n) => paint.setCoat(n),
-    partMesh: (id) => ({ bar, engine: motor, glove, magnet, eject: seatRig, goose, disco: discoRig, ...hats })[id] ?? null,
+    partMesh: (id) => ({ bar, engine: motor, glove, magnet, oil: oilRig, eject: seatRig, goose, disco: discoRig, ...hats })[id] ?? null,
   };
 }
 /** The old box body's nose, for the glove's plate: flat, and square at the top. */

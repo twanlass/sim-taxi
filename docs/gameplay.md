@@ -5485,6 +5485,7 @@ run. There are no levels.
 | Chrome wheels `tyres` | useful | a held drift charges a bigger boost | $60 |
 | Boxing glove `glove` | useful | punches cars out of the way | $100 |
 | Rider magnet `magnet` | useful | riders fly off the curb to the taxi | $100 |
+| Oil slick `oil` | useful | pours oil behind you when a cop is on your tail; one that spins on it is out of the chase | $75 |
 | Ejector seat `eject` | fun | riders sit on the trunk looking back, and are fired off it from further off | $75 |
 | Chameleon `cham` | fun | cops lose the taxi twice as fast; new colours every shift | $75 |
 | Roof goose `goose` | fun | honks, and its squawk stuns whoever chases you | $40 |
@@ -5496,7 +5497,7 @@ run. There are no levels.
 
 The stock and the draw are `game/upgrades.js`, with the reasons for each effect's shape. What matters:
 
-- **Only a `built` part is ever offered**, so nothing is sold that does nothing. All twelve are built. (The hats do nothing on purpose.)
+- **Only a `built` part is ever offered**, so nothing is sold that does nothing. All thirteen are built. (The hats do nothing on purpose.)
 - **One offer stands for a whole break** (a shift in Arcade, a day in Story). Driving out and back in
   shows the same parts, less what was bought, so the only way to new ones is the pack, once.
 - **The hats share one ticket in the draw**, and a deck never holds two. They do nothing, so with a ticket each 43% of
@@ -5738,6 +5739,27 @@ pays lasts 1.4, 1.9 or 2.5 times as long and is 15, 30 or 50% further over the L
 the colour it had reached. Only a car really going sideways charges, so a brake held down a straight earns
 nothing, and a full charge is about all one corner holds: it is a wide slide, and the far kerb is what it
 risks. Joystick mode only, like the handbrake drift. The wheels used to be grip and a tighter circle.
+
+**The oil slick** (`oil`, `game/oilslick.js`) works the license plate (Tyler, 2026-12-27: "shoots oil behind you when
+cops are chasing you causing them to spin out"). It fires by itself, so there is no button: a cop after the taxi, 3.6
+to 15 units dead behind and coming the same way, and the plate flips up on its top edge, a nozzle comes out and pours
+until it has laid 5 units of slick, and the plate snaps shut. Six seconds (`RELOAD`) and it can go again. It wants flat
+road under it, so nothing pours on a lawn, an arched bridge or in mid-air.
+
+**Whatever drives onto a slick spins**, for the 22 seconds it lies there:
+
+- **A cop goes round twice and is out of the chase for good** (`spunOut` in `game/patrol.js` and `game/robbery.js`).
+  That is what sets this apart from the goose, whose cops are after the taxi again in under three seconds. A
+  patrol drives off the map and does not go back on patrol. In a getaway the ones left keep hunting, and the
+  one that spun is replaced only once it is out of the picture.
+- **Ordinary cars go round once**, sit there for a second and drive on. Trucks only fishtail.
+- **So does the taxi**, once it has been clear of the slick and comes back over it: once round in 0.95 s with the stick
+  dead (`oilYaw`), still rolling, for 28% of its speed. It costs no HP.
+
+A slide runs down the car's own lane up to its stop line, and at most 1.6 units past it. A car put down further on
+would be past its line before it saw the light, and drive through the cross traffic. It is silent but for the tires
+until there are recordings of the plate and the pour. The slick is one mesh, painted in its vertices: at
+play zoom a flat black patch reads as a hole in the road, and the rainbow round its rim is what says oil.
 
 **The roof goose** (`goose`, `game/goose.js`) looks about, honks at riders on the kerb within 12 units, and
 squawks at whatever is chasing the taxi: a cop with its lights on, or a car flagged `paparazzi`, within 10
