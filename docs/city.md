@@ -1994,6 +1994,25 @@ is one in the city and it is at sea. Nothing drives there: no solids, no ramps, 
 network. `?bluff=classic` puts it back on a block (Tyler, 2026-12-27: it "doesn't really make sense
 on its own out of context").
 
+### Roof masts, and why downtown is not taller
+
+A tower's ceiling is `5 + centrality * 11` (buildings.js): 16 at the very middle of downtown. The
+cap is deliberate and older than the metro, because a taller tower hides the taxi behind it, so the
+skyline cannot come from taller buildings. city/spires.js gives it height that hides nothing: a
+radio mast 4 to 8 tall, banded red, with a red lamp, on seven in ten of the towers that top 9.
+Only downtown's reach that, so the masts mark it out from across the map. `?spires=classic` leaves
+the roofs bare.
+
+### A tree per neighbourhood
+
+`HOOD_TREES` in city/props.js gives seven of the nine hoods their own tree: ginkgo gold and pink
+blossom in Chinatown, firs at the harbor, palms on the boardwalk, jacaranda and palms in La Misión,
+red maples and dark oaks in Old Town, one clipped green uptown, a dusty scrub in the industrial
+blocks. Downtown and campus keep the season's mix. It is still the one `treeParts` tree: a hood only
+changes what is asked for (canopy colour, a leggy trunk, a height scale, the fir), picked by a hash
+of where the trunk stands, and only for a caller that named no canopy, so a kit's own palm is left
+alone. `?hoodtrees=classic` plants one tree everywhere.
+
 ### Skywalks
 
 Up to seven glazed footbridges a city join a tower to the one facing it across a street

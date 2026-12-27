@@ -7,6 +7,7 @@ import { makeRng } from '../util/rng.js';
 import { KERB_H, MEDIAN_EDGE, PARK_EDGE, roundedRectShape } from './ground.js';
 import { MEDIAN_W, medianRuns } from './grid.js';
 import { yJunctionSeed } from './yjunction.js';
+import { hoodAt } from './metro.js';
 import { planPond, pondDist, pondParts, pondWaterMesh, rinkBoardParts, rinkIceMesh } from './pond.js';
 import { getPondClassic } from '../util/shot.js';
 import { getWaterStyle } from './riverwater.js';
@@ -83,9 +84,42 @@ export function clearPlantedCrowns() {
   planted.length = 0;
 }
 
+// A tree per neighbourhood (the metro, `?hoodtrees=classic` for one tree everywhere). Still the one
+// tree: what a hood changes is what `treeParts` is asked for, never how it is built. Only a caller
+// that named no canopy gets it, so a kit's own palm or ginkgo is left as its author drew it. Each
+// row is a list of looks and a tree takes one by a hash of where its trunk stands, which spends no
+// draw: switching this off moves no tree, and it only reaches the rng where a hood plants firs.
+// `leggy` is a bare trunk fraction and `tall` a height scale; a look with neither keeps the caller's.
+const HOOD_TREES_CLASSIC = typeof location !== 'undefined'
+  ? new URLSearchParams(location.search).get('hoodtrees') === 'classic'
+  : globalThis.process?.env?.HOODTREES === 'classic';
+const HOOD_TREES = {
+  chinatown: [{ canopy: 'treeGinkgo' }, { canopy: 'treeBlossom' }, { canopy: 'treeGinkgo' }],
+  harbor: [{ fir: true, tall: 1.15 }, { fir: true }, { canopy: 'treeSalt' }],
+  uptown: [{ canopy: 'treePlane' }],
+  oldtown: [{ canopy: 'treeMaple' }, { canopy: 'treeOak', tall: 1.12 }],
+  boardwalk: [{ canopy: 'treePalm', leggy: 0.72 }],
+  industrial: [{ canopy: 'treeScrub', tall: 0.85 }],
+  mission: [{ canopy: 'treeJacaranda' }, { canopy: 'treePalm', leggy: 0.72 }, { canopy: 'treeJacaranda' }],
+};
+function hoodTree(x, z) {
+  if (HOOD_TREES_CLASSIC) return null;
+  const looks = HOOD_TREES[hoodAt(x, z)];
+  return looks ? looks[Math.floor(hash01(x * 0.71 - 3.3, z * 0.29 + 11.7) * looks.length) % looks.length] : null;
+}
+
 export function treeParts(x, z, rng, {
   low = 3.4, high = 5.6, height, trunk = 0.42, crowns = null, canopy: canopyBase = null, fir = false,
 } = {}) {
+  const look = canopyBase == null && !fir ? hoodTree(x, z) : null;
+  if (look) {
+    // The height is drawn here, as it would have been below, so the draw order is the caller's.
+    const h = (height ?? rng.range(low, high)) * (look.tall ?? 1);
+    return treeParts(x, z, rng, {
+      height: h, trunk: look.leggy ?? trunk, crowns, fir: !!look.fir,
+      canopy: look.canopy ? PALETTE[look.canopy] : look.fir ? PALETTE.firNeedles : autumnBase(x, z),
+    });
+  }
   if (fir) return firParts(x, z, rng, { height: height ?? rng.range(low, high), crowns, canopy: canopyBase });
   const parts = [];
   const shape = treeShape(height ?? rng.range(low, high), trunk);
@@ -567,7 +601,9 @@ export function benchParts(x, z, y, yaw, rng) {
     // 0.60 deep, not the seat's 0.62: an end frame flush with the front slat's face shared its plane
     // with it over the slat's bottom 0.035 (tools/zfight.mjs, a south-edge bench on city 1).
     box(0.09, BENCH_SEAT_Y, 0.60, side * BENCH_END_X, BENCH_SEAT_Y / 2, 0, frame);
-    box(0.09, 0.62, 0.08, side * BENCH_END_X, BENCH_SEAT_Y + 0.31, BENCH_BACK_Z, frame);
+    // 0.10 deep against the back slats' 0.07. At 0.08 the two faces were 0.005 apart, which is
+    // inside the z-fight scan's tolerance once a bench is turned 45 degrees (the uptown fountain's).
+    box(0.09, 0.62, 0.10, side * BENCH_END_X, BENCH_SEAT_Y + 0.31, BENCH_BACK_Z, frame);
   }
 
   for (const part of parts) {

@@ -82,6 +82,11 @@ function decoHotel(lot, rng, parts, glow, seen) {
     {
       row(x0 + r * 0.55 + 0.3, x1 - r - 0.15, y, (a, b, yy, on) => {
         if (k === 0 && a < mid + 0.8 && b > mid - 0.8) return;        // the door's bay
+        // A pane never ends behind the fin: its end face then shared a plane with the fin's accent
+        // rib (out to mid +/- 0.59) about one hotel in 150.
+        if (b > mid - 0.62 && b < mid + 0.62) b = mid - 0.62;
+        if (a > mid - 0.62 && a < mid + 0.62) a = mid + 0.62;
+        if (b - a < 0.2) return;
         (on ? glow : parts).push(span(a, b, yy, yy + h, z1, z1 + 0.035, on ? lit : glass));
       });
     }

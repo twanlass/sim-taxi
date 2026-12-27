@@ -69,7 +69,12 @@ function shophouse(k, rng, { x0, x1, z0, z1, face, floors, side = false, blade =
   const fc = facade(face, z ? z1 : x1);
   const [u0, u1] = z ? [x0, x1] : [z0, z1];
   // `lap` runs the body a little into the next house, so the two party walls are not one plane.
-  parts.push(span(x0, x1 + lap, B - 0.03, B + h, z0, z1, wall));
+  // The lap stops 0.05 short of the top: two neighbours with the same number of floors are the same
+  // height, and a lap that reached the roofline laid 0.025 of this body's top on the next one's
+  // (15 rows in 150, wherever the next roof stood back from that edge). And 0.35 short of the front,
+  // more than two fronts in a row can differ by, so its end is always inside the next house.
+  parts.push(span(x0, x1, B - 0.03, B + h, z0, z1, wall));
+  if (lap) parts.push(span(x1, x1 + lap, B - 0.03, B + h - 0.05, z0, z1 - 0.35, wall));
 
   shopfront(parts, glow, fc, u0 + 0.18, u1 - 0.18, G - 0.25, rng);
   // Over the shop: a tile eave or a striped awning, and the shop's name above that, where the

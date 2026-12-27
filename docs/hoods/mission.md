@@ -10,6 +10,8 @@ striking and fun"). Hot stucco, terracotta, whitewash, and cut paper across ever
 
 - `mission-casas`: a row of low stucco shops on the +Z front, a taller row behind fronting +X
 - `mission-mural`: one long building whose +Z wall is a mural, a taqueria on its +X end
+- `mission-vecindad`: a two-storey row across the back, a tiled yard with a tree, a food stand and paper over it
+- `mission-tienda`: one low corner store under a tiled hip roof, awnings and fruit crates on both seen sides
 
 ## Landmarks
 
@@ -32,5 +34,4 @@ did. Strings go across the diagonal (to the two side corners) or along a block e
 
 ## Not done
 
-- Only two filler looks; the other kits have four.
 - The palms are `treeParts` grown leggy, as the boardwalk's are. They read as trees, not palms.

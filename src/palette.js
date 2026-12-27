@@ -192,6 +192,10 @@ export const PALETTE = {
   // This is the *bottom* of a pane now rather than the whole of it — see `windowSky`.
   window: '#3A424C',
   // The metro's skywalks (city/skywalk.js): a pale steel tube, sea-glass glazing, a darker roof.
+  // Roof masts on the metro's tallest towers (city/spires.js).
+  spireSteel: '#E4E6E8',
+  spireRed: '#C4473B',
+  spireLamp: '#FF5548',
   skywalkFrame: '#DCE0E2',
   skywalkGlass: '#7FC4D6',
   skywalkRoof: '#6F767E',
@@ -1114,6 +1118,16 @@ export const PALETTE = {
 
   trunk: '#6B4E35',
   foliage: '#4F8F4A',
+  // A tree per neighbourhood in the metro (HOOD_TREES in city/props.js).
+  treeGinkgo: '#D9B53A',
+  treeBlossom: '#E7A3B8',
+  treeSalt: '#6E9A86',
+  treePlane: '#3F7F52',
+  treeMaple: '#A8452F',
+  treeOak: '#3E6E3A',
+  treePalm: '#4FA35A',
+  treeScrub: '#8A9460',
+  treeJacaranda: '#9A78C8',
   // Autumn (`autumnBase` in city/props.js): the colours a broadleaf turns. Still spread across
   // value as well as hue so a park reads as several trees rather than one tree in four tints — gold
   // above the green's luma 116, rust under it, orange between — but held to a narrow band. The

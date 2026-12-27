@@ -251,6 +251,96 @@ function createPatio(block, rng) {
   return built;
 }
 
+/** A vecindad: a two-storey row across the back, a yard in front with a food stand and paper over it. */
+function createVecindad(block, rng) {
+  const b = block.bounds;
+  const { x0, x1, z0, z1 } = b;
+  const parts = [slab(b, c('plaza'))];
+  const glow = [];
+  const flags = [];
+  const walls = [...STUCCO].sort(() => rng.next() - 0.5);
+  const bz1 = z0 + 0.9 + rng.range(4.2, 4.8);
+  let x = x0 + 0.9; let k = 0;
+  while (x < x1 - 2.6) {
+    const w = Math.min(x1 - 0.9 - x, rng.range(2.9, 3.8));
+    const end = x1 - 0.9 - (x + w) < 2.6 ? x1 - 0.9 : x + w;
+    casa(parts, glow, rng, { x0: x, x1: end, z0: z0 + 0.9, z1: bz1 - rng.range(0, 0.4), h: rng.range(5.6, 6.5), wall: walls[k % walls.length], floors: 2, shop: rng.pick(SHOPS) });
+    x = end; k += 1;
+  }
+  // The yard: tile underfoot, a tree in a whitewashed ring, a stand under a striped roof.
+  const yz0 = bz1 + 0.5; const yz1 = z1 - 0.9;
+  parts.push(quadY(x0 + 1.0, x1 - 1.0, yz0, yz1, PAINT, c('plazaTile')));
+  const tx = x0 + 2.4; const tz = (yz0 + yz1) / 2 + 0.4;
+  parts.push(cyl(0.8, 0.9, 0.4, tx, FLOOR, tz, c('white'), 10));
+  parts.push(...treeParts(tx, tz, rng, { height: rng.range(3.4, 4.2), trunk: 0.5 }));
+  const sx = x1 - 3.2; const sz = (yz0 + yz1) / 2;
+  parts.push(box(sx - 1.1, sx + 1.1, FLOOR, FLOOR + 0.95, sz - 0.5, sz + 0.5, c(rng.pick(STUCCO))));
+  parts.push(box(sx - 1.15, sx + 1.15, FLOOR + 0.95, FLOOR + 1.02, sz - 0.55, sz + 0.55, c('timber')));
+  for (const [dx, dz] of [[-1.05, -0.45], [1.05, -0.45], [-1.05, 0.45], [1.05, 0.45]]) parts.push(cyl(0.04, 0.04, 1.3, sx + dx, FLOOR + 1.02, sz + dz, c('iron'), 5));
+  for (let i = 0; i < 6; i++) {
+    parts.push(box(sx - 1.3 + i * (2.6 / 6), sx - 1.3 + (i + 1) * (2.6 / 6), FLOOR + 2.32, FLOOR + 2.42, sz - 0.75, sz + 0.75, c(i % 2 ? 'trim' : 'paperRed')));
+  }
+  for (let i = 0; i < 4; i++) parts.push(ball(0.15, sx - 0.7 + i * 0.45, FLOOR + 1.15, sz + 0.2, c(['fruitRed', 'fruitYellow', 'fruitGreen', 'fruitOrange'][i]), 6));
+  glow.push(ball(0.14, sx, FLOOR + 2.15, sz, c('lit'), 6));
+  for (const [u, v] of [[x0 + 1.4, yz1 - 0.4], [x1 - 1.4, yz1 - 0.4], [(x0 + x1) / 2, yz1 - 0.4]]) pot(parts, u, v, rng);
+  // Paper across the yard between two posts, side corner to side corner: broadside to the camera.
+  const p0 = [x0 + 1.2, z1 - 1.2]; const p1 = [x1 - 1.2, yz0 + 0.4];
+  for (const p of [p0, p1]) parts.push(cyl(0.05, 0.07, 4.3, p[0], FLOOR, p[1], c('iron'), 6));
+  picado(parts, flags, rng, [p0[0], FLOOR + 4.3, p0[1]], [p1[0], FLOOR + 4.3, p1[1]], { sag: 0.7 });
+  const built = assemble('mission-vecindad', block, parts, glow);
+  papers(built, flags, 'mission-vecindad-papers');
+  return built;
+}
+
+/** The corner tienda: one low store under a tiled hip roof, awnings and crates on both seen sides. */
+function createTienda(block, rng) {
+  const b = block.bounds;
+  const { x0, x1, z0, z1 } = b;
+  const parts = [slab(b, c('plaza'))];
+  const glow = [];
+  const hx0 = x0 + 0.9; const hx1 = x1 - 2.6; const hz0 = z0 + 0.9; const hz1 = z1 - 2.6; const eave = FLOOR + 3.3;
+  const wall = rng.pick(STUCCO);
+  parts.push(box(hx0, hx1, FLOOR, eave, hz0, hz1, c(wall)));
+  parts.push(box(hx0 - 0.03, hx1 + 0.03, FLOOR, FLOOR + 0.5, hz0 - 0.03, hz1 + 0.03, c('whiteShade')));
+  parts.push(pyramid(hx0 - 0.35, hx1 + 0.35, hz0 - 0.35, hz1 + 0.35, eave, 1.6, c('tile'), 0.45));
+  // Each seen side: a wide lit shopfront, a door, a striped awning, crates of fruit on the pavement.
+  const stripe = rng.pick(['paperRed', 'paperTeal', 'paperGreen', 'paperPink']);
+  const front = (face) => {
+    const zf = face === 'z';
+    const at = zf ? hz1 : hx1;
+    const [u0, u1] = zf ? [hx0, hx1] : [hz0, hz1];
+    const pane = zf ? quadZ : quadX;
+    glow.push(pane(u0 + 0.5, u1 - 2.2, FLOOR + 0.8, FLOOR + 2.1, at + 0.02, c('lit')));
+    for (let k = 1; k < 4; k++) {
+      const u = u0 + 0.5 + (k * (u1 - u0 - 2.7)) / 4;
+      parts.push(pane(u - 0.04, u + 0.04, FLOOR + 0.8, FLOOR + 2.1, at + 0.035, c('timber')));
+    }
+    arch(parts, face, at + 0.02, u1 - 1.2, FLOOR, 0.95, 1.5, c(rng.pick(DOORS)), c('trim'), 0.03);
+    const n = Math.floor((u1 - u0 - 0.4) / 0.6);
+    for (let k = 0; k < n; k++) {
+      const a = u0 + 0.2 + k * 0.6;
+      parts.push(zf ? box(a, a + 0.6, FLOOR + 2.4, FLOOR + 2.52, at, at + 1.0, c(k % 2 ? 'trim' : stripe))
+        : box(at, at + 1.0, FLOOR + 2.4, FLOOR + 2.52, a, a + 0.6, c(k % 2 ? 'trim' : stripe)));
+    }
+    for (let k = 0; k < 3; k++) {
+      const u = u0 + 1.0 + k * 1.5; const fruit = rng.pick(['fruitRed', 'fruitOrange', 'fruitYellow', 'fruitGreen']);
+      parts.push(zf ? box(u - 0.5, u + 0.5, FLOOR, FLOOR + 0.5, at + 1.2, at + 1.8, c('crate'))
+        : box(at + 1.2, at + 1.8, FLOOR, FLOOR + 0.5, u - 0.5, u + 0.5, c('crate')));
+      for (let i = 0; i < 2; i++) {
+        parts.push(zf ? ball(0.2, u - 0.22 + i * 0.44, FLOOR + 0.62, at + 1.5, c(fruit), 6)
+          : ball(0.2, at + 1.5, FLOOR + 0.62, u - 0.22 + i * 0.44, c(fruit), 6));
+      }
+    }
+  };
+  front('z'); front('x');
+  // The name on a board over the corner, on the +Z side.
+  parts.push(box(hx0 + 1.0, hx1 - 1.0, eave - 0.05, eave + 0.85, hz1 + 0.02, hz1 + 0.14, c('stuccoBlue')));
+  glow.push(...text(rng.pick(['TIENDA', 'ABARROTES', 'LA ESQUINA']), 0.13, c('sign'), { x: (hx0 + hx1) / 2, y: eave + 0.4, z: hz1 + 0.16, face: 'z' }));
+  palm(parts, x1 - 1.1, z1 - 1.1, rng);
+  for (const [u, v] of [[x0 + 1.3, z1 - 0.9], [x1 - 0.9, z0 + 1.3]]) pot(parts, u, v, rng);
+  return assemble('mission-tienda', block, parts, glow);
+}
+
 // --- Landmarks ----------------------------------------------------------------------------------
 /** The mission church: two bell towers, a gabled front with a rose window, a tiled nave behind. */
 function createChurch(block, rng) {
@@ -468,6 +558,8 @@ export const HOOD = {
   fillers: [
     { id: 'mission-casas', label: 'Mission: stucco shop row', create: createCasas, glow: glowOf },
     { id: 'mission-mural', label: 'Mission: mural wall and taqueria', create: createMural, glow: glowOf },
+    { id: 'mission-vecindad', label: 'Mission: vecindad and its yard', create: createVecindad, glow: glowOf },
+    { id: 'mission-tienda', label: 'Mission: corner tienda', create: createTienda, glow: glowOf },
   ],
   // Four, because a hood is given up to four landmark slots and a fifth church is one too many.
   landmarks: [

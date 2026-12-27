@@ -151,6 +151,7 @@ import { createCarWash, LANDMARK as CARWASH_LANDMARK } from './city/carwash.js';
 import { createGasStation, LANDMARK as GAS_LANDMARK } from './city/gasstation.js';
 import { buildHoodBlocks } from './city/hoods/index.js';
 import { createSkywalks } from './city/skywalk.js';
+import { createSpires } from './city/spires.js';
 // Slower than this off a ramp's lip and the taxi just drops off it (u/s; the stick's creep is 7).
 const RAMP_AIR_V = 8;
 import { roadsideKind } from './city/roadside.js';
@@ -1551,6 +1552,9 @@ if (skywalks) {
   scene.add(skywalks.mesh);
   markOccluder(skywalks.mesh);
 }
+// Radio masts on the metro's tallest roofs (city/spires.js): the skyline the height cap leaves room for.
+const spires = createSpires(city.towers);
+if (spires) scene.add(spires.mesh, spires.glow);
 // The gas station is tappable when it has a pump lane (`site.path`; `?gas=classic` and a block with
 // a closed road have none): a tap sends the taxi through to fill up (`gasRun` below). On the root
 // group, the burger joint's way, so the store, the canopy and the sign all answer.
@@ -1578,7 +1582,7 @@ const manholeSteam = createManholeSteam(scene, manholes?.userData.spots, makeRng
 const occluders = setCityOccluders(
   city.mesh, ...(city.domeMesh ? [city.domeMesh] : []), propsMesh, ...(garage?.meshes ?? []),
   ...(burger?.meshes ?? []), ...(graveyard?.meshes ?? []), ...(roadside?.meshes ?? []),
-  ...(roadside?.sign ? [roadside.sign.shell] : []), ...(hoods?.meshes ?? []), ...(skywalks ? [skywalks.mesh] : []),
+  ...(roadside?.sign ? [roadside.sign.shell] : []), ...(hoods?.meshes ?? []), ...(skywalks ? [skywalks.mesh] : []), ...(spires ? [spires.mesh, spires.glow] : []),
   ...(vet ? [vet.shell] : []), ...(donut ? [donut.sign] : []), ...billboards.flatMap((b) => [b.shell, b.poster]),
 );
 // The same field is what the cars' paint reflects (`propMaterial({ gloss })`, util/geo.js).
@@ -3560,7 +3564,7 @@ const cityEntry = createCityEntry({
   // The garage rises with everything else, shell and shutter alike — both are stamped with the one
   // anchor, so it comes up as a building rather than as a building and a door.
   meshes: [city.mesh, ...city.glass, ...(city.frames ? [city.frames] : []), ...(city.domeMesh ? [city.domeMesh] : []), ...(westEdge ? [westEdge.towers, ...westEdge.glass] : []), ...(westEdge?.frames ? [westEdge.frames] : []), propsMesh, grass.mesh, canopyFuzz.mesh, ...(garage?.meshes ?? []),
-    ...(burger?.meshes ?? []), ...(graveyard?.meshes ?? []), ...(roadside?.meshes ?? []), ...(hoods?.meshes ?? []), ...(skywalks ? [skywalks.mesh] : []),
+    ...(burger?.meshes ?? []), ...(graveyard?.meshes ?? []), ...(roadside?.meshes ?? []), ...(hoods?.meshes ?? []), ...(skywalks ? [skywalks.mesh] : []), ...(spires ? [spires.mesh, spires.glow] : []),
     ...(vet?.meshes ?? []), ...(donut?.meshes ?? []), ...billboards.flatMap((b) => b.meshes), ...(crane?.meshes ?? []),
     ...(lamps ? [lamps.posts, lamps.heads] : []),
     ...(props.courtMesh ? [props.courtMesh] : []), ...(props.skateMesh ? [props.skateMesh] : []),
@@ -3577,7 +3581,7 @@ const cityEntry = createCityEntry({
     ...streetProps.entryObjects, ...garbage.entryObjects, ...(hoods?.entryObjects ?? [])],
   sites: [...city.entrySites, ...(garage ? [garage.entrySite] : []),
     ...(burger ? [burger.entrySite] : []), ...(graveyard ? [graveyard.entrySite] : []),
-    ...(roadside ? [roadside.entrySite] : []), ...(hoods?.entrySites ?? []), ...(skywalks?.entrySites ?? [])],
+    ...(roadside ? [roadside.entrySite] : []), ...(hoods?.entrySites ?? []), ...(skywalks?.entrySites ?? []), ...(spires?.entrySites ?? [])],
   dust,
   // The spawn point for now — the wave is re-aimed at the taxi's *post-warmup* position at the
   // bottom of this file, which is where the player actually first sees the car.
