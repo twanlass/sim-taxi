@@ -5,7 +5,8 @@ import { DIAMOND_HALF_H, DIAMOND_ORDER, DIAMOND_RIM_ORDER, EMISSIVE, HIGHLIGHT_E
 // The special riders' marks (game/specialriders.js): a chunky extruded glyph over the rider where
 // an ordinary fare wears the pie, saying at a glance what this one wants from the drive.
 //
-//   group   two or three heads, one per rider in the party — the count is on the icon
+//   group   one, two or three heads, one per rider — the count is on the icon. One head is the
+//           ordinary rider's, in timed shifts, where there is no clock for a pie to tell
 //   thrill  a lightning bolt — they want a move
 //   celeb   a five-point star — they bring photographers
 //
@@ -21,6 +22,11 @@ import { DIAMOND_HALF_H, DIAMOND_ORDER, DIAMOND_RIM_ORDER, EMISSIVE, HIGHLIGHT_E
 const RIM_WORLD = 0.14;
 // Extrusion depth as a share of the glyph's height (the question mark's 0.7 over its ~3.9).
 const DEPTH_SHARE = 0.18;
+// How far back a part at z = -1 stands, in depths. It has to clear the whole of the front part's hull:
+// the outline drawn is the hull's *back* faces, so at 0.6, where the solids overlapped, the caps behind
+// stood in front of the line meant to separate them and the three busts ran together (Tyler, 2026-12-26).
+// The rest over 1 is room for the outline's `polygonOffset`.
+const STEP = 1.6;
 
 /**
  * A simple polygon (counter-clockwise or not) grown outward by `grow`, mitred at every corner and
@@ -56,7 +62,7 @@ function offsetPolygon(points, grow) {
 }
 
 const polyShape = (points) => new THREE.Shape(points);
-const disc = (cx, cy, r, sides = 12) => {
+const disc = (cx, cy, r, sides = 24) => {
   const pts = [];
   for (let i = 0; i < sides; i++) {
     const a = Math.PI / 2 + (i / sides) * Math.PI * 2;
@@ -87,23 +93,28 @@ const STAR = (() => {
 
 // People: one bust per rider — a round head over a domed pair of shoulders, the "person" icon
 // every phone already speaks. Heads alone read as a pair of blue coins at play zoom. The middle one
-// stands up and in front, the others lower, smaller and set back in depth (`z` below) so no two
-// caps share a plane — the front bust's own outline is what separates it from the ones behind.
+// stands up and in front, the others lower, smaller and a whole bust further back (`z` below, `STEP`):
+// the front bust's own outline is what separates it from the ones behind. Every bust stands on one
+// baseline, or the ones behind hang out under the front one with a black notch between them.
 // The neck gap is narrower than the outline is wide, so the rim closes it into the icon's black
 // line between head and shoulders.
 const HEAD_R = 0.5;
+const SHOULDER_DROP = 2.25;   // head centre to baseline, in head radii
+/** A head of `share` of the full radius, `x` off the middle, on the baseline they all stand on. */
+const behind = (x, share) => ({ x, y: (share - 1) * SHOULDER_DROP * HEAD_R, r: HEAD_R * share, z: -1 });
 const HEADS = {
-  2: [{ x: -0.55, y: 0, r: HEAD_R, z: 0 }, { x: 0.55, y: -0.08, r: HEAD_R * 0.92, z: -1 }],
+  1: [{ x: 0, y: 0, r: HEAD_R, z: 0 }],
+  2: [{ x: -0.5, y: 0, r: HEAD_R, z: 0 }, behind(0.54, 0.86)],
   3: [
-    { x: -0.78, y: -0.2, r: HEAD_R * 0.86, z: -1 },
-    { x: 0.78, y: -0.2, r: HEAD_R * 0.86, z: -1 },
-    { x: 0, y: 0.12, r: HEAD_R, z: 0 },
+    behind(-0.9, 0.86),
+    behind(0.9, 0.86),
+    { x: 0, y: 0, r: HEAD_R, z: 0 },
   ],
 };
 
 /** A pair of shoulders under a head at (x, y) of radius r: a half-ellipse dome, flat underneath. */
-function shoulders(x, y, r, sides = 10) {
-  const cy = y - 2.25 * r;
+function shoulders(x, y, r, sides = 20) {
+  const cy = y - SHOULDER_DROP * r;
   const rx = 1.5 * r;
   const ry = 1.1 * r;
   const pts = [];
@@ -113,15 +124,55 @@ function shoulders(x, y, r, sides = 10) {
   }
   return pts;
 }
-const busts = (heads) => heads.flatMap((h) => [
-  { points: disc(h.x, h.y, h.r), z: h.z },
-  { points: shoulders(h.x, h.y, h.r), z: h.z },
-]);
+/**
+ * A strip of outline between the front neck and one behind it, on the hull alone: the two necks and the
+ * two shoulders leave a gap there a pixel or two wide, and the street sparkled through it.
+ */
+function neckFill(front, back) {
+  const x0 = Math.min(front.x, back.x);
+  const x1 = Math.max(front.x, back.x);
+  const y = -1.1 * HEAD_R;
+  return { z: back.z, line: true, round: true, points: [[x0, y - 0.1], [x1, y - 0.1], [x1, y + 0.1], [x0, y + 0.1]]
+    .map(([px, py]) => new THREE.Vector2(px, py)) };
+}
+const busts = (heads) => {
+  const front = heads.find((h) => h.z === 0);
+  return [
+    ...heads.flatMap((h) => [
+      { points: disc(h.x, h.y, h.r), z: h.z, round: true },
+      { points: shoulders(h.x, h.y, h.r), z: h.z, round: true },
+    ]),
+    ...heads.filter((h) => h !== front).map((h) => neckFill(front, h)),
+  ];
+};
+
+/**
+ * A convex outline extruded from z = 0 to `depth`, its caps fanned from the middle. ExtrudeGeometry's
+ * ear clipping cuts a circle into slivers a fraction of a pixel wide, and `flatShading` takes its normal
+ * from a screen-space derivative, which on a sliver is noise: black specks across the faces.
+ */
+function convexPrism(points, depth) {
+  const ccw = THREE.ShapeUtils.area(points) > 0 ? points : [...points].reverse();
+  const n = ccw.length;
+  const mx = ccw.reduce((s, p) => s + p.x, 0) / n;
+  const my = ccw.reduce((s, p) => s + p.y, 0) / n;
+  const out = [];
+  ccw.forEach((a, i) => {
+    const b = ccw[(i + 1) % n];
+    out.push(mx, my, depth, a.x, a.y, depth, b.x, b.y, depth);
+    out.push(mx, my, 0, b.x, b.y, 0, a.x, a.y, 0);
+    out.push(a.x, a.y, 0, b.x, b.y, 0, b.x, b.y, depth);
+    out.push(a.x, a.y, 0, b.x, b.y, depth, a.x, a.y, depth);
+  });
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
+  return geo;
+}
 
 /**
  * One glyph as a solid, grown by `grow`, centred on its origin and scaled to the plumbob's height.
- * `parts` is a list of `{ points, z }`: each part is extruded on its own and pushed back by
- * `z × depth × 0.6`, so overlapping parts sit one behind another rather than on one plane.
+ * `parts` is a list of `{ points, z }` (`round` fans its caps, `line` is on the outline only): each part is extruded on its own and pushed back by
+ * `z × depth × STEP`, so overlapping parts sit one behind another rather than on one plane.
  */
 function partGeometries(parts, grow) {
   // Measure the ungrown outline so the glyph and its hull share one scale and one centre.
@@ -133,14 +184,18 @@ function partGeometries(parts, grow) {
   const scale = (2 * DIAMOND_HALF_H) / (maxY - minY);
   const g = grow / scale;
   const depth = DEPTH_SHARE * (maxY - minY);
-  const geos = parts.map(({ points, z = 0 }) => {
+  const geos = parts.filter((p) => grow || !p.line).map(({ points, z = 0, round = false }) => {
     // Same sliver of extra depth on the hull as the question mark's, for the same reason: depth
     // shows beside the glyph down this camera's diagonal as a second, thicker rim.
-    const d = depth + 0.4 * g;
-    const geo = new THREE.ExtrudeGeometry(polyShape(offsetPolygon(points, g)), {
+    // Not on the busts, whose head and shoulders are two parts: a hull standing proud of the caps puts
+    // the head's wall in front of the shoulders' face, edge-on, and it broke up into black specks.
+    const d = round ? depth : depth + 0.4 * g;
+    const sink = round ? 0.1 * g : 0;
+    const grown = offsetPolygon(points, g);
+    const geo = round ? convexPrism(grown, d) : new THREE.ExtrudeGeometry(polyShape(grown), {
       depth: d, bevelEnabled: false, curveSegments: 1,
     });
-    geo.translate(-(minX + maxX) / 2, -(minY + maxY) / 2, -d / 2 + z * depth * 0.6);
+    geo.translate(-(minX + maxX) / 2, -(minY + maxY) / 2, -d / 2 - sink + z * depth * STEP);
     return geo;
   });
   for (const geo of geos) geo.scale(scale, scale, scale);
@@ -168,6 +223,7 @@ function mergeNonIndexed(geos) {
 const PARTS = {
   thrill: [{ points: BOLT }],
   celeb: [{ points: STAR }],
+  group1: busts(HEADS[1]),
   group2: busts(HEADS[2]),
   group3: busts(HEADS[3]),
 };
@@ -203,7 +259,12 @@ export function createRiderGlyph(kind, colorHex) {
   }));
   mesh.renderOrder = DIAMOND_ORDER;
   mesh.castShadow = false;
-  const rim = new THREE.Mesh(rimGeo, unlitMaterial({ color: 0x000000, side: THREE.BackSide, transparent: true }));
+  // Pushed back by its own slope: a hull wall seen edge-on is all depth and no width, and the rounding on
+  // one behind another bust came out in front of its face as a line of black specks.
+  const rim = new THREE.Mesh(rimGeo, unlitMaterial({
+    color: 0x000000, side: THREE.BackSide, transparent: true,
+    polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+  }));
   rim.renderOrder = DIAMOND_RIM_ORDER;
   mesh.add(rim);
   return {

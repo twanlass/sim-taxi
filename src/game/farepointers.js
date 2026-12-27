@@ -9,8 +9,9 @@ import { PIE_SLICES } from '../geometry/diamond.js';
 // frame — the map is bigger than the frame on portrait and the player has been panning, so losing
 // sight of where to drive costs a beat.
 //
-// There are two kinds, and since 2026-12-05 two shapes — the drop-off keeps the arrow and a waiting
-// rider gets a pin with their pie in it (`PIN_SVG`; `?markers=classic` is arrows for both):
+// There are two kinds, and two shapes — the drop-off keeps the arrow and a waiting rider is their own
+// 3D icon slid to the edge (`edgePie`, below; `?edgepie=classic` is a pin with their pie in it, and
+// `?markers=classic` with it arrows for both):
 //
 //   - **The drop-off**, while a fare is aboard. One arrow, aimed at the ring the taxi is meant to
 //     reach. The drop-off no longer floats a marker above the rooftops, so this is the only thing
@@ -158,7 +159,7 @@ const RIDER_SEEN_INSET = 16;
 // ## The edge pie (default since 2026-12-23; `?edgepie=classic` is the flat pin)
 //
 // A waiting rider out of frame keeps **their own 3D pie**, slid to the frame edge, with a small
-// arrow beside it aimed at their corner (Tyler: "the 3d pie with a separate arrow element … seamlessly
+// arrow beside it aimed at their corner (no arrow since 2026-12-26, `EDGE_ARROW` below) (Tyler: "the 3d pie with a separate arrow element … seamlessly
 // transition from the marker pie to the rider pie"). There is no second clock to hand over to: the
 // crystal over the rider's head *is* the edge mark, moved. Each frame its resting point is projected,
 // clamped into the band the pointers park in, and the difference unprojected back into a world
@@ -183,6 +184,19 @@ const RIDER_SEEN_INSET = 16;
 // the hide rule alone could not close.
 const EDGE_PIE = typeof window !== 'undefined'
   && new URLSearchParams(window.location.search).get('edgepie') !== 'classic';
+// **No arrow beside it** (Tyler, 2026-12-26: "off screen marker I think needs to change to use the icon
+// + color; prob doesn't need to arrow either"). The icon parks on the side of the frame nearest its
+// rider and slides along it, so where it sits is already the direction. The div stays, empty and
+// centred on the icon, as the thing a thumb lands on where a press pans the camera (`can-tap`).
+// The bank's rider is the exception: nothing stands over them in the world, so with no arrow they
+// would have no edge mark at all. `?edgearrow=classic` puts the arrow back on every rider.
+const EDGE_ARROW = typeof window !== 'undefined'
+  && new URLSearchParams(window.location.search).get('edgearrow') === 'classic';
+// With no arrow outside it the icon parks nearer the glass than Joystick mode's 72px: that far in, on
+// its own, it read as a rider standing on whatever street was under it. 30px is half the icon and a
+// little air. The top keeps clear of the cash, the shift bar and the pause button.
+const EDGE_ICON_MARGIN = 30;
+const EDGE_ICON_TOP = 64;
 const EDGE_PIE_LIFT = 60;      // world units toward the camera at full offset
 const EDGE_PIE_PX = 32;        // the pie's diameter on the edge, in px: the arrow's size (.is-edge)
 const EDGE_PIE_RAMP_PX = 36;   // offset over which the lift and the growth come in
@@ -472,7 +486,7 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
     if (arrow.edge) {
       // This pooled div was an edge pie's arrow: back to whatever the kind below asks for.
       arrow.edge = false;
-      arrow.el.classList.remove('is-edge');
+      arrow.el.classList.remove('is-edge', 'is-bare');
       arrow.el.style.opacity = '';
       arrow.el.style.removeProperty('--edge-pad');
       arrow.el.innerHTML = ARROW_SVG;
@@ -537,8 +551,10 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
   function frameBand() {
     const w = viewport ? viewport.width() : window.innerWidth;
     const h = viewport ? viewport.height() : window.innerHeight;
-    return { w, h, minX: safe.left + edgeMargin, maxX: w - safe.right - edgeMargin,
-      minY: safe.top + edgeMargin, maxY: h - safe.bottom - edgeMargin };
+    const side = EDGE_ARROW ? edgeMargin : Math.min(edgeMargin, EDGE_ICON_MARGIN);
+    const top = EDGE_ARROW ? edgeMargin : Math.min(edgeMargin, EDGE_ICON_TOP);
+    return { w, h, minX: safe.left + side, maxX: w - safe.right - side,
+      minY: safe.top + top, maxY: h - safe.bottom - side };
   }
 
   /**
@@ -612,6 +628,16 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
         arrow.painted = hex;
         arrow.el.style.color = hex;
       }
+    }
+    const bare = !EDGE_ARROW && (marker.hasIcon?.() ?? true);
+    arrow.el.classList.toggle('is-bare', bare);
+    if (bare) {
+      arrow.el.style.left = `${px}px`;
+      arrow.el.style.top = `${py}px`;
+      arrow.el.style.opacity = '';
+      arrow.el.style.transform = 'translate(-50%, -50%)';
+      arrow.el.style.removeProperty('--edge-pad');
+      return true;
     }
     const rimPx = naturalRim * scale;
     const box = arrow.el.offsetWidth || 24;

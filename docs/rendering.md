@@ -5402,34 +5402,42 @@ div is rotated the svg's own +x is the pointing direction. Pooled slots are stag
 `1.3 × 0.618` s so several arrows never throb in step. Off under `prefers-reduced-motion` and
 `?arrowpulse=classic`.
 
-**They knock with the pie.** When the rider's pie loses a slice, its arrow swells by the same
+**An arrow beside a pie knocks with it** (`?edgearrow=classic`). When the rider's pie loses a slice, its arrow swells by the same
 `sliceKnockScale` on the same 0.36s beat (`followKnocks`). It is a Web Animation on the svg with its
 first and last keyframes left implicit, so for its length it *replaces* the nudge rather than adding
 to it, lifting off and handing back wherever the nudge is. A pooled arrow that has just changed
 fares, or just come back on screen, takes the count without knocking.
 
-**A waiting rider's mark is their own 3D pie, on the edge** (the edge pie, 2026-12-23;
-`?edgepie=classic` brings back the pin described below). The crystal over the rider's head is
+**A waiting rider's mark is their own 3D icon, on the edge** (2026-12-23; `?edgepie=classic` brings
+back the pin described below): the head, bolt, star or pie over them, in its own colour. The icon over the rider's head is
 projected each frame, clamped into the pointers' band, and the difference unprojected into a world
 offset (`setShift` in `game/faremarker.js`), so it slides along the frame edge while the rider is
 out of frame and glides back over their head as they come in, with no hand-over between two clocks.
 The same offset brings it up to 60 units toward the camera (invisible under the orthographic
 projection, and what keeps it in front of the building at that pixel) and resizes it to 32px across,
-the arrow's size (Tyler: "scaled down to match the arrow"), both ramped over the first 36px so
-neither steps. A separate small arrow (`.is-edge`, 32px) stands at
-the pie's rim aimed at the rider's disc, and fades out over 24px as the disc comes into frame.
+both ramped over the first 36px so neither steps.
+
+**There is no arrow beside it** (Tyler, 2026-12-26: "use the icon + color; prob doesn't need to arrow
+either"). The icon parks on the side of the frame nearest its rider and slides along it, so where it
+sits is the direction. It parks 30px from the glass (`EDGE_ICON_MARGIN`; 64px at the top, under the
+cash and the shift bar) rather than in the arrows' 72px Joystick band: that far in, with no arrow, it
+read as a rider standing on the street under it. Its pooled div stays, empty (`.is-bare`), as the pad
+a tap lands on. The bank's rider keeps a small arrow, because nothing stands over them in the world to
+slide (`marker.hasIcon`). `?edgearrow=classic` puts the arrow (`.is-edge`, 32px, at the icon's rim,
+fading over 24px as the disc comes into frame) and the old band back.
+
 Two riders off in nearly the same direction would clamp to the same spot, so the parked pies are
 spread along the band (`spreadAlongBand`): any run closer than 48px round the band's perimeter is
 laid out at exactly 48px about its own middle. It is continuous, so a pair eases apart rather than
 jumping, and two pies crossing swap through a point where neither moves (Tyler, 2026-12-24).
 
-**The farther the rider, the smaller the edge mark** (`edgeSizeFor`, Tyler, 2026-12-26). The pie and its
-arrow are full size, 32px, within 40 units of the taxi and shrink linearly to 60% at 120, fading
+**The farther the rider, the smaller the edge mark** (`edgeSizeFor`, Tyler, 2026-12-26). The icon is
+full size, 32px, within 40 units of the taxi and shrink linearly to 60% at 120, fading
 to 55% opacity on the same distance (`edgeFadeFor`), so the biggest, most solid one on the frame is
 the nearest rider. Draining the colour instead was tried: the black outline stayed at full strength,
 and the hue it dulled is the clock. Distance is |dx| + |dz|, the streets' own measure,
 and it is absolute rather than a ranking, so two riders about as far off look about the same. The
-arrow's hit pad keeps its size. It never appears beside the 75% pie of
+tap pad keeps its size. It never appears beside the 75% pie of
 [a rider you can't take yet](gameplay.md#the-board-steps-back-while-the-seat-is-full): with the seat
 full no rider has an edge mark at all. `?edgesize=classic` draws them all at full size and solid.
 

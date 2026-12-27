@@ -301,6 +301,9 @@ export function createFareMarker(scene, phase = 0) {
   // A special rider's fixed hue (game/specialriders.js), or null. Locks the crystal and disc out of
   // the urgency scale the way `vipMarked` does — and the disc wears it.
   let fixedHue = null;
+  // ...unless the glyph is an ordinary rider's single head (specialriders.js PLAIN_MARK), whose hue is
+  // fixed too but gives way to a robo-taxi's claim.
+  let plain = false;
   // A robo-taxi has locked on to this rider (Arcade's rider race): the disc wears the robot's cyan
   // instead of the clock's hue, and the crystal keeps the clock. One mark that changes colour rather
   // than a second ring stacked round it (Tyler, 2026-11-26: "duplicative").
@@ -434,10 +437,11 @@ export function createFareMarker(scene, phase = 0) {
      * reads off its slices; only its urgency hue gives way. See `claimed`.
      */
     setClaimed(on) {
-      if (on === claimed || vipMarked || fixedHue) return;
+      if (on === claimed || vipMarked || (fixedHue && !plain)) return;
       claimed = on;
-      const colour = on ? PALETTE.roboGlow : fareColor(level);
+      const colour = on ? PALETTE.roboGlow : fixedHue ?? fareColor(level);
       ring.setColor(colour);
+      glyph?.setColor(colour);
       diamond.setColor(colour);
     },
     /** Put the kerb disc straight into its arrived state — shot mode. See targetring.js. */
@@ -451,6 +455,8 @@ export function createFareMarker(scene, phase = 0) {
     setFill,
     /** What the crystal is showing, for tools with no GL context to read it back from. */
     getFill: () => diamond.getFill(),
+    /** Whether anything stands over the rider: false for the bank's, who waits under the HUD's "!". */
+    hasIcon: () => diamond.mesh.visible || mystery.mesh.visible || Boolean(glyph?.mesh.visible),
     /** Whether the level-change kick is mid-flight — for the headless tools. */
     isKicking: () => kickPending || kickAt !== null,
     /** Likewise the slice knock. */
@@ -523,6 +529,7 @@ export function createFareMarker(scene, phase = 0) {
       // `special` is `{ glyph, colour }` (game/specialriders.js `markOf`): the glyph stands in the
       // crystal's slot and both it and the disc wear the fixed hue, for the life of the fare.
       fixedHue = special?.colour ?? null;
+      plain = Boolean(special?.plain);
       const openColour = fixedHue ?? fareColor(nextLevel, vip);
       diamond.setColor(openColour);
       ring.setColor(openColour);

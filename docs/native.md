@@ -1961,10 +1961,11 @@ its own way back. The app now does the same, from the same code.
   over. The app had been drawing both. Pointers are aimed at y = 0.1 and carry the mark's ground
   point for the tap.
 - **The edge pie** (farepointers.js, #982). A waiting rider out of frame keeps their own crystal,
-  slid into the 72pt band by `FareMarker.setShift` (screen offset turned into world through
+  slid to the frame edge (30pt in, 64 at the top: `FarePointers.band`) by `FareMarker.setShift` (screen offset turned into world through
   `Camera.basis()`, lifted 60 units toward the eye, scaled to 32pt across). `FarePointers.edgePie`
   does the arithmetic, `GameBridge` applies it each frame and zeroes any crystal it did not slide,
-  and the small arrow at the pie's rim is `FarePointer.edge`, faded as the disc enters the frame.
+  and `FarePointer.edge` is the pad a tap lands on. No arrow is drawn beside it (`bare`) but for the
+  bank's rider, who has no icon; `-edgearrow classic` brings the arrows and the 72pt band back.
   Pies are clamped first and spread along the band (`FarePointers.spreadAlongBand`, 48pt) before
   any is placed, so two riders in the same direction do not stack.
 - **Talkers' tags** (main.js `onEdgeTap`, `lookAtTalker`). The depot line's tag at the edge rides
@@ -3414,7 +3415,8 @@ a thrill seeker or a celebrity.
   (`runSeed + 59`), what each pays, and a group's friends (`FareParty`). `Fares.swift` and
   `FareSystem.swift` carry the fare's side: seats counted toward the quota, the veiled drop-off, the
   move asked for, the tips.
-- **`Game/RiderGlyph.swift`** builds the four icons over the head in code. **Nothing new needs baking**:
+- **`Game/RiderGlyph.swift`** builds the five icons over the head in code (one head is an ordinary rider's
+  in a timed shift, `PLAIN_MARK`; `-riderpin classic` keeps the pie). **Nothing new needs baking**:
   the glyph is a copy of the kit's question mark with its vertices swapped (`FaresPose`), and a group's
   friends are copies of the slot's own figure.
 - **`Game/Paparazzi.swift`** is the celebrity's two black cars. They have no mesh of their own here: they

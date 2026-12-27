@@ -805,10 +805,15 @@ export const PALETTE = {
   // The special riders' glyphs and their discs (geometry/riderglyph.js, game/specialriders.js).
   // Fixed hues outside everything above for the `vip` reason — a special rider has no clock to
   // report — and outside each other, because the shape says *what* and the hue has to say
-  // "not an ordinary rider" from across the board: a group's blue, a thrill seeker's hot pink, a
+  // "not an ordinary rider" from across the board: a group's teal or blue, a thrill seeker's hot pink, a
   // celebrity's gold. The gold sits warmer and deeper than the taxi's yellow so the two never
   // read as one thing when the star rides the roof.
-  specialGroup: '#3D7BFF',
+  // Heads count along one ramp, green to blue (Tyler, 2026-12-26): a rider alone wears the fresh
+  // clock's green (`urgency[4]`, below), two a sea green, three the blue. The step between sits on the
+  // green side of halfway: a true teal's disc glowed to the same cyan as `roboGlow`, which is what a
+  // rider a robo-taxi has claimed turns.
+  specialGroup2: '#1DBE94',
+  specialGroup3: '#3D7BFF',
   specialThrill: '#FF3D9A',
   specialCeleb: '#FFB020',
   // The celebrity's photographers (game/paparazzi.js): black cars, the darkest paint on the road

@@ -81,6 +81,8 @@ final class FareMarker {
     /// mark, or nil; and the fixed hue it and the disc wear, which locks both off the urgency scale.
     private(set) var glyph: String? = nil
     private var fixedHue: String? = nil
+    /// The glyph is an ordinary rider's single head: its hue is fixed too, but gives way to a claim.
+    private var plain = false
     /// The disc on the kerb.
     let ring: TargetRing
     // LOOK: material state. `color` is the crystal's colour and emissive (one hue at two strengths);
@@ -174,15 +176,17 @@ final class FareMarker {
     func ringLeaving() -> Bool { ring.isLeaving() }
     /// A robo-taxi has (or no longer has) this rider locked: the disc and the pie go cyan.
     func setClaimed(_ on: Bool) {
-        if on == claimed || vipMarked || fixedHue != nil { return }
+        if on == claimed || vipMarked || (fixedHue != nil && !plain) { return }
         claimed = on
-        let colour = on ? UrgencyPalette.roboGlow : fareColor(level)
+        let colour = on ? UrgencyPalette.roboGlow : fixedHue ?? fareColor(level)
         ring.setColor(colour)
         color = colour
     }
     func settleRing() { ring.settle() }
     func isVip() -> Bool { vipMarked }
     func getFill() -> Double { fill }
+    /// Whether anything stands over the rider: false for the bank's, who waits under the HUD's "!".
+    func hasIcon() -> Bool { meshVisible || mysteryVisible || glyph != nil }
     func isKicking() -> Bool { kickPending || kickAt != nil }
     func isKnocking() -> Bool { knockPending || knockAt != nil }
     /// Slices left on the pie, and how many knocks it has given (the off-screen arrow reads both).
@@ -206,6 +210,7 @@ final class FareMarker {
         vipMarked = vip
         claimed = false
         fixedHue = special?.colour
+        plain = special?.plain ?? false
         glyph = special?.glyph
         let openColour = fixedHue ?? fareColor(nextLevel, vip)
         color = openColour
