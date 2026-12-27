@@ -95,8 +95,9 @@ final class PartsWire {
         let gear = owned.gear(), taxi = game.traffic.taxi
         taxi.armor = gear.armor
         taxi.motor = gear.top
+        taxi.monster = rig.has("monster")
         game.crash?.taxiRig.hold(glove: rig.has("glove"), trunk: rig.has("magnet") || rig.has("eject"))
-        game.setTaxiFit(TaxiFit(bar: rig.has("bar"), engine: rig.has("engine"), tyres: rig.has("tyres"), cham: rig.has("cham")))
+        game.setTaxiFit(TaxiFit(rig.has))
     }
 
     /// main.js `partLoss`: a hit hard enough, low enough, and whichever of the two is on the trunk comes off.
@@ -132,7 +133,7 @@ final class PartsWire {
         rig.fitted = ids
         rig.gloveOut = 0
         game.crash?.taxiRig.hold(glove: rig.has("glove"), trunk: rig.has("magnet") || rig.has("eject"))
-        game.setTaxiFit(TaxiFit(bar: rig.has("bar"), engine: rig.has("engine"), tyres: rig.has("tyres"), cham: rig.has("cham")))
+        game.setTaxiFit(TaxiFit(rig.has))
     }
 
     // MARK: The frame

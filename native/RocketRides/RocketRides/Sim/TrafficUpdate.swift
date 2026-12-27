@@ -1108,7 +1108,8 @@ extension Traffic {
                 let swing = atan2(sin(turned), cos(turned))
                 let rate = dt > 1e-6 ? swing / dt : 0
                 let lat = car.hopFrom == nil && abs(rate) <= FREE_YAW_RATE_MAX ? car.v * rate : 0
-                roll = FREE_ROLL * tanh(lat / FREE_ROLL_LAT)
+                // Half as much again up on the monster wheels.
+                roll = FREE_ROLL * (car.monster ? 1.5 : 1) * tanh(lat / FREE_ROLL_LAT)
             }
             car.leanYaw = car.yaw - car.freeLean
             // Road bumps (traffic.js ROAD_BUMP_GAP): kicks into both springs before either integrates.
@@ -1315,15 +1316,17 @@ extension Traffic {
             let deckPitch = atan2(nose.y - tail.y, 2 * ahead2) + rampPitch
             roll += car.joltRoll
             let shownPitch = car.pitch + wheelieBoost + airPitch + deckPitch + car.joltPitch
-            car.shownLift = airY + deckY
+            // The monster wheels hold the taxi up (`ride`), and take it over cars (`overLift`).
+            let ride = car.ride + car.overLift
+            car.shownLift = airY + deckY + ride
             car.shownPitch = shownPitch
             car.shownBarrel = barrel
             car.shownFlip = flip
             let lift = abs(sin(roll)) * (CAR_W / 2) + abs(sin(shownPitch - deckPitch)) * (CAR_LEN / 2)
             if car.isTaxi {
-                var position = SIMD3(car.x, ROAD_Y + bob + lift + airY + mount + car.kerbLift + deckY, car.z)
+                var position = SIMD3(car.x, ROAD_Y + bob + lift + airY + mount + car.kerbLift + deckY + ride, car.z)
                 // The kerb lean after the sagitta lift (traffic.js): kerbLift is already the wheels' mean.
-                var q = quatYXZ(roll + car.kerbRoll, car.yaw, shownPitch + car.kerbPitch)
+                var q = quatYXZ(roll + car.kerbRoll + car.overRoll, car.yaw, shownPitch + car.kerbPitch + car.overPitch)
                 let pivot = SIMD3<Double>(0, BARREL_PIVOT, 0)
                 if barrel != 0 {
                     let up = applyQuaternion(pivot, q)
