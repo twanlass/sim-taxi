@@ -86,7 +86,7 @@ func drawnAt(_ p: V3, _ q: Q4, _ s: V3) -> [J] { xyz(p) + quat(q) + xyz(s) }
 let DT = 1.0 / 60
 struct Scenario {
     var name: String, parts: [String: Int], run: Int, hop: Double, seconds: Double
-    var chased = false, slide = false
+    var chased = false, slide = false, ball = false
     var crash: Double? = nil, reset: Double? = nil
 }
 let SCENARIOS = [
@@ -104,6 +104,7 @@ let SCENARIOS = [
              chased: true, slide: true),
     Scenario(name: "dog", parts: ["dog": 1, "bar": 1], run: 19, hop: 0.8, seconds: 90, crash: 50, reset: 70),
     Scenario(name: "dog-seat", parts: ["dog": 1, "eject": 1, "engine": 1], run: 20, hop: 0.9, seconds: 60),
+    Scenario(name: "airbag", parts: ["airbag": 1], run: 19, hop: 0.8, seconds: 150, ball: true, reset: 100),
 ]
 final class Heli { var x = 0.0, y = 18.0, z = 0.0, left = 0.0 }
 
@@ -175,6 +176,16 @@ func play(_ sc: Scenario) {
     oil.onStop.append { say("stop", [who($0)]) }
     oil.onHit.append { c, p, other in say("hit", [who(c), r(p.x), r(p.z), other.map(who) ?? .null]) }
 
+    // The airbag: a fresh one, and next to no HP, every eight seconds, for whatever it runs into next.
+    let air = sc.ball ? BallBounce(cars: { traffic.cars }, taxi: taxi) : nil
+    let hits = sc.ball ? Collisions(traffic, hitType: true) : nil
+    hits?.onSave { e in say("save", [who(e.other), r(e.x), r(e.z), r(e.nx), r(e.nz), r(e.closing)]); air!.start() }
+    hits?.onBump { e in say("bump", [who(e.other), r(e.damage)]) }
+    hits?.onImpact { e in say("wreck", [who(e.other)]) }
+    air?.onBounce.append { say("bounce", [r($0)]) }
+    air?.onCar.append { c, at in say("ball-car", [who(c), r(at.hit), .b(at.onRoof), r(at.y)]) }
+    air?.onPop.append { say("pop") }
+
     func poseTaxi(_ d: Int, _ gi: Int, _ gj: Int, _ back: Double) {
         placeCar(taxi, d, gi, gj, back)
         let e = entryPoint(d, gi, gj)
@@ -194,7 +205,7 @@ func play(_ sc: Scenario) {
         taxi.kickCharge = taxi.slideLevel
         if sc.slide && n % 360 == 240 { slide.fire(taxi) }
         if let at = sc.reset, n == Int(jsRound(at / DT)) {
-            fares.reset(); glove.reset(); magnet.reset(); ejector.reset(); jet.reset(); goose.reset(); squawk.reset(); oil.reset(); disco.reset(); dog.reset(); trail.reset()
+            fares.reset(); glove.reset(); magnet.reset(); ejector.reset(); jet.reset(); goose.reset(); squawk.reset(); oil.reset(); disco.reset(); dog.reset(); trail.reset(); air?.reset()
             say("reset")
         }
         traffic.update(DT)
@@ -223,6 +234,13 @@ func play(_ sc: Scenario) {
         _ = glove.update(DT)
         rig.gloveOut = glove.stretch
         rig.hang = glove.hang
+        if let air, let hits {
+            if n % 480 == 0 { taxi.airbag = true; taxi.hp = 1 }
+            if (taxi.hp ?? 0) <= 0 { taxi.hp = TAXI_HP }
+            taxi.boost = true
+            hits.update(DT)
+            air.update(DT)
+        }
         for e in fares.update(DT, taxi) { say("fare", [.s(e.type), i(e.fare?.slot.index)]) }
         magnet.update(DT)
         ejector.update(DT)
@@ -355,15 +373,18 @@ func play(_ sc: Scenario) {
             let laid = zip(earTubes, rig.dogEars()).map { points($0.laid($1)) }
             row.append(("dog", .a(laid + [rig.dogTongue().map { points(tongueTube.laid($0)) } ?? .null])))
         }
+        if sc.ball {
+            row.append(("ball", .a([r(taxi.hp), .b(taxi.ball), r(taxi.ballGrace)] + (air?.state.map { [r($0.t), r($0.y), r($0.v), r($0.squash), .i($0.bounces)] } ?? []))))
+        }
         if sc.slide { row.append(("slide", .a(slide.flares.map { $0.visible ? .a(xyz($0.scale)) : .null }))) }
-        row.append(("figs", .a(fares.slots.filter { $0.passenger.groupVisible }.map { slot in
+        if !sc.ball { row.append(("figs", .a(fares.slots.filter { $0.passenger.groupVisible }.map { slot in
             let p = slot.passenger
             let st = p.standing!
             var out: [J] = [.i(slot.index)] + xyz(p.groupPosition) + xyz(st.position)
             out += quat(st.quaternion) + [r(st.scale), r(st.depth)]
             for limb in [st.chest, st.legL, st.legR, st.armL, st.armR, st.shinL, st.shinR, st.foreL, st.foreR] { out += xyz(limb) }
             return .a(out)
-        })))
+        }))) }
         emit(row)
     }
 }

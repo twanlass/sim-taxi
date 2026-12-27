@@ -2781,7 +2781,7 @@ clone could not resolve the older commits.
 | `Game/RepairStorm.swift` | `src/game/repairstorm.js`, `src/geometry/repairstorm.js` | b9ce1cb |
 | `Game/GarageDeck.swift`, `PackOpening.swift`, `UI/GarageMenuView.swift` | `src/game/garagecards.js`, `src/game/packopening.js` | 8812dd71 |
 | `Game/TaxiParts.swift`, `Game/TaxiMesh.swift` (`wear`), `tools/kit.mjs` (the fitted parts) | `src/geometry/taxiparts.js`, `src/geometry/streettaxi.js`, `src/geometry/taxi.js` (`setParts`) | f3dcb872 |
-| `Game/Upgrades.swift`, `PartSprings.swift`, `Tumble.swift`, `StreetParts.swift`, `RiderFall.swift`, `Magnet.swift`, `Ejector.swift`, `Jet.swift`, `Goose.swift`, `OilSlick.swift`, `Squawk.swift`, `SlideSparks.swift`, `Disco.swift`, `PaintTrail.swift`, `PartsRig.swift`, `PartsMesh.swift`, `PartsWire.swift`, `tools/partstrace` | `src/game/upgrades.js`, `src/game/streetparts.js`, `src/game/tumble.js`, `src/game/magnet.js`, `src/game/ejector.js`, `src/game/jet.js`, `src/game/riderfall.js`, `src/game/goose.js`, `src/game/oilslick.js`, `src/game/squawk.js`, `src/game/slidesparks.js`, `src/game/disco.js`, `src/game/sparkles.js`, `src/game/painttrail.js`, `src/util/gputrail.js`, `src/geometry/paintpipe.js`, `src/geometry/taxi.js` (`buildUpgrades`), `src/geometry/flex.js`, `src/geometry/mirrorball.js`, `src/geometry/boxingglove.js`, `src/geometry/magnet.js`, `src/geometry/oilplate.js`, `src/geometry/rooftoys.js`, `src/geometry/ejectorseat.js`, `src/geometry/jetengine.js` | 9cf009d1 |
+| `Game/Upgrades.swift`, `PartSprings.swift`, `Tumble.swift`, `StreetParts.swift`, `RiderFall.swift`, `Magnet.swift`, `Ejector.swift`, `Jet.swift`, `Goose.swift`, `OilSlick.swift`, `Squawk.swift`, `SlideSparks.swift`, `Disco.swift`, `PaintTrail.swift`, `Airbag.swift`, `PartsRig.swift`, `PartsMesh.swift`, `PartsWire.swift`, `tools/partstrace` | `src/game/upgrades.js`, `src/game/streetparts.js`, `src/game/tumble.js`, `src/game/magnet.js`, `src/game/ejector.js`, `src/game/jet.js`, `src/game/riderfall.js`, `src/game/goose.js`, `src/game/oilslick.js`, `src/game/squawk.js`, `src/game/slidesparks.js`, `src/game/disco.js`, `src/game/sparkles.js`, `src/game/painttrail.js`, `src/util/gputrail.js`, `src/geometry/paintpipe.js`, `src/game/airbag.js`, `src/geometry/taxi.js` (`buildUpgrades`), `src/geometry/flex.js`, `src/geometry/mirrorball.js`, `src/geometry/boxingglove.js`, `src/geometry/magnet.js`, `src/geometry/oilplate.js`, `src/geometry/rooftoys.js`, `src/geometry/ejectorseat.js`, `src/geometry/jetengine.js` | 9cf009d1 |
 | `Game/CarDamage.swift` | `src/game/cardamage.js` | b6acc948 |
 | `Game/RepairFx.swift` | `src/game/repairfx.js` | 4587615f |
 | `Game/Errands.swift` | `src/main.js`: `routeTo`, `scriptedRouteTo`, `freeStops`, `canRepair`, `canFuel`, `resumeJob`, `divertToParcel`, the depot run's and the lots' hooks (L1669-1855), the picker's package branch, the `detoured` re-plan (L9597), the courier's events (L10148) | f18cf74e |
@@ -3451,6 +3451,7 @@ parts do to the drive. The garage sells them (`PartsWire` sets `Game.shopStock`)
 | `geometry/dogears.js`, `game/dog.js` | `Dog.swift` (the curves, no kit; `PartsMesh.swift` bends the meshes) |
 | `geometry/mirrorball.js` | `MirrorBall` in `PartsMesh.swift` |
 | `game/partloss.js`, `geometry/taxi.js` `trunkLoad` | `PartLoss.swift`, `TaxiDamageRig.trunkLoad` |
+| `game/airbag.js`, `geometry/airbagball.js` | `Airbag.swift` (`BallBounce`, and `Airbag` for the drawing), `CrashWire.airbagSave` |
 | `main.js`'s wiring | `PartsWire.swift` |
 
 **The trunk's load has no node in the kit.** `TaxiDamageRig.trunkLoad` is a transform under the damage rig's group,
@@ -3486,7 +3487,7 @@ calls `setTaxiFit` for the four looks above and hands the rest to the rig, the c
 - **The slicks are one mesh the app rewrites,** `oil-slicks`, as the tire marks are (`OilPuddles` in
   `OilSlick.swift`). It and the plate's works (`taxi-oil`) were grafted into the kit
   (`tools/kitgraft.mjs --names oil-slicks --worn oil`), and `PartsMesh` puts the works on the taxi.
-- The ball's stars are clones of the fender's glint quad.
+- The mirror ball's stars are clones of the fender's glint quad.
 - **The paint exhaust's trail is a map read by the city shader** (`Game/PaintTrail.swift`, `trailPaint` in
   `Render/Weather/WeatherSnow.h`), handed over like the snow's tracks: two bytes a texel, one texture per frame in
   flight, uploaded when its version moves, and nothing at all while the part has painted nothing. It draws on what the
@@ -3494,14 +3495,20 @@ calls `setTaxiFit` for the four looks above and hands the rest to the rig, the c
   (`tools/kitgraft.mjs --names paint-drops --worn paint`), and the paint in the pipes is a color rewrite.
   **It changes `Shaders.metal`, so the 2017 Apple TV's archive needs harvesting again**
   ([how](#the-first-launch-on-the-2017-apple-tv)).
+- **The airbag belongs to the crash rather than to `PartsWire`,** because what it does to the taxi is shrink the
+  crash's stand-in for it (`taxiGroup`). The beach ball is on the crash tape and its scraps are a pool. The kit
+  has all three nodes by graft: `tools/kitgraft.mjs --names airbag,airbag-shreds --worn airbag`. Whoever is in the
+  ejector seat is hidden by hand while the ball is up, since shrinking the taxi does not reach them. With no
+  tap mode here, the ball is always under the stick.
 
 A celebrity's photographers are chasers to the goose too, and a group walks on past the magnet and the
 ejector seat, as on the web. The goose is silent on both until there are recordings.
 
 **It needs a new `kit.bin`.** Without one the log says which nodes are missing, and the parts work unseen.
-`tools/partstrace.mjs` runs twelve scripted drives on both and compares every number the parts draw from; see
+`tools/partstrace.mjs` runs thirteen scripted drives on both and compares every number the parts draw from; see
 the head of that file for the two commands. 2026-12-25: 18,300 lines each, the same to the sixth decimal but
-for a car the glove has sent rolling, which drifts apart by up to 0.003 units.
+for a car the glove has sent rolling, which drifts apart by up to 0.003 units. The ninth is the airbag, with the
+collisions that set it off: 2,285 lines, 2026-12-27, not one different.
 The oil slick's drive, 2026-12-27: 2,276 lines, nine spin-outs, the same to the ninth decimal.
 
 ## Special riders in Arcade's shifts (port of #994)

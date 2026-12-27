@@ -28,6 +28,8 @@ final class PartsMesh {
     /// The paint exhaust: one node, with the paint in it a run of its own colors (`patches`).
     private let pipes: KitNode?
     private let beam: [KitNode]
+    /// Packed on the back bumper. Blown up it is Game/Airbag.swift's.
+    private let airbag: KitNode?
     private(set) var missing: [String] = []
 
     /// Before anything walks the taxi (`TaxiMesh`): it adds each hat's other places to it.
@@ -96,6 +98,9 @@ final class PartsMesh {
         // Grafted in by itself, as the last two hats were.
         pipes = kit.node("taxi-part-paint", under: taxi) ?? kit.node("taxi-part-paint").map { kit.clone($0, under: taxi) }
         if pipes == nil { lost.append("taxi-part-paint") }
+        // Grafted into the kit by itself, as the hats are.
+        airbag = kit.node("taxi-part-airbag", under: taxi) ?? kit.node("taxi-part-airbag").map { kit.clone($0, under: taxi) }
+        if airbag == nil { lost.append("taxi-part-airbag") }
         missing = lost
     }
 
@@ -190,6 +195,7 @@ final class PartsMesh {
             d.ball.setEuler(0, rig.discoSpin, 0)
         }
         if let pipes { show(pipes, rig.has("paint")) }
+        if let airbag { show(airbag, rig.has("airbag")) }
         self.dark = dark
         self.sun = sun
         for h in hats {

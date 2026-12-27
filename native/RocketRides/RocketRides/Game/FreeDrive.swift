@@ -437,6 +437,8 @@ struct FreeTuning {
 }
 let FREE_TUNING = FreeTuning()
 
+/// How much of the speed into a wall the airbag's ball comes back off it with.
+private let BALL_WALL = 0.6
 /// What a set of shop parts does to the drive (`gearFor`, Game/Upgrades.swift): multipliers on the stock
 /// car's own numbers, `slide` whether the wheels charge a held drift, `slip` how much faster a cop's
 /// lose-the-taxi clocks run. Kept apart from `tune`.
@@ -1303,7 +1305,7 @@ final class FreeDrive {
             if chainLapse <= 0 { chainTier = 0 }
         }
         let assistRad = tune.assistDeg * Double.pi / 180
-        let canReverse = taxi.braking && !(taxi.stun > 0) && tune.reverseSpeed > 0 && (tune.reverseStick == 0 || pulledBack())
+        let canReverse = taxi.braking && !taxi.ball && !(taxi.stun > 0) && tune.reverseSpeed > 0 && (tune.reverseStick == 0 || pulledBack())
         let stoppedOrBacking = v < 0 || abs(v) < STOPPED_V
         if v >= STOPPED_V && taxi.braking { reverseArmed = false }
         else if stoppedOrBacking && !canReverse { reverseArmed = true }
@@ -1313,7 +1315,7 @@ final class FreeDrive {
         if reversing { taxi.stalled = false }
         // The handbrake: a drift under the brake (or a U-turn) keeps its speed. (`driftHold` is on.)
         let handbrake = drifting && (taxi.braking || uturnLeft > 0)
-        let held = !reversing && ((taxi.braking && !handbrake) || taxi.stalled || taxi.stun > 0)
+        let held = !reversing && !taxi.ball && ((taxi.braking && !handbrake) || taxi.stalled || taxi.stun > 0)
         // `gasPedal` is on: no cruise. (Off, hands off holds `cruise` and Loco is a boost on top.)
         let loco = !held && locoHeld()
         // A drift kick in hand, or just spent, flies off a bridge on either pedal.
@@ -1321,7 +1323,9 @@ final class FreeDrive {
             kickLeft > 0 || (kickSpentAt != nil && taxi.travelled - kickSpentAt! <= DRIFT_LAUNCH_GRACE)
         }
         let onPedal = loco || (!held && gasHeld())
-        let want = reversing ? -tune.reverseSpeed : held ? 0 : handbrake ? v : loco ? top : gasHeld() ? min(tune.gasTop * fitted.top, top) : creepWant()
+        let want = reversing ? -tune.reverseSpeed : held ? 0 : handbrake ? v : loco ? top
+            // Blown up in its airbag it rolls on by itself, and the gas only makes it quicker (Game/Airbag.swift).
+            : max(taxi.ball ? BALL_SPEED : 0, gasHeld() ? min(tune.gasTop * fitted.top, top) : creepWant())
         if reversing {
             v = v > want ? max(want, v - tune.reverseAccel * dt) : min(want, v + tune.brake * dt)
         } else if v < 0 {
@@ -1689,7 +1693,8 @@ final class FreeDrive {
         if v > tune.cruise && !icy { v = max(tune.cruise, v - tune.turnScrub * pow(spin / rateCap, 2) * dt) }
 
         // The drawbridge: through the arms, or up the leaf and Mega Air off it.
-        let bridge = tune.bridgeGate != 0 && tune.bigAir != 0 ? drawbridge() : nil
+        // A ball does not take the jumps: it has a bounce of its own.
+        let bridge = tune.bridgeGate != 0 && tune.bigAir != 0 && !taxi.ball ? drawbridge() : nil
         let stunt = bridge?.freeStunt
         if let sm = smashing {
             let arms = bridge?.freeArms
@@ -1773,7 +1778,7 @@ final class FreeDrive {
         // Off the arch: the hop, and Big Air with a kick in hand or a slide that has earned one.
         let deck = deckHeightAt(x, z)
         if !deck.toCrest.isFinite { archLaunched = false }
-        else if tune.bigAir != 0 && !archLaunched && uturnLeft <= 0 {
+        else if tune.bigAir != 0 && !taxi.ball && !archLaunched && uturnLeft <= 0 {
             let fast = jsHypot(v, slip) >= HOP_MIN_V
             let sliding = drifting && tune.driftKick != 0 && taxi.stun == 0 && swept >= DRIFT_HOLD_KICK_DEG * Double.pi / 180 && fast
             let scraped = !sliding && wallSlideAt != nil && kickLeft <= 0 && taxi.stun == 0 && fast
@@ -1876,8 +1881,10 @@ final class FreeDrive {
                 let into = wx * n.x + wz * n.z
                 if into < 0 {
                     // Only the velocity going into the wall is taken; what runs along it is kept whole.
-                    wx -= into * n.x
-                    wz -= into * n.z
+                    // A ball comes back off it.
+                    let give = taxi.ball ? 1 + BALL_WALL : 1
+                    wx -= into * n.x * give
+                    wz -= into * n.z * give
                     impact = max(impact, -into)
                 }
                 touched = n
@@ -1892,6 +1899,14 @@ final class FreeDrive {
             let off = freeWrap(jsAtan2(-wz, wx) - yaw)
             v = sp * jsCos(off)
             slip = sp * jsSin(off)
+        } else if touched != nil && taxi.ball {
+            // It has no nose: whichever way it came off the wall is forward.
+            v = jsHypot(wx, wz)
+            slip = 0
+            spin = 0
+            drifting = false
+            uturnLeft = 0
+            if v > 0.5 { yaw = jsAtan2(-wz, wx) }
         } else if let touched {
             uturnLeft = 0
             if drifting {
