@@ -3,6 +3,12 @@ import * as THREE from 'three';
 // Single source of colour truth, same discipline as the terrain prototype: per-instance variety
 // comes from small HSL jitters around these bases, never from free colour choices.
 
+/** The comic-book ink's black (game/gpuink.js). */
+export const INK_BLACK = '#0E0D16';
+
+/** The ring the ink draws round what is yours, and round the police. */
+export const INK_SIGNALS = { mine: '#FFFFFF', law: '#FF3B30' };
+
 export const PALETTE = {
   // Light sky blue overhead, going paler — not white — at the horizon.
   //

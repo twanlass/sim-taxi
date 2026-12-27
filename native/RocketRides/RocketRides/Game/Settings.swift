@@ -155,7 +155,7 @@ final class GameSettings {
     func soundOn() -> Bool { store()?.getItem(GameSettings.MUTE_KEY) != "1" }
     func setSound(_ on: Bool) { store()?.setItem(GameSettings.MUTE_KEY, on ? "0" : "1") }
 
-    /// The Ink row (Render/Ink.swift): a key of its own, apart from the blob the web shares, while it is a preview.
+    /// The Ink row (Render/Ink.swift): a key of its own, from before the web's blob had an `ink`.
     static let INK_KEY = "simTaxi.ink"
     func inkLook() -> String? { store()?.getItem(GameSettings.INK_KEY) }
     func setInkLook(_ key: String) { store()?.setItem(GameSettings.INK_KEY, key) }

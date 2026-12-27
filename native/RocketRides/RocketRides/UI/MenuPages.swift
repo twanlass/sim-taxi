@@ -281,7 +281,7 @@ struct SettingsRows: View {
                 MenuSegments(options: QUALITIES.map { ($0.key, $0.value.label) }, picked: values.quality) { key in change { $0.quality = key } }
             }
             #if os(iOS)
-            // The ink preview, live: the paused street behind the page takes the look at once. Antialiasing
+            // The comic-book ink, live: the paused street behind the page takes the look at once. Antialiasing
             // does without the pass it is drawn in. Above that row, or a phone's page ends halfway down this one.
             SettingsRow(label: settings.atLaunch().antialias ? "Ink (needs Antialiasing off)" : "Ink", first: false, asleep: settings.atLaunch().antialias) {
                 MenuStepper(options: ComicInk.LOOKS.map { ($0.key, $0.label) }, picked: ink) { key in ink = key; ComicInk.pick(key) }

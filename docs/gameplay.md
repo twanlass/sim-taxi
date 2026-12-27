@@ -143,11 +143,11 @@ words stand on, with the copyright and build number in small type along its foot
 (`copyrightLine()` in titlescreen.js). In the app the version and build come from the shell, so
 they match TestFlight with nothing to bump; on the web it is `BUILD_VERSION`, bumped by hand.
 
-Settings shows a player five rows: **Sound, Music volume, SFX volume, Quality and Antialiasing**
+Settings shows a player six rows: **Sound, Music volume, SFX volume, Quality, Ink and Antialiasing**
 (Tyler, 2026-10-25; the last two joined 2026-10-26). The rest are there but hidden until the same
 five taps on the Settings heading that reveal [Demo mode](#demo-mode): Tutorial tips, Always show
 intro story, Haptics (iOS app only), Difficulty, Renderer and Demo mode itself. Revealed, the page reads
-Sound, Music, SFX, tips, intro story, Haptics, Quality, Antialiasing, Difficulty, Renderer, Demo mode.
+Sound, Music, SFX, tips, intro story, Haptics, Quality, Ink, Antialiasing, Difficulty, Renderer, Demo mode.
 Renderer is read-only: `WebGPU`, `WebGPU (no AO)` after a device error dropped the frame's target,
 `WebGL (fallback)` when a failed WebGPU start reloaded the page, or `WebGL`; a tap shows the error
 behind either of the first two kinds of trouble (`rendererStatus`, util/gpu.js). Five more taps hide them again and
@@ -163,7 +163,7 @@ Demo mode held back (`settingsLayout` in menupage.js). Everything is remembered 
 | Music volume, SFX volume | `simTaxi.settings` (game/settings.js), applied through `sfx.setVolumes`. Music is the radio ([audio.md](audio.md#the-radio)) |
 | Tutorial tips | `simTaxi.settings`, on both the title and pause screens. Read on Play (`beginRun` in main.js): off drops the tutorial and lets the HUD in. Off mid-run (pause screen) does the same (`dropTutorial`); the New Move cards read it live |
 | Always show intro story | `simTaxi.settings` (`introAlways`), off by default. On, every Play tells [the backstory](#the-backstory), the switch for `?intro=always`; the URL outranks it |
-| Haptics, Quality, Antialiasing, Difficulty | `simTaxi.settings` |
+| Haptics, Quality, Ink, Antialiasing, Difficulty | `simTaxi.settings` |
 
 **Credits** sets a pixel Claude beside its name, and it is a button: tap it and a pixel taxi pulls
 up, Claude hops in, and it Loco-boosts off the right of the screen with the startup screen's Loco

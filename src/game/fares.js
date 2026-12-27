@@ -7,6 +7,7 @@ import { KERB_H } from '../city/ground.js';
 import { createPassengerPin, createDestinationPin, PASSENGER_HIT } from '../geometry/marker.js';
 import { RIGHT, VIEW_UP } from './camera.js';
 import { createPerson } from '../geometry/person.js';
+import { inkAs } from './inkclass.js';
 import { OBJECT_HEADS, createLookDeck } from '../geometry/people.js';
 import { EJECT_REACH } from './ejector.js';
 import { feetShort, nearMissOn } from './nearmiss.js';
@@ -1002,7 +1003,7 @@ function createSlot(scene, index) {
   passenger.group.visible = false;
   destination.group.visible = false;
   destination.group.name = 'fareDestination';
-  root.add(passenger.group);
+  root.add(inkAs(passenger.group, 'person'));
   root.add(destination.group);
 
   return { index, root, passenger, destination, marker, curse };

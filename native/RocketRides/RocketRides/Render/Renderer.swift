@@ -253,8 +253,12 @@ final class Renderer {
     /// (`installNodeGrade`, game/gpufog.js), so the targets are plain unorm, not sRGB.
     static let colorFormat = MTLPixelFormat.bgra8Unorm
     /// r the fill share the occlusion takes down, g the rim line's share (`rimShare`, the paint).
+    #if os(tvOS)
+    static let shareFormat = MTLPixelFormat.rg8Unorm   // no ink on the TV (`ComicInk.look`), so no wider target
+    #else
     // b is whose the pixel is, for the ink (Render/Ink.swift); there is no three-channel 8-bit target.
     static let shareFormat = MTLPixelFormat.rgba8Unorm
+    #endif
     let device: MTLDevice
     private var queue: MTLCommandQueue
     let city: SceneFile
@@ -1026,10 +1030,10 @@ final class Renderer {
         q.fragmentFunction = try lib.makeFunction(name: "fs_composite", constantValues: c)
         q.colorAttachments[0].pixelFormat = Renderer.colorFormat
         compositePipe = try built(q)
-        if !lite {   // the 2017 Apple TV has no Ink row, and compiles slowly enough
-            q.fragmentFunction = try lib.makeFunction(name: "fs_composite_ink", constantValues: c)
-            inkPipe = try built(q)
-        }
+        #if !os(tvOS)   // no ink there
+        q.fragmentFunction = try lib.makeFunction(name: "fs_composite_ink", constantValues: c)
+        inkPipe = try built(q)
+        #endif
         q.fragmentFunction = try lib.makeFunction(name: "fs_sharpen", constantValues: c)
         sharpenPipe = try built(q)
         q.colorAttachments[0].pixelFormat = .rgba16Float
@@ -1496,7 +1500,7 @@ final class Renderer {
         frameSlot = (frameSlot + 1) % 3
         for (name, rings) in dynBuffers {
             guard var set = instances[name] else { dynCounts[name] = nil; continue }
-            if ComicInk.look != nil, let cab = instances["carPoliceCab"],
+            if inkPipe != nil, ComicInk.look != nil, let cab = instances["carPoliceCab"],
                let per = InkClass.perCar(name, wheels: max(1, (instances["carWheels"]?.count ?? 0) / max(1, cab.count))) {
                 InkClass.stamp(&set, per: per, cab: cab)
             }
