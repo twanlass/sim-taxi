@@ -1870,6 +1870,14 @@ reboot). Measured in the simulator, Release: first launch after install word up 
 pipelines compiled 23.4 s (the simulator's cold compile), game ready 24.7 s; second launch word up
 1.46 s, pipelines 1.64 s, game ready 3.0 s, title 7.9 s.
 
+**The compile runs several pipelines at a time** (`Renderer.compile`), one lane per active core. One after
+another it was 9.8 s of a 10.9 s first launch on a 16 Pro, and 0.04 s on the second, when iOS has them cached.
+Not yet timed side by side on a phone: `[launch] N pipelines, L at a time, in S s` is the line to read, and
+`-compilers <n>` sets the lanes (1 is the old way), each on a fresh install. The 2017 Apple TV (`lite`) and a
+harvest stay at one: that compiler runs out of memory on a single pipeline, and the archive's counts are not
+locked. The keys are deduplicated first, so no two lanes build the same one, and an error in any lane still
+fails the load.
+
 ## The credit egg (`native-creditegg`)
 
 The pixel Claude after his name on the Credits page is a button, as on the web (game/creditegg.js):
