@@ -21755,6 +21755,64 @@ let chopperOrder; // likewise
       check('the chameleon paint cools the getaway at its own rate', Boolean(r?.hot)
         && Math.abs(r.heat - (1 - SLIP / 4)) < 0.02, `${r?.heat?.toFixed(2)} at ${SLIP}x`);
     }
+    {
+      // The easter egg (game/spook.js): the orb, the cops running from it, and catching one.
+      const { createSpook, orbSpots, SPOOK_TIME, SPOOK_PAY } = await import('../src/game/spook.js');
+      const { SPOOK_COOL } = await import('../src/game/robbery.js');
+      const { rob: hr, traffic: ht, boarded: [r] } = runEvent();
+      const thrown = [];
+      const events = [];
+      const spook = createSpook({
+        scene: new THREE.Scene(), taxi: ht.taxi, traffic: ht, robbery: hr, rng: makeRng(seed + 947),
+        launch: (car) => { thrown.push(car); car.gloved = true; },
+      });
+      spook.listen('take', () => events.push('take'));
+      spook.listen('catch', (e) => events.push(e.pay));
+      const tick = () => { hr.update(1 / 60); spook.update(1 / 60); };
+      const put = (d) => ht.policeCars.forEach((c, k) => { c.x = ht.taxi.x + d + k * 5; c.z = ht.taxi.z; });
+      check('the orb has streets to float over', orbSpots().length > 40, `${orbSpots().length} spots`);
+      put(10);
+      for (let f = 0; f < 60; f++) tick();
+      const early = spook.state.orb;
+      for (let f = 0; f < 90; f++) { put(10); tick(); }
+      const { orb } = spook.state;
+      check('the orb turns up once the police have seen the taxi, a drive away', !early && Boolean(orb)
+        && Math.hypot(orb.x - ht.taxi.x, orb.z - ht.taxi.z) > 30);
+      spook.put({ x: ht.taxi.x, z: ht.taxi.z });
+      put(10);
+      tick();
+      const cops = [...ht.policeCars];
+      check('driving through it scares every cop: painted, dark and after nobody',
+        events[0] === 'take' && !spook.state.orb && cops.length > 2
+          && cops.every((c) => c.spooked && c.scared && !c.siren && c.roadblock === 0), events.join());
+      const was = r.heat;
+      for (let f = 0; f < 60; f++) { put(10); tick(); }
+      check('...and in plain sight of them the heat falls, at half the pace',
+        Math.abs(was - r.heat - SPOOK_COOL / HEAT_COOL) < 0.01, (was - r.heat).toFixed(3));
+      cops[0].x = ht.taxi.x + 2;
+      tick();
+      check('one the taxi touches is thrown, pays, and is out of the chase for good',
+        thrown[0] === cops[0] && events[1] === SPOOK_PAY[0] && cops[0].beaten && !cops[0].spooked
+          && cops[0].chase === 0 && !cops[0].scared);
+      cops[0].x = ht.taxi.x + 200;
+      tick();
+      check('...and off the map once it is out of sight', !ht.policeCars.includes(cops[0]));
+      for (let f = 0; f < SPOOK_TIME * 60; f++) { put(30); tick(); }
+      check('then the rest get over it and come back for the taxi', ht.policeCars.length > 0
+        && cops.slice(1).every((c) => !c.spooked && !c.scared && c.siren && c.chase === 1));
+      check('one orb a getaway', spook.state.taken && !spook.state.orb);
+    }
+    {
+      // ...and with the traffic running, they really do get away from a taxi that is standing still.
+      const { rob: hr, traffic: ht } = runEvent();
+      for (let f = 0; f < 480; f++) { ht.update(1 / 60); hr.update(1 / 60); }
+      const range = () => ht.policeCars.filter((c) => c.spooked)
+        .reduce((sum, c, _, all) => sum + Math.hypot(c.x - ht.taxi.x, c.z - ht.taxi.z) / all.length, 0);
+      hr.spook(6);
+      const from = range();
+      for (let f = 0; f < 330; f++) { ht.update(1 / 60); hr.update(1 / 60); }
+      check('scared cops drive away from the taxi', range() > from + 10, `${from.toFixed(0)} -> ${range().toFixed(0)} units`);
+    }
   }
 }
 

@@ -30,15 +30,15 @@ export function createHeatMeter(el) {
   let shown = null;
   let width = -1;
   return {
-    /** `heat` 0..1 and whether a cop sees the taxi; `on` false puts it away. */
-    update(on, heat = 0, seen = true) {
-      const look = !on ? 'off' : seen ? 'seen' : 'hidden';
+    /** `heat` 0..1, whether a cop sees the taxi, and whether they are running from it (game/spook.js); `on` false puts it away. */
+    update(on, heat = 0, seen = true, scared = false) {
+      const look = !on ? 'off' : scared ? 'scared' : seen ? 'seen' : 'hidden';
       if (look !== shown) {
         shown = look;
         el.hidden = !on;
         if (on) {
-          label.textContent = seen ? 'Lose the cops' : 'Out of sight';
-          const tint = seen ? PALETTE.heatSeen : PALETTE.heatHidden;
+          label.textContent = scared ? 'Cops on the run' : seen ? 'Lose the cops' : 'Out of sight';
+          const tint = scared ? PALETTE.copSpooked : seen ? PALETTE.heatSeen : PALETTE.heatHidden;
           label.style.color = tint;
           fill.style.background = tint;
           el.classList.toggle('is-seen', seen);

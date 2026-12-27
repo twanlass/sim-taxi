@@ -610,6 +610,11 @@ export const PALETTE = {
   // See policeCabGeometry() in sim/traffic.js. (A first pass ran it the other way round, white
   // under baby blue; a pastel cab rendered grey-teal under the low warm sun.)
   policeBody: '#0091FF',
+  // A cop running from the taxi, and the orb that does it to them (game/spook.js): a candy pink, the
+  // far side of the wheel from the livery so the whole fleet visibly turns at play zoom.
+  copSpooked: '#FF3DB4',
+  spookOrb: '#FF7AD0',
+  spookGlow: '#FF4FBE',
   // The patrol cruiser's ghost outline: policeBody at its own hue and saturation, lightness raised
   // from 0.50 to 0.72 — the carBodyGhost rule.
   policeGhost: '#70C1FF',

@@ -1154,6 +1154,10 @@ const CHASE_SPEED = 2.55;
  * points of "a cop in the road ahead" and nothing else.
  */
 export const POLICE_FLEET = 4;
+
+/** A scared cop's shiver (game/spook.js): radians, and radians a second. */
+const SPOOK_SHAKE = 0.07;
+const SPOOK_SHAKE_RATE = 46;
 /**
  * ...and how many more a getaway can call in on top of that: one per checkpoint reached
  * (`ROBBER_CHECKPOINTS` in game/fares.js, `wanted` in game/robbery.js). Reserved in the instance
@@ -4140,6 +4144,11 @@ function spawnCars(rng, count, into = [], accept = null, truckChance = 0, classi
       chase: 0,
       // The patrol cruiser's catch-up, 0..1 — see PURSUIT_LIFT. Only ever set by game/patrol.js.
       pursuit: 0,
+      // A getaway's cop running from the taxi (game/spook.js): `spooked` while it is, `scared` while it
+      // is painted for it (the two come apart as it blinks back), `beaten` once the taxi has caught it.
+      spooked: false,
+      scared: false,
+      beaten: false,
       // A chasing patrol drives into the taxi rather than queueing behind it — see RAM_GAP.
       ram: false,
       // Asked to turn round in the road (game/patrol.js sets it, every frame of a chase), and the
@@ -5010,7 +5019,8 @@ export function createTraffic(
   // `policeCabMesh`, laid over the top. Its `colorIndex` is
   // left alone, so a cop car still carries the ordinary draw it would have had — which costs
   // nothing and means a cop is never the only car in the city with no colour of its own.
-  const bodyColor = (car) => (car.police ? PALETTE.policeBody : PALETTE.carBody[car.colorIndex]);
+  // ...unless it is running scared (game/spook.js), when the whole car is one candy pink.
+  const bodyColor = (car) => (car.police ? PALETTE[car.scared ? 'copSpooked' : 'policeBody'] : PALETTE.carBody[car.colorIndex]);
   // The Westfalia's two-tone is baked, so its instance colour is white — and so are its front
   // wheels', to match the rear pair baked into the same untinted body. Every body mesh gets the
   // car's colour at its index, drawn or not, so a slot is right whichever body it next wears.
@@ -5251,6 +5261,16 @@ export function createTraffic(
     paint(car, car.instanceIndex);
   }
 
+  /** Repaint a cop as frightened, or back in its livery — game/spook.js. */
+  function scareCop(car, on) {
+    if (car.scared === on || ambient[car.instanceIndex] !== car) return;
+    car.scared = on;
+    paint(car, car.instanceIndex);
+    mesh.instanceColor.needsUpdate = true;
+    for (const classic of classicList) classic.instanceColor.needsUpdate = true;
+    if (wheelMesh.instanceColor) wheelMesh.instanceColor.needsUpdate = true;
+  }
+
   function countPolice() {
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     for (const classic of classicList) classic.instanceColor.needsUpdate = true;
@@ -5291,6 +5311,7 @@ export function createTraffic(
     car.police = false;
     car.siren = false;
     car.chase = 0;
+    car.spooked = car.scared = car.beaten = false;
     car.pursuit = 0;
     car.ram = false;
     car.skin = null;
@@ -6025,7 +6046,9 @@ export function createTraffic(
       lightLocal.compose(SIREN_HOUSING_AT, LIGHT_QUAT, lightScale.setScalar(car.police ? 1 : 0));
       lightMatrix.multiplyMatrices(matrix, lightLocal);
       sirenHousingMesh.setMatrixAt(car.instanceIndex, lightMatrix);
-      lightLocal.makeScale(car.police ? 1 : 0, car.police ? 1 : 0, car.police ? 1 : 0);
+      // Off while it is running scared (game/spook.js): the ordinary roof under it is in the body's colour.
+      const cap = car.police && !car.scared ? 1 : 0;
+      lightLocal.makeScale(cap, cap, cap);
       lightMatrix.multiplyMatrices(matrix, lightLocal);
       policeCabMesh.setMatrixAt(car.instanceIndex, lightMatrix);
     }
@@ -7237,7 +7260,7 @@ export function createTraffic(
         : -Infinity;
       if (cop.state === 'drive') {
         const was = cop.passing;
-        const hunting = cop.chase > 0 && taxiActive && cop.roadblock === 0;
+        const hunting = cop.chase > 0 && !cop.spooked && taxiActive && cop.roadblock === 0;
         if (cop.passing) {
           // Committed: stay out until clear of the taxi's nose. A pass that has gone wrong — the
           // taxi took off on the pill, or the light ahead turned — is abandoned, but a cop that is
@@ -9154,7 +9177,9 @@ export function createTraffic(
       // way. 'YXZ' is Ry·Rx·Rz: yaw first, so the roll turns about the body, and the lean is the
       // same at every heading. (The two orders agree exactly at yaw 0, which is why the passing
       // lab — a road running due east — could never have caught this.)
-      quat.setFromEuler(euler.set(roll, car.yaw, shownPitch, BODY_EULER_ORDER));
+      // A scared cop shakes in its tyres (game/spook.js). Drawn only.
+      const shake = car.spooked ? SPOOK_SHAKE * Math.sin(stats.time * SPOOK_SHAKE_RATE + car.instanceIndex * 1.7) : 0;
+      quat.setFromEuler(euler.set(roll + shake, car.yaw + shake * 0.8, shownPitch, BODY_EULER_ORDER));
       // Thrown by the boxing glove: a loose body with its own place and turn, and no springs under it.
       if (car.toss?.q) {
         pos.set(car.x + car.toss.x, ROAD_Y + car.toss.y, car.z + car.toss.z);
@@ -9252,6 +9277,7 @@ export function createTraffic(
      * ambient cars repainted; see the cop-car section for why that distinction is the whole point.
      */
     enterPolice,
+    scareCop,
     /** Take one cop car off the road. Only the last one placed — see the function itself. */
     leavePolice,
     /** Exchange two cop cars' places in the instance buffer, so either can be made the last. */
