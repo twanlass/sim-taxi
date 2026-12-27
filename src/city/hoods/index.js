@@ -22,6 +22,7 @@ import { HOOD as boardwalk } from './boardwalk.js';
 import { HOOD as industrial } from './industrial.js';
 import { HOOD as campus } from './campus.js';
 import { VENUES } from './venues.js';
+import { CIVIC } from './civic.js';
 
 const KITS = [chinatown, harbor, uptown, oldtown, boardwalk, industrial, campus];
 
@@ -198,7 +199,7 @@ export function buildHoodBlocks(blocks, seed = 0) {
     .map((b) => (b.kit.slot === 'venue' ? { ...b, bounds: b.kit.bounds } : b));
   for (const block of sites) {
     const kit = kitFor(block.kit.hood);
-    const piece = block.kit.slot === 'venue' ? VENUES.find((v) => v.id === block.kit.venue) : pieceFor(kit, block);
+    const piece = block.kit.slot === 'venue' ? [...VENUES, ...CIVIC].find((v) => v.id === block.kit.venue) : pieceFor(kit, block);
     const { cx, cz, x0, x1, z0, z1 } = block.bounds;
     const rng = makeRng((seed + Math.floor(hash01(cx, cz) * 1e6)) >>> 0);
     const built = piece.create(block, rng);

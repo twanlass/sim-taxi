@@ -35,6 +35,13 @@ const VENUE_HOODS = [
   ['venue-bowl', ['uptown', 'boardwalk', 'oldtown', 'campus']],
   ['venue-airport', ['industrial', 'harbor']],
 ];
+// The civic buildings, one block each (city/hoods/civic.js), and the hoods each may stand in. Planned
+// with the venues and under the same switch.
+const CIVIC_HOODS = [
+  ['civic-police', ['downtown', 'uptown', 'oldtown']],
+  ['civic-hospital', ['uptown', 'campus', 'downtown']],
+  ['civic-fire', ['oldtown', 'chinatown', 'industrial', 'downtown']],
+];
 
 /**
  * Hand the metro's hood blocks to their kits (city/hoods/index.js): `block.type = 'hood'` takes a
@@ -314,6 +321,22 @@ export function createLayout(rng, { accept = () => true } = {}) {
       cells.forEach(([bi, bj], part) => venueCells.set(`${bi},${bj}`, { id, part, cells }));
       closed.push(segmentKey(pick.bi + 1, pick.bj, pick.bi + 1, pick.bj + 1));
     }
+    // The civic buildings: one free block each, the first by hash in the first hood on the list
+    // that has one. They close nothing, so the only thing they change is who builds on the block.
+    for (const [id, hoods] of CIVIC_HOODS) {
+      const cells = [];
+      for (let bi = 0; bi < GRID_I; bi++) {
+        for (let bj = 0; bj < GRID_J; bj++) {
+          const hood = hoodOf(bi, bj);
+          if (!hoods.includes(hood) || takenV(bi, bj)) continue;
+          const at = blockBoundsUnpaved(bi, bj);
+          cells.push({ bi, bj, rank: hoods.indexOf(hood), key: Math.abs(Math.sin(at.cx * 31.71 + at.cz * 17.393 + id.length) * 43758.5453) % 1 });
+        }
+      }
+      cells.sort((p, q) => p.rank - q.rank || p.key - q.key);
+      const pick = cells[0];
+      if (pick) venueCells.set(`${pick.bi},${pick.bj}`, { id, part: 0, cells: [[pick.bi, pick.bj]] });
+    }
   }
 
   // The river's bridgeless crossings join the districts' closures: from here down nothing knows
@@ -374,9 +397,9 @@ export function createLayout(rng, { accept = () => true } = {}) {
   for (const b of blocks) {
     const v = venueCells.get(`${b.bi},${b.bj}`);
     if (!v) continue;
-    const [p, q] = v.cells.map(([bi, bj]) => blockBounds(bi, bj));
-    const x0 = Math.min(p.x0, q.x0); const x1 = Math.max(p.x1, q.x1);
-    const z0 = Math.min(p.z0, q.z0); const z1 = Math.max(p.z1, q.z1);
+    const lots = v.cells.map(([bi, bj]) => blockBounds(bi, bj));
+    const x0 = Math.min(...lots.map((p) => p.x0)); const x1 = Math.max(...lots.map((p) => p.x1));
+    const z0 = Math.min(...lots.map((p) => p.z0)); const z1 = Math.max(...lots.map((p) => p.z1));
     b.kit = { hood: b.hood, slot: 'venue', venue: v.id, part: v.part, bounds: { x0, x1, z0, z1, cx: (x0 + x1) / 2, cz: (z0 + z1) / 2 } };
   }
   const isGreen = (bi, bj) => blocks.some((b) => b.bi === bi && b.bj === bj && b.type === 'park');

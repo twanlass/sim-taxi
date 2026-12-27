@@ -1952,6 +1952,27 @@ builds nothing. No bend is planned on either, and the hood's street dressing ski
 publishes `anchors.doors`, where a rider or a group would wait; the fare board does not read them
 yet.
 
+### Civic buildings: police, fire, hospital
+
+One block each (city/hoods/civic.js), planned with the venues and under the same switch
+(`?venues=classic`): `CIVIC_HOODS` in layout.js names the hoods each may stand in, best first, and
+the block is the first free one by hash. They close no street, so all they change is who builds on
+the block; the kit claim is a venue's with one cell.
+
+- **Police station** (downtown first): stone under blue, a helipad on the roof, a radio mast with a
+  blinking lamp, and a garage portal with a hatched ramp on its +X side. `anchors.garage` is the
+  ramp's mouth at the kerb, there for the cruisers to drive out of; nothing uses it yet, and the
+  patrol cars still appear where sim/police.js puts them.
+- **Fire station** (oldtown first): a brick engine house with two bay doors on +Z, a hose tower at
+  the back corner. `anchors.bays` are the two doors.
+- **Hospital** (uptown first): a ward tower with a red cross and a roof pad, a low emergency wing
+  with a canopy, and an ambulance parked on a hatched stand. The ambulance is part of the building:
+  there is no ambulance in the traffic model.
+
+Tyler, 2026-12-27: "a proper police station where cop cars come from ... a helipad on top or
+something, and then an underground garage", "a hospital and a fire station, since we have a fire
+truck".
+
 ### The sea on two sides, and the lighthouse bluff
 
 The metro has a coast. `HARBOR` and `SOUTH_SHORE` (grid.js), which were the 6 x 7 city's, are on
