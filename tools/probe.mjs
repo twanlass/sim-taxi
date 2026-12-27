@@ -201,7 +201,7 @@ import {
   bounceOffset, KICK_SCALE, KICK_HOP, RIM_SCALE, RIM_OFFSET, EMISSIVE, HIGHLIGHT_EMISSIVE,
   DIAMOND_HALF_H, BOUNCE_HEIGHT, PLUMBOB_CLASSIC, HOURGLASS_TILT, insideHourglass, MARKER_SHAPE, PIE_TURN, PIE_FACES_PER_WEDGE, pieWedgeOf, PIE_SLICES, PIE_RIM, pieShown,
 } from '../src/geometry/diamond.js';
-import { edgeFadeFor, edgeSizeFor, spreadAlongBand } from '../src/game/farepointers.js';
+import { cutoutStep, edgeFadeFor, edgeSizeFor, spreadAlongBand } from '../src/game/farepointers.js';
 import { BACKGROUND_SCALE, CRYSTAL_TOP, createFareMarker, sliceKnockScale } from '../src/game/faremarker.js';
 import { QUESTION_GEO } from '../src/geometry/questionmark.js';
 import { ROBBER } from '../src/geometry/people.js';
@@ -4630,6 +4630,13 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
   check('...and a fainter one, on the same distance',
     edgeFadeFor(40) === 0 && Math.abs(edgeFadeFor(120) - 0.45) < 1e-9
     && edgeFadeFor(60) > 0 && edgeFadeFor(60) < edgeFadeFor(100));
+  // Held sideways on an iPhone 17 Pro (402 high, 62 of inset): on the glass at the ends of the side, round
+  // the Dynamic Island in the middle (its inner edge is 51 in, and half an icon is 16), and no jump between.
+  const steps = Array.from({ length: 403 }, (_, y) => cutoutStep(y, 402, 62));
+  check('an off-screen rider parks at the glass, and steps in only round the camera cutout',
+    steps[64] === 30 && steps[350] === 30 && steps[201] >= 51 + 16 && steps[201 - 63] >= 51 + 16
+    && cutoutStep(201, 402, 0) === 30
+    && steps.every((v, y) => y === 0 || Math.abs(v - steps[y - 1]) < 2), `${steps[64]} / ${steps[201]}`);
   // Two pies either side of the band's top-left corner are neighbours, though the perimeter's own
   // count puts them a lap apart.
   const cornered = [{ px: 40, py: 36, off: 50 }, { px: 36, py: 44, off: 50 }];

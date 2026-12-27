@@ -1975,7 +1975,7 @@ its own way back. The app now does the same, from the same code.
   over. The app had been drawing both. Pointers are aimed at y = 0.1 and carry the mark's ground
   point for the tap.
 - **The edge pie** (farepointers.js, #982). A waiting rider out of frame keeps their own crystal,
-  slid to the frame edge (30pt in, 64 at the top: `FarePointers.band`) by `FareMarker.setShift` (screen offset turned into world through
+  slid to the frame edge (30pt from the glass, 64 at the top: `FarePointers.band`; stepped in round the camera cutout, `clearCutout`) by `FareMarker.setShift` (screen offset turned into world through
   `Camera.basis()`, lifted 60 units toward the eye, scaled to 32pt across). `FarePointers.edgePie`
   does the arithmetic, `GameBridge` applies it each frame and zeroes any crystal it did not slide,
   and `FarePointer.edge` is the pad a tap lands on. No arrow is drawn beside it (`bare`) but for the

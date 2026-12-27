@@ -35,8 +35,36 @@ enum FarePointers {
     static func band(w: Double, h: Double, safe: Speech.Insets) -> (minX: Double, maxX: Double, minY: Double, maxY: Double) {
         let side = EDGE_ARROW ? EDGE_MARGIN : min(EDGE_MARGIN, EDGE_ICON_MARGIN)
         let top = EDGE_ARROW ? EDGE_MARGIN : EDGE_ICON_TOP
+        #if os(iOS)
+        // Measured from the glass: held sideways an iPhone insets both sides by the cutout's 62, and only
+        // one of them has it, across the middle alone (`clearCutout`). A TV's inset is its overscan.
+        if !EDGE_ARROW { return (side, w - side, safe.top + top, h - safe.bottom - side) }
+        #endif
         return (safe.left + side, w - safe.right - side, safe.top + top, h - safe.bottom - side)
     }
+    /// farepointers.js `cutoutStep`: how far from the glass an icon's centre stands on the side with the
+    /// camera cutout, at row `y`: EDGE_ICON_MARGIN clear of it, just inside the safe area beside it.
+    static let CUTOUT_GAP = 22.0
+    static let CUTOUT_EASE = 40.0
+    static let CUTOUT_CLEAR = 10.0
+    static func cutoutStep(_ y: Double, _ h: Double, _ inset: Double) -> Double {
+        if inset <= 0 { return EDGE_ICON_MARGIN }
+        // Half the cutout's length down the side: a Dynamic Island's, else a notch's.
+        let past = (abs(y - h / 2) - (inset > 55 ? 63 : 105) - CUTOUT_GAP) / CUTOUT_EASE
+        let t = min(1, max(0, 1 - past))
+        return EDGE_ICON_MARGIN + (inset + CUTOUT_CLEAR - EDGE_ICON_MARGIN) * t * t * (3 - 2 * t)
+    }
+    enum CutoutSide { case left, right }
+    /// `clearCutout`: a parked icon round the cutout, after the spread.
+    static func clearCutout(_ p: CGPoint, _ side: CutoutSide?, w: Double, h: Double, safe: Speech.Insets) -> CGPoint {
+        if EDGE_ARROW { return p }
+        switch side {
+        case .left?: return CGPoint(x: max(Double(p.x), cutoutStep(Double(p.y), h, safe.left)), y: Double(p.y))
+        case .right?: return CGPoint(x: min(Double(p.x), w - cutoutStep(Double(p.y), h, safe.right)), y: Double(p.y))
+        case nil: return p
+        }
+    }
+
     /// The farther the rider, the smaller their edge mark (farepointers.js `edgeSizeFor`): full size at
     /// EDGE_NEAR street units from the taxi, EDGE_FAR_SCALE of it at EDGE_FAR.
     static let EDGE_NEAR = 40.0

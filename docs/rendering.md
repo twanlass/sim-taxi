@@ -5471,7 +5471,10 @@ both ramped over the first 36px so neither steps.
 either"). The icon parks on the side of the frame nearest its rider and slides along it, so where it
 sits is the direction. It parks 30px from the glass (`EDGE_ICON_MARGIN`; 64px at the top, under the
 cash and the shift bar) rather than in the arrows' 72px Joystick band: that far in, with no arrow, it
-read as a rider standing on the street under it. Its pooled div stays, empty (`.is-bare`), as the pad
+read as a rider standing on the street under it. The sides are measured from the glass and not the safe
+area, because a phone held sideways insets both by the cutout's 62px and that put the icon out over the
+fog (Tyler, 2026-12-26: "More rogue markers"); on the side that has the cutout it steps in round it
+(`cutoutStep`). Its pooled div stays, empty (`.is-bare`), as the pad
 a tap lands on. The bank's rider keeps a small arrow, because nothing stands over them in the world to
 slide (`marker.hasIcon`). `?edgearrow=classic` puts the arrow (`.is-edge`, 32px, at the icon's rim,
 fading over 24px as the disc comes into frame) and the old band back.

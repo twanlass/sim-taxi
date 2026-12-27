@@ -197,6 +197,32 @@ const EDGE_ARROW = typeof window !== 'undefined'
 // little air. The top keeps clear of the cash, the shift bar and the pause button.
 const EDGE_ICON_MARGIN = 30;
 const EDGE_ICON_TOP = 64;
+// The sides are measured from the glass, not from the safe area. Held sideways an iPhone reports 62px
+// of inset on *both* sides, which put the icon 92px in: over the fog on a side of the map, a green head
+// with no street under it, reported as a rogue marker (Tyler, 2026-12-26). Only one side has the
+// camera cutout, and only across the middle of it, so the icon steps in for those rows alone
+// (`cutoutStep`). The top and bottom keep their insets: the HUD and the home bar are really there.
+const CUTOUT_GAP = 22;         // px past the cutout's end before the icon may be on the glass: half of it and air
+const CUTOUT_EASE = 40;        // rows over which it steps in, so it slides round rather than jumping
+const CUTOUT_CLEAR = 10;       // px in from the safe inset where it stands beside the cutout
+/** Half the cutout's length down the side: a Dynamic Island's (insets of 59 and up), else a notch's. */
+const cutoutHalf = (inset) => (inset > 55 ? 63 : 105);
+/**
+ * How far from the glass an icon's centre stands on a side with the cutout, at row `y` of `h`.
+ * EDGE_ICON_MARGIN clear of the cutout, just inside the safe area beside it.
+ */
+export function cutoutStep(y, h, inset) {
+  if (inset <= 0) return EDGE_ICON_MARGIN;
+  const past = (Math.abs(y - h / 2) - cutoutHalf(inset) - CUTOUT_GAP) / CUTOUT_EASE;
+  const t = Math.min(1, Math.max(0, 1 - past));
+  return EDGE_ICON_MARGIN + (inset + CUTOUT_CLEAR - EDGE_ICON_MARGIN) * t * t * (3 - 2 * t);
+}
+/** Which side the cutout is on, held sideways: 'left', 'right', or null upright. */
+function cutoutSide() {
+  const angle = window.orientation ?? window.screen?.orientation?.angle ?? 0;
+  if (angle === 90) return 'left';
+  return angle === -90 || angle === 270 ? 'right' : null;
+}
 const EDGE_PIE_LIFT = 60;      // world units toward the camera at full offset
 const EDGE_PIE_PX = 32;        // the pie's diameter on the edge, in px: the arrow's size (.is-edge)
 const EDGE_PIE_RAMP_PX = 36;   // offset over which the lift and the growth come in
@@ -553,6 +579,10 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
     const h = viewport ? viewport.height() : window.innerHeight;
     const side = EDGE_ARROW ? edgeMargin : Math.min(edgeMargin, EDGE_ICON_MARGIN);
     const top = EDGE_ARROW ? edgeMargin : EDGE_ICON_TOP;
+    if (!EDGE_ARROW) {
+      return { w, h, minX: side, maxX: w - side, cutout: cutoutSide(),
+        minY: safe.top + top, maxY: h - safe.bottom - side };
+    }
     return { w, h, minX: safe.left + side, maxX: w - safe.right - side,
       minY: safe.top + top, maxY: h - safe.bottom - side };
   }
@@ -570,6 +600,12 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
     const px = Math.min(band.maxX, Math.max(band.minX, sx));
     const py = Math.min(band.maxY, Math.max(band.minY, sy));
     return { a, z: projected.z, sx, sy, px, py, off: Math.hypot(px - sx, py - sy) };
+  }
+
+  /** The parked icon round the camera cutout, after the spread (`cutoutStep`). */
+  function clearCutout(placed, band) {
+    if (band.cutout === 'left') placed.px = Math.max(placed.px, cutoutStep(placed.py, band.h, safe.left));
+    if (band.cutout === 'right') placed.px = Math.min(placed.px, band.w - cutoutStep(placed.py, band.h, safe.right));
   }
 
   function edgePie(arrow, fare, world, color, band, placed, size, fade) {
@@ -772,6 +808,7 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
       && fare.slot?.marker?.setShift && fare.slot.marker.group?.visible;
     for (const fare of kerb) if (edgeFare(fare)) placements.set(fare, edgeClamp(fare, band));
     spreadAlongBand([...placements.values()], band.minX, band.maxX, band.minY, band.maxY);
+    for (const placed of placements.values()) clearCutout(placed, band);
     for (const fare of kerb) {
       if (fare.stage !== 'waiting') continue;
       // The bank rider stands on the bank's steps rather than a kerb corner (`kerbFor`, game/fares.js).
