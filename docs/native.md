@@ -2781,7 +2781,7 @@ clone could not resolve the older commits.
 | `Game/RepairStorm.swift` | `src/game/repairstorm.js`, `src/geometry/repairstorm.js` | b9ce1cb |
 | `Game/GarageDeck.swift`, `PackOpening.swift`, `UI/GarageMenuView.swift` | `src/game/garagecards.js`, `src/game/packopening.js` | 8812dd71 |
 | `Game/TaxiParts.swift`, `Game/TaxiMesh.swift` (`wear`), `tools/kit.mjs` (the fitted parts) | `src/geometry/taxiparts.js`, `src/geometry/streettaxi.js`, `src/geometry/taxi.js` (`setParts`) | f3dcb872 |
-| `Game/Upgrades.swift`, `PartSprings.swift`, `Tumble.swift`, `StreetParts.swift`, `RiderFall.swift`, `Magnet.swift`, `Ejector.swift`, `Goose.swift`, `Squawk.swift`, `SlideSparks.swift`, `Disco.swift`, `PartsRig.swift`, `PartsMesh.swift`, `PartsWire.swift`, `tools/partstrace` | `src/game/upgrades.js`, `src/game/streetparts.js`, `src/game/tumble.js`, `src/game/magnet.js`, `src/game/ejector.js`, `src/game/riderfall.js`, `src/game/goose.js`, `src/game/squawk.js`, `src/game/slidesparks.js`, `src/game/disco.js`, `src/game/sparkles.js`, `src/geometry/taxi.js` (`buildUpgrades`), `src/geometry/flex.js`, `src/geometry/mirrorball.js`, `src/geometry/boxingglove.js`, `src/geometry/magnet.js`, `src/geometry/rooftoys.js`, `src/geometry/ejectorseat.js` | 9cf009d1 |
+| `Game/Upgrades.swift`, `PartSprings.swift`, `Tumble.swift`, `StreetParts.swift`, `RiderFall.swift`, `Magnet.swift`, `Ejector.swift`, `Goose.swift`, `Squawk.swift`, `SlideSparks.swift`, `Disco.swift`, `Airbag.swift`, `PartsRig.swift`, `PartsMesh.swift`, `PartsWire.swift`, `tools/partstrace` | `src/game/upgrades.js`, `src/game/streetparts.js`, `src/game/tumble.js`, `src/game/magnet.js`, `src/game/ejector.js`, `src/game/riderfall.js`, `src/game/goose.js`, `src/game/squawk.js`, `src/game/slidesparks.js`, `src/game/disco.js`, `src/game/sparkles.js`, `src/game/airbag.js`, `src/geometry/taxi.js` (`buildUpgrades`), `src/geometry/flex.js`, `src/geometry/mirrorball.js`, `src/geometry/boxingglove.js`, `src/geometry/magnet.js`, `src/geometry/rooftoys.js`, `src/geometry/ejectorseat.js` | 9cf009d1 |
 | `Game/CarDamage.swift` | `src/game/cardamage.js` | b6acc948 |
 | `Game/RepairFx.swift` | `src/game/repairfx.js` | 4587615f |
 | `Game/Errands.swift` | `src/main.js`: `routeTo`, `scriptedRouteTo`, `freeStops`, `canRepair`, `canFuel`, `resumeJob`, `divertToParcel`, the depot run's and the lots' hooks (L1669-1855), the picker's package branch, the `detoured` re-plan (L9597), the courier's events (L10148) | f18cf74e |
@@ -3438,7 +3438,7 @@ The garage is a room of the game's own renderer, with a deck of cards over it in
 
 ## The rest of the shop's parts (port of #995)
 
-The glove, the rider magnet, the ejector seat, the goose, the disco ball and the hats, and what all twelve
+The glove, the rider magnet, the ejector seat, the goose, the disco ball and the hats, and what all thirteen
 parts do to the drive. The garage sells them (`PartsWire` sets `Game.shopStock`), and `-parts glove,goose` (or
 `all`) puts them on without a visit, as `?parts=` does on the web.
 
@@ -3450,6 +3450,7 @@ parts do to the drive. The garage sells them (`PartsWire` sets `Game.shopStock`)
 | `game/{magnet,ejector,riderfall,goose,squawk,slidesparks}.js`, `game/{disco,sparkles}.js` | a file each, `Disco.swift` for the last two |
 | `geometry/mirrorball.js` | `MirrorBall` in `PartsMesh.swift` |
 | `game/partloss.js`, `geometry/taxi.js` `trunkLoad` | `PartLoss.swift`, `TaxiDamageRig.trunkLoad` |
+| `game/airbag.js`, `geometry/airbagball.js` | `Airbag.swift` (`BallBounce`, and `Airbag` for the drawing), `CrashWire.airbagSave` |
 | `main.js`'s wiring | `PartsWire.swift` |
 
 **The trunk's load has no node in the kit.** `TaxiDamageRig.trunkLoad` is a transform under the damage rig's group,
@@ -3474,15 +3475,21 @@ calls `setTaxiFit` for the four looks above and hands the rest to the rig, the c
 - **The rider in the ejector seat is posed in the world every frame,** where the web hangs them off the seat.
   The crash tape gets them as a node of their own (`SeatedRiderNode`, `GuestTape.swift`). The air behind an
   ejected rider is one node, `eject-stream`, whose every corner is rewritten as a `TaxiPatch`.
-- The ball's stars are clones of the fender's glint quad.
+- The mirror ball's stars are clones of the fender's glint quad.
+- **The airbag belongs to the crash rather than to `PartsWire`,** because what it does to the taxi is shrink the
+  crash's stand-in for it (`taxiGroup`). The beach ball is on the crash tape and its scraps are a pool. The kit
+  has all three nodes by graft: `tools/kitgraft.mjs --names airbag,airbag-shreds --worn airbag`. Whoever is in the
+  ejector seat is hidden by hand while the ball is up, since shrinking the taxi does not reach them. With no
+  tap mode here, the ball is always under the stick.
 
 A celebrity's photographers are chasers to the goose too, and a group walks on past the magnet and the
 ejector seat, as on the web. The goose is silent on both until there are recordings.
 
 **It needs a new `kit.bin`.** Without one the log says which nodes are missing, and the parts work unseen.
-`tools/partstrace.mjs` runs eight scripted drives on both and compares every number the parts draw from; see
+`tools/partstrace.mjs` runs nine scripted drives on both and compares every number the parts draw from; see
 the head of that file for the two commands. 2026-12-25: 18,300 lines each, the same to the sixth decimal but
-for a car the glove has sent rolling, which drifts apart by up to 0.003 units.
+for a car the glove has sent rolling, which drifts apart by up to 0.003 units. The ninth is the airbag, with the
+collisions that set it off: 2,285 lines, 2026-12-27, not one different.
 
 ## Special riders in Arcade's shifts (port of #994)
 

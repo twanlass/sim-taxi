@@ -39,7 +39,7 @@ final class TaxiMarker {
     /// main.js L10301: `show` = `!fares.carrying() && !getaway() && !hudAway && !gameOver`.
     func update(_ show: Bool) {
         if show != on { on = show }
-        let p = project(taxi.x, TaxiMarker.ROOF_Y, taxi.z)
+        let p = project(taxi.x, TaxiMarker.ROOF_Y + taxi.headroom, taxi.z)
         x = p.x - size.x / 2
         y = p.y - GAP_PX - size.y
     }

@@ -111,13 +111,16 @@ final class GameFx {
     /// main.js L9638 and L10265-10276: what is pinned to the car's position this frame, after it moved.
     func updateLate(_ dt: Double, taxi: Car, boosting: Bool, clock: Double) {
         impact.update(dt)
-        taxiFx.layRubber(taxi, dt)
-        taxiFx.wetTyres(taxi)
+        // No tyres on the road while it is a beach ball (Game/Airbag.swift).
+        if !taxi.ball {
+            taxiFx.layRubber(taxi, dt)
+            taxiFx.wetTyres(taxi)
+            taxiFx.turfTyres(taxi)
+            taxiFx.kickDust(taxi)
+        }
         taxiFx.pondSplash(taxi)
-        taxiFx.turfTyres(taxi)
-        taxiFx.kickDust(taxi)
         let tier = max(0, taxi.driftTier - 1)
-        locoFlame.update(dt, taxi, boosting, taxi.drift?.phase == "carry" || taxi.freeKick > 0, DRIFT_CHAIN.flame[tier], Double(tier))
+        locoFlame.update(dt, taxi, boosting && !taxi.ball, taxi.drift?.phase == "carry" || taxi.freeKick > 0, DRIFT_CHAIN.flame[tier], Double(tier))
         airTrails?.update(clock, taxi)
     }
 

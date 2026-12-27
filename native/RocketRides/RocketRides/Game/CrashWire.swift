@@ -35,6 +35,8 @@ enum CrashCue {
     case replayImpact
     /// The thrown driver coming down (L3048).
     case ejectionLand(hard: Double)
+    /// The airbag going off, and the ball it makes of the taxi coming down (Game/Airbag.swift).
+    case airbag, ballLand(gain: Double, rate: Double)
 }
 
 // main.js L4061-4075: what the two shells keep of the taxi's speed, and how hard each is slewed.
@@ -82,6 +84,8 @@ final class CrashWire {
     let taxiRig: TaxiDamageRig
     let taxiDamage: TaxiDamage
     let carDamage: CarDamage
+    /// The shop's airbag, blown up or not (Game/Airbag.swift).
+    let airbag: Airbag
     private(set) var tape: Tape!
     private(set) var replay: CrashReplay!
     private(set) var iris: IrisOut!
@@ -156,6 +160,7 @@ final class CrashWire {
         }
         out += plumes
         out.append(seatedRider)
+        out += [airbag.root, airbag.ball]
         if let reels { out += reels.tapeRoots() }
         return out
     }
@@ -245,6 +250,7 @@ final class CrashWire {
         taxiGroup.quaternion = traffic.taxiPose.quaternion
         taxiRig = TaxiDamageRig(group: taxiGroup, pods: pods)
         taxiDamage = TaxiDamage(damage: taxiRig, taxi: traffic.taxi, maxHp: TAXI_HP, fx: crashFx, roadY: ROAD_Y)
+        airbag = Airbag(cars: { [unowned traffic] in traffic.cars }, taxi: traffic.taxi, group: taxiGroup)
         let carDamageRng = Rng(run + 137)
         carDamage = CarDamage(traffic: traffic, fx: crashFx, roadY: ROAD_Y, rng: { carDamageRng.next() })
         land = { [unowned game] x, z, hard in
@@ -274,6 +280,7 @@ final class CrashWire {
         collisions.onBump { [unowned self] e in self.bumped(e) }
         collisions.onCrush { [unowned self] e in self.crushLanding(e) }
         collisions.onImpact { [unowned self] e in self.impact(e) }
+        wireAirbag()
         // L3438-3457: a Big Air that came down on a car pays Crushin' It on landing.
         traffic.onTaxiLand { [unowned self] e in
             // L3438: Big Air (or Mega Air, off the rising drawbridge) lands on the combo meter first.
@@ -341,6 +348,65 @@ final class CrashWire {
             } else {
                 _ = game.boxSpill?.hit(e.other, e.closing, e.nx, e.nz)
             }
+        }
+    }
+
+    // MARK: The airbag
+
+    /// main.js `airbagSave`: the hit that would have been the wreck, off a car or a wall, blows the taxi up into a
+    /// beach ball instead. The bump's star and noise, a beat of slow motion, and it is off the car's books.
+    func airbagSave(x: Double, z: Double, nx: Double, nz: Double, closing: Double) {
+        let taxi = game.traffic.taxi
+        game.parts?.owned.lose("airbag")
+        game.parts?.wear()
+        taxi.airbag = false
+        game.camera.kickShake(1.6)
+        game.onSound?(.haptic("bump"))
+        // No recording of an airbag or a rubber ball yet: the crash, and the jump's takes for the bounces.
+        game.onCrashCue?(.airbag)
+        if let fx = game.fx {
+            fx.impact.fire(x, z, closing)
+            let across = atan2(-nz, nx)
+            fx.sparks.burst(x, ROAD_Y + 0.6, z, across + Double.pi / 2, 12, 8)
+            fx.sparks.burst(x, ROAD_Y + 0.6, z, across - Double.pi / 2, 12, 8)
+            fx.dust.burst(taxi.x, taxi.z, taxi.yaw, 20, 0.8, ring: 1, linger: 0.9)
+        }
+        taxiDamage.hit(x, z)
+        game.onFlow?(.popLabel("Airbag!"))
+        airbag.start(at: nowMs)
+    }
+    private func wireAirbag() {
+        let game = self.game, taxi = game.traffic.taxi
+        func offline(_ other: Car) { if other.robo, game.flow?.shareOn() == true { game.robotaxis?.disable(other) } }
+        collisions.onSave { [unowned self] e in
+            airbagSave(x: e.x, z: e.z, nx: e.nx, nz: e.nz, closing: e.closing)
+            carDamage.hit(e.other, e.x, e.z, closing: e.closing)
+            game.story?.copBumped(e.other)
+            offline(e.other)
+        }
+        // Whoever is in the ejector seat is posed in the world, so shrinking the taxi does not put them away.
+        airbag.bounce.onStart.append { [unowned game] in game.parts?.ejector.seated?.show(false) }
+        airbag.bounce.onBounce.append { [unowned game] speed in
+            game.onCrashCue?(.ballLand(gain: min(0.8, 0.25 + speed * 0.03), rate: 1.25))
+            game.fx?.dust.burst(taxi.x, taxi.z, taxi.yaw, 10, 0.5, ring: 0.8)
+            game.camera.kickShake(0.25)
+            game.onSound?(.haptic("bump"))
+        }
+        airbag.bounce.onCar.append { [unowned self, unowned game] other, at in
+            game.onCrashCue?(.thump(gain: min(0.9, 0.4 + at.hit * 0.03)))
+            game.fx?.impact.fire(other.x, other.z, 12, size: 0.6, y: ROAD_Y + max(1.2, at.y))
+            game.camera.kickShake(0.5)
+            game.onSound?(.haptic("bump"))
+            carDamage.hit(other, taxi.x, taxi.z, closing: 10)
+            offline(other)
+        }
+        airbag.bounce.onPop.append { [unowned self, unowned game] in
+            if let e = game.parts?.ejector, e.riding { e.seated?.show(true) }
+            game.onCrashCue?(.ballLand(gain: 0.9, rate: 1))
+            taxiDamage.calm()
+            game.fx?.dust.burst(taxi.x, taxi.z, taxi.yaw, 18, 0.8, ring: 1, linger: 0.7)
+            game.camera.kickShake(0.9)
+            game.onSound?(.haptic("bump"))
         }
     }
 
@@ -543,8 +609,10 @@ final class CrashWire {
             taxiGroup.quaternion = traffic.taxiPose.quaternion
         }
         collisions.update(dt)
-        taxiDamage.update(dt)
+        // Inside its airbag there is no car to lean or to smoke.
+        if !airbag.active { taxiDamage.update(dt) }
         game.parts?.loss?.update(dt)
+        airbag.update(dt)
         carDamage.update(dt)
         for shell in shells + crushShells where !(shell.guest is GuestWreck) {
             traffic.writeWreckShell(shell.car, shell.node.visible ? shell.node.matrix : zeroMatrix, keep: shell.node.tint.x,
@@ -604,7 +672,7 @@ final class CrashWire {
 
     func dilate(_ wallDt: Double) -> Double {
         let now = nowMs
-        let crushScale = crushSlowMo.scale(now, !crushPops.isEmpty)
+        let crushScale = min(crushSlowMo.scale(now, !crushPops.isEmpty), airbag.beat(now))
         var dt = wallDt
         if let e = game.flow?.ending, now < e.slowMoUntil {
             let t = 1 - (e.slowMoUntil - now) / RunFlow.SLOW_MO_DURATION
@@ -763,7 +831,7 @@ final class CrashWire {
             traffic.reviveWrecks()
             for car in scorched where !car.crashed && traffic.cars.contains(where: { $0 === car }) { traffic.restorePaint(car) }
             scorched.removeAll { !$0.crashed }
-        case .taxiDamageReset: taxiDamage.reset()
+        case .taxiDamageReset: taxiDamage.reset(); airbag.reset()
         case .hitCueClear: hitCue.clear()
         case .runVarsZero:
             endSpot = nil
@@ -918,6 +986,7 @@ final class CrashWire {
     func pose(kit: Kit) {
         func q(_ c: CQ) -> simd_quatf { simd_quatf(ix: Float(c.x), iy: Float(c.y), iz: Float(c.z), r: Float(c.w)) }
         func v(_ c: CV3) -> SIMD3<Float> { SIMD3(Float(c.x), Float(c.y), Float(c.z)) }
+        airbag.pose(kit: kit)
         if let k = kitTaxi {
             k.position = v(taxiGroup.position)
             k.quaternion = q(taxiGroup.quaternion)

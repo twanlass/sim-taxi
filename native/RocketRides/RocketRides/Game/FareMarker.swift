@@ -298,7 +298,8 @@ final class FareMarker {
     ///   - elapsed: sim time, which every animation here is a function of
     ///   - target: what to hover over: nil while the rider waits (their kerb corner), the taxi once aboard
     ///   - secondsLeft: on the fare's clock, for the panic pulse
-    func update(_ elapsed: Double, _ target: XZ? = nil, _ secondsLeft: Double = .infinity) {
+    ///   - headroom: the taxi's, while it is a beach ball five units tall (Game/Airbag.swift)
+    func update(_ elapsed: Double, _ target: XZ? = nil, _ secondsLeft: Double = .infinity, headroom: Double = 0) {
         if !groupVisible { return }
         let dt = lastElapsed == nil ? 0 : max(0, elapsed - lastElapsed!)
         lastElapsed = elapsed
@@ -308,7 +309,7 @@ final class FareMarker {
         }
         applyBackground()
         if ring.visible { ring.update(elapsed) }
-        if let target { anchor = SIMD3(target.x, FareMarkerConsts.LIFT, target.z) }
+        if let target { anchor = SIMD3(target.x, FareMarkerConsts.LIFT + headroom, target.z) }
         if transferPending {
             from = groupPosition
             transferAt = elapsed

@@ -19,6 +19,7 @@
  *   eject   the seat in the world, points off its bent coil, the flame, the bang, and points off the air behind
  *   goose   its pose, points off the bent neck, the bill, and the squawk's notes and rings
  *   disco   its spin and stars;  slide  the chrome wheels' flares
+ *   ball    the airbag's height, squash and speed, the HP, and the hits that set it off (sim/collisions.js runs too)
  *   figs    every figure on the board: place, turn, scale, limbs
  *
  * `--diff` compares strings and booleans exactly and numbers to 2e-6: the bent tubes are single precision.
@@ -86,6 +87,8 @@ const { createEjector } = await import('../src/game/ejector.js');
 const { createGoose } = await import('../src/game/goose.js');
 const { createSquawk } = await import('../src/game/squawk.js');
 const { createDisco, dancingAt } = await import('../src/game/disco.js');
+const { createBallBounce } = await import('../src/game/airbag.js');
+const { createCollisions, TAXI_HP } = await import('../src/sim/collisions.js');
 const { createSlideSparks } = await import('../src/game/slidesparks.js');
 
 const seed = NATIVE_CITY;
@@ -134,6 +137,7 @@ const SCENARIOS = [
   { name: 'goose', parts: { goose: 1 }, run: 16, hop: 1.1, seconds: 150, chased: true, crash: 60 },
   { name: 'disco', parts: { disco: 1 }, run: 17, hop: 1.2, seconds: 120, slide: true },
   { name: 'all', parts: { glove: 1, bar: 1, magnet: 1, goose: 1, disco: 1 }, run: 18, hop: 0.7, seconds: 150, chased: true, slide: true },
+  { name: 'airbag', parts: { airbag: 1 }, run: 19, hop: 0.8, seconds: 150, reset: 100, ball: true },
 ];
 for (const sc of SCENARIOS) if (process.argv.includes('--only') && arg('only') !== sc.name) sc.skip = true;
 
@@ -191,6 +195,16 @@ for (const sc of SCENARIOS) {
   goose.listen('squawk', () => say('squawk'));
   goose.listen('stun', (hit) => say('stun', hit === heli ? null : who(hit)));
 
+  // The airbag: a fresh one, and next to no HP, every eight seconds, for whatever it runs into next.
+  const air = sc.ball ? createBallBounce({ cars: traffic.cars, taxi }) : null;
+  const hits = sc.ball ? createCollisions(traffic.cars, taxi, { hitType: true }) : null;
+  hits?.onSave((e) => { say('save', who(e.other), r(e.x), r(e.z), r(e.nx), r(e.nz), r(e.closing)); air.start(); });
+  hits?.onBump((e) => say('bump', who(e.other), r(e.damage)));
+  hits?.onImpact((e) => say('wreck', who(e.other)));
+  air?.listen('bounce', (v) => say('bounce', r(v)));
+  air?.listen('car', (c, { hit, onRoof, y }) => say('ball-car', who(c), r(hit), onRoof, r(y)));
+  air?.listen('pop', () => say('pop'));
+
   const poseTaxi = (d, i, j, back) => {
     placeCar(taxi, d, i, j, back);
     const e = entryPoint(d, i, j);
@@ -232,7 +246,7 @@ for (const sc of SCENARIOS) {
     taxi.kickCharge = taxi.slideLevel;
     if (sc.slide && n % 360 === 240) slide.fire(taxi);
     if (sc.reset && n === Math.round(sc.reset / DT)) {
-      group.updateMatrixWorld(true); fares.reset(); glove.reset(); magnet.reset(); ejector.reset(); goose.reset(); squawk.reset(); disco.reset();
+      group.updateMatrixWorld(true); fares.reset(); glove.reset(); magnet.reset(); ejector.reset(); goose.reset(); squawk.reset(); disco.reset(); air?.reset();
       say('reset');
     }
     // Where everybody was, so a jump down the timetable is not something the traffic has to survive.
@@ -262,6 +276,13 @@ for (const sc of SCENARIOS) {
 
     glove.update(DT);
     drawn.setGlove(glove.stretch(), glove.hang());
+    if (air) {
+      if (n % 480 === 0) { taxi.airbag = true; taxi.hp = 1; }
+      if (taxi.hp <= 0) taxi.hp = TAXI_HP;
+      taxi.boost = true;
+      hits.update(DT);
+      air.update(DT);
+    }
     for (const e of fares.update(DT, taxi)) say('fare', e.type, e.fare?.slot ? e.fare.slot.index : null);
     group.updateMatrixWorld(true);
     magnet.update(DT);
@@ -319,8 +340,13 @@ for (const sc of SCENARIOS) {
       }
       row.disco = { spin: r(ball.rotation.y), stars: list, floor: [-12, 0, 12].map((d2) => dancingAt(taxi.x + d2, taxi.z + d2)) };
     }
+    if (air) {
+      const s = air.state();
+      row.ball = [r(taxi.hp), Boolean(taxi.ball), r(taxi.ballGrace ?? 0), ...(s ? [r(s.t), r(s.y), r(s.v), r(s.squash), s.bounces] : [])];
+    }
     if (sc.slide) row.slide = slide.flares.map((f) => (f.visible ? v3(f.scale) : null));
-    row.figs = fares.slots.filter((s) => s.passenger.group.visible).map((slot) => {
+    // The ball has nothing to do with the figures.
+    if (!air) row.figs = fares.slots.filter((s) => s.passenger.group.visible).map((slot) => {
         const p = slot.passenger;
         const st = p.standing;
         const m = st.meshes;
