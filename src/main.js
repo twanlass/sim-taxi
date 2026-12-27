@@ -14,6 +14,7 @@ import { createGpuSharpen } from './game/gpusharpen.js';
 import { createGpuFrame, STRENGTH as GPU_AO_STRENGTH } from './game/gpuframe.js';
 import { createGpuCrt } from './game/gpucrt.js';
 import { inkLookFor } from './game/gpuink.js';
+import { RING_R } from './geometry/targetring.js';
 import { inkAs, inkState } from './game/inkclass.js';
 import { enableGlow } from './game/gpubloom.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -199,7 +200,7 @@ import { createWipe } from './game/wipe.js';
 import { createFarePointers, readSafeInsets } from './game/farepointers.js';
 import { createSirenGlow } from './game/sirenglow.js';
 import { createRobberyGlow } from './game/robberyglow.js';
-import { createRouteLine, routePath, pointAlongPath, ROUTE_OPACITY, ROUTE_BLEND_DEFAULT } from './game/routeline.js';
+import { createRouteLine, routePath, pointAlongPath, ROUTE_OPACITY, ROUTE_BLEND_DEFAULT, PATH_LINE } from './game/routeline.js';
 import { markOccluder } from './game/ssao.js';
 import { markEmissive } from './game/bloom.js';
 import { renderBudget, decideLooks, createRenderPath } from './game/renderpath.js';
@@ -5593,7 +5594,8 @@ const turfTracks = tagFx(scene, () => createSkidMarks(scene, {
 
 // Lane-width, so it is sized in world units and needs no pixel factor: it is paint on the road
 // rather than an overlay drawn at a constant screen weight.
-const routeLine = tagFx(scene, () => createRouteLine(scene));
+// One hand-painted line down the lane (`LINE` in game/routeline.js); `?pathline=classic` is the lane-wide band.
+const routeLine = tagFx(scene, () => createRouteLine(scene, { paint: PATH_LINE }));
 // Out of the rain's mirror, like the lamp pools: it is paint on the road, and it sits at exactly the
 // mirror's clip height (both 0.03), so whether it made the reflection came down to rounding. Measured
 // headless: 3,128 mirror pixels at its own height, none 0.5mm lower. On a phone that tie flipped as
@@ -5698,7 +5700,7 @@ function paintRouteBand() {
   const candy = CANDY_BAND && !!fares.job()?.santa;
   routeLine.setCandy(candy);
   if (candy) routeLine.setColor('#FFFFFF');
-  else routeLine.setColor(job ? fares.colorOf(job) : PALETTE.routeLine);
+  else routeLine.setColor(job ? fares.colorOf(job) : PATH_LINE ? PALETTE.dropLine : PALETTE.routeLine);
 }
 
 // Drag the band to send the taxi round a different way. Declared here so the picker and the
@@ -11962,7 +11964,9 @@ function tick() {
     // down it toward the drop-off (`setChevrons` in game/routeline.js; `?routedir=classic` is plain).
     paintRouteBand();
     routeLine.setChevrons(ROUTE_CHEVRONS);
-    routeLine.update(rideGuide.car, null, dt, rideGuide.path);
+    // Off the lane at the end and up to the disc's rim, which stands on the pavement corner.
+    const corner = cornerFor(rideGuide.target.i, rideGuide.target.j);
+    routeLine.update(rideGuide.car, null, dt, rideGuide.path, { x: corner.x, z: corner.z, r: RING_R });
   } else {
     routeLine.hide();
   }

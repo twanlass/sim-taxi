@@ -16,6 +16,8 @@ import { createCurseBubble } from '../geometry/cursebubble.js';
 import { createFareMarker } from './faremarker.js';
 import { sightlineClear } from './sightline.js';
 import { RING_R, RING_Y } from '../geometry/targetring.js';
+import { PALETTE } from '../palette.js';
+import { PATH_LINE } from './routeline.js';
 import { urgencyLevel, URGENCY_SEGMENTS, fareColor } from './urgency.js';
 import { popEnvelope, popHighlight, POP_TIME, POP_SCALE_RIDER } from './selectpop.js';
 import { chainSeconds, planOrigin } from './route.js';
@@ -2091,7 +2093,11 @@ export function createFareSystem(rng, scene, {
   const pinOf = (fare) => markOf(fare)
     ?? (PLAIN_HEADS && race() && waves()?.timed && !fare.vip && !fare.quest ? PLAIN_MARK : null);
   const hueOf = (hex) => { if (!hues.has(hex)) hues.set(hex, new THREE.Color(hex)); return hues.get(hex); };
+  // Aboard in a timed shift there is no clock to wear and nothing left to tell riders apart by: the line, the
+  // disc it runs to and the arrow are one yellow (Tyler, 2026-12-26: "the dropoff path is always yellow now").
+  const yellowTrip = (fare) => PATH_LINE && fare.stage === 'riding' && !!waves()?.timed && !fare.quest && !fare.santa;
   const colorOf = (fare) => {
+    if (yellowTrip(fare)) return hueOf(PALETTE.dropLine);
     const mark = markOf(fare);
     return mark ? hueOf(mark.colour) : fareColor(urgencyLevel(urgencyOf(fare)), fare.vip);
   };
@@ -2107,7 +2113,7 @@ export function createFareSystem(rng, scene, {
   function paintDropoff(fare, level) {
     if (fare.ringLevel === level) return;
     fare.ringLevel = level;
-    fare.slot.destination.ring.setColor(markOf(fare)?.colour ?? fareColor(level, fare.vip));
+    fare.slot.destination.ring.setColor((yellowTrip(fare) ? PALETTE.dropLine : markOf(fare)?.colour) ?? fareColor(level, fare.vip));
   }
 
   function beginRide(fare) {

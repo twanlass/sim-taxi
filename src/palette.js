@@ -907,6 +907,10 @@ export const PALETTE = {
   // a route with no fare behind it — the recovery re-route. Yellow rather than white because white
   // is the unclaimed-passenger marker.
   routeLine: '#FFE873',
+  // The hand-painted route line, its disc and the drop-off's arrow in a timed shift, where a rider aboard has
+  // no clock to report (`LINE` in game/routeline.js). Deeper than `routeLine`, which was picked to be added to
+  // the road and goes pale laid on it as paint.
+  dropLine: '#FFD21F',
 
   // The crash — see game/blast.js. Three stops of one ramp rather than three separate effects:
   // every fireball puff walks core → flame → smoke over its own life, so the cluster carries the
