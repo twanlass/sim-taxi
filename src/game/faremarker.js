@@ -692,7 +692,8 @@ export function createFareMarker(scene, phase = 0) {
       // itself at the hand-off (see beginTransfer), so there is nothing left to spin in the car.
       if (ring.group.visible) ring.update(elapsed);
 
-      if (target) anchor.set(target.x, LIFT, target.z);
+      // `headroom` is the taxi's, while it is a beach ball five units tall (game/airbag.js).
+      if (target) anchor.set(target.x, LIFT + (target.headroom ?? 0), target.z);
 
       if (transferPending) {
         from.copy(group.position);
