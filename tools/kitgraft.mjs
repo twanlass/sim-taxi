@@ -32,7 +32,6 @@ function arg(name, fallback) {
 }
 const base = arg('url', 'http://localhost:5199');
 const kitPath = arg('kit', 'native/RocketRides/Data/kit.bin');
-// Parts that are more than one mesh: the group they hang in.
 const worn = arg('worn', '').split(',').filter(Boolean);
 const names = [...arg('names', '').split(',').filter(Boolean)];
 const swaps = arg('swap', '').split(',').filter(Boolean);
