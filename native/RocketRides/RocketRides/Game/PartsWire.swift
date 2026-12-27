@@ -12,6 +12,13 @@ private let BUMP_SHAKE_PER_UNIT = 0.03
 /// `color('magnetZap')`.
 private let MAGNET_SPARK = colorHex(0x8FE3FF)
 
+/// `COP_SQUEAL_FAR`: past here a bump is not heard.
+private let HEARD_FAR = 55.0
+/// `OIL_TYRES`: a car's four (`COP_REAR`, and the front pair as far ahead), the front ones lighter.
+private let OIL_TYRES = [(-1.0, 1.0), (1.0, 0.6)].flatMap { end, strength in
+    [-1.0, 1.0].map { (along: -end * COP_REAR.x, across: $0 * COP_REAR.z, strength: strength) }
+}
+
 extension ShopStock {
     /// The garage's counter over the taxi's own parts. `wear` puts what is fitted on the car.
     init(_ parts: TaxiParts, wear: @escaping () -> Void) {
@@ -31,6 +38,10 @@ final class PartsWire {
     let glove: Glove
     let goose: Goose
     let squawk = Squawk()
+    let oil: OilSlick
+    let puddles = OilPuddles()
+    /// Rubber along each tire of whatever is going round on the oil.
+    private var oilTrails: [(car: Car, trail: TyreTrail)] = []
     let disco: Disco
     let dog: Dog
     let trail: PaintTrail
@@ -70,6 +81,19 @@ final class PartsWire {
                           return Goose.Flyer(x: p.x, y: p.y, z: p.z, stunned: p.stun > 0, stun: { heli.stun($0) })
                       },
                       pose: { rig.goose = $0 })
+        oil = OilSlick(cars: { traffic.cars }, taxi: taxi, fitted: { rig.has("oil") },
+                       chasers: { traffic.cars.filter { $0.chase > 0 && ($0.police || $0.paparazzi) } },
+                       // Flat road only: not a lawn, a kerb, or an arched bridge, which it would lie through.
+                       road: { [unowned game] x, z in
+                           Sightline.heightAt(x, z) < 0.05 && !(game.fx?.taxiFx.onGrass(x, z) ?? false)
+                               && abs(deckHeightAt(x, z).y) < 0.02 && !overRiver(x, z)
+                       },
+                       room: tossRoom, pose: { rig.oil = $0 },
+                       onOut: { [unowned game] cop in
+                           guard let story = game.story else { return }
+                           if !story.patrols.contains(where: { $0.spunOut(cop) }) { story.robbery?.spunOut(cop) }
+                           if let crash = game.crash { crash.reels?.spotter.lost(crash.simClock, 1) }
+                       })
         disco = Disco(taxi: taxi, rig: rig, fitted: { rig.has("disco") })
         dog = Dog(taxi: taxi, height: { rig.pose().position.y }, fitted: { rig.has("dog") }, pose: { rig.dog = $0 })
         trail = PaintTrail(rng: Rng(Int(game.runSeed) + 877))
@@ -166,6 +190,7 @@ final class PartsWire {
             let bill = rig.gooseBill()
             squawk.update(dt, from: (at: bill.at, way: bill.way, carry: V3(cos(taxi.yaw) * taxi.v, 0, -sin(taxi.yaw) * taxi.v)))
         } else { squawk.update(dt) }
+        updateOil(dt)
         disco.update(dt)
         dog.update(dt)
         // The chameleon paint: new colours every shift.
@@ -184,6 +209,17 @@ final class PartsWire {
     }
     /// The paint in the air, by its node in the kit.
     func instances() -> [String: InstanceSet] { [PaintTrail.poolName: trail.set] }
+    private func updateOil(_ dt: Double) {
+        oil.update(dt)
+        let cars = game.traffic.cars
+        oilTrails.removeAll { t in t.car.crashed || !cars.contains { $0 === t.car } }
+        for t in oilTrails {
+            t.trail.update(x: t.car.x, z: t.car.z, yaw: t.car.yaw) { [unowned game] x, z, yaw, strength in
+                game.fx?.skids.add(x, z, yaw, strength)
+            }
+        }
+        puddles.update(oil.slicks)
+    }
     func updateSlides(_ dt: Double) { slides.update(game.traffic.taxi, dt, game.freeDrive?.active() ?? false) }
 
     /// A drift's kick: harder up a chain, as the plume is. The tier has to be felt, since nothing writes it on screen.
@@ -208,6 +244,9 @@ final class PartsWire {
         jet.reset()
         goose.reset()
         squawk.reset()
+        oil.reset()
+        oilTrails = []
+        puddles.update([])
         glove.reset()
         disco.reset()
         dog.reset()
@@ -221,7 +260,8 @@ final class PartsWire {
         rig.hood = game.crash?.taxiRig.hoodAngle ?? 0
         let taxi = game.traffic.taxi
         game.taxiMesh?.street?.pose(zap: magnet.zap, beam: magnet.beam, sun: game.weather?.look.sunDirection ?? V3(0, 1, 0), dark: max(dark, runningLightsAt(taxi.x, taxi.z)))
-        fx?.pose(ejector: ejector, squawk: squawk, disco: disco, slides: slides)
+        fx?.pose(ejector: ejector, squawk: squawk, disco: disco, slides: slides,
+                 oil: (puddles.visible, 0.35 + 0.65 * wSmoothstep(game.weather?.look.sunIntensity ?? 2.6, 0.3, 2.6)))
     }
 
     // MARK: What it looks, feels and sounds like
@@ -256,6 +296,33 @@ final class PartsWire {
             if let car { game.fx?.dust.burst(car.x, car.z, 0, 10, 0.5) }
             game.camera.kickShake(BUMP_SHAKE)
             game.onSound?(.haptic("bump"))
+        }
+        // The oil slick: a squeal and rubber from whatever goes round on it, and dust where it stops. The plate and
+        // the pour are silent until there are recordings of them.
+        oil.onFire.append { [unowned game] _ in game.onSound?(.haptic("pick")) }
+        oil.onSpin.append { [unowned self, unowned game] car, _ in
+            oilTrails.removeAll { $0.car === car }
+            if car.isTaxi {
+                if let fx = game.fx { oilTrails.append((car, TyreTrail(fx.taxiFx.axles))) }
+                game.onSound?(.play("skid", x: nil, z: nil))
+                game.camera.kickShake(BUMP_SHAKE)
+                game.onSound?(.haptic("bump"))
+            } else {
+                oilTrails.append((car, TyreTrail(tyres: OIL_TYRES)))
+                game.onSound?(.copSkid(x: car.x, z: car.z))
+            }
+        }
+        oil.onStop.append { [unowned self, unowned game] car in
+            oilTrails.removeAll { $0.car === car }
+            if !car.isTaxi { game.fx?.dust.burst(car.x, car.z, car.yaw, 10, 0.5) }
+        }
+        oil.onHit.append { [unowned game] car, at, other in
+            let taxi = game.traffic.taxi
+            if jsHypot(at.x - taxi.x, at.z - taxi.z) < HEARD_FAR { game.onCrashCue?(.thump(gain: 0.4)) }
+            game.fx?.impact.fire(at.x, at.z, 8, size: 0.5, y: ROAD_Y + 1)
+            game.fx?.dust.burst(at.x, at.z, 0, 8, 0.5)
+            if let other, other !== taxi { game.crash?.carDamage.hit(other, at.x, at.z, closing: 8) }
+            game.crash?.carDamage.hit(car, at.x, at.z, closing: 8)
         }
         // A punch is a bump for everything but the HP and the star: the bump's sound, a smaller shake, the
         // dent on the car it lands on, a box truck's load.

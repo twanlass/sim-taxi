@@ -23,6 +23,7 @@ let PARTS: [Part] = [
     Part(id: "monster", name: "Monster wheels", kind: "useful", cost: 120, does: ["Drive right", "over cars"], spot: "wheels", short: "monsters"),
     Part(id: "glove", name: "Boxing glove", kind: "useful", cost: 100, does: ["Punches cars", "out of the way"]),
     Part(id: "magnet", name: "Rider magnet", kind: "useful", cost: 100, does: ["Riders fly off", "the curb to you"], spot: "trunk", short: "magnet"),
+    Part(id: "oil", name: "Oil slick", kind: "useful", cost: 75, does: ["Cops spin out", "for good"]),
     Part(id: "eject", name: "Ejector seat", kind: "fun", cost: 75, does: ["Riders sit out", "back, then blast"], spot: "trunk", short: "ejector"),
     Part(id: "cham", name: "Chameleon", kind: "fun", cost: 75, does: ["Cops lose you", "twice as fast"]),
     Part(id: "goose", name: "Roof goose", kind: "fun", cost: 40, does: ["Its squawk", "stuns cops"], spot: "roof", short: "goose"),

@@ -97,6 +97,7 @@ let SCENARIOS = [
     Scenario(name: "jet", parts: ["engine": 1, "jet": 1], run: 19, hop: 0.7, seconds: 60, crash: 40, reset: 50),
     Scenario(name: "both", parts: ["goose": 1, "eject": 1], run: 15, hop: 0.8, seconds: 150, reset: 90),
     Scenario(name: "goose", parts: ["goose": 1], run: 16, hop: 1.1, seconds: 150, chased: true, crash: 60),
+    Scenario(name: "oil", parts: ["oil": 1], run: 19, hop: 1.1, seconds: 150, crash: 60, reset: 110),
     Scenario(name: "disco", parts: ["disco": 1], run: 17, hop: 1.2, seconds: 120, slide: true),
     Scenario(name: "paint", parts: ["paint": 1], run: 19, hop: 0.9, seconds: 150, reset: 100),
     Scenario(name: "all", parts: ["glove": 1, "bar": 1, "magnet": 1, "goose": 1, "disco": 1], run: 18, hop: 0.7, seconds: 150,
@@ -143,6 +144,10 @@ func play(_ sc: Scenario) {
                       chasers: { sc.chased ? chasers : [] },
                       flyer: { sc.chased ? Goose.Flyer(x: heli.x, y: heli.y, z: heli.z, stunned: heli.left > 0, stun: { heli.left = $0 }) : nil },
                       pose: { posed = $0; rig.goose = $0 })
+    let oil = OilSlick(cars: { traffic.cars }, taxi: taxi, fitted: { rig.has("oil") }, chasers: { traffic.cars.filter { $0 !== taxi } },
+                       road: { x, z in Sightline.heightAt(x, z) < 0.05 && abs(deckHeightAt(x, z).y) < 0.02 && !overRiver(x, z) },
+                       room: tossRoom, pose: { rig.oil = $0 })
+    let puddles = OilPuddles()
     let squawk = Squawk()
     let disco = Disco(taxi: taxi, rig: rig) { rig.has("disco") }
     let dog = Dog(taxi: taxi, height: { group.position.y }, fitted: { rig.has("dog") }, pose: { rig.dog = $0 })
@@ -165,6 +170,11 @@ func play(_ sc: Scenario) {
     goose.onSquawk.append { say("squawk") }
     goose.onStun.append { c in say("stun", [c.map(who) ?? .null]) }
 
+    oil.onFire.append { say("oil", [who($0)]) }
+    oil.onSpin.append { c, v in say("spin", [who(c), r(v)]) }
+    oil.onStop.append { say("stop", [who($0)]) }
+    oil.onHit.append { c, p, other in say("hit", [who(c), r(p.x), r(p.z), other.map(who) ?? .null]) }
+
     func poseTaxi(_ d: Int, _ gi: Int, _ gj: Int, _ back: Double) {
         placeCar(taxi, d, gi, gj, back)
         let e = entryPoint(d, gi, gj)
@@ -184,7 +194,7 @@ func play(_ sc: Scenario) {
         taxi.kickCharge = taxi.slideLevel
         if sc.slide && n % 360 == 240 { slide.fire(taxi) }
         if let at = sc.reset, n == Int(jsRound(at / DT)) {
-            fares.reset(); glove.reset(); magnet.reset(); ejector.reset(); jet.reset(); goose.reset(); squawk.reset(); disco.reset(); dog.reset(); trail.reset()
+            fares.reset(); glove.reset(); magnet.reset(); ejector.reset(); jet.reset(); goose.reset(); squawk.reset(); oil.reset(); disco.reset(); dog.reset(); trail.reset()
             say("reset")
         }
         traffic.update(DT)
@@ -221,6 +231,8 @@ func play(_ sc: Scenario) {
             let bill = rig.gooseBill()
             squawk.update(DT, from: (bill.at, bill.way, V3(cos(taxi.yaw) * taxi.v, 0, -sin(taxi.yaw) * taxi.v)))
         } else { squawk.update(DT) }
+        oil.update(DT)
+        puddles.update(oil.slicks)
         disco.update(DT)
         if rig.has("dog") {
             let (v, drift) = (taxi.v, taxi.drift)
@@ -314,6 +326,22 @@ func play(_ sc: Scenario) {
                 paint.append(("map", .a(sum.map { .i($0) })))
             }
             row.append(("paint", .o(paint)))
+        }
+        if rig.has("oil") {
+            let at = rig.placeOil()
+            var out: [J] = []
+            if let g = puddles.geometries()[OilPuddles.name] {
+                for k in stride(from: 5, to: g.alphas.count, by: 211) {
+                    out += [r(Double(g.positions[k * 3])), r(Double(g.positions[k * 3 + 2]))]
+                    for c in 0..<3 { out.append(r(Double(g.colors[k * 3 + c]))) }
+                    out.append(r(Double(g.alphas[k])))
+                }
+            }
+            row.append(("oil", .o([
+                ("plate", r(at.plate)), ("nozzle", r(at.nozzle)), ("stream", at.stream.map(v3) ?? .null), ("round", r(taxi.oilYaw)),
+                ("slicks", .a(oil.slicks.map { s in .a([.i(s.points.count), r(s.length), r(s.age), r(s.seed), r(s.points[0].x), r(s.points[0].z)]) })),
+                ("drawn", .a(out)),
+            ])))
         }
         if rig.has("disco") {
             var list: [J] = []

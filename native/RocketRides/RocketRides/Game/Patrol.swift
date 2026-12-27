@@ -502,6 +502,17 @@ final class Patrol {
         onHid(cop)
         return true
     }
+    /// `cop` has spun on the taxi's oil (OilSlick.swift): out of the chase for good. Bar dark, and once it has
+    /// collected itself it drives off the map rather than back on patrol, so it cannot spot the taxi again round
+    /// the next corner. Answers whether it was this patrol's, and chasing.
+    func spunOut(_ cop: Car) -> Bool {
+        guard cop === state.cop, state.phase == "chase" else { return false }
+        state.lost += 1
+        pin.reset()
+        leave(cop)
+        onLost(cop)
+        return true
+    }
     /// Is a patrol after the taxi, or has it just caught it? The robbery waits for both.
     func busy() -> Bool { state.phase == "chase" || state.phase == "arrest" }
 }
