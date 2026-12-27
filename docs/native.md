@@ -3117,7 +3117,10 @@ measurement in this file that names city 71624 was taken on the old one.
 - **`city.bin` was re-baked the same day** for that and for the tufts on the junctions' lawns; `props` and
   `grass` were the only draws that changed. Its `props` draw keeps its **old key**, because the committed
   kit's `hides` name that mesh by it: with the new one a holiday or snow city would draw both. Bake the
-  kit after the city, as ever, and the keys agree again.
+  kit after the city, as ever, and the keys agree again. The kit's `treeSway.props` runs lost the beds' three
+  (720 vertices) a few hours later: until then the app found the counts apart and no trunk or crown swayed.
+  `tools/nativedata.mjs` (in `npm run check`) now holds the two files to each other. It also found the
+  manholes' key out of date in all three `hides`, so those covers were drawn twice, one exactly on the other.
 
 ## The rink's free skaters (port of #973)
 
