@@ -45,6 +45,8 @@ constant bool useKill = !isLite || (is_function_constant_defined(killC) && killC
 constant bool usePave = !isLite || (is_function_constant_defined(paveC) && paveC);
 constant bool useLFade = !isLite || (is_function_constant_defined(lfadeC) && lfadeC);
 constant bool useWater = !isLite || (is_function_constant_defined(waterC) && waterC);
+// Whose each pixel is, for the ink (Ink.h). The 2017 Apple TV draws none and is out of frame time in heavy rain.
+constant bool useInk = !isLite;
 
 // isLite: the value noise as one read of a 256 x 256 map of its lattice (Renderer.swift `makeNoise`:
 // r fhash, g ProcMat.h's h21), smoothed in the coordinate, where the arithmetic is four hashes a
@@ -160,7 +162,7 @@ struct VOut {
     float3 gBulge [[function_constant(useGloss)]];
     float gFinish [[function_constant(useGloss)]];
     float4 gPane [[function_constant(useRoom)]];
-    float ink [[flat]];   // whose this is, for the ink's outlines (Ink.h)
+    float ink [[flat, function_constant(useInk)]];   // whose this is, for the ink's outlines (Ink.h)
 };
 
 // The effects flag 536870912 draws (Renderer.swift `Effect`), by tuneA.x.
@@ -203,7 +205,9 @@ static float4x4 drawMatrix(constant DrawU& d, const device packed_float4* inst, 
     if (!(d.flags & 4)) return d.world;
     uint b = iid * 4;
     // The first column's last row is the ink's mark for a police car (Render/Ink.swift `stamp`), not the transform's.
-    return d.world * float4x4(float4(float4(inst[b]).xyz, 0.0), float4(inst[b + 1]), float4(inst[b + 2]), float4(inst[b + 3]));
+    float4 first = float4(inst[b]);
+    if (useInk) first.w = 0.0;
+    return d.world * float4x4(first, float4(inst[b + 1]), float4(inst[b + 2]), float4(inst[b + 3]));
 }
 
 vertex VOut vs_main(VIn in [[stage_in]],
@@ -296,7 +300,7 @@ vertex VOut vs_main(VIn in [[stage_in]],
         o.gFinish = finish;
     }
     if (useRoom) o.gPane = d.glossK.z > 0.5 ? float4(panes[vid]) : float4(0.0);
-    o.ink = (d.flags & 4) && d.glossK.w == 0.5 && float4(inst[iid * 4]).w > 0.5 ? 0.375 : d.glossK.w;
+    if (useInk) o.ink = (d.flags & 4) && d.glossK.w == 0.5 && float4(inst[iid * 4]).w > 0.5 ? 0.375 : d.glossK.w;
     return o;
 }
 
@@ -1201,7 +1205,10 @@ fragment FOut fs_main(VOut in [[stage_in]],
     o.color = float4(display, alpha);
     // Where the haze has taken more than half of a surface its share's alpha says so, for the ink: the island's
     // rim, and a boat past it, fade into the sky and their lines have to go with them.
-    if (useMRT) o.share = float4(share * clear, rimShare, in.ink, clear < 0.5 ? alpha * clear : alpha);
+    if (useMRT) {
+        o.share = float4(share * clear, rimShare, 0.0, alpha);
+        if (useInk) o.share.ba = float2(in.ink, clear < 0.5 ? alpha * clear : alpha);
+    }
     // The bloom's share (game/gpubloom.js writeGlow): the light before the haze, graded, a quarter of
     // it to fit the 8-bit attachment (GLOW_RANGE), blended by the fragment's own alpha.
     if (useGlow) o.glow = float4(d.bloom > 0.0 ? gradeDisplay(f, lut, lin * d.bloom) / 4.0 : float3(0.0), alpha);

@@ -2426,7 +2426,8 @@ paused behind it. `-ink off|tone|heavy|yours|quiet|rush` for a still.
   first column, zero in any transform, which `drawMatrix` drops again.
 - **Not with Antialiasing on,** which has no share target and no last pass; the row sleeps and says so.
 - **Not on the TV, any of them:** no row, no ink pipeline, and the share target stays two channels. The 2017 one only
-  just holds 30 frames a second, and this pass takes about 60 more texture reads a pixel.
+  just holds 30 frames a second, and this pass takes about 60 more texture reads a pixel. Its build (`isLite`) also
+  compiles out the per-pixel class (`useInk`).
 - **The garage shop wears the same look** (`InkLook.indoors`), less the white ring, the faded color and the speed
   lines: one car in a room needs no telling apart, and the room's lamp is worth keeping. Its soft focus is off while it is
   inked, since the lines come off the depth and would lie sharp over the blur. `-garageroom 1 -ink quiet`.
