@@ -64,6 +64,7 @@ import { createCarWash } from '../src/city/carwash.js';
 import { createGasStation } from '../src/city/gasstation.js';
 import { roadsideKind } from '../src/city/roadside.js';
 import { buildHoodBlocks } from '../src/city/hoods/index.js';
+import { createSkywalks } from '../src/city/skywalk.js';
 import { createLTrain } from '../src/game/ltrain.js';
 import { createDrawbridge } from '../src/game/drawbridge.js';
 import { CATALOG } from '../src/workshop/catalog.js';
@@ -151,6 +152,8 @@ function buildCity(seed) {
   }
   // The metro's neighbourhood blocks (`CITY=metro`): none on the island.
   if (layout.kitBlocks?.length) add('hoods', buildHoodBlocks(layout, seed + 733).group);
+  const skywalks = createSkywalks(city.towers);
+  if (skywalks) add('skywalks', skywalks.mesh);
   // The graffiti, on every wall it could take: placed without a sightline here, so the scan sees more
   // of them than any one game does. Untextured in node, which is fine — the scan is about planes.
   add('graffiti', createGraffiti(planGraffiti({

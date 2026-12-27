@@ -1938,6 +1938,16 @@ frame in `main.js`); the wheels come down from the lip's height over the flight 
 `game/freedrive.js`). Driven down, or left by a side, it answers false. This is the ordinary hop,
 not Big Air: no combo, no slow motion.
 
+### Skywalks
+
+Up to seven glazed footbridges a city join a tower to the one facing it across a street
+(`city/skywalk.js`, `?skywalk=classic` drops them). They are chosen off the towers already built,
+with no draw spent: neighbouring blocks, ground tiers that overlap by 2.6 along the street and both
+stand 5.4 tall, never over a main street (the L and the median are there) and never on a bent
+block. The soffit is at 3.4 or higher, the mesh is in the entrance wave and the sightline and in no
+solid list, so traffic and the taxi pass under. They exist to put something across a street that is
+not the street: Tyler, 2026-12-27, "it just still looks like a giant grid".
+
 The sun's shadow map is fitted to the metro's bounding circle and not to `MAX_SPAN * 1.05` each
 way (`game/scene.js`): 0.090 units a texel on a 4096 map against 0.135.
 

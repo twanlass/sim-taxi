@@ -191,6 +191,10 @@ export const PALETTE = {
   // Windows stay dark in every lighting condition, which is what sells scale on a blocky mass.
   // This is the *bottom* of a pane now rather than the whole of it — see `windowSky`.
   window: '#3A424C',
+  // The metro's skywalks (city/skywalk.js): a pale steel tube, sea-glass glazing, a darker roof.
+  skywalkFrame: '#DCE0E2',
+  skywalkGlass: '#7FC4D6',
+  skywalkRoof: '#6F767E',
   // What a pane catches of the sky. Glass is lerped from `window` toward this across each opening
   // and across each façade, which is the whole of the reflection: no envelope map, no second
   // material, no texture — just a vertex colour that interpolates. See `bakeColors` in util/geo.js
