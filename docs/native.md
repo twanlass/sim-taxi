@@ -3541,6 +3541,9 @@ game on the same controller:
 | Switch Pro, Joy-Con pair | A | B, L or ZL | X, R or ZR |
 | One Joy-Con, sideways | right button | bottom button | top button, SL or SR |
 
+tvOS joins a left and a right Joy-Con into one pad by itself. Holding Capture and Home for a few seconds
+parts them, and the lobby says so while a joined pair is connected.
+
 Options pauses for everybody. A controller that drops out pauses the round, and the next one to press a
 button takes its seat.
 
