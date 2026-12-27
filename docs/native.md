@@ -3523,6 +3523,8 @@ visit and kept with the kit.
 
 A cab's coat is its paint with the saturation up (`ThievesLook.coat`): flat, the gloss and the sun
 washed the yellow one out to cream. The holiday hat stays off (`TaxiMesh.bare`), being where a rider stands.
+The shade is violet and still takes the yellow one near to white, so every cab has its colour over it: a
+player's P-tag, a robot's bare arrow.
 
 **The pedals differ from the web page's.** The page has Loco on ✕; here ✕ is gas, as it is in the solo
 game on the same controller:
