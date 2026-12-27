@@ -1857,7 +1857,7 @@ Now (boot.js's order):
 - The fade is the splash view's alpha on UIKit's ease-in over real time (the web's CSS
   transition); the finish is on the timeline's clock, as the web's.
 - Default path only: `?splashlogo`, `?splashwait`, `?splashburnout`, `?splashcam`, `?splashroad`,
-  `?splashsign` and `?splashsound` `=classic` are not ported.
+  `?splashangle`, `?splashsign` and `?splashsound` `=classic` are not ported.
 - The roof sign's pop (`SIGN_POP_AT`) is `RoofSign` stepped by `SplashPlayer` on the sim's clock and
   written onto the bake's `roofSign` > pop nodes by `SplashRenderer`. Its pulse is not: the splash
   draws the lens at the bake's glow.

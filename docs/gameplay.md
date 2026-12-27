@@ -20,7 +20,11 @@ on the frame the burnout starts (`SIGN_POP_AT`), the cab saying it is open for b
 from the garage shop**, a different one each load ([below](#the-shop-part-it-comes-down-wearing)). The taxi bounces twice and sits for a beat (`SETTLE`), then does a
 **burnout** (`BURNOUT`, 0.7 s): it squats on its back axle and shivers, smoke pours off the back
 tyres and rubber goes down under them — the race start's burnout at this camera's scale
-(`?splashburnout=classic` skips it). Then it lights **Loco Mode** and leaves on its back wheels, laying rubber and bowling the wreckage in its path ahead of it, off the
+(`?splashburnout=classic` skips it). It lands turned 20° toward the camera (`LAND_ANGLE`), so the
+headlights and grille show, and **steers left out of it**: the front wheels go over as it settles, the
+burnout swings the tail round about the front axle for two thirds of the angle (`SWING`), and the
+launch drives off the rest along its own nose, straight by the frame's edge
+(`?splashangle=classic` lands side-on and leaves in a straight line). Then it lights **Loco Mode** and leaves on its back wheels, laying rubber and bowling the wreckage in its path ahead of it, off the
 right edge of the frame. Once it is fully gone, flame and all (`exitTime`), the patch holds for a
 second (`HOLD`) and then fades to the title screen. About 5.4 s on a phone; a tap anywhere skips to
 a quick fade, and a player with reduced motion gets the fade alone.

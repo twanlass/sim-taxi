@@ -316,6 +316,7 @@ final class SplashRenderer {
                 taxi.visible = true
                 taxi.setPosition(p.x, p.y, p.z)
                 taxi.setEuler(p.roll, p.yaw, p.pitch, order: "YXZ")
+                for name in ["taxi-wheel-right", "taxi-wheel-left"] { kit.node(name, under: taxi)?.setEuler(0, p.steer, 0) }
                 taxi.scale = SIMD3(Float(1 + p.squash * 0.5), Float(1 - p.squash), Float(1 + p.squash * 0.5))
             } else { taxi.visible = false }
         }

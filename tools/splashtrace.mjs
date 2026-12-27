@@ -168,7 +168,7 @@ for (const c of CASES) {
       t, dt, hitStop: s.hitStop, shake: s.shake, shakeRight: s.shakeRight, shakeUp: s.shakeUp,
       touched: s.touched, ignited: s.ignited, lastSkid: s.lastSkid, burning: s.burning, burnPuff: s.burnPuff, burnRubber: s.burnRubber,
       patch: s.patch,
-      pose: { x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, roll: p.roll, squash: p.squash, along: p.along, wheelie: p.wheelie },
+      pose: { x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, roll: p.roll, squash: p.squash, along: p.along, wheelie: p.wheelie, steer: p.steer },
       debris: debris.state.map((d) => [...d.pos.toArray(), ...d.quat.toArray(), ...d.vel.toArray(), ...d.spin.toArray(), d.loose, d.grounded, d.kicked]),
       settled: debris.settled(),
       part: splashPartPose(t, { from: splash.STAGE_IN, land: splash.LAND, touchdowns: splash.TOUCHDOWNS, burn: splash.BURN_FROM, ignite: splash.IGNITE }),
