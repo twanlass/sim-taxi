@@ -272,7 +272,7 @@ import {
   halfRoadX, halfRoadZ, laneOffX, laneOffZ, laneOffsetFor, medianRuns, MEDIAN_W, LANE_TO_KERB,
 } from '../src/city/grid.js';
 import { cityNetwork } from '../src/city/roadnet.js';
-import { routePath, nearestOnPath, HEAD_GAP, ONWARD_LEN, ROUTE_Y } from '../src/game/routeline.js';
+import { routePath, nearestOnPath, wigglePath, bendTo, LINE, HEAD_GAP, ONWARD_LEN, ROUTE_Y } from '../src/game/routeline.js';
 import {
   findRoute, findRouteVia, findRouteOnto, findRouteAlong, MAX_VIA_DETOUR, allIntersections, carryOn,
 } from '../src/game/route.js';
@@ -8464,6 +8464,25 @@ check('every intersection is routable from every approach', unroutable === 0,
     `${straights - wrongLane}/${straights} straight segments in lane`);
   // The band may only get shorter from behind: every point of every later path must still lie on
   // the path drawn when the route was planned.
+  // The painted line (`LINE` in game/routeline.js): its wiggle is measured from the far end, so eating the
+  // road behind the car must not move the rest of it, and it has to stay in the lane it is showing.
+  {
+    const road = [{ x: 0, z: 0 }, { x: 40, z: 0 }, { x: 44, z: 1 }, { x: 46, z: 4 }, { x: 46, z: 40 }];
+    const whole = wigglePath(road);
+    const eaten = wigglePath([{ x: 13.37, z: 0 }, ...road.slice(1)]);
+    const shared = eaten.slice(3);
+    const moved = Math.max(...shared.map((q, k) => {
+      const w = whole[whole.length - shared.length + k];
+      return Math.hypot(w.x - q.x, w.z - q.z);
+    }));
+    const stray = Math.max(...whole.map((q) => nearestOnPath(road, q.x, q.z).dist));
+    check('the painted line holds still as the taxi eats it, and stays in its lane',
+      moved < 1e-6 && stray > 0.2 && stray + LINE.width / 2 < 1.5, `moved ${moved.toFixed(6)}, strays ${stray.toFixed(2)}`);
+    const end = bendTo(road, { x: 41, z: 45 }, 3.5).at(-1);
+    const gap = Math.hypot(end.x - 41, end.z - 45);
+    check('...and runs up to the rim of the drop-off disc', gap >= 3.5 && gap < 4.6, `${gap.toFixed(2)} from its middle`);
+  }
+
   check('the route band never re-shapes ahead of the taxi', drift < 0.05 && frames > 300,
     `max drift ${drift.toFixed(4)} units over ${frames} frames`);
 }

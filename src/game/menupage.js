@@ -11,7 +11,8 @@
 
 import { isNative } from '../util/platform.js';
 import { rendererStatus } from '../util/gpu.js';
-import { INKS, QUALITIES } from './settings.js';
+import { DROP_PATHS, INKS, QUALITIES } from './settings.js';
+import { PATH_FORCED } from './routeline.js';
 import { inkState } from './inkclass.js';
 import { BIG_CITY } from '../city/grid.js';
 import { MODES } from './difficulty.js';
@@ -231,6 +232,11 @@ export function settingsRows(body, { sound, settings, demo = null, header = null
   };
   paintInk();
   body.append(inkRow.row);
+  // How the way to a drop-off is drawn (`dropPath`, game/routeline.js). Live; `?pathline=` outranks it.
+  const pathRow = stepperRow('Drop-off path', Object.entries(DROP_PATHS).map(([value, text]) => ({ value, text })),
+    () => PATH_FORCED ?? settings.get().dropPath, (value) => settings.set({ dropPath: value }));
+  pathRow.row.classList.toggle('is-asleep', Boolean(PATH_FORCED));
+  body.append(pathRow.row);
   // MSAA is fixed when the WebGL context is made, so a change waits for the next launch, and the
   // row says so rather than looking like a switch that did nothing.
   const antialiasRow = toggleRow('Antialiasing', () => settings.get().antialias,
@@ -290,7 +296,7 @@ export function settingsRows(body, { sound, settings, demo = null, header = null
     (on) => settings.set({ dollarStore: on }));
   body.append(dollarStoreRow.row);
   const demoRow = demo ? toggleRow('Demo mode', () => demo.on(), (on) => demo.set(on)) : null;
-  // Everything but the sound, Quality, Ink and Antialiasing rows, hidden with Demo mode's until revealed.
+  // Everything but the sound, Quality, Ink, Drop-off path and Antialiasing rows, hidden with Demo mode's until revealed.
   // With no `demo` there are no taps to reveal them with, so they show.
   const extraRows = [tipsRow, introRow, ...hapticRows, difficultyRow, rendererRow, joystickRow, driveButtonRow, stickRow, fastWeatherRow, bigCityRow, dollarStoreRow];
   const hideExtras = settingsLayout() === 'sound' && demo !== null;
