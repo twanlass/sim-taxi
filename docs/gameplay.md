@@ -3240,9 +3240,13 @@ sim slows to a stop as the screen goes black, "Shift complete" lands, the shift'
 earned since the last one count up in 0.65 s, and the street fades back with the sim picking up. It
 takes 2.65 s in all (`BEATS`) with nothing to press, and the 20 s off duty do not run under it.
 Then a yellow **Shop** button stands bottom centre, between the stick and the
-pedals, for what is left of the break. It cuts through black straight into the
-[garage shop](#the-garage-shop) from anywhere on the map (`jumpToShop` in main.js, `goInside` in
-game/opening.js), and the taxi comes out of the garage door as after any visit. Something
+pedals, for what is left of the break. From anywhere on the map it jump cuts to the taxi turning in off
+the street and driving through the garage door, and goes through black into the
+[garage shop](#the-garage-shop) as its tail goes in (`jumpToShop` in main.js, `ride` and `goInside` in
+game/opening.js), so a player who has only used the button learns they can drive in too (Tyler,
+2026-12-27). It takes 1.8 s from the press to the room, and a tap on it goes straight inside. The shot is
+the real way in, from the lane at a drive-in's speeds; with a car on that stretch of lane it starts on the
+driveway instead. `?shopride=classic` cuts to black and into the room without it. The taxi comes out of the garage door as after any visit. Something
 bought, the next shift starts there and then; nothing, and the rest of the break is still to run. Pressed in mid air, the jump waits for the
 landing. The button is gone once the garage has been visited that break, while a race, a getaway,
 a lunch rush or Santa's presents have the taxi, and when the next shift starts (`shopOffered`). It works with both thumbs busy: it

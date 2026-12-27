@@ -53,6 +53,10 @@ let REPAIR_GAP = 0.2
 private let REPAIR = 2.4
 /// ...and after the shop, where the player has just watched the work being done.
 private let REPAIR_AFTER_SHOP = 1.5
+/// The Shop button's shot (`ride`): how far up the door already is, and how far past the kerb the car starts
+/// when there is another on the turn in.
+private let RIDE_OPENED = 0.35
+private let RIDE_OFF_ROAD = 0.9
 /// The visit's numbers, for the clip that borrows them (game/repairclip.js; dead on the default path).
 let VISIT = (ACCEL: OPEN_ACCEL, BRAKE: OPEN_BRAKE, CREEP: CREEP, TURN_V: TURN_V, MERGE_V: MERGE_V, ENTER_V: ENTER_V, IN_CREEP: IN_CREEP,
              DOOR_TIME: DOOR_TIME, DOOR_SHUT: DOOR_SHUT, DOOR_CLOSE_TIME: DOOR_CLOSE_TIME, REVEAL: REVEAL, REPAIR: REPAIR,
@@ -165,6 +169,9 @@ final class Opening {
     private var climbed = false
     private var repaired = false
     private var visit: Visit? = nil
+    /// The Shop button's shot: what to call as the car goes in, once (`ride`).
+    private var rideIn: (() -> Void)? = nil
+    private var riding = false
     private let doorAim: XZ
     private let holdAt: Double
 
@@ -205,6 +212,13 @@ final class Opening {
         !cars().contains { car in
             car !== taxi && !car.crashed && !car.staged && abs(car.x - merge.x) < MERGE_LATERAL
                 && car.z > merge.z - MERGE_BEHIND && car.z < merge.z + MERGE_AHEAD
+        }
+    }
+    /// Nothing on the near lane where a taxi put down at the mouth would be on top of it, or it on the taxi.
+    private func mouthClear() -> Bool {
+        !cars().contains { car in
+            car !== taxi && !car.crashed && !car.staged && abs(car.x - merge.x) < MERGE_LATERAL
+                && car.z > inPaths.near.mouth.z - MERGE_BEHIND && car.z < merge.z + MERGE_AHEAD
         }
     }
     private func handOff() {
@@ -401,6 +415,8 @@ final class Opening {
         if phaseName == "release" && (clock >= RELEASE_MAX || arrived(restFraming(), playZoom)) {
             finish()
         }
+        // Half way through the door. It keeps rolling under the fade, so the last thing seen is its tail going in.
+        if rideIn != nil && taxi.x < site.curtainX { cutIn() }
     }
 
     func holdsCamera() -> Bool { phaseName != "wait" && phaseName != "done" }
@@ -426,6 +442,8 @@ final class Opening {
         if mode == "visit" { repair() }
         workshop?.stop()
         doorFrom = 0
+        rideIn = nil
+        riding = false
         phaseName = "done"
         handOff()
         closing = 1
@@ -497,11 +515,38 @@ final class Opening {
     func running() -> Bool { mode == "opening" && phaseName != "done" }
     /// A repair visit is in progress, from the turn in off the lane to the camera handed back.
     func visiting() -> Bool { mode == "visit" && phaseName != "done" }
-    /// A visit just begun with `enter`, cut to the shop: the drive in and the door coming down are
+    /// The off-duty Shop button's shot, on a visit just begun with `enter`: a jump cut to the taxi turning in
+    /// off the road and driving through the door, and `onIn` as it goes, for the cut to black that ends in
+    /// `goInside` (Game/ShiftDone.swift `jumpToShop`).
+    func ride(_ onIn: @escaping () -> Void) {
+        if phaseName != "enter" { return }
+        rideIn = onIn
+        riding = true
+        // It comes from anywhere on the map, at any speed, standing still included.
+        sIn = mouthClear() ? 0 : inPath.filletLength + RIDE_OFF_ROAD
+        taxi.v = sIn > 0 ? IN_CREEP : ENTER_V
+        taxi.prevV = taxi.v
+        opened = RIDE_OPENED
+        controller.focusOn(doorAim.x, doorAim.z, DOOR_ZOOM, 999, aspect())
+        update(0)
+        // A cut, so the steering must not read it as a turn.
+        taxi.prevSteerYaw = taxi.yaw
+    }
+    /// A tap on that shot goes straight inside. False when it is not playing.
+    @discardableResult func cutIn() -> Bool {
+        if !riding { return false }
+        let go = rideIn
+        rideIn = nil
+        go?()
+        return true
+    }
+    /// A visit just begun with `enter`, cut to the shop: what is left of the drive in and the door coming down are
     /// skipped, and everything from the shut door on is the visit's own. For the off-duty Shop button,
     /// behind its cut to black (Game/ShiftDone.swift `jumpToShop`).
     func goInside() {
-        if phaseName != "enter" { return }
+        if phaseName != "enter" && !(riding && phaseName == "shut") { return }
+        rideIn = nil
+        riding = false
         sIn = inPath.total
         opened = 1
         mounted = true
