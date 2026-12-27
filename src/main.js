@@ -3073,7 +3073,9 @@ const freeSolid = steerFree && stick ? buildHeightField(
   city.mesh, ...(city.domeMesh ? [city.domeMesh] : []), ...(garage?.meshes ?? []),
   ...(burger?.meshes ?? []), ...(graveyard && !graveyard.wall ? graveyard.meshes : []), ...(roadside?.meshes ?? []),
   ...(!SIGN_SWAY && roadside?.sign ? [roadside.sign.shell] : []),
-  ...(vet ? [vet.shell] : []), ...(hoods?.meshes ?? []),
+  // The hoods' meshes less whatever is all overhead, so their gates and canopies are driven under
+  // (`solidProxy` in city/hoods/index.js).
+  ...(vet ? [vet.shell] : []), ...(hoods?.solids ?? []),
 ) : null;
 // And two things smaller than a building that still stop it (Tyler, 2026-12-02: "skate park ramps
 // need collision", "big trees should prob get collision"). The skatepark's two quarter pipes and its

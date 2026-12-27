@@ -110,10 +110,38 @@ const isStill = (mesh) => mesh.matrixWorld.equals(IDENTITY);
  * mover and grows on the CPU. So a kit that animates a mesh has to give it a transform (a pivot at
  * the thing's own position), which it needs anyway to turn about the right point.
  */
+/**
+ * What of a static mesh stops a free-driving taxi: its triangles that reach below `SOLID_CLEAR`.
+ * A lintel, a canopy or a market roof is all overhead and is left out, so the taxi drives under a
+ * gate rather than into the block-sized wall a top-down height field makes of it (the field keeps
+ * each cell's peak, game/sightline.js). Walls and posts start at the ground and stay. 2.3 is over
+ * the drawn taxi (about 2.0 with its roof sign) and under every kit's arch (2.9 at the lowest).
+ * A proxy mesh, never drawn: positions only, on the identity like the mesh it was cut from.
+ */
+export const SOLID_CLEAR = 2.3;
+function solidProxy(mesh) {
+  const pos = mesh.geometry.attributes.position;
+  const index = mesh.geometry.index;
+  const count = index ? index.count : pos.count;
+  const at = (k) => (index ? index.getX(k) : k);
+  const keep = [];
+  for (let k = 0; k < count; k += 3) {
+    const a = at(k); const b = at(k + 1); const c = at(k + 2);
+    if (Math.min(pos.getY(a), pos.getY(b), pos.getY(c)) >= SOLID_CLEAR) continue;
+    for (const v of [a, b, c]) keep.push(pos.getX(v), pos.getY(v), pos.getZ(v));
+  }
+  if (!keep.length) return null;
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(keep, 3));
+  const proxy = new THREE.Mesh(geometry);
+  proxy.name = `${mesh.name}-solid`;
+  return proxy;
+}
+
 export function buildHoodBlocks(blocks, seed = 0) {
   const group = new THREE.Group();
   group.name = 'hoods';
-  const out = { group, meshes: [], movers: [], entryObjects: [], entrySites: [], pieces: [], updaters: [] };
+  const out = { group, meshes: [], solids: [], movers: [], entryObjects: [], entrySites: [], pieces: [], updaters: [] };
   for (const block of blocks.kitBlocks ?? []) {
     const kit = kitFor(block.kit.hood);
     const piece = pieceFor(kit, block);
@@ -134,6 +162,7 @@ export function buildHoodBlocks(blocks, seed = 0) {
     }
     const movers = all.filter((m) => !still.includes(m));
     out.meshes.push(...still);
+    out.solids.push(...still.map(solidProxy).filter(Boolean));
     out.movers.push(...movers);
     out.entryObjects.push(...(built.entryObjects
       ?? movers.filter((m) => !movers.includes(m.parent)).map((object) => ({ object, x: cx, z: cz, rand }))));
