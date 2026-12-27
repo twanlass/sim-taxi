@@ -86,6 +86,7 @@ export function wearSplashPart(taxi, id, at) {
     }),
     disco: (p, t) => taxi.spinDisco(t * 2.6),
     cham: (p, t, pose) => taxi.updatePaint(pose.yaw + t * 1.1),
+    monster: (...args) => moves.tyres(...args),
     tyres: (p, t, pose) => {
       const dt = last === null ? 0 : t - last;
       const rolled = pose.along - along;

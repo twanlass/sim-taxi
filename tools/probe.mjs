@@ -4323,7 +4323,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     const trunk = onTrunk();
     const last = String(onRoof());
     check('garage: a full taxi is only sold what would replace something',
-      last === 'disco' && trunk === 'eject' && bare.ids.length === 3 && bare.ids.filter((id) => partOf(id).spot === 'hat').length === 1 && bare.ids.every((id) => replaces(third.parts(), id)), String(bare.ids));
+      last === 'disco' && trunk === 'eject' && bare.ids.length === 3 && bare.ids.filter((id) => partOf(id).spot === 'hat').length <= 1 && bare.ids.every((id) => replaces(third.parts(), id)), String(bare.ids));
     {
       const isHat = (id) => partOf(id).spot === 'hat';
       const N = 4000; let dealt = 0; let most = 0; const seen = new Set();
@@ -4336,12 +4336,12 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       }
       // A taxi with everything but two of the hats: one in the deck, and then no pack to sell.
       const rest = createTaxiParts(null);
-      rest.put(Object.fromEntries(PARTS.filter((p) => !['goose', 'magnet', 'beanie', 'cowboy'].includes(p.id)).map((p) => [p.id, 1])));
+      rest.put(Object.fromEntries(PARTS.filter((p) => !['goose', 'magnet', 'tyres', 'beanie', 'cowboy'].includes(p.id)).map((p) => [p.id, 1])));
       const only = rest.offer('hats', dice);
       check('garage: the hats share one ticket, every hat comes up, and no deck or pack makes it two',
         Math.abs(dealt / N - 0.2) < 0.03 && most === 1 && seen.size === 3
         && only.ids.filter(isHat).length <= 1 && drawParts(dice, rest.parts(), PACKED, ['beanie']).every((id) => !isHat(id))
-        && !canOpen(rest.parts(), ['goose', 'magnet', 'beanie']) && canOpen(rest.parts(), ['goose', 'magnet']),
+        && !canOpen(rest.parts(), ['goose', 'magnet', 'tyres', 'beanie']) && canOpen(rest.parts(), ['goose', 'magnet', 'tyres']),
         `${(100 * dealt / N).toFixed(1)}% of fun cards`);
     }
     third.fit(['goose']);
@@ -4352,8 +4352,8 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     check('garage: buying for a taken spot takes off what was there, and leaves the rest of the car',
       swapped === 'goose' && String(onRoof()) === 'disco' && onTrunk() === 'magnet' && saved.level('goose') === 1 && saved.level('disco') === 0
       && third.level('bar') === 1 && third.level('cowboy') === 1 && third.level('sombrero') === 0 && third.level('beanie') === 0
-      && replaces({ goose: 1 }, 'disco') === 'goose' && replaces({ goose: 1 }, 'goose') === null && replaces({ goose: 1 }, 'sombrero') === null && replaces({ sombrero: 1 }, 'beanie') === 'sombrero' && replaces({ beanie: 1 }, 'cowboy') === 'beanie' && replaces({ magnet: 1 }, 'eject') === 'magnet' && replaces({ goose: 1 }, 'eject') === null
-      && third.offer('next', dice).ids.length === 2);
+      && replaces({ goose: 1 }, 'disco') === 'goose' && replaces({ goose: 1 }, 'goose') === null && replaces({ goose: 1 }, 'sombrero') === null && replaces({ sombrero: 1 }, 'beanie') === 'sombrero' && replaces({ beanie: 1 }, 'cowboy') === 'beanie' && replaces({ magnet: 1 }, 'eject') === 'magnet' && replaces({ goose: 1 }, 'eject') === null && replaces({ tyres: 1 }, 'monster') === 'tyres'
+      && third.offer('next', dice).ids.length === 3);
     const url = (parts) => { third.load(false); third.put(partsFromUrl(`?parts=${parts}`)); return `${onRoof()} ${onTrunk()}`; };
     check('?parts= puts one part on the back of the roof and one on the trunk, the last one named', url('all') === 'goose magnet' && url('goose,disco') === 'disco ' && url('magnet,disco,eject,goose') === 'goose eject');
     clearDay(store, 0, 50);
@@ -5761,8 +5761,8 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       // its mount, twenty-one, and the ejector seat, its plate and its spring, twenty-four. The roof's take it to
       // thirty without the mirror ball, whose tiles have no paint to light. And the two back doors that
       // swing open for a rider (`openDoor`, geometry/streettaxi.js): thirty-two.
-      // The roof's had one hat, and there are three: thirty-four.
-      moved.filter(Boolean).length === 34
+      // The roof's had one hat, and there are three: thirty-four. And the monster wheels and their frame: thirty-nine.
+      moved.filter(Boolean).length === 39
       && new Set(movedTo).size === 1
       && back.every((h, n) => h === dark[n]),
       `${moved.filter(Boolean).length} parts moved to ${new Set(movedTo).size} value(s), all restored ${back.every((h, n) => h === dark[n])}`);
@@ -10089,6 +10089,48 @@ function rideToPickup() {
   check('the ram bar is double the HP: a head-on wrecks on the fifth, not the third',
     hits(head) === 3 && hits(armored(head, 1)) === 5, `${head} HP, ${armored(head, 1)} with the bar`);
   check('and a graveyard wall costs a quarter', wallArmored(8, 1) === 2 && wallArmored(8, 0) === 8);
+}
+
+// --- The monster wheels: a car met nose first goes flat, and costs speed instead of HP ------
+// The taxi held on a straight line into parked traffic, with game/rollover.js drawing the climb.
+{
+  const { ROLL_MIN, ROLL_KEEP } = await import('../src/sim/collisions.js');
+  const { createRollover, FLAT_FOR } = await import('../src/game/rollover.js');
+  const stage = ({ v = 24, gaps = [6], monster = true, truck = false, turn = 0 }) => {
+    const cars = gaps.map((x) => ({ x, z: 0, yaw: 0, v: 0, lane: { length: 999, path: { tangentAt: () => ({ x: 1, z: 0 }) } }, s: 100, d: 0, state: 'drive', isTruck: truck }));
+    const taxi = { isTaxi: true, x: 0, z: 0, yaw: 0, v, hp: TAXI_HP, boost: true, monster, state: 'drive' };
+    if (turn) for (const c of cars) c.yaw = turn;
+    const run = createCollisions([taxi, ...cars], taxi, { bumpStop: true, hitType: true });
+    let rolled = 0; let bumps = 0; let back = 0; let lift = 0; let landed = 0; let after = null;
+    const over = createRollover({ taxi, revive: () => { back++; return true; }, onLand: () => { landed++; } });
+    run.onRoll(({ other }) => { rolled++; over.flatten(other); });
+    run.onBump(() => bumps++);
+    run.onImpact(() => bumps++);
+    for (let f = 0; f < 60 * 8; f++) {
+      if (!taxi.stalled) taxi.v = Math.min(v, taxi.v + 13 / 60);
+      run.update(1 / 60);
+      over.update(1 / 60);
+      if (rolled && after === null) after = taxi.v;
+      taxi.x += taxi.v / 60;
+      lift = Math.max(lift, taxi.over.lift);
+    }
+    return { rolled, bumps, back, lift, landed, after, hp: taxi.hp, over: taxi.over, stalled: Boolean(taxi.stalled) };
+  };
+  const one = stage({});
+  check('the monster wheels go over a car: no HP, a third of the speed, up and back down, and the car comes back',
+    one.rolled === 1 && one.bumps === 0 && one.hp === TAXI_HP && Math.abs(one.after - 24 * ROLL_KEEP) < 0.5
+      && one.lift > 0.35 && one.lift < 1.25 && one.landed === 1 && one.over.lift === 0 && one.over.pitch === 0 && one.back === 1 && FLAT_FOR < 8,
+    `${one.rolled} rolled, ${one.bumps} hits, ${one.after?.toFixed(1)} u/s after, ${one.lift.toFixed(2)} up, ${one.back} back`);
+  const queue = stage({ gaps: [6, 10, 14, 18, 22] });
+  check('a queue still stops it: two or three go flat at Loco and the next is a hit',
+    queue.rolled >= 2 && queue.rolled <= 3 && queue.bumps >= 1 && queue.stalled && queue.hp < TAXI_HP, `${queue.rolled} rolled, ${queue.bumps} hits`);
+  const apart = stage({ gaps: [6, 28, 50] });
+  check('cars a street apart are each gone over', apart.rolled === 3 && apart.bumps === 0, `${apart.rolled} rolled, ${apart.bumps} hits`);
+  const slow = stage({ v: ROLL_MIN - 1 });
+  const big = stage({ truck: true });
+  const plain = stage({ monster: false });
+  check('too slow, a truck, or stock wheels, and it is an ordinary hit',
+    [slow, big, plain].every((r) => r.rolled === 0 && r.bumps >= 1 && r.hp < TAXI_HP));
 }
 
 // --- The bump stop: a hit the taxi delivers parks it until the next press --------
@@ -14634,8 +14676,8 @@ function rideToPickup() {
   // Two more for the chrome bumpers (geometry/bumpers.js), masked without a rim for the reason the
   // damage pieces are: a 0.2 bar inside the shell's hull, too thin to carry one of its own. The
   // damage pieces include the chequer on the shut bonnet and boot, which go when their lid opens.
-  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 58,
-    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 22 garage parts)`);
+  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 63,
+    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 27 garage parts)`);
 
   // Every vehicle drawn as ordinary meshes — a `skin` in sim/traffic.js — wears its own outline
   // (`outlineVehicle`): the instanced pool in game/carghosts.js reads instances, and these have

@@ -16,7 +16,7 @@ import { createSantaHat, santaHatOn, HAT_X, SIGN_FORWARD } from './santahat.js';
 import { mirrorParts, MIRRORS } from './mirrors.js';
 import { chipPaint } from './taxiscratches.js';
 import { trimParts, bullBarGeometry, motorGeometry, dressWheelGeometry, createChameleon } from './taxiparts.js';
-import { SIDE_PIPE, STREET_DOOR_X, streetParts, STREET_LAMPS } from './streettaxi.js';
+import { SIDE_PIPE, STREET_DOOR_X, streetParts, STREET_LAMPS, MONSTER, monsterWheel, monsterFrame } from './streettaxi.js';
 import {
   GOOSE, ROOF_BACK, ROOF_FRONT, DISCO, DISCO_R, BY_SEAT, gooseBodyGeometry, gooseNeckGeometry, gooseHeadGeometry,
   gooseJawGeometry, discoPostGeometry, discoBallGeometry, HATS,
@@ -559,7 +559,7 @@ export function createTaxiMesh() {
     addGhostOutline(light, { rim: 0.08 });
   }
 
-  const fitted = { bar: 0, engine: 0, tyres: 0, cham: 0, glove: 0, magnet: 0, eject: 0, goose: 0, disco: 0, sombrero: 0, beanie: 0, cowboy: 0 };
+  const fitted = { bar: 0, engine: 0, tyres: 0, monster: 0, cham: 0, glove: 0, magnet: 0, eject: 0, goose: 0, disco: 0, sombrero: 0, beanie: 0, cowboy: 0 };
   const damage = buildDamage(group, lightPods, bumpers, shell.material, mirrors, fitted);
   const door = buildDoors(group, shell.material);
   const upgrades = buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted, stockRears, sign, hat, doors: door.panels });
@@ -626,7 +626,7 @@ export function createTaxiMesh() {
   return {
     group,
     damage,
-    /** Bolt on what the garage sold: `{ bar, engine, tyres, cham, glove, magnet, eject, goose, disco, sombrero, beanie, cowboy }`, a level each (game/upgrades.js). */
+    /** Bolt on what the garage sold: `{ bar, engine, tyres, monster, cham, glove, magnet, eject, goose, disco, sombrero, beanie, cowboy }`, a level each (game/upgrades.js). */
     setParts: upgrades.set,
     /** A part's own Object3D by its id, for the garage's bolt-on animation; null for one with no mesh. */
     partMesh: upgrades.partMesh,
@@ -651,6 +651,8 @@ export function createTaxiMesh() {
     rollWheels: upgrades.roll,
     /** How far ahead of its middle the car reaches in what it is wearing, in world units (game/opening.js). */
     noseReach: upgrades.noseReach,
+    /** How far the monster wheels stand the car up, in world units: whoever places `group` adds it. 0 without them. */
+    rideHeight: () => (fitted.monster ? MONSTER.lift * TAXI_SCALE : 0),
     /** For the headless check. */
     fitted,
     /**
@@ -915,6 +917,19 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     return m;
   });
   const wheelRadius = BODY ? BODY.wheelR(1) : WHEEL_R;
+  // The monster wheels: bigger, further out, and below the car they hold up (`rideHeight`). The front pair
+  // hang off the stock ones to steer with them, as the garage's others do.
+  const monster = wheelAnchors(CAR_LEN, CAR_W).map((a) => {
+    const side = Math.sign(a.z);
+    const front = a.front ? steered.find((w) => Math.sign(w.position.z) === side) : null;
+    const m = mesh(`taxi-part-monster-${a.front ? 'front' : 'rear'}-${side > 0 ? 'right' : 'left'}`, front ?? group);
+    m.position.set((a.front ? 1 : -1) * MONSTER.axle, MONSTER.r - MONSTER.lift, side * MONSTER.z);
+    if (front) m.position.sub(front.position);
+    m.userData.side = side;
+    m.userData.front = Boolean(front);
+    return m;
+  });
+  const monsterUnder = mesh('taxi-part-monster-frame');
   const paint = createChameleon([
     { mesh: shell },
     ...[...mirrors.values()].map((m) => ({ mesh: m })),
@@ -934,9 +949,9 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     // left alone: their steel dish and hubcap are the same all the way round, so a roll would not show.
     // `rear` is the back pair's own distance, for a burnout.
     roll(dist, rear = dist) {
-      if (!fitted.tyres) return;
-      for (const w of wheels) {
-        const step = (w.userData.front ? dist : rear) / (wheelRadius * TAXI_SCALE);
+      if (!fitted.tyres && !fitted.monster) return;
+      for (const w of fitted.monster ? monster : wheels) {
+        const step = (w.userData.front ? dist : rear) / ((fitted.monster ? MONSTER.r : wheelRadius) * TAXI_SCALE);
         w.rotation.z -= Math.max(-ROLL_MAX, Math.min(ROLL_MAX, step));
       }
     },
@@ -960,11 +975,19 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
         if (fitted.tyres) wear(w, get(`wheel${fitted.tyres}${side}`, () => (BODY ? BODY.wheel(LOOK.wheel, side) : dressWheelGeometry(fitted.tyres, side))));
         setShown(w, fitted.tyres > 0);
       }
+      for (const w of monster) {
+        const { side } = w.userData;
+        if (fitted.monster) wear(w, get(`monster${side}`, () => monsterWheel(side)));
+        setShown(w, fitted.monster > 0);
+      }
+      if (fitted.monster) wear(monsterUnder, get('monster-frame', monsterFrame));
+      setShown(monsterUnder, fitted.monster > 0);
       if (BODY) {
         // Not hidden, because the garage's wheel hangs off the stock one to steer with it. One triangle is
         // left, buried in the bigger tyre: WebGPU warns about a draw of none.
-        for (const w of steered) w.geometry.setDrawRange(0, fitted.tyres ? 3 : Infinity);
-        stockRears(!fitted.tyres);
+        const changed = fitted.tyres || fitted.monster;
+        for (const w of steered) w.geometry.setDrawRange(0, changed ? 3 : Infinity);
+        stockRears(!changed);
       }
       bumpers.get(1).visible = !fitted.bar;
       damage.showBonnet();

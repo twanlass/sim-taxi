@@ -169,6 +169,18 @@ const PLOW_LEAST = 1;              // units moved, however far off the line it a
 const PLOW_STUN = 1.6;             // s
 const BAR_SHOVE = 1.6;             // any other hit's shove, with the bar on
 
+// --- The monster wheels ---
+//
+// The shop's monster wheels drive over a car met nose first instead of hitting it (Tyler, 2026-12-27): the
+// car is `crashed` out of the traffic as a crushed one is, and game/rollover.js flattens it and dresses the
+// climb. It costs no HP. **What keeps traffic dangerous is speed**: a car takes ROLL_KEEP of the taxi's off
+// it, and under ROLL_MIN there is not enough left to climb the next, which is then an ordinary hit at full
+// price. So one car is free, the second in a row usually is, and a queue at a red is a wall.
+// Trucks are too tall at any speed, and what drives into the taxi's side or tail was never under its wheels.
+export const ROLL_MIN = 12;          // u/s
+export const ROLL_KEEP = 0.68;
+const ROLL_NOSE = 0.6;             // cosine of the contact off the taxi's nose
+
 // A truck is 5.6 long against a car's 3.4, and the two circles used to sit at the car's offsets
 // on it too — which left 0.7 of cab and 0.7 of cargo box at either end that nothing tested, and
 // the taxi drove through them. Its circles go out to its own length, and it gets a third in the
@@ -350,6 +362,8 @@ export function createCollisions(cars, taxi, {
   const bumpListeners = [];
   const onImpact = (cb) => { listeners.push(cb); };
   const onBump = (cb) => { bumpListeners.push(cb); };
+  const rollListeners = [];
+  const onRoll = (cb) => { rollListeners.push(cb); };
   const crushListeners = [];
   const onCrush = (cb) => { crushListeners.push(cb); };
   const emit = (event) => { for (const cb of listeners) cb(event); };
@@ -425,6 +439,15 @@ export function createCollisions(cars, taxi, {
           shoveCar(other, pen.nx * pen.depth, pen.nz * pen.depth);
           lean(other, pen);
         }
+        continue;
+      }
+
+      if (rolls(other, pen)) {
+        const speed = taxi.v;
+        other.crashed = true;
+        other.v = 0;
+        taxi.v *= ROLL_KEEP;
+        for (const cb of rollListeners) cb({ x: pen.cx, z: pen.cz, speed, taxi, other });
         continue;
       }
 
@@ -526,6 +549,12 @@ export function createCollisions(cars, taxi, {
     const into = Math.cos(taxi.yaw) * pen.nx - Math.sin(taxi.yaw) * pen.nz;
     if (into < LEAN_MIN) return;
     taxi.v = Math.min(taxi.v, (Math.max(0, along * other.v) + PUSH_V) / into);
+  }
+
+  /** Whether the taxi goes up and over `other` rather than into it. */
+  function rolls(other, pen) {
+    return Boolean(taxi.monster) && !other.isTruck && crushable(other) && taxi.v >= ROLL_MIN
+      && Math.cos(taxi.yaw) * pen.nx - Math.sin(taxi.yaw) * pen.nz > ROLL_NOSE;
   }
 
   function crush(other, pen) {
@@ -643,5 +672,5 @@ export function createCollisions(cars, taxi, {
     }
   }
 
-  return { update, strike, onImpact, onBump, onCrush };
+  return { update, strike, onImpact, onBump, onCrush, onRoll };
 }
