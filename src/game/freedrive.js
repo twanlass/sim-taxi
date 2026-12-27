@@ -2119,7 +2119,9 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     if (!taxi.free) return;
     project();
     taxi.free = false;
-    taxi.kerbLift = 0;
+    // A staged taxi's height is its scene's: `stageCar` zeroed the free one, and this runs after the scene has set
+    // its own, so the garage's forecourt (`ride` in game/opening.js) drew the car in the road for a frame.
+    if (!taxi.staged) taxi.kerbLift = 0;
     taxi.kerbRoll = 0;
     taxi.kerbPitch = 0;
     wheelLift.fill(0);

@@ -1230,7 +1230,8 @@ final class FreeDrive {
         if !taxi.free { return }
         project()
         taxi.free = false
-        taxi.kerbLift = 0
+        // A staged taxi's height is its scene's, already set this step (freedrive.js `end`).
+        if !taxi.staged { taxi.kerbLift = 0 }
         taxi.kerbRoll = 0
         taxi.kerbPitch = 0
         wheelLift = [0, 0, 0, 0]

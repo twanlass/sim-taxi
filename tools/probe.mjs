@@ -66,7 +66,7 @@ import { createSantaRun, PRESENTS, PRESENT_PAY, COLLECT_SECONDS } from '../src/g
 import { createWeatherTurn, coverAt as weatherCoverAt } from '../src/game/weather.js';
 import { roboShellParts, roboBandGeometry, roboWellLiners, createRoboTaxiMesh, roboDoorGeometries } from '../src/geometry/robotaxi.js';
 import { setFareSeconds } from '../src/game/fares.js';
-import { ROBO_SPEED } from '../src/sim/traffic.js';
+import { stageCar, ROBO_SPEED } from '../src/sim/traffic.js';
 import { HOPPER_MOUTH, createGarbageTruckMesh } from '../src/geometry/garbage.js';
 import { createFireTruckMesh } from '../src/geometry/firetruck.js';
 import { truckPaint } from '../src/sim/traffic.js';
@@ -18147,6 +18147,18 @@ let chopperOrder; // likewise
       controller: createCityCamera(1.6, { zoom: PLAY_ZOOM }),
       aspect: () => 1.6, playZoom: PLAY_ZOOM, restFraming: () => ({ x: 0, z: 0 }),
     }).settle();
+    // Joystick mode lets go of the taxi in the same step as the cut, after the shot has set its height.
+    {
+      const free = createFreeDrive({ taxi, stick: () => null, toScreen: (dx, dz) => ({ x: dx, y: dz }),
+        live: () => !taxi.staged, gasHeld: () => true, locoHeld: () => false });
+      free.update(1 / 60);
+      const wasFree = taxi.free;
+      stageCar(taxi, site.kerbX - 1, site.exitZ, Math.PI);
+      taxi.kerbLift = 0.3;
+      free.update(1 / 60);
+      check('...at the forecourt\'s height from its first frame, in Joystick mode too',
+        wasFree && !taxi.free && taxi.kerbLift === 0.3, `lift ${taxi.kerbLift}`);
+    }
   }
 
   // --- The player's skip: a tap during the sequence, from behind the cut to black in game/wipe.js.
