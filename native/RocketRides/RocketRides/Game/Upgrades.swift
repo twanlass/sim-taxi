@@ -26,6 +26,7 @@ let PARTS: [Part] = [
     Part(id: "cham", name: "Chameleon", kind: "fun", cost: 75, does: ["Cops lose you", "twice as fast"]),
     Part(id: "goose", name: "Roof goose", kind: "fun", cost: 40, does: ["Its squawk", "stuns cops"], spot: "roof", short: "goose"),
     Part(id: "disco", name: "Disco ball", kind: "fun", cost: 8, does: ["Sidewalks", "start dancing"], spot: "roof", short: "disco"),
+    Part(id: "paint", name: "Paint exhaust", kind: "fun", cost: 25, does: ["Paints every", "street you drive"], spot: "pipe", short: "paint exhaust"),
     Part(id: "sombrero", name: "Sombrero", kind: "fun", cost: 8, does: ["A very", "big hat"], spot: "hat", short: "sombrero"),
     Part(id: "beanie", name: "Snow beanie", kind: "fun", cost: 8, does: ["A cozy", "woolly hat"], spot: "hat", short: "beanie"),
     Part(id: "cowboy", name: "Cowboy hat", kind: "fun", cost: 8, does: ["Yee-haw,", "partner"], spot: "hat", short: "cowboy hat"),

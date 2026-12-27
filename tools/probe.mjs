@@ -135,6 +135,8 @@ import { createDog } from '../src/game/dog.js';
 import { dogEarGeometry, dogTongueGeometry } from '../src/geometry/dogears.js';
 import { createOilSlick, createOilPuddles, SLICK_LEN, SLICK_LIFE } from '../src/game/oilslick.js';
 import { HATS, discoBallGeometry } from '../src/geometry/rooftoys.js';
+import { createPaintTrail, PIPES, TRAIL_EXTENT } from '../src/game/painttrail.js';
+import { paintPipeGeometry } from '../src/geometry/paintpipe.js';
 import { createDisco, dancingAt, DANCE_REACH } from '../src/game/disco.js';
 import { createCollisions, TAXI_HP, bumpDamage, hitImpact, impactDamage, penetration, setCrush, setCrushSplash, CRUSH_SPLASH } from '../src/sim/collisions.js';
 import { createTaxiDamage } from '../src/game/taxidamage.js';
@@ -4068,6 +4070,42 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     check('the slick is wound facing up', up > 500 && down < up * 0.01, `${up} up, ${down} down`);
   }
 
+  // The paint exhaust (game/painttrail.js): a stripe behind the taxi, only where it drove with the part on.
+  {
+    const trail = createPaintTrail(new THREE.Scene(), makeRng(3));
+    const car = { x: -20, z: 10, yaw: 0, v: 12, boost: false };
+    const drive = (to, opts) => { for (; car.x < to; car.x += 0.2) trail.update(1 / 60, car, { on: true, ...opts }); };
+    drive(0, { on: false });
+    const unfitted = !trail.state.painted;
+    drive(30);
+    check('the paint exhaust paints behind the taxi, and only once it is fitted',
+      unfitted && trail.paintAt(15, 10) > 0.9 && trail.paintAt(-12, 10) === 0 && trail.paintAt(car.x + 1, 10) < 0.5 && trail.drops() > 0,
+      `${trail.paintAt(15, 10).toFixed(2)} behind it`);
+    drive(50, { up: 2 });
+    const over = trail.paintAt(38, 10);
+    drive(52);
+    check('it paints nothing in the air, and splats where it lands', over === 0 && trail.paintAt(50, 10) > 0.9);
+    car.x = -40; car.z = -30;
+    drive(-39.5);
+    check('a taxi put somewhere else draws no line across the city', [-20, 0, 20].every((x) => trail.paintAt(x, -10) === 0));
+    const before = trail.ink();
+    trail.update(1 / 60, car, { on: true, shift: 1 });
+    const turned = trail.ink() !== before && trail.paintAt(15, 10) === 0 && trail.paintAt(15, 10, 1) > 0.9;
+    for (let t = 0; t < 41 * 60; t++) trail.update(1 / 60, car, { shift: 1 });
+    check('a new shift is a new color, and the old paint is gone inside a minute', turned && trail.paintAt(15, 10, 1) === 0 && trail.state.old === 0);
+    trail.splat(TRAIL_EXTENT / 2, -TRAIL_EXTENT / 2, 2);
+    trail.reset();
+    check('a new run starts on a clean city, and paint off the edge of the map is no trouble', trail.data.every((v) => v === 0) && !trail.state.painted);
+
+    // The pipes: smooth, their mouths where the paint leaves from, and only their paint takes the shift's color.
+    const g = paintPipeGeometry();
+    g.computeBoundingBox();
+    const n = g.attributes.position.count;
+    check('the pipes end where the paint comes out', Math.abs(-g.boundingBox.min.x - PIPES.back) < 0.35
+      && g.boundingBox.max.z > PIPES.side && g.boundingBox.min.z < -PIPES.side && g.userData.ink > 0 && g.userData.ink < n,
+      `back to ${(-g.boundingBox.min.x).toFixed(2)}`);
+  }
+
   // The mirror ball (game/disco.js): who is near enough to dance, and its tiles.
   {
     const taxi = { x: 0, z: 0, yaw: 0, staged: false, crashed: false };
@@ -4511,7 +4549,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       rest.put(Object.fromEntries(PARTS.filter((p) => !['goose', 'magnet', 'tyres', 'beanie', 'cowboy', 'dog'].includes(p.id)).map((p) => [p.id, 1])));
       const only = rest.offer('hats', dice);
       check('garage: the hats share one ticket, every hat comes up, and no deck or pack makes it two',
-        Math.abs(dealt / N - 0.2) < 0.03 && most === 1 && seen.size === 4
+        Math.abs(dealt / N - 1 / 6) < 0.03 && most === 1 && seen.size === 4
         && only.ids.filter(isHat).length <= 1 && drawParts(dice, rest.parts(), PACKED, ['beanie']).every((id) => !isHat(id))
         && !canOpen(rest.parts(), ['goose', 'jet', 'magnet', 'tyres', 'beanie']) && canOpen(rest.parts(), ['goose', 'jet', 'magnet', 'tyres']),
         `${(100 * dealt / N).toFixed(1)}% of fun cards`);
@@ -5942,8 +5980,8 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       // its mount, twenty-one, and the ejector seat, its plate and its spring, twenty-four. The roof's take it to
       // thirty without the mirror ball, whose tiles have no paint to light. And the two back doors that
       // swing open for a rider (`openDoor`, geometry/streettaxi.js): thirty-two.
-      // The roof's had one hat, and there are four, one of them with two ears and a tongue: thirty-eight. And the rocket engine: thirty-nine. And the monster wheels and their frame: forty-four. And the oil slick's box, plate, nozzle and stream: forty-eight.
-      moved.filter(Boolean).length === 48
+      // The roof's had one hat, and there are four, one of them with two ears and a tongue: thirty-eight. And the rocket engine: thirty-nine. And the monster wheels and their frame: forty-four. And the oil slick's box, plate, nozzle and stream: forty-eight. And the paint exhaust's pipes: forty-nine.
+      moved.filter(Boolean).length === 49
       && new Set(movedTo).size === 1
       && back.every((h, n) => h === dark[n]),
       `${moved.filter(Boolean).length} parts moved to ${new Set(movedTo).size} value(s), all restored ${back.every((h, n) => h === dark[n])}`);
@@ -14675,12 +14713,12 @@ function rideToPickup() {
     const paints = [0, 1, 2, 3, 4].map((n) => { car.setCoat(n); return String(Array.from(shell.geometry.attributes.color.array.slice(0, 300), (v) => v.toFixed(2))); });
     // Smooth, not faceted (Tyler, 2026-12-04). `bakeColor` flattens, so a builder that forgets to soften
     // after it looks right in the code and shows facets in the garage. The mirror ball is meant to have them.
-    car.setParts({ glove: 1, magnet: 1, oil: 1, eject: 1, goose: 1, disco: 0, sombrero: 1 });
+    car.setParts({ glove: 1, magnet: 1, oil: 1, eject: 1, goose: 1, disco: 0, paint: 1, sombrero: 1 });
     // The seat up on its spring: sat down, the coil is squeezed flat, and its normals with it.
     car.setSeat({ up: 0.9 });
     const faceted = [];
     car.group.traverse((m) => {
-      if (!/^taxi-part-(glove|magnet|oil|seat|goose|sombrero|beanie|cowboy|dog)/.test(m.name) || !m.geometry) return;
+      if (!/^taxi-part-(glove|magnet|oil|seat|goose|paint|sombrero|beanie|cowboy|dog)/.test(m.name) || !m.geometry) return;
       const was = m.geometry.attributes.normal;
       const soft = softenNormals(m.geometry.clone(), 40).attributes.normal;
       let off = 0;
@@ -14899,8 +14937,8 @@ function rideToPickup() {
   // Two more for the chrome bumpers (geometry/bumpers.js), masked without a rim for the reason the
   // damage pieces are: a 0.2 bar inside the shell's hull, too thin to carry one of its own. The
   // damage pieces include the chequer on the shut bonnet and boot, which go when their lid opens.
-  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 76,
-    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 36 garage parts + the rocket's 4 flames)`);
+  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 77,
+    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 37 garage parts + the rocket's 4 flames)`);
 
   // Every vehicle drawn as ordinary meshes — a `skin` in sim/traffic.js — wears its own outline
   // (`outlineVehicle`): the instanced pool in game/carghosts.js reads instances, and these have
