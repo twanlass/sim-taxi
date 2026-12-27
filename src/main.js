@@ -2728,6 +2728,12 @@ for (const [built, landmark] of [
   if (built) for (const [mesh, kind] of landmark.glow(built)) markEmissive(mesh, kind);
 }
 for (const piece of hoods?.pieces ?? []) for (const [mesh, kind] of piece.glow) markEmissive(mesh, kind);
+// ...and a hood's street dressing, where its kit hands back lit meshes the same way (lantern
+// strings, crossing lamps). Kits that return something else under `glow` are left alone.
+for (const dressed of hoods?.dress ?? []) {
+  if (!Array.isArray(dressed.glow)) continue;
+  for (const pair of dressed.glow) if (Array.isArray(pair) && pair[0]?.isMesh) markEmissive(pair[0], pair[1] ?? 'window');
+}
 if (depotPanes) markEmissive(depotPanes, 'window');
 // The vet's OPEN sign, at the strength the depot's and the burger joint's neon bloom at.
 if (vet) markEmissive(vet.glow, 'window');

@@ -352,7 +352,9 @@ export function streetLamps(rng, blocks, keepOut = [], areas = []) {
   const headCol = color('lampHead');
 
   for (const block of blocks) {
-    if (block.type !== 'built' && block.type !== 'park') continue;
+    // ...and the metro's neighbourhood blocks (`'hood'`, city/hoods/index.js): the island has none, so
+    // its draws are the ones they always were.
+    if (block.type !== 'built' && block.type !== 'park' && block.type !== 'hood') continue;
     const { x0, z0, x1, z1 } = block.bounds;
     // Four edges as (a point on the edge, the direction along it, the outward normal).
     const edges = [
