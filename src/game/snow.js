@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { PALETTE } from '../palette.js';
 import { SNOW_UNIFORMS } from '../util/geo.js';
 import { MAX_SPAN } from '../city/grid.js';
+import { EDGE_REACH } from './freedrive.js';
 import { gpuMaterials } from '../util/gpu.js';
 import { flakeTwin } from './gpusnowfall.js';
 import { PHONE_PX_PER_UNIT } from './camera.js';
@@ -46,12 +47,17 @@ const BUILD = 150;
 const LEVEL_MAX = 1.1;
 
 /**
- * The track map: resolution and extent (the island and its ring road, with room to spare). 512
- * over ~148 units is 0.29 a texel, so a 0.5-wide tread is nearly two texels and the pair of
- * tracks under one car (1.4 apart) stays two tracks at play zoom, where a unit is ~7.7 px.
+ * The track map: resolution and extent. It covers everywhere a wheel can get to, which is
+ * `EDGE_REACH` past the ring road plus the wheels' own 1.3 off the car's middle: the open snow on
+ * the apron, out into the fog. It was `MAX_SPAN + 10` until 2026-12-27, half a unit past the ring
+ * road's kerb on the two long sides, and a taxi that slid out over the apron there painted the
+ * map's last row, which the clamped texture then drew as straight streaks all the way to the fog.
+ * 640 over 187 units is 0.29 a texel (what 512 was over 148), so a 0.5-wide tread is nearly two
+ * texels and the pair of tracks under one car (1.4 apart) stays two tracks at play zoom, where a
+ * unit is ~7.7 px.
  */
-export const TRACK_RES = 512;
-export const TRACK_EXTENT = MAX_SPAN + 10;
+export const TRACK_RES = 640;
+export const TRACK_EXTENT = MAX_SPAN + 2 * (EDGE_REACH + 3);
 const TEXEL = TRACK_EXTENT / TRACK_RES;
 const TREAD = 0.5;
 /** Seconds of steady snowfall to fill a fresh track back in, and how often the map is uploaded. */
@@ -139,13 +145,14 @@ export function createSnow({ pin = null, held = false, clear = true } = {}) {
   /**
    * A tread from (ax, az) to (bx, bz): every texel within `TREAD / 2` of the segment goes to full,
    * with a one-texel soft edge so the linear filter has something to blend. Max, never add: a
-   * track driven twice is no deeper than one driven once.
+   * track driven twice is no deeper than one driven once. Never the map's outermost texels: the
+   * texture clamps, so anything in them is drawn from there to the horizon.
    */
   function tread(ax, az, bx, bz, width = TREAD) {
     const r = width / 2 / TEXEL;
     const x0 = toTexel(ax), z0 = toTexel(az), x1 = toTexel(bx), z1 = toTexel(bz);
-    const lo = (a, b) => Math.max(0, Math.floor(Math.min(a, b) - r - 1));
-    const hi = (a, b) => Math.min(TRACK_RES - 1, Math.ceil(Math.max(a, b) + r + 1));
+    const lo = (a, b) => Math.max(1, Math.floor(Math.min(a, b) - r - 1));
+    const hi = (a, b) => Math.min(TRACK_RES - 2, Math.ceil(Math.max(a, b) + r + 1));
     const dx = x1 - x0, dz = z1 - z0;
     const len2 = dx * dx + dz * dz;
     for (let j = lo(z0, z1); j <= hi(z0, z1); j++) {

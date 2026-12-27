@@ -36,7 +36,7 @@ import simd
 // | litLevel, litTime          | `LIT_LEVEL`, `LIT_TIME` (`setCityLights`, game/citylights.js:55) | none (new): lit windows, lamp heads, lamp pools |
 // | lampOverSnow               | `lampOverSnow()` (util/geo.js:1094) folded into every `lampStrength` | none: a multiplier on the kit's additive ground lamps |
 // | snow.uSnow, uSnowFront     | `SNOW_UNIFORMS` (game/snow.js `update`, main.js:972)             | none (new): the cover on every lit prop material |
-// | (track map)                | `tSnowTracks` = `snow.texture`, 512x512 R8                       | none (new): `WeatherGlue.snow.data`, uploaded when `uploadVersion` moves |
+// | (track map)                | `tSnowTracks` = `snow.texture`, 640x640 R8                       | none (new): `WeatherGlue.snow.data`, uploaded when `uploadVersion` moves |
 // | snow.uTime ... uClear      | the flakes' `uniforms` (snow.js `update`)                        | none (new) |
 // | boltOpacity, boltVisible   | the bolt's `material.opacity`, `bolt.visible` (lightning.js:182) | none: kit node `lightning-bolt` |
 // | taxiHeadlights             | `setTaxiHeadlights(level)` BEFORE the depot's dimming (main.js:866) | none: kit node `taxiHeadlights` |
