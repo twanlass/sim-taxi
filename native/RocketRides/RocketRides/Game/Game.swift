@@ -1408,6 +1408,7 @@ final class Game {
         boats?.mayAsk = false
         drawbridge?.release()
         carGhosts.off = true
+        fx?.airTrails?.reset()
         pending = 0
         guard let mode = ThievesMode(game: self, kit: kit, city: city) else { leaveThieves(); return false }
         thieves = mode
@@ -1479,7 +1480,7 @@ final class Game {
         garbage?.update(dt)
         snowScene?.updatePlow(dt)
         onTick?(dt)
-        fx?.updateLate(dt, taxi: taxi, boosting: taxi.boost)
+        fx?.updateLate(dt, taxi: taxi, boosting: taxi.boost, clock: waterTime)
         waterTime += dt
         edgeFogTime += dt
     }
