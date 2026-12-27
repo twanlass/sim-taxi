@@ -823,6 +823,8 @@ const LINE_STEP = 0.7;
 const LINE_ALPHA = 0.92;
 // Clear of the bumper, which is 2 units ahead of the car's middle.
 const LINE_GAP = 2.9;
+// How much of a path's end `bendTo` looks for the disc in: the bend, and a junction before it.
+const BEND_REACH = 24;
 const wiggleAt = (s) => LINE.wiggle * (0.6 * Math.sin(s * 0.62) + 0.35 * Math.sin(s * 1.13 + 1.7) + 0.25 * Math.sin(s * 0.29 + 4));
 
 /** `path` as a hand would draw it: resampled every LINE_STEP from its far end and pushed off its own line. */
@@ -857,6 +859,9 @@ export function wigglePath(path) {
 /**
  * `path` carried off the lane and on to `to`, stopping `short` of it: the drop-off's disc is on the pavement
  * corner, and a crisp line that ended in the middle of the junction pointed at nothing.
+ *
+ * Cut where the end of it first crosses the rim, bend or no bend. At the Y and the V the lane itself runs past
+ * the disc, and cutting only the bend left the line a whole straight short (9.8 units, on a tenth of trips).
  */
 export function bendTo(path, to, short) {
   let back = 0;
@@ -869,8 +874,25 @@ export function bendTo(path, to, short) {
   const out = path.slice(0, k + 1);
   for (let n = 0; n <= 12; n++) {
     const p = bezier(a, { x: (a.x + 2 * end.x) / 3, z: (a.z + 2 * end.z) / 3 }, to, n / 12);
-    if (Math.hypot(p.x - to.x, p.z - to.z) < short) break;
     out.push(p);
+  }
+  // Only the last stretch: a lap can pass the same corner earlier on.
+  let m = out.length - 1;
+  for (let left = 0; m > 0 && left < BEND_REACH; m--) left += Math.hypot(out[m].x - out[m - 1].x, out[m].z - out[m - 1].z);
+  for (; m < out.length - 1; m++) {
+    const p = out[m];
+    const dx = out[m + 1].x - p.x;
+    const dz = out[m + 1].z - p.z;
+    const fx = p.x - to.x;
+    const fz = p.z - to.z;
+    if (Math.hypot(fx, fz) <= short) return out.slice(0, m + 1);
+    const qa = dx * dx + dz * dz;
+    const qb = fx * dx + fz * dz;
+    const root = qb * qb - qa * (fx * fx + fz * fz - short * short);
+    if (qa < 1e-12 || root < 0) continue;
+    const u = (-qb - Math.sqrt(root)) / qa;
+    if (u < 0 || u > 1) continue;
+    return [...out.slice(0, m + 1), { x: p.x + dx * u, z: p.z + dz * u }];
   }
   return out;
 }

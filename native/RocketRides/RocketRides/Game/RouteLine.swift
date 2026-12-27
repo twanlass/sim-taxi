@@ -54,6 +54,8 @@ private let LINE_WIGGLE = 0.55
 private let LINE_STEP = 0.7
 /// Clear of the bumper, which is 2 units ahead of the car's middle.
 private let LINE_GAP = 2.9
+/// How much of a path's end `bendTo` looks for the disc in: the bend, and a junction before it.
+private let BEND_REACH = 24.0
 private func wiggleAt(_ s: Double) -> Double {
     LINE_WIGGLE * (0.6 * sin(s * 0.62) + 0.35 * sin(s * 1.13 + 1.7) + 0.25 * sin(s * 0.29 + 4))
 }
@@ -105,8 +107,27 @@ func bendTo(_ path: RoutePath, _ to: XZ, _ short: Double) -> RoutePath {
     var out = Array(pts[0...k])
     for n in 0...12 {
         let p = bezier(a, c, to, Double(n) / 12)
-        if jsHypot(p.x - to.x, p.z - to.z) < short { break }
         out.append(PathPoint(x: p.x, z: p.z))
+    }
+    // Cut where the end of it first crosses the rim: at the Y and the V the lane itself runs past the disc. Only the
+    // last stretch, as a lap can pass the same corner earlier on.
+    var m = out.count - 1
+    var left = 0.0
+    while m > 0 && left < BEND_REACH { left += jsHypot(out[m].x - out[m - 1].x, out[m].z - out[m - 1].z); m -= 1 }
+    while m < out.count - 1 {
+        let p = out[m]
+        let dx = out[m + 1].x - p.x, dz = out[m + 1].z - p.z
+        let fx = p.x - to.x, fz = p.z - to.z
+        if jsHypot(fx, fz) <= short { out.removeSubrange((m + 1)...); break }
+        m += 1
+        let qa = dx * dx + dz * dz, qb = fx * dx + fz * dz
+        let root = qb * qb - qa * (fx * fx + fz * fz - short * short)
+        if qa < 1e-12 || root < 0 { continue }
+        let u = (-qb - root.squareRoot()) / qa
+        if u < 0 || u > 1 { continue }
+        out.removeSubrange(m...)
+        out.append(PathPoint(x: p.x + dx * u, z: p.z + dz * u))
+        break
     }
     return RoutePath(pts: out, onward: path.onward, stopAlong: path.stopAlong)
 }

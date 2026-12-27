@@ -8480,7 +8480,12 @@ check('every intersection is routable from every approach', unroutable === 0,
       moved < 1e-6 && stray > 0.2 && stray + LINE.width / 2 < 1.5, `moved ${moved.toFixed(6)}, strays ${stray.toFixed(2)}`);
     const end = bendTo(road, { x: 41, z: 45 }, 3.5).at(-1);
     const gap = Math.hypot(end.x - 41, end.z - 45);
-    check('...and runs up to the rim of the drop-off disc', gap >= 3.5 && gap < 4.6, `${gap.toFixed(2)} from its middle`);
+    check('...and runs up to the rim of the drop-off disc', Math.abs(gap - 3.5) < 1e-6, `${gap.toFixed(2)} from its middle`);
+    // The Y's lane runs past the corner its disc stands on: the line has to stop as it gets there.
+    const past = bendTo([{ x: 0, z: 0 }, { x: 40, z: 0 }, { x: 60, z: 0 }], { x: 54, z: 2.5 }, 3.5).at(-1);
+    const passGap = Math.hypot(past.x - 54, past.z - 2.5);
+    check('...where the lane runs on past the disc too', Math.abs(passGap - 3.5) < 1e-6 && past.x < 54,
+      `${passGap.toFixed(2)} from its middle, at x ${past.x.toFixed(1)}`);
   }
 
   check('the route band never re-shapes ahead of the taxi', drift < 0.05 && frames > 300,

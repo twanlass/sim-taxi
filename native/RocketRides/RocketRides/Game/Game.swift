@@ -1607,7 +1607,9 @@ final class Game {
         routeLine.setPaint(DropPath.look != "band")
         routeLine.setCandy(candy)
         if candy { routeLine.setColor("#FFFFFF") }
-        else if let job = fares.directed() { routeLine.setColor(fares.colorOf(job)) }
+        // The line is always the rider's aboard. `directed` marks only the special ones here (the pickup event), so
+        // by it alone an ordinary rider's line came out the fallback yellow over a green disc; the old band keeps that.
+        else if let job = fares.directed() ?? (drawnPath == "band" ? nil : guide.rider) { routeLine.setColor(fares.colorOf(job)) }
         else { routeLine.setColor("#FFE873") }
         routeLine.setChevrons(true)                       // ROUTE_CHEVRONS
         // Off the lane at the end and up to the disc's rim, which stands on the pavement corner.
