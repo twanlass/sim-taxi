@@ -622,7 +622,7 @@ final class Car {
     var hopLen = 0.0
     var airPlan: AirPlan? = nil
     var megaPlan: MegaPlan? = nil
-    /// A free-driven bridge jump on `planJump` (the web's `megaPlan.phys` / `airPlan.phys`), where on the
+    /// A free-driven drawbridge jump on `planJump` (the web's `megaPlan.phys`), where on the
     /// odometer it left the lip, whether the leaf was driven free, the speed up it, and the road past it.
     var jumpPlan: JumpPlan? = nil
     var airFrom = 0.0
@@ -652,6 +652,8 @@ final class Car {
     var freeSlip = 0.0
     var freeDrift = false
     var freeWallHit = 0.0
+    /// How many times it has been staged (sim/traffic.js `stageCar`), for free driving to notice one it slept through.
+    var stagings = 0
     /// A breakable wall gone through this frame: how hard it was hit, u/s, or 0.
     var freeSmash = 0.0
     var freeContact: FreeContact? = nil

@@ -434,7 +434,8 @@ extension GameUI {
         model.put(\.dayName, h.dayGoalHidden ? nil : h.dayName)
         model.put(\.dayTarget, Int(flow.today?.day.target ?? 0))
         model.put(\.shiftLeft, h.shiftClockHidden ? nil : s.shiftLeft)
-        model.put(\.shiftBar, flow.shiftBarArgs.map { .init(shift: $0.shift, done: $0.done, quota: $0.quota, breakSecs: $0.breakSecs, clock: $0.clock, event: $0.event) })
+        model.put(\.shiftBar, flow.shiftBarArgs.map { .init(shift: $0.shift, done: $0.done, quota: $0.quota, breakSecs: $0.breakSecs, clock: $0.clock, event: $0.event, meter: ShiftMeter.on && flow.waves.timed) })
+        model.shiftMeterLive.feed(flow.waves.state.shiftLeft, short: model.shiftBar.map { $0.clock != nil && $0.done < $0.quota } ?? false)
         model.put(\.heat, game.story?.heatShown().map { .init(fill: ($0.heat * 200).rounded() / 200, seen: $0.seen) })
         if model.shiftDoneLive.card != game.shiftDone.card { model.shiftDoneLive.card = game.shiftDone.card }
         model.put(\.nearMissFeet, game.nearMiss.flatMap { $0.leaving ? nil : $0.feet })
@@ -490,7 +491,8 @@ extension GameUI {
         } else if !s.gameOver {
             // farepointers.js's edge pie: each waiting rider's own crystal is slid into the pointers'
             // band while it is out of frame (`setShift`), drawn at the arrow's size there, and glides
-            // back over their head as they come in; the pointer left is the small arrow at its rim.
+            // back over their head as they come in; the pointer left is the pad a tap lands on (an arrow for
+            // the bank's rider, who has no icon).
             let cam = game.camera.basis()
             let pxPerUnit = Double(size.height) / (2 * game.camera.halfHeight)
             // Two passes, as farepointers.js: every pie's clamp, the spread that keeps two riders in
@@ -518,7 +520,7 @@ extension GameUI {
                     let away = abs(k.x - taxi.x) + abs(k.z - taxi.z)
                     let e = FarePointers.edgePie(pie: pies[n], disc: disc, pxPerUnit: pxPerUnit,
                                                  w: Double(size.width), h: Double(size.height), safe: layout.safe, parked: parked[n],
-                                                 size: FarePointers.edgeSizeFor(away), fade: FarePointers.edgeFadeFor(away))
+                                                 size: FarePointers.edgeSizeFor(away), fade: FarePointers.edgeFadeFor(away), hasIcon: m.hasIcon())
                     // Screen points to world: right along the camera's x, down against its y, and the
                     // lift toward the eye, which moves nothing on screen under the ortho camera.
                     m.setShift(cam.right * (e.dx / pxPerUnit) - cam.up * (e.dy / pxPerUnit) + cam.back * e.lift, scale: e.scale, fade: e.fade)

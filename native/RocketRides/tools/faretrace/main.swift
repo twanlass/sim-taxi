@@ -295,6 +295,10 @@ do {
                         ("tris", .a(BAND_HALF_WIDTHS.map { w in .a(bandTriangles(pts, w).flatMap { $0 }.map { v in .a([.i(v.k), r(v.ox), r(v.oz), r(v.side), r(v.pinch)]) }) })),
                     ])))
                 }
+                // The painted line down the same trip, bent to the corner its disc stands on.
+                let bare = routePath(car, found, onward: false)
+                row.append(("line", found == nil || bare.pts.count < 2 ? .null
+                    : .a(wigglePath(bendTo(bare, cornerFor(target.i, target.j), RING_R)).pts.map { .a([r($0.x), r($0.z), r(deckFacetAt($0.x, $0.z))]) })))
                 emit(row)
             }
         }

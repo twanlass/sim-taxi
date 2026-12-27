@@ -21,7 +21,7 @@ import {
 } from 'three/tsl';
 import { GRADE_UNIFORMS, gradeUniform, LUT_SIZE } from './colorgrade.js';
 import { writeGlow } from './gpubloom.js';
-import { aoShare } from '../util/gpumaterial.js';
+import { aoShare, hazeShare } from '../util/gpumaterial.js';
 import {
   EDGE_FOG, FOG_HALF_X, FOG_HALF_Z, FOG_RADIUS, FOG_START, FOG_END, FOG_BILLOW, FOG_SLOPE, FOG_DRIFT,
   FOG_DRIFT_FINE, FOG_WARP, FOG_WARP_SPEED, FLOOR_Y, edgeFogUniform, edgeFogSun, FOG_SHADE,
@@ -150,6 +150,7 @@ export function createFogNode(fog) {
       clear = clear.mul(float(1).sub(bank));
     }
     aoShare.assign(aoShare.mul(clear));
+    hazeShare.assign(float(1).sub(clear));
 
     return vec4(gradeDisplay(display), output.a);
   })();

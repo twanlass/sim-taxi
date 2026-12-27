@@ -58,6 +58,8 @@ import { createRoboTaxis, RACE, DOWN_SECONDS, shiftRobos, SHIFT_ROBOS } from '..
 import { createRideShare, fleetFor, spawnGapFor, SHARE } from '../src/game/rideshare.js';
 import { feetShort, nearMissScale, rollShort, nearMissShot, NEAR_GAP, NEAR_BEATS, NEAR_EASE } from '../src/game/nearmiss.js';
 import { shiftDoneScale, shiftDoneCount, BEATS, TOTAL_MS } from '../src/game/shiftdone.js';
+import { checkerWidth, timerMood, WARN_SECS } from '../src/game/shiftmeter.js';
+import { ALARM_SECS, CLOCK_SHEET, clockFrames, clockPose, faceMatrix } from '../src/game/shiftclock.js';
 import { shiftStartScale, shiftStartCount, shiftStartFlight, shiftStartWords, START_BEATS, START_MS, FLY_AT } from '../src/game/shiftstart.js';
 import { createWaves, quotaFor, kerbSize, gapFor, paceFor, PATIENCE_SWING, GAP_SWING, BREAK_SECONDS, timedQuotaFor, shiftClockFor, patrolsFor } from '../src/game/waves.js';
 import { createBreakEvents, EVENTS } from '../src/game/breakevents.js';
@@ -66,7 +68,7 @@ import { createSantaRun, PRESENTS, PRESENT_PAY, COLLECT_SECONDS } from '../src/g
 import { createWeatherTurn, coverAt as weatherCoverAt } from '../src/game/weather.js';
 import { roboShellParts, roboBandGeometry, roboWellLiners, createRoboTaxiMesh, roboDoorGeometries } from '../src/geometry/robotaxi.js';
 import { setFareSeconds } from '../src/game/fares.js';
-import { ROBO_SPEED } from '../src/sim/traffic.js';
+import { stageCar, ROBO_SPEED } from '../src/sim/traffic.js';
 import { HOPPER_MOUTH, createGarbageTruckMesh } from '../src/geometry/garbage.js';
 import { createFireTruckMesh } from '../src/geometry/firetruck.js';
 import { truckPaint } from '../src/sim/traffic.js';
@@ -90,7 +92,7 @@ import {
   createBurgerJoint, burgerSite, burgerGeometry, BURGER_R, SIGN_SPIN, VIEW_RISE, ROOF_Y, CAP_Y,
 } from '../src/city/burgerjoint.js';
 import { createDriveThru } from '../src/game/drivethru.js';
-import { createFreeDrive } from '../src/game/freedrive.js';
+import { createCollider, createFreeDrive } from '../src/game/freedrive.js';
 import { createGraveyard, PATH_HALF as GRAVE_PATH_HALF } from '../src/city/graveyard.js';
 import { plantedCrowns } from '../src/city/props.js';
 import { createBurgerRun } from '../src/game/burgerrun.js';
@@ -264,14 +266,15 @@ import {
 import { createBridge, abutmentParts, JOINT_Y } from '../src/geometry/bridge.js';
 import { createBargeMesh, createTugMesh, GULL_STAND, PERCH_CEIL } from '../src/geometry/boat.js';
 import { gullHeight, FLY_HIGH } from '../src/game/gulls.js';
-import { createDrawbridge, OPEN_SECONDS, LIFT_ANGLE as BRIDGE_LIFT_ANGLE, STUNT_FROM, STUNT_TO } from '../src/game/drawbridge.js';
+import { BARGE_BEAM } from '../src/geometry/boat.js';
+import { createDrawbridge, drawbridgeHouses, drawbridgeWalls, OPEN_SECONDS, LIFT_ANGLE as BRIDGE_LIFT_ANGLE, STUNT_FROM, STUNT_TO } from '../src/game/drawbridge.js';
 import { createBoats, BOAT_LANE, LANE_WANDER } from '../src/game/boats.js';
 import { FOAM_LIFE } from '../src/game/wake.js';
 import {
   halfRoadX, halfRoadZ, laneOffX, laneOffZ, laneOffsetFor, medianRuns, MEDIAN_W, LANE_TO_KERB,
 } from '../src/city/grid.js';
 import { cityNetwork } from '../src/city/roadnet.js';
-import { routePath, nearestOnPath, HEAD_GAP, ONWARD_LEN, ROUTE_Y } from '../src/game/routeline.js';
+import { routePath, nearestOnPath, wigglePath, bendTo, LINE, HEAD_GAP, ONWARD_LEN, ROUTE_Y } from '../src/game/routeline.js';
 import {
   findRoute, findRouteVia, findRouteOnto, findRouteAlong, MAX_VIA_DETOUR, allIntersections, carryOn,
 } from '../src/game/route.js';
@@ -1246,6 +1249,38 @@ const onGrass = (city, i, j) => {
   check('every tuft stands wholly on a lawn', tufts > 0 && offLawn === 0, `${offLawn} of ${tufts} over the walk`);
   check('and none in the pond, on the statue\'s plaza or under a bench', inWater + onPlaza + inBench === 0,
     `${inWater} in water, ${onPlaza} on the plaza, ${inBench} under a bench`);
+}
+
+// --- The junctions' lawns -------------------------------------------------------
+//
+// The lawns round the Y and the V are outlines of their own (`plan.lawns`), and stood bare while the
+// grass only knew rectangles. Every one has to grow tufts, and the built cards have to stay on it.
+{
+  const { planJunctionGrass } = await import('../src/city/grass.js');
+  let lawns = 0;
+  let bare = 0;
+  let tufts = 0;
+  let off = 0;
+  let vees = 0;
+  for (const s of [296, 121, ...Array.from({ length: 12 }, (_, k) => seed + k * 41)]) {
+    const cityLayout = createLayout(makeRng(s));
+    const planned = planJunctionGrass(cityLayout);
+    const polys = cityLayout.bends.flatMap((plan) => plan.lawns);
+    vees += cityLayout.bends.filter((plan) => plan.kind === 'v').length;
+    const cards = grassGeometry(planned, makeRng(1)).attributes.position;
+    tufts += planned.length;
+    for (let k = 0; k < planned.length; k++) {
+      const ends = [0, 1].map((e) => [cards.getX(k * 6 + e), cards.getZ(k * 6 + e)]);
+      if (!polys.some((poly) => ends.every(([x, z]) => pointInPolygon(x, z, poly)))) off += 1;
+    }
+    for (const poly of polys) {
+      lawns += 1;
+      if (!planned.some((t) => pointInPolygon(t.x, t.z, poly))) bare += 1;
+    }
+  }
+  createLayout(makeRng(seed));   // put the probe's city back
+  check('every lawn round the Y and the V grows grass', lawns > 0 && vees > 0 && bare === 0, `${bare} of ${lawns} bare`);
+  check('and every tuft on them stands wholly on its lawn', tufts > 0 && off === 0, `${off} of ${tufts} off it`);
 }
 
 // --- The edge lawns' grass ------------------------------------------------------
@@ -8431,6 +8466,30 @@ check('every intersection is routable from every approach', unroutable === 0,
     `${straights - wrongLane}/${straights} straight segments in lane`);
   // The band may only get shorter from behind: every point of every later path must still lie on
   // the path drawn when the route was planned.
+  // The painted line (`LINE` in game/routeline.js): its wiggle is measured from the far end, so eating the
+  // road behind the car must not move the rest of it, and it has to stay in the lane it is showing.
+  {
+    const road = [{ x: 0, z: 0 }, { x: 40, z: 0 }, { x: 44, z: 1 }, { x: 46, z: 4 }, { x: 46, z: 40 }];
+    const whole = wigglePath(road);
+    const eaten = wigglePath([{ x: 13.37, z: 0 }, ...road.slice(1)]);
+    const shared = eaten.slice(3);
+    const moved = Math.max(...shared.map((q, k) => {
+      const w = whole[whole.length - shared.length + k];
+      return Math.hypot(w.x - q.x, w.z - q.z);
+    }));
+    const stray = Math.max(...whole.map((q) => nearestOnPath(road, q.x, q.z).dist));
+    check('the painted line holds still as the taxi eats it, and stays in its lane',
+      moved < 1e-6 && stray > 0.2 && stray + LINE.width / 2 < 1.5, `moved ${moved.toFixed(6)}, strays ${stray.toFixed(2)}`);
+    const end = bendTo(road, { x: 41, z: 45 }, 3.5).at(-1);
+    const gap = Math.hypot(end.x - 41, end.z - 45);
+    check('...and runs up to the rim of the drop-off disc', Math.abs(gap - 3.5) < 1e-6, `${gap.toFixed(2)} from its middle`);
+    // The Y's lane runs past the corner its disc stands on: the line has to stop as it gets there.
+    const past = bendTo([{ x: 0, z: 0 }, { x: 40, z: 0 }, { x: 60, z: 0 }], { x: 54, z: 2.5 }, 3.5).at(-1);
+    const passGap = Math.hypot(past.x - 54, past.z - 2.5);
+    check('...where the lane runs on past the disc too', Math.abs(passGap - 3.5) < 1e-6 && past.x < 54,
+      `${passGap.toFixed(2)} from its middle, at x ${past.x.toFixed(1)}`);
+  }
+
   check('the route band never re-shapes ahead of the taxi', drift < 0.05 && frames > 300,
     `max drift ${drift.toFixed(4)} units over ${frames} frames`);
 }
@@ -18046,6 +18105,64 @@ let chopperOrder; // likewise
       `${shutAgain.lo.toFixed(2)} → ${shutAgain.hi.toFixed(2)}`);
   }
 
+  // --- The Shop button's shot: the taxi turns in off the lane and drives in at the door (`ride`).
+  {
+    const taxi = traffic.taxi;
+    const ride = (cars, tapAt = Infinity) => {
+      const controller = createCityCamera(1.6, { zoom: PLAY_ZOOM });
+      const opening = createOpening({
+        site, setDoor: garage.setDoor, taxi, taxiGroup: traffic.taxiGroup, cars, controller,
+        aspect: () => 1.6, playZoom: PLAY_ZOOM, restFraming: () => ({ x: 0, z: 0 }),
+      });
+      opening.settle();
+      taxi.v = 0;
+      const out = { shops: 0, ins: 0, spare: opening.cutIn() };
+      opening.enter(0, { onShop: () => { out.shops += 1; } });
+      opening.ride(() => { out.ins += 1; out.x = taxi.x; });
+      out.from = { x: taxi.x, z: taxi.z };
+      out.zoom = controller.state.zoom;
+      for (out.frames = 0; !out.ins && out.frames < 300; out.frames++) {
+        if (out.frames === tapAt) opening.cutIn();
+        opening.update(1 / 60);
+      }
+      // The fade: the car rolls on, and only then is it inside.
+      for (let i = 0; i < 15; i++) opening.update(1 / 60);
+      out.early = out.shops;
+      out.inside = opening.goInside() && opening.phase() === 'shop';
+      out.again = opening.cutIn();
+      return out;
+    };
+    const mouth = entryPath(site).mouth;
+    const open = ride([]);
+    check('the Shop button puts the taxi on the lane at the mouth, from a standstill',
+      Math.hypot(open.from.x - mouth.x, open.from.z - mouth.z) < 1e-9 && open.zoom < PLAY_ZOOM);
+    check('...and it is through the door in under 1.8 s, then in the shop once',
+      open.ins === 1 && open.x < site.curtainX && open.frames / 60 < 1.8 && !open.early && open.inside && open.shops === 1,
+      `${(open.frames / 60).toFixed(2)} s`);
+    const tapped = ride([], 10);
+    check('...a tap goes straight in, and is nobody\'s once inside or with no shot playing',
+      tapped.ins === 1 && tapped.frames <= 11 && tapped.inside && !tapped.again && !tapped.spare);
+    const queued = ride([{ x: mouth.x, z: mouth.z - 3, crashed: false, staged: false }]);
+    check('...and with a car on the turn in it starts off the road instead', queued.from.x < site.kerbX && queued.inside);
+    createOpening({
+      site, setDoor: garage.setDoor, taxi, taxiGroup: traffic.taxiGroup, cars: [],
+      controller: createCityCamera(1.6, { zoom: PLAY_ZOOM }),
+      aspect: () => 1.6, playZoom: PLAY_ZOOM, restFraming: () => ({ x: 0, z: 0 }),
+    }).settle();
+    // Joystick mode lets go of the taxi in the same step as the cut, after the shot has set its height.
+    {
+      const free = createFreeDrive({ taxi, stick: () => null, toScreen: (dx, dz) => ({ x: dx, y: dz }),
+        live: () => !taxi.staged, gasHeld: () => true, locoHeld: () => false });
+      free.update(1 / 60);
+      const wasFree = taxi.free;
+      stageCar(taxi, site.kerbX - 1, site.exitZ, Math.PI);
+      taxi.kerbLift = 0.3;
+      free.update(1 / 60);
+      check('...at the forecourt\'s height from its first frame, in Joystick mode too',
+        wasFree && !taxi.free && taxi.kerbLift === 0.3, `lift ${taxi.kerbLift}`);
+    }
+  }
+
   // --- The player's skip: a tap during the sequence, from behind the cut to black in game/wipe.js.
   //
   // Same handover as `settle` — that is what the two sharing a path is for — plus the one thing
@@ -23161,6 +23278,100 @@ let chopperOrder; // likewise
         `apex ${window.map((p) => p.apex.toFixed(2)).join('/')}, classic 0.5° ${oldFlat.apex.toFixed(2)}`);
     }
 
+    // The drawbridge's pillars stand on the corners where the bridge's footways meet the river walks
+    // (Tyler, 2026-12-26), off the road; the leaves never swing through them or their ledge through a barge;
+    // each arm turns on a pillar's face; and the walls beside them bring a taxi round without a corner.
+    {
+      const hScene = new THREE.Scene();
+      const bridge = createDrawbridge(hScene, makeRng(seed + 838));
+      const span = bridge.span;
+      const edges = waterEdges();
+      const houses = drawbridgeHouses();
+      check('the drawbridge\'s pillars stand on the corner pavements, off both roads',
+        houses.length === 4 && houses.every((h) => Math.abs(h.cx - span.cx) - h.hx > span.half
+          && Math.abs(h.cx - span.cx) + h.hx < span.outer
+          && Math.max(span.z0 - (h.cz - h.hz), h.cz + h.hz - span.z1) < 0
+          && Math.min(h.cz + h.hz - edges.z0, edges.z1 - (h.cz - h.hz)) < 0));
+      hScene.updateMatrixWorld(true);
+      const stub = new THREE.Box3().setFromObject(hScene.getObjectByName('drawbridge-ledge'));
+      const pillars = houses.map((h) => new THREE.Box3(
+        new THREE.Vector3(h.cx - h.hx - 0.1, 0.36, h.cz - h.hz - 0.1), new THREE.Vector3(h.cx + h.hx + 0.1, 1.7, h.cz + h.hz + 0.1)));
+      // Every triangle of the leaves against every pillar, all the way up.
+      let through = 0;
+      const tri = new THREE.Triangle();
+      for (let k = 0; k <= 35; k++) {
+        bridge.state.lift = k / 35;
+        bridge.settle();
+        hScene.updateMatrixWorld(true);
+        for (const leaf of bridge.leaves) {
+          const p = leaf.geometry.attributes.position;
+          for (let t = 0; t < p.count; t += 3) {
+            tri.a.fromBufferAttribute(p, t).applyMatrix4(leaf.matrixWorld);
+            tri.b.fromBufferAttribute(p, t + 1).applyMatrix4(leaf.matrixWorld);
+            tri.c.fromBufferAttribute(p, t + 2).applyMatrix4(leaf.matrixWorld);
+            if (pillars.some((b) => b.intersectsTriangle(tri))) through += 1;
+          }
+        }
+      }
+      bridge.state.lift = 0;
+      const midZ = (edges.z0 + edges.z1) / 2;
+      let ledgeClear = Infinity;
+      let over = 0;           // how far the fixed corners stick out past the embankment
+      const lp = hScene.getObjectByName('drawbridge-ledge').geometry.attributes.position;
+      for (let v = 0; v < lp.count; v++) ledgeClear = Math.min(ledgeClear, Math.abs(lp.getZ(v) - midZ) - BARGE_BEAM / 2);
+      for (let v = 0; v < lp.count; v++) over = Math.max(over, Math.min(lp.getZ(v) - edges.z0, edges.z1 - lp.getZ(v)));
+      check('...the leaves lift past them without touching, footway and all from the water\'s edge',
+        through === 0 && ledgeClear > 1 && !stub.isEmpty() && stub.min.z >= span.z0 - 1e-6 && over < 0.11,
+        `${through} triangles through, ledges ${ledgeClear.toFixed(2)} off a barge and ${over.toFixed(2)} over the water`);
+      bridge.state.phase = 'closing';
+      bridge.state.barrier = 1;
+      bridge.settle();
+      hScene.updateMatrixWorld(true);
+      const roots = [];
+      const drums = [];
+      hScene.traverse((o) => {
+        if (o.name === 'drawbridge-gate') roots.push(o.getWorldPosition(new THREE.Vector3()));
+        if (o.name === 'drawbridge-post') drums.push(new THREE.Box3().setFromObject(o));
+      });
+      check('...and each gate arm turns in a drum on a pillar\'s face',
+        roots.length === 2 && roots.every((r, k) => drums[k].containsPoint(r) && pillars.some((b) => b.intersectsBox(drums[k]))));
+      // The walls: along the walk, then along the footway, the field's edge never turns more than 25
+      // degrees off the railing before the pillar, and the pillar itself is inside it.
+      const col = createCollider(cityNetwork(), [], undefined, { capsules: drawbridgeWalls() });
+      const cz = (span.z0 + span.z1) / 2;
+      let steepest = 0;
+      let gaps = 0;
+      const edgeAt = (x, z, dx, dz) => {      // from open road toward the water, where the wall is
+        let t = 0;
+        while (t < 8 && col.distance(x + dx * t, z + dz * t) > 0) t += 0.01;
+        return t;
+      };
+      for (const h of houses) {
+        const sx = Math.sign(h.cx - span.cx);
+        const sz = Math.sign(cz - h.cz);
+        const bank = sz > 0 ? span.z0 : span.z1;
+        for (const [n, at] of [
+          [8.6, (u) => edgeAt(span.cx + sx * (span.half + 1.55 + u), bank - sz * 2, 0, sz)],
+          [6.4, (u) => edgeAt(span.cx + sx * (span.half - 2), bank + sz * (1.6 + u), sx, 0)],
+        ]) {
+          let last = null;
+          for (let u = 0; u <= n; u += 0.2) {
+            const t = at(u);
+            if (last !== null) steepest = Math.max(steepest, Math.abs(Math.atan2(t - last, 0.2)));
+            last = t;
+          }
+        }
+        if (col.distance(h.cx, h.cz) > -Math.min(h.hx, h.hz) + 0.05) gaps += 1;
+        // ...and no pocket is left behind a ramp for a taxi off a jump to come down in (0.1 lets the crevice at the pillar's own back corner by).
+        for (let u = 0.2; u < 5; u += 0.2) {
+          if (col.distance(h.cx + sx * (h.hx + u), bank + sz * 1.95) > 0.1) gaps += 1;
+          if (col.distance(span.cx + sx * (span.outer - 0.35), h.cz + sz * (h.hz + u)) > 0.1) gaps += 1;
+        }
+      }
+      check('...with the walls eased out to its corners along both pavements',
+        steepest < (25 * Math.PI) / 180 && gaps === 0, `steepest ${((steepest * 180) / Math.PI).toFixed(1)} degrees`);
+    }
+
     // The gate arms snap (game/armbreak.js): the bar goes, the stub stays, the pieces come down on
     // the road and lie still, nothing ends up under the ground, and the next cycle mends the arm.
     {
@@ -23185,11 +23396,15 @@ let chopperOrder; // likewise
           bridge.update(1 / 60, []);
           for (const p of bridge.stunt.debris.live()) {
             peak = Math.max(peak, p.pos.y);
-            if (p.pos.y < -1e-6 && p.pos.z < bridge.arms.z0 + 1.6) under += 1;
+            if (p.pos.y < -1e-6 && p.pos.z < bridge.span.z0) under += 1;
             maxDz = Math.max(maxDz, p.pos.z - z0);
           }
         }
-        const still = bridge.stunt.debris.live().filter((p) => !p.splinter).every((p) => p.grounded);
+        // The leaves have started to part by now, and about one run in a hundred leaves a piece on the seam
+        // between them, dropping into the channel: that one is falling, as it should be.
+        const seam = (bridge.span.z0 + bridge.span.z1) / 2;
+        const still = bridge.stunt.debris.live().filter((p) => !p.splinter)
+          .every((p) => p.grounded || Math.abs(p.pos.z - seam) < 0.5);
         bridge.state.phase = 'raising';
         bridge.state.t = 10;
         for (let f = 0; f < 60 * 6; f++) bridge.update(1 / 60, []);
@@ -25463,6 +25678,22 @@ let chopperOrder; // likewise
     && w.state.shiftLeft === shiftClockFor(w.state.wave),
     `${START_MS} ms, clock back to ${w.state.shiftLeft}s`);
 
+  check('the shift timer: red at 20 s and a clock at 10 only while short of the quota, never once it is in',
+    timerMood(WARN_SECS + 0.01, 3, 4) === 'calm' && timerMood(WARN_SECS, 3, 4) === 'warn' && timerMood(ALARM_SECS, 3, 4) === 'alarm'
+    && timerMood(0, 3, 4) === 'alarm' && [60, 15, 5, 0].every((s) => timerMood(s, 4, 4) === 'made') && timerMood(null, 0, 1) === 'none');
+  const cuts = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((q) => 164 / q / checkerWidth(q));
+  check('the shift meter: whole pairs of checkers between every two ticks, however many fares',
+    cuts.every((c) => Math.abs(c - Math.round(c)) < 1e-9 && Math.round(c) % 2 === 0) && checkerWidth(10) > 5, cuts.map(Math.round).join(' '));
+  // The face is drawn over the picture by arithmetic, so it has to agree with the rotation the picture was shot at.
+  const turn = CLOCK_SHEET.rest;
+  const [ma, mb, mc, md, me, mf] = faceMatrix(turn);
+  const spot = new THREE.Vector3(0.5, 0.3, CLOCK_SHEET.faceZ).applyEuler(new THREE.Euler(CLOCK_SHEET.pitch, turn, 0));
+  const poses = [9.99, 9.7, 9, 6.2, 4.9, 0.1].map((s) => clockPose(s));
+  check('the shift clock: its digits sit on the turned face, and it settles in the number\'s place',
+    Math.abs(ma * 0.5 + mc * -0.3 + me - spot.x) < 1e-6 && Math.abs(mb * 0.5 + md * -0.3 + mf + spot.y) < 1e-6
+    && clockFrames().length === 38 && poses[1].scale > 1.7 && poses[2].scale < 1.3 && poses.every((q) => Number.isFinite(q.yaw + q.scale + q.roll))
+    && clockPose(0, 1).open === 1, poses.map((q) => q.scale.toFixed(2)).join(' '));
+
   let shift = 2;
   let on = true;
   const ev = createBreakEvents({ rng: makeRng(seed + 795), shift: () => shift, onBreak: () => on });
@@ -26597,6 +26828,65 @@ for (const viewName of ['side', 'quarter']) {
     `exit ${splash.exitTime(phone).toFixed(2)}s, fade ${splash.fadeAt(phone).toFixed(2)}s, done ${splash.splashLength(phone).toFixed(2)}s`);
   splash.setSplashView('side');
 }
+// The shop part it comes down wearing (game/splashparts.js).
+{
+  const { LAST_KEY, pickSplashPart, wearSplashPart } = await import('../src/game/splashparts.js');
+  const splash = await import('../src/game/splash.js');
+  const { PARTS } = await import('../src/game/upgrades.js');
+  const ids = PARTS.filter((p) => p.built).map((p) => p.id);
+  const kept = new Map();
+  const store = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) };
+  const rng = makeRng(11);
+  const seen = new Set();
+  let repeats = 0;
+  for (let k = 0; k < 400; k++) {
+    const last = kept.get(LAST_KEY);
+    const id = pickSplashPart('', store, rng.next);
+    if (id === last) repeats += 1;
+    seen.add(id);
+  }
+  check('splash part: every shop part turns up, and never twice in a row', repeats === 0 && ids.every((id) => seen.has(id)),
+    `${seen.size} of ${ids.length}, ${repeats} repeats`);
+  const refuses = { getItem() { throw new Error('no'); }, setItem() { throw new Error('no'); } };
+  check('splash part: ?splashpart= picks one or none, and storage that refuses still gets a part',
+    pickSplashPart('?splashpart=classic', store) === null && pickSplashPart('?splashpart=goose', store) === 'goose'
+      && ids.includes(pickSplashPart('', refuses)) && ids.includes(pickSplashPart('?splashpart=nonsense', null)));
+  // Worn and moved through the whole drop: nothing throws and nothing goes to NaN.
+  const at = { from: splash.STAGE_IN, land: splash.LAND, touchdowns: splash.TOUCHDOWNS, burn: splash.BURN_FROM, ignite: splash.IGNITE };
+  const bad = [];
+  for (const id of ids) {
+    try {
+      const taxi = createTaxiMesh();
+      const move = wearSplashPart(taxi, id, at);
+      for (let t = at.from; t < splash.exitTime(1); t += 1 / 20) {
+        move(t, splash.splashPose(t, 1));
+        taxi.group.updateMatrixWorld(true);
+        taxi.group.traverse((o) => { if (!o.matrixWorld.elements.every(Number.isFinite)) bad.push(`${id} ${o.name} at ${t.toFixed(2)}`); });
+      }
+    } catch (e) { bad.push(`${id}: ${e.message}`); }
+  }
+  // The mirror ball's stars: on it all the way down, and the same for a held still as for a live run.
+  {
+    const { createSplashStars } = await import('../src/game/splashparts.js');
+    const taxi = createTaxiMesh();
+    wearSplashPart(taxi, 'disco', at);
+    taxi.group.updateMatrixWorld(true);
+    const face = new THREE.Quaternion();
+    const live = createSplashStars(taxi, at.from);
+    const held = createSplashStars(taxi, at.from);
+    let dark = 0; let frames = 0;
+    const lit = (m) => Array.from({ length: m.count }, (_, k) => Math.hypot(...m.instanceMatrix.array.slice(k * 16, k * 16 + 3)));
+    for (let k = 1; at.from + k / 60 < at.ignite; k++) {
+      live.update(at.from + k / 60, face);
+      frames += 1;
+      if (Math.max(...lit(live.mesh)) < 0.1) dark += 1;
+      if (k === 60) held.update(at.from + 1, face);
+      if (k === 60 && lit(live.mesh).some((v, n) => Math.abs(v - lit(held.mesh)[n]) > 1e-4)) bad.push('a held still has other stars');
+    }
+    check('splash part: the mirror ball throws stars through the drop', dark / frames < 0.1, `${dark} of ${frames} frames with none`);
+  }
+  check(`splash part: all ${ids.length} ride the drop`, bad.length === 0, bad.slice(0, 3).join('; '));
+}
 
 // The logo the taxi comes down through (game/splashlogo.js): whole and inside the frame at every
 // aspect before the drop, and the debris walked through the shipped timeline — struck by the car
@@ -26663,6 +26953,23 @@ for (const viewName of ['side', 'quarter']) {
   check('splash logo: every slab is closed and wound outward (signed volume = area x depth)', badSlabs === 0,
     `${badSlabs} of ${logo.pieces.length} off, worst ${(worst * 100).toFixed(3)}%, cap ${CAP}`);
 
+  // The uncut letters: closed too, no finer turn left to see, and the same shape as their pieces.
+  const loose = logo.letters.filter((letter) => {
+    const pos = letter.geometry.attributes.position;
+    let volume = 0;
+    for (let k = 0; k < pos.count; k += 3) {
+      a.fromBufferAttribute(pos, k); b.fromBufferAttribute(pos, k + 1); c.fromBufferAttribute(pos, k + 2);
+      volume += a.dot(n.crossVectors(b, c)) / 6;
+    }
+    const cut = letter.pieces.reduce((sum, i) => sum + logo.pieces[i].area, 0) * DEPTH;
+    // Its pieces may be short of a sliver or two (`MIN_PIECE`), never over.
+    return !(volume > cut * 0.9999 && volume < cut * 1.02);
+  });
+  check('splash logo: every uncut letter is closed and matches the pieces it breaks into', loose.length === 0,
+    loose.map((l) => l.char).join(''));
+  const still = createDebris(logo);
+  check('splash logo: every letter is whole until it is hit', logo.letters.every((l) => still.isWhole(l)));
+
   const phone = 390 / 844;
   const debris = createDebris(logo);
   const dt = 1 / 60;
@@ -26679,6 +26986,7 @@ for (const viewName of ['side', 'quarter']) {
   }
   check('splash logo: the car meets the word on its way down, before it lands',
     contactAt !== null && contactAt < splash.LAND, `contact ${contactAt?.toFixed(3)}s, land ${splash.LAND.toFixed(3)}s`);
+  check('splash logo: no letter is left whole after the drop', !logo.letters.some((l) => debris.isWhole(l)));
   check('splash logo: every piece is knocked loose by the landing', looseAtLand === logo.pieces.length,
     `${looseAtLand} of ${logo.pieces.length}`);
   check('splash logo: no piece goes through the floor', deepest > -0.02, `deepest ${deepest.toFixed(3)}`);

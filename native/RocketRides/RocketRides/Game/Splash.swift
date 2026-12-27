@@ -244,6 +244,32 @@ func splashPose(_ t: Double, _ aspect: Double) -> SplashPose {
                       yaw: yaw, pitch: pitch, roll: roll, squash: squash, along: along, wheelie: wheelie)
 }
 
+/// game/splashparts.js `splashPartPose`: how the shop part the taxi comes down in hangs on it `t` seconds
+/// into the timeline. `up` is the wind of the fall, `ring` the landings' wobble (+ down), `drag` the launch
+/// throwing it back, `hop` how far a thing only resting on the car has come off it, `look` a glance at the
+/// camera while the car sits, `punch` the glove going out as Loco lights.
+struct SplashPartPose { var up = 0.0, ring = 0.0, drag = 0.0, hop = 0.0, look = 0.0, punch = 0.0 }
+private let PART_RING = [1, 0.5, 0.22]
+func splashPartPose(_ t: Double) -> SplashPartPose {
+    func smooth(_ u: Double) -> Double { let k = max(0, min(1, u)); return k * k * (3 - 2 * k) }
+    let falling = t < SPLASH_LAND
+    let up = falling ? smooth((t - SPLASH_STAGE_IN) / 0.16) : exp(-(t - SPLASH_LAND) * 16)
+    var ring = 0.0
+    var hop = falling ? up : 0
+    for (n, t0) in SPLASH_TOUCHDOWNS.enumerated() where t >= t0 {
+        let s = t - t0
+        ring += PART_RING[n] * exp(-s * 5) * sin(s * 21)
+        // Still coming down when the car has stopped, then a bounce of its own.
+        if n == 0 { hop = max(hop, s < 0.09 ? 1 - (s / 0.09) * (s / 0.09) : 0.55 * exp(-(s - 0.09) * 7) * abs(sin((s - 0.09) * 13))) }
+    }
+    let s = t - SPLASH_IGNITE
+    let drag = s < 0 ? 0 : 1 - exp(-s * 10)
+    let look = smooth((t - SPLASH_TOUCHDOWNS[1]) / 0.22) * (1 - smooth((t - SPLASH_BURN_FROM) / 0.2))
+    var punch = 0.0
+    if s >= 0 { punch = s < 0.07 ? sin((s / 0.07) * Double.pi / 2) : s < 0.2 ? 1 : max(0, cos(min(1, (s - 0.2) / 0.16) * Double.pi / 2)) }
+    return SplashPartPose(up: up, ring: ring, drag: drag, hop: hop, look: look, punch: punch)
+}
+
 /// The sounds the timeline asks for (game/splashsound.js; Audio/SplashSound.swift plays them).
 protocol SplashSoundSink: AnyObject {
     func play(_ name: String, _ gain: Double)
@@ -296,7 +322,8 @@ final class SplashSim {
     /// The frame's aspect: a rotation mid-drop moves the frame under it.
     var aspect: () -> Double
 
-    init(data: SplashData, debris: Debris?, pools: SplashPools, sound: SplashSoundSink?, aspect: @escaping () -> Double) {
+    init(data: SplashData, debris: Debris?, pools: SplashPools, sound: SplashSoundSink?, sidePipes: SidePipes? = nil,
+         aspect: @escaping () -> Double) {
         self.debris = debris
         self.pools = pools
         self.sound = sound
@@ -306,6 +333,7 @@ final class SplashSim {
         let c = data.consts
         axles = (c.TAXI_FRONT_AXLE_FWD, c.TAXI_FRONT_TRACK, c.TAXI_REAR_AXLE_BACK, c.TAXI_REAR_TRACK)
         car.yaw = SPLASH_VIEW.heading
+        car.sidePipes = sidePipes
     }
 
     struct Wheel { let x: Double, z: Double, rear: Bool }
@@ -409,7 +437,12 @@ final class SplashSim {
         if SPLASH_BURNOUT > 0 && t >= SPLASH_BURN_FROM && t < SPLASH_IGNITE { burn(dtl, p, t) }
         if !ignited && t >= SPLASH_IGNITE {
             ignited = true
-            pools.flames.burst(p.x - cos(p.yaw) * TAXI_TAILPIPE_BACK, TAXI_TAILPIPE_HEIGHT, p.z + sin(p.yaw) * TAXI_TAILPIPE_BACK, p.yaw)
+            // As `Flames.bark`: the tailpipe's, or both of the hot rod's side pipes'.
+            let pipe = car.sidePipes ?? SidePipes(back: TAXI_TAILPIPE_BACK, height: TAXI_TAILPIPE_HEIGHT, side: 0, splay: 0)
+            for s in pipe.side > 0 ? [-pipe.side, pipe.side] : [0] {
+                pools.flames.burst(p.x - cos(p.yaw) * pipe.back + sin(p.yaw) * s, pipe.height,
+                                   p.z + sin(p.yaw) * pipe.back + cos(p.yaw) * s, p.yaw + (s < 0 ? -pipe.splay : s > 0 ? pipe.splay : 0))
+            }
             shake = max(shake, 0.2)
             // The Loco press, as the game plays it, and the back tyres spinning up under it.
             sound?.play("locoLaunch", 1)

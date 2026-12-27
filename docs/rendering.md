@@ -2359,8 +2359,8 @@ Three parts, none of them geometry on the city:
   It is compiled into every prop shader on a dry run too, idle behind a uniform branch at
   `uSnow.x <= 0`, so weather can bring snow in mid-run without relinking the city's programs
   (`snowCompiledIn`; `?snowshader=classic` compiles it only on a snow day).
-- **The tracks** (`stamp` in game/snow.js). A 512² byte map over `MAX_SPAN + 10` units, 0.27 a
-  texel, painted on the CPU where each car's four tyres rolled since the last frame (a 0.5-wide
+- **The tracks** (`stamp` in game/snow.js). A 640² byte map over 187 units, 0.29 a
+  texel, out past the ring road and the apron to everywhere free drive lets a wheel go (`EDGE_REACH`), painted on the CPU where each car's four tyres rolled since the last frame (a 0.5-wide
   tread, max-blended, so a lane driven twice is no deeper than once) and uploaded at most 12 times a
   second. The cover reads it below y 0.3 to 0.6 and turns the snow there into dark slush: the street's
   own colour at 60%, three tenths of the way to grey. A CPU map rather than a GPU render target because
@@ -2651,6 +2651,51 @@ Every LUT is resampled to one fixed 33³ half-float texture, because three alloc
 storage once and a table of a different size would not fit. The texture is a `Data3DTexture` whose
 `clone()` returns itself: built-in materials clone ShaderLib's uniforms, and a cloned texture never
 uploads.
+
+## Ink — `game/gpuink.js`
+
+Black outlines, flatter color and halftone dots in the shadows, over the finished frame. **On by default as
+`yours`** (Tyler, 2026-12-26), WebGPU only. The Ink row in Settings steps through Off and the five looks, live
+(`ink` in `game/settings.js`; a look is a row of numbers in `INK_LOOKS`), and `?ink=<look>` outranks it.
+`?ink=classic` builds none of it. Antialiasing takes away the pass it is drawn in, so the row sleeps then and
+says why. The garage wears the same look, less its white ring, its faded color and its speed lines
+(`inkLookFor`): it keeps its lamp and the taxi only its heavy outline.
+
+It is another version of the frame's last pass (`inkQuad` in `game/gpuframe.js`), so there is no second
+drawing of the city, and Off runs exactly the pass the game always ran. It reads the depth texture the
+occlusion already needs (leaf cards and grass, `INK.card`, are left out: their edges were all noise): a step in depth is an outline and a change of slope is a crease. The garage's soft
+focus is off while it is inked.
+
+**The weight of a line says something** in the four looks built on `tone` (Dots). The frame's second attachment had
+a channel free, and it carries whose each pixel is (`game/inkclass.js`): scenery, ground, rider, police, traffic,
+taxi. Transparent things that write no depth (a headlight's pool, a disc on the road) stay scenery.
+
+- `heavy`: a 2 px outline round everything that drives, thinner lines on the city, and no dots or black on car paint.
+- `yours`: a white ring outside the black on the taxi and waiting riders, a red one on police.
+- `quiet`: the city's lines print in a darker shade of what they stand on, and the dots leave the road, and
+  the city's color fades (`wash`) while cars, riders and anything strongly colored, the route included, keep theirs.
+- `rush`: `quiet`, plus speed lines from the picture's edges in Loco Mode.
+
+The outline is a ring of taps outside the car, so it covers road and never the car's paint. Whether a car is
+police this minute rides in the unused last row of its instance matrix, so traffic needs no new attribute. Off (`?ink=classic`), that row stays zero.
+
+Five things it has to get right:
+
+- **Depth taps land on whole texels.** The CRT screen bends the coordinate, and a tap at a fraction of a
+  texel rounded differently on either side, which drew the flat road as creased, in black rings.
+- **Steelwork takes less line.** The train tracks, the crane and the railings closed up into solid black
+  until gaps with something nearer on both sides, and bars with nothing either side, took a fraction of it.
+- **The depth is read before the rim's `If`.** Three declares a texture's size at its first use, and that
+  was inside the branch.
+- **Land gone into the sky draws no line.** It keeps its depth, so the island's rim hung in the air as a thin curve.
+  Past half gone the frame's layout writes `INK.haze` for its class. The class and not the attachment's alpha:
+  three leaves blending on for opaque materials, so an alpha of zero wrote nothing at all.
+- **Police and riders are matched to the 8-bit step.** A car under half a puff of smoke blends down through both
+  numbers, and a wider match gave it specks of red.
+
+Cost: up to 8 more color and 16 more depth reads a pixel, plus 4 color reads for paint edges. The outline adds up to 30 reads of the
+class channel a pixel. In software (SwiftShader, 852x393 at 1.7x) `tone` took the whole frame about 18% longer. No web
+build has been timed on a phone; the native app's numbers are in native.md.
 
 ## Bloom — `game/bloom.js`
 
@@ -3564,6 +3609,10 @@ Its envelope is 0.05s up and 0.16s down — the attack answers a button press, a
 well inside `BOOST_COOLDOWN` so the flame never outlasts the mode. A wrecked taxi drops it
 immediately, the same bail `traffic.taxi.boost` gets.
 
+**It is on the replay's tape** (`tapeRoots`), so the highlight reel and the crash replay burn it where the run did.
+The tape records nodes and not materials, so each layer's color and opacity ride along as an off-scene node's
+position and scale, and `fromTape` puts them back on the material after every write.
+
 History: [the first `HALF_W`](rendering-history.md#the-tailpipe-plume--gamelocoflamejs).
 
 ### The wind off Big Air — `game/airtrails.js`
@@ -3577,7 +3626,8 @@ are left in the air where each corner has been, so the roll winds them into a he
   the ribbon is the last 0.6 s of them, about 18 units, through a Catmull-Rom curve. Straight from point to point
   it had corners in it at 30 fps, where a frame is 20° of roll.
 - **The highlight reel shows them too**, from its own angles: it asks for the clip's second (`onFrame`) and the
-  ribbon is turned to that camera. The crash replay leaves them out.
+  ribbon is turned to that camera. The last few flights' points are held, and older ones only where a reel clip
+  covers them (`keeps`), as the best jump of a run can be its first. The crash replay leaves them out.
 - **The corner is worked out from the arc, the pitch and the roll**, and not read off the drawn body, which has
   Loco's shiver on top: a quarter of a unit up and down a frame, and a kink in the line for each.
 - **Strength goes with height**, in from 0.4 off the road to full at 1.6, so they fade in at the ramp and out
@@ -5402,34 +5452,42 @@ div is rotated the svg's own +x is the pointing direction. Pooled slots are stag
 `1.3 × 0.618` s so several arrows never throb in step. Off under `prefers-reduced-motion` and
 `?arrowpulse=classic`.
 
-**They knock with the pie.** When the rider's pie loses a slice, its arrow swells by the same
+**An arrow beside a pie knocks with it** (`?edgearrow=classic`). When the rider's pie loses a slice, its arrow swells by the same
 `sliceKnockScale` on the same 0.36s beat (`followKnocks`). It is a Web Animation on the svg with its
 first and last keyframes left implicit, so for its length it *replaces* the nudge rather than adding
 to it, lifting off and handing back wherever the nudge is. A pooled arrow that has just changed
 fares, or just come back on screen, takes the count without knocking.
 
-**A waiting rider's mark is their own 3D pie, on the edge** (the edge pie, 2026-12-23;
-`?edgepie=classic` brings back the pin described below). The crystal over the rider's head is
+**A waiting rider's mark is their own 3D icon, on the edge** (2026-12-23; `?edgepie=classic` brings
+back the pin described below): the head, bolt, star or pie over them, in its own colour. The icon over the rider's head is
 projected each frame, clamped into the pointers' band, and the difference unprojected into a world
 offset (`setShift` in `game/faremarker.js`), so it slides along the frame edge while the rider is
 out of frame and glides back over their head as they come in, with no hand-over between two clocks.
 The same offset brings it up to 60 units toward the camera (invisible under the orthographic
 projection, and what keeps it in front of the building at that pixel) and resizes it to 32px across,
-the arrow's size (Tyler: "scaled down to match the arrow"), both ramped over the first 36px so
-neither steps. A separate small arrow (`.is-edge`, 32px) stands at
-the pie's rim aimed at the rider's disc, and fades out over 24px as the disc comes into frame.
+both ramped over the first 36px so neither steps.
+
+**There is no arrow beside it** (Tyler, 2026-12-26: "use the icon + color; prob doesn't need to arrow
+either"). The icon parks on the side of the frame nearest its rider and slides along it, so where it
+sits is the direction. It parks 30px from the glass (`EDGE_ICON_MARGIN`; 64px at the top, under the
+cash and the shift bar) rather than in the arrows' 72px Joystick band: that far in, with no arrow, it
+read as a rider standing on the street under it. Its pooled div stays, empty (`.is-bare`), as the pad
+a tap lands on. The bank's rider keeps a small arrow, because nothing stands over them in the world to
+slide (`marker.hasIcon`). `?edgearrow=classic` puts the arrow (`.is-edge`, 32px, at the icon's rim,
+fading over 24px as the disc comes into frame) and the old band back.
+
 Two riders off in nearly the same direction would clamp to the same spot, so the parked pies are
 spread along the band (`spreadAlongBand`): any run closer than 48px round the band's perimeter is
 laid out at exactly 48px about its own middle. It is continuous, so a pair eases apart rather than
 jumping, and two pies crossing swap through a point where neither moves (Tyler, 2026-12-24).
 
-**The farther the rider, the smaller the edge mark** (`edgeSizeFor`, Tyler, 2026-12-26). The pie and its
-arrow are full size, 32px, within 40 units of the taxi and shrink linearly to 60% at 120, fading
+**The farther the rider, the smaller the edge mark** (`edgeSizeFor`, Tyler, 2026-12-26). The icon is
+full size, 32px, within 40 units of the taxi and shrink linearly to 60% at 120, fading
 to 55% opacity on the same distance (`edgeFadeFor`), so the biggest, most solid one on the frame is
 the nearest rider. Draining the colour instead was tried: the black outline stayed at full strength,
 and the hue it dulled is the clock. Distance is |dx| + |dz|, the streets' own measure,
 and it is absolute rather than a ranking, so two riders about as far off look about the same. The
-arrow's hit pad keeps its size. It never appears beside the 75% pie of
+tap pad keeps its size. It never appears beside the 75% pie of
 [a rider you can't take yet](gameplay.md#the-board-steps-back-while-the-seat-is-full): with the seat
 full no rider has an edge mark at all. `?edgesize=classic` draws them all at full size and solid.
 

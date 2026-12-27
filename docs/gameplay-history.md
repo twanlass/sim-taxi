@@ -1770,7 +1770,8 @@ the same way. Measured in Joystick mode, 20 combinations of leaf angle (8° to 4
 u/s) all came down between 4.3 and 5.5 units past the bank. The taxi flipped twice off the drawbridge
 and barrel-rolled off an arch. Tyler: "we need to make it more physics based and probably drop the
 roll". `?bridgeair=classic` keeps it; what replaced it is
-[The bridge jumps, on physics](river.md#the-bridge-jumps-on-physics). The arch's roll was gone for an afternoon.
+[The bridge jumps, on physics](river.md#the-bridge-jumps-on-physics). The arches flew on it too for a day,
+4 to 5 up without the old height, and went back to `planBigAir`: "it was cooler previously" (2026-12-27).
 
 ## The gas station that sold fuel
 
@@ -1783,3 +1784,11 @@ could pay for, because a run opens on $0 and "pay what you have" made the first 
 What ended it was Joystick mode, whose tank is bottomless: a stop there held the taxi for seven seconds and did
 nothing. The lane ran the other way until 2026-12-22, in at the front and out through the +X kerb, which kept a
 post and a pump off the canopy's far corner.
+
+## The full pie over a shift's riders (2026-12-25 to 2026-12-26)
+
+[Current](gameplay.md#special-riders). When Arcade went to timed shifts its riders kept the pie, the mark of
+a clock none of them had any more, and both sizes of group wore one blue. Tyler, 2026-12-26: "do rider
+urgency matter at all now that the game is shift based?" Five replacements were drawn (one head, a hailing
+hand, a map pin, a fare coin, a taxi bubble) and one head won, since the groups already counted heads.
+`?riderpin=classic` keeps the pie.

@@ -84,6 +84,7 @@ final class ReelWire {
         var h = HighlightReel.Hooks()
         h.aspect = { [unowned self, unowned game] in self.full ? game.aspect : ReelWire.ASPECT }
         h.hide = { [unowned crash] in crash.cloudsNode.map { [$0] } ?? [] }
+        game.fx?.airTrails?.keeps = { shelf.clips().map { ($0.from, $0.to) } }
         h.onFrame = { [unowned game] t, view in game.fx?.airTrails?.draw(t, view) }
         h.onCut = { [unowned self] m, _ in self.onCut?(m) }
         // In the card the still shows between laps; with none, or over the whole screen, straight on.

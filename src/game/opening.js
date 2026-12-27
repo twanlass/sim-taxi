@@ -194,6 +194,15 @@ const REPAIR = 2.4;
 // to see where they are again.
 const REPAIR_AFTER_SHOP = 1.5;
 
+// --- The Shop button's shot (see `ride`) ---------------------------------------
+
+// How far up the door already is on the cut: far enough to be clear of the nose without the car waiting
+// on it, and still visibly on its way up for this taxi.
+const RIDE_OPENED = 0.35;
+// Past the kerb by this much, the tail is out of the near lane: where the shot starts when there is a car
+// on the turn in.
+const RIDE_OFF_ROAD = 0.9;
+
 /**
  * The visit's numbers, for the clip on the depot's tip card (game/repairclip.js), which acts the
  * same drive out off the same paths — so a change to how the taxi comes and goes here changes the
@@ -378,6 +387,15 @@ export function createOpening({
   // squarely on the forecourt rather than balanced half way down the ramp with one axle in the
   // road. `DROP_FROM` is negative, so this is short of the lip by exactly the ramp.
   const holdAt = path.run.length + DROP_FROM;
+
+  // The Shop button's shot: what to call as the car goes in, once (`ride`).
+  let rideIn = null;
+  let riding = false;
+
+  /** Nothing on the near lane where a taxi put down at the mouth would be on top of it, or it on the taxi. */
+  const mouthClear = () => !cars.some((car) => car !== taxi && !car.crashed && !car.staged
+    && Math.abs(car.x - merge.x) < MERGE_LATERAL
+    && car.z > inPaths.near.mouth.z - MERGE_BEHIND && car.z < merge.z + MERGE_AHEAD);
 
   function handOff() {
     if (released) return;
@@ -637,6 +655,8 @@ export function createOpening({
     if (phase === 'release' && (clock >= RELEASE_MAX || arrived(restFraming(), playZoom))) {
       finish();
     }
+    // Half way through the door. It keeps rolling under the fade, so the last thing seen is its tail going in.
+    if (rideIn && taxi.x < site.curtainX) cutIn();
   }
 
   /**
@@ -680,6 +700,8 @@ export function createOpening({
     if (mode === 'visit') repair();
     workshop?.stop();
     doorFrom = 0;
+    rideIn = null;
+    riding = false;
     phase = 'done';
     handOff();
     // Shut, not open. The car is out and the door came down behind it — that is the state a run is
@@ -757,12 +779,46 @@ export function createOpening({
   }
 
   /**
-   * A visit just begun with `enter`, cut to the shop: the drive in and the door coming down are
-   * skipped, and everything from the shut door on is the visit's own. For the off-duty Shop
+   * The off-duty Shop button's shot, on a visit just begun with `enter`: a jump cut to the taxi turning
+   * in off the road and driving through the door, and `onIn` as it goes, for the cut to black that ends
+   * in `goInside` (main.js `jumpToShop`). 1.8 s from the press to the room. Tyler, 2026-12-27: "jump cut to the taxi entering
+   * the shop then transition inside so players know they can drive in too". So it is the real way in,
+   * from the lane, at a drive-in's own speeds.
+   */
+  function ride(onIn) {
+    if (phase !== 'enter') return false;
+    rideIn = onIn;
+    riding = true;
+    // It comes from anywhere on the map, at any speed, standing still included.
+    sIn = mouthClear() ? 0 : inPath.fillet.length + RIDE_OFF_ROAD;
+    taxi.v = sIn ? IN_CREEP : ENTER_V;
+    taxi.prevV = taxi.v;
+    opened = RIDE_OPENED;
+    controller.focusOn(doorAim.x, doorAim.z, DOOR_ZOOM, 999, aspect());
+    update(0);
+    // A cut, so the steering must not read it as a turn.
+    taxi.prevSteerYaw = taxi.yaw;
+    return true;
+  }
+
+  /** A tap on that shot goes straight inside. False when it is not playing, and the tap is someone else's. */
+  function cutIn() {
+    if (!riding) return false;
+    const go = rideIn;
+    rideIn = null;
+    go?.();
+    return true;
+  }
+
+  /**
+   * A visit just begun with `enter`, cut to the shop: what is left of the drive in and the door coming
+   * down are skipped, and everything from the shut door on is the visit's own. For the off-duty Shop
    * button, behind its cut to black (main.js `jumpToShop`).
    */
   function goInside() {
-    if (phase !== 'enter') return false;
+    if (phase !== 'enter' && !(riding && phase === 'shut')) return false;
+    rideIn = null;
+    riding = false;
     sIn = inPath.total;
     opened = 1;
     mounted = true;
@@ -828,7 +884,7 @@ export function createOpening({
   }
 
   return {
-    update, frameCamera, holdsCamera, settle, skip, enter, goInside, cutToDoor,
+    update, frameCamera, holdsCamera, settle, skip, enter, ride, cutIn, goInside, cutToDoor,
     /** The ground point the approach lands on: the door, aimed at its own height. */
     doorAt: () => doorAim,
     /** The run's own opening is still playing. A repair visit is not this — see `visiting`. */

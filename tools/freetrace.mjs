@@ -383,6 +383,19 @@ const scriptsSource = {
       { at: [X(4), Z(3)], within: 6, aim: null, pedal: null },
     ]),
   },
+  // One thumb, never lifted, sliding from corner to corner with each push 45° wide of its street
+  // (`PUSH_SETTLED`): the third is the side street, where it used to be taken at its word and run the
+  // car diagonally into the block.
+  slideturn: {
+    seconds: 12,
+    start: { x: X(2) - 14, z: Z(2) + 3.58, yaw: 0 },
+    pilot: cues({ aim: E, pedal: 'gas' }, [
+      { at: [X(2), Z(2)], within: 8, aim: S },
+      { at: [X(2), Z(3)], within: 9, aim: 135 },
+      { at: [X(1), Z(3)], within: 9, aim: -45 },
+      { at: [X(1), Z(4)], within: 9, aim: null, pedal: null },
+    ]),
+  },
   // The opening (`PILOT_RUN`): the same early push for the side street, with a car parked in its lane
   // just round the corner; the pilot flies the lane beside it and comes back once past.
   exitcar: {
@@ -453,7 +466,7 @@ const scriptsSource = {
     { deg: 15, rate: 8, v: 25 }, { deg: 25, v: 31, north: true }, { deg: 30, rate: -3, v: 22 }, { deg: 40, v: 34, north: true },
     { deg: 20, rate: 10, v: 16 }, { deg: 44, v: 10, north: true }, { deg: 5, v: 26 }, { deg: 9, v: 14, north: true }, { deg: 1, v: 26 },
     { arch: 1, v: 24 }, { arch: 1, v: 31, north: true }, { arch: 4, v: 37 }, { arch: 4, v: 28, north: true }, { arch: 1, v: 20, kick: 0 },
-    { deg: 43, rate: 15.4, v: 8.7, from: 22.9, north: true }, { deg: 43, rate: 15.4, v: 8.7, from: -0.4 },   // too slow: the arms stop it
+    { deg: 43, rate: 15.4, v: 8.7, from: 21.4, north: true }, { deg: 43, rate: 15.4, v: 8.7, from: 1.1 },   // too slow: the arms stop it
   ]),
   // The wheel taken away and handed back: a scripted route's hold (`live` false, the traffic model
   // drives the taxi down its lane), then a cut scene's (`staged`), each picked up again on the stick.

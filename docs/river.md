@@ -255,19 +255,19 @@ between.
 
 ### The bridge jumps, on physics
 
-In Joystick mode both jumps, Mega Air off the drawbridge and Big Air off an arch, are one projectile
-(`planJump` in `sim/traffic.js`; Tyler, 2026-12-26: "it needs to account for speed of taxi and bridge
+In Joystick mode Mega Air off the drawbridge is a plain projectile (`planJump` in `sim/traffic.js`; Tyler, 2026-12-26: "it needs to account for speed of taxi and bridge
 angle in determining how far the taxi goes", and "probably drop the roll"). There is no height floor or
-ceiling, no chosen landing spot, no forced launch speed, and no flip on Mega Air. Big Air's
-[barrel roll](#the-barrel-roll) went the same day and came back the same evening: "the roll for the normal
-bridge jump, not the drawbridge".
+ceiling, no chosen landing spot, no forced launch speed, and no flip.
+
+Big Air off an arch flew on it for a day too, 4 to 5 up, and is back on [the drift launch](#the-drift-launch), 10 to
+12 up: an arch is a 20° hump, which throws a car along rather than up. Tyler, 2026-12-27: "it was cooler previously".
 
 - **Up the leaf** the taxi drives at the speed it arrived with: the engine pulls it on toward Loco's
   top and gravity (`JUMP_G` = 38 u/s²) holds it back by the leaf's slope (`climbStep`). Its ground speed
   is its speed along the leaf times the cosine.
 - **Off the lip** it keeps that forward speed, and its vertical speed is what the ramp gave it times
   `JUMP_POP` = 1.4, the springs letting go. A multiple rather than an added angle, so a flat leaf is
-  still a flat road. An arch is the same ramp at the deck's own slope where the hop launches (about 20°).
+  still a flat road.
 - **After that, one gravity.** A flight short of the far bank comes down on the far leaf and rides it.
 - **The nose** leaves at the ramp's angle, levels at the apex and drops into the landing. The slam
   scales with the speed it comes down at. The slow-mo is lighter (0.7 at the apex) and only in the air.
@@ -280,9 +280,8 @@ bridge jump, not the drawbridge".
 | 34 (second drift kick) | 1.6, 8 | 3.7, 15 | 7.5, 23 | 11.4, 25 | 14.9, 23 |
 | 37.6 (third) | 1.7, 11 | 4.2, 21 | 8.7, 30 | 13.7, 34 | 18.3, 33 |
 
-The assisted flights it replaced came down 4 to 16 past the bank and 10.5 to 17 up from every one of
-those cells. Big Air off an arch is 4.2 up and 15 past at a first kick, 4.8 and 24 at a third; it was 10
-and 10, 12 and 17. It is longer and flatter, because a 20° hump throws a car along rather than up.
+The assisted flight it replaced came down 4 to 16 past the bank and 10.5 to 17 up from every one of
+those cells.
 
 Two things stay outside the physics. A jump **never comes down off the map**: `runwayFrom` looks along the
 street for where the ground runs out, and a flight that would pass it gives up forward speed, with its
@@ -293,14 +292,14 @@ cruise speed clears it at every angle in the window, so in practice that is a ba
 **Mega Air** (+3, the slam, the slow-mo) is a jump that clears the far bank and gets higher than an
 ordinary hop (2.75): about 14° of leaf at Loco's speed, less with a kick. Below that it is a hop.
 
-The rails keep the assisted flights below, without the flip: an arc there is drawn over a
-lane and has to end short of the next hold line. `?bridgeair=classic` puts the assisted flights and the
+The rails keep the assisted flight below, without the flip: an arc there is drawn over a
+lane and has to end short of the next hold line. `?bridgeair=classic` puts the assisted flight and the
 double flip back in both.
 
 ### The drift launch
 
-This section and [Mega Air's](#jumping-it-mega-air) describe the assisted flights: the rails', and
-Joystick mode's under `?bridgeair=classic`.
+This is Big Air in every mode. [Mega Air's](#jumping-it-mega-air) section describes the assisted flight off the
+drawbridge: the rails', and Joystick mode's under `?bridgeair=classic`.
 
 
 A drift kick still being carried when the taxi reaches the hump (`car.drift.phase === 'carry'`)
@@ -362,8 +361,8 @@ as a ramp and the slam lands on the wheels. It turns about `TAXI_ROLL_PIVOT` (ha
 rather than the origin at road level, which would swing the car round its own tyres, and the Loco
 plume (`game/locoflame.js`) swings with the tailpipe. Render-only; `?barrelroll=classic` flies it
 level. The probe asserts the body goes upside down and is upright at touchdown, and that neither
-the ordinary hop nor the classic flight rolls; `tools/steer.mjs` asserts the same off the stick, where the
-flight is flatter (4.2 up at a first kick against 10), and that the turning body stays clear of the road.
+the ordinary hop nor the classic flight rolls; `tools/steer.mjs` asserts the same off the stick, and
+that the turning body stays clear of the road.
 
 Two streaks of **wind** come off its back corners while it does it and wind round each other
 ([rendering.md](rendering.md#the-wind-off-big-air--gameairtrailsjs)). Mega Air flies level and has none.
@@ -616,6 +615,29 @@ at its own bank with its own pair of counterweight houses, so the boat goes thro
 them. For the first few seconds of a lift the near leaf is a ramp, and the taxi can jump it — see
 [Jumping it](#jumping-it-mega-air). `?bridgejump=classic` is the single long leaf hinged on the
 near bank, with no jump.
+
+**The pillars stand on the corners, and the walls ease out to them** (`drawbridgeHouses`,
+`drawbridgeWalls`; Tyler, 2026-12-26, on a marked-up shot: "move pillar to red", "adjust collision geo to
+smoothly ramp to the pillar corner"). Each counterweight house is on the corner pavement where the
+bridge's footway meets the walk along the river, clear of both carriageways. In Joystick mode the collider
+runs a wall past each one, off the walk's railing 7 units before it, easing out to the pillar's street
+corner, across its faces, and easing back to the bridge's railing. It never turns more than 20° from the
+railing, so a taxi hugging either one at full speed is carried round the pillar and keeps over 90% of
+its speed (`tools/steer.mjs`). The walls are capsules marked `wall`, which `createCollider` joins hard to
+each other. They used to straddle the bank, 1.5 units out over the river street, as square boxes.
+
+**The footway lifts from the water's edge.** Only the corner over the embankment stays down (`LEDGE`, the
+`drawbridge-ledge` mesh, to the abutment's face), and everything over the water goes up with the leaf. That
+is what sizes the pillars. The leaf turns about the bank, so a pillar's top far corner has to sit inside
+the circle the footway's cut end turns on: 2.17 out against 2.25, which is a pillar 1.7 tall, 1.4 across
+and 1.1 deep. They were 2.84 tall for an afternoon, which needed the first 3.8 units fixed, 1.65 of them
+a stub hanging over the water (Tyler, 2026-12-26: "really janky. Can we include this piece of the sidewalk
+in the drawbridge fold-up").
+
+Each gate arm turns in a drum on the street face of the -x pillar and lies level across the road. It had
+stood on a thin post of its own in the river street's near lane and read as attached to nothing. The arms
+come down `BARRIER_SETBACK` (0.1) short of the bank, which is the leaf's hinge line: any further in and a
+raised leaf would stand through them.
 
 Each leaf's tip is a steel nose beam with a concrete sliver on its outer edge, and the 0.65 units
 behind that are black and yellow hazard plate slanted 45° in plan (`hazardPlate` in

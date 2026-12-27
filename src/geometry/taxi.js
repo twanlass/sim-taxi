@@ -647,7 +647,7 @@ export function createTaxiMesh() {
     setCoat: upgrades.setCoat,
     /** The chameleon paint's repaint, with the car's heading. Free with any other paint on. */
     updatePaint: upgrades.updatePaint,
-    /** Roll the garage's wheels `dist` world units along the road, backwards if it is negative. */
+    /** Roll the garage's wheels `dist` world units along the road, backwards if it is negative; the back pair `rear`, if that differs. */
     rollWheels: upgrades.roll,
     /** How far ahead of its middle the car reaches in what it is wearing, in world units (game/opening.js). */
     noseReach: upgrades.noseReach,
@@ -911,6 +911,7 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     else if (BODY) m.position.set(-BODY.axle, BODY.wheelR(1), side * BODY.wheelZ);
     else if (!front) m.position.set(a.x, a.y, a.z);
     m.userData.side = side;
+    m.userData.front = Boolean(front);
     return m;
   });
   const wheelRadius = BODY ? BODY.wheelR(1) : WHEEL_R;
@@ -931,10 +932,13 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
   return {
     // About each wheel's own axle, inside whatever steering its parent is doing. The stock wheels are
     // left alone: their steel dish and hubcap are the same all the way round, so a roll would not show.
-    roll(dist) {
+    // `rear` is the back pair's own distance, for a burnout.
+    roll(dist, rear = dist) {
       if (!fitted.tyres) return;
-      const step = dist / (wheelRadius * TAXI_SCALE);
-      for (const w of wheels) w.rotation.z -= Math.max(-ROLL_MAX, Math.min(ROLL_MAX, step));
+      for (const w of wheels) {
+        const step = (w.userData.front ? dist : rear) / (wheelRadius * TAXI_SCALE);
+        w.rotation.z -= Math.max(-ROLL_MAX, Math.min(ROLL_MAX, step));
+      }
     },
     noseReach() {
       let x = 0;

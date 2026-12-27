@@ -6,6 +6,8 @@
  *                               run (`--names santa-run`) is only built over the holidays
  *     [--worn beanie,cowboy]    shop parts that are one mesh on the taxi (its hats): each is fitted once, and a copy
  *                               of `taxi-part-<id>` grafted, which Game/PartsMesh.swift puts on the taxi
+ *     [--swap drawbridge]       a web change to the shape of something the kit already has: its subtree is
+ *                               rewritten in place, node for node, so the two trees must match by name and order
  *
  * A full `tools/kit.mjs` re-bake brings in every web change since the last one, and a mesh the app
  * has no code for yet draws as a standing, unposed thing. When a port adds a pool or two and nothing
@@ -18,7 +20,7 @@
  * Needs a dev server and Playwright on NODE_PATH, as kit.mjs does.
  */
 import { NATIVE_CITY } from './nativecity.mjs';
-import { openGame, dumpScene, readRRSC, writeRRSC, graft } from './rrsc.mjs';
+import { openGame, dumpScene, readRRSC, writeRRSC, graft, swapSubtree } from './rrsc.mjs';
 
 function arg(name, fallback) {
   const i = process.argv.indexOf(`--${name}`);
@@ -28,7 +30,8 @@ const base = arg('url', 'http://localhost:5199');
 const kitPath = arg('kit', 'native/RocketRides/Data/kit.bin');
 const worn = arg('worn', '').split(',').filter(Boolean);
 const names = [...arg('names', '').split(',').filter(Boolean), ...worn.map((id) => `taxi-part-${id}`)];
-if (!names.length) throw new Error('--names a,b: the top-level nodes to graft');
+const swaps = arg('swap', '').split(',').filter(Boolean);
+if (!names.length && !swaps.length) throw new Error('--names a,b: the top-level nodes to graft, or --swap a,b: the ones to rewrite');
 
 const kit = await readRRSC(kitPath);
 const have = new Set(kit.header.nodes.map((n) => n.name));
@@ -58,18 +61,22 @@ await page.evaluate((ids) => {
 // empty, a part shown only while its event is on) has none otherwise. The graft keeps each node's
 // visibility as it stands, for the app to show (Game/GameFx.swift `pose`).
 const keys = await dumpScene(page, { keysOnly: true, tree: true });
-const want = new Set(names);
+const want = new Set([...names, ...swaps]);
 const only = keys.filter((k) => want.has(k.top)).map((k) => k.key);
 const part = await dumpScene(page, { only, tree: true });
 await browser.close();
 
-const roots = names.map((name) => {
+const rootOf = (name) => {
   const i = part.header.nodes.findIndex((n) => n.parent === -1 && n.name === name);
   if (i < 0) throw new Error(`the game has no top-level node ${name}`);
   return { header: part.header, blob: part.blob, root: i };
-});
+};
 const dump = { header: kit.header, blob: Buffer.from(kit.blob) };
-const added = graft(dump, roots, `graft-${names[0]}`, { visible: true });
+for (const name of swaps) {
+  const drawn = swapSubtree(dump, rootOf(name), name);
+  console.log(`${kitPath}: rewrote ${name} in place (${drawn} draws)`);
+}
+const added = names.length ? graft(dump, names.map(rootOf), `graft-${names[0]}`, { visible: true }) : 0;
 if (added < names.length) throw new Error(`grafted ${added} draws for ${names.length} names: one of them drew nothing`);
 await writeRRSC(kitPath, dump.header, dump.blob);
-console.log(`${kitPath}: grafted ${names.join(', ')} (${added} draws), ${(dump.blob.length / 1048576).toFixed(1)} MB blob`);
+if (names.length) console.log(`${kitPath}: grafted ${names.join(', ')} (${added} draws), ${(dump.blob.length / 1048576).toFixed(1)} MB blob`);

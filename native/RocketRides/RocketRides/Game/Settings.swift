@@ -155,6 +155,16 @@ final class GameSettings {
     func soundOn() -> Bool { store()?.getItem(GameSettings.MUTE_KEY) != "1" }
     func setSound(_ on: Bool) { store()?.setItem(GameSettings.MUTE_KEY, on ? "0" : "1") }
 
+    /// The Ink row (Render/Ink.swift): a key of its own, from before the web's blob had an `ink`.
+    static let INK_KEY = "simTaxi.ink"
+    func inkLook() -> String? { store()?.getItem(GameSettings.INK_KEY) }
+    func setInkLook(_ key: String) { store()?.setItem(GameSettings.INK_KEY, key) }
+
+    /// The Drop-off path row (Game/RouteLine.swift `DropPath`): a key of its own, as Ink's is.
+    static let DROP_PATH_KEY = "simTaxi.dropPath"
+    func dropPath() -> String? { store()?.getItem(GameSettings.DROP_PATH_KEY) }
+    func setDropPath(_ key: String) { store()?.setItem(GameSettings.DROP_PATH_KEY, key) }
+
     #if os(tvOS)
     /// The TV's Scanlines row: a key of its own, since the web's settings blob has no such row.
     static let SCANLINES_KEY = "simTaxi.scanlines"

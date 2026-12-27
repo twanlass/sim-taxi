@@ -1,0 +1,23 @@
+{
+  "order": ["laoff", "lahero", "laend", "poff", "phero", "fan", "pay"],
+  "captions": [
+    ["laoff", null, null, "Let go of the stick, and the taxi drifts."],
+    ["lahero", null, "min+0", "Lane assist", "Same release, same speed"],
+    ["lahero", "min+14", "min+146", "It finds the nearest lane going your way."],
+    ["lahero", "min+156", "min+330", "Then aims at a point 0.9 seconds ahead.", "Always on the center of that lane"],
+    ["lahero", "min+346", "min+572", "And eases the taxi into it.", "No snap. The bend is capped at 22 degrees."],
+    ["laend", null, null, "Hands off, and it holds the lane."],
+    ["poff", null, null, "Turn a beat early, and you hit the bank."],
+    ["phero", null, "min+0", "Corner pilot", "Same push, same spot"],
+    ["phero", "min+14", "min+190", "It checks where your push would take you.", "0.8 seconds ahead"],
+    ["phero", "min+200", "min+420", "Blocked? Hold straight until the corner opens.", "If the way is clear, it stays out of it"],
+    ["phero", "min+436", "min+668", "Then steer onto the lane you asked for.", "Aiming one second down the road"],
+    ["fan", 6, null, "Seven pushes, early to late. All clear.", "Across 1,494 test turns, wall hits fell from 768 to 276"],
+    ["pay", null, null, "You just feel like you nailed the turn."]
+  ],
+  "sounds": [
+    { "file": "09_LOCO_skid_turn_B.m4a", "shot": "poff", "at": 1.05, "gain": 0.35, "dur": 0.35 },
+    { "file": "09_LOCO_skid_turn_A.m4a", "shot": "phero", "at": 9.6, "gain": 0.12, "dur": 1.8, "slow": 0.5 },
+    { "file": "09_LOCO_skid_turn_A.m4a", "shot": "pay", "at": 1.45, "gain": 0.4, "dur": 0.9 }
+  ]
+}

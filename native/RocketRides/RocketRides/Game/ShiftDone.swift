@@ -96,8 +96,11 @@ extension Game {
         if !offered { shopDue = false } else if traffic.taxi.hopFrom == nil { shopDue = false; jumpToShop() }
     }
 
-    /// Straight into the garage from wherever the taxi is, behind a cut to black, then out of its door
-    /// as after any visit.
+    /// `-shopride classic` (`?shopride=classic`): the button cuts to black and into the room, without the drive in.
+    private static let shopRide = UserDefaults.standard.string(forKey: "shopride") != "classic"
+
+    /// A jump cut from wherever the taxi is to it driving in at the garage door (`Opening.ride`), through
+    /// black into the room, then out of its door as after any visit.
     private func jumpToShop() {
         let go = { [weak self] in
             // The city ran on under the fade: a wreck in it, or the shift starting, is where the player is now.
@@ -106,8 +109,15 @@ extension Game {
             run.abandon()
             run.arm(true)
             run.arrive(0, "near")
-            self.opening?.goInside()
+            // The joystick's wider frame eases off (`updateCamera`); under a jump cut it is gone at once.
+            self.quarterScale = 1
+            let inside: () -> Void = { [weak self] in self?.opening?.goInside() }
+            if !Game.shopRide { inside() } else {
+                self.opening?.ride { [weak self] in
+                    if let cutToBlack = self?.cutToBlack { cutToBlack(inside) } else { inside() }
+                }
+            }
         }
-        if let cutToBlack { cutToBlack(go) } else { go() }
+        if !Game.shopRide, let cutToBlack { cutToBlack(go) } else { go() }
     }
 }

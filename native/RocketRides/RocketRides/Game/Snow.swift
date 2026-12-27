@@ -17,9 +17,10 @@ let SNOW_GRIP = 0.55
 private let START = 0.6
 private let BUILD = 150.0
 private let LEVEL_MAX = 1.1
-/// The track map: a square of ground centred on the origin.
-let TRACK_RES = 512
-let TRACK_EXTENT = MAX_SPAN + 10
+/// The track map: a square of ground centred on the origin, out past the ring road to everywhere a
+/// wheel can get to (`EDGE_REACH`), since the texture clamps and would streak a track off its edge.
+let TRACK_RES = 640
+let TRACK_EXTENT = MAX_SPAN + 2 * (EDGE_REACH + 3)
 private let TEXEL = TRACK_EXTENT / Double(TRACK_RES)
 /// A tread's width, in units.
 private let TREAD = 0.5
@@ -121,12 +122,13 @@ final class Snow {
 
     private func toTexel(_ w: Double) -> Double { (w / TRACK_EXTENT + 0.5) * Double(TRACK_RES) - 0.5 }
 
-    /// One tread from (ax, az) to (bx, bz): a soft-edged capsule, max-blended into the map.
+    /// One tread from (ax, az) to (bx, bz): a soft-edged capsule, max-blended into the map. Never the
+    /// outermost texels, which the clamped texture draws to the horizon.
     private func tread(_ ax: Double, _ az: Double, _ bx: Double, _ bz: Double, _ width: Double = TREAD) {
         let r = width / 2 / TEXEL
         let x0 = toTexel(ax), z0 = toTexel(az), x1 = toTexel(bx), z1 = toTexel(bz)
-        func lo(_ a: Double, _ b: Double) -> Int { Int(max(0, (min(a, b) - r - 1).rounded(.down))) }
-        func hi(_ a: Double, _ b: Double) -> Int { Int(min(Double(TRACK_RES - 1), (max(a, b) + r + 1).rounded(.up))) }
+        func lo(_ a: Double, _ b: Double) -> Int { Int(max(1, (min(a, b) - r - 1).rounded(.down))) }
+        func hi(_ a: Double, _ b: Double) -> Int { Int(min(Double(TRACK_RES - 2), (max(a, b) + r + 1).rounded(.up))) }
         let dx = x1 - x0, dz = z1 - z0
         let len2 = dx * dx + dz * dz
         let jLo = lo(z0, z1), jHi = hi(z0, z1), iLo = lo(x0, x1), iHi = hi(x0, x1)

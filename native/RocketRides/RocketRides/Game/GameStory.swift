@@ -312,7 +312,7 @@ final class StoryWire {
         // main.js L3565, on the default path.
         let race = Race(
             rng: Rng(Int(game.runSeed) + 743), traffic: traffic,
-            // `scriptedRouteTo`: the race's trips are scripted ones, so they route even steered.
+            // Only the finish's staged drive-in: the player drives the race (`steered`).
             routeTo: { target in
                 guard let route = findRoute(planOrigin(taxi), (target.i, target.j)) else { return false }
                 taxi.route = route
@@ -333,7 +333,12 @@ final class StoryWire {
             // main.js `atOnce`; `-raceoffer classic` waits for the racer to come within reach, as Story does.
             atOnce: { [unowned self] in !raceOfferClassic && self.storyOnly() && (self.game.offDuty?.events.open("race") ?? false) },
             loco: { [unowned game] in game.boost.state.held },
-            rocketStart: true, fishtail: true, midFlag: false,
+            rocketStart: true, fishtail: true, midFlag: false, steered: true,
+            kick: { [unowned game] in
+                let v = boostCruise() * DRIFT_CHAIN.exit[0]
+                game.freeDrive?.kick(DRIFT_CHAIN.carry[0], v)
+                taxi.v = max(taxi.v, v)
+            },
             racerGlow: r?["racerGlow"] as? String ?? "#2FE6FF", waypoint: r?["waypoint"] as? String ?? "#FFFFFF")
         self.race = race
         fares.setHold { race.holdsBoard() }

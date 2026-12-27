@@ -45,6 +45,8 @@ constant bool useKill = !isLite || (is_function_constant_defined(killC) && killC
 constant bool usePave = !isLite || (is_function_constant_defined(paveC) && paveC);
 constant bool useLFade = !isLite || (is_function_constant_defined(lfadeC) && lfadeC);
 constant bool useWater = !isLite || (is_function_constant_defined(waterC) && waterC);
+// Whose each pixel is, for the ink (Ink.h). The 2017 Apple TV draws none and is out of frame time in heavy rain.
+constant bool useInk = !isLite;
 
 // isLite: the value noise as one read of a 256 x 256 map of its lattice (Renderer.swift `makeNoise`:
 // r fhash, g ProcMat.h's h21), smoothed in the coordinate, where the arithmetic is four hashes a
@@ -160,6 +162,7 @@ struct VOut {
     float3 gBulge [[function_constant(useGloss)]];
     float gFinish [[function_constant(useGloss)]];
     float4 gPane [[function_constant(useRoom)]];
+    float ink [[flat, function_constant(useInk)]];   // whose this is, for the ink's outlines (Ink.h)
 };
 
 // The effects flag 536870912 draws (Renderer.swift `Effect`), by tuneA.x.
@@ -201,7 +204,10 @@ static float3 treeSwayed(constant Frame& f, float3 P, float2 anchor) {
 static float4x4 drawMatrix(constant DrawU& d, const device packed_float4* inst, uint iid) {
     if (!(d.flags & 4)) return d.world;
     uint b = iid * 4;
-    return d.world * float4x4(float4(inst[b]), float4(inst[b + 1]), float4(inst[b + 2]), float4(inst[b + 3]));
+    // The first column's last row is the ink's mark for a police car (Render/Ink.swift `stamp`), not the transform's.
+    float4 first = float4(inst[b]);
+    if (useInk) first.w = 0.0;
+    return d.world * float4x4(first, float4(inst[b + 1]), float4(inst[b + 2]), float4(inst[b + 3]));
 }
 
 vertex VOut vs_main(VIn in [[stage_in]],
@@ -294,6 +300,7 @@ vertex VOut vs_main(VIn in [[stage_in]],
         o.gFinish = finish;
     }
     if (useRoom) o.gPane = d.glossK.z > 0.5 ? float4(panes[vid]) : float4(0.0);
+    if (useInk) o.ink = (d.flags & 4) && d.glossK.w == 0.5 && float4(inst[iid * 4]).w > 0.5 ? 0.375 : d.glossK.w;
     return o;
 }
 
@@ -936,7 +943,7 @@ fragment FOut fs_main(VOut in [[stage_in]],
         float h = normalize(in.wpos + float3(0.0, 90.0, 0.0)).y;
         float3 c = mix(f.skyBottom.rgb, f.skyTop.rgb, pow(max(h, 0.0), f.skyTop.w));
         o.color = float4(gradeDisplay(f, lut, c), 1.0);
-        if (useMRT) o.share = float4(0.0, 0.0, 0.0, 1.0);
+        if (useMRT) o.share = float4(0.0);
         return o;
     }
     float3 base = in.col;
@@ -987,7 +994,7 @@ fragment FOut fs_main(VOut in [[stage_in]],
     if (d.flags & 131072) {
         // The route band (game/routeline.js routeNodeMaterial), with its uniforms as the game left
         // them: tuneA uLength, uHeadGap, uFadeHead, uFadeTail; tuneB uTime, uReveal, uGrab,
-        // uGrabDist; lobes uColor, uOpacity; pond uStop, uChevron, uCandy.
+        // uGrabDist; lobes uColor, uOpacity; pond uStop, uChevron, uCandy, uPaint.
         float dist = in.col.x / in.col.z, side = in.col.y;     // see `pinch` in RouteLine.swift
         float candy = d.pond.z;
         float4 A = d.tuneA, B = d.tuneB;
@@ -1012,6 +1019,20 @@ fragment FOut fs_main(VOut in [[stage_in]],
         float3 paint = mix(d.lobes.rgb, d.lobes.rgb * stripes, candy);
         base = mix(paint, float3(1.0), min(1.0, boost + chevLift * 0.25 + B.z * focus * 0.3));
         alpha = min(1.0, envelope + boost + chevLift);
+        if (d.pond.w > 0.0) {
+            // The painted line: crisp round ends, an edge that is not ruled and paint worn off in flecks, all of
+            // it held to the road by measuring from the destination. The sweep is the brush.
+            float lay = d.pond.w, travel = dist - A.x;
+            float end = min(dist - A.y, min(A.x, B.y) - dist) / lay;
+            float rough = 0.09 * sin(travel * 5.1) + 0.07 * sin(travel * 9.7 + side * 2.0);
+            float inEnd = clamp(end, 0.0, 1.0);
+            float edge = (0.88 + rough) * sqrt(inEnd * (2.0 - inEnd));
+            float cover = step(0.0, end) * (1.0 - smoothstep(edge - 0.12, edge, abs(side)));
+            float2 cell = floor(float2(travel * 4.0, side * lay * 4.0));
+            float fleck = step(0.93, fract(sin(dot(cell, float2(12.9898, 78.233))) * 43758.5453));
+            base = d.lobes.rgb;
+            alpha = cover * (1.0 - 0.3 * fleck) * 0.92 * onward;                          // LINE_ALPHA
+        }
     }
     float pieBelow = 1.0;
     if (d.flags & 65536) {
@@ -1196,7 +1217,12 @@ fragment FOut fs_main(VOut in [[stage_in]],
     if (d.flags & 256) display = fogDisplay(f, lut, nz, lin, in.wpos, viewZ, clear);
     else display = gradeDisplay(f, lut, toDisplay(lin));
     o.color = float4(display, alpha);
-    if (useMRT) o.share = float4(share * clear, rimShare, 0.0, alpha);
+    // Where the haze has taken more than half of a surface its share's alpha says so, for the ink: the island's
+    // rim, and a boat past it, fade into the sky and their lines have to go with them.
+    if (useMRT) {
+        o.share = float4(share * clear, rimShare, 0.0, alpha);
+        if (useInk) o.share.ba = float2(in.ink, clear < 0.5 ? alpha * clear : alpha);
+    }
     // The bloom's share (game/gpubloom.js writeGlow): the light before the haze, graded, a quarter of
     // it to fit the 8-bit attachment (GLOW_RANGE), blended by the fragment's own alpha.
     if (useGlow) o.glow = float4(d.bloom > 0.0 ? gradeDisplay(f, lut, lin * d.bloom) / 4.0 : float3(0.0), alpha);
@@ -1341,15 +1367,21 @@ static float3 finishAt(constant AOU& a, texture2d<float> frame, texture2d<float>
     return out;
 }
 
+#include "Ink.h"
+
 static float2 yflip(float2 p) { return float2(p.x, 1.0 - p.y); }
 
-fragment float4 fs_composite(QOut in [[stage_in]], constant AOU& a [[buffer(0)]],
-                             texture2d<float> frame [[texture(0)]], texture2d<float> share [[texture(1)]],
-                             texture2d<float> occlusion [[texture(2)]], texture2d<float> spill [[texture(3)]],
-                             depth2d<float> depth [[texture(4)]]) {
+// `INKED` is the ink's own pipeline (`fs_composite_ink`), so the frame without it pays for none of it.
+template <bool INKED>
+static float4 compositeOf(QOut in, constant AOU& a, constant InkU* ink, texture2d<float> frame, texture2d<float> share,
+                          texture2d<float> occlusion, texture2d<float> spill, depth2d<float> depth) {
     float alpha;
     float on = a.crtB.w;
-    if (on < 0.5) return float4(finishAt(a, frame, share, occlusion, spill, depth, in.uv, in.uv, in.uv, alpha), 1.0);
+    if (on < 0.5) {
+        float3 plain = finishAt(a, frame, share, occlusion, spill, depth, in.uv, in.uv, in.uv, alpha);
+        if (INKED) plain = inked(*ink, a, frame, share, depth, in.uv, plain);
+        return float4(plain, 1.0);
+    }
     float2 flipped = float2(in.uv.x, 1.0 - in.uv.y);          // y up, as screenUV flipped
     float2 centred = flipped * 2.0 - 1.0;
     float2 bow = abs(centred.yx) * a.crtA.x;
@@ -1359,6 +1391,7 @@ fragment float4 fs_composite(QOut in [[stage_in]], constant AOU& a [[buffer(0)]]
     float2 dir = normalize(centre + 0.0001);
     float2 ab = dir * (a.crtA.w * (dot(centre, centre) * 6.0 + 1.0));
     float3 texel = finishAt(a, frame, share, occlusion, spill, depth, yflip(glass), yflip(glass - ab), yflip(glass + ab), alpha);
+    if (INKED) texel = inked(*ink, a, frame, share, depth, yflip(glass), texel);
     float lines = a.crtA.y;
     float scan = sin(glass.y * a.crtC.x * M_PI_F) * 0.5 + 0.5;
     float stripe = fmod(floor(in.pos.x / a.crtC.y), 3.0);
@@ -1369,6 +1402,20 @@ fragment float4 fs_composite(QOut in [[stage_in]], constant AOU& a [[buffer(0)]]
     float3 colour = texel * mix(1.0, scan, lines) * mix(float3(1.0), mask, a.crtB.x) * mix(1.0, vig, a.crtA.z)
                   * ((sin(a.crtB.z * 8.0) * 0.5 + 0.5) * wobble - wobble * 0.5 + 1.0) / (1.0 - lines * 0.5);
     return mix(float4(0, 0, 0, 1), float4(min(colour, float3(alpha)), alpha), inside);
+}
+
+fragment float4 fs_composite(QOut in [[stage_in]], constant AOU& a [[buffer(0)]],
+                             texture2d<float> frame [[texture(0)]], texture2d<float> share [[texture(1)]],
+                             texture2d<float> occlusion [[texture(2)]], texture2d<float> spill [[texture(3)]],
+                             depth2d<float> depth [[texture(4)]]) {
+    return compositeOf<false>(in, a, nullptr, frame, share, occlusion, spill, depth);
+}
+
+fragment float4 fs_composite_ink(QOut in [[stage_in]], constant AOU& a [[buffer(0)]], constant InkU& ink [[buffer(1)]],
+                             texture2d<float> frame [[texture(0)]], texture2d<float> share [[texture(1)]],
+                             texture2d<float> occlusion [[texture(2)]], texture2d<float> spill [[texture(3)]],
+                             depth2d<float> depth [[texture(4)]]) {
+    return compositeOf<true>(in, a, &ink, frame, share, occlusion, spill, depth);
 }
 
 // --- The bloom's chain (game/gpubloom.js createGlowChain) ------------------------------------------

@@ -3,6 +3,12 @@ import * as THREE from 'three';
 // Single source of colour truth, same discipline as the terrain prototype: per-instance variety
 // comes from small HSL jitters around these bases, never from free colour choices.
 
+/** The comic-book ink's black (game/gpuink.js). */
+export const INK_BLACK = '#0E0D16';
+
+/** The ring the ink draws round what is yours, and round the police. */
+export const INK_SIGNALS = { mine: '#FFFFFF', law: '#FF3B30' };
+
 export const PALETTE = {
   // Light sky blue overhead, going paler — not white — at the horizon.
   //
@@ -81,6 +87,16 @@ export const PALETTE = {
   // four cabs apart from a couch. The first is the taxi's own yellow.
   thieves: ['#F5C130', '#E5483F', '#3E8BFF', '#5BC46A'],
   thievesGoal: '#FFFFFF',
+  // The shift meter (game/shiftmeter.js): taxi checkers in ink and the taxi's yellow for the fares made,
+  // two greys for the ones to go, the same two in red while the clock is up, green once the quota is in.
+  shiftMeterInk: '#121318',
+  shiftMeterOn: '#F5C130',
+  shiftMeterMade: '#6BE08A',
+  shiftMeterOff: '#5A5D68',
+  shiftMeterOffDark: '#3B3E49',
+  shiftMeterLate: '#FF5A4A',
+  shiftMeterLateDark: '#C93A2E',
+  shiftMeterTick: '#FFFFFF',
   // The getaway's heat meter (game/heatmeter.js): seen by a cop, and out of sight and cooling.
   heatSeen: '#FF5A4A',
   heatHidden: '#7FD3FF',
@@ -809,10 +825,15 @@ export const PALETTE = {
   // The special riders' glyphs and their discs (geometry/riderglyph.js, game/specialriders.js).
   // Fixed hues outside everything above for the `vip` reason — a special rider has no clock to
   // report — and outside each other, because the shape says *what* and the hue has to say
-  // "not an ordinary rider" from across the board: a group's blue, a thrill seeker's hot pink, a
+  // "not an ordinary rider" from across the board: a group's teal or blue, a thrill seeker's hot pink, a
   // celebrity's gold. The gold sits warmer and deeper than the taxi's yellow so the two never
   // read as one thing when the star rides the roof.
-  specialGroup: '#3D7BFF',
+  // Heads count along one ramp, green to blue (Tyler, 2026-12-26): a rider alone wears the fresh
+  // clock's green (`urgency[4]`, below), two a sea green, three the blue. The step between sits on the
+  // green side of halfway: a true teal's disc glowed to the same cyan as `roboGlow`, which is what a
+  // rider a robo-taxi has claimed turns.
+  specialGroup2: '#1DBE94',
+  specialGroup3: '#3D7BFF',
   specialThrill: '#FF3D9A',
   specialCeleb: '#FFB020',
   // The celebrity's photographers (game/paparazzi.js): black cars, the darkest paint on the road
@@ -900,6 +921,9 @@ export const PALETTE = {
   // a route with no fare behind it — the recovery re-route. Yellow rather than white because white
   // is the unclaimed-passenger marker.
   routeLine: '#FFE873',
+  // The hand-painted route line and its disc with the Drop-off path row on Yellow. Deeper than `routeLine`, which
+  // was picked to be added to the road and goes pale laid on it as paint.
+  dropLine: '#FFD21F',
 
   // The crash — see game/blast.js. Three stops of one ramp rather than three separate effects:
   // every fireball puff walks core → flame → smoke over its own life, so the cluster carries the
@@ -2033,4 +2057,10 @@ export const PEOPLE = Object.freeze({
     toaster: '#8FC7C4', toasterTrim: '#3B4A52', slot: '#1F1A18', crust: '#B9752F', bread: '#F0CF95',
     light: '#E8A81F', lightFace: '#23262B', red: '#FF4A36', redOff: '#57211C', amberOff: '#57461A', green: '#4FE08A', greenOff: '#1D4A30',
   },
+});
+
+/** The alarm clock a shift's last seconds turn into (game/shiftclock.js; the first three are tools/shiftclockmodel.js's). */
+export const SHIFT_CLOCK = Object.freeze({
+  enamel: '#E3201F', chrome: '#E6EBF5', hammer: '#1C1E27',
+  ink: '#121318', face: '#FFF6DC', wedge: '#FFA092', burst: '#FFFFFF', burstAlt: '#F5C130',
 });

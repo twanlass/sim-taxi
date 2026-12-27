@@ -22,7 +22,9 @@ final class Sparkles {
         /// As drawn: `scale` 0 is out.
         var position = V3(0, 0, 0), quaternion = identityQ, scale = 0.0
     }
-    private static let LIFE = 0.7, PEAK = 0.14, SPIN = 0.45, EVERY = 0.45
+    private static let LIFE = 0.7, PEAK = 0.14, SPIN = 0.45
+    private let every: Double
+    init(every: Double = 0.45) { self.every = every }
     private(set) var stars = [Star](repeating: Star(), count: 4)
     private var next = 0.0, turn = 0, seed = 1
     /// Its own stream: a sparkle is not a reason to reshuffle a run.
@@ -32,7 +34,7 @@ final class Sparkles {
     func update(_ dt: Double, at: V3, radius: Double, face: Q4, size: Double) {
         next -= dt
         if next <= 0 {
-            next = Sparkles.EVERY * (0.75 + 0.5 * roll())
+            next = every * (0.75 + 0.5 * roll())
             let n = turn % stars.count
             // Anywhere on the half of the ball that faces the camera, thinning toward the rim.
             let a = roll() * Double.pi * 2

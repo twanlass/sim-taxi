@@ -433,35 +433,11 @@ final class Errands {
         }
         return out.sorted { $0.depth < $1.depth }
     }
-    /// The picker's `claims` (L5023): a drawn building outranks a stand-in in front of it only while
-    /// it would take the tap.
-    func claims(_ kind: String) -> Bool {
-        switch kind {
-        case "depot": return canRepair() && (taxi.hp ?? TAXI_HP) < TAXI_HP     // a fit taxi is driven in
-        case "gas": return canFuel()
-        case "burger": return burgerRun != nil && !hooks.getaway()
-        default: return false
-        }
-    }
-    /// The pick handler's errand branches (L4966-4985).
+    /// The pick handler's errand branches: a package's. A tap on the depot, the burger joint or the gas
+    /// station does nothing, as on the web in free driving (main.js `tapsDrive`): it drove the taxi there
+    /// by route, out of the player's hands (Tyler, 2026-12-26). The player drives up to them (`freeStops`).
     func tapped(_ hit: Hit) {
-        switch hit.kind {
-        case "burger":
-            // sendForBurger (L4797).
-            guard let run = burgerRun, !hooks.getaway(), !hooks.raceBusy() else { return }
-            if run.send() { onCue(.haptic("pick")) }
-        case "gas":
-            // sendForGas (L4808).
-            if !canFuel() { return }
-            if gasRun!.send() { onCue(.haptic("pick")) }
-        case "depot":
-            // sendForRepairs (L4823).
-            guard canRepair(), depotRun!.send() else { return }
-            onCue(.haptic("pick"))
-            onCue(.repairTaken)
-        default:
-            if let parcel = hit.parcel { divertToParcel(parcel) }
-        }
+        if let parcel = hit.parcel { divertToParcel(parcel) }
     }
     /// main.js `divertToParcel` (L4736): with a rider aboard and a trip laid, a detour through the
     /// package; otherwise the package is the destination (in Joystick mode: the stick's).

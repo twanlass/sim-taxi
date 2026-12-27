@@ -39,7 +39,8 @@ final class PartsMesh {
             glove = (s, f, p, over(p))
         } else { glove = nil }
         let bolts = (0..<MAGNET.zapShapes).compactMap { node("taxi-magnet-zap-\($0)") }
-        if let r = node("taxi-magnet-rig"), let h = node("taxi-part-magnet"), let m = node("taxi-part-magnet-mount"), bolts.count == MAGNET.zapShapes {
+        if let r = node("taxi-magnet-rig"), let h = node("taxi-part-magnet"), let m = node("taxi-part-magnet-mount") {
+            // The startup screen's kit has the magnet and no arcs (Render/SplashRenderer.swift).
             magnet = (r, h, m, bolts)
         } else { magnet = nil }
         beam = (0..<MAGNET.zapShapes).compactMap { kit.node("taxi-magnet-beam-\($0)") }
@@ -162,6 +163,8 @@ final class PartsMesh {
     private var coil: Flexible? = nil, chair: Flexible? = nil, neck: Flexible? = nil
     private var mirrors: MirrorBall? = nil
     private var sun = V3(0, 1, 0), dark = 0.0
+    /// Towards the camera the ball is seen from: the game's, or the startup screen's.
+    var view = VIEW_DIR
     private var version = 0
     /// The coils and the neck, laid along this frame's curves, and what the ball's tiles show. Nothing
     /// while none of them is on the car.
@@ -200,7 +203,7 @@ final class PartsMesh {
             if mirrors == nil { mirrors = bake(name).map { MirrorBall($0) } }
             if let mirrors {
                 let turn = multiplyQuaternions(rig.discoTurn, quatEuler(0, rig.discoSpin, 0))
-                out.append(TaxiPatch(name: name, colors: mirrors.colors(multiplyQuaternions(rig.pose().quaternion, turn), sun: sun, dark: dark),
+                out.append(TaxiPatch(name: name, colors: mirrors.colors(multiplyQuaternions(rig.pose().quaternion, turn), sun: sun, dark: dark, view: view),
                                      version: version))
             }
         }
@@ -246,8 +249,8 @@ struct MirrorBall {
     }
 
     /// What a tile facing `n` in the world shows, in the canvas's own numbers.
-    static func shows(_ n: V3, _ tint: V3, sun: V3, dark: Double) -> V3 {
-        let r = n * (2 * simd_dot(VIEW_DIR, n)) - VIEW_DIR
+    static func shows(_ n: V3, _ tint: V3, sun: V3, dark: Double, view: V3 = VIEW_DIR) -> V3 {
+        let r = n * (2 * simd_dot(view, n)) - view
         let noise = sin((atan2(r.z, r.x) * 2.8648).rounded(.down) * 12.9898) * 43758.5453
         let house = noise - noise.rounded(.down)
         let up = simd_dot(r, sun)
@@ -262,10 +265,10 @@ struct MirrorBall {
     }
 
     /// Every vertex's color with the ball turned to `turn`, in light, as a mesh's colors are kept.
-    func colors(_ turn: Q4, sun: V3, dark: Double) -> [Float] {
+    func colors(_ turn: Q4, sun: V3, dark: Double, view: V3 = VIEW_DIR) -> [Float] {
         var out = [Float](repeating: 0, count: size)
         for t in tiles {
-            let c = MirrorBall.shows(applyQuaternion(t.normal, turn), t.tint, sun: sun, dark: dark)
+            let c = MirrorBall.shows(applyQuaternion(t.normal, turn), t.tint, sun: sun, dark: dark, view: view)
             let light = SIMD3(Float(srgbToLinear(min(1, c.x))), Float(srgbToLinear(min(1, c.y))), Float(srgbToLinear(min(1, c.z))))
             for i in t.from..<(t.from + t.count) { out[i * 3] = light.x; out[i * 3 + 1] = light.y; out[i * 3 + 2] = light.z }
         }

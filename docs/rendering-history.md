@@ -1020,3 +1020,10 @@ five boxes hidden on every figure in the game, and Santa's another handful. Tyle
 but lacking detail and movement feels stilted". Three rounds of drawings went by first (rubber hose,
 clay, puppets and seven more) before he picked "evolved blocks". `?people=classic` keeps them, and
 the native app draws them until it is ported.
+
+## The arrow beside an off-screen rider (2026-12-23 to 2026-12-26)
+
+[Current](rendering.md#off-screen-fare-pointers). A waiting rider's icon parked at the frame edge had a
+small arrow at its rim, aimed at their disc. It parked 72px in under Joystick mode, the band the drop-off's
+arrow uses. Tyler, 2026-12-26: "off screen marker I think needs to change to use the icon + color; prob
+doesn't need to arrow either". `?edgearrow=classic` brings both back.

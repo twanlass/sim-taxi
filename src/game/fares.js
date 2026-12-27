@@ -7,6 +7,7 @@ import { KERB_H } from '../city/ground.js';
 import { createPassengerPin, createDestinationPin, PASSENGER_HIT } from '../geometry/marker.js';
 import { RIGHT, VIEW_UP } from './camera.js';
 import { createPerson } from '../geometry/person.js';
+import { inkAs } from './inkclass.js';
 import { OBJECT_HEADS, createLookDeck } from '../geometry/people.js';
 import { EJECT_REACH } from './ejector.js';
 import { feetShort, nearMissOn } from './nearmiss.js';
@@ -15,6 +16,8 @@ import { createCurseBubble } from '../geometry/cursebubble.js';
 import { createFareMarker } from './faremarker.js';
 import { sightlineClear } from './sightline.js';
 import { RING_R, RING_Y } from '../geometry/targetring.js';
+import { PALETTE } from '../palette.js';
+import { pathLook } from './routeline.js';
 import { urgencyLevel, URGENCY_SEGMENTS, fareColor } from './urgency.js';
 import { popEnvelope, popHighlight, POP_TIME, POP_SCALE_RIDER } from './selectpop.js';
 import { chainSeconds, planOrigin } from './route.js';
@@ -22,7 +25,7 @@ import * as difficulty from './difficulty.js';
 import { makeRng } from '../util/rng.js';
 import { LUGGAGE_ODDS, LUGGAGE_COLORS } from '../geometry/luggage.js';
 import {
-  createSpecialRiders, createParty, markOf, partyPay, THRILL_TIP, THRILL_PATIENCE,
+  createSpecialRiders, createParty, markOf, partyPay, THRILL_TIP, THRILL_PATIENCE, PLAIN_MARK, PLAIN_HEADS,
 } from './specialriders.js';
 
 // The fare loop: a passenger waits at an intersection under a diamond coloured by how long they'll
@@ -1002,7 +1005,7 @@ function createSlot(scene, index) {
   passenger.group.visible = false;
   destination.group.visible = false;
   destination.group.name = 'fareDestination';
-  root.add(passenger.group);
+  root.add(inkAs(passenger.group, 'person'));
   root.add(destination.group);
 
   return { index, root, passenger, destination, marker, curse };
@@ -1847,7 +1850,7 @@ export function createFareSystem(rng, scene, {
     // the car opens *already* stepped back rather than shrinking in front of the player
     // (game/faremarker.js). Passed here rather than set on the marker afterwards because these
     // slots are pooled and the loop does not tick a fare on the frame it spawns.
-    slot.marker.showAt(URGENCY_SEGMENTS, corner.x, corner.z, vip, Boolean(carrying()), fare.quest, markOf(fare));
+    slot.marker.showAt(URGENCY_SEGMENTS, corner.x, corner.z, vip, Boolean(carrying()), fare.quest, pinOf(fare));
     // The group's friends stand beside the leader; on any other rider a slot's friends stay hidden.
     if (fare.party > 1) {
       const { sx, sz } = cornerSigns(spot.i, spot.j);
@@ -2085,8 +2088,22 @@ export function createFareSystem(rng, scene, {
   // band, the off-screen arrow, the drop-off ring.
   // A THREE.Color like fareColor's (game/farepointers.js reads `getHexString` off it), one per hue.
   const hues = new Map();
+  // What stands over them: a special rider's glyph, one head for anybody else in a timed shift, and
+  // null for the pie (or the VIP's question mark, or the bank's "!").
+  const pinOf = (fare) => markOf(fare)
+    ?? (PLAIN_HEADS && race() && waves()?.timed && !fare.vip && !fare.quest ? PLAIN_MARK : null);
   const hueOf = (hex) => { if (!hues.has(hex)) hues.set(hex, new THREE.Color(hex)); return hues.get(hex); };
+  // Aboard in a timed shift there is no clock to wear, so the line, the disc it runs to and the arrow keep the
+  // colour of the head or glyph that stood over the rider on the kerb (Tyler, 2026-12-26: "should we match it to
+  // the rider type color?"), or one yellow for everybody, as the Drop-off path row in Settings has it. Null leaves
+  // the fare to its clock.
+  const tripHue = (fare) => {
+    if (pathLook() === 'band' || fare.stage !== 'riding' || !waves()?.timed || fare.quest || fare.santa) return null;
+    return pathLook() === 'yellow' ? PALETTE.dropLine : pinOf(fare)?.colour ?? null;
+  };
   const colorOf = (fare) => {
+    const trip = tripHue(fare);
+    if (trip) return hueOf(trip);
     const mark = markOf(fare);
     return mark ? hueOf(mark.colour) : fareColor(urgencyLevel(urgencyOf(fare)), fare.vip);
   };
@@ -2102,7 +2119,17 @@ export function createFareSystem(rng, scene, {
   function paintDropoff(fare, level) {
     if (fare.ringLevel === level) return;
     fare.ringLevel = level;
-    fare.slot.destination.ring.setColor(markOf(fare)?.colour ?? fareColor(level, fare.vip));
+    fare.slot.destination.ring.setColor(tripHue(fare) ?? markOf(fare)?.colour ?? fareColor(level, fare.vip));
+  }
+
+  /** Settings changed how the path is drawn: the disc at the end of a ride takes its new colour at once. */
+  function repaintDropoffs() {
+    for (const fare of state.fares) {
+      if (fare.stage !== 'riding') continue;
+      const level = fare.ringLevel;
+      fare.ringLevel = -1;
+      paintDropoff(fare, level);
+    }
   }
 
   function beginRide(fare) {
@@ -2335,7 +2362,7 @@ export function createFareSystem(rng, scene, {
     state.fares.push(fare);
     const kerb = kerbFor(fare);
     e.slot.marker.showAt(URGENCY_SEGMENTS, kerb.x, kerb.z, fare.vip, Boolean(carrying()), fare.quest,
-      fare.special ?? null);
+      pinOf(fare));
     pendingEvents.push({ type: 'spilled', fare });
   }
 
@@ -3457,6 +3484,7 @@ export function createFareSystem(rng, scene, {
      */
     job: () => state.fares.find((f) => f.directed) ?? carrying(),
     colorOf,
+    repaintDropoffs,
     carrying,
     waiting,
     waitingAll,

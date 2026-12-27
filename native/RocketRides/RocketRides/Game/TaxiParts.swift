@@ -130,7 +130,7 @@ final class TaxiPartsRig {
 
     private let bar: KitNode?, motor: KitNode?
     private let wheels: [KitNode]
-    private var roll = 0.0
+    private var roll = 0.0, rearRoll = 0.0
     /// The shell's vertices ahead of its stock rear wheels (`bodyCount`); nil from an older kit.
     private let bodyVertices: Int?
 
@@ -158,11 +158,14 @@ final class TaxiPartsRig {
 
     /// About each wheel's own axle, inside whatever steering its parent is doing. The stock wheels are
     /// left alone: they are the same all the way round, so a roll would not show.
-    func roll(_ dist: Double) {
+    /// `rear` is the back pair's own distance, for a burnout.
+    func roll(_ dist: Double, rear: Double? = nil) {
         guard fit.tyres else { return }
-        let step = dist / (TaxiPartsRig.WHEEL_R * TAXI_SCALE)
-        roll -= max(-TaxiPartsRig.ROLL_MAX, min(TaxiPartsRig.ROLL_MAX, step))
-        for w in wheels { w.setEuler(0, 0, roll) }
+        func step(_ d: Double) -> Double { max(-TaxiPartsRig.ROLL_MAX, min(TaxiPartsRig.ROLL_MAX, d / (TaxiPartsRig.WHEEL_R * TAXI_SCALE))) }
+        roll -= step(dist)
+        rearRoll -= step(rear ?? dist)
+        // Front pair first (`init`).
+        for (n, w) in wheels.enumerated() { w.setEuler(0, 0, n < 2 ? roll : rearRoll) }
     }
 
     // MARK: The patches

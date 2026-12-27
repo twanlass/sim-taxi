@@ -11,7 +11,7 @@ import { turnPosition } from '../sim/traffic.js';
 import { DECK_SEGMENTS } from '../geometry/bridge.js';
 import { GRADE_UNIFORMS } from './colorgrade.js';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
-import { abs, attribute, cos, exp, float, fract, max, min, mix, pow, smoothstep, varying, vec3 } from 'three/tsl';
+import { abs, attribute, cos, exp, float, floor, fract, max, min, mix, pow, sin, smoothstep, sqrt, step, varying, vec3 } from 'three/tsl';
 import { GPU } from '../util/gpu.js';
 import { liveUniforms } from '../util/gpunodes.js';
 
@@ -185,6 +185,7 @@ function densifyOverWater(pts) {
 
   const out = [pts[0]];
   out.onward = pts.onward;
+  if (pts.stopAlong !== undefined) out.stopAlong = pts.stopAlong;
   for (let k = 1; k < pts.length; k++) {
     const a = pts[k - 1];
     const b = pts[k];
@@ -206,6 +207,20 @@ function densifyOverWater(pts) {
     out.push(b);
   }
   return out;
+}
+
+/**
+ * The deck's height as it is *built*: straight between its facet planes. The painted line has a point every
+ * LINE_STEP, so it is not only on the planes the way the band is, and the true curve runs under the facets near
+ * each foot of the hump: the line sank into the deck there and came out broken at both ends of the bridge.
+ */
+export function deckFacetAt(x, z) {
+  const banks = riverBanks();
+  if (!banks || z <= banks.z0 || z >= banks.z1) return deckHeightAt(x, z).y;
+  const facet = (banks.z1 - banks.z0) / DECK_SEGMENTS;
+  const n = Math.min(DECK_SEGMENTS - 1, Math.floor((z - banks.z0) / facet));
+  const t = (z - banks.z0) / facet - n;
+  return deckHeightAt(x, banks.z0 + n * facet).y * (1 - t) + deckHeightAt(x, banks.z0 + (n + 1) * facet).y * t;
 }
 
 /**
@@ -784,6 +799,104 @@ const CANDY_RED = new THREE.Color(PALETTE.candyRed);
 const CANDY_WHITE = new THREE.Color(PALETTE.candyWhite);
 const glslVec3 = (c) => `vec3(${c.r.toFixed(5)}, ${c.g.toFixed(5)}, ${c.b.toFixed(5)})`;
 
+// The painted line: the taxi's band as one brush line down the lane (`createRouteLine`'s `paint`; Tyler,
+// 2026-12-26: "a painted line on the road? maybe about 3 to 4 widths of the road lines today? maybe give
+// it a drawn wiggle?"). A centre dash is 0.18 wide (city/ground.js), so `LINE.width` is four of them, and
+// `wiggle` is how far it wanders off the lane's middle, in world units.
+//
+// The wiggle is in the geometry and not the shader: a wide band's `aSide` is pulled off centre where its
+// inside edge is cut on a right turn (`cutLoops`), and a thin line drawn down the middle of it jumped there.
+// Three waves with no common period, so no stretch repeats, and measured from the *destination*, so the
+// line stays put on the road while the car eats it from behind. LINE_STEP is a tenth of the longest wave.
+/**
+ * How a ride's path is drawn, one of `DROP_PATHS` in game/settings.js: `rider` and `yellow` are the painted line
+ * in the rider's colour or one yellow, `band` the lane-wide band. `?pathline=` holds one (`classic` is the band)
+ * over the Settings row, which main.js hands on through `setPathLook`.
+ */
+const PATH_PARAM = new URLSearchParams(globalThis.window?.location?.search ?? '').get('pathline');
+export const PATH_FORCED = { classic: 'band', band: 'band', yellow: 'yellow', rider: 'rider' }[PATH_PARAM] ?? null;
+let look = PATH_FORCED ?? 'rider';
+export const pathLook = () => look;
+export const setPathLook = (id) => { look = PATH_FORCED ?? id; };
+export const LINE = { width: 0.18 * 4, wiggle: 0.55 };
+const LINE_STEP = 0.7;
+const LINE_ALPHA = 0.92;
+// Clear of the bumper, which is 2 units ahead of the car's middle.
+const LINE_GAP = 2.9;
+// How much of a path's end `bendTo` looks for the disc in: the bend, and a junction before it.
+const BEND_REACH = 24;
+const wiggleAt = (s) => LINE.wiggle * (0.6 * Math.sin(s * 0.62) + 0.35 * Math.sin(s * 1.13 + 1.7) + 0.25 * Math.sin(s * 0.29 + 4));
+
+/** `path` as a hand would draw it: resampled every LINE_STEP from its far end and pushed off its own line. */
+export function wigglePath(path) {
+  const out = [];
+  let from = 0;         // arc length from the far end, at the start of this segment
+  let next = 0;
+  for (let k = path.length - 1; k > 0; k--) {
+    const a = path[k];
+    const b = path[k - 1];
+    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    if (len < 1e-6) continue;
+    for (; next < from + len; next += LINE_STEP) {
+      const t = (next - from) / len;
+      out.push({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, s: next });
+    }
+    from += len;
+  }
+  out.push({ ...path[0], s: from });
+  const drawn = out.map((p, k) => {
+    const a = out[Math.max(k - 1, 0)];
+    const b = out[Math.min(k + 1, out.length - 1)];
+    const len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+    // Straight into the disc: the wave starts from nothing at the far end.
+    const off = wiggleAt(p.s) * Math.min(1, p.s / 4);
+    return { x: p.x - ((b.z - a.z) / len) * off, z: p.z + ((b.x - a.x) / len) * off };
+  }).reverse().slice(-MAX_POINTS + 1);
+  if (path.stopAlong !== undefined) drawn.stopAlong = path.stopAlong;
+  return drawn;
+}
+
+/**
+ * `path` carried off the lane and on to `to`, stopping `short` of it: the drop-off's disc is on the pavement
+ * corner, and a crisp line that ended in the middle of the junction pointed at nothing.
+ *
+ * Cut where the end of it first crosses the rim, bend or no bend. At the Y and the V the lane itself runs past
+ * the disc, and cutting only the bend left the line a whole straight short (9.8 units, on a tenth of trips).
+ */
+export function bendTo(path, to, short) {
+  let back = 0;
+  let k = path.length - 1;
+  while (k > 0 && back < 7) { back += Math.hypot(path[k].x - path[k - 1].x, path[k].z - path[k - 1].z); k--; }
+  const end = path[path.length - 1];
+  const seg = Math.hypot(path[k + 1].x - path[k].x, path[k + 1].z - path[k].z) || 1;
+  const t = Math.min(1, Math.max(0, (back - 7) / seg));
+  const a = { x: path[k].x + (path[k + 1].x - path[k].x) * t, z: path[k].z + (path[k + 1].z - path[k].z) * t };
+  const out = path.slice(0, k + 1);
+  for (let n = 0; n <= 12; n++) {
+    const p = bezier(a, { x: (a.x + 2 * end.x) / 3, z: (a.z + 2 * end.z) / 3 }, to, n / 12);
+    out.push(p);
+  }
+  // Only the last stretch: a lap can pass the same corner earlier on.
+  let m = out.length - 1;
+  for (let left = 0; m > 0 && left < BEND_REACH; m--) left += Math.hypot(out[m].x - out[m - 1].x, out[m].z - out[m - 1].z);
+  for (; m < out.length - 1; m++) {
+    const p = out[m];
+    const dx = out[m + 1].x - p.x;
+    const dz = out[m + 1].z - p.z;
+    const fx = p.x - to.x;
+    const fz = p.z - to.z;
+    if (Math.hypot(fx, fz) <= short) return out.slice(0, m + 1);
+    const qa = dx * dx + dz * dz;
+    const qb = fx * dx + fz * dz;
+    const root = qb * qb - qa * (fx * fx + fz * fz - short * short);
+    if (qa < 1e-12 || root < 0) continue;
+    const u = (-qb - Math.sqrt(root)) / qa;
+    if (u < 0 || u > 1) continue;
+    return [...out.slice(0, m + 1), { x: p.x + dx * u, z: p.z + dz * u }];
+  }
+  return out;
+}
+
 // A freshly routed band sweeps in from the car rather than appearing whole — the same reasoning
 // as the pulse: a static object popping into existence reads as "the UI updated", not "the taxi is
 // headed there now". A fixed *speed* rather than a fixed duration is what makes it read as one
@@ -845,7 +958,8 @@ const GRAB_FALL = 0.18;
  * racer's), and a thin line for the robo-taxis' (main.js, ROBO_LINE_HALF).
  */
 let bandCount = 0;
-export function createRouteLine(scene, { halfWidth = HALF_WIDTH } = {}) {
+export function createRouteLine(scene, { halfWidth = HALF_WIDTH, paint: painted = false } = {}) {
+  let paint = painted;
   // Two triangles per segment of the path.
   const positions = new Float32Array(MAX_POINTS * 6 * 3);
   const dists = new Float32Array(MAX_POINTS * 6);
@@ -878,6 +992,7 @@ export function createRouteLine(scene, { halfWidth = HALF_WIDTH } = {}) {
       uStop: { value: 1e9 },
       uChevron: { value: 0 },
       uCandy: { value: 0 },
+      uPaint: { value: 0 },
     },
     vertexShader: /* glsl */`
       attribute float aDist;
@@ -914,6 +1029,7 @@ export function createRouteLine(scene, { halfWidth = HALF_WIDTH } = {}) {
       uniform float uStop;
       uniform float uChevron;
       uniform float uCandy;
+      uniform float uPaint;
       varying float vDistQ;
       varying float vPinch;
       varying float vSide;
@@ -999,6 +1115,20 @@ export function createRouteLine(scene, { halfWidth = HALF_WIDTH } = {}) {
         float a = min(1.0, envelope + boost + chevLift);
         vec3 rgb = mix(paint, vec3(1.0), min(1.0, boost + chevLift * CHEVRON_WHITEN + uGrab * focus * GRAB_WHITEN));
         gl_FragColor = vec4(rgb, a);
+        if (uPaint > 0.0) {
+          // The painted line: crisp round ends, an edge that is not ruled and paint worn off in flecks,
+          // all of it held to the road by measuring from the destination. The sweep is the brush.
+          float end = min(vDist - uHeadGap, min(uLength, uReveal) - vDist) / uPaint;
+          float rough = 0.09 * sin(travel * 5.1) + 0.07 * sin(travel * 9.7 + vSide * 2.0);
+          float inEnd = clamp(end, 0.0, 1.0);
+          float wide = sqrt(inEnd * (2.0 - inEnd));
+          float edge = (0.88 + rough) * wide;
+          float cover = step(0.0, end) * (1.0 - smoothstep(edge - 0.12, edge, abs(vSide)));
+          vec2 cell = floor(vec2(travel * 4.0, vSide * uPaint * 4.0));
+          float fleck = step(0.93, fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453));
+          gl_FragColor = vec4(uColor, cover * (1.0 - 0.3 * fleck) * ${LINE_ALPHA.toFixed(3)} * onward);
+          a = gl_FragColor.a;
+        }
         #include <colorspace_fragment>
         #include <colorgrade_fragment>
         gl_FragColor = uMultiply > 0.5
@@ -1043,15 +1173,24 @@ export function createRouteLine(scene, { halfWidth = HALF_WIDTH } = {}) {
     applyBlend();
   }
 
+  /** The painted line on or off. Live: the band's geometry is rebuilt every frame either way. */
+  function setPaint(on) {
+    if (paint === on) return;
+    paint = on;
+    applyBlend();
+  }
+
   function applyBlend() {
     const candy = material.uniforms.uCandy.value > 0.5;
-    const mode = candy ? ROUTE_BLENDS.normal : ROUTE_BLENDS[blendName];
+    const line = paint && !candy;
+    material.uniforms.uPaint.value = line ? LINE.width / 2 : 0;
+    const mode = candy || line ? ROUTE_BLENDS.normal : ROUTE_BLENDS[blendName];
     // Reset every factor first: three only reads blendSrc/blendDst under CustomBlending, but a
     // leftover pair would apply again the moment another custom mode is picked.
     material.blending = mode.blending;
     material.blendSrc = mode.blendSrc ?? THREE.SrcAlphaFactor;
     material.blendDst = mode.blendDst ?? THREE.OneMinusSrcAlphaFactor;
-    material.uniforms.uMultiply.value = !candy && blendName === 'multiply' ? 1 : 0;
+    material.uniforms.uMultiply.value = !candy && !line && blendName === 'multiply' ? 1 : 0;
   }
   setBlend(ROUTE_BLEND_DEFAULT);
 
@@ -1141,7 +1280,7 @@ export function createRouteLine(scene, { halfWidth = HALF_WIDTH } = {}) {
    * `route` — the steered ride's fixed suggestion (`steerGuide` in main.js). `car` then only
    * carries the `pendingTarget` the sweep keys off.
    */
-  function update(car, route, dt = 0, fixedPath = null) {
+  function update(car, route, dt = 0, fixedPath = null, to = null) {
     material.uniforms.uTime.value += dt;
 
     // Exponential-ish approach on a per-frame fraction rather than a tween with a start time: the
@@ -1161,8 +1300,14 @@ export function createRouteLine(scene, { halfWidth = HALF_WIDTH } = {}) {
     // though this is also the frame the target just changed on, or the sweep never advances.
     revealElapsed += dt;
 
-    const path = fixedPath ?? routePath(car, route);
+    let path = fixedPath ?? routePath(car, route);
     if (path.length < 2) { mesh.visible = false; return; }
+    const line = material.uniforms.uPaint.value > 0;
+    if (line) {
+      if (to) path = bendTo(path, to, to.r ?? 0);
+      path = densifyOverWater(wigglePath(path));
+      if (path.length < 2) { mesh.visible = false; return; }
+    }
 
     // Arc length at each point, so the shader can fade against real distance rather than against
     // vertex index — an eight-step arc and a 20-unit straight are one vertex step apart either way.
@@ -1179,7 +1324,7 @@ export function createRouteLine(scene, { halfWidth = HALF_WIDTH } = {}) {
     // reaches full opacity anywhere — or, worse, one the head gap swallows whole.
     const squeeze = Math.min(1, (total * 0.9) / (HEAD_GAP + FADE_HEAD + FADE_TAIL));
     material.uniforms.uLength.value = total;
-    material.uniforms.uHeadGap.value = HEAD_GAP * squeeze;
+    material.uniforms.uHeadGap.value = line ? LINE_GAP : HEAD_GAP * squeeze;
     material.uniforms.uFadeHead.value = FADE_HEAD * squeeze;
     material.uniforms.uFadeTail.value = FADE_TAIL * squeeze;
 
@@ -1195,7 +1340,7 @@ export function createRouteLine(scene, { halfWidth = HALF_WIDTH } = {}) {
     // at 90° corners because the corner was the notch, but obvious across a ten-step arc.
     // Thickens under a grab. Rebuilt every frame anyway, so this costs nothing beyond the multiply
     // — and the mitre keeps the swell even around a bend, which a fixed offset would not.
-    const tris = bandTriangles(path, halfWidth * (1 + GRAB_WIDEN * grab));
+    const tris = bandTriangles(path, (line ? LINE.width / 2 : halfWidth) * (1 + GRAB_WIDEN * grab));
 
     let v = 0;
     let n = 0;
@@ -1212,7 +1357,7 @@ export function createRouteLine(scene, { halfWidth = HALF_WIDTH } = {}) {
       const x = p.x + o.x;
       const z = p.z + o.z;
       positions[v++] = x;
-      positions[v++] = Y + deckHeightAt(x, z).y;
+      positions[v++] = Y + (line ? deckFacetAt(x, z) : deckHeightAt(x, z).y);
       positions[v++] = z;
       dists[n++] = dist;
     };
@@ -1243,6 +1388,7 @@ export function createRouteLine(scene, { halfWidth = HALF_WIDTH } = {}) {
     hide: () => { mesh.visible = false; },
     /** Arrowheads flowing toward the destination, on or off (`CHEVRON_*`). */
     setChevrons: (on) => { material.uniforms.uChevron.value = on ? 1 : 0; },
+    setPaint,
     /** Red and white candy cane stripes for Santa's trip (`CANDY_*`); paint the band white with it. */
     setCandy,
     /** How strongly the band is laid down — the street racer's ghost route wears a fainter one. */
@@ -1288,7 +1434,20 @@ function routeNodeMaterial(uniforms) {
   const candy = mix(vec3(CANDY_RED.r, CANDY_RED.g, CANDY_RED.b), vec3(CANDY_WHITE.r, CANDY_WHITE.g, CANDY_WHITE.b), white);
   const paint = mix(u.uColor, u.uColor.mul(candy), u.uCandy);
 
-  material.colorNode = mix(paint, vec3(1), min(1.0, boost.add(chevLift.mul(CHEVRON_WHITEN)).add(u.uGrab.mul(focus).mul(GRAB_WHITEN))));
-  material.opacityNode = min(float(1), envelope.add(boost).add(chevLift));
+  const plainColor = mix(paint, vec3(1), min(1.0, boost.add(chevLift.mul(CHEVRON_WHITEN)).add(u.uGrab.mul(focus).mul(GRAB_WHITEN))));
+  const plainAlpha = min(float(1), envelope.add(boost).add(chevLift));
+
+  // The painted line (`uPaint` in the GLSL above).
+  const lay = max(u.uPaint, 1e-3);
+  const travel = dist.sub(u.uLength);
+  const end = min(dist.sub(u.uHeadGap), min(u.uLength, u.uReveal).sub(dist)).div(lay).toVar();
+  const rough = sin(travel.mul(5.1)).mul(0.09).add(sin(travel.mul(9.7).add(side.mul(2))).mul(0.07));
+  const inEnd = min(max(end, 0), 1);
+  const edge = rough.add(0.88).mul(sqrt(inEnd.mul(float(2).sub(inEnd))));
+  const cover = step(0.0, end).mul(float(1).sub(smoothstep(edge.sub(0.12), edge, abs(side))));
+  const fleck = step(0.93, fract(sin(floor(travel.mul(4)).mul(12.9898).add(floor(side.mul(lay).mul(4)).mul(78.233))).mul(43758.5453)));
+  const isLine = step(1e-4, u.uPaint);
+  material.colorNode = mix(plainColor, u.uColor, isLine);
+  material.opacityNode = mix(plainAlpha, cover.mul(float(1).sub(fleck.mul(0.3))).mul(LINE_ALPHA).mul(onward), isLine);
   return material;
 }

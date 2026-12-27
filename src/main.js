@@ -13,6 +13,9 @@ import { createGpuCapture } from './game/gpucapture.js';
 import { createGpuSharpen } from './game/gpusharpen.js';
 import { createGpuFrame, STRENGTH as GPU_AO_STRENGTH } from './game/gpuframe.js';
 import { createGpuCrt } from './game/gpucrt.js';
+import { inkLookFor } from './game/gpuink.js';
+import { RING_R } from './geometry/targetring.js';
+import { inkAs, inkState } from './game/inkclass.js';
 import { enableGlow } from './game/gpubloom.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 // First, before anything builds a material: it patches three's fog chunk for every program.
@@ -55,7 +58,7 @@ import { createParkShore } from './city/parkshore.js';
 import { createWestEdge } from './city/westedge.js';
 import { createHorizon } from './city/horizon.js';
 import { tickRiverWater, bindRiverDrawbridge, setWaterStyle } from './city/riverwater.js';
-import { createDrawbridge, drawbridgeHouses } from './game/drawbridge.js';
+import { createDrawbridge, drawbridgeWalls } from './game/drawbridge.js';
 import { createBoats } from './game/boats.js';
 import { createHarborShips } from './game/harborships.js';
 import { createBridge, jointParts, BRIDGE_NORMALS_CLASSIC } from './geometry/bridge.js';
@@ -197,7 +200,7 @@ import { createWipe } from './game/wipe.js';
 import { createFarePointers, readSafeInsets } from './game/farepointers.js';
 import { createSirenGlow } from './game/sirenglow.js';
 import { createRobberyGlow } from './game/robberyglow.js';
-import { createRouteLine, routePath, pointAlongPath, ROUTE_OPACITY, ROUTE_BLEND_DEFAULT } from './game/routeline.js';
+import { createRouteLine, routePath, pointAlongPath, ROUTE_OPACITY, ROUTE_BLEND_DEFAULT, pathLook, setPathLook } from './game/routeline.js';
 import { markOccluder } from './game/ssao.js';
 import { markEmissive } from './game/bloom.js';
 import { renderBudget, decideLooks, createRenderPath } from './game/renderpath.js';
@@ -227,6 +230,7 @@ import { createGarageVisit } from './game/garageroom.js';
 import { createGarageBill } from './game/garagebill.js';
 import { showDayCard } from './game/daycard.js';
 import { createShiftBar } from './game/shiftbar.js';
+import { createShiftMeter } from './game/shiftmeter.js';
 import { createHeatMeter } from './game/heatmeter.js';
 import { createShiftDone } from './game/shiftdone.js';
 import { createNearMissCard, nearMissScale, nearMissShot, rollShort, NEAR_BEATS, NEAR_EASE } from './game/nearmiss.js';
@@ -237,7 +241,7 @@ import { BACKSTORY_VOICES, backstoryMode, backstoryVoiced, tellBackstory, wantsB
 import { createTitleReel } from './game/titlereel.js';
 import { splashCovers, SPLASH_SKIP_KEY } from './game/splash.js';
 import { BACKDROP } from './game/backdrop.js';
-import { createSettings, qualityOf, QUALITIES } from './game/settings.js';
+import { createSettings, INKS, qualityOf, QUALITIES } from './game/settings.js';
 import { createPause } from './game/pause.js';
 import { createInspect } from './game/inspect.js';
 import { createMatEdit } from './game/matedit.js';
@@ -255,7 +259,7 @@ import { createParcelSystem, TAP_MAX_DETOUR } from './game/parcels.js';
 import { createRobbery } from './game/robbery.js';
 import { createRadio, LOST_CALL, ROBBERY_CALL } from './game/radio.js';
 import { createRadioCue, RADIO_CUE_LEAD } from './game/radiocue.js';
-import { createDepotCall } from './game/depotcall.js';
+import { createDepotCall, DEPOT_CALL_LINE, DEPOT_CALL_DRIVE_LINE } from './game/depotcall.js';
 import { createOrderTalk } from './game/ordertalk.js';
 import {
   createPatrol, createPin, holdArrest, ramOf, ESCAPE_HOLD, SIGHT_HOLD,
@@ -557,7 +561,15 @@ const gpuCapture = GPU ? createGpuCapture(renderer, { samples: budget.msaa ? 4 :
 const gpuCrt = gpuCrtOn ? createGpuCrt(renderer, { still: Boolean(shot) }) : null;
 const sharpenAmount = getSharpen();
 const sharpenOn = sharpenAmount > 0 && budget.pixelRatioCap < 2;
-let gpuFrame = gpuAo ? createGpuFrame(renderer, { crt: gpuCrt, sharpen: sharpenOn ? sharpenAmount : 0 }) : null;
+// The comic-book ink (game/gpuink.js), in the look the Settings row picked. It lives in the frame's last pass, so
+// it needs that pass; `?ink=classic` builds none of it, and `?ink=<look>` outranks the row.
+const inkParam = new URLSearchParams(window.location.search).get('ink');
+const inkOn = gpuAo && inkParam !== 'classic';
+let gpuFrame = gpuAo ? createGpuFrame(renderer, { crt: gpuCrt, sharpen: sharpenOn ? sharpenAmount : 0, ink: inkOn }) : null;
+inkState.on = inkOn;
+// Where the taxi is and how far into Loco, for the ink's speed lines.
+const inkScene = { x: 0, z: 0, rush: 0, time: 0 };
+let inkPinned = Object.hasOwn(INKS, inkParam ?? '') ? inkParam : null;
 // The render scale's sharpen: inside the occlusion's last pass where there is one (above), its own
 // pass where the frame goes straight to the canvas. Decided at launch; a Quality change to Ultra
 // mid-run leaves it on, which costs four taps a pixel and sharpens nothing much.
@@ -856,6 +868,7 @@ function renderFrame(cam = camera) {
     if (gpuFrame) {
       gpuCapture?.begin();   // sizes the capture target; the frame takes the renderer from here
       gpuFrame.begin();
+      if (inkOn) gpuFrame.setInk(inkLookFor(inkPinned ?? settings.get().ink, cam !== camera), cam === camera ? inkScene : null);
       renderPath.render(scene, cam, { rain, rainLightsOn, diag });
       // Drops on the glass: while it is wet the frame ends in the lens's own target and the lens
       // puts it on the destination (`lensSource` in game/rain.js). Only on this path; without the
@@ -1123,7 +1136,7 @@ applyWeather();
 // anything lit by `propMaterial()` has to be in there: a mesh that receives AO without casting it
 // samples the occlusion of whatever stands behind it. See `game/ssao.js`.
 // `roadView` keeps it on screen when the road paint's Road only hides the rest (game/roadpaint.js).
-scene.add(markOccluder(rain.wetGround(brush(roadViewKeep(createGround(makeRng(seed + 11), layout)), 2))));
+scene.add(inkAs(markOccluder(rain.wetGround(brush(roadViewKeep(createGround(makeRng(seed + 11), layout)), 2))), 'ground'));
 // A few manhole covers in the streets (city/manholes.js). City seed, its own stream. Wet in the rain
 // like the asphalt they sit in; not brushed, because iron under a road stroke reads as road.
 // Seven or eight, three of them venting steam (game/manholesteam.js); `?manholes=classic` is the
@@ -2236,7 +2249,9 @@ const repairTipClassic = new URLSearchParams(window.location.search).get('repair
 const depotCall = !shot && garage && !repairTipClassic
   ? createDepotCall({
     project: projectToScreen, viewport, site: garage.site,
-    // Its tag at the screen edge rides the camera to the garage, which is then there to tap.
+    // In free driving a tap does nothing, so the line says to drive there.
+    line: () => (tapsDrive() ? DEPOT_CALL_LINE : DEPOT_CALL_DRIVE_LINE),
+    // Its tag at the screen edge rides the camera to the garage.
     onEdgeTap: () => lookAtTalker(garage.site.focus, () => Boolean(depotCall?.state.open || depotCall?.state.marked), () => {
       depotCall.extend();
     }),
@@ -2896,10 +2911,10 @@ const pan = shot
 
 // Pac-Man steering (game/steer.js): a swipe on the map queues the taxi's next turn, and the map
 // stops panning so the same thumb can do it — the camera follows the car. Live only while the car
-// is the player's to drive and no trip that drives itself (the garage, the drive-through, the depot,
-// the race) holds a `pendingTarget`.
+// is the player's to drive: not held at the street race's line (`holdsTaxi` in game/race.js), and with
+// nothing that drives itself (the race's staged finish) holding a `pendingTarget`.
 const steerLive = () => steerOn && runBegun && pedalsLive() && !fares.state.gameOver
-  && !traffic.taxi.pendingTarget && !pause?.state.paused;
+  && !traffic.taxi.pendingTarget && !race?.holdsTaxi() && !pause?.state.paused;
 const steerToScreen = (dx, dz) => {
   const t = traffic.taxi;
   const a = projectToScreen(t.x, 0, t.z);
@@ -2936,7 +2951,9 @@ const GUIDE_SETTLE = 0.35;
 const ROUTE_CHEVRONS = new URLSearchParams(window.location.search).get('routedir') !== 'classic';
 let rideGuide = null;
 function steerGuide(dt = 0) {
-  const riding = fares.carrying();
+  // In the street race, the way to the flag and then home: the cab is empty, and nothing drives it there.
+  const goal = race?.goal() ?? null;
+  const riding = goal ? { target: goal } : fares.carrying();
   // No drop-off to guide to while a thrill seeker keeps it to themselves.
   if (!riding || riding.hot || riding.veiled) { rideGuide = null; return null; }
   const taxi = traffic.taxi;
@@ -3117,15 +3134,16 @@ const freeDrive = steerFree && stick ? createFreeDrive({
     ...buildingBoxes(freeSolid, { minH: FREE_SOLID_H }),
     ...(SKATE_WALL && !SKATE_RIDE && props.skatepark ? skateSolids(props.skatepark) : []),
     ...(graveyard?.solids?.boxes ?? []),
-    // The drawbridge's counterweight houses, half on the embankment walk the river's walls now
-    // leave drivable (`drawbridgeHouses`); classic walls already covered that half.
-    ...(BRIDGE_WALL ? drawbridgeHouses({ stunt: new URLSearchParams(window.location.search).get('bridgejump') !== 'classic' }) : []),
   ],
   posts: [...(TREE_WALL ? bigTrunks : []), ...(graveyard?.solids?.posts ?? [])],
   // The L's columns are steered round, not hit (`nudgeRoundPosts` in game/freedrive.js);
   // `?ltrainposts=classic` drives through them as before.
   nudgePosts: LTRAIN_POSTS ? lColumns.map((c) => ({ x: c.x, z: c.z, r: LTRAIN_DIMENSIONS.COLUMN_W / 2 })) : [],
-  capsules: copCapsule ? [copCapsule] : [],
+  // ...and the drawbridge's corner pillars, with the walls beside them ramped (`drawbridgeWalls`).
+  capsules: [
+    ...(copCapsule ? [copCapsule] : []),
+    ...drawbridgeWalls({ stunt: new URLSearchParams(window.location.search).get('bridgejump') !== 'classic' }),
+  ],
   breakables: graveyard?.wall ?? null,
   onSmash: (hit) => smashGraveWall(hit),
   gear: taxiGear,
@@ -3179,6 +3197,11 @@ if (freeDrive && new URLSearchParams(window.location.search).get('lanethrough') 
 // game/freedrive.js); `?lanesettle=classic` pulls mid-slide, which swung the nose past the street.
 if (freeDrive && new URLSearchParams(window.location.search).get('lanesettle') === 'classic') {
   freeDrive.tune.laneSettle = 0;
+}
+// A slide of the thumb after a turn is a new push (`PUSH_SETTLED` in game/freedrive.js);
+// `?pushturn=classic` judges it from the street the car was on when the thumb came down.
+if (freeDrive && new URLSearchParams(window.location.search).get('pushturn') === 'classic') {
+  freeDrive.tune.pushTurn = 0;
 }
 // The turn detent (`turnDetent` in game/freedrive.js) is off by default since Tyler, 2026-12-24
 // ("turn off 'turn' by default; lane and pilot feel good"): lane assist and the corner pilot square
@@ -3593,7 +3616,7 @@ const locoFlame = tagFx(scene, () => createLocoFlame(scene));
 // The wind off its back corners through Big Air's barrel roll (game/airtrails.js). `?airtrails=classic`
 // flies it without.
 const airTrails = new URLSearchParams(window.location.search).get('airtrails') === 'classic' ? null
-  : tagFx(scene, () => createAirTrails(scene));
+  : tagFx(scene, () => createAirTrails(scene, { keeps: () => (shelf ? shelf.clips().map((m) => m.clip) : []) }));
 // The street racer's Loco Mode (Tyler: "racer should use loco, show flames out tailpipe"). Its pace is
 // its own (`RIVAL_CHASE`, a lifted cruise ceiling), so what it shows is when it is spending it: lit
 // above RACER_FLAME_SPEED, out as it brakes for a corner, the way the player's thumb goes on and off
@@ -3654,9 +3677,12 @@ const tape = shot ? null : createTape(scene, {
   //
   // With the highlight reel, the drawbridge, the boats and the L too: its clips play back minutes
   // later, when a Mega Air would otherwise fly over a bridge that has long since come down.
-  roots: reelClassic ? traffic.drawnRoots : {
+  roots: {
     * [Symbol.iterator]() {
       yield* traffic.drawnRoots;
+      yield* locoFlame.tapeRoots;
+      yield* racerFlame.tapeRoots;
+      if (reelClassic) return;
       if (drawbridge) yield drawbridge.group;
       if (boats?.group) yield boats.group;
       if (ltrain?.group) yield ltrain.group;
@@ -3665,6 +3691,7 @@ const tape = shot ? null : createTape(scene, {
     },
   },
   exclude: (mesh) => reelClassic && mesh.name === 'boat-wake',
+  onApply: () => { locoFlame.fromTape(); racerFlame.fromTape(); },
 });
 const replayOverlay = document.getElementById('replay');
 // The iris-out that closes every run (game/iris.js) took the polaroid's place (Tyler, 2026-12-05:
@@ -4212,6 +4239,17 @@ const raceOfferClassic = new URLSearchParams(window.location.search).get('raceof
 race = shot || raceParam === 'classic' ? null : createRace({
   rng: makeRng(runSeed + 743), scene, traffic, routeTo: scriptedRouteTo,
   soon: raceParam === 'soon',
+  // Steered, the player drives it (Tyler, 2026-12-26: "the old fixed routed non joystick mode gets
+  // triggered"): no route, and the two starts put on the free car. The early one is the lane model's
+  // swing, which holds the speed down whoever is steering.
+  steered: Boolean(freeDrive) && !botSteers,
+  launch: freeDrive && !botSteers ? {
+    kick: () => {
+      const v = boostCruise() * DRIFT_CHAIN.exit[0];
+      freeDrive.kick(DRIFT_CHAIN.carry[0], v);
+      traffic.taxi.v = Math.max(traffic.taxi.v, v);
+    },
+  } : {},
   // The racer's body bounces on hydraulics in the race's scenes (game/hydraulics.js).
   hydraulics: new URLSearchParams(window.location.search).get('hydraulics') !== 'classic',
   // `?racetap=classic`: the racer asks "Ready?" once the camera is back, and the tap on it is the start.
@@ -4720,11 +4758,10 @@ const LAUNCH_SLOW_MO_MIN = 0.4;
 // Mega Air, off the drawbridge, hangs longer: its flight is ~25 units against twenty and it has a
 // double front flip to show, so the bottom of the curve goes lower rather than the curve going longer.
 const MEGA_SLOW_MO_MIN = 0.28;
-// The physics flights (sim/traffic.js `planJump`) last 0.8-1.6s of sim on their own, against the assisted
-// ones' 0.65, so they get a lighter hang (Big Air's roll still takes ~0.65s of wall clock), over the air
-// alone: the climb up the leaf is at full speed.
+// The drawbridge's physics flight (sim/traffic.js `planJump`) lasts 0.8-1.6s of sim on its own, against the
+// assisted ones' 0.65, so it gets a lighter hang, over the air alone: the climb up the leaf is at full speed.
 const JUMP_SLOW_MO_MIN = 0.7;
-const jumpFlown = (car) => Boolean(car.stuntFree && car.hopKind === 'bridge') || Boolean(car.airPlan?.phys);
+const jumpFlown = (car) => Boolean(car.stuntFree && car.hopKind === 'bridge');
 const launchTimeScale = (u, min = LAUNCH_SLOW_MO_MIN) => 1 - (1 - min) * Math.sin(Math.PI * u) ** 2;
 
 // The wreck's replay (game/replay.js): after the live beat, three quick cuts on the moment of
@@ -5581,7 +5618,10 @@ const turfTracks = tagFx(scene, () => createSkidMarks(scene, {
 
 // Lane-width, so it is sized in world units and needs no pixel factor: it is paint on the road
 // rather than an overlay drawn at a constant screen weight.
-const routeLine = tagFx(scene, () => createRouteLine(scene));
+// One hand-painted line down the lane (`LINE` in game/routeline.js), or the lane-wide band: the Drop-off path row
+// in Settings, and `?pathline=classic`.
+setPathLook(settings.get().dropPath);
+const routeLine = tagFx(scene, () => createRouteLine(scene, { paint: pathLook() !== 'band' }));
 // Out of the rain's mirror, like the lamp pools: it is paint on the road, and it sits at exactly the
 // mirror's clip height (both 0.03), so whether it made the reflection came down to rounding. Measured
 // headless: 3,128 mirror pixels at its own height, none 0.5mm lower. On a phone that tie flipped as
@@ -5671,6 +5711,7 @@ function paintRouteBand() {
   // `pendingTarget`'s identity, the same identity the band's rollout sweep keys off — so a route
   // that merely *bends through* a pad on the way to a fare keeps that fare's colour, because the
   // clock the drive is spending is still the rider's.
+  routeLine.setPaint(pathLook() !== 'band');
   const target = traffic.taxi.pendingTarget;
   if (target && parcels?.state.parcels.some((p) => p.target === target)) {
     routeLine.setCandy(false);
@@ -5688,6 +5729,31 @@ function paintRouteBand() {
   if (candy) routeLine.setColor('#FFFFFF');
   else routeLine.setColor(job ? fares.colorOf(job) : PALETTE.routeLine);
 }
+
+/**
+ * The steered ride's suggested route (`steerGuide`), as the painted line or as the band with arrowheads flowing
+ * down it toward the drop-off (`setChevrons` in game/routeline.js; `?routedir=classic` is plain).
+ */
+function drawRidePath(dt) {
+  paintRouteBand();
+  routeLine.setChevrons(ROUTE_CHEVRONS);
+  // Off the lane at the end and up to the disc's rim, which stands on the pavement corner.
+  // The race's ring is the junction itself.
+  const { i, j } = rideGuide.target;
+  const corner = rideGuide.target === race?.goal() ? intersectionCentre(i, j) : cornerFor(i, j);
+  routeLine.update(rideGuide.car, null, dt, rideGuide.path, { x: corner.x, z: corner.z, r: RING_R });
+}
+
+// The Drop-off path row, live: the ride on screen changes at once, under the pause screen too, whose street is
+// drawn once and then left (`stillDrawn`).
+settings.onChange((v) => {
+  const was = pathLook();
+  setPathLook(v.dropPath);
+  if (pathLook() === was) return;
+  fares.repaintDropoffs();
+  if (steer && routeLine.mesh.visible && rideGuide?.path) drawRidePath(0);
+  stillDrawn = false;
+});
 
 // Drag the band to send the taxi round a different way. Declared here so the picker and the
 // tutorial can both ask whether the click they are about to answer was the end of one; wired up
@@ -5928,7 +5994,7 @@ const tapPoint = new THREE.Vector3();
  * player, on whatever clock is already running. See game/burgerrun.js.
  */
 function sendForBurger() {
-  if (!burgerRun || getaway() || race?.busy()) return;
+  if (!tapsDrive() || !burgerRun || getaway() || race?.busy()) return;
   // Same rule as the fare and package taps: the buzz reports that the taxi is now going somewhere
   // else, so it is gated on the route actually being taken.
   if (burgerRun.send()) haptic('pick');
@@ -5941,7 +6007,7 @@ function sendForBurger() {
  * the back rides along and their clock keeps running. See `gasRun`.
  */
 function sendForGas() {
-  if (!canFuel()) return;
+  if (!tapsDrive() || !canFuel()) return;
   if (gasRun.send()) haptic('pick');
 }
 /** Whether a tap on the gas station would be taken right now. */
@@ -5957,7 +6023,7 @@ const canFuel = () => Boolean(gasRun) && !getaway() && !race?.busy()
  * fare that is in the back.
  */
 function sendForRepairs() {
-  if (!(canRepair() && depotRun.send())) return;
+  if (!(tapsDrive() && canRepair() && depotRun.send())) return;
   haptic('pick');
   // The tip has been taken: down now, and not again on later runs.
   depotCall?.hide();
@@ -5974,12 +6040,19 @@ function sendForRepairs() {
 //  - **The garage.** An empty taxi (only a damaged one under `?garage=classic`, and none on shift, `shopHours`) within `FREE_BECKON` of the door raises it (`beckon` in
 //    game/opening.js), and being up either driveway past its kerb, within `FREE_CATCH_IN` of the way
 //    in (`nearIn`), starts the repair visit.
-// Taps still work as before. `?freestops=classic` leaves only the taps.
+// A tap on one does nothing (`tapsDrive`): it used to drive the taxi there by route, which took the car
+// out of the player's hands (Tyler, 2026-12-26). `?freestops=classic` leaves only the taps.
 const FREE_LOT_NEAR = 24;
 const FREE_BECKON = 18;
 const FREE_CATCH_IN = 1.6;
 let garageLeft = false;
 const freeStopsOn = new URLSearchParams(window.location.search).get('freestops') !== 'classic';
+/**
+ * Does a tap on a building send the taxi there? Not in free driving, where the player drives up to it
+ * (`freeStops`). It does where that is not possible: no stick (`?steer=rails|swipe` included), nobody on
+ * the stick (`?bot&steer=free`), or `?freestops=classic`.
+ */
+function tapsDrive() { return !freeDrive || !freeStopsOn || botSteers; }
 function freeStops() {
   const t = traffic.taxi;
   const free = freeStopsOn && Boolean(freeDrive?.active()) && !t.staged && !t.crashed && !fares.state.gameOver;
@@ -6111,9 +6184,12 @@ function updateShiftStart() {
   shiftStart.show({ shift: wave, quota: timedQuotaFor(wave), seconds: shiftClockFor(wave) });
 }
 
+// `?shopride=classic`: the Shop button cuts to black and into the room, without the drive in.
+const shopRideClassic = new URLSearchParams(window.location.search).get('shopride') === 'classic';
+
 /**
- * The Shop button: straight into the garage from wherever the taxi is, behind a cut to black, then
- * out of its door as after any visit. The bank's rider comes along if they are aboard: off duty there is
+ * The Shop button: a jump cut from wherever the taxi is to it driving in at the garage door
+ * (`opening.ride`), through black into the room, then out of its door as after any visit. The bank's rider comes along if they are aboard: off duty there is
  * no clock for the visit to hold on them, which is what `canRepair` refuses a drive in for.
  */
 function jumpToShop() {
@@ -6124,9 +6200,12 @@ function jumpToShop() {
     depotRun.abandon();
     depotRun.arm(true);
     depotRun.arrive(0, 'near');
-    opening.goInside();
+    // The joystick's wider frame eases off (the frame loop); under a jump cut it is gone at once.
+    quarterScale = 1;
+    if (shopRideClassic) opening.goInside();
+    else opening.ride(() => { if (!wipe?.cut(opening.goInside)) opening.goInside(); });
   };
-  if (!wipe) go(); else wipe.cut(go);
+  if (!wipe || !shopRideClassic) go(); else wipe.cut(go);
 }
 
 /** Whether a tap on the depot would be taken right now — `sendForRepairs`'s refusals, and the picker's. */
@@ -6198,6 +6277,8 @@ createPicker(
     // held), and a tap on a rider has to keep meaning the rider: it plans the job the car comes
     // back out to. Anything else — the sky, the depot, the taxi — is the player asking to be let
     // out of the wait. Only once the vignette owns the camera, as the opening's skip is.
+    // The Shop button's drive in is on its way to the shop, so a tap there goes inside instead.
+    if (opening?.cutIn()) return;
     if (opening?.visiting() && opening.holdsCamera() && !JOB_KINDS.has(kind)) {
       if (wipe) wipe.cut(() => opening.skip()); else opening.skip();
       return;
@@ -6288,7 +6369,8 @@ createPicker(
   // invisible hit box stands in front of it — see the stand-in rule in game/pick.js. The depot only
   // while it would take the car: a tap it would refuse keeps meaning the rider.
   // An undamaged car could go in for parts, but a rider in front of the door is the likelier tap.
-  (kind) => (kind === 'depot' ? canRepair() && traffic.taxi.hp < TAXI_HP
+  // Nor in free driving, where a tap on a building does nothing (`tapsDrive`).
+  (kind) => tapsDrive() && (kind === 'depot' ? canRepair() && traffic.taxi.hp < TAXI_HP
     : kind === 'gas' ? canFuel()
       : kind === 'burger' && Boolean(burgerRun) && !getaway()),
 );
@@ -7041,13 +7123,17 @@ function offDutyPointer() {
   offDutyAim.colour = PRESENT_COLOR;
   return offDutyAim;
 }
-const shiftBar = hud.shiftBar && !shiftBarClassic ? createShiftBar(hud.shiftBar) : null;
+// The number and the checkers (game/shiftmeter.js), timed shifts only: with no clock there is nothing for
+// the number to say. `?shiftclock=classic` is the notched bar with the mini taxi under one label.
+const makeShiftBar = waves.timed && new URLSearchParams(window.location.search).get('shiftclock') !== 'classic'
+  ? createShiftMeter : createShiftBar;
+const shiftBar = hud.shiftBar && !shiftBarClassic ? makeShiftBar(hud.shiftBar) : null;
 // A timed shift opens on its own screen: the fares it needs, its clock, and this bar big under them,
 // which then flies up into place (game/shiftstart.js, Tyler, 2026-12-26). `?shiftstart=classic` is the
 // compact caption over live play.
 const shiftStart = shiftBar && !shot && waves.timed && !waveBreakClassic
   && new URLSearchParams(window.location.search).get('shiftstart') !== 'classic'
-  ? createShiftStart({ slot: hud.shiftBar }) : null;
+  ? createShiftStart({ slot: hud.shiftBar, makeBar: makeShiftBar }) : null;
 function showWaveHud() {
   const on = wavesOn() && runBegun;
   document.body.classList.toggle('waves-on', on);
@@ -7071,7 +7157,7 @@ function showWaveHud() {
     const quotaOf = waves.timed ? timedQuotaFor : quotaFor;
     shiftBar.set(breakLeft > 0
       ? { shift: wave, done: quotaOf(prev), quota: quotaOf(prev), breakSecs: Math.ceil(breakLeft), event: offDutyLabel() }
-      : { shift: wave, done: cleared, quota: quotaOf(wave), clock });
+      : { shift: wave, done: cleared, quota: quotaOf(wave), clock, left: clock === null ? null : shiftLeft });
   }
   if (breakLeft > 0) {
     waveOnBreak = true;
@@ -11284,6 +11370,13 @@ function tick() {
   // fifth blue car that punishes the thing the event asks for. Reported from a real run before the
   // rule existed: "I got busted by the actual cop car; none of the other police actually moved."
   patrol.update(dt, { boosting: boost.isEngaged() && !fares.state.gameOver });
+  if (inkOn) {
+    const fast = traffic.taxi.boost && !traffic.taxi.crashed && !traffic.taxi.boostEasing ? 1 : 0;
+    inkScene.x = traffic.taxi.x;
+    inkScene.z = traffic.taxi.z;
+    inkScene.time += dt;
+    inkScene.rush += (fast - inkScene.rush) * (1 - Math.exp(-dt * 6));
+  }
   // The getaway's cops can arrest too, under the capture model: the same pin the patrol's catch is.
   // Only once the alarm is up — the robber climbing in at the bank is a taxi stopped among nobody's
   // police yet — and never the arrest crew at the drop-off, whose cars belong to their scene.
@@ -11549,7 +11642,7 @@ function tick() {
   //
   // The line (the default) takes the card's trigger and its gates, less `newMoveWanted`'s seen flag:
   // it has its own rule for when it stops (`repairUsed`).
-  // The "!" on the garage door: up whenever a tap there would send a smoking taxi in. Smoking
+  // The "!" on the garage door: up whenever the garage would take a smoking taxi in. Smoking
   // rather than any scratch, so it says "go and get that seen to" and not "you have been touched".
   depotCall?.update(dt, {
     over: fares.state.gameOver,
@@ -11939,11 +12032,7 @@ function tick() {
     routeLine.setChevrons(false);
     routeLine.update(traffic.taxi, traffic.taxi.route, dt);
   } else if (steer && steerLive() && steerGuide(dt)) {
-    // Steered, the band is the ride's suggested route — see `steerGuide` — with arrowheads flowing
-    // down it toward the drop-off (`setChevrons` in game/routeline.js; `?routedir=classic` is plain).
-    paintRouteBand();
-    routeLine.setChevrons(ROUTE_CHEVRONS);
-    routeLine.update(rideGuide.car, null, dt, rideGuide.path);
+    drawRidePath(dt);
   } else {
     routeLine.hide();
   }
@@ -13018,6 +13107,9 @@ if (!shot && wantsDebugPanel) {
 }
 
 window.__taxi = {
+  /** Hold one ink look over the Settings row's, for a still: `ink('quiet')`, `ink(null)` to let go. */
+  ink: (id) => { inkPinned = id; },
+  inkScene,
   scene,
   /** The rider magnet (game/magnet.js). */
   magnet,

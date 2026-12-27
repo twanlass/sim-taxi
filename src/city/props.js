@@ -972,6 +972,12 @@ export function createProps(rng, blocks) {
       for (const part of built) stampEntry(part, x, z, hash01(x, z));
       parts.push(...built);
     };
+    // The V's beds were taken out (city/yjunction.js) and the trees are drawn from the same stream after
+    // them, so their draws are still spent: without it every tree on the junction grew a new crown, and
+    // stopped matching the city baked into the native app.
+    for (let k = 0; k < point.planting.spentBeds; k++) {
+      flowerBedParts(0, 0, own, { radius: 1 }).forEach((part) => part.dispose());
+    }
     for (const bed of point.planting.beds) {
       beds.push(bed);
       add(flowerBedParts(bed.x, bed.z, own, bed), bed.x, bed.z);
