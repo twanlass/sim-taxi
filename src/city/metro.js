@@ -28,9 +28,9 @@ const LETTER = {
 const NORTH = [
   'OODDDDDIII',
   'OODDDDDIII',
-  'OOOUUUUIII',
-  'OOOUUUKKKK',
-  'OOOUUUKKKK',
+  'OOOUUUKKII',
+  'OOUUUUKKKK',
+  'OOUUUUKKKK',
 ];
 const SOUTH = [
   'CCCDDDDHHH',

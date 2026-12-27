@@ -146,16 +146,40 @@ export function createLayout(rng, { accept = () => true } = {}) {
   // `?city=big` lays a 2 × 2 central park with a curving road through it first, then the usual two
   // districts round it — see city/centralpark.js. Its lawns are too narrow for the skatepark, so
   // the districts are where that still goes.
-  const centralPark = BIG_CITY ? planCentralPark(rng, { arterialX, arterialZ }) : null;
+  //
+  // **The metro has one too, and not in the middle**: its middle is downtown, and what the big park
+  // is for there is a road that is not straight (Tyler, 2026-12-26: "Jumps, curvy roads, parks").
+  // So it takes four blocks of one hood: the campus's by choice, where it is the college green (and
+  // the template in city/metro.js gives that hood two blocks more than the others to pay for it),
+  // and otherwise whichever of the quiet ones has the room, off the east and west ring
+  // roads so both ends of the drive are junctions with somewhere to go.
+  const parkHoodOrder = ['campus', 'uptown', 'oldtown', 'chinatown'];
+  const metroPark = () => {
+    for (const hood of parkHoodOrder) {
+      const park = planCentralPark(rng, {
+        arterialX, arterialZ,
+        allow: (bi, bj) => bi > 0 && bi + 2 < GRID_I
+          && [[0, 0], [1, 0], [0, 1], [1, 1]].every(([di, dj]) => hoodOf(bi + di, bj + dj) === hood),
+      });
+      if (park) return { park, hood };
+    }
+    return null;
+  };
+  const metroParkAt = METRO ? metroPark() : null;
+  const centralPark = BIG_CITY ? planCentralPark(rng, { arterialX, arterialZ }) : metroParkAt?.park ?? null;
   const centralCells = new Set(centralPark ? centralPark.cells.map(([bi, bj]) => `${bi},${bj}`) : []);
   if (centralPark) closed.push(...centralPark.closed);
   setParkwayMid(centralPark ? centralPark.C : null);
-  // Six in the metro: the island's two parks in 25 blocks is one in twelve, and six in 100 with the
-  // pocket parks below comes out the same. Each in a hood of its own, and never downtown, which is
+  // Four in the metro, beside its big park: the island's two parks and a pocket in 25 blocks is one
+  // in five green, and four pairs, the big park's four and the pocket parks below come to 16 or so
+  // in 100. Six pairs was tried first and left a fifth of the map lawn and the kits 27 blocks
+  // between seven hoods. Each in a hood of its own, and never downtown, which is
   // where the towers are the point; the two blocks of a pair share a hood so a park never straddles
   // a border and reads as belonging to neither side.
-  const DISTRICT_COUNT = METRO ? 6 : 2;
+  const DISTRICT_COUNT = METRO ? 4 : 2;
   const parkHoods = new Set(['downtown']);
+  // ...nor in the hood that has the big park: one more would make it a hood of lawns.
+  if (metroParkAt) parkHoods.add(metroParkAt.hood);
 
   for (let n = 0; n < DISTRICT_COUNT; n++) {
     for (let attempt = 0; attempt < 60; attempt++) {
