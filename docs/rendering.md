@@ -3611,6 +3611,24 @@ immediately, the same bail `traffic.taxi.boost` gets.
 
 History: [the first `HALF_W`](rendering-history.md#the-tailpipe-plume--gamelocoflamejs).
 
+### The wind off Big Air — `game/airtrails.js`
+
+Two white streaks off the taxi's back corners through [the barrel roll](river.md#the-barrel-roll) (Tyler,
+2026-12-26: "can we add some wind tips (like the plane) to the taxi when doing a max air barrel roll"). They
+are the aeroplane's streamers in colour and taper, but those are a rigid pair that travels with the wing. These
+are left in the air where each corner has been, so the roll winds them into a helix along the arc.
+
+- **The path is kept and the ribbon is drawn from it.** A point every 0.4 units flown, stamped with sim time;
+  the ribbon is the last 0.6 s of them, about 18 units, through a Catmull-Rom curve. Straight from point to point
+  it had corners in it at 30 fps, where a frame is 20° of roll.
+- **The highlight reel shows them too**, from its own angles: it asks for the clip's second (`onFrame`) and the
+  ribbon is turned to that camera. The crash replay leaves them out.
+- **The corner is worked out from the arc, the pitch and the roll**, and not read off the drawn body, which has
+  Loco's shiver on top: a quarter of a unit up and down a frame, and a kink in the line for each.
+- **Strength goes with height**, in from 0.4 off the road to full at 1.6, so they fade in at the ramp and out
+  before the slam. An ordinary hop has none, nor has Mega Air, which flies level.
+- One mesh, one draw, on screen only while there is wind. `?airtrails=classic` flies without.
+
 ### Wreck — `game/blast.js`, `game/wreckage.js`
 
 The crash is **one call per car** — `blast.fire(x, z, tint, yaw, speed)` — and everything *it* puts on the road

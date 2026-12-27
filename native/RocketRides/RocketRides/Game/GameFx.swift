@@ -12,6 +12,8 @@ final class GameFx {
     /// The street racer's plume (main.js L3026 `racerFlame`): off an ordinary car body, so the pipe
     /// is at the back of CAR_LEN. Ticked by the story (`StoryWire.streetFx`), drawn here.
     let racerFlame: LocoFlame
+    /// The wind off the taxi through Big Air; nil under `-airtrails classic`.
+    let airTrails: AirTrails? = UserDefaults.standard.string(forKey: "airtrails") == "classic" ? nil : AirTrails()
     let impact = Impact()
     let glint: Glint
     /// game/repairfx.js (main.js L2968): built by `Game` once the garage's site is known, and handed
@@ -107,7 +109,7 @@ final class GameFx {
     }
 
     /// main.js L9638 and L10265-10276: what is pinned to the car's position this frame, after it moved.
-    func updateLate(_ dt: Double, taxi: Car, boosting: Bool) {
+    func updateLate(_ dt: Double, taxi: Car, boosting: Bool, clock: Double) {
         impact.update(dt)
         taxiFx.layRubber(taxi, dt)
         taxiFx.wetTyres(taxi)
@@ -116,6 +118,7 @@ final class GameFx {
         taxiFx.kickDust(taxi)
         let tier = max(0, taxi.driftTier - 1)
         locoFlame.update(dt, taxi, boosting, taxi.drift?.phase == "carry" || taxi.freeKick > 0, DRIFT_CHAIN.flame[tier], Double(tier))
+        airTrails?.update(clock, taxi)
     }
 
     /// The pools' nodes are shown once (`pose`).
@@ -133,6 +136,7 @@ final class GameFx {
         }
         locoFlame.pose(kit: kit)
         racerFlame.pose(kit: kit)
+        airTrails?.pose(kit: kit)
         impact.pose(kit: kit)
         glint.pose(kit: kit)
         if let r = repairFx {
@@ -170,6 +174,8 @@ final class GameFx {
     }
 
     func geometries() -> [String: DynamicGeometry] {
-        taxiFx.geometries().merging(flyover.geometries()) { a, _ in a }
+        var out = taxiFx.geometries().merging(flyover.geometries()) { a, _ in a }
+        if let airTrails { out.merge(airTrails.geometries()) { a, _ in a } }
+        return out
     }
 }
