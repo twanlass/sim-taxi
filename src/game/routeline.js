@@ -808,8 +808,16 @@ const glslVec3 = (c) => `vec3(${c.r.toFixed(5)}, ${c.g.toFixed(5)}, ${c.b.toFixe
 // inside edge is cut on a right turn (`cutLoops`), and a thin line drawn down the middle of it jumped there.
 // Three waves with no common period, so no stretch repeats, and measured from the *destination*, so the
 // line stays put on the road while the car eats it from behind. LINE_STEP is a tenth of the longest wave.
-/** `?pathline=classic`: the lane-wide band instead. */
-export const PATH_LINE = new URLSearchParams(globalThis.window?.location?.search ?? '').get('pathline') !== 'classic';
+/**
+ * How a ride's path is drawn, one of `DROP_PATHS` in game/settings.js: `rider` and `yellow` are the painted line
+ * in the rider's colour or one yellow, `band` the lane-wide band. `?pathline=` holds one (`classic` is the band)
+ * over the Settings row, which main.js hands on through `setPathLook`.
+ */
+const PATH_PARAM = new URLSearchParams(globalThis.window?.location?.search ?? '').get('pathline');
+export const PATH_FORCED = { classic: 'band', band: 'band', yellow: 'yellow', rider: 'rider' }[PATH_PARAM] ?? null;
+let look = PATH_FORCED ?? 'rider';
+export const pathLook = () => look;
+export const setPathLook = (id) => { look = PATH_FORCED ?? id; };
 export const LINE = { width: 0.18 * 4, wiggle: 0.55 };
 const LINE_STEP = 0.7;
 const LINE_ALPHA = 0.92;
@@ -928,7 +936,8 @@ const GRAB_FALL = 0.18;
  * racer's), and a thin line for the robo-taxis' (main.js, ROBO_LINE_HALF).
  */
 let bandCount = 0;
-export function createRouteLine(scene, { halfWidth = HALF_WIDTH, paint = false } = {}) {
+export function createRouteLine(scene, { halfWidth = HALF_WIDTH, paint: painted = false } = {}) {
+  let paint = painted;
   // Two triangles per segment of the path.
   const positions = new Float32Array(MAX_POINTS * 6 * 3);
   const dists = new Float32Array(MAX_POINTS * 6);
@@ -1142,6 +1151,13 @@ export function createRouteLine(scene, { halfWidth = HALF_WIDTH, paint = false }
     applyBlend();
   }
 
+  /** The painted line on or off. Live: the band's geometry is rebuilt every frame either way. */
+  function setPaint(on) {
+    if (paint === on) return;
+    paint = on;
+    applyBlend();
+  }
+
   function applyBlend() {
     const candy = material.uniforms.uCandy.value > 0.5;
     const line = paint && !candy;
@@ -1350,6 +1366,7 @@ export function createRouteLine(scene, { halfWidth = HALF_WIDTH, paint = false }
     hide: () => { mesh.visible = false; },
     /** Arrowheads flowing toward the destination, on or off (`CHEVRON_*`). */
     setChevrons: (on) => { material.uniforms.uChevron.value = on ? 1 : 0; },
+    setPaint,
     /** Red and white candy cane stripes for Santa's trip (`CANDY_*`); paint the band white with it. */
     setCandy,
     /** How strongly the band is laid down — the street racer's ghost route wears a fainter one. */

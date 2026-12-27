@@ -200,7 +200,7 @@ import { createWipe } from './game/wipe.js';
 import { createFarePointers, readSafeInsets } from './game/farepointers.js';
 import { createSirenGlow } from './game/sirenglow.js';
 import { createRobberyGlow } from './game/robberyglow.js';
-import { createRouteLine, routePath, pointAlongPath, ROUTE_OPACITY, ROUTE_BLEND_DEFAULT, PATH_LINE } from './game/routeline.js';
+import { createRouteLine, routePath, pointAlongPath, ROUTE_OPACITY, ROUTE_BLEND_DEFAULT, pathLook, setPathLook } from './game/routeline.js';
 import { markOccluder } from './game/ssao.js';
 import { markEmissive } from './game/bloom.js';
 import { renderBudget, decideLooks, createRenderPath } from './game/renderpath.js';
@@ -5594,8 +5594,10 @@ const turfTracks = tagFx(scene, () => createSkidMarks(scene, {
 
 // Lane-width, so it is sized in world units and needs no pixel factor: it is paint on the road
 // rather than an overlay drawn at a constant screen weight.
-// One hand-painted line down the lane (`LINE` in game/routeline.js); `?pathline=classic` is the lane-wide band.
-const routeLine = tagFx(scene, () => createRouteLine(scene, { paint: PATH_LINE }));
+// One hand-painted line down the lane (`LINE` in game/routeline.js), or the lane-wide band: the Drop-off path row
+// in Settings, and `?pathline=classic`.
+setPathLook(settings.get().dropPath);
+const routeLine = tagFx(scene, () => createRouteLine(scene, { paint: pathLook() !== 'band' }));
 // Out of the rain's mirror, like the lamp pools: it is paint on the road, and it sits at exactly the
 // mirror's clip height (both 0.03), so whether it made the reflection came down to rounding. Measured
 // headless: 3,128 mirror pixels at its own height, none 0.5mm lower. On a phone that tie flipped as
@@ -5685,6 +5687,7 @@ function paintRouteBand() {
   // `pendingTarget`'s identity, the same identity the band's rollout sweep keys off — so a route
   // that merely *bends through* a pad on the way to a fare keeps that fare's colour, because the
   // clock the drive is spending is still the rider's.
+  routeLine.setPaint(pathLook() !== 'band');
   const target = traffic.taxi.pendingTarget;
   if (target && parcels?.state.parcels.some((p) => p.target === target)) {
     routeLine.setCandy(false);
@@ -5702,6 +5705,29 @@ function paintRouteBand() {
   if (candy) routeLine.setColor('#FFFFFF');
   else routeLine.setColor(job ? fares.colorOf(job) : PALETTE.routeLine);
 }
+
+/**
+ * The steered ride's suggested route (`steerGuide`), as the painted line or as the band with arrowheads flowing
+ * down it toward the drop-off (`setChevrons` in game/routeline.js; `?routedir=classic` is plain).
+ */
+function drawRidePath(dt) {
+  paintRouteBand();
+  routeLine.setChevrons(ROUTE_CHEVRONS);
+  // Off the lane at the end and up to the disc's rim, which stands on the pavement corner.
+  const corner = cornerFor(rideGuide.target.i, rideGuide.target.j);
+  routeLine.update(rideGuide.car, null, dt, rideGuide.path, { x: corner.x, z: corner.z, r: RING_R });
+}
+
+// The Drop-off path row, live: the ride on screen changes at once, under the pause screen too, whose street is
+// drawn once and then left (`stillDrawn`).
+settings.onChange((v) => {
+  const was = pathLook();
+  setPathLook(v.dropPath);
+  if (pathLook() === was) return;
+  fares.repaintDropoffs();
+  if (steer && routeLine.mesh.visible && rideGuide?.path) drawRidePath(0);
+  stillDrawn = false;
+});
 
 // Drag the band to send the taxi round a different way. Declared here so the picker and the
 // tutorial can both ask whether the click they are about to answer was the end of one; wired up
@@ -11960,13 +11986,7 @@ function tick() {
     routeLine.setChevrons(false);
     routeLine.update(traffic.taxi, traffic.taxi.route, dt);
   } else if (steer && steerLive() && steerGuide(dt)) {
-    // Steered, the band is the ride's suggested route — see `steerGuide` — with arrowheads flowing
-    // down it toward the drop-off (`setChevrons` in game/routeline.js; `?routedir=classic` is plain).
-    paintRouteBand();
-    routeLine.setChevrons(ROUTE_CHEVRONS);
-    // Off the lane at the end and up to the disc's rim, which stands on the pavement corner.
-    const corner = cornerFor(rideGuide.target.i, rideGuide.target.j);
-    routeLine.update(rideGuide.car, null, dt, rideGuide.path, { x: corner.x, z: corner.z, r: RING_R });
+    drawRidePath(dt);
   } else {
     routeLine.hide();
   }

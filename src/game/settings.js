@@ -2,7 +2,7 @@
  * The player's settings from the title screen, remembered across visits in `localStorage`.
  *
  * All but one live here: the two volume sliders, the tutorial tips, "Always show intro story", the
- * haptics switch, the quality, the ink and the difficulty.
+ * haptics switch, the quality, the ink, the drop-off path and the difficulty.
  * **Sound on/off is not
  * one of them** — it already had a home before this screen existed (`simTaxi.muted`, owned by
  * game/sfx.js, shared with the pause screen's pill and the M key), and a second copy of it here
@@ -47,6 +47,9 @@ export const DEFAULT_SETTINGS = Object.freeze({
   // One of `INKS`: the comic-book lines and dots over the frame (game/gpuink.js). Yours by default (Tyler,
   // 2026-12-26). Live.
   ink: 'yours',
+  // One of `DROP_PATHS`: how the way to a drop-off is drawn (game/routeline.js). A row while Tyler tries them on
+  // the road (2026-12-26: "can we make this a settings option? I want to try it live"). Live.
+  dropPath: 'rider',
   // One of `MODES` in game/difficulty.js. Easy by default: it is the curve the game shipped with
   // before the row existed, so nobody's game changes until they pick another.
   difficulty: 'easy',
@@ -106,6 +109,9 @@ export const INKS = Object.freeze({
   off: 'Off', tone: 'Dots', heavy: 'Traffic', yours: 'Yours', quiet: 'Quiet city', rush: 'Loco lines',
 });
 
+/** The Drop-off path row: the painted line in the rider's own colour or in one yellow, or the lane-wide band. */
+export const DROP_PATHS = Object.freeze({ rider: 'Rider color', yellow: 'Yellow', band: 'Old band' });
+
 /** The resolution and frame rate a settings object asks for. */
 export const qualityOf = (values) => QUALITIES[values.quality] ?? QUALITIES[DEFAULT_SETTINGS.quality];
 
@@ -125,6 +131,7 @@ export function cleanSettings(raw) {
     // A stored `resolution`/`frameRate` from before the toggle is dropped: the toggle starts fresh.
     quality: Object.hasOwn(QUALITIES, src.quality) ? src.quality : DEFAULT_SETTINGS.quality,
     ink: Object.hasOwn(INKS, src.ink) ? src.ink : DEFAULT_SETTINGS.ink,
+    dropPath: Object.hasOwn(DROP_PATHS, src.dropPath) ? src.dropPath : DEFAULT_SETTINGS.dropPath,
     difficulty: Object.hasOwn(MODES, src.difficulty) ? src.difficulty : DEFAULT_SETTINGS.difficulty,
     joystick: src.joystickPicked === true && typeof src.joystick === 'boolean'
       ? src.joystick : DEFAULT_SETTINGS.joystick,

@@ -1996,7 +1996,9 @@ eats it from behind, and at the far end it leaves the lane and runs up to the ri
 over snow and sunlit bridges too. In a timed shift the line, the disc and the drop-off's arrow wear the
 colour of the head or glyph the rider had on the kerb (`tripHue` in game/fares.js): green for one rider,
 sea green and blue for groups, pink for a thrill seeker, gold for a celebrity. Santa's trip keeps its
-candy cane band.
+candy cane band. The **Drop-off path** row in Settings (`dropPath`; Tyler: "can we make this a settings
+option? I want to try it live") steps through Rider color, Yellow and Old band, and a ride on screen
+changes at once.
 
 `?pathline=classic` brings back the lane-wide band, with the arrowheads that flowed down it toward the
 drop-off (`setChevrons`; `?routedir=classic` leaves that band plain).
