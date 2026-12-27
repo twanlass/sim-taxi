@@ -32,8 +32,10 @@ platform `{ x0, x1, z0, z1, cx, cz }`, 13.5 across; the pavement is already ther
 
 ## Rules (all from CLAUDE.md; these are the ones a kit trips on)
 
-- Colours go in `src/palette.js` between your hood's `// --- hood:<id> ---` markers, nowhere else,
-  and are read with `color('name')`. Never inline a hex.
+- A kit's colours live beside it in `src/city/hoods/<hood>.colors.js` (`COLORS`), read through the
+  kit's own `c('name')`; shared colours still come from `color('name')` in `src/palette.js`. Never
+  inline a hex. (Seven kits were written at once, and one shared file would have lost edits; the
+  `hood:<id>` markers in palette.js are where they fold in if they ever should.)
 - Every tree is `treeParts` (city/props.js) merged into a `propMaterial({ smooth: true })` mesh.
 - Water is the shared water shader (city/riverwater.js `patchStillWater`), never a blue disc.
 - No two coplanar overlapping faces: stand parts proud by 0.01+. `node tools/zfight.mjs --model <id>`

@@ -48,11 +48,13 @@ function wires(solid, a, b) {
  * A level crossing over the street between `xa` and `xb` at `z`: two rails set in a timber deck,
  * a yellow bar each side, and a crossbuck with a pair of wig-wag lamps on each pavement.
  */
+// The deck and its bars stay under the route band's plane (0.03, game/routeline.js `ROUTE_Y`), so
+// the band paints across the timbers and only the rails stand through it.
 function crossing(solid, lampsA, lampsB, xa, xb, z) {
-  solid.push(span(xa + 0.05, xb - 0.05, 0.012, 0.04, z - 1.0, z + 1.0, c('sleeper')));
+  solid.push(span(xa + 0.05, xb - 0.05, 0.012, 0.022, z - 1.0, z + 1.0, c('sleeper')));
   for (const s of [-1, 1]) {
-    solid.push(span(xa, xb, 0.04, 0.085, z + s * GAUGE - 0.05, z + s * GAUGE + 0.05, c('rail')),
-      span(xa + 0.05, xb - 0.05, 0.012, 0.03, z + s * 1.3 - 0.1, z + s * 1.3 + 0.1, c('hazardYellow')));
+    solid.push(span(xa, xb, 0.022, 0.085, z + s * GAUGE - 0.05, z + s * GAUGE + 0.05, c('rail')),
+      span(xa + 0.05, xb - 0.05, 0.012, 0.026, z + s * 1.3 - 0.1, z + s * 1.3 + 0.1, c('hazardYellow')));
   }
   for (const [px, pz] of [[xa - 0.4, z + 1.7], [xb + 0.4, z - 1.7]]) {
     const y = PAVE_Y;
