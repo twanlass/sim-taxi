@@ -56,7 +56,9 @@ function crossing(solid, lampsA, lampsB, xa, xb, z) {
     solid.push(span(xa, xb, 0.022, 0.085, z + s * GAUGE - 0.05, z + s * GAUGE + 0.05, c('rail')),
       span(xa + 0.05, xb - 0.05, 0.012, 0.026, z + s * 1.3 - 0.1, z + s * 1.3 + 0.1, c('hazardYellow')));
   }
-  for (const [px, pz] of [[xa - 0.4, z + 1.7], [xb + 0.4, z - 1.7]]) {
+  // 0.43 in, not 0.4: the foot is 0.5 square, and at 0.4 its street face lay in the plane of the
+  // water tower's fence, 0.15 in from the kerb.
+  for (const [px, pz] of [[xa - 0.43, z + 1.7], [xb + 0.43, z - 1.7]]) {
     const y = PAVE_Y;
     solid.push(box(0.1, 2.9, 0.1, px, y, pz, c('steelLight')), box(0.5, 0.2, 0.5, px, y, pz, c('hazardBlack')),
       beam([px - 0.55, y + 2.3, pz + 0.08], [px + 0.55, y + 2.9, pz + 0.08], 0.04, 0.16, c('crossbuck')),

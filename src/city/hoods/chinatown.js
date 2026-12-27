@@ -76,7 +76,9 @@ function shophouse(k, rng, { x0, x1, z0, z1, face, floors, side = false, blade =
   // camera (33 degrees up) can read it: under the eave it would be in the eave's own shadow.
   if (rng.chance(0.5)) {
     const tile = rng.pick(TILES);
-    parts.push(...pent(fc, u0 - 0.04, u1 + 0.04, B + G, 0.9, 0.42, (s, t) => c(t < 0.5 ? tile : `${tile}Dark`), c('gold')));
+    // Frontage to frontage and no wider: every tile eave has one pitch off one line, so two
+    // neighbours that overhung their party wall laid 0.08 of tiles in each other's plane.
+    parts.push(...pent(fc, u0, u1, B + G, 0.9, 0.42, (s, t) => c(t < 0.5 ? tile : `${tile}Dark`), c('gold')));
   } else {
     const cloth = rng.pick(AWNINGS);
     parts.push(...pent(fc, u0 + 0.1, u1 - 0.1, B + G, 0.95, 0.4, (s) => c(Math.floor(s * 6) % 2 ? 'awningCream' : cloth), c(cloth), 6));

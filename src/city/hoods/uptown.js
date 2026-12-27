@@ -40,7 +40,7 @@ function dress({ blocks, rng }) {
         for (const u of [-3.5, 0, 3.5]) {
           const [x, z] = at(u + rng.jitter(0.15));
           // A tree grate, and a small clipped street tree (the city's own `treeParts`).
-          put([bx(x - 0.42, x + 0.42, y, y + 0.03, z - 0.42, z + 0.42, c('iron'))]);
+          put([bx(x - 0.42, x + 0.42, y, y + 0.036, z - 0.42, z + 0.42, c('iron'))]);   // 0.006 proud of the lot a neighbour lays at the same level
           put(treeParts(x, z, rng, { height: rng.range(2.5, 2.9), trunk: 0.5 }));
         }
       } else {
