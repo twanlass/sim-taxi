@@ -36,7 +36,7 @@ struct GameData {
         g.posts = (root["posts"] as? [[String: Any]] ?? []).map { FreePost(x: d($0["x"]), z: d($0["z"]), r: d($0["r"])) }
         g.nudgePosts = (root["nudgePosts"] as? [[String: Any]] ?? []).map { FreePost(x: d($0["x"]), z: d($0["z"]), r: d($0["r"])) }
         g.capsules = (root["capsules"] as? [[String: Any]] ?? []).map {
-            FreeCapsule(ax: d($0["ax"]), az: d($0["az"]), bx: d($0["bx"]), bz: d($0["bz"]), r: d($0["r"]))
+            FreeCapsule(ax: d($0["ax"]), az: d($0["az"]), bx: d($0["bx"]), bz: d($0["bz"]), r: d($0["r"]), wall: $0["wall"] as? Bool ?? false)
         }
         g.edges = (root["edges"] as? [[String: Any]] ?? []).map {
             FreeEdge(ax: d($0["ax"]), az: d($0["az"]), bx: d($0["bx"]), bz: d($0["bz"]), halfWidth: d($0["halfWidth"]))

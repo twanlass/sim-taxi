@@ -2586,7 +2586,8 @@ above (`pilotturns`, `exitcar`, `bridges`, `skate`, `bends`, `bendseast`), and
 - **No turn detent** (`turnDetent` 0).
 - **The river's walls at the railings** (`bridgeWall` 1, `RAIL_WALL`): `FreeCollider` builds the
   channel and the decks from `River.waterEdges`/`bridgeSpan`, so `Data/game.json` gains no field for
-  it; it gains the drawbridge's four counterweight houses as boxes (re-baked).
+  it. The drawbridge's pillars, and the walls that ease out to them, are capsules marked `wall` in
+  `Data/game.json` (`drawbridgeWalls`).
 - **The skate park ridden** (`skateRide` 1, `groundAt`): each wheel stands on `skateHeight`
   (`Game/PeopleState.swift`, city/skatepark.js), followed at `SKATE_RATE`; the park's three boxes are
   gone from `Data/game.json`, and its riders all get out of the taxi's way (`Skaters(ramps:)`).
