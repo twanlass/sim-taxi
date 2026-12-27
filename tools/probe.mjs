@@ -1248,6 +1248,38 @@ const onGrass = (city, i, j) => {
     `${inWater} in water, ${onPlaza} on the plaza, ${inBench} under a bench`);
 }
 
+// --- The junctions' lawns -------------------------------------------------------
+//
+// The lawns round the Y and the V are outlines of their own (`plan.lawns`), and stood bare while the
+// grass only knew rectangles. Every one has to grow tufts, and the built cards have to stay on it.
+{
+  const { planJunctionGrass } = await import('../src/city/grass.js');
+  let lawns = 0;
+  let bare = 0;
+  let tufts = 0;
+  let off = 0;
+  let vees = 0;
+  for (const s of [296, 121, ...Array.from({ length: 12 }, (_, k) => seed + k * 41)]) {
+    const cityLayout = createLayout(makeRng(s));
+    const planned = planJunctionGrass(cityLayout);
+    const polys = cityLayout.bends.flatMap((plan) => plan.lawns);
+    vees += cityLayout.bends.filter((plan) => plan.kind === 'v').length;
+    const cards = grassGeometry(planned, makeRng(1)).attributes.position;
+    tufts += planned.length;
+    for (let k = 0; k < planned.length; k++) {
+      const ends = [0, 1].map((e) => [cards.getX(k * 6 + e), cards.getZ(k * 6 + e)]);
+      if (!polys.some((poly) => ends.every(([x, z]) => pointInPolygon(x, z, poly)))) off += 1;
+    }
+    for (const poly of polys) {
+      lawns += 1;
+      if (!planned.some((t) => pointInPolygon(t.x, t.z, poly))) bare += 1;
+    }
+  }
+  createLayout(makeRng(seed));   // put the probe's city back
+  check('every lawn round the Y and the V grows grass', lawns > 0 && vees > 0 && bare === 0, `${bare} of ${lawns} bare`);
+  check('and every tuft on them stands wholly on its lawn', tufts > 0 && off === 0, `${off} of ${tufts} off it`);
+}
+
 // --- The edge lawns' grass ------------------------------------------------------
 //
 // The north park, the park shore and the south shore grow the same tufts (`?edgegrass=classic`

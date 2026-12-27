@@ -3046,6 +3046,13 @@ measurement in this file that names city 71624 was taken on the old one.
   table is two meshes in the kit, with its stools and without (`streetprop-cafe-spent`), because the
   app shows and hides nodes where the web swaps a geometry.
 - **Not needed.** The street tap (`streetAt`) is not ported at all: Joystick mode has no route taps.
+- **The V's flower beds** came out on 2026-12-26 without a kit re-bake: their triangles in the kit's three
+  `props` variants were made degenerate in place, so sizes, offsets and draw keys are as baked, and their
+  three hits left `ambient.json`.
+- **`city.bin` was re-baked the same day** for that and for the tufts on the junctions' lawns; `props` and
+  `grass` were the only draws that changed. Its `props` draw keeps its **old key**, because the committed
+  kit's `hides` name that mesh by it: with the new one a holiday or snow city would draw both. Bake the
+  kit after the city, as ever, and the keys agree again.
 
 ## The rink's free skaters (port of #973)
 
