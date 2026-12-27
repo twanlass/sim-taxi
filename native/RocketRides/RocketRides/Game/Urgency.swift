@@ -16,6 +16,8 @@ enum UrgencyPalette {
     static var parcel = "#22C3D6"
     static var roboGlow = "#3FE9FF"
     static var routeLine = "#FFE873"
+    /// The painted line and its disc with the Drop-off path row on Yellow.
+    static let dropLine = "#FFD21F"
 }
 func urgencyColor(_ level: Int) -> String { UrgencyPalette.urgency[max(0, min(URGENCY_SEGMENTS, level))] }
 func fareColor(_ level: Int, _ vip: Bool = false) -> String { vip ? UrgencyPalette.vip : urgencyColor(level) }

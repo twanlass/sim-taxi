@@ -253,6 +253,7 @@ struct SettingsRows: View {
     @State private var values = GameSettingsValues()
     @State private var soundOn = true
     @State private var ink = ComicInk.picked()
+    @State private var dropPath = DropPath.picked()
     #if os(tvOS)
     @State private var scanlines = GameSettings.shared.scanlines()
     @State private var camera = GameSettings.shared.tvCamera()
@@ -285,6 +286,13 @@ struct SettingsRows: View {
             // does without the pass it is drawn in. Above that row, or a phone's page ends halfway down this one.
             SettingsRow(label: settings.atLaunch().antialias ? "Ink (needs Antialiasing off)" : "Ink", first: false, asleep: settings.atLaunch().antialias) {
                 MenuStepper(options: ComicInk.LOOKS.map { ($0.key, $0.label) }, picked: ink) { key in ink = key; ComicInk.pick(key) }
+            }
+            // How the way to a drop-off is drawn, live too (Game/RouteLine.swift `DropPath`).
+            SettingsRow(label: "Drop-off path", first: false, asleep: DropPath.FORCED != nil) {
+                MenuStepper(options: DropPath.LOOKS, picked: dropPath) { key in
+                    if DropPath.FORCED == nil { dropPath = key }
+                    DropPath.pick(key)
+                }
             }
             #endif
             toggle(values.antialias != settings.atLaunch().antialias ? "Antialiasing (next launch)" : "Antialiasing", values.antialias, row: 4) { $0.antialias.toggle() }

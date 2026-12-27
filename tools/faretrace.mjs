@@ -20,7 +20,8 @@
  *               closed, worked-on, burning and stunt lanes
  *   path        real cars out of a stepped traffic run: `planOrigin`, `crossingOrigin`,
  *               `junctionAhead`, `turnsRound`, `routePath`, `nearestOnPath`, `pointAlongPath`,
- *               and main.js's `trimPathFrom` (private there, so copied below)
+ *               and main.js's `trimPathFrom` (private there, so copied below); `line` is the painted
+ *               line's points and the deck's height under each
  *   fares       the fare system under a scripted driver, per scenario (see SCENARIOS): every
  *               event, the board, the economy, and each live slot's meshes as the game poses them
  *
@@ -38,7 +39,8 @@ import { cityNetwork } from '../src/city/roadnet.js';
 import { GRID_I, GRID_J, nextIntersection, entryPoint, isXAxis, dirSign, dirYaw } from '../src/city/grid.js';
 import { createTraffic, placeCar, TRUCK_CHANCE, CLASSIC_CHANCE } from '../src/sim/traffic.js';
 import * as route from '../src/game/route.js';
-import { routePath, nearestOnPath, pointAlongPath, bandTriangles, BAND_HALF_WIDTHS } from '../src/game/routeline.js';
+import { RING_R } from '../src/geometry/targetring.js';
+import { routePath, nearestOnPath, pointAlongPath, bandTriangles, BAND_HALF_WIDTHS, wigglePath, bendTo, deckFacetAt } from '../src/game/routeline.js';
 import * as diff from '../src/game/difficulty.js';
 import { createComboMeter, COMBO_STEPS, comboValue, formatMult } from '../src/game/combometer.js';
 import * as wavesMod from '../src/game/waves.js';
@@ -369,6 +371,10 @@ const traffic = createTraffic(makeRng(seed + 44), scene, 24, 24, TRUCK_CHANCE, 1
             tris: BAND_HALF_WIDTHS.map((w) => bandTriangles(pts, w).flat().map((v) => [v.k, r(v.o.x), r(v.o.z), r(v.side), r(v.pinch)])),
           };
         }
+        // The painted line down the same trip, bent to the corner its disc stands on.
+        const bare = found ? routePath(car, found, { onward: false }) : [];
+        const to = cornerFor(target.i, target.j);
+        row.line = bare.length < 2 ? null : wigglePath(bendTo(bare, to, RING_R)).map((p) => [r(p.x), r(p.z), r(deckFacetAt(p.x, p.z))]);
         emit(row);
       });
     }
