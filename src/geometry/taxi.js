@@ -735,7 +735,7 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
   // The paint exhaust (geometry/paintpipe.js). What is in it is a run of the geometry's own colors.
   const pipes = mesh('taxi-part-paint');
   let ink = null;
-  // The airbag, packed: strapped over the back bumper (geometry/airbagball.js).
+  // The airbag, packed: strapped along each flank (geometry/airbagball.js).
   const airbag = mesh('taxi-part-airbag');
   airbag.position.set(PACK.x, PACK.y, 0);
   // The boxing glove (geometry/boxingglove.js), about its mount on the hood's lip: the plate, the coil bent

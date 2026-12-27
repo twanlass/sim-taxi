@@ -23,13 +23,13 @@ final class PartsMesh {
     private let oil: (box: KitNode, plate: KitNode, nozzle: KitNode, stream: KitNode)?
     private let goose: (bird: KitNode, meshes: [KitNode], head: KitNode, jaw: KitNode)?
     private let disco: (post: KitNode, ball: KitNode, rig: KitNode)?
-    private let siren: (root: KitNode, body: KitNode, lead: KitNode, lamp: KitNode, beams: KitNode, cones: [KitNode])?
+    private let siren: (root: KitNode, body: KitNode, lead: KitNode, lamp: KitNode, beams: KitNode?, cones: [KitNode])?
     private let hats: [(id: String, roof: KitNode, goose: KitNode, disco: KitNode, seat: KitNode)]
     private let tongue: KitNode?
     /// The paint exhaust: one node, with the paint in it a run of its own colors (`patches`).
     private let pipes: KitNode?
     private let beam: [KitNode]
-    /// Packed on the back bumper. Blown up it is Game/Airbag.swift's.
+    /// Packed along the flanks. Blown up it is Game/Airbag.swift's.
     private let airbag: KitNode?
     private(set) var missing: [String] = []
 
@@ -76,8 +76,10 @@ final class PartsMesh {
         // Grafted into the kit by itself (tools/kitgraft.mjs) it is not on the taxi yet.
         if let s = kit.node("taxi-siren", under: taxi) ?? kit.node("taxi-siren").map({ kit.clone($0, under: taxi) }),
            let b = kit.node("taxi-part-siren", under: s), let l = kit.node("taxi-part-siren-lead", under: s),
-           let p = kit.node("taxi-siren-lamp", under: s), let r = kit.node("fake-siren-beams", under: s) {
-            siren = (s, b, l, p, r, kit.children(of: r))
+           let p = kit.node("taxi-siren-lamp", under: s) {
+            // The startup scene's has no beams: they are game/fakesiren.js's, and nothing turns it on there.
+            let r = kit.node("fake-siren-beams", under: s)
+            siren = (s, b, l, p, r, r.map { kit.children(of: $0) } ?? [])
         } else {
             siren = nil
             lost.append("taxi-siren")
@@ -215,8 +217,10 @@ final class PartsMesh {
             show(s.body, on)
             show(s.lead, on && rig.beaconHat == nil)
             show(s.lamp, on && rig.beacon.lamp > 0)
-            show(s.beams, on && rig.beacon.level > 0, Float(rig.beacon.level))
-            s.beams.setEuler(0, rig.beacon.turn, 0)
+            if let beams = s.beams {
+                show(beams, on && rig.beacon.level > 0, Float(rig.beacon.level))
+                beams.setEuler(0, rig.beacon.turn, 0)
+            }
             for c in s.cones {
                 c.shade = ShaderFX.EFFECT
                 c.params[0] = SIMD4(ShaderFX.Kind.cone.rawValue, 0, 0, 0)
