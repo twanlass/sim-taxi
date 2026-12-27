@@ -1599,6 +1599,16 @@ puts back the dark blurred well and the NES B and A discs.
   to 22° past the street to fetch it back, just as the thumb went for the next corner. Scripted
   right-left-rights at Loco (153 turns, web and native identical): the nose more than 15° past the
   exit street on 30 before and 4 after, median 4.7° → 0°. `?lanesettle=classic` pulls mid-slide.
+- **A thumb that slides on after a turn is a new push** (`PUSH_SETTLED` in game/freedrive.js; Tyler,
+  2026-12-26: "taxi goes the opposite direction I intend … like flip flopping between normal and
+  inverted"). A push past a side street is read as that side street unless it is within 23° of straight
+  behind (`reverseCone`), and "behind" used to be measured from the street the car was on when the thumb
+  came *down*. Chaining corners without lifting, a push 30° to 60° wide of the next side street then
+  spun the car right round, and one 30° to 60° off the road was ignored; the same pushes after a lift
+  went where they pointed. Over 416 scripted second pushes, 30° or more off the road ahead and up to
+  60° wide of a side street: 48 spun round and 48 ignored at town speed (47 and 47 at Loco), now 1 and
+  4 (none at Loco); what is left is on the bent streets. Once the nose is within 20° of its new street,
+  moving the stick 24° starts the push again from there. `?pushturn=classic` is the old reading.
 - **Lane assist carries on through the Y and the V** (`LANE_THROUGH`, `throughTurn` in
   game/freedrive.js; Tyler, 2026-12-24, hands off down the V's arm and into the depot: "the lane
   assist doesn't work here"). A junction box has no lanes, and at the bent junctions the road turns

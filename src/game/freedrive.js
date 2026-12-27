@@ -475,6 +475,19 @@ const PILOT_DONE_LAT = 0.35;
 // meant as corners 26° to 44° (t 39.9, 77.9, 31.6, 9.6, 56.7, 41.9) — so 23°, and a push already read
 // as a reversal stays one until it is `REVERSE_HYST` past the cone.
 const REVERSE_HYST = (8 * Math.PI) / 180;
+// A thumb that never lifts is still making new pushes (Tyler, 2026-12-26: "taxi goes the opposite
+// direction I intend ... like flip flopping between normal and inverted"). `pushYaw`, what "straight
+// behind" is measured from, was only set when the stick came out of centre, so a turn made by sliding
+// the thumb was judged from the street the car was on *before* the last turn: going south after a
+// turn off an eastbound street, a push 45° short of west read as the northbound side street, and the
+// car spun right round. Lift the thumb first and the same push was a plain right turn. Now, once the
+// nose is within `PUSH_SETTLED` of a new street, the push starts again from there when
+// the stick has moved `PUSH_MOVED` from where it was. Not before: a push 25° past the side street is
+// read as the side street, and starting again with the thumb still there took it at its word and
+// swung the nose on past. (24 and not 25: the trace tool's scripted thumb moves in
+// 5° steps, and an exact tie falls either way on the last bit.)
+const PUSH_SETTLED = (20 * Math.PI) / 180;
+const PUSH_MOVED = (24 * Math.PI) / 180;
 const PILOT_EASE = 0.4;
 // Lane assist waits out the slide of a corner (Tyler, 2026-12-26: "the car is just over correcting a
 // lot ... out of turns. I do a lot of right left right to cut through blocks"). With the stick held,
@@ -660,6 +673,9 @@ export const FREE_TUNING = Object.freeze({
   // Lane assist waits for a corner's slide to end before it pulls on a held stick (`LANE_SETTLE`);
   // 0 is `?lanesettle=classic`, where it pulled mid-slide.
   laneSettle: 1,
+  // A slide of the thumb after a turn is a new push, judged from the street the car is on now
+  // (`PUSH_SETTLED`); 0 is `?pushturn=classic`, judged from the one it was on when the thumb came down.
+  pushTurn: 1,
 });
 
 // The pad's steering where it differs from the thumb's: the Drive panel keeps one steering profile
@@ -1660,6 +1676,8 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
   // The heading the car had when the stick was pushed, or when the last pilot turn was done; and what
   // that push has been read as (`REVERSE_HYST`): 'back', 'side' or null.
   let pushYaw = 0;
+  // Where the stick was when the nose settled on a street other than `pushYaw`'s (`PUSH_SETTLED`).
+  let settledStick = null;
   let pushPick = null;
   // The street a push was turning for while the pilot left the steering to it (`PILOT_LESS`): let go
   // mid-swing, the pilot finishes onto it as it would a turn it had flown. Without it, a push the
@@ -2322,6 +2340,19 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     // A new push: where the car was going when it landed, and it takes over from any pilot turn under
     // way on that frame (`PILOT_LESS`) — no keep for a thumb that has been lifted and put down again.
     const pushOn = target != null && !turnMode;
+    if (pushOn && stickWas && tune.pushTurn && !aimTail && !drifting && uturnLeft <= 0) {
+      const on = streetYaw(yaw);
+      if (Math.abs(wrap(yaw - on)) > PUSH_SETTLED || Math.abs(wrap(on - streetYaw(pushYaw))) < Math.PI / 4) settledStick = null;
+      else {
+        settledStick ??= target;
+        if (Math.abs(wrap(target - settledStick)) > PUSH_MOVED) {
+          pushYaw = yaw;
+          pushPick = null;
+          pilotVeto = false;
+          settledStick = null;
+        }
+      }
+    } else settledStick = null;
     if (pushOn && !stickWas) {
       pushYaw = yaw;
       pushPick = null;
@@ -2992,7 +3023,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     place(nx, nz, nyaw) {
       x = nx; z = nz; yaw = nyaw; slip = 0; spin = 0; lean = 0;
       // A turn the pilot was flying belonged to where the car was (`PILOT_DONE`).
-      pilotTurn = null; pilotWant = null; laneEase = 1; pilotVeto = false; stickWas = false; pushPick = null; pilotDeferred = null; through = null;
+      pilotTurn = null; pilotWant = null; laneEase = 1; pilotVeto = false; stickWas = false; pushPick = null; settledStick = null; pilotDeferred = null; through = null;
       // On the ground: a body put down by hand is not still flying whatever arc it was on.
       taxi.hopFrom = null; taxi.hopBig = false; taxi.hopKind = null; taxi.airPlan = null; taxi.megaPlan = null; archLaunched = false;
     },
@@ -3014,7 +3045,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
      * keyframes (game/driverec.js) and tools/drivereplay.mjs, which re-runs a recording from them.
      * Nothing in the game calls either.
      */
-    state: () => structuredClone({ smashing, active, x, z, yaw, lean, slip, spin, unstagedAt, wasStaged, reverseClock, reverseArmed, drifting, unwind, brakeDownAt, brakeWas, clock, swept, kickV, kickLeft, kickSpentAt, wallSlideAt, archLaunched, archV, chainTier, chainLapse, driftT, uturnLeft, uturnDir, uturnRest, detentAt, detentSign, detentStick, driftLetGo, cornerSwept, cornerQuiet, wallWas, pilotWant, pilotTurn, laneEase, pilotVeto, stickWas, pushYaw, pushPick, pilotDeferred, through }),
-    setState(st) { smashing = st.smashing; active = st.active; x = st.x; z = st.z; yaw = st.yaw; lean = st.lean; slip = st.slip; spin = st.spin; unstagedAt = st.unstagedAt; wasStaged = st.wasStaged; reverseClock = st.reverseClock; reverseArmed = st.reverseArmed; drifting = st.drifting; unwind = st.unwind; brakeDownAt = st.brakeDownAt; brakeWas = st.brakeWas; clock = st.clock; swept = st.swept; kickV = st.kickV; kickLeft = st.kickLeft; kickSpentAt = st.kickSpentAt; wallSlideAt = st.wallSlideAt; archLaunched = st.archLaunched; archV = st.archV; chainTier = st.chainTier; chainLapse = st.chainLapse; driftT = st.driftT; uturnLeft = st.uturnLeft; uturnDir = st.uturnDir; uturnRest = st.uturnRest; detentAt = st.detentAt; detentSign = st.detentSign; detentStick = st.detentStick; driftLetGo = st.driftLetGo; cornerSwept = st.cornerSwept; cornerQuiet = st.cornerQuiet; wallWas = st.wallWas; pilotWant = st.pilotWant; pilotTurn = st.pilotTurn; laneEase = st.laneEase; pilotVeto = st.pilotVeto ?? false; stickWas = st.stickWas ?? false; pushYaw = st.pushYaw ?? 0; pushPick = st.pushPick ?? null; pilotDeferred = st.pilotDeferred ?? null; through = st.through ?? null; },
+    state: () => structuredClone({ smashing, active, x, z, yaw, lean, slip, spin, unstagedAt, wasStaged, reverseClock, reverseArmed, drifting, unwind, brakeDownAt, brakeWas, clock, swept, kickV, kickLeft, kickSpentAt, wallSlideAt, archLaunched, archV, chainTier, chainLapse, driftT, uturnLeft, uturnDir, uturnRest, detentAt, detentSign, detentStick, driftLetGo, cornerSwept, cornerQuiet, wallWas, pilotWant, pilotTurn, laneEase, pilotVeto, stickWas, pushYaw, pushPick, settledStick, pilotDeferred, through }),
+    setState(st) { smashing = st.smashing; active = st.active; x = st.x; z = st.z; yaw = st.yaw; lean = st.lean; slip = st.slip; spin = st.spin; unstagedAt = st.unstagedAt; wasStaged = st.wasStaged; reverseClock = st.reverseClock; reverseArmed = st.reverseArmed; drifting = st.drifting; unwind = st.unwind; brakeDownAt = st.brakeDownAt; brakeWas = st.brakeWas; clock = st.clock; swept = st.swept; kickV = st.kickV; kickLeft = st.kickLeft; kickSpentAt = st.kickSpentAt; wallSlideAt = st.wallSlideAt; archLaunched = st.archLaunched; archV = st.archV; chainTier = st.chainTier; chainLapse = st.chainLapse; driftT = st.driftT; uturnLeft = st.uturnLeft; uturnDir = st.uturnDir; uturnRest = st.uturnRest; detentAt = st.detentAt; detentSign = st.detentSign; detentStick = st.detentStick; driftLetGo = st.driftLetGo; cornerSwept = st.cornerSwept; cornerQuiet = st.cornerQuiet; wallWas = st.wallWas; pilotWant = st.pilotWant; pilotTurn = st.pilotTurn; laneEase = st.laneEase; pilotVeto = st.pilotVeto ?? false; stickWas = st.stickWas ?? false; pushYaw = st.pushYaw ?? 0; pushPick = st.pushPick ?? null; settledStick = st.settledStick ?? null; pilotDeferred = st.pilotDeferred ?? null; through = st.through ?? null; },
   };
 }
