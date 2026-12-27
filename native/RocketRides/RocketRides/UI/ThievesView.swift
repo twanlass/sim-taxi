@@ -246,7 +246,7 @@ struct ThievesView: View {
     private func lobby(_ b: ThievesBoard) -> some View {
         sheet {
             title("Fare Thieves")
-            Text("Grab a rider and drop them off for cash. Ram a taxi and its rider pops out for anyone to grab.")
+            Text("Grab a rider and drop them off for cash. Bump a taxi and its rider pops out for anyone to grab.")
                 .font(.game(u * 2.1, 700)).multilineTextAlignment(.center).foregroundColor(.white).frame(width: u * 62)
             HStack(spacing: u * 1.4) { ForEach(Array(b.seats.enumerated()), id: \.offset) { _, s in seat(s) } }
             HStack(spacing: u * 3) {
