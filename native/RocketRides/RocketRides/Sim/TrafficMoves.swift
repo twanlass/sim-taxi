@@ -491,6 +491,10 @@ func stageCar(_ car: Car, _ x: Double, _ z: Double, _ yaw: Double) {
     car.parkedOut = false
     car.pullover = 0
     car.pulloverSlope = 0
+    car.aside = 0
+    car.asideV = 0
+    car.asideSlope = 0
+    car.asideT = 0
     car.brakeLevel = 0
     car.turnLeftLevel = 0
     car.turnRightLevel = 0

@@ -5,6 +5,9 @@ import simd
 // much of it is drawn, what its light bar and its two lamps are doing.
 
 let SPOT_RANGE = 20.0
+/// Running a fake siren the taxi is spotted from this many times as far, and a cop that has seen it loses it at this rate.
+let FAKE_SPOT = 2.0
+let FURY = 0.5
 let FADE_TIME = 0.8
 let LOOSE_ACCEL = 4.0
 let LOOSE_SPEED = SPEED

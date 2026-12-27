@@ -6,6 +6,7 @@
  *                               run (`--names santa-run`) is only built over the holidays
  *     [--worn beanie,cowboy]    shop parts that are one mesh on the taxi (its hats): each is fitted once, and a copy
  *                               of `taxi-part-<id>` grafted, which Game/PartsMesh.swift puts on the taxi
+ *                               (`siren` is the whole light, `taxi-siren`: its cord, its lamp and its beams)
  *     [--swap drawbridge]       a web change to the shape of something the kit already has: its subtree is
  *                               rewritten in place, node for node, so the two trees must match by name and order
  *
@@ -28,8 +29,10 @@ function arg(name, fallback) {
 }
 const base = arg('url', 'http://localhost:5199');
 const kitPath = arg('kit', 'native/RocketRides/Data/kit.bin');
+// Parts that are more than one mesh: the group they hang in.
+const RIGS = { siren: 'taxi-siren' };
 const worn = arg('worn', '').split(',').filter(Boolean);
-const names = [...arg('names', '').split(',').filter(Boolean), ...worn.map((id) => `taxi-part-${id}`)];
+const names = [...arg('names', '').split(',').filter(Boolean), ...worn.map((id) => RIGS[id] ?? `taxi-part-${id}`)];
 const swaps = arg('swap', '').split(',').filter(Boolean);
 if (!names.length && !swaps.length) throw new Error('--names a,b: the top-level nodes to graft, or --swap a,b: the ones to rewrite');
 
@@ -47,16 +50,18 @@ await page.waitForFunction(() => performance.getEntriesByName('taxi:ready').leng
 await page.waitForTimeout(Number(arg('wait', '4000')));
 // A part on the taxi is a triangle of nothing until it is fitted, and it hangs under the taxi: the graft wants
 // it at the scene's top.
-await page.evaluate((ids) => {
+await page.evaluate(({ ids, rigs }) => {
   const { traffic, scene } = window.__taxi;
   for (const id of ids) {
     traffic.setTaxiParts({ [id]: 1 });
-    const part = scene.getObjectByName('taxi').getObjectByName(`taxi-part-${id}`).clone();
+    const taxi = scene.getObjectByName('taxi');
+    // A rig goes over itself and not as a copy: the bloom knows its lamp by the object.
+    const part = rigs[id] ? taxi.getObjectByName(rigs[id]) : taxi.getObjectByName(`taxi-part-${id}`).clone();
     traffic.setTaxiParts({ [id]: 0 });
     part.visible = false;
     scene.add(part);
   }
-}, worn);
+}, { ids: worn, rigs: RIGS });
 // `tree` for the keys too: a mesh that is hidden now (a pool util/emptypools.js hides while it is
 // empty, a part shown only while its event is on) has none otherwise. The graft keeps each node's
 // visibility as it stands, for the app to show (Game/GameFx.swift `pose`).

@@ -21,6 +21,7 @@ final class PartsMesh {
     private let seat: (base: KitNode, spring: KitNode, seat: KitNode, frame: KitNode)?
     private let goose: (bird: KitNode, meshes: [KitNode], head: KitNode, jaw: KitNode)?
     private let disco: (post: KitNode, ball: KitNode, rig: KitNode)?
+    private let siren: (root: KitNode, body: KitNode, lead: KitNode, lamp: KitNode, beams: KitNode, cones: [KitNode])?
     private let hats: [(id: String, roof: KitNode, goose: KitNode, disco: KitNode, seat: KitNode)]
     private let beam: [KitNode]
     private(set) var missing: [String] = []
@@ -53,6 +54,15 @@ final class PartsMesh {
             goose = (g, [b, n, h, j], over(h), j)
         } else { goose = nil }
         if let p = node("taxi-part-disco"), let b = node("taxi-part-disco-ball") { disco = (p, b, over(b)) } else { disco = nil }
+        // Grafted into the kit by itself (tools/kitgraft.mjs) it is not on the taxi yet.
+        if let s = kit.node("taxi-siren", under: taxi) ?? kit.node("taxi-siren").map({ kit.clone($0, under: taxi) }),
+           let b = kit.node("taxi-part-siren", under: s), let l = kit.node("taxi-part-siren-lead", under: s),
+           let p = kit.node("taxi-siren-lamp", under: s), let r = kit.node("fake-siren-beams", under: s) {
+            siren = (s, b, l, p, r, kit.children(of: r))
+        } else {
+            siren = nil
+            lost.append("taxi-siren")
+        }
         var worn: [(id: String, roof: KitNode, goose: KitNode, disco: KitNode, seat: KitNode)] = []
         if let goose, let disco, let seat {
             for id in HAT_IDS {
@@ -70,6 +80,8 @@ final class PartsMesh {
         missing = lost
     }
 
+    /// PALETTE.lightRed, linear.
+    private static let SIREN = hexLinear("#E24B3C")
     /// `setShown(object, on)`, at the scale it is worn at.
     private func show(_ n: KitNode, _ on: Bool, _ scale: Float = 1) {
         n.visible = on
@@ -78,8 +90,8 @@ final class PartsMesh {
 
     /// `dressRoof`: whether the holiday hat gives way, and where the sign stands for what is behind it
     /// (nil: its own place).
-    var hidesHoliday: Bool { rig.has("goose") || rig.has("disco") || HAT_IDS.contains { rig.has($0) } }
-    var signX: Float? { rig.has("goose") || (rig.has("disco") && rig.has("eject")) ? Float(ROOF_FRONT) : nil }
+    var hidesHoliday: Bool { rig.has("goose") || rig.has("disco") || rig.has("siren") || HAT_IDS.contains { rig.has($0) } }
+    var signX: Float? { rig.has("goose") || (rig.has("disco") && rig.has("eject")) || (rig.has("siren") && rig.beaconHat == nil) ? Float(ROOF_FRONT) : nil }
 
     /// Every frame, off the rig: `zap` and `far` are the magnet's two arcs, `sun` (the way to it) and `dark` the ball's light.
     func pose(zap: Magnet.Bolt?, beam far: Magnet.Bolt?, sun: V3, dark: Double) {
@@ -136,6 +148,21 @@ final class PartsMesh {
             d.rig.position = f3(rig.discoRoot)
             d.rig.quaternion = fq(rig.discoTurn)
             d.ball.setEuler(0, rig.discoSpin, 0)
+        }
+        if let s = siren {
+            let on = rig.has("siren")
+            s.root.visible = on
+            s.root.position = f3(rig.beaconRoot)
+            show(s.body, on)
+            show(s.lead, on && rig.beaconHat == nil)
+            show(s.lamp, on && rig.beacon.lamp > 0)
+            show(s.beams, on && rig.beacon.level > 0, Float(rig.beacon.level))
+            s.beams.setEuler(0, rig.beacon.turn, 0)
+            for c in s.cones {
+                c.shade = ShaderFX.EFFECT
+                c.params[0] = SIMD4(ShaderFX.Kind.cone.rawValue, 0, 0, 0)
+                c.params[1] = SIMD4(PartsMesh.SIREN, 0.9)
+            }
         }
         self.dark = dark
         self.sun = sun
@@ -280,6 +307,7 @@ struct MirrorBall {
 /// flares at the wheels. All in the kit, at the scene's top, but the flares, which are the taxi's.
 final class PartsFx {
     private let flame: KitNode?, blast: KitNode?, stream: KitNode?
+    private let fury: KitNode?
     private let notes: [KitNode], rings: [KitNode], stars: [KitNode], flares: [KitNode]
     private(set) var missing: [String] = []
 
@@ -287,6 +315,7 @@ final class PartsFx {
         flame = kit.node("eject-flame")
         blast = kit.node("eject-blast", under: taxi)
         stream = kit.node("eject-stream")
+        fury = kit.node("fury-mark")
         notes = (0..<16).compactMap { kit.node("squawk-note-\($0)") }
         rings = (0..<5).compactMap { kit.node("squawk-ring-\($0)") }
         flares = ["left", "right"].compactMap { kit.node("taxi-slide-flare-\($0)", under: taxi) }
@@ -296,13 +325,18 @@ final class PartsFx {
         for s in stars { s.visible = false }
         if flame == nil { missing.append("eject-flame") }
         if blast == nil { missing.append("eject-blast") }
+        if fury == nil { missing.append("fury-mark") }
         if stream == nil { missing.append("eject-stream") }
         if notes.count != 16 || rings.count != 5 { missing.append("squawk-*") }
         if flares.count != 2 { missing.append("taxi-slide-flare-*") }
         if stars.count != 4 { missing.append("taxi-glint-0") }
     }
 
-    func pose(ejector: Ejector, squawk: Squawk, disco: Disco, slides: SlideSparks) {
+    func pose(ejector: Ejector, squawk: Squawk, disco: Disco, slides: SlideSparks, vein: FuryMark) {
+        fury?.visible = vein.scale > 0
+        fury?.position = f3(vein.position)
+        fury?.quaternion = fq(BILLBOARD)
+        fury?.setScale(vein.scale)
         // It hangs off the figure, under the seat of their trousers, so the pose that turns them turns it.
         flame?.visible = ejector.flame?.scale != nil
         if let flame, let (person, home, size) = ejector.flame, let size {

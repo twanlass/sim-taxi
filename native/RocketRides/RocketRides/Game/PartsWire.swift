@@ -31,6 +31,8 @@ final class PartsWire {
     let goose: Goose
     let squawk = Squawk()
     let disco: Disco
+    let siren: FakeSiren
+    let fury = FuryMark()
     private(set) var slides: SlideSparks! = nil
     /// Nil under `-partdamage classic`, and until there is a taxi to damage.
     private(set) var loss: PartLoss? = nil
@@ -66,6 +68,9 @@ final class PartsWire {
                       },
                       pose: { rig.goose = $0 })
         disco = Disco(taxi: taxi, rig: rig, fitted: { rig.has("disco") })
+        siren = FakeSiren(taxi: taxi, fitted: { rig.has("siren") },
+                          held: { [unowned game] in taxi.boost && !taxi.boostEasing && !(game.fares?.state.gameOver ?? false) },
+                          pose: { rig.beacon = $0 })
         slides = SlideSparks(throwing: { [unowned game] t in
             game.fx?.sparks.burst(t.x, t.y, t.z, t.yaw, t.count, t.v, reach: t.reach, lift: t.lift, floor: t.floor, tint: t.tint)
         }, onStep: { [unowned game] in game.onSound?(.haptic("drift")) })
@@ -155,6 +160,8 @@ final class PartsWire {
             squawk.update(dt, from: (at: bill.at, way: bill.way, carry: V3(cos(taxi.yaw) * taxi.v, 0, -sin(taxi.yaw) * taxi.v)))
         } else { squawk.update(dt) }
         disco.update(dt)
+        siren.update(dt)
+        fury.update(dt)
         // The chameleon paint: new colours every shift.
         game.taxiMesh?.parts.paint.setCoat(game.waves.state.wave)
     }
@@ -183,6 +190,8 @@ final class PartsWire {
         squawk.reset()
         glove.reset()
         disco.reset()
+        siren.reset()
+        fury.reset()
     }
 
     /// `dark`: 0 in full sun to 1 at night or under a storm, for the ball.
@@ -190,7 +199,7 @@ final class PartsWire {
         rig.hood = game.crash?.taxiRig.hoodAngle ?? 0
         let taxi = game.traffic.taxi
         game.taxiMesh?.street?.pose(zap: magnet.zap, beam: magnet.beam, sun: game.weather?.look.sunDirection ?? V3(0, 1, 0), dark: max(dark, runningLightsAt(taxi.x, taxi.z)))
-        fx?.pose(ejector: ejector, squawk: squawk, disco: disco, slides: slides)
+        fx?.pose(ejector: ejector, squawk: squawk, disco: disco, slides: slides, vein: fury)
     }
 
     // MARK: What it looks, feels and sounds like

@@ -210,6 +210,7 @@ final class StoryWire {
         for (k, p) in patrols.enumerated() {
             p.state.cooldown += Double(k) * 12
             p.slip = { [unowned self] in self.game.parts?.owned.gear().slip ?? 1 }   // the chameleon paint
+            p.onFurious = { [unowned self] cop in self.game.parts?.fury.show(cop) }
         }
         guard let story, let bank = story["bank"] as? [String: Any], let door = bank["door"] as? [String: Double] else {
             print("[native] story.json is not in the bundle: no robbery (run tools/storystate.mjs)")
@@ -690,7 +691,8 @@ final class StoryWire {
 
     /// Late in the frame (L10286-10348): the cop lights, the cash trail, the two glows.
     func lateFx(_ dt: Double) {
-        copLights.update(traffic.policeCars, XZ(x: taxi.x, z: taxi.z), traffic.stats.time)
+        copLights.update(traffic.policeCars, XZ(x: taxi.x, z: taxi.z), traffic.stats.time,
+                         fake: taxi.fakeSiren ? game.parts?.siren.lit : nil)
         let spilling = game.boost.isActive() && fares.robbing() && !fares.state.gameOver
         cashTrail.feed(dt, spilling, taxi, TAXI_TAILPIPE_HEIGHT + deckHeightAt(taxi.x, taxi.z).y)
         cashTrail.update(dt)
