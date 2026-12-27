@@ -119,7 +119,51 @@ const isStill = (mesh) => mesh.matrixWorld.equals(IDENTITY);
  * A proxy mesh, never drawn: positions only, on the identity like the mesh it was cut from.
  */
 export const SOLID_CLEAR = 2.3;
-function solidProxy(mesh) {
+
+/**
+ * The kits' ramps, in one shape. Each kit described its own in `anchors` its own way (they were
+ * written at once, to a contract that only said "expose useful anchors"), so this reads the four
+ * that have one and answers `{ x0, x1, z0, z1, at(x, z) }`: the ramp's footprint and the height of
+ * its surface. A free-driving taxi rides these (`groundAt` in main.js) and they are cut out of the
+ * solids, or the ramp is a wall with a slope painted on it. A kit that adds a ramp adds a case.
+ */
+const lerp = (a, b, t) => a + (b - a) * Math.min(1, Math.max(0, t));
+function rampsOf(id, built, block) {
+  const a = built.anchors ?? {};
+  const out = [];
+  if (id === 'harbor-ramp' && a.ramp?.profile) {
+    const { z, w, profile } = a.ramp;
+    const at = (x) => {
+      for (let i = 1; i < profile.length; i++) {
+        const [xa, ya] = profile[i - 1]; const [xb, yb] = profile[i];
+        if (x <= xb) return lerp(ya, yb, (x - xa) / (xb - xa));
+      }
+      return profile[profile.length - 1][1];
+    };
+    out.push({ x0: profile[0][0], x1: profile[profile.length - 1][0], z0: z - w / 2, z1: z + w / 2, at });
+  }
+  if (id === 'industrial-jumplot') {
+    for (const r of a.ramps ?? []) {
+      out.push({ x0: r.x - r.w / 2, x1: r.x + r.w / 2, z0: r.z0, z1: r.z1,
+        // `h` is the wedge's height over the lot it stands on, not over the road.
+        at: (x, z) => LOT_Y + lerp(0, r.h, r.rise > 0 ? (z - r.z0) / (r.z1 - r.z0) : (r.z1 - z) / (r.z1 - r.z0)) });
+    }
+  }
+  if (id === 'oldtown-keep' && a.ramp) {
+    const r = a.ramp;
+    out.push({ x0: r.x0, x1: r.x1, z0: r.z - r.w / 2, z1: r.z + r.w / 2,
+      at: (x) => lerp(0, r.lip, r.dir > 0 ? (x - r.x0) / (r.x1 - r.x0) : (r.x1 - x) / (r.x1 - r.x0)) });
+  }
+  if (id === 'boardwalk-pier' && a.ramp) {
+    const r = a.ramp; const cz = block.bounds.cz;
+    const z0 = cz + r.v0; const z1 = cz + r.v1;
+    out.push({ x0: r.x - r.w / 2, x1: r.x + r.w / 2, z0, z1, at: (x, z) => lerp(r.y0, r.y1, (z - z0) / (z1 - z0)) });
+    if (a.lane) out.push({ x0: r.x - r.w / 2, x1: r.x + r.w / 2, z0: cz + a.lane.v0, z1: z0, at: () => a.lane.y });
+  }
+  return out.filter((r) => [r.x0, r.x1, r.z0, r.z1].every(Number.isFinite) && r.x1 > r.x0 && r.z1 > r.z0);
+}
+
+function solidProxy(mesh, ramps = []) {
   const pos = mesh.geometry.attributes.position;
   const index = mesh.geometry.index;
   const count = index ? index.count : pos.count;
@@ -128,6 +172,10 @@ function solidProxy(mesh) {
   for (let k = 0; k < count; k += 3) {
     const a = at(k); const b = at(k + 1); const c = at(k + 2);
     if (Math.min(pos.getY(a), pos.getY(b), pos.getY(c)) >= SOLID_CLEAR) continue;
+    // A ramp is ridden, not hit: whatever lies wholly on its footprint (a little over, for its
+    // cheeks) and no higher than its lip is the ramp itself.
+    if (ramps.some((r) => [a, b, c].every((v) => pos.getX(v) > r.x0 - 0.35 && pos.getX(v) < r.x1 + 0.35
+      && pos.getZ(v) > r.z0 - 0.35 && pos.getZ(v) < r.z1 + 0.35 && pos.getY(v) < r.top + 0.3))) continue;
     for (const v of [a, b, c]) keep.push(pos.getX(v), pos.getY(v), pos.getZ(v));
   }
   if (!keep.length) return null;
@@ -141,7 +189,7 @@ function solidProxy(mesh) {
 export function buildHoodBlocks(blocks, seed = 0) {
   const group = new THREE.Group();
   group.name = 'hoods';
-  const out = { group, meshes: [], solids: [], movers: [], entryObjects: [], entrySites: [], pieces: [], updaters: [] };
+  const out = { group, meshes: [], solids: [], ramps: [], movers: [], entryObjects: [], entrySites: [], pieces: [], updaters: [] };
   for (const block of blocks.kitBlocks ?? []) {
     const kit = kitFor(block.kit.hood);
     const piece = pieceFor(kit, block);
@@ -162,7 +210,11 @@ export function buildHoodBlocks(blocks, seed = 0) {
     }
     const movers = all.filter((m) => !still.includes(m));
     out.meshes.push(...still);
-    out.solids.push(...still.map(solidProxy).filter(Boolean));
+    const ramps = rampsOf(piece.id, built, block).map((r) => ({
+      ...r, top: Math.max(r.at(r.x0, r.z0), r.at(r.x1, r.z1), r.at(r.x0, r.z1), r.at(r.x1, r.z0)),
+    }));
+    out.ramps.push(...ramps);
+    out.solids.push(...still.map((m) => solidProxy(m, ramps)).filter(Boolean));
     out.movers.push(...movers);
     out.entryObjects.push(...(built.entryObjects
       ?? movers.filter((m) => !movers.includes(m.parent)).map((object) => ({ object, x: cx, z: cz, rand }))));
@@ -176,6 +228,11 @@ export function buildHoodBlocks(blocks, seed = 0) {
     out.pieces.push({ block, hood: kit.id, id: piece.id, built, glow: piece.glow?.(built) ?? [] });
   }
   // Street dressing, a hood at a time: lantern strings, palms, bollards. Not solid, not stamped.
+  /** The height of a kit ramp's surface under a point, or null off every ramp (main.js `groundAt`). */
+  out.rampHeight = (x, z) => {
+    for (const r of out.ramps) if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) return r.at(x, z);
+    return null;
+  };
   out.dress = [];
   for (const kit of KITS) {
     if (!kit.dress) continue;

@@ -3148,7 +3148,9 @@ const keySteer = steerFree && stick && !shot ? createKeySteer({
 const BRIDGE_WALL = new URLSearchParams(window.location.search).get('bridgewall') !== 'classic';
 const freeDrive = steerFree && stick ? createFreeDrive({
   drawbridge: () => freeBridge,
-  groundAt: SKATE_RIDE && props.skatepark ? (x, z) => skateHeight(props.skatepark, x, z) : () => null,
+  // ...and the metro kits' ramps (`rampHeight` in city/hoods/index.js), ridden the same way.
+  groundAt: (x, z) => (SKATE_RIDE && props.skatepark ? skateHeight(props.skatepark, x, z) : null)
+    ?? hoods?.rampHeight(x, z) ?? null,
   // One box per cluster of buildings, off their height field (`buildingBoxes` in game/freedrive.js).
   boxes: [
     ...buildingBoxes(freeSolid, { minH: FREE_SOLID_H }),
