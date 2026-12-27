@@ -2232,8 +2232,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
           taxi.rampV = archV;
           v = archV * Math.cos(th);
         }
-      } else if (taxi.airPlan?.phys) archV = v = taxi.airPlan.vx;
-      else v = Math.max(taxi.v, archV);
+      } else v = Math.max(taxi.v, archV);
       drifting = false;
       charge = 0;
       giveBack = 0;
@@ -2777,14 +2776,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
         archV = v;
         // Flown on the physics at the speed it leaves with (`planBigAir`), not `taxi.v`, which this
         // frame has not written yet.
-        const dir = along > 0 ? 1 : -1;
-        const banks = kicked && bridgeAir() ? riverBanks() : null;
-        const runway = banks ? runwayFrom(x, z, dir, (dir > 0 ? banks.z1 : banks.z0) + dir * JUMP_BANK) : null;
-        // The launch reads the deck under the car, which the traffic model has where it last was.
-        taxi.x = x;
-        taxi.z = z;
-        launchHop(taxi, kicked, { v, dz: dir, spin: spinWay, runway });
-        if (taxi.airPlan?.phys) archV = v = taxi.airPlan.vx;
+        launchHop(taxi, kicked, { v, dz: along > 0 ? 1 : -1, spin: spinWay });
       }
     }
 

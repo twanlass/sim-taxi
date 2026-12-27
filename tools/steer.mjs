@@ -1778,7 +1778,7 @@ taxi.stickNudge = 0;
       const off = fly({ kick: true, bigAir: 0 });
       check('off the arch: on the gas the taxi hops the crest, and with a kick it flies Big Air past the far bank',
         archI >= 0 && hop.land && !hop.land.big && hop.top > 0.5 && hop.top < 3
-        && air.land?.big && air.top > hop.top + 1 && air.land.z > banks.z1 && air.inside,
+        && air.land?.big && air.top > 9 && air.land.z > banks.z1 && air.inside,
         `hop ${hop.top.toFixed(1)} high, Big Air ${air.top.toFixed(1)} high landing at z ${air.land?.z.toFixed(1)} (far bank ${banks.z1.toFixed(1)})`);
       check('...barrel-rolling clear of the road on the way and down on its wheels, where the hop stays level',
         air.minUp < -0.95 && air.landUp > 0.9 && air.clear > 0.1 && hop.minUp > 0.7,

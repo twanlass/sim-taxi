@@ -1676,7 +1676,7 @@ puts back the dark blurred well and the NES B and A discs.
 - **Big Air off the arches.** On the gas over an arched bridge, within 20° of straight along it
   (`ARCH_ALIGN`), the taxi leaves the deck `HOP_LEN / 2` short of the crest on the rails' hop, and
   with a drift kick in hand (or one that ran out on its own within the last 12 units,
-  `DRIFT_LAUNCH_GRACE`) the hop is Big Air, as long and as high as its speed makes it ([river.md](river.md#the-bridge-jumps-on-physics)): the slow-mo, the slam,
+  `DRIFT_LAUNCH_GRACE`) the hop is Big Air, as long and as high as its speed makes it ([river.md](river.md#the-drift-launch)): the slow-mo, the slam,
   Crushin' It and the combo, all the traffic model's own (`launchHop`; it poses the arc off
   `taxi.travelled` and fires the landing). The free model squares the heading onto the bridge as it
   leaves and flies the car straight on, deaf to the stick and the brake and over the far bank's

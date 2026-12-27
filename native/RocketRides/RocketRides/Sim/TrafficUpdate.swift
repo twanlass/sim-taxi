@@ -683,7 +683,7 @@ extension Traffic {
                     ? min(desired, car.v + accel * dt)
                     : max(desired, car.v - (car.braking || swing != nil ? hardBrake() : brake()) * dt)
                 let held: Double? = car.hopFrom == nil ? nil
-                    : car.hopKind == "bridge" ? car.jumpPlan?.v ?? car.megaPlan?.v : car.hopBig == true ? car.jumpPlan?.v ?? car.airPlan?.v : nil
+                    : car.hopKind == "bridge" ? car.jumpPlan?.v ?? car.megaPlan?.v : car.hopBig == true ? car.airPlan?.v : nil
                 let airHold = held != nil
                 if airHold { car.v = max(car.v, held!) }
                 var step = airHold ? car.v * dt : min(car.v * dt, max(0, allowed))
@@ -1191,8 +1191,8 @@ extension Traffic {
             if car.hopFrom != nil {
                 let big = car.hopBig == true
                 let bridge = car.hopKind == "bridge"
-                // Not a free-driven bridge jump's: its speed is its own, and the leaf has a floor of its own.
-                if hopFloorOn, !(bridge && car.stuntFree), car.jumpPlan == nil, let seen = car.hopSeenAt {
+                // Not a free-driven drawbridge jump's: its speed is its own, and the leaf has a floor of its own.
+                if hopFloorOn, !(bridge && car.stuntFree), let seen = car.hopSeenAt {
                     let short = HOP_FLOOR_V * dt - (car.travelled - seen)
                     if short > 0 { car.hopFrom! -= short }
                 }
@@ -1289,16 +1289,6 @@ extension Traffic {
                         flip = car.megaPlan == nil || car.megaPlan!.flip ? megaFlipAt(v) : 0
                     }
                     car.stuntAir = airY + rampY
-                } else if big, let plan = car.jumpPlan {
-                    // Off an arch in free driving. The plan is over the road, and the deck under the car is
-                    // added back below like it is for any car on it, so it comes off here.
-                    let x = car.travelled - car.airFrom
-                    let deck = deckHeightAt(car.x, car.z)
-                    let over = jumpHeightAt(plan, x)
-                    car.stuntAir = over
-                    airY = max(0, over - deck.y)
-                    airPitch = jumpPitchAt(plan, x) - atan(deck.dydz) * jsSign(-sin(car.yaw))
-                    if car.isTaxi { barrel = airRollAt(turns: plan.turns, spin: plan.spin, x / plan.len) }
                 } else if big, let plan = car.airPlan {
                     airY = airHeightAt(plan, u)
                     let climb = 4 * plan.apex * (1 - 2 * u) / plan.len
