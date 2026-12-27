@@ -2,14 +2,14 @@ import Foundation
 import simd
 
 // game/streetparts.js: the shop's parts on the street, what each one does once it is on the taxi. The
-// boxing glove is here; the magnet, the ejector seat, the goose and the mirror ball have a file each,
-// and the ram bar, the hot rod and the wheels are numbers on the drive (Upgrades.swift `gearFor`).
+// boxing glove is here; the magnet, the ejector seat, the rocket, the goose and the mirror ball have a
+// file each, and the ram bar, the hot rod and the wheels are numbers on the drive (Upgrades.swift `gearFor`).
 // Pure of the renderer, so tools/partstrace runs it against the web's.
 
-/// `disco` shares the goose's spot on the roof and `eject` the magnet's on the trunk, and there is
+/// `disco` shares the goose's spot on the roof, `jet` and `eject` the magnet's on the trunk, and there is
 /// one hat at a time, so `all` is the goose, the magnet and the sombrero.
-private let NOT_IN_ALL: Set<String> = ["eject", "disco", "beanie", "cowboy"]
-let PART_IDS = ["bar", "engine", "tyres", "cham", "glove", "magnet", "eject", "goose", "disco", "sombrero", "beanie", "cowboy"]
+private let NOT_IN_ALL: Set<String> = ["jet", "eject", "disco", "beanie", "cowboy"]
+let PART_IDS = ["bar", "engine", "jet", "tyres", "cham", "glove", "magnet", "eject", "goose", "disco", "sombrero", "beanie", "cowboy"]
 /// geometry/rooftoys.js `HATS`.
 let HAT_IDS = ["sombrero", "beanie", "cowboy"]
 /// `?parts=glove,magnet` (or `all`), here `-parts`: parts on the taxi without going to the shop, in the

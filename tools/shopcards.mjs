@@ -57,7 +57,7 @@ const shots = await page.evaluate(async (size) => {
     out[id] = renderer.domElement.toDataURL('image/webp', 0.9);
     scene.remove(object);
   }
-  const FROM = { bar: [1, 0.35, 0.9], engine: [0.9, 0.6, 1], tyres: [0.5, 0.15, 1], glove: [0.7, 0.35, 1], magnet: [-0.55, 1, 0.35],
+  const FROM = { bar: [1, 0.35, 0.9], engine: [0.9, 0.6, 1], tyres: [0.5, 0.15, 1], glove: [0.7, 0.35, 1], magnet: [-0.55, 1, 0.35], jet: [0.8, 0.35, 1],
     cham: [0.8, 0.5, 1], eject: [1, 0.35, 0.6], goose: [0.7, 0.3, 1], disco: [0.6, 0.3, 1], sombrero: [0.6, 0.5, 1], beanie: [0.6, 0.3, 1], cowboy: [1, 0.42, 0.62] };
   for (const [id, from] of Object.entries(FROM)) {
     const car = createTaxiMesh();

@@ -19,6 +19,7 @@ final class PartsMesh {
     private let glove: (spring: KitNode, fist: KitNode, plate: KitNode, seat: KitNode)?
     private let magnet: (rig: KitNode, horseshoe: KitNode, mount: KitNode, zap: [KitNode])?
     private let seat: (base: KitNode, spring: KitNode, seat: KitNode, frame: KitNode)?
+    private let jet: (rig: KitNode, engine: KitNode, flames: [KitNode])?
     private let goose: (bird: KitNode, meshes: [KitNode], head: KitNode, jaw: KitNode)?
     private let disco: (post: KitNode, ball: KitNode, rig: KitNode)?
     private let hats: [(id: String, roof: KitNode, goose: KitNode, disco: KitNode, seat: KitNode)]
@@ -48,6 +49,12 @@ final class PartsMesh {
         if let b = node("taxi-part-seat-base"), let s = node("taxi-part-seat-spring"), let c = node("taxi-part-seat") {
             seat = (b, s, c, over(c))
         } else { seat = nil }
+        // Grafted into the kit by itself (tools/kitgraft.mjs), it is not on the taxi yet.
+        if let r = kit.node("taxi-jet", under: taxi) ?? kit.node("taxi-jet").map({ kit.clone($0, under: taxi) }) {
+            let fire = (0..<JET_FLAMES).compactMap { kit.node("taxi-jet-flame-\($0)", under: r) }
+            if let e = kit.node("taxi-part-jet", under: r), fire.count == JET_FLAMES { jet = (r, e, fire) } else { jet = nil; lost.append("taxi-jet's parts") }
+            r.visible = true
+        } else { jet = nil; lost.append("taxi-jet") }
         if let g = node("taxi-goose"), let b = node("taxi-part-goose"), let n = node("taxi-part-goose-neck"),
            let h = node("taxi-part-goose-head"), let j = node("taxi-part-goose-jaw") {
             goose = (g, [b, n, h, j], over(h), j)
@@ -119,6 +126,17 @@ final class PartsMesh {
             s.frame.position = f3(at.position)
             s.frame.quaternion = fq(at.turn)
             s.frame.scale = SIMD3(repeating: size)
+        }
+        if let j = jet {
+            let at = rig.placeJet(), fire = rig.jet.flame
+            show(j.engine, rig.drawn("jet"))
+            j.rig.position = f3(at.position)
+            j.rig.quaternion = fq(at.turn)
+            j.rig.scale = SIMD3(repeating: Float(at.scale))
+            for (n, flame) in j.flames.enumerated() {
+                flame.visible = n == fire.n
+                flame.scale = f3(V3(fire.long, fire.wide, fire.wide))
+            }
         }
         if let g = goose {
             for n in g.meshes { show(n, rig.has("goose")) }

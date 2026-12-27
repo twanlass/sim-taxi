@@ -3,7 +3,7 @@ import simd
 
 // main.js's wiring of the shop's parts: what is on the taxi (`garageParts`, `wearParts`), each part's
 // logic built over the taxi and the board, and what they shake, throw, buzz and sound. The logic is
-// StreetParts, Magnet, Ejector, Goose, Squawk, Disco and SlideSparks.swift; the meshes PartsMesh.swift.
+// StreetParts, Magnet, Ejector, Jet, Goose, Squawk, Disco and SlideSparks.swift; the meshes PartsMesh.swift.
 //
 // Nothing here acts on a celebrity's photographers or a special rider: those are not in the app.
 
@@ -27,6 +27,7 @@ final class PartsWire {
     let rig: PartsRig
     let magnet: Magnet
     let ejector: Ejector
+    let jet: Jet
     let glove: Glove
     let goose: Goose
     let squawk = Squawk()
@@ -49,6 +50,7 @@ final class PartsWire {
         let traffic = game.traffic, taxi = traffic.taxi
         magnet = Magnet(taxi: taxi, rig: rig, fitted: { rig.has("magnet") })
         ejector = Ejector(taxi: taxi, rig: rig, fitted: { rig.has("eject") }, heightAt: { Sightline.heightAt($0, $1) })
+        jet = Jet(taxi: taxi, rig: rig, fitted: { rig.has("jet") })
         glove = Glove(cars: { traffic.cars }, taxi: taxi, fitted: { rig.has("glove") },
                       height: { rig.pose().position.y }, room: tossRoom, ground: tossGround)
         goose = Goose(taxi: taxi, fitted: { rig.has("goose") },
@@ -94,19 +96,21 @@ final class PartsWire {
         rig.fitted = owned.parts()
         let gear = owned.gear(), taxi = game.traffic.taxi
         taxi.armor = gear.armor
-        taxi.motor = gear.top
-        game.crash?.taxiRig.hold(glove: rig.has("glove"), trunk: rig.has("magnet") || rig.has("eject"))
+        taxi.motor = gear.top * gear.loco
+        game.crash?.taxiRig.hold(glove: rig.has("glove"), trunk: PartsWire.TRUNK.contains { rig.has($0) })
         game.setTaxiFit(TaxiFit(bar: rig.has("bar"), engine: rig.has("engine"), tyres: rig.has("tyres"), cham: rig.has("cham")))
     }
 
-    /// main.js `partLoss`: a hit hard enough, low enough, and whichever of the two is on the trunk comes off.
+    /// What goes on the trunk, one at a time.
+    private static let TRUNK = ["magnet", "eject", "jet"]
+    /// main.js `partLoss`: a hit hard enough, low enough, and whichever of them is on the trunk comes off.
     private func breakable(_ crash: CrashWire) {
         let node = crash.taxiRig.trunkLoad
         rig.load = { (node.position, node.quaternion, node.scale.x, node.visible) }
         if TaxiDamageRig.PARTS_HOLD { return }
         let game = self.game, rig = self.rig
         let l = PartLoss(taxi: game.traffic.taxi, damage: crash.taxiRig,
-                         carried: { rig.has("magnet") ? "magnet" : rig.has("eject") ? "eject" : nil },
+                         carried: { PartsWire.TRUNK.first { rig.has($0) } },
                          busy: { [unowned self] in magnet.busy || ejector.busy },
                          // Off the car's books at once, and drawn until it has landed.
                          lose: { [unowned self] id in owned.lose(id); wear(); rig.torn = id },
@@ -131,7 +135,7 @@ final class PartsWire {
     func tryOn(_ ids: PartLevels) {
         rig.fitted = ids
         rig.gloveOut = 0
-        game.crash?.taxiRig.hold(glove: rig.has("glove"), trunk: rig.has("magnet") || rig.has("eject"))
+        game.crash?.taxiRig.hold(glove: rig.has("glove"), trunk: PartsWire.TRUNK.contains { rig.has($0) })
         game.setTaxiFit(TaxiFit(bar: rig.has("bar"), engine: rig.has("engine"), tyres: rig.has("tyres"), cham: rig.has("cham")))
     }
 
@@ -158,6 +162,11 @@ final class PartsWire {
         // The chameleon paint: new colours every shift.
         game.taxiMesh?.parts.paint.setCoat(game.waves.state.wave)
     }
+    /// After the Loco plume, which it burns with.
+    func updateJet(_ dt: Double, boosting: Bool) {
+        let taxi = game.traffic.taxi
+        jet.update(dt, boosting || taxi.drift?.phase == "carry" || taxi.freeKick > 0)
+    }
     func updateSlides(_ dt: Double) { slides.update(game.traffic.taxi, dt, game.freeDrive?.active() ?? false) }
 
     /// A drift's kick: harder up a chain, as the plume is. The tier has to be felt, since nothing writes it on screen.
@@ -179,6 +188,7 @@ final class PartsWire {
     func reset() {
         magnet.reset()
         ejector.reset()
+        jet.reset()
         goose.reset()
         squawk.reset()
         glove.reset()

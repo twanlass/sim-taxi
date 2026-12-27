@@ -225,6 +225,7 @@ import { createDisco, dancingAt } from './game/disco.js';
 import { ROOF_BACK, DISCO } from './geometry/rooftoys.js';
 import { createSlideSparks } from './game/slidesparks.js';
 import { createEjector } from './game/ejector.js';
+import { createJet } from './game/jet.js';
 import { createGarageShop } from './game/garageshop.js';
 import { createGarageVisit } from './game/garageroom.js';
 import { createGarageBill } from './game/garagebill.js';
@@ -1667,7 +1668,8 @@ function tickGasBoost(dt) {
   if (!gasBoost) return;
   const { taxi } = traffic;
   if (!taxi.staged) gasBoost.update(dt);
-  taxi.motor = taxiGear().top;
+  const gear = taxiGear();
+  taxi.motor = gear.top * gear.loco;
   taxi.gasBoost = gasBoost.active();
   document.body.classList.toggle('gas-boost', taxi.gasBoost);
 }
@@ -1691,7 +1693,7 @@ function wearParts() {
   wornParts = garageParts.parts();
   traffic.setTaxiParts(wornParts);
   traffic.taxi.armor = gear.armor;
-  traffic.taxi.motor = gear.top;
+  traffic.taxi.motor = gear.top * gear.loco;
   traffic.taxi.noseReach = traffic.taxiNoseReach();
   traffic.taxi.sidePipes = garageParts.level('engine') ? TAXI_SIDE_PIPES : null;
 }
@@ -1856,10 +1858,13 @@ const ejector = createEjector({
 });
 scene.add(ejector.stream);
 for (const tongue of [...ejector.flame, ...ejector.blast]) markEmissive(tongue, 'flame');
-// Hit hard enough, low enough, the taxi loses whichever of the two it has (game/partloss.js).
+// The rocket engine (shop part `jet`, game/jet.js): Loco Mode's fire off the trunk, over the hot rod's own.
+const jet = createJet({ taxi: traffic.taxi, group: traffic.taxiGroup, ...traffic.taxiJet, fitted: () => wornParts.jet > 0 });
+for (const flame of traffic.taxiJet.flames) markEmissive(flame, 'flame');
+// Hit hard enough, low enough, the taxi loses whichever of the three it has (game/partloss.js).
 const partLoss = PARTS_HOLD ? null : createPartLoss({
   taxi: traffic.taxi, group: traffic.taxiGroup, load: traffic.trunkLoad, setLoose: traffic.setTrunkLoose,
-  carried: () => (wornParts.magnet ? 'magnet' : wornParts.eject ? 'eject' : null),
+  carried: () => (['magnet', 'eject', 'jet'].find((id) => wornParts[id]) ?? null),
   busy: () => magnet.busy() || ejector.busy(),
   // Off the car's books at once, and still on the drawn one until it has landed.
   lose: (id) => { garageParts.lose(id); wearParts(); traffic.setTaxiParts({ ...wornParts, [id]: 1 }); },
@@ -10495,6 +10500,7 @@ function resetRun({ toTitle = false } = {}) {
   fares.reset();
   magnet.reset();
   ejector.reset();
+  jet.reset();
   goose.reset();
   squawk.reset();
   glove.reset();
@@ -12056,6 +12062,7 @@ function tick() {
   // bigger the further up a chain it is.
   locoFlame.update(dt, traffic.taxi, boost.isActive(), traffic.taxi.drift?.phase === 'carry' || traffic.taxi.freeKick > 0,
     DRIFT_CHAIN.flame[Math.max(0, traffic.taxi.driftTier - 1)], Math.max(0, traffic.taxi.driftTier - 1));
+  jet.update(dt, boost.isActive() || traffic.taxi.drift?.phase === 'carry' || traffic.taxi.freeKick > 0);
   airTrails?.update(simClock, traffic.taxi);
   const racer = race?.state.car;
   racerFlame.update(dt, racer ?? NO_CAR, Boolean(racer?.racer && racer.v > RACER_FLAME_SPEED));
@@ -13115,6 +13122,8 @@ window.__taxi = {
   magnet,
   /** The ejector seat (game/ejector.js). */
   ejector,
+  /** The rocket engine (game/jet.js). */
+  jet,
   /** The roof goose (game/goose.js). */
   goose,
   /** The boxing glove (game/streetparts.js): `pose(1)` holds it out for a still, `onPunch` for a test. */

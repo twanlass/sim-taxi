@@ -187,7 +187,7 @@ func run(_ script: Script) -> String {
     if let parts = ProcessInfo.processInfo.environment["FREE_PARTS"] {
         let gear = gearFor(Dictionary(uniqueKeysWithValues: parts.split(separator: ",").map { (String($0), 1) }))
         freeDrive.gear = { gear }
-        taxi.motor = gear.top
+        taxi.motor = gear.top * gear.loco
     }
     if let graveWall {
         freeDrive.onSmash = { hit in
