@@ -253,7 +253,12 @@ final class Renderer {
     /// (`installNodeGrade`, game/gpufog.js), so the targets are plain unorm, not sRGB.
     static let colorFormat = MTLPixelFormat.bgra8Unorm
     /// r the fill share the occlusion takes down, g the rim line's share (`rimShare`, the paint).
-    static let shareFormat = MTLPixelFormat.rg8Unorm
+    #if os(tvOS)
+    static let shareFormat = MTLPixelFormat.rg8Unorm   // no ink on the TV (`ComicInk.look`), so no wider target
+    #else
+    // b is whose the pixel is, for the ink (Render/Ink.swift); there is no three-channel 8-bit target.
+    static let shareFormat = MTLPixelFormat.rgba8Unorm
+    #endif
     let device: MTLDevice
     private var queue: MTLCommandQueue
     let city: SceneFile
@@ -318,6 +323,7 @@ final class Renderer {
     private var shadowPipe: MTLRenderPipelineState!
     private var aoPipe: MTLRenderPipelineState!
     private var compositePipe: MTLRenderPipelineState!
+    private var inkPipe: MTLRenderPipelineState!
     /// The bloom (game/gpubloom.js): on when the station's look has it, and only through the frame target.
     private var glow = false
     private var glowFirstPipe: MTLRenderPipelineState!, glowDownPipe: MTLRenderPipelineState!, glowUpPipe: MTLRenderPipelineState!
@@ -566,6 +572,8 @@ final class Renderer {
                 let t = min(max(1 / min(gd.invHalf[0], gd.invHalf[2]) - 3, 0), 1)
                 u.glossK = SIMD4(1 - t * t * (3 - 2 * t), g.finish != nil ? 1 : 0, room ? 1 : 0, 0)
             }
+            u.glossK.w = InkClass.of(name: d.name, top: d.top, transparent: d.transparent, depthWrite: d.depthWrite,
+                                    cutout: d.alphaMap != nil && (d.alphaTest ?? 0) > 0)
             var item = Item(d: d, g: g, u: u, mask: mask, blob: part.blob, map: map, alphaMap: alphaMap, dynamic: dynamic, order: di)
             item.gloss = gloss
             if pi == 0, let k = d.key, let bits = hidesBits[k] { item.hiddenIn = bits }
@@ -866,6 +874,8 @@ final class Renderer {
                 a.sourceAlphaBlendFactor = .one
                 a.destinationAlphaBlendFactor = .oneMinusSourceAlpha
             }
+            // Whose a pixel is does not blend: half a puff of smoke over a car's bumper came out as the police.
+            if mrt && colorWrite { p.colorAttachments[1].writeMask = [.red, .green, .alpha] }
         }
         let state = try built(p)
         pipes[key] = state
@@ -966,6 +976,12 @@ final class Renderer {
         q.fragmentFunction = try lib.makeFunction(name: "fs_composite", constantValues: c)
         q.colorAttachments[0].pixelFormat = Renderer.colorFormat
         compositePipe = try built(q)
+        #if !os(tvOS)   // no ink there, nor in its shaders (`useInk`), which `-lite 1` runs here
+        if !lite {
+            q.fragmentFunction = try lib.makeFunction(name: "fs_composite_ink", constantValues: c)
+            inkPipe = try built(q)
+        }
+        #endif
         q.fragmentFunction = try lib.makeFunction(name: "fs_sharpen", constantValues: c)
         sharpenPipe = try built(q)
         q.colorAttachments[0].pixelFormat = .rgba16Float
@@ -1193,8 +1209,8 @@ final class Renderer {
             SIMD2(min(max(r / spanX, lo / halfW), hi / halfW), min(max(r / spanY, lo / halfH), hi / halfH))
         }
         let tight = a?.ringTight ?? 0.4, broad = a?.ringBroad ?? 1
-        let cam = view.camera!
-        let depthScale = (cam.far ?? 1400) - (cam.near ?? 1)
+        // Off the camera the frame was drawn with: the garage's depth is 124 units deep and the city's 1,399.
+        let depthScale = camera.map { $0.far - $0.near } ?? (view.camera!.far ?? 1400) - (view.camera!.near ?? 1)
         let passes = view.look?.passes
         var u = AOU(tight: ring(tight), broad: ring(broad), tightWorld: tight, broadWorld: broad, depthScale: depthScale,
                     strength: passes?.ao == false || Renderer.flagOff("occlusion") ? 0 : (a?.strength ?? 0.45), falloff: a?.falloff ?? 1.15, maxDepthDiff: a?.maxDepthDiff ?? 2)
@@ -1432,6 +1448,10 @@ final class Renderer {
         frameSlot = (frameSlot + 1) % 3
         for (name, rings) in dynBuffers {
             guard var set = instances[name] else { dynCounts[name] = nil; continue }
+            if inkPipe != nil, ComicInk.look != nil, let cab = instances["carPoliceCab"],
+               let per = InkClass.perCar(name, wheels: max(1, (instances["carWheels"]?.count ?? 0) / max(1, cab.count))) {
+                InkClass.stamp(&set, per: per, cab: cab)
+            }
             // Past its buffer (the photographers' cars, in slots beyond the traffic's own) a pool has to be
             // packed whatever the cull says, or the live cars at its end are the ones cut off.
             if lite && cull || set.count > (dynCapacity[name] ?? 0) { Renderer.dropEmpty(&set) }
@@ -1656,9 +1676,11 @@ final class Renderer {
                 passDone("bloom")
             }
 
-            // In the garage what stands well behind or in front of the taxi is out of focus.
+            // In the garage what stands well behind or in front of the taxi is out of focus, unless it is inked: a
+            // line is drawn off the depth, so it would lie sharp over the blur (gpuframe.js, the same).
+            let ink = inkPipe == nil ? nil : garage == nil ? ComicInk.look : ComicInk.look?.indoors
             if garage == nil { focus = nil } else if focus == nil { focus = focusPipes.map { GarageFocus(device: device, pipes: $0) } }
-            let shown = garage.flatMap { focus?.encode(cb, frame: frameTex, depth: depthTex, shot: $0) } ?? frameTex
+            let shown = ink != nil ? frameTex : garage.flatMap { focus?.encode(cb, frame: frameTex, depth: depthTex, shot: $0) } ?? frameTex
 
             // While the glass is wet the frame ends in a target of the lens's own (main.js L809-817).
             let lens = inputs?.look.lensOn == true && wu != nil ? layers : nil
@@ -1669,7 +1691,12 @@ final class Renderer {
             cp.colorAttachments[0].storeAction = .store
             let ce = cb.makeRenderCommandEncoder(descriptor: cp)!
             ce.label = "composite"
-            ce.setRenderPipelineState(compositePipe)
+            if let ink, let inkPipe {
+                let spanX = 2 / projection(aspect: Float(renderW) / Float(renderH)).columns.0.x
+                var k = ComicInk.uniforms(ink, w: renderW, h: renderH, points: pointsHigh ?? Float(renderH), spanX: spanX, viewProj: f.viewProj)
+                ce.setRenderPipelineState(inkPipe)
+                ce.setFragmentBytes(&k, length: MemoryLayout<InkU>.stride, index: 1)
+            } else { ce.setRenderPipelineState(compositePipe) }
             a.sharpen = sharpen
             ce.setFragmentBytes(&a, length: MemoryLayout<AOU>.stride, index: 0)
             ce.setFragmentTexture(shown, index: 0)

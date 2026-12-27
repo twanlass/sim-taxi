@@ -3004,6 +3004,11 @@
       }
       :is(#title-screen, #pause-veil) .title-segment[aria-checked="true"] { background: #F5C130; color: #1a1a1a; text-shadow: none; }
 
+      /* One of many between two arrows (Ink). */
+      :is(#title-screen, #pause-veil) .title-stepper { padding: 0; align-items: center; }
+      :is(#title-screen, #pause-veil) .title-stepper-arrow { width: 44px; text-align: center; height: 38px; padding: 0 0 3px; font-size: 24px; line-height: 1; }
+      :is(#title-screen, #pause-veil) .title-stepper-name { min-width: 90px; text-align: center; font-size: 16px; font-weight: 600; }
+
       /* The range input, drawn by hand in both engines' spellings. `--fill` is set from script —
          neither engine has a standard part for the run left of the thumb. `touch-action: none` so
          a horizontal drag on a phone moves the thumb instead of being read as a page gesture. */

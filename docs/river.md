@@ -617,6 +617,29 @@ them. For the first few seconds of a lift the near leaf is a ramp, and the taxi 
 [Jumping it](#jumping-it-mega-air). `?bridgejump=classic` is the single long leaf hinged on the
 near bank, with no jump.
 
+**The pillars stand on the corners, and the walls ease out to them** (`drawbridgeHouses`,
+`drawbridgeWalls`; Tyler, 2026-12-26, on a marked-up shot: "move pillar to red", "adjust collision geo to
+smoothly ramp to the pillar corner"). Each counterweight house is on the corner pavement where the
+bridge's footway meets the walk along the river, clear of both carriageways. In Joystick mode the collider
+runs a wall past each one, off the walk's railing 7 units before it, easing out to the pillar's street
+corner, across its faces, and easing back to the bridge's railing. It never turns more than 20° from the
+railing, so a taxi hugging either one at full speed is carried round the pillar and keeps over 90% of
+its speed (`tools/steer.mjs`). The walls are capsules marked `wall`, which `createCollider` joins hard to
+each other. They used to straddle the bank, 1.5 units out over the river street, as square boxes.
+
+**The footway lifts from the water's edge.** Only the corner over the embankment stays down (`LEDGE`, the
+`drawbridge-ledge` mesh, to the abutment's face), and everything over the water goes up with the leaf. That
+is what sizes the pillars. The leaf turns about the bank, so a pillar's top far corner has to sit inside
+the circle the footway's cut end turns on: 2.17 out against 2.25, which is a pillar 1.7 tall, 1.4 across
+and 1.1 deep. They were 2.84 tall for an afternoon, which needed the first 3.8 units fixed, 1.65 of them
+a stub hanging over the water (Tyler, 2026-12-26: "really janky. Can we include this piece of the sidewalk
+in the drawbridge fold-up").
+
+Each gate arm turns in a drum on the street face of the -x pillar and lies level across the road. It had
+stood on a thin post of its own in the river street's near lane and read as attached to nothing. The arms
+come down `BARRIER_SETBACK` (0.1) short of the bank, which is the leaf's hinge line: any further in and a
+raised leaf would stand through them.
+
 Each leaf's tip is a steel nose beam with a concrete sliver on its outer edge, and the 0.65 units
 behind that are black and yellow hazard plate slanted 45° in plan (`hazardPlate` in
 geometry/bridge.js). The slices are keyed off the span's own z, so lowered, the two noses read as
