@@ -218,8 +218,7 @@ private struct ShiftClockView3D: View {
         if !still && left > 0 { burst(g, ShiftClock.ALARM_SECS - left) }
         guard !ShiftClockSheet.cells.isEmpty else { return }
         let k = ShiftClock.PX * pose.scale
-        // It hangs from the top of the screen, so the bigger it is the lower its middle goes.
-        g.translateBy(x: pose.x, y: pose.y + ShiftClock.PX * (0.3 + 1.3 * (pose.scale - 1)))
+        g.translateBy(x: pose.x, y: pose.y + ShiftClock.drop(pose.scale))
         g.rotate(by: .radians(pose.roll))
         g.scaleBy(x: k, y: k)
         var yaw = ShiftClock.REST

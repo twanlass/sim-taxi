@@ -3238,6 +3238,8 @@ flipbook, `assets/hud/shiftclock.webp`, bundled as the folder `hud/`, decoded of
 `HUDModel.shiftBar` still carries whole seconds; the fraction the clock moves on is in `ShiftMeterLive`, which publishes
 nothing until half a second before the alarm, so the rest of the HUD is not redrawn each frame. The start screen flies this
 one in place of the notched bar. `-shiftclock classic` is the notched bar (`ShiftBarView`), which untimed waves keep.
+Builds for iPhone and Apple TV and seen in the iPhone simulator through the buzzer; not yet run on a phone. The poses match
+the web's to 1e-9 on Linux.
 
 ## The slow-motion miss
 

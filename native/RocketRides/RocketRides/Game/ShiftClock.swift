@@ -53,6 +53,10 @@ enum ShiftClock {
     /// model unit; and how long the burst's rays last.
     static let BOX = 280.0, PX = 23.5, BURST_SECS = 0.45
 
+    /// `clockDrop`: how far below the number's middle the clock's sits. It hangs from the top of the screen,
+    /// so the bigger it is the lower it goes, and the bells stay on it.
+    static func drop(_ scale: Double) -> Double { PX * (0.62 + 1.62 * (scale - 1)) }
+
     struct Pose {
         var roll = 0.0, x = 0.0, y = 0.0, scale = 1.0, yaw = REST, spin = 0.0
         /// The bell the hammer is on, -1 or 1.

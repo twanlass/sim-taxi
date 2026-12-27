@@ -90,6 +90,13 @@ export const CLOCK_BOX = 280;
 const PX = 23.5;
 const BURST_SECS = 0.45;
 
+/**
+ * How far below the number's middle the clock's sits, in pixels. It hangs from the top of the screen, so the
+ * bigger it is the lower it goes. Measured off the sheet: this keeps the bells on a landscape phone's screen
+ * through the burst, and within 2px of its edge at the top of the hardest bounce (it was 14px over).
+ */
+export const clockDrop = (scale) => PX * (0.62 + 1.62 * (scale - 1));
+
 export function createShiftClock() {
   const canvas = document.createElement('canvas');
   canvas.className = 'shift-clock-alarm';
@@ -157,8 +164,7 @@ export function createShiftClock() {
       g.clearRect(-CLOCK_BOX / 2, -CLOCK_BOX / 2, CLOCK_BOX, CLOCK_BOX);
       if (!still?.matches && left > 0) burst(ALARM_SECS - left);
       const k = PX * pose.scale;
-      // It hangs from the top of the screen, so the bigger it is the lower its middle goes.
-      g.translate(pose.x, pose.y + PX * (0.3 + 1.3 * (pose.scale - 1)));
+      g.translate(pose.x, pose.y + clockDrop(pose.scale));
       g.rotate(pose.roll);
       g.scale(k, k);
       if (!sheet.complete || !sheet.naturalWidth) return;
