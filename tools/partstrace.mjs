@@ -4,8 +4,10 @@
  *
  *   node tools/partstrace.mjs [--out partstrace-web.jsonl] [--flex partstrace-flex.json]
  *   native/RocketRides/tools/partstrace/build.sh && native/RocketRides/build/parts/partstrace \
- *       native/RocketRides/Data/sim.json native/RocketRides/Data/fares.json partstrace-flex.json > partstrace-native.jsonl
+ *       native/RocketRides/Data/sim.json native/RocketRides/Data/fares.json partstrace-flex.json all -people classic > partstrace-native.jsonl
  *   node tools/partstrace.mjs --diff partstrace-web.jsonl partstrace-native.jsonl
+ *
+ * `all` can be one scenario's name, and `--only` that name here. `-people classic` because the app has block people.
  *
  * City 296, real ambient traffic, and the real fare board, under faretrace's scripted driver: the taxi is
  * placed down the lane toward the next junction of its route, so it meets traffic at speed without either

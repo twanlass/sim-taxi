@@ -3,7 +3,7 @@ import simd
 
 // The Swift side of tools/partstrace.mjs: the same scenarios, the same scripted driver, written in the same
 // shape. See that file's header for what each line holds.
-//   tools/partstrace/build.sh && build/parts/partstrace Data/sim.json Data/fares.json partstrace-flex.json > partstrace-native.jsonl
+//   tools/partstrace/build.sh && build/parts/partstrace Data/sim.json Data/fares.json partstrace-flex.json all -people classic > partstrace-native.jsonl
 
 // --- a small JSON writer (key order is the web's, though the diff does not need it) -------------
 indirect enum J {
@@ -65,7 +65,7 @@ let args = CommandLine.arguments
 let net = try RoadNet.load(URL(fileURLWithPath: args.count > 1 ? args[1] : "Data/sim.json"))
 cityNet = net
 try FareCity.load(URL(fileURLWithPath: args.count > 2 ? args[2] : "Data/fares.json"))
-let only = args.count > 4 ? args[4] : nil
+let only = args.count > 4 && args[4] != "all" ? args[4] : nil
 struct Tube: Decodable { let positions: [Float], normals: [Float] }
 let tubes = try JSONDecoder().decode([String: Tube].self, from: Data(contentsOf: URL(fileURLWithPath: args.count > 3 ? args[3] : "partstrace-flex.json")))
 let coil = gloveCoil(tubes["coil"]!.positions, tubes["coil"]!.normals)
@@ -221,7 +221,7 @@ func play(_ sc: Scenario) {
         if rig.has("dog") {
             let (v, drift) = (taxi.v, taxi.drift)
             taxi.v = 24 * max(0, sin(t * 0.7))
-            taxi.drift = jsFmod(t, 7) > 5 ? Drift() : nil
+            taxi.drift = jsFmod(t, 7) > 5 ? Drift(phase: "", lane: "", v: 0) : nil
             dog.update(DT)
             taxi.v = v
             taxi.drift = drift
