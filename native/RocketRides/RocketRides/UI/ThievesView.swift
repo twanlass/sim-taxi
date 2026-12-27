@@ -210,8 +210,9 @@ struct ThievesView: View {
     private struct Standing: ViewModifier {
         var at: CGPoint
         func body(content: Content) -> some View {
-            content.fixedSize().alignmentGuide(.top) { $0[.bottom] }.alignmentGuide(.leading) { $0[HorizontalAlignment.center] }
-                .transformEffect(CGAffineTransform(translationX: at.x, y: at.y))
+            // No size of its own: a tag that has one stretches the stack past the screen, which then
+            // centres everything on it 43 px off (measured at 1920).
+            content.fixedSize().frame(width: 0, height: 0, alignment: .bottom).position(at)
         }
     }
     private struct Pointer: Shape {
