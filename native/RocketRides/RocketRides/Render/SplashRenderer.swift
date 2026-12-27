@@ -314,7 +314,8 @@ final class SplashRenderer {
         if let taxi = kit.node("taxi") {
             if let p = st.pose {
                 taxi.visible = true
-                taxi.setPosition(p.x, p.y, p.z)
+                // On the monster wheels, stood up by as much as this car's own scale has it.
+                taxi.setPosition(p.x, p.y + (worn?.ride ?? 0), p.z)
                 taxi.setEuler(p.roll, p.yaw, p.pitch, order: "YXZ")
                 taxi.scale = SIMD3(Float(1 + p.squash * 0.5), Float(1 - p.squash), Float(1 + p.squash * 0.5))
             } else { taxi.visible = false }
@@ -546,7 +547,7 @@ final class SplashPartWorn {
         mesh = PartsMesh(kit: kit, taxi: taxi, rig: rig)
         mesh.view = SPLASH_VIEW.dir
         fit = TaxiPartsRig(kit: kit, taxi: taxi)
-        fit.set(TaxiFit(bar: id == "bar", engine: id == "engine", tyres: id == "tyres", cham: id == "cham"))
+        fit.set(TaxiFit { $0 == id })
         kit.node("taxi-bumper-front", under: taxi)?.visible = id != "bar"
         kit.node("taxi-bonnet-chequer", under: taxi)?.visible = id != "engine"
         kit.node("taxi-bonnet-cut", under: taxi)?.visible = id == "engine"
@@ -556,6 +557,7 @@ final class SplashPartWorn {
         let bent = ["goose": ["taxi-part-goose-neck"], "glove": ["taxi-part-glove-spring"], "eject": ["taxi-part-seat-spring"],
                     "disco": ["taxi-part-disco-ball"],
                     "dog": ["taxi-part-dog-ear-left", "taxi-part-dog-ear-right", "taxi-part-dog-tongue"], "tyres": ["taxi-shell", "taxi-wheel-left", "taxi-wheel-right"],
+                    "monster": ["taxi-shell", "taxi-wheel-left", "taxi-wheel-right"],
                     "cham": TaxiPartsRig.PAINTED.map { $0.name }][id] ?? []
         var out: [String: BakedMesh] = [:]
         for name in bent {
@@ -566,6 +568,9 @@ final class SplashPartWorn {
         baked = out
         pose(SPLASH_WAIT_START, SplashPose())
     }
+
+    /// How far the monster wheels stand it up.
+    var ride: Double { fit.fit.ride }
 
     func pose(_ t: Double, _ p: SplashPose) {
         let k = splashPartPose(t)
@@ -595,7 +600,7 @@ final class SplashPartWorn {
             dog.tongue.tip += 0.5 * k.ring + 0.3 * k.drag * flap
             rig.dog = dog
         case "cham": fit.paint.update(p.yaw + t * 1.1)
-        case "tyres":
+        case "tyres", "monster":
             let dt = last.map { t - $0 } ?? 0, rolled = p.along - along
             // The back pair spin against the brake through the burnout, and on while they lay rubber.
             let burning = t >= SPLASH_BURN_FROM && t < SPLASH_IGNITE + 0.25

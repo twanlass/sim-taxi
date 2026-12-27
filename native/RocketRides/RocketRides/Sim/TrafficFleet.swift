@@ -358,29 +358,33 @@ final class Traffic {
 
     @discardableResult func reviveWrecks() -> Int {
         var revived = 0
-        let taxi = self.taxi
         var k = 0
         while k < cars.count {
             let car = cars[k]
             k += 1
             if !car.crashed || car.isTaxi || car.police || car.guest { continue }
-            let before = cars.count
-            spawnOne({ spot in
-                if closedLanes.contains(spot.lane.id) { return false }
-                let at2 = spot.lane.path.at(spot.s)
-                return hypot(at2.x - taxi.x, at2.z - taxi.z) >= SPAWN_CLEARANCE
-            })
-            if cars.count == before { continue }
-            let fresh = cars.removeLast()
-            car.revive(from: fresh)
-            let at = car.lane.path.at(car.s)
-            car.x = at.x
-            car.z = at.z
-            car.yaw = dirYaw(car.d)
-            car.prevSteerYaw = car.yaw
-            revived += 1
+            if reviveCar(car) { revived += 1 }
         }
         return revived
+    }
+    /// One of them, mid-run: a car the monster wheels flattened (Game/Rollover.swift). False if there was no room for it.
+    func reviveCar(_ car: Car) -> Bool {
+        let before = cars.count
+        let taxi = self.taxi
+        spawnOne({ spot in
+            if closedLanes.contains(spot.lane.id) { return false }
+            let at = spot.lane.path.at(spot.s)
+            return hypot(at.x - taxi.x, at.z - taxi.z) >= SPAWN_CLEARANCE
+        })
+        if cars.count == before { return false }
+        let fresh = cars.removeLast()
+        car.revive(from: fresh)
+        let at = car.lane.path.at(car.s)
+        car.x = at.x
+        car.z = at.z
+        car.yaw = dirYaw(car.d)
+        car.prevSteerYaw = car.yaw
+        return true
     }
     func trimToStart() {
         if !policeCars.isEmpty { clearPolice() }

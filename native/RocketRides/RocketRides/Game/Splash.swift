@@ -316,6 +316,8 @@ final class SplashSim {
     let debris: Debris?
     let pools: SplashPools
     weak var sound: SplashSoundSink?
+    /// How far the monster wheels stand the car up (`TaxiFit.ride`), for the flame.
+    let ride: Double
     let rng: Rng
     let landRing: V3
     let axles: (frontFwd: Double, frontTrack: Double, rearBack: Double, rearTrack: Double)
@@ -323,10 +325,11 @@ final class SplashSim {
     var aspect: () -> Double
 
     init(data: SplashData, debris: Debris?, pools: SplashPools, sound: SplashSoundSink?, sidePipes: SidePipes? = nil,
-         aspect: @escaping () -> Double) {
+         ride: Double = 0, aspect: @escaping () -> Double) {
         self.debris = debris
         self.pools = pools
         self.sound = sound
+        self.ride = ride
         self.aspect = aspect
         rng = Rng(0x5ef1a5)
         landRing = data.linear("landRing")
@@ -427,7 +430,7 @@ final class SplashSim {
         car.z = p.z
         car.yaw = p.yaw
         car.shownPitch = p.pitch
-        car.shownLift = p.y
+        car.shownLift = p.y + ride
         if debris != nil && t >= SPLASH_STAGE_IN { stepDebris(t, dtl, p) }
 
         while touched < SPLASH_TOUCHDOWNS.count && t >= SPLASH_TOUCHDOWNS[touched] {

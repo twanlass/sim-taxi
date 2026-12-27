@@ -7,7 +7,8 @@
  *     [--worn beanie,jet]       shop parts: each is fitted once, and a copy of `taxi-part-<id>` grafted (one mesh, as
  *                               the hats are), or of the group `taxi-<id>` if it has one, which Game/PartsMesh.swift
  *                               puts on the taxi.
- *                               `dog` brings its tongue too, and its ears and tongue go in straight, as kit.mjs has them
+ *                               `dog` brings its tongue too, and its ears and tongue go in straight, as kit.mjs has them. The monster
+ *                               wheels are `monster-front-left` and so on, and `monster-frame` (Game/TaxiParts.swift)
  *     [--swap drawbridge]       a web change to the shape of something the kit already has: its subtree is
  *                               rewritten in place, node for node, so the two trees must match by name and order
  *
@@ -55,11 +56,13 @@ names.push(...await page.evaluate(async (ids) => {
   const bends = { 'taxi-part-dog-ear-left': () => dogEarGeometry(-1), 'taxi-part-dog-ear-right': () => dogEarGeometry(1), 'taxi-part-dog-tongue': dogTongueGeometry };
   const taxi = scene.getObjectByName('taxi');
   return ids.flatMap((id) => {
-    traffic.setTaxiParts({ [id]: 1 });
+    // The monster wheels are five meshes of one part.
+    const fit = id.startsWith('monster-') ? 'monster' : id;
+    traffic.setTaxiParts({ [fit]: 1 });
     // The group itself: a copy of its fire is not on the bloom's list, and this page is thrown away.
     const parts = [taxi.getObjectByName(`taxi-${id}`) ?? taxi.getObjectByName(`taxi-part-${id}`).clone(),
       ...(id === 'dog' ? [taxi.getObjectByName('taxi-part-dog-tongue').clone()] : [])];
-    traffic.setTaxiParts({ [id]: 0 });
+    traffic.setTaxiParts({ [fit]: 0 });
     for (const part of parts) {
       part.traverse((o) => {
         if (bends[o.name]) o.geometry = bends[o.name]();

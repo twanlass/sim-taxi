@@ -104,8 +104,9 @@ final class PartsWire {
         let gear = owned.gear(), taxi = game.traffic.taxi
         taxi.armor = gear.armor
         taxi.motor = gear.top * gear.loco
+        taxi.monster = rig.has("monster")
         game.crash?.taxiRig.hold(glove: rig.has("glove"), trunk: PartsWire.TRUNK.contains { rig.has($0) })
-        game.setTaxiFit(TaxiFit(bar: rig.has("bar"), engine: rig.has("engine"), tyres: rig.has("tyres"), cham: rig.has("cham")))
+        game.setTaxiFit(TaxiFit(rig.has))
     }
 
     /// What goes on the trunk, one at a time.
@@ -143,7 +144,7 @@ final class PartsWire {
         rig.fitted = ids
         rig.gloveOut = 0
         game.crash?.taxiRig.hold(glove: rig.has("glove"), trunk: PartsWire.TRUNK.contains { rig.has($0) })
-        game.setTaxiFit(TaxiFit(bar: rig.has("bar"), engine: rig.has("engine"), tyres: rig.has("tyres"), cham: rig.has("cham")))
+        game.setTaxiFit(TaxiFit(rig.has))
     }
 
     // MARK: The frame

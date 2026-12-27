@@ -666,8 +666,12 @@ export function monsterWheel(side = 1) {
   const LUGS = 13;
   for (let i = 0; i < LUGS * 2; i++) {
     const s = i % 2 ? 1 : -1;
-    const g = block(0.17, 0.2, h * 0.94, 0.03, r - 0.1, 0, s * h * 0.53, black, FINISH.TYRE);
-    parts.push(g.rotateZ((i / (LUGS * 2)) * PI * 2));
+    // Six faces and no broken edges: a rounded one is 142 triangles, and there are 104 of them on the car.
+    const lug = new THREE.BoxGeometry(0.17, 0.22, h * 0.98);
+    const p = lug.attributes.position;
+    for (let k = 0; k < p.count; k++) if (p.getX(k) > 0) p.setXYZ(k, p.getX(k), p.getY(k) * 0.74, p.getZ(k) * 0.86);
+    lug.computeVertexNormals();
+    parts.push(paint(lug.translate(r - 0.1, 0, s * h * 0.53), black, FINISH.TYRE).rotateZ((i / (LUGS * 2)) * PI * 2));
   }
   parts.push(rod(rim, 0.02, 'z', 0, 0, 0.02 - h, 'taxiTrim'));
   const face = h - 0.13;
@@ -692,11 +696,11 @@ export function monsterFrame() {
     parts.push(paint(new THREE.SphereGeometry(0.17, 12, 8).translate(e * axle, y, 0), 'partIron'));
     for (const s of [-1, 1]) {
       const [x, side] = [e * (axle - 0.16), s * 0.56];
-      const coil = Array.from({ length: 25 }, (_, i) => {
-        const a = (i / 24) * PI * 2 * 3;
-        return [x + cos(a) * 0.1, y + 0.04 + (0.5 * i) / 24, side + sin(a) * 0.1];
+      const coil = Array.from({ length: 17 }, (_, i) => {
+        const a = (i / 16) * PI * 2 * 2;
+        return [x + cos(a) * 0.1, y + 0.04 + (0.5 * i) / 16, side + sin(a) * 0.1];
       });
-      parts.push(tube(coil, 0.032, 'partRed', 5, 48), rod(0.04, 0.5, 'y', x, y + 0.28, side, 'bumperChrome', undefined, 8));
+      parts.push(tube(coil, 0.032, 'partRed', 4, 24), rod(0.04, 0.5, 'y', x, y + 0.28, side, 'bumperChrome', undefined, 8));
     }
   }
   return merge(parts);

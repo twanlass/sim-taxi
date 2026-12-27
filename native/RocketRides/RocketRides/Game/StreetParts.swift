@@ -8,8 +8,8 @@ import simd
 
 /// `disco` shares the goose's spot on the roof, `jet` and `eject` the magnet's on the trunk, and there is
 /// one hat at a time, so `all` is the goose, the magnet and the sombrero.
-private let NOT_IN_ALL: Set<String> = ["jet", "eject", "disco", "beanie", "cowboy", "dog"]
-let PART_IDS = ["bar", "engine", "jet", "tyres", "cham", "glove", "magnet", "eject", "goose", "disco", "paint", "sombrero", "beanie", "cowboy", "dog"]
+private let NOT_IN_ALL: Set<String> = ["jet", "monster", "eject", "disco", "beanie", "cowboy", "dog"]
+let PART_IDS = ["bar", "engine", "jet", "tyres", "monster", "cham", "glove", "magnet", "eject", "goose", "disco", "paint", "sombrero", "beanie", "cowboy", "dog"]
 /// geometry/rooftoys.js `HATS`.
 let HAT_IDS = ["sombrero", "beanie", "cowboy", "dog"]
 /// `?parts=glove,magnet` (or `all`), here `-parts`: parts on the taxi without going to the shop, in the

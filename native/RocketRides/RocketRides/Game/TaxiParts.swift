@@ -16,7 +16,15 @@ import simd
 
 /// Which parts are on (the web's `setParts({ bar, engine, tyres, cham })`; each is there or not).
 struct TaxiFit: Equatable {
-    var bar = false, engine = false, tyres = false, cham = false
+    var bar = false, engine = false, tyres = false, monster = false, cham = false
+    /// What is fitted, by its id.
+    init(_ has: (String) -> Bool = { _ in false }) {
+        bar = has("bar"); engine = has("engine"); tyres = has("tyres"); monster = has("monster"); cham = has("cham")
+    }
+    /// How far the monster wheels stand the car up, in its own units (geometry/taxi.js `rideHeight`).
+    var ride: Double { monster ? MONSTER.lift : 0 }
+    /// The garage's own wheels are on, and the stock ones put away.
+    var wheels: Bool { tyres || monster }
 }
 
 /// A baked mesh's own vertices, three floats each (`Renderer.bakedMesh`).
@@ -130,6 +138,8 @@ final class TaxiPartsRig {
 
     private let bar: KitNode?, motor: KitNode?
     private let wheels: [KitNode]
+    /// The monster wheels, the front pair first, and the axles and coils they show under the car.
+    private let monster: [KitNode], monsterFrame: KitNode?
     private var roll = 0.0, rearRoll = 0.0
     /// The shell's vertices ahead of its stock rear wheels (`bodyCount`); nil from an older kit.
     private let bodyVertices: Int?
@@ -138,6 +148,17 @@ final class TaxiPartsRig {
         bar = kit.node("taxi-part-bar", under: taxi)
         motor = kit.node("taxi-part-motor", under: taxi)
         wheels = ["front-left", "front-right", "rear-left", "rear-right"].compactMap { kit.node("taxi-part-wheel-\($0)", under: taxi) }
+        // Grafted into the kit at its top (tools/kitgraft.mjs), so hung here on what the web hangs them on:
+        // the front pair on the stock wheels, to steer with them. A clone of the taxi carries its own.
+        func hang(_ name: String, on parent: KitNode) -> KitNode? {
+            kit.node(name, under: taxi) ?? kit.node(name).map { kit.clone($0, under: parent) }
+        }
+        monster = ["front-left", "front-right", "rear-left", "rear-right"].compactMap { at in
+            let steered = at == "front-left" ? "taxi-wheel-left" : at == "front-right" ? "taxi-wheel-right" : nil
+            return hang("taxi-part-monster-\(at)", on: steered.flatMap { kit.node($0, under: taxi) } ?? taxi)
+        }
+        monsterFrame = hang("taxi-part-monster-frame", on: taxi)
+        if monster.count != 4 || monsterFrame == nil { print("[native] taxi: the kit lacks the monster wheels: graft them") }
         bodyVertices = kit.node("taxi-shell", under: taxi)?.bodyVertices
         if bar == nil || motor == nil || wheels.count != 4 || bodyVertices == nil {
             print("[native] taxi: the kit lacks the garage's parts: re-bake it")
@@ -151,7 +172,9 @@ final class TaxiPartsRig {
         show(bar, parts.bar)
         show(motor, parts.engine)
         for w in wheels { show(w, parts.tyres) }
-        if parts.tyres != fit.tyres { wheelsVersion += 1 }
+        for w in monster { show(w, parts.monster) }
+        show(monsterFrame, parts.monster)
+        if parts.wheels != fit.wheels { wheelsVersion += 1 }
         fit = parts
         paint.set(parts.cham)
     }
@@ -160,12 +183,13 @@ final class TaxiPartsRig {
     /// left alone: they are the same all the way round, so a roll would not show.
     /// `rear` is the back pair's own distance, for a burnout.
     func roll(_ dist: Double, rear: Double? = nil) {
-        guard fit.tyres else { return }
-        func step(_ d: Double) -> Double { max(-TaxiPartsRig.ROLL_MAX, min(TaxiPartsRig.ROLL_MAX, d / (TaxiPartsRig.WHEEL_R * TAXI_SCALE))) }
+        guard fit.wheels else { return }
+        let r = fit.monster ? MONSTER.r : TaxiPartsRig.WHEEL_R
+        func step(_ d: Double) -> Double { max(-TaxiPartsRig.ROLL_MAX, min(TaxiPartsRig.ROLL_MAX, d / (r * TAXI_SCALE))) }
         roll -= step(dist)
         rearRoll -= step(rear ?? dist)
         // Front pair first (`init`).
-        for (n, w) in wheels.enumerated() { w.setEuler(0, 0, n < 2 ? roll : rearRoll) }
+        for (n, w) in (fit.monster ? monster : wheels).enumerated() { w.setEuler(0, 0, n < 2 ? roll : rearRoll) }
     }
 
     // MARK: The patches
@@ -190,7 +214,7 @@ final class TaxiPartsRig {
             for name in ["taxi-shell", "taxi-wheel-left", "taxi-wheel-right"] {
                 if stock[name] == nil { stock[name] = bake(name)?.positions ?? [] }
                 guard var p = stock[name], !p.isEmpty else { continue }
-                if fit.tyres {
+                if fit.wheels {
                     // The shell keeps its body; a stock front wheel goes whole. Folded to its axle's
                     // height inside the bigger tire, where a triangle of no size draws nothing.
                     let from = name == "taxi-shell" ? (bodyVertices ?? p.count / 3) * 3 : 0

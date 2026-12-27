@@ -976,6 +976,7 @@ final class Game {
     func setTaxiFit(_ fit: TaxiFit) {
         taxiMesh?.parts.set(fit)
         crash?.taxiRig.fit(bar: fit.bar, engine: fit.engine)
+        traffic.taxi.ride = fit.ride * TAXI_SCALE
         traffic.taxi.sidePipes = fit.engine ? TAXI_SIDE_PIPES : nil
         traffic.taxi.noseReach = fit.bar ? TAXI_NOSE_BAR : TAXI_NOSE
     }
