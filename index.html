@@ -612,6 +612,54 @@
       }
       #heat-meter .heat-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; }
       @media (min-width: 540px) { #heat-meter { top: 0; height: var(--hud-row); } }
+      /* The shift meter (game/shiftmeter.js, Tyler, 2026-12-26), the default in the shift bar's place: the
+         seconds left as a number, then a strip of taxi checkers with a tick between fares. The number's
+         box is a fixed width, so the strip never moves, whatever the time reads or when the alarm clock
+         takes the number's place. `--square` is fitted to the ticks by the module. */
+      #shift-bar.is-meter { width: 240px; }
+      .shift-bar.is-meter { flex-direction: row; gap: 14px; position: relative; }
+      #shift-start-meter.is-meter { position: fixed; }
+      .is-meter .shift-bar-label {
+        position: relative; flex: none; width: 62px; height: 41px; display: grid; place-items: center;
+        font-size: 25px; line-height: 41px; letter-spacing: 0.03em; z-index: 1;
+      }
+      .is-meter .shift-bar-number { display: block; }
+      /* Red or green on a sunlit street is unreadable bare. */
+      .is-meter:is(.is-warn, .is-made) .shift-bar-number {
+        -webkit-text-stroke: 5px var(--meter-ink); paint-order: stroke fill; text-shadow: none;
+      }
+      .is-meter.is-warn .shift-bar-number { color: var(--meter-late); }
+      .is-meter.is-made .shift-bar-number { color: var(--meter-made); }
+      .is-meter.is-alarm .shift-bar-number { visibility: hidden; }
+      .is-meter .shift-clock-alarm {
+        position: absolute; left: 50%; top: 50%; width: 280px; height: 280px; margin: -140px 0 0 -140px; pointer-events: none;
+      }
+      .is-meter .shift-bar-track {
+        flex: none; width: 164px; height: 16px; border-radius: 4px; overflow: visible;
+        box-shadow: 0 0 0 3px var(--meter-ink), 0 3px 3px 2px rgba(0, 0, 0, 0.28);
+      }
+      .is-meter :is(.shift-bar-rest, .shift-bar-fill) {
+        position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px;
+        background: conic-gradient(var(--a) 25%, var(--b) 0 50%, var(--a) 0 75%, var(--b) 0) 0 0 / calc(2 * var(--square)) 16px;
+      }
+      .is-meter .shift-bar-rest { width: 100%; --a: var(--meter-off); --b: var(--meter-off-dark); }
+      .is-meter .shift-bar-fill { max-width: 100%; --a: var(--meter-on); --b: var(--meter-ink); transition: width 0.55s cubic-bezier(0.34, 1.4, 0.64, 1); }
+      .is-meter:is(.is-made, .is-break) .shift-bar-fill { --a: var(--meter-made); }
+      .is-meter.is-alarm .shift-bar-rest { animation: shift-meter-late 0.5s steps(1) infinite; }
+      @keyframes shift-meter-late { 50% { --a: var(--meter-late); --b: var(--meter-late-dark); } }
+      .is-meter .shift-bar-notch {
+        top: -1px; bottom: -1px; width: 3px; border-radius: 0; opacity: 1; background: var(--meter-tick);
+        box-shadow: 0 0 0 2px var(--meter-ink);
+      }
+      .is-meter .shift-bar-extra { position: absolute; left: 100%; margin-left: 9px; font-size: 17px; line-height: 41px; }
+      /* Words in place of the number (off duty, before the first clock): over the strip, both in the middle. */
+      .is-meter.is-words { flex-direction: column; gap: 5px; }
+      .is-meter.is-words .shift-bar-label {
+        width: auto; height: 14px; font-size: 13px; line-height: 14px; letter-spacing: 0.08em;
+      }
+      /* Wider than the notched bar, so it needs a wider screen to clear a five-figure cash total. */
+      @media (max-width: 639px) { #shift-bar.is-meter { top: calc(var(--hud-row) + 2px); height: 41px; } }
+      @media (prefers-reduced-motion: reduce) { .is-meter.is-alarm .shift-bar-rest { animation: none; --a: var(--meter-late); --b: var(--meter-late-dark); } }
       .shift-bar.is-snap .shift-bar-fill, .shift-bar.is-snap .shift-bar-taxi { transition: none; }
       .shift-bar.is-break .shift-bar-label { color: #6BE08A; }
       /* A timed shift's last seconds (game/shiftbar.js LATE_SECS), in the shift clock's own red. */

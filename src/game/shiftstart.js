@@ -11,10 +11,12 @@
  * **The big bar is a second shift bar, laid exactly over the HUD's own** (same module, same CSS class)
  * and carried to the middle by a transform that eases to nothing. So where it lands is wherever the
  * HUD's bar is, upright or sideways, and handing over to the real one moves no pixel. The slot is
- * measured each frame, so a phone turned mid-flight still lands it.
+ * measured each frame, so a phone turned mid-flight still lands it. What lands on the middle of the screen
+ * is the bar's track, wherever in the bar it sits: `makeBar` is either bar (game/shiftmeter.js has the
+ * timer beside its track, game/shiftbar.js a label over it).
  *
  * Its notches come in one fare at a time with the count, which is what says a notch *is* a fare. Its
- * label ("Shift 3 · 2:00") waits for the flight: over it, the title and the clock already say both.
+ * label (the timer, or "Shift 3 · 2:00") waits for the flight: over it, the title and the clock already say both.
  *
  * A tap (or Enter/Space) once the numbers have landed goes straight to the flight. In Joystick mode the
  * black lets touches through to the stick and pedals, so the tap is only listened for, never eaten.
@@ -48,7 +50,7 @@ export const shiftStartFlight = (ms) => {
 const mmss = (secs) => `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
 
 /** `slot` is the HUD's own bar, hidden while the big one stands in for it. */
-export function createShiftStart({ parent = document.body, slot }) {
+export function createShiftStart({ parent = document.body, slot, makeBar = createShiftBar }) {
   let card = null;
   let meter = null;
   let since = 0;
@@ -112,16 +114,16 @@ export function createShiftStart({ parent = document.body, slot }) {
       meter.id = 'shift-start-meter';
       meter.setAttribute('aria-hidden', 'true');
       parent.append(card, meter);
-      const bar = createShiftBar(meter);
+      const bar = makeBar(meter);
       bar.set({ shift, done: 0, quota, clock: seconds });
       const label = meter.querySelector('.shift-bar-label');
       const track = meter.querySelector('.shift-bar-track');
-      // The HUD's track is a dark glass, made to sit over the city: on black it is not there. So a
-      // lighter one lies over it, and thins out to the HUD's own as the bar flies.
+      // The notched bar's track is a dark glass, made to sit over the city: on black it is not there. So a
+      // lighter one lies over it, and thins out to the HUD's own as the bar flies. The checkers show as they are.
       const lit = el('span', 'shift-bar-fill');
       lit.style.width = '100%';
       lit.style.background = PALETTE.shiftStartTrack;
-      track.prepend(lit);
+      if (!meter.classList.contains('is-meter')) track.prepend(lit);
       const notches = [...meter.querySelectorAll('.shift-bar-notch')];
       window.addEventListener('pointerdown', skip, true);
       window.addEventListener('keydown', onKey, true);
@@ -146,10 +148,11 @@ export function createShiftStart({ parent = document.body, slot }) {
         meter.style.height = `${home.height}px`;
         const at = berth.getBoundingClientRect();
         const away = 1 - shiftStartFlight(ms);
-        const k = 1 + (at.width / Math.max(1, home.width) - 1) * away;
+        const k = 1 + (at.width / Math.max(1, track.offsetWidth) - 1) * away;
         // The track lands on the berth's middle, not the bar's: the label over it is not showing yet.
         const drop = track.offsetTop + track.offsetHeight / 2 - home.height / 2;
-        const dx = at.left + at.width / 2 - (home.left + home.width / 2);
+        const aside = track.offsetLeft + track.offsetWidth / 2 - home.width / 2;
+        const dx = at.left + at.width / 2 - (home.left + home.width / 2) - aside * k;
         const dy = at.top + at.height / 2 - (home.top + home.height / 2) - drop * k;
         meter.style.transform = `translate(${dx * away}px, ${dy * away}px) scale(${k})`;
         meter.style.opacity = `${clamp01((ms - COUNT_AT + 120) / 250)}`;
