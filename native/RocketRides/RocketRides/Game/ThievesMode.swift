@@ -20,7 +20,8 @@ enum ThievesLook {
         let c = hexLinear(PAINT[k])
         return SIMD3(powf(c.x, 1.6), powf(c.y, 1.6), powf(c.z, 1.6))
     }
-    static let STEAL_SLOW = 0.3                 // the clock's speed as a steal lands
+    static let STEAL_SLOW = 0.3                 // the clock's speed as a hard steal lands
+    static let STEAL_SLOW_V = 14.0              // how hard, closing u/s: a touch does not stop the game
     static let STEAL_SLOW_FOR = (0.3, 0.6)      // real seconds of it, softest steal to hardest
     static let WAIST = 1.25                     // what a thrown rider turns over about, in figure units
     static let GET_UP = 0.22                    // s to be back on their feet after the last bounce
@@ -248,12 +249,12 @@ final class ThievesMode {
                 game.camera.kickShake(0.35 + hard * 0.9)
                 sound("bump", 0.5 + hard * 0.5)
             case let .steal(thief, _, _, x, z, closing):
-                let hard = min(1, max(0, (closing - ThievesK.STEAL_V) / 24))
+                let hard = min(1, max(0, closing / 32))
                 let (short, long) = ThievesLook.STEAL_SLOW_FOR
-                slow = short + (long - short) * hard
-                game.camera.kickShake(1.6 + hard * 1.6)
+                if closing >= ThievesLook.STEAL_SLOW_V { slow = short + (long - short) * hard }
+                game.camera.kickShake(0.6 + hard * 2.6)
                 game.fx?.sparks.burst(x, 1.2, z, thief.car.yaw, Int((12 + hard * 16).rounded()), 8)
-                sound("crash", 0.6 + hard * 0.4)
+                sound("crash", 0.3 + hard * 0.7)
                 sound("angry")
             case let .bounce(_, x, z): game.fx?.dust.burst(x, z, 0, 7, 0.4)
             case .pickup: sound("doorClose")

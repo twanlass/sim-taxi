@@ -6,7 +6,7 @@ import SwiftUI
 
 /// What is on the cards and sheets: changes a few times a second at most.
 struct ThievesBoard: Equatable {
-    struct Card: Equatable { var name: String, cash: Int, fuel: Double, has: Bool, paint: UInt32, fares: Int, steals: Int }
+    struct Card: Equatable { var name: String, cash: Int, has: Bool, paint: UInt32, fares: Int, steals: Int }
     struct Seat: Equatable { var title: String, sub: String, paint: UInt32?, joined: Bool }
     var screen = ThievesMode.Screen.lobby
     var paused = false
@@ -58,7 +58,7 @@ extension GameUI {
         b.shout = mode.shout?.text
         func card(_ c: ThievesCab) -> ThievesBoard.Card {
             .init(name: mode.name(c.index) ?? (mode.screen == .results ? "\(ThievesLook.NAMES[c.index]) robot" : "Robot"), cash: c.cash,
-                  fuel: (c.fuel * 100).rounded() / 100, has: c.rider != nil, paint: hex(ThievesLook.PAINT[c.index]), fares: c.fares, steals: c.steals)
+                  has: c.rider != nil, paint: hex(ThievesLook.PAINT[c.index]), fares: c.fares, steals: c.steals)
         }
         b.cards = mode.match.cabs.map(card)
         b.cabs = mode.cabs; b.joined = mode.joined.count
@@ -155,13 +155,8 @@ struct ThievesView: View {
         return VStack(alignment: .leading, spacing: 0) {
             Text(c.name).font(.game(u * 1.15, 700)).foregroundColor(c.has ? ThievesView.ink : paint)
             Text("$\(c.cash)").font(Font(GameFont.ui(u * 2.7, 700, tabular: true))).foregroundColor(front)
-            ZStack(alignment: .leading) {
-                Capsule().fill(c.has ? Color.black.opacity(0.2) : Color.white.opacity(0.17))
-                Capsule().fill(c.has ? ThievesView.ink : paint).frame(width: max(0, u * 9.8 * CGFloat(c.fuel)))
-            }
-            .frame(width: u * 9.8, height: u * 0.45)
-            .padding(.top, u * 0.4)
         }
+        .frame(width: u * 9.8, alignment: .leading)
         .padding(.horizontal, u * 1.1).padding(.vertical, u * 0.7)
         .background(
             ZStack(alignment: .bottom) {
@@ -310,7 +305,7 @@ struct ThievesView: View {
         }
     }
 
-    /// Where the pedals are, by what is in hand: these are the solo game's, with Loco on its own button.
+    /// Where the pedals are, by what is in hand: the solo game's.
     private var controls: some View {
         Text(ThievesView.CONTROLS).font(.game(u * 1.4, 700)).foregroundColor(Color(hex: UIPalette.thievesGrey))
     }

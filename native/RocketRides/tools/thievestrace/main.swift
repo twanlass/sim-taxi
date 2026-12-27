@@ -92,12 +92,12 @@ for count in [2, 3, 4] {
 // The steal's own rule, staged: a cab driven into a carrier's side.
 do {
     struct Hit { var stolen = false, early = false, reachable = false; var fare = 0; var flew: Double? }
-    func hit(_ vThief: Double, _ vOwn: Double, _ seed: Int = 11) -> Hit {
+    func hit(_ vThief: Double, _ vOwn: Double, _ seed: Int = 11, held: Double = 9) -> Hit {
         let still: (ThievesCab, Double) -> ThievesInput = { _, _ in ThievesInput() }
         let (match, _) = build(seed, 2, [still, still])
         while match.phase != .play { match.update(DT) }
         let victim = match.cabs[0], thief = match.cabs[1], rider = match.riders[0]
-        rider.state = .ride; rider.holder = victim; victim.rider = rider
+        rider.state = .ride; rider.t = held; rider.holder = victim; victim.rider = rider
         let yaw = victim.car.yaw
         // Nose to tail in the carrier's own lane, the thief behind.
         thief.drive.place(x: victim.car.x - cos(yaw) * 4.2, z: victim.car.z + sin(yaw) * 4.2, yaw: yaw, v: vThief)
@@ -117,17 +117,23 @@ do {
         out.fare = rider.fare
         return out
     }
-    let hard = hit(ThievesK.STEAL_V + 8, 0)
-    check("a hard ram pops the rider out, worth more", hard.stolen && hard.fare == 30, "$\(hard.fare)")
-    let soft = [1, 7, 11, 23].map { hit(ThievesK.STEAL_V + 2, 0, $0) }
+    let hard = hit(16, 0)
+    check("a ram pops the rider out, worth more", hard.stolen && hard.fare == 30, "$\(hard.fare)")
+    let soft = [1, 7, 11, 23].map { hit(4, 0, $0) }
     let loco = [1, 7, 11, 23].map { hit(24, -8, $0) }
     let mean = { (runs: [Hit]) in runs.reduce(0) { $0 + ($1.flew ?? 0) } / Double(runs.count) }
     check("the harder the hit, the farther the fumble", mean(loco) > mean(soft) + 3,
-          "\(f1(mean(soft))) units off a soft one, \(f1(mean(loco))) head on at Loco")
+          "\(f1(mean(soft))) units off a tap, \(f1(mean(loco))) head on at Loco")
     check("nobody has them before the first bounce, and they come down where a cab can go",
           (soft + loco).allSatisfy { $0.stolen && !$0.early && $0.reachable && $0.flew != nil })
-    check("a nudge does not", !hit(4, 0).stolen)
-    check("nor does backing hard into somebody: the carrier who hits first keeps the rider", !hit(0, -18).stolen)
+    check("a carrier who does the hitting loses them too", hit(0, -18).stolen)
+    check("not in the moment after they got in", !hit(16, 0, 11, held: 0).stolen)
+    // The solo game's gas: flames and the whole of its top speed, for as long as it is held.
+    let (match, _) = build(11, 2, [{ _, _ in ThievesInput(loco: true) }, { _, _ in ThievesInput() }])
+    while match.phase != .play { match.update(DT) }
+    var lit = 0, top = 0.0
+    for _ in 0..<300 { match.update(DT); lit += match.cabs[0].burning ? 1 : 0; top = max(top, match.cabs[0].car.v) }
+    check("the gas burns for as long as it is held", lit == 300 && top > 20, "\(lit) of 300 frames, \(f1(top)) u/s")
 }
 
 // The camera: tight when they are together, wide when they are not.

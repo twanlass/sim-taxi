@@ -10,7 +10,7 @@ title menu, with the pedals laid out as in the solo game:
 
 Two minutes, most cash wins. There is always one fewer rider than cabs, up to two, so somebody has to
 steal. Drive through a rider to pick them up and through their ring to drop them off, at any speed.
-A ram pops the rider out of the roof and **anyone** can have them.
+Touch another cab and whoever is aboard pops out of the roof, and **anyone** can have them.
 
 **The fumble.** The rider comes loose like a fumbled football (Tyler, 2026-12-26: "the rider bounces a
 little farther away (or based on impact speed) … that way you can re-capture the rider if you fumble").
@@ -20,12 +20,16 @@ scoop them up in mid-tumble, the cab that lost them included.
 
 | Rule | Number | Where |
 |---|---|---|
-| A ram steals | the hitter brings ≥ 8 u/s, and more than the carrier does | `STEAL_V` |
+| A touch fumbles | any speed, whoever hit whom; not in the first 0.7 s aboard | `HOLD` |
 | A rider pays | $20, plus $10 for every time they were stolen | `BASE_FARE`, `STEAL_BONUS` |
-| A fumble carries them | 9 units off the softest steal, up to 27 | `FUMBLE_MIN`, `FUMBLE_MAX` |
-| Loco | 2.4 s of tank, 6 s to refill | `LOCO_SECONDS`, `LOCO_REFILL` |
+| A fumble carries them | 9 units off a tap, up to 27 | `FUMBLE_MIN`, `FUMBLE_MAX` |
+| The gas | the solo game's: Loco, flames and all, bottomless | `LOCO_V` |
 
-The second half of the steal rule is the defence: a carrier who turns and hits first keeps the rider.
+The first game with two people on the TV set both of the last rows (Tyler, 2026-12-26). A ram had to bring
+8 u/s and more than the carrier did, which read as "you really have to hit another taxi hard"; and Loco was
+a button of its own on a 2.4 s tank that took 6 s to fill, so the gas gave no flames and Loco mostly gave
+nothing. The defence now is to stay out of reach. Only a hard hit (closing at 14 u/s) slows the clock, and
+only one that brings 8 stuns. The robots go flat out in spells, so a player holding the gas gets away.
 Traffic, walls and other cabs cost no health. There are no shifts, shop, repairs or cops.
 
 ## The camera
@@ -61,11 +65,11 @@ The page draws with WebGL (`WEBGL_ONLY_PAGE` in `src/util/gpu.js`), and the draw
 
 ## Playing it
 
-| | Drive | Loco | Brake / drift | Join |
+| | Steer | Gas | Brake / drift | Join |
 |---|---|---|---|---|
-| Controller | left stick, R2 gas | ✕ | □, L1 or L2 | ✕ |
-| Keyboard, left | WASD | Space | S | Space |
-| Keyboard, right | arrows | Enter or right Shift | ↓ | Enter |
+| Controller | left stick | ✕ or R2 | □, L1, R1 or L2 | ✕ |
+| Keyboard, left | A, D | W, or either turn key | S | Space |
+| Keyboard, right | ←, → | ↑, or either turn key | ↓ | Enter |
 
 The join button pressed again starts. Robots fill the rest, and the button beside Start sets how many
 cabs there are. `?seed=` pins the city.

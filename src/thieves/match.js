@@ -13,10 +13,11 @@ import { RIGHT, UP, VIEW_DIR } from '../game/camera.js';
 export const ROUND_SECONDS = 120;
 export const COUNTDOWN = 3;
 
-// A ram takes the rider when the other cab brings at least this much speed into the contact, u/s, and
-// more of it than the carrier does: a carrier who turns and hits first keeps the rider. The gas alone
-// tops out at 16, so a square hit on the gas is enough and a brush past is not.
-export const STEAL_V = 8;
+// Any touch between two cabs fumbles whoever is aboard either of them (Tyler, 2026-12-26, after the
+// first game on the TV: "you really have to hit another taxi hard to break loose the rider. I think we
+// should fumble on contact"), but not in this long after they got in, s, or a scrum passes one rider
+// round on the spot.
+export const HOLD = 0.7;
 export const BASE_FARE = 20;
 export const STEAL_BONUS = 10;
 export const PICKUP_R = 4.6;
@@ -25,9 +26,9 @@ export const DROP_R = 5.6;
 // kinda like a fumbled football … that way you can re-capture the rider if you fumble"). The harder the
 // hit the farther they go, each bounce kicks off its own way, and they are a loose ball from the first
 // one: nobody can have them before it, and after it the cab that lost them has as good a claim as any.
-export const FUMBLE_MIN = 9;     // units they travel off the softest hit that steals…
+export const FUMBLE_MIN = 9;     // units they travel off a touch…
 export const FUMBLE_MAX = 27;    // …and the hardest, a block and a bit
-const FUMBLE_PER = 0.72;         // units more for each u/s of closing speed over STEAL_V
+const FUMBLE_PER = 0.5;          // units more for each u/s of closing speed
 const FUMBLE_BOUNCES = 3;        // the touch-downs, the last of which they stay on
 const FUMBLE_G = 34;
 const FUMBLE_KEEP = 0.62;        // of the way they were going, kept by a bounce
@@ -41,14 +42,13 @@ const FUMBLE_ROOM = 1.6;         // clear of a wall, so a cab can always get to 
 const CATCH_Y = 3;               // no higher than this off the ground to be scooped up
 const ROOF = 2.2;
 const RESPAWN = 1.2;
-const LOCO_SECONDS = 2.4;
-const LOCO_REFILL = 6;
-const LOCO_MIN = 0.12;           // of a tank, to light it
 const LOCO_V = 24.2;
 const REHIT = 0.4;
 const BOUNCE = 0.45;
 const RAM_KICK = 0.35;           // extra throw for the cab that was hit, of the closing speed
-const RAM_STUN = 0.45;
+const RAM_STUN = 0.25;
+const STUN_V = 8;                // what the other cab has to bring, u/s, to stun
+const LAUNCH_EVERY = 1.5;        // s between launch sounds of one cab
 
 /** Ground to screen, any scale: the view never turns, so it is two dot products (y is down). */
 export const toScreen = (dx, dz) => ({
@@ -74,7 +74,7 @@ export function createMatch({ traffic, net, rng, seats, spots, drive = {}, secon
       : traffic.enterGuest(middle, { isTruck: false, clearance: 6, tries: 6 });
     if (!car) throw new Error('no road for a cab');
     cabs.push({ index, car, seat: seats[index], input: { stick: null, gas: false, loco: false, brake: false },
-      fuel: 1, burning: false, cash: 0, rider: null, steals: 0, fares: 0 });
+      burning: false, cash: 0, rider: null, steals: 0, fares: 0 });
   });
   const cars = cabs.map((c) => c.car);
   // Everyone else on the road, for the game's own cab-against-traffic collisions. A cab on another
@@ -88,7 +88,7 @@ export function createMatch({ traffic, net, rng, seats, spots, drive = {}, secon
       ...drive, edgeReach: EDGE_REACH, net, taxi: cab.car, toScreen,
       stick: () => cab.input.stick,
       live: () => true,
-      gasHeld: () => cab.input.gas,
+      gasHeld: () => cab.input.gas || cab.input.loco,
       locoHeld: () => cab.burning,
       locoSpeed: () => LOCO_V,
       nearby: () => traffic.cars,
@@ -112,7 +112,7 @@ export function createMatch({ traffic, net, rng, seats, spots, drive = {}, secon
       const t = lane.path.tangentAt(lane.length / 2);
       Object.assign(cab.car, { x: spot.p.x, z: spot.p.z, yaw: Math.atan2(-t.z, t.x), v: 0, stun: 0, free: true });
       cab.drive.place(cab.car.x, cab.car.z, cab.car.yaw);
-      Object.assign(cab, { fuel: 1, burning: false, cash: 0, rider: null, steals: 0, fares: 0 });
+      Object.assign(cab, { burning: false, launched: -9, cash: 0, rider: null, steals: 0, fares: 0 });
     }
     // Nobody starts the round parked inside a car: whatever is standing where a cab goes moves on.
     for (const other of ambient) {
@@ -176,7 +176,7 @@ export function createMatch({ traffic, net, rng, seats, spots, drive = {}, secon
 
   /** Out of the roof and down the road: which way they were hit, give or take, and as far as the hit was hard. */
   function spill(rider, from, nx, nz, closing) {
-    const reach = Math.min(FUMBLE_MAX, FUMBLE_MIN + Math.max(0, closing - STEAL_V) * FUMBLE_PER);
+    const reach = Math.min(FUMBLE_MAX, FUMBLE_MIN + Math.max(0, closing) * FUMBLE_PER);
     const up = 8 + Math.min(9, closing * 0.3);
     // How long the whole thing takes, and so how fast they set off to cover `reach` in it.
     let vy = up;
@@ -259,21 +259,27 @@ export function createMatch({ traffic, net, rng, seats, spots, drive = {}, secon
     }
     a.drive.shove(-nx * depth / 2, -nz * depth / 2, va.x - nx * ja, va.z - nz * ja);
     b.drive.shove(nx * depth / 2, nz * depth / 2, vb.x + nx * jb, vb.z + nz * jb);
+    fumble(a, b, nx, nz, closing, inB > inA, pen);
+    fumble(b, a, -nx, -nz, closing, inA >= inB, pen);
     if (!fresh || closing < 3) return;
     const [thief, victim, bring, own] = inA >= inB ? [a, b, inA, inB] : [b, a, inB, inA];
     events.push({ type: 'ram', thief, victim, x: pen.cx, z: pen.cz, closing });
-    if (bring >= STEAL_V && bring > own) {
-      victim.car.stun = Math.max(victim.car.stun ?? 0, RAM_STUN);
-      if (victim.rider) {
-        const rider = victim.rider;
-        const s = thief === a ? 1 : -1;
-        spill(rider, victim, nx * s, nz * s, closing);
-        rider.fare += STEAL_BONUS;
-        thief.steals += 1;
-        rider.lost = victim;
-        events.push({ type: 'steal', thief, victim, rider, closing, x: pen.cx, z: pen.cz });
-      }
-    }
+    if (bring >= STUN_V && bring > own) victim.car.stun = Math.max(victim.car.stun ?? 0, RAM_STUN);
+  }
+
+  /**
+   * Whoever is aboard `cab` is knocked loose by `other`, which lies along (nx, nz) from it. Struck, they
+   * go away from the hit; having done the striking, they carry on over the front.
+   */
+  function fumble(cab, other, nx, nz, closing, struck, pen) {
+    const { rider } = cab;
+    if (!rider || rider.t < HOLD) return;
+    const s = struck ? -1 : 1;
+    spill(rider, cab, nx * s, nz * s, closing);
+    rider.fare += STEAL_BONUS;
+    other.steals += 1;
+    rider.lost = cab;
+    events.push({ type: 'steal', thief: other, victim: cab, rider, closing, x: pen.cx, z: pen.cz });
   }
 
   function stepRiders(dt) {
@@ -290,7 +296,7 @@ export function createMatch({ traffic, net, rng, seats, spots, drive = {}, secon
         }
         if (near) {
           const back = r.lost === near.c;
-          Object.assign(r, { state: 'ride', holder: near.c, lost: null });
+          Object.assign(r, { state: 'ride', t: 0, holder: near.c, lost: null });
           near.c.rider = r;
           events.push({ type: 'pickup', cab: near.c, rider: r, back });
         }
@@ -327,11 +333,13 @@ export function createMatch({ traffic, net, rng, seats, spots, drive = {}, secon
       const { car } = cab;
       car.stun = Math.max(0, (car.stun ?? 0) - dt);
       cab.input = play ? cab.seat(cab, dt) : { stick: null, gas: false, loco: false, brake: state.phase === 'over' };
-      const wants = cab.input.loco && !cab.input.brake && !(car.stun > 0);
+      // Bottomless, as the game's is: a tank of it ran dry in 2.4 s and read as a broken button.
       const was = cab.burning;
-      cab.burning = wants && (was ? cab.fuel > 0 : cab.fuel > LOCO_MIN);
-      if (cab.burning && !was) events.push({ type: 'loco', cab });
-      cab.fuel = Math.min(1, Math.max(0, cab.fuel + (cab.burning ? -dt / LOCO_SECONDS : dt / LOCO_REFILL)));
+      cab.burning = Boolean(cab.input.loco && !cab.input.brake);
+      if (cab.burning && !was && state.clock - (cab.launched ?? -9) > LAUNCH_EVERY) {
+        cab.launched = state.clock;
+        events.push({ type: 'loco', cab });
+      }
       car.boost = cab.burning;
       car.braking = Boolean(cab.input.brake);
       car.hp = 100;

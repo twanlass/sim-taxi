@@ -12,15 +12,15 @@ const BACK_V = 1;
 const QUARTER = Math.PI / 2;
 
 export const KEYBOARDS = [
-  { id: 'keys-wasd', name: 'WASD', hint: 'Space to go Loco', up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', loco: ['Space'] },
-  { id: 'keys-arrows', name: 'Arrows', hint: 'Enter to go Loco', up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', loco: ['Enter', 'ShiftRight'] },
+  { id: 'keys-wasd', name: 'WASD', hint: 'W to go, S to brake', up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', join: ['Space'] },
+  { id: 'keys-arrows', name: 'Arrows', hint: '↑ to go, ↓ to brake', up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', join: ['Enter', 'ShiftRight'] },
 ];
 
 export function createSeats() {
   const down = new Set();
   const pressed = new Set();     // since the last `poll`
   const padWas = new Map();
-  const ours = new Set(KEYBOARDS.flatMap((k) => [k.up, k.down, k.left, k.right, ...k.loco]));
+  const ours = new Set(KEYBOARDS.flatMap((k) => [k.up, k.down, k.left, k.right, ...k.join]));
   window.addEventListener('keydown', (e) => {
     if (!ours.has(e.code) || e.metaKey || e.ctrlKey) return;
     e.preventDefault();
@@ -40,7 +40,7 @@ export function createSeats() {
   function poll() {
     const out = [];
     for (const k of KEYBOARDS) {
-      if (k.loco.some((c) => pressed.has(c))) out.push({ id: k.id, name: k.name });
+      if (k.join.some((c) => pressed.has(c))) out.push({ id: k.id, name: k.name });
     }
     pressed.clear();
     pads().forEach((pad) => {
@@ -58,9 +58,9 @@ export function createSeats() {
       const v = deadZone(pad.axes[0] ?? 0, pad.axes[1] ?? 0);
       return {
         stick: v ? { dx: v.x * TRAVEL, dy: v.y * TRAVEL, len: Math.max(MIN_LEN, v.mag * TRAVEL) } : null,
-        gas: on(pad, 7) || on(pad, 5),
-        loco: on(pad, 0),
-        brake: on(pad, 2) || on(pad, 4) || on(pad, 6),
+        gas: false,
+        loco: on(pad, 0) || on(pad, 7),       // the game's own gas, flames and all
+        brake: on(pad, 2) || on(pad, 4) || on(pad, 5) || on(pad, 6),
       };
     };
   }
@@ -89,8 +89,8 @@ export function createSeats() {
       const p = yaw === null ? null : headingToStick(yaw, toScreen, drive.tune.stickCorrect);
       return {
         stick: p ? { dx: p.x * TRAVEL, dy: p.y * TRAVEL, len: TRAVEL } : null,
-        gas: !back && (down.has(k.up) || dir !== 0),
-        loco: k.loco.some((c) => down.has(c)),
+        gas: false,
+        loco: !back && (down.has(k.up) || dir !== 0 || k.join.some((c) => down.has(c))),
         brake: back,
       };
     };

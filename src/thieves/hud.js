@@ -40,9 +40,9 @@ export function createHud(camera) {
     const half = Math.ceil(match.cabs.length / 2);
     cards = match.cabs.map((cab, k) => {
       if (k === half) cardsEl.append(clockEl);
-      const node = el('card', cardsEl, `<div class="who"><span>${names[k] ?? 'Robot'}</span><span class="rank"></span></div><div class="cash">$0</div><div class="tank"><i></i></div>`);
+      const node = el('card', cardsEl, `<div class="who"><span>${names[k] ?? 'Robot'}</span><span class="rank"></span></div><div class="cash">$0</div>`);
       node.style.setProperty('--c', paint(k));
-      return { cash: node.querySelector('.cash'), fuel: node.querySelector('i'), node };
+      return { cash: node.querySelector('.cash'), node };
     });
     tags = match.cabs.map((cab, k) => {
       const node = el('pin', pinsEl, '<div class="tag"></div>');
@@ -65,7 +65,6 @@ export function createHud(camera) {
     match.cabs.forEach((cab, k) => {
       const card = cards[k];
       card.cash.textContent = `$${cab.cash}`;
-      card.fuel.style.transform = `scaleX(${cab.fuel.toFixed(3)})`;
       card.node.classList.toggle('has', Boolean(cab.rider));
       place(tags[k].node, project(cab.car.x, cab.rider ? 7.2 : 4.4, cab.car.z));
     });

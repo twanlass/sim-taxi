@@ -12,7 +12,7 @@ import { cityNetwork } from '../src/city/roadnet.js';
 import { createTraffic } from '../src/sim/traffic.js';
 import { buildHeightField } from '../src/game/sightline.js';
 import { buildingBoxes } from '../src/game/freedrive.js';
-import { createMatch, ROUND_SECONDS, STEAL_V } from '../src/thieves/match.js';
+import { createMatch, ROUND_SECONDS } from '../src/thieves/match.js';
 import { createBot, createWays } from '../src/thieves/bots.js';
 import { createFraming, framePoints, frameFor, inFrame, ZOOM_NEAR, ZOOM_FAR } from '../src/thieves/framing.js';
 import { goalSpots } from '../src/thieves/spots.js';
@@ -94,12 +94,12 @@ for (const count of [2, 3, 4]) {
 // The steal's own rule, staged: a cab driven into a carrier's side.
 {
   const still = () => ({ stick: null, gas: false, loco: false, brake: false });
-  const hit = (vThief, vOwn, seed = 11) => {
+  const hit = (vThief, vOwn, seed = 11, held = 9) => {
     const { match } = build(seed, 2, [still, still]);
     while (match.state.phase !== 'play') match.update(STEP);
     const [victim, thief] = match.cabs;
     const rider = match.riders[0];
-    Object.assign(rider, { state: 'ride', holder: victim });
+    Object.assign(rider, { state: 'ride', t: held, holder: victim });
     victim.rider = rider;
     const yaw = victim.car.yaw;
     // Nose to tail in the carrier's own lane, the thief behind.
@@ -123,17 +123,26 @@ for (const count of [2, 3, 4]) {
     const reachable = victim.drive.collider.distance(rider.x, rider.z) > 1;
     return { stolen, rider, victim, thief, early, flew, reachable };
   };
-  const hard = hit(STEAL_V + 8, 0);
-  check('a hard ram pops the rider out, worth more', hard.stolen && hard.rider.fare === 30, `$${hard.rider.fare}`);
-  const soft = [1, 7, 11, 23].map((seed) => hit(STEAL_V + 2, 0, seed));
+  const hard = hit(16, 0);
+  check('a ram pops the rider out, worth more', hard.stolen && hard.rider.fare === 30, `$${hard.rider.fare}`);
+  const soft = [1, 7, 11, 23].map((seed) => hit(4, 0, seed));
   const loco = [1, 7, 11, 23].map((seed) => hit(24, -8, seed));
   const mean = (runs) => runs.reduce((s, r) => s + r.flew, 0) / runs.length;
   check('the harder the hit, the farther the fumble', mean(loco) > mean(soft) + 3,
-    `${mean(soft).toFixed(1)} units off a soft one, ${mean(loco).toFixed(1)} head on at Loco`);
+    `${mean(soft).toFixed(1)} units off a tap, ${mean(loco).toFixed(1)} head on at Loco`);
   check('nobody has them before the first bounce, and they come down where a cab can go',
     [...soft, ...loco].every((r) => r.stolen && !r.early && r.reachable));
-  check('a nudge does not', !hit(4, 0).stolen);
-  check('nor does backing hard into somebody: the carrier who hits first keeps the rider', !hit(0, -18).stolen);
+  check('a carrier who does the hitting loses them too', hit(0, -18).stolen);
+  check('not in the moment after they got in', !hit(16, 0, 11, 0).stolen);
+  {
+    // The solo game's gas: flames and the whole of its top speed, for as long as it is held.
+    const { match } = build(11, 2, [() => ({ stick: null, gas: false, loco: true, brake: false }), still]);
+    while (match.state.phase !== 'play') match.update(STEP);
+    let lit = 0;
+    let top = 0;
+    for (let k = 0; k < 300; k++) { match.update(STEP); lit += match.cabs[0].burning ? 1 : 0; top = Math.max(top, match.cabs[0].car.v); }
+    check('the gas burns for as long as it is held', lit === 300 && top > 20, `${lit} of 300 frames, ${top.toFixed(1)} u/s`);
+  }
 }
 
 // The camera: tight when they are together, wide when they are not.
