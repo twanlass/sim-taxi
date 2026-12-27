@@ -4285,6 +4285,20 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       && (rolled.reroll === null || rolled.reroll === rerollPrice(1)) && rerollPrice(1) > rerollPrice(0));
     shop.fit([rolled.ids[0]]);
     check('garage: a part that was bought is off the invoice', !shop.offer('shift 1', dice).ids.includes(rolled.ids[0]));
+    {
+      const { priceFor } = await import('../src/game/fares.js');
+      const shortest = priceFor({ i: 0, j: 0 }, { i: 1, j: 0 });
+      const cheapest = [];
+      let dearer = 0;
+      for (let k = 0; k < 200; k++) {
+        const run = createTaxiParts(store);
+        run.load(false);
+        cheapest.push(Math.min(...run.offer('shift 1', dice).ids.map(partPrice)));
+        if (run.offer('shift 2', dice).ids.some((id) => kindOf(id) === 'fun' && partPrice(id) > shortest)) dearer += 1;
+      }
+      check('garage: the first deck of a run has a card the shortest ride pays for, and the next draws from every fun part',
+        Math.max(...cheapest) <= shortest && dearer > 0, `$${Math.max(...cheapest)} against a $${shortest} ride`);
+    }
     shop.clear();
     shop.load(true);
     const bill = shop.bill([REPAIR_ID, 'bar', 'engine'], 0.5);
