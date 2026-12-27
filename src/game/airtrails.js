@@ -23,8 +23,8 @@ export const CORNER = { back: TAXI_TAILPIPE_BACK - 0.15, y: TAXI_DECK_Y, side: 1
 export const TRAIL_LIFE = 0.6;
 // One point every this many units flown. The roll turns once in about 17, so 0.4 is 8° a step.
 const STEP = 0.4;
-// Four flights and more at a point every STEP: a reel clip is the best moments of a whole run, and a
-// run has a few. Older flights fall off the end and play without their wind.
+// The last several flights at a point every STEP. Older ones fall off the end, but for those a reel clip
+// has kept (`keeps`): its flights are the best of a whole run, and the first of them can be an hour old.
 const KEEP = 1200;
 // How many rows of the ribbon are drawn, whatever was laid: at 30 fps a frame is a whole unit of flight and
 // 20° of the roll, and a ribbon straight from point to point had corners in it. A curve through the points
@@ -46,7 +46,8 @@ const HIGH = 1.6;
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const strengthAt = (height) => { const k = clamp01((height - LOW) / (HIGH - LOW)); return k * k * (3 - 2 * k); };
 
-export function createAirTrails(scene) {
+/** @param keeps () => the `{ from, to }` stretches of sim time whose wind may still be asked for */
+export function createAirTrails(scene, { keeps = () => [] } = {}) {
   const verts = ROWS * 2 * 2;
   const position = new THREE.BufferAttribute(new Float32Array(verts * 3), 3).setUsage(THREE.DynamicDrawUsage);
   // Four components, for the alpha: the plane's streamers' recipe, and so their shader.
@@ -104,7 +105,11 @@ export function createAirTrails(scene) {
     // The newest point rides the corner; it is left behind once it is STEP on from the one before.
     if (last?.flight === flight && before?.flight === flight && last.at[0].distanceTo(before.at[0]) < STEP) points.pop();
     points.push({ t, flight, strength, at });
-    if (points.length > KEEP) points = points.slice(-KEEP / 2);
+    if (points.length > KEEP) {
+      const old = points.length - KEEP / 2;
+      const kept = keeps();
+      points = points.filter((p, k) => k >= old || kept.some(({ from, to }) => p.t >= from - TRAIL_LIFE && p.t <= to));
+    }
   }
 
   /** The ribbons as they hung at sim time `t`, turned to face a camera looking down `-view`. */

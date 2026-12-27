@@ -63,8 +63,10 @@ function isZeroScale(m, o) {
  *                 `drawnRoots` Set, so a vehicle dressed mid-run is taped without asking
  * @param exclude  `(mesh) => bool` for instanced meshes that must stay frozen with the world
  *                 around them — a boat's wake animating behind a boat that is standing still
+ * @param onApply  called whenever the tape has written to the scene: what is on it as a node's place
+ *                 and is really something else, a flame's paint (game/locoflame.js), is read back
  */
-export function createTape(scene, { roots = [], exclude = () => false } = {}) {
+export function createTape(scene, { roots = [], exclude = () => false, onApply = () => {} } = {}) {
   const size = Math.ceil(TAPE_SECONDS * TAPE_HZ) + 4;
   const times = new Float64Array(size).fill(NaN);
   let head = 0;                 // next slot to write
@@ -284,6 +286,7 @@ export function createTape(scene, { roots = [], exclude = () => false } = {}) {
     if (a < 0) return;
     for (const track of tracks.values()) applyTrack(track, track.slots[a], track.slots[b], alpha);
     for (const [node, data] of nodes) applyNode(node, data, a, b, alpha);
+    onApply();
   }
 
   /** Where a recorded node stood at sim time `t`, or null. */
@@ -389,6 +392,7 @@ export function createTape(scene, { roots = [], exclude = () => false } = {}) {
           // A vehicle dressed since the clip was taken was not on the road in it.
           else if (data.root) node.visible = false;
         }
+        onApply();
       },
       positionAt(node, t, out = new THREE.Vector3()) {
         const v = clipNodes.get(node)?.values;
@@ -421,6 +425,7 @@ export function createTape(scene, { roots = [], exclude = () => false } = {}) {
   function restore() {
     for (const track of tracks.values()) applyTrack(track, track.slots[LIVE], track.slots[LIVE], 0);
     for (const [node, data] of nodes) applyNode(node, data, LIVE, LIVE, 0);
+    onApply();
   }
 
   /** Play again on the same page (main.js `rerun`): the last run's seconds wiped off the tape. */

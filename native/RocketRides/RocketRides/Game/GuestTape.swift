@@ -18,6 +18,77 @@ final class GuestTapeNode: TapeNode {
     var tapeIsRoot: Bool { true }
 }
 
+/// A piece of the Loco plume on the tape (game/locoflame.js `tapeRoots`). The web tapes the flame's own tree
+/// and its paint; here that tree is `LocoFlame`'s state, so each piece is a node with what it has to say in its
+/// place, its scale and whether it is there.
+final class PlumeTapeNode: TapeNode {
+    enum Piece { case group, barrel(Int), frame(Int), twin(Int), ink(Int) }
+    private let flame: LocoFlame, piece: Piece
+    init(_ flame: LocoFlame, _ piece: Piece) { self.flame = flame; self.piece = piece }
+    static func all(_ flame: LocoFlame) -> [TapeNode] {
+        ([.group] + (0..<2).map { .barrel($0) } + (0..<FLAME_FRAMES).flatMap { [.frame($0), .twin($0)] }
+            + flame.layerColors.indices.map { .ink($0) }).map { (p: Piece) in PlumeTapeNode(flame, p) }
+    }
+    var tapePosition: CV3 {
+        get {
+            switch piece {
+            case .group: return flame.groupPosition
+            case .barrel(let n): return CV3(flame.barrelYaw[n], flame.barrelWide, flame.barrelZ[n])
+            case .ink(let k): return flame.layerColors[k]
+            case .frame, .twin: return CV3(0, 0, 0)
+            }
+        }
+        set {
+            switch piece {
+            case .group: flame.drawn.position = newValue
+            case .barrel(let n): flame.drawn.barrelYaw[n] = newValue.x; flame.drawn.barrelWide = newValue.y; flame.drawn.barrelZ[n] = newValue.z
+            case .ink(let k): flame.drawn.layerColors[k] = newValue
+            case .frame, .twin: break
+            }
+        }
+    }
+    var tapeQuaternion: CQ {
+        get { if case .group = piece { return flame.groupQuaternion }; return CQ(0, 0, 0, 1) }
+        set { if case .group = piece { flame.drawn.quaternion = newValue } }
+    }
+    var tapeScale: CV3 {
+        get {
+            switch piece {
+            case .group: return flame.groupScale
+            case .ink: return CV3(repeating: flame.opacity)
+            default: return CV3(1, 1, 1)
+            }
+        }
+        set {
+            switch piece {
+            case .group: flame.drawn.scale = newValue
+            case .ink: flame.drawn.opacity = newValue.x
+            default: break
+            }
+        }
+    }
+    var tapeVisible: Bool {
+        get {
+            switch piece {
+            case .group: return flame.groupVisible
+            case .barrel(let n): return flame.barrelVisible[n]
+            case .frame(let f): return flame.frameVisible[f]
+            case .twin(let f): return flame.twinFrameVisible[f]
+            case .ink: return true
+            }
+        }
+        set {
+            switch piece {
+            case .group: flame.drawn.visible = newValue
+            case .barrel(let n): flame.drawn.barrelVisible[n] = newValue
+            case .frame(let f): flame.drawn.frameVisible[f] = newValue
+            case .twin(let f): flame.drawn.twinFrameVisible[f] = newValue
+            case .ink: break
+            }
+        }
+    }
+}
+
 /// The rider in the ejector seat (Ejector.swift) as a node on the tape: their figure's place in the world
 /// and whether they are there to be seen. Their limbs stay as they were at the bang.
 final class SeatedRiderNode: TapeNode {

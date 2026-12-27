@@ -3551,6 +3551,8 @@ plain still.
 - **`UI/ReelView.swift`** is game/reelframe.js. In the card the city is drawn into a Metal layer of the frame's own
   and the game's layer is left alone, as for a New Move clip. Full screen the card and the iris step aside. On the
   Apple TV up opens it and ✕ or ○ closes it.
+- **The exhaust flames are on the tape** as `PlumeTapeNode`s (`Game/GuestTape.swift`): `LocoFlame` poses its kit nodes
+  from its own state each frame, so the tape records and restores that state (`LocoFlame.drawn`).
 - **A clip costs about 3 MB**: 12 MB for a full shelf of four, dropped at Play Again.
 
 **Proof**: `tools/crashtrace.mjs highlights replay` with `build.sh Highlights Replay`: 718 samples, 107 543 numbers,
