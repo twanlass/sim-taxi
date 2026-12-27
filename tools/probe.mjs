@@ -22880,11 +22880,6 @@ let chopperOrder; // likewise
       lTraffic.dispose?.();
       return { big, peak, landing, landLane, landS, air, minUp, landUp, airV, detoured, plan };
     };
-    // The roll went with `?bridgeair=classic` (2026-12-26): the shipped flight keeps its wheels down.
-    const plainAir = fly(DIR.PZ);
-    check('Big Air flies with its wheels down: no barrel roll', plainAir.big && plainAir.minUp > 0.3,
-      `lowest up ${plainAir.minUp.toFixed(2)}`);
-    setBridgeAir('classic');
     const straight = fly(DIR.PZ);
     const detour = fly(DIR.PX, { late: [DIR.PX, DIR.PX] });
     setBigAirStyle('classic');
@@ -22893,7 +22888,6 @@ let chopperOrder; // likewise
     setBarrelRoll('classic');
     const level = fly(DIR.PZ);
     setBarrelRoll();
-    setBridgeAir();
     // The carry runs out over the water, which is the ordinary case: a tier-1 kick's is 0.6s.
     const held = fly(DIR.PZ, { carry: 0.1 });
     const letGo = fly(DIR.PZ, { carry: 0.1, release: true });
@@ -22902,7 +22896,7 @@ let chopperOrder; // likewise
       && letGo.airV >= held.airV - 0.01 && letGo.landing.v >= held.landing.v - 0.01,
       `slowest in the air ${letGo.airV.toFixed(1)} u/s let go against ${held.airV.toFixed(1)} held, `
       + `${letGo.landing?.v.toFixed(1)} against ${held.landing?.v.toFixed(1)} at touchdown`);
-    check('under ?bridgeair=classic the drift launch barrel-rolls the taxi upside down and lands it on its wheels',
+    check('the drift launch barrel-rolls the taxi upside down and lands it on its wheels',
       straight.minUp < -0.95 && straight.landUp > 0.95,
       `lowest up ${straight.minUp.toFixed(2)}, ${straight.landUp?.toFixed(2)} at touchdown`);
     check('...and neither the ordinary hop nor ?barrelroll=classic rolls at all',
@@ -22929,11 +22923,11 @@ let chopperOrder; // likewise
     const slow = fly(DIR.PZ, { v: 24 });
     check('Big Air is a projectile: a faster kick flies longer and higher, and every one lands on the street',
       slow.big && fast.big && slow.plan && fast.plan
-      && fast.plan.natural > plainAir.plan.natural && plainAir.plan.natural > slow.plan.natural
-      && fast.peak > plainAir.peak + 0.5 && plainAir.peak > slow.peak + 0.5
-      && [slow, plainAir, fast].every((r) => r.landLane && cityNetwork().dirOfLane(r.landLane) === DIR.PZ
+      && fast.plan.natural > straight.plan.natural && straight.plan.natural > slow.plan.natural
+      && fast.peak > straight.peak + 0.5 && straight.peak > slow.peak + 0.5
+      && [slow, straight, fast].every((r) => r.landLane && cityNetwork().dirOfLane(r.landLane) === DIR.PZ
         && r.landS < r.landLane.length - STOP_SETBACK - 1),
-      [slow, plainAir, fast].map((r) => `${r.airV.toFixed(0)} u/s: ${r.air?.toFixed(1)} long (natural `
+      [slow, straight, fast].map((r) => `${r.airV.toFixed(0)} u/s: ${r.air?.toFixed(1)} long (natural `
         + `${r.plan?.natural.toFixed(1)}), ${r.peak.toFixed(1)} up, down at s ${r.landS?.toFixed(1)}`).join('; '));
     setAirPhysics('classic');
     const cSlow = fly(DIR.PZ, { v: 24 });

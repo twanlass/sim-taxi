@@ -551,6 +551,8 @@ final class HighlightReel {
         var aspect: () -> Double = { 1.6 }
         /// What is taken out of the picture while it plays.
         var hide: () -> [TapeNode] = { [] }
+        /// Draw whatever is a closed form of sim time at `t`, seen from `dir`; -infinity once the reel is over.
+        var onFrame: (Double, CV3) -> Void = { _, _ in }
         /// Called as each cut opens with its moment, and with nil for the closing still.
         var onCut: (Moment?, Int) -> Void = { _, _ in }
         /// Wall seconds on that still before it goes round again.
@@ -665,6 +667,7 @@ final class HighlightReel {
         // The camera only ever aims at the ground, so a car in the air is framed by aiming at the point
         // on the ground behind it along the view.
         let dir = viewAt(yaw, view.pitch)
+        hooks.onFrame(t, dir)
         let y = at.y + 0.7
         let ratio = hooks.aspect()
         let zoom = (shoot.zoom.0 + (shoot.zoom.1 - shoot.zoom.0) * ease) * (cut.tight ? 0.72 : 1) * max(1, MIN_ASPECT / ratio)
@@ -714,6 +717,7 @@ final class HighlightReel {
         wreckage.seek()
         for s in scrub { s.seek(nil) }
         for h in was.hidden { h.o.tapeVisible = h.was }
+        hooks.onFrame(-.infinity, CV3(0, 1, 0))
         controller.cutTo(was.live.x, was.live.z, was.live.zoom, 0, hooks.aspect(), pitch: nil)
     }
     func active() -> Bool { run != nil }

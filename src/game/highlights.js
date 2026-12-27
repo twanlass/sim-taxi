@@ -528,12 +528,14 @@ export function planCuts(moments) {
  * @param shelf   where the clips are
  * @param hide    () => the objects taken out of the picture while it plays (markers, clouds)
  * @param aspect  () => the aspect it is being drawn at: the little frame's, or the screen's
+ * @param onFrame (t, dir) => draw whatever is a closed form of sim time at `t`, seen from `dir`; -Infinity once the
+ *                reel is over
  * @param onCut   called as each cut opens with its moment, and with null for the closing still
  * @param blocked (x, y, z, dir) => is something that is not a building in the way: the L's deck
  * @param endHold () => wall seconds on that still before it goes round again
  */
 export function createReel({
-  tape, shelf, controller, wreckage, taxiGroup, aspect, hide = () => [], scrub = [], onCut = () => {},
+  tape, shelf, controller, wreckage, taxiGroup, aspect, hide = () => [], scrub = [], onFrame = () => {}, onCut = () => {},
   endHold = () => END_HOLD, blocked = () => false,
 }) {
   let run = null;
@@ -624,6 +626,7 @@ export function createReel({
     // The camera only ever aims at the ground, so a car in the air is framed by aiming at the point
     // on the ground behind it along the view.
     viewAt(yaw, view.pitch, dir);
+    onFrame(t, dir);
     const y = at.y + 0.7;
     const ratio = aspect();
     const [from, to] = shoot.zoom;
@@ -683,6 +686,7 @@ export function createReel({
     wreckage.seek();
     for (const s of scrub) s.seek();
     for (const { o, was } of hidden) o.visible = was;
+    onFrame(-Infinity, dir);
     controller.cutTo(live.x, live.z, live.zoom, 0, aspect());
   }
 
