@@ -118,7 +118,7 @@ the goose screams on the way down, looks at the camera while the car sits and sc
 out, the magnet rocks, the ejector seat springs, the disco ball turns and throws the gold stars it throws on the
 street (`createSplashStars`, a little quicker because the car is on screen for about 3 s), the chameleon paint shifts, the
 chrome wheels spin at the back through the burnout, the hats lift off the roof and land late, and the hot rod motor's Loco
-flames come out of the side pipes. All of it is worked out from the timeline's clock (`splashPartPose`), so a
+flames come out of the side pipes, and the rocket engine lights as Loco does. All of it is worked out from the timeline's clock (`splashPartPose`), so a
 held still and a live drop agree. It is **only for show**: the run starts in a stock taxi. Handing the part over
 for the first shift would be giving away an $8 to $100 buy, which is a balance change. `?splashpart=<id>`
 picks one, `?splashpart=classic` is the bare taxi.
@@ -5482,6 +5482,7 @@ run. There are no levels.
 | Repairs | always there | full HP, and the damage goes | $10 to $40, by how much is missing |
 | Ram bar `bar` | useful | double the HP, throws cars aside, a quarter of the damage from graveyard walls | $60 |
 | Hot rod motor `engine` | useful | top speed +18%, pull +35%, gas and Loco both. Loco burns out of its side pipes, one flame each side | $90 |
+| Rocket engine `jet` | useful | Loco Mode alone: top speed another +14%, pull another +60%. Only offered with the motor on | $150 |
 | Chrome wheels `tyres` | useful | a held drift charges a bigger boost | $60 |
 | Boxing glove `glove` | useful | punches cars out of the way | $100 |
 | Rider magnet `magnet` | useful | riders fly off the curb to the taxi | $100 |
@@ -5496,7 +5497,7 @@ run. There are no levels.
 
 The stock and the draw are `game/upgrades.js`, with the reasons for each effect's shape. What matters:
 
-- **Only a `built` part is ever offered**, so nothing is sold that does nothing. All twelve are built. (The hats do nothing on purpose.)
+- **Only a `built` part is ever offered**, so nothing is sold that does nothing. All thirteen are built. (The hats do nothing on purpose.)
 - **One offer stands for a whole break** (a shift in Arcade, a day in Story). Driving out and back in
   shows the same parts, less what was bought, so the only way to new ones is the pack, once.
 - **The hats share one ticket in the draw**, and a deck never holds two. They do nothing, so with a ticket each 43% of
@@ -5505,10 +5506,12 @@ The stock and the draw are `game/upgrades.js`, with the reasons for each effect'
 - **The classic menus still roll dice** (`createTaxiParts(store, { pack: false })`): two useful parts and two fun,
   and $20, then $20 more each time, swaps them for four others.
 - **The back of the roof holds one part** (Tyler, 2026-12-25): the goose or the disco ball (`spot` in the
-  stock). **So does the trunk:** the rider magnet or the ejector seat, which are bolted to the same lid.
+  stock). **So does the trunk:** the rider magnet, the ejector seat or the rocket engine, which are bolted to the same lid.
   **And a taxi wears one hat:** the sombrero, the snow beanie or the cowboy hat.
   Buying one takes off whichever is there, with no refund, and that one can be offered again. The card says so
   in red first ("Replaces goose"), and trying one on lifts the old one off until the next card. `?parts=all` puts the goose, the magnet and the sombrero on; of a list, the last named wins.
+- **The rocket engine needs the motor** (`needs` in the stock; Tyler, 2026-12-27: "upgrade from hotrod"). It is never
+  dealt to a taxi without it, and goes on beside it.
 - **The ram bar is double the HP** (Tyler, 2026-12-26), kept as half the damage of every hit so there is
   still one 0 to 100 scale. Nothing ever wrecked a fresh taxi in one hit; what wrecks it now is the fifth
   flat-out head-on rather than the third, or any hit it can no longer pay for. It used to halve small
@@ -5705,6 +5708,17 @@ as they do off the magnet (`game/riderfall.js`). Robbers use the door both ways:
 group, with the magnet too, since either part holds one rider. The seat folds
 face down over the trunk while the taxi goes in and out of the garage, whose door is lower than its headrest.
 
+**The rocket engine** (`jet`, `game/jet.js`) is a red jet engine on two pylons on the trunk lid, its intake over the rear
+window and its nozzle out past the bumper (`geometry/jetengine.js`). It burns whenever Loco Mode is on, and through a
+drift's kick, beside the hot rod's own two side pipes. It lights with a bang, half as long again, and settles in about a
+third of a second. The flame is the Loco plume's own shape (`geometry/firetongue.js`), 3.9 units long to the plume's 3,
+and a mesh on the car rather than a pool in the world, so it goes over a jump and round a roll with it, and the crash
+replay's tape has it.
+
+What it does to the drive is `loco` and `locoPull` in `gearFor`, over the motor's numbers and on Loco Mode only: the gas is
+as it was, so the button is where it is felt. A taxi with both tops out at 32 u/s, against 28 with the motor and 24 stock.
+It gets to a drawbridge jump that much faster too.
+
 #### What damage does to the parts
 
 The hood and the trunk flapping are the biggest signs that the taxi is hurt, so no part holds either one shut
@@ -5713,11 +5727,11 @@ damage?"; `?partdamage=classic` is how it was). A lid flaps with what is on it, 
 
 | On the lid | Opens to |
 |---|---|
-| Magnet or ejector seat on the trunk | 0.36 of the bare lid's angle (`TRUNK_LOADED`), or the seat's back goes into the goose |
+| Magnet, ejector seat or rocket engine on the trunk | 0.36 of the bare lid's angle (`TRUNK_LOADED`), or the seat's back goes into the goose |
 | Hot rod motor through the hood | 0.6 (`HOOD_MOTOR`): the hood with the motor's hole in it swings round the motor |
 | Glove on the hood, with the ram bar | 0.3 (`HOOD_STRAPPED`): the spring runs between the bar's rails |
 
-**A hit that leaves the taxi at 34% or less tears the magnet or the seat off** (`game/partloss.js`). That is where
+**A hit that leaves the taxi at 34% or less tears the magnet, the seat or the rocket off** (`game/partloss.js`). That is where
 the dark plume starts (`CRITICAL`). It tumbles away, bounces and is gone after 2.2 s, and the bare lid flaps
 all the way. The part is lost: nothing comes back for it, and the garage can sell it again. Three limits:
 
@@ -5727,7 +5741,7 @@ all the way. The part is lost: nothing comes back for it, and the garage can sel
 - Parts anywhere else stay on. The motor, the glove and the bar are bolted to the body.
 
 Everything on the trunk hangs off one group, `taxi-trunk-load` (`geometry/taxi.js`), which the lid turns about its
-hinge and the tear throws. The magnet's and the seat's own frames are under it, so a rider goes up and down with
+hinge and the tear throws. The magnet's, the seat's and the rocket's own frames are under it, so a rider goes up and down with
 the lid, and the crash replay's tape has the lot.
 
 **The chrome wheels** (`tyres`) turn the handbrake drift into a power slide. Every taxi's drift pays one

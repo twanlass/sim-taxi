@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { DISCO_R } from '../geometry/rooftoys.js';
 import { createSparkles } from './sparkles.js';
+import { jetLit } from './jet.js';
 import { PARTS } from './upgrades.js';
 
 /**
@@ -84,6 +85,14 @@ export function wearSplashPart(taxi, id, at) {
       neck: 0.68 + 0.5 * p.up - 0.2 * p.ring + 0.12 * p.drag,
       jaw: 0.95 * Math.max(p.up, p.drag), level: 1, head: 1 + 0.45 * p.up + 0.3 * p.drag,
     }),
+    // It lights with the side pipes, and rocks on its bolts under the landings.
+    jet: (p, t) => {
+      const { frame, flames } = taxi.jet;
+      frame.rotation.z = 0.09 * p.ring + 0.06 * p.drag;
+      const lit = jetLit(t - at.ignite, flames.length);
+      flames.forEach((m, n) => { m.visible = n === lit?.n; });
+      if (lit) flames[lit.n].scale.set(lit.long, lit.wide, lit.wide);
+    },
     disco: (p, t) => taxi.spinDisco(t * 2.6),
     cham: (p, t, pose) => taxi.updatePaint(pose.yaw + t * 1.1),
     tyres: (p, t, pose) => {

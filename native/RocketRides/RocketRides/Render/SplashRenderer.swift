@@ -579,6 +579,7 @@ final class SplashPartWorn {
             rig.goose = GoosePose(yaw: -1.25 * k.look, pitch: 1.25 + 0.3 * k.up - 0.12 * k.ring + 0.75 * k.drag,
                                   neck: 0.68 + 0.5 * k.up - 0.2 * k.ring + 0.12 * k.drag,
                                   jaw: 0.95 * max(k.up, k.drag), level: 1, head: 1 + 0.45 * k.up + 0.3 * k.drag)
+        case "jet": rig.jet = JetPose(lean: 0.09 * k.ring + 0.06 * k.drag, flame: jetLit(t - SPLASH_IGNITE))
         case "disco": rig.discoSpin = t * 2.6
         case "cham": fit.paint.update(p.yaw + t * 1.1)
         case "tyres":

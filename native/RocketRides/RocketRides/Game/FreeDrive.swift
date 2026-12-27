@@ -438,7 +438,8 @@ let FREE_TUNING = FreeTuning()
 /// What a set of shop parts does to the drive (`gearFor`, Game/Upgrades.swift): multipliers on the stock
 /// car's own numbers, `slide` whether the wheels charge a held drift, `slip` how much faster a cop's
 /// lose-the-taxi clocks run. Kept apart from `tune`.
-struct Gear: Equatable { var armor = 0.0, top = 1.0, pull = 1.0; var slide = false; var slip = 1.0 }
+/// `loco` and `locoPull` are Loco Mode's alone, over the other two.
+struct Gear: Equatable { var armor = 0.0, top = 1.0, pull = 1.0, loco = 1.0, locoPull = 1.0; var slide = false; var slip = 1.0 }
 
 /// The chrome wheels' power slide (shop part `tyres`): a handbrake held on past `driftHoldMin` keeps
 /// charging the drift's kick, in three steps shown by the sparks off the rear wheels (SlideSparks.swift),
@@ -1287,7 +1288,7 @@ final class FreeDrive {
         taxi.parked = false
         var v = taxi.v
         let fitted = gear()
-        let top = (tune.loco ?? locoSpeed()) * fitted.top
+        let top = (tune.loco ?? locoSpeed()) * fitted.top * fitted.loco
         if kickLeft > 0 {
             kickLeft -= dt
             if taxi.braking || taxi.stun > 0 || kickLeft <= 0 {
@@ -1324,7 +1325,7 @@ final class FreeDrive {
         } else if v < 0 {
             v = min(max(want, 0), v + (want > 0 || taxi.braking ? tune.brake : max(tune.roll, 1)) * dt)
         } else if v < want {
-            v = min(want, v + (loco ? tune.locoAccel : tune.gasAccel) * fitted.pull * dt)
+            v = min(want, v + (loco ? tune.locoAccel * fitted.locoPull : tune.gasAccel) * fitted.pull * dt)
         } else {
             v = max(want, v - (held ? tune.brake : tune.roll) * dt)
         }
@@ -1349,7 +1350,7 @@ final class FreeDrive {
                     let on = (z - (taxi.stuntHinge ?? z)) * (taxi.stuntDir ?? 1) > 0
                     let th = on ? (drawbridge()?.freeStunt?.angle() ?? 0) : 0
                     // The floor is a backstop: `clearsGap` has already said it gets to the lip.
-                    archV = max(LEAF_MIN_V, climbStep(archV, th, dt, top: top, pull: tune.locoAccel * fitted.pull))
+                    archV = max(LEAF_MIN_V, climbStep(archV, th, dt, top: top, pull: tune.locoAccel * fitted.pull * fitted.locoPull))
                     taxi.rampV = archV
                     v = archV * jsCos(th)
                 }
@@ -1726,7 +1727,7 @@ final class FreeDrive {
                     let rate = bridge.phase == "lifting" ? LEAF_RATE : 0
                     if let h0 = stunt.hingeFor(laneId), stunt.angle() > SMASH_FLAT,
                        !clearsGap(v, (h0.z - z) * dir, stunt.angle(), stunt.leafLen,
-                                  top: top, pull: tune.locoAccel * fitted.pull, rate: rate) { verdict = nil }
+                                  top: top, pull: tune.locoAccel * fitted.pull * fitted.locoPull, rate: rate) { verdict = nil }
                 }
                 if verdict == "flat" {
                     smashing = (dir, bridge.laneIds[dir > 0 ? 1 : 0])

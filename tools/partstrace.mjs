@@ -17,6 +17,7 @@
  *   glove   its stretch and hang, the fist in the world, and points off the bent coil
  *   magnet  the rock, the arc, the beam
  *   eject   the seat in the world, points off its bent coil, the flame, the bang, and points off the air behind
+ *   jet     the rocket engine in the world, and which flame is up and its size
  *   goose   its pose, points off the bent neck, the bill, and the squawk's notes and rings
  *   disco   its spin and stars;  slide  the chrome wheels' flares
  *   figs    every figure on the board: place, turn, scale, limbs
@@ -83,6 +84,7 @@ const { gooseNeckGeometry, ROOF_BACK, DISCO } = await import('../src/geometry/ro
 const { createGlove } = await import('../src/game/streetparts.js');
 const { createMagnet } = await import('../src/game/magnet.js');
 const { createEjector } = await import('../src/game/ejector.js');
+const { createJet } = await import('../src/game/jet.js');
 const { createGoose } = await import('../src/game/goose.js');
 const { createSquawk } = await import('../src/game/squawk.js');
 const { createDisco, dancingAt } = await import('../src/game/disco.js');
@@ -130,6 +132,7 @@ const SCENARIOS = [
   { name: 'glove-fast', parts: { glove: 1, bar: 1 }, run: 12, hop: 0.6, seconds: 150, reset: 70 },
   { name: 'magnet', parts: { magnet: 1 }, run: 13, hop: 0.7, seconds: 150, crash: 100 },
   { name: 'eject', parts: { eject: 1 }, run: 14, hop: 0.7, seconds: 150, crash: 110 },
+  { name: 'jet', parts: { engine: 1, jet: 1 }, run: 19, hop: 0.7, seconds: 60, crash: 40, reset: 50 },
   { name: 'both', parts: { goose: 1, eject: 1 }, run: 15, hop: 0.8, seconds: 150, reset: 90 },
   { name: 'goose', parts: { goose: 1 }, run: 16, hop: 1.1, seconds: 150, chased: true, crash: 60 },
   { name: 'disco', parts: { disco: 1 }, run: 17, hop: 1.2, seconds: 120, slide: true },
@@ -154,6 +157,7 @@ for (const sc of SCENARIOS) {
   const magnet = createMagnet({ taxi, group, mount: drawn.magnetFrame, rock: drawn.rockMagnet, fitted: () => worn('magnet') });
   scene.add(magnet.beam);
   const ejector = createEjector({ taxi, group, frame: drawn.seatFrame, fitted: () => worn('eject'), heightAt, setSeat: drawn.setSeat });
+  const jet = createJet({ taxi, group, ...drawn.jet, fitted: () => worn('jet') });
   const fares = createFareSystem(makeRng(sc.run + 55), scene, {
     rating: true, quest: () => true, race: () => true, magnet, ejector, dancingAt,
     beatRng: makeRng(sc.run + 57), luggageRng: makeRng(sc.run + 58),
@@ -232,7 +236,7 @@ for (const sc of SCENARIOS) {
     taxi.kickCharge = taxi.slideLevel;
     if (sc.slide && n % 360 === 240) slide.fire(taxi);
     if (sc.reset && n === Math.round(sc.reset / DT)) {
-      group.updateMatrixWorld(true); fares.reset(); glove.reset(); magnet.reset(); ejector.reset(); goose.reset(); squawk.reset(); disco.reset();
+      group.updateMatrixWorld(true); fares.reset(); glove.reset(); magnet.reset(); ejector.reset(); jet.reset(); goose.reset(); squawk.reset(); disco.reset();
       say('reset');
     }
     // Where everybody was, so a jump down the timetable is not something the traffic has to survive.
@@ -276,6 +280,7 @@ for (const sc of SCENARIOS) {
     } else squawk.update(DT);
     disco.update(DT);
     slide.update(taxi, DT, true);
+    jet.update(DT, t % 6 > 2 && t % 6 < 4.5);
     group.updateMatrixWorld(true);
 
     if (n % 4 !== 0 && !ev.some((e) => e[0] !== 'sparks' && e[0] !== 'puff' && e[0] !== 'scrape')) continue;
@@ -302,6 +307,10 @@ for (const sc of SCENARIOS) {
       if (ejector.stream.visible) for (let k = 3; k < position.count; k += 37) air.push(r(position.getX(k)), r(position.getY(k)), r(position.getZ(k)));
       row.eject = { seat: world(chair), coil: points(chairCoil), flame: flame.parent && flame.visible ? v3(flame.scale) : null,
         blast: blast.visible ? v3(blast.scale) : null, air };
+    }
+    if (worn('jet')) {
+      const lit = drawn.jet.flames.findIndex((m) => m.visible);
+      row.jet = { at: world(drawn.jet.frame), lit, size: lit < 0 ? null : v3(drawn.jet.flames[lit].scale) };
     }
     if (worn('goose')) {
       row.goose = { pose: posed ? [posed.yaw, posed.pitch, posed.neck, posed.jaw, posed.level, posed.head].map(r) : null,

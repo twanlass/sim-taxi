@@ -22,6 +22,8 @@ import {
   gooseJawGeometry, discoPostGeometry, discoBallGeometry, HATS,
 } from './rooftoys.js';
 import { mirrorBallMaterial } from './mirrorball.js';
+import { unlitMaterial } from '../util/geo.js';
+import { JET, JET_FLAMES, jetFlameGeometry, jetGeometry } from './jetengine.js';
 import { SEAT, SEAT_COIL, seatBaseGeometry, seatGeometry, seatSpringGeometry, seatSqueeze } from './ejectorseat.js';
 import { magnetGeometry, magnetMountGeometry, MAGNET_FOOT } from './magnet.js';
 import { flexTo } from './flex.js';
@@ -559,7 +561,7 @@ export function createTaxiMesh() {
     addGhostOutline(light, { rim: 0.08 });
   }
 
-  const fitted = { bar: 0, engine: 0, tyres: 0, cham: 0, glove: 0, magnet: 0, eject: 0, goose: 0, disco: 0, sombrero: 0, beanie: 0, cowboy: 0 };
+  const fitted = { bar: 0, engine: 0, jet: 0, tyres: 0, cham: 0, glove: 0, magnet: 0, eject: 0, goose: 0, disco: 0, sombrero: 0, beanie: 0, cowboy: 0 };
   const damage = buildDamage(group, lightPods, bumpers, shell.material, mirrors, fitted);
   const door = buildDoors(group, shell.material);
   const upgrades = buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted, stockRears, sign, hat, doors: door.panels });
@@ -626,7 +628,7 @@ export function createTaxiMesh() {
   return {
     group,
     damage,
-    /** Bolt on what the garage sold: `{ bar, engine, tyres, cham, glove, magnet, eject, goose, disco, sombrero, beanie, cowboy }`, a level each (game/upgrades.js). */
+    /** Bolt on what the garage sold: `{ bar, engine, jet, tyres, cham, glove, magnet, eject, goose, disco, sombrero, beanie, cowboy }`, a level each (game/upgrades.js). */
     setParts: upgrades.set,
     /** A part's own Object3D by its id, for the garage's bolt-on animation; null for one with no mesh. */
     partMesh: upgrades.partMesh,
@@ -635,6 +637,8 @@ export function createTaxiMesh() {
     /** The ejector seat on its spring, and the frame a rider in it is posed off (game/ejector.js). */
     setSeat: upgrades.setSeat,
     seatFrame: upgrades.seatFrame,
+    /** The rocket engine: `frame` is what it shakes in, `flames` its fire, a mesh for each silhouette (game/jet.js). */
+    jet: upgrades.jet,
     /** What is bolted to the trunk lid, and whether it has come off it (game/partloss.js). */
     trunkLoad: upgrades.trunkLoad,
     setTrunkLoose: upgrades.setTrunkLoose,
@@ -761,6 +765,25 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
   const seatMesh = mesh('taxi-part-seat', seatFrame);
   const seatBend = [0, 1, 2, 3].map(() => new THREE.Vector3());
   const seatPose = { up: 0, lean: 0, sway: 0, hat: 0 };
+  // The rocket engine (geometry/jetengine.js), and its fire: a mesh to each silhouette, one of them drawn at a
+  // time. The fire is always its own shape, never the stub the unfitted parts are, and never in a shadow.
+  const jetRig = new THREE.Group();
+  jetRig.name = 'taxi-jet';
+  jetRig.position.set(JET.x, JET.y, 0);
+  trunkLoad.add(jetRig);
+  const jetMesh = mesh('taxi-part-jet', jetRig);
+  const jetFire = unlitMaterial({ vertexColors: true });
+  const jetFlames = Array.from({ length: JET_FLAMES }, (_, n) => {
+    const m = new THREE.Mesh(jetFlameGeometry(n), jetFire);
+    m.name = `taxi-jet-flame-${n}`;
+    m.position.x = -JET.tail + 0.06;
+    m.userData.pickable = 'taxi';
+    m.frustumCulled = false;
+    m.visible = false;
+    addGhostMask(m);
+    jetRig.add(m);
+    return m;
+  });
   const placeSeat = () => {
     const { up, lean, sway, hat: head } = seatPose;
     const h = SEAT.rest + up;
@@ -990,6 +1013,9 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
         placeSeat();
       }
       for (const m of [seatBase, seatCoil, seatMesh]) setShown(m, fitted.eject > 0);
+      if (fitted.jet) wear(jetMesh, get('jet', jetGeometry));
+      setShown(jetMesh, fitted.jet > 0);
+      if (!fitted.jet) for (const m of jetFlames) m.visible = false;
       if (fitted.goose) {
         wear(gooseBody, get('goose', gooseBodyGeometry));
         wear(neckTube, get('goose-neck', gooseNeckGeometry));
@@ -1026,6 +1052,7 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     seatFrame,
     /** The ejector seat on its spring: units up off its rest, radians back and to the right, and 0..1 of a rider under the hat. */
     setSeat(pose) { Object.assign(seatPose, pose); placeSeat(); },
+    jet: { frame: jetRig, flames: jetFlames },
     magnetFrame,
     /** The magnet on its bolts: radians back and to the right, and how squashed along its prongs. */
     rockMagnet(tilt, sway, squash = 1) {
@@ -1035,7 +1062,7 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     poseGoose,
     spinDisco(angle) { discoBall.rotation.y = angle; },
     setCoat: (n) => paint.setCoat(n),
-    partMesh: (id) => ({ bar, engine: motor, glove, magnet, eject: seatRig, goose, disco: discoRig, ...hats })[id] ?? null,
+    partMesh: (id) => ({ bar, engine: motor, jet: jetRig, glove, magnet, eject: seatRig, goose, disco: discoRig, ...hats })[id] ?? null,
   };
 }
 /** The old box body's nose, for the glove's plate: flat, and square at the top. */
@@ -1471,8 +1498,8 @@ function buildDamage(group, lightPods, bumpers, chrome, mirrors, fitted = {}) {
     mirrors,
     /** The boot lid's opening angle in radians, or null to put it away altogether. */
     setBoot(angle) {
-      // The rider magnet and the ejector seat are bolted to the lid, and go up and down with it.
-      const loaded = !this.loadLoose && (fitted.magnet || fitted.eject);
+      // The rider magnet, the ejector seat and the rocket engine are bolted to the lid, and go up and down with it.
+      const loaded = !this.loadLoose && (fitted.magnet || fitted.eject || fitted.jet);
       const shown = angle != null && !(PARTS_HOLD && loaded);
       setShown(bootHinge, shown);
       setShown(hole, shown);
