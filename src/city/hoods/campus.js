@@ -751,7 +751,7 @@ function dress({ blocks, rng }) {
 
 // =================================================================================================
 
-const TEMPSEED = typeof location !== 'undefined' ? Number(new URLSearchParams(location.search).get('cseed')) : 0; // TEMP
+const TEMPSEED = 0; // a bench-time reseed hook, switched off
 const reseed = (fn) => (block, rng) => fn(block, TEMPSEED ? makeRngTEMP(TEMPSEED) : rng); // TEMP
 const fillers0 = [
   { id: 'campus-collegiate', label: 'Midtown: red-brick collegiate halls', create: createCollegiate, glow: glowOf },

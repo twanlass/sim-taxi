@@ -429,6 +429,8 @@ export function assemble(name, block, parts, glowParts = []) {
   if (glowParts.length) {
     glowParts.forEach(stamp);
     const glow = new THREE.Mesh(mergeGeometries(glowParts, false), unlitMaterial({ vertexColors: true }));
+    // Lit panes lie on the wall they light: a declared decal, so a pane that lands flush cannot fight.
+    Object.assign(glow.material, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
     glowParts.forEach((p) => p.dispose());
     glow.name = `${name}-glow`;
     group.add(glow);
