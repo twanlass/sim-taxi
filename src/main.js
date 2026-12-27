@@ -230,6 +230,7 @@ import { createGarageVisit } from './game/garageroom.js';
 import { createGarageBill } from './game/garagebill.js';
 import { showDayCard } from './game/daycard.js';
 import { createShiftBar } from './game/shiftbar.js';
+import { createShiftMeter } from './game/shiftmeter.js';
 import { createHeatMeter } from './game/heatmeter.js';
 import { createShiftDone } from './game/shiftdone.js';
 import { createNearMissCard, nearMissScale, nearMissShot, rollShort, NEAR_BEATS, NEAR_EASE } from './game/nearmiss.js';
@@ -7122,13 +7123,17 @@ function offDutyPointer() {
   offDutyAim.colour = PRESENT_COLOR;
   return offDutyAim;
 }
-const shiftBar = hud.shiftBar && !shiftBarClassic ? createShiftBar(hud.shiftBar) : null;
+// The number and the checkers (game/shiftmeter.js), timed shifts only: with no clock there is nothing for
+// the number to say. `?shiftclock=classic` is the notched bar with the mini taxi under one label.
+const makeShiftBar = waves.timed && new URLSearchParams(window.location.search).get('shiftclock') !== 'classic'
+  ? createShiftMeter : createShiftBar;
+const shiftBar = hud.shiftBar && !shiftBarClassic ? makeShiftBar(hud.shiftBar) : null;
 // A timed shift opens on its own screen: the fares it needs, its clock, and this bar big under them,
 // which then flies up into place (game/shiftstart.js, Tyler, 2026-12-26). `?shiftstart=classic` is the
 // compact caption over live play.
 const shiftStart = shiftBar && !shot && waves.timed && !waveBreakClassic
   && new URLSearchParams(window.location.search).get('shiftstart') !== 'classic'
-  ? createShiftStart({ slot: hud.shiftBar }) : null;
+  ? createShiftStart({ slot: hud.shiftBar, makeBar: makeShiftBar }) : null;
 function showWaveHud() {
   const on = wavesOn() && runBegun;
   document.body.classList.toggle('waves-on', on);
@@ -7152,7 +7157,7 @@ function showWaveHud() {
     const quotaOf = waves.timed ? timedQuotaFor : quotaFor;
     shiftBar.set(breakLeft > 0
       ? { shift: wave, done: quotaOf(prev), quota: quotaOf(prev), breakSecs: Math.ceil(breakLeft), event: offDutyLabel() }
-      : { shift: wave, done: cleared, quota: quotaOf(wave), clock });
+      : { shift: wave, done: cleared, quota: quotaOf(wave), clock, left: clock === null ? null : shiftLeft });
   }
   if (breakLeft > 0) {
     waveOnBreak = true;

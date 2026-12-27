@@ -53,6 +53,10 @@ targets:
       - path: ../../assets/garage
         type: folder
         buildPhase: resources
+      # The shift clock's flipbook (`node tools/shiftclock.mjs`), as the folder `hud/`.
+      - path: ../../assets/hud
+        type: folder
+        buildPhase: resources
       # The New Move clips' reels (`node tools/cliptrace.mjs --reels`). Optional: without it the cards
       # show their keys alone.
       - path: Data/reels.json
@@ -162,6 +166,9 @@ targets:
       - path: Data/splashscene.json
         buildPhase: resources
       - path: ../../assets/garage
+        type: folder
+        buildPhase: resources
+      - path: ../../assets/hud
         type: folder
         buildPhase: resources
       # The New Move clips' reels (`node tools/cliptrace.mjs --reels`). Optional: without it the cards

@@ -58,6 +58,8 @@ import { createRoboTaxis, RACE, DOWN_SECONDS, shiftRobos, SHIFT_ROBOS } from '..
 import { createRideShare, fleetFor, spawnGapFor, SHARE } from '../src/game/rideshare.js';
 import { feetShort, nearMissScale, rollShort, nearMissShot, NEAR_GAP, NEAR_BEATS, NEAR_EASE } from '../src/game/nearmiss.js';
 import { shiftDoneScale, shiftDoneCount, BEATS, TOTAL_MS } from '../src/game/shiftdone.js';
+import { checkerWidth, timerMood, WARN_SECS } from '../src/game/shiftmeter.js';
+import { ALARM_SECS, CLOCK_SHEET, clockFrames, clockPose, faceMatrix } from '../src/game/shiftclock.js';
 import { shiftStartScale, shiftStartCount, shiftStartFlight, shiftStartWords, START_BEATS, START_MS, FLY_AT } from '../src/game/shiftstart.js';
 import { createWaves, quotaFor, kerbSize, gapFor, paceFor, PATIENCE_SWING, GAP_SWING, BREAK_SECONDS, timedQuotaFor, shiftClockFor, patrolsFor } from '../src/game/waves.js';
 import { createBreakEvents, EVENTS } from '../src/game/breakevents.js';
@@ -25675,6 +25677,22 @@ let chopperOrder; // likewise
     && shiftStartWords(FLY_AT) === 1 && shiftStartWords(FLY_AT + START_BEATS.fly / 2) === 0 && shiftStartFlight(FLY_AT) === 0 && shiftStartFlight(START_MS) === 1 && START_MS < 3000
     && w.state.shiftLeft === shiftClockFor(w.state.wave),
     `${START_MS} ms, clock back to ${w.state.shiftLeft}s`);
+
+  check('the shift timer: red at 20 s and a clock at 10 only while short of the quota, never once it is in',
+    timerMood(WARN_SECS + 0.01, 3, 4) === 'calm' && timerMood(WARN_SECS, 3, 4) === 'warn' && timerMood(ALARM_SECS, 3, 4) === 'alarm'
+    && timerMood(0, 3, 4) === 'alarm' && [60, 15, 5, 0].every((s) => timerMood(s, 4, 4) === 'made') && timerMood(null, 0, 1) === 'none');
+  const cuts = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((q) => 164 / q / checkerWidth(q));
+  check('the shift meter: whole pairs of checkers between every two ticks, however many fares',
+    cuts.every((c) => Math.abs(c - Math.round(c)) < 1e-9 && Math.round(c) % 2 === 0) && checkerWidth(10) > 5, cuts.map(Math.round).join(' '));
+  // The face is drawn over the picture by arithmetic, so it has to agree with the rotation the picture was shot at.
+  const turn = CLOCK_SHEET.rest;
+  const [ma, mb, mc, md, me, mf] = faceMatrix(turn);
+  const spot = new THREE.Vector3(0.5, 0.3, CLOCK_SHEET.faceZ).applyEuler(new THREE.Euler(CLOCK_SHEET.pitch, turn, 0));
+  const poses = [9.99, 9.7, 9, 6.2, 4.9, 0.1].map((s) => clockPose(s));
+  check('the shift clock: its digits sit on the turned face, and it settles in the number\'s place',
+    Math.abs(ma * 0.5 + mc * -0.3 + me - spot.x) < 1e-6 && Math.abs(mb * 0.5 + md * -0.3 + mf + spot.y) < 1e-6
+    && clockFrames().length === 38 && poses[1].scale > 1.7 && poses[2].scale < 1.3 && poses.every((q) => Number.isFinite(q.yaw + q.scale + q.roll))
+    && clockPose(0, 1).open === 1, poses.map((q) => q.scale.toFixed(2)).join(' '));
 
   let shift = 2;
   let on = true;
