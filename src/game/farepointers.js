@@ -552,7 +552,7 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
     const w = viewport ? viewport.width() : window.innerWidth;
     const h = viewport ? viewport.height() : window.innerHeight;
     const side = EDGE_ARROW ? edgeMargin : Math.min(edgeMargin, EDGE_ICON_MARGIN);
-    const top = EDGE_ARROW ? edgeMargin : Math.min(edgeMargin, EDGE_ICON_TOP);
+    const top = EDGE_ARROW ? edgeMargin : EDGE_ICON_TOP;
     return { w, h, minX: safe.left + side, maxX: w - safe.right - side,
       minY: safe.top + top, maxY: h - safe.bottom - side };
   }

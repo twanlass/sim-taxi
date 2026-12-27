@@ -34,7 +34,7 @@ enum FarePointers {
     /// `frameBand`: the rectangle the waiting riders' icons ride round.
     static func band(w: Double, h: Double, safe: Speech.Insets) -> (minX: Double, maxX: Double, minY: Double, maxY: Double) {
         let side = EDGE_ARROW ? EDGE_MARGIN : min(EDGE_MARGIN, EDGE_ICON_MARGIN)
-        let top = EDGE_ARROW ? EDGE_MARGIN : min(EDGE_MARGIN, EDGE_ICON_TOP)
+        let top = EDGE_ARROW ? EDGE_MARGIN : EDGE_ICON_TOP
         return (safe.left + side, w - safe.right - side, safe.top + top, h - safe.bottom - side)
     }
     /// The farther the rider, the smaller their edge mark (farepointers.js `edgeSizeFor`): full size at
