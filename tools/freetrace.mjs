@@ -383,6 +383,19 @@ const scriptsSource = {
       { at: [X(4), Z(3)], within: 6, aim: null, pedal: null },
     ]),
   },
+  // One thumb, never lifted, sliding from corner to corner with each push 45° wide of its street
+  // (`PUSH_SETTLED`): the third is the side street, where it used to be taken at its word and run the
+  // car diagonally into the block.
+  slideturn: {
+    seconds: 12,
+    start: { x: X(2) - 14, z: Z(2) + 3.58, yaw: 0 },
+    pilot: cues({ aim: E, pedal: 'gas' }, [
+      { at: [X(2), Z(2)], within: 8, aim: S },
+      { at: [X(2), Z(3)], within: 9, aim: 135 },
+      { at: [X(1), Z(3)], within: 9, aim: -45 },
+      { at: [X(1), Z(4)], within: 9, aim: null, pedal: null },
+    ]),
+  },
   // The opening (`PILOT_RUN`): the same early push for the side street, with a car parked in its lane
   // just round the corner; the pilot flies the lane beside it and comes back once past.
   exitcar: {

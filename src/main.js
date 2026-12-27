@@ -3193,6 +3193,11 @@ if (freeDrive && new URLSearchParams(window.location.search).get('lanethrough') 
 if (freeDrive && new URLSearchParams(window.location.search).get('lanesettle') === 'classic') {
   freeDrive.tune.laneSettle = 0;
 }
+// A slide of the thumb after a turn is a new push (`PUSH_SETTLED` in game/freedrive.js);
+// `?pushturn=classic` judges it from the street the car was on when the thumb came down.
+if (freeDrive && new URLSearchParams(window.location.search).get('pushturn') === 'classic') {
+  freeDrive.tune.pushTurn = 0;
+}
 // The turn detent (`turnDetent` in game/freedrive.js) is off by default since Tyler, 2026-12-24
 // ("turn off 'turn' by default; lane and pilot feel good"): lane assist and the corner pilot square
 // a turn up between them. `?turnassist=classic` puts it back, holding a nose that comes round a corner
