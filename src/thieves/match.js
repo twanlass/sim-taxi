@@ -34,6 +34,9 @@ const FUMBLE_KEEP = 0.62;        // of the way they were going, kept by a bounce
 const FUMBLE_HOP = 0.58;         // …and of the way up
 const FUMBLE_FAN = 0.6;          // rad either side of the hit they set off
 const FUMBLE_KINK = [0.35, 1.1]; // rad a bounce turns them, either way
+// The island's edge, units past the ring road's centre line. The game lets a taxi out into the fog and
+// brings the camera along; here one lost in it is lost to three other players as well.
+const EDGE_REACH = 5.5;
 const FUMBLE_ROOM = 1.6;         // clear of a wall, so a cab can always get to them
 const CATCH_Y = 3;               // no higher than this off the ground to be scooped up
 const ROOF = 2.2;
@@ -82,7 +85,7 @@ export function createMatch({ traffic, net, rng, seats, spots, drive = {}, secon
     cab.car.hp = 100;
     cab.car.god = true;        // traffic dents nobody in a two minute round
     cab.drive = createFreeDrive({
-      ...drive, net, taxi: cab.car, toScreen,
+      ...drive, edgeReach: EDGE_REACH, net, taxi: cab.car, toScreen,
       stick: () => cab.input.stick,
       live: () => true,
       gasHeld: () => cab.input.gas,

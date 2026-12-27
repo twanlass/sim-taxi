@@ -2,7 +2,9 @@
 
 `/thieves/`: two to four players on one screen, stealing each other's riders. A web prototype of a
 local multiplayer mode for the Apple TV (Tyler, 2026-12-26), kept on a page of its own so that it can
-be judged with friends on a couch before any of it is ported. It is not linked from the game.
+be judged with friends on a couch. It is not linked from the web game. The Apple TV app has it on its
+title menu, with the pedals laid out as in the solo game:
+[native.md](native.md#fare-thieves-the-multiplayer-mode).
 
 ## The round
 
@@ -34,6 +36,8 @@ and any rider or drop-off within 34 units of one, and fits the screen to it: a h
 chase, up to 72. Opposite corners of the island need 51, about the game's own play zoom (52). The strip
 under the score cards counts as outside the frame. It opens
 fast and closes slowly, and the view never turns. A goal outside the frame becomes a tag on the edge.
+The island's edge is drawn in to 5.5 units past the ring road (`EDGE_REACH`; the solo game's is 20), so
+nobody drives or is thrown out into the fog.
 Split screen would draw the city twice, and the 2017 Apple TV has no frame rate to spare for that.
 
 ## The files

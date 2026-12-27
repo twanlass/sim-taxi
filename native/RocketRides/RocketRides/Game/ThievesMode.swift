@@ -14,6 +14,12 @@ enum ThievesLook {
     static let PAINT = ["#F5C130", "#E5483F", "#3E8BFF", "#5BC46A"]
     static let NAMES = ["Yellow", "Red", "Blue", "Green"]
     static let GOAL = "#FFFFFF"
+    /// A cab's coat: its paint with the saturation up. The body's gloss and the sun wash the flat paint
+    /// out to a pastel, and the yellow one read as cream beside the traffic's white cars.
+    static func coat(_ k: Int) -> SIMD3<Float> {
+        let c = hexLinear(PAINT[k])
+        return SIMD3(powf(c.x, 1.6), powf(c.y, 1.6), powf(c.z, 1.6))
+    }
     static let STEAL_SLOW = 0.3                 // the clock's speed as a steal lands
     static let STEAL_SLOW_FOR = (0.3, 0.6)      // real seconds of it, softest steal to hardest
     static let WAIST = 1.25                     // what a thrown rider turns over about, in figure units
@@ -148,6 +154,7 @@ final class ThievesMode {
     /// Take the cabs off the road and put every copy away.
     func leave() {
         match.leave()
+        if let taxi = kit.node("taxi") { dress(taxi, false) }
         for b in bodies { b.mesh.group.visible = false; b.flame.node?.visible = false }
         for f in figures { f.node.visible = false; f.ring.group.visible = false }
     }
@@ -214,7 +221,6 @@ final class ThievesMode {
             layRubber(cab, k)
             bodies[k - 1].flame.update(dt, cab.car, cab.burning, cab.car.freeKick > 0)
             bodies[k - 1].mesh.roofSignState.update(dt, cab.car.v)
-            if TaxiMesh.holiday { bodies[k - 1].mesh.santaHat.update(dt, cab.car.v) }
         }
         stepFigures(dt)
         pops.removeAll { now - $0.born > ThievesLook.POP }
@@ -302,9 +308,10 @@ final class ThievesMode {
     /// The copies, made once a visit to the mode and kept by the kit after it.
     private func build() {
         if let taxi = kit.node("taxi"), let flame = kit.node("loco-flame"), let fx = game.fx {
+            dress(taxi, true)
             for k in 1..<ThievesK.MAX_CABS {
                 let name = "thieves-cab-\(k)"
-                let colour = hexLinear(ThievesLook.PAINT[k])
+                let colour = ThievesLook.coat(k)
                 let group = ThievesMode.copies[name] ?? kit.cloneTreeToTop(taxi)
                 ThievesMode.copies[name] = group
                 guard let mesh = TaxiMesh(kit: kit, group: group) else { continue }
@@ -312,6 +319,7 @@ final class ThievesMode {
                     if n.name == "ghostRim" { n.materialColor = colour } else if n.draw != nil { n.repaint = colour }
                 }
                 mesh.setGhostOutlines(true)
+                mesh.bare = true
                 let plume = LocoFlame(palette: fx.ambient, name: name + "-flame")
                 plume.node = ThievesMode.copies[name + "-flame"] ?? kit.cloneTreeToTop(flame)
                 ThievesMode.copies[name + "-flame"] = plume.node
@@ -334,6 +342,11 @@ final class ThievesMode {
             }
         }
         if bodies.count < ThievesK.MAX_CABS - 1 || figures.count < 2 { print("[native] thieves: the kit lacks the taxi, its flame or a rider: re-bake it") }
+    }
+    /// The solo game's own taxi into the first cab's coat, and out of it.
+    private func dress(_ taxi: KitNode, _ on: Bool) {
+        game.taxiMesh?.bare = on
+        for n in kit.descendants(of: taxi) where n.name != "ghostRim" && n.draw != nil { n.repaint = on ? ThievesLook.coat(0) : nil }
     }
     /// The kit keeps a copy for good, so a second visit wears the first one's.
     nonisolated(unsafe) private static var copies: [String: KitNode] = [:]
