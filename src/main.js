@@ -1534,6 +1534,15 @@ if (hoods) {
   scene.add(hoods.group);
   hoods.meshes.forEach(markOccluder);
   hoods.movers.forEach(markOccluder);
+  // The police station's two parked cruisers (city/hoods/civic.js `anchors.parking`). Scenery, the
+  // donut shop's way: not in the traffic model, and parked on the forecourt clear of every lane.
+  for (const at of hoods.pieces.find((p) => p.id === 'civic-police')?.built.anchors?.parking ?? []) {
+    const cruiser = parkedCruiser();
+    cruiser.group.rotation.y = at.yaw;
+    cruiser.group.position.set(at.x, at.y, at.z);
+    cruiser.occluders.forEach(markOccluder);
+    scene.add(cruiser.group);
+  }
 }
 // The metro's skywalks (city/skywalk.js): footbridges between towers, overhead. In the entrance
 // wave and the sightline like any building, and in no solid list, so they are driven under.

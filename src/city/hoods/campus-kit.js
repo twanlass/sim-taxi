@@ -365,7 +365,7 @@ export function bike(x, y, z, yaw, col) {
  * a transform of its own and the city treats it as a mover, hoods/README.md) and never culls.
  * `shape` 'pennant' is a triangle flying from its hoist; 'banner' a rectangle hung from its top.
  */
-export function flagSet(flags, origin, { shape = 'pennant', name = 'campus-flags' } = {}) {
+export function flagSet(flags, origin, { shape = 'pennant', name = 'campus-flags', unlit = false } = {}) {
   // Two-sided by geometry: a pane each way, so the material stays FrontSide like every other.
   const pos = shape === 'pennant'
     ? [0, 0.5, 0, 0, -0.5, 0, 1, 0, 0, 0, 0.5, 0, 1, 0, 0, 0, -0.5, 0]
@@ -375,7 +375,9 @@ export function flagSet(flags, origin, { shape = 'pennant', name = 'campus-flags
   const white = new Float32Array((pos.length / 3) * 3).fill(1);
   geo.setAttribute('color', new THREE.BufferAttribute(white, 3));
   geo.computeVertexNormals();
-  const mesh = new THREE.InstancedMesh(geo, propMaterial(), flags.length);
+  // `unlit`: tissue paper with the light behind it. A lit pane seen from its shaded side goes to
+  // the ambient colour, and a string of cut paper is seen from both sides all day (mission.js).
+  const mesh = new THREE.InstancedMesh(geo, unlit ? unlitMaterial({ vertexColors: true }) : propMaterial(), flags.length);
   mesh.name = name;
   mesh.frustumCulled = false;
   mesh.position.set(origin.x, 0, origin.z);

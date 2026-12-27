@@ -595,7 +595,7 @@ export const setMetroTrips = (patch) => Object.assign(METRO_TRIPS, patch);
 /** A neighbourhood's name as the HUD would say it ("to Chinatown"), or null for no hood. */
 const HOOD_LABELS = Object.freeze({
   downtown: 'Downtown', chinatown: 'Chinatown', harbor: 'the Harbor', uptown: 'Uptown',
-  oldtown: 'Old Town', boardwalk: 'the Boardwalk', industrial: 'the Works', campus: 'Campus',
+  oldtown: 'Old Town', boardwalk: 'the Boardwalk', industrial: 'the Works', campus: 'Campus', mission: 'La Misión',
 });
 export const hoodLabel = (id) => HOOD_LABELS[id] ?? null;
 

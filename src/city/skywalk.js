@@ -59,7 +59,10 @@ export function planSkywalks(towers) {
       const hi = axis === 'z' ? Math.min(a.x1, b.x1) : Math.min(a.z1, b.z1);
       if (hi - lo < MIN_OVERLAP) continue;
       const at = (lo + hi) / 2;
-      const y = Math.max(CLEAR, Math.min(a.groundTop, b.groundTop) - BODY_H - 0.45);
+      // 0.437 and not a round 0.45: the height is read off the tower's own top, and so are its
+      // window frames', so a round offset put the walk's roof on the plane of a frame's top ledge
+      // where it runs into the wall (tools/zfight.mjs, 0.26 u² on city 296).
+      const y = Math.max(CLEAR, Math.min(a.groundTop, b.groundTop) - BODY_H - 0.437);
       const [a0, a1] = axis === 'z' ? [a.z1, b.z0] : [a.x1, b.x0];
       out.push({ axis, a0, a1, at, y, a, b, key: hash01(at * 0.37 + a0, a1 * 0.61 - at) });
     }

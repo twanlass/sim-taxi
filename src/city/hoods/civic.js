@@ -87,16 +87,19 @@ function createPolice(block, rng) {
   const mx = hx0 + 1.3; const mz = hz0 + 1.5; const mTop = top + 1.3 + 3.4;
   parts.push(cyl(0.05, 0.09, 3.4, mx, top + 1.3, mz, c('mast'), 6));
   for (const y of [1.1, 2.1, 2.9]) parts.push(box(mx - 0.5, mx + 0.5, top + 1.3 + y, top + 1.36 + y, mz - 0.03, mz + 0.03, c('steel')));
-  // Two patrol-car bays painted on the forecourt.
-  for (let k = 0; k < 3; k++) {
-    parts.push(quadY(x0 + 1.2 + k * 2.3, x0 + 1.3 + k * 2.3, z1 - 2.6, z1 - 0.6, PAINT, c('paintWhite')));
-  }
+  // Two patrol-car bays along the kerb on the forecourt, either side of the steps' line. The cars
+  // themselves are main.js's (`anchors.parking`): the cruiser's mesh lives with the traffic model.
+  const bays = [x0 + 2.9, x0 + 7.3];
+  for (const u of [x0 + 0.8, x0 + 5.1, x0 + 9.5]) parts.push(quadY(u - 0.05, u + 0.05, z1 - 2.0, z1 - 0.3, PAINT, c('paintWhite')));
 
   const built = assemble('civic-police', block, parts, glow);
   const lamp = pivotMesh([ball(0.13, mx, mTop + 0.1, mz, c('mastLamp'), 6)], { x: mx, y: mTop + 0.1, z: mz }, { lit: true, name: 'civic-police-lamp' });
   let t = rng.range(0, 3);
   addMover(built, lamp, (dt) => { t += dt; lamp.scale.setScalar(t % 1.6 < 0.8 ? 1 : 0.35); }, { lit: true });
-  built.anchors = { doors: [{ x: dx, z: hz1 + 1.4 }], garage: { x: x1 - 0.5, z: gz, yaw: 0 } };
+  built.anchors = {
+    doors: [{ x: dx, z: hz1 + 1.4 }], garage: { x: x1 - 0.5, z: gz, yaw: 0 },
+    parking: bays.map((x, k) => ({ x, y: FLOOR, z: z1 - 1.15, yaw: k ? Math.PI : 0 })),
+  };
   return built;
 }
 

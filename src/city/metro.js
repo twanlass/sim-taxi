@@ -19,10 +19,10 @@ import { hash01 } from '../util/geo.js';
 //
 // North is −Z (the far side of the screen), east is +X. Columns are `bi` 0..9 west to east.
 
-export const HOOD_IDS = ['downtown', 'chinatown', 'harbor', 'uptown', 'oldtown', 'boardwalk', 'industrial', 'campus'];
+export const HOOD_IDS = ['downtown', 'chinatown', 'harbor', 'uptown', 'oldtown', 'boardwalk', 'industrial', 'campus', 'mission'];
 
 const LETTER = {
-  D: 'downtown', C: 'chinatown', H: 'harbor', U: 'uptown', O: 'oldtown', B: 'boardwalk', I: 'industrial', K: 'campus',
+  D: 'downtown', C: 'chinatown', H: 'harbor', U: 'uptown', O: 'oldtown', B: 'boardwalk', I: 'industrial', K: 'campus', M: 'mission',
 };
 // Rows nearest the river first. Ten columns; a grid of another width samples it by fraction.
 const NORTH = [
@@ -35,8 +35,8 @@ const NORTH = [
 const SOUTH = [
   'CCCDDDDHHH',
   'CCCDDDDHHH',
-  'CCCCDDHHHH',
-  'CCBBBBBBHH',
+  'CCMMMMMHHH',
+  'CCMMMMBBHH',
   'BBBBBBBBBB',
 ];
 /** No hood is rolled below this, or it stops being a district and becomes a street. */
@@ -56,6 +56,7 @@ export const HOOD_DENSITY = {
   downtown: [1, 0.62],
   uptown: [0.5, 0.36],
   chinatown: [0.34, 0.22],
+  mission: [0.3, 0.2],
   campus: [0.3, 0.16],
   oldtown: [0.24, 0.14],
   harbor: [0.22, 0.1],

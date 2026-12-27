@@ -21,10 +21,11 @@ import { HOOD as oldtown } from './oldtown.js';
 import { HOOD as boardwalk } from './boardwalk.js';
 import { HOOD as industrial } from './industrial.js';
 import { HOOD as campus } from './campus.js';
+import { HOOD as mission } from './mission.js';
 import { VENUES } from './venues.js';
 import { CIVIC } from './civic.js';
 
-const KITS = [chinatown, harbor, uptown, oldtown, boardwalk, industrial, campus];
+const KITS = [chinatown, harbor, uptown, oldtown, boardwalk, industrial, campus, mission];
 
 const byId = new Map(KITS.map((hood) => [hood.id, hood]));
 

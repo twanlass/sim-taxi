@@ -1882,12 +1882,12 @@ hood in two or leave it under eight blocks. North at the top, `~` the river:
 OOUUUUKKKK      O old town     U uptown      K campus
 OOUUUUKKKK      D downtown     I industrial
 OOOUUUKKII      C Chinatown    H harbor      B boardwalk
-OODDDDDIII
+OODDDDDIII      M La Misión
 OODDDDDIII
 ~~~~~~~~~~
 CCCDDDDHHH
 CCCDDDDHHH
-CCCCDDHHHH
+CCMMMMMHHH
 CCBBBBBBHH
 BBBBBBBBBB
 ```
