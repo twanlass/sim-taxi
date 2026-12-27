@@ -161,12 +161,12 @@ final class GameDriveActions: GameUIActions {
             }
             mode.onLeave = { [weak self] in _ = self?.model.cut { game.leaveThieves() } }
             var played = false
-            mode.onScreen = { [weak self] screen in
+            mode.onScreen = { screen in
                 switch screen {
                 case .play:
-                    if played { self?.gameSound?.newRun() } else { self?.gameSound?.sound.goOnAir() }
+                    if played { gameSound?.newRun() } else { gameSound?.sound.goOnAir() }
                     played = true
-                case .lobby: self?.gameSound?.sound.offAir()
+                case .lobby: gameSound?.sound.offAir()
                 case .results: break
                 }
             }
