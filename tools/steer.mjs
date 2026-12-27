@@ -2367,6 +2367,40 @@ taxi.stickNudge = 0;
   check('lane assist: out of a right-left-right at Loco the nose stays on the street', settled < 8 && midSlide > settled + 8,
     `${settled.toFixed(1)}° past, ${midSlide.toFixed(1)}° with ?lanesettle=classic`);
 
+  // A thumb that slides on after a turn is a new push (`PUSH_SETTLED`): the same push, thumb held or
+  // lifted first, goes the same way. Held, it was read from the street before the turn, and spun the
+  // car round or was ignored.
+  const slidePush = (rel, { lift = false, tune = {} } = {}) => {
+    const car = { x: 0, z: 0, yaw: 0, v: 0, travelled: 0 };
+    let want = 0;
+    const rim = () => { const s = want == null ? null : headingToStick(want, toScreen, FREE_TUNING.stickCorrect); return s && { dx: s.x * 34, dy: s.y * 34, len: 34 }; };
+    const fd2 = createFreeDrive({ taxi: car, net: vnet, toScreen, live: () => true, stick: rim, gasHeld: () => true,
+      locoHeld: () => false, tune: { ...FREE_TUNING, ...tune } });
+    const lane = vnet.laneById.get('1,2-2,2:f');
+    const node = vnet.nodeById.get('2,2');
+    const from = lane.path.at(4);
+    const run = (n) => { for (let k = 0; k < n; k += 1) fd2.update(1 / 60); };
+    run(1);
+    fd2.place(from.x, from.z, 0);
+    car.v = 16;
+    for (let k = 0; k < 120 && node.x - car.x > 6; k += 1) run(1);
+    want = -Math.PI / 2;
+    run(45);
+    if (lift) { want = null; run(4); }
+    want = -Math.PI / 2 + (rel * Math.PI) / 180;
+    run(72);
+    const swung = car.yaw + Math.PI / 2;
+    return (Math.atan2(Math.sin(swung), Math.cos(swung)) * 180) / Math.PI;
+  };
+  for (const [rel, what] of [[-135, 'a wide push for the side street'], [-45, 'a push 45° off the street']]) {
+    const heldThumb = slidePush(rel);
+    const lifted = slidePush(rel, { lift: true });
+    const old = slidePush(rel, { tune: { pushTurn: 0 } });
+    const apart = (a) => Math.abs(Math.atan2(Math.sin(((a - lifted) * Math.PI) / 180), Math.cos(((a - lifted) * Math.PI) / 180))) * 180 / Math.PI;
+    check(`push: ${what} after a turn goes the same way, thumb held or lifted`, apart(heldThumb) < 15 && apart(old) > 30,
+      `held ${heldThumb.toFixed(0)}°, lifted ${lifted.toFixed(0)}°, held with ?pushturn=classic ${old.toFixed(0)}°`);
+  }
+
   // A push takes the car back: picked up on the V's arm, then the stick swings the other way.
   const taxi = { x: 0, z: 0, yaw: 0, v: 0, travelled: 0 };
   let push = null;

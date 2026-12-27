@@ -240,6 +240,10 @@ private let PILOT_DONE_LAT = 0.35
 // far past the cone.
 private let REVERSE_HYST = 8 * Double.pi / 180
 private let PILOT_EASE = 0.4
+/// A slide of the thumb after a turn is a new push: the nose this near a new street, and the stick
+/// this far from where it was when the nose settled.
+private let PUSH_SETTLED = (20 * Double.pi) / 180
+private let PUSH_MOVED = (24 * Double.pi) / 180
 /// Lane assist waits out a corner's slide: no lane pull on a held stick above this sideways speed.
 private let LANE_SETTLE = 1.5
 // Lane assist through a bent junction (`LANE_THROUGH`, `throughTurn`): picked up within
@@ -426,6 +430,8 @@ struct FreeTuning {
     // Lane assist waits for a corner's slide to end before it pulls on a held stick (`LANE_SETTLE`);
     // 0 is the web's `?lanesettle=classic`.
     var laneSettle = 1.0
+    // A slide of the thumb after a turn is a new push (`PUSH_SETTLED`); 0 is the web's `?pushturn=classic`.
+    var pushTurn = 1.0
 }
 let FREE_TUNING = FreeTuning()
 
@@ -830,6 +836,8 @@ final class FreeDrive {
     private var stickWas = false
     // The heading the car had when the stick was pushed, and what that push has been read as.
     private var pushYaw = 0.0
+    // Where the stick was when the nose settled on a street other than `pushYaw`'s (`PUSH_SETTLED`).
+    private var settledStick: Double?
     private var pushPick: String? = nil
     // The street a push was turning for while the pilot left the steering to it (`PILOT_LESS`).
     private var pilotDeferred: Double? = nil
@@ -1405,6 +1413,20 @@ final class FreeDrive {
         // A new push: where the car was going when it landed, and it takes over from any pilot turn
         // under way on that frame (`PILOT_LESS`).
         let pushOn = target != nil
+        if pushOn && stickWas && tune.pushTurn != 0 && !aimTail && !drifting && uturnLeft <= 0, let t = target {
+            let on = streetYaw(yaw)
+            if abs(freeWrap(yaw - on)) > PUSH_SETTLED || abs(freeWrap(on - streetYaw(pushYaw))) < Double.pi / 4 { settledStick = nil }
+            else {
+                let from = settledStick ?? t
+                settledStick = from
+                if abs(freeWrap(t - from)) > PUSH_MOVED {
+                    pushYaw = yaw
+                    pushPick = nil
+                    pilotVeto = false
+                    settledStick = nil
+                }
+            }
+        } else { settledStick = nil }
         if pushOn && !stickWas {
             pushYaw = yaw
             pushPick = nil
@@ -1949,7 +1971,7 @@ final class FreeDrive {
         spin = 0
         lean = 0
         // A turn the pilot was flying belonged to where the car was (`PILOT_DONE`).
-        pilotTurn = nil; pilotWant = nil; laneEase = 1; pilotVeto = false; stickWas = false; pushPick = nil; pilotDeferred = nil; through = nil
+        pilotTurn = nil; pilotWant = nil; laneEase = 1; pilotVeto = false; stickWas = false; pushPick = nil; settledStick = nil; pilotDeferred = nil; through = nil
         taxi.hopFrom = nil
         taxi.hopBig = false
         taxi.hopKind = nil
