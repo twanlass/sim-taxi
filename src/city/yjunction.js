@@ -112,6 +112,9 @@ export function planBends(blocks, closed, drawbridge = null) {
     setClosedSegments([...closed, ...shut]);
     // The mid-point of a V's stem is no destination: `isCityConnected` has to be told before it is asked.
     const plans = sites.map((s) => build(s, blocks));
+    // The metro has room to be choosy (see `moreBends`): no arm of the first pair ends on a lot's
+    // junction either. The island keeps every site it had.
+    if (METRO && plans.some((p) => Object.values(p.ends ?? {}).some(lotCorners(blocks)))) { setClosedSegments(closed); continue; }
     installBends(plans);
     if (isCityConnected()) {
       closed.push(...shut);
@@ -128,6 +131,12 @@ export function planBends(blocks, closed, drawbridge = null) {
 // foot) that no neighbourhood kit can build on, and six of them took a third of the hood blocks.
 export const METRO_BENDS = 4;
 const METRO_BEND_GAP = 3;
+
+/** Whether junction `n` is a corner of the depot's block, the drive-through's or the roadside lot's. */
+function lotCorners(blocks) {
+  const lots = [blocks.garageBlock, blocks.burgerBlock, blocks.roadsideBlock].filter(Boolean);
+  return (n) => Boolean(n) && lots.some((b) => (n.i === b.bi || n.i === b.bi + 1) && (n.j === b.bj || n.j === b.bj + 1));
+}
 
 /**
  * The metro's other Ys and Vs (`?city=metro`). The island has room for one of each and that is
@@ -146,8 +155,7 @@ function moreBends(plans, placed, candidates, blocks, closed) {
   // the traffic model on the street outside, at a point worked out from a square junction's reach,
   // and a bend's mouth reaches further: the drive-through's exit arc landed 0.6 short of the lane
   // (`tools/probe.mjs`, the merge-lane checks) with a Y at the end of its street.
-  const lots = [blocks.garageBlock, blocks.burgerBlock, blocks.roadsideBlock].filter(Boolean);
-  const atLot = (n) => n && lots.some((b) => (n.i === b.bi || n.i === b.bi + 1) && (n.j === b.bj || n.j === b.bj + 1));
+  const atLot = lotCorners(blocks);
   const clear = (s) => !atLot(s) && !atLot(s.mid) && sites.every((t) => Math.max(Math.abs(s.i - t.i), Math.abs(s.j - t.j)) >= METRO_BEND_GAP
     && !cells(s).some((b) => cells(t).includes(b)));
   const reach = (s) => Math.min(...sites.map((t) => Math.hypot(lineX(s.i) - lineX(t.i), lineZ(s.j) - lineZ(t.j))));
@@ -163,6 +171,11 @@ function moreBends(plans, placed, candidates, blocks, closed) {
     const shut = site.closes.filter((key) => !closed.includes(key));
     setClosedSegments([...closed, ...shut]);
     const plan = build(site, blocks);
+    // The same rule for the junctions its arms run on to: a V skews those, and a skewed junction
+    // trims the lanes arriving at it. Measured over 300 metros before this, 3 depots had their exit
+    // arc land 0.597 past the end of its lane (seeds 50, 56, 216), each with a V's arm ending on the
+    // depot's exit junction.
+    if (Object.values(plan.ends ?? {}).some(atLot)) { refused.add(site); continue; }
     installBends([...out, plan]);
     if (isCityConnected()) {
       closed.push(...shut);
