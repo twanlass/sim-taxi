@@ -1938,6 +1938,20 @@ frame in `main.js`); the wheels come down from the lip's height over the flight 
 `game/freedrive.js`). Driven down, or left by a side, it answers false. This is the ordinary hop,
 not Big Air: no combo, no slow motion.
 
+### Venues: two blocks and the street between
+
+The Bowl (a concert shell, a standing crowd and a grandstand) and the airport (a terminal hall, a
+control tower with a turning radar, an airliner on the stand) each take a pair of blocks in one row
+and the street between them, which is closed and built over (`planVenues` in `city/layout.js`, the
+pieces in `city/hoods/venues.js`, `?venues=classic` plans none). It is the graveyard pair's plan
+with another tenant: no draw, the first pair by hash in the first hood on the venue's list that has
+one free (the Bowl uptown, then the boardwalk, old town, Midtown; the airport in the Works, then
+the harbor), never across a main street and never on the water. The two blocks are typed `hood`
+with `kit.slot === 'venue'`; part 0 builds the piece on `kit.bounds`, the whole lot, and part 1
+builds nothing. No bend is planned on either, and the hood's street dressing skips them. Each
+publishes `anchors.doors`, where a rider or a group would wait; the fare board does not read them
+yet.
+
 ### Skywalks
 
 Up to seven glazed footbridges a city join a tower to the one facing it across a street

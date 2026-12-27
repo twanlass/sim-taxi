@@ -457,10 +457,13 @@ for (let s = 0; s < SEEDS; s++) {
       if (block.type === 'river') continue;
       // The double graveyard closed the road between its two blocks too, and comes back as one.
       if (layout.graveyardBlock?.double && block.type === 'graveyard') continue;
+      // A metro venue did the same (city/hoods/venues.js): one face, the pair's whole lot.
+      if (block.kit?.slot === 'venue') continue;
       wanted.push(block.bounds);
     }
     for (const district of layout.districts) wanted.push(district.bounds);
     if (layout.graveyardBlock?.double) wanted.push(layout.graveyardBlock.bounds);
+    for (const block of layout) if (block.kit?.slot === 'venue' && !block.kit.part) wanted.push(block.kit.bounds);
 
     // The central park comes back as two faces, one each side of its curving road. Their bounds
     // are curved, so they are counted here and kept out of the rectangle match below.

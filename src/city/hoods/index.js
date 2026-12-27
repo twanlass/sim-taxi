@@ -21,6 +21,7 @@ import { HOOD as oldtown } from './oldtown.js';
 import { HOOD as boardwalk } from './boardwalk.js';
 import { HOOD as industrial } from './industrial.js';
 import { HOOD as campus } from './campus.js';
+import { VENUES } from './venues.js';
 
 const KITS = [chinatown, harbor, uptown, oldtown, boardwalk, industrial, campus];
 
@@ -192,9 +193,12 @@ export function buildHoodBlocks(blocks, seed = 0) {
   const group = new THREE.Group();
   group.name = 'hoods';
   const out = { group, meshes: [], solids: [], ramps: [], movers: [], entryObjects: [], entrySites: [], pieces: [], updaters: [] };
-  for (const block of blocks.kitBlocks ?? []) {
+  // A venue (venues.js) is one piece on two blocks: built once, on the pair's whole lot.
+  const sites = (blocks.kitBlocks ?? []).filter((b) => !(b.kit.slot === 'venue' && b.kit.part))
+    .map((b) => (b.kit.slot === 'venue' ? { ...b, bounds: b.kit.bounds } : b));
+  for (const block of sites) {
     const kit = kitFor(block.kit.hood);
-    const piece = pieceFor(kit, block);
+    const piece = block.kit.slot === 'venue' ? VENUES.find((v) => v.id === block.kit.venue) : pieceFor(kit, block);
     const { cx, cz, x0, x1, z0, z1 } = block.bounds;
     const rng = makeRng((seed + Math.floor(hash01(cx, cz) * 1e6)) >>> 0);
     const built = piece.create(block, rng);
@@ -249,7 +253,7 @@ export function buildHoodBlocks(blocks, seed = 0) {
   out.dress = [];
   for (const kit of KITS) {
     if (!kit.dress) continue;
-    const mine = blocks.filter((b) => b.hood === kit.id);
+    const mine = blocks.filter((b) => b.hood === kit.id && b.kit?.slot !== 'venue');
     if (!mine.length) continue;
     const dressed = kit.dress({ blocks: mine, rng: makeRng((seed + 7919 * (KITS.indexOf(kit) + 1)) >>> 0) });
     if (!dressed?.group) continue;

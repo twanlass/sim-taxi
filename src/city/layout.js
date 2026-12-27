@@ -27,6 +27,15 @@ export const KIT_LANDMARKS = 6;
 // in it (three kit blocks in old town on seed 296). A hood is its kit; downtown is the towers.
 export const KIT_FILL = 1;
 
+// The metro's two-block venues and the hoods each may stand in, best first (city/hoods/venues.js).
+const VENUES_ON = typeof location !== 'undefined'
+  ? new URLSearchParams(location.search).get('venues') !== 'classic'
+  : globalThis.process?.env?.VENUES !== 'classic';
+const VENUE_HOODS = [
+  ['venue-bowl', ['uptown', 'boardwalk', 'oldtown', 'campus']],
+  ['venue-airport', ['industrial', 'harbor']],
+];
+
 /**
  * Hand the metro's hood blocks to their kits (city/hoods/index.js): `block.type = 'hood'` takes a
  * block out of the tower generator's hands the way `'garage'` does, and `block.kit` says what goes
@@ -277,6 +286,36 @@ export function createLayout(rng, { accept = () => true } = {}) {
   const graveCells = new Set(gravePair ? gravePair.cells.map(([bi, bj]) => `${bi},${bj}`) : []);
   if (gravePair) closed.push(gravePair.closed);
 
+  // **The venues** (`?city=metro`, city/hoods/venues.js; `?venues=classic` plans none): the concert
+  // bowl and the airport, each a pair of blocks in one row with the street between them closed and
+  // built over. The graveyard's plan with a different tenant, and for a different reason: Tyler,
+  // 2026-12-27, "it just still looks like a giant grid ... we need to continue to play with sort of
+  // like 2-block stuff". No draw: the pair is the first by hash in the first hood on its list that
+  // has one free, never across a main street (the L and the median) and never on the water.
+  const venueCells = new Map();   // "bi,bj" -> { id, part, cells }
+  if (METRO && VENUES_ON) {
+    const takenV = (bi, bj) => parkCells.has(`${bi},${bj}`) || centralCells.has(`${bi},${bj}`)
+      || graveCells.has(`${bi},${bj}`) || venueCells.has(`${bi},${bj}`) || isRiverBlock(bi, bj);
+    for (const [id, hoods] of VENUE_HOODS) {
+      const pairs = [];
+      for (let bi = 0; bi + 1 < GRID_I; bi++) {
+        for (let bj = 0; bj < GRID_J; bj++) {
+          const hood = hoodOf(bi, bj);
+          if (!hoods.includes(hood) || hoodOf(bi + 1, bj) !== hood) continue;
+          if (takenV(bi, bj) || takenV(bi + 1, bj) || arterialZ.has(bi + 1)) continue;
+          const at = blockBoundsUnpaved(bi, bj);
+          pairs.push({ bi, bj, rank: hoods.indexOf(hood), key: Math.abs(Math.sin(at.cx * 53.117 + at.cz * 7.913) * 43758.5453) % 1 });
+        }
+      }
+      pairs.sort((p, q) => p.rank - q.rank || p.key - q.key);
+      const pick = pairs[0];
+      if (!pick) continue;
+      const cells = [[pick.bi, pick.bj], [pick.bi + 1, pick.bj]];
+      cells.forEach(([bi, bj], part) => venueCells.set(`${bi},${bj}`, { id, part, cells }));
+      closed.push(segmentKey(pick.bi + 1, pick.bj, pick.bi + 1, pick.bj + 1));
+    }
+  }
+
   // The river's bridgeless crossings join the districts' closures: from here down nothing knows
   // the difference between a road a park built over and a road with a river across it.
   setClosedSegments([...closed, ...river.closed]);
@@ -308,7 +347,8 @@ export function createLayout(rng, { accept = () => true } = {}) {
         lotBounds: lotBoundsOf(blockBounds(bi, bj)),
         // The graveyard's two blocks still roll for a park above, and throw it away — the river's
         // reason: the draw stays the same shape for every seed wherever the graveyard landed.
-        type: water ? 'river' : graveCells.has(`${bi},${bj}`) ? 'graveyard' : isPark ? 'park' : 'built',
+        type: water ? 'river' : graveCells.has(`${bi},${bj}`) ? 'graveyard' : venueCells.has(`${bi},${bj}`) ? 'hood'
+          : isPark ? 'park' : 'built',
         districtId: water || !inDistrict ? null : districtId,
         districtBounds: water || !inDistrict ? null
           : central ? centralPark.bounds : districts[districtId].bounds,
@@ -329,6 +369,16 @@ export function createLayout(rng, { accept = () => true } = {}) {
   // move the depot and the burger joint on every seed. Which candidate wins is hashed off the
   // districts' positions instead — already a fact about this city, and different from one city to
   // the next.
+  // A venue's two blocks carry its kit claim from here on: `part` 0 builds the piece on the pair's
+  // whole lot (`kit.bounds`), `part` 1 is spoken for and builds nothing.
+  for (const b of blocks) {
+    const v = venueCells.get(`${b.bi},${b.bj}`);
+    if (!v) continue;
+    const [p, q] = v.cells.map(([bi, bj]) => blockBounds(bi, bj));
+    const x0 = Math.min(p.x0, q.x0); const x1 = Math.max(p.x1, q.x1);
+    const z0 = Math.min(p.z0, q.z0); const z1 = Math.max(p.z1, q.z1);
+    b.kit = { hood: b.hood, slot: 'venue', venue: v.id, part: v.part, bounds: { x0, x1, z0, z1, cx: (x0 + x1) / 2, cz: (z0 + z1) / 2 } };
+  }
   const isGreen = (bi, bj) => blocks.some((b) => b.bi === bi && b.bj === bj && b.type === 'park');
   const spare = blocks.filter((b) => b.type === 'built' && b.centrality < 0.6
     && ![-1, 0, 1].some((di) => [-1, 0, 1].some((dj) => isGreen(b.bi + di, b.bj + dj))));
