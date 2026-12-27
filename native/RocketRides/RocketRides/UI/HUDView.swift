@@ -27,7 +27,10 @@ struct HUDView: View {
                     HeatMeterView(heat: heat)
                 } else if let bar = model.shiftBar {
                     // The start screen's big one is drawn in its place, and lands on it.
-                    ShiftBarView(bar: bar).opacity(model.shiftBarAway ? 0 : 1)
+                    Group {
+                        if bar.meter { ShiftMeterView(bar: bar, live: model.shiftMeterLive) } else { ShiftBarView(bar: bar) }
+                    }
+                    .opacity(model.shiftBarAway ? 0 : 1)
                 } else if let left = model.shiftLeft {
                     ShiftClockView(left: left)
                 }
@@ -225,6 +228,7 @@ private struct HeatMeterView: View {
 }
 
 /// src/game/shiftbar.js: "SHIFT 1" over a bar the little taxi drives along, one notch per drop-off.
+/// `-shiftclock classic` and untimed waves; the default is UI/ShiftMeterView.swift.
 struct ShiftBarView: View {
     var bar: HUDModel.ShiftBarState
     static let WIDTH: CGFloat = 148

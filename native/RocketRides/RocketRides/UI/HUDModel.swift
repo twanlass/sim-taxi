@@ -67,6 +67,8 @@ final class HUDModel: ObservableObject {
         var clock: Int? = nil
         /// An off-duty event's label, in place of the break's countdown while it runs.
         var event: String? = nil
+        /// The shift meter (UI/ShiftMeterView.swift) draws it, and not the notched bar.
+        var meter = ShiftMeter.on
     }
     /// `#strikes` (`showWaveHud`): off through timed shifts, where nobody walks off.
     @Published var strikesShown = false
@@ -346,6 +348,8 @@ final class HUDModel: ObservableObject {
     let shiftDoneLive = ShiftDoneLive()
     /// The start of one (UI/ShiftStartView.swift), and whether its big bar is standing in for the HUD's.
     let shiftStartLive = ShiftStartLive()
+    /// The shift timer's last seconds, with their fraction (UI/ShiftMeterView.swift).
+    let shiftMeterLive = ShiftMeterLive()
     @Published var shiftBarAway = false
     /// The off-duty Shop button is up.
     @Published var shopUp = false

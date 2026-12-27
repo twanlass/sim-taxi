@@ -3231,6 +3231,15 @@ The `timed-begin` run of `tools/faretrace.mjs` matches the web exactly, and the 
 for iPhone and Apple TV, and in the simulator (`-wave 3`) the bar lands on the HUD's with no visible jump. Not yet checked: its pace on
 a phone, the tap that skips it with a thumb on the stick, and a new player's shift 1.
 
+## The shift timer that turns into an alarm clock (port of #1067)
+
+`Game/ShiftClock.swift` is the rules (`ShiftMeter.mood`, `checkerWidth`) and the clock's motion (`ShiftClock.pose`, `frame`,
+`faceMatrix`); `UI/ShiftMeterView.swift` draws the number, the checker strip and the clock. The clock is the web's own
+flipbook, `assets/hud/shiftclock.webp`, bundled as the folder `hud/`, decoded off the main thread when the number goes red.
+`HUDModel.shiftBar` still carries whole seconds; the fraction the clock moves on is in `ShiftMeterLive`, which publishes
+nothing until half a second before the alarm, so the rest of the HUD is not redrawn each frame. The start screen flies this
+one in place of the notched bar. `-shiftclock classic` is the notched bar (`ShiftBarView`), which untimed waves keep.
+
 ## The slow-motion miss
 
 `Game/NearMiss.swift` holds the numbers and the shot, `UI/NearMissView.swift` the two lines. `FareSystem` decides at the
