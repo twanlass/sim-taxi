@@ -1079,6 +1079,8 @@ extension Traffic {
                 }
             }
             if car.knock != nil && !car.staged { applyKnock(car, dt) }
+            // The taxi going round on its own oil slick. A free one adds this to its own heading.
+            if car.isTaxi && car.oilYaw != 0 && !car.free && !car.staged { car.yaw += car.oilYaw }
             let bob = sin(car.travelled * 2.4 + car.phase) * 0.045 * car.speedFactor
             var roll = 0.0
             let hard = car.isTaxi ? car.boost : car.chase > 0

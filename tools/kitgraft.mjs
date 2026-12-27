@@ -4,8 +4,9 @@
  *   node tools/kitgraft.mjs --names turf,turf-tracks [--url http://localhost:5199] [--kit native/RocketRides/Data/kit.bin]
  *     [--flags '&holiday=on']   the city flags to load with, in place of kit.mjs's dry `&holiday=off`: Santa's
  *                               run (`--names santa-run`) is only built over the holidays
- *     [--worn beanie,cowboy]    shop parts that are one mesh on the taxi (its hats): each is fitted once, and a copy
- *                               of `taxi-part-<id>` grafted, which Game/PartsMesh.swift puts on the taxi
+ *     [--worn beanie,oil]       shop parts that sit still on the taxi (its hats, the oil slick's works): each is
+ *                               fitted once, and a copy of its own node (`taxiPartMesh`) grafted, which
+ *                               Game/PartsMesh.swift puts on the taxi
  *     [--swap drawbridge]       a web change to the shape of something the kit already has: its subtree is
  *                               rewritten in place, node for node, so the two trees must match by name and order
  *
@@ -29,14 +30,17 @@ function arg(name, fallback) {
 const base = arg('url', 'http://localhost:5199');
 const kitPath = arg('kit', 'native/RocketRides/Data/kit.bin');
 const worn = arg('worn', '').split(',').filter(Boolean);
-const names = [...arg('names', '').split(',').filter(Boolean), ...worn.map((id) => `taxi-part-${id}`)];
+const names = arg('names', '').split(',').filter(Boolean);
 const swaps = arg('swap', '').split(',').filter(Boolean);
-if (!names.length && !swaps.length) throw new Error('--names a,b: the top-level nodes to graft, or --swap a,b: the ones to rewrite');
+if (!names.length && !worn.length && !swaps.length) throw new Error('--names a,b: the top-level nodes to graft, or --swap a,b: the ones to rewrite');
 
 const kit = await readRRSC(kitPath);
 const have = new Set(kit.header.nodes.map((n) => n.name));
-const clash = names.filter((n) => have.has(n));
-if (clash.length) throw new Error(`the kit already has ${clash.join(', ')}: re-bake with tools/kit.mjs instead`);
+const refuse = (list) => {
+  const clash = list.filter((n) => have.has(n));
+  if (clash.length) throw new Error(`the kit already has ${clash.join(', ')}: re-bake with tools/kit.mjs instead`);
+};
+refuse(names);
 
 // kit.mjs's own query, so the nodes come from the same city and run the kit was baked off.
 const query = `?seed=${NATIVE_CITY}&run=${NATIVE_CITY}&dev&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1${arg('flags', '&holiday=off')}&people=classic`;
@@ -47,16 +51,19 @@ await page.waitForFunction(() => performance.getEntriesByName('taxi:ready').leng
 await page.waitForTimeout(Number(arg('wait', '4000')));
 // A part on the taxi is a triangle of nothing until it is fitted, and it hangs under the taxi: the graft wants
 // it at the scene's top.
-await page.evaluate((ids) => {
+const fitted = await page.evaluate((ids) => {
   const { traffic, scene } = window.__taxi;
-  for (const id of ids) {
+  return ids.map((id) => {
     traffic.setTaxiParts({ [id]: 1 });
-    const part = scene.getObjectByName('taxi').getObjectByName(`taxi-part-${id}`).clone();
+    const part = traffic.taxiPartMesh(id).clone();
     traffic.setTaxiParts({ [id]: 0 });
     part.visible = false;
     scene.add(part);
-  }
+    return part.name;
+  });
 }, worn);
+refuse(fitted);
+names.push(...fitted);
 // `tree` for the keys too: a mesh that is hidden now (a pool util/emptypools.js hides while it is
 // empty, a part shown only while its event is on) has none otherwise. The graft keeps each node's
 // visibility as it stands, for the app to show (Game/GameFx.swift `pose`).

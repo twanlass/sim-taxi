@@ -9,7 +9,7 @@ import simd
 /// `disco` shares the goose's spot on the roof and `eject` the magnet's on the trunk, and there is
 /// one hat at a time, so `all` is the goose, the magnet and the sombrero.
 private let NOT_IN_ALL: Set<String> = ["eject", "disco", "beanie", "cowboy"]
-let PART_IDS = ["bar", "engine", "tyres", "cham", "glove", "magnet", "eject", "goose", "disco", "sombrero", "beanie", "cowboy"]
+let PART_IDS = ["bar", "engine", "tyres", "cham", "glove", "magnet", "oil", "eject", "goose", "disco", "sombrero", "beanie", "cowboy"]
 /// geometry/rooftoys.js `HATS`.
 let HAT_IDS = ["sombrero", "beanie", "cowboy"]
 /// `?parts=glove,magnet` (or `all`), here `-parts`: parts on the taxi without going to the shop, in the
@@ -234,7 +234,7 @@ final class Glove {
 
 private let KERB_TOP = 0.35
 /// Over the river and off its bridges, where a thrown car comes back off the railing.
-private func overRiver(_ x: Double, _ z: Double) -> Bool {
+func overRiver(_ x: Double, _ z: Double) -> Bool {
     guard let banks = riverBanks(), z >= banks.z0, z <= banks.z1 else { return false }
     return !River.bridgeLines().contains { i in River.bridgeSpan(i).map { abs(x - $0.cx) < $0.outer } ?? false }
 }

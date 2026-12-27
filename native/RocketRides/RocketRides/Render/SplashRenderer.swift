@@ -575,6 +575,8 @@ final class SplashPartWorn {
                                  push: 0.3 * k.up + 0.3 * k.ring - 0.12 * k.drag * (1 - k.punch))
         case "magnet": rig.rockMagnet(0.35 * k.ring + 0.3 * k.drag, 0, 1 + 0.2 * k.up - 0.25 * k.ring)
         case "eject": rig.seat = (up: 0.4 * k.up - 0.16 * k.ring, lean: 0.12 * k.ring - 0.22 * k.drag, sway: 0, hat: 0)
+        // The plate flaps up as it lands, and the nozzle has a look out as it burns away. Nothing pours.
+        case "oil": rig.oil = OilPose(flip: min(1, 0.35 * k.up + 0.7 * abs(k.ring) + k.drag), out: k.drag)
         case "goose":
             rig.goose = GoosePose(yaw: -1.25 * k.look, pitch: 1.25 + 0.3 * k.up - 0.12 * k.ring + 0.75 * k.drag,
                                   neck: 0.68 + 0.5 * k.up - 0.2 * k.ring + 0.12 * k.drag,

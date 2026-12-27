@@ -21,6 +21,8 @@ enum SoundCue {
     case copSpotted(x: Double, z: Double)
     /// The ram that ends the run in a bust (`bustByPolice`, L4425).
     case bustRam
+    /// Something starts going round on the oil (main.js `copSquealAt`), heard from the taxi.
+    case copSkid(x: Double, z: Double)
     /// The cab door shutting behind the robber as the getaway starts (L9220).
     case robberDoorSlam
     /// The bank job's cut (bankjob.js `play`, main.js L2992): a door, the bystander's shout.
