@@ -5648,7 +5648,8 @@ the taxi for testing without the shop, laid over whatever the shop fitted.
 **The beach ball airbag** (`airbag`, `game/airbag.js`; Tyler, 2026-12-27: "kinda like an extra life!") saves the
 taxi from one wreck. The hit that would empty its [hit points](traffic.md#bumps-and-hit-points), from a car or from the graveyard's
 wall, leaves it on 50 instead (`AIRBAG_HP`) and blows it up into a beach ball 4.9 units across, with a beat of
-slow motion to see it by. Packed, it is a striped roll strapped over the back bumper.
+slow motion to see it by. Packed, it is a striped roll strapped along each
+flank over the back wheel, the one stretch of the car no other part uses.
 
 - **The bounce is only height.** Where the ball goes is still the drive's own steering, and it rolls on at 13 u/s
   at least (`BALL_SPEED`) with the gas making it quicker. It has no brakes, takes no jumps, and comes back off

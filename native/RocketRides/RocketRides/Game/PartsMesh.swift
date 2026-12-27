@@ -23,7 +23,7 @@ final class PartsMesh {
     private let disco: (post: KitNode, ball: KitNode, rig: KitNode)?
     private let hats: [(id: String, roof: KitNode, goose: KitNode, disco: KitNode, seat: KitNode)]
     private let beam: [KitNode]
-    /// Packed on the back bumper. Blown up it is Game/Airbag.swift's.
+    /// Packed along the flanks. Blown up it is Game/Airbag.swift's.
     private let airbag: KitNode?
     private(set) var missing: [String] = []
 

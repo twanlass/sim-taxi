@@ -711,7 +711,7 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
   };
   const bar = mesh('taxi-part-bar');
   const motor = mesh('taxi-part-motor');
-  // The airbag, packed: strapped over the back bumper (geometry/airbagball.js).
+  // The airbag, packed: strapped along each flank (geometry/airbagball.js).
   const airbag = mesh('taxi-part-airbag');
   airbag.position.set(PACK.x, PACK.y, 0);
   // The boxing glove (geometry/boxingglove.js), about its mount on the hood's lip: the plate, the coil bent

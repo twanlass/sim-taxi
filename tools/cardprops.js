@@ -30,7 +30,7 @@ export function createCardProps() {
   h.cyl(0.11, 2.1, C.handle, 0, -0.15, 0);
   h.panel(1, 0.36, 0.36, 0.07, C.red, 0, 0.98, 0);
 
-  // The airbag's card shows it blown up: rolled on its bumper it is a striped tube that could be anything.
+  // The airbag's card shows it blown up: rolled on its flanks it is a striped tube that could be anything.
   const ball = new THREE.Mesh(airbagBallGeometry(), propMaterial({ smooth: true }));
   ball.rotation.set(0.5, 0.5, 0.35);
   return [['repair', mesh(kit), [0.15, 0.25, 1]], ['airbag', ball, [0.15, 0.25, 1]]];

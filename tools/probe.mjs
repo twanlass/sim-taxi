@@ -10096,7 +10096,7 @@ function rideToPickup() {
 {
   const { AIRBAG_HP } = await import('../src/sim/collisions.js');
   const { createBallBounce, BALL_TIME, BALL_GRACE } = await import('../src/game/airbag.js');
-  const { airbagBallGeometry, airbagPackGeometry, BALL_R } = await import('../src/geometry/airbagball.js');
+  const { airbagBallGeometry, airbagPackGeometry, BALL_R, PACK } = await import('../src/geometry/airbagball.js');
   const stage = (airbag, hp = 5) => {
     const aTraffic = createTraffic(makeRng(seed + 45), new THREE.Scene(), CARS_DEFAULT);
     const taxi = aTraffic.taxi;
@@ -10180,8 +10180,14 @@ function rideToPickup() {
   }
   const box = new THREE.Box3().setFromBufferAttribute(airbagPackGeometry().attributes.position);
   check('the beach ball faces outward all over, and is big enough to hold the taxi',
-    count > 3000 && inside === 0 && Math.abs(far - BALL_R) < 0.01 && BALL_R * 2 > CAR_LEN * TAXI_SCALE_TOP && box.max.z - box.min.z < 1.9,
-    `${count / 3} triangles, ${inside} inside out, ${(BALL_R * 2).toFixed(1)} across, packed ${(box.max.z - box.min.z).toFixed(2)} wide`);
+    count > 3000 && inside === 0 && Math.abs(far - BALL_R) < 0.01 && BALL_R * 2 > CAR_LEN * TAXI_SCALE_TOP,
+    `${count / 3} triangles, ${inside} inside out, ${(BALL_R * 2).toFixed(1)} across`);
+  // Node-local; the taxi hangs it at (PACK.x, PACK.y). The oil slick, the paint exhaust and the monster wheels
+  // are all round it, so it keeps to its own stretch of flank.
+  const [aft, fore, low] = [box.min.x + PACK.x, box.max.x + PACK.x, box.min.y + PACK.y];
+  check('the packed airbag clears the back door, the wheels at their biggest and the back bumper',
+    fore < -0.9 && low > 1.13 && aft > -1.75 && box.max.z < 1.3 && Math.abs(box.max.z + box.min.z) < 1e-6,
+    `x ${aft.toFixed(2)} to ${fore.toFixed(2)}, from ${low.toFixed(2)} up, ${box.max.z.toFixed(2)} out`);
 }
 
 // --- The bump stop: a hit the taxi delivers parks it until the next press --------
