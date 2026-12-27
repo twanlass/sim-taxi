@@ -2,15 +2,12 @@ import Foundation
 import simd
 
 // game/depotcall.js: the garage's repair tip. A line over the HUD with its tag on the garage door
-// ("Tap the garage for repairs"), and after it, a quest mark ("!") on the door whenever the garage
+// ("Drive into the garage for repairs"), and after it, a quest mark ("!") on the door whenever the garage
 // would take the car.
 
 let DEPOT_CALL_TITLE = "Taxi Garage"
-#if os(tvOS)
+/// The web's `DEPOT_CALL_DRIVE_LINE`: under the stick a tap sends the taxi nowhere, the player drives it in.
 let DEPOT_CALL_LINE = "Drive into the {garage} for repairs"
-#else
-let DEPOT_CALL_LINE = "Tap the {garage} for repairs"
-#endif
 let DEPOT_CALL_SECONDS = 4.5
 
 final class DepotCall {

@@ -1428,6 +1428,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
   // Where a staged taxi was standing on the frame it was let go, or null. See `begin`.
   let unstagedAt = null;
   let wasStaged = false;
+  let stagings = taxi.stagings ?? 0;
   // How long the brake has been held on a stopped (or reversing) car, in seconds. See `update`.
   let reverseClock = 0;
   // Whether a held brake may back the car up yet. Braking a car that is still rolling forward
@@ -2131,11 +2132,12 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     taxi.free = true;
   }
 
-  function end() {
+  /** `keep`: the car has already been put on a lane of its own (`stagings`), so it stays on that one. */
+  function end({ keep = false } = {}) {
     active = false;
     taxi.freeContact = null;
     if (!taxi.free) return;
-    project();
+    if (!keep) project();
     taxi.free = false;
     // A staged taxi's height is its scene's: `stageCar` zeroed the free one, and this runs after the scene has set
     // its own, so the garage's forecourt (`ride` in game/opening.js) drew the car in the road for a frame.
@@ -2149,6 +2151,13 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     // Before the gate below: a release usually lands on a frame the player does not have the wheel.
     if (wasStaged && !taxi.staged) unstagedAt = { x: taxi.x, z: taxi.z };
     wasStaged = Boolean(taxi.staged);
+    // Picked up and put down somewhere else between two frames (the street race's cuts): the body held
+    // here is where the car was, and driving on, or projecting it onto a lane, would take it back there.
+    if ((taxi.stagings ?? 0) !== stagings) {
+      stagings = taxi.stagings ?? 0;
+      if (!taxi.staged) unstagedAt = { x: taxi.x, z: taxi.z };
+      if (active) end({ keep: !taxi.staged });
+    }
     debug.raw = null;
     if (!live() || taxi.crashed || taxi.staged) { if (active) end(); return; }
     if (!active) begin();

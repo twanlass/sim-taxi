@@ -558,6 +558,7 @@ final class FreeDrive {
     private var spin = 0.0          // the nose's swing, rad/s
     private var unstagedAt: XZ? = nil
     private var wasStaged = false
+    private var stagings: Int? = nil
     private var reverseClock = 0.0
     private var reverseArmed = true
     private var drifting = false
@@ -1232,11 +1233,12 @@ final class FreeDrive {
         taxi.free = true
     }
 
-    private func end() {
+    /// `keep`: the car has already been put on a lane of its own (`stagings`), so it stays on that one.
+    private func end(keep: Bool = false) {
         isActive = false
         taxi.freeContact = nil
         if !taxi.free { return }
-        project()
+        if !keep { project() }
         taxi.free = false
         // A staged taxi's height is its scene's, already set this step (freedrive.js `end`).
         if !taxi.staged { taxi.kerbLift = 0 }
@@ -1257,6 +1259,13 @@ final class FreeDrive {
     func update(_ dt: Double) {
         if wasStaged && !taxi.staged { unstagedAt = XZ(x: taxi.x, z: taxi.z) }
         wasStaged = taxi.staged
+        // Picked up and put down somewhere else between two steps (the street race's cuts): the body held
+        // here is where the car was, and driving on, or projecting it onto a lane, would take it back there.
+        if taxi.stagings != stagings ?? 0 {
+            stagings = taxi.stagings
+            if !taxi.staged { unstagedAt = XZ(x: taxi.x, z: taxi.z) }
+            if isActive { end(keep: !taxi.staged) }
+        }
         if !live() || taxi.crashed || taxi.staged {
             if isActive { end() }
             return

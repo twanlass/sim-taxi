@@ -21,6 +21,8 @@ import { createSpeech } from './speech.js';
 
 export const DEPOT_CALL_TITLE = 'Taxi Garage';
 export const DEPOT_CALL_LINE = 'Tap the {garage} for repairs';
+/** Joystick mode: a tap sends the taxi nowhere, the player drives it in (`tapsDrive` in main.js). */
+export const DEPOT_CALL_DRIVE_LINE = 'Drive into the {garage} for repairs';
 
 /**
  * How long it stays up, in seconds of game time: the ~0.7s it takes to type, then long enough to
@@ -32,8 +34,9 @@ export const DEPOT_CALL_SECONDS = 4.5;
  * @param project   (x, y, z) => {x, y} — world to viewport pixels
  * @param viewport  util/viewport.js — the frame the card is kept inside
  * @param site      the garage's site (city/garage.js); the tag points at the top of its door
+ * @param line      () => string — what it says when it is shown
  */
-export function createDepotCall({ project, viewport = null, site, onEdgeTap = null, edgeTappable }) {
+export function createDepotCall({ project, viewport = null, site, line = () => DEPOT_CALL_LINE, onEdgeTap = null, edgeTappable }) {
   const root = document.getElementById('depot-call');
   const idle = { state: { open: false, marked: false }, show: () => {}, hide: () => {}, update: () => {}, extend: () => {} };
   if (!root || !site) return idle;
@@ -60,7 +63,7 @@ export function createDepotCall({ project, viewport = null, site, onEdgeTap = nu
       state.open = true;
       state.marked = false;
       state.left = DEPOT_CALL_SECONDS;
-      bubble.show(DEPOT_CALL_TITLE, DEPOT_CALL_LINE, at);
+      bubble.show(DEPOT_CALL_TITLE, line(), at);
     },
     /** Taken down early — the player did what it said. */
     hide,
