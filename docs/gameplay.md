@@ -3360,7 +3360,8 @@ Timed shifts only: Story, `?timedshift=classic` and `?arcade=classic` never see 
 
 **Each wears a glyph in the pie's place** (geometry/riderglyph.js, Tyler: "We'll need to give them
 meaningful icons so players know what to do"), built like the VIP's question mark: extruded, black
-outlined, billboarded with a slow rock, the plumbob's size. It and the disc under the rider wear a
+outlined, facing the camera, the plumbob's size. It floats gently and turns slowly on a bowed upright
+(`TURN_*`, `FLOAT_HEIGHT`; Tyler, 2026-12-26), never past 34°, where the head count stops reading. It and the disc under the rider wear a
 fixed hue (`special*` in palette.js), and the glyph rides to the roof at pickup as the pie does.
 
 **An ordinary rider wears one head** in a timed shift (`PLAIN_MARK`), at the same size as the others.

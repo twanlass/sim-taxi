@@ -109,6 +109,11 @@ private let GLYPH_PARTS: [String: [GlyphPart]] = [
 ]
 
 enum RiderGlyph {
+    /// How a glyph moves (riderglyph.js): a slow float, and a slow turn about its own upright with a lean
+    /// and a slide a beat behind it.
+    static let TURN_RATE = 1.2, TURN_ANGLE = 0.6, TURN_TRAIL = 0.7, TURN_LEAN = 0.09, TURN_SWAY = 0.16
+    static let FLOAT_HEIGHT = 0.4
+    static func float(_ t: Double) -> Double { (0.5 - 0.5 * cos(2 * TURN_RATE * t)) * FLOAT_HEIGHT }
     static let KINDS = ["thrill", "celeb", "group1", "group2", "group3"]
     /// The names a glyph's fill and outline go under in `Game.geometries()`.
     static func key(_ kind: String, rim: Bool) -> String { rim ? "glyph-\(kind)-rim" : "glyph-\(kind)" }

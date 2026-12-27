@@ -6,7 +6,9 @@ import {
   kickEnvelope, KICK_TIME, KICK_SCALE, KICK_HOP, MARKER_SHAPE, PIE_SLICES,
 } from '../geometry/diamond.js';
 import { createQuestionMark, ROCK_ANGLE, ROCK_RATE } from '../geometry/questionmark.js';
-import { createRiderGlyph } from '../geometry/riderglyph.js';
+import {
+  createRiderGlyph, glyphFloat, TURN_RATE, TURN_ANGLE, TURN_TRAIL, TURN_LEAN, TURN_SWAY,
+} from '../geometry/riderglyph.js';
 import { createTargetRing, RING_Y } from '../geometry/targetring.js';
 import { PALETTE } from '../palette.js';
 import { RIGHT, BILLBOARD } from './camera.js';
@@ -254,12 +256,27 @@ export function createFareMarker(scene, phase = 0) {
   // The question mark's rock, about world Y on top of the billboard turn.
   const rock = new THREE.Quaternion();
   const WORLD_Y = new THREE.Vector3(0, 1, 0);
+  // A glyph's turn and lean, about its own axes under the billboard (riderglyph.js, "How a glyph moves").
+  const turn = new THREE.Quaternion();
+  const turnEuler = new THREE.Euler(0, 0, 0, 'ZYX');
+  /** How far off its resting height the mark hangs: a glyph floats, the pie and the question mark bounce. */
+  const hover = (t) => (glyph?.mesh.visible ? glyphFloat(t) : bounceOffset(t));
   /** Put the question mark (or a glyph) where the crystal is, at the same size, facing the camera. */
   function poseMystery(elapsed) {
     const shown = mystery.mesh.visible ? mystery.mesh : glyph?.mesh.visible ? glyph.mesh : null;
     if (!shown) return;
     shown.position.copy(diamond.mesh.position);
     shown.scale.copy(diamond.mesh.scale);
+    if (shown !== mystery.mesh) {
+      // The step-back stills it, as it does the bob.
+      const still = 1 - bg;
+      const at = (elapsed + phase) * TURN_RATE;
+      const trail = Math.sin(at - TURN_TRAIL) * still;
+      turnEuler.set(0, Math.sin(at) * TURN_ANGLE * still, -trail * TURN_LEAN);
+      shown.quaternion.multiplyQuaternions(BILLBOARD, turn.setFromEuler(turnEuler));
+      shown.position.addScaledVector(RIGHT, trail * TURN_SWAY);
+      return;
+    }
     rock.setFromAxisAngle(WORLD_Y, Math.sin((elapsed + phase) * ROCK_RATE) * ROCK_ANGLE);
     shown.quaternion.multiplyQuaternions(rock, BILLBOARD);
   }
@@ -590,7 +607,7 @@ export function createFareMarker(scene, phase = 0) {
       // a fare spawns (the loop snapshots its live list before it refills), and shot mode ticks the
       // loop exactly once, so a rider appearing while the seat is full would render one frame, or
       // one screenshot, mid-hop.
-      diamond.mesh.position.set(0, bounceOffset(phase) * (1 - bg), 0);
+      diamond.mesh.position.set(0, hover(phase) * (1 - bg), 0);
       poseMystery(0);
       group.visible = true;
     },
@@ -770,7 +787,7 @@ export function createFareMarker(scene, phase = 0) {
       // backgrounded marker sits still and can still knock.
       diamond.mesh.position.set(
         RIGHT.x * shake,
-        bounceOffset(elapsed + phase) * (1 - bg) + kick * KICK_HOP,
+        hover(elapsed + phase) * (1 - bg) + kick * KICK_HOP,
         RIGHT.z * shake,
       );
       // The kick, the pulse and the pop share the scale channel and simply add: a level change

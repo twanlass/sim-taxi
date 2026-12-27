@@ -228,6 +228,20 @@ const PARTS = {
   group3: busts(HEADS[3]),
 };
 
+// --- How a glyph moves ------------------------------------------------------------------------------
+// A slow float and a slow turn (Tyler, 2026-12-26: "a gentle bob and rotate slowly on a curved y axis").
+// It turns about its own upright rather than the world's, which under this camera is a lean, and the
+// upright itself bends: the glyph tips into each side and slides along the arc a beat behind (TURN_TRAIL), so it
+// swings round a curve instead of pivoting on a pin. It never turns past TURN_ANGLE, since a flat icon
+// seen edge-on or from behind says nothing. Two bobs to a turn, so the pair loops together.
+export const TURN_RATE = 1.2;     // radians of phase per second, ~5.2s there and back
+export const TURN_ANGLE = 0.6;    // radians either side, ~34 degrees
+export const TURN_TRAIL = 0.7;   // radians of phase the lean and the slide run behind the turn
+export const TURN_LEAN = 0.09;    // radians of roll, ~5 degrees
+export const TURN_SWAY = 0.16;    // world units across the screen
+export const FLOAT_HEIGHT = 0.4;  // under the pie's BOUNCE_HEIGHT, so its headroom covers both
+export const glyphFloat = (t) => (0.5 - 0.5 * Math.cos(2 * TURN_RATE * t)) * FLOAT_HEIGHT;
+
 const cache = new Map();
 /** The glyph's geometry and its hull, built once per kind. Exported for tools/probe.mjs. */
 export function glyphGeometries(kind) {
