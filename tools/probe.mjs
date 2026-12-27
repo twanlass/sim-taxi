@@ -26853,6 +26853,23 @@ for (const viewName of ['side', 'quarter']) {
   check('splash logo: every slab is closed and wound outward (signed volume = area x depth)', badSlabs === 0,
     `${badSlabs} of ${logo.pieces.length} off, worst ${(worst * 100).toFixed(3)}%, cap ${CAP}`);
 
+  // The uncut letters: closed too, no finer turn left to see, and the same shape as their pieces.
+  const loose = logo.letters.filter((letter) => {
+    const pos = letter.geometry.attributes.position;
+    let volume = 0;
+    for (let k = 0; k < pos.count; k += 3) {
+      a.fromBufferAttribute(pos, k); b.fromBufferAttribute(pos, k + 1); c.fromBufferAttribute(pos, k + 2);
+      volume += a.dot(n.crossVectors(b, c)) / 6;
+    }
+    const cut = letter.pieces.reduce((sum, i) => sum + logo.pieces[i].area, 0) * DEPTH;
+    // Its pieces may be short of a sliver or two (`MIN_PIECE`), never over.
+    return !(volume > cut * 0.9999 && volume < cut * 1.02);
+  });
+  check('splash logo: every uncut letter is closed and matches the pieces it breaks into', loose.length === 0,
+    loose.map((l) => l.char).join(''));
+  const still = createDebris(logo);
+  check('splash logo: every letter is whole until it is hit', logo.letters.every((l) => still.isWhole(l)));
+
   const phone = 390 / 844;
   const debris = createDebris(logo);
   const dt = 1 / 60;
@@ -26869,6 +26886,7 @@ for (const viewName of ['side', 'quarter']) {
   }
   check('splash logo: the car meets the word on its way down, before it lands',
     contactAt !== null && contactAt < splash.LAND, `contact ${contactAt?.toFixed(3)}s, land ${splash.LAND.toFixed(3)}s`);
+  check('splash logo: no letter is left whole after the drop', !logo.letters.some((l) => debris.isWhole(l)));
   check('splash logo: every piece is knocked loose by the landing', looseAtLand === logo.pieces.length,
     `${looseAtLand} of ${logo.pieces.length}`);
   check('splash logo: no piece goes through the floor', deepest > -0.02, `deepest ${deepest.toFixed(3)}`);

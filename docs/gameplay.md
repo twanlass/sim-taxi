@@ -34,12 +34,14 @@ grain).
 
 **The letters are the font's own outlines, cut into the pieces they break into.**
 `tools/logo-glyphs.py` bakes the shipped woff2 at weight 700 into `game/logoglyphs.js` (data, not a
-font loader, with each curve flattened to three facets). The facets are in the silhouette only: the
+font loader, with each curve flattened to nine facets, under 7° a turn, so none shows in the outline). The
 walls share a normal across any turn under 35° (`SMOOTH_COS`), so a bowl shades round, while the
 letters' corners, their break faces and the edge between face and side stay creased. Each glyph is then cut by two straight lines
 at angles of its own and every connected run of each cell is extruded as a slab — 49 pieces in 11
-letters — so the whole word and the wreckage are the same meshes, and a letter breaks along a clean
-line. The debris is a pure simulation the probe
+letters — so a letter breaks along a clean line. **A letter nobody has hit is drawn as one uncut slab**,
+and its pieces take its place on the frame the first of them is knocked loose (`isWhole`): slabs that
+only touch let the black through in pinholes, a dotted crack across every letter before anything had hit
+it. The debris is a pure simulation the probe
 walks through the real timeline: the car meets the word before it lands, every piece comes loose,
 none goes through the floor, all lie still by the fade. The letters are lit by a neutral light of
 their own rather than the scene's warm afternoon sun, under which pure white came out tan.

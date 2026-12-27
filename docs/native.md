@@ -1821,8 +1821,8 @@ Now (boot.js's order):
   them into a frame. The effects are the game's own pools (`Dust`, `Sparks`, `Flames`, `LocoFlame`,
   `Blast`, `SkidMarks`) at the splash's seeds.
 - The letters are **baked**, not re-derived (`node tools/splashbake.mjs`): the web cuts each glyph
-  and triangulates it with three's earcut, and the bake is `buildLogo(0)` (slabs as float32, hulls,
-  homes and turns as doubles), with the taxi and the pools' meshes as a kit-style node tree and the
+  and triangulates it with three's earcut, and the bake is `buildLogo(0)` (each letter's uncut slab
+  and its pieces' as float32, hulls, homes and turns as doubles), with the taxi and the pools' meshes as a kit-style node tree and the
   constants and palette the splash reads from other modules.
 - **The shop part** the taxi comes down wearing (`splashPartPose` in `Game/Splash.swift`, moved by
   `SplashPartWorn` in `Render/SplashRenderer.swift`): the splash runs before the kit is read, so every
@@ -1834,7 +1834,8 @@ Now (boot.js's order):
   Three cases (a phone, a square frame, a phone with a hitch frame every 37), fixed 1/60 from
   `WAIT_START` to past the fade: the clock, hit-stop, shake and its jitters, the pose, every
   debris piece (position, turn, velocity, spin, flags), how the shop part hangs, the sounds asked for, and every third frame
-  the pools as three holds them. **Worst difference: 1.8e-15 in state, 1.2e-16 in the buffers.**
+  the pools as three holds them. **Worst difference: 1.8e-15 in state, 1.2e-16 in the buffers**, and
+  3e-8 on a debris piece as it settles flat (`DEBRIS_TOL` says why).
   Two things had to be right for that: Math.random seeded after the scene is built (three draws
   every object's uuid off it, and the rubber jitters off it), and the debris's axis-angle and
   lay-flat slerp on `jsSin`/`jsCos`/`jsAtan2` (libm's last bit there, through the slerp's

@@ -134,9 +134,9 @@ final class SplashPlayer {
         let t = clock
         st.clock = t
         guard let sim, t >= 0 else {
-            // Standing through the load: every piece at home, whole (the web's first render, the
-            // meshes at their homes before any step).
-            st.pieces = logo.pieces.map { .init(pos: $0.home, quat: $0.homeQuat, scale: 1, visible: true) }
+            // Standing through the load: every letter at home, whole (the web's first render, the
+            // slabs at their homes before any step).
+            st.letters = logo.letters.map { .init(pos: $0.centre, quat: $0.quat, scale: 1, visible: true) }
             return st
         }
         st.shakeRight = sim.shakeRight
@@ -145,15 +145,15 @@ final class SplashPlayer {
         if t < SPLASH_STAGE_IN {
             for letter in logo.letters {
                 let s = SplashSim.popScale(t, letter: letter.index)
-                for i in letter.pieces {
-                    let home = logo.pieces[i].home
-                    let pos = (home - letter.centre) * s + letter.centre
-                    st.pieces.append(.init(pos: pos, quat: logo.pieces[i].homeQuat, scale: max(1e-3, s), visible: s > 0))
-                }
+                st.letters.append(.init(pos: letter.centre, quat: letter.quat, scale: max(1e-3, s), visible: s > 0))
             }
-            // Pieces are listed letter by letter, which is the bake's own order.
         } else {
             st.pieces = debris.state.map { .init(pos: $0.pos, quat: $0.quat, scale: 1, visible: true) }
+            for letter in logo.letters {
+                let whole = debris.isWhole(letter)
+                st.letters.append(.init(pos: letter.centre, quat: letter.quat, scale: 1, visible: whole))
+                if whole { for i in letter.pieces { st.pieces[i].visible = false } }
+            }
         }
         if t >= SPLASH_STAGE_IN, let p = sim.pose {
             st.pose = p

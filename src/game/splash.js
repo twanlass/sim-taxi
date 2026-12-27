@@ -883,6 +883,14 @@ export function createSplash(root) {
     scene.add(mesh);
     return mesh;
   }) : [];
+  // A letter nobody has hit is one uncut slab; its pieces stand in for it once it breaks (`poseLogo`).
+  const letterMeshes = logo ? logo.letters.map((letter) => {
+    const mesh = new THREE.Mesh(letter.geometry, pieceMaterial);
+    mesh.position.copy(letter.centre);
+    mesh.quaternion.copy(letter.quat);
+    scene.add(mesh);
+    return mesh;
+  }) : [];
   const shadow = blobShadow();
   scene.add(shadow);
 
@@ -921,7 +929,8 @@ export function createSplash(root) {
   // Hidden until each letter's pop, unless the word stands through the load (`WAIT_LOGO`): then
   // this render is the frame on screen until the game has loaded, and the pieces already sit at
   // home, at scale 1, which is where the pop leaves them.
-  for (const mesh of pieceMeshes) mesh.visible = WAIT_LOGO;
+  for (const mesh of pieceMeshes) mesh.visible = false;
+  for (const mesh of letterMeshes) mesh.visible = WAIT_LOGO;
   renderer.render(scene, camera);
 
   const sim = createSplashSim({ aspect, debris, dust, sparks, flames, plume, blast, skids, sound, rng, sidePipes: part === 'engine' ? TAXI_SIDE_PIPES : null });
@@ -947,7 +956,7 @@ export function createSplash(root) {
     if (logo && sim.state.clock < STAGE_IN) {
       const dy = logoBase(aspect()) - wordBase;
       wordBase += dy;
-      for (const letter of logo.letters) letter.centre.y += dy;
+      logo.letters.forEach((letter, k) => { letter.centre.y += dy; letterMeshes[k].position.y += dy; });
       logo.pieces.forEach((piece, i) => {
         piece.home.y += dy;
         debris.state[i].pos.y += dy;
@@ -1009,19 +1018,20 @@ export function createSplash(root) {
         const k = THREE.MathUtils.clamp((t - LOGO_POP_FROM - letter.index * LOGO_POP_STAGGER) / LOGO_POP, 0, 1);
         // An ease-out with an overshoot, so each letter lands with a little bounce of its own.
         const s = k === 0 ? 0 : 1 + 2.70158 * (k - 1) ** 3 + 1.70158 * (k - 1) ** 2;
-        for (const i of letter.pieces) {
-          const mesh = pieceMeshes[i];
-          mesh.visible = k > 0;
-          mesh.position.copy(logo.pieces[i].home).sub(letter.centre).multiplyScalar(s).add(letter.centre);
-          mesh.scale.setScalar(Math.max(1e-3, s));
-        }
+        const mesh = letterMeshes[letter.index];
+        mesh.visible = k > 0;
+        mesh.scale.setScalar(Math.max(1e-3, s));
       }
       return;
     }
+    logo.letters.forEach((letter, k) => {
+      const whole = debris.isWhole(letter);
+      letterMeshes[k].visible = whole;
+      letterMeshes[k].scale.setScalar(1);
+      for (const i of letter.pieces) pieceMeshes[i].visible = !whole;
+    });
     debris.state.forEach((s, i) => {
       const mesh = pieceMeshes[i];
-      mesh.visible = true;
-      mesh.scale.setScalar(1);
       mesh.position.copy(s.pos);
       mesh.quaternion.copy(s.quat);
     });

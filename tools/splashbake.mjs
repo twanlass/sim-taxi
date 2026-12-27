@@ -6,7 +6,7 @@
  *
  * - `logo`: ROCKET RIDES as game/splashlogo.js `buildLogo(0)` cuts it: every piece's slab (positions
  *   and normals, float32, base64), its hull corners, home and turn (doubles, for the debris sim),
- *   and the letters. Built at base 0: the app lifts it to its own aspect's `logoBase`, as the web's
+ *   and the letters, each with its uncut slab. Built at base 0: the app lifts it to its own aspect's `logoBase`, as the web's
  *   resize does. Baked rather than re-derived because the cut runs three's earcut triangulation.
  * - `scene`: the splash's own little scene as game/splash.js builds it, minus the patch and the
  *   shadow (drawn by shaders of their own in Render/Splash.metal): the taxi (`createTaxiMesh`, its
@@ -54,7 +54,7 @@ const lin = (c) => { const k = new THREE.Color(c); return [k.r, k.g, k.b]; };
 
 /**
  * A geometry's repeated corners written once, under an index the app reads them back through
- * (`SplashSceneFile.Geo.floats`). The shop's parts took the file from 2.6 MB to 10.5 without it; with it, 3.
+ * (`splashCorners`). The shop's parts took the file from 2.6 MB to 10.5 without it; with it, 3.
  */
 function packed(geo) {
   const streams = ['positions', 'normals', 'colors', 'finish'].filter((k) => geo[k]).map((k) => {
@@ -76,6 +76,11 @@ function packed(geo) {
   return { vertices: geo.vertices, ...Object.fromEntries(streams.map((s) => [s.k, Buffer.concat(s.out).toString('base64')])),
     index: Buffer.from(index.buffer).toString('base64') };
 }
+
+/** One of the word's slabs, packed. */
+const slab = ({ attributes: { position, normal } }) => packed({
+  vertices: position.count, positions: b64(position.array), normals: b64(normal.array),
+});
 
 /**
  * The shop's parts, one of which the taxi comes down in (game/splashparts.js), as tools/kit.mjs has them:
@@ -114,10 +119,12 @@ function bake() {
     homeQuat: p.homeQuat.toArray(),
     area: p.area,
     hull: p.hull.map((h) => h.toArray()),
-    positions: b64(p.geometry.attributes.position.array),
-    normals: b64(p.geometry.attributes.normal.array),
+    slab: slab(p.geometry),
   }));
-  const letters = logo.letters.map((l) => ({ index: l.index, char: l.char, centre: l.centre.toArray(), pieces: l.pieces }));
+  const letters = logo.letters.map((l) => ({
+    index: l.index, char: l.char, centre: l.centre.toArray(), quat: l.quat.toArray(), pieces: l.pieces,
+    slab: slab(l.geometry),
+  }));
 
   // --- The scene: the taxi and the pools, as splash.js builds them ------------------------------
   const scene = new THREE.Scene();
