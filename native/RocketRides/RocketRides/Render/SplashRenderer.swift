@@ -30,6 +30,8 @@ struct SplashDrawState {
     var patch = 0.0
     struct Piece { var pos: V3; var quat: Q4; var scale: Double; var visible: Bool }
     var pieces: [Piece] = []
+    /// The letters nothing has hit yet, each as its one uncut slab.
+    var letters: [Piece] = []
     /// The car (nil: not shown, before the fall).
     var pose: SplashPose? = nil
     var shadowOpacity = 0.0
@@ -52,15 +54,7 @@ struct SplashSceneFile: Decodable {
         /// 16 bits a corner: the bake writes a repeated one once.
         let index: String
         /// One stream (`positions`, `colors`...) with every corner back in its place.
-        func floats(_ stream: String) -> [Float] {
-            let once = splashFloats(stream)
-            guard let d = Data(base64Encoded: index), vertices > 0 else { return [] }
-            let at = d.withUnsafeBytes { Array($0.bindMemory(to: UInt16.self)) }
-            let wide = once.count / (Int(at.max() ?? 0) + 1)
-            var out = [Float](); out.reserveCapacity(at.count * wide)
-            for i in at { for k in 0..<wide { out.append(once[Int(i) * wide + k]) } }
-            return out
-        }
+        func floats(_ stream: String) -> [Float] { splashCorners(stream, index) }
     }
     struct Scene: Decodable { let nodes: [KitNodeData]; let draws: [Draw]; let geometries: [Geo] }
     let scene: Scene
@@ -105,6 +99,7 @@ final class SplashRenderer {
 
     private struct Mesh { let pos: MTLBuffer; let nrm: MTLBuffer; let col: MTLBuffer?; let fin: MTLBuffer?; let count: Int }
     private var pieces: [Mesh] = []
+    private var letters: [Mesh] = []
     private var patchMesh: Mesh!
     private var blobMesh: Mesh!
     /// PlaneGeometry(2, 2), its uv riding in the colour: the mirror ball's stars.
@@ -167,10 +162,9 @@ final class SplashRenderer {
         dr.isDepthWriteEnabled = false
         depthRead = device.makeDepthStencilState(descriptor: dr)
 
-        for p in data.logo.pieces {
-            let pos = splashFloats(p.positions), nrm = splashFloats(p.normals)
-            pieces.append(mesh(pos, nrm))
-        }
+        func slab(_ s: SplashData.Slab) -> Mesh { mesh(s.floats(s.positions), s.floats(s.normals)) }
+        pieces = data.logo.pieces.map { slab($0.slab) }
+        letters = data.logo.letters.map { slab($0.slab) }
         // The patch: CircleGeometry(DISC_R, 48) laid flat.
         var pp: [Float] = [], pn: [Float] = []
         let seg = 48
@@ -293,7 +287,7 @@ final class SplashRenderer {
         // The letters.
         let face = data.linear("splashLogo"), shade = data.linear("splashLogoShade")
         let light = simd_normalize(SIMD3<Float>(0.35, 0.55, 0.75))
-        for (i, p) in st.pieces.enumerated() where p.visible && i < pieces.count {
+        for (p, slab) in Array(zip(st.pieces, pieces)) + Array(zip(st.letters, letters)) where p.visible {
             var u = SplashDrawU()
             u.mode = 3
             u.model = SplashRenderer.compose(p.pos, p.quat, V3(repeating: p.scale))
@@ -301,7 +295,7 @@ final class SplashRenderer {
             u.a1 = SIMD4(Float(face.x), Float(face.y), Float(face.z), 0)
             u.a2 = SIMD4(Float(shade.x), Float(shade.y), Float(shade.z), 0)
             u.a3 = SIMD4(light, 0)
-            out.append(Item(mesh: pieces[i], u: u, blend: 0, write: true, cull: .back, order: 0))
+            out.append(Item(mesh: slab, u: u, blend: 0, write: true, cull: .back, order: 0))
         }
         // The blob shadow under the car (renderOrder 1, transparent).
         if let p = st.pose, st.shadowOpacity > 0 {

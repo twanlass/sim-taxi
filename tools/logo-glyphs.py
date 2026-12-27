@@ -8,9 +8,9 @@ so the font file is read here, once, rather than loaded at runtime.
     python3 -m pip install fonttools brotli
     python3 tools/logo-glyphs.py
 
-Curves are flattened to a fixed few segments each (`QUAD_STEPS`), which is the low-poly part: at the
-splash's size a bowl drawn in three facets per quadratic reads as the font, and the facets catch the
-light the way every other surface in the city does.
+Curves are flattened to a fixed few segments each (`QUAD_STEPS`). The logo's are fine enough not to be
+seen: nine a quadratic turns under 7 degrees a facet, a third of a pixel off the curve on a phone. It had
+three, and the bowls' outlines showed it (Tyler, 2026-12-26: "some hard edge facets visible").
 """
 import json
 from fontTools.ttLib import TTFont
@@ -19,11 +19,11 @@ from fontTools.pens.basePen import BasePen
 
 SRC = 'assets/fonts/SpaceGrotesk-latin.woff2'
 SETS = [
-    ('src/game/logoglyphs.js', 'LOGO_GLYPHS', 'ROCKETIDS', 3),
+    ('src/game/logoglyphs.js', 'LOGO_GLYPHS', 'ROCKETIDS', 9),
     ('src/geometry/signglyphs.js', 'SIGN_GLYPHS', '02ABCDEFHIKLMNORSTUWY', 2),
 ]
 WEIGHT = 700
-QUAD_STEPS = 3   # set per file, below
+QUAD_STEPS = 9   # set per file, below
 
 
 class Flatten(BasePen):
