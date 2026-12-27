@@ -2428,6 +2428,26 @@ nothing for the player; a player who follows it gets a dry road. Measured: 158 u
 **The route band** is painted over snow rather than added (`SNOW_ROUTE_OPACITY` 0.62, normal
 blend): additive over white is white, and the band went to a glare. `?blend=` still wins.
 
+### The paint exhaust's trail — `game/painttrail.js`
+
+The shop part that paints the streets ([gameplay.md](gameplay.md#parts-on-the-street)). The paint is a map rather
+than marks: 640² texels of two bytes over the same 187 units as the snow's tracks, painted on the CPU and uploaded
+at most 15 times a second. So a whole shift of driving costs what one stripe does. There is no pool to run out,
+no overdraw, and road, curb, lawn and bridge deck wear one coat. The only new draws are the pipes and the blobs in the air.
+
+- **A texel holds how far inside the paint it is**, 0.5 at the edge and 1 from `SOFT` 0.6 units in, and the shader cuts
+  it at 0.5. That draws a clean curve at any zoom off texels 0.29 of a unit wide, and the slope beside the edge is what is lit: a
+  second read a step toward the light gives a dark side and a thin white line just inside the other. Paint goes
+  down by `max`, so a street driven twice is no thicker.
+- **It is read by every surface that wears the snow** (`TRAIL_GLSL` in util/geo.js, `util/gputrail.js` for WebGPU),
+  after the snow, so it lies on top of it. Vehicles and water stay out for the snow's reasons. Below y 0.75 only, except on
+  the bridge decks (`SNOW_DECK`). Idle behind a uniform branch until something is painted. `?snowshader=classic` compiles it
+  out along with the snow, and the part then paints nothing.
+- **Red is this shift's paint and green is the last one's**, which goes by raising its cut through a noise, so it breaks
+  into islands rather than fading.
+- **Three colors, `trailInks` in palette.js**: pink, violet, orange. Blue and turquoise were tried and dropped: a city
+  painted blue reads as flooded, and turquoise and lime sit too near the green of a waiting rider.
+
 ### The holidays — `game/holidaylights.js`, the fir in `city/props.js`
 
 In December and January, by the device's date (`HOLIDAY_MONTHS`/`getHoliday` in util/shot.js,

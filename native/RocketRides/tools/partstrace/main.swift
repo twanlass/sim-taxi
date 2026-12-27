@@ -95,6 +95,7 @@ let SCENARIOS = [
     Scenario(name: "both", parts: ["goose": 1, "eject": 1], run: 15, hop: 0.8, seconds: 150, reset: 90),
     Scenario(name: "goose", parts: ["goose": 1], run: 16, hop: 1.1, seconds: 150, chased: true, crash: 60),
     Scenario(name: "disco", parts: ["disco": 1], run: 17, hop: 1.2, seconds: 120, slide: true),
+    Scenario(name: "paint", parts: ["paint": 1], run: 19, hop: 0.9, seconds: 150, reset: 100),
     Scenario(name: "all", parts: ["glove": 1, "bar": 1, "magnet": 1, "goose": 1, "disco": 1], run: 18, hop: 0.7, seconds: 150,
              chased: true, slide: true),
 ]
@@ -138,6 +139,7 @@ func play(_ sc: Scenario) {
                       pose: { posed = $0; rig.goose = $0 })
     let squawk = Squawk()
     let disco = Disco(taxi: taxi, rig: rig) { rig.has("disco") }
+    let trail = PaintTrail(rng: Rng(sc.run + 877))
     let slide = SlideSparks(throwing: { t in say("sparks", [r(t.x), r(t.y), r(t.z), .i(t.count)]) }, onStep: { say("step") })
     let dice = Rng(sc.run + 61)
     mathRandom = { dice.next() }
@@ -175,7 +177,7 @@ func play(_ sc: Scenario) {
         taxi.kickCharge = taxi.slideLevel
         if sc.slide && n % 360 == 240 { slide.fire(taxi) }
         if let at = sc.reset, n == Int(jsRound(at / DT)) {
-            fares.reset(); glove.reset(); magnet.reset(); ejector.reset(); goose.reset(); squawk.reset(); disco.reset()
+            fares.reset(); glove.reset(); magnet.reset(); ejector.reset(); goose.reset(); squawk.reset(); disco.reset(); trail.reset()
             say("reset")
         }
         traffic.update(DT)
@@ -213,6 +215,8 @@ func play(_ sc: Scenario) {
             squawk.update(DT, from: (bill.at, bill.way, V3(cos(taxi.yaw) * taxi.v, 0, -sin(taxi.yaw) * taxi.v)))
         } else { squawk.update(DT) }
         disco.update(DT)
+        taxi.boost = rig.has("paint") && jsFmod(t, 8) < 4
+        if rig.has("paint") { trail.update(DT, taxi, on: true, up: hop * 2, floor: 0.04, shift: Int((t / 45).rounded(.down))) }
         slide.update(taxi, DT, true)
 
         if n % 4 != 0 && !loud { continue }
@@ -265,6 +269,28 @@ func play(_ sc: Scenario) {
                 ("head", .a(xyz(rig.toWorld(at)) + quat(multiplyQuaternions(multiplyQuaternions(turned, bird), quatEuler(0, 0, head.look))))),
                 ("neck", points(neckTube.laid(bend.curve, wide: bend.wide))), ("loud", .a(out)),
             ])))
+        }
+        if rig.has("paint") {
+            var inAir: [J] = []
+            for k in 0..<trail.set.count {
+                let m = trail.set.matrices[(k * 16)..<(k * 16 + 16)].map { Double($0) }
+                let wide = (m[0] * m[0] + m[1] * m[1] + m[2] * m[2]).squareRoot()
+                if wide > 1e-4 { inAir.append(.a([.i(k), r(m[12]), r(m[13]), r(m[14]), r(wide)])) }
+            }
+            let c = trail.color
+            var paint: [(String, J)] = [("ink", .a(xyz(c))), ("old", r(trail.uniforms.old)), ("air", .a(inAir))]
+            if n % 60 == 0 {
+                var sum = [0, 0, 0, 0]
+                trail.data.withUnsafeBufferPointer { p in
+                    for k in p.indices where p[k] != 0 {
+                        let b = Int(p[k])
+                        sum[k & 1] += b
+                        sum[2 + (k & 1)] = (sum[2 + (k & 1)] + b * ((k % 65521) + 1)) % 1000003
+                    }
+                }
+                paint.append(("map", .a(sum.map { .i($0) })))
+            }
+            row.append(("paint", .o(paint)))
         }
         if rig.has("disco") {
             var list: [J] = []

@@ -68,6 +68,11 @@ struct WeatherU {
     // The headlight cones (geometry/lights.js coneMaterial): PALETTE.headlightBeam, and the cones'
     // uStrength, lampStrength(0.45). Drawn by fs_main (flag 16777216), not by a layer here.
     float4 beamColor;      // rgb, w strength
+
+    // The paint exhaust's trail (util/geo.js TRAIL_UNIFORMS).
+    float4 trail;          // uTrail: x painted, y how much of the last shift's is left, z the map's extent
+    float4 trailInk;       // rgb uTrailInk
+    float4 trailOld;       // rgb uTrailOld
 };
 
 // What a hidden instance's vertex is set to (game/gpurain.js L25): outside the clip volume.
