@@ -13,7 +13,7 @@ import {
   splinterGeometry,
   CONE_REST_Y, SPLINTER_REST_Y, SAWHORSE_REST_Y, SAWHORSE_HALF_W,
 } from '../geometry/roadworks.js';
-import { launchHop, setClosedLanes, HOP_LEN, STOP_SETBACK, CAR_LEN } from '../sim/traffic.js';
+import { launchHop, setClosedLanes, isRigLane, HOP_LEN, STOP_SETBACK, CAR_LEN } from '../sim/traffic.js';
 import { setRoadworkLanes } from './route.js';
 
 // A street closed for roadworks: a striped trestle across each end, a scatter of cones, a hole
@@ -400,6 +400,7 @@ export function createRoadwork(rng, scene, camera = null, { keepClear = [] } = {
     if (edge.klass !== 'side') return false;
     if (edge.lanes.length !== 2) return false;
     if (edge.lanes.some((l) => l.degenerate)) return false;
+    if (edge.lanes.some((l) => isRigLane(l.id))) return false;   // the car hauler's street
     // The whole site is laid out square to a straight street (`laneFrame`), and the Y's arcs are not.
     if (edge.lanes.some((l) => l.path.kind !== 'line')) return false;
     // Long enough to land the stunt in — see RAMP_RUN_NEEDED.

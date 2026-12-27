@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { cityNetwork } from '../city/roadnet.js';
 import { KERB_H } from '../city/ground.js';
 import {
-  setClosedLanes, isLaneClosed, placeCar, stopDistance, STOP_SETBACK, TRUCK_LEN,
+  setClosedLanes, isLaneClosed, isRigLane, placeCar, stopDistance, STOP_SETBACK, TRUCK_LEN,
 } from '../sim/traffic.js';
 import { findRoute, findRouteOnto, planOrigin, setHazardLanes, serviceLaneCost } from './route.js';
 import { sightlineClear } from './sightline.js';
@@ -177,6 +177,7 @@ export function planTrashPiles(rng, blocks, keepOut = []) {
     const t = lane.path.tangentAt(0);
     // Running +Z, so its kerb — on its right — is the +X face of the block to its west.
     if (t.z < 0.999) continue;
+    if (isRigLane(lane.id)) continue;   // the car hauler is parked there (game/carhauler.js)
     const kerb = lane.edge.halfWidth - lane.edge.laneOffset;
     const p = lane.path.at(PILE_S);
     const x = p.x - (kerb + PAVE_IN);

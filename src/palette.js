@@ -1233,6 +1233,15 @@ export const PALETTE = {
   garbageStripe: '#F3EFE6',
   garbageMouth: '#121417',
   garbageMetal: '#AEB4BC',
+  // The parked car hauler (geometry/carhauler.js): a teal cab, which no other truck in town wears, and
+  // an orange-red frame round a near-black deck, so the ramp's pale wheel tracks are the first thing
+  // that reads from above.
+  haulerCab: '#1F8FA8',
+  haulerFrame: '#E2553A',
+  haulerDeck: '#33373F',
+  haulerTrack: '#C3C8CE',
+  haulerTrim: '#F3EFE6',
+  haulerLamp: '#D8322B',
   // The exhaust stack on the cab roof: a cool blue-grey steel, flat-shaded.
   garbageStack: '#929FB5',
   // The diesel puff out of that stack (game/garbage.js), through the Lambert dust pool. Sooty and a

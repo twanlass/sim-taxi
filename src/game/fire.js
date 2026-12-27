@@ -3,7 +3,7 @@ import { skipWhenEmpty } from '../util/emptypools.js';
 import { GRID_I, GRID_J, DIR, nodeX, nodeZ } from '../city/grid.js';
 import { cityNetwork } from '../city/roadnet.js';
 import {
-  setClosedLanes, isLaneClosed, stopDistance, STOP_SETBACK, SPAWN_CLEARANCE, TRUCK_LEN,
+  setClosedLanes, isLaneClosed, isRigLane, stopDistance, STOP_SETBACK, SPAWN_CLEARANCE, TRUCK_LEN,
 } from '../sim/traffic.js';
 import { findRoute, findRouteOnto, planOrigin, setHazardLanes, serviceLaneCost } from './route.js';
 import { heightAt, sightlineClear } from './sightline.js';
@@ -381,6 +381,7 @@ export function createFire({
     const along = (p) => p.x * n.x + p.z * n.z;
     const [lane, other] = along(mid(lanes[0])) < along(mid(lanes[1])) ? lanes : [lanes[1], lanes[0]];
     if (isLaneClosed(lane.id) || isLaneClosed(other.id)) return;
+    if (isRigLane(lane.id)) return;   // the car hauler has the kerb (game/carhauler.js)
     // Room for the engine between the junction behind it and the hold line ahead, with a margin.
     const lo = TRUCK_LEN / 2 + 1.5;
     const hi = lane.length - STOP_SETBACK - TRUCK_LEN / 2 - 1;
