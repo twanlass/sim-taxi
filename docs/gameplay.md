@@ -16,7 +16,8 @@ dust ring, the pale shockwave, sparks off all four wheels, a hard shake) blasts 
 pieces rain down and lie flat. The taxi falls with a bare roof; as it comes down off its first
 bounce its **roof sign pops up** — the fare drop-off's pop, a forward flip out of the roof — and lands
 on the frame the burnout starts (`SIGN_POP_AT`), the cab saying it is open for business
-(`?splashsign=classic` keeps the sign on the roof the whole way). The taxi bounces twice and sits for a beat (`SETTLE`), then does a
+(`?splashsign=classic` keeps the sign on the roof the whole way). It also comes down wearing **one part
+from the garage shop**, a different one each load ([below](#the-shop-part-it-comes-down-wearing)). The taxi bounces twice and sits for a beat (`SETTLE`), then does a
 **burnout** (`BURNOUT`, 0.7 s): it squats on its back axle and shivers, smoke pours off the back
 tyres and rubber goes down under them — the race start's burnout at this camera's scale
 (`?splashburnout=classic` skips it). Then it lights **Loco Mode** and leaves on its back wheels, laying rubber and bowling the wreckage in its path ahead of it, off the
@@ -104,6 +105,21 @@ drawn. The drop itself is walked in `tools/probe.mjs`: the body never dips into 
 car starts above the frame and is gone, plume included, at `exitTime` at a phone, a square and a
 desktop aspect, under both cameras. **`?splashcam=classic`** is the first cut's camera instead: the
 game's own 33° three-quarter view, with the car leaving off the top right.
+
+### The shop part it comes down wearing
+
+`game/splashparts.js`. One at random off the shop's own list
+(`PARTS` in `game/upgrades.js`, so a part added there turns up here by itself), and never the one the
+last load had (remembered in `localStorage`). The car is the game's own taxi and wears it through the
+same `setParts` as a run, and each part has something to do: the boxing glove punches as Loco lights,
+the goose screams on the way down, looks at the camera while the car sits and screams again on the way
+out, the magnet rocks, the ejector seat springs, the disco ball turns and throws the gold stars it throws on the
+street (`createSplashStars`, a little quicker because the car is on screen for about 3 s), the chameleon paint shifts, the
+chrome wheels spin at the back through the burnout, the hats lift off the roof and land late, and the hot rod motor's Loco
+flames come out of the side pipes. All of it is worked out from the timeline's clock (`splashPartPose`), so a
+held still and a live drop agree. It is **only for show**: the run starts in a stock taxi. Handing the part over
+for the first shift would be giving away a $60 to $200 buy, which is a balance change. `?splashpart=<id>`
+picks one, `?splashpart=classic` is the bare taxi.
 
 ## The title screen
 

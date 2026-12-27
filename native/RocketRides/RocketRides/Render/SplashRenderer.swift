@@ -23,6 +23,8 @@ import AppKit
 
 /// One frame of the splash as the renderer needs it.
 struct SplashDrawState {
+    /// The timeline's time, which the shop part on the car moves by.
+    var clock = -1.0
     var aspect = 852.0 / 393.0
     var shakeRight = 0.0, shakeUp = 0.0
     var patch = 0.0
@@ -45,7 +47,21 @@ struct SplashSceneFile: Decodable {
         let blending: Int; let side: Int; let vertexColors: Bool; let flat: Bool
         let instanced: Bool; let capacity: Int
     }
-    struct Geo: Decodable { let vertices: Int; let positions: String; let normals: String; let colors: String?; let finish: String? }
+    struct Geo: Decodable {
+        let vertices: Int; let positions: String; let normals: String; let colors: String?; let finish: String?
+        /// 16 bits a corner: the bake writes a repeated one once.
+        let index: String
+        /// One stream (`positions`, `colors`...) with every corner back in its place.
+        func floats(_ stream: String) -> [Float] {
+            let once = splashFloats(stream)
+            guard let d = Data(base64Encoded: index), vertices > 0 else { return [] }
+            let at = d.withUnsafeBytes { Array($0.bindMemory(to: UInt16.self)) }
+            let wide = once.count / (Int(at.max() ?? 0) + 1)
+            var out = [Float](); out.reserveCapacity(at.count * wide)
+            for i in at { for k in 0..<wide { out.append(once[Int(i) * wide + k]) } }
+            return out
+        }
+    }
     struct Scene: Decodable { let nodes: [KitNodeData]; let draws: [Draw]; let geometries: [Geo] }
     let scene: Scene
     static func load(_ url: URL) throws -> SplashSceneFile { try JSONDecoder().decode(SplashSceneFile.self, from: Data(contentsOf: url)) }
@@ -91,11 +107,16 @@ final class SplashRenderer {
     private var pieces: [Mesh] = []
     private var patchMesh: Mesh!
     private var blobMesh: Mesh!
+    /// PlaneGeometry(2, 2), its uv riding in the colour: the mirror ball's stars.
+    private var starMesh: Mesh!
 
     // The scene behind the word.
     private(set) var kit: Kit?
     private var sceneDraws: [SplashSceneFile.Draw] = []
-    private var sceneMeshes: [Mesh] = []
+    private var sceneMeshes: [Int: Mesh] = [:]
+    private var worn: SplashPartWorn?
+    /// The meshes the worn part rewrites, by the node's name, each at the version it was last written.
+    private var rewritten: [String: (version: Int, mesh: Mesh)] = [:]
     private var skidIndex: MTLBuffer?
     private var skidNormals: MTLBuffer?
 
@@ -165,6 +186,7 @@ final class SplashRenderer {
         var bp: [Float] = [], bn: [Float] = [], bc: [Float] = []
         for (x, z) in quad { bp += [x, 0, z]; bn += [0, 1, 0]; bc += [x + 0.5, z + 0.5, 0] }
         blobMesh = mesh(bp, bn, bc)
+        starMesh = mesh(quad.flatMap { [$0.0 * 2, $0.1 * 2, 0] }, quad.flatMap { _ in [0, 0, 1] }, bc)
     }
 
     private func mesh(_ pos: [Float], _ nrm: [Float], _ col: [Float]? = nil, _ fin: [Float]? = nil) -> Mesh {
@@ -172,17 +194,25 @@ final class SplashRenderer {
         return Mesh(pos: buf(pos), nrm: buf(nrm), col: col.map(buf), fin: fin.map(buf), count: pos.count / 3)
     }
 
-    /// The taxi and the pools, from the bake. Safe off the main thread (it only builds buffers).
-    func attachScene(_ file: SplashSceneFile, skids: SkidMarks) {
+    /// The taxi and the pools, from the bake, with the shop's `part` on the taxi. Safe off the main thread
+    /// (it only builds buffers).
+    func attachScene(_ file: SplashSceneFile, skids: SkidMarks, part: String? = nil) {
         let s = file.scene
-        sceneMeshes = s.geometries.map { g in
-            mesh(splashFloats(g.positions), splashFloats(g.normals), g.colors.map(splashFloats), g.finish.map(splashFloats))
+        let kit = Kit(s.nodes)
+        worn = part.flatMap { SplashPartWorn($0, kit: kit, scene: s) }
+        // The bake holds all of the shop's parts, and only the one on the car is worth its buffers.
+        sceneDraws = s.draws.filter { d in
+            let n = kit.nodes[d.node]
+            return !(n.name.hasPrefix("taxi-part-") || n.name == "taxi-bonnet-cut") || n.visible
         }
-        sceneDraws = s.draws
+        for i in Set(sceneDraws.map { $0.geometry }) {
+            let g = s.geometries[i]
+            sceneMeshes[i] = mesh(g.floats(g.positions), g.floats(g.normals), g.colors.map(g.floats), g.finish.map(g.floats))
+        }
         skidIndex = device.makeBuffer(bytes: skids.indices, length: skids.indices.count * 4, options: .storageModeShared)
         let up = [Float](repeating: 0, count: skids.positions.count).enumerated().map { $0.offset % 3 == 1 ? Float(1) : 0 }
         skidNormals = device.makeBuffer(bytes: up, length: up.count * 4, options: .storageModeShared)
-        kit = Kit(s.nodes)
+        self.kit = kit
     }
 
     // MARK: - Camera
@@ -307,8 +337,30 @@ final class SplashRenderer {
             pop.position.y = Float(p.y)
             pop.setEuler(0, 0, p.rotZ)
         }
+        if let worn, let p = st.pose {
+            worn.pose(st.clock, p)
+            for patch in worn.patches() where rewritten[patch.name]?.version != patch.version {
+                guard let d = sceneDraws.first(where: { kit.nodes[$0.node].name == patch.name }), let whole = sceneMeshes[d.geometry] else { continue }
+                func buf(_ a: [Float]?) -> MTLBuffer? { a.flatMap { device.makeBuffer(bytes: $0, length: max(4, $0.count * 4), options: .storageModeShared) } }
+                // A new buffer each time: the last one may still be on its way to the screen.
+                rewritten[patch.name] = (patch.version, Mesh(pos: buf(patch.positions) ?? whole.pos, nrm: buf(patch.normals) ?? whole.nrm,
+                                                             col: buf(patch.colors) ?? whole.col, fin: whole.fin, count: whole.count))
+            }
+        }
         pools.plume.pose(kit: kit)
         kit.update()
+        // The mirror ball's stars (splashparts.js `createSplashStars`), light over what they land on.
+        if let worn, st.pose != nil, let ball = kit.node("taxi-part-disco-ball"), ball.shown {
+            let glint = data.linear("glint"), at = ball.world.columns.3
+            for s in worn.stars(st.clock, at: V3(Double(at.x), Double(at.y), Double(at.z))) where s.scale > 0 {
+                var u = SplashDrawU()
+                u.mode = 6
+                u.flags = 1
+                u.model = SplashRenderer.compose(s.position, s.quaternion, V3(repeating: s.scale))
+                u.color = SIMD4(Float(glint.x), Float(glint.y), Float(glint.z), 1)
+                out.append(Item(mesh: starMesh, u: u, blend: 2, write: false, cull: .back, order: 6))
+            }
+        }
         let sets: [String: InstanceSet] = [
             "dust": pools.dust.set, "sparks": pools.sparks.set, "flames": pools.flames.set,
             "blast-rings": pools.blast.ringMesh.set(), "blast-glows": pools.blast.glowMesh.set(),
@@ -319,13 +371,14 @@ final class SplashRenderer {
             let node = kit.nodes[d.node]
             guard node.shown else { continue }
             var u = SplashDrawU()
-            u.mode = d.material == "MeshPhongMaterial" ? 1 : d.material == "MeshBasicMaterial" ? 2 : 0
+            // The mirror ball's tiles come already lit (`MirrorBall.colors`).
+            u.mode = d.material == "MeshPhongMaterial" ? 1 : d.material == "MeshBasicMaterial" || node.name == "taxi-part-disco-ball" ? 2 : 0
             u.model = node.world
             u.normalMatrix = SplashRenderer.normalMatrix(node.world)
             let c = SIMD3(d.color[0], d.color[1], d.color[2]) * node.tint
             u.color = SIMD4(c, d.opacity * node.opacity)
             u.emissive = SIMD4(d.emissive[0], d.emissive[1], d.emissive[2], 0)
-            let m = sceneMeshes[d.geometry]
+            guard let m = rewritten[node.name]?.mesh ?? sceneMeshes[d.geometry] else { continue }
             if d.vertexColors && m.col != nil { u.flags |= 1 }
             if m.fin != nil { u.flags |= 4 }
             if d.side == 2 { u.flags |= 64 }
@@ -475,4 +528,98 @@ final class SplashRenderer {
         try? png!.write(to: URL(fileURLWithPath: path))
         print("[splash] still \(path) \(width)x\(height)" + (cb.error.map { " error \($0)" } ?? ""))
     }
+}
+
+/// game/splashparts.js `wearSplashPart`: the shop part on the splash's taxi. The game's own rigs pose it,
+/// on the splash's kit: the four of Game/TaxiParts.swift, and Game/PartsMesh.swift's for the rest.
+final class SplashPartWorn {
+    let id: String
+    private let rig: PartsRig
+    private let mesh: PartsMesh
+    private let fit: TaxiPartsRig
+    private let hat: KitNode?, sign: KitNode?
+    private let baked: [String: BakedMesh]
+    private var last: Double? = nil
+    private var along = 0.0
+
+    init?(_ id: String, kit: Kit, scene: SplashSceneFile.Scene) {
+        guard let taxi = kit.node("taxi") else { return nil }
+        self.id = id
+        rig = PartsRig(pose: { (V3(Double(taxi.position.x), Double(taxi.position.y), Double(taxi.position.z)),
+                                Q4(Double(taxi.quaternion.vector.x), Double(taxi.quaternion.vector.y),
+                                   Double(taxi.quaternion.vector.z), Double(taxi.quaternion.vector.w))) })
+        rig.fitted = [id: 1]
+        mesh = PartsMesh(kit: kit, taxi: taxi, rig: rig)
+        mesh.view = SPLASH_VIEW.dir
+        fit = TaxiPartsRig(kit: kit, taxi: taxi)
+        fit.set(TaxiFit(bar: id == "bar", engine: id == "engine", tyres: id == "tyres", cham: id == "cham"))
+        kit.node("taxi-bumper-front", under: taxi)?.visible = id != "bar"
+        kit.node("taxi-bonnet-chequer", under: taxi)?.visible = id != "engine"
+        kit.node("taxi-bonnet-cut", under: taxi)?.visible = id == "engine"
+        hat = HAT_IDS.contains(id) ? kit.node("taxi-part-\(id)", under: taxi) : nil
+        sign = kit.node("roofSign", under: taxi)
+        // Only what the rigs rewrite.
+        let bent = ["goose": ["taxi-part-goose-neck"], "glove": ["taxi-part-glove-spring"], "eject": ["taxi-part-seat-spring"],
+                    "disco": ["taxi-part-disco-ball"], "tyres": ["taxi-shell", "taxi-wheel-left", "taxi-wheel-right"],
+                    "cham": TaxiPartsRig.PAINTED.map { $0.name }][id] ?? []
+        var out: [String: BakedMesh] = [:]
+        for name in bent {
+            guard let n = kit.node(name, under: taxi), let i = n.draw else { continue }
+            let g = scene.geometries[scene.draws[i].geometry]
+            out[name] = BakedMesh(positions: g.floats(g.positions), normals: g.floats(g.normals), colors: g.colors.map(g.floats) ?? [])
+        }
+        baked = out
+        pose(SPLASH_WAIT_START, SplashPose())
+    }
+
+    func pose(_ t: Double, _ p: SplashPose) {
+        let k = splashPartPose(t)
+        switch id {
+        case "glove":
+            rig.gloveOut = k.punch
+            rig.hang = GloveHang(nod: 0.55 * k.up - 0.45 * k.ring + 0.25 * k.drag,
+                                 push: 0.3 * k.up + 0.3 * k.ring - 0.12 * k.drag * (1 - k.punch))
+        case "magnet": rig.rockMagnet(0.35 * k.ring + 0.3 * k.drag, 0, 1 + 0.2 * k.up - 0.25 * k.ring)
+        case "eject": rig.seat = (up: 0.4 * k.up - 0.16 * k.ring, lean: 0.12 * k.ring - 0.22 * k.drag, sway: 0, hat: 0)
+        case "goose":
+            rig.goose = GoosePose(yaw: -1.25 * k.look, pitch: 1.25 + 0.3 * k.up - 0.12 * k.ring + 0.75 * k.drag,
+                                  neck: 0.68 + 0.5 * k.up - 0.2 * k.ring + 0.12 * k.drag,
+                                  jaw: 0.95 * max(k.up, k.drag), level: 1, head: 1 + 0.45 * k.up + 0.3 * k.drag)
+        case "disco": rig.discoSpin = t * 2.6
+        case "cham": fit.paint.update(p.yaw + t * 1.1)
+        case "tyres":
+            let dt = last.map { t - $0 } ?? 0, rolled = p.along - along
+            // The back pair spin against the brake through the burnout, and on while they lay rubber.
+            let burning = t >= SPLASH_BURN_FROM && t < SPLASH_IGNITE + 0.25
+            fit.roll(rolled, rear: burning ? max(rolled, 9 * dt) : rolled)
+            along = p.along
+            last = t
+        default: break
+        }
+        // The web's `MIRROR_LIGHT` before the game has a sun to give it.
+        mesh.pose(zap: nil, beam: nil, sun: V3(0.6, 0.23, 0.77), dark: 0)
+        if let x = mesh.signX { sign?.position.x = x }
+        hat?.position.y = Float(TAXI_ROOF_Y + 0.02 + 0.42 * k.hop)
+        hat?.setEuler(0, 0, 0.12 * k.hop + 0.16 * k.drag)
+    }
+
+    /// splashparts.js `createSplashStars`: the street's stars at this camera's size, off the ball at `at`,
+    /// stepped by 1/60 at most so a still has the stars a live run would.
+    func stars(_ t: Double, at: V3) -> [Sparkles.Star] {
+        while starClock < t - 1e-9 {
+            let dt = min(1.0 / 60, t - starClock)
+            sparkles.update(dt, at: at, radius: DISCO_R, face: SplashPartWorn.FACE, size: 2.4)
+            starClock += dt
+        }
+        return sparkles.stars
+    }
+    private let sparkles = Sparkles(every: 0.3)
+    private var starClock = SPLASH_STAGE_IN
+    /// The splash camera's quaternion.
+    private static let FACE: Q4 = {
+        let z = SPLASH_VIEW.dir, x = simd_normalize(simd_cross(V3(0, 1, 0), z))
+        return quatFromRotationMatrix(makeBasis(x, simd_cross(z, x), z))
+    }()
+
+    func patches() -> [TaxiPatch] { fit.patches(bake: { baked[$0] }) + mesh.patches(bake: { baked[$0] }) }
 }

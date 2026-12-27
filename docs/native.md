@@ -169,6 +169,7 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-gloss 0` | Native only: the paint, the rim line and the glass off (their draws lit as plain props, function constants 4 and 5 off), for a cost A/B. |
 | `-gputime <n>` | With `-still`: the same frame encoded `n` more times and the median of their GPU spans printed (`[spike] gpu ms median …`). `tools/macstill` reads it too, which is the cost measure that needs no simulator. |
 | `-splash <t\|off>` | The startup screen ([below](#the-startup-screen-native-splash)): `t` holds it at timeline time t once the game is ready (stepped at 1/60, as the web's `?splashat=<t>`; the word stands at 1.05, the car lands at 1.77), with no fade; `off` launches without it. `tools/macstill` takes `-splash <t>` too and writes the splash alone at `-stillw`×`-stillh` (default 1704×786); a t under 1.05 (`0`) is the word standing through the load. |
+| `-splashpart <id\|classic>` | The shop part the startup screen's taxi comes down wearing, or none (the web's `?splashpart=`). Random otherwise, never the last launch's. `tools/macstill` takes it too. |
 | `-shiftclear <s>` | Test aid (Game/ShiftDone.swift): the first shift to start is `s` seconds long with its quota in and $400 in the till, so a shift's end, the Shop button and a real visit can be had without driving one. With `-breakevent`, each event too. A device that has never finished a ride wants `-simTaxi.firstRideDone 1`. |
 | `-padscript <steps>` | tvOS only ([tvOS](#tvos-the-apple-tv)): a game controller's buttons held from the command line, for a simulator with no pad, through the same path a pad takes. `;`-separated, seconds after the pad starts: `gas:1-9`, `brake:9-10`, `stick:x,y:1-9` (the pad's own axes, y up), and presses `pause:12`, `cross:14`, `back:3`, `top:24` (△). A `stick` held 0.2 s moves a menu one row. |
 
@@ -1823,11 +1824,16 @@ Now (boot.js's order):
   and triangulates it with three's earcut, and the bake is `buildLogo(0)` (slabs as float32, hulls,
   homes and turns as doubles), with the taxi and the pools' meshes as a kit-style node tree and the
   constants and palette the splash reads from other modules.
+- **The shop part** the taxi comes down wearing (`splashPartPose` in `Game/Splash.swift`, moved by
+  `SplashPartWorn` in `Render/SplashRenderer.swift`): the splash runs before the kit is read, so every
+  part is in `splashscene.json`, each fitted once by the web's own `setParts` with its bent tubes put
+  back straight. Only the worn part's buffers are built. Corners are deduplicated under a 16-bit index
+  (`Geo.index`), which is what keeps the file at 3.1 MB; without it the parts took it to 10.5 MB.
 - The trace: `node tools/splashtrace.mjs`, then `native/RocketRides/tools/splashtrace/build.sh &&
   (cd native/RocketRides && build/splash/splashtrace)`, then `node tools/splashtrace.mjs --diff`.
   Three cases (a phone, a square frame, a phone with a hitch frame every 37), fixed 1/60 from
   `WAIT_START` to past the fade: the clock, hit-stop, shake and its jitters, the pose, every
-  debris piece (position, turn, velocity, spin, flags), the sounds asked for, and every third frame
+  debris piece (position, turn, velocity, spin, flags), how the shop part hangs, the sounds asked for, and every third frame
   the pools as three holds them. **Worst difference: 1.8e-15 in state, 1.2e-16 in the buffers.**
   Two things had to be right for that: Math.random seeded after the scene is built (three draws
   every object's uuid off it, and the rubber jitters off it), and the debris's axis-angle and

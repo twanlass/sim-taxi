@@ -21,7 +21,7 @@ if let at = UserDefaults.standard.string(forKey: "splash").flatMap(Double.init) 
     let player = SplashPlayer(data: data, aspect: Double(w) / Double(h))
     let ambient = try AmbientData(Bundle.main.url(forResource: "ambient", withExtension: "json")!)
     let pools = SplashPools(ambient: ambient)
-    splash.attachScene(try SplashSceneFile.load(Bundle.main.url(forResource: "splashscene", withExtension: "json")!), skids: pools.skids)
+    splash.attachScene(try SplashSceneFile.load(Bundle.main.url(forResource: "splashscene", withExtension: "json")!), skids: pools.skids, part: player.part)
     player.attach(pools: pools)
     // Before WAIT_START (0, say): the word standing through the load, before the drop has a clock.
     if at >= SPLASH_WAIT_START { player.hold(at: at) }
