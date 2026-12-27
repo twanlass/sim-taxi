@@ -3253,12 +3253,12 @@ leaves it there, and it traces the old code.
 
 ## The bridge jumps, on physics (port of #1033)
 
-Both bridges in Joystick mode fly on the taxi's own speed and the ramp's own angle, and the flip is
-gone in every mode ([river.md](river.md#the-bridge-jumps-on-physics)). `planJump`, `climbStep` and `clearsGap` are in
+The drawbridge in Joystick mode flies on the taxi's own speed and the leaf's own angle, and the flip is gone in
+every mode ([river.md](river.md#the-bridge-jumps-on-physics)). `planJump`, `climbStep` and `clearsGap` are in
 `Sim/Air.swift`, the pose and the landing in `Sim/TrafficUpdate.swift`, the climb, the runway and the arms that stop a
 taxi too slow for the gap in `Game/FreeDrive.swift`, and the lighter slow-mo in `Game/CrashWire.swift`. The web keeps
 one plan field with a `phys` flag; here the physics flight is a `JumpPlan` of its own, `Car.jumpPlan`.
-`setBridgeAir("classic")` is the old flights.
+`setBridgeAir("classic")` is the old flight. The arches flew on it for a day and are back on `planBigAir`, as on the web.
 
 **Proof**: the `bridgejumps` script of `tools/freetrace.mjs`: sixteen jumps over the drawbridge (leaves rising, falling,
 low, flat, and two too slow, stopped by the arms) and both arches, both ways, 4,800 frames, worst 8.5e-13. The rails'
@@ -3266,7 +3266,7 @@ jumps are in `simtrace`'s `stunts`, worst 6.8e-13. `CrashWire`'s slow-mo is comp
 
 `stunts` had named the drawbridge's street in the app's old city and crashed on both sides; it names seed 296's now.
 **The barrel roll and its wind.** Big Air off an arch rolls (`rollPlan` and `airRollAt` in `Sim/Air.swift`, on
-`JumpPlan` as on `AirPlan`). `Game/AirTrails.swift` is game/airtrails.js, the two streaks off the back corners: a mesh
+`AirPlan`). `Game/AirTrails.swift` is game/airtrails.js, the two streaks off the back corners: a mesh
 the game rewrites, on a copy of the plane's streamers' node for the material, so no bake is owed. `-airtrails classic`
 flies without. Traced: `ambienttrace airtrails`, 480 samples, the same to the last bit; the roll is in the pose `freetrace` compares.
 

@@ -597,7 +597,7 @@ final class CrashWire {
     }
 
     /// main.js `jumpFlown`: a bridge jump on `planJump`, the climb up the leaf included.
-    private func jumpFlown(_ car: Car) -> Bool { (car.stuntFree && car.hopKind == "bridge") || car.jumpPlan != nil }
+    private func jumpFlown(_ car: Car) -> Bool { car.stuntFree && car.hopKind == "bridge" }
 
     func dilate(_ wallDt: Double) -> Double {
         let now = nowMs

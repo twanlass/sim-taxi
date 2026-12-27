@@ -4732,11 +4732,10 @@ const LAUNCH_SLOW_MO_MIN = 0.4;
 // Mega Air, off the drawbridge, hangs longer: its flight is ~25 units against twenty and it has a
 // double front flip to show, so the bottom of the curve goes lower rather than the curve going longer.
 const MEGA_SLOW_MO_MIN = 0.28;
-// The physics flights (sim/traffic.js `planJump`) last 0.8-1.6s of sim on their own, against the assisted
-// ones' 0.65, so they get a lighter hang (Big Air's roll still takes ~0.65s of wall clock), over the air
-// alone: the climb up the leaf is at full speed.
+// The drawbridge's physics flight (sim/traffic.js `planJump`) lasts 0.8-1.6s of sim on its own, against the
+// assisted ones' 0.65, so it gets a lighter hang, over the air alone: the climb up the leaf is at full speed.
 const JUMP_SLOW_MO_MIN = 0.7;
-const jumpFlown = (car) => Boolean(car.stuntFree && car.hopKind === 'bridge') || Boolean(car.airPlan?.phys);
+const jumpFlown = (car) => Boolean(car.stuntFree && car.hopKind === 'bridge');
 const launchTimeScale = (u, min = LAUNCH_SLOW_MO_MIN) => 1 - (1 - min) * Math.sin(Math.PI * u) ** 2;
 
 // The wreck's replay (game/replay.js): after the live beat, three quick cuts on the moment of

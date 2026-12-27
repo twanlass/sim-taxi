@@ -85,10 +85,10 @@ func planMegaAir(_ v: Double, _ th: Double, _ y0: Double, _ window: AirWindow? =
     return MegaPlan(v: v, y0: y0, apex: apex, len: len, k: k, xp: sqrt(a / k), natural: natural, vyLand: 2 * sqrt(apex * k) * v, flip: flip)
 }
 
-// Bridge jumps on physics (sim/traffic.js `planJump`, the reasons are beside it there): in free driving
-// both bridges are one projectile off the taxi's own speed and the ramp's own angle, with no height or
-// landing spot filled in. The rails keep the assisted flights above; the flip is off in every
-// mode and the roll is Big Air's alone, off an arch. `setBridgeAir("classic")` is the old flights with the flip.
+// The drawbridge jump on physics (sim/traffic.js `planJump`, the reasons are beside it there): in free
+// driving it is one projectile off the taxi's own speed and the leaf's own angle, with no height or landing
+// spot filled in, and no flip. The rails keep the assisted flight above, and Big Air off an arch is
+// `planBigAir` everywhere, roll and all. `setBridgeAir("classic")` is the old flight with the flip.
 let JUMP_G = 38.0
 let JUMP_POP = 1.4
 let JUMP_REF_VY = 24.0
@@ -96,7 +96,7 @@ let JUMP_FALL_FOLLOW = 0.5
 let JUMP_FALL_MAX = 0.5
 
 /// `flip` is the web's name for "counts as Mega Air" (the slam, the slow-mo): nothing flips on it.
-struct JumpPlan { var v: Double, vx: Double, vy: Double, y0: Double, th: Double, t: Double, len: Double, natural: Double, apex: Double, vyLand: Double, flip = false, turns = 0.0, spin = 1.0 }
+struct JumpPlan { var v: Double, vx: Double, vy: Double, y0: Double, th: Double, t: Double, len: Double, natural: Double, apex: Double, vyLand: Double, flip = false }
 
 /// A jump off a ramp at `th` radians, `y0` up, at `v` along it. `runway` is how far there is road to
 /// come down on, from the lip: it takes forward speed off and leaves the arc's height and time alone.
@@ -157,12 +157,11 @@ func megaFlipAt(_ v: Double) -> Double {
     return -Double.pi * 2 * flipTurns * k * k * (3 - 2 * k)
 }
 func hopLenOf(_ car: Car) -> Double {
-    car.hopKind == "bridge" ? car.hopLen : car.hopBig ? (car.jumpPlan?.len ?? car.airPlan?.len ?? DRIFT_LAUNCH_LEN) : HOP_LEN
+    car.hopKind == "bridge" ? car.hopLen : car.hopBig ? (car.airPlan?.len ?? DRIFT_LAUNCH_LEN) : HOP_LEN
 }
 func airborneHeight(_ car: Car) -> Double {
     if car.hopFrom == nil { return 0 }
     if car.hopKind == "bridge" { return car.stuntAir }
-    if car.hopBig && car.jumpPlan != nil { return car.stuntAir }
     if car.hopBig, let plan = car.airPlan { return airHeightAt(plan, hopProgress(car)!) }
     return (car.hopBig ? DRIFT_LAUNCH_HEIGHT : HOP_HEIGHT) * sin(.pi * hopProgress(car)!)
 }
@@ -241,9 +240,7 @@ func barrelRollAt(_ u: Double) -> Double {
     let k = (u - BARREL_FROM) / (BARREL_TO - BARREL_FROM)
     return Double.pi * 2 * k * k * (3 - 2 * k)
 }
-/// `runway` (free driving's, units of road ahead to come down on) flies a big hop on `planJump` off the
-/// deck's own slope.
-func launchHop(_ car: Car, _ big: Bool = false, v: Double? = nil, dz: Double? = nil, spin: Double = 1, runway: Double? = nil) {
+func launchHop(_ car: Car, _ big: Bool = false, v: Double? = nil, dz: Double? = nil, spin: Double = 1) {
     if car.hopFrom != nil { return }
     car.hopFrom = car.travelled
     car.hopBig = big
@@ -251,13 +248,7 @@ func launchHop(_ car: Car, _ big: Bool = false, v: Double? = nil, dz: Double? = 
     car.airPlan = nil
     car.megaPlan = nil
     car.jumpPlan = nil
-    car.airFrom = car.travelled
-    if big, let runway {
-        let deck = deckHeightAt(car.x, car.z)
-        var plan = planJump(v ?? car.v, atan(abs(deck.dydz)), deck.y, runway)
-        (plan.turns, plan.spin) = rollPlan(v ?? car.v, plan.t, spin)
-        car.jumpPlan = plan
-    } else if big && airPhysicsOn {
+    if big && airPhysicsOn {
         let dir = dz ?? dirSign(car.d)
         car.airPlan = planBigAir(v ?? car.v, bigAirWindow(car.x, car.z, dir), spin)
     }
