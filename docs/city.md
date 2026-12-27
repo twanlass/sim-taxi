@@ -1919,6 +1919,28 @@ towers. A hood with no kit plugged in gets the placeholder kit in `city/hoods/in
 block in the hood's colour, so the map can be read and driven before the kits land.
 `?hoodlook=hood:filler-id` pins a hood to one filler look, for comparing them.
 
+### What the taxi can drive under, up and off
+
+Free driving collides with a top-down height field, which cannot tell a gate from a wall. The kits
+therefore hand it a cut of themselves (`solidProxy` in `city/hoods/index.js`): only the triangles
+that reach below `SOLID_CLEAR` (2.3, the taxi's roof and a margin) are solid, so a paifang's legs
+stop the car and its beam does not. Measured down the lanes on seed 296, the field's peak went from
+5.3 to 13 units to under 0.41 for the Chinatown aisle and gate, the hotel canopy, the old market
+hall and the container crane. A lane narrower than the taxi's own clearance (the 2.8-unit market
+lane) is still a wall.
+
+Ramps are ridden, the way the skate park's are: `rampsOf` turns the anchors four pieces publish
+(the pier, the dirt lot's two wedges, the keep, the harbor's loading ramp) into footprints with a
+height function, `rampHeight` feeds free driving's `groundAt`, and the triangles on a ramp's
+footprint are left out of the solid cut. Left over its lip at `RAMP_AIR_V` (8 u/s) or more, a ramp
+at least `RAMP_AIR_TOP` (1.2) tall launches the roadworks ramp's hop (`rampLeft`, asked once a
+frame in `main.js`); the wheels come down from the lip's height over the flight (`AIR_SINK` in
+`game/freedrive.js`). Driven down, or left by a side, it answers false. This is the ordinary hop,
+not Big Air: no combo, no slow motion.
+
+The sun's shadow map is fitted to the metro's bounding circle and not to `MAX_SPAN * 1.05` each
+way (`game/scene.js`): 0.090 units a texel on a 4096 map against 0.135.
+
 ## The 6 × 7 city and the central park
 
 `?city=big` (`CITY=big` for a headless tool) is 6 × 7 blocks, 36 of them land, with a **2 × 2

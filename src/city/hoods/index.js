@@ -119,6 +119,8 @@ const isStill = (mesh) => mesh.matrixWorld.equals(IDENTITY);
  * A proxy mesh, never drawn: positions only, on the identity like the mesh it was cut from.
  */
 export const SOLID_CLEAR = 2.3;
+// A ramp this tall at its lip throws the taxi (`rampLeft`); the pier's flat deck (0.48) does not.
+const RAMP_AIR_TOP = 1.2;
 
 /**
  * The kits' ramps, in one shape. Each kit described its own in `anchors` its own way (they were
@@ -232,6 +234,17 @@ export function buildHoodBlocks(blocks, seed = 0) {
   out.rampHeight = (x, z) => {
     for (const r of out.ramps) if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) return r.at(x, z);
     return null;
+  };
+  // Off the top of a ramp: true on the frame (x, z) leaves a ramp it was last read in the top
+  // third of, for somewhere at least half a unit lower. main.js asks once a frame for the taxi and
+  // launches the ordinary hop on it; a ramp left by its foot or its side answers false.
+  let rode = null;
+  out.rampLeft = (x, z) => {
+    const r = out.ramps.find((q) => x >= q.x0 && x <= q.x1 && z >= q.z0 && z <= q.z1) ?? null;
+    const was = rode;
+    const h = r ? r.at(x, z) : 0;
+    rode = r ? { r, h } : null;
+    return !!was && was.r !== r && was.r.top >= RAMP_AIR_TOP && was.h >= was.r.top * 0.67 && h < was.h - 0.5;
   };
   out.dress = [];
   for (const kit of KITS) {

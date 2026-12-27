@@ -358,6 +358,9 @@ const KERB_H = 0.35;
 const KERB_RATE = 12;
 // ...and how fast it follows a ramp it is riding (the skate park's, `groundAt`).
 const SKATE_RATE = 30;
+// ...and how fast a wheel left in the air off a ramp's lip comes down to kerb height, units a
+// second: a 2-unit lip is shed over the 0.45 s an ordinary hop lasts at 12 u/s.
+const AIR_SINK = 4.5;
 // The kerb lean (`?kerblean=classic` lifts the body flat): each wheel climbs on its own, so a taxi
 // with one side up on the pavement sits tilted toward the road, and one nosing up the kerb pitches
 // up and then settles as the rear follows. The four contact points are the drawn taxi's — half
@@ -2301,6 +2304,13 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       debug.target = null;
       debug.detentAt = null;
       debug.clock = clock;
+      // Off a ramp's lip (the metro kits' ramps, `groundAt`) the wheels are still at the lip's height,
+      // and nothing below reads the ground while the car flies. Let them down over the flight, so the
+      // arc starts from the lip and ends on the road, not on a step the height of the ramp.
+      if (KERB_LEAN && wheelLift.some((w) => w > tune.kerbH)) {
+        for (let k = 0; k < 4; k++) wheelLift[k] = Math.max(Math.min(wheelLift[k], tune.kerbH), wheelLift[k] - AIR_SINK * dt);
+        taxi.kerbLift = (wheelLift[0] + wheelLift[1] + wheelLift[2] + wheelLift[3]) / 4;
+      }
       taxi.travelled += Math.hypot(x - px, z - pz);
       project();
       return;

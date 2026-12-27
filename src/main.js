@@ -81,7 +81,7 @@ import {
   createTraffic, placeCar, TRUCK_CHANCE, CLASSIC_CHANCE, TRUCK_LEN, TRUCK_W, laysPassRubber, copLaysRubber, SPEED,
   ROAD_Y, CAR_LEN, CAR_W, wheelAnchors,
   boostCruise, locoTuning, setLocoTuning, resetLocoTuning, locoRamp, LOCO_DEFAULTS, driftTaxi, kickDrift, driftHolds, DRIFT_CHAIN,
-  onDriftLaunch, hopProgress, setSpinStyle, setBarrelRoll, setMegaFlip, setBridgeStunt, setPassTurnGate, setPassPace, setHopStyle, setBigAirStyle, setAirPhysics, setLeafAir, setBridgeAir, airProgress, megaFlipsAt, setFreeTraffic, setDodge, setOvertakeStyle, setPeek, setTaxiScatter, setSuspension,
+  onDriftLaunch, hopProgress, launchHop, setSpinStyle, setBarrelRoll, setMegaFlip, setBridgeStunt, setPassTurnGate, setPassPace, setHopStyle, setBigAirStyle, setAirPhysics, setLeafAir, setBridgeAir, airProgress, megaFlipsAt, setFreeTraffic, setDodge, setOvertakeStyle, setPeek, setTaxiScatter, setSuspension,
   configureSignals, setGrip, setRunningLights, setRunningLightsAt, runningLightsAt, isLaneClosed, FISHTAIL_TIME,
   airborneHeight, setSlip,
 } from './sim/traffic.js';
@@ -149,6 +149,8 @@ import { createTubeMan } from './game/tubeman.js';
 import { createCarWash, LANDMARK as CARWASH_LANDMARK } from './city/carwash.js';
 import { createGasStation, LANDMARK as GAS_LANDMARK } from './city/gasstation.js';
 import { buildHoodBlocks } from './city/hoods/index.js';
+// Slower than this off a ramp's lip and the taxi just drops off it (u/s; the stick's creep is 7).
+const RAMP_AIR_V = 8;
 import { roadsideKind } from './city/roadside.js';
 import { createLTrain, planLTrain, LTRAIN_DIMENSIONS } from './game/ltrain.js';
 import { courtRect } from './city/blacktop.js';
@@ -11169,6 +11171,10 @@ function tick() {
   // The car wash's brushes and curtain, and the tube man on its corner.
   roadside?.update(dt);
   hoods?.update(dt);
+  // A neighborhood ramp left over its lip at speed is a jump: the roadworks ramp's hop, flown by
+  // free driving like any other. Asked every frame, fast or slow, because the answer is an edge.
+  if (hoods && freeDrive?.active() && hoods.rampLeft(traffic.taxi.x, traffic.taxi.z)
+    && Math.abs(traffic.taxi.v) >= RAMP_AIR_V && traffic.taxi.hopFrom == null) launchHop(traffic.taxi);
   tubeMan.update(dt);
   crane?.update(dt);
   manholeSteam.update(dt, traffic.taxi, 1 - THREE.MathUtils.smoothstep(sun.intensity, 0.3, 2.6));
