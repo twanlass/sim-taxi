@@ -29,6 +29,9 @@ enum ThievesK {
     static let FUMBLE_HOP = 0.58        // and of the way up
     static let FUMBLE_FAN = 0.6         // rad either side of the hit they set off
     static let FUMBLE_KINK = (0.35, 1.1)
+    /// The island's edge, units past the ring road's centre line: nearer than the solo game's, whose
+    /// camera follows one taxi out into the fog. Here one lost in it is lost to everybody.
+    static let EDGE_REACH = 5.5
     static let FUMBLE_ROOM = 1.6        // clear of a wall, so a cab can always get to them
     static let CATCH_Y = 3.0
     static let ROOF = 2.2
@@ -162,7 +165,7 @@ final class ThievesMatch {
                                   net: net, edges: city.edges, boxes: city.boxes, posts: city.posts, capsules: city.capsules,
                                   locoSpeed: { ThievesK.LOCO_V }, locoHeld: { [unowned cab] in cab.burning },
                                   gasHeld: { [unowned cab] in cab.input.gas }, drawbridge: city.drawbridge,
-                                  groundAt: city.groundAt, nearby: { [unowned traffic] in traffic.cars })
+                                  groundAt: city.groundAt, edgeReach: ThievesK.EDGE_REACH, nearby: { [unowned traffic] in traffic.cars })
             cab.drive.nudgePosts = city.nudgePosts
             // The game's own cab-against-traffic collisions. A cab on another cab is this file's (`ram`).
             cab.hits = Collisions(traffic, taxi: car, hitType: true, against: { [unowned self] other in !self.cabs.contains { $0.car === other } })

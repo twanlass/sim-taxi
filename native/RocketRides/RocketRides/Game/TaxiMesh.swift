@@ -51,6 +51,8 @@ final class TaxiMesh {
     /// The hat's spring: the game's taxi steps it (`traffic.updateSign`); a stand-in never does, so
     /// it wears a fresh hat's pose, as the web's fresh `createTaxiMesh` in a clip does.
     let santaHat = SantaHat()
+    /// No holiday hat on this one, whatever the date (Fare Thieves: a rider stands where its cone does).
+    var bare = false
 
     /// `group`: another taxi in the kit (the New Move clip's stand-in, a clone of `taxi`).
     init?(kit: Kit, group other: KitNode? = nil, rig: PartsRig? = nil) {
@@ -158,7 +160,7 @@ final class TaxiMesh {
     /// since a clip's stand-in is put back to its baked pose between takes (`kitRestore`).
     func poseHat() {
         poseSign()
-        let on = TaxiMesh.holiday && hat != nil && street?.hidesHoliday != true
+        let on = TaxiMesh.holiday && !bare && hat != nil && street?.hidesHoliday != true
         if let sign = roofSign { sign.position.x = street?.signX ?? sign.rest.position.x + (on ? TaxiMesh.SIGN_FORWARD : 0) }
         guard let hat else { return }
         hat.anchor.visible = on

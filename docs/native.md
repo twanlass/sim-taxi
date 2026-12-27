@@ -3521,6 +3521,9 @@ renderer binds a second colour buffer where the taxi's yellow is replaced, so th
 shader change, and the 2017 Apple TV's packed pipelines stay good. The clones are made on the first
 visit and kept with the kit.
 
+A cab's coat is its paint with the saturation up (`ThievesLook.coat`): flat, the gloss and the sun
+washed the yellow one out to cream. The holiday hat stays off (`TaxiMesh.bare`), being where a rider stands.
+
 **The pedals differ from the web page's.** The page has Loco on ✕; here ✕ is gas, as it is in the solo
 game on the same controller:
 

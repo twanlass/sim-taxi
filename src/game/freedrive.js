@@ -1282,6 +1282,8 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
   boxes = [], posts = [], nudgePosts = [], capsules = [], locoSpeed = () => FREE_LOCO_SPEED, locoHeld = () => taxi.boost, gasHeld = () => false,
   drawbridge = () => null, breakables = null, onSmash = () => ({}), gear = () => STOCK, tune = { ...FREE_TUNING },
   groundAt = () => null,
+  // How far past the ring road the island's edge stands; Fare Thieves draws it in (src/thieves/match.js).
+  edgeReach,
   nearby = () => [] }) {
   // The drawbridge with its arms down is a wall across the road from arm to arm (`bridgeGate`).
   // Set while the taxi drives through arms it smashed with the leaves flat (`SMASH_FLAT`): the wall
@@ -1293,7 +1295,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     const a = b.arms;
     return { cx: a.cx, cz: (a.z0 + a.z1) / 2, hx: a.half, hz: (a.z1 - a.z0) / 2 };
   };
-  const roads = createCollider(net, boxes, () => tune.wallSmooth, { posts, capsules, extra: gateBox, breakables, bridgeWall: () => Boolean(tune.bridgeWall) });
+  const roads = createCollider(net, boxes, () => tune.wallSmooth, { edgeReach, posts, capsules, extra: gateBox, breakables, bridgeWall: () => Boolean(tune.bridgeWall) });
   // Every read of the stick goes through here so the drive recorder (game/driverec.js) can log the
   // raw push the frame actually steered on: `debug.raw`, cleared at the top of each `update`.
   const stick = () => (debug.raw = stickIn());

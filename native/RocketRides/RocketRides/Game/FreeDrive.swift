@@ -611,13 +611,14 @@ final class FreeDrive {
          posts: [FreePost] = [], capsules: [FreeCapsule] = [], locoSpeed: @escaping () -> Double = { FREE_LOCO_SPEED },
          locoHeld: (() -> Bool)? = nil, gasHeld: @escaping () -> Bool = { false },
          drawbridge: @escaping () -> FreeDrawbridge? = { nil }, breakables: FreeBreakables? = nil, tune: FreeTuning = FREE_TUNING,
-         groundAt: @escaping (Double, Double) -> Double? = { _, _ in nil }, nearby: @escaping () -> [Car] = { [] }) {
+         groundAt: @escaping (Double, Double) -> Double? = { _, _ in nil }, edgeReach: Double? = nil,
+         nearby: @escaping () -> [Car] = { [] }) {
         self.taxi = taxi; self.stick = stick; self.toScreen = toScreen; self.live = live; self.assist = assist
         self.net = net; self.locoSpeed = locoSpeed; self.gasHeld = gasHeld; self.drawbridge = drawbridge; self.tune = tune
         self.groundAt = groundAt; self.nearby = nearby
         self.locoHeld = locoHeld ?? { taxi.boost }
         collider = FreeCollider(edges: edges, boxes: boxes, smooth: { [unowned self] in self.tune.wallSmooth },
-                                posts: posts, capsules: capsules, extra: { [unowned self] in self.gateBox() }, breakables: breakables,
+                                edgeReach: edgeReach, posts: posts, capsules: capsules, extra: { [unowned self] in self.gateBox() }, breakables: breakables,
                                 bridgeWall: { [unowned self] in self.tune.bridgeWall != 0 })
         // Every lane as a segment with its direction, for `project` and the lane assist.
         lanes = net.lanes.flatMap { lane in
