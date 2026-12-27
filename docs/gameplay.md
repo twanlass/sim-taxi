@@ -120,7 +120,7 @@ street (`createSplashStars`, a little quicker because the car is on screen for a
 chrome wheels spin at the back through the burnout, the hats lift off the roof and land late, and the hot rod motor's Loco
 flames come out of the side pipes. All of it is worked out from the timeline's clock (`splashPartPose`), so a
 held still and a live drop agree. It is **only for show**: the run starts in a stock taxi. Handing the part over
-for the first shift would be giving away a $60 to $200 buy, which is a balance change. `?splashpart=<id>`
+for the first shift would be giving away an $8 to $100 buy, which is a balance change. `?splashpart=<id>`
 picks one, `?splashpart=classic` is the bare taxi.
 
 ## The title screen
@@ -5480,18 +5480,18 @@ run. There are no levels.
 | Part | Kind | What it does | Price |
 |---|---|---|---|
 | Repairs | always there | full HP, and the damage goes | $10 to $40, by how much is missing |
-| Ram bar `bar` | useful | double the HP, throws cars aside, a quarter of the damage from graveyard walls | $120 |
-| Hot rod motor `engine` | useful | top speed +18%, pull +35%, gas and Loco both. Loco burns out of its side pipes, one flame each side | $180 |
-| Chrome wheels `tyres` | useful | a held drift charges a bigger boost | $120 |
-| Boxing glove `glove` | useful | punches cars out of the way | $200 |
-| Rider magnet `magnet` | useful | riders fly off the curb to the taxi | $200 |
-| Ejector seat `eject` | fun | riders sit on the trunk looking back, and are fired off it from further off | $150 |
-| Chameleon `cham` | fun | cops lose the taxi twice as fast; new colours every shift | $150 |
-| Roof goose `goose` | fun | honks, and its squawk stuns whoever chases you | $90 |
-| Disco ball `disco` | fun | the sidewalks dance | $60 |
-| Sombrero `sombrero` | fun | a very big hat | $60 |
-| Snow beanie `beanie` | fun | a woolly hat with a pom-pom | $60 |
-| Cowboy hat `cowboy` | fun | a brown hat with a sheriff's star | $60 |
+| Ram bar `bar` | useful | double the HP, throws cars aside, a quarter of the damage from graveyard walls | $60 |
+| Hot rod motor `engine` | useful | top speed +18%, pull +35%, gas and Loco both. Loco burns out of its side pipes, one flame each side | $90 |
+| Chrome wheels `tyres` | useful | a held drift charges a bigger boost | $60 |
+| Boxing glove `glove` | useful | punches cars out of the way | $100 |
+| Rider magnet `magnet` | useful | riders fly off the curb to the taxi | $100 |
+| Ejector seat `eject` | fun | riders sit on the trunk looking back, and are fired off it from further off | $75 |
+| Chameleon `cham` | fun | cops lose the taxi twice as fast; new colours every shift | $75 |
+| Roof goose `goose` | fun | honks, and its squawk stuns whoever chases you | $40 |
+| Disco ball `disco` | fun | the sidewalks dance | $8 |
+| Sombrero `sombrero` | fun | a very big hat | $8 |
+| Snow beanie `beanie` | fun | a woolly hat with a pom-pom | $8 |
+| Cowboy hat `cowboy` | fun | a brown hat with a sheriff's star | $8 |
 | The pack | one a break | two more parts in the deck | $20 |
 
 The stock and the draw are `game/upgrades.js`, with the reasons for each effect's shape. What matters:
@@ -5521,7 +5521,12 @@ The stock and the draw are `game/upgrades.js`, with the reasons for each effect'
   buying it first the only right answer. It was 25% more rider patience at first, which had nothing to do
   with being painted.
 
-**All of the prices are a first guess** and the first thing to tune. For testing, the **$1 store** row on the settings
+- **The first visit of a run can always buy something** (Tyler, 2026-12-27). A cleared shift 1 promises only one ride's
+  pay, and the shortest ride pays $8, so that is what the hats and the disco ball cost (`STARTER`), and the first deck's
+  fun card is always one of them. The perfect headless player, landing no combos, comes to that first visit with a median
+  $11 at cruise and $62 holding Loco, and to the second with $68 and $177.
+
+**The prices are for tuning by playing.** The parts cost about twice this at first. For testing, the **$1 store** row on the settings
 page (hidden until five taps on the heading) makes every part, pack and repair $1 (`dollarStore` in
 `game/upgrades.js`). A run with it on is never ranked.
 
