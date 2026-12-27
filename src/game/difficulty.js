@@ -16,7 +16,7 @@
  * police are pushed *into* those systems by `main.js`, the same way `traffic.taxi.boost` is.
  */
 
-import { BIG_CITY } from '../city/grid.js';
+import { BIG_CITY, METRO } from '../city/grid.js';
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -113,8 +113,20 @@ const TUNING = {
   // stops being usable at all. Those are densities, so they scale with the road: the 6 × 7 city
   // has ~1.35x the street of the 5 × 6 one (97 grid segments to 71), and 12/22 there read as an
   // empty town. The default 5 × 5 island takes the old numbers; `?city=big` the new.
-  carsStart: BIG_CITY ? 16 : 12,
-  carsEnd: BIG_CITY ? 30 : 22,
+  //
+  // The metro (`?city=metro`) has 3.24x the island's lane length (5478 units of lane against 1690,
+  // the mean of five cities: `cityNetwork().lanes`), so the island's density is 39 to 71 cars. It
+  // runs 36 to 64, nine tenths of that: most of the metro is low-rise neighbourhood rather than
+  // downtown, and a car is not free. Measured headless (`node tools/metrofares.mjs`, the sim alone,
+  // the best pass of a simulated minute, on a machine busy with other work, so read the ratios):
+  // the island steps in 0.10 ms at 12 cars and 0.16 ms at 22, the metro in 0.32 ms at 36 and
+  // 0.49 ms at 64. The bigger map costs before a car moves (the metro at the island's 12 cars is
+  // 0.17 ms, what the island's 22 cost) and each car after that about 6 µs. So the metro's busiest
+  // street is three times the island's in sim time and a third of a millisecond a frame more on a
+  // desktop core, 2% of a 60 Hz frame; what 64 cars cost a phone to *draw* is not something a
+  // headless tool can say.
+  carsStart: METRO ? 36 : BIG_CITY ? 16 : 12,
+  carsEnd: METRO ? 64 : BIG_CITY ? 30 : 22,
 
   // Seconds between police corridor runs, as a range the sim draws from. Roughly halved across the
   // ramp, so the corridor goes from an occasional interruption to something that has to be planned

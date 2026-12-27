@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import {
   GRID_I, GRID_J, halfRoadX, halfRoadZ, isParkBlock, isParkwayMid, isCornerBent, isRiverBlock, lineX, lineZ, nodeX, nodeZ,
-  leftOf, legalExits, nextIntersection, rightOf,
+  leftOf, legalExits, nextIntersection, rightOf, METRO,
 } from '../city/grid.js';
+import { hoodAt } from '../city/metro.js';
 import { KERB_H } from '../city/ground.js';
 import { createPassengerPin, createDestinationPin, PASSENGER_HIT } from '../geometry/marker.js';
 import { RIGHT, VIEW_UP } from './camera.js';
@@ -505,6 +506,105 @@ export const HIDEOUT_MAX = 5;
 // approach, so how far away a rider appears changes how long their clock is and not how hard it is,
 // and it is not one of the difficulty dials (`difficulty.pace` and `difficulty.pressure` are).
 const SPAWN_RADIUS = 3;
+
+/**
+ * **The metro's trip mix** (`?city=metro`, city/metro.js; Tyler, 2026-12-26: "mix it up! some
+ * should be short, some should deliberately take you to new hoods to help you explore! longer fare
+ * == more money"). Every number here is read only when `METRO` is set: the island draws its
+ * drop-offs across the whole map as it always has, and its random stream is not touched.
+ *
+ * The island's unbiased draw is what the metro cannot keep. Measured with `node tools/metrofares.mjs`
+ * (8 cities, the perfect player at cruise taking the nearest rider): an unbiased drop-off on a
+ * 10 × 11 map is a median **7 blocks** against the island's 4 and runs to 18, a two-minute shift
+ * holds about **2** drop-offs against the island's 2.9, and the cruise player missed the quota of
+ * shift 2 in **8 cities of 8**. Riders were never the problem: a pickup is drawn within `SPAWN_RADIUS` of
+ * the taxi in both cities, and was a median 3 blocks away in both.
+ *
+ * So the metro deals two kinds of trip, and says which is which on the kerb:
+ *
+ * - **A local hop**, most of the time: `localMin` to `localMax` blocks from the pickup, the
+ *   distance drawn first and the corner second, so every length is as likely as every other (a
+ *   plain draw over the diamond would favour its rim, which has the most corners). That is the
+ *   island's trip, and it is what keeps a shift's count and the combo alive.
+ * - **A cross-town fare**: a drop-off in a *different neighbourhood*, `longMin` to `longMax`
+ *   blocks away, which is past the longest local hop and short of corner to corner. The
+ *   neighbourhood is chosen first, weighted toward ones this run has not been to (`newHood`,
+ *   then `offeredHood` for one it has been offered and did not take), so the long fares walk
+ *   the player round the map rather than back and forth between two hoods. It pays `longPay`
+ *   times the meter, and the rider **always carries a suitcase and nobody else carries anything**:
+ *   in the metro a bag on the kerb is the tell, where on the island it is scenery (LUGGAGE_SHARE).
+ *
+ * `longShare` is the chance an eligible spawn is one. Eligible is narrower than it sounds, so the
+ * share that turns up is far lower (0.75 here is **17%** of riders, 42 of 254): never the run's first `longAfter` riders, never a
+ * VIP, the bank rider, Santa or a special rider (each has a deal of its own), never while another
+ * cross-town rider is waiting or aboard (so a kerb always offers a hop beside it), and in a timed
+ * shift never in the warm-up nor with under `longClock` seconds left, because a rider aboard at
+ * the buzzer is lost (waves.js) and a fare that cannot be finished is not an offer.
+ *
+ * A cross-town fare counts **one** toward a shift's quota, like anybody. That is the choice it
+ * puts to the player: it is the best money on the kerb and about two hops' worth of the clock.
+ * Measured as shipped: a hop pays $11 to $23 (median $17) and costs a median 29 s from the tap to
+ * the drop-off, $0.54 a second; a cross-town fare pays $44 to $66 (median $48) for a median 54 s,
+ * $0.90 a second. A shift of hops alone holds a mean 3.1 drop-offs (the island's 2.9), and with
+ * the suitcases taken as they come 2.3, for $62 a shift against the island's $52. So the quotas
+ * (waves.js `timedQuotaFor`) are the island's: they can be made on hops, and the cruise player
+ * that takes whoever is nearest reaches shift 3 in both cities.
+ *
+ * **And the kerb follows the taxi.** With the trips the island's length a shift still held a third
+ * fewer drop-offs (1.9 against 2.9), and all of the difference was the drive *to* the rider:
+ * 20.2 s against 12.6 s, the ride itself 19.0 s against 18.7 s. On the island a rider passed over is never far away,
+ * because nowhere is; in the metro the two left on a kerb of three are four blocks behind after one
+ * hop and across town after a cross-town fare, and with no clock of their own in a timed shift they
+ * stand there for good. Three rules, all the metro's alone:
+ *
+ * - a rider turns up within `spawnRadius` blocks rather than SPAWN_RADIUS (the island's box of 3 is
+ *   clipped by its coast on most draws; an unclipped one is a bigger neighbourhood than it sounds);
+ * - while somebody is aboard, the next rider turns up round their **drop-off**, from the moment they
+ *   get in, so there is always a fare where the taxi is about to be free (`spawnBias`);
+ * - and in a timed shift an ordinary rider more than `stray` blocks, on either axis, from both the
+ *   taxi and where it is headed has taken another cab: off the board with no event and no cost,
+ *   and the kerb tops itself up where the taxi is. Six blocks is 135 units, which is 95 across
+ *   the screen against a 16:9 frame's half-width of 92 at play zoom (camera.js `PLAY_ZOOM`) and a
+ *   phone's 24, so nobody is seen to vanish; the fetch came down to 11.7 s. Never a special rider, a VIP or the bank's, never one the
+ *   taxi has been sent for or a robo-taxi has claimed, and never where riders have clocks: there a
+ *   rider left behind is a rider let go, and that is the game.
+ *
+ * The per-rider clocks (`?timedshift=classic`, Story) need nothing else: `budgetFor` already prices a
+ * clock off the route's own seconds, so a cross-town rider's is long because the drive is.
+ */
+const METRO_TRIPS = {
+  localMin: 2,
+  localMax: 6,
+  longShare: 0.75,
+  longMin: 8,
+  longMax: 13,
+  longPay: 1.5,
+  longAfter: 2,
+  longClock: 50,
+  newHood: 4,
+  offeredHood: 2,
+  bag: 'suitcase',
+  spawnRadius: 2,
+  stray: 5,
+};
+// Mutable for the reason difficulty.js's TUNING is: tools/metrofares.mjs plays the same cities with
+// the cross-town fares switched off, to say what a shift of hops alone holds.
+export const getMetroTrips = () => ({ ...METRO_TRIPS });
+export const setMetroTrips = (patch) => Object.assign(METRO_TRIPS, patch);
+
+/** A neighbourhood's name as the HUD would say it ("to Chinatown"), or null for no hood. */
+const HOOD_LABELS = Object.freeze({
+  downtown: 'Downtown', chinatown: 'Chinatown', harbor: 'the Harbor', uptown: 'Uptown',
+  oldtown: 'Old Town', boardwalk: 'the Boardwalk', industrial: 'the Works', campus: 'Campus',
+});
+export const hoodLabel = (id) => HOOD_LABELS[id] ?? null;
+
+/** The neighbourhood a junction's kerb corner stands in (the corner `cornerFor` picks), or null. */
+export function hoodOfCorner(i, j) {
+  if (!METRO) return null;
+  const corner = cornerFor(i, j);
+  return hoodAt(corner.x, corner.z);
+}
 
 // Arcade's rider race (Tyler, 2026-11-26: "fare choice feels indifferent", the loop's only
 // challenge was speed). Three riders on the kerb at once, each on a different patience, and
@@ -1200,7 +1300,8 @@ export function createFareSystem(rng, scene, {
 
     if (near) {
       const options = [];
-      const radius = SPAWN_RADIUS;
+      // The metro's kerb is tighter (METRO_TRIPS); the tutorial fare's draws are their own caps'.
+      const radius = METRO && maxBlocks === null ? METRO_TRIPS.spawnRadius : SPAWN_RADIUS;
       const lo = (v) => Math.max(0, v - radius);
       const hi = (v, top) => Math.min(top, v + radius);
       for (let i = lo(near.i); i <= hi(near.i, GRID_I); i++) {
@@ -1211,6 +1312,21 @@ export function createFareSystem(rng, scene, {
         }
       }
       if (options.length) return options[rng.int(0, options.length - 1)];
+      // The metro: nothing free in the box (a park district, the river, a full kerb), so take the
+      // nearest free corner rather than a dart at a map four times the size, which lands a median
+      // 7 blocks off. The island's box is most of its map and keeps its darts.
+      if (METRO && maxBlocks === null) {
+        let best = [];
+        let bestD = Infinity;
+        for (let i = 0; i <= GRID_I; i++) {
+          for (let j = 0; j <= GRID_J; j++) {
+            if (!free(i, j)) continue;
+            const d = Math.max(Math.abs(i - near.i), Math.abs(j - near.j));
+            if (d < bestD) { bestD = d; best = [{ i, j }]; } else if (d === bestD) best.push({ i, j });
+          }
+        }
+        if (best.length) return best[rng.int(0, best.length - 1)];
+      }
     }
 
     for (let attempt = 0; attempt < 60; attempt++) {
@@ -1334,6 +1450,74 @@ export function createFareSystem(rng, scene, {
       }
     }
     return [];
+  }
+
+  // The metro's trip mix (METRO_TRIPS): which neighbourhoods this run has dropped somebody in, and
+  // which it has offered a cross-town fare to.
+  const hoodsBeen = new Set();
+  const hoodsOffered = new Set();
+
+  /** Is the next ordinary rider allowed to be a cross-town one? See METRO_TRIPS for each rule. */
+  function longOpen() {
+    if (state.delivered < METRO_TRIPS.longAfter) return false;
+    if (state.fares.some((f) => f.long)) return false;
+    const wave = race() ? waves() : null;
+    if (wave?.timed) {
+      if (wave.state.wave < 2) return false;
+      if (wave.state.shiftLeft !== null && wave.state.shiftLeft < METRO_TRIPS.longClock) return false;
+    }
+    return true;
+  }
+
+  /**
+   * A local hop's drop-off: a free corner `localMin` to `localMax` blocks from the pickup, the
+   * length drawn first. A length nothing is free at gives way to the nearest one that has a corner.
+   * Null when the whole diamond is taken, which sends the caller back to the unbiased draw.
+   */
+  function pickLocal(taxiCar, spot) {
+    const free = freeCorner(taxiCar, spot);
+    const rings = new Map();
+    for (let i = 0; i <= GRID_I; i++) {
+      for (let j = 0; j <= GRID_J; j++) {
+        const d = blockDistance({ i, j }, spot);
+        if (d < METRO_TRIPS.localMin || d > METRO_TRIPS.localMax || !free(i, j)) continue;
+        if (!rings.has(d)) rings.set(d, []);
+        rings.get(d).push({ i, j });
+      }
+    }
+    if (!rings.size) return null;
+    const want = rng.int(METRO_TRIPS.localMin, METRO_TRIPS.localMax);
+    const d = [...rings.keys()].sort((a, b) => Math.abs(a - want) - Math.abs(b - want) || a - b)[0];
+    const ring = rings.get(d);
+    return ring[rng.int(0, ring.length - 1)];
+  }
+
+  /**
+   * A cross-town drop-off: the neighbourhood first, weighted toward the ones this run has not been
+   * to, then a free corner in it `longMin` to `longMax` blocks from the pickup. Null when no other
+   * neighbourhood has one in range, and the rider is a local one instead.
+   */
+  function pickLong(taxiCar, spot, fromHood) {
+    const free = freeCorner(taxiCar, spot);
+    const byHood = new Map();
+    for (let i = 0; i <= GRID_I; i++) {
+      for (let j = 0; j <= GRID_J; j++) {
+        const d = blockDistance({ i, j }, spot);
+        if (d < METRO_TRIPS.longMin || d > METRO_TRIPS.longMax || !free(i, j)) continue;
+        const hood = hoodOfCorner(i, j);
+        if (!hood || hood === fromHood) continue;
+        if (!byHood.has(hood)) byHood.set(hood, []);
+        byHood.get(hood).push({ i, j });
+      }
+    }
+    if (!byHood.size) return null;
+    const hoods = [...byHood.keys()].sort();
+    const weight = (h) => (hoodsBeen.has(h) ? 1 : hoodsOffered.has(h) ? METRO_TRIPS.offeredHood : METRO_TRIPS.newHood);
+    let roll = rng.next() * hoods.reduce((sum, h) => sum + weight(h), 0);
+    let hood = hoods.at(-1);
+    for (const h of hoods) { roll -= weight(h); if (roll < 0) { hood = h; break; } }
+    const corners = byHood.get(hood);
+    return corners[rng.int(0, corners.length - 1)];
   }
 
   /** The taxi's next junction and both ends of every live fare. */
@@ -1745,13 +1929,31 @@ export function createFareSystem(rng, scene, {
     // other half of FIRST_FARE_MAX_BLOCKS: its drop-off is drawn near the *pickup* rather than
     // near the taxi, so the trip the tutorial teaches is a short hop the player can watch all the
     // way through. Trip lengths only need to differ once there is more than one trip to compare.
-    fare.dropoff = takeDropoffHint(taxiCar, spot)
-      ?? pickIntersection(
-        taxiCar,
-        isFirstEver ? spot : null,
-        isFirstEver ? FIRST_FARE_MAX_TRIP_BLOCKS : null,
-        spot,
-      );
+    //
+    // The metro deals its own two kinds of trip instead (METRO_TRIPS): a local hop, or a cross-town
+    // fare to another neighbourhood. The roadworks hint and the tutorial fare come first there too.
+    fare.dropoff = takeDropoffHint(taxiCar, spot);
+    if (METRO && !fare.dropoff && !isFirstEver) {
+      fare.hoodFrom = hoodOfCorner(spot.i, spot.j);
+      const far = !vip && !bank && !santa && !special && longOpen() && rng.chance(METRO_TRIPS.longShare)
+        ? pickLong(taxiCar, spot, fare.hoodFrom) : null;
+      fare.long = Boolean(far);
+      fare.dropoff = far ?? pickLocal(taxiCar, spot);
+    }
+    fare.dropoff ??= pickIntersection(
+      taxiCar,
+      isFirstEver ? spot : null,
+      isFirstEver ? FIRST_FARE_MAX_TRIP_BLOCKS : null,
+      spot,
+    );
+    if (METRO) {
+      // Where they are from and where they are going, by neighbourhood, for whatever wants to say
+      // so ("to Chinatown"): `hoodLabel` is the name.
+      fare.long ??= false;
+      fare.hoodFrom ??= hoodOfCorner(spot.i, spot.j);
+      fare.hoodTo = hoodOfCorner(fare.dropoff.i, fare.dropoff.j);
+      if (fare.long) hoodsOffered.add(fare.hoodTo);
+    }
     fare.blocks = blockDistance(spot, fare.dropoff);
     // Priced by the trip's block distance, fixed here because both endpoints are already known. A
     // hidden meter that ticked while driving would punish traffic and reward Loco Mode for the
@@ -1760,7 +1962,8 @@ export function createFareSystem(rng, scene, {
     // A VIP's flat multiplier is stamped in at the same moment. A run bonus is not: it is read at
     // the drop-off, because it is about how the trip gets driven (see "The combo meter").
     fare.vipMultiplier = vip ? VIP_PAYOUT : santa ? SANTA_PAYOUT : 1;
-    fare.value = Math.round(priceFor(spot, fare.dropoff) * fare.vipMultiplier);
+    // ...and a cross-town fare in the metro pays over the meter (METRO_TRIPS.longPay).
+    fare.value = Math.round(priceFor(spot, fare.dropoff) * fare.vipMultiplier * (fare.long ? METRO_TRIPS.longPay : 1));
     // A group pays per seat (specialriders.js `partyPay`).
     if (fare.party > 1) fare.value = partyPay(fare.value, fare.party);
 
@@ -1835,9 +2038,12 @@ export function createFareSystem(rng, scene, {
     const bagRoll = luggageRng.next();
     const bagKind = luggageRng.pick(LUGGAGE_ODDS);
     const bagColor = luggageRng.pick(LUGGAGE_COLORS);
-    const bagged = LUGGAGE_ON && !santa && !bank && !vip && !special && bagRoll < LUGGAGE_SHARE;
-    slot.passenger.standing?.setLuggage?.(bagged ? bagKind : null, bagColor);
-    fare.luggage = bagged ? bagKind : null;
+    // In the metro the bag is the cross-town rider's tell and nobody else has one (METRO_TRIPS).
+    const bagged = LUGGAGE_ON && !santa && !bank && !vip && !special
+      && (METRO ? Boolean(fare.long) : bagRoll < LUGGAGE_SHARE);
+    const bag = METRO ? METRO_TRIPS.bag : bagKind;
+    slot.passenger.standing?.setLuggage?.(bagged ? bag : null, bagColor);
+    fare.luggage = bagged ? bag : null;
 
     // Where they're going stays theirs until they're in the car — a pin on the far kerb as well
     // turned the board into three riders and three destinations to read at once.
@@ -2698,6 +2904,10 @@ export function createFareSystem(rng, scene, {
       && riding.timeLeft > SECOND_FARE_MIN_CLOCK) {
       return riding.target;
     }
+    // The metro: round the drop-off from the moment they are aboard (METRO_TRIPS). Not a getaway's,
+    // which has no drop-off to name until the police are lost.
+    // Nor a thrill seeker's while it is still theirs to name: a kerb filling up round it would name it.
+    if (METRO && riding && !riding.hot && !riding.veiled) return riding.dropoff ?? riding.target;
     // Around wherever the taxi is heading — the intersection it's about to reach, not the one it
     // just left, so a spawn one step ahead is still a real hop away.
     return { i: taxiCar.i, j: taxiCar.j };
@@ -2724,6 +2934,20 @@ export function createFareSystem(rng, scene, {
     let events = null;
     const emit = (type, fare) => { (events ??= []).push({ type, fare }); };
     while (pendingEvents.length) { const ev = pendingEvents.shift(); emit(ev.type, ev.fare); }
+
+    // The metro's kerb follows the taxi: whoever it has left far behind has taken another cab
+    // (METRO_TRIPS.stray). Before the snapshot and the refill, so neither sees them.
+    if (METRO && taxiCar && race() && waves()?.timed) {
+      const riding = carrying();
+      const off = (a, b) => Math.max(Math.abs(a.i - b.i), Math.abs(a.j - b.j)) > METRO_TRIPS.stray;
+      for (const fare of [...state.fares]) {
+        if (fare.stage !== 'waiting' || fare.directed || fare.special || fare.vip || fare.bank
+          || fare.santa || fare.quest || fare.offDuty || fare.spilled || clockHeld(fare)) continue;
+        if (!off(fare.pickup, taxiCar)) continue;
+        if (riding && !riding.hot && !riding.veiled && !off(fare.pickup, riding.dropoff ?? riding.target)) continue;
+        clear(fare);
+      }
+    }
 
     // Snapshot before refilling, for two reasons: resolving an arrival splices the fare out from
     // under the loop, and a fare spawned *this* frame must not also be ticked in it.
@@ -3086,6 +3310,9 @@ export function createFareSystem(rng, scene, {
         fare.value = Math.round(fare.value * verdict.mult);
         state.money += fare.value;
         state.delivered += 1;
+        // The metro's cross-town fares lean toward neighbourhoods not on this list (METRO_TRIPS).
+        if (fare.hoodFrom) hoodsBeen.add(fare.hoodFrom);
+        if (fare.hoodTo) hoodsBeen.add(fare.hoodTo);
         // Pull the fare out of the puzzle immediately — the board is free to refill — while
         // handing the slot's passenger figure over to the exit animation. The next spawner
         // will skip this slot until the animation is done, so nothing lands on top of it.
@@ -3332,6 +3559,8 @@ export function createFareSystem(rng, scene, {
     lastVipAt = -Infinity;
     lastBankAt = -Infinity;
     santaSeen = false;
+    hoodsBeen.clear();
+    hoodsOffered.clear();
     specials.reset();
     for (const slot of slots) slot.party?.hide();
     waves()?.reset();

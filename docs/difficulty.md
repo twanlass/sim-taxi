@@ -190,6 +190,25 @@ buffer while the player watches. Arrivals land at least 50 units from the taxi; 
 whole city is in frame so nothing can truly spawn off-camera, but that does put it where the player
 is not looking.
 
+**The count is a density, so it scales with the street.** The island runs 12 cars at the first fare
+and 22 at the end of the ramp; `?city=big`, with 1.35 times the street, 16 and 30. The metro has
+3.24 times the island's lane length (5,479 units against 1,689), which would be 39 and 71 at the
+same density, and runs **36 and 64**, nine tenths of it: most of the metro is low-rise
+neighbourhood, and a car is not free. Headless, the sim alone (`node tools/metrofares.mjs`, on a
+busy machine, so the ratios are the finding):
+
+| | Cars | A 1/60 s step |
+|---|---:|---:|
+| Island, first fare | 12 | 0.10 ms |
+| Island, end of the ramp | 22 | 0.16 ms |
+| Metro at the island's count | 12 | 0.17 ms |
+| Metro, first fare | 36 | 0.32 ms |
+| Metro, end of the ramp | 64 | 0.49 ms |
+
+The bigger map costs before a car moves, and each car after that about 6 µs. The metro's busiest
+street is three times the island's in sim time, a third of a millisecond a frame more on a desktop
+core. What 64 cars cost a phone to draw is not something a headless tool can measure.
+
 `?cars=N` overrides the density ramp outright, the way `?seed=` overrides a random city. The
 headless tools pin their own count for the same reason: `soak.mjs`, `probe.mjs` and `signals.mjs`
 all run at 7 cars, and their numbers are only comparable to each other at a fixed density.
@@ -201,5 +220,10 @@ all run at 7 cars, and their numbers are only comparable to each other at a fixe
   (`pace(0) > 1`) and drains faster than it fills (`pressure(0) < 1`), that the tutorial fare is
   alone, that a kerb miss is a strike and the third one ends the run, and that the clock floor does
   not swallow a median trip at full difficulty.
+- `tools/metrofares.mjs` plays the island and the metro side by side and holds the metro's
+  [trip mix](gameplay.md#the-metros-trips) to the island's numbers: riders as near, hops as long, a
+  shift of hops holding as many drop-offs, a cross-town fare in another neighbourhood under a
+  suitcase and paying more a second, no clock clamped, and the car counts within a fifth of the
+  island's density. Not in `npm run check`: it takes several minutes.
 - `tools/eta.mjs` fails if the estimator's bias exceeds one block of driving or its MAE exceeds two.
 - `tools/soak.mjs` gates the cruise player on a **band**, median 3..20.
