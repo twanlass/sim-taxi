@@ -94,6 +94,36 @@ function waist(a, out) {
   return out;
 }
 
+/**
+ * The corners of a geometry that are the same point of the same paint, once each. Everything on the taxi is loose
+ * triangles, so there are five or six of every vertex, and the ghost works each one out every frame: 102,000 of them
+ * with a goose, a motor and a magnet on. Kept by geometry; a bent tube's corners still move together.
+ */
+const distinct = new WeakMap();
+function corners(g, n) {
+  const had = distinct.get(g);
+  if (had?.n === n) return had;
+  const { position: p, normal: f, color: c } = g.attributes;
+  const seen = new Map();
+  const of = new Uint32Array(n);
+  const first = [];
+  const near = (v) => Math.round(v * 2000) + 40000;
+  for (let i = 0; i < n; i++) {
+    const at = (near(p.getX(i)) * 80021 + near(p.getY(i))) * 80021 + near(p.getZ(i));
+    const paint = ((Math.round(f.getX(i) * 20) * 41 + Math.round(f.getY(i) * 20)) * 41 + Math.round(f.getZ(i) * 20)) * 4099
+      + Math.round((c.getX(i) * 7 + c.getY(i) * 5 + c.getZ(i) * 3) * 200);
+    const same = seen.get(at);
+    const k = same?.get(paint);
+    if (k !== undefined) { of[i] = k; continue; }
+    if (same) same.set(paint, first.length); else seen.set(at, new Map([[paint, first.length]]));
+    of[i] = first.length;
+    first.push(i);
+  }
+  const made = { n, of, first };
+  distinct.set(g, made);
+  return made;
+}
+
 /** The drawn taxi as it stands, in its own space: every visible piece with paint on it, and the tail to hang under it. */
 export function soulShape(group) {
   group.updateMatrixWorld(true);
@@ -106,6 +136,7 @@ export function soulShape(group) {
   const col = [];
   // 1 where the paint is kept whole: a ghost's halo is gold.
   const keep = [];
+  const index = [];
   const walk = (o) => {
     if (!o.visible) return;
     const g = o.geometry;
@@ -115,10 +146,9 @@ export function soulShape(group) {
       const { position, normal, color: paint } = g.attributes;
       m.multiplyMatrices(toGroup, o.matrixWorld);
       nm.getNormalMatrix(m);
-      const total = g.index ? g.index.count : position.count;
-      const n = Math.min(total, g.drawRange.start + g.drawRange.count);
-      for (let i = g.drawRange.start; i < n; i++) {
-        const k = g.index ? g.index.getX(i) : i;
+      const { of, first } = corners(g, Math.min(position.count, g.drawRange.start + g.drawRange.count));
+      const from = keep.length;
+      for (const k of first) {
         v.fromBufferAttribute(position, k).applyMatrix4(m);
         pos.push(v.x, v.y, v.z);
         v.fromBufferAttribute(normal, k).applyMatrix3(nm).normalize();
@@ -126,11 +156,12 @@ export function soulShape(group) {
         col.push(paint.getX(k), paint.getY(k), paint.getZ(k));
         keep.push(o.name === 'taxi-part-life' ? 1 : 0);
       }
+      for (const k of of) index.push(from + k);
     }
     for (const child of o.children) walk(child);
   };
   walk(group);
-  return { pos: new Float32Array(pos), nor: new Float32Array(nor), col: new Float32Array(col), keep: new Uint8Array(keep) };
+  return { pos: new Float32Array(pos), nor: new Float32Array(nor), col: new Float32Array(col), keep: new Uint8Array(keep), index };
 }
 
 /**
@@ -182,12 +213,13 @@ export function createExtraLife({ scene, group, halo, setWhite, onRespawn = () =
     // Solid bodywork only: what is melting into the tail would cut a hole in it.
     const solid = [];
     const body = [];
-    for (let i = 0; i < cars; i += 3) {
-      const low = Math.min(shape.pos[i * 3 + 1], shape.pos[i * 3 + 4], shape.pos[i * 3 + 7]);
-      const high = Math.max(shape.pos[i * 3 + 1], shape.pos[i * 3 + 4], shape.pos[i * 3 + 7]);
+    for (let i = 0; i < shape.index.length; i += 3) {
+      const [a, b, c] = [shape.index[i], shape.index[i + 1], shape.index[i + 2]];
+      const low = Math.min(shape.pos[a * 3 + 1], shape.pos[b * 3 + 1], shape.pos[c * 3 + 1]);
+      const high = Math.max(shape.pos[a * 3 + 1], shape.pos[b * 3 + 1], shape.pos[c * 3 + 1]);
       if (high < WAIST - 0.3) continue;
-      body.push(i, i + 1, i + 2);
-      if (low > WAIST) solid.push(i, i + 1, i + 2);
+      body.push(a, b, c);
+      if (low > WAIST) solid.push(a, b, c);
     }
     const position = new THREE.BufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage);
     const colour = new THREE.BufferAttribute(new Float32Array(count * 4), 4).setUsage(THREE.DynamicDrawUsage);
@@ -282,8 +314,12 @@ export function createExtraLife({ scene, group, halo, setWhite, onRespawn = () =
       clock += dt;
       halo.position.y = haloAt.y + Math.sin(clock * 2.4) * 0.07;
     },
-    /** The parts have been put on again: where the halo rests now. */
-    rest() { haloAt.copy(halo.position); },
+    /** The parts have been put on again: where the halo rests now. And the ghost's sums are done here, where a
+     *  few tens of ms are not a hitch in the middle of a crash. */
+    rest() {
+      haloAt.copy(halo.position);
+      if (halo.visible) soulShape(group);
+    },
     /** Wrecked, with a new taxi on the way. */
     waiting: () => Boolean(run && !run.respawned),
     /** Nothing can hurt or bust the taxi. */

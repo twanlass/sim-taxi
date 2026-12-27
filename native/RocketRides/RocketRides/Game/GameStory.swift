@@ -506,7 +506,7 @@ final class StoryWire {
 
     /// `bustByPolice(ram)` (L4416): the catch is a ram played as a bump, then the bust's ending.
     func bust(_ ram: Ram?) {
-        guard let flow, !fares.state.gameOver, !taxi.crashed else { return }
+        guard let flow, !fares.state.gameOver, !taxi.crashed, !taxi.untouchable else { return }
         if let ram {
             let closing = max(StoryWire.RAM_MIN_CLOSING, ram.closing)
             camera.kickShake(StoryWire.RAM_SHAKE)
@@ -736,6 +736,8 @@ final class StoryWire {
 
     /// The camera's claims (L9721-9824) that are the story's: the bust's pull-in (`endSpot`), the
     /// faceoff and the race's finale. True: the camera is taken this frame.
+    /// Something else has moved the camera in or out: back to where the player had it once that lets go.
+    func rememberZoom() { if raceZoomHome == nil { raceZoomHome = camera.state.zoom } }
     func frameCamera(_ dt: Double) -> Bool {
         if let home = raceZoomHome, raceShot == nil, raceWatch == nil, bustSpot == nil {
             camera.easeZoom(home, dt, game.aspect)

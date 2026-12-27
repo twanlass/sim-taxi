@@ -23,6 +23,9 @@ final class PartsMesh {
     private let disco: (post: KitNode, ball: KitNode, rig: KitNode)?
     private let hats: [(id: String, roof: KitNode, goose: KitNode, disco: KitNode, seat: KitNode)]
     private let beam: [KitNode]
+    /// The extra life's halo. `bobbing` is Game/ExtraLife.swift's, and `holiday` whether the Santa hat is there to clear.
+    private let halo: KitNode?
+    var bobbing = 0.0, holiday = false
     private(set) var missing: [String] = []
 
     /// Before anything walks the taxi (`TaxiMesh`): it adds each hat's other places to it.
@@ -67,6 +70,8 @@ final class PartsMesh {
             }
         }
         hats = worn
+        halo = kit.node("taxi-part-life", under: taxi) ?? kit.node("taxi-part-life").map { kit.clone($0, under: taxi) }
+        if halo == nil { lost.append("taxi-part-life") }
         missing = lost
     }
 
@@ -136,6 +141,16 @@ final class PartsMesh {
             d.rig.position = f3(rig.discoRoot)
             d.rig.quaternion = fq(rig.discoTurn)
             d.ball.setEuler(0, rig.discoSpin, 0)
+        }
+        if let halo {
+            // Over whatever is highest up there (geometry/taxi.js `dressRoof`).
+            show(halo, rig.has("life"))
+            let back = rig.has("goose") || (rig.has("disco") && rig.has("eject"))
+            let hat = HAT_IDS.contains { rig.has($0) } || (holiday && !hidesHoliday)
+            let under = rig.has("goose") ? HALO.goose : rig.has("disco") ? HALO.disco : HALO.bare
+            halo.position = f3(V3(back || rig.has("disco") ? (rig.has("eject") ? BY_SEAT.goose : ROOF_BACK) : 0,
+                                  TAXI_ROOF_Y + under + (hat ? HALO.hat : 0) + bobbing, 0))
+            halo.setEuler(0, 0, HALO.tilt)
         }
         self.dark = dark
         self.sun = sun
