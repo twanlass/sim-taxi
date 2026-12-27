@@ -614,7 +614,7 @@ export function riverBanks() {
 // road is the east ring road, and its junctions already take riders. `?harbor=classic` keeps the
 // old mouth. Only on `?city=big`: the 5 × 5 island's river runs out into the feathered edge. Read at
 // module load for the same reason `BIG_CITY` is.
-export const HARBOR = BIG_CITY && (typeof location !== 'undefined'
+export const HARBOR = (BIG_CITY || METRO) && (typeof location !== 'undefined'
   ? new URLSearchParams(location.search).get('harbor') !== 'classic'
   : globalThis.process?.env?.HARBOR !== 'classic');
 /** The island's margin past each ring road, before the fade. Owned here so the harbor can measure from it. */
@@ -658,7 +658,7 @@ export const coastSouth = () => (SPAN_Z + SLAB_MARGIN) / 2;
 // The south shore (city/southshore.js, `?southshore=classic` for the old apron): the harbor's rocky
 // shore carried on round the south end, with a strip of park between the ring road and the water.
 // It needs the harbor's sea to stand in, so it is off wherever the harbor is.
-export const SOUTH_SHORE = BIG_CITY && (typeof location !== 'undefined'
+export const SOUTH_SHORE = (BIG_CITY || METRO) && (typeof location !== 'undefined'
   ? new URLSearchParams(location.search).get('southshore') !== 'classic'
   : globalThis.process?.env?.SOUTHSHORE !== 'classic');
 // The park shore (`?parkshore=classic`): the harbor's seawall and rocks carried straight on north

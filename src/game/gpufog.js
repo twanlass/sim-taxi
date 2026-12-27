@@ -23,7 +23,7 @@ import { GRADE_UNIFORMS, gradeUniform, LUT_SIZE } from './colorgrade.js';
 import { writeGlow } from './gpubloom.js';
 import { aoShare, hazeShare } from '../util/gpumaterial.js';
 import {
-  EDGE_FOG, FOG_HALF_X, FOG_HALF_Z, FOG_RADIUS, FOG_START, FOG_END, FOG_BILLOW, FOG_SLOPE, FOG_DRIFT,
+  EDGE_FOG, FOG_CENTRE, FOG_HALF_X, FOG_HALF_Z, FOG_RADIUS, FOG_START, FOG_END, FOG_BILLOW, FOG_SLOPE, FOG_DRIFT,
   FOG_DRIFT_FINE, FOG_WARP, FOG_WARP_SPEED, FLOOR_Y, edgeFogUniform, edgeFogSun, FOG_SHADE,
   FOG_LIGHT_STEP, FOG_LIGHT_GAIN, FOG_SHADE_LIT, FOG_SHADE_DARK, FOG_REGION_COOL, FOG_REGION_WARM, FOG_BODY,
   FOG_RIM_LIT, FOG_SHADE_IN, FOG_COST,
@@ -103,7 +103,7 @@ export function createFogNode(fog) {
       const v = cameraWorldMatrix.mul(vec4(0, 0, 1, 0)).xyz;
       const g = p.sub(v.xz.mul(positionWorld.y.div(max(v.y, 0.05)))).toVar();
       const kerb = (at) => {
-        const q = abs(at).sub(vec2(FOG_HALF_X - FOG_RADIUS, FOG_HALF_Z - FOG_RADIUS));
+        const q = abs(at.sub(vec2(...FOG_CENTRE))).sub(vec2(FOG_HALF_X - FOG_RADIUS, FOG_HALF_Z - FOG_RADIUS));
         return length(max(q, 0)).add(min(max(q.x, q.y), 0)).sub(FOG_RADIUS);
       };
       const d = kerb(select(positionWorld.y.lessThan(0), g, p));

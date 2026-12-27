@@ -334,7 +334,10 @@ export function createHarbor(rng) {
   // sky through it as a bright speck either side of the inlet.
   const edges = waterEdges();
   for (const [za, zb] of [[banks.z0, edges.z0], [edges.z1, banks.z1]]) {
-    parts.push(wallQuad(basin.x0, za, basin.x0, zb, 1, 0, KERB_H, wallBottom, wallCol));
+    // Proud of the plane by 0.01: the river's shell closes its own embankments on `basin.x0` as well,
+    // and two same-facing walls on one plane is the patchwork the zfight scan fails (found on the
+    // metro, 1.51 u² at each mouth).
+    parts.push(wallQuad(basin.x0 + 0.01, za, basin.x0 + 0.01, zb, 1, 0, KERB_H, wallBottom, wallCol));
   }
 
   // --- The rocky shore (see ROCK_* above). Placed off the stream in segment order, so it stays

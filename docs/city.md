@@ -1952,6 +1952,27 @@ builds nothing. No bend is planned on either, and the hood's street dressing ski
 publishes `anchors.doors`, where a rider or a group would wait; the fare board does not read them
 yet.
 
+### The sea on two sides, and the lighthouse bluff
+
+The metro has a coast. `HARBOR` and `SOUTH_SHORE` (grid.js), which were the 6 x 7 city's, are on
+for it too, so the east edge is the harbor (seawall, container piers, the berth and its ships) and
+the south edge is the rock shore with its strip of park, and the harbor and boardwalk neighborhoods
+stand on the water they are named for. The north and west edges are still the fog on the ring
+road's kerb, which is what fences the map.
+
+The fog is what makes room for it. `FOG_SEA` in game/edgefog.js stands the bank 58 further out to
+the east and 40 to the south, as a wider rectangle with its centre moved (`FOG_CENTRE`), and the
+WebGL chunk and game/gpufog.js both measure from that. The sea then ends in fog instead of at a
+horizon, which is the difference from `?city=big`: that city switches the fog off to show its
+edges, and with them the pale skyline.
+
+The lighthouse stands out there (city/bluff.js): a rock 4.2 high in the water off the south-east
+corner, 24 east and 15 south of the kerbs, with the harbor kit's lighthouse built as it would be on
+a block and lifted whole. With it on, the harbor's landmark list leaves the lighthouse out, so there
+is one in the city and it is at sea. Nothing drives there: no solids, no ramps, no part in the road
+network. `?bluff=classic` puts it back on a block (Tyler, 2026-12-27: it "doesn't really make sense
+on its own out of context").
+
 ### Skywalks
 
 Up to seven glazed footbridges a city join a tower to the one facing it across a street

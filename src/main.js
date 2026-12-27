@@ -54,6 +54,7 @@ import { createGraffiti, planGraffiti, viaductOpen, hideGraffiti, GRAFFITI_CLASS
 import { createHarbor } from './city/harbor.js';
 import { createNorthPark } from './city/northpark.js';
 import { createSouthShore } from './city/southshore.js';
+import { createBluff } from './city/bluff.js';
 import { createParkShore } from './city/parkshore.js';
 import { createWestEdge } from './city/westedge.js';
 import { createHorizon } from './city/horizon.js';
@@ -1233,6 +1234,9 @@ if (southShore) {
   scene.add(markOccluder(southShore.mesh));
   scene.add(southShore.fade);
 }
+// The lighthouse on its rock off the south-east corner (city/bluff.js). Metro only; its own stream.
+const bluff = createBluff(makeRng(seed + 67));
+if (bluff) scene.add(bluff.group);
 // Held onto for its `pad`: exactly one roof in the city carries a landing circle, and the
 // helicopter below has to be told which one — see `choosePad` in city/buildings.js.
 // The neighbors queue at the shop doors it finds (game/neighbors.js), so a dry city collects them too.
@@ -11179,6 +11183,7 @@ function tick() {
   // The car wash's brushes and curtain, and the tube man on its corner.
   roadside?.update(dt);
   hoods?.update(dt);
+  bluff?.update(dt);
   // A neighborhood ramp left over its lip at speed is a jump: the roadworks ramp's hop, flown by
   // free driving like any other. Asked every frame, fast or slow, because the answer is an edge.
   if (hoods && freeDrive?.active() && hoods.rampLeft(traffic.taxi.x, traffic.taxi.z)

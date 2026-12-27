@@ -4,6 +4,7 @@ import { propMaterial } from '../../util/geo.js';
 import { KERB_H, MARK_Y } from '../ground.js';
 import { FILLERS } from './harbor-fillers.js';
 import { MARKS_LIST } from './harbor-landmarks.js';
+import { BLUFF } from '../bluff.js';
 import { bollard, box, c, cyl, gull, pallets, ropeCoil, span } from './harbor-parts.js';
 
 // The Harbor and Docks kit (README.md is the contract; docs/hoods/harbor.md describes each piece).
@@ -95,7 +96,8 @@ export const HOOD = {
   id: 'harbor',
   label: 'Harbor and Docks',
   fillers: FILLERS,
-  landmarks: MARKS_LIST,
+  // The lighthouse stands on its own rock in the sea when there is one (city/bluff.js).
+  landmarks: MARKS_LIST.filter((m) => !(BLUFF && m.id === 'harbor-lighthouse')),
   dress,
 };
 export const LANDMARKS = [...HOOD.fillers, ...HOOD.landmarks];
