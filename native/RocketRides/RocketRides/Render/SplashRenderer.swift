@@ -554,7 +554,8 @@ final class SplashPartWorn {
         sign = kit.node("roofSign", under: taxi)
         // Only what the rigs rewrite.
         let bent = ["goose": ["taxi-part-goose-neck"], "glove": ["taxi-part-glove-spring"], "eject": ["taxi-part-seat-spring"],
-                    "disco": ["taxi-part-disco-ball"], "tyres": ["taxi-shell", "taxi-wheel-left", "taxi-wheel-right"],
+                    "disco": ["taxi-part-disco-ball"],
+                    "dog": ["taxi-part-dog-ear-left", "taxi-part-dog-ear-right", "taxi-part-dog-tongue"], "tyres": ["taxi-shell", "taxi-wheel-left", "taxi-wheel-right"],
                     "cham": TaxiPartsRig.PAINTED.map { $0.name }][id] ?? []
         var out: [String: BakedMesh] = [:]
         for name in bent {
@@ -581,6 +582,18 @@ final class SplashPartWorn {
                                   jaw: 0.95 * max(k.up, k.drag), level: 1, head: 1 + 0.45 * k.up + 0.3 * k.drag)
         case "jet": rig.jet = JetPose(lean: 0.09 * k.ring + 0.06 * k.drag, flame: jetLit(t - SPLASH_IGNITE))
         case "disco": rig.discoSpin = t * 2.6
+        case "dog":
+            // Ears straight up on the way down, and both of them and the tongue out behind as it goes.
+            var dog = dogIdle(t)
+            let flap = sin(t * 24)
+            for n in 0..<2 {
+                dog.ears[n].back += 2 * k.up - 0.4 * k.ring + (1.45 + 0.08 * flap) * k.drag
+                dog.ears[n].out += 0.5 * k.up + 0.45 * abs(k.ring) + 0.25 * k.drag
+                dog.ears[n].tip += 0.3 * k.ring + 0.3 * k.drag * (n == 1 ? flap : -flap)
+            }
+            dog.tongue.back = max(dog.tongue.back, 0.62 * k.up, k.drag)
+            dog.tongue.tip += 0.5 * k.ring + 0.3 * k.drag * flap
+            rig.dog = dog
         case "cham": fit.paint.update(p.yaw + t * 1.1)
         case "tyres":
             let dt = last.map { t - $0 } ?? 0, rolled = p.along - along

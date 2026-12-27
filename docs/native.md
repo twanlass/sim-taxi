@@ -3448,6 +3448,7 @@ parts do to the drive. The garage sells them (`PartsWire` sets `Game.shopStock`)
 | `geometry/taxi.js` `buildUpgrades`, `geometry/flex.js`, the parts' numbers | `PartsRig.swift` (the pose, no kit), `PartsMesh.swift` (onto the nodes) |
 | `game/streetparts.js`, `game/tumble.js` | `StreetParts.swift`, `Tumble.swift` |
 | `game/{magnet,ejector,jet,riderfall,goose,squawk,slidesparks}.js`, `game/{disco,sparkles}.js` | a file each, `Disco.swift` for the last two |
+| `geometry/dogears.js`, `game/dog.js` | `Dog.swift` (the curves, no kit; `PartsMesh.swift` bends the meshes) |
 | `geometry/mirrorball.js` | `MirrorBall` in `PartsMesh.swift` |
 | `game/partloss.js`, `geometry/taxi.js` `trunkLoad` | `PartLoss.swift`, `TaxiDamageRig.trunkLoad` |
 | `main.js`'s wiring | `PartsWire.swift` |
@@ -3461,7 +3462,7 @@ against the web's modules: the magnet, the seat, the hood with the motor's hole 
 **One call when a part changes: `game.parts?.wear()`,** after changing `game.parts!.owned` (a `TaxiParts`). It
 calls `setTaxiFit` for the four looks above and hands the rest to the rig, the collisions and the drive.
 
-- **The two coils and the goose's neck are bent on the CPU.** The kit holds them straight, and each frame's shape
+- **The two coils, the goose's neck, and the dog's ears and tongue are bent on the CPU.** The kit holds them straight, and each frame's shape
   goes to the renderer as a `TaxiPatch` with positions and normals.
 - **The mirror ball is a color rewrite, not a shader.** A tile is flat and the camera never turns, so a tile is
   one color. A new case in `Shaders.metal` would also turn away the 2017 Apple TV's stored pipelines. The web
@@ -3469,8 +3470,8 @@ calls `setTaxiFit` for the four looks above and hands the rest to the rig, the c
 - **An arc is eight nodes.** The web draws a run of one geometry's index; `tools/kit.mjs` cuts each arc into
   `taxi-magnet-zap-0...7` and `taxi-magnet-beam-0...7`, one shown at a time.
 - **There are four of each hat,** because a node cannot change parents: on the roof, the goose, the ball and
-  the ejector seat. The beanie and the cowboy hat were grafted into the kit (`tools/kitgraft.mjs --worn beanie,cowboy`),
-  so `PartsMesh` puts them on the taxi itself; a full bake has them there already.
+  the ejector seat. The beanie, the cowboy hat and the dog ears were grafted into the kit (`tools/kitgraft.mjs --worn beanie,cowboy`,
+  and `--worn dog`, which brings the tongue as a node of its own), so `PartsMesh` puts them on the taxi itself; a full bake has them there already.
 - **The rider in the ejector seat is posed in the world every frame,** where the web hangs them off the seat.
   The crash tape gets them as a node of their own (`SeatedRiderNode`, `GuestTape.swift`). The air behind an
   ejected rider is one node, `eject-stream`, whose every corner is rewritten as a `TaxiPatch`.
@@ -3483,7 +3484,7 @@ A celebrity's photographers are chasers to the goose too, and a group walks on p
 ejector seat, as on the web. The goose is silent on both until there are recordings.
 
 **It needs a new `kit.bin`.** Without one the log says which nodes are missing, and the parts work unseen.
-`tools/partstrace.mjs` runs eight scripted drives on both and compares every number the parts draw from; see
+`tools/partstrace.mjs` runs ten scripted drives on both and compares every number the parts draw from; see
 the head of that file for the two commands. 2026-12-25: 18,300 lines each, the same to the sixth decimal but
 for a car the glove has sent rolling, which drifts apart by up to 0.003 units.
 

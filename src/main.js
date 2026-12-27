@@ -222,6 +222,7 @@ import { createMagnet } from './game/magnet.js';
 import { createGoose } from './game/goose.js';
 import { createSquawk } from './game/squawk.js';
 import { createDisco, dancingAt } from './game/disco.js';
+import { createDog } from './game/dog.js';
 import { ROOF_BACK, DISCO } from './geometry/rooftoys.js';
 import { createSlideSparks } from './game/slidesparks.js';
 import { createEjector } from './game/ejector.js';
@@ -2112,7 +2113,7 @@ const garageShop = garagePage || !garageShopOn || shot
     sparks: { burst: (...args) => sparks.burst(...args), update: (dt) => sparks.update(dt) },
     flame: { update: (...args) => locoFlame.update(...args) },
     setHeadlights: (level) => taxiHeadlights?.setLevel(level),
-    setGlove: traffic.setTaxiGlove,
+    setGlove: traffic.setTaxiGlove, setDog: traffic.setDog,
     setShadowGround: (y) => splitShadow?.setGround(y),
     // WebGPU only: the WebGL frame has no depth of everything drawn to blur by.
     setFocus: (range, distance) => gpuFrame?.setFocus(range, distance),
@@ -5062,6 +5063,8 @@ goose.listen('stun', (hit) => {
   controller.kickShake(BUMP_SHAKE);
   haptic('bump');
 });
+// The dog ears and the tongue (shop part `dog`, game/dog.js).
+const dog = createDog({ taxi: traffic.taxi, group: traffic.taxiGroup, fitted: () => wornParts.dog > 0, pose: traffic.setDog });
 // The disco ball (shop part `disco`, game/disco.js).
 const discoBall = traffic.taxiPartMesh('disco')?.getObjectByName('taxi-part-disco-ball');
 const disco = createDisco({ scene, taxi: traffic.taxi, fitted: () => wornParts.disco > 0, setSpin: traffic.spinDisco,
@@ -10505,6 +10508,7 @@ function resetRun({ toTitle = false } = {}) {
   squawk.reset();
   glove.reset();
   disco.reset();
+  dog.reset();
   waves.reset();
   shiftDone?.reset();
   nearMiss = null;
@@ -11925,6 +11929,7 @@ function tick() {
   goose.update(dt);
   updateSquawk(dt);
   disco.update(dt);
+  dog.update(dt);
   traffic.setTaxiCoat(waves.state.wave);   // the chameleon paint: new colours every shift
 
   // The package courier. Ticked after the fare loop so its spawn placement sees this frame's fare

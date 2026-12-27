@@ -131,6 +131,8 @@ import { createJet, jetLit } from '../src/game/jet.js';
 import { JET_FLAMES, jetFlameGeometry } from '../src/geometry/jetengine.js';
 import { createEjector, EJECT_REACH, blastSize, seatPop } from '../src/game/ejector.js';
 import { createGoose, SQUAWK_REACH } from '../src/game/goose.js';
+import { createDog } from '../src/game/dog.js';
+import { dogEarGeometry, dogTongueGeometry } from '../src/geometry/dogears.js';
 import { HATS, discoBallGeometry } from '../src/geometry/rooftoys.js';
 import { createDisco, dancingAt, DANCE_REACH } from '../src/game/disco.js';
 import { createCollisions, TAXI_HP, bumpDamage, hitImpact, impactDamage, penetration, setCrush, setCrushSplash, CRUSH_SPLASH } from '../src/sim/collisions.js';
@@ -3898,6 +3900,58 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     check('the goose honks at riders on the kerb and squawks at none of them', honk.honk === 1 && honk.squawk === 0 && honk.jaw > 0.5);
   }
 
+  // The dog ears (game/dog.js, geometry/dogears.js): what the ears and the tongue do, and that they are drawn that way.
+  {
+    const car = createTaxiMesh();
+    const taxi = { x: 0, z: 0, yaw: 0, v: 0, staged: false, crashed: false, drift: null };
+    car.setParts({ dog: 1 });
+    const dog = createDog({ taxi, fitted: () => true, pose: car.setDog });
+    const mesh = (n) => car.group.getObjectByName(`taxi-part-dog-${n}`);
+    const box = (n) => { const { geometry: g } = mesh(n); g.computeBoundingBox(); return g.boundingBox.clone(); };
+    const drive = (v, seconds, more = {}) => {
+      Object.assign(taxi, { drift: null, crashed: false }, more, { v });
+      const seen = { side: [0, 0], len: [9, 0] };
+      for (let f = 0; f < 60 * seconds; f++) {
+        dog.update(1 / 60);
+        const { side, len } = dog.shown().tongue;
+        if (f < 60) continue;
+        seen.side = [Math.min(seen.side[0], side), Math.max(seen.side[1], side)];
+        seen.len = [Math.min(seen.len[0], len), Math.max(seen.len[1], len)];
+      }
+      const { ears, tongue } = dog.shown();
+      return { ...seen, ears: Math.min(ears[0].back, ears[1].back), back: tongue.back, ear: box('ear-right'), tongue: box('tongue') };
+    };
+    const still = drive(0, 3);
+    const fast = drive(22, 3);
+    const slide = drive(18, 3, { drift: {} });
+    const wreck = drive(22, 3, { crashed: true });
+    check('dog ears hang when the taxi stops and stream out behind at speed',
+      still.ears < 0.3 && still.ear.min.y < -0.9 && still.ear.min.x > -0.6 && fast.ears > 1.2 && fast.ear.min.x < -1 && fast.ear.min.y > -0.4,
+      `down ${still.ear.min.y.toFixed(2)} at rest, back ${fast.ear.min.x.toFixed(2)} at speed`);
+    check('the tongue hangs and pants at a stop, blows back over the hood at speed, and cracks both ways in a drift',
+      still.back < 0.1 && still.len[1] - still.len[0] > 0.15 && still.tongue.min.y < 0.6 && fast.back > 0.9 && fast.tongue.min.y > 1 && fast.tongue.max.y > 1.6
+        && slide.side[0] < -0.25 && slide.side[1] > 0.5 && fast.side[1] - fast.side[0] < 0.6,
+      `lowest ${still.tongue.min.y.toFixed(2)} stopped, ${fast.tongue.min.y.toFixed(2)} at speed; whips ${slide.side.map((s) => s.toFixed(2)).join(' to ')}`);
+    check('...and all of it goes limp in a wreck', wreck.ears < 0.3 && wreck.back < 0.1);
+    // Lofted by hand, so the winding is worked out: a shut skin wound outward holds a positive volume.
+    const volume = ({ attributes: { position } }) => {
+      const [a, b, c] = [0, 1, 2].map(() => new THREE.Vector3());
+      let sum = 0;
+      for (let i = 0; i < position.count; i += 3) {
+        a.fromBufferAttribute(position, i); b.fromBufferAttribute(position, i + 1); c.fromBufferAttribute(position, i + 2);
+        sum += a.dot(b.cross(c)) / 6;
+      }
+      return sum;
+    };
+    const skins = [dogEarGeometry(-1), dogEarGeometry(1), dogTongueGeometry(), ...['ear-left', 'ear-right', 'tongue'].map((n) => mesh(n).geometry)];
+    check('the ears and the tongue are wound facing out, straight and bent', skins.every((g) => volume(g) > 0.02), skins.map((g) => volume(g).toFixed(3)).join(' '));
+    const out = mesh('tongue').visible;
+    car.setParts({ dog: 1, glove: 1 });
+    const gloved = mesh('tongue').visible;
+    car.setParts({ dog: 0, glove: 0 });
+    check('the tongue stays in while the boxing glove is on the hood, and comes off with the hat', out && !gloved && !mesh('tongue').visible);
+  }
+
   // The mirror ball (game/disco.js): who is near enough to dance, and its tiles.
   {
     const taxi = { x: 0, z: 0, yaw: 0, staged: false, crashed: false };
@@ -4336,12 +4390,12 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
         most = Math.max(most, all.filter(isHat).length);
         all.filter(isHat).forEach((id) => seen.add(id));
       }
-      // A taxi with everything but two of the hats: one in the deck, and then no pack to sell.
+      // A taxi with everything but three of the hats: one in the deck, and then no pack to sell.
       const rest = createTaxiParts(null);
-      rest.put(Object.fromEntries(PARTS.filter((p) => !['goose', 'magnet', 'beanie', 'cowboy'].includes(p.id)).map((p) => [p.id, 1])));
+      rest.put(Object.fromEntries(PARTS.filter((p) => !['goose', 'magnet', 'beanie', 'cowboy', 'dog'].includes(p.id)).map((p) => [p.id, 1])));
       const only = rest.offer('hats', dice);
       check('garage: the hats share one ticket, every hat comes up, and no deck or pack makes it two',
-        Math.abs(dealt / N - 0.2) < 0.03 && most === 1 && seen.size === 3
+        Math.abs(dealt / N - 0.2) < 0.03 && most === 1 && seen.size === 4
         && only.ids.filter(isHat).length <= 1 && drawParts(dice, rest.parts(), PACKED, ['beanie']).every((id) => !isHat(id))
         && !canOpen(rest.parts(), ['goose', 'jet', 'magnet', 'beanie']) && canOpen(rest.parts(), ['goose', 'jet', 'magnet']),
         `${(100 * dealt / N).toFixed(1)}% of fun cards`);
@@ -4353,8 +4407,8 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     saved.load(true);
     check('garage: buying for a taken spot takes off what was there, and leaves the rest of the car',
       swapped === 'goose' && String(onRoof()) === 'disco' && onTrunk() === 'magnet' && saved.level('goose') === 1 && saved.level('disco') === 0
-      && third.level('bar') === 1 && third.level('cowboy') === 1 && third.level('sombrero') === 0 && third.level('beanie') === 0
-      && replaces({ goose: 1 }, 'disco') === 'goose' && replaces({ goose: 1 }, 'goose') === null && replaces({ goose: 1 }, 'sombrero') === null && replaces({ sombrero: 1 }, 'beanie') === 'sombrero' && replaces({ beanie: 1 }, 'cowboy') === 'beanie' && replaces({ magnet: 1 }, 'eject') === 'magnet' && replaces({ engine: 1, eject: 1 }, 'jet') === 'eject' && replaces({ goose: 1 }, 'eject') === null
+      && third.level('bar') === 1 && third.level('dog') === 1 && ['sombrero', 'beanie', 'cowboy'].every((id) => third.level(id) === 0)
+      && replaces({ goose: 1 }, 'disco') === 'goose' && replaces({ goose: 1 }, 'goose') === null && replaces({ goose: 1 }, 'sombrero') === null && replaces({ sombrero: 1 }, 'beanie') === 'sombrero' && replaces({ beanie: 1 }, 'cowboy') === 'beanie' && replaces({ cowboy: 1 }, 'dog') === 'cowboy' && replaces({ magnet: 1 }, 'eject') === 'magnet' && replaces({ engine: 1, eject: 1 }, 'jet') === 'eject' && replaces({ goose: 1 }, 'eject') === null
       && third.offer('next', dice).ids.length === 3);
     {
       // The rocket engine is the step up from the motor: never dealt without it, and on Loco Mode alone.
@@ -5772,8 +5826,8 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       // its mount, twenty-one, and the ejector seat, its plate and its spring, twenty-four. The roof's take it to
       // thirty without the mirror ball, whose tiles have no paint to light. And the two back doors that
       // swing open for a rider (`openDoor`, geometry/streettaxi.js): thirty-two.
-      // The roof's had one hat, and there are three: thirty-four. And the rocket engine: thirty-five.
-      moved.filter(Boolean).length === 35
+      // The roof's had one hat, and there are four, one of them with two ears and a tongue: thirty-eight. And the rocket engine: thirty-nine.
+      moved.filter(Boolean).length === 39
       && new Set(movedTo).size === 1
       && back.every((h, n) => h === dark[n]),
       `${moved.filter(Boolean).length} parts moved to ${new Set(movedTo).size} value(s), all restored ${back.every((h, n) => h === dark[n])}`);
@@ -14468,7 +14522,7 @@ function rideToPickup() {
     car.setSeat({ up: 0.9 });
     const faceted = [];
     car.group.traverse((m) => {
-      if (!/^taxi-part-(glove|magnet|seat|goose|sombrero|beanie|cowboy)/.test(m.name) || !m.geometry) return;
+      if (!/^taxi-part-(glove|magnet|seat|goose|sombrero|beanie|cowboy|dog)/.test(m.name) || !m.geometry) return;
       const was = m.geometry.attributes.normal;
       const soft = softenNormals(m.geometry.clone(), 40).attributes.normal;
       let off = 0;
@@ -14486,17 +14540,19 @@ function rideToPickup() {
         const mid = a.clone().add(b).add(c).divideScalar(3);
         // Over the brim's root and under the dome.
         if (mid.y < 0.3 || mid.y > 0.6 || Math.hypot(mid.x, mid.z) > 0.64) continue;
+        // The dog's blaze is a shut lozenge laid over the middle, and its underside is buried in the crown.
+        if (id === 'dog' && Math.abs(mid.z) < 0.25) continue;
         seen += 1;
         if (b.sub(a).cross(c.sub(a)).dot(mid.setY(0)) <= 0) bad += 1;
       }
       return seen > 50 && bad === 0 ? null : `${id}: ${bad} of ${seen}`;
     }).filter(Boolean);
-    check('the beanie and the cowboy hat are wound facing out', inside.length === 0, inside.join(', '));
+    check('the beanie, the cowboy hat and the dog cap are wound facing out', inside.length === 0, inside.join(', '));
     const swaps = Object.keys(HATS).map((id) => {
-      car.setParts({ sombrero: 0, beanie: 0, cowboy: 0, [id]: 1 });
+      car.setParts({ sombrero: 0, beanie: 0, cowboy: 0, dog: 0, [id]: 1 });
       return Object.keys(HATS).filter((k) => shown(`taxi-part-${k}`)).join() === id;
     });
-    car.setParts({ beanie: 0, cowboy: 0 });
+    car.setParts({ beanie: 0, cowboy: 0, dog: 0 });
     check('one hat shows at a time, the one that is fitted', swaps.every(Boolean));
     car.setParts({ goose: 0, eject: 1, sombrero: 1 });
     const onSeat = named('taxi-part-sombrero').parent === named('taxi-part-seat').parent;
@@ -14685,8 +14741,8 @@ function rideToPickup() {
   // Two more for the chrome bumpers (geometry/bumpers.js), masked without a rim for the reason the
   // damage pieces are: a 0.2 bar inside the shell's hull, too thin to carry one of its own. The
   // damage pieces include the chequer on the shut bonnet and boot, which go when their lid opens.
-  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 63,
-    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 23 garage parts + the rocket's 4 flames)`);
+  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 67,
+    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 27 garage parts + the rocket's 4 flames)`);
 
   // Every vehicle drawn as ordinary meshes — a `skin` in sim/traffic.js — wears its own outline
   // (`outlineVehicle`): the instanced pool in game/carghosts.js reads instances, and these have

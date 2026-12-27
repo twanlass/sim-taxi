@@ -125,7 +125,7 @@ final class GarageRoom {
     private static let REST = -0.42, LOW = 0.3, HIGH = 1.5
     /// Which way to turn the car to see each part.
     private static let ANGLE = ["bar": -0.55, "engine": -0.45, "tyres": 0.12, "glove": -0.8, "magnet": 2.5,
-                                "eject": 2.5, "jet": 2.5, "goose": -0.4, "disco": 2.5, "sombrero": -0.4, "beanie": -0.4, "cowboy": -0.6]
+                                "eject": 2.5, "jet": 2.5, "goose": -0.4, "disco": 2.5, "sombrero": -0.4, "beanie": -0.4, "cowboy": -0.6, "dog": -0.6]
     /// Seconds each part takes to go on.
     private static let TRY = ["bar": 0.95, "engine": 1.7, "tyres": 1.15, "cham": 1.5, REPAIR_ID: RepairStorm.TIME]
     private static let DROP = 0.95, FALL = 0.32, PAID_FOR = 1.2, IDLE_AFTER = 2.6
@@ -142,6 +142,8 @@ final class GarageRoom {
     struct Hooks {
         /// Try these parts on: on the drawn taxi, and into nothing it drives by.
         var wear: ([String: Int]) -> Void
+        /// How the dog's ears and tongue hang, while it is on.
+        var dog: (DogPose) -> Void
         /// `damage.preview`: show the car mended, or as it really is again.
         var mended: (Bool) -> Void
         /// Put the taxi here (its foot and its turn), or nil: back where it was.
@@ -202,7 +204,7 @@ final class GarageRoom {
         var hung: [String: KitNode] = [:]
         for (id, name) in [("bar", "taxi-part-bar"), ("engine", "taxi-part-motor"), ("glove", "taxi-part-glove"), ("magnet", "taxi-part-magnet"),
                            ("eject", "taxi-eject"), ("jet", "taxi-part-jet"), ("goose", "taxi-goose"), ("disco", "taxi-disco"), ("sombrero", "taxi-part-sombrero"),
-                           ("beanie", "taxi-part-beanie"), ("cowboy", "taxi-part-cowboy")] {
+                           ("beanie", "taxi-part-beanie"), ("cowboy", "taxi-part-cowboy"), ("dog", "taxi-part-dog")] {
             hung[id] = kit.node(name, under: taxi)
         }
         parts = hung
@@ -579,6 +581,11 @@ final class GarageRoom {
         power = clock < 0.25 ? 0.12 : clock < 0.32 ? 0.7 : clock < 0.48 ? 0.16 : 1
 
         perform(dt)
+        // The tongue comes out once the ears have landed.
+        if (wearing()["dog"] ?? 0) > 0 {
+            let u = act?.id == "dog" ? CM.clamp((act!.t - GarageRoom.FALL - 0.05) / 0.22, 0, 1) : 1
+            hooks.dog(dogIdle(clock, out: u * u * (3 - 2 * u)))
+        }
         for when in lands where beat(when) { bump(-1.8); spark(0, 1.9, 0, 30, 4) }
 
         let hv = plate.v

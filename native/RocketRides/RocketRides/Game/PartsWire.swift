@@ -3,7 +3,7 @@ import simd
 
 // main.js's wiring of the shop's parts: what is on the taxi (`garageParts`, `wearParts`), each part's
 // logic built over the taxi and the board, and what they shake, throw, buzz and sound. The logic is
-// StreetParts, Magnet, Ejector, Jet, Goose, Squawk, Disco and SlideSparks.swift; the meshes PartsMesh.swift.
+// StreetParts, Magnet, Ejector, Jet, Goose, Squawk, Disco, Dog and SlideSparks.swift; the meshes PartsMesh.swift.
 //
 // Nothing here acts on a celebrity's photographers or a special rider: those are not in the app.
 
@@ -32,6 +32,7 @@ final class PartsWire {
     let goose: Goose
     let squawk = Squawk()
     let disco: Disco
+    let dog: Dog
     private(set) var slides: SlideSparks! = nil
     /// Nil under `-partdamage classic`, and until there is a taxi to damage.
     private(set) var loss: PartLoss? = nil
@@ -68,6 +69,7 @@ final class PartsWire {
                       },
                       pose: { rig.goose = $0 })
         disco = Disco(taxi: taxi, rig: rig, fitted: { rig.has("disco") })
+        dog = Dog(taxi: taxi, height: { rig.pose().position.y }, fitted: { rig.has("dog") }, pose: { rig.dog = $0 })
         slides = SlideSparks(throwing: { [unowned game] t in
             game.fx?.sparks.burst(t.x, t.y, t.z, t.yaw, t.count, t.v, reach: t.reach, lift: t.lift, floor: t.floor, tint: t.tint)
         }, onStep: { [unowned game] in game.onSound?(.haptic("drift")) })
@@ -159,6 +161,7 @@ final class PartsWire {
             squawk.update(dt, from: (at: bill.at, way: bill.way, carry: V3(cos(taxi.yaw) * taxi.v, 0, -sin(taxi.yaw) * taxi.v)))
         } else { squawk.update(dt) }
         disco.update(dt)
+        dog.update(dt)
         // The chameleon paint: new colours every shift.
         game.taxiMesh?.parts.paint.setCoat(game.waves.state.wave)
     }
@@ -193,6 +196,7 @@ final class PartsWire {
         squawk.reset()
         glove.reset()
         disco.reset()
+        dog.reset()
     }
 
     /// `dark`: 0 in full sun to 1 at night or under a storm, for the ball.

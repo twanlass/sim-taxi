@@ -27,6 +27,7 @@ import { JET, JET_FLAMES, jetFlameGeometry, jetGeometry } from './jetengine.js';
 import { SEAT, SEAT_COIL, seatBaseGeometry, seatGeometry, seatSpringGeometry, seatSqueeze } from './ejectorseat.js';
 import { magnetGeometry, magnetMountGeometry, MAGNET_FOOT } from './magnet.js';
 import { flexTo } from './flex.js';
+import { dogEarGeometry, dogIdle, dogTongueGeometry, EAR, earCurve, tongueCurve } from './dogears.js';
 import {
   GLOVE, LEAVE, coilSqueeze, gloveSpringGeometry, gloveFistGeometry, glovePlateGeometry,
 } from './boxingglove.js';
@@ -561,7 +562,7 @@ export function createTaxiMesh() {
     addGhostOutline(light, { rim: 0.08 });
   }
 
-  const fitted = { bar: 0, engine: 0, jet: 0, tyres: 0, cham: 0, glove: 0, magnet: 0, eject: 0, goose: 0, disco: 0, sombrero: 0, beanie: 0, cowboy: 0 };
+  const fitted = { bar: 0, engine: 0, jet: 0, tyres: 0, cham: 0, glove: 0, magnet: 0, eject: 0, goose: 0, disco: 0, sombrero: 0, beanie: 0, cowboy: 0, dog: 0 };
   const damage = buildDamage(group, lightPods, bumpers, shell.material, mirrors, fitted);
   const door = buildDoors(group, shell.material);
   const upgrades = buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted, stockRears, sign, hat, doors: door.panels });
@@ -628,7 +629,7 @@ export function createTaxiMesh() {
   return {
     group,
     damage,
-    /** Bolt on what the garage sold: `{ bar, engine, jet, tyres, cham, glove, magnet, eject, goose, disco, sombrero, beanie, cowboy }`, a level each (game/upgrades.js). */
+    /** Bolt on what the garage sold: `{ bar, engine, jet, tyres, cham, glove, magnet, eject, goose, disco, sombrero, beanie, cowboy, dog }`, a level each (game/upgrades.js). */
     setParts: upgrades.set,
     /** A part's own Object3D by its id, for the garage's bolt-on animation; null for one with no mesh. */
     partMesh: upgrades.partMesh,
@@ -648,6 +649,8 @@ export function createTaxiMesh() {
     /** The roof goose's joints (game/goose.js), the mirror ball's turn (game/disco.js), the paint's set. */
     poseGoose: upgrades.poseGoose,
     spinDisco: upgrades.spinDisco,
+    /** The dog's ears and tongue (game/dog.js). */
+    setDog: upgrades.setDog,
     setCoat: upgrades.setCoat,
     /** The chameleon paint's repaint, with the car's heading. Free with any other paint on. */
     updatePaint: upgrades.updatePaint,
@@ -880,6 +883,31 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
   // The shop's hats, a mesh each and one on at a time (`spot` in game/upgrades.js).
   const hats = Object.fromEntries(Object.keys(HATS).map((id) => [id, mesh(`taxi-part-${id}`)]));
   const hatOn = () => { for (const id in hats) if (fitted[id]) return hats[id]; return null; };
+  // The dog's ears hang off its cap, in a group each so that `wear` does not dress them as the cap. The tongue is the car's.
+  const ears = [-1, 1].map((side) => {
+    const root = new THREE.Group();
+    root.position.set(EAR.x, EAR.y, side * EAR.z);
+    hats.dog.add(root);
+    return mesh(`taxi-part-dog-ear-${side > 0 ? 'right' : 'left'}`, root);
+  });
+  const tongue = mesh('taxi-part-dog-tongue');
+  const dogBend = [0, 1, 2, 3].map(() => new THREE.Vector3());
+  let dogPose = dogIdle(0);
+  const placeDog = () => {
+    if (!fitted.dog) return;
+    // On the ejector seat it faces off the back of the car, and the wind comes from behind it.
+    const way = hats.dog.parent === seatFrame ? -1 : 1;
+    ears.forEach((ear, n) => {
+      earCurve(n ? 1 : -1, dogPose.ears[way > 0 ? n : 1 - n], way, dogBend);
+      flexTo(ear.geometry, ...dogBend);
+    });
+    // The glove is bolted to the same lip.
+    const out = fitted.glove ? 0 : dogPose.tongue.out;
+    setShown(tongue, out > 0.02);
+    if (!tongue.visible) return;
+    tongueCurve({ ...dogPose.tongue, out }, fitted.bar > 0, fitted.engine > 0, dogBend);
+    flexTo(tongue.geometry, ...dogBend);
+  };
   const poseGoose = ({ yaw = 0, pitch = 1.25, neck = GOOSE.rest, jaw = 0, level = 1, head = 1 } = {}) => {
     goose.rotation.y = yaw;
     gooseHead.position.set(Math.cos(pitch) * neck, Math.sin(pitch) * neck, 0);
@@ -1034,7 +1062,13 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
         if (fitted[id]) wear(hats[id], get(id, HATS[id]));
         setShown(hats[id], fitted[id] > 0);
       }
+      if (fitted.dog) {
+        ears.forEach((ear, n) => wear(ear, get(`dog-ear-${n}`, () => dogEarGeometry(n ? 1 : -1))));
+        wear(tongue, get('dog-tongue', dogTongueGeometry));
+      }
+      for (const m of [...ears, tongue]) setShown(m, fitted.dog > 0);
       dressRoof();
+      placeDog();
     },
     updatePaint: (yaw) => paint.update(yaw),
     setGlove(out, sway = null) {
@@ -1060,6 +1094,7 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
       magnetRig.scale.set(1 + (1 - squash) * 0.5, squash, 1 + (1 - squash) * 0.5);
     },
     poseGoose,
+    setDog(pose) { dogPose = pose; placeDog(); },
     spinDisco(angle) { discoBall.rotation.y = angle; },
     setCoat: (n) => paint.setCoat(n),
     partMesh: (id) => ({ bar, engine: motor, jet: jetRig, glove, magnet, eject: seatRig, goose, disco: discoRig, ...hats })[id] ?? null,

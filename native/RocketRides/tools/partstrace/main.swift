@@ -3,7 +3,7 @@ import simd
 
 // The Swift side of tools/partstrace.mjs: the same scenarios, the same scripted driver, written in the same
 // shape. See that file's header for what each line holds.
-//   tools/partstrace/build.sh && build/parts/partstrace Data/sim.json Data/fares.json partstrace-flex.json > partstrace-native.jsonl
+//   tools/partstrace/build.sh && build/parts/partstrace Data/sim.json Data/fares.json partstrace-flex.json all -people classic > partstrace-native.jsonl
 
 // --- a small JSON writer (key order is the web's, though the diff does not need it) -------------
 indirect enum J {
@@ -65,12 +65,14 @@ let args = CommandLine.arguments
 let net = try RoadNet.load(URL(fileURLWithPath: args.count > 1 ? args[1] : "Data/sim.json"))
 cityNet = net
 try FareCity.load(URL(fileURLWithPath: args.count > 2 ? args[2] : "Data/fares.json"))
-let only = args.count > 4 ? args[4] : nil
+let only = args.count > 4 && args[4] != "all" ? args[4] : nil
 struct Tube: Decodable { let positions: [Float], normals: [Float] }
 let tubes = try JSONDecoder().decode([String: Tube].self, from: Data(contentsOf: URL(fileURLWithPath: args.count > 3 ? args[3] : "partstrace-flex.json")))
 let coil = gloveCoil(tubes["coil"]!.positions, tubes["coil"]!.normals)
 let seatTube = seatCoil(tubes["seat"]!.positions, tubes["seat"]!.normals)
 let neckTube = gooseNeckTube(tubes["neck"]!.positions, tubes["neck"]!.normals)
+let earTubes = ["ear-left", "ear-right"].map { dogEarStrap(tubes[$0]!.positions, tubes[$0]!.normals) }
+let tongueTube = dogTongueStrap(tubes["tongue"]!.positions, tubes["tongue"]!.normals)
 func points(_ laid: (positions: [Float], normals: [Float])) -> J {
     var out: [J] = []
     for k in stride(from: 5, to: laid.positions.count / 3, by: 211) {
@@ -98,6 +100,8 @@ let SCENARIOS = [
     Scenario(name: "disco", parts: ["disco": 1], run: 17, hop: 1.2, seconds: 120, slide: true),
     Scenario(name: "all", parts: ["glove": 1, "bar": 1, "magnet": 1, "goose": 1, "disco": 1], run: 18, hop: 0.7, seconds: 150,
              chased: true, slide: true),
+    Scenario(name: "dog", parts: ["dog": 1, "bar": 1], run: 19, hop: 0.8, seconds: 90, crash: 50, reset: 70),
+    Scenario(name: "dog-seat", parts: ["dog": 1, "eject": 1, "engine": 1], run: 20, hop: 0.9, seconds: 60),
 ]
 final class Heli { var x = 0.0, y = 18.0, z = 0.0, left = 0.0 }
 
@@ -140,6 +144,7 @@ func play(_ sc: Scenario) {
                       pose: { posed = $0; rig.goose = $0 })
     let squawk = Squawk()
     let disco = Disco(taxi: taxi, rig: rig) { rig.has("disco") }
+    let dog = Dog(taxi: taxi, height: { group.position.y }, fitted: { rig.has("dog") }, pose: { rig.dog = $0 })
     let slide = SlideSparks(throwing: { t in say("sparks", [r(t.x), r(t.y), r(t.z), .i(t.count)]) }, onStep: { say("step") })
     let dice = Rng(sc.run + 61)
     mathRandom = { dice.next() }
@@ -177,7 +182,7 @@ func play(_ sc: Scenario) {
         taxi.kickCharge = taxi.slideLevel
         if sc.slide && n % 360 == 240 { slide.fire(taxi) }
         if let at = sc.reset, n == Int(jsRound(at / DT)) {
-            fares.reset(); glove.reset(); magnet.reset(); ejector.reset(); jet.reset(); goose.reset(); squawk.reset(); disco.reset()
+            fares.reset(); glove.reset(); magnet.reset(); ejector.reset(); jet.reset(); goose.reset(); squawk.reset(); disco.reset(); dog.reset()
             say("reset")
         }
         traffic.update(DT)
@@ -215,6 +220,14 @@ func play(_ sc: Scenario) {
             squawk.update(DT, from: (bill.at, bill.way, V3(cos(taxi.yaw) * taxi.v, 0, -sin(taxi.yaw) * taxi.v)))
         } else { squawk.update(DT) }
         disco.update(DT)
+        if rig.has("dog") {
+            let (v, drift) = (taxi.v, taxi.drift)
+            taxi.v = 24 * max(0, sin(t * 0.7))
+            taxi.drift = jsFmod(t, 7) > 5 ? Drift(phase: "", lane: "", v: 0) : nil
+            dog.update(DT)
+            taxi.v = v
+            taxi.drift = drift
+        }
         slide.update(taxi, DT, true)
         jet.update(DT, phase > 2 && phase < 4.5)
 
@@ -283,6 +296,10 @@ func play(_ sc: Scenario) {
             }
             row.append(("disco", .o([("spin", r(rig.discoSpin)), ("stars", .a(list)),
                                      ("floor", .a([-12.0, 0, 12].map { .b(dancingAt(taxi.x + $0, taxi.z + $0)) }))])))
+        }
+        if rig.has("dog") {
+            let laid = zip(earTubes, rig.dogEars()).map { points($0.laid($1)) }
+            row.append(("dog", .a(laid + [rig.dogTongue().map { points(tongueTube.laid($0)) } ?? .null])))
         }
         if sc.slide { row.append(("slide", .a(slide.flares.map { $0.visible ? .a(xyz($0.scale)) : .null }))) }
         row.append(("figs", .a(fares.slots.filter { $0.passenger.groupVisible }.map { slot in
