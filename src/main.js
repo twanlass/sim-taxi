@@ -230,6 +230,7 @@ import { createGarageVisit } from './game/garageroom.js';
 import { createGarageBill } from './game/garagebill.js';
 import { showDayCard } from './game/daycard.js';
 import { createShiftBar } from './game/shiftbar.js';
+import { createShiftMeter } from './game/shiftmeter.js';
 import { createHeatMeter } from './game/heatmeter.js';
 import { createShiftDone } from './game/shiftdone.js';
 import { createNearMissCard, nearMissScale, nearMissShot, rollShort, NEAR_BEATS, NEAR_EASE } from './game/nearmiss.js';
@@ -258,7 +259,7 @@ import { createParcelSystem, TAP_MAX_DETOUR } from './game/parcels.js';
 import { createRobbery } from './game/robbery.js';
 import { createRadio, LOST_CALL, ROBBERY_CALL } from './game/radio.js';
 import { createRadioCue, RADIO_CUE_LEAD } from './game/radiocue.js';
-import { createDepotCall } from './game/depotcall.js';
+import { createDepotCall, DEPOT_CALL_LINE, DEPOT_CALL_DRIVE_LINE } from './game/depotcall.js';
 import { createOrderTalk } from './game/ordertalk.js';
 import {
   createPatrol, createPin, holdArrest, ramOf, ESCAPE_HOLD, SIGHT_HOLD,
@@ -2248,7 +2249,9 @@ const repairTipClassic = new URLSearchParams(window.location.search).get('repair
 const depotCall = !shot && garage && !repairTipClassic
   ? createDepotCall({
     project: projectToScreen, viewport, site: garage.site,
-    // Its tag at the screen edge rides the camera to the garage, which is then there to tap.
+    // In free driving a tap does nothing, so the line says to drive there.
+    line: () => (tapsDrive() ? DEPOT_CALL_LINE : DEPOT_CALL_DRIVE_LINE),
+    // Its tag at the screen edge rides the camera to the garage.
     onEdgeTap: () => lookAtTalker(garage.site.focus, () => Boolean(depotCall?.state.open || depotCall?.state.marked), () => {
       depotCall.extend();
     }),
@@ -2908,10 +2911,10 @@ const pan = shot
 
 // Pac-Man steering (game/steer.js): a swipe on the map queues the taxi's next turn, and the map
 // stops panning so the same thumb can do it — the camera follows the car. Live only while the car
-// is the player's to drive and no trip that drives itself (the garage, the drive-through, the depot,
-// the race) holds a `pendingTarget`.
+// is the player's to drive: not held at the street race's line (`holdsTaxi` in game/race.js), and with
+// nothing that drives itself (the race's staged finish) holding a `pendingTarget`.
 const steerLive = () => steerOn && runBegun && pedalsLive() && !fares.state.gameOver
-  && !traffic.taxi.pendingTarget && !pause?.state.paused;
+  && !traffic.taxi.pendingTarget && !race?.holdsTaxi() && !pause?.state.paused;
 const steerToScreen = (dx, dz) => {
   const t = traffic.taxi;
   const a = projectToScreen(t.x, 0, t.z);
@@ -2948,7 +2951,9 @@ const GUIDE_SETTLE = 0.35;
 const ROUTE_CHEVRONS = new URLSearchParams(window.location.search).get('routedir') !== 'classic';
 let rideGuide = null;
 function steerGuide(dt = 0) {
-  const riding = fares.carrying();
+  // In the street race, the way to the flag and then home: the cab is empty, and nothing drives it there.
+  const goal = race?.goal() ?? null;
+  const riding = goal ? { target: goal } : fares.carrying();
   // No drop-off to guide to while a thrill seeker keeps it to themselves.
   if (!riding || riding.hot || riding.veiled) { rideGuide = null; return null; }
   const taxi = traffic.taxi;
@@ -4234,6 +4239,17 @@ const raceOfferClassic = new URLSearchParams(window.location.search).get('raceof
 race = shot || raceParam === 'classic' ? null : createRace({
   rng: makeRng(runSeed + 743), scene, traffic, routeTo: scriptedRouteTo,
   soon: raceParam === 'soon',
+  // Steered, the player drives it (Tyler, 2026-12-26: "the old fixed routed non joystick mode gets
+  // triggered"): no route, and the two starts put on the free car. The early one is the lane model's
+  // swing, which holds the speed down whoever is steering.
+  steered: Boolean(freeDrive) && !botSteers,
+  launch: freeDrive && !botSteers ? {
+    kick: () => {
+      const v = boostCruise() * DRIFT_CHAIN.exit[0];
+      freeDrive.kick(DRIFT_CHAIN.carry[0], v);
+      traffic.taxi.v = Math.max(traffic.taxi.v, v);
+    },
+  } : {},
   // The racer's body bounces on hydraulics in the race's scenes (game/hydraulics.js).
   hydraulics: new URLSearchParams(window.location.search).get('hydraulics') !== 'classic',
   // `?racetap=classic`: the racer asks "Ready?" once the camera is back, and the tap on it is the start.
@@ -5722,7 +5738,9 @@ function drawRidePath(dt) {
   paintRouteBand();
   routeLine.setChevrons(ROUTE_CHEVRONS);
   // Off the lane at the end and up to the disc's rim, which stands on the pavement corner.
-  const corner = cornerFor(rideGuide.target.i, rideGuide.target.j);
+  // The race's ring is the junction itself.
+  const { i, j } = rideGuide.target;
+  const corner = rideGuide.target === race?.goal() ? intersectionCentre(i, j) : cornerFor(i, j);
   routeLine.update(rideGuide.car, null, dt, rideGuide.path, { x: corner.x, z: corner.z, r: RING_R });
 }
 
@@ -5976,7 +5994,7 @@ const tapPoint = new THREE.Vector3();
  * player, on whatever clock is already running. See game/burgerrun.js.
  */
 function sendForBurger() {
-  if (!burgerRun || getaway() || race?.busy()) return;
+  if (!tapsDrive() || !burgerRun || getaway() || race?.busy()) return;
   // Same rule as the fare and package taps: the buzz reports that the taxi is now going somewhere
   // else, so it is gated on the route actually being taken.
   if (burgerRun.send()) haptic('pick');
@@ -5989,7 +6007,7 @@ function sendForBurger() {
  * the back rides along and their clock keeps running. See `gasRun`.
  */
 function sendForGas() {
-  if (!canFuel()) return;
+  if (!tapsDrive() || !canFuel()) return;
   if (gasRun.send()) haptic('pick');
 }
 /** Whether a tap on the gas station would be taken right now. */
@@ -6005,7 +6023,7 @@ const canFuel = () => Boolean(gasRun) && !getaway() && !race?.busy()
  * fare that is in the back.
  */
 function sendForRepairs() {
-  if (!(canRepair() && depotRun.send())) return;
+  if (!(tapsDrive() && canRepair() && depotRun.send())) return;
   haptic('pick');
   // The tip has been taken: down now, and not again on later runs.
   depotCall?.hide();
@@ -6022,12 +6040,19 @@ function sendForRepairs() {
 //  - **The garage.** An empty taxi (only a damaged one under `?garage=classic`, and none on shift, `shopHours`) within `FREE_BECKON` of the door raises it (`beckon` in
 //    game/opening.js), and being up either driveway past its kerb, within `FREE_CATCH_IN` of the way
 //    in (`nearIn`), starts the repair visit.
-// Taps still work as before. `?freestops=classic` leaves only the taps.
+// A tap on one does nothing (`tapsDrive`): it used to drive the taxi there by route, which took the car
+// out of the player's hands (Tyler, 2026-12-26). `?freestops=classic` leaves only the taps.
 const FREE_LOT_NEAR = 24;
 const FREE_BECKON = 18;
 const FREE_CATCH_IN = 1.6;
 let garageLeft = false;
 const freeStopsOn = new URLSearchParams(window.location.search).get('freestops') !== 'classic';
+/**
+ * Does a tap on a building send the taxi there? Not in free driving, where the player drives up to it
+ * (`freeStops`). It does where that is not possible: no stick (`?steer=rails|swipe` included), nobody on
+ * the stick (`?bot&steer=free`), or `?freestops=classic`.
+ */
+function tapsDrive() { return !freeDrive || !freeStopsOn || botSteers; }
 function freeStops() {
   const t = traffic.taxi;
   const free = freeStopsOn && Boolean(freeDrive?.active()) && !t.staged && !t.crashed && !fares.state.gameOver;
@@ -6344,7 +6369,8 @@ createPicker(
   // invisible hit box stands in front of it — see the stand-in rule in game/pick.js. The depot only
   // while it would take the car: a tap it would refuse keeps meaning the rider.
   // An undamaged car could go in for parts, but a rider in front of the door is the likelier tap.
-  (kind) => (kind === 'depot' ? canRepair() && traffic.taxi.hp < TAXI_HP
+  // Nor in free driving, where a tap on a building does nothing (`tapsDrive`).
+  (kind) => tapsDrive() && (kind === 'depot' ? canRepair() && traffic.taxi.hp < TAXI_HP
     : kind === 'gas' ? canFuel()
       : kind === 'burger' && Boolean(burgerRun) && !getaway()),
 );
@@ -7097,13 +7123,17 @@ function offDutyPointer() {
   offDutyAim.colour = PRESENT_COLOR;
   return offDutyAim;
 }
-const shiftBar = hud.shiftBar && !shiftBarClassic ? createShiftBar(hud.shiftBar) : null;
+// The number and the checkers (game/shiftmeter.js), timed shifts only: with no clock there is nothing for
+// the number to say. `?shiftclock=classic` is the notched bar with the mini taxi under one label.
+const makeShiftBar = waves.timed && new URLSearchParams(window.location.search).get('shiftclock') !== 'classic'
+  ? createShiftMeter : createShiftBar;
+const shiftBar = hud.shiftBar && !shiftBarClassic ? makeShiftBar(hud.shiftBar) : null;
 // A timed shift opens on its own screen: the fares it needs, its clock, and this bar big under them,
 // which then flies up into place (game/shiftstart.js, Tyler, 2026-12-26). `?shiftstart=classic` is the
 // compact caption over live play.
 const shiftStart = shiftBar && !shot && waves.timed && !waveBreakClassic
   && new URLSearchParams(window.location.search).get('shiftstart') !== 'classic'
-  ? createShiftStart({ slot: hud.shiftBar }) : null;
+  ? createShiftStart({ slot: hud.shiftBar, makeBar: makeShiftBar }) : null;
 function showWaveHud() {
   const on = wavesOn() && runBegun;
   document.body.classList.toggle('waves-on', on);
@@ -7127,7 +7157,7 @@ function showWaveHud() {
     const quotaOf = waves.timed ? timedQuotaFor : quotaFor;
     shiftBar.set(breakLeft > 0
       ? { shift: wave, done: quotaOf(prev), quota: quotaOf(prev), breakSecs: Math.ceil(breakLeft), event: offDutyLabel() }
-      : { shift: wave, done: cleared, quota: quotaOf(wave), clock });
+      : { shift: wave, done: cleared, quota: quotaOf(wave), clock, left: clock === null ? null : shiftLeft });
   }
   if (breakLeft > 0) {
     waveOnBreak = true;
@@ -11612,7 +11642,7 @@ function tick() {
   //
   // The line (the default) takes the card's trigger and its gates, less `newMoveWanted`'s seen flag:
   // it has its own rule for when it stops (`repairUsed`).
-  // The "!" on the garage door: up whenever a tap there would send a smoking taxi in. Smoking
+  // The "!" on the garage door: up whenever the garage would take a smoking taxi in. Smoking
   // rather than any scratch, so it says "go and get that seen to" and not "you have been touched".
   depotCall?.update(dt, {
     over: fares.state.gameOver,

@@ -410,9 +410,8 @@ where main.js does (`beforeTraffic` after `opening.update`, `afterTraffic` after
   (`simTaxi.used.repair`). Packages appear after the first drop-off; driving over one collects it
   (`parcel-in`, the taxi's flash, the box lifting toward the cargo dock and the chip flying in
   from where it faded), over its pad delivers it (`parcel-out`, its pay). Taps work as on the
-  web: a package's pin answers before the stick (as a rider's does), and a short touch on the
-  depot, the joint or the station is a tap on the building (`Game.tap(_:buildingsOnly:)`), with
-  the stand-in rule (`claims`) deciding between a building and a pin in front of it. A tap on the
+  web: a package's pin answers before the stick (as a rider's does), and a tap on the depot, the
+  joint or the station does nothing, the player driving up to them. A tap on the
   taxi honks it and flashes it. A repair
   visit takes the HUD and the pedals away until it hands the car back (`visitAway`), and a tap
   skips it unless it lands on a rider or a package.
@@ -2785,7 +2784,7 @@ clone could not resolve the older commits.
 | `Game/Upgrades.swift`, `PartSprings.swift`, `Tumble.swift`, `StreetParts.swift`, `RiderFall.swift`, `Magnet.swift`, `Ejector.swift`, `Goose.swift`, `Squawk.swift`, `SlideSparks.swift`, `Disco.swift`, `PartsRig.swift`, `PartsMesh.swift`, `PartsWire.swift`, `tools/partstrace` | `src/game/upgrades.js`, `src/game/streetparts.js`, `src/game/tumble.js`, `src/game/magnet.js`, `src/game/ejector.js`, `src/game/riderfall.js`, `src/game/goose.js`, `src/game/squawk.js`, `src/game/slidesparks.js`, `src/game/disco.js`, `src/game/sparkles.js`, `src/geometry/taxi.js` (`buildUpgrades`), `src/geometry/flex.js`, `src/geometry/mirrorball.js`, `src/geometry/boxingglove.js`, `src/geometry/magnet.js`, `src/geometry/rooftoys.js`, `src/geometry/ejectorseat.js` | 9cf009d1 |
 | `Game/CarDamage.swift` | `src/game/cardamage.js` | b6acc948 |
 | `Game/RepairFx.swift` | `src/game/repairfx.js` | 4587615f |
-| `Game/Errands.swift` | `src/main.js`: `routeTo`, `scriptedRouteTo`, `freeStops`, `canRepair`, `canFuel`, `resumeJob`, `divertToParcel`, `sendFor*`, the depot run's and the lots' hooks (L1669-1855), the picker's errand branches and `claims`, the `detoured` re-plan (L9597), the courier's events (L10148) | f18cf74e |
+| `Game/Errands.swift` | `src/main.js`: `routeTo`, `scriptedRouteTo`, `freeStops`, `canRepair`, `canFuel`, `resumeJob`, `divertToParcel`, the depot run's and the lots' hooks (L1669-1855), the picker's package branch, the `detoured` re-plan (L9597), the courier's events (L10148) | f18cf74e |
 | `Game/SmashPay.swift` | `src/main.js`: `roadwork.onSmash` (L3365-3392), `streetProps.onSmash` (L3405-3414), the flatbed's `onSmash`/`onLand` and the box spill's `onLand`/`onPunt` (L3521-3541) | 8adf26b7 |
 | `Game/TaxiFlash.swift` | `src/main.js` `flashTaxi`, `taxiFlashAge` (L1691, L10230); drawn by `TaxiMesh.setHighlight` (geometry/taxi.js `setHighlight`) | 275f61bb |
 | `Game/MapPan.swift` | `src/game/camera.js` (`attachDragPan`, `PAN_SLOP`, `PAN_LIMIT_*`); `src/main.js` `cameraTakenOver`, `releaseCameraToPlayer`, the camera return, `panToTaxi`, `lookAtMark`, `lookAtTalker`, `rideHomeAfterPick`, the camera list from `updateCameraReturn` down and the Loco punch (L2432-2499, L5129-5370, L9758-9864); `src/game/pick.js` (the tap's slop); `src/game/farepointers.js` (the pointer's press) | f18cf74e |
@@ -3230,6 +3229,17 @@ one. `-shiftstart classic` and `-firstride classic` are the web's toggles; the s
 The `timed-begin` run of `tools/faretrace.mjs` matches the web exactly, and the beats to 1e-16, on Linux. It builds
 for iPhone and Apple TV, and in the simulator (`-wave 3`) the bar lands on the HUD's with no visible jump. Not yet checked: its pace on
 a phone, the tap that skips it with a thumb on the stick, and a new player's shift 1.
+
+## The shift timer that turns into an alarm clock (port of #1067)
+
+`Game/ShiftClock.swift` is the rules (`ShiftMeter.mood`, `checkerWidth`) and the clock's motion (`ShiftClock.pose`, `frame`,
+`faceMatrix`); `UI/ShiftMeterView.swift` draws the number, the checker strip and the clock. The clock is the web's own
+flipbook, `assets/hud/shiftclock.webp`, bundled as the folder `hud/`, decoded off the main thread when the number goes red.
+`HUDModel.shiftBar` still carries whole seconds; the fraction the clock moves on is in `ShiftMeterLive`, which publishes
+nothing until half a second before the alarm, so the rest of the HUD is not redrawn each frame. The start screen flies this
+one in place of the notched bar. `-shiftclock classic` is the notched bar (`ShiftBarView`), which untimed waves keep.
+Builds for iPhone and Apple TV and seen in the iPhone simulator through the buzzer; not yet run on a phone. The poses match
+the web's to 1e-9 on Linux.
 
 ## The slow-motion miss
 

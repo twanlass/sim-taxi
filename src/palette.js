@@ -83,6 +83,16 @@ export const PALETTE = {
   shiftBarNotch: '#121318',
   shiftBarTaxi: '#F5C130',
   shiftBarInk: '#121318',
+  // The shift meter (game/shiftmeter.js): taxi checkers in ink and the taxi's yellow for the fares made,
+  // two greys for the ones to go, the same two in red while the clock is up, green once the quota is in.
+  shiftMeterInk: '#121318',
+  shiftMeterOn: '#F5C130',
+  shiftMeterMade: '#6BE08A',
+  shiftMeterOff: '#5A5D68',
+  shiftMeterOffDark: '#3B3E49',
+  shiftMeterLate: '#FF5A4A',
+  shiftMeterLateDark: '#C93A2E',
+  shiftMeterTick: '#FFFFFF',
   // The getaway's heat meter (game/heatmeter.js): seen by a cop, and out of sight and cooling.
   heatSeen: '#FF5A4A',
   heatHidden: '#7FD3FF',
@@ -2043,4 +2053,10 @@ export const PEOPLE = Object.freeze({
     toaster: '#8FC7C4', toasterTrim: '#3B4A52', slot: '#1F1A18', crust: '#B9752F', bread: '#F0CF95',
     light: '#E8A81F', lightFace: '#23262B', red: '#FF4A36', redOff: '#57211C', amberOff: '#57461A', green: '#4FE08A', greenOff: '#1D4A30',
   },
+});
+
+/** The alarm clock a shift's last seconds turn into (game/shiftclock.js; the first three are tools/shiftclockmodel.js's). */
+export const SHIFT_CLOCK = Object.freeze({
+  enamel: '#E3201F', chrome: '#E6EBF5', hammer: '#1C1E27',
+  ink: '#121318', face: '#FFF6DC', wedge: '#FFA092', burst: '#FFFFFF', burstAlt: '#F5C130',
 });

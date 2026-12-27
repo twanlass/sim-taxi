@@ -460,6 +460,7 @@ func stepDrift(_ car: Car, _ dt: Double) {
 }
 func stageCar(_ car: Car, _ x: Double, _ z: Double, _ yaw: Double) {
     car.staged = true
+    car.stagings += 1
     car.x = x
     car.z = z
     car.yaw = yaw

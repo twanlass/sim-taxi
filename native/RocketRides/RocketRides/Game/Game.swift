@@ -279,7 +279,7 @@ final class Game {
                 stick: { [unowned self] in
                     self.stick == nil || self.stick!.len < STICK_DEAD_ZONE || (self.flow?.parked() ?? false) ? nil : self.stick },
                 toScreen: { [unowned self] dx, dz in self.steerToScreen(dx, dz) },
-                live: { taxi.pendingTarget == nil && !taxi.crashed },
+                live: { [unowned self] in taxi.pendingTarget == nil && !taxi.crashed && !(self.story?.race?.holdsTaxi() ?? false) },
                 assist: true, net: net, edges: g.edges, boxes: g.boxes, posts: g.posts, capsules: g.capsules,
                 locoHeld: { [unowned self] in self.boost.isActive() && !taxi.staged },
                 gasHeld: { [unowned self] in self.boost.state.held && !taxi.staged },
@@ -1458,13 +1458,11 @@ final class Game {
     /// a waiting rider with someone aboard turns them down. Answers whether the tap hit a fare.
     ///
     /// The errands' pickables are in the same pick (L4912): a package's pin is a stand-in quad like
-    /// a rider's, the depot, the burger joint and the gas station are drawn and outrank a stand-in in
-    /// front of them while they would take the tap (`claims`, the stand-in rule in game/pick.js).
-    /// `buildingsOnly`: a short touch the stick had (App.swift), which answers only a building,
-    /// since a rider or a package under it would have been taken as a tap when it went down.
-    func tap(_ ndc: SIMD2<Double>, buildingsOnly: Bool = false) -> Bool {
+    /// a rider's; the depot, the burger joint and the gas station are drawn, hide a pin behind them, and
+    /// do nothing with a tap of their own (`Errands.tapped`).
+    func tap(_ ndc: SIMD2<Double>) -> Bool {
         guard let fares, !fares.state.gameOver, !(flow?.parked() ?? false) else { return false }
-        if !buildingsOnly, story?.tap(ndc) == true { return true }   // story: the racer (L4922-4925, L4962)
+        if story?.tap(ndc) == true { return true }   // story: the racer (L4922-4925, L4962)
         let r = camera.ray(ndc)
         var hit = pickFare(fares, at: r.point, viewDir: r.look)
         let errandHits = errands?.hits(at: r.point, look: r.look) ?? []
@@ -1479,17 +1477,10 @@ final class Game {
         var pickBuilding = false
         if let d = drawnDepth, standDepth == nil || d < standDepth! {
             pickBuilding = !drawnTaxi
-        } else if standDepth != nil, !drawnTaxi, let b = building, errands!.claims(b.kind) {
-            pickBuilding = true
         } else if standDepth == nil {
             return false
         }
-        if pickBuilding, let b = building {
-            if opening?.running() ?? false { return true }  // a tap there is the skip
-            errands?.tapped(b)
-            return true
-        }
-        if buildingsOnly { return false }
+        if pickBuilding { return true }
         // **A tap on the taxi honks it** (L4940-4954), and the car flashes the way a tapped rider
         // does: the picker takes the nearest hit, so the taxi wins only over a pin behind it. Not
         // while the opening runs: a tap there is the skip.
@@ -1615,8 +1606,10 @@ final class Game {
         else { routeLine.setColor("#FFE873") }
         routeLine.setChevrons(true)                       // ROUTE_CHEVRONS
         // Off the lane at the end and up to the disc's rim, which stands on the pavement corner.
-        routeLine.update(pendingTarget: guide.target, owner: guide.rider, path: path, dt,
-                         to: (cornerFor(guide.target.i, guide.target.j), RING_R))
+        // The race's ring is the junction itself.
+        let (i, j) = (guide.target.i, guide.target.j)
+        let corner = guide.rider == nil ? XZ(x: nodeX(i, j), z: nodeZ(i, j)) : cornerFor(i, j)
+        routeLine.update(pendingTarget: guide.target, owner: guide.rider, path: path, dt, to: (corner, RING_R))
     }
 
     /// The Drop-off path row, live: the ride on screen changes at once, under the pause screen too.
@@ -1712,12 +1705,16 @@ final class Game {
     private static let GUIDE_SETTLE = 0.35
     private func steerGuide(_ dt: Double) -> RideGuide? {
         // No drop-off to guide to: a thrill seeker keeping it to themselves, a robber still hot (`FareSystem.reveal`).
-        guard let riding = fares?.carrying(), !riding.veiled, !riding.hot else { rideGuide = nil; return nil }
+        // In the street race, the way to the flag and then home: the cab is empty, and nothing drives it there.
+        let goal = story?.race?.goal().map { Spot(i: $0.i, j: $0.j) }
+        let riding = goal == nil ? fares?.carrying() : nil
+        if let riding, riding.veiled || riding.hot { rideGuide = nil; return nil }
+        guard let target = goal ?? riding?.target else { rideGuide = nil; return nil }
         let taxi = traffic.taxi
-        if rideGuide == nil || rideGuide!.rider !== riding || rideGuide!.target != riding.target || rideGuide!.target.onto != riding.target.onto {
+        if rideGuide == nil || rideGuide!.rider !== riding || rideGuide!.target != target || rideGuide!.target.onto != target.onto {
             let origin = planOrigin(taxi)
-            let route = findRoute(origin, (riding.target.i, riding.target.j))
-            rideGuide = RideGuide(target: riding.target, rider: riding, key: "\(origin.i),\(origin.j),\(origin.d)",
+            let route = findRoute(origin, (target.i, target.j))
+            rideGuide = RideGuide(target: target, rider: riding, key: "\(origin.i),\(origin.j),\(origin.d)",
                                   path: route.map { routePath(taxi, $0, onward: false) })
         } else if freeDrive?.active() ?? false, !taxi.staged, var g = rideGuide {
             let origin = planOrigin(taxi)
@@ -1727,7 +1724,7 @@ final class Game {
             else {
                 g.held += dt
                 if g.held >= Game.GUIDE_SETTLE {
-                    if let route = findRoute(origin, (riding.target.i, riding.target.j)) {
+                    if let route = findRoute(origin, (target.i, target.j)) {
                         g.key = key
                         g.full = routePath(taxi, route, onward: false)
                         g.at = 0

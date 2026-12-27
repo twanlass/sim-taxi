@@ -120,7 +120,7 @@ street (`createSplashStars`, a little quicker because the car is on screen for a
 chrome wheels spin at the back through the burnout, the hats lift off the roof and land late, and the hot rod motor's Loco
 flames come out of the side pipes. All of it is worked out from the timeline's clock (`splashPartPose`), so a
 held still and a live drop agree. It is **only for show**: the run starts in a stock taxi. Handing the part over
-for the first shift would be giving away a $60 to $200 buy, which is a balance change. `?splashpart=<id>`
+for the first shift would be giving away an $8 to $100 buy, which is a balance change. `?splashpart=<id>`
 picks one, `?splashpart=classic` is the bare taxi.
 
 ## The title screen
@@ -1755,7 +1755,7 @@ puts back the dark blurred well and the NES B and A discs.
   driveway past its kerb, within 1.6 units of the way in (`nearIn`), starts the repair visit from
   where the car is, the door carrying on from however far up it already is. Driving past either is
   driving past: the first cut caught the taxi on the lane at the mouth, the routed taxi's catch, and
-  Tyler drove straight past the burger joint and "got sucked into it" (2026-12-02). Taps still work. The gas station takes only a taxi
+  Tyler drove straight past the burger joint and "got sucked into it" (2026-12-02). A tap on one does nothing. The gas station takes only a taxi
   with the $5 for [its boost](#the-gas-station). Tyler, 2026-12-01: "make the drive throughs work on
   drive through ... have the depot open its doors when you approach and are damaged and then trigger
   the scene when the taxi pulls up". `?freestops=classic` leaves only the taps.
@@ -2102,10 +2102,14 @@ the web either way up. `?landscape=classic` turns the sideways framing off.
 twice ("Swipe to turn", over the taxi, under `?steer=swipe`). The map still pans with the stick;
 under `?steer=swipe` it does not, since the swipe is the steering.
 
-**Trips that drive themselves still do.** The garage, the drive-through, the depot and the street
-race arrive by a lane a thumb cannot be asked to find, so they route as before (`scriptedRouteTo`
-in `main.js`) and steering stands down while one holds `pendingTarget`. When one hands the taxi back
-to the job it interrupted, that job's corner plans nothing — it is the player's to drive.
+**Nothing a tap does takes the wheel** (Tyler, 2026-12-26: "the old fixed routed non joystick mode
+gets triggered"). The burger joint, the gas station and the garage are driven up to (`freeStops`), and a
+tap on one does nothing (`tapsDrive` in `main.js`). [The street race](#the-street-race) is raced by the
+player: held on the line until the green (`holdsTaxi` in game/race.js), then theirs, with the path to the
+flag and home drawn as a drop-off's is. Only its staged finish, the loser pulling up beside the winner
+after the cut, still drives the taxi. All four used to route it (`scriptedRouteTo`), and steering stood
+down for the whole trip. Tap-a-rider steering, `?steer=rails|swipe` and `?freestops=classic`, where the
+taxi cannot be driven in, keep the taps.
 
 Prototype, and the numbers have not caught up: rider clocks are still budgeted from the router's
 best route ([The clock is budgeted](#the-clock-is-budgeted)), and robo-taxis still route perfectly.
@@ -3282,6 +3286,36 @@ moved by a transform, so it lands exactly wherever the HUD's is. A new player's 
 a drop-off, so its screen waits 1.1 s for the payout (`FIRST_SHIFT_WAIT`), and any shift's waits for a taxi in the air to
 land; the clock is held at full meanwhile (`waves.rewind`). `?shiftstart=classic` is the compact
 caption over live play.
+
+### The shift meter
+
+Top centre in a timed shift (game/shiftmeter.js, Tyler, 2026-12-26): the seconds left as a plain number,
+and beside it how many of the shift's fares are made, as one strip of taxi checkers with a white tick
+between fares. A drop-off slides the yellow on to the next tick; fares over the quota show as "+1" after
+the strip. There are no rider icons in it on purpose: a group of three is one fare, and three heads would
+say three. The checkers are fitted to whole pairs between ticks (`checkerWidth`), so eight fares cut the
+strip as cleanly as three.
+
+- **Quota not in, 20 s left** (`WARN_SECS`): the number goes red and beats on the second. This is the
+  warning a player can act on.
+- **Quota not in, 10 s left** (`ALARM_SECS`): the number shakes loose and a 3D alarm clock bursts out of it,
+  big and spinning, then drops into the number's place and rattles, harder from 5 s. The fares still missing
+  blink red. At the buzzer its bells fly off and a spring comes out of the top.
+- **Quota in**: the number and the strip go green and the clock never comes, or goes back to being a number.
+  An alarm that rang every shift would stop meaning anything.
+- **Off duty**: the countdown (or the event's label) in words over a full green strip.
+
+The clock (game/shiftclock.js) is a flipbook, not a live model: `tools/shiftclock.mjs` renders it to
+`assets/hud/shiftclock.webp` (38 pictures) and a 2D canvas draws them for the ten seconds it is up. A second
+WebGL context would have compiled its shaders in the one second that can least afford a hitch. Only the
+number and wedge on its face are drawn live, with the exact affine transform an orthographic camera gives a
+turned face. It moves on the shift's own seconds, so a pause freezes it mid-rattle, and with
+`prefers-reduced-motion` it stands still.
+
+`?shiftclock=classic` is the notched bar with the mini taxi (game/shiftbar.js), which waves without a timed
+shift (`?timedshift=classic`) still use. The iPhone app has the notched bar: not ported yet.
+
+### Between shifts
 
 **The next shift starts as soon as the break has been used** (`callBreak` in main.js, `endBreak` in
 waves.js; Tyler, 2026-12-26: "I want to kill the awk idle time after you repair your taxi and emerge with
@@ -4494,7 +4528,7 @@ is a tap like every other choice in the game. Ignoring it is free: the racer jus
   30.9 u/s for 0.6s), with the drift kick's bark of fire, shake and whoosh and no word on screen
   (Tyler cut the "Rocket start!" label). It pays no combo and no fuel. Only a fresh press counts: a
   press on the "1", or a press on the "2" let go before the green, gets a plain start.
-  `?rocketstart=classic` turns it off.
+  In Joystick mode the same kick goes on the free car (`launch` in main.js). `?rocketstart=classic` turns it off.
 - **Too early fishtails** (Tyler: "if player hold loco too soon, at 3 and not 2, do a little fish
   tail then go (ala Mario kart)"). A press that comes down on the "3" (`EARLY_COUNT`), or a thumb
   already on the pill when the count starts, still held at the green: the tail steps out one way and
@@ -5317,7 +5351,8 @@ press; this is what says the mode is *still on*, which nothing but the draining 
 
 ## The burger run
 
-**Tap the burger joint.** The taxi drives itself round to the drive-through, crawls the lane, stops
+**Tap the burger joint** (or, in [Joystick mode](#steering), drive up onto its entrance: a tap does nothing
+there). The taxi drives itself round to the drive-through, crawls the lane, stops
 at the menu board and again at the pickup window, and comes back out onto the road with **15% of a
 tank** of boost — 2.25 seconds of it, the smallest top-up in the game and the only one that isn't
 paid out for a job. It is the only one the player pays *for*: **$10** off the run's cash
@@ -5445,18 +5480,18 @@ run. There are no levels.
 | Part | Kind | What it does | Price |
 |---|---|---|---|
 | Repairs | always there | full HP, and the damage goes | $10 to $40, by how much is missing |
-| Ram bar `bar` | useful | double the HP, throws cars aside, a quarter of the damage from graveyard walls | $120 |
-| Hot rod motor `engine` | useful | top speed +18%, pull +35%, gas and Loco both. Loco burns out of its side pipes, one flame each side | $180 |
-| Chrome wheels `tyres` | useful | a held drift charges a bigger boost | $120 |
-| Boxing glove `glove` | useful | punches cars out of the way | $200 |
-| Rider magnet `magnet` | useful | riders fly off the curb to the taxi | $200 |
-| Ejector seat `eject` | fun | riders sit on the trunk looking back, and are fired off it from further off | $150 |
-| Chameleon `cham` | fun | cops lose the taxi twice as fast; new colours every shift | $150 |
-| Roof goose `goose` | fun | honks, and its squawk stuns whoever chases you | $90 |
-| Disco ball `disco` | fun | the sidewalks dance | $60 |
-| Sombrero `sombrero` | fun | a very big hat | $60 |
-| Snow beanie `beanie` | fun | a woolly hat with a pom-pom | $60 |
-| Cowboy hat `cowboy` | fun | a brown hat with a sheriff's star | $60 |
+| Ram bar `bar` | useful | double the HP, throws cars aside, a quarter of the damage from graveyard walls | $60 |
+| Hot rod motor `engine` | useful | top speed +18%, pull +35%, gas and Loco both. Loco burns out of its side pipes, one flame each side | $90 |
+| Chrome wheels `tyres` | useful | a held drift charges a bigger boost | $60 |
+| Boxing glove `glove` | useful | punches cars out of the way | $100 |
+| Rider magnet `magnet` | useful | riders fly off the curb to the taxi | $100 |
+| Ejector seat `eject` | fun | riders sit on the trunk looking back, and are fired off it from further off | $75 |
+| Chameleon `cham` | fun | cops lose the taxi twice as fast; new colours every shift | $75 |
+| Roof goose `goose` | fun | honks, and its squawk stuns whoever chases you | $40 |
+| Disco ball `disco` | fun | the sidewalks dance | $8 |
+| Sombrero `sombrero` | fun | a very big hat | $8 |
+| Snow beanie `beanie` | fun | a woolly hat with a pom-pom | $8 |
+| Cowboy hat `cowboy` | fun | a brown hat with a sheriff's star | $8 |
 | The pack | one a break | two more parts in the deck | $20 |
 
 The stock and the draw are `game/upgrades.js`, with the reasons for each effect's shape. What matters:
@@ -5486,7 +5521,12 @@ The stock and the draw are `game/upgrades.js`, with the reasons for each effect'
   buying it first the only right answer. It was 25% more rider patience at first, which had nothing to do
   with being painted.
 
-**All of the prices are a first guess** and the first thing to tune. For testing, the **$1 store** row on the settings
+- **The first visit of a run can always buy something** (Tyler, 2026-12-27). A cleared shift 1 promises only one ride's
+  pay, and the shortest ride pays $8, so that is what the hats and the disco ball cost (`STARTER`), and the first deck's
+  fun card is always one of them. The perfect headless player, landing no combos, comes to that first visit with a median
+  $11 at cruise and $62 holding Loco, and to the second with $68 and $177.
+
+**The prices are for tuning by playing.** The parts cost about twice this at first. For testing, the **$1 store** row on the settings
 page (hidden until five taps on the heading) makes every part, pack and repair $1 (`dollarStore` in
 `game/upgrades.js`). A run with it on is never ranked.
 
@@ -5507,7 +5547,7 @@ shift"). On shift a tap on it does nothing, the door stays down for a taxi that 
 still on its way there when the next shift starts is sent back to its job. Story has no shifts, so there it
 is open all day. `?shophours=classic` is a garage open all run.
 
-**Off duty an undamaged taxi is let in**, by tap or by driving up. In Joystick mode the door therefore goes up
+**Off duty an undamaged taxi is let in**, by tap or, in Joystick mode, by driving up. There the door therefore goes up
 for any empty taxi in a break, so it stays shut until the taxi has been out of range once (`garageLeft`):
 without that it opened again behind every drive-out. A rider still has to be dropped off first.
 
@@ -5740,7 +5780,7 @@ the sign and for the mirror ball, which the probe checks for the sign.
 
 ## Repairs at the depot
 
-**Tap the depot with a damaged taxi** between shifts ([when it is open](#the-garage-shop)) and it drives itself back to its garage, goes in, and comes
+**Tap the depot with a damaged taxi** (or, in [Joystick mode](#steering), drive it up the driveway) between shifts ([when it is open](#the-garage-shop)) and it drives itself back to its garage, goes in, and comes
 back out with its [hit points](traffic.md#bumps-and-hit-points) full and every piece of
 [damage](traffic.md#bumps-and-hit-points) gone. The visit is
 [the opening vignette](#the-opening-vignette) played backwards and then forwards: the camera comes
@@ -5756,7 +5796,7 @@ Nothing would otherwise say a repair is a tap on the depot. The car wears its da
 car is a warning without an instruction, and the garage is a building like any other until you know
 what it is for. So a beat (`SHOW_DELAY`, 0.9s) after the taxi starts smoking —
 `SMOKE_FRACTION`, 60% HP (34% under `?hits=classic`), the third of the four [damage tiers](../src/game/taxidamage.js) — the depot
-says so in the docked speech card: **"TAXI GARAGE / Tap the garage for repairs"**, typed out over the
+says so in the docked speech card: **"TAXI GARAGE / Tap the garage for repairs"** ("Drive into the garage for repairs" in Joystick mode), typed out over the
 fuel arc, with the card's "…" tag on the garage door (`game/depotcall.js`). Earlier and it would be
 nagging about a swinging lamp; at the 20% plume it is one hit from too late. It is not answered and
 does not stop the world: it times out after `DEPOT_CALL_SECONDS` (4.5s of game time) and comes down

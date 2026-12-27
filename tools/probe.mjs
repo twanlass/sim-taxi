@@ -58,6 +58,8 @@ import { createRoboTaxis, RACE, DOWN_SECONDS, shiftRobos, SHIFT_ROBOS } from '..
 import { createRideShare, fleetFor, spawnGapFor, SHARE } from '../src/game/rideshare.js';
 import { feetShort, nearMissScale, rollShort, nearMissShot, NEAR_GAP, NEAR_BEATS, NEAR_EASE } from '../src/game/nearmiss.js';
 import { shiftDoneScale, shiftDoneCount, BEATS, TOTAL_MS } from '../src/game/shiftdone.js';
+import { checkerWidth, timerMood, WARN_SECS } from '../src/game/shiftmeter.js';
+import { ALARM_SECS, CLOCK_SHEET, clockFrames, clockPose, faceMatrix } from '../src/game/shiftclock.js';
 import { shiftStartScale, shiftStartCount, shiftStartFlight, shiftStartWords, START_BEATS, START_MS, FLY_AT } from '../src/game/shiftstart.js';
 import { createWaves, quotaFor, kerbSize, gapFor, paceFor, PATIENCE_SWING, GAP_SWING, BREAK_SECONDS, timedQuotaFor, shiftClockFor, patrolsFor } from '../src/game/waves.js';
 import { createBreakEvents, EVENTS } from '../src/game/breakevents.js';
@@ -66,7 +68,7 @@ import { createSantaRun, PRESENTS, PRESENT_PAY, COLLECT_SECONDS } from '../src/g
 import { createWeatherTurn, coverAt as weatherCoverAt } from '../src/game/weather.js';
 import { roboShellParts, roboBandGeometry, roboWellLiners, createRoboTaxiMesh, roboDoorGeometries } from '../src/geometry/robotaxi.js';
 import { setFareSeconds } from '../src/game/fares.js';
-import { ROBO_SPEED } from '../src/sim/traffic.js';
+import { stageCar, ROBO_SPEED } from '../src/sim/traffic.js';
 import { HOPPER_MOUTH, createGarbageTruckMesh } from '../src/geometry/garbage.js';
 import { createFireTruckMesh } from '../src/geometry/firetruck.js';
 import { truckPaint } from '../src/sim/traffic.js';
@@ -4285,6 +4287,20 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       && (rolled.reroll === null || rolled.reroll === rerollPrice(1)) && rerollPrice(1) > rerollPrice(0));
     shop.fit([rolled.ids[0]]);
     check('garage: a part that was bought is off the invoice', !shop.offer('shift 1', dice).ids.includes(rolled.ids[0]));
+    {
+      const { priceFor } = await import('../src/game/fares.js');
+      const shortest = priceFor({ i: 0, j: 0 }, { i: 1, j: 0 });
+      const cheapest = [];
+      let dearer = 0;
+      for (let k = 0; k < 200; k++) {
+        const run = createTaxiParts(store);
+        run.load(false);
+        cheapest.push(Math.min(...run.offer('shift 1', dice).ids.map(partPrice)));
+        if (run.offer('shift 2', dice).ids.some((id) => kindOf(id) === 'fun' && partPrice(id) > shortest)) dearer += 1;
+      }
+      check('garage: the first deck of a run has a card the shortest ride pays for, and the next draws from every fun part',
+        Math.max(...cheapest) <= shortest && dearer > 0, `$${Math.max(...cheapest)} against a $${shortest} ride`);
+    }
     shop.clear();
     shop.load(true);
     const bill = shop.bill([REPAIR_ID, 'bar', 'engine'], 0.5);
@@ -18147,6 +18163,18 @@ let chopperOrder; // likewise
       controller: createCityCamera(1.6, { zoom: PLAY_ZOOM }),
       aspect: () => 1.6, playZoom: PLAY_ZOOM, restFraming: () => ({ x: 0, z: 0 }),
     }).settle();
+    // Joystick mode lets go of the taxi in the same step as the cut, after the shot has set its height.
+    {
+      const free = createFreeDrive({ taxi, stick: () => null, toScreen: (dx, dz) => ({ x: dx, y: dz }),
+        live: () => !taxi.staged, gasHeld: () => true, locoHeld: () => false });
+      free.update(1 / 60);
+      const wasFree = taxi.free;
+      stageCar(taxi, site.kerbX - 1, site.exitZ, Math.PI);
+      taxi.kerbLift = 0.3;
+      free.update(1 / 60);
+      check('...at the forecourt\'s height from its first frame, in Joystick mode too',
+        wasFree && !taxi.free && taxi.kerbLift === 0.3, `lift ${taxi.kerbLift}`);
+    }
   }
 
   // --- The player's skip: a tap during the sequence, from behind the cut to black in game/wipe.js.
@@ -25663,6 +25691,22 @@ let chopperOrder; // likewise
     && shiftStartWords(FLY_AT) === 1 && shiftStartWords(FLY_AT + START_BEATS.fly / 2) === 0 && shiftStartFlight(FLY_AT) === 0 && shiftStartFlight(START_MS) === 1 && START_MS < 3000
     && w.state.shiftLeft === shiftClockFor(w.state.wave),
     `${START_MS} ms, clock back to ${w.state.shiftLeft}s`);
+
+  check('the shift timer: red at 20 s and a clock at 10 only while short of the quota, never once it is in',
+    timerMood(WARN_SECS + 0.01, 3, 4) === 'calm' && timerMood(WARN_SECS, 3, 4) === 'warn' && timerMood(ALARM_SECS, 3, 4) === 'alarm'
+    && timerMood(0, 3, 4) === 'alarm' && [60, 15, 5, 0].every((s) => timerMood(s, 4, 4) === 'made') && timerMood(null, 0, 1) === 'none');
+  const cuts = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((q) => 164 / q / checkerWidth(q));
+  check('the shift meter: whole pairs of checkers between every two ticks, however many fares',
+    cuts.every((c) => Math.abs(c - Math.round(c)) < 1e-9 && Math.round(c) % 2 === 0) && checkerWidth(10) > 5, cuts.map(Math.round).join(' '));
+  // The face is drawn over the picture by arithmetic, so it has to agree with the rotation the picture was shot at.
+  const turn = CLOCK_SHEET.rest;
+  const [ma, mb, mc, md, me, mf] = faceMatrix(turn);
+  const spot = new THREE.Vector3(0.5, 0.3, CLOCK_SHEET.faceZ).applyEuler(new THREE.Euler(CLOCK_SHEET.pitch, turn, 0));
+  const poses = [9.99, 9.7, 9, 6.2, 4.9, 0.1].map((s) => clockPose(s));
+  check('the shift clock: its digits sit on the turned face, and it settles in the number\'s place',
+    Math.abs(ma * 0.5 + mc * -0.3 + me - spot.x) < 1e-6 && Math.abs(mb * 0.5 + md * -0.3 + mf + spot.y) < 1e-6
+    && clockFrames().length === 38 && poses[1].scale > 1.7 && poses[2].scale < 1.3 && poses.every((q) => Number.isFinite(q.yaw + q.scale + q.roll))
+    && clockPose(0, 1).open === 1, poses.map((q) => q.scale.toFixed(2)).join(' '));
 
   let shift = 2;
   let on = true;
