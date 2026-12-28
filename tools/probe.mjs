@@ -227,7 +227,7 @@ import { POP_SCALE_DIAMOND, POP_SCALE_RIDER, POP_TIME } from '../src/game/select
 import { createTaxiMesh, taxiSideToward, taxiDoorPoint } from '../src/geometry/taxi.js';
 import { createTape } from '../src/game/replay.js';
 import { STREET, streetParts } from '../src/geometry/streettaxi.js';
-import { setSantaHat, spineAt, HAT_X, CONE_BASE, BAND_R, HAT_SCALE } from '../src/geometry/santahat.js';
+import { setSantaHat, spineAt, CONE_BASE } from '../src/geometry/santahat.js';
 import { isCarOffScreen } from '../src/game/taxifinder.js';
 import { createPlaneMesh, PLANE_SPAN, PLANE_UNDERSIDE } from '../src/geometry/plane.js';
 import { createFlyover, trailRoll, heading, PROP_SPIN } from '../src/game/flyover.js';
@@ -15846,8 +15846,8 @@ function rideToPickup() {
     'main.js constructs WebGLRenderer with stencil: true');
 }
 
-// The Santa hat (geometry/santahat.js): on the car only when the city is dressed, beside the roof
-// sign rather than over it, and its hand-written cone wound outward face by face.
+// The Santa hat (geometry/santahat.js): on the car only when the city is dressed, in place of the roof
+// sign, and its hand-written cone wound outward face by face.
 {
   const plain = createTaxiMesh();
   check('no Santa hat on an everyday taxi', plain.hat === null && !plain.group.getObjectByName('santaHat'));
@@ -15878,51 +15878,29 @@ function rideToPickup() {
       if (n.dot(mid.clone().sub(best)) <= 0) inward += 1;
     }
     check('every face of the Santa hat\'s cone faces outwards', faces > 100 && inward === 0, `${faces} faces, ${inward} wound inside out`);
-    // A shop hat takes the Santa hat's place, and its crown has to hide the sign: left forward, the sign
-    // came 0.21 out through the front of it.
-    if (dressed.sign) for (const id of Object.keys(HATS)) {
-      const beside = dressed.sign.anchor.position.x;
-      dressed.setParts({ [id]: 1 });
-      dressed.group.updateMatrixWorld(true);
-      const straw = dressed.group.getObjectByName(`taxi-part-${id}`);
-      const side = straw.material.side;
-      straw.material.side = THREE.DoubleSide;
-      const axis = straw.getWorldPosition(new THREE.Vector3());
-      const ray = new THREE.Raycaster();
-      let out = 0; let tested = 0;
-      for (const part of dressed.sign.parts) {
-        const at = part.geometry.attributes.position;
-        for (let i = 0; i < at.count; i++) {
-          const v = new THREE.Vector3().fromBufferAttribute(at, i).applyMatrix4(part.matrixWorld);
-          if (v.y < axis.y + 0.1) continue; // behind the brim
-          const from = axis.clone().setY(v.y);
-          const far = v.distanceTo(from);
-          if (far < 1e-3) continue;
-          tested += 1;
-          ray.set(from, v.clone().sub(from).normalize());
-          out = Math.max(out, far - (ray.intersectObject(straw, false)[0]?.distance ?? 0));
-        }
-      }
-      straw.material.side = side;
-      dressed.setParts({ [id]: 0 });
-      check(`the roof sign stays inside a ${id} worn at the holidays, and goes back beside the Santa hat`,
-        tested > 10 && out < 1e-3 && dressed.sign.anchor.position.x === beside, `${out.toFixed(2)} out over ${tested} points`);
-    }
-    // The band clears the roof sign's trim along the car (both in car-local units, before TAXI_SCALE).
+    // The roof sign comes off for a hat on the roof itself, and only there (`dressRoof`): beside the Santa hat it
+    // hung over the windshield, and inside a shop hat its pop flipped out through the crown.
     if (dressed.sign) {
-      dressed.group.updateMatrixWorld(true);
-      const inv = dressed.group.matrixWorld.clone().invert();
-      const box = (obj) => new THREE.Box3().setFromObject(obj).applyMatrix4(inv);
-      const hatBox = box(hat.anchor);
-      // The trim, the sign's longest part — the anchor's own box takes in its ghost rim.
-      const signBox = box(dressed.sign.parts[0]);
-      // Only the band is level with the sign; the cone rises above it.
-      const bandFront = HAT_X + BAND_R * HAT_SCALE;
-      check('the Santa hat\'s band stands clear of the roof sign', signBox.min.x - bandFront > 0.02,
-        `band front ${bandFront.toFixed(3)}, sign rear ${signBox.min.x.toFixed(3)}`);
-      check('the moved roof sign stays on the roof', signBox.max.x < 0.48, `sign front ${signBox.max.x.toFixed(3)}`);
-      check('the Santa hat sits on the roof, not in it', hatBox.min.y >= 1.75 + 0.01, `hat base ${hatBox.min.y.toFixed(3)}`);
+      const on = () => dressed.sign.anchor.visible;
+      const wrong = on() ? ['Santa'] : [];
+      const tryOn = (parts, want) => {
+        dressed.setParts(parts);
+        if (on() !== want) wrong.push(Object.keys(parts).join('+'));
+        dressed.setParts(Object.fromEntries(Object.keys(parts).map((id) => [id, 0])));
+        if (on()) wrong.push(`Santa after ${Object.keys(parts).join('+')}`);
+      };
+      for (const id of Object.keys(HATS)) {
+        tryOn({ [id]: 1 }, false);
+        tryOn({ [id]: 1, siren: 1 }, false);
+        for (const under of ['goose', 'disco', 'eject']) tryOn({ [id]: 1, [under]: 1 }, true);
+      }
+      for (const id of ['goose', 'disco', 'siren']) tryOn({ [id]: 1 }, true);
+      check('the roof sign comes off under a hat, and stays for whatever else is up there', wrong.length === 0, wrong.join(', '));
+      check('a taxi with no hat keeps its roof sign', plain.sign.anchor.visible);
     }
+    dressed.group.updateMatrixWorld(true);
+    const hatBox = new THREE.Box3().setFromObject(hat.anchor).applyMatrix4(dressed.group.matrixWorld.clone().invert());
+    check('the Santa hat sits on the roof, not in it', hatBox.min.y >= 1.75 + 0.01, `hat base ${hatBox.min.y.toFixed(3)}`);
     // It leans back under a boost and settles upright.
     hat.settle();
     hat.update(1 / 60, 0);

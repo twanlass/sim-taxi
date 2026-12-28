@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { bakeColor, setFinish, FINISH } from '../util/geo.js';
+import { bakeColor, setFinish, softenNormals, FINISH } from '../util/geo.js';
 import { PALETTE, color } from '../palette.js';
 import {
   CHASSIS_LIFT, archedBodyGeometries, wheelGeometries, extrudeOutlines,

@@ -12,7 +12,7 @@ import {
 } from './lights.js';
 import { addGhostOutline, addGhostMask } from './ghostoutline.js';
 import { createRoofSign, ROOF_SIGN } from './roofsign.js';
-import { createSantaHat, santaHatOn, HAT_X, SIGN_FORWARD } from './santahat.js';
+import { createSantaHat, santaHatOn, HAT_X } from './santahat.js';
 import { mirrorParts, MIRRORS } from './mirrors.js';
 import { chipPaint } from './taxiscratches.js';
 import { trimParts, bullBarGeometry, motorGeometry, dressWheelGeometry, createChameleon } from './taxiparts.js';
@@ -94,9 +94,8 @@ export const SCREEN_FOOT = 1.15 + CHASSIS_LIFT;
 // cab is longer and the screen's foot lands just behind the front axle (x = 1.02) rather than well
 // back of it; the tail stays put.
 const CABIN_GROW = 0.25;
-/** Where the roof sign stands along the car: on its own, and with the Santa hat behind it. */
+/** Where the roof sign stands along the car, on its own. */
 const SIGN_HOME = BODY ? -0.12 : -0.2 + CABIN_GROW / 2;
-const SIGN_BY_HAT = -0.2 + CABIN_GROW / 2 + SIGN_FORWARD;
 const CABIN_FRONT_X = -0.2 + CAR_LEN * 0.25 + CABIN_GROW;
 
 /** Lean the vertices of `geo` at or ahead of `fromX` back by SCREEN_RAKE per unit over the foot. */
@@ -500,15 +499,16 @@ export function createTaxiMesh() {
   // the car, as it was after it first came off at the workshop bench (see that file for why it came
   // back and what it does differently this time).
   //
-  // At the holidays (`setSantaHat`, the snow) an oversized Santa hat takes the back of the roof and
-  // the sign moves up to the front of it to make room (geometry/santahat.js).
+  // At the holidays (`setSantaHat`) an oversized Santa hat takes the roof, and the sign comes off for it
+  // as it does for any hat (`dressRoof`).
   const hat = santaHatOn() ? createSantaHat({ x: HAT_X, y: ROOF_Y }) : null;
   if (hat) {
     group.add(hat.anchor);
     for (const mesh of hat.meshes) mesh.userData.pickable = 'taxi';
   }
-  const sign = ROOF_SIGN ? createRoofSign({ x: hat ? SIGN_BY_HAT : SIGN_HOME, y: ROOF_Y }) : null;
+  const sign = ROOF_SIGN ? createRoofSign({ x: SIGN_HOME, y: ROOF_Y }) : null;
   if (sign) {
+    sign.anchor.visible = !hat;
     group.add(sign.anchor);
     for (const part of sign.parts) part.userData.pickable = 'taxi';
   }
@@ -1044,9 +1044,12 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     discoRig.rotation.z = seatOn ? BY_SEAT.tilt : DISCO.tilt;
     const santa = Boolean(hat) && !(back || fitted.disco || fitted.skis || worn);
     if (hat) hat.anchor.visible = santa;
-    // The sign makes way for what stands up straight behind it, the Santa hat included. Under a shop hat it
-    // has to be home: that is the only place the crown is tall enough to hold it.
-    if (sign) sign.anchor.position.x = back ? ROOF_FRONT : santa ? SIGN_BY_HAT : SIGN_HOME;
+    // The sign makes way for what stands up straight behind it, and comes off for a hat on the roof itself. Beside
+    // the Santa hat it hung over the windshield; inside a shop hat, its pop on a drop-off flipped out through the crown.
+    if (sign) {
+      sign.anchor.position.x = back ? ROOF_FRONT : SIGN_HOME;
+      sign.anchor.visible = !santa && !(worn && !seatOn && !fitted.goose && !fitted.disco);
+    }
     setShown(beaconLead, fitted.siren > 0 && !onHat && !beside);
     const shaved = onHat && fitted.mohawk > 0;
     beacon.scale.setScalar(beside ? BEACON_BESIDE.size : shaved ? BEACON_ON_MOHAWK.size : 1);

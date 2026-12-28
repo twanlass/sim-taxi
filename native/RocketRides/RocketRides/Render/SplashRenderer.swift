@@ -627,6 +627,7 @@ final class SplashPartWorn {
         // The web's `MIRROR_LIGHT` before the game has a sun to give it.
         mesh.pose(zap: nil, beam: nil, sun: V3(0.6, 0.23, 0.77), dark: 0)
         if let x = mesh.signX { sign?.position.x = x }
+        sign?.visible = !mesh.hatOnRoof
         hat?.position.y = Float(TAXI_ROOF_Y + 0.02 + 0.42 * k.hop)
         hat?.setEuler(0, 0, 0.12 * k.hop + 0.16 * k.drag)
     }
