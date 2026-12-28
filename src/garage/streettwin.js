@@ -181,13 +181,14 @@ export function createStreetTwin({ mid, kit }) {
         taxi.setParts(next);
         fittedParts = next;
         shell.geometry.setDrawRange(0, bodyOnly);
-        for (const w of rears) w.visible = !next.tyres;
+        for (const w of rears) w.visible = !next.tyres && !next.monster;
         shine();
       }
       taxi.updatePaint(yaw);
 
       stand.position.copy(mid.group.position);
       body.position.copy(mid.chassis.position);
+      body.position.y += taxi.rideHeight() / TAXI_SCALE;
       body.rotation.copy(mid.chassis.rotation);
       bar.position.y = kit.bar.position.y;
       if (next.engine) {
