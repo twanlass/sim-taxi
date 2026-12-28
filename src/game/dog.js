@@ -25,7 +25,7 @@ export function createDog({ taxi, group = null, fitted = () => false, pose = () 
     out: createSpring({ k: 80 + n * 12, c: 5.5, min: 0.06, max: 1.05 }),
     tip: createSpring({ k: 60, c: 5, min: -1, max: 1 }),
   }));
-  const blown = createSpring({ k: 70, c: 8.5, min: 0, max: 1.06 });
+  const blown = createSpring({ k: 70, c: 8.5, min: 0, max: 1 });
   const swing = createSpring({ k: 62, c: 3.6, min: -1.25, max: 1.25 });
   const shown = dogIdle(0);
   let clock = 0;
@@ -49,8 +49,8 @@ export function createDog({ taxi, group = null, fitted = () => false, pose = () 
       ear.back.v += Math.abs(jolt) * 0.55;
       ear.out.v += Math.abs(jolt) * 0.8;
       // Thrown back by the gas and forward by the brakes; turning left throws both of them right.
-      ear.back.step(0.1 + 1.42 * wind + 0.12 * fast + 0.45 * air + along * 0.017 + 0.07 * wind * flap, dt);
-      ear.out.step(0.12 + 0.3 * wind + 0.55 * air + s * side * 0.02 + 0.06 * wind * Math.sin(clock * 13 + n), dt);
+      ear.back.step(0.1 + 0.9 * wind + 0.1 * fast + 0.45 * air + along * 0.017 + 0.07 * wind * flap, dt);
+      ear.out.step(0.12 + 0.38 * wind + 0.45 * air + s * side * 0.02 + 0.06 * wind * Math.sin(clock * 13 + n), dt);
       ear.tip.step(0.1 - ear.back.v * 0.06 + (0.2 + 0.2 * fast) * wind * flap, dt);
       Object.assign(shown.ears[n], { back: ear.back.x, out: ear.out.x, tip: ear.tip.x });
     });

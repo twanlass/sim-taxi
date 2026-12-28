@@ -5812,9 +5812,14 @@ the sign and for the mirror ball, which the probe checks for the sign.
 curve every frame (`geometry/dogears.js`, `flexTo`), and `game/dog.js` is what moves them, off the same springs as the
 glove and the magnet:
 
-- The ears hang when the taxi stands still, stream out behind it from about 15 u/s and lift when it is in the air.
+- The ears leave the top of the hat, fold over and hang when the taxi stands still, stream out behind it from about
+  15 u/s and lift when it is in the air. They roll flat as they stream, because the camera looks down on them: edge on,
+  one sticking up behind the hat is a rabbit's (the first build, which Tyler said "don't read dog yet").
 - The tongue hangs over the grille and pants when the taxi stops, blows up over the hood from 7 to 12 u/s, and is
-  whipped from side to side in a drift. It goes over the ram bar's rail and round the hot rod's motor.
+  whipped from side to side in a drift. It hangs out through the ram bar's opening and is blown up in front of the bar
+  and of the hot rod's motor. A sprung hood throws it off, so it hangs until the hood is down.
+- **It never goes into the car.** `tools/tongueclear.mjs` bends it to every pose, with and without the bar and the motor,
+  and finds what it cuts through past the mouth. The probe runs it (Tyler: "fix the clipping").
 - **With the boxing glove on the tongue stays in.** They come out from under the same lip of the hood.
 - On the ejector seat the hat faces off the back of the car, as they all do there, so the ears stream the other way
   (`way` in `earCurve`).

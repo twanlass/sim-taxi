@@ -107,13 +107,13 @@ export function wearSplashPart(taxi, id, at) {
     part.position.y = y + 0.42 * p.hop;
     part.rotation.z = 0.12 * p.hop + 0.16 * p.drag;
   };
-  // Ears straight up on the way down, and both of them and the tongue out behind as it goes.
+  // Ears flung up on the way down, and both of them and the tongue out behind as it goes.
   moves.dog = (p, t) => {
     hat(p);
     const { ears, tongue } = dogIdle(t);
     const flap = Math.sin(t * 24);
     ears.forEach((ear, n) => {
-      ear.back += 2 * p.up - 0.4 * p.ring + (1.45 + 0.08 * flap) * p.drag;
+      ear.back += 1.5 * p.up - 0.4 * p.ring + (0.95 + 0.08 * flap) * p.drag;
       ear.out += 0.5 * p.up + 0.45 * Math.abs(p.ring) + 0.25 * p.drag;
       ear.tip += 0.3 * p.ring + 0.3 * p.drag * (n ? flap : -flap);
     });

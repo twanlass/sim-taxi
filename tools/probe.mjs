@@ -131,6 +131,7 @@ import { createEjector, EJECT_REACH, blastSize, seatPop } from '../src/game/ejec
 import { createGoose, SQUAWK_REACH } from '../src/game/goose.js';
 import { createDog } from '../src/game/dog.js';
 import { dogEarGeometry, dogTongueGeometry } from '../src/geometry/dogears.js';
+import { tongueClear, MOUTH } from './tongueclear.mjs';
 import { HATS, discoBallGeometry } from '../src/geometry/rooftoys.js';
 import { createDisco, dancingAt, DANCE_REACH } from '../src/game/disco.js';
 import { createCollisions, TAXI_HP, bumpDamage, hitImpact, impactDamage, penetration, setCrush, setCrushSplash, CRUSH_SPLASH } from '../src/sim/collisions.js';
@@ -3924,7 +3925,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     const slide = drive(18, 3, { drift: {} });
     const wreck = drive(22, 3, { crashed: true });
     check('dog ears hang when the taxi stops and stream out behind at speed',
-      still.ears < 0.3 && still.ear.min.y < -0.9 && still.ear.min.x > -0.6 && fast.ears > 1.2 && fast.ear.min.x < -1 && fast.ear.min.y > -0.4,
+      still.ears < 0.3 && still.ear.min.y < -0.6 && still.ear.max.y > 0.1 && still.ear.min.x > -0.6 && fast.ears > 0.85 && fast.ear.min.x < -0.8 && fast.ear.min.y > still.ear.min.y + 0.1,
       `down ${still.ear.min.y.toFixed(2)} at rest, back ${fast.ear.min.x.toFixed(2)} at speed`);
     check('the tongue hangs and pants at a stop, blows back over the hood at speed, and cracks both ways in a drift',
       still.back < 0.1 && still.len[1] - still.len[0] > 0.15 && still.tongue.min.y < 0.6 && fast.back > 0.9 && fast.tongue.min.y > 1 && fast.tongue.max.y > 1.6
@@ -3943,6 +3944,9 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     };
     const skins = [dogEarGeometry(-1), dogEarGeometry(1), dogTongueGeometry(), ...['ear-left', 'ear-right', 'tongue'].map((n) => mesh(n).geometry)];
     check('the ears and the tongue are wound facing out, straight and bent', skins.every((g) => volume(g) > 0.02), skins.map((g) => volume(g).toFixed(3)).join(' '));
+    const cut = [{}, { bar: 1 }, { engine: 1 }, { bar: 1, engine: 1 }].map((parts) => tongueClear(parts, [-1.25, 0, 0.8]));
+    check('the tongue never goes into the taxi, in any pose, with or without the ram bar and the motor',
+      cut.every(({ along }) => along > 0 && along <= MOUTH), cut.map(({ along, part }) => `${along.toFixed(2)} along at ${part}`).join(', '));
     const out = mesh('tongue').visible;
     car.setParts({ dog: 1, glove: 1 });
     const gloved = mesh('tongue').visible;

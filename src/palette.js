@@ -782,7 +782,7 @@ export const PALETTE = {
   // The dog ears: a beagle's, darker than the cowboy's felt. The tongue is the vet clinic's dog's (`dogTongue`).
   pupFur: '#A9632F',
   pupBlaze: '#F7EEDD',
-  pupEar: '#5A301A',
+  pupEar: '#6B3A20',
   pupLining: '#E79C8C',
   pupCrease: '#D8466A',
   partGold: '#E0A93A',
