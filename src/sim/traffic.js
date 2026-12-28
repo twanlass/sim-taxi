@@ -17,7 +17,7 @@ import {
   sirenBaseGeometry, sirenBaseAnchor,
   headlightGeometry, headlightAnchors, headlightMaterial, coneGeometry, coneMaterial, coneQuat,
 } from '../geometry/lights.js';
-import { createTaxiMesh, TAXI_ROLL_PIVOT } from '../geometry/taxi.js';
+import { createTaxiMesh, TAXI_ROLL_PIVOT, TAXI_SCALE } from '../geometry/taxi.js';
 import { inkAs, stampPolice } from '../game/inkclass.js';
 import { convertibleGeometry, convertibleInteriorGeometry, westfaliaGeometry } from '../geometry/classics.js';
 import { bumperGeometries, bumperAt, bumperLength, BUMPER_D, BUMPER_H } from '../geometry/bumpers.js';
@@ -139,6 +139,26 @@ export function locoWheelie(elapsed) {
     ? Math.sin((t / 0.28) * (Math.PI / 2))
     : (1 - (t - 0.28) / 0.72) ** 1.6;
   return WHEELIE_PEAK * shape;
+}
+
+/**
+ * The taxi swallowing a scared cop (game/spook.js; Tyler, 2026-12-27: "the front of the taxi pop up like
+ * it's a hungry hippo"). `car.chompT` counts from the bite: the nose snaps up, hangs open while the cop
+ * goes in under it, slams a little past level at CHOMP_SHUT, and the body swells once on the way down.
+ */
+export const CHOMP_SHUT = 0.36;
+export const CHOMP_DUR = 0.7;
+const CHOMP_PEAK = 0.62;
+const CHOMP_DIP = 0.07;
+export function chompPitch(t) {
+  if (t < 0.09) return CHOMP_PEAK * Math.sin((t / 0.09) * (Math.PI / 2));
+  if (t < 0.25) return CHOMP_PEAK;
+  if (t < CHOMP_SHUT) return CHOMP_PEAK - (CHOMP_PEAK + CHOMP_DIP) * ((t - 0.25) / (CHOMP_SHUT - 0.25)) ** 2;
+  return -CHOMP_DIP * Math.max(0, 1 - (t - CHOMP_SHUT) / 0.16);
+}
+export function chompSwell(t) {
+  const u = (t - CHOMP_SHUT) / (CHOMP_DUR - CHOMP_SHUT);
+  return u <= 0 ? 1 : 1 + 0.16 * Math.sin(Math.PI * Math.sqrt(u)) * (1 - u * 0.3);
 }
 
 const SIGNAL = {
@@ -5098,7 +5118,7 @@ export function createTraffic(
   // `policeCabMesh`, laid over the top. Its `colorIndex` is
   // left alone, so a cop car still carries the ordinary draw it would have had — which costs
   // nothing and means a cop is never the only car in the city with no colour of its own.
-  // ...unless it is running scared (game/spook.js), when the whole car is one candy pink.
+  // ...unless it is running scared (game/spook.js), when the whole car is ghost purple.
   const bodyColor = (car) => (car.police ? PALETTE[car.scared ? 'copSpooked' : 'policeBody'] : PALETTE.carBody[car.colorIndex]);
   // The Westfalia's two-tone is baked, so its instance colour is white — and so are its front
   // wheels', to match the rear pair baked into the same untinted body. Every body mesh gets the
@@ -6126,11 +6146,11 @@ export function createTraffic(
       writeLight(sirenRedMesh, car, red, false);
       writeLight(sirenBlueMesh, car, lit - red, false);
       // The housing by `police`, not `siren` — it is the paint's half of the bar, not the lamps'.
-      lightLocal.compose(SIREN_HOUSING_AT, LIGHT_QUAT, lightScale.setScalar(car.police ? 1 : 0));
+      // Both off while it is running scared (game/spook.js): the ghost's face is up there instead.
+      const cap = car.police && !car.scared ? 1 : 0;
+      lightLocal.compose(SIREN_HOUSING_AT, LIGHT_QUAT, lightScale.setScalar(cap));
       lightMatrix.multiplyMatrices(matrix, lightLocal);
       sirenHousingMesh.setMatrixAt(car.instanceIndex, lightMatrix);
-      // Off while it is running scared (game/spook.js): the ordinary roof under it is in the body's colour.
-      const cap = car.police && !car.scared ? 1 : 0;
       lightLocal.makeScale(cap, cap, cap);
       lightMatrix.multiplyMatrices(matrix, lightLocal);
       policeCabMesh.setMatrixAt(car.instanceIndex, lightMatrix);
@@ -9018,10 +9038,16 @@ export function createTraffic(
       // locoWheelie() for why it is shaped by hand rather than run through the spring. Clearing
       // the timer at the end keeps the pitch bookkeeping out of a weird state.
       let wheelieBoost = 0;
+      let swell = 1;
+      if (car.chompT != null) {
+        car.chompT += dt;
+        if (car.chompT >= CHOMP_DUR) car.chompT = null;
+        else { wheelieBoost = chompPitch(car.chompT); swell = chompSwell(car.chompT); }
+      }
       if (car.wheelieT !== undefined && car.wheelieT !== null) {
         car.wheelieT += dt;
         if (car.wheelieT >= WHEELIE_DUR) car.wheelieT = null;
-        else wheelieBoost = locoWheelie(car.wheelieT);
+        else wheelieBoost = Math.max(wheelieBoost, locoWheelie(car.wheelieT));
       }
       // Off a roadworks ramp. Read off distance travelled rather than a clock — see HOP_LEN —
       // so the arc is the same shape at cruise and in overdrive. Down to a floor: a taxi that
@@ -9251,6 +9277,7 @@ export function createTraffic(
         taxiGroup.rotation.set(roll + (car.kerbRoll || 0) + (car.over?.roll ?? 0), car.yaw,
           shownPitch + (car.kerbPitch || 0) + (car.over?.pitch ?? 0),
           BODY_EULER_ORDER);
+        taxiGroup.scale.setScalar(TAXI_SCALE * swell);
         if (barrel !== 0) {
           // Post-multiplied, so the turn is about the body's own long axis *after* the pitch — a
           // roll folded into the euler's X turns about the unpitched axis and wobbles the nose.

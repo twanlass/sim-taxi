@@ -3882,23 +3882,27 @@ prediction for a player on the stick.
 
 #### The orb
 
-`game/spook.js`, with the fleet's side of it in `spook`, `calm` and `beat` in `game/robbery.js`. An easter
-egg (Tyler, 2026-12-27; `?spook=classic` takes it out): about two seconds after the police first see the
-taxi, one glowing pink orb appears mid-block, 1.6 to 3.4 blocks away and ahead by preference. It is never
-on a bridge or a closed street, and never behind a building. There is one a getaway. Left far behind and
-off screen, it moves somewhere closer.
+`game/spook.js`, with the fleet's side of it in `spook`, `calm`, `eat` and `beat` in `game/robbery.js`. An
+easter egg (Tyler, 2026-12-27; `?spook=classic` takes it out): once the police have seen the taxi, one
+glowing purple orb is floating mid-block somewhere out of frame, 2.5 to 5 blocks away in any direction.
+Nothing points at it: finding it is part of it. It is never on a bridge or a closed street, and never
+behind a building. There is one a getaway, and it stays where it is.
 
-- **Drive through it and the police run away** for `SPOOK_TIME`, 8 s. Each cop turns pink inside a glowing
-  shell, shivers, loses its red ink outline and drives away from the taxi. They blink back for the last 2 s.
-- **Touching a scared cop throws it** (the glove's tumble, `game/tumble.js`) and pays `SPOOK_PAY`: $5, $10,
-  $15, then $20 a cop. A punch from the glove counts. The taxi takes no damage, and the cop is out of the
-  getaway.
+- **Drive through it and the police turn into ghosts** and run away for `SPOOK_TIME`, 8 s: purple and
+  glowing, a frightened white face on the nose and the tail, shivering, with no light bar and no red ink
+  outline. They blink back for the last 2 s.
+- **Reach one and the taxi eats it** (`bite`). Its front pops up, the cop is pulled in underneath, and the
+  nose slams shut (`chompPitch` in `sim/traffic.js`). The real car leaves the map on the frame it is
+  bitten and a stand-in is drawn going down. It pays `SPOOK_PAY`: $5, $10, $15, then $20 a cop.
+- **An eaten cop is not replaced** for the rest of that getaway (`state.eaten`, in `wanted`). To make the
+  orb weaker, turn that down first, then `SPOOK_TIME`.
+- One the boxing glove punches still flies. It pays the same, leaves the chase, and is replaced.
 - **A scared cop does not see you.** The heat meter keeps falling, at half pace while one is in view
   (`SPOOK_COOL`), so chasing them does not cost the escape. The meter reads "Cops on the run".
 - Nobody arrests, searches or blocks a road until it wears off. This is the one time traffic reacts to the
   player, and it is the police only.
-- **It is silent but for the bump on a catch.** The orb's pickup, the scared police (an 8 s loop) and the
-  catch each need a recording.
+- **It is silent but for the bump when the nose slams.** The orb's pickup, the scared police (an 8 s loop)
+  and the chomp each need a recording.
 
 **The rest of the board steps aside while it runs** (`concealed` in game/fares.js). Every rider
 waiting on the kerb is hidden — figure, crystal, disc, edge arrow, finder chip, tap target — with
