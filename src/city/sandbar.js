@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { bakeColor, hash01, propMaterial } from '../util/geo.js';
+import { bakeColor, hash01, propMaterial, stampEntry } from '../util/geo.js';
 import { PALETTE, jitterColor } from '../palette.js';
 import { makeRng } from '../util/rng.js';
 import {
@@ -13,7 +13,7 @@ import {
 import { KERB_H, PAVE_INSET } from './ground.js';
 import { bendNormals, grimeWall } from './grime.js';
 import { MAT, fillMat, groundMat, patchProc } from './procmat.js';
-import { benchParts, flowerBedParts, plantedCrowns, treeParts } from './props.js';
+import { flowerBedParts, plantedCrowns, treeParts } from './props.js';
 
 // The river's curves, the sandbar in the middle of it and the land down each bank (docs/river.md).
 //
@@ -378,6 +378,9 @@ const BEACH = [[1.12, -0.5], [1, 0], [0.86, 0.22], [0.72, 0.42], [0.66, 0.46]];
 const TURF = [[0.68, 0.45], [0.64, 0.6], [0.45, 0.78], [0, 0.85]];
 const ISLE_STEPS = 64;
 
+/** The anchor of whatever is no tree: nowhere a trunk ever is. */
+const OFF_MAP = 9999;
+
 function islePoint(isle, step, scale) {
   const a = (step / ISLE_STEPS) * Math.PI * 2;
   const k = scale * (1 + isle.l2 * Math.sin(2 * a + isle.p2) + isle.l3 * Math.sin(3 * a + isle.p3));
@@ -481,7 +484,7 @@ export function walkSlots(run) {
 }
 
 /**
- * The sandbar itself, and the trees, and benches on the two banks: one smooth mesh, on a stream
+ * The sandbar itself, and the trees, on the two banks: one smooth mesh, on a stream
  * of its own so planting a bank never moves anything else in the city.
  */
 export function createSandbar() {
@@ -510,26 +513,29 @@ export function createSandbar() {
     parts.push(...treeAt(x, WATER_Y + 0.7, z, rng, { height: rng.range(2.6, 4.4), canopy: rng.pick(PALETTE.sandbarTrees) }));
   }
 
+  // A bank tree carries its trunk as its anchor, so the taxi going through it shakes it (game/treesway.js).
+  const planted = [];
+  const plant = (x, z, size) => {
+    planted.push({ x, z });
+    for (const part of treeParts(x, z, rng, size)) parts.push(stampEntry(part, x, z, 0));
+  };
   for (const run of bankRuns()) {
     const toWater = -run.side;
     for (const { x, w, kind } of walkSlots(run)) {
       if (run.side < 0) {
         // The riverwalk: trees by the road, tables and benches by the water, as the walk's width allows.
-        // The tables are the taxi's to knock over, so they are not in this mesh (city/riverwalk.js).
+        // The tables and benches are the taxi's to knock over, so they are not in this mesh (city/riverwalk.js).
         if (kind === 0 || kind === 2) {
           const z = run.kerb + toWater * Math.min(1.45, w * 0.4);
           parts.push(...treePit(x, z, rng, kind === 2));
-          parts.push(...treeParts(x, z, rng, { low: 2.6, high: 3.5 }));
-        }
-        if (kind === 3 || (kind === 1 && w <= 4)) {
-          parts.push(...benchParts(x, run.waterAt(x) - toWater * 1.1, KERB_H + 0.01, 0, rng));
+          plant(x, z, { low: 2.6, high: 3.5 });
         }
       } else {
         // The park: trees on the lawn, wherever there is enough of it to stand one on.
         const lawnW = Math.abs(lawnEdge(run, x) - run.kerb) - LAWN_WALK;
         if (lawnW > 1 && rng.chance(0.85)) {
           const z = run.kerb - LAWN_WALK - lawnW * rng.range(0.35, 0.65);
-          parts.push(...treeParts(x + rng.range(-0.8, 0.8), z, rng, { low: 2.8, high: 4.2 }));
+          plant(x + rng.range(-0.8, 0.8), z, { low: 2.8, high: 4.2 });
         }
       }
     }
@@ -539,7 +545,8 @@ export function createSandbar() {
 
   const flatParts = parts.map((p) => (p.index ? p.toNonIndexed() : p));
   for (const p of flatParts) {
-    for (const name of Object.keys(p.attributes)) if (!['position', 'normal', 'color', 'aMat'].includes(name)) p.deleteAttribute(name);
+    for (const name of Object.keys(p.attributes)) if (!['position', 'normal', 'color', 'aMat', 'aEntry'].includes(name)) p.deleteAttribute(name);
+    if (!p.attributes.aEntry) stampEntry(p, OFF_MAP, OFF_MAP, 0);
   }
   const mesh = new THREE.Mesh(mergeGeometries(fillMat(flatParts), false), patchProc(propMaterial({ smooth: true })));
   flatParts.forEach((p) => p.dispose());
@@ -556,5 +563,5 @@ export function createSandbar() {
     y: () => WATER_Y + 0.68,
     root: PALETTE.sandbarGrass,
   };
-  return { mesh, isle, trunks, grass: [...lawns, isleLawn] };
+  return { mesh, isle, trunks, planted, grass: [...lawns, isleLawn] };
 }

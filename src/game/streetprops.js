@@ -7,7 +7,7 @@ import { isRigLane } from '../sim/traffic.js';
 import {
   mailboxGeometry, hotDogCartGeometry, letterGeometry, hotDogGeometry, MAILBOX_HALF, CART_HALF,
   cafeTableGeometry, stoolGeometry, sandwichBoardGeometry, newsboxGeometry, newspaperGeometry,
-  CAFE_HALF, SANDWICH_HALF, NEWSBOX_HALF,
+  CAFE_HALF, SANDWICH_HALF, NEWSBOX_HALF, BENCH_HALF, benchGeometry, plankGeometry,
 } from '../geometry/streetprops.js';
 
 // Street furniture the taxi can take out: a blue post box and a hot dog cart under a striped
@@ -40,7 +40,7 @@ import {
 // Joystick mode's. They have no lane and no swipe, and they go over the way the car is going.
 //
 // **And the riverwalk** (city/riverwalk.js; Tyler, 2026-12-28: "river is prime space for mailboxes, hydrants,
-// newspaper stands - destructibles"), on the square's terms: post boxes, newspaper boxes and café tables.
+// newspaper stands - destructibles"), on the square's terms: post boxes, newspaper boxes, benches and café tables.
 //
 // **Where.** The cart on a park's walk, the post boxes on built blocks. Only on the +X face, on
 // the lane running +Z past it, `SWIPE_S` along that lane. Both halves of that are forced. The camera sits off +X+Z, so a prop on a block's
@@ -82,6 +82,8 @@ const COUNTS = { mailbox: 2, cart: 1 };
 // Drawn a quarter bigger than modelled. At 1 the cart's umbrella was a dozen pixels on a phone at
 // play zoom and read as a smudge against the façade behind it.
 const PROP_SCALE = 1.25;
+// The bench is the parks' own, at the parks' size.
+const scaleOf = (kind) => (kind === 'bench' ? 1 : PROP_SCALE);
 const SWIPE_S = 4.2;          // along the lane, from its start
 const PAVE_IN = 0.5;          // the prop's centre, in from the kerb line onto the pavement
 const MIN_LANE = 11.5;        // the lane beside an arterial (10.67) is too short to come back off
@@ -125,6 +127,7 @@ const SPRAY = {
   mailbox: { count: 22, gravity: 11, terminal: 2.6, up: [4.5, 8], out: 3.2, carry: 0.35, spin: 9, bounce: 0 },
   cart: { count: 16, gravity: 26, terminal: 99, up: [5, 9], out: 2.6, carry: 0.4, spin: 14, bounce: 0.35 },
   cafe: { count: 3, gravity: 26, terminal: 99, up: [4, 7], out: 3, carry: 0.45, spin: 9, bounce: 0.35, scale: PROP_SCALE },
+  bench: { count: 7, gravity: 26, terminal: 99, up: [4, 8], out: 3.4, carry: 0.45, spin: 12, bounce: 0.35 },
   newsbox: { count: 14, gravity: 11, terminal: 2.6, up: [4, 7], out: 3, carry: 0.35, spin: 8, bounce: 0 },
 };
 /** The square's own props, which land one combo between them (main.js) and tip the way they are pushed. */
@@ -228,9 +231,12 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
   if (has('cafe')) geos.cafe = [cafeTableGeometry()];
   if (has('sandwich')) geos.sandwich = [sandwichBoardGeometry()];
   if (has('newsbox')) geos.newsbox = [newsboxGeometry('newsRed'), newsboxGeometry('newsBlue')];
-  // What a prop is once its spray has left it, where that shows: a table without its stools.
+  if (has('bench')) geos.bench = [benchGeometry()];
+  // What a prop is once its spray has left it, where that shows: a table without its stools, a bench without its slats.
   const spent = has('cafe') ? { cafe: cafeTableGeometry({ stools: false }) } : {};
+  if (has('bench')) spent.bench = benchGeometry({ slats: false });
   const halves = {
+    bench: BENCH_HALF,
     mailbox: MAILBOX_HALF, cart: CART_HALF, cafe: CAFE_HALF, sandwich: SANDWICH_HALF, newsbox: NEWSBOX_HALF,
   };
   const dealt = {};
@@ -245,7 +251,7 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
     const whole = dressed(p, plain, (canopy) => cafeTableGeometry({ canopy }));
     const after = spent[p.kind] && dressed(p, spent[p.kind], (canopy) => cafeTableGeometry({ canopy, stools: false }));
     const body = new THREE.Mesh(whole, material);
-    body.scale.setScalar(PROP_SCALE);
+    body.scale.setScalar(scaleOf(p.kind));
     body.castShadow = true;
     body.receiveShadow = true;
     body.name = 'streetprop-body';
@@ -262,6 +268,7 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
   const pools = {};
   const sprays = [['mailbox', letterGeometry(), 'letters'], ['cart', hotDogGeometry(), 'hotdogs']];
   if (has('cafe')) sprays.push(['cafe', stoolGeometry(), 'stools']);
+  if (has('bench')) sprays.push(['bench', plankGeometry(), 'planks']);
   if (has('newsbox')) sprays.push(['newsbox', newspaperGeometry(), 'papers']);
   for (const [kind, geo, name] of sprays) {
     const max = SPRAY[kind].count * Math.max(COUNTS[kind] ?? 0, plan.filter((p) => p.kind === kind).length);
@@ -379,10 +386,17 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
     // 0.35 behind a prop, so a box tipped that way lay half inside the building; and end over end
     // along the kerb stands a cart, twice as long as it is deep, on its end.
     // Out on the square there is no façade behind it, so a prop there does go the physical way.
-    const tx = prop.paved ? fx : 1 + 0.6 * fx;
-    const tz = prop.paved ? fz : 0.6 * fz;
+    // A bench only ever goes over its back or its front: end over end it would stand on its arm.
+    const tx = prop.kind === 'bench' ? 0 : prop.paved ? fx : 1 + 0.6 * fx;
+    const tz = prop.kind === 'bench' ? (fz < 0 ? -1 : 1) : prop.paved ? fz : 0.6 * fz;
     const tl = Math.hypot(tx, tz);
     prop.hit = { fx, fz, tx: tx / tl, tz: tz / tl, slide: Math.min(taxi.v ?? 0, 20) * 0.12 };
+    // Beside the river it stops at the railing rather than coming to rest on the air past it.
+    if (prop.floor) {
+      const lands = (s) => prop.floor(prop.x + fx * s + prop.hit.tx, prop.z + fz * s + prop.hit.tz) > 0;
+      while (prop.hit.slide > 0 && !lands(prop.hit.slide)) prop.hit.slide = Math.max(0, prop.hit.slide - 0.2);
+      if (!lands(prop.hit.slide)) { prop.hit.tx *= -1; prop.hit.tz *= -1; }
+    }
     if (prop.after) prop.body.geometry = prop.after;
     spray(prop, taxi);
     // Smaller than the barricade's 26: at that size the cloud covered the whole thing going over.
@@ -402,7 +416,7 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
       body.quaternion.copy(q);
       // Lifted by half its thickness as it goes over, since it pivots on the middle of its base.
       body.position.set(fx * slide * ease + tx * 0.25 * ease,
-        Math.sin(k * Math.PI) * 0.35 + prop.half.x * PROP_SCALE * ease, fz * slide * ease);
+        Math.sin(k * Math.PI) * 0.35 + prop.half.x * scaleOf(prop.kind) * ease, fz * slide * ease);
       if (prop.state === 'falling' && k >= 1) { prop.state = 'lying'; prop.t = 0; }
       if (prop.state === 'lying' && prop.t > LIE) { prop.state = 'sinking'; prop.t = 0; }
       if (prop.state === 'sinking') {

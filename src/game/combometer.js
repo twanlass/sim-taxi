@@ -68,6 +68,7 @@ export const COMBO_STEPS = {
   hotdog: { label: 'Hot Diggity', step: 0.5 },
   // Through the café tables on the square by the V, however many of them (main.js holds it to one).
   square: { label: 'Check, Please!', step: 0.5 },
+  bench: { label: 'Saved You a Seat', step: 0.5 },
   // Through a wooden fence (game/fencesmash.js), the first time for each one in a run.
   fence: { label: 'Knock Knock', step: 0.5 },
   // A fire hydrant taken off at the bolts (game/hydrants.js), each one once a shift.

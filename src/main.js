@@ -3962,6 +3962,10 @@ const foliageHits = freeDrive && FOLIAGE_FX ? (() => {
     const t = trees.get(key);
     if (!t || c.r > t.r) trees.set(key, { kind: 'tree', x: c.tx, z: c.tz, y: c.y, r: c.r, color: c.color });
   }
+  for (const t of river?.sandbar?.planted ?? []) {
+    const tree = trees.get(`${t.x},${t.z}`);
+    if (tree) tree.bank = true;
+  }
   for (const t of trees.values()) t.post = TREE_WALL && t.r >= BIG_TREE_R ? TRUNK_POST_R : 0;
   const beds = (props.beds ?? []).map((b) => ({
     kind: 'bed', x: b.x, z: b.z, y: KERB_H + b.radius * 0.6, r: b.radius, color: new THREE.Color(PALETTE.foliage),
@@ -3973,7 +3977,7 @@ const foliageHits = freeDrive && FOLIAGE_FX ? (() => {
 // moved the same vertices already, so the shake composes on top of it. At the holidays the bulbs in
 // the crowns and on the fir go with them, and the fir's star (game/holidaylights.js).
 const treeSway = foliageHits.length && TREE_SWAY
-  ? createTreeSway([propsMesh, canopyFuzz.mesh, ...(holidayLights?.meshes ?? [])]) : null;
+  ? createTreeSway([propsMesh, river?.sandbar?.mesh, canopyFuzz.mesh, ...(holidayLights?.meshes ?? [])]) : null;
 if (holidayLights && treeSway) holidayLights.sway = treeSway;
 const leaves = (fall && squall) || foliageHits.length
   ? createLeaves(scene, makeRng(runSeed + 337), fall && squall ? props.crowns.filter((c) =>
@@ -4019,7 +4023,8 @@ function driveThroughFoliage() {
       // at a crawl, full at 16 u/s (the gas top), and on up to `STRENGTH_MAX` at the Loco top (18.7).
       // Only the big ones — a median tree's crown and its bed share an anchor, so the bed would bend
       // with it.
-      if (treeSway && f.r >= BIG_TREE_R) treeSway.kick(f.x, f.z, vx, vz, 0.35 + speed / 16);
+      // The river banks' trees are all smaller than that, and stand clear of their planters' flowers.
+      if (treeSway && (f.r >= BIG_TREE_R || f.bank)) treeSway.kick(f.x, f.z, vx, vz, 0.35 + speed / 16);
       // 9 at a crawl to 25 at the Loco top: a crown torn through at speed is a shower.
       leaves.burst(f.x, f.y, f.z, f.r, f.color, Math.min(25, 8 + Math.round(speed * 0.9)),
         { vx, vz, groundY: FOLIAGE_GROUND_Y });
@@ -4181,7 +4186,7 @@ streetProps.onSmash(({ kind }) => {
   const square = SQUARE_KINDS.includes(kind);
   const again = square && fares.state.elapsed - squareComboAt < SQUARE_COMBO_GAP;
   if (square && !again) squareComboAt = fares.state.elapsed;
-  if (!fares.state.gameOver && !again) landCombo(square ? 'square' : kind === 'cart' ? 'hotdog' : 'mailbox');
+  if (!fares.state.gameOver && !again) landCombo(square ? 'square' : kind === 'cart' ? 'hotdog' : kind === 'bench' ? 'bench' : 'mailbox');
   haptic('drift-kick');
   controller.kickShake(0.7);
   sfx?.play('crash', { gain: 0.35, rate: kind === 'cart' ? 1.35 : 1.6 });

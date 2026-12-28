@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bakeColor, bakeColors } from '../util/geo.js';
 import { color } from '../palette.js';
+import { BENCH_LEN, benchParts } from '../city/props.js';
+import { makeRng } from '../util/rng.js';
 
 // The street furniture the taxi can knock over (game/streetprops.js): a blue post box and a hot dog cart
 // under a striped umbrella on the kerb, a café table, a sandwich board and a newspaper box on the square by
@@ -173,6 +175,23 @@ export function cafeTableGeometry({ stools = true, canopy = 'cafeGreen' } = {}) 
       parts.push(stool);
     }
   }
+  return merged(parts);
+}
+
+/**
+ * The park bench (`benchParts`), facing +Z. `slats: false` is the iron it leaves behind: the slats are its
+ * spray (`plankGeometry`).
+ */
+export const BENCH_HALF = { x: 0.31, z: BENCH_LEN / 2 };
+export function benchGeometry({ slats = true } = {}) {
+  const parts = benchParts(0, 0, 0, 0, makeRng(3));
+  return merged(slats ? parts : parts.slice(4));
+}
+
+/** A length of one of its slats, snapped off. */
+export function plankGeometry() {
+  const parts = [];
+  box(parts, BENCH_LEN * 0.55, 0.07, 0.22, 0, 0.035, 0, 'benchSlat');
   return merged(parts);
 }
 

@@ -23558,17 +23558,32 @@ let chopperOrder; // likewise
       const walkPlan = planRiverwalk();
       const standing = [...walkPlan.props, ...walkPlan.hydrants];
       const adrift = standing.filter((p) => Math.abs(under(p.x, p.z) - bankFloor(p.x, p.z)) > 0.03);
-      check('the riverwalk has post boxes, newspaper boxes and hydrants, all on its paving',
-        adrift.length === 0 && walkPlan.hydrants.length > 0 && ['mailbox', 'newsbox'].every((k) => walkPlan.props.some((p) => p.kind === k)),
+      check('the riverwalk has post boxes, newspaper boxes, benches and hydrants, all on its paving',
+        adrift.length === 0 && walkPlan.hydrants.length > 0 && ['mailbox', 'newsbox', 'bench'].every((k) => walkPlan.props.some((p) => p.kind === k)),
         `${adrift.length} of ${standing.length} off it`);
       const walkProps = createStreetProps(new THREE.Scene(), walkPlan.props, { rng: makeRng(9) });
-      const went = new Set();
-      walkProps.onSmash((p) => went.add(p));
       for (const p of walkProps.props) {
         for (let s = -4; s <= 4; s += 0.2) walkProps.update(1 / 60, { x: p.x + s, z: p.z, yaw: 0, v: 9, state: 'drive', free: true, passOffset: 0 });
       }
       check('...and the taxi takes out every one of them', walkProps.props.every((p) => p.state !== 'standing') && walkProps.props.length > 0,
         `${walkProps.props.map((p) => p.state).join(' ')}`);
+      // Nothing knocked over comes to rest on the air past the railing: driven at each from four sides.
+      let overWater = 0;
+      for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+        const again = createStreetProps(new THREE.Scene(), walkPlan.props, { rng: makeRng(9) });
+        for (const p of again.props) {
+          again.smash(p, { x: p.x, z: p.z, yaw, v: 18 });
+          if (bankFloor(p.x + p.hit.fx * p.hit.slide + p.hit.tx * 0.8, p.z + p.hit.fz * p.hit.slide + p.hit.tz * 0.8) !== KERB_H + 0.01) overWater += 1;
+        }
+      }
+      check('...and none of it ends up hanging over the water', overWater === 0, `${overWater} of ${walkPlan.props.length * 4}`);
+      // The banks' trees shake: each one's trunk is the anchor its own vertices carry (game/treesway.js).
+      const bankTrees = createSandbar();
+      const anchors = new Set();
+      const at = bankTrees.mesh.geometry.getAttribute('aEntry');
+      for (let v = 0; v < at.count; v++) anchors.add(`${at.getX(v)},${at.getY(v)}`);
+      check('the trees on the banks are anchored to their own trunks, so they sway', bankTrees.planted.length > 8
+        && bankTrees.planted.every((t) => anchors.has(`${Math.fround(t.x)},${Math.fround(t.z)}`)), `${bankTrees.planted.length} trees`);
       // ...and the bike lane down the river side of a bank road ends where the kerb starts to turn: no
       // red or green paint on the road beside a corner's curve (Tyler, 2026-12-28).
       let paint = 0;

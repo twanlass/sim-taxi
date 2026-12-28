@@ -60,10 +60,11 @@ const BED_EDGE = 0.4;
 const BED_MID = 3.8;
 const BED_LEDGE = 0.9;
 const BED_SLOPE = 3.2;
-// What the water's own colour is multiplied by at the margins and over the deepest bed: green shallows, a
-// navy middle. The sky the surface mirrors lifts both, so these run further apart than they look.
-const TINT_SHALLOW = [0.8, 1.3, 1.12];
-const TINT_DEEP = [0.2, 0.36, 0.56];
+// What the water's own colour is multiplied by at the margins and over the deepest bed: silty shallows, a
+// dark green middle. The sky the surface mirrors lifts both, so these run further apart than they look.
+// A clean turquoise going to navy read as a swimming pool (Tyler, 2026-12-28).
+const TINT_SHALLOW = [1.45, 1.15, 0.45];
+const TINT_DEEP = [0.85, 0.74, 0.28];
 // The lip: how far out from each wall the reflection is pushed up toward a mirror, and how strong
 // at the wall itself. Real water does this where the surface bends up into a meniscus and the
 // grazing angle climbs; 0.55 units is ~4px at play zoom, a line rather than a band.
@@ -112,15 +113,23 @@ const ABSORB = [1.4, 0.85, 0.7];
 const SHINE = 90;
 const GLINT = 1.4;
 // The bright web light makes on the bed. Scaled by direct sun only, so it goes out with the sun. The first is
-// at the margins, where the bed is close under the surface; it falls to the second over the deep.
-const CAUSTIC = 3.8;
-const CAUSTIC_DEEP = 0.7;
+// at the margins, where the bed is close under the surface; it falls to the second over the deep, and is
+// there by CAUSTIC_REACH of the way down. A web over the whole river was the pool's other half.
+const CAUSTIC = 2.8;
+const CAUSTIC_DEEP = 0.0;
+const CAUSTIC_REACH = 0.45;
+// How much the river's web is drawn out along the current.
+const CAUSTIC_STRETCH = 0.6;
 // The size of the web, before its own rotations: a cell comes out about 2 units across.
 const CAUSTIC_SCALE = 0.42;
-// Over the deep the bed is too far down to see, so the web hangs in the water itself, this far under the
-// surface and this strong. Without it the middle of the river was one flat blue.
-const SHAFT_DEPTH = 1.1;
-const SHAFT = 0.8;
+// The current: long streaks of smooth and ruffled water sliding downstream, which is what says river. The
+// water's colour and the sky it mirrors both swing by these much from a slick to a riffle.
+const FLOW_SPEED = 0.55;
+// What the river's open water does to what it mirrors: silt takes the clean blue out of the sky. Without it
+// the sky was most of what the river looked like, and any tint above came out the same blue.
+const REFLECT_TINT = [0.55, 0.62, 0.44];
+const FLOW_SHADE = 0.34;
+const FLOW_SHEEN = 0.7;
 // Foam where the water laps: a broken line this wide against everything the river meets, and a second that
 // rolls in to the sandbar from ISLE_ROLL out. FOAM is how much of the foam's colour the line takes.
 const FOAM = 0.75;
@@ -363,6 +372,26 @@ float waterCaustic(vec2 p) {
   return d2 * d2 * d2 * 1.6;
 }
 
+float waterNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(waterHash(i).x, waterHash(i + vec2(1.0, 0.0)).x, f.x),
+    mix(waterHash(i + vec2(0.0, 1.0)).x, waterHash(i + vec2(1.0, 1.0)).x, f.x), f.y);
+}
+
+// The current at p, 0 on a slick to 1 on a riffle. Its lanes are counted across the river between the two
+// banks, so they bend with them, and are pushed aside by the sandbar.
+float waterFlow(vec2 p, vec2 shore, float isle) {
+  float lane = (p.y - 0.5 * (shore.x + shore.y)) * 15.0 / max(shore.y - shore.x, 1.0);
+  if (uWaterIsle.z > 0.0) lane -= 2.2 * clamp((p.y - uWaterIsle.y) / uWaterIsle.w, -1.0, 1.0) * exp(-0.45 * isle);
+  float x = p.x - uWaterTime * ${num(FLOW_SPEED)};
+  float bend = 0.5 * sin(x * 0.23 + lane * 0.4);
+  float n = 0.6 * waterNoise(vec2(x * 0.13, (lane + bend) * 0.95))
+          + 0.4 * waterNoise(vec2(x * 0.3 - uWaterTime * 0.1, (lane + bend) * 2.3 + 17.0));
+  return smoothstep(0.28, 0.72, n);
+}
+
 // The foam at p: edge is how far the nearest wall is, isle how far the sandbar. The line breathes in and out
 // and breaks up along its length.
 float waterFoam(vec2 p, float edge, float isle) {
@@ -558,12 +587,13 @@ const compose = () => /* glsl */ `
     // The light reaching down there: what the surface itself received, less its own colour, plus
     // the caustic web on whatever is in direct sun.
     vec3 irr = outgoingLight / max(diffuseColor.rgb, vec3(0.02));
-    under *= irr + waterSun * RECIPROCAL_PI * mix(${num(CAUSTIC)}, ${num(CAUSTIC_DEEP)}, deep) * waterCaustic(seen.xz);
+    under *= irr + waterSun * RECIPROCAL_PI * mix(${num(CAUSTIC)}, ${num(CAUSTIC_DEEP)}, smoothstep(0.0, ${num(CAUSTIC_REACH)}, deep))
+      * waterCaustic(seen.xz * vec2(${num(CAUSTIC_STRETCH)}, 1.0));
     vec3 T = exp(-vec3(${ABSORB.map(num).join(', ')}) * s);
     vec3 body = mix(outgoingLight * mix(vec3(${TINT_SHALLOW.map(num).join(', ')}), vec3(${TINT_DEEP.map(num).join(', ')}), deep), under, T);
     #ifdef WATER_SMOOTH
-      body += diffuseColor.rgb * waterSun * RECIPROCAL_PI * ${num(SHAFT)} * deep
-        * waterCaustic((vWaterWorld + rd * ${num(SHAFT_DEPTH)}).xz);
+      float flow = (waterFlow(vWaterWorld.xz, shore, isleOut) - 0.5) * smoothstep(0.05, 0.4, deep);
+      body *= 1.0 + ${num(FLOW_SHADE)} * flow;
     #endif
 
     // And up, off the facet, to the far wall, a bridge or the sky.
@@ -573,6 +603,8 @@ const compose = () => /* glsl */ `
     fres = ${num(REFLECT_FLOOR)} + ${num(1 - REFLECT_FLOOR)} * fres;
 
     #ifdef WATER_SMOOTH
+      fres *= 1.0 + ${num(FLOW_SHEEN)} * flow;
+      refl *= mix(vec3(1.0), vec3(${REFLECT_TINT.map(num).join(', ')}), smoothstep(0.1, 0.6, deep));
       // The lip at each wall, in world units from the nearer one.
       fres = max(fres, ${num(RIM_REFLECT)} * (1.0 - smoothstep(0.0, ${num(RIM_W)}, edge)));
       vec3 water = mix(body, refl, fres) + waterSpec * ${num(GLINT)};
@@ -632,7 +664,7 @@ let tsl = null;
 const tslConstants = () => (tsl ??= {
   KERB_H, WATER_Y, GRIME_RISE, GRIME_DEPTH, RAIL_H, RAIL_W, DECK_THICK, BED_EDGE, BED_MID, RIM_W, RIM_REFLECT, RIM_GLOW, RIM_GLOW_W,
   SMOOTH_AMP, SMOOTH_DETAIL, EDGE_SOFT, SEA_BED, SEA_RUN_IN, F0, REFLECT_FLOOR, ABSORB, SHINE, GLINT, CAUSTIC,
-  REACH_SHOULDER, ISLE_SHELF, BED_LEDGE, BED_SLOPE, TINT_SHALLOW, TINT_DEEP, CAUSTIC_DEEP, CAUSTIC_SCALE, SHAFT, SHAFT_DEPTH, FOAM, FOAM_W, ISLE_ROLL,
+  REACH_SHOULDER, ISLE_SHELF, BED_LEDGE, BED_SLOPE, TINT_SHALLOW, TINT_DEEP, CAUSTIC_DEEP, CAUSTIC_SCALE, CAUSTIC_REACH, CAUSTIC_STRETCH, FLOW_SPEED, FLOW_SHADE, FLOW_SHEEN, REFLECT_TINT, FOAM, FOAM_W, ISLE_ROLL,
 });
 let waterNodes = null;
 

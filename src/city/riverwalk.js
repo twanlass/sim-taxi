@@ -11,7 +11,7 @@ import { sightlineClear } from '../game/sightline.js';
 // own: game/streetprops.js sprays the letters, papers and stools, and game/hydrants.js the water.
 //
 // Along the kerb, in the gaps between the trees, and only where the camera has a clear line. The café
-// tables stand by the railing, in the slots city/sandbar.js leaves for them.
+// tables and the benches stand by the railing, in the slots city/sandbar.js leaves for them.
 
 /** Of each along the kerbs, and how far apart two of the same must be. */
 const KERBSIDE = [
@@ -56,6 +56,9 @@ export function planRiverwalk() {
     for (const { x, w, kind } of slots) {
       if (run.side < 0 && kind === 1 && w > 4 && inView(x)) {
         props.push({ kind: 'cafe', x, z: run.waterAt(x) - toWater * 1.6, canopy: rng.pick(CANOPIES), paved: true, floor });
+      }
+      if (run.side < 0 && (kind === 3 || (kind === 1 && w <= 4)) && inView(x)) {
+        props.push({ kind: 'bench', x, z: run.waterAt(x) - toWater * 1.1, paved: true, floor });
       }
       const at = x + 1.5;
       const z = run.kerb + toWater * KERB_IN;
