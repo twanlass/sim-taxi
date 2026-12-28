@@ -1,0 +1,475 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { bakeColor, propMaterial } from '../util/geo.js';
+import { PALETTE, jitterColor } from '../palette.js';
+import { makeRng } from '../util/rng.js';
+import {
+  GRID_I, lineX, halfRoadZ, riverBanks, riverRoadKerbs, SANDBAR,
+} from './grid.js';
+import {
+  bridgeLines, bridgeSpan, channelWest, coastFor, waterEdges, RAIL_H, RAIL_POST_PITCH, RAIL_W,
+  WALK_RAMP, WATER_Y,
+} from './river.js';
+import { KERB_H, PAVE_INSET } from './ground.js';
+import { grimeWall } from './grime.js';
+import { MAT, fillMat, groundMat, patchProc } from './procmat.js';
+import { benchParts, plantedCrowns, treeParts } from './props.js';
+
+// The river's curves, the sandbar in the middle of it and the land down each bank (docs/river.md).
+//
+// The streets stay on the grid. What bends is the water's edge: each bank has a strip of land between
+// its road and the channel (`BANK_LAND`, grid.js), and the water swells out into it wherever there is
+// no bridge. Under every bridge the channel is exactly what `waterEdges` says it is, so nothing about a
+// deck, a leaf or a jump knows any of this happened.
+//
+// A swell is a `reach`: a stretch of x and how far each bank gives way at the middle of it. The same
+// three numbers draw the walls here, shape the water sheet (river.js) and run in the water's shader
+// (riverwater.js, gpuwater.js), so the four agree by construction.
+
+/** How much of a reach each of its two shoulders takes. The rest, in the middle, is at full swell. */
+export const REACH_SHOULDER = 0.42;
+/** The least walk left between a bank road's kerb and the water at full swell is `BANK_LAND` less these. */
+const MID_SWELL = { north: 5.8, south: 5.5 };
+const END_SWELL = 4;
+const END_REACH = 26;
+/** Straight water left either side of a bridge, past the ramp its walk comes up on. */
+const BRIDGE_CLEAR = 0.4;
+
+const smooth01 = (t) => { const c = Math.max(0, Math.min(1, t)); return c * c * (3 - 2 * c); };
+
+let plan = null;
+let planned = '';
+
+/**
+ * Where the river swells and where the sandbar lies: `{ reaches: [{ x0, x1, north, south }], isle }`.
+ *
+ * The big one, with the sandbar in it, is the widest gap between two bridges. That gap is always two
+ * blocks: the island's crossings are lines 1 and 4 and one of the two between (`planRiver`), and the
+ * line the L crosses on is the one with no road. The two ends of the river take one bank each, so the
+ * channel wanders rather than bulging in the middle of two straights.
+ */
+export function planShore() {
+  if (!SANDBAR || !riverBanks()) return null;
+  const lines = bridgeLines();
+  const key = JSON.stringify([lines.map((i) => [i, bridgeSpan(i).kind, bridgeSpan(i).outer]), riverBanks()]);
+  if (key === planned) return plan;
+  planned = key;
+  plan = null;
+  if (lines.length < 2) return null;
+  const edges = waterEdges();
+  const reachTo = (i) => {
+    const s = bridgeSpan(i);
+    return s.outer + (s.kind === 'fixed' ? WALK_RAMP : 0) + BRIDGE_CLEAR;
+  };
+  const west = (i) => lineX(i) - reachTo(i);
+  const east = (i) => lineX(i) + reachTo(i);
+  let k = 0;
+  for (let n = 1; n + 1 < lines.length; n++) if (lines[n + 1] - lines[n] > lines[k + 1] - lines[k]) k = n;
+  const mid = { x0: east(lines[k]), x1: west(lines[k + 1]), ...MID_SWELL };
+  const first = west(lines[0]);
+  const last = east(lines[lines.length - 1]);
+  // Toward the drawbridge end of the gap, out from under the train: the L crosses on the line in the
+  // middle of it, and its truss hides whatever is just up-screen of it.
+  const drawAt = bridgeSpan(lines[k]).kind === 'draw' ? -1 : 1;
+  // Nearer the north bank than the south: the boats take the south channel (`boatZ`), which is the
+  // one in front of the sandbar from this camera, so a barge is never lost behind the trees.
+  // Its length is what the barge leaves it: at 0.35 of the stretch the stern
+  // of a barge swinging back in under the drawbridge ran half a unit up the tip of the beach.
+  const isle = {
+    x: (mid.x0 + mid.x1) / 2 + drawAt * 1.6, z: edges.z0 + 1.3, rx: (mid.x1 - mid.x0) * 0.3, rz: 3.7, drawAt,
+    l2: 0.05, p2: 0.6, l3: 0.09, p3: 2.2,
+  };
+  plan = {
+    reaches: [
+      { x0: first - END_REACH, x1: first, north: 0, south: END_SWELL },
+      mid,
+      { x0: last, x1: last + END_REACH, north: END_SWELL, south: 0 },
+    ],
+    isle,
+  };
+  return plan;
+}
+
+const swell = (r, x) => {
+  const w = (r.x1 - r.x0) * REACH_SHOULDER;
+  return smooth01((x - r.x0) / w) * smooth01((r.x1 - x) / w);
+};
+
+/** The water's two edges at a world x: `waterEdges`, plus whatever the banks give way by there. */
+export function shoreAt(x) {
+  const { z0, z1 } = waterEdges();
+  let n = 0;
+  let s = 0;
+  for (const r of planShore()?.reaches ?? []) {
+    const b = swell(r, x);
+    n += r.north * b;
+    s += r.south * b;
+  }
+  return { z0: z0 - n, z1: z1 + s };
+}
+
+/** How far (x, z) is inside the sandbar's waterline, negative out in the water; -Infinity without one. */
+export function isleDepth(x, z) {
+  const isle = planShore()?.isle;
+  if (!isle) return -Infinity;
+  const nx = (x - isle.x) / isle.rx;
+  const nz = (z - isle.z) / isle.rz;
+  const a = Math.atan2(nz, nx);
+  const k = 1 + isle.l2 * Math.sin(2 * a + isle.p2) + isle.l3 * Math.sin(3 * a + isle.p3);
+  return Math.hypot(x - isle.x, z - isle.z) * (k / Math.max(Math.hypot(nx, nz), 1e-4) - 1);
+}
+
+/** Every x the shoreline needs a vertex at: each unit through a swell, nothing down the straights. */
+export function shoreColumns() {
+  const out = [];
+  for (const { x0, x1 } of planShore()?.reaches ?? []) {
+    const n = Math.ceil(x1 - x0);
+    for (let k = 0; k <= n; k++) out.push(x0 + ((x1 - x0) * k) / n);
+  }
+  return out;
+}
+
+/**
+ * How far off the middle of the river a boat steers at a world x, to pass the sandbar on the south. It
+ * starts `BOAT_LEAD` before the banks do, still under the bridge: a barge is 13.75 long, so one that only
+ * turned with the bank had its bow at the beach before its middle had moved over.
+ */
+const BOAT_SWING = 4;
+const BOAT_LEAD = 2;
+export function boatSwing(x) {
+  const r = planShore()?.reaches[1];
+  return r ? BOAT_SWING * swell({ x0: r.x0 - BOAT_LEAD, x1: r.x1 + BOAT_LEAD }, x) : 0;
+}
+
+// --- The land ----------------------------------------------------------------
+
+/** A flat polygon at y, from world (x, z) points in any winding. */
+function flat(points, y, col, mat) {
+  const pts = points.map(([x, z]) => new THREE.Vector2(x, -z));
+  if (THREE.ShapeUtils.isClockWise(pts)) pts.reverse();
+  const geo = new THREE.ShapeGeometry(new THREE.Shape(pts));
+  geo.rotateX(-Math.PI / 2);
+  geo.translate(0, y, 0);
+  const part = bakeColor(geo, col);
+  return mat === undefined ? part : groundMat(part, mat);
+}
+
+/** A bar of square section from one 3D point to another. */
+function bar(a, b, thick, col) {
+  const len = Math.hypot(b[0] - a[0], b[2] - a[2]);
+  const geo = new THREE.BoxGeometry(len, thick, thick);
+  geo.rotateY(-Math.atan2(b[2] - a[2], b[0] - a[0]));
+  geo.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+  return bakeColor(geo, col);
+}
+
+/** The railing round a curving edge: `straightRailing`'s, following a line of points. */
+function curvedRailing(line, col) {
+  const parts = [];
+  for (let k = 0; k + 1 < line.length; k++) {
+    const [ax, az] = line[k];
+    const [bx, bz] = line[k + 1];
+    for (const [h, thick] of [[RAIL_H - RAIL_W / 2, RAIL_W], [RAIL_H * 0.5, RAIL_W * 0.7]]) {
+      parts.push(bar([ax, KERB_H + h, az], [bx, KERB_H + h, bz], thick, col));
+    }
+  }
+  const at = (x) => {
+    const k = Math.max(0, Math.min(line.length - 2, line.findIndex(([px]) => px > x) - 1));
+    const [ax, az] = line[k];
+    const [bx, bz] = line[k + 1];
+    return az + ((bz - az) * (x - ax)) / (bx - ax || 1);
+  };
+  const x0 = line[0][0];
+  const x1 = line[line.length - 1][0];
+  const posts = [x0 + RAIL_W / 2, x1 - RAIL_W / 2];
+  for (let x = Math.ceil(x0 / RAIL_POST_PITCH) * RAIL_POST_PITCH; x < x1; x += RAIL_POST_PITCH) {
+    if (posts.every((p) => Math.abs(p - x) > RAIL_W * 2)) posts.push(x);
+  }
+  for (const x of posts) {
+    const post = new THREE.BoxGeometry(RAIL_W, RAIL_H, RAIL_W);
+    post.translate(x, KERB_H + RAIL_H / 2, at(x));
+    parts.push(bakeColor(post, col));
+  }
+  return parts;
+}
+
+/** The stretches of each bank between two bridges, with the corners a bridge's own geometry leaves. */
+function bankRuns(x0, x1) {
+  const kerbs = riverRoadKerbs();
+  const banks = riverBanks();
+  const spans = bridgeLines().map(bridgeSpan);
+  const runs = [];
+  for (const side of [-1, 1]) {
+    const kerb = side < 0 ? kerbs.z0 : kerbs.z1;
+    const bank = side < 0 ? banks.z0 : banks.z1;
+    const waterAt = (x) => (side < 0 ? shoreAt(x).z0 : shoreAt(x).z1);
+    for (let k = 0; k <= spans.length; k++) {
+      const a = spans[k - 1] ?? null;
+      const b = spans[k] ?? null;
+      const ramp = (s) => (s?.kind === 'fixed' ? WALK_RAMP : 0);
+      const road = [a ? a.cx + a.half : x0, b ? b.cx - b.half : x1];
+      const deck = [a ? a.cx + a.outer : x0, b ? b.cx - b.outer : x1];
+      const open = [deck[0] + ramp(a), deck[1] - ramp(b)];
+      const xs = [...open, ...shoreColumns().filter((x) => x > open[0] + 0.05 && x < open[1] - 0.05)].sort((p, q) => p - q);
+      runs.push({ side, kerb, bank, road, deck, open, waterAt, shore: xs.map((x) => [x, waterAt(x)]), a, b });
+    }
+  }
+  return runs;
+}
+
+/**
+ * Both banks: the wall in the water, the raised land behind it and the railing along the edge. Handed
+ * back as parts for the river's own shell (`createRiver`), which is what makes them one draw call.
+ */
+export function createBankLand({ x0, x1, kerbCol, walkCol, wallCol }) {
+  const solid = [];
+  const lawn = new THREE.Color(PALETTE.park);
+  for (const run of bankRuns(x0, x1)) {
+    const { side, kerb, bank, road, deck, open, shore } = run;
+    // From the abutment's own line to the water the walk's ramp and the footway own the corner
+    // (`walkRamp`, river.js), so the outline steps round them.
+    const outline = (inset, corner) => {
+      const z = (v, d) => v - side * d;     // `d` toward the water from the road's side
+      return [
+        [road[0] + inset, z(kerb, inset)], [road[1] - inset, z(kerb, inset)],
+        [road[1] - inset, z(bank, 0)], ...(run.b ? [[corner[1], bank]] : []),
+        ...shore.slice().reverse().map(([x, w]) => [Math.min(corner[1], Math.max(corner[0], x)), w + side * inset]),
+        ...(run.a ? [[corner[0], bank]] : []), [road[0] + inset, z(bank, 0)],
+      ].filter((p, n, all) => {
+        const q = all[(n + 1) % all.length];
+        return Math.hypot(p[0] - q[0], p[1] - q[1]) > 1e-4;
+      });
+    };
+
+    // The kerb, all the way round: the band the road and the water both see.
+    const kerbLine = outline(0, deck);
+    const kerbLoop = [...kerbLine, kerbLine[0]];
+    for (let k = 0; k + 1 < kerbLoop.length; k++) {
+      const [ax, az] = kerbLoop[k];
+      const [bx, bz] = kerbLoop[k + 1];
+      // Out of the land: the loop runs one way round on the north bank and the other on the south.
+      const out = side < 0 ? 1 : -1;
+      solid.push(upright(ax, az, bx, bz, KERB_H, 0, [(bz - az) * out, -(bx - ax) * out], kerbCol));
+    }
+    solid.push(flat(kerbLine, KERB_H, kerbCol));
+    const inner = [open[0], open[1]];
+    solid.push(flat(outline(PAVE_INSET, inner), KERB_H + 0.01, walkCol, MAT.PAVING));
+
+    // The south bank is a park: a lawn inside its paving, with a walk left at the road and at the water.
+    if (side > 0) {
+      const from = road[0] + 1.3;
+      const to = road[1] - 1.3;
+      const edge = [];
+      for (let x = from; x < to; x += 1) edge.push([x, lawnEdge(run, x)]);
+      edge.push([to, lawnEdge(run, to)]);
+      solid.push(flat([[from, kerb - 1.3], [to, kerb - 1.3], ...edge.reverse()], KERB_H + 0.02, lawn, MAT.LAWN));
+    }
+
+    for (let k = 0; k + 1 < shore.length; k++) {
+      const [ax, az] = shore[k];
+      const [bx, bz] = shore[k + 1];
+      solid.push(grimeWall(ax, az, bx, bz, (bz - az) * side, -(bx - ax) * side, 0, WATER_Y - 0.6, wallCol));
+    }
+    // ...and on under the ramp to the abutment, where the edge is straight.
+    for (const [a, b] of [[deck[0], open[0]], [open[1], deck[1]]]) {
+      if (b - a > 1e-3) solid.push(grimeWall(a, run.waterAt(a), b, run.waterAt(b), 0, -side, 0, WATER_Y - 0.6, wallCol));
+    }
+    solid.push(...curvedRailing(shore, wallCol));
+  }
+  // Under the decks, between the two ends of a run.
+  for (const span of bridgeLines().map(bridgeSpan)) {
+    const e = waterEdges();
+    for (const [z, facing] of [[e.z0, 1], [e.z1, -1]]) {
+      solid.push(grimeWall(span.cx - span.outer, z, span.cx + span.outer, z, 0, facing, 0, WATER_Y - 0.6, wallCol));
+    }
+  }
+  return { solid };
+}
+
+/** How near the water the south lawn comes at x: a walk's width off the railing, and off the bridges' corners. */
+const lawnEdge = (run, x) => {
+  const inDeck = x < run.open[0] + 1 || x > run.open[1] - 1;
+  return Math.min(run.kerb - 1.6, inDeck ? run.bank + 0.6 : run.waterAt(x) + 1.5);
+};
+
+/** One upright quad from (ax, az) to (bx, bz), wound to face `n`. */
+function upright(ax, az, bx, bz, top, bottom, n, col) {
+  const A = [ax, top, az]; const B = [bx, top, bz]; const C = [bx, bottom, bz]; const D = [ax, bottom, az];
+  const faces = -(top - bottom) * (bz - az) * n[0] + (top - bottom) * (bx - ax) * n[1] < 0;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(
+    (faces ? [A, B, C, A, C, D] : [A, C, B, A, D, C]).flat(),
+  ), 3));
+  return bakeColor(geo, col);
+}
+
+// --- The sandbar and what stands on the banks ----------------------------------
+
+/** Sand rings and the lawn on them, as `[scale of the outline, height over the water]`. */
+const BEACH = [[1.12, -0.5], [1, 0], [0.86, 0.22], [0.72, 0.42], [0.66, 0.46]];
+const TURF = [[0.68, 0.45], [0.64, 0.6], [0.45, 0.78], [0, 0.85]];
+const ISLE_STEPS = 64;
+
+function islePoint(isle, step, scale) {
+  const a = (step / ISLE_STEPS) * Math.PI * 2;
+  const k = scale * (1 + isle.l2 * Math.sin(2 * a + isle.p2) + isle.l3 * Math.sin(3 * a + isle.p3));
+  return [isle.x + Math.cos(a) * isle.rx * k, isle.z + Math.sin(a) * isle.rz * k];
+}
+
+/** Rings lofted into one smooth-lit surface, coloured per ring. */
+function mound(isle, rings, cols, mat) {
+  const pos = [];
+  const idx = [];
+  const colour = [];
+  rings.forEach(([scale, h], r) => {
+    for (let s = 0; s < ISLE_STEPS; s++) {
+      const [x, z] = islePoint(isle, s, scale);
+      pos.push(x, WATER_Y + h, z);
+      colour.push(...cols[r].toArray());
+    }
+  });
+  for (let r = 0; r + 1 < rings.length; r++) {
+    for (let s = 0; s < ISLE_STEPS; s++) {
+      const t = (s + 1) % ISLE_STEPS;
+      const [a, b, c, d] = [r * ISLE_STEPS + s, r * ISLE_STEPS + t, (r + 1) * ISLE_STEPS + s, (r + 1) * ISLE_STEPS + t];
+      idx.push(a, c, b, b, c, d);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  const out = geo.toNonIndexed();
+  out.setAttribute('color', new THREE.BufferAttribute(new Float32Array(idx.flatMap((v) => colour.slice(v * 3, v * 3 + 3))), 3));
+  return mat === undefined ? out : groundMat(out, mat);
+}
+
+/** A tree on ground that is not at kerb height: the parts and the leaf cards' lobes both move. */
+function treeAt(x, y, z, rng, options) {
+  const from = plantedCrowns().length;
+  const parts = treeParts(x, z, rng, options);
+  for (const part of parts) part.translate(0, y - KERB_H, 0);
+  for (const lobe of plantedCrowns().slice(from)) lobe.y += y - KERB_H;
+  return parts;
+}
+
+function umbrellaTable(x, z, rng) {
+  const parts = [];
+  const y = KERB_H + 0.01;
+  const add = (geo, col, gx = x, gz = z) => { geo.translate(gx, 0, gz); parts.push(bakeColor(geo, col)); };
+  const pole = new THREE.CylinderGeometry(0.05, 0.05, 2.1, 6); pole.translate(0, y + 1.05, 0);
+  add(pole, PALETTE.pole);
+  const top = new THREE.CylinderGeometry(0.55, 0.55, 0.08, 14); top.translate(0, y + 0.78, 0);
+  add(top, PALETTE.riverwalkUmbrellaPale);
+  const accent = rng.pick(PALETTE.riverwalkUmbrellas);
+  for (let k = 0; k < 8; k++) {
+    const panel = new THREE.ConeGeometry(1.3, 0.55, 1, 1, false, (k / 8) * Math.PI * 2, Math.PI / 4);
+    panel.translate(0, y + 2.2, 0);
+    add(panel, k % 2 ? PALETTE.riverwalkUmbrellaPale : accent);
+  }
+  const turn = rng.range(0, Math.PI);
+  for (let k = 0; k < 3; k++) {
+    const a = turn + (k * Math.PI * 2) / 3;
+    const stool = new THREE.CylinderGeometry(0.2, 0.2, 0.46, 10); stool.translate(0, y + 0.23, 0);
+    add(stool, PALETTE.benchSlat, x + Math.cos(a) * 0.95, z + Math.sin(a) * 0.95);
+  }
+  return parts;
+}
+
+/** A plank jetty off the riverwalk's wall, on four piles. */
+function jetty(x, wallZ) {
+  const parts = [];
+  const box = (w, h, d, ox, y, oz, col) => {
+    const geo = new THREE.BoxGeometry(w, h, d);
+    geo.translate(x + ox, y, wallZ + oz);
+    parts.push(bakeColor(geo, col));
+  };
+  for (let k = 0; k < 7; k++) box(0.72, 0.14, 1.7, (k - 3) * 0.8, WATER_Y + 0.45, 0.95, PALETTE.riverDock);
+  for (const ox of [-2.6, 2.6]) box(0.24, 1.5, 0.24, ox, WATER_Y + 0.3, 1.92, PALETTE.trunk);
+  return parts;
+}
+
+/**
+ * The sandbar itself, and the trees, tables and benches on the two banks: one smooth mesh, on a stream
+ * of its own so planting a bank never moves anything else in the city.
+ */
+export function createSandbar() {
+  const shape = planShore();
+  if (!shape) return null;
+  const { isle } = shape;
+  const rng = makeRng(Math.round(Math.abs(isle.x * 977 + isle.z * 131)) + 61);
+  const parts = [];
+
+  const dry = jitterColor(PALETTE.sandbarDry, rng, { l: 0.02 });
+  const wet = new THREE.Color(PALETTE.sandbarWet);
+  parts.push(mound(isle, BEACH, [wet, wet, dry, dry, dry]));
+  const turf = jitterColor(PALETTE.sandbarGrass, rng, { l: 0.02 });
+  parts.push(mound(isle, TURF, TURF.map(() => turf), MAT.LAWN));
+
+  // Trees down the spine, thicker toward the drawbridge so the end under the train runs out as bare sand.
+  const trunks = [];
+  for (let n = 0; n < 90 && trunks.length < 11; n++) {
+    const u = isle.drawAt * rng.range(-0.4, 0.6);
+    const v = rng.range(-0.36, 0.36);
+    if (Math.hypot(u, v / 0.8) > 0.6) continue;
+    const x = isle.x + u * isle.rx;
+    const z = isle.z + v * isle.rz;
+    if (trunks.some((t) => Math.hypot(t[0] - x, t[1] - z) < 1.5)) continue;
+    trunks.push([x, z]);
+    parts.push(...treeAt(x, WATER_Y + 0.7, z, rng, { height: rng.range(2.6, 4.4), canopy: rng.pick(PALETTE.sandbarTrees) }));
+  }
+
+  const west = -Math.min(channelWest(), coastFor(-1));
+  const east = coastFor(1);
+  for (const run of bankRuns(west, east)) {
+    const x0 = run.open[0] + 2;
+    const x1 = run.open[1] - 2;
+    const wide = (x) => Math.abs(run.waterAt(x) - run.kerb);
+    let slot = rng.int(0, 3);
+    for (let x = x0; x <= x1; x += 3) {
+      const w = wide(x);
+      const toWater = -run.side;
+      if (run.side < 0) {
+        // The riverwalk: trees by the road, tables and benches by the water, as the walk's width allows.
+        const kind = slot++ % 4;
+        if (kind === 0 || kind === 2) {
+          parts.push(...treeParts(x, run.kerb + toWater * Math.min(1.3, w * 0.35), rng, { low: 2.6, high: 3.5 }));
+        }
+        if (kind === 1 && w > 4) parts.push(...umbrellaTable(x, run.waterAt(x) - toWater * 1.9, rng));
+        if (kind === 3 || (kind === 1 && w <= 4)) {
+          parts.push(...benchParts(x, run.waterAt(x) - toWater * 1.1, KERB_H + 0.01, 0, rng));
+        }
+      } else {
+        // The park: trees on the lawn, wherever there is enough of it to stand one on.
+        const lawnW = Math.abs(lawnEdge(run, x) - run.kerb) - 1.3;
+        if (lawnW > 1 && rng.chance(0.85)) {
+          const z = run.kerb - 1.3 - lawnW * rng.range(0.35, 0.65);
+          parts.push(...treeParts(x + rng.range(-0.8, 0.8), z, rng, { low: 2.8, high: 4.2 }));
+        }
+      }
+    }
+  }
+  const dockX = shape.reaches[2].x0 + (shape.reaches[2].x1 - shape.reaches[2].x0) * 0.5;
+  if (dockX < lineX(GRID_I) - halfRoadZ(GRID_I)) parts.push(...jetty(dockX, shoreAt(dockX).z0));
+
+  const flatParts = parts.map((p) => (p.index ? p.toNonIndexed() : p));
+  for (const p of flatParts) {
+    for (const name of Object.keys(p.attributes)) if (!['position', 'normal', 'color', 'aMat'].includes(name)) p.deleteAttribute(name);
+  }
+  const mesh = new THREE.Mesh(mergeGeometries(fillMat(flatParts), false), patchProc(propMaterial({ smooth: true })));
+  flatParts.forEach((p) => p.dispose());
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.name = 'river-sandbar';
+  const lawns = bankRuns(west, east).filter((run) => run.side > 0).map((run) => {
+    const b = { x0: run.road[0] + 1.3, x1: run.road[1] - 1.3, z0: run.kerb - 9, z1: run.kerb - 1.3 };
+    return { bounds: b, inside: (x, z) => x > b.x0 && x < b.x1 && z < b.z1 && z > lawnEdge(run, x) };
+  });
+  const isleLawn = {
+    bounds: { x0: isle.x - isle.rx, x1: isle.x + isle.rx, z0: isle.z - isle.rz, z1: isle.z + isle.rz },
+    inside: (x, z) => isleDepth(x, z) > 0.42 * isle.rz,
+    y: () => WATER_Y + 0.68,
+    root: PALETTE.sandbarGrass,
+  };
+  return { mesh, isle, trunks, grass: [...lawns, isleLawn] };
+}

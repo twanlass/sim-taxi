@@ -1485,6 +1485,15 @@ export const PALETTE = {
   // it stands on (136) and a long way under `concrete` (178), so a sunlit parapet cannot be
   // mistaken for the pale façade of a building behind it.
   riverWall: '#8D8B84',
+  // The sandbar in the middle of the river and what stands on the two banks (city/sandbar.js). Dry sand
+  // well under the pavement's own cream, so the beach is not one more sidewalk; wet sand a step darker.
+  sandbarDry: '#D9C08A',
+  sandbarWet: '#A8925F',
+  sandbarGrass: '#7D9F55',
+  sandbarTrees: ['#4F8F4A', '#3F7F52', '#6E9A56'],
+  riverwalkUmbrellas: ['#D9534F', '#E9B23C', '#3F8FA8'],
+  riverwalkUmbrellaPale: '#F1EADB',
+  riverDock: '#8A6A45',
   // The tide mark the wall is mixed toward at the waterline (city/grime.js): wet concrete with silt
   // and algae in it, so dark and a little green-brown rather than a darker grey, which read as a
   // shadow line instead of weathering.

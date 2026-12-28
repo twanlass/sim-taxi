@@ -50,6 +50,10 @@ export function createWaterNodes(U, K) {
   const sea = uniform(U.uWaterSea.value);
   const basin = uniform(U.uWaterBasin.value);
   const shore = uniform(0).onRenderUpdate(() => U.uWaterShore.value);
+  const reaches = U.uWaterReach.value.map((v) => uniform(v));
+  const isle = uniform(U.uWaterIsle.value);
+  const isleLobes = uniform(U.uWaterIsleLobes.value);
+  const sand = uniform(U.uWaterSand.value);
   const bridges = U.uWaterBridges.value.map((v) => uniform(v));
 
   const sunColor = uniform(vec3(0)).onRenderUpdate((_, self) => {
@@ -97,6 +101,35 @@ export function createWaterNodes(U, K) {
     return albedo.mul(irr).div(PI);
   };
 
+  // waterShore: the channel's two edges at this x, swells and all.
+  const shoreAt = Fn(([x]) => {
+    const e = vec2(edges).toVar();
+    for (const r of reaches) {
+      const w = r.y.sub(r.x).mul(K.REACH_SHOULDER);
+      const b = smoothstep(0, 1, x.sub(r.x).div(w)).mul(smoothstep(0, 1, r.y.sub(x).div(w)));
+      e.addAssign(vec2(r.z.negate(), r.w).mul(b));
+    }
+    return e;
+  });
+  // waterFarBank: how far along d the curving far bank is.
+  const farBank = Fn(([p, d]) => {
+    const s = float(0).toVar();
+    for (let k = 0; k < 4; k++) {
+      s.assign(p.z.sub(shoreAt(p.x.add(d.x.mul(min(s, 12)))).x).div(max(d.z.negate(), 1e-3)));
+    }
+    return s;
+  });
+  // waterIsleDist: how far out from the sandbar's waterline.
+  const isleDist = Fn(([p]) => {
+    const off = p.sub(isle.xy);
+    const n = off.div(max(isle.zw, vec2(1e-3)));
+    const ang = atan(n.y, n.x);
+    const k = float(1).add(sin(ang.mul(2).add(isleLobes.y)).mul(isleLobes.x))
+      .add(sin(ang.mul(3).add(isleLobes.w)).mul(isleLobes.z));
+    const d = max(length(off).mul(float(1).sub(k.div(max(length(n), 1e-4)))), 0);
+    return select(isle.z.greaterThan(0), d, float(1e3));
+  });
+
   const wallAt = (x) => select(sea.y.greaterThan(0), step(x, sea.x), float(1));
 
   // waterBasinHit. `best` is a variable and is narrowed in place, as the GLSL's `inout` is.
@@ -126,7 +159,8 @@ export function createWaterNodes(U, K) {
 
   // waterEdgeDist: how far a point on the surface is from the nearest thing it laps against.
   const edgeDist = Fn(([p]) => {
-    const d = min(p.y.sub(edges.x), edges.y.sub(p.y)).toVar();
+    const e = shoreAt(p.x).toVar();
+    const d = min(p.y.sub(e.x), e.y.sub(p.y)).toVar();
     const out = float(0).toVar();
     const atSea = sea.y.greaterThan(0);
     If(atSea.and(p.x.lessThanEqual(sea.x)).and(d.lessThan(0)), () => {
@@ -158,7 +192,7 @@ export function createWaterNodes(U, K) {
   // waterReflect: what the mirrored ray meets. The near wall and its railing, the harbour's
   // quays, then each bridge's fascia or soffit, and the sky behind all of it.
   const reflectChannel = Fn(([p, r]) => {
-    const best = p.z.sub(edges.x).div(max(r.z.negate(), 1e-3)).toVar();
+    const best = farBank(p, r).toVar();
     const wallHere = select(best.greaterThan(0), wallAt(p.x.add(r.x.mul(best))), float(0)).toVar();
     If(wallHere.lessThanEqual(0), () => { best.assign(1e6); });
     const face = basinHit(p, r, best);
@@ -207,7 +241,7 @@ export function createWaterNodes(U, K) {
   const upView = normalize(cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz);
 
   return {
-    sky, bed, wallC, grimeC, quay, edges, sea, shore, hash2, smooth, caustic, edgeDist, reflectChannel,
+    sky, bed, sand, shoreAt, farBank, isleDist, wallC, grimeC, quay, sea, shore, hash2, smooth, caustic, edgeDist, reflectChannel,
     basinHit, wallAt, toCamera, upView,
   };
 }
@@ -267,23 +301,26 @@ export function waterNodeMaterial(material, N, K, still = null) {
         return;
       }
 
-      const { edges, sea, shore } = N;
-      const across = clamp(world.z.sub(edges.x).div(edges.y.sub(edges.x)), 0, 1);
+      const { sea, shore } = N;
+      const bank = N.shoreAt(world.x).toVar();
+      const across = clamp(world.z.sub(bank.x).div(bank.y.sub(bank.x)), 0, 1);
+      const shoal = smoothstep(0, K.ISLE_SHELF, N.isleDist(world.xz)).toVar();
       const seaward = max(
         select(sea.y.greaterThan(0), smoothstep(sea.x.sub(K.SEA_RUN_IN), sea.x, world.x), float(0)),
         step(shore, world.z),
       );
-      const depth = mix(mix(K.BED_EDGE, K.BED_MID, sin(across.mul(PI))), K.SEA_BED, seaward).mul(wet);
+      const depth = mix(mix(K.BED_EDGE, K.BED_MID, sin(across.mul(PI))), K.SEA_BED, seaward).mul(wet)
+        .mul(mix(0.05, 1, shoal));
       const sBed = depth.div(max(rd.y.negate(), 1e-3));
-      const sWall = select(rd.z.lessThan(0).and(world.z.greaterThan(edges.x)).and(world.z.lessThan(shore)),
-        world.z.sub(edges.x).div(rd.z.negate()), float(1e6)).toVar();
+      const sWall = select(rd.z.lessThan(0).and(world.z.greaterThan(bank.x)).and(world.z.lessThan(shore)),
+        N.farBank(world, rd), float(1e6)).toVar();
       If(N.wallAt(world.x.add(rd.x.mul(sWall))).lessThan(0.5), () => { sWall.assign(1e6); });
       const sunk = N.basinHit(world, rd, sWall);
       const s = min(sBed, sWall);
       const seen = world.add(rd.mul(s));
       const under = select(sWall.lessThan(sBed),
         mix(select(sunk.equal(0), N.wallC, N.quay), N.grimeC, K.GRIME_DEPTH).mul(step(0.5, fract(seen.y.mul(1.6))).mul(0.18).add(0.82)),
-        N.bed.mul(N.hash2(floor(seen.xz.mul(1.3))).x.mul(0.5).add(0.75)))
+        mix(N.sand, N.bed.mul(N.hash2(floor(seen.xz.mul(1.3))).x.mul(0.5).add(0.75)), shoal))
         .mul(irr.add(this.sun.mul(K.CAUSTIC / PI).mul(N.caustic(seen.xz))));
       const body = mix(outgoingLight, under, exp(vec3(...K.ABSORB).negate().mul(s)));
 

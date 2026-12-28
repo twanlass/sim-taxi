@@ -6,7 +6,50 @@ spans, `src/game/drawbridge.js` for the one that lifts, and `src/geometry/boat.j
 
 A river runs east–west through the middle of the city. On the 5 × 5 island it is crossed by three
 bridges: a fixed one a line in from each coast and the drawbridge between them (`planRiver`). The
-ring roads stop at the water. The fixed spans arch; the drawbridge is flat, and it opens.
+ring roads stop at the water. The fixed spans arch; the drawbridge is flat, and it opens. Between the
+bridges the banks curve away from the water, and in the widest stretch there is a sandbar.
+
+## The sandbar and the curving banks (`?sandbar=classic`)
+
+`src/city/sandbar.js` (Tyler, 2026-12-28: "try to apply the river with island sandbar to our existing
+city"). The streets stay on the grid. What changed is what lies between a bank road and the water:
+
+- **A strip of land on each bank, `BANK_LAND` = 7 deep.** Paved on the north, the riverwalk, with trees,
+  umbrella tables and benches; a lawn on the south. The river row grows by the two strips, so the map is
+  14 units taller and no block, street or bridge gave anything up for it.
+- **The water swells out into the strips between the bridges** (`planShore`): up to 5.8 north and 5.5 south in
+  the widest gap, and one bank each at the two ends, so the channel wanders instead of bulging three
+  times. It never comes nearer a bank road than 3.35 units, which is the pavement.
+- **Under every bridge the channel is exactly the old one.** The arch, the leaf, the soffits, the jumps
+  and the boats' air draughts were all sized to it.
+- **The sandbar stands in the widest gap**, always two blocks. The L crosses on the middle line of that
+  gap and its truss hides what is just up-screen of it, so the island sits toward the drawbridge's end.
+
+`shoreAt(x)` is the water's two edges at a world x, and everything that meets the water reads it: the
+walls and railings, the water mesh and both renderers' shaders, the taxi's collision, the wake, the
+graffiti. The sandbar's outline is one lobed ellipse (`isleDepth`), and the shader runs the same formula to
+lay its sandy shallows.
+
+**Two pairs of lines, not one.** `riverRoadKerbs()` is where the bank roads end. `riverBanks()` is where the bridges
+start: the same lines less `BANK_LAND`, and the same lines exactly under `?sandbar=classic`. So a crossing
+*lane* is now `BANK_LAND` longer than the *deck* at each end. Whatever took the two for one thing needed the
+difference: the drift launch's grace, the arrest's clock, the fare clocks (`SEC_PER_CROSSING` in game/route.js), and every check that stood a car on the abutment
+by walking back a lane's length.
+
+**A seed is the same city either way.** The strips push the blocks apart, and the layout scores blocks by
+where they stand, so on the raw z the parks and the garage moved and no city at all had room for a V.
+`bankShift` takes the strip off before anything is scored: 63 seeds of 63 lay out the same with it or without.
+
+**The boats go round the south side** (`boatSwing`, 4 units over, starting while the hull is still under
+the bridge). The island's length is what the barge leaves it: at 0.35 of the gap the stern of a barge
+swinging back in ran half a unit up the beach. It is 0.3, and the barge clears everything by 0.75.
+
+**The strip is open ground to drive on, and the corner pilot treats it as shut** (`stripAt` in
+game/freedrive.js). Read as open, a push toward the river 16 units short of a bridge was left to the player and
+the taxi stopped at the railing; 4 of 10 scripted turns onto a bridge touched a wall, and now none does.
+The trees and tables on it are not solid.
+
+Off on `?city=big` and under `?river=classic`. The [native app](native.md) still has the straight river.
 
 ## The city grew a row rather than losing one
 
@@ -37,8 +80,8 @@ point of it: a trip across town has to pick a crossing.
 
 ### The channel is wider than a block row (`?river=classic`)
 
-The row is the river, but it is not a block row's width: the gap between the two bank roads is
-`PITCH + RIVER_EXTRA`, 15 units of channel between the kerbs against a block's 12 (Tyler,
+The row is the river, but it is not a block row's width: from abutment to abutment it is 15 units
+against a block's 12, and the sandbar's strips of land come on top (`RIVER_EXTRA` is both) (Tyler,
 2026-10-18: "Can we widen the river by 25%?"). The extra 3 **grows the map** rather than coming out
 of the lots either side, the same call the wider streets made (`grid.js`): a lane between two
 junctions stays at least `BLOCK` long, which a dozen along-the-lane chains are sized against. Only
@@ -950,7 +993,8 @@ would pass through a closed span.
 
 ### Single file
 
-**Everything runs down the middle** (`BOAT_LANE` is 0, `LANE_WANDER` 0.2). It started when the
+**Everything runs down the middle** (`BOAT_LANE` is 0, `LANE_WANDER` 0.2), and round the
+[sandbar](#the-sandbar-and-the-curving-banks-sandbarclassic) by its south channel. It started when the
 barge filled three quarters of the water, and it survived the barge shrinking to half: two 5.25-wide
 hulls need 10.5 of a 10.87 channel on the narrow build, which is touching. Boats used to keep a lane each way, port to port,
 and the two bounds on that lane — a floor so passing hulls do not touch, a ceiling so the tug's mast

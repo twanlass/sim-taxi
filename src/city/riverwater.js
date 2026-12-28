@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { PALETTE } from '../palette.js';
 import { KERB_H } from './ground.js';
 import { WATER_Y, RAIL_H, RAIL_W, DECK_THICK } from './river.js';
+import { REACH_SHOULDER } from './sandbar.js';
 import { GRIME_RISE, GRIME_DEPTH } from './grime.js';
 import { createWaterNodes, waterNodeMaterial, pondEdgeNode, lakeEdgeNode, rinkEdgeNode } from './gpuwater.js';
 
@@ -133,7 +134,15 @@ const UNIFORMS = {
   // z past which the water is the open sea along the south shore (city/southshore.js), or far
   // off the map without one.
   uWaterShore: { value: 1e6 },
+  // The river's curves (city/sandbar.js): per swell its two ends in x and how far the north and south
+  // banks give way, and the sandbar's lobed outline. All zero on a straight channel.
+  uWaterReach: { value: [new THREE.Vector4(-1e5, 1 - 1e5, 0, 0), new THREE.Vector4(-1e5, 1 - 1e5, 0, 0), new THREE.Vector4(-1e5, 1 - 1e5, 0, 0)] },
+  uWaterIsle: { value: new THREE.Vector4(0, 0, 0, 0) },
+  uWaterIsleLobes: { value: new THREE.Vector4(0, 0, 0, 0) },
+  uWaterSand: { value: new THREE.Color(PALETTE.sandbarDry) },
 };
+// How far out from the sandbar the bed takes to fall away: the pale shallows round it.
+const ISLE_SHELF = 2.6;
 
 let drawLift = () => 0;
 // 'smooth' (the default) or 'classic' (the faceted first build). Read once, at compile.
@@ -163,7 +172,43 @@ uniform vec2 uWaterSea;
 uniform vec3 uWaterBasin;
 uniform vec3 uWaterQuay;
 uniform float uWaterShore;
+uniform vec4 uWaterReach[3];
+uniform vec4 uWaterIsle;
+uniform vec4 uWaterIsleLobes;
+uniform vec3 uWaterSand;
 varying vec3 vWaterWorld;
+
+// The channel's two edges at this x: the straight ones plus whatever the banks give way by there
+// (shoreAt in city/sandbar.js, same curve).
+vec2 waterShore(float x) {
+  vec2 e = uWaterEdges;
+  for (int k = 0; k < 3; k++) {
+    vec4 r = uWaterReach[k];
+    float w = (r.y - r.x) * ${num(REACH_SHOULDER)};
+    float b = smoothstep(0.0, 1.0, (x - r.x) / w) * smoothstep(0.0, 1.0, (r.y - x) / w);
+    e += vec2(-r.z, r.w) * b;
+  }
+  return e;
+}
+
+// How far p along d (heading -z) the far bank is. The bank curves, so the straight answer is walked
+// onto the curve; only the first few units are ever looked at, and three steps settle those.
+float waterFarBank(vec3 p, vec3 d) {
+  float s = 0.0;
+  for (int k = 0; k < 4; k++) s = (p.z - waterShore(p.x + d.x * min(s, 12.0)).x) / max(-d.z, 1e-3);
+  return s;
+}
+
+// How far out from the sandbar's waterline p is; far away on a river without one.
+float waterIsleDist(vec2 p) {
+  if (uWaterIsle.z <= 0.0) return 1e3;
+  vec2 off = p - uWaterIsle.xy;
+  vec2 n = off / uWaterIsle.zw;
+  float ang = atan(n.y, n.x);
+  float k = 1.0 + uWaterIsleLobes.x * sin(2.0 * ang + uWaterIsleLobes.y)
+                + uWaterIsleLobes.z * sin(3.0 * ang + uWaterIsleLobes.w);
+  return max(length(off) * (1.0 - k / max(length(n), 1e-4)), 0.0);
+}
 
 // 1 where there is channel wall at this x, 0 past the mouth, where the walls stop and the sea opens.
 // A hard step, because the wall's end is a hard corner: the basin's back wall takes over on exactly
@@ -203,7 +248,8 @@ int waterBasinHit(vec3 p, vec3 d, inout float best) {
 // channel wall; past the mouth it is the back wall, the two quays, or — in the opening itself —
 // the end of whichever channel wall is nearer, so the lip turns the corner instead of stopping.
 float waterEdgeDist(vec2 p) {
-  float d = min(p.y - uWaterEdges.x, uWaterEdges.y - p.y);
+  vec2 shore = waterShore(p.x);
+  float d = min(p.y - shore.x, shore.y - p.y);
   // Short of the mouth but outside the channel is the sea along the seawall, not a channel margin.
   if (uWaterSea.y > 0.0 && p.x <= uWaterSea.x && d < 0.0) return 1e3;
   if (uWaterSea.y > 0.0 && p.x > uWaterSea.x) {
@@ -310,7 +356,7 @@ float waterDeck(float z, float rise) {
 // toward -x and -z and climbs, so the far wall is the backstop and a bridge can only be met on its
 // +x face or its underside.
 vec3 waterReflect(vec3 p, vec3 r) {
-  float best = (p.z - uWaterEdges.x) / max(-r.z, 1e-3);
+  float best = waterFarBank(p, r);
   // Past the mouth the far wall's plane is open sea, so the ray carries on to the sky — and a
   // point out in the basin past that plane (best < 0) never meets it at all.
   // Out in front of the south shore the channel, its far wall and its bridges are all behind the
@@ -423,7 +469,9 @@ const compose = () => /* glsl */ `
     // Down through the surface to the bed or the far wall's submerged face.
     vec3 rd = refract(-V, waterN, 0.7518797);
     // Across the channel, 0 at the far wall and 1 at the near one.
-    float across = clamp((vWaterWorld.z - uWaterEdges.x) / (uWaterEdges.y - uWaterEdges.x), 0.0, 1.0);
+    vec2 shore = waterShore(vWaterWorld.x);
+    float across = clamp((vWaterWorld.z - shore.x) / (shore.y - shore.x), 0.0, 1.0);
+    float shoal = smoothstep(0.0, ${num(ISLE_SHELF)}, waterIsleDist(vWaterWorld.xz));
     #ifdef WATER_SMOOTH
       float shelf = sin(PI * across);
       float depth = mix(${num(BED_EDGE)}, ${num(BED_MID)}, shelf);
@@ -437,10 +485,10 @@ const compose = () => /* glsl */ `
     // The sea along the south shore is the sea all the way west of the mouth, not a channel margin:
     // read as one, its bed came up to the channel's shallow edge and showed through olive.
     seaward = max(seaward, step(uWaterShore, vWaterWorld.z));
-    depth = mix(depth, ${num(SEA_BED)}, seaward) * waterWet;
+    depth = mix(depth, ${num(SEA_BED)}, seaward) * waterWet * mix(0.05, 1.0, shoal);
     float sBed = depth / max(-rd.y, 1e-3);
-    float sWall = rd.z < 0.0 && vWaterWorld.z > uWaterEdges.x && vWaterWorld.z < uWaterShore
-      ? (vWaterWorld.z - uWaterEdges.x) / -rd.z : 1e6;
+    float sWall = rd.z < 0.0 && vWaterWorld.z > shore.x && vWaterWorld.z < uWaterShore
+      ? waterFarBank(vWaterWorld, rd) : 1e6;
     if (waterWallAt(vWaterWorld.x + rd.x * sWall) < 0.5) sWall = 1e6;
     // The harbor's walls carry on under the surface the same way.
     int sunk = waterBasinHit(vWaterWorld, rd, sWall);
@@ -453,7 +501,7 @@ const compose = () => /* glsl */ `
       under = mix(sunk == 0 ? uWaterWall : uWaterQuay, uWaterGrime, ${num(GRIME_DEPTH)}) * (0.82 + 0.18 * step(0.5, fract(seen.y * 1.6)));
     } else {
       vec2 cell = floor(seen.xz * 1.3);
-      under = uWaterBed * (0.75 + 0.5 * waterHash(cell).x);
+      under = mix(uWaterSand, uWaterBed * (0.75 + 0.5 * waterHash(cell).x), shoal);
     }
     // The light reaching down there: what the surface itself received, less its own colour, plus
     // the caustic web on whatever is in direct sun.
@@ -486,17 +534,25 @@ const compose = () => /* glsl */ `
  *
  * @param material  the water's material — its existing `onBeforeCompile` runs first.
  * @param edges     `waterEdges()`: z of the water's two edges.
- * @param banks     `riverBanks()`: the kerb lines the bridges span.
+ * @param banks     `riverBanks()`: the abutment lines the bridges span.
  * @param bridges   one `{ x0, x1, rise, draw }` per crossing that carries a deck.
  * @param wall      the channel wall's colour as built, so the mirror image matches the wall.
+ * @param shore     `planShore()`: the river's swells and the sandbar, or null for a straight channel.
  * @param sea       with a harbor, `{ x0, z0, z1, xEnd, shore }`: the mouth, the basin's quay lines,
  *                  where its piers end (see "One surface" under The sea), and the z past which the
  *                  south shore's sea lies, if there is one.
  */
-export function patchRiverWater(material, { edges, banks, bridges, wall, sea = null }) {
+export function patchRiverWater(material, { edges, banks, bridges, wall, sea = null, shore = null }) {
   // Water takes no snow (`SNOW_UNIFORMS` in util/geo.js): a white river reads as a road.
   material.userData.snow = false;
   UNIFORMS.uWaterEdges.value.set(edges.z0, edges.z1);
+  UNIFORMS.uWaterReach.value.forEach((v, k) => {
+    const r = shore?.reaches[k];
+    if (r) v.set(r.x0, r.x1, r.north, r.south); else v.set(-1e5, 1 - 1e5, 0, 0);
+  });
+  const isle = shore?.isle;
+  UNIFORMS.uWaterIsle.value.set(isle?.x ?? 0, isle?.z ?? 0, isle?.rx ?? 0, isle?.rz ?? 0);
+  UNIFORMS.uWaterIsleLobes.value.set(isle?.l2 ?? 0, isle?.p2 ?? 0, isle?.l3 ?? 0, isle?.p3 ?? 0);
   UNIFORMS.uWaterSea.value.set(sea?.x0 ?? 0, sea ? 1 : 0);
   if (sea) UNIFORMS.uWaterBasin.value.set(sea.z0, sea.z1, sea.xEnd);
   UNIFORMS.uWaterShore.value = sea?.shore ?? 1e6;
@@ -520,6 +576,7 @@ let tsl = null;
 const tslConstants = () => (tsl ??= {
   KERB_H, WATER_Y, GRIME_RISE, GRIME_DEPTH, RAIL_H, RAIL_W, DECK_THICK, BED_EDGE, BED_MID, RIM_W, RIM_REFLECT, RIM_GLOW, RIM_GLOW_W,
   SMOOTH_AMP, SMOOTH_DETAIL, EDGE_SOFT, SEA_BED, SEA_RUN_IN, F0, REFLECT_FLOOR, ABSORB, SHINE, GLINT, CAUSTIC,
+  REACH_SHOULDER, ISLE_SHELF,
 });
 let waterNodes = null;
 

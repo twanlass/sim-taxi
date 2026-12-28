@@ -29,7 +29,7 @@ import { createLayout } from '../src/city/layout.js';
 import { isCityConnected } from '../src/city/grid.js';
 import {
   findRoute, planOrigin, allIntersections, countTurns,
-  SEC_PER_BLOCK, SEC_PER_TURN,
+  SEC_PER_BLOCK, SEC_PER_TURN, SEC_PER_CROSSING, countCrossings,
 } from '../src/game/route.js';
 import { intersectionCentre, ARRIVE_RADIUS } from '../src/game/fares.js';
 
@@ -71,6 +71,7 @@ function sample(citySeed) {
 
     const blocks = route.length;
     const turns = countTurns(route, from.d);
+    const bridges = countCrossings(route, from.j) * SEC_PER_CROSSING;
     const centre = intersectionCentre(target.i, target.j);
     taxi.route = route;
     taxi.routeConsumed = false;
@@ -84,7 +85,7 @@ function sample(citySeed) {
     }
     taxi.route = [];
 
-    if (arrived) out.push({ blocks, turns, seconds: elapsed });
+    if (arrived) out.push({ blocks, turns, bridges, seconds: elapsed });
     else missed += 1;
   }
 
@@ -92,7 +93,7 @@ function sample(citySeed) {
 }
 
 /**
- * Least squares for `seconds = a*blocks + b*turns`, no intercept.
+ * Least squares for `seconds = a*blocks + b*turns`, no intercept, over what the river crossings leave.
  *
  * Two normal equations, solved by hand rather than with a matrix library — this is a 2x2 and the
  * project carries no linear-algebra dependency.
@@ -103,8 +104,8 @@ function fit(rows) {
     bb += r.blocks * r.blocks;
     bt += r.blocks * r.turns;
     tt += r.turns * r.turns;
-    bs += r.blocks * r.seconds;
-    ts += r.turns * r.seconds;
+    bs += r.blocks * (r.seconds - r.bridges);
+    ts += r.turns * (r.seconds - r.bridges);
   }
   const det = bb * tt - bt * bt;
   if (Math.abs(det) < 1e-9) return null;
@@ -115,7 +116,7 @@ function fit(rows) {
 function grade(rows, a, b) {
   let abs = 0, signed = 0, worst = 0;
   for (const r of rows) {
-    const err = a * r.blocks + b * r.turns - r.seconds;
+    const err = a * r.blocks + b * r.turns + r.bridges - r.seconds;
     abs += Math.abs(err);
     signed += err;
     worst = Math.max(worst, Math.abs(err));

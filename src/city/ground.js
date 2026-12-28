@@ -11,7 +11,7 @@ import { MARKINGS_CLASSIC, keepClearBox, streetMarkings, wornPaint } from './mar
 import {
   GRID_I, GRID_J, ROAD_W, SPAN_X, SPAN_Z, lineX, lineZ,
   isUnsignalised, isSegmentClosed, halfRoadX, halfRoadZ, isArterialX, isArterialZ,
-  isRiverGap, riverBanks, isBentSegment, isBendEnd, medianRuns, MEDIAN_W, SLAB_MARGIN, coastWest, coastEast,
+  isRiverGap, riverRoadKerbs, riverRow, BANK_LAND, isBentSegment, isBendEnd, medianRuns, MEDIAN_W, SLAB_MARGIN, coastWest, coastEast,
 } from './grid.js';
 import {
   harborPiers, islandHalf, seaStartX, coastArcStart, coastArcZ, SEA_BLEND, southShore, onShoreline,
@@ -252,7 +252,7 @@ function slabPieceShape(x0, x1, d, radius, cutZ, keep) {
 
 /** The island's outlines: one shape, or two with the river between them. */
 function slabShapes(x0, x1, d, radius) {
-  const banks = riverBanks();
+  const banks = riverRoadKerbs();
   if (!banks) return [slabShape(x0, x1, d, radius)];
   // With a harbor each half's east side is the waterfront instead: a seawall, a pier and the dock
   // (city/harborplan.js), with the sea under all of it rather than more island.
@@ -346,7 +346,7 @@ function asphaltFade(shape, x0, x1, d, radius) {
   // The harbor's waterfront is inside in the same sense: everything from the corner where the coast
   // turns into the seawall is a wall standing in the sea, and the sea does its own fading
   // (`seaMesh` in river.js).
-  const banks = riverBanks();
+  const banks = riverRoadKerbs();
   const seaFrom = seaStartX();
   const near = (a, b) => Math.abs(a - b) < 1e-6;
   const onCut = banks
@@ -440,6 +440,16 @@ export function createGround(rng, blocks) {
   const outlines = slabShapes(coastWest(), coastEast(), SLAB_Z, SLAB_RADIUS);
   for (const outline of outlines) {
     parts.push(groundMat(bakeColor(roundedSlab(outline), color('asphalt')), MAT.ASPHALT));
+  }
+
+  // The road up to each bridge, over the strip of land in front of it (`BANK_LAND`, grid.js). The slab is
+  // cut at the bank roads' kerbs; the land itself is city/sandbar.js's.
+  const kerbs = BANK_LAND > 0 ? riverRoadKerbs() : null;
+  for (let i = 0; kerbs && i <= GRID_I; i++) {
+    if (isSegmentClosed(i, riverRow(), 1)) continue;
+    for (const z of [kerbs.z0, kerbs.z1 - BANK_LAND]) {
+      parts.push(groundMat(paint(halfRoadZ(i) * 2, BANK_LAND, lineX(i), z + BANK_LAND / 2, color('asphalt'), 0), MAT.ASPHALT));
+    }
   }
 
   // The platforms round the Y and the V are polygons (city/yjunction.js). The loops below still
@@ -595,7 +605,14 @@ export function createGround(rng, blocks) {
       // is nothing to cover them and they would float above open water. A bridged crossing is
       // skipped too — an arched deck is not at y = 0 and a flat quad laid at 0.02 would sink into
       // it, so the span paints its own (`geometry/bridge.js`).
-      if (axis === 'z' && (isRiverGap(k) || isSegmentClosed(line, k, 1))) continue;
+      if (axis === 'z' && isSegmentClosed(line, k, 1)) continue;
+      if (axis === 'z' && isRiverGap(k)) {
+        // The road up to the abutment on each bank has its dashes; the deck paints its own.
+        for (let s = GAP; kerbs && s + DASH < BANK_LAND; s += DASH + GAP) {
+          for (const z of [kerbs.z0 + s, kerbs.z1 - s - DASH]) parts.push(linePaint(0.18, DASH, c, z + DASH / 2, markColor));
+        }
+        continue;
+      }
       // A closed X road was always under a district's platform — until the central park
       // (`?city=big`), whose curving road opens the asphalt where the old straight one ran and
       // showed its dashes through. Skipping it everywhere is free: nothing else ever saw them.

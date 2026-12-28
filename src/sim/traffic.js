@@ -25,7 +25,7 @@ import { bumperHinge, lampSocket, lampHang } from '../geometry/damage.js';
 import { mirrorGeometries, CAR_BODY_TOP } from '../geometry/mirrors.js';
 import {
   GRID_I, GRID_J, HALF_ROAD, LANE, PITCH, isXAxis, dirSign, dirYaw, leftOf, rightOf, opposite,
-  ringAxisAt, isUnsignalised, laneOffsetFor, riverBanks, halfRoadX, halfRoadZ, junctionReach,
+  ringAxisAt, isUnsignalised, laneOffsetFor, riverBanks, BANK_LAND, halfRoadX, halfRoadZ, junctionReach,
   nodeX, nodeZ,
 } from '../city/grid.js';
 import { deckHeightAt } from '../city/river.js';
@@ -887,7 +887,9 @@ const DRIFT_LAUNCH_PITCH = 0.5;
 // 2026-10-13: "sometimes a max air combo isn't triggered when I think it should be"). 12 covers
 // that block with room for an arterial's wider box, and stays well short of two blocks (~44).
 // A carry cut short — braked, turned, crashed — clears it; only one that ran out on its own counts.
-export const DRIFT_LAUNCH_GRACE = 12;
+// The sandbar river stands every bridge `BANK_LAND` further from its bank road, so the corner is that
+// much further back: without it here the same kick flew the ordinary hop.
+export const DRIFT_LAUNCH_GRACE = 12 + BANK_LAND;
 // A route that turns at the far bank used to cost the launch outright: the flight crosses that
 // junction in the air, so `big` asked for a straight exit and a turning route flew the ordinary hop
 // (Tyler, 2026-11-27: "if you drift a corner and then hit a bridge, but your route has you taking a

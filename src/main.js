@@ -1180,6 +1180,7 @@ if (river) {
   scene.add(river.group);
   markOccluder(river.shell);
   if (river.ramps) markOccluder(river.ramps);
+  if (river.sandbar) markOccluder(river.sandbar.mesh);
 
   const bridgeRng = makeRng(seed + 55);
   for (const line of bridgeLines()) {
@@ -1343,7 +1344,7 @@ const lColumns = new URLSearchParams(window.location.search).get('ltrain') !== '
   ? (() => { const plan = planLTrain(); return plan ? plan.columns.map((a) => plan.world(a)) : []; })() : [];
 const grass = createGrass(makeRng(seed + 122), layout, props, {
   rng: makeRng(seed + 123),
-  areas: [northPark?.grass, parkShoreStrip?.grass, southShore?.grass].filter(Boolean),
+  areas: [northPark?.grass, parkShoreStrip?.grass, southShore?.grass, ...(river?.sandbar?.grass ?? [])].filter(Boolean),
   avoid: (x, z, reach) => lColumns.some((c) => Math.abs(x - c.x) < LTRAIN_DIMENSIONS.FOOTING_W / 2 + reach
     && Math.abs(z - c.z) < LTRAIN_DIMENSIONS.FOOTING_W / 2 + reach),
 }, graveyard ? { area: graveyard.grass, rng: makeRng(seed + 124) } : null);

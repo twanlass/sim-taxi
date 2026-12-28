@@ -50,8 +50,9 @@
  */
 import { cityNetwork } from '../city/roadnet.js';
 import { CAR_LEN, CAR_W, TRUCK_LEN, TRUCK_W, SPEED, DRIFT_CHAIN, HOP_LEN, HOP_MIN_V, DRIFT_LAUNCH_GRACE, MEGA_AIR_PAST, bridgeAir, climbStep, clearsGap, launchHop, launchRamp, airborneHeight } from '../sim/traffic.js';
-import { deckHeightAt, bridgeLines, bridgeSpan, waterEdges, RAIL_W } from '../city/river.js';
-import { GRID_I, GRID_J, LANE, lineX, lineZ, riverBanks, SLAB_MARGIN, BIG_CITY } from '../city/grid.js';
+import { deckHeightAt, bridgeLines, bridgeSpan, waterEdges, DECK_OVERHANG, RAIL_W } from '../city/river.js';
+import { GRID_I, GRID_J, LANE, lineX, lineZ, riverBanks, riverRoadKerbs, SLAB_MARGIN, BIG_CITY, SANDBAR } from '../city/grid.js';
+import { shoreAt } from '../city/sandbar.js';
 import { EDGE_FADE, SLAB_RADIUS } from '../city/ground.js';
 
 // Top speed with Loco held, in u/s, when main.js does not pass the game's own (`boostCruise`). The
@@ -1025,8 +1026,8 @@ export function createCollider(net = cityNetwork(), boxes = [], smooth = () => W
   { edgeReach = edgeReachDefault(), posts = [], capsules = [], extra = () => null, breakables = null,
     bridgeWall = () => true } = {}) {
   // The river where it is drawn (`RAIL_WALL`, Tyler 2026-12-24: "keep getting stuck on railings and
-  // edges. the collision geo doesn't tightly map to the visual meshes"). `riverBanks()` is the bank
-  // roads' kerb lines and a bridge's corridor is its road's half-width, but the embankment walk and
+  // edges. the collision geo doesn't tightly map to the visual meshes"). `riverBanks()` is the
+  // bridges' abutment lines (the bank roads' kerbs, without the sandbar) and a bridge's corridor is its road's half-width, but the embankment walk and
   // each deck's footway run `EMBANK_WALK` = `DECK_OVERHANG` (2.15) further out to a railing — so the
   // walls stood two units inside what the player could see, the walks were solid air, and a car
   // turning onto a bridge met a corner in the middle of the pavement. The water is now the channel
@@ -1044,7 +1045,15 @@ export function createCollider(net = cityNetwork(), boxes = [], smooth = () => W
   })();
   /** Positive where the railings let the car be: off the channel, or on a deck. */
   const waterFree = (x, z) => {
-    let d = Math.max(water.z0 - z, z - water.z1);
+    // With the sandbar the banks curve (city/sandbar.js): the edge at this x, and the gap to it taken
+    // square to the bank rather than straight down z, or a slanting railing would stand off its own line.
+    let d;
+    if (SANDBAR) {
+      const e = shoreAt(x);
+      const on = shoreAt(x + 0.25);
+      d = Math.max((e.z0 - RAIL_W / 2 - z) / Math.hypot(1, (on.z0 - e.z0) * 4),
+        (z - e.z1 - RAIL_W / 2) / Math.hypot(1, (on.z1 - e.z1) * 4));
+    } else d = Math.max(water.z0 - z, z - water.z1);
     for (const s of water.strips) d = smax(d, s.half - Math.abs(x - s.cx), RAIL_ROUND);
     return d;
   };
@@ -1789,7 +1798,18 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     const pick = nearest ?? keep ?? cands.find((k) => k.ok) ?? cands.find((k) => k.off === prev) ?? cands[0];
     return { offset: pick.off, cands, blocker: pick.off === 0 ? null : cands[0].blockerIdx };
   }
-  /** The stick's own line, `PILOT_OWN` seconds of it (`PILOT_OWN_MIN` at least), is clear of walls. */
+  /**
+   * Where the corner pilot takes the way to be shut: a wall, or the strip of riverwalk or park beside a
+   * bridge (`BANK_LAND`). That strip is open ground to drive on, but it goes nowhere except the railing,
+   * and a push toward the river with a bridge in reach means the bridge: read as open, the pilot stood
+   * aside on a push 16 units short of one and the taxi stopped on the walk (4 of 10 of steer.mjs's turns
+   * touched a wall, against none on the straight river). The line is where the old channel's railing
+   * stood. Not for a car already on the strip, which is there because the player drove it there.
+   */
+  const strip = SANDBAR ? riverRoadKerbs() : null;
+  const stripAt = (px, pz, r) => strip && pz > strip.z0 + DECK_OVERHANG - r && pz < strip.z1 - DECK_OVERHANG + r
+    && !bridgeLines().some((i) => { const s = bridgeSpan(i); return Math.abs(px - s.cx) < s.outer - r; });
+  const shut = (px, pz, r) => roads.distance(px, pz) < r || (stripAt(px, pz, r) && !stripAt(x, z, r));
   /**
    * The player's own steering is safe without the pilot (`PILOT_LESS`): the path the car drives if it
    * is left to swing toward `stickYaw` at `rate` (its turn rate now) stays clear of walls and of
@@ -1826,7 +1846,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       th += Math.max(-rate * step, Math.min(rate * step, wrap(stickYaw - th)));
       px += Math.cos(th) * pace * step;
       pz -= Math.sin(th) * pace * step;
-      if (t <= PILOT_OWN_T + 1e-9 && roads.distance(px, pz) < R) return false;
+      if (t <= PILOT_OWN_T + 1e-9 && shut(px, pz, R)) return false;
       if (!landed && Math.abs(wrap(th - want)) < PILOT_LAND_DEG) {
         const fx = Math.cos(want);
         const fz = -Math.sin(want);
@@ -1853,7 +1873,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     const own = Math.max(PILOT_OWN_MIN, speed * PILOT_OWN);
     const ox = Math.cos(stickYaw);
     const oz = -Math.sin(stickYaw);
-    for (let a = 0.5; a <= own; a += 0.5) if (roads.distance(x + ox * a, z + oz * a) < R) return false;
+    for (let a = 0.5; a <= own; a += 0.5) if (shut(x + ox * a, z + oz * a, R)) return false;
     return true;
   }
   /** The nearest straight lane piece running `yaw` within `PILOT_REACH`, or null. */
@@ -2059,7 +2079,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     // wider clearance (0.4 to 1.0) did not win the hits back. The chord's lateness is paid for by the
     // pilot now flying the turn through (`PILOT_DONE`), which brings the swing back onto the lane.
     for (let a = 0.5; a < d && !pilotTurn; a += 0.5) {
-      if (roads.distance(x + (dx * a) / d, z + (dz * a) / d) < R) { open = false; break; }
+      if (shut(x + (dx * a) / d, z + (dz * a) / d, R)) { open = false; break; }
     }
     // Blocked: too early, and it waits for the corner to open. Measured on 741 scripted turns,
     // waiting only while the exit lane's line was still ahead (and turning-and-scrubbing at or past
