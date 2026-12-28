@@ -1067,6 +1067,19 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     m.geometry = geometry;
     for (const child of m.children) if (child.isMesh) child.geometry = geometry;
   };
+  /**
+   * The stock wheels, unless the garage's are showing. Read off the drawn nodes and not `fitted`, because the
+   * crash replay's tape calls it too: a highlight from before the wheels were bought plays back with the
+   * garage's hidden, and with these still off as well the taxi flew by on no wheels at all.
+   */
+  const stockWheels = () => {
+    if (!BODY) return;
+    // Not hidden, because the garage's wheel hangs off the stock one to steer with it. One triangle is
+    // left, buried in the bigger tyre: WebGPU warns about a draw of none.
+    const changed = [...wheels, ...monster].some((w) => w.visible);
+    for (const w of steered) w.geometry.setDrawRange(0, changed ? 3 : Infinity);
+    stockRears(!changed);
+  };
   const box = new THREE.Box3();
   return {
     // About each wheel's own axle, inside whatever steering its parent is doing. The stock wheels are
@@ -1088,19 +1101,7 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
       }
       return x * TAXI_SCALE;
     },
-    /**
-     * The stock wheels, unless the garage's are showing. Read off the drawn nodes and not `fitted`, because the
-     * crash replay's tape calls it too: a highlight from before the wheels were bought plays back with the
-     * garage's hidden, and with these still off as well the taxi flew by on no wheels at all.
-     */
-    stockWheels() {
-      if (!BODY) return;
-      // Not hidden, because the garage's wheel hangs off the stock one to steer with it. One triangle is
-      // left, buried in the bigger tyre: WebGPU warns about a draw of none.
-      const changed = [...wheels, ...monster].some((w) => w.visible);
-      for (const w of steered) w.geometry.setDrawRange(0, changed ? 3 : Infinity);
-      stockRears(!changed);
-    },
+    stockWheels,
     set(parts) {
       Object.assign(fitted, parts);
       if (fitted.bar) wear(bar, get(`bar${fitted.bar}`, () => (BODY ? BODY.bar(LOOK.bar) : bullBarGeometry(fitted.bar))));
@@ -1124,7 +1125,7 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
       }
       if (fitted.monster) wear(monsterUnder, get('monster-frame', monsterFrame));
       setShown(monsterUnder, fitted.monster > 0);
-      this.stockWheels();
+      stockWheels();
       bumpers.get(1).visible = !fitted.bar;
       damage.showBonnet();
       paint.set(fitted.cham > 0);
