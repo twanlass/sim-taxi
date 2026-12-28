@@ -5973,7 +5973,8 @@ Santa hat off, and the sign it had pushed forward goes home: a crown only hides 
 the sign and for the mirror ball, which the probe checks for the sign.
 **The shark head** (`geometry/sharkhat.js`) comes up through the roof rather than standing on it: its neck runs on down
 below, in the middle of the cab, with the taxi sign shut inside it. It is the shark from the Jaws poster (Tyler, 2026-12-28): the
-snout runs on well past a tall, dark mouth, each jaw's teeth are one white band with points on it (`dentures`), so that they still
+snout runs on well past a tall, dark mouth. Body, jaw, lip, gum and gullet are one skin drawn round a field (`skin`), cut along the
+lines where its colours change, so nothing is stuck on and no line is a staircase. Each jaw's teeth are one white band with points on it (`dentures`), so that they still
 read as teeth at play zoom, and the fin on its back is what says shark from the side. **The shark fin** on its own is too thin to
 hide the sign, so it slides it forward as the goose does.
 
