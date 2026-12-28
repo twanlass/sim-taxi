@@ -36,6 +36,7 @@ import { createFireTruckMesh } from '../geometry/firetruck.js';
 import { createRampTruckMesh } from '../geometry/ramptruck.js';
 import { createGarbageTruckMesh } from '../geometry/garbage.js';
 import { createRoboTaxiMesh } from '../geometry/robotaxi.js';
+import { createFleetMesh } from '../geometry/robofleet.js';
 import { createRivalMesh } from '../game/race.js';
 import { createHelicopterMesh } from '../geometry/helicopter.js';
 import { createPlaneMesh } from '../geometry/plane.js';
@@ -245,7 +246,7 @@ export const CATALOG = [
     build: () => ({ object: createRampTruckMesh() }),
   },
   {
-    id: 'robotaxi', label: 'Robo-taxi', kind: 'Vehicles',
+    id: 'robotaxi', label: 'Robo-taxi (old pod)', kind: 'Vehicles',
     source: 'src/geometry/robotaxi.js · createRoboTaxiMesh',
     // Hidden until it is wearing a traffic car in the game, like the garbage truck's shell.
     build: () => {
@@ -254,6 +255,15 @@ export const CATALOG = [
       return { object: robo.group, glow: [[robo.glow, 'siren']] };
     },
   },
+  ...[['blade', 'Blade'], ['arrow', 'Arrow'], ['prism', 'Prism']].map(([look, name]) => ({
+    id: `robo-${look}`, label: `Robo-taxi: ${name}`, kind: 'Vehicles',
+    source: `src/geometry/robofleet.js · ${look}`,
+    build: () => {
+      const robo = createFleetMesh(look);
+      robo.shell.visible = true;
+      return { object: robo.group, glow: [[robo.glow, 'siren'], [robo.band, 'siren'], [robo.ends, 'siren']] };
+    },
+  })),
   {
     id: 'racer', label: 'Street racer', kind: 'Vehicles',
     source: 'src/game/race.js · createRivalMesh (body: rivalBodyGeometry)',

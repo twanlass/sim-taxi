@@ -28,6 +28,7 @@ import { LUGGAGE_ODDS, LUGGAGE_COLORS } from '../geometry/luggage.js';
 import {
   createSpecialRiders, createParty, markOf, partyPay, THRILL_TIP, THRILL_PATIENCE, PLAIN_MARK, PLAIN_HEADS,
 } from './specialriders.js';
+import { poseSpill, spillSeconds } from './spillrun.js';
 
 // The fare loop: a passenger waits at an intersection under a diamond coloured by how long they'll
 // keep waiting, the taxi collects them, a drop-off ring appears in that same colour, the taxi
@@ -627,9 +628,10 @@ const RACE_GAP = 4;
 // crystal over each is still the read. Floored at the curve's own clock floor.
 export const RACE_PATIENCE = Object.freeze([0.6, 1.5]);
 // Extra slots in the mesh pool for the race: riders a robo-taxi is carrying hold their slot for the
-// ride (`steal`), as a delivered rider holds theirs while climbing out, and the race has up to three
-// robo-taxis and three riders on the kerb at once. A spawn with no free slot is skipped, never wrong.
-const RACE_SPARE_SLOTS = 3;
+// ride (`steal`), as a delivered rider holds theirs while climbing out, and a late shift has four
+// robo-taxis carrying up to five riders between them (an Arrow has two seats), three on the kerb and one
+// in the taxi. A spawn with no free slot is skipped, never wrong.
+const RACE_SPARE_SLOTS = 5;
 const SECOND_FARE_DELAY = 5;         // seconds aboard before the near-the-drop-off bias applies
 const SECOND_FARE_RANGE = 45;        // world units from the taxi to its drop-off
 const SECOND_FARE_MIN_CLOCK = 18;    // seconds the current fare must still have
@@ -1520,14 +1522,15 @@ export function createFareSystem(rng, scene, {
     return corners[rng.int(0, corners.length - 1)];
   }
 
-  /** The taxi's next junction and both ends of every live fare. */
+  /** The taxi's next junction (null for no taxi) and both ends of every live fare, one on its way back to a kerb included. */
   function spokenFor(taxiCar) {
-    const avoid = [{ i: taxiCar.i, j: taxiCar.j }];
+    const avoid = taxiCar ? [{ i: taxiCar.i, j: taxiCar.j }] : [];
     for (const f of state.fares) {
       avoid.push(f.target);
       if (f.dropoff) avoid.push(f.dropoff);
       if (f.checkpoints) avoid.push(...f.checkpoints);
     }
+    for (const e of exits) if (e.spill) avoid.push(e.spill.fare.target, e.spill.fare.dropoff);
     return avoid;
   }
 
@@ -2457,12 +2460,13 @@ export function createFareSystem(rng, scene, {
    * Riders a robo-taxi (game/robotaxi.js) may take: an ordinary fare still on the kerb. Never the
    * first fare of a run (the loop is being taught), never a VIP, the bank rider or a robber — each
    * is an event of its own, and a robot driving off with one would end it with nothing to see —
-   * and nobody while a getaway has the rest of the board hidden.
+   * and nobody while a getaway has the rest of the board hidden. `groups` lets in a group fare, which
+   * only the Prism has the seats for.
    */
-  function stealable() {
+  function stealable({ groups = false } = {}) {
     if (state.gameOver || concealed() || state.delivered < 1) return [];
     return state.fares.filter((f) => f.stage === 'waiting' && !f.vip && !f.bank && !f.robber
-      && !f.quest && !f.stand && !f.scripted && !f.special);
+      && !f.quest && !f.stand && !f.scripted && (!f.special || (groups && f.special === 'group')));
   }
 
   /**
@@ -2524,12 +2528,14 @@ export function createFareSystem(rng, scene, {
    * air is not a rider anyone can tap or steal. Answers the fare, or null if there was nowhere free
    * to put them, in which case the ride carries on as it was.
    */
-  function robotSpill(ride, car, taxiCar) {
+  function robotSpill(ride, car) {
     const at = exits.findIndex((e) => e.ride === ride);
     if (at === -1 || state.gameOver) return null;
     const { fare } = ride;
     // The nearest free junction to the car, by its kerb corner, and never the trip's own far end.
-    const free = freeCorner(taxiCar, fare.dropoff);
+    // The corner the taxi is standing at counts (`null`): that is where a ram usually happens, and the
+    // nearest corner is the one the player expects them to run to.
+    const free = freeCorner(null, fare.dropoff);
     let spot = null;
     let best = Infinity;
     for (let i = 0; i <= GRID_I; i++) {
@@ -2554,8 +2560,18 @@ export function createFareSystem(rng, scene, {
     slot.passenger.standing?.rest?.();
     slot.passenger.group.visible = true;
     const kerb = cornerFor(spot.i, spot.j);
-    // The delivered rider's hop and run (`exit`), from the car to the kerb, stopped at the kerb.
-    exits.push({ slot, spill: { fare, dx: car.x - kerb.x, dz: car.z - kerb.z }, elapsed: 0 });
+    const dx = car.x - kerb.x;
+    const dz = car.z - kerb.z;
+    // A group comes out together, each to their own spot on this kerb.
+    if (fare.party > 1) {
+      const { sx, sz } = cornerSigns(spot.i, spot.j);
+      partyOf(slot).show(fare.party - 1, sx, sz);
+    }
+    const seconds = Math.max(spillSeconds(dx, dz), fare.party > 1 ? slot.party.spillSeconds(dx, dz) : 0);
+    // The somersault and the run (game/spillrun.js). Posed now, so they do not stand on the kerb for a frame.
+    exits.push({ slot, spill: { fare, dx, dz, seconds }, elapsed: 0 });
+    poseSpill(slot.passenger.standing, 0, dx, dz);
+    if (fare.party > 1) slot.party.spill(0, dx, dz);
     return fare;
   }
 
@@ -2563,8 +2579,9 @@ export function createFareSystem(rng, scene, {
   function landSpill(e) {
     const { fare } = e.spill;
     e.slot.passenger.standing?.rest?.();
+    e.slot.party?.rest();
     // The run ended mid-hop: nobody to wait for.
-    if (state.gameOver) { e.slot.passenger.group.visible = false; return; }
+    if (state.gameOver) { e.slot.passenger.group.visible = false; e.slot.party?.hide(); return; }
     state.fares.push(fare);
     const kerb = kerbFor(fare);
     e.slot.marker.showAt(URGENCY_SEGMENTS, kerb.x, kerb.z, fare.vip, Boolean(carrying()), fare.quest,
@@ -2578,6 +2595,7 @@ export function createFareSystem(rng, scene, {
     if (at === -1) return;
     const { slot } = exits[at];
     slot.passenger.group.visible = false;
+    slot.party?.hide();
     slot.passenger.standing?.rest?.();
     exits.splice(at, 1);
   }
@@ -2756,11 +2774,12 @@ export function createFareSystem(rng, scene, {
       }
       if (e.ride?.aboard) continue;   // in the robo-taxi, out of sight, until `robotDropoff`
       if (e.spill) {
-        // Popped out of a rammed robo-taxi (`robotSpill`): the hop and run to the kerb, then onto
-        // the board.
-        const tt = Math.min(t, EXIT_HOLD_AT);
-        standing?.exit?.(tt, e.spill.dx, e.spill.dz);
-        if (t >= EXIT_HOLD_AT) {
+        // Popped out of a rammed robo-taxi (`robotSpill`): the somersault and the run to the kerb,
+        // then onto the board.
+        const { fare, dx, dz, seconds } = e.spill;
+        poseSpill(standing, e.elapsed, dx, dz);
+        if (fare.party > 1) e.slot.party.spill(e.elapsed, dx, dz);
+        if (e.elapsed >= seconds) {
           exits.splice(i, 1);
           landSpill(e);
         }
@@ -2769,6 +2788,7 @@ export function createFareSystem(rng, scene, {
       if (e.stolen) {
         const s = e.stolen;
         standing?.board?.(t, s.rx, s.rz, s.ix, s.iz);
+        if (e.slot.party?.count()) e.slot.party.board(t, s.rx, s.rz, s.ix, s.iz);
         if (t >= 1 && e.ride) {
           // In. The figure goes and the slot stays held for the ride.
           e.slot.passenger.group.visible = false;

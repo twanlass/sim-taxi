@@ -1555,8 +1555,8 @@ final class Renderer {
         gather(f.viewProj)
         // The weather's block and maps for this frame (nil off, or before the game has handed any).
         let inputs = weatherOn ? weather : nil
-        var wu = inputs.map { WeatherUBytes($0.look) }
-        var maps: (wet: MTLTexture, tracks: MTLTexture)?
+        var wu = inputs.map { WeatherUBytes($0.look, paint: $0.paint) }
+        var maps: WeatherMaps?
         if let inputs, let layers, wu != nil {
             maps = layers.upload(inputs, slot: frameSlot)
             wu!.view = f.view
@@ -1565,7 +1565,7 @@ final class Renderer {
             wu!.lens.z = Float(renderW) / Float(renderH)
             if let ph = pointsHigh, ph > 0 { wu!.splashB.z = Float(renderH) / ph }
             // Let go of the game's arrays now they are on the GPU, so its next write copies nothing.
-            weather!.wetMap = []; weather!.tracks = []
+            weather!.wetMap = []; weather!.tracks = []; weather!.trail = []
         }
 
         if settings.shadows {
@@ -2251,7 +2251,7 @@ final class Renderer {
 
     /// Every weather binding a lit pipeline declares, so none is ever missing: the block (or a
     /// neutral one before the game has handed any), the maps, the mirror (or a blank texel).
-    private func bindWeather(_ e: MTLRenderCommandEncoder, wu: inout WeatherUBytes?, maps: (wet: MTLTexture, tracks: MTLTexture)?, mirror: MTLTexture?) {
+    private func bindWeather(_ e: MTLRenderCommandEncoder, wu: inout WeatherUBytes?, maps: WeatherMaps?, mirror: MTLTexture?) {
         guard let layers else { return }
         var block = wu ?? WeatherUBytes(LookState())
         e.setVertexBytes(&block, length: MemoryLayout<WeatherUBytes>.stride, index: 12)
@@ -2260,13 +2260,14 @@ final class Renderer {
         e.setFragmentTexture(maps?.wet ?? layers.blank, index: 5)
         e.setFragmentTexture(mirror ?? layers.blank, index: 6)
         e.setFragmentTexture(maps?.tracks ?? layers.blank, index: 7)
+        e.setFragmentTexture(maps?.trail ?? layers.blank, index: 10)
     }
 
     /// The mirror (rain.js L437-455): the frame's draws from `Rain.mirrorCamera`, into a target half
     /// the frame's size, cleared to the mood's sky. The sky dome, the lamp pools, the route band and
     /// the seen-through outlines are left out; the wet level is 0 so the mirror has no mirror in it;
     /// the shadow map is this frame's; no AO and no bloom (one attachment).
-    private func encodeMirror(_ cb: MTLCommandBuffer, _ f: FrameU, _ wuIn: WeatherUBytes, _ maps: (wet: MTLTexture, tracks: MTLTexture),
+    private func encodeMirror(_ cb: MTLCommandBuffer, _ f: FrameU, _ wuIn: WeatherUBytes, _ maps: WeatherMaps,
                               sky: SIMD3<Float>, w: Int, h: Int) {
         guard let layers else { return }
         // `lite`: a quarter of the frame each way rather than half (7.6 ms of a wet frame on the A10X);

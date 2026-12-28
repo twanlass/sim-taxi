@@ -530,6 +530,15 @@ export const PALETTE = {
   roboGlass: '#2B3C4E',
   roboSensor: '#22262C',
   roboGlow: '#3FE9FF',
+  // The robo-taxi fleet (geometry/robofleet.js): white card, near-black glass and trim, a red tail to
+  // tell its back from its front, and the white of a headlamp, a lit passenger and an open cabin.
+  roboShell: '#EEF1F4',
+  roboPane: '#141B24',
+  roboInk: '#1B2027',
+  roboTail: '#FF3B30',
+  roboLit: '#F4FDFF',
+  roboCabin: '#7FCFDB',
+  roboArc: '#BFE9FF',
   // A robo-taxi the taxi rammed, standing down (game/robotaxi.js DOWN_SECONDS): its lamps blink this.
   roboDown: '#FF8A1F',
   // Ghost outline (geometry/ghostoutline.js): the silver itself, already at the lightness the
@@ -790,12 +799,21 @@ export const PALETTE = {
   sombreroStraw: '#E2B45C',
   sombreroRed: '#D2382B',
   sombreroGreen: '#2F9E5B',
+  // The paint exhaust (game/painttrail.js), a new one each shift in this order. Off the taxi's yellow, and off the
+  // red a rider's clock runs out in, which the route band has to say over the top of any of them; and no green, which is what a waiting rider wears.
+  // No blue either: a shift's worth of it on every street read as a flood off the river.
+  trailInks: ['#FF1FA8', '#8A3DFF', '#FF7A1A'],
   // The other two hats. Neither may go near the taxi's yellow or the sombrero's straw, or it reads as roof.
   beanieKnit: '#2C6FC4',
   beanieWool: '#F6F1E6',
   beanieRed: '#D8402F',
   cowboyFelt: '#8B5230',
   cowboyBand: '#33211A',
+  // The mohawk (geometry/mohawk.js): hot pink, dark at the root and pale at the tip, on a shaved head.
+  mohawkScalp: '#3A3442',
+  mohawkRoot: '#E3148A',
+  mohawkHair: '#FF45AC',
+  mohawkTip: '#FFC6E6',
   partGold: '#E0A93A',
   partFog: '#FFE9A8',
   partTail: '#B3231C',

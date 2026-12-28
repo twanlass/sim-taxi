@@ -692,7 +692,7 @@ function blobShadow() {
  * mid-drop moves the frame under it. `sidePipes` is where the hot rod motor's flames come out
  * (`TAXI_SIDE_PIPES`), or null for the tailpipe.
  */
-export function createSplashSim({ aspect, debris = null, dust, sparks, flames, plume, blast, skids, sound, rng, sidePipes = null }) {
+export function createSplashSim({ aspect, debris = null, dust, sparks, flames, plume, blast, skids, sound, rng, sidePipes = null, ride = () => 0 }) {
   const car = { x: 0, z: 0, yaw: view.heading, crashed: false, shownPitch: 0, shownLift: 0, shownBarrel: 0, sidePipes };
   const state = {
     clock: -1,          // < 0: not started
@@ -807,7 +807,7 @@ export function createSplashSim({ aspect, debris = null, dust, sparks, flames, p
     car.z = p.z;
     car.yaw = p.yaw;
     car.shownPitch = p.pitch;
-    car.shownLift = p.y;
+    car.shownLift = p.y + ride();
     if (debris && t >= STAGE_IN) stepDebris(t, dtl, p);
 
     while (state.touched < TOUCHDOWNS.length && t >= TOUCHDOWNS[state.touched]) {
@@ -970,7 +970,7 @@ export function createSplash(root) {
   for (const mesh of letterMeshes) mesh.visible = WAIT_LOGO;
   renderer.render(scene, camera);
 
-  const sim = createSplashSim({ aspect, debris, dust, sparks, flames, plume, blast, skids, sound, rng, sidePipes: part === 'engine' ? TAXI_SIDE_PIPES : null });
+  const sim = createSplashSim({ aspect, debris, dust, sparks, flames, plume, blast, skids, sound, rng, sidePipes: part === 'engine' ? TAXI_SIDE_PIPES : null, ride: () => taxi.rideHeight() / TAXI_SCALE });
   let fadeFrom = Infinity; // timeline time the fade began
   let fadeLength = FADE;
   let raf = 0;
@@ -1009,7 +1009,8 @@ export function createSplash(root) {
   /** The car and its shadow, posed off the sim's `splashPose` for this frame. */
   function pose(t, p) {
     taxi.group.visible = t >= STAGE_IN;
-    taxi.group.position.set(p.x, p.y, p.z);
+    // The splash's car is drawn at the sim's size (the scale below), and so is the lift of the monster wheels.
+    taxi.group.position.set(p.x, p.y + taxi.rideHeight() / TAXI_SCALE, p.z);
     taxi.group.rotation.set(p.roll, p.yaw, p.pitch, BODY_EULER_ORDER);
     taxi.setSteer(p.steer);
     taxi.group.scale.set(1 + p.squash * 0.5, 1 - p.squash, 1 + p.squash * 0.5);

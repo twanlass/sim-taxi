@@ -91,6 +91,7 @@ import {
 import { createCollisions, TAXI_HP, setCrush, setCrushSplash, impactDamage } from './sim/collisions.js';
 import { createVanish } from './game/vanish.js';
 import { createCrushSlowMo } from './game/crushslowmo.js';
+import { createRollover } from './game/rollover.js';
 import { createPolice, parkedCruiser } from './sim/police.js';
 import {
   createFareSystem, cornerFor, intersectionCentre, kerbFor, setFareSeconds, getFareSeconds, isFareClockPinned, BURGER_PRICE, REPAIR_PRICE,
@@ -176,6 +177,7 @@ import { createPlow, PLOWED } from './game/plow.js';
 import { createRoboTaxis, shiftRobos } from './game/robotaxi.js';
 import { createRideShare } from './game/rideshare.js';
 import { createRoboDebug } from './game/robodebug.js';
+import { FLEET_LOOKS } from './geometry/robofleet.js';
 import { createRace, WIN_PAY, LOSE_COST, TANK_FLOOR, COUNT_STEP, COUNTDOWN } from './game/race.js';
 import { createPaparazzi } from './game/paparazzi.js';
 import { CELEB_TIP } from './game/specialriders.js';
@@ -232,8 +234,10 @@ import { partsFromUrl, createGlove } from './game/streetparts.js';
 import { createMagnet } from './game/magnet.js';
 import { createGoose } from './game/goose.js';
 import { createSquawk } from './game/squawk.js';
+import { createPaintTrail } from './game/painttrail.js';
 import { createSpook } from './game/spook.js';
 import { createDisco, dancingAt } from './game/disco.js';
+import { createMohawk } from './game/mohawk.js';
 import { ROOF_BACK, DISCO } from './geometry/rooftoys.js';
 import { createSlideSparks } from './game/slidesparks.js';
 import { createEjector } from './game/ejector.js';
@@ -1738,6 +1742,7 @@ function wearParts() {
   traffic.setTaxiParts(wornParts);
   extraLife?.rest();
   traffic.taxi.armor = gear.armor;
+  traffic.taxi.monster = garageParts.level('monster') > 0;
   traffic.taxi.motor = gear.top;
   traffic.taxi.noseReach = traffic.taxiNoseReach();
   traffic.taxi.sidePipes = garageParts.level('engine') ? TAXI_SIDE_PIPES : null;
@@ -2147,14 +2152,14 @@ const garageShop = garagePage || !garageShopOn || shot
   : createGarageVisit({
     scene, sun, hemi, viewport, insets: readSafeInsets,
     group: traffic.taxiGroup, taxi: traffic.taxi, setParts: traffic.setTaxiParts, partMesh: traffic.taxiPartMesh,
-    updatePaint: traffic.updateTaxiPaint,
+    updatePaint: traffic.updateTaxiPaint, rideHeight: traffic.taxiRideHeight,
     // Built further down; nothing here is touched before the taxi first turns in.
     damage: { preview: (on) => taxiDamage.preview(on), smoke: (...args) => taxiDamage.smoke(...args) },
     dust: { add: (...args) => dust.add(...args), burst: (...args) => dust.burst(...args), update: (dt) => dust.update(dt) },
     sparks: { burst: (...args) => sparks.burst(...args), update: (dt) => sparks.update(dt) },
     flame: { update: (...args) => locoFlame.update(...args) },
     setHeadlights: (level) => taxiHeadlights?.setLevel(level),
-    setGlove: traffic.setTaxiGlove,
+    setGlove: traffic.setTaxiGlove, setMohawk: traffic.setMohawk,
     setShadowGround: (y) => splitShadow?.setGround(y),
     // WebGPU only: the WebGL frame has no depth of everything drawn to blur by.
     setFocus: (range, distance) => gpuFrame?.setFocus(range, distance),
@@ -3493,7 +3498,21 @@ const shareClassic = new URLSearchParams(window.location.search).get('share') ==
 const rideShare = createRideShare();
 const shareOn = () => riderRace() && !shareClassic && Boolean(robotaxis);
 const shareSparkRng = makeRng(runSeed + 762);
+// Which of the three bodies each one wears (geometry/robofleet.js), shuffled a run so the first to
+// turn up is not always the same car, on a stream of its own. `?robolook=classic` is the silver pod;
+// `?robolook=blade` (or arrow, prism, or a list) dresses all of them in what it names.
+const roboLookParam = new URLSearchParams(window.location.search).get('robolook');
+const roboLooks = (() => {
+  if (roboLookParam === 'classic') return null;
+  const asked = (roboLookParam ?? '').split(',').filter((look) => FLEET_LOOKS.includes(look));
+  if (asked.length) return asked;
+  const rng = makeRng(runSeed + 763);
+  return FLEET_LOOKS.map((look) => ({ look, key: rng.next() })).sort((a, b) => a.key - b.key).map((l) => l.look);
+})();
+const ROBO_ARC = paletteColor('roboArc');
+const ROBO_HOT = paletteColor('roboDown');
 const robotaxis = roboParam === 'classic' ? null : createRoboTaxis({
+  looks: roboLooks,
   rng: makeRng(runSeed + 761), scene, traffic, fares,
   // Story keeps them off the road until a day says otherwise (days.js `robo`): they roll out at
   // Monday's buzzer, and no day after it is built yet. Arcade has them as before; `?robotaxi=soon`
@@ -3519,6 +3538,24 @@ const robotaxis = roboParam === 'classic' ? null : createRoboTaxis({
   // thrown any which way (two bursts back to back, so it reads as a short-out, not a single spit).
   onSpark: (car, robo, big) => {
     const yaw = shareSparkRng.next() * Math.PI * 2;
+    const { signX, signY } = robo.rig;
+    if (signY) {
+      // The fleet's come out of the sign (geometry/robofleet.js), up and over, and bounce on the road:
+      // a fountain all the way round on the hit, then a spit one way or another as it shorts.
+      const y = ROAD_Y + signY;
+      const x = car.x + Math.cos(car.yaw) * signX;
+      const z = car.z - Math.sin(car.yaw) * signX;
+      const up = { floor: ROAD_Y + 0.05, fine: 0.62 };
+      const jets = big ? 8 : 2;
+      for (let k = 0; k < jets; k++) {
+        const way = yaw + (big ? k / jets : shareSparkRng.next()) * Math.PI * 2;
+        sparks.burst(x, y, z, way, big ? 10 : 8, 0,
+          { ...up, reach: big ? 1.05 : 0.7, lift: big ? 2.6 : 2.1, tint: k % 2 ? ROBO_HOT : null });
+      }
+      // And some of the arc's own colour among the hot metal.
+      sparks.burst(x, y, z, yaw, big ? 14 : 4, 0, { ...up, reach: 0.5, lift: 3, tint: ROBO_ARC });
+      return;
+    }
     const count = big ? 18 : 9;
     sparks.burst(car.x, ROAD_Y + 1.4, car.z, yaw, count, big ? 6 : 4.5);
     sparks.burst(car.x, ROAD_Y + 1.1, car.z, yaw + Math.PI * (0.6 + 0.8 * shareSparkRng.next()), count, big ? 5 : 3.5);
@@ -3761,7 +3798,7 @@ const tape = shot ? null : createTape(scene, {
     },
   },
   exclude: (mesh) => reelClassic && mesh.name === 'boat-wake',
-  onApply: () => { locoFlame.fromTape(); racerFlame.fromTape(); },
+  onApply: () => { locoFlame.fromTape(); racerFlame.fromTape(); traffic.taxiStockWheels(); },
 });
 const replayOverlay = document.getElementById('replay');
 // The iris-out that closes every run (game/iris.js) took the polaroid's place (Tyler, 2026-12-05:
@@ -5136,6 +5173,8 @@ goose.listen('stun', (hit) => {
   controller.kickShake(BUMP_SHAKE);
   haptic('bump');
 });
+// The mohawk's hair (shop part `mohawk`, game/mohawk.js).
+const mohawk = createMohawk({ taxi: traffic.taxi, group: traffic.taxiGroup, fitted: () => wornParts.mohawk > 0, pose: traffic.setMohawk });
 // The getaway's easter egg (game/spook.js): an orb in the road that sets the cops running from the taxi.
 // Silent on the orb until there is a recording for it; a cop caught has the bump's own sound.
 const spookOn = new URLSearchParams(window.location.search).get('spook') !== 'classic';
@@ -5172,6 +5211,20 @@ const disco = createDisco({ scene, taxi: traffic.taxi, fitted: () => wornParts.d
   ballAt: (out) => discoBall?.getWorldPosition(out), sun: sun.position,
   // Night off the sun's own power, as the helicopter's searchlight reads it; a storm by the headlights.
   dark: () => Math.max(1 - THREE.MathUtils.smoothstep(sun.intensity, 0.3, 2.6), taxiNow ? runningLightsAt(traffic.taxi.x, traffic.taxi.z) : runningLevel) });
+// The paint exhaust (shop part `paint`, game/painttrail.js). Its own stream off the run seed: which color a run
+// opens on is the situation.
+const paintTrail = createPaintTrail(scene, makeRng(runSeed + 877));
+paintTrail.onInk(traffic.setInk);
+function layPaint(dt) {
+  const { taxi } = traffic;
+  const { x, z } = taxi;
+  paintTrail.update(dt, taxi, {
+    on: wornParts.paint > 0 && !taxi.crashed && !taxi.staged, up: airborneHeight(taxi),
+    floor: (heightAt(x, z) > 0.2 ? KERB_TOP : 0) + deckHeightAt(x, z).y, shift: waves.state.wave,
+    // The shift's own black wipes it (`tick`). A run that ends on the way there keeps its paint for the wreck.
+    held: Boolean(shiftDone?.isUp()) || fares.state.gameOver,
+  });
+}
 // Somebody lands in the seat: a small thump. No sound until there is a recording of one.
 ejector.listen('sit', ({ x, y, z }) => {
   dust.burst(x, z, 0, 5, 0.3, { y: y - 0.3 });
@@ -5369,6 +5422,46 @@ function crushLanding({ speed, other, airborne, splash }) {
   });
 }
 collisions.onCrush(crushLanding);
+// The monster wheels driving over a car (shop part `monster`, game/rollover.js). No fireball: it goes flat,
+// lies there, and pops back up on the spot (Tyler, 2026-12-27). The crash's crunch, short of a wreck's.
+const rollover = createRollover({
+  taxi: traffic.taxi,
+  revive: (car) => (car.police || car.guest || !traffic.cars.includes(car) ? true : traffic.reviveCar(car)),
+  room: traffic.flatHasRoom,
+  onPop: (car) => {
+    dust.burst(car.x, car.z, car.yaw, 18, 0.6, { ring: 1, linger: 0.5 });
+    sfx?.play('land', { gain: 0.4, rate: 1.6 });
+  },
+  onUp: (car, shell) => {
+    scene.remove(shell);
+    shell.traverse((node) => node.material?.dispose?.());
+    traffic.unflatten(car);
+  },
+  onGone: (car, shell) => {
+    car.flat = false;
+    dust.burst(shell.position.x, shell.position.z, car.yaw, 10, 0.6);
+    crushVanish.take(shell);
+    crushShells.push(shell);
+  },
+  onLand: () => {
+    const { x, z, yaw } = traffic.taxi;
+    dust.burst(x, z, yaw + Math.PI, 10, 0.55);
+    controller.kickShake(BUMP_SHAKE * 1.3);
+    haptic('bump');
+  },
+});
+collisions.onRoll(({ x, z, speed, other }) => {
+  other.flat = true;
+  if (other.robo) robotaxis.disable(other, 0);   // no longer than it is flat
+  rollover.flatten(other, traffic.wreckShell(other));
+  struckGlass.fire({ x: other.x, z: other.z, yaw: traffic.taxi.yaw, scale: 0.7, ahead: 0, drop: 0.15 });
+  sparks.burst(x, ROAD_Y + 0.4, z, traffic.taxi.yaw + Math.PI / 2, 9, 6);
+  sparks.burst(x, ROAD_Y + 0.4, z, traffic.taxi.yaw - Math.PI / 2, 9, 6);
+  dust.burst(other.x, other.z, traffic.taxi.yaw, 6, 0.4, { linger: 0.5 });
+  controller.kickShake(BUMP_SHAKE * 2);
+  sfx?.play('crash', { gain: 0.4, rate: 1.25 });
+  haptic('bump');
+});
 function landPileup(count) {
   if (crushOwed) { pileupOwed = count; return; }
   if (!fares.state.gameOver) landCombo('pileup', count);
@@ -10625,6 +10718,11 @@ function resetRun({ toTitle = false } = {}) {
     shell.traverse((node) => node.material?.dispose?.());
   }
   crushShells.length = 0;
+  for (const { shell } of rollover.flats()) {
+    shell.parent?.remove(shell);
+    shell.traverse((node) => node.material?.dispose?.());
+  }
+  rollover.reset();
   crushPops.length = 0;
   crushSlowMo.reset();
   // The particle pools — the fireball, its smoke and debris, sparks, dust, flames, a spilled load —
@@ -10698,6 +10796,8 @@ function resetRun({ toTitle = false } = {}) {
   squawk.reset();
   glove.reset();
   disco.reset();
+  mohawk.reset();
+  paintTrail.reset();
   waves.reset();
   shiftDone?.reset();
   nearMiss = null;
@@ -11025,7 +11125,11 @@ function tick() {
   // reason. The radio plays on; the engine does not. Not over a wreck on the last moving frame.
   if ((shiftDone?.scale() === 0 || shiftStart?.scale() === 0) && !traffic.taxi.crashed && !fares.state.gameOver) {
     sfx?.still();
-    if (!stillDrawn) renderFrame();
+    if (!stillDrawn) {
+      // Last shift's paint, and at the start of the next what the break laid.
+      paintTrail.wipe();
+      renderFrame();
+    }
     stillDrawn = true;
     return;
   }
@@ -11276,6 +11380,7 @@ function tick() {
   skids.update(dt);
   wetTracks.update(dt);
   turfTracks.update(dt);
+  layPaint(dt);
   // Before the dust pool ticks, so a building's ground-burst is at age zero on the frame it fires.
   // The "Add to Home Screen" screen (iOS in a tab) *skips* the entrance outright rather than
   // holding it: the overlay shows the city sunk into black, and a city that hasn't built yet is a
@@ -11307,6 +11412,7 @@ function tick() {
   glint?.update(dt);
   wreckage.update(dt);
   updateCrushShells(dt);
+  rollover.update(dt);
   ejection.update(dt);
   windshield.update(dt);
   struckGlass.update(dt);
@@ -12132,6 +12238,7 @@ function tick() {
   goose.update(dt);
   updateSquawk(dt);
   disco.update(dt);
+  mohawk.update(dt);
   traffic.setTaxiCoat(waves.state.wave);   // the chameleon paint: new colours every shift
 
   // The package courier. Ticked after the fare loop so its spawn placement sees this frame's fare
@@ -13566,6 +13673,8 @@ window.__taxi = {
   depotRun,
   /** The disco ball and its stars. See game/disco.js. */
   disco,
+  /** The paint exhaust's trail. See game/painttrail.js. */
+  paintTrail,
   /** The glint off the fender on the way out of the garage — see game/glint.js. Null under `?glint=classic`. */
   glint,
   /** The depot's tip card — `newMove.open('repair')` opens it. See game/repairclip.js. */

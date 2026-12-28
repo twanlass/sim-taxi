@@ -1,3 +1,4 @@
+import { poseSpill, spillSeconds } from './spillrun.js';
 import * as THREE from 'three';
 import { PALETTE } from '../palette.js';
 import { createPerson } from '../geometry/person.js';
@@ -54,7 +55,8 @@ export const perShift = (shift) => (shift < SPECIAL_FROM_SHIFT ? 0
 export function markOf(fare) {
   if (!fare?.special) return null;
   if (fare.special === 'group') {
-    return { glyph: `group${fare.party}`, colour: fare.party > 2 ? PALETTE.specialGroup3 : PALETTE.specialGroup2 };
+    // `plain`: a Prism can be after them (game/robotaxi.js), and then they wear its cyan.
+    return { glyph: `group${fare.party}`, colour: fare.party > 2 ? PALETTE.specialGroup3 : PALETTE.specialGroup2, plain: true };
   }
   if (fare.special === 'thrill') return { glyph: 'thrill', colour: PALETTE.specialThrill };
   if (fare.special === 'celeb') return { glyph: 'celeb', colour: PALETTE.specialCeleb };
@@ -169,6 +171,7 @@ export function createSpecialRiders({ rng, forced = FORCED, off = SPECIALS_OFF }
  * animations from a figure's own origin to a point given as an offset, so a friend standing
  * `PARTY_SPACING` along the kerb runs to the same door from where *they* stand.
  */
+const SPILL_GAP = 0.16;
 export function createParty(postGroup) {
   const friends = [];
   let count = 0;
@@ -228,6 +231,18 @@ export function createParty(postGroup) {
     exit(t, dx, dz) {
       friends.forEach((f, k) => { if (k < count) f.figure.exit(t, dx - f.dx, dz - f.dz); });
     },
+    /** Knocked out of a robo-taxi with the leader (game/spillrun.js), one popping out after the next. */
+    spill(t, dx, dz) {
+      friends.forEach((f, k) => {
+        if (k >= count) return;
+        const at = t - SPILL_GAP * (k + 1);
+        f.holder.visible = at > 0;
+        if (at > 0) poseSpill(f.figure, at, dx - f.dx, dz - f.dz);
+      });
+    },
+    /** Seconds until the last of them is on the kerb. */
+    spillSeconds: (dx, dz) => friends.slice(0, count)
+      .reduce((most, f, k) => Math.max(most, SPILL_GAP * (k + 1) + spillSeconds(dx - f.dx, dz - f.dz)), 0),
     rest() { for (const f of friends) f.figure.rest?.(); },
   };
 }

@@ -5,7 +5,8 @@
  *     [--flags '&holiday=on']   the city flags to load with, in place of kit.mjs's dry `&holiday=off`: Santa's
  *                               run (`--names santa-run`) is only built over the holidays
  *     [--worn beanie,cowboy]    shop parts that are one mesh on the taxi (its hats): each is fitted once, and a copy
- *                               of `taxi-part-<id>` grafted, which Game/PartsMesh.swift puts on the taxi
+ *                               of `taxi-part-<id>` grafted, which Game/PartsMesh.swift puts on the taxi. The monster
+ *                               wheels are `monster-front-left` and so on, and `monster-frame` (Game/TaxiParts.swift)
  *     [--swap drawbridge]       a web change to the shape of something the kit already has: its subtree is
  *                               rewritten in place, node for node, so the two trees must match by name and order
  *
@@ -16,6 +17,8 @@
  * `graft-<first name>` in the existing kit, so `kit.node(name)` finds them as it would after a bake.
  * A name the kit already has is refused: re-bake instead. The next full bake carries the same nodes
  * in the ordinary way, and nothing in the app can tell the difference.
+ *
+ * The mohawk's hair goes in straight, as kit.mjs has it, since the app bends it itself.
  *
  * Needs a dev server and Playwright on NODE_PATH, as kit.mjs does.
  */
@@ -47,12 +50,20 @@ await page.waitForFunction(() => performance.getEntriesByName('taxi:ready').leng
 await page.waitForTimeout(Number(arg('wait', '4000')));
 // A part on the taxi is a triangle of nothing until it is fitted, and it hangs under the taxi: the graft wants
 // it at the scene's top.
-await page.evaluate((ids) => {
+await page.evaluate(async (ids) => {
   const { traffic, scene } = window.__taxi;
+  const { crestGeometry } = await import('/src/geometry/mohawk.js');
   for (const id of ids) {
-    traffic.setTaxiParts({ [id]: 1 });
+    // The monster wheels are five meshes of one part.
+    const fit = id.startsWith('monster-') ? 'monster' : id;
+    traffic.setTaxiParts({ [fit]: 1 });
     const part = scene.getObjectByName('taxi').getObjectByName(`taxi-part-${id}`).clone();
-    traffic.setTaxiParts({ [id]: 0 });
+    traffic.setTaxiParts({ [fit]: 0 });
+    part.traverse((o) => {
+      if (o.name === 'taxi-part-mohawk-crest') o.geometry = crestGeometry();
+      // Its ghost mask draws the same corners, so the app's bend has to reach it too.
+      else if (o.parent?.name === 'taxi-part-mohawk-crest') o.geometry = o.parent.geometry;
+    });
     part.visible = false;
     scene.add(part);
   }

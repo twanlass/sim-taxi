@@ -3,7 +3,7 @@ import simd
 
 // main.js's wiring of the shop's parts: what is on the taxi (`garageParts`, `wearParts`), each part's
 // logic built over the taxi and the board, and what they shake, throw, buzz and sound. The logic is
-// StreetParts, Magnet, Ejector, Goose, Squawk, Disco and SlideSparks.swift; the meshes PartsMesh.swift.
+// StreetParts, Magnet, Ejector, Goose, Squawk, Disco, Mohawk and SlideSparks.swift; the meshes PartsMesh.swift.
 //
 // Nothing here acts on a celebrity's photographers or a special rider: those are not in the app.
 
@@ -31,10 +31,13 @@ final class PartsWire {
     let goose: Goose
     let squawk = Squawk()
     let disco: Disco
+    let mohawk: Mohawk
+    let trail: PaintTrail
     private(set) var slides: SlideSparks! = nil
     /// Nil under `-partdamage classic`, and until there is a taxi to damage.
     private(set) var loss: PartLoss? = nil
     private var fx: PartsFx? = nil
+    private let drops: KitNode?
     private unowned let game: Game
     /// `-parts glove,magnet` (or `all`; the web's `?parts=`): on the taxi without going to the shop,
     /// laid over what it fitted every run.
@@ -66,6 +69,10 @@ final class PartsWire {
                       },
                       pose: { rig.goose = $0 })
         disco = Disco(taxi: taxi, rig: rig, fitted: { rig.has("disco") })
+        mohawk = Mohawk(taxi: taxi, height: { rig.pose().position.y }, fitted: { rig.has("mohawk") }, pose: { rig.crest = $0 })
+        trail = PaintTrail(rng: Rng(Int(game.runSeed) + 877))
+        drops = game.kit?.node(PaintTrail.poolName)
+        drops?.visible = true   // baked hidden, empty
         slides = SlideSparks(throwing: { [unowned game] t in
             game.fx?.sparks.burst(t.x, t.y, t.z, t.yaw, t.count, t.v, reach: t.reach, lift: t.lift, floor: t.floor, tint: t.tint)
         }, onStep: { [unowned game] in game.onSound?(.haptic("drift")) })
@@ -95,8 +102,9 @@ final class PartsWire {
         let gear = owned.gear(), taxi = game.traffic.taxi
         taxi.armor = gear.armor
         taxi.motor = gear.top
+        taxi.monster = rig.has("monster")
         game.crash?.taxiRig.hold(glove: rig.has("glove"), trunk: rig.has("magnet") || rig.has("eject"))
-        game.setTaxiFit(TaxiFit(bar: rig.has("bar"), engine: rig.has("engine"), tyres: rig.has("tyres"), cham: rig.has("cham")))
+        game.setTaxiFit(TaxiFit(rig.has))
         if rig.has("life") { game.crash?.extraLife.warm(kit: game.kit, bake: game.bake) }
     }
 
@@ -133,7 +141,7 @@ final class PartsWire {
         rig.fitted = ids
         rig.gloveOut = 0
         game.crash?.taxiRig.hold(glove: rig.has("glove"), trunk: rig.has("magnet") || rig.has("eject"))
-        game.setTaxiFit(TaxiFit(bar: rig.has("bar"), engine: rig.has("engine"), tyres: rig.has("tyres"), cham: rig.has("cham")))
+        game.setTaxiFit(TaxiFit(rig.has))
     }
 
     // MARK: The frame
@@ -156,9 +164,20 @@ final class PartsWire {
             squawk.update(dt, from: (at: bill.at, way: bill.way, carry: V3(cos(taxi.yaw) * taxi.v, 0, -sin(taxi.yaw) * taxi.v)))
         } else { squawk.update(dt) }
         disco.update(dt)
+        mohawk.update(dt)
         // The chameleon paint: new colours every shift.
         game.taxiMesh?.parts.paint.setCoat(game.waves.state.wave)
     }
+    /// main.js `layPaint`, after the taxi has been posed for the frame.
+    func layPaint(_ dt: Double) {
+        let taxi = game.traffic.taxi
+        trail.update(dt, taxi, on: owned.level("paint") > 0 && !taxi.crashed && !taxi.staged, up: airborneHeight(taxi),
+                     floor: tossGround(taxi.x, taxi.z), shift: game.waves.state.wave,
+                     // The shift's own black wipes it (`Game.frame`). A run that ends on the way there keeps its paint for the wreck.
+                     held: game.shiftDone.card != nil || game.fares?.state.gameOver ?? false)
+    }
+    /// The paint in the air, by its node in the kit.
+    func instances() -> [String: InstanceSet] { [PaintTrail.poolName: trail.set] }
     func updateSlides(_ dt: Double) { slides.update(game.traffic.taxi, dt, game.freeDrive?.active() ?? false) }
 
     /// A drift's kick: harder up a chain, as the plume is. The tier has to be felt, since nothing writes it on screen.
@@ -184,10 +203,14 @@ final class PartsWire {
         squawk.reset()
         glove.reset()
         disco.reset()
+        mohawk.reset()
+        trail.reset()
     }
 
     /// `dark`: 0 in full sun to 1 at night or under a storm, for the ball.
     func pose(dark: Double) {
+        drops?.materialColor = SIMD3(Float(trail.color.x), Float(trail.color.y), Float(trail.color.z))
+        game.taxiMesh?.street?.ink = (trail.color, trail.inkVersion)
         rig.hood = game.crash?.taxiRig.hoodAngle ?? 0
         let taxi = game.traffic.taxi
         game.taxiMesh?.street?.haloOut = game.shopOpen

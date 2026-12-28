@@ -1,5 +1,5 @@
 import {
-  CAR_LEN, TRUCK_LEN, CIRCLE_R, circleOffsetOf, knockCar, shoveCar, KNOCK_TRAVEL,
+  CAR_LEN, TRUCK_LEN, CIRCLE_R, circleOffsetOf, isLongBody, knockCar, shoveCar, KNOCK_TRAVEL,
   onDriftLaunch, hopProgress, DRIFT_LAUNCH_CLEAR, airborneHeight, onRamp,
 } from './traffic.js';
 import { TAXI_TAILPIPE_BACK } from '../geometry/taxi.js';
@@ -169,6 +169,19 @@ const PLOW_LEAST = 1;              // units moved, however far off the line it a
 const PLOW_STUN = 1.6;             // s
 const BAR_SHOVE = 1.6;             // any other hit's shove, with the bar on
 
+// --- The monster wheels ---
+//
+// The shop's monster wheels drive over a car met nose first instead of hitting it (Tyler, 2026-12-27): the
+// car is `crashed` out of the traffic as a crushed one is, and game/rollover.js flattens it and dresses the
+// climb. It costs no HP. **What keeps traffic dangerous is speed**: a car takes ROLL_KEEP of the taxi's off
+// it, and under ROLL_MIN there is not enough left to climb the next, which then knocks and stops the taxi as any
+// hit does. So one car is free, the second in a row usually is, and a queue at a red is a wall.
+// What drives into the taxi's side or tail was never under its wheels and knocks it the same way, but no car costs it
+// HP however they meet (`charge`). Trucks are too tall at any speed, and cost what they always did.
+export const ROLL_MIN = 12;          // u/s
+export const ROLL_KEEP = 0.68;
+const ROLL_NOSE = 0.6;             // cosine of the contact off the taxi's nose
+
 // A truck is 5.6 long against a car's 3.4, and the two circles used to sit at the car's offsets
 // on it too — which left 0.7 of cab and 0.7 of cargo box at either end that nothing tested, and
 // the taxi drove through them. Its circles go out to its own length, and it gets a third in the
@@ -182,7 +195,7 @@ function carCircles(car) {
     { x: car.x + fx, z: car.z + fz },
     { x: car.x - fx, z: car.z - fz },
   ];
-  if (car.isTruck) circles.push({ x: car.x, z: car.z });
+  if (isLongBody(car)) circles.push({ x: car.x, z: car.z });
   return circles;
 }
 
@@ -350,6 +363,8 @@ export function createCollisions(cars, taxi, {
   const bumpListeners = [];
   const onImpact = (cb) => { listeners.push(cb); };
   const onBump = (cb) => { bumpListeners.push(cb); };
+  const rollListeners = [];
+  const onRoll = (cb) => { rollListeners.push(cb); };
   const crushListeners = [];
   const onCrush = (cb) => { crushListeners.push(cb); };
   const emit = (event) => { for (const cb of listeners) cb(event); };
@@ -431,6 +446,15 @@ export function createCollisions(cars, taxi, {
         continue;
       }
 
+      if (rolls(other, pen)) {
+        const speed = taxi.v;
+        other.crashed = true;
+        other.v = 0;
+        taxi.v *= ROLL_KEEP;
+        for (const cb of rollListeners) cb({ x: pen.cx, z: pen.cz, speed, taxi, other });
+        continue;
+      }
+
       const touched = lastTouch.get(other);
       lastTouch.set(other, clock);
       const fresh = (touched === undefined || clock - touched > REHIT) && other !== stalledOn;
@@ -475,7 +499,9 @@ export function createCollisions(cars, taxi, {
 
     if (taxi.hp != null) {
       // `?god` (main.js sets `taxi.god`): the hit lands as a bump and costs nothing.
-      const damage = taxi.god ? 0 : lethalPolice && other.police ? taxi.hp
+      // Nor does a car cost the monster wheels anything, met at any angle or speed (Tyler, 2026-12-27: "got wrecked by
+      // a car even though I had monster tires"). A truck still does.
+      const damage = taxi.god || (taxi.monster && !other.isTruck) ? 0 : lethalPolice && other.police ? taxi.hp
         // The ram bar (game/upgrades.js) takes its share here, so every hit on a car is priced by it.
         : armored(hitType ? impactDamage(impact) : bumpDamage(closing), taxi.armor ?? 0);
       taxi.hp = Math.max(0, taxi.hp - damage);
@@ -529,6 +555,13 @@ export function createCollisions(cars, taxi, {
     const into = Math.cos(taxi.yaw) * pen.nx - Math.sin(taxi.yaw) * pen.nz;
     if (into < LEAN_MIN) return;
     taxi.v = Math.min(taxi.v, (Math.max(0, along * other.v) + PUSH_V) / into);
+  }
+
+  /** Whether the taxi goes up and over `other` rather than into it. */
+  function rolls(other, pen) {
+    // A cop running scared is the taxi's to pop (game/spook.js).
+    return Boolean(taxi.monster) && !other.isTruck && !other.spooked && crushable(other) && taxi.v >= ROLL_MIN
+      && Math.cos(taxi.yaw) * pen.nx - Math.sin(taxi.yaw) * pen.nz > ROLL_NOSE;
   }
 
   function crush(other, pen) {
@@ -646,5 +679,5 @@ export function createCollisions(cars, taxi, {
     }
   }
 
-  return { update, strike, onImpact, onBump, onCrush };
+  return { update, strike, onImpact, onBump, onCrush, onRoll };
 }

@@ -6,7 +6,7 @@ import simd
 // the paint are TaxiParts.swift's.
 //
 // The kit holds every mesh with its fitted geometry (tools/kit.mjs fits them once before the dump). The
-// glove's coil, the seat's and the goose's neck are bent to a curve every frame, so the kit holds them
+// glove's coil, the seat's, the goose's neck and the mohawk's hair are bent every frame, so the kit holds them
 // straight, and `patches` hands the renderer the bent ones. The web's two arcs hold eight bolts each in one
 // geometry and draw one of them; the kit holds a node a bolt. A hat goes on a head, and a node here
 // cannot change parents, so each of the shop's hats is four: on the roof, on the goose, on the ball and on the ejector seat.
@@ -22,6 +22,8 @@ final class PartsMesh {
     private let goose: (bird: KitNode, meshes: [KitNode], head: KitNode, jaw: KitNode)?
     private let disco: (post: KitNode, ball: KitNode, rig: KitNode)?
     private let hats: [(id: String, roof: KitNode, goose: KitNode, disco: KitNode, seat: KitNode)]
+    /// The paint exhaust: one node, with the paint in it a run of its own colors (`patches`).
+    private let pipes: KitNode?
     private let beam: [KitNode]
     /// The extra life's halo. `haloOut` is whether it is worn: on the garage's lift and the
     /// startup screen, never on the street, where it hung over the road ahead. `holiday` is whether the Santa hat is there to clear.
@@ -72,6 +74,14 @@ final class PartsMesh {
             }
         }
         hats = worn
+        // The hair hangs under the hat, so it is in every copy of it and hidden with it. A full bake has it put away.
+        for hair in kit.all("taxi-part-mohawk-crest") {
+            hair.visible = true
+            hair.scale = SIMD3(repeating: 1)
+        }
+        // Grafted in by itself, as the last two hats were.
+        pipes = kit.node("taxi-part-paint", under: taxi) ?? kit.node("taxi-part-paint").map { kit.clone($0, under: taxi) }
+        if pipes == nil { lost.append("taxi-part-paint") }
         halo = kit.node("taxi-part-life", under: taxi) ?? kit.node("taxi-part-life").map { kit.clone($0, under: taxi) }
         if halo == nil { lost.append("taxi-part-life") }
         missing = lost
@@ -144,6 +154,7 @@ final class PartsMesh {
             d.rig.quaternion = fq(rig.discoTurn)
             d.ball.setEuler(0, rig.discoSpin, 0)
         }
+        if let pipes { show(pipes, rig.has("paint")) }
         if let halo {
             // Over whatever is highest up there (geometry/taxi.js `dressRoof`).
             // Posed either way, for the ghost to take (Game/ExtraLife.swift).
@@ -177,10 +188,14 @@ final class PartsMesh {
         }
     }
 
-    // MARK: The three bent tubes, and the mirror ball
+    // MARK: What bends, and the mirror ball
 
     private var coil: Flexible? = nil, chair: Flexible? = nil, neck: Flexible? = nil
+    private var crest: Crest? = nil
     private var mirrors: MirrorBall? = nil
+    /// The paint in the pipes, and a number that moves with it (Game/PaintTrail.swift).
+    var ink: (color: V3, version: Int) = (TRAIL_INKS[0], 0)
+    private var pipesBaked: (colors: [Float], ink: [Int])? = nil
     private var sun = V3(0, 1, 0), dark = 0.0
     /// Towards the camera the ball is seen from: the game's, or the startup screen's.
     var view = VIEW_DIR
@@ -214,6 +229,31 @@ final class PartsMesh {
             if let neck {
                 let at = rig.gooseNeck()
                 let bent = neck.laid(at.curve, wide: at.wide)
+                out.append(TaxiPatch(name: name, positions: bent.positions, normals: bent.normals, version: version))
+            }
+        }
+        if pipes != nil, rig.has("paint") {
+            let name = "taxi-part-paint"
+            if pipesBaked == nil, let m = bake(name) {
+                // The kit has them full of whichever color its run opened on.
+                let inks: [SIMD3<Float>] = TRAIL_INKS.map(f3)
+                var wet: [Int] = []
+                for i in 0..<(m.colors.count / 3) {
+                    let c = SIMD3<Float>(m.colors[i * 3], m.colors[i * 3 + 1], m.colors[i * 3 + 2])
+                    if inks.contains(where: { simd_length($0 - c) < 0.02 }) { wet.append(i) }
+                }
+                pipesBaked = (m.colors, wet)
+            }
+            if let p = pipesBaked {
+                var colors = p.colors
+                for i in p.ink { colors[i * 3] = Float(ink.color.x); colors[i * 3 + 1] = Float(ink.color.y); colors[i * 3 + 2] = Float(ink.color.z) }
+                out.append(TaxiPatch(name: name, colors: colors, version: ink.version))
+            }
+        }
+        if rig.has("mohawk") {
+            let name = "taxi-part-mohawk-crest"
+            if crest == nil { crest = bake(name).map { Crest(positions: $0.positions, normals: $0.normals) } }
+            if let bent = crest?.bent(rig.crest, way: rig.crestWay) {
                 out.append(TaxiPatch(name: name, positions: bent.positions, normals: bent.normals, version: version))
             }
         }

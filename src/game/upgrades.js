@@ -38,7 +38,7 @@ export const REPAIR_ID = 'repair';
  * once, most can by the second visit, and `STARTER` covers the rest.
  *
  * `spot` is a place on the taxi with room for one part (Tyler, 2026-12-25: "One at a time" on the back of the
- * roof; the trunk works the same way, for the magnet and the ejector seat, and a taxi wears one hat). Buying one takes off whichever was there, with nothing back for it, and `short` is what the
+ * roof; the trunk works the same way, for the magnet and the ejector seat, a taxi wears one hat, and one thing comes out of its exhaust). Buying one takes off whichever was there, with nothing back for it, and `short` is what the
  * invoice calls that. A part that was replaced is for sale again.
  */
 export const PARTS = Object.freeze([
@@ -46,8 +46,10 @@ export const PARTS = Object.freeze([
     about: 'Twice the HP. Cars get shoved out of your way, and stone walls barely hurt.', built: true },
   { id: 'engine', name: 'Hot rod motor', kind: 'useful', cost: 90, does: ['Faster gas,', 'faster Loco'],
     about: 'Quicker off the line, and a higher top speed. Loco Mode is faster too.', built: true },
-  { id: 'tyres', name: 'Chrome wheels', kind: 'useful', cost: 60, does: ['Hold a drift,', 'bigger boost'],
+  { id: 'tyres', name: 'Chrome wheels', kind: 'useful', cost: 60, does: ['Hold a drift,', 'bigger boost'], spot: 'wheels', short: 'chrome',
     about: 'Keep holding a drift and the sparks change color. The longer you hold it, the bigger the boost.', built: true },
+  { id: 'monster', name: 'Monster wheels', kind: 'useful', cost: 120, does: ['Drive right', 'over cars'], spot: 'wheels', short: 'monsters',
+    about: 'Drive over cars and flatten them. Keep your speed up, and watch out for trucks.', built: true },
   { id: 'glove', name: 'Boxing glove', kind: 'useful', cost: 100, does: ['Punches cars', 'out of the way'],
     about: 'Punches the car in front out of your way before you hit it. Ready again in under a second.', built: true },
   { id: 'magnet', name: 'Rider magnet', kind: 'useful', cost: 100, does: ['Riders fly off', 'the curb to you'], spot: 'trunk', short: 'magnet',
@@ -62,12 +64,16 @@ export const PARTS = Object.freeze([
     about: 'When a cop gets close it squawks, and stuns them for a few seconds.', built: true },
   { id: 'disco', name: 'Disco ball', kind: 'fun', cost: 8, does: ['Sidewalks', 'start dancing'], spot: 'roof', short: 'disco',
     about: 'People on the sidewalk stop and dance as you drive by.', built: true },
+  { id: 'paint', name: 'Paint exhaust', kind: 'fun', cost: 25, does: ['Paints every', 'street you drive'], spot: 'pipe', short: 'paint exhaust',
+    about: 'Paints the road behind you, everywhere you go. A new color every shift.', built: true },
   { id: 'sombrero', name: 'Sombrero', kind: 'fun', cost: 8, does: ['A very', 'big hat'], spot: 'hat', short: 'sombrero',
     about: "It doesn't do anything. It's a very big hat.", built: true },
   { id: 'beanie', name: 'Snow beanie', kind: 'fun', cost: 8, does: ['A cozy', 'woolly hat'], spot: 'hat', short: 'beanie',
     about: "It doesn't do anything. But look how cozy.", built: true },
   { id: 'cowboy', name: 'Cowboy hat', kind: 'fun', cost: 8, does: ['Yee-haw,', 'partner'], spot: 'hat', short: 'cowboy hat',
     about: "It doesn't do anything. You'll say howdy anyway.", built: true },
+  { id: 'mohawk', name: 'Mohawk', kind: 'fun', cost: 8, does: ['Punk', 'rocket'], spot: 'hat', short: 'mohawk',
+    about: "It doesn't do anything. It's got attitude.", built: true },
 ].map((p) => Object.freeze(p)));
 /**
  * What the hats and the disco ball cost: the pay for the shortest ride there is (`priceFor` a block, game/fares.js),
@@ -110,8 +116,8 @@ export const rerollPrice = (rolls) => (dollarStore() ? 1 : REROLL_STEP * (rolls 
 
 const isHat = (id) => partOf(id)?.spot === 'hat';
 /**
- * `pool` with one hat left in it, any of them. The hats do nothing, and there are three of them to four other fun
- * parts: a ticket each made 43% of the fun cards a hat, and one between them is 20%, as it was with the sombrero alone.
+ * `pool` with one hat left in it, any of them. The hats do nothing, and there are four of them to five other fun
+ * parts: a ticket each would make 44% of the fun cards a hat, and one between them is one in six, as it was with the sombrero alone.
  */
 function oneHat(rng, pool, id = (p) => p) {
   const hats = pool.filter((p) => isHat(id(p)));

@@ -3,7 +3,7 @@ import simd
 
 // The Swift side of tools/partstrace.mjs: the same scenarios, the same scripted driver, written in the same
 // shape. See that file's header for what each line holds.
-//   tools/partstrace/build.sh && build/parts/partstrace Data/sim.json Data/fares.json partstrace-flex.json > partstrace-native.jsonl
+//   tools/partstrace/build.sh && build/parts/partstrace Data/sim.json Data/fares.json partstrace-flex.json all -people classic > partstrace-native.jsonl
 
 // --- a small JSON writer (key order is the web's, though the diff does not need it) -------------
 indirect enum J {
@@ -65,12 +65,13 @@ let args = CommandLine.arguments
 let net = try RoadNet.load(URL(fileURLWithPath: args.count > 1 ? args[1] : "Data/sim.json"))
 cityNet = net
 try FareCity.load(URL(fileURLWithPath: args.count > 2 ? args[2] : "Data/fares.json"))
-let only = args.count > 4 ? args[4] : nil
+let only = args.count > 4 && args[4] != "all" ? args[4] : nil
 struct Tube: Decodable { let positions: [Float], normals: [Float] }
 let tubes = try JSONDecoder().decode([String: Tube].self, from: Data(contentsOf: URL(fileURLWithPath: args.count > 3 ? args[3] : "partstrace-flex.json")))
 let coil = gloveCoil(tubes["coil"]!.positions, tubes["coil"]!.normals)
 let seatTube = seatCoil(tubes["seat"]!.positions, tubes["seat"]!.normals)
 let neckTube = gooseNeckTube(tubes["neck"]!.positions, tubes["neck"]!.normals)
+let crestHair = Crest(positions: tubes["crest"]!.positions, normals: tubes["crest"]!.normals)
 func points(_ laid: (positions: [Float], normals: [Float])) -> J {
     var out: [J] = []
     for k in stride(from: 5, to: laid.positions.count / 3, by: 211) {
@@ -95,8 +96,11 @@ let SCENARIOS = [
     Scenario(name: "both", parts: ["goose": 1, "eject": 1], run: 15, hop: 0.8, seconds: 150, reset: 90),
     Scenario(name: "goose", parts: ["goose": 1], run: 16, hop: 1.1, seconds: 150, chased: true, crash: 60),
     Scenario(name: "disco", parts: ["disco": 1], run: 17, hop: 1.2, seconds: 120, slide: true),
+    Scenario(name: "paint", parts: ["paint": 1], run: 19, hop: 0.9, seconds: 150, reset: 100),
     Scenario(name: "all", parts: ["glove": 1, "bar": 1, "magnet": 1, "goose": 1, "disco": 1], run: 18, hop: 0.7, seconds: 150,
              chased: true, slide: true),
+    Scenario(name: "mohawk", parts: ["mohawk": 1], run: 21, hop: 0.8, seconds: 60, reset: 40),
+    Scenario(name: "mohawk-seat", parts: ["mohawk": 1, "eject": 1], run: 22, hop: 0.9, seconds: 60),
 ]
 final class Heli { var x = 0.0, y = 18.0, z = 0.0, left = 0.0 }
 
@@ -138,6 +142,8 @@ func play(_ sc: Scenario) {
                       pose: { posed = $0; rig.goose = $0 })
     let squawk = Squawk()
     let disco = Disco(taxi: taxi, rig: rig) { rig.has("disco") }
+    let mohawk = Mohawk(taxi: taxi, height: { group.position.y }, fitted: { rig.has("mohawk") }, pose: { rig.crest = $0 })
+    let trail = PaintTrail(rng: Rng(sc.run + 877))
     let slide = SlideSparks(throwing: { t in say("sparks", [r(t.x), r(t.y), r(t.z), .i(t.count)]) }, onStep: { say("step") })
     let dice = Rng(sc.run + 61)
     mathRandom = { dice.next() }
@@ -175,7 +181,7 @@ func play(_ sc: Scenario) {
         taxi.kickCharge = taxi.slideLevel
         if sc.slide && n % 360 == 240 { slide.fire(taxi) }
         if let at = sc.reset, n == Int(jsRound(at / DT)) {
-            fares.reset(); glove.reset(); magnet.reset(); ejector.reset(); goose.reset(); squawk.reset(); disco.reset()
+            fares.reset(); glove.reset(); magnet.reset(); ejector.reset(); goose.reset(); squawk.reset(); disco.reset(); mohawk.reset(); trail.reset()
             say("reset")
         }
         traffic.update(DT)
@@ -213,6 +219,14 @@ func play(_ sc: Scenario) {
             squawk.update(DT, from: (bill.at, bill.way, V3(cos(taxi.yaw) * taxi.v, 0, -sin(taxi.yaw) * taxi.v)))
         } else { squawk.update(DT) }
         disco.update(DT)
+        if rig.has("mohawk") {
+            let v = taxi.v
+            taxi.v = 24 * max(0, sin(t * 0.7))
+            mohawk.update(DT)
+            taxi.v = v
+        }
+        taxi.boost = rig.has("paint") && jsFmod(t, 8) < 4
+        if rig.has("paint") { trail.update(DT, taxi, on: true, up: hop * 2, floor: 0.04, shift: Int((t / 45).rounded(.down)), held: jsFmod(t, 45) < 1) }
         slide.update(taxi, DT, true)
 
         if n % 4 != 0 && !loud { continue }
@@ -266,6 +280,28 @@ func play(_ sc: Scenario) {
                 ("neck", points(neckTube.laid(bend.curve, wide: bend.wide))), ("loud", .a(out)),
             ])))
         }
+        if rig.has("paint") {
+            var inAir: [J] = []
+            for k in 0..<trail.set.count {
+                let m = trail.set.matrices[(k * 16)..<(k * 16 + 16)].map { Double($0) }
+                let wide = (m[0] * m[0] + m[1] * m[1] + m[2] * m[2]).squareRoot()
+                if wide > 1e-4 { inAir.append(.a([.i(k), r(m[12]), r(m[13]), r(m[14]), r(wide)])) }
+            }
+            let c = trail.color
+            var paint: [(String, J)] = [("ink", .a(xyz(c))), ("air", .a(inAir))]
+            if n % 60 == 0 {
+                var sum = [0, 0]
+                trail.data.withUnsafeBufferPointer { p in
+                    for k in p.indices where p[k] != 0 {
+                        let b = Int(p[k])
+                        sum[0] += b
+                        sum[1] = (sum[1] + b * ((k % 65521) + 1)) % 1000003
+                    }
+                }
+                paint.append(("map", .a(sum.map { .i($0) })))
+            }
+            row.append(("paint", .o(paint)))
+        }
         if rig.has("disco") {
             var list: [J] = []
             if disco.shown {
@@ -274,6 +310,7 @@ func play(_ sc: Scenario) {
             row.append(("disco", .o([("spin", r(rig.discoSpin)), ("stars", .a(list)),
                                      ("floor", .a([-12.0, 0, 12].map { .b(dancingAt(taxi.x + $0, taxi.z + $0)) }))])))
         }
+        if rig.has("mohawk") { row.append(("mohawk", points(crestHair.bent(rig.crest, way: rig.crestWay)))) }
         if sc.slide { row.append(("slide", .a(slide.flares.map { $0.visible ? .a(xyz($0.scale)) : .null }))) }
         row.append(("figs", .a(fares.slots.filter { $0.passenger.groupVisible }.map { slot in
             let p = slot.passenger
