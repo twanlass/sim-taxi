@@ -27,8 +27,8 @@ const BOOT = ['../src/game/scene.js', '../src/game/splitshadow.js', '../src/game
   '../src/game/wipe.js',
   '../src/game/chopper.js', '../src/game/policeheli.js',
   '../src/game/flames.js', '../src/game/locoflame.js', '../src/game/rollover.js', '../src/game/airtrails.js', '../src/game/sparks.js',
-  '../src/game/extralife.js', '../src/geometry/halo.js', '../src/game/magnet.js', '../src/game/ejector.js', '../src/game/riderfall.js', '../src/game/slidesparks.js', '../src/game/goose.js', '../src/game/mohawk.js', '../src/game/squawk.js', '../src/game/disco.js', '../src/game/sparkles.js', '../src/geometry/mirrorball.js', '../src/geometry/rooftoys.js',
-  '../src/game/repairfx.js', '../src/game/streetprops.js', '../src/geometry/streetprops.js', '../src/city/fences.js', '../src/game/fencesmash.js',
+  '../src/game/extralife.js', '../src/geometry/halo.js', '../src/game/magnet.js', '../src/game/ejector.js', '../src/game/riderfall.js', '../src/game/slidesparks.js', '../src/game/goose.js', '../src/game/mohawk.js', '../src/game/oilslick.js', '../src/game/itemslot.js', '../src/game/ridechip.js', '../src/geometry/oilplate.js', '../src/game/squawk.js', '../src/game/disco.js', '../src/game/sparkles.js', '../src/geometry/mirrorball.js', '../src/geometry/rooftoys.js',
+  '../src/game/repairfx.js', '../src/game/streetprops.js', '../src/geometry/streetprops.js', '../src/city/fences.js', '../src/game/fencesmash.js', '../src/city/hydrants.js', '../src/game/hydrants.js',
   '../src/game/painttrail.js', '../src/geometry/paintpipe.js', '../src/util/gputrail.js',
   '../src/game/daylight.js', '../src/game/edgefog.js', '../src/game/riderfinder.js',
   '../src/game/taxifinder.js', '../src/game/taximarker.js',
@@ -66,6 +66,8 @@ const TOOLS = [
   { name: 'yjunction', args: ['tools/yjunction.mjs'],  pick: /(\d+\/\d+) checks passed/ },
   // The wooden fences the taxi drives through: where they stand, and that they come down and go back.
   { name: 'fences',  args: ['tools/fences.mjs'],       pick: /(\d+\/\d+) checks passed/ },
+  // The fire hydrants: where they stand, the hit, the water coming on and going off.
+  { name: 'hydrants', args: ['tools/hydrants.mjs'],    pick: /(\d+\/\d+) checks passed/ },
   { name: 'probe',   args: ['tools/probe.mjs'],        pick: /(\d+\/\d+) checks passed/ },
   { name: 'routing', args: ['tools/taxi.mjs', '30'],   pick: /arrived (\S+)/ },
   // Pac-Man steering (game/steer.js): swipes read right, a steered taxi arrives, hands off it goes

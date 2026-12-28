@@ -52,7 +52,8 @@ enum InkClass {
         if top == "ground" { return ground }
         let plain = name.lowercased()
         if unlined.contains(where: { plain.contains($0) }) { return 0 }
-        if top == "taxi" || top == "taxi-santa-hat" { return taxi }
+        // A shop part grafted into the kit has the graft for its top (docs/native.md).
+        if top == "taxi" || top == "taxi-santa-hat" || name.hasPrefix("taxi-part-") { return taxi }
         if top.hasPrefix("fareSlot") { return person }
         if top == "police-cruiser" { return cop }
         return vehicles.contains(top) ? traffic : cutout ? card : 0

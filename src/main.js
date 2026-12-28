@@ -65,6 +65,8 @@ import { createBridge, jointParts, BRIDGE_NORMALS_CLASSIC } from './geometry/bri
 import { createBuildings } from './city/buildings.js';
 import { planFences } from './city/fences.js';
 import { createFences } from './game/fencesmash.js';
+import { planHydrants } from './city/hydrants.js';
+import { createHydrants } from './game/hydrants.js';
 import { createProps, parkPlots, setAutumn, setHoliday } from './city/props.js';
 import { createLeaves } from './game/leaves.js';
 import { createTreeSway, TREE_SWAY } from './game/treesway.js';
@@ -224,10 +226,11 @@ import { createLunchRush } from './game/lunchrush.js';
 import { createSantaRun, PRESENT_PAY } from './game/santarun.js';
 import { PARCEL_COLOR } from './game/urgency.js';
 import { DAYS, dayByKey, loadWeek, clearDay, resetWeek, spendBank, modeAtBoot, storyKept } from './game/days.js';
-import { wallArmored, createTaxiParts, REPAIR_ID } from './game/upgrades.js';
+import { wallArmored, createTaxiParts, itemOn, REPAIR_ID } from './game/upgrades.js';
 import { partsFromUrl, createGlove, landingKick } from './game/streetparts.js';
 import { createMagnet } from './game/magnet.js';
 import { createGoose } from './game/goose.js';
+import { createOilSlick, createOilPuddles } from './game/oilslick.js';
 import { createSquawk } from './game/squawk.js';
 import { createPaintTrail } from './game/painttrail.js';
 import { createSpook } from './game/spook.js';
@@ -243,6 +246,8 @@ import { showDayCard } from './game/daycard.js';
 import { createShiftBar } from './game/shiftbar.js';
 import { createShiftMeter } from './game/shiftmeter.js';
 import { createHeatMeter } from './game/heatmeter.js';
+import { createItemSlot } from './game/itemslot.js';
+import { createRideChip } from './game/ridechip.js';
 import { createShiftDone } from './game/shiftdone.js';
 import { createNearMissCard, nearMissScale, nearMissShot, rollShort, NEAR_BEATS, NEAR_EASE } from './game/nearmiss.js';
 import { createShiftStart } from './game/shiftstart.js';
@@ -1692,6 +1697,22 @@ const urlParts = partsFromUrl(window.location.search) ?? {};
 /** Everything on the taxi this moment, the shop's parts and the URL's, a level each. */
 let wornParts = {};
 let extraLife = null;
+// The one-use item it carries, and the slot that shows it (game/itemslot.js). One with `tap` in the stock goes off when
+// the player taps the slot, through its line in ITEM_FIRE, which says whether it did. An item calls `startItem` with how much
+// of it is left while it is going, if it goes on for a while, and `useItem` once, when it is used up.
+const ITEM_FIRE = { oil: () => oil.fire() };
+const itemSlot = createItemSlot(document.getElementById('item-slot'), { onTap: tapItem });
+function tapItem() {
+  if (fares.state.gameOver || hudAway || parked() || pause?.state.paused || replay?.active()) return false;
+  return Boolean(ITEM_FIRE[itemOn(wornParts)]?.());
+}
+const startItem = (id, left = 1) => { if (itemOn(wornParts) === id) itemSlot.using(left); };
+function useItem(id) {
+  if (itemOn(wornParts) !== id) return;
+  itemSlot.spend();
+  garageParts.lose(id);
+  wearParts();
+}
 const shopRng = makeRng(runSeed + 751);
 /** Which break this is, to the shop: one offer stands for all of it. */
 const shopBreak = () => (today ? `day ${today.index}` : `shift ${waves.state.wave}`);
@@ -1706,6 +1727,7 @@ function wearParts() {
   const gear = taxiGear();
   wornParts = garageParts.parts();
   traffic.setTaxiParts(wornParts);
+  itemSlot.show(itemOn(wornParts));
   extraLife?.rest();
   traffic.taxi.armor = gear.armor;
   traffic.taxi.monster = garageParts.level('monster') > 0;
@@ -3551,6 +3573,13 @@ function neighborClear(x, z, r) {
   }
   return true;
 }
+// The fire hydrants the taxi takes off at the bolts (game/hydrants.js). City seed for where, off everything
+// already on the kerb, and the neighbors walk round them.
+const hydrantPlan = planHydrants(makeRng(seed + 827), layout, (x, z, r) => neighborClear(x, z, r)
+  && !streetPropPlan.some((p) => Math.hypot(p.x - x, p.z - z) < 2.5)
+  && !rampTruckPlan.some((p) => Math.hypot(p.x - x, p.z - z) < 7));
+NEIGHBOR_POINTS.push(...hydrantPlan.map((p) => ({ x: p.x, z: p.z, r: 0.45 })));
+const hydrants = createHydrants(scene, hydrantPlan, { rng: makeRng(runSeed + 829), airborne: airborneHeight });
 const NEIGHBOR_DOORS = NEIGHBORS_CLASSIC ? [] : entrances(cityFaces);   // the shop doors, for the lines
 const neighborRng = makeRng(runSeed + 941);
 const neighbors = NEIGHBORS_CLASSIC ? null : createNeighbors(scene, neighborRng, planNeighbors(neighborRng, {
@@ -3591,7 +3620,7 @@ const cityEntry = createCityEntry({
     ...hoopers.entryObjects, ...rink.entryObjects, ...boombox.entryObjects, ...skaters.entryObjects,
     ...(neighbors?.entryObjects ?? []),
     ...tubeMan.entryObjects, ...(roadside?.entryObjects ?? []), ...(ltrain?.entryObjects ?? []),
-    ...streetProps.entryObjects, ...garbage.entryObjects, ...fences.entryObjects],
+    ...streetProps.entryObjects, ...garbage.entryObjects, ...fences.entryObjects, ...hydrants.entryObjects],
   sites: [...city.entrySites, ...(garage ? [garage.entrySite] : []),
     ...(burger ? [burger.entrySite] : []), ...(graveyard ? [graveyard.entrySite] : []),
     ...(roadside ? [roadside.entrySite] : [])],
@@ -5137,6 +5166,47 @@ goose.listen('stun', (hit) => {
   controller.kickShake(BUMP_SHAKE);
   haptic('bump');
 });
+// The oil slick (shop part `oil`, game/oilslick.js): the player taps the item slot, the plate flips up, and
+// whoever drives onto what it pours goes round. A cop that does is out of the chase, whichever one it was in.
+const oilPuddles = tagFx(scene, () => createOilPuddles(scene));
+rain.hideInMirror(oilPuddles.mesh);
+const oil = createOilSlick({
+  cars: traffic.cars, taxi: traffic.taxi, fitted: () => wornParts.oil > 0, pose: traffic.poseOil,
+  // Flat road only: not a lawn, a kerb, or an arched bridge, which it would lie through.
+  road: (x, z) => heightAt(x, z) < 0.05 && !onGrass(x, z) && Math.abs(deckHeightAt(x, z).y) < 0.02 && !overRiver(x, z),
+  room: (x, z) => heightAt(x, z) < 0.8 && !overRiver(x, z),
+  onOut: (cop) => {
+    if (!patrols.some((p) => p.spunOut(cop))) robbery?.spunOut(cop);
+    spotter?.lost(simClock, 1);
+  },
+});
+// Rubber along each tire of whatever is going round, a squeal, and dust where it stops.
+const OIL_TYRES = wheelAnchors(CAR_LEN, CAR_W).map((w) => [w.x, w.z, w.front ? 0.6 : 1]);
+const oilTrails = new Map();
+oil.listen('fire', () => { startItem('oil'); haptic('pick'); });
+oil.listen('spent', () => useItem('oil'));
+oil.listen('spin', (car) => {
+  oilTrails.set(car, createTyreTrail(car.isTaxi ? undefined : OIL_TYRES));
+  if (car.isTaxi) { sfx?.play('skid'); controller.kickShake(BUMP_SHAKE); haptic('bump'); } else copSquealAt(car.x, car.z);
+});
+oil.listen('stop', (car) => {
+  oilTrails.delete(car);
+  if (!car.isTaxi) dust.burst(car.x, car.z, car.yaw, 10, 0.5);
+});
+oil.listen('hit', (car, { x, z }, other) => {
+  if (Math.hypot(x - traffic.taxi.x, z - traffic.taxi.z) < COP_SQUEAL_FAR) sfx?.play('bump', { gain: 0.4 });
+  impact.fire(x, z, 8, { size: 0.5, y: ROAD_Y + 1 });
+  dust.burst(x, z, 0, 8, 0.5);
+  if (other && other !== traffic.taxi) carDamage.hit(other, x, z, { closing: 8 });
+  carDamage.hit(car, x, z, { closing: 8 });
+});
+function updateOil(dt) {
+  oil.update(dt);
+  for (const [car, trail] of oilTrails) {
+    if (car.crashed || !traffic.cars.includes(car)) oilTrails.delete(car); else trail.update(car, stampSkid);
+  }
+  oilPuddles.update(oil.slicks(), 0.35 + 0.65 * THREE.MathUtils.smoothstep(sun.intensity, 0.3, 2.6));
+}
 // The mohawk's hair (shop part `mohawk`, game/mohawk.js).
 const mohawk = createMohawk({ taxi: traffic.taxi, group: traffic.taxiGroup, fitted: () => wornParts.mohawk > 0, pose: traffic.setMohawk });
 // The getaway's easter egg (game/spook.js): an orb in the road that sets the cops running from the taxi.
@@ -5476,8 +5546,7 @@ function spendLife({ x, z, speed, side = 1 }) {
   const { taxi } = traffic;
   // Before the wreck crumples it.
   extraLife.start();
-  garageParts.lose('life');
-  wearParts();
+  useItem('life');
   taxiDamage.scuff(x, z);
   // Left where it was hit, with a turn on it and no slide: the new one appears on the same spot.
   wreckage.take(traffic.wreckShell(taxi), { spin: -side * SHELL_SPIN, lean: -side });
@@ -5681,6 +5750,8 @@ const wallRubble = graveWall ? createWallBreak({ stone: paletteColor('graveWall'
 if (wallRubble) scene.add(wallRubble.group);
 // Where a block of rubble comes to rest: the road, or the kerb's height anywhere off it.
 const rubbleGround = (x, z) => (freeDrive?.collider.onRoad(x, z) ? ROAD_Y : KERB_H + 0.01);
+// ...and without a stick there is no collider, so the hydrants ask the blocks themselves.
+const hydrantGround = (x, z) => (onBlock(x, z) ? KERB_H + 0.01 : ROAD_Y);
 
 // The headstones, the statue and the two gates go over under the car like a post box — dust, stone, a thump, and
 // nothing off its speed or its HP (Tyler, 2026-12-22). Off the drawn taxi's box, streetprops' own
@@ -5720,6 +5791,17 @@ fences.onSmash(({ first, boards, dx, dz, v, x, z }) => {
   haptic('drift-kick');
   controller.kickShake(0.3 + 0.5 * k + Math.min(v, 20) * 0.01);
   sfx?.play('crash', { gain: 0.2 + 0.2 * k, rate: 1.45 });
+});
+
+// A fire hydrant (game/hydrants.js): the post box's terms again, and everybody near it runs from the water.
+const HYDRANT_SCARE = 4.5;
+hydrants.onSmash(({ x, z, v }) => {
+  if (!fares.state.gameOver) landCombo('hydrant');
+  neighbors?.startle(x, z, HYDRANT_SCARE);
+  haptic('drift-kick');
+  controller.kickShake(0.7 + Math.min(v, 20) * 0.015);
+  // The crash, pitched up to a casting going. The water has no sound: there is no recording of one yet.
+  sfx?.play('crash', { gain: 0.42, rate: 1.3 });
 });
 
 function smashGraveWall({ chunk, x, z, dx, dz, into, r }) {
@@ -7007,6 +7089,7 @@ const taxiFinder = !wantsTaxiFinder ? null : createTaxiFinder({
 // The courier load, pictured in the HUD's own corner while a package is aboard — see
 // game/cargochip.js. Built only when the layer is on, because it opens a WebGL context of its own
 // and a run under `?parcels=0` can never have anything to put in it.
+const rideChip = createRideChip(document.getElementById('ride-chip'));
 const cargoChip = parcels ? createCargoChip({ sun, hemi }) : null;
 // The NES pedals (Tyler, 2026-10-15): B and A on plastic buttons with a dished centre, a shorter
 // fuel arc, and the 🚨 standing over Loco Mode rather than on the cash row. `?pedals=classic` puts
@@ -9047,6 +9130,15 @@ window.addEventListener('keyup', (event) => {
   else releaseGas();
 });
 
+// E uses the item (game/itemslot.js), and so does a pad's △, which presses it.
+window.addEventListener('keydown', (event) => {
+  if (event.code !== 'KeyE' || event.repeat) return;
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
+  if (keyIsSpokenFor(event.target, document.getElementById('item-slot'))) return;
+  if (robberLine?.isOpen() || newMove?.isOpen() || bankJob?.running()) return;
+  itemSlot.tap();
+});
+
 // Alt-tabbing away or switching apps mid-hold should not leave the boost stuck on — and a keyup
 // that lands on another window never reaches us at all, so this is the only end that hold gets.
 // The brake goes with it: a pedal held by a window that no longer has the keyboard is a taxi
@@ -10662,6 +10754,7 @@ function resetRun({ toTitle = false } = {}) {
   santaRun?.reset();
   cargoChip?.setCarrying(false);
   fences.restore();
+  hydrants.restore();
   // The graveyard wall, whole again, and whatever was painted on it.
   if (graveWall) {
     graveWall.restore();
@@ -10758,6 +10851,8 @@ function resetRun({ toTitle = false } = {}) {
   ejector.reset();
   goose.reset();
   squawk.reset();
+  oil.reset();
+  oilTrails.clear();
   glove.reset();
   disco.reset();
   mohawk.reset();
@@ -11092,6 +11187,8 @@ function tick() {
     if (!stillDrawn) {
       // Last shift's paint, and at the start of the next what the break laid.
       paintTrail.wipe();
+      // And a crew has been round the hydrants.
+      hydrants.restore();
       renderFrame();
     }
     stillDrawn = true;
@@ -11657,7 +11754,7 @@ function tick() {
   // Only once the alarm is up — the robber climbing in at the bank is a taxi stopped among nobody's
   // police yet — and never the arrest crew at the drop-off, whose cars belong to their scene.
   if (!captureClassic && getaway() && robbery.state.alarmed && !fares.state.gameOver) {
-    const cop = getawayPin.update(dt, traffic.policeCars.filter((c) => !c.patrol && !c.arrest && !c.staged && !c.spooked && !c.beaten));
+    const cop = getawayPin.update(dt, traffic.policeCars.filter((c) => !c.patrol && !c.arrest && !c.staged && !c.spooked && !c.beaten && !c.spunOut));
     if (cop) {
       const ram = ramOf(cop, traffic.taxi);
       holdArrest(cop);
@@ -11706,6 +11803,7 @@ function tick() {
   knockGraveMarkers();
   wallRubble?.update(dt, rubbleGround);
   fences.update(dt, freeDrive?.active() ? traffic.taxi : null, rubbleGround);
+  hydrants.update(dt, traffic.taxi, hydrantGround, 1 - THREE.MathUtils.smoothstep(sun.intensity, 0.3, 2.6));
   // After the traffic step too: the engine's pose is written by it, and the ladder and the jet are
   // aimed off that pose.
   fire.update(dt);
@@ -12196,6 +12294,7 @@ function tick() {
   ejector.update(dt);
   goose.update(dt);
   updateSquawk(dt);
+  updateOil(dt);
   disco.update(dt);
   mohawk.update(dt);
   traffic.setTaxiCoat(waves.state.wave);   // the chameleon paint: new colours every shift
@@ -12381,6 +12480,7 @@ function tick() {
   // game/farepointers.js. The waiting riders get one too now that the chips are gone, which is
   // what keeps an off-screen fare findable at all.
   const aboard = fares.carrying();
+  rideChip.update(aboard, aboard && fares.colorOf(aboard));
   // A rider a robo-taxi is after points in its cyan off-screen too, so a robot heading for one of
   // your riders shows from the edge of the frame (Tyler, 2026-11-27).
   // `farePointers` reads a THREE.Color (`getHexString`), so the cyan is one too — a palette hex
@@ -13396,6 +13496,8 @@ window.__taxi = {
   ejector,
   /** The roof goose (game/goose.js). */
   goose,
+  /** The oil slick (game/oilslick.js). */
+  oil,
   /** The boxing glove (game/streetparts.js): `pose(1)` holds it out for a still, `onPunch` for a test. */
   glove,
   /** The getaway's orb, or null (game/spook.js): `put({ x, z })` places it. */
@@ -13425,6 +13527,8 @@ window.__taxi = {
   } : null,
   /** The wooden fences (game/fencesmash.js): `runs`, each with its two ends, its `pieces` and whether it has been `hit`. */
   fences,
+  /** The fire hydrants (game/hydrants.js): `list`, each `up`, `air`, `down` or `gone`, `t` seconds since it went. */
+  hydrants,
   /** The park trees' shake (game/treesway.js), null off Joystick mode or under `?treesway=classic`;
    *  `kick(x, z, dx, dz, s)` shakes the tree whose trunk is at (x, z). And the trees it can shake. */
   treeSway,

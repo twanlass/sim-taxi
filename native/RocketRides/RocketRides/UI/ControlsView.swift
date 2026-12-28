@@ -26,6 +26,8 @@ final class ControlsState: ObservableObject {
     @Published var heldPedal: Pedal? = nil
     /// `#shop-now.is-held`.
     @Published var shopHeld = false
+    /// `#item-slot.is-down`.
+    @Published var itemHeld = false
 }
 
 /// The gestures themselves, free of UIKit: touches come in by id and point, and out go the stick's
@@ -53,6 +55,11 @@ final class ControlsInput {
         if state?.shopHeld == true { state?.shopHeld = false }
     }
 
+    /// The item button while there is one to tap. It goes off on the press, and only for a touch that starts on it: a
+    /// thumb that slides up off the gas belongs to the pedals.
+    var item: CGRect?
+    private(set) var itemTouch: Int?
+
     /// `#stick::before`: 24 all round, or 48 for a stick that lands under the thumb.
     private var stickHit: CGRect {
         let reach = GameSettings.shared.stickMode() == .classic ? HUDLayout.STICK_REACH : HUDLayout.STICK_LANDS_REACH
@@ -71,7 +78,7 @@ final class ControlsInput {
     }
 
     /// Would a touch landing here be a control's?
-    func claims(_ p: CGPoint) -> Bool { shop?.contains(p) == true || pedalAt(p) != nil || (stickHit.contains(p) && stickTouch == nil) }
+    func claims(_ p: CGPoint) -> Bool { shop?.contains(p) == true || item?.contains(p) == true || pedalAt(p) != nil || (stickHit.contains(p) && stickTouch == nil) }
 
     /// "Claimed" is the finger's business and not the pedal's: the claim moves either way and only
     /// the press is conditional, which is what `pedalHold` reports and what paints `is-held`.
@@ -111,6 +118,8 @@ final class ControlsInput {
         if stickTouch != nil { releaseStick() }
         if pedalTouch != nil || pedalOn != nil { dropPedalGesture() }
         dropShop()
+        itemTouch = nil
+        if state?.itemHeld == true { state?.itemHeld = false }
     }
 
     /// Answers whether the touch was taken.
@@ -119,6 +128,12 @@ final class ControlsInput {
         if shop?.contains(p) == true, shopTouch == nil {
             shopTouch = id
             state?.shopHeld = true
+            return true
+        }
+        if item?.contains(p) == true, itemTouch == nil {
+            itemTouch = id
+            state?.itemHeld = true
+            actions?.useItem()
             return true
         }
         if let pedal = pedalAt(p) {
@@ -157,6 +172,7 @@ final class ControlsInput {
             dropShop()
             if pressed { actions?.shop() }
         }
+        if id == itemTouch { itemTouch = nil; state?.itemHeld = false }
         if id == stickTouch { releaseStick() }
         if id == pedalTouch { dropPedalGesture() }
     }
@@ -251,6 +267,7 @@ struct ControlsTouchLayer: UIViewRepresentable {
     var layout: HUDLayout
     var live: Bool
     var shop: CGRect?
+    var item: CGRect?
     var actions: GameUIActions
     var state: ControlsState
 
@@ -261,6 +278,7 @@ struct ControlsTouchLayer: UIViewRepresentable {
         input.actions = actions
         input.state = state
         if input.shop != shop { input.shop = shop }
+        input.item = item
         view.recognizer.live = live
     }
     static func dismantleUIView(_ view: ControlsAnchorView, coordinator: ()) {
