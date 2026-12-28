@@ -5768,8 +5768,8 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       // its mount, twenty-one, and the ejector seat, its plate and its spring, twenty-four. The roof's take it to
       // thirty without the mirror ball, whose tiles have no paint to light. And the two back doors that
       // swing open for a rider (`openDoor`, geometry/streettaxi.js): thirty-two.
-      // The roof's had one hat, and there are three: thirty-four.
-      moved.filter(Boolean).length === 34
+      // The roof's had one hat, and there are three: thirty-four. And the extra life's halo: thirty-five.
+      moved.filter(Boolean).length === 35
       && new Set(movedTo).size === 1
       && back.every((h, n) => h === dark[n]),
       `${moved.filter(Boolean).length} parts moved to ${new Set(movedTo).size} value(s), all restored ${back.every((h, n) => h === dark[n])}`);
@@ -10096,6 +10096,119 @@ function rideToPickup() {
   check('the ram bar is double the HP: a head-on wrecks on the fifth, not the third',
     hits(head) === 3 && hits(armored(head, 1)) === 5, `${head} HP, ${armored(head, 1)} with the bar`);
   check('and a graveyard wall costs a quarter', wallArmored(8, 1) === 2 && wallArmored(8, 0) === 8);
+}
+
+// --- The extra life: the ghost, the new taxi, and what cannot touch it ---------------------------
+{
+  const { createExtraLife, soulAt, flashAt, RISE, RESPAWN, GONE, FLASH } = await import('../src/game/extralife.js');
+  const taxi = createTaxiMesh();
+  taxi.setParts({ life: 1, bar: 1, sombrero: 1 });
+  const halo = taxi.partMesh('life');
+  taxi.group.updateMatrixWorld(true);
+  const hat = new THREE.Box3().setFromObject(taxi.partMesh('sombrero'));
+  const ring = new THREE.Box3().setFromObject(halo);
+  taxi.setParts({ life: 1 });
+  const bare = halo.position.y;
+  check('the extra life\'s halo is worn over the roof, and over a hat', halo.visible && ring.min.y > hat.max.y - 0.35 && ring.max.y > hat.max.y && bare > 2.5 && bare < 3.9,
+    `ring from ${ring.min.y.toFixed(2)}, hat to ${hat.max.y.toFixed(2)}`);
+
+  const seen = [];
+  let white = 0;
+  const life = createExtraLife({
+    scene: new THREE.Scene(), group: taxi.group, halo, setWhite: (u) => { white = u; },
+    onRespawn: () => seen.push('new'), onReady: () => seen.push('ready'),
+  });
+  const size = taxi.group.scale.x;
+  taxi.group.position.set(5, 0.2, -7);
+  const wasOn = halo.visible;
+  life.rest();
+  const tucked = wasOn && !halo.visible;
+  life.start();
+  life.update(RISE + 0.5);
+  // Gold where nothing else of the ghost is: more red than blue.
+  const paint = life.soul.geometry.attributes.color.array;
+  let gold = 0;
+  for (let i = 0; i < paint.length; i += 4) if (paint[i + 3] > 0.5 && paint[i] > paint[i + 2] * 1.3) gold++;
+  check('the halo is off the taxi on the street, and on its ghost', tucked && !halo.visible && gold > 50, `${gold} gold corners`);
+  life.reset();
+  life.start();
+  const early = life.waiting() && life.safe() && !life.root.visible;
+  let clock = 0;
+  let newAt = null;
+  let readyAt = null;
+  let top = 0;
+  let last = -Infinity;
+  let sank = 0;
+  let bad = 0;
+  let whitest = 0;
+  for (let f = 0; f < 60 * 6 && life.safe(); f++) {
+    life.update(1 / 60);
+    clock += 1 / 60;
+    if (life.root.visible) {
+      if (life.root.position.y < last - 1e-9) sank++;
+      last = life.root.position.y;
+      top = Math.max(top, last);
+      const c = life.soul.geometry.attributes.color.array;
+      for (let i = 3; i < c.length; i += 4) if (!(c[i] >= 0 && c[i] <= 1)) bad++;
+      if (!life.soul.geometry.attributes.position.array.every(Number.isFinite)) bad++;
+    }
+    if (newAt === null && seen.includes('new')) newAt = clock;
+    if (seen.includes('new')) whitest = Math.max(whitest, white);
+    if (readyAt === null && seen.includes('ready')) readyAt = clock;
+  }
+  check('the ghost rises without sinking, and is gone', early && sank === 0 && bad === 0 && top > 12 && !life.root.visible && soulAt(GONE).alpha === 0 && soulAt(RISE).alpha === 0,
+    `${top.toFixed(1)} up, ${sank} frames down, ${bad} bad numbers`);
+  check('one new taxi, then one all-clear, and the taxi is left its own size and colour',
+    seen.join() === 'new,ready' && Math.abs(newAt - RESPAWN) < 0.03 && Math.abs(readyAt - RESPAWN - FLASH) < 0.04
+      && whitest === 1 && white === 0 && Math.abs(taxi.group.scale.x - size) < 1e-9 && flashAt(FLASH).size === 1,
+    `new at ${newAt?.toFixed(2)}, ready at ${readyAt?.toFixed(2)}`);
+
+  // Hand-wound: with the tail hung straight, every triangle of it faces out.
+  life.start();
+  life.update(RISE + 0.9);
+  const g = life.soul.geometry;
+  const at = g.attributes.position;
+  // The tail is the last of it: thirteen rows of forty, after the taxi's own corners and its halo's.
+  const cars = at.count - 13 * 40;
+  const [a, b, c, n] = Array.from({ length: 4 }, () => new THREE.Vector3());
+  let tail = 0;
+  let inward = 0;
+  for (let i = 0; i < g.index.count; i += 3) {
+    const k = [0, 1, 2].map((e) => g.index.getX(i + e));
+    if (k[0] < cars) continue;
+    // Its first rows, before the sway has hold of it.
+    if (Math.max(...k) >= cars + 40 * 3) continue;
+    tail++;
+    a.fromBufferAttribute(at, k[0]); b.fromBufferAttribute(at, k[1]); c.fromBufferAttribute(at, k[2]);
+    n.subVectors(b, a).cross(c.clone().sub(a));
+    if (n.x * (a.x + b.x + c.x) + n.z * (a.z + b.z + c.z) <= 0) inward++;
+  }
+  check('the ghost\'s tail faces out', tail >= 80 && inward === 0, `${tail} triangles, ${inward} inside out`);
+  life.reset();
+  check('a new run clears a ghost half way up', !life.safe() && !life.root.visible && white === 0 && Math.abs(taxi.group.scale.x - size) < 1e-9);
+
+  // Through the real collisions: on its last HP into the back of a car, untouchable and not.
+  const ram = (untouchable) => {
+    const lTraffic = createTraffic(makeRng(seed + 45), new THREE.Scene(), CARS_DEFAULT);
+    const cab = lTraffic.taxi;
+    const hits = createCollisions(lTraffic.cars, cab, { bumpStop: true, hitType: true });
+    let wrecks = 0;
+    let bumps = 0;
+    hits.onImpact(() => { wrecks++; });
+    hits.onBump(() => { bumps++; });
+    lTraffic.warmup(3);
+    const target = lTraffic.cars.find((o) => !o.isTaxi && !o.isTruck && o.state === 'drive');
+    Object.assign(cab, {
+      staged: true, yaw: target.yaw, hp: 5, v: 19, boost: true, untouchable,
+      x: target.x - Math.cos(target.yaw) * 2, z: target.z + Math.sin(target.yaw) * 2,
+    });
+    hits.update(1 / 60);
+    return { wrecks, bumps, hp: cab.hp, crashed: Boolean(cab.crashed), other: Boolean(target.crashed) };
+  };
+  const hurt = ram(false);
+  const spared = ram(true);
+  check('nothing can wreck a taxi that has just come back', hurt.wrecks === 1 && spared.wrecks === 0 && spared.hp === 5 && !spared.crashed && !spared.other,
+    `without: ${hurt.wrecks} wreck; flashing: ${spared.wrecks} wrecks, ${spared.hp} HP`);
 }
 
 // --- The bump stop: a hit the taxi delivers parks it until the next press --------
@@ -14641,8 +14754,8 @@ function rideToPickup() {
   // Two more for the chrome bumpers (geometry/bumpers.js), masked without a rim for the reason the
   // damage pieces are: a 0.2 bar inside the shell's hull, too thin to carry one of its own. The
   // damage pieces include the chequer on the shut bonnet and boot, which go when their lid opens.
-  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 58,
-    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 22 garage parts)`);
+  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 59,
+    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 23 garage parts)`);
 
   // Every vehicle drawn as ordinary meshes — a `skin` in sim/traffic.js — wears its own outline
   // (`outlineVehicle`): the instanced pool in game/carghosts.js reads instances, and these have
