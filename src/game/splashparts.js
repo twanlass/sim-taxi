@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { DISCO_R } from '../geometry/rooftoys.js';
 import { SPIKE_COUNT } from '../geometry/mohawk.js';
 import { createSparkles } from './sparkles.js';
+import { jetLit } from './jet.js';
 import { PARTS } from './upgrades.js';
 
 /**
@@ -86,6 +87,14 @@ export function wearSplashPart(taxi, id, at) {
       neck: 0.68 + 0.5 * p.up - 0.2 * p.ring + 0.12 * p.drag,
       jaw: 0.95 * Math.max(p.up, p.drag), level: 1, head: 1 + 0.45 * p.up + 0.3 * p.drag,
     }),
+    // It lights as the plume would, and rocks on its bolts under the landings.
+    jet: (p, t) => {
+      const { frame, flames } = taxi.jet;
+      frame.rotation.z = 0.09 * p.ring + 0.06 * p.drag;
+      const lit = jetLit(t - at.ignite, flames.length);
+      flames.forEach((m, n) => { m.visible = n === lit?.n; });
+      if (lit) flames[lit.n].scale.set(lit.long, lit.wide, lit.wide);
+    },
     // The plate flaps up as it lands, and the nozzle has a look out as it burns away. Nothing pours.
     oil: (p) => taxi.poseOil({ flip: Math.min(1, 0.35 * p.up + 0.7 * Math.abs(p.ring) + p.drag), out: p.drag }),
     disco: (p, t) => taxi.spinDisco(t * 2.6),
