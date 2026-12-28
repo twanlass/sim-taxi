@@ -91,6 +91,7 @@ extension Game {
     func updateShiftStart() {
         guard let due = shiftStartDue else { return }
         let taxi = traffic.taxi
+        if crash?.extraLife.waiting == true { return }
         if taxi.crashed || fares?.state.gameOver ?? false { shiftStartDue = nil; return }
         // None of the wait comes out of the shift.
         waves.rewind()

@@ -98,6 +98,7 @@ final class PartsWire {
         taxi.monster = rig.has("monster")
         game.crash?.taxiRig.hold(glove: rig.has("glove"), trunk: rig.has("magnet") || rig.has("eject"))
         game.setTaxiFit(TaxiFit(rig.has))
+        if rig.has("life") { game.crash?.extraLife.warm(kit: game.kit, bake: game.bake) }
     }
 
     /// main.js `partLoss`: a hit hard enough, low enough, and whichever of the two is on the trunk comes off.
@@ -190,6 +191,8 @@ final class PartsWire {
     func pose(dark: Double) {
         rig.hood = game.crash?.taxiRig.hoodAngle ?? 0
         let taxi = game.traffic.taxi
+        game.taxiMesh?.street?.haloOut = game.shopOpen
+        game.taxiMesh?.street?.holiday = TaxiMesh.holiday
         game.taxiMesh?.street?.pose(zap: magnet.zap, beam: magnet.beam, sun: game.weather?.look.sunDirection ?? V3(0, 1, 0), dark: max(dark, runningLightsAt(taxi.x, taxi.z)))
         fx?.pose(ejector: ejector, squawk: squawk, disco: disco, slides: slides)
     }

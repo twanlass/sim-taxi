@@ -91,7 +91,9 @@ final class Game {
     /// A shift missed by a few feet, while its ending plays (Game/NearMiss.swift).
     var nearMiss: NearMissShot?
     /// This step's wall time, before the slow motion.
-    private var wallStep = 0.0
+    private(set) var wallStep = 0.0
+    /// A kit node's mesh as the renderer holds it (`Renderer.bakedMesh`): what the extra life's ghost is cut from.
+    var bake: ((KitNode) -> BakedMesh?)? = nil
     /// wipe.js `covering()`, from the UI: the fare loop holds while a cut is black.
     var wipeCovering: () -> Bool = { false }
     /// Every command the flow queued, after the game has done its part of it (UI/GameBridge.swift).
@@ -654,7 +656,7 @@ final class Game {
 
     /// main.js `holdFareClocks` (L2476): the tutorial while it talks, and a repair visit.
     func holdFareClocks() {
-        fares?.setPaused((shell?.tutorialTalking ?? false) || (opening?.visiting() ?? false))
+        fares?.setPaused((shell?.tutorialTalking ?? false) || (opening?.visiting() ?? false) || (crash?.extraLife.waiting ?? false))
     }
 
     /// main.js's street modules, each at its own seed offset from the run (L1316-L2843, L3357).
@@ -1202,7 +1204,7 @@ final class Game {
         shiftDone.step(wallDt * 1000)
         shiftStart.step(wallDt * 1000)
         // A wreck on the way down to black is the run's end, and that has its own screen.
-        if traffic.taxi.crashed || fares?.state.gameOver ?? false { shiftDone.reset(); shiftStart.reset() }
+        if (traffic.taxi.crashed && crash?.extraLife.waiting != true) || fares?.state.gameOver ?? false { shiftDone.reset(); shiftStart.reset() }
         if story?.frozen(wallDt) == true {                   // story: the robber's line, the bank job's cut, the racer's question (L9185-9214)
             onSound?(.still)
             return
@@ -1884,6 +1886,7 @@ final class Game {
     func geometries() -> [String: DynamicGeometry] {
         var out = fx?.geometries() ?? [:]
         if let roadwork { out.merge(roadwork.drawGeometries()) { a, _ in a } }
+        if let crash, !crash.replaying { out.merge(crash.extraLife.geometries()) { a, _ in a } }
         if routeLine.visible { out["route-line"] = routeLine.geometry }
         if rivalLine.visible { out["rival-line"] = rivalLine.geometry }
         for (k, line) in roboLines.enumerated() where line.visible { out["robo-line-\(k)"] = line.geometry }
