@@ -216,7 +216,7 @@ func play(_ sc: Scenario) {
         } else { squawk.update(DT) }
         disco.update(DT)
         taxi.boost = rig.has("paint") && jsFmod(t, 8) < 4
-        if rig.has("paint") { trail.update(DT, taxi, on: true, up: hop * 2, floor: 0.04, shift: Int((t / 45).rounded(.down))) }
+        if rig.has("paint") { trail.update(DT, taxi, on: true, up: hop * 2, floor: 0.04, shift: Int((t / 45).rounded(.down)), held: jsFmod(t, 45) < 1) }
         slide.update(taxi, DT, true)
 
         if n % 4 != 0 && !loud { continue }
@@ -278,14 +278,14 @@ func play(_ sc: Scenario) {
                 if wide > 1e-4 { inAir.append(.a([.i(k), r(m[12]), r(m[13]), r(m[14]), r(wide)])) }
             }
             let c = trail.color
-            var paint: [(String, J)] = [("ink", .a(xyz(c))), ("old", r(trail.uniforms.old)), ("air", .a(inAir))]
+            var paint: [(String, J)] = [("ink", .a(xyz(c))), ("air", .a(inAir))]
             if n % 60 == 0 {
-                var sum = [0, 0, 0, 0]
+                var sum = [0, 0]
                 trail.data.withUnsafeBufferPointer { p in
                     for k in p.indices where p[k] != 0 {
                         let b = Int(p[k])
-                        sum[k & 1] += b
-                        sum[2 + (k & 1)] = (sum[2 + (k & 1)] + b * ((k % 65521) + 1)) % 1000003
+                        sum[0] += b
+                        sum[1] = (sum[1] + b * ((k % 65521) + 1)) % 1000003
                     }
                 }
                 paint.append(("map", .a(sum.map { .i($0) })))
