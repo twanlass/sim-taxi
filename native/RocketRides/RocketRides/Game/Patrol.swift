@@ -411,6 +411,11 @@ final class Patrol {
             driveOff(cop, dt)
             return
         }
+        // The fake siren went on: the chase is off, as if the taxi had got clear.
+        if taxi.fakeSiren {
+            lose(cop)
+            return
+        }
         state.elapsed += dt
         if rammedGrace > state.grace {
             state.grace = rammedGrace
@@ -445,10 +450,15 @@ final class Patrol {
         state.clear = near > ESCAPE_RANGE ? state.clear + dt * slips : max(0, state.clear - dt)
         state.unseen = seen ? max(0, state.unseen - dt) : state.unseen + dt * slips
         if state.clear >= ESCAPE_HOLD || state.unseen >= SIGHT_HOLD || state.elapsed > CHASE_MAX {
-            state.lost += 1
-            if resume { resumePatrol(cop) } else { leave(cop) }
-            onLost(cop)
+            lose(cop)
         }
+    }
+    /// The taxi has got away from it.
+    private func lose(_ cop: Car) {
+        state.lost += 1
+        pin.reset()
+        if resume { resumePatrol(cop) } else { leave(cop) }
+        onLost(cop)
     }
 
     /// Start the run over (main.js `rerun`): the cruiser off the road, a fresh opening cooldown. The
