@@ -5905,8 +5905,11 @@ head, the ball, the ejector seat's headrest (or the head of whoever is in it), o
 forward to make room; the ball leans back out of its way, or slides it too when the ejector seat has it upright. Any of the roof's parts takes the holidays'
 Santa hat off, and the sign it had pushed forward goes home: a crown only hides it there. So a new hat's crown has to be big enough for
 the sign and for the mirror ball, which the probe checks for the sign.
-**The shark head** (`geometry/sharkhat.js`) comes up through the roof rather than standing on it: its neck runs on down below, and its
-neck stands in the middle of the roof with the taxi sign shut inside it. **The shark fin** is too thin for that, so it slides the sign forward as the goose does.
+**The shark head** (`geometry/sharkhat.js`) comes up through the roof rather than standing on it: its neck runs on down
+below, in the middle of the cab, with the taxi sign shut inside it. It is the shark from the Jaws poster (Tyler, 2026-12-28): the
+snout runs on well past a tall, dark mouth, each jaw's teeth are one white band with points on it (`dentures`), so that they still
+read as teeth at play zoom, and the fin on its back is what says shark from the side. **The shark fin** on its own is too thin to
+hide the sign, so it slides it forward as the goose does.
 
 **The mohawk** (`mohawk`; Tyler, 2026-12-27) is a hat like the others and does nothing either, but its hair moves. The shaved
 head and its studs are `mohawkCapGeometry` in `geometry/rooftoys.js`; the seven spikes are `geometry/mohawk.js`, each bent about

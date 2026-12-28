@@ -1,7 +1,7 @@
-// The shop's two shark hats: a head bursting up through the roof, and the fin alone. Tyler, 2026-12-28, off three takes
-// of a head: the one coming up out of the roof, "very Jaws", without the ring of foam it had, in the middle of the cab;
-// and "separately try a shark fin only lol". Leaned forward over the windshield with less neck, he liked it less. The
-// other two takes were the head sat on the roof like the rest of the hats, and one swallowing the cab.
+// The shop's two shark hats: a head bursting up through the roof, and the fin alone. Tyler, 2026-12-28: "the shark from the
+// Jaws movie poster", so a long pointed snout over a tall dark arch of a mouth, small black eyes, and nothing at the neck but
+// the roof it comes through; "add a fin so that reads from the side"; and "separately try a shark fin only lol". He turned
+// down a ring of foam, a head leaned forward over the windshield, teeth that were each a cone, and a blue bullet of a head.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bakeColor, setFinish, softenNormals, FINISH } from '../util/geo.js';
@@ -49,29 +49,41 @@ function sheet(rows, cols, at, name, flip = false) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
     g.computeVertexNormals();
-    return setFinish(bakeColor(g, color(n)), FINISH.PAINT);
+    return setFinish(bakeColor(g, color(n)), n === 'sharkMouth' ? FINISH.MATTE : FINISH.PAINT);
   });
   return softenNormals(join(parts), 60);
 }
 /**
- * A tooth with its root at `p`, pointing along `dir`, broad along `along`. Half as thick as the gum it stands in and as round:
- * with eight sides on each, and nearly as thick, the line where they met came out in lumps (Tyler, 2026-12-28: "weird geometry
- * artifact stuff").
+ * A row of teeth in one piece, like a set of dentures: a white band along `line` with `n` points on its edge, `base` high
+ * between them and `long` more at the longest. Its root is buried in the gum. Tyler, 2026-12-28, on teeth that were each
+ * their own cone: "one white mesh with some pokey bits".
  */
-function tooth(p, dir, along, long, wide) {
-  const g = flat(new THREE.ConeGeometry(wide, long, 14, 1, true).translate(0, long * 0.5 + 0.02, 0));
-  const y = dir.clone().normalize();
-  const z = new THREE.Vector3().crossVectors(along, y).normalize();
-  const x = new THREE.Vector3().crossVectors(y, z);
-  g.scale(1, 1, 0.45).applyMatrix4(new THREE.Matrix4().makeBasis(x, y, z).setPosition(p));
-  return paint(g, 'sharkTooth', FINISH.PAINT, 70);
+function dentures(line, n, dir, base, long) {
+  const PER = 4;
+  const COLS = n * PER;
+  // How far across the band, and how much of the way to its edge: up the outside, over the edge, down the inside.
+  const across = [[0.045, 0], [0.05, 0.45], [0.01, 1], [-0.035, 0.45], [-0.04, 0]];
+  return sheet(across.length - 1, COLS, (r, c) => {
+    const u = 0.05 + (0.9 * c) / COLS;
+    const p = line.getPointAt(u);
+    const along = line.getTangentAt(u);
+    const out = V(-along.z, 0, along.x).normalize();
+    if (out.x * (p.x - 0.3) + out.z * p.z < 0) out.negate();
+    const point = 1 - Math.abs(((c % PER) / PER) * 2 - 1);
+    const big = 0.55 + 0.45 * Math.sin(u * Math.PI);
+    const [o, k] = across[r];
+    const high = (base + long * point) * big * k;
+    // A tooth stands out from the band down its middle, which is what gives it a face each side.
+    return p.addScaledVector(out, o + (r === 1 ? 0.03 * point : 0)).add(V(0, dir * high, 0));
+  }, () => 'sharkTooth', dir < 0);
 }
+/** A small, flat black eye with a pale rim. */
 function eye(x, y, z, s, r) {
-  const at = (g, out) => g.rotateY(-s * 0.35).translate(x + out * 0.3, y + out * 0.25, z * s + s * out);
+  const at = (g, out) => g.rotateY(-s * 0.4).translate(x + out * 0.3, y + out * 0.25, z * s + s * out);
   return [
-    paint(at(new THREE.SphereGeometry(r * 1.18, 20, 14).scale(1, 1, 0.4), 0), 'sharkBelly'),
-    paint(at(new THREE.SphereGeometry(r, 20, 14).scale(1, 1, 0.5), r * 0.2), 'sharkEye', FINISH.PAINT),
-    paint(at(new THREE.SphereGeometry(r * 0.3, 8, 6), r * 0.62).translate(r * 0.3, r * 0.35, 0), 'sharkTooth', FINISH.PAINT),
+    paint(at(new THREE.SphereGeometry(r * 1.22, 14, 10).scale(1, 1, 0.42), 0), 'sharkBelly'),
+    paint(at(new THREE.SphereGeometry(r, 14, 10).scale(1, 1, 0.5), r * 0.18), 'sharkEye', FINISH.PAINT),
+    paint(at(new THREE.SphereGeometry(r * 0.28, 8, 6), r * 0.62).translate(r * 0.35, r * 0.2, 0), 'sharkTooth', FINISH.PAINT),
   ];
 }
 /** The fin, its foot on y = 0 from `x` back, swept. */
@@ -89,20 +101,23 @@ function fin(x, y, high, long, thick) {
 }
 
 const HINGE = V(0.2, 0.3, 0);
-/** A shark's head looking along +x, its underside on y = 0 behind the mouth, its mouth `open` radians. */
+/**
+ * A shark's head and shoulders looking along +x, its mouth `open` radians. The mouth is set back under a blunt snout and the
+ * body only gets thicker behind it: a mouth right at the tip of an even tube read as a bottle.
+ */
 function wholeHead(open) {
-  const top = curve([[-0.8, 0.86], [-0.4, 0.95], [0, 0.96], [0.4, 0.88], [0.8, 0.73], [1.1, 0.58], [1.3, 0.46], [1.38, 0.37]]);
-  const wide = curve([[-0.8, 0.6], [-0.4, 0.66], [0, 0.68], [0.4, 0.62], [0.8, 0.47], [1.1, 0.3], [1.3, 0.14], [1.38, 0]]);
-  const low = (x) => mix(0, 0.33, smooth(0.0, 0.34, x));
-  const ROWS = 28; const COLS = 32;
-  const X = (r) => { const t = r / ROWS; return -0.8 + 2.18 * (1 - (1 - t) ** 1.35); };
+  const top = curve([[-1, 1.0], [-0.6, 1.08], [-0.2, 1.12], [0.2, 1.1], [0.6, 1.0], [1, 0.86], [1.4, 0.69], [1.7, 0.55], [1.78, 0.48]]);
+  const wide = curve([[-1, 0.5], [-0.6, 0.6], [-0.2, 0.71], [0.2, 0.77], [0.55, 0.72], [0.9, 0.56], [1.3, 0.33], [1.65, 0.13], [1.75, 0.06], [1.78, 0]]);
+  const under = curve([[-1, 0], [-0.5, -0.04], [0, 0], [0.3, 0.33], [0.95, 0.33], [1.3, 0.35], [1.65, 0.41], [1.78, 0.48]]);
+  const ROWS = 24; const COLS = 32;
+  const X = (r) => { const t = r / ROWS; return -1 + 2.78 * (1 - (1 - t) ** 1.45); };
   const ring = (x, k) => {
     const a = (k / COLS) * Math.PI * 2;
-    const mouth = smooth(0, 0.34, x);
-    const [t, l, w] = [top(x), low(x), wide(x)];
-    const mid = mix((t + l) / 2 - 0.05, l + 0.06, mouth);
+    const [t, l, w] = [top(x), under(x), wide(x)];
+    // The widest line: low on the snout, whose underside is flat with a round edge, and at the middle of the body.
+    const mid = mix(l + (t - l) * 0.5, l + (t - l) * 0.34, smooth(-0.1, 0.4, x));
     const c = Math.cos(a);
-    return V(x, c > 0 ? mid + (t - mid) * c : mid + (mid - l) * c, Math.sin(a) * w);
+    return V(x, mid + (c > 0 ? t - mid : mid - l) * c, Math.sin(a) * w);
   };
   const at = (r, k) => ring(X(r), k % COLS);
   const ang = (k) => Math.abs((((k + 0.5) / COLS) * 360 + 180) % 360 - 180);
@@ -111,55 +126,50 @@ function wholeHead(open) {
     sheet(ROWS, COLS, at, (r, k) => {
       const a = ang(k); const x = X(r + 0.5);
       // The back of the throat, behind the lower jaw.
-      if (x > 0.14 && x < 0.4 && a > 118 && Math.abs(at(r, k).z) < wide(x) * 0.8) return 'sharkMouth';
+      if (x > 0.16 && x < 0.5 && a > 118 && Math.abs(at(r, k).z) < wide(x) * 0.8) return 'sharkMouth';
       return a > 96 ? 'sharkBelly' : 'sharkSkin';
     }),
     // The back is shut.
-    sheet(1, COLS, (r, k) => (r ? at(0, k) : V(-0.8, 0.45, 0)), () => 'sharkSkin'),
+    sheet(1, COLS, (r, k) => (r ? at(0, k) : V(-1, 0.5, 0)), () => 'sharkSkin'),
+    // The fin on its back, which is what says shark from the side (Tyler, 2026-12-28).
+    fin(0.4, 0, 0.82, 0.84, 0.1).rotateZ(-0.32).translate(0.02, 1.0, 0),
   ];
   for (const s of [-1, 1]) {
-    upper.push(...eye(0.62, 0.62, 0.45, s, 0.13));
+    upper.push(...eye(0.96, 0.67, 0.5, s, 0.085));
     for (let i = 0; i < 3; i++) {
-      const x = -0.18 - i * 0.17;
-      const mid = (top(x) + low(x)) / 2 - 0.05;
+      const x = -0.12 - i * 0.17;
+      const mid = (top(x) + under(x)) / 2;
       const pts = Array.from({ length: 6 }, (_, j) => {
         const c = Math.cos(0.95 + j * 0.2);
-        return V(x - 0.05 * Math.sin((j / 5) * Math.PI), mid + (c > 0 ? top(x) - mid : mid - low(x)) * c, s * Math.sin(0.95 + j * 0.2) * (wide(x) + 0.004));
+        return V(x - 0.05 * Math.sin((j / 5) * Math.PI), mid + (c > 0 ? top(x) - mid : mid - under(x)) * c, s * Math.sin(0.95 + j * 0.2) * (wide(x) + 0.004));
       });
-      upper.push(paint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 8, 0.022, 5), 'sharkGill'));
+      upper.push(paint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 8, 0.024, 5), 'sharkGill'));
     }
   }
-  // A jaw's edge, from one corner of the mouth round to the other: a gum fat enough to bury the roots of the teeth, and a
-  // few big ones. There were fifteen and thirteen of them, and at play zoom, where one was a pixel wide, they ran together
-  // (Tyler, 2026-12-28: "the teeth are too detailed at this screen res").
-  const row = (n, from, to, half, y, dir, size) => {
+  // A jaw's edge, from one corner of the mouth round to the other: the gum, and the teeth standing in it.
+  const row = (n, from, to, half, y, dir, base, long) => {
     const pts = [];
     for (let i = 0; i <= 10; i++) { const x = mix(from, to, (i / 10) ** 0.7); pts.push(V(x, y, half(x))); }
     const line = new THREE.CatmullRomCurve3([...pts, ...pts.slice(0, -1).reverse().map((p) => V(p.x, p.y, -p.z))]);
-    const gum = paint(new THREE.TubeGeometry(line, 48, 0.09, 14), 'sharkGum');
-    return [gum, ...Array.from({ length: n }, (_, i) => {
-      const u = 0.11 + (0.78 * (i + 0.5)) / n;
-      const k = 0.8 + 0.2 * Math.sin(u * Math.PI);
-      return tooth(line.getPointAt(u), V(0.08, dir, 0), line.getTangentAt(u), size * k, size * 0.33 * k);
-    })];
+    return [paint(new THREE.TubeGeometry(line, 40, 0.068, 10), 'sharkGum'), dentures(line, n, dir, base, long)];
   };
-  const U = (x) => wide(Math.min(x, 0.7)) * 0.93 * Math.sqrt(Math.max(0, 1 - smooth(0.45, 1.03, x) ** 2));
-  upper.push(...row(7, 0.16, 1.02, U, 0.33, -1, 0.36));
+  const U = (x) => wide(Math.min(x, 0.6)) * 0.88 * Math.sqrt(Math.max(0, 1 - smooth(0.4, 1.03, x) ** 2));
+  upper.push(...row(9, 0.16, 1.02, U, 0.33, -1, 0.17, 0.2));
   // The roof of the mouth, laid inside the gum.
-  upper.push(sheet(16, 6, (r, k) => { const x = mix(0.2, 1.03, r / 16); return V(x, 0.322, mix(-1, 1, k / 6) * U(x)); }, () => 'sharkMouth', true));
-  // The lower jaw: a scoop in the same U, a little shorter.
-  const U2 = (x) => U(Math.min(1.03, x + 0.08)) * 0.94;
+  upper.push(sheet(16, 6, (r, k) => { const x = mix(0.2, 1.03, r / 16); return V(x, 0.315, mix(-1, 1, k / 6) * U(x)); }, () => 'sharkMouth', true));
+  // The lower jaw: a scoop in the same U, a little shorter, deep at the back where it runs into the throat.
+  const U2 = (x) => U(Math.min(1.03, x + 0.08)) * 0.96;
   const JR = 16; const JC = 20;
-  const jx = (r) => { const t = r / JR; return -0.2 + 1.15 * (1 - (1 - t) ** 1.7); };
+  const jx = (r) => { const t = r / JR; return -0.3 + 1.25 * (1 - (1 - t) ** 1.7); };
   const jawAng = (k) => Math.abs((((k + 0.5) / JC) * 360 + 180) % 360 - 180);
   const jaw = [sheet(JR, JC, (r, k) => {
     const x = jx(r); const a = ((k % JC) / JC) * Math.PI * 2; const c = Math.cos(a);
-    const w = Math.max(0, U2(x));
-    const deep = 0.27 * Math.sqrt(Math.max(0, 1 - clamp((x - 0.2) / 0.75) ** 2.4));
+    const w = Math.max(0, U2(x)) * 1.04;
+    const deep = 0.4 * Math.sqrt(Math.max(0, 1 - clamp((x + 0.1) / 1.05) ** 2));
     return V(x, 0.29 + (c > 0 ? 0.015 : deep) * c, Math.sin(a) * w);
   }, (r, k) => (jawAng(k) < 80 ? 'sharkMouth' : 'sharkBelly'))];
-  jaw.push(paint(new THREE.SphereGeometry(0.24, 14, 9).scale(1.6, 0.22, 0.85).translate(0.45, 0.31, 0), 'sharkGum'));
-  jaw.push(...row(6, 0.16, 0.94, U2, 0.28, 1, 0.3));
+  jaw.push(paint(new THREE.SphereGeometry(0.24, 14, 9).scale(1.7, 0.22, 0.95).translate(0.5, 0.31, 0), 'sharkGum'));
+  jaw.push(...row(8, 0.16, 0.94, U2, 0.28, 1, 0.16, 0.17));
   return join([...upper.map((g) => tilt(g, open * 0.45)), ...jaw.map((g) => tilt(g, -open * 0.55))]);
 }
 
@@ -170,7 +180,7 @@ function wholeHead(open) {
  */
 export function sharkHeadGeometry() {
   // Turned about the middle of the neck, then stood in the middle of the cab.
-  return wholeHead(0.95).translate(0.8, -0.48, 0).rotateZ(1.12).translate(-0.4, -0.06, 0);
+  return wholeHead(1.2).translate(0.8, -0.52, 0).rotateZ(1.12).translate(-0.4, -0.06, 0);
 }
 
 /** The fin on its own, on the back of the roof. It is no crown, so the taxi sign has to stand ahead of it (`dressRoof`, geometry/taxi.js). */
