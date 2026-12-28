@@ -139,6 +139,7 @@ final class GameView: UIView {
         guard (settings.live || renderer.kit != nil) && !UserDefaults.standard.bool(forKey: "frozen") else { return (renderer, nil) }
         do {
             let game = try Game(kit: renderer.kit, runSeed: runSeed)
+            game.bake = { [unowned renderer] in renderer.bakedMesh($0) }
             progress?("traffic", 0)
             game.fastWeatherSetting = { GameSettings.shared.get().fastWeather }
             dollarStore = { GameSettings.shared.get().dollarStore }

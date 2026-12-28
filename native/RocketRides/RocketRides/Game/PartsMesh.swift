@@ -25,6 +25,11 @@ final class PartsMesh {
     /// The paint exhaust: one node, with the paint in it a run of its own colors (`patches`).
     private let pipes: KitNode?
     private let beam: [KitNode]
+    /// The extra life's halo. `haloOut` is whether it is worn: on the garage's lift and the
+    /// startup screen, never on the street, where it hung over the road ahead. `holiday` is whether the Santa hat is there to clear.
+    private let halo: KitNode?
+    /// `haloSwing` is the startup screen's: how far it is left behind, and its extra tilt.
+    var haloOut = true, holiday = false, haloSwing = (x: 0.0, y: 0.0, roll: 0.0)
     private(set) var missing: [String] = []
 
     /// Before anything walks the taxi (`TaxiMesh`): it adds each hat's other places to it.
@@ -72,6 +77,8 @@ final class PartsMesh {
         // Grafted in by itself, as the last two hats were.
         pipes = kit.node("taxi-part-paint", under: taxi) ?? kit.node("taxi-part-paint").map { kit.clone($0, under: taxi) }
         if pipes == nil { lost.append("taxi-part-paint") }
+        halo = kit.node("taxi-part-life", under: taxi) ?? kit.node("taxi-part-life").map { kit.clone($0, under: taxi) }
+        if halo == nil { lost.append("taxi-part-life") }
         missing = lost
     }
 
@@ -143,6 +150,18 @@ final class PartsMesh {
             d.ball.setEuler(0, rig.discoSpin, 0)
         }
         if let pipes { show(pipes, rig.has("paint")) }
+        if let halo {
+            // Over whatever is highest up there (geometry/taxi.js `dressRoof`).
+            // Posed either way, for the ghost to take (Game/ExtraLife.swift).
+            show(halo, rig.has("life"))
+            halo.visible = halo.visible && haloOut
+            let back = rig.has("goose") || (rig.has("disco") && rig.has("eject"))
+            let hat = HAT_IDS.contains { rig.has($0) } || (holiday && !hidesHoliday)
+            let under = rig.has("goose") ? HALO.goose : rig.has("disco") ? HALO.disco : HALO.bare
+            halo.position = f3(V3((back || rig.has("disco") ? (rig.has("eject") ? BY_SEAT.goose : ROOF_BACK) : 0) + haloSwing.x,
+                                  TAXI_ROOF_Y + under + (hat ? HALO.hat : 0) + haloSwing.y, 0))
+            halo.setEuler(0, 0, HALO.tilt + haloSwing.roll)
+        }
         self.dark = dark
         self.sun = sun
         for h in hats {

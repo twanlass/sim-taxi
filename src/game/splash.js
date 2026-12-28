@@ -205,7 +205,26 @@ export function splashView() { return view; }
 export function setSplashView(name) { view = SPLASH_VIEWS[name]; }
 /** The quarter-turn and a bit it unwinds on the way down, so it tumbles in rather than lowering. */
 const FALL_SPIN = 1.1;
-/** The drawn body's half-width; its half-length is `TAXI_TAILPIPE_BACK`. Not the sim's 1.7 / 2. */
+/**
+ * It lands turned a little toward the camera and steers left out of it (Tyler, 2026-12-27: "the tiniest
+ * bit of y-axis rotation so you get a little more of the headlights ... burn out, steer, and then drive
+ * off"). `LAND_ANGLE` is how far, side camera only: the three-quarter one already shows the lamps. The
+ * front wheels go over to the way out as the car settles; the burnout swings the tail round about the
+ * front axle for `SWING` of the angle, and the launch drives off the rest, its nose along its own path.
+ * `?splashangle=classic` lands dead side-on and leaves in a straight line.
+ */
+export const ANGLED = typeof window === 'undefined'
+  || new URLSearchParams(window.location.search).get('splashangle') !== 'classic';
+export const LAND_ANGLE = ANGLED ? THREE.MathUtils.degToRad(20) : 0;
+const SWING = 0.65;
+/** The burnout's own beat before the tail lets go, as a fraction of it. */
+const SWING_FROM = 0.2;
+/** How far the launch travels while the rest of the angle falls to 1/e. Straight by the frame's edge. */
+const STRAIGHTEN = 2;
+/** The front wheels turn further than the car has to, or the lock is too slight to see. */
+const LOCK_GAIN = 1.4;
+const smooth = (u) => { const k = Math.max(0, Math.min(1, u)); return k * k * (3 - 2 * k); };
+/** The drawn body's half-length is `TAXI_TAILPIPE_BACK`. Not the sim's 1.7 / 2. */
 const HALF_W = (1.7 / 2) * TAXI_SCALE;
 
 /** The frustum half-height for a viewport: whichever of the two fits binds. */
@@ -307,7 +326,10 @@ export function splashPose(t, aspect) {
   let pitch = 0;
   let roll = 0;
   const heading = view.heading;
-  let yaw = heading;
+  const angle = heading === 0 ? LAND_ANGLE : 0;
+  // How far the nose is still turned from the heading, toward the camera.
+  let turn = angle;
+  let spin = 0;
   let squash = 0;
   let along = 0;
   let wheelie = 0;
@@ -315,8 +337,8 @@ export function splashPose(t, aspect) {
   if (t < LAND) {
     const u = Math.max(0, (t - STAGE_IN) / FALL);
     y = dropHeight(aspect) * (1 - u * u);
-    // Nose down and rolled as it comes in, unwinding the spin into the heading it will leave on.
-    yaw = heading + FALL_SPIN * (1 - u) ** 2;
+    // Nose down and rolled as it comes in, unwinding the spin into the angle it lands at.
+    spin = FALL_SPIN * (1 - u) ** 2;
     pitch = -0.22;
     roll = 0.14;
   } else {
@@ -355,11 +377,24 @@ export function splashPose(t, aspect) {
       roll += k * BURN_SHIVER * Math.sin(s * 59 + 1.3);
     }
     along = BURN_CREEP * Math.min(1, s / BURNOUT) ** 2;
+    turn = angle * (1 - SWING * smooth((s / BURNOUT - SWING_FROM) / (1 - SWING_FROM)));
   }
+  // The tail swings about the front axle, which stays where it landed: `ahead` along the heading and
+  // `aside` to its right (toward the camera).
+  let ahead = along + TAXI_FRONT_AXLE_FWD * (Math.cos(angle) - Math.cos(turn));
+  let aside = TAXI_FRONT_AXLE_FWD * (Math.sin(angle) - Math.sin(turn));
 
   if (t >= IGNITE) {
     const s = t - IGNITE;
-    along += 0.5 * LAUNCH_ACCEL * s * s;
+    const d = 0.5 * LAUNCH_ACCEL * s * s;
+    along += d;
+    // Easing onto the heading along `aside = slope * STRAIGHTEN * (1 - e^(-d / STRAIGHTEN))`, with the
+    // nose on that curve's own tangent, so the car never slides sideways.
+    const slope = Math.tan(turn);
+    const left = Math.exp(-d / STRAIGHTEN);
+    ahead += d;
+    aside += slope * STRAIGHTEN * (1 - left);
+    turn = Math.atan(slope * left);
     // Up on the back wheels and holding there, with a little overshoot as the thrust bites.
     wheelie = WHEELIE * (1 - Math.exp(-s * WHEELIE_RATE)) * (1 + 0.15 * Math.exp(-s * 4) * Math.sin(s * 14));
     pitch += wheelie;
@@ -373,9 +408,11 @@ export function splashPose(t, aspect) {
     + Math.sin(wheelie) * TAXI_TAILPIPE_BACK;
 
   return {
-    x: Math.cos(heading) * along,
-    z: -Math.sin(heading) * along,
-    y, yaw, pitch, roll, squash, along, wheelie,
+    x: Math.cos(heading) * ahead + Math.sin(heading) * aside,
+    z: -Math.sin(heading) * ahead + Math.cos(heading) * aside,
+    y, yaw: heading - turn + spin, pitch, roll, squash, along, wheelie,
+    // The front wheels, to the car's left: held on the way out once it is down.
+    steer: LOCK_GAIN * turn * smooth((t - TOUCHDOWNS[1]) / 0.3),
   };
 }
 
@@ -974,6 +1011,7 @@ export function createSplash(root) {
     taxi.group.visible = t >= STAGE_IN;
     taxi.group.position.set(p.x, p.y, p.z);
     taxi.group.rotation.set(p.roll, p.yaw, p.pitch, BODY_EULER_ORDER);
+    taxi.setSteer(p.steer);
     taxi.group.scale.set(1 + p.squash * 0.5, 1 - p.squash, 1 + p.squash * 0.5);
     // The shadow: wide and faint with the car high, tight and dark as it arrives.
     const high = Math.min(1, p.y / 12);
