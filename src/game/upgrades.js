@@ -54,6 +54,8 @@ export const PARTS = Object.freeze([
     about: 'Pulls riders off the curb from down the street. They hang on the back for the ride.', built: true },
   { id: 'siren', name: 'Fake siren', kind: 'useful', cost: 80, does: ['Cars pull over', 'on Loco'], spot: 'roof', short: 'siren',
     about: 'Hold Loco and cars pull up on the curb to let you by. Real cops are not amused.', built: true },
+  { id: 'life', name: 'Extra life', kind: 'useful', cost: 100, does: ['Wreck it, get', 'a new taxi'],
+    about: 'Wreck the taxi and its ghost floats up to heaven. A brand new one appears on the spot. Good for one wreck.', built: true },
   { id: 'eject', name: 'Ejector seat', kind: 'fun', cost: 75, does: ['Riders sit out', 'back, then blast'], spot: 'trunk', short: 'ejector',
     about: 'Riders sit out on your trunk. Get close and they blast off into their building.', built: true },
   { id: 'cham', name: 'Chameleon', kind: 'fun', cost: 75, does: ['Cops lose you', 'twice as fast'],

@@ -21,9 +21,14 @@ final class PartsMesh {
     private let seat: (base: KitNode, spring: KitNode, seat: KitNode, frame: KitNode)?
     private let goose: (bird: KitNode, meshes: [KitNode], head: KitNode, jaw: KitNode)?
     private let disco: (post: KitNode, ball: KitNode, rig: KitNode)?
-    private let siren: (root: KitNode, body: KitNode, lead: KitNode, lamp: KitNode, beams: KitNode, cones: [KitNode])?
+    private let siren: (root: KitNode, body: KitNode, lead: KitNode, lamp: KitNode, beams: KitNode?, cones: [KitNode])?
     private let hats: [(id: String, roof: KitNode, goose: KitNode, disco: KitNode, seat: KitNode)]
     private let beam: [KitNode]
+    /// The extra life's halo. `haloOut` is whether it is worn: on the garage's lift and the
+    /// startup screen, never on the street, where it hung over the road ahead. `holiday` is whether the Santa hat is there to clear.
+    private let halo: KitNode?
+    /// `haloSwing` is the startup screen's: how far it is left behind, and its extra tilt.
+    var haloOut = true, holiday = false, haloSwing = (x: 0.0, y: 0.0, roll: 0.0)
     private(set) var missing: [String] = []
 
     /// Before anything walks the taxi (`TaxiMesh`): it adds each hat's other places to it.
@@ -57,8 +62,10 @@ final class PartsMesh {
         // Grafted into the kit by itself (tools/kitgraft.mjs) it is not on the taxi yet.
         if let s = kit.node("taxi-siren", under: taxi) ?? kit.node("taxi-siren").map({ kit.clone($0, under: taxi) }),
            let b = kit.node("taxi-part-siren", under: s), let l = kit.node("taxi-part-siren-lead", under: s),
-           let p = kit.node("taxi-siren-lamp", under: s), let r = kit.node("fake-siren-beams", under: s) {
-            siren = (s, b, l, p, r, kit.children(of: r))
+           let p = kit.node("taxi-siren-lamp", under: s) {
+            // No beams on the startup screen's taxi: it only wears the light, unlit.
+            let r = kit.node("fake-siren-beams", under: s)
+            siren = (s, b, l, p, r, r.map { kit.children(of: $0) } ?? [])
         } else {
             siren = nil
             lost.append("taxi-siren")
@@ -77,6 +84,8 @@ final class PartsMesh {
             }
         }
         hats = worn
+        halo = kit.node("taxi-part-life", under: taxi) ?? kit.node("taxi-part-life").map { kit.clone($0, under: taxi) }
+        if halo == nil { lost.append("taxi-part-life") }
         missing = lost
     }
 
@@ -156,13 +165,27 @@ final class PartsMesh {
             show(s.body, on)
             show(s.lead, on && rig.beaconHat == nil)
             show(s.lamp, on && rig.beacon.lamp > 0)
-            show(s.beams, on && rig.beacon.level > 0, Float(rig.beacon.level))
-            s.beams.setEuler(0, rig.beacon.turn, 0)
+            if let beams = s.beams {
+                show(beams, on && rig.beacon.level > 0, Float(rig.beacon.level))
+                beams.setEuler(0, rig.beacon.turn, 0)
+            }
             for c in s.cones {
                 c.shade = ShaderFX.EFFECT
                 c.params[0] = SIMD4(ShaderFX.Kind.cone.rawValue, 0, 0, 0)
                 c.params[1] = SIMD4(PartsMesh.SIREN, 0.9)
             }
+        }
+        if let halo {
+            // Over whatever is highest up there (geometry/taxi.js `dressRoof`).
+            // Posed either way, for the ghost to take (Game/ExtraLife.swift).
+            show(halo, rig.has("life"))
+            halo.visible = halo.visible && haloOut
+            let back = rig.has("goose") || (rig.has("disco") && rig.has("eject")) || (rig.has("siren") && rig.beaconHat == nil)
+            let hat = HAT_IDS.contains { rig.has($0) } || (holiday && !hidesHoliday)
+            let under = rig.has("goose") ? HALO.goose : rig.has("disco") ? HALO.disco : rig.has("siren") ? HALO.siren : HALO.bare
+            halo.position = f3(V3((back || rig.has("disco") ? (rig.has("eject") ? BY_SEAT.goose : ROOF_BACK) : 0) + haloSwing.x,
+                                  TAXI_ROOF_Y + under + (hat ? HALO.hat : 0) + haloSwing.y, 0))
+            halo.setEuler(0, 0, HALO.tilt + haloSwing.roll)
         }
         self.dark = dark
         self.sun = sun
