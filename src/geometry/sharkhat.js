@@ -112,9 +112,29 @@ const ellipsoid = (cx, cy, turn, rx, ry, rz) => {
 // The lower jaw. A great white has no chin: the belly runs straight up into the jaw, and the jaw stops well short of the snout
 // (Tyler, 2026-12-28, on one that stuck out ahead: "too much chin").
 const jaw = ellipsoid(0.27, 0.6, 1.2, 0.66, 0.36, 0.62);
-/** The mouth: which way it opens, and the bowl of it. */
-const GAPE = { x: 0.66, y: 1.21, turn: 0.62, deep: 0.8, tall: 0.5, wide: 0.62 };
-const bowl = ellipsoid(GAPE.x, GAPE.y, GAPE.turn, GAPE.deep, GAPE.tall, GAPE.wide);
+/** The mouth: which way it opens, and the bowl of it, `tall` above its middle and `low` below. */
+const GAPE = { x: 0.7, y: 1.16, turn: 0.62, deep: 0.8, tall: 0.66, low: 0.4, wide: 0.62 };
+/**
+ * How far out of the mouth's middle a point is, 1 on its edge, and the power it was measured by. Tyler, 2026-12-28, on one that
+ * was an ellipse: "too circular. Try more of a flatter bottom and rounded point at the top". So the power is under 2 above the
+ * middle, which draws the sides in to a point, and well over it below, which squares the corners off.
+ */
+const arch = (v, w) => {
+  const p = v > 0 ? 1.45 : 3.2;
+  const [a, b] = [Math.abs(v) / (v > 0 ? GAPE.tall : GAPE.low), Math.abs(w) / GAPE.wide];
+  return { a, b, p, r: (a ** p + b ** p) ** (1 / p) };
+};
+const bowl = (x, y, z) => {
+  const [c, s] = [Math.cos(GAPE.turn), Math.sin(GAPE.turn)];
+  const [dx, dy] = [x - GAPE.x, y - GAPE.y];
+  const u = (dx * c + dy * s) / GAPE.deep; const v = dy * c - dx * s;
+  const { a, b, p, r } = arch(v, z);
+  const k = Math.hypot(u, r);
+  if (k < 1e-6) return -GAPE.low;
+  const n = r < 1e-6 ? 0 : r;
+  const da = n && (a / n) ** (p - 1) / (v > 0 ? GAPE.tall : GAPE.low); const db = n && (b / n) ** (p - 1) / GAPE.wide;
+  return (k * (k - 1)) / Math.hypot(u / GAPE.deep, n * da, n * db);
+};
 /** The shark with its mouth not cut yet. */
 const flesh = (x, y, z) => {
   // The last of the snout closes like the end of an egg. Its height is in the field too, or the tip comes out in facets.
@@ -223,19 +243,22 @@ function coat(tris, name, finish) {
 /**
  * Both rows of teeth in one mesh, like a set of dentures: even, flat triangles that touch, or nearly, at the gum. Tyler,
  * 2026-12-28, sent a photo of a great white for them, after teeth that were each a cone and then a band with "pokey bits".
+ * Then "less but wider teeth". An even number above, since one in the peak of the mouth folds in half.
  */
 function dentures() {
   const [c, s] = [Math.cos(GAPE.turn), Math.sin(GAPE.turn)];
   const put = (u, v, w) => V(GAPE.x + u * c - v * s, GAPE.y + u * s + v * c, w);
   // Where the bowl comes out through the flesh, `a` round from the top.
   const rim = (a, bury) => {
-    const on = (q) => put(-Math.cos(q) * GAPE.deep, Math.sin(q) * Math.cos(a) * GAPE.tall, Math.sin(q) * Math.sin(a) * GAPE.wide);
+    const [v, w] = [Math.cos(a) * (Math.cos(a) > 0 ? GAPE.tall : GAPE.low), Math.sin(a) * GAPE.wide];
+    const { r } = arch(v, w);
+    const on = (q) => put(-Math.cos(q) * GAPE.deep, (Math.sin(q) * v) / r, (Math.sin(q) * w) / r);
     let [i, o] = [0.2, Math.PI * 0.95];
     for (let n = 0; n < 24; n++) { const m = (i + o) / 2; const p = on(m); if (flesh(p.x, p.y, p.z) < -bury) i = m; else o = m; }
     return on(i);
   };
   const PER = 8; const rows = [];
-  for (const [n, from, to, bury, base, long] of [[10, -1.75, 1.75, 0.12, 0, 0.25], [8, 1.92, 2 * Math.PI - 1.92, 0.1, 0, 0.23]]) {
+  for (const [n, from, to, bury, base, long] of [[6, -1.66, 1.66, 0.11, 0.06, 0.27], [4, 2.08, 2 * Math.PI - 2.08, 0.085, 0.05, 0.24]]) {
     const COLS = n * PER;
     // Evenly along the lip rather than evenly round it.
     const fine = Array.from({ length: 121 }, (_, i) => rim(mix(from, to, i / 120), bury));
