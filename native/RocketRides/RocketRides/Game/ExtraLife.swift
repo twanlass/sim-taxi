@@ -12,6 +12,8 @@ import simd
 
 /// Seconds of wall clock after the wreck: the ghost lifts out, the new taxi, the ghost has faded.
 let LIFE_RISE = 0.4, LIFE_RESPAWN = 2.05, LIFE_GONE = 2.9
+/// The wreck has gone white and is off the road: from here to the new taxi there is only the ghost.
+let LIFE_LEAVE = LIFE_RISE + 0.15
 /// How long the new taxi flashes for, and nothing can hurt or bust it.
 let LIFE_FLASH = 2.2
 private let FLASH_HOLD = 0.2
@@ -194,7 +196,12 @@ final class ExtraLife {
         guard run != nil else { return }
         run!.t += dt
         draw(run!.t)
-        if !run!.respawned && run!.t >= LIFE_RESPAWN { run!.respawned = true; onRespawn() }
+        if !run!.respawned {
+            let there = run!.t < LIFE_LEAVE
+            white = there ? smooth((run!.t - 0.15) / (LIFE_RISE - 0.15)) : 0
+            group.visible = there
+        }
+        if !run!.respawned && run!.t >= LIFE_RESPAWN { run!.respawned = true; group.visible = true; onRespawn() }
         guard let r = run, r.respawned else { return }
         let since = r.t - LIFE_RESPAWN, f = lifeFlashAt(since)
         white = f.white
@@ -207,6 +214,7 @@ final class ExtraLife {
         run = nil
         visible = false
         white = 0
+        group.visible = true
         group.scale = full
     }
 

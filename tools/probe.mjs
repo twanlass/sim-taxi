@@ -10495,6 +10495,8 @@ function rideToPickup() {
   let sank = 0;
   let bad = 0;
   let whitest = 0;
+  let gone = 0;
+  let both = 0;
   for (let f = 0; f < 60 * 6 && life.safe(); f++) {
     life.update(1 / 60);
     clock += 1 / 60;
@@ -10506,12 +10508,15 @@ function rideToPickup() {
       for (let i = 3; i < c.length; i += 4) if (!(c[i] >= 0 && c[i] <= 1)) bad++;
       if (!life.soul.geometry.attributes.position.array.every(Number.isFinite)) bad++;
     }
+    if (!taxi.group.visible) gone++;
+    if (!seen.includes('new') && taxi.group.visible && clock > RISE + 0.2) both++;
     if (newAt === null && seen.includes('new')) newAt = clock;
     if (seen.includes('new')) whitest = Math.max(whitest, white);
     if (readyAt === null && seen.includes('ready')) readyAt = clock;
   }
   check('the ghost rises without sinking, and is gone', early && sank === 0 && bad === 0 && top > 12 && !life.root.visible && soulAt(GONE).alpha === 0 && soulAt(RISE).alpha === 0,
     `${top.toFixed(1)} up, ${sank} frames down, ${bad} bad numbers`);
+  check('the wreck is off the road while its ghost rises, and the new taxi is on it', both === 0 && gone > 80 && taxi.group.visible, `${gone} frames with no taxi`);
   check('one new taxi, then one all-clear, and the taxi is left its own size and colour',
     seen.join() === 'new,ready' && Math.abs(newAt - RESPAWN) < 0.03 && Math.abs(readyAt - RESPAWN - FLASH) < 0.04
       && whitest === 1 && white === 0 && Math.abs(taxi.group.scale.x - size) < 1e-9 && flashAt(FLASH).size === 1,

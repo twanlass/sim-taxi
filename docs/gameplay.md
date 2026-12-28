@@ -5772,6 +5772,9 @@ whatever is highest on its roof. On the street the taxi does not wear it: it hun
 
 - **On the wall clock, not the crash's slow motion:** the ghost lifts out at 0.4 s, the new taxi appears at 2.05 s, and
   the ghost has faded at 2.9 s, 15 units up. The camera stands at zoom 32, wider than a wreck's 26, to follow it.
+- **The wreck turns into the ghost.** It goes white under the fireball and is off the road by 0.55 s (`LEAVE`), so
+  until the new taxi there is only the ghost. Left lying there it was hardly bent, and read as a new taxi before the
+  new taxi.
 - **The ghost is the taxi as it stood**, shop parts and all, with its wheels and sills melted into a wispy tail. It is
   drawn by the unlit material: the camera never turns, so how see-through each vertex is gets worked out on the CPU
   and a wreck compiles no shader.
