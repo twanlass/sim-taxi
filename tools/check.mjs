@@ -26,7 +26,7 @@ const BOOT = ['../src/game/scene.js', '../src/game/splitshadow.js', '../src/game
   '../src/game/coplights.js', '../src/game/cashtrail.js', '../src/game/cashstack.js',
   '../src/game/wipe.js',
   '../src/game/chopper.js', '../src/game/policeheli.js',
-  '../src/game/flames.js', '../src/game/locoflame.js', '../src/game/airtrails.js', '../src/game/sparks.js',
+  '../src/game/flames.js', '../src/game/locoflame.js', '../src/game/rollover.js', '../src/game/airtrails.js', '../src/game/sparks.js',
   '../src/game/extralife.js', '../src/geometry/halo.js', '../src/game/magnet.js', '../src/game/ejector.js', '../src/game/riderfall.js', '../src/game/slidesparks.js', '../src/game/goose.js', '../src/game/mohawk.js', '../src/game/squawk.js', '../src/game/disco.js', '../src/game/sparkles.js', '../src/geometry/mirrorball.js', '../src/geometry/rooftoys.js',
   '../src/game/repairfx.js', '../src/game/streetprops.js', '../src/geometry/streetprops.js', '../src/city/fences.js', '../src/game/fencesmash.js',
   '../src/game/painttrail.js', '../src/geometry/paintpipe.js', '../src/util/gputrail.js',

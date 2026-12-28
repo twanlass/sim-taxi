@@ -978,6 +978,7 @@ final class Game {
     func setTaxiFit(_ fit: TaxiFit) {
         taxiMesh?.parts.set(fit)
         crash?.taxiRig.fit(bar: fit.bar, engine: fit.engine)
+        traffic.taxi.ride = fit.ride * TAXI_SCALE
         traffic.taxi.sidePipes = fit.engine ? TAXI_SIDE_PIPES : nil
         traffic.taxi.noseReach = fit.bar ? TAXI_NOSE_BAR : TAXI_NOSE
     }
@@ -1219,7 +1220,12 @@ final class Game {
         if crash?.reels?.frame(wallDt) == true { onCardFrame?(wallDt); return }
         // A finished or starting shift, once it is black: nothing steps. The radio plays on; the engine does not.
         let slow = shiftDone.scale() * shiftStart.scale()
-        if slow == 0 { onSound?(.still); return }
+        if slow == 0 {
+            // Last shift's paint, and at the start of the next what the break laid.
+            parts?.trail.wipe()
+            onSound?(.still)
+            return
+        }
         updateShop()
         beginFirstShift()
         updateShiftStart()
