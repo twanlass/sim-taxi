@@ -104,6 +104,19 @@ const OUT_FADE = 0.45;
 
 const easeOut = (u) => 1 - (1 - u) * (1 - u);
 
+/**
+ * The pop's own shape at `u` (0 to 1) of the way through, in or out: how far up, how far round its one
+ * forward flip (negative about local Z is nose over, the taxi's own bridge flip's sign; eased so it
+ * hangs at the top of the arc) and how tall and thin. The robo-taxis' signs pop on it too
+ * (geometry/robofleet.js), so a flip over a roof always reads as the same news.
+ */
+export const popArc = (u) => ({
+  rise: POP_RISE * 4 * u * (1 - u),
+  flip: -Math.PI * 2 * u * u * (3 - 2 * u),
+  // Stretched along its travel at both ends of the arc, round at the top.
+  stretch: 1 + POP_STRETCH * Math.abs(1 - 2 * u),
+});
+
 function lensGeometry() {
   // A box with its top four corners pulled in along the car (x): the wedge of a topper. Non-indexed
   // through bakeColor, so every face keeps its own flat normal after the taper.
@@ -234,14 +247,10 @@ export function createRoofSign({ x, y }) {
       state.grow = grow;
       state.opacity = opacity;
       setOpacity(opacity);
-      // Stretched along its travel at both ends of the arc, round at the top.
-      const stretch = 1 + POP_STRETCH * Math.abs(1 - 2 * u);
-      sy = grow * stretch;
-      sxzMul = grow / Math.sqrt(stretch);
-      rise = POP_RISE * 4 * u * (1 - u);
-      // One forward flip — negative about local Z is nose over, the taxi's own bridge flip's sign —
-      // eased so it hangs at the top of the arc.
-      flip = -Math.PI * 2 * u * u * (3 - 2 * u);
+      const arc = popArc(u);
+      sy = grow * arc.stretch;
+      sxzMul = grow / Math.sqrt(arc.stretch);
+      ({ rise, flip } = arc);
     } else {
       state.grow = 1;
       if (state.opacity !== 1) setOpacity(1);

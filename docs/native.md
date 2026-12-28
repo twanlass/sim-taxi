@@ -3321,6 +3321,10 @@ and the views. Not seen on screen.
 
 ## The robo-taxis in Arcade's shifts (port of #993)
 
+**Behind the web since #1084** (the three bodies, their driving styles, two seats, groups, the
+somersault and nearest-corner spill, the static, pulse and sparks). What follows describes the pod the app
+still draws, and the trace below will not match until they are ported.
+
 `Game/RoboTaxis.swift` is game/robotaxi.js: from shift 4 (`SHIFT_ROBOS`, `shiftRobos`) one more is out
 each shift up to four, quicker and shorter at the kerb. Each hunts a waiting rider by road distance,
 claims them, boards, drives them to their drop-off and pays nobody. Nobody is taken off duty.
