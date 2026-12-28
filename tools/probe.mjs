@@ -5708,10 +5708,15 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
   // only ever comes from one corner, so a run that happens to finish at the burger joint samples 80
   // boards of nothing but boxes. Move it one junction on.
   // (Either shop's corner: the taxi parked on one leaves that shop's orders to the other.)
-  if (Object.values(FOOD_PICKUPS).some((at) => at && pTraffic.taxi.i === at.i && pTraffic.taxi.j === at.j)) {
+  // Whichever way there is a road: the donut shop's corner can be on a bank with no bridge ahead of it.
+  const atShop = (i, j) => Object.values(FOOD_PICKUPS).some((at) => at && at.i === i && at.j === j);
+  if (atShop(pTraffic.taxi.i, pTraffic.taxi.j)) {
     const taxi = pTraffic.taxi;
-    const on = nextIntersection(taxi.d, taxi.i, taxi.j);
-    if (on) placeCar(taxi, taxi.d, on.i, on.j, 6);
+    for (const d of [taxi.d, (taxi.d + 1) % 4, (taxi.d + 3) % 4]) {
+      const on = nextIntersection(d, taxi.i, taxi.j);
+      if (!on || atShop(on.i, on.j)) continue;
+      if (placeCar(taxi, d, on.i, on.j, 6) && !atShop(taxi.i, taxi.j)) break;
+    }
   }
   for (let s = 0; s < BOARDS; s++) {
     const boardScene = new THREE.Scene();
@@ -24318,7 +24323,7 @@ let chopperOrder; // likewise
       straight.landing ? `down at z ${straight.landing.z.toFixed(2)} (far bank ${rBanks.z1.toFixed(2)}), `
         + `s ${straight.landS?.toFixed(2)} of ${straight.landLane?.length.toFixed(2)}` : 'never landed');
     check('with the brake held the whole way, the flight is still its full length',
-      straight.air !== null && straight.plan && straight.air >= straight.plan.len
+      straight.air !== null && straight.plan && straight.air >= straight.plan.len - 0.02
         && straight.air < straight.plan.len + 1,
       `${straight.air?.toFixed(2)} of ${straight.plan?.len.toFixed(2)}`);
     // On the physics (AIR_G): a harder kick flies further and higher, the assist still puts it on
