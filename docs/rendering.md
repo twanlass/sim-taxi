@@ -1447,10 +1447,6 @@ What the WebGPU path draws today, and what it does not:
 - **The L train's fade and intro** (`game/gpultrain.js`) are terms of `maskNode`, the dither an
   arithmetic 4x4 Bayer off `screenCoordinate` (mirrored top to bottom against WebGL's), and the
   intro's movement a `positionNode`. The shadow pass gets the movement and not the discard.
-- **The cash note's back** is mixed in after the instance colour in GLSL, and three's node
-  materials multiply the instance colour on after `colorNode`: the node writes the finished colour
-  divided by the instance colour (`game/cashtrail.js`). Headless WebGL shows no backs to compare
-  with (SwiftShader answers `gl_FrontFacing` true on both sides).
 - **Pipelines built mid-run are the port's stutter, and the warm-up has to cover states, not just
   materials.** WebGPU builds a pipeline per (shader, transparent, depthWrite, side, winding, pass),
   so a flip that is free in WebGL is a synchronous build. On the phone that was ~4 frames over
@@ -1543,7 +1539,7 @@ What the WebGPU path draws today, and what it does not:
   blast, the ghost rims, the cash notes) is `instanceAlpha()`: an `opacityNode` set on the built-in
   material, which three copies across when it converts one. The fireball's facet shading runs at
   `userData.finish`, a seam added to the output stage where a patch after `<dithering_fragment>`
-  ran (`installNodeGrade`, `game/gpufog.js`). Not ported: the cash notes' back colour.
+  ran (`installNodeGrade`, `game/gpufog.js`).
 - **The page's small WebGL canvases keep GLSL materials.** The startup splash, the taxi and rider
   finders and the cargo chip are plain `WebGLRenderer`s, which cannot draw a node material: the
   splash threw on the game's taxi before the game was imported and the page stayed black, on every
@@ -3436,29 +3432,30 @@ It is a **flutter** pool, and every difference from the three above follows from
   (0.22–0.45 units, about once a second), tilting its leading edge up at each end and scooping down
   through the middle. That motion is what says "paper"; a random-axis tumble says "flake", and a
   0.02 plate tumbling freely spends a third of its frames edge-on, which is nothing.
-- **It is a shallow V, two-sided.** Two quads meeting along the long axis, each wing rising 0.09 —
-  so the outline changes as it rocks rather than being a rectangle at every angle. `DoubleSide`,
-  with the back painted 35% of the way to `cashBack` off `gl_FrontFacing`, so the pale flash is a
-  real back instead of a colour rolled per instance to fake one. That makes the winding a *colour*
-  question — a reversed triangle swaps which side is green — so `tools/probe.mjs` asserts +y is the
-  front from the winding.
+- **It is the counter's own banknote.** `game/billart.js` is the one drawing of the bill, and
+  [the pile beside the counter](gameplay.md#the-cash-stack) and the street's notes and bundles all wear
+  it (Tyler, 2026-12-28: "reuse the same cash bills that we're using in the HUD in the top left so they
+  match"). The street's copy is one 288 x 384 sheet (`game/billtexture.js`): the portrait side, the back,
+  the cut edges of a stack, and a blank white row for whatever wears its vertex colour alone.
+- **It is a shallow V, two-sided.** Two quads meeting along the long axis, each wing rising 0.09,
+  so the outline changes as it rocks rather than being a rectangle at every angle. The back is a
+  second set of triangles facing down with its own row of the sheet, so neither renderer nor the native app
+  needs a shader patch for it. `tools/probe.mjs` asserts from the winding that the portrait is up.
 - **Lit, not additive, not bloomed.** Money reflects light rather than emitting it. Additive over
   dark asphalt comes out as a glowing sliver, and a glowing banknote is a firefly; *unlit* is the
   same mistake in a quieter form — a note drawn at its full palette value whatever the sun is doing
-  reads as emissive at golden hour. It is a Lambert like the dust, but **not** flat-shaded: a note is two-sided, and a flat-shaded
-  back face takes its normal from a screen-space derivative and lights as if the sun were behind
-  it. Real per-face normals, which Three flips for the back face itself.
+  reads as emissive at golden hour. It is a Lambert with real per-face normals on both sides.
 - **It settles rather than bounces**, and onto a floor passed in per note the way a spark's is, so a
   getaway over a bridge drops its notes on the **deck**. It is recovered from what main.js passes
   (`y − TAXI_TAILPIPE_HEIGHT + ROAD_Y`), and the probe checks every settled note and bundle is on it.
 
 **And a few wrapped bundles go with it.** Three with each press and one at the start of about a
-third of the gusts: a brick of notes the note's footprint and 0.26 deep, with a white `cashBand`
+third of the gusts: a brick of notes the note's footprint and 0.26 deep, a printed bill on top and cut edges down the sides, with a white `cashBand`
 0.32 wide round its middle standing 0.015 proud so it never shares a plane with the brick. They are the other
 weight — gravity 24 against the notes' 7, one bounce at 0.32, then they slide to a stop and flop onto
 their broad face — and they are there because a single note at 7px can only ever be a green fleck,
-where a banded brick reads as money at any zoom. `propMaterial` rather than unlit, like the
-roadworks cones: they are solid props lying on the road. They **cast no shadow**, which was tried —
+where a banded brick reads as money at any zoom. Lit like the notes:
+they are solid props lying on the road. They **cast no shadow**, which was tried —
 a 0.26-tall caster at golden hour lands its shadow most of two units off its own base, detached by
 the sun's `normalBias`, and reads as a dark smudge with nothing above it. They shrink away after
 3.4s on the road rather than fading, because a translucent brick would be the one see-through
@@ -3471,36 +3468,21 @@ go looking for):
 
 | | now | why |
 |---|---|---|
-| Size | **0.88 × 0.48** (6.8 × 3.7px) | Much bigger and the notes stop reading as a shower of small things and start reading as a few large ones; density and alpha are what make it visible, and with those right a note can look like paper. |
+| Size | **0.96 × 0.44** (7.4 × 3.4px) | The counter's note's own proportions, so the print is not squashed. Much bigger and the notes stop reading as a shower of small things and start reading as a few large ones; density and alpha are what make it visible, and with those right a note can look like paper. |
 | Rate | **a gust clock**: 39/s for 0.16–0.44s, then 3.5/s for 0.14–0.42s, each drawn fresh (~22/s mean) | A flat rate is a rope paid out of the back of the car, and a constant anything reads as a machine. The lull is a trickle rather than silence — at zero the stream visibly stops, which reads as the effect switching off. |
 | Pool | 160 | the gust peak, the kick, and the notes lying on the road. |
 | Life | 2.4s in the air, fading from 74% | Money should hang. Fading earlier spends most of the effect half-transparent. |
 | On the road | half the notes that come down stay down (`GROUND_STAY`) ~7s, fading over the last 1.5s; a landed bundle lies 7s | A getaway leaves a line of cash across town behind it rather than a cloud that follows the car. |
 | Tumble | **a flip, then a leaf swing** | A note is a 0.02 plate and is **invisible edge-on**. The flip lands on a whole number of half turns; the swing never goes past 0.7 rad of tilt. |
-| Colour | **a spread**, `cashNote` → `cashShade` | See below. |
+| Colour | the printed bill, times `billLight`, each up to 20% darker (`WORN`) | See below. |
 | The press | a 12-note, 2-bundle kick; a gust throws a bundle 15% of the time | An effect that only ramps up says nothing on the frame the button went down, and that is the frame the player is looking at. |
 
-The **colour** is set against the ground the notes land on: `asphalt` is luma 104 and the lane
-dashes painted all over it are 210, so a paler, greyer note sits *between* the road and the paint it
-is competing with. At 179 with full saturation it is nowhere near the dashes in hue and half again
-the road in value. The pale back is 232 — brighter than the dashes — because the flash as a note
-turns over is what catches an eye that is on the road ahead.
-
-**The face is a spread rather than a swatch.** Every note rolls its own colour between `cashNote`
-and `cashShade` — *down* from the bundles' green, not up toward white: lit, a flat card square to
-the sun already comes out brighter than a bundle in the same green, and a spread toward white on top
-of that reads as emissive. The back is mixed only 35% of the way to `cashBack` for the same reason.
-That is a different job from `cashBack`, which is the note's real back and is only ever seen when
-the note is turned over; the face spread is there so 160 notes are 160 slightly different notes
-rather than 160 copies of one colour, which at this size is the difference between a shower and a
-texture. The roll is **squared** toward the saturated end: a uniform draw puts as much of the shower at the
-pale end as the green one and the trail washes out, where `t²` keeps the mass on `cashNote` and lets
-the pale ones be the highlights they are meant to be.
-
-Measured on a rendered frame rather than argued: counting pixels that are bright green with more
-blue than red (which separates a banknote from park grass, whose blue sits *below* its red), a
-getaway frame scores **937** against **0** on a frame with no robbery in it — and that is with the
-headless page throttled to a fraction of the note count a real 60fps hold produces.
+The **colour** is the bill's own, times `billLight`. The city's golden sun took the pale sage paper to
+olive, which at play zoom, where the print averages out, was neither the counter's green nor easy to find
+on the asphalt; the tint takes the red back out. Each note is then up to 20% darker than that, so 160
+notes are not 160 copies of one card. Darker only: lit, a flat card square to the sun is already the
+brightest thing on the road. They were plain mint cards until 2026-12-28
+([history](rendering-history.md#the-getaways-cash-trail--gamecashtrailjs)).
 
 **Fed before it is ticked**, which is the one ordering that matters here. The pool writes an
 instance matrix only in its update pass, so a stream fed after it draws every note one frame late —

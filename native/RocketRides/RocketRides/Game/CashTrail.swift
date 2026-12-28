@@ -74,15 +74,13 @@ final class CashTrail {
     let UP = (1.6, 4.8)
     /// How much of the taxi's own speed a note keeps (the car drives out from under it).
     let NOTE_CARRY = 0.3
-    /// A note, in world units: 6.8 x 3.7px at 7.7px a unit.
-    let NOTE_L = 0.88
-    let NOTE_W = 0.48
+    /// A note, in world units: the counter's note's own shape (50 x 23), so the print is not squashed.
+    let NOTE_L = 0.96
+    let NOTE_W = 0.44
     /// How far each half of a note rises off its centre crease (the baked geometry is a shallow V).
     static let NOTE_FOLD = 0.09
-    /// How much of the way to `cashBack` the back of a note is painted (see LOOK below).
-    let BACK_FLIP = 0.35
-    /// The spread of the note's own face, from `cashNote` down to `cashShade`.
-    let FACE_SPREAD = 1.0
+    /// How far the notes differ from each other: each is up to this much darker than full.
+    let WORN = 0.2
     /// How far above the tailpipe the stream starts.
     let LIFT = 0.15
     /// How far above the road surface a settled note or bundle lies.
@@ -98,8 +96,8 @@ final class CashTrail {
     /// Seconds on the road before it shrinks away, and how long the shrink takes.
     let BUNDLE_LIFE = 7.0
     let BUNDLE_SHRINK = 0.3
-    static let BRICK_L = 0.92
-    static let BRICK_W = 0.5
+    static let BRICK_L = 1.0
+    static let BRICK_W = 0.46
     static let BRICK_H = 0.26
     // Brick physics: heavy, little drag, one bounce at RESTITUTION, then it lies down.
     let B_GRAVITY = 24.0
@@ -115,19 +113,11 @@ final class CashTrail {
     let FLOP = 16.0
     let SLIDE = 5.0
 
-    // palette.js, as three holds them (linear).
-    private let FACE = colorHex(0x5FD182)      // cashNote
-    private let SHADE = colorHex(0x3C9A5E)     // cashShade
-    /// LOOK: the notes' material. A white, transparent, depthWrite-off, DoubleSide Lambert (not
-    /// flat-shaded: real per-face normals, flipped by three on the back face), renderOrder 5, not
-    /// frustum-culled, not in the bloom's list, casting no shadow. Its colour node (WebGPU) is
-    ///   mix(vInstanceColor * materialColor, BACK_COL, frontFacing ? 0 : BACK_FLIP) / max(vInstanceColor, 1e-4)
-    /// which three then multiplies by the instance colour again: a front face shows the instance
-    /// colour, a back face that colour mixed 0.35 of the way to `cashBack` (#EDE9CF, linear). The
-    /// fragment alpha is multiplied by the per-instance `aAlpha` (`instanceAlpha`, util/gpunodes.js).
-    /// The bundles are an opaque `propMaterial({ ao: false })` with baked vertex colours (cashNote
-    /// brick, cashBand band), no shadow, no instance colour, no alpha.
-    let BACK_COL = colorHex(0xEDE9CF)          // cashBack
+    /// LOOK: both pools wear the counter's banknote, `bill-sheet` (game/billart.js), which the kit carries
+    /// as their map. The notes are a transparent, depthWrite-off Lambert, renderOrder 5, two sides of real
+    /// geometry (the back has its own row of the sheet), casting no shadow and not in the bloom's list;
+    /// their alpha is the per-instance `aAlpha`. The bundles are an opaque Lambert with vertex colours.
+    private let LIGHT = colorHex(0xC9FFE8)     // palette.js billLight, linear as three holds it
 
     private let rng: Rng
 
@@ -200,7 +190,7 @@ final class CashTrail {
         let collapsed = compose(dummyPosition, dummyQuaternion, dummyScale)
         for slot in 0..<n {
             notes.put(slot, collapsed)
-            setColor(slot, FACE)
+            setColor(slot, LIGHT)
         }
         bricks.count = b
         bricks.matrices = [Float](repeating: 0, count: b * 16)
@@ -260,9 +250,7 @@ final class CashTrail {
         amp[slot] = Float(rng.range(SWING_AMP.0, SWING_AMP.1))
         stays[slot] = false
 
-        // Along the greens, down from `cashNote` toward `cashShade`.
-        let t = rng.next()
-        setColor(slot, FACE + (SHADE - FACE) * (t * FACE_SPREAD))
+        setColor(slot, LIGHT * (1 - rng.next() * WORN))
         notes.alphas[slot] = 1
     }
 

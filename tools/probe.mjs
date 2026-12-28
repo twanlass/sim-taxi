@@ -199,6 +199,7 @@ import {
 } from '../src/game/patrol.js';
 import { touching } from '../src/sim/collisions.js';
 import { MAX_NOTES, createSway, notesFor } from '../src/game/cashstack.js';
+import { billUV } from '../src/game/billart.js';
 import { createCashTrail, noteGeometry, NOTE_FOLD, BRICK_H } from '../src/game/cashtrail.js';
 import { createCopLights } from '../src/game/coplights.js';
 import {
@@ -21308,18 +21309,24 @@ let chopperOrder; // likewise
         `${bs.length} bundles, ${bad.length} not resting at ${(road + BRICK_H / 2).toFixed(2)}`);
     }
 
-    // **The note's front is up.** It is `DoubleSide` with the back painted pale by
-    // `gl_FrontFacing`, so a reversed triangle does not vanish — it swaps which side is green, and
-    // a note face-up on the road shows its back. Normals from the winding, every triangle.
+    // **The portrait is the side that faces up**, and the back the side that faces down: a note is two
+    // one-sided faces, so a reversed triangle shows the wrong print or nothing. Normals from the
+    // winding, every triangle, against the row of the sheet it wears.
     {
-      const pos = noteGeometry().getAttribute('position');
+      const geo = noteGeometry();
+      const pos = geo.getAttribute('position');
+      const uv = geo.getAttribute('uv');
+      const split = billUV('back', 0, 1)[1];
       const a = new THREE.Vector3(); const b = new THREE.Vector3(); const c = new THREE.Vector3();
-      let down = 0;
+      let wrong = 0; let faces = 0;
       for (let t = 0; t < pos.count; t += 3) {
         a.fromBufferAttribute(pos, t); b.fromBufferAttribute(pos, t + 1); c.fromBufferAttribute(pos, t + 2);
-        if (b.sub(a).cross(c.sub(a)).y <= 0) down += 1;
+        const face = Math.min(uv.getY(t), uv.getY(t + 1), uv.getY(t + 2)) > split;
+        faces += face;
+        if ((b.sub(a).cross(c.sub(a)).y > 0) !== face) wrong += 1;
       }
-      check('a banknote is wound with its green face up', down === 0, `${down} of ${pos.count / 3} face down`);
+      check('a banknote is printed with its portrait up and its back down', wrong === 0 && faces === 4 && pos.count === 24,
+        `${wrong} of ${pos.count / 3} wrong, ${faces} portrait triangles`);
     }
 
     // A crashed taxi stops spilling, which is the one gate the caller cannot express: a run that

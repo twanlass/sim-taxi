@@ -2,13 +2,12 @@ import * as THREE from 'three';
 import { skipWhenEmpty } from '../util/emptypools.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { color } from '../palette.js';
-import { propMaterial, bakeColor } from '../util/geo.js';
+import { billTexture, billUV } from './billtexture.js';
 import { carrySpeed } from '../util/carry.js';
 import { TAXI_TAILPIPE_BACK, TAXI_TAILPIPE_HEIGHT } from '../geometry/taxi.js';
 import { ROAD_Y } from '../sim/traffic.js';
 import { GPU } from '../util/gpu.js';
 import { instanceAlpha } from '../util/gpunodes.js';
-import { float, frontFacing, materialColor, max, mix, select, varyingProperty, vec3 } from 'three/tsl';
 
 // Banknotes fluttering out of the back of the taxi while it boosts with a robber aboard — see
 // [the bank robbery](../../docs/gameplay.md#the-bank-robbery).
@@ -34,8 +33,11 @@ import { float, frontFacing, materialColor, max, mix, select, varyingProperty, v
 // fine at noon, and at golden hour — with the road and every building around it gone dark and
 // warm — a shower of full-bright green, which reads as emissive. Reported as exactly that. The
 // notes are a Lambert like dust.js's puffs, and stay out of the bloom's draw list (a glowing
-// banknote is a firefly); the bundles are solid props and take `propMaterial`, like the roadworks
-// cones.
+// banknote is a firefly). The bundles are lit the same way.
+//
+// **Both wear the counter's own banknote** (game/billart.js; Tyler, 2026-12-28: "reuse the same cash
+// bills that we're using in the HUD in the top left so they match"). They were plain green cards, and
+// a mint green slip beside a pile of printed notes was two different currencies.
 
 /**
  * The note pool.
@@ -186,22 +188,18 @@ const UP = [1.6, 4.8];
 const NOTE_CARRY = 0.3;
 
 /**
- * A note, in world units. At 7.7px per unit that is a 6.8 x 3.7px rectangle.
+ * A note, in world units: the counter's note's own shape (50 x 23, game/cashstack.js), so the print
+ * is not squashed. At 7.7px per unit that is 7.4 x 3.4px.
  *
- * It has been both too small and too big now, and this is the third setting. It started at 0.62 x
- * 0.34 — 4.8 x 2.6px, about the size of a lane dash, on a road already painted with lane dashes —
- * and went to 1.15 x 0.62 to fix that, which is a *third of the drawn taxi's length*: at that size
- * the notes stop reading as a shower of small things and start reading as a few large ones, and
- * the pale back of one is a bigger bright shape than anything else on the tarmac.
- *
- * What made the bigger size necessary was never the size. It was the density and the alpha (see
- * `GUST` and `FADE_FROM`), and with those fixed the note can come back down to something that
- * looks like paper. Still nowhere near to scale, which is right for this game — the burger on the
- * drive-through sign is 14px across and reads as a burger, and nothing in the city is built to
- * scale either.
+ * It has been both too small and too big. It started at 0.62 x 0.34 (4.8 x 2.6px, about the size of
+ * a lane dash, on a road already painted with lane dashes) and went to 1.15 x 0.62 to fix that,
+ * which is a *third of the drawn taxi's length*: the notes stop reading as a shower of small things
+ * and start reading as a few large ones. What made the bigger size necessary was never the size but
+ * the density and the alpha (see `GUST` and `FADE_FROM`). Nowhere near to scale, which is right for
+ * this game: nothing in the city is built to scale either.
  */
-const NOTE_L = 0.88;
-const NOTE_W = 0.48;
+const NOTE_L = 0.96;
+const NOTE_W = 0.44;
 
 /**
  * How far each half of a note rises off its centre crease, in world units.
@@ -215,27 +213,11 @@ const NOTE_W = 0.48;
 export const NOTE_FOLD = 0.09;
 
 /**
- * How much of the way to `cashBack` the back of a note is painted.
- *
- * The note is two-sided — `DoubleSide`, with the back picked out by `gl_FrontFacing` — so the back
- * is a real back rather than a colour rolled per instance to fake one. It was 0.7, chosen while the
- * notes were unlit; lit, a near-white card square to the sun is the brightest thing on the road
- * and the shower read as emissive again. At 0.35 the back is a lighter green, not paper-white: the
- * turn still shows, and it no longer flashes.
+ * How far the notes differ from each other: each is printed somewhere between full and this much
+ * darker, so that 160 notes are not 160 copies of one card. Darker only, and never lighter: a flat
+ * card square to the sun is already the brightest thing on the road.
  */
-const BACK_FLIP = 0.35;
-
-/**
- * The spread of the note's own **face**, from `cashNote` *down* to `cashShade`.
- *
- * So that 160 notes are 160 slightly different notes rather than 160 copies of one swatch. It used
- * to run *up*, toward the pale `cashPale`, which was right for an unlit note fighting to be seen on
- * the asphalt and wrong once the notes took the sun: a flat card faces the light square-on, so a
- * lit note already comes out brighter than the bundle beside it in the same green, and a spread
- * toward white on top of that put the whole shower above everything around it. Rolled darker, the
- * brightest note is `cashNote` — the bundles' own green — and the rest sit under it.
- */
-const FACE_SPREAD = 1;
+const WORN = 0.2;
 
 /** How far above the tailpipe the stream starts, so it leaves the boot rather than the road. */
 const LIFT = 0.15;
@@ -281,8 +263,8 @@ const BUNDLE_SHRINK = 0.3;
  * note so a brick among the loose notes reads as more of the same thing rather than as something
  * else.
  */
-export const BRICK_L = 0.92;
-export const BRICK_W = 0.5;
+export const BRICK_L = 1;
+export const BRICK_W = 0.46;
 export const BRICK_H = 0.26;
 const BAND_L = 0.32;
 /**
@@ -310,11 +292,13 @@ const SLIDE = 5;
 
 /**
  * A folded note: two quads meeting along the long (x) axis at y = 0, each wing rising `NOTE_FOLD`
- * to its outer edge, in a unit footprint the instance matrix scales to size.
+ * to its outer edge, in a unit footprint the instance matrix scales to size. Then the same again
+ * facing down, wearing the back.
  *
- * Wound so **+y is the front** — the green face — and `tools/probe.mjs` asserts it from the
- * winding. With `DoubleSide` a reversed triangle would not vanish, it would silently swap which
- * side is green, so a note face-up on the road would show its back.
+ * Two sides of real geometry rather than one `DoubleSide` card with the back picked out in the
+ * shader: each side then has its own place on the sheet and its own normal, with no shader patch for
+ * the two renderers and the native app to agree on. The two never fight, since one of them is always
+ * culled. `tools/probe.mjs` asserts from the winding that the portrait is the side facing up.
  */
 export function noteGeometry() {
   const F = NOTE_FOLD;
@@ -324,24 +308,45 @@ export function noteGeometry() {
   const n1 = [0.5, F, 0.5];
   const s0 = [-0.5, F, -0.5];
   const s1 = [0.5, F, -0.5];
-  const tris = [
+  const up = [
     a0, n0, a1, a1, n0, n1,      // the +z wing
     s0, a0, s1, s1, a0, a1,      // the -z wing
   ];
+  const down = [];
+  for (let t = 0; t < up.length; t += 3) down.push(up[t], up[t + 2], up[t + 1]);
+  const uvs = [
+    // Turned over about its long axis, as the throw turns it, the back's top is at +z.
+    ...up.map(([x, , z]) => billUV('face', x + 0.5, 0.5 - z)),
+    ...down.map(([x, , z]) => billUV('back', x + 0.5, 0.5 + z)),
+  ];
   const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(tris.flat(), 3));
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute([...up, ...down].flat(), 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs.flat(), 2));
   // Non-indexed, so this is one normal per face — the wing's own — and not a laundering average.
   geometry.computeVertexNormals();
   return geometry;
 }
 
-/** A brick of notes with a paper band round its middle, vertex-coloured for `propMaterial`. */
+/** One box of a bundle: `parts` names the part of the sheet each of three's six box faces wears. */
+function sheetBox(w, h, d, parts, tint) {
+  const geometry = new THREE.BoxGeometry(w, h, d).toNonIndexed();
+  const uv = geometry.getAttribute('uv');
+  const each = uv.count / 6;
+  const paint = new Float32Array(uv.count * 3);
+  for (let i = 0; i < uv.count; i++) {
+    uv.setXY(i, ...billUV(parts[Math.floor(i / each)], uv.getX(i), uv.getY(i)));
+    tint.toArray(paint, i * 3);
+  }
+  geometry.setAttribute('color', new THREE.BufferAttribute(paint, 3));
+  return geometry;
+}
+
+/** A brick of notes, a printed one on top and the cut edges down the sides, in a paper band. */
 export function bundleGeometry() {
-  const brick = bakeColor(new THREE.BoxGeometry(BRICK_L, BRICK_H, BRICK_W), color('cashNote'));
-  const band = bakeColor(
-    new THREE.BoxGeometry(BAND_L, BRICK_H + 2 * BAND_PROUD, BRICK_W + 2 * BAND_PROUD),
-    color('cashBand'),
-  );
+  const brick = sheetBox(BRICK_L, BRICK_H, BRICK_W,
+    ['edge', 'edge', 'face', 'back', 'edge', 'edge'], color('billLight'));
+  const band = sheetBox(BAND_L, BRICK_H + 2 * BAND_PROUD, BRICK_W + 2 * BAND_PROUD,
+    Array(6).fill('blank'), color('cashBand'));
   return mergeGeometries([brick, band], false);
 }
 
@@ -355,48 +360,24 @@ export function createCashTrail(scene, rng) {
   // rely on. **Not** additive: additive blending is for things that emit, and a banknote reflects.
   // Over dark asphalt an additive note came out as a glowing sliver.
   //
-  // Lit, and **not** `flatShading` the way dust.js is. A note is two-sided, and a flat-shaded
-  // normal comes from a screen-space derivative that points into the screen on a back face, so
-  // every note showing its back would light as if the sun were behind it (CLAUDE.md). With real
-  // per-face normals Three flips them for the back face itself.
+  // Lit, and **not** `flatShading` the way dust.js is: the geometry's own per-face normals are the
+  // two sides' real ones.
   const material = new THREE.MeshLambertMaterial({
     color: '#FFFFFF',
+    map: billTexture(),
     transparent: true,
     depthWrite: false,
-    side: THREE.DoubleSide,
   });
-
-  // The back, in the same linear working space `diffuseColor` is in by the time it is mixed.
-  const BACK_COL = color('cashBack');
-  const back = `vec3(${BACK_COL.r.toFixed(4)}, ${BACK_COL.g.toFixed(4)}, ${BACK_COL.b.toFixed(4)})`;
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aAlpha;\nvarying float vAlpha;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvAlpha = aAlpha;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vAlpha;')
-      .replace('#include <color_fragment>',
-        `#include <color_fragment>\n\tif (!gl_FrontFacing) diffuseColor.rgb = mix(diffuseColor.rgb, ${back}, ${BACK_FLIP.toFixed(2)});`)
       .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n\tgl_FragColor.a *= vAlpha;');
   };
-  // The back colour is baked into the source as a literal, so the default cache key — the patch
-  // function's own text — would not change if the palette did. Key off the literal as well.
-  material.customProgramCacheKey = () => `cashnote:${back}:${BACK_FLIP}`;
-  // WebGPU: the fade, and the back. The GLSL mixes the back in *after* the instance colour and
-  // three's node materials multiply the instance colour on after `colorNode`, with no seam past
-  // it. So the colour node writes the finished colour over the instance colour, which three then
-  // multiplies back in. The floor is for the division only: no note is painted black.
-  //
-  // Not checked against WebGL headless: SwiftShader's GL answers `gl_FrontFacing` true on both
-  // sides, so the reference there has no backs at all (with the mix forced to 0 here the two
-  // renderers agree to 1.1 of 255). On WebGPU about half the notes in a shower show the back.
-  if (GPU) {
-    instanceAlpha(material);
-    const paint = varyingProperty('vec3', 'vInstanceColor');
-    const flip = select(frontFacing, float(0), float(BACK_FLIP));
-    material.colorNode = mix(paint.mul(materialColor), vec3(BACK_COL.r, BACK_COL.g, BACK_COL.b), flip)
-      .div(max(paint, 1e-4));
-  }
+  material.customProgramCacheKey = () => 'cashnote';
+  if (GPU) instanceAlpha(material);
 
   const mesh = skipWhenEmpty(new THREE.InstancedMesh(geometry, material, MAX_NOTES));
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -434,9 +415,8 @@ export function createCashTrail(scene, rng) {
 
   const dummy = new THREE.Object3D();
   dummy.rotation.order = 'YXZ';                     // heading first, then the roll about the note's own axis
-  const tint = new THREE.Color();
-  const FACE = color('cashNote');
-  const SHADE = color('cashShade');
+  const LIGHT = color('billLight');
+  const tint = LIGHT.clone();
 
   // Collapsed and painted up front: `setColorAt` allocates `instanceColor` on its first call and
   // recompiles the material, and doing that lazily would put a shader compile on the first frame
@@ -445,13 +425,14 @@ export function createCashTrail(scene, rng) {
     dummy.scale.setScalar(0);
     dummy.updateMatrix();
     mesh.setMatrixAt(slot, dummy.matrix);
-    mesh.setColorAt(slot, FACE);
+    mesh.setColorAt(slot, tint);
   }
   mesh.instanceMatrix.needsUpdate = true;
   mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
 
   // --- The bundle pool ---
-  const bundleMesh = skipWhenEmpty(new THREE.InstancedMesh(bundleGeometry(), propMaterial({ ao: false }), MAX_BUNDLES));
+  const bundleMesh = skipWhenEmpty(new THREE.InstancedMesh(bundleGeometry(),
+    new THREE.MeshLambertMaterial({ vertexColors: true, map: billTexture() }), MAX_BUNDLES));
   bundleMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   bundleMesh.frustumCulled = false;                 // same reason as the notes
   // **No shadow**, and that was tried. A brick is 0.26 tall, so at golden hour its shadow lands
@@ -547,9 +528,7 @@ export function createCashTrail(scene, rng) {
     amp[slot] = rng.range(SWING_AMP[0], SWING_AMP[1]);
     stays[slot] = 0;
 
-    // Along the greens, down from `cashNote` toward `cashShade` — see FACE_SPREAD.
-    const t = rng.next();
-    mesh.setColorAt(slot, tint.copy(FACE).lerp(SHADE, t * FACE_SPREAD));
+    mesh.setColorAt(slot, tint.copy(LIGHT).multiplyScalar(1 - rng.next() * WORN));
     alphas[slot] = 1;
   }
 
