@@ -126,12 +126,12 @@ const flesh = (x, y, z) => {
 const head = (x, y, z) => {
   const f = flesh(x, y, z); const b = bowl(x, y, z);
   // The gum swells round the inside of the lip.
-  const gum = 0.04 * Math.exp(-(((f + 0.05) / 0.07) ** 2) - (b / 0.08) ** 2);
+  const gum = 0.05 * Math.exp(-(((f + 0.06) / 0.08) ** 2) - (b / 0.09) ** 2);
   return smax(f, -b, 0.07) - gum;
 };
 /** Its colours, as where one gives way to the next: the triangles are cut along these lines, so none of them is a staircase. */
 const lip = (p) => bowl(p.x, p.y, p.z) - 0.035;              // below zero, the inside of the mouth
-const throat = (p) => flesh(p.x, p.y, p.z) + 0.2;          // and there below zero, past the gum
+const throat = (p) => flesh(p.x, p.y, p.z) + 0.24;          // and there below zero, past the gum
 const back = (p) => p.x - spine(p.y) - 0.1 * broad(p.y) + 0.06 * Math.sin(p.y * 3.4 - 0.6);  // below zero, the blue
 
 const slope = (p) => {
@@ -234,7 +234,7 @@ function dentures() {
     return on(i);
   };
   const PER = 8; const rows = [];
-  for (const [n, from, to, bury, base, long] of [[9, -1.7, 1.7, 0.09, 0.13, 0.24], [8, 1.88, 2 * Math.PI - 1.88, 0.08, 0.14, 0.21]]) {
+  for (const [n, from, to, bury, base, long] of [[10, -1.75, 1.75, 0.12, 0, 0.25], [8, 1.92, 2 * Math.PI - 1.92, 0.1, 0, 0.23]]) {
     const COLS = n * PER;
     // Evenly along the lip rather than evenly round it.
     const fine = Array.from({ length: 121 }, (_, i) => rim(mix(from, to, i / 120), bury));
@@ -250,10 +250,10 @@ function dentures() {
       const out = V(0, 0, 0).crossVectors(along, up).normalize();
       if (out.dot(V(c, s, 0)) < 0) out.negate();
       const t = Math.abs(((i % PER) / PER) * 2 - 1);
-      const big = 0.42 + 0.58 * Math.sin(u * Math.PI) ** 0.8;
+      const big = 0.62 + 0.38 * Math.sin(u * Math.PI) ** 0.6;
       // Set back a little, so that the gum closes over the root at an angle instead of grazing it.
-      p.addScaledVector(out, -0.04);
-      return { p, up, out, high: (base + long * (1 - t) ** 1.1) * big, fat: 0.034 + 0.022 * (1 - t * t) };
+      p.addScaledVector(out, -0.015);
+      return { p, up, out, high: (base + long * (1 - t)) * big, fat: 0.012 + 0.026 * (1 - t) };
     });
     const R = 6;
     const at = (r, i) => {
