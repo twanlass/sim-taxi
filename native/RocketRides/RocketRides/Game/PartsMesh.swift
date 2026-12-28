@@ -145,6 +145,8 @@ final class PartsMesh {
     /// `dressRoof`: whether the holiday hat gives way, and where the sign stands for what is behind it
     /// (nil: its own place).
     var hidesHoliday: Bool { rig.has("goose") || rig.has("disco") || rig.has("siren") || HAT_IDS.contains { rig.has($0) } }
+    /// A shop hat on the roof itself, not on the goose, the ball or whoever is in the seat: the sign comes off for it.
+    var hatOnRoof: Bool { HAT_IDS.contains { rig.has($0) } && !rig.has("goose") && !rig.has("disco") && !rig.has("eject") }
     var signX: Float? { rig.has("goose") || (rig.has("disco") && rig.has("eject")) || (rig.has("siren") && rig.beaconHat == nil && !rig.beaconBeside) ? Float(ROOF_FRONT) : nil }
 
     /// Every frame, off the rig: `zap` and `far` are the magnet's two arcs, `sun` (the way to it) and `dark` the ball's light.
@@ -274,7 +276,7 @@ final class PartsMesh {
             show(h.disco, on && ball)
             show(h.seat, on && chair, 0.68)
             h.seat.position = f3(rig.seatHat)
-            show(h.roof, on && !bird && !ball && !chair)
+            show(h.roof, on && hatOnRoof)
         }
         if let tongue { show(tongue, rig.dogTongue() != nil) }
     }
