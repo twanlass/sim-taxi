@@ -11783,7 +11783,8 @@ function tick() {
   // The getaway's cops can arrest too, under the capture model: the same pin the patrol's catch is.
   // Only once the alarm is up — the robber climbing in at the bank is a taxi stopped among nobody's
   // police yet — and never the arrest crew at the drop-off, whose cars belong to their scene.
-  if (!captureClassic && getaway() && robbery.state.alarmed && !fares.state.gameOver) {
+  // Nor while the fake siren fools them.
+  if (!captureClassic && getaway() && robbery.state.alarmed && !fares.state.gameOver && !traffic.taxi.fakeSiren) {
     const cop = getawayPin.update(dt, traffic.policeCars.filter((c) => !c.patrol && !c.arrest && !c.staged && !c.spooked && !c.beaten && !c.spunOut));
     if (cop) {
       const ram = ramOf(cop, traffic.taxi);

@@ -1187,7 +1187,7 @@ const PULLOVER_FALL = 2.2;
 
 // --- Pulling over for the taxi's fake siren --------------------------------------
 //
-// The shop's stick-on light (game/fakesiren.js), for the 15 s it runs: every car ahead on the taxi's street,
+// The shop's stick-on light (game/fakesiren.js), for the 10 s it runs: every car ahead on the taxi's street,
 // both ways, pulls up on the kerb, stops, and drives on once the taxi is by. Tyler, 2026-12-27: "Traffic would
 // pull off the road / stop moving / out of the way?" Not `clearAhead`, a real siren's rule, which has the
 // car in front speed off up the same lane.

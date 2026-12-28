@@ -6,7 +6,7 @@ import simd
 // (`sirenAsks`), the cops Patrol.swift's, and the light on the roof PartsMesh.swift's.
 
 final class FakeSiren {
-    static let RUN = 15.0
+    static let RUN = 10.0
     private static let TURN = 2 * Double.pi * 1.15, FLASH_HZ = 4.6, RISE = 0.25
     private let taxi: Car
     private let fitted: () -> Bool

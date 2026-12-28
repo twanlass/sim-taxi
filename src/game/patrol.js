@@ -798,7 +798,7 @@ export function createPatrol({
 
     const near = gap(cop);
     // Running the shop's fake siren (game/fakesiren.js) the taxi is one of them, and nothing it does is worth stopping:
-    // Tyler, 2026-12-28, "Yes, always". A chase already on carries on, since that cop watched it change.
+    // Tyler, 2026-12-28, "Yes, always".
     const sees = boosting && near <= SPOT_RANGE && !taxi.staged && !taxi.fakeSiren;
 
     if (state.phase === 'patrol') {
@@ -821,6 +821,8 @@ export function createPatrol({
     }
 
     // --- chase
+    // The fake siren went on: the chase is off, as if the taxi had got clear.
+    if (taxi.fakeSiren) { lose(cop); return; }
     state.elapsed += dt;
     if (rammedGrace > state.grace) {
       state.grace = rammedGrace;
@@ -858,11 +860,17 @@ export function createPatrol({
     state.clear = near > ESCAPE_RANGE ? state.clear + dt * slips : Math.max(0, state.clear - dt);
     state.unseen = seen ? Math.max(0, state.unseen - dt) : state.unseen + dt * slips;
     if (state.clear >= ESCAPE_HOLD || state.unseen >= SIGHT_HOLD || state.elapsed > CHASE_MAX) {
-      state.lost += 1;
-      if (resume) resumePatrol(cop);
-      else leave(cop);
-      onLost(cop);
+      lose(cop);
     }
+  }
+
+  /** The taxi has got away from it. */
+  function lose(cop) {
+    state.lost += 1;
+    pin.reset();
+    if (resume) resumePatrol(cop);
+    else leave(cop);
+    onLost(cop);
   }
 
   // What a patrol starts a run as, for `reset`.

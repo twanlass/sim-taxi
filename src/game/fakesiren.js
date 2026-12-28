@@ -10,13 +10,13 @@ import { propMaterial } from '../util/geo.js';
  * the button to use them when they want".
  *
  * **`fire()` sets it off, once** (the item slot's tap). Then it runs for RUN seconds, whatever the thumb on Loco does,
- * and falls off the roof. RUN is a full tank of Loco.
+ * and falls off the roof. RUN was 15, a full tank of Loco, until it shook off chases too (Tyler, 2026-12-28: "10 seconds").
  *
  * This module says when: it sets `taxi.fakeSiren`, which is the whole of what the rest of the game hears about it. The
  * cars pulling over are sim/traffic.js's (`sirenAsks`), and the cops it fools are game/patrol.js's. Here is
  * the light: a dome that flashes and two beams sweeping round out of it, like the thing it is pretending to be.
  */
-export const RUN = 15;               // s
+export const RUN = 10;               // s
 const TURN = 2 * Math.PI * 1.15;     // rad/s the beams go round
 const FLASH_HZ = 4.6;                // one colour, and slower than a cop's six: nobody should mistake the two
 const WASH = 0.55;                   // s the cop paint takes over the car, and to go

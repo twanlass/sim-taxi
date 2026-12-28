@@ -12404,7 +12404,7 @@ function rideToPickup() {
   qTaxi.z = qCop.z;
   qTaxi.fakeSiren = true;
   qPatrol.update(1 / 60, { boosting: true });
-  check('...and one already after you is not fooled', qPatrol.state.phase === 'chase');
+  check('...and one already after you gives up on the spot', qPatrol.state.phase === 'leaving' && !qCop.siren && qCop.chase === 0 && qPatrol.state.lost === 1);
   qTaxi.fakeSiren = false;
   qTaxi.x = saved.x;
   qTaxi.z = saved.z;
@@ -12523,7 +12523,7 @@ function rideToPickup() {
   go(1);
   const again = siren.fire();
   go(2);
-  check('the fake siren waits for its tap, Loco or not, then runs its 15 s, once',
+  check('the fake siren waits for its tap, Loco or not, then runs its 10 s, once',
     waited && lit && !twice && still && !again && log.starts === 1 && log.spent === 1 && !siren.running() && log.left.every((v, k) => k === 0 || v < log.left[k - 1]),
     JSON.stringify({ waited, lit, twice, still, again, starts: log.starts, spent: log.spent }));
   check('...and the taxi wears the cop paint for as long as that, and no longer', spreading && blue && wash.join() === '0,0', wash.join());
@@ -22509,6 +22509,25 @@ let chopperOrder; // likewise
       step(HEAT_COOL / 4, 1000);
       check('the chameleon paint cools the getaway at its own rate', Boolean(r?.hot)
         && Math.abs(r.heat - (1 - SLIP / 4)) < 0.02, `${r?.heat?.toFixed(2)} at ${SLIP}x`);
+    }
+    {
+      // The fake siren: with every cop on its bumper the heat falls to nothing inside one siren, and climbs again after.
+      const { rob: hr, traffic: ht, boarded: [r] } = runEvent();
+      const step = (secs) => {
+        for (let f = 0; f < secs * 60; f++) {
+          ht.policeCars.forEach((c, k) => { c.x = ht.taxi.x + 10 + k; c.z = ht.taxi.z; });
+          hr.update(1 / 60);
+        }
+      };
+      ht.taxi.fakeSiren = true;
+      step(HEAT_COOL / 2);
+      const half = r.heat;
+      step(SIREN_RUN - HEAT_COOL / 2);
+      const lost = !r.hot && hr.state.lost === 1;
+      ht.taxi.fakeSiren = false;
+      step(0.5);
+      check('one fake siren loses the whole getaway, and they can see the taxi again after it',
+        Math.abs(half - 0.5) < 0.02 && lost && r.heat > 0, `${half.toFixed(2)}, lost ${lost}, then ${r.heat.toFixed(2)}`);
     }
     {
       // The easter egg (game/spook.js): the orb, the cops running from it, and catching one.
