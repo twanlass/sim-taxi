@@ -77,6 +77,8 @@ export const PALETTE = {
   // for the drop-offs made, dark notches between riders, and a mini taxi riding the front. Flat, the
   // same no-gloss rule as the load bar.
   shiftBarTrack: 'rgba(18, 19, 24, 0.55)',
+  // The item slot (game/itemslot.js): its face, its rim, and the rim while the item is going.
+  itemSlotFace: '#1C3350', itemSlotRim: '#FFF6DC', itemSlotHot: '#FFC21A',
   shiftBarFill: '#F5C130',
   // The same track on the start screen's black, where the dark one vanishes (game/shiftstart.js).
   shiftStartTrack: '#5A5D68',
@@ -736,6 +738,14 @@ export const PALETTE = {
   partChromeWarm: '#FFD9AE', // what the street taxi's chrome leans toward, against the sky it mirrors
   partBlock: '#8B9097',
   partRed: '#D5281F',
+  // The oil slick (geometry/oilplate.js, game/oilslick.js): black with a cold cast, so it is not a shadow on the
+  // road, and the rainbow a thin film of it turns round the rim.
+  oilInk: '#0E0F16',
+  oilFilmGold: '#E0A63C',
+  oilFilmPink: '#D8479A',
+  oilFilmViolet: '#5B45D6',
+  oilFilmTeal: '#1E9C9C',
+  oilShine: '#DCE8F4',
   // The chrome wheels' power slide, a colour a step (game/slidesparks.js): the kart racers' own order.
   slideCharge1: '#0A78FF',
   slideCharge2: '#FF6A00',

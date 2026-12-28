@@ -19,6 +19,8 @@ struct HUDView: View {
                 } else if let name = model.dayName {
                     DayGoalView(name: name, money: model.money, target: model.dayTarget).padding(.top, 4)
                 }
+                // Taken in and out with the bar, so a new one pops in as the taxi comes out of the garage.
+                ItemSlotView(item: model.item, shown: shown).padding(.top, 6)
             }
             .offset(x: layout.hudLeft, y: layout.hudTop)
 
@@ -197,6 +199,75 @@ private struct StopwatchIcon: Shape {
         p.move(to: CGPoint(x: 12 * k, y: 3 * k))
         p.addLine(to: CGPoint(x: 12 * k, y: 6 * k))
         return p
+    }
+}
+
+/// src/game/itemslot.js: the one-use item in hand, under the cash. Its rim runs down while the item is going, and it
+/// pops at the moment it is used up: nothing was pressed, so this is what says it was the player's. No item, no slot.
+private struct ItemSlotView: View {
+    var item: PartsWire.Item
+    var shown: Bool
+    /// The one that has just been used, on its way out: 0 as it stood, 1 popped, 2 gone.
+    @State private var spent: String? = nil
+    @State private var leaving = 0
+    @Environment(\.accessibilityReduceMotion) private var still
+    static let SIZE: CGFloat = 58
+    /// `ZOOM`: a tall card is cut in on from the top.
+    private static let ZOOM: [String: CGFloat] = ["life": 1.4]
+
+    var body: some View {
+        ZStack {
+            if shown, let id = item.id, spent == nil {
+                if let left = item.left {
+                    TimelineView(.animation(paused: still)) { ctx in
+                        let u = ctx.date.timeIntervalSinceReferenceDate * 2 * Double.pi / 0.72
+                        box(id, left: left).scaleEffect(still ? 1 : 1.09 + 0.05 * CGFloat(sin(u)))
+                    }
+                } else {
+                    box(id, left: nil)
+                        .transition(.asymmetric(insertion: still ? .opacity : .scale(scale: 0.3).combined(with: .opacity), removal: .identity))
+                }
+            }
+            if shown, let id = spent {
+                box(id, left: 1)
+                    .scaleEffect(still ? 1 : leaving == 0 ? 1.1 : leaving == 1 ? 1.5 : 0.5, anchor: .top)
+                    .rotationEffect(.degrees(still ? 0 : leaving == 1 ? -7 : leaving == 2 ? 5 : 0))
+                    .opacity(leaving == 2 ? 0 : 1)
+            }
+        }
+        .frame(width: Self.SIZE, height: Self.SIZE)
+        .animation(.spring(response: 0.36, dampingFraction: 0.58), value: item.id)
+        .animation(.spring(response: 0.36, dampingFraction: 0.58), value: shown)
+        .onChange(of: item.spent) { n in
+            spent = item.last
+            leaving = 0
+            DispatchQueue.main.async { withAnimation(.easeOut(duration: 0.19)) { leaving = 1 } }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { withAnimation(.easeIn(duration: 0.35)) { leaving = 2 } }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.56) { if item.spent == n { spent = nil } }
+        }
+        .accessibilityElement()
+        .accessibilityLabel(item.id.flatMap { partOf($0) }.map { "Item: \($0.name)" } ?? "")
+        .accessibilityHidden(item.id == nil)
+    }
+
+    private func box(_ id: String, left: Double?) -> some View {
+        let face = Color(hex: UIPalette.itemFace), u = left ?? 1
+        let rim = Color(hex: left == nil ? UIPalette.itemRim : UIPalette.itemHot)
+        return ZStack {
+            RoundedRectangle(cornerRadius: 16)
+                .fill(AngularGradient(stops: [.init(color: rim, location: 0), .init(color: rim, location: u),
+                                              .init(color: face, location: u), .init(color: face, location: 1)],
+                                      center: .center, angle: .degrees(-90)))
+            RoundedRectangle(cornerRadius: 13).fill(face).padding(3)
+            if let picture = cardPicture(id) {
+                Image(uiImage: picture).resizable().scaledToFit().padding(4)
+                    .scaleEffect(Self.ZOOM[id] ?? 1.08, anchor: .top)
+                    .frame(width: Self.SIZE - 6, height: Self.SIZE - 6)
+                    .clipShape(RoundedRectangle(cornerRadius: 13))
+            }
+        }
+        .frame(width: Self.SIZE, height: Self.SIZE)
+        .shadow(color: Color(rgb: 10, 21, 38, 0.35), radius: 1.5, x: 0, y: 2)
     }
 }
 

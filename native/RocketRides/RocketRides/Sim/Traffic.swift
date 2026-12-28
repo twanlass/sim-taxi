@@ -76,6 +76,7 @@ let PULLOVER_ROLL = 0.11
 let PULLOVER_RISE = 5.0
 let PULLOVER_FALL = 2.2
 // Pulling over for the taxi's fake siren: traffic.js `SIREN_RANGE`, with the reasons.
+let SIREN_WAY = 40.0
 let SIREN_RANGE = 44.0, SIREN_PAST = 6.0
 let SIREN_LATERAL = 2.6
 let SIREN_COS = cos(50 * Double.pi / 180)
@@ -562,6 +563,10 @@ final class Car {
     var stun = 0.0, roadblock = 0.0
     /// Punched by the boxing glove and not yet clear of the taxi (Collisions keeps them apart, free).
     var gloved = false
+    /// Spun on the taxi's oil (Game/OilSlick.swift) and out of the robbery's chase: a cop's.
+    var spunOut = false
+    /// How far round the taxi is on its own oil. It rolls on the way it was going.
+    var oilYaw = 0.0
     var toss: Toss? = nil
     var blockAxis: Int? = nil
     var slew = 0.0

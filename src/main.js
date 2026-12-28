@@ -86,7 +86,7 @@ import {
   boostCruise, locoTuning, setLocoTuning, resetLocoTuning, locoRamp, LOCO_DEFAULTS, driftTaxi, kickDrift, driftHolds, DRIFT_CHAIN,
   onDriftLaunch, hopProgress, setSpinStyle, setBarrelRoll, setMegaFlip, setBridgeStunt, setPassTurnGate, setPassPace, setHopStyle, setBigAirStyle, setAirPhysics, setLeafAir, setBridgeAir, airProgress, megaFlipsAt, setFreeTraffic, setDodge, setOvertakeStyle, setPeek, setTaxiScatter, setSuspension,
   configureSignals, setGrip, setRunningLights, setRunningLightsAt, runningLightsAt, isLaneClosed, FISHTAIL_TIME,
-  airborneHeight, setSlip,
+  airborneHeight, setSlip, sirenHelps,
 } from './sim/traffic.js';
 import { createCollisions, TAXI_HP, setCrush, setCrushSplash, impactDamage } from './sim/collisions.js';
 import { createVanish } from './game/vanish.js';
@@ -219,13 +219,14 @@ import { createLunchRush } from './game/lunchrush.js';
 import { createSantaRun, PRESENT_PAY } from './game/santarun.js';
 import { PARCEL_COLOR } from './game/urgency.js';
 import { DAYS, dayByKey, loadWeek, clearDay, resetWeek, spendBank, modeAtBoot, storyKept } from './game/days.js';
-import { wallArmored, createTaxiParts, REPAIR_ID } from './game/upgrades.js';
+import { wallArmored, createTaxiParts, itemOn, REPAIR_ID } from './game/upgrades.js';
 import { partsFromUrl, createGlove } from './game/streetparts.js';
 import { createMagnet } from './game/magnet.js';
 import { createGoose } from './game/goose.js';
+import { createOilSlick, createOilPuddles } from './game/oilslick.js';
 import { createSquawk } from './game/squawk.js';
 import { createDisco, dancingAt } from './game/disco.js';
-import { createFakeSiren } from './game/fakesiren.js';
+import { createFakeSiren, createSirenDrop } from './game/fakesiren.js';
 import { createFuryMark } from './game/furymark.js';
 import { ROOF_BACK, DISCO } from './geometry/rooftoys.js';
 import { createSlideSparks } from './game/slidesparks.js';
@@ -237,6 +238,7 @@ import { showDayCard } from './game/daycard.js';
 import { createShiftBar } from './game/shiftbar.js';
 import { createShiftMeter } from './game/shiftmeter.js';
 import { createHeatMeter } from './game/heatmeter.js';
+import { createItemSlot } from './game/itemslot.js';
 import { createShiftDone } from './game/shiftdone.js';
 import { createNearMissCard, nearMissScale, nearMissShot, rollShort, NEAR_BEATS, NEAR_EASE } from './game/nearmiss.js';
 import { createShiftStart } from './game/shiftstart.js';
@@ -1686,6 +1688,16 @@ const urlParts = partsFromUrl(window.location.search) ?? {};
 /** Everything on the taxi this moment, the shop's parts and the URL's, a level each. */
 let wornParts = {};
 let extraLife = null;
+// The one-use item it carries, and the slot that shows it (game/itemslot.js). An item calls `startItem` with how much
+// of it is left while it is going, if it goes on for a while, and `useItem` once, when it is used up.
+const itemSlot = createItemSlot(document.getElementById('item-slot'));
+const startItem = (id, left = 1) => { if (itemOn(wornParts) === id) itemSlot.using(left); };
+function useItem(id) {
+  if (itemOn(wornParts) !== id) return;
+  itemSlot.spend();
+  garageParts.lose(id);
+  wearParts();
+}
 const shopRng = makeRng(runSeed + 751);
 /** Which break this is, to the shop: one offer stands for all of it. */
 const shopBreak = () => (today ? `day ${today.index}` : `shift ${waves.state.wave}`);
@@ -1700,6 +1712,7 @@ function wearParts() {
   const gear = taxiGear();
   wornParts = garageParts.parts();
   traffic.setTaxiParts(wornParts);
+  itemSlot.show(itemOn(wornParts));
   extraLife?.rest();
   traffic.taxi.armor = gear.armor;
   traffic.taxi.motor = gear.top;
@@ -5076,6 +5089,48 @@ goose.listen('stun', (hit) => {
   controller.kickShake(BUMP_SHAKE);
   haptic('bump');
 });
+// The oil slick (shop part `oil`, game/oilslick.js): the plate flips up at a cop on the taxi's tail, and
+// whoever drives onto what it pours goes round. A cop that does is out of the chase, whichever one it was in.
+const oilPuddles = tagFx(scene, () => createOilPuddles(scene));
+rain.hideInMirror(oilPuddles.mesh);
+const oil = createOilSlick({
+  cars: traffic.cars, taxi: traffic.taxi, fitted: () => wornParts.oil > 0, pose: traffic.poseOil,
+  chasers: () => traffic.cars.filter((car) => car.chase > 0 && (car.police || car.paparazzi)),
+  // Flat road only: not a lawn, a kerb, or an arched bridge, which it would lie through.
+  road: (x, z) => heightAt(x, z) < 0.05 && !onGrass(x, z) && Math.abs(deckHeightAt(x, z).y) < 0.02 && !overRiver(x, z),
+  room: (x, z) => heightAt(x, z) < 0.8 && !overRiver(x, z),
+  onOut: (cop) => {
+    if (!patrols.some((p) => p.spunOut(cop))) robbery?.spunOut(cop);
+    spotter?.lost(simClock, 1);
+  },
+});
+// Rubber along each tire of whatever is going round, a squeal, and dust where it stops.
+const OIL_TYRES = wheelAnchors(CAR_LEN, CAR_W).map((w) => [w.x, w.z, w.front ? 0.6 : 1]);
+const oilTrails = new Map();
+oil.listen('fire', () => { startItem('oil'); haptic('pick'); });
+oil.listen('spent', () => useItem('oil'));
+oil.listen('spin', (car) => {
+  oilTrails.set(car, createTyreTrail(car.isTaxi ? undefined : OIL_TYRES));
+  if (car.isTaxi) { sfx?.play('skid'); controller.kickShake(BUMP_SHAKE); haptic('bump'); } else copSquealAt(car.x, car.z);
+});
+oil.listen('stop', (car) => {
+  oilTrails.delete(car);
+  if (!car.isTaxi) dust.burst(car.x, car.z, car.yaw, 10, 0.5);
+});
+oil.listen('hit', (car, { x, z }, other) => {
+  if (Math.hypot(x - traffic.taxi.x, z - traffic.taxi.z) < COP_SQUEAL_FAR) sfx?.play('bump', { gain: 0.4 });
+  impact.fire(x, z, 8, { size: 0.5, y: ROAD_Y + 1 });
+  dust.burst(x, z, 0, 8, 0.5);
+  if (other && other !== traffic.taxi) carDamage.hit(other, x, z, { closing: 8 });
+  carDamage.hit(car, x, z, { closing: 8 });
+});
+function updateOil(dt) {
+  oil.update(dt);
+  for (const [car, trail] of oilTrails) {
+    if (car.crashed || !traffic.cars.includes(car)) oilTrails.delete(car); else trail.update(car, stampSkid);
+  }
+  oilPuddles.update(oil.slicks(), 0.35 + 0.65 * THREE.MathUtils.smoothstep(sun.intensity, 0.3, 2.6));
+}
 // The disco ball (shop part `disco`, game/disco.js).
 const discoBall = traffic.taxiPartMesh('disco')?.getObjectByName('taxi-part-disco-ball');
 const disco = createDisco({ scene, taxi: traffic.taxi, fitted: () => wornParts.disco > 0, setSpin: traffic.spinDisco,
@@ -5083,11 +5138,18 @@ const disco = createDisco({ scene, taxi: traffic.taxi, fitted: () => wornParts.d
   ballAt: (out) => discoBall?.getWorldPosition(out), sun: sun.position,
   // Night off the sun's own power, as the helicopter's searchlight reads it; a storm by the headlights.
   dark: () => Math.max(1 - THREE.MathUtils.smoothstep(sun.intensity, 0.3, 2.6), taxiNow ? runningLightsAt(traffic.taxi.x, traffic.taxi.z) : runningLevel) });
-// The fake siren (shop part `siren`, game/fakesiren.js). Read off the pill itself, not `taxi.boost`: the light is out the
-// moment the thumb lifts, and the cars drive on.
+// The fake siren (shop item `siren`, game/fakesiren.js): goes off on Loco with a car in the way, once.
+const sirenDrop = createSirenDrop(scene);
 const fakeSiren = createFakeSiren({ taxi: traffic.taxi, fitted: () => wornParts.siren > 0,
   held: () => traffic.taxi.boost && !traffic.taxi.boostEasing && !fares.state.gameOver,
-  rig: traffic.taxiPartMesh('siren'), setLamp: traffic.setBeacon });
+  helps: () => sirenHelps(traffic.taxi, traffic.cars),
+  rig: traffic.taxiPartMesh('siren'), setLamp: traffic.setBeacon,
+  onStart: () => haptic('pick'),
+  onRun: (left) => startItem('siren', left),
+  onSpent: () => {
+    sirenDrop.drop(traffic.taxiPartMesh('siren'), traffic.taxi);
+    useItem('siren');
+  } });
 markEmissive(traffic.beaconLamp, 'siren');
 // Somebody lands in the seat: a small thump. No sound until there is a recording of one.
 ejector.listen('sit', ({ x, y, z }) => {
@@ -5336,8 +5398,7 @@ function spendLife({ x, z, speed, side = 1 }) {
   const { taxi } = traffic;
   // Before the wreck crumples it.
   extraLife.start();
-  garageParts.lose('life');
-  wearParts();
+  useItem('life');
   taxiDamage.scuff(x, z);
   // Left where it was hit, with a turn on it and no slide: the new one appears on the same spot.
   wreckage.take(traffic.wreckShell(taxi), { spin: -side * SHELL_SPIN, lean: -side });
@@ -10621,9 +10682,12 @@ function resetRun({ toTitle = false } = {}) {
   ejector.reset();
   goose.reset();
   squawk.reset();
+  oil.reset();
+  oilTrails.clear();
   glove.reset();
   disco.reset();
   fakeSiren.reset();
+  sirenDrop.reset();
   furyMark.reset();
   waves.reset();
   shiftDone?.reset();
@@ -11511,7 +11575,7 @@ function tick() {
   // Only once the alarm is up — the robber climbing in at the bank is a taxi stopped among nobody's
   // police yet — and never the arrest crew at the drop-off, whose cars belong to their scene.
   if (!captureClassic && getaway() && robbery.state.alarmed && !fares.state.gameOver) {
-    const cop = getawayPin.update(dt, traffic.policeCars.filter((c) => !c.patrol && !c.arrest && !c.staged));
+    const cop = getawayPin.update(dt, traffic.policeCars.filter((c) => !c.patrol && !c.arrest && !c.staged && !c.spunOut));
     if (cop) {
       const ram = ramOf(cop, traffic.taxi);
       holdArrest(cop);
@@ -12049,8 +12113,10 @@ function tick() {
   ejector.update(dt);
   goose.update(dt);
   updateSquawk(dt);
+  updateOil(dt);
   disco.update(dt);
   fakeSiren.update(dt);
+  sirenDrop.update(dt);
   furyMark.update(dt);
   traffic.setTaxiCoat(waves.state.wave);   // the chameleon paint: new colours every shift
 
@@ -13250,6 +13316,8 @@ window.__taxi = {
   ejector,
   /** The roof goose (game/goose.js). */
   goose,
+  /** The oil slick (game/oilslick.js). */
+  oil,
   /** The boxing glove (game/streetparts.js): `pose(1)` holds it out for a still, `onPunch` for a test. */
   glove,
   /** The pile of notes by the counter (game/cashstack.js); `pay` moves the total the way a fare does. */

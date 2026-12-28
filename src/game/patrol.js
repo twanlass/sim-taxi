@@ -965,6 +965,19 @@ export function createPatrol({
       onHid(cop);
       return true;
     },
+    /**
+     * `cop` has spun on the taxi's oil (game/oilslick.js): out of the chase for good. Bar dark, and once it
+     * has collected itself it drives off the map rather than back on patrol, so it cannot spot the taxi
+     * again round the next corner. Answers whether it was this patrol's, and chasing.
+     */
+    spunOut(cop) {
+      if (cop !== state.cop || state.phase !== 'chase') return false;
+      state.lost += 1;
+      pin.reset();
+      leave(cop);
+      onLost(cop);
+      return true;
+    },
     /** Is a patrol after the taxi, or has it just lost it? The robbery waits for both. */
     busy: () => state.phase === 'chase' || state.phase === 'arrest',
   };

@@ -90,6 +90,9 @@ final class GameSound {
         case .brakePedal(let v): sound.event(.brakePedal(v: v))
         case .kick: sound.event(.kick)
         case .copSpotted(let x, let z): sound.event(.copSpotted(x: x, z: z))
+        case .copSkid(let x, let z):
+            guard let taxi = game?.traffic.taxi else { return }
+            sound.event(.copSkid(x: x, z: z, taxiX: taxi.x, taxiZ: taxi.z))
         case .bustRam: sound.event(.bustRam)
         case .robberDoorSlam: sound.event(.robberDoorSlam)
         case .play(let name, let x, let z):

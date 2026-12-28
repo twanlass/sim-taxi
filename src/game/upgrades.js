@@ -40,6 +40,10 @@ export const REPAIR_ID = 'repair';
  * `spot` is a place on the taxi with room for one part (Tyler, 2026-12-25: "One at a time" on the back of the
  * roof; the trunk works the same way, for the magnet and the ejector seat, and a taxi wears one hat). Buying one takes off whichever was there, with nothing back for it, and `short` is what the
  * invoice calls that. A part that was replaced is for sale again.
+ *
+ * **`spot: 'item'` makes it an item** (Tyler, 2026-12-28: "one time use", "only one equipped per round", "auto used"):
+ * the taxi carries one, in the slot under the cash (game/itemslot.js), it goes off by itself, and it is gone. The
+ * item says when: `startItem` and `useItem` in main.js. The oil is $30 against the $75 it was when it reloaded.
  */
 export const PARTS = Object.freeze([
   { id: 'bar', name: 'Ram bar', kind: 'useful', cost: 60, does: ['Double the HP,', 'shoves cars'],
@@ -52,9 +56,11 @@ export const PARTS = Object.freeze([
     about: 'Punches the car in front out of your way before you hit it. Ready again in under a second.', built: true },
   { id: 'magnet', name: 'Rider magnet', kind: 'useful', cost: 100, does: ['Riders fly off', 'the curb to you'], spot: 'trunk', short: 'magnet',
     about: 'Pulls riders off the curb from down the street. They hang on the back for the ride.', built: true },
-  { id: 'siren', name: 'Fake siren', kind: 'useful', cost: 80, does: ['Cars pull over', 'on Loco'], spot: 'roof', short: 'siren',
-    about: 'Hold Loco and cars pull up on the curb to let you by. Real cops are not amused.', built: true },
-  { id: 'life', name: 'Extra life', kind: 'useful', cost: 100, does: ['Wreck it, get', 'a new taxi'],
+  { id: 'oil', name: 'Oil slick', kind: 'useful', cost: 30, does: ['One slick, and', 'cops spin out'], spot: 'item', short: 'oil slick',
+    about: 'Cop on your tail? The plate flips up and pours oil, once. They spin out and give up. So do you, if you drive on it.', built: true },
+  { id: 'siren', name: 'Fake siren', kind: 'useful', cost: 25, does: ['Cars pull over', 'for 15 seconds'], spot: 'item', short: 'siren',
+    about: 'Goes off when you hit Loco behind a car. Traffic pulls onto the curb for 15 seconds, once. Real cops are not amused.', built: true },
+  { id: 'life', name: 'Extra life', kind: 'useful', cost: 100, does: ['Wreck it, get', 'one new taxi'], spot: 'item', short: 'extra life',
     about: 'Wreck the taxi and its ghost floats up to heaven. A brand new one appears on the spot. Good for one wreck.', built: true },
   { id: 'eject', name: 'Ejector seat', kind: 'fun', cost: 75, does: ['Riders sit out', 'back, then blast'], spot: 'trunk', short: 'ejector',
     about: 'Riders sit out on your trunk. Get close and they blast off into their building.', built: true },
@@ -84,6 +90,8 @@ export function replaces(parts, id) {
   const spot = partOf(id)?.spot;
   return (spot && PARTS.find((p) => p.spot === spot && p.id !== id && parts[p.id])?.id) || null;
 }
+/** The one-use item a taxi with `parts` is carrying, or null. */
+export const itemOn = (parts) => PARTS.find((p) => p.spot === 'item' && parts[p.id])?.id ?? null;
 /** `parts` with `id` on as well, and off it whatever was in the way. */
 export function withPart(parts, id) {
   const old = replaces(parts, id);

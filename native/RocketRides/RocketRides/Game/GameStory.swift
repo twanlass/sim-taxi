@@ -576,7 +576,7 @@ final class StoryWire {
         let over = fares.state.gameOver
         for (k, p) in patrols.enumerated() where patrolOut(k) { p.update(dt, boosting: game.boost.isEngaged() && !over) }
         if getaway() && (robbery?.state.alarmed ?? false) && !over {
-            let cops = traffic.policeCars.filter { !$0.patrol && !CopNotes.of($0).arrest && !$0.staged }
+            let cops = traffic.policeCars.filter { !$0.patrol && !CopNotes.of($0).arrest && !$0.staged && !$0.spunOut }
             if let cop = getawayPin.update(dt, cops) {
                 let ram = ramOf(cop, taxi)
                 holdArrest(cop)

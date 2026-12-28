@@ -19,6 +19,7 @@ final class PartsMesh {
     private let glove: (spring: KitNode, fist: KitNode, plate: KitNode, seat: KitNode)?
     private let magnet: (rig: KitNode, horseshoe: KitNode, mount: KitNode, zap: [KitNode])?
     private let seat: (base: KitNode, spring: KitNode, seat: KitNode, frame: KitNode)?
+    private let oil: (box: KitNode, plate: KitNode, nozzle: KitNode, stream: KitNode)?
     private let goose: (bird: KitNode, meshes: [KitNode], head: KitNode, jaw: KitNode)?
     private let disco: (post: KitNode, ball: KitNode, rig: KitNode)?
     private let siren: (root: KitNode, body: KitNode, lead: KitNode, lamp: KitNode, beams: KitNode?, cones: [KitNode])?
@@ -54,6 +55,12 @@ final class PartsMesh {
         if let b = node("taxi-part-seat-base"), let s = node("taxi-part-seat-spring"), let c = node("taxi-part-seat") {
             seat = (b, s, c, over(c))
         } else { seat = nil }
+        // Grafted into the kit by itself (tools/kitgraft.mjs), it is not on the taxi yet.
+        if kit.node("taxi-oil", under: taxi) == nil, let rig = kit.node("taxi-oil") { kit.clone(rig, under: taxi).visible = true }
+        if let b = node("taxi-part-oil-box"), let p = node("taxi-part-oil-plate"), let n = node("taxi-part-oil-nozzle"),
+           let s = node("taxi-part-oil-stream") {
+            oil = (b, p, n, s)
+        } else { oil = nil }
         if let g = node("taxi-goose"), let b = node("taxi-part-goose"), let n = node("taxi-part-goose-neck"),
            let h = node("taxi-part-goose-head"), let j = node("taxi-part-goose-jaw") {
             goose = (g, [b, n, h, j], over(h), j)
@@ -100,7 +107,7 @@ final class PartsMesh {
     /// `dressRoof`: whether the holiday hat gives way, and where the sign stands for what is behind it
     /// (nil: its own place).
     var hidesHoliday: Bool { rig.has("goose") || rig.has("disco") || rig.has("siren") || HAT_IDS.contains { rig.has($0) } }
-    var signX: Float? { rig.has("goose") || (rig.has("disco") && rig.has("eject")) || (rig.has("siren") && rig.beaconHat == nil) ? Float(ROOF_FRONT) : nil }
+    var signX: Float? { rig.has("goose") || (rig.has("disco") && rig.has("eject")) || (rig.has("siren") && rig.beaconHat == nil && !rig.beaconBeside) ? Float(ROOF_FRONT) : nil }
 
     /// Every frame, off the rig: `zap` and `far` are the magnet's two arcs, `sun` (the way to it) and `dark` the ball's light.
     func pose(zap: Magnet.Bolt?, beam far: Magnet.Bolt?, sun: V3, dark: Double) {
@@ -141,6 +148,18 @@ final class PartsMesh {
             s.frame.quaternion = fq(at.turn)
             s.frame.scale = SIMD3(repeating: size)
         }
+        if let o = oil {
+            let on = rig.has("oil"), at = rig.placeOil()
+            for n in [o.box, o.plate, o.nozzle] { show(n, on) }
+            o.plate.position = f3(OIL.hinge)
+            o.plate.setEuler(0, 0, at.plate)
+            o.nozzle.position.x = Float(at.nozzle)
+            show(o.stream, at.stream != nil)
+            if let size = at.stream {
+                o.stream.position = f3(V3(OIL.tipX + 0.02, OIL.tipY, 0))
+                o.stream.scale = f3(size)
+            }
+        }
         if let g = goose {
             for n in g.meshes { show(n, rig.has("goose")) }
             g.bird.position = f3(rig.gooseRoot)
@@ -162,8 +181,9 @@ final class PartsMesh {
             let on = rig.has("siren")
             s.root.visible = on
             s.root.position = f3(rig.beaconRoot)
+            s.root.setScale(rig.beaconSize)
             show(s.body, on)
-            show(s.lead, on && rig.beaconHat == nil)
+            show(s.lead, on && rig.beaconHat == nil && !rig.beaconBeside)
             show(s.lamp, on && rig.beacon.lamp > 0)
             if let beams = s.beams {
                 show(beams, on && rig.beacon.level > 0, Float(rig.beacon.level))
@@ -180,9 +200,9 @@ final class PartsMesh {
             // Posed either way, for the ghost to take (Game/ExtraLife.swift).
             show(halo, rig.has("life"))
             halo.visible = halo.visible && haloOut
-            let back = rig.has("goose") || (rig.has("disco") && rig.has("eject")) || (rig.has("siren") && rig.beaconHat == nil)
+            let back = rig.has("goose") || (rig.has("disco") && rig.has("eject"))
             let hat = HAT_IDS.contains { rig.has($0) } || (holiday && !hidesHoliday)
-            let under = rig.has("goose") ? HALO.goose : rig.has("disco") ? HALO.disco : rig.has("siren") ? HALO.siren : HALO.bare
+            let under = rig.has("goose") ? HALO.goose : rig.has("disco") ? HALO.disco : HALO.bare
             halo.position = f3(V3((back || rig.has("disco") ? (rig.has("eject") ? BY_SEAT.goose : ROOF_BACK) : 0) + haloSwing.x,
                                   TAXI_ROOF_Y + under + (hat ? HALO.hat : 0) + haloSwing.y, 0))
             halo.setEuler(0, 0, HALO.tilt + haloSwing.roll)
@@ -329,8 +349,8 @@ struct MirrorBall {
 /// What the parts leave in the street: the ejected rider's flame, the bang and the air behind them, the squawk, the ball's stars and the
 /// flares at the wheels. All in the kit, at the scene's top, but the flares, which are the taxi's.
 final class PartsFx {
-    private let flame: KitNode?, blast: KitNode?, stream: KitNode?
-    private let fury: KitNode?
+    private let flame: KitNode?, blast: KitNode?, stream: KitNode?, puddles: KitNode?
+    private let fury: KitNode?, spent: KitNode?
     private let notes: [KitNode], rings: [KitNode], stars: [KitNode], flares: [KitNode]
     private(set) var missing: [String] = []
 
@@ -339,6 +359,9 @@ final class PartsFx {
         blast = kit.node("eject-blast", under: taxi)
         stream = kit.node("eject-stream")
         fury = kit.node("fury-mark")
+        spent = kit.node("taxi-part-siren").map { kit.cloneToTop($0) }
+        spent?.visible = false
+        puddles = kit.node(OilPuddles.name)
         notes = (0..<16).compactMap { kit.node("squawk-note-\($0)") }
         rings = (0..<5).compactMap { kit.node("squawk-ring-\($0)") }
         flares = ["left", "right"].compactMap { kit.node("taxi-slide-flare-\($0)", under: taxi) }
@@ -350,12 +373,22 @@ final class PartsFx {
         if blast == nil { missing.append("eject-blast") }
         if fury == nil { missing.append("fury-mark") }
         if stream == nil { missing.append("eject-stream") }
+        if puddles == nil { missing.append(OilPuddles.name) }
         if notes.count != 16 || rings.count != 5 { missing.append("squawk-*") }
         if flares.count != 2 { missing.append("taxi-slide-flare-*") }
         if stars.count != 4 { missing.append("taxi-glint-0") }
     }
 
-    func pose(ejector: Ejector, squawk: Squawk, disco: Disco, slides: SlideSparks, vein: FuryMark) {
+    func pose(ejector: Ejector, squawk: Squawk, disco: Disco, slides: SlideSparks, oil: (shown: Bool, light: Double), vein: FuryMark, light: SirenDrop) {
+        // Dimmed with the day: it is unlit, and a rainbow at midnight is a lamp.
+        puddles?.visible = oil.shown
+        puddles?.materialColor = SIMD3(repeating: Float(oil.light))
+        spent?.visible = light.shown
+        if light.shown {
+            spent?.position = f3(light.at)
+            spent?.quaternion = fq(light.quaternion)
+            spent?.setScale(light.scale)
+        }
         fury?.visible = vein.scale > 0
         fury?.position = f3(vein.position)
         fury?.quaternion = fq(BILLBOARD)

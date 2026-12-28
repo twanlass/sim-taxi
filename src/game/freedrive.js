@@ -2308,7 +2308,8 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
 
     // --- Heading: the swing the stick asks for, capped by what the tyres can turn at this speed,
     // and reached through the swing's own inertia.
-    const raw = stick();
+    // Nobody steers a car going round on oil (game/oilslick.js): it rolls on the way it was going.
+    const raw = taxi.oilYaw ? null : stick();
     // Mirrored left to right when inverted. A heading on screen mirrors about the vertical; a turn
     // swaps left for right.
     const push = raw && tune.invertSteer ? { ...raw, dx: -raw.dx } : raw;
@@ -2984,11 +2985,12 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
 
     taxi.x = x;
     taxi.z = z;
-    taxi.yaw = wrap(yaw + lean);
+    const round = taxi.oilYaw ?? 0;
+    taxi.yaw = wrap(yaw + lean + round);
     // ...and how much of that is the drawn lean, which the suspension's body roll leaves out
     // (sim/traffic.js FREE_ROLL): a sidestep's lean swings the nose at up to 10 rad/s, which read as
     // a full corner's roll for a 0.3-unit slide round a column or a corner.
-    taxi.freeLean = lean;
+    taxi.freeLean = lean + round;
     taxi.v = v;
     // Against the traffic model's cruise, not the tuned one: the engine note and the body roll read it.
     // Its size: backing up is not a negative engine note.
