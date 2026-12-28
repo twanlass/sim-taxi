@@ -20,7 +20,11 @@ on the frame the burnout starts (`SIGN_POP_AT`), the cab saying it is open for b
 from the garage shop**, a different one each load ([below](#the-shop-part-it-comes-down-wearing)). The taxi bounces twice and sits for a beat (`SETTLE`), then does a
 **burnout** (`BURNOUT`, 0.7 s): it squats on its back axle and shivers, smoke pours off the back
 tyres and rubber goes down under them — the race start's burnout at this camera's scale
-(`?splashburnout=classic` skips it). Then it lights **Loco Mode** and leaves on its back wheels, laying rubber and bowling the wreckage in its path ahead of it, off the
+(`?splashburnout=classic` skips it). It lands turned 20° toward the camera (`LAND_ANGLE`), so the
+headlights and grille show, and **steers left out of it**: the front wheels go over as it settles, the
+burnout swings the tail round about the front axle for two thirds of the angle (`SWING`), and the
+launch drives off the rest along its own nose, straight by the frame's edge
+(`?splashangle=classic` lands side-on and leaves in a straight line). Then it lights **Loco Mode** and leaves on its back wheels, laying rubber and bowling the wreckage in its path ahead of it, off the
 right edge of the frame. Once it is fully gone, flame and all (`exitTime`), the patch holds for a
 second (`HOLD`) and then fades to the title screen. About 5.4 s on a phone; a tap anywhere skips to
 a quick fade, and a player with reduced motion gets the fade alone.
@@ -2995,6 +2999,9 @@ overtake or a bootleg U-turn +0.5, a drift kick +0.5 per chain tier (so a full c
 everywhere"). The props are in [city.md](city.md#the-post-box-and-the-hot-dog-cart); the hit is
 automatic under Loco Mode on the lane that passes one, which is why it is only worth a half.
 
+**Knock Knock** (+0.5) is driving through a [wooden fence](city.md#the-wooden-fences), the first time for
+each one in a run.
+
 **Check, Please!** (+0.5) is driving through the furniture on the V's square
 ([city.md](city.md#the-little-flatiron-and-its-square)). One for the lot: six things stand there within a
 car's length of each other, so whatever goes over within 4 seconds of the first adds nothing more.
@@ -3950,7 +3957,7 @@ the robber always takes the seat unless something physical is in the way. Before
 arrived inside the cooldown, or with somebody else on the kerb running low, just got in. A heads
 rider is an ordinary fare at the bank, pie, strike and all. The pie is hidden on the kerb
 (`showAt`'s `quest` in game/faremarker.js) and the purple tag stands where it was (`#bank-mark`,
-`updateBankMark` in main.js); the kerb disc stays, and the pie appears at pickup to fly to the roof
+`updateBankMark` in main.js, pinned to the marker's anchor and down while the rider is off screen); the kerb disc stays, and the pie appears at pickup to fly to the roof
 with the trip's clock. Off screen the rider's own arrow points the way, so the "!" does not wait at
 the edge as well. They still have a clock on the kerb, but with nothing showing it, running it out
 is an offer turned down rather than a rider failed: no strike, they walk off like a missed VIP.
@@ -5508,6 +5515,7 @@ run. There are no levels.
 | Hot rod motor `engine` | useful | top speed +18%, pull +35%, gas and Loco both. Loco burns out of its side pipes, one flame each side | $90 |
 | Chrome wheels `tyres` | useful | a held drift charges a bigger boost | $60 |
 | Boxing glove `glove` | useful | punches cars out of the way | $100 |
+| Extra life `life` | useful | the wreck's ghost floats up to heaven and a new taxi appears on the spot, once | $100 |
 | Rider magnet `magnet` | useful | riders fly off the curb to the taxi | $100 |
 | Ejector seat `eject` | fun | riders sit on the trunk looking back, and are fired off it from further off | $75 |
 | Chameleon `cham` | fun | cops lose the taxi twice as fast; new colours every shift | $75 |
@@ -5520,7 +5528,7 @@ run. There are no levels.
 
 The stock and the draw are `game/upgrades.js`, with the reasons for each effect's shape. What matters:
 
-- **Only a `built` part is ever offered**, so nothing is sold that does nothing. All twelve are built. (The hats do nothing on purpose.)
+- **Only a `built` part is ever offered**, so nothing is sold that does nothing. All thirteen are built. (The hats do nothing on purpose.)
 - **One offer stands for a whole break** (a shift in Arcade, a day in Story). Driving out and back in
   shows the same parts, less what was bought, so the only way to new ones is the pack, once.
 - **The hats share one ticket in the draw**, and a deck never holds two. They do nothing, so with a ticket each 43% of
@@ -5667,6 +5675,26 @@ really change the build"), so a part is owned or not. What a part *does* once it
 drive and stay in `gearFor` (`game/upgrades.js`), and the chrome wheels are in the drift itself
 (`game/freedrive.js`). `?parts=glove` (a comma list, or `all`) puts parts on
 the taxi for testing without the shop, laid over whatever the shop fitted.
+
+**The extra life** (`life`, `game/extralife.js`; Tyler, 2026-12-27: "like a ghost version of you is dying and going to
+heaven, and then a new taxi is sort of spawned in place") is the second chance *after* a wreck. The crash happens in
+full, off a car or the graveyard's wall, and the run does not end. One wreck each; the garage can sell another.
+The gold halo (`geometry/halo.js`) is the ghost's, and is on the car on the garage's lift and the startup screen, over
+whatever is highest on its roof. On the street the taxi does not wear it: it hung over the road ahead (Tyler,
+2026-12-27: "that might get in the way").
+
+- **On the wall clock, not the crash's slow motion:** the ghost lifts out at 0.4 s, the new taxi appears at 2.05 s, and
+  the ghost has faded at 2.9 s, 15 units up. The camera stands at zoom 32, wider than a wreck's 26, to follow it.
+- **The ghost is the taxi as it stood**, shop parts and all, with its wheels and sills melted into a wispy tail. It is
+  drawn by the unlit material: the camera never turns, so how see-through each vertex is gets worked out on the CPU
+  and a wreck compiles no shader.
+- **The new taxi is whole**: full HP, stopped where the old one was hit, facing the same way, wearing everything else
+  that was bought. It flashes white for 1.5 s, and nothing can hurt, wreck or bust it until that is over
+  (`taxi.untouchable`). It can be driven from the first frame.
+- **Whoever is aboard stays aboard**, and every fare clock is held while there is no taxi. The shift's clock is not.
+- The car it hit is consumed by its explosion, or the new taxi would appear inside it.
+- Being caught by the police is not a wreck, and it does not help there.
+- It uses the crash's and the landing's recordings until there are ones of a ghost rising and a taxi appearing.
 
 **The boxing glove** (`glove`) is a big red glove on a coil spring, bolted to the
 front lip of the hood by a steel plate (`geometry/boxingglove.js`). The coil bends (`geometry/flex.js`): it
@@ -6322,7 +6350,7 @@ title.
 `game/reelframe.js`; Tyler, 2026-12-25: "capture a few cool moves (max air, close calls, cool drifts)
 and then cut them together in a cool short montage"). Three to four cuts, about 6 to 9 seconds, worst
 first so it builds; the still of the ending holds for 1.5s; then it goes round again for as long as
-the card is up. A tap on the frame plays it full screen, and a tap there goes back to the card. It
+the card is up. A tap on the frame plays it full screen, with no words over it and a white ✕ at the top right, and a tap there goes back to the card. It
 covers every ending, not only a wreck. A run that did nothing worth showing keeps the plain still, and
 so does `?reel=classic`. Under reduced motion it waits for the tap.
 

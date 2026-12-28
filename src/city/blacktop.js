@@ -23,7 +23,8 @@ import { pondNear } from './pond.js';
 // whichever way round its outline arrives.
 //
 // **No fence.** The first build ran chain link down the court's far side and across its far end,
-// as a translucent panel between posts. It came out: the court reads better open to the lawn.
+// as a translucent panel between posts. It came out: the court reads better open to the lawn. The low
+// boards there now are fences.js's, on the lawn, and are there to be driven through.
 
 /** What ground.js lays a park's lawn at — the number `pond.js` names `GRASS_Y`. */
 const GRASS_Y = KERB_H + 0.01;

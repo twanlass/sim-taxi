@@ -335,6 +335,9 @@ struct SpeechBubbleView: View {
     /// The bubble on screen: kept through the 200ms close after the model lets go of it.
     @State private var live: HUDModel.SpeechBubble? = nil
     @State private var open = false
+    /// The bubble the model has up now, nil once it lets go. State rather than `bubble`, which a closure
+    /// that runs later holds as it was when the closure was made.
+    @State private var wanted: Int? = nil
     @State private var began = Date()
     @State private var finished = false
 
@@ -416,6 +419,7 @@ struct SpeechBubbleView: View {
     }
 
     private func take(_ next: HUDModel.SpeechBubble?) {
+        wanted = next?.id
         if let next {
             let fresh = live?.id != next.id
             live = next
@@ -423,7 +427,8 @@ struct SpeechBubbleView: View {
                 began = Date()
                 finished = false
                 open = false
-                DispatchQueue.main.async { open = true }
+                // Not if the model has let go by then: the tag would come up with nothing left to take it down.
+                DispatchQueue.main.async { if wanted == next.id { open = true } }
             } else {
                 open = true
             }
@@ -431,7 +436,7 @@ struct SpeechBubbleView: View {
         } else if live != nil {
             open = false
             let id = live?.id
-            DispatchQueue.main.asyncAfter(deadline: .now() + Speech.CLOSE_MS / 1000) { if live?.id == id && bubble == nil { live = nil } }
+            DispatchQueue.main.asyncAfter(deadline: .now() + Speech.CLOSE_MS / 1000) { if live?.id == id && wanted == nil { live = nil } }
         }
     }
 }

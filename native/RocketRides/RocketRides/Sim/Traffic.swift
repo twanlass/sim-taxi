@@ -565,6 +565,8 @@ final class Car {
     var gasBoost = false
     /// How far ahead of its middle the drawn taxi's nose reaches (`taxiNoseReach()`): longer with a ram bar.
     var noseReach = TAXI_NOSE
+    /// Between a wreck and the end of the new taxi's flash (Game/ExtraLife.swift): nothing can hurt, wreck or bust it.
+    var untouchable = false
     var instanceIndex = -1
     var x = 0.0, z = 0.0, yaw: Double
     var crashed = false, staged = false
