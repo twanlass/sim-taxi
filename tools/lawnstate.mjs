@@ -17,7 +17,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { NATIVE_CITY } from './nativecity.mjs';
-import { openGame } from './rrsc.mjs';
+import { openGame, NOT_PORTED } from './rrsc.mjs';
 import { PALETTE } from '../src/palette.js';
 import { MAX_SPAN } from '../src/city/grid.js';
 
@@ -31,7 +31,7 @@ const CELL = 0.25;                       // lawnMask's defaults
 const HALF = MAX_SPAN / 2 + 40;
 const N = Math.ceil((2 * HALF) / CELL);
 
-const query = `?seed=${NATIVE_CITY}&run=${NATIVE_CITY}&dev&governor=off&fixedstep&seedrandom=1&holiday=off&people=classic`;
+const query = `?seed=${NATIVE_CITY}&run=${NATIVE_CITY}&dev&governor=off&fixedstep&seedrandom=1&holiday=off&people=classic${NOT_PORTED}`;
 const { browser, page } = await openGame({ base, query, width: 852, height: 393, dpr: 1, adapter: arg('adapter', 'swiftshader') });
 await page.waitForFunction(() => window.__taxi?.turf?.onGrass, null, { timeout: 240000 });
 const runs = await page.evaluate(({ CELL, HALF, N }) => {

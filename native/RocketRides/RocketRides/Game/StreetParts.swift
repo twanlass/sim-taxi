@@ -2,22 +2,30 @@ import Foundation
 import simd
 
 // game/streetparts.js: the shop's parts on the street, what each one does once it is on the taxi. The
-// boxing glove is here; the magnet, the ejector seat, the goose and the mirror ball have a file each,
-// and the ram bar, the hot rod and the wheels are numbers on the drive (Upgrades.swift `gearFor`).
+// boxing glove is here; the magnet, the ejector seat, the rocket, the goose and the mirror ball have a
+// file each, and the ram bar, the hot rod and the wheels are numbers on the drive (Upgrades.swift `gearFor`).
 // Pure of the renderer, so tools/partstrace runs it against the web's.
 
-/// `disco` shares the goose's spot on the roof and `eject` the magnet's on the trunk, and there is
-/// one hat at a time, so `all` is the goose, the magnet and the sombrero.
-private let NOT_IN_ALL: Set<String> = ["eject", "disco", "beanie", "cowboy"]
-let PART_IDS = ["bar", "engine", "tyres", "cham", "glove", "magnet", "eject", "goose", "disco", "sombrero", "beanie", "cowboy", "life"]
+/// `disco` shares the goose's spot on the roof, `jet` and `eject` and `spoiler` the magnet's on the trunk, and there is
+/// one hat and one item at a time, so `all` is the goose, the magnet, the sombrero and the oil.
+private let NOT_IN_ALL: Set<String> = ["monster", "jet", "eject", "spoiler", "disco", "siren", "beanie", "cowboy", "dog", "mohawk", "life"]
+let PART_IDS = ["bar", "engine", "jet", "tyres", "monster", "cham", "glove", "magnet", "oil", "eject", "spoiler", "goose", "disco", "siren", "paint", "sombrero", "beanie", "cowboy", "dog", "mohawk", "life"]
 /// geometry/rooftoys.js `HATS`.
-let HAT_IDS = ["sombrero", "beanie", "cowboy"]
+let HAT_IDS = ["sombrero", "beanie", "cowboy", "dog", "mohawk"]
 /// `?parts=glove,magnet` (or `all`), here `-parts`: parts on the taxi without going to the shop, in the
 /// order they were named. Unknown names are dropped; nil when it is absent.
 func partsNamed(_ raw: String?) -> [String]? {
     guard let raw else { return nil }
     if raw == "all" { return PART_IDS.filter { !NOT_IN_ALL.contains($0) } }
     return raw.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { PART_IDS.contains($0) }
+}
+
+private let LAND_HOP = 0.35
+/// What the spoiler gives a landing: the drift's own first kick, or nil for one too slow to be a jump. A hop off
+/// a barricade or a kerb gets a shorter one than Big Air. `top` is the taxi's Loco speed, `cruise` its speed off it.
+func landingKick(v: Double, big: Bool, top: Double, cruise: Double) -> (seconds: Double, speed: Double)? {
+    if !big && v <= cruise { return nil }
+    return (big ? DRIFT_CHAIN.carry[0] : LAND_HOP, max(v, top * DRIFT_CHAIN.exit[0]))
 }
 
 // A car about to be hit nose first is punched clear of the taxi's line instead, and the taxi pays
@@ -234,7 +242,7 @@ final class Glove {
 
 private let KERB_TOP = 0.35
 /// Over the river and off its bridges, where a thrown car comes back off the railing.
-private func overRiver(_ x: Double, _ z: Double) -> Bool {
+func overRiver(_ x: Double, _ z: Double) -> Bool {
     guard let banks = riverBanks(), z >= banks.z0, z <= banks.z1 else { return false }
     return !River.bridgeLines().contains { i in River.bridgeSpan(i).map { abs(x - $0.cx) < $0.outer } ?? false }
 }

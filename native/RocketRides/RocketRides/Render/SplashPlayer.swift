@@ -75,7 +75,8 @@ final class SplashPlayer {
     func attach(pools: SplashPools) {
         self.pools = pools
         let s = SplashSim(data: data, debris: debris, pools: pools, sound: sound,
-                          sidePipes: part == "engine" ? TAXI_SIDE_PIPES : nil, aspect: { [weak self] in self?.aspect ?? 1 })
+                          sidePipes: part == "jet" ? TAXI_ROCKET_PIPE : part == "engine" ? TAXI_SIDE_PIPES : nil,
+                          ride: TaxiFit { [part] in $0 == part }.ride, aspect: { [weak self] in self?.aspect ?? 1 })
         sim = s
     }
 

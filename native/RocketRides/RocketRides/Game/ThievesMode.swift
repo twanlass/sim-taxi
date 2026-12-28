@@ -115,6 +115,7 @@ final class ThievesMode {
             return
         }
         match = next
+        game.hydrants?.restore()
         match.reset()
         for (k, cab) in match.cabs.enumerated() where k > 0 {
             let rig = bodies[k - 1]

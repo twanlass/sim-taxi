@@ -4,7 +4,7 @@
  * there; this is the same arithmetic, line for line.
  */
 import {
-  If, abs, cross, dFdx, dFdy, dot, float, floor, fract, length, mix, normalize, positionWorld, smoothstep, uniform, vec2,
+  If, abs, cross, dFdx, dFdy, dot, float, floor, fract, fwidth, length, mix, normalize, positionWorld, smoothstep, uniform, vec2,
   vec3,
 } from 'three/tsl';
 import { liveTexture } from './gpunodes.js';
@@ -14,7 +14,7 @@ const hash = (p0) => {
   p.addAssign(dot(p, p.add(45.32)));
   return fract(p.x.mul(p.y));
 };
-const noise = (p) => {
+export const noise = (p) => {
   const i = floor(p).toVar();
   const f0 = fract(p).toVar();
   const f = f0.mul(f0).mul(float(3).sub(f0.mul(2))).toVar();
@@ -22,8 +22,11 @@ const noise = (p) => {
     mix(hash(i.add(vec2(0, 1))), hash(i.add(vec2(1, 1))), f.x), f.y);
 };
 
-/** `U` is SNOW_UNIFORMS. Answers `cover(base)`, the diffuse colour with the snow on it. */
-export function createSnowNodes(U) {
+/**
+ * `U` is SNOW_UNIFORMS. Answers `cover(base)`, the diffuse colour with the snow on it, and over that the paint
+ * exhaust's trail (`trail`, util/gputrail.js).
+ */
+export function createSnowNodes(U, trail) {
   const snow = uniform(U.uSnow.value);
   const color = uniform(U.uSnowColor.value);
   const front = uniform(U.uSnowFront.value);
@@ -33,6 +36,7 @@ export function createSnowNodes(U) {
     const w = positionWorld;
     // The derivatives outside the branch: WGSL wants them in uniform control flow.
     const up = abs(normalize(cross(dFdx(w), dFdy(w))).y).toVar();
+    const unit = length(fwidth(w.xz)).toVar();
     const out = vec3(base).toVar();
     // Dry: skipped on a uniform, as the GLSL returns early (`snowCompiledIn` in util/geo.js).
     If(snow.x.greaterThan(0), () => {
@@ -49,6 +53,7 @@ export function createSnowNodes(U) {
       const slush = mix(wet.mul(0.6), color.mul(0.45), 0.3);
       out.assign(mix(base, mix(white, slush, smoothstep(0.05, 0.65, track)), amt));
     });
+    trail(out, w, up, unit, deck);
     return out;
   };
 }

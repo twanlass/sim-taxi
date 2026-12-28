@@ -36,9 +36,10 @@ export function flexible(geometry, along, mid) {
 
 /**
  * Lay it along the cubic `a b c d`. `wide(u)` is how thick it is there, times its own; `deep` squeezes it
- * along the curve, for a coil with no room between its turns.
+ * along the curve, for a coil with no room between its turns. `across` is which way a flat thing's width lies
+ * where the curve may cross the car's z, as a dog's ear does folding over.
  */
-export function flexTo(geometry, a, b, c, d, wide = null, deep = 1) {
+export function flexTo(geometry, a, b, c, d, wide = null, deep = 1, across = null) {
   const { u, off, facing } = geometry.userData.flex;
   const { position, normal } = geometry.attributes;
   let last = -1;
@@ -50,9 +51,14 @@ export function flexTo(geometry, a, b, c, d, wide = null, deep = 1) {
       const s = 1 - t;
       P.set(0, 0, 0).addScaledVector(a, s * s * s).addScaledVector(b, 3 * s * s * t).addScaledVector(c, 3 * s * t * t).addScaledVector(d, t * t * t);
       T.set(0, 0, 0).addScaledVector(a, -s * s).addScaledVector(b, s * s - 2 * s * t).addScaledVector(c, 2 * s * t - t * t).addScaledVector(d, t * t).normalize();
-      // Sideways is measured off the car's own z, which neither of them ever points along.
-      B.copy(Z).addScaledVector(T, -T.z).normalize();
-      N.crossVectors(B, T);
+      // Sideways is measured off the car's own z, which none of them ever points along.
+      if (across) {
+        N.copy(across).addScaledVector(T, -T.dot(across)).normalize();
+        B.crossVectors(T, N);
+      } else {
+        B.copy(Z).addScaledVector(T, -T.z).normalize();
+        N.crossVectors(B, T);
+      }
       k = wide ? wide(t) : 1;
     }
     const x = off[i * 3] * deep;

@@ -34,6 +34,7 @@ final class Game {
     private(set) var boats: Boats?
     private(set) var ltrain: LTrain?
     private(set) var streetProps: StreetProps?
+    private(set) var hydrants: Hydrants?
     // The street's life (Data/street.json; slice 5, native-street): the two flocks, the ducks, the
     // roadworks, the flatbed, the box truck's spill, the building fire and the garbage round.
     private(set) var flocks: [Birds] = []
@@ -384,6 +385,7 @@ final class Game {
                 }
                 n.ridersAt = { [unowned f] in f.waitingAll().map { XZ(x: $0.slot.passenger.groupPosition.x, z: $0.slot.passenger.groupPosition.z) } }
                 n.dancingAt = dancingAt
+                n.benchUp = { [unowned self] x, z in self.streetProps?.benchUp(x, z) ?? true }
                 n.bind(kit)
                 neighbors = n
             }
@@ -426,6 +428,16 @@ final class Game {
                     if self.thieves?.quiet ?? false { return }
                     self.onSound?(.propSmash(cart: kind == "cart"))
                     if self.thieves == nil { self.smashPay.propSmash(kind: kind) }
+                }
+                // main.js `createHydrants`, and its `onSmash`.
+                hydrants = Hydrants(plan: w.hydrants, rng: Rng(Int(runSeed) + 829))
+                let blocks = people?.neighbors
+                hydrants?.groundAt = { x, z in Sandbar.bankFloor(x, z) ?? (blocks?.onBlock(x, z) ?? true ? KERB_H + 0.01 : ROAD_Y) }
+                hydrants?.onSmash.append { [unowned self] x, z, v in
+                    if self.thieves?.quiet ?? false { return }
+                    if self.thieves == nil { self.smashPay.hydrantSmash(v: v) }
+                    self.neighbors?.startle(x, z, HYDRANT_SCARE)
+                    self.onSound?(.hydrantSmash)
                 }
             } else {
                 print("[native] world.json does not match this port: \(bad.prefix(4))")
@@ -511,6 +523,8 @@ final class Game {
         let floor = GarageRoom.UP + 0.05
         return GarageRoom(kit: kit, taxi: taxiMesh.group, hooks: GarageRoom.Hooks(
             wear: { [unowned parts] in parts.tryOn($0) },
+            dog: { [unowned parts] in parts.rig.dog = $0 },
+            mohawk: { [unowned parts] in parts.rig.crest = $0 },
             mended: { [unowned self] in self.crash?.taxiDamage.preview($0) },
             place: { [unowned self] at in
                 // The traffic's pose and the damage rig's copy of it, which leans with the damage.
@@ -556,7 +570,10 @@ final class Game {
         func visit() {
             no += 1
             own.load(false)
-            room.open(ShopVisit(cash: 600, parts: own.parts(), offer: show(own.offer("bench \(no)", rng)), health: 0.5, flat: nil),
+            // `-parts monster` drives in with them on, a shift old.
+            own.put((parts?.named ?? []).map { (id: $0, level: 1) })
+            let worn = own.wearOut("bench \(no)")
+            room.open(ShopVisit(cash: 600, parts: own.parts(), offer: show(own.offer("bench \(no)", rng)), health: 0.5, flat: nil, worn: worn),
                       ShopTill(onPay: { own.fit($0) }, onReroll: { _ in show(own.reroll(rng)) }, onLeave: visit, onFail: {}))
         }
         visit()
@@ -833,6 +850,7 @@ final class Game {
         var out = WeatherInputs(look: look)
         if let squall = w.squall, look.wet.uRainWet > 0 || look.clouds.uCell.w > 0.5 { out.wetMap = squall.texData }
         if let snow = w.snow, look.snow.uSnow.x > 0 { out.tracks = snow.data; out.tracksVersion = snow.uploadVersion }
+        if let t = parts?.trail, t.uniforms.on { out.trail = t.data; out.trailVersion = t.uploadVersion; out.paint = t.uniforms }
         if look.boltVisible, let l = w.lightning { out.bolt = l.positions }
         if let rain = w.rain {
             out.mirrorSky = SIMD3(Float(rain.skyClear.r), Float(rain.skyClear.g), Float(rain.skyClear.b))
@@ -966,8 +984,12 @@ final class Game {
 
     /// The taxi's meshes the garage's parts rewrite (Game/TaxiParts.swift), for the renderer.
     func taxiPatches(bake: (String) -> BakedMesh?) -> [TaxiPatch] {
-        (taxiMesh?.parts.patches(bake: bake) ?? []) + (taxiMesh?.street?.patches(bake: bake) ?? [])
-            + (parts?.patches() ?? [])
+        var out = taxiMesh?.parts.patches(bake: bake) ?? []
+        out += taxiMesh?.street?.patches(bake: bake) ?? []
+        out += parts?.patches() ?? []
+        // What wore out over the shift, rusty in the garage.
+        if garageMenu != nil, let room = garageRoom { out += room.fall.patches(bake: bake) }
+        return out
     }
 
     /// main.js `fitSavedParts()`: the parts this run starts with.
@@ -979,8 +1001,9 @@ final class Game {
     /// flame leaves it; what it does to the driving is the driving's to read.
     func setTaxiFit(_ fit: TaxiFit) {
         taxiMesh?.parts.set(fit)
-        crash?.taxiRig.fit(bar: fit.bar, engine: fit.engine)
-        traffic.taxi.sidePipes = fit.engine ? TAXI_SIDE_PIPES : nil
+        crash?.taxiRig.fit(bar: fit.bar, engine: fit.motor, rocket: fit.jet)
+        traffic.taxi.ride = fit.ride * TAXI_SCALE
+        traffic.taxi.sidePipes = fit.jet ? TAXI_ROCKET_PIPE : fit.engine ? TAXI_SIDE_PIPES : nil
         traffic.taxi.noseReach = fit.bar ? TAXI_NOSE_BAR : TAXI_NOSE
     }
     var taxiFit: TaxiFit { taxiMesh?.parts.fit ?? TaxiFit() }
@@ -1143,7 +1166,7 @@ final class Game {
                     errands?.resetParcels()
                     offDuty?.reset()
                 case .cargoChipOff: errands?.cargoOff()
-                case .graveWallRestore: graveSmash?.restore()
+                case .graveWallRestore: graveSmash?.restore(); hydrants?.restore()
                 default: break
                 }
             default: break
@@ -1231,7 +1254,14 @@ final class Game {
         if crash?.reels?.frame(wallDt) == true { onCardFrame?(wallDt); return }
         // A finished or starting shift, once it is black: nothing steps. The radio plays on; the engine does not.
         let slow = shiftDone.scale() * shiftStart.scale()
-        if slow == 0 { onSound?(.still); return }
+        if slow == 0 {
+            // Last shift's paint, and at the start of the next what the break laid.
+            parts?.trail.wipe()
+            // And a crew has been round the hydrants.
+            hydrants?.restore()
+            onSound?(.still)
+            return
+        }
         updateShop()
         beginFirstShift()
         updateShiftStart()
@@ -1304,7 +1334,8 @@ final class Game {
         boost.state.fuel = BOOST_DURATION     // Joystick mode's tank is bottomless
         // main.js `tickGasBoost`: its clock stands while something else has the wheel.
         if !taxi.staged { gasBoost.update(dt) }
-        taxi.motor = gasBoost.gear(parts?.owned.gear() ?? Gear()).top
+        let gear = gasBoost.gear(parts?.owned.gear() ?? Gear())
+        taxi.motor = gear.top * gear.loco
         taxi.gasBoost = gasBoost.active()
         boost.setTrickle(false)
         taxi.boost = boost.isEngaged() && !taxi.staged
@@ -1355,6 +1386,9 @@ final class Game {
             gs.knock(game: self)
             gs.update(dt) { [unowned self] x, z in self.freeDrive?.collider.onRoad(x, z) ?? false }
         }
+        hydrants?.update(dt, HydrantTaxi(x: taxi.x, z: taxi.z, yaw: taxi.yaw, v: taxi.v, air: airborneHeight(taxi),
+                                         crashed: taxi.crashed, staged: taxi.staged),
+                         1 - wSmoothstep(weather?.look.sunIntensity ?? 2.6, 0.3, 2.6))
         fire?.update(dt)
         garbage?.update(dt)
         snowScene?.updatePlow(dt)                              // L9716
@@ -1373,6 +1407,8 @@ final class Game {
         updateRoboLines(dt)                                  // main.js `updateRoboLines`
         story?.lateFx(dt)                                    // story: cop lights, cash trail, glows (L10286-10348)
         fx?.updateLate(dt, taxi: taxi, boosting: boost.isActive(), clock: crash?.simClock ?? waterTime)
+        parts?.updateJet(dt, boosting: boost.isActive())
+        parts?.layPaint(dt)                                  // the paint exhaust
         parts?.updateSlides(dt)
         story?.streetFx(dt)                                  // L10284-10288: the racer's plume, the cops' and the race's rubber
         waterTime += dt
@@ -1474,6 +1510,8 @@ final class Game {
             let c = cab.car
             let box = StreetPropsTaxi(x: c.x, z: c.z, yaw: c.yaw, v: c.v, free: true, crashed: false, staged: false, passOffset: c.passOffset)
             if k == 0 { streetProps?.update(dt, box) } else { streetProps?.alsoHit(box) }
+            let bumper = HydrantTaxi(x: c.x, z: c.z, yaw: c.yaw, v: c.v, air: airborneHeight(c))
+            if k == 0 { hydrants?.update(dt, bumper, dark) } else { hydrants?.alsoHit(bumper) }
         }
         for flock in flocks { flock.update(dt, taxi) }
         if !(weather?.holiday ?? false) { ducks?.update(dt) }
@@ -1922,6 +1960,7 @@ final class Game {
         boats?.pose(kit: kit)
         ltrain?.pose(kit: kit)
         streetProps?.pose(kit: kit)
+        hydrants?.pose(kit: kit)
         if !debrisShown {
             for name in ["graveyard-wall-blocks", "graveyard-wall-grit", "drawbridge-arm-chunks", "drawbridge-arm-splinters"] {
                 kit.node(name)?.visible = true
@@ -2006,6 +2045,8 @@ final class Game {
     func geometries() -> [String: DynamicGeometry] {
         var out = fx?.geometries() ?? [:]
         if let roadwork { out.merge(roadwork.drawGeometries()) { a, _ in a } }
+        if let parts { out.merge(parts.puddles.geometries()) { a, _ in a } }
+        if let hydrants { out.merge(hydrants.geometries()) { a, _ in a } }
         if let crash, !crash.replaying { out.merge(crash.extraLife.geometries()) { a, _ in a } }
         if routeLine.visible { out["route-line"] = routeLine.geometry }
         if rivalLine.visible { out["rival-line"] = rivalLine.geometry }
@@ -2034,10 +2075,12 @@ final class Game {
         var out = traffic.vehicleInstances(rig: rig)
         if let crash { out.merge(crash.instances()) { a, _ in a } }
         if let fx { out.merge(fx.instances()) { a, _ in a } }
+        if let parts { out.merge(parts.instances()) { a, _ in a } }
         if let wake = boats?.wake {
             out["boat-wake"] = InstanceSet(count: wake.alphas.count, matrices: wake.matrices, colors: [], alphas: wake.alphas)
         }
         for flock in flocks { out.merge(flock.instances()) { a, _ in a } }
+        if let parts { out.merge(parts.slobber.instances()) { a, _ in a } }
         if let story { out.merge(story.instances()) { a, _ in a } }   // story: the cash trail
         if let offDuty { out.merge(offDuty.instances()) { a, _ in a } }   // Santa's presents
         out.merge(carGhosts.instances()) { a, _ in a }
@@ -2062,6 +2105,7 @@ final class Game {
                   fire?.instances(), garbage?.instances(), drawbridge?.debris.instances(), graveSmash?.rubble.instances()] {
             if let m { out.merge(m) { a, _ in a } }
         }
+        if let hydrants { out.merge(hydrants.instances()) { a, _ in a } }
         if let sp = streetProps {
             for (kind, name) in StreetPropsK.POOL_NAMES {
                 if let pool = sp.pools[kind] { out[name] = InstanceSet(count: pool.count, matrices: pool.matrices, colors: [], alphas: []) }

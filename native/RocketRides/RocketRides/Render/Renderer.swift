@@ -315,7 +315,7 @@ final class Renderer {
                            "uJunctionBand", "uJunctionStyle", "uJunctionMortar", "uJunctionAt", "uJunctionBrick", "uAlbedoView"]
     private var paveBytes: [SIMD4<Float>] = []
     /// The water's uniforms, as `Water` in Shaders.metal lays them out (city/riverwater.js `waterState`).
-    private var waterBytes: [SIMD4<Float>] = Array(repeating: SIMD4<Float>(), count: 21)
+    private var waterBytes: [SIMD4<Float>] = Array(repeating: SIMD4<Float>(), count: 34)
     /// -shadowside 0|1|2: every caster drawn with that side, to test the rule (a parity aid).
     private let shadowCullTest: Int? = UserDefaults.standard.object(forKey: "shadowside") != nil ? UserDefaults.standard.integer(forKey: "shadowside") : nil
 
@@ -669,6 +669,9 @@ final class Renderer {
             func c(_ key: String) -> Float { k[key]?.v.first ?? 0 }
             let br = u["uWaterBridges"]?.rows ?? []
             func row(_ i: Int) -> SIMD4<Float> { i < br.count ? v4(br[i]) : SIMD4<Float>() }
+            // The banks' swells; one nothing is in where a dump has none.
+            let rs = u["uWaterReach"]?.rows ?? []
+            func reach(_ i: Int) -> SIMD4<Float> { i < rs.count ? v4(rs[i]) : SIMD4(-1e5, 1 - 1e5, 0, 0) }
             let edges = a("uWaterEdges"), banks = a("uWaterBanks"), sea = a("uWaterSea")
             let absorb = k["ABSORB"]?.v ?? [0, 0, 0]
             waterBytes = [
@@ -684,7 +687,14 @@ final class Renderer {
                 SIMD4(c("RIM_GLOW_W"), c("SMOOTH_AMP"), c("SMOOTH_DETAIL"), c("EDGE_SOFT")),
                 SIMD4(c("SEA_BED"), c("SEA_RUN_IN"), c("F0"), c("REFLECT_FLOOR")),
                 SIMD4(absorb[0], absorb[1], absorb[2], c("SHINE")),
-                SIMD4(c("GLINT"), c("CAUSTIC"), 0, 0),
+                SIMD4(c("GLINT"), c("CAUSTIC"), c("CAUSTIC_DEEP"), c("CAUSTIC_REACH")),
+                reach(0), reach(1), reach(2),
+                v4(a("uWaterIsle")), v4(a("uWaterIsleLobes")),
+                v4(a("uWaterSand")), v4(a("uWaterShelf")), v4(a("uWaterFoam")),
+                v4(k["TINT_SHALLOW"]?.v ?? [1, 1, 1]), v4(k["TINT_DEEP"]?.v ?? [1, 1, 1]), v4(k["REFLECT_TINT"]?.v ?? [1, 1, 1]),
+                SIMD4(c("REACH_SHOULDER"), c("ISLE_SHELF"), c("BED_LEDGE"), c("BED_SLOPE")),
+                SIMD4(c("CAUSTIC_SCALE"), c("CAUSTIC_STRETCH"), c("FLOW_SPEED"), c("FLOW_SHADE")),
+                SIMD4(c("FLOW_SHEEN"), c("FOAM"), c("FOAM_W"), c("ISLE_ROLL")),
             ]
             if w.style != "smooth" { print("[native] water style \(w.style ?? "?") is not ported; drawing smooth") }
         }
@@ -711,7 +721,7 @@ final class Renderer {
         var wants: [Want] = [], asked = Set<String>()
         func want(_ w: Want) { if asked.insert(key(w)).inserted { wants.append(w) } }
         for (k, it) in every.enumerated() {
-            want(Want(mask: it.mask, gloss: it.gloss, feats: it.feats, blend: it.d.transparent, additive: it.d.blending == 2))
+            want(Want(mask: it.mask, gloss: it.gloss, feats: it.feats, blend: it.d.transparent, additive: it.d.blending == 2, stamp: stamps(it)))
             // A kit mesh can be told to dissolve (`KitNode.dissolve`): its discarding twin too.
             if lite && hsr && k >= draws.count && !it.d.transparent {
                 want(Want(mask: it.mask, gloss: it.gloss, feats: it.feats | 8, blend: false, additive: it.d.blending == 2))
@@ -848,8 +858,8 @@ final class Renderer {
     /// `mirror`: the wet ground's reflection pass (its own single-sampled target); everything else is
     /// the main pass, at the MSAA sample count.
     private func pipe(mask: UInt32, gloss: UInt8 = 0, feats: UInt8 = 15, blend: Bool, additive: Bool = false, colorWrite: Bool = true, mrt: Bool? = nil,
-                      mirror: Bool = false) throws -> MTLRenderPipelineState {
-        let w = Want(mask: mask, gloss: gloss, feats: feats, blend: blend, additive: additive, colorWrite: colorWrite, mrt: mrt, mirror: mirror)
+                      mirror: Bool = false, stamp: Bool = false) throws -> MTLRenderPipelineState {
+        let w = Want(mask: mask, gloss: gloss, feats: feats, blend: blend, additive: additive, colorWrite: colorWrite, mrt: mrt, mirror: mirror, stamp: stamp)
         let name = key(w)
         if let p = pipes[name] { return p }
         let state = try build(w)
@@ -861,14 +871,18 @@ final class Renderer {
     private struct Want {
         var mask: UInt32, gloss: UInt8 = 0, feats: UInt8 = 15, blend: Bool, additive = false, colorWrite = true
         var mrt: Bool? = nil, mirror = false
+        /// Blended, but whose it is written whole (`InkClass.stamps`).
+        var stamp = false
     }
+    /// Not on `lite`, which has no ink: a pipeline of its own there would be one its archive lacks.
+    private func stamps(_ it: Item) -> Bool { !lite && InkClass.stamps(it.d.name) }
 
     /// Off `lite` these are uniform tests: one pipeline as before. A blended draw and the mirror's
     /// small target hide nothing worth skipping, so they keep the discard and share a pipeline.
     private func wornFeats(_ w: Want) -> UInt8 { lite ? (w.blend || w.mirror || !hsr ? w.feats | 8 : w.feats) : 15 }
 
     private func key(_ w: Want) -> String {
-        "\(w.mask)-\(w.gloss)-\(w.blend)-\(w.additive)-\(w.colorWrite)-\(w.mrt ?? settings.ao)-\(w.mirror ? 1 : settings.msaa)" + (lite ? "-f\(wornFeats(w))" : "")
+        "\(w.mask)-\(w.gloss)-\(w.blend)-\(w.additive)-\(w.colorWrite)-\(w.mrt ?? settings.ao)-\(w.mirror ? 1 : settings.msaa)" + (lite ? "-f\(wornFeats(w))" : "") + (w.stamp ? "-own" : "")
     }
 
     /// Every pipeline the game draws with, several at a time: a phone's first launch after an install
@@ -933,7 +947,8 @@ final class Renderer {
                 a.destinationAlphaBlendFactor = .oneMinusSourceAlpha
             }
             // Whose a pixel is does not blend: half a puff of smoke over a car's bumper came out as the police.
-            if mrt && colorWrite { p.colorAttachments[1].writeMask = [.red, .green, .alpha] }
+            if mrt && w.stamp { p.colorAttachments[1].isBlendingEnabled = false }
+            else if mrt && colorWrite { p.colorAttachments[1].writeMask = [.red, .green, .alpha] }
         }
         return try built(p)
     }
@@ -1557,8 +1572,8 @@ final class Renderer {
         gather(f.viewProj)
         // The weather's block and maps for this frame (nil off, or before the game has handed any).
         let inputs = weatherOn ? weather : nil
-        var wu = inputs.map { WeatherUBytes($0.look) }
-        var maps: (wet: MTLTexture, tracks: MTLTexture)?
+        var wu = inputs.map { WeatherUBytes($0.look, paint: $0.paint) }
+        var maps: WeatherMaps?
         if let inputs, let layers, wu != nil {
             maps = layers.upload(inputs, slot: frameSlot)
             wu!.view = f.view
@@ -1567,7 +1582,7 @@ final class Renderer {
             wu!.lens.z = Float(renderW) / Float(renderH)
             if let ph = pointsHigh, ph > 0 { wu!.splashB.z = Float(renderH) / ph }
             // Let go of the game's arrays now they are on the GPU, so its next write copies nothing.
-            weather!.wetMap = []; weather!.tracks = []
+            weather!.wetMap = []; weather!.tracks = []; weather!.trail = []
         }
 
         if settings.shadows {
@@ -1677,7 +1692,7 @@ final class Renderer {
             if let runs, runs.isEmpty { continue }
             var uu = u
             let blended = it.d.transparent || u.flags & Renderer.FADED != 0
-            let pipe = try! self.pipe(mask: it.mask, gloss: it.gloss, feats: it.feats | (Item.kills(u) ? 8 : 0), blend: blended, additive: Renderer.additive(it, u), colorWrite: it.d.colorWrite != false)
+            let pipe = try! self.pipe(mask: it.mask, gloss: it.gloss, feats: it.feats | (Item.kills(u) ? 8 : 0), blend: blended, additive: Renderer.additive(it, u), colorWrite: it.d.colorWrite != false, stamp: stamps(it))
             if pipe !== current { e.setRenderPipelineState(pipe); current = pipe }
             // three writes depth from a transparent material too, unless it says not to; a fade
             // switches it off with `transparent`.
@@ -2268,7 +2283,7 @@ final class Renderer {
 
     /// Every weather binding a lit pipeline declares, so none is ever missing: the block (or a
     /// neutral one before the game has handed any), the maps, the mirror (or a blank texel).
-    private func bindWeather(_ e: MTLRenderCommandEncoder, wu: inout WeatherUBytes?, maps: (wet: MTLTexture, tracks: MTLTexture)?, mirror: MTLTexture?) {
+    private func bindWeather(_ e: MTLRenderCommandEncoder, wu: inout WeatherUBytes?, maps: WeatherMaps?, mirror: MTLTexture?) {
         guard let layers else { return }
         var block = wu ?? WeatherUBytes(LookState())
         e.setVertexBytes(&block, length: MemoryLayout<WeatherUBytes>.stride, index: 12)
@@ -2277,13 +2292,14 @@ final class Renderer {
         e.setFragmentTexture(maps?.wet ?? layers.blank, index: 5)
         e.setFragmentTexture(mirror ?? layers.blank, index: 6)
         e.setFragmentTexture(maps?.tracks ?? layers.blank, index: 7)
+        e.setFragmentTexture(maps?.trail ?? layers.blank, index: 10)
     }
 
     /// The mirror (rain.js L437-455): the frame's draws from `Rain.mirrorCamera`, into a target half
     /// the frame's size, cleared to the mood's sky. The sky dome, the lamp pools, the route band and
     /// the seen-through outlines are left out; the wet level is 0 so the mirror has no mirror in it;
     /// the shadow map is this frame's; no AO and no bloom (one attachment).
-    private func encodeMirror(_ cb: MTLCommandBuffer, _ f: FrameU, _ wuIn: WeatherUBytes, _ maps: (wet: MTLTexture, tracks: MTLTexture),
+    private func encodeMirror(_ cb: MTLCommandBuffer, _ f: FrameU, _ wuIn: WeatherUBytes, _ maps: WeatherMaps,
                               sky: SIMD3<Float>, w: Int, h: Int) {
         guard let layers else { return }
         // `lite`: a quarter of the frame each way rather than half (7.6 ms of a wet frame on the A10X);

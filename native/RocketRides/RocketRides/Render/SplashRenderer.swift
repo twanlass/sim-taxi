@@ -314,7 +314,8 @@ final class SplashRenderer {
         if let taxi = kit.node("taxi") {
             if let p = st.pose {
                 taxi.visible = true
-                taxi.setPosition(p.x, p.y, p.z)
+                // On the monster wheels, stood up by as much as this car's own scale has it.
+                taxi.setPosition(p.x, p.y + (worn?.ride ?? 0), p.z)
                 taxi.setEuler(p.roll, p.yaw, p.pitch, order: "YXZ")
                 for name in ["taxi-wheel-right", "taxi-wheel-left"] { kit.node(name, under: taxi)?.setEuler(0, p.steer, 0) }
                 taxi.scale = SIMD3(Float(1 + p.squash * 0.5), Float(1 - p.squash), Float(1 + p.squash * 0.5))
@@ -547,15 +548,18 @@ final class SplashPartWorn {
         mesh = PartsMesh(kit: kit, taxi: taxi, rig: rig)
         mesh.view = SPLASH_VIEW.dir
         fit = TaxiPartsRig(kit: kit, taxi: taxi)
-        fit.set(TaxiFit(bar: id == "bar", engine: id == "engine", tyres: id == "tyres", cham: id == "cham"))
+        fit.set(TaxiFit { $0 == id })
         kit.node("taxi-bumper-front", under: taxi)?.visible = id != "bar"
-        kit.node("taxi-bonnet-chequer", under: taxi)?.visible = id != "engine"
+        kit.node("taxi-bonnet-chequer", under: taxi)?.visible = id != "engine" && id != "jet"
         kit.node("taxi-bonnet-cut", under: taxi)?.visible = id == "engine"
+        if let red = kit.node("taxi-part-hood-rocket", under: taxi) { red.visible = id == "jet"; red.scale = SIMD3(repeating: 1) }
         hat = HAT_IDS.contains(id) ? kit.node("taxi-part-\(id)", under: taxi) : nil
         sign = kit.node("roofSign", under: taxi)
         // Only what the rigs rewrite.
         let bent = ["goose": ["taxi-part-goose-neck"], "glove": ["taxi-part-glove-spring"], "eject": ["taxi-part-seat-spring"],
-                    "disco": ["taxi-part-disco-ball"], "tyres": ["taxi-shell", "taxi-wheel-left", "taxi-wheel-right"],
+                    "disco": ["taxi-part-disco-ball"],
+                    "dog": ["taxi-part-dog-ear-left", "taxi-part-dog-ear-right", "taxi-part-dog-tongue"], "mohawk": ["taxi-part-mohawk-crest"], "tyres": ["taxi-shell", "taxi-wheel-left", "taxi-wheel-right"],
+                    "monster": ["taxi-shell", "taxi-wheel-left", "taxi-wheel-right"],
                     "cham": TaxiPartsRig.PAINTED.map { $0.name }][id] ?? []
         var out: [String: BakedMesh] = [:]
         for name in bent {
@@ -567,6 +571,9 @@ final class SplashPartWorn {
         pose(SPLASH_WAIT_START, SplashPose())
     }
 
+    /// How far the monster wheels stand it up.
+    var ride: Double { fit.fit.ride }
+
     func pose(_ t: Double, _ p: SplashPose) {
         let k = splashPartPose(t)
         switch id {
@@ -576,15 +583,37 @@ final class SplashPartWorn {
                                  push: 0.3 * k.up + 0.3 * k.ring - 0.12 * k.drag * (1 - k.punch))
         case "magnet": rig.rockMagnet(0.35 * k.ring + 0.3 * k.drag, 0, 1 + 0.2 * k.up - 0.25 * k.ring)
         case "eject": rig.seat = (up: 0.4 * k.up - 0.16 * k.ring, lean: 0.12 * k.ring - 0.22 * k.drag, sway: 0, hat: 0)
+        // The plate flaps up as it lands, and the nozzle has a look out as it burns away. Nothing pours.
+        case "oil": rig.oil = OilPose(flip: min(1, 0.35 * k.up + 0.7 * abs(k.ring) + k.drag), out: k.drag)
         case "goose":
             rig.goose = GoosePose(yaw: -1.25 * k.look, pitch: 1.25 + 0.3 * k.up - 0.12 * k.ring + 0.75 * k.drag,
                                   neck: 0.68 + 0.5 * k.up - 0.2 * k.ring + 0.12 * k.drag,
                                   jaw: 0.95 * max(k.up, k.drag), level: 1, head: 1 + 0.45 * k.up + 0.3 * k.drag)
+        case "jet": rig.jet = JetPose(lean: 0.09 * k.ring + 0.06 * k.drag, flame: jetLit(t - SPLASH_IGNITE))
         case "disco": rig.discoSpin = t * 2.6
+        case "dog":
+            // Ears straight up on the way down, and both of them and the tongue out behind as it goes.
+            var dog = dogIdle(t)
+            let flap = sin(t * 24)
+            for n in 0..<2 {
+                dog.ears[n].back += 1.5 * k.up - 0.4 * k.ring + (0.95 + 0.08 * flap) * k.drag
+                dog.ears[n].out += 0.5 * k.up + 0.45 * abs(k.ring) + 0.25 * k.drag
+                dog.ears[n].tip += 0.3 * k.ring + 0.3 * k.drag * (n == 1 ? flap : -flap)
+            }
+            dog.tongue.back = max(dog.tongue.back, 0.62 * k.up, k.drag)
+            dog.tongue.tip += 0.5 * k.ring + 0.3 * k.drag * flap
+            rig.dog = dog
+        case "mohawk":
+            // On end on the way down, and flattened out behind it as it goes.
+            rig.crest = (0..<SPIKE_COUNT).map { n in
+                let late = Double(n)
+                let swept = (0.8 - 0.035 * late) * k.drag + 0.06 * k.drag * sin(t * 23 - late * 0.9)
+                return SpikeBend(back: -0.18 * k.up + 0.3 * k.ring + swept, side: 0.22 * k.ring * sin(late * 1.7))
+            }
         // On nothing: left behind by the fall and the launch, and it catches the car up.
         case "life": mesh.haloSwing = (-0.5 * k.drag, 0.5 * k.up - 0.22 * k.ring, 0.5 * k.drag + 0.1 * k.ring - HALO.tilt)
         case "cham": fit.paint.update(p.yaw + t * 1.1)
-        case "tyres":
+        case "tyres", "monster":
             let dt = last.map { t - $0 } ?? 0, rolled = p.along - along
             // The back pair spin against the brake through the burnout, and on while they lay rubber.
             let burning = t >= SPLASH_BURN_FROM && t < SPLASH_IGNITE + 0.25

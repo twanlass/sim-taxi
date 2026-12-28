@@ -62,6 +62,7 @@ export function createCity(scene, seed, skyUniforms) {
   if (river) {
     scene.add(river.group);
     markOccluder(river.shell);
+    if (river.sandbar) markOccluder(river.sandbar.mesh);
     if (river.ramps) markOccluder(river.ramps);
     const bridgeRng = makeRng(seed + 55);
     for (const line of bridgeLines()) {
@@ -138,7 +139,7 @@ export function createCity(scene, seed, skyUniforms) {
 
   plain(createGrass(makeRng(seed + 122), layout, props, {
     rng: makeRng(seed + 123),
-    areas: [northPark?.grass, parkShore?.grass, southShore?.grass].filter(Boolean),
+    areas: [northPark?.grass, parkShore?.grass, southShore?.grass, ...(river?.sandbar?.grass ?? [])].filter(Boolean),
     avoid: () => false,
   }, graveyard ? { area: graveyard.grass, rng: makeRng(seed + 124) } : null).mesh);
   plain(createCanopyFuzz(makeRng(seed + 144), plantedCrowns()).mesh);

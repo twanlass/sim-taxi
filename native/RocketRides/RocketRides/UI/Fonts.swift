@@ -82,6 +82,7 @@ extension UIColor {
 
 /// The colours the UI names (src/palette.js and index.html).
 enum UIPalette {
+    static let itemFace: UInt32 = 0x1C3350, itemRim: UInt32 = 0xFFF6DC, itemHot: UInt32 = 0xFFC21A, itemEdge: UInt32 = 0xA86A00   // itemSlotFace, itemSlotRim, itemSlotHot, itemSlotEdge
     static let taxiBody: UInt32 = 0xF5C130
     static let taxiTrim: UInt32 = 0x2B2B30
     static let ink: UInt32 = 0x121318          // shiftBarInk, shiftBarNotch, the text outlines

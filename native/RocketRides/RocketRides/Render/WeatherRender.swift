@@ -30,10 +30,11 @@ struct WeatherUBytes {
     var flakeClear = SIMD4<Float>()
     var boltColor = SIMD4<Float>()
     var beamColor = SIMD4<Float>()
+    var trail = SIMD4<Float>(), trailInk = SIMD4<Float>()
 
     /// Every colour is the web's uniform as it stands (three's linear values): the weather's own
     /// draws are `display: true` twins that write their numbers unconverted (util/gpunodes.js).
-    init(_ l: LookState) {
+    init(_ l: LookState, paint: PaintTrail.Uniforms = PaintTrail.Uniforms()) {
         func c(_ w: WColor, _ a: Double = 0) -> SIMD4<Float> { SIMD4(Float(w.r), Float(w.g), Float(w.b), Float(a)) }
         func v3(_ v: SIMD3<Double>, _ w: Double = 0) -> SIMD4<Float> { SIMD4(Float(v.x), Float(v.y), Float(v.z), Float(w)) }
         func v4(_ v: SIMD4<Double>) -> SIMD4<Float> { SIMD4<Float>(v) }
@@ -82,8 +83,13 @@ struct WeatherUBytes {
         boltColor = c(WColor(hex: WPalette.lightningBolt), l.boltOpacity)
         // lights.js coneMaterial: uStrength is lampStrength(0.45), 0.45 x lampOverSnow().
         beamColor = c(WColor(hex: 0xFFE2A6), 0.45 * l.lampOverSnow)   // PALETTE.headlightBeam
+        trail = SIMD4(paint.on ? 1 : 0, 0, Float(TRAIL_EXTENT), 0)
+        trailInk = v3(paint.ink)
     }
 }
+
+/// The maps the game keeps on the CPU, in this frame's slot: the wet ground, the snow's tracks, the exhaust's paint.
+typealias WeatherMaps = (wet: MTLTexture, tracks: MTLTexture, trail: MTLTexture)
 
 /// The weather's GPU state: its pipelines, its instance seeds, its maps and its two targets.
 final class WeatherLayers {
@@ -95,6 +101,8 @@ final class WeatherLayers {
     /// One of each map per frame in flight: the CPU rewrites them while the GPU may be reading the last.
     private var wetMaps: [MTLTexture] = []
     private var trackMaps: [MTLTexture] = []
+    private var trailMaps: [MTLTexture] = []
+    private var trailVersions = [Int](repeating: -2, count: 3)
     private var trackVersions = [Int](repeating: -2, count: 3)
     /// A 1x1 stand-in for an absent map or mirror, so every binding always exists.
     let blank: MTLTexture
@@ -175,12 +183,13 @@ final class WeatherLayers {
         }
         wetMaps = (0..<3).map { _ in r8(WET_RES) }
         trackMaps = (0..<3).map { _ in r8(TRACK_RES) }
+        trailMaps = (0..<3).map { _ in r8(TRAIL_RES) }
         blank = r8(1)
         blankLit = device.makeBuffer(length: 16, options: .storageModeShared)!
     }
 
     /// This frame's maps, in the frame's slot of each ring.
-    func upload(_ inputs: WeatherInputs, slot: Int) -> (wet: MTLTexture, tracks: MTLTexture) {
+    func upload(_ inputs: WeatherInputs, slot: Int) -> WeatherMaps {
         let wet = wetMaps[slot]
         if inputs.wetMap.count == WET_RES * WET_RES {
             wet.replace(region: MTLRegionMake2D(0, 0, WET_RES, WET_RES), mipmapLevel: 0, withBytes: inputs.wetMap, bytesPerRow: WET_RES)
@@ -190,7 +199,12 @@ final class WeatherLayers {
             trackVersions[slot] = inputs.tracksVersion
             tracks.replace(region: MTLRegionMake2D(0, 0, TRACK_RES, TRACK_RES), mipmapLevel: 0, withBytes: inputs.tracks, bytesPerRow: TRACK_RES)
         }
-        return (wet, tracks)
+        let trail = trailMaps[slot]
+        if inputs.trail.count == TRAIL_RES * TRAIL_RES && trailVersions[slot] != inputs.trailVersion {
+            trailVersions[slot] = inputs.trailVersion
+            trail.replace(region: MTLRegionMake2D(0, 0, TRAIL_RES, TRAIL_RES), mipmapLevel: 0, withBytes: inputs.trail, bytesPerRow: TRAIL_RES)
+        }
+        return (wet, tracks, trail)
     }
 
     private func target(_ f: MTLPixelFormat, _ w: Int, _ h: Int, _ old: MTLTexture?) -> MTLTexture {

@@ -117,6 +117,8 @@ let NUDGE_LOOK = 6.0
 let NUDGE_MARGIN = 0.05
 /// Half the taxi's drawn width, the body's radius for the columns only.
 let NUDGE_BODY = 1.0
+/// The same on the shop's monster wheels, which stand out past the body.
+let NUDGE_BODY_MONSTER = 1.56
 private let NUDGE_LEAN_RATE = 10.0
 private let NUDGE_LEAN = 0.35
 
@@ -438,7 +440,8 @@ let FREE_TUNING = FreeTuning()
 /// What a set of shop parts does to the drive (`gearFor`, Game/Upgrades.swift): multipliers on the stock
 /// car's own numbers, `slide` whether the wheels charge a held drift, `slip` how much faster a cop's
 /// lose-the-taxi clocks run. Kept apart from `tune`.
-struct Gear: Equatable { var armor = 0.0, top = 1.0, pull = 1.0; var slide = false; var slip = 1.0 }
+/// `loco` and `locoPull` are Loco Mode's alone, over the other two.
+struct Gear: Equatable { var armor = 0.0, top = 1.0, pull = 1.0, loco = 1.0, locoPull = 1.0; var slide = false; var slip = 1.0 }
 
 /// The chrome wheels' power slide (shop part `tyres`): a handbrake held on past `driftHoldMin` keeps
 /// charging the drift's kick, in three steps shown by the sparks off the rear wheels (SlideSparks.swift),
@@ -919,6 +922,16 @@ final class FreeDrive {
         let pick = nearest ?? keep ?? cands.first { $0.ok } ?? cands.first { $0.off == prev } ?? cands[0]
         return (pick.off, cands, pick.off == 0 ? nil : cands[0].blockerIdx)
     }
+    /// Where the corner pilot takes the way to be shut: a wall, or the strip of riverwalk or park beside a
+    /// bridge (`BANK_LAND`). That strip is open ground to drive on, but it goes nowhere except the railing,
+    /// and a push toward the river with a bridge in reach means the bridge. Not for a car already on it.
+    private func stripAt(_ px: Double, _ pz: Double, _ r: Double) -> Bool {
+        guard let k = riverRoadKerbs(), pz > k.z0 + River.DECK_OVERHANG - r, pz < k.z1 - River.DECK_OVERHANG + r else { return false }
+        return !River.bridgeLines().contains { i in River.bridgeSpan(i).map { abs(px - $0.cx) < $0.outer - r } ?? false }
+    }
+    private func shut(_ px: Double, _ pz: Double, _ r: Double) -> Bool {
+        collider.distance(px, pz) < r || (stripAt(px, pz, r) && !stripAt(x, z, r))
+    }
     /// The player's own steering is safe without the pilot (`PILOT_LESS`): the path the car drives if
     /// it is left to swing toward `stickYaw` at `rate` stays clear of walls and traffic.
     private func ownPathOpen(_ stickYaw: Double, _ speed: Double, _ rate: Double, _ want: Double?) -> Bool {
@@ -943,7 +956,7 @@ final class FreeDrive {
             th += max(-rate * step, min(rate * step, freeWrap(stickYaw - th)))
             px += jsCos(th) * pace * step
             pz -= jsSin(th) * pace * step
-            if t <= PILOT_OWN_T + 1e-9 && collider.distance(px, pz) < R { return false }
+            if t <= PILOT_OWN_T + 1e-9 && shut(px, pz, R) { return false }
             if !landed, let want, abs(freeWrap(th - want)) < PILOT_LAND_DEG {
                 let fx = jsCos(want)
                 let fz = -jsSin(want)
@@ -973,7 +986,7 @@ final class FreeDrive {
         let oz = -jsSin(stickYaw)
         var a = 0.5
         while a <= own {
-            if collider.distance(x + ox * a, z + oz * a) < R { return false }
+            if shut(x + ox * a, z + oz * a, R) { return false }
             a += 0.5
         }
         return true
@@ -1156,7 +1169,7 @@ final class FreeDrive {
         var open = true
         var a = 0.5
         while a < d && pilotTurn == nil {
-            if collider.distance(x + dx * a / d, z + dz * a / d) < R { open = false; break }
+            if shut(x + dx * a / d, z + dz * a / d, R) { open = false; break }
             a += 0.5
         }
         if !open {
@@ -1309,7 +1322,7 @@ final class FreeDrive {
         taxi.parked = false
         var v = taxi.v
         let fitted = gear()
-        let top = (tune.loco ?? locoSpeed()) * fitted.top
+        let top = (tune.loco ?? locoSpeed()) * fitted.top * fitted.loco
         if kickLeft > 0 {
             kickLeft -= dt
             if taxi.braking || taxi.stun > 0 || kickLeft <= 0 {
@@ -1346,7 +1359,7 @@ final class FreeDrive {
         } else if v < 0 {
             v = min(max(want, 0), v + (want > 0 || taxi.braking ? tune.brake : max(tune.roll, 1)) * dt)
         } else if v < want {
-            v = min(want, v + (loco ? tune.locoAccel : tune.gasAccel) * fitted.pull * dt)
+            v = min(want, v + (loco ? tune.locoAccel * fitted.locoPull : tune.gasAccel) * fitted.pull * dt)
         } else {
             v = max(want, v - (held ? tune.brake : tune.roll) * dt)
         }
@@ -1371,7 +1384,7 @@ final class FreeDrive {
                     let on = (z - (taxi.stuntHinge ?? z)) * (taxi.stuntDir ?? 1) > 0
                     let th = on ? (drawbridge()?.freeStunt?.angle() ?? 0) : 0
                     // The floor is a backstop: `clearsGap` has already said it gets to the lip.
-                    archV = max(LEAF_MIN_V, climbStep(archV, th, dt, top: top, pull: tune.locoAccel * fitted.pull))
+                    archV = max(LEAF_MIN_V, climbStep(archV, th, dt, top: top, pull: tune.locoAccel * fitted.pull * fitted.locoPull))
                     taxi.rampV = archV
                     v = archV * jsCos(th)
                 }
@@ -1421,7 +1434,8 @@ final class FreeDrive {
             return
         }
 
-        let push = stick()
+        // Nobody steers a car going round on oil (OilSlick.swift): it rolls on the way it was going.
+        let push = taxi.oilYaw != 0 ? nil : stick()
         var target: Double? = nil
         debug.push = push
         debug.detent = false
@@ -1748,7 +1762,7 @@ final class FreeDrive {
                     let rate = bridge.phase == "lifting" ? LEAF_RATE : 0
                     if let h0 = stunt.hingeFor(laneId), stunt.angle() > SMASH_FLAT,
                        !clearsGap(v, (h0.z - z) * dir, stunt.angle(), stunt.leafLen,
-                                  top: top, pull: tune.locoAccel * fitted.pull, rate: rate) { verdict = nil }
+                                  top: top, pull: tune.locoAccel * fitted.pull * fitted.locoPull, rate: rate) { verdict = nil }
                 }
                 if verdict == "flat" {
                     smashing = (dir, bridge.laneIds[dir > 0 ? 1 : 0])
@@ -1850,7 +1864,7 @@ final class FreeDrive {
             if !nudgePosts.isEmpty {
                 let sp = jsHypot(wx, wz)
                 let m: XZ? = sp > STOPPED_V ? XZ(x: wx / sp, z: wz / sp) : nil
-                let n = nudgeRoundPosts(x, z, m, sp * dt / Double(steps), NUDGE_BODY, nudgePosts,
+                let n = nudgeRoundPosts(x, z, m, sp * dt / Double(steps), taxi.monster ? NUDGE_BODY_MONSTER : NUDGE_BODY, nudgePosts,
                                         room: { [unowned self] a, b in self.collider.distance(a, b) })
                 x += n.x
                 z += n.z
@@ -1964,8 +1978,8 @@ final class FreeDrive {
         if abs(lean) < 1e-4 { lean = 0 }
         taxi.x = x
         taxi.z = z
-        taxi.yaw = freeWrap(yaw + lean)
-        taxi.freeLean = lean
+        taxi.yaw = freeWrap(yaw + lean + taxi.oilYaw)
+        taxi.freeLean = lean + taxi.oilYaw
         taxi.v = v
         taxi.speedFactor = abs(v) / SPEED
         taxi.freeSlip = slip

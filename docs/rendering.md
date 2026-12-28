@@ -2428,6 +2428,26 @@ nothing for the player; a player who follows it gets a dry road. Measured: 158 u
 **The route band** is painted over snow rather than added (`SNOW_ROUTE_OPACITY` 0.62, normal
 blend): additive over white is white, and the band went to a glare. `?blend=` still wins.
 
+### The paint exhaust's trail — `game/painttrail.js`
+
+The shop part that paints the streets ([gameplay.md](gameplay.md#parts-on-the-street)). The paint is a map rather
+than marks: 640² texels of a byte over the same 187 units as the snow's tracks, painted on the CPU and uploaded
+at most 15 times a second. So a whole shift of driving costs what one stripe does. There is no pool to run out,
+no overdraw, and road, curb, lawn and bridge deck wear one coat. The only new draws are the pipes and the blobs in the air.
+
+- **A texel holds how far inside the paint it is**, 0.5 at the edge and 1 from `SOFT` 0.6 units in, and the shader cuts
+  it at 0.5. That draws a clean curve at any zoom off texels 0.29 of a unit wide, and the slope beside the edge is what is lit: a
+  second read a step toward the light gives a dark side and a thin white line just inside the other. Paint goes
+  down by `max`, so a street driven twice is no thicker.
+- **It is read by every surface that wears the snow** (`TRAIL_GLSL` in util/geo.js, `util/gputrail.js` for WebGPU),
+  after the snow, so it lies on top of it. Vehicles and water stay out for the snow's reasons. Below y 0.75 only, except on
+  the bridge decks (`SNOW_DECK`). Idle behind a uniform branch until something is painted. `?snowshader=classic` compiles it
+  out along with the snow, and the part then paints nothing.
+- **One shift's paint at a time**, wiped while the screen is black between them. The last shift's used to stay in a second
+  channel and break up over 40 s under the new color, and two colors at once was too much to read the street through.
+- **Three colors, `trailInks` in palette.js**: pink, violet, orange. Blue and turquoise were tried and dropped: a city
+  painted blue reads as flooded, and turquoise and lime sit too near the green of a waiting rider.
+
 ### The holidays — `game/holidaylights.js`, the fir in `city/props.js`
 
 In December and January, by the device's date (`HOLIDAY_MONTHS`/`getHoliday` in util/shot.js,
@@ -2669,6 +2689,9 @@ focus is off while it is inked.
 **The weight of a line says something** in the four looks built on `tone` (Dots). The frame's second attachment had
 a channel free, and it carries whose each pixel is (`game/inkclass.js`): scenery, ground, rider, police, traffic,
 taxi. Transparent things that write no depth (a headlight's pool, a disc on the road) stay scenery.
+A thing too faint to see that still writes depth is the opposite case, because the ink outlines the depth: the garage's
+repair keeps an invisible ball in its dust, and it came out as a glass bubble round the taxi. The class blends by alpha
+like the rest of the frame, so such a mesh has to write it whole (`inkStamp`, and `InkClass.stamps` in the app).
 
 - `heavy`: a 2 px outline round everything that drives, thinner lines on the city, and no dots or black on car paint.
 - `yours`: a white ring outside the black on the taxi and waiting riders, a red one on police.

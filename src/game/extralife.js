@@ -22,10 +22,14 @@ import { isGhostPart } from '../geometry/ghostoutline.js';
 
 /** Seconds of wall clock after the wreck. */
 export const RISE = 0.4;               // the ghost lifts out, once the fireball has opened
+// The wreck goes white and is gone as the ghost thickens over it: left lying there, it was hardly bent and read as a
+// new taxi already, and then came another (Tyler, 2026-12-27).
+export const LEAVE = RISE + 0.15;
 export const RESPAWN = 2.05;           // the new taxi
 export const GONE = 2.9;               // the ghost has faded
 /** How long the new taxi flashes for, and nothing can hurt or bust it. */
-export const FLASH = 1.5;
+export const FLASH = 2.2;
+const FLASH_HOLD = 0.2;      // plain white first, while it pops up
 
 const GROW = 1.3;            // and it swells as it goes, to be seen at play zoom
 const HEIGHT = 15;           // units up by GONE
@@ -38,6 +42,10 @@ const LOBES = 6;             // wisps along the tail's hem
 const PAINT = 0.24;          // of the taxi's own colours left in it
 const THIN = 0.6;            // alpha facing the camera...
 const RIM = 0.55;            // ...and what the edge adds
+// How far the depth-only copy stands behind the body it is a copy of. In the same place, the body is drawn only
+// where the two depths tie, and the iPhone app counts a tie as hidden: its ghost was the comic ink's outline of the
+// copy with nothing inside (Tyler, 2026-12-28).
+const BEHIND = 0.03;
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const smooth = (u) => { const t = clamp01(u); return t * t * (3 - 2 * t); };
@@ -56,13 +64,25 @@ export function soulAt(t) {
     pitch: 0.3 * smooth(u * 2.5),
   };
 }
-/** The new taxi `t` seconds after it appears: how white it is, 0..1, and its size against the real one's. */
+/**
+ * How much of the depth-only copy is left at `t`, 1 to 0. The ink reads depth, so its lines stay black however faint
+ * the ghost gets: they are taken off from the tail up, and are gone by the time it is half faded.
+ */
+export const linesAt = (t) => 1 - clamp01((t - FADE_FROM) / ((GONE - FADE_FROM) * 0.5));
+
+/**
+ * The new taxi `t` seconds after it appears: how white it is, 0..1, and its size against the real one's. The flashes
+ * start slow and come faster and faster, and stop on its own paint: that is the frame it can be hurt again (Tyler,
+ * 2026-12-27: "it can't take any damage while it's just been respawned, and then it's about to become like real").
+ */
 export function flashAt(t) {
   if (t >= FLASH) return { white: 0, size: 1 };
-  const u = t / FLASH;
+  const u = clamp01((t - FLASH_HOLD) / (FLASH - FLASH_HOLD));
+  // Seven and a half turns, so it ends dark: 1.4 flashes a second at the start and 6 by the end.
+  const turns = 7.5 * u * (0.37 + 0.63 * u);
   const pop = Math.min(1, t / 0.32) - 1;
   return {
-    white: t < 0.22 ? 1 : (0.5 + 0.5 * Math.cos((t - 0.22) * Math.PI * 2 * 4)) * (1 - u * 0.75),
+    white: 0.5 + 0.5 * Math.cos(turns * Math.PI * 2),
     size: Math.max(0.05, 1 + 2.7 * pop ** 3 + 1.7 * pop ** 2),
   };
 }
@@ -142,7 +162,7 @@ export function soulShape(group) {
     const g = o.geometry;
     // Not the wheels: they are down where the tail is.
     if (o.isMesh && g?.attributes.color && g.attributes.normal && o.material.visible && !isGhostPart(o)
-      && !/wheel|brake|turn-/.test(o.name) && Math.abs(o.matrixWorld.determinant()) > 1e-6) {
+      && !/wheel|monster|brake|turn-/.test(o.name) && Math.abs(o.matrixWorld.determinant()) > 1e-6) {
       const { position, normal, color: paint } = g.attributes;
       m.multiplyMatrices(toGroup, o.matrixWorld);
       nm.getNormalMatrix(m);
@@ -226,11 +246,13 @@ export function createExtraLife({ scene, group, halo, setWhite, onRespawn = () =
       const high = Math.max(shape.pos[a * 3 + 1], shape.pos[b * 3 + 1], shape.pos[c * 3 + 1]);
       if (high < WAIST - 0.3) continue;
       body.push(a, b, c);
-      if (low > WAIST) solid.push(a, b, c);
+      if (low > WAIST) solid.push([low, a, b, c]);
     }
+    // Highest first, so the front of the list is what is left while its lines come off (`linesAt`).
+    solid.sort((p, q) => q[0] - p[0]);
     const position = new THREE.BufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage);
     const colour = new THREE.BufferAttribute(new Float32Array(count * 4), 4).setUsage(THREE.DynamicDrawUsage);
-    for (const [mesh, index] of [[depth, solid], [soul, [...tailIndex(cars), ...body]]]) {
+    for (const [mesh, index] of [[depth, solid.flatMap(([, a, b, c]) => [a, b, c])], [soul, [...tailIndex(cars), ...body]]]) {
       mesh.geometry.dispose();
       mesh.geometry = new THREE.BufferGeometry();
       mesh.geometry.setAttribute('position', position);
@@ -254,6 +276,10 @@ export function createExtraLife({ scene, group, halo, setWhite, onRespawn = () =
     root.rotation.set(at.roll, run.yaw + at.yaw, at.pitch, 'YXZ');
     root.scale.setScalar(scale * mix(1, GROW, smooth((t - RISE) / 1)));
     local.copy(eye).applyQuaternion(quat.setFromEuler(root.rotation).invert());
+    depth.position.copy(local).multiplyScalar(-BEHIND / root.scale.x);
+    const lines = Math.round(depth.geometry.index.count / 3 * linesAt(t)) * 3;
+    depth.visible = lines > 0;
+    depth.geometry.setDrawRange(0, lines);
     const { pos, nor, col, keep } = shape;
     const P = run.position.array;
     const C = run.colour.array;
@@ -307,7 +333,12 @@ export function createExtraLife({ scene, group, halo, setWhite, onRespawn = () =
       if (!run) return;
       run.t += dt;
       draw(run.t);
-      if (!run.respawned && run.t >= RESPAWN) { run.respawned = true; onRespawn(); }
+      if (!run.respawned) {
+        const there = run.t < LEAVE;
+        setWhite(there ? smooth((run.t - 0.15) / (RISE - 0.15)) : 0);
+        group.visible = there;
+      }
+      if (!run.respawned && run.t >= RESPAWN) { run.respawned = true; group.visible = true; onRespawn(); }
       if (!run.respawned) return;
       const since = run.t - RESPAWN;
       const { white, size } = flashAt(since);
@@ -331,6 +362,7 @@ export function createExtraLife({ scene, group, halo, setWhite, onRespawn = () =
       if (!run) return;
       run = null;
       root.visible = false;
+      group.visible = true;
       group.scale.setScalar(scale);
       setWhite(0);
     },

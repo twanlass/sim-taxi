@@ -20,6 +20,7 @@
  *   out of the way (`plow`, sim/collisions.js). It used to halve small hits only, and nobody felt it.
  * - The motor raises the gas's top as well as Loco's, so it is felt between corners and not only on the
  *   button.
+ * - The rocket engine is Loco Mode alone, faster still and much sooner (`loco`, `locoPull`).
  * - The wheels charge a held drift into a bigger kick (`DRIFT_CHARGE`, game/freedrive.js). They used to be
  *   grip and a tighter circle, which only made the same corner tidier; Tyler wanted power slides.
  * - The chameleon paint runs both of a cop's lose-the-taxi clocks at `SLIP` times the speed
@@ -38,21 +39,46 @@ export const REPAIR_ID = 'repair';
  * once, most can by the second visit, and `STARTER` covers the rest.
  *
  * `spot` is a place on the taxi with room for one part (Tyler, 2026-12-25: "One at a time" on the back of the
- * roof; the trunk works the same way, for the magnet and the ejector seat, and a taxi wears one hat). Buying one takes off whichever was there, with nothing back for it, and `short` is what the
+ * roof; the trunk works the same way, for the magnet, the ejector seat and the spoiler, a taxi wears one hat, and one thing comes out of its exhaust). Buying one takes off whichever was there, with nothing back for it, and `short` is what the
  * invoice calls that. A part that was replaced is for sale again.
+ *
+ * `shift` marks a part that is good for one shift (Tyler, 2026-12-28), for the ones strong enough that owning them
+ * for the run leaves it nothing to fear: at the next visit to the garage it falls off rusted and crumbles
+ * (game/partfall.js). Everything else stays on until the run ends. What such a part goes on over comes back (`under`):
+ * a part for the run lost to one that lasts a shift would be a trap. The monster wheels were $120, the glove
+ * $100 and the ram bar $60 while they lasted.
+ *
+ * `needs` is the part a taxi has to have already before this one is dealt: the rocket engine is the step up from
+ * the hot rod motor (Tyler, 2026-12-27: "upgrade from hotrod"), and goes on beside it.
+ *
+ * **`spot: 'item'` makes it an item** (Tyler, 2026-12-28: "one time use", "only one equipped per round", "auto used"):
+ * the taxi carries one, in the slot over the gas (game/itemslot.js), it goes off once, and it is gone.
+ * `tap` is one the player sets off, by tapping the slot (Tyler, later that day: "let the player tap the button to use
+ * them when they want", and the extra life "can just be triggered automatically"). `ITEM_FIRE`, `startItem` and
+ * `useItem` in main.js. The oil is $30 against the $75 it was when it reloaded.
  */
 export const PARTS = Object.freeze([
-  { id: 'bar', name: 'Ram bar', kind: 'useful', cost: 60, does: ['Double the HP,', 'shoves cars'],
-    about: 'Twice the HP. Cars get shoved out of your way, and stone walls barely hurt.', built: true },
+  { id: 'bar', name: 'Ram bar', kind: 'useful', cost: 40, does: ['Double the HP', 'for one shift'], shift: true,
+    about: 'Twice the HP. Cars get shoved out of your way, and stone walls barely hurt. Wears out in one shift.', built: true },
   { id: 'engine', name: 'Hot rod motor', kind: 'useful', cost: 90, does: ['Faster gas,', 'faster Loco'],
     about: 'Quicker off the line, and a higher top speed. Loco Mode is faster too.', built: true },
-  { id: 'tyres', name: 'Chrome wheels', kind: 'useful', cost: 60, does: ['Hold a drift,', 'bigger boost'],
+  { id: 'jet', name: 'Rocket engine', kind: 'useful', cost: 150, does: ['Loco Mode', 'on a rocket'], spot: 'trunk', short: 'rocket', needs: 'engine',
+    about: 'A rocket sunk into a steel trunk. It fires with Loco Mode, and paints your hood red.', built: true },
+  { id: 'tyres', name: 'Chrome wheels', kind: 'useful', cost: 60, does: ['Hold a drift,', 'bigger boost'], spot: 'wheels', short: 'chrome',
     about: 'Keep holding a drift and the sparks change color. The longer you hold it, the bigger the boost.', built: true },
-  { id: 'glove', name: 'Boxing glove', kind: 'useful', cost: 100, does: ['Punches cars', 'out of the way'],
-    about: 'Punches the car in front out of your way before you hit it. Ready again in under a second.', built: true },
+  { id: 'monster', name: 'Monster wheels', kind: 'useful', cost: 60, does: ['Flatten cars', 'for one shift'], spot: 'wheels', short: 'monsters', shift: true,
+    about: 'Flattens any car, but not trucks. They wear out in one shift, and your old wheels go back on.', built: true },
+  { id: 'glove', name: 'Boxing glove', kind: 'useful', cost: 60, does: ['Punches cars', 'for one shift'], shift: true,
+    about: 'Punches the car in front out of your way before you hit it. Wears out in one shift.', built: true },
   { id: 'magnet', name: 'Rider magnet', kind: 'useful', cost: 100, does: ['Riders fly off', 'the curb to you'], spot: 'trunk', short: 'magnet',
     about: 'Pulls riders off the curb from down the street. They hang on the back for the ride.', built: true },
-  { id: 'life', name: 'Extra life', kind: 'useful', cost: 100, does: ['Wreck it, get', 'a new taxi'],
+  { id: 'oil', name: 'Oil slick', kind: 'useful', cost: 30, does: ['One slick, and', 'cops spin out'], spot: 'item', tap: true, short: 'oil slick',
+    about: 'Cop on your tail? Tap the button to pour oil behind you, once. They spin out and give up. So do you, if you drive on it.', built: true },
+  { id: 'siren', name: 'Fake siren', kind: 'useful', cost: 25, does: ['Cars pull over,', 'cops look away'], spot: 'item', tap: true, short: 'siren',
+    about: 'Tap the button and you pass for a cop for 10 seconds, once. Traffic pulls over, and the real ones stop chasing you.', built: true },
+  { id: 'spoiler', name: 'Rear spoiler', kind: 'useful', cost: 60, does: ['Land a jump,', 'get a boost'], spot: 'trunk', short: 'spoiler',
+    about: 'Land a jump off a bridge or a ramp and you come down with a burst of speed.', built: true },
+  { id: 'life', name: 'Extra life', kind: 'useful', cost: 100, does: ['Wreck it, get', 'one new taxi'], spot: 'item', short: 'extra life',
     about: 'Wreck the taxi and its ghost floats up to heaven. A brand new one appears on the spot. Good for one wreck.', built: true },
   { id: 'eject', name: 'Ejector seat', kind: 'fun', cost: 75, does: ['Riders sit out', 'back, then blast'], spot: 'trunk', short: 'ejector',
     about: 'Riders sit out on your trunk. Get close and they blast off into their building.', built: true },
@@ -62,12 +88,18 @@ export const PARTS = Object.freeze([
     about: 'When a cop gets close it squawks, and stuns them for a few seconds.', built: true },
   { id: 'disco', name: 'Disco ball', kind: 'fun', cost: 8, does: ['Sidewalks', 'start dancing'], spot: 'roof', short: 'disco',
     about: 'People on the sidewalk stop and dance as you drive by.', built: true },
+  { id: 'paint', name: 'Paint exhaust', kind: 'fun', cost: 25, does: ['Paints every', 'street you drive'], spot: 'pipe', short: 'paint exhaust',
+    about: 'Paints the road behind you, everywhere you go. A new color every shift.', built: true },
   { id: 'sombrero', name: 'Sombrero', kind: 'fun', cost: 8, does: ['A very', 'big hat'], spot: 'hat', short: 'sombrero',
     about: "It doesn't do anything. It's a very big hat.", built: true },
   { id: 'beanie', name: 'Snow beanie', kind: 'fun', cost: 8, does: ['A cozy', 'woolly hat'], spot: 'hat', short: 'beanie',
     about: "It doesn't do anything. But look how cozy.", built: true },
   { id: 'cowboy', name: 'Cowboy hat', kind: 'fun', cost: 8, does: ['Yee-haw,', 'partner'], spot: 'hat', short: 'cowboy hat',
     about: "It doesn't do anything. You'll say howdy anyway.", built: true },
+  { id: 'dog', name: 'Dog ears', kind: 'fun', cost: 8, does: ['Comes with', 'the tongue'], spot: 'hat', short: 'dog ears',
+    about: "It doesn't do anything. It's a very good taxi.", built: true },
+  { id: 'mohawk', name: 'Mohawk', kind: 'fun', cost: 8, does: ['Punk', 'rocket'], spot: 'hat', short: 'mohawk',
+    about: "It doesn't do anything. It's got attitude.", built: true },
 ].map((p) => Object.freeze(p)));
 /**
  * What the hats and the disco ball cost: the pay for the shortest ride there is (`priceFor` a block, game/fares.js),
@@ -77,16 +109,24 @@ export const PARTS = Object.freeze([
 export const STARTER = 8;
 /** What the first deck of a run leaves out: every fun part dearer than that. */
 const NOT_FIRST = PARTS.filter((p) => p.kind === 'fun' && p.cost > STARTER).map((p) => p.id);
+/** Whether `id` is good for one shift and no more. `?wearout=classic` keeps every part for the run. */
+export function wearsOut(id, search = globalThis.window?.location?.search ?? '') {
+  return Boolean(partOf(id)?.shift) && new URLSearchParams(search).get('wearout') !== 'classic';
+}
 /** What fitting `id` to a taxi with `parts` would take off it: another part's id, or null. */
 export function replaces(parts, id) {
   const spot = partOf(id)?.spot;
   return (spot && PARTS.find((p) => p.spot === spot && p.id !== id && parts[p.id])?.id) || null;
 }
+/** The one-use item a taxi with `parts` is carrying, or null. */
+export const itemOn = (parts) => PARTS.find((p) => p.spot === 'item' && parts[p.id])?.id ?? null;
 /** `parts` with `id` on as well, and off it whatever was in the way. */
 export function withPart(parts, id) {
   const old = replaces(parts, id);
   return { ...parts, ...(old ? { [old]: 0 } : null), [id]: 1 };
 }
+/** Whether a taxi with `parts` can be sold `p`: built, not on it already, and with what it `needs` under it. */
+const sells = (p, parts) => p.built && !parts[p.id] && (!p.needs || parts[p.needs] > 0);
 /** How many of each kind the dice show, while there are that many left to sell: the classic menus' offer. */
 export const OFFER = Object.freeze({ useful: 2, fun: 2 });
 /** The deck's: what is dealt at the door, and what is in the pack. Short of one kind, the other fills in. */
@@ -110,8 +150,8 @@ export const rerollPrice = (rolls) => (dollarStore() ? 1 : REROLL_STEP * (rolls 
 
 const isHat = (id) => partOf(id)?.spot === 'hat';
 /**
- * `pool` with one hat left in it, any of them. The hats do nothing, and there are three of them to four other fun
- * parts: a ticket each made 43% of the fun cards a hat, and one between them is 20%, as it was with the sombrero alone.
+ * `pool` with one hat left in it, any of them. The hats do nothing, and there are five of them to five other fun
+ * parts: a ticket each would make half of the fun cards a hat, and one between them is one in six, as it was with the sombrero alone.
  */
 function oneHat(rng, pool, id = (p) => p) {
   const hats = pool.filter((p) => isHat(id(p)));
@@ -125,7 +165,7 @@ function oneHat(rng, pool, id = (p) => p) {
  */
 export function drawOffer(rng, parts, last = []) {
   return Object.entries(OFFER).flatMap(([kind, count]) => {
-    const pool = PARTS.filter((p) => p.built && p.kind === kind && !parts[p.id]).map((p) => p.id);
+    const pool = PARTS.filter((p) => p.kind === kind && sells(p, parts)).map((p) => p.id);
     const picked = [];
     for (const some of [pool.filter((id) => !last.includes(id)), pool.filter((id) => last.includes(id))]) {
       const from = oneHat(rng, picked.some(isHat) ? some.filter((id) => !isHat(id)) : some);
@@ -135,7 +175,7 @@ export function drawOffer(rng, parts, last = []) {
   });
 }
 /** What is left to deal beside the cards in `not`: a second hat never is. */
-const undealt = (parts, not) => PARTS.filter((p) => p.built && !parts[p.id] && !not.includes(p.id) && !(isHat(p.id) && not.some(isHat)));
+const undealt = (parts, not) => PARTS.filter((p) => sells(p, parts) && !not.includes(p.id) && !(isHat(p.id) && not.some(isHat)));
 /** `count` of the parts for sale to a taxi that has `parts`, none of them in `not`. */
 export function drawParts(rng, parts, count, not = []) {
   const pool = oneHat(rng, undealt(parts, not), (p) => p.id);
@@ -154,7 +194,7 @@ export function drawParts(rng, parts, count, not = []) {
 /** Whether a pack could hold anything beside the cards dealt. */
 export const canOpen = (parts, ids) => undealt(parts, ids).length > 0;
 /** Whether a roll could show anything that is not on the invoice already. */
-export const canReroll = (parts, ids) => PARTS.some((p) => p.built && !parts[p.id] && !ids.includes(p.id));
+export const canReroll = (parts, ids) => PARTS.some((p) => sells(p, parts) && !ids.includes(p.id));
 
 /** A repair, by how much of the car is missing: $10 for a scratch, $40 for one on its last legs. */
 export const REPAIR_MIN = 10;
@@ -171,6 +211,9 @@ const WALL_ARMOR = 0.25;
 const TOP = 1.18;
 const PULL = 1.35;
 const SLIP = 2;
+// The rocket's, over whatever the motor makes of them and on Loco alone, so the button is what it changes.
+const LOCO = 1.14;
+const LOCO_PULL = 1.6;
 
 /**
  * `damage` as the ram bar leaves it. `bar` is whether there is one. Not rounded: a head-on is 49, and half
@@ -181,9 +224,10 @@ export const armored = (damage, bar) => (bar ? damage * ARMOR : damage);
 export const wallArmored = (damage, bar) => (bar ? damage * WALL_ARMOR : damage);
 
 /** What a set of parts does to the drive: multipliers on the stock car's own numbers. */
-export function gearFor({ bar, engine, tyres, cham }) {
+export function gearFor({ bar, engine, jet, tyres, cham }) {
   return {
     armor: bar ? 1 : 0, top: engine ? TOP : 1, pull: engine ? PULL : 1,
+    loco: jet ? LOCO : 1, locoPull: jet ? LOCO_PULL : 1,
     slide: Boolean(tyres), slip: cham ? SLIP : 1,
   };
 }
@@ -201,12 +245,24 @@ const clean = (raw) => Object.keys(raw ?? {}).filter((id) => partOf(id) && raw[i
 export function createTaxiParts(store, { pack = true } = {}) {
   let parts = clean(null);
   let saves = false;
+  // What each part that wears out went on over, by its id: put back when it goes, and not for sale until then.
+  let under = {};
+  // The break each of those was bought in, which it outlasts.
+  let bought = {};
+  const bolt = (id) => {
+    const old = replaces(parts, id);
+    if (old && wearsOut(id)) under[id] = old;
+    else delete under[old];
+    parts = withPart(parts, id);
+    bought[id] = offer?.key;
+  };
+  const owned = () => Object.values(under).reduce((all, id) => ({ ...all, [id]: 1 }), parts);
   let offer = null;
   // No deck dealt yet this run.
   let first = true;
   const showing = () => {
     const ids = offer.ids.filter((id) => !parts[id]);
-    return { ids, reroll: (pack ? !offer.rolls && canOpen(parts, offer.ids) : canReroll(parts, offer.ids)) ? rerollPrice(offer.rolls) : null };
+    return { ids, reroll: (pack ? !offer.rolls && canOpen(owned(), offer.ids) : canReroll(owned(), offer.ids)) ? rerollPrice(offer.rolls) : null };
   };
   return {
     parts: () => ({ ...parts }),
@@ -217,22 +273,34 @@ export function createTaxiParts(store, { pack = true } = {}) {
       saves = save;
       offer = null;
       first = true;
+      under = {};
+      bought = {};
       if (!saved) { parts = clean(null); return; }
       try { parts = clean(JSON.parse(store?.getItem(PARTS_KEY) ?? 'null')); } catch { parts = clean(null); }
     },
     /** Bolt on each of `ids`, and take off what one of them replaces. */
     fit(ids) {
-      for (const id of ids) if (partOf(id)) parts = withPart(parts, id);
+      for (const id of ids) if (partOf(id)) bolt(id);
       if (saves) try { store?.setItem(PARTS_KEY, JSON.stringify(parts)); } catch { /* see read() in days.js */ }
     },
-    /** One torn off by a crash (game/partloss.js): for sale again, with nothing back for it. */
+    /** One torn off by a crash (game/partloss.js) or worn out: for sale again, with nothing back for it but what it went on over. */
     lose(id) {
       if (!partOf(id)) return;
-      parts = { ...parts, [id]: 0 };
+      parts = { ...parts, [id]: 0, ...(under[id] ? { [under[id]]: 1 } : null) };
+      delete under[id];
       if (saves) try { store?.setItem(PARTS_KEY, JSON.stringify(parts)); } catch { /* see read() in days.js */ }
     },
+    /**
+     * Back at the garage, in the break `key`: the ids of what has worn out since it was bought, now off the car, and
+     * what they covered is back on. Coming in twice in one break wears nothing out.
+     */
+    wearOut(key) {
+      const ids = PARTS.map((p) => p.id).filter((id) => parts[id] && wearsOut(id) && bought[id] !== key);
+      for (const id of ids) this.lose(id);
+      return ids;
+    },
     /** Any set of parts, for the tools: on the car, never in the store. */
-    put(next) { for (const id of Object.keys(next)) if (partOf(id)) parts = next[id] > 0 ? withPart(parts, id) : { ...parts, [id]: 0 }; },
+    put(next) { for (const id of Object.keys(next)) if (partOf(id)) { if (next[id] > 0) bolt(id); else { parts = { ...parts, [id]: 0 }; delete under[id]; } } },
     /** What `ids` cost right now. */
     bill: (ids, health) => ids.reduce((sum, id) => sum
       + (id === REPAIR_ID ? repairPrice(health) : parts[id] ? 0 : partPrice(id)), 0),
@@ -243,18 +311,20 @@ export function createTaxiParts(store, { pack = true } = {}) {
      */
     offer(key, rng) {
       if (offer?.key !== key) {
-        offer = { key, ids: pack ? drawParts(rng, parts, DEALT, first ? NOT_FIRST : []) : drawOffer(rng, parts), rolls: 0 };
+        offer = { key, ids: pack ? drawParts(rng, owned(), DEALT, first ? NOT_FIRST : []) : drawOffer(rng, owned()), rolls: 0 };
         first = false;
       }
       return showing();
     },
     /** Open the break's one pack, which adds to the offer, or roll the dice on it. Whoever calls it has taken the money. */
     reroll(rng) {
-      offer = { ...offer, ids: pack ? [...offer.ids, ...drawParts(rng, parts, PACKED, offer.ids)] : drawOffer(rng, parts, offer.ids), rolls: offer.rolls + 1 };
+      offer = { ...offer, ids: pack ? [...offer.ids, ...drawParts(rng, owned(), PACKED, offer.ids)] : drawOffer(rng, owned(), offer.ids), rolls: offer.rolls + 1 };
       return showing();
     },
     clear() {
       parts = clean(null);
+      under = {};
+      bought = {};
       offer = null;
       first = true;
       try { store?.removeItem(PARTS_KEY); } catch { /* soft */ }

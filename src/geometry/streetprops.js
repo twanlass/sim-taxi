@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bakeColor, bakeColors } from '../util/geo.js';
 import { color } from '../palette.js';
+import { BENCH_LEN, benchParts } from '../city/props.js';
+import { makeRng } from '../util/rng.js';
 
 // The street furniture the taxi can knock over (game/streetprops.js): a blue post box and a hot dog cart
 // under a striped umbrella on the kerb, a café table, a sandwich board and a newspaper box on the square by
@@ -154,17 +156,17 @@ export const CAFE_HALF = { x: CAFE.top, z: CAFE.top };
 
 /**
  * A café table under a green and white umbrella, with three stools round it. `stools: false` is the same
- * table once it has been hit: the stools are its spray by then (`stoolGeometry`).
+ * table once it has been hit: the stools are its spray by then (`stoolGeometry`). `canopy` is a palette name.
  */
-export function cafeTableGeometry({ stools = true } = {}) {
+export function cafeTableGeometry({ stools = true, canopy = 'cafeGreen' } = {}) {
   const { top, height, pole, canopyR, canopyH, stoolR } = CAFE;
   const parts = [];
   drum(parts, 0.2, 0.2, 0.05, 0, 0, 0, 'cafeSteel');
   drum(parts, 0.04, 0.04, pole - 0.05, 0, 0.05, 0, 'cafeSteel', 6);
   drum(parts, top, top, 0.06, 0, height, 0, 'cafeCanvas', 12);
   // The canopy is an open cone, so it is lined underneath: a table on its side shows the inside of it.
-  parts.push(umbrellaCanopy(canopyR, canopyH, 0, pole, 'cafeGreen', 'cafeCanvas'));
-  drum(parts, canopyR, canopyR * 0.98, 0.03, 0, pole - 0.03, 0, 'cafeGreen', 8);
+  parts.push(umbrellaCanopy(canopyR, canopyH, 0, pole, canopy, 'cafeCanvas'));
+  drum(parts, canopyR, canopyR * 0.98, 0.03, 0, pole - 0.03, 0, canopy, 8);
   if (stools) {
     for (let k = 0; k < 3; k++) {
       const a = (k / 3) * Math.PI * 2 + 0.5;
@@ -173,6 +175,23 @@ export function cafeTableGeometry({ stools = true } = {}) {
       parts.push(stool);
     }
   }
+  return merged(parts);
+}
+
+/**
+ * The park bench (`benchParts`), facing +Z. `slats: false` is the iron it leaves behind: the slats are its
+ * spray (`plankGeometry`).
+ */
+export const BENCH_HALF = { x: BENCH_LEN / 2, z: 0.31 };
+export function benchGeometry({ slats = true } = {}) {
+  const parts = benchParts(0, 0, 0, 0, makeRng(3));
+  return merged(slats ? parts : parts.slice(4));
+}
+
+/** A length of one of its slats, snapped off. */
+export function plankGeometry() {
+  const parts = [];
+  box(parts, BENCH_LEN * 0.55, 0.07, 0.22, 0, 0.035, 0, 'benchSlat');
   return merged(parts);
 }
 

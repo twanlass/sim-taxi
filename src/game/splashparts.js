@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { DISCO_R } from '../geometry/rooftoys.js';
+import { dogIdle } from '../geometry/dogears.js';
+import { SPIKE_COUNT } from '../geometry/mohawk.js';
 import { createSparkles } from './sparkles.js';
+import { jetLit } from './jet.js';
 import { PARTS } from './upgrades.js';
 
 /**
@@ -85,6 +88,16 @@ export function wearSplashPart(taxi, id, at) {
       neck: 0.68 + 0.5 * p.up - 0.2 * p.ring + 0.12 * p.drag,
       jaw: 0.95 * Math.max(p.up, p.drag), level: 1, head: 1 + 0.45 * p.up + 0.3 * p.drag,
     }),
+    // It lights as the plume would, and rocks on its bolts under the landings.
+    jet: (p, t) => {
+      const { frame, flames } = taxi.jet;
+      frame.rotation.z = 0.09 * p.ring + 0.06 * p.drag;
+      const lit = jetLit(t - at.ignite, flames.length);
+      flames.forEach((m, n) => { m.visible = n === lit?.n; });
+      if (lit) flames[lit.n].scale.set(lit.long, lit.wide, lit.wide);
+    },
+    // The plate flaps up as it lands, and the nozzle has a look out as it burns away. Nothing pours.
+    oil: (p) => taxi.poseOil({ flip: Math.min(1, 0.35 * p.up + 0.7 * Math.abs(p.ring) + p.drag), out: p.drag }),
     disco: (p, t) => taxi.spinDisco(t * 2.6),
     // The halo is on nothing: it is left behind by the fall and the launch, and catches the car up.
     life: (p) => {
@@ -92,6 +105,7 @@ export function wearSplashPart(taxi, id, at) {
       part.rotation.z = 0.5 * p.drag + 0.1 * p.ring;
     },
     cham: (p, t, pose) => taxi.updatePaint(pose.yaw + t * 1.1),
+    monster: (...args) => moves.tyres(...args),
     tyres: (p, t, pose) => {
       const dt = last === null ? 0 : t - last;
       const rolled = pose.along - along;
@@ -105,6 +119,28 @@ export function wearSplashPart(taxi, id, at) {
   const hat = (p) => {
     part.position.y = y + 0.42 * p.hop;
     part.rotation.z = 0.12 * p.hop + 0.16 * p.drag;
+  };
+  // Ears flung up on the way down, and both of them and the tongue out behind as it goes.
+  moves.dog = (p, t) => {
+    hat(p);
+    const { ears, tongue } = dogIdle(t);
+    const flap = Math.sin(t * 24);
+    ears.forEach((ear, n) => {
+      ear.back += 1.5 * p.up - 0.4 * p.ring + (0.95 + 0.08 * flap) * p.drag;
+      ear.out += 0.5 * p.up + 0.45 * Math.abs(p.ring) + 0.25 * p.drag;
+      ear.tip += 0.3 * p.ring + 0.3 * p.drag * (n ? flap : -flap);
+    });
+    tongue.back = Math.max(tongue.back, 0.62 * p.up, p.drag);
+    tongue.tip += 0.5 * p.ring + 0.3 * p.drag * flap;
+    taxi.setDog({ ears, tongue });
+  };
+  // The hair stands on end on the way down, and is flattened out behind it as it goes.
+  moves.mohawk = (p, t) => {
+    hat(p);
+    taxi.setMohawk(Array.from({ length: SPIKE_COUNT }, (_, n) => ({
+      back: -0.18 * p.up + 0.3 * p.ring + (0.8 - 0.035 * n) * p.drag + 0.06 * p.drag * Math.sin(t * 23 - n * 0.9),
+      side: 0.22 * p.ring * Math.sin(n * 1.7),
+    })));
   };
   const move = moves[id] ?? (PARTS.find((q) => q.id === id)?.spot === 'hat' ? hat : null);
   return (t, pose) => move?.(splashPartPose(t, at), t, pose);

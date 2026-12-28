@@ -75,6 +75,16 @@ let PULLOVER_MOUNT = 0.6
 let PULLOVER_ROLL = 0.11
 let PULLOVER_RISE = 5.0
 let PULLOVER_FALL = 2.2
+// Pulling over for the taxi's fake siren: traffic.js `SIREN_RANGE`, with the reasons.
+let SIREN_RANGE = 44.0, SIREN_PAST = 6.0
+let SIREN_LATERAL = 2.6
+let SIREN_COS = cos(50 * Double.pi / 180)
+let SIREN_MIN_V = 2.0
+let SIREN_HOLD = 0.5
+let SIREN_OVER = 7.0, SIREN_BACK = 3.2
+let SIREN_STEER_V = 9.0
+let SIREN_CLEAR = 0.9
+let SIREN_MID = 0.45
 let SCATTER_RANGE = 40.0
 let SCATTER_SPEED = 2.0
 let SCATTER_STRAIGHT_W = 0.04
@@ -165,8 +175,11 @@ let TAXI_ROLL_PIVOT = TAXI_DECK_Y / 2
 /// (geometry/taxi.js `TAXI_SIDE_PIPES`, off geometry/streettaxi.js `SIDE_PIPE`).
 /// geometry/taxi.js `noseReach()`: the stock front bumper, and the ram bar's.
 let TAXI_NOSE = 2.3010000562667847, TAXI_NOSE_BAR = 2.548800101280212
-struct SidePipes: Equatable { var back: Double, height: Double, side: Double, splay: Double }
+/// `own`: what is there burns its own fire (the rocket engine, Game/Jet.swift), so the Loco plume is not drawn.
+struct SidePipes: Equatable { var back: Double, height: Double, side: Double, splay: Double, own = false }
 let TAXI_SIDE_PIPES = SidePipes(back: 0.25 * TAXI_SCALE, height: 0.575 * TAXI_SCALE, side: 0.855 * TAXI_SCALE, splay: atan(0.36))
+/// geometry/taxi.js `TAXI_ROCKET_PIPE`: the rocket's nozzle, the one thing fire comes out of with it on.
+let TAXI_ROCKET_PIPE = SidePipes(back: (0.96 + 1.3) * TAXI_SCALE, height: 1.72 * TAXI_SCALE, side: 0, splay: 0, own: true)
 let TAXI_TAILPIPE_BACK = (CAR_LEN / 2) * TAXI_SCALE
 let CABIN_X = -0.2
 let CABIN_H = 0.6
@@ -366,6 +379,9 @@ func stuntPass(_ car: Car, _ id: String) -> Bool {
 
 struct LaneBlock { var axis: String; var line: Int; var s: Double; var dir: Double }
 var laneBlocks: [LaneBlock] = []
+/// The taxi and the way it is pointing, while its fake siren is running.
+struct SirenRun { let x: Double, z: Double, fx: Double, fz: Double }
+var sirenRun: SirenRun? = nil
 
 func priorityCovers(_ i: Int, _ j: Int) -> Bool { priorityJunction != nil && priorityJunction!.i == i && priorityJunction!.j == j }
 func streetAxis(_ node: Node, _ index: Int) -> String {
@@ -549,6 +565,10 @@ final class Car {
     var stun = 0.0, roadblock = 0.0
     /// Punched by the boxing glove and not yet clear of the taxi (Collisions keeps them apart, free).
     var gloved = false
+    /// Spun on the taxi's oil (Game/OilSlick.swift) and out of the robbery's chase: a cop's.
+    var spunOut = false
+    /// How far round the taxi is on its own oil. It rolls on the way it was going.
+    var oilYaw = 0.0
     var toss: Toss? = nil
     var blockAxis: Int? = nil
     var slew = 0.0
@@ -559,7 +579,7 @@ final class Car {
     var brakeCheckHold = BRAKE_CHECK
     var brakeCheckAhead = false
     var isTaxi = false
-    /// The hot rod's exhaust (main.js `traffic.taxi.sidePipes`): the Loco flame's, or nil for the tailpipe.
+    /// The hot rod's exhaust (main.js `traffic.taxi.sidePipes`): the Loco flame's, the rocket's nozzle, or nil for the tailpipe.
     var sidePipes: SidePipes? = nil
     /// On the gas station's boost (main.js `tickGasBoost`): the Loco flame's.
     var gasBoost = false
@@ -567,14 +587,23 @@ final class Car {
     var noseReach = TAXI_NOSE
     /// Between a wreck and the end of the new taxi's flash (Game/ExtraLife.swift): nothing can hurt, wreck or bust it.
     var untouchable = false
+    /// Under the monster wheels, and still in its lane: `crashed` too, until it gets up (Game/Rollover.swift).
+    var flat = false
     var instanceIndex = -1
     var x = 0.0, z = 0.0, yaw: Double
     var crashed = false, staged = false
     var kerbLift = 0.0
     var kerbRoll = 0.0, kerbPitch = 0.0
+    /// The shop's monster wheels: on, how far up they stand the drawn taxi, and its climb over a car (Game/Rollover.swift).
+    var monster = false
+    var ride = 0.0, overLift = 0.0, overRoll = 0.0, overPitch = 0.0
     var stageSignal: String? = nil
     var stageLampsOff = false
     var pullover = 0.0, pulloverSlope = 0.0
+    /// Pulled over for the taxi's fake siren, 0...1 (SIREN_RANGE), how fast, the steering for it, and how much longer.
+    var aside = 0.0, asideV = 0.0, asideSlope = 0.0, asideT = 0.0
+    /// The taxi's own: its fake siren is running (Game/FakeSiren.swift), and how far it has moved in off the kerb for it.
+    var fakeSiren = false, sirenMid = 0.0
     var scatter = 0.0
     var siren = false
     var chase = 0.0, pursuit = 0.0
@@ -649,6 +678,8 @@ final class Car {
     var shownLift = 0.0, shownPitch = 0.0, shownBarrel = 0.0, shownFlip = 0.0
     var wear: Wear? = nil
     var guestWreck: (() -> AnyObject?)? = nil
+    /// Puts back what `guestWreck` hid, for one that got up again (Game/Rollover.swift).
+    var guestMend: (() -> Void)? = nil
     // game/freedrive.js
     var free = false
     var freeSlip = 0.0
@@ -712,6 +743,8 @@ final class Car {
         x = f.x; z = f.z; yaw = f.yaw; crashed = f.crashed; staged = f.staged
         kerbLift = f.kerbLift; stageSignal = f.stageSignal; stageLampsOff = f.stageLampsOff
         pullover = f.pullover; pulloverSlope = f.pulloverSlope; scatter = f.scatter
+        aside = f.aside; asideV = f.asideV; asideSlope = f.asideSlope; asideT = f.asideT
+        fakeSiren = f.fakeSiren; sirenMid = f.sirenMid
         siren = f.siren; chase = f.chase; pursuit = f.pursuit; ram = f.ram
         uturnWanted = f.uturnWanted; uturn = f.uturn; uturnWait = f.uturnWait; uturnGaveUp = f.uturnGaveUp
         skin = f.skin; skinLamps = f.skinLamps; skinRoot = f.skinRoot; skinMatrix = f.skinMatrix; skinPose = f.skinPose
@@ -939,7 +972,9 @@ func cruiseCapFor(_ car: Car) -> Double {
         * (1 + (CHASE_SPEED - 1) * car.chase)
         * (1 + (PURSUIT_LIFT - 1) * car.pursuit)
         * (1 - PULLOVER_BRAKE * car.pullover)
+        * (car.asideT > 0 ? max(0, 1 - 1.1 * car.aside) : 1)
 }
+func asideNow(_ car: Car) -> Bool { car.aside > SIREN_CLEAR }
 func chaseAccelFor(_ car: Car) -> Double {
     (car.robo ? ROBO_ACCEL_SCALE : 1) * max(
         ACCEL + (scatterAccel() - ACCEL) * car.scatter,

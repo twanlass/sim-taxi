@@ -61,9 +61,15 @@ import { createBillboard } from '../src/city/billboard.js';
 import { createCrane } from '../src/city/crane.js';
 import { planFences } from '../src/city/fences.js';
 import { createFences } from '../src/game/fencesmash.js';
+import { planHydrants } from '../src/city/hydrants.js';
+import { planRiverwalk } from '../src/city/riverwalk.js';
+import { createStreetProps } from '../src/game/streetprops.js';
+import { createHydrants } from '../src/game/hydrants.js';
 import { createGraveyard } from '../src/city/graveyard.js';
 import { createCarWash } from '../src/city/carwash.js';
 import { createGasStation } from '../src/city/gasstation.js';
+import { planRampTrucks } from '../src/game/ramptruck.js';
+import { createRampTruckMesh } from '../src/geometry/ramptruck.js';
 import { roadsideKind } from '../src/city/roadside.js';
 import { createLTrain } from '../src/game/ltrain.js';
 import { createDrawbridge } from '../src/game/drawbridge.js';
@@ -140,6 +146,15 @@ function buildCity(seed) {
   add('court', props.courtMesh);
   add('skatepark', props.skateMesh);
   add('fences', createFences(planFences(layout, props, city.mesh)).group);
+  // No height field here either, so more kerbs qualify than any one game uses.
+  const hydrantScene = new THREE.Scene();
+  const riverwalk = planRiverwalk();
+  add('hydrants', createHydrants(hydrantScene, [...planHydrants(makeRng(seed + 827), layout), ...riverwalk.hydrants], { rng: makeRng(1) }).group);
+  if (riverwalk.props.length) {
+    const walkScene = new THREE.Scene();
+    createStreetProps(walkScene, riverwalk.props, { rng: makeRng(1) });
+    add('riverwalk-props', walkScene);
+  }
   if (layout.graveyardBlock) add('graveyard', createGraveyard(layout.graveyardBlock, makeRng(seed + 131)).group);
   if (layout.garageBlock) add('garage', createGarage(layout.garageBlock, makeRng(seed + 99), {}).group);
   if (layout.burgerBlock) add('burger', createBurgerJoint(layout.burgerBlock, makeRng(seed + 111)).group);
@@ -157,6 +172,13 @@ function buildCity(seed) {
     towers: city.towers, edges: river ? waterEdges() : null, skatepark: props.skatepark,
     bridges: bridgeLines().map((i) => { const b = bridgeSpan(i); return { x0: b.cx - b.outer, x1: b.cx + b.outer }; }),
   })));
+  // The parked ramp trucks, on the tarmac they stand on. No height field here, so more places qualify.
+  for (const p of planRampTrucks(makeRng(seed + 811), layout)) {
+    const rig = createRampTruckMesh();
+    rig.position.set(p.x, 0, p.z);
+    rig.rotation.y = p.yaw;
+    add('ramp-truck', rig);
+  }
   createLTrain(scene, makeRng(seed + 421), { intro: false });
   createDrawbridge(scene, makeRng(seed + 66));
   add('route-band', routeBandStandIn());

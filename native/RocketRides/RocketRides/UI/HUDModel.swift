@@ -85,6 +85,10 @@ final class HUDModel: ObservableObject {
         var seen = true
     }
     @Published var heat: HeatState? = nil
+    /// The one-use item in hand (itemslot.js), over the gas.
+    @Published var item = PartsWire.Item()
+    /// How many taps it could not go off for, which is what the slot shakes on.
+    @Published var itemRefused = 0
     /// `fares.state.strikes` (`showStrikes`, L5948). Drawn only with the shift bar (Arcade waves).
     @Published var strikes = 0
     static let MAX_STRIKES = 3
@@ -157,6 +161,11 @@ final class HUDModel: ObservableObject {
     /// slides past TAP_SLOP. Published on the press and the release only.
     @Published var heldPointer: Int? = nil
 
+    /// ridechip.js: who is aboard, as the glyph they wore on the kerb and its color. Nil with the seat empty.
+    struct Ride: Equatable { var glyph: String; var color: UInt32 }
+    @Published var ride: Ride? = nil
+    /// `#cargo-dock` as it stands: the load is beside the rider, or in their place with nobody aboard.
+    func cargoDock(_ layout: HUDLayout) -> CGRect { layout.carrying(ride == nil ? 0 : 1) }
     /// cargochip.js: a load aboard. The chip itself is a small 3D render on the web; here the slot
     /// shows a baked still of the load (`cargo-chip`, `cargo-chip-food`, `cargo-chip-donut`).
     /// `kind` is `cargo.setKind`'s argument.
