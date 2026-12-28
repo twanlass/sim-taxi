@@ -125,11 +125,37 @@ final class PartsWire {
         owned.put(named.map { (id: $0, level: 1) })
         wear()
     }
+    // MARK: The item slot
+
+    /// itemslot.js: the one-use item in hand, `left` of it (1...0) while it is going, and how many have been used, with
+    /// the last of them, which is what the slot pops on (UI/HUDView.swift).
+    struct Item: Equatable {
+        var id: String? = nil
+        var left: Double? = nil
+        var spent = 0
+        var last: String? = nil
+    }
+    private(set) var item = Item()
+    /// main.js `startItem`: it has gone off, and goes on for a while. Call it as `left` runs down.
+    func startItem(_ id: String, left: Double = 1) {
+        if item.id == id { item.left = (max(0, min(1, left)) * 100).rounded() / 100 }
+    }
+    /// main.js `useItem`: it is used up, and off the taxi.
+    func useItem(_ id: String) {
+        guard item.id == id else { return }
+        item.spent += 1
+        item.last = id
+        owned.lose(id)
+        wear()
+    }
+
     /// main.js `wearParts`: what is fitted, on the drawn taxi and in the places the sim reads it off the
     /// car. Whoever changes `owned` calls this after.
     func wear() {
         if loss == nil, let crash = game.crash { breakable(crash) }
         rig.fitted = owned.parts()
+        let carried = itemOn(rig.fitted)
+        if carried != item.id { item.id = carried; item.left = nil }
         let gear = owned.gear(), taxi = game.traffic.taxi
         taxi.armor = gear.armor
         taxi.motor = gear.top * gear.loco
@@ -311,7 +337,8 @@ final class PartsWire {
         }
         // The oil slick: a squeal and rubber from whatever goes round on it, and dust where it stops. The plate and
         // the pour are silent until there are recordings of them.
-        oil.onFire.append { [unowned game] _ in game.onSound?(.haptic("pick")) }
+        oil.onFire.append { [unowned self, unowned game] _ in startItem("oil"); game.onSound?(.haptic("pick")) }
+        oil.onSpent.append { [unowned self] in useItem("oil") }
         oil.onSpin.append { [unowned self, unowned game] car, _ in
             oilTrails.removeAll { $0.car === car }
             if car.isTaxi {

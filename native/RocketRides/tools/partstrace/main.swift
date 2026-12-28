@@ -171,6 +171,7 @@ func play(_ sc: Scenario) {
     goose.onStun.append { c in say("stun", [c.map(who) ?? .null]) }
 
     oil.onFire.append { say("oil", [who($0)]) }
+    oil.onSpent.append { say("spent", []) }
     oil.onSpin.append { c, v in say("spin", [who(c), r(v)]) }
     oil.onStop.append { say("stop", [who($0)]) }
     oil.onHit.append { c, p, other in say("hit", [who(c), r(p.x), r(p.z), other.map(who) ?? .null]) }

@@ -2,7 +2,7 @@ import Foundation
 import simd
 
 // game/oilslick.js: the oil slick (shop part `oil`). A cop close on the tail, and the license plate flips up,
-// a nozzle comes out and pours one slick, and the plate snaps shut and reloads. Whatever drives onto the slick
+// a nozzle comes out and pours one slick, the plate snaps shut, and it is used up (`onSpent`). Whatever drives onto the slick
 // spins: the cop it was for, ordinary traffic, and the taxi, if it comes back round. A cop that spins is out of
 // the chase for good (`onOut`), which is what makes this a different part from the roof goose.
 // `OilSlick` is the logic, `OilPuddles` the drawing.
@@ -10,7 +10,7 @@ import simd
 // --- The plate ---
 private let FLIP = 0.16            // s up, and the nozzle out behind it
 private let SHUT = 0.24            // s home
-private let RELOAD = 6.0           // s from shutting to the next
+private let RELOAD = 1.5           // s before it tries again, after a pour that never landed
 private let POUR_MAX = 0.9         // s, for a taxi too slow to lay a whole slick
 private let FIRE_NEAR = 3.6        // units behind, middle to middle: any nearer and it is over the oil already
 private let FIRE_FAR = 15.0
@@ -79,6 +79,8 @@ final class OilSlick {
     }
 
     var onFire: [(Car) -> Void] = []
+    /// The slick is down and the plate is shut: it is used up.
+    var onSpent: [() -> Void] = []
     /// A car starts going round, at this speed.
     var onSpin: [(Car, Double) -> Void] = []
     var onStop: [(Car) -> Void] = []
@@ -98,6 +100,8 @@ final class OilSlick {
     private var reload = 0.0
     private(set) var slicks: [Slick] = []
     private var laying: Slick? = nil
+    /// Whether this pour laid anything.
+    private var poured = false
     private var spins: [Spin] = []
     private var turn = 1.0
     /// The taxi's own spin.
@@ -175,12 +179,17 @@ final class OilSlick {
         if act!.kind == .pour, let slick = laying {
             let more = lay(slick)
             if !more || act!.t >= POUR_MAX || taxi.crashed || taxi.staged || !fitted() {
+                poured = !slick.points.isEmpty
                 slicks.removeAll { $0.points.isEmpty }
                 laying = nil
                 act = (.shut, 0)
             }
         }
-        if act!.kind == .shut && act!.t >= SHUT { act = nil; reload = RELOAD }
+        if act!.kind == .shut && act!.t >= SHUT {
+            act = nil
+            reload = RELOAD
+            if poured { for cb in onSpent { cb() } }
+        }
     }
 
     private func start(_ car: Car, _ slick: Slick) {

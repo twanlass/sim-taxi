@@ -220,7 +220,7 @@ import { createLunchRush } from './game/lunchrush.js';
 import { createSantaRun, PRESENT_PAY } from './game/santarun.js';
 import { PARCEL_COLOR } from './game/urgency.js';
 import { DAYS, dayByKey, loadWeek, clearDay, resetWeek, spendBank, modeAtBoot, storyKept } from './game/days.js';
-import { wallArmored, createTaxiParts, REPAIR_ID } from './game/upgrades.js';
+import { wallArmored, createTaxiParts, itemOn, REPAIR_ID } from './game/upgrades.js';
 import { partsFromUrl, createGlove } from './game/streetparts.js';
 import { createMagnet } from './game/magnet.js';
 import { createGoose } from './game/goose.js';
@@ -243,6 +243,7 @@ import { showDayCard } from './game/daycard.js';
 import { createShiftBar } from './game/shiftbar.js';
 import { createShiftMeter } from './game/shiftmeter.js';
 import { createHeatMeter } from './game/heatmeter.js';
+import { createItemSlot } from './game/itemslot.js';
 import { createShiftDone } from './game/shiftdone.js';
 import { createNearMissCard, nearMissScale, nearMissShot, rollShort, NEAR_BEATS, NEAR_EASE } from './game/nearmiss.js';
 import { createShiftStart } from './game/shiftstart.js';
@@ -1693,6 +1694,16 @@ const urlParts = partsFromUrl(window.location.search) ?? {};
 /** Everything on the taxi this moment, the shop's parts and the URL's, a level each. */
 let wornParts = {};
 let extraLife = null;
+// The one-use item it carries, and the slot that shows it (game/itemslot.js). An item calls `startItem` with how much
+// of it is left while it is going, if it goes on for a while, and `useItem` once, when it is used up.
+const itemSlot = createItemSlot(document.getElementById('item-slot'));
+const startItem = (id, left = 1) => { if (itemOn(wornParts) === id) itemSlot.using(left); };
+function useItem(id) {
+  if (itemOn(wornParts) !== id) return;
+  itemSlot.spend();
+  garageParts.lose(id);
+  wearParts();
+}
 const shopRng = makeRng(runSeed + 751);
 /** Which break this is, to the shop: one offer stands for all of it. */
 const shopBreak = () => (today ? `day ${today.index}` : `shift ${waves.state.wave}`);
@@ -1707,6 +1718,7 @@ function wearParts() {
   const gear = taxiGear();
   wornParts = garageParts.parts();
   traffic.setTaxiParts(wornParts);
+  itemSlot.show(itemOn(wornParts));
   extraLife?.rest();
   traffic.taxi.armor = gear.armor;
   traffic.taxi.monster = garageParts.level('monster') > 0;
@@ -5126,7 +5138,8 @@ const oil = createOilSlick({
 // Rubber along each tire of whatever is going round, a squeal, and dust where it stops.
 const OIL_TYRES = wheelAnchors(CAR_LEN, CAR_W).map((w) => [w.x, w.z, w.front ? 0.6 : 1]);
 const oilTrails = new Map();
-oil.listen('fire', () => haptic('pick'));
+oil.listen('fire', () => { startItem('oil'); haptic('pick'); });
+oil.listen('spent', () => useItem('oil'));
 oil.listen('spin', (car) => {
   oilTrails.set(car, createTyreTrail(car.isTaxi ? undefined : OIL_TYRES));
   if (car.isTaxi) { sfx?.play('skid'); controller.kickShake(BUMP_SHAKE); haptic('bump'); } else copSquealAt(car.x, car.z);
@@ -5457,8 +5470,7 @@ function spendLife({ x, z, speed, side = 1 }) {
   const { taxi } = traffic;
   // Before the wreck crumples it.
   extraLife.start();
-  garageParts.lose('life');
-  wearParts();
+  useItem('life');
   taxiDamage.scuff(x, z);
   // Left where it was hit, with a turn on it and no slide: the new one appears on the same spot.
   wreckage.take(traffic.wreckShell(taxi), { spin: -side * SHELL_SPIN, lean: -side });

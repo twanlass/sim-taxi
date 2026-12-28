@@ -221,6 +221,7 @@ for (const sc of SCENARIOS) {
   goose.listen('stun', (hit) => say('stun', hit === heli ? null : who(hit)));
 
   oil.listen('fire', (c) => say('oil', who(c)));
+  oil.listen('spent', () => say('spent'));
   oil.listen('spin', (c, v) => say('spin', who(c), r(v)));
   oil.listen('stop', (c) => say('stop', who(c)));
   oil.listen('hit', (c, p, other) => say('hit', who(c), r(p.x), r(p.z), other ? who(other) : null));

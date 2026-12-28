@@ -83,6 +83,8 @@ final class HUDModel: ObservableObject {
         var seen = true
     }
     @Published var heat: HeatState? = nil
+    /// The one-use item in hand (itemslot.js), under the cash.
+    @Published var item = PartsWire.Item()
     /// `fares.state.strikes` (`showStrikes`, L5948). Drawn only with the shift bar (Arcade waves).
     @Published var strikes = 0
     static let MAX_STRIKES = 3
