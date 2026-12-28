@@ -21,6 +21,8 @@ function el(tag, className, text) {
 
 const EXPAND = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg>';
 
+const CLOSE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg>';
+
 /** `onOpen` / `onClose` are the tap that fills the screen and the one that leaves it. */
 export function createReelFrame({ source, onOpen, onClose }) {
   const node = el('button', 'reel-frame');
@@ -37,8 +39,12 @@ export function createReelFrame({ source, onOpen, onClose }) {
   const full = el('div');
   full.id = 'reel-full';
   full.hidden = true;
-  const fullCaption = el('span', 'reel-caption');
-  full.append(fullCaption, el('span', 'reel-close', 'Tap to close'));
+  // No words over the picture. The ✕ says how to leave; a tap anywhere does it (the click bubbles).
+  const leave = el('button', 'reel-close');
+  leave.type = 'button';
+  leave.setAttribute('aria-label', 'Close highlights');
+  leave.innerHTML = CLOSE;
+  full.append(leave);
   document.body.append(full);
 
   const ctx = canvas.getContext('2d');
@@ -71,11 +77,11 @@ export function createReelFrame({ source, onOpen, onClose }) {
     onClose();
   }
 
-  function setCaption(target, moment) {
-    target.replaceChildren();
+  function setCaption(moment) {
+    caption.replaceChildren();
     if (!moment) return;
-    target.append(el('b', '', moment.label), el('i', '', moment.value));
-    target.animate?.([{ opacity: 0, transform: 'translateX(-10px)' }, { opacity: 1, transform: 'none' }],
+    caption.append(el('b', '', moment.label), el('i', '', moment.value));
+    caption.animate?.([{ opacity: 0, transform: 'translateX(-10px)' }, { opacity: 1, transform: 'none' }],
       { duration: 220, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1)' });
   }
 
@@ -88,8 +94,7 @@ export function createReelFrame({ source, onOpen, onClose }) {
     /** A cut opened on `moment`; null is the still of the ending showing through. */
     show(moment) {
       node.classList.toggle('is-playing', Boolean(moment));
-      setCaption(caption, moment);
-      setCaption(fullCaption, moment);
+      setCaption(moment);
     },
     reset() {
       close();
