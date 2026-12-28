@@ -45,6 +45,7 @@ import { PALETTE } from '../src/palette.js';
 import { cornerSeen, onTapSite, setTapSites } from '../src/game/fares.js';
 import { setHeightField } from '../src/game/sightline.js';
 import { createRequire } from 'node:module';
+import { NOT_PORTED } from './rrsc.mjs';
 
 const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -56,7 +57,7 @@ const base = arg('url', 'http://localhost:5199');
 const out = arg('out', 'native/RocketRides/Data/fares.json');
 
 // --- the real game -------------------------------------------------------------------------------
-const query = `?seed=${seed}&run=${seed}&dev&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1&holiday=off&people=classic`;
+const query = `?seed=${seed}&run=${seed}&dev&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1&holiday=off&people=classic${NOT_PORTED}`;
 // Launched here rather than through rrsc.mjs's `openGame`, to watch the page's requests: a module
 // the dev server has hot-updated since it started is imported as `/src/x.js?t=<stamp>`, and a
 // bare `import('/src/x.js')` from here would then be a *second instance* with none of the game's

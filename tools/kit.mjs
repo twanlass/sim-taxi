@@ -14,7 +14,7 @@
  * Playwright on NODE_PATH. `--list` prints the tree instead of writing it.
  */
 import { NATIVE_CITY } from './nativecity.mjs';
-import { openGame, lookState, dumpScene, writeRRSC, readRRSC, graft } from './rrsc.mjs';
+import { openGame, foldBenches, NOT_PORTED, lookState, dumpScene, writeRRSC, readRRSC, graft } from './rrsc.mjs';
 
 function arg(name, fallback) {
   const i = process.argv.indexOf(`--${name}`);
@@ -38,7 +38,7 @@ const cityKeySet = new Set(city.header.draws.map((d) => d.key));
 // Shot mode's city and its frozen fair afternoon, but a real run rather than a shot: `?dev` goes
 // straight past the title and the opening into one, so the run's own meshes (the markers, the HUD's
 // world pieces, the pools) are built. `?hour` pins the clock where shot mode holds it.
-const query = `?seed=${KIT_SEED}&run=${KIT_SEED}&dev&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1&people=classic${arg('query', '')}`;
+const query = `?seed=${KIT_SEED}&run=${KIT_SEED}&dev&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1&people=classic${NOT_PORTED}${arg('query', '')}`;
 // The dry, undressed city the bake holds: the holiday dressing goes by the calendar (util/shot.js
 // `getHoliday`), so a bake in December would otherwise dress it. The dressed cities are the grafts below.
 const dryQuery = `${query}&holiday=off`;
@@ -46,6 +46,7 @@ const { browser, page } = await openGame({ base, query: dryQuery, width: 852, he
 await page.waitForFunction(() => window.__taxi?.traffic, null, { timeout: 240000 });
 // The warm-up shows and hides the garage's room itself, so the bake reads the scene after it.
 await page.waitForFunction(() => performance.getEntriesByName('taxi:ready').length, null, { timeout: 240000 });
+await foldBenches(page);
 await page.waitForTimeout(Number(arg('wait', '4000')));
 // The roadworks crew (game/roadwork.js `buildWorkers`) is built per zone, a minute or more into a
 // run, so the scene never has a worker in it at the bake. The native app draws them by cloning this
@@ -141,17 +142,17 @@ await page.evaluate(async () => {
   for (let i = 0; i < position.count; i++) position.setXYZ(i, Math.floor(i / 5), i % 5, (i % 5) ** 2 * 0.1);
   ejector.stream.geometry.computeVertexNormals();
 });
-// A café table on the square swaps its geometry for one without stools once it is hit (`spent` in
-// game/streetprops.js). The app shows and hides nodes, so each gets the bare table beside it, hidden.
-await page.evaluate(async () => {
-  const { cafeTableGeometry } = await import('/src/geometry/streetprops.js');
-  window.__taxi.scene.getObjectByName('streetProps')?.children.filter((o) => o.name === 'streetprop-cafe').forEach((holder) => {
-    const spent = holder.children[0].clone();
-    spent.geometry = cafeTableGeometry({ stools: false });
-    spent.name = 'streetprop-cafe-spent';
+// A café table swaps its geometry for one without stools once it is hit, and a bench for one without slats
+// (`after` in game/streetprops.js). The app shows and hides nodes, so each gets the bare one beside it, hidden.
+await page.evaluate(() => {
+  for (const p of window.__taxi.street.streetProps.props) {
+    if (!p.after) continue;
+    const spent = p.body.clone();
+    spent.geometry = p.after;
+    spent.name = `streetprop-${p.kind}-spent`;
     spent.visible = false;
-    holder.add(spent);
-  });
+    p.holder.add(spent);
+  }
 });
 // The rink's skaters (game/rink.js) are a Snow Day's, so the scene never has one at the bake. Each is
 // `createPerson` in one of five coats and one of five heads of hair, and the colours are baked into
@@ -291,6 +292,7 @@ if (!process.argv.includes('--nosnow')) {
   for (const v of VARIANTS) {
     const vPage = await openGame({ base, query: `${query}${v.flags}`, width: 852, height: 393, dpr: 2, adapter: arg('adapter', 'hardware') });
     await vPage.page.waitForFunction(() => window.__taxi?.traffic, null, { timeout: 240000 });
+    await foldBenches(vPage.page);
     await vPage.page.waitForTimeout(Number(arg('wait', '4000')));
     const vSigs = await signatures(vPage.page);
     const baseContent = new Map(baseSigs.filter((m) => cityKeySet.has(m.key)).map((m) => [m.key, m.content]));
@@ -346,7 +348,9 @@ if (!process.argv.includes('--nosnow')) {
     }
     const blob = vDump.blob;
     const added = graft(dump, roots.map((i) => ({ header: sh, blob, root: i })), v.name);
-    dump.header.cityVariants[v.name] = { hides, treeSway: vSway };
+    // A mesh this city shares with the bake sways by the bake's own anchors.
+    const own = new Set(roots.map((i) => sh.draws[sh.nodes[i].draw].name));
+    dump.header.cityVariants[v.name] = { hides, treeSway: Object.fromEntries(Object.entries(vSway).filter(([name]) => own.has(name))) };
     if (lightsAt >= 0) {
       if (lightsSig === null) {
         lightsSig = sig;
@@ -393,7 +397,7 @@ if (list) {
 async function swayRuns(page) {
   return page.evaluate(() => {
     const out = {};
-    for (const name of ['props', 'canopy-fuzz']) {
+    for (const name of ['props', 'river-sandbar', 'canopy-fuzz']) {
       const a = window.__taxi.scene.getObjectByName(name)?.geometry?.attributes?.aEntry;
       if (!a) continue;
       const runs = [];
