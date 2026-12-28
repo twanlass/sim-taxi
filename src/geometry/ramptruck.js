@@ -18,7 +18,8 @@ import { truckCabGeometry, TRUCK_LEN, TRUCK_W, TRUCK_CHASSIS_TOP } from '../sim/
 // origin is on the road at the bed's toe, on the truck's centreline: every number the launch needs is
 // a distance from there.
 
-export const RIG_W = TRUCK_W;
+/** The bed's width: past the cab and the chassis (2.0) on both sides (Tyler: "a little wider than the truck cab"). */
+export const RIG_W = TRUCK_W + 0.36;
 const BED_T = 0.14;
 /** The road the bed takes to get up to the back of the chassis, which it rests on. */
 const TAIL_RUN = 3.3;

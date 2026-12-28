@@ -2720,9 +2720,9 @@ ring road is used only when the inside of the city has no room. They always face
 sliver of it.
 
 **Traffic goes round inside its own lane.** No lane is closed and no light changes. `setParkedRigs`
-tells the traffic model where they are and `skirtAt` moves the *drawn* car up to `SKIRT` = 0.95
+tells the traffic model where they are and `skirtAt` moves the *drawn* car up to `SKIRT` = 1.2
 toward the centreline and back; the car's place in its queue never changes. The closest any
-passes is 0.30, and it would overlap by 0.65 without the move. Systems that stop things at the kerb
+passes is 0.19, and it would overlap by 1.01 without the move. Systems that stop things at the kerb
 (bag piles, the fire, roadworks, street props, the race's start line) skip the lane (`isRigLane`).
 
 **The taxi goes up it.** Free driving only: within 14 units and lined up, the collider lets go of

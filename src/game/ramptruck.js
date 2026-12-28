@@ -44,7 +44,7 @@ const LAND_HOLD = 1.5;
 
 // The taper, from the kerb out to the truck's outer corner: along the lane, and across it from the
 // truck's middle (+ is the kerb).
-const CONES = [[0.35, 0.72], [1.05, 0.2], [1.75, -0.32], [2.45, -0.84]];
+const CONES = [[0.35, 0.86], [1.05, 0.24], [1.75, -0.38], [2.45, -1]];
 const CONE_KNOCK = 1.65;
 const CONE_G = 26;
 const CONE_BACK = 70;          // once the taxi is this far off, somebody has stood them up again
