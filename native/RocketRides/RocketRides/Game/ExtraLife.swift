@@ -106,7 +106,7 @@ final class ExtraLife {
     /// What of the taxi goes into its ghost: every piece showing with paint on it. Not the wheels: they are down where the tail is.
     /// And the halo, which the taxi does not wear on the street: a part that is off is scaled to nothing, and is left out by that.
     private static func rises(_ n: KitNode) -> Bool {
-        n.draw != nil && (n.shown || n.name == "taxi-part-life") && !n.name.hasPrefix("ghost") && !n.name.contains("wheel") && !n.name.contains("brake") && !n.name.contains("turn-")
+        n.draw != nil && (n.shown || n.name == "taxi-part-life") && !n.name.hasPrefix("ghost") && !n.name.contains("wheel") && !n.name.contains("monster") && !n.name.contains("brake") && !n.name.contains("turn-")
     }
     private static func doubles(_ m: float4x4) -> T3Mat4 {
         var out = T3Mat4()

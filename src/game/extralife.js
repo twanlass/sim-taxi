@@ -162,7 +162,7 @@ export function soulShape(group) {
     const g = o.geometry;
     // Not the wheels: they are down where the tail is.
     if (o.isMesh && g?.attributes.color && g.attributes.normal && o.material.visible && !isGhostPart(o)
-      && !/wheel|brake|turn-/.test(o.name) && Math.abs(o.matrixWorld.determinant()) > 1e-6) {
+      && !/wheel|monster|brake|turn-/.test(o.name) && Math.abs(o.matrixWorld.determinant()) > 1e-6) {
       const { position, normal, color: paint } = g.attributes;
       m.multiplyMatrices(toGroup, o.matrixWorld);
       nm.getNormalMatrix(m);

@@ -3984,7 +3984,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       slobber.update(1 / 60, null); slobber.reset();
       check('...and a reset leaves none of it', slobber.shown().length === 0);
     }
-    const cut = [{}, { bar: 1 }, { engine: 1 }, { bar: 1, engine: 1 }].map((parts) => tongueClear(parts, [-1.25, 0, 0.8]));
+    const cut = [{}, { bar: 1 }, { engine: 1 }, { bar: 1, engine: 1 }, { engine: 1, jet: 1 }, { monster: 1 }].map((parts) => tongueClear(parts, [-1.25, 0, 0.8]));
     check('the tongue never goes into the taxi, in any pose, with or without the ram bar and the motor',
       cut.every(({ along }) => along > 0 && along <= MOUTH), cut.map(({ along, part }) => `${along.toFixed(2)} along at ${part}`).join(', '));
     const out = mesh('tongue').visible;
