@@ -115,6 +115,7 @@ final class Paparazzi {
             rig.lastWreck = wreck
             return wreck
         }
+        car.guestMend = { [unowned rig] in rig.lastWreck = nil; rig.visible = true }
         car.paparazzi = true
         car.route = []
         car.chase = CHASE_SHARE

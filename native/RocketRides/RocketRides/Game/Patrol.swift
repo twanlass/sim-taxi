@@ -381,10 +381,12 @@ final class Patrol {
             if police.state.loose == nil || police.state.loose!.done { retire() }
             return
         }
-        guard let cop = state.cop, !cop.crashed, cop.police else {
+        guard let cop = state.cop, !cop.crashed || cop.flat, cop.police else {
             retire()
             return
         }
+        // Under the monster wheels: it carries on where it left off once it is up again.
+        if cop.flat { return }
         if state.phase == "arrest" { return }
         if taxi.crashed { return }
         let near = gap(cop)

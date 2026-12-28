@@ -862,6 +862,7 @@ export function createRace({
     if (!car) return false;
     traffic.wearSkin(car, skin, rival.group);
     car.guestWreck = wreck;
+    car.guestMend = () => { rival.shell.visible = true; };
     car.route = [];
     car.chase = 0;
     car.racer = false;
@@ -1474,8 +1475,9 @@ export function createRace({
     state.phaseT += dt;
     const car = state.car;
 
-    // The taxi wrote it off — the run is ending. Leave the scene as it stands.
-    if (car?.crashed) {
+    // The taxi wrote it off — the run is ending. Leave the scene as it stands. One the monster wheels
+    // flattened (game/rollover.js) is up again in a few seconds, and still in the race.
+    if (car?.crashed && !car.flat) {
       state.car = null;
       offer.visible = false;
     }
@@ -1489,7 +1491,7 @@ export function createRace({
         }
         break;
       case 'offer': {
-        if (!car || car.crashed) { offerOff(car); leave(); break; }
+        if (!car || (car.crashed && !car.flat)) { offerOff(car); leave(); break; }
         state.rest = Math.max(0, state.rest - dt);
         // A block of give once it is up, so a taxi driving along the edge of the reach does not
         // flick the tag (and its horn) on and off.
