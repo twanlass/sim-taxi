@@ -3442,7 +3442,7 @@ The garage is a room of the game's own renderer, with a deck of cards over it in
 
 ## The rest of the shop's parts (port of #995)
 
-The glove, the rider magnet, the oil slick, the ejector seat, the rocket engine, the goose, the disco ball, the hats, the paint exhaust and the extra life, and what all seventeen
+The glove, the rider magnet, the oil slick, the ejector seat, the rocket engine, the goose, the disco ball, the hats, the paint exhaust, the rear spoiler and the extra life, and what all eighteen
 parts do to the drive. The garage sells them (`PartsWire` sets `Game.shopStock`), and `-parts glove,goose` (or
 `all`) puts them on without a visit, as `?parts=` does on the web.
 
@@ -3489,6 +3489,8 @@ calls `setTaxiFit` for the four looks above and hands the rest to the rig, the c
   shown at a time. The same graft brings its steel trunk (`taxi-part-jet-mount`) and the red hood
   (`taxi-part-hood-rocket`), which `TaxiDamageRig` shows and swings as it does the other hoods. Its shake and its fire are `PartsRig.jet`, which is on the crash tape as a node of its own
   (`JetTapeNode`), since on the web they are meshes on the taxi's tree.
+- **The rear spoiler** is one node, grafted the same way (`--worn spoiler`), and goes up with the trunk's load. Its kick is
+  `landingKick` in `StreetParts.swift`, off `Traffic.onTaxiLand`.
 - **The slicks are one mesh the app rewrites,** `oil-slicks`, as the tire marks are (`OilPuddles` in
   `OilSlick.swift`). It and the plate's works (`taxi-oil`) were grafted into the kit
   (`tools/kitgraft.mjs --names oil-slicks --worn oil`), and `PartsMesh` puts the works on the taxi.

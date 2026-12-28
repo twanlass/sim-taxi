@@ -149,8 +149,10 @@ final class LocoFlame {
         let step = dt / (want > state.heat ? ATTACK : RELEASE)
         state.heat = want > state.heat ? min(want, state.heat + step) : max(want, state.heat - step)
 
-        // The rocket engine burns its own fire: the heat still comes up, for the pedal, and nothing is drawn.
+        // The rocket engine burns its own fire: the heat still comes up, for the pedal, and the colors, for
+        // that fire (`PartsMesh`), and nothing is drawn.
         if state.heat <= 0 || car.sidePipes?.own == true {
+            if state.heat > 0 { ink() }
             if groupVisible {
                 groupVisible = false
                 frameVisible[state.frame] = false
@@ -203,6 +205,11 @@ final class LocoFlame {
         frameVisible[state.frame] = true
         twinFrameVisible[(state.frame + 2) % FRAMES] = true
         opacity = heat
+        ink()
+    }
+
+    /// The three layers' colors, off the state.
+    private func ink() {
         for k in 0..<baseColors.count {
             let ramp = driftColors[k]
             let lo = min(Int(state.tier.rounded(.down)), ramp.count - 1)

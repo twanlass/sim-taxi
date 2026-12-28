@@ -26,6 +26,8 @@ final class PartsMesh {
     private let hats: [(id: String, roof: KitNode, goose: KitNode, disco: KitNode, seat: KitNode)]
     /// The paint exhaust: one node, with the paint in it a run of its own colors (`patches`).
     private let pipes: KitNode?
+    /// The rear spoiler: one node, bolted through the trunk lid.
+    private let spoiler: KitNode?
     private let beam: [KitNode]
     /// The extra life's halo. `haloOut` is whether it is worn: on the garage's lift and the
     /// startup screen, never on the street, where it hung over the road ahead. `holiday` is whether the Santa hat is there to clear.
@@ -103,6 +105,8 @@ final class PartsMesh {
         // Grafted in by itself, as the last two hats were.
         pipes = kit.node("taxi-part-paint", under: taxi) ?? kit.node("taxi-part-paint").map { kit.clone($0, under: taxi) }
         if pipes == nil { lost.append("taxi-part-paint") }
+        spoiler = kit.node("taxi-part-spoiler", under: taxi) ?? kit.node("taxi-part-spoiler").map { kit.clone($0, under: taxi) }
+        if spoiler == nil { lost.append("taxi-part-spoiler") }
         halo = kit.node("taxi-part-life", under: taxi) ?? kit.node("taxi-part-life").map { kit.clone($0, under: taxi) }
         if halo == nil { lost.append("taxi-part-life") }
         missing = lost
@@ -144,6 +148,12 @@ final class PartsMesh {
             strike(m.zap, zap)
         }
         strike(beam, far)
+        if let s = spoiler {
+            let lid = rig.load()
+            show(s, rig.drawn("spoiler"), Float(lid.scale))
+            s.position = f3(lid.position)
+            s.quaternion = fq(lid.quaternion)
+        }
         if let s = seat {
             let on = rig.drawn("eject"), size = Float(rig.load().scale)
             let root = rig.onSeatRoot(V3(0, 0, 0))
@@ -242,6 +252,8 @@ final class PartsMesh {
     private var mirrors: MirrorBall? = nil
     /// The paint in the pipes, and a number that moves with it (Game/PaintTrail.swift).
     var ink: (color: V3, version: Int) = (TRAIL_INKS[0], 0)
+    /// The rocket's flames, by silhouette: which color each corner is, and what they were last painted in.
+    private var fires: [Int: (layer: [Int], ink: [V3], colors: [Float], version: Int)] = [:]
     private var pipesBaked: (colors: [Float], ink: [Int])? = nil
     private var sun = V3(0, 1, 0), dark = 0.0
     /// Towards the camera the ball is seen from: the game's, or the startup screen's.
@@ -295,6 +307,29 @@ final class PartsMesh {
                 var colors = p.colors
                 for i in p.ink { colors[i * 3] = Float(ink.color.x); colors[i * 3 + 1] = Float(ink.color.y); colors[i * 3 + 2] = Float(ink.color.z) }
                 out.append(TaxiPatch(name: name, colors: colors, version: ink.version))
+            }
+        }
+        if jet != nil, rig.jet.flame.n >= 0, let now = rig.fireInk() {
+            let n = rig.jet.flame.n, name = "taxi-jet-flame-\(n)"
+            if fires[n] == nil, let m = bake(name) {
+                // The kit has it in the plume's plain colors: which of the three each corner is.
+                let plain = [0xFF5D18, 0xFF9E12, 0xFFF6D8].map { f3(colorHex($0)) }
+                let layer = (0..<(m.colors.count / 3)).map { i -> Int in
+                    let c = SIMD3<Float>(m.colors[i * 3], m.colors[i * 3 + 1], m.colors[i * 3 + 2])
+                    return plain.indices.min { simd_length(plain[$0] - c) < simd_length(plain[$1] - c) } ?? 0
+                }
+                fires[n] = (layer, [], m.colors, 0)
+            }
+            if var fire = fires[n] {
+                if fire.ink != now {
+                    for (i, k) in fire.layer.enumerated() {
+                        fire.colors[i * 3] = Float(now[k].x); fire.colors[i * 3 + 1] = Float(now[k].y); fire.colors[i * 3 + 2] = Float(now[k].z)
+                    }
+                    fire.ink = now
+                    fire.version = version
+                    fires[n] = fire
+                }
+                out.append(TaxiPatch(name: name, colors: fire.colors, version: fire.version))
             }
         }
         if rig.has("mohawk") {

@@ -3,7 +3,7 @@ import { TRUNK_LOAD } from '../geometry/taxi.js';
 import { CRITICAL } from './taxidamage.js';
 
 /**
- * What is bolted to the trunk lid, the rider magnet, the ejector seat or the rocket engine, torn off by a hit.
+ * What is bolted to the trunk lid, the rider magnet, the ejector seat, the spoiler or the rocket engine, torn off by a hit.
  *
  * The lid springs at 80% of the HP with the part still on it (`setBoot`, geometry/taxi.js), and a hit that
  * leaves the taxi in its last third, where the dark plume starts, takes the part off (Tyler, 2026-12-26:

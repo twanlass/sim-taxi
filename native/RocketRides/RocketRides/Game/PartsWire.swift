@@ -65,6 +65,7 @@ final class PartsWire {
         magnet = Magnet(taxi: taxi, rig: rig, fitted: { rig.has("magnet") })
         ejector = Ejector(taxi: taxi, rig: rig, fitted: { rig.has("eject") }, heightAt: { Sightline.heightAt($0, $1) })
         jet = Jet(taxi: taxi, rig: rig, fitted: { rig.has("jet") })
+        rig.fireInk = { [weak game] in game?.fx?.locoFlame.layerColors }
         glove = Glove(cars: { traffic.cars }, taxi: taxi, fitted: { rig.has("glove") },
                       height: { rig.pose().position.y }, room: tossRoom, ground: tossGround)
         goose = Goose(taxi: taxi, fitted: { rig.has("goose") },
@@ -169,7 +170,7 @@ final class PartsWire {
     }
 
     /// What goes on the trunk, one at a time.
-    private static let TRUNK = ["magnet", "eject", "jet"]
+    private static let TRUNK = ["magnet", "eject", "spoiler", "jet"]
     /// main.js `partLoss`: a hit hard enough, low enough, and whichever of them is on the trunk comes off.
     private func breakable(_ crash: CrashWire) {
         let node = crash.taxiRig.trunkLoad
@@ -307,6 +308,17 @@ final class PartsWire {
 
     private func listen() {
         let game = self.game
+        // main.js `traffic.onTaxiLand`: with the spoiler on, a landing comes down on the drift's first kick.
+        game.traffic.onTaxiLand { [unowned self] e in
+            let taxi = game.traffic.taxi
+            guard owned.level("spoiler") > 0, !(game.fares?.state.gameOver ?? false), !taxi.crashed,
+                  let k = landingKick(v: e.v, big: e.big, top: boostCruise(), cruise: SPEED) else { return }
+            if let drive = game.freeDrive {
+                drive.kick(k.seconds, k.speed)
+                taxi.v = max(taxi.v, k.speed)
+                game.onSound?(.haptic("drift-kick"))
+            } else { game.boost.topUp(DRIFT_CHAIN.fuel[0]) }
+        }
         // A rider landing on the magnet: a small thump. No sound until there is a recording of one.
         magnet.onSnap.append { [unowned game] at in
             game.fx?.sparks.burst(at.x, at.y, at.z, game.traffic.taxi.yaw + Double.pi, 10, 6, floor: ROAD_Y, tint: MAGNET_SPARK)

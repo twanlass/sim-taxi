@@ -1,5 +1,6 @@
 import { createCarForces, createSpring } from './partsprings.js';
 import { FLAME_FRAME_TIME } from './locoflame.js';
+import { tintJetFlame } from '../geometry/jetengine.js';
 
 /**
  * The rocket engine burning (shop part `jet`, geometry/jetengine.js). What it does to the drive is numbers,
@@ -10,6 +11,9 @@ import { FLAME_FRAME_TIME } from './locoflame.js';
  * taxi (Tyler, 2026-12-27: "our side exhaust goes away and the only flame becomes the rocket flame"): the hot
  * rod's pipes come off with its motor, and the Loco plume is not drawn (`TAXI_ROCKET_PIPE`). The flame hangs off the engine, so it
  * goes wherever the taxi does, over a jump and round a roll, and the crash replay's tape has it.
+ *
+ * It burns in the Loco plume's own colors, violet, blue and teal up a drift chain (`inks`): that is the cue for how
+ * far up the chain is, and Tyler asked for it back the evening the plume went (2026-12-27).
  *
  * Pure of the renderer, so tools/probe.mjs can run it.
  */
@@ -38,8 +42,9 @@ export const jetLit = (s, frames) => (s <= 0 ? null : jetFlame(s, Math.min(1, s 
  * @param group   the drawn taxi
  * @param frame   what the engine shakes in, and `flames` a mesh for each silhouette (`jet`, geometry/taxi.js)
  * @param fitted  () => whether it is on the taxi
+ * @param inks    () => the plume's three colors right now, outermost first (game/locoflame.js)
  */
-export function createJet({ taxi, group = null, frame, flames, fitted = () => false }) {
+export function createJet({ taxi, group = null, frame, flames, fitted = () => false, inks = null }) {
   const forces = createCarForces(taxi, group);
   const lean = createSpring({ k: 240, c: 9, min: -0.05, max: 0.05 });
   const home = frame.position.clone();
@@ -52,6 +57,17 @@ export function createJet({ taxi, group = null, frame, flames, fitted = () => fa
     flames.forEach((m, k) => { m.visible = k === n; });
     state.shown = n;
   };
+  // What each silhouette is painted in. Only the one on show is kept up, and only when it moves.
+  const worn = flames.map(() => '');
+  function paint() {
+    const n = inks ? flames.findIndex((m) => m.visible) : -1;
+    if (n < 0) return;
+    const now = inks();
+    const key = now.map((c) => c.getHex()).join();
+    if (key === worn[n]) return;
+    worn[n] = key;
+    tintJetFlame(flames[n].geometry, now);
+  }
   function out() {
     state.heat = state.bang = 0;
     show(-1);
@@ -78,7 +94,10 @@ export function createJet({ taxi, group = null, frame, flames, fitted = () => fa
       const { n, long, wide } = jetFlame(clock, state.heat, state.bang, flames.length);
       flames[n].scale.set(long, wide, wide);
       show(n);
+      paint();
     },
+    /** After the replay's tape has put a flame up, and the plume's colors back. */
+    paint,
     reset() { lean.reset(); forces.reset(); out(); },
   };
 }

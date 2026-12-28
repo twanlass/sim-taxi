@@ -94,6 +94,14 @@ export function jetMountGeometry() {
   return join(parts);
 }
 
+/** Paint one of the flame's silhouettes in three colors, outermost first: the drift chain's, or the gas station's blue. */
+export function tintJetFlame(geometry, inks) {
+  const c = geometry.attributes.color;
+  const each = c.count / LAYERS.length;
+  for (let i = 0; i < c.count; i++) { const { r, g, b } = inks[Math.floor(i / each)]; c.setXYZ(i, r, g, b); }
+  c.needsUpdate = true;
+}
+
 /** How long the flame is at full burn, off the nozzle, car-local. The Loco plume is 3 in the world. */
 export const JET_FLAME_LEN = 4.3;
 export const JET_FLAMES = FRAMES;
