@@ -10454,7 +10454,7 @@ function rideToPickup() {
 
 // --- The extra life: the ghost, the new taxi, and what cannot touch it ---------------------------
 {
-  const { createExtraLife, soulAt, flashAt, RISE, RESPAWN, GONE, FLASH } = await import('../src/game/extralife.js');
+  const { createExtraLife, soulAt, flashAt, linesAt, RISE, RESPAWN, GONE, FLASH } = await import('../src/game/extralife.js');
   const taxi = createTaxiMesh();
   taxi.setParts({ life: 1, bar: 1, sombrero: 1 });
   const halo = taxi.partMesh('life');
@@ -10517,9 +10517,31 @@ function rideToPickup() {
       && whitest === 1 && white === 0 && Math.abs(taxi.group.scale.x - size) < 1e-9 && flashAt(FLASH).size === 1,
     `new at ${newAt?.toFixed(2)}, ready at ${readyAt?.toFixed(2)}`);
 
+  const dips = [];
+  for (let k = 1; k < 2200; k++) {
+    const [p, q, r] = [k - 1, k, k + 1].map((m) => flashAt(m / 1000).white);
+    if (q < p && q <= r) dips.push(k / 1000);
+  }
+  const gaps = dips.slice(1).map((d, k) => d - dips[k]);
+  check('the new taxi flashes faster and faster, and ends on its own paint as its cover does',
+    dips.length >= 6 && gaps.every((d, k) => k === 0 || d < gaps[k - 1]) && Math.min(...gaps) > 0.12 && flashAt(0).white === 1 && flashAt(FLASH - 0.001).white < 0.01,
+    `gaps ${gaps.map((d) => d.toFixed(2)).join(' ')}`);
+
   // Hand-wound: with the tail hung straight, every triangle of it faces out.
   life.start();
   life.update(RISE + 0.9);
+  // The depth-only copy, seen from the camera: behind the body it hides nothing of, and out of the ink's way before
+  // the ghost is gone.
+  const copy = life.root.getObjectByName('extra-life-depth');
+  life.root.updateMatrixWorld(true);
+  const off = copy.getWorldPosition(new THREE.Vector3()).sub(life.root.getWorldPosition(new THREE.Vector3()));
+  const back = -off.dot(VIEW_DIR.clone().normalize());
+  const whole = copy.geometry.drawRange.count === copy.geometry.index.count;
+  const lineless = [...Array(120).keys()].map((k) => GONE * k / 120).find((t) => t > RISE + 0.5 && linesAt(t) === 0);
+  check('the ghost\'s hidden copy stands behind its body, so the body is drawn', back > 0.02 && back < 0.05 && Math.abs(off.length() - back) < 1e-6 && whole,
+    `${back.toFixed(3)} behind`);
+  check('the comic lines are off the ghost while half of it still shows', soulAt(lineless).alpha > 0.4 && linesAt(1.7) === 1,
+    `none from ${lineless?.toFixed(2)}, at ${soulAt(lineless).alpha.toFixed(2)}`);
   const g = life.soul.geometry;
   const at = g.attributes.position;
   // The tail is the last of it: thirteen rows of forty, after the taxi's own corners and its halo's.
