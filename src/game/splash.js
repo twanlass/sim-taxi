@@ -8,7 +8,7 @@ import { cullEmptyPools } from '../util/emptypools.js';
 import { createViewport } from '../util/viewport.js';
 import {
   createTaxiMesh, TAXI_TAILPIPE_BACK, TAXI_TAILPIPE_HEIGHT, TAXI_SCALE,
-  TAXI_FRONT_AXLE_FWD, TAXI_FRONT_TRACK, TAXI_REAR_AXLE_BACK, TAXI_REAR_TRACK, TAXI_SIDE_PIPES,
+  TAXI_FRONT_AXLE_FWD, TAXI_FRONT_TRACK, TAXI_REAR_AXLE_BACK, TAXI_REAR_TRACK, TAXI_SIDE_PIPES, TAXI_ROCKET_PIPE,
 } from '../geometry/taxi.js';
 import { ROOF_SIGN, POP_IN as SIGN_POP_IN } from '../geometry/roofsign.js';
 import { setGhostOutlines } from '../geometry/ghostoutline.js';
@@ -690,7 +690,7 @@ function blobShadow() {
  * `createSplash` so the native port can trace it headless against its own (docs/native.md, "The
  * startup screen"), with the effect pools built on a bare scene. `aspect` is a function: a rotation
  * mid-drop moves the frame under it. `sidePipes` is where the hot rod motor's flames come out
- * (`TAXI_SIDE_PIPES`), or null for the tailpipe.
+ * (`TAXI_SIDE_PIPES`), the rocket engine's nozzle, or null for the tailpipe.
  */
 export function createSplashSim({ aspect, debris = null, dust, sparks, flames, plume, blast, skids, sound, rng, sidePipes = null, ride = () => 0 }) {
   const car = { x: 0, z: 0, yaw: view.heading, crashed: false, shownPitch: 0, shownLift: 0, shownBarrel: 0, sidePipes };
@@ -970,7 +970,7 @@ export function createSplash(root) {
   for (const mesh of letterMeshes) mesh.visible = WAIT_LOGO;
   renderer.render(scene, camera);
 
-  const sim = createSplashSim({ aspect, debris, dust, sparks, flames, plume, blast, skids, sound, rng, sidePipes: part === 'engine' ? TAXI_SIDE_PIPES : null, ride: () => taxi.rideHeight() / TAXI_SCALE });
+  const sim = createSplashSim({ aspect, debris, dust, sparks, flames, plume, blast, skids, sound, rng, sidePipes: part === 'jet' ? TAXI_ROCKET_PIPE : part === 'engine' ? TAXI_SIDE_PIPES : null, ride: () => taxi.rideHeight() / TAXI_SCALE });
   let fadeFrom = Infinity; // timeline time the fade began
   let fadeLength = FADE;
   let raf = 0;

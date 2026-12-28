@@ -9,21 +9,24 @@ import Foundation
 let REPAIR_ID = "repair"
 
 /// `does` is the invoice's two short lines. `spot` is a place on the taxi with room for one part;
-/// buying one takes off whichever was there, and `short` is what the invoice calls that. A `spot` of "item" is a
+/// buying one takes off whichever was there, and `short` is what the invoice calls that. `needs` is the part a taxi
+/// has to have already before this one is dealt. A `spot` of "item" is a
 /// one-use item: the taxi carries one, it goes off once, and it is gone (PartsWire `startItem`, `useItem`). `tap` is one the
 /// player sets off, by tapping the slot; the rest go off by themselves.
 struct Part {
     let id: String, name: String, kind: String, cost: Double, does: [String]
-    var spot: String? = nil, tap = false, short: String? = nil, built = true
+    var spot: String? = nil, tap = false, short: String? = nil, needs: String? = nil, built = true
 }
 let PARTS: [Part] = [
     Part(id: "bar", name: "Ram bar", kind: "useful", cost: 60, does: ["Double the HP,", "shoves cars"]),
     Part(id: "engine", name: "Hot rod motor", kind: "useful", cost: 90, does: ["Faster gas,", "faster Loco"]),
+    Part(id: "jet", name: "Rocket engine", kind: "useful", cost: 150, does: ["Loco Mode", "on a rocket"], spot: "trunk", short: "rocket", needs: "engine"),
     Part(id: "tyres", name: "Chrome wheels", kind: "useful", cost: 60, does: ["Hold a drift,", "bigger boost"], spot: "wheels", short: "chrome"),
     Part(id: "monster", name: "Monster wheels", kind: "useful", cost: 120, does: ["Drive right", "over cars"], spot: "wheels", short: "monsters"),
     Part(id: "glove", name: "Boxing glove", kind: "useful", cost: 100, does: ["Punches cars", "out of the way"]),
     Part(id: "magnet", name: "Rider magnet", kind: "useful", cost: 100, does: ["Riders fly off", "the curb to you"], spot: "trunk", short: "magnet"),
     Part(id: "oil", name: "Oil slick", kind: "useful", cost: 30, does: ["One slick, and", "cops spin out"], spot: "item", tap: true, short: "oil slick"),
+    Part(id: "spoiler", name: "Rear spoiler", kind: "useful", cost: 60, does: ["Land a jump,", "get a boost"], spot: "trunk", short: "spoiler"),
     Part(id: "life", name: "Extra life", kind: "useful", cost: 100, does: ["Wreck it, get", "one new taxi"], spot: "item", short: "extra life"),
     Part(id: "eject", name: "Ejector seat", kind: "fun", cost: 75, does: ["Riders sit out", "back, then blast"], spot: "trunk", short: "ejector"),
     Part(id: "cham", name: "Chameleon", kind: "fun", cost: 75, does: ["Cops lose you", "twice as fast"]),
@@ -69,11 +72,15 @@ func partPrice(_ id: String) -> Double { dollarStore() ? 1 : partOf(id)!.cost }
 let PACK_PRICE = 20.0
 func packPrice() -> Double { dollarStore() ? 1 : PACK_PRICE }
 
+/// Whether a taxi with `parts` can be sold `p`: built, not on it already, and with what it `needs` under it.
+private func sells(_ p: Part, _ parts: PartLevels) -> Bool {
+    p.built && (parts[p.id] ?? 0) == 0 && (p.needs.map { (parts[$0] ?? 0) > 0 } ?? true)
+}
 private func isHat(_ id: String) -> Bool { partOf(id)?.spot == "hat" }
 /// What is left to deal beside the cards in `not`: a second hat never is.
 private func undealt(_ parts: PartLevels, _ not: [String]) -> [Part] {
     let hatOut = not.contains(where: isHat)
-    return PARTS.filter { $0.built && (parts[$0.id] ?? 0) == 0 && !not.contains($0.id) && !(hatOut && isHat($0.id)) }
+    return PARTS.filter { sells($0, parts) && !not.contains($0.id) && !(hatOut && isHat($0.id)) }
 }
 /// `pool` with one hat left in it, any of them: they share a ticket, since they do nothing.
 private func oneHat(_ rng: Rng, _ pool: [Part]) -> [Part] {
@@ -117,11 +124,15 @@ func repairPrice(_ health: Double) -> Double {
 private let TOP = 1.18
 private let PULL = 1.35
 private let SLIP = 2.0
+// The rocket's, over whatever the motor makes of them and on Loco alone.
+private let LOCO = 1.14
+private let LOCO_PULL = 1.6
 
 /// What a set of parts does to the drive: multipliers on the stock car's own numbers.
 func gearFor(_ parts: PartLevels) -> Gear {
     func on(_ id: String) -> Bool { (parts[id] ?? 0) > 0 }
     return Gear(armor: on("bar") ? 1 : 0, top: on("engine") ? TOP : 1, pull: on("engine") ? PULL : 1,
+                loco: on("jet") ? LOCO : 1, locoPull: on("jet") ? LOCO_PULL : 1,
                 slide: on("tyres"), slip: on("cham") ? SLIP : 1)
 }
 
