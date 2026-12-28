@@ -457,7 +457,8 @@ function round(points) {
  * over for `game/streetprops.js`. The kerb pieces are placed by `u` alone, `in` behind the kerb there.
  */
 export const SQUARE = {
-  trees: [{ u: 7.6, v: 1.9 }, { u: -7.6, v: 1.9 }, { u: 4.9, v: 3.6 }],
+  // The first two stood at (7.6, 1.9), dead in front of the fences across the alley (city/fences.js).
+  trees: [{ u: 6.5, v: 2.8 }, { u: -6.5, v: 2.8 }, { u: 4.9, v: 3.9 }],
   props: [
     { kind: 'cafe', u: -0.2, v: 8.1 }, { kind: 'cafe', u: 2.8, v: 6.3 }, { kind: 'cafe', u: -2.7, v: 6.0 },
     { kind: 'sandwich', u: 1.7, v: 9.7 },

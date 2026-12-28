@@ -68,6 +68,8 @@ export const COMBO_STEPS = {
   hotdog: { label: 'Hot Diggity', step: 0.5 },
   // Through the café tables on the square by the V, however many of them (main.js holds it to one).
   square: { label: 'Check, Please!', step: 0.5 },
+  // Through a wooden fence (game/fencesmash.js), the first time for each one in a run.
+  fence: { label: 'Knock Knock', step: 0.5 },
   // Picking up a rider a robo-taxi had locked on to (Arcade's rider race, game/robotaxi.js `RACE`).
   // A half, like an overtake: it is the payoff for taking the race rather than the free rider, and
   // the combo meter is where a fare gets its value (Tyler, 2026-11-26).
