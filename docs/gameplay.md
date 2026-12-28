@@ -5575,22 +5575,24 @@ They stay on for the run, but for the three strongest, which [wear out in one sh
 | Cowboy hat `cowboy` | fun | a brown hat with a sheriff's star | $8 |
 | Dog ears `dog` | fun | a hat with floppy ears, and a tongue out from under the hood | $8 |
 | Mohawk `mohawk` | fun | a shaved, studded head with seven pink spikes | $8 |
+| Shark head `shark` | fun | a shark bursting up through the roof | $8 |
+| Shark fin `fin` | fun | just the fin | $8 |
 | The pack | one a break | two more parts in the deck | $20 |
 
 The stock and the draw are `game/upgrades.js`, with the reasons for each effect's shape. What matters:
 
-- **Only a `built` part is ever offered**, so nothing is sold that does nothing. All twenty are built. (The hats do nothing on purpose.)
+- **Only a `built` part is ever offered**, so nothing is sold that does nothing. All twenty-three are built. (The hats do nothing on purpose.)
 - **One offer stands for a whole break** (a shift in Arcade, a day in Story). Driving out and back in
   shows the same parts, less what was bought, so the only way to new ones is the pack, once.
-- **The hats share one ticket in the draw**, and a deck never holds two. They do nothing, so with a ticket each four
-  in nine of the fun cards would be a hat; sharing, it is one in six.
+- **The hats share one ticket in the draw**, and a deck never holds two. They do nothing, so with a ticket each seven
+  in twelve of the fun cards would be a hat; sharing, it is one in six.
 - **Short of one kind, the other fills in**, and with nothing new left to put in it there is no pack.
 - **The classic menus still roll dice** (`createTaxiParts(store, { pack: false })`): two useful parts and two fun,
   and $20, then $20 more each time, swaps them for four others.
 - **The back of the roof holds one part** (Tyler, 2026-12-25): the goose or the disco ball (`spot` in the
   stock). **So does the trunk:** the rider magnet, the ejector seat, the rear spoiler or the rocket engine, which are bolted to the same lid.
   **It rides on one set of wheels:** the chrome ones or the monster ones.
-  **And a taxi wears one hat:** the sombrero, the snow beanie, the cowboy hat or the dog ears or the mohawk.
+  **And a taxi wears one hat:** the sombrero, the snow beanie, the cowboy hat, the dog ears, the mohawk, the shark head or the shark fin.
   Buying one takes off whichever is there, with no refund, and that one can be offered again. The card says so
   in red first ("Replaces goose"), and trying one on lifts the old one off until the next card. `?parts=all` puts the chrome wheels, the goose, the magnet, the sombrero and the oil on; of a list, the last named wins.
 - **A part that wears out only covers what was there**: the chrome wheels go back on when the monster ones are spent, so
@@ -6002,7 +6004,7 @@ shop card and the button: `sirenParts` is the one model. **It is [an item](#the-
 over whatever paint is on, and leaves the same way (`setWash` in `geometry/taxiparts.js`). The checkers, the sign and the chrome
 stay, so it still reads as the player's. While it runs the lens flashes, two red beams sweep round, and every car on the taxi's street, both ways, pulls onto the kerb and stops until the taxi is by
 ([traffic.md](traffic.md#pulling-over-for-the-fake-siren) has the rule, and who doesn't move). Under a hat it goes on top of
-the crown, with no cord (on the mohawk, a smaller one on the shaved side of the head); beside a goose or a disco ball it is a smaller light over the driver's door.
+the crown, with no cord (on the mohawk, a smaller one on the shaved side of the head; on the shark, a small one balanced on its nose); beside a goose, a disco ball or the shark fin it is a smaller light over the driver's door.
 
 **Real cops fall for it, always** (Tyler, 2026-12-28, picking it over a cover you can blow). While it runs no patrol spots the
 taxi, on Loco or not, and none takes over from the getaway at the robber's drop-off (`taxi.fakeSiren` in `game/patrol.js`). It
@@ -6048,13 +6050,19 @@ snow, stays for the whole shift, and changes nothing about how anything drives. 
 (`slip` in `game/patrol.js`) and the getaway's heat (`game/robbery.js`), and comes in a new set of colours each shift (`COATS`,
 `geometry/taxiparts.js`).
 
-**The hats** (`sombrero`, `beanie`, `cowboy`, `dog`, `mohawk`; `HATS` in `geometry/rooftoys.js`) do nothing, and all cost the same, since
+**The hats** (`sombrero`, `beanie`, `cowboy`, `dog`, `mohawk`, `shark`, `fin`; `HATS` in `geometry/rooftoys.js`) do nothing, and all cost the same, since
 nothing else sets them apart. One is worn at a time. It goes on top of whatever is up there: the goose's
 head, the ball, the ejector seat's headrest (or the head of whoever is in it), or the bare roof
 (`dressRoof`, `geometry/taxi.js`). The goose slides the taxi sign
 forward to make room; the ball leans back out of its way, or slides it too when the ejector seat has it upright. Any of the roof's parts takes the holidays'
 Santa hat off, and the sign it had pushed forward goes home: a crown only hides it there. So a new hat's crown has to be big enough for
 the sign and for the mirror ball, which the probe checks for the sign.
+**The shark head** (`geometry/sharkhat.js`) comes up through the roof rather than standing on it: its neck runs on down
+below, in the middle of the cab, with the taxi sign shut inside it. It is the shark from the Jaws poster (Tyler, 2026-12-28): the
+snout runs on well past a tall, dark mouth, a rounded point at the top and flat along the bottom. Body, jaw, lip, gum and gullet are one skin drawn round a field (`skin`), cut along the
+lines where its colours change, so nothing is stuck on and no line is a staircase. Each jaw's teeth are one white mesh, a row of even flat triangles out of a thick gum (`dentures`), so that they still
+read as teeth at play zoom, and the fin on its back is what says shark from the side. **The shark fin** on its own is too thin to
+hide the sign, so it slides it forward as the goose does.
 
 **The dog ears** (`dog`; Tyler, 2026-12-27) are a hat like the others and do nothing either, but they flap. The hat is
 `dogCapGeometry` in `geometry/rooftoys.js`. The two ears, and the tongue that comes with them, are straps bent to a

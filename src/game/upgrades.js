@@ -100,6 +100,10 @@ export const PARTS = Object.freeze([
     about: "It doesn't do anything. It's a very good taxi.", built: true },
   { id: 'mohawk', name: 'Mohawk', kind: 'fun', cost: 8, does: ['Punk', 'rocket'], spot: 'hat', short: 'mohawk',
     about: "It doesn't do anything. It's got attitude.", built: true },
+  { id: 'shark', name: 'Shark head', kind: 'fun', cost: 8, does: ['Straight up', 'out of the roof'], spot: 'hat', short: 'shark head',
+    about: "It doesn't do anything. It just looks hungry.", built: true },
+  { id: 'fin', name: 'Shark fin', kind: 'fun', cost: 8, does: ['Hum the', 'music yourself'], spot: 'hat', short: 'shark fin',
+    about: "It doesn't do anything. Traffic may feel uneasy.", built: true },
 ].map((p) => Object.freeze(p)));
 /**
  * What the hats and the disco ball cost: the pay for the shortest ride there is (`priceFor` a block, game/fares.js),

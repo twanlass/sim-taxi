@@ -16,13 +16,15 @@ const LENS_Y = SIREN.baseH + SIREN.lipH;
 /** The size it is on the roof, against that, and how high the middle of its lens is there. */
 const ON_ROOF = 0.75;
 export const BEACON = Object.freeze({ size: ON_ROOF, lampY: (LENS_Y + (SIREN.lensH + SIREN.chamfer) / 2) * ON_ROOF });
-/** Where it goes with a goose or a mirror ball on the roof: over the driver's door, and smaller. */
+/** Where it goes with a goose, a mirror ball or the shark's fin on the roof: over the driver's door, and smaller. */
 export const BEACON_BESIDE = Object.freeze({ x: -0.1, z: -0.56, size: 0.68 });
 /**
  * With the mohawk on: a smaller light again, on the shaved side of the head over the driver's door. Its crown is hair,
  * which would grow through the light and bend. `y` is from the roof, a little into the scalp (`HEAD`, geometry/mohawk.js).
  */
 export const BEACON_ON_MOHAWK = Object.freeze({ y: 0.52, z: -0.36, size: 0.62 });
+/** On the shark's nose, small enough to balance there and pushed down over the tip (`TIP`, geometry/sharkhat.js). `y` is from the roof. */
+export const BEACON_ON_SHARK = Object.freeze({ x: 0.06, y: 2.17, size: 0.6 });
 
 const paint = (g, name, finish) => softenNormals(setFinish(bakeColor(g, color(name)), finish), 40);
 const drum = (top, bottom, h, y) => new THREE.CylinderGeometry(top, bottom, h, 8).translate(0, y + h / 2, 0);

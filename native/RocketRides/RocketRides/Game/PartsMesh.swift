@@ -145,7 +145,7 @@ final class PartsMesh {
     /// `dressRoof`: whether the holiday hat gives way, and where the sign stands for what is behind it
     /// (nil: its own place).
     var hidesHoliday: Bool { rig.has("goose") || rig.has("disco") || rig.has("siren") || HAT_IDS.contains { rig.has($0) } }
-    var signX: Float? { rig.has("goose") || (rig.has("disco") && rig.has("eject")) || (rig.has("siren") && rig.beaconHat == nil && !rig.beaconBeside) ? Float(ROOF_FRONT) : nil }
+    var signX: Float? { rig.has("goose") || rig.has("fin") || (rig.has("disco") && rig.has("eject")) || (rig.has("siren") && rig.beaconHat == nil && !rig.beaconBeside) ? Float(ROOF_FRONT) : nil }
 
     /// Every frame, off the rig: `zap` and `far` are the magnet's two arcs, `sun` (the way to it) and `dark` the ball's light.
     func pose(zap: Magnet.Bolt?, beam far: Magnet.Bolt?, sun: V3, dark: Double) {
@@ -261,7 +261,7 @@ final class PartsMesh {
             halo.visible = halo.visible && haloOut
             let back = rig.has("goose") || (rig.has("disco") && rig.has("eject"))
             let hat = HAT_IDS.contains { rig.has($0) } || (holiday && !hidesHoliday)
-            let under = rig.has("goose") ? HALO.goose : rig.has("disco") ? HALO.disco : HALO.bare
+            let under = rig.has("goose") ? HALO.goose : rig.has("disco") ? HALO.disco : rig.has("shark") && !rig.has("eject") ? HALO.shark : HALO.bare
             halo.position = f3(V3((back || rig.has("disco") ? (rig.has("eject") ? BY_SEAT.goose : ROOF_BACK) : 0) + haloSwing.x,
                                   TAXI_ROOF_Y + under + (hat ? HALO.hat : 0) + haloSwing.y, 0))
             halo.setEuler(0, 0, HALO.tilt + haloSwing.roll)
