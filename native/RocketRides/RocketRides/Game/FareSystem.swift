@@ -1037,7 +1037,7 @@ final class FareSystem {
             if fare.stage == "waiting" {
                 marker.update(state.elapsed, nil, fare.timeLeft)
             } else {
-                marker.update(state.elapsed, XZ(x: taxiCar.x, z: taxiCar.z), fare.timeLeft, headroom: taxiCar.headroom)
+                marker.update(state.elapsed, XZ(x: taxiCar.x, z: taxiCar.z), fare.timeLeft)
             }
             if fare.timeLeft <= 0 {
                 let drop = { if let missed = self.state.fares.firstIndex(where: { $0 === fare }) { self.state.fares.remove(at: missed) } }

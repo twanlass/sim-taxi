@@ -201,7 +201,7 @@ export function createExtraLife({ scene, group, halo, setWhite, onRespawn = () =
   const ring = { x: 0, z: 0, nx: 0, nz: 0 };
   let shape = null;
   let run = null;
-  // Its real size: a wreck can land while it is mid-swallow (game/spook.js) or growing back out of the airbag.
+  // Its real size: a wreck can land while it is mid-swallow (game/spook.js).
   const scale = group.scale.x;
 
   /** The taxi's shape with the halo on it, which it does not wear on the street: over the roof it was in the way of

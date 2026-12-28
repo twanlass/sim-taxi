@@ -62,8 +62,6 @@ export const PARTS = Object.freeze([
     about: 'Pulls riders off the curb from down the street. They hang on the back for the ride.', built: true },
   { id: 'oil', name: 'Oil slick', kind: 'useful', cost: 75, does: ['Cops spin out', 'for good'],
     about: 'Cop on your tail? The plate flips up and pours oil. They spin out and give up. So do you, if you drive on it.', built: true },
-  { id: 'airbag', name: 'Beach ball airbag', kind: 'useful', cost: 120, does: ['One saved wreck,', 'then it pops'],
-    about: 'The hit that would wreck you blows the taxi up into a giant beach ball. Bounce away, pop, and keep driving. Good for one save.', built: true },
   { id: 'siren', name: 'Fake siren', kind: 'useful', cost: 80, does: ['Cars pull over', 'on Loco'], spot: 'roof', short: 'siren',
     about: 'Hold Loco and cars pull up on the curb to let you by. Real cops are not amused.', built: true },
   { id: 'life', name: 'Extra life', kind: 'useful', cost: 100, does: ['Wreck it, get', 'a new taxi'],

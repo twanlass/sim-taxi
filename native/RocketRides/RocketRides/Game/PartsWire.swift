@@ -67,7 +67,7 @@ final class PartsWire {
         magnet = Magnet(taxi: taxi, rig: rig, fitted: { rig.has("magnet") })
         ejector = Ejector(taxi: taxi, rig: rig, fitted: { rig.has("eject") }, heightAt: { Sightline.heightAt($0, $1) })
         jet = Jet(taxi: taxi, rig: rig, fitted: { rig.has("jet") })
-        glove = Glove(cars: { traffic.cars }, taxi: taxi, fitted: { rig.has("glove") && !taxi.ball },
+        glove = Glove(cars: { traffic.cars }, taxi: taxi, fitted: { rig.has("glove") },
                       height: { rig.pose().position.y }, room: tossRoom, ground: tossGround)
         goose = Goose(taxi: taxi, fitted: { rig.has("goose") },
                       riders: { [unowned game] in
@@ -83,7 +83,7 @@ final class PartsWire {
                           return Goose.Flyer(x: p.x, y: p.y, z: p.z, stunned: p.stun > 0, stun: { heli.stun($0) })
                       },
                       pose: { rig.goose = $0 })
-        oil = OilSlick(cars: { traffic.cars }, taxi: taxi, fitted: { rig.has("oil") && !taxi.ball },
+        oil = OilSlick(cars: { traffic.cars }, taxi: taxi, fitted: { rig.has("oil") },
                        chasers: { traffic.cars.filter { $0.chase > 0 && ($0.police || $0.paparazzi) } },
                        // Flat road only: not a lawn, a kerb, or an arched bridge, which it would lie through.
                        road: { [unowned game] x, z in
@@ -102,7 +102,7 @@ final class PartsWire {
         drops = game.kit?.node(PaintTrail.poolName)
         drops?.visible = true   // baked hidden, empty
         siren = FakeSiren(taxi: taxi, fitted: { rig.has("siren") },
-                          held: { [unowned game] in taxi.boost && !taxi.ball && !taxi.boostEasing && !(game.fares?.state.gameOver ?? false) },
+                          held: { [unowned game] in taxi.boost && !taxi.boostEasing && !(game.fares?.state.gameOver ?? false) },
                           pose: { rig.beacon = $0 })
         slides = SlideSparks(throwing: { [unowned game] t in
             game.fx?.sparks.burst(t.x, t.y, t.z, t.yaw, t.count, t.v, reach: t.reach, lift: t.lift, floor: t.floor, tint: t.tint)
@@ -134,7 +134,6 @@ final class PartsWire {
         taxi.armor = gear.armor
         taxi.motor = gear.top * gear.loco
         taxi.monster = rig.has("monster")
-        taxi.airbag = rig.has("airbag")
         game.crash?.taxiRig.hold(glove: rig.has("glove"), trunk: PartsWire.TRUNK.contains { rig.has($0) })
         game.setTaxiFit(TaxiFit(rig.has))
         if rig.has("life") { game.crash?.extraLife.warm(kit: game.kit, bake: game.bake) }
@@ -208,12 +207,12 @@ final class PartsWire {
     /// After the Loco plume, which it burns with.
     func updateJet(_ dt: Double, boosting: Bool) {
         let taxi = game.traffic.taxi
-        jet.update(dt, !taxi.ball && (boosting || taxi.drift?.phase == "carry" || taxi.freeKick > 0))
+        jet.update(dt, boosting || taxi.drift?.phase == "carry" || taxi.freeKick > 0)
     }
     /// main.js `layPaint`, after the taxi has been posed for the frame.
     func layPaint(_ dt: Double) {
         let taxi = game.traffic.taxi
-        trail.update(dt, taxi, on: owned.level("paint") > 0 && !taxi.crashed && !taxi.staged && !taxi.ball, up: airborneHeight(taxi),
+        trail.update(dt, taxi, on: owned.level("paint") > 0 && !taxi.crashed && !taxi.staged, up: airborneHeight(taxi),
                      floor: tossGround(taxi.x, taxi.z), shift: game.waves.state.wave)
     }
     /// The paint in the air, by its node in the kit.

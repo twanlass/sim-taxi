@@ -48,7 +48,6 @@
  * (the garage, the drive-through, the race) plan from — and what the traffic model picks the car up
  * on when one of those takes the wheel back (`taxi.free = false`).
  */
-import { BALL_SPEED } from './airbag.js';
 import { cityNetwork } from '../city/roadnet.js';
 import { CAR_LEN, CAR_W, TRUCK_LEN, TRUCK_W, SPEED, DRIFT_CHAIN, HOP_LEN, HOP_MIN_V, DRIFT_LAUNCH_GRACE, MEGA_AIR_PAST, bridgeAir, climbStep, clearsGap, launchHop, airborneHeight } from '../sim/traffic.js';
 import { deckHeightAt, bridgeLines, bridgeSpan, waterEdges, RAIL_W } from '../city/river.js';
@@ -58,8 +57,6 @@ import { EDGE_FADE, SLAB_RADIUS } from '../city/ground.js';
 // Top speed with Loco held, in u/s, when main.js does not pass the game's own (`boostCruise`). The
 // first cut ran 15 on the theory that a thumb aims worse than a lane; Tyler: "too slow".
 export const FREE_LOCO_SPEED = 18.7;
-/** How much of the speed into a wall the airbag's ball comes back off it with. */
-const BALL_WALL = 0.6;
 const ACCEL = 9;
 const BRAKE = 24;
 // Coming down from Loco to cruise, in u/s². It was 7, which with the boost's one-second tail on top
@@ -2200,7 +2197,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     // the car up instead. Letting go of the brake ends it — the car rolls to a stop, or the gas
     // pulls it forward, braking out of the reverse first. A stall is no bar: backing out of what it
     // hit is the point. A stun is.
-    const canReverse = taxi.braking && !taxi.ball && !(taxi.stun > 0) && tune.reverseSpeed > 0
+    const canReverse = taxi.braking && !(taxi.stun > 0) && tune.reverseSpeed > 0
       && (!tune.reverseStick || pulledBack());
     const stoppedOrBacking = v < 0 || Math.abs(v) < STOPPED_V;
     if (v >= STOPPED_V && taxi.braking) reverseArmed = false;
@@ -2217,16 +2214,14 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     // on ice they are free, and a tap pays for them once it is let go (`tapDebt`).
     const handbrake = Boolean(tune.driftHold) && drifting && (uturnLeft > 0
       || (taxi.braking && (tune.driftIce || clock - brakeDownAt >= tune.driftHoldMin)));
-    const held = !reversing && !taxi.ball && ((taxi.braking && !handbrake) || taxi.stalled || taxi.stun > 0);
+    const held = !reversing && ((taxi.braking && !handbrake) || taxi.stalled || taxi.stun > 0);
     const gas = Boolean(tune.gasPedal);
     const loco = !held && locoHeld();
     // For the recorder: the two pedals as this step read them (`gasHeld` is a pure read).
     debug.loco = loco;
     debug.gas = gasHeld();
-    // Blown up in its airbag it rolls on by itself, and the gas only makes it quicker (game/airbag.js).
-    const rolling = taxi.ball ? BALL_SPEED : 0;
     const want = reversing ? -tune.reverseSpeed : held ? 0 : handbrake ? v : loco ? top
-      : Math.max(rolling, gas ? (gasHeld() ? Math.min(tune.gasTop * fitted.top, top) : creepWant()) : tune.cruise);
+      : gas ? (gasHeld() ? Math.min(tune.gasTop * fitted.top, top) : creepWant()) : tune.cruise;
     if (reversing) {
       v = v > want ? Math.max(want, v - tune.reverseAccel * dt) : Math.min(want, v + tune.brake * dt);
     } else if (v < 0) {
@@ -2702,8 +2697,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     if (v > tune.cruise && !icy) v = Math.max(tune.cruise, v - tune.turnScrub * (spin / rateCap) ** 2 * dt);
 
     // --- Up the drawbridge's rising leaf: Mega Air (`MEGA_AIR_REACH`).
-    // A ball does not take the jumps: it has a bounce of its own.
-    const bridge = tune.bridgeGate && tune.bigAir && !taxi.ball ? drawbridge() : null;
+    const bridge = tune.bridgeGate && tune.bigAir ? drawbridge() : null;
     const stunt = bridge?.stunt;
     if (smashing) {
       // Through the arms on a flat deck: knock the far one on the way out, and the wall is back once
@@ -2793,7 +2787,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     // --- Off the arch: the hop, or Big Air with a kick in hand (`ARCH_ALIGN`).
     const deck = deckHeightAt(x, z);
     if (!Number.isFinite(deck.toCrest)) archLaunched = false;
-    else if (tune.bigAir && !taxi.ball && !archLaunched && uturnLeft <= 0) {
+    else if (tune.bigAir && !archLaunched && uturnLeft <= 0) {
       const fast = Math.hypot(v, slip) >= HOP_MIN_V;
       const sliding = drifting && tune.driftKick && !taxi.stun
         && swept >= (DRIFT_HOLD_KICK_DEG * Math.PI) / 180 && fast;
@@ -2906,9 +2900,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
         z += n.z * (R - d);
         // Only what is going *into* the wall goes; what runs along it is kept whole.
         const into = wx * n.x + wz * n.z;
-        // A ball comes back off it.
-        const give = taxi.ball ? 1 + BALL_WALL : 1;
-        if (into < 0) { wx -= into * n.x * give; wz -= into * n.z * give; impact = Math.max(impact, -into); }
+        if (into < 0) { wx -= into * n.x; wz -= into * n.z; impact = Math.max(impact, -into); }
         touched = n;
         hitX = x - n.x * R;
         hitZ = z - n.z * R;
@@ -2922,14 +2914,6 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       const off = wrap(Math.atan2(-wz, wx) - yaw);
       v = sp * Math.cos(off);
       slip = sp * Math.sin(off);
-    } else if (touched && taxi.ball) {
-      // It has no nose: whichever way it came off the wall is forward.
-      v = Math.hypot(wx, wz);
-      slip = 0;
-      spin = 0;
-      drifting = false;
-      uturnLeft = 0;
-      if (v > 0.5) yaw = Math.atan2(-wz, wx);
     } else if (touched) {
       uturnLeft = 0;
       // A wall ends the drift unpaid, and the chain with it — as a hit does in the game's.

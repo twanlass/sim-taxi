@@ -1918,10 +1918,7 @@ final class Game {
     /// The live pools, as the tape samples them.
     func liveVehicles() -> [String: InstanceSet] {
         var out = traffic.vehicleInstances(rig: rig)
-        if let crash {
-            out.merge(crash.instances()) { a, _ in a }
-            out[Airbag.poolName] = crash.airbag.shreds
-        }
+        if let crash { out.merge(crash.instances()) { a, _ in a } }
         if let fx { out.merge(fx.instances()) { a, _ in a } }
         if let parts { out.merge(parts.instances()) { a, _ in a } }
         if let wake = boats?.wake {

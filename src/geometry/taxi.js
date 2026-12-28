@@ -36,7 +36,6 @@ import { dogEarGeometry, dogIdle, dogTongueGeometry, EAR, earCurve, tongueCurve 
 import {
   GLOVE, LEAVE, coilSqueeze, gloveSpringGeometry, gloveFistGeometry, glovePlateGeometry,
 } from './boxingglove.js';
-import { airbagPackGeometry, PACK } from './airbagball.js';
 import { haloGeometry, HALO } from './halo.js';
 import { bumperGeometry, bumperLength, BUMPER_D, BUMPER_H } from './bumpers.js';
 import {
@@ -569,7 +568,7 @@ export function createTaxiMesh() {
     addGhostOutline(light, { rim: 0.08 });
   }
 
-  const fitted = { bar: 0, engine: 0, jet: 0, tyres: 0, monster: 0, cham: 0, glove: 0, magnet: 0, oil: 0, eject: 0, goose: 0, disco: 0, paint: 0, siren: 0, sombrero: 0, beanie: 0, cowboy: 0, dog: 0, airbag: 0, life: 0 };
+  const fitted = { bar: 0, engine: 0, jet: 0, tyres: 0, monster: 0, cham: 0, glove: 0, magnet: 0, oil: 0, eject: 0, goose: 0, disco: 0, paint: 0, siren: 0, sombrero: 0, beanie: 0, cowboy: 0, dog: 0, life: 0 };
   const damage = buildDamage(group, lightPods, bumpers, shell.material, mirrors, fitted);
   const door = buildDoors(group, shell.material);
   const upgrades = buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted, stockRears, sign, hat, doors: door.panels });
@@ -636,7 +635,7 @@ export function createTaxiMesh() {
   return {
     group,
     damage,
-    /** Bolt on what the garage sold: `{ bar, engine, jet, tyres, monster, cham, glove, magnet, oil, eject, goose, disco, paint, siren, sombrero, beanie, cowboy, dog, airbag, life }`, a level each (game/upgrades.js). */
+    /** Bolt on what the garage sold: `{ bar, engine, jet, tyres, monster, cham, glove, magnet, oil, eject, goose, disco, paint, siren, sombrero, beanie, cowboy, dog, life }`, a level each (game/upgrades.js). */
     setParts: upgrades.set,
     /** A part's own Object3D by its id, for the garage's bolt-on animation; null for one with no mesh. */
     partMesh: upgrades.partMesh,
@@ -736,9 +735,6 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
   // The paint exhaust (geometry/paintpipe.js). What is in it is a run of the geometry's own colors.
   const pipes = mesh('taxi-part-paint');
   let ink = null;
-  // The airbag, packed: strapped along each flank (geometry/airbagball.js).
-  const airbag = mesh('taxi-part-airbag');
-  airbag.position.set(PACK.x, PACK.y, 0);
   // The boxing glove (geometry/boxingglove.js), about its mount on the hood's lip: the plate, the coil bent
   // from it to wherever the fist is, and the fist. The seat is the hood's own hinge, so a sprung hood takes
   // the plate up with it.
@@ -1098,8 +1094,6 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
         if (ink) inkPipes(pipes.geometry, ink);
       }
       setShown(pipes, fitted.paint > 0);
-      if (fitted.airbag) wear(airbag, get('airbag', airbagPackGeometry));
-      setShown(airbag, fitted.airbag > 0);
       for (const w of wheels) {
         const { side } = w.userData;
         if (fitted.tyres) wear(w, get(`wheel${fitted.tyres}${side}`, () => (BODY ? BODY.wheel(LOOK.wheel, side) : dressWheelGeometry(fitted.tyres, side))));
@@ -1221,7 +1215,7 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
       ink = hue;
       if (fitted.paint) inkPipes(pipes.geometry, hue);
     },
-    partMesh: (id) => ({ bar, engine: motor, jet: jetRig, paint: pipes, glove, magnet, oil: oilRig, eject: seatRig, goose, disco: discoRig, airbag, siren: beacon, life: halo, ...hats })[id] ?? null,
+    partMesh: (id) => ({ bar, engine: motor, jet: jetRig, paint: pipes, glove, magnet, oil: oilRig, eject: seatRig, goose, disco: discoRig, siren: beacon, life: halo, ...hats })[id] ?? null,
   };
 }
 /** The old box body's nose, for the glove's plate: flat, and square at the top. */

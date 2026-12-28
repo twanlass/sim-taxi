@@ -756,10 +756,6 @@ export const PALETTE = {
   slideCharge1: '#0A78FF',
   slideCharge2: '#FF6A00',
   slideCharge3: '#FF1FA8',
-  // The airbag's beach ball (geometry/airbagball.js), between panels of the taxi's own yellow.
-  ballWhite: '#FBF7EC',
-  ballRed: '#E2402F',
-  ballBlue: '#2C7BE0',
   magnetZap: '#8FE3FF', // the arc between the rider magnet's tips; the bloom takes its middle to white
   // The shop's roof parts (geometry/rooftoys.js).
   gooseBody: '#FFFFFF',

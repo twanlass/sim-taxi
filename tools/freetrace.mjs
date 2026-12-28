@@ -9,8 +9,6 @@
  *   node tools/freetrace.mjs --all --dir <folder>       # every script -> <folder>/<name>.web.jsonl
  *   node tools/freetrace.mjs --diff web.jsonl native.jsonl
  *
- * `BALL=1` on both sides drives any script blown up in its airbag (game/airbag.js).
- *
  * A frame, in main.js's order (the tick, L9296–L9535): the pedals as they stand, `boost.update`,
  * the bottomless tank, `taxi.boost`/`boostEasing`/`braking`, `freeDrive.update`, `stickNudge = 0`,
  * `traffic.update`. sim/collisions.js is left out of both sides (its port is another slice's), so
@@ -756,7 +754,6 @@ function run(script, { summary = false, pilot = null } = {}) {
     taxi.boost = boost.isEngaged() && !taxi.staged;
     taxi.boostEasing = boost.isCoolingDown();
     taxi.braking = brakeHeld;
-    taxi.ball = process.env.BALL === '1';
     freeDrive.update(dt);
     taxi.stickNudge = 0;
     traffic.update(dt);

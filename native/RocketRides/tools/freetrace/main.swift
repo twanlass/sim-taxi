@@ -241,7 +241,6 @@ func run(_ script: Script) -> String {
         taxi.boost = boost.isEngaged() && !taxi.staged
         taxi.boostEasing = boost.isCoolingDown()
         taxi.braking = brakeHeld
-        taxi.ball = ProcessInfo.processInfo.environment["BALL"] == "1"
         freeDrive.update(dt)
         taxi.stickNudge = 0
         traffic.update(dt)

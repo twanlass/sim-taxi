@@ -1,10 +1,8 @@
-// The garage's cards that are not a part as the taxi wears it: a wrench over a hammer for the repair, the airbag
-// blown up, the extra
+// The garage's cards that are not a part as the taxi wears it: a wrench over a hammer for the repair, the extra
 // life's ghost on its way up, and the sealed pack a re-roll opens.
 // Loaded by the page tools/shopcards.mjs drives, never by the game.
 import * as THREE from 'three';
 import { bench } from '../src/geometry/garageroom.js';
-import { airbagBallGeometry } from '../src/geometry/airbagball.js';
 import { createTaxiMesh } from '../src/geometry/taxi.js';
 import { VIEW_DIR } from '../src/game/camera.js';
 import { createExtraLife } from '../src/game/extralife.js';
@@ -37,9 +35,6 @@ export function createCardProps() {
   h.cyl(0.11, 2.1, C.handle, 0, -0.15, 0);
   h.panel(1, 0.36, 0.36, 0.07, C.red, 0, 0.98, 0);
 
-  // The airbag's card shows it blown up: rolled on its flanks it is a striped tube that could be anything.
-  const ball = new THREE.Mesh(airbagBallGeometry(), propMaterial({ smooth: true }));
-  ball.rotation.set(0.5, 0.5, 0.35);
   // The extra life's card shows what it does: its halo alone is a yellow ring that could be anything. Posed as the
   // street's fixed camera has it, which is the one its edges are worked out for.
   const car = createTaxiMesh();
@@ -49,7 +44,7 @@ export function createCardProps() {
   car.group.rotation.y = GHOST_YAW;
   ghost.start();
   ghost.update(GHOST_AT);
-  return [['repair', mesh(kit), [0.15, 0.25, 1]], ['airbag', ball, [0.15, 0.25, 1]], ['life', ghost.root, VIEW_DIR.toArray()]];
+  return [['repair', mesh(kit), [0.15, 0.25, 1]], ['life', ghost.root, VIEW_DIR.toArray()]];
 }
 
 /** The pack's size, which is a card's (CARD in src/game/garagecards.js), and how deep its crimped ends are. */

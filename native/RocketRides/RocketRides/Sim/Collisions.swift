@@ -4,11 +4,6 @@ import Foundation
 // bump (damage, a knock, maybe a stall); without one, or at zero, it is the crash.
 
 let TAXI_HP = 100.0
-/// The airbag's save (sim/collisions.js): with one aboard, the hit that would empty the HP leaves this much
-/// instead, and is told to `onSave` rather than to `onImpact`.
-let AIRBAG_HP = 50.0
-/// game/airbag.js `BALL_SPEED`: the least the taxi rolls at as the ball, u/s. Here because FreeDrive builds without Game/Airbag.swift.
-let BALL_SPEED = 13.0
 let BUMP_BASE = 10.0
 let BUMP_PER_UNIT = 1.3
 let BUMP_MIN = 12.0
@@ -130,7 +125,6 @@ struct BumpEvent {
     var x: Double, z: Double, speed: Double, closing: Double, damage: Double; var hp: Double?
     var taxi: Car, other: Car; var nx: Double, nz: Double; var rearEnd: Bool, taxiStruck: Bool, stalled: Bool
 }
-struct SaveEvent { var x: Double, z: Double, nx: Double, nz: Double, speed: Double, closing: Double; var taxi: Car, other: Car }
 struct CrushEvent {
     var x: Double, z: Double, speed: Double; var taxi: Car, other: Car; var airborne: Bool
     var splash: [(car: Car, dist: Double)]
@@ -147,7 +141,6 @@ final class Collisions {
     private var bumpListeners: [(BumpEvent) -> Void] = []
     private var crushListeners: [(CrushEvent) -> Void] = []
     private var rollListeners: [(RollEvent) -> Void] = []
-    private var saveListeners: [(SaveEvent) -> Void] = []
     private var clock = 0.0
     private var lastTouch: [ObjectIdentifier: (car: Car, at: Double)] = [:]   // a Map keyed on the car: it holds the car
     private var stalledOn: Car? = nil
@@ -166,7 +159,6 @@ final class Collisions {
     func onBump(_ cb: @escaping (BumpEvent) -> Void) { bumpListeners.append(cb) }
     func onCrush(_ cb: @escaping (CrushEvent) -> Void) { crushListeners.append(cb) }
     func onRoll(_ cb: @escaping (RollEvent) -> Void) { rollListeners.append(cb) }
-    func onSave(_ cb: @escaping (SaveEvent) -> Void) { saveListeners.append(cb) }
 
     func update(_ dt: Double = 1.0 / 60) {
         clock += dt
@@ -179,9 +171,7 @@ final class Collisions {
                 p.car.knock!.vz = 0
             }
         }
-        // Blown up in its airbag it is over the traffic, not in it: Game/Airbag.swift has what it lands on.
-        if taxi.ball { return }
-        let armed = taxi.boost && !(taxi.ballGrace > 0) && !taxi.untouchable
+        let armed = taxi.boost && !taxi.untouchable
         if !armed && taxi.staged { return }
         if onDriftLaunch(taxi) && airborneHeight(taxi) > DRIFT_LAUNCH_CLEAR { return }
         var stillOn = false
@@ -236,7 +226,6 @@ final class Collisions {
         if !stillOn && !taxi.stalled { stalledOn = nil }
     }
     private func charge(_ other: Car, _ pen: Penetration) -> Bool {
-        if taxi.ball || taxi.ballGrace > 0 { return false }
         let px = (taxi.x + other.x) / 2
         let pz = (taxi.z + other.z) / 2
         let speed = taxi.v
@@ -249,14 +238,6 @@ final class Collisions {
             taxi.hp = max(0, hp - damage)
             if taxi.hp! > 0 {
                 bump(other, closing, damage, pen.cx, pen.cz, pen, impact)
-                return false
-            }
-            if taxi.airbag {
-                taxi.hp = AIRBAG_HP
-                taxi.airbag = false
-                let shove = (SHOVE_BASE + closing * SHOVE_PER_UNIT) / (other.isTruck ? TRUCK_MASS : 1)
-                knockCar(other, pen.nx * shove, pen.nz * shove, STRUCK_SPIN_BASE, STRUCK_STUN)
-                for cb in saveListeners { cb(SaveEvent(x: pen.cx, z: pen.cz, nx: pen.nx, nz: pen.nz, speed: speed, closing: closing, taxi: taxi, other: other)) }
                 return false
             }
         }

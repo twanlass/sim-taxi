@@ -105,9 +105,6 @@ final class GameAudio {
         case land(big: Bool, hit: Double)
         /// The driver thrown from the wreck coming down (L3048).
         case ejectionLand(hard: Double)
-        /// The airbag going off, and the ball landing (main.js `airbagSave`, `airbag.listen`). Borrowed takes, no
-        /// recording of either yet.
-        case airbag, ballLand(gain: Double, rate: Double)
         /// Through the roadworks' barriers (L3389), over its ramp (L3398).
         case roadworkSmash, roadworkBump(amp: Double)
         /// A hot-dog cart or a mailbox (L3408). Haptic `drift-kick`.
@@ -185,8 +182,6 @@ final class GameAudio {
                 sfx.play("land", SfxPlayOptions(gain: 0.7 + hit * 0.3))
             }
         case .ejectionLand(let hard): sfx.play("land", SfxPlayOptions(gain: 0.25 + hard * 0.45))
-        case .airbag: sfx.play("crash", SfxPlayOptions(gain: 0.7, rate: 1.15))
-        case .ballLand(let gain, let rate): sfx.play("land", SfxPlayOptions(gain: gain, rate: rate))
         case .roadworkSmash: sfx.play("crash", SfxPlayOptions(gain: 0.5, rate: 1.25))
         case .roadworkBump(let amp): sfx.play("bump", SfxPlayOptions(gain: 0.35 + 0.25 * amp, rate: 0.9 + random() * 0.2))
         case .propSmash(let cart):

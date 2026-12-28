@@ -73,7 +73,7 @@ export function createTaxiMarker({ root, project, taxi }) {
     }
     // Tracked while fading out too, or it would slide off the car it is leaving. `project` is the
     // shake-free one (main.js `projectSteady`): the triangle holds still while a hit jolts the frame.
-    const p = project(taxi.x, ROOF_Y + (taxi.headroom ?? 0), taxi.z);
+    const p = project(taxi.x, ROOF_Y, taxi.z);
     // Anchored on the point: the element's bottom centre sits GAP_PX above the roof.
     const x = p.x - vw / 2;
     const y = p.y - GAP_PX - vh;

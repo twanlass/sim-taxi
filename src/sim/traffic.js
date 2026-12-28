@@ -9277,7 +9277,7 @@ export function createTraffic(
         taxiGroup.rotation.set(roll + (car.kerbRoll || 0) + (car.over?.roll ?? 0), car.yaw,
           shownPitch + (car.kerbPitch || 0) + (car.over?.pitch ?? 0),
           BODY_EULER_ORDER);
-        // Only while it has a mouthful, and once after: the airbag and the new taxi (game/extralife.js) size it too.
+        // Only while it has a mouthful, and once after: the new taxi (game/extralife.js) sizes it too.
         if (swell !== 1 || car.swollen) taxiGroup.scale.setScalar(TAXI_SCALE * swell);
         car.swollen = swell !== 1;
         if (barrel !== 0) {

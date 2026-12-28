@@ -78,8 +78,6 @@ final class GameSound {
         case .crushBang(let gain, let rate): sound.event(.crushBang(gain: gain, rate: rate))
         case .replayImpact: sound.event(.replayImpact)
         case .ejectionLand(let hard): sound.event(.ejectionLand(hard: hard))
-        case .airbag: sound.event(.airbag)
-        case .ballLand(let gain, let rate): sound.event(.ballLand(gain: gain, rate: rate))
         }
     }
 

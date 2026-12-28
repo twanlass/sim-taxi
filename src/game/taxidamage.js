@@ -488,15 +488,8 @@ export function createTaxiDamage({
     }
   }
 
-  /** Drop the red flash where it stands. A save swaps the car for a ball mid-flash, and nothing runs
-   *  the flash down while it is one, so without this it pops back still lit from the hit. */
-  function calm() {
-    flashT = Infinity;
-    damage.setFlash?.(0);
-  }
-
   return {
-    hit, scuff, update, reset, tier, preview, smoke, calm,
+    hit, scuff, update, reset, tier, preview, smoke,
     bootAngle: () => boot.angle,
     hoodAngle: () => (hood.open ? hood.angle : null),
     lampAngle: (end, s) => lamps.get(`${end},${s}`)?.angle ?? null,
