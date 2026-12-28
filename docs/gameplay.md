@@ -5776,11 +5776,19 @@ whatever is highest on its roof. On the street the taxi does not wear it: it hun
 
 - **On the wall clock, not the crash's slow motion:** the ghost lifts out at 0.4 s, the new taxi appears at 2.05 s, and
   the ghost has faded at 2.9 s, 15 units up. The camera stands at zoom 32, wider than a wreck's 26, to follow it.
+- **The wreck turns into the ghost.** It goes white under the fireball and is off the road by 0.55 s (`LEAVE`), so
+  until the new taxi there is only the ghost. Left lying there it was hardly bent, and read as a new taxi before the
+  new taxi.
 - **The ghost is the taxi as it stood**, shop parts and all, with its wheels and sills melted into a wispy tail. It is
   drawn by the unlit material: the camera never turns, so how see-through each vertex is gets worked out on the CPU
   and a wreck compiles no shader.
+  A copy of it that writes only depth keeps its far side from showing through the near one, and stands 0.03 behind it
+  (`BEHIND`): in the same place the two tie, which the iPhone app counts as hidden, and the ghost was an outline with
+  nothing in it. The comic ink draws its lines round that copy, black however faint the ghost, so from 1.7 s they are
+  taken off from the tail up and are gone by the time it is half faded (`linesAt`).
 - **The new taxi is whole**: full HP, stopped where the old one was hit, facing the same way, wearing everything else
-  that was bought. It flashes white for 1.5 s, and nothing can hurt, wreck or bust it until that is over
+  that was bought. It flashes white for 2.2 s, faster and faster until it
+  stops on its own paint (`flashAt`), and nothing can hurt, wreck or bust it until that is over
   (`taxi.untouchable`). It can be driven from the first frame.
 - **Whoever is aboard stays aboard**, and every fare clock is held while there is no taxi. The shift's clock is not.
 - The car it hit is consumed by its explosion, or the new taxi would appear inside it.
