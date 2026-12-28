@@ -572,11 +572,11 @@ export function createRobbery({
    */
   const fleet = () => traffic.policeCars.filter((cop) => !cop.patrol);
   /**
-   * ...and the ones still after the taxi: not a cop that has spun on its oil (`spunOut` below), nor one it caught
-   * while it was scared. Both stay in the fleet until they are out of the picture, so nobody is sent in to replace
-   * them on the spot.
+   * ...and the ones still after the taxi: not one it has caught while it was scared (`beaten`), nor one that has spun
+   * on its oil (`spunOut` below), which stays in the fleet until it is out of the picture, so nobody is sent in to
+   * replace it on the spot.
    */
-  const hunters = () => fleet().filter((cop) => !cop.spunOut && !cop.beaten);
+  const hunters = () => fleet().filter((cop) => !cop.beaten && !cop.spunOut);
   const clearFleet = () => {
     arrest.abandon();
     for (const cop of fleet()) traffic.retirePolice(cop);
@@ -858,15 +858,17 @@ export function createRobbery({
     return scared.length;
   }
 
-  /** Over it: the livery and the bar back, and after the taxi again from this frame. */
+  /** Over it: the livery back, and the bar and the chase with it for all but those out of it for good. */
   function calm() {
     state.spook = 0;
     aimedAt = null;
     for (const cop of fleet()) {
       if (!cop.spooked) continue;
       cop.spooked = false;
-      cop.siren = !cop.beaten;
-      cop.chase = cop.beaten ? 0 : 1;
+      // One that went round on the oil while it ran is as out of the chase as one that was caught.
+      const out = cop.beaten || cop.spunOut;
+      cop.siren = !out;
+      cop.chase = out ? 0 : 1;
       cop.uturnWanted = false;
       traffic.scareCop(cop, false);
     }

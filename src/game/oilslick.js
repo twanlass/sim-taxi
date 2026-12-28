@@ -9,8 +9,9 @@ import { OIL_TIP } from '../geometry/oilplate.js';
  * The oil slick (shop part `oil`). Tyler, 2026-12-27: "oil slick from your license plate; shoots oil behind
  * you when cops are chasing you causing them to spin out when they hit the oil slicks".
  *
- * It is an item (`spot`, game/upgrades.js): one slick and it is used up. It fires by itself, so there is no new
- * button: a cop close on the tail, and the plate flips up, the nozzle comes out and pours for as long as it takes
+ * It is an item (`spot`, game/upgrades.js): one slick and it is used up. The player sets it off (`fire`): it used to
+ * go by itself at a cop on the tail, until Tyler, 2026-12-28: "let the player tap the button to use them when they
+ * want". The plate flips up, the nozzle comes out and pours for as long as it takes
  * to lay the slick, then the plate snaps shut (`spent`) and the owner takes it off the taxi. The slick stays on the road where it landed, and **anything that drives onto it spins**: the cop it was for,
  * ordinary traffic, and the taxi, if it comes back round. A cop that spins is out of the chase for good
  * (`onOut`), which is what makes this a different part from the roof goose, whose cops are after the taxi
@@ -24,9 +25,6 @@ const FLIP = 0.16;           // s up, and the nozzle out behind it
 const SHUT = 0.24;           // s home
 const RELOAD = 1.5;          // s before it tries again, after a pour that never landed
 const POUR_MAX = 0.9;        // s, for a taxi too slow to lay a whole slick
-const FIRE_NEAR = 3.6;       // units behind, middle to middle: any nearer and it is over the oil already
-const FIRE_FAR = 15;
-const FIRE_CONE = 0.55;      // rad either side of dead astern
 const FIRE_MIN_V = 4;        // u/s: poured standing still it is a puddle under the taxi's own bumper
 // --- The slick ------------------------------------------------------------------------------------
 export const SLICK_LEN = 5;  // units along the road, before its round ends
@@ -71,14 +69,13 @@ function offLine(slick, x, z) {
  * @param cars     the sim's car list (taxi included)
  * @param taxi     the taxi's car object
  * @param fitted   () => whether it is on
- * @param chasers  () => cars after the taxi
  * @param road     (x, z) => whether oil can lie there: flat road
  * @param room     (x, z) => whether a sliding car could be there
  * @param pose     `{ flip, out, pour }`, each 0..1
  * @param onOut    (cop) => a cop has spun: it is out of the chase
  */
 export function createOilSlick({
-  cars, taxi, fitted = () => false, chasers = () => [], road = () => true, room = () => true, pose = () => {}, onOut = () => {},
+  cars, taxi, fitted = () => false, road = () => true, room = () => true, pose = () => {}, onOut = () => {},
 }) {
   let clock = 0;
   let act = null;              // { kind: 'flip' | 'pour' | 'shut', t }
@@ -99,21 +96,18 @@ export function createOilSlick({
   };
   const spinning = (car) => spins.some((s) => s.car === car);
 
-  /** The cop this would be for: close behind, coming the same way. */
-  function onTail() {
-    if (taxi.v < FIRE_MIN_V || taxi.crashed || taxi.staged || airborneHeight(taxi) > 0.05) return null;
+  /**
+   * Pour it now. True if the plate went up. False, and nothing is spent, while it is still going or where there is
+   * nothing to pour it on: standing still, in the air, or off a flat road.
+   */
+  function fire() {
+    if (act || reload > 0 || !fitted()) return false;
+    if (taxi.v < FIRE_MIN_V || taxi.crashed || taxi.staged || airborneHeight(taxi) > 0.05) return false;
     const at = tip();
-    if (!road(at.x, at.z)) return null;
-    for (const c of chasers()) {
-      if (c.crashed || c.staged || c.stun > 0 || spinning(c)) continue;
-      const dx = c.x - taxi.x;
-      const dz = c.z - taxi.z;
-      const far = Math.hypot(dx, dz);
-      if (far < FIRE_NEAR || far > FIRE_FAR) continue;
-      if (Math.abs(wrap(Math.atan2(-dz, dx) - taxi.yaw - Math.PI)) > FIRE_CONE) continue;
-      if (Math.cos(c.yaw - taxi.yaw) > 0.5) return c;
-    }
-    return null;
+    if (!road(at.x, at.z)) return false;
+    act = { kind: 'flip', t: 0 };
+    tell('fire');
+    return true;
   }
 
   function lay() {
@@ -134,13 +128,7 @@ export function createOilSlick({
 
   function plate(dt) {
     reload -= dt;
-    if (!act) {
-      if (!fitted() || reload > 0) return;
-      const cop = onTail();
-      if (!cop) return;
-      act = { kind: 'flip', t: 0 };
-      tell('fire', cop);
-    }
+    if (!act) return;
     act.t += dt;
     if (act.kind === 'flip' && act.t >= FLIP) {
       act = { kind: 'pour', t: 0 };
@@ -296,6 +284,7 @@ export function createOilSlick({
 
   return {
     update,
+    fire,
     /** What is on the road: `{ points, length, age, seed }`, for the drawing. */
     slicks: () => slicks,
     pouring: () => laying !== null,
@@ -472,7 +461,12 @@ export function createOilPuddles(scene) {
     /** `light` dims it with the day: it is unlit, and a rainbow at midnight is a lamp. */
     update(slicks, light = 1) {
       mesh.visible = slicks.length > 0 || warm-- > 0;
-      if (!slicks.length) { last = []; return; }
+      if (!slicks.length) {
+        // All of them wiped, or one gone with the others (a new run) is back on the road with the next pour.
+        if (last.some(Boolean)) positions.fill(0);
+        last = [];
+        return;
+      }
       mesh.material.color.setScalar(light);
       let touched = false;
       for (let m = 0; m < MAX_SLICKS; m++) {

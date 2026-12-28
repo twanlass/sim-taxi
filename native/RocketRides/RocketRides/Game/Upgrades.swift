@@ -10,10 +10,11 @@ let REPAIR_ID = "repair"
 
 /// `does` is the invoice's two short lines. `spot` is a place on the taxi with room for one part;
 /// buying one takes off whichever was there, and `short` is what the invoice calls that. A `spot` of "item" is a
-/// one-use item: the taxi carries one, it goes off by itself, and it is gone (PartsWire `startItem`, `useItem`).
+/// one-use item: the taxi carries one, it goes off once, and it is gone (PartsWire `startItem`, `useItem`). `tap` is one the
+/// player sets off, by tapping the slot; the rest go off by themselves.
 struct Part {
     let id: String, name: String, kind: String, cost: Double, does: [String]
-    var spot: String? = nil, short: String? = nil, built = true
+    var spot: String? = nil, tap = false, short: String? = nil, built = true
 }
 let PARTS: [Part] = [
     Part(id: "bar", name: "Ram bar", kind: "useful", cost: 60, does: ["Double the HP,", "shoves cars"]),
@@ -21,8 +22,8 @@ let PARTS: [Part] = [
     Part(id: "tyres", name: "Chrome wheels", kind: "useful", cost: 60, does: ["Hold a drift,", "bigger boost"]),
     Part(id: "glove", name: "Boxing glove", kind: "useful", cost: 100, does: ["Punches cars", "out of the way"]),
     Part(id: "magnet", name: "Rider magnet", kind: "useful", cost: 100, does: ["Riders fly off", "the curb to you"], spot: "trunk", short: "magnet"),
-    Part(id: "oil", name: "Oil slick", kind: "useful", cost: 30, does: ["One slick, and", "cops spin out"], spot: "item", short: "oil slick"),
-    Part(id: "siren", name: "Fake siren", kind: "useful", cost: 25, does: ["Cars pull over", "for 15 seconds"], spot: "item", short: "siren"),
+    Part(id: "oil", name: "Oil slick", kind: "useful", cost: 30, does: ["One slick, and", "cops spin out"], spot: "item", tap: true, short: "oil slick"),
+    Part(id: "siren", name: "Fake siren", kind: "useful", cost: 25, does: ["Cars pull over", "for 15 seconds"], spot: "item", tap: true, short: "siren"),
     Part(id: "life", name: "Extra life", kind: "useful", cost: 100, does: ["Wreck it, get", "one new taxi"], spot: "item", short: "extra life"),
     Part(id: "eject", name: "Ejector seat", kind: "fun", cost: 75, does: ["Riders sit out", "back, then blast"], spot: "trunk", short: "ejector"),
     Part(id: "cham", name: "Chameleon", kind: "fun", cost: 75, does: ["Cops lose you", "twice as fast"]),

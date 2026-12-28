@@ -137,7 +137,7 @@ func play(_ sc: Scenario) {
                       chasers: { sc.chased ? chasers : [] },
                       flyer: { sc.chased ? Goose.Flyer(x: heli.x, y: heli.y, z: heli.z, stunned: heli.left > 0, stun: { heli.left = $0 }) : nil },
                       pose: { posed = $0; rig.goose = $0 })
-    let oil = OilSlick(cars: { traffic.cars }, taxi: taxi, fitted: { rig.has("oil") }, chasers: { traffic.cars.filter { $0 !== taxi } },
+    let oil = OilSlick(cars: { traffic.cars }, taxi: taxi, fitted: { rig.has("oil") },
                        road: { x, z in Sightline.heightAt(x, z) < 0.05 && abs(deckHeightAt(x, z).y) < 0.02 && !overRiver(x, z) },
                        room: tossRoom, pose: { rig.oil = $0 })
     let puddles = OilPuddles()
@@ -161,7 +161,7 @@ func play(_ sc: Scenario) {
     goose.onSquawk.append { say("squawk") }
     goose.onStun.append { c in say("stun", [c.map(who) ?? .null]) }
 
-    oil.onFire.append { say("oil", [who($0)]) }
+    oil.onFire.append { say("oil", []) }
     oil.onSpent.append { say("spent", []) }
     oil.onSpin.append { c, v in say("spin", [who(c), r(v)]) }
     oil.onStop.append { say("stop", [who($0)]) }
@@ -189,6 +189,7 @@ func play(_ sc: Scenario) {
             fares.reset(); glove.reset(); magnet.reset(); ejector.reset(); goose.reset(); squawk.reset(); oil.reset(); disco.reset()
             say("reset")
         }
+        if n % 90 == 45 { oil.fire() }
         traffic.update(DT)
         let job = fares.carrying() ?? fares.directed() ?? fares.waitingAll().first
         if let job, !job.directed { _ = fares.markDirected(job, pop: false) }

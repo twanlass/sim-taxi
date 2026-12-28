@@ -42,8 +42,10 @@ export const REPAIR_ID = 'repair';
  * invoice calls that. A part that was replaced is for sale again.
  *
  * **`spot: 'item'` makes it an item** (Tyler, 2026-12-28: "one time use", "only one equipped per round", "auto used"):
- * the taxi carries one, in the slot under the cash (game/itemslot.js), it goes off by itself, and it is gone. The
- * item says when: `startItem` and `useItem` in main.js. The oil is $30 against the $75 it was when it reloaded.
+ * the taxi carries one, in the slot over the gas (game/itemslot.js), it goes off once, and it is gone.
+ * `tap` is one the player sets off, by tapping the slot (Tyler, later that day: "let the player tap the button to use
+ * them when they want", and the extra life "can just be triggered automatically"). `ITEM_FIRE`, `startItem` and
+ * `useItem` in main.js. The oil is $30 against the $75 it was when it reloaded.
  */
 export const PARTS = Object.freeze([
   { id: 'bar', name: 'Ram bar', kind: 'useful', cost: 60, does: ['Double the HP,', 'shoves cars'],
@@ -56,10 +58,10 @@ export const PARTS = Object.freeze([
     about: 'Punches the car in front out of your way before you hit it. Ready again in under a second.', built: true },
   { id: 'magnet', name: 'Rider magnet', kind: 'useful', cost: 100, does: ['Riders fly off', 'the curb to you'], spot: 'trunk', short: 'magnet',
     about: 'Pulls riders off the curb from down the street. They hang on the back for the ride.', built: true },
-  { id: 'oil', name: 'Oil slick', kind: 'useful', cost: 30, does: ['One slick, and', 'cops spin out'], spot: 'item', short: 'oil slick',
-    about: 'Cop on your tail? The plate flips up and pours oil, once. They spin out and give up. So do you, if you drive on it.', built: true },
-  { id: 'siren', name: 'Fake siren', kind: 'useful', cost: 25, does: ['Cars pull over', 'for 15 seconds'], spot: 'item', short: 'siren',
-    about: 'Tap it and traffic pulls onto the curb for 15 seconds, once. Real cops are not amused.', built: true },
+  { id: 'oil', name: 'Oil slick', kind: 'useful', cost: 30, does: ['One slick, and', 'cops spin out'], spot: 'item', tap: true, short: 'oil slick',
+    about: 'Cop on your tail? Tap the button to pour oil behind you, once. They spin out and give up. So do you, if you drive on it.', built: true },
+  { id: 'siren', name: 'Fake siren', kind: 'useful', cost: 25, does: ['Cars pull over', 'for 15 seconds'], spot: 'item', tap: true, short: 'siren',
+    about: 'Tap the button and traffic pulls onto the curb for 15 seconds, once. Real cops are not amused.', built: true },
   { id: 'life', name: 'Extra life', kind: 'useful', cost: 100, does: ['Wreck it, get', 'one new taxi'], spot: 'item', short: 'extra life',
     about: 'Wreck the taxi and its ghost floats up to heaven. A brand new one appears on the spot. Good for one wreck.', built: true },
   { id: 'eject', name: 'Ejector seat', kind: 'fun', cost: 75, does: ['Riders sit out', 'back, then blast'], spot: 'trunk', short: 'ejector',
