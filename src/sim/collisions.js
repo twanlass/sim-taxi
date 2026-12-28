@@ -5,6 +5,11 @@ import {
 import { TAXI_TAILPIPE_BACK } from '../geometry/taxi.js';
 import { armored } from '../game/upgrades.js';
 
+// The airbag (game/airbag.js; Tyler, 2026-12-27: "kinda like an extra life!"): with one aboard
+// (`taxi.airbag`), the hit that would empty the HP leaves this much instead, and is told to `onSave` rather than
+// to `onImpact`. Half: one more big hit in it (a head-on is 49), and smoking, so the garage is still worth the trip.
+export const AIRBAG_HP = 50;
+
 // Collision detection between the taxi and ambient cars. Deliberately narrow: only the taxi is
 // checked — ambient-vs-ambient is kept apart by the lane bookkeeping and following-distance rules,
 // so a global pairwise sweep would only ever fire on false positives (a car queued behind another
@@ -352,6 +357,8 @@ export function createCollisions(cars, taxi, {
   const onBump = (cb) => { bumpListeners.push(cb); };
   const crushListeners = [];
   const onCrush = (cb) => { crushListeners.push(cb); };
+  const saveListeners = [];
+  const onSave = (cb) => { saveListeners.push(cb); };
   const emit = (event) => { for (const cb of listeners) cb(event); };
   // Sim seconds, and when each car last touched the taxi on that clock.
   let clock = 0;
@@ -373,8 +380,10 @@ export function createCollisions(cars, taxi, {
       if (p.until <= clock) plowed.delete(car);
       else if (car.knock && (car.x - p.x) * p.nx + (car.z - p.z) * p.nz >= p.far) car.knock.vx = car.knock.vz = 0;
     }
+    // Blown up in its airbag it is over the traffic, not in it: game/airbag.js has what it lands on.
+    if (taxi.ball) return;
     // A new taxi still flashing in (game/extralife.js) shoves what it touches and is charged for none of it.
-    const armed = taxi.boost && !taxi.untouchable;
+    const armed = taxi.boost && !(taxi.ballGrace > 0) && !taxi.untouchable;
     // A staged taxi is being driven by a cut scene (the depot, the drive-through) that owns its
     // position — over kerbs, across the apron — and nothing it passes is a contact. main.js already
     // forces `boost` off while staged, so this only has to close the unarmed path. It must not
@@ -453,6 +462,7 @@ export function createCollisions(cars, taxi, {
    * below for a hit the taxi takes from a cop while off the pill.
    */
   function charge(other, pen) {
+    if (taxi.ball || taxi.ballGrace > 0) return false;
     const px = (taxi.x + other.x) / 2;
     const pz = (taxi.z + other.z) / 2;
     // Read before the two lines below zero it. Everything the crash throws downfield is sized
@@ -479,6 +489,14 @@ export function createCollisions(cars, taxi, {
       taxi.hp = Math.max(0, taxi.hp - damage);
       if (taxi.hp > 0) {
         bump(other, closing, damage, pen.cx, pen.cz, pen, impact);
+        return false;
+      }
+      if (taxi.airbag) {
+        taxi.hp = AIRBAG_HP;
+        taxi.airbag = false;
+        const shove = (SHOVE_BASE + closing * SHOVE_PER_UNIT) / (other.isTruck ? TRUCK_MASS : 1);
+        knockCar(other, pen.nx * shove, pen.nz * shove, STRUCK_SPIN_BASE, STRUCK_STUN);
+        for (const cb of saveListeners) cb({ x: pen.cx, z: pen.cz, nx: pen.nx, nz: pen.nz, speed, closing, taxi, other });
         return false;
       }
       // Out of hit points: this one is the wreck, through exactly the path it always was.
@@ -644,5 +662,5 @@ export function createCollisions(cars, taxi, {
     }
   }
 
-  return { update, strike, onImpact, onBump, onCrush };
+  return { update, strike, onImpact, onBump, onCrush, onSave };
 }

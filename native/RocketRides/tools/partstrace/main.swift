@@ -84,7 +84,7 @@ func drawnAt(_ p: V3, _ q: Q4, _ s: V3) -> [J] { xyz(p) + quat(q) + xyz(s) }
 let DT = 1.0 / 60
 struct Scenario {
     var name: String, parts: [String: Int], run: Int, hop: Double, seconds: Double
-    var chased = false, slide = false
+    var chased = false, slide = false, ball = false
     var crash: Double? = nil, reset: Double? = nil
 }
 let SCENARIOS = [
@@ -97,6 +97,7 @@ let SCENARIOS = [
     Scenario(name: "disco", parts: ["disco": 1], run: 17, hop: 1.2, seconds: 120, slide: true),
     Scenario(name: "all", parts: ["glove": 1, "bar": 1, "magnet": 1, "goose": 1, "disco": 1], run: 18, hop: 0.7, seconds: 150,
              chased: true, slide: true),
+    Scenario(name: "airbag", parts: ["airbag": 1], run: 19, hop: 0.8, seconds: 150, ball: true, reset: 100),
 ]
 final class Heli { var x = 0.0, y = 18.0, z = 0.0, left = 0.0 }
 
@@ -156,6 +157,16 @@ func play(_ sc: Scenario) {
     goose.onSquawk.append { say("squawk") }
     goose.onStun.append { c in say("stun", [c.map(who) ?? .null]) }
 
+    // The airbag: a fresh one, and next to no HP, every eight seconds, for whatever it runs into next.
+    let air = sc.ball ? BallBounce(cars: { traffic.cars }, taxi: taxi) : nil
+    let hits = sc.ball ? Collisions(traffic, hitType: true) : nil
+    hits?.onSave { e in say("save", [who(e.other), r(e.x), r(e.z), r(e.nx), r(e.nz), r(e.closing)]); air!.start() }
+    hits?.onBump { e in say("bump", [who(e.other), r(e.damage)]) }
+    hits?.onImpact { e in say("wreck", [who(e.other)]) }
+    air?.onBounce.append { say("bounce", [r($0)]) }
+    air?.onCar.append { c, at in say("ball-car", [who(c), r(at.hit), .b(at.onRoof), r(at.y)]) }
+    air?.onPop.append { say("pop") }
+
     func poseTaxi(_ d: Int, _ gi: Int, _ gj: Int, _ back: Double) {
         placeCar(taxi, d, gi, gj, back)
         let e = entryPoint(d, gi, gj)
@@ -175,7 +186,7 @@ func play(_ sc: Scenario) {
         taxi.kickCharge = taxi.slideLevel
         if sc.slide && n % 360 == 240 { slide.fire(taxi) }
         if let at = sc.reset, n == Int(jsRound(at / DT)) {
-            fares.reset(); glove.reset(); magnet.reset(); ejector.reset(); goose.reset(); squawk.reset(); disco.reset()
+            fares.reset(); glove.reset(); magnet.reset(); ejector.reset(); goose.reset(); squawk.reset(); disco.reset(); air?.reset()
             say("reset")
         }
         traffic.update(DT)
@@ -204,6 +215,13 @@ func play(_ sc: Scenario) {
         _ = glove.update(DT)
         rig.gloveOut = glove.stretch
         rig.hang = glove.hang
+        if let air, let hits {
+            if n % 480 == 0 { taxi.airbag = true; taxi.hp = 1 }
+            if (taxi.hp ?? 0) <= 0 { taxi.hp = TAXI_HP }
+            taxi.boost = true
+            hits.update(DT)
+            air.update(DT)
+        }
         for e in fares.update(DT, taxi) { say("fare", [.s(e.type), i(e.fare?.slot.index)]) }
         magnet.update(DT)
         ejector.update(DT)
@@ -274,15 +292,18 @@ func play(_ sc: Scenario) {
             row.append(("disco", .o([("spin", r(rig.discoSpin)), ("stars", .a(list)),
                                      ("floor", .a([-12.0, 0, 12].map { .b(dancingAt(taxi.x + $0, taxi.z + $0)) }))])))
         }
+        if sc.ball {
+            row.append(("ball", .a([r(taxi.hp), .b(taxi.ball), r(taxi.ballGrace)] + (air?.state.map { [r($0.t), r($0.y), r($0.v), r($0.squash), .i($0.bounces)] } ?? []))))
+        }
         if sc.slide { row.append(("slide", .a(slide.flares.map { $0.visible ? .a(xyz($0.scale)) : .null }))) }
-        row.append(("figs", .a(fares.slots.filter { $0.passenger.groupVisible }.map { slot in
+        if !sc.ball { row.append(("figs", .a(fares.slots.filter { $0.passenger.groupVisible }.map { slot in
             let p = slot.passenger
             let st = p.standing!
             var out: [J] = [.i(slot.index)] + xyz(p.groupPosition) + xyz(st.position)
             out += quat(st.quaternion) + [r(st.scale), r(st.depth)]
             for limb in [st.chest, st.legL, st.legR, st.armL, st.armR, st.shinL, st.shinR, st.foreL, st.foreR] { out += xyz(limb) }
             return .a(out)
-        })))
+        }))) }
         emit(row)
     }
 }

@@ -23,6 +23,8 @@ final class PartsMesh {
     private let disco: (post: KitNode, ball: KitNode, rig: KitNode)?
     private let hats: [(id: String, roof: KitNode, goose: KitNode, disco: KitNode, seat: KitNode)]
     private let beam: [KitNode]
+    /// Packed along the flanks. Blown up it is Game/Airbag.swift's.
+    private let airbag: KitNode?
     /// The extra life's halo. `haloOut` is whether it is worn: on the garage's lift and the
     /// startup screen, never on the street, where it hung over the road ahead. `holiday` is whether the Santa hat is there to clear.
     private let halo: KitNode?
@@ -72,6 +74,9 @@ final class PartsMesh {
             }
         }
         hats = worn
+        // Grafted into the kit by itself, as the hats are.
+        airbag = kit.node("taxi-part-airbag", under: taxi) ?? kit.node("taxi-part-airbag").map { kit.clone($0, under: taxi) }
+        if airbag == nil { lost.append("taxi-part-airbag") }
         halo = kit.node("taxi-part-life", under: taxi) ?? kit.node("taxi-part-life").map { kit.clone($0, under: taxi) }
         if halo == nil { lost.append("taxi-part-life") }
         missing = lost
@@ -144,6 +149,7 @@ final class PartsMesh {
             d.rig.quaternion = fq(rig.discoTurn)
             d.ball.setEuler(0, rig.discoSpin, 0)
         }
+        if let airbag { show(airbag, rig.has("airbag")) }
         if let halo {
             // Over whatever is highest up there (geometry/taxi.js `dressRoof`).
             // Posed either way, for the ghost to take (Game/ExtraLife.swift).

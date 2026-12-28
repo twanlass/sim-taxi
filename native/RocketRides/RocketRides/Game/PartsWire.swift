@@ -49,7 +49,7 @@ final class PartsWire {
         let traffic = game.traffic, taxi = traffic.taxi
         magnet = Magnet(taxi: taxi, rig: rig, fitted: { rig.has("magnet") })
         ejector = Ejector(taxi: taxi, rig: rig, fitted: { rig.has("eject") }, heightAt: { Sightline.heightAt($0, $1) })
-        glove = Glove(cars: { traffic.cars }, taxi: taxi, fitted: { rig.has("glove") },
+        glove = Glove(cars: { traffic.cars }, taxi: taxi, fitted: { rig.has("glove") && !taxi.ball },
                       height: { rig.pose().position.y }, room: tossRoom, ground: tossGround)
         goose = Goose(taxi: taxi, fitted: { rig.has("goose") },
                       riders: { [unowned game] in
@@ -95,6 +95,7 @@ final class PartsWire {
         let gear = owned.gear(), taxi = game.traffic.taxi
         taxi.armor = gear.armor
         taxi.motor = gear.top
+        taxi.airbag = rig.has("airbag")
         game.crash?.taxiRig.hold(glove: rig.has("glove"), trunk: rig.has("magnet") || rig.has("eject"))
         game.setTaxiFit(TaxiFit(bar: rig.has("bar"), engine: rig.has("engine"), tyres: rig.has("tyres"), cham: rig.has("cham")))
         if rig.has("life") { game.crash?.extraLife.warm(kit: game.kit, bake: game.bake) }

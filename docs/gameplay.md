@@ -5491,6 +5491,7 @@ run. There are no levels.
 | Hot rod motor `engine` | useful | top speed +18%, pull +35%, gas and Loco both. Loco burns out of its side pipes, one flame each side | $90 |
 | Chrome wheels `tyres` | useful | a held drift charges a bigger boost | $60 |
 | Boxing glove `glove` | useful | punches cars out of the way | $100 |
+| Beach ball airbag `airbag` | useful | the hit that would be the wreck blows the taxi up into a beach ball instead, once | $120 |
 | Extra life `life` | useful | the wreck's ghost floats up to heaven and a new taxi appears on the spot, once | $100 |
 | Rider magnet `magnet` | useful | riders fly off the curb to the taxi | $100 |
 | Ejector seat `eject` | fun | riders sit on the trunk looking back, and are fired off it from further off | $75 |
@@ -5504,7 +5505,7 @@ run. There are no levels.
 
 The stock and the draw are `game/upgrades.js`, with the reasons for each effect's shape. What matters:
 
-- **Only a `built` part is ever offered**, so nothing is sold that does nothing. All thirteen are built. (The hats do nothing on purpose.)
+- **Only a `built` part is ever offered**, so nothing is sold that does nothing. All fourteen are built. (The hats do nothing on purpose.)
 - **One offer stands for a whole break** (a shift in Arcade, a day in Story). Driving out and back in
   shows the same parts, less what was bought, so the only way to new ones is the pack, once.
 - **The hats share one ticket in the draw**, and a deck never holds two. They do nothing, so with a ticket each 43% of
@@ -5651,6 +5652,25 @@ really change the build"), so a part is owned or not. What a part *does* once it
 drive and stay in `gearFor` (`game/upgrades.js`), and the chrome wheels are in the drift itself
 (`game/freedrive.js`). `?parts=glove` (a comma list, or `all`) puts parts on
 the taxi for testing without the shop, laid over whatever the shop fitted.
+
+**The beach ball airbag** (`airbag`, `game/airbag.js`; Tyler, 2026-12-27: "kinda like an extra life!") saves the
+taxi from one wreck. The hit that would empty its [hit points](traffic.md#bumps-and-hit-points), from a car or from the graveyard's
+wall, leaves it on 50 instead (`AIRBAG_HP`) and blows it up into a beach ball 4.9 units across, with a beat of
+slow motion to see it by. Packed, it is a striped roll strapped along each
+flank over the back wheel, the one stretch of the car no other part uses.
+
+- **The bounce is only height.** Where the ball goes is still the drive's own steering, and it rolls on at 13 u/s
+  at least (`BALL_SPEED`) with the gas making it quicker. It has no brakes, takes no jumps, and comes back off
+  walls with 0.6 of what it hit them with. In tap mode it runs the lights down its own route.
+- **It bounces off cars' roofs**, higher off a truck's, and one it comes down beside is shoved away.
+- **Nothing can hurt or bust it** while it is up (`taxi.ball`), or for 1.2 s after (`BALL_GRACE`).
+- **It pops on the first landing after 3.4 s** with no car within 3.6 units, or at 6 s wherever it is.
+- **One save each, and it goes before an extra life.** With both aboard the first wreck is the ball and the second
+  is the ghost, since the airbag stops the wreck an extra life waits for. It is off the car the
+  moment it goes off, and the garage can sell another. Half HP because one more head-on (49) is then survivable and
+  a second is not.
+- The taxi inside is shrunk to a fiftieth rather than hidden: its lamps are in every lit shader's light count.
+- It uses the crash's and the jump's recordings until there are ones of an airbag, a bounce and a pop.
 
 **The extra life** (`life`, `game/extralife.js`; Tyler, 2026-12-27: "like a ghost version of you is dying and going to
 heaven, and then a new taxi is sort of spawned in place") is the second chance *after* a wreck. The crash happens in

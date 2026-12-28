@@ -506,7 +506,7 @@ final class StoryWire {
 
     /// `bustByPolice(ram)` (L4416): the catch is a ram played as a bump, then the bust's ending.
     func bust(_ ram: Ram?) {
-        guard let flow, !fares.state.gameOver, !taxi.crashed, !taxi.untouchable else { return }
+        guard let flow, !fares.state.gameOver, !taxi.crashed, !taxi.ball, !taxi.untouchable else { return }
         if let ram {
             let closing = max(StoryWire.RAM_MIN_CLOSING, ram.closing)
             camera.kickShake(StoryWire.RAM_SHAKE)

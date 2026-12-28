@@ -360,6 +360,13 @@ final class TaxiDamage {
         damage.reset()
     }
     /// Show the car mended without mending it (the garage, trying a repair on), or as it really is again.
+    /// Drop the red flash where it stands: a save swaps the car for a ball mid-flash, and nothing runs it down
+    /// while it is one.
+    func calm() {
+        flashT = .infinity
+        damage.setFlash(0)
+    }
+
     func preview(_ on: Bool) {
         damage.reset()
         if on { return }
