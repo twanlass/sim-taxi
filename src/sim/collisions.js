@@ -1,6 +1,6 @@
 import {
   CAR_LEN, TRUCK_LEN, CIRCLE_R, circleOffsetOf, knockCar, shoveCar, KNOCK_TRAVEL,
-  onDriftLaunch, hopProgress, DRIFT_LAUNCH_CLEAR, airborneHeight,
+  onDriftLaunch, hopProgress, DRIFT_LAUNCH_CLEAR, airborneHeight, onRamp,
 } from './traffic.js';
 import { TAXI_TAILPIPE_BACK } from '../geometry/taxi.js';
 import { armored } from '../game/upgrades.js';
@@ -373,7 +373,8 @@ export function createCollisions(cars, taxi, {
       if (p.until <= clock) plowed.delete(car);
       else if (car.knock && (car.x - p.x) * p.nx + (car.z - p.z) * p.nz >= p.far) car.knock.vx = car.knock.vz = 0;
     }
-    const armed = taxi.boost;
+    // A new taxi still flashing in (game/extralife.js) shoves what it touches and is charged for none of it.
+    const armed = taxi.boost && !taxi.untouchable;
     // A staged taxi is being driven by a cut scene (the depot, the drive-through) that owns its
     // position — over kerbs, across the apron — and nothing it passes is a contact. main.js already
     // forces `boost` off while staged, so this only has to close the unarmed path. It must not
@@ -385,6 +386,8 @@ export function createCollisions(cars, taxi, {
     // hit anything — see DRIFT_LAUNCH_CLEAR.
     // The bridge jump's arc is not a sine (it rides the leaf first), so ask the sim how high it is.
     if (onDriftLaunch(taxi) && airborneHeight(taxi) > DRIFT_LAUNCH_CLEAR) return;
+    // On the ramp truck's ramp the taxi is off the road, and the lane going round is clear of them.
+    if (onRamp(taxi)) return;
 
     let stillOn = false;
     for (const other of cars) {
@@ -506,7 +509,7 @@ export function createCollisions(cars, taxi, {
    * charged again by a boost press a frame later. Answers whether it was the wreck.
    */
   function strike(other) {
-    if (taxi.crashed || other.crashed) return false;
+    if (taxi.crashed || other.crashed || taxi.untouchable) return false;
     lastTouch.set(other, clock);
     const pen = penetration(taxi, other) ?? { depth: 0, ...contact(taxi, other) };
     return charge(other, pen);

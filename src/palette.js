@@ -618,6 +618,15 @@ export const PALETTE = {
   // See policeCabGeometry() in sim/traffic.js. (A first pass ran it the other way round, white
   // under baby blue; a pastel cab rendered grey-teal under the low warm sun.)
   policeBody: '#0091FF',
+  // A cop running from the taxi, and the orb that does it to them (game/spook.js): ghost purple
+  // with a white face (Tyler, 2026-12-27). It was a candy pink, and the city has pink cars.
+  copSpooked: '#5A3BFF',
+  spookFace: '#FFFFFF',
+  spookEye: '#1B1050',
+  spookShell: '#4A2BFF',
+  spookSoul: '#B08CFF',
+  spookOrb: '#B68CFF',
+  spookGlow: '#9B5CFF',
   // The patrol cruiser's ghost outline: policeBody at its own hue and saturation, lightness raised
   // from 0.50 to 0.72 — the carBodyGhost rule.
   policeGhost: '#70C1FF',
@@ -773,6 +782,11 @@ export const PALETTE = {
   discoWallA: '#C98A5E',
   discoWallB: '#5E6E8C',
   discoWallC: '#E3CFA8',
+  // The extra life (geometry/halo.js, game/extralife.js): a halo paler than the taxi's yellow so it reads as
+  // light over the roof, and the ghost of a wrecked taxi, its body and its rim.
+  halo: '#FFE98A',
+  soul: '#8FC6F7',
+  soulRim: '#FFFFFF',
   sombreroStraw: '#E2B45C',
   sombreroRed: '#D2382B',
   sombreroGreen: '#2F9E5B',
@@ -1251,6 +1265,13 @@ export const PALETTE = {
   garbageStripe: '#F3EFE6',
   garbageMouth: '#121417',
   garbageMetal: '#AEB4BC',
+  // The parked flatbed with its bed tilted down (geometry/ramptruck.js): the cab's paint, kept to one
+  // colour so the two in a city are known on sight, and its steel bed.
+  // Bluer than it looks: the sun is warm enough that a neutral grey came out khaki on a matte plate.
+  rampTruck: '#E2553A',
+  rampBed: '#AEB9DA',
+  rampBedTread: '#8A96B5',
+  rampBedRail: '#8792B0',
   // The exhaust stack on the cab roof: a cool blue-grey steel, flat-shaded.
   garbageStack: '#929FB5',
   // The diesel puff out of that stack (game/garbage.js), through the Lambert dust pool. Sooty and a

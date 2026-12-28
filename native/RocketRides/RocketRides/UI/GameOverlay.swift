@@ -105,7 +105,7 @@ struct GameOverlay: View {
                 .allowsHitTesting(model.garage == nil && !model.reelFull)
                 .accessibilityHidden(model.garage != nil)
                 if let deck = model.garage { GarageMenuHost(deck: deck) }
-                if model.reelFull { ReelFullView(model: model, layout: layout, actions: actions) }
+                if model.reelFull { ReelFullView(layout: layout, actions: actions) }
                 WipeView(model: model)
                 // The startup screen over everything (UI/SplashHost.swift), its load bar over that.
                 if splash.covering { SplashHost().ignoresSafeArea() }

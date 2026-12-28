@@ -82,6 +82,10 @@ final class CrashWire {
     let taxiRig: TaxiDamageRig
     let taxiDamage: TaxiDamage
     let carDamage: CarDamage
+    /// The shop's extra life: the ghost, and the new taxi's flash (Game/ExtraLife.swift).
+    let extraLife: ExtraLife
+    /// The ghost's own beat of the crash's slow motion, wall ms.
+    private var lifeSlowUntil = -Double.infinity
     private(set) var tape: Tape!
     private(set) var replay: CrashReplay!
     private(set) var iris: IrisOut!
@@ -190,6 +194,7 @@ final class CrashWire {
     private var kitTaxiDraws: [KitNode] = []
     /// What the hit flashes: every draw in the shell's material (the bumpers, mirrors, doors, chequers
     /// and stock wheels wear it too) and the two lids' (geometry/taxi.js `paint`).
+    private var whitened = false
     private var kitTaxiPaint: [KitNode] = []
     private static let FLASHED: Set<String> = Set(TaxiPartsRig.PAINTED.map(\.name)
         + ["taxi-bumper-front", "taxi-bumper-rear", "taxi-bumper-bar", "taxi-wheel-left", "taxi-wheel-right"])
@@ -245,6 +250,7 @@ final class CrashWire {
         taxiGroup.quaternion = traffic.taxiPose.quaternion
         taxiRig = TaxiDamageRig(group: taxiGroup, pods: pods)
         taxiDamage = TaxiDamage(damage: taxiRig, taxi: traffic.taxi, maxHp: TAXI_HP, fx: crashFx, roadY: ROAD_Y)
+        extraLife = ExtraLife(group: taxiGroup)
         let carDamageRng = Rng(run + 137)
         carDamage = CarDamage(traffic: traffic, fx: crashFx, roadY: ROAD_Y, rng: { carDamageRng.next() })
         land = { [unowned game] x, z, hard in
@@ -274,6 +280,7 @@ final class CrashWire {
         collisions.onBump { [unowned self] e in self.bumped(e) }
         collisions.onCrush { [unowned self] e in self.crushLanding(e) }
         collisions.onImpact { [unowned self] e in self.impact(e) }
+        extraLife.onRespawn = { [unowned self] in self.newTaxi() }
         // L3438-3457: a Big Air that came down on a car pays Crushin' It on landing.
         traffic.onTaxiLand { [unowned self] e in
             // L3438: Big Air (or Mega Air, off the rising drawbridge) lands on the combo meter first.
@@ -364,6 +371,15 @@ final class CrashWire {
         let fz = -sin(yaw)
         let sign = CM.sign(fx * (other.z - taxi.z) - fz * (other.x - taxi.x))
         let struckSide = sign == 0 ? 1 : sign
+        if spendLife(x: e.x, z: e.z, side: struckSide) {
+            // Consumed in its own fireball, as a crushed car is: the run goes on, and through it.
+            struckGlass.fire(x: other.x, z: other.z, yaw: yaw, scale: 0.6, ahead: 0, drop: 0.15)
+            let shell = shellOf(other)
+            crushShells.append(shell)
+            crushVanish.take(shell.node, driftX: fx * carry * SHELL_CARRY * STRUCK_SHOVE, driftZ: fz * carry * SHELL_CARRY * STRUCK_SHOVE,
+                             spin: struckSide * STRUCK_SPIN)
+            return
+        }
         taxiDamage.scuff(e.x, e.z)
         traffic.wreckShell(taxi)
         var mine = Wreckage.Options()
@@ -417,6 +433,7 @@ final class CrashWire {
         let carry = crashCarrySpeed(speed)
         let fx = cos(yaw)
         let fz = -sin(yaw)
+        if spendLife(x: x, z: z, side: 1) { return }
         taxiDamage.scuff(x, z)
         traffic.wreckShell(taxi)
         var mine = Wreckage.Options()
@@ -438,6 +455,64 @@ final class CrashWire {
         replay.arm(t0: simClock, x: x, z: z, yaw: yaw)
         tapeImpact = true
         if let flow = game.flow { game.perform(flow.wrecked(hasReplay: true)) }
+    }
+
+    // MARK: The extra life
+
+    /// main.js `LIFE_ZOOM`, wider than a wreck's own 26: there is a ghost to follow up out of it. And `LIFE_SLOW`.
+    private static let LIFE_ZOOM = 32.0, LIFE_SLOW = 1500.0
+
+    /// main.js `spendLife`: the taxi has just been wrecked (`crashed` is set) at (x, z). True if it had a life in
+    /// hand, and the ghost is on its way.
+    private func spendLife(x: Double, z: Double, side: Double) -> Bool {
+        guard let parts = game.parts, parts.rig.has("life"), !gameOver else { return false }
+        let taxi = game.traffic.taxi
+        // Before the wreck crumples it: the nodes are as the last frame posed them.
+        extraLife.start(kit: game.kit, bake: game.bake)
+        parts.owned.lose("life")
+        parts.wear()
+        taxiDamage.scuff(x, z)
+        game.traffic.wreckShell(taxi)
+        // Left where it was hit, with a turn on it and no slide: the new one appears on the same spot.
+        var mine = Wreckage.Options()
+        mine.spin = -side * SHELL_SPIN
+        mine.lean = -side
+        wreckage.take(taxiGroup, mine)
+        endSpot = XZ(x: taxi.x, z: taxi.z)
+        game.story?.rememberZoom()
+        endZoom = CrashWire.LIFE_ZOOM
+        lifeSlowUntil = nowMs + CrashWire.LIFE_SLOW
+        taxi.untouchable = true
+        game.boost.release()
+        game.holdFareClocks()
+        game.onSound?(.haptic("perfect-lost"))
+        return true
+    }
+    /// main.js `newTaxi`: another taxi where that one was, whole, stopped, and pointing the same way.
+    private func newTaxi() {
+        let traffic = game.traffic, taxi = traffic.taxi
+        wreckage.release(taxiGroup)
+        taxi.crashed = false; taxi.boost = false; taxi.boostEasing = false; taxi.braking = false
+        taxi.stalled = false; taxi.stun = 0; taxi.knock = nil; taxi.v = 0; taxi.hp = TAXI_HP
+        taxi.jolt = 0; taxi.joltRoll = 0; taxi.joltPitch = 0
+        game.parts?.loss?.reset()
+        taxiDamage.reset()
+        hitCue.clear()
+        game.parts?.wear()
+        // The wreck put its roof sign out.
+        traffic.setTaxiOccupied(game.fares?.carrying() != nil, instant: true)
+        traffic.settleTaxiSign()
+        taxiGroup.position = traffic.taxiPose.position
+        taxiGroup.quaternion = traffic.taxiPose.quaternion
+        endSpot = nil
+        endZoom = RunFlow.WRECK_ZOOM
+        game.holdFareClocks()
+        game.fx?.dust.burst(taxi.x, taxi.z, taxi.yaw, 18, 0.7, ring: 1, linger: 0.8)
+        game.camera.kickShake(0.5)
+        // The landing's take at 0.6, until there is a recording of a taxi appearing.
+        game.onCrashCue?(.ejectionLand(hard: 0.78))
+        game.onSound?(.haptic("perfect"))
+        game.onFlow?(.popLabel("New taxi!"))
     }
 
     /// `traffic.wreckShell(car)` for a struck car: its instances collapse and a shell stands in.
@@ -542,6 +617,9 @@ final class CrashWire {
             taxiGroup.position = traffic.taxiPose.position
             taxiGroup.quaternion = traffic.taxiPose.quaternion
         }
+        // On the wall clock, whatever the crash has done to the sim's.
+        extraLife.update(game.wallStep)
+        traffic.taxi.untouchable = extraLife.safe
         collisions.update(dt)
         taxiDamage.update(dt)
         game.parts?.loss?.update(dt)
@@ -615,6 +693,9 @@ final class CrashWire {
             // The drift launch's hang (L9292): slowed toward the apex, full speed at both ends.
             let taxi = game.traffic.taxi
             dt *= min(crushScale, launchTimeScale(u, taxi.hopKind == "bridge" ? MEGA_SLOW_MO_MIN : LAUNCH_SLOW_MO_MIN))
+        } else if now < lifeSlowUntil {
+            let t = 1 - (lifeSlowUntil - now) / RunFlow.SLOW_MO_DURATION
+            dt *= min(crushScale, RunFlow.SLOW_MO_MIN + (1 - RunFlow.SLOW_MO_MIN) * t)
         } else {
             dt *= crushScale
         }
@@ -763,7 +844,11 @@ final class CrashWire {
             traffic.reviveWrecks()
             for car in scorched where !car.crashed && traffic.cars.contains(where: { $0 === car }) { traffic.restorePaint(car) }
             scorched.removeAll { !$0.crashed }
-        case .taxiDamageReset: taxiDamage.reset()
+        case .taxiDamageReset:
+            taxiDamage.reset()
+            extraLife.reset()
+            lifeSlowUntil = -.infinity
+            traffic.taxi.untouchable = false
         case .hitCueClear: hitCue.clear()
         case .runVarsZero:
             endSpot = nil
@@ -929,7 +1014,14 @@ final class CrashWire {
             for n in kitTaxiDraws { n.tint = tint; n.toward = toward }
             let flash = v(CrashPalette.taxiHitFlash) * Float(taxiRig.flash)
             for n in kitTaxiPaint { n.lift = flash }
+            // The new taxi's flash: three of the pick flourish's lifts is white (main.js `setWhite`).
+            if extraLife.white > 0 || whitened {
+                let white = SIMD3<Float>(repeating: Float(TaxiMesh.HIGHLIGHT * 3 * extraLife.white))
+                for n in kitTaxiDraws { n.lift = simd_max(white, kitTaxiPaint.contains { $0 === n } ? flash : .zero) }
+                whitened = extraLife.white > 0
+            }
         }
+        extraLife.pose(kit: kit)
         for (n, k, whole) in kitParts {
             k.visible = n.visible
             if whole {

@@ -1435,6 +1435,15 @@ final class Renderer {
         }
         return BakedMesh(positions: read(it.g.position), normals: read(it.g.normal), colors: read(it.g.color))
     }
+    /// The same of one node's own mesh; nil for one with no paint of its own.
+    func bakedMesh(_ node: KitNode) -> BakedMesh? {
+        guard let k = node.draw, let it = kitItems[k], it.d.vertexColors == true, it.d.instanced != true else { return nil }
+        let n = it.g.vertices * 3
+        func read(_ at: Int) -> [Float] {
+            Array(UnsafeBufferPointer(start: it.blob.contents().advanced(by: at).bindMemory(to: Float.self, capacity: n), count: n))
+        }
+        return BakedMesh(positions: read(it.g.position), normals: read(it.g.normal), colors: read(it.g.color))
+    }
     private struct GeoSlot { var buffer: MTLBuffer; var vertices = 0; var indices = 0; var nrm = 0, col = 0, alpha = 0, index = 0; var hasAlpha = false }
     private var geoBuffers: [String: [GeoSlot?]] = [:]
     private var geoNow: [String: GeoSlot] = [:]

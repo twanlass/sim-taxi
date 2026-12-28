@@ -17,7 +17,7 @@ import {
   sirenBaseGeometry, sirenBaseAnchor,
   headlightGeometry, headlightAnchors, headlightMaterial, coneGeometry, coneMaterial, coneQuat,
 } from '../geometry/lights.js';
-import { createTaxiMesh, TAXI_ROLL_PIVOT } from '../geometry/taxi.js';
+import { createTaxiMesh, TAXI_ROLL_PIVOT, TAXI_SCALE } from '../geometry/taxi.js';
 import { inkAs, stampPolice } from '../game/inkclass.js';
 import { convertibleGeometry, convertibleInteriorGeometry, westfaliaGeometry } from '../geometry/classics.js';
 import { bumperGeometries, bumperAt, bumperLength, BUMPER_D, BUMPER_H } from '../geometry/bumpers.js';
@@ -139,6 +139,27 @@ export function locoWheelie(elapsed) {
     ? Math.sin((t / 0.28) * (Math.PI / 2))
     : (1 - (t - 0.28) / 0.72) ** 1.6;
   return WHEELIE_PEAK * shape;
+}
+
+/**
+ * The taxi flattening a scared cop (game/spook.js; Tyler, 2026-12-27: "the front of the taxi pop up like
+ * it's a hungry hippo", then "comes down on the cop car and ... pops it like a bubble"). `car.chompT`
+ * counts from the bite: the nose snaps up over the cop, comes down on it at CHOMP_SHUT, sits on it for the
+ * moment it is flat, and is kicked up a little when it pops at CHOMP_POP.
+ */
+export const CHOMP_SHUT = 0.33;
+export const CHOMP_POP = 0.44;
+export const CHOMP_DUR = 0.7;
+const CHOMP_PEAK = 0.66;
+const CHOMP_REST = 0.05;
+const CHOMP_KICK = 0.17;
+export function chompPitch(t) {
+  if (t < 0.09) return CHOMP_PEAK * Math.sin((t / 0.09) * (Math.PI / 2));
+  if (t < 0.2) return CHOMP_PEAK;
+  if (t < CHOMP_SHUT) return CHOMP_PEAK - (CHOMP_PEAK - CHOMP_REST) * ((t - 0.2) / (CHOMP_SHUT - 0.2)) ** 2;
+  if (t < CHOMP_POP) return CHOMP_REST;
+  const u = Math.min(1, (t - CHOMP_POP) / (CHOMP_DUR - CHOMP_POP));
+  return CHOMP_REST * (1 - u) + CHOMP_KICK * Math.sin(Math.PI * Math.sqrt(u)) * (1 - u);
 }
 
 const SIGNAL = {
@@ -613,8 +634,80 @@ export function clearsGap(v, run, th, leafLen, { top, pull, rate = 0 }) {
   return false;
 }
 
-/** How far through the air part of a physics drawbridge jump the taxi is, 0 to 1; 0 while still on the leaf. */
+// --- The ramp truck's ramp -----------------------------------------------------------
+//
+// Tyler, 2026-12-27: "a classic car trailer that's hooked up to like a semi that has sort of like a
+// tilt to it, like it turns into a ramp ... of course, you being a taxi, you just drive straight up and
+// launch off the ramp". (It is a flatbed with its bed tilted down now.)
+//
+// It is Big Air with a ramp in front: the same combo, slam, slow-mo and barrel roll, on the same constants (`AIR_G`, `AIR_POP`), leaving from the lip's height instead of the road.
+//
+// The honest answer off a 21 degree ramp, as the first one was, is a flight 4 to 6 up (`planJump` at 24 to 31 u/s), which
+// is the arch jump that was tried on physics and put back ("it was cooler previously"), so this one
+// starts where that ended up. The apex is over the lip and not over the road, so the climb is part of
+// the height, and it tops out under Mega Air's 14.
+const RAMP_APEX_MIN = 9;
+const RAMP_APEX_MAX = 13.5;
+// The nose goes from the ramp's angle to the flight's over this much of the flight, or the body jerks
+// up as the wheels leave.
+const RAMP_PITCH_BLEND = 0.12;
+
+/**
+ * The flight off a ramp's lip `y0` up at `v`: a parabola through the lip that is back on the road `len`
+ * further on. `window` is where it may come down (`{ min, max }` from the lip), as `bigAirWindow`'s.
+ */
+export function planRampAir(v, y0, window = null, spin = 1) {
+  v = Math.max(v, HOP_MIN_V);
+  const pop = AIR_POP * Math.sqrt(v / AIR_REF_V);
+  const apex = Math.min(RAMP_APEX_MAX, Math.max(RAMP_APEX_MIN, y0 + (pop * pop) / (2 * AIR_G)));
+  // Up `apex - y0` and down `apex` under one gravity.
+  const reach = Math.sqrt(apex - y0) + Math.sqrt(apex);
+  const natural = v * reach * Math.sqrt(2 / AIR_G);
+  const len = window ? Math.max(window.min, Math.min(window.max - v / 30, natural)) : natural;
+  const k = (reach / len) ** 2;
+  // `vy` is what it comes down at, which is what the slam scales by.
+  return { ramp: true, v, y0, apex, len, k, xp: Math.sqrt((apex - y0) / k), natural,
+    vy: 2 * Math.sqrt(apex * k) * v, ...rollPlan(v, len / v, spin) };
+}
+
+/**
+ * Send `car` up a parked ramp: `run` is the road from here to the lip, `lip` and `y0` the ramp's own
+ * length and height, `th` its angle. The whole flight is planned here, since the speed is held up it.
+ */
+export function launchRamp(car, { v, run, lip, y0, th, window, spin }) {
+  if (car.hopFrom != null) return;
+  launchHop(car, true, { v });
+  car.hopKind = 'ramp';
+  car.airPlan = planRampAir(v, y0, window, spin);
+  car.rampUp = { run, lip, y0, th };
+  car.hopLen = run + car.airPlan.len;
+}
+
+/** Is `car` still on the ramp rather than off the end of it? */
+export const onRamp = (car) => car.hopFrom != null && car.hopKind === 'ramp'
+  && car.travelled - car.hopFrom < car.rampUp.run;
+
+/** `{ y, pitch, u }` of a car on a ramp hop: on the deck by its nose and tail, then on the parabola. */
+function rampPose(car) {
+  const { run, lip, th } = car.rampUp;
+  const x = car.travelled - car.hopFrom - run;
+  if (x < 0) {
+    const at = (h) => Math.max(0, h) * Math.tan(th);
+    const nose = at(lip + x + CAR_LEN / 2);
+    const tail = at(lip + x - CAR_LEN / 2);
+    return { y: (nose + tail) / 2, pitch: Math.atan2(nose - tail, CAR_LEN), u: 0, up: true };
+  }
+  const plan = car.airPlan;
+  const u = Math.min(1, x / plan.len);
+  const climb = -2 * plan.k * (x - plan.xp);
+  const own = Math.max(-AIR_PITCH_MAX, Math.min(AIR_PITCH_MAX, AIR_PITCH_FOLLOW * Math.atan(climb)));
+  const w = Math.min(1, u / RAMP_PITCH_BLEND);
+  return { y: Math.max(0, plan.apex - plan.k * (x - plan.xp) ** 2), pitch: th + (own - th) * w, u, up: false };
+}
+
+/** How far through the air part of a jump off a ramp the taxi is, 0 to 1; 0 while still on the ramp. */
 export function airProgress(car) {
+  if (car.hopFrom != null && car.hopKind === 'ramp') return rampPose(car).u;
   const plan = car.megaPlan;
   if (car.hopFrom == null || !plan?.phys) return 0;
   return Math.min(1, Math.max(0, (car.travelled - car.airFrom) / plan.len));
@@ -629,7 +722,7 @@ export function megaFlipAt(v) {
 }
 
 /** How long `car`'s current arc is, in units of travel. */
-const hopLenOf = (car) => (car.hopKind === 'bridge' ? car.hopLen
+const hopLenOf = (car) => (car.hopKind === 'bridge' || car.hopKind === 'ramp' ? car.hopLen
   : car.hopBig ? (car.airPlan?.len ?? DRIFT_LAUNCH_LEN) : HOP_LEN);
 
 /**
@@ -640,6 +733,7 @@ const hopLenOf = (car) => (car.hopKind === 'bridge' ? car.hopLen
 export function airborneHeight(car) {
   if (car.hopFrom == null) return 0;
   if (car.hopKind === 'bridge') return car.stuntAir ?? 0;
+  if (car.hopKind === 'ramp') return rampPose(car).y;
   if (car.hopBig && car.airPlan) return airHeightAt(car.airPlan, hopProgress(car));
   return (car.hopBig ? DRIFT_LAUNCH_HEIGHT : HOP_HEIGHT) * Math.sin(Math.PI * hopProgress(car));
 }
@@ -1154,6 +1248,10 @@ const CHASE_SPEED = 2.55;
  * points of "a cop in the road ahead" and nothing else.
  */
 export const POLICE_FLEET = 4;
+
+/** A scared cop's shiver (game/spook.js): radians, and radians a second. */
+const SPOOK_SHAKE = 0.07;
+const SPOOK_SHAKE_RATE = 46;
 /**
  * ...and how many more a getaway can call in on top of that: one per checkpoint reached
  * (`ROBBER_CHECKPOINTS` in game/fares.js, `wanted` in game/robbery.js). Reserved in the instance
@@ -1770,6 +1868,59 @@ function blockPulloverFor(car) {
     best = Math.max(best, rel >= 0 ? 1 : 1 + rel / PULLOVER_RANGE);
   }
   return best;
+}
+
+// --- Going round something parked at the kerb ------------------------------------------
+//
+// The ramp truck (game/ramptruck.js) stands against the kerb in one lane, 2.7 wide in a lane 4.5
+// from kerb to centreline. That leaves 1.75 for a 1.7 car, so traffic goes round it **without changing
+// lanes**, its far side about 0.1 over the line: it moves `SKIRT` toward the centreline, passes, and moves back. Nothing pulls out in front of
+// anything, the lane stays open, and the signals and queues never hear about it.
+//
+// The offset is a function of *where the car is* rather than something eased over time, so a car held
+// at the red beside the truck stays beside it, and a tool can work it out for any point. It starts in
+// the junction before the lane and ends in the one after, which is why `rigSpot` measures a turning car
+// against the lane it is coming from or going to. Render-only, like the pull-over.
+export const SKIRT = 1.5;
+const SKIRT_IN = 6.5;          // road taken to move over...
+const SKIRT_OUT = 5;           // ...and to come back
+let parkedRigs = [];
+
+/** `[{ lane, s0, s1 }]`: a lane id and where along it the thing starts and ends, cones and all. */
+export function setParkedRigs(rigs) {
+  parkedRigs = rigs;
+}
+
+/** Is there one in this lane? For whatever else wants to stop, stand or dig there. */
+export const isRigLane = (id) => parkedRigs.some((rig) => rig.lane === id);
+
+/** Where a car is along `rig`'s lane, before its start and past its end included, or null. */
+function rigSpot(car, rig) {
+  if (car.state === 'drive') {
+    if (car.lane.id === rig.lane) return car.s;
+    return null;
+  }
+  if (!car.turn) return null;
+  const t = Math.min(car.turnT, 1) * car.turnLen;
+  if (car.turn.outLane === rig.lane) return t - car.turnLen;
+  if (car.turn.inLane === rig.lane) return car.lane.length - car.leadIn + t;
+  return null;
+}
+
+/** How far over a car should be, 0 to 1, and the slope of it per unit of road. */
+export function skirtAt(s, rig) {
+  // Over by the time the nose is level with the first cone, back once the tail is past the bumper.
+  const from = rig.s0 - CAR_LEN / 2;
+  const to = rig.s1 + CAR_LEN / 2;
+  const step = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
+  const slope = (u) => (u <= 0 || u >= 1 ? 0 : 6 * u * (1 - u));
+  if (s < from) {
+    const u = 1 - (from - s) / SKIRT_IN;
+    return { level: step(u), slope: slope(u) / SKIRT_IN };
+  }
+  if (s <= to) return { level: 1, slope: 0 };
+  const u = 1 - (s - to) / SKIRT_OUT;
+  return { level: step(u), slope: -slope(u) / SKIRT_OUT };
 }
 
 /** Whether the boosting taxi's priority junction is this one. */
@@ -4140,6 +4291,11 @@ function spawnCars(rng, count, into = [], accept = null, truckChance = 0, classi
       chase: 0,
       // The patrol cruiser's catch-up, 0..1 — see PURSUIT_LIFT. Only ever set by game/patrol.js.
       pursuit: 0,
+      // A getaway's cop running from the taxi (game/spook.js): `spooked` while it is, `scared` while it
+      // is painted for it (the two come apart as it blinks back), `beaten` once the taxi has caught it.
+      spooked: false,
+      scared: false,
+      beaten: false,
       // A chasing patrol drives into the taxi rather than queueing behind it — see RAM_GAP.
       ram: false,
       // Asked to turn round in the road (game/patrol.js sets it, every frame of a chase), and the
@@ -5010,7 +5166,8 @@ export function createTraffic(
   // `policeCabMesh`, laid over the top. Its `colorIndex` is
   // left alone, so a cop car still carries the ordinary draw it would have had — which costs
   // nothing and means a cop is never the only car in the city with no colour of its own.
-  const bodyColor = (car) => (car.police ? PALETTE.policeBody : PALETTE.carBody[car.colorIndex]);
+  // ...unless it is running scared (game/spook.js), when the whole car is ghost purple.
+  const bodyColor = (car) => (car.police ? PALETTE[car.scared ? 'copSpooked' : 'policeBody'] : PALETTE.carBody[car.colorIndex]);
   // The Westfalia's two-tone is baked, so its instance colour is white — and so are its front
   // wheels', to match the rear pair baked into the same untinted body. Every body mesh gets the
   // car's colour at its index, drawn or not, so a slot is right whichever body it next wears.
@@ -5251,6 +5408,16 @@ export function createTraffic(
     paint(car, car.instanceIndex);
   }
 
+  /** Repaint a cop as frightened, or back in its livery — game/spook.js. */
+  function scareCop(car, on) {
+    if (car.scared === on || ambient[car.instanceIndex] !== car) return;
+    car.scared = on;
+    paint(car, car.instanceIndex);
+    mesh.instanceColor.needsUpdate = true;
+    for (const classic of classicList) classic.instanceColor.needsUpdate = true;
+    if (wheelMesh.instanceColor) wheelMesh.instanceColor.needsUpdate = true;
+  }
+
   function countPolice() {
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     for (const classic of classicList) classic.instanceColor.needsUpdate = true;
@@ -5291,6 +5458,7 @@ export function createTraffic(
     car.police = false;
     car.siren = false;
     car.chase = 0;
+    car.spooked = car.scared = car.beaten = false;
     car.pursuit = 0;
     car.ram = false;
     car.skin = null;
@@ -6022,10 +6190,12 @@ export function createTraffic(
       writeLight(sirenRedMesh, car, red, false);
       writeLight(sirenBlueMesh, car, lit - red, false);
       // The housing by `police`, not `siren` — it is the paint's half of the bar, not the lamps'.
-      lightLocal.compose(SIREN_HOUSING_AT, LIGHT_QUAT, lightScale.setScalar(car.police ? 1 : 0));
+      // Both off while it is running scared (game/spook.js): the ghost's face is up there instead.
+      const cap = car.police && !car.scared ? 1 : 0;
+      lightLocal.compose(SIREN_HOUSING_AT, LIGHT_QUAT, lightScale.setScalar(cap));
       lightMatrix.multiplyMatrices(matrix, lightLocal);
       sirenHousingMesh.setMatrixAt(car.instanceIndex, lightMatrix);
-      lightLocal.makeScale(car.police ? 1 : 0, car.police ? 1 : 0, car.police ? 1 : 0);
+      lightLocal.makeScale(cap, cap, cap);
       lightMatrix.multiplyMatrices(matrix, lightLocal);
       policeCabMesh.setMatrixAt(car.instanceIndex, lightMatrix);
     }
@@ -7237,7 +7407,7 @@ export function createTraffic(
         : -Infinity;
       if (cop.state === 'drive') {
         const was = cop.passing;
-        const hunting = cop.chase > 0 && taxiActive && cop.roadblock === 0;
+        const hunting = cop.chase > 0 && !cop.spooked && taxiActive && cop.roadblock === 0;
         if (cop.passing) {
           // Committed: stay out until clear of the taxi's nose. A pass that has gone wrong — the
           // taxi took off on the pill, or the light ahead turned — is abandoned, but a cop that is
@@ -8641,6 +8811,20 @@ export function createTraffic(
         car.z += Math.cos(car.yaw) * push;
       }
 
+      // Round the parked ramp truck (`setParkedRigs`). A car already out in the oncoming lane is round it.
+      if (parkedRigs.length && !car.free && !car.staged) {
+        for (const rig of parkedRigs) {
+          const s = rigSpot(car, rig);
+          if (s === null) continue;
+          const { level, slope } = skirtAt(s, rig);
+          if (level <= 0) continue;
+          const over = SKIRT * level * (1 - (car.pass ?? 0));
+          car.x -= Math.sin(car.yaw) * over;
+          car.z -= Math.cos(car.yaw) * over;
+          car.yaw += Math.atan(SKIRT * slope);
+        }
+      }
+
       // A cop holding a roadblock or a brake check swings across the road rather than sitting
       // square in its lane — see SLEW_* above. Before the knock, so a ram shoves the slewed body.
       if (car.police && !car.staged) {
@@ -8884,10 +9068,15 @@ export function createTraffic(
       // locoWheelie() for why it is shaped by hand rather than run through the spring. Clearing
       // the timer at the end keeps the pitch bookkeeping out of a weird state.
       let wheelieBoost = 0;
+      if (car.chompT != null) {
+        car.chompT += dt;
+        if (car.chompT >= CHOMP_DUR) car.chompT = null;
+        else wheelieBoost = chompPitch(car.chompT);
+      }
       if (car.wheelieT !== undefined && car.wheelieT !== null) {
         car.wheelieT += dt;
         if (car.wheelieT >= WHEELIE_DUR) car.wheelieT = null;
-        else wheelieBoost = locoWheelie(car.wheelieT);
+        else wheelieBoost = Math.max(wheelieBoost, locoWheelie(car.wheelieT));
       }
       // Off a roadworks ramp. Read off distance travelled rather than a clock — see HOP_LEN —
       // so the arc is the same shape at cruise and in overdrive. Down to a floor: a taxi that
@@ -9025,6 +9214,12 @@ export function createTraffic(
             flip = !plan || plan.flip ? megaFlipAt(v) : 0;
           }
           car.stuntAir = airY + rampY;
+        } else if (car.hopKind === 'ramp') {
+          // Up the ramp truck and off it (see `planRampAir`). On the deck it is a surface under the
+          // wheels, like the leaf, so it goes in as `rampPitch` and skips the sagitta lift.
+          const at = rampPose(car);
+          if (at.up) { rampY = at.y; rampPitch = at.pitch; } else { airY = at.y; airPitch = at.pitch; }
+          barrel = airRollAt(car.airPlan, at.u);
         } else if (big && car.airPlan) {
           // A projectile (see AIR_G): the parabola, the body pointed part-way along its velocity,
           // and the roll spun at a rate.
@@ -9154,7 +9349,9 @@ export function createTraffic(
       // way. 'YXZ' is Ry·Rx·Rz: yaw first, so the roll turns about the body, and the lean is the
       // same at every heading. (The two orders agree exactly at yaw 0, which is why the passing
       // lab — a road running due east — could never have caught this.)
-      quat.setFromEuler(euler.set(roll, car.yaw, shownPitch, BODY_EULER_ORDER));
+      // A scared cop shakes in its tyres (game/spook.js). Drawn only.
+      const shake = car.spooked ? SPOOK_SHAKE * Math.sin(stats.time * SPOOK_SHAKE_RATE + car.instanceIndex * 1.7) : 0;
+      quat.setFromEuler(euler.set(roll + shake, car.yaw + shake * 0.8, shownPitch, BODY_EULER_ORDER));
       // Thrown by the boxing glove: a loose body with its own place and turn, and no springs under it.
       if (car.toss?.q) {
         pos.set(car.x + car.toss.x, ROAD_Y + car.toss.y, car.z + car.toss.z);
@@ -9252,6 +9449,7 @@ export function createTraffic(
      * ambient cars repainted; see the cop-car section for why that distinction is the whole point.
      */
     enterPolice,
+    scareCop,
     /** Take one cop car off the road. Only the last one placed — see the function itself. */
     leavePolice,
     /** Exchange two cop cars' places in the instance buffer, so either can be made the last. */

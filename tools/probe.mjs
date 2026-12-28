@@ -203,7 +203,7 @@ import {
   bounceOffset, KICK_SCALE, KICK_HOP, RIM_SCALE, RIM_OFFSET, EMISSIVE, HIGHLIGHT_EMISSIVE,
   DIAMOND_HALF_H, BOUNCE_HEIGHT, PLUMBOB_CLASSIC, HOURGLASS_TILT, insideHourglass, MARKER_SHAPE, PIE_TURN, PIE_FACES_PER_WEDGE, pieWedgeOf, PIE_SLICES, PIE_RIM, pieShown,
 } from '../src/geometry/diamond.js';
-import { edgeFadeFor, edgeSizeFor, spreadAlongBand } from '../src/game/farepointers.js';
+import { cutoutStep, edgeFadeFor, edgeSizeFor, spreadAlongBand } from '../src/game/farepointers.js';
 import { BACKGROUND_SCALE, CRYSTAL_TOP, createFareMarker, sliceKnockScale } from '../src/game/faremarker.js';
 import { QUESTION_GEO } from '../src/geometry/questionmark.js';
 import { ROBBER } from '../src/geometry/people.js';
@@ -4646,6 +4646,13 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
   check('...and a fainter one, on the same distance',
     edgeFadeFor(40) === 0 && Math.abs(edgeFadeFor(120) - 0.45) < 1e-9
     && edgeFadeFor(60) > 0 && edgeFadeFor(60) < edgeFadeFor(100));
+  // Held sideways on an iPhone 17 Pro (402 high, 62 of inset): on the glass at the ends of the side, round
+  // the Dynamic Island in the middle (its inner edge is 51 in, and half an icon is 16), and no jump between.
+  const steps = Array.from({ length: 403 }, (_, y) => cutoutStep(y, 402, 62));
+  check('an off-screen rider parks at the glass, and steps in only round the camera cutout',
+    steps[64] === 30 && steps[350] === 30 && steps[201] >= 51 + 16 && steps[201 - 63] >= 51 + 16
+    && cutoutStep(201, 402, 0) === 30
+    && steps.every((v, y) => y === 0 || Math.abs(v - steps[y - 1]) < 2), `${steps[64]} / ${steps[201]}`);
   // Two pies either side of the band's top-left corner are neighbours, though the perimeter's own
   // count puts them a lap apart.
   const cornered = [{ px: 40, py: 36, off: 50 }, { px: 36, py: 44, off: 50 }];
@@ -5761,8 +5768,8 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       // its mount, twenty-one, and the ejector seat, its plate and its spring, twenty-four. The roof's take it to
       // thirty without the mirror ball, whose tiles have no paint to light. And the two back doors that
       // swing open for a rider (`openDoor`, geometry/streettaxi.js): thirty-two.
-      // The roof's had one hat, and there are three: thirty-four.
-      moved.filter(Boolean).length === 34
+      // The roof's had one hat, and there are three: thirty-four. And the extra life's halo: thirty-five.
+      moved.filter(Boolean).length === 35
       && new Set(movedTo).size === 1
       && back.every((h, n) => h === dark[n]),
       `${moved.filter(Boolean).length} parts moved to ${new Set(movedTo).size} value(s), all restored ${back.every((h, n) => h === dark[n])}`);
@@ -10089,6 +10096,119 @@ function rideToPickup() {
   check('the ram bar is double the HP: a head-on wrecks on the fifth, not the third',
     hits(head) === 3 && hits(armored(head, 1)) === 5, `${head} HP, ${armored(head, 1)} with the bar`);
   check('and a graveyard wall costs a quarter', wallArmored(8, 1) === 2 && wallArmored(8, 0) === 8);
+}
+
+// --- The extra life: the ghost, the new taxi, and what cannot touch it ---------------------------
+{
+  const { createExtraLife, soulAt, flashAt, RISE, RESPAWN, GONE, FLASH } = await import('../src/game/extralife.js');
+  const taxi = createTaxiMesh();
+  taxi.setParts({ life: 1, bar: 1, sombrero: 1 });
+  const halo = taxi.partMesh('life');
+  taxi.group.updateMatrixWorld(true);
+  const hat = new THREE.Box3().setFromObject(taxi.partMesh('sombrero'));
+  const ring = new THREE.Box3().setFromObject(halo);
+  taxi.setParts({ life: 1 });
+  const bare = halo.position.y;
+  check('the extra life\'s halo is worn over the roof, and over a hat', halo.visible && ring.min.y > hat.max.y - 0.35 && ring.max.y > hat.max.y && bare > 2.5 && bare < 3.9,
+    `ring from ${ring.min.y.toFixed(2)}, hat to ${hat.max.y.toFixed(2)}`);
+
+  const seen = [];
+  let white = 0;
+  const life = createExtraLife({
+    scene: new THREE.Scene(), group: taxi.group, halo, setWhite: (u) => { white = u; },
+    onRespawn: () => seen.push('new'), onReady: () => seen.push('ready'),
+  });
+  const size = taxi.group.scale.x;
+  taxi.group.position.set(5, 0.2, -7);
+  const wasOn = halo.visible;
+  life.rest();
+  const tucked = wasOn && !halo.visible;
+  life.start();
+  life.update(RISE + 0.5);
+  // Gold where nothing else of the ghost is: more red than blue.
+  const paint = life.soul.geometry.attributes.color.array;
+  let gold = 0;
+  for (let i = 0; i < paint.length; i += 4) if (paint[i + 3] > 0.5 && paint[i] > paint[i + 2] * 1.3) gold++;
+  check('the halo is off the taxi on the street, and on its ghost', tucked && !halo.visible && gold > 50, `${gold} gold corners`);
+  life.reset();
+  life.start();
+  const early = life.waiting() && life.safe() && !life.root.visible;
+  let clock = 0;
+  let newAt = null;
+  let readyAt = null;
+  let top = 0;
+  let last = -Infinity;
+  let sank = 0;
+  let bad = 0;
+  let whitest = 0;
+  for (let f = 0; f < 60 * 6 && life.safe(); f++) {
+    life.update(1 / 60);
+    clock += 1 / 60;
+    if (life.root.visible) {
+      if (life.root.position.y < last - 1e-9) sank++;
+      last = life.root.position.y;
+      top = Math.max(top, last);
+      const c = life.soul.geometry.attributes.color.array;
+      for (let i = 3; i < c.length; i += 4) if (!(c[i] >= 0 && c[i] <= 1)) bad++;
+      if (!life.soul.geometry.attributes.position.array.every(Number.isFinite)) bad++;
+    }
+    if (newAt === null && seen.includes('new')) newAt = clock;
+    if (seen.includes('new')) whitest = Math.max(whitest, white);
+    if (readyAt === null && seen.includes('ready')) readyAt = clock;
+  }
+  check('the ghost rises without sinking, and is gone', early && sank === 0 && bad === 0 && top > 12 && !life.root.visible && soulAt(GONE).alpha === 0 && soulAt(RISE).alpha === 0,
+    `${top.toFixed(1)} up, ${sank} frames down, ${bad} bad numbers`);
+  check('one new taxi, then one all-clear, and the taxi is left its own size and colour',
+    seen.join() === 'new,ready' && Math.abs(newAt - RESPAWN) < 0.03 && Math.abs(readyAt - RESPAWN - FLASH) < 0.04
+      && whitest === 1 && white === 0 && Math.abs(taxi.group.scale.x - size) < 1e-9 && flashAt(FLASH).size === 1,
+    `new at ${newAt?.toFixed(2)}, ready at ${readyAt?.toFixed(2)}`);
+
+  // Hand-wound: with the tail hung straight, every triangle of it faces out.
+  life.start();
+  life.update(RISE + 0.9);
+  const g = life.soul.geometry;
+  const at = g.attributes.position;
+  // The tail is the last of it: thirteen rows of forty, after the taxi's own corners and its halo's.
+  const cars = at.count - 13 * 40;
+  const [a, b, c, n] = Array.from({ length: 4 }, () => new THREE.Vector3());
+  let tail = 0;
+  let inward = 0;
+  for (let i = 0; i < g.index.count; i += 3) {
+    const k = [0, 1, 2].map((e) => g.index.getX(i + e));
+    if (k[0] < cars) continue;
+    // Its first rows, before the sway has hold of it.
+    if (Math.max(...k) >= cars + 40 * 3) continue;
+    tail++;
+    a.fromBufferAttribute(at, k[0]); b.fromBufferAttribute(at, k[1]); c.fromBufferAttribute(at, k[2]);
+    n.subVectors(b, a).cross(c.clone().sub(a));
+    if (n.x * (a.x + b.x + c.x) + n.z * (a.z + b.z + c.z) <= 0) inward++;
+  }
+  check('the ghost\'s tail faces out', tail >= 80 && inward === 0, `${tail} triangles, ${inward} inside out`);
+  life.reset();
+  check('a new run clears a ghost half way up', !life.safe() && !life.root.visible && white === 0 && Math.abs(taxi.group.scale.x - size) < 1e-9);
+
+  // Through the real collisions: on its last HP into the back of a car, untouchable and not.
+  const ram = (untouchable) => {
+    const lTraffic = createTraffic(makeRng(seed + 45), new THREE.Scene(), CARS_DEFAULT);
+    const cab = lTraffic.taxi;
+    const hits = createCollisions(lTraffic.cars, cab, { bumpStop: true, hitType: true });
+    let wrecks = 0;
+    let bumps = 0;
+    hits.onImpact(() => { wrecks++; });
+    hits.onBump(() => { bumps++; });
+    lTraffic.warmup(3);
+    const target = lTraffic.cars.find((o) => !o.isTaxi && !o.isTruck && o.state === 'drive');
+    Object.assign(cab, {
+      staged: true, yaw: target.yaw, hp: 5, v: 19, boost: true, untouchable,
+      x: target.x - Math.cos(target.yaw) * 2, z: target.z + Math.sin(target.yaw) * 2,
+    });
+    hits.update(1 / 60);
+    return { wrecks, bumps, hp: cab.hp, crashed: Boolean(cab.crashed), other: Boolean(target.crashed) };
+  };
+  const hurt = ram(false);
+  const spared = ram(true);
+  check('nothing can wreck a taxi that has just come back', hurt.wrecks === 1 && spared.wrecks === 0 && spared.hp === 5 && !spared.crashed && !spared.other,
+    `without: ${hurt.wrecks} wreck; flashing: ${spared.wrecks} wrecks, ${spared.hp} HP`);
 }
 
 // --- The bump stop: a hit the taxi delivers parks it until the next press --------
@@ -14634,8 +14754,8 @@ function rideToPickup() {
   // Two more for the chrome bumpers (geometry/bumpers.js), masked without a rim for the reason the
   // damage pieces are: a 0.2 bar inside the shell's hull, too thin to carry one of its own. The
   // damage pieces include the chequer on the shut bonnet and boot, which go when their lid opens.
-  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 58,
-    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 22 garage parts)`);
+  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 59,
+    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 23 garage parts)`);
 
   // Every vehicle drawn as ordinary meshes — a `skin` in sim/traffic.js — wears its own outline
   // (`outlineVehicle`): the instanced pool in game/carghosts.js reads instances, and these have
@@ -21755,6 +21875,103 @@ let chopperOrder; // likewise
       check('the chameleon paint cools the getaway at its own rate', Boolean(r?.hot)
         && Math.abs(r.heat - (1 - SLIP / 4)) < 0.02, `${r?.heat?.toFixed(2)} at ${SLIP}x`);
     }
+    {
+      // The easter egg (game/spook.js): the orb, the cops running from it, and catching one.
+      const { createSpook, orbSpots, SPOOK_TIME, SPOOK_PAY } = await import('../src/game/spook.js');
+      const { SPOOK_COOL } = await import('../src/game/robbery.js');
+      const { rob: hr, traffic: ht, boarded: [r] } = runEvent();
+      const events = [];
+      const ghosts = new THREE.Scene();
+      // In frame, near enough: what the play camera could be showing round a taxi.
+      const inShot = (x, z) => Math.hypot(x - ht.taxi.x, z - ht.taxi.z) < 45;
+      const spook = createSpook({ scene: ghosts, taxi: ht.taxi, traffic: ht, robbery: hr, rng: makeRng(seed + 947), inShot });
+      const drawn = (name) => {
+        const { count, instanceMatrix: { array } } = ghosts.getObjectByName(name);
+        return Array.from({ length: count }, (_, k) => array[k * 16 + 5]).filter((y) => y !== 0).length;
+      };
+      spook.listen('take', () => events.push('take'));
+      spook.listen('catch', (e) => events.push(e.pay));
+      const tick = () => { hr.update(1 / 60); spook.update(1 / 60); };
+      const put = (d) => ht.policeCars.forEach((c, k) => { c.x = ht.taxi.x + d + k * 5; c.z = ht.taxi.z; });
+      check('the orb has streets to float over', orbSpots().length > 40, `${orbSpots().length} spots`);
+      const early = spook.state.orb;
+      for (let f = 0; f < 90; f++) { put(10); tick(); }
+      const off = [];
+      for (let n = 0; n < 40; n++) { spook.put(); off.push(Math.hypot(spook.state.orb.x - ht.taxi.x, spook.state.orb.z - ht.taxi.z)); }
+      check('the orb turns up once the police have seen the taxi, never in frame, and not always in one place',
+        !early && Math.min(...off) > 45 && Math.max(...off) < 115 && new Set(off).size > 8,
+        `${Math.min(...off).toFixed(0)} to ${Math.max(...off).toFixed(0)} units off`);
+      spook.put({ x: ht.taxi.x, z: ht.taxi.z });
+      put(10);
+      tick();
+      const cops = [...ht.policeCars];
+      check('driving through it scares every cop: painted, a face on, dark and after nobody',
+        drawn('spook-faces') === cops.length && events[0] === 'take' && !spook.state.orb && cops.length > 2
+          && cops.every((c) => c.spooked && c.scared && !c.siren && c.roadblock === 0), events.join());
+      const was = r.heat;
+      for (let f = 0; f < 60; f++) { put(10); tick(); }
+      check('...and in plain sight of them the heat falls, at half the pace',
+        Math.abs(was - r.heat - SPOOK_COOL / HEAT_COOL) < 0.01, (was - r.heat).toFixed(3));
+      cops[0].x = ht.taxi.x + 2;
+      tick();
+      check('one the taxi reaches is eaten: off the map at once, paid for, and drawn going down',
+        !ht.policeCars.includes(cops[0]) && !ht.cars.includes(cops[0]) && events[1] === SPOOK_PAY[0]
+          && ht.taxi.chompT === 0 && drawn('spook-gulp') === 1);
+      {
+        // Its front wheels are a mesh of their own on a live car, and went missing on this one.
+        const { position } = ghosts.getObjectByName('spook-gulp').geometry.attributes;
+        const low = (sx, sz) => Array.from({ length: position.count }, (_, k) => k)
+          .some((k) => position.getY(k) < 0.1 && position.getX(k) * sx > 0.3 && position.getZ(k) * sz > 0.3);
+        check('...on all four wheels', low(1, 1) && low(1, -1) && low(-1, 1) && low(-1, -1));
+      }
+      for (let f = 0; f < 40; f++) { put(30); tick(); }
+      check('...with a wave, drops and its little ghost where it popped',
+        drawn('spook-waves') > 0 && drawn('spook-motes') > 5 && drawn('spook-souls') === 1);
+      {
+        const { index, attributes: { position } } = ghosts.getObjectByName('spook-waves').geometry;
+        const [a, b, c] = [0, 1, 2].map(() => new THREE.Vector3());
+        let down = 0;
+        for (let k = 0; k < index.count; k += 3) {
+          a.fromBufferAttribute(position, index.getX(k)); b.fromBufferAttribute(position, index.getX(k + 1)); c.fromBufferAttribute(position, index.getX(k + 2));
+          if (b.sub(a).cross(c.sub(a)).y <= 0) down += 1;
+        }
+        check('the waves are wound to face up', down === 0, `${down} of ${index.count / 3} down`);
+      }
+      check('...and gone once the nose is down', drawn('spook-gulp') === 0 && drawn('spook-faces') === cops.length - 1);
+      cops[1].gloved = true;
+      tick();
+      check('one the glove punched is out of the chase too, but flies', events[2] === SPOOK_PAY[1] && cops[1].beaten && !cops[1].spooked);
+      cops[1].x = ht.taxi.x + 200;
+      hr.update(1 / 60);
+      check('...and is off the map once it is out of sight', !ht.policeCars.includes(cops[1]));
+      for (let f = 0; f < SPOOK_TIME * 60; f++) { put(30); tick(); }
+      check('then the rest get over it and come back for the taxi', ht.policeCars.length > 0
+        && cops.slice(2).every((c) => !c.spooked && !c.scared && c.siren && c.chase === 1));
+      for (let f = 0; f < 20 * 60; f++) { put(30); tick(); }
+      check('...and nobody is sent in place of the one that was eaten', ht.policeCars.length === cops.length - 1,
+        `${ht.policeCars.length} of ${cops.length}`);
+      check('one orb a getaway', spook.state.taken && !spook.state.orb);
+      check('and the light show is over with it', ['waves', 'motes', 'souls', 'shells'].every((name) => drawn(`spook-${name}`) === 0));
+    }
+    {
+      // ...and with the traffic running, they really do get away from a taxi that is standing still.
+      const { rob: hr, traffic: ht } = runEvent();
+      for (let f = 0; f < 480; f++) { ht.update(1 / 60); hr.update(1 / 60); }
+      ht.taxi.chompT = 0;
+      let nose = 0;
+      for (let f = 0; f < 60; f++) {
+        ht.update(1 / 60);
+        nose = Math.max(nose, ht.taxiGroup.rotation.z);
+      }
+      check('a bite pops the nose up and puts it back down', nose > 0.5 && ht.taxi.chompT === null
+        && Math.abs(ht.taxiGroup.rotation.z) < 0.15, `nose ${nose.toFixed(2)}, then ${ht.taxiGroup.rotation.z.toFixed(2)}`);
+      const range = () => ht.policeCars.filter((c) => c.spooked)
+        .reduce((sum, c, _, all) => sum + Math.hypot(c.x - ht.taxi.x, c.z - ht.taxi.z) / all.length, 0);
+      hr.spook(6);
+      const from = range();
+      for (let f = 0; f < 330; f++) { ht.update(1 / 60); hr.update(1 / 60); }
+      check('scared cops drive away from the taxi', range() > from + 10, `${from.toFixed(0)} -> ${range().toFixed(0)} units`);
+    }
   }
 }
 
@@ -26834,8 +27051,28 @@ for (const viewName of ['side', 'quarter']) {
   check(`splash (${viewName}): the taxi and its flame are out of frame at exitTime, at every aspect`, notGone.length === 0,
     notGone.length ? `still in frame at ${notGone.join(', ')}` : '');
   const landed = splash.splashPose(splash.LAND + 1e-4, 1);
-  check(`splash (${viewName}): it lands on the road at LAND, and lands facing the way it leaves`,
-    landed.y < 0.6 && Math.abs(landed.yaw - heading) < 1e-3, `y ${landed.y.toFixed(2)}, yaw ${landed.yaw.toFixed(3)}`);
+  // Side-on it lands turned toward the camera and drives out of it; the three-quarter view lands straight.
+  const angle = viewName === 'side' ? splash.LAND_ANGLE : 0;
+  const leaves = splash.splashPose(splash.exitTime(1), 1);
+  check(`splash (${viewName}): it lands on the road at LAND, turned ${(angle * 180 / Math.PI).toFixed(0)}° toward the camera, and leaves straight`,
+    landed.y < 0.6 && Math.abs(landed.yaw - (heading - angle)) < 1e-3 && Math.abs(leaves.yaw - heading) < 0.02,
+    `y ${landed.y.toFixed(2)}, yaw ${landed.yaw.toFixed(3)}, leaving at ${leaves.yaw.toFixed(3)}`);
+  // It steers out of the angle without a jump, turning only left, and drives where its nose points.
+  let jump = 0;
+  let back = 0;
+  let slide = 0;
+  for (let t = splash.LAND + 1e-4; t < splash.exitTime(1); t += 1 / 240) {
+    const a = splash.splashPose(t, 1);
+    const b = splash.splashPose(t + 1 / 240, 1);
+    back = Math.max(back, a.yaw - b.yaw);
+    const moved = Math.hypot(b.x - a.x, b.z - a.z);
+    jump = Math.max(jump, b.yaw - a.yaw, t < splash.IGNITE ? moved : 0);
+    if (t < splash.IGNITE) continue;
+    const mid = (a.yaw + b.yaw) / 2;
+    slide = Math.max(slide, Math.abs((b.x - a.x) * Math.sin(mid) + (b.z - a.z) * Math.cos(mid)) / moved);
+  }
+  check(`splash (${viewName}): it steers out of the landing in one smooth left`,
+    back < 1e-9 && jump < 0.05 && slide < 0.02, `back ${back.toFixed(4)}, jump ${jump.toFixed(4)}, slide ${slide.toFixed(4)}`);
   const phone = 390 / 844;
   check(`splash (${viewName}): the fade waits a second on the empty patch after the car has gone`,
     Math.abs(splash.fadeAt(phone) - splash.exitTime(phone) - 1) < 1e-9,
