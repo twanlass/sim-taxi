@@ -978,9 +978,9 @@ final class Game {
     /// flame leaves it; what it does to the driving is the driving's to read.
     func setTaxiFit(_ fit: TaxiFit) {
         taxiMesh?.parts.set(fit)
-        crash?.taxiRig.fit(bar: fit.bar, engine: fit.engine)
+        crash?.taxiRig.fit(bar: fit.bar, engine: fit.motor, rocket: fit.jet)
         traffic.taxi.ride = fit.ride * TAXI_SCALE
-        traffic.taxi.sidePipes = fit.engine ? TAXI_SIDE_PIPES : nil
+        traffic.taxi.sidePipes = fit.jet ? TAXI_ROCKET_PIPE : fit.engine ? TAXI_SIDE_PIPES : nil
         traffic.taxi.noseReach = fit.bar ? TAXI_NOSE_BAR : TAXI_NOSE
     }
     var taxiFit: TaxiFit { taxiMesh?.parts.fit ?? TaxiFit() }
@@ -1299,7 +1299,8 @@ final class Game {
         boost.state.fuel = BOOST_DURATION     // Joystick mode's tank is bottomless
         // main.js `tickGasBoost`: its clock stands while something else has the wheel.
         if !taxi.staged { gasBoost.update(dt) }
-        taxi.motor = gasBoost.gear(parts?.owned.gear() ?? Gear()).top
+        let gear = gasBoost.gear(parts?.owned.gear() ?? Gear())
+        taxi.motor = gear.top * gear.loco
         taxi.gasBoost = gasBoost.active()
         boost.setTrickle(false)
         taxi.boost = boost.isEngaged() && !taxi.staged
@@ -1368,6 +1369,7 @@ final class Game {
         updateRoboLines(dt)                                  // main.js `updateRoboLines`
         story?.lateFx(dt)                                    // story: cop lights, cash trail, glows (L10286-10348)
         fx?.updateLate(dt, taxi: taxi, boosting: boost.isActive(), clock: crash?.simClock ?? waterTime)
+        parts?.updateJet(dt, boosting: boost.isActive())
         parts?.layPaint(dt)                                  // the paint exhaust
         parts?.updateSlides(dt)
         story?.streetFx(dt)                                  // L10284-10288: the racer's plume, the cops' and the race's rubber

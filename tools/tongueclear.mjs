@@ -83,7 +83,7 @@ export function tongueClear(parts = {}, sides = [-1.25, -0.8, -0.34, 0, 0.34, 0.
 }
 
 if (process.argv[1]?.endsWith('tongueclear.mjs')) {
-  for (const parts of [{}, { bar: 1 }, { engine: 1 }, { bar: 1, engine: 1 }, { monster: 1 }]) {
+  for (const parts of [{}, { bar: 1 }, { engine: 1 }, { bar: 1, engine: 1 }, { engine: 1, jet: 1 }, { bar: 1, engine: 1, jet: 1 }, { monster: 1 }]) {
     const { along, part, pose } = tongueClear(parts);
     console.log(`${along > MOUTH ? 'IN THE CAR' : 'clear'}  ${JSON.stringify(parts)}  ${along.toFixed(2)} along, ${part} ${JSON.stringify(pose)}`);
   }

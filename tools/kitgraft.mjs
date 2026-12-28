@@ -4,11 +4,11 @@
  *   node tools/kitgraft.mjs --names turf,turf-tracks [--url http://localhost:5199] [--kit native/RocketRides/Data/kit.bin]
  *     [--flags '&holiday=on']   the city flags to load with, in place of kit.mjs's dry `&holiday=off`: Santa's
  *                               run (`--names santa-run`) is only built over the holidays
- *     [--worn beanie,oil]       shop parts that sit still on the taxi (its hats, the oil slick's works): each is
- *                               fitted once, and a copy of its own node (`taxiPartMesh`) grafted, which
- *                               Game/PartsMesh.swift puts on the taxi.
- *                               `dog` brings its tongue too, and its ears and tongue go in straight, as kit.mjs has them. The monster wheels are `monster-front-left`
- *                               and so on, and `monster-frame` (Game/TaxiParts.swift)
+ *     [--worn beanie,oil]       shop parts: each is fitted once, and a copy of `taxi-part-<id>` grafted (one mesh, as
+ *                               the hats are), or of the group `taxi-<id>` if it has one, which Game/PartsMesh.swift
+ *                               puts on the taxi.
+ *                               `dog` brings its tongue too, and its ears and tongue go in straight, as kit.mjs has them. The rocket brings the steel trunk it is sunk in and its red hood
+ *                               on it. The monster wheels are `monster-front-left` and so on, and `monster-frame` (Game/TaxiParts.swift)
  *     [--swap drawbridge]       a web change to the shape of something the kit already has: its subtree is
  *                               rewritten in place, node for node, so the two trees must match by name and order
  *
@@ -63,25 +63,28 @@ const fitted = await page.evaluate(async (ids) => {
     'taxi-part-dog-ear-left': () => dogEarGeometry(-1), 'taxi-part-dog-ear-right': () => dogEarGeometry(1),
     'taxi-part-dog-tongue': dogTongueGeometry, 'taxi-part-mohawk-crest': crestGeometry,
   };
+  const taxi = scene.getObjectByName('taxi');
+  // What a part puts on the taxi beside itself, and the part it has to be on with to do it.
+  const besides = { jet: { on: { engine: 1 }, meshes: ['taxi-part-jet-mount', 'taxi-part-hood-rocket'] }, dog: { on: {}, meshes: ['taxi-part-dog-tongue'] } };
   return ids.flatMap((id) => {
+    const also = besides[id] ?? { on: {}, meshes: [] };
     // The monster wheels are five meshes of one part.
     const fit = id.startsWith('monster-') ? 'monster' : id;
-    traffic.setTaxiParts({ [fit]: 1 });
-    const taxi = scene.getObjectByName('taxi');
-    const parts = [fit === id ? traffic.taxiPartMesh(id) : taxi.getObjectByName(`taxi-part-${id}`)];
-    if (id === 'dog') parts.push(taxi.getObjectByName('taxi-part-dog-tongue'));
-    const copies = parts.map((part) => part.clone());
-    traffic.setTaxiParts({ [fit]: 0 });
-    for (const part of copies) {
-      part.traverse((o) => {
+    traffic.setTaxiParts({ ...also.on, [fit]: 1 });
+    // The group itself: a copy of its fire is not on the bloom's list, and this page is thrown away.
+    const part = taxi.getObjectByName(`taxi-${id}`) ?? taxi.getObjectByName(`taxi-part-${id}`).clone();
+    const all = [part, ...also.meshes.map((name) => taxi.getObjectByName(name).clone())];
+    traffic.setTaxiParts({ ...Object.fromEntries(Object.keys(also.on).map((k) => [k, 0])), [fit]: 0 });
+    for (const p of all) {
+      p.traverse((o) => {
         if (bends[o.name]) o.geometry = bends[o.name]();
         // Its ghost mask draws the same corners, so the app's bend has to reach it too.
         else if (bends[o.parent?.name]) o.geometry = o.parent.geometry;
       });
-      part.visible = false;
-      scene.add(part);
+      p.visible = false;
+      scene.add(p);
     }
-    return copies.map((part) => part.name);
+    return all.map((p) => p.name);
   });
 }, worn);
 refuse(fitted);
