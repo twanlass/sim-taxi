@@ -46,7 +46,6 @@ import { createGraffiti, planGraffiti } from '../src/city/graffiti.js';
 import { createHarbor } from '../src/city/harbor.js';
 import { createNorthPark } from '../src/city/northpark.js';
 import { createSouthShore } from '../src/city/southshore.js';
-import { createBluff } from '../src/city/bluff.js';
 import { createParkShore } from '../src/city/parkshore.js';
 import { createWestEdge } from '../src/city/westedge.js';
 import { createBridge, jointParts } from '../src/geometry/bridge.js';
@@ -126,7 +125,6 @@ function buildCity(seed) {
   }
   add('park-shore', createParkShore()?.mesh);
   add('south-shore', createSouthShore(makeRng(seed + 61))?.mesh);
-  add('bluff', createBluff(makeRng(seed + 67))?.group);
   const city = createBuildings(makeRng(seed + 22), layout);
   add('buildings', city.mesh);
   add('frames', city.frames);

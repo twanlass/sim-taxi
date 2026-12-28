@@ -169,7 +169,6 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?taximarker=classic` | No yellow triangle over the empty taxi. Default: the triangle hovers over the taxi while no rider is aboard | | ported | [gameplay.md](gameplay.md#the-taxi-marker) |
 | `?camreturn=classic` | The camera stays where the player panned it, instead of riding back to the taxi after 1.5s with no touch on the map | #530 | ported | [rendering.md](rendering.md#getting-back-to-the-taxi) |
 | `?venues=classic` | On `?city=metro`, no two-block venues: the concert bowl and the airport (`city/hoods/venues.js`) give their blocks and the street between them back | #1079 | web only | [city.md](city.md#the-metro) |
-| `?bluff=classic` | On `?city=metro`, the lighthouse back on a harbor block instead of on its rock in the sea off the south-east corner (`city/bluff.js`) | #1079 | web only | [city.md](city.md#the-metro) |
 | `?spires=classic` | On `?city=metro`, no radio masts on the tallest roofs (`city/spires.js`) | #1079 | web only | [city.md](city.md#the-metro) |
 | `?hoodtrees=classic` | On `?city=metro`, one tree everywhere instead of a tree per neighbourhood (`HOOD_TREES` in `city/props.js`) | #1079 | web only | [city.md](city.md#the-metro) |
 | `?skywalk=classic` | On `?city=metro`, no skywalks: the glazed footbridges between towers across a street (`city/skywalk.js`) | #1079 | web only | [city.md](city.md#the-metro) |

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BIG_CITY, METRO, HARBOR, SOUTH_SHORE, HALF_SPAN_X, HALF_SPAN_Z, HALF_ROAD } from '../city/grid.js';
+import { BIG_CITY, HALF_SPAN_X, HALF_SPAN_Z, HALF_ROAD } from '../city/grid.js';
 import { unlitMaterial } from '../util/geo.js';
 
 // --- The fog of war round the island -------------------------------------------------------------
@@ -69,18 +69,8 @@ export const FOG_SHADE = (params ? params.get('fogshade') : globalThis.process?.
 export const FOG_COST = (params ? params.get('fogcost') : globalThis.process?.env?.FOGCOST) !== 'classic';
 
 /** The rectangle the fog is measured from: the outer kerb of the ring road, on each axis. */
-/**
- * **The metro's two open sides** (`?city=metro`): the bank stands this much further out to the east
- * and to the south, where the harbor and the south shore are (city/harborplan.js), so there is
- * water between the ring road and the fog and the fog is a sea fret out past it. The north and west
- * sides keep the bank on the kerb, which is what still fences the map. Spelled as a rectangle that
- * is wider and whose centre has moved by half of it, so the three places that measure the bank
- * (two in the chunk below, one in game/gpufog.js) subtract `FOG_CENTRE` and are otherwise the same.
- */
-export const FOG_SEA = METRO ? [HARBOR ? 58 : 0, SOUTH_SHORE ? 40 : 0] : [0, 0];
-export const FOG_CENTRE = [FOG_SEA[0] / 2, FOG_SEA[1] / 2];
-export const FOG_HALF_X = HALF_SPAN_X + HALF_ROAD + FOG_SEA[0] / 2;
-export const FOG_HALF_Z = HALF_SPAN_Z + HALF_ROAD + FOG_SEA[1] / 2;
+export const FOG_HALF_X = HALF_SPAN_X + HALF_ROAD;
+export const FOG_HALF_Z = HALF_SPAN_Z + HALF_ROAD;
 /** Its corner radius — round enough that the corners read as a bank and not as a frame. */
 export const FOG_RADIUS = 14;
 /**
@@ -295,7 +285,7 @@ const FRAGMENT = /* glsl */ `
 		vec2 efg = efp - efv.xz * ( vEdgeFogWorld.y / max( efv.y, 0.05 ) );
 		// Below the ground the distance is measured where the sightline meets it too (FOG_BURIED).
 		vec2 efm = vEdgeFogWorld.y < 0.0 ? efg : efp;
-		vec2 efq = abs( efm - vec2( ${f(FOG_CENTRE[0])}, ${f(FOG_CENTRE[1])} ) ) - vec2( ${f(FOG_HALF_X - FOG_RADIUS)}, ${f(FOG_HALF_Z - FOG_RADIUS)} );
+		vec2 efq = abs( efm ) - vec2( ${f(FOG_HALF_X - FOG_RADIUS)}, ${f(FOG_HALF_Z - FOG_RADIUS)} );
 		float efd = length( max( efq, 0.0 ) ) + min( max( efq.x, efq.y ), 0.0 ) - ${f(FOG_RADIUS)};
 		// The billows and the height only ever push the bank outward, so a fragment inside
 		// FOG_START is fog-free whatever the noise says — and that is most of the screen. Exact,
@@ -313,7 +303,7 @@ const FRAGMENT = /* glsl */ `
 		float efe = efd - efn * ${f(FOG_BILLOW)} - efh;
 		float efa = smoothstep( ${f(FOG_START)}, ${f(FOG_END)}, efe );
 		// The shading's fade-in is a look, not a shape, so it is measured on the screen (FOG_BURIED).
-		vec2 efqg = abs( efg - vec2( ${f(FOG_CENTRE[0])}, ${f(FOG_CENTRE[1])} ) ) - vec2( ${f(FOG_HALF_X - FOG_RADIUS)}, ${f(FOG_HALF_Z - FOG_RADIUS)} );
+		vec2 efqg = abs( efg ) - vec2( ${f(FOG_HALF_X - FOG_RADIUS)}, ${f(FOG_HALF_Z - FOG_RADIUS)} );
 		float efes = length( max( efqg, 0.0 ) ) + min( max( efqg.x, efqg.y ), 0.0 ) - ${f(FOG_RADIUS)} - efn * ${f(FOG_BILLOW)};
 		// The floor is the fog itself, wherever it shows: through the island's feathered skirt as
 		// much as past it. Partly fogged it would show its own plain colour as a pale band.

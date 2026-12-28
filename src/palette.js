@@ -1638,9 +1638,6 @@ export const PALETTE = {
   // The rock tipped along the seawall's foot: a cool grey a step under the wall, so the line of it
   // reads as stone at the waterline rather than as more wall.
   riprap: '#6C6E6C',
-  // The lighthouse bluff's standing rock (city/bluff.js): paler and warmer than the loose stone
-  // lodged on it, so the stack reads as one cliff with rubble against it and not as a bigger rubble heap.
-  bluffRock: '#A69F90',
   containerColors: ['#8A5242', '#6E4248', '#4A6E91', '#367A78', '#587B5A', '#A3A097', '#7E6847', '#3F5D7B', '#C4C2BA'],
   // The gulls (game/gulls.js): white bodies, grey backs, and nothing else — a yellow bill would be
   // a warm speck at full saturation and would not survive the 3 pixels it occupies anyway.

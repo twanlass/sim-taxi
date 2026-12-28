@@ -258,7 +258,7 @@ import { createDaylight } from '../src/game/daylight.js';
 import { URGENCY_SEGMENTS, urgencyLevel, urgencyColor, fareColor } from '../src/game/urgency.js';
 import { planOrigin, crossingOrigin } from '../src/game/route.js';
 import { HALF_SPAN_X, HALF_SPAN_Z, ROAD_W, LANE, PITCH, BLOCK, HALF_ROAD, HALF_ARTERIAL, lineX, lineZ, GRID_I, GRID_J, isXAxis, leftOf, rightOf, opposite, dirSign, legalExits, riverBanks, riverRow, junctionReach } from '../src/city/grid.js';
-import { EDGE_FOG, FOG_CENTRE, FOG_HALF_X, FOG_END, FOG_BILLOW } from '../src/game/edgefog.js';
+import { EDGE_FOG, FOG_HALF_X, FOG_END, FOG_BILLOW } from '../src/game/edgefog.js';
 import {
   waterEdges, bridgeSpan, bridgeLines, riverCrossing, drawbridgeLine, archAt, deckHeightAt, createRiver, waterHeightAt,
   WATER_Y, FLAT_SOFFIT, ARCH_SOFFIT, BARGE_AIR, TUG_AIR, ARCH_RISE, DECK_THICK,
@@ -23673,8 +23673,7 @@ let chopperOrder; // likewise
       const sp = rGeo.shell.geometry.attributes.position;
       let west = 0;
       for (let k = 0; k < sp.count; k++) west = Math.min(west, sp.getX(k));
-      // The west bank: the metro's rectangle is wider to the east and its centre has moved with it.
-      const solid = FOG_HALF_X - FOG_CENTRE[0] + FOG_END + FOG_BILLOW;
+      const solid = FOG_HALF_X + FOG_END + FOG_BILLOW;
       check('under the fog the channel walls run on into solid fog', -west >= solid,
         `walls reach x = ${west.toFixed(1)}, fog solid past ${(-solid).toFixed(1)}`);
       const wa = rGeo.water.geometry.attributes.color;
