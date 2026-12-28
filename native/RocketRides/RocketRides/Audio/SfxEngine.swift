@@ -313,6 +313,7 @@ final class SfxEngine: SfxBackend {
     /// So the return clears the interruption itself, and takes the session back in `startEngine`.
     func setBackgrounded(_ on: Bool) {
         if on { freeze("background", true); return }
+        guard frozen.contains("background") else { return }
         frontAt = SfxEngine.hostNow()
         sessionLost = true
         needsRestore = true
