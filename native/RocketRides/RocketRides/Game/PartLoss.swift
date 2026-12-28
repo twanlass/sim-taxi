@@ -1,7 +1,7 @@
 import Foundation
 import simd
 
-// game/partloss.js: the rider magnet or the ejector seat, torn off the trunk's lid by a hit that leaves the
+// game/partloss.js: the rider magnet, the ejector seat or the rocket engine, torn off the trunk's lid by a hit that leaves the
 // taxi in its last third. The lid flaps with the part on it from 80% of the HP; this takes the part off it.
 // It takes a hit down there and not just the HP, or a part bought without the repair would fall off on the
 // garage's driveway; and a rider who has hold of it is delivered first. It is gone from the taxi and for sale

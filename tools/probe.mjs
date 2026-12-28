@@ -129,6 +129,8 @@ import {
 } from '../src/game/route.js';
 import { createGlove, gloveStretch, gloveCock, partsFromUrl } from '../src/game/streetparts.js';
 import { createMagnet, MAGNET_REACH } from '../src/game/magnet.js';
+import { createJet, jetLit } from '../src/game/jet.js';
+import { JET_FLAMES, jetFlameGeometry } from '../src/geometry/jetengine.js';
 import { createEjector, EJECT_REACH, blastSize, seatPop } from '../src/game/ejector.js';
 import { createGoose, SQUAWK_REACH } from '../src/game/goose.js';
 import { createOilSlick, createOilPuddles, SLICK_LEN, SLICK_LIFE } from '../src/game/oilslick.js';
@@ -175,7 +177,7 @@ import { createGarageRoom, ROOM, ROOM_VIEW } from '../src/geometry/garageroom.js
 import { onScreen } from '../src/game/garagecards.js';
 import { STORM, STORM_TIME, createStorm, stormAt, whirlAt } from '../src/game/repairstorm.js';
 import { billRows } from '../src/game/garagebill.js';
-import { TAXI_DECK_Y, TAXI_TAILPIPE_BACK, TAXI_SIDE_PIPES, TAXI_REAR_AXLE_BACK, TAXI_TAILPIPE_HEIGHT, TAXI_SCALE as TAXI_SCALE_TOP } from '../src/geometry/taxi.js';
+import { TAXI_DECK_Y, TAXI_TAILPIPE_BACK, TAXI_SIDE_PIPES, TAXI_ROCKET_PIPE, TAXI_REAR_AXLE_BACK, TAXI_TAILPIPE_HEIGHT, TAXI_SCALE as TAXI_SCALE_TOP } from '../src/geometry/taxi.js';
 import { createLocoFlame, setFlameStyle } from '../src/game/locoflame.js';
 import { createParcel, PARCEL_CENTRE_Y } from '../src/geometry/parcel.js';
 import { createFoodOrder } from '../src/geometry/food.js';
@@ -4449,7 +4451,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     const kindOf = (id) => PARTS.find((p) => p.id === id).kind;
     // The hats share one ticket: however many are left, they are one part's worth, and none beside a dealt one.
     const tickets = (list) => list.filter((p) => p.spot !== 'hat').length + (list.some((p) => p.spot === 'hat') ? 1 : 0);
-    const left = (kind, parts = {}, not = []) => tickets(PARTS.filter((p) => p.built && p.kind === kind && !parts[p.id] && !not.includes(p.id)));
+    const left = (kind, parts = {}, not = []) => tickets(PARTS.filter((p) => p.built && p.kind === kind && !parts[p.id] && (!p.needs || parts[p.needs]) && !not.includes(p.id)));
     const seen = new Set();
     let honest = true;
     for (let k = 0; k < 200; k++) {
@@ -4458,7 +4460,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       const next = drawOffer(dice, parts, first);
       for (const ids of [first, next]) {
         for (const id of ids) seen.add(id);
-        if (new Set(ids).size !== ids.length || ids.some((id) => parts[id] || !PARTS.find((p) => p.id === id).built)) honest = false;
+        if (new Set(ids).size !== ids.length || ids.some((id) => parts[id] || !partOf(id).built || (partOf(id).needs && !parts[partOf(id).needs]))) honest = false;
         for (const kind in OFFER) if (ids.filter((id) => kindOf(id) === kind).length !== Math.min(OFFER[kind], left(kind, parts))) honest = false;
       }
       // Whatever a roll could replace, it does.
@@ -4482,11 +4484,11 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       let right = true;
       for (let k = 0; k < 200; k++) {
         const parts = Object.fromEntries(PARTS.map((p) => [p.id, dice.chance(k % 2 ? 0.6 : 0) ? 1 : 0]));
-        const free = tickets(PARTS.filter((p) => p.built && !parts[p.id]));
+        const free = tickets(PARTS.filter((p) => p.built && !parts[p.id] && (!p.needs || parts[p.needs])));
         const dealt = drawParts(dice, parts, DEALT);
         const extra = drawParts(dice, parts, PACKED, dealt);
         const all = [...dealt, ...extra];
-        if (new Set(all).size !== all.length || all.some((id) => parts[id])) right = false;
+        if (new Set(all).size !== all.length || all.some((id) => parts[id] || (partOf(id).needs && !parts[partOf(id).needs]))) right = false;
         if (dealt.length !== Math.min(3, free) || extra.length !== Math.min(2, free - dealt.length)) right = false;
         if (k % 2 === 0) for (const kind in DEALT) if (count(dealt, kind) !== DEALT[kind] || count(extra, kind) !== PACKED[kind]) right = false;
       }
@@ -4563,7 +4565,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       check('garage: the hats share one ticket, every hat comes up, and no deck or pack makes it two',
         Math.abs(dealt / N - 1 / 6) < 0.03 && most === 1 && seen.size === 4
         && only.ids.filter(isHat).length <= 1 && drawParts(dice, rest.parts(), PACKED, ['beanie']).every((id) => !isHat(id))
-        && !canOpen(rest.parts(), ['goose', 'magnet', 'spoiler', 'tyres', 'beanie', 'oil']) && canOpen(rest.parts(), ['goose', 'magnet', 'spoiler', 'tyres']),
+        && !canOpen(rest.parts(), ['goose', 'jet', 'magnet', 'spoiler', 'tyres', 'beanie', 'oil']) && canOpen(rest.parts(), ['goose', 'jet', 'magnet', 'spoiler', 'tyres']),
         `${(100 * dealt / N).toFixed(1)}% of fun cards`);
     }
     third.fit(['goose']);
@@ -4574,8 +4576,17 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     check('garage: buying for a taken spot takes off what was there, and leaves the rest of the car',
       swapped === 'goose' && String(onRoof()) === 'disco' && onTrunk() === 'magnet' && saved.level('goose') === 1 && saved.level('disco') === 0
       && third.level('bar') === 1 && third.level('mohawk') === 1 && ['sombrero', 'beanie', 'cowboy'].every((id) => third.level(id) === 0)
-      && replaces({ goose: 1 }, 'disco') === 'goose' && replaces({ goose: 1 }, 'goose') === null && replaces({ goose: 1 }, 'sombrero') === null && replaces({ sombrero: 1 }, 'beanie') === 'sombrero' && replaces({ beanie: 1 }, 'cowboy') === 'beanie' && replaces({ cowboy: 1 }, 'mohawk') === 'cowboy' && replaces({ magnet: 1 }, 'eject') === 'magnet' && replaces({ eject: 1 }, 'spoiler') === 'eject' && replaces({ goose: 1 }, 'eject') === null && replaces({ tyres: 1 }, 'monster') === 'tyres'
+      && replaces({ goose: 1 }, 'disco') === 'goose' && replaces({ goose: 1 }, 'goose') === null && replaces({ goose: 1 }, 'sombrero') === null && replaces({ sombrero: 1 }, 'beanie') === 'sombrero' && replaces({ beanie: 1 }, 'cowboy') === 'beanie' && replaces({ cowboy: 1 }, 'mohawk') === 'cowboy' && replaces({ magnet: 1 }, 'eject') === 'magnet' && replaces({ engine: 1, eject: 1 }, 'jet') === 'eject' && replaces({ eject: 1 }, 'spoiler') === 'eject' && replaces({ goose: 1 }, 'eject') === null && replaces({ tyres: 1 }, 'monster') === 'tyres'
       && third.offer('next', dice).ids.length === 4);
+    {
+      // The rocket engine is the step up from the motor: never dealt without it, and on Loco Mode alone.
+      const dealt = (parts) => Array.from({ length: 300 }, () => drawParts(dice, parts, DEALT)).filter((ids) => ids.includes('jet')).length;
+      const [bare, rod] = [dealt({}), dealt({ engine: 1 })];
+      const [a, b] = [gearFor({ engine: 1 }), gearFor({ engine: 1, jet: 1 })];
+      check('garage: the rocket engine is only dealt to a taxi with the hot rod motor, and is Loco Mode\'s alone',
+        bare === 0 && rod > 30 && b.top === a.top && b.pull === a.pull && b.loco > 1 && b.locoPull > 1 && a.loco === 1,
+        `${bare} and ${rod} of 300 decks`);
+    }
     {
       const items = PARTS.filter((p) => p.spot === 'item').map((p) => p.id);
       const run = createTaxiParts(null);
@@ -6011,9 +6022,10 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       // its mount, twenty-one, and the ejector seat, its plate and its spring, twenty-four. The roof's take it to
       // thirty without the mirror ball, whose tiles have no paint to light. And the two back doors that
       // swing open for a rider (`openDoor`, geometry/streettaxi.js): thirty-two.
-      // The roof's had one hat, and there are four, one of them with its hair apart: thirty-six. And the paint exhaust's pipes and the extra life's halo: thirty-eight. And the
-      // monster wheels and their frame: forty-three. And the oil slick's box, plate, nozzle and stream (geometry/oilplate.js): forty-seven. And the rear spoiler: forty-eight.
-      moved.filter(Boolean).length === 48
+      // The roof's had one hat, and there are four, one of them with its hair apart: thirty-six. And the rocket engine, its steel trunk and
+      // its red hood, the paint exhaust's pipes and the extra life's halo: forty-one. And
+      // the monster wheels and their frame: forty-six. And the oil slick's box, plate, nozzle and stream (geometry/oilplate.js): fifty. And the rear spoiler: fifty-one.
+      moved.filter(Boolean).length === 51
       && new Set(movedTo).size === 1
       && back.every((h, n) => h === dark[n]),
       `${moved.filter(Boolean).length} parts moved to ${new Set(movedTo).size} value(s), all restored ${back.every((h, n) => h === dark[n])}`);
@@ -11851,6 +11863,20 @@ function rideToPickup() {
       check('the hot rod burns a flame out of each side pipe, and the stock car one out of the tail',
         apart.every((d) => Math.abs(d - 2 * TAXI_SIDE_PIPES.side) < 1e-6) && !r1.visible && Math.abs(r0.position.z) < 1e-6,
         `${apart.map((d) => d.toFixed(2)).join(', ')} apart`);
+      // The rocket engine is the only fire on the taxi: the plume goes out under it, and still heats the pedal.
+      for (let step = 0; step < 30; step++) rod.update(1 / 60, { ...still, sidePipes: TAXI_ROCKET_PIPE }, true, step > 15);
+      check('no Loco plume with the rocket engine on, held or kicking', !rod.group.visible && rod.state.heat === 1, `heat ${rod.state.heat}`);
+      // ...and its flame is painted in what the plume would have been, up the chain and back.
+      const car = createTaxiMesh();
+      const cab = { ...still, v: 20, staged: false, sidePipes: TAXI_ROCKET_PIPE };
+      const jet = createJet({ taxi: cab, group: car.group, ...car.jet, fitted: () => true, inks: () => rod.materials.map((m) => m.color) });
+      const seen = [[false, 0], [true, 0], [true, 1], [true, 2], [false, 2]].map(([surge, tier]) => {
+        for (let step = 0; step < 60; step++) { rod.update(1 / 60, cab, true, surge, 1, tier); jet.update(1 / 60, true); }
+        const c = car.jet.flames.find((m) => m.visible).geometry.attributes.color;
+        return [0, 1, 2].map((k) => new THREE.Color().fromBufferAttribute(c, (k * c.count) / 3 + 1).getHexString()).join();
+      });
+      const want = ['', 'Drift', 'Chain2', 'Chain3', ''].map((t) => ['Outer', 'Mid', 'Core'].map((l) => new THREE.Color(PALETTE[`locoFlame${t}${l}`]).getHexString()).join());
+      check('the rocket burns in the drift chain\'s colors, and goes back to orange', seen.join('|') === want.join('|'), seen.map((s) => s.split(',')[0]).join(' '));
     }
 
     // `?flames=classic` splays the pair into the old V, tips 3.1 apart.
@@ -15019,20 +15045,77 @@ function rideToPickup() {
     check('the hot rod\'s hood flaps round the motor, which stays put',
       hoodUp > 0.1 && shown('taxi-hood-bay') && !shown('taxi-hood-hinge') && crown('taxi-part-motor') === motor, `up ${hoodUp.toFixed(2)}`);
     car.damage.setHood(null);
-    const rides = ['magnet', 'eject'].map((id) => {
-      const part = id === 'magnet' ? 'taxi-part-magnet' : 'taxi-part-seat';
+    const rides = ['magnet', 'eject', 'spoiler', 'jet'].map((id) => {
+      const part = id === 'eject' ? 'taxi-part-seat' : `taxi-part-${id}`;
       settle({ [id]: 1 }, 'setBoot', null);
       const down = pointsOf(part);
       car.damage.setBoot(0.6);
       const up = pointsOf(part);
-      const moved = Math.min(...up.map((v, i) => v.distanceTo(down[i])));
+      // On the whole: the front of the rocket is right over the hinge, and hardly moves.
+      const moved = up.reduce((sum, v, i) => sum + v.distanceTo(down[i]), 0) / up.length;
       const open = shown('taxi-boot-hinge') && shown('taxi-boot-hole');
       car.damage.setBoot(null);
       const back = Math.max(...pointsOf(part).map((v, i) => v.distanceTo(down[i])));
-      return { id, moved, ok: open && moved > 0.02 && back < 1e-6 };
+      return { id, moved, ok: open && moved > 0.05 && back < 1e-6 };
     });
-    check('a sprung trunk goes up with the magnet or the seat on it, and shuts with it',
+    check('a sprung trunk goes up with the magnet, the seat, the spoiler or the rocket on it, and shuts with it',
       rides.every((r) => r.ok), rides.map((r) => `${r.id} ${r.moved.toFixed(2)}`).join(', '));
+
+    // The rocket engine (game/jet.js): dark until Loco Mode, one flame at a time while it is on, and out after.
+    {
+      const up = () => ['motor', 'hood-rocket', 'jet-mount'].filter((n) => car.group.getObjectByName(`taxi-part-${n}`).visible).join();
+      car.setParts({ engine: 1, jet: 0 });
+      const before = up();
+      car.setParts({ engine: 0, jet: 1 });
+      const alone = up();
+      car.setParts({ engine: 1, jet: 1 });
+      check('the rocket brings its steel trunk, and a red hood in place of the hot rod motor',
+        before === 'motor' && alone === up() && up() === 'hood-rocket,jet-mount' && !car.group.getObjectByName('taxi-bonnet-chequer').visible, `${before} | ${alone} | ${up()}`);
+      // It flaps about the windshield end as any other hood, with nothing under it holding it down.
+      const red = car.group.getObjectByName('taxi-part-hood-rocket');
+      const lip = () => { red.updateMatrix(); return new THREE.Vector3(1.6, 1.5, 0).applyMatrix4(red.matrix).y; };
+      car.damage.setHood(null);
+      const shut = lip();
+      car.damage.setHood(0.6);
+      const open = lip();
+      const yellow = car.group.getObjectByName('taxi-hood-hinge').visible;
+      car.damage.setHood(null);
+      check('the red hood flaps like a bare one', open - shut > 0.3 && !yellow && Math.abs(lip() - 1.5) < 1e-6, `${(open - shut).toFixed(2)} up`);
+      const cab = { x: 0, z: 0, yaw: 0, v: 20, crashed: false, staged: false };
+      let on = true;
+      const jet = createJet({ taxi: cab, group: car.group, ...car.jet, fitted: () => on });
+      const lit = () => car.jet.flames.filter((m) => m.visible).length;
+      const run = (n, go) => { let least = 9; let most = 0; let long = 0; for (let i = 0; i < n; i++) { jet.update(1 / 60, go); least = Math.min(least, lit()); most = Math.max(most, lit()); long = Math.max(long, ...car.jet.flames.map((m) => (m.visible ? m.scale.x : 0))); } return { least, most, long }; };
+      const cold = run(30, false);
+      const bang = run(20, true);
+      const burn = run(90, true);
+      const after = run(30, false);
+      check('the rocket engine burns with Loco Mode, one flame at a time, longest as it lights, and goes out',
+        cold.most === 0 && bang.least === 1 && bang.most === 1 && burn.least === 1 && burn.most === 1 && bang.long > burn.long * 1.1 && lit() === 0 && after.most === 1,
+        `${bang.long.toFixed(2)} then ${burn.long.toFixed(2)} long`);
+      // The crash replay writes the flames behind its back; a part torn off or a crash puts them out.
+      run(10, true); on = false; run(1, true);
+      const torn = lit(); on = true;
+      run(10, true); cab.crashed = true; run(30, true);
+      const wrecked = lit(); cab.crashed = false;
+      car.jet.flames[1].visible = true; jet.reset();
+      check('the rocket engine is dark torn off, wrecked, and after a reset', torn === 0 && wrecked === 0 && lit() === 0 && jetLit(-1, 4) === null, `${torn} ${wrecked} ${lit()}`);
+      // The outer two colours show only their far walls, and the core its near ones (geometry/jetengine.js).
+      const facing = Array.from({ length: JET_FLAMES }, (_, f) => {
+        const g = jetFlameGeometry(f);
+        const p = g.attributes.position; const third = p.count / 3;
+        return [0, 1, 2].map((k) => {
+          let sum = 0;
+          const [a, b, c] = [0, 1, 2].map(() => new THREE.Vector3());
+          for (let i = k * third; i < (k + 1) * third; i += 3) {
+            [a, b, c].forEach((v, n) => v.fromBufferAttribute(p, i + n));
+            sum += a.dot(b.clone().cross(c));
+          }
+          return Math.sign(sum);
+        }).join();
+      });
+      check('the rocket\'s flame is wound inside out but for its core', facing.every((s) => s === '-1,-1,1'), facing.join(' | '));
+    }
 
     // ...and a hit in the last third takes it off (game/partloss.js).
     {
@@ -15115,8 +15198,8 @@ function rideToPickup() {
   // Two more for the chrome bumpers (geometry/bumpers.js), masked without a rim for the reason the
   // damage pieces are: a 0.2 bar inside the shell's hull, too thin to carry one of its own. The
   // damage pieces include the chequer on the shut bonnet and boot, which go when their lid opens.
-  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 72,
-    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 36 garage parts)`);
+  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 79,
+    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 39 garage parts + the rocket's 4 flames)`);
 
   // Every vehicle drawn as ordinary meshes — a `skin` in sim/traffic.js — wears its own outline
   // (`outlineVehicle`): the instanced pool in game/carghosts.js reads instances, and these have

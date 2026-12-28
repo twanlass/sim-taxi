@@ -57,7 +57,7 @@ const shots = await page.evaluate(async (size) => {
     out[id] = renderer.domElement.toDataURL('image/webp', 0.9);
     scene.remove(object);
   }
-  const FROM = { bar: [1, 0.35, 0.9], engine: [0.9, 0.6, 1], tyres: [0.5, 0.15, 1], monster: [0.6, 0.2, 1], glove: [0.7, 0.35, 1], magnet: [-0.55, 1, 0.35], oil: [-1, 0.42, 0.62],
+  const FROM = { bar: [1, 0.35, 0.9], engine: [0.9, 0.6, 1], tyres: [0.5, 0.15, 1], monster: [0.6, 0.2, 1], glove: [0.7, 0.35, 1], magnet: [-0.55, 1, 0.35], oil: [-1, 0.42, 0.62], jet: [-0.75, 0.6, 1],
     cham: [0.8, 0.5, 1], eject: [1, 0.35, 0.6], spoiler: [-0.7, 0.75, 0.8], goose: [0.7, 0.3, 1], disco: [0.6, 0.3, 1], paint: [-0.8, 0.6, 0.7], sombrero: [0.6, 0.5, 1], beanie: [0.6, 0.3, 1], cowboy: [1, 0.42, 0.62], mohawk: [0.45, 0.3, 1] };
   for (const [id, from] of Object.entries(FROM)) {
     const car = createTaxiMesh();
@@ -71,7 +71,8 @@ const shots = await page.evaluate(async (size) => {
       if (/^ghost/.test(o.name)) { o.visible = false; return; }
       if (!only) { if (/santa/i.test(o.name)) o.visible = false; return; }
       let p = o;
-      while (p && p !== only) p = p.parent;
+      // The rocket is shown in the steel trunk it is sunk in.
+      while (p && p !== only && !(id === 'jet' && p.name === 'taxi-part-jet-mount')) p = p.parent;
       if (!p) o.layers.disableAll();
     });
     // `layers` hides a parent without its children; the fit has to leave the hidden ones out as well.
