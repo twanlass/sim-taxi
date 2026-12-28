@@ -236,6 +236,8 @@ import { createPaintTrail } from './game/painttrail.js';
 import { createSpook } from './game/spook.js';
 import { createDisco, dancingAt } from './game/disco.js';
 import { createFakeSiren, createSirenDrop } from './game/fakesiren.js';
+import { createDog } from './game/dog.js';
+import { createSlobber, drool } from './game/slobber.js';
 import { createMohawk } from './game/mohawk.js';
 import { ROOF_BACK, DISCO } from './geometry/rooftoys.js';
 import { createSlideSparks } from './game/slidesparks.js';
@@ -2153,7 +2155,7 @@ const garageShop = garagePage || !garageShopOn || shot
     sparks: { burst: (...args) => sparks.burst(...args), update: (dt) => sparks.update(dt) },
     flame: { update: (...args) => locoFlame.update(...args) },
     setHeadlights: (level) => taxiHeadlights?.setLevel(level),
-    setGlove: traffic.setTaxiGlove, setMohawk: traffic.setMohawk,
+    setGlove: traffic.setTaxiGlove, setDog: traffic.setDog, setMohawk: traffic.setMohawk,
     setShadowGround: (y) => splitShadow?.setGround(y),
     // WebGPU only: the WebGL frame has no depth of everything drawn to blur by.
     setFocus: (range, distance) => gpuFrame?.setFocus(range, distance),
@@ -5172,6 +5174,9 @@ goose.listen('stun', (hit) => {
   controller.kickShake(BUMP_SHAKE);
   haptic('bump');
 });
+// The dog ears and the tongue (shop part `dog`, game/dog.js).
+const dog = createDog({ taxi: traffic.taxi, group: traffic.taxiGroup, fitted: () => wornParts.dog > 0, pose: traffic.setDog });
+const slobber = tagFx(scene, () => createSlobber({ scene }));
 // The oil slick (shop part `oil`, game/oilslick.js): the player taps the item slot, the plate flips up, and
 // whoever drives onto what it pours goes round. A cop that does is out of the chase, whichever one it was in.
 const oilPuddles = tagFx(scene, () => createOilPuddles(scene));
@@ -10885,6 +10890,8 @@ function resetRun({ toTitle = false } = {}) {
   disco.reset();
   fakeSiren.reset();
   sirenDrop.reset();
+  dog.reset();
+  slobber.reset();
   mohawk.reset();
   paintTrail.reset();
   waves.reset();
@@ -12329,6 +12336,8 @@ function tick() {
   disco.update(dt);
   fakeSiren.update(dt);
   sirenDrop.update(dt);
+  dog.update(dt);
+  slobber.update(dt, drool(traffic.taxi, traffic.tongueTip, dog.slobber));
   mohawk.update(dt);
   traffic.setTaxiCoat(waves.state.wave);   // the chameleon paint: new colours every shift
 

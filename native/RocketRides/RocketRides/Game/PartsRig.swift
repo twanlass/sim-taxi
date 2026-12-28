@@ -55,6 +55,8 @@ private let HOOD_TOP = 1.5, HOOD_X = 0.86
 /// geometry/flex.js: a cubic to lay a round thing along, and the thing itself.
 struct FlexCurve {
     var a = V3(0, 0, 0), b = V3(0, 0, 0), c = V3(0, 0, 0), d = V3(0, 0, 0)
+    /// Which way a flat thing's width lies, where the curve may cross the car's z.
+    var across: V3? = nil
 }
 /// `flexible(geometry, along, mid)` and `flexTo`. `u` is how far along the curve each vertex belongs, `off`
 /// where it is about the axis there.
@@ -84,9 +86,15 @@ struct Flexible {
                 T = a * (-s * s) + b * (s * s - 2 * s * t)
                 T += c * (2 * s * t - t * t) + d * (t * t)
                 T = v3Normalize(T)
-                // Sideways is measured off the car's own z, which neither of them ever points along.
-                B = v3Normalize(V3(0, 0, 1) - T * T.z)
-                N = v3Cross(B, T)
+                if let across = curve.across {
+                    let lean = T.x * across.x + T.y * across.y + T.z * across.z
+                    N = v3Normalize(across - T * lean)
+                    B = v3Cross(T, N)
+                } else {
+                    // Sideways is measured off the car's own z, which none of them ever points along.
+                    B = v3Normalize(V3(0, 0, 1) - T * T.z)
+                    N = v3Cross(B, T)
+                }
                 k = wide?(t) ?? 1
             }
             let o = off[i]
@@ -248,6 +256,20 @@ final class PartsRig {
     /// A shop hat in the seat's frame: hung on the headrest, or on the head of whoever is sitting there.
     var seatHat: V3 { V3(-0.3 + 0.32 * seat.hat, SEAT.top - 0.12 + 0.6 * seat.hat, 0) }
 
+    // --- The dog ---
+    var dog = dogIdle(0)
+    /// `placeDog`: the ears' curves off their own roots, left and right. On the ejector seat the hat faces off
+    /// the back of the car, so its left ear is the car's right.
+    func dogEars() -> [FlexCurve] {
+        let round = has("eject") && !has("goose") && !has("disco")
+        return [0, 1].map { n in earCurve(n == 1 ? 1 : -1, dog.ears[round ? 1 - n : n], way: round ? -1 : 1) }
+    }
+    /// The tongue's, or nil while it is in: the glove is bolted to the same lip.
+    func dogTongue() -> FlexCurve? {
+        if !has("dog") || has("glove") || dog.tongue.out <= 0.02 { return nil }
+        return tongueCurve(dog.tongue, bar: has("bar"), engine: has("engine") && !has("jet"), hood: hood)
+    }
+
     // --- The rocket engine ---
     var jet = JetPose()
     /// What its fire burns in, outermost first: the Loco plume's colors, which go up a drift chain. The tape has the plume's.
@@ -309,7 +331,7 @@ final class PartsRig {
     /// 0 out to 1 lit, and the beams: how far round they are, and how long.
     var beacon = (lamp: 0.0, turn: 0.0, level: 0.0)
     /// How high each hat stands over its brim in the middle (geometry/taxi.js `crownOf`), where the light goes.
-    static let CROWN: [String: Double] = ["sombrero": 0.97, "beanie": 1.4113, "cowboy": 0.7795]
+    static let CROWN: [String: Double] = ["sombrero": 0.97, "beanie": 1.4113, "cowboy": 0.7795, "dog": 0.6932]
     /// The hat it stands on: the one on the bare roof. On a passenger's head it is out of the light's way.
     var beaconHat: String? { has("siren") && !has("eject") && !beaconBeside ? HAT_IDS.first { has($0) } : nil }
     /// With a goose or a mirror ball on the roof it is a smaller light over the driver's door (geometry/beacon.js `BEACON_BESIDE`).
@@ -321,6 +343,15 @@ final class PartsRig {
         if beaconHat == "mohawk" { return V3((ROOF_FRONT + ROOF_BACK) / 2, TAXI_ROOF_Y + 0.52, -0.36) }
         if let hat = beaconHat { return V3((ROOF_FRONT + ROOF_BACK) / 2, TAXI_ROOF_Y + (PartsRig.CROWN[hat] ?? 0.5) - 0.03, 0) }
         return V3(has("eject") ? BY_SEAT.goose : ROOF_BACK, TAXI_ROOF_Y, 0)
+    }
+
+    /// main.js `updateSlobber`: where the dog's slobber comes from, or nil with no tongue out.
+    func drool(_ taxi: Car, _ push: Dog.Push) -> Slobber.From? {
+        guard !taxi.staged, !taxi.crashed, let tongue = dogTongue() else { return nil }
+        let at = toWorld(tongue.d)
+        return Slobber.From(at: at, right: V3(sin(taxi.yaw), 0, cos(taxi.yaw)),
+                            carry: V3(cos(taxi.yaw) * taxi.v, 0, -sin(taxi.yaw) * taxi.v),
+                            floor: ROAD_Y + deckHeightAt(at.x, at.z).y, push: push)
     }
 
     // --- The mirror ball ---

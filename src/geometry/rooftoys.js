@@ -74,7 +74,7 @@ export function gooseNeckGeometry() {
 }
 const AXLE = new THREE.Vector3(0, 0, 1);
 /** A smooth run of `n` + 1 rows through the rows given. */
-function through(rows, n) {
+export function through(rows, n) {
   const at = (r, j) => rows[Math.max(0, Math.min(rows.length - 1, r))][j];
   return Array.from({ length: n + 1 }, (_, i) => {
     const p = (i / n) * (rows.length - 1);
@@ -88,7 +88,7 @@ function through(rows, n) {
 }
 
 /** One ring round the x axis: `up` and `wide` its half height and half width, `flat` how much of its lower half is left. */
-function oval(x, y, up, wide, sides = 20, flat = 1) {
+export function oval(x, y, up, wide, sides = 20, flat = 1) {
   return Array.from({ length: sides }, (_, k) => {
     const a = (k / sides) * Math.PI * 2;
     const c = Math.cos(a);
@@ -96,7 +96,7 @@ function oval(x, y, up, wide, sides = 20, flat = 1) {
   });
 }
 /** Skin rings laid out along +x, and close the ends. */
-function loft(rings, capped = true) {
+export function loft(rings, capped = true) {
   const P = [];
   const tri = (...vs) => { for (const v of vs) P.push(v.x, v.y, v.z); };
   const n = rings[0].length;
@@ -335,6 +335,40 @@ export function cowboyHatGeometry() {
 }
 
 /**
+ * The dog's cap, its front to the front of the car: the top of a beagle's head, brown, with a white blaze from the brow
+ * over the crown. The ears are geometry/dogears.js's, sewn on by geometry/taxi.js, because they flap.
+ */
+export function dogCapGeometry() {
+  const LONG = 0.62;
+  const WIDE = 0.56;
+  const HIGH = 0.66;
+  // Straight up from the roof and then over, which a plain dome is not: the taxi sign's corners would stand out of it.
+  const round = (k) => [Math.cos(k * Math.PI / 2) ** 0.64, Math.sin(k * Math.PI / 2)];
+  const dome = (u, v) => {
+    const a = -u * Math.PI * 2;
+    const [r, y] = round(v);
+    // A brow at the front, and the back of the head lower.
+    const x = Math.cos(a) * r * LONG;
+    return [x + 0.05 * r * Math.sin(v * Math.PI) * Math.max(0, Math.cos(a)), y * HIGH * (1 + 0.07 * Math.cos(a) * r), Math.sin(a) * r * WIDE];
+  };
+  // The blaze: a long flat lozenge laid over the middle of it, widest on the brow.
+  const over = (v) => (v < 0.62 ? dome(0, v / 0.62) : dome(0.5, 1 - (v - 0.62) / 0.38 * 0.6));
+  const blaze = (u, v) => {
+    const at = 0.03 + v * 0.95;
+    const [x, y] = over(at);
+    const [x0, y0] = over(Math.max(0, at - 0.02));
+    const [x1, y1] = over(Math.min(1, at + 0.02));
+    const l = Math.hypot(x1 - x0, y1 - y0) || 1;
+    const wide = 0.23 * Math.sin(Math.min(1, v * 3 + 0.35) * Math.PI / 2) * Math.sqrt(1 - v) + 0.006;
+    const [c, s] = [Math.cos(u * Math.PI * 2), -Math.sin(u * Math.PI * 2)];
+    // Sunk at its edges, which the dome curves away from.
+    const out = 0.026 * c - 0.9 * (s * wide) ** 2;
+    return [x + ((y1 - y0) / l) * out, y - ((x1 - x0) / l) * out, s * wide];
+  };
+  return join([skin(dome, 40, 14, 'pupFur'), skin(blaze, 16, 26, 'pupBlaze')]);
+}
+
+/**
  * The shaved head under the mohawk, with a studded band round it. The hair is geometry/mohawk.js's, planted by
  * geometry/taxi.js, because it bends.
  */
@@ -364,4 +398,4 @@ export function mohawkCapGeometry() {
  * The hats by their shop ids. Each is about the middle of the underside of its brim, at the same size, so that
  * one `dressRoof` (geometry/taxi.js) puts any of them on any head.
  */
-export const HATS = Object.freeze({ sombrero: sombreroGeometry, beanie: beanieGeometry, cowboy: cowboyHatGeometry, mohawk: mohawkCapGeometry });
+export const HATS = Object.freeze({ sombrero: sombreroGeometry, beanie: beanieGeometry, cowboy: cowboyHatGeometry, dog: dogCapGeometry, mohawk: mohawkCapGeometry });
