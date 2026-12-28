@@ -709,7 +709,7 @@ final class Renderer {
         var wants: [Want] = [], asked = Set<String>()
         func want(_ w: Want) { if asked.insert(key(w)).inserted { wants.append(w) } }
         for (k, it) in every.enumerated() {
-            want(Want(mask: it.mask, gloss: it.gloss, feats: it.feats, blend: it.d.transparent, additive: it.d.blending == 2))
+            want(Want(mask: it.mask, gloss: it.gloss, feats: it.feats, blend: it.d.transparent, additive: it.d.blending == 2, stamp: stamps(it)))
             // A kit mesh can be told to dissolve (`KitNode.dissolve`): its discarding twin too.
             if lite && hsr && k >= draws.count && !it.d.transparent {
                 want(Want(mask: it.mask, gloss: it.gloss, feats: it.feats | 8, blend: false, additive: it.d.blending == 2))
@@ -846,8 +846,8 @@ final class Renderer {
     /// `mirror`: the wet ground's reflection pass (its own single-sampled target); everything else is
     /// the main pass, at the MSAA sample count.
     private func pipe(mask: UInt32, gloss: UInt8 = 0, feats: UInt8 = 15, blend: Bool, additive: Bool = false, colorWrite: Bool = true, mrt: Bool? = nil,
-                      mirror: Bool = false) throws -> MTLRenderPipelineState {
-        let w = Want(mask: mask, gloss: gloss, feats: feats, blend: blend, additive: additive, colorWrite: colorWrite, mrt: mrt, mirror: mirror)
+                      mirror: Bool = false, stamp: Bool = false) throws -> MTLRenderPipelineState {
+        let w = Want(mask: mask, gloss: gloss, feats: feats, blend: blend, additive: additive, colorWrite: colorWrite, mrt: mrt, mirror: mirror, stamp: stamp)
         let name = key(w)
         if let p = pipes[name] { return p }
         let state = try build(w)
@@ -859,14 +859,18 @@ final class Renderer {
     private struct Want {
         var mask: UInt32, gloss: UInt8 = 0, feats: UInt8 = 15, blend: Bool, additive = false, colorWrite = true
         var mrt: Bool? = nil, mirror = false
+        /// Blended, but whose it is written whole (`InkClass.stamps`).
+        var stamp = false
     }
+    /// Not on `lite`, which has no ink: a pipeline of its own there would be one its archive lacks.
+    private func stamps(_ it: Item) -> Bool { !lite && InkClass.stamps(it.d.name) }
 
     /// Off `lite` these are uniform tests: one pipeline as before. A blended draw and the mirror's
     /// small target hide nothing worth skipping, so they keep the discard and share a pipeline.
     private func wornFeats(_ w: Want) -> UInt8 { lite ? (w.blend || w.mirror || !hsr ? w.feats | 8 : w.feats) : 15 }
 
     private func key(_ w: Want) -> String {
-        "\(w.mask)-\(w.gloss)-\(w.blend)-\(w.additive)-\(w.colorWrite)-\(w.mrt ?? settings.ao)-\(w.mirror ? 1 : settings.msaa)" + (lite ? "-f\(wornFeats(w))" : "")
+        "\(w.mask)-\(w.gloss)-\(w.blend)-\(w.additive)-\(w.colorWrite)-\(w.mrt ?? settings.ao)-\(w.mirror ? 1 : settings.msaa)" + (lite ? "-f\(wornFeats(w))" : "") + (w.stamp ? "-own" : "")
     }
 
     /// Every pipeline the game draws with, several at a time: a phone's first launch after an install
@@ -931,7 +935,8 @@ final class Renderer {
                 a.destinationAlphaBlendFactor = .oneMinusSourceAlpha
             }
             // Whose a pixel is does not blend: half a puff of smoke over a car's bumper came out as the police.
-            if mrt && colorWrite { p.colorAttachments[1].writeMask = [.red, .green, .alpha] }
+            if mrt && w.stamp { p.colorAttachments[1].isBlendingEnabled = false }
+            else if mrt && colorWrite { p.colorAttachments[1].writeMask = [.red, .green, .alpha] }
         }
         return try built(p)
     }
@@ -1675,7 +1680,7 @@ final class Renderer {
             if let runs, runs.isEmpty { continue }
             var uu = u
             let blended = it.d.transparent || u.flags & Renderer.FADED != 0
-            let pipe = try! self.pipe(mask: it.mask, gloss: it.gloss, feats: it.feats | (Item.kills(u) ? 8 : 0), blend: blended, additive: Renderer.additive(it, u), colorWrite: it.d.colorWrite != false)
+            let pipe = try! self.pipe(mask: it.mask, gloss: it.gloss, feats: it.feats | (Item.kills(u) ? 8 : 0), blend: blended, additive: Renderer.additive(it, u), colorWrite: it.d.colorWrite != false, stamp: stamps(it))
             if pipe !== current { e.setRenderPipelineState(pipe); current = pipe }
             // three writes depth from a transparent material too, unless it says not to; a fade
             // switches it off with `transparent`.

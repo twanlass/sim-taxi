@@ -2689,6 +2689,9 @@ focus is off while it is inked.
 **The weight of a line says something** in the four looks built on `tone` (Dots). The frame's second attachment had
 a channel free, and it carries whose each pixel is (`game/inkclass.js`): scenery, ground, rider, police, traffic,
 taxi. Transparent things that write no depth (a headlight's pool, a disc on the road) stay scenery.
+A thing too faint to see that still writes depth is the opposite case, because the ink outlines the depth: the garage's
+repair keeps an invisible ball in its dust, and it came out as a glass bubble round the taxi. The class blends by alpha
+like the rest of the frame, so such a mesh has to write it whole (`inkStamp`, and `InkClass.stamps` in the app).
 
 - `heavy`: a 2 px outline round everything that drives, thinner lines on the city, and no dots or black on car paint.
 - `yours`: a white ring outside the black on the taxi and waiting riders, a red one on police.
