@@ -182,7 +182,7 @@ export function cafeTableGeometry({ stools = true, canopy = 'cafeGreen' } = {}) 
  * The park bench (`benchParts`), facing +Z. `slats: false` is the iron it leaves behind: the slats are its
  * spray (`plankGeometry`).
  */
-export const BENCH_HALF = { x: 0.31, z: BENCH_LEN / 2 };
+export const BENCH_HALF = { x: BENCH_LEN / 2, z: 0.31 };
 export function benchGeometry({ slats = true } = {}) {
   const parts = benchParts(0, 0, 0, 0, makeRng(3));
   return merged(slats ? parts : parts.slice(4));

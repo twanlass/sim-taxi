@@ -3,7 +3,7 @@ import { GRID_I, lineX, halfRoadZ, SANDBAR, BANK_CORNER } from './grid.js';
 import { KERB_H } from './ground.js';
 import { KERB_IN } from './hydrants.js';
 import { WATER_Y } from './river.js';
-import { bankRuns, onCutCorner, planShore, shoreAt, walkSlots } from './sandbar.js';
+import { bankRuns, onCutCorner, planShore, shoreAt, shoreNormal, walkSlots } from './sandbar.js';
 import { sightlineClear } from '../game/sightline.js';
 
 // What stands along the two river banks for the taxi to knock over (Tyler, 2026-12-28: "river is prime
@@ -23,6 +23,8 @@ const KERBSIDE = [
 const PAIR = 0.4;
 /** A hydrant soaks the ground round it, so it keeps to where the bank is wide enough to hold the puddle. */
 const HYDRANT_ROOM = 4.2;
+/** From the railing to the middle of a bench. */
+const BENCH_SET = 1.1;
 const CANOPIES = ['riverwalkRed', 'riverwalkYellow', 'riverwalkBlue'];
 
 /** The height of the bank at (x, z), or of the water past its edge; null away from the river. */
@@ -58,7 +60,13 @@ export function planRiverwalk() {
         props.push({ kind: 'cafe', x, z: run.waterAt(x) - toWater * 1.6, canopy: rng.pick(CANOPIES), paved: true, floor });
       }
       if (run.side < 0 && (kind === 3 || (kind === 1 && w <= 4)) && inView(x)) {
-        props.push({ kind: 'bench', x, z: run.waterAt(x) - toWater * 1.1, paved: true, floor });
+        // Square to the railing where it stands, looking over it, however the bank is bending there.
+        const [nx, nz] = shoreNormal(x, run.side);
+        const l = Math.hypot(nx, nz);
+        props.push({
+          kind: 'bench', x: x - (nx / l) * BENCH_SET, z: run.waterAt(x) - (nz / l) * BENCH_SET,
+          turn: Math.atan2(nx, nz), paved: true, floor,
+        });
       }
       const at = x + 1.5;
       const z = run.kerb + toWater * KERB_IN;

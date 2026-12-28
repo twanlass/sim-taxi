@@ -57,8 +57,8 @@ The trees on it are not solid: driven through, they shake and drop leaves as the
 **Things to knock over** (`city/riverwalk.js`; Tyler, 2026-12-28: "river is prime space for mailboxes, hydrants,
 newspaper stands - destructibles"). Up to three post boxes, three hydrants and five pairs of newspaper boxes a city stand
 at the bank roads' kerbs, in the gaps between the trees and where the camera has a clear line, and the
-umbrella tables and the benches by the railing go over too. A bench throws its slats and leaves its iron
-(**Saved You a Seat**, +0.5). Whatever is pushed at the railing stops short of it. They are the city's own
+umbrella tables and the benches by the railing go over too. A bench throws its slats and leaves its iron,
+for no combo, and stands square to the railing beside it (`shoreNormal`). Whatever is pushed at the railing stops short of it. They are the city's own
 [props](city.md#the-post-box-and-the-hot-dog-cart) and [hydrants](city.md#the-fire-hydrants), with their combos.
 A piece that lands past the railing goes under the water. Hydrants keep to where the bank is over 4.2 wide.
 

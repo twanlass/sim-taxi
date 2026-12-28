@@ -397,7 +397,10 @@ function walkRamp(xa, xb, bridgeX, roadX, kerbZ, waterZ, z0, span, { kerbCol, wa
   // the abutment a `sin^2` is convex, so the chord rides above the true curve. Sampling the curve
   // left the footway standing proud of the ramp by a hair, and its edge beam showed as a dark line
   // down the seam.
+  // At the water's edge itself it is the curve: the bridge's own footway starts there, on a joint of its
+  // own, and the chord stood above it by enough to show as a bright crack across the walk.
   const profile = (z) => {
+    if (Math.abs(z - waterZ) < 1e-6) return archAt((z - z0) / span, span).y;
     const f = Math.min(Math.max((z - z0) / span, 0), 1) * DECK_SEGMENTS;
     const k = Math.min(Math.floor(f), DECK_SEGMENTS - 1);
     const a = archAt(k / DECK_SEGMENTS, span).y;

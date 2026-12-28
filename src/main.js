@@ -165,7 +165,7 @@ import { skateRect, skateSolids, skateHeight } from './city/skatepark.js';
 import { createClouds } from './game/clouds.js';
 import { createCarGhosts } from './game/carghosts.js';
 import { createRoadwork } from './game/roadwork.js';
-import { createStreetProps, planStreetProps, planSquareProps, SQUARE_KINDS } from './game/streetprops.js';
+import { createStreetProps, planParkBenches, planStreetProps, planSquareProps, SQUARE_KINDS } from './game/streetprops.js';
 import { createFire } from './game/fire.js';
 import { createGarbage, planTrashPiles, PROP_KEEP_OUT } from './game/garbage.js';
 import {
@@ -3414,7 +3414,7 @@ const lampSpots = lamps?.spots.map((p) => ({ x: p.px, z: p.pz })) ?? [];
 const streetPropPlan = planStreetProps(makeRng(seed + 211), layout, [...lampSpots, ...(donutSite?.carPoints ?? [])]);
 // The square by the V's (café tables, newspaper boxes) and the riverwalk's go after the plan the native bake reads.
 const riverwalk = planRiverwalk();
-const streetProps = createStreetProps(scene, [...streetPropPlan, ...planSquareProps(layout), ...riverwalk.props], { dust, rng: makeRng(runSeed + 212) });
+const streetProps = createStreetProps(scene, [...streetPropPlan, ...planSquareProps(layout), ...riverwalk.props, ...planParkBenches(props)], { dust, rng: makeRng(runSeed + 212) });
 
 // Bags piled on the kerb at street corners, and the garbage truck that drives round collecting them
 // — see game/garbage.js. City seed for where the piles stand (clear of the lamps and the street
@@ -3596,7 +3596,7 @@ const neighbors = NEIGHBORS_CLASSIC ? null : createNeighbors(scene, neighborRng,
   blocks: layout, benches: props.benches, clear: neighborClear,
   doors: NEIGHBOR_DOORS,
 }), {
-  watch: scatterWatch, clear: neighborClear, dancingAt,
+  watch: scatterWatch, clear: neighborClear, dancingAt, benchUp: streetProps.benchUp,
   // Following its lanes the taxi is only ever on the pavement during an overtake that chose it, and
   // nobody should jump at a car turning a corner. Steered, it can come from anywhere.
   reachable: () => steerFree || onBlock(traffic.taxi.x, traffic.taxi.z),
@@ -4186,7 +4186,8 @@ streetProps.onSmash(({ kind }) => {
   const square = SQUARE_KINDS.includes(kind);
   const again = square && fares.state.elapsed - squareComboAt < SQUARE_COMBO_GAP;
   if (square && !again) squareComboAt = fares.state.elapsed;
-  if (!fares.state.gameOver && !again) landCombo(square ? 'square' : kind === 'cart' ? 'hotdog' : kind === 'bench' ? 'bench' : 'mailbox');
+  // A bench is for the fun of it: no combo (Tyler, 2026-12-28).
+  if (!fares.state.gameOver && !again && kind !== 'bench') landCombo(square ? 'square' : kind === 'cart' ? 'hotdog' : 'mailbox');
   haptic('drift-kick');
   controller.kickShake(0.7);
   sfx?.play('crash', { gain: 0.35, rate: kind === 'cart' ? 1.35 : 1.6 });

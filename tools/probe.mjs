@@ -52,7 +52,7 @@ import {
 import { createManholeSteam, steamGeometry } from '../src/game/manholesteam.js';
 import { isArterialX as gridIsArterialX, ARTERIAL_EXTRA, SIDEWALK_EXTRA } from '../src/city/grid.js';
 import { createAsphaltPatches, planPatches, patchGeometry, patchRoadHalf, PATCH_COUNT, SEAL_W } from '../src/city/asphaltpatch.js';
-import { createStreetProps, planStreetProps } from '../src/game/streetprops.js';
+import { createStreetProps, planParkBenches, planStreetProps } from '../src/game/streetprops.js';
 import { createGarbage, planTrashPiles } from '../src/game/garbage.js';
 import { createRoboTaxis, RACE, DOWN_SECONDS, shiftRobos, SHIFT_ROBOS } from '../src/game/robotaxi.js';
 import { createRideShare, fleetFor, spawnGapFor, SHARE } from '../src/game/rideshare.js';
@@ -23576,6 +23576,43 @@ let chopperOrder; // likewise
           if (bankFloor(p.x + p.hit.fx * p.hit.slide + p.hit.tx * 0.8, p.z + p.hit.fz * p.hit.slide + p.hit.tz * 0.8) !== KERB_H + 0.01) overWater += 1;
         }
       }
+      // The benches stand square to the railing beside them (Tyler, 2026-12-28).
+      let askew = 0;
+      const seats = walkPlan.props.filter((p) => p.kind === 'bench');
+      for (const p of seats) {
+        const [fx, fz] = [Math.sin(p.turn), Math.cos(p.turn)];
+        // The two ends' own distances to the water, straight ahead.
+        const gap = [-0.9, 0.9].map((o) => {
+          const [x, z] = [p.x + fz * o, p.z - fx * o];
+          let d = 0;
+          while (d < 4 && z + fz * d < shoreAt(x + fx * d).z0) d += 0.01;
+          return d;
+        });
+        askew = Math.max(askew, Math.abs(gap[0] - gap[1]));
+      }
+      check('the riverwalk\'s benches are parallel to its railing', seats.length > 2 && askew < 0.2, `${seats.length} benches, the worst ${askew.toFixed(2)} nearer at one end`);
+      // The parks': each goes when driven at, out of the parks' own mesh and back into it.
+      const parks = createProps(makeRng(seed + 33), homeLayout);
+      const solid = parks.mesh.geometry.attributes.position;
+      const before = solid.array.slice();
+      const parkProps = createStreetProps(new THREE.Scene(), planParkBenches(parks), { rng: makeRng(9) });
+      const anchors2 = parks.mesh.geometry.attributes.aEntry;
+      let wrongFold = 0;
+      parkProps.props.forEach((p) => {
+        const was = solid.array.slice();
+        parkProps.update(1 / 60, { x: p.x, z: p.z, yaw: 0.7, v: 9, state: 'drive', free: true, passOffset: 0 });
+        for (let v = 0; v < solid.count; v++) {
+          const moved = was[v * 3 + 1] !== solid.getY(v);
+          const own = anchors2.getX(v) === Math.fround(p.x) && anchors2.getY(v) === Math.fround(p.z);
+          if (moved !== own) wrongFold += 1;
+        }
+      });
+      const gone = parkProps.props.every((p) => p.state !== 'standing' && p.body.visible && !parkProps.benchUp(p.x, p.z));
+      for (let t = 0; t < 50; t += 0.1) parkProps.update(0.1, null);
+      check('every park bench is knocked over, and only the bench leaves the mesh', parkProps.props.length === parks.benches.length
+        && parkProps.props.length > 4 && gone && wrongFold === 0, `${parkProps.props.length} benches, ${wrongFold} vertices wrong`);
+      check('...and is back in it afterwards', parkProps.props.every((p) => p.state === 'standing' && !p.body.visible)
+        && solid.array.every((v, i) => v === before[i]), parkProps.props.map((p) => p.state).join(' '));
       check('...and none of it ends up hanging over the water', overWater === 0, `${overWater} of ${walkPlan.props.length * 4}`);
       // The banks' trees shake: each one's trunk is the anchor its own vertices carry (game/treesway.js).
       const bankTrees = createSandbar();

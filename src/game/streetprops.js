@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { cityNetwork } from '../city/roadnet.js';
 import { KERB_H } from '../city/ground.js';
+import { pondDist } from '../city/pond.js';
 import { hash01, propMaterial } from '../util/geo.js';
 import { sightlineClear } from './sightline.js';
 import { isRigLane } from '../sim/traffic.js';
@@ -42,6 +43,11 @@ import {
 // **And the riverwalk** (city/riverwalk.js; Tyler, 2026-12-28: "river is prime space for mailboxes, hydrants,
 // newspaper stands - destructibles"), on the square's terms: post boxes, newspaper boxes, benches and café tables.
 //
+// **And every park's benches** (`planParkBenches`; Tyler, 2026-12-28: "make all benches smash able"). There are
+// a couple of dozen, so a standing one stays part of the parks' own mesh and costs no draw call: the hit folds it
+// out of there (`standIn`) and puts a body of its own in its place. The courtyard's two are the exception. They
+// are behind a railing the taxi cannot get through.
+//
 // **Where.** The cart on a park's walk, the post boxes on built blocks. Only on the +X face, on
 // the lane running +Z past it, `SWIPE_S` along that lane. Both halves of that are forced. The camera sits off +X+Z, so a prop on a block's
 // −X or −Z side has the block's own building between it and the viewer. And of the two seen faces,
@@ -55,6 +61,22 @@ import {
 export function planSquareProps(blocks) {
   if (STREETPROPS_MODE === 'classic') return [];
   return (blocks.bends ?? []).flatMap((b) => b.furniture ?? []);
+}
+
+/**
+ * The parks' benches as a plan `createStreetProps` takes: `props` is `createProps`'s answer. A slat that flies out
+ * over the pond goes under, and nothing slides off the park's own kerb.
+ */
+export function planParkBenches(props) {
+  if (STREETPROPS_MODE === 'classic') return [];
+  return props.benches.map((bench, i) => {
+    const b = bench.area.bounds;
+    const floor = (x, z) => {
+      if (props.pond && pondDist(props.pond, x, z) < 0) return -0.6;
+      return x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 ? KERB_H + 0.01 : 0;
+    };
+    return { kind: 'bench', x: bench.x, z: bench.z, turn: bench.yaw, paved: true, floor, standIn: (up) => props.standBench(i, up) };
+  });
 }
 
 /** `'classic'` puts nothing on the kerb: `?streetprops=classic`, `STREETPROPS=classic` headless. */
@@ -134,6 +156,7 @@ const SPRAY = {
 export const SQUARE_KINDS = ['cafe', 'sandwich', 'newsbox'];
 const PIECE_LIE = 4;          // seconds a piece lies on the ground
 const PIECE_FADE = 0.5;
+const POOL_PROPS = 12;        // of one kind with their spray out at once; past it the oldest pieces go
 
 /**
  * Pick the props' spots. Returns `[{ kind, x, z, lane, s, block }]`, or [] under `?streetprops=classic`.
@@ -208,23 +231,20 @@ export function swipeShape(d) {
 export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSMASH_MODE } = {}) {
   const group = new THREE.Group();
   group.name = 'streetProps';
-  const none = { props: [], entryObjects: [], update: () => {}, onSmash: () => {}, smash: () => {}, settle: () => {} };
+  const none = { props: [], entryObjects: [], benchUp: () => true, update: () => {}, onSmash: () => {}, smash: () => {}, settle: () => {} };
   if (!plan.length) return none;
   scene.add(group);
 
   const material = propMaterial();
   // Built only for the kinds this city has: most of these stand on one square.
   const has = (kind) => plan.some((p) => p.kind === kind);
-  // The riverwalk's turn to the walk rather than to a road on +X, and its umbrellas are not the square's
-  // green (city/riverwalk.js): a spot that says so gets a geometry of its own, shared by those like it.
+  // The riverwalk's umbrellas are not the square's green (city/riverwalk.js): a spot that says so gets a
+  // geometry of its own, shared by those like it.
   const own = new Map();
   const dressed = (p, whole, make) => {
-    if (!p.turn && !p.canopy) return whole;
-    const key = `${p.kind}|${p.turn ?? 0}|${p.canopy ?? ''}|${whole.uuid}`;
-    if (!own.has(key)) {
-      const geo = p.canopy ? make(p.canopy) : whole.clone();
-      own.set(key, geo.rotateY(p.turn ?? 0));
-    }
+    if (!p.canopy) return whole;
+    const key = `${p.kind}|${p.canopy}|${whole.uuid}`;
+    if (!own.has(key)) own.set(key, make(p.canopy));
     return own.get(key);
   };
   const geos = { mailbox: [mailboxGeometry()], cart: [hotDogCartGeometry()] };
@@ -255,10 +275,13 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
     body.castShadow = true;
     body.receiveShadow = true;
     body.name = 'streetprop-body';
+    const base = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), p.turn ?? 0);
+    body.quaternion.copy(base);
+    body.visible = !p.standIn;
     holder.add(body);
     group.add(holder);
     return {
-      ...p, holder, body, whole, after, half: halves[p.kind],
+      ...p, holder, body, base, whole, after, half: halves[p.kind],
       state: 'standing', t: 0, hit: null,
       entry: { object: holder, x: p.x, z: p.z, rand: hash01(p.x, p.z) },
     };
@@ -271,7 +294,7 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
   if (has('bench')) sprays.push(['bench', plankGeometry(), 'planks']);
   if (has('newsbox')) sprays.push(['newsbox', newspaperGeometry(), 'papers']);
   for (const [kind, geo, name] of sprays) {
-    const max = SPRAY[kind].count * Math.max(COUNTS[kind] ?? 0, plan.filter((p) => p.kind === kind).length);
+    const max = SPRAY[kind].count * Math.min(POOL_PROPS, Math.max(COUNTS[kind] ?? 0, plan.filter((p) => p.kind === kind).length));
     const mesh = new THREE.InstancedMesh(geo, material, max);
     mesh.name = `streetprop-${name}`;
     // Moving instances: the bounding sphere three latches on the first cull would be wrong by the
@@ -387,8 +410,10 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
     // along the kerb stands a cart, twice as long as it is deep, on its end.
     // Out on the square there is no façade behind it, so a prop there does go the physical way.
     // A bench only ever goes over its back or its front: end over end it would stand on its arm.
-    const tx = prop.kind === 'bench' ? 0 : prop.paved ? fx : 1 + 0.6 * fx;
-    const tz = prop.kind === 'bench' ? (fz < 0 ? -1 : 1) : prop.paved ? fz : 0.6 * fz;
+    const [bx, bz] = [Math.sin(prop.turn ?? 0), Math.cos(prop.turn ?? 0)];
+    const way = fx * bx + fz * bz < 0 ? -1 : 1;
+    const tx = prop.kind === 'bench' ? bx * way : prop.paved ? fx : 1 + 0.6 * fx;
+    const tz = prop.kind === 'bench' ? bz * way : prop.paved ? fz : 0.6 * fz;
     const tl = Math.hypot(tx, tz);
     prop.hit = { fx, fz, tx: tx / tl, tz: tz / tl, slide: Math.min(taxi.v ?? 0, 20) * 0.12 };
     // Beside the river it stops at the railing rather than coming to rest on the air past it.
@@ -398,6 +423,8 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
       if (!lands(prop.hit.slide)) { prop.hit.tx *= -1; prop.hit.tz *= -1; }
     }
     if (prop.after) prop.body.geometry = prop.after;
+    prop.standIn?.(false);
+    prop.body.visible = true;
     spray(prop, taxi);
     // Smaller than the barricade's 26: at that size the cloud covered the whole thing going over.
     dust?.burst(prop.x, prop.z, taxi.yaw, 10, 0.55);
@@ -413,10 +440,10 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
       // Tip about the horizontal axis square to the push (up × t), so the top goes over toward t.
       const ease = 1 - (1 - k) * (1 - k);
       q.setFromAxisAngle(v.set(tz, 0, -tx).normalize(), ease * Math.PI / 2);
-      body.quaternion.copy(q);
+      body.quaternion.copy(q).multiply(prop.base);
       // Lifted by half its thickness as it goes over, since it pivots on the middle of its base.
       body.position.set(fx * slide * ease + tx * 0.25 * ease,
-        Math.sin(k * Math.PI) * 0.35 + prop.half.x * scaleOf(prop.kind) * ease, fz * slide * ease);
+        Math.sin(k * Math.PI) * 0.35 + (prop.kind === 'bench' ? prop.half.z : prop.half.x) * scaleOf(prop.kind) * ease, fz * slide * ease);
       if (prop.state === 'falling' && k >= 1) { prop.state = 'lying'; prop.t = 0; }
       if (prop.state === 'lying' && prop.t > LIE) { prop.state = 'sinking'; prop.t = 0; }
       if (prop.state === 'sinking') {
@@ -428,7 +455,7 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
       if (prop.t > RESPAWN && far) {
         prop.state = 'rising';
         prop.t = 0;
-        body.quaternion.identity();
+        body.quaternion.copy(prop.base);
         body.position.set(0, 0, 0);
         body.geometry = prop.whole;
         body.visible = true;
@@ -436,9 +463,21 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
     } else if (prop.state === 'rising') {
       const k = Math.min(1, prop.t / RISE);
       holder.position.y = KERB_H + 0.01 - BURY * (1 - smoothstep(k));
-      if (k >= 1) { prop.state = 'standing'; prop.t = 0; }
+      if (k >= 1) {
+        prop.state = 'standing';
+        prop.t = 0;
+        prop.standIn?.(true);
+        body.visible = !prop.standIn;
+      }
     }
   }
+
+  /** How far a prop reaches from its middle along the unit direction (ux, uz), however it is turned. */
+  const reachAlong = (p, ux, uz) => {
+    const c = Math.cos(p.turn ?? 0);
+    const s = Math.sin(p.turn ?? 0);
+    return scaleOf(p.kind) * (p.half.x * Math.abs(ux * c - uz * s) + p.half.z * Math.abs(ux * s + uz * c));
+  };
 
   // --- The overtake hit -----------------------------------------------------
   // Read off last frame's drawn position (`traffic.update` applies the offsets to `x`/`z`), which
@@ -450,8 +489,8 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
       if (p.state !== 'standing') continue;
       // A kerb prop's lane runs +Z, so across the kerb is x and along it is z; the riverwalk's roads run x.
       const alongX = Math.abs(Math.cos(taxi.yaw)) > 0.7;
-      if (Math.abs(taxi.x - p.x) < (alongX ? TAXI_HALF_LEN : TAXI_HALF_W) + p.half.x * PROP_SCALE
-        && Math.abs(taxi.z - p.z) < (alongX ? TAXI_HALF_W : TAXI_HALF_LEN) + p.half.z * PROP_SCALE) smash(p, taxi);
+      if (Math.abs(taxi.x - p.x) < (alongX ? TAXI_HALF_LEN : TAXI_HALF_W) + reachAlong(p, 1, 0)
+        && Math.abs(taxi.z - p.z) < (alongX ? TAXI_HALF_W : TAXI_HALF_LEN) + reachAlong(p, 0, 1)) smash(p, taxi);
     }
   }
 
@@ -462,7 +501,8 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
   // kept by the player: nothing in Joystick mode puts the car on a kerb but the stick. So any overlap
   // of the drawn taxi with a standing prop knocks it over, at any heading — the taxi's box against
   // the prop's, in the taxi's own frame, with the prop's longer half as its reach either way
-  // (a prop is at most 1.3 across, so the slack is a few tenths). It does not stop the car: a post
+  // (a prop is at most 1.3 across, so the slack is a few tenths; a bench is three times as long as it is deep,
+  // so it is measured the way it is turned). It does not stop the car: a post
   // box is not a wall, and the haptic and the combo say it was hit. `?freeprops=classic` drives
   // through them.
   function freeBump(taxi) {
@@ -473,9 +513,10 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
       if (p.state !== 'standing') continue;
       const dx = p.x - taxi.x;
       const dz = p.z - taxi.z;
-      const reach = Math.max(p.half.x, p.half.z) * PROP_SCALE;
-      if (Math.abs(dx * fx + dz * fz) < TAXI_HALF_LEN + reach
-        && Math.abs(dx * fz - dz * fx) < TAXI_HALF_W + reach) smash(p, taxi);
+      const far = Math.max(p.half.x, p.half.z) * PROP_SCALE;
+      const bench = p.kind === 'bench';
+      if (Math.abs(dx * fx + dz * fz) < TAXI_HALF_LEN + (bench ? reachAlong(p, fx, fz) : far)
+        && Math.abs(dx * fz - dz * fx) < TAXI_HALF_W + (bench ? reachAlong(p, fz, -fx) : far)) smash(p, taxi);
     }
   }
 
@@ -521,7 +562,9 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
   return {
     group,
     props,
-    entryObjects: props.map((p) => p.entry),
+    entryObjects: props.filter((p) => !p.standIn).map((p) => p.entry),
+    /** Whether the bench at (x, z) is there to sit on. */
+    benchUp: (x, z) => (props.find((p) => p.kind === 'bench' && p.x === x && p.z === z)?.state ?? 'standing') === 'standing',
     /** Before `traffic.update`. */
     update(dt, taxi) {
       steer(taxi);

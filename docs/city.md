@@ -1485,6 +1485,14 @@ evenly spaced furniture is more truthful than scattered furniture — then takes
 which comes out at two or three round a pocket park and five or six round a district. Every bench
 faces **into** the park.
 
+**The taxi can take one out** (`planParkBenches` in `game/streetprops.js`; Tyler, 2026-12-28: "make all benches
+smash able"): the slats fly, the iron goes over, and a new one comes up as the
+[post boxes](#the-post-box-and-the-hot-dog-cart) do. It lands no combo. A standing bench stays in the props mesh, at no
+draw call of its own; the hit folds its vertices away (`standBench`) and shows a body in its place. Anybody sitting on
+it jumps clear and stands in front of where it was until there is a bench again and nobody is looking
+(`stepSeat`, `game/neighbors.js`). The [courtyard's](#the-courtyard-block) two are behind a railing the taxi
+cannot pass, so they stay put.
+
 **Exactly one statue in a city**, the same shape of decision as the courtyard block and the helipad
 and taken for the same reason: rolled per park it came out two or three times on most seeds, and the
 third statue in a five-block city is a municipal habit rather than a landmark. It prefers a district,

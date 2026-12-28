@@ -538,6 +538,8 @@ export const BENCH_LEN = 1.9;
 export const BENCH_SEAT_Y = 0.44;
 const BENCH_BACK_Z = -0.30;
 const BENCH_END_X = BENCH_LEN / 2 - 0.09;
+/** Pieces `benchParts` hands back: four slats, and two to an end. */
+const BENCH_PARTS = 8;
 
 /**
  * One bench, built lying along local X with its back at −Z, then turned to `yaw` and set down at
@@ -800,7 +802,9 @@ export function createProps(rng, blocks) {
   });
 
   const SURFACE_Y = KERB_H + 0.01;
+  const benchRuns = [];
   for (const bench of benches) {
+    benchRuns.push(parts.length);
     const built = benchParts(bench.x, bench.z, SURFACE_Y, bench.yaw, rng);
     for (const part of built) stampEntry(part, bench.x, bench.z, hash01(bench.x, bench.z));
     parts.push(...built);
@@ -986,6 +990,8 @@ export function createProps(rng, blocks) {
   }
 
   // The crowns and the bed mounds carry `aMat` (the foliage); everything else gets a zeroed one.
+  const starts = [0];
+  for (const part of parts) starts.push(starts.at(-1) + part.attributes.position.count);
   const merged = mergeGeometries(fillMat(parts), false);
   parts.forEach((p) => p.dispose());
 
@@ -995,11 +1001,25 @@ export function createProps(rng, blocks) {
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   mesh.name = 'props';
+  /**
+   * Take bench `i` out of the mesh, or put it back: its vertices folded onto one point under the lawn. The taxi
+   * knocks these over, and what goes flying is a body of its own (`planParkBenches`, game/streetprops.js).
+   */
+  const benchPos = benches.map(() => null);
+  const standBench = (i, up) => {
+    const pos = merged.attributes.position;
+    const from = starts[benchRuns[i]] * 3;
+    const to = starts[benchRuns[i] + BENCH_PARTS] * 3;
+    benchPos[i] ??= pos.array.slice(from, to);
+    if (up) pos.array.set(benchPos[i], from);
+    else for (let k = from; k < to; k += 3) pos.array.set([benches[i].x, -1, benches[i].z], k);
+    pos.needsUpdate = true;
+  };
   // `{ mesh, pond }` rather than the bare mesh, the same shape `createBuildings` hands back its
   // `pad` in: exactly one park in the city has water in it, and `game/ducks.js` has to be told
   // which one. Null on a city with no park big enough — no pond, no ducks. The benches and the
   // statue ride along for `city/grass.js`, which has to keep its tufts out of them.
   return {
-    mesh, pond, pondMesh, benches, statue, holidayTree, crowns, beds, court, courtMesh, skatepark, skateMesh, boombox,
+    mesh, pond, pondMesh, benches, standBench, statue, holidayTree, crowns, beds, court, courtMesh, skatepark, skateMesh, boombox,
   };
 }

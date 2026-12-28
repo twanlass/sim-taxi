@@ -284,11 +284,17 @@ export function createBankLand({ x0, x1, kerbCol, walkCol, wallCol }) {
       // The corner itself at the water's edge: without it the plate cut from the abutment straight to the
       // first of the shore, and the triangle under the walk's ramp showed sky.
       const atWater = (x) => [x, run.waterAt(x) + side * inset];
+      // The ramp's own paving starts `PAVE_INSET` in from the abutment, so the flat paving runs on that far to
+      // meet it. Stopped at the abutment it left a strip of bare kerb across the walk beside every arch.
+      // (A hair further, or the edge of one shows as a dotted line along the edge of the other.)
+      const lip = bank - side * (inset && 0.02);
+      const seam = bank - side * (inset && inset + 0.02);
       return [
         ...roadEdge(run, inset),
-        [road[1] - inset, bank], ...(run.b ? [[corner[1], bank], atWater(corner[1])] : []),
+        [road[1] - inset, lip],
+        ...(run.b ? [[deck[1], lip], [deck[1], seam], [corner[1], seam], atWater(corner[1])] : []),
         ...shore.slice().reverse().map(([x, w]) => [Math.min(corner[1], Math.max(corner[0], x)), w + side * inset]),
-        ...(run.a ? [atWater(corner[0]), [corner[0], bank]] : []), [road[0] + inset, bank],
+        ...(run.a ? [atWater(corner[0]), [corner[0], seam], [deck[0], seam], [deck[0], lip]] : []), [road[0] + inset, lip],
       ].filter((p, n, all) => {
         const q = all[(n + 1) % all.length];
         return Math.hypot(p[0] - q[0], p[1] - q[1]) > 1e-4;
@@ -326,10 +332,14 @@ export function createBankLand({ x0, x1, kerbCol, walkCol, wallCol }) {
     if (side > 0) {
       const from = road[0] + LAWN_WALK;
       const to = road[1] - LAWN_WALK;
-      const edge = [];
-      for (let x = from; x < to; x += 1) edge.push([x, lawnEdge(run, x)]);
-      edge.push([to, lawnEdge(run, to)]);
-      solid.push(flat([...roadEdge(run, LAWN_WALK), ...edge.reverse()], KERB_H + 0.02, lawn, MAT.LAWN));
+      const xs = [from, to];
+      for (let k = 1; k <= CORNER_STEPS; k++) {
+        const e = LAWN_CORNER * (1 - Math.cos((k / CORNER_STEPS) * (Math.PI / 2)));
+        xs.push(from + e, to - e);
+      }
+      for (let x = from + LAWN_CORNER + 0.25; x < to - LAWN_CORNER - 0.1; x += 0.5) xs.push(x);
+      const edge = xs.sort((p, q) => q - p).map((x) => [x, lawnEdge(run, x)]);
+      solid.push(flat([...roadEdge(run, LAWN_WALK), ...edge], KERB_H + 0.02, lawn, MAT.LAWN));
     }
 
     for (let k = 0; k + 1 < shore.length; k++) {
@@ -354,10 +364,24 @@ export function createBankLand({ x0, x1, kerbCol, walkCol, wallCol }) {
   return { solid };
 }
 
-/** How near the water the south lawn comes at x: a walk's width off the railing, and off the bridges' corners. */
+/** The radius of the lawn's two corners on the water side, and how far along it takes to clear a bridge's walk. */
+const LAWN_CORNER = 1.7;
+const LAWN_EASE = 4;
+
+/**
+ * How near the water the south lawn comes at x: a walk's width off the railing, drawing back in one curve to
+ * clear the walk up onto each bridge and turning the corner there. It used to step back between two of its
+ * points, which cut a notch and a sharp corner into the grass (Tyler, 2026-12-28).
+ */
 const lawnEdge = (run, x) => {
-  const inDeck = x < run.open[0] + 1 || x > run.open[1] - 1;
-  return Math.min(run.kerb - 1.6, inDeck ? run.bank + 0.6 : run.waterAt(x) + 1.5);
+  const water = run.waterAt(x) + 1.5;
+  const off = Math.min(run.a ? x - run.open[0] : Infinity, run.b ? run.open[1] - x : Infinity);
+  const by = smooth01((off - 1) / LAWN_EASE);
+  const edge = Math.max(water, run.bank + 0.6 + (water - run.bank - 0.6) * by);
+  const e = Math.min(run.a ? x - run.road[0] - LAWN_WALK : Infinity, run.b ? run.road[1] - LAWN_WALK - x : Infinity);
+  const left = Math.max(0, LAWN_CORNER - Math.max(0, e));
+  const turn = LAWN_CORNER - Math.sqrt(LAWN_CORNER * LAWN_CORNER - left * left);
+  return Math.min(run.kerb - 1.6, edge + turn);
 };
 
 /** One upright quad from (ax, az) to (bx, bz), wound to face `n`. */
