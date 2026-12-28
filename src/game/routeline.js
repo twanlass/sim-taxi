@@ -633,6 +633,14 @@ function cutLoops(path, offs, along, halfWidth) {
       break;
     }
   }
+  // A bend one short segment long can leave the edge doubling straight back on itself, a spike that
+  // misses crossing anything by a hair (0.005 of a unit, on the way out of the V's arm). The point it
+  // overshoots to moves back to the one it returns to.
+  for (let k = 1; k < n - 1; k++) {
+    const [p, q] = [at(k), at(k + 1)];
+    const back = (q.x - p.x) * (path[k + 1].x - path[k].x) + (q.z - p.z) * (path[k + 1].z - path[k].z);
+    if (back < -1e-9) offs[k] = { x: q.x - path[k].x, z: q.z - path[k].z };
+  }
 }
 
 /**

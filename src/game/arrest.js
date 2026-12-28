@@ -1,6 +1,6 @@
 import {
   GRID_I, GRID_J, halfRoadX, halfRoadZ, isXAxis, dirSign, opposite,
-  nodeX, nodeZ, BANK_LAND,
+  nodeX, nodeZ, BANK_LAND, PITCH,
 } from '../city/grid.js';
 import { cityNetwork } from '../city/roadnet.js';
 import { findRoute, planOrigin, serviceLaneCost } from './route.js';
@@ -99,7 +99,7 @@ const CLEAR = 2.6;
  * sealed junction builds up on its approach (three or four cars), because a cop behind one goes in
  * up the far side of the road — see `tryStage` and `upFarSide`.
  */
-const ENTER_R = 26;
+const ENTER_R = PITCH + 3.5;   // 26 on the 22.5 pitch it was set on: a block and its junction
 
 /**
  * No cop goes into the box while the taxi is this near its middle. Collision only ever tests the

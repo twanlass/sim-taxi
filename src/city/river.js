@@ -17,8 +17,9 @@ import { grimeWall } from './grime.js';
 // Used at build time only, so the cycle with geometry/bridge.js (which imports this module) is safe.
 import { DECK_SEGMENTS } from '../geometry/bridge.js';
 import { patchRiverWater, patchHarborWater, getWaterStyle, SEA_RUN_IN } from './riverwater.js';
-import { MAT, fillMat, groundMat, patchProc } from './procmat.js';
+import { fillMat, patchProc } from './procmat.js';
 import { createBankLand, createSandbar, planShore, shoreAt, shoreColumns } from './sandbar.js';
+import { paveRun } from './walkslabs.js';
 
 // A river running east-west through the city, and the four crossings that get over it.
 //
@@ -760,7 +761,7 @@ export function createRiver(rng, layout) {
         const walk = new THREE.PlaneGeometry(w, EMBANK_WALK - PAVE_INSET * 2);
         walk.rotateX(-Math.PI / 2);
         walk.translate((x0 + x1) / 2, KERB_H + 0.01, mid);
-        solid.push(groundMat(bakeColor(walk, walkCol), MAT.PAVING));
+        solid.push(paveRun(bakeColor(walk, walkCol), 'x', x0, x1));
 
         solid.push(...straightRailing(x0, x1, waterZ, KERB_H, wallCol));
       }
@@ -792,7 +793,10 @@ export function createRiver(rng, layout) {
     // Paved like the walk and the bridge footway they join (city/procmat.js), so the corner has no
     // seam in the slabs either.
     ramps = new THREE.Mesh(
-      mergeGeometries(fillMat(rampTops.map((g) => groundMat(g, MAT.PAVING))), false),
+      mergeGeometries(fillMat(rampTops.map((g) => {
+        g.computeBoundingBox();
+        return paveRun(g, 'x', g.boundingBox.min.x, g.boundingBox.max.x);
+      })), false),
       patchProc(propMaterial({ smooth: true })),
     );
     rampTops.forEach((part) => part.dispose());

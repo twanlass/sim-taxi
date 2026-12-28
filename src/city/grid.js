@@ -101,11 +101,21 @@ export const BLOCK = 12;             // buildable footprint between two ordinary
 // Why the pavement and not the street: `LANE` is a quarter of `ROAD_W`, so the kerb side of a
 // lane only gains a quarter of whatever the street does — a 9 → 9.5 street moves the lane's flank
 // 0.125 off the kerb, which is no room for anything. `?sidewalks=classic` keeps the 0.85 walk.
+//
+// 0.75 from #864, and 1.15 now that the block people are out on it (Tyler, 2026-12-28: "With people
+// now the sidewalks look pretty narrow. Could we increase their width a tiny bit?"): 2.0 from kerb
+// to wall. `?sidewalks=0.75`, or any number, tries another width.
 const SIDEWALKS = typeof location !== 'undefined'
   ? new URLSearchParams(location.search).get('sidewalks')
   : globalThis.process?.env?.SIDEWALKS;
-export const SIDEWALK_EXTRA = SIDEWALKS === 'classic' ? 0 : 0.75;
-export const PITCH = BLOCK + ROAD_W + 2 * SIDEWALK_EXTRA; // road centreline to centreline: 22.5
+export const SIDEWALK_EXTRA = SIDEWALKS === 'classic' ? 0 : Number(SIDEWALKS) || 1.15;
+/**
+ * The walk round a park, kerb rim to grass. The parks had none of the wider pavement (it went to the
+ * lawn), so once there were people out (#1030) their walk was the narrowest in the city: 1.0, one
+ * body wide. It is 1.6 on the default width, and the old 1.0 at 0.75 extra and under.
+ */
+export const PARK_WALK = 1.0 + Math.max(0, SIDEWALK_EXTRA - 0.75) * 1.5;
+export const PITCH = BLOCK + ROAD_W + 2 * SIDEWALK_EXTRA; // road centreline to centreline: 23.3
 export const LANE = ROAD_W / 4;      // lane centre offset from the road centreline (2 at classic)
 export const HALF_ROAD = ROAD_W / 2;
 export const SPAN_X = GRID_I * PITCH;
