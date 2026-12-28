@@ -2702,8 +2702,8 @@ no HP, nothing in `sim/collisions.js`.
 ## The parked car trailers
 
 `src/game/carhauler.js`, `src/geometry/carhauler.js`, and the ramp half of `sim/traffic.js` and
-`game/freedrive.js`. An empty car trailer hooked to its cab, parked at the kerb with the deck let
-down into a ramp and four cones tapering out behind it (Tyler, 2026-12-27: "traffic sort of goes
+`game/freedrive.js`. An empty auto transport trailer, two level decks one above the other,
+parked at the kerb with the tail of the top deck folded down to the road and four cones tapering out behind it (Tyler, 2026-12-27: "traffic sort of goes
 around it in the lane. But of course, you being a taxi, you just drive straight up and launch off
 the ramp"). `?carhauler=classic` has none.
 
@@ -2721,7 +2721,7 @@ passes is 0.34, and it would overlap by 0.55 without the move. Systems that stop
 
 **The taxi goes up it.** Free driving only: within 14 units and lined up, the collider lets go of
 the trailer (`open` on its capsule, or the corner sidestep walks the taxi round it), the stick
-centres it on the deck, and it climbs. At the lip `launchRamp` flies `planRampAir`: a projectile fitted to come down past the junction
+centres it on the tail, and it climbs. At the hinge, where the tail meets the top deck, `launchRamp` flies `planRampAir` over the rest of the truck: a projectile fitted to come down past the junction
 in the taxi's own lane, 9 to 13.5 up over 9.5 to 45 u/s, then the ordinary Big Air
 landing, combo and roll. At a walking pace, or steered out by the centreline, it is a parked truck.
 In `?steer=classic` the taxi goes round it like everybody else.

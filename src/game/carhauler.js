@@ -4,13 +4,14 @@ import { isRiverGap } from '../city/grid.js';
 import { propMaterial } from '../util/geo.js';
 import { markOccluder } from './ssao.js';
 import { sightlineClear } from './sightline.js';
+import { sinkShadowCaster } from './scene.js';
 import { STOP_SETBACK, airborneHeight, setParkedRigs } from '../sim/traffic.js';
 import { coneGeometry, CONE_REST_Y } from '../geometry/roadworks.js';
 import {
   carHaulerGeometry, createCarHaulerMesh, HAULER_LEN, HAULER_W, RAMP_LEN, LIP_Y, RAMP_TH,
 } from '../geometry/carhauler.js';
 
-// Parked car haulers: an empty car trailer with its deck let down into a ramp, coned off at the kerb
+// Parked car haulers: an empty two-deck car trailer with its tail folded down to the road, coned off at the kerb
 // (Tyler, 2026-12-27: "traffic sort of goes around it in the lane. But of course, you being a taxi, you
 // just drive straight up and launch off the ramp").
 //
@@ -148,6 +149,8 @@ export function createCarHaulers(scene, plan, rng) {
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.position.set(p.x, 0, p.z);
     mesh.rotation.y = p.yaw;
+    // Its decks are thin plates that would shade themselves in a sawtooth (`sinkShadowCaster`).
+    sinkShadowCaster(mesh, 0.5);
     group.add(mesh);
   });
 

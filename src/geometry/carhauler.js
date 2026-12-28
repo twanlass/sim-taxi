@@ -5,22 +5,24 @@ import { bakeColor, setFinish, softenNormals, propMaterial, FINISH, srcTag } fro
 import { color } from '../palette.js';
 import { WHEEL_R, wheelGeometry } from './wheels.js';
 
-// The parked car hauler: a semi whose empty trailer has its top deck let down at the back, so it is a
-// ramp from the road to over the cab. game/carhauler.js parks it, and `setCarRamps` in
-// game/freedrive.js launches the taxi off it.
+// The parked car hauler: an auto transport trailer with nothing on it. Two level decks on plain posts,
+// one above the other, and the tail of the top one folded down to the road (Tyler, 2026-12-28: "It
+// holds cars top and bottom and the tail can fold down so cars can drive up"). The first cut tilted one
+// long deck over a braced truss and read as a ladder on a lorry. game/carhauler.js parks it, and the
+// taxi leaves it at the top of the tail, over the level deck and the cab.
 //
 // **+X is the way the truck faces and the way the taxi climbs, +Y up, +Z its right (the kerb).** The
-// origin is on the road at the ramp's toe, on the truck's centreline: every number the launch needs is
+// origin is on the road at the tail's toe, on the truck's centreline: every number the launch needs is
 // a distance from there.
 //
 // Real ones stand 4 m tall and 20 m long. This is `HAULER_LEN` = 9.1 against a 3.4-unit car, because
 // an ordinary street is 13.5 units between its two junctions and the truck, its cones and a clear
-// corner at the far end all have to fit in it.
+// corner at the far end all have to fit in it. A car fits on each deck, and no more.
 
 export const HAULER_W = 1.9;
-/** Along the road from the toe to where the wheels leave the deck, and how high that is. */
-export const RAMP_LEN = 8.4;
-export const LIP_Y = 3.3;
+/** Along the road from the toe to the tail's hinge, where the wheels leave, and how high that is. */
+export const RAMP_LEN = 5;
+export const LIP_Y = 2.7;
 export const RAMP_TH = Math.atan2(LIP_Y, RAMP_LEN);
 /** From the toe to the front bumper. */
 export const HAULER_LEN = 9.1;
@@ -55,15 +57,6 @@ function onDeck(x0, x1, h, d, lift, z, name, finish) {
   return paint(g, name, finish);
 }
 
-/** A square bar between two points in the truck's side view. */
-function bar(x0, y0, x1, y1, z, t, name) {
-  const len = Math.hypot(x1 - x0, y1 - y0);
-  const g = new THREE.BoxGeometry(len, t, t);
-  g.rotateZ(Math.atan2(y1 - y0, x1 - x0));
-  g.translate((x0 + x1) / 2, (y0 + y1) / 2, z);
-  return paint(g, name);
-}
-
 function wheel(x, z, r) {
   const g = wheelGeometry();
   g.scale(r / WHEEL_R, r / WHEEL_R, 1);
@@ -74,61 +67,60 @@ function wheel(x, z, r) {
 export function carHaulerGeometry() {
   const parts = [];
 
-  // --- The ramp. A dark deck with two pale wheel tracks standing on it, which is what says "drive up
-  // here" at play zoom, and a rail down each side.
-  parts.push(onDeck(0.12, RAMP_LEN, DECK_T, HAULER_W - 0.02, -DECK_T, 0, 'haulerDeck', FINISH.MATTE));
-  const HAZ = 0.55;                       // how much of each end is striped
+  const TOE = 0.12;
+  const TOP_X1 = 8.75;                    // the top deck runs on over the cab
+  const LOW_X0 = 2.75;                    // the bottom one reaches back under the tail
+  const LOW_X1 = 7.1;
+  const LOW_Y = 0.98;
+  const RAIL_H = 0.26;
+  const railZ = HALF - 0.06;
+
+  // --- The two decks and the tail: dark plate, and two pale wheel tracks standing on each, which is
+  // what says "drive up here" at play zoom.
+  parts.push(onDeck(TOE, RAMP_LEN, DECK_T, HAULER_W - 0.02, -DECK_T, 0, 'haulerDeck', FINISH.MATTE));
+  parts.push(box(TOP_X1 - RAMP_LEN, DECK_T, HAULER_W - 0.02, (RAMP_LEN + TOP_X1) / 2, LIP_Y - DECK_T / 2, 0, 'haulerDeck', FINISH.MATTE));
+  parts.push(box(LOW_X1 - LOW_X0, DECK_T, HAULER_W - 0.2, (LOW_X0 + LOW_X1) / 2, LOW_Y - DECK_T / 2, 0, 'haulerDeck', FINISH.MATTE));
   for (const side of [-1, 1]) {
-    parts.push(onDeck(0.12 + HAZ, RAMP_LEN - HAZ, 0.035, 0.56, 0, side * 0.52, 'haulerTrack', FINISH.MATTE));
-    parts.push(onDeck(1.1, RAMP_LEN - 0.02, 0.2, 0.1, 0, side * (HALF - 0.05), 'haulerFrame'));
+    const z = side * 0.5;
+    parts.push(onDeck(TOE + 0.5, RAMP_LEN - 0.03, 0.035, 0.54, 0, z, 'haulerTrack', FINISH.MATTE));
+    parts.push(box(TOP_X1 - RAMP_LEN - 0.16, 0.035, 0.54, (RAMP_LEN + TOP_X1) / 2 + 0.05, LIP_Y + 0.0175, z, 'haulerTrack', FINISH.MATTE));
+    parts.push(box(LOW_X1 - LOW_X0 - 0.2, 0.035, 0.54, (LOW_X0 + LOW_X1) / 2, LOW_Y + 0.0175, z, 'haulerTrack', FINISH.MATTE));
+
+    // --- The frame: a beam down each side of each deck and two posts between them. No bracing.
+    parts.push(onDeck(0.9, RAMP_LEN, RAIL_H, 0.12, -0.12, side * railZ, 'haulerFrame'));
+    parts.push(box(TOP_X1 - RAMP_LEN + 0.06, RAIL_H, 0.12, (RAMP_LEN + TOP_X1) / 2, LIP_Y + 0.01, side * railZ, 'haulerFrame'));
+    parts.push(box(LOW_X1 - LOW_X0 + 0.04, RAIL_H, 0.12, (LOW_X0 + LOW_X1) / 2, LOW_Y - 0.03, side * railZ, 'haulerFrame'));
+    for (const x of [RAMP_LEN + 0.02, LOW_X1 - 0.1]) {
+      parts.push(box(0.18, LIP_Y - LOW_Y - 0.1, 0.1, x, (LIP_Y + LOW_Y) / 2, side * railZ, 'haulerFrame'));
+    }
+    for (const x of [3.55, 4.5]) parts.push(wheel(x, side * (HALF - 0.24), 0.42));
+    parts.push(box(0.06, 0.16, 0.26, LOW_X0 - 0.03, LOW_Y - 0.06, side * 0.6, 'haulerLamp'));
   }
-  // Rungs across the gap between the tracks.
-  for (let x = 1.2; x < RAMP_LEN - 1; x += 0.8) {
-    parts.push(onDeck(x, x + 0.14, 0.03, 0.46, 0, 0, 'haulerFrame'));
-  }
-  // The toe and the lip, striped across the road.
+  // The toe, striped across the road.
   const STRIPES = 6;
   const w = (HAULER_W - 0.24) / STRIPES;
-  for (const x0 of [0.12, RAMP_LEN - HAZ]) {
-    for (let n = 0; n < STRIPES; n++) {
-      parts.push(onDeck(x0, x0 + HAZ, 0.045, w, 0, -HALF + 0.12 + w * (n + 0.5),
-        n % 2 ? 'hazardDark' : 'hazardYellow', FINISH.MATTE));
-    }
+  for (let n = 0; n < STRIPES; n++) {
+    parts.push(onDeck(TOE, TOE + 0.5, 0.045, w, 0, -HALF + 0.12 + w * (n + 0.5),
+      n % 2 ? 'hazardDark' : 'hazardYellow', FINISH.MATTE));
   }
 
-  // --- The trailer under it: the lower deck, posts up to the ramp and a brace across each bay.
-  const FRAME_Y = 0.92;
-  parts.push(box(4.1, 0.2, HAULER_W - 0.3, 5.2, FRAME_Y, 0, 'haulerDeck', FINISH.MATTE));
-  for (const side of [-1, 1]) {
-    const z = side * (HALF - 0.09);
-    parts.push(box(4.3, 0.24, 0.12, 5.25, FRAME_Y, z, 'haulerFrame'));
-    for (const x of [4.0, 5.5, 7.0]) {
-      parts.push(bar(x, FRAME_Y, x, deckY(x) - 0.06, z, 0.13, 'haulerFrame'));
-    }
-    parts.push(bar(4.0, FRAME_Y + 0.05, 5.5, deckY(5.5) - 0.12, z, 0.09, 'haulerFrame'));
-    parts.push(bar(5.5, FRAME_Y + 0.05, 7.0, deckY(7.0) - 0.12, z, 0.09, 'haulerFrame'));
-    for (const x of [3.35, 4.35]) parts.push(wheel(x, side * (HALF - 0.24), 0.46));
-    // Tail lamps, on the back of the frame.
-    parts.push(box(0.06, 0.16, 0.26, 3.08, FRAME_Y, side * 0.6, 'haulerLamp'));
-  }
-
-  // --- The tractor, a cab-over so it is short, tucked under the lip.
-  const CAB_X0 = 7.2;
+  // --- The tractor, a cab-over so it is short, under the front of the top deck.
+  const CAB_X0 = 7.3;
   const CAB_X1 = HAULER_LEN - 0.06;
-  const cabTop = 2.66;
-  parts.push(box(3.1, 0.3, 1.1, 7.45, 0.62, 0, 'haulerDeck', FINISH.MATTE));
-  parts.push(round(CAB_X1 - CAB_X0, cabTop - 0.62, HAULER_W - 0.08, (CAB_X0 + CAB_X1) / 2, (cabTop + 0.62) / 2, 0, 'haulerCab', FINISH.PAINT, 0.16));
+  const cabTop = 2.42;
+  const cabMid = (CAB_X0 + CAB_X1) / 2;
+  parts.push(box(2.6, 0.28, 1.1, 7.2, 0.6, 0, 'haulerDeck', FINISH.MATTE));
+  parts.push(round(CAB_X1 - CAB_X0, cabTop - 0.56, HAULER_W - 0.08, cabMid, (cabTop + 0.56) / 2, 0, 'haulerCab', FINISH.PAINT, 0.16));
   // Windscreen and side windows, proud of the cab.
-  parts.push(round(0.1, 0.78, HAULER_W - 0.42, CAB_X1 - 0.01, 1.98, 0, 'carGlass', FINISH.GLASS, 0.04));
-  parts.push(round(0.82, 0.7, HAULER_W - 0.02, CAB_X1 - 0.72, 2.0, 0, 'carGlass', FINISH.GLASS, 0.04));
-  // A cream band round the cab, the bumper, the grille and the headlamps.
-  parts.push(box(CAB_X1 - CAB_X0 - 0.36, 0.14, HAULER_W - 0.02, (CAB_X0 + CAB_X1) / 2, 1.38, 0, 'haulerTrim'));
-  parts.push(round(0.22, 0.28, HAULER_W - 0.02, CAB_X1, 0.6, 0, 'garbageMetal', FINISH.METAL, 0.06));
-  parts.push(box(0.08, 0.42, 0.9, CAB_X1 + 0.02, 1.06, 0, 'haulerDeck', FINISH.MATTE));
+  parts.push(round(0.1, 0.72, HAULER_W - 0.42, CAB_X1 - 0.01, 1.8, 0, 'carGlass', FINISH.GLASS, 0.04));
+  parts.push(round(0.8, 0.62, HAULER_W - 0.02, CAB_X1 - 0.7, 1.82, 0, 'carGlass', FINISH.GLASS, 0.04));
+  // The bumper, the grille and the headlamps.
+  parts.push(round(0.22, 0.28, HAULER_W - 0.02, CAB_X1, 0.56, 0, 'garbageMetal', FINISH.METAL, 0.06));
+  parts.push(box(0.08, 0.36, 0.9, CAB_X1 + 0.02, 1.02, 0, 'haulerDeck', FINISH.MATTE));
   for (const side of [-1, 1]) {
-    parts.push(box(0.09, 0.2, 0.24, CAB_X1 + 0.02, 1.02, side * 0.66, 'haulerTrim'));
-    parts.push(wheel(8.3, side * (HALF - 0.2), 0.52));
-    parts.push(wheel(6.35, side * (HALF - 0.24), 0.52));
+    parts.push(box(0.09, 0.2, 0.24, CAB_X1 + 0.02, 1.0, side * 0.66, 'haulerTrim'));
+    parts.push(wheel(8.3, side * (HALF - 0.2), 0.5));
+    parts.push(wheel(6.35, side * (HALF - 0.24), 0.5));
   }
 
   const flat = parts.map((p) => {
