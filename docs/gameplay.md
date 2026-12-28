@@ -5778,6 +5778,9 @@ whatever is highest on its roof. On the street the taxi does not wear it: it hun
 
 - **On the wall clock, not the crash's slow motion:** the ghost lifts out at 0.4 s, the new taxi appears at 2.05 s, and
   the ghost has faded at 2.9 s, 15 units up. The camera stands at zoom 32, wider than a wreck's 26, to follow it.
+- **The wreck turns into the ghost.** It goes white under the fireball and is off the road by 0.55 s (`LEAVE`), so
+  until the new taxi there is only the ghost. Left lying there it was hardly bent, and read as a new taxi before the
+  new taxi.
 - **The ghost is the taxi as it stood**, shop parts and all, with its wheels and sills melted into a wispy tail. It is
   drawn by the unlit material: the camera never turns, so how see-through each vertex is gets worked out on the CPU
   and a wreck compiles no shader.
@@ -5863,8 +5866,8 @@ what the motor does to the drive stays. It was a whole jet engine on pylons over
 "more integrated and less like a giant rocket engine just strapped to a taxi". A wide steel scoop on the hood came between,
 and he cut it: "paint the hood red and put a little like rocket symbol or something on it. No scoop, cowl, nothing". The
 old box body (`?taxibody=classic`) keeps its motor. It burns whenever Loco Mode is on, and through a drift's kick, and it
-is the only fire on the taxi: the Loco plume is not drawn, so a drift chain's violet, blue and teal are not either, and the
-bark on the press comes out of the nozzle (`TAXI_ROCKET_PIPE`, geometry/taxi.js). It lights with a bang, half as long again, and settles in about a
+is the only fire on the taxi: the Loco plume is not drawn. The rocket's flame wears the plume's colors instead, violet, blue
+and teal up a drift chain and blue on the gas station's boost (`tintJetFlame`), and the bark on the press comes out of the nozzle (`TAXI_ROCKET_PIPE`, geometry/taxi.js). It lights with a bang, half as long again, and settles in about a
 third of a second. The flame is the Loco plume's own shape (`geometry/firetongue.js`), 4.3 units long to the plume's 3,
 and a mesh on the car rather than a pool in the world, so it goes over a jump and round a roll with it, and the crash
 replay's tape has it.

@@ -70,6 +70,7 @@ final class PartsWire {
         magnet = Magnet(taxi: taxi, rig: rig, fitted: { rig.has("magnet") })
         ejector = Ejector(taxi: taxi, rig: rig, fitted: { rig.has("eject") }, heightAt: { Sightline.heightAt($0, $1) })
         jet = Jet(taxi: taxi, rig: rig, fitted: { rig.has("jet") })
+        rig.fireInk = { [weak game] in game?.fx?.locoFlame.layerColors }
         glove = Glove(cars: { traffic.cars }, taxi: taxi, fitted: { rig.has("glove") },
                       height: { rig.pose().position.y }, room: tossRoom, ground: tossGround)
         goose = Goose(taxi: taxi, fitted: { rig.has("goose") },

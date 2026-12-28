@@ -297,6 +297,8 @@ final class PartsMesh {
     private var mirrors: MirrorBall? = nil
     /// The paint in the pipes, and a number that moves with it (Game/PaintTrail.swift).
     var ink: (color: V3, version: Int) = (TRAIL_INKS[0], 0)
+    /// The rocket's flames, by silhouette: which color each corner is, and what they were last painted in.
+    private var fires: [Int: (layer: [Int], ink: [V3], colors: [Float], version: Int)] = [:]
     private var pipesBaked: (colors: [Float], ink: [Int])? = nil
     private var sun = V3(0, 1, 0), dark = 0.0
     /// Towards the camera the ball is seen from: the game's, or the startup screen's.
@@ -361,6 +363,29 @@ final class PartsMesh {
                 var colors = p.colors
                 for i in p.ink { colors[i * 3] = Float(ink.color.x); colors[i * 3 + 1] = Float(ink.color.y); colors[i * 3 + 2] = Float(ink.color.z) }
                 out.append(TaxiPatch(name: name, colors: colors, version: ink.version))
+            }
+        }
+        if jet != nil, rig.jet.flame.n >= 0, let now = rig.fireInk() {
+            let n = rig.jet.flame.n, name = "taxi-jet-flame-\(n)"
+            if fires[n] == nil, let m = bake(name) {
+                // The kit has it in the plume's plain colors: which of the three each corner is.
+                let plain = [0xFF5D18, 0xFF9E12, 0xFFF6D8].map { f3(colorHex($0)) }
+                let layer = (0..<(m.colors.count / 3)).map { i -> Int in
+                    let c = SIMD3<Float>(m.colors[i * 3], m.colors[i * 3 + 1], m.colors[i * 3 + 2])
+                    return plain.indices.min { simd_length(plain[$0] - c) < simd_length(plain[$1] - c) } ?? 0
+                }
+                fires[n] = (layer, [], m.colors, 0)
+            }
+            if var fire = fires[n] {
+                if fire.ink != now {
+                    for (i, k) in fire.layer.enumerated() {
+                        fire.colors[i * 3] = Float(now[k].x); fire.colors[i * 3 + 1] = Float(now[k].y); fire.colors[i * 3 + 2] = Float(now[k].z)
+                    }
+                    fire.ink = now
+                    fire.version = version
+                    fires[n] = fire
+                }
+                out.append(TaxiPatch(name: name, colors: fire.colors, version: fire.version))
             }
         }
         if rig.has("mohawk") {

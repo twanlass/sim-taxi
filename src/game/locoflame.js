@@ -216,12 +216,26 @@ export function createLocoFlame(scene, { back: tailBack = TAXI_TAILPIPE_BACK, he
 
   let clock = 0;
 
+  /** The plume's colors, and how much of it there is, off the state. */
+  function ink(heat) {
+    materials.forEach((material, k) => {
+      material.opacity = heat;
+      const ramp = driftColors[k];
+      const lo = Math.min(Math.floor(state.tier), ramp.length - 1);
+      tierColor.lerpColors(ramp[lo], ramp[Math.min(lo + 1, ramp.length - 1)], state.tier - lo);
+      material.color.lerpColors(baseColors[k], ramp[GAS_TIER], state.gas);
+      material.color.lerp(tierColor, state.split);
+      inks[k].position.setFromColor(material.color);
+      inks[k].scale.setScalar(heat);
+    });
+  }
+
   /**
    * @param dt   sim seconds, so a paused run holds the flame rather than letting it flicker on
    * @param car  the taxi — where it is and how its body is tipped, `crashed`, and `sidePipes` ({ back, height,
    *             side, splay }, or null for the tailpipe), and `gasBoost` (game/gasboost.js).
    *             Pipes that burn their `own` fire (the rocket engine, game/jet.js) put this one out: `state.heat`
-   *             still comes up, for the pedal that burns with it, and nothing is drawn
+   *             still comes up, for the pedal that burns with it, and so do the colors, for that fire; nothing is drawn
    * @param on   is Loco Mode being held right now?
    * @param surge is the drift kick on? Splits the plume into two and lengthens it — and burns even
    *              with the pill up, since the kick is speed the flame should be answering for.
@@ -245,6 +259,7 @@ export function createLocoFlame(scene, { back: tailBack = TAXI_TAILPIPE_BACK, he
       : Math.max(want, state.heat - step);
 
     if (state.heat <= 0 || car.sidePipes?.own) {
+      if (state.heat > 0) ink(clamp01(state.heat));
       if (group.visible) {
         group.visible = false;
         frames[state.frame].visible = false;
@@ -322,16 +337,7 @@ export function createLocoFlame(scene, { back: tailBack = TAXI_TAILPIPE_BACK, he
     // Fades with the envelope as well as shrinking with it: a plume that only scales pops out of
     // existence at its smallest size instead of going out. And turns violet with the split, so the
     // drift kick is a different fire from the ordinary one (`locoFlameDrift*` in palette.js).
-    materials.forEach((material, k) => {
-      material.opacity = heat;
-      const ramp = driftColors[k];
-      const lo = Math.min(Math.floor(state.tier), ramp.length - 1);
-      tierColor.lerpColors(ramp[lo], ramp[Math.min(lo + 1, ramp.length - 1)], state.tier - lo);
-      material.color.lerpColors(baseColors[k], ramp[GAS_TIER], state.gas);
-      material.color.lerp(tierColor, state.split);
-      inks[k].position.setFromColor(material.color);
-      inks[k].scale.setScalar(heat);
-    });
+    ink(heat);
   }
 
   return {

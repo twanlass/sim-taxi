@@ -258,6 +258,8 @@ final class PartsRig {
 
     // --- The rocket engine ---
     var jet = JetPose()
+    /// What its fire burns in, outermost first: the Loco plume's colors, which go up a drift chain. The tape has the plume's.
+    var fireInk: () -> [V3]? = { nil }
     /// The frame it shakes in, on the drawn taxi.
     func placeJet() -> (position: V3, turn: Q4, scale: Double) {
         let l = load()

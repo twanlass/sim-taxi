@@ -1903,7 +1903,7 @@ const ejector = createEjector({
 scene.add(ejector.stream);
 for (const tongue of [...ejector.flame, ...ejector.blast]) markEmissive(tongue, 'flame');
 // The rocket engine (shop part `jet`, game/jet.js): Loco Mode's fire off the trunk, in place of the plume.
-const jet = createJet({ taxi: traffic.taxi, group: traffic.taxiGroup, ...traffic.taxiJet, fitted: () => wornParts.jet > 0 });
+const jet = createJet({ taxi: traffic.taxi, group: traffic.taxiGroup, ...traffic.taxiJet, fitted: () => wornParts.jet > 0, inks: () => locoFlame.materials.map((m) => m.color) });
 for (const flame of traffic.taxiJet.flames) markEmissive(flame, 'flame');
 // Hit hard enough, low enough, the taxi loses whichever of the four it has (game/partloss.js).
 const partLoss = PARTS_HOLD ? null : createPartLoss({
@@ -3794,7 +3794,7 @@ const tape = shot ? null : createTape(scene, {
     },
   },
   exclude: (mesh) => reelClassic && mesh.name === 'boat-wake',
-  onApply: () => { locoFlame.fromTape(); racerFlame.fromTape(); traffic.taxiStockWheels(); },
+  onApply: () => { locoFlame.fromTape(); racerFlame.fromTape(); jet.paint(); traffic.taxiStockWheels(); },
 });
 const replayOverlay = document.getElementById('replay');
 // The iris-out that closes every run (game/iris.js) took the polaroid's place (Tyler, 2026-12-05:

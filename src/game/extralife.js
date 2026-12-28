@@ -22,6 +22,9 @@ import { isGhostPart } from '../geometry/ghostoutline.js';
 
 /** Seconds of wall clock after the wreck. */
 export const RISE = 0.4;               // the ghost lifts out, once the fireball has opened
+// The wreck goes white and is gone as the ghost thickens over it: left lying there, it was hardly bent and read as a
+// new taxi already, and then came another (Tyler, 2026-12-27).
+export const LEAVE = RISE + 0.15;
 export const RESPAWN = 2.05;           // the new taxi
 export const GONE = 2.9;               // the ghost has faded
 /** How long the new taxi flashes for, and nothing can hurt or bust it. */
@@ -330,7 +333,12 @@ export function createExtraLife({ scene, group, halo, setWhite, onRespawn = () =
       if (!run) return;
       run.t += dt;
       draw(run.t);
-      if (!run.respawned && run.t >= RESPAWN) { run.respawned = true; onRespawn(); }
+      if (!run.respawned) {
+        const there = run.t < LEAVE;
+        setWhite(there ? smooth((run.t - 0.15) / (RISE - 0.15)) : 0);
+        group.visible = there;
+      }
+      if (!run.respawned && run.t >= RESPAWN) { run.respawned = true; group.visible = true; onRespawn(); }
       if (!run.respawned) return;
       const since = run.t - RESPAWN;
       const { white, size } = flashAt(since);
@@ -354,6 +362,7 @@ export function createExtraLife({ scene, group, halo, setWhite, onRespawn = () =
       if (!run) return;
       run = null;
       root.visible = false;
+      group.visible = true;
       group.scale.setScalar(scale);
       setWhite(0);
     },

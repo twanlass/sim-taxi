@@ -10602,6 +10602,8 @@ function rideToPickup() {
   let sank = 0;
   let bad = 0;
   let whitest = 0;
+  let gone = 0;
+  let both = 0;
   for (let f = 0; f < 60 * 6 && life.safe(); f++) {
     life.update(1 / 60);
     clock += 1 / 60;
@@ -10613,12 +10615,15 @@ function rideToPickup() {
       for (let i = 3; i < c.length; i += 4) if (!(c[i] >= 0 && c[i] <= 1)) bad++;
       if (!life.soul.geometry.attributes.position.array.every(Number.isFinite)) bad++;
     }
+    if (!taxi.group.visible) gone++;
+    if (!seen.includes('new') && taxi.group.visible && clock > RISE + 0.2) both++;
     if (newAt === null && seen.includes('new')) newAt = clock;
     if (seen.includes('new')) whitest = Math.max(whitest, white);
     if (readyAt === null && seen.includes('ready')) readyAt = clock;
   }
   check('the ghost rises without sinking, and is gone', early && sank === 0 && bad === 0 && top > 12 && !life.root.visible && soulAt(GONE).alpha === 0 && soulAt(RISE).alpha === 0,
     `${top.toFixed(1)} up, ${sank} frames down, ${bad} bad numbers`);
+  check('the wreck is off the road while its ghost rises, and the new taxi is on it', both === 0 && gone > 80 && taxi.group.visible, `${gone} frames with no taxi`);
   check('one new taxi, then one all-clear, and the taxi is left its own size and colour',
     seen.join() === 'new,ready' && Math.abs(newAt - RESPAWN) < 0.03 && Math.abs(readyAt - RESPAWN - FLASH) < 0.04
       && whitest === 1 && white === 0 && Math.abs(taxi.group.scale.x - size) < 1e-9 && flashAt(FLASH).size === 1,
@@ -11976,6 +11981,17 @@ function rideToPickup() {
       // The rocket engine is the only fire on the taxi: the plume goes out under it, and still heats the pedal.
       for (let step = 0; step < 30; step++) rod.update(1 / 60, { ...still, sidePipes: TAXI_ROCKET_PIPE }, true, step > 15);
       check('no Loco plume with the rocket engine on, held or kicking', !rod.group.visible && rod.state.heat === 1, `heat ${rod.state.heat}`);
+      // ...and its flame is painted in what the plume would have been, up the chain and back.
+      const car = createTaxiMesh();
+      const cab = { ...still, v: 20, staged: false, sidePipes: TAXI_ROCKET_PIPE };
+      const jet = createJet({ taxi: cab, group: car.group, ...car.jet, fitted: () => true, inks: () => rod.materials.map((m) => m.color) });
+      const seen = [[false, 0], [true, 0], [true, 1], [true, 2], [false, 2]].map(([surge, tier]) => {
+        for (let step = 0; step < 60; step++) { rod.update(1 / 60, cab, true, surge, 1, tier); jet.update(1 / 60, true); }
+        const c = car.jet.flames.find((m) => m.visible).geometry.attributes.color;
+        return [0, 1, 2].map((k) => new THREE.Color().fromBufferAttribute(c, (k * c.count) / 3 + 1).getHexString()).join();
+      });
+      const want = ['', 'Drift', 'Chain2', 'Chain3', ''].map((t) => ['Outer', 'Mid', 'Core'].map((l) => new THREE.Color(PALETTE[`locoFlame${t}${l}`]).getHexString()).join());
+      check('the rocket burns in the drift chain\'s colors, and goes back to orange', seen.join('|') === want.join('|'), seen.map((s) => s.split(',')[0]).join(' '));
     }
 
     // `?flames=classic` splays the pair into the old V, tips 3.1 apart.
@@ -15276,7 +15292,7 @@ function rideToPickup() {
     check('the hot rod\'s hood flaps round the motor, which stays put',
       hoodUp > 0.1 && shown('taxi-hood-bay') && !shown('taxi-hood-hinge') && crown('taxi-part-motor') === motor, `up ${hoodUp.toFixed(2)}`);
     car.damage.setHood(null);
-    const rides = ['magnet', 'eject', 'jet'].map((id) => {
+    const rides = ['magnet', 'eject', 'spoiler', 'jet'].map((id) => {
       const part = id === 'eject' ? 'taxi-part-seat' : `taxi-part-${id}`;
       settle({ [id]: 1 }, 'setBoot', null);
       const down = pointsOf(part);
@@ -15289,7 +15305,7 @@ function rideToPickup() {
       const back = Math.max(...pointsOf(part).map((v, i) => v.distanceTo(down[i])));
       return { id, moved, ok: open && moved > 0.05 && back < 1e-6 };
     });
-    check('a sprung trunk goes up with the magnet, the seat or the rocket on it, and shuts with it',
+    check('a sprung trunk goes up with the magnet, the seat, the spoiler or the rocket on it, and shuts with it',
       rides.every((r) => r.ok), rides.map((r) => `${r.id} ${r.moved.toFixed(2)}`).join(', '));
 
     // The rocket engine (game/jet.js): dark until Loco Mode, one flame at a time while it is on, and out after.
