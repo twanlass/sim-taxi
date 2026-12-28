@@ -71,9 +71,12 @@ struct GameOverlay: View {
                     PadShopButton(up: model.shopUp, layout: layout)
                     #endif
                     HUDView(model: model, layout: layout, actions: actions)
+                    RideChipView(model: model, layout: layout)
                     CargoDock(model: model, layout: layout)
+                    ItemSlotView(model: model, controls: controls, layout: layout)
                     #if os(iOS)
                     ControlsTouchLayer(layout: layout, live: controlsLive, shop: model.shopUp ? ShopButton.rect(layout) : nil,
+                                       item: model.item.id.flatMap { partOf($0) }?.tap == true && model.item.left == nil ? layout.itemHit : nil,
                                        actions: actions, state: controls)
                         .frame(width: 0, height: 0)
                     #endif
@@ -105,7 +108,7 @@ struct GameOverlay: View {
                 .allowsHitTesting(model.garage == nil && !model.reelFull)
                 .accessibilityHidden(model.garage != nil)
                 if let deck = model.garage { GarageMenuHost(deck: deck) }
-                if model.reelFull { ReelFullView(model: model, layout: layout, actions: actions) }
+                if model.reelFull { ReelFullView(layout: layout, actions: actions) }
                 WipeView(model: model)
                 // The startup screen over everything (UI/SplashHost.swift), its load bar over that.
                 if splash.covering { SplashHost().ignoresSafeArea() }

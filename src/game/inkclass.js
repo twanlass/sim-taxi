@@ -9,7 +9,7 @@
  * A car can turn police and back, so that is marked per instance, in the last row of its matrix: always zero in a
  * transform, and three drops it when it places the vertices.
  */
-import { Fn, buffer, float, instanceIndex, mix, step, uniform, varying } from 'three/tsl';
+import { Fn, buffer, float, instanceIndex, mix, mrt, step, uniform, varying, vec4 } from 'three/tsl';
 
 /** `outline`: a silhouette and nothing inside it, for a thing whose detail is all small paint (the roof donut's sprinkles). `haze`: whatever
  *  the sky has mostly taken, written by the frame's layout and never given to a mesh. */
@@ -17,6 +17,13 @@ export const INK = { scenery: 0, outline: 1 / 32, haze: 3 / 64, card: 1 / 16, gr
 export const inkAs = (object, kind) => {
   object.userData.ink = INK[kind];
   return object;
+};
+
+/** For a mesh that is there for its depth and too faint to see. The class blends by the pixel's alpha like all the rest, so
+ *  one this faint leaves no mark, and the ink outlined the shape nobody was meant to see. This writes it whole. */
+export const inkStamp = (material, kind) => {
+  material.mrtNode = mrt({ share: vec4(0, 0, INK[kind], 1) });
+  return material;
 };
 
 const ownClass = uniform(0).onObjectUpdate(({ object, material }) => {
@@ -38,7 +45,7 @@ export const inkClass = Fn((builder) => {
 
 /** Whether the frame draws ink at all (main.js): the Settings row reads it, and off, no matrix is marked. */
 export const inkState = { on: false };
-/** Mark a police car in the matrix about to be written for it. */
+/** Mark a police car in the matrix about to be written for it. A scared one (game/spook.js) is nothing to fear, so it loses the red line. */
 export function stampPolice(matrix, car) {
-  matrix.elements[3] = inkState.on && car.police ? 1 : 0;
+  matrix.elements[3] = inkState.on && car.police && !car.scared ? 1 : 0;
 }

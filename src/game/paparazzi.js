@@ -179,6 +179,7 @@ export function createPaparazzi({ scene, traffic, rng, seen = () => true, onLost
     if (!car) return false;
     traffic.wearSkin(car, skinFor(rig), rig.group);
     car.guestWreck = wreckFor(rig);
+    car.guestMend = () => { rig.group.visible = true; };
     car.paparazzi = true;
     car.route = [];
     car.chase = CHASE_SHARE;
@@ -315,6 +316,7 @@ export function createPaparazzi({ scene, traffic, rng, seen = () => true, onLost
         if (rig.offFrame >= OFF_FRAME) retire(rig);
         continue;
       }
+      // One the monster wheels flattened counts as shaken off too, though it is up and after you again.
       if (car.crashed) { rig.wrecked = true; continue; }
       chase(rig);
       const near = Math.hypot(car.x - taxi.x, car.z - taxi.z);

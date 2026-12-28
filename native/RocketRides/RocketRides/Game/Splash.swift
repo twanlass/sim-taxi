@@ -14,7 +14,8 @@ import simd
 //
 // Default path only: the logo on (`?splashlogo=classic` is not ported), the word standing through the
 // load (`?splashwait=classic` is not), the burnout (`?splashburnout=classic` is not), the side camera
-// (`?splashcam=classic`, the quarter view, is not), the city's asphalt (`?splashroad=classic` is not).
+// (`?splashcam=classic`, the quarter view, is not), the angled landing
+// (`?splashangle=classic` is not), the city's asphalt (`?splashroad=classic` is not).
 
 // --- Timeline, in seconds from the moment the drop is allowed to start ---------------------------
 /// The letters popping up out of the black one after another (only seen when the word does not
@@ -102,7 +103,18 @@ func splashNormalize(_ v: V3) -> V3 {
 let SPLASH_VIEW = SplashCamView(dir: V3(0, sin(SIDE_ELEVATION), cos(SIDE_ELEVATION)), heading: 0, fitHalfW: 5)
 /// The quarter-turn and a bit it unwinds on the way down, so it tumbles in rather than lowering.
 private let FALL_SPIN = 1.1
-/// The drawn body's half-width; its half-length is `TAXI_TAILPIPE_BACK`. Not the sim's 1.7 / 2.
+/// It lands turned a little toward the camera and steers left out of it (splash.js `LAND_ANGLE`): the
+/// burnout swings the tail round about the front axle for `SWING` of the angle, the launch drives off
+/// the rest with the nose along its own path, and the front wheels point the way out from the settle.
+let SPLASH_LAND_ANGLE = 20 * (Double.pi / 180)
+private let SWING = 0.65
+private let SWING_FROM = 0.2
+private let STRAIGHTEN = 2.0
+private let LOCK_GAIN = 1.4
+/// geometry/taxi.js `TAXI_FRONT_AXLE_FWD` (the front wheel anchor), here because the pose is a pure function.
+private let FRONT_AXLE = 1.02 * TAXI_SCALE
+private func smooth(_ u: Double) -> Double { let k = max(0, min(1, u)); return k * k * (3 - 2 * k) }
+/// The drawn body's half-length is `TAXI_TAILPIPE_BACK`. Not the sim's 1.7 / 2.
 private let HALF_W = (1.7 / 2) * TAXI_SCALE
 
 /// The frustum half-height for an aspect: whichever of the two fits binds.
@@ -171,13 +183,17 @@ func splashDropHeight(_ aspect: Double) -> Double { splashZoom(aspect) * (1 + RO
 /// tilt, except in the wheelie, which pivots about the tail).
 struct SplashPose {
     var x = 0.0, y = 0.0, z = 0.0, yaw = 0.0, pitch = 0.0, roll = 0.0, squash = 0.0, along = 0.0, wheelie = 0.0
+    /// The front wheels' lock, to the car's left.
+    var steer = 0.0
 }
 func splashPose(_ t: Double, _ aspect: Double) -> SplashPose {
     var y = 0.0
     var pitch = 0.0
     var roll = 0.0
     let heading = SPLASH_VIEW.heading
-    var yaw = heading
+    // How far the nose is still turned from the heading, toward the camera.
+    var turn = SPLASH_LAND_ANGLE
+    var spin = 0.0
     var squash = 0.0
     var along = 0.0
     var wheelie = 0.0
@@ -185,8 +201,8 @@ func splashPose(_ t: Double, _ aspect: Double) -> SplashPose {
     if t < SPLASH_LAND {
         let u = max(0, (t - SPLASH_STAGE_IN) / SPLASH_FALL)
         y = splashDropHeight(aspect) * (1 - u * u)
-        // Nose down and rolled as it comes in, unwinding the spin into the heading it will leave on.
-        yaw = heading + FALL_SPIN * pow(1 - u, 2)
+        // Nose down and rolled as it comes in, unwinding the spin into the angle it lands at.
+        spin = FALL_SPIN * pow(1 - u, 2)
         pitch = -0.22
         roll = 0.14
     } else {
@@ -225,11 +241,23 @@ func splashPose(_ t: Double, _ aspect: Double) -> SplashPose {
             roll += k * BURN_SHIVER * sin(s * 59 + 1.3)
         }
         along = BURN_CREEP * pow(min(1, s / SPLASH_BURNOUT), 2)
+        turn = SPLASH_LAND_ANGLE * (1 - SWING * smooth((s / SPLASH_BURNOUT - SWING_FROM) / (1 - SWING_FROM)))
     }
+    // The tail swings about the front axle, which stays where it landed: `ahead` along the heading and
+    // `aside` to its right (toward the camera).
+    var ahead = along + FRONT_AXLE * (cos(SPLASH_LAND_ANGLE) - cos(turn))
+    var aside = FRONT_AXLE * (sin(SPLASH_LAND_ANGLE) - sin(turn))
 
     if t >= SPLASH_IGNITE {
         let s = t - SPLASH_IGNITE
-        along += 0.5 * SPLASH_LAUNCH_ACCEL * s * s
+        let d = 0.5 * SPLASH_LAUNCH_ACCEL * s * s
+        along += d
+        // Easing onto the heading, the nose on the curve's own tangent so the car never slides sideways.
+        let slope = tan(turn)
+        let left = exp(-d / STRAIGHTEN)
+        ahead += d
+        aside += slope * STRAIGHTEN * (1 - left)
+        turn = atan(slope * left)
         // Up on the back wheels and holding there, with a little overshoot as the thrust bites.
         wheelie = SPLASH_WHEELIE * (1 - exp(-s * WHEELIE_RATE)) * (1 + 0.15 * exp(-s * 4) * sin(s * 14))
         pitch += wheelie
@@ -240,8 +268,9 @@ func splashPose(_ t: Double, _ aspect: Double) -> SplashPose {
     let tilt = pitch - wheelie
     y += abs(sin(roll)) * HALF_W + abs(sin(tilt)) * TAXI_TAILPIPE_BACK + sin(wheelie) * TAXI_TAILPIPE_BACK
 
-    return SplashPose(x: cos(heading) * along, y: y, z: -sin(heading) * along,
-                      yaw: yaw, pitch: pitch, roll: roll, squash: squash, along: along, wheelie: wheelie)
+    return SplashPose(x: cos(heading) * ahead + sin(heading) * aside, y: y, z: -sin(heading) * ahead + cos(heading) * aside,
+                      yaw: heading - turn + spin, pitch: pitch, roll: roll, squash: squash, along: along, wheelie: wheelie,
+                      steer: LOCK_GAIN * turn * smooth((t - SPLASH_TOUCHDOWNS[1]) / 0.3))
 }
 
 /// game/splashparts.js `splashPartPose`: how the shop part the taxi comes down in hangs on it `t` seconds
@@ -316,6 +345,8 @@ final class SplashSim {
     let debris: Debris?
     let pools: SplashPools
     weak var sound: SplashSoundSink?
+    /// How far the monster wheels stand the car up (`TaxiFit.ride`), for the flame.
+    let ride: Double
     let rng: Rng
     let landRing: V3
     let axles: (frontFwd: Double, frontTrack: Double, rearBack: Double, rearTrack: Double)
@@ -323,10 +354,11 @@ final class SplashSim {
     var aspect: () -> Double
 
     init(data: SplashData, debris: Debris?, pools: SplashPools, sound: SplashSoundSink?, sidePipes: SidePipes? = nil,
-         aspect: @escaping () -> Double) {
+         ride: Double = 0, aspect: @escaping () -> Double) {
         self.debris = debris
         self.pools = pools
         self.sound = sound
+        self.ride = ride
         self.aspect = aspect
         rng = Rng(0x5ef1a5)
         landRing = data.linear("landRing")
@@ -427,7 +459,7 @@ final class SplashSim {
         car.z = p.z
         car.yaw = p.yaw
         car.shownPitch = p.pitch
-        car.shownLift = p.y
+        car.shownLift = p.y + ride
         if debris != nil && t >= SPLASH_STAGE_IN { stepDebris(t, dtl, p) }
 
         while touched < SPLASH_TOUCHDOWNS.count && t >= SPLASH_TOUCHDOWNS[touched] {

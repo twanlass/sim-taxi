@@ -498,7 +498,7 @@ final class Race: TapedGuest {
                 let taxiRoute = findRoute(taxiFrom, (i2, j2))
                 let rivalRoute = findRoute(rivalFrom, (i2, j2), apart(routeLanes(taxiFrom, taxiRoute)))
                 guard let taxiRoute, let rivalRoute, !taxiRoute.isEmpty, !rivalRoute.isEmpty else { continue }
-                let gap = abs(estimateSeconds(taxiRoute, taxiFrom.d) - estimateSeconds(rivalRoute, rivalFrom.d))
+                let gap = abs(estimateSeconds(taxiRoute, taxiFrom.d, taxiFrom.j) - estimateSeconds(rivalRoute, rivalFrom.d, rivalFrom.j))
                 options.append((i2, j2, d, gap))
             }
         }
@@ -556,6 +556,7 @@ final class Race: TapedGuest {
         guard let car = traffic.enterGuest(near: XZ(x: at.x, z: at.z), isTruck: false) else { return false }
         traffic.wearSkin(car, { [unowned self] pos, quat, car in self.skin(pos, quat, car) }, rivalRoot)
         car.guestWreck = { [unowned self] in self.wreck() }
+        car.guestMend = { [unowned self] in lastWreck = nil; rival.shellVisible = true }
         lastWreck = nil         // one group: a new racer takes it back from a wreck still lying (a crush)
         car.route = []
         car.chase = 0
@@ -1103,7 +1104,8 @@ final class Race: TapedGuest {
         state.t += dt
         state.phaseT += dt
         let car = state.car
-        if car?.crashed == true {
+        // One the monster wheels flattened is up again in a few seconds, and still in the race.
+        if let car, car.crashed, !car.flat {
             state.car = nil
             offerVisible = false
         }
@@ -1116,7 +1118,7 @@ final class Race: TapedGuest {
                 if state.cooldown <= 0 && !summon() { state.cooldown = RaceK.RETRY_WAIT }
             }
         case "offer":
-            guard let car, !car.crashed else {
+            guard let car, !car.crashed || car.flat else {
                 offerOff(car)
                 leave()
                 break

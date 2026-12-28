@@ -122,6 +122,8 @@ export function createShiftDone({ parent = document.body, onShop }) {
       };
       step();
     },
+    /** From the buzzer until the street is back. */
+    isUp: () => Boolean(card),
     /** The sim's time scale under it; 1 when it is not up. */
     scale: () => (card ? shiftDoneScale(age()) : 1),
     /** Every frame: may the button be up? It waits for the street to be back. */

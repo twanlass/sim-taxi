@@ -254,8 +254,23 @@ func countTurns(_ route: [Int], _ fromDir: Int) -> Int {
     }
     return turns
 }
-func estimateSeconds(_ route: [Int], _ fromDir: Int) -> Double {
+/// What a river crossing costs over a plain block: the strip of land at each end of the bridge, at the
+/// pace a block is driven.
+let SEC_PER_CROSSING = (2 * BANK_LAND * SEC_PER_BLOCK) / PITCH
+/// How many times `route` crosses the river, set off from junction row `j`.
+func countCrossings(_ route: [Int], _ j: Int) -> Int {
+    guard let row = riverRow() else { return 0 }
+    var at = j, n = 0
+    for d in route where !isXAxis(d) {
+        let next = at + Int(dirSign(d))
+        if min(at, next) == row { n += 1 }
+        at = next
+    }
+    return n
+}
+func estimateSeconds(_ route: [Int], _ fromDir: Int, _ fromJ: Int) -> Double {
     Double(route.count) * SEC_PER_BLOCK + Double(countTurns(route, fromDir)) * SEC_PER_TURN
+        + Double(countCrossings(route, fromJ)) * SEC_PER_CROSSING
 }
 /// Seconds at cruise through `stops` in order; `onto` (a heading) asks for the lane, not the junction.
 func chainSeconds(_ from: RouteFrom, _ stops: [(i: Int, j: Int, onto: Int?)]) -> Double? {
@@ -264,7 +279,7 @@ func chainSeconds(_ from: RouteFrom, _ stops: [(i: Int, j: Int, onto: Int?)]) ->
     for stop in stops {
         let route = stop.onto != nil ? findRouteOnto(at, (stop.i, stop.j), stop.onto!) : findRoute(at, (stop.i, stop.j))
         guard let route else { return nil }
-        total += estimateSeconds(route, at.d)
+        total += estimateSeconds(route, at.d, at.j)
         at = RouteFrom(i: stop.i, j: stop.j, d: route.last ?? at.d)
     }
     return total

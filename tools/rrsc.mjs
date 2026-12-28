@@ -45,6 +45,26 @@ export async function openGame({ base, query, width = 852, height = 393, dpr = 1
   return { browser, page };
 }
 
+/**
+ * What the app has not ported, which a bake leaves off the map: standing in the city it would be a fence that
+ * is never hit, or a ramp that is not one.
+ */
+export const NOT_PORTED = '&fences=classic&ramptruck=classic&robolook=classic&spook=classic';
+
+/**
+ * A standing park bench is part of the parks' own mesh on the web, folded out of it when the taxi hits it
+ * (`standBench`, city/props.js). The app's city buffers never change, so there every bench is a body in the
+ * kit from the start and the parks' mesh is baked without them. Before the first key is read.
+ */
+export const foldBenches = (page) => page.evaluate(() => {
+  for (const p of window.__taxi.street.streetProps.props) {
+    if (!p.standIn) continue;
+    p.standIn(false);
+    p.standIn = null;
+    p.body.visible = true;
+  }
+});
+
 /** The uber shader's state and the AO constants, which a dump carries in its header. */
 export async function lookState(page) {
   const proc = await page.evaluate(async () => {

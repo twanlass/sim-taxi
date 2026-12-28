@@ -252,6 +252,13 @@ final class Dodger {
         onBegin()
     }
 
+    /// Something other than the taxi, coming from (-nx, -nz): run from it, as from a car.
+    func startle(_ x: Double, _ z: Double, _ yaw: Double, _ nx: Double, _ nz: Double, _ far: Double) {
+        if d.phase != nil { return }
+        begin(x, z, yaw)
+        startRun(ScatterThreat(need: far, nx: nx, nz: nz))
+    }
+
     private func isClear(_ w: TaxiWatch, _ env: DodgeEnv) -> Bool {
         if !w.live { return true }
         if t3Hypot(w.x - d.x, w.z - d.z) < CLEAR { return false }

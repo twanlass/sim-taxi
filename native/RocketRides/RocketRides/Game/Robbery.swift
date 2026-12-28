@@ -215,6 +215,29 @@ final class Robbery {
 
     /// The robbery's own cars: every cop that is not a patrol's.
     func fleet() -> [Car] { traffic.policeCars.filter { !$0.patrol } }
+    /// ...and the ones still after the taxi: not a cop that has spun on its oil (`spunOut` below). It stays in the
+    /// fleet until it is out of the picture, so nobody is sent in to replace it on the spot.
+    private func hunters() -> [Car] { fleet().filter { !$0.spunOut } }
+    /// `cop` has spun on the taxi's oil (OilSlick.swift) and is out of this getaway: bar dark, no longer looking,
+    /// and off to the far side of town as if it had been stood down (`stop`). Once it is out of the picture the
+    /// fleet's own recycling sends a fresh one, so oil buys a gap and not the whole getaway.
+    @discardableResult func spunOut(_ cop: Car) -> Bool {
+        let note = CopNotes.of(cop)
+        guard state.active, fleet().contains(where: { $0 === cop }), !note.arrest else { return false }
+        cop.spunOut = true
+        cop.siren = false
+        cop.chase = 0
+        cop.pursuit = 0
+        cop.roadblock = 0
+        note.blocking = nil; note.partnerOf = nil; note.summoned = nil; note.partnerStop = nil
+        cop.joinBlock = nil
+        cop.uturnWanted = false
+        if partner === cop { partner = nil; partnerLead = nil }
+        let out = (i: Double(taxi.i) > Double(GRID_I) / 2 ? 0 : GRID_I, j: Double(taxi.j) > Double(GRID_J) / 2 ? 0 : GRID_J)
+        cop.route = findRoute(planOrigin(cop), out, .service) ?? []
+        cop.routeConsumed = false
+        return true
+    }
     private func clearFleet() {
         arrest?.abandon()
         for cop in fleet() { traffic.retirePolice(cop) }
@@ -260,7 +283,7 @@ final class Robbery {
         let at = Aim(i: taxi.i, j: taxi.j, plan: taxi.route.prefix(CUT_OFF_AHEAD.max()!).map(String.init).joined(separator: ","))
         let moved = aimedAt == nil || aimedAt != at
         var nth = 0
-        for car in fleet() {
+        for car in hunters() {
             if car.crashed { continue }
             car.chase = 1
             let steps = CUT_OFF_AHEAD[nth % CUT_OFF_AHEAD.count]
@@ -285,7 +308,7 @@ final class Robbery {
         let to = state.lastSeen!
         let at = Aim(i: to.i, j: to.j, plan: "blind")
         if aimedAt == at { return }
-        for car in fleet() {
+        for car in hunters() {
             if car.crashed { continue }
             car.chase = 1
             car.uturnWanted = false
@@ -303,14 +326,14 @@ final class Robbery {
         if state.sinceEntry >= SEARCH_GAP {
             let near = XZ(x: nodeX(i, j), z: nodeZ(i, j))
             let gone = fleet().first { c in
-                c.crashed || (!seen(c) && hypot(c.x - taxi.x, c.z - taxi.z) > LOST_RANGE && hypot(c.x - near.x, c.z - near.z) > LOST_RANGE)
+                (c.crashed && !c.flat) || (!seen(c) && hypot(c.x - taxi.x, c.z - taxi.z) > LOST_RANGE && hypot(c.x - near.x, c.z - near.z) > LOST_RANGE)
             }
             if gone != nil ? traffic.retirePolice(gone!) : fleet().count < wanted() {
                 state.sinceEntry = 0
                 traffic.enterPolice(1, near: near)
             }
         }
-        for car in fleet() {
+        for car in hunters() {
             if car.crashed { continue }
             car.chase = 1
             car.uturnWanted = false
@@ -329,7 +352,7 @@ final class Robbery {
     private func entryGap() -> Double { state.heatChase ? HEAT_ENTRY_GAP : REENTRY_GAP }
     /// Does any cop in the fleet see the taxi? The patrol's own test, within SIGHT_RANGE.
     private func anyCopSees() -> Bool {
-        fleet().contains { cop in
+        hunters().contains { cop in
             if cop.crashed { return false }
             let dx = cop.x - taxi.x, dz = cop.z - taxi.z
             if dx * dx + dz * dz > SIGHT_RANGE * SIGHT_RANGE { return false }
@@ -340,9 +363,11 @@ final class Robbery {
     /// is empty. Seen on the way there, the heat climbs again, and at HEAT_RESCIND the drop-off is gone.
     private func runHeat(_ dt: Double) {
         state.sinceAlarm += dt
-        let eyes = anyCopSees()
+        // The fake siren: they are all looking at a cop car, from the first second of the getaway.
+        let fooled = taxi.fakeSiren
+        let eyes = !fooled && anyCopSees()
         if eyes || state.sinceAlarm >= HEAT_ARRIVE { state.spotted = true }
-        let sees = eyes || !state.spotted
+        let sees = !fooled && (eyes || !state.spotted)
         if sees || state.lastSeen == nil { state.lastSeen = (taxi.i, taxi.j) }
         // A fresh sighting re-aims the chase at the taxi on this frame rather than at the next junction.
         if sees && !state.seen { aimedAt = nil }
@@ -403,7 +428,7 @@ final class Robbery {
         let path = state.heatChase && !state.seen ? [] : upcoming()
         var onPath: [String: PathAt] = [:]
         for at in path { onPath["\(at.i),\(at.j)"] = at }
-        for cop in fleet() {
+        for cop in hunters() {
             if cop.crashed { continue }
             let note = CopNotes.of(cop)
             if let blocking = note.blocking {
@@ -479,7 +504,7 @@ final class Robbery {
         let J = (i: at.i, j: at.j)
         let jx = nodeX(J.i, J.j)
         let jz = nodeZ(J.i, J.j)
-        let free = fleet()
+        let free = hunters()
             .filter { c in c !== lead && !c.crashed && CopNotes.of(c).blocking == nil && !c.passing && c.pass == 0 && c.roadblock == 0 && c.state == "drive" }
             .map { (c: $0, d: abs($0.x - jx) + abs($0.z - jz)) }
             .filter { $0.d <= PAIR_REACH }
@@ -674,9 +699,9 @@ final class Robbery {
         if let drop, !taxi.crashed {
             // One of the cars that was after the robber comes after the taxi (patrol.pursueNearest);
             // the nearest of the rest make the arrest.
-            handOff(fleet())
+            handOff(hunters())
             let at = XZ(x: nodeX(drop.at.i, drop.at.j), z: nodeZ(drop.at.i, drop.at.j))
-            var crew = Array(fleet()
+            var crew = Array(hunters()
                 .filter { !$0.crashed && hypot($0.x - at.x, $0.z - at.z) <= ARREST_REACH }
                 .enumerated().sorted {
                     let a = hypot($0.element.x - at.x, $0.element.z - at.z), b = hypot($1.element.x - at.x, $1.element.z - at.z)
@@ -728,9 +753,11 @@ final class Robbery {
         var worstD = LOST_RANGE
         for cop in fleet() {
             let d = hypot(cop.x - taxi.x, cop.z - taxi.z)
-            if cop.crashed || (d > worstD && !seen(cop)) {
+            // Not a flat one: that gets up again (Game/Rollover.swift).
+            let gone = cop.crashed && !cop.flat
+            if gone || (d > worstD && !seen(cop)) {
                 worst = cop
-                worstD = cop.crashed ? .infinity : d
+                worstD = gone ? .infinity : d
             }
         }
         guard let worst else { return }

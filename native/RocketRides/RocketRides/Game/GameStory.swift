@@ -506,7 +506,7 @@ final class StoryWire {
 
     /// `bustByPolice(ram)` (L4416): the catch is a ram played as a bump, then the bust's ending.
     func bust(_ ram: Ram?) {
-        guard let flow, !fares.state.gameOver, !taxi.crashed else { return }
+        guard let flow, !fares.state.gameOver, !taxi.crashed, !taxi.untouchable else { return }
         if let ram {
             let closing = max(StoryWire.RAM_MIN_CLOSING, ram.closing)
             camera.kickShake(StoryWire.RAM_SHAKE)
@@ -574,8 +574,8 @@ final class StoryWire {
     func afterTraffic(_ dt: Double) {
         let over = fares.state.gameOver
         for (k, p) in patrols.enumerated() where patrolOut(k) { p.update(dt, boosting: game.boost.isEngaged() && !over) }
-        if getaway() && (robbery?.state.alarmed ?? false) && !over {
-            let cops = traffic.policeCars.filter { !$0.patrol && !CopNotes.of($0).arrest && !$0.staged }
+        if getaway() && (robbery?.state.alarmed ?? false) && !over && !taxi.fakeSiren {
+            let cops = traffic.policeCars.filter { !$0.patrol && !CopNotes.of($0).arrest && !$0.staged && !$0.spunOut }
             if let cop = getawayPin.update(dt, cops) {
                 let ram = ramOf(cop, taxi)
                 holdArrest(cop)
@@ -663,13 +663,15 @@ final class StoryWire {
         for p in patrols { p.setCooldownRange(r.0, r.1) }
     }
 
-    /// The "!" over the bank rider while they wait (`updateBankMark`, L3655).
+    /// The "!" over the bank rider or Santa while they wait (`updateBankMark`, L3655), at the marker's
+    /// anchor: its group is slid to the frame edge while they are out of frame, and up toward the camera.
+    /// StoryBridge takes it down there (`#bank-mark.at-edge`).
     private func updateBankMark() {
         let fare = fares.waitingAll().first { $0.quest && $0.slot.marker.groupVisible }
         if let fare {
             if talk["bankMark"] == nil {
                 let m = fare.slot.marker
-                say("bankMark", "", "", at: { SIMD3(m.groupPosition.x, FareMarkerConsts.MARKER_BASE, m.groupPosition.z) }, tagOnly: true, quest: true)
+                say("bankMark", "", "", at: { let a = m.anchorPoint(); return SIMD3(a.x, FareMarkerConsts.MARKER_BASE, a.z) }, tagOnly: true, quest: true)
             }
         } else if talk["bankMark"] != nil { hush("bankMark") }
     }
@@ -690,7 +692,8 @@ final class StoryWire {
 
     /// Late in the frame (L10286-10348): the cop lights, the cash trail, the two glows.
     func lateFx(_ dt: Double) {
-        copLights.update(traffic.policeCars, XZ(x: taxi.x, z: taxi.z), traffic.stats.time)
+        copLights.update(traffic.policeCars, XZ(x: taxi.x, z: taxi.z), traffic.stats.time,
+                         fake: taxi.fakeSiren ? game.parts?.siren.lit : nil)
         let spilling = game.boost.isActive() && fares.robbing() && !fares.state.gameOver
         cashTrail.feed(dt, spilling, taxi, TAXI_TAILPIPE_HEIGHT + deckHeightAt(taxi.x, taxi.z).y)
         cashTrail.update(dt)
@@ -736,6 +739,8 @@ final class StoryWire {
 
     /// The camera's claims (L9721-9824) that are the story's: the bust's pull-in (`endSpot`), the
     /// faceoff and the race's finale. True: the camera is taken this frame.
+    /// Something else has moved the camera in or out: back to where the player had it once that lets go.
+    func rememberZoom() { if raceZoomHome == nil { raceZoomHome = camera.state.zoom } }
     func frameCamera(_ dt: Double) -> Bool {
         if let home = raceZoomHome, raceShot == nil, raceWatch == nil, bustSpot == nil {
             camera.easeZoom(home, dt, game.aspect)

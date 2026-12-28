@@ -8,6 +8,6 @@ export default (ctx) => {
   const { foliageHits } = foliageCity(ctx);
   return {
     bodyR: FREE_TUNING.bodyR,
-    hits: foliageHits.map((f) => ({ kind: f.kind, x: f.x, z: f.z, y: f.y, r: f.r, post: f.post, color: ctx.linear(f.color) })),
+    hits: foliageHits.map((f) => ({ kind: f.kind, x: f.x, z: f.z, y: f.y, r: f.r, post: f.post, ...(f.bank ? { bank: true } : {}), color: ctx.linear(f.color) })),
   };
 };

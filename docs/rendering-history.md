@@ -9,6 +9,14 @@ The sections follow rendering.md's order and headings, and each links back to th
 Pull-request numbers and dates are given where the git history records them — most of this
 predates the repository's first commit here (2026-10-08) and is undated.
 
+## The straight river
+
+[Current](river.md#the-sandbar-and-the-curving-banks-sandbarclassic). Until 2026-12-28 the channel was one
+straight 15-unit cut from bank road to bank road, a wall, a walk and a railing on each side, with nothing in it but the
+boats. `?sandbar=classic` brings it back. Tyler had called it "a very static square line" the day before.
+A true meander was mocked and set aside: the bridges, the lift, the boats and the water shader all assume the
+crossings are straight, so only the banks between them bend.
+
 ## Wall detail — `city/facade.js`
 
 [Current](rendering.md#wall-detail--cityfacadejs). Until 2026-10-24 every tower wall was one baked

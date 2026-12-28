@@ -1,4 +1,5 @@
 import { partOf } from './upgrades.js';
+import { cardPicture as picture } from './itemslot.js';
 import { usd } from './garagebill.js';
 import { PACK_CSS, createOpening, packHtml } from './packopening.js';
 
@@ -21,8 +22,6 @@ import { PACK_CSS, createOpening, packHtml } from './packopening.js';
  * The pictures are the taxi's own parts, shot by tools/shopcards.mjs.
  */
 
-// `new URL` with the name in it is the form both Vite and plain node (the checks) can read.
-const picture = (id) => new URL(`../../assets/garage/card-${id}.webp`, import.meta.url).href;
 const PACK = 'pack';
 
 const COLORS = {

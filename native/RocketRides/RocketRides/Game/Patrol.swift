@@ -381,14 +381,16 @@ final class Patrol {
             if police.state.loose == nil || police.state.loose!.done { retire() }
             return
         }
-        guard let cop = state.cop, !cop.crashed, cop.police else {
+        guard let cop = state.cop, !cop.crashed || cop.flat, cop.police else {
             retire()
             return
         }
+        // Under the monster wheels: it carries on where it left off once it is up again.
+        if cop.flat { return }
         if state.phase == "arrest" { return }
         if taxi.crashed { return }
         let near = gap(cop)
-        let sees = boosting && near <= SPOT_RANGE && !taxi.staged
+        let sees = boosting && near <= SPOT_RANGE && !taxi.staged && !taxi.fakeSiren   // the fake siren fools them
         if state.phase == "patrol" {
             if blocked() {
                 leave(cop)
@@ -409,12 +411,18 @@ final class Patrol {
             driveOff(cop, dt)
             return
         }
+        // The fake siren went on: the chase is off, as if the taxi had got clear.
+        if taxi.fakeSiren {
+            lose(cop)
+            return
+        }
         state.elapsed += dt
         if rammedGrace > state.grace {
             state.grace = rammedGrace
             cop.ram = false
         }
         let seen = inSight(cop)
+        let slips = slip()
         steer(cop, seen)
         if cop.uturn != nil { turnedAt = state.elapsed }
         cop.uturnWanted = turnRound(cop)
@@ -439,13 +447,18 @@ final class Patrol {
             catchTaxi(cop)
             return
         }
-        state.clear = near > ESCAPE_RANGE ? state.clear + dt * slip() : max(0, state.clear - dt)
-        state.unseen = seen ? max(0, state.unseen - dt) : state.unseen + dt * slip()
+        state.clear = near > ESCAPE_RANGE ? state.clear + dt * slips : max(0, state.clear - dt)
+        state.unseen = seen ? max(0, state.unseen - dt) : state.unseen + dt * slips
         if state.clear >= ESCAPE_HOLD || state.unseen >= SIGHT_HOLD || state.elapsed > CHASE_MAX {
-            state.lost += 1
-            if resume { resumePatrol(cop) } else { leave(cop) }
-            onLost(cop)
+            lose(cop)
         }
+    }
+    /// The taxi has got away from it.
+    private func lose(_ cop: Car) {
+        state.lost += 1
+        pin.reset()
+        if resume { resumePatrol(cop) } else { leave(cop) }
+        onLost(cop)
     }
 
     /// Start the run over (main.js `rerun`): the cruiser off the road, a fresh opening cooldown. The
@@ -468,7 +481,7 @@ final class Patrol {
     /// Take over the nearest of `cops` (inside ESCAPE_RANGE) as a chase: the robbery's getaway is over
     /// and one of the cars that was after the robber comes after the taxi instead (robbery `handOff`).
     @discardableResult func pursueNearest(_ cops: [Car]) -> Car? {
-        if taxi.crashed || taxi.staged || state.phase == "chase" || state.phase == "arrest" { return nil }
+        if taxi.crashed || taxi.staged || taxi.fakeSiren || state.phase == "chase" || state.phase == "arrest" { return nil }
         var best: Car? = nil
         var bestD = ESCAPE_RANGE
         for cop in cops {
@@ -500,6 +513,17 @@ final class Patrol {
         state.hid += 1
         if resume { resumePatrol(cop) } else { leave(cop) }
         onHid(cop)
+        return true
+    }
+    /// `cop` has spun on the taxi's oil (OilSlick.swift): out of the chase for good. Bar dark, and once it has
+    /// collected itself it drives off the map rather than back on patrol, so it cannot spot the taxi again round
+    /// the next corner. Answers whether it was this patrol's, and chasing.
+    func spunOut(_ cop: Car) -> Bool {
+        guard cop === state.cop, state.phase == "chase" else { return false }
+        state.lost += 1
+        pin.reset()
+        leave(cop)
+        onLost(cop)
         return true
     }
     /// Is a patrol after the taxi, or has it just caught it? The robbery waits for both.

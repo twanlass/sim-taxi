@@ -11,7 +11,7 @@ final class TaxiMesh {
     let parts: TaxiPartsRig
     /// The shop's other parts (Game/PartsMesh.swift), on the player's own taxi; a stand-in's stay hidden.
     let street: PartsMesh?
-    private let frontBumper: KitNode?, hood: KitNode?, hoodCut: KitNode?
+    private let frontBumper: KitNode?, hood: KitNode?, hoodCut: KitNode?, hoodRocket: KitNode?
     private let steered: [KitNode]
     private let brakeLights: [KitNode]
     private let turnLeftLight: [KitNode]
@@ -81,6 +81,7 @@ final class TaxiMesh {
         frontBumper = kit.node("taxi-bumper-front", under: g)
         hood = kit.node("taxi-bonnet-chequer", under: g)
         hoodCut = kit.node("taxi-bonnet-cut", under: g)
+        hoodRocket = kit.node("taxi-part-hood-rocket", under: g)
         steered = ["taxi-wheel-right", "taxi-wheel-left"].compactMap { kit.node($0, under: g) }
         brakeLights = (0..<2).compactMap { kit.node("taxi-brake-\($0)", under: g) }
         turnLeftLight = (0..<2).compactMap { kit.node("taxi-turn-left-\($0)", under: g) }
@@ -133,8 +134,10 @@ final class TaxiMesh {
     func wear(_ fit: TaxiFit) {
         parts.set(fit)
         frontBumper?.visible = !fit.bar
-        hood?.visible = !fit.engine
-        hoodCut?.visible = fit.engine
+        hood?.visible = !fit.engine && !fit.jet
+        hoodCut?.visible = fit.motor
+        hoodRocket?.visible = fit.jet
+        hoodRocket?.scale = SIMD3(repeating: fit.jet ? 1 : 0)
     }
 
     func setSteer(_ angle: Double) {

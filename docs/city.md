@@ -1485,6 +1485,14 @@ evenly spaced furniture is more truthful than scattered furniture — then takes
 which comes out at two or three round a pocket park and five or six round a district. Every bench
 faces **into** the park.
 
+**The taxi can take one out** (`planParkBenches` in `game/streetprops.js`; Tyler, 2026-12-28: "make all benches
+smash able"): the slats fly, the iron goes over, and a new one comes up as the
+[post boxes](#the-post-box-and-the-hot-dog-cart) do. It lands no combo. A standing bench stays in the props mesh, at no
+draw call of its own; the hit folds its vertices away (`standBench`) and shows a body in its place. Anybody sitting on
+it jumps clear and stands in front of where it was until there is a bench again and nobody is looking
+(`stepSeat`, `game/neighbors.js`). The [courtyard's](#the-courtyard-block) two are behind a railing the taxi
+cannot pass, so they stay put.
+
 **Exactly one statue in a city**, the same shape of decision as the courtyard block and the helipad
 and taken for the same reason: rolled per park it came out two or three times on most seeds, and the
 third statue in a five-block city is a municipal habit rather than a landmark. It prefers a district,
@@ -1918,11 +1926,13 @@ framing that was a wallpaper of white rather than a street. Now, off the ground'
   (3.2 off an ordinary street's centreline; measured from the kerb so it lands right on a bank road
   that is a main road), a dull red lane running up to each junction box (or to a zebra) and a bicycle
   past each junction. On a bank road the lane runs straight on through every junction with nothing
-  on its river side, and stops only at the bridges. At the west ring road it carries on past the last
+  on its river side, and stops only at the bridges, `BANK_CORNER` short of them, where the bank's kerb
+  starts to curve ([river.md](river.md)). At the west ring road it carries on past the last
   junction to the coast, so it runs off into the edge fog rather than ending in view (not east, where
   the harbor's quays begin). A brighter red band across each junction mouth
   was cut (Tyler, 2026-11-25).
-- **Three one-offs**: a **green bike box** ahead of the stop line on one bike-street approach (the car
+- **Three one-offs**: a **green bike box** ahead of the stop line on one bike-lane approach, never
+  beside a rounded bank corner, where the lane has already ended (the car
   line moves back 2.2), an **amber hatched keep-clear box** across the road in front of the garage door,
   as a landmark for the depot (stripes one way only: a cross-hatch overlaps itself, and two worn cells
   on one plane are a z-fight; the centre dashes stop either side of it), and a **TAXI rank** on the
@@ -2004,7 +2014,8 @@ Shots `steam` and `steam-far`.
 (And, in a city with a V, the café tables, sandwich board and newspaper boxes on
 [its square](#the-little-flatiron-and-its-square): `planSquareProps`, the same props in every other way. No
 overtake reaches that far in, so only Joystick mode knocks them over. A table throws its three stools, a
-newspaper box its papers, and each goes over the way the taxi is going.)
+newspaper box its papers, and each goes over the way the taxi is going. The
+[riverwalk](river.md#the-sandbar-and-the-curving-banks-sandbarclassic) has more of all but the board.)
 
 Two blue post boxes and one hot dog cart under a red-and-yellow umbrella stand on the kerb near a
 corner (`game/streetprops.js`, geometry in `geometry/streetprops.js`, `?streetprops=classic` for
@@ -2045,6 +2056,59 @@ is back to zero 7.9 along the lane. That's short of the 8.6 hold line on the sho
 where the turn takes over. The probe drives every planned prop: 3/3 hit with the car's centre 1.28
 across from the prop's at the hit (drawn half-width 1.0 plus the prop's own), and at cruise none
 are touched.
+
+### The wooden fences
+
+Low board fences the taxi drives straight through, placed by `city/fences.js` and drawn and broken by
+`game/fencesmash.js` (`?fences=classic` for none). Tyler, 2026-12-27: "simple wood fencing ... visually
+is just fun to smash through", and then, on having them open shortcuts, the V's café, where "you can kind
+of sneak between the buildings".
+
+**Where.** Across every way through the alley behind the
+[little flatiron](#the-little-flatiron-and-its-square): one past each of its two back corners and one at
+the far end, so cutting through takes two. And down the basketball court's far sideline, so the court is
+in front of it and no player is behind it; a run breaks for the boom box, a bench or a trunk. No draw, so
+nothing else in the city moves for them. The two trees at the alley's mouths were brought in from 7.6 to
+6.5 off the middle, because they stood dead in front of the fences.
+
+**Board by board.** A run is one InstancedMesh of a unit box: posts, rails, boards, stubs and splinters.
+What the taxi's box touches flies, half of it off the bumper and half out to the side it was struck on
+(thrown at the car's own speed they passed through its doors all the way across); 45% of the boards snap
+and leave a stub. Boards within 1.35 of the gap are pulled over and stay leaning. They lie where they
+land for the run, except in the road, where they shrink away after 5s. Play again rebuilds it.
+
+**What it costs and pays.** No speed and no HP, the post box's terms: a fence that slowed the car would be
+a wall to go round. The first hit on each run lands **Knock Knock** (+0.5). Joystick mode only, like
+everything off the road.
+
+**Lighter than it looks.** The sun is behind every fence, so the side the camera sees is always in
+shade. Cedar (#B57C48) came out purple brown; `fenceWood` is a bright pine for that reason.
+
+### The fire hydrants
+
+Red hydrants on the kerb that the taxi takes off at the bolts, placed by `city/hydrants.js` and run by
+`game/hydrants.js` (`?hydrants=classic` for none). Tyler, 2026-12-28: "When hit, water shoots into the air
+for a bit until turned off".
+
+**Where.** City seed (`seed + 827`), up to 14 of them, one to a side of a built block and 13 apart. 0.5 in
+from the kerb like the post box, 4 off the corners because that is where riders stand, and only where the
+camera has a clear line. Off the lamps, the bags, the street props and the parked ramp trucks, one of which
+hid a hydrant completely in the first build. Neighbors walk round them. Up to three more stand on the
+[river's banks](river.md#the-sandbar-and-the-curving-banks-sandbarclassic).
+
+**The hit.** Any touch of the drawn taxi above 1 u/s, so an overtake that peeks up on to the pavement counts
+as well as Joystick mode. No speed and no HP. **Water Works** (+0.5). The hydrant goes up over the roof and
+bowls off up the street; one that stops in the road shrinks away after 6s. Neighbors within 4.5 run from it
+(`startle` in `game/scatter.js`, the same run they make from the taxi).
+
+**The water.** 9s at full pressure, then 2.6s of coughing down to nothing. Every drop is ballistic from the
+pipe and stretched along the way it is going, so the ones going up overlap into a column 6.6 high and the
+ones coming down come apart into rain. The first cut's drops were bigger and rounder and read as pebbles. A
+taxi standing on the pipe turns the column into a skirt from under its sills. The street under it goes dark
+from the kerb out, a puddle fills the gutter, and it dries over 9s. Driving through it does nothing to the car.
+
+**Until the shift is over.** The flange stays, dry, until the black screen between shifts, which puts every
+hydrant back along with wiping the paint. Play again does too. The water has no sound: there is no recording.
 
 ### The bag piles and the garbage truck
 
