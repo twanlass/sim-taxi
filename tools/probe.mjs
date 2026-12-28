@@ -66,6 +66,7 @@ import { createBreakEvents, EVENTS } from '../src/game/breakevents.js';
 import { createLunchRush, offDutyCorner, BAGS, BAG_PAY, CLEAR_BONUS, COLD_SECONDS } from '../src/game/lunchrush.js';
 import { createSantaRun, PRESENTS, PRESENT_PAY, COLLECT_SECONDS } from '../src/game/santarun.js';
 import { createWeatherTurn, coverAt as weatherCoverAt } from '../src/game/weather.js';
+import { createFleetMesh, FLEET_LOOKS, FLEET_LEN } from '../src/geometry/robofleet.js';
 import { roboShellParts, roboBandGeometry, roboWellLiners, createRoboTaxiMesh, roboDoorGeometries } from '../src/geometry/robotaxi.js';
 import { setFareSeconds } from '../src/game/fares.js';
 import { stageCar, ROBO_SPEED } from '../src/sim/traffic.js';
@@ -15155,6 +15156,7 @@ function rideToPickup() {
     'fire engine': [createFireTruckMesh().group, 4],
     'garbage truck': [createGarbageTruckMesh().group, 4],
     'robo-taxi': [createRoboTaxiMesh(CAR_LEN, CAR_W).group, 5],
+    ...Object.fromEntries(FLEET_LOOKS.map((look) => [`robo-taxi (${look})`, [createFleetMesh(look).group, 5]])),
   };
   for (const [name, [root, expected]] of Object.entries(skinned)) {
     const rims = [];
@@ -25950,6 +25952,64 @@ let chopperOrder; // likewise
     g.dispose();
   }
 
+  // The three bodies that replaced the pod (geometry/robofleet.js). They are folded sheets, so no
+  // point inside is a middle every face points away from: looked at from eight headings at the
+  // game's own pitch instead, the first face a sightline meets must be one that draws.
+  {
+    let rays = 0;
+    let holes = 0;
+    const odd = [];
+    const front = new THREE.MeshBasicMaterial();
+    const both = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+    const caster = new THREE.Raycaster();
+    const pitch = THREE.MathUtils.degToRad(33.05);
+    for (const look of FLEET_LOOKS) {
+      const rig = createFleetMesh(look);
+      rig.group.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromBufferAttribute(rig.body.geometry.attributes.position)
+        .applyMatrix4(rig.body.matrixWorld);
+      const long = box.max.x - box.min.x;
+      // `len` is what traffic queues behind: never short of the drawn body.
+      if (long > FLEET_LEN + 0.02 || long < FLEET_LEN * 0.9) odd.push(`${look} is ${long.toFixed(2)} long`);
+      const solid = new THREE.Mesh(rig.body.geometry, front);
+      solid.matrixAutoUpdate = false;
+      solid.matrixWorld.copy(rig.body.matrixWorld);
+      for (let h = 0; h < 8; h++) {
+        const yaw = h * Math.PI / 4 + 0.05;
+        const to = new THREE.Vector3(Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch), Math.sin(yaw) * Math.cos(pitch));
+        const right = new THREE.Vector3(-Math.sin(yaw), 0, Math.cos(yaw));
+        const up = right.clone().cross(to);
+        const away = to.clone().negate();
+        for (let i = -10; i <= 10; i++) {
+          for (let j = -7; j <= 7; j++) {
+            caster.set(new THREE.Vector3(0, 1.3, 0).addScaledVector(right, i * 0.28).addScaledVector(up, j * 0.25)
+              .addScaledVector(to, 20), away);
+            solid.material = both;
+            const any = caster.intersectObject(solid)[0];
+            if (!any) continue;
+            rays += 1;
+            solid.material = front;
+            const drawn = caster.intersectObject(solid)[0];
+            if (!drawn || drawn.distance - any.distance > 0.02) holes += 1;
+          }
+        }
+      }
+      // The door: only the side asked for opens, and it is put away shut.
+      const open = () => rig.doorPanels.filter((m) => m.parent.visible);
+      const zOf = (m) => new THREE.Box3().setFromObject(m).getCenter(new THREE.Vector3()).z;
+      for (const side of [1, -1]) {
+        rig.setDoor(side, 1.25);
+        rig.group.updateMatrixWorld(true);
+        const leaves = open();
+        if (!leaves.length || leaves.some((m) => zOf(m) * side < 0.8)) odd.push(`${look}'s door on side ${side}`);
+      }
+      rig.setDoor(0, 0);
+      if (open().length) odd.push(`${look}'s door stays out`);
+    }
+    check('robo-taxi: the three bodies face out from every heading, fit the length traffic is told, and open the door asked for',
+      rays > 1500 && holes === 0 && odd.length === 0, `${holes}/${rays} sightlines through a reversed face; ${odd.join(', ') || 'nothing odd'}`);
+  }
+
   setCityOccluders(buildings.mesh);
   const rScene = new THREE.Scene();
   const rTraffic = createTraffic(makeRng(seed + 760), rScene, 24, 24);
@@ -25958,6 +26018,8 @@ let chopperOrder; // likewise
   setFareSeconds(900);
   rFares.state.delivered = 1;
   const robos = createRoboTaxis({ rng: makeRng(seed + 762), scene: rScene, traffic: rTraffic, fares: rFares, soon: true });
+  const dealt = new Set(robos.state.robos.map((r) => r.rig.look));
+  let misLong = 0;
   let fastest = 0;
   let shared = 0;
   let movingSteals = 0;
@@ -25989,6 +26051,7 @@ let chopperOrder; // likewise
       for (const f of board) if (!rFares.state.fares.includes(f) && !allowed.has(f)) badSteals += 1;
     }
     for (const car of robos.cars()) fastest = Math.max(fastest, car.v);
+    for (const car of robos.cars()) if (car.len !== FLEET_LEN) misLong += 1;
     for (const car of robos.cars()) {
       if (car.uturn && !turning.has(car)) { roboUturns += 1; turning.add(car); }
       if (!car.uturn) turning.delete(car);
@@ -25999,6 +26062,10 @@ let chopperOrder; // likewise
   check('robo-taxis: they take waiting riders, standing still at the corner, never two after one rider',
     robos.state.stolen >= 2 && steals === robos.state.stolen && movingSteals === 0 && shared === 0 && badSteals === 0,
     `${robos.state.stolen} taken in 240s (${steals} events), ${movingSteals} on the move, ${shared} frames sharing a rider`);
+  // Tyler, 2026-12-28: "Could we use all three to mix it up?"
+  check('robo-taxis: each wears a different body, and traffic knows how long it is',
+    dealt.size === Math.min(robos.state.robos.length, FLEET_LOOKS.length) && misLong === 0,
+    `${[...dealt].join(', ')} over ${robos.state.robos.length} cars, ${misLong} frames at the wrong length`);
   // Tyler, 2026-11-07: "I don't think robo taxis should u-turn." They drive the lap instead.
   check('robo-taxis: they drive the riders they take to their drop-offs and let them out standing still, never turning round',
     robos.state.delivered >= 1 && movingDrops === 0 && roboUturns === 0,

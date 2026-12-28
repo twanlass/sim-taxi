@@ -3195,10 +3195,10 @@ build, and read as a ride that could time out; a robo ride has no clock and neve
 says "occupied" and nothing else. **And a thin cyan route line** (main.js `roboLines`, ~4px, the
 taxi's band at `halfWidth` 0.25) runs from each car to the rider it has claimed and then to their
 drop-off, as the taxi's does; none while it wanders. A lane-wide claim band was cut the day before
-as noise; this is the thin retry (Tyler, 2026-11-27). **Its door lifts** for
-the rider getting in and getting out: a gull-wing panel of the kerb-side flank rising about a roof
-hinge (geometry/robotaxi.js `setDoor`), gull-wing because nothing else in town opens that way and
-upward motion reads at play zoom where a swing along the flank would not. **No "Rider stolen!"
+as noise; this is the thin retry (Tyler, 2026-11-27). **Its door opens** for
+the rider getting in and getting out, on the kerb side (`setDoor`): Blade's flank lifts about the
+roof line like a gull wing, and Arrow's and Prism's part in the middle and slide along the car over a
+lit cabin. Both read at play zoom, where a swing along the flank would not. **No "Rider stolen!"
 callout** any more ("confusing"): the rider running to the car, the door and the pie say it.
 `?riders=classic` brings the callout back and drops the pie.
 
@@ -3523,7 +3523,7 @@ still open (Tyler, 2026-11-30: "might just be timed shifts").
   map for the current spawn gap rather than a fixed wait.
 - **Ramming one** — any bump — stands it down for `DOWN_SECONDS` (10) where the hit left it
   (`disable` in game/robotaxi.js): lamps and the whole belly band blinking orange
-  (`PALETTE.roboDown`), a shower of sparks as it goes down and a pop every half second after, the pod
+  (`PALETTE.roboDown`), its roof sign reading OOPS, a shower of sparks as it goes down and a pop every half second after, the body
   lurched over onto one side on a spring (twitching at each spark), its route line gone, and its
   claim dropped so that rider is free for the taxi or another robo-taxi, clock running again. A rider
   already aboard pops out onto the kerb for the taxi to take ([robo-taxis](#robo-taxis),
@@ -3539,7 +3539,7 @@ value.
 
 ## Robo-taxis
 
-The city council's driverless cabs (game/robotaxi.js, body in geometry/robotaxi.js): two of them,
+The city council's driverless cabs (game/robotaxi.js, bodies in geometry/robofleet.js): two of them,
 on the map from the first drop-off, and they **take your riders**. `?robotaxi=classic` turns them
 off; `?robotaxi=soon` brings them on from the start. In Story they stay off the road on every day of the week, because they
 roll out at Monday's buzzer ([the week](#the-week), days.js `robo`). **In Arcade the shifts bring
@@ -3564,16 +3564,25 @@ them: the taxi, or another robo-taxi. Picking one up lands **Snatched!** (`fare.
 half step as beating a lock-on. Writing one off with a rider in it spills them the same way. With
 nowhere free to land them, the rider stays aboard as before. `?robospill=classic` keeps them aboard.
 
-**What one is.** A guest car in traffic wearing a pod with no front or back, drawn at the taxi's
-size (`ROBO_SCALE`, the taxi's 1.18) so it reads as a little minivan rather than a small car: an elongated box with
-domed ends and rounded sides, the same shape both ways, so you cannot tell which way it is about to
-go. Everything above the beltline is one dark glass canopy all the way round; below it is silver,
-with real wheel wells cut into it (a dark lined opening with a trim lip round it) over four
-smooth ball tyres, a sensor puck on the roof wearing a cyan ring, and a
-thin cyan belly band all the way round just under the glass, with two points of light chasing round
-it (a shader on the band, `bandMaterial`; the bloom's copy inherits it, so the glow chases too). The silver is the one `FINISH.CHROME` part
-in the game (util/geo.js): metal with most of its diffuse traded for mirror, so the sky and the
-skyline do the colouring. Cyan is the robot's colour and nothing else in the game uses it.
+**What one is.** A guest car in traffic wearing one of three bodies (geometry/robofleet.js), picked
+by Tyler out of six rounds of mockups (2026-12-28: "Could we use all three to mix it up?"). They are
+one family: folded white panels with hard edges, wraparound black glass, black and white checks,
+three-spoke wheels, a cyan light line and a cyan fin on the roof that says TAXI.
+
+- **Blade** is a low wedge, one line from the nose up to a tall tail.
+- **Arrow** is a tall cabin set back behind a pointed nose, so you can tell which end is the front.
+- **Prism** is a bus with chamfered corners and dark windows all round.
+
+Cyan light at the front and red at the back is the family's rule for which way one is going, and
+cyan is still the robot's colour and nothing else in the game uses it. Main.js shuffles the three per
+run and deals them out in turn, so three on the road are always three different ones. The hard edges
+are deliberate, against the house habit of smooth normals: the folds are the design.
+
+They are drawn at `FLEET_SCALE` (1.1) and come out up to `FLEET_LEN` (5.6) long, half as long again
+as a car, so the car says so (`car.len`): traffic queues behind the drawn tail, and the collision
+envelope covers it with a third circle in the middle, as a box truck's does (`isLongBody` in
+sim/traffic.js). One with a rider in it lights a **head and shoulders on the glass**. `?robolook=`
+picks one look, or `classic` for [the silver pod](gameplay-history.md#the-silver-robo-pod-until-2026-12-28).
 
 **How it drives.** `car.robo` is all the traffic model knows (sim/traffic.js): `ROBO_SPEED`
 (0.55 of a car's cruise, slower than a truck), a crawl round corners, a gentle pull-away, and

@@ -9,6 +9,7 @@ import { stripGhostOutlines } from '../geometry/ghostoutline.js';
 import { PALETTE } from '../palette.js';
 import { CAR_LEN, CAR_W, ROBO_SPEED, STOP_DWELL, STOP_SETBACK, stopDistance } from '../sim/traffic.js';
 import { createRoboTaxiMesh, ROBO_SCALE, ROBO_BAND_TIME, BALL_R } from '../geometry/robotaxi.js';
+import { createFleetMesh, FLEET_LOOKS } from '../geometry/robofleet.js';
 import { findRoute, planOrigin, serviceLaneCost } from './route.js';
 import { BOARD_SECONDS, cornerFor, kerbFor } from './fares.js';
 import { markOccluder } from './ssao.js';
@@ -149,11 +150,13 @@ const PIE_Y = MARKER_BASE + DIAMOND_HALF_H;
  * @param fares    the fare board — `stealable`, `steal`, `state`
  * @param blocked  () => true while nothing should come on (shot mode, the opening vignette)
  * @param soon     `?robotaxi=soon`: on the map from the start rather than after the first delivery
+ * @param looks    which bodies the fleet wears, dealt round in order (geometry/robofleet.js), or null
+ *                 for the silver pod they all wore before (`?robolook=classic`)
  */
 export function createRoboTaxis({
   rng, scene, traffic, fares, blocked = () => false, soon = false, count = ROBO_COUNT, race = () => false,
   occupiedPie = true, fleetSize = null, spawnGap = null, onDelivered = () => {}, onSpark = () => {},
-  spawnNear = () => false, shiftFleet = null, spill = false, offDuty = () => false,
+  spawnNear = () => false, shiftFleet = null, spill = false, offDuty = () => false, looks = FLEET_LOOKS,
 }) {
   // Built for the biggest fleet; the race (or the shift) decides how many of them come on.
   const built = Math.max(count, RACE.count, shiftFleet ? SHIFT_ROBOS.max : 0);
@@ -177,7 +180,7 @@ export function createRoboTaxis({
   ringGeo.rotateX(-Math.PI / 2);
 
   const robos = Array.from({ length: built }, (_, k) => {
-    const rig = createRoboTaxiMesh(CAR_LEN, CAR_W);
+    const rig = looks?.length ? createFleetMesh(looks[k % looks.length]) : createRoboTaxiMesh(CAR_LEN, CAR_W);
     scene.add(inkAs(rig.group, 'traffic'));
     markOccluder(rig.group);
     const ringMat = unlitMaterial({
@@ -199,21 +202,21 @@ export function createRoboTaxis({
     };
   });
   const state = { robos, stolen: 0, delivered: 0, spilled: 0, clock: 0 };
-  // Every robo-taxi is the same rig, so one wreck warms them all (game/vanish.js).
+  // Every look is built of the same few materials, so one wreck warms them all (game/vanish.js).
   if (robos.length) warmWreckOf(scene, robos[0].rig.shell, 'robotaxi');
 
   const skinFor = (robo) => (pos, quat, car) => {
     robo.rig.group.position.copy(pos);
     robo.rig.group.quaternion.copy(quat);
     if (robo.lurch) robo.rig.group.quaternion.multiply(lurchQuat.setFromAxisAngle(LONG_AXIS, robo.lurch));
-    // The balls roll by the ground covered since the last frame (BALL_R per radian), forward
-    // being +x, which is a turn about -z (the ball is drawn ROBO_SCALE up, so its radius is too). Measured off the pose rather than v·dt so a shove rolls
+    // The wheels roll by the ground covered since the last frame (each by its own radius), forward
+    // being +x, which is a turn about -z (they are drawn at the rig's scale, so the radius is too). Measured off the pose rather than v·dt so a shove rolls
     // them too, but capped so a re-placement does not spin them into a blur.
     const moved = robo.lastPos ? Math.min(pos.distanceTo(robo.lastPos), 1) : 0;
     robo.lastPos = (robo.lastPos ?? new THREE.Vector3()).copy(pos);
-    robo.roll = (robo.roll ?? 0) - Math.sign(car.v || 1) * moved / (BALL_R * ROBO_SCALE);
+    robo.roll = (robo.roll ?? 0) - Math.sign(car.v || 1) * moved / (robo.rig.scale ?? ROBO_SCALE);
     for (const wheel of robo.rig.wheels) {
-      wheel.rotation.z = robo.roll;
+      wheel.rotation.z = robo.roll / (wheel.userData.radius ?? BALL_R);
       wheel.rotation.y = wheel.userData.steers ? car.wheelAngle : 0;
     }
   };
@@ -300,6 +303,8 @@ export function createRoboTaxis({
   function place(robo, car) {
     if (!car) return false;
     car.robo = true;
+    // Longer than the car the traffic model takes it for, so it queues and is hit at its own length.
+    if (robo.rig.len) car.len = robo.rig.len;
     if (race()) {
       const shift = shiftNow();
       car.roboPace = shift?.pace ?? RACE.pace;
@@ -634,6 +639,8 @@ export function createRoboTaxis({
         robo.rig.setDoor(robo.door.side, angle);
       }
       poseOccupied(robo);
+      // Lit on the glass once the door has shut behind them, until it opens again at the far end.
+      robo.rig.setAboard?.(Boolean(robo.car && robo.ride) && (robo.phase === 'ride' || robo.phase === 'down'));
 
       // The lurch's spring: toward its side (plus the latest twitch) while down, upright otherwise.
       robo.twitch *= Math.exp(-8 * dt);
@@ -655,10 +662,15 @@ export function createRoboTaxis({
         robo.rig.glow.material.color.set(PALETTE.roboDown).multiplyScalar(on ? 1 : 0.12);
         // The belly band too, the whole strip round the car (Tyler, 2026-11-29).
         robo.rig.band.material.color.set(PALETTE.roboDown).multiplyScalar(on ? 1 : 0.25);
+        // The tail and headlamps are painted per vertex, so this is a tint over them.
+        robo.rig.ends?.material.color.set(PALETTE.roboDown).multiplyScalar(on ? 1 : 0.25);
+        if (!robo.bandDown) robo.rig.setDown?.(true);
         robo.bandDown = true;
       } else {
         if (robo.bandDown) {
           robo.rig.band.material.color.set(PALETTE.roboGlow);
+          robo.rig.ends?.material.color.setScalar(1);
+          robo.rig.setDown?.(false);
           robo.bandDown = false;
         }
         robo.rig.glow.material.color.set(PALETTE.roboGlow).multiplyScalar(hunting ? breathe : 0.85);
@@ -683,7 +695,7 @@ export function createRoboTaxis({
     state,
     update,
     /** The cyan lamps, for main.js to put in the bloom. */
-    emissiveMeshes: robos.flatMap((r) => [r.rig.glow, r.rig.band]),
+    emissiveMeshes: robos.flatMap((r) => [r.rig.glow, r.rig.band, r.rig.ends].filter(Boolean)),
     /** Bring every robo-taxi on now, for the probe and `__taxi`. Answers how many are on. */
     spawnAll: () => robos.filter((r) => r.car || spawn(r)).length,
     /** The traffic cars, for the probe. */
