@@ -118,6 +118,7 @@ export function createSparks(scene, rng) {
   // The surface this spark is skittering along, so a landing on a bridge deck bounces off the deck
   // rather than off the road two units under it.
   const floor = new Float32Array(MAX_SPARKS);
+  const thin = new Float32Array(MAX_SPARKS).fill(1);
 
   const dummy = new THREE.Object3D();
   const dir = new THREE.Vector3();
@@ -156,11 +157,14 @@ export function createSparks(scene, rng) {
    * the forecourt rather than one that skims the road. Multipliers on the same draws, so the
    * defaults leave every landing exactly as it was.
    *
+   * `fine` below 1 draws each as a longer, finer streak: a shower thrown up in the air slows to nothing at
+   * the top, where the shortest, thickest dash read as confetti (the robo-taxi's, main.js `onSpark`).
+   *
    * `floor` is the surface they bounce on, defaulting to the one they came off. The L's wheels
    * (game/ltrain.js) pass the road: their sparks leave a railhead six units up and fall through the
    * open deck rather than skating along it.
    */
-  function burst(x, y, z, yaw, count = 5, speed = 0, { reach = 1, lift = 1, floor: under = y, tint: hue = null } = {}) {
+  function burst(x, y, z, yaw, count = 5, speed = 0, { reach = 1, lift = 1, floor: under = y, tint: hue = null, fine = 1 } = {}) {
     // `yaw` is a sim heading, so forward is (cos yaw, −sin yaw) and right is (sin yaw, cos yaw).
     const fx = Math.cos(yaw);
     const fz = -Math.sin(yaw);
@@ -188,6 +192,7 @@ export function createSparks(scene, rng) {
       vy[slot] = up;
       vz[slot] = -fz * back + rz * side + fz * carry;
       floor[slot] = under;
+      thin[slot] = fine;
 
       // Hue is rolled once and kept. A spark is on screen for half a second and is fading the whole
       // time, so walking a ramp over its life — which is what the fireball does — buys nothing the
@@ -243,7 +248,7 @@ export function createSparks(scene, rng) {
         dir.set(vx[slot], vy[slot], vz[slot]).divideScalar(speed);
         dummy.quaternion.copy(quat.setFromUnitVectors(X_AXIS, dir));
       }
-      dummy.scale.set(len, SPARK_THICK, SPARK_THICK);
+      dummy.scale.set(len / thin[slot], SPARK_THICK * thin[slot], SPARK_THICK * thin[slot]);
       dummy.updateMatrix();
       mesh.setMatrixAt(slot, dummy.matrix);
 
