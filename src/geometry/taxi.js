@@ -27,6 +27,7 @@ import { unlitMaterial } from '../util/geo.js';
 import { JET, JET_FLAMES, jetFlameGeometry, jetGeometry } from './jetengine.js';
 import { SEAT, SEAT_COIL, seatBaseGeometry, seatGeometry, seatSpringGeometry, seatSqueeze } from './ejectorseat.js';
 import { paintPipeGeometry, inkPipes } from './paintpipe.js';
+import { spoilerGeometry } from './spoiler.js';
 import { magnetGeometry, magnetMountGeometry, MAGNET_FOOT } from './magnet.js';
 import {
   OIL, OIL_HINGE, OIL_TIP, oilBoxGeometry, oilPlateGeometry, oilNozzleGeometry, oilStreamGeometry,
@@ -569,7 +570,7 @@ export function createTaxiMesh() {
     addGhostOutline(light, { rim: 0.08 });
   }
 
-  const fitted = { bar: 0, engine: 0, jet: 0, tyres: 0, monster: 0, cham: 0, glove: 0, magnet: 0, oil: 0, eject: 0, goose: 0, disco: 0, paint: 0, siren: 0, sombrero: 0, beanie: 0, cowboy: 0, dog: 0, mohawk: 0, life: 0 };
+  const fitted = { bar: 0, engine: 0, jet: 0, tyres: 0, monster: 0, cham: 0, glove: 0, magnet: 0, oil: 0, eject: 0, spoiler: 0, goose: 0, disco: 0, paint: 0, siren: 0, sombrero: 0, beanie: 0, cowboy: 0, dog: 0, mohawk: 0, life: 0 };
   const damage = buildDamage(group, lightPods, bumpers, shell.material, mirrors, fitted);
   const door = buildDoors(group, shell.material);
   const upgrades = buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted, stockRears, sign, hat, doors: door.panels });
@@ -636,7 +637,7 @@ export function createTaxiMesh() {
   return {
     group,
     damage,
-    /** Bolt on what the garage sold: `{ bar, engine, jet, tyres, monster, cham, glove, magnet, oil, eject, goose, disco, paint, siren, sombrero, beanie, cowboy, dog, mohawk, life }`, a level each (game/upgrades.js). */
+    /** Bolt on what the garage sold: `{ bar, engine, jet, tyres, monster, cham, glove, magnet, oil, eject, spoiler, goose, disco, paint, siren, sombrero, beanie, cowboy, dog, mohawk, life }`, a level each (game/upgrades.js). */
     setParts: upgrades.set,
     /** A part's own Object3D by its id, for the garage's bolt-on animation; null for one with no mesh. */
     partMesh: upgrades.partMesh,
@@ -775,6 +776,8 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
   magnetRig.add(magnetFrame);
   const magnet = mesh('taxi-part-magnet', magnetFrame);
   const magnetMount = mesh('taxi-part-magnet-mount', trunkLoad);
+  // The rear spoiler (geometry/spoiler.js), bolted down through the lid.
+  const spoiler = mesh('taxi-part-spoiler', trunkLoad);
   // The ejector seat (geometry/ejectorseat.js), on the trunk and facing off the back of the car: a plate, the
   // seat, and a coil bent from one to the other. `setSeat` stands the seat on it, and a rider sits in `seatFrame`.
   const seatRig = new THREE.Group();
@@ -1155,6 +1158,8 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
       }
       setShown(magnetMount, fitted.magnet > 0);
       setShown(magnet, fitted.magnet > 0);
+      if (fitted.spoiler) wear(spoiler, get('spoiler', spoilerGeometry));
+      setShown(spoiler, fitted.spoiler > 0);
       if (fitted.eject) {
         wear(seatBase, get('seat-base', seatBaseGeometry));
         wear(seatCoil, get('seat-spring', seatSpringGeometry));
@@ -1244,7 +1249,7 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
       ink = hue;
       if (fitted.paint) inkPipes(pipes.geometry, hue);
     },
-    partMesh: (id) => ({ bar, engine: motor, jet: jetRig, paint: pipes, glove, magnet, oil: oilRig, eject: seatRig, goose, disco: discoRig, siren: beacon, life: halo, ...hats })[id] ?? null,
+    partMesh: (id) => ({ bar, engine: motor, jet: jetRig, paint: pipes, glove, magnet, oil: oilRig, eject: seatRig, spoiler, goose, disco: discoRig, siren: beacon, life: halo, ...hats })[id] ?? null,
   };
 }
 /** The old box body's nose, for the glove's plate: flat, and square at the top. */
@@ -1680,8 +1685,8 @@ function buildDamage(group, lightPods, bumpers, chrome, mirrors, fitted = {}) {
     mirrors,
     /** The boot lid's opening angle in radians, or null to put it away altogether. */
     setBoot(angle) {
-      // The rider magnet, the ejector seat and the rocket engine are bolted to the lid, and go up and down with it.
-      const loaded = !this.loadLoose && (fitted.magnet || fitted.eject || fitted.jet);
+      // The rider magnet, the ejector seat, the rocket engine and the spoiler are bolted to the lid, and go up and down with it.
+      const loaded = !this.loadLoose && (fitted.magnet || fitted.eject || fitted.jet || fitted.spoiler);
       const shown = angle != null && !(PARTS_HOLD && loaded);
       setShown(bootHinge, shown);
       setShown(hole, shown);

@@ -39,7 +39,7 @@ export const REPAIR_ID = 'repair';
  * once, most can by the second visit, and `STARTER` covers the rest.
  *
  * `spot` is a place on the taxi with room for one part (Tyler, 2026-12-25: "One at a time" on the back of the
- * roof; the trunk works the same way, for the magnet and the ejector seat, a taxi wears one hat, and one thing comes out of its exhaust). Buying one takes off whichever was there, with nothing back for it, and `short` is what the
+ * roof; the trunk works the same way, for the magnet, the ejector seat and the spoiler, a taxi wears one hat, and one thing comes out of its exhaust). Buying one takes off whichever was there, with nothing back for it, and `short` is what the
  * invoice calls that. A part that was replaced is for sale again.
  *
  * `needs` is the part a taxi has to have already before this one is dealt: the rocket engine is the step up from
@@ -70,6 +70,8 @@ export const PARTS = Object.freeze([
     about: 'Cop on your tail? Tap the button to pour oil behind you, once. They spin out and give up. So do you, if you drive on it.', built: true },
   { id: 'siren', name: 'Fake siren', kind: 'useful', cost: 25, does: ['Cars pull over', 'for 15 seconds'], spot: 'item', tap: true, short: 'siren',
     about: 'Tap the button and traffic pulls onto the curb for 15 seconds, once. Real cops are not amused.', built: true },
+  { id: 'spoiler', name: 'Rear spoiler', kind: 'useful', cost: 60, does: ['Land a jump,', 'get a boost'], spot: 'trunk', short: 'spoiler',
+    about: 'Land a jump off a bridge or a ramp and you come down with a burst of speed.', built: true },
   { id: 'life', name: 'Extra life', kind: 'useful', cost: 100, does: ['Wreck it, get', 'one new taxi'], spot: 'item', short: 'extra life',
     about: 'Wreck the taxi and its ghost floats up to heaven. A brand new one appears on the spot. Good for one wreck.', built: true },
   { id: 'eject', name: 'Ejector seat', kind: 'fun', cost: 75, does: ['Riders sit out', 'back, then blast'], spot: 'trunk', short: 'ejector',
