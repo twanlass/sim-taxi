@@ -45,7 +45,7 @@ for c in cases {
             ("touched", .i(sim.touched)), ("ignited", .b(sim.ignited)), ("lastSkid", .n(sim.lastSkid)), ("burning", .b(sim.burning)),
             ("burnPuff", .n(sim.burnPuff)), ("burnRubber", .n(sim.burnRubber)), ("patch", .n(sim.patch)),
             ("pose", .o([("x", .n(p.x)), ("y", .n(p.y)), ("z", .n(p.z)), ("yaw", .n(p.yaw)), ("pitch", .n(p.pitch)), ("roll", .n(p.roll)),
-                         ("squash", .n(p.squash)), ("along", .n(p.along)), ("wheelie", .n(p.wheelie))])),
+                         ("squash", .n(p.squash)), ("along", .n(p.along)), ("wheelie", .n(p.wheelie)), ("steer", .n(p.steer))])),
             ("debris", .a(debris.state.map { d in
                 .a([.n(d.pos.x), .n(d.pos.y), .n(d.pos.z), .n(d.quat.x), .n(d.quat.y), .n(d.quat.z), .n(d.quat.w),
                     .n(d.vel.x), .n(d.vel.y), .n(d.vel.z), .n(d.spin.x), .n(d.spin.y), .n(d.spin.z), .b(d.loose), .b(d.grounded), .b(d.kicked)])

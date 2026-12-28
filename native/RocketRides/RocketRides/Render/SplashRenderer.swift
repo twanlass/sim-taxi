@@ -316,6 +316,7 @@ final class SplashRenderer {
                 taxi.visible = true
                 taxi.setPosition(p.x, p.y, p.z)
                 taxi.setEuler(p.roll, p.yaw, p.pitch, order: "YXZ")
+                for name in ["taxi-wheel-right", "taxi-wheel-left"] { kit.node(name, under: taxi)?.setEuler(0, p.steer, 0) }
                 taxi.scale = SIMD3(Float(1 + p.squash * 0.5), Float(1 - p.squash), Float(1 + p.squash * 0.5))
             } else { taxi.visible = false }
         }
@@ -581,6 +582,8 @@ final class SplashPartWorn {
                                   jaw: 0.95 * max(k.up, k.drag), level: 1, head: 1 + 0.45 * k.up + 0.3 * k.drag)
         case "jet": rig.jet = JetPose(lean: 0.09 * k.ring + 0.06 * k.drag, flame: jetLit(t - SPLASH_IGNITE))
         case "disco": rig.discoSpin = t * 2.6
+        // On nothing: left behind by the fall and the launch, and it catches the car up.
+        case "life": mesh.haloSwing = (-0.5 * k.drag, 0.5 * k.up - 0.22 * k.ring, 0.5 * k.drag + 0.1 * k.ring - HALO.tilt)
         case "cham": fit.paint.update(p.yaw + t * 1.1)
         case "tyres":
             let dt = last.map { t - $0 } ?? 0, rolled = p.along - along
