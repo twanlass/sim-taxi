@@ -443,6 +443,36 @@ function lidWithChecks(T, e, cut = false) {
     ...lidChecks(T, lid, cut ? lid.A - 0.02 : e > 0 ? 0.1 : 0.06, lid.L - 0.05)]);
 }
 
+/**
+ * The hood once the rocket is on the trunk: the shut lid in red, with a rocket painted down it. Each piece of the
+ * mark is a run of [q along the hood, from z, to z], laid on the lid's own skin.
+ */
+function rocketHood(T) {
+  const lid = lidShape(T, 1);
+  const parts = [paint(lidGeometry(T, lid), 'partRed')];
+  const lay = (rows, name, layer) => parts.push(paint(grid(rows.map(([q, a, b]) => [0, 0.25, 0.5, 0.75, 1]
+    .map((k) => lid.surface(q, a + (b - a) * k, 0.006 * layer))), 1), name, FINISH.PAINT));
+  const run = (from, to, half, n = 9) => Array.from({ length: n + 1 }, (_, i) => {
+    const w = half(i / n);
+    return [from + ((to - from) * i) / n, -w, w];
+  });
+  // The fire, half of it under the windshield's lip, then the rocket nose down over the front of the hood.
+  const [tail, len, w] = [0.44, 0.6, 0.155];
+  for (const [name, k, layer] of [['locoFlameMid', 1, 1], ['locoFlameCore', 0.55, 2]]) {
+    lay(run(tail - 0.32 * k, tail, (t) => Math.max(0.001, 0.14 * k * sin(t * PI * 0.62) ** 0.8)), name, layer);
+  }
+  // Its fins are pieces of their own with a gap of hood between, so it is a rocket and not an arrow when it is 8 px long.
+  for (const s of [-1, 1]) {
+    lay([[-0.12, 1.65, 2.1], [0, 1.22, 2.2], [0.16, 1.18, 2.15], [0.3, 1.18, 1.85], [0.46, 1.18, 1.28]]
+      .map(([q, a, b]) => [tail + q * len, s * a * w, s * b * w]), 'taxiSign', 3);
+  }
+  lay(run(tail, tail + len, (t) => Math.max(0.001, w * (t < 0.4 ? 0.7 + 0.3 * sin((t / 0.4) * PI / 2) : (1 - ((t - 0.4) / 0.6) ** 2) ** 0.8)), 18), 'taxiSign', 3);
+  const port = 0.08;
+  const at = tail + 0.52 * len;
+  lay(run(at - port, at + port, (t) => Math.max(0.001, port * Math.sqrt(Math.max(0, 1 - (2 * t - 1) ** 2))), 14), 'partRed', 4);
+  return merge(parts);
+}
+
 /** The pane the driver went out through: pale crazed glass over the bowed screen, and a ragged hole. */
 function brokenScreenGeometry(T, holeY, holeZ, holeR) {
   // The screen's own surface (`planAt`), `out` proud of the glass.
@@ -499,6 +529,7 @@ export function streetParts(T = STREET) {
     brokenScreen: (...hole) => brokenScreenGeometry(T, ...hole),
     bar: (level) => streetBar(T, level),
     motor: (level) => streetMotor(T, level),
+    rocketHood: () => rocketHood(T),
     gloss: () => ({ geometry: new THREE.BoxGeometry(3.4, 1.5, 1.7).translate(0, 1.35, 0), floor: SILL_Y, amount: 1.33 }),
   };
 }

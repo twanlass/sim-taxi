@@ -93,6 +93,7 @@ let SCENARIOS = [
     Scenario(name: "glove-fast", parts: ["glove": 1, "bar": 1], run: 12, hop: 0.6, seconds: 150, reset: 70),
     Scenario(name: "magnet", parts: ["magnet": 1], run: 13, hop: 0.7, seconds: 150, crash: 100),
     Scenario(name: "eject", parts: ["eject": 1], run: 14, hop: 0.7, seconds: 150, crash: 110),
+    Scenario(name: "jet", parts: ["engine": 1, "jet": 1], run: 19, hop: 0.7, seconds: 60, crash: 40, reset: 50),
     Scenario(name: "both", parts: ["goose": 1, "eject": 1], run: 15, hop: 0.8, seconds: 150, reset: 90),
     Scenario(name: "goose", parts: ["goose": 1], run: 16, hop: 1.1, seconds: 150, chased: true, crash: 60),
     Scenario(name: "oil", parts: ["oil": 1], run: 19, hop: 1.1, seconds: 150, crash: 60, reset: 110),
@@ -122,6 +123,7 @@ func play(_ sc: Scenario) {
 
     let magnet = Magnet(taxi: taxi, rig: rig) { rig.has("magnet") }
     let ejector = Ejector(taxi: taxi, rig: rig, fitted: { rig.has("eject") }, heightAt: Sightline.heightAt)
+    let jet = Jet(taxi: taxi, rig: rig) { rig.has("jet") }
     var options = FareSystem.Options()
     options.rating = true
     options.quest = { true }
@@ -192,7 +194,7 @@ func play(_ sc: Scenario) {
         taxi.kickCharge = taxi.slideLevel
         if sc.slide && n % 360 == 240 { slide.fire(taxi) }
         if let at = sc.reset, n == Int(jsRound(at / DT)) {
-            fares.reset(); glove.reset(); magnet.reset(); ejector.reset(); goose.reset(); squawk.reset(); oil.reset(); disco.reset(); mohawk.reset(); trail.reset()
+            fares.reset(); glove.reset(); magnet.reset(); ejector.reset(); jet.reset(); goose.reset(); squawk.reset(); oil.reset(); disco.reset(); mohawk.reset(); trail.reset()
             say("reset")
         }
         if n % 90 == 45 { oil.fire() }
@@ -242,6 +244,7 @@ func play(_ sc: Scenario) {
         taxi.boost = rig.has("paint") && jsFmod(t, 8) < 4
         if rig.has("paint") { trail.update(DT, taxi, on: true, up: hop * 2, floor: 0.04, shift: Int((t / 45).rounded(.down)), held: jsFmod(t, 45) < 1) }
         slide.update(taxi, DT, true)
+        jet.update(DT, phase > 2 && phase < 4.5)
 
         if n % 4 != 0 && !loud { continue }
         var row: [(String, J)] = [("name", .s(sc.name)), ("n", .i(n)), ("ev", .a(ev)), ("taxi", .a([r(taxi.x), r(taxi.z), r(taxi.yaw)]))]
@@ -279,6 +282,13 @@ func play(_ sc: Scenario) {
                 ("flame", ejector.flame?.scale.map { .a(xyz($0)) } ?? .null),
                 ("blast", ejector.blast.wide > 0 ? .a([r(ejector.blast.wide), r(ejector.blast.tall), r(ejector.blast.wide)]) : .null),
                 ("air", .a(air)),
+            ])))
+        }
+        if rig.has("jet") {
+            let at = rig.placeJet(), fire = rig.jet.flame
+            row.append(("jet", .o([
+                ("at", .a(xyz(rig.toWorld(at.position)) + quat(multiplyQuaternions(turned, at.turn)))), ("lit", .i(fire.n)),
+                ("size", fire.n < 0 ? .null : .a([r(fire.long), r(fire.wide), r(fire.wide)])),
             ])))
         }
         if rig.has("goose") {

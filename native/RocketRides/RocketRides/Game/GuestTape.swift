@@ -110,6 +110,26 @@ final class SeatedRiderNode: TapeNode {
     }
 }
 
+/// The rocket engine's shake and its fire (Jet.swift) on the tape: its lean, its lift and which flame is up in
+/// the place, the flame's size in the scale.
+final class JetTapeNode: TapeNode {
+    private let rig: PartsRig
+    init(_ rig: PartsRig) { self.rig = rig }
+    var tapePosition: CV3 {
+        get { CV3(rig.jet.lean, rig.jet.lift, Double(max(0, rig.jet.flame.n))) }
+        set { rig.jet.lean = newValue.x; rig.jet.lift = newValue.y; if rig.jet.flame.n >= 0 { rig.jet.flame.n = Int(newValue.z.rounded()) } }
+    }
+    var tapeQuaternion: CQ { get { CQ(0, 0, 0, 1) } set {} }
+    var tapeScale: CV3 {
+        get { CV3(rig.jet.flame.long, rig.jet.flame.wide, 1) }
+        set { rig.jet.flame.long = newValue.x; rig.jet.flame.wide = newValue.y }
+    }
+    var tapeVisible: Bool {
+        get { rig.jet.flame.n >= 0 }
+        set { rig.jet.flame.n = newValue ? max(0, rig.jet.flame.n) : -1 }
+    }
+}
+
 /// The clone as the wreckage leaves its stand-in `node`: pose, visibility, the scorch (a node tint
 /// carries the `keep` share and `toward` the `mix` of the way to `wreckChar`, game/wreckage.js) and
 /// the vanish's fade.

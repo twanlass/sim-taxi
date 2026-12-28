@@ -52,6 +52,8 @@ final class TaxiDamageRig {
     let bonnetChequer = CrNode("taxi-bonnet-chequer"), bootChequer = CrNode("taxi-boot-chequer")
     /// The shut hood with a motor through it, in the plain one's place (the kit's own copy, tools/kit.mjs).
     let bonnetCut = CrNode("taxi-bonnet-cut")
+    /// ...and the shut red one with a rocket painted on it, which the rocket engine brings.
+    let bonnetRocket = CrNode("taxi-part-hood-rocket")
     let brokenScreen = CrNode("taxi-broken-screen")
     let bumperHingeNode = CrNode("taxi-bumper-hinge")
     private let bar = CrNode("taxi-bumper-bar")
@@ -93,7 +95,7 @@ final class TaxiDamageRig {
     private(set) var grime = 0.0
     /// The garage's parts that change how the car comes apart (geometry/taxi.js `fitted`): a bull bar
     /// does not come off, and a hood with a motor through it swings as one piece with its hole.
-    private(set) var barFitted = false, engine = false
+    private(set) var barFitted = false, engine = false, rocket = false
     /// `-partdamage classic`: what the shop bolts on holds a lid shut, as it did until 2026-12-26. Now the lid
     /// flaps with the part on it, less far under a load (geometry/taxi.js has the reasons).
     static let PARTS_HOLD = UserDefaults.standard.string(forKey: "partdamage") == "classic"
@@ -126,15 +128,18 @@ final class TaxiDamageRig {
     private(set) var hoodAngle = 0.0
     /// geometry/taxi.js `setParts`' half of it, right after a buy: the front bumper gives way to the bar,
     /// and a hood standing open gives way to the one with the motor's hole in it (`setHood` opens that).
-    func fit(bar: Bool, engine: Bool) {
+    /// `engine` is whether there is a motor through the hood, and `rocket` whether the hood is the rocket's.
+    func fit(bar: Bool, engine: Bool, rocket: Bool) {
         barFitted = bar
         self.engine = engine
+        self.rocket = rocket
         if let front = bumpers.first(where: { $0.end > 0 }) { front.node.visible = !bar }
         setHood(hoodAt)
     }
     private func showBonnet() {
-        bonnetChequer.visible = !hoodHinge.visible && !engine
+        bonnetChequer.visible = !hoodHinge.visible && !engine && !rocket
         bonnetCut.setShown(!hoodHinge.visible && engine)
+        bonnetRocket.setShown(rocket)
     }
 
     /// `pods`: the taxi's six light pods in the web's order (taxi-brake-0/1, taxi-turn-left-0/1,
@@ -145,9 +150,10 @@ final class TaxiDamageRig {
         hoodHinge.position = CV3(TAXI_HOOD_HINGE_X, DMG_BODY_TOP, 0)
         bumperHingeNode.add(bar)
         for n in [bootHinge, hole, hoodHinge, bay, brokenScreen, bumperHingeNode] { n.setShown(false); group.add(n) }
-        group.add(bonnetChequer); group.add(bootChequer); group.add(bonnetCut)
+        group.add(bonnetChequer); group.add(bootChequer); group.add(bonnetCut); group.add(bonnetRocket)
         group.add(trunkLoad)
         bonnetCut.setShown(false)
+        bonnetRocket.setShown(false)
         for sx in [1.0, -1.0] {
             for sz in [1.0, -1.0] {
                 let mine = pods.filter { CM.sign($0.position.x) == sx && CM.sign($0.position.z) == sz }
@@ -162,7 +168,7 @@ final class TaxiDamageRig {
     }
     /// Every node this writes, for the kit.
     var nodes: [CrNode] {
-        [bootHinge, hole, hoodHinge, bay, bonnetChequer, bonnetCut, bootChequer, brokenScreen, bumperHingeNode]
+        [bootHinge, hole, hoodHinge, bay, bonnetChequer, bonnetCut, bonnetRocket, bootChequer, brokenScreen, bumperHingeNode]
             + lamps.flatMap { [$0.housing, $0.wire] }
     }
 
@@ -207,14 +213,17 @@ final class TaxiDamageRig {
         let strapped = glove && barFitted
         let sprung = angle != nil && !(TaxiDamageRig.PARTS_HOLD && (engine || strapped))
         let drawn = sprung ? (angle ?? 0) * min(strapped ? TaxiDamageRig.HOOD_STRAPPED : 1, engine ? TaxiDamageRig.HOOD_MOTOR : 1) : 0
-        hoodHinge.setShown(sprung && !engine)
+        hoodHinge.setShown(sprung && !engine && !rocket)
         bay.setShown(sprung)
         showBonnet()
-        if sprung && !engine { hoodHinge.setEuler(0, 0, drawn) }
-        // The one with the motor's hole is modeled in the car's own space, so its origin goes round the hinge too.
-        let swung = engine ? drawn : 0, hx = TAXI_HOOD_HINGE_X, by = DMG_BODY_TOP
-        bonnetCut.setEuler(0, 0, swung)
-        bonnetCut.position = CV3(hx - hx * cos(swung) + by * sin(swung), by - hx * sin(swung) - by * cos(swung), 0)
+        if sprung && !engine && !rocket { hoodHinge.setEuler(0, 0, drawn) }
+        // The one with the motor's hole and the rocket's are modeled in the car's own space, so their origin goes round the hinge too.
+        let hx = TAXI_HOOD_HINGE_X, by = DMG_BODY_TOP
+        for (lid, on) in [(bonnetCut, engine), (bonnetRocket, rocket)] {
+            let swung = on ? drawn : 0
+            lid.setEuler(0, 0, swung)
+            lid.position = CV3(hx - hx * cos(swung) + by * sin(swung), by - hx * sin(swung) - by * cos(swung), 0)
+        }
         hoodAngle = drawn
     }
     /// Hang a bumper by its corner on `side` at `end`, `lift` radians short of resting on the

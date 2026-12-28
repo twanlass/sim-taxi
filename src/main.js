@@ -191,7 +191,7 @@ import { createIris, IRIS_HOLD_MS, IRIS_SHUT_MS, IRIS_BLACK_MS } from './game/ir
 import { recordRun, lastName, clearScores, loadScores, SHIFT_TABLE } from './game/highscores.js';
 import { loadLocoTuning, saveLocoTuning, clearLocoTuning } from './game/locostash.js';
 import {
-  TAXI_TAILPIPE_BACK, TAXI_TAILPIPE_HEIGHT, TAXI_SIDE_PIPES, TAXI_REAR_AXLE_BACK, TAXI_REAR_TRACK,
+  TAXI_TAILPIPE_BACK, TAXI_TAILPIPE_HEIGHT, TAXI_SIDE_PIPES, TAXI_ROCKET_PIPE, TAXI_REAR_AXLE_BACK, TAXI_REAR_TRACK,
   TAXI_FRONT_AXLE_FWD, TAXI_FRONT_TRACK, TAXI_SCALE,
   PARTS_HOLD,
 } from './geometry/taxi.js';
@@ -239,6 +239,7 @@ import { createMohawk } from './game/mohawk.js';
 import { ROOF_BACK, DISCO } from './geometry/rooftoys.js';
 import { createSlideSparks } from './game/slidesparks.js';
 import { createEjector } from './game/ejector.js';
+import { createJet } from './game/jet.js';
 import { createGarageShop } from './game/garageshop.js';
 import { createGarageVisit } from './game/garageroom.js';
 import { createGarageBill } from './game/garagebill.js';
@@ -1687,7 +1688,8 @@ function tickGasBoost(dt) {
   if (!gasBoost) return;
   const { taxi } = traffic;
   if (!taxi.staged) gasBoost.update(dt);
-  taxi.motor = taxiGear().top;
+  const gear = taxiGear();
+  taxi.motor = gear.top * gear.loco;
   taxi.gasBoost = gasBoost.active();
   document.body.classList.toggle('gas-boost', taxi.gasBoost);
 }
@@ -1731,9 +1733,9 @@ function wearParts() {
   extraLife?.rest();
   traffic.taxi.armor = gear.armor;
   traffic.taxi.monster = garageParts.level('monster') > 0;
-  traffic.taxi.motor = gear.top;
+  traffic.taxi.motor = gear.top * gear.loco;
   traffic.taxi.noseReach = traffic.taxiNoseReach();
-  traffic.taxi.sidePipes = garageParts.level('engine') ? TAXI_SIDE_PIPES : null;
+  traffic.taxi.sidePipes = garageParts.level('jet') ? TAXI_ROCKET_PIPE : garageParts.level('engine') ? TAXI_SIDE_PIPES : null;
 }
 /** The cash banked by earlier days, where this run may spend it: a pinned day neither has it nor saves. */
 const bankedCash = () => (today !== null && !today.pinned && runMode !== 'arcade' ? loadWeek(weekStore).bank : 0);
@@ -1896,10 +1898,13 @@ const ejector = createEjector({
 });
 scene.add(ejector.stream);
 for (const tongue of [...ejector.flame, ...ejector.blast]) markEmissive(tongue, 'flame');
+// The rocket engine (shop part `jet`, game/jet.js): Loco Mode's fire off the trunk, in place of the plume.
+const jet = createJet({ taxi: traffic.taxi, group: traffic.taxiGroup, ...traffic.taxiJet, fitted: () => wornParts.jet > 0, inks: () => locoFlame.materials.map((m) => m.color) });
+for (const flame of traffic.taxiJet.flames) markEmissive(flame, 'flame');
 // Hit hard enough, low enough, the taxi loses whichever of the three it has (game/partloss.js).
 const partLoss = PARTS_HOLD ? null : createPartLoss({
   taxi: traffic.taxi, group: traffic.taxiGroup, load: traffic.trunkLoad, setLoose: traffic.setTrunkLoose,
-  carried: () => (wornParts.magnet ? 'magnet' : wornParts.eject ? 'eject' : wornParts.spoiler ? 'spoiler' : null),
+  carried: () => (['magnet', 'eject', 'spoiler', 'jet'].find((id) => wornParts[id]) ?? null),
   busy: () => magnet.busy() || ejector.busy(),
   // Off the car's books at once, and still on the drawn one until it has landed.
   lose: (id) => { garageParts.lose(id); wearParts(); traffic.setTaxiParts({ ...wornParts, [id]: 1 }); },
@@ -3782,7 +3787,7 @@ const tape = shot ? null : createTape(scene, {
     },
   },
   exclude: (mesh) => reelClassic && mesh.name === 'boat-wake',
-  onApply: () => { locoFlame.fromTape(); racerFlame.fromTape(); traffic.taxiStockWheels(); },
+  onApply: () => { locoFlame.fromTape(); racerFlame.fromTape(); jet.paint(); traffic.taxiStockWheels(); },
 });
 const replayOverlay = document.getElementById('replay');
 // The iris-out that closes every run (game/iris.js) took the polaroid's place (Tyler, 2026-12-05:
@@ -10849,6 +10854,7 @@ function resetRun({ toTitle = false } = {}) {
   fares.reset();
   magnet.reset();
   ejector.reset();
+  jet.reset();
   goose.reset();
   squawk.reset();
   oil.reset();
@@ -12434,6 +12440,7 @@ function tick() {
   // bigger the further up a chain it is.
   locoFlame.update(dt, traffic.taxi, boost.isActive(), traffic.taxi.drift?.phase === 'carry' || traffic.taxi.freeKick > 0,
     DRIFT_CHAIN.flame[Math.max(0, traffic.taxi.driftTier - 1)], Math.max(0, traffic.taxi.driftTier - 1));
+  jet.update(dt, boost.isActive() || traffic.taxi.drift?.phase === 'carry' || traffic.taxi.freeKick > 0);
   airTrails?.update(simClock, traffic.taxi);
   const racer = race?.state.car;
   racerFlame.update(dt, racer ?? NO_CAR, Boolean(racer?.racer && racer.v > RACER_FLAME_SPEED));
@@ -13494,6 +13501,8 @@ window.__taxi = {
   magnet,
   /** The ejector seat (game/ejector.js). */
   ejector,
+  /** The rocket engine (game/jet.js). */
+  jet,
   /** The roof goose (game/goose.js). */
   goose,
   /** The oil slick (game/oilslick.js). */

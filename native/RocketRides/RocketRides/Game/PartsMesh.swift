@@ -19,6 +19,7 @@ final class PartsMesh {
     private let glove: (spring: KitNode, fist: KitNode, plate: KitNode, seat: KitNode)?
     private let magnet: (rig: KitNode, horseshoe: KitNode, mount: KitNode, zap: [KitNode])?
     private let seat: (base: KitNode, spring: KitNode, seat: KitNode, frame: KitNode)?
+    private let jet: (rig: KitNode, engine: KitNode, mount: KitNode, flames: [KitNode])?
     private let oil: (box: KitNode, plate: KitNode, nozzle: KitNode, stream: KitNode)?
     private let goose: (bird: KitNode, meshes: [KitNode], head: KitNode, jaw: KitNode)?
     private let disco: (post: KitNode, ball: KitNode, rig: KitNode)?
@@ -58,6 +59,19 @@ final class PartsMesh {
         if let b = node("taxi-part-seat-base"), let s = node("taxi-part-seat-spring"), let c = node("taxi-part-seat") {
             seat = (b, s, c, over(c))
         } else { seat = nil }
+        // Grafted into the kit by themselves (tools/kitgraft.mjs), these are not on the taxi yet.
+        func grafted(_ name: String) -> KitNode? {
+            let n = kit.node(name, under: taxi) ?? kit.node(name).map { kit.clone($0, under: taxi) }
+            if n == nil { lost.append(name) }
+            return n
+        }
+        if let r = grafted("taxi-jet"), let m = grafted("taxi-part-jet-mount") {
+            let fire = (0..<JET_FLAMES).compactMap { kit.node("taxi-jet-flame-\($0)", under: r) }
+            if let e = kit.node("taxi-part-jet", under: r), fire.count == JET_FLAMES { jet = (r, e, m, fire) } else { jet = nil; lost.append("taxi-jet's parts") }
+            r.visible = true
+        } else { jet = nil }
+        // The red hood that comes with it is a hood: it is the damage rig's to show and swing (TaxiDamageRig.swift).
+        _ = grafted("taxi-part-hood-rocket")
         // Grafted into the kit by itself (tools/kitgraft.mjs), it is not on the taxi yet.
         if kit.node("taxi-oil", under: taxi) == nil, let rig = kit.node("taxi-oil") { kit.clone(rig, under: taxi).visible = true }
         if let b = node("taxi-part-oil-box"), let p = node("taxi-part-oil-plate"), let n = node("taxi-part-oil-nozzle"),
@@ -154,6 +168,20 @@ final class PartsMesh {
             s.frame.quaternion = fq(at.turn)
             s.frame.scale = SIMD3(repeating: size)
         }
+        if let j = jet {
+            let at = rig.placeJet(), fire = rig.jet.flame, lid = rig.load()
+            show(j.mount, rig.drawn("jet"), Float(lid.scale))
+            j.mount.position = f3(lid.position)
+            j.mount.quaternion = fq(lid.quaternion)
+            show(j.engine, rig.drawn("jet"))
+            j.rig.position = f3(at.position)
+            j.rig.quaternion = fq(at.turn)
+            j.rig.scale = SIMD3(repeating: Float(at.scale))
+            for (n, flame) in j.flames.enumerated() {
+                flame.visible = n == fire.n
+                flame.scale = f3(V3(fire.long, fire.wide, fire.wide))
+            }
+        }
         if let o = oil {
             let on = rig.has("oil"), at = rig.placeOil()
             for n in [o.box, o.plate, o.nozzle] { show(n, on) }
@@ -224,6 +252,8 @@ final class PartsMesh {
     private var mirrors: MirrorBall? = nil
     /// The paint in the pipes, and a number that moves with it (Game/PaintTrail.swift).
     var ink: (color: V3, version: Int) = (TRAIL_INKS[0], 0)
+    /// The rocket's flames, by silhouette: which color each corner is, and what they were last painted in.
+    private var fires: [Int: (layer: [Int], ink: [V3], colors: [Float], version: Int)] = [:]
     private var pipesBaked: (colors: [Float], ink: [Int])? = nil
     private var sun = V3(0, 1, 0), dark = 0.0
     /// Towards the camera the ball is seen from: the game's, or the startup screen's.
@@ -277,6 +307,29 @@ final class PartsMesh {
                 var colors = p.colors
                 for i in p.ink { colors[i * 3] = Float(ink.color.x); colors[i * 3 + 1] = Float(ink.color.y); colors[i * 3 + 2] = Float(ink.color.z) }
                 out.append(TaxiPatch(name: name, colors: colors, version: ink.version))
+            }
+        }
+        if jet != nil, rig.jet.flame.n >= 0, let now = rig.fireInk() {
+            let n = rig.jet.flame.n, name = "taxi-jet-flame-\(n)"
+            if fires[n] == nil, let m = bake(name) {
+                // The kit has it in the plume's plain colors: which of the three each corner is.
+                let plain = [0xFF5D18, 0xFF9E12, 0xFFF6D8].map { f3(colorHex($0)) }
+                let layer = (0..<(m.colors.count / 3)).map { i -> Int in
+                    let c = SIMD3<Float>(m.colors[i * 3], m.colors[i * 3 + 1], m.colors[i * 3 + 2])
+                    return plain.indices.min { simd_length(plain[$0] - c) < simd_length(plain[$1] - c) } ?? 0
+                }
+                fires[n] = (layer, [], m.colors, 0)
+            }
+            if var fire = fires[n] {
+                if fire.ink != now {
+                    for (i, k) in fire.layer.enumerated() {
+                        fire.colors[i * 3] = Float(now[k].x); fire.colors[i * 3 + 1] = Float(now[k].y); fire.colors[i * 3 + 2] = Float(now[k].z)
+                    }
+                    fire.ink = now
+                    fire.version = version
+                    fires[n] = fire
+                }
+                out.append(TaxiPatch(name: name, colors: fire.colors, version: fire.version))
             }
         }
         if rig.has("mohawk") {

@@ -3,7 +3,7 @@ import simd
 
 // main.js's wiring of the shop's parts: what is on the taxi (`garageParts`, `wearParts`), each part's
 // logic built over the taxi and the board, and what they shake, throw, buzz and sound. The logic is
-// StreetParts, Magnet, Ejector, Goose, Squawk, Disco, Mohawk and SlideSparks.swift; the meshes PartsMesh.swift.
+// StreetParts, Magnet, Ejector, Jet, Goose, Squawk, Disco, Mohawk and SlideSparks.swift; the meshes PartsMesh.swift.
 //
 // Nothing here acts on a celebrity's photographers or a special rider: those are not in the app.
 
@@ -34,6 +34,7 @@ final class PartsWire {
     let rig: PartsRig
     let magnet: Magnet
     let ejector: Ejector
+    let jet: Jet
     let glove: Glove
     let goose: Goose
     let squawk = Squawk()
@@ -63,6 +64,8 @@ final class PartsWire {
         let traffic = game.traffic, taxi = traffic.taxi
         magnet = Magnet(taxi: taxi, rig: rig, fitted: { rig.has("magnet") })
         ejector = Ejector(taxi: taxi, rig: rig, fitted: { rig.has("eject") }, heightAt: { Sightline.heightAt($0, $1) })
+        jet = Jet(taxi: taxi, rig: rig, fitted: { rig.has("jet") })
+        rig.fireInk = { [weak game] in game?.fx?.locoFlame.layerColors }
         glove = Glove(cars: { traffic.cars }, taxi: taxi, fitted: { rig.has("glove") },
                       height: { rig.pose().position.y }, room: tossRoom, ground: tossGround)
         goose = Goose(taxi: taxi, fitted: { rig.has("goose") },
@@ -159,21 +162,23 @@ final class PartsWire {
         if carried != item.id { item.id = carried; item.left = nil }
         let gear = owned.gear(), taxi = game.traffic.taxi
         taxi.armor = gear.armor
-        taxi.motor = gear.top
+        taxi.motor = gear.top * gear.loco
         taxi.monster = rig.has("monster")
-        game.crash?.taxiRig.hold(glove: rig.has("glove"), trunk: rig.has("magnet") || rig.has("eject") || rig.has("spoiler"))
+        game.crash?.taxiRig.hold(glove: rig.has("glove"), trunk: PartsWire.TRUNK.contains { rig.has($0) })
         game.setTaxiFit(TaxiFit(rig.has))
         if rig.has("life") { game.crash?.extraLife.warm(kit: game.kit, bake: game.bake) }
     }
 
-    /// main.js `partLoss`: a hit hard enough, low enough, and whichever of the three is on the trunk comes off.
+    /// What goes on the trunk, one at a time.
+    private static let TRUNK = ["magnet", "eject", "spoiler", "jet"]
+    /// main.js `partLoss`: a hit hard enough, low enough, and whichever of them is on the trunk comes off.
     private func breakable(_ crash: CrashWire) {
         let node = crash.taxiRig.trunkLoad
         rig.load = { (node.position, node.quaternion, node.scale.x, node.visible) }
         if TaxiDamageRig.PARTS_HOLD { return }
         let game = self.game, rig = self.rig
         let l = PartLoss(taxi: game.traffic.taxi, damage: crash.taxiRig,
-                         carried: { rig.has("magnet") ? "magnet" : rig.has("eject") ? "eject" : rig.has("spoiler") ? "spoiler" : nil },
+                         carried: { PartsWire.TRUNK.first { rig.has($0) } },
                          busy: { [unowned self] in magnet.busy || ejector.busy },
                          // Off the car's books at once, and drawn until it has landed.
                          lose: { [unowned self] id in owned.lose(id); wear(); rig.torn = id },
@@ -198,7 +203,7 @@ final class PartsWire {
     func tryOn(_ ids: PartLevels) {
         rig.fitted = ids
         rig.gloveOut = 0
-        game.crash?.taxiRig.hold(glove: rig.has("glove"), trunk: rig.has("magnet") || rig.has("eject") || rig.has("spoiler"))
+        game.crash?.taxiRig.hold(glove: rig.has("glove"), trunk: PartsWire.TRUNK.contains { rig.has($0) })
         game.setTaxiFit(TaxiFit(rig.has))
     }
 
@@ -226,6 +231,11 @@ final class PartsWire {
         mohawk.update(dt)
         // The chameleon paint: new colours every shift.
         game.taxiMesh?.parts.paint.setCoat(game.waves.state.wave)
+    }
+    /// After the Loco plume, which it burns with.
+    func updateJet(_ dt: Double, boosting: Bool) {
+        let taxi = game.traffic.taxi
+        jet.update(dt, boosting || taxi.drift?.phase == "carry" || taxi.freeKick > 0)
     }
     private func updateOil(_ dt: Double) {
         oil.update(dt)
@@ -269,6 +279,7 @@ final class PartsWire {
     func reset() {
         magnet.reset()
         ejector.reset()
+        jet.reset()
         goose.reset()
         squawk.reset()
         oil.reset()
