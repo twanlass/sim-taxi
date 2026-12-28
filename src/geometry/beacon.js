@@ -13,6 +13,11 @@ import { LIGHT_EMISSIVE } from './lights.js';
 export const BEACON = Object.freeze({ r: 0.33, domeY: 0.2, top: 0.68, lampY: 0.4 });
 /** Where it goes with a goose or a mirror ball on the roof: over the driver's door, and smaller. */
 export const BEACON_BESIDE = Object.freeze({ x: -0.1, z: -0.56, size: 0.68 });
+/**
+ * With the mohawk on: a smaller light again, on the shaved side of the head over the driver's door. Its crown is hair,
+ * which would grow through the light and bend. `y` is from the roof, a little into the scalp (`HEAD`, geometry/mohawk.js).
+ */
+export const BEACON_ON_MOHAWK = Object.freeze({ y: 0.52, z: -0.36, size: 0.62 });
 
 const paint = (g, name, finish) => softenNormals(setFinish(bakeColor(g, color(name)), finish), 50);
 const turned = (points, sides = 28) => new THREE.LatheGeometry(points.map(([x, y]) => new THREE.Vector2(x, y)), sides);

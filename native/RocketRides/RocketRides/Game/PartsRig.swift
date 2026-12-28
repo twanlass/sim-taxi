@@ -326,9 +326,11 @@ final class PartsRig {
     var beaconHat: String? { has("siren") && !has("eject") && !beaconBeside ? HAT_IDS.first { has($0) } : nil }
     /// With a goose or a mirror ball on the roof it is a smaller light over the driver's door (geometry/beacon.js `BEACON_BESIDE`).
     var beaconBeside: Bool { has("siren") && (has("goose") || has("disco")) }
-    var beaconSize: Double { beaconBeside ? 0.68 : 1 }
+    var beaconSize: Double { beaconBeside ? 0.68 : beaconHat == "mohawk" ? 0.62 : 1 }
     var beaconRoot: V3 {
         if beaconBeside { return V3(-0.1, TAXI_ROOF_Y, -0.56) }
+        // On the shaved side of the head, clear of the hair (`BEACON_ON_MOHAWK`).
+        if beaconHat == "mohawk" { return V3((ROOF_FRONT + ROOF_BACK) / 2, TAXI_ROOF_Y + 0.52, -0.36) }
         if let hat = beaconHat { return V3((ROOF_FRONT + ROOF_BACK) / 2, TAXI_ROOF_Y + (PartsRig.CROWN[hat] ?? 0.5) - 0.03, 0) }
         return V3(has("eject") ? BY_SEAT.goose : ROOF_BACK, TAXI_ROOF_Y, 0)
     }
