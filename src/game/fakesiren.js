@@ -19,6 +19,7 @@ import { propMaterial } from '../util/geo.js';
 export const RUN = 15;               // s
 const TURN = 2 * Math.PI * 1.15;     // rad/s the beams go round
 const FLASH_HZ = 4.6;                // one colour, and slower than a cop's six: nobody should mistake the two
+const WASH = 0.55;                   // s the cop paint takes over the car, and to go
 const RISE = 0.25;                   // s the beams take to come out, and to die at the end
 
 
@@ -30,12 +31,13 @@ export const beaconOn = (clock) => (clock * FLASH_HZ) % 1 < 0.6;
  * @param fitted  () => whether the light is on the roof
  * @param rig     the group the light stands in (`partMesh('siren')`), for the beams; null in the headless checks
  * @param setLamp (level) => the drawn lamp, 0 out to 1 lit
+ * @param setWash (to, gone) => the taxi's cop paint, 0 to 1 each (geometry/taxiparts.js); it goes on with the siren, off with it
  * @param onStart () => it has just gone off
  * @param onRun   (left) => it is running, with 1 down to 0 of it left
  * @param onSpent () => it is over, and the light is off the roof
  */
 export function createFakeSiren({
-  taxi, fitted = () => false, rig = null, setLamp = () => {},
+  taxi, fitted = () => false, rig = null, setLamp = () => {}, setWash = () => {},
   onStart = () => {}, onRun = () => {}, onSpent = () => {},
 }) {
   const beams = new THREE.Group();
@@ -55,6 +57,15 @@ export function createFakeSiren({
   }
   let clock = 0;
   let left = 0;
+  // The cop paint: how far it has spread, and how far it has gone again. One finishes before the other starts.
+  let [blue, gone] = [0, 0];
+  const washing = (dt, want) => {
+    if (want ? blue === 1 && gone === 0 : blue === 0) return;
+    if (gone === 0 && blue < 1) blue = Math.min(1, blue + dt / WASH);
+    else gone = Math.min(1, gone + dt / WASH);
+    if (gone === 1) blue = gone = 0;
+    setWash(blue, gone);
+  };
   const out = () => { left = 0; clock = 0; taxi.fakeSiren = false; beams.visible = false; setLamp(0); };
 
   return {
@@ -71,6 +82,11 @@ export function createFakeSiren({
       return true;
     },
     update(dt) {
+      this.light(dt);
+      // A wreck keeps the color it was wrecked in.
+      if (!taxi.crashed) washing(dt, Boolean(taxi.fakeSiren));
+    },
+    light(dt) {
       if (!fitted() || taxi.crashed) { if (left > 0 || taxi.fakeSiren) out(); return; }
       // In the garage, or being driven by somebody else: it waits, and keeps what is left of it.
       if (taxi.staged) { taxi.fakeSiren = false; beams.visible = false; setLamp(0); return; }
@@ -85,7 +101,7 @@ export function createFakeSiren({
       beams.rotation.y -= TURN * dt;
       beams.scale.setScalar(Math.min(1, clock / RISE, left / RISE));
     },
-    reset: out,
+    reset() { out(); blue = gone = 0; setWash(0, 0); },
   };
 }
 

@@ -659,6 +659,8 @@ export function createTaxiMesh() {
     /** The mohawk's spikes (game/mohawk.js). */
     setMohawk: upgrades.setMohawk,
     setCoat: upgrades.setCoat,
+    /** The fake siren's cop paint, over whatever paint is on (`createChameleon`). */
+    setWash: upgrades.setWash,
     /** The paint exhaust's pipes, brimming with this THREE.Color (game/painttrail.js). */
     setInk: upgrades.setInk,
     /** The chameleon paint's repaint, with the car's heading. Free with any other paint on. */
@@ -1178,6 +1180,7 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     setBeacon(level) { if (fitted.siren || level === 0) setShown(beaconLamp, level > 0); },
     beaconLamp,
     setCoat: (n) => paint.setCoat(n),
+    setWash: (to, gone) => paint.setWash(to, gone),
     setInk(hue) {
       ink = hue;
       if (fitted.paint) inkPipes(pipes.geometry, hue);

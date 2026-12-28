@@ -12432,7 +12432,8 @@ function rideToPickup() {
   const car = { yaw: 0 };
   const log = { starts: 0, spent: 0, left: [] };
   let fitted = true;
-  const siren = createFakeSiren({ taxi: car, fitted: () => fitted,
+  let wash = [0, 0];
+  const siren = createFakeSiren({ taxi: car, fitted: () => fitted, setWash: (...w) => { wash = w; },
     onStart: () => { log.starts += 1; }, onRun: (left) => log.left.push(left), onSpent: () => { log.spent += 1; fitted = false; } });
   const go = (s) => { for (let f = 0; f < s * 60; f++) siren.update(1 / 60); };
   car.boost = true;
@@ -12440,8 +12441,10 @@ function rideToPickup() {
   const waited = !siren.running() && log.starts === 0;
   const lit = siren.fire();
   go(0.1);
+  const spreading = wash[0] > 0 && wash[0] < 1;
   const twice = siren.fire();
   go(SIREN_RUN - 0.6);
+  const blue = wash.join() === '1,0';
   const still = siren.running() && log.spent === 0;
   car.staged = true;
   go(3);
@@ -12453,6 +12456,7 @@ function rideToPickup() {
   check('the fake siren waits for its tap, Loco or not, then runs its 15 s, once',
     waited && lit && !twice && still && !again && log.starts === 1 && log.spent === 1 && !siren.running() && log.left.every((v, k) => k === 0 || v < log.left[k - 1]),
     JSON.stringify({ waited, lit, twice, still, again, starts: log.starts, spent: log.spent }));
+  check('...and the taxi wears the cop paint for as long as that, and no longer', spreading && blue && wash.join() === '0,0', wash.join());
   check('...and keeps what is left of it while the taxi is in the garage', parked);
 }
 
@@ -14972,8 +14976,36 @@ function rideToPickup() {
     const same = at1.every((v, i) => Math.abs(v - shell.geometry.attributes.color.array[i]) < 1e-3);
     const changed = at1.some((v, i) => Math.abs(v - before[i]) > 0.1);
     car.setParts({ bar: 0, engine: 0, tyres: 0, cham: 0 });
+    const flips = same && changed && before.every((v, i) => v === shell.geometry.attributes.color.array[i]);
     check('chameleon paint follows the heading, meets itself after a full turn, and comes off clean',
-      same && changed && before.every((v, i) => v === shell.geometry.attributes.color.array[i]));
+      flips);
+    // The fake siren's cop paint: only the yellow goes blue, halfway it is on part of the car, and it comes off clean,
+    // off the plain paint and off the chameleon.
+    const now = () => Float32Array.from(shell.geometry.attributes.color.array);
+    const [cab, cop] = [new THREE.Color(PALETTE.taxiBody), new THREE.Color(PALETTE.policeBody)];
+    const is = (a, i, c) => Math.abs(a[i] - c.r) + Math.abs(a[i + 1] - c.g) + Math.abs(a[i + 2] - c.b) < 1e-3;
+    const count = (a, c) => { let n = 0; for (let i = 0; i < a.length; i += 3) if (is(a, i, c)) n += 1; return n; };
+    const yellow = count(before, cab);
+    car.setWash(0.5, 0);
+    const half = now();
+    car.setWash(1, 0);
+    const blue = now();
+    let kept = true;
+    for (let i = 0; i < before.length; i += 3) if (!is(before, i, cab) && [0, 1, 2].some((k) => blue[i + k] !== before[i + k])) kept = false;
+    car.setWash(1, 1);
+    const off = now();
+    car.setParts({ cham: 1 });
+    car.updatePaint(1);
+    const coat = now();
+    car.setWash(1, 0);
+    const over = count(now(), cop);
+    car.setWash(1, 1);
+    const back = now();
+    car.setParts({ cham: 0 });
+    check('the cop paint covers all of the yellow and nothing else, spreads, and comes off clean',
+      yellow > 0 && count(blue, cop) === yellow && kept && count(half, cop) > 0 && count(half, cab) > 0
+        && off.every((v, i) => v === before[i]) && over === yellow && back.every((v, i) => v === coat[i]),
+      `${yellow} yellow, ${count(blue, cop)} blue, ${over} over the chameleon`);
   }
 
   // The roof has one place for a sign and one hat's worth of headroom: what gives way to what.

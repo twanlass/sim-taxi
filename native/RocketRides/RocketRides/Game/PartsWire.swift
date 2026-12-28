@@ -309,6 +309,7 @@ final class PartsWire {
 
     private func listen() {
         let game = self.game
+        siren.setWash = { [unowned game] in game.taxiMesh?.parts.paint.setWash($0, $1) }
         siren.onStart = { [unowned game] in game.onSound?(.haptic("pick")) }
         siren.onRun = { [unowned self] in startItem("siren", left: $0) }
         siren.onSpent = { [unowned self] in

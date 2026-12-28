@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { bench } from '../src/geometry/garageroom.js';
 import { createTaxiMesh } from '../src/geometry/taxi.js';
 import { VIEW_DIR } from '../src/game/camera.js';
+import { buildSiren, KEY_DIR } from '../src/game/chasesiren.js';
 import { createExtraLife } from '../src/game/extralife.js';
 import { GARAGE_ROOM as C } from '../src/palette.js';
 import { propMaterial } from '../src/util/geo.js';
@@ -25,6 +26,19 @@ const mesh = (b) => {
 const GHOST_AT = 1.35;             // seconds after the wreck
 const GHOST_YAW = -0.35;
 
+// The fake siren: the HUD's old 🚨 as it stood there, rays and all, with the light inside it just off the camera.
+const SIREN_FROM = new THREE.Vector3(0, Math.sin(0.384), Math.cos(0.384));
+function siren() {
+  const { group, domeMat, rays, rayMat } = buildSiren();
+  const view = new THREE.Matrix4().lookAt(SIREN_FROM, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)).invert();
+  domeMat.uniforms.uLight.value.copy(KEY_DIR).transformDirection(view);
+  domeMat.uniforms.uYaw.value = -0.4;
+  domeMat.uniforms.uFlash.value = 0.55;
+  rayMat.opacity = 1;
+  rays.quaternion.setFromRotationMatrix(view.clone().invert());
+  return group;
+}
+
 export function createCardProps() {
   const kit = bench();
   const w = kit.at(0, 0, 0.14, [0, 0, -0.75]);
@@ -44,7 +58,7 @@ export function createCardProps() {
   car.group.rotation.y = GHOST_YAW;
   ghost.start();
   ghost.update(GHOST_AT);
-  return [['repair', mesh(kit), [0.15, 0.25, 1]], ['life', ghost.root, VIEW_DIR.toArray()]];
+  return [['repair', mesh(kit), [0.15, 0.25, 1]], ['siren', siren(), SIREN_FROM.toArray()], ['life', ghost.root, VIEW_DIR.toArray()]];
 }
 
 /** The pack's size, which is a card's (CARD in src/game/garagecards.js), and how deep its crimped ends are. */

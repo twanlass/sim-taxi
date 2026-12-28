@@ -4900,7 +4900,7 @@ export function createTraffic(
     setHighlight: setTaxiHighlight, setSteer: setTaxiSteer, setLights: setTaxiLights,
     damage: taxiDamage, setDoor: setTaxiDoor, signLamp: taxiSignLamp, updateSign: updateTaxiSign,
     settleSign: settleTaxiSign, douseSign: douseTaxiSign, setParts: setTaxiParts, updatePaint: updateTaxiPaint,
-    setGlove: setTaxiGlove, setSeat: setTaxiSeat, seatFrame, magnetFrame, rockMagnet, poseGoose, poseOil, spinDisco, setBeacon, beaconLamp, setMohawk, setCoat: setTaxiCoat, setInk, partMesh: taxiPartMesh, trunkLoad, setTrunkLoose,
+    setGlove: setTaxiGlove, setSeat: setTaxiSeat, seatFrame, magnetFrame, rockMagnet, poseGoose, poseOil, spinDisco, setBeacon, beaconLamp, setMohawk, setCoat: setTaxiCoat, setWash: setTaxiWash, setInk, partMesh: taxiPartMesh, trunkLoad, setTrunkLoose,
     rollWheels: rollTaxiWheels, noseReach: taxiNoseReach, rideHeight: taxiRideHeight, stockWheels: taxiStockWheels,
   } = createTaxiMesh();
   scene.add(inkAs(taxiGroup, 'taxi'));
@@ -9570,7 +9570,7 @@ export function createTraffic(
 
   return {
     /** The shop parts' own handles on the drawn taxi (geometry/taxi.js): the glove's stretch, a part's mesh. */
-    setTaxiGlove, setTaxiSeat, seatFrame, magnetFrame, rockMagnet, poseGoose, poseOil, spinDisco, setBeacon, beaconLamp, setMohawk, setTaxiCoat, setInk, taxiPartMesh, trunkLoad, setTrunkLoose,
+    setTaxiGlove, setTaxiSeat, seatFrame, magnetFrame, rockMagnet, poseGoose, poseOil, spinDisco, setBeacon, beaconLamp, setMohawk, setTaxiCoat, setTaxiWash, setInk, taxiPartMesh, trunkLoad, setTrunkLoose,
     cars, taxi, taxiGroup, taxiDamage, setTaxiOccupied, setTaxiHighlight, setTaxiDoor, setTaxiParts, taxiNoseReach, taxiRideHeight, taxiStockWheels, updateTaxiPaint, setCarCount, mesh,
     settleTaxiSign,
     wheelMesh, barMesh, update, warmup,

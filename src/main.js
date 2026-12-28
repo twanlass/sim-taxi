@@ -5235,7 +5235,7 @@ const disco = createDisco({ scene, taxi: traffic.taxi, fitted: () => wornParts.d
 // The fake siren (shop item `siren`, game/fakesiren.js): goes off on a tap of the item slot, once.
 const sirenDrop = createSirenDrop(scene);
 const fakeSiren = createFakeSiren({ taxi: traffic.taxi, fitted: () => wornParts.siren > 0,
-  rig: traffic.taxiPartMesh('siren'), setLamp: traffic.setBeacon,
+  rig: traffic.taxiPartMesh('siren'), setLamp: traffic.setBeacon, setWash: traffic.setTaxiWash,
   onStart: () => haptic('pick'),
   onRun: (left) => startItem('siren', left),
   onSpent: () => {

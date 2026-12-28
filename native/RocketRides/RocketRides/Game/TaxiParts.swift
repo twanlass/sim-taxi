@@ -55,9 +55,12 @@ final class Chameleon {
     private static let ALONG = 0.13, UP = 0.12
     private static let TURN = 1 / Double.pi
     private static let STEP = 0.06
+    /// The cop paint (`setWash`): where it spreads from, how far off the last of the body is, the width and light of its edge.
+    private static let WASH_FROM = V3(-0.42, 2, 0), WASH_FAR = 2.9, WASH_EDGE = 0.16, WASH_LIT = 0.75
+    private var head = 0.0, tail = 0.0
 
-    /// The vertices of one mesh that wear the body's yellow, each with its place in the blend.
-    struct Coat { let at: [(index: Int, u: Double)] }
+    /// The vertices of one mesh that wear the body's yellow, each with its place in the blend and in the wash.
+    struct Coat { let at: [(index: Int, u: Double, reach: Double)] }
     private(set) var on = false
     private var shown = Double.infinity
     private var heading = 0.0
@@ -67,13 +70,14 @@ final class Chameleon {
     /// `x`, `y`: where the mesh hangs in the car (a lid's hinge).
     static func coat(_ m: BakedMesh, x: Double = 0, y: Double = 0) -> Coat {
         let body = CrashPalette.taxiBody
-        var at: [(Int, Double)] = []
+        var at: [(index: Int, u: Double, reach: Double)] = []
         for i in 0..<(m.colors.count / 3) {
             let r = Double(m.colors[i * 3]), g = Double(m.colors[i * 3 + 1]), b = Double(m.colors[i * 3 + 2])
             if abs(r - body.x) + abs(g - body.y) + abs(b - body.z) < 0.02 {
                 // Up-facing panels sit part of a turn round from the flanks, the way a real flip paint splits.
-                at.append((i, (Double(m.positions[i * 3]) + x) * ALONG + (Double(m.positions[i * 3 + 1]) + y) * UP
-                           + max(0, Double(m.normals[i * 3 + 1])) * 0.16))
+                let p = V3(Double(m.positions[i * 3]) + x, Double(m.positions[i * 3 + 1]) + y, Double(m.positions[i * 3 + 2]))
+                let u = p.x * ALONG + p.y * UP + max(0, Double(m.normals[i * 3 + 1])) * 0.16
+                at.append((index: i, u: u, reach: simd_length(p - WASH_FROM) / WASH_FAR))
             }
         }
         return Coat(at: at)
@@ -103,6 +107,22 @@ final class Chameleon {
         update(heading)
     }
 
+    /// The fake siren's cop paint, over whatever paint is on: `to` 0 to 1 as it spreads, `gone` 0 to 1 as it goes.
+    func setWash(_ to: Double, _ gone: Double) {
+        let h = gone >= 1 ? 0 : to, t = gone >= 1 ? 0 : gone
+        if h == head && t == tail { return }
+        head = h
+        tail = t
+        version += 1
+    }
+
+    private func washed(_ c: SIMD3<Double>, _ reach: Double) -> SIMD3<Double> {
+        func over(_ front: Double) -> Double { max(0, min(1, (front * (1 + Chameleon.WASH_EDGE) - reach) / Chameleon.WASH_EDGE)) }
+        let a = over(head), b = over(tail)
+        let blue = c + (CrashPalette.policeBody - c) * (a * (1 - b))
+        return blue + (SIMD3(1, 1, 1) - blue) * (4 * Chameleon.WASH_LIT * max(a * (1 - a), b * (1 - b)))
+    }
+
     /// The paint `u` of the way along the blend at the heading last shown.
     func color(_ u: Double) -> SIMD3<Double> {
         guard on, shown != .infinity else { return CrashPalette.taxiBody }
@@ -117,8 +137,8 @@ final class Chameleon {
 
     func paint(_ coat: Coat, over colors: [Float]) -> [Float] {
         var out = colors
-        for (i, u) in coat.at {
-            let c = color(u)
+        for (i, u, reach) in coat.at {
+            let c = head > 0 ? washed(color(u), reach) : color(u)
             out[i * 3] = Float(c.x); out[i * 3 + 1] = Float(c.y); out[i * 3 + 2] = Float(c.z)
         }
         return out
