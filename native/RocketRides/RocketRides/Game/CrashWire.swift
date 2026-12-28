@@ -591,7 +591,7 @@ final class CrashWire {
     /// main.js `collisions.onRoll`: the monster wheels went up a car. No fireball: it goes flat and lies there.
     private func rolledOver(_ e: RollEvent) {
         e.other.flat = true
-        if e.other.robo { game.robotaxis?.disable(e.other, seconds: FLAT_FOR) }
+        if e.other.robo { game.robotaxis?.disable(e.other, seconds: 0) }     // no longer than it is flat
         let shell = shellOf(e.other)
         flatShells.append(shell)
         rollover.flatten(e.other, shell.node)

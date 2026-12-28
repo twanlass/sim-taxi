@@ -91,7 +91,7 @@ import {
 import { createCollisions, TAXI_HP, setCrush, setCrushSplash, impactDamage } from './sim/collisions.js';
 import { createVanish } from './game/vanish.js';
 import { createCrushSlowMo } from './game/crushslowmo.js';
-import { createRollover, FLAT_FOR } from './game/rollover.js';
+import { createRollover } from './game/rollover.js';
 import { createPolice, parkedCruiser } from './sim/police.js';
 import {
   createFareSystem, cornerFor, intersectionCentre, kerbFor, setFareSeconds, getFareSeconds, isFareClockPinned, BURGER_PRICE, REPAIR_PRICE,
@@ -5369,7 +5369,7 @@ const rollover = createRollover({
 });
 collisions.onRoll(({ x, z, speed, other }) => {
   other.flat = true;
-  if (other.robo) robotaxis.disable(other, FLAT_FOR);
+  if (other.robo) robotaxis.disable(other, 0);   // no longer than it is flat
   rollover.flatten(other, traffic.wreckShell(other));
   struckGlass.fire({ x: other.x, z: other.z, yaw: traffic.taxi.yaw, scale: 0.7, ahead: 0, drop: 0.15 });
   sparks.burst(x, ROAD_Y + 0.4, z, traffic.taxi.yaw + Math.PI / 2, 9, 6);
