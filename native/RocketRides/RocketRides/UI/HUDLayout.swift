@@ -60,21 +60,27 @@ struct HUDLayout: Equatable {
         // On the pedals' centre line.
         return CGRect(x: ctlLeft, y: size.height - ctlBottom - (HUDLayout.GAS_D - d) / 2 - d, width: d, height: d)
     }
-    /// `body.steer-stick #item-slot`: on the stick's centre line, clear of where a thumb can land it.
-    static let ITEM_D: CGFloat = 58
+    /// `body.steer-stick #item-slot`: over the gas, centred on the screen, or as near it as the boost arc leaves.
+    static let ITEM_D: CGFloat = 60
     var itemSlot: CGRect {
         let d = HUDLayout.ITEM_D
-        return CGRect(x: stick.maxX + HUDLayout.STICK_LANDS_REACH + 6, y: stick.midY - d / 2, width: d, height: d)
+        let bottom = max(size.height / 2 - d / 2, ctlBottom + HUDLayout.GAS_D * 1.227 + 8)
+        return CGRect(x: boost.midX - d / 2, y: size.height - bottom - d, width: d, height: d)
+    }
+    /// `#item-slot::before`: the thumb's reach, short of the pedals' own below it.
+    var itemHit: CGRect {
+        let r = itemSlot
+        return CGRect(x: r.minX - 16, y: r.minY - 16, width: r.width + 32, height: r.height + 24)
     }
     var pause: CGRect {
         CGRect(x: size.width - HUDLayout.HUD_SIDE - safe.right - HUDLayout.PAUSE_W, y: hudTop + (HUDLayout.HUD_ROW - HUDLayout.PAUSE_W) / 2,
                width: HUDLayout.PAUSE_W, height: HUDLayout.PAUSE_W)
     }
-    /// `body.steer-stick #cargo-dock`: over the brake, 14 above the Loco pill's top.
-    var cargoDock: CGRect {
+    /// `body.steer-stick #cargo-dock`: what the taxi is carrying, on the stick's centre line, clear of where a thumb can
+    /// land it. The rider is `slot` 0, and a load stands beside them, or there itself with nobody aboard.
+    func carrying(_ slot: Int) -> CGRect {
         let d = HUDLayout.CARGO_D
-        return CGRect(x: gasLeft - HUDLayout.PEDAL_GAP - HUDLayout.BRAKE_D + (HUDLayout.BRAKE_D - d) / 2,
-                      y: size.height - ctlBottom - HUDLayout.GAS_D - 14 - d, width: d, height: d)
+        return CGRect(x: stick.maxX + HUDLayout.STICK_LANDS_REACH + 6 + CGFloat(slot) * (d + 8), y: stick.midY - d / 2, width: d, height: d)
     }
 }
 

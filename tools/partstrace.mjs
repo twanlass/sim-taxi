@@ -189,9 +189,8 @@ for (const sc of SCENARIOS) {
   const goose = createGoose({ taxi, fitted: () => worn('goose'), back: ROOF_BACK, pose: (p) => { posed = p; drawn.poseGoose(p); },
     riders: () => fares.waitingAll().map((f) => fares.kerbFor(f)), chasers: () => (sc.chased ? chasers : []),
     flyers: () => (sc.chased ? [heli] : []) });
-  // Whatever is behind the taxi will do for a cop: the script leaves none of them in place for long.
+  // Tapped every second and a half, wherever the taxi is: some of those are refused.
   const oil = createOilSlick({ cars: traffic.cars, taxi, fitted: () => worn('oil'), pose: drawn.poseOil,
-    chasers: () => traffic.cars.filter((c) => c !== taxi),
     road: (x, z) => heightAt(x, z) < 0.05 && Math.abs(deckHeightAt(x, z).y) < 0.02 && !overRiver(x, z),
     room: (x, z) => heightAt(x, z) < 0.8 && !overRiver(x, z) });
   const puddles = createOilPuddles(scene);
@@ -220,7 +219,7 @@ for (const sc of SCENARIOS) {
   goose.listen('squawk', () => say('squawk'));
   goose.listen('stun', (hit) => say('stun', hit === heli ? null : who(hit)));
 
-  oil.listen('fire', (c) => say('oil', who(c)));
+  oil.listen('fire', () => say('oil'));
   oil.listen('spent', () => say('spent'));
   oil.listen('spin', (c, v) => say('spin', who(c), r(v)));
   oil.listen('stop', (c) => say('stop', who(c)));
@@ -272,6 +271,7 @@ for (const sc of SCENARIOS) {
       say('reset');
     }
     // Where everybody was, so a jump down the timetable is not something the traffic has to survive.
+    if (n % 90 === 45) oil.fire();
     traffic.update(DT);
     let job = fares.carrying() ?? fares.directed() ?? fares.waitingAll()[0];
     if (job && !job.directed) fares.markDirected(job, { pop: false });

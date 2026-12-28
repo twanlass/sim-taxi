@@ -66,6 +66,7 @@ import { createBreakEvents, EVENTS } from '../src/game/breakevents.js';
 import { createLunchRush, offDutyCorner, BAGS, BAG_PAY, CLEAR_BONUS, COLD_SECONDS } from '../src/game/lunchrush.js';
 import { createSantaRun, PRESENTS, PRESENT_PAY, COLLECT_SECONDS } from '../src/game/santarun.js';
 import { createWeatherTurn, coverAt as weatherCoverAt } from '../src/game/weather.js';
+import { createParty } from '../src/game/specialriders.js';
 import { createFleetMesh, FLEET_LOOKS, FLEET_LEN } from '../src/geometry/robofleet.js';
 import { roboShellParts, roboBandGeometry, roboWellLiners, createRoboTaxiMesh, roboDoorGeometries } from '../src/geometry/robotaxi.js';
 import { setFareSeconds } from '../src/game/fares.js';
@@ -3978,7 +3979,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       const yaw = Math.atan2(-way.z, way.x);
       const seen = { fire: 0, spent: 0, spin: [], out: [], flip: 0 };
       const oil = createOilSlick({
-        cars: traffic.cars, taxi, fitted: () => fitted, chasers: () => traffic.cars.filter((c) => c.chase > 0 && c.police),
+        cars: traffic.cars, taxi, fitted: () => fitted,
         road: () => !(dry && seen.fire), pose: (p) => { seen.flip = Math.max(seen.flip, p.flip); },
         onOut: (c) => { if (patrol.spunOut(c)) seen.out.push(c); },
       });
@@ -3997,27 +3998,34 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       return { traffic, taxi, cop, car, patrol, oil, seen, put, lane, yaw };
     };
     // The taxi pulls away down the lane with the cop held at its distance, for as long as a pour takes.
-    const pour = (r, gap, frames = 45) => {
+    // Tapped once, as it sets off.
+    const pour = (r, gap, frames = 45, v = 14) => {
       for (let f = 0; f < frames; f++) {
-        r.put(r.taxi, r.taxi.s + 14 * DT, 14);
+        r.put(r.taxi, r.taxi.s + v * DT, v);
         r.put(r.cop, r.taxi.s - gap, 12);
+        if (f === 0) r.went = r.oil.fire();
         r.oil.update(DT);
       }
       return r;
     };
     const laid = pour(rig(), 14.6);
     const slick = laid.oil.slicks()[0];
-    check('the oil slick: the plate flips up at a cop on the tail and lays one slick on the road',
-      laid.seen.fire === 1 && laid.seen.flip === 1 && laid.oil.slicks().length === 1 && !laid.oil.pouring()
+    check('the oil slick: a tap flips the plate up and lays one slick on the road',
+      laid.went && laid.seen.fire === 1 && laid.seen.flip === 1 && laid.oil.slicks().length === 1 && !laid.oil.pouring()
         && slick.length >= SLICK_LEN - 1e-6 && slick.length < SLICK_LEN + 0.5, `${slick?.length.toFixed(1)} units`);
     // Off the road from the moment the plate is up: nothing lands, so it is not used up.
     const dry = rig({ dry: true });
     pour(dry, 14.6, 60);
     const wet = pour(rig(), 14.6, 60);
     check('...once, and it is used up; a pour that never lands is not', wet.seen.spent === 1 && wet.seen.fire === 1 && dry.seen.fire === 1 && dry.seen.spent === 0 && !dry.oil.slicks().length);
-    check('...and not at one that is not chasing, one in front, one too far back, or with no plate fitted',
-      [pour(rig({ chase: false }), 9), pour(rig(), -9), pour(rig(), 22), pour(rig({ fitted: false }), 9)]
-        .every((r) => r.seen.fire === 0 && r.oil.slicks().length === 0));
+    const untapped = rig();
+    for (let f = 0; f < 60; f++) { untapped.put(untapped.taxi, untapped.taxi.s + 14 * DT, 14); untapped.put(untapped.cop, untapped.taxi.s - 9, 12); untapped.oil.update(DT); }
+    check('...never by itself, cop on the tail or not', untapped.seen.fire === 0 && !untapped.oil.slicks().length);
+    check('...a tap with no plate fitted, or standing still, is a no and spends nothing',
+      [pour(rig({ fitted: false }), 9), pour(rig(), 9, 60, 0)]
+        .every((r) => r.went === false && r.seen.fire === 0 && r.seen.spent === 0 && r.oil.slicks().length === 0));
+    const { partOf } = await import('../src/game/upgrades.js');
+    check('the oil is tapped and the extra life is not', partOf('oil').tap === true && !partOf('life').tap);
 
     // Driven onto it: the cop is let go where the slick starts, at speed, in real traffic from there on.
     const drive = (r, who, seconds) => {
@@ -4067,7 +4075,14 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
 
     // Drawn: every triangle of the slick faces up.
     const { mesh, update } = createOilPuddles(new THREE.Scene());
+    // Two down, then a new run: the second must not come back with the next one poured.
+    update([slick, { ...slick, points: slick.points.map((q) => ({ x: q.x + 40, z: q.z })) }]);
+    update([]);
     update([slick]);
+    const drawnAt = mesh.geometry.attributes.position;
+    let stray = 0;
+    for (let v = drawnAt.count / 4; v < drawnAt.count; v++) if (drawnAt.getX(v) || drawnAt.getZ(v)) stray += 1;
+    check('a slick from the last run does not come back', stray === 0, `${stray} vertices`);
     const p = mesh.geometry.attributes.position;
     const ix = mesh.geometry.index;
     let down = 0;
@@ -26181,7 +26196,7 @@ let chopperOrder; // likewise
       // Whatever just left the board has to have been a rider the robots may take.
       for (const f of board) if (!rFares.state.fares.includes(f) && !allowed.has(f)) badSteals += 1;
     }
-    for (const car of robos.cars()) fastest = Math.max(fastest, car.v);
+    for (const car of robos.cars()) fastest = Math.max(fastest, car.v / (car.roboPace ?? 1));
     for (const car of robos.cars()) if (car.len !== FLEET_LEN) misLong += 1;
     for (const car of robos.cars()) {
       if (car.uturn && !turning.has(car)) { roboUturns += 1; turning.add(car); }
@@ -26276,7 +26291,8 @@ let chopperOrder; // likewise
       if (f.patience !== undefined) patience.push(f.patience);
     }
     onAtOnce = Math.max(onAtOnce, robos.cars().length);
-    for (const car of robos.cars()) fastest = Math.max(fastest, car.v);
+    // Against each body's own pace (STYLES), which scales the race's.
+    for (const r of robos.state.robos) if (r.car) fastest = Math.max(fastest, r.car.v / r.style.pace);
   }
   const meanWaiting = waitingSum / (frames - 60 * 20 - 1);
   check('rider race: the kerb holds three riders, and one passed over walks off with no strike',
@@ -26755,17 +26771,20 @@ let chopperOrder; // likewise
       riding = pRobos.state.robos.find((r) => r.phase === 'ride' && r.car && r.ride) ?? null;
     }
     const pace = pRobos.cars()[0]?.roboPace;
+    const paceStyle = pRobos.state.robos.find((r) => r.car)?.style.pace;
     const out = { rode: Boolean(riding) };
     if (riding) {
       const fare = riding.ride.fare;
       const { dropoff } = fare;
       const at = { x: riding.car.x, z: riding.car.z };
+      // An Arrow may have two aboard by the time it sets off: both of them come out.
+      out.aboard = riding.rides.length;
       out.disabled = pRobos.disable(riding.car);
-      out.emptied = riding.ride === null && pRobos.state.spilled === 1;
+      out.emptied = riding.ride === null && pRobos.state.spilled === out.aboard;
       out.offBoard = !pFares.state.fares.includes(fare);
       let landed = null;
       let spilledEvent = false;
-      for (let step = 0; step < 120 && !(landed && spilledEvent); step++) {
+      for (let step = 0; step < 240 && !(landed && spilledEvent); step++) {
         pTraffic.update(1 / 60);
         for (const ev of pFares.update(1 / 60, pTraffic.taxi)) if (ev.type === 'spilled' && ev.fare === fare) spilledEvent = true;
         pRobos.update(1 / 60);
@@ -26783,8 +26802,8 @@ let chopperOrder; // likewise
     let onAtSix = 0;
     for (let step = 0; step < 60 * 40; step++) { tick(); onAtSix = Math.max(onAtSix, pRobos.cars().length); }
     check('robo spill: a rammed robo-taxi drops its rider on a kerb nearby, back on the board on the same trip',
-      onAtSix === 3 && pace === shiftRobos(6).pace && out.rode && out.disabled && out.emptied && out.offBoard
-      && out.landed != null && out.landed < 1.5 && out.event && out.waiting && out.d < 20 && out.stealable && out.notAtDrop,
+      onAtSix === 3 && Math.abs(pace - shiftRobos(6).pace * paceStyle) < 1e-9 && out.rode && out.disabled && out.emptied && out.offBoard
+      && out.landed != null && out.landed < 2.8 && out.event && out.waiting && out.d < 20 && out.stealable && out.notAtDrop,
       `${onAtSix} on at shift 6 (pace ${pace?.toFixed(2)}), ${JSON.stringify(out)}`);
     // Off duty: nobody claimed and nobody taken while the break runs.
     offDuty = true;
@@ -26803,6 +26822,75 @@ let chopperOrder; // likewise
     check('shift robos: back before shift 4 the fleet leaves the road',
       pRobos.cars().length === 0, `${pRobos.cars().length} still on`);
     for (const c of pRobos.cars()) pTraffic.retireGuest?.(c);
+  }
+
+  // What each body is for (STYLES): a Blade is quickest and a Prism slowest, only an Arrow ever has two
+  // bookings aboard, only a Prism takes a group, and a ram tips everybody out, the group whole.
+  {
+    const seen = {};
+    const groupBy = new Set();
+    let tipped = null;
+    let two = null;
+    for (const look of FLEET_LOOKS) {
+      const at = seen[look] = { top: 0, most: 0, taken: 0, dropped: 0 };
+      const qTraffic = createTraffic(makeRng(seed + 840), sScene, 24, 24);
+      for (let step = 0; step < 120; step++) qTraffic.update(1 / 60);
+      // Nobody's clock runs, as in a timed shift, or riders walk off before a slow one gets there.
+      const qFares = createFareSystem(makeRng(seed + 841), sScene, { race: () => true, clockHeld: () => true });
+      qFares.state.delivered = 1;
+      const qRobos = createRoboTaxis({
+        rng: makeRng(seed + 842), scene: sScene, traffic: qTraffic, fares: qFares, race: () => true,
+        shiftFleet: () => shiftRobos(5), spill: true, soon: true, looks: [look],
+      });
+      for (let step = 0; step < 60 * 100; step++) {
+        qTraffic.update(1 / 60);
+        qFares.update(1 / 60, qTraffic.taxi);
+        // One of the kerb's riders is a group: from the start for a Prism, and for the other two only
+        // after a minute, since a group nobody takes is one rider fewer for an Arrow's second seat.
+        if (step % 600 === 0 && step >= (look === 'prism' ? 0 : 3600) && !qFares.state.fares.some((f) => f.party > 1)) {
+          const f = qFares.state.fares.find((g) => g.stage === 'waiting' && !qRobos.claimOf(g));
+          if (f) {
+            f.special = 'group';
+            f.party = 3;
+            f.slot.party ??= createParty(f.slot.passenger.postGroup);
+            f.slot.party.show(2, 1, 1);
+          }
+        }
+        qRobos.update(1 / 60);
+        for (const r of qRobos.state.robos) {
+          if (!r.car) continue;
+          at.top = Math.max(at.top, r.car.v);
+          at.most = Math.max(at.most, r.rides.length);
+          if (r.rides.some((q) => q.fare.party > 1)) groupBy.add(look);
+          if (!tipped && r.phase === 'ride' && r.rides[0]?.fare.party === 3) {
+            const { fare } = r.rides[0];
+            qRobos.disable(r.car);
+            tipped = { empty: r.rides.length === 0, fare, qFares };
+          }
+          if (!two && r.rides.length === 2 && r.phase === 'ride') {
+            const pair = r.rides.map((q) => q.fare);
+            qRobos.disable(r.car);
+            two = { empty: r.rides.length === 0, pair, qFares,
+              apart: pair[0].pickup.i !== pair[1].pickup.i || pair[0].pickup.j !== pair[1].pickup.j };
+          }
+        }
+        for (const t of [tipped, two]) {
+          if (t?.qFares === qFares && !t.back) t.back = (t.pair ?? [t.fare]).every((f) => qFares.state.fares.includes(f));
+        }
+      }
+      at.taken = qRobos.state.stolen;
+      at.dropped = qRobos.state.delivered;
+      for (const c of qRobos.cars()) qTraffic.retireGuest?.(c);
+    }
+    check('robo styles: Blade is the quickest and Prism the slowest, and only an Arrow has two bookings aboard',
+      seen.blade.top > seen.arrow.top + 0.5 && seen.arrow.top > seen.prism.top + 0.3
+      && seen.arrow.most === 2 && seen.blade.most === 1 && seen.prism.most === 1
+      && FLEET_LOOKS.every((l) => seen[l].taken >= 2 && seen[l].dropped >= 1),
+      FLEET_LOOKS.map((l) => `${l} ${seen[l].top.toFixed(1)} u/s, ${seen[l].most} aboard, ${seen[l].taken} taken, ${seen[l].dropped} home`).join('; '));
+    check('robo styles: only a Prism takes a group, and a ram tips everybody out onto corners and back on the board',
+      [...groupBy].join() === 'prism' && Boolean(tipped?.empty && tipped.back && tipped.fare.party === 3)
+      && Boolean(two?.empty && two.apart && two.back),
+      `groups taken by ${[...groupBy].join() || 'nobody'}, tipped out ${tipped ? `${tipped.empty}, back ${tipped.back}` : 'never'}; two aboard out ${two ? `${two.empty}, apart ${two.apart}, back ${two.back}` : 'never'}`);
   }
 
   // The first robo-taxi of a race (`spawnNear`, main.js's first lock-on follow-cam): on the far half

@@ -7,7 +7,7 @@ import { cloneProp, unlitMaterial } from '../util/geo.js';
 import { warmWreckOf } from './vanish.js';
 import { stripGhostOutlines } from '../geometry/ghostoutline.js';
 import { PALETTE } from '../palette.js';
-import { CAR_LEN, CAR_W, ROBO_SPEED, STOP_DWELL, STOP_SETBACK, stopDistance } from '../sim/traffic.js';
+import { CAR_LEN, CAR_W, ROBO_SPEED, ROBO_STOP_DWELL, STOP_DWELL, STOP_SETBACK, stopDistance } from '../sim/traffic.js';
 import { createRoboTaxiMesh, ROBO_SCALE, ROBO_BAND_TIME, BALL_R } from '../geometry/robotaxi.js';
 import { createFleetMesh, FLEET_LOOKS } from '../geometry/robofleet.js';
 import { findRoute, planOrigin, serviceLaneCost } from './route.js';
@@ -78,6 +78,28 @@ export function shiftRobos(n) {
 }
 
 /**
+ * What each body is for (Tyler, 2026-12-28: "Make blade faster. Make prism for groups. Make arrow slower
+ * than blade and able to pickup 2 riders"). `pace`, `zip` and `dwell` multiply the shift's own, so a later
+ * shift still makes all three keener. A Blade can pass a car's cruise and then queues behind one.
+ *
+ *   Blade   first to the rider, one seat
+ *   Arrow   an ordinary pace, and with someone aboard it goes for a second within SECOND_LEGS first
+ *   Prism   slow to get going; takes a group whole, and heads for one before anybody else on the board
+ */
+export const STYLES = Object.freeze({
+  blade: Object.freeze({ pace: 1.3, zip: 2, dwell: 0.6, seats: 1, groups: false }),
+  arrow: Object.freeze({ pace: 1, zip: 1, dwell: 1, seats: 2, groups: false }),
+  prism: Object.freeze({ pace: 0.85, zip: 0.8, dwell: 1.1, seats: 1, groups: true }),
+});
+const POD_STYLE = Object.freeze({ pace: 1, zip: 1, dwell: 1, seats: 1, groups: false });
+/**
+ * An Arrow with a rider aboard only goes for another this many blocks of road away or nearer, and looks
+ * round for one this often on the way to the first one's drop-off.
+ */
+const SECOND_LEGS = 5;
+const SECOND_EVERY = 1;
+
+/**
  * Rammed (Tyler, 2026-11-29: "ramming one takes it offline for 10 seconds"): it stands where the
  * hit left it with its lamps blinking orange and a spark popping off it now and then, and lets go of
  * the rider it was after, so their clock runs again. A rider aboard (or climbing in) pops out onto
@@ -85,7 +107,10 @@ export function shiftRobos(n) {
  * `?robospill=classic` they stay aboard and the ride carries on when it comes back up.
  */
 export const DOWN_SECONDS = 10;
-// The blink: on for half of each period. And the sparks: one burst every SPARK_EVERY seconds or so,
+// The fleet's neon pulses between full orange and black over this many seconds (Tyler, 2026-12-28: "pulse
+// orange on and off ... use black for off": a dim orange read as brown).
+const DOWN_PULSE = 0.8;
+// The old pod's blink: on for half of each period. And the sparks: one burst every SPARK_EVERY seconds or so,
 // jittered so three of them down at once do not pop in step.
 const DOWN_BLINK = 0.5;
 const SPARK_EVERY = 0.45;
@@ -175,7 +200,6 @@ export function createRoboTaxis({
   const respawnWait = () => (race() && spawnGap ? spawnGap() : RESPAWN_WAIT);
   // Down to fewer than are out: the surplus finishes the ride it has and then leaves.
   const surplus = (robo) => race() && Boolean(fleetSize || shiftNow()) && !soon && robo.k >= fleet();
-  const taxi = traffic.taxi;
   const ringGeo = new THREE.RingGeometry(CLAIM_R - CLAIM_W, CLAIM_R, 48);
   ringGeo.rotateX(-Math.PI / 2);
 
@@ -196,6 +220,10 @@ export function createRoboTaxis({
     scene.add(pie.mesh);
     return {
       pie, door: { side: 0, angle: 0 },
+      style: STYLES[rig.look] ?? POD_STYLE,
+      // Who is aboard (fares.js `steal`'s handles), and which of them it is driving home.
+      rides: [], trip: null, filled: false, lookAt: 0,
+      get ride() { return this.rides[0] ?? null; },
       lurch: 0, lurchV: 0, lurchSide: 1, twitch: 0, bandDown: false,
       k, rig, ring, car: null, phase: 'off', t: 0, target: null, arrived: false, fade: 0, fading: 0,
       wait: soon ? 1 + k * 3 : k * ENTER_GAP, prefer: null, nearTries: 0,
@@ -263,11 +291,11 @@ export function createRoboTaxis({
       return true;
     }
     robo.nearTries = 0;
-    return place(robo, spawnAnywhere());
+    return place(robo, spawnAnywhere(robo));
   }
 
   function spawnBeside(robo) {
-    const order = fares.stealable().map((fare) => ({ fare, key: rng.next() })).sort((a, b) => a.key - b.key);
+    const order = wanted(robo).map((fare) => ({ fare, key: rng.next() })).sort((a, b) => a.key - b.key);
     for (const { fare } of order) {
       if (robos.some((r) => r.target === fare)) continue;
       const kerb = kerbFor(fare);
@@ -292,23 +320,33 @@ export function createRoboTaxis({
     return null;
   }
 
-  function spawnAnywhere() {
+  function spawnAnywhere(robo) {
     // In somewhere near a rider it could take, or anywhere in town if there is none — off screen
     // either way (`enterGuest` keeps SPAWN_CLEARANCE from the taxi).
-    const riders = fares.stealable();
+    const riders = wanted(robo);
     const near = riders.length ? kerbFor(rng.pick(riders)) : randomJunction();
     return traffic.enterGuest({ x: near.x, z: near.z }, { isTruck: false });
   }
 
+  /** The shift's (or the race's) drive, in this body's own style. */
+  function drive(robo, car, { pace, dwell }) {
+    car.roboPace = pace * robo.style.pace;
+    car.roboDwell = dwell * robo.style.dwell;
+  }
+
+  /** Who this one may take: only a Prism has the seats for a group. */
+  const wanted = (robo) => fares.stealable({ groups: robo.style.groups });
+
   function place(robo, car) {
     if (!car) return false;
     car.robo = true;
+    car.roboZip = robo.style.zip;
     // Longer than the car the traffic model takes it for, so it queues and is hit at its own length.
     if (robo.rig.len) car.len = robo.rig.len;
     if (race()) {
-      const shift = shiftNow();
-      car.roboPace = shift?.pace ?? RACE.pace;
-      car.roboDwell = shift?.dwell ?? RACE.dwell;
+      drive(robo, car, shiftNow() ?? RACE);
+    } else if (robo.style !== POD_STYLE) {
+      drive(robo, car, { pace: 1, dwell: ROBO_STOP_DWELL });
     }
     car.v = ROBO_SPEED * (car.roboPace ?? 1);
     car.prevV = car.v;
@@ -334,6 +372,8 @@ export function createRoboTaxis({
   function setPhase(robo, phase) {
     robo.phase = phase;
     robo.t = 0;
+    robo.lookAt = SECOND_EVERY;
+    if (!robo.rides.length) robo.filled = false;
     robo.target = null;
     robo.arrived = false;
     robo.goal = null;
@@ -353,24 +393,46 @@ export function createRoboTaxis({
     return route ? route.length : Infinity;
   }
 
+  /** Seats taken, a group counting once: it is one booking. */
+  const full = (robo) => robo.rides.length >= robo.style.seats;
+
   /**
-   * The rider this robo-taxi can reach soonest, by road, that no other one has claimed. By road,
+   * Whether to go for somebody else before the ones aboard get home. Once it has filled up it takes
+   * everybody home first (`filled`): topping up again on the way could keep a rider aboard all shift.
+   */
+  const roomFor = (robo) => robo.rides.length > 0 && !full(robo) && !robo.filled && !offDuty();
+
+  /**
+   * Boarded, dropped somebody off, or lost the rider it was after: what now? A second rider if there is
+   * a seat and one close by, then everybody aboard to where they are going, then hunting again.
+   */
+  function next(robo) {
+    const second = roomFor(robo) ? choose(robo, SECOND_LEGS) : null;
+    setPhase(robo, robo.rides.length && !second ? 'ride' : 'hunt');
+    if (second) { robo.target = second; robo.claimedAt = state.clock; }
+  }
+
+  /**
+   * The rider this robo-taxi can reach soonest, by road, that no other one has claimed, no more than
+   * `most` legs away. A Prism puts any group ahead of anybody on their own. By road,
    * not as the crow flies: by distance it went for a rider just behind it and, unable to turn
    * round, drove a lap of the island to get there (Tyler, 2026-11-07).
    */
-  function choose(robo) {
+  function choose(robo, most = Infinity) {
     const car = robo.car;
     const taken = new Set(robos.filter((r) => r !== robo && r.target).map((r) => r.target));
     // The rider it was spawned beside (`spawnBeside`), while there is still one to have.
     const prefer = robo.prefer;
     robo.prefer = null;
-    if (prefer && !taken.has(prefer) && fares.stealable().includes(prefer)) return prefer;
+    if (prefer && !taken.has(prefer) && wanted(robo).includes(prefer)) return prefer;
     let best = null;
     let bestLegs = Infinity;
     let bestD = Infinity;
-    for (const fare of fares.stealable()) {
-      if (taken.has(fare)) continue;
+    const open = wanted(robo).filter((fare) => !taken.has(fare));
+    const groups = open.filter((fare) => fare.party > 1);
+    for (const fare of groups.length ? groups : open) {
       const legs = legsTo(car, fare.pickup.i, fare.pickup.j);
+      if (legs > most) continue;
       const kerb = kerbFor(fare);
       const d = Math.hypot(kerb.x - car.x, kerb.z - car.z);
       if (legs < bestLegs || (legs === bestLegs && d < bestD)) { bestLegs = legs; bestD = d; best = fare; }
@@ -399,12 +461,14 @@ export function createRoboTaxis({
     const car = robo.car;
     // A claim lapses when the rider leaves the board any way at all — picked up, given up, taken
     // by the other robo-taxi — and the next one is chosen fresh.
-    if (robo.target && !fares.stealable().includes(robo.target)) {
+    if (robo.target && !wanted(robo).includes(robo.target)) {
       robo.target = null;
       car.route = [];
       car.routeConsumed = false;
       car.roadblock = 0;
       robo.arrived = false;
+      // Beaten to a second rider: the first is still waiting to get where they are going.
+      if (robo.rides.length) { next(robo); return; }
     }
     // Off duty (Arcade's break between shifts): nobody is theirs to take, so they cruise.
     if (offDuty()) {
@@ -415,6 +479,7 @@ export function createRoboTaxis({
         car.roadblock = 0;
         robo.arrived = false;
       }
+      if (robo.rides.length) { next(robo); return; }
       wander(robo);
       return;
     }
@@ -435,7 +500,8 @@ export function createRoboTaxis({
         robo.door.side = sideToward(robo, kerbFor(fare));
         robo.target = null;
         robo.arrived = false;
-        robo.ride = ride;
+        robo.rides.push(ride);
+        if (full(robo)) robo.filled = true;
         state.stolen += 1;
         robo.phase = 'board';
         robo.t = 0;
@@ -470,12 +536,27 @@ export function createRoboTaxis({
 
   /** Aboard: to the rider's drop-off, and out they get. */
   function ride(robo) {
-    const { i, j } = robo.ride.dropoff;
+    if (!robo.arrived && roomFor(robo) && robo.t >= (robo.lookAt ?? 0)) {
+      robo.lookAt = robo.t + SECOND_EVERY;
+      const second = choose(robo, SECOND_LEGS);
+      if (second) {
+        setPhase(robo, 'hunt');
+        robo.trip = null;
+        robo.target = second;
+        robo.claimedAt = state.clock;
+        return;
+      }
+    }
+    // With two aboard, whoever is nearer to home, settled once and kept to.
+    robo.trip ??= robo.rides.length < 2 ? robo.rides[0] : robo.rides
+      .map((r) => ({ r, legs: legsTo(robo.car, r.dropoff.i, r.dropoff.j) })).sort((a, b) => a.legs - b.legs)[0].r;
+    const { i, j } = robo.trip.dropoff;
     robo.goal = cornerFor(i, j);
     if (!stoppedAt(robo, i, j)) return;
-    fares.robotDropoff(robo.ride, robo.car);
+    fares.robotDropoff(robo.trip, robo.car);
     robo.door.side = sideToward(robo, robo.goal);
-    robo.ride = null;
+    robo.rides.splice(robo.rides.indexOf(robo.trip), 1);
+    robo.trip = null;
     robo.phase = 'drop';
     robo.t = 0;
     state.delivered += 1;
@@ -508,11 +589,22 @@ export function createRoboTaxis({
   /** The cyan pie over a car with a rider aboard, from boarding to the drop-off. Always full. */
   function poseOccupied(robo) {
     const aboard = occupiedPie && robo.car && !fares.state.gameOver
-      && (robo.phase === 'board' || robo.phase === 'ride' || (robo.phase === 'down' && robo.ride));
+      && (robo.rides.length > 0 || robo.phase === 'board');
     robo.pie.mesh.visible = Boolean(aboard);
     if (!aboard) return;
     robo.pie.setFill(1);
     robo.pie.mesh.position.set(robo.car.x, PIE_Y, robo.car.z);
+  }
+
+  /** Out they come, each onto a corner of their own; whoever there is no corner for stays aboard. */
+  function spillAll(robo, car) {
+    robo.trip = null;
+    if (!spill) return;
+    robo.rides = robo.rides.filter((ride) => {
+      const out = fares.robotSpill(ride, car);
+      if (out) state.spilled += 1;
+      return !out;
+    });
   }
 
   /** Rammed: stand still for DOWN_SECONDS, letting go of any claim. See DOWN_SECONDS. */
@@ -520,13 +612,9 @@ export function createRoboTaxis({
     const robo = robos.find((r) => r.car === car);
     if (!robo || (car.crashed && !car.flat) || robo.phase === 'off' || robo.phase === 'leaving') return false;
     // Hit again while down: the clock starts over, the way a second ram should read.
-    if (robo.phase !== 'down') robo.resume = robo.ride ? 'ride' : 'hunt';
-    // The rider aboard, or on their way in, tumbles out for the taxi to take.
-    if (spill && robo.ride && fares.robotSpill(robo.ride, car, taxi)) {
-      robo.ride = null;
-      robo.resume = 'hunt';
-      state.spilled += 1;
-    }
+    // Everybody aboard, or on their way in, tumbles out for the taxi to take.
+    spillAll(robo, car);
+    robo.resume = robo.rides.length ? 'ride' : 'hunt';
     robo.phase = 'down';
     robo.t = 0;
     robo.down = seconds;
@@ -535,6 +623,7 @@ export function createRoboTaxis({
     robo.sparkIn = SPARK_EVERY;
     robo.lurchSide = rng.chance(0.5) ? 1 : -1;
     robo.lurchV += robo.lurchSide * 2.5;
+    robo.rig.zap?.(0);
     onSpark(car, robo, true);
     car.route = [];
     car.routeConsumed = false;
@@ -549,6 +638,7 @@ export function createRoboTaxis({
     if (robo.sparkIn <= 0) {
       robo.sparkIn = SPARK_EVERY * (0.5 + rng.next());
       robo.twitch = LURCH_TWITCH * (0.5 + rng.next());
+      robo.rig.zap?.(robo.t);
       onSpark(robo.car, robo, false);
     }
     if (robo.down > 0) return;
@@ -583,15 +673,14 @@ export function createRoboTaxis({
     for (const robo of robos) {
       const car = robo.car;
       if (shift && car && !car.crashed) {
-        car.roboPace = shift.pace;
-        car.roboDwell = shift.dwell;
+        drive(robo, car, shift);
       }
       // The taxi wrote it off. The wreck path has the body; another one comes along later.
       if (car?.crashed && !car.flat) {
         // Written off with a rider in it: out they come too, unless there is nowhere to put them.
-        if (robo.ride && spill && fares.robotSpill(robo.ride, car, taxi)) state.spilled += 1;
-        else if (robo.ride) fares.robotLose(robo.ride);
-        robo.ride = null;
+        spillAll(robo, car);
+        for (const ride of robo.rides) fares.robotLose(ride);
+        robo.rides = [];
         robo.car = null;
         robo.target = null;
         robo.phase = 'off';
@@ -611,19 +700,19 @@ export function createRoboTaxis({
         else if (robo.phase === 'leaving') {
           wander(robo);
           if (robo.fade === 0) retire(robo);
-        } else if (robo.phase === 'hunt' && surplus(robo)) leave(robo);
+        } else if (robo.phase === 'hunt' && !robo.rides.length && surplus(robo)) leave(robo);
         else if (robo.phase === 'hunt') hunt(robo, dt);
         else if (robo.phase === 'board') {
           if (robo.t >= BOARD_HOLD) {
             robo.car.roadblock = 0;
-            setPhase(robo, 'ride');
+            next(robo);
           }
         } else if (robo.phase === 'ride') {
           ride(robo);
         } else if (robo.phase === 'drop') {
           if (robo.t >= DROP_HOLD) {
             robo.car.roadblock = 0;
-            setPhase(robo, 'hunt');
+            next(robo);
           }
         }
       }
@@ -643,7 +732,9 @@ export function createRoboTaxis({
       }
       poseOccupied(robo);
       // Lit on the glass once the door has shut behind them, until it opens again at the far end.
-      robo.rig.setAboard?.(Boolean(robo.car && robo.ride) && (robo.phase === 'ride' || robo.phase === 'down'));
+      // One head a rider, so how many are in it is what a ram would tip out.
+      const seated = robo.phase === 'board' ? robo.rides.slice(0, -1) : robo.rides;
+      robo.rig.setAboard?.(robo.car ? seated.reduce((n, r) => n + (r.fare.party ?? 1), 0) : 0);
 
       // The lurch's spring: toward its side (plus the latest twitch) while down, upright otherwise.
       robo.twitch *= Math.exp(-8 * dt);
@@ -661,18 +752,22 @@ export function createRoboTaxis({
       const hunting = robo.phase === 'hunt';
       const breathe = 0.55 + 0.45 * Math.sin(state.clock * 3 + robo.k * 1.7);
       if (robo.phase === 'down') {
-        const on = (robo.t % (2 * DOWN_BLINK)) < DOWN_BLINK;
-        robo.rig.glow.material.color.set(PALETTE.roboDown).multiplyScalar(on ? 1 : 0.12);
-        // The belly band too, the whole strip round the car (Tyler, 2026-11-29).
-        robo.rig.band.material.color.set(PALETTE.roboDown).multiplyScalar(on ? 1 : 0.25);
-        // The tail and headlamps are painted per vertex, so this is a tint over them.
-        robo.rig.ends?.material.color.set(PALETTE.roboDown).multiplyScalar(on ? 1 : 0.25);
-        if (!robo.bandDown) robo.rig.setDown?.(true);
+        if (robo.rig.setDown) {
+          // Held at each end and quick between them, so it is on, then out, and never long at brown.
+          const wave = 0.5 + 0.9 * Math.cos(robo.t * 2 * Math.PI / DOWN_PULSE);
+          const level = Math.min(1, Math.max(0, wave)) ** 1.5;
+          robo.rig.band.material.color.set(PALETTE.roboDown).multiplyScalar(level);
+          robo.rig.setDown(true, robo.t);
+        } else {
+          const on = (robo.t % (2 * DOWN_BLINK)) < DOWN_BLINK;
+          robo.rig.glow.material.color.set(PALETTE.roboDown).multiplyScalar(on ? 1 : 0.12);
+          // The belly band too, the whole strip round the car (Tyler, 2026-11-29).
+          robo.rig.band.material.color.set(PALETTE.roboDown).multiplyScalar(on ? 1 : 0.25);
+        }
         robo.bandDown = true;
       } else {
         if (robo.bandDown) {
           robo.rig.band.material.color.set(PALETTE.roboGlow);
-          robo.rig.ends?.material.color.setScalar(1);
           robo.rig.setDown?.(false);
           robo.bandDown = false;
         }
@@ -698,7 +793,7 @@ export function createRoboTaxis({
     state,
     update,
     /** The cyan lamps, for main.js to put in the bloom. */
-    emissiveMeshes: robos.flatMap((r) => [r.rig.glow, r.rig.band, r.rig.ends].filter(Boolean)),
+    emissiveMeshes: robos.flatMap((r) => [r.rig.glow, r.rig.band, r.rig.ends, r.rig.arcs].filter(Boolean)),
     /** Bring every robo-taxi on now, for the probe and `__taxi`. Answers how many are on. */
     spawnAll: () => robos.filter((r) => r.car || spawn(r)).length,
     /** The traffic cars, for the probe. */

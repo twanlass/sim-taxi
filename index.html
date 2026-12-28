@@ -593,49 +593,6 @@
       @media (min-width: 540px) {
         #shift-bar { top: 0; height: var(--hud-row); }
       }
-      /* The item slot (game/itemslot.js): the one-use item in hand, right of the stick, or under the cash where there
-         is none. Its rim is a cone so
-         that it can run down (`--left`, 1 to 0) while an item is going. */
-      #item-slot[hidden] { display: none; }
-      #item-slot { width: 58px; height: 58px; margin-top: 6px; }
-      /* On the stick's centre line (Tyler, 2026-12-28: "Why don't we place right of the joystick"). 54px off its
-         rest, because the stick lands wherever within 48px of that the thumb does (`body.stick-lands`). Against
-         #hud's own box, which is what it is placed in. Upright, the pedals start where it would stand. */
-      @media (orientation: landscape) {
-        body.steer-stick #item-slot {
-          position: absolute; margin: 0;
-          left: calc(var(--ctl-left) + var(--stick-d) + 54px - var(--hud-side) - var(--safe-left));
-          top: calc(100vh - var(--hud-top) - var(--ctl-bottom) - var(--gas-d) / 2 - 29px);
-        }
-        body.steer-stick #item-slot.is-spent .item-box { transform-origin: 50% 100%; }
-      }
-      #item-slot .item-box {
-        width: 100%; height: 100%; box-sizing: border-box; padding: 3px; border-radius: 16px;
-        background: var(--slot-rim); display: grid; place-items: center;
-        filter: drop-shadow(0 2px 3px rgba(10, 21, 38, 0.35));
-        animation: item-in 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
-      }
-      #item-slot .item-face { width: 100%; height: 100%; border-radius: 13px; background: var(--slot-face); overflow: hidden; }
-      #item-slot img { display: block; width: 100%; height: 100%; box-sizing: border-box; padding: 4px; transform-origin: 50% 0; }
-      #item-slot.is-running .item-box {
-        background: conic-gradient(var(--slot-hot) calc(var(--left) * 360deg), var(--slot-face) 0);
-        animation: item-running 0.36s ease-in-out infinite alternate;
-      }
-      #item-slot.is-spent .item-box { background: var(--slot-hot); transform-origin: 50% 0; animation: item-spent 0.55s cubic-bezier(0.3, 0, 0.6, 1) forwards; }
-      /* Off while the shop is up, so the way in plays as the taxi comes back out with what was bought. */
-      body.in-garage #item-slot .item-box { animation: none; }
-      @keyframes item-in { from { transform: scale(0.3); opacity: 0; } to { transform: none; opacity: 1; } }
-      @keyframes item-running { from { transform: scale(1.04); } to { transform: scale(1.14); } }
-      @keyframes item-spent {
-        0% { transform: scale(1.1); opacity: 1; }
-        35% { transform: scale(1.5) rotate(-7deg); opacity: 1; }
-        100% { transform: scale(0.5) rotate(5deg); opacity: 0; }
-      }
-      @keyframes item-fade { from { opacity: 1; } to { opacity: 0; } }
-      @media (prefers-reduced-motion: reduce) {
-        #item-slot .item-box, #item-slot.is-running .item-box { animation: none; }
-        #item-slot.is-spent .item-box { animation: item-fade 0.55s linear forwards; }
-      }
       /* The getaway's heat meter (game/heatmeter.js), in the shift bar's place while it is up. */
       #heat-meter[hidden] { display: none; }
       #heat-meter {
@@ -912,9 +869,16 @@
         position: fixed; z-index: 20;
         left: calc(var(--gas-left) + var(--gas-d) + var(--pedal-gap) + (var(--brake-d) - 42px) / 2);
         bottom: calc(var(--ctl-bottom) + (var(--gas-d) - 42px) / 2);
-        width: 42px; height: 42px;
+        display: flex; flex-direction: column-reverse; gap: 8px;
         pointer-events: none; user-select: none;
       }
+      /* Who is aboard (game/ridechip.js): the glyph they wore on the kerb, in its color. Out of the row while the seat is empty, so a load
+         on its own stands where the rider would. */
+      #ride-chip { width: 42px; height: 42px; display: grid; place-items: center; filter: drop-shadow(0 2px 6px rgba(20, 40, 55, 0.65)); }
+      #ride-chip:not(.is-on) { display: none; }
+      #ride-chip.is-on { animation: item-in 0.4s cubic-bezier(0.34, 1.56, 0.64, 1); }
+      #ride-chip svg { display: block; width: 34px; height: 34px; overflow: visible; }
+      @media (prefers-reduced-motion: reduce) { #ride-chip.is-on { animation: none; } }
       /* **The box and nothing else.** No disc behind it, no rim around it. A rider chip needs its
          disc because the ring around it is a clock and a clock needs a dial to be read against; the
          courier layer's defining property is that a package *has* no clock, so there was nothing for
@@ -1513,7 +1477,7 @@
 
       /* The Loco Mode pill and the ⚙️ tweak toggle are gameplay controls; once the run is over
          they are noise behind the retry pill. */
-      body.game-over #boost, body.game-over #boost-meter, body.game-over #brake, body.game-over #gas, body.game-over #stick,
+      body.game-over #boost, body.game-over #boost-meter, body.game-over #brake, body.game-over #gas, body.game-over #stick, body.game-over #item-slot,
       body.game-over #dbg-toggle, body.game-over #dbg-panel { display: none; }
 
       /* The bottom control row: the gas pedal, the brake pedal beside it, and the pause square in
@@ -1553,7 +1517,7 @@
         --pause-w: 42px;
       }
 
-      body.shot-mode #hud, body.shot-mode #cargo-dock, body.shot-mode #run-end { display: none; }
+      body.shot-mode #hud, body.shot-mode #cargo-dock, body.shot-mode #item-slot, body.shot-mode #run-end { display: none; }
 
       /* The crash replay (game/replay.js): nothing on screen but the white flash on each cut. It
          had a letterbox and a REPLAY tag and lost both — the cuts say "replay" on their own, and
@@ -1567,7 +1531,7 @@
       }
       #replay[hidden] { display: none; }
       #replay .replay-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
-      body.replaying #hud, body.replaying #cargo-dock, body.replaying #pause, body.replaying #boost, body.replaying #boost-meter,
+      body.replaying #hud, body.replaying #cargo-dock, body.replaying #item-slot, body.replaying #pause, body.replaying #boost, body.replaying #boost-meter,
       body.replaying #brake, body.replaying #gas, body.replaying #stick, body.replaying #rider-finder-stack, body.replaying #taxi-finder,
       body.replaying .fare-pointer { display: none; }
 
@@ -1634,6 +1598,86 @@
         left: calc(var(--gas-left) - var(--pedal-gap) - var(--brake-d) + (var(--brake-d) - 42px) / 2);
         bottom: calc(var(--ctl-bottom) + var(--gas-d) + 14px);
       }
+      /* What the taxi is carrying, right of the stick on its centre line (Tyler, 2026-12-28: "move the food item to
+         right of the joystick", and a rider icon with it). 54px off its rest, because the stick lands wherever within
+         48px of that the thumb does. Upright there is no room before the pedals, so it stays over the brake. */
+      @media (orientation: landscape) {
+        body.steer-stick #cargo-dock, body.gas-pedal.steer-stick #cargo-dock {
+          left: calc(var(--ctl-left) + var(--stick-d) + 54px); flex-direction: row;
+          bottom: calc(var(--ctl-bottom) + (var(--gas-d) - 42px) / 2);
+        }
+      }
+      /* The item slot (game/itemslot.js): the one-use item in hand, over the gas for the thumb that is on it (Tyler,
+         2026-12-28: "above gas, vertically centered in the screen, so you could tap it with your thumb"). One that is
+         tapped is a round button; one that goes off by itself is a small tile the taps go through. The floor under
+         it is the crown of the gas station's boost arc, or the combo meter over that where a tank has one, which on a short
+         phone puts it up to 18px over the middle. Off the stick the gas is in the middle, and so is the taxi, so it stands at the right edge. */
+      #item-slot {
+        --slot-d: 60px;
+        position: fixed; z-index: 20; padding: 0; border: 0; background: none;
+        width: var(--slot-d); height: var(--slot-d);
+        right: var(--ctl-right);
+        bottom: calc(var(--ctl-bottom) + var(--ctl-h) + 84px);
+        touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+        cursor: pointer; -webkit-tap-highlight-color: transparent;
+      }
+      #item-slot[hidden] { display: none; }
+      @media (orientation: landscape) { #item-slot { bottom: calc(50vh - var(--slot-d) / 2); } }
+      body.steer-stick #item-slot {
+        right: auto; left: calc(var(--gas-left) + (var(--gas-d) - var(--slot-d)) / 2);
+        --slot-floor: calc(var(--ctl-bottom) + var(--gas-d) * 1.227 + 39px);
+        bottom: max(50vh - var(--slot-d) / 2, var(--slot-floor));
+      }
+      body.steer-stick.fuel-bottomless #item-slot { --slot-floor: calc(var(--ctl-bottom) + var(--gas-d) * 1.227 + 8px); }
+      @media (orientation: portrait) {
+        body.steer-stick #item-slot { bottom: calc(var(--ctl-bottom) + var(--gas-d) * 1.227 + 45px); }
+      }
+      #item-slot.is-auto { pointer-events: none; }
+      /* The thumb's reach, short of the pedals' own below it. */
+      #item-slot::before { content: ''; position: absolute; inset: -16px -16px -8px; border-radius: 50%; }
+      #item-slot * { pointer-events: none; }
+      #item-slot .item-box {
+        width: 100%; height: 100%; box-sizing: border-box; padding: 4px; border-radius: 50%;
+        background: var(--slot-hot); display: grid; place-items: center;
+        box-shadow: 0 4px 0 var(--slot-edge), 0 6px 8px rgba(10, 21, 38, 0.4);
+        animation: item-in 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+      }
+      #item-slot .item-face { width: 100%; height: 100%; border-radius: 50%; background: var(--slot-face); overflow: hidden; }
+      #item-slot img { display: block; width: 100%; height: 100%; box-sizing: border-box; padding: 5px; transform-origin: 50% 0; }
+      #item-slot.is-auto .item-box {
+        width: 48px; height: 48px; margin: 6px; padding: 3px; border-radius: 14px; background: var(--slot-rim);
+        box-shadow: none; filter: drop-shadow(0 2px 3px rgba(10, 21, 38, 0.35));
+      }
+      #item-slot.is-auto .item-face { border-radius: 11px; }
+      #item-slot.is-auto img { padding: 3px; }
+      #item-slot.is-down .item-box { translate: 0 4px; box-shadow: 0 0 0 var(--slot-edge), 0 2px 3px rgba(10, 21, 38, 0.4); }
+      /* Its rim is a cone so that it can run down (`--left`, 1 to 0) while an item is going. */
+      #item-slot.is-running .item-box {
+        background: conic-gradient(var(--slot-hot) calc(var(--left) * 360deg), var(--slot-face) 0);
+        animation: item-running 0.36s ease-in-out infinite alternate;
+      }
+      #item-slot.is-spent { pointer-events: none; }
+      #item-slot.is-spent .item-box { background: var(--slot-hot); animation: item-spent 0.55s cubic-bezier(0.3, 0, 0.6, 1) forwards; }
+      /* Tapped where it can't go off: still in hand, and it says so. */
+      #item-slot.is-refused .item-box { animation: item-refused 0.32s ease-out; }
+      /* Off while the shop is up, so the way in plays as the taxi comes back out with what was bought. */
+      body.in-garage #item-slot .item-box { animation: none; }
+      @keyframes item-in { from { transform: scale(0.3); opacity: 0; } to { transform: none; opacity: 1; } }
+      @keyframes item-running { from { transform: scale(1.02); } to { transform: scale(1.1); } }
+      @keyframes item-spent {
+        0% { transform: scale(1.1); opacity: 1; }
+        35% { transform: scale(1.5) rotate(-7deg); opacity: 1; }
+        100% { transform: scale(0.5) rotate(5deg); opacity: 0; }
+      }
+      @keyframes item-refused {
+        20% { transform: translateX(-6px); } 45% { transform: translateX(5px); } 70% { transform: translateX(-3px); } 100% { transform: none; }
+      }
+      @keyframes item-fade { from { opacity: 1; } to { opacity: 0; } }
+      @media (prefers-reduced-motion: reduce) {
+        #item-slot .item-box, #item-slot.is-running .item-box, #item-slot.is-refused .item-box { animation: none; }
+        #item-slot.is-spent .item-box { animation: item-fade 0.55s linear forwards; }
+      }
+
       #stick { display: none; }
       body.steer-stick #stick {
         display: block;
@@ -2811,7 +2855,7 @@
          `pedals-ready`, which lands earlier — as the taxi joins the lane at the end of the opening
          vignette — because a control the player cannot reach is a wait, not an instrument that has
          nothing to say yet. `hud-ready` implies it, here rather than in main.js. */
-      #hud, #boost-meter, #pause, #boost, #brake, #gas, #stick, #rider-finder-stack, #cargo-dock {
+      #hud, #boost-meter, #pause, #boost, #brake, #gas, #stick, #rider-finder-stack, #cargo-dock, #item-slot {
         opacity: 0;
         /* Half again the first cut (0.45s / 0.55s), which read as a snap on the depot exit. */
         transition: opacity 0.7s ease, translate 0.85s cubic-bezier(0.22, 1, 0.36, 1);
@@ -2821,6 +2865,8 @@
          inset over it — a percentage of a 42px square does not clear a notch's safe area. */
       #pause { translate: 0 calc(-100% - var(--hud-top) - 8px); }
       #cargo-dock, #boost, #boost-meter, #brake, #gas, #stick { translate: 0 200%; }
+      #item-slot { translate: calc(100% + var(--ctl-right) + 80px) 0; }
+      body:not(.hud-ready) #item-slot, body.hud-away #item-slot { pointer-events: none; }
       /* The chips sit a pill's height up the screen but only `--ctl-left` in from the side, so the
          left edge is the near one: off by their own width plus that inset. */
       #rider-finder-stack { translate: calc(-100% - var(--ctl-left) - 8px) 0; }
@@ -2831,7 +2877,7 @@
       body:not(.hud-ready) #pause, body:not(.hud-ready):not(.pedals-ready) #boost,
       body:not(.hud-ready):not(.pedals-ready) #brake, body:not(.hud-ready):not(.pedals-ready) #gas, body:not(.hud-ready):not(.pedals-ready) #stick,
       body:not(.hud-ready) #rider-finder-stack { pointer-events: none; }
-      body.hud-ready #hud, body.hud-ready #boost-meter, body.hud-ready #pause, body.hud-ready #cargo-dock,
+      body.hud-ready #hud, body.hud-ready #boost-meter, body.hud-ready #pause, body.hud-ready #cargo-dock, body.hud-ready #item-slot,
       body.hud-ready #boost, body.hud-ready #brake, body.hud-ready #gas, body.hud-ready #stick, body.pedals-ready #boost, body.pedals-ready #brake, body.pedals-ready #gas, body.pedals-ready #stick,
       body.pedals-ready #boost-meter,
       body.hud-ready #rider-finder-stack { opacity: 1; translate: 0 0; }
@@ -2861,7 +2907,7 @@
 
       /* The two top corners land together (the cash and the pause), then the bottom row: the pedals
          and the cargo corner beside them. */
-      body.hud-ready #boost, body.hud-ready #boost-meter, body.hud-ready #brake, body.hud-ready #gas, body.hud-ready #stick, body.hud-ready #cargo-dock { transition-delay: 0.2s; }
+      body.hud-ready #boost, body.hud-ready #boost-meter, body.hud-ready #brake, body.hud-ready #gas, body.hud-ready #stick, body.hud-ready #cargo-dock, body.hud-ready #item-slot { transition-delay: 0.2s; }
       /* ...but on their own cue there is nothing to stagger against. */
       body.pedals-ready:not(.hud-ready) #boost, body.pedals-ready:not(.hud-ready) #boost-meter,
       body.pedals-ready:not(.hud-ready) #brake, body.pedals-ready:not(.hud-ready) #gas, body.pedals-ready:not(.hud-ready) #stick { transition-delay: 0s; }
@@ -2876,13 +2922,14 @@
          fare pointers are already on the frame's edge and only fade. */
       body.hud-away #hud { opacity: 0; translate: 0 -160%; }
       body.hud-away #pause { opacity: 0; translate: 0 calc(-100% - var(--hud-top) - 8px); }
+      body.hud-away #item-slot { opacity: 0; translate: calc(100% + var(--ctl-right) + 80px) 0; }
       body.hud-away #cargo-dock, body.hud-away #boost, body.hud-away #boost-meter,
       body.hud-away #brake, body.hud-away #gas, body.hud-away #stick { opacity: 0; translate: 0 200%; }
       body.hud-away #rider-finder-stack {
         opacity: 0; translate: calc(-100% - var(--ctl-left) - 8px) 0;
       }
       body.hud-away #hud, body.hud-away #boost-meter, body.hud-away #pause, body.hud-away #boost,
-      body.hud-away #brake, body.hud-away #gas, body.hud-away #stick, body.hud-away #rider-finder-stack, body.hud-away #cargo-dock { transition-delay: 0s; }
+      body.hud-away #brake, body.hud-away #gas, body.hud-away #stick, body.hud-away #rider-finder-stack, body.hud-away #cargo-dock, body.hud-away #item-slot { transition-delay: 0s; }
       /* The chips take taps on their own `pointer-events: auto`, so the stack's none is not enough. */
       body.hud-away #pause, body.hud-away #boost, body.hud-away #brake, body.hud-away #gas, body.hud-away #stick,
       body.hud-away #rider-finder-stack, body.hud-away #rider-finder-stack * { pointer-events: none; }
@@ -2890,9 +2937,9 @@
       body.hud-away #fare-pointers { opacity: 0; }
       body.hud-away #fare-pointers .fare-pointer { pointer-events: none; }
       @media (prefers-reduced-motion: reduce) {
-        #hud, #boost-meter, #pause, #boost, #brake, #gas, #stick, #rider-finder-stack, #cargo-dock,
+        #hud, #boost-meter, #pause, #boost, #brake, #gas, #stick, #rider-finder-stack, #cargo-dock, #item-slot,
         body.hud-away #hud, body.hud-away #boost-meter, body.hud-away #pause, body.hud-away #boost,
-        body.hud-away #brake, body.hud-away #gas, body.hud-away #stick, body.hud-away #rider-finder-stack, body.hud-away #cargo-dock { translate: none; }
+        body.hud-away #brake, body.hud-away #gas, body.hud-away #stick, body.hud-away #rider-finder-stack, body.hud-away #cargo-dock, body.hud-away #item-slot { translate: none; }
       }
 
       /* --- "Add to Home Screen" screen — see src/game/homescreen.js -------------
@@ -2937,7 +2984,7 @@
       body.shot-mode #title-screen { display: none; }
       /* The HUD has nothing to say before there is a run — including on `?tutorial=off`, which
          reveals it at boot. */
-      body.title-up #hud, body.title-up #cargo-dock, body.title-up #boost-meter, body.title-up #pause, body.title-up #boost,
+      body.title-up #hud, body.title-up #cargo-dock, body.title-up #item-slot, body.title-up #boost-meter, body.title-up #pause, body.title-up #boost,
       body.title-up #brake, body.title-up #gas, body.title-up #stick, body.title-up #rider-finder-stack, body.title-up #taxi-finder,
       body.title-up #fare-pointers { visibility: hidden; }
 
@@ -3774,8 +3821,6 @@
         <span class="day-name">Fri</span>
         <span class="day-num">$0 / $150</span>
       </div>
-      <!-- The one-use item the taxi is carrying (game/itemslot.js); nothing here while it has none. -->
-      <div id="item-slot" role="img" hidden></div>
       <!-- What the ride aboard is on course for — Loco, Perfect, Stealth. Filled by `updateRunTags`
            in main.js; empty between rides. -->
       <div id="runs" class="runs"></div>
@@ -3784,8 +3829,12 @@
          the box inside it is the real `createParcel` mesh in a WebGL context of its own, the same
          way the rider-finder chips draw the real figure. -->
     <div id="cargo-dock">
+      <!-- Who is aboard (game/ridechip.js). -->
+      <div id="ride-chip" role="img" aria-hidden="true"></div>
       <div id="cargo-chip" role="img" aria-label="Package aboard" aria-hidden="true"></div>
     </div>
+    <!-- The one-use item the taxi is carrying (game/itemslot.js); nothing here while it has none. -->
+    <button id="item-slot" type="button" hidden></button>
 
     <!-- Both glyphs ship in the one button; CSS shows whichever the current state offers. Drawn
          rather than typed for the same reason the Home Screen tip draws its ⋯ — the pause and play

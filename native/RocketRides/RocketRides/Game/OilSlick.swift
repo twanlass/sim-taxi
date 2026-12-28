@@ -1,8 +1,8 @@
 import Foundation
 import simd
 
-// game/oilslick.js: the oil slick (shop part `oil`). A cop close on the tail, and the license plate flips up,
-// a nozzle comes out and pours one slick, the plate snaps shut, and it is used up (`onSpent`). Whatever drives onto the slick
+// game/oilslick.js: the oil slick (shop part `oil`). The player taps the item slot (`fire`), and the license plate
+// flips up, a nozzle comes out and pours one slick, the plate snaps shut, and it is used up (`onSpent`). Whatever drives onto the slick
 // spins: the cop it was for, ordinary traffic, and the taxi, if it comes back round. A cop that spins is out of
 // the chase for good (`onOut`), which is what makes this a different part from the roof goose.
 // `OilSlick` is the logic, `OilPuddles` the drawing.
@@ -12,9 +12,6 @@ private let FLIP = 0.16            // s up, and the nozzle out behind it
 private let SHUT = 0.24            // s home
 private let RELOAD = 1.5           // s before it tries again, after a pour that never landed
 private let POUR_MAX = 0.9         // s, for a taxi too slow to lay a whole slick
-private let FIRE_NEAR = 3.6        // units behind, middle to middle: any nearer and it is over the oil already
-private let FIRE_FAR = 15.0
-private let FIRE_CONE = 0.55       // rad either side of dead astern
 private let FIRE_MIN_V = 4.0       // u/s: poured standing still it is a puddle under the taxi's own bumper
 // --- The slick ---
 private let SLICK_LEN = 5.0        // units along the road, before its round ends
@@ -78,7 +75,7 @@ final class OilSlick {
         }
     }
 
-    var onFire: [(Car) -> Void] = []
+    var onFire: [() -> Void] = []
     /// The slick is down and the plate is shut: it is used up.
     var onSpent: [() -> Void] = []
     /// A car starts going round, at this speed.
@@ -90,7 +87,6 @@ final class OilSlick {
     private let cars: () -> [Car]
     private let taxi: Car
     private let fitted: () -> Bool
-    private let chasers: () -> [Car]
     private let road: (Double, Double) -> Bool
     private let room: (Double, Double) -> Bool
     private let pose: (OilPose) -> Void
@@ -109,10 +105,10 @@ final class OilSlick {
     private var shown = false
 
     /// `road`: oil can lie there. `room`: a sliding car could be there. `onOut`: a cop has spun.
-    init(cars: @escaping () -> [Car], taxi: Car, fitted: @escaping () -> Bool, chasers: @escaping () -> [Car],
+    init(cars: @escaping () -> [Car], taxi: Car, fitted: @escaping () -> Bool,
          road: @escaping (Double, Double) -> Bool, room: @escaping (Double, Double) -> Bool,
          pose: @escaping (OilPose) -> Void, onOut: @escaping (Car) -> Void = { _ in }) {
-        self.cars = cars; self.taxi = taxi; self.fitted = fitted; self.chasers = chasers
+        self.cars = cars; self.taxi = taxi; self.fitted = fitted
         self.road = road; self.room = room; self.pose = pose; self.onOut = onOut
     }
 
@@ -122,20 +118,17 @@ final class OilSlick {
     }
     private func spinning(_ car: Car) -> Bool { spins.contains { $0.car === car } }
 
-    /// The cop this would be for: close behind, coming the same way.
-    private func onTail() -> Car? {
-        if taxi.v < FIRE_MIN_V || taxi.crashed || taxi.staged || airborneHeight(taxi) > 0.05 { return nil }
+    /// Pour it now. True if the plate went up. False, and nothing is spent, while it is still going or where there is
+    /// nothing to pour it on: standing still, in the air, or off a flat road.
+    @discardableResult
+    func fire() -> Bool {
+        if act != nil || reload > 0 || !fitted() { return false }
+        if taxi.v < FIRE_MIN_V || taxi.crashed || taxi.staged || airborneHeight(taxi) > 0.05 { return false }
         let at = tip()
-        if !road(at.x, at.z) { return nil }
-        for c in chasers() {
-            if c.crashed || c.staged || c.stun > 0 || spinning(c) { continue }
-            let dx = c.x - taxi.x, dz = c.z - taxi.z
-            let far = jsHypot(dx, dz)
-            if far < FIRE_NEAR || far > FIRE_FAR { continue }
-            if abs(wrap(atan2(-dz, dx) - taxi.yaw - Double.pi)) > FIRE_CONE { continue }
-            if cos(c.yaw - taxi.yaw) > 0.5 { return c }
-        }
-        return nil
+        if !road(at.x, at.z) { return false }
+        act = (.flip, 0)
+        for cb in onFire { cb() }
+        return true
     }
 
     /// Whether there is more of this one to come.
@@ -162,12 +155,7 @@ final class OilSlick {
 
     private func plate(_ dt: Double) {
         reload -= dt
-        if act == nil {
-            if !fitted() || reload > 0 { return }
-            guard let cop = onTail() else { return }
-            act = (.flip, 0)
-            for cb in onFire { cb(cop) }
-        }
+        if act == nil { return }
         act!.t += dt
         if act!.kind == .flip && act!.t >= FLIP {
             act = (.pour, 0)

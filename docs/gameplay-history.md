@@ -1808,6 +1808,10 @@ sensor puck on the roof wearing a cyan ring, and a thin cyan belly band with two
 chasing round it (`bandMaterial`). The silver was the one `FINISH.CHROME` part in the game. Its door
 was a gull wing in the kerb-side flank, and to the traffic model it was an ordinary car's length.
 
+Rammed, its lamps and band blinked orange against a dim orange, a few sparks popped off its middle, and
+the rider left on the delivered rider's hop and run to the nearest corner that was not the taxi's.
+For a day the new fleet's sign read OOPS instead of static.
+
 Tyler called it "serviceable" (2026-12-27) once the robo-taxis became a core part of the shifts, and
 wanted ones that are obviously different from the other vehicles with a callback to a taxi. Two
 rounds of mockups were dropped as too radical or too close to the pod. A symmetric body came back

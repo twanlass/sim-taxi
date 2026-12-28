@@ -85,7 +85,6 @@ final class PartsWire {
                       },
                       pose: { rig.goose = $0 })
         oil = OilSlick(cars: { traffic.cars }, taxi: taxi, fitted: { rig.has("oil") },
-                       chasers: { traffic.cars.filter { $0.chase > 0 && ($0.police || $0.paparazzi) } },
                        // Flat road only: not a lawn, a kerb, or an arched bridge, which it would lie through.
                        road: { [unowned game] x, z in
                            Sightline.heightAt(x, z) < 0.05 && !(game.fx?.taxiFx.onGrass(x, z) ?? false)
@@ -138,6 +137,15 @@ final class PartsWire {
         var last: String? = nil
     }
     private(set) var item = Item()
+    /// main.js `tapItem`: the slot was tapped, or the pad's △ pressed. What each item with `tap` in the stock does, and
+    /// whether it went off; a no keeps the item.
+    func tapItem() -> Bool {
+        guard !game.replaying, !(game.fares?.state.gameOver ?? false) else { return false }
+        switch item.id {
+        case "oil": return oil.fire()
+        default: return false
+        }
+    }
     /// main.js `startItem`: it has gone off, and goes on for a while. Call it as `left` runs down.
     func startItem(_ id: String, left: Double = 1) {
         if item.id == id { item.left = (max(0, min(1, left)) * 100).rounded() / 100 }
@@ -347,7 +355,7 @@ final class PartsWire {
         }
         // The oil slick: a squeal and rubber from whatever goes round on it, and dust where it stops. The plate and
         // the pour are silent until there are recordings of them.
-        oil.onFire.append { [unowned self, unowned game] _ in startItem("oil"); game.onSound?(.haptic("pick")) }
+        oil.onFire.append { [unowned self, unowned game] in startItem("oil"); game.onSound?(.haptic("pick")) }
         oil.onSpent.append { [unowned self] in useItem("oil") }
         oil.onSpin.append { [unowned self, unowned game] car, _ in
             oilTrails.removeAll { $0.car === car }

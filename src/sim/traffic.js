@@ -2255,7 +2255,7 @@ export const ROBO_SPEED = SPEED * 0.55;      // ~4.7 u/s
 const ROBO_CORNER_SPEED = ROBO_SPEED * 0.6;
 const ROBO_ACCEL_SCALE = 0.45;
 // Arcade's rider race (game/robotaxi.js `RACE`) runs them quicker: `car.roboPace` scales both speeds
-// above and `car.roboDwell` replaces ROBO_STOP_DWELL. Still a fixed rule of the car, set when it
+// above, `car.roboZip` its pull-away, and `car.roboDwell` replaces ROBO_STOP_DWELL. Still a fixed rule of the car, set when it
 // arrives and never changed by anything the taxi does.
 // The pitch spring below (search "Rocking") drives the nose-dip/lift on every accel and brake
 // event. A truck gets half the excursion for the same Δv — the weight is on the box, not the cab,
@@ -3621,7 +3621,7 @@ const scatterAccel = () => loco.accel;
  * junction boundary — which the car then chases with real acceleration, four times a block. The
  * comment at the second site records that trap for the speed target; it is the same trap here.
  */
-const chaseAccelFor = (car) => (car.robo ? ROBO_ACCEL_SCALE : 1) * Math.max(
+const chaseAccelFor = (car) => (car.robo ? ROBO_ACCEL_SCALE * (car.roboZip ?? 1) : 1) * Math.max(
   ACCEL + (scatterAccel() - ACCEL) * car.scatter,
   ACCEL + (CHASE_ACCEL - ACCEL) * car.chase + (PURSUIT_ACCEL - CHASE_ACCEL) * car.pursuit,
 );

@@ -248,6 +248,7 @@ import { createShiftBar } from './game/shiftbar.js';
 import { createShiftMeter } from './game/shiftmeter.js';
 import { createHeatMeter } from './game/heatmeter.js';
 import { createItemSlot } from './game/itemslot.js';
+import { createRideChip } from './game/ridechip.js';
 import { createShiftDone } from './game/shiftdone.js';
 import { createNearMissCard, nearMissScale, nearMissShot, rollShort, NEAR_BEATS, NEAR_EASE } from './game/nearmiss.js';
 import { createShiftStart } from './game/shiftstart.js';
@@ -1698,9 +1699,15 @@ const urlParts = partsFromUrl(window.location.search) ?? {};
 /** Everything on the taxi this moment, the shop's parts and the URL's, a level each. */
 let wornParts = {};
 let extraLife = null;
-// The one-use item it carries, and the slot that shows it (game/itemslot.js). An item calls `startItem` with how much
+// The one-use item it carries, and the slot that shows it (game/itemslot.js). One with `tap` in the stock goes off when
+// the player taps the slot, through its line in ITEM_FIRE, which says whether it did. An item calls `startItem` with how much
 // of it is left while it is going, if it goes on for a while, and `useItem` once, when it is used up.
-const itemSlot = createItemSlot(document.getElementById('item-slot'));
+const ITEM_FIRE = { oil: () => oil.fire() };
+const itemSlot = createItemSlot(document.getElementById('item-slot'), { onTap: tapItem });
+function tapItem() {
+  if (fares.state.gameOver || hudAway || parked() || pause?.state.paused || replay?.active()) return false;
+  return Boolean(ITEM_FIRE[itemOn(wornParts)]?.());
+}
 const startItem = (id, left = 1) => { if (itemOn(wornParts) === id) itemSlot.using(left); };
 function useItem(id) {
   if (itemOn(wornParts) !== id) return;
@@ -3487,6 +3494,8 @@ const roboLooks = (() => {
   const rng = makeRng(runSeed + 763);
   return FLEET_LOOKS.map((look) => ({ look, key: rng.next() })).sort((a, b) => a.key - b.key).map((l) => l.look);
 })();
+const ROBO_ARC = paletteColor('roboArc');
+const ROBO_HOT = paletteColor('roboDown');
 const robotaxis = roboParam === 'classic' ? null : createRoboTaxis({
   looks: roboLooks,
   rng: makeRng(runSeed + 761), scene, traffic, fares,
@@ -3514,6 +3523,22 @@ const robotaxis = roboParam === 'classic' ? null : createRoboTaxis({
   // thrown any which way (two bursts back to back, so it reads as a short-out, not a single spit).
   onSpark: (car, robo, big) => {
     const yaw = shareSparkRng.next() * Math.PI * 2;
+    const { signY } = robo.rig;
+    if (signY) {
+      // The fleet's come out of the sign (geometry/robofleet.js), up and over, and bounce on the road:
+      // a fountain all the way round on the hit, then a spit one way or another as it shorts.
+      const y = ROAD_Y + signY;
+      const up = { floor: ROAD_Y + 0.05, fine: 0.62 };
+      const jets = big ? 8 : 2;
+      for (let k = 0; k < jets; k++) {
+        const way = yaw + (big ? k / jets : shareSparkRng.next()) * Math.PI * 2;
+        sparks.burst(car.x, y, car.z, way, big ? 10 : 8, 0,
+          { ...up, reach: big ? 1.05 : 0.7, lift: big ? 2.6 : 2.1, tint: k % 2 ? ROBO_HOT : null });
+      }
+      // And some of the arc's own colour among the hot metal.
+      sparks.burst(car.x, y, car.z, yaw, big ? 14 : 4, 0, { ...up, reach: 0.5, lift: 3, tint: ROBO_ARC });
+      return;
+    }
     const count = big ? 18 : 9;
     sparks.burst(car.x, ROAD_Y + 1.4, car.z, yaw, count, big ? 6 : 4.5);
     sparks.burst(car.x, ROAD_Y + 1.1, car.z, yaw + Math.PI * (0.6 + 0.8 * shareSparkRng.next()), count, big ? 5 : 3.5);
@@ -5154,13 +5179,12 @@ spook?.listen('catch', ({ pay }) => {
   fares.credit(pay);
   popEarning(pay);
 });
-// The oil slick (shop part `oil`, game/oilslick.js): the plate flips up at a cop on the taxi's tail, and
+// The oil slick (shop part `oil`, game/oilslick.js): the player taps the item slot, the plate flips up, and
 // whoever drives onto what it pours goes round. A cop that does is out of the chase, whichever one it was in.
 const oilPuddles = tagFx(scene, () => createOilPuddles(scene));
 rain.hideInMirror(oilPuddles.mesh);
 const oil = createOilSlick({
   cars: traffic.cars, taxi: traffic.taxi, fitted: () => wornParts.oil > 0, pose: traffic.poseOil,
-  chasers: () => traffic.cars.filter((car) => car.chase > 0 && !car.spooked && (car.police || car.paparazzi)),
   // Flat road only: not a lawn, a kerb, or an arched bridge, which it would lie through.
   road: (x, z) => heightAt(x, z) < 0.05 && !onGrass(x, z) && Math.abs(deckHeightAt(x, z).y) < 0.02 && !overRiver(x, z),
   room: (x, z) => heightAt(x, z) < 0.8 && !overRiver(x, z),
@@ -7053,6 +7077,7 @@ const taxiFinder = !wantsTaxiFinder ? null : createTaxiFinder({
 // The courier load, pictured in the HUD's own corner while a package is aboard — see
 // game/cargochip.js. Built only when the layer is on, because it opens a WebGL context of its own
 // and a run under `?parcels=0` can never have anything to put in it.
+const rideChip = createRideChip(document.getElementById('ride-chip'));
 const cargoChip = parcels ? createCargoChip({ sun, hemi }) : null;
 // The NES pedals (Tyler, 2026-10-15): B and A on plastic buttons with a dished centre, a shorter
 // fuel arc, and the 🚨 standing over Loco Mode rather than on the cash row. `?pedals=classic` puts
@@ -9091,6 +9116,15 @@ window.addEventListener('keyup', (event) => {
   gasKeyHeld = false;
   if (gasKeyLoco) boost.release();
   else releaseGas();
+});
+
+// E uses the item (game/itemslot.js), and so does a pad's △, which presses it.
+window.addEventListener('keydown', (event) => {
+  if (event.code !== 'KeyE' || event.repeat) return;
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
+  if (keyIsSpokenFor(event.target, document.getElementById('item-slot'))) return;
+  if (robberLine?.isOpen() || newMove?.isOpen() || bankJob?.running()) return;
+  itemSlot.tap();
 });
 
 // Alt-tabbing away or switching apps mid-hold should not leave the boost stuck on — and a keyup
@@ -12444,6 +12478,7 @@ function tick() {
   // game/farepointers.js. The waiting riders get one too now that the chips are gone, which is
   // what keeps an off-screen fare findable at all.
   const aboard = fares.carrying();
+  rideChip.update(aboard, aboard && fares.colorOf(aboard));
   // A rider a robo-taxi is after points in its cyan off-screen too, so a robot heading for one of
   // your riders shows from the edge of the frame (Tyler, 2026-11-27).
   // `farePointers` reads a THREE.Color (`getHexString`), so the cyan is one too — a palette hex

@@ -1961,7 +1961,7 @@ puts back the dark blurred well and the NES B and A discs.
 (`src/game/joystick.js`) queues the next turn, and the taxi takes it at the first corner that has
 that exit, carrying straight on through every corner until then. Boost and brake are unchanged,
 and moved to the right thumb: the gas sits at the right edge, the brake hangs off its left as
-ever, and the cargo box goes over the brake. There is no routing to
+ever, and the cargo box goes right of the stick. There is no routing to
 a fare: driving through a waiting rider's junction with the seat empty collects them, and driving
 through the drop-off's junction delivers — the same `ARRIVE_RADIUS` arrival as ever, with the
 "sent here" test ([Arrival requires direction](#arrival-requires-direction)) replaced by the seat
@@ -2232,6 +2232,7 @@ the sofa.
 | ✕ | Loco | ✕ presses the ringed button |
 | R2, R1 | Gas (free driving's gas pedal); Loco where there is no gas pedal | |
 | □, L2, L1 | Brake | |
+| △ | Use [the item](#the-item-slot) (E) | |
 | ○ | | Back |
 | Options | Pause | Back / resume |
 
@@ -2260,6 +2261,7 @@ With no pad, a desktop browser drives on WASD or the arrow keys (`game/keysteer.
 | S, ↓ | Brake (presses B); stopped, it backs up |
 | A, ← / D, → | Gas, and turn onto the street to the taxi's left / right |
 | Space | Loco |
+| E | Use [the item](#the-item-slot) |
 
 - **Every key moves the car** (Tyler: "make all keys, wasd, gas + direction"): A and D hold the
   gas while they turn, so a corner is one key, and S is the way back — brake, then reverse.
@@ -3522,11 +3524,13 @@ still open (Tyler, 2026-11-30: "might just be timed shifts").
 - **Big Air landing on one** crushes it like any car ([Crushin' It](#the-combo-meter)), and it stays off the
   map for the current spawn gap rather than a fixed wait.
 - **Ramming one** — any bump — stands it down for `DOWN_SECONDS` (10) where the hit left it
-  (`disable` in game/robotaxi.js): lamps and the whole belly band blinking orange
-  (`PALETTE.roboDown`), its roof sign reading OOPS, a shower of sparks as it goes down and a pop every half second after, the body
+  (`disable` in game/robotaxi.js): its neon pulses between full orange
+  (`PALETTE.roboDown`) and black (`DOWN_PULSE`; a dim orange read as brown), its roof sign swells and
+  goes to white-noise static, a fountain of sparks comes out of the sign as it goes down, and every half second or so after
+  that it shorts: electricity jumps from the sign to the wheels (`zap`) and it spits another few. The body is
   lurched over onto one side on a spring (twitching at each spark), its route line gone, and its
   claim dropped so that rider is free for the taxi or another robo-taxi, clock running again. A rider
-  already aboard pops out onto the kerb for the taxi to take ([robo-taxis](#robo-taxis),
+  already aboard somersaults out and runs to the kerb for the taxi to take ([robo-taxis](#robo-taxis),
   `?robospill=classic` keeps them riding). The taxi's own stall after a ram is the cost.
 
 Every number is a first guess, for tuning by playing. `?share=classic` is the race without any of it.
@@ -3557,8 +3561,11 @@ day and the mode.
 
 **Ram one with a rider in it and the rider pops out** (Tyler, 2026-12-24: "We should have the rider
 pop out so you can steal em"). The rider aboard, or one still climbing in, hops out of the stood-down
-robo-taxi onto the nearest free kerb corner (`robotSpill` in game/fares.js, never their own
-drop-off), on the delivered rider's hop and run, and joins the board once they land (about a second)
+robo-taxi: up through the roof, two somersaults in a ball, down on their feet and off at a sprint to
+the nearest free kerb corner (game/spillrun.js, `robotSpill` in game/fares.js; Tyler, 2026-12-28). The
+corner the taxi is standing at counts, never their own drop-off or a corner somebody is already on. A
+group comes out one after the next and stays a group, and two riders out of an Arrow go to a corner
+each. They join the board once they are there (one to two and a half seconds)
 as an ordinary waiting rider on the same trip, same drop-off and price. Whoever gets there first has
 them: the taxi, or another robo-taxi. Picking one up lands **Snatched!** (`fare.spilled`), the same
 half step as beating a lock-on. Writing one off with a rider in it spills them the same way. With
@@ -3581,8 +3588,22 @@ are deliberate, against the house habit of smooth normals: the folds are the des
 They are drawn at `FLEET_SCALE` (1.1) and come out up to `FLEET_LEN` (5.6) long, half as long again
 as a car, so the car says so (`car.len`): traffic queues behind the drawn tail, and the collision
 envelope covers it with a third circle in the middle, as a box truck's does (`isLongBody` in
-sim/traffic.js). One with a rider in it lights a **head and shoulders on the glass**. `?robolook=`
+sim/traffic.js). Each rider aboard is a lit **head and shoulders on the glass**, so the glass says how
+many a ram would tip out. `?robolook=`
 picks one look, or `classic` for [the silver pod](gameplay-history.md#the-silver-robo-pod-until-2026-12-28).
+
+**What each is for** (`STYLES` in game/robotaxi.js; Tyler, 2026-12-28: "Make blade faster. Make prism for
+groups. Make arrow slower than blade and able to pickup 2 riders"). Each multiplies the shift's own
+pace, pull-away and halt, so later shifts still make all three keener:
+
+| | Pace | Pull-away | Halt | Takes |
+|---|---|---|---|---|
+| Blade | 1.3 | 2 | 0.6 | one rider |
+| Arrow | 1 | 1 | 1 | two, one after the other: with one aboard it goes for a second within `SECOND_LEGS` (5) blocks, even part way to the first one's drop-off, then takes both home, nearest first |
+| Prism | 0.85 | 0.8 | 1.1 | one booking, a [group](#special-riders) whole, and it heads for a group before anybody else on the board |
+
+Nobody else takes a group, and a group a Prism is after wears the claim's cyan like any other rider.
+All first guesses.
 
 **How it drives.** `car.robo` is all the traffic model knows (sim/traffic.js): `ROBO_SPEED`
 (0.55 of a car's cruise, slower than a truck), a crawl round corners, a gentle pull-away, and
@@ -5536,7 +5557,7 @@ run. There are no levels.
 | Boxing glove `glove` | useful | punches cars out of the way | $100 |
 | Extra life `life` | useful | the wreck's ghost floats up to heaven and a new taxi appears on the spot. **An item**: one use | $100 |
 | Rider magnet `magnet` | useful | riders fly off the curb to the taxi | $100 |
-| Oil slick `oil` | useful | pours oil behind you when a cop is on your tail; one that spins on it is out of the chase. **An item**: one use | $30 |
+| Oil slick `oil` | useful | tap to pour oil behind you; a cop that spins on it is out of the chase. **An item**: one use | $30 |
 | Fake siren `siren` | useful | goes off by itself on Loco with a car in the way, and cars pull onto the curb for 15 s; cops who see it are furious. **An item**: one use | $25 |
 | Ejector seat `eject` | fun | riders sit on the trunk looking back, and are fired off it from further off | $75 |
 | Chameleon `cham` | fun | cops lose the taxi twice as fast; new colours every shift | $75 |
@@ -5567,9 +5588,9 @@ The stock and the draw are `game/upgrades.js`, with the reasons for each effect'
   in red first ("Replaces goose"), and trying one on lifts the old one off until the next card. `?parts=all` puts the chrome wheels, the goose, the magnet, the sombrero and the oil on; of a list, the last named wins.
 - **The rocket engine needs the motor** (`needs` in the stock; Tyler, 2026-12-27: "upgrade from hotrod"). It is never
   dealt to a taxi without it, and goes on beside it.
-- **An item is used once, and the taxi carries one** (Tyler, 2026-12-28: "one time use", "only one equipped per round",
-  "auto used"): the oil slick, the fake siren or the extra life (`spot: 'item'`), in [the item slot](#the-item-slot). It goes off by itself. One
-  that is not used stays for the next shift, and buying another takes its place with no refund.
+- **An item is used once, and the taxi carries one** (Tyler, 2026-12-28: "one time use", "only one equipped per round"):
+  the oil slick, the fake siren or the extra life (`spot: 'item'`), in [the item slot](#the-item-slot). The player taps the oil; the
+  siren and the extra life go off by themselves. One that is not used stays for the next shift, and buying another takes its place with no refund.
 - **The ram bar is double the HP** (Tyler, 2026-12-26), kept as half the damage of every hit so there is
   still one 0 to 100 scale. Nothing ever wrecked a fresh taxi in one hit; what wrecks it now is the fifth
   flat-out head-on rather than the third, or any hit it can no longer pay for. It used to halve small
@@ -5708,10 +5729,19 @@ the taxi for testing without the shop, laid over whatever the shop fitted.
 ### The item slot
 
 `game/itemslot.js`, `#item-slot` in `index.html`: the item the taxi is carrying, as its shop card's picture.
-**It stands right of the stick** (Tyler, 2026-12-28), on its centre line and just past where a thumb can put it. With no stick
-(tapping to drive) or upright, it is under the cash.
-**Nothing is pressed, so the slot is what says that it was the player's**: its rim turns gold as the item goes off, and it
-pops up and vanishes when it is used up. With no item there is no slot. An empty frame on shift 1 would ask a question
+**It stands over the gas, vertically centred on the screen** (Tyler, 2026-12-28: "so you could tap it with your thumb"), and
+clear of the gas station's boost arc. With no stick (tapping to drive) the gas is in the middle, so it is at the right edge.
+
+**The player says when, for the ones with `tap`** (Tyler, the same day: "let the player tap the button to use them when they
+want"). The oil was to go off by itself for its first evening. Those are a round yellow button that sinks under the thumb;
+E and a pad's △ press it too. One that goes off by itself, the extra life, is a smaller square tile, and a tap goes through
+it to the city.
+
+- **Only a press that starts on it counts.** A thumb that slides up off the gas stays the pedals' ([the pedal slide](#the-pedal-slide)).
+- **It works with the stick and the gas held**, by another finger.
+- **A tap that can't do anything shakes the button and spends nothing**: the oil with the taxi parked, in the air or off the road.
+
+Its rim runs down while an item is going, and it pops up and vanishes when it is used up. With no item there is no slot. An empty frame on shift 1 would ask a question
 nothing on the screen answers. It pops in as the taxi comes out of the garage with a new one.
 
 **To add an item:** give its entry in `game/upgrades.js` `spot: 'item'` and a `short` name, and have it call, in `main.js`,
@@ -5719,8 +5749,18 @@ nothing on the screen answers. It pops in as the taxi comes out of the garage wi
 - `useItem(id)` once, when it is used up. That pops the slot and takes the part off the taxi.
 - `startItem(id, left)` before that, if it goes on for a while. `left` runs from 1 to 0 and the rim runs down with it.
 
-`itemOn(wornParts)` is the id of the one in hand. In the app they are `startItem` and `useItem` on `PartsWire`, and `ItemSlotView` in
-`UI/HUDView.swift`.
+One the player sets off also has `tap: true`, and a line in `ITEM_FIRE` (`main.js`) that sets it off and answers whether it did.
+
+`itemOn(wornParts)` is the id of the one in hand. In the app they are `startItem`, `useItem` and a case in `tapItem` on
+`PartsWire`; the slot is `ItemSlotView` in `UI/HUDView.swift`, and its touches are `ControlsInput`'s.
+
+### What the taxi is carrying
+
+Right of the stick, on its centre line and just past where a thumb can put it: a head for the rider aboard, and beside it the
+package or the food (`#cargo-dock`). Tyler, 2026-12-28: "like super obvious all the things that you currently have". The
+rider's icon (`game/ridechip.js`) is the glyph they wore on the kerb, drawn flat from the same outlines and in the color
+their drop-off wears: a head each for a group, the bolt, the star. A load with nobody aboard stands in their place. Upright
+the two stack over the brake, and with no stick they are right of the gas.
 
 **The extra life** (`life`, `game/extralife.js`; Tyler, 2026-12-27: "like a ghost version of you is dying and going to
 heaven, and then a new taxi is sort of spawned in place") is the second chance *after* a wreck. The crash happens in
@@ -5872,11 +5912,10 @@ as the goose and the hats do. The wheels are 0.25 a side wider than the stock on
 steered round by that much more (`NUDGE_BODY_MONSTER`).
 
 **The oil slick** (`oil`, `game/oilslick.js`) works the license plate (Tyler, 2026-12-27: "shoots oil behind you when
-cops are chasing you causing them to spin out"). It fires by itself, so there is no button: a cop after the taxi, 3.6
-to 15 units dead behind and coming the same way, and the plate flips up on its top edge, a nozzle comes out and pours
+cops are chasing you causing them to spin out"). The player taps [the item slot](#the-item-slot), and the plate flips up on its top edge, a nozzle comes out and pours
 until it has laid 5 units of slick, and the plate snaps shut. **That is the one use**: the plate comes off the taxi, and the slick
 stays. It wants flat road under it, so nothing pours on a lawn, an arched bridge or in mid-air, and a pour that never
-landed is not counted. It reloaded every six seconds, for $75, before there were items.
+landed is not counted. It has gone off by itself at a cop close behind, and reloaded every six seconds for $75.
 
 **Whatever drives onto a slick spins**, for the 22 seconds it lies there:
 
