@@ -124,10 +124,10 @@ final class GarageRoom {
     private static let SUN_POWER = 3.0, FILL_POWER = 0.5
     private static let REST = -0.42, LOW = 0.3, HIGH = 1.5
     /// Which way to turn the car to see each part.
-    private static let ANGLE = ["bar": -0.55, "engine": -0.45, "tyres": 0.12, "glove": -0.8, "magnet": 2.5,
+    private static let ANGLE = ["bar": -0.55, "engine": -0.45, "tyres": 0.12, "monster": -0.5, "glove": -0.8, "magnet": 2.5,
                                 "eject": 2.5, "goose": -0.4, "disco": 2.5, "paint": 2.4, "sombrero": -0.4, "beanie": -0.4, "cowboy": -0.6, "shark": -0.6, "fin": 0.12, "life": -0.4]
     /// Seconds each part takes to go on.
-    private static let TRY = ["bar": 0.95, "engine": 1.7, "tyres": 1.15, "cham": 1.5, REPAIR_ID: RepairStorm.TIME]
+    private static let TRY = ["bar": 0.95, "engine": 1.7, "tyres": 1.15, "monster": 1.15, "cham": 1.5, REPAIR_ID: RepairStorm.TIME]
     private static let DROP = 0.95, FALL = 0.32, PAID_FOR = 1.2, IDLE_AFTER = 2.6
     /// palette.js `GARAGE_ROOM`.
     private static let FILL = CM.color(0x8FA8E0), BOUNCE = CM.color(0x4A4858)
@@ -170,7 +170,11 @@ final class GarageRoom {
     private let sign: [KitNode]
     /// The node each part hangs by, and the wheels with their sides, the front pair first.
     private let parts: [String: KitNode]
-    private let wheels: [(node: KitNode, side: Double)]
+    private let chromes: [(node: KitNode, side: Double)], monsters: [(node: KitNode, side: Double)]
+    /// The set going on.
+    private var wheels: [(node: KitNode, side: Double)] { act?.id == "monster" ? monsters : chromes }
+    /// How far up on its wheels the car is drawn, on its way to `TaxiFit.ride`.
+    private var ride = 0.0
     weak var menu: GarageMenu?
 
     private(set) var visit: ShopVisit?
@@ -206,9 +210,13 @@ final class GarageRoom {
             hung[id] = kit.node(name, under: taxi)
         }
         parts = hung
-        wheels = [("front-right", 1.0), ("front-left", -1.0), ("rear-right", 1.0), ("rear-left", -1.0)].compactMap { name, side in
-            kit.node("taxi-part-wheel-\(name)", under: taxi).map { ($0, side) }
+        func set(_ kind: String) -> [(node: KitNode, side: Double)] {
+            [("front-right", 1.0), ("front-left", -1.0), ("rear-right", 1.0), ("rear-left", -1.0)].compactMap { name, side in
+                kit.node("taxi-part-\(kind)-\(name)", under: taxi).map { ($0, side) }
+            }
         }
+        chromes = set("wheel")
+        monsters = set("monster")
         puffs = GaragePuffs(puffCount)
         storm = RepairStorm(kit: kit, view: GarageRoom.VIEW, rand: hooks.rand)
         room.visible = false
@@ -374,7 +382,7 @@ final class GarageRoom {
         switch a.id {
         case "bar": bar(a.t, hit)
         case "engine": engine(a.t, hit)
-        case "tyres": tyres(a.t, hit)
+        case "tyres", "monster": tyres(a.t, hit)
         case "cham": cham(a, hit)
         case REPAIR_ID: repair(a, hit)
         default: drop(a.id, a.t, hit)
@@ -385,7 +393,7 @@ final class GarageRoom {
     private func finish() {
         guard let a = act else { return }
         letGo()
-        if a.id == "tyres" { for w in wheels { w.node.setEuler(0, 0, 0) } }
+        if a.id == "tyres" || a.id == "monster" { for w in wheels { w.node.setEuler(0, 0, 0) } }
         if a.id == REPAIR_ID { hooks.mended(true); settle(); if a.t < RepairStorm.TIME { storm?.cut() } }
         if a.turn != 0 { plate.spin = GarageRoom.REST }
         act = nil
@@ -513,7 +521,7 @@ final class GarageRoom {
     private func rand() -> Double { hooks.rand() }
     private var standing: (position: V3, quaternion: Q4) {
         // On its wheels, whose foot is the group's origin; lower by however far the springs are in.
-        (V3(0, GarageRoom.UP + plate.h + body.air + body.sus, 0), quatEuler(0, plate.spin, body.pitch, "YXZ"))
+        (V3(0, GarageRoom.UP + plate.h + body.air + body.sus + ride, 0), quatEuler(0, plate.spin, body.pitch, "YXZ"))
     }
     private func world(_ x: Double, _ y: Double, _ z: Double) -> V3 {
         let s = standing
@@ -577,6 +585,9 @@ final class GarageRoom {
         if beat(1.35) { menu?.away(false) }
         // The sign finds its feet: a flicker, and it holds.
         power = clock < 0.25 ? 0.12 : clock < 0.32 ? 0.7 : clock < 0.48 ? 0.16 : 1
+
+        let up = (wearing()["monster"] ?? 0) > 0 ? MONSTER.lift * TAXI_SCALE : 0
+        ride += (up - ride) * (1 - exp(-dt * 14))
 
         perform(dt)
         for when in lands where beat(when) { bump(-1.8); spark(0, 1.9, 0, 30, 4) }

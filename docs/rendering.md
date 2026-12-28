@@ -2431,7 +2431,7 @@ blend): additive over white is white, and the band went to a glare. `?blend=` st
 ### The paint exhaust's trail — `game/painttrail.js`
 
 The shop part that paints the streets ([gameplay.md](gameplay.md#parts-on-the-street)). The paint is a map rather
-than marks: 640² texels of two bytes over the same 187 units as the snow's tracks, painted on the CPU and uploaded
+than marks: 640² texels of a byte over the same 187 units as the snow's tracks, painted on the CPU and uploaded
 at most 15 times a second. So a whole shift of driving costs what one stripe does. There is no pool to run out,
 no overdraw, and road, curb, lawn and bridge deck wear one coat. The only new draws are the pipes and the blobs in the air.
 
@@ -2443,8 +2443,8 @@ no overdraw, and road, curb, lawn and bridge deck wear one coat. The only new dr
   after the snow, so it lies on top of it. Vehicles and water stay out for the snow's reasons. Below y 0.75 only, except on
   the bridge decks (`SNOW_DECK`). Idle behind a uniform branch until something is painted. `?snowshader=classic` compiles it
   out along with the snow, and the part then paints nothing.
-- **Red is this shift's paint and green is the last one's**, which goes by raising its cut through a noise, so it breaks
-  into islands rather than fading.
+- **One shift's paint at a time**, wiped while the screen is black between them. The last shift's used to stay in a second
+  channel and break up over 40 s under the new color, and two colors at once was too much to read the street through.
 - **Three colors, `trailInks` in palette.js**: pink, violet, orange. Blue and turquoise were tried and dropped: a city
   painted blue reads as flooded, and turquoise and lime sit too near the green of a waiting rider.
 

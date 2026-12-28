@@ -70,6 +70,8 @@ final class ReelWire {
     private lazy var standing: [KitNode] = ["drawbridge", "boats", "ltrain"].compactMap { kit?.node($0) } + slots
     private lazy var taxi: KitNode? = kit?.node("taxi")
     private lazy var boats: Int? = kit?.node("boats")?.index
+    /// The taxi is standing in what the tape says it wore.
+    private var dressed = false
     private var hidden: [KitNode] = []
     private var takenOff: [(KitTapeNode, KitTapeNode.Pose)] = []
     private var unhidden: [(KitNode, Bool)] = []
@@ -234,12 +236,17 @@ final class ReelWire {
     /// `Game.pose`, just before the kit resolves its matrices: what the tape is showing, over what the
     /// game posed.
     func wear() {
-        guard reel.active() || crash.replaying else { return }
+        guard reel.active() || crash.replaying else {
+            if dressed { dressed = false; game.taxiMesh?.parts.stockWheels() }
+            return
+        }
         for w in wrappers.values {
             guard let p = w.worn else { continue }
             takenOff.append((w, w.pose))
             w.pose = p
         }
+        dressed = true
+        game.taxiMesh?.parts.stockWheels()
         if !reel.active() { return }
         for n in hidden { unhidden.append((n, n.visible)); n.visible = false }
     }

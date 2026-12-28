@@ -3472,12 +3472,17 @@ calls `setTaxiFit` for the four looks above and hands the rest to the rig, the c
 - **There are four of each hat,** because a node cannot change parents: on the roof, the goose, the ball and
   the ejector seat. The beanie, the cowboy hat, the shark head and the shark fin were grafted into the kit (`tools/kitgraft.mjs --worn <id>`),
   so `PartsMesh` puts them on the taxi itself; a full bake has them there already.
+- **The monster wheels** are five nodes, `taxi-part-monster-*`, grafted the same way
+  (`--worn monster-front-left,monster-front-right,monster-rear-left,monster-rear-right,monster-frame`). `TaxiPartsRig`
+  hangs the front pair on the stock wheels so they steer. `Car.ride` stands the taxi up, `Game/Rollover.swift` is
+  the climb and the flat cars, and `Collisions.rolls` picks the contact. In the cloud, six runs of the collisions, the getting up and the
+  climb together agree with the web's to 1e-7 over 2520 frames. The drawing has not been run on a device.
 - **The rider in the ejector seat is posed in the world every frame,** where the web hangs them off the seat.
   The crash tape gets them as a node of their own (`SeatedRiderNode`, `GuestTape.swift`). The air behind an
   ejected rider is one node, `eject-stream`, whose every corner is rewritten as a `TaxiPatch`.
 - The ball's stars are clones of the fender's glint quad.
 - **The paint exhaust's trail is a map read by the city shader** (`Game/PaintTrail.swift`, `trailPaint` in
-  `Render/Weather/WeatherSnow.h`), handed over like the snow's tracks: two bytes a texel, one texture per frame in
+  `Render/Weather/WeatherSnow.h`), handed over like the snow's tracks: a byte a texel, one texture per frame in
   flight, uploaded when its version moves, and nothing at all while the part has painted nothing. It draws on what the
   snow lies on, so `-weather off` has no paint. Its pipes and the blobs in the air were grafted into the kit
   (`tools/kitgraft.mjs --names paint-drops --worn paint`), and the paint in the pipes is a color rewrite.
