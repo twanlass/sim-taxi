@@ -254,6 +254,7 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?robberclock=classic` | The getaway's clock: an urgency crystal over the roof, a robber who bails when it runs out, and a $50 bonus that shrinks with it | | ported | [gameplay.md](gameplay.md#no-clock-on-the-getaway) |
 | `?getaway=now` | Playtest: every run opens on the robbery, wherever the taxi is, straight into the getaway. The run is not ranked. A random city with no bank reloads for one that has it | | n/a | [gameplay.md](gameplay.md#losing-the-police) |
 | `?getaway=classic` | The robbery getaway's four checkpoints and far-side drop-off, instead of the heat meter and a drop-off that appears once the police lose you | | ported | [gameplay.md](gameplay.md#losing-the-police) |
+| `?spook=classic` | No glowing orb in the robbery getaway, so the police are never scared of the taxi | | web only | [gameplay.md](gameplay.md#the-orb) |
 | `?robberyodds=classic` | The bank rider's coin stays a fair 50/50 instead of loading toward a robbery with each bank ride | #522 | ported | [gameplay.md](gameplay.md#the-bank-job) |
 | `?uturn=classic` | The first U-turn, a spin on the spot, instead of the handbrake turn | #458 | ported | [gameplay.md](gameplay.md) |
 | `?barrelroll=classic` | Big Air flown level, no barrel roll | #485 | ported | [river.md](river.md) |

@@ -21877,6 +21877,103 @@ let chopperOrder; // likewise
       check('the chameleon paint cools the getaway at its own rate', Boolean(r?.hot)
         && Math.abs(r.heat - (1 - SLIP / 4)) < 0.02, `${r?.heat?.toFixed(2)} at ${SLIP}x`);
     }
+    {
+      // The easter egg (game/spook.js): the orb, the cops running from it, and catching one.
+      const { createSpook, orbSpots, SPOOK_TIME, SPOOK_PAY } = await import('../src/game/spook.js');
+      const { SPOOK_COOL } = await import('../src/game/robbery.js');
+      const { rob: hr, traffic: ht, boarded: [r] } = runEvent();
+      const events = [];
+      const ghosts = new THREE.Scene();
+      // In frame, near enough: what the play camera could be showing round a taxi.
+      const inShot = (x, z) => Math.hypot(x - ht.taxi.x, z - ht.taxi.z) < 45;
+      const spook = createSpook({ scene: ghosts, taxi: ht.taxi, traffic: ht, robbery: hr, rng: makeRng(seed + 947), inShot });
+      const drawn = (name) => {
+        const { count, instanceMatrix: { array } } = ghosts.getObjectByName(name);
+        return Array.from({ length: count }, (_, k) => array[k * 16 + 5]).filter((y) => y !== 0).length;
+      };
+      spook.listen('take', () => events.push('take'));
+      spook.listen('catch', (e) => events.push(e.pay));
+      const tick = () => { hr.update(1 / 60); spook.update(1 / 60); };
+      const put = (d) => ht.policeCars.forEach((c, k) => { c.x = ht.taxi.x + d + k * 5; c.z = ht.taxi.z; });
+      check('the orb has streets to float over', orbSpots().length > 40, `${orbSpots().length} spots`);
+      const early = spook.state.orb;
+      for (let f = 0; f < 90; f++) { put(10); tick(); }
+      const off = [];
+      for (let n = 0; n < 40; n++) { spook.put(); off.push(Math.hypot(spook.state.orb.x - ht.taxi.x, spook.state.orb.z - ht.taxi.z)); }
+      check('the orb turns up once the police have seen the taxi, never in frame, and not always in one place',
+        !early && Math.min(...off) > 45 && Math.max(...off) < 115 && new Set(off).size > 8,
+        `${Math.min(...off).toFixed(0)} to ${Math.max(...off).toFixed(0)} units off`);
+      spook.put({ x: ht.taxi.x, z: ht.taxi.z });
+      put(10);
+      tick();
+      const cops = [...ht.policeCars];
+      check('driving through it scares every cop: painted, a face on, dark and after nobody',
+        drawn('spook-faces') === cops.length && events[0] === 'take' && !spook.state.orb && cops.length > 2
+          && cops.every((c) => c.spooked && c.scared && !c.siren && c.roadblock === 0), events.join());
+      const was = r.heat;
+      for (let f = 0; f < 60; f++) { put(10); tick(); }
+      check('...and in plain sight of them the heat falls, at half the pace',
+        Math.abs(was - r.heat - SPOOK_COOL / HEAT_COOL) < 0.01, (was - r.heat).toFixed(3));
+      cops[0].x = ht.taxi.x + 2;
+      tick();
+      check('one the taxi reaches is eaten: off the map at once, paid for, and drawn going down',
+        !ht.policeCars.includes(cops[0]) && !ht.cars.includes(cops[0]) && events[1] === SPOOK_PAY[0]
+          && ht.taxi.chompT === 0 && drawn('spook-gulp') === 1);
+      {
+        // Its front wheels are a mesh of their own on a live car, and went missing on this one.
+        const { position } = ghosts.getObjectByName('spook-gulp').geometry.attributes;
+        const low = (sx, sz) => Array.from({ length: position.count }, (_, k) => k)
+          .some((k) => position.getY(k) < 0.1 && position.getX(k) * sx > 0.3 && position.getZ(k) * sz > 0.3);
+        check('...on all four wheels', low(1, 1) && low(1, -1) && low(-1, 1) && low(-1, -1));
+      }
+      for (let f = 0; f < 40; f++) { put(30); tick(); }
+      check('...with a wave, drops and its little ghost where it popped',
+        drawn('spook-waves') > 0 && drawn('spook-motes') > 5 && drawn('spook-souls') === 1);
+      {
+        const { index, attributes: { position } } = ghosts.getObjectByName('spook-waves').geometry;
+        const [a, b, c] = [0, 1, 2].map(() => new THREE.Vector3());
+        let down = 0;
+        for (let k = 0; k < index.count; k += 3) {
+          a.fromBufferAttribute(position, index.getX(k)); b.fromBufferAttribute(position, index.getX(k + 1)); c.fromBufferAttribute(position, index.getX(k + 2));
+          if (b.sub(a).cross(c.sub(a)).y <= 0) down += 1;
+        }
+        check('the waves are wound to face up', down === 0, `${down} of ${index.count / 3} down`);
+      }
+      check('...and gone once the nose is down', drawn('spook-gulp') === 0 && drawn('spook-faces') === cops.length - 1);
+      cops[1].gloved = true;
+      tick();
+      check('one the glove punched is out of the chase too, but flies', events[2] === SPOOK_PAY[1] && cops[1].beaten && !cops[1].spooked);
+      cops[1].x = ht.taxi.x + 200;
+      hr.update(1 / 60);
+      check('...and is off the map once it is out of sight', !ht.policeCars.includes(cops[1]));
+      for (let f = 0; f < SPOOK_TIME * 60; f++) { put(30); tick(); }
+      check('then the rest get over it and come back for the taxi', ht.policeCars.length > 0
+        && cops.slice(2).every((c) => !c.spooked && !c.scared && c.siren && c.chase === 1));
+      for (let f = 0; f < 20 * 60; f++) { put(30); tick(); }
+      check('...and nobody is sent in place of the one that was eaten', ht.policeCars.length === cops.length - 1,
+        `${ht.policeCars.length} of ${cops.length}`);
+      check('one orb a getaway', spook.state.taken && !spook.state.orb);
+      check('and the light show is over with it', ['waves', 'motes', 'souls', 'shells'].every((name) => drawn(`spook-${name}`) === 0));
+    }
+    {
+      // ...and with the traffic running, they really do get away from a taxi that is standing still.
+      const { rob: hr, traffic: ht } = runEvent();
+      for (let f = 0; f < 480; f++) { ht.update(1 / 60); hr.update(1 / 60); }
+      ht.taxi.chompT = 0;
+      let nose = 0;
+      for (let f = 0; f < 60; f++) {
+        ht.update(1 / 60);
+        nose = Math.max(nose, ht.taxiGroup.rotation.z);
+      }
+      check('a bite pops the nose up and puts it back down', nose > 0.5 && ht.taxi.chompT === null
+        && Math.abs(ht.taxiGroup.rotation.z) < 0.15, `nose ${nose.toFixed(2)}, then ${ht.taxiGroup.rotation.z.toFixed(2)}`);
+      const range = () => ht.policeCars.filter((c) => c.spooked)
+        .reduce((sum, c, _, all) => sum + Math.hypot(c.x - ht.taxi.x, c.z - ht.taxi.z) / all.length, 0);
+      hr.spook(6);
+      const from = range();
+      for (let f = 0; f < 330; f++) { ht.update(1 / 60); hr.update(1 / 60); }
+      check('scared cops drive away from the taxi', range() > from + 10, `${from.toFixed(0)} -> ${range().toFixed(0)} units`);
+    }
   }
 }
 
