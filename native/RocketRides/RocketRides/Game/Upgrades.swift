@@ -30,6 +30,7 @@ let PARTS: [Part] = [
     Part(id: "sombrero", name: "Sombrero", kind: "fun", cost: 8, does: ["A very", "big hat"], spot: "hat", short: "sombrero"),
     Part(id: "beanie", name: "Snow beanie", kind: "fun", cost: 8, does: ["A cozy", "woolly hat"], spot: "hat", short: "beanie"),
     Part(id: "cowboy", name: "Cowboy hat", kind: "fun", cost: 8, does: ["Yee-haw,", "partner"], spot: "hat", short: "cowboy hat"),
+    Part(id: "mohawk", name: "Mohawk", kind: "fun", cost: 8, does: ["Punk", "rocket"], spot: "hat", short: "mohawk"),
     Part(id: "shark", name: "Shark head", kind: "fun", cost: 8, does: ["Straight up", "out of the roof"], spot: "hat", short: "shark head"),
     Part(id: "fin", name: "Shark fin", kind: "fun", cost: 8, does: ["Hum the", "music yourself"], spot: "hat", short: "shark fin"),
 ]
