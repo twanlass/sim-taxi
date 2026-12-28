@@ -18,6 +18,7 @@
  *   magnet  the rock, the arc, the beam
  *   eject   the seat in the world, points off its bent coil, the flame, the bang, and points off the air behind
  *   goose   its pose, points off the bent neck, the bill, and the squawk's notes and rings
+ *   paint   the paint exhaust: its color, the map once a second, the blobs in the air;
  *   disco   its spin and stars;  slide  the chrome wheels' flares
  *   figs    every figure on the board: place, turn, scale, limbs
  *
@@ -86,6 +87,7 @@ const { createEjector } = await import('../src/game/ejector.js');
 const { createGoose } = await import('../src/game/goose.js');
 const { createSquawk } = await import('../src/game/squawk.js');
 const { createDisco, dancingAt } = await import('../src/game/disco.js');
+const { createPaintTrail } = await import('../src/game/painttrail.js');
 const { createSlideSparks } = await import('../src/game/slidesparks.js');
 
 const seed = NATIVE_CITY;
@@ -133,6 +135,7 @@ const SCENARIOS = [
   { name: 'both', parts: { goose: 1, eject: 1 }, run: 15, hop: 0.8, seconds: 150, reset: 90 },
   { name: 'goose', parts: { goose: 1 }, run: 16, hop: 1.1, seconds: 150, chased: true, crash: 60 },
   { name: 'disco', parts: { disco: 1 }, run: 17, hop: 1.2, seconds: 120, slide: true },
+  { name: 'paint', parts: { paint: 1 }, run: 19, hop: 0.9, seconds: 150, reset: 100 },
   { name: 'all', parts: { glove: 1, bar: 1, magnet: 1, goose: 1, disco: 1 }, run: 18, hop: 0.7, seconds: 150, chased: true, slide: true },
 ];
 for (const sc of SCENARIOS) if (process.argv.includes('--only') && arg('only') !== sc.name) sc.skip = true;
@@ -175,6 +178,8 @@ for (const sc of SCENARIOS) {
     back: -(DISCO.x - Math.sin(DISCO.tilt) * DISCO.up) * TAXI_SCALE, ballAt: (out) => ball.getWorldPosition(out) });
   const slide = createSlideSparks({ sparks: { burst: (x, y, z, yaw, count, v) => say('sparks', r(x), r(y), r(z), count) },
     group, onStep: () => say('step') });
+
+  const trail = createPaintTrail(scene, makeRng(sc.run + 877));
 
   const who = (c) => traffic.cars.indexOf(c);
   glove.onPunch((p) => say('punch', who(p.other), r(p.closing), r(p.x), r(p.z), r(p.nx), r(p.nz)));
@@ -232,7 +237,7 @@ for (const sc of SCENARIOS) {
     taxi.kickCharge = taxi.slideLevel;
     if (sc.slide && n % 360 === 240) slide.fire(taxi);
     if (sc.reset && n === Math.round(sc.reset / DT)) {
-      group.updateMatrixWorld(true); fares.reset(); glove.reset(); magnet.reset(); ejector.reset(); goose.reset(); squawk.reset(); disco.reset();
+      group.updateMatrixWorld(true); fares.reset(); glove.reset(); magnet.reset(); ejector.reset(); goose.reset(); squawk.reset(); disco.reset(); trail.reset();
       say('reset');
     }
     // Where everybody was, so a jump down the timetable is not something the traffic has to survive.
@@ -275,6 +280,9 @@ for (const sc of SCENARIOS) {
       squawk.update(DT, bill);
     } else squawk.update(DT);
     disco.update(DT);
+    // A shift every 45 s, Loco half the time, and jumps big enough to splat.
+    taxi.boost = worn('paint') && t % 8 < 4;
+    if (worn('paint')) trail.update(DT, taxi, { on: true, up: hop * 2, floor: 0.04, shift: Math.floor(t / 45), held: t % 45 < 1 });
     slide.update(taxi, DT, true);
     group.updateMatrixWorld(true);
 
@@ -318,6 +326,21 @@ for (const sc of SCENARIOS) {
         }
       }
       row.disco = { spin: r(ball.rotation.y), stars: list, floor: [-12, 0, 12].map((d2) => dancingAt(taxi.x + d2, taxi.z + d2)) };
+    }
+    if (worn('paint')) {
+      const c = trail.ink();
+      const inAir = [];
+      for (let k = 0; k < trail.mesh.count; k++) {
+        trail.mesh.getMatrixAt(k, stars.matrix);
+        stars.matrix.decompose(stars.position, stars.quaternion, stars.scale);
+        if (stars.scale.x > 1e-4) inAir.push([k, r(stars.position.x), r(stars.position.y), r(stars.position.z), r(stars.scale.x)]);
+      }
+      row.paint = { ink: [r(c.r), r(c.g), r(c.b)], air: inAir };
+      if (n % 60 === 0) {
+        const sum = [0, 0];
+        for (let k = 0; k < trail.data.length; k++) { const b = trail.data[k]; if (b) { sum[0] += b; sum[1] = (sum[1] + b * ((k % 65521) + 1)) % 1000003; } }
+        row.paint.map = sum;
+      }
     }
     if (sc.slide) row.slide = slide.flares.map((f) => (f.visible ? v3(f.scale) : null));
     row.figs = fares.slots.filter((s) => s.passenger.group.visible).map((slot) => {

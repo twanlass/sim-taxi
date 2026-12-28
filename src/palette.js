@@ -791,6 +791,10 @@ export const PALETTE = {
   sombreroStraw: '#E2B45C',
   sombreroRed: '#D2382B',
   sombreroGreen: '#2F9E5B',
+  // The paint exhaust (game/painttrail.js), a new one each shift in this order. Off the taxi's yellow, and off the
+  // red a rider's clock runs out in, which the route band has to say over the top of any of them; and no green, which is what a waiting rider wears.
+  // No blue either: a shift's worth of it on every street read as a flood off the river.
+  trailInks: ['#FF1FA8', '#8A3DFF', '#FF7A1A'],
   // The other two hats. Neither may go near the taxi's yellow or the sombrero's straw, or it reads as roof.
   beanieKnit: '#2C6FC4',
   beanieWool: '#F6F1E6',

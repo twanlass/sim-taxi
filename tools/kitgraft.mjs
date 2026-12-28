@@ -5,7 +5,8 @@
  *     [--flags '&holiday=on']   the city flags to load with, in place of kit.mjs's dry `&holiday=off`: Santa's
  *                               run (`--names santa-run`) is only built over the holidays
  *     [--worn beanie,cowboy]    shop parts that are one mesh on the taxi (its hats): each is fitted once, and a copy
- *                               of `taxi-part-<id>` grafted, which Game/PartsMesh.swift puts on the taxi
+ *                               of `taxi-part-<id>` grafted, which Game/PartsMesh.swift puts on the taxi. The monster
+ *                               wheels are `monster-front-left` and so on, and `monster-frame` (Game/TaxiParts.swift)
  *     [--swap drawbridge]       a web change to the shape of something the kit already has: its subtree is
  *                               rewritten in place, node for node, so the two trees must match by name and order
  *
@@ -50,9 +51,11 @@ await page.waitForTimeout(Number(arg('wait', '4000')));
 await page.evaluate((ids) => {
   const { traffic, scene } = window.__taxi;
   for (const id of ids) {
-    traffic.setTaxiParts({ [id]: 1 });
+    // The monster wheels are five meshes of one part.
+    const fit = id.startsWith('monster-') ? 'monster' : id;
+    traffic.setTaxiParts({ [fit]: 1 });
     const part = scene.getObjectByName('taxi').getObjectByName(`taxi-part-${id}`).clone();
-    traffic.setTaxiParts({ [id]: 0 });
+    traffic.setTaxiParts({ [fit]: 0 });
     part.visible = false;
     scene.add(part);
   }
