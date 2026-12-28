@@ -199,63 +199,68 @@ export function convertibleInteriorGeometry(len, width) {
   return merge(parts);
 }
 
-/** One ski, lying along x with its tip toward the nose: `y` is its underside, `z` its middle. */
-function skiGeometry(x0, x1, y, z) {
-  const TIP = 0.42;        // how much of the front end curls up, and tapers
-  const TAIL = 0.1;
-  const THICK = 0.05;
-  // Its cuts go where the shape bends: one before the tail's taper, one long straight, the rest in the
-  // curl. Even cuts took three times the corners, in every slot of the instanced mesh.
-  const cuts = [x0, x0 + TAIL, ...[0, 1, 2, 3, 4, 5].map((k) => x1 - TIP + (TIP * k) / 5)];
+/**
+ * One ski, lying along x with its tip toward the tail of the van: `y` is its base, the face it slides
+ * on, and `up` which way it faces: 1 with its top to the sky, -1 upside down. The tip curls that way.
+ */
+function skiGeometry(x0, x1, y, up) {
+  const TIP = 0.42;        // how much of the tip end curls away from the base, and tapers
+  const HEEL = 0.1;
+  // Its cuts go where the shape bends: most in the curl, one long straight, one at the heel's taper.
+  // Even cuts took three times the corners, in every slot of the instanced mesh.
+  const cuts = [...[0, 1, 2, 3, 4, 5].map((k) => x0 + (TIP * k) / 5), x1 - HEEL, x1];
   const n = cuts.length - 1;
-  const g = new THREE.BoxGeometry(n, THICK, SKI_W, n, 1, 1);
-  g.translate(n / 2, y + THICK / 2, z);
+  const g = new THREE.BoxGeometry(n, SKI_H, SKI_W, n, 1, 1);
+  g.translate(n / 2, y + (up * SKI_H) / 2, 0);
   const pos = g.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     const x = cuts[Math.round(pos.getX(i))];
     pos.setX(i, x);
-    const t = Math.max(0, (x - (x1 - TIP)) / TIP);
-    const b = Math.max(0, (x0 + TAIL - x) / TAIL);
+    const t = Math.max(0, (x0 + TIP - x) / TIP);
+    const b = Math.max(0, (x - (x1 - HEEL)) / HEEL);
     // Bent and tapered by position, so the box's shared corners stay together.
-    pos.setY(i, pos.getY(i) + 0.2 * t * t);
-    pos.setZ(i, z + (pos.getZ(i) - z) * (1 - 0.65 * t ** 3) * (1 - 0.3 * b * b));
+    pos.setY(i, pos.getY(i) + up * 0.2 * t * t);
+    pos.setZ(i, pos.getZ(i) * (1 - 0.65 * t ** 3) * (1 - 0.3 * b * b));
   }
   return g;
 }
-const SKI_W = 0.17;
+const SKI_W = 0.22;
+const SKI_H = 0.05;
 
 /**
- * The Westfalia's roof rack and the two pairs of skis on it (Tyler, 2026-12-28), standing on the
- * pop-top at `top`, which is `capW` across. Two crossbars on feet with a rail down each side; each
- * pair lies flat on the bars, tips to the nose, under a clamp at each bar. The skis are about twice
- * a real one's width for this roof: at play zoom a true one is under a pixel across.
+ * The Westfalia's roof rack and the pair of skis on it (Tyler, 2026-12-28), standing on the pop-top
+ * at `top`, which is `capW` across. Two plain crossbars on feet, and on each a clamp: a jaw under
+ * the skis and a jaw over them, joined at both ends. The pair is sandwiched base to base with the
+ * tips to the back, so the two tips curl apart, one up and one down behind the pop-top. The skis are
+ * over twice a real one's width for this roof: at play zoom a true one is under a pixel across.
  */
 function skiRackGeometries(top, capW) {
   const parts = [];
-  const BARS = [-1.05, 0.45];
-  const railZ = capW / 2 - 0.09;
-  const BAR_Y = top + 0.12;
+  const BARS = [-1.0, 0.4];
+  const footZ = capW / 2 - 0.09;
   const steel = (label, g) => parts.push(named(label, paint(g, 'westfaliaTrim', FINISH.TYRE)));
+  // A box by its bottom and top above the roof. Each part runs 0.005 or more into the one it sits on, so no
+  // two share a plane.
+  const slab = (sx, y0, y1, sz, x, z) => box(sx, y1 - y0, sz, x, top + (y0 + y1) / 2, z);
+  const GAP = 0.02;          // between the two bases, so the pair reads as two skis
+  const BASE = 0.24;         // the middle of the sandwich
+  const under = BASE - GAP / 2 - SKI_H;
+  const over = BASE + GAP / 2 + SKI_H;
+  const JAW_Z = 0.52;
   for (const x of BARS) {
-    steel('rack crossbar', box(0.08, 0.06, railZ * 2, x, BAR_Y, 0));
-    // The feet run 0.01 into the pop-top and stop inside the side rail.
-    for (const sz of [-1, 1]) steel('rack foot', box(0.12, 0.13, 0.07, x, top + 0.055, sz * railZ));
-  }
-  for (const sz of [-1, 1]) {
-    steel('rack rail', box(BARS[1] - BARS[0] + 0.3, 0.07, 0.09, (BARS[0] + BARS[1]) / 2, BAR_Y + 0.02, sz * railZ));
-  }
-  // Skis rest on the bars, sunk 0.005 so the two never share a plane.
-  const skiY = BAR_Y + 0.03 - 0.005;
-  const GAP = 0.05;
-  for (const [side, name] of [[-1, 'westfaliaSkiBlue'], [1, 'westfaliaSkiRed']]) {
-    const pairZ = side * 0.29;
-    for (const s of [-1, 1]) {
-      const z = pairZ + s * (SKI_W + GAP) / 2;
-      parts.push(named('ski', softenNormals(paint(skiGeometry(-1.5, 1.2, skiY, z), name))));
-      // The binding: toe and heel in one block, between the two bars.
-      steel('ski binding', box(0.34, 0.09, SKI_W * 0.7, -0.32, skiY + 0.085, z));
+    steel('rack crossbar', slab(0.08, 0.07, 0.13, capW - 0.06, x, 0));
+    for (const sz of [-1, 1]) steel('rack foot', slab(0.13, -0.01, 0.1, 0.1, x, sz * footZ));
+    steel('ski clamp', slab(0.12, 0.12, under + 0.005, JAW_Z, x, 0));
+    steel('ski clamp', slab(0.12, over - 0.005, over + 0.05, JAW_Z, x, 0));
+    for (const sz of [-1, 1]) {
+      steel('ski clamp', slab(0.1, under - 0.01, over + 0.01, 0.07, x, sz * (JAW_Z / 2 - 0.045)));
     }
-    for (const x of BARS) steel('ski clamp', box(0.1, 0.05, SKI_W * 2 + GAP + 0.08, x, skiY + 0.06, pairZ));
+  }
+  for (const up of [-1, 1]) {
+    const y = top + BASE + (up * GAP) / 2;
+    parts.push(named('ski', softenNormals(paint(skiGeometry(-1.85, 0.95, y, up), 'westfaliaSki'))));
+    // The binding, on the ski's top: the lower ski's hangs between the two bars.
+    steel('ski binding', box(0.34, 0.08, SKI_W * 0.7, -0.32, y + up * (SKI_H + 0.035), 0));
   }
   return parts;
 }
@@ -270,7 +275,7 @@ function skiRackGeometries(top, capW) {
  * Proportions off the real van (4.57 long, 1.85 wide, 1.96 tall) scaled into the fleet's chunky
  * footprint: the sedan is 2.07 tall on 3.4, against a real car's ~1.45 on 4.5, so the van gets the
  * same stretch — 0.70 sill to 2.55 roof, which keeps the T3's near-square cross-section on 1.7 of
- * width, plus 0.17 of pop-top, and a roof rack with two pairs of skis on that.
+ * width, plus 0.17 of pop-top, and a roof rack with a pair of skis on that.
  */
 export const WESTFALIA_ROOF = 2.55;
 export function westfaliaGeometry(len, width) {

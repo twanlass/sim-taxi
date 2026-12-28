@@ -588,10 +588,9 @@ export const PALETTE = {
   westfaliaUpper: '#EDE6D4',
   westfaliaRoof: '#F4F1EA',
   westfaliaTrim: '#25272A',
-  // The two pairs of skis on its rack, one colour a pair, both far from the body's orange and the
-  // taxi's yellow so they read as cargo on the white pop-top.
-  westfaliaSkiBlue: '#2E7FC2',
-  westfaliaSkiRed: '#D8344A',
+  // The skis on its rack: a red off the body's burnt orange and far from the taxi's yellow, so they
+  // read as cargo on the white pop-top.
+  westfaliaSki: '#D8344A',
   // A rammed box truck's rear doors (game/boxspill.js): the leaves are the box's own colour, the
   // latch bar down each free edge is dark steel, and the hold the doors open on is a deep shadow —
   // nothing inside is lit, and a hold the colour of the box reads as the doors having opened on a
