@@ -1,5 +1,5 @@
 import {
-  CAR_LEN, TRUCK_LEN, CIRCLE_R, circleOffsetOf, knockCar, shoveCar, KNOCK_TRAVEL,
+  CAR_LEN, TRUCK_LEN, CIRCLE_R, circleOffsetOf, isLongBody, knockCar, shoveCar, KNOCK_TRAVEL,
   onDriftLaunch, hopProgress, DRIFT_LAUNCH_CLEAR, airborneHeight, onRamp,
 } from './traffic.js';
 import { TAXI_TAILPIPE_BACK } from '../geometry/taxi.js';
@@ -195,7 +195,7 @@ function carCircles(car) {
     { x: car.x + fx, z: car.z + fz },
     { x: car.x - fx, z: car.z - fz },
   ];
-  if (car.isTruck) circles.push({ x: car.x, z: car.z });
+  if (isLongBody(car)) circles.push({ x: car.x, z: car.z });
   return circles;
 }
 

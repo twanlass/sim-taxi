@@ -199,7 +199,7 @@ export function createGlove({ cars, taxi, fitted = () => false, group = null, ro
         continue;
       }
       // Nose to the near end of the other car, roughly: its length along the taxi's line.
-      const otherHalf = (other.isTruck ? TRUCK_LEN : CAR_LEN) / 2;
+      const otherHalf = (other.len ?? (other.isTruck ? TRUCK_LEN : CAR_LEN)) / 2;
       const along = Math.abs(on);
       const reach = CAR_LEN / 2 + otherHalf * along + (CAR_W / 2) * (1 - along);
       const gap = ahead - reach;

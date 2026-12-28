@@ -172,6 +172,7 @@ import { createPlow, PLOWED } from './game/plow.js';
 import { createRoboTaxis, shiftRobos } from './game/robotaxi.js';
 import { createRideShare } from './game/rideshare.js';
 import { createRoboDebug } from './game/robodebug.js';
+import { FLEET_LOOKS } from './geometry/robofleet.js';
 import { createRace, WIN_PAY, LOSE_COST, TANK_FLOOR, COUNT_STEP, COUNTDOWN } from './game/race.js';
 import { createPaparazzi } from './game/paparazzi.js';
 import { CELEB_TIP } from './game/specialriders.js';
@@ -3452,7 +3453,21 @@ const shareClassic = new URLSearchParams(window.location.search).get('share') ==
 const rideShare = createRideShare();
 const shareOn = () => riderRace() && !shareClassic && Boolean(robotaxis);
 const shareSparkRng = makeRng(runSeed + 762);
+// Which of the three bodies each one wears (geometry/robofleet.js), shuffled a run so the first to
+// turn up is not always the same car, on a stream of its own. `?robolook=classic` is the silver pod;
+// `?robolook=blade` (or arrow, prism, or a list) dresses all of them in what it names.
+const roboLookParam = new URLSearchParams(window.location.search).get('robolook');
+const roboLooks = (() => {
+  if (roboLookParam === 'classic') return null;
+  const asked = (roboLookParam ?? '').split(',').filter((look) => FLEET_LOOKS.includes(look));
+  if (asked.length) return asked;
+  const rng = makeRng(runSeed + 763);
+  return FLEET_LOOKS.map((look) => ({ look, key: rng.next() })).sort((a, b) => a.key - b.key).map((l) => l.look);
+})();
+const ROBO_ARC = paletteColor('roboArc');
+const ROBO_HOT = paletteColor('roboDown');
 const robotaxis = roboParam === 'classic' ? null : createRoboTaxis({
+  looks: roboLooks,
   rng: makeRng(runSeed + 761), scene, traffic, fares,
   // Story keeps them off the road until a day says otherwise (days.js `robo`): they roll out at
   // Monday's buzzer, and no day after it is built yet. Arcade has them as before; `?robotaxi=soon`
@@ -3478,6 +3493,24 @@ const robotaxis = roboParam === 'classic' ? null : createRoboTaxis({
   // thrown any which way (two bursts back to back, so it reads as a short-out, not a single spit).
   onSpark: (car, robo, big) => {
     const yaw = shareSparkRng.next() * Math.PI * 2;
+    const { signX, signY } = robo.rig;
+    if (signY) {
+      // The fleet's come out of the sign (geometry/robofleet.js), up and over, and bounce on the road:
+      // a fountain all the way round on the hit, then a spit one way or another as it shorts.
+      const y = ROAD_Y + signY;
+      const x = car.x + Math.cos(car.yaw) * signX;
+      const z = car.z - Math.sin(car.yaw) * signX;
+      const up = { floor: ROAD_Y + 0.05, fine: 0.62 };
+      const jets = big ? 8 : 2;
+      for (let k = 0; k < jets; k++) {
+        const way = yaw + (big ? k / jets : shareSparkRng.next()) * Math.PI * 2;
+        sparks.burst(x, y, z, way, big ? 10 : 8, 0,
+          { ...up, reach: big ? 1.05 : 0.7, lift: big ? 2.6 : 2.1, tint: k % 2 ? ROBO_HOT : null });
+      }
+      // And some of the arc's own colour among the hot metal.
+      sparks.burst(x, y, z, yaw, big ? 14 : 4, 0, { ...up, reach: 0.5, lift: 3, tint: ROBO_ARC });
+      return;
+    }
     const count = big ? 18 : 9;
     sparks.burst(car.x, ROAD_Y + 1.4, car.z, yaw, count, big ? 6 : 4.5);
     sparks.burst(car.x, ROAD_Y + 1.1, car.z, yaw + Math.PI * (0.6 + 0.8 * shareSparkRng.next()), count, big ? 5 : 3.5);
