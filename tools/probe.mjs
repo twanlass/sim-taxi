@@ -10449,9 +10449,9 @@ function rideToPickup() {
 {
   const { ROLL_MIN, ROLL_KEEP } = await import('../src/sim/collisions.js');
   const { createRollover, riseAt, FLAT_FOR } = await import('../src/game/rollover.js');
-  const stage = ({ v = 24, gaps = [6], monster = true, truck = false, turn = 0, hp = TAXI_HP, z = 0, room = () => true }) => {
+  const stage = ({ v = 24, gaps = [6], monster = true, truck = false, turn = 0, hp = TAXI_HP, z = 0, boost = true, slide = 0, untouchable = false, room = () => true }) => {
     const cars = gaps.map((x) => ({ x, z, yaw: 0, v: 0, lane: { length: 999, path: { tangentAt: () => ({ x: 1, z: 0 }) } }, s: 100, d: 0, state: 'drive', isTruck: truck }));
-    const taxi = { isTaxi: true, x: 0, z: 0, yaw: 0, v, hp, boost: true, monster, state: 'drive' };
+    const taxi = { isTaxi: true, x: 0, z: 0, yaw: slide, v: v * Math.cos(slide), freeSlip: v * Math.sin(-slide), hp, boost, untouchable, monster, state: 'drive' };
     if (turn) for (const c of cars) c.yaw = turn;
     const run = createCollisions([taxi, ...cars], taxi, { bumpStop: true, hitType: true });
     let rolled = 0; let bumps = 0; let back = 0; let lift = 0; let landed = 0; let after = null; let rose = 0;
@@ -10518,6 +10518,12 @@ function rideToPickup() {
   const wreck = stage({ hp: 0.5, truck: true });
   check('no car costs the monster wheels HP, not on their last half point, and a truck still wrecks them',
     slow.hp === TAXI_HP && corner.hp === 0.5 && wreck.hp <= 0, `${corner.rolled} rolled, ${corner.bumps} hits, ${corner.hp} left; truck ${wreck.hp}`);
+  // A drift kick, or the plain gas: fast enough, with `boost` off. And the drift itself, 65 degrees across the road.
+  const kick = stage({ boost: false });
+  const across = stage({ boost: false, slide: 1.13 });
+  const fresh = stage({ boost: false, untouchable: true });
+  check('a drift kick flattens a car as Loco does, and so does the slide into it', kick.rolled === 1 && Math.abs(kick.after - one.after) < 1e-9 && across.rolled === 1 && fresh.rolled === 0,
+    `${kick.rolled} kicked, ${across.rolled} sliding, ${fresh.rolled} while flashing`);
   // A robo-taxi, a photographer, the racer: their body is their owner's, hidden while the flat one lies there.
   {
     const gTraffic = createTraffic(makeRng(seed + 47), new THREE.Scene(), 4);
