@@ -1857,7 +1857,7 @@ Now (boot.js's order):
 - The fade is the splash view's alpha on UIKit's ease-in over real time (the web's CSS
   transition); the finish is on the timeline's clock, as the web's.
 - Default path only: `?splashlogo`, `?splashwait`, `?splashburnout`, `?splashcam`, `?splashroad`,
-  `?splashsign` and `?splashsound` `=classic` are not ported.
+  `?splashangle`, `?splashsign` and `?splashsound` `=classic` are not ported.
 - The roof sign's pop (`SIGN_POP_AT`) is `RoofSign` stepped by `SplashPlayer` on the sim's clock and
   written onto the bake's `roofSign` > pop nodes by `SplashRenderer`. Its pulse is not: the splash
   draws the lens at the bake's glow.
@@ -1975,11 +1975,11 @@ its own way back. The app now does the same, from the same code.
   over. The app had been drawing both. Pointers are aimed at y = 0.1 and carry the mark's ground
   point for the tap.
 - **The edge pie** (farepointers.js, #982). A waiting rider out of frame keeps their own crystal,
-  slid to the frame edge (30pt in, 64 at the top: `FarePointers.band`) by `FareMarker.setShift` (screen offset turned into world through
+  slid to the frame edge (30pt from the glass, 64 at the top: `FarePointers.band`; stepped in round the camera cutout, `clearCutout`) by `FareMarker.setShift` (screen offset turned into world through
   `Camera.basis()`, lifted 60 units toward the eye, scaled to 32pt across). `FarePointers.edgePie`
   does the arithmetic, `GameBridge` applies it each frame and zeroes any crystal it did not slide,
   and `FarePointer.edge` is the pad a tap lands on. No arrow is drawn beside it (`bare`) but for the
-  bank's rider, who has no icon; `-edgearrow classic` brings the arrows and the 72pt band back.
+  bank's rider and Santa, who have no icon: theirs stands where the icon would. `-edgearrow classic` brings the arrows and the 72pt band back.
   Pies are clamped first and spread along the band (`FarePointers.spreadAlongBand`, 48pt) before
   any is placed, so two riders in the same direction do not stack.
 - **Talkers' tags** (main.js `onEdgeTap`, `lookAtTalker`). The depot line's tag at the edge rides
@@ -2781,7 +2781,7 @@ clone could not resolve the older commits.
 | `Game/RepairStorm.swift` | `src/game/repairstorm.js`, `src/geometry/repairstorm.js` | b9ce1cb |
 | `Game/GarageDeck.swift`, `PackOpening.swift`, `UI/GarageMenuView.swift` | `src/game/garagecards.js`, `src/game/packopening.js` | 8812dd71 |
 | `Game/TaxiParts.swift`, `Game/TaxiMesh.swift` (`wear`), `tools/kit.mjs` (the fitted parts) | `src/geometry/taxiparts.js`, `src/geometry/streettaxi.js`, `src/geometry/taxi.js` (`setParts`) | f3dcb872 |
-| `Game/Upgrades.swift`, `PartSprings.swift`, `Tumble.swift`, `StreetParts.swift`, `RiderFall.swift`, `Magnet.swift`, `Ejector.swift`, `Goose.swift`, `Squawk.swift`, `SlideSparks.swift`, `Disco.swift`, `PartsRig.swift`, `PartsMesh.swift`, `PartsWire.swift`, `tools/partstrace` | `src/game/upgrades.js`, `src/game/streetparts.js`, `src/game/tumble.js`, `src/game/magnet.js`, `src/game/ejector.js`, `src/game/riderfall.js`, `src/game/goose.js`, `src/game/squawk.js`, `src/game/slidesparks.js`, `src/game/disco.js`, `src/game/sparkles.js`, `src/geometry/taxi.js` (`buildUpgrades`), `src/geometry/flex.js`, `src/geometry/mirrorball.js`, `src/geometry/boxingglove.js`, `src/geometry/magnet.js`, `src/geometry/rooftoys.js`, `src/geometry/ejectorseat.js` | 9cf009d1 |
+| `Game/Upgrades.swift`, `PartSprings.swift`, `Tumble.swift`, `StreetParts.swift`, `RiderFall.swift`, `Magnet.swift`, `Ejector.swift`, `Goose.swift`, `Squawk.swift`, `SlideSparks.swift`, `Disco.swift`, `ExtraLife.swift`, `PartsRig.swift`, `PartsMesh.swift`, `PartsWire.swift`, `tools/partstrace` | `src/game/upgrades.js`, `src/game/streetparts.js`, `src/game/tumble.js`, `src/game/magnet.js`, `src/game/ejector.js`, `src/game/riderfall.js`, `src/game/goose.js`, `src/game/squawk.js`, `src/game/slidesparks.js`, `src/game/disco.js`, `src/game/sparkles.js`, `src/game/extralife.js`, `src/geometry/halo.js`, `src/geometry/taxi.js` (`buildUpgrades`), `src/geometry/flex.js`, `src/geometry/mirrorball.js`, `src/geometry/boxingglove.js`, `src/geometry/magnet.js`, `src/geometry/rooftoys.js`, `src/geometry/ejectorseat.js` | 9cf009d1 |
 | `Game/CarDamage.swift` | `src/game/cardamage.js` | b6acc948 |
 | `Game/RepairFx.swift` | `src/game/repairfx.js` | 4587615f |
 | `Game/Errands.swift` | `src/main.js`: `routeTo`, `scriptedRouteTo`, `freeStops`, `canRepair`, `canFuel`, `resumeJob`, `divertToParcel`, the depot run's and the lots' hooks (L1669-1855), the picker's package branch, the `detoured` re-plan (L9597), the courier's events (L10148) | f18cf74e |
@@ -3438,7 +3438,7 @@ The garage is a room of the game's own renderer, with a deck of cards over it in
 
 ## The rest of the shop's parts (port of #995)
 
-The glove, the rider magnet, the ejector seat, the goose, the disco ball and the hats, and what all thirteen
+The glove, the rider magnet, the ejector seat, the goose, the disco ball, the hats and the extra life, and what all fourteen
 parts do to the drive. The garage sells them (`PartsWire` sets `Game.shopStock`), and `-parts glove,goose` (or
 `all`) puts them on without a visit, as `?parts=` does on the web.
 
@@ -3451,6 +3451,7 @@ parts do to the drive. The garage sells them (`PartsWire` sets `Game.shopStock`)
 | `geometry/dogears.js`, `game/dog.js` | `Dog.swift` (the curves, no kit; `PartsMesh.swift` bends the meshes) |
 | `geometry/mirrorball.js` | `MirrorBall` in `PartsMesh.swift` |
 | `game/partloss.js`, `geometry/taxi.js` `trunkLoad` | `PartLoss.swift`, `TaxiDamageRig.trunkLoad` |
+| `game/extralife.js`, `geometry/halo.js` | `ExtraLife.swift` (the ghost and its timetable), `CrashWire.spendLife` and `newTaxi`, the halo in `PartsMesh.swift` |
 | `main.js`'s wiring | `PartsWire.swift` |
 
 **The trunk's load has no node in the kit.** `TaxiDamageRig.trunkLoad` is a transform under the damage rig's group,
@@ -3479,6 +3480,15 @@ calls `setTaxiFit` for the four looks above and hands the rest to the rig, the c
 
 A celebrity's photographers are chasers to the goose too, and a group walks on past the magnet and the
 ejector seat, as on the web. The goose is silent on both until there are recordings.
+
+- **The extra life belongs to the crash rather than to `PartsWire`,** since a wreck is what spends it. The ghost is
+  cut on the spot from the drawn taxi's own meshes (`Renderer.bakedMesh(_: KitNode)`, handed over as `Game.bake`), so
+  it wears whatever the taxi wore, and the shading is worked out a vertex at a time as on the web. The kit holds only
+  two empty nodes for their materials, and the halo:
+  `tools/kitgraft.mjs --names extra-life --worn life --adapter swiftshader`, then `tools/splashbake.mjs`. The arrays
+  are taken out of the object while they are written: opening three of one property's at once is an exclusivity
+  fault, which compiles clean and kills the app on the first ghost. 2026-12-27: the whole `Game` driven headless on
+  Linux through a car wreck, a wall wreck and a second wreck with no life left; not yet run on a phone.
 
 **It needs a new `kit.bin`.** Without one the log says which nodes are missing, and the parts work unseen.
 `tools/partstrace.mjs` runs ten scripted drives on both and compares every number the parts draw from; see

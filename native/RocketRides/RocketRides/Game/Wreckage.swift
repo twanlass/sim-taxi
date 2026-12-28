@@ -139,6 +139,15 @@ final class Wreckage {
         object.tint = CV3(repeating: keep)
     }
     func pending() -> Int { entries.count }
+    /// Hand one shell back and leave the rest lying: a wrecked taxi with an extra life in it (Game/ExtraLife.swift).
+    func release(_ object: CrNode) {
+        guard let at = entries.firstIndex(where: { $0.object === object }) else { return }
+        let entry = entries.remove(at: at)
+        entry.colors = entry.materials
+        object.tint = CV3(1, 1, 1)
+        object.scale = entry.base
+        object.visible = true
+    }
     /// A new run: paint and scale restored, the shells handed back for the caller to remove.
     @discardableResult func clear() -> [CrNode] {
         var objects: [CrNode] = []

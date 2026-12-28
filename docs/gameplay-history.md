@@ -34,6 +34,9 @@ The drop was first shot from the game's own three-quarter camera, the car leavin
 top right). Tyler asked to try it side-on; the low side camera became the default the same day, and
 `?splashcam=classic` keeps the three-quarter view.
 
+Until 2026-12-27 it landed dead side-on and left in a straight line. Tyler asked for a little yaw so the
+headlights show, and for it to steer left out of that; `?splashangle=classic` keeps the straight one.
+
 It first shipped silent; `?splashsound=classic` keeps that.
 
 Until 2026-10-18 there was no logo: the asphalt faded up first (0.3 s) and the taxi dropped straight

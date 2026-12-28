@@ -765,6 +765,11 @@ export const PALETTE = {
   discoWallA: '#C98A5E',
   discoWallB: '#5E6E8C',
   discoWallC: '#E3CFA8',
+  // The extra life (geometry/halo.js, game/extralife.js): a halo paler than the taxi's yellow so it reads as
+  // light over the roof, and the ghost of a wrecked taxi, its body and its rim.
+  halo: '#FFE98A',
+  soul: '#8FC6F7',
+  soulRim: '#FFFFFF',
   sombreroStraw: '#E2B45C',
   sombreroRed: '#D2382B',
   sombreroGreen: '#2F9E5B',
@@ -1736,6 +1741,12 @@ export const PALETTE = {
   // *timber* for the taxi launching off it to make sense. Warm and light enough to separate from
   // both the asphalt and the heap standing next to it.
   plywood: '#B98A54',
+
+  // The fences the taxi drives through (game/fencesmash.js): new pine boards on a darker frame.
+  // Lighter than it looks it should be: the sun is behind every one of them, so the side the camera sees
+  // is always in shade, and cedar (#B57C48) came out a purple brown that sank into the pavement.
+  fenceWood: '#F7B25C',
+  fenceFrame: '#CC8440',
 
   // Rain Mode (`?rain`, game/rain.js). An overcast grade laid over whatever hour the day clock is
   // at, so the sky is a lid of cloud rather than a colour: blue-grey overhead, a paler wash at the
