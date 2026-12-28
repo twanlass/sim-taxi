@@ -733,6 +733,11 @@ teach, and the bubble would be the loudest thing in every frame.
 
 ## New Move Unlocked: the overtake, U-turn and drift cards
 
+**Cut from the game** (Tyler, 2026-12-28), on the web and in the app: no card shows after a run, and
+nothing teaches these three moves until a new way to introduce combos replaces it. The moves
+themselves, and what they pay, are unchanged. `?newmove=classic` puts the cards back after the run
+(`?newmove=midrun`, a beat after a drop-off); the rest of this section describes them there.
+
 **The drift comes first**, from the first drop-off (Tyler, 2026-10-30): every route has corners, so
 it is the move a new player can use on every fare. **The overtake is second**
 (`game/overtakeclip.js`), from the second: holding Loco Mode behind a car rams it unless the combo

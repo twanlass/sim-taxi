@@ -10221,10 +10221,12 @@ const pause = shot ? null : createPause({
   },
 });
 
-// "New Move Unlocked": the card that teaches the drift, the overtake and the bootleg, each once ever,
-// once a run has reached that move's `after` fares (MOVES in game/newmove.js). By default it goes up
-// after the run, behind the high-score table and before Play again (`showUnlockedMoves`); under
-// `?newmove=classic`, a beat after the drop-off that unlocked it, mid-run. The world stops while it
+// "New Move Unlocked": the card that taught the drift, the overtake and the bootleg, each once ever,
+// once a run had reached that move's `after` fares (MOVES in game/newmove.js). CUT from the game
+// (Tyler, 2026-12-28: "We'll find a new way to introduce combos"); the moves themselves all still
+// work. `?newmove=classic` puts it back after the run, behind the high-score table and before Play
+// again (`showUnlockedMoves`), and `?newmove=midrun` a beat after the drop-off that unlocked it. The
+// layer stays built, because the depot's card (`?repairtip=classic`) uses it. The world stops while it
 // is up — the early return in `frame()` beside the robber's line's. See game/newmove.js for why.
 // Centred over a dim, with the move acted out inside it on a real street of this city — see
 // game/moveclip.js. The street (or for the drift, the corner) is chosen when the card opens, off the
@@ -10310,9 +10312,11 @@ let repairCardIn = -1;
 // a page load), so a car repaired and smoking again is left to know the way.
 const repairUsed = createSeenFlag({ key: 'simTaxi.used.repair' });
 let depotCallSaid = false;
-// `?newmove=classic` puts the move cards back mid-run, a beat after the drop-off. The depot's card
-// is not a move and stays mid-run either way: it is about the car smoking now.
-const movesAfterRun = new URLSearchParams(window.location.search).get('newmove') !== 'classic';
+// The move cards are cut: neither of these is on by default. The depot's card is not a move and is
+// not switched here: it is about the car smoking now.
+const newMoveParam = new URLSearchParams(window.location.search).get('newmove');
+const movesAfterRun = newMoveParam === 'classic';
+const movesMidRun = newMoveParam === 'midrun';
 // `?moveexit=classic`: the last card closes back onto the run-end table instead of playing again.
 const moveExitClassic = new URLSearchParams(window.location.search).get('moveexit') === 'classic';
 // "Play again" means the run, not the menu: straight back to the garage door, never the title.
@@ -11763,7 +11767,7 @@ function tick() {
       // first drop-off: that is the one the robo-taxis come on after, and the tally starts there at
       // 50/50 (Tyler, 2026-11-29).
       if (shareOn() && fares.state.delivered > 1) rideShare.youDelivered((fare.runs ?? []).reduce((m, r) => m * (r.mult ?? 1), 1));
-      if (!movesAfterRun) {
+      if (movesMidRun) {
         newMoveDue = nextMove(fares.state.delivered);
         if (newMoveWanted()) newMoveIn = SHOW_DELAY;
       }

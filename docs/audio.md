@@ -403,7 +403,7 @@ on the next frame. Only the station goes through it: the ⚙️ panel's track pr
   Loco'd into the bank kept revving through the whole cut. A pill still held when the world lets
   go fades its loop back in without the activate. The New Move card after a run doesn't hold it either: the run's taxi and radio
   are already silent by then, and the city's beds come back up under the card (`cityAudio` in
-  `src/main.js`, the `city` flag on `sfx.update`). A mid-run card (`?newmove=classic`) still holds.
+  `src/main.js`, the `city` flag on `sfx.update`). A mid-run card (`?newmove=midrun`) still holds.
 - **Coming back from another app.** Showing the page again resumes the context, and every tap
   resumes it again while it is not running. That was not enough in the iOS app: WKWebView can hand
   back a context that never resumes, or one that says `running` with a clock that has stopped, and

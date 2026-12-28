@@ -1151,7 +1151,7 @@ ported (from `native-modes`, `Game/`):
   and a combo payout tallies up with its punch and flies home on the web's timings. The meter
   itself is not on screen, which is right: on the default path it rides the fuel gauge, and
   `body.fuel-bottomless` hides both. A lost combo bumps `comboBroken` for when it is.
-- **New Move cards** after the run: `runEndFinale` asks the flow (`RunFlow.runEndFinale`) for the
+- **New Move cards** after the run (cut from the game 2026-12-28; `-newmove classic` puts them back): `runEndFinale` asks the flow (`RunFlow.runEndFinale`) for the
   first move the run unlocked, and the card shows its name, its keys pressing in order
   (`Game/MoveKeys.swift`) and **its clip**: the move filmed in the city, as moveclip.js does it.
   `Game/MoveClip.swift` is the clock and the framing (the reels, `pickCorner`/`pickStreet`,
