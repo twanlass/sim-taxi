@@ -115,8 +115,9 @@ private let STOPPED_V = 0.3
 // The L train's columns are steered round, not hit — game/freedrive.js `nudgeRoundPosts` (#975).
 let NUDGE_LOOK = 6.0
 let NUDGE_MARGIN = 0.05
-/// Half the taxi's drawn width, the body's radius for the columns only.
-let NUDGE_BODY = 1.0
+/// Half the street taxi's drawn width, tyre to tyre: the body's radius for the columns only. It was
+/// 1.0, the old body's half width, and the wider body went by with its flank in the column (#1010).
+let NUDGE_BODY = 1.3
 private let NUDGE_LEAN_RATE = 10.0
 private let NUDGE_LEAN = 0.35
 
