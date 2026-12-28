@@ -5313,7 +5313,7 @@ markEmissive(extraLife.soul, 'soul');
 function spendLife({ x, z, speed, side = 1 }) {
   if (!(wornParts.life > 0) || fares.state.gameOver) return false;
   const { taxi } = traffic;
-  // Before the wreck crumples it, and with its halo still on.
+  // Before the wreck crumples it.
   extraLife.start();
   garageParts.lose('life');
   wearParts();
@@ -11047,7 +11047,7 @@ function tick() {
   // The wreck's own beat, on the clock on the wall: the ghost rises through the slow motion.
   extraLife.update(wallDt);
   traffic.taxi.untouchable = extraLife.safe();
-  extraLife.bob(dt);
+  extraLife.tuck();
   const crushScale = crushSlowMo.scale(nowMs, crushPops.length > 0);
   if (nowMs < slowMoUntil) {
     const t = 1 - (slowMoUntil - nowMs) / SLOW_MO_DURATION;

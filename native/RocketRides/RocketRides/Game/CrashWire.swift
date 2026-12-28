@@ -467,7 +467,7 @@ final class CrashWire {
     private func spendLife(x: Double, z: Double, side: Double) -> Bool {
         guard let parts = game.parts, parts.rig.has("life"), !gameOver else { return false }
         let taxi = game.traffic.taxi
-        // Before the wreck crumples it, and with its halo still on: the nodes are as the last frame drew them.
+        // Before the wreck crumples it: the nodes are as the last frame posed them.
         extraLife.start(kit: game.kit, bake: game.bake)
         parts.owned.lose("life")
         parts.wear()
@@ -619,7 +619,6 @@ final class CrashWire {
         }
         // On the wall clock, whatever the crash has done to the sim's.
         extraLife.update(game.wallStep)
-        extraLife.bob(dt)
         traffic.taxi.untouchable = extraLife.safe
         collisions.update(dt)
         taxiDamage.update(dt)

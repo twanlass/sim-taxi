@@ -5647,8 +5647,10 @@ the taxi for testing without the shop, laid over whatever the shop fitted.
 
 **The extra life** (`life`, `game/extralife.js`; Tyler, 2026-12-27: "like a ghost version of you is dying and going to
 heaven, and then a new taxi is sort of spawned in place") is the second chance *after* a wreck. The crash happens in
-full, off a car or the graveyard's wall, and the run does not end. While it is in hand the taxi wears a gold halo
-(`geometry/halo.js`) over whatever is highest on its roof. One wreck each; the garage can sell another.
+full, off a car or the graveyard's wall, and the run does not end. One wreck each; the garage can sell another.
+The gold halo (`geometry/halo.js`) is the ghost's, and is on the car on the garage's lift and the startup screen, over
+whatever is highest on its roof. On the street the taxi does not wear it: it hung over the road ahead (Tyler,
+2026-12-27: "that might get in the way").
 
 - **On the wall clock, not the crash's slow motion:** the ghost lifts out at 0.4 s, the new taxi appears at 2.05 s, and
   the ghost has faded at 2.9 s, 15 units up. The camera stands at zoom 32, wider than a wreck's 26, to follow it.

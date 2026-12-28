@@ -10093,7 +10093,7 @@ function rideToPickup() {
 
 // --- The extra life: the ghost, the new taxi, and what cannot touch it ---------------------------
 {
-  const { createExtraLife, soulAt, flashAt, soulShape, RISE, RESPAWN, GONE, FLASH } = await import('../src/game/extralife.js');
+  const { createExtraLife, soulAt, flashAt, RISE, RESPAWN, GONE, FLASH } = await import('../src/game/extralife.js');
   const taxi = createTaxiMesh();
   taxi.setParts({ life: 1, bar: 1, sombrero: 1 });
   const halo = taxi.partMesh('life');
@@ -10113,6 +10113,17 @@ function rideToPickup() {
   });
   const size = taxi.group.scale.x;
   taxi.group.position.set(5, 0.2, -7);
+  const wasOn = halo.visible;
+  life.rest();
+  const tucked = wasOn && !halo.visible;
+  life.start();
+  life.update(RISE + 0.5);
+  // Gold where nothing else of the ghost is: more red than blue.
+  const paint = life.soul.geometry.attributes.color.array;
+  let gold = 0;
+  for (let i = 0; i < paint.length; i += 4) if (paint[i + 3] > 0.5 && paint[i] > paint[i + 2] * 1.3) gold++;
+  check('the halo is off the taxi on the street, and on its ghost', tucked && !halo.visible && gold > 50, `${gold} gold corners`);
+  life.reset();
   life.start();
   const early = life.waiting() && life.safe() && !life.root.visible;
   let clock = 0;
@@ -10150,7 +10161,8 @@ function rideToPickup() {
   life.update(RISE + 0.9);
   const g = life.soul.geometry;
   const at = g.attributes.position;
-  const cars = soulShape(taxi.group).pos.length / 3;
+  // The tail is the last of it: thirteen rows of forty, after the taxi's own corners and its halo's.
+  const cars = at.count - 13 * 40;
   const [a, b, c, n] = Array.from({ length: 4 }, () => new THREE.Vector3());
   let tail = 0;
   let inward = 0;

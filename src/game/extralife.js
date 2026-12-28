@@ -199,15 +199,22 @@ export function createExtraLife({ scene, group, halo, setWhite, onRespawn = () =
   const local = new THREE.Vector3();
   const quat = new THREE.Quaternion();
   const ring = { x: 0, z: 0, nx: 0, nz: 0 };
-  const haloAt = halo.position.clone();
   let shape = null;
   let run = null;
   let scale = group.scale.x;
-  let clock = 0;
+
+  /** The taxi's shape with the halo on it, which it does not wear on the street: over the roof it was in the way of
+   *  the road ahead (Tyler, 2026-12-27). A part that is off is scaled to nothing, and is left out by that. */
+  function shapeWithHalo() {
+    halo.visible = true;
+    const s = soulShape(group);
+    halo.visible = false;
+    return s;
+  }
 
   /** Lift the ghost out of the taxi as it stands this frame. Call it before the wreck crumples and scorches it. */
   function start() {
-    shape = soulShape(group);
+    shape = shapeWithHalo();
     const cars = shape.pos.length / 3;
     const count = cars + (TAIL_ROWS + 1) * TAIL_SEGS;
     // Solid bodywork only: what is melting into the tail would cut a hole in it.
@@ -308,17 +315,13 @@ export function createExtraLife({ scene, group, halo, setWhite, onRespawn = () =
       group.scale.setScalar(scale * size);
       if (since >= FLASH) { run = null; root.visible = false; onReady(); }
     },
-    /** The halo over a taxi with a life in hand, bobbing. */
-    bob(dt) {
-      if (!halo.visible) return;
-      clock += dt;
-      halo.position.y = haloAt.y + Math.sin(clock * 2.4) * 0.07;
-    },
-    /** The parts have been put on again: where the halo rests now. And the ghost's sums are done here, where a
-     *  few tens of ms are not a hitch in the middle of a crash. */
+    /** The halo is the ghost's, and the garage lift's: off the taxi on every frame of the street, whoever put the
+     *  parts back on it last. */
+    tuck() { halo.visible = false; },
+    /** The parts have been put on again. The ghost's sums are done here, where a few tens of ms are not a hitch in the
+     *  middle of a crash. */
     rest() {
-      haloAt.copy(halo.position);
-      if (halo.visible) soulShape(group);
+      if (halo.visible) shapeWithHalo();
     },
     /** Wrecked, with a new taxi on the way. */
     waiting: () => Boolean(run && !run.respawned),
