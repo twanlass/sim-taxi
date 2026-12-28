@@ -22441,7 +22441,10 @@ let chopperOrder; // likewise
           // Pulled up on a street, not in the next junction: `braking` is sticky, and set 16 out it
           // lands right on the next hold line, where the taxi stopped mid-box on one draw of this
           // city's traffic (a first cut of the double graveyard) and gridlocked the cops behind it.
-          if (watch && Math.hypot(t5.taxi.x - J5.x, t5.taxi.z - J5.z) > 16 && t5.taxi.state === 'drive') t5.taxi.braking = true;
+          // So it also has to be a car length into its street: on the wider pitch it stopped a unit past
+          // the next junction instead, its tail in the box, to the same end.
+          if (watch && Math.hypot(t5.taxi.x - J5.x, t5.taxi.z - J5.z) > 16 && t5.taxi.state === 'drive'
+            && t5.taxi.s > CAR_LEN + 1) t5.taxi.braking = true;
           t5.update(1 / 60);
           rob5.update(1 / 60);
           f5.update(1 / 60, t5.taxi);
