@@ -2073,6 +2073,31 @@ everything off the road.
 **Lighter than it looks.** The sun is behind every fence, so the side the camera sees is always in
 shade. Cedar (#B57C48) came out purple brown; `fenceWood` is a bright pine for that reason.
 
+### The fire hydrants
+
+Red hydrants on the kerb that the taxi takes off at the bolts, placed by `city/hydrants.js` and run by
+`game/hydrants.js` (`?hydrants=classic` for none). Tyler, 2026-12-28: "When hit, water shoots into the air
+for a bit until turned off".
+
+**Where.** City seed (`seed + 827`), up to 14 of them, one to a side of a built block and 13 apart. 0.5 in
+from the kerb like the post box, 4 off the corners because that is where riders stand, and only where the
+camera has a clear line. Off the lamps, the bags, the street props and the parked ramp trucks, one of which
+hid a hydrant completely in the first build. Neighbors walk round them.
+
+**The hit.** Any touch of the drawn taxi above 1 u/s, so an overtake that peeks up on to the pavement counts
+as well as Joystick mode. No speed and no HP. **Water Works** (+0.5). The hydrant goes up over the roof and
+bowls off up the street; one that stops in the road shrinks away after 6s. Neighbors within 4.5 run from it
+(`startle` in `game/scatter.js`, the same run they make from the taxi).
+
+**The water.** 9s at full pressure, then 2.6s of coughing down to nothing. Every drop is ballistic from the
+pipe and stretched along the way it is going, so the ones going up overlap into a column 6.6 high and the
+ones coming down come apart into rain. The first cut's drops were bigger and rounder and read as pebbles. A
+taxi standing on the pipe turns the column into a skirt from under its sills. The street under it goes dark
+from the kerb out, a puddle fills the gutter, and it dries over 9s. Driving through it does nothing to the car.
+
+**Until the shift is over.** The flange stays, dry, until the black screen between shifts, which puts every
+hydrant back along with wiping the paint. Play again does too. The water has no sound: there is no recording.
+
 ### The bag piles and the garbage truck
 
 Five piles of black bags stand on the kerb at street corners, and a green garbage truck drives round
