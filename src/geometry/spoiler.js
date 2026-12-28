@@ -29,7 +29,7 @@ export function racerWingParts({ x, y, span, foot, paint = 'racerWing', strut = 
  * camera from behind, and little red is left. The racer's stays flat.
  * The blade hangs over the tail, its struts further forward where there is still deck to stand on: any further up
  * the trunk and the cowboy hat's brim goes through it, and the disco ball does as soon as the lid flaps. Only the
- * sombrero still brushes it, at the top of a hard flap.
+ * sombrero and the cowboy hat still brush it, at the top of a hard flap.
  */
 const ON_TAXI = { x: -1.82, strut: -1.63, y: 2.23, span: 1.7 * 1.04, foot: 1.41, paint: 'partRed', tilt: 0.28 };
 
