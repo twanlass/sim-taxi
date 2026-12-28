@@ -163,19 +163,19 @@ final class PartsWire {
         taxi.armor = gear.armor
         taxi.motor = gear.top
         taxi.monster = rig.has("monster")
-        game.crash?.taxiRig.hold(glove: rig.has("glove"), trunk: rig.has("magnet") || rig.has("eject"))
+        game.crash?.taxiRig.hold(glove: rig.has("glove"), trunk: rig.has("magnet") || rig.has("eject") || rig.has("spoiler"))
         game.setTaxiFit(TaxiFit(rig.has))
         if rig.has("life") { game.crash?.extraLife.warm(kit: game.kit, bake: game.bake) }
     }
 
-    /// main.js `partLoss`: a hit hard enough, low enough, and whichever of the two is on the trunk comes off.
+    /// main.js `partLoss`: a hit hard enough, low enough, and whichever of the three is on the trunk comes off.
     private func breakable(_ crash: CrashWire) {
         let node = crash.taxiRig.trunkLoad
         rig.load = { (node.position, node.quaternion, node.scale.x, node.visible) }
         if TaxiDamageRig.PARTS_HOLD { return }
         let game = self.game, rig = self.rig
         let l = PartLoss(taxi: game.traffic.taxi, damage: crash.taxiRig,
-                         carried: { rig.has("magnet") ? "magnet" : rig.has("eject") ? "eject" : nil },
+                         carried: { rig.has("magnet") ? "magnet" : rig.has("eject") ? "eject" : rig.has("spoiler") ? "spoiler" : nil },
                          busy: { [unowned self] in magnet.busy || ejector.busy },
                          // Off the car's books at once, and drawn until it has landed.
                          lose: { [unowned self] id in owned.lose(id); wear(); rig.torn = id },
@@ -230,7 +230,7 @@ final class PartsWire {
     func tryOn(_ ids: PartLevels) {
         rig.fitted = ids
         rig.gloveOut = 0
-        game.crash?.taxiRig.hold(glove: rig.has("glove"), trunk: rig.has("magnet") || rig.has("eject"))
+        game.crash?.taxiRig.hold(glove: rig.has("glove"), trunk: rig.has("magnet") || rig.has("eject") || rig.has("spoiler"))
         game.setTaxiFit(TaxiFit(rig.has))
     }
 
@@ -329,6 +329,17 @@ final class PartsWire {
 
     private func listen() {
         let game = self.game
+        // main.js `traffic.onTaxiLand`: with the spoiler on, a landing comes down on the drift's first kick.
+        game.traffic.onTaxiLand { [unowned self] e in
+            let taxi = game.traffic.taxi
+            guard owned.level("spoiler") > 0, !(game.fares?.state.gameOver ?? false), !taxi.crashed,
+                  let k = landingKick(v: e.v, big: e.big, top: boostCruise(), cruise: SPEED) else { return }
+            if let drive = game.freeDrive {
+                drive.kick(k.seconds, k.speed)
+                taxi.v = max(taxi.v, k.speed)
+                game.onSound?(.haptic("drift-kick"))
+            } else { game.boost.topUp(DRIFT_CHAIN.fuel[0]) }
+        }
         // A rider landing on the magnet: a small thump. No sound until there is a recording of one.
         magnet.onSnap.append { [unowned game] at in
             game.fx?.sparks.burst(at.x, at.y, at.z, game.traffic.taxi.yaw + Double.pi, 10, 6, floor: ROAD_Y, tint: MAGNET_SPARK)
