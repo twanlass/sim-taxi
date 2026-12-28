@@ -553,7 +553,7 @@ export function createRobbery({
     respotted: 0,
     /** Seconds the police have left of running scared — see `spook`. */
     spook: 0,
-    /** Cops the taxi has swallowed this getaway: that many fewer are sent (`wanted`). */
+    /** Cops the taxi has flattened this getaway: that many fewer are sent (`wanted`). */
     eaten: 0,
   };
 
@@ -889,7 +889,7 @@ export function createRobbery({
   }
 
   /**
-   * The taxi has swallowed one (game/spook.js, which draws it going down): off the map on this frame, and
+   * The taxi has flattened one (game/spook.js, which draws it going pop): off the map on this frame, and
    * not replaced for the rest of this getaway (`wanted`).
    */
   function eat(cop) {

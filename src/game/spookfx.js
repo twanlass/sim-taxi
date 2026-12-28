@@ -12,11 +12,12 @@ import { inkAs } from './inkclass.js';
  * and the cop car on chomp"). Three pools, one draw call each:
  *
  *  - **waves**, flat rings on the road: the pill's slow ripple, the wave that goes out over the city when it
- *    is taken, and the one that leaves the taxi as the nose slams. Nothing on the bite itself: a ring that
- *    closed in on it was cut, since it spent the slam's wave before the slam (Tyler, 2026-12-27);
+ *    is taken, and the one that goes out as a cop pops. Nothing before the pop: a ring that closed in on
+ *    the bite was cut, since it spent the wave early (Tyler, 2026-12-27). Also the pop's own film, which is
+ *    the same ring stood up to face the camera;
  *  - **motes**, soft dots of light: the pill's halo and its three comets, the burst when it is taken, the
- *    ones a biting taxi breathes in and spits out, and the few that come off it for as long as it lasts;
- *  - **souls**, a little ghost in a police cap that floats off the taxi for each cop swallowed.
+ *    drops a popped cop leaves, and the few that come off it for as long as it lasts;
+ *  - **souls**, a little ghost in a police cap that floats up for each cop popped.
  *
  * Waves and motes are added on, so they fade by going dark: no per-instance alpha, and no shader patch.
  */
@@ -26,6 +27,7 @@ const TAIL = 9;
 const LOOSE = 170;
 const MOTES = 2 + COMETS * TAIL + LOOSE;
 const SOULS = 6;
+const DROPS = 14;
 /** World units the taken pill's wave reaches: past the edge of the frame at play zoom. */
 const WAVE_FAR = 46;
 const SOUL_LIFE = 1.5;
@@ -125,22 +127,22 @@ export function createSpookFx({ scene, taxi, rng }) {
   const s = new THREE.Vector3();
   const q = new THREE.Quaternion();
   const flat = new THREE.Quaternion();
+  /** The ring lies flat with its face up; this turns that face to the camera. */
+  const standing = BILLBOARD.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2));
   const Z = new THREE.Vector3(0, 0, 1);
   const c = new THREE.Color();
   let ripple = 0;
   let shed = 0;
   let clock = 0;
 
-  const wave = (x, z, from, to, life, level) => {
+  const wave = (x, z, from, to, life, level, up = 0) => {
     if (waves.length >= WAVES) waves.shift();
-    waves.push({ x, z, from, to, life, level, t: 0 });
+    waves.push({ x, z, up, from, to, life, level, t: 0 });
   };
   const mote = (o) => {
     if (motes.length >= LOOSE) motes.shift();
-    motes.push({ t: 0, drag: 2.4, fall: 0, suck: false, hue: HUES[rng.int(0, HUES.length - 1)], ...o });
+    motes.push({ t: 0, drag: 2.4, fall: 0, hue: HUES[rng.int(0, HUES.length - 1)], ...o });
   };
-  /** Where the raised nose is open, in the world. */
-  const mouth = (out) => out.set(taxi.x + Math.cos(taxi.yaw) * 1.4, ROAD_Y + 0.9, taxi.z - Math.sin(taxi.yaw) * 1.4);
 
   function spray(x, y, z, count, speed, up, size, life) {
     for (let k = 0; k < count; k++) {
@@ -167,21 +169,23 @@ export function createSpookFx({ scene, taxi, rng }) {
       wave(x, z, 0.8, 5, 0.5, 0.6);
       spray(x, 1.3, z, 10, 9, 9, 0.5, 0.6);
     },
-    /** The nose is up over a cop at (x, z): everything round it is breathed in. */
-    bite(x, z) {
-      for (let k = 0; k < 24; k++) {
-        const a = rng.range(0, Math.PI * 2);
-        const r = rng.range(2, 6);
-        mote({ x: x + Math.cos(a) * r, y: rng.range(0.4, 3.2), z: z + Math.sin(a) * r, vx: 0, vy: 0, vz: 0, size: rng.range(0.3, 0.6), life: rng.range(0.22, 0.4), suck: true });
-      }
-    },
-    /** ...and shut. */
-    slam(x, z) {
+    /** A flattened cop goes like a soap bubble: the film snaps outward, and an even ring of drops flies off it. */
+    pop(x, z) {
       wave(x, z, 1, 10, 0.5, 0.75);
-      mote({ x, y: 1, z, vx: 0, vy: 0, vz: 0, size: 3.6, life: 0.14, hue: pale });
-      spray(x, 0.8, z, 30, 17, 13, 0.85, 0.75);
+      wave(x, z, 2.2, 4.6, 0.24, 1, 1.2);
+      mote({ x, y: 1, z, vx: 0, vy: 0, vz: 0, size: 3.6, life: 0.12, hue: pale });
+      for (let k = 0; k < DROPS; k++) {
+        const a = (k / DROPS) * Math.PI * 2;
+        const long = k % 2 ? 1 : 0.72;
+        p.set(Math.cos(a), Math.sin(a), 0).applyQuaternion(BILLBOARD);
+        mote({
+          x: x + p.x * 2, y: 1.2 + p.y * 2, z: z + p.z * 2, vx: p.x * 24 * long, vy: p.y * 24 * long, vz: p.z * 24 * long,
+          size: k % 2 ? 0.75 : 0.5, life: 0.5, drag: 4, fall: 5, hue: k % 2 ? pale : hot,
+        });
+      }
+      spray(x, 0.8, z, 16, 15, 11, 0.6, 0.7);
       if (souls.length >= SOULS) souls.shift();
-      souls.push({ t: 0, x: taxi.x, z: taxi.z, side: rng.chance(0.5) ? 1 : -1 });
+      souls.push({ t: 0, x, z, side: rng.chance(0.5) ? 1 : -1 });
     },
 
     /** `pill`: { x, y, z, grown } while it floats. `power`: 0..1, how hard the taxi is shedding light. */
@@ -214,7 +218,7 @@ export function createSpookFx({ scene, taxi, rng }) {
         if (w.t >= w.life) { waves.splice(k, 1); continue; }
         const u = w.t / w.life;
         const r = w.from + (w.to - w.from) * (1 - (1 - u) ** 2.2);
-        waveMesh.setMatrixAt(n, m.compose(p.set(w.x, ROAD_Y + 0.06, w.z), flat, s.set(r, 1, r)));
+        waveMesh.setMatrixAt(n, m.compose(p.set(w.x, ROAD_Y + (w.up || 0.06), w.z), w.up ? standing : flat, s.set(r, 1, r)));
         const level = w.level * (1 - u) ** 1.3;
         waveMesh.setColorAt(n++, c.copy(violet).lerp(pale, 0.35).multiplyScalar(level));
       }
@@ -241,22 +245,16 @@ export function createSpookFx({ scene, taxi, rng }) {
           }
         }
       }
-      const open = mouth(new THREE.Vector3());
       for (let k = motes.length - 1; k >= 0; k--) {
         const o = motes[k];
         o.t += dt;
         if (o.t >= o.life) { motes.splice(k, 1); continue; }
         const u = o.t / o.life;
-        if (o.suck) {
-          const pull = 1 - Math.exp(-dt * (4 + 26 * u));
-          o.x += (open.x - o.x) * pull; o.y += (open.y - o.y) * pull; o.z += (open.z - o.z) * pull;
-        } else {
-          const keep = Math.exp(-dt * o.drag);
-          o.vx *= keep; o.vz *= keep; o.vy -= o.fall * dt;
-          o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt;
-          if (o.y < 0.15) { o.y = 0.15; o.vy = Math.abs(o.vy) * 0.4; }
-        }
-        dot(o.x, o.y, o.z, o.size * (o.suck ? 1 : 1 - 0.6 * u), o.hue, o.suck ? Math.min(1, u * 4) : 1 - u * u);
+        const keep = Math.exp(-dt * o.drag);
+        o.vx *= keep; o.vz *= keep; o.vy -= o.fall * dt;
+        o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt;
+        if (o.y < 0.15) { o.y = 0.15; o.vy = Math.abs(o.vy) * 0.4; }
+        dot(o.x, o.y, o.z, o.size * (1 - 0.6 * u), o.hue, 1 - u * u);
       }
       fill(moteMesh, n);
 
@@ -266,7 +264,7 @@ export function createSpookFx({ scene, taxi, rng }) {
         g.t += dt;
         if (g.t >= SOUL_LIFE) { souls.splice(k, 1); continue; }
         const u = g.t / SOUL_LIFE;
-        // Out of the roof with a pop, up in a widening wobble, and thinned to nothing at the top.
+        // Out with the pop, up in a widening wobble, and thinned to nothing at the top.
         const big = 1.25 * Math.min(1, g.t / 0.16) * (1 + 0.35 * Math.max(0, 1 - g.t / 0.3)) * (1 - smooth(Math.max(0, (u - 0.7) / 0.3)));
         const sway = Math.sin(g.t * 7) * (0.3 + u * 0.7) * g.side;
         // Stood off toward the camera, which moves nothing on screen: level with the taxi, its roof cut the face in two.

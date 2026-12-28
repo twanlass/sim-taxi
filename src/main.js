@@ -5093,14 +5093,14 @@ spook?.listen('catch', ({ pay }) => {
   fares.credit(pay);
   popEarning(pay);
 });
-// The taxi's nose slamming shut on one it has swallowed.
+// The taxi's nose coming down on one, and the cop going pop under it a moment later.
 spook?.listen('shut', ({ x, z }) => {
   sfx?.play('bump', { gain: 0.8 });
   sparks.burst(x, ROAD_Y + 0.6, z, traffic.taxi.yaw, 18, 9, { floor: ROAD_Y, tint: SPOOK_SPARK });
-  dust.burst(x, z, traffic.taxi.yaw, 16, 0.6, { tint: SPOOK_SMOKE });
   controller.kickShake(BUMP_SHAKE * 1.5);
   haptic('bump');
 });
+spook?.listen('pop', ({ x, z }) => dust.burst(x, z, traffic.taxi.yaw, 16, 0.6, { tint: SPOOK_SMOKE }));
 // The disco ball (shop part `disco`, game/disco.js).
 const discoBall = traffic.taxiPartMesh('disco')?.getObjectByName('taxi-part-disco-ball');
 const disco = createDisco({ scene, taxi: traffic.taxi, fitted: () => wornParts.disco > 0, setSpin: traffic.spinDisco,

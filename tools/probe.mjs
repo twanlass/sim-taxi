@@ -21918,7 +21918,7 @@ let chopperOrder; // likewise
         !ht.policeCars.includes(cops[0]) && !ht.cars.includes(cops[0]) && events[1] === SPOOK_PAY[0]
           && ht.taxi.chompT === 0 && drawn('spook-gulp') === 1);
       for (let f = 0; f < 40; f++) { put(30); tick(); }
-      check('...with a wave, motes and its little ghost coming off the taxi',
+      check('...with a wave, drops and its little ghost where it popped',
         drawn('spook-waves') > 0 && drawn('spook-motes') > 5 && drawn('spook-souls') === 1);
       {
         const { index, attributes: { position } } = ghosts.getObjectByName('spook-waves').geometry;
@@ -21952,14 +21952,12 @@ let chopperOrder; // likewise
       for (let f = 0; f < 480; f++) { ht.update(1 / 60); hr.update(1 / 60); }
       ht.taxi.chompT = 0;
       let nose = 0;
-      let fat = 0;
       for (let f = 0; f < 60; f++) {
         ht.update(1 / 60);
         nose = Math.max(nose, ht.taxiGroup.rotation.z);
-        fat = Math.max(fat, ht.taxiGroup.scale.x);
       }
-      check('a bite pops the nose up, swells the taxi once, and leaves it as it was', nose > 0.5 && fat > TAXI_SCALE_TOP * 1.08
-        && ht.taxi.chompT === null && Math.abs(ht.taxiGroup.scale.x - TAXI_SCALE_TOP) < 1e-9, `nose ${nose.toFixed(2)}, ${(fat / TAXI_SCALE_TOP).toFixed(2)}x`);
+      check('a bite pops the nose up and puts it back down', nose > 0.5 && ht.taxi.chompT === null
+        && Math.abs(ht.taxiGroup.rotation.z) < 0.15, `nose ${nose.toFixed(2)}, then ${ht.taxiGroup.rotation.z.toFixed(2)}`);
       const range = () => ht.policeCars.filter((c) => c.spooked)
         .reduce((sum, c, _, all) => sum + Math.hypot(c.x - ht.taxi.x, c.z - ht.taxi.z) / all.length, 0);
       hr.spook(6);

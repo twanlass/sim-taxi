@@ -142,23 +142,24 @@ export function locoWheelie(elapsed) {
 }
 
 /**
- * The taxi swallowing a scared cop (game/spook.js; Tyler, 2026-12-27: "the front of the taxi pop up like
- * it's a hungry hippo"). `car.chompT` counts from the bite: the nose snaps up, hangs open while the cop
- * goes in under it, slams a little past level at CHOMP_SHUT, and the body swells once on the way down.
+ * The taxi flattening a scared cop (game/spook.js; Tyler, 2026-12-27: "the front of the taxi pop up like
+ * it's a hungry hippo", then "comes down on the cop car and ... pops it like a bubble"). `car.chompT`
+ * counts from the bite: the nose snaps up over the cop, comes down on it at CHOMP_SHUT, sits on it for the
+ * moment it is flat, and is kicked up a little when it pops at CHOMP_POP.
  */
-export const CHOMP_SHUT = 0.36;
+export const CHOMP_SHUT = 0.33;
+export const CHOMP_POP = 0.44;
 export const CHOMP_DUR = 0.7;
-const CHOMP_PEAK = 0.62;
-const CHOMP_DIP = 0.07;
+const CHOMP_PEAK = 0.66;
+const CHOMP_REST = 0.05;
+const CHOMP_KICK = 0.17;
 export function chompPitch(t) {
   if (t < 0.09) return CHOMP_PEAK * Math.sin((t / 0.09) * (Math.PI / 2));
-  if (t < 0.25) return CHOMP_PEAK;
-  if (t < CHOMP_SHUT) return CHOMP_PEAK - (CHOMP_PEAK + CHOMP_DIP) * ((t - 0.25) / (CHOMP_SHUT - 0.25)) ** 2;
-  return -CHOMP_DIP * Math.max(0, 1 - (t - CHOMP_SHUT) / 0.16);
-}
-export function chompSwell(t) {
-  const u = (t - CHOMP_SHUT) / (CHOMP_DUR - CHOMP_SHUT);
-  return u <= 0 ? 1 : 1 + 0.16 * Math.sin(Math.PI * Math.sqrt(u)) * (1 - u * 0.3);
+  if (t < 0.2) return CHOMP_PEAK;
+  if (t < CHOMP_SHUT) return CHOMP_PEAK - (CHOMP_PEAK - CHOMP_REST) * ((t - 0.2) / (CHOMP_SHUT - 0.2)) ** 2;
+  if (t < CHOMP_POP) return CHOMP_REST;
+  const u = Math.min(1, (t - CHOMP_POP) / (CHOMP_DUR - CHOMP_POP));
+  return CHOMP_REST * (1 - u) + CHOMP_KICK * Math.sin(Math.PI * Math.sqrt(u)) * (1 - u);
 }
 
 const SIGNAL = {
@@ -8927,11 +8928,10 @@ export function createTraffic(
       // locoWheelie() for why it is shaped by hand rather than run through the spring. Clearing
       // the timer at the end keeps the pitch bookkeeping out of a weird state.
       let wheelieBoost = 0;
-      let swell = 1;
       if (car.chompT != null) {
         car.chompT += dt;
         if (car.chompT >= CHOMP_DUR) car.chompT = null;
-        else { wheelieBoost = chompPitch(car.chompT); swell = chompSwell(car.chompT); }
+        else wheelieBoost = chompPitch(car.chompT);
       }
       if (car.wheelieT !== undefined && car.wheelieT !== null) {
         car.wheelieT += dt;
@@ -9163,7 +9163,6 @@ export function createTraffic(
         // too would float the low side off the road.
         taxiGroup.rotation.set(roll + (car.kerbRoll || 0), car.yaw, shownPitch + (car.kerbPitch || 0),
           BODY_EULER_ORDER);
-        taxiGroup.scale.setScalar(TAXI_SCALE * swell);
         if (barrel !== 0) {
           // Post-multiplied, so the turn is about the body's own long axis *after* the pitch — a
           // roll folded into the euler's X turns about the unpitched axis and wobbles the nose.
