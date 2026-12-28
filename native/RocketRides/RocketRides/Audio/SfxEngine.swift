@@ -285,8 +285,9 @@ final class SfxEngine: SfxBackend {
             self.sessionLost = true
             self.needsRestore = true
             if type == .began {
-                if self.frozen.isEmpty && SfxEngine.hostNow() - self.frontAt < SfxEngine.STALE_INTERRUPTION {
-                    self.restart()
+                if !self.frozen.contains("background") && SfxEngine.hostNow() - self.frontAt < SfxEngine.STALE_INTERRUPTION {
+                    // Held (the pause)? The session is taken back when the hold lifts, in `startEngine`.
+                    if self.frozen.isEmpty { self.restart() }
                 } else {
                     self.freeze("interrupted", true)
                 }
