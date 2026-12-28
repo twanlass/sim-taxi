@@ -233,6 +233,11 @@ final class PartsRig {
     /// A shop hat in the seat's frame: hung on the headrest, or on the head of whoever is sitting there.
     var seatHat: V3 { V3(-0.3 + 0.32 * seat.hat, SEAT.top - 0.12 + 0.6 * seat.hat, 0) }
 
+    // --- The mohawk ---
+    var crest = crestIdle(0)
+    /// On the ejector seat the hat faces off the back of the car, and the wind comes from behind it.
+    var crestWay: Double { has("eject") && !has("goose") && !has("disco") ? -1 : 1 }
+
     // --- The goose ---
     var goose = GoosePose()
     var gooseRoot: V3 { V3(has("eject") ? BY_SEAT.goose : ROOF_BACK, TAXI_ROOF_Y, 0) }
