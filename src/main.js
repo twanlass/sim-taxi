@@ -3460,6 +3460,8 @@ const roboLooks = (() => {
   const rng = makeRng(runSeed + 763);
   return FLEET_LOOKS.map((look) => ({ look, key: rng.next() })).sort((a, b) => a.key - b.key).map((l) => l.look);
 })();
+const ROBO_ARC = paletteColor('roboArc');
+const ROBO_HOT = paletteColor('roboDown');
 const robotaxis = roboParam === 'classic' ? null : createRoboTaxis({
   looks: roboLooks,
   rng: makeRng(runSeed + 761), scene, traffic, fares,
@@ -3487,6 +3489,22 @@ const robotaxis = roboParam === 'classic' ? null : createRoboTaxis({
   // thrown any which way (two bursts back to back, so it reads as a short-out, not a single spit).
   onSpark: (car, robo, big) => {
     const yaw = shareSparkRng.next() * Math.PI * 2;
+    const { signY } = robo.rig;
+    if (signY) {
+      // The fleet's come out of the sign (geometry/robofleet.js), up and over, and bounce on the road:
+      // a fountain all the way round on the hit, then a spit one way or another as it shorts.
+      const y = ROAD_Y + signY;
+      const up = { floor: ROAD_Y + 0.05, fine: 0.62 };
+      const jets = big ? 8 : 2;
+      for (let k = 0; k < jets; k++) {
+        const way = yaw + (big ? k / jets : shareSparkRng.next()) * Math.PI * 2;
+        sparks.burst(car.x, y, car.z, way, big ? 10 : 8, 0,
+          { ...up, reach: big ? 1.05 : 0.7, lift: big ? 2.6 : 2.1, tint: k % 2 ? ROBO_HOT : null });
+      }
+      // And some of the arc's own colour among the hot metal.
+      sparks.burst(car.x, y, car.z, yaw, big ? 14 : 4, 0, { ...up, reach: 0.5, lift: 3, tint: ROBO_ARC });
+      return;
+    }
     const count = big ? 18 : 9;
     sparks.burst(car.x, ROAD_Y + 1.4, car.z, yaw, count, big ? 6 : 4.5);
     sparks.burst(car.x, ROAD_Y + 1.1, car.z, yaw + Math.PI * (0.6 + 0.8 * shareSparkRng.next()), count, big ? 5 : 3.5);

@@ -3522,11 +3522,13 @@ still open (Tyler, 2026-11-30: "might just be timed shifts").
 - **Big Air landing on one** crushes it like any car ([Crushin' It](#the-combo-meter)), and it stays off the
   map for the current spawn gap rather than a fixed wait.
 - **Ramming one** — any bump — stands it down for `DOWN_SECONDS` (10) where the hit left it
-  (`disable` in game/robotaxi.js): lamps and the whole belly band blinking orange
-  (`PALETTE.roboDown`), its roof sign reading OOPS, a shower of sparks as it goes down and a pop every half second after, the body
+  (`disable` in game/robotaxi.js): its neon pulses between full orange
+  (`PALETTE.roboDown`) and black (`DOWN_PULSE`; a dim orange read as brown), its roof sign swells and
+  goes to white-noise static, a fountain of sparks comes out of the sign as it goes down, and every half second or so after
+  that it shorts: electricity jumps from the sign to the wheels (`zap`) and it spits another few. The body is
   lurched over onto one side on a spring (twitching at each spark), its route line gone, and its
   claim dropped so that rider is free for the taxi or another robo-taxi, clock running again. A rider
-  already aboard pops out onto the kerb for the taxi to take ([robo-taxis](#robo-taxis),
+  already aboard somersaults out and runs to the kerb for the taxi to take ([robo-taxis](#robo-taxis),
   `?robospill=classic` keeps them riding). The taxi's own stall after a ram is the cost.
 
 Every number is a first guess, for tuning by playing. `?share=classic` is the race without any of it.
@@ -3557,8 +3559,11 @@ day and the mode.
 
 **Ram one with a rider in it and the rider pops out** (Tyler, 2026-12-24: "We should have the rider
 pop out so you can steal em"). The rider aboard, or one still climbing in, hops out of the stood-down
-robo-taxi onto the nearest free kerb corner (`robotSpill` in game/fares.js, never their own
-drop-off), on the delivered rider's hop and run, and joins the board once they land (about a second)
+robo-taxi: up through the roof, two somersaults in a ball, down on their feet and off at a sprint to
+the nearest free kerb corner (game/spillrun.js, `robotSpill` in game/fares.js; Tyler, 2026-12-28). The
+corner the taxi is standing at counts, never their own drop-off or a corner somebody is already on. A
+group comes out one after the next and stays a group, and two riders out of an Arrow go to a corner
+each. They join the board once they are there (one to two and a half seconds)
 as an ordinary waiting rider on the same trip, same drop-off and price. Whoever gets there first has
 them: the taxi, or another robo-taxi. Picking one up lands **Snatched!** (`fare.spilled`), the same
 half step as beating a lock-on. Writing one off with a rider in it spills them the same way. With
@@ -3581,8 +3586,22 @@ are deliberate, against the house habit of smooth normals: the folds are the des
 They are drawn at `FLEET_SCALE` (1.1) and come out up to `FLEET_LEN` (5.6) long, half as long again
 as a car, so the car says so (`car.len`): traffic queues behind the drawn tail, and the collision
 envelope covers it with a third circle in the middle, as a box truck's does (`isLongBody` in
-sim/traffic.js). One with a rider in it lights a **head and shoulders on the glass**. `?robolook=`
+sim/traffic.js). Each rider aboard is a lit **head and shoulders on the glass**, so the glass says how
+many a ram would tip out. `?robolook=`
 picks one look, or `classic` for [the silver pod](gameplay-history.md#the-silver-robo-pod-until-2026-12-28).
+
+**What each is for** (`STYLES` in game/robotaxi.js; Tyler, 2026-12-28: "Make blade faster. Make prism for
+groups. Make arrow slower than blade and able to pickup 2 riders"). Each multiplies the shift's own
+pace, pull-away and halt, so later shifts still make all three keener:
+
+| | Pace | Pull-away | Halt | Takes |
+|---|---|---|---|---|
+| Blade | 1.3 | 2 | 0.6 | one rider |
+| Arrow | 1 | 1 | 1 | two, one after the other: with one aboard it goes for a second within `SECOND_LEGS` (5) blocks, even part way to the first one's drop-off, then takes both home, nearest first |
+| Prism | 0.85 | 0.8 | 1.1 | one booking, a [group](#special-riders) whole, and it heads for a group before anybody else on the board |
+
+Nobody else takes a group, and a group a Prism is after wears the claim's cyan like any other rider.
+All first guesses.
 
 **How it drives.** `car.robo` is all the traffic model knows (sim/traffic.js): `ROBO_SPEED`
 (0.55 of a car's cruise, slower than a truck), a crawl round corners, a gentle pull-away, and

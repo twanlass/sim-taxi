@@ -530,6 +530,7 @@ export const PALETTE = {
   roboTail: '#FF3B30',
   roboLit: '#F4FDFF',
   roboCabin: '#7FCFDB',
+  roboArc: '#BFE9FF',
   // A robo-taxi the taxi rammed, standing down (game/robotaxi.js DOWN_SECONDS): its lamps blink this.
   roboDown: '#FF8A1F',
   // Ghost outline (geometry/ghostoutline.js): the silver itself, already at the lightness the

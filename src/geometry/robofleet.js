@@ -189,9 +189,6 @@ const LETTERS = {
   A: [1, [[0, 0], [0.5, 1], [1, 0]], [[0.2, 0.32], [0.8, 0.32]]],
   X: [1, [[0, 0], [1, 1]], [[0, 1], [1, 0]]],
   I: [0, [[0, 0], [0, 1]]],
-  O: [1, [[0, 0.22], [0, 0.78], [0.28, 1], [0.72, 1], [1, 0.78], [1, 0.22], [0.72, 0], [0.28, 0], [0, 0.22]]],
-  P: [1, [[0, 0], [0, 1], [0.72, 1], [1, 0.84], [1, 0.6], [0.72, 0.44], [0, 0.44]]],
-  S: [1, [[1, 0.84], [0.72, 1], [0.28, 1], [0, 0.84], [0, 0.66], [0.28, 0.5], [0.72, 0.5], [1, 0.34], [1, 0.16], [0.72, 0], [0.28, 0], [0, 0.16]]],
 };
 const LETTER_W = 0.72;    // of the height
 const LETTER_GAP = 0.4;
@@ -225,13 +222,69 @@ function wordGeometry(text, x, y, z, h) {
   return lampGeometry(faces);
 }
 
+// Rammed, the fin loses its picture: white noise, like a television with no aerial (Tyler, 2026-12-28:
+// "instead of ooops, show some tv white noise static (oversized because the surface is so small)"). So
+// the squares are huge, STATIC_COLS by STATIC_ROWS of them, and the fin itself swells to STATIC_GROW:
+// at play zoom a square is then about 2 px, where a letter's stroke had been under 1.
+const STATIC_COLS = 11;
+const STATIC_ROWS = 4;
+const STATIC_GROW = 1.9;
+const STATIC_FPS = 16;
+
+/** The noise's squares over both faces of the fin, four corners given front to back, foot then top. */
+function staticGeometry(footF, footB, topF, topB) {
+  const mix = (a, b, k) => a + (b - a) * k;
+  const at = (u, v, z) => V(mix(mix(footF[0], footB[0], u), mix(topF[0], topB[0], u), v), mix(footF[1], topF[1], v), z);
+  const g = lampGeometry([-1, 1].map((side) => {
+    const list = [];
+    for (let i = 0; i < STATIC_COLS; i++) {
+      for (let j = 0; j < STATIC_ROWS; j++) {
+        list.push([[0, 0], [1, 0], [1, 1], [0, 1]].map(([a, b]) => at((i + a) / STATIC_COLS, (j + b) / STATIC_ROWS, side * 0.1)));
+      }
+    }
+    return quads(list, V(0, 0, side));
+  }));
+  g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3), 3));
+  return g;
+}
+
+/** Electricity: a few ways it can jump from the sign to the wheels, one shown at a time (`zap`). */
+const ARC_WAYS = 5;
+function arcGeometries(foot, wheels, track) {
+  let n = 7;
+  const roll = () => { n = (n * 16807) % 2147483647; return n / 2147483647 - 0.5; };
+  return Array.from({ length: ARC_WAYS }, (_, w) => {
+    const bars = [];
+    for (let k = 0; k < 2; k++) {
+      const [wx, r] = wheels[(w + k) % 2];
+      const side = (w + k) % 3 ? 1 : -1;
+      const from = V(foot.x + (wx > 0 ? 0.3 : -0.4), foot.y + 0.5, side * 0.12);
+      const to = V(wx + roll() * 0.9, r * 2 + 0.1, side * (track + 0.3));
+      // Out over the shoulder of the body rather than through it, and never a straight run.
+      const out = V(mixed(from.x, to.x) + roll() * 0.6, from.y + 0.15, side * (track + 0.35));
+      let last = from;
+      for (let i = 1; i <= 7; i++) {
+        const u = i / 7;
+        const p = from.clone().multiplyScalar((1 - u) ** 2).addScaledVector(out, 2 * u * (1 - u)).addScaledVector(to, u * u);
+        if (i < 7) p.add(V(roll() * 0.55, roll() * 0.45, side * Math.abs(roll()) * 0.4));
+        bars.push(bar(last.toArray(), p.toArray(), 0.1 - 0.05 * u));
+        last = p;
+      }
+    }
+    return lampGeometry(bars);
+  });
+}
+const mixed = (a, b) => (a + b) / 2;
+
 /** The swept TAXI fin standing on the roof at (x, y): the lamp, and the words that go on it. */
 function fin(x, y, { front = 0.62, back = 0.72, lift = 0.44 } = {}) {
   return {
     lamp: new ConvexGeometry(bothSides([
       [x + front, y - 0.04, 0.05], [x + front - 0.3, y + lift, 0.085], [x - back, y + lift, 0.085], [x - back + 0.24, y - 0.04, 0.085],
     ])),
-    words: ['TAXI', 'OOPS'].map((w) => wordGeometry(w, x - 0.09, y + lift * 0.5, 0.1, lift * 0.6)),
+    word: wordGeometry('TAXI', x - 0.09, y + lift * 0.5, 0.1, lift * 0.6),
+    foot: V(x - 0.09, y, 0),
+    static: staticGeometry([x + front, y - 0.03], [x - back + 0.24, y - 0.03], [x + front - 0.3, y + lift], [x - back, y + lift]),
   };
 }
 
@@ -277,17 +330,18 @@ function doorSeams(d) {
  * dark to see a rider through, and whether there is one is what decides if it is worth ramming.
  * `place(x, y, side)` answers the point on the glass.
  */
-function passengerGeometry(place, h) {
+function passengerGeometry(place, h, most = 1) {
   const ring = (cx, cy, r, from, to, n) => Array.from({ length: n + 1 }, (_, i) => {
     const a = from + (to - from) * (i / n);
     return [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
   });
   const fans = [[[0, 0.76], ring(0, 0.76, 0.2, 0, Math.PI * 2, 20)], [[0, 0.02], ring(0, 0, 0.36, 0, Math.PI, 16)]];
-  return lampGeometry([-1, 1].map((side) => {
-    const at = ([x, y]) => place(side * x * h, y * h, side);
+  // One shape for each number of people aboard, shoulder to shoulder.
+  return Array.from({ length: most }, (_, i) => i + 1).map((n) => lampGeometry([-1, 1].flatMap((side) => Array.from({ length: n }, (_, k) => {
+    const at = ([x, y]) => place((side * x + (k - (n - 1) / 2) * 0.86) * h, y * h, side);
     const list = fans.flatMap(([c, rim]) => rim.slice(1).map((p, i) => [at(c), at(rim[i]), at(p), at(p)]));
     return quads(list, V(0, 0.3, side));
-  }));
+  }))));
 }
 
 // --- The three bodies --------------------------------------------------------------------------
@@ -367,7 +421,7 @@ function arrow() {
     heads: [-1, 1].map((s) => box(0.05, 0.1, 0.3, 2.64, 0.68, s * 0.56, 0.02)),
     fin: fin(-0.78, 2.67),
     door, seams: true,
-    man: passengerGeometry((x, y, s) => V(door.x + x, 1.45 + y, s * (side(1.45 + y) + 0.04)), 0.9),
+    man: passengerGeometry((x, y, s) => V(door.x + x, 1.45 + y, s * (side(1.45 + y) + 0.04)), 0.9, 2),
   };
 }
 
@@ -411,7 +465,7 @@ function prism() {
     heads: [],
     fin: fin(-0.05, 2.72),
     door, seams: true,
-    man: passengerGeometry((x, y, s) => V(door.x + x, 1.47 + y, s * (side(1.47 + y) + 0.04)), 0.86),
+    man: passengerGeometry((x, y, s) => V(door.x + x, 1.47 + y, s * (side(1.47 + y) + 0.04)), 0.86, 3),
   };
 }
 
@@ -444,7 +498,7 @@ export const fleetDoors = (look) => doorGeometries(BODIES[look]().door);
 
 /**
  * The rig the game drives: the pod's (geometry/robotaxi.js `createRoboTaxiMesh`) plus what this fleet
- * has and the pod does not — `ends`, `setWord` and `setAboard`.
+ * has and the pod does not — `ends`, `setDown`, `zap` and `setAboard`.
  */
 export function createFleetMesh(look) {
   const spec = BODIES[look]();
@@ -487,8 +541,14 @@ export function createFleetMesh(look) {
   const ends = add('ends', white ? mergeGeometries([tint(red, 'roboTail'), tint(white, 'roboLit')], false) : tint(red, 'roboTail'),
     unlitMaterial({ vertexColors: true }), true);
 
-  const word = add('word', spec.fin.words[0], lampMat('roboInk'), true);
-  const man = add('passenger', spec.man, lampMat('roboLit'), true);
+  const word = add('word', spec.fin.word, lampMat('roboInk'), true);
+  const man = add('passenger', spec.man[0], lampMat('roboLit'), true);
+  // Rammed: the noise on the fin and the electricity off it. Hidden until then.
+  const noise = add('static', spec.fin.static, unlitMaterial({ vertexColors: true }), true);
+  const arcWays = arcGeometries(spec.fin.foot, spec.wheels, spec.track);
+  const arcs = add('arcs', arcWays[0], lampMat('roboArc'), true);
+  noise.visible = false;
+  arcs.visible = false;
   man.visible = false;
 
   const wheelGeo = new Map();
@@ -538,7 +598,7 @@ export function createFleetMesh(look) {
   };
   setDoor(0, 0);
 
-  const faders = [body.material, wheelMat, leafMat, cabinMat, ...[glow, band, ends, word, man].map((m) => m.material)];
+  const faders = [body.material, wheelMat, leafMat, cabinMat, ...[glow, band, ends, word, man, noise, arcs].map((m) => m.material)];
   for (const material of faders) material.alphaHash = true;
   outlineVehicle(group, {
     rims: [[body, VEHICLE_RIM / FLEET_SCALE], ...wheels.map((w) => [w, WHEEL_RIM / FLEET_SCALE])],
@@ -546,13 +606,64 @@ export function createFleetMesh(look) {
   });
   shell.visible = false;
 
+  // Its picture gone, `t` seconds ago. The lamps are the caller's to pulse, on the strips; the tail and
+  // headlamps are painted per vertex, so they go to white paint and take the strips' colour.
+  const plainEnds = ends.geometry.clone();
+  plainEnds.attributes.color.array.fill(1);
+  const paintedEnds = ends.geometry;
+  let frame = -1;
+  let zapAt = -1;
+    const swell = (s) => {
+    for (const mesh of [glow, noise]) {
+      mesh.scale.setScalar(s);
+      mesh.position.copy(spec.fin.foot).multiplyScalar(1 - s);
+    }
+  };
+  /** The electricity jumps, `t` seconds after the ram. */
+  const zap = (t) => { zapAt = t; };
+  const setDown = (down, t = 0) => {
+    word.visible = !down;
+    noise.visible = down;
+    ends.geometry = down ? plainEnds : paintedEnds;
+    if (!down) {
+      swell(1);
+      arcs.visible = false;
+      ends.material.color.setScalar(1);
+      return;
+    }
+    // Pops up past its size and settles.
+    swell(1 + (STATIC_GROW - 1) * Math.min(1, t * 8) * (1 + 0.5 * Math.exp(-7 * t) * Math.sin(18 * t)));
+    glow.material.color.set(0);
+    ends.material.color.copy(band.material.color);
+    // Three flickers of a different way each, then dark until the next.
+    const since = t - zapAt;
+    const beat = Math.floor(since / 0.055);
+    arcs.visible = since >= 0 && beat < 6 && beat % 2 === 0;
+    if (arcs.visible) arcs.geometry = arcWays[(Math.floor(zapAt * 37) + beat / 2) % ARC_WAYS];
+    const f = Math.floor(t * STATIC_FPS);
+    if (f === frame) return;
+    frame = f;
+    const { color: c } = noise.geometry.attributes;
+    for (let q = 0; q < c.count / 6; q++) {
+      // Not off a run's dice: which square is lit changes nothing.
+      const v = Math.random();
+      const g = v < 0.36 ? 0 : v < 0.5 ? 0.12 : v < 0.66 ? 0.4 : 1;
+      for (let k = q * 18; k < q * 18 + 18; k++) c.array[k] = g;
+    }
+    c.needsUpdate = true;
+  };
+
   return {
-    look, group, shell, body, wheels, band, glow, ends, faders, setDoor,
+    look, group, shell, body, wheels, band, glow, ends, arcs, faders, setDoor,
     scale: FLEET_SCALE, len: FLEET_LEN, occluders: [body, ...wheels],
     doorPanels: flanks.flatMap((f) => f.leaves.map((l) => l.leaf)),
-    /** TAXI on the fin, or OOPS once it has been rammed. */
-    setDown: (down) => { word.geometry = spec.fin.words[down ? 1 : 0]; },
-    /** Light the passenger on the glass. */
-    setAboard: (on) => { man.visible = on; },
+    /** How high the sign's middle is over the road, for the sparks. */
+    signY: (spec.fin.foot.y + 0.3) * FLEET_SCALE,
+    setDown, zap,
+    /** Light this many people on the glass. */
+    setAboard: (n) => {
+      man.visible = n > 0;
+      if (n > 0) man.geometry = spec.man[Math.min(n, spec.man.length) - 1];
+    },
   };
 }
