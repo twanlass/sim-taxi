@@ -1786,6 +1786,16 @@ export const PALETTE = {
   fenceWood: '#F7B25C',
   fenceFrame: '#CC8440',
 
+  // The fire hydrants (game/hydrants.js), and the deeper of the two blues their water is mixed from; the
+  // paler is `waterSpray`.
+  hydrantRed: '#D93A2B',
+  hydrantCap: '#F3D9A0',
+  hydrantDark: '#8E2A22',
+  hydrantPipe: '#2B2A2C',
+  hydrantWater: '#7FBFE6',
+  hydrantGlow: '#7D939F',
+  hydrantPuddle: '#46606F',
+
   // Rain Mode (`?rain`, game/rain.js). An overcast grade laid over whatever hour the day clock is
   // at, so the sky is a lid of cloud rather than a colour: blue-grey overhead, a paler wash at the
   // horizon, a sun that has lost most of its colour, and a fill that has turned cool. The haze

@@ -369,8 +369,17 @@ export function createNeighbors(scene, rng, places, {
   }
   update(0);
 
+  /** Something has gone off at (x, z): anybody on foot within `r` of it runs, hands to their head once clear. */
+  function startle(x, z, r) {
+    for (const p of people) {
+      const d = Math.hypot(p.x - x, p.z - z);
+      if (d >= r || d < 1e-3 || !p.dodge || p.act === 'sit') continue;
+      p.dodge.startle(p.x, p.z, p.yaw, (p.x - x) / d, (p.z - z) / d, r - d);
+    }
+  }
+
   return {
-    group, people, batches, update,
+    group, people, batches, update, startle,
     entryObjects: people.map((p, i) => ({ object: p.holder, x: p.x, z: p.z, rand: (i * 0.37) % 1 })),
   };
 }
