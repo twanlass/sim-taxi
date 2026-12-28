@@ -522,6 +522,14 @@ export const PALETTE = {
   roboGlass: '#2B3C4E',
   roboSensor: '#22262C',
   roboGlow: '#3FE9FF',
+  // The robo-taxi fleet (geometry/robofleet.js): white card, near-black glass and trim, a red tail to
+  // tell its back from its front, and the white of a headlamp, a lit passenger and an open cabin.
+  roboShell: '#EEF1F4',
+  roboPane: '#141B24',
+  roboInk: '#1B2027',
+  roboTail: '#FF3B30',
+  roboLit: '#F4FDFF',
+  roboCabin: '#7FCFDB',
   // A robo-taxi the taxi rammed, standing down (game/robotaxi.js DOWN_SECONDS): its lamps blink this.
   roboDown: '#FF8A1F',
   // Ghost outline (geometry/ghostoutline.js): the silver itself, already at the lightness the

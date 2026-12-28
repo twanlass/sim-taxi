@@ -168,6 +168,7 @@ import { createPlow, PLOWED } from './game/plow.js';
 import { createRoboTaxis, shiftRobos } from './game/robotaxi.js';
 import { createRideShare } from './game/rideshare.js';
 import { createRoboDebug } from './game/robodebug.js';
+import { FLEET_LOOKS } from './geometry/robofleet.js';
 import { createRace, WIN_PAY, LOSE_COST, TANK_FLOOR, COUNT_STEP, COUNTDOWN } from './game/race.js';
 import { createPaparazzi } from './game/paparazzi.js';
 import { CELEB_TIP } from './game/specialriders.js';
@@ -3433,7 +3434,19 @@ const shareClassic = new URLSearchParams(window.location.search).get('share') ==
 const rideShare = createRideShare();
 const shareOn = () => riderRace() && !shareClassic && Boolean(robotaxis);
 const shareSparkRng = makeRng(runSeed + 762);
+// Which of the three bodies each one wears (geometry/robofleet.js), shuffled a run so the first to
+// turn up is not always the same car, on a stream of its own. `?robolook=classic` is the silver pod;
+// `?robolook=blade` (or arrow, prism, or a list) dresses all of them in what it names.
+const roboLookParam = new URLSearchParams(window.location.search).get('robolook');
+const roboLooks = (() => {
+  if (roboLookParam === 'classic') return null;
+  const asked = (roboLookParam ?? '').split(',').filter((look) => FLEET_LOOKS.includes(look));
+  if (asked.length) return asked;
+  const rng = makeRng(runSeed + 763);
+  return FLEET_LOOKS.map((look) => ({ look, key: rng.next() })).sort((a, b) => a.key - b.key).map((l) => l.look);
+})();
 const robotaxis = roboParam === 'classic' ? null : createRoboTaxis({
+  looks: roboLooks,
   rng: makeRng(runSeed + 761), scene, traffic, fares,
   // Story keeps them off the road until a day says otherwise (days.js `robo`): they roll out at
   // Monday's buzzer, and no day after it is built yet. Arcade has them as before; `?robotaxi=soon`

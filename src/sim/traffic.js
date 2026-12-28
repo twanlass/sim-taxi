@@ -1414,7 +1414,7 @@ function findDodge(cars, taxi, passLateral) {
     let inWay = false;
     for (const k of [0, 0.5, 1]) {
       const run = (other.v ?? 0) * reachTime * k;
-      for (const c of other.isTruck ? [off, -off, 0] : [off, -off]) {
+      for (const c of isLongBody(other) ? [off, -off, 0] : [off, -off]) {
         const lat = xAxis ? other.z + fz * (c + run) : other.x + fx * (c + run);
         lats.push(lat);
         if (Math.abs(lat - laneLat) < clearBy) inWay = true;
@@ -1948,7 +1948,12 @@ export const ENVELOPE = CIRCLE_R * 2;
  * (sim/collisions.js reads this), so a truck's rear circle is 0.62 further back than a car's —
  * which every tailgate and clearance below has to pay for when the car in front is a truck.
  */
-export const circleOffsetOf = (car) => (car?.isTruck ? TRUCK_LEN * 0.28 : CIRCLE_OFFSET);
+export const circleOffsetOf = (car) => (car?.isTruck ? TRUCK_LEN * 0.28 : car?.len ? car.len * 0.28 : CIRCLE_OFFSET);
+/**
+ * Long enough that its two end circles leave a waist, so it is tested with a third in the middle: a
+ * truck, or a guest that says how long it is drawn (`car.len`, the robo-taxi fleet's 5.6).
+ */
+export const isLongBody = (car) => Boolean(car.isTruck || car.len > 4.6);
 
 /**
  * The longitudinal clearance two cars need when they are `lateral` units apart across the road.
@@ -2019,7 +2024,7 @@ const TRUCK_PITCH_DAMPING_MULT = 1.8;
 // number with two car half-lengths already folded in, for the plain car-following-car case every
 // following/landing check used to assume unconditionally.
 const BUMPER_GAP = MIN_GAP - CAR_LEN;
-const vehicleHalfLen = (car) => (car?.isTruck ? TRUCK_LEN : CAR_LEN) / 2;
+const vehicleHalfLen = (car) => (car?.isTruck ? TRUCK_LEN : car?.len ?? CAR_LEN) / 2;
 /**
  * Centre-to-centre gap `follower` must keep behind `leader` — the pairwise version of MIN_GAP,
  * correct whichever of the two (or both, or neither) is a truck. `leader` may be undefined (no one
@@ -2075,7 +2080,7 @@ function envelopeRoom(car, leader, yaw = car.yaw) {
   const lz = -Math.sin(leader.yaw) * off;
   const reach = ENVELOPE + BODY_MARGIN;
   let room = Infinity;
-  for (const k of leader.isTruck ? [-1, 0, 1] : [-1, 1]) {
+  for (const k of isLongBody(leader) ? [-1, 0, 1] : [-1, 1]) {
     const rx = leader.x + lx * k - nx;
     const rz = leader.z + lz * k - nz;
     const along = rx * hx + rz * hz;
@@ -2096,7 +2101,7 @@ function bodyClearance(car, leader) {
   const lx = Math.cos(leader.yaw) * off;
   const lz = -Math.sin(leader.yaw) * off;
   let room = Infinity;
-  for (const k of leader.isTruck ? [-1, 0, 1] : [-1, 1]) {
+  for (const k of isLongBody(leader) ? [-1, 0, 1] : [-1, 1]) {
     const d = Math.hypot(leader.x + lx * k - nx, leader.z + lz * k - nz);
     room = Math.min(room, d - ENVELOPE - BODY_MARGIN);
   }
