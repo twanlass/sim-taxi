@@ -164,6 +164,9 @@ import { createRoadwork } from './game/roadwork.js';
 import { createStreetProps, planStreetProps, planSquareProps, SQUARE_KINDS } from './game/streetprops.js';
 import { createFire } from './game/fire.js';
 import { createGarbage, planTrashPiles, PROP_KEEP_OUT } from './game/garbage.js';
+import {
+  planRampTrucks, createRampTrucks, rampTruckLaunches, rampTruckCapsules, parkRampTrucks,
+} from './game/ramptruck.js';
 import { createPlow, PLOWED } from './game/plow.js';
 import { createRoboTaxis, shiftRobos } from './game/robotaxi.js';
 import { createRideShare } from './game/rideshare.js';
@@ -3151,6 +3154,15 @@ const keySteer = steerFree && stick && !shot ? createKeySteer({
   taxi: traffic.taxi, toScreen: steerToScreen, travel: STICK_TRAVEL,
   correct: () => freeDrive?.tune.stickCorrect ?? 0,
 }) : null;
+// The parked ramp trucks: a flatbed with its bed tilted down, coned off at the kerb, that traffic goes
+// round and the taxi goes up and off (game/ramptruck.js). City seed, on a stream of its own, and planned
+// here: after the height field that says what the camera can see, before free driving and before the
+// piles, props, fire and roadworks that all have to keep off its lane. `?ramptruck=classic` has none.
+const rampTruckPlan = planRampTrucks(makeRng(seed + 811), layout, {
+  keepOut: [...lColumns.map((c) => ({ x: c.x, z: c.z, r: LTRAIN_DIMENSIONS.FOOTING_W })),
+    ...(donutSite?.carPoints ?? []).map((p) => ({ ...p, r: 4 }))],
+});
+parkRampTrucks(rampTruckPlan);
 // `?bridgewall=classic`: the river's walls at the bank streets' kerbs and each bridge's road edge, two
 // units inside the railings drawn on the walks and the footways (`RAIL_WALL` in game/freedrive.js).
 const BRIDGE_WALL = new URLSearchParams(window.location.search).get('bridgewall') !== 'classic';
@@ -3170,8 +3182,10 @@ const freeDrive = steerFree && stick ? createFreeDrive({
   // ...and the drawbridge's corner pillars, with the walls beside them ramped (`drawbridgeWalls`).
   capsules: [
     ...(copCapsule ? [copCapsule] : []),
+    ...rampTruckCapsules(rampTruckPlan),
     ...drawbridgeWalls({ stunt: new URLSearchParams(window.location.search).get('bridgejump') !== 'classic' }),
   ],
+  ramps: rampTruckLaunches(rampTruckPlan),
   breakables: graveyard?.wall ?? null,
   onSmash: (hit) => smashGraveWall(hit),
   gear: taxiGear,
@@ -4047,6 +4061,11 @@ const harborShips = createHarborShips(scene, makeRng(runSeed + 431), harbor?.ber
 // emptiest road in the city with a ramp at each end. Run seed, like the flyover: which street and
 // when is part of the situation rather than part of the map.
 const roadwork = createRoadwork(makeRng(runSeed + 177), scene, camera, { keepClear: donutSite?.carPoints ?? [] });
+// The ramp trucks planned beside free driving, and their cones, which go flying (game/ramptruck.js).
+const rampTrucks = createRampTrucks(scene, rampTruckPlan, makeRng(runSeed + 813));
+rampTrucks.onKnock(({ v }) => {
+  sfx?.play('bump', { gain: Math.min(0.35, 0.12 + v * 0.008), rate: 1.25 + Math.random() * 0.2 });
+});
 // Stuntman (Tyler, 2026-10-14): smashing through a barricade is a combo, and pays Loco back the way
 // a drift's first kick does. Any smash counts, at any speed — the taxi only gets there by being
 // routed down a street the city has closed, which is the choice; the hop off the trestle is what
@@ -10637,6 +10656,7 @@ function resetRun({ toTitle = false } = {}) {
   // A closure for this run too, on a fresh cooldown: without the reset the page's one zone went to
   // its first run. Before the taxi below, whose rubble jolt it would otherwise leave mid-bounce.
   roadwork.reset();
+  rampTrucks.reset();
   // The weather back to the squall, and the plow off the road.
   if (weatherTurn) {
     weatherTurn.reset();
@@ -11165,7 +11185,8 @@ function tick() {
   } else if (onDriftLaunch(traffic.taxi) && jumpFlown(traffic.taxi) && !leafHop(traffic.taxi)) {
     dt *= Math.min(crushScale, launchTimeScale(airProgress(traffic.taxi), JUMP_SLOW_MO_MIN));
   } else if (onDriftLaunch(traffic.taxi) && !leafHop(traffic.taxi)) {
-    dt *= Math.min(crushScale, launchTimeScale(hopProgress(traffic.taxi),
+    // Off the ramp truck the climb is at full speed, and the hang is the flight's alone.
+    dt *= Math.min(crushScale, launchTimeScale(traffic.taxi.hopKind === 'ramp' ? airProgress(traffic.taxi) : hopProgress(traffic.taxi),
       traffic.taxi.hopKind === 'bridge' ? MEGA_SLOW_MO_MIN : LAUNCH_SLOW_MO_MIN));
   } else {
     dt *= crushScale;
@@ -11620,6 +11641,7 @@ function tick() {
   // be this frame's, and it tests crates against the cars where they now are.
   flatbed.update(dt, traffic.taxi, traffic.cars);
   boxSpill.update(dt, traffic.cars);
+  rampTrucks.update(dt, traffic.taxi);
   knockGraveMarkers();
   wallRubble?.update(dt, rubbleGround);
   fences.update(dt, freeDrive?.active() ? traffic.taxi : null, rubbleGround);
@@ -13599,6 +13621,8 @@ window.__taxi = {
   crush: crushLanding,
   /** The building fire and its engine. `fire.ignite()` starts one now; `state`, `engine`. */
   fire,
+  /** The parked ramp trucks (game/ramptruck.js): `plan` is where they stand, `cones`. */
+  rampTrucks,
   /** The bag piles and the garbage truck. `garbage.spawn()` brings the truck on now; `piles`, `state`. */
   garbage,
   /** An Arcade run's weather (game/weather.js) — `state` (`kind`), `seek(t)`. Null off it. */

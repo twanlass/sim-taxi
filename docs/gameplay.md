@@ -1705,6 +1705,9 @@ puts back the dark blurred well and the NES B and A discs.
   leaves the slide unpaid. The 🎛 panel's **Drift kick speed** scales the kick's margin over the Loco
   top (1 is the table above, 0 is no faster than Loco) and **Drift kick time** its carry (`kickPower`,
   `kickTime`; Tyler: "The drift combo kick is a little too strong in joystick mode").
+- **Big Air off a parked ramp truck.** Two flatbeds stand at the kerb with the bed tilted
+  down to the road ([traffic.md](traffic.md#the-parked-ramp-trucks)). Straight down the lane at 8.5 u/s or
+  more takes the taxi up and off, and it is Big Air whatever the speed: no Loco and no drift kick.
 - **Big Air off the arches.** On the gas over an arched bridge, within 20° of straight along it
   (`ARCH_ALIGN`), the taxi leaves the deck `HOP_LEN / 2` short of the crest on the rails' hop, and
   with a drift kick in hand (or one that ran out on its own within the last 12 units,
