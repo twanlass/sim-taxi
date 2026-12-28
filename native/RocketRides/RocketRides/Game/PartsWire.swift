@@ -3,7 +3,7 @@ import simd
 
 // main.js's wiring of the shop's parts: what is on the taxi (`garageParts`, `wearParts`), each part's
 // logic built over the taxi and the board, and what they shake, throw, buzz and sound. The logic is
-// StreetParts, Magnet, Ejector, Goose, Squawk, Disco and SlideSparks.swift; the meshes PartsMesh.swift.
+// StreetParts, Magnet, Ejector, Goose, Squawk, Disco, Mohawk and SlideSparks.swift; the meshes PartsMesh.swift.
 //
 // Nothing here acts on a celebrity's photographers or a special rider: those are not in the app.
 
@@ -31,6 +31,7 @@ final class PartsWire {
     let goose: Goose
     let squawk = Squawk()
     let disco: Disco
+    let mohawk: Mohawk
     let trail: PaintTrail
     private(set) var slides: SlideSparks! = nil
     /// Nil under `-partdamage classic`, and until there is a taxi to damage.
@@ -68,6 +69,7 @@ final class PartsWire {
                       },
                       pose: { rig.goose = $0 })
         disco = Disco(taxi: taxi, rig: rig, fitted: { rig.has("disco") })
+        mohawk = Mohawk(taxi: taxi, height: { rig.pose().position.y }, fitted: { rig.has("mohawk") }, pose: { rig.crest = $0 })
         trail = PaintTrail(rng: Rng(Int(game.runSeed) + 877))
         drops = game.kit?.node(PaintTrail.poolName)
         drops?.visible = true   // baked hidden, empty
@@ -161,6 +163,7 @@ final class PartsWire {
             squawk.update(dt, from: (at: bill.at, way: bill.way, carry: V3(cos(taxi.yaw) * taxi.v, 0, -sin(taxi.yaw) * taxi.v)))
         } else { squawk.update(dt) }
         disco.update(dt)
+        mohawk.update(dt)
         // The chameleon paint: new colours every shift.
         game.taxiMesh?.parts.paint.setCoat(game.waves.state.wave)
     }
@@ -197,6 +200,7 @@ final class PartsWire {
         squawk.reset()
         glove.reset()
         disco.reset()
+        mohawk.reset()
         trail.reset()
     }
 
