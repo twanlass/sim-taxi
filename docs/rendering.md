@@ -2496,9 +2496,8 @@ About a third of the others are children, at three-quarter size. `?skating=class
 
 **The taxi wears a Santa hat** (`geometry/santahat.js`, `setSantaHat` from main.js beside
 `setHoliday`): an oversized one, ~14px tall at play zoom over a ~31px car, on the back of the roof
-with its tip and pom-pom flopping back over the boot. It sits *beside* the roof sign rather than
-replacing it, because the sign is the car's only fare read; the sign moves 0.32 forward to the front
-of the roof to make room. Fur band, bent red cone (a hand-wound tube the probe checks face by face)
+with its tip and pom-pom flopping back over the boot. The roof sign comes off for it, as for any
+hat on the roof: until 2026-12-28 the sign stood in front of it instead, over the windshield. Fur band, bent red cone (a hand-wound tube the probe checks face by face)
 and pom in Santa's own `santaRed`/`santaFur`, matte. Smooth normals. The band stays put and the cone leans on an
 underdamped spring off the car's acceleration, back under a boost and forward under a brake, with a
 slow idle sway; a hard speed change (Loco's kick, a brake) also knocks the whole hat into a squash
@@ -2693,6 +2692,8 @@ taxi. Transparent things that write no depth (a headlight's pool, a disc on the 
 A thing too faint to see that still writes depth is the opposite case, because the ink outlines the depth: the garage's
 repair keeps an invisible ball in its dust, and it came out as a glass bubble round the taxi. The class blends by alpha
 like the rest of the frame, so such a mesh has to write it whole (`inkStamp`, and `InkClass.stamps` in the app).
+The app leaves the class out of a blend altogether, so it writes the taxi's roof sign whole too: that is blended for
+good, to fade, and without a class of its own the outline of the roof behind ran straight across it.
 
 - `heavy`: a 2 px outline round everything that drives, thinner lines on the city, and no dots or black on car paint.
 - `yours`: a white ring outside the black on the taxi and waiting riders, a red one on police.
