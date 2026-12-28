@@ -1795,3 +1795,27 @@ a clock none of them had any more, and both sizes of group wore one blue. Tyler,
 urgency matter at all now that the game is shift based?" Five replacements were drawn (one head, a hailing
 hand, a map pin, a fare coin, a taxi bubble) and one head won, since the groups already counted heads.
 `?riderpin=classic` keeps the pie.
+
+## The silver robo-pod (until 2026-12-28)
+
+[Now](gameplay.md#robo-taxis): three white bodies mixed on the street. `?robolook=classic` is this one.
+
+Every robo-taxi was the same pod with no front or back (geometry/robotaxi.js), drawn at the taxi's
+scale (`ROBO_SCALE`, 1.18) so it read as a little minivan: an elongated box with domed ends, the same
+shape both ways, so you could not tell which way it was about to go. Above the beltline it was one
+dark glass canopy; below it silver, with real wheel wells cut into it over four smooth ball tyres, a
+sensor puck on the roof wearing a cyan ring, and a thin cyan belly band with two points of light
+chasing round it (`bandMaterial`). The silver was the one `FINISH.CHROME` part in the game. Its door
+was a gull wing in the kerb-side flank, and to the traffic model it was an ordinary car's length.
+
+Rammed, its lamps and band blinked orange against a dim orange, a few sparks popped off its middle, and
+the rider left on the delivered rider's hop and run to the nearest corner that was not the taxi's.
+For a day the new fleet's sign read OOPS instead of static, and for an hour it stayed up all the time,
+a third smaller, and swelled to nearly twice its size for the static (Tyler: "Just don't make it
+different sizes depending on if it's hit or not").
+
+Tyler called it "serviceable" (2026-12-27) once the robo-taxis became a core part of the shifts, and
+wanted ones that are obviously different from the other vehicles with a callback to a taxi. Two
+rounds of mockups were dropped as too radical or too close to the pod. A symmetric body came back
+in the later rounds and was turned down for the pod's own trick: "so it doesn't look like it goes
+both directions".
