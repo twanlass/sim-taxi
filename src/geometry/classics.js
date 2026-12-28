@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { bakeColor, setFinish, FINISH } from '../util/geo.js';
+import { bakeColor, setFinish, softenNormals, FINISH } from '../util/geo.js';
 import { PALETTE, color } from '../palette.js';
 import {
   CHASSIS_LIFT, archedBodyGeometries, wheelGeometries, extrudeOutlines,
@@ -199,6 +199,67 @@ export function convertibleInteriorGeometry(len, width) {
   return merge(parts);
 }
 
+/** One ski, lying along x with its tip toward the nose: `y` is its underside, `z` its middle. */
+function skiGeometry(x0, x1, y, z) {
+  const TIP = 0.42;        // how much of the front end curls up, and tapers
+  const TAIL = 0.1;
+  const THICK = 0.05;
+  // Its cuts go where the shape bends: one before the tail's taper, one long straight, the rest in the
+  // curl. Even cuts took three times the corners, in every slot of the instanced mesh.
+  const cuts = [x0, x0 + TAIL, ...[0, 1, 2, 3, 4, 5].map((k) => x1 - TIP + (TIP * k) / 5)];
+  const n = cuts.length - 1;
+  const g = new THREE.BoxGeometry(n, THICK, SKI_W, n, 1, 1);
+  g.translate(n / 2, y + THICK / 2, z);
+  const pos = g.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = cuts[Math.round(pos.getX(i))];
+    pos.setX(i, x);
+    const t = Math.max(0, (x - (x1 - TIP)) / TIP);
+    const b = Math.max(0, (x0 + TAIL - x) / TAIL);
+    // Bent and tapered by position, so the box's shared corners stay together.
+    pos.setY(i, pos.getY(i) + 0.2 * t * t);
+    pos.setZ(i, z + (pos.getZ(i) - z) * (1 - 0.65 * t ** 3) * (1 - 0.3 * b * b));
+  }
+  return g;
+}
+const SKI_W = 0.17;
+
+/**
+ * The Westfalia's roof rack and the two pairs of skis on it (Tyler, 2026-12-28), standing on the
+ * pop-top at `top`, which is `capW` across. Two crossbars on feet with a rail down each side; each
+ * pair lies flat on the bars, tips to the nose, under a clamp at each bar. The skis are about twice
+ * a real one's width for this roof: at play zoom a true one is under a pixel across.
+ */
+function skiRackGeometries(top, capW) {
+  const parts = [];
+  const BARS = [-1.05, 0.45];
+  const railZ = capW / 2 - 0.09;
+  const BAR_Y = top + 0.12;
+  const steel = (label, g) => parts.push(named(label, paint(g, 'westfaliaTrim', FINISH.TYRE)));
+  for (const x of BARS) {
+    steel('rack crossbar', box(0.08, 0.06, railZ * 2, x, BAR_Y, 0));
+    // The feet run 0.01 into the pop-top and stop inside the side rail.
+    for (const sz of [-1, 1]) steel('rack foot', box(0.12, 0.13, 0.07, x, top + 0.055, sz * railZ));
+  }
+  for (const sz of [-1, 1]) {
+    steel('rack rail', box(BARS[1] - BARS[0] + 0.3, 0.07, 0.09, (BARS[0] + BARS[1]) / 2, BAR_Y + 0.02, sz * railZ));
+  }
+  // Skis rest on the bars, sunk 0.005 so the two never share a plane.
+  const skiY = BAR_Y + 0.03 - 0.005;
+  const GAP = 0.05;
+  for (const [side, name] of [[-1, 'westfaliaSkiBlue'], [1, 'westfaliaSkiRed']]) {
+    const pairZ = side * 0.29;
+    for (const s of [-1, 1]) {
+      const z = pairZ + s * (SKI_W + GAP) / 2;
+      parts.push(named('ski', softenNormals(paint(skiGeometry(-1.5, 1.2, skiY, z), name))));
+      // The binding: toe and heel in one block, between the two bars.
+      steel('ski binding', box(0.34, 0.09, SKI_W * 0.7, -0.32, skiY + 0.085, z));
+    }
+    for (const x of BARS) steel('ski clamp', box(0.1, 0.05, SKI_W * 2 + GAP + 0.08, x, skiY + 0.06, pairZ));
+  }
+  return parts;
+}
+
 /**
  * The 1980s VW T3 (Vanagon) Westfalia camper, after its silhouette: a tall flat-sided box with the
  * wheels at its corners, a near-vertical nose with a big windscreen set high and a black grille band
@@ -209,7 +270,7 @@ export function convertibleInteriorGeometry(len, width) {
  * Proportions off the real van (4.57 long, 1.85 wide, 1.96 tall) scaled into the fleet's chunky
  * footprint: the sedan is 2.07 tall on 3.4, against a real car's ~1.45 on 4.5, so the van gets the
  * same stretch — 0.70 sill to 2.55 roof, which keeps the T3's near-square cross-section on 1.7 of
- * width, plus 0.17 of pop-top.
+ * width, plus 0.17 of pop-top, and a roof rack with two pairs of skis on that.
  */
 export const WESTFALIA_ROOF = 2.55;
 export function westfaliaGeometry(len, width) {
@@ -292,6 +353,7 @@ export function westfaliaGeometry(len, width) {
   ];
   const capW = width * 0.86;
   parts.push(named('pop-top', paint(extrudeOutlines([cap], -capW / 2, capW / 2), 'westfaliaRoof')));
+  parts.push(...skiRackGeometries(ROOF + CAP_H, capW));
 
   parts.push(...wheelGeometries(len, width));
   return merge(parts);
