@@ -330,9 +330,11 @@ final class Errands {
             if ids.contains(ShopStock.REPAIR) { self.mend() }
             stock.fit(ids.filter { $0 != ShopStock.REPAIR })
         }
+        // What was good for one shift comes off first, so it can be dealt again.
+        let worn = stock.wearOut(hooks.shopBreak())
         let visit = ShopVisit(cash: hooks.bankedCash() + board.money(), parts: stock.parts(),
                               offer: stock.offer(hooks.shopBreak(), shopRng), health: health,
-                              flat: stock.flat())
+                              flat: stock.flat(), worn: worn)
         hooks.openShop(visit, ShopTill(onPay: buy, onReroll: { [unowned self] price in
             spent(self.hooks.payGarage(price))
             return stock.reroll(self.shopRng)

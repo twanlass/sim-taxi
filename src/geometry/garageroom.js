@@ -536,6 +536,8 @@ export function createGarageRoom() {
   puffs.material.userData.snow = false;
   puffs.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   for (let i = 0; i < PUFFS; i++) puffs.setColorAt(i, new THREE.Color('#ffffff'));
+  // Without it WebGPU keeps the white it was built with, and every tint is lost.
+  puffs.instanceColor.setUsage(THREE.DynamicDrawUsage);
   puffs.frustumCulled = false;   // the pool moves, and its bounds are taken once (CLAUDE.md)
   puffs.receiveShadow = true;
   group.add(puffs);
