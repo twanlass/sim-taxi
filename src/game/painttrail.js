@@ -6,10 +6,11 @@ import { skipWhenEmpty } from '../util/emptypools.js';
 
 /**
  * The paint exhaust (shop part `paint`): the taxi lays a fat wet stripe of paint wherever it drives, so by the
- * end of a shift the city shows where it has been. Every shift is a new color, and the last shift's dries up
- * and breaks apart while the new one goes down.
+ * end of a shift the city shows where it has been. Every shift is a new color on a clean city: `wipe`, called
+ * while a shift's end or start has the screen black (Tyler, 2026-12-27: "need to clear paint on the map between
+ * shifts. It's chaos otherwise"). Until then the last shift's broke up over 40 s under the new one.
  *
- * **A map, not marks.** The paint is a `TRAIL_RES`² two-channel map over the ground, painted on the CPU like the
+ * **A map, not marks.** The paint is a `TRAIL_RES`² map over the ground, painted on the CPU like the
  * snow's tyre tracks (game/snow.js) and read by every surface that faces up at street level (`TRAIL_GLSL` in
  * util/geo.js, util/gputrail.js on WebGPU). So a whole shift of driving costs what one stripe does: no pool to
  * run out, no draw calls, no overdraw, and road, kerb, lawn and bridge deck are all one coat.
@@ -19,7 +20,7 @@ import { skipWhenEmpty } from '../util/emptypools.js';
  * off texels a third of a unit wide, and the slope next to the edge is what it lights as a raised, wet rim.
  * Paint goes down by `max`, so a street driven twice is no thicker than one driven once.
  *
- * Red is this shift's, green the last one's. Pure of the DOM; the dice are handed in.
+ * Pure of the DOM; the dice are handed in.
  */
 export const TRAIL_RES = 640;
 export const TRAIL_EXTENT = TRACK_EXTENT;
@@ -34,7 +35,6 @@ const LOCO = 1.3;
 /** Units between one spit of the pipes and the next, and the most of them one frame can owe. */
 const SPIT = [1.6, 3.4];
 const JUMP = 4;                   // further than this in a frame was a teleport, not driving
-const DRY = 40;                   // seconds the last shift's paint takes to go
 /** Paint in the air. */
 const DROPS = 96;
 const GRAVITY = 20;
@@ -44,8 +44,8 @@ const DROP_SIZE = [0.13, 0.27];
 export const PIPES = Object.freeze({ back: 2.75, height: 0.95, side: 0.62 });
 
 export function createPaintTrail(scene, rng) {
-  const data = new Uint8Array(TRAIL_RES * TRAIL_RES * 2);
-  const texture = new THREE.DataTexture(data, TRAIL_RES, TRAIL_RES, THREE.RGFormat);
+  const data = new Uint8Array(TRAIL_RES * TRAIL_RES);
+  const texture = new THREE.DataTexture(data, TRAIL_RES, TRAIL_RES, THREE.RedFormat);
   texture.magFilter = THREE.LinearFilter;
   texture.minFilter = THREE.LinearFilter;
   texture.needsUpdate = true;
@@ -54,7 +54,7 @@ export function createPaintTrail(scene, rng) {
   U.set(0, 0, TRAIL_EXTENT, 0);
 
   const inks = PALETTE.trailInks.map((hex) => new THREE.Color(hex));
-  const state = { shift: null, ink: 0, painted: false, old: 0, stamps: 0 };
+  const state = { shift: null, ink: 0, due: false, painted: false, stamps: 0 };
   let dirty = false;
   let sinceUpload = 0;
   let last = null;
@@ -90,7 +90,7 @@ export function createPaintTrail(scene, rng) {
           d = Math.min(d, e) - h * h * MELT * 0.25;
         }
         const byte = Math.round(255 * Math.min(1, Math.max(0, 0.5 - d / (2 * SOFT))));
-        const k = (j * TRAIL_RES + i) * 2;
+        const k = j * TRAIL_RES + i;
         if (byte > data[k]) { data[k] = byte; dirty = true; }
       }
     }
@@ -188,10 +188,12 @@ export function createPaintTrail(scene, rng) {
   /**
    * A frame. `on` is whether the part is fitted and the taxi is out driving; `up` how far it is off the ground,
    * `floor` the height of what is under it, and `shift` which shift this is, or null where there are none.
+   * `held` puts a new shift's clean city off until somebody calls `wipe`: its black is on the way.
    */
-  function update(dt, car, { on = false, up = 0, floor = 0, shift = 0 } = {}) {
+  function update(dt, car, { on = false, up = 0, floor = 0, shift = 0, held = false } = {}) {
     if (state.shift === null) state.shift = shift;
-    else if (shift !== state.shift) { state.shift = shift; recolor(); }
+    else if (shift !== state.shift) { state.shift = shift; state.due = true; }
+    if (state.due && !held) wipe();
     if (on) {
       const fx = Math.cos(car.yaw), fz = -Math.sin(car.yaw);
       const x = car.x - fx * PIPES.back * 0.85, z = car.z - fz * PIPES.back * 0.85;
@@ -216,12 +218,7 @@ export function createPaintTrail(scene, rng) {
       last = down ? { x, z } : null;
     } else { last = null; wasUp = 0; }
     fly(dt);
-    if (state.old > 0) {
-      state.old = Math.max(0, state.old - dt / DRY);
-      if (state.old === 0) { for (let k = 1; k < data.length; k += 2) data[k] = 0; dirty = true; }
-    }
     U.x = state.painted ? 1 : 0;
-    U.y = state.old;
     sinceUpload += dt;
     if (dirty && sinceUpload >= UPLOAD) { texture.needsUpdate = true; dirty = false; sinceUpload = 0; }
   }
@@ -231,19 +228,24 @@ export function createPaintTrail(scene, rng) {
     mesh.material.color.copy(inks[state.ink]);
     for (const cb of ends) cb(inks[state.ink]);
   }
-  /** The next color. What is down becomes the last shift's, over anything older. */
-  function recolor() {
-    TRAIL_UNIFORMS.uTrailOld.value.copy(inks[state.ink]);
-    for (let k = 0; k < data.length; k += 2) { data[k + 1] = data[k]; data[k] = 0; }
-    state.old = state.painted ? 1 : 0;
+  /** A clean city, at once, and the next color if this is a new shift. Seen, it is a pop: call it on black. */
+  function wipe() {
+    if (state.painted) {
+      data.fill(0);
+      state.painted = false;
+      U.x = 0;
+      last = null; dirty = true; sinceUpload = UPLOAD;
+    }
+    hide();
+    if (!state.due) return;
+    state.due = false;
     state.ink = (state.ink + 1) % inks.length;
-    dirty = true;
     wear();
   }
   /** A new run: a clean city, and a color to start on. */
   function reset() {
     data.fill(0);
-    Object.assign(state, { shift: null, ink: rng.int(0, inks.length - 1), painted: false, old: 0 });
+    Object.assign(state, { shift: null, ink: rng.int(0, inks.length - 1), due: false, painted: false });
     last = null; wasUp = 0; nextSpit = 0; dirty = true; sinceUpload = UPLOAD;
     hide();
     wear();
@@ -252,14 +254,14 @@ export function createPaintTrail(scene, rng) {
   wear();
 
   return {
-    mesh, state, update, reset, recolor, splat, stamp,
+    mesh, state, update, reset, wipe, splat, stamp,
     /** The color coming out, and a call whenever it changes (the pipes' own paint). */
     ink: () => inks[state.ink],
     onInk(cb) { ends.push(cb); cb(inks[state.ink]); },
     /** How far inside the paint a point on the ground is, 0..1 with the edge at 0.5. For the tools. */
-    paintAt(x, z, channel = 0) {
+    paintAt(x, z) {
       const i = Math.round(toTexel(x)), j = Math.round(toTexel(z));
-      return i < 0 || j < 0 || i >= TRAIL_RES || j >= TRAIL_RES ? 0 : data[(j * TRAIL_RES + i) * 2 + channel] / 255;
+      return i < 0 || j < 0 || i >= TRAIL_RES || j >= TRAIL_RES ? 0 : data[j * TRAIL_RES + i] / 255;
     },
     drops: () => drops.filter((d) => d.live).length,
     data,

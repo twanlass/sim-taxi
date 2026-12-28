@@ -12,7 +12,7 @@ struct WeatherInputs {
     /// `Snow.data`: TRACK_RES² bytes, uploaded when `tracksVersion` moves. Empty with no snow.
     var tracks: [UInt8] = []
     var tracksVersion = -1
-    /// The paint exhaust's map, two bytes a texel, as `tracks` is handed over. Empty with nothing painted.
+    /// The paint exhaust's map, as `tracks` is handed over. Empty with nothing painted.
     var trail: [UInt8] = []
     var trailVersion = -1
     var paint = PaintTrail.Uniforms()

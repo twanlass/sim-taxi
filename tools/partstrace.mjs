@@ -4,8 +4,10 @@
  *
  *   node tools/partstrace.mjs [--out partstrace-web.jsonl] [--flex partstrace-flex.json]
  *   native/RocketRides/tools/partstrace/build.sh && native/RocketRides/build/parts/partstrace \
- *       native/RocketRides/Data/sim.json native/RocketRides/Data/fares.json partstrace-flex.json > partstrace-native.jsonl
+ *       native/RocketRides/Data/sim.json native/RocketRides/Data/fares.json partstrace-flex.json all -people classic > partstrace-native.jsonl
  *   node tools/partstrace.mjs --diff partstrace-web.jsonl partstrace-native.jsonl
+ *
+ * `all` can be one scenario's name, and `--only` that name here. `-people classic` because the app has block people.
  *
  * City 296, real ambient traffic, and the real fare board, under faretrace's scripted driver: the taxi is
  * placed down the lane toward the next junction of its route, so it meets traffic at speed without either
@@ -19,7 +21,8 @@
  *   eject   the seat in the world, points off its bent coil, the flame, the bang, and points off the air behind
  *   jet     the rocket engine in the world, and which flame is up and its size
  *   goose   its pose, points off the bent neck, the bill, and the squawk's notes and rings
- *   paint   the paint exhaust: its color, what is left of the last shift's, the map once a second, the blobs in the air;
+ *   paint   the paint exhaust: its color, the map once a second, the blobs in the air;
+ *   mohawk  points off its bent hair, driven at a speed that comes and goes
  *   disco   its spin and stars;  slide  the chrome wheels' flares
  *   figs    every figure on the board: place, turn, scale, limbs
  *
@@ -69,7 +72,8 @@ if (process.argv.includes('--diff')) {
   process.exit(bad ? 1 : 0);
 }
 
-globalThis.location ??= { search: '' };
+// With a `location` the figure is chosen by its query and not by PEOPLE (classicpeople.mjs).
+globalThis.location ??= { search: `?people=${process.env.PEOPLE}` };
 const { makeRng } = await import('../src/util/rng.js');
 const { createLayout } = await import('../src/city/layout.js');
 const { nextIntersection, entryPoint, isXAxis, dirSign, dirYaw, riverBanks } = await import('../src/city/grid.js');
@@ -89,6 +93,8 @@ const { createJet } = await import('../src/game/jet.js');
 const { createGoose } = await import('../src/game/goose.js');
 const { createSquawk } = await import('../src/game/squawk.js');
 const { createDisco, dancingAt } = await import('../src/game/disco.js');
+const { crestGeometry } = await import('../src/geometry/mohawk.js');
+const { createMohawk } = await import('../src/game/mohawk.js');
 const { createPaintTrail } = await import('../src/game/painttrail.js');
 const { createSlideSparks } = await import('../src/game/slidesparks.js');
 
@@ -115,9 +121,9 @@ const baked = JSON.parse(readFileSync(arg('fares', 'native/RocketRides/Data/fare
   setHeightField({ ...baked.field, heights: new Float32Array(raw.buffer, raw.byteOffset, raw.byteLength / 4) });
   setTapSites(...baked.tapBoxes.map((b) => new THREE.Box3(new THREE.Vector3(...b.min), new THREE.Vector3(...b.max))));
 }
-// The three tubes that bend, straight as they are built: the kit bakes them this way too.
+// What bends, straight as it is built: the kit bakes it this way too.
 writeFileSync(arg('flex', 'partstrace-flex.json'), JSON.stringify(Object.fromEntries(
-  [['coil', gloveSpringGeometry()], ['seat', seatSpringGeometry()], ['neck', gooseNeckGeometry()]].map(([k, g]) => [k,
+  [['coil', gloveSpringGeometry()], ['seat', seatSpringGeometry()], ['neck', gooseNeckGeometry()], ['crest', crestGeometry()]].map(([k, g]) => [k,
     { positions: Array.from(g.attributes.position.array), normals: Array.from(g.attributes.normal.array) }]))));
 
 const KERB_TOP = 0.35;
@@ -140,6 +146,8 @@ const SCENARIOS = [
   { name: 'disco', parts: { disco: 1 }, run: 17, hop: 1.2, seconds: 120, slide: true },
   { name: 'paint', parts: { paint: 1 }, run: 19, hop: 0.9, seconds: 150, reset: 100 },
   { name: 'all', parts: { glove: 1, bar: 1, magnet: 1, goose: 1, disco: 1 }, run: 18, hop: 0.7, seconds: 150, chased: true, slide: true },
+  { name: 'mohawk', parts: { mohawk: 1 }, run: 21, hop: 0.8, seconds: 60, reset: 40 },
+  { name: 'mohawk-seat', parts: { mohawk: 1, eject: 1 }, run: 22, hop: 0.9, seconds: 60 },
 ];
 for (const sc of SCENARIOS) if (process.argv.includes('--only') && arg('only') !== sc.name) sc.skip = true;
 
@@ -178,6 +186,7 @@ for (const sc of SCENARIOS) {
     flyers: () => (sc.chased ? [heli] : []) });
   const squawk = createSquawk(scene);
   const ball = drawn.partMesh('disco').getObjectByName('taxi-part-disco-ball');
+  const mohawk = createMohawk({ taxi, group, fitted: () => worn('mohawk'), pose: drawn.setMohawk });
   const disco = createDisco({ scene, taxi, fitted: () => worn('disco'), setSpin: drawn.spinDisco,
     back: -(DISCO.x - Math.sin(DISCO.tilt) * DISCO.up) * TAXI_SCALE, ballAt: (out) => ball.getWorldPosition(out) });
   const slide = createSlideSparks({ sparks: { burst: (x, y, z, yaw, count, v) => say('sparks', r(x), r(y), r(z), count) },
@@ -241,7 +250,7 @@ for (const sc of SCENARIOS) {
     taxi.kickCharge = taxi.slideLevel;
     if (sc.slide && n % 360 === 240) slide.fire(taxi);
     if (sc.reset && n === Math.round(sc.reset / DT)) {
-      group.updateMatrixWorld(true); fares.reset(); glove.reset(); magnet.reset(); ejector.reset(); jet.reset(); goose.reset(); squawk.reset(); disco.reset(); trail.reset();
+      group.updateMatrixWorld(true); fares.reset(); glove.reset(); magnet.reset(); ejector.reset(); jet.reset(); goose.reset(); squawk.reset(); disco.reset(); mohawk.reset(); trail.reset();
       say('reset');
     }
     // Where everybody was, so a jump down the timetable is not something the traffic has to survive.
@@ -284,9 +293,15 @@ for (const sc of SCENARIOS) {
       squawk.update(DT, bill);
     } else squawk.update(DT);
     disco.update(DT);
+    if (worn('mohawk')) {
+      const { v } = taxi;
+      taxi.v = 24 * Math.max(0, Math.sin(t * 0.7));
+      mohawk.update(DT);
+      taxi.v = v;
+    }
     // A shift every 45 s, Loco half the time, and jumps big enough to splat.
     taxi.boost = worn('paint') && t % 8 < 4;
-    if (worn('paint')) trail.update(DT, taxi, { on: true, up: hop * 2, floor: 0.04, shift: Math.floor(t / 45) });
+    if (worn('paint')) trail.update(DT, taxi, { on: true, up: hop * 2, floor: 0.04, shift: Math.floor(t / 45), held: t % 45 < 1 });
     slide.update(taxi, DT, true);
     jet.update(DT, t % 6 > 2 && t % 6 < 4.5);
     group.updateMatrixWorld(true);
@@ -344,13 +359,14 @@ for (const sc of SCENARIOS) {
         stars.matrix.decompose(stars.position, stars.quaternion, stars.scale);
         if (stars.scale.x > 1e-4) inAir.push([k, r(stars.position.x), r(stars.position.y), r(stars.position.z), r(stars.scale.x)]);
       }
-      row.paint = { ink: [r(c.r), r(c.g), r(c.b)], old: r(trail.state.old), air: inAir };
+      row.paint = { ink: [r(c.r), r(c.g), r(c.b)], air: inAir };
       if (n % 60 === 0) {
-        const sum = [0, 0, 0, 0];
-        for (let k = 0; k < trail.data.length; k++) { const b = trail.data[k]; if (b) { sum[k & 1] += b; sum[2 + (k & 1)] = (sum[2 + (k & 1)] + b * ((k % 65521) + 1)) % 1000003; } }
+        const sum = [0, 0];
+        for (let k = 0; k < trail.data.length; k++) { const b = trail.data[k]; if (b) { sum[0] += b; sum[1] = (sum[1] + b * ((k % 65521) + 1)) % 1000003; } }
         row.paint.map = sum;
       }
     }
+    if (worn('mohawk')) row.mohawk = points(group.getObjectByName('taxi-part-mohawk-crest'));
     if (sc.slide) row.slide = slide.flares.map((f) => (f.visible ? v3(f.scale) : null));
     row.figs = fares.slots.filter((s) => s.passenger.group.visible).map((slot) => {
         const p = slot.passenger;

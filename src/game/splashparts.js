@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { DISCO_R } from '../geometry/rooftoys.js';
+import { SPIKE_COUNT } from '../geometry/mohawk.js';
 import { createSparkles } from './sparkles.js';
 import { jetLit } from './jet.js';
 import { PARTS } from './upgrades.js';
@@ -115,6 +116,14 @@ export function wearSplashPart(taxi, id, at) {
   const hat = (p) => {
     part.position.y = y + 0.42 * p.hop;
     part.rotation.z = 0.12 * p.hop + 0.16 * p.drag;
+  };
+  // The hair stands on end on the way down, and is flattened out behind it as it goes.
+  moves.mohawk = (p, t) => {
+    hat(p);
+    taxi.setMohawk(Array.from({ length: SPIKE_COUNT }, (_, n) => ({
+      back: -0.18 * p.up + 0.3 * p.ring + (0.8 - 0.035 * n) * p.drag + 0.06 * p.drag * Math.sin(t * 23 - n * 0.9),
+      side: 0.22 * p.ring * Math.sin(n * 1.7),
+    })));
   };
   const move = moves[id] ?? (PARTS.find((q) => q.id === id)?.spot === 'hat' ? hat : null);
   return (t, pose) => move?.(splashPartPose(t, at), t, pose);

@@ -4,6 +4,7 @@ import { GARAGE_ROOM, PALETTE } from '../palette.js';
 import { ROOM_VIEW, createGarageRoom } from '../geometry/garageroom.js';
 import { setGhostOutlines } from '../geometry/ghostoutline.js';
 import { TAXI_SIDE_PIPES } from '../geometry/taxi.js';
+import { crestIdle } from '../geometry/mohawk.js';
 import { BODY_EULER_ORDER } from '../util/geo.js';
 import { billRows } from './garagebill.js';
 import { createGarageCards } from './garagecards.js';
@@ -49,7 +50,7 @@ const REST = -0.42;       // how the taxi stands when nothing is being shown
 const LOW = 0.3;          // the lift down, and up
 const HIGH = 1.5;
 /** Which way to turn the car to see each part. */
-const ANGLE = { bar: -0.55, engine: -0.45, tyres: 0.12, monster: -0.5, glove: -0.8, magnet: 2.5, eject: 2.5, jet: 2.5, goose: -0.4, disco: 2.5, paint: 2.4, sombrero: -0.4, beanie: -0.4, cowboy: -0.6, life: -0.4 };
+const ANGLE = { bar: -0.55, engine: -0.45, tyres: 0.12, monster: -0.5, glove: -0.8, magnet: 2.5, eject: 2.5, jet: 2.5, goose: -0.4, disco: 2.5, paint: 2.4, sombrero: -0.4, beanie: -0.4, cowboy: -0.6, mohawk: 0.35, life: -0.4 };
 /** Seconds each part takes to go on. */
 const TRY = { bar: 0.95, engine: 1.7, tyres: 1.15, monster: 1.15, cham: 1.5, repair: STORM_TIME };
 const DROP = 0.95;
@@ -109,7 +110,7 @@ function createPuffs(mesh, rand) {
 }
 
 export function createGarageVisit({
-  scene, sun, hemi, group, taxi, setParts, partMesh, updatePaint, damage, sparks, dust, flame, rideHeight = () => 0, setHeadlights = () => {}, setGlove = () => {},
+  scene, sun, hemi, group, taxi, setParts, partMesh, updatePaint, damage, sparks, dust, flame, rideHeight = () => 0, setHeadlights = () => {}, setGlove = () => {}, setMohawk = () => {},
   setShadowGround = () => {}, setFocus = () => {}, glint = null, viewport, insets, cut, rand = Math.random, createMenu = createGarageCards,
 }) {
   const room = createGarageRoom();
@@ -503,6 +504,7 @@ export function createGarageVisit({
     for (const m of [room.neon, room.neonWash]) m.material.color.setScalar(power);
 
     perform(dt);
+    if (wearing().mohawk) setMohawk(crestIdle(clock, act?.id === 'mohawk' ? act.t - FALL : Infinity));
     for (const when of lands) if (beat(when)) { bump(-1.8); spark(0, 1.9, 0, 30, 4); }
 
     const hv = lift.v;

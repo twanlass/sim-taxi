@@ -507,6 +507,7 @@ final class Game {
         let floor = GarageRoom.UP + 0.05
         return GarageRoom(kit: kit, taxi: taxiMesh.group, hooks: GarageRoom.Hooks(
             wear: { [unowned parts] in parts.tryOn($0) },
+            mohawk: { [unowned parts] in parts.rig.crest = $0 },
             mended: { [unowned self] in self.crash?.taxiDamage.preview($0) },
             place: { [unowned self] at in
                 // The traffic's pose and the damage rig's copy of it, which leans with the damage.
@@ -1219,7 +1220,12 @@ final class Game {
         if crash?.reels?.frame(wallDt) == true { onCardFrame?(wallDt); return }
         // A finished or starting shift, once it is black: nothing steps. The radio plays on; the engine does not.
         let slow = shiftDone.scale() * shiftStart.scale()
-        if slow == 0 { onSound?(.still); return }
+        if slow == 0 {
+            // Last shift's paint, and at the start of the next what the break laid.
+            parts?.trail.wipe()
+            onSound?(.still)
+            return
+        }
         updateShop()
         beginFirstShift()
         updateShiftStart()
