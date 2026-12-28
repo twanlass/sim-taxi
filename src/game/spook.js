@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import { PALETTE } from '../palette.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { skipWhenEmpty } from '../util/emptypools.js';
 import { BODY_EULER_ORDER, propMaterial, unlitMaterial } from '../util/geo.js';
 import { CAR_BODY_TOP } from '../geometry/mirrors.js';
+import { SILL_Y, wheelAnchors, wheelGeometry } from '../geometry/wheels.js';
 import { inkAs } from './inkclass.js';
 import { BILLBOARD } from './camera.js';
 import { createSparkles } from './sparkles.js';
+import { createSpookFx, fill } from './spookfx.js';
 import { laneOpen } from './route.js';
 import { sightlineClear } from './sightline.js';
 import { cityNetwork } from '../city/roadnet.js';
@@ -13,7 +16,7 @@ import { LANE, PITCH, laneOffsetFor } from '../city/grid.js';
 import { deckHeightAt } from '../city/river.js';
 import { touching } from '../sim/collisions.js';
 import {
-  CABIN_TOP, CABIN_X, CAR_LEN, CHOMP_SHUT, POLICE_FLEET, POLICE_REINFORCEMENTS, ROAD_Y, airborneHeight, carGeometry, isLaneClosed,
+  CABIN_TOP, CABIN_X, CAR_LEN, CAR_W, CHOMP_POP, CHOMP_SHUT, chompPitch, POLICE_FLEET, POLICE_REINFORCEMENTS, ROAD_Y, airborneHeight, carGeometry, isLaneClosed,
 } from '../sim/traffic.js';
 
 /**
@@ -24,9 +27,10 @@ import {
  * 2026-12-27: "you should have to probably drive around the map a little bit to find it"). Nothing
  * announces it: no tip, no marker, no arrow. Driving through it turns the whole fleet into ghosts,
  * purple with a white face, shaking, and running (`spook` in game/robbery.js, which does the driving).
- * While that lasts the taxi eats them: its nose pops up, the cop goes in under it and is off the map for
- * the rest of the getaway, for cash. (Until 2026-12-27 a touch threw the cop through the air, which kept
- * it in play.) One the boxing glove gets to first still flies, and is out of the chase all the same.
+ * While that lasts the taxi eats them: its nose pops up, comes down on the cop and pops it like a bubble,
+ * and it is off the map for the rest of the getaway, for cash. (Two earlier takes, both 2026-12-27: a touch
+ * threw the cop through the air, which kept it in play; then it was shrunk and drawn in under the nose,
+ * which Tyler read as a vacuum.) One the boxing glove gets to first still flies, and is out of the chase all the same.
  *
  * This module owns the orb, the ghosts' look and the eating. Heat chase only; `?spook=classic` has none of it.
  */
@@ -52,6 +56,9 @@ const ORB_Y = 1.5;
 const GROW = 0.45;
 /** Daylight at which the taxi bites: before the bodies meet, so there is a cop there for the nose to go over. */
 const BITE_SLACK = 0.9;
+/** How far ahead of the taxi's middle the cop is flattened, and how far behind it the rear axle is, which the nose swings about. */
+const UNDER = 2.2;
+const REAR = 1.3;
 
 /** A soft disc of light on the road: brightest in the middle, nothing at the rim, added on. */
 function glowDisc(radius) {
@@ -122,8 +129,8 @@ function instanced(name, geometry, material, count) {
   const mesh = new THREE.InstancedMesh(geometry, material, count);
   mesh.name = name;
   mesh.frustumCulled = false;       // it moves (CLAUDE.md)
-  mesh.count = 0;
-  return mesh;
+  fill(mesh, 0);
+  return skipWhenEmpty(mesh);
 }
 
 /** The glow a ghost wears: its own body again, a touch bigger, added on over the paint and put in the bloom. */
@@ -140,9 +147,15 @@ function glowShells() {
   return mesh;
 }
 
-/** Stand-ins for the ones going down: the real car is off the map on the frame it is bitten. */
+/** Stand-ins for the ones being flattened: the real car is off the map on the frame it is bitten. */
 function gulpBodies() {
-  const mesh = instanced('spook-gulp', carGeometry(), propMaterial(), GHOSTS);
+  // `carGeometry` leaves out the front pair, which the traffic draws apart so that they can steer.
+  const parts = [carGeometry(), ...wheelAnchors(CAR_LEN, CAR_W).filter((a) => a.front)
+    .map((a) => wheelGeometry().translate(a.x, a.y, a.z))];
+  const geometry = mergeGeometries(parts, false);
+  // The traffic's own finish, or the swap shows: the hubcaps went dark on the frame of the bite.
+  const mesh = instanced('spook-gulp', geometry, propMaterial({ gloss: { geometry, floor: SILL_Y } }), GHOSTS);
+  parts.forEach((part) => part.dispose());
   const paint = new THREE.Color(PALETTE.copSpooked);
   for (let k = 0; k < GHOSTS; k++) mesh.setColorAt(k, paint);
   mesh.castShadow = true;
@@ -180,9 +193,10 @@ export function orbSpots() {
 
 /**
  * @param robbery  game/robbery.js: `state`, `spook`, `eat`, `beat`
+ * @param fxRng    the effects' own stream, so a mote never moves where the next orb turns up
  * @param inShot   `(x, z) => boolean`, could the player be looking at that point
  */
-export function createSpook({ scene, taxi, traffic, robbery, rng, inShot = () => false }) {
+export function createSpook({ scene, taxi, traffic, robbery, rng, fxRng = rng, inShot = () => false }) {
   const group = new THREE.Group();
   group.name = 'spook-orb';
   const core = new THREE.Mesh(new THREE.SphereGeometry(ORB_R, 24, 16), unlitMaterial({ color: PALETTE.spookOrb }));
@@ -195,11 +209,12 @@ export function createSpook({ scene, taxi, traffic, robbery, rng, inShot = () =>
   stars.mesh.name = 'spook-orb-stars';
   group.add(core, glow, stars.mesh);
   group.visible = false;
+  const fx = createSpookFx({ scene, taxi, rng: fxRng });
   const shells = glowShells();
   const faces = instanced('spook-faces', ghostFace(), unlitMaterial({ vertexColors: true }), GHOSTS);
   const bodies = gulpBodies();
   scene.add(group, shells, faces, bodies);
-  /** Going down right now: `{ t, x, y, z, yaw }`, the pose in the taxi's own frame as it was bitten. */
+  /** Being flattened right now: `{ t, down, x, z, yaw }`, the pose in the taxi's own frame as it was bitten. */
   const gulps = [];
   const at = new THREE.Matrix4();
   const middle = new THREE.Vector3(0, ORB_Y, 0);
@@ -214,7 +229,7 @@ export function createSpook({ scene, taxi, traffic, robbery, rng, inShot = () =>
     t: 0,
     age: 0,
   };
-  const listeners = { take: [], catch: [], shut: [] };
+  const listeners = { take: [], catch: [], shut: [], pop: [] };
   const tell = (what, event) => { for (const cb of listeners[what]) cb(event); };
   const pos = new THREE.Vector3();
   const quat = new THREE.Quaternion();
@@ -258,6 +273,8 @@ export function createSpook({ scene, taxi, traffic, robbery, rng, inShot = () =>
     state.caught = 0;
     const cops = robbery.spook(SPOOK_TIME);
     dress(0);
+    fx.take(x, z);
+    for (const cop of traffic.policeCars) if (cop.scared && inShot(cop.x, cop.z)) fx.turn(cop.x, cop.z);
     tell('take', { x, z, cops });
   }
 
@@ -268,7 +285,7 @@ export function createSpook({ scene, taxi, traffic, robbery, rng, inShot = () =>
     const dx = cop.x - taxi.x;
     const dz = cop.z - taxi.z;
     if (!robbery.eat(cop)) return false;
-    gulps.push({ t: 0, x: dx * c - dz * sn, z: dx * sn + dz * c, yaw: cop.yaw - taxi.yaw });
+    gulps.push({ t: 0, down: false, x: dx * c - dz * sn, z: dx * sn + dz * c, yaw: cop.yaw - taxi.yaw });
     taxi.chompT = 0;
     return true;
   }
@@ -289,28 +306,38 @@ export function createSpook({ scene, taxi, traffic, robbery, rng, inShot = () =>
     for (let k = gulps.length - 1; k >= 0; k--) {
       const g = gulps[k];
       g.t += dt;
-      if (g.t >= CHOMP_SHUT) {
+      if (!g.down && g.t >= CHOMP_SHUT) {
+        g.down = true;
+        tell('shut', { x: taxi.x + c * UNDER, z: taxi.z - sn * UNDER });
+      }
+      if (g.t >= CHOMP_POP) {
         gulps.splice(k, 1);
-        tell('shut', { x: taxi.x + c * 2.6, z: taxi.z - sn * 2.6 });
+        fx.pop(taxi.x + c * UNDER, taxi.z - sn * UNDER);
+        tell('pop', { x: taxi.x + c * UNDER, z: taxi.z - sn * UNDER });
         continue;
       }
       if (n >= GHOSTS) continue;
-      // Pulled in under the raised nose, square to it, and small enough by the slam to be inside.
-      const u = g.t / CHOMP_SHUT;
+      // The taxi drives on until the cop is under its raised nose, at full size...
+      const u = Math.min(1, g.t / 0.2);
       const pull = u * u * (3 - 2 * u);
-      const x = g.x + (0.5 - g.x) * pull;
+      const x = g.x + (UNDER - g.x) * pull;
       const z = g.z * (1 - pull);
-      size.setScalar(1 - 0.65 * u * u);
-      pos.set(taxi.x + x * c + z * sn, ROAD_Y + 0.25 * Math.sin(Math.PI * u), taxi.z - x * sn + z * c);
-      quat.setFromEuler(euler.set(0.35 * Math.sin(g.t * 60), taxi.yaw + g.yaw, 0));
+      // ...and the nose, once it is on the roof, presses it flat: down by as much as there is room for,
+      // and out at the sides, with a wobble while the taxi sits on it.
+      const room = g.t < 0.2 ? Infinity : 0.3 + (UNDER + REAR) * Math.sin(chompPitch(g.t));
+      const tall = Math.min(1, room / CABIN_TOP);
+      const wide = 1 + 0.75 * (1 - tall) + (g.down ? 0.12 * Math.sin((g.t - CHOMP_SHUT) * 70) : 0);
+      size.set(wide, tall, wide);
+      pos.set(taxi.x + x * c + z * sn, ROAD_Y, taxi.z - x * sn + z * c);
+      quat.setFromEuler(euler.set(g.down ? 0 : 0.12 * Math.sin(g.t * 60), taxi.yaw + g.yaw, 0));
       at.compose(pos, quat, size);
       bodies.setMatrixAt(m++, at);
       shells.setMatrixAt(n, at);
       faces.setMatrixAt(n++, at);
     }
-    bodies.count = m;
-    shells.count = faces.count = n;
-    for (const mesh of [shells, faces, bodies]) if (mesh.count) mesh.instanceMatrix.needsUpdate = true;
+    fill(bodies, m);
+    fill(shells, n);
+    fill(faces, n);
   }
 
   function catchCops() {
@@ -327,10 +354,23 @@ export function createSpook({ scene, taxi, traffic, robbery, rng, inShot = () =>
     }
   }
 
+  /** Light for the pill while it floats, and off the taxi while the police are scared of it: guttering as it runs out. */
+  function glimmer(dt) {
+    const left = robbery.state.active ? robbery.state.spook : 0;
+    const pill = state.orb && { x: state.orb.x, y: middle.y, z: state.orb.z, grown: group.scale.x };
+    fx.update(dt, pill, left > 2 ? 1 : left > 0 ? 0.35 : 0);
+  }
+
   function update(dt) {
+    hunt(dt);
+    glimmer(dt);
+  }
+
+  function hunt(dt) {
     const chase = robbery.state;
     if (!chase.active || !chase.heatChase) {
-      if (state.orb || state.taken) reset();
+      // What is already in the air is left to finish.
+      if (state.orb || state.taken) clear();
       return;
     }
     if (chase.spook > 0) catchCops();
@@ -346,23 +386,29 @@ export function createSpook({ scene, taxi, traffic, robbery, rng, inShot = () =>
   }
 
   function reset() {
+    clear();
+    fx.reset();
+  }
+
+  function clear() {
     put(null);
     gulps.length = 0;
-    shells.count = faces.count = bodies.count = 0;
+    for (const mesh of [shells, faces, bodies]) fill(mesh, 0);
     state.taken = false;
     state.caught = 0;
   }
 
   return {
     state,
+    fx,
     group,
     update,
     reset,
-    /** 'take' ({ x, z, cops }) and 'catch' ({ cop, eaten, pay, count, x, z }) and 'shut' ({ x, z }), the slam. */
+    /** 'take' ({ x, z, cops }) and 'catch' ({ cop, eaten, pay, count, x, z }) , 'shut' ({ x, z }), the nose landing on it, and 'pop' ({ x, z }). */
     listen: (what, cb) => { listeners[what].push(cb); },
     /** The tools: put it here now, or wherever it would go. */
     put: (at = pick()) => { state.taken = false; put(at); },
     /** For the bloom (main.js). */
-    emissiveMeshes: [{ mesh: core, kind: 'crystal' }, { mesh: shells, kind: 'ring' }],
+    emissiveMeshes: [{ mesh: core, kind: 'crystal' }, { mesh: shells, kind: 'ring' }, ...fx.meshes],
   };
 }

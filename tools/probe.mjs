@@ -22292,7 +22292,10 @@ let chopperOrder; // likewise
       // In frame, near enough: what the play camera could be showing round a taxi.
       const inShot = (x, z) => Math.hypot(x - ht.taxi.x, z - ht.taxi.z) < 45;
       const spook = createSpook({ scene: ghosts, taxi: ht.taxi, traffic: ht, robbery: hr, rng: makeRng(seed + 947), inShot });
-      const drawn = (name) => ghosts.getObjectByName(name).count;
+      const drawn = (name) => {
+        const { count, instanceMatrix: { array } } = ghosts.getObjectByName(name);
+        return Array.from({ length: count }, (_, k) => array[k * 16 + 5]).filter((y) => y !== 0).length;
+      };
       spook.listen('take', () => events.push('take'));
       spook.listen('catch', (e) => events.push(e.pay));
       const tick = () => { hr.update(1 / 60); spook.update(1 / 60); };
@@ -22321,7 +22324,26 @@ let chopperOrder; // likewise
       check('one the taxi reaches is eaten: off the map at once, paid for, and drawn going down',
         !ht.policeCars.includes(cops[0]) && !ht.cars.includes(cops[0]) && events[1] === SPOOK_PAY[0]
           && ht.taxi.chompT === 0 && drawn('spook-gulp') === 1);
+      {
+        // Its front wheels are a mesh of their own on a live car, and went missing on this one.
+        const { position } = ghosts.getObjectByName('spook-gulp').geometry.attributes;
+        const low = (sx, sz) => Array.from({ length: position.count }, (_, k) => k)
+          .some((k) => position.getY(k) < 0.1 && position.getX(k) * sx > 0.3 && position.getZ(k) * sz > 0.3);
+        check('...on all four wheels', low(1, 1) && low(1, -1) && low(-1, 1) && low(-1, -1));
+      }
       for (let f = 0; f < 40; f++) { put(30); tick(); }
+      check('...with a wave, drops and its little ghost where it popped',
+        drawn('spook-waves') > 0 && drawn('spook-motes') > 5 && drawn('spook-souls') === 1);
+      {
+        const { index, attributes: { position } } = ghosts.getObjectByName('spook-waves').geometry;
+        const [a, b, c] = [0, 1, 2].map(() => new THREE.Vector3());
+        let down = 0;
+        for (let k = 0; k < index.count; k += 3) {
+          a.fromBufferAttribute(position, index.getX(k)); b.fromBufferAttribute(position, index.getX(k + 1)); c.fromBufferAttribute(position, index.getX(k + 2));
+          if (b.sub(a).cross(c.sub(a)).y <= 0) down += 1;
+        }
+        check('the waves are wound to face up', down === 0, `${down} of ${index.count / 3} down`);
+      }
       check('...and gone once the nose is down', drawn('spook-gulp') === 0 && drawn('spook-faces') === cops.length - 1);
       cops[1].gloved = true;
       tick();
@@ -22336,6 +22358,7 @@ let chopperOrder; // likewise
       check('...and nobody is sent in place of the one that was eaten', ht.policeCars.length === cops.length - 1,
         `${ht.policeCars.length} of ${cops.length}`);
       check('one orb a getaway', spook.state.taken && !spook.state.orb);
+      check('and the light show is over with it', ['waves', 'motes', 'souls', 'shells'].every((name) => drawn(`spook-${name}`) === 0));
     }
     {
       // ...and with the traffic running, they really do get away from a taxi that is standing still.
@@ -22343,14 +22366,12 @@ let chopperOrder; // likewise
       for (let f = 0; f < 480; f++) { ht.update(1 / 60); hr.update(1 / 60); }
       ht.taxi.chompT = 0;
       let nose = 0;
-      let fat = 0;
       for (let f = 0; f < 60; f++) {
         ht.update(1 / 60);
         nose = Math.max(nose, ht.taxiGroup.rotation.z);
-        fat = Math.max(fat, ht.taxiGroup.scale.x);
       }
-      check('a bite pops the nose up, swells the taxi once, and leaves it as it was', nose > 0.5 && fat > TAXI_SCALE_TOP * 1.08
-        && ht.taxi.chompT === null && Math.abs(ht.taxiGroup.scale.x - TAXI_SCALE_TOP) < 1e-9, `nose ${nose.toFixed(2)}, ${(fat / TAXI_SCALE_TOP).toFixed(2)}x`);
+      check('a bite pops the nose up and puts it back down', nose > 0.5 && ht.taxi.chompT === null
+        && Math.abs(ht.taxiGroup.rotation.z) < 0.15, `nose ${nose.toFixed(2)}, then ${ht.taxiGroup.rotation.z.toFixed(2)}`);
       const range = () => ht.policeCars.filter((c) => c.spooked)
         .reduce((sum, c, _, all) => sum + Math.hypot(c.x - ht.taxi.x, c.z - ht.taxi.z) / all.length, 0);
       hr.spook(6);
