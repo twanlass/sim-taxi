@@ -29,6 +29,7 @@
 import { NATIVE_CITY } from './nativecity.mjs';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import * as THREE from 'three';
+import { HALF_SPAN_X, HALF_SPAN_Z, PITCH, RIVER_EXTRA } from '../src/city/grid.js';
 import { makeRng } from '../src/util/rng.js';
 import { createLayout } from '../src/city/layout.js';
 import { createTraffic, TRUCK_CHANCE, CLASSIC_CHANCE, setBridgeStunt, placeCar } from '../src/sim/traffic.js';
@@ -136,10 +137,10 @@ if (has('camera')) {
 // null; `live` false takes the stick away as a scripted route does.
 
 const E = 0; const N = 90; const W = 180; const S = -90;
-// The streets: x = -56.25 + 22.5 i (i 0..5); z = -69 + 22.5 j (j 0..3), 24, 46.5, 69 (j 4..6).
+// The streets, off the grid's own numbers: `lineZ` itself needs the layout, which is not built yet here.
 // The river runs between j 3 and 4; the arches are on i 1 and 4, the drawbridge on i 3.
-const X = (i) => -56.25 + 22.5 * i;
-const Z = (j) => (j <= 3 ? -69 + 22.5 * j : -66 + 22.5 * j);
+const X = (i) => i * PITCH - HALF_SPAN_X;
+const Z = (j) => j * PITCH - HALF_SPAN_Z + (j <= 3 ? 0 : RIVER_EXTRA);
 // One lap over the drawbridge and back: south down its west lane, round the block, north up its east.
 const LAP = [
   [X(3) - 2.25, Z(3) - 6, { reach: 3 }], [X(3) - 2.25, Z(4) + 2, { reach: 3 }], [X(3), Z(5)], [X(4), Z(5)], [X(4), Z(6)], [X(3), Z(6)],
