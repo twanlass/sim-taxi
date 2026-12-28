@@ -6,7 +6,7 @@
  *                               run (`--names santa-run`) is only built over the holidays
  *     [--worn beanie,jet]       shop parts: each is fitted once, and a copy of `taxi-part-<id>` grafted (one mesh, as
  *                               the hats are), or of the group `taxi-<id>` if it has one, which Game/PartsMesh.swift
- *                               puts on the taxi. The rocket brings the steel trunk it is sunk in and the motor with its scoop
+ *                               puts on the taxi. The rocket brings the steel trunk it is sunk in and its red hood
  *                               on it. The monster wheels are `monster-front-left` and so on, and `monster-frame` (Game/TaxiParts.swift)
  *     [--swap drawbridge]       a web change to the shape of something the kit already has: its subtree is
  *                               rewritten in place, node for node, so the two trees must match by name and order
@@ -56,7 +56,7 @@ names.push(...await page.evaluate(async (ids) => {
   const { crestGeometry } = await import('/src/geometry/mohawk.js');
   const taxi = scene.getObjectByName('taxi');
   // What a part puts on the taxi beside itself, and the part it has to be on with to do it.
-  const besides = { jet: { on: { engine: 1 }, meshes: ['taxi-part-jet-mount', 'taxi-part-motor-rocket'] } };
+  const besides = { jet: { on: { engine: 1 }, meshes: ['taxi-part-jet-mount', 'taxi-part-hood-rocket'] } };
   return ids.flatMap((id) => {
     const also = besides[id] ?? { on: {}, meshes: [] };
     // The monster wheels are five meshes of one part.

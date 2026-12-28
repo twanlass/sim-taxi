@@ -977,9 +977,9 @@ final class Game {
     /// flame leaves it; what it does to the driving is the driving's to read.
     func setTaxiFit(_ fit: TaxiFit) {
         taxiMesh?.parts.set(fit)
-        crash?.taxiRig.fit(bar: fit.bar, engine: fit.engine)
+        crash?.taxiRig.fit(bar: fit.bar, engine: fit.motor, rocket: fit.jet)
         traffic.taxi.ride = fit.ride * TAXI_SCALE
-        traffic.taxi.sidePipes = fit.engine ? TAXI_SIDE_PIPES : nil
+        traffic.taxi.sidePipes = fit.jet ? TAXI_ROCKET_PIPE : fit.engine ? TAXI_SIDE_PIPES : nil
         traffic.taxi.noseReach = fit.bar ? TAXI_NOSE_BAR : TAXI_NOSE
     }
     var taxiFit: TaxiFit { taxiMesh?.parts.fit ?? TaxiFit() }

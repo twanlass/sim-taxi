@@ -87,7 +87,7 @@ export function wearSplashPart(taxi, id, at) {
       neck: 0.68 + 0.5 * p.up - 0.2 * p.ring + 0.12 * p.drag,
       jaw: 0.95 * Math.max(p.up, p.drag), level: 1, head: 1 + 0.45 * p.up + 0.3 * p.drag,
     }),
-    // It lights with the side pipes, and rocks on its bolts under the landings.
+    // It lights as the plume would, and rocks on its bolts under the landings.
     jet: (p, t) => {
       const { frame, flames } = taxi.jet;
       frame.rotation.z = 0.09 * p.ring + 0.06 * p.drag;

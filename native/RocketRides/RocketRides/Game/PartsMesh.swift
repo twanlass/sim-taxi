@@ -20,8 +20,6 @@ final class PartsMesh {
     private let magnet: (rig: KitNode, horseshoe: KitNode, mount: KitNode, zap: [KitNode])?
     private let seat: (base: KitNode, spring: KitNode, seat: KitNode, frame: KitNode)?
     private let jet: (rig: KitNode, engine: KitNode, mount: KitNode, flames: [KitNode])?
-    /// The hot rod motor, and the same one with the rocket's scoop and fuel lines, which stands in for it.
-    private let motors: (plain: KitNode, fed: KitNode)?
     private let goose: (bird: KitNode, meshes: [KitNode], head: KitNode, jaw: KitNode)?
     private let disco: (post: KitNode, ball: KitNode, rig: KitNode)?
     private let hats: [(id: String, roof: KitNode, goose: KitNode, disco: KitNode, seat: KitNode)]
@@ -69,7 +67,8 @@ final class PartsMesh {
             if let e = kit.node("taxi-part-jet", under: r), fire.count == JET_FLAMES { jet = (r, e, m, fire) } else { jet = nil; lost.append("taxi-jet's parts") }
             r.visible = true
         } else { jet = nil }
-        if let p = node("taxi-part-motor"), let f = grafted("taxi-part-motor-rocket") { motors = (p, f) } else { motors = nil }
+        // The red hood that comes with it is a hood: it is the damage rig's to show and swing (TaxiDamageRig.swift).
+        _ = grafted("taxi-part-hood-rocket")
         if let g = node("taxi-goose"), let b = node("taxi-part-goose"), let n = node("taxi-part-goose-neck"),
            let h = node("taxi-part-goose-head"), let j = node("taxi-part-goose-jaw") {
             goose = (g, [b, n, h, j], over(h), j)
@@ -165,11 +164,6 @@ final class PartsMesh {
                 flame.visible = n == fire.n
                 flame.scale = f3(V3(fire.long, fire.wide, fire.wide))
             }
-        }
-        if let m = motors {
-            let fed = rig.has("engine") && rig.drawn("jet")
-            show(m.plain, rig.has("engine") && !fed)
-            show(m.fed, fed)
         }
         if let g = goose {
             for n in g.meshes { show(n, rig.has("goose")) }

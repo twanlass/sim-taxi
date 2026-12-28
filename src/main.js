@@ -189,7 +189,7 @@ import { createIris, IRIS_HOLD_MS, IRIS_SHUT_MS, IRIS_BLACK_MS } from './game/ir
 import { recordRun, lastName, clearScores, loadScores, SHIFT_TABLE } from './game/highscores.js';
 import { loadLocoTuning, saveLocoTuning, clearLocoTuning } from './game/locostash.js';
 import {
-  TAXI_TAILPIPE_BACK, TAXI_TAILPIPE_HEIGHT, TAXI_SIDE_PIPES, TAXI_REAR_AXLE_BACK, TAXI_REAR_TRACK,
+  TAXI_TAILPIPE_BACK, TAXI_TAILPIPE_HEIGHT, TAXI_SIDE_PIPES, TAXI_ROCKET_PIPE, TAXI_REAR_AXLE_BACK, TAXI_REAR_TRACK,
   TAXI_FRONT_AXLE_FWD, TAXI_FRONT_TRACK, TAXI_SCALE,
   PARTS_HOLD,
 } from './geometry/taxi.js';
@@ -1713,7 +1713,7 @@ function wearParts() {
   traffic.taxi.monster = garageParts.level('monster') > 0;
   traffic.taxi.motor = gear.top * gear.loco;
   traffic.taxi.noseReach = traffic.taxiNoseReach();
-  traffic.taxi.sidePipes = garageParts.level('engine') ? TAXI_SIDE_PIPES : null;
+  traffic.taxi.sidePipes = garageParts.level('jet') ? TAXI_ROCKET_PIPE : garageParts.level('engine') ? TAXI_SIDE_PIPES : null;
 }
 /** The cash banked by earlier days, where this run may spend it: a pinned day neither has it nor saves. */
 const bankedCash = () => (today !== null && !today.pinned && runMode !== 'arcade' ? loadWeek(weekStore).bank : 0);
@@ -1876,7 +1876,7 @@ const ejector = createEjector({
 });
 scene.add(ejector.stream);
 for (const tongue of [...ejector.flame, ...ejector.blast]) markEmissive(tongue, 'flame');
-// The rocket engine (shop part `jet`, game/jet.js): Loco Mode's fire off the trunk, over the hot rod's own.
+// The rocket engine (shop part `jet`, game/jet.js): Loco Mode's fire off the trunk, in place of the plume.
 const jet = createJet({ taxi: traffic.taxi, group: traffic.taxiGroup, ...traffic.taxiJet, fitted: () => wornParts.jet > 0 });
 for (const flame of traffic.taxiJet.flames) markEmissive(flame, 'flame');
 // Hit hard enough, low enough, the taxi loses whichever of the three it has (game/partloss.js).

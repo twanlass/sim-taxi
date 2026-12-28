@@ -176,7 +176,7 @@ import { createGarageRoom, ROOM, ROOM_VIEW } from '../src/geometry/garageroom.js
 import { onScreen } from '../src/game/garagecards.js';
 import { STORM, STORM_TIME, createStorm, stormAt, whirlAt } from '../src/game/repairstorm.js';
 import { billRows } from '../src/game/garagebill.js';
-import { TAXI_DECK_Y, TAXI_TAILPIPE_BACK, TAXI_SIDE_PIPES, TAXI_REAR_AXLE_BACK, TAXI_TAILPIPE_HEIGHT, TAXI_SCALE as TAXI_SCALE_TOP } from '../src/geometry/taxi.js';
+import { TAXI_DECK_Y, TAXI_TAILPIPE_BACK, TAXI_SIDE_PIPES, TAXI_ROCKET_PIPE, TAXI_REAR_AXLE_BACK, TAXI_TAILPIPE_HEIGHT, TAXI_SCALE as TAXI_SCALE_TOP } from '../src/geometry/taxi.js';
 import { createLocoFlame, setFlameStyle } from '../src/game/locoflame.js';
 import { createParcel, PARCEL_CENTRE_Y } from '../src/geometry/parcel.js';
 import { createFoodOrder } from '../src/geometry/food.js';
@@ -5866,8 +5866,8 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       // its mount, twenty-one, and the ejector seat, its plate and its spring, twenty-four. The roof's take it to
       // thirty without the mirror ball, whose tiles have no paint to light. And the two back doors that
       // swing open for a rider (`openDoor`, geometry/streettaxi.js): thirty-two.
-      // The roof's had one hat, and there are four, one of them with its hair apart: thirty-six. And the rocket engine, its steel trunk and the
-      // motor with its scoop, the paint exhaust's pipes and the extra life's halo: forty-one. And
+      // The roof's had one hat, and there are four, one of them with its hair apart: thirty-six. And the rocket engine, its steel trunk and
+      // its red hood, the paint exhaust's pipes and the extra life's halo: forty-one. And
       // the monster wheels and their frame: forty-six.
       moved.filter(Boolean).length === 46
       && new Set(movedTo).size === 1
@@ -11707,6 +11707,9 @@ function rideToPickup() {
       check('the hot rod burns a flame out of each side pipe, and the stock car one out of the tail',
         apart.every((d) => Math.abs(d - 2 * TAXI_SIDE_PIPES.side) < 1e-6) && !r1.visible && Math.abs(r0.position.z) < 1e-6,
         `${apart.map((d) => d.toFixed(2)).join(', ')} apart`);
+      // The rocket engine is the only fire on the taxi: the plume goes out under it, and still heats the pedal.
+      for (let step = 0; step < 30; step++) rod.update(1 / 60, { ...still, sidePipes: TAXI_ROCKET_PIPE }, true, step > 15);
+      check('no Loco plume with the rocket engine on, held or kicking', !rod.group.visible && rod.state.heat === 1, `heat ${rod.state.heat}`);
     }
 
     // `?flames=classic` splays the pair into the old V, tips 3.1 apart.
@@ -14893,14 +14896,24 @@ function rideToPickup() {
 
     // The rocket engine (game/jet.js): dark until Loco Mode, one flame at a time while it is on, and out after.
     {
-      const up = () => ['motor', 'motor-rocket', 'jet-mount'].filter((n) => car.group.getObjectByName(`taxi-part-${n}`).visible).join();
+      const up = () => ['motor', 'hood-rocket', 'jet-mount'].filter((n) => car.group.getObjectByName(`taxi-part-${n}`).visible).join();
       car.setParts({ engine: 1, jet: 0 });
       const before = up();
       car.setParts({ engine: 0, jet: 1 });
       const alone = up();
       car.setParts({ engine: 1, jet: 1 });
-      check('the rocket brings its steel trunk, and the hot rod motor changes for the one with the scoop',
-        before === 'motor' && alone === 'jet-mount' && up() === 'motor-rocket,jet-mount', `${before} | ${alone} | ${up()}`);
+      check('the rocket brings its steel trunk, and a red hood in place of the hot rod motor',
+        before === 'motor' && alone === up() && up() === 'hood-rocket,jet-mount' && !car.group.getObjectByName('taxi-bonnet-chequer').visible, `${before} | ${alone} | ${up()}`);
+      // It flaps about the windshield end as any other hood, with nothing under it holding it down.
+      const red = car.group.getObjectByName('taxi-part-hood-rocket');
+      const lip = () => { red.updateMatrix(); return new THREE.Vector3(1.6, 1.5, 0).applyMatrix4(red.matrix).y; };
+      car.damage.setHood(null);
+      const shut = lip();
+      car.damage.setHood(0.6);
+      const open = lip();
+      const yellow = car.group.getObjectByName('taxi-hood-hinge').visible;
+      car.damage.setHood(null);
+      check('the red hood flaps like a bare one', open - shut > 0.3 && !yellow && Math.abs(lip() - 1.5) < 1e-6, `${(open - shut).toFixed(2)} up`);
       const cab = { x: 0, z: 0, yaw: 0, v: 20, crashed: false, staged: false };
       let on = true;
       const jet = createJet({ taxi: cab, group: car.group, ...car.jet, fitted: () => on });

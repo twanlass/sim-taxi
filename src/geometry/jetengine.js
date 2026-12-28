@@ -6,8 +6,9 @@ import { arc, inset, skin } from './loft.js';
 import { FRAMES, LEN, tongueGeometry } from './firetongue.js';
 
 // The rocket engine (shop part `jet`, game/jet.js): a rocket sunk through the trunk the way the hot rod motor
-// stands up through the hood, and the fire that comes out of it. The step up from that motor, which it needs under the
-// hood first (`needs`, game/upgrades.js) and which grows a scoop when it goes on (`streetMotor`, streettaxi.js).
+// stands up through the hood, and the fire that comes out of it. The step up from that motor, which it needs first
+// (`needs`, game/upgrades.js) and which it takes the place of: the hood shuts, in red with a rocket on it
+// (`rocketHood`, streettaxi.js). A wide steel scoop there was tried and cut.
 //
 // The first one was a whole jet engine on pylons over the lid, and Tyler (2026-12-27) wanted it "more integrated and
 // less like a giant rocket engine just strapped to a taxi", then the trunk itself in "a metal or a steel": so the back

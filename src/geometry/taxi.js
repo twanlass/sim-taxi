@@ -139,6 +139,8 @@ export const TAXI_SIDE_PIPES = Object.freeze({
   back: -SIDE_PIPE.x * TAXI_SCALE, height: SIDE_PIPE.y * TAXI_SCALE, side: SIDE_PIPE.side * TAXI_SCALE,
   splay: SIDE_PIPE.splay,
 });
+/** The rocket engine's nozzle, the one thing fire comes out of with it on. `own`: it burns its own flame (game/jet.js), not the Loco plume. */
+export const TAXI_ROCKET_PIPE = Object.freeze({ back: (JET.tail - JET.x) * TAXI_SCALE, height: JET.y * TAXI_SCALE, side: 0, splay: 0, own: true });
 
 /**
  * World height of the rear deck — the top of the body, scaled.
@@ -724,8 +726,10 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
   };
   const bar = mesh('taxi-part-bar');
   const motor = mesh('taxi-part-motor');
-  // The same motor once the rocket is on the trunk: a scoop as wide as the hood, and the fuel lines back to it.
-  const rocketMotor = mesh('taxi-part-motor-rocket');
+  // The hood once the rocket is on the trunk, in place of the motor: the shut lid in red, a rocket painted on it.
+  // Modeled in the car's own space like the lid it stands in for, and casting no more than that does.
+  const rocketHood = mesh('taxi-part-hood-rocket');
+  rocketHood.castShadow = false;
   // The paint exhaust (geometry/paintpipe.js). What is in it is a run of the geometry's own colors.
   const pipes = mesh('taxi-part-paint');
   let ink = null;
@@ -852,6 +856,8 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     fist.position.copy(d);
   };
   damage.onHood = (angle) => {
+    rocketHood.rotation.z = angle;
+    rocketHood.position.set(...damage.hoodSwing(angle));
     if (seat.rotation.z === angle) return;
     seat.rotation.z = angle;
     placeGlove();
@@ -1033,11 +1039,11 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
       if (fitted.bar) wear(bar, get(`bar${fitted.bar}`, () => (BODY ? BODY.bar(LOOK.bar) : bullBarGeometry(fitted.bar))));
       setShown(bar, fitted.bar > 0);
       if (fitted.engine) wear(motor, get(`motor${fitted.engine}`, () => (BODY ? BODY.motor(LOOK.motor) : motorGeometry(fitted.engine))));
-      // The old box body keeps the one motor.
-      const fed = Boolean(BODY && fitted.engine && fitted.jet);
-      if (fed) wear(rocketMotor, get('motor-rocket', () => BODY.motor(LOOK.motor, true)));
-      setShown(motor, fitted.engine > 0 && !fed);
-      setShown(rocketMotor, fed);
+      // The old box body keeps its motor.
+      const red = Boolean(BODY && fitted.jet);
+      if (red) wear(rocketHood, get('hood-rocket', () => BODY.rocketHood()));
+      setShown(motor, fitted.engine > 0 && !red);
+      setShown(rocketHood, red);
       if (fitted.paint) {
         wear(pipes, get('paint', paintPipeGeometry));
         if (ink) inkPipes(pipes.geometry, ink);
@@ -1437,7 +1443,7 @@ function buildDamage(group, lightPods, bumpers, chrome, mirrors, fitted = {}) {
   // The bonnet with a motor through it: still there on the new body, checked only down its nose.
   const bonnets = BODY ? [bonnetChequer.geometry, BODY.lid(1, true)] : [];
   const showBonnet = () => {
-    bonnetChequer.visible = !hoodHinge.visible && (Boolean(BODY) || !fitted.engine);
+    bonnetChequer.visible = !hoodHinge.visible && (BODY ? !fitted.jet : !fitted.engine);
     if (!BODY) return;
     const geometry = bonnets[fitted.engine ? 1 : 0];
     bonnetChequer.geometry = geometry;
@@ -1592,21 +1598,22 @@ function buildDamage(group, lightPods, bumpers, chrome, mirrors, fitted = {}) {
     /** The bonnet's opening angle in radians (free edge up), or null to put it away. */
     setHood(angle) {
       const strapped = fitted.glove && fitted.bar;
-      // The old box body's hot rod has no bonnet at all, only the motor.
-      const sprung = angle != null && !(PARTS_HOLD && (fitted.engine || strapped)) && (Boolean(BODY) || !fitted.engine);
-      const drawn = sprung ? angle * Math.min(strapped ? HOOD_STRAPPED : 1, fitted.engine ? HOOD_MOTOR : 1) : 0;
+      // The old box body's hot rod has no bonnet at all, only the motor. The rocket's red one is shut paint, no motor.
+      const red = Boolean(BODY && fitted.jet);
+      const motor = fitted.engine && !red;
+      const sprung = angle != null && !(PARTS_HOLD && (motor || strapped)) && (Boolean(BODY) || !motor);
+      const drawn = sprung ? angle * Math.min(strapped ? HOOD_STRAPPED : 1, motor ? HOOD_MOTOR : 1) : 0;
       // The hot rod's bonnet, the one with the hole for the motor, is the shut one swung about the same
       // hinge: it is modeled in the car's own space, so its origin goes round as well.
-      const shown = sprung && !fitted.engine;
+      const shown = sprung && !motor && !red;
       setShown(hoodHinge, shown);
       setShown(bay, sprung);
       showBonnet();
       // +z lifts the free end here, where it runs forward of the hinge; the boot's runs back.
       if (shown) hoodHinge.rotation.z = drawn;
-      const swung = fitted.engine ? drawn : 0;
+      const swung = motor ? drawn : 0;
       bonnetChequer.rotation.z = swung;
-      bonnetChequer.position.set(hoodX - hoodX * Math.cos(swung) + BODY_TOP * Math.sin(swung),
-        BODY_TOP - hoodX * Math.sin(swung) - BODY_TOP * Math.cos(swung), 0);
+      bonnetChequer.position.set(...this.hoodSwing(swung));
       this.onHood?.(drawn);
     },
     /**
@@ -1660,6 +1667,9 @@ function buildDamage(group, lightPods, bumpers, chrome, mirrors, fitted = {}) {
       setShown(brokenScreen, false);
     },
     hoodX,
+    /** Where the origin of a lid modeled in the car's own space goes as it opens to `angle`. */
+    hoodSwing: (angle) => [hoodX - hoodX * Math.cos(angle) + BODY_TOP * Math.sin(angle),
+      BODY_TOP - hoodX * Math.sin(angle) - BODY_TOP * Math.cos(angle), 0],
     /** Told the hood's angle whenever it is set, 0 for shut: the glove is bolted to it. */
     onHood: null,
     /** ...and the trunk lid's, for what is bolted to that. */

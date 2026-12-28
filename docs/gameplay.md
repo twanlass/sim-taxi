@@ -5804,12 +5804,14 @@ face down over the trunk while the taxi goes in and out of the garage, whose doo
 
 **The rocket engine** (`jet`, `game/jet.js`) is a rocket sunk through the trunk (`geometry/jetengine.js`): a steel cowl
 faired into the rear window, a red barrel with a white stripe, and the nozzle out past the bumper. The trunk itself turns to
-riveted steel from shoulder to shoulder, with two red fins (`jetMountGeometry`), and the hot rod motor changes with it: one
-steel scoop nearly as wide as the hood in place of the blower's, and red fuel lines along the belt to the trunk
-(`streetMotor(T, level, true)`, geometry/streettaxi.js). It was a whole jet engine on pylons over the lid, and Tyler
-(2026-12-27) wanted it "more integrated and less like a giant rocket engine just strapped to a taxi", and the motor to
-"visually evolve". The old box body (`?taxibody=classic`) keeps its one motor. It burns whenever Loco Mode is on, and through a
-drift's kick, beside the hot rod's own two side pipes. It lights with a bang, half as long again, and settles in about a
+riveted steel from shoulder to shoulder, with two red fins (`jetMountGeometry`). The hot rod motor comes off with its side
+pipes, and the hood shuts over where it was, painted red with a white rocket on it (`rocketHood`, geometry/streettaxi.js);
+what the motor does to the drive stays. It was a whole jet engine on pylons over the lid, and Tyler (2026-12-27) wanted it
+"more integrated and less like a giant rocket engine just strapped to a taxi". A wide steel scoop on the hood came between,
+and he cut it: "paint the hood red and put a little like rocket symbol or something on it. No scoop, cowl, nothing". The
+old box body (`?taxibody=classic`) keeps its motor. It burns whenever Loco Mode is on, and through a drift's kick, and it
+is the only fire on the taxi: the Loco plume is not drawn, so a drift chain's violet, blue and teal are not either, and the
+bark on the press comes out of the nozzle (`TAXI_ROCKET_PIPE`, geometry/taxi.js). It lights with a bang, half as long again, and settles in about a
 third of a second. The flame is the Loco plume's own shape (`geometry/firetongue.js`), 4.3 units long to the plume's 3,
 and a mesh on the car rather than a pool in the world, so it goes over a jump and round a roll with it, and the crash
 replay's tape has it.
