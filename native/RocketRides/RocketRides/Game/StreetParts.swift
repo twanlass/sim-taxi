@@ -8,10 +8,10 @@ import simd
 
 /// `disco` shares the goose's spot on the roof and `eject` the magnet's on the trunk, and there is
 /// one hat and one item at a time, so `all` is the goose, the magnet, the sombrero and the oil.
-private let NOT_IN_ALL: Set<String> = ["monster", "eject", "disco", "siren", "beanie", "cowboy", "life"]
-let PART_IDS = ["bar", "engine", "tyres", "monster", "cham", "glove", "magnet", "oil", "eject", "goose", "disco", "siren", "paint", "sombrero", "beanie", "cowboy", "life"]
+private let NOT_IN_ALL: Set<String> = ["monster", "eject", "disco", "siren", "beanie", "cowboy", "mohawk", "life"]
+let PART_IDS = ["bar", "engine", "tyres", "monster", "cham", "glove", "magnet", "oil", "eject", "goose", "disco", "siren", "paint", "sombrero", "beanie", "cowboy", "mohawk", "life"]
 /// geometry/rooftoys.js `HATS`.
-let HAT_IDS = ["sombrero", "beanie", "cowboy"]
+let HAT_IDS = ["sombrero", "beanie", "cowboy", "mohawk"]
 /// `?parts=glove,magnet` (or `all`), here `-parts`: parts on the taxi without going to the shop, in the
 /// order they were named. Unknown names are dropped; nil when it is absent.
 func partsNamed(_ raw: String?) -> [String]? {
