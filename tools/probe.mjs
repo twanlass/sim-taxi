@@ -203,7 +203,7 @@ import {
   bounceOffset, KICK_SCALE, KICK_HOP, RIM_SCALE, RIM_OFFSET, EMISSIVE, HIGHLIGHT_EMISSIVE,
   DIAMOND_HALF_H, BOUNCE_HEIGHT, PLUMBOB_CLASSIC, HOURGLASS_TILT, insideHourglass, MARKER_SHAPE, PIE_TURN, PIE_FACES_PER_WEDGE, pieWedgeOf, PIE_SLICES, PIE_RIM, pieShown,
 } from '../src/geometry/diamond.js';
-import { edgeFadeFor, edgeSizeFor, spreadAlongBand } from '../src/game/farepointers.js';
+import { cutoutStep, edgeFadeFor, edgeSizeFor, spreadAlongBand } from '../src/game/farepointers.js';
 import { BACKGROUND_SCALE, CRYSTAL_TOP, createFareMarker, sliceKnockScale } from '../src/game/faremarker.js';
 import { QUESTION_GEO } from '../src/geometry/questionmark.js';
 import { ROBBER } from '../src/geometry/people.js';
@@ -4646,6 +4646,13 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
   check('...and a fainter one, on the same distance',
     edgeFadeFor(40) === 0 && Math.abs(edgeFadeFor(120) - 0.45) < 1e-9
     && edgeFadeFor(60) > 0 && edgeFadeFor(60) < edgeFadeFor(100));
+  // Held sideways on an iPhone 17 Pro (402 high, 62 of inset): on the glass at the ends of the side, round
+  // the Dynamic Island in the middle (its inner edge is 51 in, and half an icon is 16), and no jump between.
+  const steps = Array.from({ length: 403 }, (_, y) => cutoutStep(y, 402, 62));
+  check('an off-screen rider parks at the glass, and steps in only round the camera cutout',
+    steps[64] === 30 && steps[350] === 30 && steps[201] >= 51 + 16 && steps[201 - 63] >= 51 + 16
+    && cutoutStep(201, 402, 0) === 30
+    && steps.every((v, y) => y === 0 || Math.abs(v - steps[y - 1]) < 2), `${steps[64]} / ${steps[201]}`);
   // Two pies either side of the band's top-left corner are neighbours, though the perimeter's own
   // count puts them a lap apart.
   const cornered = [{ px: 40, py: 36, off: 50 }, { px: 36, py: 44, off: 50 }];
@@ -26947,8 +26954,28 @@ for (const viewName of ['side', 'quarter']) {
   check(`splash (${viewName}): the taxi and its flame are out of frame at exitTime, at every aspect`, notGone.length === 0,
     notGone.length ? `still in frame at ${notGone.join(', ')}` : '');
   const landed = splash.splashPose(splash.LAND + 1e-4, 1);
-  check(`splash (${viewName}): it lands on the road at LAND, and lands facing the way it leaves`,
-    landed.y < 0.6 && Math.abs(landed.yaw - heading) < 1e-3, `y ${landed.y.toFixed(2)}, yaw ${landed.yaw.toFixed(3)}`);
+  // Side-on it lands turned toward the camera and drives out of it; the three-quarter view lands straight.
+  const angle = viewName === 'side' ? splash.LAND_ANGLE : 0;
+  const leaves = splash.splashPose(splash.exitTime(1), 1);
+  check(`splash (${viewName}): it lands on the road at LAND, turned ${(angle * 180 / Math.PI).toFixed(0)}° toward the camera, and leaves straight`,
+    landed.y < 0.6 && Math.abs(landed.yaw - (heading - angle)) < 1e-3 && Math.abs(leaves.yaw - heading) < 0.02,
+    `y ${landed.y.toFixed(2)}, yaw ${landed.yaw.toFixed(3)}, leaving at ${leaves.yaw.toFixed(3)}`);
+  // It steers out of the angle without a jump, turning only left, and drives where its nose points.
+  let jump = 0;
+  let back = 0;
+  let slide = 0;
+  for (let t = splash.LAND + 1e-4; t < splash.exitTime(1); t += 1 / 240) {
+    const a = splash.splashPose(t, 1);
+    const b = splash.splashPose(t + 1 / 240, 1);
+    back = Math.max(back, a.yaw - b.yaw);
+    const moved = Math.hypot(b.x - a.x, b.z - a.z);
+    jump = Math.max(jump, b.yaw - a.yaw, t < splash.IGNITE ? moved : 0);
+    if (t < splash.IGNITE) continue;
+    const mid = (a.yaw + b.yaw) / 2;
+    slide = Math.max(slide, Math.abs((b.x - a.x) * Math.sin(mid) + (b.z - a.z) * Math.cos(mid)) / moved);
+  }
+  check(`splash (${viewName}): it steers out of the landing in one smooth left`,
+    back < 1e-9 && jump < 0.05 && slide < 0.02, `back ${back.toFixed(4)}, jump ${jump.toFixed(4)}, slide ${slide.toFixed(4)}`);
   const phone = 390 / 844;
   check(`splash (${viewName}): the fade waits a second on the empty patch after the car has gone`,
     Math.abs(splash.fadeAt(phone) - splash.exitTime(phone) - 1) < 1e-9,
