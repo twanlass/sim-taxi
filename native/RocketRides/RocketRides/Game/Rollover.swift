@@ -7,7 +7,7 @@ import Foundation
 
 /// geometry/streettaxi.js `MONSTER`, car-local.
 enum MONSTER {
-    static let r = 0.82, lift = 0.5, axle = 1.08, z = 0.98
+    static let r = 0.82, lift = 0.5, axle = 1.08, z = 0.98, tread = 0.56
 }
 
 private let TALL = 1.25

@@ -3484,6 +3484,9 @@ calls `setTaxiFit` for the four looks above and hands the rest to the rig, the c
   hangs the front pair on the stock wheels so they steer. `Car.ride` stands the taxi up, `Game/Rollover.swift` is
   the climb and the flat cars, and `Collisions.rolls` picks the contact. In the cloud, six runs of the collisions, the getting up and the
   climb together agree with the web's to 1e-7 over 2520 frames. The drawing has not been run on a device.
+- **Worn out parts** fall off in the garage as on the web (`Game/PartFall.swift`), with two differences. What falls are clones
+  of the taxi's nodes under the room, made once. The rust is a `TaxiPatch` of the kit's own mesh, which the clone shares
+  with the taxi, so trying a new set on while the old one lies there clears the floor first; and the rusty wheels keep their finish.
 - **The rider in the ejector seat is posed in the world every frame,** where the web hangs them off the seat.
   The crash tape gets them as a node of their own (`SeatedRiderNode`, `GuestTape.swift`). The air behind an
   ejected rider is one node, `eject-stream`, whose every corner is rewritten as a `TaxiPatch`.

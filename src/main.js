@@ -2168,8 +2168,10 @@ let garageVisits = 0;
 function shopBench() {
   const parts = createTaxiParts(null, { pack: garagePack });
   parts.load(false);
-  const visit = () => garageShop.open({
-    cash: 600, parts: parts.parts(), offer: parts.offer(`bench ${garageVisits}`, shopRng), health: 0.5, no: 417 + garageVisits++,
+  // `?shop&parts=monster` drives in with them on, a shift old.
+  const visit = () => { parts.put(urlParts); open(parts.wearOut(`bench ${garageVisits}`)); };
+  const open = (worn) => garageShop.open({
+    cash: 600, parts: parts.parts(), offer: parts.offer(`bench ${garageVisits}`, shopRng), health: 0.5, no: 417 + garageVisits++, worn,
   }, {
     onPay: (ids) => parts.fit(ids.filter((id) => id !== REPAIR_ID)),
     onReroll: () => parts.reroll(shopRng),
@@ -2221,7 +2223,14 @@ const depotRun = garage && !shot
             wearParts();
           };
           const out = () => { sfx?.duckMusic(false); resume(worked); };
-          const inside = () => garageShop.open({
+          const inside = () => {
+            // What was good for one shift comes off first, so it can be dealt again (game/partfall.js).
+            const worn = garageParts.wearOut(shopBreak());
+            if (worn.length) wearParts();
+            open(worn);
+          };
+          const open = (worn) => garageShop.open({
+            worn,
             cash: bankedCash() + fares.state.money,
             parts: garageParts.parts(),
             offer: garageParts.offer(shopBreak(), shopRng),

@@ -554,7 +554,10 @@ final class Game {
         func visit() {
             no += 1
             own.load(false)
-            room.open(ShopVisit(cash: 600, parts: own.parts(), offer: show(own.offer("bench \(no)", rng)), health: 0.5, flat: nil),
+            // `-parts monster` drives in with them on, a shift old.
+            own.put((parts?.named ?? []).map { (id: $0, level: 1) })
+            let worn = own.wearOut("bench \(no)")
+            room.open(ShopVisit(cash: 600, parts: own.parts(), offer: show(own.offer("bench \(no)", rng)), health: 0.5, flat: nil, worn: worn),
                       ShopTill(onPay: { own.fit($0) }, onReroll: { _ in show(own.reroll(rng)) }, onLeave: visit, onFail: {}))
         }
         visit()
@@ -965,8 +968,12 @@ final class Game {
 
     /// The taxi's meshes the garage's parts rewrite (Game/TaxiParts.swift), for the renderer.
     func taxiPatches(bake: (String) -> BakedMesh?) -> [TaxiPatch] {
-        (taxiMesh?.parts.patches(bake: bake) ?? []) + (taxiMesh?.street?.patches(bake: bake) ?? [])
-            + (parts?.patches() ?? [])
+        var out = taxiMesh?.parts.patches(bake: bake) ?? []
+        out += taxiMesh?.street?.patches(bake: bake) ?? []
+        out += parts?.patches() ?? []
+        // What wore out over the shift, rusty in the garage.
+        if garageMenu != nil, let room = garageRoom { out += room.fall.patches(bake: bake) }
+        return out
     }
 
     /// main.js `fitSavedParts()`: the parts this run starts with.
