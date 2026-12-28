@@ -6,6 +6,7 @@ import { bindPaint, PaintNodeMaterial } from './gpupaint.js';
 import { createCloudNodes } from './gpuclouds.js';
 import { createPaving } from './gpupaving.js';
 import { createSnowNodes } from './gpusnow.js';
+import { createTrailNodes } from './gputrail.js';
 import { MATPROPS_CLASSIC, patchProc } from '../city/procmat.js';
 import { PALETTE, plazaLook } from '../palette.js';
 import {
@@ -1159,13 +1160,74 @@ vec3 snowCover(vec3 base, vec3 w, float up) {
 	return mix(base, mix(snow, slush, smoothstep(0.05, 0.65, track)), amt);
 }
 `;
+/**
+ * The paint exhaust's trail (game/painttrail.js, where the map is explained), over the snow and everything else
+ * that faces up at street level. It rides the snow's seam: the same materials, the same world position, and no
+ * program of its own. `util/gputrail.js` is the WebGPU twin; keep the two in step.
+ *
+ * - `uTrail`: x 1 once anything has been painted; y how much of the last shift's paint is left, 1 to 0; z the
+ *   side of the square of ground the map covers, centred on the origin.
+ * - The map is cut at 0.5 for a clean edge. The second read is a step toward the light: where the paint is
+ *   deeper there the rim faces away and darkens, and where it is thinner the rim catches the light.
+ * - The old coat's cut climbs past the most the map holds as it dries, sooner in some patches than others, so it
+ *   shrinks and breaks up instead of going see-through.
+ */
+export const TRAIL_UNIFORMS = {
+  uTrail: { value: new THREE.Vector4(0, 0, 160, 0) },
+  uTrailInk: { value: new THREE.Color(PALETTE.trailInks[0]) },
+  uTrailOld: { value: new THREE.Color(PALETTE.trailInks[1]) },
+  tTrail: { value: (() => {
+    const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
+    t.needsUpdate = true;
+    return t;
+  })() },
+};
+const TRAIL_GLSL = /* glsl */ `
+uniform vec4 uTrail;
+uniform vec3 uTrailInk;
+uniform vec3 uTrailOld;
+uniform sampler2D tTrail;
+vec3 trailCoat(vec3 base, vec3 ink, float v, float toward, float cut, float px, float shine) {
+	float a = smoothstep(cut - px, cut + px, v);
+	float slope = v - toward;
+	vec3 wet = ink * (1.0 - 0.42 * smoothstep(0.02, 0.2, -slope));
+	// The light runs along just inside the edge, a line and not a band.
+	float line = smoothstep(cut + 0.07, cut + 0.12, v) * (1.0 - smoothstep(cut + 0.17, cut + 0.24, v));
+	wet = mix(wet, vec3(1.0), 0.55 * line * smoothstep(0.1, 0.2, slope) + 0.3 * shine);
+	return mix(base, wet, a * 0.97);
+}
+vec3 trailPaint(vec3 base, vec3 w, float up, float unit) {
+	if (uTrail.x <= 0.0) return base;
+	float top = 0.75;
+	#ifdef SNOW_DECK
+	top = 100.0;
+	#endif
+	if (up < 0.6 || w.y > top || w.y < -0.3) return base;
+	vec2 at = w.xz / uTrail.z + 0.5;
+	vec2 now = texture2D(tTrail, at).rg;
+	if (now.r + now.g <= 0.0) return base;
+	vec2 lit = texture2D(tTrail, at + vec2(-0.05, -0.27) / uTrail.z).rg;
+	float px = clamp(unit * 0.8, 0.01, 0.2);
+	float n = snowNoise(w.xz * 0.9);
+	float shine = smoothstep(0.74, 0.78, n);
+	vec3 c = base;
+	if (uTrail.y > 0.0) {
+		float cut = 0.5 + (1.0 - uTrail.y) * (0.3 + 0.7 * n) * 1.4;
+		c = trailCoat(c, uTrailOld * 0.8, now.g, lit.g, cut, px, 0.0);
+	}
+	return trailCoat(c, uTrailInk, now.r, lit.r, 0.5, px, shine * smoothstep(0.85, 0.95, now.r));
+}
+`;
 const SNOW_FRAGMENT = /* glsl */ `
-	diffuseColor.rgb = snowCover(diffuseColor.rgb, vSnowWorld,
-		abs(normalize(cross(dFdx(vSnowWorld), dFdy(vSnowWorld))).y));
+	{
+		float faceUp = abs(normalize(cross(dFdx(vSnowWorld), dFdy(vSnowWorld))).y);
+		diffuseColor.rgb = snowCover(diffuseColor.rgb, vSnowWorld, faceUp);
+		diffuseColor.rgb = trailPaint(diffuseColor.rgb, vSnowWorld, faceUp, length(fwidth(vSnowWorld.xz)));
+	}
 `;
 if (GPU) {
   let nodes = null;
-  bindPropNodes({ snow: () => (snowCompiled ? (nodes ??= createSnowNodes(SNOW_UNIFORMS)) : null) });
+  bindPropNodes({ snow: () => (snowCompiled ? (nodes ??= createSnowNodes(SNOW_UNIFORMS, createTrailNodes(TRAIL_UNIFORMS))) : null) });
 }
 
 /**
@@ -2372,7 +2434,7 @@ function patchProp(material, { ao = true, gloss = null } = {}) {
     if (paint) Object.assign(shader.uniforms, PAINT_UNIFORMS);
     const snow = snowy();
     if (snow) {
-      Object.assign(shader.uniforms, SNOW_UNIFORMS);
+      Object.assign(shader.uniforms, SNOW_UNIFORMS, TRAIL_UNIFORMS);
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>
 varying vec3 vSnowWorld;`)
@@ -2387,7 +2449,7 @@ varying vec3 vSnowWorld;`)
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `#include <common>
 varying vec3 vSnowWorld;
-${material.userData.snowDeck ? '#define SNOW_DECK\n' : ''}${SNOW_GLSL}`)
+${material.userData.snowDeck ? '#define SNOW_DECK\n' : ''}${SNOW_GLSL}${TRAIL_GLSL}`)
         .replace('#include <color_fragment>', `#include <color_fragment>
 ${SNOW_FRAGMENT}`);
       if (!shader.vertexShader.includes('vSnowWorld = (modelMatrix')) throw new Error('snow: vertex hook missed');

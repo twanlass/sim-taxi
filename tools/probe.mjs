@@ -131,6 +131,8 @@ import { createEjector, EJECT_REACH, blastSize, seatPop } from '../src/game/ejec
 import { createGoose, SQUAWK_REACH } from '../src/game/goose.js';
 import { createOilSlick, createOilPuddles, SLICK_LEN, SLICK_LIFE } from '../src/game/oilslick.js';
 import { HATS, discoBallGeometry } from '../src/geometry/rooftoys.js';
+import { createPaintTrail, PIPES, TRAIL_EXTENT } from '../src/game/painttrail.js';
+import { paintPipeGeometry } from '../src/geometry/paintpipe.js';
 import { createDisco, dancingAt, DANCE_REACH } from '../src/game/disco.js';
 import { createCollisions, TAXI_HP, bumpDamage, hitImpact, impactDamage, penetration, setCrush, setCrushSplash, CRUSH_SPLASH } from '../src/sim/collisions.js';
 import { createTaxiDamage } from '../src/game/taxidamage.js';
@@ -212,6 +214,7 @@ import { createPerson, HIGHLIGHT_EMISSIVE as RIDER_HIGHLIGHT, PERSON_HIP } from 
 import { SEAT } from '../src/geometry/ejectorseat.js';
 import { POP_SCALE_DIAMOND, POP_SCALE_RIDER, POP_TIME } from '../src/game/selectpop.js';
 import { createTaxiMesh, taxiSideToward, taxiDoorPoint } from '../src/geometry/taxi.js';
+import { createTape } from '../src/game/replay.js';
 import { STREET, streetParts } from '../src/geometry/streettaxi.js';
 import { setSantaHat, spineAt, HAT_X, CONE_BASE, BAND_R, HAT_SCALE } from '../src/geometry/santahat.js';
 import { isCarOffScreen } from '../src/game/taxifinder.js';
@@ -4031,6 +4034,41 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     }
     check('the slick is wound facing up', up > 500 && down < up * 0.01, `${up} up, ${down} down`);
   }
+  // The paint exhaust (game/painttrail.js): a stripe behind the taxi, only where it drove with the part on.
+  {
+    const trail = createPaintTrail(new THREE.Scene(), makeRng(3));
+    const car = { x: -20, z: 10, yaw: 0, v: 12, boost: false };
+    const drive = (to, opts) => { for (; car.x < to; car.x += 0.2) trail.update(1 / 60, car, { on: true, ...opts }); };
+    drive(0, { on: false });
+    const unfitted = !trail.state.painted;
+    drive(30);
+    check('the paint exhaust paints behind the taxi, and only once it is fitted',
+      unfitted && trail.paintAt(15, 10) > 0.9 && trail.paintAt(-12, 10) === 0 && trail.paintAt(car.x + 1, 10) < 0.5 && trail.drops() > 0,
+      `${trail.paintAt(15, 10).toFixed(2)} behind it`);
+    drive(50, { up: 2 });
+    const over = trail.paintAt(38, 10);
+    drive(52);
+    check('it paints nothing in the air, and splats where it lands', over === 0 && trail.paintAt(50, 10) > 0.9);
+    car.x = -40; car.z = -30;
+    drive(-39.5);
+    check('a taxi put somewhere else draws no line across the city', [-20, 0, 20].every((x) => trail.paintAt(x, -10) === 0));
+    const before = trail.ink();
+    trail.update(1 / 60, car, { on: true, shift: 1 });
+    const turned = trail.ink() !== before && trail.paintAt(15, 10) === 0 && trail.paintAt(15, 10, 1) > 0.9;
+    for (let t = 0; t < 41 * 60; t++) trail.update(1 / 60, car, { shift: 1 });
+    check('a new shift is a new color, and the old paint is gone inside a minute', turned && trail.paintAt(15, 10, 1) === 0 && trail.state.old === 0);
+    trail.splat(TRAIL_EXTENT / 2, -TRAIL_EXTENT / 2, 2);
+    trail.reset();
+    check('a new run starts on a clean city, and paint off the edge of the map is no trouble', trail.data.every((v) => v === 0) && !trail.state.painted);
+
+    // The pipes: smooth, their mouths where the paint leaves from, and only their paint takes the shift's color.
+    const g = paintPipeGeometry();
+    g.computeBoundingBox();
+    const n = g.attributes.position.count;
+    check('the pipes end where the paint comes out', Math.abs(-g.boundingBox.min.x - PIPES.back) < 0.35
+      && g.boundingBox.max.z > PIPES.side && g.boundingBox.min.z < -PIPES.side && g.userData.ink > 0 && g.userData.ink < n,
+      `back to ${(-g.boundingBox.min.x).toFixed(2)}`);
+  }
 
   // The mirror ball (game/disco.js): who is near enough to dance, and its tiles.
   {
@@ -4459,7 +4497,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     const trunk = onTrunk();
     const last = String(onRoof());
     check('garage: a full taxi is only sold what would replace something',
-      last === 'disco' && trunk === 'eject' && bare.ids.length === 4 && bare.ids.filter((id) => partOf(id).spot === 'hat').length === 1 && bare.ids.every((id) => replaces(third.parts(), id)), String(bare.ids));
+      last === 'disco' && trunk === 'eject' && bare.ids.length === 4 && bare.ids.filter((id) => partOf(id).spot === 'hat').length <= 1 && bare.ids.every((id) => replaces(third.parts(), id)), String(bare.ids));
     {
       const isHat = (id) => partOf(id).spot === 'hat';
       const N = 4000; let dealt = 0; let most = 0; const seen = new Set();
@@ -4472,12 +4510,12 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       }
       // A taxi with everything but two of the hats: one in the deck, and then no pack to sell.
       const rest = createTaxiParts(null);
-      rest.put(Object.fromEntries(PARTS.filter((p) => !['goose', 'magnet', 'beanie', 'cowboy'].includes(p.id)).map((p) => [p.id, 1])));
+      rest.put(Object.fromEntries(PARTS.filter((p) => !['goose', 'magnet', 'tyres', 'beanie', 'cowboy'].includes(p.id)).map((p) => [p.id, 1])));
       const only = rest.offer('hats', dice);
       check('garage: the hats share one ticket, every hat comes up, and no deck or pack makes it two',
-        Math.abs(dealt / N - 0.2) < 0.03 && most === 1 && seen.size === 3
+        Math.abs(dealt / N - 1 / 6) < 0.03 && most === 1 && seen.size === 3
         && only.ids.filter(isHat).length <= 1 && drawParts(dice, rest.parts(), PACKED, ['beanie']).every((id) => !isHat(id))
-        && !canOpen(rest.parts(), ['goose', 'magnet', 'beanie', 'oil']) && canOpen(rest.parts(), ['goose', 'magnet']),
+        && !canOpen(rest.parts(), ['goose', 'magnet', 'tyres', 'beanie', 'oil']) && canOpen(rest.parts(), ['goose', 'magnet', 'tyres']),
         `${(100 * dealt / N).toFixed(1)}% of fun cards`);
     }
     third.fit(['goose']);
@@ -4488,8 +4526,8 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     check('garage: buying for a taken spot takes off what was there, and leaves the rest of the car',
       swapped === 'goose' && String(onRoof()) === 'disco' && onTrunk() === 'magnet' && saved.level('goose') === 1 && saved.level('disco') === 0
       && third.level('bar') === 1 && third.level('cowboy') === 1 && third.level('sombrero') === 0 && third.level('beanie') === 0
-      && replaces({ goose: 1 }, 'disco') === 'goose' && replaces({ goose: 1 }, 'goose') === null && replaces({ goose: 1 }, 'sombrero') === null && replaces({ sombrero: 1 }, 'beanie') === 'sombrero' && replaces({ beanie: 1 }, 'cowboy') === 'beanie' && replaces({ magnet: 1 }, 'eject') === 'magnet' && replaces({ goose: 1 }, 'eject') === null
-      && third.offer('next', dice).ids.length === 3);
+      && replaces({ goose: 1 }, 'disco') === 'goose' && replaces({ goose: 1 }, 'goose') === null && replaces({ goose: 1 }, 'sombrero') === null && replaces({ sombrero: 1 }, 'beanie') === 'sombrero' && replaces({ beanie: 1 }, 'cowboy') === 'beanie' && replaces({ magnet: 1 }, 'eject') === 'magnet' && replaces({ goose: 1 }, 'eject') === null && replaces({ tyres: 1 }, 'monster') === 'tyres'
+      && third.offer('next', dice).ids.length === 4);
     {
       const items = PARTS.filter((p) => p.spot === 'item').map((p) => p.id);
       const run = createTaxiParts(null);
@@ -5918,9 +5956,9 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       // its mount, twenty-one, and the ejector seat, its plate and its spring, twenty-four. The roof's take it to
       // thirty without the mirror ball, whose tiles have no paint to light. And the two back doors that
       // swing open for a rider (`openDoor`, geometry/streettaxi.js): thirty-two.
-      // The roof's had one hat, and there are three: thirty-four. The extra life's halo: thirty-five. And the oil
-      // slick's box, plate, nozzle and stream (geometry/oilplate.js) make it thirty-nine.
-      moved.filter(Boolean).length === 39
+      // The roof's had one hat, and there are three: thirty-four. And the paint exhaust's pipes and the extra life's halo: thirty-six. And the
+      // monster wheels and their frame: forty-one. And the oil slick's box, plate, nozzle and stream (geometry/oilplate.js): forty-five.
+      moved.filter(Boolean).length === 45
       && new Set(movedTo).size === 1
       && back.every((h, n) => h === dark[n]),
       `${moved.filter(Boolean).length} parts moved to ${new Set(movedTo).size} value(s), all restored ${back.every((h, n) => h === dark[n])}`);
@@ -10247,6 +10285,123 @@ function rideToPickup() {
   check('the ram bar is double the HP: a head-on wrecks on the fifth, not the third',
     hits(head) === 3 && hits(armored(head, 1)) === 5, `${head} HP, ${armored(head, 1)} with the bar`);
   check('and a graveyard wall costs a quarter', wallArmored(8, 1) === 2 && wallArmored(8, 0) === 8);
+}
+
+// --- The monster wheels: a car met nose first goes flat, and costs speed instead of HP ------
+// The taxi held on a straight line into parked traffic, with game/rollover.js drawing the climb.
+{
+  const { ROLL_MIN, ROLL_KEEP } = await import('../src/sim/collisions.js');
+  const { createRollover, riseAt, FLAT_FOR } = await import('../src/game/rollover.js');
+  const stage = ({ v = 24, gaps = [6], monster = true, truck = false, turn = 0, hp = TAXI_HP, z = 0, room = () => true }) => {
+    const cars = gaps.map((x) => ({ x, z, yaw: 0, v: 0, lane: { length: 999, path: { tangentAt: () => ({ x: 1, z: 0 }) } }, s: 100, d: 0, state: 'drive', isTruck: truck }));
+    const taxi = { isTaxi: true, x: 0, z: 0, yaw: 0, v, hp, boost: true, monster, state: 'drive' };
+    if (turn) for (const c of cars) c.yaw = turn;
+    const run = createCollisions([taxi, ...cars], taxi, { bumpStop: true, hitType: true });
+    let rolled = 0; let bumps = 0; let back = 0; let lift = 0; let landed = 0; let after = null; let rose = 0;
+    const over = createRollover({ taxi, room, onUp: () => { rose++; }, revive: () => { back++; return true; }, onLand: () => { landed++; } });
+    run.onRoll(({ other }) => { rolled++; over.flatten(other); });
+    run.onBump(() => bumps++);
+    run.onImpact(() => bumps++);
+    for (let f = 0; f < 60 * 8; f++) {
+      if (!taxi.stalled) taxi.v = Math.min(v, taxi.v + 13 / 60);
+      run.update(1 / 60);
+      over.update(1 / 60);
+      if (rolled && after === null) after = taxi.v;
+      taxi.x += taxi.v / 60;
+      lift = Math.max(lift, taxi.over.lift);
+    }
+    return { rolled, bumps, back, rose, flat: over.flats().length, lift, landed, after, hp: taxi.hp, over: taxi.over, stalled: Boolean(taxi.stalled) };
+  };
+  const one = stage({});
+  check('the monster wheels go over a car: no HP, a third of the speed, up and back down, and the car gets up again',
+    one.rolled === 1 && one.bumps === 0 && one.hp === TAXI_HP && Math.abs(one.after - 24 * ROLL_KEEP) < 0.5
+      && one.lift > 1.2 && one.lift < 2 && one.landed === 1 && one.over.lift === 0 && one.over.pitch === 0 && one.rose === 1 && one.back === 0 && one.flat === 0 && FLAT_FOR < 8,
+    `${one.rolled} rolled, ${one.bumps} hits, ${one.after?.toFixed(1)} u/s after, ${one.lift.toFixed(2)} up, ${one.rose} got up`);
+  const crowded = stage({ room: () => false });
+  const written = stage({ room: () => null });
+  check('a flat car waits for something standing over it, but not for ever, and only one taken off the road goes', crowded.rose === 1 && crowded.back === 0 && written.rose === 0 && written.back === 1);
+  check('getting up ends at its own height, on the road, and never goes under it', riseAt(9).tall === 1 && Math.abs(riseAt(1.59).tall - 1) < 0.02 && riseAt(1.59).hop < 1e-6
+    && Array.from({ length: 160 }, (_, k) => riseAt(k / 100)).every((r) => r.tall > 0.3 && r.tall < 1.45 && r.hop >= 0));
+  check('it swells past its own size as it pops', Math.max(...Array.from({ length: 160 }, (_, k) => riseAt(k / 100).tall)) > 1.3);
+  const queue = stage({ gaps: [6, 10, 14, 18, 22] });
+  check('a queue still stops it: two or three go flat at Loco and the next is a hit',
+    queue.rolled >= 2 && queue.rolled <= 3 && queue.bumps >= 1 && queue.stalled && queue.hp === TAXI_HP, `${queue.rolled} rolled, ${queue.bumps} hits`);
+  const apart = stage({ gaps: [6, 28, 50] });
+  check('cars a street apart are each gone over', apart.rolled === 3 && apart.bumps === 0, `${apart.rolled} rolled, ${apart.bumps} hits`);
+  // In the real traffic: flat in the middle of a lane, with another car coming up behind it.
+  {
+    const fTraffic = createTraffic(makeRng(seed + 46), new THREE.Scene(), CARS_DEFAULT);
+    fTraffic.warmup(1);
+    const [flat, behind] = fTraffic.cars.filter((o) => !o.isTaxi && !o.isTruck && !o.police);
+    const lane = cityNetwork().lanes.find((l) => l.length > 14 && l.gi != null) ?? cityNetwork().lanes.find((l) => l.length > 14);
+    for (const o of fTraffic.cars) if (o !== flat && o !== behind) o.staged = true;
+    const put = (car, s) => { Object.assign(car, { lane, s, state: 'drive', turn: null, turnT: 0, v: 0, knock: null, stun: 0 }); };
+    put(flat, 9);
+    put(behind, 1);
+    for (let f = 0; f < 3; f++) fTraffic.update(1 / 60);
+    fTraffic.wreckShell(flat);
+    flat.flat = true;
+    const at = { x: flat.x, z: flat.z };
+    let closest = Infinity;
+    for (let f = 0; f < 60 * 3; f++) { fTraffic.update(1 / 60); closest = Math.min(closest, Math.hypot(behind.x - at.x, behind.z - at.z)); }
+    const waited = behind.v < 0.5 && behind.state === 'drive' && behind.lane === lane;
+    const lay = Math.hypot(flat.x - at.x, flat.z - at.z);
+    const clear = fTraffic.flatHasRoom(flat);
+    fTraffic.unflatten(flat);
+    for (let f = 0; f < 60 * 20 && Math.hypot(flat.x - at.x, flat.z - at.z) < 4; f++) fTraffic.update(1 / 60);
+    check('the car behind a flat one waits, and it drives on from where it lay', waited && closest > CAR_LEN && lay === 0 && clear === true
+      && Math.hypot(flat.x - at.x, flat.z - at.z) >= 4 && Math.hypot(behind.x - flat.x, behind.z - flat.z) > CAR_LEN, `${closest.toFixed(2)} apart, waited ${waited}, room ${clear}, drove on ${Math.hypot(flat.x - at.x, flat.z - at.z).toFixed(1)}, then ${Math.hypot(behind.x - flat.x, behind.z - flat.z).toFixed(1)} apart`);
+  }
+  const slow = stage({ v: ROLL_MIN - 1 });
+  const big = stage({ truck: true });
+  const plain = stage({ monster: false });
+  check('too slow, a truck, or stock wheels, and it is an ordinary hit',
+    [slow, big, plain].every((r) => r.rolled === 0 && r.bumps >= 1) && big.hp < TAXI_HP && plain.hp < TAXI_HP);
+  const corner = stage({ hp: 0.5, z: 1.7, turn: 0.9 });
+  const wreck = stage({ hp: 0.5, truck: true });
+  check('no car costs the monster wheels HP, not on their last half point, and a truck still wrecks them',
+    slow.hp === TAXI_HP && corner.hp === 0.5 && wreck.hp <= 0, `${corner.rolled} rolled, ${corner.bumps} hits, ${corner.hp} left; truck ${wreck.hp}`);
+  // A robo-taxi, a photographer, the racer: their body is their owner's, hidden while the flat one lies there.
+  {
+    const gTraffic = createTraffic(makeRng(seed + 47), new THREE.Scene(), 4);
+    const guest = gTraffic.enterGuest({ x: 0, z: 0 }, { isTruck: false });
+    const body = new THREE.Group();
+    gTraffic.wearSkin(guest, () => {}, body);
+    guest.guestWreck = () => { body.visible = false; return new THREE.Group(); };
+    guest.guestMend = () => { body.visible = true; };
+    gTraffic.wreckShell(guest);
+    guest.flat = true;
+    const hid = !body.visible;
+    const can = gTraffic.flatHasRoom(guest);
+    gTraffic.unflatten(guest);
+    const { x, z } = guest;
+    for (let f = 0; f < 60 * 25 && Math.hypot(guest.x - x, guest.z - z) < 4; f++) gTraffic.update(1 / 60);
+    check('a flat robo-taxi, racer or photographer gets up too, and is drawn again', hid && can !== null && body.visible && Math.hypot(guest.x - x, guest.z - z) >= 4);
+    gTraffic.retireGuest(guest);
+    check('...unless its owner has taken it off the road', gTraffic.flatHasRoom(guest) === null);
+  }
+  // A highlight from before the wheels were bought plays back with them hidden: it wants its old ones.
+  {
+    const car = createTaxiMesh();
+    const drawn = () => {
+      const front = car.group.getObjectByName('taxi-wheel-left').geometry.drawRange.count;
+      const shell = car.group.getObjectByName('taxi-shell').geometry.drawRange.count;
+      return front === Infinity && shell === Infinity;
+    };
+    const tape = createTape(new THREE.Scene(), { roots: [car.group], onApply: () => car.stockWheels() });
+    const stock = drawn();
+    for (const t of [0, 0.1, 0.2]) tape.record(t);
+    const lift = tape.lift(0, 0.2);
+    while (!lift.step(9));
+    car.setParts({ monster: 1 });
+    const swapped = !drawn();
+    tape.record(5);
+    tape.capture();
+    lift.clip.apply(0.1);
+    const then = drawn() && !car.partMesh('monster')?.visible;
+    tape.restore();
+    check('a clip from before the shop\'s wheels were bought shows the wheels it was driven on', stock && swapped && then && !drawn(), `${stock} ${swapped} ${then} ${!drawn()}`);
+  }
 }
 
 // --- The extra life: the ghost, the new taxi, and what cannot touch it ---------------------------
@@ -14723,12 +14878,12 @@ function rideToPickup() {
     const paints = [0, 1, 2, 3, 4].map((n) => { car.setCoat(n); return String(Array.from(shell.geometry.attributes.color.array.slice(0, 300), (v) => v.toFixed(2))); });
     // Smooth, not faceted (Tyler, 2026-12-04). `bakeColor` flattens, so a builder that forgets to soften
     // after it looks right in the code and shows facets in the garage. The mirror ball is meant to have them.
-    car.setParts({ glove: 1, magnet: 1, oil: 1, eject: 1, goose: 1, disco: 0, sombrero: 1 });
+    car.setParts({ glove: 1, magnet: 1, oil: 1, eject: 1, goose: 1, disco: 0, paint: 1, sombrero: 1 });
     // The seat up on its spring: sat down, the coil is squeezed flat, and its normals with it.
     car.setSeat({ up: 0.9 });
     const faceted = [];
     car.group.traverse((m) => {
-      if (!/^taxi-part-(glove|magnet|oil|seat|goose|sombrero|beanie|cowboy)/.test(m.name) || !m.geometry) return;
+      if (!/^taxi-part-(glove|magnet|oil|seat|goose|paint|sombrero|beanie|cowboy)/.test(m.name) || !m.geometry) return;
       const was = m.geometry.attributes.normal;
       const soft = softenNormals(m.geometry.clone(), 40).attributes.normal;
       let off = 0;
@@ -14905,8 +15060,8 @@ function rideToPickup() {
   // Two more for the chrome bumpers (geometry/bumpers.js), masked without a rim for the reason the
   // damage pieces are: a 0.2 bar inside the shell's hull, too thin to carry one of its own. The
   // damage pieces include the chequer on the shut bonnet and boot, which go when their lid opens.
-  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 63,
-    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 27 garage parts)`);
+  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 69,
+    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 33 garage parts)`);
 
   // Every vehicle drawn as ordinary meshes — a `skin` in sim/traffic.js — wears its own outline
   // (`outlineVehicle`): the instanced pool in game/carghosts.js reads instances, and these have
@@ -27313,6 +27468,29 @@ for (const viewName of ['side', 'quarter']) {
     check('splash part: the mirror ball throws stars through the drop', dark / frames < 0.1, `${dark} of ${frames} frames with none`);
   }
   check(`splash part: all ${ids.length} ride the drop`, bad.length === 0, bad.slice(0, 3).join('; '));
+}
+
+// The drop itself, stepped from the wait to past the fade on effects that do nothing: a name out of scope in there
+// throws on every frame, and the game stays behind the black.
+{
+  const splash = await import('../src/game/splash.js');
+  splash.setSplashView('side');
+  const aspect = 390 / 844;
+  const nothing = new Proxy({}, { get: () => () => 0 });
+  let threw = null;
+  let clock = -1;
+  let lift = 0;
+  try {
+    const sim = splash.createSplashSim({
+      aspect: () => aspect, dust: nothing, sparks: nothing, flames: nothing, plume: nothing, blast: nothing,
+      skids: nothing, sound: nothing, rng: makeRng(3), ride: () => 0.5,
+    });
+    sim.state.clock = splash.WAIT_START;
+    for (let f = 0; f < 60 * 30 && clock < splash.splashLength(aspect); f++) clock = sim.step(1 / 60);
+    lift = sim.car.shownLift - sim.state.pose.y;
+  } catch (err) { threw = err; }
+  check('the startup screen plays through to its end, monster wheels or not', !threw && clock >= splash.splashLength(aspect) && Math.abs(lift - 0.5) < 1e-9,
+    threw ? threw.message : `${clock.toFixed(2)}s, ridden ${lift.toFixed(2)} higher`);
 }
 
 // The logo the taxi comes down through (game/splashlogo.js): whole and inside the frame at every

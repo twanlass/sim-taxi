@@ -803,6 +803,8 @@ export const NUDGE_MARGIN = 0.05;
  * tools/steer.mjs holds this to the drawn mesh.
  */
 export const NUDGE_BODY = 1.3;
+/** The same on the shop's monster wheels, which stand out past the body. */
+export const NUDGE_BODY_MONSTER = 1.56;
 /** How fast the drawn nose follows the sidestep's direction, 1/s, and the most it leans, radians. */
 const NUDGE_LEAN_RATE = 10;
 const NUDGE_LEAN = 0.35;
@@ -2924,7 +2926,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
         const sp = Math.hypot(wx, wz);
         const moving = sp > STOPPED_V;
         const n = nudgeRoundPosts(x, z, moving ? wx / sp : null, moving ? wz / sp : null, (sp * dt) / steps,
-          NUDGE_BODY, nudgePosts, roads.distance);
+          taxi.monster ? NUDGE_BODY_MONSTER : NUDGE_BODY, nudgePosts, roads.distance);
         x += n.x;
         z += n.z;
         nudgeX += n.x;
