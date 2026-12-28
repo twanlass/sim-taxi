@@ -131,6 +131,7 @@ import { createGlove, gloveStretch, gloveCock, partsFromUrl } from '../src/game/
 import { createMagnet, MAGNET_REACH } from '../src/game/magnet.js';
 import { createEjector, EJECT_REACH, blastSize, seatPop } from '../src/game/ejector.js';
 import { createGoose, SQUAWK_REACH } from '../src/game/goose.js';
+import { createOilSlick, createOilPuddles, SLICK_LEN, SLICK_LIFE } from '../src/game/oilslick.js';
 import { HATS, discoBallGeometry } from '../src/geometry/rooftoys.js';
 import { createPaintTrail, PIPES, TRAIL_EXTENT } from '../src/game/painttrail.js';
 import { paintPipeGeometry } from '../src/geometry/paintpipe.js';
@@ -3903,6 +3904,140 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     check('the goose honks at riders on the kerb and squawks at none of them', honk.honk === 1 && honk.squawk === 0 && honk.jaw > 0.5);
   }
 
+  // The oil slick (game/oilslick.js): when it fires, and what driving onto it does to a cop, a car and the taxi.
+  // Real traffic and a real patrol, with the taxi's pose written by hand down a straight.
+  {
+    const DT = 1 / 60;
+    const rig = ({ behind = -9, chase = true, fitted = true, dry = false } = {}) => {
+      const scene = new THREE.Scene();
+      const traffic = createTraffic(makeRng(seed + 44), scene, 6);
+      const { taxi } = traffic;
+      const police = createPolice(scene);
+      const patrol = createPatrol({ rng: makeRng(seed + 66), police, traffic, taxi });
+      patrol.state.cooldown = 1e9;
+      traffic.enterPolice(1, taxi);
+      const [cop] = traffic.policeCars;
+      const car = traffic.cars.find((c) => c !== taxi && c !== cop && !c.isTruck);
+      const lane = cityNetwork().lanes.filter((l) => l.path.kind === 'line').sort((a, b) => b.length - a.length)[0];
+      const way = lane.path.tangentAt(1);
+      const yaw = Math.atan2(-way.z, way.x);
+      const seen = { fire: 0, spent: 0, spin: [], out: [], flip: 0 };
+      const oil = createOilSlick({
+        cars: traffic.cars, taxi, fitted: () => fitted,
+        road: () => !(dry && seen.fire), pose: (p) => { seen.flip = Math.max(seen.flip, p.flip); },
+        onOut: (c) => { if (patrol.spunOut(c)) seen.out.push(c); },
+      });
+      oil.listen('fire', () => { seen.fire += 1; });
+      oil.listen('spent', () => { seen.spent += 1; });
+      oil.listen('spin', (c) => seen.spin.push(c));
+      const put = (c, s, v) => {
+        const p = lane.path.at(0);
+        Object.assign(c, { lane, s, state: 'drive', turn: null, x: p.x + way.x * s, z: p.z + way.z * s, yaw, v, knock: null, stun: 0 });
+      };
+      put(cop, 0, 12);
+      put(taxi, -behind, 14);
+      // It comes in hunting, as the robbery's do.
+      cop.chase = 0;
+      if (chase) patrol.pursueNearest([cop]);
+      return { traffic, taxi, cop, car, patrol, oil, seen, put, lane, yaw };
+    };
+    // The taxi pulls away down the lane with the cop held at its distance, for as long as a pour takes.
+    // Tapped once, as it sets off.
+    const pour = (r, gap, frames = 45, v = 14) => {
+      for (let f = 0; f < frames; f++) {
+        r.put(r.taxi, r.taxi.s + v * DT, v);
+        r.put(r.cop, r.taxi.s - gap, 12);
+        if (f === 0) r.went = r.oil.fire();
+        r.oil.update(DT);
+      }
+      return r;
+    };
+    const laid = pour(rig(), 14.6);
+    const slick = laid.oil.slicks()[0];
+    check('the oil slick: a tap flips the plate up and lays one slick on the road',
+      laid.went && laid.seen.fire === 1 && laid.seen.flip === 1 && laid.oil.slicks().length === 1 && !laid.oil.pouring()
+        && slick.length >= SLICK_LEN - 1e-6 && slick.length < SLICK_LEN + 0.5, `${slick?.length.toFixed(1)} units`);
+    // Off the road from the moment the plate is up: nothing lands, so it is not used up.
+    const dry = rig({ dry: true });
+    pour(dry, 14.6, 60);
+    const wet = pour(rig(), 14.6, 60);
+    check('...once, and it is used up; a pour that never lands is not', wet.seen.spent === 1 && wet.seen.fire === 1 && dry.seen.fire === 1 && dry.seen.spent === 0 && !dry.oil.slicks().length);
+    const untapped = rig();
+    for (let f = 0; f < 60; f++) { untapped.put(untapped.taxi, untapped.taxi.s + 14 * DT, 14); untapped.put(untapped.cop, untapped.taxi.s - 9, 12); untapped.oil.update(DT); }
+    check('...never by itself, cop on the tail or not', untapped.seen.fire === 0 && !untapped.oil.slicks().length);
+    check('...a tap with no plate fitted, or standing still, is a no and spends nothing',
+      [pour(rig({ fitted: false }), 9), pour(rig(), 9, 60, 0)]
+        .every((r) => r.went === false && r.seen.fire === 0 && r.seen.spent === 0 && r.oil.slicks().length === 0));
+    const { partOf } = await import('../src/game/upgrades.js');
+    check('the oil is tapped and the extra life is not', partOf('oil').tap === true && !partOf('life').tap);
+
+    // Driven onto it: the cop is let go where the slick starts, at speed, in real traffic from there on.
+    const drive = (r, who, seconds) => {
+      const got = { max: 0, turns: 0, over: -Infinity };
+      const from = who.yaw;
+      r.taxi.x = 900;
+      for (let f = 0; f < 60 * seconds; f++) {
+        r.traffic.update(DT);
+        r.taxi.x = 900;
+        r.oil.update(DT);
+        got.turns = Math.max(got.turns, Math.abs(who.yaw - from) / (Math.PI * 2));
+        if (r.oil.spinning().includes(who)) got.over = Math.max(got.over, who.s - (who.lane.length - STOP_SETBACK));
+      }
+      return got;
+    };
+    const start = (r) => (slick.points[1].x - r.lane.path.at(0).x) * Math.cos(r.yaw) - (slick.points[1].z - r.lane.path.at(0).z) * Math.sin(r.yaw);
+    const hit = pour(rig(), 14.6);
+    hit.put(hit.cop, start(hit), 14);
+    const cop = drive(hit, hit.cop, 2);
+    check('a cop that drives onto it goes round twice and is out of the chase for good',
+      hit.seen.spin.length === 1 && hit.seen.out[0] === hit.cop && cop.turns > 2 && !(hit.cop.chase > 0) && !hit.cop.siren
+        && hit.patrol.state.phase === 'leaving' && hit.patrol.state.lost === 1 && cop.over < 0,
+      `${cop.turns.toFixed(1)} turns, ${hit.patrol.state.phase}, ${cop.over.toFixed(1)} past its line`);
+    const other = pour(rig(), 14.6);
+    other.traffic.retirePolice(other.cop);
+    other.put(other.car, start(other), 11);
+    const spun = drive(other, other.car, 1.2);
+    drive(other, other.car, 12);
+    check('...and an ordinary car goes round once and drives on, straight in its lane',
+      other.seen.out.length === 0 && spun.turns > 1 && spun.turns < 1.5 && spun.over < 0 && !other.car.knock && !(other.car.stun > 0),
+      `${spun.turns.toFixed(1)} turns, knock ${Boolean(other.car.knock)}`);
+
+    const self = pour(rig(), 14.6);
+    self.traffic.retirePolice(self.cop);
+    const at = start(self);
+    let round = 0;
+    let first = 0;
+    for (let f = 0; f < 30; f++) { self.put(self.taxi, at + 7 + f * 0.1, 10); self.oil.update(DT); first = Math.max(first, Math.abs(self.taxi.oilYaw || 0)); }
+    self.put(self.taxi, at, 14);
+    self.oil.update(DT);
+    const slowed = self.taxi.v;
+    for (let f = 0; f < 90; f++) { self.oil.update(DT); round = Math.max(round, Math.abs(self.taxi.oilYaw || 0)); }
+    check('...and so does the taxi, once, but never on the slick it is still pouring',
+      first === 0 && round > 6 && self.taxi.oilYaw === 0 && slowed < 14 && slowed > 9 && self.seen.spin.length === 1, `${round.toFixed(1)} rad, ${slowed.toFixed(1)} u/s`);
+    for (let f = 0; f < 60 * SLICK_LIFE; f++) self.oil.update(DT);
+    check('a slick dries up', self.oil.slicks().length === 0);
+
+    // Drawn: every triangle of the slick faces up.
+    const { mesh, update } = createOilPuddles(new THREE.Scene());
+    // Two down, then a new run: the second must not come back with the next one poured.
+    update([slick, { ...slick, points: slick.points.map((q) => ({ x: q.x + 40, z: q.z })) }]);
+    update([]);
+    update([slick]);
+    const drawnAt = mesh.geometry.attributes.position;
+    let stray = 0;
+    for (let v = drawnAt.count / 4; v < drawnAt.count; v++) if (drawnAt.getX(v) || drawnAt.getZ(v)) stray += 1;
+    check('a slick from the last run does not come back', stray === 0, `${stray} vertices`);
+    const p = mesh.geometry.attributes.position;
+    const ix = mesh.geometry.index;
+    let down = 0;
+    let up = 0;
+    for (let i = 0; i < ix.count; i += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => ix.getX(i + k));
+      const ny = (p.getZ(b) - p.getZ(a)) * (p.getX(c) - p.getX(a)) - (p.getX(b) - p.getX(a)) * (p.getZ(c) - p.getZ(a));
+      if (ny > 1e-9) up += 1; else if (ny < -1e-9) down += 1;
+    }
+    check('the slick is wound facing up', up > 500 && down < up * 0.01, `${up} up, ${down} down`);
+  }
   // The paint exhaust (game/painttrail.js): a stripe behind the taxi, only where it drove with the part on.
   {
     const trail = createPaintTrail(new THREE.Scene(), makeRng(3));
@@ -4285,7 +4420,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     last.day === DAYS.length - 1 && last.weeks === 1 && last.bank === 190, JSON.stringify(last));
   // The garage shop (game/upgrades.js): what a part costs, what it does, and who keeps it.
   {
-    const { PARTS, OFFER, DEALT, PACKED, REPAIR_ID, partPrice, rerollPrice, repairPrice, armored, gearFor, drawOffer, drawParts, canOpen, partOf, replaces, createTaxiParts } = await import('../src/game/upgrades.js');
+    const { PARTS, OFFER, DEALT, PACKED, REPAIR_ID, partPrice, rerollPrice, repairPrice, armored, gearFor, drawOffer, drawParts, canOpen, partOf, replaces, itemOn, createTaxiParts } = await import('../src/game/upgrades.js');
     const { spendBank } = await import('../src/game/days.js');
     const { impactDamage } = await import('../src/sim/collisions.js');
     check('garage: a repair is free on a whole car and dearer the worse it is',
@@ -4428,7 +4563,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       check('garage: the hats share one ticket, every hat comes up, and no deck or pack makes it two',
         Math.abs(dealt / N - 1 / 6) < 0.03 && most === 1 && seen.size === 4
         && only.ids.filter(isHat).length <= 1 && drawParts(dice, rest.parts(), PACKED, ['beanie']).every((id) => !isHat(id))
-        && !canOpen(rest.parts(), ['goose', 'magnet', 'tyres', 'beanie']) && canOpen(rest.parts(), ['goose', 'magnet', 'tyres']),
+        && !canOpen(rest.parts(), ['goose', 'magnet', 'tyres', 'beanie', 'oil']) && canOpen(rest.parts(), ['goose', 'magnet', 'tyres']),
         `${(100 * dealt / N).toFixed(1)}% of fun cards`);
     }
     third.fit(['goose']);
@@ -4440,7 +4575,21 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       swapped === 'goose' && String(onRoof()) === 'disco' && onTrunk() === 'magnet' && saved.level('goose') === 1 && saved.level('disco') === 0
       && third.level('bar') === 1 && third.level('mohawk') === 1 && ['sombrero', 'beanie', 'cowboy'].every((id) => third.level(id) === 0)
       && replaces({ goose: 1 }, 'disco') === 'goose' && replaces({ goose: 1 }, 'goose') === null && replaces({ goose: 1 }, 'sombrero') === null && replaces({ sombrero: 1 }, 'beanie') === 'sombrero' && replaces({ beanie: 1 }, 'cowboy') === 'beanie' && replaces({ cowboy: 1 }, 'mohawk') === 'cowboy' && replaces({ magnet: 1 }, 'eject') === 'magnet' && replaces({ goose: 1 }, 'eject') === null && replaces({ tyres: 1 }, 'monster') === 'tyres'
-      && third.offer('next', dice).ids.length === 3);
+      && third.offer('next', dice).ids.length === 4);
+    {
+      const items = PARTS.filter((p) => p.spot === 'item').map((p) => p.id);
+      const run = createTaxiParts(null);
+      run.load(false);
+      const none = itemOn(run.parts());
+      run.fit(['oil']);
+      const oil = itemOn(run.parts());
+      run.fit(['bar', 'life']);
+      const swap = itemOn(run.parts());
+      run.lose('life');
+      check('garage: the taxi carries one item at a time, the last one bought, and none once it is used',
+        items.join() === 'oil,life' && none === null && oil === 'oil' && swap === 'life' && run.level('oil') === 0
+        && itemOn(run.parts()) === null && run.level('bar') === 1 && itemOn(partsFromUrl('?parts=all')) === 'oil');
+    }
     const url = (parts) => { third.load(false); third.put(partsFromUrl(`?parts=${parts}`)); return `${onRoof()} ${onTrunk()}`; };
     check('?parts= puts one part on the back of the roof and one on the trunk, the last one named', url('all') === 'goose magnet' && url('goose,disco') === 'disco ' && url('magnet,disco,eject,goose') === 'goose eject');
     clearDay(store, 0, 50);
@@ -5856,8 +6005,8 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       // thirty without the mirror ball, whose tiles have no paint to light. And the two back doors that
       // swing open for a rider (`openDoor`, geometry/streettaxi.js): thirty-two.
       // The roof's had one hat, and there are four, one of them with its hair apart: thirty-six. And the paint exhaust's pipes and the extra life's halo: thirty-eight. And the
-      // monster wheels and their frame: forty-three.
-      moved.filter(Boolean).length === 43
+      // monster wheels and their frame: forty-three. And the oil slick's box, plate, nozzle and stream (geometry/oilplate.js): forty-seven.
+      moved.filter(Boolean).length === 47
       && new Set(movedTo).size === 1
       && back.every((h, n) => h === dark[n]),
       `${moved.filter(Boolean).length} parts moved to ${new Set(movedTo).size} value(s), all restored ${back.every((h, n) => h === dark[n])}`);
@@ -14777,12 +14926,12 @@ function rideToPickup() {
     const paints = [0, 1, 2, 3, 4].map((n) => { car.setCoat(n); return String(Array.from(shell.geometry.attributes.color.array.slice(0, 300), (v) => v.toFixed(2))); });
     // Smooth, not faceted (Tyler, 2026-12-04). `bakeColor` flattens, so a builder that forgets to soften
     // after it looks right in the code and shows facets in the garage. The mirror ball is meant to have them.
-    car.setParts({ glove: 1, magnet: 1, eject: 1, goose: 1, disco: 0, paint: 1, sombrero: 1 });
+    car.setParts({ glove: 1, magnet: 1, oil: 1, eject: 1, goose: 1, disco: 0, paint: 1, sombrero: 1 });
     // The seat up on its spring: sat down, the coil is squeezed flat, and its normals with it.
     car.setSeat({ up: 0.9 });
     const faceted = [];
     car.group.traverse((m) => {
-      if (!/^taxi-part-(glove|magnet|seat|goose|paint|sombrero|beanie|cowboy|mohawk)/.test(m.name) || !m.geometry) return;
+      if (!/^taxi-part-(glove|magnet|oil|seat|goose|paint|sombrero|beanie|cowboy|mohawk)/.test(m.name) || !m.geometry) return;
       const was = m.geometry.attributes.normal;
       const soft = softenNormals(m.geometry.clone(), 40).attributes.normal;
       let off = 0;
@@ -14959,8 +15108,8 @@ function rideToPickup() {
   // Two more for the chrome bumpers (geometry/bumpers.js), masked without a rim for the reason the
   // damage pieces are: a 0.2 bar inside the shell's hull, too thin to carry one of its own. The
   // damage pieces include the chequer on the shut bonnet and boot, which go when their lid opens.
-  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 67,
-    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 31 garage parts)`);
+  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 71,
+    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 35 garage parts)`);
 
   // Every vehicle drawn as ordinary meshes — a `skin` in sim/traffic.js — wears its own outline
   // (`outlineVehicle`): the instanced pool in game/carghosts.js reads instances, and these have
@@ -21418,6 +21567,26 @@ let chopperOrder; // likewise
           LOST_RANGE > SPAWN_CLEARANCE, `retired at ${LOST_RANGE}, out of frame past ${SPAWN_CLEARANCE}`);
       }
 
+      // A cop spun out by the taxi's oil (game/oilslick.js) never hunts again, the rest go on, and the
+      // fleet's own recycling has somebody in for it once it is out of the picture.
+      {
+        const oiled = runEvent();
+        for (let f = 0; f < 120; f++) { oiled.traffic.update(1 / 60); oiled.rob.update(1 / 60); }
+        const cop = oiled.traffic.policeCars.find((c) => c.chase > 0);
+        const took = oiled.rob.spunOut(cop);
+        let hunted = 0; let others = 0; let short = 0;
+        for (let f = 0; f < 60 * 25 && oiled.rob.state.active; f++) {
+          oiled.traffic.update(1 / 60);
+          oiled.rob.update(1 / 60);
+          if (oiled.traffic.policeCars.includes(cop) && (cop.chase > 0 || cop.siren || cop.roadblock > 0)) hunted += 1;
+          if (oiled.traffic.policeCars.some((c) => c !== cop && c.chase > 0)) others += 1;
+          if (oiled.traffic.policeCars.length < POLICE_FLEET) short += 1;
+        }
+        check('a cop spun out by oil in a getaway is out of it for good, and the others are not',
+          took && hunted === 0 && others > 60 && short === 0 && !oiled.traffic.policeCars.includes(cop),
+          `${hunted} frames hunting, ${short} short of a fleet, ${oiled.traffic.policeCars.includes(cop) ? 'never replaced' : 'replaced'}`);
+      }
+
       // --- The box-in ---------------------------------------------------------
       //
       // Two behaviours on top of the chase: a cop crossing a junction on the taxi's way stops
@@ -22177,6 +22346,11 @@ let chopperOrder; // likewise
       const from = range();
       for (let f = 0; f < 330; f++) { ht.update(1 / 60); hr.update(1 / 60); }
       check('scared cops drive away from the taxi', range() > from + 10, `${from.toFixed(0)} -> ${range().toFixed(0)} units`);
+      const oiled = ht.policeCars.find((c) => c.spooked && !c.crashed);
+      const took = hr.spunOut(oiled);
+      for (let f = 0; f < 60; f++) hr.update(1 / 60);
+      check('...and one that spins on the oil while it runs does not come back for the taxi',
+        took && oiled.spunOut && !oiled.spooked && !oiled.siren && oiled.chase === 0);
     }
   }
 }
