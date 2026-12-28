@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GARAGE_ROOM as C, PALETTE } from '../palette.js';
 import { FINISH, bakeColor, propMaterial, unlitMaterial } from '../util/geo.js';
 import { bench, wrench } from './garageroom.js';
+import { inkAs, inkStamp } from '../game/inkclass.js';
 
 /**
  * What the garage's repair is drawn with: a cartoon fight in a dust cloud (docs/gameplay.md, "The garage
@@ -212,6 +213,8 @@ export function createRepairStorm() {
   const halo = add(new THREE.Mesh(swept(HALO, isBody, { alpha: 0.62 }), seeThrough()), 'halo', { order: 2 });
   const haloTrim = add(new THREE.Mesh(swept(HALO, (b) => !isBody(b), { alpha: 0.5 }), seeThrough()), 'halo-trim', { order: 2 });
   for (const m of [paint, halo]) m.material.color.set(PALETTE.taxiBody);
+  // A blur has no outlines: its roof sign came out of the top of the cloud as a ring in ink.
+  for (const m of [paint, trim]) inkAs(m, 'card');
 
   const lumps = add(new THREE.InstancedMesh(lumpGeometry(), seeThrough(), LUMPS), 'lumps', { order: 3 });
   lumps.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -220,8 +223,10 @@ export function createRepairStorm() {
   lumps.instanceColor.setUsage(THREE.DynamicDrawUsage);
 
   // The garage blurs by depth and dust writes none, so the cloud would be as soft as the wall behind it. This
-  // draws nothing and writes the depth the cloud stands at.
+  // draws nothing and writes the depth the cloud stands at. The ink draws by depth too, and drew it as a glass ball
+  // round the taxi (Tyler, 2026-12-28), so it is stamped as a thing that takes no line, and hides the room's behind it.
   const depth = add(new THREE.Mesh(new THREE.SphereGeometry(1, 28, 18), Object.assign(seeThrough(), { vertexColors: false, depthWrite: true, opacity: 0.004 })), 'depth', { order: 5 });
+  inkStamp(depth.material, 'card');
 
   const lines = LINES.map(([r, y, arc], i) => {
     const g = bakeColor(new THREE.TorusGeometry(r, 0.028, 5, 30, arc).rotateX(Math.PI / 2 + 0.1 * Math.sin(i * 4)).translate(0, y, 0), C.stormLine);
