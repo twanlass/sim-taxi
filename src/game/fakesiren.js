@@ -6,11 +6,11 @@ import { propMaterial } from '../util/geo.js';
 
 /**
  * The fake siren (shop item `siren`). Tyler, 2026-12-27: "fake siren is great; clears traffic for you. Traffic
- * would pull off the road / stop moving / out of the way?" and, of every item: "one time use", "auto used".
+ * would pull off the road / stop moving / out of the way?" and, a day later: "single-use items, but let the player tap
+ * the button to use them when they want".
  *
- * **It goes off by itself, once**: the first time Loco is held with a car in the way that would move (`sirenHelps`,
- * sim/traffic.js). Then it runs for RUN seconds, thumb down or not, and falls off the roof. Ending it when Loco is let
- * go would spend the whole thing on a tap. RUN is a full tank of Loco.
+ * **`fire()` sets it off, once** (the item slot's tap). Then it runs for RUN seconds, whatever the thumb on Loco does,
+ * and falls off the roof. RUN is a full tank of Loco.
  *
  * This module says when: it sets `taxi.fakeSiren`, which is the whole of what the rest of the game hears about it. The
  * cars pulling over are sim/traffic.js's (`sirenAsks`), and the cops it makes furious are game/patrol.js's. Here is
@@ -28,8 +28,6 @@ export const beaconOn = (clock) => (clock * FLASH_HZ) % 1 < 0.6;
 /**
  * @param taxi    the taxi's car object
  * @param fitted  () => whether the light is on the roof
- * @param held    () => whether Loco is held, this frame
- * @param helps   () => whether there is a car in the way for it to move
  * @param rig     the group the light stands in (`partMesh('siren')`), for the beams; null in the headless checks
  * @param setLamp (level) => the drawn lamp, 0 out to 1 lit
  * @param onStart () => it has just gone off
@@ -37,7 +35,7 @@ export const beaconOn = (clock) => (clock * FLASH_HZ) % 1 < 0.6;
  * @param onSpent () => it is over, and the light is off the roof
  */
 export function createFakeSiren({
-  taxi, fitted = () => false, held = () => false, helps = () => true, rig = null, setLamp = () => {},
+  taxi, fitted = () => false, rig = null, setLamp = () => {},
   onStart = () => {}, onRun = () => {}, onSpent = () => {},
 }) {
   const beams = new THREE.Group();
@@ -64,16 +62,19 @@ export function createFakeSiren({
     /** Whether it is running, and whether the lamp is lit this frame: for the sound and the wash on the road. */
     running: () => Boolean(taxi.fakeSiren),
     lit: () => Boolean(taxi.fakeSiren) && beaconOn(clock),
+    /** Set it off. False, and nothing spent, with none on the roof, one already going, or nobody driving. */
+    fire() {
+      if (left > 0 || !fitted() || taxi.crashed || taxi.staged) return false;
+      left = RUN;
+      clock = 0;
+      onStart();
+      return true;
+    },
     update(dt) {
       if (!fitted() || taxi.crashed) { if (left > 0 || taxi.fakeSiren) out(); return; }
       // In the garage, or being driven by somebody else: it waits, and keeps what is left of it.
       if (taxi.staged) { taxi.fakeSiren = false; beams.visible = false; setLamp(0); return; }
-      if (left <= 0) {
-        if (!held() || !helps()) return;
-        left = RUN;
-        clock = 0;
-        onStart();
-      }
+      if (left <= 0) return;
       taxi.fakeSiren = true;
       clock += dt;
       left -= dt;

@@ -2,28 +2,36 @@ import Foundation
 import simd
 
 // game/fakesiren.js and game/furymark.js: the shop's stick-on siren, an item, and the angry mark over a cop that has
-// seen it. It goes off by itself, once, the first time Loco is held with a car in the way that would move, runs for RUN
-// seconds, thumb down or not, and falls off the roof. The cars pulling over are Sim/TrafficUpdate.swift's
+// seen it. It goes off on a tap of the item slot, once, runs for RUN seconds, whatever the thumb on Loco does, and
+// falls off the roof. The cars pulling over are Sim/TrafficUpdate.swift's
 // (`sirenAsks`), the cops Patrol.swift's, and the light on the roof PartsMesh.swift's.
 
 final class FakeSiren {
     static let RUN = 15.0
     private static let TURN = 2 * Double.pi * 1.15, FLASH_HZ = 4.6, RISE = 0.25
     private let taxi: Car
-    private let fitted: () -> Bool, held: () -> Bool, helps: () -> Bool
+    private let fitted: () -> Bool
     private let pose: ((lamp: Double, turn: Double, level: Double)) -> Void
     private var clock = 0.0, left = 0.0, turn = 0.0
     /// It has just gone off; it is running, with 1 down to 0 of it left; it is over, and the light is off the roof.
     var onStart: () -> Void = {}, onRun: (Double) -> Void = { _ in }, onSpent: () -> Void = {}
 
-    init(taxi: Car, fitted: @escaping () -> Bool, held: @escaping () -> Bool, helps: @escaping () -> Bool,
+    init(taxi: Car, fitted: @escaping () -> Bool,
          pose: @escaping ((lamp: Double, turn: Double, level: Double)) -> Void) {
-        self.taxi = taxi; self.fitted = fitted; self.held = held; self.helps = helps; self.pose = pose
+        self.taxi = taxi; self.fitted = fitted; self.pose = pose
     }
     static func beaconOn(_ clock: Double) -> Bool { (clock * FLASH_HZ).truncatingRemainder(dividingBy: 1) < 0.6 }
     /// The lamp is in the lit half of its flash.
     var lit: Bool { taxi.fakeSiren && FakeSiren.beaconOn(clock) }
 
+    /// Set it off. False, and nothing spent, with none on the roof, one already going, or nobody driving.
+    @discardableResult func fire() -> Bool {
+        if left > 0 || !fitted() || taxi.crashed || taxi.staged { return false }
+        left = FakeSiren.RUN
+        clock = 0
+        onStart()
+        return true
+    }
     func update(_ dt: Double) {
         if !fitted() || taxi.crashed {
             if left > 0 || taxi.fakeSiren { reset() }
@@ -31,12 +39,7 @@ final class FakeSiren {
         }
         // In the garage, or being driven by somebody else: it waits, and keeps what is left of it.
         if taxi.staged { dark(); return }
-        if left <= 0 {
-            if !held() || !helps() { return }
-            left = FakeSiren.RUN
-            clock = 0
-            onStart()
-        }
+        if left <= 0 { return }
         taxi.fakeSiren = true
         clock += dt
         left -= dt

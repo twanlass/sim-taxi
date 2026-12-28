@@ -135,7 +135,6 @@ import { createEjector, EJECT_REACH, blastSize, seatPop } from '../src/game/ejec
 import { createGoose, SQUAWK_REACH } from '../src/game/goose.js';
 import { createDog } from '../src/game/dog.js';
 import { dogEarGeometry, dogTongueGeometry } from '../src/geometry/dogears.js';
-import { sirenHelps } from '../src/sim/traffic.js';
 import { createFakeSiren, RUN as SIREN_RUN } from '../src/game/fakesiren.js';
 import { createOilSlick, createOilPuddles, SLICK_LEN, SLICK_LIFE } from '../src/game/oilslick.js';
 import { HATS, discoBallGeometry } from '../src/geometry/rooftoys.js';
@@ -12493,50 +12492,32 @@ function rideToPickup() {
   check('...it stops there, and drives on once the taxi is by', on.slowest < 0.3 && on.past && on.after > 3);
   check('...and a box truck stays in its lane', on.truck === 0);
 
-  // The item: waits for Loco and somebody to move, then runs out its clock with the thumb up, once.
+  // The item: waits for the tap, then runs out its clock, once.
   const car = { yaw: 0 };
   const log = { starts: 0, spent: 0, left: [] };
-  let [fitted, held, helps] = [true, false, true];
-  const siren = createFakeSiren({ taxi: car, fitted: () => fitted, held: () => held, helps: () => helps,
+  let fitted = true;
+  const siren = createFakeSiren({ taxi: car, fitted: () => fitted,
     onStart: () => { log.starts += 1; }, onRun: (left) => log.left.push(left), onSpent: () => { log.spent += 1; fitted = false; } });
   const go = (s) => { for (let f = 0; f < s * 60; f++) siren.update(1 / 60); };
-  go(1);
-  held = true; helps = false;
-  go(1);
+  car.boost = true;
+  go(2);
   const waited = !siren.running() && log.starts === 0;
-  helps = true;
+  const lit = siren.fire();
   go(0.1);
-  held = helps = false;
-  go(SIREN_RUN - 0.5);
+  const twice = siren.fire();
+  go(SIREN_RUN - 0.6);
   const still = siren.running() && log.spent === 0;
   car.staged = true;
   go(3);
-  const parked = !siren.running() && log.spent === 0;
+  const parked = !siren.running() && log.spent === 0 && !siren.fire();
   car.staged = false;
   go(1);
-  held = helps = true;
+  const again = siren.fire();
   go(2);
-  check('the fake siren waits for Loco with a car in the way, then runs its 15 s with the thumb up, once',
-    waited && still && log.starts === 1 && log.spent === 1 && !siren.running() && log.left.every((v, k) => k === 0 || v < log.left[k - 1]),
-    JSON.stringify({ waited, still, starts: log.starts, spent: log.spent }));
+  check('the fake siren waits for its tap, Loco or not, then runs its 15 s, once',
+    waited && lit && !twice && still && !again && log.starts === 1 && log.spent === 1 && !siren.running() && log.left.every((v, k) => k === 0 || v < log.left[k - 1]),
+    JSON.stringify({ waited, lit, twice, still, again, starts: log.starts, spent: log.spent }));
   check('...and keeps what is left of it while the taxi is in the garage', parked);
-  {
-    const traffic = createTraffic(makeRng(seed + 44), new THREE.Scene(), 14, 14, 0.3, 1);
-    const { taxi, cars } = traffic;
-    const near = cars.find((c) => !c.isTaxi && !c.isTruck);
-    const truck = cars.find((c) => c.isTruck);
-    const lane = [...net.laneById.values()].find((l) => l.length > 11 && isXAxis(net.dirOfLane(l)) && Math.abs(l.path.at(1).z - l.path.at(l.length - 1).z) < 1e-6);
-    const put = (c, back) => { const at = lane.path.at(lane.length - back); Object.assign(c, { lane, s: lane.length - back, state: 'drive', d: net.dirOfLane(lane), x: at.x, z: at.z, j: c.j }); };
-    const t = lane.path.tangentAt(1);
-    put(taxi, 11);
-    taxi.yaw = Math.atan2(-t.z, t.x);
-    const asks = (c) => { put(c, 1); return sirenHelps(taxi, [c]); };
-    const ahead = asks(near);
-    const isTruck = asks(truck);
-    taxi.yaw += Math.PI;
-    const behind = sirenHelps(taxi, [near]);
-    check('a car ahead sets the fake siren off, and a truck or a car behind does not', ahead && !isTruck && !behind, `${ahead} ${isTruck} ${behind}`);
-  }
 }
 
 // --- The off-screen police warning -----------------------------------------

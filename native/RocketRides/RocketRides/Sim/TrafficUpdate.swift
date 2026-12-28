@@ -68,18 +68,6 @@ extension Traffic {
         if ahead > SIREN_RANGE || ahead < -SIREN_PAST { return false }
         return abs(dx * t.z - dz * t.x) / l < 2 * (isXAxis(car.d) ? halfRoadX(car.j) : halfRoadZ(car.i))
     }
-    /// sim/traffic.js `sirenHelps`: a car in the taxi's way that the siren would move. The shop's one-use siren waits for it.
-    func sirenHelps() -> Bool {
-        let was = sirenRun, run = SirenRun(x: taxi.x, z: taxi.z, fx: cos(taxi.yaw), fz: -sin(taxi.yaw))
-        sirenRun = run
-        defer { sirenRun = was }
-        return cars.contains { car in
-            let ahead = (car.x - run.x) * run.fx + (car.z - run.z) * run.fz
-            if ahead < CAR_LEN || ahead > SIREN_WAY || !sirenAsks(car) { return false }
-            let t = car.lane.path.tangentAt(car.s)
-            return run.fx * t.x + run.fz * t.z > 0
-        }
-    }
     /// Move `car` toward the kerb while it is asked to, and back out as it drives on.
     private func stepAside(_ car: Car, _ dt: Double) {
         if car.state != "drive" { car.asideT = 0 }

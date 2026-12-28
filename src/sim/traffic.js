@@ -1237,25 +1237,6 @@ function sirenAsks(car) {
   return Math.abs(dx * t.z - dz * t.x) / l < 2 * (isXAxis(car.d) ? halfRoadX(car.j) : halfRoadZ(car.i));
 }
 
-const SIREN_WAY = 40;            // how far ahead a car is in the taxi's way: at 26 the near ones had no time to move
-/**
- * Whether there is a car in the taxi's way that the siren would move: ahead, near, going the same way, and one that
- * pulls over. What the shop's one-use siren waits for before it goes off (game/fakesiren.js), so it is never spent
- * on an empty street or behind a truck.
- */
-export function sirenHelps(taxi, cars) {
-  const was = sirenRun;
-  sirenRun = { x: taxi.x, z: taxi.z, fx: Math.cos(taxi.yaw), fz: -Math.sin(taxi.yaw) };
-  const found = cars.some((car) => {
-    const ahead = (car.x - sirenRun.x) * sirenRun.fx + (car.z - sirenRun.z) * sirenRun.fz;
-    if (ahead < CAR_LEN || ahead > SIREN_WAY || !sirenAsks(car)) return false;
-    const t = car.lane.path.tangentAt(car.s);
-    return sirenRun.fx * t.x + sirenRun.fz * t.z > 0;
-  });
-  sirenRun = was;
-  return found;
-}
-
 /** Move `car` toward the kerb while it is asked to, and back out as it drives on. */
 function stepAside(car, dt) {
   if (car.state !== 'drive') car.asideT = 0;

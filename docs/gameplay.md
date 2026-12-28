@@ -5560,7 +5560,7 @@ run. There are no levels.
 | Extra life `life` | useful | the wreck's ghost floats up to heaven and a new taxi appears on the spot. **An item**: one use | $100 |
 | Rider magnet `magnet` | useful | riders fly off the curb to the taxi | $100 |
 | Oil slick `oil` | useful | tap to pour oil behind you; a cop that spins on it is out of the chase. **An item**: one use | $30 |
-| Fake siren `siren` | useful | goes off by itself on Loco with a car in the way, and cars pull onto the curb for 15 s; cops who see it are furious. **An item**: one use | $25 |
+| Fake siren `siren` | useful | tap it and cars pull onto the curb for 15 s; cops who see it are furious. **An item**: one use | $25 |
 | Ejector seat `eject` | fun | riders sit on the trunk looking back, and are fired off it from further off | $75 |
 | Chameleon `cham` | fun | cops lose the taxi twice as fast; new colours every shift | $75 |
 | Roof goose `goose` | fun | honks, and its squawk stuns whoever chases you | $40 |
@@ -5592,8 +5592,8 @@ The stock and the draw are `game/upgrades.js`, with the reasons for each effect'
 - **The rocket engine needs the motor** (`needs` in the stock; Tyler, 2026-12-27: "upgrade from hotrod"). It is never
   dealt to a taxi without it, and goes on beside it.
 - **An item is used once, and the taxi carries one** (Tyler, 2026-12-28: "one time use", "only one equipped per round"):
-  the oil slick, the fake siren or the extra life (`spot: 'item'`), in [the item slot](#the-item-slot). The player taps the oil; the
-  siren and the extra life go off by themselves. One that is not used stays for the next shift, and buying another takes its place with no refund.
+  the oil slick, the fake siren or the extra life (`spot: 'item'`), in [the item slot](#the-item-slot). The player taps the oil or the siren; the
+  extra life goes off by itself. One that is not used stays for the next shift, and buying another takes its place with no refund.
 - **The ram bar is double the HP** (Tyler, 2026-12-26), kept as half the damage of every hit so there is
   still one 0 to 100 scale. Nothing ever wrecked a fresh taxi in one hit; what wrecks it now is the fifth
   flat-out head-on rather than the third, or any hit it can no longer pay for. It used to halve small
@@ -5946,10 +5946,8 @@ light goes out and it spins and drops for three seconds (`stun` in `game/policeh
 the helicopter is. The squawk and the honk are silent until there are recordings of them. It used to bite.
 
 **The fake siren** (`siren`, `game/fakesiren.js`; Tyler, 2026-12-27) is a cheap red light stuck on the back of the roof, with
-its cord run in at the driver's window (`geometry/beacon.js`). **It is [an item](#the-item-slot): it goes off by itself, once**, the first
-time Loco is held with a car in the way that would move (`sirenHelps` in `sim/traffic.js`: within 40 units, going the same way,
-and not a truck). Then it runs for 15 seconds, thumb down or not, and falls off the roof. If it ended with Loco, a tap would
-spend it; 15 s is a full tank. While it runs the dome flashes, two red beams sweep round, and every car on the taxi's street, both ways, pulls onto the kerb and stops until the taxi is by
+its cord run in at the driver's window (`geometry/beacon.js`). **It is [an item](#the-item-slot): the player taps the slot to set it off, once**
+(`fire()`). Then it runs for 15 seconds, on Loco or off it, and falls off the roof; 15 s is a full tank. While it runs the dome flashes, two red beams sweep round, and every car on the taxi's street, both ways, pulls onto the kerb and stops until the taxi is by
 ([traffic.md](traffic.md#pulling-over-for-the-fake-siren) has the rule, and who doesn't move). Under a hat it goes on top of
 the crown, with no cord; beside a goose or a disco ball it is a smaller light over the driver's door. What it costs is the police:
 
