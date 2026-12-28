@@ -85,6 +85,8 @@ function fin(x, y, high, long, thick) {
 
 const FLOOR = -0.26;
 const TIP = 2.28;
+/** Where the snout begins to close. */
+const EGG = 1.72;
 /** A curve read off a table, for the field: it is asked some hundreds of thousands of times, and the head took 250 ms to build. */
 const table = (rows) => {
   const [lo, step] = [-0.5, 0.005];
@@ -92,8 +94,9 @@ const table = (rows) => {
   return (y) => { const t = Math.max(0, Math.min(578.999, (y - lo) / step)); const i = Math.floor(t); return v[i] + (v[i + 1] - v[i]) * (t - i); };
 };
 const spine = table([[-0.4, -0.14], [0, -0.1], [0.4, -0.07], [0.8, -0.07], [1.2, -0.05], [1.6, -0.01], [2, 0.04], [2.3, 0.07]]);
-const deep = table([[-0.4, 0.5], [0, 0.55], [0.4, 0.6], [0.8, 0.59], [1.2, 0.5], [1.6, 0.38], [2, 0.23], [2.3, 0.14]]);
-const broad = table([[-0.4, 0.54], [0, 0.61], [0.4, 0.69], [0.8, 0.73], [1.2, 0.65], [1.6, 0.46], [2, 0.25], [2.3, 0.14]]);
+const deep = table([[-0.4, 0.5], [0, 0.55], [0.4, 0.6], [0.8, 0.59], [1.2, 0.5], [1.6, 0.38], [2, 0.27], [2.3, 0.22]]);
+// Wide at the neck, full in the cheek and blunt at the nose: narrow at both ends, it was a diamond from ahead (Tyler, 2026-12-28).
+const broad = table([[-0.4, 0.62], [0, 0.66], [0.4, 0.7], [0.8, 0.72], [1.2, 0.69], [1.6, 0.58], [2, 0.41], [2.3, 0.28]]);
 const smin = (a, b, k) => { const h = clamp(0.5 + (0.5 * (b - a)) / k); return mix(b, a, h) - k * h * (1 - h); };
 const smax = (a, b, k) => -smin(-a, -b, k);
 /** An ellipsoid turned `turn` radians in the car's own plane, about as far as it says it is near its surface. */
@@ -114,13 +117,11 @@ const GAPE = { x: 0.66, y: 1.21, turn: 0.62, deep: 0.8, tall: 0.5, wide: 0.62 };
 const bowl = ellipsoid(GAPE.x, GAPE.y, GAPE.turn, GAPE.deep, GAPE.tall, GAPE.wide);
 /** The shark with its mouth not cut yet. */
 const flesh = (x, y, z) => {
-  // The nose is rounded off by closing the last of the snout like the end of an egg.
-  const end = y > 1.94 ? Math.sqrt(Math.max(1e-4, 1 - ((y - 1.94) / (TIP - 1.94)) ** 2)) : 1;
-  const a = deep(y) * end; const b = broad(y) * end;
-  const dx = (x - spine(y)) / a; const dz = z / b;
-  const k = Math.sqrt(dx * dx + dz * dz);
-  const side = k < 1e-6 ? -Math.min(a, b) : (k * (k - 1)) / Math.sqrt((dx / a) ** 2 + (dz / b) ** 2);
-  const body = y > TIP ? Math.hypot(Math.max(0, side), y - TIP) : side;
+  // The last of the snout closes like the end of an egg. Its height is in the field too, or the tip comes out in facets.
+  const a = deep(y); const b = broad(y); const up = Math.max(0, y - EGG); const c = TIP - EGG;
+  const dx = (x - spine(y)) / a; const dz = z / b; const dy = up / c;
+  const k = Math.sqrt(dx * dx + dy * dy + dz * dz);
+  const body = k < 1e-6 ? -Math.min(a, b) : (k * (k - 1)) / Math.sqrt((dx / a) ** 2 + (dy / c) ** 2 + (dz / b) ** 2);
   return smin(body, jaw(x, y, z), 0.3);
 };
 const head = (x, y, z) => {
