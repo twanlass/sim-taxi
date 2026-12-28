@@ -381,7 +381,10 @@ export const isLaneClosed = (id) => closedLanes.has(id);
 // cars carry routes too, planned while the span was down, and one reaching the junction with the
 // leaf up drove straight across the open river. So the refusal lives here, at the one place every
 // routed car commits to a lane, rather than in each module that hands one a route.
-const HARD_CLOSURES = ['drawbridge'];
+//
+// The title's words are the third: PLAY stands across a junction (game/titlewords.js), and nothing with
+// a route planned through there may drive it while it does.
+const HARD_CLOSURES = ['drawbridge', 'title'];
 const hardClosed = (id) => HARD_CLOSURES.some((source) => closedBySource.get(source)?.has(id));
 
 // ...and roadworks are hard for everyone **but the taxi**. The routers in game/ plan police and the

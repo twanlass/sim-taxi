@@ -52,7 +52,7 @@ const BOOT = ['../src/game/scene.js', '../src/game/splitshadow.js', '../src/game
   '../src/geometry/parcel.js', '../src/geometry/food.js', '../src/geometry/cargo.js',
   '../src/geometry/parcelpad.js', '../src/game/parcels.js',
   '../src/game/cargochip.js', '../src/game/chasesiren.js', '../src/game/heatmeter.js', '../src/game/spook.js', '../src/game/spookfx.js',
-  '../src/game/tutorial.js', '../src/game/titlescreen.js', '../src/game/backdrop.js', '../src/game/gpuink.js', '../src/game/inkclass.js', '../src/game/titlereel.js', '../src/game/creditegg.js', '../src/game/splash.js', '../src/game/splashparts.js', '../src/game/loadbar.js', '../src/game/splashsound.js', '../src/game/settings.js', '../src/game/highscores.js', '../src/game/locostash.js',
+  '../src/game/tutorial.js', '../src/game/titlescreen.js', '../src/game/backdrop.js', '../src/game/gpuink.js', '../src/game/inkclass.js', '../src/game/titlereel.js', '../src/game/titlewords.js', '../src/game/titlespots.js', '../src/game/creditegg.js', '../src/game/splash.js', '../src/game/splashparts.js', '../src/game/loadbar.js', '../src/game/splashsound.js', '../src/game/settings.js', '../src/game/highscores.js', '../src/game/locostash.js',
   '../src/util/platform.js', '../src/util/haptics.js',
   '../src/lab/labroad.js'];
 
@@ -123,6 +123,9 @@ const TOOLS = [
   // The parked ramp trucks: two in every city, traffic round them without touching, and the taxi up
   // the ramp and down in its own lane past the junction at every speed.
   { name: 'ramptruck', args: ['tools/ramptruck.mjs'],   pick: /(\d+\/\d+) checks passed/ },
+  // The title's words (game/titlespots.js): most cities have room for them on every shape of screen,
+  // and with traffic running nothing drives through a letter. 1 to 40 passed when it was written.
+  { name: 'titlespots', args: ['tools/titlespots.mjs', '--count', '6', '--quiet'], pick: /(\d+ cities: no room .*)/ },
   // The docs against the code: every URL parameter in src/ has a row in docs/params.md (and every
   // row is still read), and every relative link between the docs lands on a heading that exists.
   { name: 'docs',    args: ['tools/docs.mjs'],         pick: /(\d+\/\d+) checks passed/ },

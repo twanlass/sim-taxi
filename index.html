@@ -3068,6 +3068,14 @@
       }
       @media (hover: hover) { :is(#title-screen, #pause-veil) .title-item:hover { color: #F5C130; } }
       :is(#title-screen, #pause-veil) .title-item:active { transform: scale(0.96); }
+      /* The words standing in the city (game/titlewords.js): the letters are drawn by the game, and
+         each button is an empty shape laid over its own, cut to its slant and moved with the camera. */
+      #title-screen .title-in-city { padding: 0; overflow: hidden; }
+      #title-screen .title-item.title-word {
+        position: absolute; left: 0; top: 0; padding: 0; font-size: 1px; color: transparent;
+        text-shadow: none; transition: none; outline: none; -webkit-tap-highlight-color: transparent;
+      }
+      #title-screen:has(.title-in-city)::before { display: none; }
       /* The copyright and build line along the foot of the title menu: small and quiet, centred
          between the safe-area insets and clear of the home indicator. At 0.3 white it vanished
          into the sunlit pavement, so it is 0.6 with a tight dark shadow that holds it off both
