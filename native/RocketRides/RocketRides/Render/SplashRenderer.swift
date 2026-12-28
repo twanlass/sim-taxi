@@ -550,8 +550,9 @@ final class SplashPartWorn {
         fit = TaxiPartsRig(kit: kit, taxi: taxi)
         fit.set(TaxiFit { $0 == id })
         kit.node("taxi-bumper-front", under: taxi)?.visible = id != "bar"
-        kit.node("taxi-bonnet-chequer", under: taxi)?.visible = id != "engine"
+        kit.node("taxi-bonnet-chequer", under: taxi)?.visible = id != "engine" && id != "jet"
         kit.node("taxi-bonnet-cut", under: taxi)?.visible = id == "engine"
+        if let red = kit.node("taxi-part-hood-rocket", under: taxi) { red.visible = id == "jet"; red.scale = SIMD3(repeating: 1) }
         hat = HAT_IDS.contains(id) ? kit.node("taxi-part-\(id)", under: taxi) : nil
         sign = kit.node("roofSign", under: taxi)
         // Only what the rigs rewrite.
@@ -587,6 +588,7 @@ final class SplashPartWorn {
             rig.goose = GoosePose(yaw: -1.25 * k.look, pitch: 1.25 + 0.3 * k.up - 0.12 * k.ring + 0.75 * k.drag,
                                   neck: 0.68 + 0.5 * k.up - 0.2 * k.ring + 0.12 * k.drag,
                                   jaw: 0.95 * max(k.up, k.drag), level: 1, head: 1 + 0.45 * k.up + 0.3 * k.drag)
+        case "jet": rig.jet = JetPose(lean: 0.09 * k.ring + 0.06 * k.drag, flame: jetLit(t - SPLASH_IGNITE))
         case "disco": rig.discoSpin = t * 2.6
         case "mohawk":
             // On end on the way down, and flattened out behind it as it goes.

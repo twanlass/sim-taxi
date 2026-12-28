@@ -165,8 +165,11 @@ let TAXI_ROLL_PIVOT = TAXI_DECK_Y / 2
 /// (geometry/taxi.js `TAXI_SIDE_PIPES`, off geometry/streettaxi.js `SIDE_PIPE`).
 /// geometry/taxi.js `noseReach()`: the stock front bumper, and the ram bar's.
 let TAXI_NOSE = 2.3010000562667847, TAXI_NOSE_BAR = 2.548800101280212
-struct SidePipes: Equatable { var back: Double, height: Double, side: Double, splay: Double }
+/// `own`: what is there burns its own fire (the rocket engine, Game/Jet.swift), so the Loco plume is not drawn.
+struct SidePipes: Equatable { var back: Double, height: Double, side: Double, splay: Double, own = false }
 let TAXI_SIDE_PIPES = SidePipes(back: 0.25 * TAXI_SCALE, height: 0.575 * TAXI_SCALE, side: 0.855 * TAXI_SCALE, splay: atan(0.36))
+/// geometry/taxi.js `TAXI_ROCKET_PIPE`: the rocket's nozzle, the one thing fire comes out of with it on.
+let TAXI_ROCKET_PIPE = SidePipes(back: (0.96 + 1.3) * TAXI_SCALE, height: 1.72 * TAXI_SCALE, side: 0, splay: 0, own: true)
 let TAXI_TAILPIPE_BACK = (CAR_LEN / 2) * TAXI_SCALE
 let CABIN_X = -0.2
 let CABIN_H = 0.6
@@ -563,7 +566,7 @@ final class Car {
     var brakeCheckHold = BRAKE_CHECK
     var brakeCheckAhead = false
     var isTaxi = false
-    /// The hot rod's exhaust (main.js `traffic.taxi.sidePipes`): the Loco flame's, or nil for the tailpipe.
+    /// The hot rod's exhaust (main.js `traffic.taxi.sidePipes`): the Loco flame's, the rocket's nozzle, or nil for the tailpipe.
     var sidePipes: SidePipes? = nil
     /// On the gas station's boost (main.js `tickGasBoost`): the Loco flame's.
     var gasBoost = false

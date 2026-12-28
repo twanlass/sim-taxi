@@ -3,6 +3,7 @@ import { PALETTE } from '../palette.js';
 import { unlitMaterial } from '../util/geo.js';
 import { markEmissive } from './bloom.js';
 import { VIEW_DIR } from './camera.js';
+import { LEN, HALF_W, SWAY, RUFFLE, FRAMES, SECTIONS, halfWidth, tongueGeometry } from '../geometry/firetongue.js';
 import { TAXI_TAILPIPE_BACK, TAXI_TAILPIPE_HEIGHT, TAXI_ROLL_PIVOT } from '../geometry/taxi.js';
 
 // The flame that burns out of the tailpipe for as long as Loco Mode is held.
@@ -28,30 +29,6 @@ import { TAXI_TAILPIPE_BACK, TAXI_TAILPIPE_HEIGHT, TAXI_ROLL_PIVOT } from '../ge
 // tongue has the same outline from the side and a full one from behind, and unlit colour keeps it looking
 // drawn. The reach downward is still its own half-width, so it clears the road at every heading.
 
-// How far the plume reaches back from the bumper, and its widest half-width, in world units.
-// 3.0 × 0.808 of foreshortening ≈ 2.4 units on screen, which at play zoom (1 unit ≈ 7.7px) is a
-// ~19px flame behind a 31px car. Shorter than that and it is a smudge on the bumper (2.7 was the
-// first try and rendered as a dart rather than as fire); much longer and the taxi is towing a
-// banner.
-const LEN = 3.0;
-// The half-width is the one number the road sets rather than the eye. The plume hangs off a pipe
-// TAXI_TAILPIPE_HEIGHT (0.74) above the tarmac and the widest point of the tongue is the lowest
-// thing it draws, so half-width × the ruffle (1.16) × the fattest beat of the pulse (1.15) is what
-// has to clear it. At 0.62 — where this started, chosen against the car's 2.0 width — that came to
-// 0.735 and the flame grazed the asphalt with 0.002 to spare, which is not a margin, it is a
-// coincidence. 0.50 is what the fuller profile below can afford: 0.095 clear at the worst frame of
-// the pulse, measured by the probe off the vertices actually drawn rather than off this arithmetic.
-const HALF_W = 0.50;
-
-// The tip whips off the axis by this much (as a fraction of HALF_W's own scale, applied along the
-// length) and each edge ruffles by this much of its own width. Both are what separate the four
-// silhouettes from each other — the shape is otherwise the same tongue four times.
-const SWAY = 0.30;
-const RUFFLE = 0.16;
-
-// Four frames on a flipbook, and the phases are a full turn divided by four so the cycle closes on
-// itself — a flame that visibly snaps back to frame 0 is a flame with a seam in it.
-const FRAMES = 4;
 // 16fps, which is ~4 display frames of hold each at 60. Faster reads as strobe rather than as fire
 // (tried at 30fps: the tongues average out into a static blob); slower and the licking turns into
 // four separate poses being shown to you.
@@ -123,65 +100,6 @@ const GAS_LEN = 0.5;
 const GAS_TIER = 1;
 const GAS_EASE = 0.25;
 
-// Cross-sections along the tongue. 10 is what it takes for the ruffle to read as an edge that
-// wavers rather than as a polygon with a kink in it, at 2 triangles a section.
-const SECTIONS = 10;
-// Points round the tongue, and how far the sideways whip runs out of step with the vertical one.
-const SIDES = 12;
-const SIDE_PHASE = 1.9;
-
-/**
- * Half-width of the tongue at `u` along its length: widest just off the pipe, a point at the tip.
- *
- * The exponent on the taper is the shape of the whole thing. At 0.85 the tongue has spent 80% of
- * its girth by halfway and the back two-thirds is a spike — rendered, that is a dart stuck in the
- * bumper rather than a flame. 0.55 holds the body out to u = 0.5 (63% of full width there against
- * 48%) and puts the taper where a drawn flame has it, in the last third.
- */
-function halfWidth(u) {
-  return HALF_W * (1 - u) ** 0.55 * (0.62 + 0.38 * Math.sin(Math.PI * Math.sqrt(u)));
-}
-
-/**
- * One silhouette as a round body: a ring of SIDES points at each cross-section, closed by a flat cap at
- * the pipe and a point at the tip. Seen side-on its outline is `tongueOutline`'s, so it draws as the flat
- * tongue it always was; seen down its own length, where a sheet is a line, it is as wide as it is tall.
- * Across the car the centreline whips on a phase of its own, so the view from behind licks too.
- *
- * Every triangle is counter-clockwise seen from outside, which `tools/probe.mjs` checks. The buffers are
- * non-indexed. `sections` and `sides` are for the app icon (tools/icon/icon.js), which draws the plume some
- * 25x closer than play zoom, where the game's own counts show as a polygon.
- */
-export function tongueGeometry(phase, sections = SECTIONS, sides = SIDES) {
-  const sway = (u, p) => SWAY * u * Math.sin(u * 2.4 + p);
-  const reach = (u, along, p) => along * halfWidth(u) * (1 + RUFFLE * Math.sin(u * 5.5 + phase * 1.7 + p + along));
-  const at = (i, k) => {
-    const u = i / sections;
-    const a = (k / sides) * Math.PI * 2;
-    return [
-      u * LEN,
-      sway(u, phase) + reach(u, Math.sin(a), 0),
-      sway(u, phase + SIDE_PHASE) + reach(u, Math.cos(a), SIDE_PHASE),
-    ];
-  };
-
-  const pos = [];
-  for (let k = 0; k < sides; k++) {
-    pos.push(0, 0, 0, ...at(0, k), ...at(0, k + 1));
-    for (let i = 0; i < sections; i++) {
-      const [a, b, c, d] = [at(i, k), at(i + 1, k), at(i + 1, k + 1), at(i, k + 1)];
-      pos.push(...a, ...b, ...d);
-      // The last section closes on the tip, where the whole ring meets: one triangle a side.
-      if (i < sections - 1) pos.push(...b, ...c, ...d);
-    }
-  }
-
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geometry.computeVertexNormals();
-  return geometry;
-}
-
 /**
  * The same silhouette as a closed 2D outline, for drawing it somewhere that is not the scene — the
  * combo meter's flame in the HUD (`?combo=`, main.js) is this tongue, drawn as SVG. Points are
@@ -197,6 +115,7 @@ export function tongueOutline(phase, sections = SECTIONS * 2) {
   for (let i = sections - 1; i >= 0; i--) pts.push([i / sections, edge(i / sections, 1)]);
   return pts;
 }
+export { tongueGeometry };
 export const FLAME_FRAMES = FRAMES;
 export const FLAME_LEN = LEN;
 export const FLAME_FRAME_TIME = FRAME_TIME;
@@ -297,10 +216,26 @@ export function createLocoFlame(scene, { back: tailBack = TAXI_TAILPIPE_BACK, he
 
   let clock = 0;
 
+  /** The plume's colors, and how much of it there is, off the state. */
+  function ink(heat) {
+    materials.forEach((material, k) => {
+      material.opacity = heat;
+      const ramp = driftColors[k];
+      const lo = Math.min(Math.floor(state.tier), ramp.length - 1);
+      tierColor.lerpColors(ramp[lo], ramp[Math.min(lo + 1, ramp.length - 1)], state.tier - lo);
+      material.color.lerpColors(baseColors[k], ramp[GAS_TIER], state.gas);
+      material.color.lerp(tierColor, state.split);
+      inks[k].position.setFromColor(material.color);
+      inks[k].scale.setScalar(heat);
+    });
+  }
+
   /**
    * @param dt   sim seconds, so a paused run holds the flame rather than letting it flicker on
    * @param car  the taxi — where it is and how its body is tipped, `crashed`, and `sidePipes` ({ back, height,
-   *             side, splay }, or null for the tailpipe), and `gasBoost` (game/gasboost.js)
+   *             side, splay }, or null for the tailpipe), and `gasBoost` (game/gasboost.js).
+   *             Pipes that burn their `own` fire (the rocket engine, game/jet.js) put this one out: `state.heat`
+   *             still comes up, for the pedal that burns with it, and so do the colors, for that fire; nothing is drawn
    * @param on   is Loco Mode being held right now?
    * @param surge is the drift kick on? Splits the plume into two and lengthens it — and burns even
    *              with the pill up, since the kick is speed the flame should be answering for.
@@ -323,7 +258,8 @@ export function createLocoFlame(scene, { back: tailBack = TAXI_TAILPIPE_BACK, he
       ? Math.min(want, state.heat + step)
       : Math.max(want, state.heat - step);
 
-    if (state.heat <= 0) {
+    if (state.heat <= 0 || car.sidePipes?.own) {
+      if (state.heat > 0) ink(clamp01(state.heat));
       if (group.visible) {
         group.visible = false;
         frames[state.frame].visible = false;
@@ -401,16 +337,7 @@ export function createLocoFlame(scene, { back: tailBack = TAXI_TAILPIPE_BACK, he
     // Fades with the envelope as well as shrinking with it: a plume that only scales pops out of
     // existence at its smallest size instead of going out. And turns violet with the split, so the
     // drift kick is a different fire from the ordinary one (`locoFlameDrift*` in palette.js).
-    materials.forEach((material, k) => {
-      material.opacity = heat;
-      const ramp = driftColors[k];
-      const lo = Math.min(Math.floor(state.tier), ramp.length - 1);
-      tierColor.lerpColors(ramp[lo], ramp[Math.min(lo + 1, ramp.length - 1)], state.tier - lo);
-      material.color.lerpColors(baseColors[k], ramp[GAS_TIER], state.gas);
-      material.color.lerp(tierColor, state.split);
-      inks[k].position.setFromColor(material.color);
-      inks[k].scale.setScalar(heat);
-    });
+    ink(heat);
   }
 
   return {

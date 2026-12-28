@@ -16,11 +16,13 @@ import simd
 
 /// Which parts are on (the web's `setParts({ bar, engine, tyres, cham })`; each is there or not).
 struct TaxiFit: Equatable {
-    var bar = false, engine = false, tyres = false, monster = false, cham = false
+    var bar = false, engine = false, jet = false, tyres = false, monster = false, cham = false
     /// What is fitted, by its id.
     init(_ has: (String) -> Bool = { _ in false }) {
-        bar = has("bar"); engine = has("engine"); tyres = has("tyres"); monster = has("monster"); cham = has("cham")
+        bar = has("bar"); engine = has("engine"); jet = has("jet"); tyres = has("tyres"); monster = has("monster"); cham = has("cham")
     }
+    /// The hot rod motor is up through the hood: with the rocket on the trunk the hood is shut, and red.
+    var motor: Bool { engine && !jet }
     /// How far the monster wheels stand the car up, in its own units (geometry/taxi.js `rideHeight`).
     var ride: Double { monster ? MONSTER.lift : 0 }
     /// The garage's own wheels are on, and the stock ones put away.
@@ -180,7 +182,7 @@ final class TaxiPartsRig {
     func set(_ parts: TaxiFit) {
         func show(_ n: KitNode?, _ on: Bool) { n?.visible = on; n?.scale = SIMD3(repeating: on ? 1 : 0) }
         show(bar, parts.bar)
-        show(motor, parts.engine)
+        show(motor, parts.motor)
         for w in wheels { show(w, parts.tyres) }
         for w in monster { show(w, parts.monster) }
         show(monsterFrame, parts.monster)
