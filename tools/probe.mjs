@@ -4538,7 +4538,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     check('garage: Arcade starts stock and saves nothing', later.level('bar') === 0 && later.level('tyres') === 1 && third.level('tyres') === 0);
     for (const p of PARTS) third.fit([p.id]);
     const bare = third.offer('sold out', dice);
-    // Everything there is room for: the back of the roof holds one of two, and so does the trunk (Tyler, 2026-12-25).
+    // Everything there is room for: the back of the roof holds one of two, and the trunk one of three (Tyler, 2026-12-25).
     const roof = PARTS.filter((p) => p.spot === 'roof').map((p) => p.id);
     const onRoof = () => roof.filter((id) => third.level(id));
     const onTrunk = () => PARTS.filter((p) => p.spot === 'trunk' && third.level(p.id)).map((p) => p.id).join();
@@ -4563,7 +4563,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       check('garage: the hats share one ticket, every hat comes up, and no deck or pack makes it two',
         Math.abs(dealt / N - 1 / 6) < 0.03 && most === 1 && seen.size === PARTS.filter((p) => p.spot === 'hat').length
         && only.ids.filter(isHat).length <= 1 && drawParts(dice, rest.parts(), PACKED, ['beanie']).every((id) => !isHat(id))
-        && !canOpen(rest.parts(), ['goose', 'magnet', 'tyres', 'beanie', 'oil']) && canOpen(rest.parts(), ['goose', 'magnet', 'tyres']),
+        && !canOpen(rest.parts(), ['goose', 'magnet', 'spoiler', 'tyres', 'beanie', 'oil']) && canOpen(rest.parts(), ['goose', 'magnet', 'spoiler', 'tyres']),
         `${(100 * dealt / N).toFixed(1)}% of fun cards`);
     }
     third.fit(['goose']);
@@ -4574,7 +4574,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     check('garage: buying for a taken spot takes off what was there, and leaves the rest of the car',
       swapped === 'goose' && String(onRoof()) === 'disco' && onTrunk() === 'magnet' && saved.level('goose') === 1 && saved.level('disco') === 0
       && third.level('bar') === 1 && PARTS.filter((p) => p.spot === 'hat' && third.level(p.id)).length === 1
-      && replaces({ goose: 1 }, 'disco') === 'goose' && replaces({ goose: 1 }, 'goose') === null && replaces({ goose: 1 }, 'sombrero') === null && replaces({ sombrero: 1 }, 'beanie') === 'sombrero' && replaces({ beanie: 1 }, 'cowboy') === 'beanie' && replaces({ cowboy: 1 }, 'mohawk') === 'cowboy' && replaces({ shark: 1 }, 'fin') === 'shark' && replaces({ magnet: 1 }, 'eject') === 'magnet' && replaces({ goose: 1 }, 'eject') === null && replaces({ tyres: 1 }, 'monster') === 'tyres'
+      && replaces({ goose: 1 }, 'disco') === 'goose' && replaces({ goose: 1 }, 'goose') === null && replaces({ goose: 1 }, 'sombrero') === null && replaces({ sombrero: 1 }, 'beanie') === 'sombrero' && replaces({ beanie: 1 }, 'cowboy') === 'beanie' && replaces({ cowboy: 1 }, 'mohawk') === 'cowboy' && replaces({ shark: 1 }, 'fin') === 'shark' && replaces({ magnet: 1 }, 'eject') === 'magnet' && replaces({ eject: 1 }, 'spoiler') === 'eject' && replaces({ goose: 1 }, 'eject') === null && replaces({ tyres: 1 }, 'monster') === 'tyres'
       && third.offer('next', dice).ids.length === 4);
     {
       const items = PARTS.filter((p) => p.spot === 'item').map((p) => p.id);
@@ -4592,6 +4592,13 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     }
     const url = (parts) => { third.load(false); third.put(partsFromUrl(`?parts=${parts}`)); return `${onRoof()} ${onTrunk()}`; };
     check('?parts= puts one part on the back of the roof and one on the trunk, the last one named', url('all') === 'goose magnet' && url('goose,disco') === 'disco ' && url('magnet,disco,eject,goose') === 'goose eject');
+    {
+      const { landingKick } = await import('../src/game/streetparts.js');
+      const air = landingKick({ v: 16, big: true }, 24, 11); const hop = landingKick({ v: 16, big: false }, 24, 11);
+      check('spoiler: Big Air pays more than a hop, a hop at cruise pays nothing, and neither slows the taxi',
+        air.seconds > hop.seconds && hop.seconds > 0 && air.speed > 24 && landingKick({ v: 11, big: false }, 24, 11) === null
+        && landingKick({ v: 60, big: true }, 24, 11).speed === 60, `${air.seconds}s and ${hop.seconds}s, at ${air.speed.toFixed(1)}`);
+    }
     clearDay(store, 0, 50);
     const had = loadWeek(store).bank;
     check('garage: the bank pays what it has and no more', spendBank(store, had + 30) === had && loadWeek(store).bank === 0);
@@ -6005,8 +6012,8 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       // thirty without the mirror ball, whose tiles have no paint to light. And the two back doors that
       // swing open for a rider (`openDoor`, geometry/streettaxi.js): thirty-two.
       // The roof's had one hat, and there are four, one of them with its hair apart: thirty-six. And the paint exhaust's pipes and the extra life's halo: thirty-eight. And the
-      // monster wheels and their frame: forty-three. And the two sharks: forty-five. And the oil slick's box, plate, nozzle and stream (geometry/oilplate.js): forty-seven. And the two sharks: forty-nine.
-      moved.filter(Boolean).length === 49
+      // monster wheels and their frame: forty-three. And the two sharks: forty-five. And the oil slick's box, plate, nozzle and stream (geometry/oilplate.js): forty-seven. And the rear spoiler: forty-eight. And the two sharks: fifty.
+      moved.filter(Boolean).length === 50
       && new Set(movedTo).size === 1
       && back.every((h, n) => h === dark[n]),
       `${moved.filter(Boolean).length} parts moved to ${new Set(movedTo).size} value(s), all restored ${back.every((h, n) => h === dark[n])}`);
@@ -14926,12 +14933,12 @@ function rideToPickup() {
     const paints = [0, 1, 2, 3, 4].map((n) => { car.setCoat(n); return String(Array.from(shell.geometry.attributes.color.array.slice(0, 300), (v) => v.toFixed(2))); });
     // Smooth, not faceted (Tyler, 2026-12-04). `bakeColor` flattens, so a builder that forgets to soften
     // after it looks right in the code and shows facets in the garage. The mirror ball is meant to have them.
-    car.setParts({ glove: 1, magnet: 1, oil: 1, eject: 1, goose: 1, disco: 0, paint: 1, sombrero: 1 });
+    car.setParts({ glove: 1, magnet: 1, oil: 1, eject: 1, spoiler: 1, goose: 1, disco: 0, paint: 1, sombrero: 1 });
     // The seat up on its spring: sat down, the coil is squeezed flat, and its normals with it.
     car.setSeat({ up: 0.9 });
     const faceted = [];
     car.group.traverse((m) => {
-      if (!/^taxi-part-(glove|magnet|oil|seat|goose|paint|sombrero|beanie|cowboy|mohawk|shark|fin)/.test(m.name) || !m.geometry) return;
+      if (!/^taxi-part-(glove|magnet|oil|seat|spoiler|goose|paint|sombrero|beanie|cowboy|mohawk|shark|fin)/.test(m.name) || !m.geometry) return;
       const was = m.geometry.attributes.normal;
       const soft = softenNormals(m.geometry.clone(), 40).attributes.normal;
       let off = 0;
@@ -15125,8 +15132,8 @@ function rideToPickup() {
   // Two more for the chrome bumpers (geometry/bumpers.js), masked without a rim for the reason the
   // damage pieces are: a 0.2 bar inside the shell's hull, too thin to carry one of its own. The
   // damage pieces include the chequer on the shut bonnet and boot, which go when their lid opens.
-  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 73,
-    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 37 garage parts)`);
+  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 74,
+    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 38 garage parts)`);
 
   // Every vehicle drawn as ordinary meshes — a `skin` in sim/traffic.js — wears its own outline
   // (`outlineVehicle`): the instanced pool in game/carghosts.js reads instances, and these have

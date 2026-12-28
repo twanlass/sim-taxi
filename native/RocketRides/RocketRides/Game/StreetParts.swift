@@ -6,10 +6,10 @@ import simd
 // and the ram bar, the hot rod and the wheels are numbers on the drive (Upgrades.swift `gearFor`).
 // Pure of the renderer, so tools/partstrace runs it against the web's.
 
-/// `disco` shares the goose's spot on the roof and `eject` the magnet's on the trunk, and there is
+/// `disco` shares the goose's spot on the roof and `eject` and `spoiler` the magnet's on the trunk, and there is
 /// one hat and one item at a time, so `all` is the goose, the magnet, the sombrero and the oil.
-private let NOT_IN_ALL: Set<String> = ["monster", "eject", "disco", "beanie", "cowboy", "mohawk", "shark", "fin", "life"]
-let PART_IDS = ["bar", "engine", "tyres", "monster", "cham", "glove", "magnet", "oil", "eject", "goose", "disco", "paint", "sombrero", "beanie", "cowboy", "mohawk", "shark", "fin", "life"]
+private let NOT_IN_ALL: Set<String> = ["monster", "eject", "spoiler", "disco", "beanie", "cowboy", "mohawk", "shark", "fin", "life"]
+let PART_IDS = ["bar", "engine", "tyres", "monster", "cham", "glove", "magnet", "oil", "eject", "spoiler", "goose", "disco", "paint", "sombrero", "beanie", "cowboy", "mohawk", "shark", "fin", "life"]
 /// geometry/rooftoys.js `HATS`.
 let HAT_IDS = ["sombrero", "beanie", "cowboy", "mohawk", "shark", "fin"]
 /// `?parts=glove,magnet` (or `all`), here `-parts`: parts on the taxi without going to the shop, in the
@@ -18,6 +18,14 @@ func partsNamed(_ raw: String?) -> [String]? {
     guard let raw else { return nil }
     if raw == "all" { return PART_IDS.filter { !NOT_IN_ALL.contains($0) } }
     return raw.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { PART_IDS.contains($0) }
+}
+
+private let LAND_HOP = 0.35
+/// What the spoiler gives a landing: the drift's own first kick, or nil for one too slow to be a jump. A hop off
+/// a barricade or a kerb gets a shorter one than Big Air. `top` is the taxi's Loco speed, `cruise` its speed off it.
+func landingKick(v: Double, big: Bool, top: Double, cruise: Double) -> (seconds: Double, speed: Double)? {
+    if !big && v <= cruise { return nil }
+    return (big ? DRIFT_CHAIN.carry[0] : LAND_HOP, max(v, top * DRIFT_CHAIN.exit[0]))
 }
 
 // A car about to be hit nose first is punched clear of the taxi's line instead, and the taxi pays

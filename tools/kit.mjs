@@ -91,7 +91,7 @@ await page.evaluate(async () => {
   const { markEmissive } = await import('/src/game/bloom.js');
   const taxi = scene.getObjectByName('taxi');
   const hats = ['sombrero', 'beanie', 'cowboy', 'mohawk', 'shark', 'fin'];
-  const all = { monster: 1, glove: 1, magnet: 1, oil: 1, eject: 1, goose: 1, disco: 1, paint: 1 };
+  const all = { monster: 1, glove: 1, magnet: 1, oil: 1, eject: 1, spoiler: 1, goose: 1, disco: 1, paint: 1 };
   const none = Object.fromEntries([...Object.keys(all), ...hats].map((k) => [k, 0]));
   for (const id of hats) traffic.setTaxiParts({ ...none, [id]: 1 });
   traffic.setTaxiParts({ ...none, ...all });

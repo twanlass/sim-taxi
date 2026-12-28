@@ -227,7 +227,7 @@ import { createSantaRun, PRESENT_PAY } from './game/santarun.js';
 import { PARCEL_COLOR } from './game/urgency.js';
 import { DAYS, dayByKey, loadWeek, clearDay, resetWeek, spendBank, modeAtBoot, storyKept } from './game/days.js';
 import { wallArmored, createTaxiParts, itemOn, REPAIR_ID } from './game/upgrades.js';
-import { partsFromUrl, createGlove } from './game/streetparts.js';
+import { partsFromUrl, createGlove, landingKick } from './game/streetparts.js';
 import { createMagnet } from './game/magnet.js';
 import { createGoose } from './game/goose.js';
 import { createOilSlick, createOilPuddles } from './game/oilslick.js';
@@ -1896,10 +1896,10 @@ const ejector = createEjector({
 });
 scene.add(ejector.stream);
 for (const tongue of [...ejector.flame, ...ejector.blast]) markEmissive(tongue, 'flame');
-// Hit hard enough, low enough, the taxi loses whichever of the two it has (game/partloss.js).
+// Hit hard enough, low enough, the taxi loses whichever of the three it has (game/partloss.js).
 const partLoss = PARTS_HOLD ? null : createPartLoss({
   taxi: traffic.taxi, group: traffic.taxiGroup, load: traffic.trunkLoad, setLoose: traffic.setTrunkLoose,
-  carried: () => (wornParts.magnet ? 'magnet' : wornParts.eject ? 'eject' : null),
+  carried: () => (wornParts.magnet ? 'magnet' : wornParts.eject ? 'eject' : wornParts.spoiler ? 'spoiler' : null),
   busy: () => magnet.busy() || ejector.busy(),
   // Off the car's books at once, and still on the drawn one until it has landed.
   lose: (id) => { garageParts.lose(id); wearParts(); traffic.setTaxiParts({ ...wornParts, [id]: 1 }); },
@@ -4236,6 +4236,15 @@ traffic.onTaxiLand(({ x, z, yaw, v, deck, big, kind }) => {
     controller.kickShake(0.7 + hit * 0.3);
     sfx?.play('land', { gain: 0.7 + hit * 0.3 });
   }
+  // The rear spoiler (shop part `spoiler`): it comes down going, on the drift's first kick. Steered by the
+  // route there is no kick to hand it, and Loco fuel is what buys speed.
+  const kick = wornParts.spoiler > 0 && !fares.state.gameOver && !traffic.taxi.crashed
+    ? landingKick({ v, big }, boostCruise(), SPEED) : null;
+  if (kick && freeDrive && !botSteers) {
+    freeDrive.kick(kick.seconds, kick.speed);
+    traffic.taxi.v = Math.max(traffic.taxi.v, kick.speed);
+    haptic('drift-kick');
+  } else if (kick) boost.topUp(DRIFT_CHAIN.fuel[0]);
   // The same burst the smash throws, turned down rather than a smaller hand-tuned one, and lifted
   // onto the deck: a landing on the hump of a bridge that puffed at road level would leave its dust
   // hanging in the channel two units under the car.
