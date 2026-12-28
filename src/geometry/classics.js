@@ -200,10 +200,11 @@ export function convertibleInteriorGeometry(len, width) {
 }
 
 /**
- * One ski, lying along x with its tip toward the tail of the van: `y` is its base, the face it slides
- * on, and `up` which way it faces: 1 with its top to the sky, -1 upside down. The tip curls that way.
+ * One ski, lying along x with its tip toward the tail of the van: `z` is its middle, `y` its base,
+ * the face it slides on, and `up` which way it faces: 1 with its top to the sky, -1 upside down.
+ * The tip curls that way.
  */
-function skiGeometry(x0, x1, y, up) {
+function skiGeometry(x0, x1, y, z, up) {
   const TIP = 0.42;        // how much of the tip end curls away from the base, and tapers
   const HEEL = 0.1;
   // Its cuts go where the shape bends: most in the curl, one long straight, one at the heel's taper.
@@ -222,6 +223,7 @@ function skiGeometry(x0, x1, y, up) {
     pos.setY(i, pos.getY(i) + up * 0.2 * t * t);
     pos.setZ(i, pos.getZ(i) * (1 - 0.65 * t ** 3) * (1 - 0.3 * b * b));
   }
+  g.translate(0, 0, z);
   return g;
 }
 const SKI_W = 0.22;
@@ -229,16 +231,17 @@ const SKI_H = 0.05;
 
 /**
  * The Westfalia's roof rack and the pair of skis on it (Tyler, 2026-12-28), standing on the pop-top
- * at `top`, which is `capW` across. Two plain crossbars on feet, and on each a clamp: a jaw under
- * the skis and a jaw over them, joined at both ends. The pair is sandwiched base to base with the
- * tips to the back, so the two tips curl apart, one up and one down behind the pop-top. The skis are
- * over twice a real one's width for this roof: at play zoom a true one is under a pixel across.
+ * at `top`, which is `capW` across. Two plain grey metal crossbars on feet, and on each a black clamp
+ * three quarters its width: a jaw under the skis and a jaw over them, joined at both ends. The skis
+ * sit to the driver's side, sandwiched base to base with the tips to the back, so the two tips curl
+ * apart, one up and one down behind the pop-top. They are over twice a real one's width for this roof: at play zoom a true one is under a pixel across.
  */
 function skiRackGeometries(top, capW) {
   const parts = [];
   const BARS = [-1.0, 0.4];
   const footZ = capW / 2 - 0.09;
-  const steel = (label, g) => parts.push(named(label, paint(g, 'westfaliaTrim', FINISH.TYRE)));
+  const black = (label, g) => parts.push(named(label, paint(g, 'westfaliaTrim', FINISH.TYRE)));
+  const bar = (label, g) => parts.push(named(label, paint(g, 'westfaliaRackBar')));
   // A box by its bottom and top above the roof. Each part runs 0.005 or more into the one it sits on, so no
   // two share a plane.
   const slab = (sx, y0, y1, sz, x, z) => box(sx, y1 - y0, sz, x, top + (y0 + y1) / 2, z);
@@ -246,21 +249,23 @@ function skiRackGeometries(top, capW) {
   const BASE = 0.24;         // the middle of the sandwich
   const under = BASE - GAP / 2 - SKI_H;
   const over = BASE + GAP / 2 + SKI_H;
-  const JAW_Z = 0.52;
+  const BAR_Z = capW - 0.06;
+  const JAW_Z = BAR_Z * 0.75;
+  const SKI_Z = -0.28;       // toward the driver, who sits at -z, and inside the clamp's end post
   for (const x of BARS) {
-    steel('rack crossbar', slab(0.08, 0.07, 0.13, capW - 0.06, x, 0));
-    for (const sz of [-1, 1]) steel('rack foot', slab(0.13, -0.01, 0.1, 0.1, x, sz * footZ));
-    steel('ski clamp', slab(0.12, 0.12, under + 0.005, JAW_Z, x, 0));
-    steel('ski clamp', slab(0.12, over - 0.005, over + 0.05, JAW_Z, x, 0));
+    bar('rack crossbar', slab(0.08, 0.07, 0.13, BAR_Z, x, 0));
+    for (const sz of [-1, 1]) bar('rack foot', slab(0.13, -0.01, 0.1, 0.1, x, sz * footZ));
+    black('ski clamp', slab(0.12, 0.12, under + 0.005, JAW_Z, x, 0));
+    black('ski clamp', slab(0.12, over - 0.005, over + 0.05, JAW_Z, x, 0));
     for (const sz of [-1, 1]) {
-      steel('ski clamp', slab(0.1, under - 0.01, over + 0.01, 0.07, x, sz * (JAW_Z / 2 - 0.045)));
+      black('ski clamp', slab(0.1, under - 0.01, over + 0.01, 0.07, x, sz * (JAW_Z / 2 - 0.045)));
     }
   }
   for (const up of [-1, 1]) {
     const y = top + BASE + (up * GAP) / 2;
-    parts.push(named('ski', softenNormals(paint(skiGeometry(-1.85, 0.95, y, up), 'westfaliaSki'))));
+    parts.push(named('ski', softenNormals(paint(skiGeometry(-1.85, 0.95, y, SKI_Z, up), 'westfaliaSki'))));
     // The binding, on the ski's top: the lower ski's hangs between the two bars.
-    steel('ski binding', box(0.34, 0.08, SKI_W * 0.7, -0.32, y + up * (SKI_H + 0.035), 0));
+    black('ski binding', box(0.34, 0.08, SKI_W * 0.7, -0.32, y + up * (SKI_H + 0.035), SKI_Z));
   }
   return parts;
 }

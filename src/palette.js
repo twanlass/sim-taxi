@@ -591,6 +591,9 @@ export const PALETTE = {
   // The skis on its rack: a red off the body's burnt orange and far from the taxi's yellow, so they
   // read as cargo on the white pop-top.
   westfaliaSki: '#D8344A',
+  // The rack's crossbars: a mid grey metal, on the paint finish. FINISH.METAL is a mirror, and on bars
+  // this small it was all sky: pale blue whatever grey was under it.
+  westfaliaRackBar: '#85868A',
   // A rammed box truck's rear doors (game/boxspill.js): the leaves are the box's own colour, the
   // latch bar down each free edge is dark steel, and the hold the doors open on is a deep shadow —
   // nothing inside is lit, and a hold the colour of the box reads as the doors having opened on a

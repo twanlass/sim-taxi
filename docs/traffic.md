@@ -794,7 +794,7 @@ ordinary cars, a truck's mean `|pitch|` comes out well under half a car's.
 
 Two rare bodies stand in for an ordinary car at `CLASSIC_CHANCE` (1/40) each: an open-top
 convertible in the fleet's paint, and a 1980s VW T3 Westfalia camper in a baked two-tone (ivory over
-burnt orange, black rub strip, a roundel on the nose and another on the tail, closed pop-top, and on it a clamp-style roof rack with a pair of skis in it, base to base, tips to the back). Geometry is
+burnt orange, black rub strip, a roundel on the nose and another on the tail, closed pop-top, and on it a clamp-style roof rack with a pair of skis in it on the driver's side, base to base, tips to the back). Geometry is
 `geometry/classics.js`; `?classics=classic` turns them off and `?classics=0.3` floods the map.
 
 They are **looks only**. `car.model` is read by the render pass and nothing else — speed, length,
