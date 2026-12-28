@@ -15276,7 +15276,7 @@ function rideToPickup() {
     car.setSeat({ up: 0.9 });
     const faceted = [];
     car.group.traverse((m) => {
-      if (!/^taxi-part-(glove|magnet|oil|seat|spoiler|goose|siren|paint|sombrero|beanie|cowboy|dog|mohawk)/.test(m.name) || !m.geometry) return;
+      if (!/^taxi-part-(glove|magnet|oil|seat|spoiler|goose|siren|paint|sombrero|beanie|cowboy|dog|mohawk|skis)/.test(m.name) || !m.geometry) return;
       const was = m.geometry.attributes.normal;
       const soft = softenNormals(m.geometry.clone(), 40).attributes.normal;
       let off = 0;
@@ -15325,6 +15325,29 @@ function rideToPickup() {
       return !shown('taxi-part-siren') || shown('taxi-part-siren-lead') || at.z > -0.4;
     });
     check('beside a goose or a mirror ball it is over the driver\'s door', beside.length === 0, beside.join(', '));
+    // The ski rack: it shares the roof with the taxi sign and never touches it, a hat clears it, and the siren is across from the skis.
+    {
+      car.setParts({ goose: 0, disco: 0, siren: 0, skis: 1 });
+      const p = named('taxi-part-skis').geometry.attributes.position;
+      let hit = 0;
+      // The sign's footprint with its trim, and all the way up from it.
+      for (let i = 0; i < p.count; i += 3) {
+        const [xs, ys, zs] = ['getX', 'getY', 'getZ'].map((k) => [0, 1, 2].map((n) => p[k](i + n)));
+        if (Math.max(...xs) > signAt - 0.19 && Math.min(...xs) < signAt + 0.19 && Math.max(...ys) > 0.02 && Math.max(...zs) > -0.38 && Math.min(...zs) < 0.38) hit += 1;
+      }
+      const top = Math.max(...Array.from({ length: p.count }, (_, i) => (Math.abs(p.getX(i)) < 0.6 ? p.getY(i) : 0)));
+      const roof = named('taxi-part-skis').position.y;
+      const kept = !sign || (sign.visible && Math.abs(sign.position.x - signAt) < 1e-6);
+      car.setParts({ cowboy: 1 });
+      const lift = named('taxi-part-cowboy').position.y - roof;
+      car.setParts({ siren: 1 });
+      const crowned = bottomOf('taxi-part-siren') > low + 0.3;
+      car.setParts({ cowboy: 0 });
+      const across = named('taxi-siren').position.z > 0.4 && !shown('taxi-part-siren-lead');
+      check('the ski rack leaves the taxi sign its place, and a hat and the siren keep clear of it', shown('taxi-part-skis') && hit === 0 && kept && Math.abs(lift - top) < 0.05 && crowned && across,
+        `${hit} in the sign, hat at ${lift.toFixed(2)} on ${top.toFixed(2)}, ${crowned} ${across}`);
+      car.setParts({ skis: 0, siren: 1 });
+    }
     car.setParts({ goose: 0, disco: 0 });
     check('the fake siren sits on the bare roof with its cord, and on top of any hat without it', cord && perched.length === 0, perched.join(', '));
     car.setBeacon(1);

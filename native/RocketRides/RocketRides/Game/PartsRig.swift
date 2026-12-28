@@ -334,14 +334,17 @@ final class PartsRig {
     static let CROWN: [String: Double] = ["sombrero": 0.97, "beanie": 1.4113, "cowboy": 0.7795, "dog": 0.6932]
     /// The hat it stands on: the one on the bare roof. On a passenger's head it is out of the light's way.
     var beaconHat: String? { has("siren") && !has("eject") && !beaconBeside ? HAT_IDS.first { has($0) } : nil }
+    /// What a hat on the roof stands on: the roof, or the clamps of the ski rack (geometry/skirack.js `SKIS.over`).
+    var hatFloor: Double { has("skis") ? 0.35 : 0.02 }
     /// With a goose or a mirror ball on the roof it is a smaller light over the driver's door (geometry/beacon.js `BEACON_BESIDE`).
-    var beaconBeside: Bool { has("siren") && (has("goose") || has("disco")) }
+    /// So it is with the ski rack, on the far side from the skis, until a hat covers the roof.
+    var beaconBeside: Bool { has("siren") && (has("goose") || has("disco") || (has("skis") && (has("eject") || !HAT_IDS.contains { has($0) }))) }
     var beaconSize: Double { beaconBeside ? 0.68 : beaconHat == "mohawk" ? 0.62 : 1 }
     var beaconRoot: V3 {
-        if beaconBeside { return V3(-0.1, TAXI_ROOF_Y, -0.56) }
+        if beaconBeside { return V3(-0.1, TAXI_ROOF_Y, has("skis") ? 0.56 : -0.56) }
         // On the shaved side of the head, clear of the hair (`BEACON_ON_MOHAWK`).
-        if beaconHat == "mohawk" { return V3((ROOF_FRONT + ROOF_BACK) / 2, TAXI_ROOF_Y + 0.52, -0.36) }
-        if let hat = beaconHat { return V3((ROOF_FRONT + ROOF_BACK) / 2, TAXI_ROOF_Y + (PartsRig.CROWN[hat] ?? 0.5) - 0.03, 0) }
+        if beaconHat == "mohawk" { return V3((ROOF_FRONT + ROOF_BACK) / 2, TAXI_ROOF_Y + hatFloor - 0.02 + 0.52, -0.36) }
+        if let hat = beaconHat { return V3((ROOF_FRONT + ROOF_BACK) / 2, TAXI_ROOF_Y + (PartsRig.CROWN[hat] ?? 0.5) + hatFloor - 0.05, 0) }
         return V3(has("eject") ? BY_SEAT.goose : ROOF_BACK, TAXI_ROOF_Y, 0)
     }
 
