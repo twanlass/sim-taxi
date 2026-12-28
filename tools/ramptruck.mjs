@@ -1,16 +1,16 @@
 /**
- * The parked car haulers (game/carhauler.js): where they stand, whether traffic really gets round one
+ * The parked ramp trucks (game/ramptruck.js): where they stand, whether traffic really gets round one
  * without touching it, and every way of driving at the ramp.
  *
- *   node tools/carhauler.mjs [--table]
+ *   node tools/ramptruck.mjs [--table]
  */
 import * as THREE from 'three';
 import { makeRng } from '../src/util/rng.js';
 import { createLayout } from '../src/city/layout.js';
 import { createTraffic, boostCruise, airborneHeight, setParkedRigs, CAR_LEN, CAR_W, TRUCK_LEN, TRUCK_W, HOP_MIN_V } from '../src/sim/traffic.js';
 import { createFreeDrive } from '../src/game/freedrive.js';
-import { planCarHaulers, carHaulerRamps, carHaulerCapsules, parkCarHaulers } from '../src/game/carhauler.js';
-import { HAULER_LEN, HAULER_W, LIP_Y, RAMP_LEN } from '../src/geometry/carhauler.js';
+import { planRampTrucks, rampTruckLaunches, rampTruckCapsules, parkRampTrucks } from '../src/game/ramptruck.js';
+import { RIG_LEN, RIG_W, LIP_Y, RAMP_LEN } from '../src/geometry/ramptruck.js';
 
 const table = process.argv.includes('--table');
 const STEP = 1 / 60;
@@ -26,7 +26,7 @@ const check = (name, pass, detail = '') => {
 let fewest = Infinity;
 let shortest = Infinity;
 for (let seed = 1; seed <= 60; seed++) {
-  const plan = planCarHaulers(makeRng(seed + 811), createLayout(makeRng(seed)));
+  const plan = planRampTrucks(makeRng(seed + 811), createLayout(makeRng(seed)));
   fewest = Math.min(fewest, plan.length);
   for (const p of plan) shortest = Math.min(shortest, p.window.max - p.window.min);
 }
@@ -48,8 +48,8 @@ function minGap(car, p) {
     const z = car.z + s * lx + c * lz - p.z;
     const a = x * p.dx + z * p.dz;
     const b = x * -p.dz + z * p.dx;
-    const da = Math.max(-a, a - HAULER_LEN);
-    const db = Math.abs(b) - HAULER_W / 2;
+    const da = Math.max(-a, a - RIG_LEN);
+    const db = Math.abs(b) - RIG_W / 2;
     best = Math.min(best, da > 0 && db > 0 ? Math.hypot(da, db) : Math.max(da, db));
   }
   return best;
@@ -59,8 +59,8 @@ function traffickRun(park, seeds, seconds) {
   let passed = 0;
   let oncoming = Infinity;
   for (const seed of seeds) {
-    const plan = planCarHaulers(makeRng(seed + 811), createLayout(makeRng(seed)));
-    if (park) parkCarHaulers(plan); else setParkedRigs([]);
+    const plan = planRampTrucks(makeRng(seed + 811), createLayout(makeRng(seed)));
+    if (park) parkRampTrucks(plan); else setParkedRigs([]);
     const traffic = createTraffic(makeRng(seed + 4), new THREE.Scene(), 34, { truckChance: 0.2 });
     const taxi = traffic.taxi;
     taxi.staged = true;
@@ -94,20 +94,20 @@ check('...which it would without the move over', straight.worst < 0, `${straight
 
 // --- The taxi.
 const seed = 11;
-const plan = planCarHaulers(makeRng(seed + 811), createLayout(makeRng(seed)));
-parkCarHaulers(plan);
+const plan = planRampTrucks(makeRng(seed + 811), createLayout(makeRng(seed)));
+parkRampTrucks(plan);
 const traffic = createTraffic(makeRng(44), new THREE.Scene(), 1);
 const taxi = traffic.taxi;
 let land = null;
 traffic.onTaxiLand((e) => { land = land ?? e; });
 const p = plan[0];
-const ramp = carHaulerRamps(plan)[0];
+const ramp = rampTruckLaunches(plan)[0];
 /** From `back` short of the toe, `side` off the ramp's middle, `skew` degrees off square, at `v`. */
 function drive({ v, side = -ramp.laneOff, skew = 0, loco = true, back = 7, kick = 0 }) {
   const fd = createFreeDrive({
     taxi, toScreen: (x, z) => ({ x, y: z }), live: () => true, stick: () => null,
     locoSpeed: () => boostCruise(), locoHeld: () => loco, gasHeld: () => loco,
-    ramps: carHaulerRamps(plan), capsules: carHaulerCapsules(plan),
+    ramps: rampTruckLaunches(plan), capsules: rampTruckCapsules(plan),
   });
   Object.assign(taxi, { stalled: false, braking: false, parked: false, bounceT: null, staged: false });
   fd.update(STEP);
@@ -157,7 +157,7 @@ check('up to 20 degrees off square still goes up it', angled.every((r) => r.kind
 const slow = drive({ v: 4, side: 0, loco: false, back: 4 });
 check('at a walking pace it is a parked truck', slow.kind === null);
 const wide = drive({ v: 22, side: -ramp.laneOff - 1.4, loco: true });
-check('steered out by the centreline it goes past', wide.kind === null && wide.at.a > HAULER_LEN, `${wide.kind}, ${wide.at.a.toFixed(1)}`);
+check('steered out by the centreline it goes past', wide.kind === null && wide.at.a > RIG_LEN, `${wide.kind}, ${wide.at.a.toFixed(1)}`);
 
 console.log(`\n${total - failed}/${total} checks passed`);
 process.exit(failed ? 1 : 0);

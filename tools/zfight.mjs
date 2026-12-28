@@ -64,8 +64,8 @@ import { createFences } from '../src/game/fencesmash.js';
 import { createGraveyard } from '../src/city/graveyard.js';
 import { createCarWash } from '../src/city/carwash.js';
 import { createGasStation } from '../src/city/gasstation.js';
-import { planCarHaulers } from '../src/game/carhauler.js';
-import { createCarHaulerMesh } from '../src/geometry/carhauler.js';
+import { planRampTrucks } from '../src/game/ramptruck.js';
+import { createRampTruckMesh } from '../src/geometry/ramptruck.js';
 import { roadsideKind } from '../src/city/roadside.js';
 import { createLTrain } from '../src/game/ltrain.js';
 import { createDrawbridge } from '../src/game/drawbridge.js';
@@ -159,12 +159,12 @@ function buildCity(seed) {
     towers: city.towers, edges: river ? waterEdges() : null, skatepark: props.skatepark,
     bridges: bridgeLines().map((i) => { const b = bridgeSpan(i); return { x0: b.cx - b.outer, x1: b.cx + b.outer }; }),
   })));
-  // The parked car trailers, on the tarmac they stand on. No height field here, so more places qualify.
-  for (const p of planCarHaulers(makeRng(seed + 811), layout)) {
-    const rig = createCarHaulerMesh();
+  // The parked ramp trucks, on the tarmac they stand on. No height field here, so more places qualify.
+  for (const p of planRampTrucks(makeRng(seed + 811), layout)) {
+    const rig = createRampTruckMesh();
     rig.position.set(p.x, 0, p.z);
     rig.rotation.y = p.yaw;
-    add('car-trailer', rig);
+    add('ramp-truck', rig);
   }
   createLTrain(scene, makeRng(seed + 421), { intro: false });
   createDrawbridge(scene, makeRng(seed + 66));

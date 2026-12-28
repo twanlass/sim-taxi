@@ -177,7 +177,7 @@ export function planTrashPiles(rng, blocks, keepOut = []) {
     const t = lane.path.tangentAt(0);
     // Running +Z, so its kerb — on its right — is the +X face of the block to its west.
     if (t.z < 0.999) continue;
-    if (isRigLane(lane.id)) continue;   // the car hauler is parked there (game/carhauler.js)
+    if (isRigLane(lane.id)) continue;   // the ramp truck is parked there (game/ramptruck.js)
     const kerb = lane.edge.halfWidth - lane.edge.laneOffset;
     const p = lane.path.at(PILE_S);
     const x = p.x - (kerb + PAVE_IN);

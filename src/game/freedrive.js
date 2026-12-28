@@ -783,7 +783,7 @@ function capsuleDistance(x, z, c) {
 // than shunted. `?ltrainposts=classic` drives through them.
 /** How far ahead of the point it would touch a column the sidestep starts, in units. */
 export const NUDGE_LOOK = 6;
-// The parked car hauler's ramp (game/carhauler.js). Caught from `RAMP_REACH` short of the toe, which is
+// The parked ramp truck's ramp (game/ramptruck.js). Caught from `RAMP_REACH` short of the toe, which is
 // the nose touching it, and up to `RAMP_CATCH` off its middle. The lane's own centre is 1.25 off, so a
 // taxi that just drives down its lane goes up it, and one steered out by the centreline goes past.
 const RAMP_REACH = 2.4;
@@ -1327,7 +1327,7 @@ export function magnet(yaw, assist = ASSIST) {
  * @param posts     round things it stops on, `[{ x, z, r }]` — the big trees' trunks, under `?treesway=classic`
  * @param ramps     parked ramps it drives up and off, `[{ x, z, dx, dz, lip, y0, th, laneOff, window, capsule }]`: the
  *                  toe, the way it climbs, the length and height of the lip, how far the lane's centre is
- *                  to the ramp's left, and where past the lip it may land (`carHaulerRamps`),
+ *                  to the ramp's left, and where past the lip it may land (`rampTruckLaunches`),
  *                  and the one of `capsules` that is the truck, `open` to a taxi lined up on the ramp
  * @param capsules  things on the road it stops on and slides round, `[{ ax, az, bx, bz, r }]` — the
  *                  donut shop's parked cruiser
@@ -2812,7 +2812,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       }
     }
 
-    // --- Up a parked car hauler (`RAMP_*`): square enough to it, on it, and fast enough. The truck is
+    // --- Up a parked ramp truck (`RAMP_*`): square enough to it, on it, and fast enough. The truck is
     // not in the way of a taxi lined up on its ramp: the corner sidestep steps round whatever is ahead,
     // and it walked a car driving straight down its lane 0.8 out to the side before it got to the toe.
     for (const ramp of ramps) {

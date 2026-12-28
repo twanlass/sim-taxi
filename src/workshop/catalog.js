@@ -33,7 +33,7 @@ import {
 } from '../geometry/classics.js';
 import { createPolice, parkedCruiser } from '../sim/police.js';
 import { createFireTruckMesh } from '../geometry/firetruck.js';
-import { createCarHaulerMesh } from '../geometry/carhauler.js';
+import { createRampTruckMesh } from '../geometry/ramptruck.js';
 import { createGarbageTruckMesh } from '../geometry/garbage.js';
 import { createRoboTaxiMesh } from '../geometry/robotaxi.js';
 import { createRivalMesh } from '../game/race.js';
@@ -234,9 +234,9 @@ export const CATALOG = [
     },
   },
   {
-    id: 'carhauler', label: 'Car hauler', kind: 'Vehicles',
-    source: 'src/geometry/carhauler.js · carHaulerGeometry',
-    build: () => ({ object: createCarHaulerMesh() }),
+    id: 'ramptruck', label: 'Ramp truck', kind: 'Vehicles',
+    source: 'src/geometry/ramptruck.js · createRampTruckMesh',
+    build: () => ({ object: createRampTruckMesh() }),
   },
   {
     id: 'robotaxi', label: 'Robo-taxi', kind: 'Vehicles',

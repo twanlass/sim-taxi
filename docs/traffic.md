@@ -2699,36 +2699,41 @@ what reads as bucked off rather than slid off. A crate a ram took is `gone`, and
 past it, or a later bump would put it back on the deck to fall off a second time. Still scenery:
 no HP, nothing in `sim/collisions.js`.
 
-## The parked car trailers
+## The parked ramp trucks
 
-`src/game/carhauler.js`, `src/geometry/carhauler.js`, and the ramp half of `sim/traffic.js` and
-`game/freedrive.js`. An empty auto transport trailer, two level decks one above the other,
-parked at the kerb with the tail of the top deck folded down to the road and four cones tapering out behind it (Tyler, 2026-12-27: "traffic sort of goes
-around it in the lane. But of course, you being a taxi, you just drive straight up and launch off
-the ramp"). `?carhauler=classic` has none.
+`src/game/ramptruck.js`, `src/geometry/ramptruck.js`, and the ramp half of `sim/traffic.js` and
+`game/freedrive.js`. The fleet's own box truck, parked at the kerb with a ply
+ramp on a timber frame up to its roof and four cones tapering out behind it (Tyler, 2026-12-27:
+"traffic sort of goes around it in the lane. But of course, you being a taxi, you just drive straight up and launch off
+the ramp"). `?ramptruck=classic` has none.
+
+It was a car carrier twice first, one long tilted deck and then two decks with the tail folded down.
+Tyler, 2026-12-28: "Use the existing box truck but put a ramp on the back lol".
 
 **Two a city, in the same place all run**, off the city seed, so they can be learned and planned for.
-`planCarHaulers` wants an ordinary two-way street (not a bridge) of 13 units or more, a built or
+`planRampTrucks` wants an ordinary two-way street (not a bridge) of 13 units or more, a built or
 park block beside it (landmarks have driveways and queues), the whole truck in the camera's sight,
 and a straight exit onto a street long enough to come down in. They stand at least 45 apart, and the
-ring road is used only when the inside of the city has no room.
+ring road is used only when the inside of the city has no room. They always face up-screen (-X or
+-Z): the ramp climbs at 39 degrees and the camera looks down at 33, so from the front it is hidden
+behind its own edge.
 
 **Traffic goes round inside its own lane.** No lane is closed and no light changes. `setParkedRigs`
 tells the traffic model where they are and `skirtAt` moves the *drawn* car up to `SKIRT` = 0.95
 toward the centreline and back; the car's place in its queue never changes. The closest any
-passes is 0.34, and it would overlap by 0.55 without the move. Systems that stop things at the kerb
+passes is 0.22, and it would overlap by 0.65 without the move. Systems that stop things at the kerb
 (bag piles, the fire, roadworks, street props, the race's start line) skip the lane (`isRigLane`).
 
 **The taxi goes up it.** Free driving only: within 14 units and lined up, the collider lets go of
-the trailer (`open` on its capsule, or the corner sidestep walks the taxi round it), the stick
-centres it on the tail, and it climbs. At the hinge, where the tail meets the top deck, `launchRamp` flies `planRampAir` over the rest of the truck: a projectile fitted to come down past the junction
-in the taxi's own lane, 9 to 13.5 up over 9.5 to 45 u/s, then the ordinary Big Air
+the truck (`open` on its capsule, or the corner sidestep walks the taxi round it), the stick
+centres it on the ply, and it climbs. At the roof's back edge `launchRamp` flies `planRampAir` over
+the truck: a projectile fitted to come down past the junction in the taxi's own lane, 9.5 to 13.5 up over 9.5 to 45 u/s, then the ordinary Big Air
 landing, combo and roll. At a walking pace, or steered out by the centreline, it is a parked truck.
 In `?steer=classic` the taxi goes round it like everybody else.
 
 **The cones** are knocked flying by the taxi and are standing again once it is 70 units off.
 
-`tools/carhauler.mjs` (in `npm run check`; `--table` for the flights) holds all of the above: 60
+`tools/ramptruck.mjs` (in `npm run check`; `--table` for the flights) holds all of the above: 60
 cities of placements, the traffic clearance, and the jump at nine speeds and four angles.
 
 ## A rammed box truck spills its load

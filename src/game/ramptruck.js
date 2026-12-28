@@ -8,11 +8,11 @@ import { sinkShadowCaster } from './scene.js';
 import { STOP_SETBACK, airborneHeight, setParkedRigs } from '../sim/traffic.js';
 import { coneGeometry, CONE_REST_Y } from '../geometry/roadworks.js';
 import {
-  carHaulerGeometry, createCarHaulerMesh, HAULER_LEN, HAULER_W, RAMP_LEN, LIP_Y, RAMP_TH,
-} from '../geometry/carhauler.js';
+  createRampTruckMesh, RIG_LEN, RIG_W, RAMP_LEN, LIP_Y, RAMP_TH,
+} from '../geometry/ramptruck.js';
 
-// Parked car haulers: an empty two-deck car trailer with its tail folded down to the road, coned off at the kerb
-// (Tyler, 2026-12-27: "traffic sort of goes around it in the lane. But of course, you being a taxi, you
+// Parked ramp trucks: a box truck with a ply ramp up to its roof, coned off at the kerb (geometry/ramptruck.js;
+// Tyler, 2026-12-27: "traffic sort of goes around it in the lane. But of course, you being a taxi, you
 // just drive straight up and launch off the ramp").
 //
 // **Scenery that is a move.** Two of them stand in the same place all run, off the city seed, so they
@@ -24,18 +24,18 @@ import {
 //    over the cab, across the junction, and down in the street beyond.
 //  - Anything else that touches it meets a capsule: the sides, and the ramp at a walking pace.
 //
-// Following its lanes (`?steer=classic`) the taxi goes round it as traffic does. `?carhauler=classic`
+// Following its lanes (`?steer=classic`) the taxi goes round it as traffic does. `?ramptruck=classic`
 // has none.
 
 const PARAM = typeof location !== 'undefined'
-  ? new URLSearchParams(location.search).get('carhauler')
-  : globalThis.process?.env?.CARHAULER;
-export const CARHAULER_MODE = PARAM === 'classic' ? 'classic' : 'on';
+  ? new URLSearchParams(location.search).get('ramptruck')
+  : globalThis.process?.env?.RAMPTRUCK;
+export const RAMPTRUCK_MODE = PARAM === 'classic' ? 'classic' : 'on';
 
 const COUNT = 2;
 const MIN_SEP = 45;            // two blocks apart
 /** The ramp's toe, along the lane. Behind it the cones, in front of the truck a clear corner. */
-export const TOE_S = 3.1;
+export const TOE_S = 2.6;
 const MIN_LANE = 13;           // 13.5 on an ordinary street; one beside an arterial is shorter
 const KERB_GAP = 0.05;
 // The window past the far junction it may land in, as Big Air's (`AIR_LAND_*` in sim/traffic.js).
@@ -53,8 +53,8 @@ const CONE_BACK = 70;          // once the taxi is this far off, somebody has st
  * Where they stand: `[{ lane, x, z, dx, dz, yaw, laneOff, window }]`, the toe and the way it climbs.
  * After the city's height field is built, since the ramp has to be in sight of the camera.
  */
-export function planCarHaulers(rng, blocks, { keepOut = [] } = {}) {
-  if (CARHAULER_MODE === 'classic') return [];
+export function planRampTrucks(rng, blocks, { keepOut = [] } = {}) {
+  if (RAMPTRUCK_MODE === 'classic') return [];
   const net = cityNetwork();
   const candidates = [];
   for (const lane of net.lanes) {
@@ -66,29 +66,33 @@ export function planCarHaulers(rng, blocks, { keepOut = [] } = {}) {
     const dx = Math.round(t.x);
     const dz = Math.round(t.z);
     if (Math.abs(dx - t.x) + Math.abs(dz - t.z) > 1e-3) continue;
+    // Tail to the camera, which looks down the city from +X +Z and never turns. The ramp climbs at 39
+    // degrees and the camera looks down at 33, so parked the other way the ply is behind its own edge
+    // and what is left is a truck and some cones.
+    if (dx + dz > 0) continue;
     // Straight on, a street to come down in.
     const on = lane.exits.map((id) => net.turnById.get(id)).find((tn) => tn.hand === 'straight');
     const beyond = on && net.laneById.get(on.outLane);
     if (!beyond || beyond.path.kind !== 'line' || beyond.length < 9) continue;
     const kerb = lane.edge.halfWidth - lane.edge.laneOffset;
-    const laneOff = kerb - KERB_GAP - HAULER_W / 2;
+    const laneOff = kerb - KERB_GAP - RIG_W / 2;
     const p = lane.path.at(TOE_S);
     const x = p.x - dz * laneOff;
     const z = p.z + dx * laneOff;
     // An ordinary block beside it: the landmarks have driveways, queues and doors on their kerbs.
-    const mid = { x: x + dx * HAULER_LEN / 2, z: z + dz * HAULER_LEN / 2 };
-    const px = mid.x - dz * (HAULER_W / 2 + 0.6);
-    const pz = mid.z + dx * (HAULER_W / 2 + 0.6);
+    const mid = { x: x + dx * RIG_LEN / 2, z: z + dz * RIG_LEN / 2 };
+    const px = mid.x - dz * (RIG_W / 2 + 0.6);
+    const pz = mid.z + dx * (RIG_W / 2 + 0.6);
     const block = [...blocks].find(({ bounds: r }) => r && px > r.x0 && px < r.x1 && pz > r.z0 && pz < r.z1);
     if (!block || (block.type !== 'built' && block.type !== 'park')) continue;
     let seen = true;
-    for (const h of [0.4, HAULER_LEN * 0.35, HAULER_LEN * 0.65, HAULER_LEN - 0.4]) {
+    for (const h of [0.4, RIG_LEN * 0.35, RIG_LEN * 0.65, RIG_LEN - 0.4]) {
       if (!sightlineClear(x + dx * h, h * 0.2 + 0.5, z + dz * h)) seen = false;
     }
     if (!seen) continue;
     if (keepOut.some((k) => {
-      const along = Math.max(-TOE_S, Math.min(HAULER_LEN, (k.x - x) * dx + (k.z - z) * dz));
-      return Math.hypot(k.x - x - dx * along, k.z - z - dz * along) < (k.r ?? 1) + HAULER_W / 2;
+      const along = Math.max(-TOE_S, Math.min(RIG_LEN, (k.x - x) * dx + (k.z - z) * dz));
+      return Math.hypot(k.x - x - dx * along, k.z - z - dz * along) < (k.r ?? 1) + RIG_W / 2;
     })) continue;
     const q = beyond.path.at(0);
     const start = (q.x - x) * dx + (q.z - z) * dz - RAMP_LEN;
@@ -115,43 +119,40 @@ export function planCarHaulers(rng, blocks, { keepOut = [] } = {}) {
 }
 
 /** What free driving launches off (`ramps` in game/freedrive.js). */
-export const carHaulerRamps = (plan) => plan.map((p) => ({
+export const rampTruckLaunches = (plan) => plan.map((p) => ({
   x: p.x, z: p.z, dx: p.dx, dz: p.dz, lip: RAMP_LEN, y0: LIP_Y, th: RAMP_TH, laneOff: p.laneOff, window: p.window, capsule: p.capsule,
 }));
 
 /** What it runs into from any other side: a capsule down the truck, flush with its flank and its ends. */
-export const carHaulerCapsules = (plan) => plan.map((p) => p.capsule);
+export const rampTruckCapsules = (plan) => plan.map((p) => p.capsule);
 
 function capsuleOf(p) {
-  const r = HAULER_W / 2;
+  const r = RIG_W / 2;
   const at = (h) => ({ x: p.x + p.dx * h, z: p.z + p.dz * h });
-  // From where the deck is a bumper's height off the road: below that a car just rolls onto the toe.
+  // From where the ramp is a bumper's height off the road: below that a car just rolls onto the toe.
   const a = at(0.9 + r);
-  const b = at(HAULER_LEN - r);
+  const b = at(RIG_LEN - r);
   return { ax: a.x, az: a.z, bx: b.x, bz: b.z, r, open: false };
 }
 
 /** Tell traffic to go round them. Its own call, so a tool can plan a city without moving its cars. */
-export const parkCarHaulers = (plan) => setParkedRigs(plan.map((p) => (
-  { lane: p.lane.id, s0: CONES[0][0] + 0.6, s1: TOE_S + HAULER_LEN })));
+export const parkRampTrucks = (plan) => setParkedRigs(plan.map((p) => (
+  { lane: p.lane.id, s0: CONES[0][0] + 0.6, s1: TOE_S + RIG_LEN })));
 
-export function createCarHaulers(scene, plan, rng) {
+export function createRampTrucks(scene, plan, rng) {
   const group = new THREE.Group();
-  group.name = 'car-haulers';
+  group.name = 'ramp-trucks';
   scene.add(group);
   if (!plan.length) return { group, plan, cones: [], update() {}, reset() {}, onKnock() {} };
 
-  const geometry = carHaulerGeometry();
-  const first = createCarHaulerMesh(geometry);
   plan.forEach((p, n) => {
-    const mesh = n ? new THREE.Mesh(geometry, first.material) : first;
-    mesh.name = `car-hauler-${n}`;
-    mesh.castShadow = mesh.receiveShadow = true;
-    mesh.position.set(p.x, 0, p.z);
-    mesh.rotation.y = p.yaw;
-    // Its decks are thin plates that would shade themselves in a sawtooth (`sinkShadowCaster`).
-    sinkShadowCaster(mesh, 0.5);
-    group.add(mesh);
+    const truck = createRampTruckMesh();
+    truck.name = `ramp-truck-${n}`;
+    truck.position.set(p.x, 0, p.z);
+    truck.rotation.y = p.yaw;
+    // The ply is a thin plate that would shade itself in a sawtooth (`sinkShadowCaster`).
+    sinkShadowCaster(truck.getObjectByName('ramp-truck-ramp'), 0.5);
+    group.add(truck);
   });
 
   const cones = plan.flatMap((p) => CONES.map(([s, side]) => {
@@ -164,7 +165,7 @@ export function createCarHaulers(scene, plan, rng) {
     };
   }));
   const coneMesh = new THREE.InstancedMesh(coneGeometry(), propMaterial(), cones.length);
-  coneMesh.name = 'car-hauler-cones';
+  coneMesh.name = 'ramp-truck-cones';
   coneMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   coneMesh.frustumCulled = false;
   coneMesh.castShadow = true;

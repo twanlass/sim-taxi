@@ -973,7 +973,7 @@ export function createRace({
       const s = Math.max(PULL_BACK, Math.min(lane.length - PULL_FRONT, lane.length / 2));
       const p = lane.path.at(s);
       const back = oppositeOf(lane);
-      // Nor a street with a car trailer parked in it (game/carhauler.js): one of the two would start inside it.
+      // Nor a street with a ramp truck parked in it (game/ramptruck.js): one of the two would start inside it.
       if (isRigLane(lane.id) || isRigLane(back.id)) continue;
       const sb = Math.max(PULL_FRONT, Math.min(back.length - PULL_BACK, back.length - s));
       const q = back.path.at(sb);

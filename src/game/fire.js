@@ -381,7 +381,7 @@ export function createFire({
     const along = (p) => p.x * n.x + p.z * n.z;
     const [lane, other] = along(mid(lanes[0])) < along(mid(lanes[1])) ? lanes : [lanes[1], lanes[0]];
     if (isLaneClosed(lane.id) || isLaneClosed(other.id)) return;
-    if (isRigLane(lane.id)) return;   // the car hauler has the kerb (game/carhauler.js)
+    if (isRigLane(lane.id)) return;   // the ramp truck has the kerb (game/ramptruck.js)
     // Room for the engine between the junction behind it and the hold line ahead, with a margin.
     const lo = TRUCK_LEN / 2 + 1.5;
     const hi = lane.length - STOP_SETBACK - TRUCK_LEN / 2 - 1;

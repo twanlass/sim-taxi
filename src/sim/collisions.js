@@ -385,7 +385,7 @@ export function createCollisions(cars, taxi, {
     // hit anything — see DRIFT_LAUNCH_CLEAR.
     // The bridge jump's arc is not a sine (it rides the leaf first), so ask the sim how high it is.
     if (onDriftLaunch(taxi) && airborneHeight(taxi) > DRIFT_LAUNCH_CLEAR) return;
-    // On the car hauler's ramp there are rails either side of it, and the lane going round is clear of them.
+    // On the ramp truck's ramp the taxi is off the road, and the lane going round is clear of them.
     if (onRamp(taxi)) return;
 
     let stillOn = false;

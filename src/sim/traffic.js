@@ -613,14 +613,15 @@ export function clearsGap(v, run, th, leafLen, { top, pull, rate = 0 }) {
   return false;
 }
 
-// --- The car hauler's ramp -----------------------------------------------------------
+// --- The ramp truck's ramp -----------------------------------------------------------
 //
 // Tyler, 2026-12-27: "a classic car trailer that's hooked up to like a semi that has sort of like a
 // tilt to it, like it turns into a ramp ... of course, you being a taxi, you just drive straight up and
-// launch off the ramp". It is Big Air with a ramp in front: the same combo, slam, slow-mo and barrel
-// roll, on the same constants (`AIR_G`, `AIR_POP`), leaving from the lip's height instead of the road.
+// launch off the ramp". (It is a box truck with a ply ramp up its back now.)
 //
-// The honest answer off an 21 degree ramp is a flight 4 to 6 up (`planJump` at 24 to 31 u/s), which
+// It is Big Air with a ramp in front: the same combo, slam, slow-mo and barrel roll, on the same constants (`AIR_G`, `AIR_POP`), leaving from the lip's height instead of the road.
+//
+// The honest answer off a 21 degree ramp, as the first one was, is a flight 4 to 6 up (`planJump` at 24 to 31 u/s), which
 // is the arch jump that was tried on physics and put back ("it was cooler previously"), so this one
 // starts where that ended up. The apex is over the lip and not over the road, so the climb is part of
 // the height, and it tops out under Mega Air's 14.
@@ -1846,8 +1847,8 @@ function blockPulloverFor(car) {
 
 // --- Going round something parked at the kerb ------------------------------------------
 //
-// The car hauler (game/carhauler.js) stands against the kerb in one lane, 1.9 wide in a lane 4.5
-// from kerb to centreline. That leaves 2.5 for a 1.7 car, so traffic goes round it **inside its own
+// The ramp truck (game/ramptruck.js) stands against the kerb in one lane, 2 wide in a lane 4.5
+// from kerb to centreline. That leaves 2.45 for a 1.7 car, so traffic goes round it **inside its own
 // lane**: it moves `SKIRT` toward the centreline, passes, and moves back. Nothing pulls out in front of
 // anything, the lane stays open, and the signals and queues never hear about it.
 //
@@ -8766,7 +8767,7 @@ export function createTraffic(
         car.z += Math.cos(car.yaw) * push;
       }
 
-      // Round the parked car hauler (`setParkedRigs`). A car already out in the oncoming lane is round it.
+      // Round the parked ramp truck (`setParkedRigs`). A car already out in the oncoming lane is round it.
       if (parkedRigs.length && !car.free && !car.staged) {
         for (const rig of parkedRigs) {
           const s = rigSpot(car, rig);
@@ -9165,7 +9166,7 @@ export function createTraffic(
           }
           car.stuntAir = airY + rampY;
         } else if (car.hopKind === 'ramp') {
-          // Up the car hauler and off it (see `planRampAir`). On the deck it is a surface under the
+          // Up the ramp truck and off it (see `planRampAir`). On the deck it is a surface under the
           // wheels, like the leaf, so it goes in as `rampPitch` and skips the sagitta lift.
           const at = rampPose(car);
           if (at.up) { rampY = at.y; rampPitch = at.pitch; } else { airY = at.y; airPitch = at.pitch; }
