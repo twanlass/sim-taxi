@@ -86,7 +86,7 @@ import {
   boostCruise, locoTuning, setLocoTuning, resetLocoTuning, locoRamp, LOCO_DEFAULTS, driftTaxi, kickDrift, driftHolds, DRIFT_CHAIN,
   onDriftLaunch, hopProgress, setSpinStyle, setBarrelRoll, setMegaFlip, setBridgeStunt, setPassTurnGate, setPassPace, setHopStyle, setBigAirStyle, setAirPhysics, setLeafAir, setBridgeAir, airProgress, megaFlipsAt, setFreeTraffic, setDodge, setOvertakeStyle, setPeek, setTaxiScatter, setSuspension,
   configureSignals, setGrip, setRunningLights, setRunningLightsAt, runningLightsAt, isLaneClosed, FISHTAIL_TIME,
-  airborneHeight, setSlip, sirenHelps,
+  airborneHeight, setSlip,
 } from './sim/traffic.js';
 import { createCollisions, TAXI_HP, setCrush, setCrushSplash, impactDamage } from './sim/collisions.js';
 import { createVanish } from './game/vanish.js';
@@ -5187,11 +5187,9 @@ const disco = createDisco({ scene, taxi: traffic.taxi, fitted: () => wornParts.d
   ballAt: (out) => discoBall?.getWorldPosition(out), sun: sun.position,
   // Night off the sun's own power, as the helicopter's searchlight reads it; a storm by the headlights.
   dark: () => Math.max(1 - THREE.MathUtils.smoothstep(sun.intensity, 0.3, 2.6), taxiNow ? runningLightsAt(traffic.taxi.x, traffic.taxi.z) : runningLevel) });
-// The fake siren (shop item `siren`, game/fakesiren.js): goes off on Loco with a car in the way, once.
+// The fake siren (shop item `siren`, game/fakesiren.js): goes off on a tap of the item slot, once.
 const sirenDrop = createSirenDrop(scene);
 const fakeSiren = createFakeSiren({ taxi: traffic.taxi, fitted: () => wornParts.siren > 0,
-  held: () => traffic.taxi.boost && !traffic.taxi.boostEasing && !fares.state.gameOver,
-  helps: () => sirenHelps(traffic.taxi, traffic.cars),
   rig: traffic.taxiPartMesh('siren'), setLamp: traffic.setBeacon,
   onStart: () => haptic('pick'),
   onRun: (left) => startItem('siren', left),

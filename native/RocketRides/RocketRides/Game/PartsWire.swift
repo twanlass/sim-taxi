@@ -94,8 +94,6 @@ final class PartsWire {
                        })
         disco = Disco(taxi: taxi, rig: rig, fitted: { rig.has("disco") })
         siren = FakeSiren(taxi: taxi, fitted: { rig.has("siren") },
-                          held: { [unowned game] in taxi.boost && !taxi.boostEasing && !(game.fares?.state.gameOver ?? false) },
-                          helps: { traffic.sirenHelps() },
                           pose: { rig.beacon = $0 })
         slides = SlideSparks(throwing: { [unowned game] t in
             game.fx?.sparks.burst(t.x, t.y, t.z, t.yaw, t.count, t.v, reach: t.reach, lift: t.lift, floor: t.floor, tint: t.tint)
