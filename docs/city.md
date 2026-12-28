@@ -15,10 +15,10 @@ GRID_I = 5    // block columns → i runs 0..5   (6 under ?city=big)
 GRID_J = 6    // block rows    → j runs 0..6, and 6 × 7 = 42 intersections   (7 big)
 ROAD_W = 9    // full road width (two lanes): 8 under ?streets=classic
 BLOCK = 12    // the buildable footprint between two ordinary streets, on every width
-PITCH = 21    // BLOCK + ROAD_W, the distance between road centrelines (20 classic)
+PITCH = 23.3  // BLOCK + ROAD_W + 2 * SIDEWALK_EXTRA, the distance between road centrelines
 LANE  = 2.25  // ROAD_W / 4, lane centre offset from the centreline
-SPAN_X = 105  // GRID_I * PITCH   (126 big)
-SPAN_Z = 126  // GRID_J * PITCH   (147 big)
+SPAN_X = 116.5 // GRID_I * PITCH
+SPAN_Z        // GRID_J * PITCH, plus what the river's row adds
 
 ARTERIAL_ROAD_W = 11.667   // ROAD_W + 8/3 — a main street is divided, see below
 LANE_TO_KERB    = 2.25     // ROAD_W / 8, lane centre to its own kerb, the same on every road
@@ -45,6 +45,30 @@ Two choices travel with the number:
 The arterial's median gap stays a fixed 8/3 (`ARTERIAL_EXTRA`), so a main street is `ROAD_W + 8/3`
 rather than a third wider than whatever a side street is. The New Move cards play a recording per
 width (`game/*reel-<width>.js`); `STREETS=classic node tools/uturnreel.mjs --write` films one.
+
+### Sidewalk width (`?sidewalks=`)
+
+A sidewalk is 2.0 units from kerb to wall: the 0.85 every building sets back inside its block
+(`INSET`) and `SIDEWALK_EXTRA`, 1.15, added outside it. The extra was 0.75 from 2026-11-29 (room for a
+hot dog stand) until 2026-12-28, when there were people out on it (Tyler: "With people now the
+sidewalks look pretty narrow. Could we increase their width a tiny bit?"). The blocks keep their 12
+units and the pitch grows by twice the extra, as it does for the streets. `?sidewalks=classic` is the
+bare 0.85, and any number (`?sidewalks=0.75`) tries that extra. Headless tools take `SIDEWALKS=`.
+
+The walk round a park is its own number, `PARK_WALK` (1.6, and 1.0 at an extra of 0.75 or less),
+because a park has no `INSET`: its width comes out of the lawn.
+
+What stands on the walk or is measured in blocks follows these constants: the neighbors' line
+(`WALK_IN`), the drawbridge's ramp fill, how far off a cop turns in for the arrest and how far a
+photographer shoots from. The donut shop's cruiser stops following at 0.75, or all four of its wheels
+would be up on the pavement.
+
+**One slab spans the walk.** Every joint runs across it and none along it (Tyler, 2026-12-28: "Can you
+adjust the sidewalk texture tiling so there isn't this vertical joint?"). `city/walkslabs.js` cuts the
+walk into sides and corner squares and says in each vertex's paving seed which way the joints go:
+`paveWalk` for the ring round a block, `paveRun` for a straight strip (a bank walk, a bridge's
+footway). The pattern itself is `paving` in `city/procmat.js`. A new piece of sidewalk goes through one
+of the two, or it draws the old square grid with a joint down its middle.
 
 Intersections are indexed `(i, j)` from `0..GRID_I` and `0..GRID_J`, and `lineX(i)` / `lineZ(j)`
 convert an index to a world coordinate. The city is centred on the origin **on both axes**, which is
@@ -1460,7 +1484,7 @@ stream. All three now share one plots array.
 ### A park has a frontage
 
 A park is a block on a street, so it presents the same pavement to the street that a built block
-does: `ground.js` lays a **1.0-unit walk** around the inside of the kerb and cuts the lawn out of
+does: `ground.js` lays a **1.6-unit walk** (`PARK_WALK`) around the inside of the kerb and cuts the lawn out of
 it (one `ShapeGeometry` with a hole, rather than grass laid over paving — two coplanar opaque
 surfaces cost the overlap twice). Without it, a park was the one block in the city with no frontage
 at all: the 0.15 of kerb a block's platform leaves showing is about a pixel at play zoom, so against

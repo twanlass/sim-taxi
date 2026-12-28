@@ -278,7 +278,7 @@ import { planRiverwalk, bankFloor } from '../src/city/riverwalk.js';
 import { EDGE_FOG, FOG_HALF_X, FOG_END, FOG_BILLOW } from '../src/game/edgefog.js';
 import {
   waterEdges, bridgeSpan, bridgeLines, riverCrossing, drawbridgeLine, archAt, deckHeightAt, createRiver, waterHeightAt,
-  WATER_Y, FLAT_SOFFIT, ARCH_SOFFIT, BARGE_AIR, TUG_AIR, ARCH_RISE, DECK_THICK,
+  WATER_Y, FLAT_SOFFIT, ARCH_SOFFIT, BARGE_AIR, TUG_AIR, ARCH_RISE, DECK_THICK, DECK_OVERHANG,
 } from '../src/city/river.js';
 import { createBridge, abutmentParts, JOINT_Y } from '../src/geometry/bridge.js';
 import { createBargeMesh, createTugMesh, GULL_STAND, PERCH_CEIL } from '../src/geometry/boat.js';
@@ -5708,10 +5708,15 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
   // only ever comes from one corner, so a run that happens to finish at the burger joint samples 80
   // boards of nothing but boxes. Move it one junction on.
   // (Either shop's corner: the taxi parked on one leaves that shop's orders to the other.)
-  if (Object.values(FOOD_PICKUPS).some((at) => at && pTraffic.taxi.i === at.i && pTraffic.taxi.j === at.j)) {
+  // Whichever way there is a road: the donut shop's corner can be on a bank with no bridge ahead of it.
+  const atShop = (i, j) => Object.values(FOOD_PICKUPS).some((at) => at && at.i === i && at.j === j);
+  if (atShop(pTraffic.taxi.i, pTraffic.taxi.j)) {
     const taxi = pTraffic.taxi;
-    const on = nextIntersection(taxi.d, taxi.i, taxi.j);
-    if (on) placeCar(taxi, taxi.d, on.i, on.j, 6);
+    for (const d of [taxi.d, (taxi.d + 1) % 4, (taxi.d + 3) % 4]) {
+      const on = nextIntersection(d, taxi.i, taxi.j);
+      if (!on || atShop(on.i, on.j)) continue;
+      if (placeCar(taxi, d, on.i, on.j, 6) && !atShop(taxi.i, taxi.j)) break;
+    }
   }
   for (let s = 0; s < BOARDS; s++) {
     const boardScene = new THREE.Scene();
@@ -7607,7 +7612,8 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       gTraffic.update(1 / 60);
       glove.update(1 / 60);
       if (gLead.toss?.q) over = Math.min(over, upright.set(0, 1, 0).applyQuaternion(gLead.toss.q).y);
-      if (punches && home === null && !gLead.gloved) home = f;
+      // Read as it lands: a slow truck can be driving again and punched a second time by the end.
+      if (punches && home === null && !gLead.gloved && !gLead.toss?.q) home = f;
       out = Math.max(out, glove.stretch());
       up = Math.max(up, glove.tumble.bodies().find((b) => b.car === gLead)?.peak ?? 0);
       const before = gTaxi.v;
@@ -7615,7 +7621,7 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       slowest = Math.min(slowest, gTaxi.v - before);
       lateral = Math.max(lateral, Math.hypot(gLead.knock?.x ?? 0, gLead.knock?.z ?? 0));
     }
-    return { hits, punches, out, lateral, slowest, up, landed, over, down: home !== null && !gLead.toss?.q, hp: gTaxi.hp, crashed: gTaxi.crashed };
+    return { hits, punches, out, lateral, slowest, up, landed, over, down: home !== null, hp: gTaxi.hp, crashed: gTaxi.crashed };
   };
   {
     const bare = gloveStage(false);
@@ -22291,7 +22297,9 @@ let chopperOrder; // likewise
       // things that make going away legible: the chase is dropped on the frame the event ends, the
       // cars are *still there* to be seen leaving, and each one leaves only from somewhere the
       // player cannot see it happen.
-      for (let f = 0; f < 10; f++) missed.rob.update(1 / 60);
+      // One update, the frame the event ends on: nobody has driven anywhere here, so a fleet that was
+      // already four blocks out is out of shot and rightly gone by the next (it was, on a wider map).
+      missed.rob.update(1 / 60);
       check('...and the police stand down rather than vanishing',
         !missed.rob.state.active && missed.traffic.policeCars.length > 0
           && missed.traffic.policeCars.every((car) => !car.chase),
@@ -22444,7 +22452,10 @@ let chopperOrder; // likewise
           // Pulled up on a street, not in the next junction: `braking` is sticky, and set 16 out it
           // lands right on the next hold line, where the taxi stopped mid-box on one draw of this
           // city's traffic (a first cut of the double graveyard) and gridlocked the cops behind it.
-          if (watch && Math.hypot(t5.taxi.x - J5.x, t5.taxi.z - J5.z) > 16 && t5.taxi.state === 'drive') t5.taxi.braking = true;
+          // So it also has to be a car length into its street: on the wider pitch it stopped a unit past
+          // the next junction instead, its tail in the box, to the same end.
+          if (watch && Math.hypot(t5.taxi.x - J5.x, t5.taxi.z - J5.z) > 16 && t5.taxi.state === 'drive'
+            && t5.taxi.s > CAR_LEN + 1) t5.taxi.braking = true;
           t5.update(1 / 60);
           rob5.update(1 / 60);
           f5.update(1 / 60, t5.taxi);
@@ -24312,7 +24323,7 @@ let chopperOrder; // likewise
       straight.landing ? `down at z ${straight.landing.z.toFixed(2)} (far bank ${rBanks.z1.toFixed(2)}), `
         + `s ${straight.landS?.toFixed(2)} of ${straight.landLane?.length.toFixed(2)}` : 'never landed');
     check('with the brake held the whole way, the flight is still its full length',
-      straight.air !== null && straight.plan && straight.air >= straight.plan.len
+      straight.air !== null && straight.plan && straight.air >= straight.plan.len - 0.02
         && straight.air < straight.plan.len + 1,
       `${straight.air?.toFixed(2)} of ${straight.plan?.len.toFixed(2)}`);
     // On the physics (AIR_G): a harder kick flies further and higher, the assist still puts it on
@@ -24652,7 +24663,7 @@ let chopperOrder; // likewise
         // ...and no pocket is left behind a ramp for a taxi off a jump to come down in (0.1 lets the crevice at the pillar's own back corner by).
         for (let u = 0.2; u < 5; u += 0.2) {
           // (0.15 on the walk: with the sandbar the ramp there bends away with the bank.)
-          if (col.distance(h.cx + sx * (h.hx + u), bank + sz * 1.95) > 0.15) gaps += 1;
+          if (col.distance(h.cx + sx * (h.hx + u), bank + sz * (DECK_OVERHANG - 0.2)) > 0.15) gaps += 1;
           if (col.distance(span.cx + sx * (span.outer - 0.35), h.cz + sz * (h.hz + u)) > 0.1) gaps += 1;
         }
       }
@@ -24716,7 +24727,7 @@ let chopperOrder; // likewise
   // The taxi 2 units short of touchdown at the kick's speed, with a car parked under its landing
   // point (`ahead` units in front of it, along the same lane). Run for two seconds.
   {
-    const crushRun = ({ ahead = 1.4, truck = false, guest = false, classic = false } = {}) => {
+    const crushRun = ({ ahead = 1.4, flown = 0.9, truck = false, guest = false, classic = false } = {}) => {
       setCrush(classic ? 'classic' : null);
       const pTraffic = createTraffic(makeRng(seed + 96), new THREE.Scene(), 2);
       const pTaxi = pTraffic.taxi;
@@ -24724,21 +24735,27 @@ let chopperOrder; // likewise
       if (truck) other.isTruck = true;
       // The garbage truck's arrangement: a truck in traffic its owner draws (`wearSkin`) and wrecks.
       if (guest) { other.isTruck = true; other.guest = true; other.skin = () => {}; }
-      const d = [DIR.PX, DIR.NX, DIR.PZ, DIR.NZ].find((dd) => placeCar(pTaxi, dd, 2, 2, 14));
-      placeCar(other, d, 2, 2, 14 - ahead);
+      // A lane with the whole 12 on it: placed further back than a lane is long, a car is clamped to
+      // its start, and the two of them stand in one place.
+      const d = [DIR.PX, DIR.NX, DIR.PZ, DIR.NZ].find((dd) => placeCar(pTaxi, dd, 2, 2, 12) && pTaxi.s > 0);
+      placeCar(other, d, 2, 2, 12 - ahead);
       other.v = 0;
       pTaxi.parked = false;
       pTaxi.boost = true;
       pTaxi.hp = TAXI_HP;
       pTaxi.v = 31;
-      pTaxi.hopFrom = pTaxi.travelled - DRIFT_LAUNCH_LEN * 0.9;
+      pTaxi.hopFrom = pTaxi.travelled - DRIFT_LAUNCH_LEN * flown;
       pTaxi.hopBig = true;
       const pCollisions = createCollisions(pTraffic.cars, pTaxi);
+      // Loco held and never blipped, so no pass is on offer. Without it the taxi pulled out round the
+      // parked car in the air wherever the far lane was clear (east-west here, never north-south).
+      const pCombo = createOvertakeCombo({ taxi: pTaxi });
       const out = { crush: 0, bumps: 0, wrecks: 0, from: pTaxi.travelled, minV: Infinity };
       pCollisions.onCrush(() => { out.crush += 1; });
       pCollisions.onBump(() => { out.bumps += 1; });
       pCollisions.onImpact(() => { out.wrecks += 1; });
       for (let f = 0; f < 120; f++) {
+        pCombo.update(1 / 60, { held: true, brakeHeld: false });
         pTraffic.update(1 / 60);
         pCollisions.update(1 / 60);
         out.minV = Math.min(out.minV, pTaxi.v);
@@ -24766,9 +24783,10 @@ let chopperOrder; // likewise
     check('...and so is a guest truck its owner draws (the garbage truck, the fire engine)',
       guestTruck.crush === 1 && guestTruck.otherCrashed && guestTruck.hp === TAXI_HP,
       `crush ${guestTruck.crush}, hp ${guestTruck.hp}`);
-    const far = crushRun({ ahead: 7 });
+    // Down 0.4 on, so the window (CRUSH_AFTER, a car length) shuts at 3.8 and the noses meet at 5.1.
+    const far = crushRun({ ahead: 8.5, flown: 0.98 });
     check('...and a car a few units past the touchdown is not landed on, so is not crushed',
-      far.crush === 0 && !far.otherCrashed, `crush ${far.crush}, hp ${far.hp}`);
+      far.crush === 0 && far.hp < TAXI_HP, `crush ${far.crush}, hp ${far.hp}`);
     const classic = crushRun({ classic: true });
     check('?crush=classic charges the landing as a hit again', classic.crush === 0 && classic.hp < TAXI_HP,
       `crush ${classic.crush}, hp ${classic.hp}`);

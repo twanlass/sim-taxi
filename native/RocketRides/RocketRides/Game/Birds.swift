@@ -20,7 +20,6 @@ let BIRD_STAND_Y = 0.33 * BIRD_SCALE         // origin to the soles, i.e. the li
 private let WING_ROOT = SIMD3<Double>(0.05 * BIRD_SCALE, 0.09 * BIRD_SCALE, 0.10 * BIRD_SCALE)
 // city/ground.js
 private let PAVE_INSET = 0.15
-private let PARK_WALK = 1.0
 private let PARK_EDGE = PAVE_INSET + PARK_WALK
 
 private let PARK_Y = KERB_H + 0.01

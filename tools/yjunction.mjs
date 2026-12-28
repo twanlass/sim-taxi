@@ -234,7 +234,9 @@ for (const [kind, seed, shape] of only < 0 ? CASES : [CASES[Number(process.argv[
     for (let f = 0; f < 60 * (crossings === 0 ? 60 : 40) && robbery.state.active; f++) {
       if (!car.route?.length) {
         leg += 1;
-        car.route = [...(findRoute(planOrigin(car), ends[leg % 3]) ?? [])];
+        // Every other leg is to the junction itself. End to end alone, the router mostly went round
+        // by the straight streets: one crossing in ten getaways, and none on wider pavements.
+        car.route = [...(findRoute(planOrigin(car), leg % 2 ? { i: y.i, j: y.j } : ends[(leg / 2) % 3]) ?? [])];
         car.routeConsumed = false;
       }
       chase.update(STEP);

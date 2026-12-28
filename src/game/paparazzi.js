@@ -8,7 +8,7 @@ import { findRoute, junctionAhead, planOrigin, serviceLaneCost } from './route.j
 import { markOccluder } from './ssao.js';
 import { createStarMaterial } from './glint.js';
 import { BILLBOARD, VIEW_DIR } from './camera.js';
-import { GRID_I, GRID_J } from '../city/grid.js';
+import { GRID_I, GRID_J, PITCH } from '../city/grid.js';
 
 // The celebrity's photographers (game/specialriders.js, `celeb`). Tyler, on the wave game map: "I
 // imagine black cars chasing you and snapping pics (camera flashes)".
@@ -56,9 +56,10 @@ export const CATCH_GIVE = 8;
  * In range for a picture, in world units, and the seconds between flashes. 16 until 2026-12-26: a
  * car queued at the junction behind a parked taxi sits 18 to 22 off, and 7 of 32 parked rides went 90s
  * without a flash. At 24 none did, and with FLEE_DIST none of the 32 tipped; Loco Mode loses them in
- * 32 of 32 either way, median 12.7s (14.5 at 16).
+ * 32 of 32 either way, median 12.7s (14.5 at 16). That was 1.5 past a block, on a 22.5 pitch;
+ * it keeps that margin, and on the 23.3 one 31 of the same 32 are photographed.
  */
-export const SHOOT_DIST = 24;
+export const SHOOT_DIST = PITCH + 1.5;
 const SHOOT_GAP = [0.35, 0.9];
 /** How far off the taxi a car may come on, at least — a block, so it arrives rather than appears. */
 const ENTER_MIN = 16;

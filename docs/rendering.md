@@ -256,7 +256,8 @@ panel (standing seam, on a 0.1 fall the ribs run down) and its store's walls (pl
 The ground wears it top-only (`groundMat` in city/ground.js and city/centralpark.js): paving slabs
 on every pavement and park walk, mown lawn (stripes, patchiness, clumps; no blades, which are
 sub-pixel) on the parks and medians, with `?matground=classic` turning just that half off. The
-river walks, every bridge's footways and the shore and park walks are paving too. The bridges'
+river walks, every bridge's footways and the shore and park walks are paving too, in slabs the full
+width of the walk ([city.md](city.md#sidewalk-width-sidewalks)). The bridges'
 decks and structure (soffit, edge beams, end caps, abutments) are cast concrete, the drawbridge's leaf
 included: the pattern reads the geometry's own position, so it rides a lifting leaf.
 The road slab (and its fade skirt, so nothing stops on a line at the coast) is asphalt: aggregate
