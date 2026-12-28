@@ -477,7 +477,7 @@ struct MirrorBall {
 /// flares at the wheels. All in the kit, at the scene's top, but the flares, which are the taxi's.
 final class PartsFx {
     private let flame: KitNode?, blast: KitNode?, stream: KitNode?, puddles: KitNode?
-    private let fury: KitNode?, spent: KitNode?
+    private let spent: KitNode?
     private let notes: [KitNode], rings: [KitNode], stars: [KitNode], flares: [KitNode]
     private(set) var missing: [String] = []
 
@@ -485,7 +485,6 @@ final class PartsFx {
         flame = kit.node("eject-flame")
         blast = kit.node("eject-blast", under: taxi)
         stream = kit.node("eject-stream")
-        fury = kit.node("fury-mark")
         spent = kit.node("taxi-part-siren").map { kit.cloneToTop($0) }
         spent?.visible = false
         puddles = kit.node(OilPuddles.name)
@@ -498,7 +497,6 @@ final class PartsFx {
         for s in stars { s.visible = false }
         if flame == nil { missing.append("eject-flame") }
         if blast == nil { missing.append("eject-blast") }
-        if fury == nil { missing.append("fury-mark") }
         if stream == nil { missing.append("eject-stream") }
         if puddles == nil { missing.append(OilPuddles.name) }
         if notes.count != 16 || rings.count != 5 { missing.append("squawk-*") }
@@ -506,7 +504,7 @@ final class PartsFx {
         if stars.count != 4 { missing.append("taxi-glint-0") }
     }
 
-    func pose(ejector: Ejector, squawk: Squawk, disco: Disco, slides: SlideSparks, oil: (shown: Bool, light: Double), vein: FuryMark, light: SirenDrop) {
+    func pose(ejector: Ejector, squawk: Squawk, disco: Disco, slides: SlideSparks, oil: (shown: Bool, light: Double), light: SirenDrop) {
         // Dimmed with the day: it is unlit, and a rainbow at midnight is a lamp.
         puddles?.visible = oil.shown
         puddles?.materialColor = SIMD3(repeating: Float(oil.light))
@@ -516,10 +514,6 @@ final class PartsFx {
             spent?.quaternion = fq(light.quaternion)
             spent?.setScale(light.scale)
         }
-        fury?.visible = vein.scale > 0
-        fury?.position = f3(vein.position)
-        fury?.quaternion = fq(BILLBOARD)
-        fury?.setScale(vein.scale)
         // It hangs off the figure, under the seat of their trousers, so the pose that turns them turns it.
         flame?.visible = ejector.flame?.scale != nil
         if let flame, let (person, home, size) = ejector.flame, let size {

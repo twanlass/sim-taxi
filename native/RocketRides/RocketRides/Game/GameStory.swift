@@ -210,7 +210,6 @@ final class StoryWire {
         for (k, p) in patrols.enumerated() {
             p.state.cooldown += Double(k) * 12
             p.slip = { [unowned self] in self.game.parts?.owned.gear().slip ?? 1 }   // the chameleon paint
-            p.onFurious = { [unowned self] cop in self.game.parts?.fury.show(cop) }
         }
         guard let story, let bank = story["bank"] as? [String: Any], let door = bank["door"] as? [String: Double] else {
             print("[native] story.json is not in the bundle: no robbery (run tools/storystate.mjs)")

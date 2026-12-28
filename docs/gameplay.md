@@ -5563,7 +5563,7 @@ run. There are no levels.
 | Extra life `life` | useful | the wreck's ghost floats up to heaven and a new taxi appears on the spot. **An item**: one use | $100 |
 | Rider magnet `magnet` | useful | riders fly off the curb to the taxi | $100 |
 | Oil slick `oil` | useful | tap to pour oil behind you; a cop that spins on it is out of the chase. **An item**: one use | $30 |
-| Fake siren `siren` | useful | tap it and cars pull onto the curb for 15 s; cops who see it are furious. **An item**: one use | $25 |
+| Fake siren `siren` | useful | tap it and cars pull onto the curb for 15 s; no cop starts a chase meanwhile. **An item**: one use | $25 |
 | Rear spoiler `spoiler` | useful | landing a jump gives a burst of speed | $60 |
 | Ejector seat `eject` | fun | riders sit on the trunk looking back, and are fired off it from further off | $75 |
 | Chameleon `cham` | fun | cops lose the taxi twice as fast; new colours every shift | $75 |
@@ -5972,18 +5972,18 @@ the helicopter is. The squawk and the honk are silent until there are recordings
 
 **The fake siren** (`siren`, `game/fakesiren.js`; Tyler, 2026-12-27) is a red light stuck on the back of the roof, with
 its cord run in at the driver's window (`geometry/beacon.js`). It is the 🚨 the HUD used to show in a chase, and so is its picture on the
-shop card and the button: `sirenParts` is the one model.
- **It is [an item](#the-item-slot): the player taps the slot to set it off, once**
+shop card and the button: `sirenParts` is the one model. **It is [an item](#the-item-slot): the player taps the slot to set it off, once**
 (`fire()`). Then it runs for 15 seconds, on Loco or off it, and falls off the roof; 15 s is a full tank. **The taxi turns cop blue for as long as it runs**
 (Tyler, 2026-12-28: "it looks like we're actually impersonating a cop"): the color spreads down from the light in 0.55 s behind a bright edge,
 over whatever paint is on, and leaves the same way (`setWash` in `geometry/taxiparts.js`). The checkers, the sign and the chrome
 stay, so it still reads as the player's. While it runs the lens flashes, two red beams sweep round, and every car on the taxi's street, both ways, pulls onto the kerb and stops until the taxi is by
 ([traffic.md](traffic.md#pulling-over-for-the-fake-siren) has the rule, and who doesn't move). Under a hat it goes on top of
-the crown, with no cord; beside a goose or a disco ball it is a smaller light over the driver's door. What it costs is the police:
+the crown, with no cord; beside a goose or a disco ball it is a smaller light over the driver's door.
 
-- **They spot it from twice as far** as they spot a boost (`FAKE_SPOT` in `game/patrol.js`).
-- **A cop that sees it is furious for the whole chase** (`FURY`): both of the clocks a chase is lost on run at half speed. A
-  comic angry mark pops over the car (`game/furymark.js`). The chameleon paint cancels it out exactly.
+**Real cops fall for it, always** (Tyler, 2026-12-28, picking it over a cover you can blow). While it runs no patrol spots the
+taxi, on Loco or not, and none takes over from the getaway at the robber's drop-off (`taxi.fakeSiren` in `game/patrol.js`). A
+chase already on when it is tapped carries on, and so does a bank getaway: those cops watched it change. For a day it
+[made them furious](gameplay-history.md#the-fake-siren-made-cops-furious-2026-12-27) instead.
 
 It plays the police siren's own recording, faster and quieter ([audio.md](audio.md#what-plays-when)).
 

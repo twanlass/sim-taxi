@@ -3454,7 +3454,7 @@ parts do to the drive. The garage sells them (`PartsWire` sets `Game.shopStock`)
 | `game/{magnet,ejector,jet,riderfall,goose,oilslick,squawk,slidesparks}.js`, `game/{disco,sparkles}.js` | a file each, `Disco.swift` for the last two |
 | `game/slobber.js` | `Slobber.swift` (the drops; the kit's `slobber` pool draws them) |
 | `geometry/dogears.js`, `game/dog.js` | `Dog.swift` (the curves, no kit; `PartsMesh.swift` bends the meshes) |
-| `game/{fakesiren,furymark}.js`, `sim/traffic.js` `sirenAsks` | `FakeSiren.swift`, `TrafficUpdate.swift` |
+| `game/fakesiren.js`, `sim/traffic.js` `sirenAsks` | `FakeSiren.swift`, `TrafficUpdate.swift` |
 | `geometry/mohawk.js`, `game/mohawk.js` | `Mohawk.swift` (the bend and its springs, no kit; `PartsMesh.swift` hands over the hair) |
 | `geometry/mirrorball.js` | `MirrorBall` in `PartsMesh.swift` |
 | `game/partloss.js`, `geometry/taxi.js` `trunkLoad` | `PartLoss.swift`, `TaxiDamageRig.trunkLoad` |
@@ -3490,7 +3490,7 @@ calls `setTaxiFit` for the four looks above and hands the rest to the rig, the c
   ejected rider is one node, `eject-stream`, whose every corner is rewritten as a `TaxiPatch`.
 - **The rear spoiler** is one node, grafted the same way (`--worn spoiler`), and goes up with the trunk's load. Its kick is
   `landingKick` in `StreetParts.swift`, off `Traffic.onTaxiLand`.
-- **The fake siren is one group, `taxi-siren`,** grafted whole (`tools/kitgraft.mjs --names fury-mark --worn siren`), and its
+- **The fake siren is one group, `taxi-siren`,** grafted whole (`tools/kitgraft.mjs --worn siren`), and its
   beams draw with the L train's cone. Its cop paint is `Chameleon.setWash`, a `TaxiPatch` like the chameleon's. How high it stands on each hat is a table (`PartsRig.CROWN`), measured off the web's
   `crownOf`: a new hat needs a row. The cars pulling over are held to the web by `simtrace`'s `siren` scenario, four
   minutes with 1.8e-7 the worst difference.

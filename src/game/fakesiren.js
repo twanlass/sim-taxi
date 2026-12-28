@@ -13,7 +13,7 @@ import { propMaterial } from '../util/geo.js';
  * and falls off the roof. RUN is a full tank of Loco.
  *
  * This module says when: it sets `taxi.fakeSiren`, which is the whole of what the rest of the game hears about it. The
- * cars pulling over are sim/traffic.js's (`sirenAsks`), and the cops it makes furious are game/patrol.js's. Here is
+ * cars pulling over are sim/traffic.js's (`sirenAsks`), and the cops it fools are game/patrol.js's. Here is
  * the light: a dome that flashes and two beams sweeping round out of it, like the thing it is pretending to be.
  */
 export const RUN = 15;               // s
