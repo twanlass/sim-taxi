@@ -2216,6 +2216,33 @@ where the turn takes over. The probe drives every planned prop: 3/3 hit with the
 across from the prop's at the hit (drawn half-width 1.0 plus the prop's own), and at cruise none
 are touched.
 
+### The wooden fences
+
+Low board fences the taxi drives straight through, placed by `city/fences.js` and drawn and broken by
+`game/fencesmash.js` (`?fences=classic` for none). Tyler, 2026-12-27: "simple wood fencing ... visually
+is just fun to smash through", and then, on having them open shortcuts, the V's café, where "you can kind
+of sneak between the buildings".
+
+**Where.** Across every way through the alley behind the
+[little flatiron](#the-little-flatiron-and-its-square): one past each of its two back corners and one at
+the far end, so cutting through takes two. And down the basketball court's far sideline, so the court is
+in front of it and no player is behind it; a run breaks for the boom box, a bench or a trunk. No draw, so
+nothing else in the city moves for them. The two trees at the alley's mouths were brought in from 7.6 to
+6.5 off the middle, because they stood dead in front of the fences.
+
+**Board by board.** A run is one InstancedMesh of a unit box: posts, rails, boards, stubs and splinters.
+What the taxi's box touches flies, half of it off the bumper and half out to the side it was struck on
+(thrown at the car's own speed they passed through its doors all the way across); 45% of the boards snap
+and leave a stub. Boards within 1.35 of the gap are pulled over and stay leaning. They lie where they
+land for the run, except in the road, where they shrink away after 5s. Play again rebuilds it.
+
+**What it costs and pays.** No speed and no HP, the post box's terms: a fence that slowed the car would be
+a wall to go round. The first hit on each run lands **Knock Knock** (+0.5). Joystick mode only, like
+everything off the road.
+
+**Lighter than it looks.** The sun is behind every fence, so the side the camera sees is always in
+shade. Cedar (#B57C48) came out purple brown; `fenceWood` is a bright pine for that reason.
+
 ### The bag piles and the garbage truck
 
 Five piles of black bags stand on the kerb at street corners, and a green garbage truck drives round

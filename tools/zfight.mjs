@@ -60,6 +60,8 @@ import { createDonutShop } from '../src/city/donutshop.js';
 import { parkedCruiser } from '../src/sim/police.js';
 import { createBillboard } from '../src/city/billboard.js';
 import { createCrane } from '../src/city/crane.js';
+import { planFences } from '../src/city/fences.js';
+import { createFences } from '../src/game/fencesmash.js';
 import { createGraveyard } from '../src/city/graveyard.js';
 import { createCarWash } from '../src/city/carwash.js';
 import { createGasStation } from '../src/city/gasstation.js';
@@ -142,6 +144,7 @@ function buildCity(seed) {
   add('pond', props.pondMesh);
   add('court', props.courtMesh);
   add('skatepark', props.skateMesh);
+  add('fences', createFences(planFences(layout, props, city.mesh)).group);
   if (layout.graveyardBlock) add('graveyard', createGraveyard(layout.graveyardBlock, makeRng(seed + 131)).group);
   if (layout.garageBlock) add('garage', createGarage(layout.garageBlock, makeRng(seed + 99), {}).group);
   if (layout.burgerBlock) add('burger', createBurgerJoint(layout.burgerBlock, makeRng(seed + 111)).group);
