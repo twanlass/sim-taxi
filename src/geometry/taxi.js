@@ -23,6 +23,7 @@ import {
 } from './rooftoys.js';
 import { mirrorBallMaterial } from './mirrorball.js';
 import { SEAT, SEAT_COIL, seatBaseGeometry, seatGeometry, seatSpringGeometry, seatSqueeze } from './ejectorseat.js';
+import { paintPipeGeometry, inkPipes } from './paintpipe.js';
 import { magnetGeometry, magnetMountGeometry, MAGNET_FOOT } from './magnet.js';
 import { flexTo } from './flex.js';
 import {
@@ -560,7 +561,7 @@ export function createTaxiMesh() {
     addGhostOutline(light, { rim: 0.08 });
   }
 
-  const fitted = { bar: 0, engine: 0, tyres: 0, cham: 0, glove: 0, magnet: 0, eject: 0, goose: 0, disco: 0, sombrero: 0, beanie: 0, cowboy: 0, life: 0 };
+  const fitted = { bar: 0, engine: 0, tyres: 0, cham: 0, glove: 0, magnet: 0, eject: 0, goose: 0, disco: 0, paint: 0, sombrero: 0, beanie: 0, cowboy: 0, life: 0 };
   const damage = buildDamage(group, lightPods, bumpers, shell.material, mirrors, fitted);
   const door = buildDoors(group, shell.material);
   const upgrades = buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted, stockRears, sign, hat, doors: door.panels });
@@ -627,7 +628,7 @@ export function createTaxiMesh() {
   return {
     group,
     damage,
-    /** Bolt on what the garage sold: `{ bar, engine, tyres, cham, glove, magnet, eject, goose, disco, sombrero, beanie, cowboy, life }`, a level each (game/upgrades.js). */
+    /** Bolt on what the garage sold: `{ bar, engine, tyres, cham, glove, magnet, eject, goose, disco, paint, sombrero, beanie, cowboy, life }`, a level each (game/upgrades.js). */
     setParts: upgrades.set,
     /** A part's own Object3D by its id, for the garage's bolt-on animation; null for one with no mesh. */
     partMesh: upgrades.partMesh,
@@ -646,6 +647,8 @@ export function createTaxiMesh() {
     poseGoose: upgrades.poseGoose,
     spinDisco: upgrades.spinDisco,
     setCoat: upgrades.setCoat,
+    /** The paint exhaust's pipes, brimming with this THREE.Color (game/painttrail.js). */
+    setInk: upgrades.setInk,
     /** The chameleon paint's repaint, with the car's heading. Free with any other paint on. */
     updatePaint: upgrades.updatePaint,
     /** Roll the garage's wheels `dist` world units along the road, backwards if it is negative; the back pair `rear`, if that differs. */
@@ -711,6 +714,9 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
   };
   const bar = mesh('taxi-part-bar');
   const motor = mesh('taxi-part-motor');
+  // The paint exhaust (geometry/paintpipe.js). What is in it is a run of the geometry's own colors.
+  const pipes = mesh('taxi-part-paint');
+  let ink = null;
   // The boxing glove (geometry/boxingglove.js), about its mount on the hood's lip: the plate, the coil bent
   // from it to wherever the fist is, and the fist. The seat is the hood's own hinge, so a sprung hood takes
   // the plate up with it.
@@ -961,6 +967,11 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
       setShown(bar, fitted.bar > 0);
       if (fitted.engine) wear(motor, get(`motor${fitted.engine}`, () => (BODY ? BODY.motor(LOOK.motor) : motorGeometry(fitted.engine))));
       setShown(motor, fitted.engine > 0);
+      if (fitted.paint) {
+        wear(pipes, get('paint', paintPipeGeometry));
+        if (ink) inkPipes(pipes.geometry, ink);
+      }
+      setShown(pipes, fitted.paint > 0);
       for (const w of wheels) {
         const { side } = w.userData;
         if (fitted.tyres) wear(w, get(`wheel${fitted.tyres}${side}`, () => (BODY ? BODY.wheel(LOOK.wheel, side) : dressWheelGeometry(fitted.tyres, side))));
@@ -1043,7 +1054,11 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     poseGoose,
     spinDisco(angle) { discoBall.rotation.y = angle; },
     setCoat: (n) => paint.setCoat(n),
-    partMesh: (id) => ({ bar, engine: motor, glove, magnet, eject: seatRig, goose, disco: discoRig, life: halo, ...hats })[id] ?? null,
+    setInk(hue) {
+      ink = hue;
+      if (fitted.paint) inkPipes(pipes.geometry, hue);
+    },
+    partMesh: (id) => ({ bar, engine: motor, paint: pipes, glove, magnet, eject: seatRig, goose, disco: discoRig, life: halo, ...hats })[id] ?? null,
   };
 }
 /** The old box body's nose, for the glove's plate: flat, and square at the top. */
