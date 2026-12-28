@@ -5781,8 +5781,13 @@ whatever is highest on its roof. On the street the taxi does not wear it: it hun
 - **The ghost is the taxi as it stood**, shop parts and all, with its wheels and sills melted into a wispy tail. It is
   drawn by the unlit material: the camera never turns, so how see-through each vertex is gets worked out on the CPU
   and a wreck compiles no shader.
+  A copy of it that writes only depth keeps its far side from showing through the near one, and stands 0.03 behind it
+  (`BEHIND`): in the same place the two tie, which the iPhone app counts as hidden, and the ghost was an outline with
+  nothing in it. The comic ink draws its lines round that copy, black however faint the ghost, so from 1.7 s they are
+  taken off from the tail up and are gone by the time it is half faded (`linesAt`).
 - **The new taxi is whole**: full HP, stopped where the old one was hit, facing the same way, wearing everything else
-  that was bought. It flashes white for 1.5 s, and nothing can hurt, wreck or bust it until that is over
+  that was bought. It flashes white for 2.2 s, faster and faster until it
+  stops on its own paint (`flashAt`), and nothing can hurt, wreck or bust it until that is over
   (`taxi.untouchable`). It can be driven from the first frame.
 - **Whoever is aboard stays aboard**, and every fare clock is held while there is no taxi. The shift's clock is not.
 - The car it hit is consumed by its explosion, or the new taxi would appear inside it.
@@ -5850,10 +5855,17 @@ as they do off the magnet (`game/riderfall.js`). Robbers use the door both ways:
 group, with the magnet too, since either part holds one rider. The seat folds
 face down over the trunk while the taxi goes in and out of the garage, whose door is lower than its headrest.
 
-**The rocket engine** (`jet`, `game/jet.js`) is a red jet engine on two pylons on the trunk lid, its intake over the rear
-window and its nozzle out past the bumper (`geometry/jetengine.js`). It burns whenever Loco Mode is on, and through a
-drift's kick, beside the hot rod's own two side pipes. It lights with a bang, half as long again, and settles in about a
-third of a second. The flame is the Loco plume's own shape (`geometry/firetongue.js`), 3.9 units long to the plume's 3,
+**The rocket engine** (`jet`, `game/jet.js`) is a rocket sunk through the trunk (`geometry/jetengine.js`): a steel cowl
+faired into the rear window, a red barrel with a white stripe, and the nozzle out past the bumper. The trunk itself turns to
+riveted steel from shoulder to shoulder, with two red fins (`jetMountGeometry`). The hot rod motor comes off with its side
+pipes, and the hood shuts over where it was, painted red with a white rocket on it (`rocketHood`, geometry/streettaxi.js);
+what the motor does to the drive stays. It was a whole jet engine on pylons over the lid, and Tyler (2026-12-27) wanted it
+"more integrated and less like a giant rocket engine just strapped to a taxi". A wide steel scoop on the hood came between,
+and he cut it: "paint the hood red and put a little like rocket symbol or something on it. No scoop, cowl, nothing". The
+old box body (`?taxibody=classic`) keeps its motor. It burns whenever Loco Mode is on, and through a drift's kick, and it
+is the only fire on the taxi: the Loco plume is not drawn, so a drift chain's violet, blue and teal are not either, and the
+bark on the press comes out of the nozzle (`TAXI_ROCKET_PIPE`, geometry/taxi.js). It lights with a bang, half as long again, and settles in about a
+third of a second. The flame is the Loco plume's own shape (`geometry/firetongue.js`), 4.3 units long to the plume's 3,
 and a mesh on the car rather than a pool in the world, so it goes over a jump and round a roll with it, and the crash
 replay's tape has it.
 
@@ -5955,9 +5967,14 @@ from one to the next. It does the same to the getaway's helicopter while that ha
 light goes out and it spins and drops for three seconds (`stun` in `game/policeheli.js`), which is only for show, as
 the helicopter is. The squawk and the honk are silent until there are recordings of them. It used to bite.
 
-**The fake siren** (`siren`, `game/fakesiren.js`; Tyler, 2026-12-27) is a cheap red light stuck on the back of the roof, with
-its cord run in at the driver's window (`geometry/beacon.js`). **It is [an item](#the-item-slot): the player taps the slot to set it off, once**
-(`fire()`). Then it runs for 15 seconds, on Loco or off it, and falls off the roof; 15 s is a full tank. While it runs the dome flashes, two red beams sweep round, and every car on the taxi's street, both ways, pulls onto the kerb and stops until the taxi is by
+**The fake siren** (`siren`, `game/fakesiren.js`; Tyler, 2026-12-27) is a red light stuck on the back of the roof, with
+its cord run in at the driver's window (`geometry/beacon.js`). It is the 🚨 the HUD used to show in a chase, and so is its picture on the
+shop card and the button: `sirenParts` is the one model.
+ **It is [an item](#the-item-slot): the player taps the slot to set it off, once**
+(`fire()`). Then it runs for 15 seconds, on Loco or off it, and falls off the roof; 15 s is a full tank. **The taxi turns cop blue for as long as it runs**
+(Tyler, 2026-12-28: "it looks like we're actually impersonating a cop"): the color spreads down from the light in 0.55 s behind a bright edge,
+over whatever paint is on, and leaves the same way (`setWash` in `geometry/taxiparts.js`). The checkers, the sign and the chrome
+stay, so it still reads as the player's. While it runs the lens flashes, two red beams sweep round, and every car on the taxi's street, both ways, pulls onto the kerb and stops until the taxi is by
 ([traffic.md](traffic.md#pulling-over-for-the-fake-siren) has the rule, and who doesn't move). Under a hat it goes on top of
 the crown, with no cord; beside a goose or a disco ball it is a smaller light over the driver's door. What it costs is the police:
 

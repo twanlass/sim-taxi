@@ -182,7 +182,7 @@ import { createGarageRoom, ROOM, ROOM_VIEW } from '../src/geometry/garageroom.js
 import { onScreen } from '../src/game/garagecards.js';
 import { STORM, STORM_TIME, createStorm, stormAt, whirlAt } from '../src/game/repairstorm.js';
 import { billRows } from '../src/game/garagebill.js';
-import { TAXI_DECK_Y, TAXI_TAILPIPE_BACK, TAXI_SIDE_PIPES, TAXI_REAR_AXLE_BACK, TAXI_TAILPIPE_HEIGHT, TAXI_SCALE as TAXI_SCALE_TOP } from '../src/geometry/taxi.js';
+import { TAXI_DECK_Y, TAXI_TAILPIPE_BACK, TAXI_SIDE_PIPES, TAXI_ROCKET_PIPE, TAXI_REAR_AXLE_BACK, TAXI_TAILPIPE_HEIGHT, TAXI_SCALE as TAXI_SCALE_TOP } from '../src/geometry/taxi.js';
 import { createLocoFlame, setFlameStyle } from '../src/game/locoflame.js';
 import { createParcel, PARCEL_CENTRE_Y } from '../src/geometry/parcel.js';
 import { createFoodOrder } from '../src/geometry/food.js';
@@ -6111,8 +6111,8 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       // its mount, twenty-one, and the ejector seat, its plate and its spring, twenty-four. The roof's take it to
       // thirty without the mirror ball, whose tiles have no paint to light. And the two back doors that
       // swing open for a rider (`openDoor`, geometry/streettaxi.js): thirty-two.
-      // The roof's had one hat, and there are five, one of them with two ears and a tongue and one with its hair apart: forty. And the rocket engine: forty-one. And the monster wheels and their frame: forty-six. And the oil slick's box, plate, nozzle and stream: fifty. And the paint exhaust's pipes: fifty-one. And the fake siren and its cord: fifty-three. And the extra life's halo: fifty-four. And the rear spoiler: fifty-five.
-      moved.filter(Boolean).length === 55
+      // The roof's had one hat, and there are five, one of them with two ears and a tongue and one with its hair apart: forty. And the rocket engine: forty-one. And the monster wheels and their frame: forty-six. And the oil slick's box, plate, nozzle and stream: fifty. And the paint exhaust's pipes: fifty-one. And the fake siren and its cord: fifty-three. And the extra life's halo: fifty-four. And the rear spoiler: fifty-five. And the rocket's steel trunk and its red hood: fifty-seven.
+      moved.filter(Boolean).length === 57
       && new Set(movedTo).size === 1
       && back.every((h, n) => h === dark[n]),
       `${moved.filter(Boolean).length} parts moved to ${new Set(movedTo).size} value(s), all restored ${back.every((h, n) => h === dark[n])}`);
@@ -10561,7 +10561,7 @@ function rideToPickup() {
 
 // --- The extra life: the ghost, the new taxi, and what cannot touch it ---------------------------
 {
-  const { createExtraLife, soulAt, flashAt, RISE, RESPAWN, GONE, FLASH } = await import('../src/game/extralife.js');
+  const { createExtraLife, soulAt, flashAt, linesAt, RISE, RESPAWN, GONE, FLASH } = await import('../src/game/extralife.js');
   const taxi = createTaxiMesh();
   taxi.setParts({ life: 1, bar: 1, sombrero: 1 });
   const halo = taxi.partMesh('life');
@@ -10624,9 +10624,31 @@ function rideToPickup() {
       && whitest === 1 && white === 0 && Math.abs(taxi.group.scale.x - size) < 1e-9 && flashAt(FLASH).size === 1,
     `new at ${newAt?.toFixed(2)}, ready at ${readyAt?.toFixed(2)}`);
 
+  const dips = [];
+  for (let k = 1; k < 2200; k++) {
+    const [p, q, r] = [k - 1, k, k + 1].map((m) => flashAt(m / 1000).white);
+    if (q < p && q <= r) dips.push(k / 1000);
+  }
+  const gaps = dips.slice(1).map((d, k) => d - dips[k]);
+  check('the new taxi flashes faster and faster, and ends on its own paint as its cover does',
+    dips.length >= 6 && gaps.every((d, k) => k === 0 || d < gaps[k - 1]) && Math.min(...gaps) > 0.12 && flashAt(0).white === 1 && flashAt(FLASH - 0.001).white < 0.01,
+    `gaps ${gaps.map((d) => d.toFixed(2)).join(' ')}`);
+
   // Hand-wound: with the tail hung straight, every triangle of it faces out.
   life.start();
   life.update(RISE + 0.9);
+  // The depth-only copy, seen from the camera: behind the body it hides nothing of, and out of the ink's way before
+  // the ghost is gone.
+  const copy = life.root.getObjectByName('extra-life-depth');
+  life.root.updateMatrixWorld(true);
+  const off = copy.getWorldPosition(new THREE.Vector3()).sub(life.root.getWorldPosition(new THREE.Vector3()));
+  const back = -off.dot(VIEW_DIR.clone().normalize());
+  const whole = copy.geometry.drawRange.count === copy.geometry.index.count;
+  const lineless = [...Array(120).keys()].map((k) => GONE * k / 120).find((t) => t > RISE + 0.5 && linesAt(t) === 0);
+  check('the ghost\'s hidden copy stands behind its body, so the body is drawn', back > 0.02 && back < 0.05 && Math.abs(off.length() - back) < 1e-6 && whole,
+    `${back.toFixed(3)} behind`);
+  check('the comic lines are off the ghost while half of it still shows', soulAt(lineless).alpha > 0.4 && linesAt(1.7) === 1,
+    `none from ${lineless?.toFixed(2)}, at ${soulAt(lineless).alpha.toFixed(2)}`);
   const g = life.soul.geometry;
   const at = g.attributes.position;
   // The tail is the last of it: thirteen rows of forty, after the taxi's own corners and its halo's.
@@ -11951,6 +11973,9 @@ function rideToPickup() {
       check('the hot rod burns a flame out of each side pipe, and the stock car one out of the tail',
         apart.every((d) => Math.abs(d - 2 * TAXI_SIDE_PIPES.side) < 1e-6) && !r1.visible && Math.abs(r0.position.z) < 1e-6,
         `${apart.map((d) => d.toFixed(2)).join(', ')} apart`);
+      // The rocket engine is the only fire on the taxi: the plume goes out under it, and still heats the pedal.
+      for (let step = 0; step < 30; step++) rod.update(1 / 60, { ...still, sidePipes: TAXI_ROCKET_PIPE }, true, step > 15);
+      check('no Loco plume with the rocket engine on, held or kicking', !rod.group.visible && rod.state.heat === 1, `heat ${rod.state.heat}`);
     }
 
     // `?flames=classic` splays the pair into the old V, tips 3.1 apart.
@@ -12536,7 +12561,8 @@ function rideToPickup() {
   const car = { yaw: 0 };
   const log = { starts: 0, spent: 0, left: [] };
   let fitted = true;
-  const siren = createFakeSiren({ taxi: car, fitted: () => fitted,
+  let wash = [0, 0];
+  const siren = createFakeSiren({ taxi: car, fitted: () => fitted, setWash: (...w) => { wash = w; },
     onStart: () => { log.starts += 1; }, onRun: (left) => log.left.push(left), onSpent: () => { log.spent += 1; fitted = false; } });
   const go = (s) => { for (let f = 0; f < s * 60; f++) siren.update(1 / 60); };
   car.boost = true;
@@ -12544,8 +12570,10 @@ function rideToPickup() {
   const waited = !siren.running() && log.starts === 0;
   const lit = siren.fire();
   go(0.1);
+  const spreading = wash[0] > 0 && wash[0] < 1;
   const twice = siren.fire();
   go(SIREN_RUN - 0.6);
+  const blue = wash.join() === '1,0';
   const still = siren.running() && log.spent === 0;
   car.staged = true;
   go(3);
@@ -12557,6 +12585,7 @@ function rideToPickup() {
   check('the fake siren waits for its tap, Loco or not, then runs its 15 s, once',
     waited && lit && !twice && still && !again && log.starts === 1 && log.spent === 1 && !siren.running() && log.left.every((v, k) => k === 0 || v < log.left[k - 1]),
     JSON.stringify({ waited, lit, twice, still, again, starts: log.starts, spent: log.spent }));
+  check('...and the taxi wears the cop paint for as long as that, and no longer', spreading && blue && wash.join() === '0,0', wash.join());
   check('...and keeps what is left of it while the taxi is in the garage', parked);
 }
 
@@ -15076,8 +15105,36 @@ function rideToPickup() {
     const same = at1.every((v, i) => Math.abs(v - shell.geometry.attributes.color.array[i]) < 1e-3);
     const changed = at1.some((v, i) => Math.abs(v - before[i]) > 0.1);
     car.setParts({ bar: 0, engine: 0, tyres: 0, cham: 0 });
+    const flips = same && changed && before.every((v, i) => v === shell.geometry.attributes.color.array[i]);
     check('chameleon paint follows the heading, meets itself after a full turn, and comes off clean',
-      same && changed && before.every((v, i) => v === shell.geometry.attributes.color.array[i]));
+      flips);
+    // The fake siren's cop paint: only the yellow goes blue, halfway it is on part of the car, and it comes off clean,
+    // off the plain paint and off the chameleon.
+    const now = () => Float32Array.from(shell.geometry.attributes.color.array);
+    const [cab, cop] = [new THREE.Color(PALETTE.taxiBody), new THREE.Color(PALETTE.policeBody)];
+    const is = (a, i, c) => Math.abs(a[i] - c.r) + Math.abs(a[i + 1] - c.g) + Math.abs(a[i + 2] - c.b) < 1e-3;
+    const count = (a, c) => { let n = 0; for (let i = 0; i < a.length; i += 3) if (is(a, i, c)) n += 1; return n; };
+    const yellow = count(before, cab);
+    car.setWash(0.5, 0);
+    const half = now();
+    car.setWash(1, 0);
+    const blue = now();
+    let kept = true;
+    for (let i = 0; i < before.length; i += 3) if (!is(before, i, cab) && [0, 1, 2].some((k) => blue[i + k] !== before[i + k])) kept = false;
+    car.setWash(1, 1);
+    const off = now();
+    car.setParts({ cham: 1 });
+    car.updatePaint(1);
+    const coat = now();
+    car.setWash(1, 0);
+    const over = count(now(), cop);
+    car.setWash(1, 1);
+    const back = now();
+    car.setParts({ cham: 0 });
+    check('the cop paint covers all of the yellow and nothing else, spreads, and comes off clean',
+      yellow > 0 && count(blue, cop) === yellow && kept && count(half, cop) > 0 && count(half, cab) > 0
+        && off.every((v, i) => v === before[i]) && over === yellow && back.every((v, i) => v === coat[i]),
+      `${yellow} yellow, ${count(blue, cop)} blue, ${over} over the chameleon`);
   }
 
   // The roof has one place for a sign and one hat's worth of headroom: what gives way to what.
@@ -15237,7 +15294,24 @@ function rideToPickup() {
 
     // The rocket engine (game/jet.js): dark until Loco Mode, one flame at a time while it is on, and out after.
     {
+      const up = () => ['motor', 'hood-rocket', 'jet-mount'].filter((n) => car.group.getObjectByName(`taxi-part-${n}`).visible).join();
+      car.setParts({ engine: 1, jet: 0 });
+      const before = up();
+      car.setParts({ engine: 0, jet: 1 });
+      const alone = up();
       car.setParts({ engine: 1, jet: 1 });
+      check('the rocket brings its steel trunk, and a red hood in place of the hot rod motor',
+        before === 'motor' && alone === up() && up() === 'hood-rocket,jet-mount' && !car.group.getObjectByName('taxi-bonnet-chequer').visible, `${before} | ${alone} | ${up()}`);
+      // It flaps about the windshield end as any other hood, with nothing under it holding it down.
+      const red = car.group.getObjectByName('taxi-part-hood-rocket');
+      const lip = () => { red.updateMatrix(); return new THREE.Vector3(1.6, 1.5, 0).applyMatrix4(red.matrix).y; };
+      car.damage.setHood(null);
+      const shut = lip();
+      car.damage.setHood(0.6);
+      const open = lip();
+      const yellow = car.group.getObjectByName('taxi-hood-hinge').visible;
+      car.damage.setHood(null);
+      check('the red hood flaps like a bare one', open - shut > 0.3 && !yellow && Math.abs(lip() - 1.5) < 1e-6, `${(open - shut).toFixed(2)} up`);
       const cab = { x: 0, z: 0, yaw: 0, v: 20, crashed: false, staged: false };
       let on = true;
       const jet = createJet({ taxi: cab, group: car.group, ...car.jet, fitted: () => on });
@@ -15355,8 +15429,8 @@ function rideToPickup() {
   // Two more for the chrome bumpers (geometry/bumpers.js), masked without a rim for the reason the
   // damage pieces are: a 0.2 bar inside the shell's hull, too thin to carry one of its own. The
   // damage pieces include the chequer on the shut bonnet and boot, which go when their lid opens.
-  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 84,
-    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 44 garage parts + the rocket's 4 flames)`);
+  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 86,
+    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 46 garage parts + the rocket's 4 flames)`);
 
   // Every vehicle drawn as ordinary meshes — a `skin` in sim/traffic.js — wears its own outline
   // (`outlineVehicle`): the instanced pool in game/carghosts.js reads instances, and these have

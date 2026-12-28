@@ -57,7 +57,7 @@ export const PARTS = Object.freeze([
   { id: 'engine', name: 'Hot rod motor', kind: 'useful', cost: 90, does: ['Faster gas,', 'faster Loco'],
     about: 'Quicker off the line, and a higher top speed. Loco Mode is faster too.', built: true },
   { id: 'jet', name: 'Rocket engine', kind: 'useful', cost: 150, does: ['Loco Mode', 'on a rocket'], spot: 'trunk', short: 'rocket', needs: 'engine',
-    about: 'A jet engine on your trunk. It fires with Loco Mode, on top of the hot rod motor.', built: true },
+    about: 'A rocket sunk into a steel trunk. It fires with Loco Mode, and paints your hood red.', built: true },
   { id: 'tyres', name: 'Chrome wheels', kind: 'useful', cost: 60, does: ['Hold a drift,', 'bigger boost'], spot: 'wheels', short: 'chrome',
     about: 'Keep holding a drift and the sparks change color. The longer you hold it, the bigger the boost.', built: true },
   { id: 'monster', name: 'Monster wheels', kind: 'useful', cost: 120, does: ['Drive right', 'over cars'], spot: 'wheels', short: 'monsters',

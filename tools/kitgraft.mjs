@@ -6,7 +6,7 @@
  *                               run (`--names santa-run`) is only built over the holidays
  *     [--worn beanie,jet]       shop parts: each is fitted once, and a copy of `taxi-part-<id>` grafted (one mesh, as
  *                               the hats are), or of the group `taxi-<id>` if it has one, which Game/PartsMesh.swift
- *                               puts on the taxi.
+ *                               puts on the taxi. The rocket brings the steel trunk it is sunk in and its red hood.
  *                               `dog` brings its tongue too, and its ears and tongue go in straight, as kit.mjs has them. The monster
  *                               wheels are `monster-front-left` and so on, and `monster-frame` (Game/TaxiParts.swift)
  *                               (`siren` is the whole light, `taxi-siren`: its cord, its lamp and its beams)
@@ -60,14 +60,18 @@ names.push(...await page.evaluate(async (ids) => {
   const bends = { 'taxi-part-mohawk-crest': crestGeometry,
     'taxi-part-dog-ear-left': () => dogEarGeometry(-1), 'taxi-part-dog-ear-right': () => dogEarGeometry(1), 'taxi-part-dog-tongue': dogTongueGeometry };
   const taxi = scene.getObjectByName('taxi');
+  // What a part puts on the taxi beside itself, and the part it has to be on with to do it.
+  const besides = { jet: { on: { engine: 1 }, meshes: ['taxi-part-jet-mount', 'taxi-part-hood-rocket'] } };
   return ids.flatMap((id) => {
     // The monster wheels are five meshes of one part.
     const fit = id.startsWith('monster-') ? 'monster' : id;
-    traffic.setTaxiParts({ [fit]: 1 });
+    const also = besides[id] ?? { on: {}, meshes: [] };
+    traffic.setTaxiParts({ ...also.on, [fit]: 1 });
     // The group itself: a copy of its fire is not on the bloom's list, and this page is thrown away.
     const parts = [taxi.getObjectByName(`taxi-${id}`) ?? taxi.getObjectByName(`taxi-part-${id}`).clone(),
+      ...also.meshes.map((name) => taxi.getObjectByName(name).clone()),
       ...(id === 'dog' ? [taxi.getObjectByName('taxi-part-dog-tongue').clone()] : [])];
-    traffic.setTaxiParts({ [fit]: 0 });
+    traffic.setTaxiParts({ ...Object.fromEntries(Object.keys(also.on).map((k) => [k, 0])), [fit]: 0 });
     for (const part of parts) {
       part.traverse((o) => {
         if (bends[o.name]) o.geometry = bends[o.name]();

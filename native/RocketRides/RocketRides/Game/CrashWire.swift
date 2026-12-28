@@ -206,7 +206,7 @@ final class CrashWire {
     private var whitened = false
     private var kitTaxiPaint: [KitNode] = []
     private static let FLASHED: Set<String> = Set(TaxiPartsRig.PAINTED.map(\.name)
-        + ["taxi-bumper-front", "taxi-bumper-rear", "taxi-bumper-bar", "taxi-wheel-left", "taxi-wheel-right"])
+        + ["taxi-bumper-front", "taxi-bumper-rear", "taxi-bumper-bar", "taxi-wheel-left", "taxi-wheel-right", "taxi-part-hood-rocket"])
     private var kitParts: [(CrNode, KitNode, Bool)] = []         // (stand-in, kit node, whole transform)
     /// The kit nodes under the taxi whose whole pose is a stand-in's, which is on the tape itself.
     private(set) var riggedNodes: Set<Int> = []

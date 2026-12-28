@@ -550,8 +550,9 @@ final class SplashPartWorn {
         fit = TaxiPartsRig(kit: kit, taxi: taxi)
         fit.set(TaxiFit { $0 == id })
         kit.node("taxi-bumper-front", under: taxi)?.visible = id != "bar"
-        kit.node("taxi-bonnet-chequer", under: taxi)?.visible = id != "engine"
+        kit.node("taxi-bonnet-chequer", under: taxi)?.visible = id != "engine" && id != "jet"
         kit.node("taxi-bonnet-cut", under: taxi)?.visible = id == "engine"
+        if let red = kit.node("taxi-part-hood-rocket", under: taxi) { red.visible = id == "jet"; red.scale = SIMD3(repeating: 1) }
         hat = HAT_IDS.contains(id) ? kit.node("taxi-part-\(id)", under: taxi) : nil
         sign = kit.node("roofSign", under: taxi)
         // Only what the rigs rewrite.

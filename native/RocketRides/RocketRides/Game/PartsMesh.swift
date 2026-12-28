@@ -19,7 +19,7 @@ final class PartsMesh {
     private let glove: (spring: KitNode, fist: KitNode, plate: KitNode, seat: KitNode)?
     private let magnet: (rig: KitNode, horseshoe: KitNode, mount: KitNode, zap: [KitNode])?
     private let seat: (base: KitNode, spring: KitNode, seat: KitNode, frame: KitNode)?
-    private let jet: (rig: KitNode, engine: KitNode, flames: [KitNode])?
+    private let jet: (rig: KitNode, engine: KitNode, mount: KitNode, flames: [KitNode])?
     private let oil: (box: KitNode, plate: KitNode, nozzle: KitNode, stream: KitNode)?
     private let goose: (bird: KitNode, meshes: [KitNode], head: KitNode, jaw: KitNode)?
     private let disco: (post: KitNode, ball: KitNode, rig: KitNode)?
@@ -61,12 +61,19 @@ final class PartsMesh {
         if let b = node("taxi-part-seat-base"), let s = node("taxi-part-seat-spring"), let c = node("taxi-part-seat") {
             seat = (b, s, c, over(c))
         } else { seat = nil }
-        // Grafted into the kit by itself (tools/kitgraft.mjs), it is not on the taxi yet.
-        if let r = kit.node("taxi-jet", under: taxi) ?? kit.node("taxi-jet").map({ kit.clone($0, under: taxi) }) {
+        // Grafted into the kit by themselves (tools/kitgraft.mjs), these are not on the taxi yet.
+        func grafted(_ name: String) -> KitNode? {
+            let n = kit.node(name, under: taxi) ?? kit.node(name).map { kit.clone($0, under: taxi) }
+            if n == nil { lost.append(name) }
+            return n
+        }
+        if let r = grafted("taxi-jet"), let m = grafted("taxi-part-jet-mount") {
             let fire = (0..<JET_FLAMES).compactMap { kit.node("taxi-jet-flame-\($0)", under: r) }
-            if let e = kit.node("taxi-part-jet", under: r), fire.count == JET_FLAMES { jet = (r, e, fire) } else { jet = nil; lost.append("taxi-jet's parts") }
+            if let e = kit.node("taxi-part-jet", under: r), fire.count == JET_FLAMES { jet = (r, e, m, fire) } else { jet = nil; lost.append("taxi-jet's parts") }
             r.visible = true
-        } else { jet = nil; lost.append("taxi-jet") }
+        } else { jet = nil }
+        // The red hood that comes with it is a hood: it is the damage rig's to show and swing (TaxiDamageRig.swift).
+        _ = grafted("taxi-part-hood-rocket")
         // Grafted into the kit by itself (tools/kitgraft.mjs), it is not on the taxi yet.
         if kit.node("taxi-oil", under: taxi) == nil, let rig = kit.node("taxi-oil") { kit.clone(rig, under: taxi).visible = true }
         if let b = node("taxi-part-oil-box"), let p = node("taxi-part-oil-plate"), let n = node("taxi-part-oil-nozzle"),
@@ -187,7 +194,10 @@ final class PartsMesh {
             s.frame.scale = SIMD3(repeating: size)
         }
         if let j = jet {
-            let at = rig.placeJet(), fire = rig.jet.flame
+            let at = rig.placeJet(), fire = rig.jet.flame, lid = rig.load()
+            show(j.mount, rig.drawn("jet"), Float(lid.scale))
+            j.mount.position = f3(lid.position)
+            j.mount.quaternion = fq(lid.quaternion)
             show(j.engine, rig.drawn("jet"))
             j.rig.position = f3(at.position)
             j.rig.quaternion = fq(at.turn)

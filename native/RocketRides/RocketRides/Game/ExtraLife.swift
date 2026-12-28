@@ -13,7 +13,8 @@ import simd
 /// Seconds of wall clock after the wreck: the ghost lifts out, the new taxi, the ghost has faded.
 let LIFE_RISE = 0.4, LIFE_RESPAWN = 2.05, LIFE_GONE = 2.9
 /// How long the new taxi flashes for, and nothing can hurt or bust it.
-let LIFE_FLASH = 1.5
+let LIFE_FLASH = 2.2
+private let FLASH_HOLD = 0.2
 
 private let GROW = 1.3, HEIGHT = 15.0, FADE_FROM = 1.7
 private let WAIST = 0.62, TAIL = 2.6
@@ -37,13 +38,20 @@ func soulAt(_ t: Double) -> SoulPose {
                     x: sin(t * 2.6) * 0.5 * u, yaw: sin(t * 1.7) * 0.22 * u,
                     roll: sin(t * 2.6 + 0.9) * 0.16, pitch: 0.3 * smooth(u * 2.5))
 }
-/// The new taxi `t` seconds after it appears: how white it is, 0..1, and its size against the real one's.
+/// How far the depth-only copy stands behind the body it is a copy of. In the same place every depth ties, and this
+/// renderer draws only what is nearer (`depthRead`): the ghost was the ink's outline with nothing in it (Tyler, 2026-12-28).
+private let BEHIND = 0.03
+/// How much of that copy, which is what the ink draws its lines round, is left `t` seconds after the wreck.
+func lifeLinesAt(_ t: Double) -> Double { 1 - clamp01((t - FADE_FROM) / ((LIFE_GONE - FADE_FROM) * 0.5)) }
+
+/// The new taxi `t` seconds after it appears: how white it is, 0..1, and its size against the real one's. The flashes
+/// come faster and faster and stop on its own paint, the frame it can be hurt again.
 func lifeFlashAt(_ t: Double) -> (white: Double, size: Double) {
     if t >= LIFE_FLASH { return (0, 1) }
-    let u = t / LIFE_FLASH
+    let u = clamp01((t - FLASH_HOLD) / (LIFE_FLASH - FLASH_HOLD))
+    let turns = 7.5 * u * (0.37 + 0.63 * u)
     let pop = min(1, t / 0.32) - 1
-    let pulse = 0.5 + 0.5 * cos((t - 0.22) * Double.pi * 2 * 4)
-    return (t < 0.22 ? 1 : pulse * (1 - u * 0.75), max(0.05, 1 + 2.7 * pop * pop * pop + 1.7 * pop * pop))
+    return (0.5 + 0.5 * cos(turns * Double.pi * 2), max(0.05, 1 + 2.7 * pop * pop * pop + 1.7 * pop * pop))
 }
 
 final class ExtraLife {
@@ -68,6 +76,8 @@ final class ExtraLife {
     /// The taxi as it stood, in its own space, each corner once: loose triangles hold every one five or six times.
     private var pos: [V3] = [], nor: [V3] = [], col: [V3] = [], keep: [Bool] = []
     private var depth = DynamicGeometry(), soul = DynamicGeometry()
+    /// The copy's triangles, highest first, and where it stands in the ghost's own space.
+    private var solid: [UInt32] = [], behind = V3(0, 0, 0)
     private struct Corners { let n: Int; let of: [UInt32]; let first: [Int] }
     private struct Corner: Hashable { let p: SIMD3<Int32>, f: SIMD3<Int32>, c: Int32 }
     private var distinct: [Int: Corners] = [:]
@@ -142,14 +152,16 @@ final class ExtraLife {
         if let kit, let bake, let taxi = kit.node("taxi") { index = shape(kit, taxi, bake) } else { pos = []; nor = []; col = []; keep = [] }
         let cars = pos.count
         // Solid bodywork only: what is melting into the tail would cut a hole in it.
-        var solid: [UInt32] = [], body: [UInt32] = []
+        var high: [(low: Double, i: Int)] = [], body: [UInt32] = []
         for i in stride(from: 0, to: index.count - 2, by: 3) {
             let a = index[i], b = index[i + 1], c = index[i + 2]
             let ys = (pos[Int(a)].y, pos[Int(b)].y, pos[Int(c)].y)
             if max(ys.0, ys.1, ys.2) < WAIST - 0.3 { continue }
             body += [a, b, c]
-            if min(ys.0, ys.1, ys.2) > WAIST { solid += [a, b, c] }
+            if min(ys.0, ys.1, ys.2) > WAIST { high.append((min(ys.0, ys.1, ys.2), i)) }
         }
+        high.sort { $0.low != $1.low ? $0.low > $1.low : $0.i < $1.i }
+        solid = high.flatMap { [index[$0.i], index[$0.i + 1], index[$0.i + 2]] }
         var tail: [UInt32] = []
         func at(_ row: Int, _ seg: Int) -> UInt32 { UInt32(cars + row * TAIL_SEGS + seg % TAIL_SEGS) }
         for row in 0..<TAIL_ROWS {
@@ -209,6 +221,9 @@ final class ExtraLife {
         quaternion = Q4(Double(q.imag.x), Double(q.imag.y), Double(q.imag.z), Double(q.real))
         scale = full.x * mix(1, GROW, smooth(t - LIFE_RISE))
         let eye = applyQuaternion(v3Normalize(V3(1, 0.92, 1)), Q4(-quaternion.x, -quaternion.y, -quaternion.z, quaternion.w))
+        behind = V3(eye.x * -BEHIND / scale, eye.y * -BEHIND / scale, eye.z * -BEHIND / scale)
+        let lines = Int((Double(solid.count / 3) * lifeLinesAt(t)).rounded()) * 3
+        if depth.indices.count != lines { depth.indices = Array(solid.prefix(lines)) }
         let cars = pos.count
         // Out of the object while they are written: three open at once in one property is a conflicting access.
         var (points, colors, alphas) = (soul.positions, soul.colors, soul.alphas)
@@ -271,6 +286,10 @@ final class ExtraLife {
         root.quaternion = simd_quatf(ix: Float(quaternion.x), iy: Float(quaternion.y), iz: Float(quaternion.z), r: Float(quaternion.w))
         root.setScale(scale)
         for key in ExtraLife.KEYS { kit.node(key, under: root)?.visible = true }
+        // No triangles left is no geometry handed over, and the node would then draw the kit's own.
+        let copy = kit.node(ExtraLife.KEYS[0], under: root)
+        copy?.visible = !depth.indices.isEmpty
+        copy?.position = SIMD3(Float(behind.x), Float(behind.y), Float(behind.z))
     }
     func geometries() -> [String: DynamicGeometry] {
         guard visible else { return [:] }

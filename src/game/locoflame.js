@@ -219,7 +219,9 @@ export function createLocoFlame(scene, { back: tailBack = TAXI_TAILPIPE_BACK, he
   /**
    * @param dt   sim seconds, so a paused run holds the flame rather than letting it flicker on
    * @param car  the taxi — where it is and how its body is tipped, `crashed`, and `sidePipes` ({ back, height,
-   *             side, splay }, or null for the tailpipe), and `gasBoost` (game/gasboost.js)
+   *             side, splay }, or null for the tailpipe), and `gasBoost` (game/gasboost.js).
+   *             Pipes that burn their `own` fire (the rocket engine, game/jet.js) put this one out: `state.heat`
+   *             still comes up, for the pedal that burns with it, and nothing is drawn
    * @param on   is Loco Mode being held right now?
    * @param surge is the drift kick on? Splits the plume into two and lengthens it — and burns even
    *              with the pill up, since the kick is speed the flame should be answering for.
@@ -242,7 +244,7 @@ export function createLocoFlame(scene, { back: tailBack = TAXI_TAILPIPE_BACK, he
       ? Math.min(want, state.heat + step)
       : Math.max(want, state.heat - step);
 
-    if (state.heat <= 0) {
+    if (state.heat <= 0 || car.sidePipes?.own) {
       if (group.visible) {
         group.visible = false;
         frames[state.frame].visible = false;

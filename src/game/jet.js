@@ -6,8 +6,9 @@ import { FLAME_FRAME_TIME } from './locoflame.js';
  * in `gearFor` (game/upgrades.js); this is the fire out of the nozzle whenever Loco Mode is on, or a drift's
  * kick, and the engine shaking on its bolts.
  *
- * It lights with a bang: the flame jumps out half as long again and settles back. The hot rod's side pipes go
- * on burning as they do without it, so a taxi with both has three fires. The flame hangs off the engine, so it
+ * It lights with a bang: the flame jumps out half as long again and settles back. It is the only fire on the
+ * taxi (Tyler, 2026-12-27: "our side exhaust goes away and the only flame becomes the rocket flame"): the hot
+ * rod's pipes come off with its motor, and the Loco plume is not drawn (`TAXI_ROCKET_PIPE`). The flame hangs off the engine, so it
  * goes wherever the taxi does, over a jump and round a roll, and the crash replay's tape has it.
  *
  * Pure of the renderer, so tools/probe.mjs can run it.

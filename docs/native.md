@@ -3491,11 +3491,12 @@ calls `setTaxiFit` for the four looks above and hands the rest to the rig, the c
 - **The rear spoiler** is one node, grafted the same way (`--worn spoiler`), and goes up with the trunk's load. Its kick is
   `landingKick` in `StreetParts.swift`, off `Traffic.onTaxiLand`.
 - **The fake siren is one group, `taxi-siren`,** grafted whole (`tools/kitgraft.mjs --names fury-mark --worn siren`), and its
-  beams draw with the L train's cone. How high it stands on each hat is a table (`PartsRig.CROWN`), measured off the web's
+  beams draw with the L train's cone. Its cop paint is `Chameleon.setWash`, a `TaxiPatch` like the chameleon's. How high it stands on each hat is a table (`PartsRig.CROWN`), measured off the web's
   `crownOf`: a new hat needs a row. The cars pulling over are held to the web by `simtrace`'s `siren` scenario, four
   minutes with 1.8e-7 the worst difference.
 - **The rocket engine is a group, grafted whole** (`kitgraft.mjs --worn jet`): `taxi-jet`, the engine and four flames, one
-  shown at a time. Its shake and its fire are `PartsRig.jet`, which is on the crash tape as a node of its own
+  shown at a time. The same graft brings its steel trunk (`taxi-part-jet-mount`) and the red hood
+  (`taxi-part-hood-rocket`), which `TaxiDamageRig` shows and swings as it does the other hoods. Its shake and its fire are `PartsRig.jet`, which is on the crash tape as a node of its own
   (`JetTapeNode`), since on the web they are meshes on the taxi's tree.
 - **The slicks are one mesh the app rewrites,** `oil-slicks`, as the tire marks are (`OilPuddles` in
   `OilSlick.swift`). It and the plate's works (`taxi-oil`) were grafted into the kit
@@ -3520,6 +3521,9 @@ ejector seat, as on the web. The goose is silent on both until there are recordi
   are taken out of the object while they are written: opening three of one property's at once is an exclusivity
   fault, which compiles clean and kills the app on the first ghost. 2026-12-27: the whole `Game` driven headless on
   Linux through a car wreck, a wall wreck and a second wreck with no life left; not yet run on a phone.
+  **A tie in depth is hidden here and drawn on the web** (`depthRead` is `.less`, three's default is less or equal), so
+  a body drawn over a depth-only copy of itself has to stand in front of it. The ghost did not, and the first phone
+  build showed the ink's outline alone (Tyler, 2026-12-28).
 
 - **The item slot** is `ItemSlotView` in `UI/HUDView.swift`, off `PartsWire.item`; an item calls `startItem` and `useItem` there,
   one the player taps has a case in `tapItem`, and `RideChipView` beside the cargo box is who is aboard

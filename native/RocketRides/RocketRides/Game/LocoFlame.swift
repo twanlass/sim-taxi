@@ -149,7 +149,8 @@ final class LocoFlame {
         let step = dt / (want > state.heat ? ATTACK : RELEASE)
         state.heat = want > state.heat ? min(want, state.heat + step) : max(want, state.heat - step)
 
-        if state.heat <= 0 {
+        // The rocket engine burns its own fire: the heat still comes up, for the pedal, and nothing is drawn.
+        if state.heat <= 0 || car.sidePipes?.own == true {
             if groupVisible {
                 groupVisible = false
                 frameVisible[state.frame] = false

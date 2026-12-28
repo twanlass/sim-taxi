@@ -13,6 +13,10 @@ final class FakeSiren {
     private let fitted: () -> Bool
     private let pose: ((lamp: Double, turn: Double, level: Double)) -> Void
     private var clock = 0.0, left = 0.0, turn = 0.0
+    /// The cop paint: s it takes over the car, how far it has spread, and how far it has gone again.
+    private static let WASH = 0.55
+    private var blue = 0.0, gone = 0.0
+    var setWash: (Double, Double) -> Void = { _, _ in }
     /// It has just gone off; it is running, with 1 down to 0 of it left; it is over, and the light is off the roof.
     var onStart: () -> Void = {}, onRun: (Double) -> Void = { _ in }, onSpent: () -> Void = {}
 
@@ -33,8 +37,19 @@ final class FakeSiren {
         return true
     }
     func update(_ dt: Double) {
+        light(dt)
+        // A wreck keeps the color it was wrecked in.
+        if !taxi.crashed { washing(dt) }
+    }
+    private func washing(_ dt: Double) {
+        if taxi.fakeSiren ? blue == 1 && gone == 0 : blue == 0 { return }
+        if gone == 0 && blue < 1 { blue = min(1, blue + dt / FakeSiren.WASH) } else { gone = min(1, gone + dt / FakeSiren.WASH) }
+        if gone == 1 { blue = 0; gone = 0 }
+        setWash(blue, gone)
+    }
+    private func light(_ dt: Double) {
         if !fitted() || taxi.crashed {
-            if left > 0 || taxi.fakeSiren { reset() }
+            if left > 0 || taxi.fakeSiren { out() }
             return
         }
         // In the garage, or being driven by somebody else: it waits, and keeps what is left of it.
@@ -43,7 +58,7 @@ final class FakeSiren {
         taxi.fakeSiren = true
         clock += dt
         left -= dt
-        if left <= 0 { reset(); onSpent(); return }
+        if left <= 0 { out(); onSpent(); return }
         onRun(left / FakeSiren.RUN)
         turn -= FakeSiren.TURN * dt
         pose((lamp: lit ? 1 : 0, turn: turn, level: min(1, clock / FakeSiren.RISE, left / FakeSiren.RISE)))
@@ -52,10 +67,16 @@ final class FakeSiren {
         taxi.fakeSiren = false
         pose((lamp: 0, turn: turn, level: 0))
     }
-    func reset() {
+    private func out() {
         left = 0
         clock = 0
         dark()
+    }
+    func reset() {
+        out()
+        blue = 0
+        gone = 0
+        setWash(0, 0)
     }
 }
 
