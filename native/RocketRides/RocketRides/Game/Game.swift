@@ -1896,6 +1896,7 @@ final class Game {
     func geometries() -> [String: DynamicGeometry] {
         var out = fx?.geometries() ?? [:]
         if let roadwork { out.merge(roadwork.drawGeometries()) { a, _ in a } }
+        if let parts { out.merge(parts.puddles.geometries()) { a, _ in a } }
         if let crash, !crash.replaying { out.merge(crash.extraLife.geometries()) { a, _ in a } }
         if routeLine.visible { out["route-line"] = routeLine.geometry }
         if rivalLine.visible { out["rival-line"] = rivalLine.geometry }

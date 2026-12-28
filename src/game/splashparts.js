@@ -95,6 +95,8 @@ export function wearSplashPart(taxi, id, at) {
       flames.forEach((m, n) => { m.visible = n === lit?.n; });
       if (lit) flames[lit.n].scale.set(lit.long, lit.wide, lit.wide);
     },
+    // The plate flaps up as it lands, and the nozzle has a look out as it burns away. Nothing pours.
+    oil: (p) => taxi.poseOil({ flip: Math.min(1, 0.35 * p.up + 0.7 * Math.abs(p.ring) + p.drag), out: p.drag }),
     disco: (p, t) => taxi.spinDisco(t * 2.6),
     // The halo is on nothing: it is left behind by the fall and the launch, and catches the car up.
     life: (p) => {

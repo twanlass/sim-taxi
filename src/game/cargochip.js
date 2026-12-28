@@ -247,7 +247,7 @@ export function createCargoChip({ sun, hemi }) {
       // up with the pedals. A dock *partway* through that slide still flies — the flight is a
       // transform on the chip, relative to wherever the dock is, so it rides the slide home.
       const dock = el.parentElement;
-      const away = dock ? home.top - dock.offsetTop > home.height : false;
+      const away = dock ? dock.getBoundingClientRect().top - dock.offsetTop > home.height : false;
       const canFly = home.width > 0 && !away && Number.isFinite(x) && Number.isFinite(y)
         && !reducedMotion?.matches;
       el.classList.toggle('is-flying', canFly);

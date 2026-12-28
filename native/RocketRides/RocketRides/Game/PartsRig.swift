@@ -34,6 +34,13 @@ enum JET { static let x = -1.3, y = 1.72, tail = 0.96 }
 private let SEAT_TURNS = 5.0, SEAT_WIRE_R = 0.045
 /// `seatSqueeze`: how flat the wire has to go for the turns to fit in `length` of coil.
 func seatSqueeze(_ length: Double) -> Double { min(1, length / (SEAT_TURNS * SEAT_WIRE_R * 2)) }
+/// geometry/oilplate.js `OIL`, `OIL_HINGE` and `OIL_TIP`: where the plate hangs from, how far it opens and the
+/// nozzle slides, and where the oil leaves it.
+enum OIL {
+    static let x = -2.02, y = 0.88, h = 0.46, out = 0.4, open = 1.9
+    static let hinge = V3(x - 0.012, y + h / 2, 0)
+    static let tipX = x - out - 0.1, tipY = y - 0.2
+}
 /// geometry/rooftoys.js `GOOSE`, `DISCO`, `DISCO_R`, and the two spots on the roof.
 enum GOOSE { static let size = 1.25, neckX = 0.2, neckY = 0.5, rest = 0.68, leave = 0.5, head = 0.15, jawX = 0.13, jawY = -0.055 }
 let DISCO_R = 0.46
@@ -119,12 +126,16 @@ struct GoosePose { var yaw = 0.0, pitch = 1.25, neck = GOOSE.rest, jaw = 0.0, le
 /// The rocket engine this frame (Jet.swift): radians back on its bolts, units up off its place, and its fire.
 struct JetPose: Equatable { var lean = 0.0, lift = 0.0, flame = JetFlame() }
 
+/// `poseOil({ flip, out, pour, t })`: the plate up, the nozzle out and the stream down, 0 to 1 each.
+struct OilPose { var flip = 0.0, out = 0.0, pour = 0.0, t = 0.0 }
+
 final class PartsRig {
     /// The parts on the taxi, a level each.
     var fitted: [String: Int] = [:] {
         didSet {
             // `set(parts)` ends by placing the glove and standing the goose easy.
             if !oldValue.keys.contains("goose"), has("goose") { goose = GoosePose() }
+            if !has("oil") { oil = OilPose() }
         }
     }
     func has(_ id: String) -> Bool { (fitted[id] ?? 0) > 0 }
@@ -243,6 +254,16 @@ final class PartsRig {
     func placeJet() -> (position: V3, turn: Q4, scale: Double) {
         let l = load()
         return (onLid(V3(JET.x, JET.y + jet.lift, 0)), multiplyQuaternions(l.quaternion, quatEuler(0, 0, jet.lean)), l.scale)
+    }
+
+    // --- The oil slick, over the back bumper ---
+    var oil = OilPose()
+    /// `poseOil`: the plate's turn about its hinge, how far back the nozzle is, and the stream's scale (nil: none).
+    func placeOil() -> (plate: Double, nozzle: Double, stream: V3?) {
+        // Glugs, and trails back as it falls.
+        let fat = 1 + 0.28 * sin(oil.t * 34)
+        return (-OIL.open * oil.flip - 0.09 * oil.pour * sin(oil.t * 41), -OIL.out * oil.out,
+                has("oil") && oil.pour > 0 ? V3(fat, OIL.tipY * oil.pour, fat) : nil)
     }
 
     // --- The mohawk ---

@@ -510,8 +510,7 @@ final class CrashWire {
         let taxi = game.traffic.taxi
         // Before the wreck crumples it: the nodes are as the last frame posed them.
         extraLife.start(kit: game.kit, bake: game.bake)
-        parts.owned.lose("life")
-        parts.wear()
+        parts.useItem("life")
         taxiDamage.scuff(x, z)
         game.traffic.wreckShell(taxi)
         // Left where it was hit, with a turn on it and no slide: the new one appears on the same spot.

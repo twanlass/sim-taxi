@@ -1402,7 +1402,8 @@ final class FreeDrive {
             return
         }
 
-        let push = stick()
+        // Nobody steers a car going round on oil (OilSlick.swift): it rolls on the way it was going.
+        let push = taxi.oilYaw != 0 ? nil : stick()
         var target: Double? = nil
         debug.push = push
         debug.detent = false
@@ -1945,8 +1946,8 @@ final class FreeDrive {
         if abs(lean) < 1e-4 { lean = 0 }
         taxi.x = x
         taxi.z = z
-        taxi.yaw = freeWrap(yaw + lean)
-        taxi.freeLean = lean
+        taxi.yaw = freeWrap(yaw + lean + taxi.oilYaw)
+        taxi.freeLean = lean + taxi.oilYaw
         taxi.v = v
         taxi.speedFactor = abs(v) / SPEED
         taxi.freeSlip = slip
