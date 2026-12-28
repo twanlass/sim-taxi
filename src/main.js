@@ -5076,14 +5076,16 @@ goose.listen('stun', (hit) => {
 // Silent on the orb until there is a recording for it; a cop caught has the bump's own sound.
 const spookOn = new URLSearchParams(window.location.search).get('spook') !== 'classic';
 const spook = robbery && spookOn ? createSpook({
-  scene, taxi: traffic.taxi, traffic, robbery, rng: makeRng(runSeed + 947), inShot,
+  scene, taxi: traffic.taxi, traffic, robbery, rng: makeRng(runSeed + 947), fxRng: makeRng(runSeed + 948), inShot,
 }) : null;
 for (const { mesh, kind } of spook?.emissiveMeshes ?? []) markEmissive(mesh, kind);
 const SPOOK_SPARK = new THREE.Color(PALETTE.spookGlow);
+const SPOOK_SMOKE = new THREE.Color(PALETTE.spookOrb);
 spook?.listen('take', ({ x, z }) => {
   popLabel('Boo!');
   sparks.burst(x, ROAD_Y + 1.4, z, traffic.taxi.yaw, 26, 10, { floor: ROAD_Y, tint: SPOOK_SPARK });
-  controller.kickShake(BUMP_SHAKE);
+  dust.burst(x, z, 0, 18, 0.8, { tint: SPOOK_SMOKE, ring: 1 });
+  controller.kickShake(BUMP_SHAKE * 1.6);
   haptic('perfect');
 });
 spook?.listen('catch', ({ pay }) => {
@@ -5095,7 +5097,7 @@ spook?.listen('catch', ({ pay }) => {
 spook?.listen('shut', ({ x, z }) => {
   sfx?.play('bump', { gain: 0.8 });
   sparks.burst(x, ROAD_Y + 0.6, z, traffic.taxi.yaw, 18, 9, { floor: ROAD_Y, tint: SPOOK_SPARK });
-  dust.burst(x, z, traffic.taxi.yaw, 10, 0.5);
+  dust.burst(x, z, traffic.taxi.yaw, 16, 0.6, { tint: SPOOK_SMOKE });
   controller.kickShake(BUMP_SHAKE * 1.5);
   haptic('bump');
 });

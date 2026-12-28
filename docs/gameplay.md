@@ -3886,7 +3886,7 @@ prediction for a player on the stick.
 
 #### The orb
 
-`game/spook.js`, with the fleet's side of it in `spook`, `calm`, `eat` and `beat` in `game/robbery.js`. An
+`game/spook.js` (its effects in `game/spookfx.js`), with the fleet's side of it in `spook`, `calm`, `eat` and `beat` in `game/robbery.js`. An
 easter egg (Tyler, 2026-12-27; `?spook=classic` takes it out): once the police have seen the taxi, one
 glowing purple orb is floating mid-block somewhere out of frame, 2.5 to 5 blocks away in any direction.
 Nothing points at it: finding it is part of it. It is never on a bridge or a closed street, and never
@@ -3898,6 +3898,10 @@ behind a building. There is one a getaway, and it stays where it is.
 - **Reach one and the taxi eats it** (`bite`). Its front pops up, the cop is pulled in underneath, and the
   nose slams shut (`chompPitch` in `sim/traffic.js`). The real car leaves the map on the frame it is
   bitten and a stand-in is drawn going down. It pays `SPOOK_PAY`: $5, $10, $15, then $20 a cop.
+- **The light show** is `game/spookfx.js`. The pill has a pulsing halo, three comets circling it and a ripple
+  on the road. Taking it sends a wave out past the edge of the frame, with a burst of motes, and the taxi
+  sheds light until it wears off. A bite draws a ring and motes in to the nose; the slam throws them back out,
+  and a little ghost in a police cap floats off the taxi.
 - **An eaten cop is not replaced** for the rest of that getaway (`state.eaten`, in `wanted`). To make the
   orb weaker, turn that down first, then `SPOOK_TIME`.
 - One the boxing glove punches still flies. It pays the same, leaves the chase, and is replaced.

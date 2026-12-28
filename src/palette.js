@@ -616,7 +616,8 @@ export const PALETTE = {
   spookFace: '#FFFFFF',
   spookEye: '#1B1050',
   spookShell: '#4A2BFF',
-  spookOrb: '#C9A6FF',
+  spookSoul: '#B08CFF',
+  spookOrb: '#B68CFF',
   spookGlow: '#9B5CFF',
   // The patrol cruiser's ghost outline: policeBody at its own hue and saturation, lightness raised
   // from 0.50 to 0.72 — the carBodyGhost rule.

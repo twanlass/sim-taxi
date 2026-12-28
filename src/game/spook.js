@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { PALETTE } from '../palette.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { skipWhenEmpty } from '../util/emptypools.js';
 import { BODY_EULER_ORDER, propMaterial, unlitMaterial } from '../util/geo.js';
 import { CAR_BODY_TOP } from '../geometry/mirrors.js';
 import { inkAs } from './inkclass.js';
 import { BILLBOARD } from './camera.js';
 import { createSparkles } from './sparkles.js';
+import { createSpookFx, fill } from './spookfx.js';
 import { laneOpen } from './route.js';
 import { sightlineClear } from './sightline.js';
 import { cityNetwork } from '../city/roadnet.js';
@@ -122,8 +124,8 @@ function instanced(name, geometry, material, count) {
   const mesh = new THREE.InstancedMesh(geometry, material, count);
   mesh.name = name;
   mesh.frustumCulled = false;       // it moves (CLAUDE.md)
-  mesh.count = 0;
-  return mesh;
+  fill(mesh, 0);
+  return skipWhenEmpty(mesh);
 }
 
 /** The glow a ghost wears: its own body again, a touch bigger, added on over the paint and put in the bloom. */
@@ -180,9 +182,10 @@ export function orbSpots() {
 
 /**
  * @param robbery  game/robbery.js: `state`, `spook`, `eat`, `beat`
+ * @param fxRng    the effects' own stream, so a mote never moves where the next orb turns up
  * @param inShot   `(x, z) => boolean`, could the player be looking at that point
  */
-export function createSpook({ scene, taxi, traffic, robbery, rng, inShot = () => false }) {
+export function createSpook({ scene, taxi, traffic, robbery, rng, fxRng = rng, inShot = () => false }) {
   const group = new THREE.Group();
   group.name = 'spook-orb';
   const core = new THREE.Mesh(new THREE.SphereGeometry(ORB_R, 24, 16), unlitMaterial({ color: PALETTE.spookOrb }));
@@ -195,6 +198,7 @@ export function createSpook({ scene, taxi, traffic, robbery, rng, inShot = () =>
   stars.mesh.name = 'spook-orb-stars';
   group.add(core, glow, stars.mesh);
   group.visible = false;
+  const fx = createSpookFx({ scene, taxi, rng: fxRng });
   const shells = glowShells();
   const faces = instanced('spook-faces', ghostFace(), unlitMaterial({ vertexColors: true }), GHOSTS);
   const bodies = gulpBodies();
@@ -258,6 +262,8 @@ export function createSpook({ scene, taxi, traffic, robbery, rng, inShot = () =>
     state.caught = 0;
     const cops = robbery.spook(SPOOK_TIME);
     dress(0);
+    fx.take(x, z);
+    for (const cop of traffic.policeCars) if (cop.scared && inShot(cop.x, cop.z)) fx.turn(cop.x, cop.z);
     tell('take', { x, z, cops });
   }
 
@@ -270,6 +276,7 @@ export function createSpook({ scene, taxi, traffic, robbery, rng, inShot = () =>
     if (!robbery.eat(cop)) return false;
     gulps.push({ t: 0, x: dx * c - dz * sn, z: dx * sn + dz * c, yaw: cop.yaw - taxi.yaw });
     taxi.chompT = 0;
+    fx.bite(cop.x, cop.z);
     return true;
   }
 
@@ -291,6 +298,7 @@ export function createSpook({ scene, taxi, traffic, robbery, rng, inShot = () =>
       g.t += dt;
       if (g.t >= CHOMP_SHUT) {
         gulps.splice(k, 1);
+        fx.slam(taxi.x + c * 2.6, taxi.z - sn * 2.6);
         tell('shut', { x: taxi.x + c * 2.6, z: taxi.z - sn * 2.6 });
         continue;
       }
@@ -300,7 +308,9 @@ export function createSpook({ scene, taxi, traffic, robbery, rng, inShot = () =>
       const pull = u * u * (3 - 2 * u);
       const x = g.x + (0.5 - g.x) * pull;
       const z = g.z * (1 - pull);
-      size.setScalar(1 - 0.65 * u * u);
+      // ...drawn out long and thin on the way in, like something going down a drain.
+      const thin = Math.sin(Math.PI * Math.min(1, u * 1.3));
+      size.set(1 + 0.35 * thin, 1 - 0.18 * thin, 1 - 0.3 * thin).multiplyScalar(1 - 0.65 * u * u);
       pos.set(taxi.x + x * c + z * sn, ROAD_Y + 0.25 * Math.sin(Math.PI * u), taxi.z - x * sn + z * c);
       quat.setFromEuler(euler.set(0.35 * Math.sin(g.t * 60), taxi.yaw + g.yaw, 0));
       at.compose(pos, quat, size);
@@ -308,9 +318,9 @@ export function createSpook({ scene, taxi, traffic, robbery, rng, inShot = () =>
       shells.setMatrixAt(n, at);
       faces.setMatrixAt(n++, at);
     }
-    bodies.count = m;
-    shells.count = faces.count = n;
-    for (const mesh of [shells, faces, bodies]) if (mesh.count) mesh.instanceMatrix.needsUpdate = true;
+    fill(bodies, m);
+    fill(shells, n);
+    fill(faces, n);
   }
 
   function catchCops() {
@@ -327,10 +337,23 @@ export function createSpook({ scene, taxi, traffic, robbery, rng, inShot = () =>
     }
   }
 
+  /** Light for the pill while it floats, and off the taxi while the police are scared of it: guttering as it runs out. */
+  function glimmer(dt) {
+    const left = robbery.state.active ? robbery.state.spook : 0;
+    const pill = state.orb && { x: state.orb.x, y: middle.y, z: state.orb.z, grown: group.scale.x };
+    fx.update(dt, pill, left > 2 ? 1 : left > 0 ? 0.35 : 0);
+  }
+
   function update(dt) {
+    hunt(dt);
+    glimmer(dt);
+  }
+
+  function hunt(dt) {
     const chase = robbery.state;
     if (!chase.active || !chase.heatChase) {
-      if (state.orb || state.taken) reset();
+      // What is already in the air is left to finish.
+      if (state.orb || state.taken) clear();
       return;
     }
     if (chase.spook > 0) catchCops();
@@ -346,15 +369,21 @@ export function createSpook({ scene, taxi, traffic, robbery, rng, inShot = () =>
   }
 
   function reset() {
+    clear();
+    fx.reset();
+  }
+
+  function clear() {
     put(null);
     gulps.length = 0;
-    shells.count = faces.count = bodies.count = 0;
+    for (const mesh of [shells, faces, bodies]) fill(mesh, 0);
     state.taken = false;
     state.caught = 0;
   }
 
   return {
     state,
+    fx,
     group,
     update,
     reset,
@@ -363,6 +392,6 @@ export function createSpook({ scene, taxi, traffic, robbery, rng, inShot = () =>
     /** The tools: put it here now, or wherever it would go. */
     put: (at = pick()) => { state.taken = false; put(at); },
     /** For the bloom (main.js). */
-    emissiveMeshes: [{ mesh: core, kind: 'crystal' }, { mesh: shells, kind: 'ring' }],
+    emissiveMeshes: [{ mesh: core, kind: 'crystal' }, { mesh: shells, kind: 'ring' }, ...fx.meshes],
   };
 }
