@@ -318,7 +318,7 @@ func play(_ sc: Scenario) {
         if rig.has("dog") {
             let laid = zip(earTubes, rig.dogEars()).map { points($0.laid($1)) }
             row.append(("dog", .a(laid + [rig.dogTongue().map { points(tongueTube.laid($0)) } ?? .null])))
-            row.append(("slobber", .a(slobber.shown.map { .a(drawnAt($0.p, $0.q, $0.s)) })))
+            row.append(("slobber", .a(slobber.shown.map { .a(drawnAt($0.p, $0.q, $0.s) + [.n($0.a)]) })))
         }
         if sc.slide { row.append(("slide", .a(slide.flares.map { $0.visible ? .a(xyz($0.scale)) : .null }))) }
         row.append(("figs", .a(fares.slots.filter { $0.passenger.groupVisible }.map { slot in

@@ -132,7 +132,7 @@ import { createGoose, SQUAWK_REACH } from '../src/game/goose.js';
 import { createDog } from '../src/game/dog.js';
 import { dogEarGeometry, dogTongueGeometry } from '../src/geometry/dogears.js';
 import { tongueClear, MOUTH } from './tongueclear.mjs';
-import { createSlobber, drool } from '../src/game/slobber.js';
+import { createSlobber, drool, SLOBBER_DRAWN } from '../src/game/slobber.js';
 import { HATS, discoBallGeometry } from '../src/geometry/rooftoys.js';
 import { createPaintTrail, PIPES, TRAIL_EXTENT } from '../src/game/painttrail.js';
 import { paintPipeGeometry } from '../src/geometry/paintpipe.js';
@@ -3960,7 +3960,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
           slobber.update(1 / 60, drool(taxi, car.tongueTip, dog.slobber));
           const { flying, down } = slobber.state();
           seen.spat += Math.max(0, flying - last); last = flying;
-          seen.strings = Math.max(seen.strings, slobber.shown().length - flying - down);
+          seen.strings = Math.max(seen.strings, slobber.state().strings);
           seen.down = Math.max(seen.down, down); seen.most = Math.max(seen.most, slobber.shown().length);
           for (const { p } of slobber.shown()) seen.low = Math.min(seen.low, p.y);
         }
@@ -3969,7 +3969,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       spell(0, 2); const stop = spell(0, 6); const cruise = spell(20, 6); const slid = spell(20, 6, { drift: {} });
       spell(20, 3, { crashed: true }); const limp = spell(20, 2, { crashed: true });
       check('the tongue drools at a stop, drips at speed, and throws slobber about in a drift',
-        stop.strings > 1 && stop.down > 0 && cruise.strings === 0 && cruise.spat > 6 && slid.spat > cruise.spat * 2 && slid.most <= 44,
+        stop.strings > 1 && stop.down > 0 && cruise.strings === 0 && cruise.spat > 6 && slid.spat > cruise.spat * 2 && slid.most <= SLOBBER_DRAWN,
         `${stop.down} splats at a stop; ${cruise.spat} thrown in 6 s at speed, ${slid.spat} drifting, ${slid.most} drawn at most`);
       check('...it lands on the road and never under it, and a wreck dries it up', Math.min(stop.low, slid.low) >= ROAD_Y && limp.most === 0,
         `lowest ${Math.min(stop.low, slid.low).toFixed(2)}`);

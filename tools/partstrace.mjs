@@ -350,7 +350,7 @@ for (const sc of SCENARIOS) {
       row.disco = { spin: r(ball.rotation.y), stars: list, floor: [-12, 0, 12].map((d2) => dancingAt(taxi.x + d2, taxi.z + d2)) };
     }
     if (worn('dog')) row.dog = ['dog-ear-left', 'dog-ear-right', 'dog-tongue'].map((k) => points(group.getObjectByName(`taxi-part-${k}`)));
-    if (worn('dog')) row.slobber = slobber.shown().map(({ p, q, s }) => [...v3(p), ...quat(q), ...v3(s)]);
+    if (worn('dog')) row.slobber = slobber.shown().map(({ p, q, s, a }) => [...v3(p), ...quat(q), ...v3(s), a]);
     if (worn('paint')) {
       const c = trail.ink();
       const inAir = [];
