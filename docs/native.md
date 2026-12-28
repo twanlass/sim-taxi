@@ -3438,7 +3438,7 @@ The garage is a room of the game's own renderer, with a deck of cards over it in
 
 ## The rest of the shop's parts (port of #995)
 
-The glove, the rider magnet, the ejector seat, the goose, the disco ball, the hats, the paint exhaust and the extra life, and what all fifteen
+The glove, the rider magnet, the ejector seat, the goose, the disco ball, the hats, the paint exhaust and the extra life, and what all sixteen
 parts do to the drive. The garage sells them (`PartsWire` sets `Game.shopStock`), and `-parts glove,goose` (or
 `all`) puts them on without a visit, as `?parts=` does on the web.
 
@@ -3474,6 +3474,11 @@ calls `setTaxiFit` for the four looks above and hands the rest to the rig, the c
 - **There are four of each hat,** because a node cannot change parents: on the roof, the goose, the ball and
   the ejector seat. The beanie, the cowboy hat and the dog ears were grafted into the kit (`tools/kitgraft.mjs --worn beanie,cowboy`,
   and `--worn dog`, which brings the tongue as a node of its own), so `PartsMesh` puts them on the taxi itself; a full bake has them there already.
+- **The monster wheels** are five nodes, `taxi-part-monster-*`, grafted the same way
+  (`--worn monster-front-left,monster-front-right,monster-rear-left,monster-rear-right,monster-frame`). `TaxiPartsRig`
+  hangs the front pair on the stock wheels so they steer. `Car.ride` stands the taxi up, `Game/Rollover.swift` is
+  the climb and the flat cars, and `Collisions.rolls` picks the contact. In the cloud, six runs of the collisions, the getting up and the
+  climb together agree with the web's to 1e-7 over 2520 frames. The drawing has not been run on a device.
 - **The rider in the ejector seat is posed in the world every frame,** where the web hangs them off the seat.
   The crash tape gets them as a node of their own (`SeatedRiderNode`, `GuestTape.swift`). The air behind an
   ejected rider is one node, `eject-stream`, whose every corner is rewritten as a `TaxiPatch`.
