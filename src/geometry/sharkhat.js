@@ -53,20 +53,24 @@ function sheet(rows, cols, at, name, flip = false) {
   });
   return softenNormals(join(parts), 60);
 }
-/** A tooth with its root at `p`, no thicker there than the gum it stands in, pointing along `dir`, broad along `along`. */
+/**
+ * A tooth with its root at `p`, pointing along `dir`, broad along `along`. Half as thick as the gum it stands in and as round:
+ * with eight sides on each, and nearly as thick, the line where they met came out in lumps (Tyler, 2026-12-28: "weird geometry
+ * artifact stuff").
+ */
 function tooth(p, dir, along, long, wide) {
-  const g = flat(new THREE.ConeGeometry(wide, long, 8, 1, true).translate(0, long * 0.5 + 0.03, 0));
+  const g = flat(new THREE.ConeGeometry(wide, long, 14, 1, true).translate(0, long * 0.5 + 0.02, 0));
   const y = dir.clone().normalize();
   const z = new THREE.Vector3().crossVectors(along, y).normalize();
   const x = new THREE.Vector3().crossVectors(y, z);
-  g.scale(1, 1, 0.6).applyMatrix4(new THREE.Matrix4().makeBasis(x, y, z).setPosition(p));
+  g.scale(1, 1, 0.45).applyMatrix4(new THREE.Matrix4().makeBasis(x, y, z).setPosition(p));
   return paint(g, 'sharkTooth', FINISH.PAINT, 70);
 }
 function eye(x, y, z, s, r) {
   const at = (g, out) => g.rotateY(-s * 0.35).translate(x + out * 0.3, y + out * 0.25, z * s + s * out);
   return [
-    paint(at(new THREE.SphereGeometry(r * 1.18, 14, 9).scale(1, 1, 0.4), 0), 'sharkBelly'),
-    paint(at(new THREE.SphereGeometry(r, 14, 9).scale(1, 1, 0.5), r * 0.2), 'sharkEye', FINISH.PAINT),
+    paint(at(new THREE.SphereGeometry(r * 1.18, 20, 14).scale(1, 1, 0.4), 0), 'sharkBelly'),
+    paint(at(new THREE.SphereGeometry(r, 20, 14).scale(1, 1, 0.5), r * 0.2), 'sharkEye', FINISH.PAINT),
     paint(at(new THREE.SphereGeometry(r * 0.3, 8, 6), r * 0.62).translate(r * 0.3, r * 0.35, 0), 'sharkTooth', FINISH.PAINT),
   ];
 }
@@ -132,7 +136,7 @@ function wholeHead(open) {
     const pts = [];
     for (let i = 0; i <= 10; i++) { const x = mix(from, to, (i / 10) ** 0.7); pts.push(V(x, y, half(x))); }
     const line = new THREE.CatmullRomCurve3([...pts, ...pts.slice(0, -1).reverse().map((p) => V(p.x, p.y, -p.z))]);
-    const gum = paint(new THREE.TubeGeometry(line, 40, 0.085, 8), 'sharkGum');
+    const gum = paint(new THREE.TubeGeometry(line, 48, 0.09, 14), 'sharkGum');
     return [gum, ...Array.from({ length: n }, (_, i) => {
       const u = 0.11 + (0.78 * (i + 0.5)) / n;
       const k = 0.8 + 0.2 * Math.sin(u * Math.PI);
