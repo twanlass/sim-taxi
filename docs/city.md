@@ -1509,6 +1509,14 @@ evenly spaced furniture is more truthful than scattered furniture — then takes
 which comes out at two or three round a pocket park and five or six round a district. Every bench
 faces **into** the park.
 
+**The taxi can take one out** (`planParkBenches` in `game/streetprops.js`; Tyler, 2026-12-28: "make all benches
+smash able"): the slats fly, the iron goes over, and a new one comes up as the
+[post boxes](#the-post-box-and-the-hot-dog-cart) do. It lands no combo. A standing bench stays in the props mesh, at no
+draw call of its own; the hit folds its vertices away (`standBench`) and shows a body in its place. Anybody sitting on
+it jumps clear and stands in front of where it was until there is a bench again and nobody is looking
+(`stepSeat`, `game/neighbors.js`). The [courtyard's](#the-courtyard-block) two are behind a railing the taxi
+cannot pass, so they stay put.
+
 **Exactly one statue in a city**, the same shape of decision as the courtyard block and the helipad
 and taken for the same reason: rolled per park it came out two or three times on most seeds, and the
 third statue in a five-block city is a municipal habit rather than a landmark. It prefers a district,
@@ -1942,11 +1950,13 @@ framing that was a wallpaper of white rather than a street. Now, off the ground'
   (3.2 off an ordinary street's centreline; measured from the kerb so it lands right on a bank road
   that is a main road), a dull red lane running up to each junction box (or to a zebra) and a bicycle
   past each junction. On a bank road the lane runs straight on through every junction with nothing
-  on its river side, and stops only at the bridges. At the west ring road it carries on past the last
+  on its river side, and stops only at the bridges, `BANK_CORNER` short of them, where the bank's kerb
+  starts to curve ([river.md](river.md)). At the west ring road it carries on past the last
   junction to the coast, so it runs off into the edge fog rather than ending in view (not east, where
   the harbor's quays begin). A brighter red band across each junction mouth
   was cut (Tyler, 2026-11-25).
-- **Three one-offs**: a **green bike box** ahead of the stop line on one bike-street approach (the car
+- **Three one-offs**: a **green bike box** ahead of the stop line on one bike-lane approach, never
+  beside a rounded bank corner, where the lane has already ended (the car
   line moves back 2.2), an **amber hatched keep-clear box** across the road in front of the garage door,
   as a landmark for the depot (stripes one way only: a cross-hatch overlaps itself, and two worn cells
   on one plane are a z-fight; the centre dashes stop either side of it), and a **TAXI rank** on the
@@ -2028,7 +2038,8 @@ Shots `steam` and `steam-far`.
 (And, in a city with a V, the café tables, sandwich board and newspaper boxes on
 [its square](#the-little-flatiron-and-its-square): `planSquareProps`, the same props in every other way. No
 overtake reaches that far in, so only Joystick mode knocks them over. A table throws its three stools, a
-newspaper box its papers, and each goes over the way the taxi is going.)
+newspaper box its papers, and each goes over the way the taxi is going. The
+[riverwalk](river.md#the-sandbar-and-the-curving-banks-sandbarclassic) has more of all but the board.)
 
 Two blue post boxes and one hot dog cart under a red-and-yellow umbrella stand on the kerb near a
 corner (`game/streetprops.js`, geometry in `geometry/streetprops.js`, `?streetprops=classic` for
@@ -2106,7 +2117,8 @@ for a bit until turned off".
 **Where.** City seed (`seed + 827`), up to 14 of them, one to a side of a built block and 13 apart. 0.5 in
 from the kerb like the post box, 4 off the corners because that is where riders stand, and only where the
 camera has a clear line. Off the lamps, the bags, the street props and the parked ramp trucks, one of which
-hid a hydrant completely in the first build. Neighbors walk round them.
+hid a hydrant completely in the first build. Neighbors walk round them. Up to three more stand on the
+[river's banks](river.md#the-sandbar-and-the-curving-banks-sandbarclassic).
 
 **The hit.** Any touch of the drawn taxi above 1 u/s, so an overtake that peeks up on to the pavement counts
 as well as Joystick mode. No speed and no HP. **Water Works** (+0.5). The hydrant goes up over the roof and

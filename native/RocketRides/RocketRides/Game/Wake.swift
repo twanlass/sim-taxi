@@ -30,7 +30,6 @@ private typealias K = WakeK
 final class Wake {
     let size = K.MAX_FOAM
     private let rng: Rng
-    private let edges: (z0: Double, z1: Double)
     private let fade: (Double) -> Double
 
     private var age = [Float](repeating: 0, count: K.MAX_FOAM)
@@ -62,8 +61,8 @@ final class Wake {
     private var dummyP = SIMD3<Double>(0, 0, 0)
     private var dummyQ = SIMD4<Double>(0, 0, 0, 1)
 
-    init(rng: Rng, edges: (z0: Double, z1: Double), fade: @escaping (Double) -> Double) {
-        self.rng = rng; self.edges = edges; self.fade = fade
+    init(rng: Rng, fade: @escaping (Double) -> Double) {
+        self.rng = rng; self.fade = fade
         matrices = [Float](repeating: 0, count: K.MAX_FOAM * 16)
         for slot in 0..<K.MAX_FOAM { put(slot, compose(dummyP, dummyQ, SIMD3(0, 0, 0))) }
     }
@@ -71,7 +70,10 @@ final class Wake {
     private func put(_ slot: Int, _ m: M4) { for k in 0..<16 { matrices[slot * 16 + k] = Float(m[k]) } }
 
     // A mote stops at the bank rather than climbing it: the wall is where the water ends.
-    private func bankFor(_ side: Double, _ half: Double) -> Double { side > 0 ? edges.z1 - half : edges.z0 + half }
+    private func bankFor(_ side: Double, _ half: Double, _ x: Double) -> Double {
+        let e = Sandbar.shoreAt(x)
+        return side > 0 ? e.z1 - half : e.z0 + half
+    }
 
     @discardableResult
     private func lay(_ x: Double, _ z: Double, _ dir: Double, _ speed: Double, _ side: Double, _ born: Double = 0, _ off: Double = K.ARM_OFF) -> Int {
@@ -88,7 +90,7 @@ final class Wake {
         drift[slot] = Float(arm ? 0 : -dir * K.CHURN_DRIFT * rng.range(0.7, 1.2))
         from[slot] = Float((arm ? K.ARM_SIZE[0] : K.CHURN_SIZE[0]) * rng.range(0.85, 1.15))
         to[slot] = Float((arm ? K.ARM_SIZE[1] : K.CHURN_SIZE[1]) * rng.range(0.85, 1.15))
-        zLim[slot] = Float(bankFor(rate >= 0 ? 1 : -1, Double(to[slot]) / 2))
+        zLim[slot] = Float(bankFor(rate >= 0 ? 1 : -1, Double(to[slot]) / 2, x))
         wide[slot] = Float(rng.range(0.8, 1.35))
         spin[slot] = Float(rng.range(0, .pi * 2))
         dim[slot] = Float(fade(x))
@@ -97,9 +99,9 @@ final class Wake {
 
     private func step(_ boat: Boat, _ count: Int) {
         let sx = boat.x - boat.dir * boat.len / 2
-        lay(sx, boat.z, boat.dir, boat.speed, -1, 0, K.armOff(boat))
-        lay(sx, boat.z, boat.dir, boat.speed, 1, 0, K.armOff(boat))
-        if count % K.CHURN_EVERY == 0 { lay(sx, boat.z, boat.dir, boat.speed, 0) }
+        lay(sx, boat.z + Sandbar.boatSwing(sx), boat.dir, boat.speed, -1, 0, K.armOff(boat))
+        lay(sx, boat.z + Sandbar.boatSwing(sx), boat.dir, boat.speed, 1, 0, K.armOff(boat))
+        if count % K.CHURN_EVERY == 0 { lay(sx, boat.z + Sandbar.boatSwing(sx), boat.dir, boat.speed, 0) }
     }
 
     /// A boat moved `moved` this step: lay a row of motes every SPAWN_STEP of travel.
@@ -124,9 +126,9 @@ final class Wake {
                 let back = Double(steps - k) * K.SPAWN_STEP
                 let sx = boat.x - boat.dir * (back + boat.len / 2)
                 let born = back / boat.speed
-                lay(sx, boat.z, boat.dir, boat.speed, -1, born, K.armOff(boat))
-                lay(sx, boat.z, boat.dir, boat.speed, 1, born, K.armOff(boat))
-                if k % K.CHURN_EVERY == 0 { lay(sx, boat.z, boat.dir, boat.speed, 0, born) }
+                lay(sx, boat.z + Sandbar.boatSwing(sx), boat.dir, boat.speed, -1, born, K.armOff(boat))
+                lay(sx, boat.z + Sandbar.boatSwing(sx), boat.dir, boat.speed, 1, born, K.armOff(boat))
+                if k % K.CHURN_EVERY == 0 { lay(sx, boat.z + Sandbar.boatSwing(sx), boat.dir, boat.speed, 0, born) }
             }
         }
         boat.foam.carry = 0

@@ -578,7 +578,13 @@ struct Water {
     float4 k3;       // RIM_GLOW_W, SMOOTH_AMP, SMOOTH_DETAIL, EDGE_SOFT
     float4 k4;       // SEA_BED, SEA_RUN_IN, F0, REFLECT_FLOOR
     float4 k5;       // ABSORB, SHINE
-    float4 k6;       // GLINT, CAUSTIC
+    float4 k6;       // GLINT, CAUSTIC, CAUSTIC_DEEP, CAUSTIC_REACH
+    float4 reach[3]; // the banks' swells: x0, x1, how far north and how far south
+    float4 isle, isleLobes;  // the sandbar's middle and half-axes, and its outline's two lobes
+    float4 sand, shelf, foam, tintShallow, tintDeep, reflectTint;  // linear rgb
+    float4 k7;       // REACH_SHOULDER, ISLE_SHELF, BED_LEDGE, BED_SLOPE
+    float4 k8;       // CAUSTIC_SCALE, CAUSTIC_STRETCH, FLOW_SPEED, FLOW_SHADE
+    float4 k9;       // FLOW_SHEEN, FOAM, FOAM_W, ISLE_ROLL
 };
 
 static float2 whash2(float2 c) {
@@ -599,11 +605,76 @@ static float3 waterSmooth(constant Water& W, float2 p, float amp) {
     return normalize(float3(-slope.x, 1.0, -slope.y));
 }
 
+static float3 causticTurn(float3 a) {
+    return float3(dot(a, float3(-2, -1, 2)), dot(a, float3(3, -2, 1)), dot(a, float3(1, 2, 2)));
+}
 static float caustic(constant Water& W, float2 p) {
-    float t = W.sea.w * 0.7;
-    float2 q = p * 0.95;
-    float c = sin(q.x * 2.1 + sin(q.y * 1.7 + t) * 1.3 + t * 0.6) + sin(q.y * 2.4 + sin(q.x * 1.9 - t * 1.1) * 1.2 - t * 0.4);
-    return pow(1.0 - abs(c * 0.5), 6.0);
+    float3 a = causticTurn(float3(p * W.k8.x, W.sea.w * 0.14)) * 0.4;
+    float d = length(0.5 - fract(a));
+    a = causticTurn(a) * 0.3;
+    d = min(d, length(0.5 - fract(a)));
+    a = causticTurn(a) * 0.2;
+    d = min(d, length(0.5 - fract(a)));
+    return pow(clamp(d * 1.72, 0.0, 1.0), 6.0) * 1.6;
+}
+
+static float waterNoise(float2 p) {
+    float2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(whash2(i).x, whash2(i + float2(1, 0)).x, f.x),
+               mix(whash2(i + float2(0, 1)).x, whash2(i + float2(1, 1)).x, f.x), f.y);
+}
+
+/// The channel's two edges at this x, swells and all.
+static float2 waterShore(constant Water& W, float x) {
+    float2 e = W.edges.xy;
+    for (int k = 0; k < 3; k++) {
+        float4 r = W.reach[k];
+        float w = (r.y - r.x) * W.k7.x;
+        float b = smoothstep(0.0, 1.0, (x - r.x) / w) * smoothstep(0.0, 1.0, (r.y - x) / w);
+        e += float2(-r.z, r.w) * b;
+    }
+    return e;
+}
+
+/// How far along `d` the curving far bank is.
+static float waterFarBank(constant Water& W, float3 p, float3 d) {
+    float s = 0.0;
+    for (int k = 0; k < 4; k++) s = (p.z - waterShore(W, p.x + d.x * min(s, 12.0)).x) / max(-d.z, 1e-3);
+    return s;
+}
+
+/// How far out from the sandbar's waterline.
+static float waterIsleDist(constant Water& W, float2 p) {
+    if (W.isle.z <= 0.0) return 1e3;
+    float2 off = p - W.isle.xy;
+    float2 n = off / W.isle.zw;
+    float ang = atan2(n.y, n.x);
+    float k = 1.0 + W.isleLobes.x * sin(2.0 * ang + W.isleLobes.y) + W.isleLobes.z * sin(3.0 * ang + W.isleLobes.w);
+    return max(length(off) * (1.0 - k / max(length(n), 1e-4)), 0.0);
+}
+
+/// The current's streaks, 0 on a slick to 1 on a riffle.
+static float waterFlow(constant Water& W, float2 p, float2 bank, float isleOut) {
+    float t = W.sea.w;
+    float lane = (p.y - (bank.x + bank.y) * 0.5) * 15.0 / max(bank.y - bank.x, 1.0);
+    if (W.isle.z > 0.0) lane -= 2.2 * clamp((p.y - W.isle.y) / max(W.isle.w, 1e-3), -1.0, 1.0) * exp(-0.45 * isleOut);
+    float x = p.x - t * W.k8.z;
+    float y = lane + 0.5 * sin(x * 0.23 + lane * 0.4);
+    float n = waterNoise(float2(x * 0.13, y * 0.95)) * 0.6 + waterNoise(float2(x * 0.3 - t * 0.1, y * 2.3 + 17.0)) * 0.4;
+    return smoothstep(0.28, 0.72, n);
+}
+
+/// The lapping line, and the one that rolls in to the sandbar.
+static float waterFoam(constant Water& W, float2 p, float edge, float isleOut) {
+    float t = W.sea.w, s = p.x + p.y;
+    float swash = sin(s * 0.9 - t * 0.8) + 0.6 * sin(s * 2.3 + t * 1.1);
+    float broken = 0.62 + 0.38 * sin(p.x * 3.7 - p.y * 2.9 + 1.4 * sin(s * 1.3 + t * 0.5));
+    float w = W.k9.z * (1.0 + 0.45 * swash);
+    float line = 1.0 - smoothstep(w, w + 0.12, min(edge, isleOut * 0.7));
+    float ph = fract(t * 0.11 + 0.06 * sin(s * 0.7));
+    float roll = 1.0 - smoothstep(0.05, 0.17, abs(isleOut - (1.0 - ph) * W.k9.w));
+    return max(line * (0.55 + 0.45 * broken), roll * broken * smoothstep(0.0, 0.35, ph) * (1.0 - smoothstep(0.8, 1.0, ph)));
 }
 
 static float3 wlit(constant Frame& f, float3 albedo, float3 n) {
@@ -631,7 +702,8 @@ static int basinHit(constant Water& W, float3 p, float3 d, thread float& best) {
 }
 
 static float edgeDist(constant Water& W, float2 p) {
-    float d = min(p.y - W.edges.x, W.edges.y - p.y);
+    float2 e = waterShore(W, p.x);
+    float d = min(p.y - e.x, e.y - p.y);
     bool atSea = W.sea.y > 0.0;
     if (atSea && p.x <= W.sea.x && d < 0.0) return 1e3;
     if (atSea && p.x > W.sea.x) {
@@ -653,7 +725,7 @@ static float deckAt(constant Water& W, float z, float rise) {
 
 static float3 reflectChannel(constant Frame& f, constant Water& W, float3 p, float3 r) {
     float kerbH = W.k0.x, waterY = W.k0.y;
-    float best = (p.z - W.edges.x) / max(-r.z, 1e-3);
+    float best = waterFarBank(W, p, r);
     float wallHere = best > 0.0 ? wallAt(W, p.x + r.x * best) : 0.0;
     if (wallHere <= 0.0) best = 1e6;
     int face = basinHit(W, p, r, best);
@@ -725,35 +797,45 @@ static float3 waterFinish(constant Frame& f, constant Water& W, constant DrawU& 
     float F0 = W.k4.z, floor_ = W.k4.w;
     float fresnel = F0 + pow(1.0 - cosT, 5.0) * (1.0 - F0);
     float3 absorb = W.k5.xyz;
-    float glint = W.k6.x, causticK = W.k6.y / M_PI_F;
+    float glint = W.k6.x;
     if (d.water >= 2) {
         float edge = stillEdge(d, world);
-        float depth = mix(d.tuneA.x, d.tuneA.y, smoothstep(0.0, d.tuneA.z, edge));
+        float shelf = smoothstep(0.0, d.tuneA.z, edge);
+        float depth = mix(d.tuneA.x, d.tuneA.y, shelf);
         float s = depth / max(-rd.y, 1e-3);
         float3 seen = world + rd * s;
-        float3 under = W.bed.rgb * (whash2(floor(seen.xz * 1.3)).x * 0.5 + 0.75) * (irr + sun * causticK * caustic(W, seen.xz));
+        float3 under = W.bed.rgb * (whash2(floor(seen.xz * 1.3)).x * 0.5 + 0.75)
+            * (irr + sun * (mix(W.k6.y, W.k6.z, shelf) / M_PI_F) * caustic(W, seen.xz));
         float3 body = mix(outgoing, under, exp(-absorb * s));
         float fres = max((fresnel * (1.0 - floor_) + floor_) * d.tuneA.w, (1.0 - smoothstep(0.0, d.tuneB.x, edge)) * d.tuneB.y);
         return mix(body, W.sky.rgb, fres) + spec * glint + W.sky.rgb * d.tuneB.z * (1.0 - smoothstep(0.0, d.tuneB.w, edge));
     }
-    float across = clamp((world.z - W.edges.x) / (W.edges.y - W.edges.x), 0.0, 1.0);
+    float2 bank = waterShore(W, world.x);
+    float edge = edgeDist(W, world.xz);
+    float isleOut = waterIsleDist(W, world.xz);
+    float shoal = smoothstep(0.0, W.k7.y, isleOut);
+    float bedShelf = smoothstep(W.k7.z, W.k7.z + W.k7.w, edge);
     float seaward = max(W.sea.y > 0.0 ? smoothstep(W.sea.x - W.k4.y, W.sea.x, world.x) : 0.0, step(W.sea.z, world.z));
-    float depth = mix(mix(W.k1.w, W.k2.x, sin(across * M_PI_F)), W.k4.x, seaward) * wet;
+    float depth = mix(mix(W.k1.w, W.k2.x, bedShelf), W.k4.x, seaward) * wet * mix(0.05, 1.0, shoal);
+    float deep = clamp(depth / W.k2.x, 0.0, 1.0);
     float sBed = depth / max(-rd.y, 1e-3);
-    float sWall = (rd.z < 0.0 && world.z > W.edges.x && world.z < W.sea.z) ? (world.z - W.edges.x) / -rd.z : 1e6;
+    float sWall = (rd.z < 0.0 && world.z > bank.x && world.z < W.sea.z) ? waterFarBank(W, world, rd) : 1e6;
     if (wallAt(W, world.x + rd.x * sWall) < 0.5) sWall = 1e6;
     int sunk = basinHit(W, world, rd, sWall);
     float s = min(sBed, sWall);
     float3 seen = world + rd * s;
-    float3 under = (sWall < sBed
+    float3 under = sWall < sBed
         ? mix(sunk == 0 ? W.wall.rgb : W.quay.rgb, W.grime.rgb, W.k0.w) * (step(0.5, fract(seen.y * 1.6)) * 0.18 + 0.82)
-        : W.bed.rgb * (whash2(floor(seen.xz * 1.3)).x * 0.5 + 0.75))
-        * (irr + sun * causticK * caustic(W, seen.xz));
-    float3 body = mix(outgoing, under, exp(-absorb * s));
-    float3 refl = reflectChannel(f, W, world, reflect(-V, waterN));
-    float edge = edgeDist(W, world.xz);
-    float fres = max(fresnel * (1.0 - floor_) + floor_, (1.0 - smoothstep(0.0, W.k2.y, edge)) * W.k2.z);
+        : mix(W.sand.rgb, mix(W.shelf.rgb, W.bed.rgb, smoothstep(0.0, 0.6, deep)) * (whash2(floor(seen.xz * 1.3)).x * 0.28 + 0.86), shoal);
+    // The web of light is the margins' alone: it is gone CAUSTIC_REACH of the way down.
+    float web = mix(W.k6.y, W.k6.z, smoothstep(0.0, W.k6.w, deep)) / M_PI_F;
+    under *= irr + sun * web * caustic(W, seen.xz * float2(W.k8.y, 1.0));
+    float flow = (waterFlow(W, world.xz, bank, isleOut) - 0.5) * smoothstep(0.05, 0.4, deep);
+    float3 body = mix(outgoing * mix(W.tintShallow.rgb, W.tintDeep.rgb, deep), under, exp(-absorb * s)) * (1.0 + flow * W.k8.w);
+    float3 refl = reflectChannel(f, W, world, reflect(-V, waterN)) * mix(float3(1.0), W.reflectTint.rgb, smoothstep(0.1, 0.6, deep));
+    float fres = max((fresnel * (1.0 - floor_) + floor_) * (1.0 + flow * W.k9.x), (1.0 - smoothstep(0.0, W.k2.y, edge)) * W.k2.z);
     float3 water = mix(body, refl, fres) + spec * glint + W.sky.rgb * W.k2.w * (1.0 - smoothstep(0.0, W.k3.x, edge));
+    water = mix(water, W.foam.rgb * irr, waterFoam(W, world.xz, edge, isleOut) * W.k9.y);
     return mix(outgoing, water, wet);
 }
 

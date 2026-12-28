@@ -34,7 +34,8 @@ let BOUNCE_ROLL_CYCLES = 2.0
 let DRIFT_LAUNCH_LEN = 20.0
 let DRIFT_LAUNCH_HEIGHT = 10.0
 let DRIFT_LAUNCH_PITCH = 0.5
-let DRIFT_LAUNCH_GRACE = 12.0
+// Every bridge stands `BANK_LAND` further from its bank road, so the corner is that much further back.
+let DRIFT_LAUNCH_GRACE = 12.0 + BANK_LAND
 let DRIFT_LAUNCH_CLEAR = 1.6
 let AIR_REF_V = 31.0
 let AIR_G = 8 * DRIFT_LAUNCH_HEIGHT * pow(AIR_REF_V, 2) / pow(DRIFT_LAUNCH_LEN, 2)

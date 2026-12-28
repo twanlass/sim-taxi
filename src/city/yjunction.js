@@ -23,7 +23,7 @@
 // overtake. See docs/city.md "The Y intersection" and "The V intersection".
 import * as THREE from 'three';
 import {
-  BIG_CITY, GRID_I, GRID_J, HALF_ROAD, PARK_WALK, PITCH, SIDEWALK_EXTRA, DIR,
+  BIG_CITY, GRID_I, GRID_J, HALF_ROAD, PARK_WALK, bankShift, PITCH, SIDEWALK_EXTRA, DIR,
   dirSign, isArterialX, isArterialZ, isCityConnected, isSegmentClosed, isXAxis, leftOf,
   lineX, lineZ, nextIntersection, opposite, rightOf, riverRow, segmentKey, setBends, setClosedSegments,
 } from './grid.js';
@@ -156,7 +156,9 @@ function sitesFor(blocks, kind) {
         const lower = [cell(-1, 0), cell(1, 0)];
         const x = lineX(i);
         const z = lineZ(j);
-        const far = Math.hypot(x - home.cx, z - home.cz);
+        // (Junction row j is the top of block row j: past the river, both are pushed out by the same strip.)
+        const land = bankShift(j - (j <= riverRow() ? 1 : 0)) - bankShift(blocks.garageBlock?.bj ?? j);
+        const far = Math.hypot(x - home.cx, z - land - home.cz);
         const hidden = dirSign(stem) > 0;
         const topKey = () => { const n = nextIntersection(top, i, j); return segmentKey(i, j, n.i, n.j); };
         const armKeys = arms.map((d) => nextIntersection(d, i, j)).map((n) => segmentKey(i, j, n.i, n.j));

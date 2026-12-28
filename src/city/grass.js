@@ -355,7 +355,8 @@ export function planJunctionGrass(blocks) {
  *              `inside` is the lawn's own outline and is asked of both ends of a card; `blocked` is
  *              whatever stands on the lawn; `density` (0..1) thins the scatter on top of the
  *              clumping; `height` scales every tuft; `root` is the lawn's colour when it is not the
- *              parks' (`PALETTE.park`), so the card's base still melts into it.
+ *              parks' (`PALETTE.park`), so the card's base still melts into it; `y(x, z)` is the
+ *              lawn's height when it is not a park's (the sandbar's).
  */
 function scatter(rng, area, tufts) {
   const { x0, z0, x1, z1 } = area.bounds;
@@ -385,7 +386,9 @@ function scatter(rng, area, tufts) {
     if (!area.inside(x + ex, z - ez) || !area.inside(x - ex, z + ez)) continue;
     if (area.blocked?.(x, z, reach)) continue;
 
-    tufts.push(area.root ? { x, z, w, h, yaw, variant, root: area.root } : { x, z, w, h, yaw, variant });
+    const tuft = area.root ? { x, z, w, h, yaw, variant, root: area.root } : { x, z, w, h, yaw, variant };
+    if (area.y) tuft.y = area.y(x, z);
+    tufts.push(tuft);
   }
 }
 
@@ -407,8 +410,9 @@ export function grassGeometry(tufts, rng) {
 
   tufts.forEach((tuft, t) => {
     right.copy(VIEW_RIGHT).applyAxisAngle(up, tuft.yaw).multiplyScalar(tuft.w / 2);
-    const y0 = LAWN_Y - ROOT_SINK;
-    const y1 = LAWN_Y + tuft.h;
+    const lawnY = tuft.y ?? LAWN_Y;
+    const y0 = lawnY - ROOT_SINK;
+    const y1 = lawnY + tuft.h;
     const bl = [tuft.x - right.x, y0, tuft.z - right.z];
     const br = [tuft.x + right.x, y0, tuft.z + right.z];
     const tr = [tuft.x + right.x, y1, tuft.z + right.z];

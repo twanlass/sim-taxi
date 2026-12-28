@@ -82,6 +82,8 @@ struct NeighborSpot {
     var x: Double, z: Double, yaw: Double, act: Act
     /// Place in the line, how they sit, or whose turn it is to talk.
     var n = 0
+    /// The bench they sit on.
+    var bench: XZ? = nil
 }
 
 private func shuffled<T>(_ rng: Rng, _ list: [T]) -> [T] {
@@ -178,7 +180,7 @@ func planNeighbors(_ rng: Rng, _ city: NeighborCity) -> (walkers: [NeighborWalk]
         for side in pair ? [-1.0, 1.0] : [rng.pick([-1.0, 1.0])] {
             let off = side * 0.47
             spots.append(NeighborSpot(x: bench.x + jsCos(bench.yaw) * off, z: bench.z - jsSin(bench.yaw) * off, yaw: bench.yaw,
-                                      act: .sit, n: pair ? (side > 0 ? 1 : 0) : kind))
+                                      act: .sit, n: pair ? (side > 0 ? 1 : 0) : kind, bench: XZ(x: bench.x, z: bench.z)))
             sitting += 1
         }
     }
@@ -231,11 +233,14 @@ final class Neighbors {
         var heading: Double?
         var t: Double, cycles: Double, pause = 0.0, going: Double, gone: Double
         var phone = false, seen = true
+        let bench: XZ?
+        /// Where they sat, while the taxi has had their bench.
+        var unseated: XZ?
         var dodge: Dodger?
         init(_ s: NeighborSpot, walk: NeighborWalk?, look: PersonLook, rng: Rng) {
             person = Person(look: look)
             root.position = T3Vec(s.x, NEIGHBOR_STAND_Y, s.z)
-            self.walk = walk; act = s.act; n = s.n
+            self.walk = walk; act = s.act; n = s.n; bench = s.bench
             x = s.x; z = s.z; yaw = s.yaw
             home = XZ(x: s.x, z: s.z); homeYaw = walk == nil ? s.yaw : nil
             t = rng.range(0, 40); cycles = rng.next()
@@ -251,6 +256,8 @@ final class Neighbors {
     /// Where riders are waiting.
     var ridersAt: () -> [XZ] = { [] }
     var dancingAt: ((Double, Double) -> Bool)?
+    /// Whether the bench at a place is still standing (StreetProps).
+    var benchUp: (Double, Double) -> Bool = { _, _ in true }
     /// Drawn on this (`bind`), under its own key.
     private var node: KitNode?
     static let KEY = "neighbors"
@@ -313,11 +320,43 @@ final class Neighbors {
     private func pose(_ p: Neighbor) {
         let person = p.person, t = p.t
         if let dancingAt, dancingAt(p.x, p.z) { person.dance(t); return }
+        if p.unseated != nil { person.loiter(p.phone ? "phone" : "idle", t); return }
         switch p.act {
         case .walk: if p.pause > 0 { person.loiter(p.phone ? "phone" : "idle", t) } else { person.stroll(p.cycles, t) }
         case .sit: person.sit(t, BENCH_SEAT_Y + 0.035, p.n)
         case .chat: person.loiter(Int((t / 5 + Double(p.n)).rounded(.down)) % 2 != 0 ? "chat" : "idle", t)
         case .line: person.loiter(["tapping", "phone", "idle"][p.n % 3], t)
+        }
+    }
+
+    /// The taxi has had somebody's bench: they are left standing in front of where it was, and sit down again
+    /// once there is a new one and nobody is looking.
+    private func stepSeat(_ p: Neighbor, _ bench: XZ) {
+        let up = benchUp(bench.x, bench.z)
+        if up == (p.unseated == nil) { return }
+        if !up {
+            // In front of it, or on the walk behind if a tree or the like is there. The walk has less room.
+            let yaw = p.homeYaw ?? p.yaw, sx = jsSin(yaw), sz = jsCos(yaw)
+            let step = city.clear(p.home.x + sx * 1.5, p.home.z + sz * 1.5, TIGHT) ? 1.5 : -1.1
+            let way = step < 0 ? -1.0 : 1.0
+            p.unseated = p.home
+            p.home = XZ(x: p.home.x + sx * step, z: p.home.z + sz * step)
+            p.dodge?.startle(p.x, p.z, p.yaw, sx * way, sz * way, 1.5)
+        } else if let seat = p.unseated, !p.seen, p.dodge?.state.phase == nil {
+            p.home = seat
+            p.x = seat.x
+            p.z = seat.z
+            p.yaw = p.homeYaw ?? p.yaw
+            p.unseated = nil
+        }
+    }
+
+    /// Something has gone off at (x, z): anybody on foot within `r` of it runs, hands to their head once clear.
+    func startle(_ x: Double, _ z: Double, _ r: Double) {
+        for p in people {
+            let d = jsHypot(p.x - x, p.z - z)
+            if d >= r || d < 1e-3 || p.act == .sit { continue }
+            p.dodge?.startle(p.x, p.z, p.yaw, (p.x - x) / d, (p.z - z) / d, r - d)
         }
     }
 
@@ -329,6 +368,7 @@ final class Neighbors {
         func ease(_ from: Double, _ to: Double) -> Double { from + jsAtan2(jsSin(to - from), jsCos(to - from)) * min(1, dt * 7) }
         for p in people {
             p.t += dt
+            if let bench = p.bench { stepSeat(p, bench) }
             var dodging = false
             if let dodge = p.dodge, let watch {
                 let env = DodgeEnv(free: { [city] x, z in city.clear(x, z, TIGHT) }, home: { [unowned p] in (p.home.x, p.home.z) },

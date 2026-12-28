@@ -88,6 +88,9 @@ const { createDrawbridge } = await import('../src/game/drawbridge.js');
 const { createBoats } = await import('../src/game/boats.js');
 const { createLTrain } = await import('../src/game/ltrain.js');
 const { createStreetProps, planSquareProps } = await import('../src/game/streetprops.js');
+const { pondDist } = await import('../src/city/pond.js');
+const { bankFloor } = await import('../src/city/riverwalk.js');
+const { createHydrants } = await import('../src/game/hydrants.js');
 const { cityNetwork } = await import('../src/city/roadnet.js');
 
 const seed = Number(arg('seed', NATIVE_CITY));
@@ -113,17 +116,27 @@ const sparks = { burst: (x, y, z, yaw, count, speed, o) => events.push({ kind: '
 const ltrain = createLTrain(scene, makeRng(run + 421), { sparks, lights: true, intro: false });
 
 const baked = JSON.parse(readFileSync(arg('world', 'native/RocketRides/Data/world.json'), 'utf8'));
-const streetProps = createStreetProps(scene, [...baked.streetProps.plan.filter((p) => !p.paved).map((p) => ({
+/** The ground a riverwalk prop or a park's bench was told of (city/riverwalk.js, `planParkBenches`). */
+const floorOf = ({ park: b, pond }) => (x, z) => {
+  if (!b) { const y = bankFloor(x, z) ?? 0; return y < 0 ? y - 0.6 : y; }
+  if (pond && pondDist({ shape: 'rink', ...pond }, x, z) < 0) return -0.6;
+  return x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 ? 0.35 + 0.01 : 0;
+};
+const streetProps = createStreetProps(scene, [...baked.streetProps.plan.filter((p) => p.lane).map((p) => ({
   ...p, lane: cityNetwork().lanes.find((l) => l.id === p.lane), block: { type: p.type, bounds: p.bounds },
-})), ...planSquareProps(layout)], {
+})), ...planSquareProps(layout), ...baked.streetProps.plan.filter((p) => p.floor).map((p) => ({ ...p, paved: true, floor: floorOf(p.floor) }))], {
   rng: makeRng(run + 212),
   dust: { burst: (x, z, yaw, count, power) => events.push({ kind: 'dust', x, z, yaw, count, power }) },
 });
 streetProps.onSmash((e) => events.push({ kind: 'smash', prop: e.kind, x: e.x, z: e.z }));
-/** The scripted taxi: what game/streetprops.js reads off `traffic.taxi`, on a 185 s loop. */
+const hydrants = createHydrants(scene, baked.hydrants, { rng: makeRng(run + 829) });
+hydrants.onSmash((e) => events.push({ kind: 'hydrant', x: e.x, z: e.z, v: e.v }));
+const onBlock = (x, z) => layout.some((b) => b.type !== 'river' && b.bounds && x > b.bounds.x0 && x < b.bounds.x1 && z > b.bounds.z0 && z < b.bounds.z1);
+const hydrantGround = (x, z) => bankFloor(x, z) ?? (onBlock(x, z) ? 0.35 + 0.01 : 0.04);
+/** The scripted taxi: what game/streetprops.js reads off `traffic.taxi`, on a 265 s loop. */
 function taxiAt(frame) {
   const P = streetProps.props;
-  const t = (frame % 11100) / 60;
+  const t = (frame % 15900) / 60;
   const base = { free: true, crashed: false, staged: false, passOffset: 0 };
   // Through prop `p` at `t0 + 3`, heading `yaw` at `v`, `dx` off its line.
   const pass = (p, t0, v, yaw, dx, o = {}) => ({
@@ -145,6 +158,18 @@ function taxiAt(frame) {
   if (t < 165) return pass(on('sandwich'), 155, 8, 2.4, -0.2);
   if (t < 175) return pass(on('newsbox'), 165, 14, -2.2, 0.1);
   if (t < 180) return away;
+  // A bench by the railing, over its back and stopped there; a park's; a post box on the bank.
+  const benches = P.filter((p) => p.kind === 'bench');
+  if (t < 190) return pass(benches[1], 180, 13, 1.2, 0.1);
+  if (t < 200) return pass(benches[benches.length - 3], 190, 12, 0.4, -0.2);
+  if (t < 210) return pass(P.filter((p) => p.kind === 'mailbox')[3], 200, 12, 0.1, 0.1);
+  if (t < 215) return away;
+  // And three hydrants: one on a street, one on each bank, the last sat on while it gushes.
+  const H = hydrants.list;
+  if (t < 225) return pass(H[3], 215, 15, -Math.PI / 2, 0.3);
+  if (t < 235) return pass(H[H.length - 2], 225, 9, 0.2, 0.2);
+  if (t < 240) return { ...away, x: H[H.length - 1].x - 0.4, z: H[H.length - 1].z + 0.3, yaw: 0.3, v: t < 236 ? 2 : 0 };
+  if (t < 262) return away;
   return null;
 }
 
@@ -237,6 +262,14 @@ function sample(frame, full) {
       pools: streetProps.group.children.filter((o) => o.isInstancedMesh)
         .map((o) => ({ count: o.count, m: Array.from(o.instanceMatrix.array.subarray(0, o.count * 16)) })),
     },
+    hydrants: {
+      list: hydrants.list.map((h) => ({ state: h.state, t: h.t, body: node(h.body) })),
+      drops: hydrants.drops.instanceMatrix.array.reduce((a, v) => a + Math.abs(v), 0),
+      alpha: hydrants.drops.geometry.attributes.aAlpha.array.reduce((a, v) => a + v, 0),
+      tint: hydrants.drops.instanceColor.array.reduce((a, v) => a + v, 0),
+      wet: hydrants.group.children.filter((o) => o.name === 'hydrant-wet').map((o) => (o.visible
+        ? { ...node(o), paint: o.geometry.attributes.color.array.reduce((a, v) => a + v, 0) } : null)),
+    },
     ltrain: {
       phase: ltrain.state.phase, dir: ltrain.state.dir, x: ltrain.state.x, t: ltrain.state.t, speed: ltrain.state.speed,
       wait: ltrain.state.wait, runs: ltrain.state.runs,
@@ -259,8 +292,11 @@ for (let frame = 0; frame <= frames; frame++) {
     lines.push(JSON.stringify(sample(frame, (frame / every) % wakeEvery === 0), (k, v) => (typeof v === 'number' ? num(v) : v)));
   }
   const dt = 1 / 60;
-  streetProps.update(dt, taxiAt(frame));
+  const car = taxiAt(frame);
+  streetProps.update(dt, car);
   traffic.update(dt);
+  if (frame % 15900 === 15840) hydrants.restore();
+  hydrants.update(dt, car, hydrantGround, 0.5 + 0.5 * Math.sin(frame * 0.001));
   ltrain.update(dt);
   ltrain.setFadePoints([...traffic.cars.slice(0, 3), null, ...traffic.cars.slice(3, 6)]
     .map((c, k) => (c ? { x: c.x, z: c.z, strength: k % 2 ? 0.5 : undefined } : null)));

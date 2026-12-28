@@ -1,6 +1,6 @@
 import {
   GRID_I, GRID_J, halfRoadX, halfRoadZ, isXAxis, dirSign, opposite,
-  nodeX, nodeZ, PITCH,
+  nodeX, nodeZ, BANK_LAND, PITCH,
 } from '../city/grid.js';
 import { cityNetwork } from '../city/roadnet.js';
 import { findRoute, planOrigin, serviceLaneCost } from './route.js';
@@ -116,8 +116,11 @@ const LATE_WAIT = 3;
 const BOARD_TIME = 1.3;
 /** Seconds between cops pulling out on the way off. */
 const LEAVE_GAP = 0.7;
-/** Nobody has made it into the box by now: the robber gives up waiting. */
-const ARREST_WAIT = 14;
+/**
+ * Nobody has made it into the box by now: the robber gives up waiting. Two seconds longer with the sandbar
+ * river, which is what a cop coming from the far bank needs for the extra road at the two ends of its bridge.
+ */
+const ARREST_WAIT = 14 + (2 * BANK_LAND) / 7;
 /** The backstop over the whole scene, well inside the figure's own (`EXIT_HOLD_MAX`, game/fares.js). */
 const SCENE_MAX = 40;
 
@@ -826,7 +829,12 @@ export function createArrest({ traffic, taxi, inShot = null }) {
 
     if (state.phase === 'converge') {
       if (parked.length) setPhase('standoff');
-      else if (state.time > ARREST_WAIT || !crew.length) { giveUp(); return; }
+      // Not with one already pulling in: a crew held at a red on the far bank had its first car a second
+      // off the kerb when the clock ran out, and the robber walked away from it.
+      else if (!crew.length || (state.time > ARREST_WAIT && crew.every((m) => m.mode === 'inbound' || m.mode === 'gone'))) {
+        giveUp();
+        return;
+      }
     }
 
     if (state.phase === 'standoff') {

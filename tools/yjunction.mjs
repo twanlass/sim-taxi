@@ -229,7 +229,9 @@ for (const [kind, seed, shape] of only < 0 ? CASES : [CASES[Number(process.argv[
     let still = 0;
     let inside = false;
     const held = new Set();
-    for (let f = 0; f < 60 * 40 && robbery.state.active; f++) {
+    // Longer while nobody has got there yet: seed 121's bank is across the river in the far corner, and at 40
+    // s two of its ten getaways had reached the V on the straight river and none on the sandbar's.
+    for (let f = 0; f < 60 * (crossings === 0 ? 60 : 40) && robbery.state.active; f++) {
       if (!car.route?.length) {
         leg += 1;
         // Every other leg is to the junction itself. End to end alone, the router mostly went round

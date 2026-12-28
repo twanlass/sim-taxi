@@ -3010,6 +3010,8 @@ each one in a run.
 **Water Works** (+0.5) is taking a [fire hydrant](city.md#the-fire-hydrants) off at the bolts. Each one is
 there once a shift.
 
+Going through a [bench](city.md#benches-and-one-statue) lands nothing (Tyler, 2026-12-28).
+
 **Check, Please!** (+0.5) is driving through the furniture on the V's square
 ([city.md](city.md#the-little-flatiron-and-its-square)). One for the lot: six things stand there within a
 car's length of each other, so whatever goes over within 4 seconds of the first adds nothing more.

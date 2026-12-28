@@ -303,7 +303,7 @@ const LANE_IDS = net.lanes.map((l) => l.id).sort();
       along: route.findRouteAlong(from, street, target),
       chain: r(route.chainSeconds(from, [target, { ...via, onto: d2 }, t2])),
       carry: carried ? [...carried] : null, carryOnward: carried?.onward ?? null,
-      secs: found ? r(route.estimateSeconds(found, from.d)) : null, turns: found ? route.countTurns(found, from.d) : null,
+      secs: found ? r(route.estimateSeconds(found, from.d, from.j)) : null, turns: found ? route.countTurns(found, from.d) : null,
     });
   }
   route.setRoadworkLanes([]);

@@ -60,9 +60,16 @@ final class SmashPay {
         let square = StreetPropsK.SQUARE_KINDS.contains(kind)
         let again = square && hooks.elapsed() - squareComboAt < SmashPay.SQUARE_COMBO_GAP
         if square && !again { squareComboAt = hooks.elapsed() }
-        if !hooks.gameOver() && !again { hooks.landCombo(square ? "square" : kind == "cart" ? "hotdog" : "mailbox") }
+        // A bench is for the fun of it: no combo (Tyler, 2026-12-28).
+        if !hooks.gameOver() && !again && kind != "bench" { hooks.landCombo(square ? "square" : kind == "cart" ? "hotdog" : "mailbox") }
         // The barricade's, turned down further: a box of letters, not a trestle.
         hooks.kickShake(0.7)
+    }
+
+    /// main.js `hydrants.onSmash`: the post box's terms, and harder the faster it went.
+    func hydrantSmash(v: Double) {
+        if !hooks.gameOver() { hooks.landCombo("hydrant") }
+        hooks.kickShake(0.7 + min(v, 20) * 0.015)
     }
 
     /// L3521: well under the barricade's 1.1 — a crate is lighter, and it happens eight times.

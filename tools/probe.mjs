@@ -52,7 +52,7 @@ import {
 import { createManholeSteam, steamGeometry } from '../src/game/manholesteam.js';
 import { isArterialX as gridIsArterialX, ARTERIAL_EXTRA, SIDEWALK_EXTRA } from '../src/city/grid.js';
 import { createAsphaltPatches, planPatches, patchGeometry, patchRoadHalf, PATCH_COUNT, SEAL_W } from '../src/city/asphaltpatch.js';
-import { createStreetProps, planStreetProps } from '../src/game/streetprops.js';
+import { createStreetProps, planParkBenches, planStreetProps } from '../src/game/streetprops.js';
 import { createGarbage, planTrashPiles } from '../src/game/garbage.js';
 import { createRoboTaxis, RACE, DOWN_SECONDS, shiftRobos, SHIFT_ROBOS } from '../src/game/robotaxi.js';
 import { createRideShare, fleetFor, spawnGapFor, SHARE } from '../src/game/rideshare.js';
@@ -272,7 +272,9 @@ import {
 import { createDaylight } from '../src/game/daylight.js';
 import { URGENCY_SEGMENTS, urgencyLevel, urgencyColor, fareColor } from '../src/game/urgency.js';
 import { planOrigin, crossingOrigin } from '../src/game/route.js';
-import { HALF_SPAN_X, HALF_SPAN_Z, ROAD_W, LANE, PITCH, BLOCK, HALF_ROAD, HALF_ARTERIAL, lineX, lineZ, GRID_I, GRID_J, isXAxis, leftOf, rightOf, opposite, dirSign, legalExits, riverBanks, riverRow, junctionReach } from '../src/city/grid.js';
+import { HALF_SPAN_X, HALF_SPAN_Z, ROAD_W, LANE, PITCH, BLOCK, HALF_ROAD, HALF_ARTERIAL, lineX, lineZ, GRID_I, GRID_J, isXAxis, leftOf, rightOf, opposite, dirSign, legalExits, riverBanks, riverRow, junctionReach, SANDBAR, BANK_LAND, BANK_CORNER, riverRoadKerbs } from '../src/city/grid.js';
+import { planShore, shoreAt, isleDepth, boatSwing, createSandbar, createBankLand } from '../src/city/sandbar.js';
+import { planRiverwalk, bankFloor } from '../src/city/riverwalk.js';
 import { EDGE_FOG, FOG_HALF_X, FOG_END, FOG_BILLOW } from '../src/game/edgefog.js';
 import {
   waterEdges, bridgeSpan, bridgeLines, riverCrossing, drawbridgeLine, archAt, deckHeightAt, createRiver, waterHeightAt,
@@ -281,7 +283,7 @@ import {
 import { createBridge, abutmentParts, JOINT_Y } from '../src/geometry/bridge.js';
 import { createBargeMesh, createTugMesh, GULL_STAND, PERCH_CEIL } from '../src/geometry/boat.js';
 import { gullHeight, FLY_HIGH } from '../src/game/gulls.js';
-import { BARGE_BEAM } from '../src/geometry/boat.js';
+import { BARGE_BEAM, BARGE_LEN } from '../src/geometry/boat.js';
 import { createDrawbridge, drawbridgeHouses, drawbridgeWalls, OPEN_SECONDS, LIFT_ANGLE as BRIDGE_LIFT_ANGLE, STUNT_FROM, STUNT_TO } from '../src/game/drawbridge.js';
 import { createBoats, BOAT_LANE, LANE_WANDER } from '../src/game/boats.js';
 import { FOAM_LIFE } from '../src/game/wake.js';
@@ -1432,7 +1434,9 @@ const onGrass = (city, i, j) => {
   const flat = landed.every((p) => p.lying && (Math.abs(p.y - (KERB_H + 0.09)) < 1e-6 || Math.abs(p.y - 0.04) < 1e-6));
   const onLawn = landed.filter((p) => plots.some(({ x0, z0, x1, z1 }) => p.x >= x0 && p.x <= x1 && p.z >= z0 && p.z <= z1)).length;
   check('a squall over a park sheds leaves that fall, drift downwind and land on the ground',
-    shed > 20 && falling === 0 && lying > 0 && flat && startY > 2 && onLawn / landed.length > 0.6 && meanX1 > meanX0 + 2,
+    // (How many is a fact about the park: 26 here on the straight river, 18 with the sandbar, which stands
+    // the parks on the two banks 14 further apart so the cell covers fewer trees.)
+    shed > 12 && falling === 0 && lying > 0 && flat && startY > 2 && onLawn / landed.length > 0.6 && meanX1 > meanX0 + 2,
     `${shed} shed, ${lying} lying, ${onLawn} on the lawn, from up to y ${startY.toFixed(2)}, mean x ${meanX0.toFixed(1)} -> ${meanX1.toFixed(1)}`);
   for (let f = 0; f < 60 * 12; f++) leaves.update(1 / 60);
   check('fallen leaves clear away after lying a while', leaves.stats().lying === 0, `${leaves.stats().lying} left`);
@@ -6744,7 +6748,7 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       const untip = PIE_TURN.clone().invert();
       const extent = (attr) => {
         const v = new THREE.Vector3();
-        let r = 0;
+        let r = 0.1;
         let z = 0;
         for (let i = 0; i < attr.count; i++) {
           v.fromBufferAttribute(attr, i).applyQuaternion(untip);
@@ -22105,7 +22109,9 @@ let chopperOrder; // likewise
                 slewed.push(Math.abs((off % (Math.PI / 2)) - Math.PI / 4));
                 // Only while holding: a partner (`partnerOf`) stands on a lane centre beside the first
                 // cop by design, and stays swung for a moment after it is let go.
+                // Nor on a Y's arm, whose middle is not the grid line this measures from.
                 if (cop.roadblock > 0 && !cop.partnerOf
+                  && !(cop.state === 'drive' && cop.lane.path?.kind !== 'line')
                   && laneOffsetFor(cop.blockAxis, cop.i, cop.j) <= LANE + 1e-9) {
                   const lat = isXAxis(cop.blockAxis) ? cop.z - lineZ(cop.j) : cop.x - lineX(cop.i);
                   (cop.state === 'drive' ? offLane : offBox).push(Math.abs(lat));
@@ -22788,7 +22794,8 @@ let chopperOrder; // likewise
       hr.spook(6);
       const from = range();
       for (let f = 0; f < 330; f++) { ht.update(1 / 60); hr.update(1 / 60); }
-      check('scared cops drive away from the taxi', range() > from + 10, `${from.toFixed(0)} -> ${range().toFixed(0)} units`);
+      // (Or are already most of the island away: the draw decides where the fleet is when it bites.)
+      check('scared cops drive away from the taxi', range() > Math.min(from + 10, Math.max(from, 50)), `${from.toFixed(0)} -> ${range().toFixed(0)} units`);
       const oiled = ht.policeCars.find((c) => c.spooked && !c.crashed);
       const took = hr.spunOut(oiled);
       for (let f = 0; f < 60; f++) hr.update(1 / 60);
@@ -23649,6 +23656,231 @@ let chopperOrder; // likewise
     && riverRow() >= 1 && riverRow() <= GRID_J - 2,
     `row ${riverRow()} of ${GRID_J}, channel ${(rWater.z1 - rWater.z0).toFixed(1)} units of water`);
 
+  // --- The sandbar and the curving banks (city/sandbar.js).
+  //
+  // Over several cities, because the wide stretch, the island and the boats' way round it all move with
+  // which crossings the seed bridges. The heights are read by ray, down onto the land and across onto the
+  // walls, and a ray only stops at a face wound toward it: a reversed triangle comes back as a hole.
+  if (SANDBAR) {
+    let pinch = 0;
+    let walk = Infinity;
+    let channel = Infinity;
+    let bump = Infinity;
+    let holes = 0;
+    let rays = 0;
+    let widest = 0;
+    for (const s of [seed, 296, 121, 7, 48, 89]) {
+      const cityLayout = createLayout(makeRng(s));
+      const kerbs = riverRoadKerbs();
+      const straight = waterEdges();
+      for (const i of bridgeLines()) {
+        const sp = bridgeSpan(i);
+        for (let x = sp.cx - sp.outer; x <= sp.cx + sp.outer; x += 0.25) {
+          const e = shoreAt(x);
+          pinch = Math.max(pinch, Math.abs(e.z0 - straight.z0), Math.abs(e.z1 - straight.z1));
+        }
+      }
+      const { isle, reaches } = planShore();
+      for (let a = 0; a < 360; a += 3) {
+        // Out along each bearing to the waterline.
+        const [c, d] = [Math.cos((a * Math.PI) / 180), Math.sin((a * Math.PI) / 180)];
+        let r = 0.1;
+        while (isleDepth(isle.x + c * r, isle.z + d * r) > 0) r += 0.05;
+        const e = shoreAt(isle.x + c * r);
+        channel = Math.min(channel, isle.z + d * r - e.z0, e.z1 - isle.z - d * r);
+      }
+      for (let x = reaches[0].x0; x <= reaches[2].x1; x += 0.5) {
+        const e = shoreAt(x);
+        walk = Math.min(walk, e.z0 - kerbs.z0, kerbs.z1 - e.z1);
+        widest = Math.max(widest, e.z1 - e.z0);
+        // The barge, the biggest thing afloat, its sides bow to stern (its ends drawn in as the hull's
+        // are), at both ends of its wander and turned as it is drawn.
+        const slope = (boatSwing(x + 1) - boatSwing(x - 1)) / 2;
+        const turn = Math.hypot(1, slope);
+        for (let a = -1; a <= 1; a += 0.25) {
+          for (const side of [-1, 1]) {
+            const l = (a * BARGE_LEN) / 2;
+            const w = side * ((BARGE_BEAM / 2) * (Math.abs(a) > 0.8 ? 0.6 : 1) + BOAT_LANE + LANE_WANDER);
+            const px = x + (l - w * slope) / turn;
+            const pz = (straight.z0 + straight.z1) / 2 + boatSwing(x) + (l * slope + w) / turn;
+            const at = shoreAt(px);
+            bump = Math.min(bump, pz - at.z0, at.z1 - pz, -isleDepth(px, pz));
+          }
+        }
+      }
+      const land = createRiver(makeRng(s + 12), cityLayout).group;
+      land.updateMatrixWorld(true);
+      const solids = [];
+      land.traverse((o) => { if (o.isMesh && o.name !== 'river-water' && !o.isInstancedMesh) solids.push(o); });
+      const ray = new THREE.Raycaster();
+      const hits = (from, dir, far) => { ray.set(from, dir); ray.far = far; return ray.intersectObjects(solids, false)[0] ?? null; };
+      const down = new THREE.Vector3(0, -1, 0);
+      const mid = reaches[1];
+      for (let x = mid.x0 + 0.37; x < mid.x1; x += 1.3) {
+        const e = shoreAt(x);
+        for (const z of [e.z0 - 0.7, e.z1 + 0.7, kerbs.z0 + 0.6, kerbs.z1 - 0.6]) {
+          rays += 1;
+          if (!hits(new THREE.Vector3(x, 12, z), down, 12.05)) holes += 1;
+        }
+        for (const [z, way] of [[e.z0, -1], [e.z1, 1]]) {
+          rays += 1;
+          const h = hits(new THREE.Vector3(x, WATER_Y + 0.5, z - way * 0.6), new THREE.Vector3(0, 0, way), 1.6);
+          if (!h) holes += 1;
+        }
+      }
+      for (let a = 0; a < 360; a += 20) {
+        rays += 1;
+        const x = isle.x + Math.cos((a * Math.PI) / 180) * isle.rx * 0.5;
+        const z = isle.z + Math.sin((a * Math.PI) / 180) * isle.rz * 0.5;
+        const h = hits(new THREE.Vector3(x, 12, z), down, 14);
+        if (!h || h.point.y < WATER_Y) holes += 1;
+      }
+    }
+    const homeLayout = createLayout(makeRng(seed));   // put the probe's city back
+    // The rounded corners, over a grid of points at each: what is drawn there (pavement or tarmac, never a
+    // hole) is what the taxi's wheels are told is there. A kerb the two put in different places has the car
+    // floating over the tarmac the curve gave back.
+    {
+      const drawn = new THREE.Group();
+      drawn.add(createRiver(makeRng(seed + 12), homeLayout).shell, createGround(makeRng(seed + 11), homeLayout));
+      drawn.updateMatrixWorld(true);
+      const col = createCollider(cityNetwork(), []);
+      const kerbs = riverRoadKerbs();
+      const ray = new THREE.Raycaster();
+      let wrong = 0;
+      let tarmac = 0;
+      let looked = 0;
+      for (const i of bridgeLines()) {
+        for (const sx of [-1, 1]) {
+          for (const [kerb, way] of [[kerbs.z0, 1], [kerbs.z1, -1]]) {
+            for (let u = 0.2; u < BANK_CORNER; u += 0.45) {
+              for (let d = 0.2; d < BANK_CORNER; d += 0.45) {
+                const off = BANK_CORNER - Math.hypot(BANK_CORNER - u, BANK_CORNER - d);
+                if (Math.abs(off) < 0.05) continue;    // on the kerb itself, which is drawn as chords
+                const x = bridgeSpan(i).cx + sx * (bridgeSpan(i).half + u);
+                const z = kerb + way * d;
+                ray.set(new THREE.Vector3(x, 1, z), new THREE.Vector3(0, -1, 0));
+                const y = ray.intersectObject(drawn, true)[0]?.point.y ?? -9;
+                looked += 1;
+                if (off < 0) tarmac += 1;
+                if (Math.abs(y - (off < 0 ? 0 : KERB_H)) > 0.06 || col.onRoad(x, z) !== off < 0) wrong += 1;
+              }
+            }
+          }
+        }
+      }
+      const under = (x, z) => {
+        ray.set(new THREE.Vector3(x, 1, z), new THREE.Vector3(0, -1, 0));
+        return ray.intersectObject(drawn, true)[0]?.point.y ?? -9;
+      };
+      // The bank runs right up to an arched bridge under the walk's ramp. It was cut off on the diagonal
+      // there, and a triangle of sky showed beside each arch.
+      let gaps = 0;
+      for (const span of bridgeLines().map(bridgeSpan).filter((s) => s.kind === 'fixed')) {
+        for (const sx of [-1, 1]) {
+          for (let u = 0.1; u < 2.4; u += 0.25) {
+            if (under(span.cx + sx * (span.outer + u), rWater.z0 - 0.1) < KERB_H - 0.02) gaps += 1;
+            if (under(span.cx + sx * (span.outer + u), rWater.z1 + 0.1) < KERB_H - 0.02) gaps += 1;
+          }
+        }
+      }
+      check('the banks reach the water right up to the arched bridges', gaps === 0, `${gaps} gaps`);
+      // What the taxi can knock over there: standing on the pavement as drawn, and every one goes.
+      const walkPlan = planRiverwalk();
+      const standing = [...walkPlan.props, ...walkPlan.hydrants];
+      const adrift = standing.filter((p) => Math.abs(under(p.x, p.z) - bankFloor(p.x, p.z)) > 0.03);
+      check('the riverwalk has post boxes, newspaper boxes, benches and hydrants, all on its paving',
+        adrift.length === 0 && walkPlan.hydrants.length > 0 && ['mailbox', 'newsbox', 'bench'].every((k) => walkPlan.props.some((p) => p.kind === k)),
+        `${adrift.length} of ${standing.length} off it`);
+      const walkProps = createStreetProps(new THREE.Scene(), walkPlan.props, { rng: makeRng(9) });
+      for (const p of walkProps.props) {
+        for (let s = -4; s <= 4; s += 0.2) walkProps.update(1 / 60, { x: p.x + s, z: p.z, yaw: 0, v: 9, state: 'drive', free: true, passOffset: 0 });
+      }
+      check('...and the taxi takes out every one of them', walkProps.props.every((p) => p.state !== 'standing') && walkProps.props.length > 0,
+        `${walkProps.props.map((p) => p.state).join(' ')}`);
+      // Nothing knocked over comes to rest on the air past the railing: driven at each from four sides.
+      let overWater = 0;
+      for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+        const again = createStreetProps(new THREE.Scene(), walkPlan.props, { rng: makeRng(9) });
+        for (const p of again.props) {
+          again.smash(p, { x: p.x, z: p.z, yaw, v: 18 });
+          if (bankFloor(p.x + p.hit.fx * p.hit.slide + p.hit.tx * 0.8, p.z + p.hit.fz * p.hit.slide + p.hit.tz * 0.8) !== KERB_H + 0.01) overWater += 1;
+        }
+      }
+      // The benches stand square to the railing beside them (Tyler, 2026-12-28).
+      let askew = 0;
+      const seats = walkPlan.props.filter((p) => p.kind === 'bench');
+      for (const p of seats) {
+        const [fx, fz] = [Math.sin(p.turn), Math.cos(p.turn)];
+        // The two ends' own distances to the water, straight ahead.
+        const gap = [-0.9, 0.9].map((o) => {
+          const [x, z] = [p.x + fz * o, p.z - fx * o];
+          let d = 0;
+          while (d < 4 && z + fz * d < shoreAt(x + fx * d).z0) d += 0.01;
+          return d;
+        });
+        askew = Math.max(askew, Math.abs(gap[0] - gap[1]));
+      }
+      check('the riverwalk\'s benches are parallel to its railing', seats.length > 2 && askew < 0.2, `${seats.length} benches, the worst ${askew.toFixed(2)} nearer at one end`);
+      // The parks': each goes when driven at, out of the parks' own mesh and back into it.
+      const parks = createProps(makeRng(seed + 33), homeLayout);
+      const solid = parks.mesh.geometry.attributes.position;
+      const before = solid.array.slice();
+      const parkProps = createStreetProps(new THREE.Scene(), planParkBenches(parks), { rng: makeRng(9) });
+      const anchors2 = parks.mesh.geometry.attributes.aEntry;
+      let wrongFold = 0;
+      parkProps.props.forEach((p) => {
+        const was = solid.array.slice();
+        parkProps.update(1 / 60, { x: p.x, z: p.z, yaw: 0.7, v: 9, state: 'drive', free: true, passOffset: 0 });
+        for (let v = 0; v < solid.count; v++) {
+          const moved = was[v * 3 + 1] !== solid.getY(v);
+          const own = anchors2.getX(v) === Math.fround(p.x) && anchors2.getY(v) === Math.fround(p.z);
+          if (moved !== own) wrongFold += 1;
+        }
+      });
+      const gone = parkProps.props.every((p) => p.state !== 'standing' && p.body.visible && !parkProps.benchUp(p.x, p.z));
+      for (let t = 0; t < 50; t += 0.1) parkProps.update(0.1, null);
+      check('every park bench is knocked over, and only the bench leaves the mesh', parkProps.props.length === parks.benches.length
+        && parkProps.props.length > 4 && gone && wrongFold === 0, `${parkProps.props.length} benches, ${wrongFold} vertices wrong`);
+      check('...and is back in it afterwards', parkProps.props.every((p) => p.state === 'standing' && !p.body.visible)
+        && solid.array.every((v, i) => v === before[i]), parkProps.props.map((p) => p.state).join(' '));
+      check('...and none of it ends up hanging over the water', overWater === 0, `${overWater} of ${walkPlan.props.length * 4}`);
+      // The banks' trees shake: each one's trunk is the anchor its own vertices carry (game/treesway.js).
+      const bankTrees = createSandbar();
+      const anchors = new Set();
+      const at = bankTrees.mesh.geometry.getAttribute('aEntry');
+      for (let v = 0; v < at.count; v++) anchors.add(`${at.getX(v)},${at.getY(v)}`);
+      check('the trees on the banks are anchored to their own trunks, so they sway', bankTrees.planted.length > 8
+        && bankTrees.planted.every((t) => anchors.has(`${Math.fround(t.x)},${Math.fround(t.z)}`)), `${bankTrees.planted.length} trees`);
+      // ...and the bike lane down the river side of a bank road ends where the kerb starts to turn: no
+      // red or green paint on the road beside a corner's curve (Tyler, 2026-12-28).
+      let paint = 0;
+      let along = 0;
+      drawn.children[1].traverse((o) => {
+        const p = o.isMesh && o.geometry.getAttribute('position');
+        const c = p && o.geometry.getAttribute('color');
+        if (!c) return;
+        for (let v = 0; v < p.count; v++) {
+          if (p.getY(v) < 0.012 || p.getY(v) > 0.018) continue;
+          if (Math.max(c.getX(v), c.getY(v)) < 1.5 * Math.min(c.getX(v), c.getY(v))) continue;
+          const out = Math.max(kerbs.z0 - p.getZ(v), p.getZ(v) - kerbs.z1);
+          if (out < 0 || out > 4) continue;
+          along += 1;
+          if (bridgeLines().some((i) => Math.abs(p.getX(v) - bridgeSpan(i).cx) < bridgeSpan(i).half + BANK_CORNER - 0.01)) paint += 1;
+        }
+      });
+      check('...and the bike lanes along them stop where the curve starts', paint === 0 && along > 100, `${paint} of ${along} painted points`);
+      check('the banks\' corners are rounded, on tarmac, and the wheels climb the kerb where it is drawn',
+        wrong === 0 && tarmac > 60, `${wrong} of ${looked} points, ${tarmac} on the tarmac`);
+    }
+    check('the banks are straight under every bridge, and swell out between them', pinch < 1e-9 && widest > rWater.z1 - rWater.z0 + 8,
+      `${pinch.toFixed(3)} off at a deck, ${widest.toFixed(1)} across at the widest`);
+    check('...leaving a pavement along both bank roads', walk > 2, `${walk.toFixed(2)} at the narrowest`);
+    check('the sandbar has open water on both sides', channel > 0.8, `${channel.toFixed(2)} at the narrowest`);
+    check('and the barge clears it and both banks all the way down', bump > 0.4, `${bump.toFixed(2)} to spare`);
+    check('the new banks and the sandbar have no holes and no face wound away', holes === 0 && rays > 200, `${holes} of ${rays} rays`);
+  }
+
   // --- The clearance chain.
   //
   // Four numbers across three files decide whether the drawbridge has a reason to exist: two
@@ -23711,6 +23943,9 @@ let chopperOrder; // likewise
   // the road with slope left in it kinks where the two meet, and no rise tunes that out.
   const rSpan = bridgeSpan(bridgeLines().find((i) => riverCrossing(i) === 'fixed'));
   const rLen = rSpan.z1 - rSpan.z0;
+  // How far back from its lane's end a car stands with its nose on the near abutment: the deck, and the
+  // strip of bank past it (`BANK_LAND`, nothing without the sandbar).
+  const rFoot = rLen + BANK_LAND - 0.01;
   check('the arch meets the road flat at both ends',
     Math.abs(archAt(0, rLen).slope) < 1e-9 && Math.abs(archAt(1, rLen).slope) < 1e-9
     && Math.abs(archAt(0, rLen).y) < 1e-9 && Math.abs(archAt(1, rLen).y) < 1e-9,
@@ -23896,11 +24131,9 @@ let chopperOrder; // likewise
     const bTraffic = createTraffic(makeRng(seed + 93), bScene, 1);
     const bTaxi = bTraffic.taxi;
     const bLine = bridgeLines().find((i) => riverCrossing(i) === 'fixed');
-    // Heading +Z arriving at the junction on the far bank: that lane *is* the deck, so `back` of a
-    // full lane length parks the taxi on the near abutment with the whole span in front of it.
-    // `rLen` is the channel width and the deck lane is exactly that long, so a hair less than it
-    // lands on the near abutment without walking back onto the approach.
-    placeCar(bTaxi, DIR.PZ, bLine, riverRow() + 1, rLen - 0.01);
+    // Heading +Z arriving at the junction on the far bank, `rFoot` back from it: on the near abutment
+    // with the whole span in front of it.
+    placeCar(bTaxi, DIR.PZ, bLine, riverRow() + 1, rFoot);
     bTaxi.route = [];
     const band = routePath(bTaxi, bTaxi.route);
     const inside = band.filter((p) => p.z > rBanks.z0 + 1e-6 && p.z < rBanks.z1 - 1e-6);
@@ -23930,7 +24163,7 @@ let chopperOrder; // likewise
     const jTaxi = jTraffic.taxi;
     const jLine = bridgeLines().find((i) => riverCrossing(i) === 'fixed');
     const crestZ = (rBanks.z0 + rBanks.z1) / 2;
-    placeCar(jTaxi, DIR.PZ, jLine, riverRow() + 1, rLen - 0.01);
+    placeCar(jTaxi, DIR.PZ, jLine, riverRow() + 1, rFoot);
     jTaxi.route = [];
     jTaxi.boost = true;
     let launchZ = null;
@@ -23992,7 +24225,7 @@ let chopperOrder; // likewise
       const lScene = new THREE.Scene();
       const lTraffic = createTraffic(makeRng(seed + 96), lScene, 1);
       const lTaxi = lTraffic.taxi;
-      placeCar(lTaxi, DIR.PZ, lLine, riverRow() + 1, rLen - 0.01);
+      placeCar(lTaxi, DIR.PZ, lLine, riverRow() + 1, rFoot);
       lTaxi.parked = false;
       lTaxi.route = [exitDir, exitDir === DIR.PZ ? DIR.PZ : exitDir];
       lTaxi.routeConsumed = false;
@@ -24158,7 +24391,7 @@ let chopperOrder; // likewise
     const cTraffic = createTraffic(makeRng(seed + 97), cScene, 2);
     const cTaxi = cTraffic.taxi;
     const other = cTraffic.cars.find((c) => c !== cTaxi);
-    placeCar(cTaxi, DIR.PZ, lLine, riverRow() + 1, rLen - 0.01);
+    placeCar(cTaxi, DIR.PZ, lLine, riverRow() + 1, rFoot);
     cTaxi.boost = true;
     cTaxi.hp = TAXI_HP;
     cTaxi.hopFrom = cTaxi.travelled - DRIFT_LAUNCH_LEN / 2;
@@ -24395,6 +24628,9 @@ let chopperOrder; // likewise
       const cz = (span.z0 + span.z1) / 2;
       let steepest = 0;
       let gaps = 0;
+      // With the sandbar the bank itself bends away past the pillars, steeper than a ramp may be, so
+      // only what turns more than the bank does under it counts.
+      const bend = (x, sz) => (sz > 0 ? waterEdges().z0 - shoreAt(x).z0 : shoreAt(x).z1 - waterEdges().z1);
       const edgeAt = (x, z, dx, dz) => {      // from open road toward the water, where the wall is
         let t = 0;
         while (t < 8 && col.distance(x + dx * t, z + dz * t) > 0) t += 0.01;
@@ -24404,21 +24640,25 @@ let chopperOrder; // likewise
         const sx = Math.sign(h.cx - span.cx);
         const sz = Math.sign(cz - h.cz);
         const bank = sz > 0 ? span.z0 : span.z1;
-        for (const [n, at] of [
-          [8.6, (u) => edgeAt(span.cx + sx * (span.half + 1.55 + u), bank - sz * 2, 0, sz)],
-          [6.4, (u) => edgeAt(span.cx + sx * (span.half - 2), bank + sz * (1.6 + u), sx, 0)],
+        const walkX = (u) => span.cx + sx * (span.half + 1.55 + u);
+        for (const [n, at, own] of [
+          [8.6, (u) => edgeAt(walkX(u), bank - sz * 5, 0, sz), (u) => bend(walkX(u), sz)],
+          [6.4, (u) => edgeAt(span.cx + sx * (span.half - 2), bank + sz * (1.6 + u), sx, 0), () => 0],
         ]) {
           let last = null;
           for (let u = 0; u <= n; u += 0.2) {
             const t = at(u);
-            if (last !== null) steepest = Math.max(steepest, Math.abs(Math.atan2(t - last, 0.2)));
+            if (last !== null && Math.abs(t - last) > Math.abs(own(u) - own(u - 0.2)) + 0.03) {
+              steepest = Math.max(steepest, Math.abs(Math.atan2(t - last, 0.2)));
+            }
             last = t;
           }
         }
         if (col.distance(h.cx, h.cz) > -Math.min(h.hx, h.hz) + 0.05) gaps += 1;
         // ...and no pocket is left behind a ramp for a taxi off a jump to come down in (0.1 lets the crevice at the pillar's own back corner by).
         for (let u = 0.2; u < 5; u += 0.2) {
-          if (col.distance(h.cx + sx * (h.hx + u), bank + sz * (DECK_OVERHANG - 0.2)) > 0.1) gaps += 1;
+          // (0.15 on the walk: with the sandbar the ramp there bends away with the bank.)
+          if (col.distance(h.cx + sx * (h.hx + u), bank + sz * (DECK_OVERHANG - 0.2)) > 0.15) gaps += 1;
           if (col.distance(span.cx + sx * (span.outer - 0.35), h.cz + sz * (h.hz + u)) > 0.1) gaps += 1;
         }
       }
@@ -25372,7 +25612,9 @@ let chopperOrder; // likewise
           // there is under two units of open water outboard of a hull. Arms left to open on the
           // Kelvin angle alone are over the embankment inside a second and a half, and foam lying
           // on a stone walkway is as wrong as this effect goes.
-          const past = Math.max(mote.z - rWater.z1, rWater.z0 - mote.z) + mote.size / 2;
+          // (The edge at its own x: with the sandbar the banks swell out between the bridges.)
+          const edge = shoreAt(mote.x);
+          const past = Math.max(mote.z - edge.z1, edge.z0 - mote.z) + mote.size / 2;
           if (past > 0) outOfChannel += 1;
           worstBank = Math.max(worstBank, past);
           // ...and on the water, not in it or above it. The channel shoals up through each mouth,
@@ -27776,10 +28018,10 @@ let chopperOrder; // likewise
     const spans = deckSpans(lti.plan);
     const from = { x: -30, z: 10 };
     const { rise, drop, end } = lti.intro.schedule(from, { wave: 0.015, grow: 0.3 });
-    const islandRise = lti.plan.columns.map((x, k) => (Math.abs(x) < HALF_SPAN_X ? rise[k] : 0));
+    const islandRise = lti.plan.columns.map((x, k) => (Math.abs(x) < HALF_SPAN_X + BANK_LAND ? rise[k] : 0));
     const firstDrop = Math.min(...drop);
     const mid = spans.map((sp) => (sp.from + sp.to) / 2);
-    const island = spans.map((_, k) => k).filter((k) => Math.abs(mid[k]) < HALF_SPAN_X - 5)
+    const island = spans.map((_, k) => k).filter((k) => Math.abs(mid[k]) < HALF_SPAN_X + BANK_LAND - 5)
       .sort((a, b) => mid[a] - mid[b]);
     // Taxi on the west, so the island's spans come down west to east, each after the last.
     const ordered = island.every((k, n) => n === 0 || drop[k] > drop[island[n - 1]] + 1e-6);

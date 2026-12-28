@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { SANDBAR } from './grid.js';
+import { shoreAt } from './sandbar.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bakeColor, hash01, propMaterial, stampEntry } from '../util/geo.js';
 import { PALETTE } from '../palette.js';
@@ -390,12 +392,11 @@ const RIVER_ROOM = 1.45;
 function riverCandidates(edges, bridges, clear, open) {
   if (!edges) return [];
   const out = [];
-  const z = edges.z0;
   const y = WATER_Y + 1.12;                    // the piece's middle: clear of the water, under the walk
   // In off the island's ends, where the edge fog (game/edgefog.js) starts eating the channel.
   const x0 = lineX(0) + 8;
   const x1 = lineX(GRID_I) - 8;
-  const deckClear = (px, py) => {
+  const deckClear = (px, py, z) => {
     // Walk the ray across the channel and test each deck as a box from its soffit to its parapet.
     for (let t = 0; py + t * RISE < ARCH_RISE + RAIL_H + 0.5 && z + t < edges.z1 + 3; t += 0.25) {
       const rx = px + t;
@@ -405,12 +406,16 @@ function riverCandidates(edges, bridges, clear, open) {
   };
   for (let x = x0; x <= x1; x += 2) {
     // Squeezed under the walk: the wall shows 2 units over the water.
+    // A piece is a flat card, so only where the wall runs straight for the length of one: with the
+    // sandbar's river (city/sandbar.js) that is the stretches between swells and the middle of one.
+    const z = SANDBAR ? shoreAt(x).z0 : edges.z0;
+    if (SANDBAR && [-2, 2].some((d) => Math.abs(shoreAt(x + d).z0 - z) > 0.01)) continue;
     const p = pieceFor(x, z, { w: 4, h: RIVER_ROOM });
     const site = {
       x, y, z, nx: 0, nz: 1, tx: 1, tz: 0, w: p.w, h: p.h, piece: p.k,
       anchor: { x, z, rand: hash01(x, z) }, kind: 'river',
     };
-    const ok = [-0.45, 0, 0.45].every((a) => deckClear(x + a * site.w, y - 0.45 * site.h)
+    const ok = [-0.45, 0, 0.45].every((a) => deckClear(x + a * site.w, y - 0.45 * site.h, z)
       && open(x + a * site.w, y - 0.45 * site.h, z))
       // Past the channel the ray is over the city: the height field takes it from the far bank.
       && [-0.45, 0, 0.45].every((a) => {

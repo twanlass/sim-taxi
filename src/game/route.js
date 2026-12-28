@@ -1,4 +1,4 @@
-import { GRID_I, GRID_J, rightOf, leftOf, opposite, isXAxis, dirSign, riverRow } from '../city/grid.js';
+import { GRID_I, GRID_J, rightOf, leftOf, opposite, isXAxis, dirSign, riverRow, BANK_LAND, PITCH } from '../city/grid.js';
 import { cityNetwork, gridNodeId } from '../city/roadnet.js';
 import { riverCrossing } from '../city/river.js';
 
@@ -625,9 +625,33 @@ export function countTurns(route, fromDir) {
   return turns;
 }
 
-/** Estimated seconds to drive `route`, having arrived on heading `fromDir`. */
-export const estimateSeconds = (route, fromDir) =>
-  route.length * SEC_PER_BLOCK + countTurns(route, fromDir) * SEC_PER_TURN;
+/**
+ * What a river crossing costs over a plain block: the sandbar's strip of land at each end of the bridge
+ * (`BANK_LAND`), at the pace a block is driven. Left out, the estimate's bias went from -1.64 s to -2.32
+ * and the soak's perfect player from a median of 7 fares to 4; with it they are -1.42 and 6. Nothing
+ * without the sandbar.
+ */
+export const SEC_PER_CROSSING = (2 * BANK_LAND * SEC_PER_BLOCK) / PITCH;
+
+/** How many times `route` crosses the river, set off from junction row `j`. */
+export function countCrossings(route, j) {
+  const row = riverRow();
+  if (row === null) return 0;
+  let at = j;
+  let n = 0;
+  for (const d of route) {
+    if (isXAxis(d)) continue;
+    const next = at + dirSign(d);
+    if (Math.min(at, next) === row) n += 1;
+    at = next;
+  }
+  return n;
+}
+
+/** Estimated seconds to drive `route`, having arrived at junction row `fromJ` on heading `fromDir`. */
+export const estimateSeconds = (route, fromDir, fromJ) =>
+  route.length * SEC_PER_BLOCK + countTurns(route, fromDir) * SEC_PER_TURN
+  + countCrossings(route, fromJ) * SEC_PER_CROSSING;
 
 /**
  * Estimated seconds to drive from `from` through every stop in order, or null if any leg is
@@ -649,7 +673,7 @@ export function chainSeconds(from, stops) {
     // for the drive the taxi will actually be sent on, lap of the block included.
     const route = stop.onto != null ? findRouteOnto(at, stop, stop.onto) : findRoute(at, stop);
     if (route === null) return null;
-    total += estimateSeconds(route, at.d);
+    total += estimateSeconds(route, at.d, at.j);
     at = { i: stop.i, j: stop.j, d: route.length ? route[route.length - 1] : at.d };
   }
   return total;

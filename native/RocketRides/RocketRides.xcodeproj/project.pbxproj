@@ -31,6 +31,7 @@
 		1D3BD0B5E3DCCE133F151DFF /* Dog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40078232A1CB663C986E97F3 /* Dog.swift */; };
 		3942FD8FD70ACDCF5F38023F /* Slobber.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F57C8D774D6622D4BF5B180 /* Slobber.swift */; };
 		26D52378411DA1E8F13F0115 /* OilSlick.swift in Sources */ = {isa = PBXBuildFile; fileRef = 408667B6533D0E1B56FF0115 /* OilSlick.swift */; };
+		5B7E21C4A9D34F60812EB001 /* Hydrants.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B7E21C4A9D34F60812EB003 /* Hydrants.swift */; };
 		A7EF688DE89AA1591F5F80DC /* Mohawk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0AA07060FADF5D7ED78F0FFC /* Mohawk.swift */; };
 		B72930F8F0A41E490C0EE518 /* Ejector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02EB95CB1010BE59AB5BDC4E /* Ejector.swift */; };
 		B72930F8F0A41E490C0E1E71 /* Jet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02EB95CB1010BE59AB5B1E73 /* Jet.swift */; };
@@ -109,6 +110,7 @@
 		241FC590064A95BABAEDEA82 /* FarePointerModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 579D38BF8DAEA322F6301F37 /* FarePointerModel.swift */; };
 		242269D8AE95A3DEE8D0611C /* AppAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38E2F9FF684FC5627330D6CF /* AppAudio.swift */; };
 		24BFBD357055A91FA35F1E75 /* WorldGrid.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78CB6143920892606EDCA477 /* WorldGrid.swift */; };
+		5A4DBA2A00000000000000A1 /* Sandbar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A4DBA2A00000000000000A3 /* Sandbar.swift */; };
 		25557CB48B0120C5CB1BEA3D /* SmashWire.swift in Sources */ = {isa = PBXBuildFile; fileRef = 265B2560EC29A9A5A565B71A /* SmashWire.swift */; };
 		255757D655AE2D8ED6C512F6 /* Replay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 591FE7BBB1A74D35EE2CA3CF /* Replay.swift */; };
 		2600F636F4F25F61D37C6E3C /* Flames.swift in Sources */ = {isa = PBXBuildFile; fileRef = F27F9D63F1E6D4E9CD160717 /* Flames.swift */; };
@@ -568,6 +570,7 @@
 		D957AB37F5EA6834C585C86C /* ControlsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E707B4F35D8DA84F54D9E726 /* ControlsView.swift */; };
 		D9BB91431612D8DE37DD57DD /* Race.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F582109E65826DAE79076B2 /* Race.swift */; };
 		D9FDA092C038868B780CAFD8 /* WorldGrid.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78CB6143920892606EDCA477 /* WorldGrid.swift */; };
+		5A4DBA2A00000000000000A2 /* Sandbar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A4DBA2A00000000000000A3 /* Sandbar.swift */; };
 		DA0A98A0E08065DCDF485247 /* BurgerRun.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E94D0AD081D11D3372E8C65 /* BurgerRun.swift */; };
 		DA33D31F6CAF95F30ED736A9 /* FreeCollider.swift in Sources */ = {isa = PBXBuildFile; fileRef = B552EFD6DDE6C74600DAB8F5 /* FreeCollider.swift */; };
 		DA63A6B0D3156327932A7E7F /* ShiftBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24FC6724DEB2AFDB3B27D6F4 /* ShiftBar.swift */; };
@@ -671,6 +674,7 @@
 		461D4B9BFE6FDA12C2BE6180 /* Dog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40078232A1CB663C986E97F3 /* Dog.swift */; };
 		E23129734B10944974B51330 /* Slobber.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F57C8D774D6622D4BF5B180 /* Slobber.swift */; };
 		0A7A9D93199498B77C920115 /* OilSlick.swift in Sources */ = {isa = PBXBuildFile; fileRef = 408667B6533D0E1B56FF0115 /* OilSlick.swift */; };
+		5B7E21C4A9D34F60812EB002 /* Hydrants.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B7E21C4A9D34F60812EB003 /* Hydrants.swift */; };
 		074420A9DF316E822F56BDB3 /* Mohawk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0AA07060FADF5D7ED78F0FFC /* Mohawk.swift */; };
 		7C0397C08918A4CFDE1D047B /* Ejector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02EB95CB1010BE59AB5BDC4E /* Ejector.swift */; };
 		7C0397C08918A4CFDE1D1E72 /* Jet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02EB95CB1010BE59AB5B1E73 /* Jet.swift */; };
@@ -815,6 +819,7 @@
 		40078232A1CB663C986E97F3 /* Dog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dog.swift; sourceTree = "<group>"; };
 		4F57C8D774D6622D4BF5B180 /* Slobber.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Slobber.swift; sourceTree = "<group>"; };
 		408667B6533D0E1B56FF0115 /* OilSlick.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OilSlick.swift; sourceTree = "<group>"; };
+		5B7E21C4A9D34F60812EB003 /* Hydrants.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Hydrants.swift; sourceTree = "<group>"; };
 		0AA07060FADF5D7ED78F0FFC /* Mohawk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Mohawk.swift; sourceTree = "<group>"; };
 		02EB95CB1010BE59AB5BDC4E /* Ejector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Ejector.swift; sourceTree = "<group>"; };
 		02EB95CB1010BE59AB5B1E73 /* Jet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Jet.swift; sourceTree = "<group>"; };
@@ -876,6 +881,7 @@
 		77EB999828B4896CD1FF53C6 /* Urgency.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Urgency.swift; sourceTree = "<group>"; };
 		78B98CCD70D98DFF721E6589 /* Speech.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Speech.swift; sourceTree = "<group>"; };
 		78CB6143920892606EDCA477 /* WorldGrid.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldGrid.swift; sourceTree = "<group>"; };
+		5A4DBA2A00000000000000A3 /* Sandbar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sandbar.swift; sourceTree = "<group>"; };
 		7965E5F840E17A69FB9AAA18 /* Days.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Days.swift; sourceTree = "<group>"; };
 		7B909A7A1EC37D5526E57873 /* WorldState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldState.swift; sourceTree = "<group>"; };
 		7CD814447B88B9BAB63ABFA9 /* Sightline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sightline.swift; sourceTree = "<group>"; };
@@ -1193,6 +1199,7 @@
 				40078232A1CB663C986E97F3 /* Dog.swift */,
 				4F57C8D774D6622D4BF5B180 /* Slobber.swift */,
 				408667B6533D0E1B56FF0115 /* OilSlick.swift */,
+				5B7E21C4A9D34F60812EB003 /* Hydrants.swift */,
 				0AA07060FADF5D7ED78F0FFC /* Mohawk.swift */,
 				02EB95CB1010BE59AB5BDC4E /* Ejector.swift */,
 				02EB95CB1010BE59AB5B1E73 /* Jet.swift */,
@@ -1347,6 +1354,7 @@
 				1852B92E04B45233CF82978B /* WeatherInputs.swift */,
 				8505D6B1BAF293798AFB2212 /* Windshield.swift */,
 				78CB6143920892606EDCA477 /* WorldGrid.swift */,
+				5A4DBA2A00000000000000A3 /* Sandbar.swift */,
 				00548CB2B380E8712C6C0C0E /* WorldPressure.swift */,
 				7B909A7A1EC37D5526E57873 /* WorldState.swift */,
 				AEF55B40B2CBB49E6F9DE84C /* Wreckage.swift */,
@@ -1845,6 +1853,7 @@
 				1D3BD0B5E3DCCE133F151DFF /* Dog.swift in Sources */,
 				3942FD8FD70ACDCF5F38023F /* Slobber.swift in Sources */,
 				26D52378411DA1E8F13F0115 /* OilSlick.swift in Sources */,
+				5B7E21C4A9D34F60812EB001 /* Hydrants.swift in Sources */,
 				A7EF688DE89AA1591F5F80DC /* Mohawk.swift in Sources */,
 				B72930F8F0A41E490C0EE518 /* Ejector.swift in Sources */,
 				B72930F8F0A41E490C0E1E71 /* Jet.swift in Sources */,
@@ -2055,6 +2064,7 @@
 				5313C83B082D73D37546248F /* WeatherRender.swift in Sources */,
 				DAB9F485C4DF69467BC4169F /* Windshield.swift in Sources */,
 				D9FDA092C038868B780CAFD8 /* WorldGrid.swift in Sources */,
+				5A4DBA2A00000000000000A2 /* Sandbar.swift in Sources */,
 				313C546BCF25ADE25A012369 /* WorldPins.swift in Sources */,
 				8287DB76528DF1A9BCD77E28 /* WorldPressure.swift in Sources */,
 				CF75D48481EA87ADBDE94300 /* WorldState.swift in Sources */,
@@ -2172,6 +2182,7 @@
 				461D4B9BFE6FDA12C2BE6180 /* Dog.swift in Sources */,
 				E23129734B10944974B51330 /* Slobber.swift in Sources */,
 				0A7A9D93199498B77C920115 /* OilSlick.swift in Sources */,
+				5B7E21C4A9D34F60812EB002 /* Hydrants.swift in Sources */,
 				074420A9DF316E822F56BDB3 /* Mohawk.swift in Sources */,
 				7C0397C08918A4CFDE1D047B /* Ejector.swift in Sources */,
 				7C0397C08918A4CFDE1D1E72 /* Jet.swift in Sources */,
@@ -2382,6 +2393,7 @@
 				F2DDA43FC8276838E9BE2375 /* WeatherRender.swift in Sources */,
 				5377382D291EFA0ABEEAA478 /* Windshield.swift in Sources */,
 				24BFBD357055A91FA35F1E75 /* WorldGrid.swift in Sources */,
+				5A4DBA2A00000000000000A1 /* Sandbar.swift in Sources */,
 				E6BA3B3302B5B5B9A591DA7E /* WorldPins.swift in Sources */,
 				40BAC8D73E94E0D673F3D218 /* WorldPressure.swift in Sources */,
 				AAEF594830386832033051DA /* WorldState.swift in Sources */,
