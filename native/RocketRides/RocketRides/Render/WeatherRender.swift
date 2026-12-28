@@ -30,7 +30,7 @@ struct WeatherUBytes {
     var flakeClear = SIMD4<Float>()
     var boltColor = SIMD4<Float>()
     var beamColor = SIMD4<Float>()
-    var trail = SIMD4<Float>(), trailInk = SIMD4<Float>(), trailOld = SIMD4<Float>()
+    var trail = SIMD4<Float>(), trailInk = SIMD4<Float>()
 
     /// Every colour is the web's uniform as it stands (three's linear values): the weather's own
     /// draws are `display: true` twins that write their numbers unconverted (util/gpunodes.js).
@@ -83,9 +83,8 @@ struct WeatherUBytes {
         boltColor = c(WColor(hex: WPalette.lightningBolt), l.boltOpacity)
         // lights.js coneMaterial: uStrength is lampStrength(0.45), 0.45 x lampOverSnow().
         beamColor = c(WColor(hex: 0xFFE2A6), 0.45 * l.lampOverSnow)   // PALETTE.headlightBeam
-        trail = SIMD4(paint.on ? 1 : 0, Float(paint.old), Float(TRAIL_EXTENT), 0)
+        trail = SIMD4(paint.on ? 1 : 0, 0, Float(TRAIL_EXTENT), 0)
         trailInk = v3(paint.ink)
-        trailOld = v3(paint.oldInk)
     }
 }
 
@@ -174,17 +173,17 @@ final class WeatherLayers {
         sd.minFilter = .linear; sd.magFilter = .linear
         sd.sAddressMode = .clampToEdge; sd.tAddressMode = .clampToEdge
         sampler = device.makeSamplerState(descriptor: sd)!
-        func r8(_ n: Int, _ bytes: Int = 1) -> MTLTexture {
-            let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: bytes == 2 ? .rg8Unorm : .r8Unorm, width: n, height: n, mipmapped: false)
+        func r8(_ n: Int) -> MTLTexture {
+            let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r8Unorm, width: n, height: n, mipmapped: false)
             d.usage = .shaderRead
             let t = device.makeTexture(descriptor: d)!
-            let zero = [UInt8](repeating: 0, count: n * n * bytes)
-            t.replace(region: MTLRegionMake2D(0, 0, n, n), mipmapLevel: 0, withBytes: zero, bytesPerRow: n * bytes)
+            let zero = [UInt8](repeating: 0, count: n * n)
+            t.replace(region: MTLRegionMake2D(0, 0, n, n), mipmapLevel: 0, withBytes: zero, bytesPerRow: n)
             return t
         }
         wetMaps = (0..<3).map { _ in r8(WET_RES) }
         trackMaps = (0..<3).map { _ in r8(TRACK_RES) }
-        trailMaps = (0..<3).map { _ in r8(TRAIL_RES, 2) }
+        trailMaps = (0..<3).map { _ in r8(TRAIL_RES) }
         blank = r8(1)
         blankLit = device.makeBuffer(length: 16, options: .storageModeShared)!
     }
@@ -201,9 +200,9 @@ final class WeatherLayers {
             tracks.replace(region: MTLRegionMake2D(0, 0, TRACK_RES, TRACK_RES), mipmapLevel: 0, withBytes: inputs.tracks, bytesPerRow: TRACK_RES)
         }
         let trail = trailMaps[slot]
-        if inputs.trail.count == TRAIL_RES * TRAIL_RES * 2 && trailVersions[slot] != inputs.trailVersion {
+        if inputs.trail.count == TRAIL_RES * TRAIL_RES && trailVersions[slot] != inputs.trailVersion {
             trailVersions[slot] = inputs.trailVersion
-            trail.replace(region: MTLRegionMake2D(0, 0, TRAIL_RES, TRAIL_RES), mipmapLevel: 0, withBytes: inputs.trail, bytesPerRow: TRAIL_RES * 2)
+            trail.replace(region: MTLRegionMake2D(0, 0, TRAIL_RES, TRAIL_RES), mipmapLevel: 0, withBytes: inputs.trail, bytesPerRow: TRAIL_RES)
         }
         return (wet, tracks, trail)
     }

@@ -2,10 +2,10 @@ import Foundation
 import simd
 
 // game/painttrail.js: the paint exhaust (shop part `paint`). The taxi lays a wet stripe of paint wherever it
-// drives, a new color every shift, and the last shift's breaks up while the new one goes down.
+// drives, a new color every shift, on a city wiped clean while the screen is black between them.
 //
-// The paint is a TRAIL_RES² map of two bytes over the ground, red this shift's and green the last one's, each
-// how far inside the paint a texel is: 0.5 at the edge, 1 from SOFT units in. The shader's half is
+// The paint is a TRAIL_RES² map of bytes over the ground, each
+// how far inside the paint its texel is: 0.5 at the edge, 1 from SOFT units in. The shader's half is
 // `trailPaint` (Render/Weather/WeatherSnow.h), over the snow. Rows are z and columns x, as the snow's tracks.
 
 let TRAIL_RES = 640
@@ -16,7 +16,6 @@ private let UPLOAD = 1.0 / 15
 private let WIDE = 0.85, WANDER = 0.2, LOCO = 1.3
 private let SPIT = (1.6, 3.4)
 private let JUMP = 4.0
-private let DRY = 40.0
 private let DROPS = 96
 private let GRAVITY = 20.0
 private let DROP_SIZE = (0.13, 0.27)
@@ -27,15 +26,13 @@ let TRAIL_INKS = [0xFF1FA8, 0x8A3DFF, 0xFF7A1A].map(colorHex)
 
 final class PaintTrail {
     static let poolName = "paint-drops"
-    /// `TRAIL_UNIFORMS` (util/geo.js) beside the map: `on` while anything is painted, `old` how much of the last
-    /// shift's paint is left.
+    /// `TRAIL_UNIFORMS` (util/geo.js) beside the map: `on` while anything is painted.
     struct Uniforms {
-        var on = false, old = 0.0
-        var ink = TRAIL_INKS[0], oldInk = TRAIL_INKS[0]
+        var on = false
+        var ink = TRAIL_INKS[0]
     }
     private(set) var uniforms = Uniforms()
-    /// Two bytes a texel.
-    private(set) var data = [UInt8](repeating: 0, count: TRAIL_RES * TRAIL_RES * 2)
+    private(set) var data = [UInt8](repeating: 0, count: TRAIL_RES * TRAIL_RES)
     /// Moves when the map should go to the GPU (`texture.needsUpdate`).
     private(set) var uploadVersion = 0
     private(set) var set = InstanceSet()
@@ -50,7 +47,7 @@ final class PaintTrail {
     private var next = 0
     private var dummy = Dummy()
     private var shift: Int? = nil
-    private var painted = false, dirty = false
+    private var due = false, painted = false, dirty = false
     private var sinceUpload = 0.0
     private var last: XZ? = nil
     private var nextSpit = 0.0, wander = 0.0, side = 1.0, wasUp = 0.0
@@ -95,7 +92,7 @@ final class PaintTrail {
                         d = min(d, e) - h * h * MELT * 0.25
                     }
                     let byte = UInt8(jsRound(255 * min(1, max(0, 0.5 - d / (2 * SOFT)))))
-                    let k = (j * TRAIL_RES + i) * 2
+                    let k = j * TRAIL_RES + i
                     if byte > map[k] { map[k] = byte; touched = true }
                 }
             }
@@ -172,8 +169,10 @@ final class PaintTrail {
 
     /// A frame. `on`: the part is fitted and the taxi is out driving; `up` how far it is off the ground, `floor`
     /// the height of what is under it, `shift` which shift this is.
-    func update(_ dt: Double, _ car: Car, on: Bool, up: Double, floor: Double, shift now: Int) {
-        if shift == nil { shift = now } else if now != shift { shift = now; recolor() }
+    /// `held` puts a new shift's clean city off until somebody calls `wipe`: its black is on the way.
+    func update(_ dt: Double, _ car: Car, on: Bool, up: Double, floor: Double, shift now: Int, held: Bool = false) {
+        if shift == nil { shift = now } else if now != shift { shift = now; due = true }
+        if due && !held { wipe() }
         if on {
             let fx = cos(car.yaw), fz = -sin(car.yaw)
             let x = car.x - fx * PIPE_BACK * 0.85, z = car.z - fz * PIPE_BACK * 0.85
@@ -198,13 +197,6 @@ final class PaintTrail {
             last = down ? XZ(x: x, z: z) : nil
         } else { last = nil; wasUp = 0 }
         fly(dt)
-        if uniforms.old > 0 {
-            uniforms.old = max(0, uniforms.old - dt / DRY)
-            if uniforms.old == 0 {
-                data.withUnsafeMutableBufferPointer { p in for k in stride(from: 1, to: p.count, by: 2) { p[k] = 0 } }
-                dirty = true
-            }
-        }
         uniforms.on = painted
         sinceUpload += dt
         if dirty && sinceUpload >= UPLOAD { uploadVersion += 1; dirty = false; sinceUpload = 0 }
@@ -214,31 +206,37 @@ final class PaintTrail {
         uniforms.ink = color
         inkVersion += 1
     }
-    /// The next color. What is down becomes the last shift's, over anything older.
-    private func recolor() {
-        uniforms.oldInk = color
-        data.withUnsafeMutableBufferPointer { p in for k in stride(from: 0, to: p.count, by: 2) { p[k + 1] = p[k]; p[k] = 0 } }
-        uniforms.old = painted ? 1 : 0
+    private func clear() { data.withUnsafeMutableBufferPointer { p in for k in p.indices { p[k] = 0 } } }
+    /// A clean city, at once, and the next color if this is a new shift. Seen, it is a pop: call it on black.
+    func wipe() {
+        if painted {
+            clear()
+            painted = false
+            uniforms.on = false
+            last = nil; dirty = true; sinceUpload = UPLOAD
+        }
+        hide()
+        if !due { return }
+        due = false
         ink = (ink + 1) % TRAIL_INKS.count
-        dirty = true
         wear()
     }
     /// A new run: a clean city, and a color to start on.
     func reset() {
-        data.withUnsafeMutableBufferPointer { p in for k in p.indices { p[k] = 0 } }
+        clear()
         shift = nil
+        due = false
         ink = rng.int(0, TRAIL_INKS.count - 1)
         painted = false
-        uniforms.old = 0
         last = nil; wasUp = 0; nextSpit = 0; dirty = true; sinceUpload = UPLOAD
         hide()
         wear()
     }
 
     /// How far inside the paint a point on the ground is, 0...1 with the edge at 0.5. For the tools.
-    func paintAt(_ x: Double, _ z: Double, channel: Int = 0) -> Double {
+    func paintAt(_ x: Double, _ z: Double) -> Double {
         let i = Int(jsRound(toTexel(x))), j = Int(jsRound(toTexel(z)))
         if i < 0 || j < 0 || i >= TRAIL_RES || j >= TRAIL_RES { return 0 }
-        return Double(data[(j * TRAIL_RES + i) * 2 + channel]) / 255
+        return Double(data[j * TRAIL_RES + i]) / 255
     }
 }

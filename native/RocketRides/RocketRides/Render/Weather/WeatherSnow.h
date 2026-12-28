@@ -44,13 +44,13 @@ static inline float3 snowCover(float3 base, float3 w, bool deck, constant Weathe
     return out;
 }
 
-// util/gputrail.js: the paint exhaust's trail, `TRAIL_GLSL` (util/geo.js) line for line. `trail` is the RG8 map
-// Game/PaintTrail.swift keeps: how far inside the paint a texel is, r this shift's and g the last one's.
-static inline float3 trailCoat(float3 base, float3 ink, float v, float toward, float cut, float px, float shine) {
-    float a = smoothstep(cut - px, cut + px, v);
+// util/gputrail.js: the paint exhaust's trail, `TRAIL_GLSL` (util/geo.js) line for line. `trail` is the R8 map
+// Game/PaintTrail.swift keeps: how far inside the paint a texel is.
+static inline float3 trailCoat(float3 base, float3 ink, float v, float toward, float px, float shine) {
+    float a = smoothstep(0.5 - px, 0.5 + px, v);
     float slope = v - toward;
     float3 wet = ink * (1.0 - 0.42 * smoothstep(0.02, 0.2, -slope));
-    float line = smoothstep(cut + 0.07, cut + 0.12, v) * (1.0 - smoothstep(cut + 0.17, cut + 0.24, v));
+    float line = smoothstep(0.57, 0.62, v) * (1.0 - smoothstep(0.67, 0.74, v));
     wet = mix(wet, float3(1.0), 0.55 * line * smoothstep(0.1, 0.2, slope) + 0.3 * shine);
     return mix(base, wet, a * 0.97);
 }
@@ -62,16 +62,11 @@ static inline float3 trailPaint(float3 base, float3 w, bool deck, constant Weath
     float unit = length(abs(across.xz) + abs(down.xz));
     if (up < 0.6 || w.y > (deck ? 100.0 : 0.75) || w.y < -0.3) return base;
     float2 at = w.xz / u.trail.z + 0.5;
-    float2 now = trail.sample(linearClamp, at, level(0.0)).rg;
-    if (now.r + now.g <= 0.0) return base;
-    float2 lit = trail.sample(linearClamp, at + float2(-0.05, -0.27) / u.trail.z, level(0.0)).rg;
+    float now = trail.sample(linearClamp, at, level(0.0)).r;
+    if (now <= 0.0) return base;
+    float lit = trail.sample(linearClamp, at + float2(-0.05, -0.27) / u.trail.z, level(0.0)).r;
     float px = clamp(unit * 0.8, 0.01, 0.2);
     float n = snowNoise(w.xz * 0.9);
     float shine = smoothstep(0.74, 0.78, n);
-    float3 c = base;
-    if (u.trail.y > 0.0) {
-        float cut = 0.5 + (1.0 - u.trail.y) * (0.3 + 0.7 * n) * 1.4;
-        c = trailCoat(c, u.trailOld.rgb * 0.8, now.g, lit.g, cut, px, 0.0);
-    }
-    return trailCoat(c, u.trailInk.rgb, now.r, lit.r, 0.5, px, shine * smoothstep(0.85, 0.95, now.r));
+    return trailCoat(base, u.trailInk.rgb, now, lit, px, shine * smoothstep(0.85, 0.95, now));
 }

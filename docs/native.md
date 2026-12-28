@@ -3482,7 +3482,7 @@ calls `setTaxiFit` for the four looks above and hands the rest to the rig, the c
   ejected rider is one node, `eject-stream`, whose every corner is rewritten as a `TaxiPatch`.
 - The ball's stars are clones of the fender's glint quad.
 - **The paint exhaust's trail is a map read by the city shader** (`Game/PaintTrail.swift`, `trailPaint` in
-  `Render/Weather/WeatherSnow.h`), handed over like the snow's tracks: two bytes a texel, one texture per frame in
+  `Render/Weather/WeatherSnow.h`), handed over like the snow's tracks: a byte a texel, one texture per frame in
   flight, uploaded when its version moves, and nothing at all while the part has painted nothing. It draws on what the
   snow lies on, so `-weather off` has no paint. Its pipes and the blobs in the air were grafted into the kit
   (`tools/kitgraft.mjs --names paint-drops --worn paint`), and the paint in the pipes is a color rewrite.
