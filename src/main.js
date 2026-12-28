@@ -65,6 +65,8 @@ import { createBridge, jointParts, BRIDGE_NORMALS_CLASSIC } from './geometry/bri
 import { createBuildings } from './city/buildings.js';
 import { planFences } from './city/fences.js';
 import { createFences } from './game/fencesmash.js';
+import { planHydrants } from './city/hydrants.js';
+import { createHydrants } from './game/hydrants.js';
 import { createProps, parkPlots, setAutumn, setHoliday } from './city/props.js';
 import { createLeaves } from './game/leaves.js';
 import { createTreeSway, TREE_SWAY } from './game/treesway.js';
@@ -3556,6 +3558,13 @@ function neighborClear(x, z, r) {
   }
   return true;
 }
+// The fire hydrants the taxi takes off at the bolts (game/hydrants.js). City seed for where, off everything
+// already on the kerb, and the neighbors walk round them.
+const hydrantPlan = planHydrants(makeRng(seed + 827), layout, (x, z, r) => neighborClear(x, z, r)
+  && !streetPropPlan.some((p) => Math.hypot(p.x - x, p.z - z) < 2.5)
+  && !rampTruckPlan.some((p) => Math.hypot(p.x - x, p.z - z) < 7));
+NEIGHBOR_POINTS.push(...hydrantPlan.map((p) => ({ x: p.x, z: p.z, r: 0.45 })));
+const hydrants = createHydrants(scene, hydrantPlan, { rng: makeRng(runSeed + 829), airborne: airborneHeight });
 const NEIGHBOR_DOORS = NEIGHBORS_CLASSIC ? [] : entrances(cityFaces);   // the shop doors, for the lines
 const neighborRng = makeRng(runSeed + 941);
 const neighbors = NEIGHBORS_CLASSIC ? null : createNeighbors(scene, neighborRng, planNeighbors(neighborRng, {
@@ -3596,7 +3605,7 @@ const cityEntry = createCityEntry({
     ...hoopers.entryObjects, ...rink.entryObjects, ...boombox.entryObjects, ...skaters.entryObjects,
     ...(neighbors?.entryObjects ?? []),
     ...tubeMan.entryObjects, ...(roadside?.entryObjects ?? []), ...(ltrain?.entryObjects ?? []),
-    ...streetProps.entryObjects, ...garbage.entryObjects, ...fences.entryObjects],
+    ...streetProps.entryObjects, ...garbage.entryObjects, ...fences.entryObjects, ...hydrants.entryObjects],
   sites: [...city.entrySites, ...(garage ? [garage.entrySite] : []),
     ...(burger ? [burger.entrySite] : []), ...(graveyard ? [graveyard.entrySite] : []),
     ...(roadside ? [roadside.entrySite] : [])],
@@ -5677,6 +5686,8 @@ const wallRubble = graveWall ? createWallBreak({ stone: paletteColor('graveWall'
 if (wallRubble) scene.add(wallRubble.group);
 // Where a block of rubble comes to rest: the road, or the kerb's height anywhere off it.
 const rubbleGround = (x, z) => (freeDrive?.collider.onRoad(x, z) ? ROAD_Y : KERB_H + 0.01);
+// ...and without a stick there is no collider, so the hydrants ask the blocks themselves.
+const hydrantGround = (x, z) => (onBlock(x, z) ? KERB_H + 0.01 : ROAD_Y);
 
 // The headstones, the statue and the two gates go over under the car like a post box — dust, stone, a thump, and
 // nothing off its speed or its HP (Tyler, 2026-12-22). Off the drawn taxi's box, streetprops' own
@@ -5716,6 +5727,17 @@ fences.onSmash(({ first, boards, dx, dz, v, x, z }) => {
   haptic('drift-kick');
   controller.kickShake(0.3 + 0.5 * k + Math.min(v, 20) * 0.01);
   sfx?.play('crash', { gain: 0.2 + 0.2 * k, rate: 1.45 });
+});
+
+// A fire hydrant (game/hydrants.js): the post box's terms again, and everybody near it runs from the water.
+const HYDRANT_SCARE = 4.5;
+hydrants.onSmash(({ x, z, v }) => {
+  if (!fares.state.gameOver) landCombo('hydrant');
+  neighbors?.startle(x, z, HYDRANT_SCARE);
+  haptic('drift-kick');
+  controller.kickShake(0.7 + Math.min(v, 20) * 0.015);
+  // The crash, pitched up to a casting going. The water has no sound: there is no recording of one yet.
+  sfx?.play('crash', { gain: 0.42, rate: 1.3 });
 });
 
 function smashGraveWall({ chunk, x, z, dx, dz, into, r }) {
@@ -10658,6 +10680,7 @@ function resetRun({ toTitle = false } = {}) {
   santaRun?.reset();
   cargoChip?.setCarrying(false);
   fences.restore();
+  hydrants.restore();
   // The graveyard wall, whole again, and whatever was painted on it.
   if (graveWall) {
     graveWall.restore();
@@ -11089,6 +11112,8 @@ function tick() {
     if (!stillDrawn) {
       // Last shift's paint, and at the start of the next what the break laid.
       paintTrail.wipe();
+      // And a crew has been round the hydrants.
+      hydrants.restore();
       renderFrame();
     }
     stillDrawn = true;
@@ -11703,6 +11728,7 @@ function tick() {
   knockGraveMarkers();
   wallRubble?.update(dt, rubbleGround);
   fences.update(dt, freeDrive?.active() ? traffic.taxi : null, rubbleGround);
+  hydrants.update(dt, traffic.taxi, hydrantGround, 1 - THREE.MathUtils.smoothstep(sun.intensity, 0.3, 2.6));
   // After the traffic step too: the engine's pose is written by it, and the ladder and the jet are
   // aimed off that pose.
   fire.update(dt);
@@ -13425,6 +13451,8 @@ window.__taxi = {
   } : null,
   /** The wooden fences (game/fencesmash.js): `runs`, each with its two ends, its `pieces` and whether it has been `hit`. */
   fences,
+  /** The fire hydrants (game/hydrants.js): `list`, each `up`, `air`, `down` or `gone`, `t` seconds since it went. */
+  hydrants,
   /** The park trees' shake (game/treesway.js), null off Joystick mode or under `?treesway=classic`;
    *  `kick(x, z, dx, dz, s)` shakes the tree whose trunk is at (x, z). And the trees it can shake. */
   treeSway,

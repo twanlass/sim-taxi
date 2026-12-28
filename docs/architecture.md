@@ -72,6 +72,7 @@ src/
     flatbed.js          one truck carries crates, hits fake bumps, drops them; anything can smash them
     ramptruck.js        two parked flatbeds a city with the bed tilted down as a ramp: where, the cones, the capsules
     fencesmash.js       the wooden fences the taxi drives through, board by board; city/fences.js places them
+    hydrants.js         the fire hydrants the taxi knocks off, and the water; city/hydrants.js places them
     boxspill.js         a rammed box truck's doors burst open and crates pour out, more for a harder hit
     birds.js            the flocks: walk the grass or a rooftop roost, startled up by the taxi, come back; two per city
     neighbors.js        the people who are only passing: walkers, shop lines, park benches
