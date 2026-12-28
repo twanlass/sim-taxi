@@ -176,6 +176,12 @@ private func cutLoops(_ path: [PathPoint], _ offs: inout [Off], _ along: [Double
         }
         a += 1
     }
+    // The edge doubling straight back on itself: the point it overshoots to moves back to the next.
+    for k in stride(from: 1, to: n - 1, by: 1) {
+        let p = at(k), q = at(k + 1)
+        let back = (q.x - p.x) * (path[k + 1].x - path[k].x) + (q.z - p.z) * (path[k + 1].z - path[k].z)
+        if back < -1e-9 { offs[k] = Off(x: q.x - path[k].x, z: q.z - path[k].z) }
+    }
 }
 
 private func mitreOffsets(_ path: [PathPoint], _ halfWidth: Double) -> [Off] {

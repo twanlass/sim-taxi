@@ -11,8 +11,10 @@ let GRID_I = 5
 let GRID_J = 6
 let ROAD_W = 9.0
 let BLOCK = 12.0
-let SIDEWALK_EXTRA = 0.75
-let PITCH = BLOCK + ROAD_W + 2 * SIDEWALK_EXTRA   // 22.5
+let SIDEWALK_EXTRA = 1.15
+/// The walk round a park, kerb rim to grass.
+let PARK_WALK = 1.0 + max(0, SIDEWALK_EXTRA - 0.75) * 1.5
+let PITCH = BLOCK + ROAD_W + 2 * SIDEWALK_EXTRA   // 23.3
 let LANE = ROAD_W / 4
 let HALF_ROAD = ROAD_W / 2
 let SPAN_X = Double(GRID_I) * PITCH
