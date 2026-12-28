@@ -5145,6 +5145,8 @@ function layPaint(dt) {
   paintTrail.update(dt, taxi, {
     on: wornParts.paint > 0 && !taxi.crashed && !taxi.staged, up: airborneHeight(taxi),
     floor: (heightAt(x, z) > 0.2 ? KERB_TOP : 0) + deckHeightAt(x, z).y, shift: waves.state.wave,
+    // The shift's own black wipes it (`tick`). A run that ends on the way there keeps its paint for the wreck.
+    held: Boolean(shiftDone?.isUp()) || fares.state.gameOver,
   });
 }
 // Somebody lands in the seat: a small thump. No sound until there is a recording of one.
@@ -11048,7 +11050,11 @@ function tick() {
   // reason. The radio plays on; the engine does not. Not over a wreck on the last moving frame.
   if ((shiftDone?.scale() === 0 || shiftStart?.scale() === 0) && !traffic.taxi.crashed && !fares.state.gameOver) {
     sfx?.still();
-    if (!stillDrawn) renderFrame();
+    if (!stillDrawn) {
+      // Last shift's paint, and at the start of the next what the break laid.
+      paintTrail.wipe();
+      renderFrame();
+    }
     stillDrawn = true;
     return;
   }
