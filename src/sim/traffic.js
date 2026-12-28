@@ -5217,7 +5217,8 @@ export function createTraffic(
   for (const [model, build] of [['convertible', convertibleGeometry], ['westfalia', westfaliaGeometry]]) {
     const geometry = build(CAR_LEN, CAR_W);
     const classic = neverCull(new THREE.InstancedMesh(
-      geometry, propMaterial({ gloss: { geometry, floor: SILL_Y } }), MAX_AMBIENT,
+      // Smooth for the curl of the Westfalia's skis; every other face there has a flat normal of its own.
+      geometry, propMaterial({ gloss: { geometry, floor: SILL_Y }, smooth: model === 'westfalia' }), MAX_AMBIENT,
     ));
     classic.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     classic.castShadow = true;
