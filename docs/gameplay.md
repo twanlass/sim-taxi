@@ -5524,6 +5524,7 @@ run. There are no levels.
 | Ram bar `bar` | useful | double the HP, throws cars aside, a quarter of the damage from graveyard walls | $60 |
 | Hot rod motor `engine` | useful | top speed +18%, pull +35%, gas and Loco both. Loco burns out of its side pipes, one flame each side | $90 |
 | Chrome wheels `tyres` | useful | a held drift charges a bigger boost | $60 |
+| Monster wheels `monster` | useful | drives over cars and flattens them, for a third of its speed each | $120 |
 | Boxing glove `glove` | useful | punches cars out of the way | $100 |
 | Extra life `life` | useful | the wreck's ghost floats up to heaven and a new taxi appears on the spot. **An item**: one use | $100 |
 | Rider magnet `magnet` | useful | riders fly off the curb to the taxi | $100 |
@@ -5533,6 +5534,7 @@ run. There are no levels.
 | Chameleon `cham` | fun | cops lose the taxi twice as fast; new colours every shift | $75 |
 | Roof goose `goose` | fun | honks, and its squawk stuns whoever chases you | $40 |
 | Disco ball `disco` | fun | the sidewalks dance | $8 |
+| Paint exhaust `paint` | fun | paints every street the taxi drives, in a new color every shift | $25 |
 | Sombrero `sombrero` | fun | a very big hat | $8 |
 | Snow beanie `beanie` | fun | a woolly hat with a pom-pom | $8 |
 | Cowboy hat `cowboy` | fun | a brown hat with a sheriff's star | $8 |
@@ -5540,19 +5542,20 @@ run. There are no levels.
 
 The stock and the draw are `game/upgrades.js`, with the reasons for each effect's shape. What matters:
 
-- **Only a `built` part is ever offered**, so nothing is sold that does nothing. All fourteen are built. (The hats do nothing on purpose.)
+- **Only a `built` part is ever offered**, so nothing is sold that does nothing. All sixteen are built. (The hats do nothing on purpose.)
 - **One offer stands for a whole break** (a shift in Arcade, a day in Story). Driving out and back in
   shows the same parts, less what was bought, so the only way to new ones is the pack, once.
-- **The hats share one ticket in the draw**, and a deck never holds two. They do nothing, so with a ticket each 43% of
-  the fun cards were a hat (three in seven); sharing, it is one in five.
+- **The hats share one ticket in the draw**, and a deck never holds two. They do nothing, so with a ticket each three
+  in eight of the fun cards would be a hat; sharing, it is one in six.
 - **Short of one kind, the other fills in**, and with nothing new left to put in it there is no pack.
 - **The classic menus still roll dice** (`createTaxiParts(store, { pack: false })`): two useful parts and two fun,
   and $20, then $20 more each time, swaps them for four others.
 - **The back of the roof holds one part** (Tyler, 2026-12-25): the goose or the disco ball (`spot` in the
   stock). **So does the trunk:** the rider magnet or the ejector seat, which are bolted to the same lid.
+  **It rides on one set of wheels:** the chrome ones or the monster ones.
   **And a taxi wears one hat:** the sombrero, the snow beanie or the cowboy hat.
   Buying one takes off whichever is there, with no refund, and that one can be offered again. The card says so
-  in red first ("Replaces goose"), and trying one on lifts the old one off until the next card. `?parts=all` puts the goose, the magnet, the sombrero and the oil on; of a list, the last named wins.
+  in red first ("Replaces goose"), and trying one on lifts the old one off until the next card. `?parts=all` puts the chrome wheels, the goose, the magnet, the sombrero and the oil on; of a list, the last named wins.
 - **An item is used once, and the taxi carries one** (Tyler, 2026-12-28: "one time use", "only one equipped per round"):
   the oil slick, the fake siren or the extra life (`spot: 'item'`), in [the item slot](#the-item-slot). The player taps the oil or the siren; the
   extra life goes off by itself. One that is not used stays for the next shift, and buying another takes its place with no refund.
@@ -5863,6 +5866,29 @@ would be past its line before it saw the light, and drive through the cross traf
 until there are recordings of the plate and the pour. The slick is one mesh, painted in its vertices: at
 play zoom a flat black patch reads as a hole in the road, and the rainbow round its rim is what says oil.
 
+**The monster wheels** (`monster`; Tyler, 2026-12-27) drive over cars. A car met nose first at 12 u/s or more
+goes flat under the taxi (`rolls` in `sim/collisions.js`), which kicks up off it a wheel at a time, about a car's
+height in the air, and comes down off the far side (`game/rollover.js`). It costs no HP. What it costs is speed, so traffic stays worth steering round:
+
+- **Each car takes 32% of the taxi's speed** (`ROLL_KEEP`), and it cannot speed up again until its wheels are back
+  on the road. In a line of parked cars that is about one on plain gas and two or three on Loco. The next one is met under 12 u/s
+  (`ROLL_MIN`), and knocks and stops the taxi like any hit. Cars a street apart are each gone over.
+- **No car costs it HP**, met slowly, on a corner or in the side, cops included, so only a truck or a wall can wreck
+  it (Tyler, 2026-12-27: "got wrecked by a car even though I had monster tires"; `charge`).
+- **Box trucks and the rest of the big vehicles still stop it** and cost what they always did.
+- **Cops go flat too**, and a robo-taxi goes offline and drops its rider, as a ram does.
+- **The flat car gets up again** (Tyler, 2026-12-27). It lies there 2.2 s, rattles for 0.75 s, springs back into shape
+  with a hop and drives on from where it lay (`riseAt`, then `unflatten` in `sim/traffic.js`). It stays down while the taxi or another
+  car is over it, and goes flat again if it is driven over half way up. The cars behind wait for it (`car.flat` keeps it in its
+  lane). Every car does this, the patrol cruiser, the racer, photographers and robo-taxis included
+  (`guestMend` puts a borrowed body back), and one still blocked after 2 s gets up regardless. A photographer stays shaken off. Flattening one is not a combo move.
+
+They stand the taxi 0.59 higher (`rideHeight`, `geometry/taxi.js`), and it leans half as much again in turns. The
+climb is drawn only: the car drives and collides as if the road were flat. At 3.47 tall it goes under the gas station's
+canopy (3.9) and the L's crossbeams (5.35), which only the top of the pop off a car at Loco speed (2.5 up, for a few frames) can touch; the garage door is 3.4, so the roof sign meets the lintel by a hair,
+as the goose and the hats do. The wheels are 0.25 a side wider than the stock ones, so the L's columns are
+steered round by that much more (`NUDGE_BODY_MONSTER`).
+
 **The roof goose** (`goose`, `game/goose.js`) looks about, honks at riders on the kerb within 12 units, and
 squawks at whatever is chasing the taxi: a cop with its lights on, or a car flagged `paparazzi`, within 10
 units (`SQUAWK_REACH`). The neck draws back and then stretches out at them, the head and bill swell to nearly
@@ -5901,6 +5927,15 @@ over the rear window. The taxi sign keeps its place. Riders on the kerb and the 
 
 It throws no light on the street ([history](gameplay-history.md#the-disco-balls-light-spots-2026-12-25)), and no
 beams are drawn through the air: Tyler ruled out god rays.
+
+**The paint exhaust** (`paint`, `game/painttrail.js`; Tyler, 2026-12-27: "paint exhaust (splatoon style)") lays a
+wet stripe of paint wherever the taxi drives, so by the end of a shift the city shows where it has been. Two
+chrome pipes at the back bumper (`geometry/paintpipe.js`) spit blobs that splat where they land, Loco Mode makes the
+stripe 1.3 times as wide, and landing a jump makes one big splat. It goes on roads, sidewalks, lawns, bridges and
+snow, stays for the whole shift, and changes nothing about how anything drives. Every shift is a new color on a clean city
+(Tyler, 2026-12-27: "need to clear paint on the map between shifts. It's chaos otherwise"): `wipe` clears it while the
+"Shift complete" screen is black, and again under the next shift's start screen, for what the break laid. How it is drawn is in
+[rendering.md](rendering.md#the-paint-exhausts-trail--gamepainttrailjs).
 
 **The chameleon paint** (`cham`) runs both of the clocks a police chase is lost on at twice the speed
 (`slip` in `game/patrol.js`) and the getaway's heat (`game/robbery.js`), and comes in a new set of colours each shift (`COATS`,

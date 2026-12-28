@@ -803,7 +803,9 @@ export function createPatrol({
 
     const cop = state.cop;
     // Gone out from under us — wrecked by a ram (which is the end of the run), or the fleet cleared.
-    if (!cop || cop.crashed || !cop.police) { retire(); return; }
+    if (!cop || (cop.crashed && !cop.flat) || !cop.police) { retire(); return; }
+    // Under the monster wheels (game/rollover.js): it carries on where it left off once it is up again.
+    if (cop.flat) return;
     if (state.phase === 'arrest') return;
     if (taxi.crashed) return;   // the run is ending; leave the scene as it is for the shot
 

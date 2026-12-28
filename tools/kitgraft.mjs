@@ -6,7 +6,8 @@
  *                               run (`--names santa-run`) is only built over the holidays
  *     [--worn beanie,oil]       shop parts that sit still on the taxi (its hats, the oil slick's works): each is
  *                               fitted once, and a copy of its own node (`taxiPartMesh`) grafted, which
- *                               Game/PartsMesh.swift puts on the taxi
+ *                               Game/PartsMesh.swift puts on the taxi. The monster wheels are `monster-front-left`
+ *                               and so on, and `monster-frame` (Game/TaxiParts.swift)
  *                               (`siren` is the whole light, `taxi-siren`: its cord, its lamp and its beams)
  *     [--swap drawbridge]       a web change to the shape of something the kit already has: its subtree is
  *                               rewritten in place, node for node, so the two trees must match by name and order
@@ -55,10 +56,13 @@ await page.waitForTimeout(Number(arg('wait', '4000')));
 const fitted = await page.evaluate((ids) => {
   const { traffic, scene } = window.__taxi;
   return ids.map((id) => {
-    traffic.setTaxiParts({ [id]: 1 });
+    // The monster wheels are five meshes of one part.
+    const fit = id.startsWith('monster-') ? 'monster' : id;
+    traffic.setTaxiParts({ [fit]: 1 });
+    const own = fit === id ? traffic.taxiPartMesh(id) : scene.getObjectByName('taxi').getObjectByName(`taxi-part-${id}`);
     // The siren goes over itself and not as a copy: the bloom knows its lamp by the object.
-    const part = id === 'siren' ? traffic.taxiPartMesh(id) : traffic.taxiPartMesh(id).clone();
-    traffic.setTaxiParts({ [id]: 0 });
+    const part = id === 'siren' ? own : own.clone();
+    traffic.setTaxiParts({ [fit]: 0 });
     part.visible = false;
     scene.add(part);
     return part.name;

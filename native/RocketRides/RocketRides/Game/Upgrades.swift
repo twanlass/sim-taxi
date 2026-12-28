@@ -19,7 +19,8 @@ struct Part {
 let PARTS: [Part] = [
     Part(id: "bar", name: "Ram bar", kind: "useful", cost: 60, does: ["Double the HP,", "shoves cars"]),
     Part(id: "engine", name: "Hot rod motor", kind: "useful", cost: 90, does: ["Faster gas,", "faster Loco"]),
-    Part(id: "tyres", name: "Chrome wheels", kind: "useful", cost: 60, does: ["Hold a drift,", "bigger boost"]),
+    Part(id: "tyres", name: "Chrome wheels", kind: "useful", cost: 60, does: ["Hold a drift,", "bigger boost"], spot: "wheels", short: "chrome"),
+    Part(id: "monster", name: "Monster wheels", kind: "useful", cost: 120, does: ["Drive right", "over cars"], spot: "wheels", short: "monsters"),
     Part(id: "glove", name: "Boxing glove", kind: "useful", cost: 100, does: ["Punches cars", "out of the way"]),
     Part(id: "magnet", name: "Rider magnet", kind: "useful", cost: 100, does: ["Riders fly off", "the curb to you"], spot: "trunk", short: "magnet"),
     Part(id: "oil", name: "Oil slick", kind: "useful", cost: 30, does: ["One slick, and", "cops spin out"], spot: "item", tap: true, short: "oil slick"),
@@ -29,6 +30,7 @@ let PARTS: [Part] = [
     Part(id: "cham", name: "Chameleon", kind: "fun", cost: 75, does: ["Cops lose you", "twice as fast"]),
     Part(id: "goose", name: "Roof goose", kind: "fun", cost: 40, does: ["Its squawk", "stuns cops"], spot: "roof", short: "goose"),
     Part(id: "disco", name: "Disco ball", kind: "fun", cost: 8, does: ["Sidewalks", "start dancing"], spot: "roof", short: "disco"),
+    Part(id: "paint", name: "Paint exhaust", kind: "fun", cost: 25, does: ["Paints every", "street you drive"], spot: "pipe", short: "paint exhaust"),
     Part(id: "sombrero", name: "Sombrero", kind: "fun", cost: 8, does: ["A very", "big hat"], spot: "hat", short: "sombrero"),
     Part(id: "beanie", name: "Snow beanie", kind: "fun", cost: 8, does: ["A cozy", "woolly hat"], spot: "hat", short: "beanie"),
     Part(id: "cowboy", name: "Cowboy hat", kind: "fun", cost: 8, does: ["Yee-haw,", "partner"], spot: "hat", short: "cowboy hat"),

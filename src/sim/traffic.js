@@ -4891,8 +4891,8 @@ export function createTraffic(
     setHighlight: setTaxiHighlight, setSteer: setTaxiSteer, setLights: setTaxiLights,
     damage: taxiDamage, setDoor: setTaxiDoor, signLamp: taxiSignLamp, updateSign: updateTaxiSign,
     settleSign: settleTaxiSign, douseSign: douseTaxiSign, setParts: setTaxiParts, updatePaint: updateTaxiPaint,
-    setGlove: setTaxiGlove, setSeat: setTaxiSeat, seatFrame, magnetFrame, rockMagnet, poseGoose, poseOil, spinDisco, setBeacon, beaconLamp, setCoat: setTaxiCoat, partMesh: taxiPartMesh, trunkLoad, setTrunkLoose,
-    rollWheels: rollTaxiWheels, noseReach: taxiNoseReach,
+    setGlove: setTaxiGlove, setSeat: setTaxiSeat, seatFrame, magnetFrame, rockMagnet, poseGoose, poseOil, spinDisco, setBeacon, beaconLamp, setCoat: setTaxiCoat, setInk, partMesh: taxiPartMesh, trunkLoad, setTrunkLoose,
+    rollWheels: rollTaxiWheels, noseReach: taxiNoseReach, rideHeight: taxiRideHeight, stockWheels: taxiStockWheels,
   } = createTaxiMesh();
   scene.add(inkAs(taxiGroup, 'taxi'));
 
@@ -5694,6 +5694,7 @@ export function createTraffic(
     car.skin = null;
     car.skinRoot = null;
     car.guestWreck = null;
+    car.guestMend = null;
     car.roadblock = 0;
     if (car.route?.length) car.route.length = 0;
     return true;
@@ -5844,8 +5845,8 @@ export function createTraffic(
 
   /**
    * Put every written-off ambient car back on the road — Play again on the same page (main.js
-   * `rerun`). Nothing in a run brings a crashed or crushed car back, so without this each run would
-   * start with the last one's wrecks missing from the traffic. Each is re-dealt onto a lane the way
+   * `rerun`). During a run only a car the monster wheels flattened comes back (`reviveCar`), so without
+   * this each run would start with the last one's wrecks missing from the traffic. Each is re-dealt onto a lane the way
    * the city's own cars were (`spawnCars`, so it clears its neighbours), off the taxi by
    * SPAWN_CLEARANCE, and keeps its instance, paint and model. Police and guests are their owners'
    * to clear. Answers how many came back.
@@ -5854,23 +5855,40 @@ export function createTraffic(
     let revived = 0;
     for (const car of cars) {
       if (!car.crashed || car.isTaxi || car.police || car.guest) continue;
-      const before = cars.length;
-      spawnCars(rng, 1, cars, ({ lane, s }) => {
-        if (closedLanes.has(lane.id)) return false;
-        const at = lane.path.at(s);
-        return Math.hypot(at.x - taxi.x, at.z - taxi.z) >= SPAWN_CLEARANCE;
-      });
-      if (cars.length === before) continue;
-      const fresh = cars.pop();
-      for (const key of Object.keys(fresh)) if (!REVIVE_KEEP.has(key)) car[key] = fresh[key];
-      const at = car.lane.path.at(car.s);
-      car.x = at.x;
-      car.z = at.z;
-      car.yaw = dirYaw(car.d);
-      car.prevSteerYaw = car.yaw;
-      revived += 1;
+      if (reviveCar(car)) revived += 1;
     }
     return revived;
+  }
+  /** One of them, mid-run: a car the monster wheels flattened (game/rollover.js). False if there was no room for it. */
+  function reviveCar(car) {
+    const before = cars.length;
+    spawnCars(rng, 1, cars, ({ lane, s }) => {
+      if (closedLanes.has(lane.id)) return false;
+      const at = lane.path.at(s);
+      return Math.hypot(at.x - taxi.x, at.z - taxi.z) >= SPAWN_CLEARANCE;
+    });
+    if (cars.length === before) return false;
+    const fresh = cars.pop();
+    for (const key of Object.keys(fresh)) if (!REVIVE_KEEP.has(key)) car[key] = fresh[key];
+    car.flat = false;
+    const at = car.lane.path.at(car.s);
+    car.x = at.x;
+    car.z = at.z;
+    car.yaw = dirYaw(car.d);
+    car.prevSteerYaw = car.yaw;
+    return true;
+  }
+
+  /** Whether a flat car can drive on from where it lies: true, false for not yet, or null for one taken off the road (game/rollover.js). */
+  function flatHasRoom(car) {
+    if (!cars.includes(car)) return null;
+    return !cars.some((o) => o !== car && !o.crashed && !o.staged && !o.isTaxi && Math.hypot(o.x - car.x, o.z - car.z) < CAR_LEN * 0.9);
+  }
+  /** ...and off it goes, from a standstill. */
+  function unflatten(car) {
+    Object.assign(car, { flat: false, crashed: false, v: 0, stun: 0.25, knock: null, prevSteerYaw: car.yaw });
+    // A guest's body is somebody else's mesh, which `guestWreck` hid.
+    car.guestMend?.();
   }
 
   /**
@@ -6620,7 +6638,10 @@ export function createTraffic(
       // A *staged* car is skipped on the crashed car's terms: it is off the network, so a queue
       // must not form behind the lane position it happens to still be holding. A free-driven taxi
       // is listed while it is in a lane (`freeInLane`), for the cars behind it, and nothing else.
-      if (car.crashed || car.staged || (car.free && !freeInLane(car))) continue;
+      //
+      // One the monster wheels flattened (`flat`, game/rollover.js) is still standing in its lane, and gets up and
+      // drives on from there: the cars behind it wait.
+      if ((car.crashed && !car.flat) || car.staged || (car.free && !freeInLane(car))) continue;
 
       let lane = car.lane;
       let laneS = car.s;
@@ -6630,8 +6651,11 @@ export function createTraffic(
       } else if (car.state === 'drive') {
         // Keyed by the lane, which already says both which junction is being approached and from
         // where — the two halves of the old `${i},${j},${d}` key.
-        if (!approaching.has(car.lane.id)) approaching.set(car.lane.id, []);
-        approaching.get(car.lane.id).push(car);
+        // Not a flat one, which no junction should wait for.
+        if (!car.flat) {
+          if (!approaching.has(car.lane.id)) approaching.set(car.lane.id, []);
+          approaching.get(car.lane.id).push(car);
+        }
       } else if (car.turnT < 0.6) {
         // First half of the turn: still queued behind in the lane it came from, nose past the line
         // and into the junction — hence a position beyond the lane's own end.
@@ -6738,14 +6762,11 @@ export function createTraffic(
       // own arc length, and read as a leader it would have the taxi it is drawing level with brake
       // for a car in the other lane — and then stand on its brakes behind nothing. Skipped, the
       // taxi goes on following whatever really is in front of it until the cop cuts back in.
-      let front = null;
+      let inLane = null;
+      let standing = null;   // the nearest neither flat nor up on the kerb for the fake siren, which is all the taxi follows
       for (let k = 0; k < members.length; k++) {
         const behind = members[k];
-        // A car up on the kerb for the taxi's fake siren is not in the taxi's way, and is in everyone else's.
-        if (behind.car.isTaxi && front && asideNow(front.car)) {
-          front = null;
-          for (let j = k - 1; j >= 0 && !front; j--) if (!outOfLane(members[j].car) && !asideNow(members[j].car)) front = members[j];
-        }
+        const front = behind.car.isTaxi ? standing : inLane;
         if (front) {
           const gap = front.laneS - behind.laneS;
           // Only measure real lane geometry. A turning car's lane position is a synthetic stand-in
@@ -6759,10 +6780,13 @@ export function createTraffic(
         } else {
           // Nothing in the lane in front of it: look past the junction — see below.
           const next = ahead(net.laneById.get(laneId), behind.laneS, LOOKAHEAD)
-            .find((n) => !outOfLane(n.car) && !(behind.car.isTaxi && asideNow(n.car)));
+            .find((n) => !outOfLane(n.car) && !(behind.car.isTaxi && (n.car.flat || asideNow(n.car))));
           if (next) { leaderDist.set(behind.car, next.gap); leaderOf.set(behind.car, next.car); }
         }
-        if (!outOfLane(behind.car)) front = behind;
+        if (!outOfLane(behind.car)) {
+          inLane = behind;
+          if (!behind.car.flat && !asideNow(behind.car)) standing = behind;
+        }
       }
       // The car at the front of a lane has to look past the junction for its leader.
       //
@@ -9021,7 +9045,8 @@ export function createTraffic(
         const swing = Math.atan2(Math.sin(turned), Math.cos(turned));
         const rate = dt > 1e-6 ? swing / dt : 0;
         const lat = car.hopFrom == null && Math.abs(rate) <= FREE_YAW_RATE_MAX ? car.v * rate : 0;
-        roll = FREE_ROLL * Math.tanh(lat / FREE_ROLL_LAT);
+        // Half as much again up on the monster wheels: the same car, a head taller.
+        roll = FREE_ROLL * (car.monster ? 1.5 : 1) * Math.tanh(lat / FREE_ROLL_LAT);
       }
       car.leanYaw = car.yaw - (car.freeLean ?? 0);
       // The road's bumps — see ROAD_BUMP_GAP. Kicks into both springs' velocities, before either
@@ -9386,7 +9411,9 @@ export function createTraffic(
       const shownPitch = car.pitch + wheelieBoost + airPitch + deckPitch + (car.joltPitch || 0);
       // How far the body is off the road and how it is pitched, for anything drawn at the car's
       // tailpipe — the Loco plume used to burn at road height under a taxi ten units up.
-      car.shownLift = airY + deckY;
+      // The monster wheels hold the taxi up (`rideHeight`), and take it over cars (`over`, game/rollover.js).
+      const ride = car.isTaxi ? taxiRideHeight() + (car.over?.lift ?? 0) : 0;
+      car.shownLift = airY + deckY + ride;
       car.shownPitch = shownPitch;
       car.shownBarrel = barrel;
       car.shownFlip = flip;
@@ -9405,7 +9432,7 @@ export function createTraffic(
         // the two position lines saying the same thing. `kerbLift` is the opening vignette's, and
         // is 0 for every frame of an ordinary run: it is how a staged taxi stands on the pavement
         // outside its garage and then comes down the dropped kerb onto the road.
-        taxiGroup.position.set(car.x, ROAD_Y + bob + lift + airY + mount + car.kerbLift + deckY, car.z);
+        taxiGroup.position.set(car.x, ROAD_Y + bob + lift + airY + mount + car.kerbLift + deckY + ride, car.z);
         // 'YXZ' — not the default — for the same reason the ambient euler below says so. See the
         // note there: with the default order the roll is applied about the *world* X axis, which
         // only doubles as the car's own axis when it happens to be driving east.
@@ -9413,7 +9440,8 @@ export function createTraffic(
         // `roll`/`shownPitch` before it: it is the road under the wheels tilting, like `deckPitch`,
         // and `kerbLift` is already the mean of the four wheels' heights, so lifting by its sagitta
         // too would float the low side off the road.
-        taxiGroup.rotation.set(roll + (car.kerbRoll || 0), car.yaw, shownPitch + (car.kerbPitch || 0),
+        taxiGroup.rotation.set(roll + (car.kerbRoll || 0) + (car.over?.roll ?? 0), car.yaw,
+          shownPitch + (car.kerbPitch || 0) + (car.over?.pitch ?? 0),
           BODY_EULER_ORDER);
         if (barrel !== 0) {
           // Post-multiplied, so the turn is about the body's own long axis *after* the pitch — a
@@ -9532,8 +9560,8 @@ export function createTraffic(
 
   return {
     /** The shop parts' own handles on the drawn taxi (geometry/taxi.js): the glove's stretch, a part's mesh. */
-    setTaxiGlove, setTaxiSeat, seatFrame, magnetFrame, rockMagnet, poseGoose, poseOil, spinDisco, setBeacon, beaconLamp, setTaxiCoat, taxiPartMesh, trunkLoad, setTrunkLoose,
-    cars, taxi, taxiGroup, taxiDamage, setTaxiOccupied, setTaxiHighlight, setTaxiDoor, setTaxiParts, taxiNoseReach, updateTaxiPaint, setCarCount, mesh,
+    setTaxiGlove, setTaxiSeat, seatFrame, magnetFrame, rockMagnet, poseGoose, poseOil, spinDisco, setBeacon, beaconLamp, setTaxiCoat, setInk, taxiPartMesh, trunkLoad, setTrunkLoose,
+    cars, taxi, taxiGroup, taxiDamage, setTaxiOccupied, setTaxiHighlight, setTaxiDoor, setTaxiParts, taxiNoseReach, taxiRideHeight, taxiStockWheels, updateTaxiPaint, setCarCount, mesh,
     settleTaxiSign,
     wheelMesh, barMesh, update, warmup,
     /**
@@ -9605,7 +9633,8 @@ export function createTraffic(
     /** Called with `{ x, z, yaw, v, deck }` on the frame the taxi's hop touches down. */
     onTaxiLand: (cb) => { landListeners.push(cb); },
     wreckShell, stats,
-    reviveWrecks,
+    reviveWrecks, flatHasRoom, unflatten,
+    reviveCar,
     trimToStart,
     wearSkin,
     /** Every group drawn in a car's place, the taxi's included — the crash replay tapes these. */

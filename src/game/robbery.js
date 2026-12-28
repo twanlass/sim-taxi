@@ -975,7 +975,7 @@ export function createRobbery({
     const { i, j } = robber.target;
     if (state.sinceEntry >= SEARCH_GAP) {
       const near = { x: nodeX(i, j), z: nodeZ(i, j) };
-      const gone = fleet().find((c) => c.crashed || (!seen(c)
+      const gone = fleet().find((c) => (c.crashed && !c.flat) || (!seen(c)
         && Math.hypot(c.x - taxi.x, c.z - taxi.z) > LOST_RANGE && Math.hypot(c.x - near.x, c.z - near.z) > LOST_RANGE));
       if ((gone ? traffic.retirePolice(gone) : fleet().length < wanted())) {
         state.sinceEntry = 0;
@@ -1610,8 +1610,9 @@ export function createRobbery({
     for (const cop of fleet()) {
       const d = Math.hypot(cop.x - taxi.x, cop.z - taxi.z);
       // A crashed cop is off the road as far as the player is concerned and will never close
-      // again, so it is always a candidate however near it stopped.
-      if (cop.crashed || (d > worstD && !seen(cop))) { worst = cop; worstD = cop.crashed ? Infinity : d; }
+      // again, so it is always a candidate however near it stopped. Not a flat one: that gets up again (game/rollover.js).
+      const gone = cop.crashed && !cop.flat;
+      if (gone || (d > worstD && !seen(cop))) { worst = cop; worstD = gone ? Infinity : d; }
     }
     if (!worst) return;
 

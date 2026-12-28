@@ -326,7 +326,7 @@ final class Robbery {
         if state.sinceEntry >= SEARCH_GAP {
             let near = XZ(x: nodeX(i, j), z: nodeZ(i, j))
             let gone = fleet().first { c in
-                c.crashed || (!seen(c) && hypot(c.x - taxi.x, c.z - taxi.z) > LOST_RANGE && hypot(c.x - near.x, c.z - near.z) > LOST_RANGE)
+                (c.crashed && !c.flat) || (!seen(c) && hypot(c.x - taxi.x, c.z - taxi.z) > LOST_RANGE && hypot(c.x - near.x, c.z - near.z) > LOST_RANGE)
             }
             if gone != nil ? traffic.retirePolice(gone!) : fleet().count < wanted() {
                 state.sinceEntry = 0
@@ -751,9 +751,11 @@ final class Robbery {
         var worstD = LOST_RANGE
         for cop in fleet() {
             let d = hypot(cop.x - taxi.x, cop.z - taxi.z)
-            if cop.crashed || (d > worstD && !seen(cop)) {
+            // Not a flat one: that gets up again (Game/Rollover.swift).
+            let gone = cop.crashed && !cop.flat
+            if gone || (d > worstD && !seen(cop)) {
                 worst = cop
-                worstD = cop.crashed ? .infinity : d
+                worstD = gone ? .infinity : d
             }
         }
         guard let worst else { return }

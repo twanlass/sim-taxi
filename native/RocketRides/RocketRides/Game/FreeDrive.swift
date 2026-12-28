@@ -117,6 +117,8 @@ let NUDGE_LOOK = 6.0
 let NUDGE_MARGIN = 0.05
 /// Half the taxi's drawn width, the body's radius for the columns only.
 let NUDGE_BODY = 1.0
+/// The same on the shop's monster wheels, which stand out past the body.
+let NUDGE_BODY_MONSTER = 1.56
 private let NUDGE_LEAN_RATE = 10.0
 private let NUDGE_LEAN = 0.35
 
@@ -1829,7 +1831,7 @@ final class FreeDrive {
             if !nudgePosts.isEmpty {
                 let sp = jsHypot(wx, wz)
                 let m: XZ? = sp > STOPPED_V ? XZ(x: wx / sp, z: wz / sp) : nil
-                let n = nudgeRoundPosts(x, z, m, sp * dt / Double(steps), NUDGE_BODY, nudgePosts,
+                let n = nudgeRoundPosts(x, z, m, sp * dt / Double(steps), taxi.monster ? NUDGE_BODY_MONSTER : NUDGE_BODY, nudgePosts,
                                         room: { [unowned self] a, b in self.collider.distance(a, b) })
                 x += n.x
                 z += n.z
