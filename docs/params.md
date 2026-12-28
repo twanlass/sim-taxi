@@ -88,6 +88,7 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?manholes=classic` | The old four or five manhole covers, none of them steaming, instead of seven or eight with three venting steam | | ported | [city.md](city.md#manhole-covers) |
 | `?streetprops=classic` | No post boxes or hot dog cart on the kerb | `STREETPROPS=classic` | ported | [city.md](city.md#the-post-box-and-the-hot-dog-cart) |
 | `?propsmash=classic` | Loco Mode swipes the taxi onto the kerb into every post box and hot dog cart it passes, instead of only an overtake up the kerb hitting them | `PROPSMASH=classic` | ported | [city.md](city.md#the-post-box-and-the-hot-dog-cart) |
+| `?fences=classic` | No wooden fences to drive through in the alley behind the café or beside the basketball court | `FENCES=classic` | web only | [city.md](city.md#the-wooden-fences) |
 | `?walls=classic` | Flat building walls: no plinth, storey ledges, cornice, and no frames round the punched windows | `WALLS=classic` | ported | [rendering.md](rendering.md#wall-detail--cityfacadejs) |
 | `?materials=classic` | Plain tower walls with no procedural brick or concrete on them (WebGPU; the WebGL renderer never draws it) | `MATERIALS=classic` | ported | [rendering.md](rendering.md#procedural-surfaces--cityprocmatjs) |
 | `?matground=classic` | Plain pavements and lawns: no procedural paving slabs or mown stripes, while the walls keep theirs | `MATGROUND=classic` | ported | [rendering.md](rendering.md#procedural-surfaces--cityprocmatjs) |
