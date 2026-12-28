@@ -289,18 +289,20 @@ function clipHalf(poly, a, b, c) {
  * clipped outline rather than a sheared box (`stripedBar`): the nose is far deeper than a stripe
  * is wide, so a sheared box's clamped corners would cross their neighbours. Extrude winds its own
  * faces from the outline, so there is no hand-written triangle here to get backwards.
+ * `lean` -1 slants them the other way, along x - z.
  */
-function hazardPlate(x0, x1, z0, z1, y0, y1) {
+export function hazardPlate(x0, x1, z0, z1, y0, y1, lean = 1) {
   const dark = color('hazardDark');
   const light = color('hazardYellow');
   const parts = [];
   const rect = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
-  const lo = Math.floor((x0 + z0) / HAZARD_PITCH);
-  const hi = Math.ceil((x1 + z1) / HAZARD_PITCH);
+  const across = rect.map(([x, z]) => x + lean * z);
+  const lo = Math.floor(Math.min(...across) / HAZARD_PITCH);
+  const hi = Math.ceil(Math.max(...across) / HAZARD_PITCH);
   for (let k = lo; k < hi; k++) {
-    // HAZARD_PITCH * k <= x + z <= HAZARD_PITCH * (k + 1)
-    let poly = clipHalf(rect, 1, 1, HAZARD_PITCH * (k + 1));
-    poly = clipHalf(poly, -1, -1, -HAZARD_PITCH * k);
+    // HAZARD_PITCH * k <= x + lean * z <= HAZARD_PITCH * (k + 1)
+    let poly = clipHalf(rect, 1, lean, HAZARD_PITCH * (k + 1));
+    poly = clipHalf(poly, -1, -lean, -HAZARD_PITCH * k);
     if (poly.length < 3) continue;
     // Shape y is world z; a quarter turn about +X then sends the extrusion down from y = 0.
     const shape = new THREE.Shape(poly.map(([x, z]) => new THREE.Vector2(x, z)));
