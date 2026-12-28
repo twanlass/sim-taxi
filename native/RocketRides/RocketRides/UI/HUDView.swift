@@ -19,10 +19,10 @@ struct HUDView: View {
                 } else if let name = model.dayName {
                     DayGoalView(name: name, money: model.money, target: model.dayTarget).padding(.top, 4)
                 }
-                // Taken in and out with the bar, so a new one pops in as the taxi comes out of the garage.
-                ItemSlotView(item: model.item, shown: shown).padding(.top, 6)
             }
             .offset(x: layout.hudLeft, y: layout.hudTop)
+            // Taken in and out with the bar, so a new one pops in as the taxi comes out of the garage.
+            ItemSlotView(item: model.item, shown: shown).position(layout.itemSlot.mid)
 
             Group {
                 if let heat = model.heat, model.shiftLeft == nil {
@@ -202,7 +202,7 @@ private struct StopwatchIcon: Shape {
     }
 }
 
-/// src/game/itemslot.js: the one-use item in hand, under the cash. Its rim runs down while the item is going, and it
+/// src/game/itemslot.js: the one-use item in hand, right of the stick. Its rim runs down while the item is going, and it
 /// pops at the moment it is used up: nothing was pressed, so this is what says it was the player's. No item, no slot.
 private struct ItemSlotView: View {
     var item: PartsWire.Item
@@ -211,7 +211,7 @@ private struct ItemSlotView: View {
     @State private var spent: String? = nil
     @State private var leaving = 0
     @Environment(\.accessibilityReduceMotion) private var still
-    static let SIZE: CGFloat = 58
+    static let SIZE = HUDLayout.ITEM_D
     /// `ZOOM`: a tall card is cut in on from the top.
     private static let ZOOM: [String: CGFloat] = ["life": 1.4]
 
@@ -230,7 +230,7 @@ private struct ItemSlotView: View {
             }
             if shown, let id = spent {
                 box(id, left: 1)
-                    .scaleEffect(still ? 1 : leaving == 0 ? 1.1 : leaving == 1 ? 1.5 : 0.5, anchor: .top)
+                    .scaleEffect(still ? 1 : leaving == 0 ? 1.1 : leaving == 1 ? 1.5 : 0.5, anchor: .bottom)
                     .rotationEffect(.degrees(still ? 0 : leaving == 1 ? -7 : leaving == 2 ? 5 : 0))
                     .opacity(leaving == 2 ? 0 : 1)
             }

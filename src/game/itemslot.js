@@ -1,5 +1,5 @@
 /**
- * The item slot: the one-use item the taxi is carrying, under the cash.
+ * The item slot: the one-use item the taxi is carrying, right of the stick.
  *
  * Tyler, 2026-12-28: "one time use, shows as a equipped item in an item slot, only one equipped per round (oil,
  * extra life, etc), auto used". What an item *is* belongs to the shop's stock (`spot: 'item'`, game/upgrades.js),

@@ -46,7 +46,7 @@ export const REPAIR_ID = 'repair';
  * the hot rod motor (Tyler, 2026-12-27: "upgrade from hotrod"), and goes on beside it.
  *
  * **`spot: 'item'` makes it an item** (Tyler, 2026-12-28: "one time use", "only one equipped per round", "auto used"):
- * the taxi carries one, in the slot under the cash (game/itemslot.js), it goes off by itself, and it is gone. The
+ * the taxi carries one, in the slot by the stick (game/itemslot.js), it goes off by itself, and it is gone. The
  * item says when: `startItem` and `useItem` in main.js. The oil is $30 against the $75 it was when it reloaded.
  */
 export const PARTS = Object.freeze([
