@@ -19,7 +19,7 @@
  *   eject   the seat in the world, points off its bent coil, the flame, the bang, and points off the air behind
  *   goose   its pose, points off the bent neck, the bill, and the squawk's notes and rings
  *   oil     the plate, nozzle and stream, the slicks and points off their drawing, and the taxi's own spin
- *   paint   the paint exhaust: its color, what is left of the last shift's, the map once a second, the blobs in the air;
+ *   paint   the paint exhaust: its color, the map once a second, the blobs in the air;
  *   disco   its spin and stars;  slide  the chrome wheels' flares
  *   figs    every figure on the board: place, turn, scale, limbs
  *
@@ -300,7 +300,7 @@ for (const sc of SCENARIOS) {
     disco.update(DT);
     // A shift every 45 s, Loco half the time, and jumps big enough to splat.
     taxi.boost = worn('paint') && t % 8 < 4;
-    if (worn('paint')) trail.update(DT, taxi, { on: true, up: hop * 2, floor: 0.04, shift: Math.floor(t / 45) });
+    if (worn('paint')) trail.update(DT, taxi, { on: true, up: hop * 2, floor: 0.04, shift: Math.floor(t / 45), held: t % 45 < 1 });
     slide.update(taxi, DT, true);
     group.updateMatrixWorld(true);
 
@@ -363,10 +363,10 @@ for (const sc of SCENARIOS) {
         stars.matrix.decompose(stars.position, stars.quaternion, stars.scale);
         if (stars.scale.x > 1e-4) inAir.push([k, r(stars.position.x), r(stars.position.y), r(stars.position.z), r(stars.scale.x)]);
       }
-      row.paint = { ink: [r(c.r), r(c.g), r(c.b)], old: r(trail.state.old), air: inAir };
+      row.paint = { ink: [r(c.r), r(c.g), r(c.b)], air: inAir };
       if (n % 60 === 0) {
-        const sum = [0, 0, 0, 0];
-        for (let k = 0; k < trail.data.length; k++) { const b = trail.data[k]; if (b) { sum[k & 1] += b; sum[2 + (k & 1)] = (sum[2 + (k & 1)] + b * ((k % 65521) + 1)) % 1000003; } }
+        const sum = [0, 0];
+        for (let k = 0; k < trail.data.length; k++) { const b = trail.data[k]; if (b) { sum[0] += b; sum[1] = (sum[1] + b * ((k % 65521) + 1)) % 1000003; } }
         row.paint.map = sum;
       }
     }
