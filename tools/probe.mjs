@@ -21917,6 +21917,13 @@ let chopperOrder; // likewise
       check('one the taxi reaches is eaten: off the map at once, paid for, and drawn going down',
         !ht.policeCars.includes(cops[0]) && !ht.cars.includes(cops[0]) && events[1] === SPOOK_PAY[0]
           && ht.taxi.chompT === 0 && drawn('spook-gulp') === 1);
+      {
+        // Its front wheels are a mesh of their own on a live car, and went missing on this one.
+        const { position } = ghosts.getObjectByName('spook-gulp').geometry.attributes;
+        const low = (sx, sz) => Array.from({ length: position.count }, (_, k) => k)
+          .some((k) => position.getY(k) < 0.1 && position.getX(k) * sx > 0.3 && position.getZ(k) * sz > 0.3);
+        check('...on all four wheels', low(1, 1) && low(1, -1) && low(-1, 1) && low(-1, -1));
+      }
       for (let f = 0; f < 40; f++) { put(30); tick(); }
       check('...with a wave, drops and its little ghost where it popped',
         drawn('spook-waves') > 0 && drawn('spook-motes') > 5 && drawn('spook-souls') === 1);

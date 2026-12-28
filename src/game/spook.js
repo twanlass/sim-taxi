@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { skipWhenEmpty } from '../util/emptypools.js';
 import { BODY_EULER_ORDER, propMaterial, unlitMaterial } from '../util/geo.js';
 import { CAR_BODY_TOP } from '../geometry/mirrors.js';
+import { SILL_Y, wheelAnchors, wheelGeometry } from '../geometry/wheels.js';
 import { inkAs } from './inkclass.js';
 import { BILLBOARD } from './camera.js';
 import { createSparkles } from './sparkles.js';
@@ -15,7 +16,7 @@ import { LANE, PITCH, laneOffsetFor } from '../city/grid.js';
 import { deckHeightAt } from '../city/river.js';
 import { touching } from '../sim/collisions.js';
 import {
-  CABIN_TOP, CABIN_X, CAR_LEN, CHOMP_POP, CHOMP_SHUT, chompPitch, POLICE_FLEET, POLICE_REINFORCEMENTS, ROAD_Y, airborneHeight, carGeometry, isLaneClosed,
+  CABIN_TOP, CABIN_X, CAR_LEN, CAR_W, CHOMP_POP, CHOMP_SHUT, chompPitch, POLICE_FLEET, POLICE_REINFORCEMENTS, ROAD_Y, airborneHeight, carGeometry, isLaneClosed,
 } from '../sim/traffic.js';
 
 /**
@@ -148,7 +149,13 @@ function glowShells() {
 
 /** Stand-ins for the ones being flattened: the real car is off the map on the frame it is bitten. */
 function gulpBodies() {
-  const mesh = instanced('spook-gulp', carGeometry(), propMaterial(), GHOSTS);
+  // `carGeometry` leaves out the front pair, which the traffic draws apart so that they can steer.
+  const parts = [carGeometry(), ...wheelAnchors(CAR_LEN, CAR_W).filter((a) => a.front)
+    .map((a) => wheelGeometry().translate(a.x, a.y, a.z))];
+  const geometry = mergeGeometries(parts, false);
+  // The traffic's own finish, or the swap shows: the hubcaps went dark on the frame of the bite.
+  const mesh = instanced('spook-gulp', geometry, propMaterial({ gloss: { geometry, floor: SILL_Y } }), GHOSTS);
+  parts.forEach((part) => part.dispose());
   const paint = new THREE.Color(PALETTE.copSpooked);
   for (let k = 0; k < GHOSTS; k++) mesh.setColorAt(k, paint);
   mesh.castShadow = true;
