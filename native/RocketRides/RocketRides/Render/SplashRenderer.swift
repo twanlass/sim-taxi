@@ -317,6 +317,7 @@ final class SplashRenderer {
                 // On the monster wheels, stood up by as much as this car's own scale has it.
                 taxi.setPosition(p.x, p.y + (worn?.ride ?? 0), p.z)
                 taxi.setEuler(p.roll, p.yaw, p.pitch, order: "YXZ")
+                for name in ["taxi-wheel-right", "taxi-wheel-left"] { kit.node(name, under: taxi)?.setEuler(0, p.steer, 0) }
                 taxi.scale = SIMD3(Float(1 + p.squash * 0.5), Float(1 - p.squash), Float(1 + p.squash * 0.5))
             } else { taxi.visible = false }
         }
@@ -601,6 +602,8 @@ final class SplashPartWorn {
             dog.tongue.back = max(dog.tongue.back, 0.62 * k.up, k.drag)
             dog.tongue.tip += 0.5 * k.ring + 0.3 * k.drag * flap
             rig.dog = dog
+        // On nothing: left behind by the fall and the launch, and it catches the car up.
+        case "life": mesh.haloSwing = (-0.5 * k.drag, 0.5 * k.up - 0.22 * k.ring, 0.5 * k.drag + 0.1 * k.ring - HALO.tilt)
         case "cham": fit.paint.update(p.yaw + t * 1.1)
         case "tyres", "monster":
             let dt = last.map { t - $0 } ?? 0, rolled = p.along - along

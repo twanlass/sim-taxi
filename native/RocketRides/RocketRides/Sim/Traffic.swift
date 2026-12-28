@@ -585,6 +585,8 @@ final class Car {
     /// The airbag (Game/Airbag.swift): one is aboard; the taxi is the beach ball; how long after the pop nothing
     /// is a hit, s; and how much higher than its roof what floats over it has to go.
     var airbag = false, ball = false, ballGrace = 0.0, headroom = 0.0
+    /// Between a wreck and the end of the new taxi's flash (Game/ExtraLife.swift): nothing can hurt, wreck or bust it.
+    var untouchable = false
     var instanceIndex = -1
     var x = 0.0, z = 0.0, yaw: Double
     var crashed = false, staged = false

@@ -31,6 +31,11 @@ final class PartsMesh {
     private let beam: [KitNode]
     /// Packed along the flanks. Blown up it is Game/Airbag.swift's.
     private let airbag: KitNode?
+    /// The extra life's halo. `haloOut` is whether it is worn: on the garage's lift and the
+    /// startup screen, never on the street, where it hung over the road ahead. `holiday` is whether the Santa hat is there to clear.
+    private let halo: KitNode?
+    /// `haloSwing` is the startup screen's: how far it is left behind, and its extra tilt.
+    var haloOut = true, holiday = false, haloSwing = (x: 0.0, y: 0.0, roll: 0.0)
     private(set) var missing: [String] = []
 
     /// Before anything walks the taxi (`TaxiMesh`): it adds each hat's other places to it.
@@ -113,6 +118,8 @@ final class PartsMesh {
         // Grafted into the kit by itself, as the hats are.
         airbag = kit.node("taxi-part-airbag", under: taxi) ?? kit.node("taxi-part-airbag").map { kit.clone($0, under: taxi) }
         if airbag == nil { lost.append("taxi-part-airbag") }
+        halo = kit.node("taxi-part-life", under: taxi) ?? kit.node("taxi-part-life").map { kit.clone($0, under: taxi) }
+        if halo == nil { lost.append("taxi-part-life") }
         missing = lost
     }
 
@@ -226,6 +233,20 @@ final class PartsMesh {
                 c.params[0] = SIMD4(ShaderFX.Kind.cone.rawValue, 0, 0, 0)
                 c.params[1] = SIMD4(PartsMesh.SIREN, 0.9)
             }
+        }
+        if let halo {
+            // Over whatever is highest up there (geometry/taxi.js `dressRoof`).
+            // Posed either way, for the ghost to take (Game/ExtraLife.swift).
+            show(halo, rig.has("life"))
+            halo.visible = halo.visible && haloOut
+            // The fake siren stands at the back too, unless it is up on a shop hat.
+            let siren = rig.has("siren") && (rig.has("eject") || !HAT_IDS.contains { rig.has($0) })
+            let back = rig.has("goose") || siren || (rig.has("disco") && rig.has("eject"))
+            let hat = HAT_IDS.contains { rig.has($0) } || (holiday && !hidesHoliday)
+            let under = rig.has("goose") ? HALO.goose : rig.has("disco") ? HALO.disco : HALO.bare
+            halo.position = f3(V3((back || rig.has("disco") ? (rig.has("eject") ? BY_SEAT.goose : ROOF_BACK) : 0) + haloSwing.x,
+                                  TAXI_ROOF_Y + under + (hat ? HALO.hat : 0) + haloSwing.y, 0))
+            halo.setEuler(0, 0, HALO.tilt + haloSwing.roll)
         }
         self.dark = dark
         self.sun = sun

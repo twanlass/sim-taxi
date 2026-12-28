@@ -26,6 +26,7 @@ let PARTS: [Part] = [
     Part(id: "oil", name: "Oil slick", kind: "useful", cost: 75, does: ["Cops spin out", "for good"]),
     Part(id: "airbag", name: "Beach ball airbag", kind: "useful", cost: 120, does: ["One saved wreck,", "then it pops"]),
     Part(id: "siren", name: "Fake siren", kind: "useful", cost: 80, does: ["Cars pull over", "on Loco"], spot: "roof", short: "siren"),
+    Part(id: "life", name: "Extra life", kind: "useful", cost: 100, does: ["Wreck it, get", "a new taxi"]),
     Part(id: "eject", name: "Ejector seat", kind: "fun", cost: 75, does: ["Riders sit out", "back, then blast"], spot: "trunk", short: "ejector"),
     Part(id: "cham", name: "Chameleon", kind: "fun", cost: 75, does: ["Cops lose you", "twice as fast"]),
     Part(id: "goose", name: "Roof goose", kind: "fun", cost: 40, does: ["Its squawk", "stuns cops"], spot: "roof", short: "goose"),

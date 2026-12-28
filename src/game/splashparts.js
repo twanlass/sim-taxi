@@ -70,6 +70,7 @@ export function splashPartPose(t, at) {
 export function wearSplashPart(taxi, id, at) {
   taxi.setParts({ [id]: 1 });
   const part = taxi.partMesh(id);
+  const x = part?.position.x ?? 0;
   const y = part?.position.y ?? 0;
   let along = 0;
   let last = null;
@@ -97,6 +98,11 @@ export function wearSplashPart(taxi, id, at) {
     // The plate flaps up as it lands, and the nozzle has a look out as it burns away. Nothing pours.
     oil: (p) => taxi.poseOil({ flip: Math.min(1, 0.35 * p.up + 0.7 * Math.abs(p.ring) + p.drag), out: p.drag }),
     disco: (p, t) => taxi.spinDisco(t * 2.6),
+    // The halo is on nothing: it is left behind by the fall and the launch, and catches the car up.
+    life: (p) => {
+      part.position.set(x - 0.5 * p.drag, y + 0.5 * p.up - 0.22 * p.ring, 0);
+      part.rotation.z = 0.5 * p.drag + 0.1 * p.ring;
+    },
     cham: (p, t, pose) => taxi.updatePaint(pose.yaw + t * 1.1),
     monster: (...args) => moves.tyres(...args),
     tyres: (p, t, pose) => {

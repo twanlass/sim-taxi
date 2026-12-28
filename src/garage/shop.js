@@ -1219,7 +1219,7 @@ const tube = (pts, r, c, p, o = CH) =>
   );
 const kit = {};
 // The parts this taxi has no model of: moved about like the rest, and drawn by the street's (streettwin.js).
-for (const id of ['monster', 'glove', 'magnet', 'oil', 'eject', 'jet', 'goose', 'disco', 'paint', 'siren', 'sombrero', 'beanie', 'cowboy', 'dog', 'airbag']) kit[id] = new THREE.Group();
+for (const id of ['monster', 'glove', 'magnet', 'oil', 'eject', 'jet', 'goose', 'disco', 'paint', 'siren', 'sombrero', 'beanie', 'cowboy', 'dog', 'airbag', 'life']) kit[id] = new THREE.Group();
 // Where each pipe ends and which way it points: the outer one stands a little ahead of the inner.
 const MOUTHS = [-1, 1].flatMap((s) =>
   [
@@ -2758,7 +2758,7 @@ const done = {
     }
   },
 };
-const angle = { bar: -0.55, engine: -0.45, tyres: 0.12, monster: -0.5, cham: -0.42, glove: -0.8, magnet: 2.5, oil: 2.4, eject: 2.5, jet: 2.5, goose: -0.4, disco: 2.5, paint: 2.4, siren: -0.6, sombrero: -0.4, beanie: -0.4, cowboy: -0.6, dog: -0.6, airbag: 2.5 },
+const angle = { bar: -0.55, engine: -0.45, tyres: 0.12, monster: -0.5, cham: -0.42, glove: -0.8, magnet: 2.5, oil: 2.4, eject: 2.5, jet: 2.5, goose: -0.4, disco: 2.5, paint: 2.4, siren: -0.6, sombrero: -0.4, beanie: -0.4, cowboy: -0.6, dog: -0.6, airbag: 2.5, life: -0.4 },
   PAINT = { cham: 2 };
 function show(id, on) {
   if (PAINT[id]) {
@@ -2941,6 +2941,7 @@ const at = {
   beanie: () => W3(-0.3, 2.3, 0),
   cowboy: () => W3(-0.3, 2.3, 0),
   dog: () => W3(-0.3, 2.3, 0),
+  life: () => W3(0, 2.8, 0),
 };
 /** Takes `n` off the counter in the corner, with the hit on it. */
 function spend(n) {

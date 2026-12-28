@@ -137,6 +137,7 @@ final class PartsWire {
         taxi.airbag = rig.has("airbag")
         game.crash?.taxiRig.hold(glove: rig.has("glove"), trunk: PartsWire.TRUNK.contains { rig.has($0) })
         game.setTaxiFit(TaxiFit(rig.has))
+        if rig.has("life") { game.crash?.extraLife.warm(kit: game.kit, bake: game.bake) }
     }
 
     /// What goes on the trunk, one at a time.
@@ -269,6 +270,8 @@ final class PartsWire {
         game.taxiMesh?.street?.ink = (trail.color, trail.inkVersion)
         rig.hood = game.crash?.taxiRig.hoodAngle ?? 0
         let taxi = game.traffic.taxi
+        game.taxiMesh?.street?.haloOut = game.shopOpen
+        game.taxiMesh?.street?.holiday = TaxiMesh.holiday
         game.taxiMesh?.street?.pose(zap: magnet.zap, beam: magnet.beam, sun: game.weather?.look.sunDirection ?? V3(0, 1, 0), dark: max(dark, runningLightsAt(taxi.x, taxi.z)))
         fx?.pose(ejector: ejector, squawk: squawk, disco: disco, slides: slides,
                  oil: (puddles.visible, 0.35 + 0.65 * wSmoothstep(game.weather?.look.sunIntensity ?? 2.6, 0.3, 2.6)), vein: fury)

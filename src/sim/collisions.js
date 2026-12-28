@@ -396,7 +396,8 @@ export function createCollisions(cars, taxi, {
     }
     // Blown up in its airbag it is over the traffic, not in it: game/airbag.js has what it lands on.
     if (taxi.ball) return;
-    const armed = taxi.boost && !(taxi.ballGrace > 0);
+    // A new taxi still flashing in (game/extralife.js) shoves what it touches and is charged for none of it.
+    const armed = taxi.boost && !(taxi.ballGrace > 0) && !taxi.untouchable;
     // A staged taxi is being driven by a cut scene (the depot, the drive-through) that owns its
     // position — over kerbs, across the apron — and nothing it passes is a contact. main.js already
     // forces `boost` off while staged, so this only has to close the unarmed path. It must not
@@ -547,7 +548,7 @@ export function createCollisions(cars, taxi, {
    * charged again by a boost press a frame later. Answers whether it was the wreck.
    */
   function strike(other) {
-    if (taxi.crashed || other.crashed) return false;
+    if (taxi.crashed || other.crashed || taxi.untouchable) return false;
     lastTouch.set(other, clock);
     const pen = penetration(taxi, other) ?? { depth: 0, ...contact(taxi, other) };
     return charge(other, pen);

@@ -20,7 +20,11 @@ on the frame the burnout starts (`SIGN_POP_AT`), the cab saying it is open for b
 from the garage shop**, a different one each load ([below](#the-shop-part-it-comes-down-wearing)). The taxi bounces twice and sits for a beat (`SETTLE`), then does a
 **burnout** (`BURNOUT`, 0.7 s): it squats on its back axle and shivers, smoke pours off the back
 tyres and rubber goes down under them — the race start's burnout at this camera's scale
-(`?splashburnout=classic` skips it). Then it lights **Loco Mode** and leaves on its back wheels, laying rubber and bowling the wreckage in its path ahead of it, off the
+(`?splashburnout=classic` skips it). It lands turned 20° toward the camera (`LAND_ANGLE`), so the
+headlights and grille show, and **steers left out of it**: the front wheels go over as it settles, the
+burnout swings the tail round about the front axle for two thirds of the angle (`SWING`), and the
+launch drives off the rest along its own nose, straight by the frame's edge
+(`?splashangle=classic` lands side-on and leaves in a straight line). Then it lights **Loco Mode** and leaves on its back wheels, laying rubber and bowling the wreckage in its path ahead of it, off the
 right edge of the frame. Once it is fully gone, flame and all (`exitTime`), the patch holds for a
 second (`HOLD`) and then fades to the title screen. About 5.4 s on a phone; a tap anywhere skips to
 a quick fade, and a player with reduced motion gets the fade alone.
@@ -5514,6 +5518,7 @@ run. There are no levels.
 | Monster wheels `monster` | useful | drives over cars and flattens them, for a third of its speed each | $120 |
 | Boxing glove `glove` | useful | punches cars out of the way | $100 |
 | Beach ball airbag `airbag` | useful | the hit that would be the wreck blows the taxi up into a beach ball instead, once | $120 |
+| Extra life `life` | useful | the wreck's ghost floats up to heaven and a new taxi appears on the spot, once | $100 |
 | Rider magnet `magnet` | useful | riders fly off the curb to the taxi | $100 |
 | Oil slick `oil` | useful | pours oil behind you when a cop is on your tail; one that spins on it is out of the chase | $75 |
 | Fake siren `siren` | useful | cars pull onto the curb while Loco is held; cops who see it are furious | $80 |
@@ -5697,6 +5702,26 @@ flank over the back wheel, the one stretch of the car no other part uses.
   one more head-on (49) is then survivable and a second is not.
 - The taxi inside is shrunk to a fiftieth rather than hidden: its lamps are in every lit shader's light count.
 - It uses the crash's and the jump's recordings until there are ones of an airbag, a bounce and a pop.
+
+**The extra life** (`life`, `game/extralife.js`; Tyler, 2026-12-27: "like a ghost version of you is dying and going to
+heaven, and then a new taxi is sort of spawned in place") is the second chance *after* a wreck. The crash happens in
+full, off a car or the graveyard's wall, and the run does not end. One wreck each; the garage can sell another.
+The gold halo (`geometry/halo.js`) is the ghost's, and is on the car on the garage's lift and the startup screen, over
+whatever is highest on its roof. On the street the taxi does not wear it: it hung over the road ahead (Tyler,
+2026-12-27: "that might get in the way").
+
+- **On the wall clock, not the crash's slow motion:** the ghost lifts out at 0.4 s, the new taxi appears at 2.05 s, and
+  the ghost has faded at 2.9 s, 15 units up. The camera stands at zoom 32, wider than a wreck's 26, to follow it.
+- **The ghost is the taxi as it stood**, shop parts and all, with its wheels and sills melted into a wispy tail. It is
+  drawn by the unlit material: the camera never turns, so how see-through each vertex is gets worked out on the CPU
+  and a wreck compiles no shader.
+- **The new taxi is whole**: full HP, stopped where the old one was hit, facing the same way, wearing everything else
+  that was bought. It flashes white for 1.5 s, and nothing can hurt, wreck or bust it until that is over
+  (`taxi.untouchable`). It can be driven from the first frame.
+- **Whoever is aboard stays aboard**, and every fare clock is held while there is no taxi. The shift's clock is not.
+- The car it hit is consumed by its explosion, or the new taxi would appear inside it.
+- Being caught by the police is not a wreck, and it does not help there.
+- It uses the crash's and the landing's recordings until there are ones of a ghost rising and a taxi appearing.
 
 **The boxing glove** (`glove`) is a big red glove on a coil spring, bolted to the
 front lip of the hood by a steel plate (`geometry/boxingglove.js`). The coil bends (`geometry/flex.js`): it
