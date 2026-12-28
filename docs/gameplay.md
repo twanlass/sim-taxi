@@ -2995,6 +2995,9 @@ overtake or a bootleg U-turn +0.5, a drift kick +0.5 per chain tier (so a full c
 everywhere"). The props are in [city.md](city.md#the-post-box-and-the-hot-dog-cart); the hit is
 automatic under Loco Mode on the lane that passes one, which is why it is only worth a half.
 
+**Knock Knock** (+0.5) is driving through a [wooden fence](city.md#the-wooden-fences), the first time for
+each one in a run.
+
 **Check, Please!** (+0.5) is driving through the furniture on the V's square
 ([city.md](city.md#the-little-flatiron-and-its-square)). One for the lot: six things stand there within a
 car's length of each other, so whatever goes over within 4 seconds of the first adds nothing more.
