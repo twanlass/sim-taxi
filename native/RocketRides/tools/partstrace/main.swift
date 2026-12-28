@@ -71,6 +71,8 @@ let tubes = try JSONDecoder().decode([String: Tube].self, from: Data(contentsOf:
 let coil = gloveCoil(tubes["coil"]!.positions, tubes["coil"]!.normals)
 let seatTube = seatCoil(tubes["seat"]!.positions, tubes["seat"]!.normals)
 let neckTube = gooseNeckTube(tubes["neck"]!.positions, tubes["neck"]!.normals)
+let earTubes = ["ear-left", "ear-right"].map { dogEarStrap(tubes[$0]!.positions, tubes[$0]!.normals) }
+let tongueTube = dogTongueStrap(tubes["tongue"]!.positions, tubes["tongue"]!.normals)
 let crestHair = Crest(positions: tubes["crest"]!.positions, normals: tubes["crest"]!.normals)
 func points(_ laid: (positions: [Float], normals: [Float])) -> J {
     var out: [J] = []
@@ -101,6 +103,8 @@ let SCENARIOS = [
     Scenario(name: "paint", parts: ["paint": 1], run: 19, hop: 0.9, seconds: 150, reset: 100),
     Scenario(name: "all", parts: ["glove": 1, "bar": 1, "magnet": 1, "goose": 1, "disco": 1], run: 18, hop: 0.7, seconds: 150,
              chased: true, slide: true),
+    Scenario(name: "dog", parts: ["dog": 1, "bar": 1], run: 19, hop: 0.8, seconds: 90, crash: 50, reset: 70),
+    Scenario(name: "dog-seat", parts: ["dog": 1, "eject": 1, "engine": 1], run: 20, hop: 0.9, seconds: 60),
     Scenario(name: "mohawk", parts: ["mohawk": 1], run: 21, hop: 0.8, seconds: 60, reset: 40),
     Scenario(name: "mohawk-seat", parts: ["mohawk": 1, "eject": 1], run: 22, hop: 0.9, seconds: 60),
 ]
@@ -149,6 +153,8 @@ func play(_ sc: Scenario) {
     let puddles = OilPuddles()
     let squawk = Squawk()
     let disco = Disco(taxi: taxi, rig: rig) { rig.has("disco") }
+    let dog = Dog(taxi: taxi, height: { group.position.y }, fitted: { rig.has("dog") }, pose: { rig.dog = $0 })
+    let slobber = Slobber()
     let mohawk = Mohawk(taxi: taxi, height: { group.position.y }, fitted: { rig.has("mohawk") }, pose: { rig.crest = $0 })
     let trail = PaintTrail(rng: Rng(sc.run + 877))
     let slide = SlideSparks(throwing: { t in say("sparks", [r(t.x), r(t.y), r(t.z), .i(t.count)]) }, onStep: { say("step") })
@@ -194,7 +200,7 @@ func play(_ sc: Scenario) {
         taxi.kickCharge = taxi.slideLevel
         if sc.slide && n % 360 == 240 { slide.fire(taxi) }
         if let at = sc.reset, n == Int(jsRound(at / DT)) {
-            fares.reset(); glove.reset(); magnet.reset(); ejector.reset(); jet.reset(); goose.reset(); squawk.reset(); oil.reset(); disco.reset(); mohawk.reset(); trail.reset()
+            fares.reset(); glove.reset(); magnet.reset(); ejector.reset(); jet.reset(); goose.reset(); squawk.reset(); oil.reset(); disco.reset(); dog.reset(); slobber.reset(); mohawk.reset(); trail.reset()
             say("reset")
         }
         if n % 90 == 45 { oil.fire() }
@@ -235,6 +241,15 @@ func play(_ sc: Scenario) {
         oil.update(DT)
         puddles.update(oil.slicks)
         disco.update(DT)
+        if rig.has("dog") {
+            let (v, drift) = (taxi.v, taxi.drift)
+            taxi.v = 24 * max(0, sin(t * 0.7))
+            taxi.drift = jsFmod(t, 7) > 5 ? Drift(phase: "", lane: "", v: 0) : nil
+            dog.update(DT)
+            slobber.update(DT, from: rig.drool(taxi, dog.push))
+            taxi.v = v
+            taxi.drift = drift
+        }
         if rig.has("mohawk") {
             let v = taxi.v
             taxi.v = 24 * max(0, sin(t * 0.7))
@@ -349,6 +364,11 @@ func play(_ sc: Scenario) {
             }
             row.append(("disco", .o([("spin", r(rig.discoSpin)), ("stars", .a(list)),
                                      ("floor", .a([-12.0, 0, 12].map { .b(dancingAt(taxi.x + $0, taxi.z + $0)) }))])))
+        }
+        if rig.has("dog") {
+            let laid = zip(earTubes, rig.dogEars()).map { points($0.laid($1)) }
+            row.append(("dog", .a(laid + [rig.dogTongue().map { points(tongueTube.laid($0)) } ?? .null])))
+            row.append(("slobber", .a(slobber.shown.map { .a(drawnAt($0.p, $0.q, $0.s) + [.n($0.a)]) })))
         }
         if rig.has("mohawk") { row.append(("mohawk", points(crestHair.bent(rig.crest, way: rig.crestWay)))) }
         if sc.slide { row.append(("slide", .a(slide.flares.map { $0.visible ? .a(xyz($0.scale)) : .null }))) }

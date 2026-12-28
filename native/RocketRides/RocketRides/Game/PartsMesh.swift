@@ -6,7 +6,7 @@ import simd
 // the paint are TaxiParts.swift's.
 //
 // The kit holds every mesh with its fitted geometry (tools/kit.mjs fits them once before the dump). The
-// glove's coil, the seat's, the goose's neck and the mohawk's hair are bent every frame, so the kit holds them
+// glove's coil, the seat's, the goose's neck, the dog's ears and tongue and the mohawk's hair are bent every frame, so the kit holds them
 // straight, and `patches` hands the renderer the bent ones. The web's two arcs hold eight bolts each in one
 // geometry and draw one of them; the kit holds a node a bolt. A hat goes on a head, and a node here
 // cannot change parents, so each of the shop's hats is four: on the roof, on the goose, on the ball and on the ejector seat.
@@ -24,6 +24,7 @@ final class PartsMesh {
     private let goose: (bird: KitNode, meshes: [KitNode], head: KitNode, jaw: KitNode)?
     private let disco: (post: KitNode, ball: KitNode, rig: KitNode)?
     private let hats: [(id: String, roof: KitNode, goose: KitNode, disco: KitNode, seat: KitNode)]
+    private let tongue: KitNode?
     /// The paint exhaust: one node, with the paint in it a run of its own colors (`patches`).
     private let pipes: KitNode?
     /// The rear spoiler: one node, bolted through the trunk lid.
@@ -97,6 +98,15 @@ final class PartsMesh {
             }
         }
         hats = worn
+        // The ears hang under the hat, so they are in every copy of it and hidden with it. A full bake has them put away.
+        for ear in ["taxi-part-dog-ear-left", "taxi-part-dog-ear-right"].flatMap({ kit.all($0) }) {
+            ear.visible = true
+            ear.scale = SIMD3(repeating: 1)
+        }
+        // Grafted by itself too, as a hat can be.
+        let dogTongue = "taxi-part-dog-tongue"
+        tongue = kit.node(dogTongue, under: taxi) ?? kit.node(dogTongue).map { kit.clone($0, under: taxi) }
+        if tongue == nil { lost.append(dogTongue) }
         // The hair hangs under the hat, so it is in every copy of it and hidden with it. A full bake has it put away.
         for hair in kit.all("taxi-part-mohawk-crest") {
             hair.visible = true
@@ -234,6 +244,7 @@ final class PartsMesh {
             h.seat.position = f3(rig.seatHat)
             show(h.roof, on && !bird && !ball && !chair)
         }
+        if let tongue { show(tongue, rig.dogTongue() != nil) }
     }
     private func strike(_ bolts: [KitNode], _ now: Magnet.Bolt?) {
         for (n, bolt) in bolts.enumerated() {
@@ -248,6 +259,7 @@ final class PartsMesh {
     // MARK: What bends, and the mirror ball
 
     private var coil: Flexible? = nil, chair: Flexible? = nil, neck: Flexible? = nil
+    private var dog: [String: Flexible] = [:]
     private var crest: Crest? = nil
     private var mirrors: MirrorBall? = nil
     /// The paint in the pipes, and a number that moves with it (Game/PaintTrail.swift).
@@ -259,7 +271,7 @@ final class PartsMesh {
     /// Towards the camera the ball is seen from: the game's, or the startup screen's.
     var view = VIEW_DIR
     private var version = 0
-    /// The coils and the neck, laid along this frame's curves, and what the ball's tiles show. Nothing
+    /// The coils, the neck, the ears and the tongue, laid along this frame's curves, and what the ball's tiles show. Nothing
     /// while none of them is on the car.
     func patches(bake: (String) -> BakedMesh?) -> [TaxiPatch] {
         var out: [TaxiPatch] = []
@@ -288,6 +300,17 @@ final class PartsMesh {
             if let neck {
                 let at = rig.gooseNeck()
                 let bent = neck.laid(at.curve, wide: at.wide)
+                out.append(TaxiPatch(name: name, positions: bent.positions, normals: bent.normals, version: version))
+            }
+        }
+        if rig.has("dog") {
+            let ears = rig.dogEars()
+            for (name, curve) in [("taxi-part-dog-ear-left", ears[0]), ("taxi-part-dog-ear-right", ears[1]), ("taxi-part-dog-tongue", rig.dogTongue())] {
+                guard let curve else { continue }
+                if dog[name] == nil {
+                    dog[name] = bake(name).map { name.hasSuffix("tongue") ? dogTongueStrap($0.positions, $0.normals) : dogEarStrap($0.positions, $0.normals) }
+                }
+                guard let bent = dog[name]?.laid(curve) else { continue }
                 out.append(TaxiPatch(name: name, positions: bent.positions, normals: bent.normals, version: version))
             }
         }

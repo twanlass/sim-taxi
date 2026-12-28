@@ -220,8 +220,8 @@ function coat(tris, name, finish) {
 }
 
 /**
- * Both rows of teeth in one piece, like a set of dentures: a white band round the inside of the lip with points on its edge.
- * Tyler, 2026-12-28, on teeth that were each their own cone: "one white mesh with some pokey bits".
+ * Both rows of teeth in one mesh, like a set of dentures: even, flat triangles that touch, or nearly, at the gum. Tyler,
+ * 2026-12-28, sent a photo of a great white for them, after teeth that were each a cone and then a band with "pokey bits".
  */
 function dentures() {
   const [c, s] = [Math.cos(GAPE.turn), Math.sin(GAPE.turn)];
