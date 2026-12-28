@@ -155,6 +155,8 @@ final class CrashWire {
     private lazy var seatedRider = SeatedRiderNode { [unowned self] in self.game.parts?.ejector }
     /// The taxi's plume and the racer's.
     private lazy var plumes: [TapeNode] = game.fx.map { PlumeTapeNode.all($0.locoFlame) + PlumeTapeNode.all($0.racerFlame) } ?? []
+    /// The rocket engine's fire, which is on the taxi's own tree on the web.
+    private lazy var jetFire: TapeNode? = game.parts.map { JetTapeNode($0.rig) }
     private var guestTapeNodes: [ObjectIdentifier: [TapeNode]] = [:]
     private var tapeRoots: [TapeNode] {
         var out = taxiTapeNodes
@@ -166,6 +168,7 @@ final class CrashWire {
         }
         out += plumes
         out.append(seatedRider)
+        if let jetFire { out.append(jetFire) }
         if let reels { out += reels.tapeRoots() }
         return out
     }
@@ -203,7 +206,7 @@ final class CrashWire {
     private var whitened = false
     private var kitTaxiPaint: [KitNode] = []
     private static let FLASHED: Set<String> = Set(TaxiPartsRig.PAINTED.map(\.name)
-        + ["taxi-bumper-front", "taxi-bumper-rear", "taxi-bumper-bar", "taxi-wheel-left", "taxi-wheel-right"])
+        + ["taxi-bumper-front", "taxi-bumper-rear", "taxi-bumper-bar", "taxi-wheel-left", "taxi-wheel-right", "taxi-part-hood-rocket"])
     private var kitParts: [(CrNode, KitNode, Bool)] = []         // (stand-in, kit node, whole transform)
     /// The kit nodes under the taxi whose whole pose is a stand-in's, which is on the tape itself.
     private(set) var riggedNodes: Set<Int> = []
@@ -507,8 +510,7 @@ final class CrashWire {
         let taxi = game.traffic.taxi
         // Before the wreck crumples it: the nodes are as the last frame posed them.
         extraLife.start(kit: game.kit, bake: game.bake)
-        parts.owned.lose("life")
-        parts.wear()
+        parts.useItem("life")
         taxiDamage.scuff(x, z)
         game.traffic.wreckShell(taxi)
         // Left where it was hit, with a turn on it and no slide: the new one appears on the same spot.

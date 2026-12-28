@@ -2561,7 +2561,7 @@ the same guards they do.
 |---|---|---|
 | Left stick | Steer: free driving's heading, in the touch knob's units (`STICK_TRAVEL`) past gamepad.js's 0.22 radial dead zone | Moves a menu's selection, as the d-pad does |
 | ✕, R2 (over 0.35) | Gas (Loco's pedal) | ✕ picks in a menu, and is the tap elsewhere: the next backstory line, the day card, the iris, the run end, the New Move card |
-| △ (a Joy-Con's top button) | The Shop button, off duty | — |
+| △ (a Joy-Con's top button) | The Shop button, off duty; otherwise uses [the item](gameplay.md#the-item-slot) | — |
 | □, L2 | Brake (wins a tie with the gas) | — |
 | L1, R1 | Slide: the brake again | — |
 | ○, Options | Pause | Back; resume from pause |
@@ -2781,7 +2781,7 @@ clone could not resolve the older commits.
 | `Game/RepairStorm.swift` | `src/game/repairstorm.js`, `src/geometry/repairstorm.js` | b9ce1cb |
 | `Game/GarageDeck.swift`, `PackOpening.swift`, `UI/GarageMenuView.swift` | `src/game/garagecards.js`, `src/game/packopening.js` | 8812dd71 |
 | `Game/TaxiParts.swift`, `Game/TaxiMesh.swift` (`wear`), `tools/kit.mjs` (the fitted parts) | `src/geometry/taxiparts.js`, `src/geometry/streettaxi.js`, `src/geometry/taxi.js` (`setParts`) | f3dcb872 |
-| `Game/Upgrades.swift`, `PartSprings.swift`, `Tumble.swift`, `StreetParts.swift`, `RiderFall.swift`, `Magnet.swift`, `Ejector.swift`, `Goose.swift`, `Squawk.swift`, `SlideSparks.swift`, `Disco.swift`, `Mohawk.swift`, `PaintTrail.swift`, `ExtraLife.swift`, `PartsRig.swift`, `PartsMesh.swift`, `PartsWire.swift`, `tools/partstrace` | `src/game/upgrades.js`, `src/game/streetparts.js`, `src/game/tumble.js`, `src/game/magnet.js`, `src/game/ejector.js`, `src/game/riderfall.js`, `src/game/goose.js`, `src/game/squawk.js`, `src/game/slidesparks.js`, `src/game/disco.js`, `src/game/mohawk.js`, `src/geometry/mohawk.js`, `src/game/sparkles.js`, `src/game/painttrail.js`, `src/util/gputrail.js`, `src/geometry/paintpipe.js`, `src/game/extralife.js`, `src/geometry/halo.js`, `src/geometry/taxi.js` (`buildUpgrades`), `src/geometry/flex.js`, `src/geometry/mirrorball.js`, `src/geometry/boxingglove.js`, `src/geometry/magnet.js`, `src/geometry/rooftoys.js`, `src/geometry/ejectorseat.js` | 9cf009d1 |
+| `Game/Upgrades.swift`, `PartSprings.swift`, `Tumble.swift`, `StreetParts.swift`, `RiderFall.swift`, `Magnet.swift`, `Ejector.swift`, `Jet.swift`, `Goose.swift`, `OilSlick.swift`, `Squawk.swift`, `SlideSparks.swift`, `Disco.swift`, `Mohawk.swift`, `PaintTrail.swift`, `ExtraLife.swift`, `PartsRig.swift`, `PartsMesh.swift`, `PartsWire.swift`, `tools/partstrace` | `src/game/upgrades.js`, `src/game/streetparts.js`, `src/game/tumble.js`, `src/game/magnet.js`, `src/game/ejector.js`, `src/game/jet.js`, `src/game/riderfall.js`, `src/game/goose.js`, `src/game/oilslick.js`, `src/game/squawk.js`, `src/game/slidesparks.js`, `src/game/disco.js`, `src/game/mohawk.js`, `src/geometry/mohawk.js`, `src/game/sparkles.js`, `src/game/painttrail.js`, `src/util/gputrail.js`, `src/geometry/paintpipe.js`, `src/game/extralife.js`, `src/geometry/halo.js`, `src/geometry/taxi.js` (`buildUpgrades`), `src/geometry/flex.js`, `src/geometry/mirrorball.js`, `src/geometry/boxingglove.js`, `src/geometry/magnet.js`, `src/geometry/oilplate.js`, `src/geometry/rooftoys.js`, `src/geometry/ejectorseat.js`, `src/geometry/jetengine.js` | 9cf009d1 |
 | `Game/CarDamage.swift` | `src/game/cardamage.js` | b6acc948 |
 | `Game/RepairFx.swift` | `src/game/repairfx.js` | 4587615f |
 | `Game/Errands.swift` | `src/main.js`: `routeTo`, `scriptedRouteTo`, `freeStops`, `canRepair`, `canFuel`, `resumeJob`, `divertToParcel`, the depot run's and the lots' hooks (L1669-1855), the picker's package branch, the `detoured` re-plan (L9597), the courier's events (L10148) | f18cf74e |
@@ -3442,7 +3442,7 @@ The garage is a room of the game's own renderer, with a deck of cards over it in
 
 ## The rest of the shop's parts (port of #995)
 
-The glove, the rider magnet, the ejector seat, the goose, the disco ball, the hats, the paint exhaust and the extra life, and what all fifteen
+The glove, the rider magnet, the oil slick, the ejector seat, the rocket engine, the goose, the disco ball, the hats, the paint exhaust, the rear spoiler and the extra life, and what all twenty
 parts do to the drive. The garage sells them (`PartsWire` sets `Game.shopStock`), and `-parts glove,goose` (or
 `all`) puts them on without a visit, as `?parts=` does on the web.
 
@@ -3451,7 +3451,9 @@ parts do to the drive. The garage sells them (`PartsWire` sets `Game.shopStock`)
 | `game/upgrades.js` | `Upgrades.swift` (`TaxiParts`, prices, the offer) |
 | `geometry/taxi.js` `buildUpgrades`, `geometry/flex.js`, the parts' numbers | `PartsRig.swift` (the pose, no kit), `PartsMesh.swift` (onto the nodes) |
 | `game/streetparts.js`, `game/tumble.js` | `StreetParts.swift`, `Tumble.swift` |
-| `game/{magnet,ejector,riderfall,goose,squawk,slidesparks}.js`, `game/{disco,sparkles}.js` | a file each, `Disco.swift` for the last two |
+| `game/{magnet,ejector,jet,riderfall,goose,oilslick,squawk,slidesparks}.js`, `game/{disco,sparkles}.js` | a file each, `Disco.swift` for the last two |
+| `game/slobber.js` | `Slobber.swift` (the drops; the kit's `slobber` pool draws them) |
+| `geometry/dogears.js`, `game/dog.js` | `Dog.swift` (the curves, no kit; `PartsMesh.swift` bends the meshes) |
 | `geometry/mohawk.js`, `game/mohawk.js` | `Mohawk.swift` (the bend and its springs, no kit; `PartsMesh.swift` hands over the hair) |
 | `geometry/mirrorball.js` | `MirrorBall` in `PartsMesh.swift` |
 | `game/partloss.js`, `geometry/taxi.js` `trunkLoad` | `PartLoss.swift`, `TaxiDamageRig.trunkLoad` |
@@ -3459,7 +3461,7 @@ parts do to the drive. The garage sells them (`PartsWire` sets `Game.shopStock`)
 | `main.js`'s wiring | `PartsWire.swift` |
 
 **The trunk's load has no node in the kit.** `TaxiDamageRig.trunkLoad` is a transform under the damage rig's group,
-so the replay's tape has it, and `PartsRig` puts the magnet, its mount and the seat through it. The seat's own
+so the replay's tape has it, and `PartsRig` puts the magnet, its mount, the seat and the rocket through it. The seat's own
 root (`taxi-eject`) is left alone, because the garage drops the seat onto the car by moving that. A part that has
 been torn off is out of `fitted` at once and drawn (`PartsRig.drawn`) until it has landed. Checked in the cloud
 against the web's modules: the magnet, the seat, the hood with the motor's hole and a whole tear agree to 1e-5.
@@ -3467,7 +3469,7 @@ against the web's modules: the magnet, the seat, the hood with the motor's hole 
 **One call when a part changes: `game.parts?.wear()`,** after changing `game.parts!.owned` (a `TaxiParts`). It
 calls `setTaxiFit` for the four looks above and hands the rest to the rig, the collisions and the drive.
 
-- **The two coils, the goose's neck and the mohawk's hair are bent on the CPU.** The kit holds them straight, and each frame's shape
+- **The two coils, the goose's neck, and the dog's ears and tongue and the mohawk's hair are bent on the CPU.** The kit holds them straight, and each frame's shape
   goes to the renderer as a `TaxiPatch` with positions and normals.
 - **The mirror ball is a color rewrite, not a shader.** A tile is flat and the camera never turns, so a tile is
   one color. A new case in `Shaders.metal` would also turn away the 2017 Apple TV's stored pipelines. The web
@@ -3475,8 +3477,8 @@ calls `setTaxiFit` for the four looks above and hands the rest to the rig, the c
 - **An arc is eight nodes.** The web draws a run of one geometry's index; `tools/kit.mjs` cuts each arc into
   `taxi-magnet-zap-0...7` and `taxi-magnet-beam-0...7`, one shown at a time.
 - **There are four of each hat,** because a node cannot change parents: on the roof, the goose, the ball and
-  the ejector seat. The beanie, the cowboy hat and the mohawk were grafted into the kit (`tools/kitgraft.mjs --worn beanie,cowboy`, `--worn mohawk`),
-  so `PartsMesh` puts them on the taxi itself; a full bake has them there already.
+  the ejector seat. The beanie, the cowboy hat, the dog ears and the mohawk were grafted into the kit (`tools/kitgraft.mjs --worn beanie,cowboy`,
+  `--worn mohawk`, and `--worn dog`, which brings the tongue as a node of its own), so `PartsMesh` puts them on the taxi itself; a full bake has them there already.
 - **The monster wheels** are five nodes, `taxi-part-monster-*`, grafted the same way
   (`--worn monster-front-left,monster-front-right,monster-rear-left,monster-rear-right,monster-frame`). `TaxiPartsRig`
   hangs the front pair on the stock wheels so they steer. `Car.ride` stands the taxi up, `Game/Rollover.swift` is
@@ -3485,6 +3487,15 @@ calls `setTaxiFit` for the four looks above and hands the rest to the rig, the c
 - **The rider in the ejector seat is posed in the world every frame,** where the web hangs them off the seat.
   The crash tape gets them as a node of their own (`SeatedRiderNode`, `GuestTape.swift`). The air behind an
   ejected rider is one node, `eject-stream`, whose every corner is rewritten as a `TaxiPatch`.
+- **The rocket engine is a group, grafted whole** (`kitgraft.mjs --worn jet`): `taxi-jet`, the engine and four flames, one
+  shown at a time. The same graft brings its steel trunk (`taxi-part-jet-mount`) and the red hood
+  (`taxi-part-hood-rocket`), which `TaxiDamageRig` shows and swings as it does the other hoods. Its shake and its fire are `PartsRig.jet`, which is on the crash tape as a node of its own
+  (`JetTapeNode`), since on the web they are meshes on the taxi's tree.
+- **The rear spoiler** is one node, grafted the same way (`--worn spoiler`), and goes up with the trunk's load. Its kick is
+  `landingKick` in `StreetParts.swift`, off `Traffic.onTaxiLand`.
+- **The slicks are one mesh the app rewrites,** `oil-slicks`, as the tire marks are (`OilPuddles` in
+  `OilSlick.swift`). It and the plate's works (`taxi-oil`) were grafted into the kit
+  (`tools/kitgraft.mjs --names oil-slicks --worn oil`), and `PartsMesh` puts the works on the taxi.
 - The ball's stars are clones of the fender's glint quad.
 - **The paint exhaust's trail is a map read by the city shader** (`Game/PaintTrail.swift`, `trailPaint` in
   `Render/Weather/WeatherSnow.h`), handed over like the snow's tracks: a byte a texel, one texture per frame in
@@ -3505,11 +3516,19 @@ ejector seat, as on the web. The goose is silent on both until there are recordi
   are taken out of the object while they are written: opening three of one property's at once is an exclusivity
   fault, which compiles clean and kills the app on the first ghost. 2026-12-27: the whole `Game` driven headless on
   Linux through a car wreck, a wall wreck and a second wreck with no life left; not yet run on a phone.
+  **A tie in depth is hidden here and drawn on the web** (`depthRead` is `.less`, three's default is less or equal), so
+  a body drawn over a depth-only copy of itself has to stand in front of it. The ghost did not, and the first phone
+  build showed the ink's outline alone (Tyler, 2026-12-28).
+
+- **The item slot** is `ItemSlotView` in `UI/HUDView.swift`, off `PartsWire.item`; an item calls `startItem` and `useItem` there,
+  one the player taps has a case in `tapItem`, and `RideChipView` beside the cargo box is who is aboard
+  ([gameplay.md](gameplay.md#the-item-slot)). `-uipreview item` and `itemused` show it.
 
 **It needs a new `kit.bin`.** Without one the log says which nodes are missing, and the parts work unseen.
 `tools/partstrace.mjs` runs eleven scripted drives on both and compares every number the parts draw from; see
 the head of that file for the two commands. 2026-12-25: 18,300 lines each, the same to the sixth decimal but
 for a car the glove has sent rolling, which drifts apart by up to 0.003 units.
+The oil slick's drive, 2026-12-28: tapped every second and a half: 2,456 lines, 126 spins and 39 slicks used up, the same to the ninth decimal.
 
 ## Special riders in Arcade's shifts (port of #994)
 

@@ -3,7 +3,7 @@ import simd
 
 // main.js's wiring of the shop's parts: what is on the taxi (`garageParts`, `wearParts`), each part's
 // logic built over the taxi and the board, and what they shake, throw, buzz and sound. The logic is
-// StreetParts, Magnet, Ejector, Goose, Squawk, Disco, Mohawk and SlideSparks.swift; the meshes PartsMesh.swift.
+// StreetParts, Magnet, Ejector, Jet, Goose, Squawk, Disco, Dog, Mohawk and SlideSparks.swift; the meshes PartsMesh.swift.
 //
 // Nothing here acts on a celebrity's photographers or a special rider: those are not in the app.
 
@@ -11,6 +11,13 @@ private let BUMP_SHAKE = 0.35
 private let BUMP_SHAKE_PER_UNIT = 0.03
 /// `color('magnetZap')`.
 private let MAGNET_SPARK = colorHex(0x8FE3FF)
+
+/// `COP_SQUEAL_FAR`: past here a bump is not heard.
+private let HEARD_FAR = 55.0
+/// `OIL_TYRES`: a car's four (`COP_REAR`, and the front pair as far ahead), the front ones lighter.
+private let OIL_TYRES = [(-1.0, 1.0), (1.0, 0.6)].flatMap { end, strength in
+    [-1.0, 1.0].map { (along: -end * COP_REAR.x, across: $0 * COP_REAR.z, strength: strength) }
+}
 
 extension ShopStock {
     /// The garage's counter over the taxi's own parts. `wear` puts what is fitted on the car.
@@ -27,10 +34,17 @@ final class PartsWire {
     let rig: PartsRig
     let magnet: Magnet
     let ejector: Ejector
+    let jet: Jet
     let glove: Glove
     let goose: Goose
     let squawk = Squawk()
+    let oil: OilSlick
+    let puddles = OilPuddles()
+    /// Rubber along each tire of whatever is going round on the oil.
+    private var oilTrails: [(car: Car, trail: TyreTrail)] = []
     let disco: Disco
+    let dog: Dog
+    let slobber = Slobber()
     let mohawk: Mohawk
     let trail: PaintTrail
     private(set) var slides: SlideSparks! = nil
@@ -52,6 +66,8 @@ final class PartsWire {
         let traffic = game.traffic, taxi = traffic.taxi
         magnet = Magnet(taxi: taxi, rig: rig, fitted: { rig.has("magnet") })
         ejector = Ejector(taxi: taxi, rig: rig, fitted: { rig.has("eject") }, heightAt: { Sightline.heightAt($0, $1) })
+        jet = Jet(taxi: taxi, rig: rig, fitted: { rig.has("jet") })
+        rig.fireInk = { [weak game] in game?.fx?.locoFlame.layerColors }
         glove = Glove(cars: { traffic.cars }, taxi: taxi, fitted: { rig.has("glove") },
                       height: { rig.pose().position.y }, room: tossRoom, ground: tossGround)
         goose = Goose(taxi: taxi, fitted: { rig.has("goose") },
@@ -68,7 +84,20 @@ final class PartsWire {
                           return Goose.Flyer(x: p.x, y: p.y, z: p.z, stunned: p.stun > 0, stun: { heli.stun($0) })
                       },
                       pose: { rig.goose = $0 })
+        oil = OilSlick(cars: { traffic.cars }, taxi: taxi, fitted: { rig.has("oil") },
+                       // Flat road only: not a lawn, a kerb, or an arched bridge, which it would lie through.
+                       road: { [unowned game] x, z in
+                           Sightline.heightAt(x, z) < 0.05 && !(game.fx?.taxiFx.onGrass(x, z) ?? false)
+                               && abs(deckHeightAt(x, z).y) < 0.02 && !overRiver(x, z)
+                       },
+                       room: tossRoom, pose: { rig.oil = $0 },
+                       onOut: { [unowned game] cop in
+                           guard let story = game.story else { return }
+                           if !story.patrols.contains(where: { $0.spunOut(cop) }) { story.robbery?.spunOut(cop) }
+                           if let crash = game.crash { crash.reels?.spotter.lost(crash.simClock, 1) }
+                       })
         disco = Disco(taxi: taxi, rig: rig, fitted: { rig.has("disco") })
+        dog = Dog(taxi: taxi, height: { rig.pose().position.y }, fitted: { rig.has("dog") }, pose: { rig.dog = $0 })
         mohawk = Mohawk(taxi: taxi, height: { rig.pose().position.y }, fitted: { rig.has("mohawk") }, pose: { rig.crest = $0 })
         trail = PaintTrail(rng: Rng(Int(game.runSeed) + 877))
         drops = game.kit?.node(PaintTrail.poolName)
@@ -76,6 +105,8 @@ final class PartsWire {
         slides = SlideSparks(throwing: { [unowned game] t in
             game.fx?.sparks.burst(t.x, t.y, t.z, t.yaw, t.count, t.v, reach: t.reach, lift: t.lift, floor: t.floor, tint: t.tint)
         }, onStep: { [unowned game] in game.onSound?(.haptic("drift")) })
+        // Baked hidden, as every empty pool is (GameFx `pose`).
+        if let pool = game.kit?.node(Slobber.poolName) { pool.visible = true } else { print("[native] parts: the kit lacks \(Slobber.poolName): re-bake it") }
         if let kit = game.kit, let group = game.taxiMesh?.group {
             let f = PartsFx(kit: kit, taxi: group)
             let lost = f.missing + (game.taxiMesh?.street?.missing ?? [])
@@ -94,28 +125,65 @@ final class PartsWire {
         owned.put(named.map { (id: $0, level: 1) })
         wear()
     }
+    // MARK: The item slot
+
+    /// itemslot.js: the one-use item in hand, `left` of it (1...0) while it is going, and how many have been used, with
+    /// the last of them, which is what the slot pops on (UI/HUDView.swift).
+    struct Item: Equatable {
+        var id: String? = nil
+        var left: Double? = nil
+        var spent = 0
+        var last: String? = nil
+    }
+    private(set) var item = Item()
+    /// main.js `tapItem`: the slot was tapped, or the pad's △ pressed. What each item with `tap` in the stock does, and
+    /// whether it went off; a no keeps the item.
+    func tapItem() -> Bool {
+        guard !game.replaying, !(game.fares?.state.gameOver ?? false) else { return false }
+        switch item.id {
+        case "oil": return oil.fire()
+        default: return false
+        }
+    }
+    /// main.js `startItem`: it has gone off, and goes on for a while. Call it as `left` runs down.
+    func startItem(_ id: String, left: Double = 1) {
+        if item.id == id { item.left = (max(0, min(1, left)) * 100).rounded() / 100 }
+    }
+    /// main.js `useItem`: it is used up, and off the taxi.
+    func useItem(_ id: String) {
+        guard item.id == id else { return }
+        item.spent += 1
+        item.last = id
+        owned.lose(id)
+        wear()
+    }
+
     /// main.js `wearParts`: what is fitted, on the drawn taxi and in the places the sim reads it off the
     /// car. Whoever changes `owned` calls this after.
     func wear() {
         if loss == nil, let crash = game.crash { breakable(crash) }
         rig.fitted = owned.parts()
+        let carried = itemOn(rig.fitted)
+        if carried != item.id { item.id = carried; item.left = nil }
         let gear = owned.gear(), taxi = game.traffic.taxi
         taxi.armor = gear.armor
-        taxi.motor = gear.top
+        taxi.motor = gear.top * gear.loco
         taxi.monster = rig.has("monster")
-        game.crash?.taxiRig.hold(glove: rig.has("glove"), trunk: rig.has("magnet") || rig.has("eject"))
+        game.crash?.taxiRig.hold(glove: rig.has("glove"), trunk: PartsWire.TRUNK.contains { rig.has($0) })
         game.setTaxiFit(TaxiFit(rig.has))
         if rig.has("life") { game.crash?.extraLife.warm(kit: game.kit, bake: game.bake) }
     }
 
-    /// main.js `partLoss`: a hit hard enough, low enough, and whichever of the two is on the trunk comes off.
+    /// What goes on the trunk, one at a time.
+    private static let TRUNK = ["magnet", "eject", "spoiler", "jet"]
+    /// main.js `partLoss`: a hit hard enough, low enough, and whichever of them is on the trunk comes off.
     private func breakable(_ crash: CrashWire) {
         let node = crash.taxiRig.trunkLoad
         rig.load = { (node.position, node.quaternion, node.scale.x, node.visible) }
         if TaxiDamageRig.PARTS_HOLD { return }
         let game = self.game, rig = self.rig
         let l = PartLoss(taxi: game.traffic.taxi, damage: crash.taxiRig,
-                         carried: { rig.has("magnet") ? "magnet" : rig.has("eject") ? "eject" : nil },
+                         carried: { PartsWire.TRUNK.first { rig.has($0) } },
                          busy: { [unowned self] in magnet.busy || ejector.busy },
                          // Off the car's books at once, and drawn until it has landed.
                          lose: { [unowned self] id in owned.lose(id); wear(); rig.torn = id },
@@ -140,7 +208,7 @@ final class PartsWire {
     func tryOn(_ ids: PartLevels) {
         rig.fitted = ids
         rig.gloveOut = 0
-        game.crash?.taxiRig.hold(glove: rig.has("glove"), trunk: rig.has("magnet") || rig.has("eject"))
+        game.crash?.taxiRig.hold(glove: rig.has("glove"), trunk: PartsWire.TRUNK.contains { rig.has($0) })
         game.setTaxiFit(TaxiFit(rig.has))
     }
 
@@ -163,10 +231,29 @@ final class PartsWire {
             let bill = rig.gooseBill()
             squawk.update(dt, from: (at: bill.at, way: bill.way, carry: V3(cos(taxi.yaw) * taxi.v, 0, -sin(taxi.yaw) * taxi.v)))
         } else { squawk.update(dt) }
+        updateOil(dt)
         disco.update(dt)
+        dog.update(dt)
+        slobber.update(dt, from: rig.drool(taxi, dog.push))
         mohawk.update(dt)
         // The chameleon paint: new colours every shift.
         game.taxiMesh?.parts.paint.setCoat(game.waves.state.wave)
+    }
+    /// After the Loco plume, which it burns with.
+    func updateJet(_ dt: Double, boosting: Bool) {
+        let taxi = game.traffic.taxi
+        jet.update(dt, boosting || taxi.drift?.phase == "carry" || taxi.freeKick > 0)
+    }
+    private func updateOil(_ dt: Double) {
+        oil.update(dt)
+        let cars = game.traffic.cars
+        oilTrails.removeAll { t in t.car.crashed || !cars.contains { $0 === t.car } }
+        for t in oilTrails {
+            t.trail.update(x: t.car.x, z: t.car.z, yaw: t.car.yaw) { [unowned game] x, z, yaw, strength in
+                game.fx?.skids.add(x, z, yaw, strength)
+            }
+        }
+        puddles.update(oil.slicks)
     }
     /// main.js `layPaint`, after the taxi has been posed for the frame.
     func layPaint(_ dt: Double) {
@@ -199,10 +286,16 @@ final class PartsWire {
     func reset() {
         magnet.reset()
         ejector.reset()
+        jet.reset()
         goose.reset()
         squawk.reset()
+        oil.reset()
+        oilTrails = []
+        puddles.update([])
         glove.reset()
         disco.reset()
+        dog.reset()
+        slobber.reset()
         mohawk.reset()
         trail.reset()
     }
@@ -216,13 +309,25 @@ final class PartsWire {
         game.taxiMesh?.street?.haloOut = game.shopOpen
         game.taxiMesh?.street?.holiday = TaxiMesh.holiday
         game.taxiMesh?.street?.pose(zap: magnet.zap, beam: magnet.beam, sun: game.weather?.look.sunDirection ?? V3(0, 1, 0), dark: max(dark, runningLightsAt(taxi.x, taxi.z)))
-        fx?.pose(ejector: ejector, squawk: squawk, disco: disco, slides: slides)
+        fx?.pose(ejector: ejector, squawk: squawk, disco: disco, slides: slides,
+                 oil: (puddles.visible, 0.35 + 0.65 * wSmoothstep(game.weather?.look.sunIntensity ?? 2.6, 0.3, 2.6)))
     }
 
     // MARK: What it looks, feels and sounds like
 
     private func listen() {
         let game = self.game
+        // main.js `traffic.onTaxiLand`: with the spoiler on, a landing comes down on the drift's first kick.
+        game.traffic.onTaxiLand { [unowned self] e in
+            let taxi = game.traffic.taxi
+            guard owned.level("spoiler") > 0, !(game.fares?.state.gameOver ?? false), !taxi.crashed,
+                  let k = landingKick(v: e.v, big: e.big, top: boostCruise(), cruise: SPEED) else { return }
+            if let drive = game.freeDrive {
+                drive.kick(k.seconds, k.speed)
+                taxi.v = max(taxi.v, k.speed)
+                game.onSound?(.haptic("drift-kick"))
+            } else { game.boost.topUp(DRIFT_CHAIN.fuel[0]) }
+        }
         // A rider landing on the magnet: a small thump. No sound until there is a recording of one.
         magnet.onSnap.append { [unowned game] at in
             game.fx?.sparks.burst(at.x, at.y, at.z, game.traffic.taxi.yaw + Double.pi, 10, 6, floor: ROAD_Y, tint: MAGNET_SPARK)
@@ -251,6 +356,34 @@ final class PartsWire {
             if let car { game.fx?.dust.burst(car.x, car.z, 0, 10, 0.5) }
             game.camera.kickShake(BUMP_SHAKE)
             game.onSound?(.haptic("bump"))
+        }
+        // The oil slick: a squeal and rubber from whatever goes round on it, and dust where it stops. The plate and
+        // the pour are silent until there are recordings of them.
+        oil.onFire.append { [unowned self, unowned game] in startItem("oil"); game.onSound?(.haptic("pick")) }
+        oil.onSpent.append { [unowned self] in useItem("oil") }
+        oil.onSpin.append { [unowned self, unowned game] car, _ in
+            oilTrails.removeAll { $0.car === car }
+            if car.isTaxi {
+                if let fx = game.fx { oilTrails.append((car, TyreTrail(fx.taxiFx.axles))) }
+                game.onSound?(.play("skid", x: nil, z: nil))
+                game.camera.kickShake(BUMP_SHAKE)
+                game.onSound?(.haptic("bump"))
+            } else {
+                oilTrails.append((car, TyreTrail(tyres: OIL_TYRES)))
+                game.onSound?(.copSkid(x: car.x, z: car.z))
+            }
+        }
+        oil.onStop.append { [unowned self, unowned game] car in
+            oilTrails.removeAll { $0.car === car }
+            if !car.isTaxi { game.fx?.dust.burst(car.x, car.z, car.yaw, 10, 0.5) }
+        }
+        oil.onHit.append { [unowned game] car, at, other in
+            let taxi = game.traffic.taxi
+            if jsHypot(at.x - taxi.x, at.z - taxi.z) < HEARD_FAR { game.onCrashCue?(.thump(gain: 0.4)) }
+            game.fx?.impact.fire(at.x, at.z, 8, size: 0.5, y: ROAD_Y + 1)
+            game.fx?.dust.burst(at.x, at.z, 0, 8, 0.5)
+            if let other, other !== taxi { game.crash?.carDamage.hit(other, at.x, at.z, closing: 8) }
+            game.crash?.carDamage.hit(car, at.x, at.z, closing: 8)
         }
         // A punch is a bump for everything but the HP and the star: the bump's sound, a smaller shake, the
         // dent on the car it lands on, a box truck's load.

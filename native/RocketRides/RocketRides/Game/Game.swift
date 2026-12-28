@@ -507,6 +507,7 @@ final class Game {
         let floor = GarageRoom.UP + 0.05
         return GarageRoom(kit: kit, taxi: taxiMesh.group, hooks: GarageRoom.Hooks(
             wear: { [unowned parts] in parts.tryOn($0) },
+            dog: { [unowned parts] in parts.rig.dog = $0 },
             mohawk: { [unowned parts] in parts.rig.crest = $0 },
             mended: { [unowned self] in self.crash?.taxiDamage.preview($0) },
             place: { [unowned self] at in
@@ -977,9 +978,9 @@ final class Game {
     /// flame leaves it; what it does to the driving is the driving's to read.
     func setTaxiFit(_ fit: TaxiFit) {
         taxiMesh?.parts.set(fit)
-        crash?.taxiRig.fit(bar: fit.bar, engine: fit.engine)
+        crash?.taxiRig.fit(bar: fit.bar, engine: fit.motor, rocket: fit.jet)
         traffic.taxi.ride = fit.ride * TAXI_SCALE
-        traffic.taxi.sidePipes = fit.engine ? TAXI_SIDE_PIPES : nil
+        traffic.taxi.sidePipes = fit.jet ? TAXI_ROCKET_PIPE : fit.engine ? TAXI_SIDE_PIPES : nil
         traffic.taxi.noseReach = fit.bar ? TAXI_NOSE_BAR : TAXI_NOSE
     }
     var taxiFit: TaxiFit { taxiMesh?.parts.fit ?? TaxiFit() }
@@ -1298,7 +1299,8 @@ final class Game {
         boost.state.fuel = BOOST_DURATION     // Joystick mode's tank is bottomless
         // main.js `tickGasBoost`: its clock stands while something else has the wheel.
         if !taxi.staged { gasBoost.update(dt) }
-        taxi.motor = gasBoost.gear(parts?.owned.gear() ?? Gear()).top
+        let gear = gasBoost.gear(parts?.owned.gear() ?? Gear())
+        taxi.motor = gear.top * gear.loco
         taxi.gasBoost = gasBoost.active()
         boost.setTrickle(false)
         taxi.boost = boost.isEngaged() && !taxi.staged
@@ -1367,6 +1369,7 @@ final class Game {
         updateRoboLines(dt)                                  // main.js `updateRoboLines`
         story?.lateFx(dt)                                    // story: cop lights, cash trail, glows (L10286-10348)
         fx?.updateLate(dt, taxi: taxi, boosting: boost.isActive(), clock: crash?.simClock ?? waterTime)
+        parts?.updateJet(dt, boosting: boost.isActive())
         parts?.layPaint(dt)                                  // the paint exhaust
         parts?.updateSlides(dt)
         story?.streetFx(dt)                                  // L10284-10288: the racer's plume, the cops' and the race's rubber
@@ -1894,6 +1897,7 @@ final class Game {
     func geometries() -> [String: DynamicGeometry] {
         var out = fx?.geometries() ?? [:]
         if let roadwork { out.merge(roadwork.drawGeometries()) { a, _ in a } }
+        if let parts { out.merge(parts.puddles.geometries()) { a, _ in a } }
         if let crash, !crash.replaying { out.merge(crash.extraLife.geometries()) { a, _ in a } }
         if routeLine.visible { out["route-line"] = routeLine.geometry }
         if rivalLine.visible { out["rival-line"] = rivalLine.geometry }
@@ -1927,6 +1931,7 @@ final class Game {
             out["boat-wake"] = InstanceSet(count: wake.alphas.count, matrices: wake.matrices, colors: [], alphas: wake.alphas)
         }
         for flock in flocks { out.merge(flock.instances()) { a, _ in a } }
+        if let parts { out.merge(parts.slobber.instances()) { a, _ in a } }
         if let story { out.merge(story.instances()) { a, _ in a } }   // story: the cash trail
         if let offDuty { out.merge(offDuty.instances()) { a, _ in a } }   // Santa's presents
         out.merge(carGhosts.instances()) { a, _ in a }

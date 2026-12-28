@@ -57,20 +57,22 @@ const shots = await page.evaluate(async (size) => {
     out[id] = renderer.domElement.toDataURL('image/webp', 0.9);
     scene.remove(object);
   }
-  const FROM = { bar: [1, 0.35, 0.9], engine: [0.9, 0.6, 1], tyres: [0.5, 0.15, 1], monster: [0.6, 0.2, 1], glove: [0.7, 0.35, 1], magnet: [-0.55, 1, 0.35],
-    cham: [0.8, 0.5, 1], eject: [1, 0.35, 0.6], goose: [0.7, 0.3, 1], disco: [0.6, 0.3, 1], paint: [-0.8, 0.6, 0.7], sombrero: [0.6, 0.5, 1], beanie: [0.6, 0.3, 1], cowboy: [1, 0.42, 0.62], mohawk: [0.45, 0.3, 1] };
+  const FROM = { bar: [1, 0.35, 0.9], engine: [0.9, 0.6, 1], tyres: [0.5, 0.15, 1], monster: [0.6, 0.2, 1], glove: [0.7, 0.35, 1], magnet: [-0.55, 1, 0.35], oil: [-1, 0.42, 0.62], jet: [-0.75, 0.6, 1],
+    cham: [0.8, 0.5, 1], eject: [1, 0.35, 0.6], spoiler: [-0.7, 0.75, 0.8], goose: [0.7, 0.3, 1], disco: [0.6, 0.3, 1], paint: [-0.8, 0.6, 0.7], sombrero: [0.6, 0.5, 1], beanie: [0.6, 0.3, 1], cowboy: [1, 0.42, 0.62], dog: [1, 0.3, 0.75], mohawk: [0.45, 0.3, 1] };
   for (const [id, from] of Object.entries(FROM)) {
     const car = createTaxiMesh();
     car.setParts({ [id]: 1 });
     car.updatePaint(0.9);
     car.setGlove?.(0.12);
+    if (id === 'oil') car.poseOil({ flip: 0.62, out: 1, pour: 0.75, t: 0.05 });
     const only = id === 'cham' ? null : id === 'tyres' || id === 'monster' ? car.group.getObjectByName(`taxi-part-${id === 'tyres' ? 'wheel' : id}-front-right`) : car.partMesh(id);
     car.group.traverse((o) => {
       if (!o.isMesh) return;
       if (/^ghost/.test(o.name)) { o.visible = false; return; }
       if (!only) { if (/santa/i.test(o.name)) o.visible = false; return; }
       let p = o;
-      while (p && p !== only) p = p.parent;
+      // The rocket is shown in the steel trunk it is sunk in.
+      while (p && p !== only && !(id === 'jet' && p.name === 'taxi-part-jet-mount')) p = p.parent;
       if (!p) o.layers.disableAll();
     });
     // `layers` hides a parent without its children; the fit has to leave the hidden ones out as well.

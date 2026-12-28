@@ -6,7 +6,7 @@ import simd
 // the paint are TaxiParts.swift's.
 //
 // The kit holds every mesh with its fitted geometry (tools/kit.mjs fits them once before the dump). The
-// glove's coil, the seat's, the goose's neck and the mohawk's hair are bent every frame, so the kit holds them
+// glove's coil, the seat's, the goose's neck, the dog's ears and tongue and the mohawk's hair are bent every frame, so the kit holds them
 // straight, and `patches` hands the renderer the bent ones. The web's two arcs hold eight bolts each in one
 // geometry and draw one of them; the kit holds a node a bolt. A hat goes on a head, and a node here
 // cannot change parents, so each of the shop's hats is four: on the roof, on the goose, on the ball and on the ejector seat.
@@ -19,11 +19,16 @@ final class PartsMesh {
     private let glove: (spring: KitNode, fist: KitNode, plate: KitNode, seat: KitNode)?
     private let magnet: (rig: KitNode, horseshoe: KitNode, mount: KitNode, zap: [KitNode])?
     private let seat: (base: KitNode, spring: KitNode, seat: KitNode, frame: KitNode)?
+    private let jet: (rig: KitNode, engine: KitNode, mount: KitNode, flames: [KitNode])?
+    private let oil: (box: KitNode, plate: KitNode, nozzle: KitNode, stream: KitNode)?
     private let goose: (bird: KitNode, meshes: [KitNode], head: KitNode, jaw: KitNode)?
     private let disco: (post: KitNode, ball: KitNode, rig: KitNode)?
     private let hats: [(id: String, roof: KitNode, goose: KitNode, disco: KitNode, seat: KitNode)]
+    private let tongue: KitNode?
     /// The paint exhaust: one node, with the paint in it a run of its own colors (`patches`).
     private let pipes: KitNode?
+    /// The rear spoiler: one node, bolted through the trunk lid.
+    private let spoiler: KitNode?
     private let beam: [KitNode]
     /// The extra life's halo. `haloOut` is whether it is worn: on the garage's lift and the
     /// startup screen, never on the street, where it hung over the road ahead. `holiday` is whether the Santa hat is there to clear.
@@ -55,6 +60,25 @@ final class PartsMesh {
         if let b = node("taxi-part-seat-base"), let s = node("taxi-part-seat-spring"), let c = node("taxi-part-seat") {
             seat = (b, s, c, over(c))
         } else { seat = nil }
+        // Grafted into the kit by themselves (tools/kitgraft.mjs), these are not on the taxi yet.
+        func grafted(_ name: String) -> KitNode? {
+            let n = kit.node(name, under: taxi) ?? kit.node(name).map { kit.clone($0, under: taxi) }
+            if n == nil { lost.append(name) }
+            return n
+        }
+        if let r = grafted("taxi-jet"), let m = grafted("taxi-part-jet-mount") {
+            let fire = (0..<JET_FLAMES).compactMap { kit.node("taxi-jet-flame-\($0)", under: r) }
+            if let e = kit.node("taxi-part-jet", under: r), fire.count == JET_FLAMES { jet = (r, e, m, fire) } else { jet = nil; lost.append("taxi-jet's parts") }
+            r.visible = true
+        } else { jet = nil }
+        // The red hood that comes with it is a hood: it is the damage rig's to show and swing (TaxiDamageRig.swift).
+        _ = grafted("taxi-part-hood-rocket")
+        // Grafted into the kit by itself (tools/kitgraft.mjs), it is not on the taxi yet.
+        if kit.node("taxi-oil", under: taxi) == nil, let rig = kit.node("taxi-oil") { kit.clone(rig, under: taxi).visible = true }
+        if let b = node("taxi-part-oil-box"), let p = node("taxi-part-oil-plate"), let n = node("taxi-part-oil-nozzle"),
+           let s = node("taxi-part-oil-stream") {
+            oil = (b, p, n, s)
+        } else { oil = nil }
         if let g = node("taxi-goose"), let b = node("taxi-part-goose"), let n = node("taxi-part-goose-neck"),
            let h = node("taxi-part-goose-head"), let j = node("taxi-part-goose-jaw") {
             goose = (g, [b, n, h, j], over(h), j)
@@ -74,6 +98,15 @@ final class PartsMesh {
             }
         }
         hats = worn
+        // The ears hang under the hat, so they are in every copy of it and hidden with it. A full bake has them put away.
+        for ear in ["taxi-part-dog-ear-left", "taxi-part-dog-ear-right"].flatMap({ kit.all($0) }) {
+            ear.visible = true
+            ear.scale = SIMD3(repeating: 1)
+        }
+        // Grafted by itself too, as a hat can be.
+        let dogTongue = "taxi-part-dog-tongue"
+        tongue = kit.node(dogTongue, under: taxi) ?? kit.node(dogTongue).map { kit.clone($0, under: taxi) }
+        if tongue == nil { lost.append(dogTongue) }
         // The hair hangs under the hat, so it is in every copy of it and hidden with it. A full bake has it put away.
         for hair in kit.all("taxi-part-mohawk-crest") {
             hair.visible = true
@@ -82,6 +115,8 @@ final class PartsMesh {
         // Grafted in by itself, as the last two hats were.
         pipes = kit.node("taxi-part-paint", under: taxi) ?? kit.node("taxi-part-paint").map { kit.clone($0, under: taxi) }
         if pipes == nil { lost.append("taxi-part-paint") }
+        spoiler = kit.node("taxi-part-spoiler", under: taxi) ?? kit.node("taxi-part-spoiler").map { kit.clone($0, under: taxi) }
+        if spoiler == nil { lost.append("taxi-part-spoiler") }
         halo = kit.node("taxi-part-life", under: taxi) ?? kit.node("taxi-part-life").map { kit.clone($0, under: taxi) }
         if halo == nil { lost.append("taxi-part-life") }
         missing = lost
@@ -123,6 +158,12 @@ final class PartsMesh {
             strike(m.zap, zap)
         }
         strike(beam, far)
+        if let s = spoiler {
+            let lid = rig.load()
+            show(s, rig.drawn("spoiler"), Float(lid.scale))
+            s.position = f3(lid.position)
+            s.quaternion = fq(lid.quaternion)
+        }
         if let s = seat {
             let on = rig.drawn("eject"), size = Float(rig.load().scale)
             let root = rig.onSeatRoot(V3(0, 0, 0))
@@ -136,6 +177,32 @@ final class PartsMesh {
             s.frame.position = f3(at.position)
             s.frame.quaternion = fq(at.turn)
             s.frame.scale = SIMD3(repeating: size)
+        }
+        if let j = jet {
+            let at = rig.placeJet(), fire = rig.jet.flame, lid = rig.load()
+            show(j.mount, rig.drawn("jet"), Float(lid.scale))
+            j.mount.position = f3(lid.position)
+            j.mount.quaternion = fq(lid.quaternion)
+            show(j.engine, rig.drawn("jet"))
+            j.rig.position = f3(at.position)
+            j.rig.quaternion = fq(at.turn)
+            j.rig.scale = SIMD3(repeating: Float(at.scale))
+            for (n, flame) in j.flames.enumerated() {
+                flame.visible = n == fire.n
+                flame.scale = f3(V3(fire.long, fire.wide, fire.wide))
+            }
+        }
+        if let o = oil {
+            let on = rig.has("oil"), at = rig.placeOil()
+            for n in [o.box, o.plate, o.nozzle] { show(n, on) }
+            o.plate.position = f3(OIL.hinge)
+            o.plate.setEuler(0, 0, at.plate)
+            o.nozzle.position.x = Float(at.nozzle)
+            show(o.stream, at.stream != nil)
+            if let size = at.stream {
+                o.stream.position = f3(V3(OIL.tipX + 0.02, OIL.tipY, 0))
+                o.stream.scale = f3(size)
+            }
         }
         if let g = goose {
             for n in g.meshes { show(n, rig.has("goose")) }
@@ -177,6 +244,7 @@ final class PartsMesh {
             h.seat.position = f3(rig.seatHat)
             show(h.roof, on && !bird && !ball && !chair)
         }
+        if let tongue { show(tongue, rig.dogTongue() != nil) }
     }
     private func strike(_ bolts: [KitNode], _ now: Magnet.Bolt?) {
         for (n, bolt) in bolts.enumerated() {
@@ -191,16 +259,19 @@ final class PartsMesh {
     // MARK: What bends, and the mirror ball
 
     private var coil: Flexible? = nil, chair: Flexible? = nil, neck: Flexible? = nil
+    private var dog: [String: Flexible] = [:]
     private var crest: Crest? = nil
     private var mirrors: MirrorBall? = nil
     /// The paint in the pipes, and a number that moves with it (Game/PaintTrail.swift).
     var ink: (color: V3, version: Int) = (TRAIL_INKS[0], 0)
+    /// The rocket's flames, by silhouette: which color each corner is, and what they were last painted in.
+    private var fires: [Int: (layer: [Int], ink: [V3], colors: [Float], version: Int)] = [:]
     private var pipesBaked: (colors: [Float], ink: [Int])? = nil
     private var sun = V3(0, 1, 0), dark = 0.0
     /// Towards the camera the ball is seen from: the game's, or the startup screen's.
     var view = VIEW_DIR
     private var version = 0
-    /// The coils and the neck, laid along this frame's curves, and what the ball's tiles show. Nothing
+    /// The coils, the neck, the ears and the tongue, laid along this frame's curves, and what the ball's tiles show. Nothing
     /// while none of them is on the car.
     func patches(bake: (String) -> BakedMesh?) -> [TaxiPatch] {
         var out: [TaxiPatch] = []
@@ -232,6 +303,17 @@ final class PartsMesh {
                 out.append(TaxiPatch(name: name, positions: bent.positions, normals: bent.normals, version: version))
             }
         }
+        if rig.has("dog") {
+            let ears = rig.dogEars()
+            for (name, curve) in [("taxi-part-dog-ear-left", ears[0]), ("taxi-part-dog-ear-right", ears[1]), ("taxi-part-dog-tongue", rig.dogTongue())] {
+                guard let curve else { continue }
+                if dog[name] == nil {
+                    dog[name] = bake(name).map { name.hasSuffix("tongue") ? dogTongueStrap($0.positions, $0.normals) : dogEarStrap($0.positions, $0.normals) }
+                }
+                guard let bent = dog[name]?.laid(curve) else { continue }
+                out.append(TaxiPatch(name: name, positions: bent.positions, normals: bent.normals, version: version))
+            }
+        }
         if pipes != nil, rig.has("paint") {
             let name = "taxi-part-paint"
             if pipesBaked == nil, let m = bake(name) {
@@ -248,6 +330,29 @@ final class PartsMesh {
                 var colors = p.colors
                 for i in p.ink { colors[i * 3] = Float(ink.color.x); colors[i * 3 + 1] = Float(ink.color.y); colors[i * 3 + 2] = Float(ink.color.z) }
                 out.append(TaxiPatch(name: name, colors: colors, version: ink.version))
+            }
+        }
+        if jet != nil, rig.jet.flame.n >= 0, let now = rig.fireInk() {
+            let n = rig.jet.flame.n, name = "taxi-jet-flame-\(n)"
+            if fires[n] == nil, let m = bake(name) {
+                // The kit has it in the plume's plain colors: which of the three each corner is.
+                let plain = [0xFF5D18, 0xFF9E12, 0xFFF6D8].map { f3(colorHex($0)) }
+                let layer = (0..<(m.colors.count / 3)).map { i -> Int in
+                    let c = SIMD3<Float>(m.colors[i * 3], m.colors[i * 3 + 1], m.colors[i * 3 + 2])
+                    return plain.indices.min { simd_length(plain[$0] - c) < simd_length(plain[$1] - c) } ?? 0
+                }
+                fires[n] = (layer, [], m.colors, 0)
+            }
+            if var fire = fires[n] {
+                if fire.ink != now {
+                    for (i, k) in fire.layer.enumerated() {
+                        fire.colors[i * 3] = Float(now[k].x); fire.colors[i * 3 + 1] = Float(now[k].y); fire.colors[i * 3 + 2] = Float(now[k].z)
+                    }
+                    fire.ink = now
+                    fire.version = version
+                    fires[n] = fire
+                }
+                out.append(TaxiPatch(name: name, colors: fire.colors, version: fire.version))
             }
         }
         if rig.has("mohawk") {
@@ -338,7 +443,7 @@ struct MirrorBall {
 /// What the parts leave in the street: the ejected rider's flame, the bang and the air behind them, the squawk, the ball's stars and the
 /// flares at the wheels. All in the kit, at the scene's top, but the flares, which are the taxi's.
 final class PartsFx {
-    private let flame: KitNode?, blast: KitNode?, stream: KitNode?
+    private let flame: KitNode?, blast: KitNode?, stream: KitNode?, puddles: KitNode?
     private let notes: [KitNode], rings: [KitNode], stars: [KitNode], flares: [KitNode]
     private(set) var missing: [String] = []
 
@@ -346,6 +451,7 @@ final class PartsFx {
         flame = kit.node("eject-flame")
         blast = kit.node("eject-blast", under: taxi)
         stream = kit.node("eject-stream")
+        puddles = kit.node(OilPuddles.name)
         notes = (0..<16).compactMap { kit.node("squawk-note-\($0)") }
         rings = (0..<5).compactMap { kit.node("squawk-ring-\($0)") }
         flares = ["left", "right"].compactMap { kit.node("taxi-slide-flare-\($0)", under: taxi) }
@@ -356,12 +462,16 @@ final class PartsFx {
         if flame == nil { missing.append("eject-flame") }
         if blast == nil { missing.append("eject-blast") }
         if stream == nil { missing.append("eject-stream") }
+        if puddles == nil { missing.append(OilPuddles.name) }
         if notes.count != 16 || rings.count != 5 { missing.append("squawk-*") }
         if flares.count != 2 { missing.append("taxi-slide-flare-*") }
         if stars.count != 4 { missing.append("taxi-glint-0") }
     }
 
-    func pose(ejector: Ejector, squawk: Squawk, disco: Disco, slides: SlideSparks) {
+    func pose(ejector: Ejector, squawk: Squawk, disco: Disco, slides: SlideSparks, oil: (shown: Bool, light: Double)) {
+        // Dimmed with the day: it is unlit, and a rainbow at midnight is a lamp.
+        puddles?.visible = oil.shown
+        puddles?.materialColor = SIMD3(repeating: Float(oil.light))
         // It hangs off the figure, under the seat of their trousers, so the pose that turns them turns it.
         flame?.visible = ejector.flame?.scale != nil
         if let flame, let (person, home, size) = ejector.flame, let size {

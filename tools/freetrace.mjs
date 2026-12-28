@@ -694,7 +694,7 @@ function run(script, { summary = false, pilot = null } = {}) {
     assist: true,
     ...(PARTS && { gear: () => PARTS }),
   });
-  if (PARTS) taxi.motor = PARTS.top;
+  if (PARTS) taxi.motor = PARTS.top * PARTS.loco;
   if (script.start) {
     taxi.x = script.start.x;
     taxi.z = script.start.z;
