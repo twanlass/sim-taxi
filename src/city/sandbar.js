@@ -4,7 +4,7 @@ import { bakeColor, propMaterial } from '../util/geo.js';
 import { PALETTE, jitterColor } from '../palette.js';
 import { makeRng } from '../util/rng.js';
 import {
-  GRID_I, lineX, halfRoadZ, riverBanks, riverRoadKerbs, SANDBAR,
+  GRID_I, lineX, halfRoadZ, riverBanks, riverRoadKerbs, SANDBAR, BANK_CORNER,
 } from './grid.js';
 import {
   bridgeLines, bridgeSpan, channelWest, coastFor, waterEdges, RAIL_H, RAIL_POST_PITCH, RAIL_W,
@@ -218,6 +218,47 @@ function bankRuns(x0, x1) {
 }
 
 /**
+ * A bank's edge along its road, west to east and `inset` in from the kerb, turning in at each end that has
+ * a bridge road beside it on a `BANK_CORNER` arc. Every inset shares the arcs' centres, so the kerb, the
+ * paving and the lawn stay one band apart all the way round.
+ */
+const CORNER_STEPS = 12;
+function roadEdge({ side, kerb, road, a, b }, inset) {
+  const r = BANK_CORNER - inset;
+  const z = (d) => kerb - side * d;   // `d` in from the kerb, toward the water
+  const arc = (cx, way) => Array.from({ length: CORNER_STEPS + 1 }, (_, k) => {
+    const t = (k / CORNER_STEPS) * (Math.PI / 2);
+    return [cx + way * r * Math.sin(t), z(BANK_CORNER - r * Math.cos(t))];
+  });
+  return [
+    ...(a ? arc(road[0] + BANK_CORNER, -1).reverse() : [[road[0] + inset, z(inset)]]),
+    ...(b ? arc(road[1] - BANK_CORNER, 1) : [[road[1] - inset, z(inset)]]),
+  ];
+}
+
+/** How far in from the kerb `roadEdge(run, inset)` stands at x. */
+function roadEdgeDepth({ road, a, b }, inset, x) {
+  const r = BANK_CORNER - inset;
+  const past = Math.max(a ? road[0] + BANK_CORNER - x : 0, b ? x - road[1] + BANK_CORNER : 0, 0);
+  return past < r ? BANK_CORNER - Math.sqrt(r * r - past * past) : BANK_CORNER;
+}
+
+/** Whether (x, z) is on the tarmac a bank's rounded corner gave back to the road, outside every lane's own corridor. */
+export function onCutCorner(x, z) {
+  const kerbs = SANDBAR ? riverRoadKerbs() : null;
+  if (!kerbs) return false;
+  const d = Math.min(z - kerbs.z0, kerbs.z1 - z);
+  if (d < 0 || d > BANK_CORNER) return false;
+  return bridgeLines().some((i) => {
+    const u = Math.abs(x - lineX(i)) - halfRoadZ(i);
+    return u >= 0 && u <= BANK_CORNER && Math.hypot(BANK_CORNER - u, BANK_CORNER - d) > BANK_CORNER;
+  });
+}
+
+/** From the kerb of the south bank to its lawn. */
+const LAWN_WALK = 1.3;
+
+/**
  * Both banks: the wall in the water, the raised land behind it and the railing along the edge. Handed
  * back as parts for the river's own shell (`createRiver`), which is what makes them one draw call.
  */
@@ -225,16 +266,15 @@ export function createBankLand({ x0, x1, kerbCol, walkCol, wallCol }) {
   const solid = [];
   const lawn = new THREE.Color(PALETTE.park);
   for (const run of bankRuns(x0, x1)) {
-    const { side, kerb, bank, road, deck, open, shore } = run;
+    const { side, bank, road, deck, open, shore } = run;
     // From the abutment's own line to the water the walk's ramp and the footway own the corner
     // (`walkRamp`, river.js), so the outline steps round them.
     const outline = (inset, corner) => {
-      const z = (v, d) => v - side * d;     // `d` toward the water from the road's side
       return [
-        [road[0] + inset, z(kerb, inset)], [road[1] - inset, z(kerb, inset)],
-        [road[1] - inset, z(bank, 0)], ...(run.b ? [[corner[1], bank]] : []),
+        ...roadEdge(run, inset),
+        [road[1] - inset, bank], ...(run.b ? [[corner[1], bank]] : []),
         ...shore.slice().reverse().map(([x, w]) => [Math.min(corner[1], Math.max(corner[0], x)), w + side * inset]),
-        ...(run.a ? [[corner[0], bank]] : []), [road[0] + inset, z(bank, 0)],
+        ...(run.a ? [[corner[0], bank]] : []), [road[0] + inset, bank],
       ].filter((p, n, all) => {
         const q = all[(n + 1) % all.length];
         return Math.hypot(p[0] - q[0], p[1] - q[1]) > 1e-4;
@@ -257,12 +297,12 @@ export function createBankLand({ x0, x1, kerbCol, walkCol, wallCol }) {
 
     // The south bank is a park: a lawn inside its paving, with a walk left at the road and at the water.
     if (side > 0) {
-      const from = road[0] + 1.3;
-      const to = road[1] - 1.3;
+      const from = road[0] + LAWN_WALK;
+      const to = road[1] - LAWN_WALK;
       const edge = [];
       for (let x = from; x < to; x += 1) edge.push([x, lawnEdge(run, x)]);
       edge.push([to, lawnEdge(run, to)]);
-      solid.push(flat([[from, kerb - 1.3], [to, kerb - 1.3], ...edge.reverse()], KERB_H + 0.02, lawn, MAT.LAWN));
+      solid.push(flat([...roadEdge(run, LAWN_WALK), ...edge.reverse()], KERB_H + 0.02, lawn, MAT.LAWN));
     }
 
     for (let k = 0; k + 1 < shore.length; k++) {
@@ -441,9 +481,9 @@ export function createSandbar() {
         }
       } else {
         // The park: trees on the lawn, wherever there is enough of it to stand one on.
-        const lawnW = Math.abs(lawnEdge(run, x) - run.kerb) - 1.3;
+        const lawnW = Math.abs(lawnEdge(run, x) - run.kerb) - LAWN_WALK;
         if (lawnW > 1 && rng.chance(0.85)) {
-          const z = run.kerb - 1.3 - lawnW * rng.range(0.35, 0.65);
+          const z = run.kerb - LAWN_WALK - lawnW * rng.range(0.35, 0.65);
           parts.push(...treeParts(x + rng.range(-0.8, 0.8), z, rng, { low: 2.8, high: 4.2 }));
         }
       }
@@ -462,8 +502,8 @@ export function createSandbar() {
   mesh.receiveShadow = true;
   mesh.name = 'river-sandbar';
   const lawns = bankRuns(west, east).filter((run) => run.side > 0).map((run) => {
-    const b = { x0: run.road[0] + 1.3, x1: run.road[1] - 1.3, z0: run.kerb - 9, z1: run.kerb - 1.3 };
-    return { bounds: b, inside: (x, z) => x > b.x0 && x < b.x1 && z < b.z1 && z > lawnEdge(run, x) };
+    const b = { x0: run.road[0] + LAWN_WALK, x1: run.road[1] - LAWN_WALK, z0: run.kerb - 9, z1: run.kerb - LAWN_WALK };
+    return { bounds: b, inside: (x, z) => x > b.x0 && x < b.x1 && z < run.kerb - roadEdgeDepth(run, LAWN_WALK, x) && z > lawnEdge(run, x) };
   });
   const isleLawn = {
     bounds: { x0: isle.x - isle.rx, x1: isle.x + isle.rx, z0: isle.z - isle.rz, z1: isle.z + isle.rz },

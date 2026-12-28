@@ -129,6 +129,12 @@ export const SANDBAR = !BIG_CITY && RIVER !== 'classic' && (typeof location !== 
   ? new URLSearchParams(location.search).get('sandbar')
   : globalThis.process?.env?.SANDBAR) !== 'classic';
 export const BANK_LAND = SANDBAR ? 7 : 0;
+/**
+ * How round a bank's corner is where the bank road meets the road to a bridge (Tyler, 2026-12-28: "can we
+ * round the side walks here a bit?"). An ordinary kerb's 0.6 is held down by the building behind it, and
+ * there is none here. It has to end short of `BANK_LAND`, where the bridge's own footway takes over.
+ */
+export const BANK_CORNER = 4;
 export const RIVER_EXTRA = BIG_CITY || RIVER === 'classic' ? 0 : BLOCK * 0.25 + 2 * BANK_LAND;
 export const SPAN_Z = GRID_J * PITCH + RIVER_EXTRA;
 export const HALF_SPAN_X = SPAN_X / 2;

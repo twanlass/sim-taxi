@@ -11,7 +11,7 @@ import { MARKINGS_CLASSIC, keepClearBox, streetMarkings, wornPaint } from './mar
 import {
   GRID_I, GRID_J, ROAD_W, SPAN_X, SPAN_Z, lineX, lineZ,
   isUnsignalised, isSegmentClosed, halfRoadX, halfRoadZ, isArterialX, isArterialZ,
-  isRiverGap, riverRoadKerbs, riverRow, BANK_LAND, isBentSegment, isBendEnd, medianRuns, MEDIAN_W, SLAB_MARGIN, coastWest, coastEast,
+  isRiverGap, riverRoadKerbs, riverRow, BANK_LAND, BANK_CORNER, isBentSegment, isBendEnd, medianRuns, MEDIAN_W, SLAB_MARGIN, coastWest, coastEast,
 } from './grid.js';
 import {
   harborPiers, islandHalf, seaStartX, coastArcStart, coastArcZ, SEA_BLEND, southShore, onShoreline,
@@ -449,6 +449,13 @@ export function createGround(rng, blocks) {
     if (isSegmentClosed(i, riverRow(), 1)) continue;
     for (const z of [kerbs.z0, kerbs.z1 - BANK_LAND]) {
       parts.push(groundMat(paint(halfRoadZ(i) * 2, BANK_LAND, lineX(i), z + BANK_LAND / 2, color('asphalt'), 0), MAT.ASPHALT));
+    }
+    // ...and out under the banks' rounded corners, where the kerb curves away from both roads.
+    for (const z of [kerbs.z0 + BANK_CORNER / 2, kerbs.z1 - BANK_CORNER / 2]) {
+      for (const side of [-1, 1]) {
+        const x = lineX(i) + side * (halfRoadZ(i) + BANK_CORNER / 2);
+        parts.push(groundMat(paint(BANK_CORNER, BANK_CORNER, x, z, color('asphalt'), 0), MAT.ASPHALT));
+      }
     }
   }
 

@@ -52,7 +52,7 @@ import { cityNetwork } from '../city/roadnet.js';
 import { CAR_LEN, CAR_W, TRUCK_LEN, TRUCK_W, SPEED, DRIFT_CHAIN, HOP_LEN, HOP_MIN_V, DRIFT_LAUNCH_GRACE, MEGA_AIR_PAST, bridgeAir, climbStep, clearsGap, launchHop, launchRamp, airborneHeight } from '../sim/traffic.js';
 import { deckHeightAt, bridgeLines, bridgeSpan, waterEdges, DECK_OVERHANG, RAIL_W } from '../city/river.js';
 import { GRID_I, GRID_J, LANE, lineX, lineZ, riverBanks, riverRoadKerbs, SLAB_MARGIN, BIG_CITY, SANDBAR } from '../city/grid.js';
-import { shoreAt } from '../city/sandbar.js';
+import { onCutCorner, shoreAt } from '../city/sandbar.js';
 import { EDGE_FADE, SLAB_RADIUS } from '../city/ground.js';
 
 // Top speed with Loco held, in u/s, when main.js does not pass the game's own (`boostCruise`). The
@@ -1011,7 +1011,7 @@ export function buildingBoxes(field, { minH = 1.2, gap = MERGE_GAP } = {}) {
  * what carries it over a bridge) unioned with the open ground — inside the ring road and off the
  * river — less the building boxes. Unions are a smooth max and differences a smooth min, both over
  * `smooth()`, so every corner where two of those meet is rounded and nothing has a crease to catch
- * on. `onRoad(x, z)` is the corridors alone (the kerb lift), and `inside(x, z)` is `distance >= 0`.
+ * on. `onRoad(x, z)` is the corridors and the banks' cut corners (the kerb lift), and `inside(x, z)` is `distance >= 0`.
  *
  * @param boxes   `[{ cx, cz, hx, hz }]` — `buildingBoxes`
  * @param smooth  () => the seams' rounding, in units
@@ -1203,7 +1203,7 @@ export function createCollider(net = cityNetwork(), boxes = [], smooth = () => W
     normal,
     wallKind,
     edgeReach,
-    onRoad: (x, z) => road(x, z) >= 0,
+    onRoad: (x, z) => road(x, z) >= 0 || onCutCorner(x, z),
     /** How far inside a road corridor (x, z) is; negative outside it. */
     roadDepth: (x, z) => road(x, z),
     inside: (x, z) => distance(x, z) >= 0,

@@ -24,6 +24,10 @@ city"). The streets stay on the grid. What changed is what lies between a bank r
   and the boats' air draughts were all sized to it.
 - **The sandbar stands in the widest gap**, always two blocks. The L crosses on the middle line of that
   gap and its truss hides what is just up-screen of it, so the island sits toward the drawbridge's end.
+- **The banks' corners are round.** Where a bank road meets the road to a bridge the kerb turns on a
+  `BANK_CORNER` = 4 radius, against 0.6 on a city block, which has a building behind its corner. The lawn and
+  the paving share the arc's centre. The tarmac it gives back is drawn by `createGround`, and `onCutCorner`
+  tells the taxi's wheels there is no kerb there to climb.
 
 `shoreAt(x)` is the water's two edges at a world x, and everything that meets the water reads it: the
 walls and railings, the water mesh and both renderers' shaders, the taxi's collision, the wake, the

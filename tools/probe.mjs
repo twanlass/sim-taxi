@@ -271,7 +271,7 @@ import {
 import { createDaylight } from '../src/game/daylight.js';
 import { URGENCY_SEGMENTS, urgencyLevel, urgencyColor, fareColor } from '../src/game/urgency.js';
 import { planOrigin, crossingOrigin } from '../src/game/route.js';
-import { HALF_SPAN_X, HALF_SPAN_Z, ROAD_W, LANE, PITCH, BLOCK, HALF_ROAD, HALF_ARTERIAL, lineX, lineZ, GRID_I, GRID_J, isXAxis, leftOf, rightOf, opposite, dirSign, legalExits, riverBanks, riverRow, junctionReach, SANDBAR, BANK_LAND, riverRoadKerbs } from '../src/city/grid.js';
+import { HALF_SPAN_X, HALF_SPAN_Z, ROAD_W, LANE, PITCH, BLOCK, HALF_ROAD, HALF_ARTERIAL, lineX, lineZ, GRID_I, GRID_J, isXAxis, leftOf, rightOf, opposite, dirSign, legalExits, riverBanks, riverRow, junctionReach, SANDBAR, BANK_LAND, BANK_CORNER, riverRoadKerbs } from '../src/city/grid.js';
 import { planShore, shoreAt, isleDepth, boatSwing, createSandbar, createBankLand } from '../src/city/sandbar.js';
 import { EDGE_FOG, FOG_HALF_X, FOG_END, FOG_BILLOW } from '../src/game/edgefog.js';
 import {
@@ -23498,7 +23498,42 @@ let chopperOrder; // likewise
         if (!h || h.point.y < WATER_Y) holes += 1;
       }
     }
-    createLayout(makeRng(seed));   // put the probe's city back
+    const homeLayout = createLayout(makeRng(seed));   // put the probe's city back
+    // The rounded corners, over a grid of points at each: what is drawn there (pavement or tarmac, never a
+    // hole) is what the taxi's wheels are told is there. A kerb the two put in different places has the car
+    // floating over the tarmac the curve gave back.
+    {
+      const drawn = new THREE.Group();
+      drawn.add(createRiver(makeRng(seed + 12), homeLayout).shell, createGround(makeRng(seed + 11), homeLayout));
+      drawn.updateMatrixWorld(true);
+      const col = createCollider(cityNetwork(), []);
+      const kerbs = riverRoadKerbs();
+      const ray = new THREE.Raycaster();
+      let wrong = 0;
+      let tarmac = 0;
+      let looked = 0;
+      for (const i of bridgeLines()) {
+        for (const sx of [-1, 1]) {
+          for (const [kerb, way] of [[kerbs.z0, 1], [kerbs.z1, -1]]) {
+            for (let u = 0.2; u < BANK_CORNER; u += 0.45) {
+              for (let d = 0.2; d < BANK_CORNER; d += 0.45) {
+                const off = BANK_CORNER - Math.hypot(BANK_CORNER - u, BANK_CORNER - d);
+                if (Math.abs(off) < 0.05) continue;    // on the kerb itself, which is drawn as chords
+                const x = bridgeSpan(i).cx + sx * (bridgeSpan(i).half + u);
+                const z = kerb + way * d;
+                ray.set(new THREE.Vector3(x, 1, z), new THREE.Vector3(0, -1, 0));
+                const y = ray.intersectObject(drawn, true)[0]?.point.y ?? -9;
+                looked += 1;
+                if (off < 0) tarmac += 1;
+                if (Math.abs(y - (off < 0 ? 0 : KERB_H)) > 0.06 || col.onRoad(x, z) !== off < 0) wrong += 1;
+              }
+            }
+          }
+        }
+      }
+      check('the banks\' corners are rounded, on tarmac, and the wheels climb the kerb where it is drawn',
+        wrong === 0 && tarmac > 60, `${wrong} of ${looked} points, ${tarmac} on the tarmac`);
+    }
     check('the banks are straight under every bridge, and swell out between them', pinch < 1e-9 && widest > rWater.z1 - rWater.z0 + 8,
       `${pinch.toFixed(3)} off at a deck, ${widest.toFixed(1)} across at the widest`);
     check('...leaving a pavement along both bank roads', walk > 2, `${walk.toFixed(2)} at the narrowest`);
