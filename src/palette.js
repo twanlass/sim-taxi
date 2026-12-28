@@ -765,6 +765,11 @@ export const PALETTE = {
   discoWallA: '#C98A5E',
   discoWallB: '#5E6E8C',
   discoWallC: '#E3CFA8',
+  // The extra life (geometry/halo.js, game/extralife.js): a halo paler than the taxi's yellow so it reads as
+  // light over the roof, and the ghost of a wrecked taxi, its body and its rim.
+  halo: '#FFE98A',
+  soul: '#8FC6F7',
+  soulRim: '#FFFFFF',
   sombreroStraw: '#E2B45C',
   sombreroRed: '#D2382B',
   sombreroGreen: '#2F9E5B',

@@ -86,6 +86,8 @@ export const BLOOM_INTENSITY = {
    *  out on its own, which the pass follows. The sparks share it rather than taking a kind of their
    *  own because they are the same thing to this pass: small, hot, and gone in half a second. */
   flame: 3.8,
+  /** A wrecked taxi's ghost (game/extralife.js). A whole car's area, so low: a shimmer round it, not a lamp. */
+  soul: 0.55,
   /** The wreck's fireball. Hotter again and for a second and a half only, which is the one moment
    *  in this game where blowing the frame out is the point rather than a cost. Its hue lives
    *  entirely in `instanceColor` — see the note in `markEmissive` about why that needs nothing
