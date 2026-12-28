@@ -117,8 +117,11 @@ export function createSlobber({ scene = null } = {}) {
     const draw = (p, q, x, y, z, a) => { const s = shown[count++]; s.p.copy(p); if (q) s.q.copy(q); else s.q.identity(); s.s.set(x, y, z); s.a = a; };
     if (from) {
       const { right, carry, calm, back, whip, brake, floor } = from;
-      if (calm < 0.5) dry();
-      else for (let n = 0; n < STRINGS; n++) {
+      if (calm < 0.5) {
+        // Pulled off with a string hanging: it is left behind rather than gone.
+        for (const s of strings) if (s.t > 0) spit(at.copy(from.at).addScaledVector(right, s.side), carry.x * 0.6, 0, carry.z * 0.6, BEAD * s.fat, floor);
+        dry();
+      } else for (let n = 0; n < STRINGS; n++) {
         const s = strings[n];
         s.t += dt;
         if (s.t <= 0) continue;

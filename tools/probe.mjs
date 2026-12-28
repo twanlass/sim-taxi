@@ -3968,11 +3968,11 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
         }
         return seen;
       };
-      spell(0, 2); const stop = spell(0, 6); const cruise = spell(20, 6); const slid = spell(20, 6, { drift: {} });
+      spell(0, 2); const stop = spell(0, 6); spell(20, 1); const cruise = spell(20, 6); const slid = spell(20, 6, { drift: {} });
       spell(20, 3, { crashed: true }); const limp = spell(20, 2, { crashed: true });
       check('the tongue drools at a stop, drips at speed, and throws slobber about in a drift',
         stop.strings > 1 && stop.down > 0 && cruise.strings === 0 && cruise.spat > 6 && slid.spat > cruise.spat * 2 && slid.most <= SLOBBER_DRAWN,
-        `${stop.down} splats at a stop; ${cruise.spat} thrown in 6 s at speed, ${slid.spat} drifting, ${slid.most} drawn at most`);
+        `${stop.strings} strings and ${stop.down} splats at a stop, ${cruise.strings} strings at speed; ${cruise.spat} thrown in 6 s at speed, ${slid.spat} drifting, ${slid.most} drawn at most`);
       check('...it lands on the road and never under it, and a wreck dries it up', Math.min(stop.low, slid.low) >= ROAD_Y && limp.most === 0,
         `lowest ${Math.min(stop.low, slid.low).toFixed(2)}`);
       slobber.update(1 / 60, null); slobber.reset();

@@ -116,7 +116,13 @@ final class Slobber {
         shown.removeAll(keepingCapacity: true)
         if let from {
             let push = from.push
-            if push.calm < 0.5 { dry() } else { drool(dt, from) }
+            if push.calm < 0.5 {
+                // Pulled off with a string hanging: it is left behind rather than gone.
+                for s in strings where s.t > 0 {
+                    spit(from.at + from.right * s.side, V3(from.carry.x * 0.6, 0, from.carry.z * 0.6), BEAD * s.fat, from.floor)
+                }
+                dry()
+            } else { drool(dt, from) }
             let crack = min(1, max(0, abs(push.whip) - 2.5) / 7)
             let spill = push.calm < 0.5 ? min(1, max(0, push.brake - 12) / 16) : 0
             let rate = 4 * push.back + 75 * crack * push.back + 42 * spill
