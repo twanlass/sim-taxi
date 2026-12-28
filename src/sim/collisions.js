@@ -438,20 +438,21 @@ export function createCollisions(cars, taxi, {
         lastTouch.set(other, clock);
         continue;
       }
-      if (!armed) {
-        if (!other.staged) {
-          shoveCar(other, pen.nx * pen.depth, pen.nz * pen.depth);
-          lean(other, pen);
-        }
-        continue;
-      }
-
+      // Before the boost is asked about: what takes the monster wheels over a car is speed, and a drift kick or a
+      // plain run-up has plenty with `boost` off (Tyler, 2026-12-28: "drift boost doesn't flatten cars").
       if (rolls(other, pen)) {
         const speed = taxi.v;
         other.crashed = true;
         other.v = 0;
         taxi.v *= ROLL_KEEP;
         for (const cb of rollListeners) cb({ x: pen.cx, z: pen.cz, speed, taxi, other });
+        continue;
+      }
+      if (!armed) {
+        if (!other.staged) {
+          shoveCar(other, pen.nx * pen.depth, pen.nz * pen.depth);
+          lean(other, pen);
+        }
         continue;
       }
 
@@ -560,8 +561,14 @@ export function createCollisions(cars, taxi, {
   /** Whether the taxi goes up and over `other` rather than into it. */
   function rolls(other, pen) {
     // A cop running scared is the taxi's to pop (game/spook.js).
-    return Boolean(taxi.monster) && !other.isTruck && !other.spooked && crushable(other) && taxi.v >= ROLL_MIN
-      && Math.cos(taxi.yaw) * pen.nx - Math.sin(taxi.yaw) * pen.nz > ROLL_NOSE;
+    if (!taxi.monster || taxi.untouchable || other.isTruck || other.spooked || !crushable(other)) return false;
+    // Drifting, it is going sideways as well (`freeSlip`, game/freedrive.js), and a car it slides into goes under too.
+    const slip = taxi.freeSlip ?? 0;
+    const speed = Math.hypot(taxi.v, slip);
+    if (taxi.v < 0 || speed < ROLL_MIN) return false;
+    const nose = Math.cos(taxi.yaw) * pen.nx - Math.sin(taxi.yaw) * pen.nz;
+    const side = -Math.sin(taxi.yaw) * pen.nx - Math.cos(taxi.yaw) * pen.nz;
+    return Math.max(nose, (nose * taxi.v + side * slip) / speed) > ROLL_NOSE;
   }
 
   function crush(other, pen) {

@@ -5937,7 +5937,8 @@ play zoom a flat black patch reads as a hole in the road, and the rainbow round 
 
 **The monster wheels** (`monster`; Tyler, 2026-12-27) drive over cars. A car met nose first at 12 u/s or more
 goes flat under the taxi (`rolls` in `sim/collisions.js`), which kicks up off it a wheel at a time, about a car's
-height in the air, and comes down off the far side (`game/rollover.js`). It costs no HP. What it costs is speed, so traffic stays worth steering round:
+height in the air, and comes down off the far side (`game/rollover.js`). Only speed counts, whatever it came from: Loco,
+the gas or a drift kick, and a car slid into sideways goes under too (Tyler, 2026-12-28: "drift boost doesn't flatten cars"). It costs no HP. What it costs is speed, so traffic stays worth steering round:
 
 - **Each car takes 32% of the taxi's speed** (`ROLL_KEEP`), and it cannot speed up again until its wheels are back
   on the road. In a line of parked cars that is about one on plain gas and two or three on Loco. The next one is met under 12 u/s
