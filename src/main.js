@@ -227,6 +227,7 @@ import { partsFromUrl, createGlove } from './game/streetparts.js';
 import { createMagnet } from './game/magnet.js';
 import { createGoose } from './game/goose.js';
 import { createSquawk } from './game/squawk.js';
+import { createPaintTrail } from './game/painttrail.js';
 import { createSpook } from './game/spook.js';
 import { createDisco, dancingAt } from './game/disco.js';
 import { createDog } from './game/dog.js';
@@ -5132,6 +5133,18 @@ const disco = createDisco({ scene, taxi: traffic.taxi, fitted: () => wornParts.d
   ballAt: (out) => discoBall?.getWorldPosition(out), sun: sun.position,
   // Night off the sun's own power, as the helicopter's searchlight reads it; a storm by the headlights.
   dark: () => Math.max(1 - THREE.MathUtils.smoothstep(sun.intensity, 0.3, 2.6), taxiNow ? runningLightsAt(traffic.taxi.x, traffic.taxi.z) : runningLevel) });
+// The paint exhaust (shop part `paint`, game/painttrail.js). Its own stream off the run seed: which color a run
+// opens on is the situation.
+const paintTrail = createPaintTrail(scene, makeRng(runSeed + 877));
+paintTrail.onInk(traffic.setInk);
+function layPaint(dt) {
+  const { taxi } = traffic;
+  const { x, z } = taxi;
+  paintTrail.update(dt, taxi, {
+    on: wornParts.paint > 0 && !taxi.crashed && !taxi.staged, up: airborneHeight(taxi),
+    floor: (heightAt(x, z) > 0.2 ? KERB_TOP : 0) + deckHeightAt(x, z).y, shift: waves.state.wave,
+  });
+}
 // Somebody lands in the seat: a small thump. No sound until there is a recording of one.
 ejector.listen('sit', ({ x, y, z }) => {
   dust.burst(x, z, 0, 5, 0.3, { y: y - 0.3 });
@@ -10660,6 +10673,7 @@ function resetRun({ toTitle = false } = {}) {
   disco.reset();
   dog.reset();
   slobber.reset();
+  paintTrail.reset();
   waves.reset();
   shiftDone?.reset();
   nearMiss = null;
@@ -11238,6 +11252,7 @@ function tick() {
   skids.update(dt);
   wetTracks.update(dt);
   turfTracks.update(dt);
+  layPaint(dt);
   // Before the dust pool ticks, so a building's ground-burst is at age zero on the frame it fires.
   // The "Add to Home Screen" screen (iOS in a tab) *skips* the entrance outright rather than
   // holding it: the overlay shows the city sunk into black, and a city that hasn't built yet is a
@@ -13525,6 +13540,8 @@ window.__taxi = {
   depotRun,
   /** The disco ball and its stars. See game/disco.js. */
   disco,
+  /** The paint exhaust's trail. See game/painttrail.js. */
+  paintTrail,
   /** The glint off the fender on the way out of the garage — see game/glint.js. Null under `?glint=classic`. */
   glint,
   /** The depot's tip card — `newMove.open('repair')` opens it. See game/repairclip.js. */

@@ -38,7 +38,7 @@ export const REPAIR_ID = 'repair';
  * once, most can by the second visit, and `STARTER` covers the rest.
  *
  * `spot` is a place on the taxi with room for one part (Tyler, 2026-12-25: "One at a time" on the back of the
- * roof; the trunk works the same way, for the magnet and the ejector seat, and a taxi wears one hat). Buying one takes off whichever was there, with nothing back for it, and `short` is what the
+ * roof; the trunk works the same way, for the magnet and the ejector seat, a taxi wears one hat, and one thing comes out of its exhaust). Buying one takes off whichever was there, with nothing back for it, and `short` is what the
  * invoice calls that. A part that was replaced is for sale again.
  */
 export const PARTS = Object.freeze([
@@ -62,6 +62,8 @@ export const PARTS = Object.freeze([
     about: 'When a cop gets close it squawks, and stuns them for a few seconds.', built: true },
   { id: 'disco', name: 'Disco ball', kind: 'fun', cost: 8, does: ['Sidewalks', 'start dancing'], spot: 'roof', short: 'disco',
     about: 'People on the sidewalk stop and dance as you drive by.', built: true },
+  { id: 'paint', name: 'Paint exhaust', kind: 'fun', cost: 25, does: ['Paints every', 'street you drive'], spot: 'pipe', short: 'paint exhaust',
+    about: 'Paints the road behind you, everywhere you go. A new color every shift.', built: true },
   { id: 'sombrero', name: 'Sombrero', kind: 'fun', cost: 8, does: ['A very', 'big hat'], spot: 'hat', short: 'sombrero',
     about: "It doesn't do anything. It's a very big hat.", built: true },
   { id: 'beanie', name: 'Snow beanie', kind: 'fun', cost: 8, does: ['A cozy', 'woolly hat'], spot: 'hat', short: 'beanie',

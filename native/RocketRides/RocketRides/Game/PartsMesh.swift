@@ -23,6 +23,8 @@ final class PartsMesh {
     private let disco: (post: KitNode, ball: KitNode, rig: KitNode)?
     private let hats: [(id: String, roof: KitNode, goose: KitNode, disco: KitNode, seat: KitNode)]
     private let tongue: KitNode?
+    /// The paint exhaust: one node, with the paint in it a run of its own colors (`patches`).
+    private let pipes: KitNode?
     private let beam: [KitNode]
     /// The extra life's halo. `haloOut` is whether it is worn: on the garage's lift and the
     /// startup screen, never on the street, where it hung over the road ahead. `holiday` is whether the Santa hat is there to clear.
@@ -82,6 +84,9 @@ final class PartsMesh {
         let dogTongue = "taxi-part-dog-tongue"
         tongue = kit.node(dogTongue, under: taxi) ?? kit.node(dogTongue).map { kit.clone($0, under: taxi) }
         if tongue == nil { lost.append(dogTongue) }
+        // Grafted in by itself, as the last two hats were.
+        pipes = kit.node("taxi-part-paint", under: taxi) ?? kit.node("taxi-part-paint").map { kit.clone($0, under: taxi) }
+        if pipes == nil { lost.append("taxi-part-paint") }
         halo = kit.node("taxi-part-life", under: taxi) ?? kit.node("taxi-part-life").map { kit.clone($0, under: taxi) }
         if halo == nil { lost.append("taxi-part-life") }
         missing = lost
@@ -154,6 +159,7 @@ final class PartsMesh {
             d.rig.quaternion = fq(rig.discoTurn)
             d.ball.setEuler(0, rig.discoSpin, 0)
         }
+        if let pipes { show(pipes, rig.has("paint")) }
         if let halo {
             // Over whatever is highest up there (geometry/taxi.js `dressRoof`).
             // Posed either way, for the ghost to take (Game/ExtraLife.swift).
@@ -193,6 +199,9 @@ final class PartsMesh {
     private var coil: Flexible? = nil, chair: Flexible? = nil, neck: Flexible? = nil
     private var dog: [String: Flexible] = [:]
     private var mirrors: MirrorBall? = nil
+    /// The paint in the pipes, and a number that moves with it (Game/PaintTrail.swift).
+    var ink: (color: V3, version: Int) = (TRAIL_INKS[0], 0)
+    private var pipesBaked: (colors: [Float], ink: [Int])? = nil
     private var sun = V3(0, 1, 0), dark = 0.0
     /// Towards the camera the ball is seen from: the game's, or the startup screen's.
     var view = VIEW_DIR
@@ -238,6 +247,24 @@ final class PartsMesh {
                 }
                 guard let bent = dog[name]?.laid(curve) else { continue }
                 out.append(TaxiPatch(name: name, positions: bent.positions, normals: bent.normals, version: version))
+            }
+        }
+        if pipes != nil, rig.has("paint") {
+            let name = "taxi-part-paint"
+            if pipesBaked == nil, let m = bake(name) {
+                // The kit has them full of whichever color its run opened on.
+                let inks: [SIMD3<Float>] = TRAIL_INKS.map(f3)
+                var wet: [Int] = []
+                for i in 0..<(m.colors.count / 3) {
+                    let c = SIMD3<Float>(m.colors[i * 3], m.colors[i * 3 + 1], m.colors[i * 3 + 2])
+                    if inks.contains(where: { simd_length($0 - c) < 0.02 }) { wet.append(i) }
+                }
+                pipesBaked = (m.colors, wet)
+            }
+            if let p = pipesBaked {
+                var colors = p.colors
+                for i in p.ink { colors[i * 3] = Float(ink.color.x); colors[i * 3 + 1] = Float(ink.color.y); colors[i * 3 + 2] = Float(ink.color.z) }
+                out.append(TaxiPatch(name: name, colors: colors, version: ink.version))
             }
         }
         if disco != nil, rig.has("disco") {
