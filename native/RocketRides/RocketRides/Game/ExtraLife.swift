@@ -25,7 +25,7 @@ private let PAINT = 0.24, THIN = 0.6, RIM = 0.55
 private let PALE = colorHex(0x8FC6F7), EDGE = colorHex(0xFFFFFF)    // `soul`, `soulRim`
 
 /// geometry/halo.js `HALO`: how far over the roof the halo floats, by what else is up there.
-enum HALO { static let bare = 1.05, disco = 1.5, goose = 2.05, hat = 0.55, tilt = -0.12 }
+enum HALO { static let bare = 1.05, disco = 1.5, goose = 2.05, shark = 1.95, hat = 0.55, tilt = -0.12 }
 
 private func clamp01(_ v: Double) -> Double { max(0, min(1, v)) }
 private func smooth(_ u: Double) -> Double { let t = clamp01(u); return t * t * (3 - 2 * t) }

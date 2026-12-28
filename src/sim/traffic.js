@@ -1185,6 +1185,76 @@ const PULLOVER_ROLL = 0.11;       // radians of lean toward the road, outer whee
 const PULLOVER_RISE = 5;
 const PULLOVER_FALL = 2.2;
 
+// --- Pulling over for the taxi's fake siren --------------------------------------
+//
+// The shop's stick-on light (game/fakesiren.js), for the 10 s it runs: every car ahead on the taxi's street,
+// both ways, pulls up on the kerb, stops, and drives on once the taxi is by. Tyler, 2026-12-27: "Traffic would
+// pull off the road / stop moving / out of the way?" Not `clearAhead`, a real siren's rule, which has the
+// car in front speed off up the same lane.
+//
+// One rule, and nothing in it about how well the player is doing: a car on that street, `drive`, inside
+// SIREN_RANGE, moves over. **What does not**: a box truck (it doesn't fit), a car already in a junction, one on a
+// bridge (there is no kerb there, only the railing; it goes on to the far bank and pulls over there), cops, and
+// cars in the middle of somebody's scene.
+//
+// Further over than the brake check's pull-over, which is 1.5 because it only has to clear a slewed bumper:
+// this one is for being driven *past* on the car's own lane line, so it has to clear the 2.31 of the two
+// collision circles. Its outer side is then 5.73 off an ordinary street's centreline against 6.1 for the shopfronts.
+const SIREN_RANGE = 44;          // how far ahead it is heard: 1.3s at the overdrive top, 2.3 at boost cruise
+const SIREN_PAST = 6;            // how far behind the taxi a car waits before it drives on
+const SIREN_LATERAL = 2.6;
+const SIREN_COS = Math.cos((50 * Math.PI) / 180); // how far off the street's line the taxi can point and be on it
+const SIREN_MIN_V = 2;
+const SIREN_HOLD = 0.5;          // s a car stays over once nothing is asking it to: a taxi that swings its nose for a moment is not two trips
+// A critically damped spring each way (1/s): over in about 0.6s, and back out paced by the road the car covers.
+const SIREN_OVER = 7;
+const SIREN_BACK = 3.2;
+const SIREN_STEER_V = 9;         // the least speed its nose is turned as if at, so one stopped at a red turns out too
+// Past this much of the way over, the taxi on rails drives by rather than queueing behind it.
+const SIREN_CLEAR = 0.9;
+// And the taxi on rails keeps to the middle meanwhile: its weave comes in and moves off the kerb side, where
+// 0.52 of it would be into the cars it has just cleared. Not on top of an overtake, where the middle is behind it.
+const SIREN_MID = 0.45;
+let sirenRun = null;             // { x, z, fx, fz } of the taxi while the light is running
+const asideNow = (car) => car.aside > SIREN_CLEAR;
+
+/** Is the taxi's fake siren asking this car to pull over? */
+function sirenAsks(car) {
+  if (!sirenRun || car.isTaxi || car.isTruck || car.police || car.racer || car.gloved || car.uturn
+    || (car.guest && !car.robo) || car.crashed || car.staged || car.state !== 'drive' || car.holdsLine || !car.lane) return false;
+  const dx = car.x - sirenRun.x;
+  const dz = car.z - sirenRun.z;
+  if (Math.abs(dx) + Math.abs(dz) > SIREN_RANGE * 1.42) return false;
+  const banks = riverBanks();
+  if (banks && car.z > banks.z0 - CAR_LEN && car.z < banks.z1 + CAR_LEN && !isXAxis(car.d)) return false;
+  const t = car.lane.path.tangentAt(car.s);
+  const l = Math.hypot(t.x, t.z) || 1;
+  const on = (sirenRun.fx * t.x + sirenRun.fz * t.z) / l;
+  if (Math.abs(on) < SIREN_COS) return false;
+  const ahead = ((dx * t.x + dz * t.z) / l) * Math.sign(on);
+  if (ahead > SIREN_RANGE || ahead < -SIREN_PAST) return false;
+  // The same street: from one kerb lane to the far kerb, and the next street over is 22 units away.
+  return Math.abs(dx * t.z - dz * t.x) / l < 2 * (isXAxis(car.d) ? halfRoadX(car.j) : halfRoadZ(car.i));
+}
+
+/** Move `car` toward the kerb while it is asked to, and back out as it drives on. */
+function stepAside(car, dt) {
+  if (car.state !== 'drive') car.asideT = 0;
+  else if (sirenAsks(car)) car.asideT = SIREN_HOLD;
+  else car.asideT = Math.max(0, car.asideT - dt);
+  const over = car.asideT > 0;
+  if (!over && car.aside < 0.001) { car.aside = car.asideV = car.asideSlope = 0; return; }
+  // Out on a clock and back by the road: a car let go in a queue waits on the kerb until it can pull out.
+  const w = over ? SIREN_OVER : SIREN_BACK;
+  const step = over ? dt : dt * Math.min(1, car.v / 4);
+  if (step > 0) {
+    car.asideV += (w * w * ((over ? 1 : 0) - car.aside) - 2 * w * car.asideV) * step;
+    const to = Math.max(0, Math.min(1, car.aside + car.asideV * step));
+    car.asideSlope = (-(to - car.aside) * SIREN_LATERAL) / (Math.max(car.v, SIREN_STEER_V) * dt);
+    car.aside = to;
+  } else car.asideSlope = 0;
+}
+
 // --- Scatter ------------------------------------------------------------------
 //
 // Loco Mode's premise is that the city yields: the junction ahead flips to the taxi's axis and
@@ -3308,7 +3378,9 @@ const cruiseCapFor = (car) => (car.isTruck ? TRUCK_SPEED : car.robo ? ROBO_SPEED
   * (1 + (SCATTER_SPEED - 1) * car.scatter)
   * (1 + (CHASE_SPEED - 1) * car.chase)
   * (1 + (PURSUIT_LIFT - 1) * car.pursuit)
-  * (1 - PULLOVER_BRAKE * car.pullover);
+  * (1 - PULLOVER_BRAKE * car.pullover)
+  // Pulled over for the fake siren it comes to a stop, by the time it is over.
+  * (car.asideT > 0 ? Math.max(0, 1 - 1.1 * car.aside) : 1);
 
 /**
  * How much further a chasing patrol cruiser lifts its ceiling when it is falling behind — set per
@@ -4286,6 +4358,12 @@ function spawnCars(rng, count, into = [], accept = null, truckChance = 0, classi
       // Drives the pull-over, the kerb mount and a brake.
       pullover: 0,
       pulloverSlope: 0,   // d(offset)/d(road) while pulling over, the tangent of the steering angle
+      // Pulled over for the taxi's fake siren, 0..1 — see SIREN_RANGE. How fast it is moving over, the steering
+      // that goes with it, and how much longer it stays there.
+      aside: 0,
+      asideV: 0,
+      asideSlope: 0,
+      asideT: 0,
       // Getting out of the boosting taxi's way. Eased toward 1 while the taxi is behind this car
       // in its own lane; drives a higher speed cap and a turn-off-at-the-next-junction bias.
       scatter: 0,
@@ -4431,6 +4509,7 @@ export function stageCar(car, x, z, yaw) {
   car.parkedOut = false;
   car.pullover = 0;
   car.pulloverSlope = 0;
+  car.aside = car.asideV = car.asideSlope = car.asideT = 0;
   car.brakeLevel = 0;
   car.turnLeftLevel = 0;
   car.turnRightLevel = 0;
@@ -4821,7 +4900,7 @@ export function createTraffic(
     setHighlight: setTaxiHighlight, setSteer: setTaxiSteer, setLights: setTaxiLights,
     damage: taxiDamage, setDoor: setTaxiDoor, signLamp: taxiSignLamp, updateSign: updateTaxiSign,
     settleSign: settleTaxiSign, douseSign: douseTaxiSign, setParts: setTaxiParts, updatePaint: updateTaxiPaint,
-    setGlove: setTaxiGlove, setSeat: setTaxiSeat, seatFrame, jet: taxiJet, magnetFrame, rockMagnet, poseGoose, poseOil, spinDisco, setDog, tongueTip, setMohawk, setCoat: setTaxiCoat, setInk, partMesh: taxiPartMesh, trunkLoad, setTrunkLoose,
+    setGlove: setTaxiGlove, setSeat: setTaxiSeat, seatFrame, jet: taxiJet, magnetFrame, rockMagnet, poseGoose, poseOil, spinDisco, setBeacon, beaconLamp, setDog, tongueTip, setMohawk, setCoat: setTaxiCoat, setWash: setTaxiWash, setInk, partMesh: taxiPartMesh, trunkLoad, setTrunkLoose,
     rollWheels: rollTaxiWheels, noseReach: taxiNoseReach, rideHeight: taxiRideHeight, stockWheels: taxiStockWheels,
   } = createTaxiMesh();
   scene.add(inkAs(taxiGroup, 'taxi'));
@@ -6472,6 +6551,9 @@ export function createTraffic(
     }
     taxi.wasBoosting = taxi.boost;
 
+    sirenRun = taxi.fakeSiren && !taxi.crashed && !taxi.staged && taxi.v > SIREN_MIN_V
+      ? { x: taxi.x, z: taxi.z, fx: Math.cos(taxi.yaw), fz: -Math.sin(taxi.yaw) } : null;
+
     // Weave inside the lane while boosting — the "he is driving like a maniac" tell, now that the
     // taxi holds its own lane instead of straddling the centreline.
     //
@@ -6509,7 +6591,9 @@ export function createTraffic(
         taxi.nudge = before + (want - before) * Math.min(1, ds / NUDGE_EASE);
         nudgeSlope = ds > 1e-4 ? (taxi.nudge - before) / ds : 0;
       }
-      taxi.lateral = taxi.swerve * wave.lateral + (taxi.nudge ?? 0);
+      const mid = taxi.sirenMid ?? 0;
+      taxi.sirenMid = mid + Math.sign((sirenRun ? 1 : 0) - mid) * Math.min(Math.abs((sirenRun ? 1 : 0) - mid), (taxi.v * dt) / loco.fade);
+      taxi.lateral = taxi.swerve * wave.lateral * (1 - 0.65 * mid) + SIREN_MID * mid * (1 - passEase(taxi.pass ?? 0)) + (taxi.nudge ?? 0);
 
       // Point where it is sliding. Without a yaw offset the car crabs — translating sideways
       // across the road while still aimed straight down it — and that is what read as broken
@@ -6518,7 +6602,7 @@ export function createTraffic(
       // nothing to divide by v here: atan(0.40·k1 + 0.12·k2) ≈ 12° at the peak, against the 13°
       // the old lane change held. Mid-corner the yaw belongs to the arc, so the weave's share of
       // it eases out; the 0.1s ease is only so the wheel straightens instead of snapping.
-      const slope = taxi.state === 'drive' ? taxi.swerve * wave.slope + nudgeSlope : 0;
+      const slope = taxi.state === 'drive' ? taxi.swerve * wave.slope * (1 - 0.65 * mid) + nudgeSlope : 0;
       taxi.steer += (Math.atan(slope) - taxi.steer) * Math.min(1, dt / 0.1);
     }
 
@@ -6688,7 +6772,7 @@ export function createTraffic(
       // for a car in the other lane — and then stand on its brakes behind nothing. Skipped, the
       // taxi goes on following whatever really is in front of it until the cop cuts back in.
       let inLane = null;
-      let standing = null;   // and the nearest that is not flat, which is all the taxi follows: it goes over the others
+      let standing = null;   // the nearest neither flat nor up on the kerb for the fake siren, which is all the taxi follows
       for (let k = 0; k < members.length; k++) {
         const behind = members[k];
         const front = behind.car.isTaxi ? standing : inLane;
@@ -6705,12 +6789,12 @@ export function createTraffic(
         } else {
           // Nothing in the lane in front of it: look past the junction — see below.
           const next = ahead(net.laneById.get(laneId), behind.laneS, LOOKAHEAD)
-            .find((n) => !outOfLane(n.car) && !(behind.car.isTaxi && n.car.flat));
+            .find((n) => !outOfLane(n.car) && !(behind.car.isTaxi && (n.car.flat || asideNow(n.car))));
           if (next) { leaderDist.set(behind.car, next.gap); leaderOf.set(behind.car, next.car); }
         }
         if (!outOfLane(behind.car)) {
           inLane = behind;
-          if (!behind.car.flat) standing = behind;
+          if (!behind.car.flat && !asideNow(behind.car)) standing = behind;
         }
       }
       // The car at the front of a lane has to look past the junction for its leader.
@@ -6748,7 +6832,7 @@ export function createTraffic(
      */
     const exitLaneFull = (car, exitLane) => {
       return (lanes.get(exitLane.id) ?? []).some(({ car: other, laneS }) => {
-        if (other === car || other.state !== 'drive') return false;
+        if (other === car || other.state !== 'drive' || (car.isTaxi && asideNow(other))) return false;
         const clearance = followGap(car, other) * (car.boost ? 1 : 1.5);
         // The car lands at the exit lane's start, so `laneS` *is* the signed clearance. It is
         // needed on both sides: a car approaching from behind the landing point gets landed on
@@ -7755,7 +7839,10 @@ export function createTraffic(
       // Snaps on, lets go slowly. The flee has to start on the frame the taxi arrives behind, but
       // dropping it the instant the taxi turns off would visibly deflate the car mid-block.
       const target = fleeing.has(car) ? 1 : 0;
-      car.scatter += (target - car.scatter) * Math.min(1, dt * (target > car.scatter ? 12 : 1.2));
+      // Pulling over for the siren it is not running for the next corner as well: the two together had cars doing
+      // 20 along the kerb.
+      if (car.asideT > 0) car.scatter = 0;
+      else car.scatter += (target - car.scatter) * Math.min(1, dt * (target > car.scatter ? 12 : 1.2));
     }
 
     // Published before anyone moves, so every car this frame yields to the same set — see
@@ -7803,6 +7890,7 @@ export function createTraffic(
       // into the manoeuvre. Taken over the step the car actually drove, so the angle is the one it
       // is really describing; a car shuffling over from a standstill has no slope and keeps its
       // wheels straight, which is exactly what a stopped car does.
+      if (!car.isTaxi) stepAside(car, dt);
       const pulloverTarget = blockPulloverFor(car);
       const before = car.pullover;
       car.pullover += (pulloverTarget - car.pullover)
@@ -8130,6 +8218,14 @@ export function createTraffic(
               green = true;
               viaChaseOnRed = true;
             }
+          }
+          // Pulled over for the taxi's fake siren at its stop line: it stays there. Rolling on over a green put
+          // it back in the lane, right in front of the taxi it had just got out of the way of. One that hears it with
+          // the line under its wheels goes on across, and is a car already in the junction.
+          if (car.asideT > 0 && (car.aside > 0.3 || car.v < 4)) {
+            green = false;
+            viaRightOnRed = false;
+            viaChaseOnRed = false;
           }
           if (!green && joinsBlock(car)) {
             green = true;
@@ -8790,6 +8886,7 @@ export function createTraffic(
       // kerb the car is diving for.
       const steer = car.steer + (car.passSlope ? Math.atan(car.passSlope) : 0)
         + (car.pulloverSlope ? Math.atan(car.pulloverSlope) : 0)
+        + (car.asideSlope ? Math.atan(car.asideSlope) : 0)
         + (car.swipeSlope ? Math.atan(car.swipeSlope) : 0);
       if (steer) car.yaw += steer;
 
@@ -8843,8 +8940,8 @@ export function createTraffic(
       // 'drive' snapped every yielding car back to the lane centre
       // for the eight units of each junction box, 212 of the 353 interpenetrating frames left
       // after the pull-over first landed.
-      if (car.pullover > 0.001) {
-        const push = PULLOVER_LATERAL * car.pullover;
+      if (car.pullover > 0.001 || car.aside > 0.001) {
+        const push = Math.max(PULLOVER_LATERAL * car.pullover, SIREN_LATERAL * car.aside);
         car.x += Math.sin(car.yaw) * push;
         car.z += Math.cos(car.yaw) * push;
       }
@@ -9030,8 +9127,10 @@ export function createTraffic(
       // The taxi's peek round a left-turner (`peeking`) is all four wheels up on the pavement, so
       // the whole KERB_H and no lean, risen with the swing.
       const peek = car.isTaxi && car.dodgeLateral === -peekLateral() ? passEase(car.pass) : 0;
-      const mount = KERB_H * (PULLOVER_MOUNT * car.pullover + peek);
-      if (car.pullover > 0.001) roll -= PULLOVER_ROLL * car.pullover;
+      // Over for the siren is the same two wheels on the same kerb, once the body is far enough across to be on it.
+      const over = Math.max(car.pullover, car.aside > 0.4 ? (car.aside - 0.4) / 0.6 : 0);
+      const mount = KERB_H * (PULLOVER_MOUNT * over + peek);
+      if (over > 0.001) roll -= PULLOVER_ROLL * over;
 
       // Rocking. Pitch is a spring-damper driven by longitudinal acceleration: braking dips the
       // nose forward, easing off the brake lifts it, and the underdamping (ζ ≈ 0.4) makes both
@@ -9471,7 +9570,7 @@ export function createTraffic(
 
   return {
     /** The shop parts' own handles on the drawn taxi (geometry/taxi.js): the glove's stretch, a part's mesh. */
-    setTaxiGlove, setTaxiSeat, seatFrame, taxiJet, magnetFrame, rockMagnet, poseGoose, poseOil, spinDisco, setDog, tongueTip, setMohawk, setTaxiCoat, setInk, taxiPartMesh, trunkLoad, setTrunkLoose,
+    setTaxiGlove, setTaxiSeat, seatFrame, taxiJet, magnetFrame, rockMagnet, poseGoose, poseOil, spinDisco, setBeacon, beaconLamp, setDog, tongueTip, setMohawk, setTaxiCoat, setTaxiWash, setInk, taxiPartMesh, trunkLoad, setTrunkLoose,
     cars, taxi, taxiGroup, taxiDamage, setTaxiOccupied, setTaxiHighlight, setTaxiDoor, setTaxiParts, taxiNoseReach, taxiRideHeight, taxiStockWheels, updateTaxiPaint, setCarCount, mesh,
     settleTaxiSign,
     wheelMesh, barMesh, update, warmup,

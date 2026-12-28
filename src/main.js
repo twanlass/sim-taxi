@@ -235,6 +235,7 @@ import { createSquawk } from './game/squawk.js';
 import { createPaintTrail } from './game/painttrail.js';
 import { createSpook } from './game/spook.js';
 import { createDisco, dancingAt } from './game/disco.js';
+import { createFakeSiren, createSirenDrop } from './game/fakesiren.js';
 import { createDog } from './game/dog.js';
 import { createSlobber, drool } from './game/slobber.js';
 import { createMohawk } from './game/mohawk.js';
@@ -1704,7 +1705,7 @@ let extraLife = null;
 // The one-use item it carries, and the slot that shows it (game/itemslot.js). One with `tap` in the stock goes off when
 // the player taps the slot, through its line in ITEM_FIRE, which says whether it did. An item calls `startItem` with how much
 // of it is left while it is going, if it goes on for a while, and `useItem` once, when it is used up.
-const ITEM_FIRE = { oil: () => oil.fire() };
+const ITEM_FIRE = { oil: () => oil.fire(), siren: () => fakeSiren.fire() };
 const itemSlot = createItemSlot(document.getElementById('item-slot'), { onTap: tapItem });
 function tapItem() {
   if (fares.state.gameOver || hudAway || parked() || pause?.state.paused || replay?.active()) return false;
@@ -5264,6 +5265,17 @@ const disco = createDisco({ scene, taxi: traffic.taxi, fitted: () => wornParts.d
   ballAt: (out) => discoBall?.getWorldPosition(out), sun: sun.position,
   // Night off the sun's own power, as the helicopter's searchlight reads it; a storm by the headlights.
   dark: () => Math.max(1 - THREE.MathUtils.smoothstep(sun.intensity, 0.3, 2.6), taxiNow ? runningLightsAt(traffic.taxi.x, traffic.taxi.z) : runningLevel) });
+// The fake siren (shop item `siren`, game/fakesiren.js): goes off on a tap of the item slot, once.
+const sirenDrop = createSirenDrop(scene);
+const fakeSiren = createFakeSiren({ taxi: traffic.taxi, fitted: () => wornParts.siren > 0,
+  rig: traffic.taxiPartMesh('siren'), setLamp: traffic.setBeacon, setWash: traffic.setTaxiWash,
+  onStart: () => haptic('pick'),
+  onRun: (left) => startItem('siren', left),
+  onSpent: () => {
+    sirenDrop.drop(traffic.taxiPartMesh('siren'), traffic.taxi);
+    useItem('siren');
+  } });
+markEmissive(traffic.beaconLamp, 'siren');
 // The paint exhaust (shop part `paint`, game/painttrail.js). Its own stream off the run seed: which color a run
 // opens on is the situation.
 const paintTrail = createPaintTrail(scene, makeRng(runSeed + 877));
@@ -9728,6 +9740,16 @@ function sirenLevel() {
   return SIREN_FLOOR + (1 - SIREN_FLOOR) * k;
 }
 
+/**
+ * What the siren bed plays: the police, or with none about the taxi's own fake siren (game/fakesiren.js), which is the
+ * same recording run fast. A cheap one ought to sound small and shrill, and it must never be taken for a cop behind you.
+ */
+const FAKE_SIREN = { siren: 0.75, sirenRate: 1.4 };
+function sirenBed() {
+  const siren = sirenLevel();
+  return siren === 0 && fakeSiren.running() ? FAKE_SIREN : { siren };
+}
+
 // --- Block 2: the city's sounds ------------------------------------------------------------------
 //
 // Everything below is heard from somewhere. `placeAt` is the one place that says how far a point is
@@ -10875,6 +10897,8 @@ function resetRun({ toTitle = false } = {}) {
   oilTrails.clear();
   glove.reset();
   disco.reset();
+  fakeSiren.reset();
+  sirenDrop.reset();
   dog.reset();
   slobber.reset();
   mohawk.reset();
@@ -11712,7 +11736,7 @@ function tick() {
     holding: boost.isEngaged() && !boost.isCoolingDown(),
     over: fares.state.gameOver,
     menu: !runBegun,
-    siren: sirenLevel(),
+    ...sirenBed(),
     rotor: policeHeli ? policeHeli.loudness(traffic.taxi.x, traffic.taxi.z) : 0,
     ambient: sfx ? ambientLevels() : undefined,
   });
@@ -11775,7 +11799,8 @@ function tick() {
   // The getaway's cops can arrest too, under the capture model: the same pin the patrol's catch is.
   // Only once the alarm is up — the robber climbing in at the bank is a taxi stopped among nobody's
   // police yet — and never the arrest crew at the drop-off, whose cars belong to their scene.
-  if (!captureClassic && getaway() && robbery.state.alarmed && !fares.state.gameOver) {
+  // Nor while the fake siren fools them.
+  if (!captureClassic && getaway() && robbery.state.alarmed && !fares.state.gameOver && !traffic.taxi.fakeSiren) {
     const cop = getawayPin.update(dt, traffic.policeCars.filter((c) => !c.patrol && !c.arrest && !c.staged && !c.spooked && !c.beaten && !c.spunOut));
     if (cop) {
       const ram = ramOf(cop, traffic.taxi);
@@ -12318,6 +12343,8 @@ function tick() {
   updateSquawk(dt);
   updateOil(dt);
   disco.update(dt);
+  fakeSiren.update(dt);
+  sirenDrop.update(dt);
   dog.update(dt);
   slobber.update(dt, drool(traffic.taxi, traffic.tongueTip, dog.slobber));
   mohawk.update(dt);
@@ -12469,7 +12496,7 @@ function tick() {
   // — the patrol cruiser's rubber included, since it is one of `traffic.policeCars` now. Off the
   // sim clock the bars strobe on
   // (`stats.time`), so the wash on the road and the lamp over it are one siren.
-  copLights.update(traffic.policeCars, traffic.taxi, traffic.stats.time);
+  copLights.update(traffic.policeCars, traffic.taxi, traffic.stats.time, fakeSiren.running() ? { lit: fakeSiren.lit() } : null);
   // Fed and then ticked, in that order and on this side of `traffic.update`: the pool only writes
   // an instance matrix in its update pass, so a note fed after it would be drawn one frame late —
   // 0.57 units of road at the Loco top, which reads as the trail starting a car length back.
@@ -13761,6 +13788,8 @@ window.__taxi = {
   paparazzi,
   /** The trip back to the depot for repairs — `depotRun.send()` is the tap on the garage. */
   depotRun,
+  /** The fake siren (game/fakesiren.js). */
+  fakeSiren,
   /** The disco ball and its stars. See game/disco.js. */
   disco,
   /** The paint exhaust's trail. See game/painttrail.js. */

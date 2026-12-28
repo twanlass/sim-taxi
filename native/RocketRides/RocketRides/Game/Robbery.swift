@@ -363,9 +363,11 @@ final class Robbery {
     /// is empty. Seen on the way there, the heat climbs again, and at HEAT_RESCIND the drop-off is gone.
     private func runHeat(_ dt: Double) {
         state.sinceAlarm += dt
-        let eyes = anyCopSees()
+        // The fake siren: they are all looking at a cop car, from the first second of the getaway.
+        let fooled = taxi.fakeSiren
+        let eyes = !fooled && anyCopSees()
         if eyes || state.sinceAlarm >= HEAT_ARRIVE { state.spotted = true }
-        let sees = eyes || !state.spotted
+        let sees = !fooled && (eyes || !state.spotted)
         if sees || state.lastSeen == nil { state.lastSeen = (taxi.i, taxi.j) }
         // A fresh sighting re-aims the chase at the taxi on this frame rather than at the next junction.
         if sees && !state.seen { aimedAt = nil }

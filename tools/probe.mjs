@@ -133,6 +133,7 @@ import { createJet, jetLit } from '../src/game/jet.js';
 import { JET_FLAMES, jetFlameGeometry } from '../src/geometry/jetengine.js';
 import { createEjector, EJECT_REACH, blastSize, seatPop } from '../src/game/ejector.js';
 import { createGoose, SQUAWK_REACH } from '../src/game/goose.js';
+import { createFakeSiren, RUN as SIREN_RUN } from '../src/game/fakesiren.js';
 import { createDog } from '../src/game/dog.js';
 import { dogEarGeometry, dogTongueGeometry } from '../src/geometry/dogears.js';
 import { tongueClear, MOUTH } from './tongueclear.mjs';
@@ -4627,7 +4628,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     check('garage: Arcade starts stock and saves nothing', later.level('bar') === 0 && later.level('tyres') === 1 && third.level('tyres') === 0);
     for (const p of PARTS) third.fit([p.id]);
     const bare = third.offer('sold out', dice);
-    // Everything there is room for: the back of the roof holds one of two, and the trunk one of three (Tyler, 2026-12-25).
+    // Everything there is room for: the back of the roof holds one of three, and the trunk one of three (Tyler, 2026-12-25).
     const roof = PARTS.filter((p) => p.spot === 'roof').map((p) => p.id);
     const onRoof = () => roof.filter((id) => third.level(id));
     const onTrunk = () => PARTS.filter((p) => p.spot === 'trunk' && third.level(p.id)).map((p) => p.id).join();
@@ -4652,7 +4653,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       check('garage: the hats share one ticket, every hat comes up, and no deck or pack makes it two',
         Math.abs(dealt / N - 1 / 6) < 0.03 && most === 1 && seen.size === PARTS.filter((p) => p.spot === 'hat').length
         && only.ids.filter(isHat).length <= 1 && drawParts(dice, rest.parts(), PACKED, ['beanie']).every((id) => !isHat(id))
-        && !canOpen(rest.parts(), ['goose', 'jet', 'magnet', 'spoiler', 'tyres', 'beanie', 'oil']) && canOpen(rest.parts(), ['goose', 'jet', 'magnet', 'spoiler', 'tyres']),
+        && !canOpen(rest.parts(), ['goose', 'jet', 'magnet', 'spoiler', 'tyres', 'beanie', 'oil', 'siren']) && canOpen(rest.parts(), ['goose', 'jet', 'magnet', 'spoiler', 'tyres']),
         `${(100 * dealt / N).toFixed(1)}% of fun cards`);
     }
     third.fit(['goose']);
@@ -4685,7 +4686,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       const swap = itemOn(run.parts());
       run.lose('life');
       check('garage: the taxi carries one item at a time, the last one bought, and none once it is used',
-        items.join() === 'oil,life' && none === null && oil === 'oil' && swap === 'life' && run.level('oil') === 0
+        items.join() === 'oil,siren,life' && none === null && oil === 'oil' && swap === 'life' && run.level('oil') === 0
         && itemOn(run.parts()) === null && run.level('bar') === 1 && itemOn(partsFromUrl('?parts=all')) === 'oil');
     }
     const url = (parts) => { third.load(false); third.put(partsFromUrl(`?parts=${parts}`)); return `${onRoof()} ${onTrunk()}`; };
@@ -6111,8 +6112,9 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       // swing open for a rider (`openDoor`, geometry/streettaxi.js): thirty-two.
       // The roof's had one hat, and there are five, one with two ears and a tongue and one with its hair apart: forty. And the
       // rocket engine, its steel trunk and its red hood, the paint exhaust's pipes and the extra life's halo: forty-five. And the
-      // monster wheels and their frame: fifty. And the oil slick's box, plate, nozzle and stream (geometry/oilplate.js): fifty-four. And the rear spoiler: fifty-five. And the two sharks: fifty-seven.
-      moved.filter(Boolean).length === 57
+      // monster wheels and their frame: fifty. And the oil slick's box, plate, nozzle and stream (geometry/oilplate.js): fifty-four. And the rear spoiler: fifty-five.
+      // The fake siren and its cord: fifty-seven. And the two sharks: fifty-nine.
+      moved.filter(Boolean).length === 59
       && new Set(movedTo).size === 1
       && back.every((h, n) => h === dark[n]),
       `${moved.filter(Boolean).length} parts moved to ${new Set(movedTo).size} value(s), all restored ${back.every((h, n) => h === dark[n])}`);
@@ -6123,8 +6125,9 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       // Six, not three: each lamp is a *pair* of pods and each pod is its own Mesh, because on/off
       // is a scale and a scale needs the pod's own anchor as its pivot (geometry/lights.js).
       //
-      // Seven with the roof sign's lit lens (geometry/roofsign.js), a lamp with a state of its own too.
-      dark.filter((h) => h !== 0).length === 7
+      // Seven with the roof sign's lit lens (geometry/roofsign.js), a lamp with a state of its own too, and
+      // eight with the fake siren's (geometry/beacon.js).
+      dark.filter((h) => h !== 0).length === 8
       && dark.filter((h) => h !== 0).every((h, n) => h === lit.filter((_, i) => dark[i] !== 0)[n]),
       `${dark.filter((h) => h !== 0).length} lamps, unchanged`);
   }
@@ -12541,6 +12544,11 @@ function rideToPickup() {
   const saved = { x: qTaxi.x, z: qTaxi.z };
   qTaxi.x = qCop.x + 6;
   qTaxi.z = qCop.z;
+  qTaxi.fakeSiren = true;
+  qPatrol.update(1 / 60, { boosting: true });
+  check('the fake siren fools it: Loco beside a patrol starts no chase, and none is handed over', qPatrol.state.phase === 'patrol'
+    && qSpotted === 0 && qPatrol.pursueNearest([qCop]) === null);
+  qTaxi.fakeSiren = false;
   qPatrol.update(1 / 60, { boosting: true });
   qPolice.update(1 / 60);
   qTaxi.x = saved.x;
@@ -12548,6 +12556,14 @@ function rideToPickup() {
   check('boosting within a block of it sets it after you', qPatrol.state.phase === 'chase'
     && qCop.siren && qCop.chase === 1 && qSpotted === 1);
   check('...with its bar strobing, at the hunting rate', qPolice.state.lit && qPolice.state.chasing);
+  qTaxi.x = qCop.x + 6;
+  qTaxi.z = qCop.z;
+  qTaxi.fakeSiren = true;
+  qPatrol.update(1 / 60, { boosting: true });
+  check('...and one already after you gives up on the spot', qPatrol.state.phase === 'leaving' && !qCop.siren && qCop.chase === 0 && qPatrol.state.lost === 1);
+  qTaxi.fakeSiren = false;
+  qTaxi.x = saved.x;
+  qTaxi.z = saved.z;
 
   // A robbery wants the streets: a crossing patrol stands down for one, drives off with its bar
   // dark, and leaves the road only once it is out of sight.
@@ -12593,6 +12609,81 @@ function rideToPickup() {
   };
   const [plain, painted] = [escape(1), escape(2)];
   check('the chameleon paint loses a cop in half the time', plain > 0 && Math.abs(painted / plain - 2) < 1e-6, `x${(painted / plain).toFixed(2)}`);
+}
+
+// --- The fake siren ---------------------------------------------------------
+// The shop's stick-on light (`sirenAsks` in sim/traffic.js). A street staged with a car going the taxi's way, one
+// coming the other way and a truck, and Loco held past all three: who moves over, how far, and that they drive on.
+{
+  const net = cityNetwork();
+  const run = (lit) => {
+    const traffic = createTraffic(makeRng(seed + 44), new THREE.Scene(), 14, 14, 0.3, 1);
+    const { taxi, cars } = traffic;
+    const [ahead, oncoming] = cars.filter((c) => !c.isTaxi && !c.isTruck);
+    const truck = cars.find((c) => c.isTruck);
+    // Two blocks of one street, end to end, that run dead straight.
+    const d = [0, 1, 2, 3].find((dir) => isXAxis(dir) && dirSign(dir) > 0);
+    const straight = (a, b) => [net.laneByGrid(d, a, b), net.laneByGrid(d, a - 1, b), net.laneByGrid(opposite(d), a - 1, b)]
+      .every((l) => l && l.length > 12);
+    const [i, j] = Array.from({ length: (GRID_I - 1) * (GRID_J + 1) }, (_, k) => [2 + (k % (GRID_I - 1)), Math.floor(k / (GRID_I - 1))])
+      .find(([a, b]) => straight(a, b));
+    for (const c of cars) if (![taxi, ahead, oncoming, truck].includes(c)) stageCar(c, 500, 500, 0);
+    placeCar(taxi, d, i - 1, j, 16);
+    placeCar(ahead, d, i, j, 11);
+    placeCar(oncoming, opposite(d), i - 1, j, 9);
+    placeCar(truck, opposite(d), i - 1, j, 1);
+    ahead.v = oncoming.v = truck.v = 5;
+    taxi.v = 14;
+    taxi.route = [d, d, d];
+    const row = { ahead: 0, oncoming: 0, truck: 0, slowest: Infinity, after: 0 };
+    for (let f = 0; f < 60 * 7; f++) {
+      const past = taxi.x > ahead.x + 14;
+      taxi.boost = !past;
+      taxi.fakeSiren = lit && !past;
+      traffic.update(1 / 60);
+      for (const [k, c] of Object.entries({ ahead, oncoming, truck })) row[k] = Math.max(row[k], c.aside);
+      if (ahead.aside > 0.9) row.slowest = Math.min(row.slowest, ahead.v);
+      if (past) { row.past = true; row.after = Math.max(row.after, ahead.aside < 0.05 ? ahead.v : 0); }
+    }
+    return row;
+  };
+  const on = run(true);
+  const off = run(false);
+  check('the fake siren pulls a car on the taxi\'s street over onto the kerb, whichever way it is going',
+    on.ahead > 0.95 && on.oncoming > 0.95 && off.ahead === 0 && off.oncoming === 0, JSON.stringify(on));
+  check('...it stops there, and drives on once the taxi is by', on.slowest < 0.3 && on.past && on.after > 3);
+  check('...and a box truck stays in its lane', on.truck === 0);
+
+  // The item: waits for the tap, then runs out its clock, once.
+  const car = { yaw: 0 };
+  const log = { starts: 0, spent: 0, left: [] };
+  let fitted = true;
+  let wash = [0, 0];
+  const siren = createFakeSiren({ taxi: car, fitted: () => fitted, setWash: (...w) => { wash = w; },
+    onStart: () => { log.starts += 1; }, onRun: (left) => log.left.push(left), onSpent: () => { log.spent += 1; fitted = false; } });
+  const go = (s) => { for (let f = 0; f < s * 60; f++) siren.update(1 / 60); };
+  car.boost = true;
+  go(2);
+  const waited = !siren.running() && log.starts === 0;
+  const lit = siren.fire();
+  go(0.1);
+  const spreading = wash[0] > 0 && wash[0] < 1;
+  const twice = siren.fire();
+  go(SIREN_RUN - 0.6);
+  const blue = wash.join() === '1,0';
+  const still = siren.running() && log.spent === 0;
+  car.staged = true;
+  go(3);
+  const parked = !siren.running() && log.spent === 0 && !siren.fire();
+  car.staged = false;
+  go(1);
+  const again = siren.fire();
+  go(2);
+  check('the fake siren waits for its tap, Loco or not, then runs its 10 s, once',
+    waited && lit && !twice && still && !again && log.starts === 1 && log.spent === 1 && !siren.running() && log.left.every((v, k) => k === 0 || v < log.left[k - 1]),
+    JSON.stringify({ waited, lit, twice, still, again, starts: log.starts, spent: log.spent }));
+  check('...and the taxi wears the cop paint for as long as that, and no longer', spreading && blue && wash.join() === '0,0', wash.join());
+  check('...and keeps what is left of it while the taxi is in the garage', parked);
 }
 
 // --- The off-screen police warning -----------------------------------------
@@ -15111,8 +15202,36 @@ function rideToPickup() {
     const same = at1.every((v, i) => Math.abs(v - shell.geometry.attributes.color.array[i]) < 1e-3);
     const changed = at1.some((v, i) => Math.abs(v - before[i]) > 0.1);
     car.setParts({ bar: 0, engine: 0, tyres: 0, cham: 0 });
+    const flips = same && changed && before.every((v, i) => v === shell.geometry.attributes.color.array[i]);
     check('chameleon paint follows the heading, meets itself after a full turn, and comes off clean',
-      same && changed && before.every((v, i) => v === shell.geometry.attributes.color.array[i]));
+      flips);
+    // The fake siren's cop paint: only the yellow goes blue, halfway it is on part of the car, and it comes off clean,
+    // off the plain paint and off the chameleon.
+    const now = () => Float32Array.from(shell.geometry.attributes.color.array);
+    const [cab, cop] = [new THREE.Color(PALETTE.taxiBody), new THREE.Color(PALETTE.policeBody)];
+    const is = (a, i, c) => Math.abs(a[i] - c.r) + Math.abs(a[i + 1] - c.g) + Math.abs(a[i + 2] - c.b) < 1e-3;
+    const count = (a, c) => { let n = 0; for (let i = 0; i < a.length; i += 3) if (is(a, i, c)) n += 1; return n; };
+    const yellow = count(before, cab);
+    car.setWash(0.5, 0);
+    const half = now();
+    car.setWash(1, 0);
+    const blue = now();
+    let kept = true;
+    for (let i = 0; i < before.length; i += 3) if (!is(before, i, cab) && [0, 1, 2].some((k) => blue[i + k] !== before[i + k])) kept = false;
+    car.setWash(1, 1);
+    const off = now();
+    car.setParts({ cham: 1 });
+    car.updatePaint(1);
+    const coat = now();
+    car.setWash(1, 0);
+    const over = count(now(), cop);
+    car.setWash(1, 1);
+    const back = now();
+    car.setParts({ cham: 0 });
+    check('the cop paint covers all of the yellow and nothing else, spreads, and comes off clean',
+      yellow > 0 && count(blue, cop) === yellow && kept && count(half, cop) > 0 && count(half, cab) > 0
+        && off.every((v, i) => v === before[i]) && over === yellow && back.every((v, i) => v === coat[i]),
+      `${yellow} yellow, ${count(blue, cop)} blue, ${over} over the chameleon`);
   }
 
   // The roof has one place for a sign and one hat's worth of headroom: what gives way to what.
@@ -15120,7 +15239,7 @@ function rideToPickup() {
     const car = createTaxiMesh();
     const named = (n) => car.group.getObjectByName(n);
     const shown = (n) => { let o = named(n); let on = Boolean(o); for (; o; o = o.parent) on &&= o.visible; return on; };
-    const roof = ['taxi-part-goose', 'taxi-part-disco-ball', ...Object.keys(HATS).map((id) => `taxi-part-${id}`)];
+    const roof = ['taxi-part-goose', 'taxi-part-disco-ball', 'taxi-part-siren', ...Object.keys(HATS).map((id) => `taxi-part-${id}`)];
     const bare = roof.every((n) => !shown(n));
     const signAt = car.sign?.anchor.position.x;
     const sign = car.sign?.anchor;
@@ -15147,7 +15266,7 @@ function rideToPickup() {
     car.setSeat({ up: 0.9 });
     const faceted = [];
     car.group.traverse((m) => {
-      if (!/^taxi-part-(glove|magnet|oil|seat|spoiler|goose|paint|sombrero|beanie|cowboy|dog|mohawk|shark|fin)/.test(m.name) || !m.geometry) return;
+      if (!/^taxi-part-(glove|magnet|oil|seat|spoiler|goose|siren|paint|sombrero|beanie|cowboy|dog|mohawk|shark|fin)/.test(m.name) || !m.geometry) return;
       const was = m.geometry.attributes.normal;
       const soft = softenNormals(m.geometry.clone(), 40).attributes.normal;
       let off = 0;
@@ -15196,6 +15315,44 @@ function rideToPickup() {
     });
     car.setParts({ beanie: 0, cowboy: 0, dog: 0, mohawk: 0, shark: 0, fin: 0 });
     check('one hat shows at a time, the one that is fitted', swaps.every(Boolean));
+    // The stick-on siren: on the back of a bare roof with its cord in at the window, and on top of a hat without it.
+    car.setParts({ goose: 0, eject: 0, siren: 1 });
+    const bottomOf = (n) => new THREE.Box3().setFromObject((car.group.updateMatrixWorld(true), named(n)), true).min.y;
+    const low = bottomOf('taxi-part-siren');
+    const cord = shown('taxi-part-siren-lead');
+    const perched = Object.keys(HATS).filter((id) => id !== 'fin').map((id) => {
+      car.setParts({ sombrero: 0, beanie: 0, cowboy: 0, dog: 0, mohawk: 0, shark: 0, [id]: 1 });
+      const at = bottomOf('taxi-part-siren');
+      return shown('taxi-part-siren') && !shown('taxi-part-siren-lead') && at > low + 0.3 ? null : `${id} ${at.toFixed(2)}`;
+    }).filter(Boolean);
+    car.setParts({ sombrero: 0, beanie: 0, cowboy: 0, dog: 0, mohawk: 0, shark: 0 });
+    const beside = ['goose', 'disco', 'fin'].filter((id) => {
+      car.setParts({ goose: 0, disco: 0, fin: 0, [id]: 1 });
+      const at = named('taxi-siren').position;
+      return !shown('taxi-part-siren') || shown('taxi-part-siren-lead') || at.z > -0.4;
+    });
+    check('beside a goose, a mirror ball or the shark fin it is over the driver\'s door', beside.length === 0, beside.join(', '));
+    car.setParts({ goose: 0, disco: 0, fin: 0 });
+    check('the fake siren sits on the bare roof with its cord, and on top of any hat without it', cord && perched.length === 0, perched.join(', '));
+    car.setBeacon(1);
+    const lit = shown('taxi-siren-lamp');
+    car.setBeacon(0);
+    check('its lamp shows only while it is lit', lit && !shown('taxi-siren-lamp'));
+    // The shark's head stands far taller than any other hat: the halo cut across its eyes, and the siren sat on it like a bucket.
+    {
+      const nose = (id) => {
+        car.setParts({ siren: 0, life: 0, shark: 1, [id]: 1 });
+        car.group.updateMatrixWorld(true);
+        const top = new THREE.Box3().setFromObject(car.partMesh('shark'), true).max.y;
+        const on = new THREE.Box3().setFromObject(car.partMesh(id), true);
+        car.setParts({ shark: 0, life: 0, siren: 1 });
+        return { top, foot: on.min.y, high: on.max.y };
+      };
+      const [ring, light] = [nose('life'), nose('siren')];
+      check('the halo floats over the shark, and the siren sits on its nose', ring.foot > ring.top && light.foot < light.top && light.foot > light.top - 0.3 && light.high > light.top,
+        `nose ${ring.top.toFixed(2)}, halo ${ring.foot.toFixed(2)}, siren ${light.foot.toFixed(2)} to ${light.high.toFixed(2)}`);
+    }
+    car.setParts({ siren: 0, beanie: 0, cowboy: 0, mohawk: 0 });
     car.setParts({ goose: 0, eject: 1, sombrero: 1 });
     const onSeat = named('taxi-part-sombrero').parent === named('taxi-part-seat').parent;
     check('the street parts are smooth, not faceted', faceted.length === 0, faceted.join(', '));
@@ -15400,8 +15557,8 @@ function rideToPickup() {
   // Two more for the chrome bumpers (geometry/bumpers.js), masked without a rim for the reason the
   // damage pieces are: a 0.2 bar inside the shell's hull, too thin to carry one of its own. The
   // damage pieces include the chequer on the shut bonnet and boot, which go when their lid opens.
-  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 85,
-    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 45 garage parts + the rocket's 4 flames)`);
+  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 88,
+    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 48 garage parts + the rocket's 4 flames)`);
 
   // Every vehicle drawn as ordinary meshes — a `skin` in sim/traffic.js — wears its own outline
   // (`outlineVehicle`): the instanced pool in game/carghosts.js reads instances, and these have
@@ -22551,6 +22708,25 @@ let chopperOrder; // likewise
       step(HEAT_COOL / 4, 1000);
       check('the chameleon paint cools the getaway at its own rate', Boolean(r?.hot)
         && Math.abs(r.heat - (1 - SLIP / 4)) < 0.02, `${r?.heat?.toFixed(2)} at ${SLIP}x`);
+    }
+    {
+      // The fake siren: with every cop on its bumper the heat falls to nothing inside one siren, and climbs again after.
+      const { rob: hr, traffic: ht, boarded: [r] } = runEvent();
+      const step = (secs) => {
+        for (let f = 0; f < secs * 60; f++) {
+          ht.policeCars.forEach((c, k) => { c.x = ht.taxi.x + 10 + k; c.z = ht.taxi.z; });
+          hr.update(1 / 60);
+        }
+      };
+      ht.taxi.fakeSiren = true;
+      step(HEAT_COOL / 2);
+      const half = r.heat;
+      step(SIREN_RUN - HEAT_COOL / 2);
+      const lost = !r.hot && hr.state.lost === 1;
+      ht.taxi.fakeSiren = false;
+      step(0.5);
+      check('one fake siren loses the whole getaway, and they can see the taxi again after it',
+        Math.abs(half - 0.5) < 0.02 && lost && r.heat > 0, `${half.toFixed(2)}, lost ${lost}, then ${r.heat.toFixed(2)}`);
     }
     {
       // The easter egg (game/spook.js): the orb, the cops running from it, and catching one.

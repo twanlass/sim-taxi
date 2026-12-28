@@ -162,6 +162,12 @@ const TURN = 1 / Math.PI;
 // Radians of heading between repaints. A colour step this small is under what an eye catches on a
 // 40px car, and it keeps a straight road free of uploads.
 const STEP = 0.06;
+// The cop paint: where it spreads from (the back of the roof), how far off the last of the body is, and how much of
+// the way its edge takes up. The edge is lit, or a blue this strong arrives as a cut rather than as a wash.
+const WASH_FROM = [-0.42, 2, 0];
+const WASH_FAR = 2.9;
+const WASH_EDGE = 0.16;
+const WASH_LIT = 0.75;
 
 /**
  * Paint that changes colour with the angle you see it from, as vertex colours. The view never turns,
@@ -170,9 +176,14 @@ const STEP = 0.06;
  * same line then works on both renderers and in a crash replay's copy of the car.
  *
  * `meshes` are everything wearing `taxiBody`, each with where it hangs in the car, for the gradient.
+ *
+ * **The cop paint goes over it** (`setWash`), whatever paint is on: the fake siren's disguise (game/fakesiren.js),
+ * spreading down from the light on the roof. The checkers, the sign and the chrome are other colors, so they stay.
  */
 export function createChameleon(meshes) {
   const body = color('taxiBody');
+  const cop = color('policeBody');
+  const lit = new THREE.Color('#ffffff');
   let coat = 0;
   let stops = COATS[0].map((k) => color(k).clone());
   const coats = meshes.map(({ mesh, x = 0, y = 0 }) => {
@@ -181,7 +192,8 @@ export function createChameleon(meshes) {
     for (let i = 0; i < attr.count; i++) {
       if (Math.abs(attr.getX(i) - body.r) + Math.abs(attr.getY(i) - body.g) + Math.abs(attr.getZ(i) - body.b) < 0.02) {
         // Up-facing panels sit part of a turn round from the flanks, the way a real flip paint splits.
-        at.push(i, (position.getX(i) + x) * ALONG + (position.getY(i) + y) * UP + Math.max(0, normal.getY(i)) * 0.16);
+        at.push(i, (position.getX(i) + x) * ALONG + (position.getY(i) + y) * UP + Math.max(0, normal.getY(i)) * 0.16,
+          Math.hypot(position.getX(i) + x - WASH_FROM[0], position.getY(i) + y - WASH_FROM[1], position.getZ(i) - WASH_FROM[2]) / WASH_FAR);
       }
     }
     return { attr, at };
@@ -190,9 +202,19 @@ export function createChameleon(meshes) {
   let on = false;
   let shown = Infinity;
   let heading = 0;
+  // The cop paint lies between the two: it has come as far as `head`, and gone again as far as `tail`, 0 to 1 each.
+  let [head, tail] = [0, 0];
+  const over = (front, reach) => THREE.MathUtils.clamp((front * (1 + WASH_EDGE) - reach) / WASH_EDGE, 0, 1);
   const write = (pick) => {
     for (const { attr, at } of coats) {
-      for (let k = 0; k < at.length; k += 2) { pick(at[k + 1]); attr.setXYZ(at[k], c.r, c.g, c.b); }
+      for (let k = 0; k < at.length; k += 3) {
+        pick(at[k + 1]);
+        if (head > 0) {
+          const [a, b] = [over(head, at[k + 2]), over(tail, at[k + 2])];
+          c.lerp(cop, a * (1 - b)).lerp(lit, 4 * WASH_LIT * Math.max(a * (1 - a), b * (1 - b)));
+        }
+        attr.setXYZ(at[k], c.r, c.g, c.b);
+      }
       attr.needsUpdate = true;
     }
   };
@@ -205,6 +227,15 @@ export function createChameleon(meshes) {
       else write(() => c.copy(body));
     },
     on: () => on,
+    /** The cop paint, `to` 0 to 1 as it spreads over the car and `gone` 0 to 1 as it goes the same way. */
+    setWash(to, gone = 0) {
+      const [h, t] = gone >= 1 ? [0, 0] : [to, gone];
+      if (h === head && t === tail) return;
+      [head, tail] = [h, t];
+      shown = Infinity;
+      if (on) this.update(heading);
+      else write(() => c.copy(body));
+    },
     /** Which set of colours, by the shift. */
     setCoat(n) {
       const next = ((n % COATS.length) + COATS.length) % COATS.length;

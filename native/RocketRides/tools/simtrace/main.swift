@@ -402,7 +402,7 @@ func runScenario(_ path: String) throws {
                 "truck": c.isTruck, "police": c.police, "guest": c.guest, "ii": c.instanceIndex, "color": c.colorIndex, "model": opt(c.model),
                 "s": num(c.s), "u": num(c.turnT), "v": num(c.v), "x": num(c.x), "z": num(c.z), "yaw": num(c.yaw), "travelled": num(c.travelled),
                 "passing": c.passing, "pass": num(c.pass), "passOffset": num(c.passOffset), "lateral": num(c.lateral),
-                "scatter": num(c.scatter), "pullover": num(c.pullover), "stun": num(c.stun), "roadblock": num(c.roadblock), "slew": num(c.slew),
+                "scatter": num(c.scatter), "pullover": num(c.pullover), "aside": num(c.aside), "stun": num(c.stun), "roadblock": num(c.roadblock), "slew": num(c.slew),
                 "crashed": c.crashed, "staged": c.staged, "free": c.free, "braking": c.braking, "parked": c.parked,
                 "hopFrom": num(c.hopFrom), "hopBig": c.hopBig, "hopKind": opt(c.hopKind), "bounceT": num(c.bounceT),
                 "chase": num(c.chase), "brake": num(c.brakeLevel), "tl": num(c.turnLeftLevel), "tr": num(c.turnRightLevel),
@@ -462,6 +462,7 @@ func runScenario(_ path: String) throws {
         }
         for car in traffic.cars where auto[ObjectIdentifier(car)] != nil { plan(car) }
         stepFree()
+        if let on = sc["siren"] as? Bool, on { taxi.fakeSiren = taxi.boost }
         traffic.update(dt)
         collisions?.update(dt)
         police.update(dt)

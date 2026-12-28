@@ -417,6 +417,8 @@ final class GameAudio {
         var menu = false
         /// Every car with `car.siren && !car.crashed`.
         var sirens: [(x: Double, z: Double)] = []
+        /// The taxi's own stick-on siren is running (shop part `siren`).
+        var fakeSiren = false
         /// `policeHeli.loudness(taxi.x, taxi.z)`, or 0.
         var rotor = 0.0
         var ambient = Ambient()
@@ -434,6 +436,11 @@ final class GameAudio {
         o.over = f.over
         o.menu = f.menu
         o.siren = GameAudio.sirenLevel(taxiX: f.taxiX, taxiZ: f.taxiZ, sirens: f.sirens)
+        // main.js `sirenBed`: with no cop's on the map the fake one has the voice, quicker and quieter.
+        if o.siren == 0 && f.fakeSiren {
+            o.siren = 0.75
+            o.sirenRate = 1.4
+        }
         o.rotor = f.rotor
         o.ambient = ambientLevels(f.ambient)
         sfx.update(dt, f.taxi, o)
