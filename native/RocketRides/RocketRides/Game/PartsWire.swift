@@ -3,7 +3,7 @@ import simd
 
 // main.js's wiring of the shop's parts: what is on the taxi (`garageParts`, `wearParts`), each part's
 // logic built over the taxi and the board, and what they shake, throw, buzz and sound. The logic is
-// StreetParts, Magnet, Ejector, Jet, Goose, Squawk, Disco, Mohawk and SlideSparks.swift; the meshes PartsMesh.swift.
+// StreetParts, Magnet, Ejector, Jet, Goose, Squawk, Disco, Dog, Mohawk and SlideSparks.swift; the meshes PartsMesh.swift.
 //
 // Nothing here acts on a celebrity's photographers or a special rider: those are not in the app.
 
@@ -49,6 +49,8 @@ final class PartsWire {
     /// Rubber along each tire of whatever is going round on the oil.
     private var oilTrails: [(car: Car, trail: TyreTrail)] = []
     let disco: Disco
+    let dog: Dog
+    let slobber = Slobber()
     let mohawk: Mohawk
     let trail: PaintTrail
     private(set) var slides: SlideSparks! = nil
@@ -101,6 +103,7 @@ final class PartsWire {
                            if let crash = game.crash { crash.reels?.spotter.lost(crash.simClock, 1) }
                        })
         disco = Disco(taxi: taxi, rig: rig, fitted: { rig.has("disco") })
+        dog = Dog(taxi: taxi, height: { rig.pose().position.y }, fitted: { rig.has("dog") }, pose: { rig.dog = $0 })
         mohawk = Mohawk(taxi: taxi, height: { rig.pose().position.y }, fitted: { rig.has("mohawk") }, pose: { rig.crest = $0 })
         trail = PaintTrail(rng: Rng(Int(game.runSeed) + 877))
         drops = game.kit?.node(PaintTrail.poolName)
@@ -108,6 +111,8 @@ final class PartsWire {
         slides = SlideSparks(throwing: { [unowned game] t in
             game.fx?.sparks.burst(t.x, t.y, t.z, t.yaw, t.count, t.v, reach: t.reach, lift: t.lift, floor: t.floor, tint: t.tint)
         }, onStep: { [unowned game] in game.onSound?(.haptic("drift")) })
+        // Baked hidden, as every empty pool is (GameFx `pose`).
+        if let pool = game.kit?.node(Slobber.poolName) { pool.visible = true } else { print("[native] parts: the kit lacks \(Slobber.poolName): re-bake it") }
         if let kit = game.kit, let group = game.taxiMesh?.group {
             let f = PartsFx(kit: kit, taxi: group)
             let lost = f.missing + (game.taxiMesh?.street?.missing ?? [])
@@ -234,6 +239,8 @@ final class PartsWire {
         } else { squawk.update(dt) }
         updateOil(dt)
         disco.update(dt)
+        dog.update(dt)
+        slobber.update(dt, from: rig.drool(taxi, dog.push))
         mohawk.update(dt)
         // The chameleon paint: new colours every shift.
         game.taxiMesh?.parts.paint.setCoat(game.waves.state.wave)
@@ -293,6 +300,8 @@ final class PartsWire {
         puddles.update([])
         glove.reset()
         disco.reset()
+        dog.reset()
+        slobber.reset()
         mohawk.reset()
         trail.reset()
     }
