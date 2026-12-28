@@ -30,37 +30,53 @@
 export const REPAIR_ID = 'repair';
 /**
  * `does` is the invoice's two short lines, and `about` the back of the card. `built` is whether the part works on the street yet: the
- * offer only draws from those, so nothing is sold that does nothing. **Prices are a first guess.**
+ * offer only draws from those, so nothing is sold that does nothing.
+ *
+ * **Prices are about half the first guess** (which was $60 to $200), so the first visit can buy something (Tyler,
+ * 2026-12-27). Cash at the garage door, `tools/autoplay.mjs`'s perfect player over 40 cities, no combos: after shift 1
+ * a median $11 at cruise (p10 $8) and $62 on Loco; after shift 2, $68 and $177. So a Loco player can have a $60 part at
+ * once, most can by the second visit, and `STARTER` covers the rest.
+ *
  * `spot` is a place on the taxi with room for one part (Tyler, 2026-12-25: "One at a time" on the back of the
  * roof; the trunk works the same way, for the magnet and the ejector seat, and a taxi wears one hat). Buying one takes off whichever was there, with nothing back for it, and `short` is what the
  * invoice calls that. A part that was replaced is for sale again.
  */
 export const PARTS = Object.freeze([
-  { id: 'bar', name: 'Ram bar', kind: 'useful', cost: 120, does: ['Double the HP,', 'shoves cars'],
+  { id: 'bar', name: 'Ram bar', kind: 'useful', cost: 60, does: ['Double the HP,', 'shoves cars'],
     about: 'Twice the HP. Cars get shoved out of your way, and stone walls barely hurt.', built: true },
-  { id: 'engine', name: 'Hot rod motor', kind: 'useful', cost: 180, does: ['Faster gas,', 'faster Loco'],
+  { id: 'engine', name: 'Hot rod motor', kind: 'useful', cost: 90, does: ['Faster gas,', 'faster Loco'],
     about: 'Quicker off the line, and a higher top speed. Loco Mode is faster too.', built: true },
-  { id: 'tyres', name: 'Chrome wheels', kind: 'useful', cost: 120, does: ['Hold a drift,', 'bigger boost'],
+  { id: 'tyres', name: 'Chrome wheels', kind: 'useful', cost: 60, does: ['Hold a drift,', 'bigger boost'],
     about: 'Keep holding a drift and the sparks change color. The longer you hold it, the bigger the boost.', built: true },
-  { id: 'glove', name: 'Boxing glove', kind: 'useful', cost: 200, does: ['Punches cars', 'out of the way'],
+  { id: 'glove', name: 'Boxing glove', kind: 'useful', cost: 100, does: ['Punches cars', 'out of the way'],
     about: 'Punches the car in front out of your way before you hit it. Ready again in under a second.', built: true },
-  { id: 'magnet', name: 'Rider magnet', kind: 'useful', cost: 200, does: ['Riders fly off', 'the curb to you'], spot: 'trunk', short: 'magnet',
+  { id: 'magnet', name: 'Rider magnet', kind: 'useful', cost: 100, does: ['Riders fly off', 'the curb to you'], spot: 'trunk', short: 'magnet',
     about: 'Pulls riders off the curb from down the street. They hang on the back for the ride.', built: true },
-  { id: 'eject', name: 'Ejector seat', kind: 'fun', cost: 150, does: ['Riders sit out', 'back, then blast'], spot: 'trunk', short: 'ejector',
+  { id: 'life', name: 'Extra life', kind: 'useful', cost: 100, does: ['Wreck it, get', 'a new taxi'],
+    about: 'Wreck the taxi and its ghost floats up to heaven. A brand new one appears on the spot. Good for one wreck.', built: true },
+  { id: 'eject', name: 'Ejector seat', kind: 'fun', cost: 75, does: ['Riders sit out', 'back, then blast'], spot: 'trunk', short: 'ejector',
     about: 'Riders sit out on your trunk. Get close and they blast off into their building.', built: true },
-  { id: 'cham', name: 'Chameleon', kind: 'fun', cost: 150, does: ['Cops lose you', 'twice as fast'],
+  { id: 'cham', name: 'Chameleon', kind: 'fun', cost: 75, does: ['Cops lose you', 'twice as fast'],
     about: 'Cops lose track of you twice as fast. New colors every shift.', built: true },
-  { id: 'goose', name: 'Roof goose', kind: 'fun', cost: 90, does: ['Its squawk', 'stuns cops'], spot: 'roof', short: 'goose',
+  { id: 'goose', name: 'Roof goose', kind: 'fun', cost: 40, does: ['Its squawk', 'stuns cops'], spot: 'roof', short: 'goose',
     about: 'When a cop gets close it squawks, and stuns them for a few seconds.', built: true },
-  { id: 'disco', name: 'Disco ball', kind: 'fun', cost: 60, does: ['Sidewalks', 'start dancing'], spot: 'roof', short: 'disco',
+  { id: 'disco', name: 'Disco ball', kind: 'fun', cost: 8, does: ['Sidewalks', 'start dancing'], spot: 'roof', short: 'disco',
     about: 'People on the sidewalk stop and dance as you drive by.', built: true },
-  { id: 'sombrero', name: 'Sombrero', kind: 'fun', cost: 60, does: ['A very', 'big hat'], spot: 'hat', short: 'sombrero',
+  { id: 'sombrero', name: 'Sombrero', kind: 'fun', cost: 8, does: ['A very', 'big hat'], spot: 'hat', short: 'sombrero',
     about: "It doesn't do anything. It's a very big hat.", built: true },
-  { id: 'beanie', name: 'Snow beanie', kind: 'fun', cost: 60, does: ['A cozy', 'woolly hat'], spot: 'hat', short: 'beanie',
+  { id: 'beanie', name: 'Snow beanie', kind: 'fun', cost: 8, does: ['A cozy', 'woolly hat'], spot: 'hat', short: 'beanie',
     about: "It doesn't do anything. But look how cozy.", built: true },
-  { id: 'cowboy', name: 'Cowboy hat', kind: 'fun', cost: 60, does: ['Yee-haw,', 'partner'], spot: 'hat', short: 'cowboy hat',
+  { id: 'cowboy', name: 'Cowboy hat', kind: 'fun', cost: 8, does: ['Yee-haw,', 'partner'], spot: 'hat', short: 'cowboy hat',
     about: "It doesn't do anything. You'll say howdy anyway.", built: true },
 ].map((p) => Object.freeze(p)));
+/**
+ * What the hats and the disco ball cost: the pay for the shortest ride there is (`priceFor` a block, game/fares.js),
+ * which is all a cleared shift 1 promises. The first deck of a run deals one of them as its fun card, so
+ * there is always a card the player can pay for.
+ */
+export const STARTER = 8;
+/** What the first deck of a run leaves out: every fun part dearer than that. */
+const NOT_FIRST = PARTS.filter((p) => p.kind === 'fun' && p.cost > STARTER).map((p) => p.id);
 /** What fitting `id` to a taxi with `parts` would take off it: another part's id, or null. */
 export function replaces(parts, id) {
   const spot = partOf(id)?.spot;
@@ -186,6 +202,8 @@ export function createTaxiParts(store, { pack = true } = {}) {
   let parts = clean(null);
   let saves = false;
   let offer = null;
+  // No deck dealt yet this run.
+  let first = true;
   const showing = () => {
     const ids = offer.ids.filter((id) => !parts[id]);
     return { ids, reroll: (pack ? !offer.rolls && canOpen(parts, offer.ids) : canReroll(parts, offer.ids)) ? rerollPrice(offer.rolls) : null };
@@ -198,6 +216,7 @@ export function createTaxiParts(store, { pack = true } = {}) {
     load(saved, save = saved) {
       saves = save;
       offer = null;
+      first = true;
       if (!saved) { parts = clean(null); return; }
       try { parts = clean(JSON.parse(store?.getItem(PARTS_KEY) ?? 'null')); } catch { parts = clean(null); }
     },
@@ -223,7 +242,10 @@ export function createTaxiParts(store, { pack = true } = {}) {
      * back in is not a free roll.
      */
     offer(key, rng) {
-      if (offer?.key !== key) offer = { key, ids: pack ? drawParts(rng, parts, DEALT) : drawOffer(rng, parts), rolls: 0 };
+      if (offer?.key !== key) {
+        offer = { key, ids: pack ? drawParts(rng, parts, DEALT, first ? NOT_FIRST : []) : drawOffer(rng, parts), rolls: 0 };
+        first = false;
+      }
       return showing();
     },
     /** Open the break's one pack, which adds to the offer, or roll the dice on it. Whoever calls it has taken the money. */
@@ -234,6 +256,7 @@ export function createTaxiParts(store, { pack = true } = {}) {
     clear() {
       parts = clean(null);
       offer = null;
+      first = true;
       try { store?.removeItem(PARTS_KEY); } catch { /* soft */ }
     },
   };

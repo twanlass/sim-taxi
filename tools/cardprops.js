@@ -1,8 +1,11 @@
-// The two of the garage's cards that are not parts: a wrench over a hammer for the repair, and the sealed pack a
-// re-roll opens.
+// The garage's cards that are not a part as the taxi wears it: a wrench over a hammer for the repair, the extra
+// life's ghost on its way up, and the sealed pack a re-roll opens.
 // Loaded by the page tools/shopcards.mjs drives, never by the game.
 import * as THREE from 'three';
 import { bench } from '../src/geometry/garageroom.js';
+import { createTaxiMesh } from '../src/geometry/taxi.js';
+import { VIEW_DIR } from '../src/game/camera.js';
+import { createExtraLife } from '../src/game/extralife.js';
 import { GARAGE_ROOM as C } from '../src/palette.js';
 import { propMaterial } from '../src/util/geo.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -19,6 +22,9 @@ const mesh = (b) => {
   return new THREE.Mesh(mergeGeometries(all), propMaterial({ smooth: true }));
 };
 
+const GHOST_AT = 1.35;             // seconds after the wreck
+const GHOST_YAW = -0.35;
+
 export function createCardProps() {
   const kit = bench();
   const w = kit.at(0, 0, 0.14, [0, 0, -0.75]);
@@ -29,7 +35,16 @@ export function createCardProps() {
   h.cyl(0.11, 2.1, C.handle, 0, -0.15, 0);
   h.panel(1, 0.36, 0.36, 0.07, C.red, 0, 0.98, 0);
 
-  return [['repair', mesh(kit), [0.15, 0.25, 1]]];
+  // The extra life's card shows what it does: its halo alone is a yellow ring that could be anything. Posed as the
+  // street's fixed camera has it, which is the one its edges are worked out for.
+  const car = createTaxiMesh();
+  car.setParts({ life: 1 });
+  car.updatePaint(0.9);
+  const ghost = createExtraLife({ scene: new THREE.Group(), group: car.group, halo: car.partMesh('life'), setWhite() {} });
+  car.group.rotation.y = GHOST_YAW;
+  ghost.start();
+  ghost.update(GHOST_AT);
+  return [['repair', mesh(kit), [0.15, 0.25, 1]], ['life', ghost.root, VIEW_DIR.toArray()]];
 }
 
 /** The pack's size, which is a card's (CARD in src/game/garagecards.js), and how deep its crimped ends are. */

@@ -401,6 +401,20 @@ extension GameUI {
         get { CGSize(width: lastSize.width, height: lastSize.height) }
     }
 
+    /// farepointers.js `cutoutSide`: which side the camera cutout is on, held sideways.
+    private func cutoutSide() -> FarePointers.CutoutSide? {
+        #if os(iOS)
+        let scene = UIApplication.shared.connectedScenes.lazy.compactMap { $0 as? UIWindowScene }.first
+        switch scene?.interfaceOrientation {
+        case .landscapeRight?: return .left
+        case .landscapeLeft?: return .right
+        default: return nil
+        }
+        #else
+        return nil
+        #endif
+    }
+
     /// Each frame, after the game stepped: the flow's HUD (`showModeHud`, `showShiftClock`,
     /// `showDayGoal`, `showWaveHud`, `showStrikes`), the money, the taxi's place on screen, and the
     /// fare pointers (main.js `updateFarePointers`: a waiting rider's kerb, or the drop-off of the
@@ -508,6 +522,8 @@ extension GameUI {
                     offs.append(f.slot.marker.groupVisible ? hypot(Double(c.x - pie.x), Double(c.y - pie.y)) : 0)
                 }
                 FarePointers.spreadAlongBand(&parked, off: offs, w: Double(size.width), h: Double(size.height), safe: layout.safe)
+                let side = cutoutSide()
+                parked = parked.map { FarePointers.clearCutout($0, side, w: Double(size.width), h: Double(size.height), safe: layout.safe) }
             }
             for (n, f) in kerb.enumerated() {
                 let k = kerbFor(f)

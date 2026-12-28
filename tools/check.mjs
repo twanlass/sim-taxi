@@ -27,8 +27,8 @@ const BOOT = ['../src/game/scene.js', '../src/game/splitshadow.js', '../src/game
   '../src/game/wipe.js',
   '../src/game/chopper.js', '../src/game/policeheli.js',
   '../src/game/flames.js', '../src/game/locoflame.js', '../src/game/airtrails.js', '../src/game/sparks.js',
-  '../src/game/magnet.js', '../src/game/ejector.js', '../src/game/riderfall.js', '../src/game/slidesparks.js', '../src/game/goose.js', '../src/game/squawk.js', '../src/game/disco.js', '../src/game/sparkles.js', '../src/geometry/mirrorball.js', '../src/geometry/rooftoys.js',
-  '../src/game/repairfx.js', '../src/game/streetprops.js', '../src/geometry/streetprops.js',
+  '../src/game/extralife.js', '../src/geometry/halo.js', '../src/game/magnet.js', '../src/game/ejector.js', '../src/game/riderfall.js', '../src/game/slidesparks.js', '../src/game/goose.js', '../src/game/squawk.js', '../src/game/disco.js', '../src/game/sparkles.js', '../src/geometry/mirrorball.js', '../src/geometry/rooftoys.js',
+  '../src/game/repairfx.js', '../src/game/streetprops.js', '../src/geometry/streetprops.js', '../src/city/fences.js', '../src/game/fencesmash.js',
   '../src/game/daylight.js', '../src/game/edgefog.js', '../src/game/riderfinder.js',
   '../src/game/taxifinder.js', '../src/game/taximarker.js',
   '../src/game/farepointers.js', '../src/game/sirenglow.js', '../src/game/robberyglow.js',
@@ -62,6 +62,8 @@ const TOOLS = [
   { name: 'roadnet', args: ['tools/roadnet.mjs'],      env: { YJUNCTION: 'classic' }, pick: /(\d+\/\d+) checks passed/ },
   // The two junctions that are not the grid's (city/yjunction.js), which `roadnet` above leaves out.
   { name: 'yjunction', args: ['tools/yjunction.mjs'],  pick: /(\d+\/\d+) checks passed/ },
+  // The wooden fences the taxi drives through: where they stand, and that they come down and go back.
+  { name: 'fences',  args: ['tools/fences.mjs'],       pick: /(\d+\/\d+) checks passed/ },
   { name: 'probe',   args: ['tools/probe.mjs'],        pick: /(\d+\/\d+) checks passed/ },
   { name: 'routing', args: ['tools/taxi.mjs', '30'],   pick: /arrived (\S+)/ },
   // Pac-Man steering (game/steer.js): swipes read right, a steered taxi arrives, hands off it goes

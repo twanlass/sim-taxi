@@ -15,19 +15,25 @@ struct Part {
     var spot: String? = nil, short: String? = nil, built = true
 }
 let PARTS: [Part] = [
-    Part(id: "bar", name: "Ram bar", kind: "useful", cost: 120, does: ["Double the HP,", "shoves cars"]),
-    Part(id: "engine", name: "Hot rod motor", kind: "useful", cost: 180, does: ["Faster gas,", "faster Loco"]),
-    Part(id: "tyres", name: "Chrome wheels", kind: "useful", cost: 120, does: ["Hold a drift,", "bigger boost"]),
-    Part(id: "glove", name: "Boxing glove", kind: "useful", cost: 200, does: ["Punches cars", "out of the way"]),
-    Part(id: "magnet", name: "Rider magnet", kind: "useful", cost: 200, does: ["Riders fly off", "the curb to you"], spot: "trunk", short: "magnet"),
-    Part(id: "eject", name: "Ejector seat", kind: "fun", cost: 150, does: ["Riders sit out", "back, then blast"], spot: "trunk", short: "ejector"),
-    Part(id: "cham", name: "Chameleon", kind: "fun", cost: 150, does: ["Cops lose you", "twice as fast"]),
-    Part(id: "goose", name: "Roof goose", kind: "fun", cost: 90, does: ["Its squawk", "stuns cops"], spot: "roof", short: "goose"),
-    Part(id: "disco", name: "Disco ball", kind: "fun", cost: 60, does: ["Sidewalks", "start dancing"], spot: "roof", short: "disco"),
-    Part(id: "sombrero", name: "Sombrero", kind: "fun", cost: 60, does: ["A very", "big hat"], spot: "hat", short: "sombrero"),
-    Part(id: "beanie", name: "Snow beanie", kind: "fun", cost: 60, does: ["A cozy", "woolly hat"], spot: "hat", short: "beanie"),
-    Part(id: "cowboy", name: "Cowboy hat", kind: "fun", cost: 60, does: ["Yee-haw,", "partner"], spot: "hat", short: "cowboy hat"),
+    Part(id: "bar", name: "Ram bar", kind: "useful", cost: 60, does: ["Double the HP,", "shoves cars"]),
+    Part(id: "engine", name: "Hot rod motor", kind: "useful", cost: 90, does: ["Faster gas,", "faster Loco"]),
+    Part(id: "tyres", name: "Chrome wheels", kind: "useful", cost: 60, does: ["Hold a drift,", "bigger boost"]),
+    Part(id: "glove", name: "Boxing glove", kind: "useful", cost: 100, does: ["Punches cars", "out of the way"]),
+    Part(id: "magnet", name: "Rider magnet", kind: "useful", cost: 100, does: ["Riders fly off", "the curb to you"], spot: "trunk", short: "magnet"),
+    Part(id: "life", name: "Extra life", kind: "useful", cost: 100, does: ["Wreck it, get", "a new taxi"]),
+    Part(id: "eject", name: "Ejector seat", kind: "fun", cost: 75, does: ["Riders sit out", "back, then blast"], spot: "trunk", short: "ejector"),
+    Part(id: "cham", name: "Chameleon", kind: "fun", cost: 75, does: ["Cops lose you", "twice as fast"]),
+    Part(id: "goose", name: "Roof goose", kind: "fun", cost: 40, does: ["Its squawk", "stuns cops"], spot: "roof", short: "goose"),
+    Part(id: "disco", name: "Disco ball", kind: "fun", cost: 8, does: ["Sidewalks", "start dancing"], spot: "roof", short: "disco"),
+    Part(id: "sombrero", name: "Sombrero", kind: "fun", cost: 8, does: ["A very", "big hat"], spot: "hat", short: "sombrero"),
+    Part(id: "beanie", name: "Snow beanie", kind: "fun", cost: 8, does: ["A cozy", "woolly hat"], spot: "hat", short: "beanie"),
+    Part(id: "cowboy", name: "Cowboy hat", kind: "fun", cost: 8, does: ["Yee-haw,", "partner"], spot: "hat", short: "cowboy hat"),
 ]
+/// What the hats and the disco ball cost: the pay for the shortest ride. The first deck of a run deals one
+/// of them as its fun card, so there is always a card the player can pay for.
+let STARTER = 8.0
+/// What the first deck of a run leaves out: every fun part dearer than that.
+private let NOT_FIRST: [String] = PARTS.filter { $0.kind == "fun" && $0.cost > STARTER }.map { $0.id }
 /// A part's level by its id: 1 on the taxi, 0 not.
 typealias PartLevels = [String: Int]
 
@@ -154,6 +160,8 @@ final class TaxiParts {
     private var fitted = clean(nil)
     private var saves = false
     private var current: Offer?
+    /// No deck dealt yet this run.
+    private var first = true
     init(_ store: Store?) { self.store = store }
 
     func parts() -> PartLevels { fitted }
@@ -163,6 +171,7 @@ final class TaxiParts {
     func load(_ saved: Bool, save: Bool? = nil) {
         saves = save ?? saved
         current = nil
+        first = true
         fitted = saved ? clean(store?.getItem(PARTS_KEY).flatMap { JS.parse($0) }) : clean(nil)
     }
     /// Bolt on each of `ids`, and take off what one of them replaces.
@@ -196,7 +205,10 @@ final class TaxiParts {
     /// What is for sale. `key` names the break: the offer stands for the whole of it, so driving out
     /// and back in deals nothing new.
     func offer(_ key: String, _ rng: Rng) -> Showing {
-        if current?.key != key { current = Offer(key: key, ids: drawParts(rng, fitted, DEALT)) }
+        if current?.key != key {
+            current = Offer(key: key, ids: drawParts(rng, fitted, DEALT, first ? NOT_FIRST : []))
+            first = false
+        }
         return showing()
     }
     /// Open the break's one pack, which adds to the offer. Whoever calls it has taken the money.
@@ -208,6 +220,7 @@ final class TaxiParts {
     func clear() {
         fitted = clean(nil)
         current = nil
+        first = true
         store?.removeItem(PARTS_KEY)
     }
 }

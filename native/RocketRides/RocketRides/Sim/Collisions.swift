@@ -166,7 +166,7 @@ final class Collisions {
                 p.car.knock!.vz = 0
             }
         }
-        let armed = taxi.boost
+        let armed = taxi.boost && !taxi.untouchable
         if !armed && taxi.staged { return }
         if onDriftLaunch(taxi) && airborneHeight(taxi) > DRIFT_LAUNCH_CLEAR { return }
         var stillOn = false
@@ -238,7 +238,7 @@ final class Collisions {
         return true
     }
     @discardableResult func strike(_ other: Car) -> Bool {
-        if taxi.crashed || other.crashed { return false }
+        if taxi.crashed || other.crashed || taxi.untouchable { return false }
         lastTouch[ObjectIdentifier(other)] = (other, clock)
         let c = contact(taxi, other)!
         let pen = penetration(taxi, other) ?? Penetration(depth: 0, nx: c.nx, nz: c.nz, cx: c.cx, cz: c.cz)
