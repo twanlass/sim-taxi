@@ -254,6 +254,11 @@ final class PartsRig {
                 has("oil") && oil.pour > 0 ? V3(fat, OIL.tipY * oil.pour, fat) : nil)
     }
 
+    // --- The mohawk ---
+    var crest = crestIdle(0)
+    /// On the ejector seat the hat faces off the back of the car, and the wind comes from behind it.
+    var crestWay: Double { has("eject") && !has("goose") && !has("disco") ? -1 : 1 }
+
     // --- The goose ---
     var goose = GoosePose()
     var gooseRoot: V3 { V3(has("eject") ? BY_SEAT.goose : ROOF_BACK, TAXI_ROOF_Y, 0) }

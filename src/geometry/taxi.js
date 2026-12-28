@@ -29,6 +29,7 @@ import {
   OIL, OIL_HINGE, OIL_TIP, oilBoxGeometry, oilPlateGeometry, oilNozzleGeometry, oilStreamGeometry,
 } from './oilplate.js';
 import { flexTo } from './flex.js';
+import { bendCrest, crestGeometry, crestIdle } from './mohawk.js';
 import {
   GLOVE, LEAVE, coilSqueeze, gloveSpringGeometry, gloveFistGeometry, glovePlateGeometry,
 } from './boxingglove.js';
@@ -564,7 +565,7 @@ export function createTaxiMesh() {
     addGhostOutline(light, { rim: 0.08 });
   }
 
-  const fitted = { bar: 0, engine: 0, tyres: 0, monster: 0, cham: 0, glove: 0, magnet: 0, oil: 0, eject: 0, goose: 0, disco: 0, paint: 0, sombrero: 0, beanie: 0, cowboy: 0, life: 0 };
+  const fitted = { bar: 0, engine: 0, tyres: 0, monster: 0, cham: 0, glove: 0, magnet: 0, oil: 0, eject: 0, goose: 0, disco: 0, paint: 0, sombrero: 0, beanie: 0, cowboy: 0, mohawk: 0, life: 0 };
   const damage = buildDamage(group, lightPods, bumpers, shell.material, mirrors, fitted);
   const door = buildDoors(group, shell.material);
   const upgrades = buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted, stockRears, sign, hat, doors: door.panels });
@@ -631,7 +632,7 @@ export function createTaxiMesh() {
   return {
     group,
     damage,
-    /** Bolt on what the garage sold: `{ bar, engine, tyres, monster, cham, glove, magnet, oil, eject, goose, disco, paint, sombrero, beanie, cowboy, life }`, a level each (game/upgrades.js). */
+    /** Bolt on what the garage sold: `{ bar, engine, tyres, monster, cham, glove, magnet, oil, eject, goose, disco, paint, sombrero, beanie, cowboy, mohawk, life }`, a level each (game/upgrades.js). */
     setParts: upgrades.set,
     /** A part's own Object3D by its id, for the garage's bolt-on animation; null for one with no mesh. */
     partMesh: upgrades.partMesh,
@@ -651,6 +652,8 @@ export function createTaxiMesh() {
     /** The oil slick's plate, nozzle and stream (game/oilslick.js). */
     poseOil: upgrades.poseOil,
     spinDisco: upgrades.spinDisco,
+    /** The mohawk's spikes (game/mohawk.js). */
+    setMohawk: upgrades.setMohawk,
     setCoat: upgrades.setCoat,
     /** The paint exhaust's pipes, brimming with this THREE.Color (game/painttrail.js). */
     setInk: upgrades.setInk,
@@ -895,6 +898,13 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
   // The extra life's halo (geometry/halo.js), over whatever is highest up there. game/extralife.js bobs it.
   const halo = mesh('taxi-part-life');
   const hatOn = () => { for (const id in hats) if (fitted[id]) return hats[id]; return null; };
+  // The mohawk's hair, in a group of its own on the shaved head, so that `wear` does not dress it as the head.
+  const hair = new THREE.Group();
+  hats.mohawk.add(hair);
+  const crest = mesh('taxi-part-mohawk-crest', hair);
+  let crestPose = crestIdle(0);
+  // On the ejector seat it faces off the back of the car, and the wind comes from behind it.
+  const placeCrest = () => { if (fitted.mohawk) bendCrest(crest.geometry, crestPose, hats.mohawk.parent === seatFrame ? -1 : 1); };
   const poseGoose = ({ yaw = 0, pitch = 1.25, neck = GOOSE.rest, jaw = 0, level = 1, head = 1 } = {}) => {
     goose.rotation.y = yaw;
     gooseHead.position.set(Math.cos(pitch) * neck, Math.sin(pitch) * neck, 0);
@@ -1091,9 +1101,12 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
         if (fitted[id]) wear(hats[id], get(id, HATS[id]));
         setShown(hats[id], fitted[id] > 0);
       }
+      if (fitted.mohawk) wear(crest, get('mohawk-crest', crestGeometry));
+      setShown(crest, fitted.mohawk > 0);
       if (fitted.life) wear(halo, get('life', haloGeometry));
       setShown(halo, fitted.life > 0);
       dressRoof();
+      placeCrest();
     },
     updatePaint: (yaw) => paint.update(yaw),
     setGlove(out, sway = null) {
@@ -1119,6 +1132,7 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     },
     poseGoose,
     poseOil,
+    setMohawk(poses) { crestPose = poses; placeCrest(); },
     spinDisco(angle) { discoBall.rotation.y = angle; },
     setCoat: (n) => paint.setCoat(n),
     setInk(hue) {
