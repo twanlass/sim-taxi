@@ -4632,14 +4632,14 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     check('garage: Arcade starts stock and saves nothing', later.level('bar') === 0 && later.level('tyres') === 1 && third.level('tyres') === 0);
     for (const p of PARTS) third.fit([p.id]);
     const bare = third.offer('sold out', dice);
-    // Everything there is room for: the back of the roof holds one of three, and the trunk one of three (Tyler, 2026-12-25).
+    // Everything there is room for: the back of the roof holds one of three, and the trunk one of four (Tyler, 2026-12-25).
     const roof = PARTS.filter((p) => p.spot === 'roof').map((p) => p.id);
     const onRoof = () => roof.filter((id) => third.level(id));
     const onTrunk = () => PARTS.filter((p) => p.spot === 'trunk' && third.level(p.id)).map((p) => p.id).join();
     const trunk = onTrunk();
     const last = String(onRoof());
     check('garage: a full taxi is only sold what would replace something',
-      last === 'disco' && trunk === 'eject' && bare.ids.length === 4 && bare.ids.filter((id) => partOf(id).spot === 'hat').length <= 1 && bare.ids.every((id) => replaces(third.parts(), id)), String(bare.ids));
+      last === 'skis' && trunk === 'eject' && bare.ids.length === 4 && bare.ids.filter((id) => partOf(id).spot === 'hat').length <= 1 && bare.ids.every((id) => replaces(third.parts(), id)), String(bare.ids));
     {
       const isHat = (id) => partOf(id).spot === 'hat';
       const N = 4000; let dealt = 0; let most = 0; const seen = new Set();
@@ -4655,9 +4655,9 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       rest.put(Object.fromEntries(PARTS.filter((p) => !['goose', 'magnet', 'tyres', 'beanie', 'cowboy', 'dog', 'mohawk'].includes(p.id)).map((p) => [p.id, 1])));
       const only = rest.offer('hats', dice);
       check('garage: the hats share one ticket, every hat comes up, and no deck or pack makes it two',
-        Math.abs(dealt / N - 1 / 6) < 0.03 && most === 1 && seen.size === 5
+        Math.abs(dealt / N - 1 / 7) < 0.03 && most === 1 && seen.size === 5
         && only.ids.filter(isHat).length <= 1 && drawParts(dice, rest.parts(), PACKED, ['beanie']).every((id) => !isHat(id))
-        && !canOpen(rest.parts(), ['goose', 'jet', 'magnet', 'spoiler', 'tyres', 'beanie', 'oil', 'siren']) && canOpen(rest.parts(), ['goose', 'jet', 'magnet', 'spoiler', 'tyres']),
+        && !canOpen(rest.parts(), ['goose', 'disco', 'jet', 'magnet', 'spoiler', 'tyres', 'beanie', 'oil', 'siren']) && canOpen(rest.parts(), ['goose', 'disco', 'jet', 'magnet', 'spoiler', 'tyres']),
         `${(100 * dealt / N).toFixed(1)}% of fun cards`);
     }
     third.fit(['goose']);
@@ -6123,7 +6123,8 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       // rocket engine, its steel trunk and its red hood, the paint exhaust's pipes and the extra life's halo: forty-five. And the
       // monster wheels and their frame: fifty. And the oil slick's box, plate, nozzle and stream (geometry/oilplate.js): fifty-four. And the rear spoiler: fifty-five.
       // The fake siren and its cord: fifty-seven.
-      moved.filter(Boolean).length === 57
+      // And the ski rack: fifty-eight.
+      moved.filter(Boolean).length === 58
       && new Set(movedTo).size === 1
       && back.every((h, n) => h === dark[n]),
       `${moved.filter(Boolean).length} parts moved to ${new Set(movedTo).size} value(s), all restored ${back.every((h, n) => h === dark[n])}`);
@@ -15559,8 +15560,8 @@ function rideToPickup() {
   // Two more for the chrome bumpers (geometry/bumpers.js), masked without a rim for the reason the
   // damage pieces are: a 0.2 bar inside the shell's hull, too thin to carry one of its own. The
   // damage pieces include the chequer on the shut bonnet and boot, which go when their lid opens.
-  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 86,
-    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 46 garage parts + the rocket's 4 flames)`);
+  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 87,
+    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 47 garage parts + the rocket's 4 flames)`);
 
   // Every vehicle drawn as ordinary meshes — a `skin` in sim/traffic.js — wears its own outline
   // (`outlineVehicle`): the instanced pool in game/carghosts.js reads instances, and these have
