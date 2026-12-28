@@ -38,7 +38,7 @@ export const inkClass = Fn((builder) => {
 
 /** Whether the frame draws ink at all (main.js): the Settings row reads it, and off, no matrix is marked. */
 export const inkState = { on: false };
-/** Mark a police car in the matrix about to be written for it. */
+/** Mark a police car in the matrix about to be written for it. A scared one (game/spook.js) is nothing to fear, so it loses the red line. */
 export function stampPolice(matrix, car) {
-  matrix.elements[3] = inkState.on && car.police ? 1 : 0;
+  matrix.elements[3] = inkState.on && car.police && !car.scared ? 1 : 0;
 }
