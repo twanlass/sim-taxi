@@ -42,9 +42,11 @@ const KERB_GAP = 0.05;
 const LAND_MIN = 0.8;
 const LAND_HOLD = 1.5;
 
-// The taper, from the kerb out to the truck's outer corner: along the lane, and across it from the
-// truck's middle (+ is the kerb).
-const CONES = [[0.35, 1], [1.05, 0.28], [1.75, -0.44], [2.45, -1.16]];
+// Dropped rather than set out: along the lane, and across it from the truck's middle (+ is the kerb), the
+// furthest back first. Four in an even taper read as "too perfect of a line" (Tyler, 2026-12-28). The last
+// has been knocked over, on the kerb side where the taxi's line up the bed misses it.
+const CONES = [[0.4, -0.25], [1.95, -1.05], [1.45, 0.95, true]];
+const CONE_STRAY = 0.14;
 const CONE_KNOCK = 1.65;
 const CONE_G = 26;
 const CONE_BACK = 70;          // once the taxi is this far off, somebody has stood them up again
@@ -155,11 +157,13 @@ export function createRampTrucks(scene, plan, rng) {
     group.add(truck);
   });
 
-  const cones = plan.flatMap((p) => CONES.map(([s, side]) => {
-    const h = s - TOE_S;
-    const b = side + rng.jitter(0.08);
+  const cones = plan.flatMap((p) => CONES.map(([s, side, tipped = false]) => {
+    const h = s - TOE_S + rng.jitter(CONE_STRAY);
+    const b = side + rng.jitter(CONE_STRAY);
+    // The axis a tipped one fell about: across the view, so it lies side on and not base first.
+    const lie = Math.PI / 4 + rng.jitter(0.5);
     return {
-      home: { x: p.x + p.dx * h - p.dz * b, z: p.z + p.dz * h + p.dx * b, yaw: rng.range(0, 6.28) },
+      home: { x: p.x + p.dx * h - p.dz * b, z: p.z + p.dz * h + p.dx * b, yaw: rng.range(0, 6.28), tipped, lie },
       x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, spin: 0, turn: 0, axis: new THREE.Vector3(1, 0, 0),
       down: false, still: true, bounces: 0,
     };
@@ -188,7 +192,10 @@ export function createRampTrucks(scene, plan, rng) {
   }
 
   function stand(c) {
-    Object.assign(c, { x: c.home.x, y: 0, z: c.home.z, turn: 0, down: false, still: true, bounces: 0 });
+    const { x, z, tipped, lie } = c.home;
+    // One lying down can still be hit, so it is not `down`.
+    Object.assign(c, { x, z, y: tipped ? CONE_REST_Y : 0, turn: tipped ? Math.PI / 2 : 0, down: false, still: true, bounces: 0 });
+    c.axis.set(Math.cos(lie), 0, Math.sin(lie));
   }
 
   function reset() {

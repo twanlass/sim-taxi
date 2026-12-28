@@ -2702,8 +2702,8 @@ no HP, nothing in `sim/collisions.js`.
 ## The parked ramp trucks
 
 `src/game/ramptruck.js`, `src/geometry/ramptruck.js`, and the ramp half of `sim/traffic.js` and
-`game/freedrive.js`. The flatbed's cab and chassis with a steel bed 2.7 wide
-(the cab is 2.0) and slanted yellow and black warning paint across its base, parked at the kerb with the bed tilted down to the road like a tow truck's and four cones tapering out behind it (Tyler, 2026-12-27:
+`game/freedrive.js`. The flatbed's cab and chassis with a dull steel tread plate bed 2.7 wide
+(the cab is 2.0) and slanted yellow and black warning paint across its base, parked at the kerb with the bed tilted down to the road like a tow truck's and three cones dropped behind it, one on its side (Tyler, 2026-12-27:
 "traffic sort of goes around it in the lane. But of course, you being a taxi, you just drive straight up and launch off
 the ramp"). `?ramptruck=classic` has none.
 

@@ -38,29 +38,56 @@ export const RIG_LEN = TRUCK_X + TRUCK_LEN / 2;
 const TOE = 0.22;                             // where the slope is as high as the bed is thick
 const slopeY = (x) => x * SLOPE;
 
-const paint = (geometry, name, finish = FINISH.MATTE) => setFinish(bakeColor(geometry, color(name)), finish);
+const paint = (geometry, name) => setFinish(bakeColor(geometry, color(name)), FINISH.MATTE);
 
 /** A box lying on the slope: `x0` to `x1` along the road, its underside `lift` off the bed's top. */
-function onSlope(x0, x1, h, d, lift, z, name, finish) {
+function onSlope(x0, x1, h, d, lift, z, name) {
   const along = (x1 - x0) / Math.cos(RAMP_TH);
   const g = new THREE.BoxGeometry(along, h, d);
   g.translate(along / 2, h / 2 + lift, z);
   g.rotateZ(RAMP_TH);
   g.translate(x0, slopeY(x0), 0);
-  return paint(g, name, finish);
+  return paint(g, name);
 }
 
-/** The bed: steel plate with a rail down each side, tipped (Tyler, 2026-12-28: "make it a metal bed"). */
+// Tread plate: short bars, each at 45 degrees to the road and square to its neighbours. Flat marks and not
+// blocks, two triangles each: they are 2 pixels wide at play zoom, where a side would never be seen.
+const TREAD_PITCH = 0.36;
+const TREAD_L = 0.3;
+const TREAD_W = 0.075;
+
+function treadPlate() {
+  const from = (TOE + 1.12) / Math.cos(RAMP_TH);
+  const to = RAMP_LEN / Math.cos(RAMP_TH) - 0.12;
+  const across = RIG_W - 0.3;
+  const nx = Math.floor((to - from) / TREAD_PITCH);
+  const nz = Math.floor(across / TREAD_PITCH);
+  const bars = [];
+  for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) {
+    const g = new THREE.PlaneGeometry(TREAD_L, TREAD_W);
+    g.rotateX(-Math.PI / 2);
+    g.rotateY((i + k) % 2 ? Math.PI / 4 : -Math.PI / 4);
+    g.translate(from + (i + 0.5) * ((to - from) / nx), 0.03, (k + 0.5 - nz / 2) * (across / nz));
+    g.rotateZ(RAMP_TH);
+    bars.push(paint(g, 'rampBedTread'));
+  }
+  return bars;
+}
+
+/** The bed: steel plate with a rail down each side, tipped (Tyler, 2026-12-28: "make it a metal bed").
+ * Matte throughout: on the metal finish it mirrored the sky and the sun ("too shiny").
+ */
 export function tiltedBedGeometry(lean = 1) {
   const parts = [];
-  parts.push(onSlope(TOE, RAMP_LEN, BED_T, RIG_W, -BED_T, 0, 'rampBed', FINISH.METAL));
+  parts.push(onSlope(TOE, RAMP_LEN, BED_T, RIG_W, -BED_T, 0, 'rampBed'));
   // The joints between its plates, or it is one blank grey card.
   for (let x = 2.05; x < RAMP_LEN - 0.4; x += 0.95) {
     parts.push(onSlope(x, x + 0.06, 0.015, RIG_W - 0.2, 0, 0, 'rampBedRail'));
   }
+  parts.push(...treadPlate());
   for (const side of [-1, 1]) {
     // Stopping short of the toe, as the flatbed's stop short of the tail.
-    parts.push(onSlope(TOE + 1, RAMP_LEN, 0.36, 0.1, -BED_T - 0.02, side * (RIG_W / 2 - 0.04), 'rampBedRail', FINISH.METAL));
+    parts.push(onSlope(TOE + 1, RAMP_LEN, 0.36, 0.1, -BED_T - 0.02, side * (RIG_W / 2 - 0.04), 'rampBedRail'));
     // The ram that tips it, off the chassis.
     const x0 = TAIL_RUN + 1.1;
     const x1 = RAMP_LEN - 0.35;
@@ -107,7 +134,6 @@ export function createRampTruckMesh(lean = 1) {
   for (const a of wheelAnchors(TRUCK_LEN, TRUCK_W).filter((w) => w.front)) {
     add(wheelGeometry(), body, TRUCK_X + a.x, a.y, a.z);
   }
-  const bed = tiltedBedGeometry(lean);
-  add(bed, propMaterial({ gloss: { geometry: bed, floor: 0 } })).name = 'ramp-truck-bed';
+  add(tiltedBedGeometry(lean), propMaterial()).name = 'ramp-truck-bed';
   return group;
 }
