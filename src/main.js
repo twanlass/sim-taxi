@@ -86,7 +86,7 @@ import {
   boostCruise, locoTuning, setLocoTuning, resetLocoTuning, locoRamp, LOCO_DEFAULTS, driftTaxi, kickDrift, driftHolds, DRIFT_CHAIN,
   onDriftLaunch, hopProgress, setSpinStyle, setBarrelRoll, setMegaFlip, setBridgeStunt, setPassTurnGate, setPassPace, setHopStyle, setBigAirStyle, setAirPhysics, setLeafAir, setBridgeAir, airProgress, megaFlipsAt, setFreeTraffic, setDodge, setOvertakeStyle, setPeek, setTaxiScatter, setSuspension,
   configureSignals, setGrip, setRunningLights, setRunningLightsAt, runningLightsAt, isLaneClosed, FISHTAIL_TIME,
-  airborneHeight, setSlip,
+  airborneHeight, setSlip, sirenHelps,
 } from './sim/traffic.js';
 import { createCollisions, TAXI_HP, setCrush, setCrushSplash, impactDamage } from './sim/collisions.js';
 import { createVanish } from './game/vanish.js';
@@ -234,7 +234,7 @@ import { createSpook } from './game/spook.js';
 import { createPaintTrail } from './game/painttrail.js';
 import { createDisco, dancingAt } from './game/disco.js';
 import { createDog } from './game/dog.js';
-import { createFakeSiren } from './game/fakesiren.js';
+import { createFakeSiren, createSirenDrop } from './game/fakesiren.js';
 import { createFuryMark } from './game/furymark.js';
 import { ROOF_BACK, DISCO } from './geometry/rooftoys.js';
 import { createSlideSparks } from './game/slidesparks.js';
@@ -5223,11 +5223,18 @@ function layPaint(dt) {
     floor: (heightAt(x, z) > 0.2 ? KERB_TOP : 0) + deckHeightAt(x, z).y, shift: waves.state.wave,
   });
 }
-// The fake siren (shop part `siren`, game/fakesiren.js). Read off the pill itself, not `taxi.boost`: the light is out the
-// moment the thumb lifts, and the cars drive on.
+// The fake siren (shop item `siren`, game/fakesiren.js): goes off on Loco with a car in the way, once.
+const sirenDrop = createSirenDrop(scene);
 const fakeSiren = createFakeSiren({ taxi: traffic.taxi, fitted: () => wornParts.siren > 0,
   held: () => traffic.taxi.boost && !traffic.taxi.boostEasing && !fares.state.gameOver,
-  rig: traffic.taxiPartMesh('siren'), setLamp: traffic.setBeacon });
+  helps: () => sirenHelps(traffic.taxi, traffic.cars),
+  rig: traffic.taxiPartMesh('siren'), setLamp: traffic.setBeacon,
+  onStart: () => haptic('pick'),
+  onRun: (left) => startItem('siren', left),
+  onSpent: () => {
+    sirenDrop.drop(traffic.taxiPartMesh('siren'), traffic.taxi);
+    useItem('siren');
+  } });
 markEmissive(traffic.beaconLamp, 'siren');
 // Somebody lands in the seat: a small thump. No sound until there is a recording of one.
 ejector.listen('sit', ({ x, y, z }) => {
@@ -10803,6 +10810,7 @@ function resetRun({ toTitle = false } = {}) {
   dog.reset();
   paintTrail.reset();
   fakeSiren.reset();
+  sirenDrop.reset();
   furyMark.reset();
   waves.reset();
   shiftDone?.reset();
@@ -12238,6 +12246,7 @@ function tick() {
   disco.update(dt);
   dog.update(dt);
   fakeSiren.update(dt);
+  sirenDrop.update(dt);
   furyMark.update(dt);
   traffic.setTaxiCoat(waves.state.wave);   // the chameleon paint: new colours every shift
 

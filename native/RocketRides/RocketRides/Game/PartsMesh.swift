@@ -130,7 +130,7 @@ final class PartsMesh {
     /// `dressRoof`: whether the holiday hat gives way, and where the sign stands for what is behind it
     /// (nil: its own place).
     var hidesHoliday: Bool { rig.has("goose") || rig.has("disco") || rig.has("siren") || HAT_IDS.contains { rig.has($0) } }
-    var signX: Float? { rig.has("goose") || (rig.has("disco") && rig.has("eject")) || (rig.has("siren") && rig.beaconHat == nil) ? Float(ROOF_FRONT) : nil }
+    var signX: Float? { rig.has("goose") || (rig.has("disco") && rig.has("eject")) || (rig.has("siren") && rig.beaconHat == nil && !rig.beaconBeside) ? Float(ROOF_FRONT) : nil }
 
     /// Every frame, off the rig: `zap` and `far` are the magnet's two arcs, `sun` (the way to it) and `dark` the ball's light.
     func pose(zap: Magnet.Bolt?, beam far: Magnet.Bolt?, sun: V3, dark: Double) {
@@ -216,8 +216,9 @@ final class PartsMesh {
             let on = rig.has("siren")
             s.root.visible = on
             s.root.position = f3(rig.beaconRoot)
+            s.root.setScale(rig.beaconSize)
             show(s.body, on)
-            show(s.lead, on && rig.beaconHat == nil)
+            show(s.lead, on && rig.beaconHat == nil && !rig.beaconBeside)
             show(s.lamp, on && rig.beacon.lamp > 0)
             if let beams = s.beams {
                 show(beams, on && rig.beacon.level > 0, Float(rig.beacon.level))
@@ -234,9 +235,7 @@ final class PartsMesh {
             // Posed either way, for the ghost to take (Game/ExtraLife.swift).
             show(halo, rig.has("life"))
             halo.visible = halo.visible && haloOut
-            // The fake siren stands at the back too, unless it is up on a shop hat.
-            let siren = rig.has("siren") && (rig.has("eject") || !HAT_IDS.contains { rig.has($0) })
-            let back = rig.has("goose") || siren || (rig.has("disco") && rig.has("eject"))
+            let back = rig.has("goose") || (rig.has("disco") && rig.has("eject"))
             let hat = HAT_IDS.contains { rig.has($0) } || (holiday && !hidesHoliday)
             let under = rig.has("goose") ? HALO.goose : rig.has("disco") ? HALO.disco : HALO.bare
             halo.position = f3(V3((back || rig.has("disco") ? (rig.has("eject") ? BY_SEAT.goose : ROOF_BACK) : 0) + haloSwing.x,
@@ -420,7 +419,7 @@ struct MirrorBall {
 /// flares at the wheels. All in the kit, at the scene's top, but the flares, which are the taxi's.
 final class PartsFx {
     private let flame: KitNode?, blast: KitNode?, stream: KitNode?, puddles: KitNode?
-    private let fury: KitNode?
+    private let fury: KitNode?, spent: KitNode?
     private let notes: [KitNode], rings: [KitNode], stars: [KitNode], flares: [KitNode]
     private(set) var missing: [String] = []
 
@@ -428,8 +427,10 @@ final class PartsFx {
         flame = kit.node("eject-flame")
         blast = kit.node("eject-blast", under: taxi)
         stream = kit.node("eject-stream")
-        puddles = kit.node(OilPuddles.name)
         fury = kit.node("fury-mark")
+        spent = kit.node("taxi-part-siren").map { kit.cloneToTop($0) }
+        spent?.visible = false
+        puddles = kit.node(OilPuddles.name)
         notes = (0..<16).compactMap { kit.node("squawk-note-\($0)") }
         rings = (0..<5).compactMap { kit.node("squawk-ring-\($0)") }
         flares = ["left", "right"].compactMap { kit.node("taxi-slide-flare-\($0)", under: taxi) }
@@ -447,10 +448,16 @@ final class PartsFx {
         if stars.count != 4 { missing.append("taxi-glint-0") }
     }
 
-    func pose(ejector: Ejector, squawk: Squawk, disco: Disco, slides: SlideSparks, oil: (shown: Bool, light: Double), vein: FuryMark) {
+    func pose(ejector: Ejector, squawk: Squawk, disco: Disco, slides: SlideSparks, oil: (shown: Bool, light: Double), vein: FuryMark, light: SirenDrop) {
         // Dimmed with the day: it is unlit, and a rainbow at midnight is a lamp.
         puddles?.visible = oil.shown
         puddles?.materialColor = SIMD3(repeating: Float(oil.light))
+        spent?.visible = light.shown
+        if light.shown {
+            spent?.position = f3(light.at)
+            spent?.quaternion = fq(light.quaternion)
+            spent?.setScale(light.scale)
+        }
         fury?.visible = vein.scale > 0
         fury?.position = f3(vein.position)
         fury?.quaternion = fq(BILLBOARD)

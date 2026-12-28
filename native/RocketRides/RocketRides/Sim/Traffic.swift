@@ -76,6 +76,7 @@ let PULLOVER_ROLL = 0.11
 let PULLOVER_RISE = 5.0
 let PULLOVER_FALL = 2.2
 // Pulling over for the taxi's fake siren: traffic.js `SIREN_RANGE`, with the reasons.
+let SIREN_WAY = 40.0
 let SIREN_RANGE = 44.0, SIREN_PAST = 6.0
 let SIREN_LATERAL = 2.6
 let SIREN_COS = cos(50 * Double.pi / 180)

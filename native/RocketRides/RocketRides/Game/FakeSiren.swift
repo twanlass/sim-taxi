@@ -1,45 +1,91 @@
 import Foundation
 import simd
 
-// game/fakesiren.js and game/furymark.js: the shop's stick-on siren, which runs only while Loco is held, and the
-// angry mark over a cop that has seen it. The cars pulling over are Sim/TrafficUpdate.swift's (`sirenAsks`),
-// the cops Patrol.swift's, and the light on the roof PartsMesh.swift's.
+// game/fakesiren.js and game/furymark.js: the shop's stick-on siren, an item, and the angry mark over a cop that has
+// seen it. It goes off by itself, once, the first time Loco is held with a car in the way that would move, runs for RUN
+// seconds, thumb down or not, and falls off the roof. The cars pulling over are Sim/TrafficUpdate.swift's
+// (`sirenAsks`), the cops Patrol.swift's, and the light on the roof PartsMesh.swift's.
 
 final class FakeSiren {
-    private static let TURN = 2 * Double.pi * 1.15, FLASH_HZ = 4.6, COAST = 0.35
+    static let RUN = 15.0
+    private static let TURN = 2 * Double.pi * 1.15, FLASH_HZ = 4.6, RISE = 0.25
     private let taxi: Car
-    private let fitted: () -> Bool, held: () -> Bool
+    private let fitted: () -> Bool, held: () -> Bool, helps: () -> Bool
     private let pose: ((lamp: Double, turn: Double, level: Double)) -> Void
-    private var clock = 0.0, level = 0.0, turn = 0.0
+    private var clock = 0.0, left = 0.0, turn = 0.0
+    /// It has just gone off; it is running, with 1 down to 0 of it left; it is over, and the light is off the roof.
+    var onStart: () -> Void = {}, onRun: (Double) -> Void = { _ in }, onSpent: () -> Void = {}
 
-    init(taxi: Car, fitted: @escaping () -> Bool, held: @escaping () -> Bool,
+    init(taxi: Car, fitted: @escaping () -> Bool, held: @escaping () -> Bool, helps: @escaping () -> Bool,
          pose: @escaping ((lamp: Double, turn: Double, level: Double)) -> Void) {
-        self.taxi = taxi; self.fitted = fitted; self.held = held; self.pose = pose
+        self.taxi = taxi; self.fitted = fitted; self.held = held; self.helps = helps; self.pose = pose
     }
     static func beaconOn(_ clock: Double) -> Bool { (clock * FLASH_HZ).truncatingRemainder(dividingBy: 1) < 0.6 }
     /// The lamp is in the lit half of its flash.
     var lit: Bool { taxi.fakeSiren && FakeSiren.beaconOn(clock) }
 
     func update(_ dt: Double) {
-        if !fitted() {
-            if level > 0 || taxi.fakeSiren { reset() }
+        if !fitted() || taxi.crashed {
+            if left > 0 || taxi.fakeSiren { reset() }
             return
         }
-        let on = held() && !taxi.crashed && !taxi.staged
-        // From the top of a flash every time, so a tap of Loco always shows a light.
-        if on && !taxi.fakeSiren { clock = 0 }
-        taxi.fakeSiren = on
+        // In the garage, or being driven by somebody else: it waits, and keeps what is left of it.
+        if taxi.staged { dark(); return }
+        if left <= 0 {
+            if !held() || !helps() { return }
+            left = FakeSiren.RUN
+            clock = 0
+            onStart()
+        }
+        taxi.fakeSiren = true
         clock += dt
-        level = on ? 1 : max(0, level - dt / FakeSiren.COAST)
+        left -= dt
+        if left <= 0 { reset(); onSpent(); return }
+        onRun(left / FakeSiren.RUN)
         turn -= FakeSiren.TURN * dt
-        pose((lamp: lit ? 1 : 0, turn: turn, level: level))
+        pose((lamp: lit ? 1 : 0, turn: turn, level: min(1, clock / FakeSiren.RISE, left / FakeSiren.RISE)))
     }
-    func reset() {
-        level = 0
-        clock = 0
+    private func dark() {
         taxi.fakeSiren = false
         pose((lamp: 0, turn: turn, level: 0))
     }
+    func reset() {
+        left = 0
+        clock = 0
+        dark()
+    }
+}
+
+/// `createSirenDrop`: the light after it is spent, off the back of the roof, a couple of bounces, and gone.
+final class SirenDrop {
+    private static let G = 30.0, LIFE = 1.8, SHRINK = 0.25, FLOOR = ROAD_Y + 0.3
+    private(set) var at = V3(0, 0, 0), quaternion = identityQ, scale = 0.0
+    private var v = V3(0, 0, 0), axis = V3(0, 0, 1), spin = 0.0, size = 1.0, age = LIFE
+    var shown: Bool { age < SirenDrop.LIFE }
+
+    func drop(at: V3, quaternion q: Q4, size: Double, taxi: Car) {
+        self.at = at; quaternion = q; self.size = size; scale = size
+        let fx = cos(taxi.yaw), fz = -sin(taxi.yaw)
+        // Left behind, and over the driver's side: +z is their right.
+        v = V3(fx * taxi.v * 0.4 + fz * 3, 9, fz * taxi.v * 0.4 - fx * 3)
+        axis = V3(-fz, 0, fx)
+        spin = 10
+        age = 0
+    }
+    func update(_ dt: Double) {
+        if !shown { return }
+        age += dt
+        v.y -= SirenDrop.G * dt
+        at += v * dt
+        if at.y < SirenDrop.FLOOR && v.y < 0 {
+            at.y = SirenDrop.FLOOR
+            v.y = v.y < -2.5 ? -v.y * 0.42 : 0
+            v.x *= 0.55; v.z *= 0.55; spin *= 0.55
+        }
+        quaternion = multiplyQuaternions(axisAngle(axis, spin * dt), quaternion)
+        scale = size * max(0, min(1, (SirenDrop.LIFE - age) / SirenDrop.SHRINK))
+    }
+    func reset() { age = SirenDrop.LIFE }
 }
 
 /// The vein over a furious cop: in with an overshoot, two throbs, and out.

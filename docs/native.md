@@ -3438,7 +3438,7 @@ The garage is a room of the game's own renderer, with a deck of cards over it in
 
 ## The rest of the shop's parts (port of #995)
 
-The glove, the rider magnet, the oil slick, the ejector seat, the rocket engine, the goose, the disco ball, the hats and the extra life, and what all thirteen
+The glove, the rider magnet, the oil slick, the ejector seat, the rocket engine, the goose, the disco ball, the fake siren, the hats and the extra life, and what all nineteen
 parts do to the drive. The garage sells them (`PartsWire` sets `Game.shopStock`), and `-parts glove,goose` (or
 `all`) puts them on without a visit, as `?parts=` does on the web.
 

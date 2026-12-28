@@ -46,6 +46,7 @@ final class PartsWire {
     let dog: Dog
     let trail: PaintTrail
     let siren: FakeSiren
+    let sirenDrop = SirenDrop()
     let fury = FuryMark()
     private(set) var slides: SlideSparks! = nil
     /// Nil under `-partdamage classic`, and until there is a taxi to damage.
@@ -103,6 +104,7 @@ final class PartsWire {
         drops?.visible = true   // baked hidden, empty
         siren = FakeSiren(taxi: taxi, fitted: { rig.has("siren") },
                           held: { [unowned game] in taxi.boost && !taxi.boostEasing && !(game.fares?.state.gameOver ?? false) },
+                          helps: { traffic.sirenHelps() },
                           pose: { rig.beacon = $0 })
         slides = SlideSparks(throwing: { [unowned game] t in
             game.fx?.sparks.burst(t.x, t.y, t.z, t.yaw, t.count, t.v, reach: t.reach, lift: t.lift, floor: t.floor, tint: t.tint)
@@ -226,6 +228,7 @@ final class PartsWire {
         disco.update(dt)
         dog.update(dt)
         siren.update(dt)
+        sirenDrop.update(dt)
         fury.update(dt)
         // The chameleon paint: new colours every shift.
         game.taxiMesh?.parts.paint.setCoat(game.waves.state.wave)
@@ -286,6 +289,7 @@ final class PartsWire {
         dog.reset()
         trail.reset()
         siren.reset()
+        sirenDrop.reset()
         fury.reset()
     }
 
@@ -299,13 +303,19 @@ final class PartsWire {
         game.taxiMesh?.street?.holiday = TaxiMesh.holiday
         game.taxiMesh?.street?.pose(zap: magnet.zap, beam: magnet.beam, sun: game.weather?.look.sunDirection ?? V3(0, 1, 0), dark: max(dark, runningLightsAt(taxi.x, taxi.z)))
         fx?.pose(ejector: ejector, squawk: squawk, disco: disco, slides: slides,
-                 oil: (puddles.visible, 0.35 + 0.65 * wSmoothstep(game.weather?.look.sunIntensity ?? 2.6, 0.3, 2.6)), vein: fury)
+                 oil: (puddles.visible, 0.35 + 0.65 * wSmoothstep(game.weather?.look.sunIntensity ?? 2.6, 0.3, 2.6)), vein: fury, light: sirenDrop)
     }
 
     // MARK: What it looks, feels and sounds like
 
     private func listen() {
         let game = self.game
+        siren.onStart = { [unowned game] in game.onSound?(.haptic("pick")) }
+        siren.onRun = { [unowned self] in startItem("siren", left: $0) }
+        siren.onSpent = { [unowned self] in
+            sirenDrop.drop(at: rig.toWorld(rig.beaconRoot), quaternion: rig.pose().quaternion, size: TAXI_SCALE * rig.beaconSize, taxi: self.game.traffic.taxi)
+            useItem("siren")
+        }
         // A rider landing on the magnet: a small thump. No sound until there is a recording of one.
         magnet.onSnap.append { [unowned game] at in
             game.fx?.sparks.burst(at.x, at.y, at.z, game.traffic.taxi.yaw + Double.pi, 10, 6, floor: ROAD_Y, tint: MAGNET_SPARK)

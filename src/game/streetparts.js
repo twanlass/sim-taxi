@@ -19,7 +19,7 @@ import { createTumble } from './tumble.js';
  * Pure of the DOM and the renderer, over the sim's own car objects, so tools/probe.mjs can run them.
  */
 
-// `disco` and `siren` share the goose's spot on the roof, `jet` and `eject` the magnet's on the trunk, and there is one hat at a time
+// `disco` shares the goose's spot on the roof, `jet` and `eject` the magnet's on the trunk, and there is one hat at a time
 // and one item (`spot`, game/upgrades.js), so `all` is the goose, the magnet, the sombrero and the oil.
 const NOT_IN_ALL = ['jet', 'monster', 'eject', 'disco', 'siren', 'beanie', 'cowboy', 'dog', 'life'];
 export const PART_IDS = Object.freeze(['bar', 'engine', 'jet', 'tyres', 'monster', 'cham', 'glove', 'magnet', 'oil', 'eject', 'goose', 'disco', 'paint', 'siren', 'sombrero', 'beanie', 'cowboy', 'dog', 'life']);

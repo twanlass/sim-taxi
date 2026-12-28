@@ -11,6 +11,8 @@ import { LIGHT_EMISSIVE } from './lights.js';
 
 /** The dome's radius, how high its middle stands, and the height of the whole thing. */
 export const BEACON = Object.freeze({ r: 0.33, domeY: 0.2, top: 0.68, lampY: 0.4 });
+/** Where it goes with a goose or a mirror ball on the roof: over the driver's door, and smaller. */
+export const BEACON_BESIDE = Object.freeze({ x: -0.1, z: -0.56, size: 0.68 });
 
 const paint = (g, name, finish) => softenNormals(setFinish(bakeColor(g, color(name)), finish), 50);
 const turned = (points, sides = 28) => new THREE.LatheGeometry(points.map(([x, y]) => new THREE.Vector2(x, y)), sides);

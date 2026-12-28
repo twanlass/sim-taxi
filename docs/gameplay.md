@@ -5537,7 +5537,7 @@ run. There are no levels.
 | Extra life `life` | useful | the wreck's ghost floats up to heaven and a new taxi appears on the spot. **An item**: one use | $100 |
 | Rider magnet `magnet` | useful | riders fly off the curb to the taxi | $100 |
 | Oil slick `oil` | useful | pours oil behind you when a cop is on your tail; one that spins on it is out of the chase. **An item**: one use | $30 |
-| Fake siren `siren` | useful | cars pull onto the curb while Loco is held; cops who see it are furious | $80 |
+| Fake siren `siren` | useful | goes off by itself on Loco with a car in the way, and cars pull onto the curb for 15 s; cops who see it are furious. **An item**: one use | $25 |
 | Ejector seat `eject` | fun | riders sit on the trunk looking back, and are fired off it from further off | $75 |
 | Chameleon `cham` | fun | cops lose the taxi twice as fast; new colours every shift | $75 |
 | Roof goose `goose` | fun | honks, and its squawk stuns whoever chases you | $40 |
@@ -5559,7 +5559,7 @@ The stock and the draw are `game/upgrades.js`, with the reasons for each effect'
 - **Short of one kind, the other fills in**, and with nothing new left to put in it there is no pack.
 - **The classic menus still roll dice** (`createTaxiParts(store, { pack: false })`): two useful parts and two fun,
   and $20, then $20 more each time, swaps them for four others.
-- **The back of the roof holds one part** (Tyler, 2026-12-25): the goose, the disco ball or the fake siren (`spot` in the
+- **The back of the roof holds one part** (Tyler, 2026-12-25): the goose or the disco ball (`spot` in the
   stock). **So does the trunk:** the rider magnet, the ejector seat or the rocket engine, which are bolted to the same lid.
   **It rides on one set of wheels:** the chrome ones or the monster ones.
   **And a taxi wears one hat:** the sombrero, the snow beanie, the cowboy hat or the dog ears.
@@ -5568,7 +5568,7 @@ The stock and the draw are `game/upgrades.js`, with the reasons for each effect'
 - **The rocket engine needs the motor** (`needs` in the stock; Tyler, 2026-12-27: "upgrade from hotrod"). It is never
   dealt to a taxi without it, and goes on beside it.
 - **An item is used once, and the taxi carries one** (Tyler, 2026-12-28: "one time use", "only one equipped per round",
-  "auto used"): the oil slick or the extra life (`spot: 'item'`), in [the item slot](#the-item-slot). It goes off by itself. One
+  "auto used"): the oil slick, the fake siren or the extra life (`spot: 'item'`), in [the item slot](#the-item-slot). It goes off by itself. One
   that is not used stays for the next shift, and buying another takes its place with no refund.
 - **The ram bar is double the HP** (Tyler, 2026-12-26), kept as half the damage of every hit so there is
   still one 0 to 100 scale. Nothing ever wrecked a fresh taxi in one hit; what wrecks it now is the fifth
@@ -5897,10 +5897,12 @@ light goes out and it spins and drops for three seconds (`stun` in `game/policeh
 the helicopter is. The squawk and the honk are silent until there are recordings of them. It used to bite.
 
 **The fake siren** (`siren`, `game/fakesiren.js`; Tyler, 2026-12-27) is a cheap red light stuck on the back of the roof, with
-its cord run in at the driver's window (`geometry/beacon.js`). It runs only while Loco is held: the dome flashes, two red
-beams sweep round, and every car on the taxi's street, both ways, pulls onto the kerb and stops until the taxi is by
+its cord run in at the driver's window (`geometry/beacon.js`). **It is [an item](#the-item-slot): it goes off by itself, once**, the first
+time Loco is held with a car in the way that would move (`sirenHelps` in `sim/traffic.js`: within 40 units, going the same way,
+and not a truck). Then it runs for 15 seconds, thumb down or not, and falls off the roof. If it ended with Loco, a tap would
+spend it; 15 s is a full tank. While it runs the dome flashes, two red beams sweep round, and every car on the taxi's street, both ways, pulls onto the kerb and stops until the taxi is by
 ([traffic.md](traffic.md#pulling-over-for-the-fake-siren) has the rule, and who doesn't move). Under a hat it goes on top of
-the crown, with no cord. What it costs is the police:
+the crown, with no cord; beside a goose or a disco ball it is a smaller light over the driver's door. What it costs is the police:
 
 - **They spot it from twice as far** as they spot a boost (`FAKE_SPOT` in `game/patrol.js`).
 - **A cop that sees it is furious for the whole chase** (`FURY`): both of the clocks a chase is lost on run at half speed. A

@@ -1187,7 +1187,7 @@ const PULLOVER_FALL = 2.2;
 
 // --- Pulling over for the taxi's fake siren --------------------------------------
 //
-// The shop's stick-on light (game/fakesiren.js), while Loco is held: every car ahead on the taxi's street,
+// The shop's stick-on light (game/fakesiren.js), for the 15 s it runs: every car ahead on the taxi's street,
 // both ways, pulls up on the kerb, stops, and drives on once the taxi is by. Tyler, 2026-12-27: "Traffic would
 // pull off the road / stop moving / out of the way?" Not `clearAhead`, a real siren's rule, which has the
 // car in front speed off up the same lane.
@@ -1205,7 +1205,7 @@ const SIREN_PAST = 6;            // how far behind the taxi a car waits before i
 const SIREN_LATERAL = 2.6;
 const SIREN_COS = Math.cos((50 * Math.PI) / 180); // how far off the street's line the taxi can point and be on it
 const SIREN_MIN_V = 2;
-const SIREN_HOLD = 0.5;          // s a car stays over once nothing is asking it to: a blip of Loco is not two trips
+const SIREN_HOLD = 0.5;          // s a car stays over once nothing is asking it to: a taxi that swings its nose for a moment is not two trips
 // A critically damped spring each way (1/s): over in about 0.6s, and back out paced by the road the car covers.
 const SIREN_OVER = 7;
 const SIREN_BACK = 3.2;
@@ -1235,6 +1235,25 @@ function sirenAsks(car) {
   if (ahead > SIREN_RANGE || ahead < -SIREN_PAST) return false;
   // The same street: from one kerb lane to the far kerb, and the next street over is 22 units away.
   return Math.abs(dx * t.z - dz * t.x) / l < 2 * (isXAxis(car.d) ? halfRoadX(car.j) : halfRoadZ(car.i));
+}
+
+const SIREN_WAY = 40;            // how far ahead a car is in the taxi's way: at 26 the near ones had no time to move
+/**
+ * Whether there is a car in the taxi's way that the siren would move: ahead, near, going the same way, and one that
+ * pulls over. What the shop's one-use siren waits for before it goes off (game/fakesiren.js), so it is never spent
+ * on an empty street or behind a truck.
+ */
+export function sirenHelps(taxi, cars) {
+  const was = sirenRun;
+  sirenRun = { x: taxi.x, z: taxi.z, fx: Math.cos(taxi.yaw), fz: -Math.sin(taxi.yaw) };
+  const found = cars.some((car) => {
+    const ahead = (car.x - sirenRun.x) * sirenRun.fx + (car.z - sirenRun.z) * sirenRun.fz;
+    if (ahead < CAR_LEN || ahead > SIREN_WAY || !sirenAsks(car)) return false;
+    const t = car.lane.path.tangentAt(car.s);
+    return sirenRun.fx * t.x + sirenRun.fz * t.z > 0;
+  });
+  sirenRun = was;
+  return found;
 }
 
 /** Move `car` toward the kerb while it is asked to, and back out as it drives on. */

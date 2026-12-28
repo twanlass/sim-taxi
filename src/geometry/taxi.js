@@ -17,7 +17,7 @@ import { mirrorParts, MIRRORS } from './mirrors.js';
 import { chipPaint } from './taxiscratches.js';
 import { trimParts, bullBarGeometry, motorGeometry, dressWheelGeometry, createChameleon } from './taxiparts.js';
 import { SIDE_PIPE, STREET_DOOR_X, streetParts, STREET_LAMPS, MONSTER, monsterWheel, monsterFrame } from './streettaxi.js';
-import { BEACON, beaconGeometry, beaconLeadGeometry, beaconLampGeometry, beaconLampMaterial } from './beacon.js';
+import { BEACON, BEACON_BESIDE, beaconGeometry, beaconLeadGeometry, beaconLampGeometry, beaconLampMaterial } from './beacon.js';
 import {
   GOOSE, ROOF_BACK, ROOF_FRONT, DISCO, DISCO_R, BY_SEAT, gooseBodyGeometry, gooseNeckGeometry, gooseHeadGeometry,
   gooseJawGeometry, discoPostGeometry, discoBallGeometry, HATS,
@@ -996,9 +996,11 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     // A seat that has been knocked off takes nobody's hat with it, and leaves the roof its room back.
     const seatOn = fitted.eject && !damage.loadLoose;
     const worn = hatOn();
-    // The siren on the bare roof, or with the hat on a passenger's head instead: it stands where the goose does.
-    const onHat = Boolean(fitted.siren && worn && !seatOn);
-    const back = fitted.goose || (fitted.disco && seatOn) || (fitted.siren && !onHat);
+    // The siren stands where the goose does, or on top of the hat on a bare roof. With a goose or a mirror ball up
+    // there it is a smaller light by the driver's door: it is an item, and shares the roof with whatever was bought.
+    const beside = Boolean(fitted.siren && (fitted.goose || fitted.disco));
+    const onHat = Boolean(fitted.siren && worn && !seatOn && !beside);
+    const back = fitted.goose || (fitted.disco && seatOn) || (fitted.siren && !onHat && !beside);
     goose.position.x = seatOn ? BY_SEAT.goose : ROOF_BACK;
     discoRig.position.x = seatOn ? BY_SEAT.disco : DISCO.x;
     discoRig.rotation.z = seatOn ? BY_SEAT.tilt : DISCO.tilt;
@@ -1007,8 +1009,10 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     // The sign makes way for what stands up straight behind it, the Santa hat included. Under a shop hat it
     // has to be home: that is the only place the crown is tall enough to hold it.
     if (sign) sign.anchor.position.x = back ? ROOF_FRONT : santa ? SIGN_BY_HAT : SIGN_HOME;
-    setShown(beaconLead, fitted.siren > 0 && !onHat);
-    beacon.position.set(onHat ? (ROOF_FRONT + ROOF_BACK) / 2 : seatOn ? BY_SEAT.goose : ROOF_BACK,
+    setShown(beaconLead, fitted.siren > 0 && !onHat && !beside);
+    beacon.scale.setScalar(beside ? BEACON_BESIDE.size : 1);
+    if (beside) beacon.position.set(BEACON_BESIDE.x, ROOF_Y, BEACON_BESIDE.z);
+    else beacon.position.set(onHat ? (ROOF_FRONT + ROOF_BACK) / 2 : seatOn ? BY_SEAT.goose : ROOF_BACK,
       ROOF_Y + (onHat ? get(`crown-${worn.name}`, () => crownOf(worn.geometry)) - 0.03 : 0), 0);
     const under = fitted.goose ? HALO.goose : fitted.disco ? HALO.disco : HALO.bare;
     halo.position.set(back || fitted.disco ? goose.position.x : 0, ROOF_Y + under + (worn || santa ? HALO.hat : 0), 0);

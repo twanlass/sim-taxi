@@ -134,6 +134,8 @@ import { createEjector, EJECT_REACH, blastSize, seatPop } from '../src/game/ejec
 import { createGoose, SQUAWK_REACH } from '../src/game/goose.js';
 import { createDog } from '../src/game/dog.js';
 import { dogEarGeometry, dogTongueGeometry } from '../src/geometry/dogears.js';
+import { sirenHelps } from '../src/sim/traffic.js';
+import { createFakeSiren, RUN as SIREN_RUN } from '../src/game/fakesiren.js';
 import { createOilSlick, createOilPuddles, SLICK_LEN, SLICK_LIFE } from '../src/game/oilslick.js';
 import { HATS, discoBallGeometry } from '../src/geometry/rooftoys.js';
 import { createPaintTrail, PIPES, TRAIL_EXTENT } from '../src/game/painttrail.js';
@@ -4553,12 +4555,12 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       }
       // A taxi with everything but three of the hats: one in the deck, and then no pack to sell.
       const rest = createTaxiParts(null);
-      rest.put(Object.fromEntries(PARTS.filter((p) => !['goose', 'siren', 'magnet', 'tyres', 'beanie', 'cowboy', 'dog'].includes(p.id)).map((p) => [p.id, 1])));
+      rest.put(Object.fromEntries(PARTS.filter((p) => !['goose', 'magnet', 'tyres', 'beanie', 'cowboy', 'dog'].includes(p.id)).map((p) => [p.id, 1])));
       const only = rest.offer('hats', dice);
       check('garage: the hats share one ticket, every hat comes up, and no deck or pack makes it two',
         Math.abs(dealt / N - 1 / 6) < 0.03 && most === 1 && seen.size === 4
         && only.ids.filter(isHat).length <= 1 && drawParts(dice, rest.parts(), PACKED, ['beanie']).every((id) => !isHat(id))
-        && !canOpen(rest.parts(), ['goose', 'jet', 'siren', 'magnet', 'tyres', 'beanie', 'oil']) && canOpen(rest.parts(), ['goose', 'jet', 'siren', 'magnet', 'tyres']),
+        && !canOpen(rest.parts(), ['goose', 'jet', 'magnet', 'tyres', 'beanie', 'oil', 'siren']) && canOpen(rest.parts(), ['goose', 'jet', 'magnet', 'tyres']),
         `${(100 * dealt / N).toFixed(1)}% of fun cards`);
     }
     third.fit(['goose']);
@@ -4569,7 +4571,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     check('garage: buying for a taken spot takes off what was there, and leaves the rest of the car',
       swapped === 'goose' && String(onRoof()) === 'disco' && onTrunk() === 'magnet' && saved.level('goose') === 1 && saved.level('disco') === 0
       && third.level('bar') === 1 && third.level('dog') === 1 && ['sombrero', 'beanie', 'cowboy'].every((id) => third.level(id) === 0)
-      && replaces({ goose: 1 }, 'disco') === 'goose' && replaces({ goose: 1 }, 'goose') === null && replaces({ goose: 1 }, 'sombrero') === null && replaces({ sombrero: 1 }, 'beanie') === 'sombrero' && replaces({ beanie: 1 }, 'cowboy') === 'beanie' && replaces({ cowboy: 1 }, 'dog') === 'cowboy' && replaces({ magnet: 1 }, 'eject') === 'magnet' && replaces({ engine: 1, eject: 1 }, 'jet') === 'eject' && replaces({ goose: 1 }, 'eject') === null && replaces({ tyres: 1 }, 'monster') === 'tyres' && replaces({ goose: 1 }, 'siren') === 'goose'
+      && replaces({ goose: 1 }, 'disco') === 'goose' && replaces({ goose: 1 }, 'goose') === null && replaces({ goose: 1 }, 'sombrero') === null && replaces({ sombrero: 1 }, 'beanie') === 'sombrero' && replaces({ beanie: 1 }, 'cowboy') === 'beanie' && replaces({ cowboy: 1 }, 'dog') === 'cowboy' && replaces({ magnet: 1 }, 'eject') === 'magnet' && replaces({ engine: 1, eject: 1 }, 'jet') === 'eject' && replaces({ goose: 1 }, 'eject') === null && replaces({ tyres: 1 }, 'monster') === 'tyres'
       && third.offer('next', dice).ids.length === 4);
     {
       const items = PARTS.filter((p) => p.spot === 'item').map((p) => p.id);
@@ -4582,7 +4584,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       const swap = itemOn(run.parts());
       run.lose('life');
       check('garage: the taxi carries one item at a time, the last one bought, and none once it is used',
-        items.join() === 'oil,life' && none === null && oil === 'oil' && swap === 'life' && run.level('oil') === 0
+        items.join() === 'oil,siren,life' && none === null && oil === 'oil' && swap === 'life' && run.level('oil') === 0
         && itemOn(run.parts()) === null && run.level('bar') === 1 && itemOn(partsFromUrl('?parts=all')) === 'oil');
     }
     {
@@ -4595,7 +4597,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
         `${bare} and ${rod} of 300 decks`);
     }
     const url = (parts) => { third.load(false); third.put(partsFromUrl(`?parts=${parts}`)); return `${onRoof()} ${onTrunk()}`; };
-    check('?parts= puts one part on the back of the roof and one on the trunk, the last one named', url('all') === 'goose magnet' && url('goose,disco') === 'disco ' && url('disco,siren') === 'siren ' && url('magnet,disco,eject,goose') === 'goose eject');
+    check('?parts= puts one part on the back of the roof and one on the trunk, the last one named', url('all') === 'goose magnet' && url('goose,disco') === 'disco ' && url('magnet,disco,eject,goose') === 'goose eject');
     clearDay(store, 0, 50);
     const had = loadWeek(store).bank;
     check('garage: the bank pays what it has and no more', spendBank(store, had + 30) === had && loadWeek(store).bank === 0);
@@ -12353,6 +12355,51 @@ function rideToPickup() {
     on.ahead > 0.95 && on.oncoming > 0.95 && off.ahead === 0 && off.oncoming === 0, JSON.stringify(on));
   check('...it stops there, and drives on once the taxi is by', on.slowest < 0.3 && on.past && on.after > 3);
   check('...and a box truck stays in its lane', on.truck === 0);
+
+  // The item: waits for Loco and somebody to move, then runs out its clock with the thumb up, once.
+  const car = { yaw: 0 };
+  const log = { starts: 0, spent: 0, left: [] };
+  let [fitted, held, helps] = [true, false, true];
+  const siren = createFakeSiren({ taxi: car, fitted: () => fitted, held: () => held, helps: () => helps,
+    onStart: () => { log.starts += 1; }, onRun: (left) => log.left.push(left), onSpent: () => { log.spent += 1; fitted = false; } });
+  const go = (s) => { for (let f = 0; f < s * 60; f++) siren.update(1 / 60); };
+  go(1);
+  held = true; helps = false;
+  go(1);
+  const waited = !siren.running() && log.starts === 0;
+  helps = true;
+  go(0.1);
+  held = helps = false;
+  go(SIREN_RUN - 0.5);
+  const still = siren.running() && log.spent === 0;
+  car.staged = true;
+  go(3);
+  const parked = !siren.running() && log.spent === 0;
+  car.staged = false;
+  go(1);
+  held = helps = true;
+  go(2);
+  check('the fake siren waits for Loco with a car in the way, then runs its 15 s with the thumb up, once',
+    waited && still && log.starts === 1 && log.spent === 1 && !siren.running() && log.left.every((v, k) => k === 0 || v < log.left[k - 1]),
+    JSON.stringify({ waited, still, starts: log.starts, spent: log.spent }));
+  check('...and keeps what is left of it while the taxi is in the garage', parked);
+  {
+    const traffic = createTraffic(makeRng(seed + 44), new THREE.Scene(), 14, 14, 0.3, 1);
+    const { taxi, cars } = traffic;
+    const near = cars.find((c) => !c.isTaxi && !c.isTruck);
+    const truck = cars.find((c) => c.isTruck);
+    const lane = [...net.laneById.values()].find((l) => l.length > 11 && isXAxis(net.dirOfLane(l)) && Math.abs(l.path.at(1).z - l.path.at(l.length - 1).z) < 1e-6);
+    const put = (c, back) => { const at = lane.path.at(lane.length - back); Object.assign(c, { lane, s: lane.length - back, state: 'drive', d: net.dirOfLane(lane), x: at.x, z: at.z, j: c.j }); };
+    const t = lane.path.tangentAt(1);
+    put(taxi, 11);
+    taxi.yaw = Math.atan2(-t.z, t.x);
+    const asks = (c) => { put(c, 1); return sirenHelps(taxi, [c]); };
+    const ahead = asks(near);
+    const isTruck = asks(truck);
+    taxi.yaw += Math.PI;
+    const behind = sirenHelps(taxi, [near]);
+    check('a car ahead sets the fake siren off, and a truck or a car behind does not', ahead && !isTruck && !behind, `${ahead} ${isTruck} ${behind}`);
+  }
 }
 
 // --- The off-screen police warning -----------------------------------------
@@ -14949,6 +14996,14 @@ function rideToPickup() {
       const at = bottomOf('taxi-part-siren');
       return shown('taxi-part-siren') && !shown('taxi-part-siren-lead') && at > low + 0.3 ? null : `${id} ${at.toFixed(2)}`;
     }).filter(Boolean);
+    car.setParts({ sombrero: 0, beanie: 0, cowboy: 0 });
+    const beside = ['goose', 'disco'].filter((id) => {
+      car.setParts({ goose: 0, disco: 0, [id]: 1 });
+      const at = named('taxi-siren').position;
+      return !shown('taxi-part-siren') || shown('taxi-part-siren-lead') || at.z > -0.4;
+    });
+    check('beside a goose or a mirror ball it is over the driver\'s door', beside.length === 0, beside.join(', '));
+    car.setParts({ goose: 0, disco: 0 });
     check('the fake siren sits on the bare roof with its cord, and on top of any hat without it', cord && perched.length === 0, perched.join(', '));
     car.setBeacon(1);
     const lit = shown('taxi-siren-lamp');
