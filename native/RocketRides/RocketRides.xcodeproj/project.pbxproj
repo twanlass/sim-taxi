@@ -30,6 +30,7 @@
 		17221173FE3B85D161E47626 /* Magnet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C21E6EE01CC48F3762AAC57 /* Magnet.swift */; };
 		94F012BA137862E594AA4E8D /* RiderFall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04CDD077DD790640B8427839 /* RiderFall.swift */; };
 		96490C25303B01E3D9B3B41A /* StreetParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BA3951C743E023B6CDC0900 /* StreetParts.swift */; };
+		A1B2E71FE00000000000E001 /* ExtraLife.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2E71FE00000000000E003 /* ExtraLife.swift */; };
 		82B9CBE4778EF1A453521795 /* PartsRig.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF4BA10962367D2CAF81C288 /* PartsRig.swift */; };
 		82B9CBE4778EF1A4535217A5 /* PartLoss.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF4BA10962367D2CAF81C298 /* PartLoss.swift */; };
 		A1B2A6BA110000000000A001 /* Airbag.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2A6BA110000000000A003 /* Airbag.swift */; };
@@ -660,6 +661,7 @@
 		E372095521B94D906590E430 /* Magnet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C21E6EE01CC48F3762AAC57 /* Magnet.swift */; };
 		1139AF6697B185501FA97881 /* RiderFall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04CDD077DD790640B8427839 /* RiderFall.swift */; };
 		4CA13FC38ADFDEF971BFB246 /* StreetParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BA3951C743E023B6CDC0900 /* StreetParts.swift */; };
+		A1B2E71FE00000000000E002 /* ExtraLife.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2E71FE00000000000E003 /* ExtraLife.swift */; };
 		3DD3063A0C8CEE92C8298E23 /* PartsRig.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF4BA10962367D2CAF81C288 /* PartsRig.swift */; };
 		3DD3063A0C8CEE92C8298E33 /* PartLoss.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF4BA10962367D2CAF81C298 /* PartLoss.swift */; };
 		A1B2A6BA110000000000A002 /* Airbag.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2A6BA110000000000A003 /* Airbag.swift */; };
@@ -796,6 +798,7 @@
 		6C21E6EE01CC48F3762AAC57 /* Magnet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Magnet.swift; sourceTree = "<group>"; };
 		04CDD077DD790640B8427839 /* RiderFall.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RiderFall.swift; sourceTree = "<group>"; };
 		3BA3951C743E023B6CDC0900 /* StreetParts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreetParts.swift; sourceTree = "<group>"; };
+		A1B2E71FE00000000000E003 /* ExtraLife.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtraLife.swift; sourceTree = "<group>"; };
 		CF4BA10962367D2CAF81C288 /* PartsRig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PartsRig.swift; sourceTree = "<group>"; };
 		CF4BA10962367D2CAF81C298 /* PartLoss.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PartLoss.swift; sourceTree = "<group>"; };
 		A1B2A6BA110000000000A003 /* Airbag.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Airbag.swift; sourceTree = "<group>"; };
@@ -1165,6 +1168,7 @@
 				6C21E6EE01CC48F3762AAC57 /* Magnet.swift */,
 				04CDD077DD790640B8427839 /* RiderFall.swift */,
 				3BA3951C743E023B6CDC0900 /* StreetParts.swift */,
+				A1B2E71FE00000000000E003 /* ExtraLife.swift */,
 				CF4BA10962367D2CAF81C288 /* PartsRig.swift */,
 				CF4BA10962367D2CAF81C298 /* PartLoss.swift */,
 				A1B2A6BA110000000000A003 /* Airbag.swift */,
@@ -1808,6 +1812,7 @@
 				17221173FE3B85D161E47626 /* Magnet.swift in Sources */,
 				94F012BA137862E594AA4E8D /* RiderFall.swift in Sources */,
 				96490C25303B01E3D9B3B41A /* StreetParts.swift in Sources */,
+				A1B2E71FE00000000000E001 /* ExtraLife.swift in Sources */,
 				82B9CBE4778EF1A453521795 /* PartsRig.swift in Sources */,
 				82B9CBE4778EF1A4535217A5 /* PartLoss.swift in Sources */,
 				A1B2A6BA110000000000A001 /* Airbag.swift in Sources */,
@@ -2126,6 +2131,7 @@
 				E372095521B94D906590E430 /* Magnet.swift in Sources */,
 				1139AF6697B185501FA97881 /* RiderFall.swift in Sources */,
 				4CA13FC38ADFDEF971BFB246 /* StreetParts.swift in Sources */,
+				A1B2E71FE00000000000E002 /* ExtraLife.swift in Sources */,
 				3DD3063A0C8CEE92C8298E23 /* PartsRig.swift in Sources */,
 				3DD3063A0C8CEE92C8298E33 /* PartLoss.swift in Sources */,
 				A1B2A6BA110000000000A002 /* Airbag.swift in Sources */,

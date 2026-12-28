@@ -79,6 +79,7 @@ import { createCrane, CRANE_CLASSIC } from './city/crane.js';
 import { createGraveyard, LANDMARK as GRAVEYARD_LANDMARK, wallFaces as graveWallFaces, WALL_DIMS as GRAVE_WALL } from './city/graveyard.js';
 import { createWallBreak } from './game/wallbreak.js';
 import { createAirbag } from './game/airbag.js';
+import { createExtraLife } from './game/extralife.js';
 import { plantedCrowns } from './city/props.js';
 import {
   createTraffic, placeCar, TRUCK_CHANCE, CLASSIC_CHANCE, TRUCK_LEN, TRUCK_W, laysPassRubber, copLaysRubber, SPEED,
@@ -1683,6 +1684,7 @@ function tickGasBoost(dt) {
 const urlParts = partsFromUrl(window.location.search) ?? {};
 /** Everything on the taxi this moment, the shop's parts and the URL's, a level each. */
 let wornParts = {};
+let extraLife = null;
 const shopRng = makeRng(runSeed + 751);
 /** Which break this is, to the shop: one offer stands for all of it. */
 const shopBreak = () => (today ? `day ${today.index}` : `shift ${waves.state.wave}`);
@@ -1697,6 +1699,7 @@ function wearParts() {
   const gear = taxiGear();
   wornParts = garageParts.parts();
   traffic.setTaxiParts(wornParts);
+  extraLife?.rest();
   traffic.taxi.armor = gear.armor;
   traffic.taxi.airbag = wornParts.airbag > 0;
   traffic.taxi.motor = gear.top;
@@ -2897,7 +2900,8 @@ const roadBrush = debugMode ? createRoadBrush({
  * clocks the tutorial had stopped.
  */
 function holdFareClocks() {
-  fares.setPaused(debugMode || tutorialTalking || Boolean(opening?.visiting()) || Boolean(lockBeat));
+  fares.setPaused(debugMode || tutorialTalking || Boolean(opening?.visiting()) || Boolean(lockBeat)
+    || Boolean(extraLife?.waiting()));
 }
 const releaseCameraToPlayer = () => {
   cameraTakenOver = true;
@@ -4364,14 +4368,18 @@ const questMarks = new URLSearchParams(window.location.search).get('questmark') 
 const bankMarkRoot = document.getElementById('bank-mark');
 const bankMark = questMarks && !shot && bankMarkRoot ? createSpeech(bankMarkRoot, { viewport }) : null;
 let bankMarkFare = null;
-/** The "!" over the bank rider while they wait, pointing where the pie's underside would be. */
+/**
+ * The "!" over the bank rider or Santa while they wait, pointing where the pie's underside would be: at the
+ * marker's anchor, not its group, which is slid to the frame edge and up toward the camera while they are out
+ * of frame (`edgePie`). Read off that at the road's height, the "!" stood in the fog over nobody (Tyler, 2026-12-26).
+ */
 function updateBankMark(dt) {
   if (!bankMark) return;
   const fare = fares.waitingAll().find((f) => f.quest && f.slot.marker.group.visible) ?? null;
   if (fare !== bankMarkFare) {
     bankMarkFare = fare;
     if (fare) {
-      const at = fare.slot.marker.group.position;
+      const at = fare.slot.marker.anchorPoint();
       bankMark.showTag(() => projectToScreen(at.x, MARKER_BASE, at.z), { quest: true });
     } else bankMark.hide();
   }
@@ -5355,6 +5363,71 @@ airbag.listen('pop', () => {
   haptic('bump');
 });
 
+// The extra life (shop part `life`, game/extralife.js): the wreck, with a new taxi on the way instead of the end of
+// the run. Everything that watches `taxi.crashed` lets go of the car for the two seconds in between, as it
+// would for good, and the fare clocks are held: the player has nothing to drive.
+const LIFE_ZOOM = 32;             // wider than the wreck's own 26: there is a ghost to follow up out of it
+const LIFE_SLOW = 1500;           // ms of the crash's slow motion, of its SLOW_MO_DURATION
+const whiteSign = [];
+traffic.taxiGroup.getObjectByName('roofSign')?.traverse((o) => {
+  if (o.isMesh && o.material.emissive && !traffic.emissiveMeshes.includes(o)) whiteSign.push(o);
+});
+extraLife = createExtraLife({
+  scene, group: traffic.taxiGroup, halo: traffic.taxiPartMesh('life'),
+  // Three of the pick flourish's lifts is white. The roof sign has a paint of its own.
+  setWhite: (u) => {
+    traffic.setTaxiHighlight(u * 3);
+    for (const part of whiteSign) part.material.emissive.setScalar(u);
+  },
+  onRespawn: newTaxi,
+});
+extraLife.rest();
+markEmissive(extraLife.soul, 'soul');
+/** The taxi has just been wrecked (`crashed` is set) at (x, z). True if it had a life in hand, and the ghost is on its way. */
+function spendLife({ x, z, speed, side = 1 }) {
+  if (!(wornParts.life > 0) || fares.state.gameOver) return false;
+  const { taxi } = traffic;
+  // Before the wreck crumples it.
+  extraLife.start();
+  garageParts.lose('life');
+  wearParts();
+  taxiDamage.scuff(x, z);
+  // Left where it was hit, with a turn on it and no slide: the new one appears on the same spot.
+  wreckage.take(traffic.wreckShell(taxi), { spin: -side * SHELL_SPIN, lean: -side });
+  endSpot = { x: taxi.x, z: taxi.z };
+  raceZoomHome ??= controller.state.zoom;
+  endZoom = LIFE_ZOOM;
+  slowMoUntil = performance.now() + LIFE_SLOW;
+  slowMoMin = SLOW_MO_MIN;
+  boost.release();
+  holdFareClocks();
+  haptic('perfect-lost');
+  return true;
+}
+/** Another taxi where that one was: whole, stopped, and pointing the same way. */
+function newTaxi() {
+  const { taxi } = traffic;
+  wreckage.release(traffic.taxiGroup);
+  Object.assign(taxi, {
+    crashed: false, boost: false, boostEasing: false, braking: false, stalled: false, stun: 0, knock: null, v: 0, hp: TAXI_HP,
+    jolt: 0, joltRoll: 0, joltPitch: 0, untouchable: true,
+  });
+  partLoss?.reset();
+  taxiDamage.reset();
+  hitCue?.clear();
+  wearParts();
+  // The wreck put its roof sign out.
+  traffic.setTaxiOccupied(Boolean(fares.carrying()), { instant: true });
+  endSpot = null;
+  endZoom = WRECK_ZOOM;
+  holdFareClocks();
+  dust.burst(taxi.x, taxi.z, taxi.yaw, 18, 0.7, { ring: 1, linger: 0.8 });
+  controller.kickShake(0.5);
+  sfx?.play('land', { gain: 0.6 });
+  haptic('perfect');
+  popLabel('New taxi!');
+}
+
 collisions.onImpact(({ x, z, speed, closing, other }) => {
   // A wrecked box truck throws out whatever was still aboard.
   boxSpill.wreck(other, closing);
@@ -5417,6 +5490,14 @@ collisions.onImpact(({ x, z, speed, closing, other }) => {
   // opens apart — a glance rather than two objects deleted in formation. Cars meeting dead centre
   // give a cross near zero, and `|| 1` picks a side rather than leaving both shells unturned.
   const struckSide = Math.sign(fx * (other.z - traffic.taxi.z) - fz * (other.x - traffic.taxi.x)) || 1;
+  if (spendLife({ x, z, speed, side: struckSide })) {
+    // Consumed in its own fireball, as a crushed car is (`crushBang`): the run goes on, and through it.
+    struckGlass.fire({ x: other.x, z: other.z, yaw, scale: 0.6, ahead: 0, drop: 0.15 });
+    const shell = traffic.wreckShell(other);
+    crushShells.push(shell);
+    crushVanish.take(shell, { driftX: fx * carry * SHELL_CARRY * STRUCK_SHOVE, driftZ: fz * carry * SHELL_CARRY * STRUCK_SHOVE, spin: struckSide * STRUCK_SPIN });
+    return;
+  }
   // The last hit's chips, before the wreck takes the shell's colours to scorch from.
   taxiDamage.scuff(x, z);
   const taxiShell = traffic.wreckShell(traffic.taxi);
@@ -5570,7 +5651,7 @@ function smashGraveWall({ chunk, x, z, dx, dz, into, r }) {
   // The point of contact, on the wall's face: the body's edge toward it.
   const cx = x + dx * r * 0.8;
   const cz = z + dz * r * 0.8;
-  const damage = GOD || airbag.active() || taxi.ballGrace > 0 ? 0 : wallArmored(Math.round(impactDamage(into) * WALL_HIT_SHARE), taxi.armor ?? 0);
+  const damage = GOD || airbag.active() || taxi.ballGrace > 0 || taxi.untouchable ? 0 : wallArmored(Math.round(impactDamage(into) * WALL_HIT_SHARE), taxi.armor ?? 0);
   // `?bot` keeps its run alive until it wrecks itself on traffic (game/perfbot.js).
   if (perfBot?.immortal()) taxi.hp = Math.max(1, taxi.hp - damage);
   else taxi.hp = Math.max(0, taxi.hp - damage);
@@ -5619,6 +5700,7 @@ function wreckOnWall({ x, z, speed, closing }) {
   const carry = carrySpeed(speed);
   const fx = Math.cos(yaw);
   const fz = -Math.sin(yaw);
+  if (spendLife({ x, z, speed })) return;
   taxiDamage.scuff(x, z);
   const taxiShell = traffic.wreckShell(taxi);
   wreckage.take(taxiShell, {
@@ -5654,7 +5736,7 @@ function wreckOnWall({ x, z, speed, closing }) {
 function bustByPolice(ram) {
   if (fares.state.gameOver || traffic.taxi.crashed) return;
   // `?bot` keeps its run alive until it wrecks the taxi itself (game/perfbot.js); `?god` always.
-  if (GOD || perfBot?.immortal() || airbag.active()) return;
+  if (GOD || perfBot?.immortal() || airbag.active() || traffic.taxi.untouchable) return;
   if (ram) {
     const closing = Math.max(RAM_MIN_CLOSING, ram.closing);
     controller.kickShake(RAM_SHAKE);
@@ -10563,6 +10645,8 @@ function resetRun({ toTitle = false } = {}) {
   taxi.braking = false;
   taxi.stalled = false;
   taxi.hp = TAXI_HP;
+  extraLife.reset();
+  taxi.untouchable = false;
   partLoss?.reset();
   airbag.reset();
   taxi.headroom = 0;
@@ -11054,6 +11138,10 @@ function tick() {
   // Crushin' It's beat is read every frame so it can let go on its own clock, and under the wreck
   // or the Big Air hang it takes whichever is slower — a crush lands on the hang's last few percent,
   // where the hang is already back near 1.
+  // The wreck's own beat, on the clock on the wall: the ghost rises through the slow motion.
+  extraLife.update(wallDt);
+  traffic.taxi.untouchable = extraLife.safe();
+  extraLife.tuck();
   const crushScale = Math.min(crushSlowMo.scale(nowMs, crushPops.length > 0), airbagBeat(nowMs));
   if (nowMs < slowMoUntil) {
     const t = 1 - (slowMoUntil - nowMs) / SLOW_MO_DURATION;
@@ -11072,11 +11160,11 @@ function tick() {
   }
   if (shiftDone) {
     // A wreck on the way down to black is the run's end, and that has its own screen.
-    if (fares.state.gameOver || traffic.taxi.crashed) shiftDone.reset();
+    if (fares.state.gameOver || (traffic.taxi.crashed && !extraLife.waiting())) shiftDone.reset();
     dt *= shiftDone.scale();
   }
   if (shiftStart) {
-    if (fares.state.gameOver || traffic.taxi.crashed) shiftStart.reset();
+    if (fares.state.gameOver || (traffic.taxi.crashed && !extraLife.waiting())) shiftStart.reset();
     dt *= shiftStart.scale();
   }
   updateShiftDone();

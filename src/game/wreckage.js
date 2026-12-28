@@ -280,5 +280,15 @@ export function createWreckage({ smoke = null } = {}) {
     return objects;
   }
 
-  return { take, update, seek, pending, clear };
+  /** Hand one shell back and leave the rest lying: a wrecked taxi with an extra life in it (game/extralife.js). */
+  function release(object) {
+    const at = entries.findIndex((entry) => entry.object === object);
+    if (at === -1) return;
+    const [entry] = entries.splice(at, 1);
+    for (const [material, base] of entry.materials) material.color.copy(base);
+    object.scale.copy(entry.base);
+    object.visible = true;
+  }
+
+  return { take, update, seek, pending, clear, release };
 }

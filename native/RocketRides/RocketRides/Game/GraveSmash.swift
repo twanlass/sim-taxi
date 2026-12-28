@@ -57,7 +57,7 @@ final class GraveSmash {
         // The point of contact, on the wall's face: the body's edge toward it.
         let cx = hit.x + hit.dx * hit.r * 0.8
         let cz = hit.z + hit.dz * hit.r * 0.8
-        let damage = taxi.ball || taxi.ballGrace > 0 ? 0 : wallArmored(jsRound(impactDamage(hit.into) * WALL_HIT_SHARE), taxi.armor)
+        let damage = taxi.ball || taxi.ballGrace > 0 || taxi.untouchable ? 0 : wallArmored(jsRound(impactDamage(hit.into) * WALL_HIT_SHARE), taxi.armor)
         taxi.hp = max(0, (taxi.hp ?? TAXI_HP) - damage)
         if (taxi.hp ?? 0) <= 0 {
             if taxi.airbag, let crash = game.crash {
