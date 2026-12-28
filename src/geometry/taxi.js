@@ -648,6 +648,7 @@ export function createTaxiMesh() {
     spinDisco: upgrades.spinDisco,
     /** The dog's ears and tongue (game/dog.js). */
     setDog: upgrades.setDog,
+    tongueTip: upgrades.tongueTip,
     setCoat: upgrades.setCoat,
     /** The chameleon paint's repaint, with the car's heading. Free with any other paint on. */
     updatePaint: upgrades.updatePaint,
@@ -1078,6 +1079,13 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     },
     poseGoose,
     setDog(pose) { dogPose = pose; placeDog(); },
+    /** The end of the dog's tongue in the world, into `at`, or false with none out (game/slobber.js). */
+    tongueTip(at) {
+      if (!fitted.dog || !tongue.visible) return false;
+      group.updateWorldMatrix(true, false);
+      at.copy(dogBend[3]).applyMatrix4(group.matrixWorld);
+      return true;
+    },
     spinDisco(angle) { discoBall.rotation.y = angle; },
     setCoat: (n) => paint.setCoat(n),
     partMesh: (id) => ({ bar, engine: motor, glove, magnet, eject: seatRig, goose, disco: discoRig, life: halo, ...hats })[id] ?? null,

@@ -32,6 +32,7 @@ final class PartsWire {
     let squawk = Squawk()
     let disco: Disco
     let dog: Dog
+    let slobber = Slobber()
     private(set) var slides: SlideSparks! = nil
     /// Nil under `-partdamage classic`, and until there is a taxi to damage.
     private(set) var loss: PartLoss? = nil
@@ -71,6 +72,8 @@ final class PartsWire {
         slides = SlideSparks(throwing: { [unowned game] t in
             game.fx?.sparks.burst(t.x, t.y, t.z, t.yaw, t.count, t.v, reach: t.reach, lift: t.lift, floor: t.floor, tint: t.tint)
         }, onStep: { [unowned game] in game.onSound?(.haptic("drift")) })
+        // Baked hidden, as every empty pool is (GameFx `pose`).
+        if let pool = game.kit?.node(Slobber.poolName) { pool.visible = true } else { print("[native] parts: the kit lacks \(Slobber.poolName): re-bake it") }
         if let kit = game.kit, let group = game.taxiMesh?.group {
             let f = PartsFx(kit: kit, taxi: group)
             let lost = f.missing + (game.taxiMesh?.street?.missing ?? [])
@@ -159,6 +162,7 @@ final class PartsWire {
         } else { squawk.update(dt) }
         disco.update(dt)
         dog.update(dt)
+        slobber.update(dt, from: rig.drool(taxi, dog.push))
         // The chameleon paint: new colours every shift.
         game.taxiMesh?.parts.paint.setCoat(game.waves.state.wave)
     }
@@ -188,6 +192,7 @@ final class PartsWire {
         glove.reset()
         disco.reset()
         dog.reset()
+        slobber.reset()
     }
 
     /// `dark`: 0 in full sun to 1 at night or under a storm, for the ball.

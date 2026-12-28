@@ -143,6 +143,7 @@ func play(_ sc: Scenario) {
     let squawk = Squawk()
     let disco = Disco(taxi: taxi, rig: rig) { rig.has("disco") }
     let dog = Dog(taxi: taxi, height: { group.position.y }, fitted: { rig.has("dog") }, pose: { rig.dog = $0 })
+    let slobber = Slobber()
     let slide = SlideSparks(throwing: { t in say("sparks", [r(t.x), r(t.y), r(t.z), .i(t.count)]) }, onStep: { say("step") })
     let dice = Rng(sc.run + 61)
     mathRandom = { dice.next() }
@@ -180,7 +181,7 @@ func play(_ sc: Scenario) {
         taxi.kickCharge = taxi.slideLevel
         if sc.slide && n % 360 == 240 { slide.fire(taxi) }
         if let at = sc.reset, n == Int(jsRound(at / DT)) {
-            fares.reset(); glove.reset(); magnet.reset(); ejector.reset(); goose.reset(); squawk.reset(); disco.reset(); dog.reset()
+            fares.reset(); glove.reset(); magnet.reset(); ejector.reset(); goose.reset(); squawk.reset(); disco.reset(); dog.reset(); slobber.reset()
             say("reset")
         }
         traffic.update(DT)
@@ -223,6 +224,7 @@ func play(_ sc: Scenario) {
             taxi.v = 24 * max(0, sin(t * 0.7))
             taxi.drift = jsFmod(t, 7) > 5 ? Drift(phase: "", lane: "", v: 0) : nil
             dog.update(DT)
+            slobber.update(DT, from: rig.drool(taxi, dog.push))
             taxi.v = v
             taxi.drift = drift
         }
@@ -290,6 +292,7 @@ func play(_ sc: Scenario) {
         if rig.has("dog") {
             let laid = zip(earTubes, rig.dogEars()).map { points($0.laid($1)) }
             row.append(("dog", .a(laid + [rig.dogTongue().map { points(tongueTube.laid($0)) } ?? .null])))
+            row.append(("slobber", .a(slobber.shown.map { .a(drawnAt($0.p, $0.q, $0.s)) })))
         }
         if sc.slide { row.append(("slide", .a(slide.flares.map { $0.visible ? .a(xyz($0.scale)) : .null }))) }
         row.append(("figs", .a(fares.slots.filter { $0.passenger.groupVisible }.map { slot in

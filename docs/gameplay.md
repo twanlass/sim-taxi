@@ -5818,6 +5818,10 @@ glove and the magnet:
 - The tongue hangs over the grille and pants when the taxi stops, blows up over the hood from 7 to 12 u/s, and is
   whipped from side to side in a drift. It hangs out through the ram bar's opening and is blown up in front of the bar
   and of the hot rod's motor. A sprung hood throws it off, so it hangs until the hood is down.
+- **It slobbers** (`game/slobber.js`; Tyler, "Slobber vfx from the tongue?"). Stopped, two strings of drool stretch off
+  the end, let go and splat. Moving, drops are flung off it: a few at speed, a mouthful forward on hard brakes, and a
+  spray each time the tongue cracks across in a drift. One pool, clear and pulled long: round and opaque, in a low sun,
+  it was popcorn. It does nothing but look wet, and lands on nothing but the road.
 - **It never goes into the car.** `tools/tongueclear.mjs` bends it to every pose, with and without the bar and the motor,
   and finds what it cuts through past the mouth. The probe runs it (Tyler: "fix the clipping").
 - **With the boxing glove on the tongue stays in.** They come out from under the same lip of the hood.

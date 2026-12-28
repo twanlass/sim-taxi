@@ -104,6 +104,9 @@ final class Dog {
     private let blown = PartSpring(k: 70, c: 8.5, min: 0, max: 1)
     private let swing = PartSpring(k: 62, c: 3.6, min: -1.25, max: 1.25)
     private var shown = dogIdle(0)
+    /// For the slobber (Slobber.swift): how stopped it is, and how hard the tongue is thrown about.
+    struct Push { var calm = 1.0, back = 0.0, whip = 0.0, brake = 0.0 }
+    private(set) var push = Push()
     private var clock = 0.0
     private var loll = 1.0            // the side it was last thrown to, where it stays
     private var calm = 1.0
@@ -152,6 +155,7 @@ final class Dog {
         let flick = back * (0.3 + 0.2 * fast) * sin(clock * 21)
         shown.tongue = .init(back: back, side: swing.x, tip: -0.12 * breath + flick - blown.v * 0.05,
                              len: 1 + 0.12 * breath + 0.05 * back * sin(clock * 17), out: 1)
+        push = Push(calm: limp ? 0 : calm, back: back, whip: swing.v, brake: limp ? 0 : -along)
         pose(shown)
     }
 

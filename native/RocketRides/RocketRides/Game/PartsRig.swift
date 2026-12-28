@@ -287,6 +287,15 @@ final class PartsRig {
                 applyQuaternion(V3(1, 0, 0), multiplyQuaternions(p.quaternion, q)))
     }
 
+    /// main.js `updateSlobber`: where the dog's slobber comes from, or nil with no tongue out.
+    func drool(_ taxi: Car, _ push: Dog.Push) -> Slobber.From? {
+        guard !taxi.staged, !taxi.crashed, let tongue = dogTongue() else { return nil }
+        let at = toWorld(tongue.d)
+        return Slobber.From(at: at, right: V3(sin(taxi.yaw), 0, cos(taxi.yaw)),
+                            carry: V3(cos(taxi.yaw) * taxi.v, 0, -sin(taxi.yaw) * taxi.v),
+                            floor: ROAD_Y + deckHeightAt(at.x, at.z).y, push: push)
+    }
+
     // --- The mirror ball ---
     var discoSpin = 0.0
     var discoRoot: V3 { V3(has("eject") ? BY_SEAT.disco : DISCO.x, TAXI_ROOF_Y, 0) }

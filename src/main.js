@@ -226,6 +226,7 @@ import { createGoose } from './game/goose.js';
 import { createSquawk } from './game/squawk.js';
 import { createDisco, dancingAt } from './game/disco.js';
 import { createDog } from './game/dog.js';
+import { createSlobber, drool } from './game/slobber.js';
 import { ROOF_BACK, DISCO } from './geometry/rooftoys.js';
 import { createSlideSparks } from './game/slidesparks.js';
 import { createEjector } from './game/ejector.js';
@@ -5074,6 +5075,7 @@ goose.listen('stun', (hit) => {
 });
 // The dog ears and the tongue (shop part `dog`, game/dog.js).
 const dog = createDog({ taxi: traffic.taxi, group: traffic.taxiGroup, fitted: () => wornParts.dog > 0, pose: traffic.setDog });
+const slobber = tagFx(scene, () => createSlobber({ scene }));
 // The disco ball (shop part `disco`, game/disco.js).
 const discoBall = traffic.taxiPartMesh('disco')?.getObjectByName('taxi-part-disco-ball');
 const disco = createDisco({ scene, taxi: traffic.taxi, fitted: () => wornParts.disco > 0, setSpin: traffic.spinDisco,
@@ -10606,6 +10608,7 @@ function resetRun({ toTitle = false } = {}) {
   glove.reset();
   disco.reset();
   dog.reset();
+  slobber.reset();
   waves.reset();
   shiftDone?.reset();
   nearMiss = null;
@@ -12032,6 +12035,7 @@ function tick() {
   updateSquawk(dt);
   disco.update(dt);
   dog.update(dt);
+  slobber.update(dt, drool(traffic.taxi, traffic.tongueTip, dog.slobber));
   traffic.setTaxiCoat(waves.state.wave);   // the chameleon paint: new colours every shift
 
   // The package courier. Ticked after the fare loop so its spawn placement sees this frame's fare

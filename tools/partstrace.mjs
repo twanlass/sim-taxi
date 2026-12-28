@@ -21,6 +21,7 @@
  *   eject   the seat in the world, points off its bent coil, the flame, the bang, and points off the air behind
  *   goose   its pose, points off the bent neck, the bill, and the squawk's notes and rings
  *   dog     points off its bent ears and tongue, driven at a speed that comes and goes, with a drift in it
+ *   slobber the drops, strings and splats off the tongue
  *   disco   its spin and stars;  slide  the chrome wheels' flares
  *   figs    every figure on the board: place, turn, scale, limbs
  *
@@ -92,6 +93,7 @@ const { createSquawk } = await import('../src/game/squawk.js');
 const { createDisco, dancingAt } = await import('../src/game/disco.js');
 const { dogEarGeometry, dogTongueGeometry } = await import('../src/geometry/dogears.js');
 const { createDog } = await import('../src/game/dog.js');
+const { createSlobber, drool } = await import('../src/game/slobber.js');
 const { createSlideSparks } = await import('../src/game/slidesparks.js');
 
 const seed = NATIVE_CITY;
@@ -183,6 +185,7 @@ for (const sc of SCENARIOS) {
   const disco = createDisco({ scene, taxi, fitted: () => worn('disco'), setSpin: drawn.spinDisco,
     back: -(DISCO.x - Math.sin(DISCO.tilt) * DISCO.up) * TAXI_SCALE, ballAt: (out) => ball.getWorldPosition(out) });
   const dog = createDog({ taxi, group, fitted: () => worn('dog'), pose: drawn.setDog });
+  const slobber = createSlobber();
   const slide = createSlideSparks({ sparks: { burst: (x, y, z, yaw, count, v) => say('sparks', r(x), r(y), r(z), count) },
     group, onStep: () => say('step') });
 
@@ -242,7 +245,7 @@ for (const sc of SCENARIOS) {
     taxi.kickCharge = taxi.slideLevel;
     if (sc.slide && n % 360 === 240) slide.fire(taxi);
     if (sc.reset && n === Math.round(sc.reset / DT)) {
-      group.updateMatrixWorld(true); fares.reset(); glove.reset(); magnet.reset(); ejector.reset(); goose.reset(); squawk.reset(); disco.reset(); dog.reset();
+      group.updateMatrixWorld(true); fares.reset(); glove.reset(); magnet.reset(); ejector.reset(); goose.reset(); squawk.reset(); disco.reset(); dog.reset(); slobber.reset();
       say('reset');
     }
     // Where everybody was, so a jump down the timetable is not something the traffic has to survive.
@@ -291,6 +294,7 @@ for (const sc of SCENARIOS) {
       taxi.v = 24 * Math.max(0, Math.sin(t * 0.7));
       taxi.drift = t % 7 > 5 ? {} : null;
       dog.update(DT);
+      slobber.update(DT, drool(taxi, drawn.tongueTip, dog.slobber));
       Object.assign(taxi, { v, drift });
     }
     slide.update(taxi, DT, true);
@@ -338,6 +342,7 @@ for (const sc of SCENARIOS) {
       row.disco = { spin: r(ball.rotation.y), stars: list, floor: [-12, 0, 12].map((d2) => dancingAt(taxi.x + d2, taxi.z + d2)) };
     }
     if (worn('dog')) row.dog = ['dog-ear-left', 'dog-ear-right', 'dog-tongue'].map((k) => points(group.getObjectByName(`taxi-part-${k}`)));
+    if (worn('dog')) row.slobber = slobber.shown().map(({ p, q, s }) => [...v3(p), ...quat(q), ...v3(s)]);
     if (sc.slide) row.slide = slide.flares.map((f) => (f.visible ? v3(f.scale) : null));
     row.figs = fares.slots.filter((s) => s.passenger.group.visible).map((slot) => {
         const p = slot.passenger;
