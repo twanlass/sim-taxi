@@ -232,6 +232,7 @@ import { createSquawk } from './game/squawk.js';
 import { createPaintTrail } from './game/painttrail.js';
 import { createSpook } from './game/spook.js';
 import { createDisco, dancingAt } from './game/disco.js';
+import { createMohawk } from './game/mohawk.js';
 import { ROOF_BACK, DISCO } from './geometry/rooftoys.js';
 import { createSlideSparks } from './game/slidesparks.js';
 import { createEjector } from './game/ejector.js';
@@ -2124,7 +2125,7 @@ const garageShop = garagePage || !garageShopOn || shot
     sparks: { burst: (...args) => sparks.burst(...args), update: (dt) => sparks.update(dt) },
     flame: { update: (...args) => locoFlame.update(...args) },
     setHeadlights: (level) => taxiHeadlights?.setLevel(level),
-    setGlove: traffic.setTaxiGlove,
+    setGlove: traffic.setTaxiGlove, setMohawk: traffic.setMohawk,
     setShadowGround: (y) => splitShadow?.setGround(y),
     // WebGPU only: the WebGL frame has no depth of everything drawn to blur by.
     setFocus: (range, distance) => gpuFrame?.setFocus(range, distance),
@@ -5127,6 +5128,8 @@ goose.listen('stun', (hit) => {
   controller.kickShake(BUMP_SHAKE);
   haptic('bump');
 });
+// The mohawk's hair (shop part `mohawk`, game/mohawk.js).
+const mohawk = createMohawk({ taxi: traffic.taxi, group: traffic.taxiGroup, fitted: () => wornParts.mohawk > 0, pose: traffic.setMohawk });
 // The getaway's easter egg (game/spook.js): an orb in the road that sets the cops running from the taxi.
 // Silent on the orb until there is a recording for it; a cop caught has the bump's own sound.
 const spookOn = new URLSearchParams(window.location.search).get('spook') !== 'classic';
@@ -10748,6 +10751,7 @@ function resetRun({ toTitle = false } = {}) {
   squawk.reset();
   glove.reset();
   disco.reset();
+  mohawk.reset();
   paintTrail.reset();
   waves.reset();
   shiftDone?.reset();
@@ -12184,6 +12188,7 @@ function tick() {
   goose.update(dt);
   updateSquawk(dt);
   disco.update(dt);
+  mohawk.update(dt);
   traffic.setTaxiCoat(waves.state.wave);   // the chameleon paint: new colours every shift
 
   // The package courier. Ticked after the fare loop so its spawn placement sees this frame's fare
