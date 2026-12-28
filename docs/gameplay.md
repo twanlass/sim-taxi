@@ -5514,7 +5514,7 @@ Anything tried on but not paid for comes off. `?garage=classic` is the visit wit
 
 The deck is the repair, **three parts drawn at random** (two useful, one fun: `DEALT`), and at the back **a sealed
 pack that adds two more** (one of each: `PACKED`; Tyler, 2026-12-25). Every part is a **single buy** that stays on for the
-run. There are no levels.
+run, but for the extra life, which is spent on a wreck, and the monster wheels, which wear out. There are no levels.
 
 | Part | Kind | What it does | Price |
 |---|---|---|---|
@@ -5522,7 +5522,7 @@ run. There are no levels.
 | Ram bar `bar` | useful | double the HP, throws cars aside, a quarter of the damage from graveyard walls | $60 |
 | Hot rod motor `engine` | useful | top speed +18%, pull +35%, gas and Loco both. Loco burns out of its side pipes, one flame each side | $90 |
 | Chrome wheels `tyres` | useful | a held drift charges a bigger boost | $60 |
-| Monster wheels `monster` | useful | drives over cars and flattens them, for a third of its speed each | $120 |
+| Monster wheels `monster` | useful | drives over cars and flattens them, for a third of its speed each. A set is good for 15 cars | $80 |
 | Boxing glove `glove` | useful | punches cars out of the way | $100 |
 | Extra life `life` | useful | the wreck's ghost floats up to heaven and a new taxi appears on the spot, once | $100 |
 | Rider magnet `magnet` | useful | riders fly off the curb to the taxi | $100 |
@@ -5818,6 +5818,21 @@ height in the air, and comes down off the far side (`game/rollover.js`). It cost
   car is over it, and goes flat again if it is driven over half way up. The cars behind wait for it (`car.flat` keeps it in its
   lane). Every car does this, the patrol cruiser, the racer, photographers and robo-taxis included
   (`guestMend` puts a borrowed body back), and one still blocked after 2 s gets up regardless. A photographer stays shaken off. Flattening one is not a combo move.
+
+**A set wears out** (Tyler, 2026-12-27: "some parts should wear out"), because owned for good they left a run with
+only trucks and walls to fear. It lasts 15 flattened cars (`lasts` in `game/upgrades.js`): a headless Loco player who never aims at
+a car flattens a median of 5 in shift 2, and 14 more go by within a lane of it, so a set is one to three shifts. The player is told three times over, and never by a meter:
+
+- **The card** says "Flatten cars, good for 15".
+- **Each car counts itself down** over the taxi: "9 left", in orange for the last five.
+- **The wheels go soft** over those five (`game/tirewear.js`), one after another: they wobble on their hubs, thump and smoke, and the
+  taxi leans down onto its left side. It is only a look. A worn set drives and flattens as well as a new one.
+
+After the last car they **burst** as the taxi lands: "Tires burst!", all four fly off, and it drops onto the
+wheels they went on over, chrome ones included (`under` in `game/upgrades.js`): losing a part for the run to one that lasts a shift
+would be a trap. So the card does not say "Replaces chrome", and chrome wheels already paid for are not dealt meanwhile. The
+monster set is off the taxi, so the garage can deal it again, at full price.
+`?tirewear=classic` is a set that lasts the run, and `?tirewear=3` one that lasts three cars, for testing.
 
 They stand the taxi 0.59 higher (`rideHeight`, `geometry/taxi.js`), and it leans half as much again in turns. The
 climb is drawn only: the car drives and collides as if the road were flat. At 3.47 tall it goes under the gas station's

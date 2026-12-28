@@ -40,6 +40,13 @@ export const REPAIR_ID = 'repair';
  * `spot` is a place on the taxi with room for one part (Tyler, 2026-12-25: "One at a time" on the back of the
  * roof; the trunk works the same way, for the magnet and the ejector seat, a taxi wears one hat, and one thing comes out of its exhaust). Buying one takes off whichever was there, with nothing back for it, and `short` is what the
  * invoice calls that. A part that was replaced is for sale again.
+ *
+ * `lasts` is how many times a part can do its one thing before it is used up (Tyler, 2026-12-27: "some parts should
+ * wear out"), for the ones strong enough that owning them for good leaves a run nothing to fear. Everything else stays
+ * on until the run ends. What such a part goes on over comes back when it is used up (`under`): a part for the run
+ * lost to one that lasts a shift would be a trap. The monster wheels' 15 cars: a headless Loco player who never aims at one flattens a median of
+ * 5 in shift 2 (p90 8) and has another 14 go by within a lane, so a set is one to three shifts by how hard they are
+ * hunted. They were $120 while they lasted for good.
  */
 export const PARTS = Object.freeze([
   { id: 'bar', name: 'Ram bar', kind: 'useful', cost: 60, does: ['Double the HP,', 'shoves cars'],
@@ -48,8 +55,8 @@ export const PARTS = Object.freeze([
     about: 'Quicker off the line, and a higher top speed. Loco Mode is faster too.', built: true },
   { id: 'tyres', name: 'Chrome wheels', kind: 'useful', cost: 60, does: ['Hold a drift,', 'bigger boost'], spot: 'wheels', short: 'chrome',
     about: 'Keep holding a drift and the sparks change color. The longer you hold it, the bigger the boost.', built: true },
-  { id: 'monster', name: 'Monster wheels', kind: 'useful', cost: 120, does: ['Drive right', 'over cars'], spot: 'wheels', short: 'monsters',
-    about: 'Drive over cars and flatten them. Keep your speed up, and watch out for trucks.', built: true },
+  { id: 'monster', name: 'Monster wheels', kind: 'useful', cost: 80, does: ['Flatten cars,', 'good for 15'], spot: 'wheels', short: 'monsters', lasts: 15,
+    about: 'Flattens any car, but not trucks. Good for 15 cars, then they burst and your old wheels go back on.', built: true },
   { id: 'glove', name: 'Boxing glove', kind: 'useful', cost: 100, does: ['Punches cars', 'out of the way'],
     about: 'Punches the car in front out of your way before you hit it. Ready again in under a second.', built: true },
   { id: 'magnet', name: 'Rider magnet', kind: 'useful', cost: 100, does: ['Riders fly off', 'the curb to you'], spot: 'trunk', short: 'magnet',
@@ -81,6 +88,16 @@ export const PARTS = Object.freeze([
 export const STARTER = 8;
 /** What the first deck of a run leaves out: every fun part dearer than that. */
 const NOT_FIRST = PARTS.filter((p) => p.kind === 'fun' && p.cost > STARTER).map((p) => p.id);
+/**
+ * How many uses `id` has, new: Infinity for a part that does not wear out. `?tirewear=classic` is a set of monster
+ * wheels that lasts the run, and `?tirewear=3` one that lasts three cars, for testing.
+ */
+export function lastsFor(id, search = globalThis.window?.location?.search ?? '') {
+  const own = partOf(id)?.lasts ?? Infinity;
+  const raw = id === 'monster' ? new URLSearchParams(search).get('tirewear') : null;
+  if (raw === 'classic') return Infinity;
+  return Number(raw) > 0 ? Math.floor(Number(raw)) : own;
+}
 /** What fitting `id` to a taxi with `parts` would take off it: another part's id, or null. */
 export function replaces(parts, id) {
   const spot = partOf(id)?.spot;
@@ -205,12 +222,25 @@ const clean = (raw) => Object.keys(raw ?? {}).filter((id) => partOf(id) && raw[i
 export function createTaxiParts(store, { pack = true } = {}) {
   let parts = clean(null);
   let saves = false;
+  // Uses left in each part that wears out, by id. Not saved: a Story car comes back with a fresh set.
+  let uses = {};
+  const renew = (id) => { uses[id] = lastsFor(id); };
+  // What each of those went on over, by its id: put back when it is used up, and not for sale until then.
+  let under = {};
+  const bolt = (id) => {
+    const old = replaces(parts, id);
+    if (old && lastsFor(id) < Infinity) under[id] = old;
+    else delete under[old];
+    parts = withPart(parts, id);
+    renew(id);
+  };
+  const owned = () => Object.values(under).reduce((all, id) => ({ ...all, [id]: 1 }), parts);
   let offer = null;
   // No deck dealt yet this run.
   let first = true;
   const showing = () => {
     const ids = offer.ids.filter((id) => !parts[id]);
-    return { ids, reroll: (pack ? !offer.rolls && canOpen(parts, offer.ids) : canReroll(parts, offer.ids)) ? rerollPrice(offer.rolls) : null };
+    return { ids, reroll: (pack ? !offer.rolls && canOpen(owned(), offer.ids) : canReroll(owned(), offer.ids)) ? rerollPrice(offer.rolls) : null };
   };
   return {
     parts: () => ({ ...parts }),
@@ -221,22 +251,33 @@ export function createTaxiParts(store, { pack = true } = {}) {
       saves = save;
       offer = null;
       first = true;
+      uses = {};
+      under = {};
       if (!saved) { parts = clean(null); return; }
       try { parts = clean(JSON.parse(store?.getItem(PARTS_KEY) ?? 'null')); } catch { parts = clean(null); }
     },
     /** Bolt on each of `ids`, and take off what one of them replaces. */
     fit(ids) {
-      for (const id of ids) if (partOf(id)) parts = withPart(parts, id);
+      for (const id of ids) if (partOf(id)) bolt(id);
       if (saves) try { store?.setItem(PARTS_KEY, JSON.stringify(parts)); } catch { /* see read() in days.js */ }
     },
-    /** One torn off by a crash (game/partloss.js): for sale again, with nothing back for it. */
+    /** One torn off by a crash (game/partloss.js) or used up: for sale again, with nothing back for it but what it went on over. */
     lose(id) {
       if (!partOf(id)) return;
-      parts = { ...parts, [id]: 0 };
+      parts = { ...parts, [id]: 0, ...(under[id] ? { [under[id]]: 1 } : null) };
+      delete under[id];
       if (saves) try { store?.setItem(PARTS_KEY, JSON.stringify(parts)); } catch { /* see read() in days.js */ }
     },
+    /** Uses left in `id`: Infinity for one that does not wear out, 0 for one that is not on the taxi. */
+    left: (id) => (parts[id] ? uses[id] ?? lastsFor(id) : 0),
+    /** One of them spent. Answers what is left; at 0 it is still on, and whoever asked takes it off (`lose`). */
+    spend(id) {
+      if (!parts[id]) return 0;
+      uses[id] = Math.max(0, (uses[id] ?? lastsFor(id)) - 1);
+      return uses[id];
+    },
     /** Any set of parts, for the tools: on the car, never in the store. */
-    put(next) { for (const id of Object.keys(next)) if (partOf(id)) parts = next[id] > 0 ? withPart(parts, id) : { ...parts, [id]: 0 }; },
+    put(next) { for (const id of Object.keys(next)) if (partOf(id)) { if (next[id] > 0) bolt(id); else { parts = { ...parts, [id]: 0 }; delete under[id]; } } },
     /** What `ids` cost right now. */
     bill: (ids, health) => ids.reduce((sum, id) => sum
       + (id === REPAIR_ID ? repairPrice(health) : parts[id] ? 0 : partPrice(id)), 0),
@@ -247,18 +288,20 @@ export function createTaxiParts(store, { pack = true } = {}) {
      */
     offer(key, rng) {
       if (offer?.key !== key) {
-        offer = { key, ids: pack ? drawParts(rng, parts, DEALT, first ? NOT_FIRST : []) : drawOffer(rng, parts), rolls: 0 };
+        offer = { key, ids: pack ? drawParts(rng, owned(), DEALT, first ? NOT_FIRST : []) : drawOffer(rng, owned()), rolls: 0 };
         first = false;
       }
       return showing();
     },
     /** Open the break's one pack, which adds to the offer, or roll the dice on it. Whoever calls it has taken the money. */
     reroll(rng) {
-      offer = { ...offer, ids: pack ? [...offer.ids, ...drawParts(rng, parts, PACKED, offer.ids)] : drawOffer(rng, parts, offer.ids), rolls: offer.rolls + 1 };
+      offer = { ...offer, ids: pack ? [...offer.ids, ...drawParts(rng, owned(), PACKED, offer.ids)] : drawOffer(rng, owned(), offer.ids), rolls: offer.rolls + 1 };
       return showing();
     },
     clear() {
       parts = clean(null);
+      uses = {};
+      under = {};
       offer = null;
       first = true;
       try { store?.removeItem(PARTS_KEY); } catch { /* soft */ }

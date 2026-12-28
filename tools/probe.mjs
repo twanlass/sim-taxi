@@ -5818,8 +5818,8 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       // thirty without the mirror ball, whose tiles have no paint to light. And the two back doors that
       // swing open for a rider (`openDoor`, geometry/streettaxi.js): thirty-two.
       // The roof's had one hat, and there are three: thirty-four. And the paint exhaust's pipes and the extra life's halo: thirty-six. And the
-      // monster wheels and their frame: forty-one.
-      moved.filter(Boolean).length === 41
+      // monster wheels and their frame: forty-one. And the four of those that fly off when they burst: forty-five.
+      moved.filter(Boolean).length === 45
       && new Set(movedTo).size === 1
       && back.every((h, n) => h === dark[n]),
       `${moved.filter(Boolean).length} parts moved to ${new Set(movedTo).size} value(s), all restored ${back.every((h, n) => h === dark[n])}`);
@@ -10263,6 +10263,108 @@ function rideToPickup() {
     tape.restore();
     check('a clip from before the shop\'s wheels were bought shows the wheels it was driven on', stock && swapped && then && !drawn(), `${stock} ${swapped} ${then} ${!drawn()}`);
   }
+}
+
+// --- The monster wheels wear out: fifteen cars, the last five of them on soft ones ------------------
+{
+  const { billRows } = await import('../src/game/garagebill.js');
+  const { createTireWear, softness, WORN } = await import('../src/game/tirewear.js');
+  const { createTaxiParts, partOf, lastsFor, PARTS } = await import('../src/game/upgrades.js');
+  const shop = createTaxiParts(null);
+  shop.load(false);
+  shop.fit(['monster', 'bar']);
+  const life = partOf('monster').lasts;
+  const counts = Array.from({ length: life }, () => shop.spend('monster'));
+  check('a set of monster wheels is good for the cars its card says, and nothing else the shop sells wears out',
+    partOf('monster').does.join(' ').includes(String(life)) && partOf('monster').about.includes(`${life} cars`)
+      && counts[0] === life - 1 && counts.at(-1) === 0 && counts.filter((n) => n === 0).length === 1
+      && shop.left('bar') === Infinity && shop.spend('bar') === Infinity && shop.left('glove') === 0
+      && PARTS.filter((p) => p.lasts).map((p) => p.id).join() === 'monster', counts.join(' '));
+  shop.lose('monster');
+  const off = shop.left('monster');
+  shop.fit(['monster']);
+  check('burst, they are for sale again, and a new set is a full one', off === 0 && shop.left('monster') === life);
+  {
+    const s = createTaxiParts(null);
+    s.load(false);
+    s.fit(['tyres']);
+    s.fit(['monster']);
+    const over = s.level('tyres') === 0 && s.level('monster') === 1;
+    const dealt = Array.from({ length: 60 }, (_, k) => s.offer(`b${k}`, makeRng(k + 1)).ids).flat();
+    const row = billRows({ offer: { ids: ['monster'] }, own: { tyres: 1 }, health: 1 }).find((r) => r.id === 'monster');
+    const back = billRows({ offer: { ids: ['tyres'] }, own: { monster: 1 }, health: 1 }).find((r) => r.id === 'tyres');
+    s.lose('monster');
+    const again = s.level('tyres') === 1 && s.level('monster') === 0;
+    s.lose('tyres');
+    s.fit(['monster']);
+    s.fit(['tyres']);
+    s.lose('tyres');
+    check('monster wheels go on over the chrome ones, which are not sold twice and come back after the burst',
+      over && again && !dealt.includes('tyres') && !dealt.includes('monster') && row.warn === null && back.warn === 'Replaces monsters' && s.level('monster') === 0);
+  }
+  shop.spend('monster');
+  shop.load(false);
+  shop.fit(['monster']);
+  check('a new run does not start on an old set, and ?tirewear= sets how long one lasts',
+    shop.left('monster') === life && lastsFor('monster', '?tirewear=classic') === Infinity && lastsFor('monster', '?tirewear=3') === 3
+      && lastsFor('monster', '?tirewear=junk') === life && lastsFor('bar', '?tirewear=3') === Infinity);
+  check('the wheels show nothing until the last few cars, and then only ever get worse',
+    [0, 1, 2, 3].every((k) => softness(WORN + 1, k) === 0) && softness(WORN, 0) > 0
+      && [0, 1, 2, 3].every((k) => [5, 4, 3, 2].every((n) => softness(n - 1, k) >= softness(n, k))) && softness(1, 3) > 0);
+
+  const car = createTaxiMesh();
+  car.setParts({ monster: 1 });
+  const taxi = { x: 3, z: -2, yaw: 0.6, v: 16, staged: false, crashed: false };
+  let left = 6;
+  let burst = 0;
+  let puffs = 0;
+  let worst = 0;
+  const wear = createTireWear({
+    taxi, group: car.group, wheels: car.monsterWheels, loose: car.looseWheels, left: () => left, roadY: 0, rng: () => 0.5,
+    onPuff: () => puffs++, onBurst: (at) => { burst += at.length; left = 0; car.setParts({ monster: 0 }); },
+  });
+  const step = (n, each = () => {}) => {
+    for (let f = 0; f < n; f++) {
+      taxi.x += Math.cos(taxi.yaw) * taxi.v / 60;
+      taxi.z -= Math.sin(taxi.yaw) * taxi.v / 60;
+      car.rollWheels(taxi.v / 60);
+      car.group.position.set(taxi.x, car.rideHeight() + taxi.limp.lift, taxi.z);
+      car.group.rotation.set(taxi.limp.roll, taxi.yaw, taxi.limp.pitch, 'YXZ');
+      car.group.updateMatrixWorld(true);
+      wear.update(1 / 60);
+      each();
+    }
+  };
+  step(60);
+  const fresh = taxi.limp.lift === 0 && taxi.limp.roll === 0 && puffs === 0;
+  left = 1;
+  step(60, () => { worst = Math.max(worst, Math.abs(taxi.limp.roll)); });
+  check('nearly gone, they smoke and the taxi leans on them, and it has not sunk to its own wheels',
+    fresh && worst > 0.1 && worst < 0.3 && puffs > 3 && -taxi.limp.lift < car.rideHeight(), `leans ${worst.toFixed(2)}, ${puffs} puffs`);
+  left = 0;
+  wear.spent();
+  step(20);
+  const held = burst === 0 && car.fitted.monster === 1;
+  const loose = car.monsterWheels.map((w) => car.group.getObjectByName(w.name.replace('taxi-part-monster', 'taxi-monster-loose')));
+  wear.landed();
+  const was = car.monsterWheels.map((w) => w.getWorldPosition(new THREE.Vector3()));
+  const y0 = car.group.position.y;
+  wear.update(1 / 60);
+  const from = loose.map((w) => w.getWorldPosition(new THREE.Vector3()));
+  check('they wait for the taxi to land, and each flies from where it was',
+    held && burst === 4 && loose.every((w) => w.visible) && from.every((p, k) => p.distanceTo(was[k]) < 0.8), from.map((p, k) => p.distanceTo(was[k]).toFixed(2)).join(' '));
+  let low = Infinity;
+  let jump = 0;
+  let last = y0;
+  step(60, () => { const { y } = car.group.position; low = Math.min(low, y); jump = Math.max(jump, Math.abs(y - last)); last = y; });
+  check('the taxi drops onto its old wheels, not through the road and not in one frame',
+    low >= 0 && jump < 0.25 && last < 0.01 && taxi.limp.lift === 0, `${jump.toFixed(2)} the most in a frame, from ${y0.toFixed(2)}`);
+  step(90);
+  check('the burst wheels are gone in two seconds', !wear.flying() && loose.every((w) => !w.visible) && burst === 4);
+  // Nothing to burst: the shop's chrome wheels went on over them, or the run began again.
+  wear.spent();
+  step(120);
+  check('a set that is already off does not burst', burst === 4 && !wear.flying());
 }
 
 // --- The extra life: the ghost, the new taxi, and what cannot touch it ---------------------------
@@ -14921,8 +15023,8 @@ function rideToPickup() {
   // Two more for the chrome bumpers (geometry/bumpers.js), masked without a rim for the reason the
   // damage pieces are: a 0.2 bar inside the shell's hull, too thin to carry one of its own. The
   // damage pieces include the chequer on the shut bonnet and boot, which go when their lid opens.
-  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 65,
-    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 29 garage parts)`);
+  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 69,
+    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 33 garage parts)`);
 
   // Every vehicle drawn as ordinary meshes — a `skin` in sim/traffic.js — wears its own outline
   // (`outlineVehicle`): the instanced pool in game/carghosts.js reads instances, and these have

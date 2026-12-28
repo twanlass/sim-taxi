@@ -92,6 +92,7 @@ import { createCollisions, TAXI_HP, setCrush, setCrushSplash, impactDamage } fro
 import { createVanish } from './game/vanish.js';
 import { createCrushSlowMo } from './game/crushslowmo.js';
 import { createRollover } from './game/rollover.js';
+import { createTireWear, WORN } from './game/tirewear.js';
 import { createPolice, parkedCruiser } from './sim/police.js';
 import {
   createFareSystem, cornerFor, intersectionCentre, kerbFor, setFareSeconds, getFareSeconds, isFareClockPinned, BURGER_PRICE, REPAIR_PRICE,
@@ -5367,9 +5368,33 @@ const rollover = createRollover({
     dust.burst(x, z, yaw + Math.PI, 10, 0.55);
     controller.kickShake(BUMP_SHAKE * 1.3);
     haptic('bump');
+    tireWear.landed();
   },
 });
+// ...and the wheels wearing out doing it (game/tirewear.js): a count off the taxi for each car, and the set bursts
+// after its last one.
+const tireWear = createTireWear({
+  taxi: traffic.taxi, group: traffic.taxiGroup, wheels: traffic.monsterWheels, loose: traffic.looseWheels,
+  left: () => garageParts.left('monster'), roadY: ROAD_Y,
+  onPuff: ({ x, z, soft }) => dust.burst(x, z, traffic.taxi.yaw + Math.PI, 1 + Math.round(soft), 0.3, { linger: 0.4 }),
+  onBurst: (at) => {
+    garageParts.lose('monster');
+    wearParts();
+    for (const p of at) {
+      dust.burst(p.x, p.z, traffic.taxi.yaw, 7, 0.5, { ring: 0.4, linger: 0.4 });
+      sparks.burst(p.x, p.y, p.z, traffic.taxi.yaw + Math.PI, 6, 6);
+    }
+    controller.kickShake(BUMP_SHAKE * 2);
+    sfx?.play('crash', { gain: 0.5, rate: 1.6 });
+    haptic('bump');
+    popLabel('Tires burst!', 'is-worn');
+  },
+  onBounce: (at) => dust.burst(at.x, at.z, 0, 3, 0.3),
+});
 collisions.onRoll(({ x, z, speed, other }) => {
+  const left = garageParts.spend('monster');
+  if (left === 0) tireWear.spent();
+  else if (left < Infinity) popLabel(`${left} left`, left <= WORN ? 'is-worn' : '');
   other.flat = true;
   if (other.robo) robotaxis.disable(other, 0);   // no longer than it is flat
   rollover.flatten(other, traffic.wreckShell(other));
@@ -10642,6 +10667,7 @@ function resetRun({ toTitle = false } = {}) {
     shell.traverse((node) => node.material?.dispose?.());
   }
   rollover.reset();
+  tireWear.reset();
   crushPops.length = 0;
   crushSlowMo.reset();
   // The particle pools — the fireball, its smoke and debris, sparks, dust, flames, a spilled load —
@@ -11586,6 +11612,7 @@ function tick() {
   // After traffic has written the taxi's transform: the lean and the rattle ride on top of it.
   taxiDamage.update(dt);
   partLoss?.update(dt);
+  tireWear.update(dt);
   // After traffic too: it hangs the parts off the body matrices traffic wrote this frame.
   carDamage.update(dt);
   taxiDoor.update(dt, fares.state.fares.find((f) => f.boarding !== undefined) ?? null);
@@ -13386,6 +13413,7 @@ window.__taxi = {
   garageShop: {
     parts: garageParts.parts, gear: garageParts.gear, open: garageShop.isOpen, room: garageShop,
     wear: (parts) => { garageParts.put(parts); wearParts(); },
+    left: garageParts.left, spend: garageParts.spend, tireWear,
     offer: () => garageParts.offer(shopBreak(), shopRng),
     visit: () => { if (canRepair()) { depotRun.arm(true); depotRun.arrive(0, 'near'); } return Boolean(opening?.visiting()); },
   },
