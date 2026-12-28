@@ -18,6 +18,8 @@
  * A name the kit already has is refused: re-bake instead. The next full bake carries the same nodes
  * in the ordinary way, and nothing in the app can tell the difference.
  *
+ * The mohawk's hair goes in straight, as kit.mjs has it, since the app bends it itself.
+ *
  * Needs a dev server and Playwright on NODE_PATH, as kit.mjs does.
  */
 import { NATIVE_CITY } from './nativecity.mjs';
@@ -48,14 +50,20 @@ await page.waitForFunction(() => performance.getEntriesByName('taxi:ready').leng
 await page.waitForTimeout(Number(arg('wait', '4000')));
 // A part on the taxi is a triangle of nothing until it is fitted, and it hangs under the taxi: the graft wants
 // it at the scene's top.
-await page.evaluate((ids) => {
+await page.evaluate(async (ids) => {
   const { traffic, scene } = window.__taxi;
+  const { crestGeometry } = await import('/src/geometry/mohawk.js');
   for (const id of ids) {
     // The monster wheels are five meshes of one part.
     const fit = id.startsWith('monster-') ? 'monster' : id;
     traffic.setTaxiParts({ [fit]: 1 });
     const part = scene.getObjectByName('taxi').getObjectByName(`taxi-part-${id}`).clone();
     traffic.setTaxiParts({ [fit]: 0 });
+    part.traverse((o) => {
+      if (o.name === 'taxi-part-mohawk-crest') o.geometry = crestGeometry();
+      // Its ghost mask draws the same corners, so the app's bend has to reach it too.
+      else if (o.parent?.name === 'taxi-part-mohawk-crest') o.geometry = o.parent.geometry;
+    });
     part.visible = false;
     scene.add(part);
   }
