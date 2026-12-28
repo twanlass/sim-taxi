@@ -23,7 +23,7 @@
 // overtake. See docs/city.md "The Y intersection" and "The V intersection".
 import * as THREE from 'three';
 import {
-  BIG_CITY, GRID_I, GRID_J, HALF_ROAD, bankShift, PITCH, SIDEWALK_EXTRA, DIR,
+  BIG_CITY, GRID_I, GRID_J, HALF_ROAD, PARK_WALK, bankShift, PITCH, SIDEWALK_EXTRA, DIR,
   dirSign, isArterialX, isArterialZ, isCityConnected, isSegmentClosed, isXAxis, leftOf,
   lineX, lineZ, nextIntersection, opposite, rightOf, riverRow, segmentKey, setBends, setClosedSegments,
 } from './grid.js';
@@ -31,6 +31,7 @@ import { bakeColor, hash01 } from '../util/geo.js';
 import { makeRng } from '../util/rng.js';
 import { PALETTE, color, jitterColor } from '../palette.js';
 import { MAT, groundMat } from './procmat.js';
+import { paveWalk } from './walkslabs.js';
 
 // `?yjunction=classic` (headless: `YJUNCTION=classic`) leaves the plain grid. The big city never has
 // one: its central park is already a bent road, and nothing has been tuned with both.
@@ -206,6 +207,9 @@ function forkSite({ i, j, stem, arms, upper, lower, foot }) {
   return { kind: 'v', i, j, stem, plaza: true, upper, lower, foot, mid, closes };
 }
 
+/** Kerb to grass, the same as round any park (`PARK_EDGE` in ground.js, which imports this file). */
+const GREEN_IN = 0.15 + PARK_WALK;
+
 /** Everything the rest of the city asks of a chosen site. */
 function build({ kind, i, j, stem, plaza, upper, lower, closes, mid: midAt, foot: footBlocks }, blocks) {
   const { lead, arrive, radius, shift } = kind === 'v' ? V_SHAPE : Y_SHAPE;
@@ -291,7 +295,7 @@ function build({ kind, i, j, stem, plaza, upper, lower, closes, mid: midAt, foot
   // The green in front: a plaza's is the old street, a park's its own lawn grown out to the point.
   const half = HALF_ROAD - 0.6;
   const green = !plaza ? null : (() => {
-    const off = HALF_ROAD + 1.15;
+    const off = HALF_ROAD + GREEN_IN;
     // A V's stops short of the building at its point (city/flatiron.js).
     if (kind === 'v') {
       return round([-half, half].flatMap((u) => [{ u, v: top.v0 + 1.4, r: 1 }, { u, v: -2.6, r: 1 }])
@@ -353,8 +357,8 @@ function build({ kind, i, j, stem, plaza, upper, lower, closes, mid: midAt, foot
     toWorld, toLocal, curve, upperOutline, lowerOutline,
     /** The outlines of the grass `yJunctionGround` lays here, for that and for the tufts (`city/grass.js`). */
     lawns: [
-      plaza ? green : upperOutline(1.15, 1.4, 1.8),
-      ...(kind === 'v' ? [lowerOutline(0, 1.15, 1.4), lowerOutline(1, 1.15, 1.4)] : []),
+      plaza ? green : upperOutline(GREEN_IN, 1.4, 1.8),
+      ...(kind === 'v' ? [lowerOutline(0, GREEN_IN, 1.4), lowerOutline(1, GREEN_IN, 1.4)] : []),
     ],
     /** The world edge ('x0' | 'x1' | 'z0' | 'z1') of a platform that the arms run past, or null. */
     bentEdge(platform) {
@@ -551,11 +555,18 @@ export function yJunctionGround(plan, rng, { kerbH }) {
     geo.rotateX(-Math.PI / 2);
     parts.push(bakeColor(geo, jitterColor(PALETTE.kerb, rng, { l: 0.02 })));
   };
+  // The slabs' full depth of the walk and their joints across it (city/walkslabs.js).
+  const paved = (shape, outline, depth, inside) => {
+    const xs = outline.map((p) => p.x);
+    const zs = outline.map((p) => p.z);
+    return paveWalk(flat(shape, Y, jitterColor(PALETTE.sidewalk, rng, { l: 0.03 }), MAT.PAVING),
+      { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) }, depth, inside);
+  };
   const lawn = plan.lawns[0];
   kerb(plan.upperOutline());
   const walk = shapeOf(plan.upperOutline(0.15, 0.45));
   walk.holes.push(new THREE.Path(lawn.map((p) => new THREE.Vector2(p.x, -p.z))));
-  parts.push(flat(walk, Y, jitterColor(PALETTE.sidewalk, rng, { l: 0.03 }), MAT.PAVING));
+  parts.push(paved(walk, plan.upperOutline(0.15, 0.45), PARK_WALK));
   parts.push(flat(shapeOf(lawn), Y, jitterColor(PALETTE.park, rng, { l: 0.03 }), MAT.LAWN));
   for (const n of [0, 1]) {
     kerb(plan.lowerOutline(n));
@@ -563,7 +574,9 @@ export function yJunctionGround(plan, rng, { kerbH }) {
     // A V's are greens, with the same walk round them as a park's.
     const grass = plan.lawns[1 + n] ?? null;
     if (grass) pave.holes.push(new THREE.Path(grass.map((p) => new THREE.Vector2(p.x, -p.z))));
-    parts.push(flat(pave, Y, jitterColor(PALETTE.sidewalk, rng, { l: 0.03 }), MAT.PAVING));
+    // Behind the walk is the sweep in front of the lots as they step round the bend.
+    parts.push(paved(pave, plan.lowerOutline(n, 0.15, 0.45), grass ? PARK_WALK : 0.7 + SIDEWALK_EXTRA,
+      grass ? null : plan.alongX ? 'x' : 'z'));
     if (grass) parts.push(flat(shapeOf(grass), Y, jitterColor(PALETTE.park, rng, { l: 0.03 }), MAT.LAWN));
     // Its pavement runs into the block behind across the street that closed, and the round corners of
     // the two would leave a nick of road at each end of the seam: a sill just under both.

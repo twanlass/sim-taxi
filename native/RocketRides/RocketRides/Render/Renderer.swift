@@ -875,7 +875,7 @@ final class Renderer {
         var stamp = false
     }
     /// Not on `lite`, which has no ink: a pipeline of its own there would be one its archive lacks.
-    private func stamps(_ it: Item) -> Bool { !lite && InkClass.stamps(it.d.name) }
+    private func stamps(_ it: Item) -> Bool { !lite && InkClass.stamps(it.d.name, top: it.d.top, transparent: it.d.transparent, depthWrite: it.d.depthWrite) }
 
     /// Off `lite` these are uniform tests: one pipeline as before. A blended draw and the mirror's
     /// small target hide nothing worth skipping, so they keep the discard and share a pipeline.

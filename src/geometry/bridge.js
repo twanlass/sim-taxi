@@ -9,6 +9,7 @@ import {
 import { KERB_H, MARK_Y } from '../city/ground.js';
 import { MARKINGS_CLASSIC } from '../city/markings.js';
 import { MAT, fillMat, groundMat, stampMat } from '../city/procmat.js';
+import { paveRun } from '../city/walkslabs.js';
 
 // A bridge across the river: deck, edge beams, parapets, abutments and the paint down the middle.
 //
@@ -404,10 +405,10 @@ export function bridgeParts(span, rng, range = [0, 1], { capCut = false, foot = 
     // down the middle of it (Tyler, 2026-12-04). The drawbridge is flat and keeps its own.
     const walkFrom = rise > 0 ? Math.max(from, bankU) : foot[0];
     const walkTo = rise > 0 ? Math.min(to, 1 - bankU) : foot[1];
-    parts.push(groundMat(profiled(
+    parts.push(paveRun(profiled(
       loftedStrip(sign * span.half, sign * span.outer, length, rise, KERB_H, walkFrom, walkTo),
       embankWalkColour() ?? walkCol,
-    ), MAT.PAVING));
+    ), 'z', walkFrom * length, walkTo * length));
     // Its kerb face, turned in toward the carriageway where the driver sees it.
     parts.push(bakeColor(
       flankStrip(sign * span.half, length, rise, KERB_H, 0, -sign, foot[0], foot[1]), kerbCol,

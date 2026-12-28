@@ -592,6 +592,12 @@ export const PALETTE = {
   westfaliaUpper: '#EDE6D4',
   westfaliaRoof: '#F4F1EA',
   westfaliaTrim: '#25272A',
+  // The skis on its rack: a red off the body's burnt orange and far from the taxi's yellow, so they
+  // read as cargo on the white pop-top.
+  westfaliaSki: '#D8344A',
+  // The rack's crossbars: a mid grey metal, on the paint finish. FINISH.METAL is a mirror, and on bars
+  // this small it was all sky: pale blue whatever grey was under it.
+  westfaliaRackBar: '#85868A',
   // A rammed box truck's rear doors (game/boxspill.js): the leaves are the box's own colour, the
   // latch bar down each free edge is dark steel, and the hold the doors open on is a deep shadow —
   // nothing inside is lit, and a hold the colour of the box reads as the doors having opened on a
@@ -2000,6 +2006,13 @@ export const PALETTE = {
   benchGrid: '#FFFFFF',
   // ...and the pins it drops on a z-fight (util/zfight.js): a magenta nothing in the city wears.
   benchZFight: '#FF2BD6',
+
+  // The title's words standing in the street (game/titlewords.js): the taxi's yellow for Play, warm
+  // white for the rest, and a deeper tone down the sides of the letters so the extrusion reads in shade.
+  titlePlay: '#F5C130',
+  titlePlaySide: '#D9961A',
+  titleWord: '#F7F3E6',
+  titleWordSide: '#B9B4C4',
 
   // The pixel Claude beside its name in the credits (game/titlescreen.js): Anthropic's brand Clay
   // and its near-black, so the sprite is the mascot's own colours rather than a guess at them.

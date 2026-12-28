@@ -5,6 +5,7 @@ import { PALETTE, color, jitterColor } from '../palette.js';
 import { centralParkGround } from './centralpark.js';
 import { ownsPlatform, yJunctionDashes, yJunctionGround, yJunctionSeed } from './yjunction.js';
 import { cityNetwork } from './roadnet.js';
+import { paveWalk } from './walkslabs.js';
 import { makeRng } from '../util/rng.js';
 import { MAT, fillMat, groundMat, patchProc } from './procmat.js';
 import { MARKINGS_CLASSIC, keepClearBox, streetMarkings, wornPaint } from './markings.js';
@@ -12,6 +13,7 @@ import {
   GRID_I, GRID_J, ROAD_W, SPAN_X, SPAN_Z, lineX, lineZ,
   isUnsignalised, isSegmentClosed, halfRoadX, halfRoadZ, isArterialX, isArterialZ,
   isRiverGap, riverRoadKerbs, riverRow, BANK_LAND, BANK_CORNER, isBentSegment, isBendEnd, medianRuns, MEDIAN_W, SLAB_MARGIN, coastWest, coastEast,
+  SIDEWALK_EXTRA, PARK_WALK,
 } from './grid.js';
 import {
   harborPiers, islandHalf, seaStartX, coastArcStart, coastArcZ, SEA_BLEND, southShore, onShoreline,
@@ -65,6 +67,8 @@ function curbBox(w, h, d, x, y, z, col, radius = CURB_RADIUS) {
 // The sidewalk surface sits 0.15 in from the kerb's own edge (see the `- 0.3` below), so its
 // corners are rounded to a slightly tighter radius to stay concentric with the kerb beneath it.
 export const PAVE_INSET = 0.15;
+/** Kerb rim to wall on a built block: the 0.85 a building sets back (`INSET` in buildings.js) and the extra. */
+export const BUILT_WALK = 0.85 + SIDEWALK_EXTRA - PAVE_INSET;
 const PAVE_RADIUS = CURB_RADIUS - PAVE_INSET;
 
 /** The flat sidewalk surface on top of a kerb block, rounded to match its corners. */
@@ -83,10 +87,8 @@ function roundedPaint(w, d, x, z, col, y, radius = PAVE_RADIUS) {
 // (1 world unit ≈ 7.7px), so against grass the edge simply vanished and the green read as a rug
 // dropped on the asphalt rather than as a block with a kerb like its neighbours.
 //
-// 1.0 unit ≈ 8px at play zoom, which is a band you can see. It is also a shade wider than the 0.7
-// a built block shows between its kerb and its building line (`INSET` 0.85 in buildings.js): a
-// park's frontage has no wall standing on it to widen it, so matched exactly it read as a hairline.
-const PARK_WALK = 1.0;
+// `PARK_WALK` (city/grid.js) is 1.6. It was 1.0, ~8px at play zoom, until the block people came: one
+// body wide, and the narrowest walk in the city.
 
 // How far the grass sits inside the block's own bounds — the kerb's 0.15 plus the walk. Exported
 // because the flock walks on the grass and the trees are planted in it, and both used to derive
@@ -97,7 +99,7 @@ export const PARK_EDGE = PAVE_INSET + PARK_WALK;
 // rectangle inward by more than its corner radius can't stay concentric, so the width of the band
 // at the diagonal is whatever the two radii and the corner offset make it. Measured across the
 // candidates — 0.9 → 0.70 units at the corner, 1.4 → 0.91, 1.6 → 0.99 — and 1.4 is the roundest
-// lawn that still reads as a lawn while holding the band within a tenth of its 1.0 on the straights.
+// lawn that still reads as a lawn while holding the band within a tenth of its width on the straights (measured at 1.0).
 // Exported, with `onLawn` below, for `grass.js` and the court's boom box (`planBoombox`), which keep
 // their tufts and their footprint inside the same arcs.
 export const GRASS_RADIUS = 1.4;
@@ -137,7 +139,8 @@ function parkSurface(w, d, x, z, walkCol, grassCol, y) {
   grass.rotateX(-Math.PI / 2);
   grass.translate(x, y, z);
 
-  return [groundMat(bakeColor(paved, walkCol), MAT.PAVING), groundMat(bakeColor(grass, grassCol), MAT.LAWN)];
+  const rect = { x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2 };
+  return [paveWalk(bakeColor(paved, walkCol), rect, PARK_WALK), groundMat(bakeColor(grass, grassCol), MAT.LAWN)];
 }
 
 // How much of the median island's kerb shows around its grass. It used to be the same 0.15 every
@@ -526,8 +529,10 @@ export function createGround(rng, blocks) {
         KERB_H + 0.01,
       ));
     } else {
-      out.push(groundMat(roundedPaint(w - PAVE_INSET * 2, d - PAVE_INSET * 2, cx, cz,
-        jitterColor(PALETTE.sidewalk, rng, { l: 0.03 }), KERB_H + 0.01), MAT.PAVING));
+      const b = block.bounds;
+      out.push(paveWalk(roundedPaint(w - PAVE_INSET * 2, d - PAVE_INSET * 2, cx, cz,
+        jitterColor(PALETTE.sidewalk, rng, { l: 0.03 }), KERB_H + 0.01),
+      { x0: x0 + PAVE_INSET, x1: b.x1 - PAVE_INSET, z0: z0 + PAVE_INSET, z1: b.z1 - PAVE_INSET }, BUILT_WALK));
     }
   }
   unused.forEach((p) => p.dispose());

@@ -4,7 +4,7 @@ import { bakeColor, hash01, propMaterial, stampEntry } from '../util/geo.js';
 import { PALETTE, jitterColor } from '../palette.js';
 import { makeRng } from '../util/rng.js';
 import {
-  GRID_I, lineX, halfRoadZ, riverBanks, riverRoadKerbs, SANDBAR, BANK_CORNER,
+  GRID_I, SIDEWALK_EXTRA, PARK_WALK, lineX, halfRoadZ, riverBanks, riverRoadKerbs, SANDBAR, BANK_CORNER,
 } from './grid.js';
 import {
   bridgeLines, bridgeSpan, channelWest, crossingPlan, coastFor, waterEdges, RAIL_H, RAIL_POST_PITCH, RAIL_W,
@@ -13,6 +13,7 @@ import {
 import { KERB_H, PAVE_INSET } from './ground.js';
 import { bendNormals, grimeWall } from './grime.js';
 import { MAT, fillMat, groundMat, patchProc } from './procmat.js';
+import { paveWalk } from './walkslabs.js';
 import { flowerBedParts, plantedCrowns, treeParts } from './props.js';
 
 // The river's curves, the sandbar in the middle of it and the land down each bank (docs/river.md).
@@ -269,8 +270,8 @@ export function onCutCorner(x, z) {
   });
 }
 
-/** From the kerb of the south bank to its lawn. */
-const LAWN_WALK = 1.3;
+/** From the kerb of the south bank to its lawn: a park's walk (`PARK_EDGE` in city/ground.js). */
+const LAWN_WALK = PAVE_INSET + PARK_WALK;
 
 /**
  * Both banks: the wall in the water, the raised land behind it and the railing along the edge. Handed
@@ -329,7 +330,12 @@ export function createBankLand({ x0, x1, kerbCol, walkCol, wallCol }) {
     }
     solid.push(flat(kerbLine, KERB_H, kerbCol));
     const inner = [open[0], open[1]];
-    solid.push(flat(outline(PAVE_INSET, inner), KERB_H + 0.01, walkCol, MAT.PAVING));
+    // Slabs the depth of a sidewalk's along the two bridge roads, and everything else jointed across the
+    // walk only, from the kerb to the railing (city/walkslabs.js).
+    const ends = { x0: road[0] + PAVE_INSET, x1: road[1] - PAVE_INSET,
+      z0: Math.min(run.kerb, bank), z1: Math.max(run.kerb, bank) };
+    const depth = (side > 0 ? LAWN_WALK : 0.85 + SIDEWALK_EXTRA) - PAVE_INSET;
+    solid.push(paveWalk(flat(outline(PAVE_INSET, inner), KERB_H + 0.01, walkCol, MAT.PAVING), ends, depth, 'x'));
 
     // The south bank is a park: a lawn inside its paving, with a walk left at the road and at the water.
     if (side > 0) {
@@ -384,7 +390,7 @@ const lawnEdge = (run, x) => {
   const e = Math.min(run.a ? x - run.road[0] - LAWN_WALK : Infinity, run.b ? run.road[1] - LAWN_WALK - x : Infinity);
   const left = Math.max(0, LAWN_CORNER - Math.max(0, e));
   const turn = LAWN_CORNER - Math.sqrt(LAWN_CORNER * LAWN_CORNER - left * left);
-  return Math.min(run.kerb - 1.6, edge + turn);
+  return Math.min(run.kerb - LAWN_WALK - 0.3, edge + turn);
 };
 
 /** One upright quad from (ax, az) to (bx, bz), wound to face `n`. */

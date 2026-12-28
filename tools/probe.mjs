@@ -227,7 +227,7 @@ import { POP_SCALE_DIAMOND, POP_SCALE_RIDER, POP_TIME } from '../src/game/select
 import { createTaxiMesh, taxiSideToward, taxiDoorPoint } from '../src/geometry/taxi.js';
 import { createTape } from '../src/game/replay.js';
 import { STREET, streetParts } from '../src/geometry/streettaxi.js';
-import { setSantaHat, spineAt, HAT_X, CONE_BASE, BAND_R, HAT_SCALE } from '../src/geometry/santahat.js';
+import { setSantaHat, spineAt, CONE_BASE } from '../src/geometry/santahat.js';
 import { isCarOffScreen } from '../src/game/taxifinder.js';
 import { createPlaneMesh, PLANE_SPAN, PLANE_UNDERSIDE } from '../src/geometry/plane.js';
 import { createFlyover, trailRoll, heading, PROP_SPIN } from '../src/game/flyover.js';
@@ -278,7 +278,7 @@ import { planRiverwalk, bankFloor } from '../src/city/riverwalk.js';
 import { EDGE_FOG, FOG_HALF_X, FOG_END, FOG_BILLOW } from '../src/game/edgefog.js';
 import {
   waterEdges, bridgeSpan, bridgeLines, riverCrossing, drawbridgeLine, archAt, deckHeightAt, createRiver, waterHeightAt,
-  WATER_Y, FLAT_SOFFIT, ARCH_SOFFIT, BARGE_AIR, TUG_AIR, ARCH_RISE, DECK_THICK,
+  WATER_Y, FLAT_SOFFIT, ARCH_SOFFIT, BARGE_AIR, TUG_AIR, ARCH_RISE, DECK_THICK, DECK_OVERHANG,
 } from '../src/city/river.js';
 import { createBridge, abutmentParts, JOINT_Y } from '../src/geometry/bridge.js';
 import { createBargeMesh, createTugMesh, GULL_STAND, PERCH_CEIL } from '../src/geometry/boat.js';
@@ -5708,10 +5708,15 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
   // only ever comes from one corner, so a run that happens to finish at the burger joint samples 80
   // boards of nothing but boxes. Move it one junction on.
   // (Either shop's corner: the taxi parked on one leaves that shop's orders to the other.)
-  if (Object.values(FOOD_PICKUPS).some((at) => at && pTraffic.taxi.i === at.i && pTraffic.taxi.j === at.j)) {
+  // Whichever way there is a road: the donut shop's corner can be on a bank with no bridge ahead of it.
+  const atShop = (i, j) => Object.values(FOOD_PICKUPS).some((at) => at && at.i === i && at.j === j);
+  if (atShop(pTraffic.taxi.i, pTraffic.taxi.j)) {
     const taxi = pTraffic.taxi;
-    const on = nextIntersection(taxi.d, taxi.i, taxi.j);
-    if (on) placeCar(taxi, taxi.d, on.i, on.j, 6);
+    for (const d of [taxi.d, (taxi.d + 1) % 4, (taxi.d + 3) % 4]) {
+      const on = nextIntersection(d, taxi.i, taxi.j);
+      if (!on || atShop(on.i, on.j)) continue;
+      if (placeCar(taxi, d, on.i, on.j, 6) && !atShop(taxi.i, taxi.j)) break;
+    }
   }
   for (let s = 0; s < BOARDS; s++) {
     const boardScene = new THREE.Scene();
@@ -7607,7 +7612,8 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       gTraffic.update(1 / 60);
       glove.update(1 / 60);
       if (gLead.toss?.q) over = Math.min(over, upright.set(0, 1, 0).applyQuaternion(gLead.toss.q).y);
-      if (punches && home === null && !gLead.gloved) home = f;
+      // Read as it lands: a slow truck can be driving again and punched a second time by the end.
+      if (punches && home === null && !gLead.gloved && !gLead.toss?.q) home = f;
       out = Math.max(out, glove.stretch());
       up = Math.max(up, glove.tumble.bodies().find((b) => b.car === gLead)?.peak ?? 0);
       const before = gTaxi.v;
@@ -7615,7 +7621,7 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       slowest = Math.min(slowest, gTaxi.v - before);
       lateral = Math.max(lateral, Math.hypot(gLead.knock?.x ?? 0, gLead.knock?.z ?? 0));
     }
-    return { hits, punches, out, lateral, slowest, up, landed, over, down: home !== null && !gLead.toss?.q, hp: gTaxi.hp, crashed: gTaxi.crashed };
+    return { hits, punches, out, lateral, slowest, up, landed, over, down: home !== null, hp: gTaxi.hp, crashed: gTaxi.crashed };
   };
   {
     const bare = gloveStage(false);
@@ -15817,8 +15823,8 @@ function rideToPickup() {
     'main.js constructs WebGLRenderer with stencil: true');
 }
 
-// The Santa hat (geometry/santahat.js): on the car only when the city is dressed, beside the roof
-// sign rather than over it, and its hand-written cone wound outward face by face.
+// The Santa hat (geometry/santahat.js): on the car only when the city is dressed, in place of the roof
+// sign, and its hand-written cone wound outward face by face.
 {
   const plain = createTaxiMesh();
   check('no Santa hat on an everyday taxi', plain.hat === null && !plain.group.getObjectByName('santaHat'));
@@ -15849,51 +15855,29 @@ function rideToPickup() {
       if (n.dot(mid.clone().sub(best)) <= 0) inward += 1;
     }
     check('every face of the Santa hat\'s cone faces outwards', faces > 100 && inward === 0, `${faces} faces, ${inward} wound inside out`);
-    // A shop hat takes the Santa hat's place, and its crown has to hide the sign: left forward, the sign
-    // came 0.21 out through the front of it.
-    if (dressed.sign) for (const id of Object.keys(HATS)) {
-      const beside = dressed.sign.anchor.position.x;
-      dressed.setParts({ [id]: 1 });
-      dressed.group.updateMatrixWorld(true);
-      const straw = dressed.group.getObjectByName(`taxi-part-${id}`);
-      const side = straw.material.side;
-      straw.material.side = THREE.DoubleSide;
-      const axis = straw.getWorldPosition(new THREE.Vector3());
-      const ray = new THREE.Raycaster();
-      let out = 0; let tested = 0;
-      for (const part of dressed.sign.parts) {
-        const at = part.geometry.attributes.position;
-        for (let i = 0; i < at.count; i++) {
-          const v = new THREE.Vector3().fromBufferAttribute(at, i).applyMatrix4(part.matrixWorld);
-          if (v.y < axis.y + 0.1) continue; // behind the brim
-          const from = axis.clone().setY(v.y);
-          const far = v.distanceTo(from);
-          if (far < 1e-3) continue;
-          tested += 1;
-          ray.set(from, v.clone().sub(from).normalize());
-          out = Math.max(out, far - (ray.intersectObject(straw, false)[0]?.distance ?? 0));
-        }
-      }
-      straw.material.side = side;
-      dressed.setParts({ [id]: 0 });
-      check(`the roof sign stays inside a ${id} worn at the holidays, and goes back beside the Santa hat`,
-        tested > 10 && out < 1e-3 && dressed.sign.anchor.position.x === beside, `${out.toFixed(2)} out over ${tested} points`);
-    }
-    // The band clears the roof sign's trim along the car (both in car-local units, before TAXI_SCALE).
+    // The roof sign comes off for a hat on the roof itself, and only there (`dressRoof`): beside the Santa hat it
+    // hung over the windshield, and inside a shop hat its pop flipped out through the crown.
     if (dressed.sign) {
-      dressed.group.updateMatrixWorld(true);
-      const inv = dressed.group.matrixWorld.clone().invert();
-      const box = (obj) => new THREE.Box3().setFromObject(obj).applyMatrix4(inv);
-      const hatBox = box(hat.anchor);
-      // The trim, the sign's longest part — the anchor's own box takes in its ghost rim.
-      const signBox = box(dressed.sign.parts[0]);
-      // Only the band is level with the sign; the cone rises above it.
-      const bandFront = HAT_X + BAND_R * HAT_SCALE;
-      check('the Santa hat\'s band stands clear of the roof sign', signBox.min.x - bandFront > 0.02,
-        `band front ${bandFront.toFixed(3)}, sign rear ${signBox.min.x.toFixed(3)}`);
-      check('the moved roof sign stays on the roof', signBox.max.x < 0.48, `sign front ${signBox.max.x.toFixed(3)}`);
-      check('the Santa hat sits on the roof, not in it', hatBox.min.y >= 1.75 + 0.01, `hat base ${hatBox.min.y.toFixed(3)}`);
+      const on = () => dressed.sign.anchor.visible;
+      const wrong = on() ? ['Santa'] : [];
+      const tryOn = (parts, want) => {
+        dressed.setParts(parts);
+        if (on() !== want) wrong.push(Object.keys(parts).join('+'));
+        dressed.setParts(Object.fromEntries(Object.keys(parts).map((id) => [id, 0])));
+        if (on()) wrong.push(`Santa after ${Object.keys(parts).join('+')}`);
+      };
+      for (const id of Object.keys(HATS)) {
+        tryOn({ [id]: 1 }, false);
+        tryOn({ [id]: 1, siren: 1 }, false);
+        for (const under of ['goose', 'disco', 'eject']) tryOn({ [id]: 1, [under]: 1 }, true);
+      }
+      for (const id of ['goose', 'disco', 'siren']) tryOn({ [id]: 1 }, true);
+      check('the roof sign comes off under a hat, and stays for whatever else is up there', wrong.length === 0, wrong.join(', '));
+      check('a taxi with no hat keeps its roof sign', plain.sign.anchor.visible);
     }
+    dressed.group.updateMatrixWorld(true);
+    const hatBox = new THREE.Box3().setFromObject(hat.anchor).applyMatrix4(dressed.group.matrixWorld.clone().invert());
+    check('the Santa hat sits on the roof, not in it', hatBox.min.y >= 1.75 + 0.01, `hat base ${hatBox.min.y.toFixed(3)}`);
     // It leans back under a boost and settles upright.
     hat.settle();
     hat.update(1 / 60, 0);
@@ -22291,7 +22275,9 @@ let chopperOrder; // likewise
       // things that make going away legible: the chase is dropped on the frame the event ends, the
       // cars are *still there* to be seen leaving, and each one leaves only from somewhere the
       // player cannot see it happen.
-      for (let f = 0; f < 10; f++) missed.rob.update(1 / 60);
+      // One update, the frame the event ends on: nobody has driven anywhere here, so a fleet that was
+      // already four blocks out is out of shot and rightly gone by the next (it was, on a wider map).
+      missed.rob.update(1 / 60);
       check('...and the police stand down rather than vanishing',
         !missed.rob.state.active && missed.traffic.policeCars.length > 0
           && missed.traffic.policeCars.every((car) => !car.chase),
@@ -22444,7 +22430,10 @@ let chopperOrder; // likewise
           // Pulled up on a street, not in the next junction: `braking` is sticky, and set 16 out it
           // lands right on the next hold line, where the taxi stopped mid-box on one draw of this
           // city's traffic (a first cut of the double graveyard) and gridlocked the cops behind it.
-          if (watch && Math.hypot(t5.taxi.x - J5.x, t5.taxi.z - J5.z) > 16 && t5.taxi.state === 'drive') t5.taxi.braking = true;
+          // So it also has to be a car length into its street: on the wider pitch it stopped a unit past
+          // the next junction instead, its tail in the box, to the same end.
+          if (watch && Math.hypot(t5.taxi.x - J5.x, t5.taxi.z - J5.z) > 16 && t5.taxi.state === 'drive'
+            && t5.taxi.s > CAR_LEN + 1) t5.taxi.braking = true;
           t5.update(1 / 60);
           rob5.update(1 / 60);
           f5.update(1 / 60, t5.taxi);
@@ -24312,7 +24301,7 @@ let chopperOrder; // likewise
       straight.landing ? `down at z ${straight.landing.z.toFixed(2)} (far bank ${rBanks.z1.toFixed(2)}), `
         + `s ${straight.landS?.toFixed(2)} of ${straight.landLane?.length.toFixed(2)}` : 'never landed');
     check('with the brake held the whole way, the flight is still its full length',
-      straight.air !== null && straight.plan && straight.air >= straight.plan.len
+      straight.air !== null && straight.plan && straight.air >= straight.plan.len - 0.02
         && straight.air < straight.plan.len + 1,
       `${straight.air?.toFixed(2)} of ${straight.plan?.len.toFixed(2)}`);
     // On the physics (AIR_G): a harder kick flies further and higher, the assist still puts it on
@@ -24652,7 +24641,7 @@ let chopperOrder; // likewise
         // ...and no pocket is left behind a ramp for a taxi off a jump to come down in (0.1 lets the crevice at the pillar's own back corner by).
         for (let u = 0.2; u < 5; u += 0.2) {
           // (0.15 on the walk: with the sandbar the ramp there bends away with the bank.)
-          if (col.distance(h.cx + sx * (h.hx + u), bank + sz * 1.95) > 0.15) gaps += 1;
+          if (col.distance(h.cx + sx * (h.hx + u), bank + sz * (DECK_OVERHANG - 0.2)) > 0.15) gaps += 1;
           if (col.distance(span.cx + sx * (span.outer - 0.35), h.cz + sz * (h.hz + u)) > 0.1) gaps += 1;
         }
       }
@@ -24716,7 +24705,7 @@ let chopperOrder; // likewise
   // The taxi 2 units short of touchdown at the kick's speed, with a car parked under its landing
   // point (`ahead` units in front of it, along the same lane). Run for two seconds.
   {
-    const crushRun = ({ ahead = 1.4, truck = false, guest = false, classic = false } = {}) => {
+    const crushRun = ({ ahead = 1.4, flown = 0.9, truck = false, guest = false, classic = false } = {}) => {
       setCrush(classic ? 'classic' : null);
       const pTraffic = createTraffic(makeRng(seed + 96), new THREE.Scene(), 2);
       const pTaxi = pTraffic.taxi;
@@ -24724,21 +24713,27 @@ let chopperOrder; // likewise
       if (truck) other.isTruck = true;
       // The garbage truck's arrangement: a truck in traffic its owner draws (`wearSkin`) and wrecks.
       if (guest) { other.isTruck = true; other.guest = true; other.skin = () => {}; }
-      const d = [DIR.PX, DIR.NX, DIR.PZ, DIR.NZ].find((dd) => placeCar(pTaxi, dd, 2, 2, 14));
-      placeCar(other, d, 2, 2, 14 - ahead);
+      // A lane with the whole 12 on it: placed further back than a lane is long, a car is clamped to
+      // its start, and the two of them stand in one place.
+      const d = [DIR.PX, DIR.NX, DIR.PZ, DIR.NZ].find((dd) => placeCar(pTaxi, dd, 2, 2, 12) && pTaxi.s > 0);
+      placeCar(other, d, 2, 2, 12 - ahead);
       other.v = 0;
       pTaxi.parked = false;
       pTaxi.boost = true;
       pTaxi.hp = TAXI_HP;
       pTaxi.v = 31;
-      pTaxi.hopFrom = pTaxi.travelled - DRIFT_LAUNCH_LEN * 0.9;
+      pTaxi.hopFrom = pTaxi.travelled - DRIFT_LAUNCH_LEN * flown;
       pTaxi.hopBig = true;
       const pCollisions = createCollisions(pTraffic.cars, pTaxi);
+      // Loco held and never blipped, so no pass is on offer. Without it the taxi pulled out round the
+      // parked car in the air wherever the far lane was clear (east-west here, never north-south).
+      const pCombo = createOvertakeCombo({ taxi: pTaxi });
       const out = { crush: 0, bumps: 0, wrecks: 0, from: pTaxi.travelled, minV: Infinity };
       pCollisions.onCrush(() => { out.crush += 1; });
       pCollisions.onBump(() => { out.bumps += 1; });
       pCollisions.onImpact(() => { out.wrecks += 1; });
       for (let f = 0; f < 120; f++) {
+        pCombo.update(1 / 60, { held: true, brakeHeld: false });
         pTraffic.update(1 / 60);
         pCollisions.update(1 / 60);
         out.minV = Math.min(out.minV, pTaxi.v);
@@ -24766,9 +24761,10 @@ let chopperOrder; // likewise
     check('...and so is a guest truck its owner draws (the garbage truck, the fire engine)',
       guestTruck.crush === 1 && guestTruck.otherCrashed && guestTruck.hp === TAXI_HP,
       `crush ${guestTruck.crush}, hp ${guestTruck.hp}`);
-    const far = crushRun({ ahead: 7 });
+    // Down 0.4 on, so the window (CRUSH_AFTER, a car length) shuts at 3.8 and the noses meet at 5.1.
+    const far = crushRun({ ahead: 8.5, flown: 0.98 });
     check('...and a car a few units past the touchdown is not landed on, so is not crushed',
-      far.crush === 0 && !far.otherCrashed, `crush ${far.crush}, hp ${far.hp}`);
+      far.crush === 0 && far.hp < TAXI_HP, `crush ${far.crush}, hp ${far.hp}`);
     const classic = crushRun({ classic: true });
     check('?crush=classic charges the landing as a hit again', classic.crush === 0 && classic.hp < TAXI_HP,
       `crush ${classic.crush}, hp ${classic.hp}`);

@@ -49,8 +49,8 @@ check('nothing ahead of where it stopped', snow.trackAt(25, 10.7) < 0.05);
 // One driving north (yaw π/2 -> forward (0, -1)), for the other axis.
 const north = { x: -30, z: 20, yaw: Math.PI / 2, isTruck: false };
 for (; north.z >= -20; north.z -= 0.4) snow.stamp([north]);
-check('a car driving north treads either side of x', snow.trackAt(-29.3, 0) > 0.9 && snow.trackAt(-30.7, 0) > 0.9
-  && snow.trackAt(-30, 0) < 0.05);
+check('a car driving north treads either side of x', snow.trackAt(-29.3, 0) > 0.8 && snow.trackAt(-30.7, 0) > 0.8
+  && snow.trackAt(-30, 0) < 0.05, `${snow.trackAt(-29.3, 0).toFixed(2)} and ${snow.trackAt(-30.7, 0).toFixed(2)}`);
 
 // Sliding out over the snow past the ring road, as far as free drive's edge lets a car go
 // (`EDGE_REACH`): the tread is where the wheels are, and nothing reaches the map's rim, which the

@@ -25,7 +25,7 @@ private let CHATS = 5
 /// `PER_BATCH * BATCHES`.
 private let MOST = 54
 /// How far in from the kerb a walker walks.
-private let WALK_IN = 0.75
+private let WALK_IN = 0.75 + (SIDEWALK_EXTRA - 0.75) / 2
 private let CORNER_R = 0.7
 private let PATH_STEP = 0.25
 /// A stretch of clear sidewalk shorter than this is not a walk.

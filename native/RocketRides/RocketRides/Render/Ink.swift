@@ -47,7 +47,12 @@ enum InkClass {
     /// writes the depth the dust stands at, which the ink outlined as a glass one. No line on either, nor on the
     /// room behind them. They are blended, and a blend leaves the class alone, so theirs is written over it (`Want.stamp`).
     private static let whirl: Set<String> = ["garage-storm-depth", "garage-storm-paint", "garage-storm-trim"]
-    static func stamps(_ name: String) -> Bool { whirl.contains(name) }
+    /// The taxi's roof sign fades, so it is blended for good (roofsign.js), and solid the rest of the time: with its class
+    /// left out, the outline of the roof behind ran straight across it. Its two meshes have no names, and are the only
+    /// blended ones under the taxi that write depth.
+    static func stamps(_ name: String, top: String?, transparent: Bool, depthWrite: Bool?) -> Bool {
+        whirl.contains(name) || (top == "taxi" && transparent && depthWrite == true)
+    }
 
     static func of(name: String, top: String?, transparent: Bool, depthWrite: Bool?, cutout: Bool) -> Float {
         if whirl.contains(name) { return card }
