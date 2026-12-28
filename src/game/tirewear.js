@@ -72,7 +72,8 @@ export function createTireWear({ taxi, group, wheels, loose, left, roadY = 0, on
     let sum = 0;
     ORDER.forEach((o, k) => {
       const w = wheelAt(o);
-      const soft = n > 0 ? softness(n, k) : 0;
+      // Right down between the last car and the burst.
+      const soft = n > 0 || due ? softness(n, k) : 0;
       if (!w?.visible) return;
       // `rotation.z` is the wheel's own roll (geometry/taxi.js), so a tilt that goes round with it is a bent hub.
       const turn = w.rotation.z;

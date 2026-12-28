@@ -26,6 +26,7 @@
 		D675E4938D6D75FAFD9D7088 /* SlideSparks.swift in Sources */ = {isa = PBXBuildFile; fileRef = C692DC5431DF72AFD276D072 /* SlideSparks.swift */; };
 		FD6E5903EDC54073F492E3DD /* Squawk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F57FE60E155BC4470287A53 /* Squawk.swift */; };
 		26D52378411DA1E8F13FA4F3 /* Goose.swift in Sources */ = {isa = PBXBuildFile; fileRef = 408667B6533D0E1B56FF04D1 /* Goose.swift */; };
+		A7EF688DE89AA1591F5F80DC /* Mohawk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0AA07060FADF5D7ED78F0FFC /* Mohawk.swift */; };
 		B72930F8F0A41E490C0EE518 /* Ejector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02EB95CB1010BE59AB5BDC4E /* Ejector.swift */; };
 		17221173FE3B85D161E47626 /* Magnet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C21E6EE01CC48F3762AAC57 /* Magnet.swift */; };
 		94F012BA137862E594AA4E8D /* RiderFall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04CDD077DD790640B8427839 /* RiderFall.swift */; };
@@ -36,6 +37,7 @@
 		C3C04DEA6C4EC5CC1EB6F902 /* Upgrades.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF4CF7FCE04B9DE9E578C4AE /* Upgrades.swift */; };
 		A40DA8FCD67E5B1AFA7BD7BF /* Tumble.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDE569C7F01FCACF68D80981 /* Tumble.swift */; };
 		B51D0E3A7C6F4E2D9A810F01 /* Rollover.swift in Sources */ = {isa = PBXBuildFile; fileRef = B51D0E3A7C6F4E2D9A810F03 /* Rollover.swift */; };
+		B51D0E3A7C6F4E2D9A81AF01 /* TireWear.swift in Sources */ = {isa = PBXBuildFile; fileRef = B51D0E3A7C6F4E2D9A81AF03 /* TireWear.swift */; };
 		F61BF1F1D4ACB2A2FDDD6D0F /* PartSprings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45CB0B3F950F3829225FF04B /* PartSprings.swift */; };
 		0560321F4716FD80BBE9BB11 /* Sfx.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C570DA4F9D688942F329DF4 /* Sfx.swift */; };
 		059D68DBF0C1A6D8BFAB7801 /* SplashSound.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCD1CFC4CE5BB80CF16C353A /* SplashSound.swift */; };
@@ -659,6 +661,7 @@
 		2BDC595EFBCEFC64A938CFA8 /* SlideSparks.swift in Sources */ = {isa = PBXBuildFile; fileRef = C692DC5431DF72AFD276D072 /* SlideSparks.swift */; };
 		8F931F163AEF5840C6EC721A /* Squawk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F57FE60E155BC4470287A53 /* Squawk.swift */; };
 		0A7A9D93199498B77C927449 /* Goose.swift in Sources */ = {isa = PBXBuildFile; fileRef = 408667B6533D0E1B56FF04D1 /* Goose.swift */; };
+		074420A9DF316E822F56BDB3 /* Mohawk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0AA07060FADF5D7ED78F0FFC /* Mohawk.swift */; };
 		7C0397C08918A4CFDE1D047B /* Ejector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02EB95CB1010BE59AB5BDC4E /* Ejector.swift */; };
 		E372095521B94D906590E430 /* Magnet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C21E6EE01CC48F3762AAC57 /* Magnet.swift */; };
 		1139AF6697B185501FA97881 /* RiderFall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04CDD077DD790640B8427839 /* RiderFall.swift */; };
@@ -669,6 +672,7 @@
 		0C2E813DADA971E33506A0B2 /* Upgrades.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF4CF7FCE04B9DE9E578C4AE /* Upgrades.swift */; };
 		A6B028BBA4C918D445287787 /* Tumble.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDE569C7F01FCACF68D80981 /* Tumble.swift */; };
 		B51D0E3A7C6F4E2D9A810F02 /* Rollover.swift in Sources */ = {isa = PBXBuildFile; fileRef = B51D0E3A7C6F4E2D9A810F03 /* Rollover.swift */; };
+		B51D0E3A7C6F4E2D9A81AF02 /* TireWear.swift in Sources */ = {isa = PBXBuildFile; fileRef = B51D0E3A7C6F4E2D9A81AF03 /* TireWear.swift */; };
 		29BC3395523BF9486A31F99B /* PartSprings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45CB0B3F950F3829225FF04B /* PartSprings.swift */; };
 		FDFDB450D7EF38C9D1EB7D22 /* CashTrail.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAD89536A183FC2D2D310105 /* CashTrail.swift */; };
 		FE078D018DCAE208DFFCB6EF /* Crane.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1270396101A717362EA24D98 /* Crane.swift */; };
@@ -796,6 +800,7 @@
 		C692DC5431DF72AFD276D072 /* SlideSparks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlideSparks.swift; sourceTree = "<group>"; };
 		7F57FE60E155BC4470287A53 /* Squawk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Squawk.swift; sourceTree = "<group>"; };
 		408667B6533D0E1B56FF04D1 /* Goose.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Goose.swift; sourceTree = "<group>"; };
+		0AA07060FADF5D7ED78F0FFC /* Mohawk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Mohawk.swift; sourceTree = "<group>"; };
 		02EB95CB1010BE59AB5BDC4E /* Ejector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Ejector.swift; sourceTree = "<group>"; };
 		6C21E6EE01CC48F3762AAC57 /* Magnet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Magnet.swift; sourceTree = "<group>"; };
 		04CDD077DD790640B8427839 /* RiderFall.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RiderFall.swift; sourceTree = "<group>"; };
@@ -806,6 +811,7 @@
 		CF4CF7FCE04B9DE9E578C4AE /* Upgrades.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Upgrades.swift; sourceTree = "<group>"; };
 		FDE569C7F01FCACF68D80981 /* Tumble.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tumble.swift; sourceTree = "<group>"; };
 		B51D0E3A7C6F4E2D9A810F03 /* Rollover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Rollover.swift; sourceTree = "<group>"; };
+		B51D0E3A7C6F4E2D9A81AF03 /* TireWear.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TireWear.swift; sourceTree = "<group>"; };
 		45CB0B3F950F3829225FF04B /* PartSprings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PartSprings.swift; sourceTree = "<group>"; };
 		4F9AF2C4738E8944948ADC88 /* opening.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = opening.json; sourceTree = "<group>"; };
 		501E49D2748592F0355EC2D1 /* SirenGlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SirenGlow.swift; sourceTree = "<group>"; };
@@ -1167,6 +1173,7 @@
 				C692DC5431DF72AFD276D072 /* SlideSparks.swift */,
 				7F57FE60E155BC4470287A53 /* Squawk.swift */,
 				408667B6533D0E1B56FF04D1 /* Goose.swift */,
+				0AA07060FADF5D7ED78F0FFC /* Mohawk.swift */,
 				02EB95CB1010BE59AB5BDC4E /* Ejector.swift */,
 				6C21E6EE01CC48F3762AAC57 /* Magnet.swift */,
 				04CDD077DD790640B8427839 /* RiderFall.swift */,
@@ -1177,6 +1184,7 @@
 				CF4CF7FCE04B9DE9E578C4AE /* Upgrades.swift */,
 				FDE569C7F01FCACF68D80981 /* Tumble.swift */,
 				B51D0E3A7C6F4E2D9A810F03 /* Rollover.swift */,
+				B51D0E3A7C6F4E2D9A81AF03 /* TireWear.swift */,
 				45CB0B3F950F3829225FF04B /* PartSprings.swift */,
 				EF9F73BFEECA0DE6095A6DFA /* GraveWall.swift */,
 				6F39B7365AF07D4527195AE5 /* GuestTape.swift */,
@@ -1812,6 +1820,7 @@
 				D675E4938D6D75FAFD9D7088 /* SlideSparks.swift in Sources */,
 				FD6E5903EDC54073F492E3DD /* Squawk.swift in Sources */,
 				26D52378411DA1E8F13FA4F3 /* Goose.swift in Sources */,
+				A7EF688DE89AA1591F5F80DC /* Mohawk.swift in Sources */,
 				B72930F8F0A41E490C0EE518 /* Ejector.swift in Sources */,
 				17221173FE3B85D161E47626 /* Magnet.swift in Sources */,
 				94F012BA137862E594AA4E8D /* RiderFall.swift in Sources */,
@@ -1822,6 +1831,7 @@
 				C3C04DEA6C4EC5CC1EB6F902 /* Upgrades.swift in Sources */,
 				A40DA8FCD67E5B1AFA7BD7BF /* Tumble.swift in Sources */,
 				B51D0E3A7C6F4E2D9A810F01 /* Rollover.swift in Sources */,
+				B51D0E3A7C6F4E2D9A81AF01 /* TireWear.swift in Sources */,
 				F61BF1F1D4ACB2A2FDDD6D0F /* PartSprings.swift in Sources */,
 				DE138F1845951A00B6BC41B2 /* GraveWall.swift in Sources */,
 				A2264AFDDABA264051972231 /* Grid.swift in Sources */,
@@ -2132,6 +2142,7 @@
 				2BDC595EFBCEFC64A938CFA8 /* SlideSparks.swift in Sources */,
 				8F931F163AEF5840C6EC721A /* Squawk.swift in Sources */,
 				0A7A9D93199498B77C927449 /* Goose.swift in Sources */,
+				074420A9DF316E822F56BDB3 /* Mohawk.swift in Sources */,
 				7C0397C08918A4CFDE1D047B /* Ejector.swift in Sources */,
 				E372095521B94D906590E430 /* Magnet.swift in Sources */,
 				1139AF6697B185501FA97881 /* RiderFall.swift in Sources */,
@@ -2142,6 +2153,7 @@
 				0C2E813DADA971E33506A0B2 /* Upgrades.swift in Sources */,
 				A6B028BBA4C918D445287787 /* Tumble.swift in Sources */,
 				B51D0E3A7C6F4E2D9A810F02 /* Rollover.swift in Sources */,
+				B51D0E3A7C6F4E2D9A81AF02 /* TireWear.swift in Sources */,
 				29BC3395523BF9486A31F99B /* PartSprings.swift in Sources */,
 				D2FF7A018C834695A28F8B89 /* GraveWall.swift in Sources */,
 				53E0DBAB4BA9588FAC6F0251 /* Grid.swift in Sources */,

@@ -52,8 +52,8 @@ final class KitNode {
     let rest: (position: SIMD3<Float>, quaternion: simd_quatf, scale: SIMD3<Float>, visible: Bool)
 
     /// A copy under another parent (a pooled thing's next member).
-    fileprivate init(_ i: Int, copying n: KitNode, parent p: Int) {
-        index = i; name = n.name; type = n.type; parent = p
+    fileprivate init(_ i: Int, copying n: KitNode, parent p: Int, named: String? = nil) {
+        index = i; name = named ?? n.name; type = n.type; parent = p
         position = n.position; quaternion = n.quaternion; scale = n.scale; visible = n.visible
         shape = n.shape; draw = n.draw; bodyVertices = n.bodyVertices; rest = n.rest; renderOrder = n.renderOrder
         dissolve = n.dissolve; opaque = n.opaque; tintsEmissive = n.tintsEmissive
@@ -187,9 +187,9 @@ final class Kit {
     /// A copy of a node and everything under it, under `parent` (default: the same parent), for a
     /// pool the web grows at run time. The copies share the original's meshes.
     @discardableResult
-    func clone(_ root: KitNode, under parent: KitNode? = nil) -> KitNode {
+    func clone(_ root: KitNode, under parent: KitNode? = nil, named: String? = nil) -> KitNode {
         func copy(_ n: KitNode, _ p: Int) -> KitNode {
-            let c = KitNode(nodes.count, copying: n, parent: p)
+            let c = KitNode(nodes.count, copying: n, parent: p, named: n === root ? named : nil)
             nodes.append(c)
             if p >= 0 { nodes[p].children.append(c.index) } else { roots.append(c.index) }
             if !c.name.isEmpty { byName[c.name, default: []].append(c.index) }

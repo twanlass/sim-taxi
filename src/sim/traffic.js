@@ -1512,7 +1512,7 @@ function findDodge(cars, taxi, passLateral) {
     let inWay = false;
     for (const k of [0, 0.5, 1]) {
       const run = (other.v ?? 0) * reachTime * k;
-      for (const c of other.isTruck ? [off, -off, 0] : [off, -off]) {
+      for (const c of isLongBody(other) ? [off, -off, 0] : [off, -off]) {
         const lat = xAxis ? other.z + fz * (c + run) : other.x + fx * (c + run);
         lats.push(lat);
         if (Math.abs(lat - laneLat) < clearBy) inWay = true;
@@ -1882,6 +1882,10 @@ function blockPulloverFor(car) {
 // the junction before the lane and ends in the one after, which is why `rigSpot` measures a turning car
 // against the lane it is coming from or going to. Render-only, like the pull-over.
 export const SKIRT = 1.5;
+// The robo-taxi fleet is 2.44 wide (geometry/robofleet.js), so it goes over this much further: 0.1 off
+// the truck, 0.8 over the line, and still 0.2 clear of another of its kind coming the other way.
+const SKIRT_WIDE = 0.35;
+const skirtOf = (car) => SKIRT + (car.robo && car.len ? SKIRT_WIDE : 0);
 const SKIRT_IN = 6.5;          // road taken to move over...
 const SKIRT_OUT = 5;           // ...and to come back
 let parkedRigs = [];
@@ -1908,10 +1912,10 @@ function rigSpot(car, rig) {
 }
 
 /** How far over a car should be, 0 to 1, and the slope of it per unit of road. */
-export function skirtAt(s, rig) {
+export function skirtAt(s, rig, half = CAR_LEN / 2) {
   // Over by the time the nose is level with the first cone, back once the tail is past the bumper.
-  const from = rig.s0 - CAR_LEN / 2;
-  const to = rig.s1 + CAR_LEN / 2;
+  const from = rig.s0 - half;
+  const to = rig.s1 + half;
   const step = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
   const slope = (u) => (u <= 0 || u >= 1 ? 0 : 6 * u * (1 - u));
   if (s < from) {
@@ -2099,7 +2103,12 @@ export const ENVELOPE = CIRCLE_R * 2;
  * (sim/collisions.js reads this), so a truck's rear circle is 0.62 further back than a car's —
  * which every tailgate and clearance below has to pay for when the car in front is a truck.
  */
-export const circleOffsetOf = (car) => (car?.isTruck ? TRUCK_LEN * 0.28 : CIRCLE_OFFSET);
+export const circleOffsetOf = (car) => (car?.isTruck ? TRUCK_LEN * 0.28 : car?.len ? car.len * 0.28 : CIRCLE_OFFSET);
+/**
+ * Long enough that its two end circles leave a waist, so it is tested with a third in the middle: a
+ * truck, or a guest that says how long it is drawn (`car.len`, the robo-taxi fleet's 5.6).
+ */
+export const isLongBody = (car) => Boolean(car.isTruck || car.len > 4.6);
 
 /**
  * The longitudinal clearance two cars need when they are `lateral` units apart across the road.
@@ -2157,7 +2166,7 @@ export const ROBO_SPEED = SPEED * 0.55;      // ~4.7 u/s
 const ROBO_CORNER_SPEED = ROBO_SPEED * 0.6;
 const ROBO_ACCEL_SCALE = 0.45;
 // Arcade's rider race (game/robotaxi.js `RACE`) runs them quicker: `car.roboPace` scales both speeds
-// above and `car.roboDwell` replaces ROBO_STOP_DWELL. Still a fixed rule of the car, set when it
+// above, `car.roboZip` its pull-away, and `car.roboDwell` replaces ROBO_STOP_DWELL. Still a fixed rule of the car, set when it
 // arrives and never changed by anything the taxi does.
 // The pitch spring below (search "Rocking") drives the nose-dip/lift on every accel and brake
 // event. A truck gets half the excursion for the same Δv — the weight is on the box, not the cab,
@@ -2170,7 +2179,7 @@ const TRUCK_PITCH_DAMPING_MULT = 1.8;
 // number with two car half-lengths already folded in, for the plain car-following-car case every
 // following/landing check used to assume unconditionally.
 const BUMPER_GAP = MIN_GAP - CAR_LEN;
-const vehicleHalfLen = (car) => (car?.isTruck ? TRUCK_LEN : CAR_LEN) / 2;
+const vehicleHalfLen = (car) => (car?.isTruck ? TRUCK_LEN : car?.len ?? CAR_LEN) / 2;
 /**
  * Centre-to-centre gap `follower` must keep behind `leader` — the pairwise version of MIN_GAP,
  * correct whichever of the two (or both, or neither) is a truck. `leader` may be undefined (no one
@@ -2226,7 +2235,7 @@ function envelopeRoom(car, leader, yaw = car.yaw) {
   const lz = -Math.sin(leader.yaw) * off;
   const reach = ENVELOPE + BODY_MARGIN;
   let room = Infinity;
-  for (const k of leader.isTruck ? [-1, 0, 1] : [-1, 1]) {
+  for (const k of isLongBody(leader) ? [-1, 0, 1] : [-1, 1]) {
     const rx = leader.x + lx * k - nx;
     const rz = leader.z + lz * k - nz;
     const along = rx * hx + rz * hz;
@@ -2247,7 +2256,7 @@ function bodyClearance(car, leader) {
   const lx = Math.cos(leader.yaw) * off;
   const lz = -Math.sin(leader.yaw) * off;
   let room = Infinity;
-  for (const k of leader.isTruck ? [-1, 0, 1] : [-1, 1]) {
+  for (const k of isLongBody(leader) ? [-1, 0, 1] : [-1, 1]) {
     const d = Math.hypot(leader.x + lx * k - nx, leader.z + lz * k - nz);
     room = Math.min(room, d - ENVELOPE - BODY_MARGIN);
   }
@@ -3521,7 +3530,7 @@ const scatterAccel = () => loco.accel;
  * junction boundary — which the car then chases with real acceleration, four times a block. The
  * comment at the second site records that trap for the speed target; it is the same trap here.
  */
-const chaseAccelFor = (car) => (car.robo ? ROBO_ACCEL_SCALE : 1) * Math.max(
+const chaseAccelFor = (car) => (car.robo ? ROBO_ACCEL_SCALE * (car.roboZip ?? 1) : 1) * Math.max(
   ACCEL + (scatterAccel() - ACCEL) * car.scatter,
   ACCEL + (CHASE_ACCEL - ACCEL) * car.chase + (PURSUIT_ACCEL - CHASE_ACCEL) * car.pursuit,
 );
@@ -4812,7 +4821,7 @@ export function createTraffic(
     setHighlight: setTaxiHighlight, setSteer: setTaxiSteer, setLights: setTaxiLights,
     damage: taxiDamage, setDoor: setTaxiDoor, signLamp: taxiSignLamp, updateSign: updateTaxiSign,
     settleSign: settleTaxiSign, douseSign: douseTaxiSign, setParts: setTaxiParts, updatePaint: updateTaxiPaint,
-    setGlove: setTaxiGlove, setSeat: setTaxiSeat, seatFrame, magnetFrame, rockMagnet, poseGoose, spinDisco, setCoat: setTaxiCoat, setInk, partMesh: taxiPartMesh, trunkLoad, setTrunkLoose,
+    setGlove: setTaxiGlove, setSeat: setTaxiSeat, seatFrame, magnetFrame, rockMagnet, poseGoose, spinDisco, setMohawk, setCoat: setTaxiCoat, setInk, partMesh: taxiPartMesh, trunkLoad, setTrunkLoose,
     rollWheels: rollTaxiWheels, noseReach: taxiNoseReach, rideHeight: taxiRideHeight, stockWheels: taxiStockWheels, monsterWheels, looseWheels,
   } = createTaxiMesh();
   scene.add(inkAs(taxiGroup, 'taxi'));
@@ -8845,12 +8854,13 @@ export function createTraffic(
         for (const rig of parkedRigs) {
           const s = rigSpot(car, rig);
           if (s === null) continue;
-          const { level, slope } = skirtAt(s, rig);
+          const { level, slope } = skirtAt(s, rig, (car.len ?? CAR_LEN) / 2);
           if (level <= 0) continue;
-          const over = SKIRT * level * (1 - (car.pass ?? 0));
+          const skirt = skirtOf(car);
+          const over = skirt * level * (1 - (car.pass ?? 0));
           car.x -= Math.sin(car.yaw) * over;
           car.z -= Math.cos(car.yaw) * over;
-          car.yaw += Math.atan(SKIRT * slope);
+          car.yaw += Math.atan(skirt * slope);
         }
       }
 
@@ -9460,7 +9470,7 @@ export function createTraffic(
 
   return {
     /** The shop parts' own handles on the drawn taxi (geometry/taxi.js): the glove's stretch, a part's mesh. */
-    setTaxiGlove, setTaxiSeat, seatFrame, magnetFrame, rockMagnet, poseGoose, spinDisco, setTaxiCoat, setInk, taxiPartMesh, trunkLoad, setTrunkLoose,
+    setTaxiGlove, setTaxiSeat, seatFrame, magnetFrame, rockMagnet, poseGoose, spinDisco, setMohawk, setTaxiCoat, setInk, taxiPartMesh, trunkLoad, setTrunkLoose,
     cars, taxi, taxiGroup, taxiDamage, setTaxiOccupied, setTaxiHighlight, setTaxiDoor, setTaxiParts, taxiNoseReach, taxiRideHeight, taxiStockWheels, monsterWheels, looseWheels, updateTaxiPaint, setCarCount, mesh,
     settleTaxiSign,
     wheelMesh, barMesh, update, warmup,

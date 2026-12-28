@@ -577,6 +577,8 @@ final class Car {
     /// The shop's monster wheels: on, how far up they stand the drawn taxi, and its climb over a car (Game/Rollover.swift).
     var monster = false
     var ride = 0.0, overLift = 0.0, overRoll = 0.0, overPitch = 0.0
+    /// ...and how they let it down as they wear out (Game/TireWear.swift).
+    var limpLift = 0.0, limpRoll = 0.0, limpPitch = 0.0
     var stageSignal: String? = nil
     var stageLampsOff = false
     var pullover = 0.0, pulloverSlope = 0.0

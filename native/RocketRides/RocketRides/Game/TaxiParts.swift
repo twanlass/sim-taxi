@@ -140,6 +140,8 @@ final class TaxiPartsRig {
     private let wheels: [KitNode]
     /// The monster wheels, the front pair first, and the axles and coils they show under the car.
     private let monster: [KitNode], monsterFrame: KitNode?
+    /// A second set, hidden, for when they burst (Game/TireWear.swift): straight under the taxi, in `monster`'s order.
+    private let loose: [KitNode]
     private var roll = 0.0, rearRoll = 0.0
     /// The shell's vertices ahead of its stock rear wheels (`bodyCount`); nil from an older kit.
     private let bodyVertices: Int?
@@ -153,9 +155,17 @@ final class TaxiPartsRig {
         func hang(_ name: String, on parent: KitNode) -> KitNode? {
             kit.node(name, under: taxi) ?? kit.node(name).map { kit.clone($0, under: parent) }
         }
-        monster = ["front-left", "front-right", "rear-left", "rear-right"].compactMap { at in
+        let corners = ["front-left", "front-right", "rear-left", "rear-right"]
+        let fitted: [KitNode] = corners.compactMap { at in
             let steered = at == "front-left" ? "taxi-wheel-left" : at == "front-right" ? "taxi-wheel-right" : nil
             return hang("taxi-part-monster-\(at)", on: steered.flatMap { kit.node($0, under: taxi) } ?? taxi)
+        }
+        monster = fitted
+        loose = fitted.count < 4 ? [] : corners.indices.map { k in
+            let name = "taxi-part-monster-loose-\(corners[k])"
+            let n = kit.node(name, under: taxi) ?? kit.clone(fitted[k], under: taxi, named: name)
+            n.visible = false
+            return n
         }
         monsterFrame = hang("taxi-part-monster-frame", on: taxi)
         if monster.count != 4 || monsterFrame == nil { print("[native] taxi: the kit lacks the monster wheels: graft them") }
@@ -197,6 +207,43 @@ final class TaxiPartsRig {
         rearRoll -= step(rear ?? dist)
         // Front pair first (`init`).
         for (n, w) in (fit.monster ? monster : wheels).enumerated() { w.setEuler(0, 0, n < 2 ? roll : rearRoll) }
+    }
+
+    /// What Game/TireWear.swift moves: the fitted set bent on its hubs, and the loose one in the air. `taxi`: the
+    /// node they are all under.
+    func tires(kit: Kit) -> TireWear.Wheels {
+        func at(_ front: Bool, _ side: Double) -> Int { (front ? 0 : 2) + (side < 0 ? 0 : 1) }
+        return TireWear.Wheels(
+            shown: { [unowned self] in monster.contains { $0.visible } },
+            turn: { [unowned self] front in front ? roll : rearRoll },
+            bend: { [unowned self] front, side, x, y, wide in
+                guard !monster.isEmpty else { return }
+                let w = monster[at(front, side)]
+                w.setEuler(x, y, front ? roll : rearRoll)
+                w.scale = SIMD3(1, 1, Float(wide))
+            },
+            pose: { [unowned self] front, side in
+                guard !monster.isEmpty else { return (V3(0, 0, 0), Q4(0, 0, 0, 1)) }
+                let w = monster[at(front, side)]
+                var p = w.position, q = w.quaternion
+                // The front pair hang on the stock wheels, which steer.
+                if front {
+                    let hub = kit.nodes[w.parent]
+                    p = hub.position + hub.quaternion.act(p)
+                    q = hub.quaternion * q
+                }
+                let v = q.vector
+                return (V3(Double(p.x), Double(p.y), Double(p.z)), Q4(Double(v.x), Double(v.y), Double(v.z), Double(v.w)))
+            },
+            fly: { [unowned self] front, side, pose in
+                guard !loose.isEmpty else { return }
+                let w = loose[at(front, side)]
+                w.visible = pose != nil
+                guard let p = pose else { return }
+                w.position = SIMD3(Float(p.at.x), Float(p.at.y), Float(p.at.z))
+                w.quaternion = simd_quatf(ix: Float(p.turn.x), iy: Float(p.turn.y), iz: Float(p.turn.z), r: Float(p.turn.w))
+                w.scale = SIMD3(repeating: Float(p.scale))
+            })
     }
 
     // MARK: The patches

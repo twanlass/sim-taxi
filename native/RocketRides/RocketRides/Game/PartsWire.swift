@@ -3,7 +3,7 @@ import simd
 
 // main.js's wiring of the shop's parts: what is on the taxi (`garageParts`, `wearParts`), each part's
 // logic built over the taxi and the board, and what they shake, throw, buzz and sound. The logic is
-// StreetParts, Magnet, Ejector, Goose, Squawk, Disco and SlideSparks.swift; the meshes PartsMesh.swift.
+// StreetParts, Magnet, Ejector, Goose, Squawk, Disco, Mohawk and SlideSparks.swift; the meshes PartsMesh.swift.
 //
 // Nothing here acts on a celebrity's photographers or a special rider: those are not in the app.
 
@@ -31,10 +31,12 @@ final class PartsWire {
     let goose: Goose
     let squawk = Squawk()
     let disco: Disco
+    let mohawk: Mohawk
     let trail: PaintTrail
     private(set) var slides: SlideSparks! = nil
     /// Nil under `-partdamage classic`, and until there is a taxi to damage.
     private(set) var loss: PartLoss? = nil
+    private(set) var tires: TireWear? = nil
     private var fx: PartsFx? = nil
     private let drops: KitNode?
     private unowned let game: Game
@@ -68,6 +70,7 @@ final class PartsWire {
                       },
                       pose: { rig.goose = $0 })
         disco = Disco(taxi: taxi, rig: rig, fitted: { rig.has("disco") })
+        mohawk = Mohawk(taxi: taxi, height: { rig.pose().position.y }, fitted: { rig.has("mohawk") }, pose: { rig.crest = $0 })
         trail = PaintTrail(rng: Rng(Int(game.runSeed) + 877))
         drops = game.kit?.node(PaintTrail.poolName)
         drops?.visible = true   // baked hidden, empty
@@ -96,6 +99,7 @@ final class PartsWire {
     /// car. Whoever changes `owned` calls this after.
     func wear() {
         if loss == nil, let crash = game.crash { breakable(crash) }
+        if tires == nil, let crash = game.crash { wearing(crash) }
         rig.fitted = owned.parts()
         let gear = owned.gear(), taxi = game.traffic.taxi
         taxi.armor = gear.armor
@@ -133,6 +137,36 @@ final class PartsWire {
         loss = l
     }
 
+    /// main.js `tireWear`: what the monster wheels do as they run out.
+    private func wearing(_ crash: CrashWire) {
+        guard let kit = game.kit, let mesh = game.taxiMesh else { return }
+        let game = self.game
+        let t = TireWear(taxi: game.traffic.taxi, group: crash.taxiRig.group, wheels: mesh.parts.tires(kit: kit),
+                         left: { [unowned self] in owned.left("monster") ?? 0 })
+        t.onPuff = { [unowned game] x, z, soft in
+            game.fx?.dust.burst(x, z, game.traffic.taxi.yaw + Double.pi, 1 + Int(soft.rounded()), 0.3, linger: 0.4)
+        }
+        t.onBurst = { [unowned self, unowned game] at in
+            owned.lose("monster")
+            wear()
+            let yaw = game.traffic.taxi.yaw
+            for p in at {
+                game.fx?.dust.burst(p.x, p.z, yaw, 7, 0.5, ring: 0.4, linger: 0.4)
+                game.fx?.sparks.burst(p.x, p.y, p.z, yaw + Double.pi, 6, 6)
+            }
+            game.camera.kickShake(0.7)
+            game.onCrashCue?(.crushBang(gain: 0.5, rate: 1.6))
+            game.onFlow?(.popLabel("Tires burst!", worn: true))
+        }
+        t.onBounce = { [unowned game] at in game.fx?.dust.burst(at.x, at.z, 0, 3, 0.3) }
+        tires = t
+    }
+    /// One car flattened: the set counts itself down over the taxi.
+    func rolledOver() {
+        guard let left = owned.spend("monster") else { return }
+        if left == 0 { tires?.spent() } else { game.onFlow?(.popLabel("\(left) left", worn: left <= WORN)) }
+    }
+
     /// The garage's lift: `ids` on the drawn taxi, the glove out where it can be seen, and nothing the car
     /// drives by. `wear` puts back what is really fitted.
     func tryOn(_ ids: PartLevels) {
@@ -162,6 +196,7 @@ final class PartsWire {
             squawk.update(dt, from: (at: bill.at, way: bill.way, carry: V3(cos(taxi.yaw) * taxi.v, 0, -sin(taxi.yaw) * taxi.v)))
         } else { squawk.update(dt) }
         disco.update(dt)
+        mohawk.update(dt)
         // The chameleon paint: new colours every shift.
         game.taxiMesh?.parts.paint.setCoat(game.waves.state.wave)
     }
@@ -200,6 +235,7 @@ final class PartsWire {
         squawk.reset()
         glove.reset()
         disco.reset()
+        mohawk.reset()
         trail.reset()
     }
 
