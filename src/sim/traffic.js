@@ -1847,16 +1847,16 @@ function blockPulloverFor(car) {
 
 // --- Going round something parked at the kerb ------------------------------------------
 //
-// The ramp truck (game/ramptruck.js) stands against the kerb in one lane, 2.36 wide in a lane 4.5
-// from kerb to centreline. That leaves 2.1 for a 1.7 car, so traffic goes round it **inside its own
-// lane**: it moves `SKIRT` toward the centreline, passes, and moves back. Nothing pulls out in front of
+// The ramp truck (game/ramptruck.js) stands against the kerb in one lane, 2.7 wide in a lane 4.5
+// from kerb to centreline. That leaves 1.75 for a 1.7 car, so traffic goes round it **without changing
+// lanes**, its far side about 0.1 over the line: it moves `SKIRT` toward the centreline, passes, and moves back. Nothing pulls out in front of
 // anything, the lane stays open, and the signals and queues never hear about it.
 //
 // The offset is a function of *where the car is* rather than something eased over time, so a car held
 // at the red beside the truck stays beside it, and a tool can work it out for any point. It starts in
 // the junction before the lane and ends in the one after, which is why `rigSpot` measures a turning car
 // against the lane it is coming from or going to. Render-only, like the pull-over.
-export const SKIRT = 1.2;
+export const SKIRT = 1.5;
 const SKIRT_IN = 6.5;          // road taken to move over...
 const SKIRT_OUT = 5;           // ...and to come back
 let parkedRigs = [];

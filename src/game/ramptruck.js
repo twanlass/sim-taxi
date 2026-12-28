@@ -18,7 +18,7 @@ import {
 // **Scenery that is a move.** Two of them stand in the same place all run, off the city seed, so they
 // are something the player learns and plans a line through, like the arched bridges, and a city with a
 // far-off river still has Big Air in it. Three systems meet at one:
-//  - Traffic moves over inside its own lane and back (`setParkedRigs` in sim/traffic.js). The lane is
+//  - Traffic moves over beside it and back (`setParkedRigs` in sim/traffic.js). The lane is
 //    not closed and no light is any different.
 //  - Free driving goes up it and off it (`ramps` in game/freedrive.js, `planRampAir` in sim/traffic.js):
 //    over the cab, across the junction, and down in the street beyond.
@@ -44,7 +44,7 @@ const LAND_HOLD = 1.5;
 
 // The taper, from the kerb out to the truck's outer corner: along the lane, and across it from the
 // truck's middle (+ is the kerb).
-const CONES = [[0.35, 0.86], [1.05, 0.24], [1.75, -0.38], [2.45, -1]];
+const CONES = [[0.35, 1], [1.05, 0.28], [1.75, -0.44], [2.45, -1.16]];
 const CONE_KNOCK = 1.65;
 const CONE_G = 26;
 const CONE_BACK = 70;          // once the taxi is this far off, somebody has stood them up again
@@ -146,7 +146,7 @@ export function createRampTrucks(scene, plan, rng) {
   if (!plan.length) return { group, plan, cones: [], update() {}, reset() {}, onKnock() {} };
 
   plan.forEach((p, n) => {
-    const truck = createRampTruckMesh();
+    const truck = createRampTruckMesh(p.dx ? 1 : -1);
     truck.name = `ramp-truck-${n}`;
     truck.position.set(p.x, 0, p.z);
     truck.rotation.y = p.yaw;

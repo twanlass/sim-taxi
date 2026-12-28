@@ -2,13 +2,14 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bakeColor, setFinish, propMaterial, FINISH, srcTag } from '../util/geo.js';
 import { PALETTE, color } from '../palette.js';
+import { hazardPlate } from './bridge.js';
 import { wheelAnchors, wheelGeometry } from './wheels.js';
 import { truckCabGeometry, TRUCK_LEN, TRUCK_W, TRUCK_CHASSIS_TOP } from '../sim/traffic.js';
 
 // The parked flatbed with its bed let down behind it, like a flatbed tow truck's (Tyler, 2026-12-28: "the
 // existing flatbed truck. But make the bed tilted like a ramp"). The cab and chassis are the fleet's
-// own, which is what the flatbed in traffic is (game/flatbed.js), and the bed wears that one's planks
-// and rails. game/ramptruck.js parks it.
+// own, which is what the flatbed in traffic is (game/flatbed.js), and the bed is
+// steel where that one's is planks. game/ramptruck.js parks it.
 //
 // The bed is longer than the one in traffic, 6.5 units against 3.5: it has to clear the back of the
 // chassis on its way from the road to behind the cab, and at 3.5 it would do that at 40 degrees. It has
@@ -18,8 +19,8 @@ import { truckCabGeometry, TRUCK_LEN, TRUCK_W, TRUCK_CHASSIS_TOP } from '../sim/
 // origin is on the road at the bed's toe, on the truck's centreline: every number the launch needs is
 // a distance from there.
 
-/** The bed's width: past the cab and the chassis (2.0) on both sides (Tyler: "a little wider than the truck cab"). */
-export const RIG_W = TRUCK_W + 0.36;
+/** The bed's width: past the cab and the chassis (2.0) on both sides (Tyler: "a little wider than the truck cab", then "wider still"). */
+export const RIG_W = TRUCK_W + 0.7;
 const BED_T = 0.14;
 /** The road the bed takes to get up to the back of the chassis, which it rests on. */
 const TAIL_RUN = 3.3;
@@ -37,25 +38,29 @@ export const RIG_LEN = TRUCK_X + TRUCK_LEN / 2;
 const TOE = 0.22;                             // where the slope is as high as the bed is thick
 const slopeY = (x) => x * SLOPE;
 
-const paint = (geometry, name) => setFinish(bakeColor(geometry, color(name)), FINISH.MATTE);
+const paint = (geometry, name, finish = FINISH.MATTE) => setFinish(bakeColor(geometry, color(name)), finish);
 
 /** A box lying on the slope: `x0` to `x1` along the road, its underside `lift` off the bed's top. */
-function onSlope(x0, x1, h, d, lift, z, name) {
+function onSlope(x0, x1, h, d, lift, z, name, finish) {
   const along = (x1 - x0) / Math.cos(RAMP_TH);
   const g = new THREE.BoxGeometry(along, h, d);
   g.translate(along / 2, h / 2 + lift, z);
   g.rotateZ(RAMP_TH);
   g.translate(x0, slopeY(x0), 0);
-  return paint(g, name);
+  return paint(g, name, finish);
 }
 
-/** The bed: the flatbed's planks and side rails (`flatbedDeckGeometry` in geometry/crate.js), tipped. */
-export function tiltedBedGeometry() {
+/** The bed: steel plate with a rail down each side, tipped (Tyler, 2026-12-28: "make it a metal bed"). */
+export function tiltedBedGeometry(lean = 1) {
   const parts = [];
-  parts.push(onSlope(TOE, RAMP_LEN, BED_T, RIG_W, -BED_T, 0, 'flatbedDeck'));
+  parts.push(onSlope(TOE, RAMP_LEN, BED_T, RIG_W, -BED_T, 0, 'rampBed', FINISH.METAL));
+  // The joints between its plates, or it is one blank grey card.
+  for (let x = 2.05; x < RAMP_LEN - 0.4; x += 0.95) {
+    parts.push(onSlope(x, x + 0.06, 0.015, RIG_W - 0.2, 0, 0, 'rampBedRail'));
+  }
   for (const side of [-1, 1]) {
     // Stopping short of the toe, as the flatbed's stop short of the tail.
-    parts.push(onSlope(1.1, RAMP_LEN, 0.36, 0.1, -BED_T - 0.02, side * (RIG_W / 2 - 0.04), 'flatbedRail'));
+    parts.push(onSlope(TOE + 1, RAMP_LEN, 0.36, 0.1, -BED_T - 0.02, side * (RIG_W / 2 - 0.04), 'rampBedRail', FINISH.METAL));
     // The ram that tips it, off the chassis.
     const x0 = TAIL_RUN + 1.1;
     const x1 = RAMP_LEN - 0.35;
@@ -66,15 +71,16 @@ export function tiltedBedGeometry() {
     ram.translate((x0 + x1) / 2, (y0 + y1) / 2, side * 0.62);
     parts.push(paint(ram, 'garbageMetal'));
   }
-  // The toe, striped across the road like the roadworks' own: what says the bed is down.
-  const STRIPES = 6;
+  // The base, in the drawbridge's own slanted black and yellow warning paint. `lean` picks the slant: the
+  // view is a fixed diagonal, so one of the two runs straight up the screen and reads as not slanted.
   const W = RIG_W - 0.04;
-  const w = W / STRIPES;
-  for (let n = 0; n < STRIPES; n++) {
-    parts.push(onSlope(TOE, TOE + 0.6, 0.03, w, 0, -W / 2 + w * (n + 0.5), n % 2 ? 'hazardDark' : 'hazardYellow'));
+  for (const g of hazardPlate(0, 0.96, -W / 2, W / 2, 0, 0.03, lean)) {
+    g.rotateZ(RAMP_TH);
+    g.translate(TOE, slopeY(TOE), 0);
+    parts.push(setFinish(g, FINISH.MATTE));
   }
   const flat = parts.map((p) => {
-    const g = p.toNonIndexed();
+    const g = p.index ? p.toNonIndexed() : p;
     g.deleteAttribute('uv');
     return g;
   });
@@ -84,7 +90,7 @@ export function tiltedBedGeometry() {
 }
 
 /** The truck and its bed, as the fleet draws the truck: a painted cab and chassis, the bed on it. */
-export function createRampTruckMesh() {
+export function createRampTruckMesh(lean = 1) {
   const group = new THREE.Group();
   group.name = 'ramp-truck';
   const add = (geometry, material, x = 0, y = 0, z = 0) => {
@@ -101,6 +107,7 @@ export function createRampTruckMesh() {
   for (const a of wheelAnchors(TRUCK_LEN, TRUCK_W).filter((w) => w.front)) {
     add(wheelGeometry(), body, TRUCK_X + a.x, a.y, a.z);
   }
-  add(tiltedBedGeometry(), propMaterial()).name = 'ramp-truck-bed';
+  const bed = tiltedBedGeometry(lean);
+  add(bed, propMaterial({ gloss: { geometry: bed, floor: 0 } })).name = 'ramp-truck-bed';
   return group;
 }

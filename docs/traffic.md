@@ -2702,8 +2702,8 @@ no HP, nothing in `sim/collisions.js`.
 ## The parked ramp trucks
 
 `src/game/ramptruck.js`, `src/geometry/ramptruck.js`, and the ramp half of `sim/traffic.js` and
-`game/freedrive.js`. The flatbed's cab, chassis, planks and rails, parked at
-the kerb with the bed tilted down to the road like a tow truck's and four cones tapering out behind it (Tyler, 2026-12-27:
+`game/freedrive.js`. The flatbed's cab and chassis with a steel bed 2.7 wide
+(the cab is 2.0) and slanted yellow and black warning paint across its base, parked at the kerb with the bed tilted down to the road like a tow truck's and four cones tapering out behind it (Tyler, 2026-12-27:
 "traffic sort of goes around it in the lane. But of course, you being a taxi, you just drive straight up and launch off
 the ramp"). `?ramptruck=classic` has none.
 
@@ -2719,10 +2719,10 @@ ring road is used only when the inside of the city has no room. They always face
 -Z): the bed climbs at 27 degrees and the camera looks down at 33, so from the front there is only a
 sliver of it.
 
-**Traffic goes round inside its own lane.** No lane is closed and no light changes. `setParkedRigs`
-tells the traffic model where they are and `skirtAt` moves the *drawn* car up to `SKIRT` = 1.2
-toward the centreline and back; the car's place in its queue never changes. The closest any
-passes is 0.19, and it would overlap by 1.01 without the move. Systems that stop things at the kerb
+**Traffic goes round without changing lanes.** No lane is closed and no light changes. `setParkedRigs`
+tells the traffic model where they are and `skirtAt` moves the *drawn* car up to `SKIRT` = 1.5
+toward the centreline and back, which puts its far side about 0.1 over the line; the car's place in its queue never changes. The closest any
+passes is 0.15, and it would overlap by 1.35 without the move. Systems that stop things at the kerb
 (bag piles, the fire, roadworks, street props, the race's start line) skip the lane (`isRigLane`).
 
 **The taxi goes up it.** Free driving only: within 14 units and lined up, the collider lets go of

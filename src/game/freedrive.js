@@ -787,7 +787,7 @@ export const NUDGE_LOOK = 6;
 // the nose touching it, and up to `RAMP_CATCH` off its middle. The lane's own centre is 1.25 off, so a
 // taxi that just drives down its lane goes up it, and one steered out by the centreline goes past.
 const RAMP_REACH = 2.4;
-const RAMP_CATCH = 1.7;
+const RAMP_CATCH = 2;
 // How far back from the toe a taxi lined up on it stops seeing the truck as a wall.
 const RAMP_FUNNEL = 14;
 // How much of the climb it takes to get to the middle of the deck.
