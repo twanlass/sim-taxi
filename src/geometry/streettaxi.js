@@ -498,7 +498,7 @@ export function streetParts(T = STREET) {
     roofY: TOP + T.cabin,
     brokenScreen: (...hole) => brokenScreenGeometry(T, ...hole),
     bar: (level) => streetBar(T, level),
-    motor: (level) => streetMotor(T, level),
+    motor: (level, rocket) => streetMotor(T, level, rocket),
     gloss: () => ({ geometry: new THREE.BoxGeometry(3.4, 1.5, 1.7).translate(0, 1.35, 0), floor: SILL_Y, amount: 1.33 }),
   };
 }
@@ -568,8 +568,29 @@ export const SIDE_PIPE = Object.freeze({
   x: (MOUTHS[0][0] + MOUTHS[1][0]) / 2, side: (MOUTHS[0][1] + MOUTHS[1][1]) / 2,
 });
 
-/** The hot rod motor through the hood, and its side pipes. */
-export function streetMotor(T, level) {
+/** Rings of [x, y, half width, half height] with round corners, for `skin`. */
+const squared = (rings) => rings.map(([x, y, w, h]) => Array.from({ length: 32 }, (_, i) => {
+  const a = (i / 32) * PI * 2;
+  return V3(x, y + h * Math.sign(sin(a)) * Math.abs(sin(a)) ** 0.4, w * Math.sign(cos(a)) * Math.abs(cos(a)) ** 0.4);
+}));
+/** The motor's intake once the rocket is on: one steel scoop nearly the hood's own width, hollow, over the blower. */
+function wideScoop(y) {
+  return [
+    paint(skin(squared([[-0.52, y - 0.14, 0.3, 0.05], [-0.36, y - 0.06, 0.46, 0.12], [0, y, 0.54, 0.18], [0.4, y + 0.01, 0.58, 0.2]]), { caps: false }), 'partSteel', FINISH.METAL),
+    paint(skin(squared([[0.38, y + 0.01, 0.58, 0.2], [0.4, y + 0.01, 0.61, 0.23], [0.47, y + 0.01, 0.61, 0.23], [0.49, y + 0.01, 0.58, 0.2], [0.48, y + 0.01, 0.55, 0.17]]), { caps: false }), 'bumperChrome'),
+    // Turned inside out, across a middle it is the same on both sides of.
+    paint(skin(squared([[0.14, y, 0.5, 0.13], [0.48, y + 0.01, 0.55, 0.17]]), { caps: false }).scale(1, 1, -1), 'taxiTrim'),
+    box(0.02, 0.27, 1.01, 0.14, y, 0, 'taxiTrim'),
+    box(0.05, 0.36, 0.06, 0.43, y + 0.01, 0, 'bumperChrome'),
+    ...[-0.3, 0.3].map((z) => box(0.3, 0.03, 0.1, -0.02, y + 0.185, z, 'taxiTrim')),
+  ];
+}
+/** The rocket's fuel lines, from the motor back along the belt to the trunk. */
+const fuelLines = () => [-1, 1].map((s) => tube([[0.95, 1.6, s * 0.42], [0.72, 1.6, s * 0.7], [0.45, 1.57, s * 0.835],
+  [-0.3, 1.57, s * 0.85], [-0.95, 1.57, s * 0.8], [-1.15, 1.6, s * 0.62]], 0.048, 'partRed', 8, 40));
+
+/** The hot rod motor through the hood, and its side pipes. With the `rocket` on the trunk it breathes through more. */
+export function streetMotor(T, level, rocket = false) {
   const m = T.motor;
   const X = 1.17;
   const deck = TOP + T.hoodRise + T.hoodCrown * 0.6;
@@ -590,11 +611,13 @@ export function streetMotor(T, level) {
   // The intake: one rounded chrome shell, wide and hollow at the front, three red throats set back in it.
   const k = T.scoop;
   const sy = 0.12 + blower + 0.11 * k;
+  if (rocket) own.push(...wideScoop(sy - 0.02));
   const ring = (x, w, h) => [...arc(w - h, 0, h, -PI / 2, PI / 2, 4), ...arc(h - w, 0, h, PI / 2, PI * 1.5, 4)].map((p) => V3(x * k, sy + p.y * k, p.x * k));
-  own.push(paint(skin([ring(-0.28, 0.2, 0.05), ring(-0.24, 0.27, 0.1), ring(0.2, 0.32, 0.125), ring(0.27, 0.325, 0.13), ring(0.275, 0.29, 0.1), ring(0.17, 0.28, 0.09)]), 'bumperChrome'));
-  own.push(paint(skin([ring(0.172, 0.28, 0.09), ring(0.18, 0.279, 0.089)]), 'taxiTrim'));
-  for (const z of [-0.185, 0, 0.185]) own.push(rod(T.throat * k, 0.03, 'x', 0.2 * k, sy, z * k, 'partRed', undefined, 12));
+  if (!rocket) own.push(paint(skin([ring(-0.28, 0.2, 0.05), ring(-0.24, 0.27, 0.1), ring(0.2, 0.32, 0.125), ring(0.27, 0.325, 0.13), ring(0.275, 0.29, 0.1), ring(0.17, 0.28, 0.09)]), 'bumperChrome'));
+  if (!rocket) own.push(paint(skin([ring(0.172, 0.28, 0.09), ring(0.18, 0.279, 0.089)]), 'taxiTrim'));
+  for (const z of rocket ? [] : [-0.185, 0, 0.185]) own.push(rod(T.throat * k, 0.03, 'x', 0.2 * k, sy, z * k, 'partRed', undefined, 12));
   for (const g of own) parts.push(at(g.scale(m, m, m)));
+  if (rocket) parts.push(...fuelLines());
   for (const s of [-1, 1]) {
     const { y, splay } = SIDE_PIPE;
     SIDE_PIPE.mouths.forEach(([x, out], j) => {

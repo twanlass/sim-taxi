@@ -3476,7 +3476,8 @@ calls `setTaxiFit` for the four looks above and hands the rest to the rig, the c
   The crash tape gets them as a node of their own (`SeatedRiderNode`, `GuestTape.swift`). The air behind an
   ejected rider is one node, `eject-stream`, whose every corner is rewritten as a `TaxiPatch`.
 - **The rocket engine is a group, grafted whole** (`kitgraft.mjs --worn jet`): `taxi-jet`, the engine and four flames, one
-  shown at a time. Its shake and its fire are `PartsRig.jet`, which is on the crash tape as a node of its own
+  shown at a time. The same graft brings its steel trunk (`taxi-part-jet-mount`) and the motor with the scoop
+  (`taxi-part-motor-rocket`), which `PartsMesh` shows in the plain motor's place. Its shake and its fire are `PartsRig.jet`, which is on the crash tape as a node of its own
   (`JetTapeNode`), since on the web they are meshes on the taxi's tree.
 - The ball's stars are clones of the fender's glint quad.
 

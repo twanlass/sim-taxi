@@ -23,7 +23,7 @@ import {
 } from './rooftoys.js';
 import { mirrorBallMaterial } from './mirrorball.js';
 import { unlitMaterial } from '../util/geo.js';
-import { JET, JET_FLAMES, jetFlameGeometry, jetGeometry } from './jetengine.js';
+import { JET, JET_FLAMES, jetFlameGeometry, jetGeometry, jetMountGeometry } from './jetengine.js';
 import { SEAT, SEAT_COIL, seatBaseGeometry, seatGeometry, seatSpringGeometry, seatSqueeze } from './ejectorseat.js';
 import { magnetGeometry, magnetMountGeometry, MAGNET_FOOT } from './magnet.js';
 import { flexTo } from './flex.js';
@@ -715,6 +715,8 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
   };
   const bar = mesh('taxi-part-bar');
   const motor = mesh('taxi-part-motor');
+  // The same motor once the rocket is on the trunk: a scoop as wide as the hood, and the fuel lines back to it.
+  const rocketMotor = mesh('taxi-part-motor-rocket');
   // The boxing glove (geometry/boxingglove.js), about its mount on the hood's lip: the plate, the coil bent
   // from it to wherever the fist is, and the fist. The seat is the hood's own hinge, so a sprung hood takes
   // the plate up with it.
@@ -773,6 +775,8 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
   jetRig.position.set(JET.x, JET.y, 0);
   trunkLoad.add(jetRig);
   const jetMesh = mesh('taxi-part-jet', jetRig);
+  // The steel trunk it is sunk in: on the lid, and still while the engine shakes.
+  const jetMount = mesh('taxi-part-jet-mount', trunkLoad);
   const jetFire = unlitMaterial({ vertexColors: true });
   const jetFlames = Array.from({ length: JET_FLAMES }, (_, n) => {
     const m = new THREE.Mesh(jetFlameGeometry(n), jetFire);
@@ -983,7 +987,11 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
       if (fitted.bar) wear(bar, get(`bar${fitted.bar}`, () => (BODY ? BODY.bar(LOOK.bar) : bullBarGeometry(fitted.bar))));
       setShown(bar, fitted.bar > 0);
       if (fitted.engine) wear(motor, get(`motor${fitted.engine}`, () => (BODY ? BODY.motor(LOOK.motor) : motorGeometry(fitted.engine))));
-      setShown(motor, fitted.engine > 0);
+      // The old box body keeps the one motor.
+      const fed = Boolean(BODY && fitted.engine && fitted.jet);
+      if (fed) wear(rocketMotor, get('motor-rocket', () => BODY.motor(LOOK.motor, true)));
+      setShown(motor, fitted.engine > 0 && !fed);
+      setShown(rocketMotor, fed);
       for (const w of wheels) {
         const { side } = w.userData;
         if (fitted.tyres) wear(w, get(`wheel${fitted.tyres}${side}`, () => (BODY ? BODY.wheel(LOOK.wheel, side) : dressWheelGeometry(fitted.tyres, side))));
@@ -1019,8 +1027,12 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
         placeSeat();
       }
       for (const m of [seatBase, seatCoil, seatMesh]) setShown(m, fitted.eject > 0);
-      if (fitted.jet) wear(jetMesh, get('jet', jetGeometry));
+      if (fitted.jet) {
+        wear(jetMesh, get('jet', jetGeometry));
+        wear(jetMount, get('jet-mount', jetMountGeometry));
+      }
       setShown(jetMesh, fitted.jet > 0);
+      setShown(jetMount, fitted.jet > 0);
       if (!fitted.jet) for (const m of jetFlames) m.visible = false;
       if (fitted.goose) {
         wear(gooseBody, get('goose', gooseBodyGeometry));

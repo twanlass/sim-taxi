@@ -29,8 +29,8 @@ enum MAGNET {
 }
 /// geometry/ejectorseat.js `SEAT`, `SEAT_COIL`.
 enum SEAT { static let x = -1.46, y = 1.535, rest = 0.3, hipX = 0.02, hipY = 0.42, top = 1.2, coilFrom = 0.07 }
-/// geometry/jetengine.js `JET`: the middle of its barrel, and how far back the nozzle ends.
-enum JET { static let x = -1.62, y = 2.13, tail = 0.86 }
+/// geometry/jetengine.js `JET`: the engine's own origin, and how far back the nozzle ends.
+enum JET { static let x = -1.3, y = 1.72, tail = 0.96 }
 private let SEAT_TURNS = 5.0, SEAT_WIRE_R = 0.045
 /// `seatSqueeze`: how flat the wire has to go for the turns to fit in `length` of coil.
 func seatSqueeze(_ length: Double) -> Double { min(1, length / (SEAT_TURNS * SEAT_WIRE_R * 2)) }

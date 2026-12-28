@@ -5779,8 +5779,9 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       // its mount, twenty-one, and the ejector seat, its plate and its spring, twenty-four. The roof's take it to
       // thirty without the mirror ball, whose tiles have no paint to light. And the two back doors that
       // swing open for a rider (`openDoor`, geometry/streettaxi.js): thirty-two.
-      // The roof's had one hat, and there are three: thirty-four. And the rocket engine and the extra life's halo: thirty-six.
-      moved.filter(Boolean).length === 36
+      // The roof's had one hat, and there are three: thirty-four. And the rocket engine, its steel trunk and the
+      // motor with its scoop, and the extra life's halo: thirty-eight.
+      moved.filter(Boolean).length === 38
       && new Set(movedTo).size === 1
       && back.every((h, n) => h === dark[n]),
       `${moved.filter(Boolean).length} parts moved to ${new Set(movedTo).size} value(s), all restored ${back.every((h, n) => h === dark[n])}`);
@@ -14687,7 +14688,14 @@ function rideToPickup() {
 
     // The rocket engine (game/jet.js): dark until Loco Mode, one flame at a time while it is on, and out after.
     {
+      const up = () => ['motor', 'motor-rocket', 'jet-mount'].filter((n) => car.group.getObjectByName(`taxi-part-${n}`).visible).join();
+      car.setParts({ engine: 1, jet: 0 });
+      const before = up();
+      car.setParts({ engine: 0, jet: 1 });
+      const alone = up();
       car.setParts({ engine: 1, jet: 1 });
+      check('the rocket brings its steel trunk, and the hot rod motor changes for the one with the scoop',
+        before === 'motor' && alone === 'jet-mount' && up() === 'motor-rocket,jet-mount', `${before} | ${alone} | ${up()}`);
       const cab = { x: 0, z: 0, yaw: 0, v: 20, crashed: false, staged: false };
       let on = true;
       const jet = createJet({ taxi: cab, group: car.group, ...car.jet, fitted: () => on });
@@ -14805,8 +14813,8 @@ function rideToPickup() {
   // Two more for the chrome bumpers (geometry/bumpers.js), masked without a rim for the reason the
   // damage pieces are: a 0.2 bar inside the shell's hull, too thin to carry one of its own. The
   // damage pieces include the chequer on the shut bonnet and boot, which go when their lid opens.
-  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 64,
-    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 24 garage parts + the rocket's 4 flames)`);
+  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 66,
+    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 26 garage parts + the rocket's 4 flames)`);
 
   // Every vehicle drawn as ordinary meshes — a `skin` in sim/traffic.js — wears its own outline
   // (`outlineVehicle`): the instanced pool in game/carghosts.js reads instances, and these have

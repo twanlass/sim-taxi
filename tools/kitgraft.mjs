@@ -7,6 +7,7 @@
  *     [--worn beanie,jet]       shop parts: each is fitted once, and a copy of `taxi-part-<id>` grafted (one mesh, as
  *                               the hats are), or of the group `taxi-<id>` if it has one, which Game/PartsMesh.swift
  *                               puts on the taxi
+ *                               puts on the taxi. The rocket brings the steel trunk it is sunk in and the motor with its scoop
  *     [--swap drawbridge]       a web change to the shape of something the kit already has: its subtree is
  *                               rewritten in place, node for node, so the two trees must match by name and order
  *
@@ -51,14 +52,17 @@ await page.waitForTimeout(Number(arg('wait', '4000')));
 names.push(...await page.evaluate((ids) => {
   const { traffic, scene } = window.__taxi;
   const taxi = scene.getObjectByName('taxi');
-  return ids.map((id) => {
-    traffic.setTaxiParts({ [id]: 1 });
+  // What a part puts on the taxi beside itself, and the part it has to be on with to do it.
+  const besides = { jet: { on: { engine: 1 }, meshes: ['taxi-part-jet-mount', 'taxi-part-motor-rocket'] } };
+  return ids.flatMap((id) => {
+    const also = besides[id] ?? { on: {}, meshes: [] };
+    traffic.setTaxiParts({ ...also.on, [id]: 1 });
     // The group itself: a copy of its fire is not on the bloom's list, and this page is thrown away.
     const part = taxi.getObjectByName(`taxi-${id}`) ?? taxi.getObjectByName(`taxi-part-${id}`).clone();
-    traffic.setTaxiParts({ [id]: 0 });
-    part.visible = false;
-    scene.add(part);
-    return part.name;
+    const all = [part, ...also.meshes.map((name) => taxi.getObjectByName(name).clone())];
+    traffic.setTaxiParts({ ...Object.fromEntries(Object.keys(also.on).map((k) => [k, 0])), [id]: 0 });
+    for (const p of all) { p.visible = false; scene.add(p); }
+    return all.map((p) => p.name);
   });
 }, worn));
 // `tree` for the keys too: a mesh that is hidden now (a pool util/emptypools.js hides while it is
