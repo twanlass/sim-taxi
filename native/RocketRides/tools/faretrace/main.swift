@@ -65,7 +65,35 @@ let net = try RoadNet.load(URL(fileURLWithPath: args.count > 1 ? args[1] : "Data
 cityNet = net
 try FareCity.load(URL(fileURLWithPath: args.count > 2 ? args[2] : "Data/fares.json"))
 let seed = 296
-// A third argument, a kit: check the fare board's nodes are all in it by name, pose one frame, stop.
+// `faretrace Data/sim.json Data/fares.json spill`: two robo-taxis rammed on one spot, 200 times over. No two
+// riders may be sent to one corner, nor a new one spawned onto it while they are still in the air.
+if args.count > 3, args[3] == "spill" {
+    var spills = 0, shared = 0
+    for run in 0..<200 {
+        var options = FareSystem.Options()
+        options.race = { true }
+        let fares = FareSystem(Rng(run + 55), options)
+        setFareSeconds(9999)
+        let traffic = Traffic(net: net, rng: Rng(run + 44), count: 2)
+        let taxi = traffic.taxi, robo = traffic.cars.first { $0 !== taxi }!
+        fares.state.delivered = 1
+        var rides: [FareRide] = []
+        var spilled = false
+        for _ in 0..<(60 * 30) {
+            _ = fares.update(1.0 / 60, taxi)
+            if rides.count < 2, let fare = fares.stealable().first, let ride = fares.steal(fare, robo) { rides.append(ride) }
+            if !spilled, rides.count == 2, rides.allSatisfy({ $0.aboard }) {
+                for ride in rides where fares.robotSpill(ride, robo, taxi) != nil { spills += 1 }
+                spilled = true
+            }
+            let up = fares.slots.filter { $0.marker.groupVisible }.map { $0.marker.anchorPoint() }
+            if up.indices.contains(where: { a in up[..<a].contains { hypot($0.x - up[a].x, $0.z - up[a].z) < 3 } }) { shared += 1; break }
+        }
+    }
+    print("spill: \(spills) riders tipped out, \(shared) of 200 runs with two marks on one corner")
+    exit(spills > 0 && shared == 0 ? 0 : 1)
+}
+// A third argument, a kit: check that no baked rider icon shows, and the fare board's nodes are all in it by name, pose one frame, stop.
 if args.count > 3 {
     let kit = try Kit.load(URL(fileURLWithPath: args[3]))
     let pose = FaresPose(kit: kit)
@@ -79,6 +107,9 @@ if args.count > 3 {
          n.destRing?.rim, n.destRing?.fill, n.destRing?.sweep, n.destRing?.dot, n.kerbRing?.rim, n.kerbRing?.fill, n.kerbRing?.sweep, n.kerbRing?.dot]
             .filter { $0 == nil }.count
     }
+    // A head the bake caught over a rider must not show: the app draws its own.
+    let stray = pose.nodes.compactMap { $0 }.flatMap { kit.children(of: $0.marker) }.filter { $0.name.hasPrefix("glyph-") && $0.visible }.count
+    if stray > 0 { print("kit: \(stray) baked rider icons still showing"); exit(1) }
     let n0 = pose.nodes[0]
     print("kit: slots missing \(pose.missing), parts missing per slot \(parts), figure meshes \(n0?.figure.meshes.count ?? -1), robber kit \(n0?.figure.robberKit.count ?? -1), santa kit \(n0?.figure.santaKit.count ?? -1), luggage \(n0?.figure.luggage.keys.sorted() ?? []), curse layers \(n0?.curseLayers.count ?? -1)")
     exit(0)
