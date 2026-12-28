@@ -593,6 +593,37 @@
       @media (min-width: 540px) {
         #shift-bar { top: 0; height: var(--hud-row); }
       }
+      /* The item slot (game/itemslot.js): the one-use item in hand, under the cash. Its rim is a cone so
+         that it can run down (`--left`, 1 to 0) while an item is going. */
+      #item-slot[hidden] { display: none; }
+      #item-slot { width: 58px; height: 58px; margin-top: 6px; }
+      #item-slot .item-box {
+        width: 100%; height: 100%; box-sizing: border-box; padding: 3px; border-radius: 16px;
+        background: var(--slot-rim); display: grid; place-items: center;
+        filter: drop-shadow(0 2px 3px rgba(10, 21, 38, 0.35));
+        animation: item-in 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+      }
+      #item-slot .item-face { width: 100%; height: 100%; border-radius: 13px; background: var(--slot-face); overflow: hidden; }
+      #item-slot img { display: block; width: 100%; height: 100%; box-sizing: border-box; padding: 4px; transform-origin: 50% 0; }
+      #item-slot.is-running .item-box {
+        background: conic-gradient(var(--slot-hot) calc(var(--left) * 360deg), var(--slot-face) 0);
+        animation: item-running 0.36s ease-in-out infinite alternate;
+      }
+      #item-slot.is-spent .item-box { background: var(--slot-hot); transform-origin: 50% 0; animation: item-spent 0.55s cubic-bezier(0.3, 0, 0.6, 1) forwards; }
+      /* Off while the shop is up, so the way in plays as the taxi comes back out with what was bought. */
+      body.in-garage #item-slot .item-box { animation: none; }
+      @keyframes item-in { from { transform: scale(0.3); opacity: 0; } to { transform: none; opacity: 1; } }
+      @keyframes item-running { from { transform: scale(1.04); } to { transform: scale(1.14); } }
+      @keyframes item-spent {
+        0% { transform: scale(1.1); opacity: 1; }
+        35% { transform: scale(1.5) rotate(-7deg); opacity: 1; }
+        100% { transform: scale(0.5) rotate(5deg); opacity: 0; }
+      }
+      @keyframes item-fade { from { opacity: 1; } to { opacity: 0; } }
+      @media (prefers-reduced-motion: reduce) {
+        #item-slot .item-box, #item-slot.is-running .item-box { animation: none; }
+        #item-slot.is-spent .item-box { animation: item-fade 0.55s linear forwards; }
+      }
       /* The getaway's heat meter (game/heatmeter.js), in the shift bar's place while it is up. */
       #heat-meter[hidden] { display: none; }
       #heat-meter {
@@ -3731,6 +3762,8 @@
         <span class="day-name">Fri</span>
         <span class="day-num">$0 / $150</span>
       </div>
+      <!-- The one-use item the taxi is carrying (game/itemslot.js); nothing here while it has none. -->
+      <div id="item-slot" role="img" hidden></div>
       <!-- What the ride aboard is on course for — Loco, Perfect, Stealth. Filled by `updateRunTags`
            in main.js; empty between rides. -->
       <div id="runs" class="runs"></div>

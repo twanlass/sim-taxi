@@ -20,8 +20,8 @@ import { createTumble } from './tumble.js';
  */
 
 // `disco` shares the goose's spot on the roof, `eject` the magnet's on the trunk, and there is one hat at a time
-// (`spot`, game/upgrades.js), so `all` is the goose, the magnet and the sombrero.
-const NOT_IN_ALL = ['eject', 'disco', 'beanie', 'cowboy'];
+// and one item (`spot`, game/upgrades.js), so `all` is the goose, the magnet, the sombrero and the oil.
+const NOT_IN_ALL = ['eject', 'disco', 'beanie', 'cowboy', 'life'];
 export const PART_IDS = Object.freeze(['bar', 'engine', 'tyres', 'cham', 'glove', 'magnet', 'oil', 'eject', 'goose', 'disco', 'sombrero', 'beanie', 'cowboy', 'life']);
 
 /**

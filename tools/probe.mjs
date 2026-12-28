@@ -3901,7 +3901,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
   // Real traffic and a real patrol, with the taxi's pose written by hand down a straight.
   {
     const DT = 1 / 60;
-    const rig = ({ behind = -9, chase = true, fitted = true } = {}) => {
+    const rig = ({ behind = -9, chase = true, fitted = true, dry = false } = {}) => {
       const scene = new THREE.Scene();
       const traffic = createTraffic(makeRng(seed + 44), scene, 6);
       const { taxi } = traffic;
@@ -3914,13 +3914,14 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       const lane = cityNetwork().lanes.filter((l) => l.path.kind === 'line').sort((a, b) => b.length - a.length)[0];
       const way = lane.path.tangentAt(1);
       const yaw = Math.atan2(-way.z, way.x);
-      const seen = { fire: 0, spin: [], out: [], flip: 0 };
+      const seen = { fire: 0, spent: 0, spin: [], out: [], flip: 0 };
       const oil = createOilSlick({
         cars: traffic.cars, taxi, fitted: () => fitted, chasers: () => traffic.cars.filter((c) => c.chase > 0 && c.police),
-        pose: (p) => { seen.flip = Math.max(seen.flip, p.flip); },
+        road: () => !(dry && seen.fire), pose: (p) => { seen.flip = Math.max(seen.flip, p.flip); },
         onOut: (c) => { if (patrol.spunOut(c)) seen.out.push(c); },
       });
       oil.listen('fire', () => { seen.fire += 1; });
+      oil.listen('spent', () => { seen.spent += 1; });
       oil.listen('spin', (c) => seen.spin.push(c));
       const put = (c, s, v) => {
         const p = lane.path.at(0);
@@ -3934,8 +3935,8 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       return { traffic, taxi, cop, car, patrol, oil, seen, put, lane, yaw };
     };
     // The taxi pulls away down the lane with the cop held at its distance, for as long as a pour takes.
-    const pour = (r, gap) => {
-      for (let f = 0; f < 45; f++) {
+    const pour = (r, gap, frames = 45) => {
+      for (let f = 0; f < frames; f++) {
         r.put(r.taxi, r.taxi.s + 14 * DT, 14);
         r.put(r.cop, r.taxi.s - gap, 12);
         r.oil.update(DT);
@@ -3947,6 +3948,11 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     check('the oil slick: the plate flips up at a cop on the tail and lays one slick on the road',
       laid.seen.fire === 1 && laid.seen.flip === 1 && laid.oil.slicks().length === 1 && !laid.oil.pouring()
         && slick.length >= SLICK_LEN - 1e-6 && slick.length < SLICK_LEN + 0.5, `${slick?.length.toFixed(1)} units`);
+    // Off the road from the moment the plate is up: nothing lands, so it is not used up.
+    const dry = rig({ dry: true });
+    pour(dry, 14.6, 60);
+    const wet = pour(rig(), 14.6, 60);
+    check('...once, and it is used up; a pour that never lands is not', wet.seen.spent === 1 && wet.seen.fire === 1 && dry.seen.fire === 1 && dry.seen.spent === 0 && !dry.oil.slicks().length);
     check('...and not at one that is not chasing, one in front, one too far back, or with no plate fitted',
       [pour(rig({ chase: false }), 9), pour(rig(), -9), pour(rig(), 22), pour(rig({ fitted: false }), 9)]
         .every((r) => r.seen.fire === 0 && r.oil.slicks().length === 0));
@@ -4314,7 +4320,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     last.day === DAYS.length - 1 && last.weeks === 1 && last.bank === 190, JSON.stringify(last));
   // The garage shop (game/upgrades.js): what a part costs, what it does, and who keeps it.
   {
-    const { PARTS, OFFER, DEALT, PACKED, REPAIR_ID, partPrice, rerollPrice, repairPrice, armored, gearFor, drawOffer, drawParts, canOpen, partOf, replaces, createTaxiParts } = await import('../src/game/upgrades.js');
+    const { PARTS, OFFER, DEALT, PACKED, REPAIR_ID, partPrice, rerollPrice, repairPrice, armored, gearFor, drawOffer, drawParts, canOpen, partOf, replaces, itemOn, createTaxiParts } = await import('../src/game/upgrades.js');
     const { spendBank } = await import('../src/game/days.js');
     const { impactDamage } = await import('../src/sim/collisions.js');
     check('garage: a repair is free on a whole car and dearer the worse it is',
@@ -4439,7 +4445,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     const trunk = onTrunk();
     const last = String(onRoof());
     check('garage: a full taxi is only sold what would replace something',
-      last === 'disco' && trunk === 'eject' && bare.ids.length === 3 && bare.ids.filter((id) => partOf(id).spot === 'hat').length === 1 && bare.ids.every((id) => replaces(third.parts(), id)), String(bare.ids));
+      last === 'disco' && trunk === 'eject' && bare.ids.length === 4 && bare.ids.filter((id) => partOf(id).spot === 'hat').length === 1 && bare.ids.every((id) => replaces(third.parts(), id)), String(bare.ids));
     {
       const isHat = (id) => partOf(id).spot === 'hat';
       const N = 4000; let dealt = 0; let most = 0; const seen = new Set();
@@ -4457,7 +4463,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       check('garage: the hats share one ticket, every hat comes up, and no deck or pack makes it two',
         Math.abs(dealt / N - 0.2) < 0.03 && most === 1 && seen.size === 3
         && only.ids.filter(isHat).length <= 1 && drawParts(dice, rest.parts(), PACKED, ['beanie']).every((id) => !isHat(id))
-        && !canOpen(rest.parts(), ['goose', 'magnet', 'beanie']) && canOpen(rest.parts(), ['goose', 'magnet']),
+        && !canOpen(rest.parts(), ['goose', 'magnet', 'beanie', 'oil']) && canOpen(rest.parts(), ['goose', 'magnet']),
         `${(100 * dealt / N).toFixed(1)}% of fun cards`);
     }
     third.fit(['goose']);
@@ -4469,7 +4475,21 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       swapped === 'goose' && String(onRoof()) === 'disco' && onTrunk() === 'magnet' && saved.level('goose') === 1 && saved.level('disco') === 0
       && third.level('bar') === 1 && third.level('cowboy') === 1 && third.level('sombrero') === 0 && third.level('beanie') === 0
       && replaces({ goose: 1 }, 'disco') === 'goose' && replaces({ goose: 1 }, 'goose') === null && replaces({ goose: 1 }, 'sombrero') === null && replaces({ sombrero: 1 }, 'beanie') === 'sombrero' && replaces({ beanie: 1 }, 'cowboy') === 'beanie' && replaces({ magnet: 1 }, 'eject') === 'magnet' && replaces({ goose: 1 }, 'eject') === null
-      && third.offer('next', dice).ids.length === 2);
+      && third.offer('next', dice).ids.length === 3);
+    {
+      const items = PARTS.filter((p) => p.spot === 'item').map((p) => p.id);
+      const run = createTaxiParts(null);
+      run.load(false);
+      const none = itemOn(run.parts());
+      run.fit(['oil']);
+      const oil = itemOn(run.parts());
+      run.fit(['bar', 'life']);
+      const swap = itemOn(run.parts());
+      run.lose('life');
+      check('garage: the taxi carries one item at a time, the last one bought, and none once it is used',
+        items.join() === 'oil,life' && none === null && oil === 'oil' && swap === 'life' && run.level('oil') === 0
+        && itemOn(run.parts()) === null && run.level('bar') === 1 && itemOn(partsFromUrl('?parts=all')) === 'oil');
+    }
     const url = (parts) => { third.load(false); third.put(partsFromUrl(`?parts=${parts}`)); return `${onRoof()} ${onTrunk()}`; };
     check('?parts= puts one part on the back of the roof and one on the trunk, the last one named', url('all') === 'goose magnet' && url('goose,disco') === 'disco ' && url('magnet,disco,eject,goose') === 'goose eject');
     clearDay(store, 0, 50);

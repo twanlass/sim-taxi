@@ -9,9 +9,9 @@ import { OIL_TIP } from '../geometry/oilplate.js';
  * The oil slick (shop part `oil`). Tyler, 2026-12-27: "oil slick from your license plate; shoots oil behind
  * you when cops are chasing you causing them to spin out when they hit the oil slicks".
  *
- * It fires by itself, so there is no new button: a cop close on the tail, and the plate flips up, the nozzle
- * comes out and pours for as long as it takes to lay one slick, then the plate snaps shut and it reloads. The
- * slick stays on the road where it landed, and **anything that drives onto it spins**: the cop it was for,
+ * It is an item (`spot`, game/upgrades.js): one slick and it is used up. It fires by itself, so there is no new
+ * button: a cop close on the tail, and the plate flips up, the nozzle comes out and pours for as long as it takes
+ * to lay the slick, then the plate snaps shut (`spent`) and the owner takes it off the taxi. The slick stays on the road where it landed, and **anything that drives onto it spins**: the cop it was for,
  * ordinary traffic, and the taxi, if it comes back round. A cop that spins is out of the chase for good
  * (`onOut`), which is what makes this a different part from the roof goose, whose cops are after the taxi
  * again in under three seconds.
@@ -22,7 +22,7 @@ import { OIL_TIP } from '../geometry/oilplate.js';
 // --- The plate ------------------------------------------------------------------------------------
 const FLIP = 0.16;           // s up, and the nozzle out behind it
 const SHUT = 0.24;           // s home
-const RELOAD = 6;            // s from shutting to the next
+const RELOAD = 1.5;          // s before it tries again, after a pour that never landed
 const POUR_MAX = 0.9;        // s, for a taxi too slow to lay a whole slick
 const FIRE_NEAR = 3.6;       // units behind, middle to middle: any nearer and it is over the oil already
 const FIRE_FAR = 15;
@@ -86,10 +86,11 @@ export function createOilSlick({
   let slicks = [];
   let laying = null;
   let spins = [];
+  let poured = false;          // whether this pour laid anything
   let turn = 1;
   let mine = null;             // the taxi's own spin, `{ t, dir }`
   let shown = null;
-  const listeners = { fire: [], spin: [], stop: [], hit: [] };
+  const listeners = { fire: [], spent: [], spin: [], stop: [], hit: [] };
   const tell = (what, ...args) => { for (const cb of listeners[what]) cb(...args); };
 
   const tip = () => {
@@ -150,12 +151,13 @@ export function createOilSlick({
     if (act.kind === 'pour') {
       const more = lay();
       if (!more || act.t >= POUR_MAX || taxi.crashed || taxi.staged || !fitted()) {
+        poured = laying.points.length > 0;
         slicks = slicks.filter((s) => s.points.length);
         laying = null;
         act = { kind: 'shut', t: 0 };
       }
     }
-    if (act.kind === 'shut' && act.t >= SHUT) { act = null; reload = RELOAD; }
+    if (act.kind === 'shut' && act.t >= SHUT) { act = null; reload = RELOAD; if (poured) tell('spent'); }
   }
 
   /** Whether `car`, or either end of it, is on `slick`. */

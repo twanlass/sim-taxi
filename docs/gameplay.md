@@ -5491,9 +5491,9 @@ run. There are no levels.
 | Hot rod motor `engine` | useful | top speed +18%, pull +35%, gas and Loco both. Loco burns out of its side pipes, one flame each side | $90 |
 | Chrome wheels `tyres` | useful | a held drift charges a bigger boost | $60 |
 | Boxing glove `glove` | useful | punches cars out of the way | $100 |
-| Extra life `life` | useful | the wreck's ghost floats up to heaven and a new taxi appears on the spot, once | $100 |
+| Extra life `life` | useful | the wreck's ghost floats up to heaven and a new taxi appears on the spot. **An item**: one use | $100 |
 | Rider magnet `magnet` | useful | riders fly off the curb to the taxi | $100 |
-| Oil slick `oil` | useful | pours oil behind you when a cop is on your tail; one that spins on it is out of the chase | $75 |
+| Oil slick `oil` | useful | pours oil behind you when a cop is on your tail; one that spins on it is out of the chase. **An item**: one use | $30 |
 | Ejector seat `eject` | fun | riders sit on the trunk looking back, and are fired off it from further off | $75 |
 | Chameleon `cham` | fun | cops lose the taxi twice as fast; new colours every shift | $75 |
 | Roof goose `goose` | fun | honks, and its squawk stuns whoever chases you | $40 |
@@ -5517,7 +5517,10 @@ The stock and the draw are `game/upgrades.js`, with the reasons for each effect'
   stock). **So does the trunk:** the rider magnet or the ejector seat, which are bolted to the same lid.
   **And a taxi wears one hat:** the sombrero, the snow beanie or the cowboy hat.
   Buying one takes off whichever is there, with no refund, and that one can be offered again. The card says so
-  in red first ("Replaces goose"), and trying one on lifts the old one off until the next card. `?parts=all` puts the goose, the magnet and the sombrero on; of a list, the last named wins.
+  in red first ("Replaces goose"), and trying one on lifts the old one off until the next card. `?parts=all` puts the goose, the magnet, the sombrero and the oil on; of a list, the last named wins.
+- **An item is used once, and the taxi carries one** (Tyler, 2026-12-28: "one time use", "only one equipped per round",
+  "auto used"): the oil slick or the extra life (`spot: 'item'`), in [the item slot](#the-item-slot). It goes off by itself. One
+  that is not used stays for the next shift, and buying another takes its place with no refund.
 - **The ram bar is double the HP** (Tyler, 2026-12-26), kept as half the damage of every hit so there is
   still one 0 to 100 scale. Nothing ever wrecked a fresh taxi in one hit; what wrecks it now is the fifth
   flat-out head-on rather than the third, or any hit it can no longer pay for. It used to halve small
@@ -5653,6 +5656,21 @@ drive and stay in `gearFor` (`game/upgrades.js`), and the chrome wheels are in t
 (`game/freedrive.js`). `?parts=glove` (a comma list, or `all`) puts parts on
 the taxi for testing without the shop, laid over whatever the shop fitted.
 
+### The item slot
+
+`game/itemslot.js`, `#item-slot` in `index.html`: the item the taxi is carrying, under the cash, as its shop card's picture.
+**Nothing is pressed, so the slot is what says that it was the player's**: its rim turns gold as the item goes off, and it
+pops up and vanishes when it is used up. With no item there is no slot. An empty frame on shift 1 would ask a question
+nothing on the screen answers. It pops in as the taxi comes out of the garage with a new one.
+
+**To add an item:** give its entry in `game/upgrades.js` `spot: 'item'` and a `short` name, and have it call, in `main.js`,
+
+- `useItem(id)` once, when it is used up. That pops the slot and takes the part off the taxi.
+- `startItem(id, left)` before that, if it goes on for a while. `left` runs from 1 to 0 and the rim runs down with it.
+
+`itemOn(wornParts)` is the id of the one in hand. In the app they are `startItem` and `useItem` on `PartsWire`, and `ItemSlotView` in
+`UI/HUDView.swift`.
+
 **The extra life** (`life`, `game/extralife.js`; Tyler, 2026-12-27: "like a ghost version of you is dying and going to
 heaven, and then a new taxi is sort of spawned in place") is the second chance *after* a wreck. The crash happens in
 full, off a car or the graveyard's wall, and the run does not end. One wreck each; the garage can sell another.
@@ -5771,8 +5789,9 @@ risks. Joystick mode only, like the handbrake drift. The wheels used to be grip 
 **The oil slick** (`oil`, `game/oilslick.js`) works the license plate (Tyler, 2026-12-27: "shoots oil behind you when
 cops are chasing you causing them to spin out"). It fires by itself, so there is no button: a cop after the taxi, 3.6
 to 15 units dead behind and coming the same way, and the plate flips up on its top edge, a nozzle comes out and pours
-until it has laid 5 units of slick, and the plate snaps shut. Six seconds (`RELOAD`) and it can go again. It wants flat
-road under it, so nothing pours on a lawn, an arched bridge or in mid-air.
+until it has laid 5 units of slick, and the plate snaps shut. **That is the one use**: the plate comes off the taxi, and the slick
+stays. It wants flat road under it, so nothing pours on a lawn, an arched bridge or in mid-air, and a pour that never
+landed is not counted. It reloaded every six seconds, for $75, before there were items.
 
 **Whatever drives onto a slick spins**, for the 22 seconds it lies there:
 

@@ -7,8 +7,8 @@ import simd
 // Pure of the renderer, so tools/partstrace runs it against the web's.
 
 /// `disco` shares the goose's spot on the roof and `eject` the magnet's on the trunk, and there is
-/// one hat at a time, so `all` is the goose, the magnet and the sombrero.
-private let NOT_IN_ALL: Set<String> = ["eject", "disco", "beanie", "cowboy"]
+/// one hat and one item at a time, so `all` is the goose, the magnet, the sombrero and the oil.
+private let NOT_IN_ALL: Set<String> = ["eject", "disco", "beanie", "cowboy", "life"]
 let PART_IDS = ["bar", "engine", "tyres", "cham", "glove", "magnet", "oil", "eject", "goose", "disco", "sombrero", "beanie", "cowboy", "life"]
 /// geometry/rooftoys.js `HATS`.
 let HAT_IDS = ["sombrero", "beanie", "cowboy"]
