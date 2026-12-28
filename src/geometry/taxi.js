@@ -572,7 +572,7 @@ export function createTaxiMesh() {
     addGhostOutline(light, { rim: 0.08 });
   }
 
-  const fitted = { bar: 0, engine: 0, jet: 0, tyres: 0, monster: 0, cham: 0, glove: 0, magnet: 0, oil: 0, eject: 0, spoiler: 0, goose: 0, disco: 0, paint: 0, siren: 0, sombrero: 0, beanie: 0, cowboy: 0, dog: 0, mohawk: 0, life: 0 };
+  const fitted = { bar: 0, engine: 0, jet: 0, tyres: 0, monster: 0, cham: 0, glove: 0, magnet: 0, oil: 0, eject: 0, spoiler: 0, goose: 0, disco: 0, siren: 0, paint: 0, sombrero: 0, beanie: 0, cowboy: 0, dog: 0, mohawk: 0, life: 0 };
   const damage = buildDamage(group, lightPods, bumpers, shell.material, mirrors, fitted);
   const door = buildDoors(group, shell.material);
   const upgrades = buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted, stockRears, sign, hat, doors: door.panels });
@@ -639,7 +639,7 @@ export function createTaxiMesh() {
   return {
     group,
     damage,
-    /** Bolt on what the garage sold: `{ bar, engine, jet, tyres, monster, cham, glove, magnet, oil, eject, spoiler, goose, disco, paint, siren, sombrero, beanie, cowboy, dog, mohawk, life }`, a level each (game/upgrades.js). */
+    /** Bolt on what the garage sold: `{ bar, engine, jet, tyres, monster, cham, glove, magnet, oil, eject, spoiler, goose, disco, siren, paint, sombrero, beanie, cowboy, dog, mohawk, life }`, a level each (game/upgrades.js). */
     setParts: upgrades.set,
     /** A part's own Object3D by its id, for the garage's bolt-on animation; null for one with no mesh. */
     partMesh: upgrades.partMesh,
@@ -661,14 +661,14 @@ export function createTaxiMesh() {
     /** The oil slick's plate, nozzle and stream (game/oilslick.js). */
     poseOil: upgrades.poseOil,
     spinDisco: upgrades.spinDisco,
-    /** The dog's ears and tongue (game/dog.js). */
-    setDog: upgrades.setDog,
     /** The fake siren's lamp, 0 out to 1 lit (game/fakesiren.js), and the mesh of it for the bloom. */
     setBeacon: upgrades.setBeacon,
     beaconLamp: upgrades.beaconLamp,
+    /** The dog's ears and tongue (game/dog.js). */
+    setDog: upgrades.setDog,
+    tongueTip: upgrades.tongueTip,
     /** The mohawk's spikes (game/mohawk.js). */
     setMohawk: upgrades.setMohawk,
-    tongueTip: upgrades.tongueTip,
     setCoat: upgrades.setCoat,
     /** The fake siren's cop paint, over whatever paint is on (`createChameleon`). */
     setWash: upgrades.setWash,
@@ -989,6 +989,7 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     const out = fitted.glove ? 0 : dogPose.tongue.out;
     setShown(tongue, out > 0.02);
     if (!tongue.visible) return;
+    // The rocket shuts the hood on the motor, and there is nothing to go in front of.
     tongueCurve({ ...dogPose.tongue, out }, fitted.bar > 0, fitted.engine > 0 && !(BODY && fitted.jet), seat.rotation.z, dogBend);
     flexTo(tongue.geometry, ...dogBend);
   };
@@ -1262,8 +1263,6 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     },
     poseGoose,
     setDog(pose) { dogPose = pose; placeDog(); },
-    poseOil,
-    setMohawk(poses) { crestPose = poses; placeCrest(); },
     /** The end of the dog's tongue in the world, into `at`, or false with none out (game/slobber.js). */
     tongueTip(at) {
       if (!fitted.dog || !tongue.visible) return false;
@@ -1271,6 +1270,8 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
       at.copy(dogBend[3]).applyMatrix4(group.matrixWorld);
       return true;
     },
+    poseOil,
+    setMohawk(poses) { crestPose = poses; placeCrest(); },
     spinDisco(angle) { discoBall.rotation.y = angle; },
     setBeacon(level) { if (fitted.siren || level === 0) setShown(beaconLamp, level > 0); },
     beaconLamp,
@@ -1716,8 +1717,8 @@ function buildDamage(group, lightPods, bumpers, chrome, mirrors, fitted = {}) {
     mirrors,
     /** The boot lid's opening angle in radians, or null to put it away altogether. */
     setBoot(angle) {
-      // The rider magnet, the ejector seat, the rocket engine and the spoiler are bolted to the lid, and go up and down with it.
-      const loaded = !this.loadLoose && (fitted.magnet || fitted.eject || fitted.jet || fitted.spoiler);
+      // The rider magnet, the ejector seat, the spoiler and the rocket engine are bolted to the lid, and go up and down with it.
+      const loaded = !this.loadLoose && (fitted.magnet || fitted.eject || fitted.spoiler || fitted.jet);
       const shown = angle != null && !(PARTS_HOLD && loaded);
       setShown(bootHinge, shown);
       setShown(hole, shown);

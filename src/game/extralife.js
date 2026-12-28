@@ -221,8 +221,7 @@ export function createExtraLife({ scene, group, halo, setWhite, onRespawn = () =
   const ring = { x: 0, z: 0, nx: 0, nz: 0 };
   let shape = null;
   let run = null;
-  // Its real size: a wreck can land while it is mid-swallow (game/spook.js).
-  const scale = group.scale.x;
+  let scale = group.scale.x;
 
   /** The taxi's shape with the halo on it, which it does not wear on the street: over the roof it was in the way of
    *  the road ahead (Tyler, 2026-12-27). A part that is off is scaled to nothing, and is left out by that. */
@@ -260,6 +259,7 @@ export function createExtraLife({ scene, group, halo, setWhite, onRespawn = () =
       mesh.geometry.setAttribute('color', colour);
       mesh.geometry.setIndex(index);
     }
+    scale = group.scale.x;
     run = {
       t: 0, ready: false, respawned: false, cars, position, colour,
       x: group.position.x, y: group.position.y, z: group.position.z, yaw: new THREE.Euler().setFromQuaternion(group.quaternion, 'YXZ').y,

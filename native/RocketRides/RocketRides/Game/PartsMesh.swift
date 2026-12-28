@@ -6,7 +6,7 @@ import simd
 // the paint are TaxiParts.swift's.
 //
 // The kit holds every mesh with its fitted geometry (tools/kit.mjs fits them once before the dump). The
-// glove's coil, the seat's, the goose's neck, the dog's ears and tongue, and the mohawk's hair are bent every frame, so the kit holds them
+// glove's coil, the seat's, the goose's neck, the dog's ears and tongue and the mohawk's hair are bent every frame, so the kit holds them
 // straight, and `patches` hands the renderer the bent ones. The web's two arcs hold eight bolts each in one
 // geometry and draw one of them; the kit holds a node a bolt. A hat goes on a head, and a node here
 // cannot change parents, so each of the shop's hats is four: on the roof, on the goose, on the ball and on the ejector seat.
@@ -89,7 +89,7 @@ final class PartsMesh {
         if let s = kit.node("taxi-siren", under: taxi) ?? kit.node("taxi-siren").map({ kit.clone($0, under: taxi) }),
            let b = kit.node("taxi-part-siren", under: s), let l = kit.node("taxi-part-siren-lead", under: s),
            let p = kit.node("taxi-siren-lamp", under: s) {
-            // The startup scene's has no beams: they are game/fakesiren.js's, and nothing turns it on there.
+            // No beams on the startup screen's taxi: it only wears the light, unlit.
             let r = kit.node("fake-siren-beams", under: s)
             siren = (s, b, l, p, r, r.map { kit.children(of: $0) } ?? [])
         } else {
@@ -127,7 +127,6 @@ final class PartsMesh {
         // Grafted in by itself, as the last two hats were.
         pipes = kit.node("taxi-part-paint", under: taxi) ?? kit.node("taxi-part-paint").map { kit.clone($0, under: taxi) }
         if pipes == nil { lost.append("taxi-part-paint") }
-        // Grafted into the kit by itself, as the hats are.
         spoiler = kit.node("taxi-part-spoiler", under: taxi) ?? kit.node("taxi-part-spoiler").map { kit.clone($0, under: taxi) }
         if spoiler == nil { lost.append("taxi-part-spoiler") }
         halo = kit.node("taxi-part-life", under: taxi) ?? kit.node("taxi-part-life").map { kit.clone($0, under: taxi) }
@@ -236,7 +235,6 @@ final class PartsMesh {
             d.rig.quaternion = fq(rig.discoTurn)
             d.ball.setEuler(0, rig.discoSpin, 0)
         }
-        if let pipes { show(pipes, rig.has("paint")) }
         if let s = siren {
             let on = rig.has("siren")
             s.root.visible = on
@@ -255,6 +253,7 @@ final class PartsMesh {
                 c.params[1] = SIMD4(PartsMesh.SIREN, 0.9)
             }
         }
+        if let pipes { show(pipes, rig.has("paint")) }
         if let halo {
             // Over whatever is highest up there (geometry/taxi.js `dressRoof`).
             // Posed either way, for the ghost to take (Game/ExtraLife.swift).

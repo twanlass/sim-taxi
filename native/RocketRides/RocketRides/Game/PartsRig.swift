@@ -256,16 +256,6 @@ final class PartsRig {
     /// A shop hat in the seat's frame: hung on the headrest, or on the head of whoever is sitting there.
     var seatHat: V3 { V3(-0.3 + 0.32 * seat.hat, SEAT.top - 0.12 + 0.6 * seat.hat, 0) }
 
-    // --- The rocket engine ---
-    var jet = JetPose()
-    /// What its fire burns in, outermost first: the Loco plume's colors, which go up a drift chain. The tape has the plume's.
-    var fireInk: () -> [V3]? = { nil }
-    /// The frame it shakes in, on the drawn taxi.
-    func placeJet() -> (position: V3, turn: Q4, scale: Double) {
-        let l = load()
-        return (onLid(V3(JET.x, JET.y + jet.lift, 0)), multiplyQuaternions(l.quaternion, quatEuler(0, 0, jet.lean)), l.scale)
-    }
-
     // --- The dog ---
     var dog = dogIdle(0)
     /// `placeDog`: the ears' curves off their own roots, left and right. On the ejector seat the hat faces off
@@ -278,6 +268,16 @@ final class PartsRig {
     func dogTongue() -> FlexCurve? {
         if !has("dog") || has("glove") || dog.tongue.out <= 0.02 { return nil }
         return tongueCurve(dog.tongue, bar: has("bar"), engine: has("engine") && !has("jet"), hood: hood)
+    }
+
+    // --- The rocket engine ---
+    var jet = JetPose()
+    /// What its fire burns in, outermost first: the Loco plume's colors, which go up a drift chain. The tape has the plume's.
+    var fireInk: () -> [V3]? = { nil }
+    /// The frame it shakes in, on the drawn taxi.
+    func placeJet() -> (position: V3, turn: Q4, scale: Double) {
+        let l = load()
+        return (onLid(V3(JET.x, JET.y + jet.lift, 0)), multiplyQuaternions(l.quaternion, quatEuler(0, 0, jet.lean)), l.scale)
     }
 
     // --- The oil slick, over the back bumper ---
@@ -331,7 +331,7 @@ final class PartsRig {
     /// 0 out to 1 lit, and the beams: how far round they are, and how long.
     var beacon = (lamp: 0.0, turn: 0.0, level: 0.0)
     /// How high each hat stands over its brim in the middle (geometry/taxi.js `crownOf`), where the light goes.
-    static let CROWN: [String: Double] = ["sombrero": 0.97, "beanie": 1.4113, "cowboy": 0.7795, "dog": 0.6932, "mohawk": 0.6]
+    static let CROWN: [String: Double] = ["sombrero": 0.97, "beanie": 1.4113, "cowboy": 0.7795, "dog": 0.6932]
     /// The hat it stands on: the one on the bare roof. On a passenger's head it is out of the light's way.
     var beaconHat: String? { has("siren") && !has("eject") && !beaconBeside ? HAT_IDS.first { has($0) } : nil }
     /// With a goose or a mirror ball on the roof it is a smaller light over the driver's door (geometry/beacon.js `BEACON_BESIDE`).

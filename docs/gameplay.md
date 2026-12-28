@@ -5562,9 +5562,9 @@ They stay on for the run, but for the three strongest, which [wear out in one sh
 | Boxing glove `glove` | useful | punches cars out of the way. **Wears out** | $60 |
 | Extra life `life` | useful | the wreck's ghost floats up to heaven and a new taxi appears on the spot. **An item**: one use | $100 |
 | Rider magnet `magnet` | useful | riders fly off the curb to the taxi | $100 |
+| Rear spoiler `spoiler` | useful | landing a jump gives a burst of speed | $60 |
 | Oil slick `oil` | useful | tap to pour oil behind you; a cop that spins on it is out of the chase. **An item**: one use | $30 |
 | Fake siren `siren` | useful | tap it and cars pull onto the curb for 10 s; cops stop chasing, and none starts. **An item**: one use | $25 |
-| Rear spoiler `spoiler` | useful | landing a jump gives a burst of speed | $60 |
 | Ejector seat `eject` | fun | riders sit on the trunk looking back, and are fired off it from further off | $75 |
 | Chameleon `cham` | fun | cops lose the taxi twice as fast; new colours every shift | $75 |
 | Roof goose `goose` | fun | honks, and its squawk stuns whoever chases you | $40 |
@@ -5579,7 +5579,7 @@ They stay on for the run, but for the three strongest, which [wear out in one sh
 
 The stock and the draw are `game/upgrades.js`, with the reasons for each effect's shape. What matters:
 
-- **Only a `built` part is ever offered**, so nothing is sold that does nothing. All of them are. (The hats do nothing on purpose.)
+- **Only a `built` part is ever offered**, so nothing is sold that does nothing. All twenty are built. (The hats do nothing on purpose.)
 - **One offer stands for a whole break** (a shift in Arcade, a day in Story). Driving out and back in
   shows the same parts, less what was bought, so the only way to new ones is the pack, once.
 - **The hats share one ticket in the draw**, and a deck never holds two. They do nothing, so with a ticket each four
@@ -5588,9 +5588,9 @@ The stock and the draw are `game/upgrades.js`, with the reasons for each effect'
 - **The classic menus still roll dice** (`createTaxiParts(store, { pack: false })`): two useful parts and two fun,
   and $20, then $20 more each time, swaps them for four others.
 - **The back of the roof holds one part** (Tyler, 2026-12-25): the goose or the disco ball (`spot` in the
-  stock). **So does the trunk:** the rider magnet, the ejector seat, the rocket engine or the rear spoiler, which are bolted to the same lid.
+  stock). **So does the trunk:** the rider magnet, the ejector seat, the rear spoiler or the rocket engine, which are bolted to the same lid.
   **It rides on one set of wheels:** the chrome ones or the monster ones.
-  **And a taxi wears one hat:** the sombrero, the snow beanie, the cowboy hat, the dog ears or the mohawk.
+  **And a taxi wears one hat:** the sombrero, the snow beanie, the cowboy hat or the dog ears or the mohawk.
   Buying one takes off whichever is there, with no refund, and that one can be offered again. The card says so
   in red first ("Replaces goose"), and trying one on lifts the old one off until the next card. `?parts=all` puts the chrome wheels, the goose, the magnet, the sombrero and the oil on; of a list, the last named wins.
 - **A part that wears out only covers what was there**: the chrome wheels go back on when the monster ones are spent, so
@@ -5886,11 +5886,11 @@ damage?"; `?partdamage=classic` is how it was). A lid flaps with what is on it, 
 
 | On the lid | Opens to |
 |---|---|
-| Magnet, ejector seat, rocket engine or spoiler on the trunk | 0.36 of the bare lid's angle (`TRUNK_LOADED`), or the seat's back goes into the goose |
+| Magnet, ejector seat, spoiler or rocket engine on the trunk | 0.36 of the bare lid's angle (`TRUNK_LOADED`), or the seat's back goes into the goose |
 | Hot rod motor through the hood | 0.6 (`HOOD_MOTOR`): the hood with the motor's hole in it swings round the motor |
 | Glove on the hood, with the ram bar | 0.3 (`HOOD_STRAPPED`): the spring runs between the bar's rails |
 
-**A hit that leaves the taxi at 34% or less tears the magnet, the seat, the rocket or the spoiler off** (`game/partloss.js`). That is where
+**A hit that leaves the taxi at 34% or less tears the magnet, the seat, the spoiler or the rocket off** (`game/partloss.js`). That is where
 the dark plume starts (`CRITICAL`). It tumbles away, bounces and is gone after 2.2 s, and the bare lid flaps
 all the way. The part is lost: nothing comes back for it, and the garage can sell it again. Three limits:
 
@@ -5918,6 +5918,27 @@ the colour it had reached. Only a car really going sideways charges, so a brake 
 nothing, and a full charge is about all one corner holds: it is a wide slide, and the far kerb is what it
 risks. Joystick mode only, like the handbrake drift. The wheels used to be grip and a tighter circle.
 
+**The oil slick** (`oil`, `game/oilslick.js`) works the license plate (Tyler, 2026-12-27: "shoots oil behind you when
+cops are chasing you causing them to spin out"). The player taps [the item slot](#the-item-slot), and the plate flips up on its top edge, a nozzle comes out and pours
+until it has laid 5 units of slick, and the plate snaps shut. **That is the one use**: the plate comes off the taxi, and the slick
+stays. It wants flat road under it, so nothing pours on a lawn, an arched bridge or in mid-air, and a pour that never
+landed is not counted. It has gone off by itself at a cop close behind, and reloaded every six seconds for $75.
+
+**Whatever drives onto a slick spins**, for the 22 seconds it lies there:
+
+- **A cop goes round twice and is out of the chase for good** (`spunOut` in `game/patrol.js` and `game/robbery.js`).
+  That is what sets this apart from the goose, whose cops are after the taxi again in under three seconds. A
+  patrol drives off the map and does not go back on patrol. In a getaway the ones left keep hunting, and the
+  one that spun is replaced only once it is out of the picture.
+- **Ordinary cars go round once**, sit there for a second and drive on. Trucks only fishtail.
+- **So does the taxi**, once it has been clear of the slick and comes back over it: once round in 0.95 s with the stick
+  dead (`oilYaw`), still rolling, for 28% of its speed. It costs no HP.
+
+A slide runs down the car's own lane up to its stop line, and at most 1.6 units past it. A car put down further on
+would be past its line before it saw the light, and drive through the cross traffic. It is silent but for the tires
+until there are recordings of the plate and the pour. The slick is one mesh, painted in its vertices: at
+play zoom a flat black patch reads as a hole in the road, and the rainbow round its rim is what says oil.
+
 **The monster wheels** (`monster`; Tyler, 2026-12-27) drive over cars. A car met nose first at 12 u/s or more
 goes flat under the taxi (`rolls` in `sim/collisions.js`), which kicks up off it a wheel at a time, about a car's
 height in the air, and comes down off the far side (`game/rollover.js`). Only speed counts, whatever it came from: Loco,
@@ -5941,27 +5962,6 @@ climb is drawn only: the car drives and collides as if the road were flat. At 3.
 canopy (3.9) and the L's crossbeams (5.35), which only the top of the pop off a car at Loco speed (2.5 up, for a few frames) can touch; the garage door is 3.4, so the roof sign meets the lintel by a hair,
 as the goose and the hats do. The wheels are 0.25 a side wider than the stock ones, so the L's columns are
 steered round by that much more (`NUDGE_BODY_MONSTER`).
-
-**The oil slick** (`oil`, `game/oilslick.js`) works the license plate (Tyler, 2026-12-27: "shoots oil behind you when
-cops are chasing you causing them to spin out"). The player taps [the item slot](#the-item-slot), and the plate flips up on its top edge, a nozzle comes out and pours
-until it has laid 5 units of slick, and the plate snaps shut. **That is the one use**: the plate comes off the taxi, and the slick
-stays. It wants flat road under it, so nothing pours on a lawn, an arched bridge or in mid-air, and a pour that never
-landed is not counted. It has gone off by itself at a cop close behind, and reloaded every six seconds for $75.
-
-**Whatever drives onto a slick spins**, for the 22 seconds it lies there:
-
-- **A cop goes round twice and is out of the chase for good** (`spunOut` in `game/patrol.js` and `game/robbery.js`).
-  That is what sets this apart from the goose, whose cops are after the taxi again in under three seconds. A
-  patrol drives off the map and does not go back on patrol. In a getaway the ones left keep hunting, and the
-  one that spun is replaced only once it is out of the picture.
-- **Ordinary cars go round once**, sit there for a second and drive on. Trucks only fishtail.
-- **So does the taxi**, once it has been clear of the slick and comes back over it: once round in 0.95 s with the stick
-  dead (`oilYaw`), still rolling, for 28% of its speed. It costs no HP.
-
-A slide runs down the car's own lane up to its stop line, and at most 1.6 units past it. A car put down further on
-would be past its line before it saw the light, and drive through the cross traffic. It is silent but for the tires
-until there are recordings of the plate and the pour. The slick is one mesh, painted in its vertices: at
-play zoom a flat black patch reads as a hole in the road, and the rainbow round its rim is what says oil.
 
 #### Parts that wear out
 
@@ -6002,7 +6002,7 @@ shop card and the button: `sirenParts` is the one model. **It is [an item](#the-
 over whatever paint is on, and leaves the same way (`setWash` in `geometry/taxiparts.js`). The checkers, the sign and the chrome
 stay, so it still reads as the player's. While it runs the lens flashes, two red beams sweep round, and every car on the taxi's street, both ways, pulls onto the kerb and stops until the taxi is by
 ([traffic.md](traffic.md#pulling-over-for-the-fake-siren) has the rule, and who doesn't move). Under a hat it goes on top of
-the crown, with no cord; beside a goose or a disco ball it is a smaller light over the driver's door.
+the crown, with no cord (on the mohawk, a smaller one on the shaved side of the head); beside a goose or a disco ball it is a smaller light over the driver's door.
 
 **Real cops fall for it, always** (Tyler, 2026-12-28, picking it over a cover you can blow). While it runs no patrol spots the
 taxi, on Loco or not, and none takes over from the getaway at the robber's drop-off (`taxi.fakeSiren` in `game/patrol.js`). It
@@ -6074,7 +6074,7 @@ glove and the magnet:
   to five, most of it mist with the odd big glob, and every string, drop and splat has its own size, clearness and
   timing. The bodies are faint and a small bright glint on each says wet. It does nothing but look wet, and lands on
   nothing but the road.
-- **It never goes into the car.** `tools/tongueclear.mjs` bends it to every pose, with and without the bar and the motor,
+- **It never goes into the car.** `tools/tongueclear.mjs` bends it to every pose, with and without the bar, the motor and the rocket's hood,
   and finds what it cuts through past the mouth. The probe runs it (Tyler: "fix the clipping").
 - **With the boxing glove on the tongue stays in.** They come out from under the same lip of the hood.
 - On the ejector seat the hat faces off the back of the car, as they all do there, so the ears stream the other way

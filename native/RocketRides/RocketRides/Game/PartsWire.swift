@@ -49,12 +49,12 @@ final class PartsWire {
     /// Rubber along each tire of whatever is going round on the oil.
     private var oilTrails: [(car: Car, trail: TyreTrail)] = []
     let disco: Disco
-    let dog: Dog
-    let mohawk: Mohawk
-    let trail: PaintTrail
     let siren: FakeSiren
     let sirenDrop = SirenDrop()
+    let dog: Dog
     let slobber = Slobber()
+    let mohawk: Mohawk
+    let trail: PaintTrail
     private(set) var slides: SlideSparks! = nil
     /// Nil under `-partdamage classic`, and until there is a taxi to damage.
     private(set) var loss: PartLoss? = nil
@@ -105,13 +105,13 @@ final class PartsWire {
                            if let crash = game.crash { crash.reels?.spotter.lost(crash.simClock, 1) }
                        })
         disco = Disco(taxi: taxi, rig: rig, fitted: { rig.has("disco") })
+        siren = FakeSiren(taxi: taxi, fitted: { rig.has("siren") },
+                          pose: { rig.beacon = $0 })
         dog = Dog(taxi: taxi, height: { rig.pose().position.y }, fitted: { rig.has("dog") }, pose: { rig.dog = $0 })
         mohawk = Mohawk(taxi: taxi, height: { rig.pose().position.y }, fitted: { rig.has("mohawk") }, pose: { rig.crest = $0 })
         trail = PaintTrail(rng: Rng(Int(game.runSeed) + 877))
         drops = game.kit?.node(PaintTrail.poolName)
         drops?.visible = true   // baked hidden, empty
-        siren = FakeSiren(taxi: taxi, fitted: { rig.has("siren") },
-                          pose: { rig.beacon = $0 })
         slides = SlideSparks(throwing: { [unowned game] t in
             game.fx?.sparks.burst(t.x, t.y, t.z, t.yaw, t.count, t.v, reach: t.reach, lift: t.lift, floor: t.floor, tint: t.tint)
         }, onStep: { [unowned game] in game.onSound?(.haptic("drift")) })
@@ -186,7 +186,7 @@ final class PartsWire {
     }
 
     /// What goes on the trunk, one at a time.
-    private static let TRUNK = ["magnet", "eject", "jet", "spoiler"]
+    private static let TRUNK = ["magnet", "eject", "spoiler", "jet"]
     /// main.js `partLoss`: a hit hard enough, low enough, and whichever of them is on the trunk comes off.
     private func breakable(_ crash: CrashWire) {
         let node = crash.taxiRig.trunkLoad
@@ -244,11 +244,11 @@ final class PartsWire {
         } else { squawk.update(dt) }
         updateOil(dt)
         disco.update(dt)
-        dog.update(dt)
         siren.update(dt)
         sirenDrop.update(dt)
-        mohawk.update(dt)
+        dog.update(dt)
         slobber.update(dt, from: rig.drool(taxi, dog.push))
+        mohawk.update(dt)
         // The chameleon paint: new colours every shift.
         game.taxiMesh?.parts.paint.setCoat(game.waves.state.wave)
     }
@@ -257,16 +257,6 @@ final class PartsWire {
         let taxi = game.traffic.taxi
         jet.update(dt, boosting || taxi.drift?.phase == "carry" || taxi.freeKick > 0)
     }
-    /// main.js `layPaint`, after the taxi has been posed for the frame.
-    func layPaint(_ dt: Double) {
-        let taxi = game.traffic.taxi
-        trail.update(dt, taxi, on: owned.level("paint") > 0 && !taxi.crashed && !taxi.staged, up: airborneHeight(taxi),
-                     floor: tossGround(taxi.x, taxi.z), shift: game.waves.state.wave,
-                     // The shift's own black wipes it (`Game.frame`). A run that ends on the way there keeps its paint for the wreck.
-                     held: game.shiftDone.card != nil || game.fares?.state.gameOver ?? false)
-    }
-    /// The paint in the air, by its node in the kit.
-    func instances() -> [String: InstanceSet] { [PaintTrail.poolName: trail.set] }
     private func updateOil(_ dt: Double) {
         oil.update(dt)
         let cars = game.traffic.cars
@@ -278,6 +268,16 @@ final class PartsWire {
         }
         puddles.update(oil.slicks)
     }
+    /// main.js `layPaint`, after the taxi has been posed for the frame.
+    func layPaint(_ dt: Double) {
+        let taxi = game.traffic.taxi
+        trail.update(dt, taxi, on: owned.level("paint") > 0 && !taxi.crashed && !taxi.staged, up: airborneHeight(taxi),
+                     floor: tossGround(taxi.x, taxi.z), shift: game.waves.state.wave,
+                     // The shift's own black wipes it (`Game.frame`). A run that ends on the way there keeps its paint for the wreck.
+                     held: game.shiftDone.card != nil || game.fares?.state.gameOver ?? false)
+    }
+    /// The paint in the air, by its node in the kit.
+    func instances() -> [String: InstanceSet] { [PaintTrail.poolName: trail.set] }
     func updateSlides(_ dt: Double) { slides.update(game.traffic.taxi, dt, game.freeDrive?.active() ?? false) }
 
     /// A drift's kick: harder up a chain, as the plume is. The tier has to be felt, since nothing writes it on screen.
@@ -307,12 +307,12 @@ final class PartsWire {
         puddles.update([])
         glove.reset()
         disco.reset()
-        dog.reset()
-        mohawk.reset()
-        trail.reset()
         siren.reset()
         sirenDrop.reset()
+        dog.reset()
         slobber.reset()
+        mohawk.reset()
+        trail.reset()
     }
 
     /// `dark`: 0 in full sun to 1 at night or under a storm, for the ball.

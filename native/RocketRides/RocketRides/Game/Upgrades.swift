@@ -9,8 +9,8 @@ import Foundation
 let REPAIR_ID = "repair"
 
 /// `does` is the invoice's two short lines. `spot` is a place on the taxi with room for one part;
-/// buying one takes off whichever was there, and `short` is what the invoice calls that. `needs` is the
-/// part a taxi has to have already before this one is dealt. A `spot` of "item" is a
+/// buying one takes off whichever was there, and `short` is what the invoice calls that. `needs` is the part a taxi
+/// has to have already before this one is dealt. A `spot` of "item" is a
 /// one-use item: the taxi carries one, it goes off once, and it is gone (PartsWire `startItem`, `useItem`). `tap` is one the
 /// player sets off, by tapping the slot; the rest go off by themselves.
 struct Part {

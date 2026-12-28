@@ -154,9 +154,9 @@ func play(_ sc: Scenario) {
     let squawk = Squawk()
     let disco = Disco(taxi: taxi, rig: rig) { rig.has("disco") }
     let dog = Dog(taxi: taxi, height: { group.position.y }, fitted: { rig.has("dog") }, pose: { rig.dog = $0 })
+    let slobber = Slobber()
     let mohawk = Mohawk(taxi: taxi, height: { group.position.y }, fitted: { rig.has("mohawk") }, pose: { rig.crest = $0 })
     let trail = PaintTrail(rng: Rng(sc.run + 877))
-    let slobber = Slobber()
     let slide = SlideSparks(throwing: { t in say("sparks", [r(t.x), r(t.y), r(t.z), .i(t.count)]) }, onStep: { say("step") })
     let dice = Rng(sc.run + 61)
     mathRandom = { dice.next() }
@@ -181,7 +181,6 @@ func play(_ sc: Scenario) {
     oil.onStop.append { say("stop", [who($0)]) }
     oil.onHit.append { c, p, other in say("hit", [who(c), r(p.x), r(p.z), other.map(who) ?? .null]) }
 
-
     func poseTaxi(_ d: Int, _ gi: Int, _ gj: Int, _ back: Double) {
         placeCar(taxi, d, gi, gj, back)
         let e = entryPoint(d, gi, gj)
@@ -201,7 +200,7 @@ func play(_ sc: Scenario) {
         taxi.kickCharge = taxi.slideLevel
         if sc.slide && n % 360 == 240 { slide.fire(taxi) }
         if let at = sc.reset, n == Int(jsRound(at / DT)) {
-            fares.reset(); glove.reset(); magnet.reset(); ejector.reset(); jet.reset(); goose.reset(); squawk.reset(); oil.reset(); disco.reset(); dog.reset(); mohawk.reset(); trail.reset(); slobber.reset()
+            fares.reset(); glove.reset(); magnet.reset(); ejector.reset(); jet.reset(); goose.reset(); squawk.reset(); oil.reset(); disco.reset(); dog.reset(); slobber.reset(); mohawk.reset(); trail.reset()
             say("reset")
         }
         if n % 90 == 45 { oil.fire() }
@@ -320,6 +319,22 @@ func play(_ sc: Scenario) {
                 ("neck", points(neckTube.laid(bend.curve, wide: bend.wide))), ("loud", .a(out)),
             ])))
         }
+        if rig.has("oil") {
+            let at = rig.placeOil()
+            var out: [J] = []
+            if let g = puddles.geometries()[OilPuddles.name] {
+                for k in stride(from: 5, to: g.alphas.count, by: 211) {
+                    out += [r(Double(g.positions[k * 3])), r(Double(g.positions[k * 3 + 2]))]
+                    for c in 0..<3 { out.append(r(Double(g.colors[k * 3 + c]))) }
+                    out.append(r(Double(g.alphas[k])))
+                }
+            }
+            row.append(("oil", .o([
+                ("plate", r(at.plate)), ("nozzle", r(at.nozzle)), ("stream", at.stream.map(v3) ?? .null), ("round", r(taxi.oilYaw)),
+                ("slicks", .a(oil.slicks.map { s in .a([.i(s.points.count), r(s.length), r(s.age), r(s.seed), r(s.points[0].x), r(s.points[0].z)]) })),
+                ("drawn", .a(out)),
+            ])))
+        }
         if rig.has("paint") {
             var inAir: [J] = []
             for k in 0..<trail.set.count {
@@ -341,22 +356,6 @@ func play(_ sc: Scenario) {
                 paint.append(("map", .a(sum.map { .i($0) })))
             }
             row.append(("paint", .o(paint)))
-        }
-        if rig.has("oil") {
-            let at = rig.placeOil()
-            var out: [J] = []
-            if let g = puddles.geometries()[OilPuddles.name] {
-                for k in stride(from: 5, to: g.alphas.count, by: 211) {
-                    out += [r(Double(g.positions[k * 3])), r(Double(g.positions[k * 3 + 2]))]
-                    for c in 0..<3 { out.append(r(Double(g.colors[k * 3 + c]))) }
-                    out.append(r(Double(g.alphas[k])))
-                }
-            }
-            row.append(("oil", .o([
-                ("plate", r(at.plate)), ("nozzle", r(at.nozzle)), ("stream", at.stream.map(v3) ?? .null), ("round", r(taxi.oilYaw)),
-                ("slicks", .a(oil.slicks.map { s in .a([.i(s.points.count), r(s.length), r(s.age), r(s.seed), r(s.points[0].x), r(s.points[0].z)]) })),
-                ("drawn", .a(out)),
-            ])))
         }
         if rig.has("disco") {
             var list: [J] = []

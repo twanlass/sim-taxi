@@ -232,13 +232,13 @@ import { createMagnet } from './game/magnet.js';
 import { createGoose } from './game/goose.js';
 import { createOilSlick, createOilPuddles } from './game/oilslick.js';
 import { createSquawk } from './game/squawk.js';
-import { createSpook } from './game/spook.js';
 import { createPaintTrail } from './game/painttrail.js';
+import { createSpook } from './game/spook.js';
 import { createDisco, dancingAt } from './game/disco.js';
-import { createDog } from './game/dog.js';
 import { createFakeSiren, createSirenDrop } from './game/fakesiren.js';
-import { createMohawk } from './game/mohawk.js';
+import { createDog } from './game/dog.js';
 import { createSlobber, drool } from './game/slobber.js';
+import { createMohawk } from './game/mohawk.js';
 import { ROOF_BACK, DISCO } from './geometry/rooftoys.js';
 import { createSlideSparks } from './game/slidesparks.js';
 import { createEjector } from './game/ejector.js';
@@ -1904,10 +1904,10 @@ for (const tongue of [...ejector.flame, ...ejector.blast]) markEmissive(tongue, 
 // The rocket engine (shop part `jet`, game/jet.js): Loco Mode's fire off the trunk, in place of the plume.
 const jet = createJet({ taxi: traffic.taxi, group: traffic.taxiGroup, ...traffic.taxiJet, fitted: () => wornParts.jet > 0, inks: () => locoFlame.materials.map((m) => m.color) });
 for (const flame of traffic.taxiJet.flames) markEmissive(flame, 'flame');
-// Hit hard enough, low enough, the taxi loses whichever of the four it has (game/partloss.js).
+// Hit hard enough, low enough, the taxi loses whichever of the three it has (game/partloss.js).
 const partLoss = PARTS_HOLD ? null : createPartLoss({
   taxi: traffic.taxi, group: traffic.taxiGroup, load: traffic.trunkLoad, setLoose: traffic.setTrunkLoose,
-  carried: () => (['magnet', 'eject', 'jet', 'spoiler'].find((id) => wornParts[id]) ?? null),
+  carried: () => (['magnet', 'eject', 'spoiler', 'jet'].find((id) => wornParts[id]) ?? null),
   busy: () => magnet.busy() || ejector.busy(),
   // Off the car's books at once, and still on the drawn one until it has landed.
   lose: (id) => { garageParts.lose(id); wearParts(); traffic.setTaxiParts({ ...wornParts, [id]: 1 }); },
@@ -5185,29 +5185,7 @@ goose.listen('stun', (hit) => {
 });
 // The dog ears and the tongue (shop part `dog`, game/dog.js).
 const dog = createDog({ taxi: traffic.taxi, group: traffic.taxiGroup, fitted: () => wornParts.dog > 0, pose: traffic.setDog });
-// The mohawk's hair (shop part `mohawk`, game/mohawk.js).
-const mohawk = createMohawk({ taxi: traffic.taxi, group: traffic.taxiGroup, fitted: () => wornParts.mohawk > 0, pose: traffic.setMohawk });
-// The getaway's easter egg (game/spook.js): an orb in the road that sets the cops running from the taxi.
-// Silent on the orb until there is a recording for it; a cop caught has the bump's own sound.
-const spookOn = new URLSearchParams(window.location.search).get('spook') !== 'classic';
-const spook = robbery && spookOn ? createSpook({
-  scene, taxi: traffic.taxi, traffic, robbery, rng: makeRng(runSeed + 947), fxRng: makeRng(runSeed + 948), inShot,
-}) : null;
-for (const { mesh, kind } of spook?.emissiveMeshes ?? []) markEmissive(mesh, kind);
-const SPOOK_SPARK = new THREE.Color(PALETTE.spookGlow);
-const SPOOK_SMOKE = new THREE.Color(PALETTE.spookOrb);
-spook?.listen('take', ({ x, z }) => {
-  popLabel('Boo!');
-  sparks.burst(x, ROAD_Y + 1.4, z, traffic.taxi.yaw, 26, 10, { floor: ROAD_Y, tint: SPOOK_SPARK });
-  dust.burst(x, z, 0, 18, 0.8, { tint: SPOOK_SMOKE, ring: 1 });
-  controller.kickShake(BUMP_SHAKE * 1.6);
-  haptic('perfect');
-});
-spook?.listen('catch', ({ pay }) => {
-  haptic('bump');
-  fares.credit(pay);
-  popEarning(pay);
-});
+const slobber = tagFx(scene, () => createSlobber({ scene }));
 // The oil slick (shop part `oil`, game/oilslick.js): the player taps the item slot, the plate flips up, and
 // whoever drives onto what it pours goes round. A cop that does is out of the chase, whichever one it was in.
 const oilPuddles = tagFx(scene, () => createOilPuddles(scene));
@@ -5249,6 +5227,29 @@ function updateOil(dt) {
   }
   oilPuddles.update(oil.slicks(), 0.35 + 0.65 * THREE.MathUtils.smoothstep(sun.intensity, 0.3, 2.6));
 }
+// The mohawk's hair (shop part `mohawk`, game/mohawk.js).
+const mohawk = createMohawk({ taxi: traffic.taxi, group: traffic.taxiGroup, fitted: () => wornParts.mohawk > 0, pose: traffic.setMohawk });
+// The getaway's easter egg (game/spook.js): an orb in the road that sets the cops running from the taxi.
+// Silent on the orb until there is a recording for it; a cop caught has the bump's own sound.
+const spookOn = new URLSearchParams(window.location.search).get('spook') !== 'classic';
+const spook = robbery && spookOn ? createSpook({
+  scene, taxi: traffic.taxi, traffic, robbery, rng: makeRng(runSeed + 947), fxRng: makeRng(runSeed + 948), inShot,
+}) : null;
+for (const { mesh, kind } of spook?.emissiveMeshes ?? []) markEmissive(mesh, kind);
+const SPOOK_SPARK = new THREE.Color(PALETTE.spookGlow);
+const SPOOK_SMOKE = new THREE.Color(PALETTE.spookOrb);
+spook?.listen('take', ({ x, z }) => {
+  popLabel('Boo!');
+  sparks.burst(x, ROAD_Y + 1.4, z, traffic.taxi.yaw, 26, 10, { floor: ROAD_Y, tint: SPOOK_SPARK });
+  dust.burst(x, z, 0, 18, 0.8, { tint: SPOOK_SMOKE, ring: 1 });
+  controller.kickShake(BUMP_SHAKE * 1.6);
+  haptic('perfect');
+});
+spook?.listen('catch', ({ pay }) => {
+  haptic('bump');
+  fares.credit(pay);
+  popEarning(pay);
+});
 // The taxi's nose coming down on one, and the cop going pop under it a moment later.
 spook?.listen('shut', ({ x, z }) => {
   sfx?.play('bump', { gain: 0.8 });
@@ -5257,7 +5258,6 @@ spook?.listen('shut', ({ x, z }) => {
   haptic('bump');
 });
 spook?.listen('pop', ({ x, z }) => dust.burst(x, z, traffic.taxi.yaw, 16, 0.6, { tint: SPOOK_SMOKE }));
-const slobber = tagFx(scene, () => createSlobber({ scene }));
 // The disco ball (shop part `disco`, game/disco.js).
 const discoBall = traffic.taxiPartMesh('disco')?.getObjectByName('taxi-part-disco-ball');
 const disco = createDisco({ scene, taxi: traffic.taxi, fitted: () => wornParts.disco > 0, setSpin: traffic.spinDisco,
@@ -5265,6 +5265,17 @@ const disco = createDisco({ scene, taxi: traffic.taxi, fitted: () => wornParts.d
   ballAt: (out) => discoBall?.getWorldPosition(out), sun: sun.position,
   // Night off the sun's own power, as the helicopter's searchlight reads it; a storm by the headlights.
   dark: () => Math.max(1 - THREE.MathUtils.smoothstep(sun.intensity, 0.3, 2.6), taxiNow ? runningLightsAt(traffic.taxi.x, traffic.taxi.z) : runningLevel) });
+// The fake siren (shop item `siren`, game/fakesiren.js): goes off on a tap of the item slot, once.
+const sirenDrop = createSirenDrop(scene);
+const fakeSiren = createFakeSiren({ taxi: traffic.taxi, fitted: () => wornParts.siren > 0,
+  rig: traffic.taxiPartMesh('siren'), setLamp: traffic.setBeacon, setWash: traffic.setTaxiWash,
+  onStart: () => haptic('pick'),
+  onRun: (left) => startItem('siren', left),
+  onSpent: () => {
+    sirenDrop.drop(traffic.taxiPartMesh('siren'), traffic.taxi);
+    useItem('siren');
+  } });
+markEmissive(traffic.beaconLamp, 'siren');
 // The paint exhaust (shop part `paint`, game/painttrail.js). Its own stream off the run seed: which color a run
 // opens on is the situation.
 const paintTrail = createPaintTrail(scene, makeRng(runSeed + 877));
@@ -5279,17 +5290,6 @@ function layPaint(dt) {
     held: Boolean(shiftDone?.isUp()) || fares.state.gameOver,
   });
 }
-// The fake siren (shop item `siren`, game/fakesiren.js): goes off on a tap of the item slot, once.
-const sirenDrop = createSirenDrop(scene);
-const fakeSiren = createFakeSiren({ taxi: traffic.taxi, fitted: () => wornParts.siren > 0,
-  rig: traffic.taxiPartMesh('siren'), setLamp: traffic.setBeacon, setWash: traffic.setTaxiWash,
-  onStart: () => haptic('pick'),
-  onRun: (left) => startItem('siren', left),
-  onSpent: () => {
-    sirenDrop.drop(traffic.taxiPartMesh('siren'), traffic.taxi);
-    useItem('siren');
-  } });
-markEmissive(traffic.beaconLamp, 'siren');
 // Somebody lands in the seat: a small thump. No sound until there is a recording of one.
 ejector.listen('sit', ({ x, y, z }) => {
   dust.burst(x, z, 0, 5, 0.3, { y: y - 0.3 });
@@ -5597,7 +5597,7 @@ function newTaxi() {
   wreckage.release(traffic.taxiGroup);
   Object.assign(taxi, {
     crashed: false, boost: false, boostEasing: false, braking: false, stalled: false, stun: 0, knock: null, v: 0, hp: TAXI_HP,
-    jolt: 0, joltRoll: 0, joltPitch: 0, untouchable: true, chompT: null,
+    jolt: 0, joltRoll: 0, joltPitch: 0, untouchable: true,
   });
   partLoss?.reset();
   taxiDamage.reset();
@@ -10897,12 +10897,12 @@ function resetRun({ toTitle = false } = {}) {
   oilTrails.clear();
   glove.reset();
   disco.reset();
-  dog.reset();
-  mohawk.reset();
-  paintTrail.reset();
   fakeSiren.reset();
   sirenDrop.reset();
+  dog.reset();
   slobber.reset();
+  mohawk.reset();
+  paintTrail.reset();
   waves.reset();
   shiftDone?.reset();
   nearMiss = null;
@@ -12343,11 +12343,11 @@ function tick() {
   updateSquawk(dt);
   updateOil(dt);
   disco.update(dt);
-  dog.update(dt);
   fakeSiren.update(dt);
   sirenDrop.update(dt);
-  mohawk.update(dt);
+  dog.update(dt);
   slobber.update(dt, drool(traffic.taxi, traffic.tongueTip, dog.slobber));
+  mohawk.update(dt);
   traffic.setTaxiCoat(waves.state.wave);   // the chameleon paint: new colours every shift
 
   // The package courier. Ticked after the fare loop so its spawn placement sees this frame's fare

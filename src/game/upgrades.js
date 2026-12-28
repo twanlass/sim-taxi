@@ -151,7 +151,7 @@ export const rerollPrice = (rolls) => (dollarStore() ? 1 : REROLL_STEP * (rolls 
 const isHat = (id) => partOf(id)?.spot === 'hat';
 /**
  * `pool` with one hat left in it, any of them. The hats do nothing, and there are five of them to five other fun
- * parts: a ticket each would make half of the fun cards hats, and one between them is one in six.
+ * parts: a ticket each would make half of the fun cards a hat, and one between them is one in six, as it was with the sombrero alone.
  */
 function oneHat(rng, pool, id = (p) => p) {
   const hats = pool.filter((p) => isHat(id(p)));

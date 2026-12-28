@@ -22,10 +22,10 @@
  *   jet     the rocket engine in the world, and which flame is up and its size
  *   goose   its pose, points off the bent neck, the bill, and the squawk's notes and rings
  *   dog     points off its bent ears and tongue, driven at a speed that comes and goes, with a drift in it
- *   paint   the paint exhaust: its color, the map once a second, the blobs in the air;
- *   oil     the plate, nozzle and stream, the slicks and points off their drawing, and the taxi's own spin
- *   mohawk  points off its bent hair, driven at a speed that comes and goes
  *   slobber the drops, strings and splats off the tongue
+ *   oil     the plate, nozzle and stream, the slicks and points off their drawing, and the taxi's own spin
+ *   paint   the paint exhaust: its color, the map once a second, the blobs in the air;
+ *   mohawk  points off its bent hair, driven at a speed that comes and goes
  *   disco   its spin and stars;  slide  the chrome wheels' flares
  *   figs    every figure on the board: place, turn, scale, limbs
  *
@@ -99,11 +99,10 @@ const { createSquawk } = await import('../src/game/squawk.js');
 const { createDisco, dancingAt } = await import('../src/game/disco.js');
 const { dogEarGeometry, dogTongueGeometry } = await import('../src/geometry/dogears.js');
 const { createDog } = await import('../src/game/dog.js');
+const { createSlobber, drool } = await import('../src/game/slobber.js');
 const { crestGeometry } = await import('../src/geometry/mohawk.js');
 const { createMohawk } = await import('../src/game/mohawk.js');
 const { createPaintTrail } = await import('../src/game/painttrail.js');
-const { createCollisions, TAXI_HP } = await import('../src/sim/collisions.js');
-const { createSlobber, drool } = await import('../src/game/slobber.js');
 const { createSlideSparks } = await import('../src/game/slidesparks.js');
 
 const seed = NATIVE_CITY;
@@ -234,7 +233,6 @@ for (const sc of SCENARIOS) {
   oil.listen('stop', (c) => say('stop', who(c)));
   oil.listen('hit', (c, p, other) => say('hit', who(c), r(p.x), r(p.z), other ? who(other) : null));
 
-
   const poseTaxi = (d, i, j, back) => {
     placeCar(taxi, d, i, j, back);
     const e = entryPoint(d, i, j);
@@ -276,7 +274,7 @@ for (const sc of SCENARIOS) {
     taxi.kickCharge = taxi.slideLevel;
     if (sc.slide && n % 360 === 240) slide.fire(taxi);
     if (sc.reset && n === Math.round(sc.reset / DT)) {
-      group.updateMatrixWorld(true); fares.reset(); glove.reset(); magnet.reset(); ejector.reset(); jet.reset(); goose.reset(); squawk.reset(); oil.reset(); disco.reset(); dog.reset(); mohawk.reset(); trail.reset(); slobber.reset();
+      group.updateMatrixWorld(true); fares.reset(); glove.reset(); magnet.reset(); ejector.reset(); jet.reset(); goose.reset(); squawk.reset(); oil.reset(); disco.reset(); dog.reset(); slobber.reset(); mohawk.reset(); trail.reset();
       say('reset');
     }
     // Where everybody was, so a jump down the timetable is not something the traffic has to survive.
@@ -400,6 +398,7 @@ for (const sc of SCENARIOS) {
       row.disco = { spin: r(ball.rotation.y), stars: list, floor: [-12, 0, 12].map((d2) => dancingAt(taxi.x + d2, taxi.z + d2)) };
     }
     if (worn('dog')) row.dog = ['dog-ear-left', 'dog-ear-right', 'dog-tongue'].map((k) => points(group.getObjectByName(`taxi-part-${k}`)));
+    if (worn('dog')) row.slobber = slobber.shown().map(({ p, q, s, a }) => [...v3(p), ...quat(q), ...v3(s), a]);
     if (worn('paint')) {
       const c = trail.ink();
       const inAir = [];
@@ -416,7 +415,6 @@ for (const sc of SCENARIOS) {
       }
     }
     if (worn('mohawk')) row.mohawk = points(group.getObjectByName('taxi-part-mohawk-crest'));
-    if (worn('dog')) row.slobber = slobber.shown().map(({ p, q, s, a }) => [...v3(p), ...quat(q), ...v3(s), a]);
     if (sc.slide) row.slide = slide.flares.map((f) => (f.visible ? v3(f.scale) : null));
     row.figs = fares.slots.filter((s) => s.passenger.group.visible).map((slot) => {
         const p = slot.passenger;

@@ -179,8 +179,8 @@ extension Traffic {
     private func findLeaders() {
         for id in laneOrder {
             let members = lanes[id]!
-            // `standing` is the nearest that is neither flat nor up on the kerb for the fake siren, which is all the taxi
-            // follows: it goes over the one and past the other. Everyone else still has both in their way.
+            // `standing` is the nearest that is neither flat nor up on the kerb for the fake siren, which is all the
+            // taxi follows: it goes over the first and past the second.
             var inLane: Member? = nil, standing: Member? = nil
             for behind in members {
                 let front = behind.car.isTaxi ? standing : inLane

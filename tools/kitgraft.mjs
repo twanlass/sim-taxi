@@ -4,11 +4,11 @@
  *   node tools/kitgraft.mjs --names turf,turf-tracks [--url http://localhost:5199] [--kit native/RocketRides/Data/kit.bin]
  *     [--flags '&holiday=on']   the city flags to load with, in place of kit.mjs's dry `&holiday=off`: Santa's
  *                               run (`--names santa-run`) is only built over the holidays
- *     [--worn beanie,jet]       shop parts: each is fitted once, and a copy of `taxi-part-<id>` grafted (one mesh, as
+ *     [--worn beanie,oil]       shop parts: each is fitted once, and a copy of `taxi-part-<id>` grafted (one mesh, as
  *                               the hats are), or of the group `taxi-<id>` if it has one, which Game/PartsMesh.swift
- *                               puts on the taxi. The rocket brings the steel trunk it is sunk in and its red hood.
- *                               `dog` brings its tongue too, and its ears and tongue go in straight, as kit.mjs has them. The monster
- *                               wheels are `monster-front-left` and so on, and `monster-frame` (Game/TaxiParts.swift)
+ *                               puts on the taxi.
+ *                               `dog` brings its tongue too, and its ears and tongue go in straight, as kit.mjs has them. The rocket brings the steel trunk it is sunk in and its red hood
+ *                               on it. The monster wheels are `monster-front-left` and so on, and `monster-frame` (Game/TaxiParts.swift)
  *                               (`siren` is the whole light, `taxi-siren`: its cord, its lamp and its beams)
  *     [--swap drawbridge]       a web change to the shape of something the kit already has: its subtree is
  *                               rewritten in place, node for node, so the two trees must match by name and order
@@ -35,14 +35,17 @@ function arg(name, fallback) {
 const base = arg('url', 'http://localhost:5199');
 const kitPath = arg('kit', 'native/RocketRides/Data/kit.bin');
 const worn = arg('worn', '').split(',').filter(Boolean);
-const names = [...arg('names', '').split(',').filter(Boolean)];
+const names = arg('names', '').split(',').filter(Boolean);
 const swaps = arg('swap', '').split(',').filter(Boolean);
 if (!names.length && !worn.length && !swaps.length) throw new Error('--names a,b: the top-level nodes to graft, or --swap a,b: the ones to rewrite');
 
 const kit = await readRRSC(kitPath);
 const have = new Set(kit.header.nodes.map((n) => n.name));
-const refuse = (clash) => { if (clash.length) throw new Error(`the kit already has ${clash.join(', ')}: re-bake with tools/kit.mjs instead`); };
-refuse([...names, ...worn.map((id) => `taxi-part-${id}`)].filter((n) => have.has(n)));
+const refuse = (list) => {
+  const clash = list.filter((n) => have.has(n));
+  if (clash.length) throw new Error(`the kit already has ${clash.join(', ')}: re-bake with tools/kit.mjs instead`);
+};
+refuse(names);
 
 // kit.mjs's own query, so the nodes come from the same city and run the kit was baked off.
 const query = `?seed=${NATIVE_CITY}&run=${NATIVE_CITY}&dev&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1${arg('flags', '&holiday=off')}&people=classic`;
@@ -53,37 +56,40 @@ await page.waitForFunction(() => performance.getEntriesByName('taxi:ready').leng
 await page.waitForTimeout(Number(arg('wait', '4000')));
 // A part on the taxi is a triangle of nothing until it is fitted, and it hangs under the taxi: the graft wants
 // it at the scene's top.
-names.push(...await page.evaluate(async (ids) => {
+const fitted = await page.evaluate(async (ids) => {
   const { traffic, scene } = window.__taxi;
   const { dogEarGeometry, dogTongueGeometry } = await import('/src/geometry/dogears.js');
   const { crestGeometry } = await import('/src/geometry/mohawk.js');
-  const bends = { 'taxi-part-mohawk-crest': crestGeometry,
-    'taxi-part-dog-ear-left': () => dogEarGeometry(-1), 'taxi-part-dog-ear-right': () => dogEarGeometry(1), 'taxi-part-dog-tongue': dogTongueGeometry };
+  const bends = {
+    'taxi-part-dog-ear-left': () => dogEarGeometry(-1), 'taxi-part-dog-ear-right': () => dogEarGeometry(1),
+    'taxi-part-dog-tongue': dogTongueGeometry, 'taxi-part-mohawk-crest': crestGeometry,
+  };
   const taxi = scene.getObjectByName('taxi');
   // What a part puts on the taxi beside itself, and the part it has to be on with to do it.
-  const besides = { jet: { on: { engine: 1 }, meshes: ['taxi-part-jet-mount', 'taxi-part-hood-rocket'] } };
+  const besides = { jet: { on: { engine: 1 }, meshes: ['taxi-part-jet-mount', 'taxi-part-hood-rocket'] }, dog: { on: {}, meshes: ['taxi-part-dog-tongue'] } };
   return ids.flatMap((id) => {
+    const also = besides[id] ?? { on: {}, meshes: [] };
     // The monster wheels are five meshes of one part.
     const fit = id.startsWith('monster-') ? 'monster' : id;
-    const also = besides[id] ?? { on: {}, meshes: [] };
     traffic.setTaxiParts({ ...also.on, [fit]: 1 });
     // The group itself: a copy of its fire is not on the bloom's list, and this page is thrown away.
-    const parts = [taxi.getObjectByName(`taxi-${id}`) ?? taxi.getObjectByName(`taxi-part-${id}`).clone(),
-      ...also.meshes.map((name) => taxi.getObjectByName(name).clone()),
-      ...(id === 'dog' ? [taxi.getObjectByName('taxi-part-dog-tongue').clone()] : [])];
+    const part = taxi.getObjectByName(`taxi-${id}`) ?? taxi.getObjectByName(`taxi-part-${id}`).clone();
+    const all = [part, ...also.meshes.map((name) => taxi.getObjectByName(name).clone())];
     traffic.setTaxiParts({ ...Object.fromEntries(Object.keys(also.on).map((k) => [k, 0])), [fit]: 0 });
-    for (const part of parts) {
-      part.traverse((o) => {
+    for (const p of all) {
+      p.traverse((o) => {
         if (bends[o.name]) o.geometry = bends[o.name]();
         // Its ghost mask draws the same corners, so the app's bend has to reach it too.
         else if (bends[o.parent?.name]) o.geometry = o.parent.geometry;
       });
-      part.visible = false;
-      scene.add(part);
+      p.visible = false;
+      scene.add(p);
     }
-    return parts.map((part) => part.name);
+    return all.map((p) => p.name);
   });
-}, worn));
+}, worn);
+refuse(fitted);
+names.push(...fitted);
 // `tree` for the keys too: a mesh that is hidden now (a pool util/emptypools.js hides while it is
 // empty, a part shown only while its event is on) has none otherwise. The graft keeps each node's
 // visibility as it stands, for the app to show (Game/GameFx.swift `pose`).

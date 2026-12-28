@@ -133,12 +133,12 @@ import { createJet, jetLit } from '../src/game/jet.js';
 import { JET_FLAMES, jetFlameGeometry } from '../src/geometry/jetengine.js';
 import { createEjector, EJECT_REACH, blastSize, seatPop } from '../src/game/ejector.js';
 import { createGoose, SQUAWK_REACH } from '../src/game/goose.js';
+import { createFakeSiren, RUN as SIREN_RUN } from '../src/game/fakesiren.js';
 import { createDog } from '../src/game/dog.js';
 import { dogEarGeometry, dogTongueGeometry } from '../src/geometry/dogears.js';
-import { createFakeSiren, RUN as SIREN_RUN } from '../src/game/fakesiren.js';
-import { createOilSlick, createOilPuddles, SLICK_LEN, SLICK_LIFE } from '../src/game/oilslick.js';
 import { tongueClear, MOUTH } from './tongueclear.mjs';
 import { createSlobber, drool, SLOBBER_DRAWN } from '../src/game/slobber.js';
+import { createOilSlick, createOilPuddles, SLICK_LEN, SLICK_LIFE } from '../src/game/oilslick.js';
 import { HATS, discoBallGeometry } from '../src/geometry/rooftoys.js';
 import { createPaintTrail, PIPES, TRAIL_EXTENT } from '../src/game/painttrail.js';
 import { paintPipeGeometry } from '../src/geometry/paintpipe.js';
@@ -4128,7 +4128,6 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     }
     check('the slick is wound facing up', up > 500 && down < up * 0.01, `${up} up, ${down} down`);
   }
-
   // The paint exhaust (game/painttrail.js): a stripe behind the taxi, only where it drove with the part on.
   {
     const trail = createPaintTrail(new THREE.Scene(), makeRng(3));
@@ -4647,7 +4646,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
         most = Math.max(most, all.filter(isHat).length);
         all.filter(isHat).forEach((id) => seen.add(id));
       }
-      // A taxi with everything but three of the hats: one in the deck, and then no pack to sell.
+      // A taxi with everything but four of the hats: one in the deck, and then no pack to sell.
       const rest = createTaxiParts(null);
       rest.put(Object.fromEntries(PARTS.filter((p) => !['goose', 'magnet', 'tyres', 'beanie', 'cowboy', 'dog', 'mohawk'].includes(p.id)).map((p) => [p.id, 1])));
       const only = rest.offer('hats', dice);
@@ -4668,6 +4667,15 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       && replaces({ goose: 1 }, 'disco') === 'goose' && replaces({ goose: 1 }, 'goose') === null && replaces({ goose: 1 }, 'sombrero') === null && replaces({ sombrero: 1 }, 'beanie') === 'sombrero' && replaces({ beanie: 1 }, 'cowboy') === 'beanie' && replaces({ cowboy: 1 }, 'dog') === 'cowboy' && replaces({ dog: 1 }, 'mohawk') === 'dog' && replaces({ magnet: 1 }, 'eject') === 'magnet' && replaces({ engine: 1, eject: 1 }, 'jet') === 'eject' && replaces({ eject: 1 }, 'spoiler') === 'eject' && replaces({ goose: 1 }, 'eject') === null && replaces({ tyres: 1 }, 'monster') === 'tyres'
       && third.offer('next', dice).ids.length === 4);
     {
+      // The rocket engine is the step up from the motor: never dealt without it, and on Loco Mode alone.
+      const dealt = (parts) => Array.from({ length: 300 }, () => drawParts(dice, parts, DEALT)).filter((ids) => ids.includes('jet')).length;
+      const [bare, rod] = [dealt({}), dealt({ engine: 1 })];
+      const [a, b] = [gearFor({ engine: 1 }), gearFor({ engine: 1, jet: 1 })];
+      check('garage: the rocket engine is only dealt to a taxi with the hot rod motor, and is Loco Mode\'s alone',
+        bare === 0 && rod > 30 && b.top === a.top && b.pull === a.pull && b.loco > 1 && b.locoPull > 1 && a.loco === 1,
+        `${bare} and ${rod} of 300 decks`);
+    }
+    {
       const items = PARTS.filter((p) => p.spot === 'item').map((p) => p.id);
       const run = createTaxiParts(null);
       run.load(false);
@@ -4680,15 +4688,6 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       check('garage: the taxi carries one item at a time, the last one bought, and none once it is used',
         items.join() === 'oil,siren,life' && none === null && oil === 'oil' && swap === 'life' && run.level('oil') === 0
         && itemOn(run.parts()) === null && run.level('bar') === 1 && itemOn(partsFromUrl('?parts=all')) === 'oil');
-    }
-    {
-      // The rocket engine is the step up from the motor: never dealt without it, and on Loco Mode alone.
-      const dealt = (parts) => Array.from({ length: 300 }, () => drawParts(dice, parts, DEALT)).filter((ids) => ids.includes('jet')).length;
-      const [bare, rod] = [dealt({}), dealt({ engine: 1 })];
-      const [a, b] = [gearFor({ engine: 1 }), gearFor({ engine: 1, jet: 1 })];
-      check('garage: the rocket engine is only dealt to a taxi with the hot rod motor, and is Loco Mode\'s alone',
-        bare === 0 && rod > 30 && b.top === a.top && b.pull === a.pull && b.loco > 1 && b.locoPull > 1 && a.loco === 1,
-        `${bare} and ${rod} of 300 decks`);
     }
     const url = (parts) => { third.load(false); third.put(partsFromUrl(`?parts=${parts}`)); return `${onRoof()} ${onTrunk()}`; };
     check('?parts= puts one part on the back of the roof and one on the trunk, the last one named', url('all') === 'goose magnet' && url('goose,disco') === 'disco ' && url('magnet,disco,eject,goose') === 'goose eject');
@@ -6111,7 +6110,10 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       // its mount, twenty-one, and the ejector seat, its plate and its spring, twenty-four. The roof's take it to
       // thirty without the mirror ball, whose tiles have no paint to light. And the two back doors that
       // swing open for a rider (`openDoor`, geometry/streettaxi.js): thirty-two.
-      // The roof's had one hat, and there are five, one of them with two ears and a tongue and one with its hair apart: forty. And the rocket engine: forty-one. And the monster wheels and their frame: forty-six. And the oil slick's box, plate, nozzle and stream: fifty. And the paint exhaust's pipes: fifty-one. And the fake siren and its cord: fifty-three. And the extra life's halo: fifty-four. And the rear spoiler: fifty-five. And the rocket's steel trunk and its red hood: fifty-seven.
+      // The roof's had one hat, and there are five, one with two ears and a tongue and one with its hair apart: forty. And the
+      // rocket engine, its steel trunk and its red hood, the paint exhaust's pipes and the extra life's halo: forty-five. And the
+      // monster wheels and their frame: fifty. And the oil slick's box, plate, nozzle and stream (geometry/oilplate.js): fifty-four. And the rear spoiler: fifty-five.
+      // The fake siren and its cord: fifty-seven.
       moved.filter(Boolean).length === 57
       && new Set(movedTo).size === 1
       && back.every((h, n) => h === dark[n]),
@@ -15264,7 +15266,7 @@ function rideToPickup() {
     car.setSeat({ up: 0.9 });
     const faceted = [];
     car.group.traverse((m) => {
-      if (!/^taxi-part-(glove|magnet|oil|seat|spoiler|goose|paint|siren|sombrero|beanie|cowboy|dog|mohawk)/.test(m.name) || !m.geometry) return;
+      if (!/^taxi-part-(glove|magnet|oil|seat|spoiler|goose|siren|paint|sombrero|beanie|cowboy|dog|mohawk)/.test(m.name) || !m.geometry) return;
       const was = m.geometry.attributes.normal;
       const soft = softenNormals(m.geometry.clone(), 40).attributes.normal;
       let off = 0;
@@ -15319,7 +15321,7 @@ function rideToPickup() {
     const lit = shown('taxi-siren-lamp');
     car.setBeacon(0);
     check('its lamp shows only while it is lit', lit && !shown('taxi-siren-lamp'));
-    car.setParts({ siren: 0, beanie: 0, cowboy: 0 });
+    car.setParts({ siren: 0, beanie: 0, cowboy: 0, mohawk: 0 });
     car.setParts({ goose: 0, eject: 1, sombrero: 1 });
     const onSeat = named('taxi-part-sombrero').parent === named('taxi-part-seat').parent;
     check('the street parts are smooth, not faceted', faceted.length === 0, faceted.join(', '));
@@ -22781,6 +22783,11 @@ let chopperOrder; // likewise
       const from = range();
       for (let f = 0; f < 330; f++) { ht.update(1 / 60); hr.update(1 / 60); }
       check('scared cops drive away from the taxi', range() > from + 10, `${from.toFixed(0)} -> ${range().toFixed(0)} units`);
+      const oiled = ht.policeCars.find((c) => c.spooked && !c.crashed);
+      const took = hr.spunOut(oiled);
+      for (let f = 0; f < 60; f++) hr.update(1 / 60);
+      check('...and one that spins on the oil while it runs does not come back for the taxi',
+        took && oiled.spunOut && !oiled.spooked && !oiled.siren && oiled.chase === 0);
     }
   }
 }
