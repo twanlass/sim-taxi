@@ -61,6 +61,8 @@ import { createBillboard } from '../src/city/billboard.js';
 import { createCrane } from '../src/city/crane.js';
 import { planFences } from '../src/city/fences.js';
 import { createFences } from '../src/game/fencesmash.js';
+import { planHydrants } from '../src/city/hydrants.js';
+import { createHydrants } from '../src/game/hydrants.js';
 import { createGraveyard } from '../src/city/graveyard.js';
 import { createCarWash } from '../src/city/carwash.js';
 import { createGasStation } from '../src/city/gasstation.js';
@@ -142,6 +144,9 @@ function buildCity(seed) {
   add('court', props.courtMesh);
   add('skatepark', props.skateMesh);
   add('fences', createFences(planFences(layout, props, city.mesh)).group);
+  // No height field here either, so more kerbs qualify than any one game uses.
+  const hydrantScene = new THREE.Scene();
+  add('hydrants', createHydrants(hydrantScene, planHydrants(makeRng(seed + 827), layout), { rng: makeRng(1) }).group);
   if (layout.graveyardBlock) add('graveyard', createGraveyard(layout.graveyardBlock, makeRng(seed + 131)).group);
   if (layout.garageBlock) add('garage', createGarage(layout.garageBlock, makeRng(seed + 99), {}).group);
   if (layout.burgerBlock) add('burger', createBurgerJoint(layout.burgerBlock, makeRng(seed + 111)).group);

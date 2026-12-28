@@ -271,6 +271,13 @@ export function createDodger({ person, onBegin = () => {}, onEnd = () => {} }) {
     onBegin();
   }
 
+  /** Something other than the taxi, coming from (-nx, -nz): run from it, as from a car. */
+  function startle(x, z, yaw, nx, nz, far) {
+    if (d.phase) return;
+    begin(x, z, yaw);
+    startRun({ nx, nz, need: far });
+  }
+
   function isClear(w, env) {
     if (!w.live) return true;
     if (Math.hypot(w.x - d.x, w.z - d.z) < CLEAR) return false;
@@ -428,7 +435,7 @@ export function createDodger({ person, onBegin = () => {}, onEnd = () => {} }) {
   }
 
   return {
-    update, apply, state: d,
+    update, apply, startle, state: d,
     active: () => d.phase !== null,
     position: () => ({ x: d.x, z: d.z }),
   };
