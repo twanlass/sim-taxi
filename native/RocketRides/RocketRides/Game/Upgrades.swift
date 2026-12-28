@@ -21,7 +21,7 @@ struct Part {
     var built = true
 }
 let PARTS: [Part] = [
-    Part(id: "bar", name: "Ram bar", kind: "useful", cost: 60, does: ["Double the HP,", "shoves cars"]),
+    Part(id: "bar", name: "Ram bar", kind: "useful", cost: 40, does: ["Double the HP", "for one shift"], shift: true),
     Part(id: "engine", name: "Hot rod motor", kind: "useful", cost: 90, does: ["Faster gas,", "faster Loco"]),
     Part(id: "jet", name: "Rocket engine", kind: "useful", cost: 150, does: ["Loco Mode", "on a rocket"], spot: "trunk", short: "rocket", needs: "engine"),
     Part(id: "tyres", name: "Chrome wheels", kind: "useful", cost: 60, does: ["Hold a drift,", "bigger boost"], spot: "wheels", short: "chrome"),

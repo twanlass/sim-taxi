@@ -45,8 +45,8 @@ export const REPAIR_ID = 'repair';
  * `shift` marks a part that is good for one shift (Tyler, 2026-12-28), for the ones strong enough that owning them
  * for the run leaves it nothing to fear: at the next visit to the garage it falls off rusted and crumbles
  * (game/partfall.js). Everything else stays on until the run ends. What such a part goes on over comes back (`under`):
- * a part for the run lost to one that lasts a shift would be a trap. The monster wheels were $120 and the glove
- * $100 while they lasted.
+ * a part for the run lost to one that lasts a shift would be a trap. The monster wheels were $120, the glove
+ * $100 and the ram bar $60 while they lasted.
  *
  * `needs` is the part a taxi has to have already before this one is dealt: the rocket engine is the step up from
  * the hot rod motor (Tyler, 2026-12-27: "upgrade from hotrod"), and goes on beside it.
@@ -58,8 +58,8 @@ export const REPAIR_ID = 'repair';
  * `useItem` in main.js. The oil is $30 against the $75 it was when it reloaded.
  */
 export const PARTS = Object.freeze([
-  { id: 'bar', name: 'Ram bar', kind: 'useful', cost: 60, does: ['Double the HP,', 'shoves cars'],
-    about: 'Twice the HP. Cars get shoved out of your way, and stone walls barely hurt.', built: true },
+  { id: 'bar', name: 'Ram bar', kind: 'useful', cost: 40, does: ['Double the HP', 'for one shift'], shift: true,
+    about: 'Twice the HP. Cars get shoved out of your way, and stone walls barely hurt. Wears out in one shift.', built: true },
   { id: 'engine', name: 'Hot rod motor', kind: 'useful', cost: 90, does: ['Faster gas,', 'faster Loco'],
     about: 'Quicker off the line, and a higher top speed. Loco Mode is faster too.', built: true },
   { id: 'jet', name: 'Rocket engine', kind: 'useful', cost: 150, does: ['Loco Mode', 'on a rocket'], spot: 'trunk', short: 'rocket', needs: 'engine',

@@ -56,7 +56,7 @@ final class PartFall {
     private static let PARTS: [(id: String, name: String, body: String)] =
         ["front-left", "front-right", "rear-left", "rear-right"].map { ("monster", "taxi-part-monster-\($0)", "taxi-part-monster-\($0)") }
             + [("glove", "taxi-part-glove-fist", "taxi-part-glove-fist"), ("glove", "taxi-part-glove-spring", "taxi-part-glove-fist"),
-               ("glove", "taxi-part-glove-plate", "taxi-part-glove-plate")]
+               ("glove", "taxi-part-glove-plate", "taxi-part-glove-plate"), ("bar", "taxi-part-bar", "taxi-part-bar")]
     struct Body {
         var p: V3, q: Q4, v: V3, w: V3
         let inv: V3, points: [V3], wheel: Double, reach: Double

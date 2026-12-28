@@ -5549,12 +5549,12 @@ Anything tried on but not paid for comes off. `?garage=classic` is the visit wit
 
 The deck is the repair, **three parts drawn at random** (two useful, one fun: `DEALT`), and at the back **a sealed
 pack that adds two more** (one of each: `PACKED`; Tyler, 2026-12-25). Every part is a **single buy**. There are no levels.
-They stay on for the run, but for the two strongest, which [wear out in one shift](#parts-that-wear-out).
+They stay on for the run, but for the three strongest, which [wear out in one shift](#parts-that-wear-out).
 
 | Part | Kind | What it does | Price |
 |---|---|---|---|
 | Repairs | always there | full HP, and the damage goes | $10 to $40, by how much is missing |
-| Ram bar `bar` | useful | double the HP, throws cars aside, a quarter of the damage from graveyard walls | $60 |
+| Ram bar `bar` | useful | double the HP, throws cars aside, a quarter of the damage from graveyard walls. **Wears out** | $40 |
 | Hot rod motor `engine` | useful | top speed +18%, pull +35%, gas and Loco both. Loco burns out of its side pipes, one flame each side | $90 |
 | Rocket engine `jet` | useful | Loco Mode alone: top speed another +14%, pull another +60%. Only offered with the motor on | $150 |
 | Chrome wheels `tyres` | useful | a held drift charges a bigger boost | $60 |
@@ -5964,9 +5964,10 @@ steered round by that much more (`NUDGE_BODY_MONSTER`).
 
 #### Parts that wear out
 
-The monster wheels and the boxing glove are good for one shift (`shift` in the stock; Tyler, 2026-12-27: "some parts should
-wear out"). They are the two that take the other cars out of the game, and owning one for the run leaves it nothing to fear.
-The cards say so before the money is spent ("Flatten cars for one shift"), and they cost $60 where they were $120 and $100.
+The monster wheels, the boxing glove and the ram bar are good for one shift (`shift` in the stock; Tyler, 2026-12-27: "some
+parts should wear out"). They are the three that take the danger out of the traffic, and owning one for the run leaves it
+nothing to fear. The rest are the player's build, which is kept; with much more wearing out the shop would be rent.
+The cards say so before the money is spent ("Flatten cars for one shift"), and they cost $60, $60 and $40 where they were $120, $100 and $60.
 
 **They go in front of the player** (Tyler, 2026-12-28: "when you return to the shop next, have the parts fall off to the
 floor and dissolve out"). The taxi rolls onto the lift wearing them **weathered**: paint bleached, rust in blotches over
@@ -5980,7 +5981,7 @@ shedding flakes of rust. The cards come up as that starts, a second later than o
 - **They are off the car before the offer is drawn**, so a fresh set can come up again in the same visit.
 - **The fall is a small rigid body sim**, one body a wheel. A wheel tips back toward the car, so it lies with its rusty face
   up, and is leant on while it stands on its tread: left alone one in seven was still up when its time came.
-- `?wearout=classic` keeps both for the run. `?shop&parts=monster,glove` drives in with them a shift old, every time.
+- `?wearout=classic` keeps all three for the run. `?shop&parts=monster,glove,bar` drives in with them a shift old, every time.
 
 **The roof goose** (`goose`, `game/goose.js`) looks about, honks at riders on the kerb within 12 units, and
 squawks at whatever is chasing the taxi: a cop with its lights on, or a car flagged `paparazzi`, within 10

@@ -32,7 +32,8 @@ const GRIP = 0.45;
  */
 const LEAN = 30;
 const SETTLE = 10;
-const POOL = 8;
+/** Every mesh of the three that wear out: five of the wheels', three of the glove's, and the ram bar. */
+const POOL = 9;
 /** The walls and how near the front of the stage they may come to rest, room units. */
 const WITHIN = Object.freeze({ x0: -6.6, x1: 6, z0: -4.6, z1: 6 });
 

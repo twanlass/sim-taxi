@@ -10572,23 +10572,23 @@ function rideToPickup() {
   const rng = makeRng(5);
   const shop = createTaxiParts(null);
   shop.load(false);
-  shop.fit(['tyres', 'bar']);
+  shop.fit(['tyres', 'engine']);
   shop.offer('shift 1', rng);
-  shop.fit(['monster', 'glove']);
+  shop.fit(['monster', 'glove', 'bar']);
   const same = shop.wearOut('shift 1');
   const on = shop.level('monster') === 1 && shop.level('glove') === 1 && shop.level('tyres') === 0;
   const under = Array.from({ length: 60 }, (_, k) => shop.offer(`b${k}`, makeRng(k + 1)).ids).flat();
   const worn = shop.wearOut('shift 2');
-  const off = shop.level('monster') === 0 && shop.level('glove') === 0 && shop.level('tyres') === 1 && shop.level('bar') === 1;
+  const off = shop.level('monster') === 0 && shop.level('glove') === 0 && shop.level('tyres') === 1 && shop.level('bar') === 0 && shop.level('engine') === 1;
   const again = Array.from({ length: 60 }, (_, k) => shop.offer(`c${k}`, makeRng(k + 1)).ids).flat();
-  check('monster wheels and the glove last until the next break\'s visit, and what was under them comes back',
-    same.length === 0 && on && worn.join() === 'monster,glove' && off && shop.wearOut('shift 3').length === 0, `${worn}`);
+  check('monster wheels, the glove and the ram bar last until the next break\'s visit, and what was under them comes back',
+    same.length === 0 && on && worn.join() === 'bar,monster,glove' && off && shop.wearOut('shift 3').length === 0, `${worn}`);
   check('worn out they are for sale again, and what they cover is not sold twice',
     !under.includes('tyres') && !under.includes('monster') && again.includes('monster') && again.includes('glove') && !again.includes('tyres'));
   const row = billRows({ offer: { ids: ['monster'] }, own: { tyres: 1 }, health: 1 }).find((r) => r.id === 'monster');
   check('a card says a part is good for one shift, and does not say it replaces what it only covers',
-    row.warn === null && PARTS.filter((p) => p.shift).map((p) => p.id).join() === 'monster,glove'
-      && PARTS.every((p) => Boolean(p.shift) === p.does.join(' ').includes('for one shift')) && !wearsOut('monster', '?wearout=classic') && !wearsOut('bar', ''));
+    row.warn === null && PARTS.filter((p) => p.shift).map((p) => p.id).join() === 'bar,monster,glove'
+      && PARTS.every((p) => Boolean(p.shift) === p.does.join(' ').includes('for one shift')) && !wearsOut('monster', '?wearout=classic') && !wearsOut('engine', ''));
 
   const car = createTaxiMesh();
   const room = new THREE.Group();
@@ -10600,11 +10600,11 @@ function rideToPickup() {
   let bodies = 0;
   for (let k = 1; k <= 20; k++) {
     const dice = makeRng(k);
-    car.setParts({ monster: 1, glove: 1 });
+    car.setParts({ monster: 1, glove: 1, bar: 1 });
     car.group.position.set(0, 220 + 1.5 + car.rideHeight(), 0);
     car.group.rotation.y = k * 0.3;
     const fall = createPartFall({ group: car.group, room, rand: () => dice.next() });
-    fall.load(['monster', 'glove']);
+    fall.load(['monster', 'glove', 'bar']);
     fall.update(1 / 60);
     fall.release();
     for (let t = FALL.at; t < FALL.crumble; t += 1 / 60) fall.update(1 / 60);
@@ -10620,7 +10620,7 @@ function rideToPickup() {
     if (fall.active() || fall.pool.some((m) => m.visible)) left += 1;
   }
   check('the worn parts land on the garage floor, nearly every wheel on its side, and nothing is left of them',
-    bodies === 6 && wild === 0 && edge <= wheels * 0.12 && left === 0, `${bodies} bodies, ${edge} of ${wheels} wheels on edge, ${wild} off the floor`);
+    bodies === 7 && wild === 0 && edge <= wheels * 0.12 && left === 0, `${bodies} bodies, ${edge} of ${wheels} wheels on edge, ${wild} off the floor`);
   const red = weathered(new THREE.Color('#D5281F'), 0.1, 0.2, 0.3);
   const black = weathered(new THREE.Color(0.08, 0.08, 0.09), 0.1, 0.2, 0.3);
   check('worn paint loses its color to rust and worn rubber stays grey',
