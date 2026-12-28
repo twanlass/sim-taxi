@@ -3442,7 +3442,7 @@ The garage is a room of the game's own renderer, with a deck of cards over it in
 
 ## The rest of the shop's parts (port of #995)
 
-The glove, the rider magnet, the oil slick, the ejector seat, the goose, the disco ball, the fake siren, the hats, the paint exhaust and the extra life, and what all eighteen
+The glove, the rider magnet, the oil slick, the ejector seat, the goose, the disco ball, the fake siren, the hats, the paint exhaust, the rear spoiler and the extra life, and what all nineteen
 parts do to the drive. The garage sells them (`PartsWire` sets `Game.shopStock`), and `-parts glove,goose` (or
 `all`) puts them on without a visit, as `?parts=` does on the web.
 
@@ -3490,6 +3490,8 @@ calls `setTaxiFit` for the four looks above and hands the rest to the rig, the c
   beams draw with the L train's cone. Its cop paint is `Chameleon.setWash`, a `TaxiPatch` like the chameleon's. How high it stands on each hat is a table (`PartsRig.CROWN`), measured off the web's
   `crownOf`: a new hat needs a row. The cars pulling over are held to the web by `simtrace`'s `siren` scenario, four
   minutes with 1.8e-7 the worst difference.
+- **The rear spoiler** is one node, grafted the same way (`--worn spoiler`), and goes up with the trunk's load. Its kick is
+  `landingKick` in `StreetParts.swift`, off `Traffic.onTaxiLand`.
 - **The slicks are one mesh the app rewrites,** `oil-slicks`, as the tire marks are (`OilPuddles` in
   `OilSlick.swift`). It and the plate's works (`taxi-oil`) were grafted into the kit
   (`tools/kitgraft.mjs --names oil-slicks --worn oil`), and `PartsMesh` puts the works on the taxi.

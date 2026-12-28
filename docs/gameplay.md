@@ -5561,6 +5561,7 @@ run. There are no levels.
 | Boxing glove `glove` | useful | punches cars out of the way | $100 |
 | Extra life `life` | useful | the wreck's ghost floats up to heaven and a new taxi appears on the spot. **An item**: one use | $100 |
 | Rider magnet `magnet` | useful | riders fly off the curb to the taxi | $100 |
+| Rear spoiler `spoiler` | useful | landing a jump gives a burst of speed | $60 |
 | Oil slick `oil` | useful | tap to pour oil behind you; a cop that spins on it is out of the chase. **An item**: one use | $30 |
 | Fake siren `siren` | useful | tap it and cars pull onto the curb for 15 s; cops who see it are furious. **An item**: one use | $25 |
 | Ejector seat `eject` | fun | riders sit on the trunk looking back, and are fired off it from further off | $75 |
@@ -5576,7 +5577,7 @@ run. There are no levels.
 
 The stock and the draw are `game/upgrades.js`, with the reasons for each effect's shape. What matters:
 
-- **Only a `built` part is ever offered**, so nothing is sold that does nothing. All seventeen are built. (The hats do nothing on purpose.)
+- **Only a `built` part is ever offered**, so nothing is sold that does nothing. All eighteen are built. (The hats do nothing on purpose.)
 - **One offer stands for a whole break** (a shift in Arcade, a day in Story). Driving out and back in
   shows the same parts, less what was bought, so the only way to new ones is the pack, once.
 - **The hats share one ticket in the draw**, and a deck never holds two. They do nothing, so with a ticket each four
@@ -5585,7 +5586,7 @@ The stock and the draw are `game/upgrades.js`, with the reasons for each effect'
 - **The classic menus still roll dice** (`createTaxiParts(store, { pack: false })`): two useful parts and two fun,
   and $20, then $20 more each time, swaps them for four others.
 - **The back of the roof holds one part** (Tyler, 2026-12-25): the goose or the disco ball (`spot` in the
-  stock). **So does the trunk:** the rider magnet or the ejector seat, which are bolted to the same lid.
+  stock). **So does the trunk:** the rider magnet, the ejector seat or the rear spoiler, which are bolted to the same lid.
   **It rides on one set of wheels:** the chrome ones or the monster ones.
   **And a taxi wears one hat:** the sombrero, the snow beanie, the cowboy hat or the mohawk.
   Buying one takes off whichever is there, with no refund, and that one can be offered again. The card says so
@@ -5853,11 +5854,11 @@ damage?"; `?partdamage=classic` is how it was). A lid flaps with what is on it, 
 
 | On the lid | Opens to |
 |---|---|
-| Magnet or ejector seat on the trunk | 0.36 of the bare lid's angle (`TRUNK_LOADED`), or the seat's back goes into the goose |
+| Magnet, ejector seat or spoiler on the trunk | 0.36 of the bare lid's angle (`TRUNK_LOADED`), or the seat's back goes into the goose |
 | Hot rod motor through the hood | 0.6 (`HOOD_MOTOR`): the hood with the motor's hole in it swings round the motor |
 | Glove on the hood, with the ram bar | 0.3 (`HOOD_STRAPPED`): the spring runs between the bar's rails |
 
-**A hit that leaves the taxi at 34% or less tears the magnet or the seat off** (`game/partloss.js`). That is where
+**A hit that leaves the taxi at 34% or less tears the magnet, the seat or the spoiler off** (`game/partloss.js`). That is where
 the dark plume starts (`CRITICAL`). It tumbles away, bounces and is gone after 2.2 s, and the bare lid flaps
 all the way. The part is lost: nothing comes back for it, and the garage can sell it again. Three limits:
 
@@ -5869,6 +5870,12 @@ all the way. The part is lost: nothing comes back for it, and the garage can sel
 Everything on the trunk hangs off one group, `taxi-trunk-load` (`geometry/taxi.js`), which the lid turns about its
 hinge and the tear throws. The magnet's and the seat's own frames are under it, so a rider goes up and down with
 the lid, and the crash replay's tape has the lot.
+
+**The rear spoiler** (`spoiler`) is the street racer's own wing in red (Tyler, 2026-12-27; `racerWingParts`,
+`geometry/spoiler.js`, which builds both). The racer's near-black one all but vanished against the asphalt at play zoom. It pays on a landing: every
+jump comes down on the drift's own first kick (`landingKick`, `game/streetparts.js`), flames and all. Big Air, off a
+bridge or a [ramp truck](traffic.md#the-parked-ramp-trucks), gets the whole kick; a hop off a barricade gets 0.35 s of
+it, and only when taken faster than cruise. In a mode where the route steers, it is the kick's fuel instead.
 
 **The chrome wheels** (`tyres`) turn the handbrake drift into a power slide. Every taxi's drift pays one
 kick when the gas goes back down. With the wheels, a brake held on through the slide keeps charging it

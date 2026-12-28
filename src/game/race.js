@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { racerWingParts } from '../geometry/spoiler.js';
 import { GRID_I, GRID_J, lineZ, riverBanks, rightOf, nodeX, nodeZ } from '../city/grid.js';
 import { cityNetwork } from '../city/roadnet.js';
 import {
@@ -355,20 +356,9 @@ function rakeWindscreen(geo) {
 
 /** The rival's body: an ordinary car's, in its own paint, with a wing on the boot. */
 function rivalBodyGeometry() {
-  const wing = (w, h, d, x, y, z) => {
-    const g = new THREE.BoxGeometry(w, h, d);
-    g.translate(x, y, z);
-    return setFinish(bakeColor(g, color('racerWing')), FINISH.PAINT);
-  };
-  const strutH = WING_Y - DECK_TOP;
   const parts = [
     rakeWindscreen(carGeometry({ wheels: false })),
-    // The blade, raked a touch by being deeper than it is thick.
-    wing(0.5, 0.08, WING_SPAN, WING_X, WING_Y, 0),
-    // End plates at the tips.
-    ...[1, -1].map((side) => wing(0.6, 0.34, 0.06, WING_X, WING_Y - 0.08, side * (WING_SPAN / 2 - 0.03))),
-    // Two struts down onto the boot, their feet buried in it.
-    ...[1, -1].map((side) => wing(0.1, strutH + 0.05, 0.1, WING_X, DECK_TOP + strutH / 2 - 0.025, side * CAR_W * 0.28)),
+    ...racerWingParts({ x: WING_X, y: WING_Y, span: WING_SPAN, foot: DECK_TOP }),
   ];
   const merged = mergeGeometries(parts, false);
   parts.forEach((p) => p.dispose());
