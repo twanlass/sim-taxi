@@ -106,9 +106,11 @@ const ellipsoid = (cx, cy, turn, rx, ry, rz) => {
     return k < 1e-6 ? -Math.min(rx, ry, rz) : (k * (k - 1)) / Math.sqrt((u / rx) ** 2 + (v / ry) ** 2 + (w / rz) ** 2);
   };
 };
-const chin = ellipsoid(0.32, 0.76, 0.44, 0.8, 0.34, 0.62);
+// The lower jaw. A great white has no chin: the belly runs straight up into the jaw, and the jaw stops well short of the snout
+// (Tyler, 2026-12-28, on one that stuck out ahead: "too much chin").
+const jaw = ellipsoid(0.27, 0.6, 1.2, 0.66, 0.36, 0.62);
 /** The mouth: which way it opens, and the bowl of it. */
-const GAPE = { x: 0.58, y: 1.26, turn: 0.95, deep: 0.74, tall: 0.47, wide: 0.57 };
+const GAPE = { x: 0.66, y: 1.21, turn: 0.62, deep: 0.8, tall: 0.5, wide: 0.62 };
 const bowl = ellipsoid(GAPE.x, GAPE.y, GAPE.turn, GAPE.deep, GAPE.tall, GAPE.wide);
 /** The shark with its mouth not cut yet. */
 const flesh = (x, y, z) => {
@@ -119,7 +121,7 @@ const flesh = (x, y, z) => {
   const k = Math.sqrt(dx * dx + dz * dz);
   const side = k < 1e-6 ? -Math.min(a, b) : (k * (k - 1)) / Math.sqrt((dx / a) ** 2 + (dz / b) ** 2);
   const body = y > TIP ? Math.hypot(Math.max(0, side), y - TIP) : side;
-  return smin(body, chin(x, y, z), 0.22);
+  return smin(body, jaw(x, y, z), 0.3);
 };
 const head = (x, y, z) => {
   const f = flesh(x, y, z); const b = bowl(x, y, z);
@@ -243,7 +245,7 @@ function dentures() {
       const u = i / COLS;
       const p = line.getPointAt(u);
       const along = line.getTangentAt(u);
-      const up = heart.clone().sub(p).normalize().add(V(c, s, 0).multiplyScalar(0.55));
+      const up = heart.clone().sub(p).normalize().add(V(c, s, 0).multiplyScalar(0.3));
       up.addScaledVector(along, -up.dot(along)).normalize();
       const out = V(0, 0, 0).crossVectors(along, up).normalize();
       if (out.dot(V(c, s, 0)) < 0) out.negate();
