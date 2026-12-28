@@ -672,9 +672,6 @@ export function createTaxiMesh() {
     noseReach: upgrades.noseReach,
     /** How far the monster wheels stand the car up, in world units: whoever places `group` adds it. 0 without them. */
     stockWheels: () => upgrades.stockWheels(),
-    /** The monster wheels as they wear out, and the set that flies off when they burst (game/tirewear.js). */
-    monsterWheels: upgrades.monsterWheels,
-    looseWheels: upgrades.looseWheels,
     rideHeight: () => (fitted.monster ? MONSTER.lift * TAXI_SCALE : 0),
     /** For the headless check. */
     fitted,
@@ -1018,13 +1015,6 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     return m;
   });
   const monsterUnder = mesh('taxi-part-monster-frame');
-  // The four of them again, for when they burst and fly off (game/tirewear.js). Meshes of their own, because by then the
-  // stock wheels are back on, and `stockWheels` tells which set is showing by which is drawn.
-  const loose = monster.map((w) => {
-    const m = mesh(`taxi-monster-loose-${w.userData.front ? 'front' : 'rear'}-${w.userData.side > 0 ? 'right' : 'left'}`);
-    Object.assign(m.userData, { side: w.userData.side, front: w.userData.front });
-    return m;
-  });
   const paint = createChameleon([
     { mesh: shell },
     ...[...mirrors.values()].map((m) => ({ mesh: m })),
@@ -1073,15 +1063,6 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
       return x * TAXI_SCALE;
     },
     stockWheels,
-    monsterWheels: monster,
-    /** The burst set, drawn or not: whoever asks for them places each one in the car's own frame. */
-    looseWheels(on) {
-      for (const w of loose) {
-        if (on) wear(w, get(`monster${w.userData.side}`, () => monsterWheel(w.userData.side)));
-        setShown(w, on);
-      }
-      return loose;
-    },
     set(parts) {
       Object.assign(fitted, parts);
       if (fitted.bar) wear(bar, get(`bar${fitted.bar}`, () => (BODY ? BODY.bar(LOOK.bar) : bullBarGeometry(fitted.bar))));
@@ -1106,8 +1087,6 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
         const { side } = w.userData;
         if (fitted.monster) wear(w, get(`monster${side}`, () => monsterWheel(side)));
         setShown(w, fitted.monster > 0);
-        // Off whatever a worn set was wobbling by.
-        w.rotation.x = w.rotation.y = 0;
       }
       if (fitted.monster) wear(monsterUnder, get('monster-frame', monsterFrame));
       setShown(monsterUnder, fitted.monster > 0);

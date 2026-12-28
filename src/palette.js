@@ -2059,6 +2059,8 @@ export const GARAGE_ROOM = Object.freeze({
   paper: '#F7F3E8', paperYellow: '#FFE063', paperGreen: '#CFE6D2', ink: '#1B1C20', inkRed: '#D8352A', sky: '#9FD0FF',
   plateOrange: '#E8792B', plateTeal: '#1F7F78', plateCream: '#FBF3DC', wrap: '#B98A55', cup: '#D9DFE6',
   can: '#2D7FD6',
+  // What a worn out part has turned into (game/partfall.js).
+  rust: '#A34F22', rustDark: '#4E2716', dirt: '#8C7A62',
   // The lamp over the lift, and the mist the chameleon paint goes on in.
   lamp: '#FFE9C4', fill: '#8FA8E0', bounce: '#4A4858', mist: ['#7D5CFF', '#38C6FF', '#5BE3A1', '#FF6FC2'],
   // The repair's dust: a lump's lit side and its shaded one, tinted from the cloud's top to its foot, and what the taxi smears into inside it.

@@ -1324,8 +1324,8 @@ extension Traffic {
             let deckPitch = atan2(nose.y - tail.y, 2 * ahead2) + rampPitch
             roll += car.joltRoll
             let shownPitch = car.pitch + wheelieBoost + airPitch + deckPitch + car.joltPitch
-            // The monster wheels hold the taxi up (`ride`), take it over cars (`overLift`), and let it down once worn (`limpLift`).
-            let ride = car.ride + car.overLift + car.limpLift
+            // The monster wheels hold the taxi up (`ride`), and take it over cars (`overLift`).
+            let ride = car.ride + car.overLift
             car.shownLift = airY + deckY + ride
             car.shownPitch = shownPitch
             car.shownBarrel = barrel
@@ -1334,7 +1334,7 @@ extension Traffic {
             if car.isTaxi {
                 var position = SIMD3(car.x, ROAD_Y + bob + lift + airY + mount + car.kerbLift + deckY + ride, car.z)
                 // The kerb lean after the sagitta lift (traffic.js): kerbLift is already the wheels' mean.
-                var q = quatYXZ(roll + car.kerbRoll + car.overRoll + car.limpRoll, car.yaw, shownPitch + car.kerbPitch + car.overPitch + car.limpPitch)
+                var q = quatYXZ(roll + car.kerbRoll + car.overRoll, car.yaw, shownPitch + car.kerbPitch + car.overPitch)
                 let pivot = SIMD3<Double>(0, BARREL_PIVOT, 0)
                 if barrel != 0 {
                     let up = applyQuaternion(pivot, q)

@@ -65,8 +65,8 @@ func garageRows(_ visit: ShopVisit, sold: [String]) -> [GarageRow] {
         let list = part != nil ? partPrice(id) : repairPrice(visit.health)
         let has = part != nil && (visit.parts[id] ?? 0) > 0
         let price: Double? = has || list == 0 ? nil : visit.flat ?? list
-        // One that wears out only covers what is there, which comes back (`TaxiParts.under`).
-        let old = price == nil || part == nil || lastsFor(id) != nil ? nil : replaces(visit.parts, id)
+        // One that wears out only covers what is there, which comes back (`TaxiParts.wearOut`).
+        let old = price == nil || part == nil || wearsOut(id) ? nil : replaces(visit.parts, id)
         return GarageRow(id: id, name: part?.name ?? "Repairs", does: part?.does ?? ["Good as new"], price: price,
                          sold: sold.contains(id), warn: old.map { "Replaces \(partOf($0)?.short ?? $0)" })
     }
@@ -196,6 +196,9 @@ final class GarageRoom {
     private(set) var puffs: GaragePuffs
     /// The repair's cloud. Nil from a kit baked before it: the taxi then whirls by itself.
     let storm: RepairStorm?
+    /// Parts that wore out over the shift, coming off.
+    let fall: PartFall
+    private static let RUST = [0xA34F22, 0x4E2716].map { CM.color($0) }
     private var moved: [(node: KitNode, home: SIMD3<Float>)] = []
     private var power = 1.0
     private(set) var shot = GarageShot()
@@ -222,7 +225,18 @@ final class GarageRoom {
         monsters = set("monster")
         puffs = GaragePuffs(puffCount)
         storm = RepairStorm(kit: kit, view: GarageRoom.VIEW, rand: hooks.rand)
+        fall = PartFall(kit: kit, taxi: taxi, room: room)
         room.visible = false
+        fall.rand = hooks.rand
+        fall.onHit = { [unowned self] p, speed in
+            for _ in 0..<Int(min(5, speed).rounded(.up)) {
+                let x = p.x + (rand() - 0.5), z = p.z + (rand() - 0.5)
+                self.hooks.puff(V3(x, GarageRoom.UP + 0.15, z), rand() * 7, 0.5)
+            }
+        }
+        fall.onCrumb = { [unowned self] p in
+            puffs.add(p.x, p.y, p.z, 0.11, GarageRoom.RUST[rand() < 0.5 ? 0 : 1], 0.6, self.hooks.rand)
+        }
     }
 
     var isOpen: Bool { visit != nil }
@@ -246,7 +260,21 @@ final class GarageRoom {
         menu?.away(true)
         draw()
         aim()
+        if !who.worn.isEmpty { hooks.wear(who.worn.reduce(who.parts, withPart)) }
+        fall.load(who.worn)
+        ride = who.worn.contains("monster") ? MONSTER.lift * TAXI_SCALE : 0
         pose()
+    }
+    /// The worn parts let go, and the car drops onto what they were covering.
+    private func shed() {
+        guard let visit else { return }
+        let at = standing, high = ride
+        fall.release(foot: at.position - V3(0, GarageRoom.UP, 0), turn: at.quaternion)
+        hooks.wear(visit.parts)
+        body.air += high
+        ride = 0
+        body.airV = min(body.airV, 0)
+        bump(1.2)
     }
     func leave() {
         guard visit != nil, !leaving else { return }
@@ -259,7 +287,8 @@ final class GarageRoom {
     private func close() {
         guard let visit, let till else { return }
         if on.contains(REPAIR_ID) { hooks.mended(false) }
-        if !on.isEmpty { hooks.wear(visit.parts) }
+        if !on.isEmpty || !visit.worn.isEmpty { hooks.wear(visit.parts) }
+        fall.clear()
         on = []
         lands = []
         menu?.open(false)
@@ -296,6 +325,8 @@ final class GarageRoom {
         idle = 0
         // The dents go inside the cloud, unless something else is going on over the top of it.
         if added.last != REPAIR_ID && fixed != on.contains(REPAIR_ID) { hooks.mended(!fixed) }
+        // The same mesh as the one on the floor, which is rusty while it lies there.
+        if want.contains(where: fall.ids.contains) { fall.clear() }
         hooks.wear(wearing())
         guard let id = added.last else { offPuff(); return }
         begin(id)
@@ -585,11 +616,14 @@ final class GarageRoom {
             hooks.ring(V3(0, GarageRoom.UP + 0.12, 0))
         }
         if beat(0.88) && !hooks.calm() { body.airV = 3; body.pitchV += 0.5 }
-        if beat(1.35) { menu?.away(false) }
+        // With something to watch fall off first, the cards wait until it is lying there.
+        let worn = !visit!.worn.isEmpty
+        if beat(worn ? PART_FALL.crumble - 0.35 : 1.35) { menu?.away(false) }
+        if worn && beat(PART_FALL.at) { shed() }
         // The sign finds its feet: a flicker, and it holds.
         power = clock < 0.25 ? 0.12 : clock < 0.32 ? 0.7 : clock < 0.48 ? 0.16 : 1
 
-        let up = (wearing()["monster"] ?? 0) > 0 ? MONSTER.lift * TAXI_SCALE : 0
+        let up = (wearing()["monster"] ?? 0) > 0 || (fall.ids.contains("monster") && !fall.falling) ? MONSTER.lift * TAXI_SCALE : 0
         ride += (up - ride) * (1 - exp(-dt * 14))
 
         perform(dt)
@@ -629,6 +663,7 @@ final class GarageRoom {
             plate.aim = nil
             plate.spin += dt * 0.1 * min(1, (idle - GarageRoom.IDLE_AFTER) / 1.5)
         }
+        fall.update(dt)
         storm?.update(dt, h: plate.h, coat: (wearing()["cham"] ?? 0) > 0 ? GarageRoom.CHAM : GarageRoom.YELLOW)
         pose()
         let at = standing

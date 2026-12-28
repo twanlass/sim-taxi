@@ -23,7 +23,13 @@ extension ShopStock {
     /// The garage's counter over the taxi's own parts. `wear` puts what is fitted on the car.
     init(_ parts: TaxiParts, wear: @escaping () -> Void) {
         func sold(_ s: TaxiParts.Showing) -> ShopOffer { ShopOffer(ids: s.ids, reroll: s.reroll) }
-        self.init(parts: { parts.parts() }, offer: { sold(parts.offer($0, $1)) }, reroll: { sold(parts.reroll($0)) },
+        self.init(parts: { parts.parts() },
+                  wearOut: { key in
+                      let worn = parts.wearOut(key)
+                      if !worn.isEmpty { wear() }
+                      return worn
+                  },
+                  offer: { sold(parts.offer($0, $1)) }, reroll: { sold(parts.reroll($0)) },
                   bill: { parts.bill($0, $1) }, fit: { parts.fit($0); wear() }, flat: { dollarStore() ? 1 : nil })
     }
 }
@@ -48,13 +54,12 @@ final class PartsWire {
     private(set) var slides: SlideSparks! = nil
     /// Nil under `-partdamage classic`, and until there is a taxi to damage.
     private(set) var loss: PartLoss? = nil
-    private(set) var tires: TireWear? = nil
     private var fx: PartsFx? = nil
     private let drops: KitNode?
     private unowned let game: Game
     /// `-parts glove,magnet` (or `all`; the web's `?parts=`): on the taxi without going to the shop,
     /// laid over what it fitted every run.
-    private let named: [String]
+    let named: [String]
 
     /// Before the fare board, which rides with the magnet and the seat.
     init(game: Game, rig: PartsRig) {
@@ -158,7 +163,6 @@ final class PartsWire {
     /// car. Whoever changes `owned` calls this after.
     func wear() {
         if loss == nil, let crash = game.crash { breakable(crash) }
-        if tires == nil, let crash = game.crash { wearing(crash) }
         rig.fitted = owned.parts()
         let carried = itemOn(rig.fitted)
         if carried != item.id { item.id = carried; item.left = nil }
@@ -198,36 +202,6 @@ final class PartsWire {
         crash.taxiDamage.onHit = { [unowned l] in l.hit() }
         crash.taxiDamage.onReset = { [unowned l, rig] in l.reset(); rig.torn = nil }
         loss = l
-    }
-
-    /// main.js `tireWear`: what the monster wheels do as they run out.
-    private func wearing(_ crash: CrashWire) {
-        guard let kit = game.kit, let mesh = game.taxiMesh else { return }
-        let game = self.game
-        let t = TireWear(taxi: game.traffic.taxi, group: crash.taxiRig.group, wheels: mesh.parts.tires(kit: kit),
-                         left: { [unowned self] in owned.left("monster") ?? 0 })
-        t.onPuff = { [unowned game] x, z, soft in
-            game.fx?.dust.burst(x, z, game.traffic.taxi.yaw + Double.pi, 1 + Int(soft.rounded()), 0.3, linger: 0.4)
-        }
-        t.onBurst = { [unowned self, unowned game] at in
-            owned.lose("monster")
-            wear()
-            let yaw = game.traffic.taxi.yaw
-            for p in at {
-                game.fx?.dust.burst(p.x, p.z, yaw, 7, 0.5, ring: 0.4, linger: 0.4)
-                game.fx?.sparks.burst(p.x, p.y, p.z, yaw + Double.pi, 6, 6)
-            }
-            game.camera.kickShake(0.7)
-            game.onCrashCue?(.crushBang(gain: 0.5, rate: 1.6))
-            game.onFlow?(.popLabel("Tires burst!", worn: true))
-        }
-        t.onBounce = { [unowned game] at in game.fx?.dust.burst(at.x, at.z, 0, 3, 0.3) }
-        tires = t
-    }
-    /// One car flattened: the set counts itself down over the taxi.
-    func rolledOver() {
-        guard let left = owned.spend("monster") else { return }
-        if left == 0 { tires?.spent() } else { game.onFlow?(.popLabel("\(left) left", worn: left <= WORN)) }
     }
 
     /// The garage's lift: `ids` on the drawn taxi, the glove out where it can be seen, and nothing the car

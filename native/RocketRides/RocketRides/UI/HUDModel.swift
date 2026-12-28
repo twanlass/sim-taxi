@@ -520,7 +520,7 @@ final class HUDModel: ObservableObject {
 
     /// main.js `popLabel(text, cls, ms, at)` (L6257): a word rising off the taxi. Labels take turns:
     /// one that arrives while another is up waits until that one has been readable for 1000 ms.
-    /// `cls`: "run-combo" (purple), "is-count", "is-countdown", "is-stolen", "is-worn" (orange).
+    /// `cls`: "run-combo" (purple), "is-count", "is-countdown", "is-stolen".
     func popLabel(_ text: String, cls: Set<String> = [], ms: Double = HUDModel.LABEL_RISE_MS, at: CGPoint? = nil) {
         labelQueue.append(QueuedLabel(text: text, cls: cls, ms: ms, at: at))
         pumpLabels()

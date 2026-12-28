@@ -8,6 +8,7 @@ import { crestIdle } from '../geometry/mohawk.js';
 import { BODY_EULER_ORDER } from '../util/geo.js';
 import { billRows } from './garagebill.js';
 import { createGarageCards } from './garagecards.js';
+import { FALL as WORN, createPartFall } from './partfall.js';
 import { STORM, STORM_TIME, createStorm, whirlAt } from './repairstorm.js';
 import { REPAIR_ID, replaces, withPart } from './upgrades.js';
 
@@ -162,6 +163,15 @@ export function createGarageVisit({
     dust.add(p.x, p.z, rand() * 7, scale, 0.1, null, p.y, 0.4);
   };
   const mist = createPuffs(room.puffs, rand);
+  // Parts that wore out over the shift, coming off.
+  const RUST = [GARAGE_ROOM.rust, GARAGE_ROOM.rustDark].map((hex) => new THREE.Color(hex));
+  const fall = createPartFall({
+    group, room: room.group, rand,
+    onHit: (p, speed) => {
+      for (let k = 0; k < Math.min(5, speed); k++) dust.add(p.x + (rand() - 0.5), p.z + (rand() - 0.5), rand() * 7, 0.5, 0.1, null, UP + 0.15, 0.4);
+    },
+    onCrumb: (p) => mist.add(p.x, p.y, p.z, 0.11, RUST[Math.floor(rand() * RUST.length)], 0.6),
+  });
   const bump = (v) => { lift.v += v; body.susV += v * 0.5; };
 
   // --- putting a part on
@@ -487,6 +497,16 @@ export function createGarageVisit({
     group.updateMatrixWorld(true);
     updatePaint(lift.spin);
   }
+  /** The worn parts let go, and the car drops onto what they were covering. */
+  function shed() {
+    const high = rideHeight();
+    fall.release();
+    setParts(visit.own);
+    body.air += Math.max(0, high - rideHeight());
+    ride = rideHeight();
+    body.airV = Math.min(body.airV, 0);
+    bump(1.2);
+  }
   function step(dt) {
     clock += dt;
     // Down on the floor as the black lifts; then a dip, and up it goes with the car leaving the plate at the top.
@@ -497,7 +517,9 @@ export function createGarageVisit({
       dust.burst(0, 0, 0, 10, 0.25, { ring: 0.6, y: UP + 0.12 });
     }
     if (beat(0.88) && !calm()) { body.airV = 3; body.pitchV += 0.5; }
-    if (beat(1.35)) bill.away(false);
+    // With something to watch fall off first, the cards wait until it is lying there.
+    if (beat(visit.worn.length ? WORN.crumble - 0.35 : 1.35)) bill.away(false);
+    if (visit.worn.length && beat(WORN.at)) shed();
     // The sign finds its feet: a flicker, and it holds.
     ride += (rideHeight() - ride) * (1 - Math.exp(-dt * 14));
     const power = clock < 0.25 ? 0.12 : clock < 0.32 ? 0.7 : clock < 0.48 ? 0.16 : 1;
@@ -544,6 +566,7 @@ export function createGarageVisit({
     }
     storm.update(dt, { h: lift.h, camera: camera.quaternion, coat: wearing().cham ? GARAGE_ROOM.whirlCham : PALETTE.taxiBody });
     pose();
+    fall.update(dt);
     glint?.update(dt);
 
     // Hurt enough to smoke, unless something is being tried on: the plume stands right where the motor goes.
@@ -617,6 +640,8 @@ export function createGarageVisit({
     bill.open(false);
     room.group.visible = false;
     storm.clear();
+    fall.clear();
+    if (visit.worn.length) setParts(visit.own);
     storm.group.visible = false;
     room.lift.visible = group.visible = true;
     glint?.update(10);
@@ -638,12 +663,13 @@ export function createGarageVisit({
      * Open on a black screen. `visit` is `{ cash, parts, offer, health, no, flat }`: `parts` the ones fitted
      * and `offer` what is for sale (`offer()` in game/upgrades.js). `onPay(ids)` fires as the stamp comes
      * down, `onReroll(price)` as the dice are rolled and answers with the next offer, `onLeave()` with the
-     * screen black again and everything back where it was.
+     * screen black again and everything back where it was. `worn` are the ids of parts that wore out over the shift: off the
+     * car already in `parts`, and drawn falling off it.
      */
-    open({ cash, parts, offer, health, no, flat = null }, on_) {
+    open({ cash, parts, offer, health, no, flat = null, worn = [] }, on_) {
       if (visit) return;
       hooks = on_;
-      visit = { cash, own: { ...parts }, offer, health, no, flat, sold: [] };
+      visit = { cash, own: { ...parts }, offer, health, no, flat, sold: [], worn };
       on = []; lands = []; act = null; paid = 0; clock = 0; leaving = false; rolling = false; idle = 0; revs = 0; dragging = false;
       Object.assign(lift, { h: LOW, v: 0, to: LOW, spin: REST, spinV: 0, aim: null });
       Object.assign(body, { sus: 0, susV: 0, pitch: 0, pitchV: 0, air: 0, airV: 0 });
@@ -653,7 +679,10 @@ export function createGarageVisit({
       draw();
       last = 0;
       aimCamera();
+      if (worn.length) setParts(worn.reduce(withPart, visit.own));
+      ride = rideHeight();
       pose();
+      if (worn.length) { fall.load(worn); }
     },
     /** One frame, at time `t` ms: the caller draws the city through `camera` after it. */
     frame(t) {
@@ -671,7 +700,7 @@ export function createGarageVisit({
       enter();
       aimCamera();
       // The repair's meshes are hidden until one is bought, which would leave their programs for that moment.
-      const hidden = storm.group.children;
+      const hidden = [...storm.group.children, fall.pool[0]];
       for (const m of hidden) m.visible = true;
       try { draw3d(camera); } finally {
         for (const m of hidden) m.visible = false;
@@ -680,6 +709,6 @@ export function createGarageVisit({
         dayAgain();
       }
     },
-    state: () => ({ on: [...on], act: act && { ...act }, lift: { ...lift }, body: { ...body }, storm: storm.state(), visit, paid, clock }),
+    state: () => ({ on: [...on], act: act && { ...act }, lift: { ...lift }, body: { ...body }, storm: storm.state(), fall: fall.state(), visit, paid, clock }),
   };
 }

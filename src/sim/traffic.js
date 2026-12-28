@@ -4822,7 +4822,7 @@ export function createTraffic(
     damage: taxiDamage, setDoor: setTaxiDoor, signLamp: taxiSignLamp, updateSign: updateTaxiSign,
     settleSign: settleTaxiSign, douseSign: douseTaxiSign, setParts: setTaxiParts, updatePaint: updateTaxiPaint,
     setGlove: setTaxiGlove, setSeat: setTaxiSeat, seatFrame, jet: taxiJet, magnetFrame, rockMagnet, poseGoose, poseOil, spinDisco, setMohawk, setCoat: setTaxiCoat, setInk, partMesh: taxiPartMesh, trunkLoad, setTrunkLoose,
-    rollWheels: rollTaxiWheels, noseReach: taxiNoseReach, rideHeight: taxiRideHeight, stockWheels: taxiStockWheels, monsterWheels, looseWheels,
+    rollWheels: rollTaxiWheels, noseReach: taxiNoseReach, rideHeight: taxiRideHeight, stockWheels: taxiStockWheels,
   } = createTaxiMesh();
   scene.add(inkAs(taxiGroup, 'taxi'));
 
@@ -9322,9 +9322,8 @@ export function createTraffic(
       const shownPitch = car.pitch + wheelieBoost + airPitch + deckPitch + (car.joltPitch || 0);
       // How far the body is off the road and how it is pitched, for anything drawn at the car's
       // tailpipe — the Loco plume used to burn at road height under a taxi ten units up.
-      // The monster wheels hold the taxi up (`rideHeight`), and take it over cars (`over`, game/rollover.js),
-      // and let it down on one side as they wear out (`limp`, game/tirewear.js).
-      const ride = car.isTaxi ? taxiRideHeight() + (car.over?.lift ?? 0) + (car.limp?.lift ?? 0) : 0;
+      // The monster wheels hold the taxi up (`rideHeight`), and take it over cars (`over`, game/rollover.js).
+      const ride = car.isTaxi ? taxiRideHeight() + (car.over?.lift ?? 0) : 0;
       car.shownLift = airY + deckY + ride;
       car.shownPitch = shownPitch;
       car.shownBarrel = barrel;
@@ -9352,8 +9351,8 @@ export function createTraffic(
         // `roll`/`shownPitch` before it: it is the road under the wheels tilting, like `deckPitch`,
         // and `kerbLift` is already the mean of the four wheels' heights, so lifting by its sagitta
         // too would float the low side off the road.
-        taxiGroup.rotation.set(roll + (car.kerbRoll || 0) + (car.over?.roll ?? 0) + (car.limp?.roll ?? 0), car.yaw,
-          shownPitch + (car.kerbPitch || 0) + (car.over?.pitch ?? 0) + (car.limp?.pitch ?? 0),
+        taxiGroup.rotation.set(roll + (car.kerbRoll || 0) + (car.over?.roll ?? 0), car.yaw,
+          shownPitch + (car.kerbPitch || 0) + (car.over?.pitch ?? 0),
           BODY_EULER_ORDER);
         if (barrel !== 0) {
           // Post-multiplied, so the turn is about the body's own long axis *after* the pitch — a
@@ -9473,7 +9472,7 @@ export function createTraffic(
   return {
     /** The shop parts' own handles on the drawn taxi (geometry/taxi.js): the glove's stretch, a part's mesh. */
     setTaxiGlove, setTaxiSeat, seatFrame, taxiJet, magnetFrame, rockMagnet, poseGoose, poseOil, spinDisco, setMohawk, setTaxiCoat, setInk, taxiPartMesh, trunkLoad, setTrunkLoose,
-    cars, taxi, taxiGroup, taxiDamage, setTaxiOccupied, setTaxiHighlight, setTaxiDoor, setTaxiParts, taxiNoseReach, taxiRideHeight, taxiStockWheels, monsterWheels, looseWheels, updateTaxiPaint, setCarCount, mesh,
+    cars, taxi, taxiGroup, taxiDamage, setTaxiOccupied, setTaxiHighlight, setTaxiDoor, setTaxiParts, taxiNoseReach, taxiRideHeight, taxiStockWheels, updateTaxiPaint, setCarCount, mesh,
     settleTaxiSign,
     wheelMesh, barMesh, update, warmup,
     /**

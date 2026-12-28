@@ -312,7 +312,6 @@ final class CrashWire {
             let taxi = game.traffic.taxi
             game.fx?.dust.burst(taxi.x, taxi.z, taxi.yaw + Double.pi, 10, 0.55)
             game.camera.kickShake(ROLL_SHAKE * 1.3)
-            game.parts?.tires?.landed()
             game.onSound?(.haptic("bump"))
         }, revive: { [unowned self] car in
             if car.police || car.guest || !game.traffic.cars.contains(where: { $0 === car }) { return true }
@@ -537,7 +536,6 @@ final class CrashWire {
         taxi.stalled = false; taxi.stun = 0; taxi.knock = nil; taxi.v = 0; taxi.hp = TAXI_HP
         taxi.jolt = 0; taxi.joltRoll = 0; taxi.joltPitch = 0
         game.parts?.loss?.reset()
-        game.parts?.tires?.reset()
         taxiDamage.reset()
         hitCue.clear()
         game.parts?.wear()
@@ -594,7 +592,6 @@ final class CrashWire {
 
     /// main.js `collisions.onRoll`: the monster wheels went up a car. No fireball: it goes flat and lies there.
     private func rolledOver(_ e: RollEvent) {
-        game.parts?.rolledOver()
         e.other.flat = true
         if e.other.robo { game.robotaxis?.disable(e.other, seconds: 0) }     // no longer than it is flat
         let shell = shellOf(e.other)
@@ -686,7 +683,6 @@ final class CrashWire {
         collisions.update(dt)
         taxiDamage.update(dt)
         game.parts?.loss?.update(dt)
-        game.parts?.tires?.update(dt)
         carDamage.update(dt)
         for shell in shells + crushShells + flatShells where !(shell.guest is GuestWreck) {
             traffic.writeWreckShell(shell.car, shell.node.visible ? shell.node.matrix : zeroMatrix, keep: shell.node.tint.x,
@@ -888,7 +884,6 @@ final class CrashWire {
             crushShells.removeAll()
             flatShells.removeAll()
             rollover.reset()
-            game.parts?.tires?.reset()
             crushPops.removeAll()
             crushSlowMo.reset()
         case .fxBurnOut:

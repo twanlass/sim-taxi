@@ -261,8 +261,8 @@ extension GameUI {
             gameSound?.sound.goOnAir()
         case .dayCard(let word, let sub, let compact):   // showDayCard / shiftCard
             model.showDayCard(word, sub: sub, compact: compact)
-        case .popLabel(let text, let worn):
-            model.popLabel(text, cls: worn ? ["is-worn"] : [])
+        case .popLabel(let text):
+            model.popLabel(text)
         case .showRunEnd:
             showRunEnd(flow, game)
         case .wipeCut(let holdMs, let toTitle):          // rerun (L8743)

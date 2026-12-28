@@ -1,4 +1,4 @@
-import { REPAIR_ID, partOf, partPrice, repairPrice, lastsFor, replaces } from './upgrades.js';
+import { REPAIR_ID, partOf, partPrice, repairPrice, replaces, wearsOut } from './upgrades.js';
 
 /**
  * The garage's invoice: the whole menu, as flat cut paper over the room (game/garageroom.js), and the
@@ -101,7 +101,7 @@ export function billRows({ offer, own, health, on = null, sold = [], flat = null
     const has = Boolean(part && own[id]);
     const price = has || list === null ? null : flat ?? list;
     // One that wears out only covers what is there, which comes back (`under`, game/upgrades.js).
-    const old = price === null || !part || lastsFor(id) < Infinity ? null : replaces(own, id);
+    const old = price === null || !part || wearsOut(id) ? null : replaces(own, id);
     return {
       id, price, on: id === on, sold: sold.includes(id),
       name: part ? part.name : 'Repairs',

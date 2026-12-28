@@ -234,7 +234,7 @@ struct PopsView: View {
         let a = 420 / l.ms, b = 1 - 350 / l.ms
         let cleared = l.clearedAt.map { min(1, now.timeIntervalSince($0) * 1000 / HUDModel.LABEL_CLEAR_MS) } ?? 0
         let size: CGFloat = l.cls.contains("is-countdown") ? 80 : l.cls.contains("is-count") ? 40 : 20
-        let fill = l.cls.contains("run-combo") ? UIPalette.combo : l.cls.contains("is-stolen") ? UIPalette.stolen : l.cls.contains("is-worn") ? 0xFFA04A : 0xFFFFFF
+        let fill = l.cls.contains("run-combo") ? UIPalette.combo : l.cls.contains("is-stolen") ? UIPalette.stolen : 0xFFFFFF
         StrokedText(text: l.text.uppercased(), size: size, weight: 700, fill: Color(hex: fill),
                     width: min(10, max(3.5, 0.18 * size)), tracking: 0.04 * size, tabular: l.cls.contains("is-count"))
             .scaleEffect(Keyframes.whole(p, .rise, [(0, 0.8), (a, 1.06), (b, 1), (1, 1)]))

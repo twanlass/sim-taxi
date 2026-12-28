@@ -218,8 +218,7 @@ final class RunFlow {
         case shiftStart
         case haptic(String)
         /// `popLabel('Last ride!')` (L10063).
-        /// `worn`: in the orange of a part running out.
-        case popLabel(String, worn: Bool = false)
+        case popLabel(String)
         /// The run is over: stop the taxi (`crashed = true; v = 0`), `boost.release()`, and frame
         /// the ending. `vacate`: the seat is empty from this frame (`setTaxiOccupied(false)`).
         case end(Ending, vacate: Bool)
