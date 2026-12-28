@@ -263,7 +263,8 @@ export function createRoboTaxis({
       }
     });
     // A wreck's lamps are dark.
-    shell.children[rig.shell.children.indexOf(rig.glow)].visible = false;
+    const glow = shell.children[rig.shell.children.indexOf(rig.glow)];
+    if (glow) glow.visible = false;
     shell.traverse((o) => { if (o.userData.roboLamp) o.visible = false; });
     shell.visible = true;
     rig.group.matrixWorld.decompose(shell.position, shell.quaternion, shell.scale);
@@ -356,6 +357,7 @@ export function createRoboTaxis({
     robo.car = car;
     robo.rig.group.position.set(car.x, 0, car.z);
     robo.rig.shell.visible = true;
+    robo.rig.tickSign?.(true, Infinity);
     robo.fade = 0;
     robo.fading = 1;
     setPhase(robo, 'hunt');
@@ -731,7 +733,11 @@ export function createRoboTaxis({
       // Lit on the glass once the door has shut behind them, until it opens again at the far end.
       // One head a rider, so how many are in it is what a ram would tip out.
       const seated = robo.phase === 'board' ? robo.rides.slice(0, -1) : robo.rides;
-      robo.rig.setAboard?.(robo.car ? seated.reduce((n, r) => n + (r.fare.party ?? 1), 0) : 0);
+      const heads = robo.car ? seated.reduce((n, r) => n + (r.fare.party ?? 1), 0) : 0;
+      robo.rig.setAboard?.(heads);
+      // The sign says what the player's own does: up while it is free, away with somebody aboard. A
+      // ram brings it back up, since that is what the static shows on.
+      robo.rig.tickSign?.(heads === 0 || robo.phase === 'down', dt);
 
       // The lurch's spring: toward its side (plus the latest twitch) while down, upright otherwise.
       robo.twitch *= Math.exp(-8 * dt);

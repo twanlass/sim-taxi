@@ -1810,7 +1810,9 @@ was a gull wing in the kerb-side flank, and to the traffic model it was an ordin
 
 Rammed, its lamps and band blinked orange against a dim orange, a few sparks popped off its middle, and
 the rider left on the delivered rider's hop and run to the nearest corner that was not the taxi's.
-For a day the new fleet's sign read OOPS instead of static.
+For a day the new fleet's sign read OOPS instead of static, and for an hour it stayed up all the time,
+a third smaller, and swelled to nearly twice its size for the static (Tyler: "Just don't make it
+different sizes depending on if it's hit or not").
 
 Tyler called it "serviceable" (2026-12-27) once the robo-taxis became a core part of the shifts, and
 wanted ones that are obviously different from the other vehicles with a callback to a taxi. Two

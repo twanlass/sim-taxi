@@ -7,6 +7,7 @@ import {
 } from '../util/geo.js';
 import { PALETTE, color } from '../palette.js';
 import { outlineVehicle, VEHICLE_RIM, WHEEL_RIM } from './ghostoutline.js';
+import { popArc, POP_IN } from './roofsign.js';
 
 // The robo-taxi fleet: three cars from one rival company, folded out of white card and black glass.
 //
@@ -224,12 +225,15 @@ function wordGeometry(text, x, y, z, h) {
 
 // Rammed, the fin loses its picture: white noise, like a television with no aerial (Tyler, 2026-12-28:
 // "instead of ooops, show some tv white noise static (oversized because the surface is so small)"). So
-// the squares are huge, STATIC_COLS by STATIC_ROWS of them, and the fin itself swells to STATIC_GROW:
-// at play zoom a square is then about 2 px, where a letter's stroke had been under 1.
-const STATIC_COLS = 11;
-const STATIC_ROWS = 4;
-const STATIC_GROW = 1.9;
+// the squares are huge, STATIC_COLS by STATIC_ROWS of them: at play zoom one is about 2 px, where a
+// letter's stroke had been under 1. The fin swelled to 1.9 for it at first and shrank back after;
+// Tyler wanted one size, hit or not (2026-12-27), so SIGN_SIZE sits between the two for good.
+const STATIC_COLS = 8;
+const STATIC_ROWS = 3;
+const SIGN_SIZE = 1.4;
 const STATIC_FPS = 16;
+/** What the sign lands in, coming up. */
+const LAND_SQUASH = 0.4;
 
 /** The noise's squares over both faces of the fin, four corners given front to back, foot then top. */
 function staticGeometry(footF, footB, topF, topB) {
@@ -278,13 +282,16 @@ const mixed = (a, b) => (a + b) / 2;
 
 /** The swept TAXI fin standing on the roof at (x, y): the lamp, and the words that go on it. */
 function fin(x, y, { front = 0.62, back = 0.72, lift = 0.44 } = {}) {
+  // Built where it stands, then put about its own middle, which is what it flips round.
+  const own = (g) => g.translate(-(x - 0.09), -(y + lift / 2), 0).scale(SIGN_SIZE, SIGN_SIZE, SIGN_SIZE);
   return {
-    lamp: new ConvexGeometry(bothSides([
+    half: SIGN_SIZE * lift / 2,
+    lamp: own(new ConvexGeometry(bothSides([
       [x + front, y - 0.04, 0.05], [x + front - 0.3, y + lift, 0.085], [x - back, y + lift, 0.085], [x - back + 0.24, y - 0.04, 0.085],
-    ])),
-    word: wordGeometry('TAXI', x - 0.09, y + lift * 0.5, 0.1, lift * 0.6),
+    ]))),
+    word: own(wordGeometry('TAXI', x - 0.09, y + lift * 0.5, 0.1, lift * 0.6)),
     foot: V(x - 0.09, y, 0),
-    static: staticGeometry([x + front, y - 0.03], [x - back + 0.24, y - 0.03], [x + front - 0.3, y + lift], [x - back, y + lift]),
+    static: own(staticGeometry([x + front, y - 0.03], [x - back + 0.24, y - 0.03], [x + front - 0.3, y + lift], [x - back, y + lift])),
   };
 }
 
@@ -498,7 +505,7 @@ export const fleetDoors = (look) => doorGeometries(BODIES[look]().door);
 
 /**
  * The rig the game drives: the pod's (geometry/robotaxi.js `createRoboTaxiMesh`) plus what this fleet
- * has and the pod does not — `ends`, `setDown`, `zap` and `setAboard`.
+ * has and the pod does not — `ends`, `setDown`, `zap`, `setAboard` and the sign that pops (`tickSign`).
  */
 export function createFleetMesh(look) {
   const spec = BODIES[look]();
@@ -549,6 +556,11 @@ export function createFleetMesh(look) {
   const arcs = add('arcs', arcWays[0], lampMat('roboArc'), true);
   noise.visible = false;
   arcs.visible = false;
+  // The sign's three on one pivot, at its own middle.
+  const sign = new THREE.Group();
+  sign.name = 'robo-sign';
+  shell.add(sign);
+  sign.add(glow, word, noise);
   man.visible = false;
 
   const wheelGeo = new Map();
@@ -613,12 +625,6 @@ export function createFleetMesh(look) {
   const paintedEnds = ends.geometry;
   let frame = -1;
   let zapAt = -1;
-    const swell = (s) => {
-    for (const mesh of [glow, noise]) {
-      mesh.scale.setScalar(s);
-      mesh.position.copy(spec.fin.foot).multiplyScalar(1 - s);
-    }
-  };
   /** The electricity jumps, `t` seconds after the ram. */
   const zap = (t) => { zapAt = t; };
   const setDown = (down, t = 0) => {
@@ -626,13 +632,10 @@ export function createFleetMesh(look) {
     noise.visible = down;
     ends.geometry = down ? plainEnds : paintedEnds;
     if (!down) {
-      swell(1);
       arcs.visible = false;
       ends.material.color.setScalar(1);
       return;
     }
-    // Pops up past its size and settles.
-    swell(1 + (STATIC_GROW - 1) * Math.min(1, t * 8) * (1 + 0.5 * Math.exp(-7 * t) * Math.sin(18 * t)));
     glow.material.color.set(0);
     ends.material.color.copy(band.material.color);
     // Three flickers of a different way each, then dark until the next.
@@ -653,12 +656,49 @@ export function createFleetMesh(look) {
     c.needsUpdate = true;
   };
 
+  // The sign: up while the car is free and gone while somebody is aboard, on the player's own roof
+  // sign's pop and flip (geometry/roofsign.js). `u` is how far through a pop it is, 1 when it has
+  // landed (or gone); `size` is what it grows from and shrinks to, so a pop turned round in the air
+  // carries on along the same arc from the size it was.
+  const pop = { up: true, u: 1, size: 1, landed: 1 };
+  const poseSign = () => {
+    const flying = pop.u < 1;
+    const arc = flying ? popArc(pop.u) : null;
+    const size = Math.max(0.001, pop.size * (2 - pop.size));
+    // Landed, it rings out like a jelly: the taxi's own spring, as the curve it draws.
+    const ring = pop.up ? 1 - LAND_SQUASH * Math.exp(-5.5 * pop.landed) * Math.cos(15 * pop.landed) : 1;
+    const tall = size * (flying ? arc.stretch : ring);
+    const wide = size / Math.sqrt(flying ? arc.stretch : ring);
+    sign.visible = flying || pop.up;
+    sign.scale.set(wide, tall, wide);
+    sign.position.copy(spec.fin.foot);
+    sign.position.y += spec.fin.half * tall + (flying ? arc.rise : 0);
+    sign.rotation.z = flying ? arc.flip : 0;
+  };
+  /** Have the sign up (or away), `dt` seconds on. Infinity lands it there at once. */
+  const tickSign = (up, dt) => {
+    if (up !== pop.up) {
+      pop.up = up;
+      if (pop.u === 1) { pop.u = 0; pop.size = up ? 0 : 1; }
+    } else if (pop.u === 1 && pop.landed > 1) return;
+    if (pop.u < 1) {
+      pop.u = Math.min(1, pop.u + dt / POP_IN);
+      pop.size = Math.min(1, pop.size + 3 * dt / POP_IN);
+      if (!up) pop.size = Math.min(pop.size, 3 * (1 - pop.u));
+      pop.landed = dt === Infinity ? 9 : 0;
+      if (pop.u === 1) pop.size = up ? 1 : 0;
+    } else pop.landed = Math.min(pop.landed + dt, 9);
+    poseSign();
+  };
+  poseSign();
+
   return {
-    look, group, shell, body, wheels, band, glow, ends, arcs, faders, setDoor,
+    look, group, shell, body, wheels, band, glow, ends, arcs, sign, faders, setDoor, tickSign,
     scale: FLEET_SCALE, len: FLEET_LEN, occluders: [body, ...wheels],
     doorPanels: flanks.flatMap((f) => f.leaves.map((l) => l.leaf)),
-    /** How high the sign's middle is over the road, for the sparks. */
-    signY: (spec.fin.foot.y + 0.3) * FLEET_SCALE,
+    /** Where the sign's middle is: ahead of the car's own, and over the road, for the sparks. */
+    signX: spec.fin.foot.x * FLEET_SCALE,
+    signY: (spec.fin.foot.y + spec.fin.half) * FLEET_SCALE,
     setDown, zap,
     /** Light this many people on the glass. */
     setAboard: (n) => {
