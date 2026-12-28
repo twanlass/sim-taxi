@@ -799,7 +799,7 @@ export function createRace({
         const taxiRoute = findRoute(taxiFrom, { i, j });
         const rivalRoute = findRoute(rivalFrom, { i, j }, apart(routeLanes(taxiFrom, taxiRoute)));
         if (!taxiRoute?.length || !rivalRoute?.length) continue;
-        const gap = Math.abs(estimateSeconds(taxiRoute, taxiFrom.d) - estimateSeconds(rivalRoute, rivalFrom.d));
+        const gap = Math.abs(estimateSeconds(taxiRoute, taxiFrom.d, taxiFrom.j) - estimateSeconds(rivalRoute, rivalFrom.d, rivalFrom.j));
         options.push({ i, j, d, gap });
       }
     }

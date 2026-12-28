@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { PALETTE } from '../palette.js';
 import { SNOW_UNIFORMS } from '../util/geo.js';
-import { MAX_SPAN } from '../city/grid.js';
+import { MAX_SPAN, SANDBAR } from '../city/grid.js';
 import { EDGE_REACH } from './freedrive.js';
 import { gpuMaterials } from '../util/gpu.js';
 import { flakeTwin } from './gpusnowfall.js';
@@ -54,9 +54,9 @@ const LEVEL_MAX = 1.1;
  * map's last row, which the clamped texture then drew as straight streaks all the way to the fog.
  * 640 over 187 units is 0.29 a texel (what 512 was over 148), so a 0.5-wide tread is nearly two
  * texels and the pair of tracks under one car (1.4 apart) stays two tracks at play zoom, where a
- * unit is ~7.7 px.
+ * unit is ~7.7 px. The sandbar river's map is 14 units taller, so it takes 704 to stay at 0.29.
  */
-export const TRACK_RES = 640;
+export const TRACK_RES = SANDBAR ? 704 : 640;
 export const TRACK_EXTENT = MAX_SPAN + 2 * (EDGE_REACH + 3);
 const TEXEL = TRACK_EXTENT / TRACK_RES;
 const TREAD = 0.5;

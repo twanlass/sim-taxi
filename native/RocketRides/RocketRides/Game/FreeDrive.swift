@@ -921,6 +921,16 @@ final class FreeDrive {
         let pick = nearest ?? keep ?? cands.first { $0.ok } ?? cands.first { $0.off == prev } ?? cands[0]
         return (pick.off, cands, pick.off == 0 ? nil : cands[0].blockerIdx)
     }
+    /// Where the corner pilot takes the way to be shut: a wall, or the strip of riverwalk or park beside a
+    /// bridge (`BANK_LAND`). That strip is open ground to drive on, but it goes nowhere except the railing,
+    /// and a push toward the river with a bridge in reach means the bridge. Not for a car already on it.
+    private func stripAt(_ px: Double, _ pz: Double, _ r: Double) -> Bool {
+        guard let k = riverRoadKerbs(), pz > k.z0 + River.DECK_OVERHANG - r, pz < k.z1 - River.DECK_OVERHANG + r else { return false }
+        return !River.bridgeLines().contains { i in River.bridgeSpan(i).map { abs(px - $0.cx) < $0.outer - r } ?? false }
+    }
+    private func shut(_ px: Double, _ pz: Double, _ r: Double) -> Bool {
+        collider.distance(px, pz) < r || (stripAt(px, pz, r) && !stripAt(x, z, r))
+    }
     /// The player's own steering is safe without the pilot (`PILOT_LESS`): the path the car drives if
     /// it is left to swing toward `stickYaw` at `rate` stays clear of walls and traffic.
     private func ownPathOpen(_ stickYaw: Double, _ speed: Double, _ rate: Double, _ want: Double?) -> Bool {
@@ -945,7 +955,7 @@ final class FreeDrive {
             th += max(-rate * step, min(rate * step, freeWrap(stickYaw - th)))
             px += jsCos(th) * pace * step
             pz -= jsSin(th) * pace * step
-            if t <= PILOT_OWN_T + 1e-9 && collider.distance(px, pz) < R { return false }
+            if t <= PILOT_OWN_T + 1e-9 && shut(px, pz, R) { return false }
             if !landed, let want, abs(freeWrap(th - want)) < PILOT_LAND_DEG {
                 let fx = jsCos(want)
                 let fz = -jsSin(want)
@@ -975,7 +985,7 @@ final class FreeDrive {
         let oz = -jsSin(stickYaw)
         var a = 0.5
         while a <= own {
-            if collider.distance(x + ox * a, z + oz * a) < R { return false }
+            if shut(x + ox * a, z + oz * a, R) { return false }
             a += 0.5
         }
         return true
@@ -1158,7 +1168,7 @@ final class FreeDrive {
         var open = true
         var a = 0.5
         while a < d && pilotTurn == nil {
-            if collider.distance(x + dx * a / d, z + dz * a / d) < R { open = false; break }
+            if shut(x + dx * a / d, z + dz * a / d, R) { open = false; break }
             a += 0.5
         }
         if !open {

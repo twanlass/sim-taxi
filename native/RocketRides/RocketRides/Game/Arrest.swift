@@ -33,7 +33,8 @@ private let STANDOFF_TIME = 3.0
 private let LATE_WAIT = 3.0
 private let BOARD_TIME = 1.3
 private let LEAVE_GAP = 0.7
-private let ARREST_WAIT = 14.0
+// Two seconds of it for the extra road at the two ends of a bridge, which a cop from the far bank drives.
+private let ARREST_WAIT = 14.0 + (2 * BANK_LAND) / 7
 private let SCENE_MAX = 40.0
 private let PULL_OUT = 1.6
 private let STUCK = 1.5
@@ -705,7 +706,8 @@ final class Arrest {
         }
         if state.phase == "converge" {
             if !parked.isEmpty { setPhase("standoff") }
-            else if state.time > ARREST_WAIT || crewList.isEmpty {
+            // Not with one already pulling in.
+            else if crewList.isEmpty || (state.time > ARREST_WAIT && crewList.allSatisfy { $0.mode == "inbound" || $0.mode == "gone" }) {
                 giveUp()
                 return
             }

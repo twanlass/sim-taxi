@@ -15,6 +15,10 @@ import simd
 // newspaper boxes round the little flatiron. Those stand well in from the kerb where no overtake
 // reaches, so they are Joystick mode's, and they go over the way the car is going.
 //
+// The riverwalk (city/riverwalk.js) is on the square's terms: post boxes, newspaper boxes, benches and café
+// tables. And every park's benches (`planParkBenches`). On the web a standing park bench is part of the
+// parks' own mesh until it is hit; here the bake folds them all out of it and each is a body in the kit.
+//
 // `?propsmash=classic` (the Loco swipe that steers the taxi into the prop) and
 // `?streetprops=classic` / `?freeprops=classic` are not ported.
 
@@ -22,6 +26,10 @@ enum StreetPropsK {
     static let FREE_SMASH_V = 1.0
     static let COUNTS = ["mailbox": 2, "cart": 1]
     static let PROP_SCALE = 1.25
+    /// The bench is the parks' own, at the parks' size.
+    static func scaleOf(_ kind: String) -> Double { kind == "bench" ? 1 : PROP_SCALE }
+    /// Of one kind with their spray out at once; past it the oldest pieces go.
+    static let POOL_PROPS = 12
     static let TAXI_HALF_LEN = 2.0
     static let TAXI_HALF_W = 1.0
     static let PAVE_PASS = 0.5
@@ -38,6 +46,7 @@ enum StreetPropsK {
         "mailbox": Spray(count: 22, gravity: 11, terminal: 2.6, up: [4.5, 8], out: 3.2, carry: 0.35, spin: 9, bounce: 0),
         "cart": Spray(count: 16, gravity: 26, terminal: 99, up: [5, 9], out: 2.6, carry: 0.4, spin: 14, bounce: 0.35),
         "cafe": Spray(count: 3, gravity: 26, terminal: 99, up: [4, 7], out: 3, carry: 0.45, spin: 9, bounce: 0.35, scale: PROP_SCALE),
+        "bench": Spray(count: 7, gravity: 26, terminal: 99, up: [4, 8], out: 3.4, carry: 0.45, spin: 12, bounce: 0.35),
         "newsbox": Spray(count: 14, gravity: 11, terminal: 2.6, up: [4, 7], out: 3, carry: 0.35, spin: 8, bounce: 0),
     ]
     /// The square's own props, which land one combo between them (SmashPay) and tip the way they are pushed.
@@ -45,9 +54,9 @@ enum StreetPropsK {
     static let PIECE_LIE = 4.0
     static let PIECE_FADE = 0.5
     /// The pools, in the order the web builds (and steps) them.
-    static let KINDS = ["mailbox", "cart", "cafe", "newsbox"]
+    static let KINDS = ["mailbox", "cart", "cafe", "bench", "newsbox"]
     /// Each pool's instanced mesh in the kit. A sandwich board throws nothing.
-    static let POOL_NAMES = [("mailbox", "streetprop-letters"), ("cart", "streetprop-hotdogs"), ("cafe", "streetprop-stools"), ("newsbox", "streetprop-papers")]
+    static let POOL_NAMES = [("mailbox", "streetprop-letters"), ("cart", "streetprop-hotdogs"), ("cafe", "streetprop-stools"), ("bench", "streetprop-planks"), ("newsbox", "streetprop-papers")]
 }
 private typealias K = StreetPropsK
 
@@ -65,6 +74,27 @@ struct StreetPropPlan: Decodable {
             return v < slideV - (r * r - (w + slideW) * (w + slideW)).squareRoot()
         }
     }
+    /// The ground under the riverwalk's (`bankFloor`) and a park bench's (its park's own kerb, and the pond in it).
+    struct Floor: Decodable {
+        struct Pond: Decodable {
+            let x: Double, z: Double, hx: Double, hz: Double, rc: Double
+            /// `pondDist` (city/pond.js) is under 0: a rounded rectangle, ice or water.
+            func contains(_ px: Double, _ pz: Double) -> Bool {
+                let qx = abs(px - x) - hx + rc, qz = abs(pz - z) - hz + rc
+                return hypot(max(qx, 0), max(qz, 0)) + min(max(qx, qz), 0) - rc < 0
+            }
+        }
+        let park: Bounds?; let pond: Pond?
+        func callAsFunction(_ x: Double, _ z: Double) -> Double {
+            guard let b = park else {
+                guard let y = Sandbar.bankFloor(x, z) else { return 0 }
+                // A piece that lands past the railing goes under (the water is opaque from above).
+                return y < 0 ? y - 0.6 : y
+            }
+            if let pond, pond.contains(x, z) { return -0.6 }
+            return x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 ? KERB_H + 0.01 : 0
+        }
+    }
     let kind: String            // "mailbox" | "cart", or one of `SQUARE_KINDS`
     let x: Double, z: Double
     /// A kerb prop's: the lane past it, and the block it stands on, whose pavement is where a piece
@@ -74,6 +104,11 @@ struct StreetPropPlan: Decodable {
     let kerb: Double?
     let bounds: Bounds?
     let paved: Paved?
+    let floor: Floor?
+    /// Which way it faces, about the vertical.
+    let turn: Double?
+    /// In from the kerb, where there is no façade behind it.
+    var open: Bool { paved != nil || floor != nil }
 }
 struct StreetPropHalf: Decodable { let x: Double, z: Double }
 
@@ -98,11 +133,23 @@ final class StreetProp {
     // The pose: the holder's height, and the body's place and turn under it.
     var holderY = KERB_H + 0.01
     var bodyPos = SIMD3<Double>(0, 0, 0)
-    var bodyQuat = SIMD4<Double>(0, 0, 0, 1)
+    var bodyQuat: SIMD4<Double>
+    let base: SIMD4<Double>
+    let c: Double, s: Double
     var bodyVisible = true
     /// Its spray has left it: a café table without its stools (`spent`), until it is stood up again.
     var spent = false
-    fileprivate init(_ plan: StreetPropPlan, _ half: StreetPropHalf) { self.plan = plan; self.half = half }
+    fileprivate init(_ plan: StreetPropPlan, _ half: StreetPropHalf) {
+        self.plan = plan; self.half = half
+        let turn = plan.turn ?? 0
+        c = cos(turn); s = sin(turn)
+        base = SIMD4(0, sin(turn / 2), 0, cos(turn / 2))
+        bodyQuat = base
+    }
+    /// How far it reaches from its middle along the unit direction (ux, uz), however it is turned.
+    func reachAlong(_ ux: Double, _ uz: Double) -> Double {
+        StreetPropsK.scaleOf(kind) * (half.x * abs(ux * c - uz * s) + half.z * abs(ux * s + uz * c))
+    }
 }
 
 private struct StreetPiece {
@@ -142,7 +189,7 @@ final class StreetProps {
         self.rng = rng
         props = plan.map { StreetProp($0, halves[$0.kind]!) }
         for kind in K.KINDS {
-            let n = K.COUNTS[kind] ?? plan.filter { $0.kind == kind }.count
+            let n = min(K.POOL_PROPS, max(K.COUNTS[kind] ?? 0, plan.filter { $0.kind == kind }.count))
             if n > 0 { pools[kind] = StreetPropPool(max: K.SPRAY[kind]!.count * n) }
         }
     }
@@ -160,7 +207,7 @@ final class StreetProps {
             let z = prop.z + rng.range(-0.3, 0.3)
             // The car's momentum, a burst in every direction, and a push out over the road (+X): the
             // first cut pushed it onto the pavement and half of it flew into the façade behind.
-            let vx = fx * speed * cfg.carry + cos(a) * out + (prop.plan.paved != nil ? 0 : 1.4)
+            let vx = fx * speed * cfg.carry + cos(a) * out + (prop.plan.open ? 0 : 1.4)
             let vz = fz * speed * cfg.carry + sin(a) * out
             let vy = rng.range(cfg.up[0], cfg.up[1])
             let rx = rng.range(0, 6), ry = rng.range(0, 6), rz = rng.range(0, 6)
@@ -172,6 +219,7 @@ final class StreetProps {
     }
 
     private func groundAt(_ prop: StreetProp, _ x: Double, _ z: Double) -> Double {
+        if let floor = prop.plan.floor { return floor(x, z) + 0.02 }
         if let paved = prop.plan.paved { return (paved.contains(x, z) ? KERB_H + 0.01 : 0) + 0.02 }
         let b = prop.plan.bounds!
         return (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 ? KERB_H + 0.01 : 0) + 0.02
@@ -243,10 +291,20 @@ final class StreetProps {
         let fz = -sin(taxi.yaw)
         // It topples away from the car and out over the road, never back into the wall behind it.
         // Out on the square there is no wall behind it, so a prop there goes the way it is pushed.
-        let tx = prop.plan.paved != nil ? fx : 1 + 0.6 * fx
-        let tz = prop.plan.paved != nil ? fz : 0.6 * fz
+        // A bench only ever goes over its back or its front: end over end it would stand on its arm.
+        let bench = prop.kind == "bench"
+        let way = fx * prop.s + fz * prop.c < 0 ? -1.0 : 1.0
+        let tx = bench ? prop.s * way : prop.plan.open ? fx : 1 + 0.6 * fx
+        let tz = bench ? prop.c * way : prop.plan.open ? fz : 0.6 * fz
         let tl = hypot(tx, tz)
-        prop.hit = (fx, fz, tx / tl, tz / tl, min(taxi.v, 20) * 0.12)
+        var hit = (fx: fx, fz: fz, tx: tx / tl, tz: tz / tl, slide: min(taxi.v, 20) * 0.12)
+        // Beside the river it stops at the railing rather than coming to rest on the air past it.
+        if let floor = prop.plan.floor {
+            func lands(_ s: Double) -> Bool { floor(prop.x + fx * s + hit.tx, prop.z + fz * s + hit.tz) > 0 }
+            while hit.slide > 0 && !lands(hit.slide) { hit.slide = max(0, hit.slide - 0.2) }
+            if !lands(hit.slide) { hit.tx *= -1; hit.tz *= -1 }
+        }
+        prop.hit = hit
         prop.spent = true
         spray(prop, taxi)
         dust?(prop.x, prop.z, taxi.yaw, 10, 0.55)
@@ -270,9 +328,12 @@ final class StreetProps {
             let ax = h.tz * inv, az = -h.tx * inv
             let halfAngle = ease * .pi / 2 / 2
             let s = sin(halfAngle)
-            prop.bodyQuat = SIMD4(ax * s, 0 * inv * s, az * s, cos(halfAngle))
+            // The tip, on top of the way it was facing.
+            let q = SIMD4(ax * s, 0 * inv * s, az * s, cos(halfAngle)), b = prop.base
+            prop.bodyQuat = SIMD4(q.x * b.w + q.w * b.x + q.y * b.z - q.z * b.y, q.y * b.w + q.w * b.y + q.z * b.x - q.x * b.z,
+                                  q.z * b.w + q.w * b.z + q.x * b.y - q.y * b.x, q.w * b.w - q.x * b.x - q.y * b.y - q.z * b.z)
             prop.bodyPos = SIMD3(h.fx * h.slide * ease + h.tx * 0.25 * ease,
-                                 sin(k * .pi) * 0.35 + prop.half.x * K.PROP_SCALE * ease,
+                                 sin(k * .pi) * 0.35 + (prop.kind == "bench" ? prop.half.z : prop.half.x) * K.scaleOf(prop.kind) * ease,
                                  h.fz * h.slide * ease)
             if prop.state == "falling" && k >= 1 {
                 prop.state = "lying"
@@ -296,7 +357,7 @@ final class StreetProps {
             if prop.t > K.RESPAWN && far {
                 prop.state = "rising"
                 prop.t = 0
-                prop.bodyQuat = SIMD4(0, 0, 0, 1)
+                prop.bodyQuat = prop.base
                 prop.bodyPos = SIMD3(0, 0, 0)
                 prop.bodyVisible = true
                 prop.spent = false
@@ -316,7 +377,10 @@ final class StreetProps {
         if taxi.crashed || taxi.staged { return }
         if !(taxi.passOffset < -K.PAVE_PASS) { return }
         for p in props where p.state == "standing" {
-            if abs(taxi.x - p.x) < K.TAXI_HALF_W + p.half.x * K.PROP_SCALE && abs(taxi.z - p.z) < K.TAXI_HALF_LEN + p.half.z * K.PROP_SCALE { smash(p, taxi) }
+            // A kerb prop's lane runs +Z, so across the kerb is x and along it is z; the riverwalk's roads run x.
+            let alongX = abs(cos(taxi.yaw)) > 0.7
+            if abs(taxi.x - p.x) < (alongX ? K.TAXI_HALF_LEN : K.TAXI_HALF_W) + p.reachAlong(1, 0)
+                && abs(taxi.z - p.z) < (alongX ? K.TAXI_HALF_W : K.TAXI_HALF_LEN) + p.reachAlong(0, 1) { smash(p, taxi) }
         }
     }
     /// Free driving: the taxi's own oriented box, at anything over a crawl.
@@ -327,8 +391,10 @@ final class StreetProps {
         for p in props where p.state == "standing" {
             let dx = p.x - taxi.x
             let dz = p.z - taxi.z
-            let reach = max(p.half.x, p.half.z) * K.PROP_SCALE
-            if abs(dx * fx + dz * fz) < K.TAXI_HALF_LEN + reach && abs(dx * fz - dz * fx) < K.TAXI_HALF_W + reach { smash(p, taxi) }
+            // The longer half either way; a bench is three times as long as it is deep, so it is measured as it is turned.
+            let far = max(p.half.x, p.half.z) * K.PROP_SCALE, bench = p.kind == "bench"
+            if abs(dx * fx + dz * fz) < K.TAXI_HALF_LEN + (bench ? p.reachAlong(fx, fz) : far)
+                && abs(dx * fz - dz * fx) < K.TAXI_HALF_W + (bench ? p.reachAlong(fz, -fx) : far) { smash(p, taxi) }
         }
     }
 
@@ -341,6 +407,11 @@ final class StreetProps {
             return
         }
         bump(taxi)
+    }
+
+    /// Whether the bench at (x, z) is there to sit on. (The two bakes round a place differently in the last digit.)
+    func benchUp(_ x: Double, _ z: Double) -> Bool {
+        (props.first { $0.kind == "bench" && abs($0.x - x) < 1e-3 && abs($0.z - z) < 1e-3 }?.state ?? "standing") == "standing"
     }
 
     /// Before `traffic.update`.
