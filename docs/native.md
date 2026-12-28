@@ -1151,7 +1151,7 @@ ported (from `native-modes`, `Game/`):
   and a combo payout tallies up with its punch and flies home on the web's timings. The meter
   itself is not on screen, which is right: on the default path it rides the fuel gauge, and
   `body.fuel-bottomless` hides both. A lost combo bumps `comboBroken` for when it is.
-- **New Move cards** after the run: `runEndFinale` asks the flow (`RunFlow.runEndFinale`) for the
+- **New Move cards** after the run (cut from the game 2026-12-28; `-newmove classic` puts them back): `runEndFinale` asks the flow (`RunFlow.runEndFinale`) for the
   first move the run unlocked, and the card shows its name, its keys pressing in order
   (`Game/MoveKeys.swift`) and **its clip**: the move filmed in the city, as moveclip.js does it.
   `Game/MoveClip.swift` is the clock and the framing (the reels, `pickCorner`/`pickStreet`,
@@ -3558,6 +3558,10 @@ a thrill seeker or a celebrity.
   in a timed shift, `PLAIN_MARK`; `-riderpin classic` keeps the pie). **Nothing new needs baking**:
   the glyph is a copy of the kit's question mark with its vertices swapped (`FaresPose`), and a group's
   friends are copies of the slot's own figure.
+- **A bake can catch the web's own head** over the first rider (`glyph-group1` under `fareSlot0`, since the #1094
+  re-bake). `FaresPose` hides it, or it hangs as a second icon over whoever has that slot. `faretrace Data/sim.json
+  Data/fares.json Data/kit.bin` fails if one still shows; `... spill` in the kit's place checks that riders tipped out
+  of rammed robo-taxis never share a corner.
 - **`Game/Paparazzi.swift`** is the celebrity's two black cars. They have no mesh of their own here: they
   are extra instances in the traffic's pools, past every slot traffic uses, painted black, and a wrecked
   one keeps a slot of its own so the crash replay's tape has it. The flashes are copies of the fender

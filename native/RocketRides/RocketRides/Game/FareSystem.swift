@@ -210,6 +210,13 @@ final class FareSystem {
             if let d = f.dropoff { avoid.append(d) }
             if let c = f.checkpoints { avoid.append(contentsOf: c) }
         }
+        // A rider still tumbling out of a rammed robo-taxi is off the board until they land, but their
+        // corner is taken: without this a second rider got it too, two heads over what looked like one person.
+        for e in exits {
+            guard let f = e.spill else { continue }
+            avoid.append(f.target)
+            if let d = f.dropoff { avoid.append(d) }
+        }
         return avoid
     }
     /// Is a junction free to stake a pin on? Not spoken for, not reserved (or on a reserved block),

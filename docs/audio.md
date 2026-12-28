@@ -403,7 +403,7 @@ on the next frame. Only the station goes through it: the ⚙️ panel's track pr
   Loco'd into the bank kept revving through the whole cut. A pill still held when the world lets
   go fades its loop back in without the activate. The New Move card after a run doesn't hold it either: the run's taxi and radio
   are already silent by then, and the city's beds come back up under the card (`cityAudio` in
-  `src/main.js`, the `city` flag on `sfx.update`). A mid-run card (`?newmove=classic`) still holds.
+  `src/main.js`, the `city` flag on `sfx.update`). A mid-run card (`?newmove=midrun`) still holds.
 - **Coming back from another app.** Showing the page again resumes the context, and every tap
   resumes it again while it is not running. That was not enough in the iOS app: WKWebView can hand
   back a context that never resumes, or one that says `running` with a clock that has stopped, and
@@ -412,7 +412,11 @@ on the next frame. Only the station goes through it: the ⚙️ panel's track pr
   `REVIVE.after` (1.5 s) of taps without keeping time is closed and rebuilt inside the tap
   (`revive` in `game/sfx.js`). The beds come back off the decoded buffers and the radio carries on
   with its next track; anything mid-play is lost. A held context (the pause) is never judged.
-  `__taxi.sfx.state.revived` counts the rebuilds.
+  `__taxi.sfx.state.revived` counts the rebuilds. The native app has its own version of the trap:
+  an app that plays sound interrupts the audio session, and iOS doesn't promise to say when that
+  is over. So `SfxEngine.setBackgrounded(false)` doesn't wait to hear. It clears the interruption,
+  takes the session back and starts the engine again, retrying once a second if it is refused
+  (a phone call still going).
 - **iOS**: `navigator.audioSession.type = 'playback'` (Safari 16.4+), so the game plays through
   the silent switch — it carries its own music, not just effects. It stops the player's music
   rather than mixing with it; `'ambient'` did the opposite and left a phone on silent hearing

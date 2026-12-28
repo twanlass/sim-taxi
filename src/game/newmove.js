@@ -19,6 +19,10 @@ import { createSeenFlag as seenFlag } from './progress.js';
 // a loop: each starts dimmed, and comes up to full colour as it is pressed, so the order is the
 // order things light up in.
 //
+// **Cut from the game** (Tyler, 2026-12-28: "We'll find a new way to introduce combos"). The moves
+// all still work; nothing teaches them. `?newmove=classic` shows the cards after the run and
+// `?newmove=midrun` a beat after a drop-off (main.js). What follows is how they behave there.
+//
 // **When.** The drift first, from the first drop-off; then the overtake; then the U-turn, from
 // `MOVES.uturn.after`. (Until 2026-10-30 the order was overtake, U-turn, drift, and the U-turn came
 // on the drop-off that brings the run to `AFTER_DELIVERED` fares — the first moment a robbery is
@@ -36,11 +40,11 @@ import { createSeenFlag as seenFlag } from './progress.js';
 // two cards back to back is a lecture — so a run whose early drop-offs were all busy still shows
 // them in order, one drop-off apart at the least.
 //
-// **After the run, by default** (Tyler, 2026-10-13: "show new unlocked combos after the high score
+// **After the run** (`?newmove=classic`; Tyler, 2026-10-13: "show new unlocked combos after the high score
 // screen"). The thresholds above still decide what a run *unlocks*; the card itself waits until the
 // run-end screen's table has landed, and then shows one move a run, the first it unlocked that has
 // not been shown, before Play again (main.js `showUnlockedMoves`; one a run is Tyler's too). What
-// follows about calm drop-offs is the mid-run timing, which `?newmove=classic` keeps.
+// follows about calm drop-offs is the mid-run timing, which `?newmove=midrun` keeps.
 //
 // **Remembered**, unlike the opening tutorial, which runs every game on purpose (see tutorial.js).
 // That one is a tap long and is also the only thing that shows a returning player which car is
