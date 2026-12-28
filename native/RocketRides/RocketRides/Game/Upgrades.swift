@@ -36,6 +36,7 @@ let PARTS: [Part] = [
     Part(id: "sombrero", name: "Sombrero", kind: "fun", cost: 8, does: ["A very", "big hat"], spot: "hat", short: "sombrero"),
     Part(id: "beanie", name: "Snow beanie", kind: "fun", cost: 8, does: ["A cozy", "woolly hat"], spot: "hat", short: "beanie"),
     Part(id: "cowboy", name: "Cowboy hat", kind: "fun", cost: 8, does: ["Yee-haw,", "partner"], spot: "hat", short: "cowboy hat"),
+    Part(id: "dog", name: "Dog ears", kind: "fun", cost: 8, does: ["Comes with", "the tongue"], spot: "hat", short: "dog ears"),
     Part(id: "mohawk", name: "Mohawk", kind: "fun", cost: 8, does: ["Punk", "rocket"], spot: "hat", short: "mohawk"),
 ]
 /// What the hats and the disco ball cost: the pay for the shortest ride. The first deck of a run deals one

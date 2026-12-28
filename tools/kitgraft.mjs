@@ -6,7 +6,8 @@
  *                               run (`--names santa-run`) is only built over the holidays
  *     [--worn beanie,oil]       shop parts: each is fitted once, and a copy of `taxi-part-<id>` grafted (one mesh, as
  *                               the hats are), or of the group `taxi-<id>` if it has one, which Game/PartsMesh.swift
- *                               puts on the taxi. The rocket brings the steel trunk it is sunk in and its red hood
+ *                               puts on the taxi.
+ *                               `dog` brings its tongue too, and its ears and tongue go in straight, as kit.mjs has them. The rocket brings the steel trunk it is sunk in and its red hood
  *                               on it. The monster wheels are `monster-front-left` and so on, and `monster-frame` (Game/TaxiParts.swift)
  *     [--swap drawbridge]       a web change to the shape of something the kit already has: its subtree is
  *                               rewritten in place, node for node, so the two trees must match by name and order
@@ -56,10 +57,15 @@ await page.waitForTimeout(Number(arg('wait', '4000')));
 // it at the scene's top.
 const fitted = await page.evaluate(async (ids) => {
   const { traffic, scene } = window.__taxi;
+  const { dogEarGeometry, dogTongueGeometry } = await import('/src/geometry/dogears.js');
   const { crestGeometry } = await import('/src/geometry/mohawk.js');
+  const bends = {
+    'taxi-part-dog-ear-left': () => dogEarGeometry(-1), 'taxi-part-dog-ear-right': () => dogEarGeometry(1),
+    'taxi-part-dog-tongue': dogTongueGeometry, 'taxi-part-mohawk-crest': crestGeometry,
+  };
   const taxi = scene.getObjectByName('taxi');
   // What a part puts on the taxi beside itself, and the part it has to be on with to do it.
-  const besides = { jet: { on: { engine: 1 }, meshes: ['taxi-part-jet-mount', 'taxi-part-hood-rocket'] } };
+  const besides = { jet: { on: { engine: 1 }, meshes: ['taxi-part-jet-mount', 'taxi-part-hood-rocket'] }, dog: { on: {}, meshes: ['taxi-part-dog-tongue'] } };
   return ids.flatMap((id) => {
     const also = besides[id] ?? { on: {}, meshes: [] };
     // The monster wheels are five meshes of one part.
@@ -71,9 +77,9 @@ const fitted = await page.evaluate(async (ids) => {
     traffic.setTaxiParts({ ...Object.fromEntries(Object.keys(also.on).map((k) => [k, 0])), [fit]: 0 });
     for (const p of all) {
       p.traverse((o) => {
-        if (o.name === 'taxi-part-mohawk-crest') o.geometry = crestGeometry();
+        if (bends[o.name]) o.geometry = bends[o.name]();
         // Its ghost mask draws the same corners, so the app's bend has to reach it too.
-        else if (o.parent?.name === 'taxi-part-mohawk-crest') o.geometry = o.parent.geometry;
+        else if (bends[o.parent?.name]) o.geometry = o.parent.geometry;
       });
       p.visible = false;
       scene.add(p);

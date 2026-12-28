@@ -5572,12 +5572,13 @@ run. There are no levels.
 | Sombrero `sombrero` | fun | a very big hat | $8 |
 | Snow beanie `beanie` | fun | a woolly hat with a pom-pom | $8 |
 | Cowboy hat `cowboy` | fun | a brown hat with a sheriff's star | $8 |
+| Dog ears `dog` | fun | a hat with floppy ears, and a tongue out from under the hood | $8 |
 | Mohawk `mohawk` | fun | a shaved, studded head with seven pink spikes | $8 |
 | The pack | one a break | two more parts in the deck | $20 |
 
 The stock and the draw are `game/upgrades.js`, with the reasons for each effect's shape. What matters:
 
-- **Only a `built` part is ever offered**, so nothing is sold that does nothing. All eighteen are built. (The hats do nothing on purpose.)
+- **Only a `built` part is ever offered**, so nothing is sold that does nothing. All twenty are built. (The hats do nothing on purpose.)
 - **One offer stands for a whole break** (a shift in Arcade, a day in Story). Driving out and back in
   shows the same parts, less what was bought, so the only way to new ones is the pack, once.
 - **The hats share one ticket in the draw**, and a deck never holds two. They do nothing, so with a ticket each four
@@ -5588,7 +5589,7 @@ The stock and the draw are `game/upgrades.js`, with the reasons for each effect'
 - **The back of the roof holds one part** (Tyler, 2026-12-25): the goose or the disco ball (`spot` in the
   stock). **So does the trunk:** the rider magnet, the ejector seat, the rear spoiler or the rocket engine, which are bolted to the same lid.
   **It rides on one set of wheels:** the chrome ones or the monster ones.
-  **And a taxi wears one hat:** the sombrero, the snow beanie, the cowboy hat or the mohawk.
+  **And a taxi wears one hat:** the sombrero, the snow beanie, the cowboy hat or the dog ears or the mohawk.
   Buying one takes off whichever is there, with no refund, and that one can be offered again. The card says so
   in red first ("Replaces goose"), and trying one on lifts the old one off until the next card. `?parts=all` puts the chrome wheels, the goose, the magnet, the sombrero and the oil on; of a list, the last named wins.
 - **The rocket engine needs the motor** (`needs` in the stock; Tyler, 2026-12-27: "upgrade from hotrod"). It is never
@@ -5998,13 +5999,37 @@ snow, stays for the whole shift, and changes nothing about how anything drives. 
 (`slip` in `game/patrol.js`) and the getaway's heat (`game/robbery.js`), and comes in a new set of colours each shift (`COATS`,
 `geometry/taxiparts.js`).
 
-**The hats** (`sombrero`, `beanie`, `cowboy`, `mohawk`; `HATS` in `geometry/rooftoys.js`) do nothing, and all cost the same, since
+**The hats** (`sombrero`, `beanie`, `cowboy`, `dog`, `mohawk`; `HATS` in `geometry/rooftoys.js`) do nothing, and all cost the same, since
 nothing else sets them apart. One is worn at a time. It goes on top of whatever is up there: the goose's
 head, the ball, the ejector seat's headrest (or the head of whoever is in it), or the bare roof
 (`dressRoof`, `geometry/taxi.js`). The goose slides the taxi sign
 forward to make room; the ball leans back out of its way, or slides it too when the ejector seat has it upright. Any of the roof's parts takes the holidays'
 Santa hat off, and the sign it had pushed forward goes home: a crown only hides it there. So a new hat's crown has to be big enough for
 the sign and for the mirror ball, which the probe checks for the sign.
+
+**The dog ears** (`dog`; Tyler, 2026-12-27) are a hat like the others and do nothing either, but they flap. The hat is
+`dogCapGeometry` in `geometry/rooftoys.js`. The two ears, and the tongue that comes with them, are straps bent to a
+curve every frame (`geometry/dogears.js`, `flexTo`), and `game/dog.js` is what moves them, off the same springs as the
+glove and the magnet:
+
+- The ears leave the top of the hat, fold over and hang when the taxi stands still, stream out behind it from about
+  15 u/s and lift when it is in the air. They roll flat as they stream, because the camera looks down on them: edge on,
+  one sticking up behind the hat is a rabbit's (the first build, which Tyler said "don't read dog yet").
+- The tongue hangs over the grille and pants when the taxi stops, blows up over the hood from 7 to 12 u/s, and is
+  whipped from side to side in a drift. It hangs out through the ram bar's opening and is blown up in front of the bar
+  and of the hot rod's motor. A sprung hood throws it off, so it hangs until the hood is down.
+- **It slobbers** (`game/slobber.js`; Tyler, "Slobber vfx from the tongue?"). Stopped, three strings of drool stretch off
+  the end, let go and splat. Moving, drops are flung off it: a few at speed, a mouthful forward on hard brakes, and a
+  spray each time the tongue cracks across in a drift. One pool, clear and pulled long: round and opaque, in a low sun,
+  it was popcorn. The second build was still "a little too opaque and a little too uniform", so it leaves in gobs of one
+  to five, most of it mist with the odd big glob, and every string, drop and splat has its own size, clearness and
+  timing. The bodies are faint and a small bright glint on each says wet. It does nothing but look wet, and lands on
+  nothing but the road.
+- **It never goes into the car.** `tools/tongueclear.mjs` bends it to every pose, with and without the bar, the motor and the rocket's hood,
+  and finds what it cuts through past the mouth. The probe runs it (Tyler: "fix the clipping").
+- **With the boxing glove on the tongue stays in.** They come out from under the same lip of the hood.
+- On the ejector seat the hat faces off the back of the car, as they all do there, so the ears stream the other way
+  (`way` in `earCurve`).
 
 **The mohawk** (`mohawk`; Tyler, 2026-12-27) is a hat like the others and does nothing either, but its hair moves. The shaved
 head and its studs are `mohawkCapGeometry` in `geometry/rooftoys.js`; the seven spikes are `geometry/mohawk.js`, each bent about
