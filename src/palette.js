@@ -1491,8 +1491,16 @@ export const PALETTE = {
   sandbarWet: '#A8925F',
   sandbarGrass: '#7D9F55',
   sandbarTrees: ['#4F8F4A', '#3F7F52', '#6E9A56'],
-  riverwalkUmbrellas: ['#D9534F', '#E9B23C', '#3F8FA8'],
-  riverwalkUmbrellaPale: '#F1EADB',
+  // The café umbrellas on the riverwalk, brighter than the square's green one: they stand alone on pale paving.
+  riverwalkRed: '#D9534F',
+  riverwalkYellow: '#E9B23C',
+  riverwalkBlue: '#3F8FA8',
+  // The iron grates its street trees grow through.
+  treeGrate: '#4A4E52',
+  // The ledge along the foot of the river's walls: silt and gravel, paler than `riverBed`, so the shallows
+  // come up green against the deep channel. And the foam where the water laps.
+  riverShelf: '#A8A078',
+  riverFoam: '#E6EEEA',
   riverDock: '#8A6A45',
   // The tide mark the wall is mixed toward at the waterline (city/grime.js): wet concrete with silt
   // and algae in it, so dark and a little green-brown rather than a darker grey, which read as a

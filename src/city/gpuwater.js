@@ -54,6 +54,8 @@ export function createWaterNodes(U, K) {
   const isle = uniform(U.uWaterIsle.value);
   const isleLobes = uniform(U.uWaterIsleLobes.value);
   const sand = uniform(U.uWaterSand.value);
+  const shelfC = uniform(U.uWaterShelf.value);
+  const foamC = uniform(U.uWaterFoam.value);
   const bridges = U.uWaterBridges.value.map((v) => uniform(v));
 
   const sunColor = uniform(vec3(0)).onRenderUpdate((_, self) => {
@@ -86,12 +88,30 @@ export function createWaterNodes(U, K) {
     return normalize(vec3(slope.x.negate(), 1, slope.y.negate()));
   });
 
+  // waterCaustic, and waterTurn inside it.
   const caustic = Fn(([p]) => {
-    const t = time.mul(0.7);
-    const q = p.mul(0.95);
-    const c = sin(q.x.mul(2.1).add(sin(q.y.mul(1.7).add(t)).mul(1.3)).add(t.mul(0.6)))
-      .add(sin(q.y.mul(2.4).add(sin(q.x.mul(1.9).sub(t.mul(1.1))).mul(1.2)).sub(t.mul(0.4))));
-    return float(1).sub(abs(c.mul(0.5))).pow(6);
+    const turn = (a) => vec3(dot(a, vec3(-2, -1, 2)), dot(a, vec3(3, -2, 1)), dot(a, vec3(1, 2, 2)));
+    const near = (a) => length(fract(a).oneMinus().sub(0.5));
+    const a = turn(vec3(p.mul(K.CAUSTIC_SCALE), time.mul(0.14))).mul(0.4).toVar();
+    const d = near(a).toVar();
+    a.assign(turn(a).mul(0.3));
+    d.assign(min(d, near(a)));
+    a.assign(turn(a).mul(0.2));
+    d.assign(min(d, near(a)));
+    return clamp(d.mul(1.72), 0, 1).pow(6).mul(1.6);
+  });
+
+  // waterFoam: the lapping line, and the one that rolls in to the sandbar.
+  const foam = Fn(([p, edge, isleOut]) => {
+    const s = p.x.add(p.y);
+    const swash = sin(s.mul(0.9).sub(time.mul(0.8))).add(sin(s.mul(2.3).add(time.mul(1.1))).mul(0.6));
+    const broken = sin(p.x.mul(3.7).sub(p.y.mul(2.9)).add(sin(s.mul(1.3).add(time.mul(0.5))).mul(1.4))).mul(0.38).add(0.62);
+    const w = swash.mul(0.45).add(1).mul(K.FOAM_W);
+    const line = float(1).sub(smoothstep(w, w.add(0.12), min(edge, isleOut.mul(0.7))));
+    const ph = fract(time.mul(0.11).add(sin(s.mul(0.7)).mul(0.06)));
+    const roll = float(1).sub(smoothstep(0.05, 0.17, abs(isleOut.sub(ph.oneMinus().mul(K.ISLE_ROLL)))));
+    return max(line.mul(broken.mul(0.45).add(0.55)),
+      roll.mul(broken).mul(smoothstep(0, 0.35, ph)).mul(float(1).sub(smoothstep(0.8, 1, ph))));
   });
 
   // waterLit, in world space: `n` is a constant axis, so this is two dot products.
@@ -241,7 +261,7 @@ export function createWaterNodes(U, K) {
   const upView = normalize(cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz);
 
   return {
-    sky, bed, sand, shoreAt, farBank, isleDist, wallC, grimeC, quay, sea, shore, hash2, smooth, caustic, edgeDist, reflectChannel,
+    sky, bed, sand, shoreAt, farBank, isleDist, wallC, grimeC, quay, sea, shore, hash2, smooth, caustic, foam, shelfC, foamC, edgeDist, reflectChannel,
     basinHit, wallAt, toCamera, upView,
   };
 }
@@ -286,11 +306,12 @@ export function waterNodeMaterial(material, N, K, still = null) {
       if (still) {
         const { tune } = still;
         const edge = still.edge(world);
-        const depth = mix(tune.bedEdge, tune.bedMid, smoothstep(0, tune.shelf, edge));
+        const shelf = smoothstep(0, tune.shelf, edge);
+        const depth = mix(tune.bedEdge, tune.bedMid, shelf);
         const s = depth.div(max(rd.y.negate(), 1e-3));
         const seen = world.add(rd.mul(s));
         const under = N.bed.mul(N.hash2(floor(seen.xz.mul(1.3))).x.mul(0.5).add(0.75))
-          .mul(irr.add(this.sun.mul(K.CAUSTIC / PI).mul(N.caustic(seen.xz))));
+          .mul(irr.add(this.sun.mul(mix(K.CAUSTIC, K.CAUSTIC_DEEP, shelf).div(PI)).mul(N.caustic(seen.xz))));
         const body = mix(outgoingLight, under, exp(vec3(...K.ABSORB).negate().mul(s)));
         const fres = max(
           fresnel(cosT).mul(1 - K.REFLECT_FLOOR).add(K.REFLECT_FLOOR).mul(tune.reflect),
@@ -303,14 +324,17 @@ export function waterNodeMaterial(material, N, K, still = null) {
 
       const { sea, shore } = N;
       const bank = N.shoreAt(world.x).toVar();
-      const across = clamp(world.z.sub(bank.x).div(bank.y.sub(bank.x)), 0, 1);
-      const shoal = smoothstep(0, K.ISLE_SHELF, N.isleDist(world.xz)).toVar();
+      const edge = N.edgeDist(world.xz).toVar();
+      const isleOut = N.isleDist(world.xz).toVar();
+      const shoal = smoothstep(0, K.ISLE_SHELF, isleOut).toVar();
+      const shelf = smoothstep(K.BED_LEDGE, K.BED_LEDGE + K.BED_SLOPE, edge);
       const seaward = max(
         select(sea.y.greaterThan(0), smoothstep(sea.x.sub(K.SEA_RUN_IN), sea.x, world.x), float(0)),
         step(shore, world.z),
       );
-      const depth = mix(mix(K.BED_EDGE, K.BED_MID, sin(across.mul(PI))), K.SEA_BED, seaward).mul(wet)
+      const depth = mix(mix(K.BED_EDGE, K.BED_MID, shelf), K.SEA_BED, seaward).mul(wet)
         .mul(mix(0.05, 1, shoal));
+      const deep = clamp(depth.div(K.BED_MID), 0, 1).toVar();
       const sBed = depth.div(max(rd.y.negate(), 1e-3));
       const sWall = select(rd.z.lessThan(0).and(world.z.greaterThan(bank.x)).and(world.z.lessThan(shore)),
         N.farBank(world, rd), float(1e6)).toVar();
@@ -320,18 +344,20 @@ export function waterNodeMaterial(material, N, K, still = null) {
       const seen = world.add(rd.mul(s));
       const under = select(sWall.lessThan(sBed),
         mix(select(sunk.equal(0), N.wallC, N.quay), N.grimeC, K.GRIME_DEPTH).mul(step(0.5, fract(seen.y.mul(1.6))).mul(0.18).add(0.82)),
-        mix(N.sand, N.bed.mul(N.hash2(floor(seen.xz.mul(1.3))).x.mul(0.5).add(0.75)), shoal))
-        .mul(irr.add(this.sun.mul(K.CAUSTIC / PI).mul(N.caustic(seen.xz))));
-      const body = mix(outgoingLight, under, exp(vec3(...K.ABSORB).negate().mul(s)));
+        mix(N.sand, mix(N.shelfC, N.bed, smoothstep(0, 0.6, deep))
+          .mul(N.hash2(floor(seen.xz.mul(1.3))).x.mul(0.28).add(0.86)), shoal))
+        .mul(irr.add(this.sun.mul(mix(K.CAUSTIC, K.CAUSTIC_DEEP, deep).div(PI)).mul(N.caustic(seen.xz))));
+      const body = mix(outgoingLight.mul(mix(vec3(...K.TINT_SHALLOW), vec3(...K.TINT_DEEP), deep)), under, exp(vec3(...K.ABSORB).negate().mul(s)))
+        .add(diffuseColor.rgb.mul(this.sun).mul(K.SHAFT / PI).mul(deep).mul(N.caustic(world.add(rd.mul(K.SHAFT_DEPTH)).xz)));
 
       const refl = N.reflectChannel(world, reflect(V.negate(), waterN));
-      const edge = N.edgeDist(world.xz);
       const fres = max(
         fresnel(cosT).mul(1 - K.REFLECT_FLOOR).add(K.REFLECT_FLOOR),
         float(1).sub(smoothstep(0, K.RIM_W, edge)).mul(K.RIM_REFLECT),
       );
-      const water = mix(body, refl, fres).add(this.spec.mul(K.GLINT))
+      const lit = mix(body, refl, fres).add(this.spec.mul(K.GLINT))
         .add(N.sky.mul(K.RIM_GLOW).mul(float(1).sub(smoothstep(0, K.RIM_GLOW_W, edge))));
+      const water = mix(lit, N.foamC.mul(irr), N.foam(world.xz, edge, isleOut).mul(K.FOAM));
       outgoingLight.assign(mix(outgoingLight, water, wet));
     }
   };

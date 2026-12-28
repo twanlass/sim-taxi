@@ -154,17 +154,17 @@ export const CAFE_HALF = { x: CAFE.top, z: CAFE.top };
 
 /**
  * A café table under a green and white umbrella, with three stools round it. `stools: false` is the same
- * table once it has been hit: the stools are its spray by then (`stoolGeometry`).
+ * table once it has been hit: the stools are its spray by then (`stoolGeometry`). `canopy` is a palette name.
  */
-export function cafeTableGeometry({ stools = true } = {}) {
+export function cafeTableGeometry({ stools = true, canopy = 'cafeGreen' } = {}) {
   const { top, height, pole, canopyR, canopyH, stoolR } = CAFE;
   const parts = [];
   drum(parts, 0.2, 0.2, 0.05, 0, 0, 0, 'cafeSteel');
   drum(parts, 0.04, 0.04, pole - 0.05, 0, 0.05, 0, 'cafeSteel', 6);
   drum(parts, top, top, 0.06, 0, height, 0, 'cafeCanvas', 12);
   // The canopy is an open cone, so it is lined underneath: a table on its side shows the inside of it.
-  parts.push(umbrellaCanopy(canopyR, canopyH, 0, pole, 'cafeGreen', 'cafeCanvas'));
-  drum(parts, canopyR, canopyR * 0.98, 0.03, 0, pole - 0.03, 0, 'cafeGreen', 8);
+  parts.push(umbrellaCanopy(canopyR, canopyH, 0, pole, canopy, 'cafeCanvas'));
+  drum(parts, canopyR, canopyR * 0.98, 0.03, 0, pole - 0.03, 0, canopy, 8);
   if (stools) {
     for (let k = 0; k < 3; k++) {
       const a = (k / 3) * Math.PI * 2 + 0.5;

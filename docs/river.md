@@ -51,7 +51,20 @@ swinging back in ran half a unit up the beach. It is 0.3, and the barge clears e
 **The strip is open ground to drive on, and the corner pilot treats it as shut** (`stripAt` in
 game/freedrive.js). Read as open, a push toward the river 16 units short of a bridge was left to the player and
 the taxi stopped at the railing; 4 of 10 scripted turns onto a bridge touched a wall, and now none does.
-The trees and tables on it are not solid.
+The trees and benches on it are not solid.
+
+**Things to knock over** (`city/riverwalk.js`; Tyler, 2026-12-28: "river is prime space for mailboxes, hydrants,
+newspaper stands - destructibles"). Up to three post boxes, three hydrants and five pairs of newspaper boxes a city stand
+at the bank roads' kerbs, in the gaps between the trees and where the camera has a clear line, and the
+umbrella tables by the railing go over too. They are the city's own
+[props](city.md#the-post-box-and-the-hot-dog-cart) and [hydrants](city.md#the-fire-hydrants), with their combos.
+A piece that lands past the railing goes under the water. Hydrants keep to where the bank is over 4.2 wide.
+
+**The riverwalk's trees grow out of the paving** (`treePit`): by turns an iron grate over bare soil and a low
+stone edge with flowers in it. Neither stands above 0.16, because the taxi drives through a tree.
+
+**The walls shade as one curve.** Each step of the wall and of the kerb carries the curve's own normal at its two ends
+(`shoreNormal`), and there are two steps a unit rather than one.
 
 Off on `?city=big` and under `?river=classic`. The [native app](native.md) still has the straight river.
 
@@ -634,7 +647,9 @@ normal. The default (`setWaterStyle`, `WATER_SMOOTH` in the shader) changes thre
 | | How |
 |---|---|
 | **Normal** | The analytic gradient of the same travelling waves plus a finer octave, per pixel (`waterSmooth`). `SMOOTH_AMP` is 0.06 — a quarter of the facets' height — because a continuous surface at the facets' slope folds the wall's top edge and the railing into closed rings (marbling); this low, the reflection stays as wavy bands parallel to the wall. The wall/sky blend is ±0.3 rather than ±0.06 and the railing lines are `fwidth`-antialiased for the same reason. |
-| **Depth** | The bed shelves on a sine, `BED_EDGE` 0.45 at each wall to `BED_MID` 3.4 down the middle, so the margins show the lit bed and the centre loses itself; the strip's vertex colours turn round to match (open at the walls, `riverDeep` down the middle, five rows). |
+| **Depth** | A ledge and a drop: `BED_EDGE` 0.4 down for `BED_LEDGE` 0.9 out from a wall, then off a slope to `BED_MID` 3.8. The bed goes from `riverShelf` to `riverBed` down it, and the water's own colour from green to navy (`TINT_SHALLOW`, `TINT_DEEP`). Until 2026-12-28 it was one sine from wall to wall, which read as a tint rather than a bottom; the strip's vertex colours turn round to match (open at the walls, `riverDeep` down the middle, five rows). |
+| **Caustics** | `waterCaustic`: the distance to the nearest point of three turned lattices sliding through one another, which draws a closed, branching web. `CAUSTIC` 3.8 on the ledge and the sandbar's shallows, `CAUSTIC_DEEP` 0.7 on the deep bed, and a fainter web hung `SHAFT_DEPTH` 1.1 under the surface so the middle is not one flat blue. Direct sun only. The pond and the lake wear the same web. |
+| **Foam** | `waterFoam`: a broken line that breathes in and out along every wall and round the sandbar, and a second that rolls in to the beach. The river's only. |
 | **Lip** | Fresnel pushed to `RIM_REFLECT` within `RIM_W` (0.55, ~4px) of each wall, plus a fainter sky sheen over 1.6 units, so the water lightens into the concrete. |
 
 Two things are deliberate:

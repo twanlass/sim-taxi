@@ -39,6 +39,9 @@ import {
 // round the little flatiron. Those stand well in from the kerb where no overtake reaches, so they are
 // Joystick mode's. They have no lane and no swipe, and they go over the way the car is going.
 //
+// **And the riverwalk** (city/riverwalk.js; Tyler, 2026-12-28: "river is prime space for mailboxes, hydrants,
+// newspaper stands - destructibles"), on the square's terms: post boxes, newspaper boxes and café tables.
+//
 // **Where.** The cart on a park's walk, the post boxes on built blocks. Only on the +X face, on
 // the lane running +Z past it, `SWIPE_S` along that lane. Both halves of that are forced. The camera sits off +X+Z, so a prop on a block's
 // −X or −Z side has the block's own building between it and the viewer. And of the two seen faces,
@@ -209,6 +212,18 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
   const material = propMaterial();
   // Built only for the kinds this city has: most of these stand on one square.
   const has = (kind) => plan.some((p) => p.kind === kind);
+  // The riverwalk's turn to the walk rather than to a road on +X, and its umbrellas are not the square's
+  // green (city/riverwalk.js): a spot that says so gets a geometry of its own, shared by those like it.
+  const own = new Map();
+  const dressed = (p, whole, make) => {
+    if (!p.turn && !p.canopy) return whole;
+    const key = `${p.kind}|${p.turn ?? 0}|${p.canopy ?? ''}|${whole.uuid}`;
+    if (!own.has(key)) {
+      const geo = p.canopy ? make(p.canopy) : whole.clone();
+      own.set(key, geo.rotateY(p.turn ?? 0));
+    }
+    return own.get(key);
+  };
   const geos = { mailbox: [mailboxGeometry()], cart: [hotDogCartGeometry()] };
   if (has('cafe')) geos.cafe = [cafeTableGeometry()];
   if (has('sandwich')) geos.sandwich = [sandwichBoardGeometry()];
@@ -226,7 +241,9 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
     holder.name = `streetprop-${p.kind}`;   // the native kit poses these by name (docs/native.md)
     holder.position.set(p.x, KERB_H + 0.01, p.z);
     dealt[p.kind] = (dealt[p.kind] ?? -1) + 1;
-    const whole = geos[p.kind][dealt[p.kind] % geos[p.kind].length];
+    const plain = geos[p.kind][dealt[p.kind] % geos[p.kind].length];
+    const whole = dressed(p, plain, (canopy) => cafeTableGeometry({ canopy }));
+    const after = spent[p.kind] && dressed(p, spent[p.kind], (canopy) => cafeTableGeometry({ canopy, stools: false }));
     const body = new THREE.Mesh(whole, material);
     body.scale.setScalar(PROP_SCALE);
     body.castShadow = true;
@@ -235,7 +252,7 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
     holder.add(body);
     group.add(holder);
     return {
-      ...p, holder, body, whole, half: halves[p.kind],
+      ...p, holder, body, whole, after, half: halves[p.kind],
       state: 'standing', t: 0, hit: null,
       entry: { object: holder, x: p.x, z: p.z, rand: hash01(p.x, p.z) },
     };
@@ -247,7 +264,7 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
   if (has('cafe')) sprays.push(['cafe', stoolGeometry(), 'stools']);
   if (has('newsbox')) sprays.push(['newsbox', newspaperGeometry(), 'papers']);
   for (const [kind, geo, name] of sprays) {
-    const max = SPRAY[kind].count * (COUNTS[kind] ?? plan.filter((p) => p.kind === kind).length);
+    const max = SPRAY[kind].count * Math.max(COUNTS[kind] ?? 0, plan.filter((p) => p.kind === kind).length);
     const mesh = new THREE.InstancedMesh(geo, material, max);
     mesh.name = `streetprop-${name}`;
     // Moving instances: the bounding sphere three latches on the first cull would be wrong by the
@@ -293,6 +310,7 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
 
   // The ground under a piece: the pavement over the prop's block, the road everywhere else.
   const groundAt = (prop, x, z) => {
+    if (prop.floor) return prop.floor(x, z) + 0.02;
     if (prop.paved) return (prop.paved(x, z) ? KERB_H + 0.01 : 0) + 0.02;
     const b = prop.block.bounds;
     return (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 ? KERB_H + 0.01 : 0) + 0.02;
@@ -365,7 +383,7 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
     const tz = prop.paved ? fz : 0.6 * fz;
     const tl = Math.hypot(tx, tz);
     prop.hit = { fx, fz, tx: tx / tl, tz: tz / tl, slide: Math.min(taxi.v ?? 0, 20) * 0.12 };
-    if (spent[prop.kind]) prop.body.geometry = spent[prop.kind];
+    if (prop.after) prop.body.geometry = prop.after;
     spray(prop, taxi);
     // Smaller than the barricade's 26: at that size the cloud covered the whole thing going over.
     dust?.burst(prop.x, prop.z, taxi.yaw, 10, 0.55);
@@ -416,9 +434,10 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
     if (!((taxi.passOffset ?? 0) < -PAVE_PASS)) return;
     for (const p of props) {
       if (p.state !== 'standing') continue;
-      // Every prop's lane runs +Z, so across the kerb is x and along it is z.
-      if (Math.abs(taxi.x - p.x) < TAXI_HALF_W + p.half.x * PROP_SCALE
-        && Math.abs(taxi.z - p.z) < TAXI_HALF_LEN + p.half.z * PROP_SCALE) smash(p, taxi);
+      // A kerb prop's lane runs +Z, so across the kerb is x and along it is z; the riverwalk's roads run x.
+      const alongX = Math.abs(Math.cos(taxi.yaw)) > 0.7;
+      if (Math.abs(taxi.x - p.x) < (alongX ? TAXI_HALF_LEN : TAXI_HALF_W) + p.half.x * PROP_SCALE
+        && Math.abs(taxi.z - p.z) < (alongX ? TAXI_HALF_W : TAXI_HALF_LEN) + p.half.z * PROP_SCALE) smash(p, taxi);
     }
   }
 

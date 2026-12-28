@@ -66,6 +66,7 @@ import { createBuildings } from './city/buildings.js';
 import { planFences } from './city/fences.js';
 import { createFences } from './game/fencesmash.js';
 import { planHydrants } from './city/hydrants.js';
+import { bankFloor, planRiverwalk } from './city/riverwalk.js';
 import { createHydrants } from './game/hydrants.js';
 import { createProps, parkPlots, setAutumn, setHoliday } from './city/props.js';
 import { createLeaves } from './game/leaves.js';
@@ -3411,8 +3412,9 @@ const turf = tagFx(scene, () => createTurf(scene, makeRng(seed + 79)));
 // go where the camera can see them) and clear of the rain's street lamps. Run seed for the spray.
 const lampSpots = lamps?.spots.map((p) => ({ x: p.px, z: p.pz })) ?? [];
 const streetPropPlan = planStreetProps(makeRng(seed + 211), layout, [...lampSpots, ...(donutSite?.carPoints ?? [])]);
-// The square by the V has its own (café tables, newspaper boxes), after the plan the native bake reads.
-const streetProps = createStreetProps(scene, [...streetPropPlan, ...planSquareProps(layout)], { dust, rng: makeRng(runSeed + 212) });
+// The square by the V's (café tables, newspaper boxes) and the riverwalk's go after the plan the native bake reads.
+const riverwalk = planRiverwalk();
+const streetProps = createStreetProps(scene, [...streetPropPlan, ...planSquareProps(layout), ...riverwalk.props], { dust, rng: makeRng(runSeed + 212) });
 
 // Bags piled on the kerb at street corners, and the garbage truck that drives round collecting them
 // — see game/garbage.js. City seed for where the piles stand (clear of the lamps and the street
@@ -3587,7 +3589,7 @@ const hydrantPlan = planHydrants(makeRng(seed + 827), layout, (x, z, r) => neigh
   && !streetPropPlan.some((p) => Math.hypot(p.x - x, p.z - z) < 2.5)
   && !rampTruckPlan.some((p) => Math.hypot(p.x - x, p.z - z) < 7));
 NEIGHBOR_POINTS.push(...hydrantPlan.map((p) => ({ x: p.x, z: p.z, r: 0.45 })));
-const hydrants = createHydrants(scene, hydrantPlan, { rng: makeRng(runSeed + 829), airborne: airborneHeight });
+const hydrants = createHydrants(scene, [...hydrantPlan, ...riverwalk.hydrants], { rng: makeRng(runSeed + 829), airborne: airborneHeight });
 const NEIGHBOR_DOORS = NEIGHBORS_CLASSIC ? [] : entrances(cityFaces);   // the shop doors, for the lines
 const neighborRng = makeRng(runSeed + 941);
 const neighbors = NEIGHBORS_CLASSIC ? null : createNeighbors(scene, neighborRng, planNeighbors(neighborRng, {
@@ -5762,7 +5764,7 @@ if (wallRubble) scene.add(wallRubble.group);
 // Where a block of rubble comes to rest: the road, or the kerb's height anywhere off it.
 const rubbleGround = (x, z) => (freeDrive?.collider.onRoad(x, z) ? ROAD_Y : KERB_H + 0.01);
 // ...and without a stick there is no collider, so the hydrants ask the blocks themselves.
-const hydrantGround = (x, z) => (onBlock(x, z) ? KERB_H + 0.01 : ROAD_Y);
+const hydrantGround = (x, z) => bankFloor(x, z) ?? (onBlock(x, z) ? KERB_H + 0.01 : ROAD_Y);
 
 // The headstones, the statue and the two gates go over under the car like a post box — dust, stone, a thump, and
 // nothing off its speed or its HP (Tyler, 2026-12-22). Off the drawn taxi's box, streetprops' own

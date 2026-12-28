@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { bakeColor, propMaterial } from '../util/geo.js';
+import { bakeColor, hash01, propMaterial } from '../util/geo.js';
 import { PALETTE, jitterColor } from '../palette.js';
 import { makeRng } from '../util/rng.js';
 import {
@@ -11,9 +11,9 @@ import {
   WALK_RAMP, WATER_Y,
 } from './river.js';
 import { KERB_H, PAVE_INSET } from './ground.js';
-import { grimeWall } from './grime.js';
+import { bendNormals, grimeWall } from './grime.js';
 import { MAT, fillMat, groundMat, patchProc } from './procmat.js';
-import { benchParts, plantedCrowns, treeParts } from './props.js';
+import { benchParts, flowerBedParts, plantedCrowns, treeParts } from './props.js';
 
 // The river's curves, the sandbar in the middle of it and the land down each bank (docs/river.md).
 //
@@ -108,6 +108,14 @@ export function shoreAt(x) {
   return { z0: z0 - n, z1: z1 + s };
 }
 
+/** The way out of the land into the water at x, on the north bank (`side` -1) or the south, as `[nx, nz]`. */
+export function shoreNormal(x, side) {
+  const e = 0.05;
+  const key = side < 0 ? 'z0' : 'z1';
+  const slope = (shoreAt(x + e)[key] - shoreAt(x - e)[key]) / (2 * e);
+  return side < 0 ? [-slope, 1] : [slope, -1];
+}
+
 /** How far (x, z) is inside the sandbar's waterline, negative out in the water; -Infinity without one. */
 export function isleDepth(x, z) {
   const isle = planShore()?.isle;
@@ -119,11 +127,14 @@ export function isleDepth(x, z) {
   return Math.hypot(x - isle.x, z - isle.z) * (k / Math.max(Math.hypot(nx, nz), 1e-4) - 1);
 }
 
-/** Every x the shoreline needs a vertex at: each unit through a swell, nothing down the straights. */
+/**
+ * Every x the shoreline needs a vertex at: two a unit through a swell, nothing down the straights. One a
+ * unit left the top of the wall a string of straight lines you could count (Tyler, 2026-12-28).
+ */
 export function shoreColumns() {
   const out = [];
   for (const { x0, x1 } of planShore()?.reaches ?? []) {
-    const n = Math.ceil(x1 - x0);
+    const n = Math.ceil((x1 - x0) * 2);
     for (let k = 0; k <= n; k++) out.push(x0 + ((x1 - x0) * k) / n);
   }
   return out;
@@ -194,7 +205,7 @@ function curvedRailing(line, col) {
 }
 
 /** The stretches of each bank between two bridges, with the corners a bridge's own geometry leaves. */
-function bankRuns(x0, x1) {
+export function bankRuns(x0 = -Math.min(channelWest(), coastFor(-1)), x1 = coastFor(1)) {
   const kerbs = riverRoadKerbs();
   const banks = riverBanks();
   const spans = bridgeLines().map(bridgeSpan);
@@ -270,11 +281,14 @@ export function createBankLand({ x0, x1, kerbCol, walkCol, wallCol }) {
     // From the abutment's own line to the water the walk's ramp and the footway own the corner
     // (`walkRamp`, river.js), so the outline steps round them.
     const outline = (inset, corner) => {
+      // The corner itself at the water's edge: without it the plate cut from the abutment straight to the
+      // first of the shore, and the triangle under the walk's ramp showed sky.
+      const atWater = (x) => [x, run.waterAt(x) + side * inset];
       return [
         ...roadEdge(run, inset),
-        [road[1] - inset, bank], ...(run.b ? [[corner[1], bank]] : []),
+        [road[1] - inset, bank], ...(run.b ? [[corner[1], bank], atWater(corner[1])] : []),
         ...shore.slice().reverse().map(([x, w]) => [Math.min(corner[1], Math.max(corner[0], x)), w + side * inset]),
-        ...(run.a ? [[corner[0], bank]] : []), [road[0] + inset, bank],
+        ...(run.a ? [atWater(corner[0]), [corner[0], bank]] : []), [road[0] + inset, bank],
       ].filter((p, n, all) => {
         const q = all[(n + 1) % all.length];
         return Math.hypot(p[0] - q[0], p[1] - q[1]) > 1e-4;
@@ -289,7 +303,20 @@ export function createBankLand({ x0, x1, kerbCol, walkCol, wallCol }) {
       const [bx, bz] = kerbLoop[k + 1];
       // Out of the land: the loop runs one way round on the north bank and the other on the south.
       const out = side < 0 ? 1 : -1;
-      solid.push(upright(ax, az, bx, bz, KERB_H, 0, [(bz - az) * out, -(bx - ax) * out], kerbCol));
+      const face = [(bz - az) * out, -(bx - ax) * out];
+      const step = upright(ax, az, bx, bz, KERB_H, 0, face, kerbCol);
+      // Along the water and round the two corners it is a step of a curve, and lights as one.
+      const bend = (x, z) => {
+        if (side * (z - bank) < 0 && Math.abs(z - run.waterAt(x)) < 1e-6) return shoreNormal(x, side);
+        for (const [has, cx] of [[run.a, road[0] + BANK_CORNER], [run.b, road[1] - BANK_CORNER]]) {
+          const c = [cx, run.kerb - side * BANK_CORNER];
+          if (has && Math.abs(Math.hypot(x - c[0], z - c[1]) - BANK_CORNER) < 1e-6) return [x - c[0], z - c[1]];
+        }
+        return null;
+      };
+      const [na, nb] = [bend(ax, az), bend(bx, bz)];
+      const near = (n) => n && (n[0] * face[0] + n[1] * face[1]) / (Math.hypot(...n) * Math.hypot(...face)) > 0.9;
+      solid.push(near(na) && near(nb) ? bendNormals(step, [ax, az], na, nb) : step);
     }
     solid.push(flat(kerbLine, KERB_H, kerbCol));
     const inner = [open[0], open[1]];
@@ -308,7 +335,8 @@ export function createBankLand({ x0, x1, kerbCol, walkCol, wallCol }) {
     for (let k = 0; k + 1 < shore.length; k++) {
       const [ax, az] = shore[k];
       const [bx, bz] = shore[k + 1];
-      solid.push(grimeWall(ax, az, bx, bz, (bz - az) * side, -(bx - ax) * side, 0, WATER_Y - 0.6, wallCol));
+      solid.push(grimeWall(ax, az, bx, bz, (bz - az) * side, -(bx - ax) * side, 0, WATER_Y - 0.6, wallCol,
+        [shoreNormal(ax, side), shoreNormal(bx, side)]));
     }
     // ...and on under the ramp to the abutment, where the edge is straight.
     for (const [a, b] of [[deck[0], open[0]], [open[1], deck[1]]]) {
@@ -393,26 +421,36 @@ function treeAt(x, y, z, rng, options) {
   return parts;
 }
 
-function umbrellaTable(x, z, rng) {
+const PIT = 1.36;
+
+/**
+ * What a street tree on the riverwalk grows out of (Tyler, 2026-12-28: "trees on the walk need some planters
+ * / bases / metal openings"): a square of bare soil in the paving, under an iron grate, or planted and edged
+ * in low stone. Neither stands high enough to be in the taxi's way, since a tree is driven through and
+ * shaken (game/treesway.js) and a planter that let a car through it would look broken.
+ */
+function treePit(x, z, rng, planted) {
   const parts = [];
   const y = KERB_H + 0.01;
-  const add = (geo, col, gx = x, gz = z) => { geo.translate(gx, 0, gz); parts.push(bakeColor(geo, col)); };
-  const pole = new THREE.CylinderGeometry(0.05, 0.05, 2.1, 6); pole.translate(0, y + 1.05, 0);
-  add(pole, PALETTE.pole);
-  const top = new THREE.CylinderGeometry(0.55, 0.55, 0.08, 14); top.translate(0, y + 0.78, 0);
-  add(top, PALETTE.riverwalkUmbrellaPale);
-  const accent = rng.pick(PALETTE.riverwalkUmbrellas);
-  for (let k = 0; k < 8; k++) {
-    const panel = new THREE.ConeGeometry(1.3, 0.55, 1, 1, false, (k / 8) * Math.PI * 2, Math.PI / 4);
-    panel.translate(0, y + 2.2, 0);
-    add(panel, k % 2 ? PALETTE.riverwalkUmbrellaPale : accent);
+  const box = (w, h, d, ox, oz, col) => {
+    const geo = new THREE.BoxGeometry(w, h, d);
+    geo.translate(x + ox, y + h / 2, z + oz);
+    parts.push(bakeColor(geo, col));
+  };
+  box(PIT, 0.03, PIT, 0, 0, PALETTE.turfSoil);
+  const rim = planted ? { w: 0.16, h: 0.16, col: PALETTE.kerb } : { w: 0.1, h: 0.07, col: PALETTE.treeGrate };
+  const at = PIT / 2;
+  for (const s of [-1, 1]) {
+    box(PIT + rim.w, rim.h, rim.w, 0, s * at, rim.col);
+    box(rim.w, rim.h, PIT - rim.w, s * at, 0, rim.col);
   }
-  const turn = rng.range(0, Math.PI);
-  for (let k = 0; k < 3; k++) {
-    const a = turn + (k * Math.PI * 2) / 3;
-    const stool = new THREE.CylinderGeometry(0.2, 0.2, 0.46, 10); stool.translate(0, y + 0.23, 0);
-    add(stool, PALETTE.benchSlat, x + Math.cos(a) * 0.95, z + Math.sin(a) * 0.95);
+  if (planted) {
+    parts.push(...flowerBedParts(x, z, rng, { radius: 0.56 }));
+    return parts;
   }
+  // The grate: bars either side of the trunk, and the square collar round it.
+  for (const o of [-0.46, -0.27, 0.27, 0.46]) box(PIT - rim.w, 0.055, 0.085, 0, o, rim.col);
+  for (const s of [-1, 1]) box(0.085, 0.05, 0.46, s * 0.27, 0, rim.col);
   return parts;
 }
 
@@ -430,7 +468,20 @@ function jetty(x, wallZ) {
 }
 
 /**
- * The sandbar itself, and the trees, tables and benches on the two banks: one smooth mesh, on a stream
+ * Where things stand along a bank: `{ x, w, kind }` every three units, `w` the land's width there and
+ * `kind` 0..3 the riverwalk's round of tree, table, tree, bench.
+ */
+export function walkSlots(run) {
+  const out = [];
+  let kind = Math.floor(hash01(run.open[0], run.kerb) * 4);
+  for (let x = run.open[0] + 2; x <= run.open[1] - 2; x += 3) {
+    out.push({ x, w: Math.abs(run.waterAt(x) - run.kerb), kind: kind++ % 4 });
+  }
+  return out;
+}
+
+/**
+ * The sandbar itself, and the trees, and benches on the two banks: one smooth mesh, on a stream
  * of its own so planting a bank never moves anything else in the city.
  */
 export function createSandbar() {
@@ -459,23 +510,17 @@ export function createSandbar() {
     parts.push(...treeAt(x, WATER_Y + 0.7, z, rng, { height: rng.range(2.6, 4.4), canopy: rng.pick(PALETTE.sandbarTrees) }));
   }
 
-  const west = -Math.min(channelWest(), coastFor(-1));
-  const east = coastFor(1);
-  for (const run of bankRuns(west, east)) {
-    const x0 = run.open[0] + 2;
-    const x1 = run.open[1] - 2;
-    const wide = (x) => Math.abs(run.waterAt(x) - run.kerb);
-    let slot = rng.int(0, 3);
-    for (let x = x0; x <= x1; x += 3) {
-      const w = wide(x);
-      const toWater = -run.side;
+  for (const run of bankRuns()) {
+    const toWater = -run.side;
+    for (const { x, w, kind } of walkSlots(run)) {
       if (run.side < 0) {
         // The riverwalk: trees by the road, tables and benches by the water, as the walk's width allows.
-        const kind = slot++ % 4;
+        // The tables are the taxi's to knock over, so they are not in this mesh (city/riverwalk.js).
         if (kind === 0 || kind === 2) {
-          parts.push(...treeParts(x, run.kerb + toWater * Math.min(1.3, w * 0.35), rng, { low: 2.6, high: 3.5 }));
+          const z = run.kerb + toWater * Math.min(1.45, w * 0.4);
+          parts.push(...treePit(x, z, rng, kind === 2));
+          parts.push(...treeParts(x, z, rng, { low: 2.6, high: 3.5 }));
         }
-        if (kind === 1 && w > 4) parts.push(...umbrellaTable(x, run.waterAt(x) - toWater * 1.9, rng));
         if (kind === 3 || (kind === 1 && w <= 4)) {
           parts.push(...benchParts(x, run.waterAt(x) - toWater * 1.1, KERB_H + 0.01, 0, rng));
         }
@@ -501,7 +546,7 @@ export function createSandbar() {
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   mesh.name = 'river-sandbar';
-  const lawns = bankRuns(west, east).filter((run) => run.side > 0).map((run) => {
+  const lawns = bankRuns().filter((run) => run.side > 0).map((run) => {
     const b = { x0: run.road[0] + LAWN_WALK, x1: run.road[1] - LAWN_WALK, z0: run.kerb - 9, z1: run.kerb - LAWN_WALK };
     return { bounds: b, inside: (x, z) => x > b.x0 && x < b.x1 && z < run.kerb - roadEdgeDepth(run, LAWN_WALK, x) && z > lawnEdge(run, x) };
   });

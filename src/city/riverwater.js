@@ -51,12 +51,19 @@ import { createWaterNodes, waterNodeMaterial, pondEdgeNode, lakeEdgeNode, rinkEd
 // two units the walls show above the water, so the middle of the river is mostly its own colour and
 // only the margins open up.
 const BED_DEPTH = 2.6;
-// The smooth look's bed is not flat: it shelves from BED_EDGE at each wall to BED_MID down the
-// middle on a sine, so the refracted ray finds the bed close under the margins (lit, olive, light)
-// and loses itself in the centre (the water's own deep colour). BED_EDGE is not zero because a
-// wall goes straight down; a shelf that met the surface would read as a beach.
-const BED_EDGE = 0.45;
-const BED_MID = 3.4;
+// The smooth look's bed is a ledge and a drop: BED_EDGE down for the first BED_LEDGE out from a wall, then
+// off a slope BED_SLOPE wide to BED_MID. It was one sine from wall to wall, which spread the change over the
+// whole channel and read as a tint rather than as a bottom falling away (Tyler, 2026-12-28: "give it real
+// depth"). BED_EDGE is not zero because a wall goes straight down; a shelf that met the surface would read as
+// a beach.
+const BED_EDGE = 0.4;
+const BED_MID = 3.8;
+const BED_LEDGE = 0.9;
+const BED_SLOPE = 3.2;
+// What the water's own colour is multiplied by at the margins and over the deepest bed: green shallows, a
+// navy middle. The sky the surface mirrors lifts both, so these run further apart than they look.
+const TINT_SHALLOW = [0.8, 1.3, 1.12];
+const TINT_DEEP = [0.2, 0.36, 0.56];
 // The lip: how far out from each wall the reflection is pushed up toward a mirror, and how strong
 // at the wall itself. Real water does this where the surface bends up into a meniscus and the
 // grazing angle climbs; 0.55 units is ~4px at play zoom, a line rather than a band.
@@ -104,8 +111,21 @@ const ABSORB = [1.4, 0.85, 0.7];
 // The sun's glint off a facet: Blinn-Phong on the perturbed normal.
 const SHINE = 90;
 const GLINT = 1.4;
-// The bright web light makes on the bed. Scaled by direct sun only, so it goes out with the sun.
-const CAUSTIC = 0.9;
+// The bright web light makes on the bed. Scaled by direct sun only, so it goes out with the sun. The first is
+// at the margins, where the bed is close under the surface; it falls to the second over the deep.
+const CAUSTIC = 3.8;
+const CAUSTIC_DEEP = 0.7;
+// The size of the web, before its own rotations: a cell comes out about 2 units across.
+const CAUSTIC_SCALE = 0.42;
+// Over the deep the bed is too far down to see, so the web hangs in the water itself, this far under the
+// surface and this strong. Without it the middle of the river was one flat blue.
+const SHAFT_DEPTH = 1.1;
+const SHAFT = 0.8;
+// Foam where the water laps: a broken line this wide against everything the river meets, and a second that
+// rolls in to the sandbar from ISLE_ROLL out. FOAM is how much of the foam's colour the line takes.
+const FOAM = 0.75;
+const FOAM_W = 0.13;
+const ISLE_ROLL = 1.9;
 
 // Shared, the way AO_UNIFORMS are: there is one river, and `tickRiverWater` writes these once a
 // frame however many programs end up reading them.
@@ -140,6 +160,8 @@ const UNIFORMS = {
   uWaterIsle: { value: new THREE.Vector4(0, 0, 0, 0) },
   uWaterIsleLobes: { value: new THREE.Vector4(0, 0, 0, 0) },
   uWaterSand: { value: new THREE.Color(PALETTE.sandbarDry) },
+  uWaterShelf: { value: new THREE.Color(PALETTE.riverShelf) },
+  uWaterFoam: { value: new THREE.Color(PALETTE.riverFoam) },
 };
 // How far out from the sandbar the bed takes to fall away: the pale shallows round it.
 const ISLE_SHELF = 2.6;
@@ -176,6 +198,8 @@ uniform vec4 uWaterReach[3];
 uniform vec4 uWaterIsle;
 uniform vec4 uWaterIsleLobes;
 uniform vec3 uWaterSand;
+uniform vec3 uWaterShelf;
+uniform vec3 uWaterFoam;
 varying vec3 vWaterWorld;
 
 // The channel's two edges at this x: the straight ones plus whatever the banks give way by there
@@ -321,14 +345,36 @@ vec3 waterSmooth(vec2 p, float amp) {
   return normalize(vec3(-g.x, 1.0, -g.y));
 }
 
-// Light dancing on the bed: two warped sine fields folded into ridges.
+// Light dancing on the bed: the distance to the nearest point of three turned lattices sliding through one
+// another, which bunches up along the seams between cells and draws the closed, branching web that focused
+// light makes. Two warped sines drew separate ribbons. No trig, so it is cheaper than they were too.
+vec3 waterTurn(vec3 a) {
+  return vec3(dot(a, vec3(-2.0, -1.0, 2.0)), dot(a, vec3(3.0, -2.0, 1.0)), dot(a, vec3(1.0, 2.0, 2.0)));
+}
 float waterCaustic(vec2 p) {
-  float t = uWaterTime * 0.7;
-  vec2 q = p * 0.95;
-  float c = sin(q.x * 2.1 + 1.3 * sin(q.y * 1.7 + t) + t * 0.6)
-          + sin(q.y * 2.4 + 1.2 * sin(q.x * 1.9 - t * 1.1) - t * 0.4);
-  c = 1.0 - abs(0.5 * c);
-  return c * c * c * c * c * c;
+  vec3 a = waterTurn(vec3(p * ${num(CAUSTIC_SCALE)}, uWaterTime * 0.14)) * 0.4;
+  float d = length(0.5 - fract(a));
+  a = waterTurn(a) * 0.3;
+  d = min(d, length(0.5 - fract(a)));
+  a = waterTurn(a) * 0.2;
+  d = min(d, length(0.5 - fract(a)));
+  d = clamp(d * 1.72, 0.0, 1.0);
+  float d2 = d * d;
+  return d2 * d2 * d2 * 1.6;
+}
+
+// The foam at p: edge is how far the nearest wall is, isle how far the sandbar. The line breathes in and out
+// and breaks up along its length.
+float waterFoam(vec2 p, float edge, float isle) {
+  float t = uWaterTime;
+  float s = p.x + p.y;
+  float swash = sin(s * 0.9 - t * 0.8) + 0.6 * sin(s * 2.3 + t * 1.1);
+  float broken = 0.62 + 0.38 * sin(p.x * 3.7 - p.y * 2.9 + 1.4 * sin(s * 1.3 + t * 0.5));
+  float w = ${num(FOAM_W)} * (1.0 + 0.45 * swash);
+  float line = 1.0 - smoothstep(w, w + 0.12, min(edge, isle * 0.7));
+  float ph = fract(t * 0.11 + 0.06 * sin(s * 0.7));
+  float roll = 1.0 - smoothstep(0.05, 0.17, abs(isle - ${num(ISLE_ROLL)} * (1.0 - ph)));
+  return max(line * (0.55 + 0.45 * broken), roll * broken * smoothstep(0.0, 0.35, ph) * (1.0 - smoothstep(0.8, 1.0, ph)));
 }
 
 // What an opaque surface with this albedo and world normal looks like under the scene's lights —
@@ -468,12 +514,12 @@ const compose = () => /* glsl */ `
 
     // Down through the surface to the bed or the far wall's submerged face.
     vec3 rd = refract(-V, waterN, 0.7518797);
-    // Across the channel, 0 at the far wall and 1 at the near one.
     vec2 shore = waterShore(vWaterWorld.x);
-    float across = clamp((vWaterWorld.z - shore.x) / (shore.y - shore.x), 0.0, 1.0);
-    float shoal = smoothstep(0.0, ${num(ISLE_SHELF)}, waterIsleDist(vWaterWorld.xz));
+    float isleOut = waterIsleDist(vWaterWorld.xz);
+    float shoal = smoothstep(0.0, ${num(ISLE_SHELF)}, isleOut);
     #ifdef WATER_SMOOTH
-      float shelf = sin(PI * across);
+      float edge = waterEdgeDist(vWaterWorld.xz);
+      float shelf = smoothstep(${num(BED_LEDGE)}, ${num(BED_LEDGE + BED_SLOPE)}, edge);
       float depth = mix(${num(BED_EDGE)}, ${num(BED_MID)}, shelf);
     #else
       float depth = ${num(BED_DEPTH)};
@@ -486,6 +532,7 @@ const compose = () => /* glsl */ `
     // read as one, its bed came up to the channel's shallow edge and showed through olive.
     seaward = max(seaward, step(uWaterShore, vWaterWorld.z));
     depth = mix(depth, ${num(SEA_BED)}, seaward) * waterWet * mix(0.05, 1.0, shoal);
+    float deep = clamp(depth / ${num(BED_MID)}, 0.0, 1.0);
     float sBed = depth / max(-rd.y, 1e-3);
     float sWall = rd.z < 0.0 && vWaterWorld.z > shore.x && vWaterWorld.z < uWaterShore
       ? waterFarBank(vWaterWorld, rd) : 1e6;
@@ -501,14 +548,23 @@ const compose = () => /* glsl */ `
       under = mix(sunk == 0 ? uWaterWall : uWaterQuay, uWaterGrime, ${num(GRIME_DEPTH)}) * (0.82 + 0.18 * step(0.5, fract(seen.y * 1.6)));
     } else {
       vec2 cell = floor(seen.xz * 1.3);
-      under = mix(uWaterSand, uWaterBed * (0.75 + 0.5 * waterHash(cell).x), shoal);
+      #ifdef WATER_SMOOTH
+        under = mix(uWaterShelf, uWaterBed, smoothstep(0.0, 0.6, deep));
+        under = mix(uWaterSand, under * (0.86 + 0.28 * waterHash(cell).x), shoal);
+      #else
+        under = mix(uWaterSand, uWaterBed * (0.75 + 0.5 * waterHash(cell).x), shoal);
+      #endif
     }
     // The light reaching down there: what the surface itself received, less its own colour, plus
     // the caustic web on whatever is in direct sun.
     vec3 irr = outgoingLight / max(diffuseColor.rgb, vec3(0.02));
-    under *= irr + waterSun * RECIPROCAL_PI * ${num(CAUSTIC)} * waterCaustic(seen.xz);
+    under *= irr + waterSun * RECIPROCAL_PI * mix(${num(CAUSTIC)}, ${num(CAUSTIC_DEEP)}, deep) * waterCaustic(seen.xz);
     vec3 T = exp(-vec3(${ABSORB.map(num).join(', ')}) * s);
-    vec3 body = mix(outgoingLight, under, T);
+    vec3 body = mix(outgoingLight * mix(vec3(${TINT_SHALLOW.map(num).join(', ')}), vec3(${TINT_DEEP.map(num).join(', ')}), deep), under, T);
+    #ifdef WATER_SMOOTH
+      body += diffuseColor.rgb * waterSun * RECIPROCAL_PI * ${num(SHAFT)} * deep
+        * waterCaustic((vWaterWorld + rd * ${num(SHAFT_DEPTH)}).xz);
+    #endif
 
     // And up, off the facet, to the far wall, a bridge or the sky.
     vec3 refl = waterReflect(vWaterWorld, reflect(-V, waterN));
@@ -518,10 +574,10 @@ const compose = () => /* glsl */ `
 
     #ifdef WATER_SMOOTH
       // The lip at each wall, in world units from the nearer one.
-      float edge = waterEdgeDist(vWaterWorld.xz);
       fres = max(fres, ${num(RIM_REFLECT)} * (1.0 - smoothstep(0.0, ${num(RIM_W)}, edge)));
       vec3 water = mix(body, refl, fres) + waterSpec * ${num(GLINT)};
       water += uWaterSky * ${num(RIM_GLOW)} * (1.0 - smoothstep(0.0, ${num(RIM_GLOW_W)}, edge));
+      water = mix(water, uWaterFoam * irr, ${num(FOAM)} * waterFoam(vWaterWorld.xz, edge, isleOut));
     #else
       vec3 water = mix(body, refl, fres) + waterSpec * ${num(GLINT)};
     #endif
@@ -576,7 +632,7 @@ let tsl = null;
 const tslConstants = () => (tsl ??= {
   KERB_H, WATER_Y, GRIME_RISE, GRIME_DEPTH, RAIL_H, RAIL_W, DECK_THICK, BED_EDGE, BED_MID, RIM_W, RIM_REFLECT, RIM_GLOW, RIM_GLOW_W,
   SMOOTH_AMP, SMOOTH_DETAIL, EDGE_SOFT, SEA_BED, SEA_RUN_IN, F0, REFLECT_FLOOR, ABSORB, SHINE, GLINT, CAUSTIC,
-  REACH_SHOULDER, ISLE_SHELF,
+  REACH_SHOULDER, ISLE_SHELF, BED_LEDGE, BED_SLOPE, TINT_SHALLOW, TINT_DEEP, CAUSTIC_DEEP, CAUSTIC_SCALE, SHAFT, SHAFT_DEPTH, FOAM, FOAM_W, ISLE_ROLL,
 });
 let waterNodes = null;
 
@@ -703,7 +759,7 @@ ${edgeGlsl}
     vec2 cell = floor(seen.xz * 1.3);
     vec3 under = uWaterBed * (0.75 + 0.5 * waterHash(cell).x);
     vec3 irr = outgoingLight / max(diffuseColor.rgb, vec3(0.02));
-    under *= irr + waterSun * RECIPROCAL_PI * ${num(CAUSTIC)} * waterCaustic(seen.xz);
+    under *= irr + waterSun * RECIPROCAL_PI * mix(${num(CAUSTIC)}, ${num(CAUSTIC_DEEP)}, shelf) * waterCaustic(seen.xz);
     vec3 T = exp(-vec3(${ABSORB.map(num).join(', ')}) * s);
     vec3 body = mix(outgoingLight, under, T);
 

@@ -772,7 +772,9 @@ export function createRiver(rng, layout) {
   // The walks wear the pavement's slabs (city/procmat.js), so the stamp has to reach every part.
   const merged = mergeGeometries(fillMat(solid), false);
   solid.forEach((part) => part.dispose());
-  const shell = new THREE.Mesh(merged, patchProc(propMaterial()));
+  // Smooth, for the banks' curves (city/sandbar.js), which bring normals of their own. Everything else
+  // here is off `bakeColor` with a normal a face, so it draws as flat as it did.
+  const shell = new THREE.Mesh(merged, patchProc(propMaterial({ smooth: true })));
   shell.castShadow = true;
   shell.receiveShadow = true;
   shell.name = 'river-shell';

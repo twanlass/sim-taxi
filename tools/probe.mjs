@@ -273,6 +273,7 @@ import { URGENCY_SEGMENTS, urgencyLevel, urgencyColor, fareColor } from '../src/
 import { planOrigin, crossingOrigin } from '../src/game/route.js';
 import { HALF_SPAN_X, HALF_SPAN_Z, ROAD_W, LANE, PITCH, BLOCK, HALF_ROAD, HALF_ARTERIAL, lineX, lineZ, GRID_I, GRID_J, isXAxis, leftOf, rightOf, opposite, dirSign, legalExits, riverBanks, riverRow, junctionReach, SANDBAR, BANK_LAND, BANK_CORNER, riverRoadKerbs } from '../src/city/grid.js';
 import { planShore, shoreAt, isleDepth, boatSwing, createSandbar, createBankLand } from '../src/city/sandbar.js';
+import { planRiverwalk, bankFloor } from '../src/city/riverwalk.js';
 import { EDGE_FOG, FOG_HALF_X, FOG_END, FOG_BILLOW } from '../src/game/edgefog.js';
 import {
   waterEdges, bridgeSpan, bridgeLines, riverCrossing, drawbridgeLine, archAt, deckHeightAt, createRiver, waterHeightAt,
@@ -23537,6 +23538,37 @@ let chopperOrder; // likewise
           }
         }
       }
+      const under = (x, z) => {
+        ray.set(new THREE.Vector3(x, 1, z), new THREE.Vector3(0, -1, 0));
+        return ray.intersectObject(drawn, true)[0]?.point.y ?? -9;
+      };
+      // The bank runs right up to an arched bridge under the walk's ramp. It was cut off on the diagonal
+      // there, and a triangle of sky showed beside each arch.
+      let gaps = 0;
+      for (const span of bridgeLines().map(bridgeSpan).filter((s) => s.kind === 'fixed')) {
+        for (const sx of [-1, 1]) {
+          for (let u = 0.1; u < 2.4; u += 0.25) {
+            if (under(span.cx + sx * (span.outer + u), rWater.z0 - 0.1) < KERB_H - 0.02) gaps += 1;
+            if (under(span.cx + sx * (span.outer + u), rWater.z1 + 0.1) < KERB_H - 0.02) gaps += 1;
+          }
+        }
+      }
+      check('the banks reach the water right up to the arched bridges', gaps === 0, `${gaps} gaps`);
+      // What the taxi can knock over there: standing on the pavement as drawn, and every one goes.
+      const walkPlan = planRiverwalk();
+      const standing = [...walkPlan.props, ...walkPlan.hydrants];
+      const adrift = standing.filter((p) => Math.abs(under(p.x, p.z) - bankFloor(p.x, p.z)) > 0.03);
+      check('the riverwalk has post boxes, newspaper boxes and hydrants, all on its paving',
+        adrift.length === 0 && walkPlan.hydrants.length > 0 && ['mailbox', 'newsbox'].every((k) => walkPlan.props.some((p) => p.kind === k)),
+        `${adrift.length} of ${standing.length} off it`);
+      const walkProps = createStreetProps(new THREE.Scene(), walkPlan.props, { rng: makeRng(9) });
+      const went = new Set();
+      walkProps.onSmash((p) => went.add(p));
+      for (const p of walkProps.props) {
+        for (let s = -4; s <= 4; s += 0.2) walkProps.update(1 / 60, { x: p.x + s, z: p.z, yaw: 0, v: 9, state: 'drive', free: true, passOffset: 0 });
+      }
+      check('...and the taxi takes out every one of them', walkProps.props.every((p) => p.state !== 'standing') && walkProps.props.length > 0,
+        `${walkProps.props.map((p) => p.state).join(' ')}`);
       // ...and the bike lane down the river side of a bank road ends where the kerb starts to turn: no
       // red or green paint on the road beside a corner's curve (Tyler, 2026-12-28).
       let paint = 0;

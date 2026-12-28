@@ -2006,7 +2006,8 @@ Shots `steam` and `steam-far`.
 (And, in a city with a V, the café tables, sandwich board and newspaper boxes on
 [its square](#the-little-flatiron-and-its-square): `planSquareProps`, the same props in every other way. No
 overtake reaches that far in, so only Joystick mode knocks them over. A table throws its three stools, a
-newspaper box its papers, and each goes over the way the taxi is going.)
+newspaper box its papers, and each goes over the way the taxi is going. The
+[riverwalk](river.md#the-sandbar-and-the-curving-banks-sandbarclassic) has more of all but the board.)
 
 Two blue post boxes and one hot dog cart under a red-and-yellow umbrella stand on the kerb near a
 corner (`game/streetprops.js`, geometry in `geometry/streetprops.js`, `?streetprops=classic` for
@@ -2084,7 +2085,8 @@ for a bit until turned off".
 **Where.** City seed (`seed + 827`), up to 14 of them, one to a side of a built block and 13 apart. 0.5 in
 from the kerb like the post box, 4 off the corners because that is where riders stand, and only where the
 camera has a clear line. Off the lamps, the bags, the street props and the parked ramp trucks, one of which
-hid a hydrant completely in the first build. Neighbors walk round them.
+hid a hydrant completely in the first build. Neighbors walk round them. Up to three more stand on the
+[river's banks](river.md#the-sandbar-and-the-curving-banks-sandbarclassic).
 
 **The hit.** Any touch of the drawn taxi above 1 u/s, so an overtake that peeks up on to the pavement counts
 as well as Joystick mode. No speed and no HP. **Water Works** (+0.5). The hydrant goes up over the roof and
