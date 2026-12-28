@@ -2561,7 +2561,7 @@ the same guards they do.
 |---|---|---|
 | Left stick | Steer: free driving's heading, in the touch knob's units (`STICK_TRAVEL`) past gamepad.js's 0.22 radial dead zone | Moves a menu's selection, as the d-pad does |
 | ✕, R2 (over 0.35) | Gas (Loco's pedal) | ✕ picks in a menu, and is the tap elsewhere: the next backstory line, the day card, the iris, the run end, the New Move card |
-| △ (a Joy-Con's top button) | The Shop button, off duty | — |
+| △ (a Joy-Con's top button) | The Shop button, off duty; otherwise uses [the item](gameplay.md#the-item-slot) | — |
 | □, L2 | Brake (wins a tie with the gas) | — |
 | L1, R1 | Slide: the brake again | — |
 | ○, Options | Pause | Back; resume from pause |
@@ -3492,14 +3492,15 @@ ejector seat, as on the web. The goose is silent on both until there are recordi
   fault, which compiles clean and kills the app on the first ghost. 2026-12-27: the whole `Game` driven headless on
   Linux through a car wreck, a wall wreck and a second wreck with no life left; not yet run on a phone.
 
-- **The item slot** is `ItemSlotView` in `UI/HUDView.swift`, off `PartsWire.item`; an item calls `startItem` and `useItem` there
+- **The item slot** is `ItemSlotView` in `UI/HUDView.swift`, off `PartsWire.item`; an item calls `startItem` and `useItem` there,
+  one the player taps has a case in `tapItem`, and `RideChipView` beside the cargo box is who is aboard
   ([gameplay.md](gameplay.md#the-item-slot)). `-uipreview item` and `itemused` show it.
 
 **It needs a new `kit.bin`.** Without one the log says which nodes are missing, and the parts work unseen.
 `tools/partstrace.mjs` runs nine scripted drives on both and compares every number the parts draw from; see
 the head of that file for the two commands. 2026-12-25: 18,300 lines each, the same to the sixth decimal but
 for a car the glove has sent rolling, which drifts apart by up to 0.003 units.
-The oil slick's drive, 2026-12-28: 2,332 lines, 43 of them with a spin and six with a slick used up, the same to the ninth decimal.
+The oil slick's drive, 2026-12-28: tapped every second and a half: 2,456 lines, 126 spins and 39 slicks used up, the same to the ninth decimal.
 
 ## Special riders in Arcade's shifts (port of #994)
 

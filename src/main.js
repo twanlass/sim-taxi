@@ -241,6 +241,7 @@ import { createShiftBar } from './game/shiftbar.js';
 import { createShiftMeter } from './game/shiftmeter.js';
 import { createHeatMeter } from './game/heatmeter.js';
 import { createItemSlot } from './game/itemslot.js';
+import { createRideChip } from './game/ridechip.js';
 import { createShiftDone } from './game/shiftdone.js';
 import { createNearMissCard, nearMissScale, nearMissShot, rollShort, NEAR_BEATS, NEAR_EASE } from './game/nearmiss.js';
 import { createShiftStart } from './game/shiftstart.js';
@@ -1690,9 +1691,15 @@ const urlParts = partsFromUrl(window.location.search) ?? {};
 /** Everything on the taxi this moment, the shop's parts and the URL's, a level each. */
 let wornParts = {};
 let extraLife = null;
-// The one-use item it carries, and the slot that shows it (game/itemslot.js). An item calls `startItem` with how much
+// The one-use item it carries, and the slot that shows it (game/itemslot.js). One with `tap` in the stock goes off when
+// the player taps the slot, through its line in ITEM_FIRE, which says whether it did. An item calls `startItem` with how much
 // of it is left while it is going, if it goes on for a while, and `useItem` once, when it is used up.
-const itemSlot = createItemSlot(document.getElementById('item-slot'));
+const ITEM_FIRE = { oil: () => oil.fire() };
+const itemSlot = createItemSlot(document.getElementById('item-slot'), { onTap: tapItem });
+function tapItem() {
+  if (fares.state.gameOver || hudAway || parked() || pause?.state.paused || replay?.active()) return false;
+  return Boolean(ITEM_FIRE[itemOn(wornParts)]?.());
+}
 const startItem = (id, left = 1) => { if (itemOn(wornParts) === id) itemSlot.using(left); };
 function useItem(id) {
   if (itemOn(wornParts) !== id) return;
@@ -5104,14 +5111,12 @@ goose.listen('stun', (hit) => {
   controller.kickShake(BUMP_SHAKE);
   haptic('bump');
 });
-// The oil slick (shop part `oil`, game/oilslick.js): the plate flips up at a cop on the taxi's tail, and
+// The oil slick (shop part `oil`, game/oilslick.js): the player taps the item slot, the plate flips up, and
 // whoever drives onto what it pours goes round. A cop that does is out of the chase, whichever one it was in.
 const oilPuddles = tagFx(scene, () => createOilPuddles(scene));
 rain.hideInMirror(oilPuddles.mesh);
 const oil = createOilSlick({
   cars: traffic.cars, taxi: traffic.taxi, fitted: () => wornParts.oil > 0, pose: traffic.poseOil,
-  // Not a cop the orb has scared (game/spook.js): it is on its way off, and there is only the one slick.
-  chasers: () => traffic.cars.filter((car) => car.chase > 0 && !car.spooked && (car.police || car.paparazzi)),
   // Flat road only: not a lawn, a kerb, or an arched bridge, which it would lie through.
   road: (x, z) => heightAt(x, z) < 0.05 && !onGrass(x, z) && Math.abs(deckHeightAt(x, z).y) < 0.02 && !overRiver(x, z),
   room: (x, z) => heightAt(x, z) < 0.8 && !overRiver(x, z),
@@ -6960,6 +6965,7 @@ const taxiFinder = !wantsTaxiFinder ? null : createTaxiFinder({
 // The courier load, pictured in the HUD's own corner while a package is aboard — see
 // game/cargochip.js. Built only when the layer is on, because it opens a WebGL context of its own
 // and a run under `?parcels=0` can never have anything to put in it.
+const rideChip = createRideChip(document.getElementById('ride-chip'));
 const cargoChip = parcels ? createCargoChip({ sun, hemi }) : null;
 // The NES pedals (Tyler, 2026-10-15): B and A on plastic buttons with a dished centre, a shorter
 // fuel arc, and the 🚨 standing over Loco Mode rather than on the cash row. `?pedals=classic` puts
@@ -8998,6 +9004,15 @@ window.addEventListener('keyup', (event) => {
   gasKeyHeld = false;
   if (gasKeyLoco) boost.release();
   else releaseGas();
+});
+
+// E uses the item (game/itemslot.js), and so does a pad's △, which presses it.
+window.addEventListener('keydown', (event) => {
+  if (event.code !== 'KeyE' || event.repeat) return;
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
+  if (keyIsSpokenFor(event.target, document.getElementById('item-slot'))) return;
+  if (robberLine?.isOpen() || newMove?.isOpen() || bankJob?.running()) return;
+  itemSlot.tap();
 });
 
 // Alt-tabbing away or switching apps mid-hold should not leave the boost stuck on — and a keyup
@@ -12323,6 +12338,7 @@ function tick() {
   // game/farepointers.js. The waiting riders get one too now that the chips are gone, which is
   // what keeps an off-screen fare findable at all.
   const aboard = fares.carrying();
+  rideChip.update(aboard, aboard && fares.colorOf(aboard));
   // A rider a robo-taxi is after points in its cyan off-screen too, so a robot heading for one of
   // your riders shows from the edge of the frame (Tyler, 2026-11-27).
   // `farePointers` reads a THREE.Color (`getHexString`), so the cyan is one too — a palette hex

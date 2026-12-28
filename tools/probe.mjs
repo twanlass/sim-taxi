@@ -3916,7 +3916,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       const yaw = Math.atan2(-way.z, way.x);
       const seen = { fire: 0, spent: 0, spin: [], out: [], flip: 0 };
       const oil = createOilSlick({
-        cars: traffic.cars, taxi, fitted: () => fitted, chasers: () => traffic.cars.filter((c) => c.chase > 0 && c.police),
+        cars: traffic.cars, taxi, fitted: () => fitted,
         road: () => !(dry && seen.fire), pose: (p) => { seen.flip = Math.max(seen.flip, p.flip); },
         onOut: (c) => { if (patrol.spunOut(c)) seen.out.push(c); },
       });
@@ -3935,27 +3935,34 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       return { traffic, taxi, cop, car, patrol, oil, seen, put, lane, yaw };
     };
     // The taxi pulls away down the lane with the cop held at its distance, for as long as a pour takes.
-    const pour = (r, gap, frames = 45) => {
+    // Tapped once, as it sets off.
+    const pour = (r, gap, frames = 45, v = 14) => {
       for (let f = 0; f < frames; f++) {
-        r.put(r.taxi, r.taxi.s + 14 * DT, 14);
+        r.put(r.taxi, r.taxi.s + v * DT, v);
         r.put(r.cop, r.taxi.s - gap, 12);
+        if (f === 0) r.went = r.oil.fire();
         r.oil.update(DT);
       }
       return r;
     };
     const laid = pour(rig(), 14.6);
     const slick = laid.oil.slicks()[0];
-    check('the oil slick: the plate flips up at a cop on the tail and lays one slick on the road',
-      laid.seen.fire === 1 && laid.seen.flip === 1 && laid.oil.slicks().length === 1 && !laid.oil.pouring()
+    check('the oil slick: a tap flips the plate up and lays one slick on the road',
+      laid.went && laid.seen.fire === 1 && laid.seen.flip === 1 && laid.oil.slicks().length === 1 && !laid.oil.pouring()
         && slick.length >= SLICK_LEN - 1e-6 && slick.length < SLICK_LEN + 0.5, `${slick?.length.toFixed(1)} units`);
     // Off the road from the moment the plate is up: nothing lands, so it is not used up.
     const dry = rig({ dry: true });
     pour(dry, 14.6, 60);
     const wet = pour(rig(), 14.6, 60);
     check('...once, and it is used up; a pour that never lands is not', wet.seen.spent === 1 && wet.seen.fire === 1 && dry.seen.fire === 1 && dry.seen.spent === 0 && !dry.oil.slicks().length);
-    check('...and not at one that is not chasing, one in front, one too far back, or with no plate fitted',
-      [pour(rig({ chase: false }), 9), pour(rig(), -9), pour(rig(), 22), pour(rig({ fitted: false }), 9)]
-        .every((r) => r.seen.fire === 0 && r.oil.slicks().length === 0));
+    const untapped = rig();
+    for (let f = 0; f < 60; f++) { untapped.put(untapped.taxi, untapped.taxi.s + 14 * DT, 14); untapped.put(untapped.cop, untapped.taxi.s - 9, 12); untapped.oil.update(DT); }
+    check('...never by itself, cop on the tail or not', untapped.seen.fire === 0 && !untapped.oil.slicks().length);
+    check('...a tap with no plate fitted, or standing still, is a no and spends nothing',
+      [pour(rig({ fitted: false }), 9), pour(rig(), 9, 60, 0)]
+        .every((r) => r.went === false && r.seen.fire === 0 && r.seen.spent === 0 && r.oil.slicks().length === 0));
+    const { partOf } = await import('../src/game/upgrades.js');
+    check('the oil is tapped and the extra life is not', partOf('oil').tap === true && !partOf('life').tap);
 
     // Driven onto it: the cop is let go where the slick starts, at speed, in real traffic from there on.
     const drive = (r, who, seconds) => {
@@ -4005,7 +4012,14 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
 
     // Drawn: every triangle of the slick faces up.
     const { mesh, update } = createOilPuddles(new THREE.Scene());
+    // Two down, then a new run: the second must not come back with the next one poured.
+    update([slick, { ...slick, points: slick.points.map((q) => ({ x: q.x + 40, z: q.z })) }]);
+    update([]);
     update([slick]);
+    const drawnAt = mesh.geometry.attributes.position;
+    let stray = 0;
+    for (let v = drawnAt.count / 4; v < drawnAt.count; v++) if (drawnAt.getX(v) || drawnAt.getZ(v)) stray += 1;
+    check('a slick from the last run does not come back', stray === 0, `${stray} vertices`);
     const p = mesh.geometry.attributes.position;
     const ix = mesh.geometry.index;
     let down = 0;

@@ -78,7 +78,7 @@ export const PALETTE = {
   // same no-gloss rule as the load bar.
   shiftBarTrack: 'rgba(18, 19, 24, 0.55)',
   // The item slot (game/itemslot.js): its face, its rim, and the rim while the item is going.
-  itemSlotFace: '#1C3350', itemSlotRim: '#FFF6DC', itemSlotHot: '#FFC21A',
+  itemSlotFace: '#1C3350', itemSlotRim: '#FFF6DC', itemSlotHot: '#FFC21A', itemSlotEdge: '#A86A00',
   shiftBarFill: '#F5C130',
   // The same track on the start screen's black, where the dark one vanishes (game/shiftstart.js).
   shiftStartTrack: '#5A5D68',
