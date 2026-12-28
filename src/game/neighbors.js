@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { propMaterial } from '../util/geo.js';
 import { KERB_H } from '../city/ground.js';
+import { SIDEWALK_EXTRA } from '../city/grid.js';
 import { BENCH_SEAT_Y, parkPlots } from '../city/props.js';
 import { createPerson, PEOPLE_CLASSIC } from '../geometry/person.js';
 import { BONES, createLookDeck, dealLook, peopleGeometry } from '../geometry/people.js';
@@ -44,8 +45,8 @@ const CHATS = 5;
 const PER_BATCH = 6;
 const BATCHES = 9;
 
-/** How far in from the kerb a walker walks: the middle of a sidewalk 1.6 deep, less a little. */
-const WALK_IN = 0.75;
+/** How far in from the kerb a walker walks: just short of the middle of a walk (0.85 and the extra). */
+const WALK_IN = 0.75 + (SIDEWALK_EXTRA - 0.75) / 2;
 /** Corners are walked round, not turned on the spot. */
 const CORNER_R = 0.7;
 const PATH_STEP = 0.25;

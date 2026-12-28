@@ -459,15 +459,28 @@ function roof(uv, aa, seed) {
 }
 
 // Square slabs in a stack bond, faded to their average joint once a joint is under `fadePx` px.
-function paving(uv, aa, seed) {
+//
+// A sidewalk's have joints across the walk only, never along it: city/walkslabs.js puts the way it
+// runs and where its joints start in the seed (100 + phase across x, 200 + phase across z; 0 is the
+// square grid). The other axis is then pinned to the middle of a slab, where there is no joint.
+function paving(uv, aa, rawSeed) {
+  // Snapped back to the 1/64 it was stamped on: interpolating a constant still wobbles its last bits,
+  // and the per-slab hash below turned those into streaks of tone down every triangle.
+  const seed = floor(rawSeed.mul(64).add(0.5)).div(64);
   const size = U.paving.x;
   const jointW = U.paving.y;
-  const cell = floor(uv.div(size));
-  const f = fract(uv.div(size)).mul(size);
+  const oneWay = step(99.5, seed);
+  const acrossZ = step(199.5, seed);
+  const run = mix(uv.x, uv.y, acrossZ).sub(seed.sub(acrossZ.add(1).mul(100)));
+  const at = mix(uv, vec2(run, size.mul(0.5)), oneWay);
+  const cell = floor(at.div(size));
+  const f = fract(at.div(size)).mul(size);
   const e = min(f, vec2(size).sub(f));
   const half = jointW.mul(0.5);
-  const inJoint = max(joint(e.x, half, aa.x), joint(e.y, half, aa.y));
-  const share = float(1).sub(float(1).sub(jointW.div(size)).pow(2));
+  const aaRun = mix(aa.x, mix(aa.x, aa.y, acrossZ), oneWay);
+  const inJoint = max(joint(e.x, half, aaRun), joint(e.y, half, aa.y).mul(oneWay.oneMinus()));
+  const clear = float(1).sub(jointW.div(size));
+  const share = float(1).sub(mix(clear.mul(clear), clear, oneWay));
   const m = mix(share, inJoint, visible(jointW, max(aa.x, aa.y)));
   const tone = h21(cell.add(seed)).sub(0.5).mul(2).mul(U.paving.w).mul(visible(size, max(aa.x, aa.y))).add(1);
   return mix(tone, U.paving.z, m);
