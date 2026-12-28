@@ -14,7 +14,7 @@ private let TALL = 1.25
 private let FLAT = 0.4
 private let SETTLE = 0.42
 let FLAT_FOR = 2.2
-private let RATTLE = 0.75, SPRING = 0.85, GIVE_UP = 6.0
+private let RATTLE = 0.75, SPRING = 0.85, GIVE_UP = 2.0
 private let BACK_AFTER = 3.0
 private let NEAR = 5.0, SHAKE = 0.09, HOP = 0.55
 private let LOW = FLAT / TALL
@@ -44,7 +44,7 @@ func riseAt(_ t: Double) -> (tall: Double, shake: Double, hop: Double) {
     let p = t - RATTLE
     if p >= SPRING { return (1, 0, 0) }
     let rest = 1 - smooth((p - 0.55) / (SPRING - 0.55))
-    let wobble = (1 - LOW) * exp(-4.6 * p) * cos(15 * p) * rest
+    let wobble = (1 - LOW) * exp(-3.4 * p) * cos(15 * p) * rest
     return (1 - wobble, 0, HOP * max(0, sin(min(1, p / 0.42) * Double.pi)))
 }
 
@@ -53,6 +53,8 @@ final class Rollover {
         let car: Car; let shell: CrNode?; let x, z, yaw: Double
         /// Where the shell lay, before any shaking.
         let at: CV3
+        /// ...and the size it was handed over at.
+        let scale: CV3
         var t = 0.0, from = 1.0
         var up: Double? = nil
         var kicked = [false, false, false, false]
@@ -75,7 +77,7 @@ final class Rollover {
     private var cap = Double.infinity, reach = 0.0
 
     /// - onPop: the moment one springs up. onUp: whole again, back to the traffic on the spot.
-    /// - onGone: one that could not get up is going. onLand: the taxi back on the road with all four.
+    /// - onGone: one taken off the road while it lay there is going. onLand: the taxi back on the road with all four.
     /// - revive: back into the traffic; asked again until it says yes.
     init(taxi: Car, room: @escaping (Car) -> Room, onPop: @escaping (Car) -> Void, onUp: @escaping (Car) -> Void,
          onGone: @escaping (Car, CrNode?) -> Void, onLand: @escaping () -> Void, revive: @escaping (Car) -> Bool) {
@@ -93,7 +95,7 @@ final class Rollover {
     }
 
     func flatten(_ car: Car, _ shell: CrNode?) {
-        flats.append(Flat(car: car, shell: shell, x: car.x, z: car.z, yaw: car.yaw, at: shell?.position ?? CV3(0, 0, 0)))
+        flats.append(Flat(car: car, shell: shell, x: car.x, z: car.z, yaw: car.yaw, at: shell?.position ?? CV3(0, 0, 0), scale: shell?.scale ?? CV3(1, 1, 1)))
         cap = taxi.v
         reach = REACH
     }
@@ -102,7 +104,10 @@ final class Rollover {
     private func pose(_ f: Flat) {
         guard let shell = f.shell else { return }
         let k = f.tall
-        shell.scale = CV3(1 + (1 - k) * 0.16, k, 1 + (1 - k) * 0.34)
+        // Squashed it spreads, and blown up past its own size it swells every way at once.
+        let wide = k < 1 ? (1 - k) * 0.34 : (k - 1) * 0.6
+        let long = k < 1 ? (1 - k) * 0.16 : (k - 1) * 0.35
+        shell.scale = CV3(f.scale.x * (1 + long), f.scale.y * k, f.scale.z * (1 + wide))
         let (shake, hop) = f.up.map { up -> (Double, Double) in let r = riseAt(up); return (r.shake, r.hop) } ?? (0, 0)
         shell.position = CV3(f.at.x + shake * sin(f.t * 71), f.at.y + hop, f.at.z + shake * sin(f.t * 83 + 1))
         shell.setEuler(shake * sin(f.t * 62), f.yaw + shake * 0.7 * sin(f.t * 53), 0, "YXZ")
@@ -121,7 +126,10 @@ final class Rollover {
                 } else if was < RATTLE && was + dt >= RATTLE { onPop(f.car) }
             } else if f.t >= FLAT_FOR {
                 let can = room(f.car)
-                if can == .yes && !under { f.up = 0 } else if can == .never || f.t >= FLAT_FOR + GIVE_UP {
+                if can != .never {
+                    // Blocked for long enough, it gets up regardless.
+                    if !under && (can == .yes || f.t >= FLAT_FOR + GIVE_UP) { f.up = 0 }
+                } else {
                     onGone(f.car, f.shell)
                     owed.append((f.car, BACK_AFTER))
                     continue
@@ -129,7 +137,7 @@ final class Rollover {
             }
             pose(f)
             // Something may have pulled up over it in the meantime: it stands there until that has gone.
-            if let up = f.up, up >= RATTLE + SPRING, room(f.car) == .yes { onUp(f.car); continue }
+            if let up = f.up, up >= RATTLE + SPRING, room(f.car) == .yes || up >= RATTLE + SPRING + GIVE_UP { onUp(f.car); continue }
             still.append(f)
         }
         flats = still

@@ -654,6 +654,8 @@ final class Car {
     var shownLift = 0.0, shownPitch = 0.0, shownBarrel = 0.0, shownFlip = 0.0
     var wear: Wear? = nil
     var guestWreck: (() -> AnyObject?)? = nil
+    /// Puts back what `guestWreck` hid, for one that got up again (Game/Rollover.swift).
+    var guestMend: (() -> Void)? = nil
     // game/freedrive.js
     var free = false
     var freeSlip = 0.0

@@ -4813,7 +4813,7 @@ export function createTraffic(
     damage: taxiDamage, setDoor: setTaxiDoor, signLamp: taxiSignLamp, updateSign: updateTaxiSign,
     settleSign: settleTaxiSign, douseSign: douseTaxiSign, setParts: setTaxiParts, updatePaint: updateTaxiPaint,
     setGlove: setTaxiGlove, setSeat: setTaxiSeat, seatFrame, magnetFrame, rockMagnet, poseGoose, spinDisco, setCoat: setTaxiCoat, partMesh: taxiPartMesh, trunkLoad, setTrunkLoose,
-    rollWheels: rollTaxiWheels, noseReach: taxiNoseReach, rideHeight: taxiRideHeight,
+    rollWheels: rollTaxiWheels, noseReach: taxiNoseReach, rideHeight: taxiRideHeight, stockWheels: taxiStockWheels,
   } = createTaxiMesh();
   scene.add(inkAs(taxiGroup, 'taxi'));
 
@@ -5615,6 +5615,7 @@ export function createTraffic(
     car.skin = null;
     car.skinRoot = null;
     car.guestWreck = null;
+    car.guestMend = null;
     car.roadblock = 0;
     if (car.route?.length) car.route.length = 0;
     return true;
@@ -5799,15 +5800,16 @@ export function createTraffic(
     return true;
   }
 
-  /** Whether a flat car can drive on from where it lies: true, false for not yet, or null for never (game/rollover.js). */
+  /** Whether a flat car can drive on from where it lies: true, false for not yet, or null for one taken off the road (game/rollover.js). */
   function flatHasRoom(car) {
-    // The patrol cruiser and the guests are drawn, and written off, by whoever brought them.
-    if (car.guest || car.skin || !cars.includes(car)) return null;
+    if (!cars.includes(car)) return null;
     return !cars.some((o) => o !== car && !o.crashed && !o.staged && !o.isTaxi && Math.hypot(o.x - car.x, o.z - car.z) < CAR_LEN * 0.9);
   }
   /** ...and off it goes, from a standstill. */
   function unflatten(car) {
     Object.assign(car, { flat: false, crashed: false, v: 0, stun: 0.25, knock: null, prevSteerYaw: car.yaw });
+    // A guest's body is somebody else's mesh, which `guestWreck` hid.
+    car.guestMend?.();
   }
 
   /**
@@ -9458,7 +9460,7 @@ export function createTraffic(
   return {
     /** The shop parts' own handles on the drawn taxi (geometry/taxi.js): the glove's stretch, a part's mesh. */
     setTaxiGlove, setTaxiSeat, seatFrame, magnetFrame, rockMagnet, poseGoose, spinDisco, setTaxiCoat, taxiPartMesh, trunkLoad, setTrunkLoose,
-    cars, taxi, taxiGroup, taxiDamage, setTaxiOccupied, setTaxiHighlight, setTaxiDoor, setTaxiParts, taxiNoseReach, taxiRideHeight, updateTaxiPaint, setCarCount, mesh,
+    cars, taxi, taxiGroup, taxiDamage, setTaxiOccupied, setTaxiHighlight, setTaxiDoor, setTaxiParts, taxiNoseReach, taxiRideHeight, taxiStockWheels, updateTaxiPaint, setCarCount, mesh,
     settleTaxiSign,
     wheelMesh, barMesh, update, warmup,
     /**

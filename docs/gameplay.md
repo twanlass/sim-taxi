@@ -5807,14 +5807,16 @@ height in the air, and comes down off the far side (`game/rollover.js`). It cost
 
 - **Each car takes 32% of the taxi's speed** (`ROLL_KEEP`), and it cannot speed up again until its wheels are back
   on the road. In a line of parked cars that is about one on plain gas and two or three on Loco. The next one is met under 12 u/s
-  (`ROLL_MIN`), and is an ordinary hit that stops the taxi. Cars a street apart are each gone over.
-- **Box trucks and the rest of the big vehicles still stop it**, and so does anything that hits its side or tail.
+  (`ROLL_MIN`), and knocks and stops the taxi like any hit. Cars a street apart are each gone over.
+- **No car costs it HP**, met slowly, on a corner or in the side, cops included, so only a truck or a wall can wreck
+  it (Tyler, 2026-12-27: "got wrecked by a car even though I had monster tires"; `charge`).
+- **Box trucks and the rest of the big vehicles still stop it** and cost what they always did.
 - **Cops go flat too**, and a robo-taxi goes offline and drops its rider, as a ram does.
 - **The flat car gets up again** (Tyler, 2026-12-27). It lies there 2.2 s, rattles for 0.75 s, springs back into shape
   with a hop and drives on from where it lay (`riseAt`, then `unflatten` in `sim/traffic.js`). It stays down while the taxi or another
   car is over it, and goes flat again if it is driven over half way up. The cars behind wait for it (`car.flat` keeps it in its
-  lane). One that cannot get up goes in the crush's puff instead: the patrol cruiser, the event vehicles and robo-taxis,
-  which their owners write off, and anything still blocked after 6 s. Flattening one is not a combo move.
+  lane). Every car does this, the patrol cruiser, the racer, photographers and robo-taxis included
+  (`guestMend` puts a borrowed body back), and one still blocked after 2 s gets up regardless. A photographer stays shaken off. Flattening one is not a combo move.
 
 They stand the taxi 0.59 higher (`rideHeight`, `geometry/taxi.js`), and it leans half as much again in turns. The
 climb is drawn only: the car drives and collides as if the road were flat. At 3.47 tall it goes under the gas station's
