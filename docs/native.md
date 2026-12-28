@@ -3519,6 +3519,9 @@ ejector seat, as on the web. The goose is silent on both until there are recordi
   are taken out of the object while they are written: opening three of one property's at once is an exclusivity
   fault, which compiles clean and kills the app on the first ghost. 2026-12-27: the whole `Game` driven headless on
   Linux through a car wreck, a wall wreck and a second wreck with no life left; not yet run on a phone.
+  **A tie in depth is hidden here and drawn on the web** (`depthRead` is `.less`, three's default is less or equal), so
+  a body drawn over a depth-only copy of itself has to stand in front of it. The ghost did not, and the first phone
+  build showed the ink's outline alone (Tyler, 2026-12-28).
 
 - **The item slot** is `ItemSlotView` in `UI/HUDView.swift`, off `PartsWire.item`; an item calls `startItem` and `useItem` there,
   one the player taps has a case in `tapItem`, and `RideChipView` beside the cargo box is who is aboard
