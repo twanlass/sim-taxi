@@ -1819,3 +1819,9 @@ wanted ones that are obviously different from the other vehicles with a callback
 rounds of mockups were dropped as too radical or too close to the pod. A symmetric body came back
 in the later rounds and was turned down for the pod's own trick: "so it doesn't look like it goes
 both directions".
+
+## The fake siren made cops furious (2026-12-27)
+
+The first [fake siren](gameplay.md#parts-on-the-street) was meant to cost something: patrols spotted it from twice as far as a
+boost, and one that had seen it took twice as long to lose, with a comic angry mark over its roof. Then the taxi got a cop's blue
+paint while it runs, and a disguise that gives you away reads backwards. Tyler, 2026-12-28, had real cops fall for it every time.

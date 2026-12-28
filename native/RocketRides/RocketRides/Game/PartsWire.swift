@@ -45,7 +45,6 @@ final class PartsWire {
     let disco: Disco
     let siren: FakeSiren
     let sirenDrop = SirenDrop()
-    let fury = FuryMark()
     let mohawk: Mohawk
     let trail: PaintTrail
     private(set) var slides: SlideSparks! = nil
@@ -236,7 +235,6 @@ final class PartsWire {
         disco.update(dt)
         siren.update(dt)
         sirenDrop.update(dt)
-        fury.update(dt)
         mohawk.update(dt)
         // The chameleon paint: new colours every shift.
         game.taxiMesh?.parts.paint.setCoat(game.waves.state.wave)
@@ -298,7 +296,6 @@ final class PartsWire {
         disco.reset()
         siren.reset()
         sirenDrop.reset()
-        fury.reset()
         mohawk.reset()
         trail.reset()
     }
@@ -313,7 +310,7 @@ final class PartsWire {
         game.taxiMesh?.street?.holiday = TaxiMesh.holiday
         game.taxiMesh?.street?.pose(zap: magnet.zap, beam: magnet.beam, sun: game.weather?.look.sunDirection ?? V3(0, 1, 0), dark: max(dark, runningLightsAt(taxi.x, taxi.z)))
         fx?.pose(ejector: ejector, squawk: squawk, disco: disco, slides: slides,
-                 oil: (puddles.visible, 0.35 + 0.65 * wSmoothstep(game.weather?.look.sunIntensity ?? 2.6, 0.3, 2.6)), vein: fury, light: sirenDrop)
+                 oil: (puddles.visible, 0.35 + 0.65 * wSmoothstep(game.weather?.look.sunIntensity ?? 2.6, 0.3, 2.6)), light: sirenDrop)
     }
 
     // MARK: What it looks, feels and sounds like

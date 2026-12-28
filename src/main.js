@@ -236,7 +236,6 @@ import { createPaintTrail } from './game/painttrail.js';
 import { createSpook } from './game/spook.js';
 import { createDisco, dancingAt } from './game/disco.js';
 import { createFakeSiren, createSirenDrop } from './game/fakesiren.js';
-import { createFuryMark } from './game/furymark.js';
 import { createMohawk } from './game/mohawk.js';
 import { ROOF_BACK, DISCO } from './geometry/rooftoys.js';
 import { createSlideSparks } from './game/slidesparks.js';
@@ -2557,8 +2556,6 @@ const hushTips = () => getaway() || patrol.busy() || Boolean(race?.active());
 // the bust, a boosted hit on any cop is the wreck, and a getaway's cops never arrest anybody.
 const captureClassic = new URLSearchParams(window.location.search).get('capture') === 'classic';
 const getawayPin = createPin(traffic.taxi);
-// The vein over a cop that has just seen the taxi's fake siren (game/furymark.js).
-const furyMark = tagFx(scene, () => createFuryMark(scene));
 const makePatrol = (cruiser, k) => createPatrol({
   // The first keeps the stream it always had, so an Easy run is the run it was.
   rng: makeRng(k === 0 ? runSeed + 66 : runSeed + 6600 + k),
@@ -2574,7 +2571,6 @@ const makePatrol = (cruiser, k) => createPatrol({
     haptic('pick');
     sfx?.play('chirp', { at: placeAt(cop.x, cop.z) });
   },
-  onFurious: (cop) => furyMark.show(cop),
   onCaught: (cop, ram) => bustByPolice(ram),
   capture: !captureClassic,
   // A cop that loses you goes back on patrol, bar swinging; `?standdown=classic` has it go dark and
@@ -10889,7 +10885,6 @@ function resetRun({ toTitle = false } = {}) {
   disco.reset();
   fakeSiren.reset();
   sirenDrop.reset();
-  furyMark.reset();
   mohawk.reset();
   paintTrail.reset();
   waves.reset();
@@ -12333,7 +12328,6 @@ function tick() {
   disco.update(dt);
   fakeSiren.update(dt);
   sirenDrop.update(dt);
-  furyMark.update(dt);
   mohawk.update(dt);
   traffic.setTaxiCoat(waves.state.wave);   // the chameleon paint: new colours every shift
 
@@ -13775,9 +13769,8 @@ window.__taxi = {
   paparazzi,
   /** The trip back to the depot for repairs — `depotRun.send()` is the tap on the garage. */
   depotRun,
-  /** The fake siren (game/fakesiren.js), and the mark over a cop that has seen it. */
+  /** The fake siren (game/fakesiren.js). */
   fakeSiren,
-  furyMark,
   /** The disco ball and its stars. See game/disco.js. */
   disco,
   /** The paint exhaust's trail. See game/painttrail.js. */

@@ -12361,6 +12361,11 @@ function rideToPickup() {
   const saved = { x: qTaxi.x, z: qTaxi.z };
   qTaxi.x = qCop.x + 6;
   qTaxi.z = qCop.z;
+  qTaxi.fakeSiren = true;
+  qPatrol.update(1 / 60, { boosting: true });
+  check('the fake siren fools it: Loco beside a patrol starts no chase, and none is handed over', qPatrol.state.phase === 'patrol'
+    && qSpotted === 0 && qPatrol.pursueNearest([qCop]) === null);
+  qTaxi.fakeSiren = false;
   qPatrol.update(1 / 60, { boosting: true });
   qPolice.update(1 / 60);
   qTaxi.x = saved.x;
@@ -12368,6 +12373,14 @@ function rideToPickup() {
   check('boosting within a block of it sets it after you', qPatrol.state.phase === 'chase'
     && qCop.siren && qCop.chase === 1 && qSpotted === 1);
   check('...with its bar strobing, at the hunting rate', qPolice.state.lit && qPolice.state.chasing);
+  qTaxi.x = qCop.x + 6;
+  qTaxi.z = qCop.z;
+  qTaxi.fakeSiren = true;
+  qPatrol.update(1 / 60, { boosting: true });
+  check('...and one already after you is not fooled', qPatrol.state.phase === 'chase');
+  qTaxi.fakeSiren = false;
+  qTaxi.x = saved.x;
+  qTaxi.z = saved.z;
 
   // A robbery wants the streets: a crossing patrol stands down for one, drives off with its bar
   // dark, and leaves the road only once it is out of sight.
@@ -12398,7 +12411,7 @@ function rideToPickup() {
     `retired ${rRetiredAt?.toFixed(1)} from the taxi`);
 
   // The chameleon paint: both of the clocks a chase is lost on run at `slip` times the speed.
-  const escape = (slip, furious = false) => {
+  const escape = (slip) => {
     const scene = new THREE.Scene();
     const traffic = createTraffic(makeRng(seed + 44), scene, CARS_DEFAULT);
     const police = createPolice(scene);
@@ -12407,14 +12420,11 @@ function rideToPickup() {
     for (let step = 0; step < 60 * 60 && p.state.phase !== 'patrol'; step++) { traffic.update(1 / 60); p.update(1 / 60); }
     p.state.phase = 'chase';
     p.state.cop.chase = 1;
-    p.state.furious = furious;
     traffic.taxi.x = p.state.cop.x + 500;
     for (let step = 0; step < 6; step++) p.update(1 / 60);
     return p.state.clear;
   };
-  const [plain, painted, furious, both] = [escape(1), escape(2), escape(1, true), escape(2, true)];
-  check('a cop that has seen the fake siren takes twice as long to lose, and the paint cancels it out',
-    Math.abs(furious / plain - 0.5) < 1e-6 && Math.abs(both / plain - 1) < 1e-6, `x${(furious / plain).toFixed(2)}`);
+  const [plain, painted] = [escape(1), escape(2)];
   check('the chameleon paint loses a cop in half the time', plain > 0 && Math.abs(painted / plain - 2) < 1e-6, `x${(painted / plain).toFixed(2)}`);
 }
 

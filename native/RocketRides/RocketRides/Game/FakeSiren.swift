@@ -1,8 +1,7 @@
 import Foundation
 import simd
 
-// game/fakesiren.js and game/furymark.js: the shop's stick-on siren, an item, and the angry mark over a cop that has
-// seen it. It goes off on a tap of the item slot, once, runs for RUN seconds, whatever the thumb on Loco does, and
+// game/fakesiren.js: the shop's stick-on siren, an item. It goes off on a tap of the item slot, once, runs for RUN seconds, whatever the thumb on Loco does, and
 // falls off the roof. The cars pulling over are Sim/TrafficUpdate.swift's
 // (`sirenAsks`), the cops Patrol.swift's, and the light on the roof PartsMesh.swift's.
 
@@ -110,34 +109,4 @@ final class SirenDrop {
         scale = size * max(0, min(1, (SirenDrop.LIFE - age) / SirenDrop.SHRINK))
     }
     func reset() { age = SirenDrop.LIFE }
-}
-
-/// The vein over a furious cop: in with an overshoot, two throbs, and out.
-final class FuryMark {
-    private static let LIFE = 1.7, SIZE = 1.1, UP = 3.4
-    private weak var on: Car? = nil
-    private var age = 0.0
-    private(set) var position = V3(0, 0, 0)
-    /// 0 with nobody angry.
-    private(set) var scale = 0.0
-
-    func show(_ car: Car) {
-        on = car
-        age = 0
-    }
-    func update(_ dt: Double) {
-        guard let car = on else { scale = 0; return }
-        age += dt
-        if age >= FuryMark.LIFE || car.crashed { reset(); return }
-        let land = min(1, age / 0.16)
-        let pop = land < 1 ? 1.35 * land : 1 + 0.35 * exp(-(age - 0.16) * 14)
-        let beat = max(0, sin((age - 0.16) * Double.pi * 2 * 1.6))
-        let away = min(1, (FuryMark.LIFE - age) / 0.15)
-        scale = FuryMark.SIZE * pop * (1 + 0.16 * beat * beat) * away
-        position = V3(car.x, 1.5, car.z) + VIEW_UP * FuryMark.UP
-    }
-    func reset() {
-        on = nil
-        scale = 0
-    }
 }
