@@ -71,6 +71,7 @@ src/
     chopper.js          the helicopter that lands on the city's rooftop helipad, idles and leaves
     flatbed.js          one truck carries crates, hits fake bumps, drops them; anything can smash them
     carhauler.js        two parked car trailers a city, decks down as ramps: where, the cones, the capsules
+    fencesmash.js       the wooden fences the taxi drives through, board by board; city/fences.js places them
     boxspill.js         a rammed box truck's doors burst open and crates pour out, more for a harder hit
     birds.js            the flocks: walk the grass or a rooftop roost, startled up by the taxi, come back; two per city
     neighbors.js        the people who are only passing: walkers, shop lines, park benches

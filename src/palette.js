@@ -1740,6 +1740,12 @@ export const PALETTE = {
   // both the asphalt and the heap standing next to it.
   plywood: '#B98A54',
 
+  // The fences the taxi drives through (game/fencesmash.js): new pine boards on a darker frame.
+  // Lighter than it looks it should be: the sun is behind every one of them, so the side the camera sees
+  // is always in shade, and cedar (#B57C48) came out a purple brown that sank into the pavement.
+  fenceWood: '#F7B25C',
+  fenceFrame: '#CC8440',
+
   // Rain Mode (`?rain`, game/rain.js). An overcast grade laid over whatever hour the day clock is
   // at, so the sky is a lid of cloud rather than a colour: blue-grey overhead, a paler wash at the
   // horizon, a sun that has lost most of its colour, and a fill that has turned cool. The haze
