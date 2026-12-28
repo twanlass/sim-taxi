@@ -3468,20 +3468,22 @@ go looking for):
 
 | | now | why |
 |---|---|---|
-| Size | **0.96 × 0.44** (7.4 × 3.4px) | The counter's note's own proportions, so the print is not squashed. Much bigger and the notes stop reading as a shower of small things and start reading as a few large ones; density and alpha are what make it visible, and with those right a note can look like paper. |
+| Size | **0.96 × 0.44** (7.4 × 3.4px) from the robber's sack, 1.25 times that (`TRAIL_SCALE`) behind the taxi | The counter's note's own proportions, so the print is not squashed. The sack is filmed close; the getaway is seen from further back, where the same note was a plain green slip. Much bigger and the notes stop reading as a shower of small things and start reading as a few large ones; density and alpha are what make it visible, and with those right a note can look like paper. |
 | Rate | **a gust clock**: 39/s for 0.16–0.44s, then 3.5/s for 0.14–0.42s, each drawn fresh (~22/s mean) | A flat rate is a rope paid out of the back of the car, and a constant anything reads as a machine. The lull is a trickle rather than silence — at zero the stream visibly stops, which reads as the effect switching off. |
 | Pool | 160 | the gust peak, the kick, and the notes lying on the road. |
 | Life | 2.4s in the air, fading from 74% | Money should hang. Fading earlier spends most of the effect half-transparent. |
 | On the road | half the notes that come down stay down (`GROUND_STAY`) ~7s, fading over the last 1.5s; a landed bundle lies 7s | A getaway leaves a line of cash across town behind it rather than a cloud that follows the car. |
 | Tumble | **a flip, then a leaf swing** | A note is a 0.02 plate and is **invisible edge-on**. The flip lands on a whole number of half turns; the swing never goes past 0.7 rad of tilt. |
-| Colour | the printed bill, times `billLight`, each up to 20% darker (`WORN`) | See below. |
+| Colour | the printed bill, times `billLight` × `BILL_LIFT` (2.6), each up to 20% darker (`WORN`) | See below. |
 | The press | a 12-note, 2-bundle kick; a gust throws a bundle 15% of the time | An effect that only ramps up says nothing on the frame the button went down, and that is the frame the player is looking at. |
 
-The **colour** is the bill's own, times `billLight`. The city's golden sun took the pale sage paper to
-olive, which at play zoom, where the print averages out, was neither the counter's green nor easy to find
-on the asphalt; the tint takes the red back out. Each note is then up to 20% darker than that, so 160
-notes are not 160 copies of one card. Darker only: lit, a flat card square to the sun is already the
-brightest thing on the road. They were plain mint cards until 2026-12-28
+The **colour** is the bill's own, times `billLight` and `BILL_LIFT`. The city's golden sun takes the pale
+sage paper to olive, so `billLight` is that sun's complement, a pale blue, and the lift puts back the
+brightness a lit card loses against the counter's unlit one: float instance and vertex colours carry a
+multiplier past 1. Together they land sunlit paper on the counter's pale mint. A green tint with no lift was
+the first cut, and left the notes a much stronger green than the counter's. It is tuned at the parked golden
+hour; with the cycle switched on, noon runs it toward white. Each note is then up to 20% darker than that, so
+160 notes are not 160 copies of one card. They were plain mint cards until 2026-12-28
 ([history](rendering-history.md#the-getaways-cash-trail--gamecashtrailjs)).
 
 **Fed before it is ticked**, which is the one ordering that matters here. The pool writes an

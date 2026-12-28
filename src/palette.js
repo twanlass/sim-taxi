@@ -403,10 +403,11 @@ export const PALETTE = {
   billPaper: '#DDEBCB',
   billTint: '#9CCB9B',
   billInk: '#1F6B3F',
-  // What the note in the street is multiplied by, and the counter's is not. The city's sun is warm
-  // enough to take pale sage paper to olive, so this takes the red back out: on the road at golden hour
-  // the note comes out the green it is on the counter.
-  billLight: '#C9FFE8',
+  // What the note in the street is multiplied by (times cashtrail.js's `BILL_LIFT`), and the counter's
+  // is not. The city's sun is gold, and takes pale sage paper to olive: this is the sun's complement,
+  // so on the road at golden hour the note comes out the pale mint it is on the counter. It was a green
+  // (#C9FFE8) with no lift, which cured the olive and left the notes far greener than the counter's.
+  billLight: '#C2DEFF',
   // The paper band round a wrapped bundle of notes: white, like a real currency strap. It was a warm
   // cream (#F4DDA0), but lit on a green brick at play zoom the cream read as a yellow stripe, or as
   // nothing, and Tyler asked for a white money band.

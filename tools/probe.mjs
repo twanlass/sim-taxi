@@ -200,7 +200,7 @@ import {
 import { touching } from '../src/sim/collisions.js';
 import { MAX_NOTES, createSway, notesFor } from '../src/game/cashstack.js';
 import { billUV } from '../src/game/billart.js';
-import { createCashTrail, noteGeometry, NOTE_FOLD, BRICK_H } from '../src/game/cashtrail.js';
+import { createCashTrail, TRAIL_SCALE, noteGeometry, NOTE_FOLD, BRICK_H } from '../src/game/cashtrail.js';
 import { createCopLights } from '../src/game/coplights.js';
 import {
   markEmissive, unmarkEmissive, emissiveList, BLOOM_LAYER, BLOOM_ORDER, BLOOM_INTENSITY,
@@ -21285,7 +21285,7 @@ let chopperOrder; // likewise
     // ...and the press itself throws a fistful, so the frame the button goes down has something on
     // it. A stream that only ramps up says nothing on the one frame the player is looking at.
     const kicker = createCashTrail(new THREE.Scene(), makeRng(seed + 212));
-    kicker.kick(car, 0.74);
+    kicker.kick(car, 0.74, TRAIL_SCALE);
     check('the press that engages Loco Mode throws a burst of its own',
       kicker.live() >= 8, `${kicker.live()} notes on the press frame`);
     check('...with a few wrapped bundles in it', kicker.bundles() >= 1,
@@ -21300,13 +21300,13 @@ let chopperOrder; // likewise
       const rests = kicker.noteRest();
       const worst = rests.reduce((m, y) => Math.max(m, y - road), 0);
       check('a note that has come down lies on the road',
-        rests.length > 0 && worst < NOTE_FOLD + 0.05,
+        rests.length > 0 && worst < NOTE_FOLD * TRAIL_SCALE + 0.05,
         `${rests.length} down, highest ${worst.toFixed(2)} above the road`);
       const bs = kicker.bundleState();
-      const bad = bs.filter((b) => !b.landed || Math.abs(b.y - (road + BRICK_H / 2)) > 0.05);
+      const bad = bs.filter((b) => !b.landed || Math.abs(b.y - (road + BRICK_H * TRAIL_SCALE / 2)) > 0.03);
       check('...and a bundle bounces and lies flat on it',
         bs.length > 0 && bad.length === 0,
-        `${bs.length} bundles, ${bad.length} not resting at ${(road + BRICK_H / 2).toFixed(2)}`);
+        `${bs.length} bundles, ${bad.length} not resting at ${(road + BRICK_H * TRAIL_SCALE / 2).toFixed(2)}`);
     }
 
     // **The portrait is the side that faces up**, and the back the side that faces down: a note is two

@@ -219,6 +219,23 @@ export const NOTE_FOLD = 0.09;
  */
 const WORN = 0.2;
 
+/**
+ * How far past white the notes' paper is lit. A lit card can only be darker than its own colour, and
+ * under the golden sun the blue it is short of is most of it, so matching the counter's unlit note
+ * takes a multiplier over 1, which float instance and vertex colours carry. Tuned with `billLight` at
+ * the parked golden hour: 2.6 puts sunlit paper within a shade of the counter's.
+ */
+const BILL_LIFT = 2.6;
+const billLight = () => color('billLight').multiplyScalar(BILL_LIFT);
+
+/**
+ * How much bigger the taxi's own trail is than what the robber's sack sheds. The bank job's cut is
+ * framed close and its notes read as print at 1; the getaway is played from much further back, where
+ * the same note was a plain green slip. 1.25 keeps it under the size that read as a few large cards
+ * (see `NOTE_L`).
+ */
+export const TRAIL_SCALE = 1.25;
+
 /** How far above the tailpipe the stream starts, so it leaves the boot rather than the road. */
 const LIFT = 0.15;
 
@@ -344,7 +361,7 @@ function sheetBox(w, h, d, parts, tint) {
 /** A brick of notes, a printed one on top and the cut edges down the sides, in a paper band. */
 export function bundleGeometry() {
   const brick = sheetBox(BRICK_L, BRICK_H, BRICK_W,
-    ['edge', 'edge', 'face', 'back', 'edge', 'edge'], color('billLight'));
+    ['edge', 'edge', 'face', 'back', 'edge', 'edge'], billLight());
   const band = sheetBox(BAND_L, BRICK_H + 2 * BAND_PROUD, BRICK_W + 2 * BAND_PROUD,
     Array(6).fill('blank'), color('cashBand'));
   return mergeGeometries([brick, band], false);
@@ -409,13 +426,14 @@ export function createCashTrail(scene, rng) {
   const freq = new Float32Array(MAX_NOTES);         // rad/s
   const amp = new Float32Array(MAX_NOTES);          // 0 once landed: the swing is baked into px/pz
   const stays = new Uint8Array(MAX_NOTES);          // 1 for a note lying on as part of the trail
+  const size = new Float32Array(MAX_NOTES);         // 1, or TRAIL_SCALE behind the taxi
   // The surface this note settles onto, so a getaway over a bridge lands on the deck rather than
   // on the road two units under it. Same reason sparks.js carries one.
   const floor = new Float32Array(MAX_NOTES);
 
   const dummy = new THREE.Object3D();
   dummy.rotation.order = 'YXZ';                     // heading first, then the roll about the note's own axis
-  const LIGHT = color('billLight');
+  const LIGHT = billLight();
   const tint = LIGHT.clone();
 
   // Collapsed and painted up front: `setColorAt` allocates `instanceColor` on its first call and
@@ -452,6 +470,7 @@ export function createCashTrail(scene, rng) {
   const bBounces = new Uint8Array(MAX_BUNDLES);
   const bLanded = new Uint8Array(MAX_BUNDLES);
   const bFloor = new Float32Array(MAX_BUNDLES);
+  const bSize = new Float32Array(MAX_BUNDLES);
   const bAxis = Array.from({ length: MAX_BUNDLES }, () => new THREE.Vector3());
   const bQuat = Array.from({ length: MAX_BUNDLES }, () => new THREE.Quaternion());
   const bFlat = Array.from({ length: MAX_BUNDLES }, () => new THREE.Quaternion());
@@ -499,7 +518,7 @@ export function createCashTrail(scene, rng) {
   const floorFrom = (y) => y - TAXI_TAILPIPE_HEIGHT + ROAD_Y + SETTLE;
 
   /** One note, thrown out of the back of a car at (x, y, z) heading `carYaw` at `speed` u/s. */
-  function emit(x, y, z, carYaw, speed) {
+  function emit(x, y, z, carYaw, speed, scale) {
     const slot = next;
     next = (next + 1) % MAX_NOTES;
 
@@ -527,13 +546,14 @@ export function createCashTrail(scene, rng) {
     freq[slot] = Math.PI * 2 * rng.range(SWING_HZ[0], SWING_HZ[1]);
     amp[slot] = rng.range(SWING_AMP[0], SWING_AMP[1]);
     stays[slot] = 0;
+    size[slot] = scale;
 
     mesh.setColorAt(slot, tint.copy(LIGHT).multiplyScalar(1 - rng.next() * WORN));
     alphas[slot] = 1;
   }
 
   /** One wrapped bundle, thrown heavier and lower than a note. */
-  function emitBundle(x, y, z, carYaw, speed) {
+  function emitBundle(x, y, z, carYaw, speed, scale) {
     const slot = nextBundle;
     nextBundle = (nextBundle + 1) % MAX_BUNDLES;
 
@@ -549,7 +569,8 @@ export function createCashTrail(scene, rng) {
     bvx[slot] = -fx * backV + rx * side + fx * carry;
     bvy[slot] = rng.range(B_UP[0], B_UP[1]);
     bvz[slot] = -fz * backV + rz * side + fz * carry;
-    bFloor[slot] = floorFrom(y) + BRICK_H / 2;
+    bSize[slot] = scale;
+    bFloor[slot] = floorFrom(y) + BRICK_H * scale / 2;
     bBounces[slot] = 1;
     bLanded[slot] = 0;
 
@@ -567,10 +588,10 @@ export function createCashTrail(scene, rng) {
    * three are one event on one frame. A stream that only ramps up has nothing to say on the frame
    * the button actually went down, and that is the frame the player is looking at.
    */
-  function kick(car, y) {
+  function kick(car, y, scale = 1) {
     if (!car || car.crashed) return;
-    for (let k = 0; k < KICK; k++) emit(car.x, y, car.z, car.yaw, car.v);
-    for (let k = 0; k < KICK_BUNDLES; k++) emitBundle(car.x, y, car.z, car.yaw, car.v);
+    for (let k = 0; k < KICK; k++) emit(car.x, y, car.z, car.yaw, car.v, scale);
+    for (let k = 0; k < KICK_BUNDLES; k++) emitBundle(car.x, y, car.z, car.yaw, car.v, scale);
   }
 
   /**
@@ -582,8 +603,9 @@ export function createCashTrail(scene, rng) {
    *
    * @param car the taxi, for `x`/`z`/`yaw`/`v`
    * @param y   the tailpipe's height over the surface it is driving on
+   * @param scale how big the notes and bundles are: `TRAIL_SCALE` behind the taxi
    */
-  function feed(dt, on, car, y) {
+  function feed(dt, on, car, y, scale = 1) {
     if (!on || !car || car.crashed) {
       // Reset the clock as well as the accumulator. A hold that ends mid-lull and is pressed again
       // a moment later would otherwise open on the quiet half, and the frame the button goes down
@@ -616,10 +638,10 @@ export function createCashTrail(scene, rng) {
     // the stream empty for the whole of the next second.
     const count = Math.min(MAX_NOTES, Math.floor(pending));
     pending -= count;
-    for (let k = 0; k < count; k++) emit(car.x, y, car.z, car.yaw, car.v);
+    for (let k = 0; k < count; k++) emit(car.x, y, car.z, car.yaw, car.v, scale);
     if (bundleOwed) {
       bundleOwed = false;
-      emitBundle(car.x, y, car.z, car.yaw, car.v);
+      emitBundle(car.x, y, car.z, car.yaw, car.v, scale);
     }
   }
 
@@ -701,11 +723,11 @@ export function createCashTrail(scene, rng) {
       } else {
         dummy.position.set(
           px[slot] + (landed ? 0 : dx),
-          py[slot] + (landed ? (backUp ? NOTE_FOLD : 0) : bob),
+          py[slot] + (landed ? (backUp ? NOTE_FOLD * size[slot] : 0) : bob),
           pz[slot] + (landed ? 0 : dz),
         );
         dummy.rotation.set(landed ? flip[slot] : roll, yaw[slot], 0);
-        dummy.scale.set(NOTE_L, 1, NOTE_W);
+        dummy.scale.set(NOTE_L * size[slot], size[slot], NOTE_W * size[slot]);
       }
       dummy.updateMatrix();
       mesh.setMatrixAt(slot, dummy.matrix);
@@ -767,7 +789,7 @@ export function createCashTrail(scene, rng) {
       const k = bLife[slot] <= 0 ? 0 : Math.min(1, bLife[slot] / BUNDLE_SHRINK);
       bDummy.position.set(bx[slot], by[slot], bz[slot]);
       bDummy.quaternion.copy(bQuat[slot]);
-      bDummy.scale.setScalar(k);
+      bDummy.scale.setScalar(k * bSize[slot]);
       bDummy.updateMatrix();
       bundleMesh.setMatrixAt(slot, bDummy.matrix);
     }
