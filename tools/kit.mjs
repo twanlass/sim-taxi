@@ -89,7 +89,7 @@ await page.evaluate(async () => {
   const { gooseNeckGeometry } = await import('/src/geometry/rooftoys.js');
   const { markEmissive } = await import('/src/game/bloom.js');
   const taxi = scene.getObjectByName('taxi');
-  const hats = ['sombrero', 'beanie', 'cowboy'];
+  const hats = ['sombrero', 'beanie', 'cowboy', 'shark', 'fin'];
   const all = { glove: 1, magnet: 1, eject: 1, goose: 1, disco: 1, paint: 1 };
   const none = Object.fromEntries([...Object.keys(all), ...hats].map((k) => [k, 0]));
   for (const id of hats) traffic.setTaxiParts({ ...none, [id]: 1 });

@@ -4,6 +4,7 @@ import { bakeColor, setFinish, softenNormals, FINISH } from '../util/geo.js';
 import { color } from '../palette.js';
 import { flexible } from './flex.js';
 import { mirrorBallGeometry } from './mirrorball.js';
+import { sharkHeadGeometry, sharkFinGeometry } from './sharkhat.js';
 
 // The shop's fun parts that stand on the taxi's roof: the goose (game/goose.js), the mirror ball
 // (game/disco.js) and the hats. Car-local, before TAXI_SCALE, each about its own foot.
@@ -334,7 +335,7 @@ export function cowboyHatGeometry() {
 }
 
 /**
- * The hats by their shop ids. Each is about the middle of the underside of its brim, at the same size, so that
+ * The hats by their shop ids (the sharks are geometry/sharkhat.js). Each is about the middle of the underside of its brim, at the same size, so that
  * one `dressRoof` (geometry/taxi.js) puts any of them on any head.
  */
-export const HATS = Object.freeze({ sombrero: sombreroGeometry, beanie: beanieGeometry, cowboy: cowboyHatGeometry });
+export const HATS = Object.freeze({ sombrero: sombreroGeometry, beanie: beanieGeometry, cowboy: cowboyHatGeometry, shark: sharkHeadGeometry, fin: sharkFinGeometry });

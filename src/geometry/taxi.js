@@ -561,7 +561,7 @@ export function createTaxiMesh() {
     addGhostOutline(light, { rim: 0.08 });
   }
 
-  const fitted = { bar: 0, engine: 0, tyres: 0, cham: 0, glove: 0, magnet: 0, eject: 0, goose: 0, disco: 0, paint: 0, sombrero: 0, beanie: 0, cowboy: 0, life: 0 };
+  const fitted = { bar: 0, engine: 0, tyres: 0, cham: 0, glove: 0, magnet: 0, eject: 0, goose: 0, disco: 0, paint: 0, sombrero: 0, beanie: 0, cowboy: 0, shark: 0, fin: 0, life: 0 };
   const damage = buildDamage(group, lightPods, bumpers, shell.material, mirrors, fitted);
   const door = buildDoors(group, shell.material);
   const upgrades = buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted, stockRears, sign, hat, doors: door.panels });
@@ -628,7 +628,7 @@ export function createTaxiMesh() {
   return {
     group,
     damage,
-    /** Bolt on what the garage sold: `{ bar, engine, tyres, cham, glove, magnet, eject, goose, disco, paint, sombrero, beanie, cowboy, life }`, a level each (game/upgrades.js). */
+    /** Bolt on what the garage sold: `{ bar, engine, tyres, cham, glove, magnet, eject, goose, disco, paint, sombrero, beanie, cowboy, shark, fin, life }`, a level each (game/upgrades.js). */
     setParts: upgrades.set,
     /** A part's own Object3D by its id, for the garage's bolt-on animation; null for one with no mesh. */
     partMesh: upgrades.partMesh,
@@ -900,7 +900,8 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     if (hat) hat.anchor.visible = santa;
     // The sign makes way for what stands up straight behind it, the Santa hat included. Under a shop hat it
     // has to be home: that is the only place the crown is tall enough to hold it.
-    if (sign) sign.anchor.position.x = back ? ROOF_FRONT : santa ? SIGN_BY_HAT : SIGN_HOME;
+    // The fin is no crown at all, and stands where the sign does.
+    if (sign) sign.anchor.position.x = back || fitted.fin ? ROOF_FRONT : santa ? SIGN_BY_HAT : SIGN_HOME;
     const under = fitted.goose ? HALO.goose : fitted.disco ? HALO.disco : HALO.bare;
     halo.position.set(back || fitted.disco ? goose.position.x : 0, ROOF_Y + under + (worn || santa ? HALO.hat : 0), 0);
     halo.rotation.z = HALO.tilt;
