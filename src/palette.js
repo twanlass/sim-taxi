@@ -1530,6 +1530,23 @@ export const PALETTE = {
   // it stands on (136) and a long way under `concrete` (178), so a sunlit parapet cannot be
   // mistaken for the pale façade of a building behind it.
   riverWall: '#8D8B84',
+  // The sandbar in the middle of the river and what stands on the two banks (city/sandbar.js). Dry sand
+  // well under the pavement's own cream, so the beach is not one more sidewalk; wet sand a step darker.
+  sandbarDry: '#D9C08A',
+  sandbarWet: '#A8925F',
+  sandbarGrass: '#7D9F55',
+  sandbarTrees: ['#4F8F4A', '#3F7F52', '#6E9A56'],
+  // The café umbrellas on the riverwalk, brighter than the square's green one: they stand alone on pale paving.
+  riverwalkRed: '#D9534F',
+  riverwalkYellow: '#E9B23C',
+  riverwalkBlue: '#3F8FA8',
+  // The iron grates its street trees grow through.
+  treeGrate: '#4A4E52',
+  // The ledge along the foot of the river's walls: silt and gravel, paler than `riverBed`, so the shallows
+  // come up green against the deep channel. And the foam where the water laps.
+  riverShelf: '#A8A078',
+  riverFoam: '#E6EEEA',
+  riverDock: '#8A6A45',
   // The tide mark the wall is mixed toward at the waterline (city/grime.js): wet concrete with silt
   // and algae in it, so dark and a little green-brown rather than a darker grey, which read as a
   // shadow line instead of weathering.
@@ -2112,6 +2129,8 @@ export const GARAGE_ROOM = Object.freeze({
   paper: '#F7F3E8', paperYellow: '#FFE063', paperGreen: '#CFE6D2', ink: '#1B1C20', inkRed: '#D8352A', sky: '#9FD0FF',
   plateOrange: '#E8792B', plateTeal: '#1F7F78', plateCream: '#FBF3DC', wrap: '#B98A55', cup: '#D9DFE6',
   can: '#2D7FD6',
+  // What a worn out part has turned into (game/partfall.js).
+  rust: '#A34F22', rustDark: '#4E2716', dirt: '#8C7A62',
   // The lamp over the lift, and the mist the chameleon paint goes on in.
   lamp: '#FFE9C4', fill: '#8FA8E0', bounce: '#4A4858', mist: ['#7D5CFF', '#38C6FF', '#5BE3A1', '#FF6FC2'],
   // The repair's dust: a lump's lit side and its shaded one, tinted from the cloud's top to its foot, and what the taxi smears into inside it.

@@ -2707,7 +2707,7 @@ clone could not resolve the older commits.
 | `Render/Shaders.metal`: lighting, shadows | `src/util/gpumaterial.js`, `src/game/splitshadow.js` | f18cf74e |
 | `Render/Shaders.metal`: haze, edge fog, grade, sky | `src/game/gpufog.js`, `src/game/colorgrade.js`, `src/game/scene.js` | f18cf74e |
 | `Render/Shaders.metal`: painterly ground | `src/util/gpupaving.js` | 91374738 |
-| `Render/Shaders.metal`: water | `src/city/gpuwater.js`, `src/city/riverwater.js` | 91374738 |
+| `Render/Shaders.metal`: water | `src/city/gpuwater.js`, `src/city/riverwater.js` | 06361d3 |
 | `Render/Paint.h`, `Render/Shaders.metal`: the paint, the glass, the rim line | `src/util/gpupaint.js`, `src/game/gpuframe.js` (the rim), `src/util/geo.js` (`GLOSS_*`, `WINDOW_*`, `ROOM_*`, `RIM_*`) | 92ee31b5 |
 | `Render/Shaders.metal`: weather hooks, `Render/WeatherRender.swift` | `src/game/gpuwet.js`, `gpulit.js`, `gpurain.js`, `gpusnowfall.js`, `gpulens.js`, `rain.js` (the mirror), `src/util/gpuclouds.js`, `gpusnow.js`, `src/geometry/lights.js` (`coneMaterial`) | 91374738 |
 | `Render/Weather/*.h`, `*.metal` | the same | 91374738 |
@@ -2717,7 +2717,9 @@ clone could not resolve the older commits.
 | `Game/SantaHat.swift`, `Game/TaxiMesh.swift` (the hat, the sign forward), `tools/kit.mjs` (`taxi-santa-hat`) | `src/geometry/santahat.js`, `src/geometry/taxi.js` (`SIGN_FORWARD`) | 91374738 |
 | `Game/BreakEvents.swift`, `LunchRush.swift`, `SantaRun.swift`, `OffDuty.swift` | `src/game/breakevents.js`, `lunchrush.js`, `santarun.js`, `src/geometry/sleigh.js`, `src/main.js` (`offDutyBlocked`, `updateLunchRush`, `updateSantaRun`, `updateEventMark`, `offDutyPointer`) | b9ce1cb0 |
 | `Sim/Rng.swift` | `src/util/rng.js`, `src/util/determinism.js` | b5753cb5 |
-| `Sim/Grid.swift` | `src/city/grid.js` (defaults only) | b5753cb5 |
+| `Sim/Grid.swift` | `src/city/grid.js` (defaults only) | 06361d3 |
+| `Game/Sandbar.swift` | `src/city/sandbar.js`, `src/city/grid.js` (`riverBanks`, `riverRoadKerbs`) | 06361d3 |
+| `Game/Hydrants.swift`, `StreetProps.swift` (the benches), `tools/worldtrace` | `src/city/hydrants.js`, `src/game/hydrants.js`, `src/game/streetprops.js`, `src/city/riverwalk.js`, `src/main.js` (`hydrants.onSmash`) | 06361d3 |
 | `Sim/Curves.swift` | `src/city/curves.js` | b5753cb5 |
 | `Sim/RoadNet.swift` | `src/city/roadnet.js` (queries; the network is baked), `src/city/river.js` (`deckHeightAt`) | b5753cb5 |
 | `Sim/Traffic.swift` | `src/sim/traffic.js`: constants, Loco tuning, signals, closures, the `Car`, the following and passing predicates | 72f5c5c7 |
@@ -2781,7 +2783,7 @@ clone could not resolve the older commits.
 | `Game/RepairStorm.swift` | `src/game/repairstorm.js`, `src/geometry/repairstorm.js` | b9ce1cb |
 | `Game/GarageDeck.swift`, `PackOpening.swift`, `UI/GarageMenuView.swift` | `src/game/garagecards.js`, `src/game/packopening.js` | 8812dd71 |
 | `Game/TaxiParts.swift`, `Game/TaxiMesh.swift` (`wear`), `tools/kit.mjs` (the fitted parts) | `src/geometry/taxiparts.js`, `src/geometry/streettaxi.js`, `src/geometry/taxi.js` (`setParts`) | f3dcb872 |
-| `Game/Upgrades.swift`, `PartSprings.swift`, `Tumble.swift`, `StreetParts.swift`, `RiderFall.swift`, `Magnet.swift`, `Ejector.swift`, `Jet.swift`, `Goose.swift`, `OilSlick.swift`, `Squawk.swift`, `SlideSparks.swift`, `Disco.swift`, `Mohawk.swift`, `PaintTrail.swift`, `ExtraLife.swift`, `PartsRig.swift`, `PartsMesh.swift`, `PartsWire.swift`, `tools/partstrace` | `src/game/upgrades.js`, `src/game/streetparts.js`, `src/game/tumble.js`, `src/game/magnet.js`, `src/game/ejector.js`, `src/game/jet.js`, `src/game/riderfall.js`, `src/game/goose.js`, `src/game/oilslick.js`, `src/game/squawk.js`, `src/game/slidesparks.js`, `src/game/disco.js`, `src/game/mohawk.js`, `src/geometry/mohawk.js`, `src/game/sparkles.js`, `src/game/painttrail.js`, `src/util/gputrail.js`, `src/geometry/paintpipe.js`, `src/game/extralife.js`, `src/geometry/halo.js`, `src/geometry/taxi.js` (`buildUpgrades`), `src/geometry/flex.js`, `src/geometry/mirrorball.js`, `src/geometry/boxingglove.js`, `src/geometry/magnet.js`, `src/geometry/oilplate.js`, `src/geometry/rooftoys.js`, `src/geometry/ejectorseat.js`, `src/geometry/jetengine.js` | 9cf009d1 |
+| `Game/Upgrades.swift`, `PartSprings.swift`, `Tumble.swift`, `StreetParts.swift`, `RiderFall.swift`, `Magnet.swift`, `Ejector.swift`, `Jet.swift`, `Goose.swift`, `OilSlick.swift`, `Squawk.swift`, `SlideSparks.swift`, `Disco.swift`, `FakeSiren.swift`, `Mohawk.swift`, `PaintTrail.swift`, `ExtraLife.swift`, `PartsRig.swift`, `PartsMesh.swift`, `PartsWire.swift`, `tools/partstrace` | `src/game/upgrades.js`, `src/game/streetparts.js`, `src/game/tumble.js`, `src/game/magnet.js`, `src/game/ejector.js`, `src/game/jet.js`, `src/game/riderfall.js`, `src/game/goose.js`, `src/game/oilslick.js`, `src/game/squawk.js`, `src/game/slidesparks.js`, `src/game/disco.js`, `src/game/mohawk.js`, `src/geometry/mohawk.js`, `src/game/sparkles.js`, `src/game/painttrail.js`, `src/util/gputrail.js`, `src/geometry/paintpipe.js`, `src/game/extralife.js`, `src/geometry/halo.js`, `src/geometry/taxi.js` (`buildUpgrades`), `src/geometry/flex.js`, `src/geometry/mirrorball.js`, `src/geometry/boxingglove.js`, `src/geometry/magnet.js`, `src/geometry/oilplate.js`, `src/geometry/rooftoys.js`, `src/geometry/ejectorseat.js`, `src/geometry/jetengine.js` | 9cf009d1 |
 | `Game/CarDamage.swift` | `src/game/cardamage.js` | b6acc948 |
 | `Game/RepairFx.swift` | `src/game/repairfx.js` | 4587615f |
 | `Game/Errands.swift` | `src/main.js`: `routeTo`, `scriptedRouteTo`, `freeStops`, `canRepair`, `canFuel`, `resumeJob`, `divertToParcel`, the depot run's and the lots' hooks (L1669-1855), the picker's package branch, the `detoured` re-plan (L9597), the courier's events (L10148) | f18cf74e |
@@ -3442,7 +3444,7 @@ The garage is a room of the game's own renderer, with a deck of cards over it in
 
 ## The rest of the shop's parts (port of #995)
 
-The glove, the rider magnet, the oil slick, the ejector seat, the rocket engine, the goose, the disco ball, the hats, the paint exhaust, the rear spoiler and the extra life, and what all twenty
+The glove, the rider magnet, the oil slick, the ejector seat, the rocket engine, the goose, the disco ball, the fake siren, the hats, the paint exhaust, the rear spoiler and the extra life, and what all twenty-one
 parts do to the drive. The garage sells them (`PartsWire` sets `Game.shopStock`), and `-parts glove,goose` (or
 `all`) puts them on without a visit, as `?parts=` does on the web.
 
@@ -3452,6 +3454,7 @@ parts do to the drive. The garage sells them (`PartsWire` sets `Game.shopStock`)
 | `geometry/taxi.js` `buildUpgrades`, `geometry/flex.js`, the parts' numbers | `PartsRig.swift` (the pose, no kit), `PartsMesh.swift` (onto the nodes) |
 | `game/streetparts.js`, `game/tumble.js` | `StreetParts.swift`, `Tumble.swift` |
 | `game/{magnet,ejector,jet,riderfall,goose,oilslick,squawk,slidesparks}.js`, `game/{disco,sparkles}.js` | a file each, `Disco.swift` for the last two |
+| `game/fakesiren.js`, `sim/traffic.js` `sirenAsks` | `FakeSiren.swift`, `TrafficUpdate.swift` |
 | `game/slobber.js` | `Slobber.swift` (the drops; the kit's `slobber` pool draws them) |
 | `geometry/dogears.js`, `game/dog.js` | `Dog.swift` (the curves, no kit; `PartsMesh.swift` bends the meshes) |
 | `geometry/mohawk.js`, `game/mohawk.js` | `Mohawk.swift` (the bend and its springs, no kit; `PartsMesh.swift` hands over the hair) |
@@ -3484,9 +3487,16 @@ calls `setTaxiFit` for the four looks above and hands the rest to the rig, the c
   hangs the front pair on the stock wheels so they steer. `Car.ride` stands the taxi up, `Game/Rollover.swift` is
   the climb and the flat cars, and `Collisions.rolls` picks the contact. In the cloud, six runs of the collisions, the getting up and the
   climb together agree with the web's to 1e-7 over 2520 frames. The drawing has not been run on a device.
+- **Worn out parts** fall off in the garage as on the web (`Game/PartFall.swift`), with two differences. What falls are clones
+  of the taxi's nodes under the room, made once. The rust is a `TaxiPatch` of the kit's own mesh, which the clone shares
+  with the taxi, so trying a new set on while the old one lies there clears the floor first; and the rusty wheels keep their finish.
 - **The rider in the ejector seat is posed in the world every frame,** where the web hangs them off the seat.
   The crash tape gets them as a node of their own (`SeatedRiderNode`, `GuestTape.swift`). The air behind an
   ejected rider is one node, `eject-stream`, whose every corner is rewritten as a `TaxiPatch`.
+- **The fake siren is one group, `taxi-siren`,** grafted whole (`tools/kitgraft.mjs --worn siren`), and its
+  beams draw with the L train's cone. Its cop paint is `Chameleon.setWash`, a `TaxiPatch` like the chameleon's. How high it stands on each hat is a table (`PartsRig.CROWN`), measured off the web's
+  `crownOf`: a new hat needs a row. The cars pulling over are held to the web by `simtrace`'s `siren` scenario, four
+  minutes with 1.8e-7 the worst difference.
 - **The rocket engine is a group, grafted whole** (`kitgraft.mjs --worn jet`): `taxi-jet`, the engine and four flames, one
   shown at a time. The same graft brings its steel trunk (`taxi-part-jet-mount`) and the red hood
   (`taxi-part-hood-rocket`), which `TaxiDamageRig` shows and swings as it does the other hoods. Its shake and its fire are `PartsRig.jet`, which is on the crash tape as a node of its own
@@ -3638,3 +3648,26 @@ wrecked driver and Santa. The neighbors ([city.md](city.md#the-neighbors)) walk,
 **Proof**: `tools/blocktrace.mjs` puts 86 people through 234 poses, 35 million numbers, worst 9e-7.
 `tools/neighborstrace.mjs` runs 40 seconds of six crowds with a taxi driven at them, 233 people and 289 dodges, 2
 million numbers, worst 1.6e-5. The older traces compare the old figure unless both sides are given `PEOPLE=block`.
+
+## The sandbar river, the benches and the hydrants (port of #1094 and #1088)
+
+The river with its curving banks and sandbar ([river.md](river.md#the-sandbar-and-the-curving-banks-sandbarclassic)),
+everything on the banks that goes over, and [the fire hydrants](city.md#the-fire-hydrants). The straight river and a
+kerb without hydrants (`?sandbar=classic`, `?hydrants=classic`) are not in the app.
+
+- **`Game/Sandbar.swift`** is the half of city/sandbar.js that moving things ask about: the water's edge at a world x,
+  the boats' swing round the bar, the rounded corners, the height of the bank. The land itself is baked.
+- **`Game/Hydrants.swift`** is game/hydrants.js whole. The drops are the kit's `hydrant-water` pool, and the wet street
+  is three meshes the game rewrites, under a key each since they share a name.
+- **`Game/StreetProps.swift`** has benches. The web keeps a standing park bench inside the parks' own mesh and folds it
+  out when it is hit. The app's city never changes once loaded, so `foldBenches` (tools/rrsc.mjs) folds them all out
+  before a bake and each bench is a body in the kit, 14 draws over the whole island.
+- **The water** (`Shaders.metal`) is city/gpuwater.js again: shelves, current, foam, the web of light at the margins
+  only. Its numbers come with the kit's look, so a change of colour is a re-bake and no Swift.
+- **`Data/world.json`** carries where the props and hydrants stand, read back off the kit by `tools/worldstate.mjs`,
+  and what each prop is told of the ground under it.
+- **`NOT_PORTED`** (tools/rrsc.mjs) is the flags every bake is made with: what the web has and the app does not (the
+  wooden fences, the ramp truck, the new robo-taxis, the getaway's pill). Take a flag out with the port that needs it.
+
+**Proof**: `tools/worldtrace.mjs` drives a taxi through every kind of prop, a bench by the
+railing, one in a park and three hydrants, parking on the last: matrices within 9e-6, state within 1e-6 (sums of float32).

@@ -23,7 +23,13 @@ extension ShopStock {
     /// The garage's counter over the taxi's own parts. `wear` puts what is fitted on the car.
     init(_ parts: TaxiParts, wear: @escaping () -> Void) {
         func sold(_ s: TaxiParts.Showing) -> ShopOffer { ShopOffer(ids: s.ids, reroll: s.reroll) }
-        self.init(parts: { parts.parts() }, offer: { sold(parts.offer($0, $1)) }, reroll: { sold(parts.reroll($0)) },
+        self.init(parts: { parts.parts() },
+                  wearOut: { key in
+                      let worn = parts.wearOut(key)
+                      if !worn.isEmpty { wear() }
+                      return worn
+                  },
+                  offer: { sold(parts.offer($0, $1)) }, reroll: { sold(parts.reroll($0)) },
                   bill: { parts.bill($0, $1) }, fit: { parts.fit($0); wear() }, flat: { dollarStore() ? 1 : nil })
     }
 }
@@ -43,6 +49,8 @@ final class PartsWire {
     /// Rubber along each tire of whatever is going round on the oil.
     private var oilTrails: [(car: Car, trail: TyreTrail)] = []
     let disco: Disco
+    let siren: FakeSiren
+    let sirenDrop = SirenDrop()
     let dog: Dog
     let slobber = Slobber()
     let mohawk: Mohawk
@@ -55,7 +63,7 @@ final class PartsWire {
     private unowned let game: Game
     /// `-parts glove,magnet` (or `all`; the web's `?parts=`): on the taxi without going to the shop,
     /// laid over what it fitted every run.
-    private let named: [String]
+    let named: [String]
 
     /// Before the fare board, which rides with the magnet and the seat.
     init(game: Game, rig: PartsRig) {
@@ -97,6 +105,8 @@ final class PartsWire {
                            if let crash = game.crash { crash.reels?.spotter.lost(crash.simClock, 1) }
                        })
         disco = Disco(taxi: taxi, rig: rig, fitted: { rig.has("disco") })
+        siren = FakeSiren(taxi: taxi, fitted: { rig.has("siren") },
+                          pose: { rig.beacon = $0 })
         dog = Dog(taxi: taxi, height: { rig.pose().position.y }, fitted: { rig.has("dog") }, pose: { rig.dog = $0 })
         mohawk = Mohawk(taxi: taxi, height: { rig.pose().position.y }, fitted: { rig.has("mohawk") }, pose: { rig.crest = $0 })
         trail = PaintTrail(rng: Rng(Int(game.runSeed) + 877))
@@ -142,6 +152,7 @@ final class PartsWire {
         guard !game.replaying, !(game.fares?.state.gameOver ?? false) else { return false }
         switch item.id {
         case "oil": return oil.fire()
+        case "siren": return siren.fire()
         default: return false
         }
     }
@@ -233,6 +244,8 @@ final class PartsWire {
         } else { squawk.update(dt) }
         updateOil(dt)
         disco.update(dt)
+        siren.update(dt)
+        sirenDrop.update(dt)
         dog.update(dt)
         slobber.update(dt, from: rig.drool(taxi, dog.push))
         mohawk.update(dt)
@@ -294,6 +307,8 @@ final class PartsWire {
         puddles.update([])
         glove.reset()
         disco.reset()
+        siren.reset()
+        sirenDrop.reset()
         dog.reset()
         slobber.reset()
         mohawk.reset()
@@ -310,13 +325,20 @@ final class PartsWire {
         game.taxiMesh?.street?.holiday = TaxiMesh.holiday
         game.taxiMesh?.street?.pose(zap: magnet.zap, beam: magnet.beam, sun: game.weather?.look.sunDirection ?? V3(0, 1, 0), dark: max(dark, runningLightsAt(taxi.x, taxi.z)))
         fx?.pose(ejector: ejector, squawk: squawk, disco: disco, slides: slides,
-                 oil: (puddles.visible, 0.35 + 0.65 * wSmoothstep(game.weather?.look.sunIntensity ?? 2.6, 0.3, 2.6)))
+                 oil: (puddles.visible, 0.35 + 0.65 * wSmoothstep(game.weather?.look.sunIntensity ?? 2.6, 0.3, 2.6)), light: sirenDrop)
     }
 
     // MARK: What it looks, feels and sounds like
 
     private func listen() {
         let game = self.game
+        siren.setWash = { [unowned game] in game.taxiMesh?.parts.paint.setWash($0, $1) }
+        siren.onStart = { [unowned game] in game.onSound?(.haptic("pick")) }
+        siren.onRun = { [unowned self] in startItem("siren", left: $0) }
+        siren.onSpent = { [unowned self] in
+            sirenDrop.drop(at: rig.toWorld(rig.beaconRoot), quaternion: rig.pose().quaternion, size: TAXI_SCALE * rig.beaconSize, taxi: self.game.traffic.taxi)
+            useItem("siren")
+        }
         // main.js `traffic.onTaxiLand`: with the spoiler on, a landing comes down on the drift's first kick.
         game.traffic.onTaxiLand { [unowned self] e in
             let taxi = game.traffic.taxi

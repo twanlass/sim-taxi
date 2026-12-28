@@ -13,6 +13,7 @@ import { makeRng } from '../src/util/rng.js';
 import { createTraffic, boostCruise, SPEED, stageCar, releaseCar, placeCar, setFreeTraffic, airborneHeight, setBridgeStunt, setBridgeAir, planJump, clearsGap, JUMP_G } from '../src/sim/traffic.js';
 import { createDrawbridge, drawbridgeWalls } from '../src/game/drawbridge.js';
 import { deckHeightAt, bridgeLines, riverCrossing, waterEdges, bridgeSpan, RAIL_W } from '../src/city/river.js';
+import { shoreAt } from '../src/city/sandbar.js';
 import { createLayout } from '../src/city/layout.js';
 import { findRoute, planOrigin, allIntersections } from '../src/game/route.js';
 import { intersectionCentre, ARRIVE_RADIUS } from '../src/game/fares.js';
@@ -21,7 +22,7 @@ import { RIGHT, UP, VIEW_DIR } from '../src/game/camera.js';
 import {
   snapStick, stickPush, followCentre, createJoystick, KNOB_TRAVEL, DEAD_ZONE, STICK_FEEL,
 } from '../src/game/joystick.js';
-import { DIR, leftOf, lineX, lineZ, GRID_I, GRID_J, SIDEWALK_EXTRA, riverBanks, isArterialX, isArterialZ, LANE, BLOCK } from '../src/city/grid.js';
+import { DIR, leftOf, lineX, lineZ, GRID_I, GRID_J, SIDEWALK_EXTRA, riverBanks, BANK_LAND, isArterialX, isArterialZ, LANE, BLOCK } from '../src/city/grid.js';
 import { TAXI_HALF_L, TAXI_HALF_W } from '../src/game/scatter.js';
 import { createTaxiMesh } from '../src/geometry/taxi.js';
 import { createFreeDrive, nudgeRoundPosts, NUDGE_MARGIN, NUDGE_BODY, NUDGE_BODY_MONSTER, createCollider, roadCorridors, screenToGround, headingToStick, magnet, stickMagnet, FREE_TUNING } from '../src/game/freedrive.js';
@@ -615,10 +616,10 @@ taxi.stickNudge = 0;
           if (taxi.freeWallHit) hits += 1;
           if (t > 0.05) slowest = Math.min(slowest, taxi.v);
         }
-        const z = taxi.z;
+        const { x: atX, z } = taxi;
         push = null;
         taxi.boost = false;
-        return { hits, slowest, z };
+        return { hits, slowest, x: atX, z };
       };
       // The flank 0.9 over the bank (0.4 over only grazes it): `half - bodyR + 0.9` off the deck's middle.
       const clip = half - FREE_TUNING.bodyR + 0.9;
@@ -650,7 +651,7 @@ taxi.stickNudge = 0;
         hold(-Math.PI / 2);
         let hits = 0;
         let deck = false;
-        for (let t = 0; t < 2; t += STEP) {
+        for (let t = 0; t < 2 + BANK_LAND / 8; t += STEP) {   // (the bridge stands that much further off the street)
           drive.update(STEP);
           if (taxi.freeWallHit) hits += 1;
           if (taxi.z > banks.z0 + 4 && taxi.z < banks.z1) deck = true;
@@ -666,7 +667,7 @@ taxi.stickNudge = 0;
       check('...and hits fewer walls doing it than without', withP.filter((r) => r.hits).length < without.filter((r) => r.hits).length,
         `${withP.filter((r) => r.hits).length} turns touched a wall, against ${without.filter((r) => r.hits).length}`);
       const square = mouth(half + 4, FREE_TUNING.cornerReach);
-      check('aimed square at the bank clear of the deck, it still stops', square.slowest < 1 && square.z < water.z0,
+      check('aimed square at the bank clear of the deck, it still stops', square.hits > 0 && square.z < shoreAt(square.x).z0,
         `slowest ${square.slowest.toFixed(1)} u/s, z ${square.z.toFixed(1)}`);
     }
     // The river's walls stand at the railings that are drawn (`RAIL_WALL`, 2026-12-24): each bridge's

@@ -13,7 +13,7 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { NATIVE_CITY } from './nativecity.mjs';
-import { openGame } from './rrsc.mjs';
+import { openGame, NOT_PORTED } from './rrsc.mjs';
 
 const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -22,7 +22,7 @@ const arg = (name, fallback) => {
 const base = arg('url', 'http://localhost:5199');
 const out = arg('out', 'native/RocketRides/Data/people.json');
 
-const query = `?seed=${NATIVE_CITY}&run=${NATIVE_CITY}&dev&governor=off&fixedstep&seedrandom=1&holiday=off`;
+const query = `?seed=${NATIVE_CITY}&run=${NATIVE_CITY}&dev&governor=off&fixedstep&seedrandom=1&holiday=off${NOT_PORTED}`;
 const { browser, page } = await openGame({ base, query, width: 852, height: 393, dpr: 1, adapter: arg('adapter', 'swiftshader') });
 await page.waitForFunction(() => window.__taxi?.neighborPlan, null, { timeout: 240000 });
 const neighbors = await page.evaluate(async () => {

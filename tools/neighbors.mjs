@@ -143,5 +143,27 @@ check('and all go back to what they were doing', stuck === 0, `${stuck} stuck`);
   check('a batch is one mesh with a skeleton for six', still.batches.length === 1 && still.batches[0].mesh.skeleton.bones.length % 6 === 0);
 }
 
+// Somebody whose bench the taxi has had: up and off it, standing by, and sat down again with the new one.
+{
+  let up = true;
+  const bench = { x: 0, z: 0, yaw: 0 };
+  const crew = createNeighbors(new THREE.Scene(), makeRng(3), { walkers: [], spots: [{ x: 0.47, z: 0, yaw: 0, act: 'sit', bench, kind: 0 }] },
+    { watch: createTaxiWatch(), benchUp: () => up });
+  const [p] = crew.people;
+  const run = (seconds) => { for (let f = 0; f < seconds * 60; f++) crew.update(DT); };
+  run(1);
+  up = false;
+  run(12);
+  const off = Math.abs(p.z);
+  const stood = off > 1 && !p.dodge.active();
+  up = true;
+  run(1);
+  const inView = p.unseated !== null;
+  p.seen = false;
+  run(1);
+  check('nobody goes on sitting on a bench that is gone', stood, `${off.toFixed(2)} from it`);
+  check('and they sit down again only while nobody is looking', inView && !p.unseated && p.x === 0.47 && p.z === 0);
+}
+
 console.log(`\n${passed}/${total} checks passed`);
 process.exit(passed === total ? 0 : 1);

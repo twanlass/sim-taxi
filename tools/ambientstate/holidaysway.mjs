@@ -12,6 +12,7 @@
 // dry bake has the statue there, which the taxi does not go through, so the app's holiday city
 // would otherwise never kick its fir.
 import { makeRng } from '../../src/util/rng.js';
+import { createRiver } from '../../src/city/river.js';
 import { createNorthPark } from '../../src/city/northpark.js';
 import { createSouthShore } from '../../src/city/southshore.js';
 import { createBuildings } from '../../src/city/buildings.js';
@@ -31,6 +32,8 @@ export default (ctx) => {
   let tree;
   let crowns;
   try {
+    // The river first, as main.js has it: its banks and sandbar plant trees, and the bulbs hang on them.
+    createRiver(makeRng(seed + 44), layout);
     createNorthPark(makeRng(seed + 53));
     createSouthShore(makeRng(seed + 61));
     const city = createBuildings(makeRng(seed + 22), layout);

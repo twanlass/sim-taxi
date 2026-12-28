@@ -315,7 +315,7 @@ final class Renderer {
                            "uJunctionBand", "uJunctionStyle", "uJunctionMortar", "uJunctionAt", "uJunctionBrick", "uAlbedoView"]
     private var paveBytes: [SIMD4<Float>] = []
     /// The water's uniforms, as `Water` in Shaders.metal lays them out (city/riverwater.js `waterState`).
-    private var waterBytes: [SIMD4<Float>] = Array(repeating: SIMD4<Float>(), count: 21)
+    private var waterBytes: [SIMD4<Float>] = Array(repeating: SIMD4<Float>(), count: 34)
     /// -shadowside 0|1|2: every caster drawn with that side, to test the rule (a parity aid).
     private let shadowCullTest: Int? = UserDefaults.standard.object(forKey: "shadowside") != nil ? UserDefaults.standard.integer(forKey: "shadowside") : nil
 
@@ -667,6 +667,9 @@ final class Renderer {
             func c(_ key: String) -> Float { k[key]?.v.first ?? 0 }
             let br = u["uWaterBridges"]?.rows ?? []
             func row(_ i: Int) -> SIMD4<Float> { i < br.count ? v4(br[i]) : SIMD4<Float>() }
+            // The banks' swells; one nothing is in where a dump has none.
+            let rs = u["uWaterReach"]?.rows ?? []
+            func reach(_ i: Int) -> SIMD4<Float> { i < rs.count ? v4(rs[i]) : SIMD4(-1e5, 1 - 1e5, 0, 0) }
             let edges = a("uWaterEdges"), banks = a("uWaterBanks"), sea = a("uWaterSea")
             let absorb = k["ABSORB"]?.v ?? [0, 0, 0]
             waterBytes = [
@@ -682,7 +685,14 @@ final class Renderer {
                 SIMD4(c("RIM_GLOW_W"), c("SMOOTH_AMP"), c("SMOOTH_DETAIL"), c("EDGE_SOFT")),
                 SIMD4(c("SEA_BED"), c("SEA_RUN_IN"), c("F0"), c("REFLECT_FLOOR")),
                 SIMD4(absorb[0], absorb[1], absorb[2], c("SHINE")),
-                SIMD4(c("GLINT"), c("CAUSTIC"), 0, 0),
+                SIMD4(c("GLINT"), c("CAUSTIC"), c("CAUSTIC_DEEP"), c("CAUSTIC_REACH")),
+                reach(0), reach(1), reach(2),
+                v4(a("uWaterIsle")), v4(a("uWaterIsleLobes")),
+                v4(a("uWaterSand")), v4(a("uWaterShelf")), v4(a("uWaterFoam")),
+                v4(k["TINT_SHALLOW"]?.v ?? [1, 1, 1]), v4(k["TINT_DEEP"]?.v ?? [1, 1, 1]), v4(k["REFLECT_TINT"]?.v ?? [1, 1, 1]),
+                SIMD4(c("REACH_SHOULDER"), c("ISLE_SHELF"), c("BED_LEDGE"), c("BED_SLOPE")),
+                SIMD4(c("CAUSTIC_SCALE"), c("CAUSTIC_STRETCH"), c("FLOW_SPEED"), c("FLOW_SHADE")),
+                SIMD4(c("FLOW_SHEEN"), c("FOAM"), c("FOAM_W"), c("ISLE_ROLL")),
             ]
             if w.style != "smooth" { print("[native] water style \(w.style ?? "?") is not ported; drawing smooth") }
         }

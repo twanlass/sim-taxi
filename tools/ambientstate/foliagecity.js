@@ -3,16 +3,17 @@
  * traces. Not a section itself (the driver loads `*.mjs`).
  *
  * `plantedCrowns()` (city/props.js) is one global list every planter appends to, and main.js reads
- * it after the north park (seed + 53), the south shore (+61), the buildings' courtyards (+22), the
+ * it after the river's banks (seed + 44), the north park (+53), the south shore (+61), the buildings' courtyards (+22), the
  * props (+33) and the graveyard (+131), in that order (main.js L1146–L1240). The order is the order
  * `foliageHits` is walked in, so it is the order two bursts on one frame draw from the rng. Whatever
- * the caller has already built is set aside, the five are built afresh in that order, and the list
+ * the caller has already built is set aside, the six are built afresh in that order, and the list
  * is put back as it was found.
  */
 import * as THREE from 'three';
 import { makeRng } from '../../src/util/rng.js';
 import { PALETTE } from '../../src/palette.js';
 import { KERB_H } from '../../src/city/ground.js';
+import { createRiver } from '../../src/city/river.js';
 import { createNorthPark } from '../../src/city/northpark.js';
 import { createSouthShore } from '../../src/city/southshore.js';
 import { createBuildings } from '../../src/city/buildings.js';
@@ -26,6 +27,7 @@ export function foliageCity({ seed, layout }) {
   const planted = plantedCrowns();
   const before = planted.slice();
   planted.length = 0;
+  const river = createRiver(makeRng(seed + 44), layout);
   createNorthPark(makeRng(seed + 53));
   createSouthShore(makeRng(seed + 61));
   createBuildings(makeRng(seed + 22), layout);
@@ -46,6 +48,10 @@ export function foliageCity({ seed, layout }) {
     const key = `${c.tx},${c.tz}`;
     const t = trees.get(key);
     if (!t || c.r > t.r) trees.set(key, { kind: 'tree', x: c.tx, z: c.tz, y: c.y, r: c.r, color: c.color });
+  }
+  for (const t of river?.sandbar?.planted ?? []) {
+    const tree = trees.get(`${t.x},${t.z}`);
+    if (tree) tree.bank = true;
   }
   for (const t of trees.values()) t.post = 0;
   const beds = (props.beds ?? []).map((b) => ({

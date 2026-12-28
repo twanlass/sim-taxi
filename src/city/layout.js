@@ -1,5 +1,5 @@
 import {
-  GRID_I, GRID_J, blockBounds, blockBoundsUnpaved, HALF_SPAN_X, HALF_SPAN_Z, isRiverBlock, segmentKey,
+  GRID_I, GRID_J, blockBounds, blockBoundsUnpaved, bankShift, BANK_LAND, HALF_SPAN_X, HALF_SPAN_Z, isRiverBlock, segmentKey,
   setArterialLines, setClosedSegments, setParkBlocks, setRiverRow, BIG_CITY, setParkwayMid,
   SIDEWALK_EXTRA, METRO,
 } from './grid.js';
@@ -256,7 +256,7 @@ export function createLayout(rng, { accept = () => true } = {}) {
   // from the edge is this", and the edge is nearer on the short axis.
   const offCentre = (bi, bj) => {
     const { cx, cz } = blockBounds(bi, bj);
-    return Math.hypot(cx / HALF_SPAN_X, cz / HALF_SPAN_Z) / Math.SQRT2;
+    return Math.hypot(cx / HALF_SPAN_X, (cz - bankShift(bj)) / (HALF_SPAN_Z - BANK_LAND)) / Math.SQRT2;
   };
 
   // **The core is where the nearest block is, not where the origin is.** With an even number of

@@ -37,7 +37,7 @@ import { color } from '../palette.js';
 import { cityNetwork } from './roadnet.js';
 import {
   GRID_I, GRID_J, HALF_ROAD, MEDIAN_W, lineX, lineZ, halfRoadX, halfRoadZ,
-  HARBOR, coastWest, coastEast, isArterialZ, isRiverGap, riverBanks, medianRuns,
+  HARBOR, coastWest, coastEast, isArterialZ, isRiverGap, riverBanks, medianRuns, BANK_CORNER,
 } from './grid.js';
 
 export const MARKINGS_CLASSIC = typeof location !== 'undefined'
@@ -247,6 +247,10 @@ export function streetMarkings(rng, y, blocks = null, kerbH = 0.35) {
     const dz = arm.toward.z - node.z;
     return Math.abs(dz) > 1 && dz * (riverMid - node.z) > 0;
   });
+  // Where that arm leaves, the banks' kerb turns away on `BANK_CORNER` (city/sandbar.js), and a lane
+  // painted along the kerb has to end where the kerb stops being straight.
+  const kerbTurns = (lane, node) => BANK_CORNER > 0 && gridOf(lane).bike && !gridOf(lane).bridge
+    && Math.abs(lane.path.tangentAt(0).x) > 0.9 && bikes.banks.includes(node.gj) && armOverRiver(node);
   // The bike lane leaving `node` that carries on from `lane`.
   const nextBike = (lane, node) => net.lanes.find((l) => l !== lane && l.from === node.id && l.path
     && !l.degenerate && l.edge !== lane.edge && gridOf(l).bike
@@ -402,7 +406,9 @@ export function streetMarkings(rng, y, blocks = null, kerbH = 0.35) {
   const stopLanes = new Set(spreadPick(rng, stopPool, STOP_WORDS, 30, lanePos));
 
   // The bike box: on the bike street's approach to one controlled junction, where it gets a stop line.
+  // Never where the lane ends short of a rounded bank corner: the box is the mouth of the lane.
   const boxPool = live.filter((l) => gridOf(l).bike && net.nodeById.get(l.to).signal
+    && !kerbTurns(l, net.nodeById.get(l.to))
     && !stopLanes.has(l) && l.length >= WORD_MIN_LANE);
   const bikeBoxLane = boxPool.length ? rng.pick(boxPool) : null;
 
@@ -441,7 +447,7 @@ export function streetMarkings(rng, y, blocks = null, kerbH = 0.35) {
     }
 
     if (bike) {
-      // The lane runs right up to the junction box unless a zebra is in the way. (It used to stop
+      // The lane runs right up to the junction box unless a zebra or a rounded corner is in the way. (It used to stop
       // short at every junction for a brighter red band across the mouth; Tyler, 2026-11-25: cut.)
       // A stop line doesn't stop it: the line ends at `carOuter`, short of the edge line.
       //
@@ -454,6 +460,8 @@ export function streetMarkings(rng, y, blocks = null, kerbH = 0.35) {
         && net.lanes.some((l) => gridOf(l).bike && l.to === fromNode.id && l.edge !== lane.edge);
       let s0 = crossStart ? ZEBRA_FAR + 0.2 : 0.3;
       let s1 = crossEnd ? L - ZEBRA_FAR - 0.2 : L - 0.3;
+      if (kerbTurns(lane, fromNode)) s0 = Math.max(s0, BANK_CORNER);
+      if (kerbTurns(lane, toNode)) s1 = Math.min(s1, L - BANK_CORNER);
       if (throughStart) s0 = 0;
       if (throughEnd) {
         const e = lane.path.at(L);

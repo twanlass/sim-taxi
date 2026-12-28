@@ -66,6 +66,7 @@ import { createBuildings } from './city/buildings.js';
 import { planFences } from './city/fences.js';
 import { createFences } from './game/fencesmash.js';
 import { planHydrants } from './city/hydrants.js';
+import { bankFloor, planRiverwalk } from './city/riverwalk.js';
 import { createHydrants } from './game/hydrants.js';
 import { createProps, parkPlots, setAutumn, setHoliday } from './city/props.js';
 import { createLeaves } from './game/leaves.js';
@@ -169,7 +170,7 @@ import { skateRect, skateSolids, skateHeight } from './city/skatepark.js';
 import { createClouds } from './game/clouds.js';
 import { createCarGhosts } from './game/carghosts.js';
 import { createRoadwork } from './game/roadwork.js';
-import { createStreetProps, planStreetProps, planSquareProps, SQUARE_KINDS } from './game/streetprops.js';
+import { createStreetProps, planParkBenches, planStreetProps, planSquareProps, SQUARE_KINDS } from './game/streetprops.js';
 import { createFire } from './game/fire.js';
 import { createGarbage, planTrashPiles, PROP_KEEP_OUT } from './game/garbage.js';
 import {
@@ -240,6 +241,7 @@ import { createSquawk } from './game/squawk.js';
 import { createPaintTrail } from './game/painttrail.js';
 import { createSpook } from './game/spook.js';
 import { createDisco, dancingAt } from './game/disco.js';
+import { createFakeSiren, createSirenDrop } from './game/fakesiren.js';
 import { createDog } from './game/dog.js';
 import { createSlobber, drool } from './game/slobber.js';
 import { createMohawk } from './game/mohawk.js';
@@ -1185,6 +1187,7 @@ if (river) {
   scene.add(river.group);
   markOccluder(river.shell);
   if (river.ramps) markOccluder(river.ramps);
+  if (river.sandbar) markOccluder(river.sandbar.mesh);
 
   const bridgeRng = makeRng(seed + 55);
   for (const line of bridgeLines()) {
@@ -1348,7 +1351,7 @@ const lColumns = new URLSearchParams(window.location.search).get('ltrain') !== '
   ? (() => { const plan = planLTrain(); return plan ? plan.columns.map((a) => plan.world(a)) : []; })() : [];
 const grass = createGrass(makeRng(seed + 122), layout, props, {
   rng: makeRng(seed + 123),
-  areas: [northPark?.grass, parkShoreStrip?.grass, southShore?.grass].filter(Boolean),
+  areas: [northPark?.grass, parkShoreStrip?.grass, southShore?.grass, ...(river?.sandbar?.grass ?? [])].filter(Boolean),
   avoid: (x, z, reach) => lColumns.some((c) => Math.abs(x - c.x) < LTRAIN_DIMENSIONS.FOOTING_W / 2 + reach
     && Math.abs(z - c.z) < LTRAIN_DIMENSIONS.FOOTING_W / 2 + reach),
 }, graveyard ? { area: graveyard.grass, rng: makeRng(seed + 124) } : null);
@@ -1738,7 +1741,7 @@ let extraLife = null;
 // The one-use item it carries, and the slot that shows it (game/itemslot.js). One with `tap` in the stock goes off when
 // the player taps the slot, through its line in ITEM_FIRE, which says whether it did. An item calls `startItem` with how much
 // of it is left while it is going, if it goes on for a while, and `useItem` once, when it is used up.
-const ITEM_FIRE = { oil: () => oil.fire() };
+const ITEM_FIRE = { oil: () => oil.fire(), siren: () => fakeSiren.fire() };
 const itemSlot = createItemSlot(document.getElementById('item-slot'), { onTap: tapItem });
 function tapItem() {
   if (fares.state.gameOver || hudAway || parked() || pause?.state.paused || replay?.active()) return false;
@@ -2202,8 +2205,10 @@ let garageVisits = 0;
 function shopBench() {
   const parts = createTaxiParts(null, { pack: garagePack });
   parts.load(false);
-  const visit = () => garageShop.open({
-    cash: 600, parts: parts.parts(), offer: parts.offer(`bench ${garageVisits}`, shopRng), health: 0.5, no: 417 + garageVisits++,
+  // `?shop&parts=monster` drives in with them on, a shift old.
+  const visit = () => { parts.put(urlParts); open(parts.wearOut(`bench ${garageVisits}`)); };
+  const open = (worn) => garageShop.open({
+    cash: 600, parts: parts.parts(), offer: parts.offer(`bench ${garageVisits}`, shopRng), health: 0.5, no: 417 + garageVisits++, worn,
   }, {
     onPay: (ids) => parts.fit(ids.filter((id) => id !== REPAIR_ID)),
     onReroll: () => parts.reroll(shopRng),
@@ -2255,7 +2260,14 @@ const depotRun = garage && !shot
             wearParts();
           };
           const out = () => { sfx?.duckMusic(false); resume(worked); };
-          const inside = () => garageShop.open({
+          const inside = () => {
+            // What was good for one shift comes off first, so it can be dealt again (game/partfall.js).
+            const worn = garageParts.wearOut(shopBreak());
+            if (worn.length) wearParts();
+            open(worn);
+          };
+          const open = (worn) => garageShop.open({
+            worn,
             cash: bankedCash() + fares.state.money,
             parts: garageParts.parts(),
             offer: garageParts.offer(shopBreak(), shopRng),
@@ -3455,8 +3467,9 @@ const turf = tagFx(scene, () => createTurf(scene, makeRng(seed + 79)));
 // go where the camera can see them) and clear of the rain's street lamps. Run seed for the spray.
 const lampSpots = lamps?.spots.map((p) => ({ x: p.px, z: p.pz })) ?? [];
 const streetPropPlan = planStreetProps(makeRng(seed + 211), layout, [...lampSpots, ...(donutSite?.carPoints ?? [])]);
-// The square by the V has its own (café tables, newspaper boxes), after the plan the native bake reads.
-const streetProps = createStreetProps(scene, [...streetPropPlan, ...planSquareProps(layout)], { dust, rng: makeRng(runSeed + 212) });
+// The square by the V's (café tables, newspaper boxes) and the riverwalk's go after the plan the native bake reads.
+const riverwalk = planRiverwalk();
+const streetProps = createStreetProps(scene, [...streetPropPlan, ...planSquareProps(layout), ...riverwalk.props, ...planParkBenches(props)], { dust, rng: makeRng(runSeed + 212) });
 
 // Bags piled on the kerb at street corners, and the garbage truck that drives round collecting them
 // — see game/garbage.js. City seed for where the piles stand (clear of the lamps and the street
@@ -3631,14 +3644,14 @@ const hydrantPlan = planHydrants(makeRng(seed + 827), layout, (x, z, r) => neigh
   && !streetPropPlan.some((p) => Math.hypot(p.x - x, p.z - z) < 2.5)
   && !rampTruckPlan.some((p) => Math.hypot(p.x - x, p.z - z) < 7));
 NEIGHBOR_POINTS.push(...hydrantPlan.map((p) => ({ x: p.x, z: p.z, r: 0.45 })));
-const hydrants = createHydrants(scene, hydrantPlan, { rng: makeRng(runSeed + 829), airborne: airborneHeight });
+const hydrants = createHydrants(scene, [...hydrantPlan, ...riverwalk.hydrants], { rng: makeRng(runSeed + 829), airborne: airborneHeight });
 const NEIGHBOR_DOORS = NEIGHBORS_CLASSIC ? [] : entrances(cityFaces);   // the shop doors, for the lines
 const neighborRng = makeRng(runSeed + 941);
 const neighbors = NEIGHBORS_CLASSIC ? null : createNeighbors(scene, neighborRng, planNeighbors(neighborRng, {
   blocks: layout, benches: props.benches, clear: neighborClear,
   doors: NEIGHBOR_DOORS,
 }), {
-  watch: scatterWatch, clear: neighborClear, dancingAt,
+  watch: scatterWatch, clear: neighborClear, dancingAt, benchUp: streetProps.benchUp,
   // Following its lanes the taxi is only ever on the pavement during an overtake that chose it, and
   // nobody should jump at a car turning a corner. Steered, it can come from anywhere.
   reachable: () => steerFree || onBlock(traffic.taxi.x, traffic.taxi.z),
@@ -4004,6 +4017,10 @@ const foliageHits = freeDrive && FOLIAGE_FX ? (() => {
     const t = trees.get(key);
     if (!t || c.r > t.r) trees.set(key, { kind: 'tree', x: c.tx, z: c.tz, y: c.y, r: c.r, color: c.color });
   }
+  for (const t of river?.sandbar?.planted ?? []) {
+    const tree = trees.get(`${t.x},${t.z}`);
+    if (tree) tree.bank = true;
+  }
   for (const t of trees.values()) t.post = TREE_WALL && t.r >= BIG_TREE_R ? TRUNK_POST_R : 0;
   const beds = (props.beds ?? []).map((b) => ({
     kind: 'bed', x: b.x, z: b.z, y: KERB_H + b.radius * 0.6, r: b.radius, color: new THREE.Color(PALETTE.foliage),
@@ -4015,7 +4032,7 @@ const foliageHits = freeDrive && FOLIAGE_FX ? (() => {
 // moved the same vertices already, so the shake composes on top of it. At the holidays the bulbs in
 // the crowns and on the fir go with them, and the fir's star (game/holidaylights.js).
 const treeSway = foliageHits.length && TREE_SWAY
-  ? createTreeSway([propsMesh, canopyFuzz.mesh, ...(holidayLights?.meshes ?? [])]) : null;
+  ? createTreeSway([propsMesh, river?.sandbar?.mesh, canopyFuzz.mesh, ...(holidayLights?.meshes ?? [])]) : null;
 if (holidayLights && treeSway) holidayLights.sway = treeSway;
 const leaves = (fall && squall) || foliageHits.length
   ? createLeaves(scene, makeRng(runSeed + 337), fall && squall ? props.crowns.filter((c) =>
@@ -4061,7 +4078,8 @@ function driveThroughFoliage() {
       // at a crawl, full at 16 u/s (the gas top), and on up to `STRENGTH_MAX` at the Loco top (18.7).
       // Only the big ones — a median tree's crown and its bed share an anchor, so the bed would bend
       // with it.
-      if (treeSway && f.r >= BIG_TREE_R) treeSway.kick(f.x, f.z, vx, vz, 0.35 + speed / 16);
+      // The river banks' trees are all smaller than that, and stand clear of their planters' flowers.
+      if (treeSway && (f.r >= BIG_TREE_R || f.bank)) treeSway.kick(f.x, f.z, vx, vz, 0.35 + speed / 16);
       // 9 at a crawl to 25 at the Loco top: a crown torn through at speed is a shower.
       leaves.burst(f.x, f.y, f.z, f.r, f.color, Math.min(25, 8 + Math.round(speed * 0.9)),
         { vx, vz, groundY: FOLIAGE_GROUND_Y });
@@ -4223,7 +4241,8 @@ streetProps.onSmash(({ kind }) => {
   const square = SQUARE_KINDS.includes(kind);
   const again = square && fares.state.elapsed - squareComboAt < SQUARE_COMBO_GAP;
   if (square && !again) squareComboAt = fares.state.elapsed;
-  if (!fares.state.gameOver && !again) landCombo(square ? 'square' : kind === 'cart' ? 'hotdog' : 'mailbox');
+  // A bench is for the fun of it: no combo (Tyler, 2026-12-28).
+  if (!fares.state.gameOver && !again && kind !== 'bench') landCombo(square ? 'square' : kind === 'cart' ? 'hotdog' : 'mailbox');
   haptic('drift-kick');
   controller.kickShake(0.7);
   sfx?.play('crash', { gain: 0.35, rate: kind === 'cart' ? 1.35 : 1.6 });
@@ -5300,6 +5319,17 @@ const disco = createDisco({ scene, taxi: traffic.taxi, fitted: () => wornParts.d
   ballAt: (out) => discoBall?.getWorldPosition(out), sun: sun.position,
   // Night off the sun's own power, as the helicopter's searchlight reads it; a storm by the headlights.
   dark: () => Math.max(1 - THREE.MathUtils.smoothstep(sun.intensity, 0.3, 2.6), taxiNow ? runningLightsAt(traffic.taxi.x, traffic.taxi.z) : runningLevel) });
+// The fake siren (shop item `siren`, game/fakesiren.js): goes off on a tap of the item slot, once.
+const sirenDrop = createSirenDrop(scene);
+const fakeSiren = createFakeSiren({ taxi: traffic.taxi, fitted: () => wornParts.siren > 0,
+  rig: traffic.taxiPartMesh('siren'), setLamp: traffic.setBeacon, setWash: traffic.setTaxiWash,
+  onStart: () => haptic('pick'),
+  onRun: (left) => startItem('siren', left),
+  onSpent: () => {
+    sirenDrop.drop(traffic.taxiPartMesh('siren'), traffic.taxi);
+    useItem('siren');
+  } });
+markEmissive(traffic.beaconLamp, 'siren');
 // The paint exhaust (shop part `paint`, game/painttrail.js). Its own stream off the run seed: which color a run
 // opens on is the situation.
 const paintTrail = createPaintTrail(scene, makeRng(runSeed + 877));
@@ -5806,7 +5836,7 @@ if (wallRubble) scene.add(wallRubble.group);
 // Where a block of rubble comes to rest: the road, or the kerb's height anywhere off it.
 const rubbleGround = (x, z) => (freeDrive?.collider.onRoad(x, z) ? ROAD_Y : KERB_H + 0.01);
 // ...and without a stick there is no collider, so the hydrants ask the blocks themselves.
-const hydrantGround = (x, z) => (onBlock(x, z) ? KERB_H + 0.01 : ROAD_Y);
+const hydrantGround = (x, z) => bankFloor(x, z) ?? (onBlock(x, z) ? KERB_H + 0.01 : ROAD_Y);
 
 // The headstones, the statue and the two gates go over under the car like a post box — dust, stone, a thump, and
 // nothing off its speed or its HP (Tyler, 2026-12-22). Off the drawn taxi's box, streetprops' own
@@ -9764,6 +9794,16 @@ function sirenLevel() {
   return SIREN_FLOOR + (1 - SIREN_FLOOR) * k;
 }
 
+/**
+ * What the siren bed plays: the police, or with none about the taxi's own fake siren (game/fakesiren.js), which is the
+ * same recording run fast. A cheap one ought to sound small and shrill, and it must never be taken for a cop behind you.
+ */
+const FAKE_SIREN = { siren: 0.75, sirenRate: 1.4 };
+function sirenBed() {
+  const siren = sirenLevel();
+  return siren === 0 && fakeSiren.running() ? FAKE_SIREN : { siren };
+}
+
 // --- Block 2: the city's sounds ------------------------------------------------------------------
 //
 // Everything below is heard from somewhere. `placeAt` is the one place that says how far a point is
@@ -10911,6 +10951,8 @@ function resetRun({ toTitle = false } = {}) {
   oilTrails.clear();
   glove.reset();
   disco.reset();
+  fakeSiren.reset();
+  sirenDrop.reset();
   dog.reset();
   slobber.reset();
   mohawk.reset();
@@ -11753,7 +11795,7 @@ function tick() {
     holding: boost.isEngaged() && !boost.isCoolingDown(),
     over: fares.state.gameOver,
     menu: !runBegun,
-    siren: sirenLevel(),
+    ...sirenBed(),
     rotor: policeHeli ? policeHeli.loudness(traffic.taxi.x, traffic.taxi.z) : 0,
     ambient: sfx ? ambientLevels() : undefined,
   });
@@ -11816,7 +11858,8 @@ function tick() {
   // The getaway's cops can arrest too, under the capture model: the same pin the patrol's catch is.
   // Only once the alarm is up — the robber climbing in at the bank is a taxi stopped among nobody's
   // police yet — and never the arrest crew at the drop-off, whose cars belong to their scene.
-  if (!captureClassic && getaway() && robbery.state.alarmed && !fares.state.gameOver) {
+  // Nor while the fake siren fools them.
+  if (!captureClassic && getaway() && robbery.state.alarmed && !fares.state.gameOver && !traffic.taxi.fakeSiren) {
     const cop = getawayPin.update(dt, traffic.policeCars.filter((c) => !c.patrol && !c.arrest && !c.staged && !c.spooked && !c.beaten && !c.spunOut));
     if (cop) {
       const ram = ramOf(cop, traffic.taxi);
@@ -12359,6 +12402,8 @@ function tick() {
   updateSquawk(dt);
   updateOil(dt);
   disco.update(dt);
+  fakeSiren.update(dt);
+  sirenDrop.update(dt);
   dog.update(dt);
   slobber.update(dt, drool(traffic.taxi, traffic.tongueTip, dog.slobber));
   mohawk.update(dt);
@@ -12510,7 +12555,7 @@ function tick() {
   // — the patrol cruiser's rubber included, since it is one of `traffic.policeCars` now. Off the
   // sim clock the bars strobe on
   // (`stats.time`), so the wash on the road and the lamp over it are one siren.
-  copLights.update(traffic.policeCars, traffic.taxi, traffic.stats.time);
+  copLights.update(traffic.policeCars, traffic.taxi, traffic.stats.time, fakeSiren.running() ? { lit: fakeSiren.lit() } : null);
   // Fed and then ticked, in that order and on this side of `traffic.update`: the pool only writes
   // an instance matrix in its update pass, so a note fed after it would be drawn one frame late —
   // 0.57 units of road at the Loco top, which reads as the trail starting a car length back.
@@ -13802,6 +13847,8 @@ window.__taxi = {
   paparazzi,
   /** The trip back to the depot for repairs — `depotRun.send()` is the tap on the garage. */
   depotRun,
+  /** The fake siren (game/fakesiren.js). */
+  fakeSiren,
   /** The disco ball and its stars. See game/disco.js. */
   disco,
   /** The paint exhaust's trail. See game/painttrail.js. */

@@ -15,17 +15,21 @@ let REPAIR_ID = "repair"
 /// player sets off, by tapping the slot; the rest go off by themselves.
 struct Part {
     let id: String, name: String, kind: String, cost: Double, does: [String]
-    var spot: String? = nil, tap = false, short: String? = nil, needs: String? = nil, built = true
+    var spot: String? = nil, tap = false, short: String? = nil, needs: String? = nil
+    /// Good for one shift: at the next visit to the garage it falls off, worn out (PartFall.swift).
+    var shift = false
+    var built = true
 }
 let PARTS: [Part] = [
-    Part(id: "bar", name: "Ram bar", kind: "useful", cost: 60, does: ["Double the HP,", "shoves cars"]),
+    Part(id: "bar", name: "Ram bar", kind: "useful", cost: 40, does: ["Double the HP", "for one shift"], shift: true),
     Part(id: "engine", name: "Hot rod motor", kind: "useful", cost: 90, does: ["Faster gas,", "faster Loco"]),
     Part(id: "jet", name: "Rocket engine", kind: "useful", cost: 150, does: ["Loco Mode", "on a rocket"], spot: "trunk", short: "rocket", needs: "engine"),
     Part(id: "tyres", name: "Chrome wheels", kind: "useful", cost: 60, does: ["Hold a drift,", "bigger boost"], spot: "wheels", short: "chrome"),
-    Part(id: "monster", name: "Monster wheels", kind: "useful", cost: 120, does: ["Drive right", "over cars"], spot: "wheels", short: "monsters"),
-    Part(id: "glove", name: "Boxing glove", kind: "useful", cost: 100, does: ["Punches cars", "out of the way"]),
+    Part(id: "monster", name: "Monster wheels", kind: "useful", cost: 60, does: ["Flatten cars", "for one shift"], spot: "wheels", short: "monsters", shift: true),
+    Part(id: "glove", name: "Boxing glove", kind: "useful", cost: 60, does: ["Punches cars", "for one shift"], shift: true),
     Part(id: "magnet", name: "Rider magnet", kind: "useful", cost: 100, does: ["Riders fly off", "the curb to you"], spot: "trunk", short: "magnet"),
     Part(id: "oil", name: "Oil slick", kind: "useful", cost: 30, does: ["One slick, and", "cops spin out"], spot: "item", tap: true, short: "oil slick"),
+    Part(id: "siren", name: "Fake siren", kind: "useful", cost: 25, does: ["Cars pull over,", "cops look away"], spot: "item", tap: true, short: "siren"),
     Part(id: "spoiler", name: "Rear spoiler", kind: "useful", cost: 60, does: ["Land a jump,", "get a boost"], spot: "trunk", short: "spoiler"),
     Part(id: "life", name: "Extra life", kind: "useful", cost: 100, does: ["Wreck it, get", "one new taxi"], spot: "item", short: "extra life"),
     Part(id: "eject", name: "Ejector seat", kind: "fun", cost: 75, does: ["Riders sit out", "back, then blast"], spot: "trunk", short: "ejector"),
@@ -48,6 +52,8 @@ private let NOT_FIRST: [String] = PARTS.filter { $0.kind == "fun" && $0.cost > S
 typealias PartLevels = [String: Int]
 
 func partOf(_ id: String) -> Part? { PARTS.first { $0.id == id } }
+/// Whether `id` is good for one shift and no more. `-wearout classic` keeps every part for the run.
+func wearsOut(_ id: String) -> Bool { partOf(id)?.shift == true && UserDefaults.standard.string(forKey: "wearout") != "classic" }
 /// What fitting `id` to a taxi with `parts` would take off it: another part's id, or nil.
 func replaces(_ parts: PartLevels, _ id: String) -> String? {
     guard let spot = partOf(id)?.spot else { return nil }
@@ -182,6 +188,28 @@ final class TaxiParts {
     private var current: Offer?
     /// No deck dealt yet this run.
     private var first = true
+    /// What each part that wears out went on over, by its id: put back when it goes, and not for sale until then.
+    /// And the break each part was bought in, which one of those outlasts.
+    private var under: [String: String] = [:], bought: [String: String] = [:]
+    private func bolt(_ id: String) {
+        if let old = replaces(fitted, id) {
+            if wearsOut(id) { under[id] = old } else { under[old] = nil }
+        }
+        fitted = withPart(fitted, id)
+        bought[id] = current?.key
+    }
+    private func owned() -> PartLevels {
+        var all = fitted
+        for id in under.values { all[id] = 1 }
+        return all
+    }
+    /// Back at the garage, in the break `key`: the ids of what has worn out since it was bought, now off the car, and
+    /// what they covered is back on. Coming in twice in one break wears nothing out.
+    func wearOut(_ key: String) -> [String] {
+        let ids = PARTS.map(\.id).filter { level($0) > 0 && wearsOut($0) && bought[$0] != key }
+        ids.forEach(lose)
+        return ids
+    }
     init(_ store: Store?) { self.store = store }
 
     func parts() -> PartLevels { fitted }
@@ -192,26 +220,29 @@ final class TaxiParts {
         saves = save ?? saved
         current = nil
         first = true
+        under = [:]
+        bought = [:]
         fitted = saved ? clean(store?.getItem(PARTS_KEY).flatMap { JS.parse($0) }) : clean(nil)
     }
     /// Bolt on each of `ids`, and take off what one of them replaces.
     func fit(_ ids: [String]) {
-        for id in ids where partOf(id) != nil { fitted = withPart(fitted, id) }
+        for id in ids where partOf(id) != nil { bolt(id) }
         save()
     }
     private func save() {
         if saves { store?.setItem(PARTS_KEY, JS.stringify(.object(PARTS.map { JSMember(key: $0.id, value: .number(Double(level($0.id)))) }))) }
     }
-    /// One torn off by a crash (PartLoss.swift): for sale again, with nothing back for it.
+    /// One torn off by a crash (PartLoss.swift) or worn out: for sale again, with nothing back for it but what it went on over.
     func lose(_ id: String) {
         guard partOf(id) != nil else { return }
         fitted[id] = 0
+        if let old = under.removeValue(forKey: id) { fitted[old] = 1 }
         save()
     }
     /// Any set of parts, for the tools: on the car, never in the store.
     func put(_ next: [(id: String, level: Int)]) {
         for (id, level) in next where partOf(id) != nil {
-            if level > 0 { fitted = withPart(fitted, id) } else { fitted[id] = 0 }
+            if level > 0 { bolt(id) } else { fitted[id] = 0; under[id] = nil }
         }
     }
     /// What `ids` cost right now.
@@ -220,25 +251,27 @@ final class TaxiParts {
     }
     private func showing() -> Showing {
         let ids = current!.ids
-        return Showing(ids: ids.filter { level($0) == 0 }, reroll: !current!.opened && canReroll(fitted, ids) ? packPrice() : nil)
+        return Showing(ids: ids.filter { level($0) == 0 }, reroll: !current!.opened && canReroll(owned(), ids) ? packPrice() : nil)
     }
     /// What is for sale. `key` names the break: the offer stands for the whole of it, so driving out
     /// and back in deals nothing new.
     func offer(_ key: String, _ rng: Rng) -> Showing {
         if current?.key != key {
-            current = Offer(key: key, ids: drawParts(rng, fitted, DEALT, first ? NOT_FIRST : []))
+            current = Offer(key: key, ids: drawParts(rng, owned(), DEALT, first ? NOT_FIRST : []))
             first = false
         }
         return showing()
     }
     /// Open the break's one pack, which adds to the offer. Whoever calls it has taken the money.
     func reroll(_ rng: Rng) -> Showing {
-        current!.ids += drawParts(rng, fitted, PACKED, current!.ids)
+        current!.ids += drawParts(rng, owned(), PACKED, current!.ids)
         current!.opened = true
         return showing()
     }
     func clear() {
         fitted = clean(nil)
+        under = [:]
+        bought = [:]
         current = nil
         first = true
         store?.removeItem(PARTS_KEY)
