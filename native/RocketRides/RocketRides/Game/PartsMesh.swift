@@ -24,6 +24,8 @@ final class PartsMesh {
     private let hats: [(id: String, roof: KitNode, goose: KitNode, disco: KitNode, seat: KitNode)]
     /// The paint exhaust: one node, with the paint in it a run of its own colors (`patches`).
     private let pipes: KitNode?
+    /// The rear spoiler: one node, bolted through the trunk lid.
+    private let spoiler: KitNode?
     private let beam: [KitNode]
     /// The extra life's halo. `haloOut` is whether it is worn: on the garage's lift and the
     /// startup screen, never on the street, where it hung over the road ahead. `holiday` is whether the Santa hat is there to clear.
@@ -77,6 +79,8 @@ final class PartsMesh {
         // Grafted in by itself, as the last two hats were.
         pipes = kit.node("taxi-part-paint", under: taxi) ?? kit.node("taxi-part-paint").map { kit.clone($0, under: taxi) }
         if pipes == nil { lost.append("taxi-part-paint") }
+        spoiler = kit.node("taxi-part-spoiler", under: taxi) ?? kit.node("taxi-part-spoiler").map { kit.clone($0, under: taxi) }
+        if spoiler == nil { lost.append("taxi-part-spoiler") }
         halo = kit.node("taxi-part-life", under: taxi) ?? kit.node("taxi-part-life").map { kit.clone($0, under: taxi) }
         if halo == nil { lost.append("taxi-part-life") }
         missing = lost
@@ -118,6 +122,12 @@ final class PartsMesh {
             strike(m.zap, zap)
         }
         strike(beam, far)
+        if let s = spoiler {
+            let lid = rig.load()
+            show(s, rig.drawn("spoiler"), Float(lid.scale))
+            s.position = f3(lid.position)
+            s.quaternion = fq(lid.quaternion)
+        }
         if let s = seat {
             let on = rig.drawn("eject"), size = Float(rig.load().scale)
             let root = rig.onSeatRoot(V3(0, 0, 0))

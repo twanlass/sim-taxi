@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CAR_LEN, CAR_W, TRUCK_LEN, airborneHeight } from '../sim/traffic.js';
+import { CAR_LEN, CAR_W, TRUCK_LEN, DRIFT_CHAIN, airborneHeight } from '../sim/traffic.js';
 import { GLOVE } from '../geometry/boxingglove.js';
 import { TAXI_SCALE } from '../geometry/taxi.js';
 import { createCarForces, createSpring } from './partsprings.js';
@@ -13,16 +13,27 @@ import { createTumble } from './tumble.js';
  *
  * The ids are the shop's (agreed with the garage thread, 2026-12-24): `bar` ram bar, `engine` hot rod,
  * `tyres` chrome wheels, `cham` chameleon paint, and the new `glove`, `magnet`, `eject`, `goose`,
- * `disco`, the `paint` exhaust and the hats (`sombrero`, `beanie`, `cowboy`). The ram bar, hot rod and wheels are numbers on the drive and live in `gearFor`
+ * `spoiler`, `disco`, the `paint` exhaust and the hats (`sombrero`, `beanie`, `cowboy`). The ram bar, hot rod and wheels are numbers on the drive and live in `gearFor`
  * (game/upgrades.js); the extra `life` is game/extralife.js; the rest are behaviours, and live here.
  *
  * Pure of the DOM and the renderer, over the sim's own car objects, so tools/probe.mjs can run them.
  */
 
-// `disco` shares the goose's spot on the roof, `eject` the magnet's on the trunk, and there is one hat at a time
+// `disco` shares the goose's spot on the roof, `eject` and `spoiler` the magnet's on the trunk, and there is one hat at a time
 // (`spot`, game/upgrades.js), so `all` is the goose, the magnet and the sombrero.
-const NOT_IN_ALL = ['eject', 'disco', 'beanie', 'cowboy'];
-export const PART_IDS = Object.freeze(['bar', 'engine', 'tyres', 'cham', 'glove', 'magnet', 'eject', 'goose', 'disco', 'paint', 'sombrero', 'beanie', 'cowboy', 'life']);
+const NOT_IN_ALL = ['eject', 'spoiler', 'disco', 'beanie', 'cowboy'];
+export const PART_IDS = Object.freeze(['bar', 'engine', 'tyres', 'cham', 'glove', 'magnet', 'eject', 'spoiler', 'goose', 'disco', 'paint', 'sombrero', 'beanie', 'cowboy', 'life']);
+
+/**
+ * What the spoiler gives a landing: `{ seconds, speed }` of the drift's own first kick, or null for one too slow
+ * to be a jump. A hop off a barricade or a kerb gets a shorter one than Big Air, off a bridge or a ramp truck.
+ * `top` is the taxi's Loco speed, and `cruise` its speed off the button.
+ */
+export function landingKick({ v, big }, top, cruise) {
+  if (!big && v <= cruise) return null;
+  return { seconds: big ? DRIFT_CHAIN.carry[0] : LAND_HOP, speed: Math.max(v, top * DRIFT_CHAIN.exit[0]) };
+}
+const LAND_HOP = 0.35;
 
 /**
  * `?parts=glove,magnet` (or `all`) puts parts on the taxi without going to the shop, for testing.

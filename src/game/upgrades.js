@@ -38,7 +38,7 @@ export const REPAIR_ID = 'repair';
  * once, most can by the second visit, and `STARTER` covers the rest.
  *
  * `spot` is a place on the taxi with room for one part (Tyler, 2026-12-25: "One at a time" on the back of the
- * roof; the trunk works the same way, for the magnet and the ejector seat, a taxi wears one hat, and one thing comes out of its exhaust). Buying one takes off whichever was there, with nothing back for it, and `short` is what the
+ * roof; the trunk works the same way, for the magnet, the ejector seat and the spoiler, a taxi wears one hat, and one thing comes out of its exhaust). Buying one takes off whichever was there, with nothing back for it, and `short` is what the
  * invoice calls that. A part that was replaced is for sale again.
  */
 export const PARTS = Object.freeze([
@@ -52,6 +52,8 @@ export const PARTS = Object.freeze([
     about: 'Punches the car in front out of your way before you hit it. Ready again in under a second.', built: true },
   { id: 'magnet', name: 'Rider magnet', kind: 'useful', cost: 100, does: ['Riders fly off', 'the curb to you'], spot: 'trunk', short: 'magnet',
     about: 'Pulls riders off the curb from down the street. They hang on the back for the ride.', built: true },
+  { id: 'spoiler', name: 'Rear spoiler', kind: 'useful', cost: 60, does: ['Land a jump,', 'get a boost'], spot: 'trunk', short: 'spoiler',
+    about: 'Land a jump off a bridge or a ramp and you come down with a burst of speed.', built: true },
   { id: 'life', name: 'Extra life', kind: 'useful', cost: 100, does: ['Wreck it, get', 'a new taxi'],
     about: 'Wreck the taxi and its ghost floats up to heaven. A brand new one appears on the spot. Good for one wreck.', built: true },
   { id: 'eject', name: 'Ejector seat', kind: 'fun', cost: 75, does: ['Riders sit out', 'back, then blast'], spot: 'trunk', short: 'ejector',
