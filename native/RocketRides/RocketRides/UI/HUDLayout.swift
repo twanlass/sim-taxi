@@ -60,6 +60,12 @@ struct HUDLayout: Equatable {
         // On the pedals' centre line.
         return CGRect(x: ctlLeft, y: size.height - ctlBottom - (HUDLayout.GAS_D - d) / 2 - d, width: d, height: d)
     }
+    /// `body.steer-stick #item-slot`: on the stick's centre line, clear of where a thumb can land it.
+    static let ITEM_D: CGFloat = 58
+    var itemSlot: CGRect {
+        let d = HUDLayout.ITEM_D
+        return CGRect(x: stick.maxX + HUDLayout.STICK_LANDS_REACH + 6, y: stick.midY - d / 2, width: d, height: d)
+    }
     var pause: CGRect {
         CGRect(x: size.width - HUDLayout.HUD_SIDE - safe.right - HUDLayout.PAUSE_W, y: hudTop + (HUDLayout.HUD_ROW - HUDLayout.PAUSE_W) / 2,
                width: HUDLayout.PAUSE_W, height: HUDLayout.PAUSE_W)

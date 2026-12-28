@@ -5661,7 +5661,9 @@ the taxi for testing without the shop, laid over whatever the shop fitted.
 
 ### The item slot
 
-`game/itemslot.js`, `#item-slot` in `index.html`: the item the taxi is carrying, under the cash, as its shop card's picture.
+`game/itemslot.js`, `#item-slot` in `index.html`: the item the taxi is carrying, as its shop card's picture.
+**It stands right of the stick** (Tyler, 2026-12-28), on its centre line and just past where a thumb can put it. With no stick
+(tapping to drive) or upright, it is under the cash.
 **Nothing is pressed, so the slot is what says that it was the player's**: its rim turns gold as the item goes off, and it
 pops up and vanishes when it is used up. With no item there is no slot. An empty frame on shift 1 would ask a question
 nothing on the screen answers. It pops in as the taxi comes out of the garage with a new one.

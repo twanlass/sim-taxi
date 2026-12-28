@@ -593,10 +593,22 @@
       @media (min-width: 540px) {
         #shift-bar { top: 0; height: var(--hud-row); }
       }
-      /* The item slot (game/itemslot.js): the one-use item in hand, under the cash. Its rim is a cone so
+      /* The item slot (game/itemslot.js): the one-use item in hand, right of the stick, or under the cash where there
+         is none. Its rim is a cone so
          that it can run down (`--left`, 1 to 0) while an item is going. */
       #item-slot[hidden] { display: none; }
       #item-slot { width: 58px; height: 58px; margin-top: 6px; }
+      /* On the stick's centre line (Tyler, 2026-12-28: "Why don't we place right of the joystick"). 54px off its
+         rest, because the stick lands wherever within 48px of that the thumb does (`body.stick-lands`). Against
+         #hud's own box, which is what it is placed in. Upright, the pedals start where it would stand. */
+      @media (orientation: landscape) {
+        body.steer-stick #item-slot {
+          position: absolute; margin: 0;
+          left: calc(var(--ctl-left) + var(--stick-d) + 54px - var(--hud-side) - var(--safe-left));
+          top: calc(100vh - var(--hud-top) - var(--ctl-bottom) - var(--gas-d) / 2 - 29px);
+        }
+        body.steer-stick #item-slot.is-spent .item-box { transform-origin: 50% 100%; }
+      }
       #item-slot .item-box {
         width: 100%; height: 100%; box-sizing: border-box; padding: 3px; border-radius: 16px;
         background: var(--slot-rim); display: grid; place-items: center;
