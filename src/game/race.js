@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GRID_I, GRID_J, lineZ, riverBanks, rightOf, nodeX, nodeZ } from '../city/grid.js';
 import { cityNetwork } from '../city/roadnet.js';
 import {
-  carGeometry, setClosedLanes, isLaneClosed, stageCar, releaseCar, STOP_SETBACK, CAR_LEN, CAR_W,
+  carGeometry, setClosedLanes, isLaneClosed, isRigLane, stageCar, releaseCar, STOP_SETBACK, CAR_LEN, CAR_W,
   CABIN_X, CABIN_TOP, SPAWN_CLEARANCE, ROAD_Y, stopDistance, launchKick, launchFishtail,
 } from '../sim/traffic.js';
 import { findRoute, planOrigin, estimateSeconds, laneCost } from './route.js';
@@ -973,6 +973,8 @@ export function createRace({
       const s = Math.max(PULL_BACK, Math.min(lane.length - PULL_FRONT, lane.length / 2));
       const p = lane.path.at(s);
       const back = oppositeOf(lane);
+      // Nor a street with a ramp truck parked in it (game/ramptruck.js): one of the two would start inside it.
+      if (isRigLane(lane.id) || isRigLane(back.id)) continue;
       const sb = Math.max(PULL_FRONT, Math.min(back.length - PULL_BACK, back.length - s));
       const q = back.path.at(sb);
       if (overWater(p.z) || overWater(q.z)) continue;

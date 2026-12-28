@@ -2699,6 +2699,44 @@ what reads as bucked off rather than slid off. A crate a ram took is `gone`, and
 past it, or a later bump would put it back on the deck to fall off a second time. Still scenery:
 no HP, nothing in `sim/collisions.js`.
 
+## The parked ramp trucks
+
+`src/game/ramptruck.js`, `src/geometry/ramptruck.js`, and the ramp half of `sim/traffic.js` and
+`game/freedrive.js`. The flatbed's cab and chassis with a dull steel tread plate bed 2.7 wide
+(the cab is 2.0) and slanted yellow and black warning paint across its base, parked at the kerb with the bed tilted down to the road like a tow truck's and three cones dropped behind it, one on its side (Tyler, 2026-12-27:
+"traffic sort of goes around it in the lane. But of course, you being a taxi, you just drive straight up and launch off
+the ramp"). `?ramptruck=classic` has none.
+
+It was a car carrier first, then a box truck with a ply ramp up its back. Tyler, 2026-12-28: "the
+existing flatbed truck. But make the bed tilted like a ramp (like a flat bed tow truck)". The bed is
+6.5 units long against the 3.5 of the one in traffic, which would need 40 degrees to clear the chassis.
+
+**Two a city, in the same place all run**, off the city seed, so they can be learned and planned for.
+`planRampTrucks` wants an ordinary two-way street (not a bridge) of 13 units or more, a built or
+park block beside it (landmarks have driveways and queues), the whole truck in the camera's sight,
+and a straight exit onto a street long enough to come down in. They stand at least 45 apart, and the
+ring road is used only when the inside of the city has no room. They always face up-screen (-X or
+-Z): the bed climbs at 27 degrees and the camera looks down at 33, so from the front there is only a
+sliver of it.
+
+**Traffic goes round without changing lanes.** No lane is closed and no light changes. `setParkedRigs`
+tells the traffic model where they are and `skirtAt` moves the *drawn* car up to `SKIRT` = 1.5
+toward the centreline and back, which puts its far side about 0.1 over the line; the car's place in its queue never changes. The closest any
+passes is 0.15, and it would overlap by 1.35 without the move. Systems that stop things at the kerb
+(bag piles, the fire, roadworks, street props, the race's start line) skip the lane (`isRigLane`).
+
+**The taxi goes up it.** Free driving only: within 14 units and lined up, the collider lets go of
+the truck (`open` on its capsule, or the corner sidestep walks the taxi round it), the stick
+centres it on the bed, and it climbs. At the top of the bed `launchRamp` flies `planRampAir` over
+the cab: a projectile fitted to come down past the junction in the taxi's own lane, 9 to 13.5 up over 9.5 to 45 u/s, then the ordinary Big Air
+landing, combo and roll. At a walking pace, or steered out by the centreline, it is a parked truck.
+In `?steer=classic` the taxi goes round it like everybody else.
+
+**The cones** are knocked flying by the taxi and are standing again once it is 70 units off.
+
+`tools/ramptruck.mjs` (in `npm run check`; `--table` for the flights) holds all of the above: 60
+cities of placements, the traffic clearance, and the jump at nine speeds and four angles.
+
 ## A rammed box truck spills its load
 
 `src/game/boxspill.js` and `src/geometry/truckdoors.js`. When the taxi hits a box truck
