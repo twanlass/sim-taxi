@@ -71,9 +71,12 @@ struct GameOverlay: View {
                     PadShopButton(up: model.shopUp, layout: layout)
                     #endif
                     HUDView(model: model, layout: layout, actions: actions)
+                    RideChipView(model: model, layout: layout)
                     CargoDock(model: model, layout: layout)
+                    ItemSlotView(model: model, controls: controls, layout: layout)
                     #if os(iOS)
                     ControlsTouchLayer(layout: layout, live: controlsLive, shop: model.shopUp ? ShopButton.rect(layout) : nil,
+                                       item: model.item.id.flatMap { partOf($0) }?.tap == true && model.item.left == nil ? layout.itemHit : nil,
                                        actions: actions, state: controls)
                         .frame(width: 0, height: 0)
                     #endif

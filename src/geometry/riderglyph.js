@@ -252,6 +252,9 @@ export function glyphGeometries(kind) {
   return cache.get(kind);
 }
 
+/** A glyph's flat outlines, back to front, for drawing it on the HUD (game/ridechip.js). */
+export const glyphOutlines = (kind) => PARTS[kind].filter((p) => !p.line).sort((a, b) => (a.z ?? 0) - (b.z ?? 0)).map((p) => p.points);
+
 export const GLYPH_KINDS = Object.freeze(Object.keys(PARTS));
 
 /** Each part of a glyph as its own solid, unmerged — for tools/specials.mjs's winding check. */

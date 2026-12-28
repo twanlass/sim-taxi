@@ -22,6 +22,7 @@
  *   goose   its pose, points off the bent neck, the bill, and the squawk's notes and rings
  *   dog     points off its bent ears and tongue, driven at a speed that comes and goes, with a drift in it
  *   slobber the drops, strings and splats off the tongue
+ *   oil     the plate, nozzle and stream, the slicks and points off their drawing, and the taxi's own spin
  *   paint   the paint exhaust: its color, the map once a second, the blobs in the air;
  *   mohawk  points off its bent hair, driven at a speed that comes and goes
  *   disco   its spin and stars;  slide  the chrome wheels' flares
@@ -91,6 +92,7 @@ const { createGlove } = await import('../src/game/streetparts.js');
 const { createMagnet } = await import('../src/game/magnet.js');
 const { createEjector } = await import('../src/game/ejector.js');
 const { createGoose } = await import('../src/game/goose.js');
+const { createOilSlick, createOilPuddles } = await import('../src/game/oilslick.js');
 const { createSquawk } = await import('../src/game/squawk.js');
 const { createDisco, dancingAt } = await import('../src/game/disco.js');
 const { dogEarGeometry, dogTongueGeometry } = await import('../src/geometry/dogears.js');
@@ -146,6 +148,7 @@ const SCENARIOS = [
   { name: 'eject', parts: { eject: 1 }, run: 14, hop: 0.7, seconds: 150, crash: 110 },
   { name: 'both', parts: { goose: 1, eject: 1 }, run: 15, hop: 0.8, seconds: 150, reset: 90 },
   { name: 'goose', parts: { goose: 1 }, run: 16, hop: 1.1, seconds: 150, chased: true, crash: 60 },
+  { name: 'oil', parts: { oil: 1 }, run: 19, hop: 1.1, seconds: 150, crash: 60, reset: 110 },
   { name: 'disco', parts: { disco: 1 }, run: 17, hop: 1.2, seconds: 120, slide: true },
   { name: 'paint', parts: { paint: 1 }, run: 19, hop: 0.9, seconds: 150, reset: 100 },
   { name: 'all', parts: { glove: 1, bar: 1, magnet: 1, goose: 1, disco: 1 }, run: 18, hop: 0.7, seconds: 150, chased: true, slide: true },
@@ -188,6 +191,11 @@ for (const sc of SCENARIOS) {
   const goose = createGoose({ taxi, fitted: () => worn('goose'), back: ROOF_BACK, pose: (p) => { posed = p; drawn.poseGoose(p); },
     riders: () => fares.waitingAll().map((f) => fares.kerbFor(f)), chasers: () => (sc.chased ? chasers : []),
     flyers: () => (sc.chased ? [heli] : []) });
+  // Tapped every second and a half, wherever the taxi is: some of those are refused.
+  const oil = createOilSlick({ cars: traffic.cars, taxi, fitted: () => worn('oil'), pose: drawn.poseOil,
+    road: (x, z) => heightAt(x, z) < 0.05 && Math.abs(deckHeightAt(x, z).y) < 0.02 && !overRiver(x, z),
+    room: (x, z) => heightAt(x, z) < 0.8 && !overRiver(x, z) });
+  const puddles = createOilPuddles(scene);
   const squawk = createSquawk(scene);
   const ball = drawn.partMesh('disco').getObjectByName('taxi-part-disco-ball');
   const mohawk = createMohawk({ taxi, group, fitted: () => worn('mohawk'), pose: drawn.setMohawk });
@@ -214,6 +222,12 @@ for (const sc of SCENARIOS) {
   goose.listen('honk', () => say('honk'));
   goose.listen('squawk', () => say('squawk'));
   goose.listen('stun', (hit) => say('stun', hit === heli ? null : who(hit)));
+
+  oil.listen('fire', () => say('oil'));
+  oil.listen('spent', () => say('spent'));
+  oil.listen('spin', (c, v) => say('spin', who(c), r(v)));
+  oil.listen('stop', (c) => say('stop', who(c)));
+  oil.listen('hit', (c, p, other) => say('hit', who(c), r(p.x), r(p.z), other ? who(other) : null));
 
   const poseTaxi = (d, i, j, back) => {
     placeCar(taxi, d, i, j, back);
@@ -256,10 +270,11 @@ for (const sc of SCENARIOS) {
     taxi.kickCharge = taxi.slideLevel;
     if (sc.slide && n % 360 === 240) slide.fire(taxi);
     if (sc.reset && n === Math.round(sc.reset / DT)) {
-      group.updateMatrixWorld(true); fares.reset(); glove.reset(); magnet.reset(); ejector.reset(); goose.reset(); squawk.reset(); disco.reset(); dog.reset(); slobber.reset(); mohawk.reset(); trail.reset();
+      group.updateMatrixWorld(true); fares.reset(); glove.reset(); magnet.reset(); ejector.reset(); goose.reset(); squawk.reset(); oil.reset(); disco.reset(); dog.reset(); slobber.reset(); mohawk.reset(); trail.reset();
       say('reset');
     }
     // Where everybody was, so a jump down the timetable is not something the traffic has to survive.
+    if (n % 90 === 45) oil.fire();
     traffic.update(DT);
     let job = fares.carrying() ?? fares.directed() ?? fares.waitingAll()[0];
     if (job && !job.directed) fares.markDirected(job, { pop: false });
@@ -298,6 +313,8 @@ for (const sc of SCENARIOS) {
       bill.carry.set(Math.cos(taxi.yaw) * taxi.v, 0, -Math.sin(taxi.yaw) * taxi.v);
       squawk.update(DT, bill);
     } else squawk.update(DT);
+    oil.update(DT);
+    puddles.update(oil.slicks());
     disco.update(DT);
     if (worn('dog')) {
       // Stopped, up to speed and back, and sliding for two seconds of every seven.
@@ -349,6 +366,16 @@ for (const sc of SCENARIOS) {
       row.goose = { pose: posed ? [posed.yaw, posed.pitch, posed.neck, posed.jaw, posed.level, posed.head].map(r) : null,
         head: world(jaw.parent), neck: points(neck),
         loud: squawk.group.children.map((m, k) => [m, k]).filter(([m]) => m.visible).map(([m, k]) => [k, ...drawnAt(m)]) };
+    }
+    if (worn('oil')) {
+      const [plate, nozzle, stream] = ['plate', 'nozzle', 'stream'].map((k) => group.getObjectByName(`taxi-part-oil-${k}`));
+      const { position, color: tint } = puddles.mesh.geometry.attributes;
+      const drawnOil = [];
+      if (oil.slicks().length) for (let k = 5; k < position.count; k += 211) {
+        drawnOil.push(r(position.getX(k)), r(position.getZ(k)), r(tint.getX(k)), r(tint.getY(k)), r(tint.getZ(k)), r(tint.getW(k)));
+      }
+      row.oil = { plate: r(plate.rotation.z), nozzle: r(nozzle.position.x), stream: stream.visible ? v3(stream.scale) : null, round: r(taxi.oilYaw ?? 0),
+        slicks: oil.slicks().map((s) => [s.points.length, r(s.length), r(s.age), r(s.seed), r(s.points[0].x), r(s.points[0].z)]), drawn: drawnOil };
     }
     if (worn('disco')) {
       const list = [];

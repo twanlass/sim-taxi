@@ -4,10 +4,11 @@
  *   node tools/kitgraft.mjs --names turf,turf-tracks [--url http://localhost:5199] [--kit native/RocketRides/Data/kit.bin]
  *     [--flags '&holiday=on']   the city flags to load with, in place of kit.mjs's dry `&holiday=off`: Santa's
  *                               run (`--names santa-run`) is only built over the holidays
- *     [--worn beanie,cowboy]    shop parts that are one mesh on the taxi (its hats): each is fitted once, and a copy
- *                               of `taxi-part-<id>` grafted, which Game/PartsMesh.swift puts on the taxi.
- *                               `dog` brings its tongue too, and its ears and tongue go in straight, as kit.mjs has them. The monster
- *                               wheels are `monster-front-left` and so on, and `monster-frame` (Game/TaxiParts.swift)
+ *     [--worn beanie,oil]       shop parts that sit still on the taxi (its hats, the oil slick's works): each is
+ *                               fitted once, and a copy of its own node (`taxiPartMesh`) grafted, which
+ *                               Game/PartsMesh.swift puts on the taxi.
+ *                               `dog` brings its tongue too, and its ears and tongue go in straight, as kit.mjs has them. The monster wheels are `monster-front-left`
+ *                               and so on, and `monster-frame` (Game/TaxiParts.swift)
  *     [--swap drawbridge]       a web change to the shape of something the kit already has: its subtree is
  *                               rewritten in place, node for node, so the two trees must match by name and order
  *
@@ -33,14 +34,17 @@ function arg(name, fallback) {
 const base = arg('url', 'http://localhost:5199');
 const kitPath = arg('kit', 'native/RocketRides/Data/kit.bin');
 const worn = arg('worn', '').split(',').filter(Boolean);
-const names = [...arg('names', '').split(',').filter(Boolean), ...worn.map((id) => `taxi-part-${id}`), ...(worn.includes('dog') ? ['taxi-part-dog-tongue'] : [])];
+const names = arg('names', '').split(',').filter(Boolean);
 const swaps = arg('swap', '').split(',').filter(Boolean);
-if (!names.length && !swaps.length) throw new Error('--names a,b: the top-level nodes to graft, or --swap a,b: the ones to rewrite');
+if (!names.length && !worn.length && !swaps.length) throw new Error('--names a,b: the top-level nodes to graft, or --swap a,b: the ones to rewrite');
 
 const kit = await readRRSC(kitPath);
 const have = new Set(kit.header.nodes.map((n) => n.name));
-const clash = names.filter((n) => have.has(n));
-if (clash.length) throw new Error(`the kit already has ${clash.join(', ')}: re-bake with tools/kit.mjs instead`);
+const refuse = (list) => {
+  const clash = list.filter((n) => have.has(n));
+  if (clash.length) throw new Error(`the kit already has ${clash.join(', ')}: re-bake with tools/kit.mjs instead`);
+};
+refuse(names);
 
 // kit.mjs's own query, so the nodes come from the same city and run the kit was baked off.
 const query = `?seed=${NATIVE_CITY}&run=${NATIVE_CITY}&dev&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1${arg('flags', '&holiday=off')}&people=classic`;
@@ -51,34 +55,37 @@ await page.waitForFunction(() => performance.getEntriesByName('taxi:ready').leng
 await page.waitForTimeout(Number(arg('wait', '4000')));
 // A part on the taxi is a triangle of nothing until it is fitted, and it hangs under the taxi: the graft wants
 // it at the scene's top.
-await page.evaluate(async (ids) => {
+const fitted = await page.evaluate(async (ids) => {
   const { traffic, scene } = window.__taxi;
   const { dogEarGeometry, dogTongueGeometry } = await import('/src/geometry/dogears.js');
-  const bends = { 'taxi-part-dog-ear-left': () => dogEarGeometry(-1), 'taxi-part-dog-ear-right': () => dogEarGeometry(1), 'taxi-part-dog-tongue': dogTongueGeometry };
   const { crestGeometry } = await import('/src/geometry/mohawk.js');
-  for (const id of ids) {
+  const bends = {
+    'taxi-part-dog-ear-left': () => dogEarGeometry(-1), 'taxi-part-dog-ear-right': () => dogEarGeometry(1),
+    'taxi-part-dog-tongue': dogTongueGeometry, 'taxi-part-mohawk-crest': crestGeometry,
+  };
+  return ids.flatMap((id) => {
     // The monster wheels are five meshes of one part.
     const fit = id.startsWith('monster-') ? 'monster' : id;
     traffic.setTaxiParts({ [fit]: 1 });
     const taxi = scene.getObjectByName('taxi');
-    const parts = [`taxi-part-${id}`, ...(id === 'dog' ? ['taxi-part-dog-tongue'] : [])].map((name) => taxi.getObjectByName(name).clone());
+    const parts = [fit === id ? traffic.taxiPartMesh(id) : taxi.getObjectByName(`taxi-part-${id}`)];
+    if (id === 'dog') parts.push(taxi.getObjectByName('taxi-part-dog-tongue'));
+    const copies = parts.map((part) => part.clone());
     traffic.setTaxiParts({ [fit]: 0 });
-    for (const part of parts) {
+    for (const part of copies) {
       part.traverse((o) => {
         if (bends[o.name]) o.geometry = bends[o.name]();
         // Its ghost mask draws the same corners, so the app's bend has to reach it too.
         else if (bends[o.parent?.name]) o.geometry = o.parent.geometry;
       });
-      part.traverse((o) => {
-      if (o.name === 'taxi-part-mohawk-crest') o.geometry = crestGeometry();
-      // Its ghost mask draws the same corners, so the app's bend has to reach it too.
-      else if (o.parent?.name === 'taxi-part-mohawk-crest') o.geometry = o.parent.geometry;
-    });
-    part.visible = false;
+      part.visible = false;
       scene.add(part);
     }
-  }
+    return copies.map((part) => part.name);
+  });
 }, worn);
+refuse(fitted);
+names.push(...fitted);
 // `tree` for the keys too: a mesh that is hidden now (a pool util/emptypools.js hides while it is
 // empty, a part shown only while its event is on) has none otherwise. The graft keeps each node's
 // visibility as it stands, for the app to show (Game/GameFx.swift `pose`).

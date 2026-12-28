@@ -12,7 +12,7 @@ import { createTumble } from './tumble.js';
  * so every part here is owned or not, and a level over 0 means owned.
  *
  * The ids are the shop's (agreed with the garage thread, 2026-12-24): `bar` ram bar, `engine` hot rod,
- * `tyres` chrome wheels, `monster` monster wheels (game/rollover.js), `cham` chameleon paint, and the new `glove`, `magnet`, `eject`, `goose`,
+ * `tyres` chrome wheels, `monster` monster wheels (game/rollover.js), `cham` chameleon paint, and the new `glove`, `magnet`, `oil`, `eject`, `goose`,
  * `disco`, the `paint` exhaust and the hats (`sombrero`, `beanie`, `cowboy`, `dog`, `mohawk`). The ram bar, hot rod and wheels are numbers on the drive and live in `gearFor`
  * (game/upgrades.js); the extra `life` is game/extralife.js; the rest are behaviours, and live here.
  *
@@ -20,9 +20,9 @@ import { createTumble } from './tumble.js';
  */
 
 // `disco` shares the goose's spot on the roof, `eject` the magnet's on the trunk, and there is one hat at a time
-// (`spot`, game/upgrades.js), so `all` is the goose, the magnet and the sombrero.
-const NOT_IN_ALL = ['monster', 'eject', 'disco', 'beanie', 'cowboy', 'dog', 'mohawk'];
-export const PART_IDS = Object.freeze(['bar', 'engine', 'tyres', 'monster', 'cham', 'glove', 'magnet', 'eject', 'goose', 'disco', 'paint', 'sombrero', 'beanie', 'cowboy', 'dog', 'mohawk', 'life']);
+// and one item (`spot`, game/upgrades.js), so `all` is the goose, the magnet, the sombrero and the oil.
+const NOT_IN_ALL = ['monster', 'eject', 'disco', 'beanie', 'cowboy', 'dog', 'mohawk', 'life'];
+export const PART_IDS = Object.freeze(['bar', 'engine', 'tyres', 'monster', 'cham', 'glove', 'magnet', 'oil', 'eject', 'goose', 'disco', 'paint', 'sombrero', 'beanie', 'cowboy', 'dog', 'mohawk', 'life']);
 
 /**
  * `?parts=glove,magnet` (or `all`) puts parts on the taxi without going to the shop, for testing.
