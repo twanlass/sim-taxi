@@ -838,9 +838,13 @@ final class RunFlow {
         newMove != nil && !move.seen.get() && tipsOn() && (h.tutorialStep() == nil || h.tutorialStep() == "done")
     }
 
+    /// The cards are cut from the game (Tyler, 2026-12-28); `-newmove classic` puts them back after
+    /// the run (main.js `movesAfterRun`). `-newmove <move>` is still the stills aid (ClipStillsAid).
+    private static let movesAfterRun = UserDefaults.standard.string(forKey: "newmove") == "classic"
+
     // main.js L9016: the first move the run unlocked that has not been shown, then Play again.
     private func showUnlockedMoves() -> Bool {
-        guard newMove != nil else { return false }
+        guard RunFlow.movesAfterRun, newMove != nil else { return false }
         var queue: [MoveCard]
         if h.demoOn() {
             queue = Progress.demoMode().rotate(moves.filter { newMoveWanted($0) }, "move").map { [$0] } ?? []

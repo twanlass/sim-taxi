@@ -344,7 +344,7 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?padview=classic` | A game controller in use keeps the desktop framing (whole city, no follow) instead of the landscape phone's | | ported | [gameplay.md](gameplay.md#a-game-controller) |
 | `?steer=classic` | Tap-a-rider auto-routing, the game before Joystick mode became the default (2026-12-06), for the load, whatever the Settings switch says. Any other `?steer=` value (`free`, `rails`, `swipe`) turns steering on for the load regardless of the switch | | ported | [gameplay.md](gameplay.md#steering) |
 | `?route=classic` | The route stops dead at the rider's kerb, with no stub past the pickup | #480 | ported | [gameplay.md](gameplay.md) |
-| `?newmove=classic` | New Move cards mid-run instead of after the run | #493 | ported | [gameplay.md](gameplay.md) |
+| `?newmove=classic` | The New Move cards, cut from the game, back after the run. `=midrun` shows them a beat after a drop-off instead (web only) | #493 | ported | [gameplay.md](gameplay.md) |
 | `?moveexit=classic` | The after-run New Move card closes back onto the run-end table and its Play again, instead of starting the next run | | ported | [gameplay.md](gameplay.md#new-move-unlocked-the-overtake-u-turn-and-drift-cards) |
 | `?cashstack=classic` | No pile of notes beside the cash counter. `=side` looks at the pile nearly edge-on instead of from above | | ported | [gameplay.md](gameplay.md#the-cash-stack) |
 | `?edgepie=classic` | A waiting rider off screen gets the flat pin with a copy of their pie, rather than their own 3D icon slid to the frame edge | | ported | [rendering.md](rendering.md#off-screen-fare-pointers) |
