@@ -49,9 +49,9 @@ const REST = -0.42;       // how the taxi stands when nothing is being shown
 const LOW = 0.3;          // the lift down, and up
 const HIGH = 1.5;
 /** Which way to turn the car to see each part. */
-const ANGLE = { bar: -0.55, engine: -0.45, tyres: 0.12, glove: -0.8, magnet: 2.5, eject: 2.5, jet: 2.5, goose: -0.4, disco: 2.5, paint: 2.4, sombrero: -0.4, beanie: -0.4, cowboy: -0.6, life: -0.4 };
+const ANGLE = { bar: -0.55, engine: -0.45, tyres: 0.12, monster: -0.5, glove: -0.8, magnet: 2.5, eject: 2.5, jet: 2.5, goose: -0.4, disco: 2.5, paint: 2.4, sombrero: -0.4, beanie: -0.4, cowboy: -0.6, life: -0.4 };
 /** Seconds each part takes to go on. */
-const TRY = { bar: 0.95, engine: 1.7, tyres: 1.15, cham: 1.5, repair: STORM_TIME };
+const TRY = { bar: 0.95, engine: 1.7, tyres: 1.15, monster: 1.15, cham: 1.5, repair: STORM_TIME };
 const DROP = 0.95;
 const FALL = 0.32;        // of that, the part in the air
 const PAID_FOR = 1.2;     // how long the stamp stays down
@@ -109,7 +109,7 @@ function createPuffs(mesh, rand) {
 }
 
 export function createGarageVisit({
-  scene, sun, hemi, group, taxi, setParts, partMesh, updatePaint, damage, sparks, dust, flame, setHeadlights = () => {}, setGlove = () => {},
+  scene, sun, hemi, group, taxi, setParts, partMesh, updatePaint, damage, sparks, dust, flame, rideHeight = () => 0, setHeadlights = () => {}, setGlove = () => {},
   setShadowGround = () => {}, setFocus = () => {}, glint = null, viewport, insets, cut, rand = Math.random, createMenu = createGarageCards,
 }) {
   const room = createGarageRoom();
@@ -141,6 +141,7 @@ export function createGarageVisit({
   let revs = 0;          // seconds of flame left
   const lift = { h: LOW, v: 0, to: LOW, spin: REST, spinV: 0, aim: null };
   const body = { sus: 0, susV: 0, pitch: 0, pitchV: 0, air: 0, airV: 0 };
+  let ride = 0;          // how far up on its wheels the car is drawn, on its way to `rideHeight`
   const was = {
     parent: null, position: new THREE.Vector3(), quaternion: new THREE.Quaternion(),
     sun: new THREE.Vector3(), aim: new THREE.Vector3(), power: 0, fill: 0, tint: new THREE.Color(), sky: new THREE.Color(), ground: new THREE.Color(), outlined: true,
@@ -166,7 +167,8 @@ export function createGarageVisit({
   const wearing = () => on.filter((id) => id !== REPAIR_ID).reduce(withPart, visit.own);
   const wheels = () => {
     const found = [];
-    group.traverse((o) => { if (o.name.startsWith('taxi-part-wheel-')) found.push(o); });
+    const kind = act?.id === 'monster' ? 'taxi-part-monster-' : 'taxi-part-wheel-';
+    group.traverse((o) => { if (o.name.startsWith(kind) && o.userData.side) found.push(o); });
     return found;
   };
   function hold(object) {
@@ -236,6 +238,7 @@ export function createGarageVisit({
         }
       });
     },
+    monster: (...args) => play.tyres(...args),
     // The car goes round in its own spray, and comes out of it another color. The coat is on from
     // the first frame, so the blend is under the cloud before the cloud has opened.
     cham(id, t, hit) {
@@ -297,7 +300,7 @@ export function createGarageVisit({
     if (!act) return;
     const { id } = act;
     letGo();
-    if (id === 'tyres') for (const w of wheels()) w.rotation.z = 0;
+    if (id === 'tyres' || id === 'monster') for (const w of wheels()) w.rotation.z = 0;
     if (id === REPAIR_ID) { damage.preview(true); settle(); if (act.t < STORM_TIME) storm.cut(); }
     if (act.turn) lift.spin = REST;
     act = null;
@@ -478,7 +481,7 @@ export function createGarageVisit({
     room.lift.visible = group.visible = !storm.hidesTaxi();
     room.ram.scale.y = Math.max(0.02, lift.h - 0.3);
     // On its wheels, whose foot is the group's origin; lower by however far the springs are in.
-    group.position.set(0, UP + lift.h + body.air + body.sus, 0);
+    group.position.set(0, UP + lift.h + body.air + body.sus + ride, 0);
     group.rotation.set(0, lift.spin, body.pitch, BODY_EULER_ORDER);
     group.updateMatrixWorld(true);
     updatePaint(lift.spin);
@@ -495,6 +498,7 @@ export function createGarageVisit({
     if (beat(0.88) && !calm()) { body.airV = 3; body.pitchV += 0.5; }
     if (beat(1.35)) bill.away(false);
     // The sign finds its feet: a flicker, and it holds.
+    ride += (rideHeight() - ride) * (1 - Math.exp(-dt * 14));
     const power = clock < 0.25 ? 0.12 : clock < 0.32 ? 0.7 : clock < 0.48 ? 0.16 : 1;
     for (const m of [room.neon, room.neonWash]) m.material.color.setScalar(power);
 

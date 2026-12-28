@@ -665,6 +665,70 @@ export function streetWheel(T, level) {
   return merge(parts);
 }
 
+// --- The monster wheels -----------------------------------------------------------------------------
+
+/**
+ * The monster wheels, car-local: `r` the tire, `lift` how far the whole car stands up on them, `axle` and
+ * `z` where they sit, `tread` their width. The car is raised by moving its group, so everything on it goes
+ * up with it, and the wheels hang down by as much to reach the road.
+ *
+ * As big as they go: at 0.82 the front and back tires leave 0.5 between them, and the axles are 0.1 further
+ * apart than the stock car's so the back ones clear the hot rod's side pipes. The lift is what the garage
+ * door has room for, with the roof sign on.
+ */
+export const MONSTER = Object.freeze({ r: 0.82, lift: 0.5, axle: 1.08, z: 0.98, tread: 0.56 });
+
+/** One monster wheel on its own hub, face toward +z: a fat tire with lugs, and a red dish. */
+export function monsterWheel(side = 1) {
+  const { r, tread } = MONSTER;
+  const h = tread / 2;
+  const rim = r * 0.5;
+  const black = new THREE.Color(0.08, 0.08, 0.09);
+  const parts = [turned([[rim - 0.02, -h], [r - 0.2, -h], [r - 0.07, 0.1 - h], [r - 0.07, h - 0.1], [r - 0.2, h], [rim - 0.02, h]], black, FINISH.TYRE, 26)];
+  // The lugs: two rows, half a step apart, wrapped over the shoulder, so the outline is a gear and not a circle.
+  const LUGS = 13;
+  for (let i = 0; i < LUGS * 2; i++) {
+    const s = i % 2 ? 1 : -1;
+    // Six faces and no broken edges: a rounded one is 142 triangles, and there are 104 of them on the car.
+    const lug = new THREE.BoxGeometry(0.17, 0.22, h * 0.98);
+    const p = lug.attributes.position;
+    for (let k = 0; k < p.count; k++) if (p.getX(k) > 0) p.setXYZ(k, p.getX(k), p.getY(k) * 0.74, p.getZ(k) * 0.86);
+    lug.computeVertexNormals();
+    parts.push(paint(lug.translate(r - 0.1, 0, s * h * 0.53), black, FINISH.TYRE).rotateZ((i / (LUGS * 2)) * PI * 2));
+  }
+  parts.push(rod(rim, 0.02, 'z', 0, 0, 0.02 - h, 'taxiTrim'));
+  const face = h - 0.13;
+  parts.push(turned([[rim + 0.02, h - 0.02], [rim, h + 0.03], [rim - 0.05, h + 0.03], [rim - 0.075, face], [0.14, face + 0.03], [0.001, face + 0.03]], 'partRed'));
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * PI * 2;
+    const q = (rim + 0.05) / 2;
+    parts.push(rod(0.062, 0.02, 'z', cos(a) * q, sin(a) * q, face + 0.028, 'taxiTrim', undefined, 10));
+  }
+  parts.push(turned([[0.13, face + 0.02], [0.12, h + 0.03], [0.05, h + 0.06], [0.001, h + 0.065]], 'bumperChrome', undefined, 14));
+  const g = merge(parts);
+  return side < 0 ? g.rotateY(PI) : g;
+}
+
+/** What the lift shows under the car: two axles, a drive shaft, and a red coil over each wheel. */
+export function monsterFrame() {
+  const { r, lift, axle, z } = MONSTER;
+  const y = r - lift;
+  const parts = [rod(0.055, axle * 2, 'x', 0, y + 0.05, 0, 'partBlock')];
+  for (const e of [-1, 1]) {
+    parts.push(rod(0.08, z * 2 - 0.2, 'z', e * axle, y, 0, 'partIron'));
+    parts.push(paint(new THREE.SphereGeometry(0.17, 12, 8).translate(e * axle, y, 0), 'partIron'));
+    for (const s of [-1, 1]) {
+      const [x, side] = [e * (axle - 0.16), s * 0.56];
+      const coil = Array.from({ length: 17 }, (_, i) => {
+        const a = (i / 16) * PI * 2 * 2;
+        return [x + cos(a) * 0.1, y + 0.04 + (0.5 * i) / 16, side + sin(a) * 0.1];
+      });
+      parts.push(tube(coil, 0.032, 'partRed', 4, 24), rod(0.04, 0.5, 'y', x, y + 0.28, side, 'bumperChrome', undefined, 8));
+    }
+  }
+  return merge(parts);
+}
+
 /**
  * The whole car, built from a set of `STREET` numbers and the parts it wears. Rebuilt outright for any
  * change. `paintable` is what the chameleon paint repaints (`createChameleon`, taxiparts.js).

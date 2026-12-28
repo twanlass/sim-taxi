@@ -6,8 +6,8 @@
  *                               run (`--names santa-run`) is only built over the holidays
  *     [--worn beanie,jet]       shop parts: each is fitted once, and a copy of `taxi-part-<id>` grafted (one mesh, as
  *                               the hats are), or of the group `taxi-<id>` if it has one, which Game/PartsMesh.swift
- *                               puts on the taxi
  *                               puts on the taxi. The rocket brings the steel trunk it is sunk in and the motor with its scoop
+ *                               on it. The monster wheels are `monster-front-left` and so on, and `monster-frame` (Game/TaxiParts.swift)
  *     [--swap drawbridge]       a web change to the shape of something the kit already has: its subtree is
  *                               rewritten in place, node for node, so the two trees must match by name and order
  *
@@ -56,11 +56,13 @@ names.push(...await page.evaluate((ids) => {
   const besides = { jet: { on: { engine: 1 }, meshes: ['taxi-part-jet-mount', 'taxi-part-motor-rocket'] } };
   return ids.flatMap((id) => {
     const also = besides[id] ?? { on: {}, meshes: [] };
-    traffic.setTaxiParts({ ...also.on, [id]: 1 });
+    // The monster wheels are five meshes of one part.
+    const fit = id.startsWith('monster-') ? 'monster' : id;
+    traffic.setTaxiParts({ ...also.on, [fit]: 1 });
     // The group itself: a copy of its fire is not on the bloom's list, and this page is thrown away.
     const part = taxi.getObjectByName(`taxi-${id}`) ?? taxi.getObjectByName(`taxi-part-${id}`).clone();
     const all = [part, ...also.meshes.map((name) => taxi.getObjectByName(name).clone())];
-    traffic.setTaxiParts({ ...Object.fromEntries(Object.keys(also.on).map((k) => [k, 0])), [id]: 0 });
+    traffic.setTaxiParts({ ...Object.fromEntries(Object.keys(also.on).map((k) => [k, 0])), [fit]: 0 });
     for (const p of all) { p.visible = false; scene.add(p); }
     return all.map((p) => p.name);
   });
