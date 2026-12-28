@@ -118,6 +118,20 @@ enum RiderGlyph {
     /// The names a glyph's fill and outline go under in `Game.geometries()`.
     static func key(_ kind: String, rim: Bool) -> String { rim ? "glyph-\(kind)-rim" : "glyph-\(kind)" }
 
+    /// ridechip.js `chipGlyph`: the glyph for whoever is aboard, their special mark or a head per rider.
+    static func chip(_ fare: Fare) -> String {
+        switch fare.special {
+        case .thrill: return "thrill"
+        case .celeb: return "celeb"
+        default: return "group\(min(3, max(1, fare.party)))"
+        }
+    }
+    /// A glyph's flat outlines, back to front, for drawing it on the HUD (UI/HUDView.swift).
+    static func outlines(_ kind: String) -> [[SIMD2<Double>]] {
+        let parts = GLYPH_PARTS[kind]!.filter { !$0.line }
+        return (parts.filter { $0.z < 0 } + parts.filter { $0.z >= 0 }).map(\.points)
+    }
+
     private static var cache: [String: DynamicGeometry] = [:]
     /// Built once a kind: flat-shaded triangles, the hull wound as the fill is (its material draws
     /// back faces only).

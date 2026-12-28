@@ -47,6 +47,12 @@ export const REPAIR_ID = 'repair';
  * lost to one that lasts a shift would be a trap. The monster wheels' 15 cars: a headless Loco player who never aims at one flattens a median of
  * 5 in shift 2 (p90 8) and has another 14 go by within a lane, so a set is one to three shifts by how hard they are
  * hunted. They were $120 while they lasted for good.
+ *
+ * **`spot: 'item'` makes it an item** (Tyler, 2026-12-28: "one time use", "only one equipped per round", "auto used"):
+ * the taxi carries one, in the slot over the gas (game/itemslot.js), it goes off once, and it is gone.
+ * `tap` is one the player sets off, by tapping the slot (Tyler, later that day: "let the player tap the button to use
+ * them when they want", and the extra life "can just be triggered automatically"). `ITEM_FIRE`, `startItem` and
+ * `useItem` in main.js. The oil is $30 against the $75 it was when it reloaded.
  */
 export const PARTS = Object.freeze([
   { id: 'bar', name: 'Ram bar', kind: 'useful', cost: 60, does: ['Double the HP,', 'shoves cars'],
@@ -61,7 +67,9 @@ export const PARTS = Object.freeze([
     about: 'Punches the car in front out of your way before you hit it. Ready again in under a second.', built: true },
   { id: 'magnet', name: 'Rider magnet', kind: 'useful', cost: 100, does: ['Riders fly off', 'the curb to you'], spot: 'trunk', short: 'magnet',
     about: 'Pulls riders off the curb from down the street. They hang on the back for the ride.', built: true },
-  { id: 'life', name: 'Extra life', kind: 'useful', cost: 100, does: ['Wreck it, get', 'a new taxi'],
+  { id: 'oil', name: 'Oil slick', kind: 'useful', cost: 30, does: ['One slick, and', 'cops spin out'], spot: 'item', tap: true, short: 'oil slick',
+    about: 'Cop on your tail? Tap the button to pour oil behind you, once. They spin out and give up. So do you, if you drive on it.', built: true },
+  { id: 'life', name: 'Extra life', kind: 'useful', cost: 100, does: ['Wreck it, get', 'one new taxi'], spot: 'item', short: 'extra life',
     about: 'Wreck the taxi and its ghost floats up to heaven. A brand new one appears on the spot. Good for one wreck.', built: true },
   { id: 'eject', name: 'Ejector seat', kind: 'fun', cost: 75, does: ['Riders sit out', 'back, then blast'], spot: 'trunk', short: 'ejector',
     about: 'Riders sit out on your trunk. Get close and they blast off into their building.', built: true },
@@ -105,6 +113,8 @@ export function replaces(parts, id) {
   const spot = partOf(id)?.spot;
   return (spot && PARTS.find((p) => p.spot === spot && p.id !== id && parts[p.id])?.id) || null;
 }
+/** The one-use item a taxi with `parts` is carrying, or null. */
+export const itemOn = (parts) => PARTS.find((p) => p.spot === 'item' && parts[p.id])?.id ?? null;
 /** `parts` with `id` on as well, and off it whatever was in the way. */
 export function withPart(parts, id) {
   const old = replaces(parts, id);
