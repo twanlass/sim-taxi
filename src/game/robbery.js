@@ -422,6 +422,19 @@ export const HEAT_ENTRY_GAP = 7;
  */
 export const HEAT_ARRIVE = 12;
 
+/**
+ * How the fleet runs once the taxi has the orb (game/spook.js, Tyler, 2026-12-26: "cops visibly change
+ * and start running away from the taxi for a bit").
+ *
+ * SPOOK_CHASE is the share of a chasing cop's speed they run at: about 14 u/s, so faster than a taxi
+ * at cruise and slower than one on Loco, which is what makes them worth hunting. SPOOK_BLINK is how
+ * long before the end they start to blink back. SPOOK_COOL is how fast the heat falls with a scared cop
+ * in plain sight, against 1 for out of everyone's: at full rate the orb alone won the getaway.
+ */
+export const SPOOK_CHASE = 0.45;
+export const SPOOK_BLINK = 2;
+export const SPOOK_COOL = 0.5;
+
 /** Two car bodies — `{ x, z, yaw }`, the circles sim/collisions.js tests — at least `margin` apart. */
 function apart(a, b, margin) {
   const reach = 2 * CIRCLE_R + margin;
@@ -538,6 +551,10 @@ export function createRobbery({
     lost: 0,
     /** How many times a cop has taken this getaway's drop-off back — see HEAT_RESCIND. */
     respotted: 0,
+    /** Seconds the police have left of running scared — see `spook`. */
+    spook: 0,
+    /** Cops the taxi has flattened this getaway: that many fewer are sent (`wanted`). */
+    eaten: 0,
   };
 
   // What a run starts from, for `reset`.
@@ -555,10 +572,11 @@ export function createRobbery({
    */
   const fleet = () => traffic.policeCars.filter((cop) => !cop.patrol);
   /**
-   * ...and the ones still after the taxi: not a cop that has spun on its oil (`spunOut` below). It stays in
-   * the fleet until it is out of the picture, so nobody is sent in to replace it on the spot.
+   * ...and the ones still after the taxi: not a cop that has spun on its oil (`spunOut` below), nor one it caught
+   * while it was scared. Both stay in the fleet until they are out of the picture, so nobody is sent in to replace
+   * them on the spot.
    */
-  const hunters = () => fleet().filter((cop) => !cop.spunOut);
+  const hunters = () => fleet().filter((cop) => !cop.spunOut && !cop.beaten);
   const clearFleet = () => {
     arrest.abandon();
     for (const cop of fleet()) traffic.retirePolice(cop);
@@ -807,6 +825,144 @@ export function createRobbery({
     aimedAt = at;
   }
 
+  /** Off whatever block, brake check or summons it was on, so it can be sent somewhere else. */
+  function letGo(cop) {
+    cop.roadblock = 0;
+    cop.blocking = null;
+    cop.partnerOf = null;
+    cop.summoned = null;
+    cop.joinBlock = null;
+    cop.partnerStop = null;
+    cop.uturnWanted = false;
+  }
+
+  /**
+   * The taxi has the orb (game/spook.js): every cop in the chase runs from it for `seconds`, bar dark,
+   * shaking, and painted for it. Answers how many are running.
+   */
+  function spook(seconds) {
+    if (!state.active || !state.alarmed) return 0;
+    state.spook = seconds;
+    partner = null;
+    partnerLead = null;
+    aimedAt = null;
+    const scared = hunters().filter((cop) => !cop.crashed);
+    for (const cop of scared) {
+      letGo(cop);
+      cop.spooked = true;
+      cop.siren = false;
+      cop.route = [];
+      cop.routeConsumed = false;
+      traffic.scareCop(cop, true);
+    }
+    return scared.length;
+  }
+
+  /** Over it: the livery and the bar back, and after the taxi again from this frame. */
+  function calm() {
+    state.spook = 0;
+    aimedAt = null;
+    for (const cop of fleet()) {
+      if (!cop.spooked) continue;
+      cop.spooked = false;
+      cop.siren = !cop.beaten;
+      cop.chase = cop.beaten ? 0 : 1;
+      cop.uturnWanted = false;
+      traffic.scareCop(cop, false);
+    }
+  }
+
+  /**
+   * The boxing glove has punched one while it was scared (`eat` is the taxi's own way). It is out of the chase for good: its own paint back,
+   * its bar dark, off across town, and gone once nobody can see it go (`update`). Its replacement comes
+   * in on the ordinary gap, so every one caught is a stretch of the getaway with a car fewer on it.
+   */
+  function beat(cop) {
+    if (!cop.spooked || cop.beaten) return false;
+    letGo(cop);
+    cop.beaten = true;
+    cop.spooked = false;
+    cop.siren = false;
+    cop.chase = 0;
+    traffic.scareCop(cop, false);
+    cop.route = findRoute(planOrigin(cop), {
+      i: taxi.i > GRID_I / 2 ? 0 : GRID_I, j: taxi.j > GRID_J / 2 ? 0 : GRID_J,
+    }, serviceLaneCost) ?? [];
+    cop.routeConsumed = false;
+    return true;
+  }
+
+  /**
+   * The taxi has flattened one (game/spook.js, which draws it going pop): off the map on this frame, and
+   * not replaced for the rest of this getaway (`wanted`).
+   */
+  function eat(cop) {
+    if (!cop.spooked || cop.beaten) return false;
+    letGo(cop);
+    if (!traffic.retirePolice(cop)) return false;
+    state.eaten += 1;
+    return true;
+  }
+
+  /**
+   * Somewhere to run: of the junctions within three blocks of this cop, the route whose nearest pass to
+   * the taxi is furthest from it, with the far end breaking ties. Null if there is nowhere at all.
+   */
+  function boltHole(cop) {
+    const from = planOrigin(cop);
+    const off = (i, j) => Math.hypot(nodeX(i, j) - taxi.x, nodeZ(i, j) - taxi.z);
+    const spots = [];
+    for (let i = Math.max(0, from.i - 3); i <= Math.min(GRID_I, from.i + 3); i++) {
+      for (let j = Math.max(0, from.j - 3); j <= Math.min(GRID_J, from.j + 3); j++) {
+        const steps = Math.abs(i - from.i) + Math.abs(j - from.j);
+        if (steps >= 2 && steps <= 3) spots.push({ i, j, d: off(i, j) });
+      }
+    }
+    let best = null;
+    // The six furthest, since each one is a route to plan.
+    for (const spot of spots.sort((a, b) => b.d - a.d).slice(0, 6)) {
+      const route = findRoute(from, spot, serviceLaneCost);
+      if (!route?.length) continue;
+      let { i, j } = from;
+      let near = Infinity;
+      for (const d of route) {
+        if (isXAxis(d)) i += dirSign(d); else j += dirSign(d);
+        near = Math.min(near, off(i, j));
+      }
+      const score = near + 0.25 * spot.d;
+      if (!best || score > best.score) best = { route, score };
+    }
+    return best?.route ?? null;
+  }
+
+  /**
+   * One frame of running away. Keyed like the chase, on the junction the taxi is heading into, and left
+   * alone in between (CLAUDE.md, "re-planning a route every frame"). One pointed at a taxi close by
+   * turns round in the road first.
+   */
+  function steerScared() {
+    const moved = !aimedAt || aimedAt.i !== taxi.i || aimedAt.j !== taxi.j || aimedAt.plan !== 'scared';
+    // Blinking back over the last SPOOK_BLINK: quicker as it runs out.
+    const left = state.spook;
+    const pink = left > SPOOK_BLINK || Math.floor(left * (left > SPOOK_BLINK / 2 ? 5 : 9)) % 2 === 0;
+    for (const cop of fleet()) {
+      if (!cop.spooked || cop.crashed) continue;
+      traffic.scareCop(cop, pink);
+      cop.chase = SPOOK_CHASE;
+      const dx = taxi.x - cop.x;
+      const dz = taxi.z - cop.z;
+      const facing = (Math.cos(cop.yaw) * dx - Math.sin(cop.yaw) * dz) / Math.max(1e-6, Math.hypot(dx, dz));
+      const settled = clock - (turning.get(cop)?.at ?? -Infinity) >= UTURN_SETTLE;
+      if (cop.uturn) turning.set(cop, { at: clock });
+      cop.uturnWanted = cop.state === 'drive' && !cop.uturn && settled && facing > 0.5
+        && Math.hypot(dx, dz) < UTURN_REACH;
+      if (cop.pass > 0 || (!moved && cop.route?.length)) continue;
+      const route = boltHole(cop);
+      if (route) { cop.route = route; cop.routeConsumed = false; }
+    }
+    aimedAt = { i: taxi.i, j: taxi.j, plan: 'scared' };
+  }
+
   let searchAt = 0;
   /**
    * The search, once the drop-off is showing: each cop drives to a corner near it, and on to the next
@@ -863,14 +1019,17 @@ export function createRobbery({
     state.sinceAlarm += dt;
     const eyes = anyCopSees();
     if (eyes || state.sinceAlarm >= HEAT_ARRIVE) state.spotted = true;
-    const sees = eyes || !state.spotted;
-    if (sees || !state.lastSeen) state.lastSeen = { i: taxi.i, j: taxi.j };
+    // A cop driving for its life is not looking for anybody, so a scared fleet has lost the taxi —
+    // only slower than one that really has (SPOOK_COOL).
+    const scared = state.spook > 0;
+    const sees = !scared && (eyes || !state.spotted);
+    if (sees || scared || !state.lastSeen) state.lastSeen = { i: taxi.i, j: taxi.j };
     // A fresh sighting re-aims the chase at the taxi on this frame rather than at the next junction.
     if (sees && !state.seen) aimedAt = null;
     state.seen = sees;
     if (!robber) { state.heat = 0; return; }
     if (sees) robber.heat = Math.min(1, robber.heat + (robber.hot ? HEAT_RISE : HEAT_RESPOT / (1 + state.respotted)) * dt);
-    else robber.heat = Math.max(0, robber.heat - dt * slip() / HEAT_COOL);   // `slip`: the chameleon paint, as on a patrol
+    else robber.heat = Math.max(0, robber.heat - dt * slip() * (scared && eyes ? SPOOK_COOL : 1) / HEAT_COOL);   // `slip`: the chameleon paint, as on a patrol
     state.heat = robber.heat;
     if (!robber.hot) {
       if (robber.heat < HEAT_RESCIND || !fares.rescind(robber)) return;
@@ -1348,19 +1507,13 @@ export function createRobbery({
     };
     const drop = robber?.figure ? { at: robber.target, figure: robber.figure } : null;
     robber = null;
-    for (const cop of fleet()) {
-      // Out of any roadblock, whatever happens to the car next. The overtake lets itself go once
-      // `chase` is 0; a junction hold is this module's and is let go here, or the stand-down
-      // would begin with a cop parked across a box holding the city's traffic for the rest of its
-      // `BLOCK_HOLD`.
-      cop.roadblock = 0;
-      cop.blocking = null;
-      cop.partnerOf = null;
-      cop.summoned = null;
-      cop.joinBlock = null;
-      cop.partnerStop = null;
-      cop.uturnWanted = false;
-    }
+    // Out of any roadblock, whatever happens to the car next. The overtake lets itself go once
+    // `chase` is 0; a junction hold is this module's and is let go here, or the stand-down
+    // would begin with a cop parked across a box holding the city's traffic for the rest of its
+    // `BLOCK_HOLD`.
+    calm();
+    state.eaten = 0;
+    for (const cop of fleet()) letGo(cop);
     // **Delivered: one after the taxi, the rest after the robber.** The nearest cop becomes the
     // patrol's chase (`handOff`), and the ones near enough to the drop-off go and surround the
     // robber on the corner (game/arrest.js). Everyone else stands down as below. A robber whose
@@ -1482,7 +1635,7 @@ export function createRobbery({
    */
   function wanted() {
     const reached = robber ? (robber.checkpointsTotal ?? 0) - (robber.checkpoints?.length ?? 0) : 0;
-    return POLICE_CARS + Math.min(POLICE_REINFORCEMENTS, Math.max(0, reached));
+    return POLICE_CARS + Math.min(POLICE_REINFORCEMENTS, Math.max(0, reached)) - state.eaten;
   }
 
   function update(dt) {
@@ -1506,6 +1659,17 @@ export function createRobbery({
       // the taxi is winning, and exactly when a checkpoint's reinforcement is meant to arrive.
       state.sinceEntry += dt;
       if (state.heatChase) runHeat(dt);
+      // The ones the taxi has caught, once they have driven out of sight.
+      for (const cop of fleet()) {
+        if (cop.beaten && !seen(cop) && Math.hypot(cop.x - taxi.x, cop.z - taxi.z) > SPAWN_CLEARANCE) {
+          traffic.retirePolice(cop);
+        }
+      }
+      if (state.spook > 0) {
+        state.spook -= dt;
+        if (state.spook > 0) { steerScared(); return; }
+        calm();
+      }
       // Blind, nobody is sent in behind the taxi: a fresh car dropped on its tail would be a sighting
       // the police had not earned. The lost ones stay lost until somebody sees it again.
       if (state.heatChase && !state.seen) {
@@ -1565,6 +1729,10 @@ export function createRobbery({
     junction,
     range,
     raiseAlarm,
+    /** The orb's effect on the police, and one of them caught while it lasts — see game/spook.js. */
+    spook,
+    beat,
+    eat,
     /**
      * The bank rider's arrival asks this whether the robbery may take their seat: every gate the
      * drive-past had except the range. The seat is still the rider's at that point, so the one-seat
