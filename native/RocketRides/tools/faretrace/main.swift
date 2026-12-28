@@ -250,7 +250,7 @@ do {
               ("along", ints(findRouteAlong(from, street, target))),
               ("chain", r(chainSeconds(from, [(target.i, target.j, nil), (via.i, via.j, d2), (t2.i, t2.j, nil)]))),
               ("carry", ints(carried?.route)), ("carryOnward", i(carried?.onward)),
-              ("secs", r(found.map { estimateSeconds($0.steps, from.d) })), ("turns", i(found.map { countTurns($0.steps, from.d) }))])
+              ("secs", r(found.map { estimateSeconds($0.steps, from.d, from.j) })), ("turns", i(found.map { countTurns($0.steps, from.d) }))])
     }
     setRoadworkLanes([])
     setBlockedLanes([])

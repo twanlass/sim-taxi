@@ -498,7 +498,7 @@ final class Race: TapedGuest {
                 let taxiRoute = findRoute(taxiFrom, (i2, j2))
                 let rivalRoute = findRoute(rivalFrom, (i2, j2), apart(routeLanes(taxiFrom, taxiRoute)))
                 guard let taxiRoute, let rivalRoute, !taxiRoute.isEmpty, !rivalRoute.isEmpty else { continue }
-                let gap = abs(estimateSeconds(taxiRoute, taxiFrom.d) - estimateSeconds(rivalRoute, rivalFrom.d))
+                let gap = abs(estimateSeconds(taxiRoute, taxiFrom.d, taxiFrom.j) - estimateSeconds(rivalRoute, rivalFrom.d, rivalFrom.j))
                 options.append((i2, j2, d, gap))
             }
         }

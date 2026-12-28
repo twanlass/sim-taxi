@@ -8,10 +8,12 @@
  * re-baked city left the kit's tree sway counting 720 vertices that were gone, and every trunk in the app
  * stood still behind one line in the log.
  */
+import { readFileSync } from 'node:fs';
 import { readRRSC } from './rrsc.mjs';
 
 const DATA = new URL('../native/RocketRides/Data/', import.meta.url).pathname;
-const [city, kit] = (await Promise.all(['city', 'kit'].map((n) => readRRSC(`${DATA}${n}.bin`)))).map((f) => f.header);
+const files = await Promise.all(['city', 'kit'].map((n) => readRRSC(`${DATA}${n}.bin`)));
+const [city, kit] = files.map((f) => f.header);
 
 let passed = 0, total = 0;
 const check = (name, ok, detail = '') => {
@@ -36,6 +38,17 @@ function sway(where, runs, header, draws) {
   }
 }
 sway('dry city', kit.treeSway, city, city.draws);
+
+// The holiday bulbs hang on trees the kit does not name, so ambient.json says which bulb sways with which
+// (tools/ambientstate/holidaysway.mjs). A set of another city's leaves every bulb in the app still.
+const { sets } = JSON.parse(readFileSync(`${DATA}ambient.json`, 'utf8')).holidaysway;
+sets.forEach((set, k) => {
+  const bulbs = kit.draws.find((d) => d.name === `holiday-bulbs-${k}`);
+  const m = bulbs && files[1].blob.subarray(bulbs.instanceMatrix, bulbs.instanceMatrix + 64);
+  const first = m && [48, 52, 56].map((at) => m.readFloatLE(at));
+  check(`holiday bulbs ${k}: ambient.json has the kit's`, bulbs?.instances === set.count
+    && first.every((v, i) => Math.abs(v - set.check[i]) < 1e-3), `${bulbs?.instances} in the kit, ${set.count} in ambient.json`);
+});
 
 // The holiday and snow cities swap meshes of the bake for the kit's own, by key.
 const keys = new Set(city.draws.map((d) => d.key));

@@ -172,11 +172,11 @@ final class FreeCollider {
     let edgeReach: Double
     private let x0: Double, x1: Double, z0: Double, z1: Double
     private let ecx: Double, ecz: Double, ehx: Double, ehz: Double, er: Double
-    // The river where it is drawn (`RAIL_WALL`, game/freedrive.js): the channel between the walks'
+    // The river where it is drawn, its banks curving (`Sandbar.shoreAt`) (`RAIL_WALL`, game/freedrive.js): the channel between the walks'
     // railings (their inner faces, `RAIL_W / 2` off the line each rail is centred on), less each deck
     // out to its own railing's inner face (centred `RAIL_W` inside `outer`). `bridgeWall` 0 is
     // `?bridgewall=classic`, the bank roads' kerb lines.
-    private struct Water { let z0: Double, z1: Double; let strips: [(cx: Double, half: Double)] }
+    private struct Water { let strips: [(cx: Double, half: Double)] }
     private let water: Water?
     private let bridgeWall: () -> Bool
 
@@ -191,9 +191,9 @@ final class FreeCollider {
         let xs = walls.flatMap { [$0.ax, $0.bx] }, zs = walls.flatMap { [$0.az, $0.bz] }, near = FreeCollider.WALL_NEAR
         wallBox = ((xs.min() ?? .infinity) - near, (xs.max() ?? -.infinity) + near, (zs.min() ?? .infinity) - near, (zs.max() ?? -.infinity) + near)
         self.bridgeWall = bridgeWall
-        if let e = River.waterEdges() {
+        if River.waterEdges() != nil {
             let strips = River.bridgeLines().compactMap { i in River.bridgeSpan(i).map { (cx: $0.cx, half: $0.outer - RAIL_W * 1.5) } }
-            water = Water(z0: e.z0 - RAIL_W / 2, z1: e.z1 + RAIL_W / 2, strips: strips)
+            water = Water(strips: strips)
         } else { water = nil }
         let reach = edgeReach ?? edgeReachDefault()
         self.edgeReach = reach
@@ -217,7 +217,11 @@ final class FreeCollider {
     }
     /// Positive where the railings let the car be: off the channel, or on a deck.
     private func waterFree(_ x: Double, _ z: Double, _ w: Water) -> Double {
-        var d = max(w.z0 - z, z - w.z1)
+        // The gap to the edge at this x, taken square to the bank rather than straight down z, or a slanting
+        // railing would stand off its own line.
+        let e = Sandbar.shoreAt(x), on = Sandbar.shoreAt(x + 0.25)
+        var d = max((e.z0 - RAIL_W / 2 - z) / jsHypot(1, (on.z0 - e.z0) * 4),
+                    (z - e.z1 - RAIL_W / 2) / jsHypot(1, (on.z1 - e.z1) * 4))
         for s in w.strips { d = smax(d, s.half - abs(x - s.cx), RAIL_ROUND) }
         return d
     }
@@ -317,7 +321,7 @@ final class FreeCollider {
         return river <= rim ? "river" : "edge"
     }
 
-    func onRoad(_ x: Double, _ z: Double) -> Bool { road(x, z) >= 0 }
+    func onRoad(_ x: Double, _ z: Double) -> Bool { road(x, z) >= 0 || Sandbar.onCutCorner(x, z) }
     /// How far inside a road corridor (x, z) is; negative outside it.
     func roadDepth(_ x: Double, _ z: Double) -> Double { road(x, z) }
     func inside(_ x: Double, _ z: Double) -> Bool { distance(x, z) >= 0 }

@@ -19,7 +19,7 @@ private let BUILD = 150.0
 private let LEVEL_MAX = 1.1
 /// The track map: a square of ground centred on the origin, out past the ring road to everywhere a
 /// wheel can get to (`EDGE_REACH`), since the texture clamps and would streak a track off its edge.
-let TRACK_RES = 640
+let TRACK_RES = 704
 let TRACK_EXTENT = MAX_SPAN + 2 * (EDGE_REACH + 3)
 private let TEXEL = TRACK_EXTENT / Double(TRACK_RES)
 /// A tread's width, in units.

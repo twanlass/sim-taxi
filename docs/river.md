@@ -6,7 +6,69 @@ spans, `src/game/drawbridge.js` for the one that lifts, and `src/geometry/boat.j
 
 A river runs east–west through the middle of the city. On the 5 × 5 island it is crossed by three
 bridges: a fixed one a line in from each coast and the drawbridge between them (`planRiver`). The
-ring roads stop at the water. The fixed spans arch; the drawbridge is flat, and it opens.
+ring roads stop at the water. The fixed spans arch; the drawbridge is flat, and it opens. Between the
+bridges the banks curve away from the water, and in the widest stretch there is a sandbar.
+
+## The sandbar and the curving banks (`?sandbar=classic`)
+
+`src/city/sandbar.js` (Tyler, 2026-12-28: "try to apply the river with island sandbar to our existing
+city"). The streets stay on the grid. What changed is what lies between a bank road and the water:
+
+- **A strip of land on each bank, `BANK_LAND` = 7 deep.** Paved on the north, the riverwalk, with trees,
+  umbrella tables and benches; a lawn on the south. The river row grows by the two strips, so the map is
+  14 units taller and no block, street or bridge gave anything up for it.
+- **The water swells out into the strips between the bridges** (`planShore`): up to 5.8 north and 5.5 south in
+  the widest gap, and one bank each at the two ends, so the channel wanders instead of bulging three
+  times. It never comes nearer a bank road than 3.35 units, which is the pavement.
+- **Under every bridge the channel is exactly the old one.** The arch, the leaf, the soffits, the jumps
+  and the boats' air draughts were all sized to it.
+- **The sandbar stands in the widest gap**, always two blocks. The L crosses on the middle line of that
+  gap and its truss hides what is just up-screen of it, so the island sits toward the drawbridge's end.
+- **The banks' corners are round.** Where a bank road meets the road to a bridge the kerb turns on a
+  `BANK_CORNER` = 3 radius, against 0.6 on a city block, which has a building behind its corner. The lawn and
+  the paving share the arc's centre. The tarmac it gives back is drawn by `createGround`, and `onCutCorner`
+  tells the taxi's wheels there is no kerb there to climb.
+
+`shoreAt(x)` is the water's two edges at a world x, and everything that meets the water reads it: the
+walls and railings, the water mesh and both renderers' shaders, the taxi's collision, the wake, the
+graffiti. The sandbar's outline is one lobed ellipse (`isleDepth`), and the shader runs the same formula to
+lay its sandy shallows.
+
+**Two pairs of lines, not one.** `riverRoadKerbs()` is where the bank roads end. `riverBanks()` is where the bridges
+start: the same lines less `BANK_LAND`, and the same lines exactly under `?sandbar=classic`. So a crossing
+*lane* is now `BANK_LAND` longer than the *deck* at each end. Whatever took the two for one thing needed the
+difference: the drift launch's grace, the arrest's clock, the fare clocks (`SEC_PER_CROSSING` in game/route.js), and every check that stood a car on the abutment
+by walking back a lane's length.
+
+**A seed is the same city either way.** The strips push the blocks apart, and the layout scores blocks by
+where they stand, so on the raw z the parks and the garage moved and no city at all had room for a V.
+`bankShift` takes the strip off before anything is scored: 63 seeds of 63 lay out the same with it or without.
+
+**The boats go round the south side** (`boatSwing`, 4 units over, starting while the hull is still under
+the bridge). The island's length is what the barge leaves it: at 0.35 of the gap the stern of a barge
+swinging back in ran half a unit up the beach. It is 0.3, and the barge clears everything by 0.75.
+
+**The strip is open ground to drive on, and the corner pilot treats it as shut** (`stripAt` in
+game/freedrive.js). Read as open, a push toward the river 16 units short of a bridge was left to the player and
+the taxi stopped at the railing; 4 of 10 scripted turns onto a bridge touched a wall, and now none does.
+The trees on it are not solid: driven through, they shake and drop leaves as the parks' do
+(`planted` in city/sandbar.js, `game/treesway.js`).
+
+**Things to knock over** (`city/riverwalk.js`; Tyler, 2026-12-28: "river is prime space for mailboxes, hydrants,
+newspaper stands - destructibles"). Up to three post boxes, three hydrants and five pairs of newspaper boxes a city stand
+at the bank roads' kerbs, in the gaps between the trees and where the camera has a clear line, and the
+umbrella tables and the benches by the railing go over too. A bench throws its slats and leaves its iron,
+for no combo, and stands square to the railing beside it (`shoreNormal`). Whatever is pushed at the railing stops short of it. They are the city's own
+[props](city.md#the-post-box-and-the-hot-dog-cart) and [hydrants](city.md#the-fire-hydrants), with their combos.
+A piece that lands past the railing goes under the water. Hydrants keep to where the bank is over 4.2 wide.
+
+**The riverwalk's trees grow out of the paving** (`treePit`): by turns an iron grate over bare soil and a low
+stone edge with flowers in it. Neither stands above 0.16, because the taxi drives through a tree.
+
+**The walls shade as one curve.** Each step of the wall and of the kerb carries the curve's own normal at its two ends
+(`shoreNormal`), and there are two steps a unit rather than one.
+
+Off on `?city=big` and under `?river=classic`. The [native app](native.md) still has the straight river.
 
 ## The city grew a row rather than losing one
 
@@ -37,8 +99,8 @@ point of it: a trip across town has to pick a crossing.
 
 ### The channel is wider than a block row (`?river=classic`)
 
-The row is the river, but it is not a block row's width: the gap between the two bank roads is
-`PITCH + RIVER_EXTRA`, 15 units of channel between the kerbs against a block's 12 (Tyler,
+The row is the river, but it is not a block row's width: from abutment to abutment it is 15 units
+against a block's 12, and the sandbar's strips of land come on top (`RIVER_EXTRA` is both) (Tyler,
 2026-10-18: "Can we widen the river by 25%?"). The extra 3 **grows the map** rather than coming out
 of the lots either side, the same call the wider streets made (`grid.js`): a lane between two
 junctions stays at least `BLOCK` long, which a dozen along-the-lane chains are sized against. Only
@@ -587,7 +649,11 @@ normal. The default (`setWaterStyle`, `WATER_SMOOTH` in the shader) changes thre
 | | How |
 |---|---|
 | **Normal** | The analytic gradient of the same travelling waves plus a finer octave, per pixel (`waterSmooth`). `SMOOTH_AMP` is 0.06 — a quarter of the facets' height — because a continuous surface at the facets' slope folds the wall's top edge and the railing into closed rings (marbling); this low, the reflection stays as wavy bands parallel to the wall. The wall/sky blend is ±0.3 rather than ±0.06 and the railing lines are `fwidth`-antialiased for the same reason. |
-| **Depth** | The bed shelves on a sine, `BED_EDGE` 0.45 at each wall to `BED_MID` 3.4 down the middle, so the margins show the lit bed and the centre loses itself; the strip's vertex colours turn round to match (open at the walls, `riverDeep` down the middle, five rows). |
+| **Depth** | A ledge and a drop: `BED_EDGE` 0.4 down for `BED_LEDGE` 0.9 out from a wall, then off a slope to `BED_MID` 3.8. The bed goes from `riverShelf` to `riverBed` down it, and the water's own colour darkens with it. Until 2026-12-28 it was one sine from wall to wall, which read as a tint rather than a bottom; the strip's vertex colours turn round to match (open at the walls, `riverDeep` down the middle, five rows). |
+| **Caustics** | `waterCaustic`: the distance to the nearest point of three turned lattices sliding through one another, which draws a closed, branching web. On the river's ledge and the sandbar's shallows only, drawn out along the current, and gone by `CAUSTIC_REACH` of the way down. A first cut hung it over the deep as well and in clean turquoise: "Kinda reads as pool water" (Tyler, 2026-12-28). Direct sun only. The pond and the lake wear the same web. |
+| **Current** | `waterFlow`: long streaks of slick and riffle sliding downstream at `FLOW_SPEED`, swinging the water's colour and the sky it mirrors. Their lanes are counted between the two banks, so they bend with them and part round the sandbar. The river's only. |
+| **Silt** | `TINT_SHALLOW`, `TINT_DEEP` and `REFLECT_TINT`: a green river. The last is the one that matters, since the mirrored sky is most of what the open water looks like. |
+| **Foam** | `waterFoam`: a broken line that breathes in and out along every wall and round the sandbar, and a second that rolls in to the beach. The river's only. |
 | **Lip** | Fresnel pushed to `RIM_REFLECT` within `RIM_W` (0.55, ~4px) of each wall, plus a fainter sky sheen over 1.6 units, so the water lightens into the concrete. |
 
 Two things are deliberate:
@@ -950,7 +1016,8 @@ would pass through a closed span.
 
 ### Single file
 
-**Everything runs down the middle** (`BOAT_LANE` is 0, `LANE_WANDER` 0.2). It started when the
+**Everything runs down the middle** (`BOAT_LANE` is 0, `LANE_WANDER` 0.2), and round the
+[sandbar](#the-sandbar-and-the-curving-banks-sandbarclassic) by its south channel. It started when the
 barge filled three quarters of the water, and it survived the barge shrinking to half: two 5.25-wide
 hulls need 10.5 of a 10.87 channel on the narrow build, which is touching. Boats used to keep a lane each way, port to port,
 and the two bounds on that lane — a floor so passing hulls do not touch, a ceiling so the tug's mast

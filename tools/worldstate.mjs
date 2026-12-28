@@ -24,8 +24,9 @@ import { createLTrain, LTRAIN_DIMENSIONS } from '../src/game/ltrain.js';
 import { EDGE_FADE } from '../src/city/ground.js';
 import { EDGE_FOG } from '../src/game/edgefog.js';
 import { cityNetwork } from '../src/city/roadnet.js';
-import { MAILBOX_HALF, CART_HALF, CAFE_HALF, SANDWICH_HALF, NEWSBOX_HALF } from '../src/geometry/streetprops.js';
+import { MAILBOX_HALF, CART_HALF, CAFE_HALF, SANDWICH_HALF, NEWSBOX_HALF, BENCH_HALF } from '../src/geometry/streetprops.js';
 import { planSquareProps } from '../src/game/streetprops.js';
+import { createProps } from '../src/city/props.js';
 import { readFileSync } from 'node:fs';
 
 const arg = (name, fallback) => {
@@ -43,6 +44,11 @@ const linear = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]
 const drawLine = river.drawbridgeLine();
 
 
+const readKit = (path) => {
+  const b = readFileSync(path);
+  return JSON.parse(b.subarray(12, 12 + b.readUInt32LE(8)).toString('utf8'));
+};
+
 // The street props (game/streetprops.js). Where they stand is `planStreetProps`, which only puts one
 // where the camera can see the kerb (the sightline field, built from the city's meshes) and clear of
 // the rain's lamps and the donut shop's cars: none of which exists headless. So the plan is read back
@@ -52,8 +58,7 @@ const drawLine = river.drawbridgeLine();
 // candidates before the two tests that need the built city (the same geometry tests, restated).
 function streetPropPlan(kitPath) {
   const SWIPE_S = 4.2; const PAVE_IN = 0.5; const MIN_LANE = 11.5;
-  const b = readFileSync(kitPath);
-  const kit = JSON.parse(b.subarray(12, 12 + b.readUInt32LE(8)).toString('utf8'));
+  const kit = readKit(kitPath);
   const root = kit.nodes.findIndex((n) => n.name === 'streetProps');
   if (root < 0) throw new Error('worldstate: the kit has no streetProps group');
   // The square's (`planSquareProps`) stand after the kerb's and need no built city: straight off the plan,
@@ -65,13 +70,32 @@ function streetPropPlan(kitPath) {
   })));
   if (square.length !== planSquareProps(layout).length) throw new Error('worldstate: the square is not the plan');
   const all = kit.nodes.filter((n) => n.parent === root && n.type === 'Group');
-  const holders = all.slice(0, all.length - square.length);
+  const KERBSIDE = 3;   // COUNTS below, all of them
+  const holders = all.slice(0, KERBSIDE);
   square.forEach((p, k) => {
-    const h = all[holders.length + k];
+    const h = all[KERBSIDE + k];
     if (h?.name !== `streetprop-${p.kind}` || Math.abs(h.position[0] - p.x) > 1e-3 || Math.abs(h.position[2] - p.z) > 1e-3) {
       throw new Error(`worldstate: the kit's ${h?.name} is not the square's ${p.kind} ${k}`);
     }
   });
+  // Then the riverwalk's (city/riverwalk.js), which needs the sightline field too, and last the parks' benches
+  // (`planParkBenches`), which stand where the parks put them. What each is told of the ground is what its
+  // `floor` asks: the bank, or its own park and the pond in it.
+  const parks = createProps(makeRng(seed + 33), layout);
+  if (parks.pond?.shape !== 'rink') throw new Error('worldstate: the pond is not the rounded rectangle the app knows');
+  const pond = Object.fromEntries(['x', 'z', 'hx', 'hz', 'rc'].map((k) => [k, parks.pond[k]]));
+  let benches = 0;
+  const rest = all.slice(KERBSIDE + square.length).map((h) => {
+    const [x, , z] = h.position;
+    const [, qy, , qw] = kit.nodes.find((n) => n.parent === kit.nodes.indexOf(h)).quaternion;
+    const kind = h.name.replace('streetprop-', '');
+    const bench = kind === 'bench' ? parks.benches.find((o) => Math.abs(o.x - x) < 1e-3 && Math.abs(o.z - z) < 1e-3) : null;
+    if (bench) benches += 1;
+    const b = bench?.area.bounds;
+    return { kind, x: bench?.x ?? x, z: bench?.z ?? z, turn: bench?.yaw ?? 2 * Math.atan2(qy, qw),
+      floor: b ? { park: { x0: b.x0, x1: b.x1, z0: b.z0, z1: b.z1 }, pond } : {} };
+  });
+  if (benches !== parks.benches.length) throw new Error(`worldstate: the kit stands ${benches} of the parks' ${parks.benches.length} benches`);
   const spots = [];
   for (const lane of cityNetwork().lanes) {
     if (!lane.path || lane.path.kind !== 'line' || lane.edge.oneway || lane.length < MIN_LANE) continue;
@@ -90,7 +114,20 @@ function streetPropPlan(kitPath) {
     const spot = spots.find((s) => Math.abs(s.x - h.position[0]) < 1e-3 && Math.abs(s.z - h.position[2]) < 1e-3);
     if (!spot) throw new Error(`worldstate: no kerb spot under the kit's street prop at ${h.position}`);
     return { kind: kinds[k], ...spot };
-  }), ...square];
+  }), ...square, ...rest];
+}
+
+/** The hydrants (game/hydrants.js), off the kit's holders for the same reason: `yaw` is the way out to the road. */
+function hydrantPlan(kitPath) {
+  const kit = readKit(kitPath);
+  const root = kit.nodes.findIndex((n) => n.name === 'hydrants');
+  if (root < 0) throw new Error('worldstate: the kit has no hydrants');
+  return kit.nodes.flatMap((n, k) => {
+    if (n.parent !== root || n.name !== 'hydrant') return [];
+    const [, qy, , qw] = kit.nodes.find((c) => c.parent === k).quaternion;
+    const yaw = 2 * Math.atan2(qy, qw);
+    return [{ x: n.position[0], z: n.position[2], nx: Math.round(Math.cos(yaw)), nz: -Math.round(Math.sin(yaw)) }];
+  });
 }
 const kitPath = arg('kit', 'native/RocketRides/Data/kit.bin');
 
@@ -121,7 +158,8 @@ const state = {
   },
   boats: { wake: linear(PALETTE.wake) },
   streetProps: { plan: streetPropPlan(kitPath), halves: {
-    mailbox: MAILBOX_HALF, cart: CART_HALF, cafe: CAFE_HALF, sandwich: SANDWICH_HALF, newsbox: NEWSBOX_HALF } },
+    mailbox: MAILBOX_HALF, cart: CART_HALF, cafe: CAFE_HALF, sandwich: SANDWICH_HALF, newsbox: NEWSBOX_HALF, bench: BENCH_HALF } },
+  hydrants: hydrantPlan(kitPath),
   ltrain: {
     route: ltrain.plan.route, line: ltrain.plan.line, x: ltrain.plan.x, z: ltrain.plan.z,
     from: ltrain.plan.from, to: ltrain.plan.to, columns: ltrain.plan.columns, laneOff: ltrain.plan.laneOff,

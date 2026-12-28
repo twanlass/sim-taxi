@@ -35,12 +35,26 @@ export function grimeAt(h) {
   return GRIME_DEPTH * t * t;
 }
 
+/** Give an upright face from A to B the normals of the curve it is a step of: `na` at A's end, `nb` at B's. */
+export function bendNormals(geo, [ax, az], na, nb) {
+  const { position, normal } = geo.attributes;
+  for (let v = 0; v < position.count; v++) {
+    const [nx, nz] = Math.hypot(position.getX(v) - ax, position.getZ(v) - az) < 1e-5 ? na : nb;
+    const l = Math.hypot(nx, nz);
+    normal.setXYZ(v, nx / l, 0, nz / l);
+  }
+  return geo;
+}
+
 /**
  * A vertical wall from (ax, az) to (bx, bz), `bottom` to `top`, facing (nx, nz), in `col` with the
  * tide mark baked in. Wound from its own normal, asserted per band (a wall wound into the land is a
  * wall that does not draw).
+ *
+ * `ends` is for a wall that is one step of a curve: the curve's own outward normal at A and at B, as
+ * `[[nx, nz], [nx, nz]]`, so the steps light as one bend. It only shows under a `smooth` material.
  */
-export function grimeWall(ax, az, bx, bz, nx, nz, top, bottom, col) {
+export function grimeWall(ax, az, bx, bz, nx, nz, top, bottom, col, ends = null) {
   const base = col instanceof THREE.Color ? col : new THREE.Color(col);
   const grime = new THREE.Color(PALETTE.riverGrime);
   const ys = [bottom, top];
@@ -71,5 +85,6 @@ export function grimeWall(ax, az, bx, bz, nx, nz, top, bottom, col) {
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
-  return bakeColors(g, new Float32Array(cols));
+  const out = bakeColors(g, new Float32Array(cols));
+  return ends ? bendNormals(out, [ax, az], ends[0], ends[1]) : out;
 }

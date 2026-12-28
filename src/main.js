@@ -66,6 +66,7 @@ import { createBuildings } from './city/buildings.js';
 import { planFences } from './city/fences.js';
 import { createFences } from './game/fencesmash.js';
 import { planHydrants } from './city/hydrants.js';
+import { bankFloor, planRiverwalk } from './city/riverwalk.js';
 import { createHydrants } from './game/hydrants.js';
 import { createProps, parkPlots, setAutumn, setHoliday } from './city/props.js';
 import { createLeaves } from './game/leaves.js';
@@ -164,7 +165,7 @@ import { skateRect, skateSolids, skateHeight } from './city/skatepark.js';
 import { createClouds } from './game/clouds.js';
 import { createCarGhosts } from './game/carghosts.js';
 import { createRoadwork } from './game/roadwork.js';
-import { createStreetProps, planStreetProps, planSquareProps, SQUARE_KINDS } from './game/streetprops.js';
+import { createStreetProps, planParkBenches, planStreetProps, planSquareProps, SQUARE_KINDS } from './game/streetprops.js';
 import { createFire } from './game/fire.js';
 import { createGarbage, planTrashPiles, PROP_KEEP_OUT } from './game/garbage.js';
 import {
@@ -1181,6 +1182,7 @@ if (river) {
   scene.add(river.group);
   markOccluder(river.shell);
   if (river.ramps) markOccluder(river.ramps);
+  if (river.sandbar) markOccluder(river.sandbar.mesh);
 
   const bridgeRng = makeRng(seed + 55);
   for (const line of bridgeLines()) {
@@ -1344,7 +1346,7 @@ const lColumns = new URLSearchParams(window.location.search).get('ltrain') !== '
   ? (() => { const plan = planLTrain(); return plan ? plan.columns.map((a) => plan.world(a)) : []; })() : [];
 const grass = createGrass(makeRng(seed + 122), layout, props, {
   rng: makeRng(seed + 123),
-  areas: [northPark?.grass, parkShoreStrip?.grass, southShore?.grass].filter(Boolean),
+  areas: [northPark?.grass, parkShoreStrip?.grass, southShore?.grass, ...(river?.sandbar?.grass ?? [])].filter(Boolean),
   avoid: (x, z, reach) => lColumns.some((c) => Math.abs(x - c.x) < LTRAIN_DIMENSIONS.FOOTING_W / 2 + reach
     && Math.abs(z - c.z) < LTRAIN_DIMENSIONS.FOOTING_W / 2 + reach),
 }, graveyard ? { area: graveyard.grass, rng: makeRng(seed + 124) } : null);
@@ -3420,8 +3422,9 @@ const turf = tagFx(scene, () => createTurf(scene, makeRng(seed + 79)));
 // go where the camera can see them) and clear of the rain's street lamps. Run seed for the spray.
 const lampSpots = lamps?.spots.map((p) => ({ x: p.px, z: p.pz })) ?? [];
 const streetPropPlan = planStreetProps(makeRng(seed + 211), layout, [...lampSpots, ...(donutSite?.carPoints ?? [])]);
-// The square by the V has its own (café tables, newspaper boxes), after the plan the native bake reads.
-const streetProps = createStreetProps(scene, [...streetPropPlan, ...planSquareProps(layout)], { dust, rng: makeRng(runSeed + 212) });
+// The square by the V's (café tables, newspaper boxes) and the riverwalk's go after the plan the native bake reads.
+const riverwalk = planRiverwalk();
+const streetProps = createStreetProps(scene, [...streetPropPlan, ...planSquareProps(layout), ...riverwalk.props, ...planParkBenches(props)], { dust, rng: makeRng(runSeed + 212) });
 
 // Bags piled on the kerb at street corners, and the garbage truck that drives round collecting them
 // — see game/garbage.js. City seed for where the piles stand (clear of the lamps and the street
@@ -3596,14 +3599,14 @@ const hydrantPlan = planHydrants(makeRng(seed + 827), layout, (x, z, r) => neigh
   && !streetPropPlan.some((p) => Math.hypot(p.x - x, p.z - z) < 2.5)
   && !rampTruckPlan.some((p) => Math.hypot(p.x - x, p.z - z) < 7));
 NEIGHBOR_POINTS.push(...hydrantPlan.map((p) => ({ x: p.x, z: p.z, r: 0.45 })));
-const hydrants = createHydrants(scene, hydrantPlan, { rng: makeRng(runSeed + 829), airborne: airborneHeight });
+const hydrants = createHydrants(scene, [...hydrantPlan, ...riverwalk.hydrants], { rng: makeRng(runSeed + 829), airborne: airborneHeight });
 const NEIGHBOR_DOORS = NEIGHBORS_CLASSIC ? [] : entrances(cityFaces);   // the shop doors, for the lines
 const neighborRng = makeRng(runSeed + 941);
 const neighbors = NEIGHBORS_CLASSIC ? null : createNeighbors(scene, neighborRng, planNeighbors(neighborRng, {
   blocks: layout, benches: props.benches, clear: neighborClear,
   doors: NEIGHBOR_DOORS,
 }), {
-  watch: scatterWatch, clear: neighborClear, dancingAt,
+  watch: scatterWatch, clear: neighborClear, dancingAt, benchUp: streetProps.benchUp,
   // Following its lanes the taxi is only ever on the pavement during an overtake that chose it, and
   // nobody should jump at a car turning a corner. Steered, it can come from anywhere.
   reachable: () => steerFree || onBlock(traffic.taxi.x, traffic.taxi.z),
@@ -3969,6 +3972,10 @@ const foliageHits = freeDrive && FOLIAGE_FX ? (() => {
     const t = trees.get(key);
     if (!t || c.r > t.r) trees.set(key, { kind: 'tree', x: c.tx, z: c.tz, y: c.y, r: c.r, color: c.color });
   }
+  for (const t of river?.sandbar?.planted ?? []) {
+    const tree = trees.get(`${t.x},${t.z}`);
+    if (tree) tree.bank = true;
+  }
   for (const t of trees.values()) t.post = TREE_WALL && t.r >= BIG_TREE_R ? TRUNK_POST_R : 0;
   const beds = (props.beds ?? []).map((b) => ({
     kind: 'bed', x: b.x, z: b.z, y: KERB_H + b.radius * 0.6, r: b.radius, color: new THREE.Color(PALETTE.foliage),
@@ -3980,7 +3987,7 @@ const foliageHits = freeDrive && FOLIAGE_FX ? (() => {
 // moved the same vertices already, so the shake composes on top of it. At the holidays the bulbs in
 // the crowns and on the fir go with them, and the fir's star (game/holidaylights.js).
 const treeSway = foliageHits.length && TREE_SWAY
-  ? createTreeSway([propsMesh, canopyFuzz.mesh, ...(holidayLights?.meshes ?? [])]) : null;
+  ? createTreeSway([propsMesh, river?.sandbar?.mesh, canopyFuzz.mesh, ...(holidayLights?.meshes ?? [])]) : null;
 if (holidayLights && treeSway) holidayLights.sway = treeSway;
 const leaves = (fall && squall) || foliageHits.length
   ? createLeaves(scene, makeRng(runSeed + 337), fall && squall ? props.crowns.filter((c) =>
@@ -4026,7 +4033,8 @@ function driveThroughFoliage() {
       // at a crawl, full at 16 u/s (the gas top), and on up to `STRENGTH_MAX` at the Loco top (18.7).
       // Only the big ones — a median tree's crown and its bed share an anchor, so the bed would bend
       // with it.
-      if (treeSway && f.r >= BIG_TREE_R) treeSway.kick(f.x, f.z, vx, vz, 0.35 + speed / 16);
+      // The river banks' trees are all smaller than that, and stand clear of their planters' flowers.
+      if (treeSway && (f.r >= BIG_TREE_R || f.bank)) treeSway.kick(f.x, f.z, vx, vz, 0.35 + speed / 16);
       // 9 at a crawl to 25 at the Loco top: a crown torn through at speed is a shower.
       leaves.burst(f.x, f.y, f.z, f.r, f.color, Math.min(25, 8 + Math.round(speed * 0.9)),
         { vx, vz, groundY: FOLIAGE_GROUND_Y });
@@ -4188,7 +4196,8 @@ streetProps.onSmash(({ kind }) => {
   const square = SQUARE_KINDS.includes(kind);
   const again = square && fares.state.elapsed - squareComboAt < SQUARE_COMBO_GAP;
   if (square && !again) squareComboAt = fares.state.elapsed;
-  if (!fares.state.gameOver && !again) landCombo(square ? 'square' : kind === 'cart' ? 'hotdog' : 'mailbox');
+  // A bench is for the fun of it: no combo (Tyler, 2026-12-28).
+  if (!fares.state.gameOver && !again && kind !== 'bench') landCombo(square ? 'square' : kind === 'cart' ? 'hotdog' : 'mailbox');
   haptic('drift-kick');
   controller.kickShake(0.7);
   sfx?.play('crash', { gain: 0.35, rate: kind === 'cart' ? 1.35 : 1.6 });
@@ -5782,7 +5791,7 @@ if (wallRubble) scene.add(wallRubble.group);
 // Where a block of rubble comes to rest: the road, or the kerb's height anywhere off it.
 const rubbleGround = (x, z) => (freeDrive?.collider.onRoad(x, z) ? ROAD_Y : KERB_H + 0.01);
 // ...and without a stick there is no collider, so the hydrants ask the blocks themselves.
-const hydrantGround = (x, z) => (onBlock(x, z) ? KERB_H + 0.01 : ROAD_Y);
+const hydrantGround = (x, z) => bankFloor(x, z) ?? (onBlock(x, z) ? KERB_H + 0.01 : ROAD_Y);
 
 // The headstones, the statue and the two gates go over under the car like a post box — dust, stone, a thump, and
 // nothing off its speed or its HP (Tyler, 2026-12-22). Off the drawn taxi's box, streetprops' own
