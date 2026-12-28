@@ -4,6 +4,7 @@ import { bakeColor, setFinish, softenNormals, FINISH } from '../util/geo.js';
 import { color } from '../palette.js';
 import { flexible } from './flex.js';
 import { mirrorBallGeometry } from './mirrorball.js';
+import { HEAD } from './mohawk.js';
 
 // The shop's fun parts that stand on the taxi's roof: the goose (game/goose.js), the mirror ball
 // (game/disco.js) and the hats. Car-local, before TAXI_SCALE, each about its own foot.
@@ -368,7 +369,33 @@ export function dogCapGeometry() {
 }
 
 /**
+ * The shaved head under the mohawk, with a studded band round it. The hair is geometry/mohawk.js's, planted by
+ * geometry/taxi.js, because it bends.
+ */
+export function mohawkCapGeometry() {
+  // Squarer than a dome (`headAt` in geometry/mohawk.js, the same curve): the taxi sign's corners are inside it.
+  const head = (u, v) => {
+    const a = -u * Math.PI * 2;
+    const k = (v * Math.PI) / 2;
+    const r = Math.max(0, Math.cos(k)) ** 0.64;
+    return [Math.cos(a) * r * HEAD.long, Math.sin(k) * HEAD.high, Math.sin(a) * r * HEAD.wide];
+  };
+  const band = (u, v) => {
+    const a = -u * Math.PI * 2;
+    const out = 0.045 * Math.sin(v * Math.PI) ** 0.5;
+    return [Math.cos(a) * (HEAD.long + out), 0.01 + 0.17 * v, Math.sin(a) * (HEAD.wide + out)];
+  };
+  const parts = [skin(head, 40, 14, 'mohawkScalp'), skin(band, 40, 6, 'taxiTrim')];
+  for (let k = 0; k < 14; k++) {
+    const a = ((k + 0.5) / 14) * Math.PI * 2;
+    const stud = new THREE.ConeGeometry(0.055, 0.11, 10).rotateZ(-Math.PI / 2).translate(0.05, 0, 0).rotateY(-a);
+    parts.push(paint(stud.translate(Math.cos(a) * (HEAD.long + 0.03), 0.095, Math.sin(a) * (HEAD.wide + 0.03)), 'bumperChrome', FINISH.METAL));
+  }
+  return join(parts.map((p) => (p.index ? p.toNonIndexed() : p)));
+}
+
+/**
  * The hats by their shop ids. Each is about the middle of the underside of its brim, at the same size, so that
  * one `dressRoof` (geometry/taxi.js) puts any of them on any head.
  */
-export const HATS = Object.freeze({ sombrero: sombreroGeometry, beanie: beanieGeometry, cowboy: cowboyHatGeometry, dog: dogCapGeometry });
+export const HATS = Object.freeze({ sombrero: sombreroGeometry, beanie: beanieGeometry, cowboy: cowboyHatGeometry, dog: dogCapGeometry, mohawk: mohawkCapGeometry });

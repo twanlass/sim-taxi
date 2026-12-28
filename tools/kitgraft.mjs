@@ -21,6 +21,8 @@
  * A name the kit already has is refused: re-bake instead. The next full bake carries the same nodes
  * in the ordinary way, and nothing in the app can tell the difference.
  *
+ * The mohawk's hair goes in straight, as kit.mjs has it, since the app bends it itself.
+ *
  * Needs a dev server and Playwright on NODE_PATH, as kit.mjs does.
  */
 import { NATIVE_CITY } from './nativecity.mjs';
@@ -54,7 +56,9 @@ await page.waitForTimeout(Number(arg('wait', '4000')));
 names.push(...await page.evaluate(async (ids) => {
   const { traffic, scene } = window.__taxi;
   const { dogEarGeometry, dogTongueGeometry } = await import('/src/geometry/dogears.js');
-  const bends = { 'taxi-part-dog-ear-left': () => dogEarGeometry(-1), 'taxi-part-dog-ear-right': () => dogEarGeometry(1), 'taxi-part-dog-tongue': dogTongueGeometry };
+  const { crestGeometry } = await import('/src/geometry/mohawk.js');
+  const bends = { 'taxi-part-mohawk-crest': crestGeometry,
+    'taxi-part-dog-ear-left': () => dogEarGeometry(-1), 'taxi-part-dog-ear-right': () => dogEarGeometry(1), 'taxi-part-dog-tongue': dogTongueGeometry };
   const taxi = scene.getObjectByName('taxi');
   return ids.flatMap((id) => {
     // The monster wheels are five meshes of one part.

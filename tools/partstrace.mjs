@@ -24,6 +24,7 @@
  *   dog     points off its bent ears and tongue, driven at a speed that comes and goes, with a drift in it
  *   paint   the paint exhaust: its color, the map once a second, the blobs in the air;
  *   oil     the plate, nozzle and stream, the slicks and points off their drawing, and the taxi's own spin
+ *   mohawk  points off its bent hair, driven at a speed that comes and goes
  *   disco   its spin and stars;  slide  the chrome wheels' flares
  *   figs    every figure on the board: place, turn, scale, limbs
  *
@@ -97,6 +98,8 @@ const { createSquawk } = await import('../src/game/squawk.js');
 const { createDisco, dancingAt } = await import('../src/game/disco.js');
 const { dogEarGeometry, dogTongueGeometry } = await import('../src/geometry/dogears.js');
 const { createDog } = await import('../src/game/dog.js');
+const { crestGeometry } = await import('../src/geometry/mohawk.js');
+const { createMohawk } = await import('../src/game/mohawk.js');
 const { createPaintTrail } = await import('../src/game/painttrail.js');
 const { createCollisions, TAXI_HP } = await import('../src/sim/collisions.js');
 const { createSlideSparks } = await import('../src/game/slidesparks.js');
@@ -124,10 +127,10 @@ const baked = JSON.parse(readFileSync(arg('fares', 'native/RocketRides/Data/fare
   setHeightField({ ...baked.field, heights: new Float32Array(raw.buffer, raw.byteOffset, raw.byteLength / 4) });
   setTapSites(...baked.tapBoxes.map((b) => new THREE.Box3(new THREE.Vector3(...b.min), new THREE.Vector3(...b.max))));
 }
-// What bends, straight as they are built: the kit bakes them this way too.
+// What bends, straight as it is built: the kit bakes it this way too.
 writeFileSync(arg('flex', 'partstrace-flex.json'), JSON.stringify(Object.fromEntries(
   [['coil', gloveSpringGeometry()], ['seat', seatSpringGeometry()], ['neck', gooseNeckGeometry()],
-    ['ear-left', dogEarGeometry(-1)], ['ear-right', dogEarGeometry(1)], ['tongue', dogTongueGeometry()]].map(([k, g]) => [k,
+    ['ear-left', dogEarGeometry(-1)], ['ear-right', dogEarGeometry(1)], ['tongue', dogTongueGeometry()], ['crest', crestGeometry()]].map(([k, g]) => [k,
     { positions: Array.from(g.attributes.position.array), normals: Array.from(g.attributes.normal.array) }]))));
 
 const KERB_TOP = 0.35;
@@ -153,6 +156,8 @@ const SCENARIOS = [
   { name: 'all', parts: { glove: 1, bar: 1, magnet: 1, goose: 1, disco: 1 }, run: 18, hop: 0.7, seconds: 150, chased: true, slide: true },
   { name: 'dog', parts: { dog: 1, bar: 1 }, run: 19, hop: 0.8, seconds: 90, crash: 50, reset: 70 },
   { name: 'dog-seat', parts: { dog: 1, eject: 1, engine: 1 }, run: 20, hop: 0.9, seconds: 60 },
+  { name: 'mohawk', parts: { mohawk: 1 }, run: 21, hop: 0.8, seconds: 60, reset: 40 },
+  { name: 'mohawk-seat', parts: { mohawk: 1, eject: 1 }, run: 22, hop: 0.9, seconds: 60 },
 ];
 for (const sc of SCENARIOS) if (process.argv.includes('--only') && arg('only') !== sc.name) sc.skip = true;
 
@@ -196,6 +201,7 @@ for (const sc of SCENARIOS) {
   const puddles = createOilPuddles(scene);
   const squawk = createSquawk(scene);
   const ball = drawn.partMesh('disco').getObjectByName('taxi-part-disco-ball');
+  const mohawk = createMohawk({ taxi, group, fitted: () => worn('mohawk'), pose: drawn.setMohawk });
   const disco = createDisco({ scene, taxi, fitted: () => worn('disco'), setSpin: drawn.spinDisco,
     back: -(DISCO.x - Math.sin(DISCO.tilt) * DISCO.up) * TAXI_SCALE, ballAt: (out) => ball.getWorldPosition(out) });
   const dog = createDog({ taxi, group, fitted: () => worn('dog'), pose: drawn.setDog });
@@ -267,7 +273,7 @@ for (const sc of SCENARIOS) {
     taxi.kickCharge = taxi.slideLevel;
     if (sc.slide && n % 360 === 240) slide.fire(taxi);
     if (sc.reset && n === Math.round(sc.reset / DT)) {
-      group.updateMatrixWorld(true); fares.reset(); glove.reset(); magnet.reset(); ejector.reset(); jet.reset(); goose.reset(); squawk.reset(); oil.reset(); disco.reset(); dog.reset(); trail.reset();
+      group.updateMatrixWorld(true); fares.reset(); glove.reset(); magnet.reset(); ejector.reset(); jet.reset(); goose.reset(); squawk.reset(); oil.reset(); disco.reset(); dog.reset(); mohawk.reset(); trail.reset();
       say('reset');
     }
     // Where everybody was, so a jump down the timetable is not something the traffic has to survive.
@@ -320,6 +326,12 @@ for (const sc of SCENARIOS) {
       taxi.drift = t % 7 > 5 ? {} : null;
       dog.update(DT);
       Object.assign(taxi, { v, drift });
+    }
+    if (worn('mohawk')) {
+      const { v } = taxi;
+      taxi.v = 24 * Math.max(0, Math.sin(t * 0.7));
+      mohawk.update(DT);
+      taxi.v = v;
     }
     // A shift every 45 s, Loco half the time, and jumps big enough to splat.
     taxi.boost = worn('paint') && t % 8 < 4;
@@ -399,6 +411,7 @@ for (const sc of SCENARIOS) {
         row.paint.map = sum;
       }
     }
+    if (worn('mohawk')) row.mohawk = points(group.getObjectByName('taxi-part-mohawk-crest'));
     if (sc.slide) row.slide = slide.flares.map((f) => (f.visible ? v3(f.scale) : null));
     row.figs = fares.slots.filter((s) => s.passenger.group.visible).map((slot) => {
         const p = slot.passenger;

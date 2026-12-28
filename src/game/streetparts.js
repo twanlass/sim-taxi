@@ -13,7 +13,7 @@ import { createTumble } from './tumble.js';
  *
  * The ids are the shop's (agreed with the garage thread, 2026-12-24): `bar` ram bar, `engine` hot rod,
  * `jet` rocket engine, `tyres` chrome wheels, `monster` monster wheels (game/rollover.js), `cham` chameleon paint, and the new `glove`, `magnet`, `oil`, `eject`, `goose`,
- * `disco`, the `paint` exhaust, `siren` and the hats (`sombrero`, `beanie`, `cowboy`, `dog`). The ram bar, hot rod, rocket and wheels are numbers on the drive and live in `gearFor`
+ * `disco`, the `paint` exhaust, `siren` and the hats (`sombrero`, `beanie`, `cowboy`, `dog`, `mohawk`). The ram bar, hot rod, rocket and wheels are numbers on the drive and live in `gearFor`
  * (game/upgrades.js); the extra `life` is game/extralife.js; the rest are behaviours, and live here.
  *
  * Pure of the DOM and the renderer, over the sim's own car objects, so tools/probe.mjs can run them.
@@ -21,8 +21,8 @@ import { createTumble } from './tumble.js';
 
 // `disco` shares the goose's spot on the roof, `jet` and `eject` the magnet's on the trunk, and there is one hat at a time
 // and one item (`spot`, game/upgrades.js), so `all` is the goose, the magnet, the sombrero and the oil.
-const NOT_IN_ALL = ['jet', 'monster', 'eject', 'disco', 'siren', 'beanie', 'cowboy', 'dog', 'life'];
-export const PART_IDS = Object.freeze(['bar', 'engine', 'jet', 'tyres', 'monster', 'cham', 'glove', 'magnet', 'oil', 'eject', 'goose', 'disco', 'paint', 'siren', 'sombrero', 'beanie', 'cowboy', 'dog', 'life']);
+const NOT_IN_ALL = ['jet', 'monster', 'eject', 'disco', 'siren', 'beanie', 'cowboy', 'dog', 'life', 'mohawk'];
+export const PART_IDS = Object.freeze(['bar', 'engine', 'jet', 'tyres', 'monster', 'cham', 'glove', 'magnet', 'oil', 'eject', 'goose', 'disco', 'paint', 'siren', 'sombrero', 'beanie', 'cowboy', 'dog', 'mohawk', 'life']);
 
 /**
  * `?parts=glove,magnet` (or `all`) puts parts on the taxi without going to the shop, for testing.

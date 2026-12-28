@@ -817,6 +817,11 @@ export const PALETTE = {
   pupEar: '#5A301A',
   pupLining: '#E79C8C',
   pupCrease: '#D8466A',
+  // The mohawk (geometry/mohawk.js): hot pink, dark at the root and pale at the tip, on a shaved head.
+  mohawkScalp: '#3A3442',
+  mohawkRoot: '#E3148A',
+  mohawkHair: '#FF45AC',
+  mohawkTip: '#FFC6E6',
   partGold: '#E0A93A',
   partFog: '#FFE9A8',
   partTail: '#B3231C',
