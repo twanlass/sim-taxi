@@ -3477,7 +3477,7 @@ calls `setTaxiFit` for the four looks above and hands the rest to the rig, the c
 - **The monster wheels** are five nodes, `taxi-part-monster-*`, grafted the same way
   (`--worn monster-front-left,monster-front-right,monster-rear-left,monster-rear-right,monster-frame`). `TaxiPartsRig`
   hangs the front pair on the stock wheels so they steer. `Car.ride` stands the taxi up, `Game/Rollover.swift` is
-  the climb and the flat cars, and `Collisions.rolls` picks the contact. In the cloud, six runs of the collisions and the
+  the climb and the flat cars, and `Collisions.rolls` picks the contact. In the cloud, six runs of the collisions, the getting up and the
   climb together agree with the web's to 1e-7 over 2520 frames. The drawing has not been run on a device.
 - **The rider in the ejector seat is posed in the world every frame,** where the web hangs them off the seat.
   The crash tape gets them as a node of their own (`SeatedRiderNode`, `GuestTape.swift`). The air behind an

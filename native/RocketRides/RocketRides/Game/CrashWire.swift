@@ -289,7 +289,20 @@ final class CrashWire {
         collisions.onBump { [unowned self] e in self.bumped(e) }
         collisions.onCrush { [unowned self] e in self.crushLanding(e) }
         collisions.onRoll { [unowned self] e in self.rolledOver(e) }
-        rollover = Rollover(taxi: game.traffic.taxi, onGone: { [unowned self] car, node in
+        rollover = Rollover(taxi: game.traffic.taxi, room: { [unowned self] car in
+            switch game.traffic.flatHasRoom(car) { case .some(true): return .yes; case .some(false): return .wait; case .none: return .never }
+        }, onPop: { [unowned self] car in
+            game.fx?.dust.burst(car.x, car.z, car.yaw, 18, 0.6, ring: 1, linger: 0.5)
+            game.onCrashCue?(.ejectionLand(hard: 0.4))
+        }, onUp: { [unowned self] car in
+            // The traffic draws it again from this frame on, in the slot its shell had. A guest's owner does.
+            for shell in flatShells where shell.car === car { (shell.guest as? GuestWreck)?.draw = nil }
+            flatShells.removeAll { $0.car === car }
+            game.traffic.restorePaint(car)
+            scorched.removeAll { $0 === car }
+            game.traffic.unflatten(car)
+        }, onGone: { [unowned self] car, node in
+            car.flat = false
             guard let at = flatShells.firstIndex(where: { $0.car === car }) else { return }
             let shell = flatShells.remove(at: at)
             game.fx?.dust.burst(shell.node.position.x, shell.node.position.z, car.yaw, 10, 0.6)
@@ -301,7 +314,7 @@ final class CrashWire {
             game.camera.kickShake(ROLL_SHAKE * 1.3)
             game.onSound?(.haptic("bump"))
         }, revive: { [unowned self] car in
-            if car.police || car.guest { return true }
+            if car.police || car.guest || !game.traffic.cars.contains(where: { $0 === car }) { return true }
             guard game.traffic.reviveCar(car) else { return false }
             game.traffic.restorePaint(car)
             scorched.removeAll { $0 === car }
@@ -579,7 +592,8 @@ final class CrashWire {
 
     /// main.js `collisions.onRoll`: the monster wheels went up a car. No fireball: it goes flat and lies there.
     private func rolledOver(_ e: RollEvent) {
-        if e.other.robo, game.flow?.shareOn() == true { game.robotaxis?.disable(e.other) }
+        e.other.flat = true
+        if e.other.robo { game.robotaxis?.disable(e.other, seconds: 0) }     // no longer than it is flat
         let shell = shellOf(e.other)
         flatShells.append(shell)
         rollover.flatten(e.other, shell.node)

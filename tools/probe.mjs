@@ -221,6 +221,7 @@ import { createPerson, HIGHLIGHT_EMISSIVE as RIDER_HIGHLIGHT, PERSON_HIP } from 
 import { SEAT } from '../src/geometry/ejectorseat.js';
 import { POP_SCALE_DIAMOND, POP_SCALE_RIDER, POP_TIME } from '../src/game/selectpop.js';
 import { createTaxiMesh, taxiSideToward, taxiDoorPoint } from '../src/geometry/taxi.js';
+import { createTape } from '../src/game/replay.js';
 import { STREET, streetParts } from '../src/geometry/streettaxi.js';
 import { setSantaHat, spineAt, HAT_X, CONE_BASE, BAND_R, HAT_SCALE } from '../src/geometry/santahat.js';
 import { isCarOffScreen } from '../src/game/taxifinder.js';
@@ -10345,14 +10346,14 @@ function rideToPickup() {
 // The taxi held on a straight line into parked traffic, with game/rollover.js drawing the climb.
 {
   const { ROLL_MIN, ROLL_KEEP } = await import('../src/sim/collisions.js');
-  const { createRollover, FLAT_FOR } = await import('../src/game/rollover.js');
-  const stage = ({ v = 24, gaps = [6], monster = true, truck = false, turn = 0 }) => {
-    const cars = gaps.map((x) => ({ x, z: 0, yaw: 0, v: 0, lane: { length: 999, path: { tangentAt: () => ({ x: 1, z: 0 }) } }, s: 100, d: 0, state: 'drive', isTruck: truck }));
-    const taxi = { isTaxi: true, x: 0, z: 0, yaw: 0, v, hp: TAXI_HP, boost: true, monster, state: 'drive' };
+  const { createRollover, riseAt, FLAT_FOR } = await import('../src/game/rollover.js');
+  const stage = ({ v = 24, gaps = [6], monster = true, truck = false, turn = 0, hp = TAXI_HP, z = 0, room = () => true }) => {
+    const cars = gaps.map((x) => ({ x, z, yaw: 0, v: 0, lane: { length: 999, path: { tangentAt: () => ({ x: 1, z: 0 }) } }, s: 100, d: 0, state: 'drive', isTruck: truck }));
+    const taxi = { isTaxi: true, x: 0, z: 0, yaw: 0, v, hp, boost: true, monster, state: 'drive' };
     if (turn) for (const c of cars) c.yaw = turn;
     const run = createCollisions([taxi, ...cars], taxi, { bumpStop: true, hitType: true });
-    let rolled = 0; let bumps = 0; let back = 0; let lift = 0; let landed = 0; let after = null;
-    const over = createRollover({ taxi, revive: () => { back++; return true; }, onLand: () => { landed++; } });
+    let rolled = 0; let bumps = 0; let back = 0; let lift = 0; let landed = 0; let after = null; let rose = 0;
+    const over = createRollover({ taxi, room, onUp: () => { rose++; }, revive: () => { back++; return true; }, onLand: () => { landed++; } });
     run.onRoll(({ other }) => { rolled++; over.flatten(other); });
     run.onBump(() => bumps++);
     run.onImpact(() => bumps++);
@@ -10364,23 +10365,98 @@ function rideToPickup() {
       taxi.x += taxi.v / 60;
       lift = Math.max(lift, taxi.over.lift);
     }
-    return { rolled, bumps, back, lift, landed, after, hp: taxi.hp, over: taxi.over, stalled: Boolean(taxi.stalled) };
+    return { rolled, bumps, back, rose, flat: over.flats().length, lift, landed, after, hp: taxi.hp, over: taxi.over, stalled: Boolean(taxi.stalled) };
   };
   const one = stage({});
-  check('the monster wheels go over a car: no HP, a third of the speed, up and back down, and the car comes back',
+  check('the monster wheels go over a car: no HP, a third of the speed, up and back down, and the car gets up again',
     one.rolled === 1 && one.bumps === 0 && one.hp === TAXI_HP && Math.abs(one.after - 24 * ROLL_KEEP) < 0.5
-      && one.lift > 0.35 && one.lift < 1.25 && one.landed === 1 && one.over.lift === 0 && one.over.pitch === 0 && one.back === 1 && FLAT_FOR < 8,
-    `${one.rolled} rolled, ${one.bumps} hits, ${one.after?.toFixed(1)} u/s after, ${one.lift.toFixed(2)} up, ${one.back} back`);
+      && one.lift > 1.2 && one.lift < 2 && one.landed === 1 && one.over.lift === 0 && one.over.pitch === 0 && one.rose === 1 && one.back === 0 && one.flat === 0 && FLAT_FOR < 8,
+    `${one.rolled} rolled, ${one.bumps} hits, ${one.after?.toFixed(1)} u/s after, ${one.lift.toFixed(2)} up, ${one.rose} got up`);
+  const crowded = stage({ room: () => false });
+  const written = stage({ room: () => null });
+  check('a flat car waits for something standing over it, but not for ever, and only one taken off the road goes', crowded.rose === 1 && crowded.back === 0 && written.rose === 0 && written.back === 1);
+  check('getting up ends at its own height, on the road, and never goes under it', riseAt(9).tall === 1 && Math.abs(riseAt(1.59).tall - 1) < 0.02 && riseAt(1.59).hop < 1e-6
+    && Array.from({ length: 160 }, (_, k) => riseAt(k / 100)).every((r) => r.tall > 0.3 && r.tall < 1.45 && r.hop >= 0));
+  check('it swells past its own size as it pops', Math.max(...Array.from({ length: 160 }, (_, k) => riseAt(k / 100).tall)) > 1.3);
   const queue = stage({ gaps: [6, 10, 14, 18, 22] });
   check('a queue still stops it: two or three go flat at Loco and the next is a hit',
-    queue.rolled >= 2 && queue.rolled <= 3 && queue.bumps >= 1 && queue.stalled && queue.hp < TAXI_HP, `${queue.rolled} rolled, ${queue.bumps} hits`);
+    queue.rolled >= 2 && queue.rolled <= 3 && queue.bumps >= 1 && queue.stalled && queue.hp === TAXI_HP, `${queue.rolled} rolled, ${queue.bumps} hits`);
   const apart = stage({ gaps: [6, 28, 50] });
   check('cars a street apart are each gone over', apart.rolled === 3 && apart.bumps === 0, `${apart.rolled} rolled, ${apart.bumps} hits`);
+  // In the real traffic: flat in the middle of a lane, with another car coming up behind it.
+  {
+    const fTraffic = createTraffic(makeRng(seed + 46), new THREE.Scene(), CARS_DEFAULT);
+    fTraffic.warmup(1);
+    const [flat, behind] = fTraffic.cars.filter((o) => !o.isTaxi && !o.isTruck && !o.police);
+    const lane = cityNetwork().lanes.find((l) => l.length > 14 && l.gi != null) ?? cityNetwork().lanes.find((l) => l.length > 14);
+    for (const o of fTraffic.cars) if (o !== flat && o !== behind) o.staged = true;
+    const put = (car, s) => { Object.assign(car, { lane, s, state: 'drive', turn: null, turnT: 0, v: 0, knock: null, stun: 0 }); };
+    put(flat, 9);
+    put(behind, 1);
+    for (let f = 0; f < 3; f++) fTraffic.update(1 / 60);
+    fTraffic.wreckShell(flat);
+    flat.flat = true;
+    const at = { x: flat.x, z: flat.z };
+    let closest = Infinity;
+    for (let f = 0; f < 60 * 3; f++) { fTraffic.update(1 / 60); closest = Math.min(closest, Math.hypot(behind.x - at.x, behind.z - at.z)); }
+    const waited = behind.v < 0.5 && behind.state === 'drive' && behind.lane === lane;
+    const lay = Math.hypot(flat.x - at.x, flat.z - at.z);
+    const clear = fTraffic.flatHasRoom(flat);
+    fTraffic.unflatten(flat);
+    for (let f = 0; f < 60 * 20 && Math.hypot(flat.x - at.x, flat.z - at.z) < 4; f++) fTraffic.update(1 / 60);
+    check('the car behind a flat one waits, and it drives on from where it lay', waited && closest > CAR_LEN && lay === 0 && clear === true
+      && Math.hypot(flat.x - at.x, flat.z - at.z) >= 4 && Math.hypot(behind.x - flat.x, behind.z - flat.z) > CAR_LEN, `${closest.toFixed(2)} apart, waited ${waited}, room ${clear}, drove on ${Math.hypot(flat.x - at.x, flat.z - at.z).toFixed(1)}, then ${Math.hypot(behind.x - flat.x, behind.z - flat.z).toFixed(1)} apart`);
+  }
   const slow = stage({ v: ROLL_MIN - 1 });
   const big = stage({ truck: true });
   const plain = stage({ monster: false });
   check('too slow, a truck, or stock wheels, and it is an ordinary hit',
-    [slow, big, plain].every((r) => r.rolled === 0 && r.bumps >= 1 && r.hp < TAXI_HP));
+    [slow, big, plain].every((r) => r.rolled === 0 && r.bumps >= 1) && big.hp < TAXI_HP && plain.hp < TAXI_HP);
+  const corner = stage({ hp: 0.5, z: 1.7, turn: 0.9 });
+  const wreck = stage({ hp: 0.5, truck: true });
+  check('no car costs the monster wheels HP, not on their last half point, and a truck still wrecks them',
+    slow.hp === TAXI_HP && corner.hp === 0.5 && wreck.hp <= 0, `${corner.rolled} rolled, ${corner.bumps} hits, ${corner.hp} left; truck ${wreck.hp}`);
+  // A robo-taxi, a photographer, the racer: their body is their owner's, hidden while the flat one lies there.
+  {
+    const gTraffic = createTraffic(makeRng(seed + 47), new THREE.Scene(), 4);
+    const guest = gTraffic.enterGuest({ x: 0, z: 0 }, { isTruck: false });
+    const body = new THREE.Group();
+    gTraffic.wearSkin(guest, () => {}, body);
+    guest.guestWreck = () => { body.visible = false; return new THREE.Group(); };
+    guest.guestMend = () => { body.visible = true; };
+    gTraffic.wreckShell(guest);
+    guest.flat = true;
+    const hid = !body.visible;
+    const can = gTraffic.flatHasRoom(guest);
+    gTraffic.unflatten(guest);
+    const { x, z } = guest;
+    for (let f = 0; f < 60 * 25 && Math.hypot(guest.x - x, guest.z - z) < 4; f++) gTraffic.update(1 / 60);
+    check('a flat robo-taxi, racer or photographer gets up too, and is drawn again', hid && can !== null && body.visible && Math.hypot(guest.x - x, guest.z - z) >= 4);
+    gTraffic.retireGuest(guest);
+    check('...unless its owner has taken it off the road', gTraffic.flatHasRoom(guest) === null);
+  }
+  // A highlight from before the wheels were bought plays back with them hidden: it wants its old ones.
+  {
+    const car = createTaxiMesh();
+    const drawn = () => {
+      const front = car.group.getObjectByName('taxi-wheel-left').geometry.drawRange.count;
+      const shell = car.group.getObjectByName('taxi-shell').geometry.drawRange.count;
+      return front === Infinity && shell === Infinity;
+    };
+    const tape = createTape(new THREE.Scene(), { roots: [car.group], onApply: () => car.stockWheels() });
+    const stock = drawn();
+    for (const t of [0, 0.1, 0.2]) tape.record(t);
+    const lift = tape.lift(0, 0.2);
+    while (!lift.step(9));
+    car.setParts({ monster: 1 });
+    const swapped = !drawn();
+    tape.record(5);
+    tape.capture();
+    lift.clip.apply(0.1);
+    const then = drawn() && !car.partMesh('monster')?.visible;
+    tape.restore();
+    check('a clip from before the shop\'s wheels were bought shows the wheels it was driven on', stock && swapped && then && !drawn(), `${stock} ${swapped} ${then} ${!drawn()}`);
+  }
 }
 
 // --- The extra life: the ghost, the new taxi, and what cannot touch it ---------------------------

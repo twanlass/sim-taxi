@@ -585,6 +585,8 @@ final class Car {
     var noseReach = TAXI_NOSE
     /// Between a wreck and the end of the new taxi's flash (Game/ExtraLife.swift): nothing can hurt, wreck or bust it.
     var untouchable = false
+    /// Under the monster wheels, and still in its lane: `crashed` too, until it gets up (Game/Rollover.swift).
+    var flat = false
     var instanceIndex = -1
     var x = 0.0, z = 0.0, yaw: Double
     var crashed = false, staged = false
@@ -674,6 +676,8 @@ final class Car {
     var shownLift = 0.0, shownPitch = 0.0, shownBarrel = 0.0, shownFlip = 0.0
     var wear: Wear? = nil
     var guestWreck: (() -> AnyObject?)? = nil
+    /// Puts back what `guestWreck` hid, for one that got up again (Game/Rollover.swift).
+    var guestMend: (() -> Void)? = nil
     // game/freedrive.js
     var free = false
     var freeSlip = 0.0

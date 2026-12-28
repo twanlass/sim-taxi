@@ -86,7 +86,10 @@ final class Police {
     }
     func update(_ dt: Double) {
         state.flash += dt
-        if let cop = state.cop, !cop.police || cop.crashed { shed() }
+        if let cop = state.cop, !cop.police || (cop.crashed && !cop.flat) { shed() }
+        // Flat under the monster wheels: the same, and it is back once the car is up.
+        let flat = state.cop?.flat ?? false
+        if state.cop != nil { shellVisible = !flat }
         if state.loose != nil && !state.loose!.done {
             state.loose!.v = min(LOOSE_SPEED, state.loose!.v + LOOSE_ACCEL * dt)
             let loose = state.loose!
@@ -103,7 +106,7 @@ final class Police {
         opacity = state.fade
         state.cop?.skinLamps = state.fade
         castShadow = state.fade >= 0.5
-        let shown = state.bar == "patrol" && !patrolLights ? "off" : state.bar
+        let shown = flat || (state.bar == "patrol" && !patrolLights) ? "off" : state.bar
         state.lit = (state.cop != nil || state.loose != nil) && shown != "off"
         state.chasing = state.lit && state.bar == "strobe"
         if !state.lit || state.fade < 0.5 {

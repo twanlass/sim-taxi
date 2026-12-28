@@ -315,6 +315,7 @@ export function createRoboTaxis({
     car.route = [];
     traffic.wearSkin(car, skinFor(robo), robo.rig.group);
     car.guestWreck = wreckFor(robo);
+    car.guestMend = () => { robo.rig.shell.visible = true; };
     robo.car = car;
     robo.rig.group.position.set(car.x, 0, car.z);
     robo.rig.shell.visible = true;
@@ -517,7 +518,7 @@ export function createRoboTaxis({
   /** Rammed: stand still for DOWN_SECONDS, letting go of any claim. See DOWN_SECONDS. */
   function disable(car, seconds = DOWN_SECONDS) {
     const robo = robos.find((r) => r.car === car);
-    if (!robo || car.crashed || robo.phase === 'off' || robo.phase === 'leaving') return false;
+    if (!robo || (car.crashed && !car.flat) || robo.phase === 'off' || robo.phase === 'leaving') return false;
     // Hit again while down: the clock starts over, the way a second ram should read.
     if (robo.phase !== 'down') robo.resume = robo.ride ? 'ride' : 'hunt';
     // The rider aboard, or on their way in, tumbles out for the taxi to take.
@@ -542,7 +543,8 @@ export function createRoboTaxis({
   }
 
   function downTick(robo, dt) {
-    robo.down -= dt;
+    // Under the monster wheels (game/rollover.js) it is down for as long as it is flat, and off as it pops up.
+    if (!robo.car.flat) robo.down -= dt;
     robo.sparkIn -= dt;
     if (robo.sparkIn <= 0) {
       robo.sparkIn = SPARK_EVERY * (0.5 + rng.next());
@@ -585,7 +587,7 @@ export function createRoboTaxis({
         car.roboDwell = shift.dwell;
       }
       // The taxi wrote it off. The wreck path has the body; another one comes along later.
-      if (car?.crashed) {
+      if (car?.crashed && !car.flat) {
         // Written off with a rider in it: out they come too, unless there is nowhere to put them.
         if (robo.ride && spill && fares.robotSpill(robo.ride, car, taxi)) state.spilled += 1;
         else if (robo.ride) fares.robotLose(robo.ride);
@@ -605,6 +607,7 @@ export function createRoboTaxis({
       } else if (robo.car) {
         robo.t += robo.phase === 'hunt' ? 0 : dt;
         if (robo.phase === 'down') downTick(robo, dt);
+        else if (robo.car.flat) { /* Not going anywhere until it is up again. */ }
         else if (robo.phase === 'leaving') {
           wander(robo);
           if (robo.fade === 0) retire(robo);

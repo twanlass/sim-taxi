@@ -174,9 +174,16 @@ final class TaxiPartsRig {
         for w in wheels { show(w, parts.tyres) }
         for w in monster { show(w, parts.monster) }
         show(monsterFrame, parts.monster)
-        if parts.wheels != fit.wheels { wheelsVersion += 1 }
         fit = parts
+        stockWheels()
         paint.set(parts.cham)
+    }
+
+    /// The stock wheels, unless the garage's are showing. Read off the nodes, because the reel calls it too: a
+    /// clip from before the wheels were bought has the garage's hidden, and wants the old ones back.
+    func stockWheels() {
+        let gone = (wheels + monster).contains { $0.visible }
+        if gone != stockGone { stockGone = gone; wheelsVersion += 1 }
     }
 
     /// About each wheel's own axle, inside whatever steering its parent is doing. The stock wheels are
@@ -194,7 +201,7 @@ final class TaxiPartsRig {
 
     // MARK: The patches
 
-    private var wheelsVersion = 0
+    private var wheelsVersion = 0, stockGone = false
     private struct Coated { let name: String; let baked: BakedMesh; let coat: Chameleon.Coat }
     private var coated: [Coated]? = nil
     private var stock: [String: [Float]] = [:]
@@ -214,7 +221,7 @@ final class TaxiPartsRig {
             for name in ["taxi-shell", "taxi-wheel-left", "taxi-wheel-right"] {
                 if stock[name] == nil { stock[name] = bake(name)?.positions ?? [] }
                 guard var p = stock[name], !p.isEmpty else { continue }
-                if fit.wheels {
+                if stockGone {
                     // The shell keeps its body; a stock front wheel goes whole. Folded to its axle's
                     // height inside the bigger tire, where a triangle of no size draws nothing.
                     let from = name == "taxi-shell" ? (bodyVertices ?? p.count / 3) * 3 : 0

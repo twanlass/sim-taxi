@@ -234,7 +234,8 @@ final class Collisions {
         let closing = hypot(rvx, rvz)
         let impact = hitType ? hitImpact(closing, abs(rvx * pen.nx + rvz * pen.nz)) : closing
         if let hp = taxi.hp {
-            let damage = lethalPolice && other.police ? hp : armored(hitType ? impactDamage(impact) : bumpDamage(closing), taxi.armor)
+            // No car costs the monster wheels anything, met at any angle or speed. A truck does.
+            let damage = taxi.monster && !other.isTruck ? 0 : lethalPolice && other.police ? hp : armored(hitType ? impactDamage(impact) : bumpDamage(closing), taxi.armor)
             taxi.hp = max(0, hp - damage)
             if taxi.hp! > 0 {
                 bump(other, closing, damage, pen.cx, pen.cz, pen, impact)
