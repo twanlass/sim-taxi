@@ -829,6 +829,7 @@ final class Game {
         var out = WeatherInputs(look: look)
         if let squall = w.squall, look.wet.uRainWet > 0 || look.clouds.uCell.w > 0.5 { out.wetMap = squall.texData }
         if let snow = w.snow, look.snow.uSnow.x > 0 { out.tracks = snow.data; out.tracksVersion = snow.uploadVersion }
+        if let t = parts?.trail, t.uniforms.on { out.trail = t.data; out.trailVersion = t.uploadVersion; out.paint = t.uniforms }
         if look.boltVisible, let l = w.lightning { out.bolt = l.positions }
         if let rain = w.rain {
             out.mirrorSky = SIMD3(Float(rain.skyClear.r), Float(rain.skyClear.g), Float(rain.skyClear.b))
@@ -1361,6 +1362,7 @@ final class Game {
         story?.lateFx(dt)                                    // story: cop lights, cash trail, glows (L10286-10348)
         fx?.updateLate(dt, taxi: taxi, boosting: boost.isActive(), clock: crash?.simClock ?? waterTime)
         parts?.updateJet(dt, boosting: boost.isActive())
+        parts?.layPaint(dt)                                  // the paint exhaust
         parts?.updateSlides(dt)
         story?.streetFx(dt)                                  // L10284-10288: the racer's plume, the cops' and the race's rubber
         waterTime += dt
@@ -1915,6 +1917,7 @@ final class Game {
         var out = traffic.vehicleInstances(rig: rig)
         if let crash { out.merge(crash.instances()) { a, _ in a } }
         if let fx { out.merge(fx.instances()) { a, _ in a } }
+        if let parts { out.merge(parts.instances()) { a, _ in a } }
         if let wake = boats?.wake {
             out["boat-wake"] = InstanceSet(count: wake.alphas.count, matrices: wake.matrices, colors: [], alphas: wake.alphas)
         }

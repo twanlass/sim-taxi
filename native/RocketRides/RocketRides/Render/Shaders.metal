@@ -863,6 +863,7 @@ fragment FOut fs_main(VOut in [[stage_in]],
                       texture2d<float> wetMap [[texture(5), function_constant(useWeather)]],
                       texture2d<float> mirror [[texture(6), function_constant(useWeather)]],
                       texture2d<float> tracks [[texture(7), function_constant(useWeather)]],
+                      texture2d<float> trail [[texture(10), function_constant(useWeather)]],
                       constant Gloss& G [[buffer(6), function_constant(useGloss)]],
                       texture2d<float> glossCity [[texture(8), function_constant(useGloss)]]) {
     FOut o;
@@ -1087,6 +1088,9 @@ fragment FOut fs_main(VOut in [[stage_in]],
             albedo *= wetFoliage(in.wpos, albedo, wu, wetMap, weatherClamp);
         if ((d.flags & 4194304u) && wu.snow.x > 0.0)
             albedo = snowCover(albedo, in.wpos, (d.flags & 8388608u) != 0u, wu, tracks, weatherClamp);
+        // The paint exhaust's stripe, on everything the snow lies on and over the snow.
+        if ((d.flags & 4194304u) && wu.trail.x > 0.0)
+            albedo = trailPaint(albedo, in.wpos, (d.flags & 8388608u) != 0u, wu, trail, weatherClamp);
     }
     float3 lin;
     float share = 0.0;
