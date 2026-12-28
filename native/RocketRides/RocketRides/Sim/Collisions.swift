@@ -198,19 +198,20 @@ final class Collisions {
                 lastTouch[ObjectIdentifier(other)] = (other, clock)
                 continue
             }
-            if !armed {
-                if !other.staged {
-                    shoveCar(other, pen.nx * pen.depth, pen.nz * pen.depth)
-                    lean(other, pen)
-                }
-                continue
-            }
+            // Before the boost is asked about: speed is what takes the monster wheels over a car, a drift kick's too.
             if rolls(other, pen) {
                 let speed = taxi.v
                 other.crashed = true
                 other.v = 0
                 taxi.v *= ROLL_KEEP
                 for cb in rollListeners { cb(RollEvent(x: pen.cx, z: pen.cz, speed: speed, taxi: taxi, other: other)) }
+                continue
+            }
+            if !armed {
+                if !other.staged {
+                    shoveCar(other, pen.nx * pen.depth, pen.nz * pen.depth)
+                    lean(other, pen)
+                }
                 continue
             }
             let touched = lastTouch[ObjectIdentifier(other)]?.at
@@ -266,8 +267,13 @@ final class Collisions {
     }
     /// Whether the taxi goes up and over `other` rather than into it.
     private func rolls(_ other: Car, _ pen: Penetration) -> Bool {
-        taxi.monster && !other.isTruck && crushable(other) && taxi.v >= ROLL_MIN
-            && cos(taxi.yaw) * pen.nx - sin(taxi.yaw) * pen.nz > ROLL_NOSE
+        if !taxi.monster || taxi.untouchable || other.isTruck || !crushable(other) { return false }
+        // Drifting, it is going sideways as well, and a car it slides into goes under too.
+        let slip = taxi.freeSlip, speed = hypot(taxi.v, slip)
+        if taxi.v < 0 || speed < ROLL_MIN { return false }
+        let nose = cos(taxi.yaw) * pen.nx - sin(taxi.yaw) * pen.nz
+        let side = -sin(taxi.yaw) * pen.nx - cos(taxi.yaw) * pen.nz
+        return max(nose, (nose * taxi.v + side * slip) / speed) > ROLL_NOSE
     }
     private func crush(_ other: Car, _ pen: Penetration) {
         let speed = taxi.v
