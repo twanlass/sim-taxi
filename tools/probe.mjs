@@ -26839,6 +26839,8 @@ let chopperOrder; // likewise
   {
     const seen = {};
     const groupBy = new Set();
+    const signSizes = new Set();
+    let signOdd = 0;
     let tipped = null;
     let two = null;
     for (const look of FLEET_LOOKS) {
@@ -26872,6 +26874,9 @@ let chopperOrder; // likewise
           at.top = Math.max(at.top, r.car.v);
           at.most = Math.max(at.most, r.rides.length);
           if (r.rides.some((q) => q.fare.party > 1)) groupBy.add(look);
+          // The sign, once a pop has had time to land: up when free or down, away with a rider.
+          if (r.t > 0.7 && ((r.phase === 'ride') === r.rig.sign.visible) && (r.phase === 'ride' || r.phase === 'down' || (r.phase === 'hunt' && !r.rides.length))) signOdd += 1;
+          if (r.t > 2 && r.rig.sign.visible) signSizes.add(`${look} ${r.rig.sign.scale.y.toFixed(2)}`);
           if (!tipped && r.phase === 'ride' && r.rides[0]?.fare.party === 3) {
             const { fare } = r.rides[0];
             qRobos.disable(r.car);
@@ -26897,6 +26902,8 @@ let chopperOrder; // likewise
       && seen.arrow.most === 2 && seen.blade.most === 1 && seen.prism.most === 1
       && FLEET_LOOKS.every((l) => seen[l].taken >= 2 && seen[l].dropped >= 1),
       FLEET_LOOKS.map((l) => `${l} ${seen[l].top.toFixed(1)} u/s, ${seen[l].most} aboard, ${seen[l].taken} taken, ${seen[l].dropped} home`).join('; '));
+    check('robo sign: up while free, away with a rider aboard, back up when rammed, and one size throughout',
+      signOdd === 0 && signSizes.size === 3, `${signOdd} frames wrong; ${[...signSizes].join(', ')}`);
     check('robo styles: only a Prism takes a group, and a ram tips everybody out onto corners and back on the board',
       [...groupBy].join() === 'prism' && Boolean(tipped?.empty && tipped.back && tipped.fare.party === 3)
       && Boolean(two?.empty && two.apart && two.back),

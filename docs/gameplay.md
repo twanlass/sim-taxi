@@ -3525,8 +3525,8 @@ still open (Tyler, 2026-11-30: "might just be timed shifts").
   map for the current spawn gap rather than a fixed wait.
 - **Ramming one** — any bump — stands it down for `DOWN_SECONDS` (10) where the hit left it
   (`disable` in game/robotaxi.js): its neon pulses between full orange
-  (`PALETTE.roboDown`) and black (`DOWN_PULSE`; a dim orange read as brown), its roof sign swells and
-  goes to white-noise static, a fountain of sparks comes out of the sign as it goes down, and every half second or so after
+  (`PALETTE.roboDown`) and black (`DOWN_PULSE`; a dim orange read as brown), its roof sign pops back
+  up and goes to white-noise static at the size it always is, a fountain of sparks comes out of the sign as it goes down, and every half second or so after
   that it shorts: electricity jumps from the sign to the wheels (`zap`) and it spits another few. The body is
   lurched over onto one side on a spring (twitching at each spark), its route line gone, and its
   claim dropped so that rider is free for the taxi or another robo-taxi, clock running again. A rider
@@ -3588,7 +3588,9 @@ are deliberate, against the house habit of smooth normals: the folds are the des
 They are drawn at `FLEET_SCALE` (1.1) and come out up to `FLEET_LEN` (5.6) long, half as long again
 as a car, so the car says so (`car.len`): traffic queues behind the drawn tail, and the collision
 envelope covers it with a third circle in the middle, as a box truck's does (`isLongBody` in
-sim/traffic.js). Each rider aboard is a lit **head and shoulders on the glass**, so the glass says how
+sim/traffic.js). Its **TAXI sign** does what [yours](#the-taxis-roof-sign) does, on the same pop and flip (`popArc`): up while
+it is free, away while anybody is aboard, back up when a ram tips them out (`tickSign`). It is one size,
+`SIGN_SIZE`, hit or not. Each rider aboard is a lit **head and shoulders on the glass**, so the glass says how
 many a ram would tip out. `?robolook=`
 picks one look, or `classic` for [the silver pod](gameplay-history.md#the-silver-robo-pod-until-2026-12-28).
 
