@@ -23531,6 +23531,24 @@ let chopperOrder; // likewise
           }
         }
       }
+      // ...and the bike lane down the river side of a bank road ends where the kerb starts to turn: no
+      // red or green paint on the road beside a corner's curve (Tyler, 2026-12-28).
+      let paint = 0;
+      let along = 0;
+      drawn.children[1].traverse((o) => {
+        const p = o.isMesh && o.geometry.getAttribute('position');
+        const c = p && o.geometry.getAttribute('color');
+        if (!c) return;
+        for (let v = 0; v < p.count; v++) {
+          if (p.getY(v) < 0.012 || p.getY(v) > 0.018) continue;
+          if (Math.max(c.getX(v), c.getY(v)) < 1.5 * Math.min(c.getX(v), c.getY(v))) continue;
+          const out = Math.max(kerbs.z0 - p.getZ(v), p.getZ(v) - kerbs.z1);
+          if (out < 0 || out > 4) continue;
+          along += 1;
+          if (bridgeLines().some((i) => Math.abs(p.getX(v) - bridgeSpan(i).cx) < bridgeSpan(i).half + BANK_CORNER - 0.01)) paint += 1;
+        }
+      });
+      check('...and the bike lanes along them stop where the curve starts', paint === 0 && along > 100, `${paint} of ${along} painted points`);
       check('the banks\' corners are rounded, on tarmac, and the wheels climb the kerb where it is drawn',
         wrong === 0 && tarmac > 60, `${wrong} of ${looked} points, ${tarmac} on the tarmac`);
     }

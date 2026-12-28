@@ -134,7 +134,7 @@ export const BANK_LAND = SANDBAR ? 7 : 0;
  * round the side walks here a bit?"). An ordinary kerb's 0.6 is held down by the building behind it, and
  * there is none here. It has to end short of `BANK_LAND`, where the bridge's own footway takes over.
  */
-export const BANK_CORNER = 4;
+export const BANK_CORNER = SANDBAR ? 4 : 0;
 export const RIVER_EXTRA = BIG_CITY || RIVER === 'classic' ? 0 : BLOCK * 0.25 + 2 * BANK_LAND;
 export const SPAN_Z = GRID_J * PITCH + RIVER_EXTRA;
 export const HALF_SPAN_X = SPAN_X / 2;
