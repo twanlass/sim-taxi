@@ -1961,7 +1961,7 @@ puts back the dark blurred well and the NES B and A discs.
 (`src/game/joystick.js`) queues the next turn, and the taxi takes it at the first corner that has
 that exit, carrying straight on through every corner until then. Boost and brake are unchanged,
 and moved to the right thumb: the gas sits at the right edge, the brake hangs off its left as
-ever, and the cargo box goes over the brake. There is no routing to
+ever, and the cargo box goes right of the stick. There is no routing to
 a fare: driving through a waiting rider's junction with the seat empty collects them, and driving
 through the drop-off's junction delivers — the same `ARRIVE_RADIUS` arrival as ever, with the
 "sent here" test ([Arrival requires direction](#arrival-requires-direction)) replaced by the seat
@@ -2232,6 +2232,7 @@ the sofa.
 | ✕ | Loco | ✕ presses the ringed button |
 | R2, R1 | Gas (free driving's gas pedal); Loco where there is no gas pedal | |
 | □, L2, L1 | Brake | |
+| △ | Use [the item](#the-item-slot) (E) | |
 | ○ | | Back |
 | Options | Pause | Back / resume |
 
@@ -2260,6 +2261,7 @@ With no pad, a desktop browser drives on WASD or the arrow keys (`game/keysteer.
 | S, ↓ | Brake (presses B); stopped, it backs up |
 | A, ← / D, → | Gas, and turn onto the street to the taxi's left / right |
 | Space | Loco |
+| E | Use [the item](#the-item-slot) |
 
 - **Every key moves the car** (Tyler: "make all keys, wasd, gas + direction"): A and D hold the
   gas while they turn, so a corner is one key, and S is the way back — brake, then reverse.
@@ -5557,8 +5559,9 @@ run. There are no levels.
 | Chrome wheels `tyres` | useful | a held drift charges a bigger boost | $60 |
 | Monster wheels `monster` | useful | drives over cars and flattens them, for a third of its speed each | $120 |
 | Boxing glove `glove` | useful | punches cars out of the way | $100 |
-| Extra life `life` | useful | the wreck's ghost floats up to heaven and a new taxi appears on the spot, once | $100 |
+| Extra life `life` | useful | the wreck's ghost floats up to heaven and a new taxi appears on the spot. **An item**: one use | $100 |
 | Rider magnet `magnet` | useful | riders fly off the curb to the taxi | $100 |
+| Oil slick `oil` | useful | tap to pour oil behind you; a cop that spins on it is out of the chase. **An item**: one use | $30 |
 | Ejector seat `eject` | fun | riders sit on the trunk looking back, and are fired off it from further off | $75 |
 | Chameleon `cham` | fun | cops lose the taxi twice as fast; new colours every shift | $75 |
 | Roof goose `goose` | fun | honks, and its squawk stuns whoever chases you | $40 |
@@ -5574,7 +5577,7 @@ run. There are no levels.
 
 The stock and the draw are `game/upgrades.js`, with the reasons for each effect's shape. What matters:
 
-- **Only a `built` part is ever offered**, so nothing is sold that does nothing. All eighteen are built. (The hats do nothing on purpose.)
+- **Only a `built` part is ever offered**, so nothing is sold that does nothing. All nineteen are built. (The hats do nothing on purpose.)
 - **One offer stands for a whole break** (a shift in Arcade, a day in Story). Driving out and back in
   shows the same parts, less what was bought, so the only way to new ones is the pack, once.
 - **The hats share one ticket in the draw**, and a deck never holds two. They do nothing, so with a ticket each six
@@ -5587,7 +5590,10 @@ The stock and the draw are `game/upgrades.js`, with the reasons for each effect'
   **It rides on one set of wheels:** the chrome ones or the monster ones.
   **And a taxi wears one hat:** the sombrero, the snow beanie, the cowboy hat, the mohawk, the shark head or the shark fin.
   Buying one takes off whichever is there, with no refund, and that one can be offered again. The card says so
-  in red first ("Replaces goose"), and trying one on lifts the old one off until the next card. `?parts=all` puts the chrome wheels, the goose, the magnet and the sombrero on; of a list, the last named wins.
+  in red first ("Replaces goose"), and trying one on lifts the old one off until the next card. `?parts=all` puts the chrome wheels, the goose, the magnet, the sombrero and the oil on; of a list, the last named wins.
+- **An item is used once, and the taxi carries one** (Tyler, 2026-12-28: "one time use", "only one equipped per round"):
+  the oil slick or the extra life (`spot: 'item'`), in [the item slot](#the-item-slot). The player taps the oil; the
+  extra life goes off by itself. One that is not used stays for the next shift, and buying another takes its place with no refund.
 - **The ram bar is double the HP** (Tyler, 2026-12-26), kept as half the damage of every hit so there is
   still one 0 to 100 scale. Nothing ever wrecked a fresh taxi in one hit; what wrecks it now is the fifth
   flat-out head-on rather than the third, or any hit it can no longer pay for. It used to halve small
@@ -5723,6 +5729,42 @@ drive and stay in `gearFor` (`game/upgrades.js`), and the chrome wheels are in t
 (`game/freedrive.js`). `?parts=glove` (a comma list, or `all`) puts parts on
 the taxi for testing without the shop, laid over whatever the shop fitted.
 
+### The item slot
+
+`game/itemslot.js`, `#item-slot` in `index.html`: the item the taxi is carrying, as its shop card's picture.
+**It stands over the gas, vertically centred on the screen** (Tyler, 2026-12-28: "so you could tap it with your thumb"), and
+clear of the gas station's boost arc. With no stick (tapping to drive) the gas is in the middle, so it is at the right edge.
+
+**The player says when, for the ones with `tap`** (Tyler, the same day: "let the player tap the button to use them when they
+want"). The oil was to go off by itself for its first evening. Those are a round yellow button that sinks under the thumb;
+E and a pad's △ press it too. One that goes off by itself, the extra life, is a smaller square tile, and a tap goes through
+it to the city.
+
+- **Only a press that starts on it counts.** A thumb that slides up off the gas stays the pedals' ([the pedal slide](#the-pedal-slide)).
+- **It works with the stick and the gas held**, by another finger.
+- **A tap that can't do anything shakes the button and spends nothing**: the oil with the taxi parked, in the air or off the road.
+
+Its rim runs down while an item is going, and it pops up and vanishes when it is used up. With no item there is no slot. An empty frame on shift 1 would ask a question
+nothing on the screen answers. It pops in as the taxi comes out of the garage with a new one.
+
+**To add an item:** give its entry in `game/upgrades.js` `spot: 'item'` and a `short` name, and have it call, in `main.js`,
+
+- `useItem(id)` once, when it is used up. That pops the slot and takes the part off the taxi.
+- `startItem(id, left)` before that, if it goes on for a while. `left` runs from 1 to 0 and the rim runs down with it.
+
+One the player sets off also has `tap: true`, and a line in `ITEM_FIRE` (`main.js`) that sets it off and answers whether it did.
+
+`itemOn(wornParts)` is the id of the one in hand. In the app they are `startItem`, `useItem` and a case in `tapItem` on
+`PartsWire`; the slot is `ItemSlotView` in `UI/HUDView.swift`, and its touches are `ControlsInput`'s.
+
+### What the taxi is carrying
+
+Right of the stick, on its centre line and just past where a thumb can put it: a head for the rider aboard, and beside it the
+package or the food (`#cargo-dock`). Tyler, 2026-12-28: "like super obvious all the things that you currently have". The
+rider's icon (`game/ridechip.js`) is the glyph they wore on the kerb, drawn flat from the same outlines and in the color
+their drop-off wears: a head each for a group, the bolt, the star. A load with nobody aboard stands in their place. Upright
+the two stack over the brake, and with no stick they are right of the gas.
+
 **The extra life** (`life`, `game/extralife.js`; Tyler, 2026-12-27: "like a ghost version of you is dying and going to
 heaven, and then a new taxi is sort of spawned in place") is the second chance *after* a wreck. The crash happens in
 full, off a car or the graveyard's wall, and the run does not end. One wreck each; the garage can sell another.
@@ -5837,6 +5879,27 @@ pays lasts 1.4, 1.9 or 2.5 times as long and is 15, 30 or 50% further over the L
 the colour it had reached. Only a car really going sideways charges, so a brake held down a straight earns
 nothing, and a full charge is about all one corner holds: it is a wide slide, and the far kerb is what it
 risks. Joystick mode only, like the handbrake drift. The wheels used to be grip and a tighter circle.
+
+**The oil slick** (`oil`, `game/oilslick.js`) works the license plate (Tyler, 2026-12-27: "shoots oil behind you when
+cops are chasing you causing them to spin out"). The player taps [the item slot](#the-item-slot), and the plate flips up on its top edge, a nozzle comes out and pours
+until it has laid 5 units of slick, and the plate snaps shut. **That is the one use**: the plate comes off the taxi, and the slick
+stays. It wants flat road under it, so nothing pours on a lawn, an arched bridge or in mid-air, and a pour that never
+landed is not counted. It has gone off by itself at a cop close behind, and reloaded every six seconds for $75.
+
+**Whatever drives onto a slick spins**, for the 22 seconds it lies there:
+
+- **A cop goes round twice and is out of the chase for good** (`spunOut` in `game/patrol.js` and `game/robbery.js`).
+  That is what sets this apart from the goose, whose cops are after the taxi again in under three seconds. A
+  patrol drives off the map and does not go back on patrol. In a getaway the ones left keep hunting, and the
+  one that spun is replaced only once it is out of the picture.
+- **Ordinary cars go round once**, sit there for a second and drive on. Trucks only fishtail.
+- **So does the taxi**, once it has been clear of the slick and comes back over it: once round in 0.95 s with the stick
+  dead (`oilYaw`), still rolling, for 28% of its speed. It costs no HP.
+
+A slide runs down the car's own lane up to its stop line, and at most 1.6 units past it. A car put down further on
+would be past its line before it saw the light, and drive through the cross traffic. It is silent but for the tires
+until there are recordings of the plate and the pour. The slick is one mesh, painted in its vertices: at
+play zoom a flat black patch reads as a hole in the road, and the rainbow round its rim is what says oil.
 
 **The monster wheels** (`monster`; Tyler, 2026-12-27) drive over cars. A car met nose first at 12 u/s or more
 goes flat under the taxi (`rolls` in `sim/collisions.js`), which kicks up off it a wheel at a time, about a car's

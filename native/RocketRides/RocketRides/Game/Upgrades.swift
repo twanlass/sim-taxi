@@ -9,10 +9,12 @@ import Foundation
 let REPAIR_ID = "repair"
 
 /// `does` is the invoice's two short lines. `spot` is a place on the taxi with room for one part;
-/// buying one takes off whichever was there, and `short` is what the invoice calls that.
+/// buying one takes off whichever was there, and `short` is what the invoice calls that. A `spot` of "item" is a
+/// one-use item: the taxi carries one, it goes off once, and it is gone (PartsWire `startItem`, `useItem`). `tap` is one the
+/// player sets off, by tapping the slot; the rest go off by themselves.
 struct Part {
     let id: String, name: String, kind: String, cost: Double, does: [String]
-    var spot: String? = nil, short: String? = nil, built = true
+    var spot: String? = nil, tap = false, short: String? = nil, built = true
 }
 let PARTS: [Part] = [
     Part(id: "bar", name: "Ram bar", kind: "useful", cost: 60, does: ["Double the HP,", "shoves cars"]),
@@ -21,7 +23,8 @@ let PARTS: [Part] = [
     Part(id: "monster", name: "Monster wheels", kind: "useful", cost: 120, does: ["Drive right", "over cars"], spot: "wheels", short: "monsters"),
     Part(id: "glove", name: "Boxing glove", kind: "useful", cost: 100, does: ["Punches cars", "out of the way"]),
     Part(id: "magnet", name: "Rider magnet", kind: "useful", cost: 100, does: ["Riders fly off", "the curb to you"], spot: "trunk", short: "magnet"),
-    Part(id: "life", name: "Extra life", kind: "useful", cost: 100, does: ["Wreck it, get", "a new taxi"]),
+    Part(id: "oil", name: "Oil slick", kind: "useful", cost: 30, does: ["One slick, and", "cops spin out"], spot: "item", tap: true, short: "oil slick"),
+    Part(id: "life", name: "Extra life", kind: "useful", cost: 100, does: ["Wreck it, get", "one new taxi"], spot: "item", short: "extra life"),
     Part(id: "eject", name: "Ejector seat", kind: "fun", cost: 75, does: ["Riders sit out", "back, then blast"], spot: "trunk", short: "ejector"),
     Part(id: "cham", name: "Chameleon", kind: "fun", cost: 75, does: ["Cops lose you", "twice as fast"]),
     Part(id: "goose", name: "Roof goose", kind: "fun", cost: 40, does: ["Its squawk", "stuns cops"], spot: "roof", short: "goose"),
@@ -48,6 +51,8 @@ func replaces(_ parts: PartLevels, _ id: String) -> String? {
     guard let spot = partOf(id)?.spot else { return nil }
     return PARTS.first { $0.spot == spot && $0.id != id && (parts[$0.id] ?? 0) > 0 }?.id
 }
+/// The one-use item a taxi with `parts` is carrying, or nil.
+func itemOn(_ parts: PartLevels) -> String? { PARTS.first { $0.spot == "item" && (parts[$0.id] ?? 0) > 0 }?.id }
 /// `parts` with `id` on as well, and off it whatever was in the way.
 func withPart(_ parts: PartLevels, _ id: String) -> PartLevels {
     var out = parts

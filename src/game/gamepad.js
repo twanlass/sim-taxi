@@ -6,8 +6,8 @@
  * phone AirPlaying to it, and both of those read the pad through the Gamepad API (the iOS shell's
  * WKWebView included).
  *
- * **In a run it presses the keys the keyboard already has.** Loco is Space, the gas is F and the brake is B
- * (main.js), and each of those handlers carries a stack of guards — not while paused, not behind
+ * **In a run it presses the keys the keyboard already has.** Loco is Space, the gas is F the brake is B and the item
+ * is E (main.js), and each of those handlers carries a stack of guards — not while paused, not behind
  * the Home Screen tip, stand down for the robber's line, which itself answers Space. The pad
  * dispatches those same key events on `document.body` rather than calling `holdLocoMode()` beside
  * them, so it inherits every guard and the next one anybody adds. The target is the body, not the
@@ -21,6 +21,7 @@
  * | R2, R1 | Gas (F) — free driving's gas pedal; off it, F is Loco | — |
  * | □, L2, L1 | Brake (B) | — |
  * | ○ | — | Back (Escape) |
+ * | △ | Use the item (E) | — |
  * | Options | Pause (Escape) | Escape (resume, or back out of Settings) |
  *
  * **The stick reads as the touch stick does.** Free driving asks for `{ dx, dy, len }` in CSS pixels
@@ -64,7 +65,7 @@ const REPEAT_NEXT = 0.16;
 const MENU_PUSH = 0.55;
 
 // The buttons the run's own HUD draws: never menu candidates, since the pad has its own way to each.
-const HUD = '#boost, #brake, #stick, #pause, #taxi-finder';
+const HUD = '#boost, #brake, #stick, #pause, #taxi-finder, #item-slot';
 // The body classes under which the screen is a menu rather than a run. Not `coach-open`: the
 // tutorial's bubbles stand over a live run, and Loco is what clears them (`holdLocoMode`).
 const MENU_CLASSES = ['title-up', 'is-paused', 'game-over', 'new-move-open'];
@@ -220,6 +221,7 @@ export function createGamepad({ travel = 34, minLen = 12, dead = () => STICK_DEA
     if (!active && (now_.some(Boolean) || stick)) setActive(true);
     if (!active) { prev = now_; return; }
 
+    if (edge(B.TRIANGLE) && !menuMode()) { key('keydown', 'KeyE', 'e'); key('keyup', 'KeyE', 'e'); }
     if (edge(B.OPTIONS)) key('keydown', 'Escape', 'Escape');
 
     if (menuMode()) {

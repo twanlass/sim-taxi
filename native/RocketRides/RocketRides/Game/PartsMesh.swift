@@ -19,6 +19,7 @@ final class PartsMesh {
     private let glove: (spring: KitNode, fist: KitNode, plate: KitNode, seat: KitNode)?
     private let magnet: (rig: KitNode, horseshoe: KitNode, mount: KitNode, zap: [KitNode])?
     private let seat: (base: KitNode, spring: KitNode, seat: KitNode, frame: KitNode)?
+    private let oil: (box: KitNode, plate: KitNode, nozzle: KitNode, stream: KitNode)?
     private let goose: (bird: KitNode, meshes: [KitNode], head: KitNode, jaw: KitNode)?
     private let disco: (post: KitNode, ball: KitNode, rig: KitNode)?
     private let hats: [(id: String, roof: KitNode, goose: KitNode, disco: KitNode, seat: KitNode)]
@@ -55,6 +56,12 @@ final class PartsMesh {
         if let b = node("taxi-part-seat-base"), let s = node("taxi-part-seat-spring"), let c = node("taxi-part-seat") {
             seat = (b, s, c, over(c))
         } else { seat = nil }
+        // Grafted into the kit by itself (tools/kitgraft.mjs), it is not on the taxi yet.
+        if kit.node("taxi-oil", under: taxi) == nil, let rig = kit.node("taxi-oil") { kit.clone(rig, under: taxi).visible = true }
+        if let b = node("taxi-part-oil-box"), let p = node("taxi-part-oil-plate"), let n = node("taxi-part-oil-nozzle"),
+           let s = node("taxi-part-oil-stream") {
+            oil = (b, p, n, s)
+        } else { oil = nil }
         if let g = node("taxi-goose"), let b = node("taxi-part-goose"), let n = node("taxi-part-goose-neck"),
            let h = node("taxi-part-goose-head"), let j = node("taxi-part-goose-jaw") {
             goose = (g, [b, n, h, j], over(h), j)
@@ -136,6 +143,18 @@ final class PartsMesh {
             s.frame.position = f3(at.position)
             s.frame.quaternion = fq(at.turn)
             s.frame.scale = SIMD3(repeating: size)
+        }
+        if let o = oil {
+            let on = rig.has("oil"), at = rig.placeOil()
+            for n in [o.box, o.plate, o.nozzle] { show(n, on) }
+            o.plate.position = f3(OIL.hinge)
+            o.plate.setEuler(0, 0, at.plate)
+            o.nozzle.position.x = Float(at.nozzle)
+            show(o.stream, at.stream != nil)
+            if let size = at.stream {
+                o.stream.position = f3(V3(OIL.tipX + 0.02, OIL.tipY, 0))
+                o.stream.scale = f3(size)
+            }
         }
         if let g = goose {
             for n in g.meshes { show(n, rig.has("goose")) }
@@ -338,7 +357,7 @@ struct MirrorBall {
 /// What the parts leave in the street: the ejected rider's flame, the bang and the air behind them, the squawk, the ball's stars and the
 /// flares at the wheels. All in the kit, at the scene's top, but the flares, which are the taxi's.
 final class PartsFx {
-    private let flame: KitNode?, blast: KitNode?, stream: KitNode?
+    private let flame: KitNode?, blast: KitNode?, stream: KitNode?, puddles: KitNode?
     private let notes: [KitNode], rings: [KitNode], stars: [KitNode], flares: [KitNode]
     private(set) var missing: [String] = []
 
@@ -346,6 +365,7 @@ final class PartsFx {
         flame = kit.node("eject-flame")
         blast = kit.node("eject-blast", under: taxi)
         stream = kit.node("eject-stream")
+        puddles = kit.node(OilPuddles.name)
         notes = (0..<16).compactMap { kit.node("squawk-note-\($0)") }
         rings = (0..<5).compactMap { kit.node("squawk-ring-\($0)") }
         flares = ["left", "right"].compactMap { kit.node("taxi-slide-flare-\($0)", under: taxi) }
@@ -356,12 +376,16 @@ final class PartsFx {
         if flame == nil { missing.append("eject-flame") }
         if blast == nil { missing.append("eject-blast") }
         if stream == nil { missing.append("eject-stream") }
+        if puddles == nil { missing.append(OilPuddles.name) }
         if notes.count != 16 || rings.count != 5 { missing.append("squawk-*") }
         if flares.count != 2 { missing.append("taxi-slide-flare-*") }
         if stars.count != 4 { missing.append("taxi-glint-0") }
     }
 
-    func pose(ejector: Ejector, squawk: Squawk, disco: Disco, slides: SlideSparks) {
+    func pose(ejector: Ejector, squawk: Squawk, disco: Disco, slides: SlideSparks, oil: (shown: Bool, light: Double)) {
+        // Dimmed with the day: it is unlit, and a rainbow at midnight is a lamp.
+        puddles?.visible = oil.shown
+        puddles?.materialColor = SIMD3(repeating: Float(oil.light))
         // It hangs off the figure, under the seat of their trousers, so the pose that turns them turns it.
         flame?.visible = ejector.flame?.scale != nil
         if let flame, let (person, home, size) = ejector.flame, let size {
