@@ -252,7 +252,11 @@ export function coneQuat(z) {
  * cone read as a volume of lit rain rather than a lampshade. Fades out along its length.
  */
 export function coneMaterial() {
-  const glsl = coneGlsl();
+  return beamMaterial('headlightBeam', 0.45);
+}
+/** The same cone of light in another colour: the fake siren's (game/fakesiren.js). */
+export function beamMaterial(name, strength = 0.9) {
+  const glsl = coneGlsl(name, strength);
   return gpuMaterials() ? unlitTwin(glsl, coneNodes, { display: true }) : glsl;
 }
 
@@ -265,9 +269,9 @@ function coneNodes(u) {
   return { color: u.uColor.mul(a).mul(u.uStrength) };
 }
 
-function coneGlsl() {
+function coneGlsl(name, strength) {
   return new THREE.ShaderMaterial({
-    uniforms: { uColor: { value: color('headlightBeam') }, uStrength: lampStrength(0.45) },
+    uniforms: { uColor: { value: color(name) }, uStrength: lampStrength(strength) },
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,

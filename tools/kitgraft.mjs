@@ -9,6 +9,7 @@
  *                               puts on the taxi.
  *                               `dog` brings its tongue too, and its ears and tongue go in straight, as kit.mjs has them. The rocket brings the steel trunk it is sunk in and its red hood
  *                               on it. The monster wheels are `monster-front-left` and so on, and `monster-frame` (Game/TaxiParts.swift)
+ *                               (`siren` is the whole light, `taxi-siren`: its cord, its lamp and its beams)
  *     [--swap drawbridge]       a web change to the shape of something the kit already has: its subtree is
  *                               rewritten in place, node for node, so the two trees must match by name and order
  *

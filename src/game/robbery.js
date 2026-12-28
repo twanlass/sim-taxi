@@ -1019,12 +1019,14 @@ export function createRobbery({
    */
   function runHeat(dt) {
     state.sinceAlarm += dt;
-    const eyes = anyCopSees();
+    // The fake siren (game/fakesiren.js): they are all looking at a cop car, from the first second of the getaway.
+    const fooled = Boolean(taxi.fakeSiren);
+    const eyes = !fooled && anyCopSees();
     if (eyes || state.sinceAlarm >= HEAT_ARRIVE) state.spotted = true;
     // A cop driving for its life is not looking for anybody, so a scared fleet has lost the taxi —
     // only slower than one that really has (SPOOK_COOL).
     const scared = state.spook > 0;
-    const sees = !scared && (eyes || !state.spotted);
+    const sees = !scared && !fooled && (eyes || !state.spotted);
     if (sees || scared || !state.lastSeen) state.lastSeen = { i: taxi.i, j: taxi.j };
     // A fresh sighting re-aims the chase at the taxi on this frame rather than at the next junction.
     if (sees && !state.seen) aimedAt = null;

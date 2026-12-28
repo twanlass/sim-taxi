@@ -94,7 +94,7 @@ await page.evaluate(async () => {
   const hats = ['sombrero', 'beanie', 'cowboy', 'dog', 'mohawk'];
   const all = { monster: 1, glove: 1, magnet: 1, oil: 1, eject: 1, spoiler: 1, engine: 1, jet: 1, goose: 1, disco: 1, paint: 1 };
   const none = Object.fromEntries([...Object.keys(all), ...hats].map((k) => [k, 0]));
-  for (const id of hats) traffic.setTaxiParts({ ...none, [id]: 1 });
+  for (const id of [...hats, 'siren']) traffic.setTaxiParts({ ...none, [id]: 1 });
   traffic.setTaxiParts({ ...none, ...all });
   traffic.setTaxiParts(none);
   for (const id of hats) if (taxi.getObjectByName(`taxi-part-${id}`).parent !== taxi) throw new Error(`kit: the ${id} is not on the roof`);

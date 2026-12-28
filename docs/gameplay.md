@@ -5564,6 +5564,7 @@ They stay on for the run, but for the three strongest, which [wear out in one sh
 | Rider magnet `magnet` | useful | riders fly off the curb to the taxi | $100 |
 | Rear spoiler `spoiler` | useful | landing a jump gives a burst of speed | $60 |
 | Oil slick `oil` | useful | tap to pour oil behind you; a cop that spins on it is out of the chase. **An item**: one use | $30 |
+| Fake siren `siren` | useful | tap it and cars pull onto the curb for 10 s; cops stop chasing, and none starts. **An item**: one use | $25 |
 | Ejector seat `eject` | fun | riders sit on the trunk looking back, and are fired off it from further off | $75 |
 | Chameleon `cham` | fun | cops lose the taxi twice as fast; new colours every shift | $75 |
 | Roof goose `goose` | fun | honks, and its squawk stuns whoever chases you | $40 |
@@ -5597,7 +5598,7 @@ The stock and the draw are `game/upgrades.js`, with the reasons for each effect'
 - **The rocket engine needs the motor** (`needs` in the stock; Tyler, 2026-12-27: "upgrade from hotrod"). It is never
   dealt to a taxi without it, and goes on beside it.
 - **An item is used once, and the taxi carries one** (Tyler, 2026-12-28: "one time use", "only one equipped per round"):
-  the oil slick or the extra life (`spot: 'item'`), in [the item slot](#the-item-slot). The player taps the oil; the
+  the oil slick, the fake siren or the extra life (`spot: 'item'`), in [the item slot](#the-item-slot). The player taps the oil or the siren; the
   extra life goes off by itself. One that is not used stays for the next shift, and buying another takes its place with no refund.
 - **The ram bar is double the HP** (Tyler, 2026-12-26), kept as half the damage of every hit so there is
   still one 0 to 100 scale. Nothing ever wrecked a fresh taxi in one hit; what wrecks it now is the fifth
@@ -5992,6 +5993,30 @@ springs and is stunned for 2.6 s, so one squawk can stop two cops running side b
 from one to the next. It does the same to the getaway's helicopter while that has the taxi in its light: the
 light goes out and it spins and drops for three seconds (`stun` in `game/policeheli.js`), which is only for show, as
 the helicopter is. The squawk and the honk are silent until there are recordings of them. It used to bite.
+
+**The fake siren** (`siren`, `game/fakesiren.js`; Tyler, 2026-12-27) is a red light stuck on the back of the roof, with
+its cord run in at the driver's window (`geometry/beacon.js`). It is the 🚨 the HUD used to show in a chase, and so is its picture on the
+shop card and the button: `sirenParts` is the one model. **It is [an item](#the-item-slot): the player taps the slot to set it off, once**
+(`fire()`). Then it runs for 10 seconds, on Loco or off it, and falls off the roof. **The taxi turns cop blue for as long as it runs**
+(Tyler, 2026-12-28: "it looks like we're actually impersonating a cop"): the color spreads down from the light in 0.55 s behind a bright edge,
+over whatever paint is on, and leaves the same way (`setWash` in `geometry/taxiparts.js`). The checkers, the sign and the chrome
+stay, so it still reads as the player's. While it runs the lens flashes, two red beams sweep round, and every car on the taxi's street, both ways, pulls onto the kerb and stops until the taxi is by
+([traffic.md](traffic.md#pulling-over-for-the-fake-siren) has the rule, and who doesn't move). Under a hat it goes on top of
+the crown, with no cord (on the mohawk, a smaller one on the shaved side of the head); beside a goose or a disco ball it is a smaller light over the driver's door.
+
+**Real cops fall for it, always** (Tyler, 2026-12-28, picking it over a cover you can blow). While it runs no patrol spots the
+taxi, on Loco or not, and none takes over from the getaway at the robber's drop-off (`taxi.fakeSiren` in `game/patrol.js`). It
+works in the middle of things too (Tyler, the same night):
+
+- **A patrol already chasing gives up on the tap**, as if the taxi had got clear.
+- **In a bank getaway no cop can see the taxi or arrest it**, so the heat falls at its usual rate. That is 7 s from full
+  (`HEAT_COOL`), so one siren is enough to bring up the drop-off, with 3 s to spare. A cop that sees the taxi after that
+  heats it up again as ever.
+
+For a day it
+[made them furious](gameplay-history.md#the-fake-siren-made-cops-furious-2026-12-27) instead.
+
+It plays the police siren's own recording, faster and quieter ([audio.md](audio.md#what-plays-when)).
 
 **The disco sign** (`disco`, `game/disco.js`) is a mirror ball on a stub by the back edge of the roof, leaning out
 over the rear window. The taxi sign keeps its place. Riders on the kerb and the court's players within 15 units
