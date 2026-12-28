@@ -5977,8 +5977,9 @@ beams are drawn through the air: Tyler ruled out god rays.
 wet stripe of paint wherever the taxi drives, so by the end of a shift the city shows where it has been. Two
 chrome pipes at the back bumper (`geometry/paintpipe.js`) spit blobs that splat where they land, Loco Mode makes the
 stripe 1.3 times as wide, and landing a jump makes one big splat. It goes on roads, sidewalks, lawns, bridges and
-snow, stays for the whole shift, and changes nothing about how anything drives. A new shift is a new color, and the
-old one breaks up and is gone in 40 s (`DRY`). How it is drawn is in
+snow, stays for the whole shift, and changes nothing about how anything drives. Every shift is a new color on a clean city
+(Tyler, 2026-12-27: "need to clear paint on the map between shifts. It's chaos otherwise"): `wipe` clears it while the
+"Shift complete" screen is black, and again under the next shift's start screen, for what the break laid. How it is drawn is in
 [rendering.md](rendering.md#the-paint-exhausts-trail--gamepainttrailjs).
 
 **The chameleon paint** (`cham`) runs both of the clocks a police chase is lost on at twice the speed
