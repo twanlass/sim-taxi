@@ -5548,18 +5548,18 @@ Anything tried on but not paid for comes off. `?garage=classic` is the visit wit
 [below](#repairs-at-the-depot), damaged cars only.
 
 The deck is the repair, **three parts drawn at random** (two useful, one fun: `DEALT`), and at the back **a sealed
-pack that adds two more** (one of each: `PACKED`; Tyler, 2026-12-25). Every part is a **single buy** that stays on for the
-run. There are no levels.
+pack that adds two more** (one of each: `PACKED`; Tyler, 2026-12-25). Every part is a **single buy**. There are no levels.
+They stay on for the run, but for the three strongest, which [wear out in one shift](#parts-that-wear-out).
 
 | Part | Kind | What it does | Price |
 |---|---|---|---|
 | Repairs | always there | full HP, and the damage goes | $10 to $40, by how much is missing |
-| Ram bar `bar` | useful | double the HP, throws cars aside, a quarter of the damage from graveyard walls | $60 |
+| Ram bar `bar` | useful | double the HP, throws cars aside, a quarter of the damage from graveyard walls. **Wears out** | $40 |
 | Hot rod motor `engine` | useful | top speed +18%, pull +35%, gas and Loco both. Loco burns out of its side pipes, one flame each side | $90 |
 | Rocket engine `jet` | useful | Loco Mode alone: top speed another +14%, pull another +60%. Only offered with the motor on | $150 |
 | Chrome wheels `tyres` | useful | a held drift charges a bigger boost | $60 |
-| Monster wheels `monster` | useful | drives over cars and flattens them, for a third of its speed each | $120 |
-| Boxing glove `glove` | useful | punches cars out of the way | $100 |
+| Monster wheels `monster` | useful | drives over cars and flattens them, for a third of its speed each. **Wears out** | $60 |
+| Boxing glove `glove` | useful | punches cars out of the way. **Wears out** | $60 |
 | Extra life `life` | useful | the wreck's ghost floats up to heaven and a new taxi appears on the spot. **An item**: one use | $100 |
 | Rider magnet `magnet` | useful | riders fly off the curb to the taxi | $100 |
 | Oil slick `oil` | useful | tap to pour oil behind you; a cop that spins on it is out of the chase. **An item**: one use | $30 |
@@ -5593,6 +5593,8 @@ The stock and the draw are `game/upgrades.js`, with the reasons for each effect'
   **And a taxi wears one hat:** the sombrero, the snow beanie, the cowboy hat, the dog ears or the mohawk.
   Buying one takes off whichever is there, with no refund, and that one can be offered again. The card says so
   in red first ("Replaces goose"), and trying one on lifts the old one off until the next card. `?parts=all` puts the chrome wheels, the goose, the magnet, the sombrero and the oil on; of a list, the last named wins.
+- **A part that wears out only covers what was there**: the chrome wheels go back on when the monster ones are spent, so
+  the card has no red line for them, and they are not dealt again while they are under there (`under`).
 - **The rocket engine needs the motor** (`needs` in the stock; Tyler, 2026-12-27: "upgrade from hotrod"). It is never
   dealt to a taxi without it, and goes on beside it.
 - **An item is used once, and the taxi carries one** (Tyler, 2026-12-28: "one time use", "only one equipped per round"):
@@ -5918,7 +5920,8 @@ risks. Joystick mode only, like the handbrake drift. The wheels used to be grip 
 
 **The monster wheels** (`monster`; Tyler, 2026-12-27) drive over cars. A car met nose first at 12 u/s or more
 goes flat under the taxi (`rolls` in `sim/collisions.js`), which kicks up off it a wheel at a time, about a car's
-height in the air, and comes down off the far side (`game/rollover.js`). It costs no HP. What it costs is speed, so traffic stays worth steering round:
+height in the air, and comes down off the far side (`game/rollover.js`). Only speed counts, whatever it came from: Loco,
+the gas or a drift kick, and a car slid into sideways goes under too (Tyler, 2026-12-28: "drift boost doesn't flatten cars"). It costs no HP. What it costs is speed, so traffic stays worth steering round:
 
 - **Each car takes 32% of the taxi's speed** (`ROLL_KEEP`), and it cannot speed up again until its wheels are back
   on the road. In a line of parked cars that is about one on plain gas and two or three on Loco. The next one is met under 12 u/s
@@ -5959,6 +5962,27 @@ A slide runs down the car's own lane up to its stop line, and at most 1.6 units 
 would be past its line before it saw the light, and drive through the cross traffic. It is silent but for the tires
 until there are recordings of the plate and the pour. The slick is one mesh, painted in its vertices: at
 play zoom a flat black patch reads as a hole in the road, and the rainbow round its rim is what says oil.
+
+#### Parts that wear out
+
+The monster wheels, the boxing glove and the ram bar are good for one shift (`shift` in the stock; Tyler, 2026-12-27: "some
+parts should wear out"). They are the three that take the danger out of the traffic, and owning one for the run leaves it
+nothing to fear. The rest are the player's build, which is kept; with much more wearing out the shop would be rent.
+The cards say so before the money is spent ("Flatten cars for one shift"), and they cost $60, $60 and $40 where they were $120, $100 and $60.
+
+**They go in front of the player** (Tyler, 2026-12-28: "when you return to the shop next, have the parts fall off to the
+floor and dissolve out"). The taxi rolls onto the lift wearing them **weathered**: paint bleached, rust in blotches over
+every bit of metal, and rubber gone grey with mud, all of it rewritten vertex colors (`weathered` in `game/partfall.js`).
+The bounce of the lift going up shakes them off at 1.28 s. They tumble to the floor with a puff of dust each time they
+land, the taxi drops onto the wheels it had before, and once they lie still they crumble away between 2.75 and 3.75 s,
+shedding flakes of rust. The cards come up as that starts, a second later than on a visit with nothing worn out.
+
+- **It is the next visit that wears them out, in any later break** (`wearOut`). Coming in twice in one break does not, and
+  a player who skips the garage keeps them for another shift.
+- **They are off the car before the offer is drawn**, so a fresh set can come up again in the same visit.
+- **The fall is a small rigid body sim**, one body a wheel. A wheel tips back toward the car, so it lies with its rusty face
+  up, and is leant on while it stands on its tread: left alone one in seven was still up when its time came.
+- `?wearout=classic` keeps all three for the run. `?shop&parts=monster,glove,bar` drives in with them a shift old, every time.
 
 **The roof goose** (`goose`, `game/goose.js`) looks about, honks at riders on the kerb within 12 units, and
 squawks at whatever is chasing the taxi: a cop with its lights on, or a car flagged `paparazzi`, within 10

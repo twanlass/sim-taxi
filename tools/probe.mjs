@@ -10447,9 +10447,9 @@ function rideToPickup() {
 {
   const { ROLL_MIN, ROLL_KEEP } = await import('../src/sim/collisions.js');
   const { createRollover, riseAt, FLAT_FOR } = await import('../src/game/rollover.js');
-  const stage = ({ v = 24, gaps = [6], monster = true, truck = false, turn = 0, hp = TAXI_HP, z = 0, room = () => true }) => {
+  const stage = ({ v = 24, gaps = [6], monster = true, truck = false, turn = 0, hp = TAXI_HP, z = 0, boost = true, slide = 0, untouchable = false, room = () => true }) => {
     const cars = gaps.map((x) => ({ x, z, yaw: 0, v: 0, lane: { length: 999, path: { tangentAt: () => ({ x: 1, z: 0 }) } }, s: 100, d: 0, state: 'drive', isTruck: truck }));
-    const taxi = { isTaxi: true, x: 0, z: 0, yaw: 0, v, hp, boost: true, monster, state: 'drive' };
+    const taxi = { isTaxi: true, x: 0, z: 0, yaw: slide, v: v * Math.cos(slide), freeSlip: v * Math.sin(-slide), hp, boost, untouchable, monster, state: 'drive' };
     if (turn) for (const c of cars) c.yaw = turn;
     const run = createCollisions([taxi, ...cars], taxi, { bumpStop: true, hitType: true });
     let rolled = 0; let bumps = 0; let back = 0; let lift = 0; let landed = 0; let after = null; let rose = 0;
@@ -10516,6 +10516,12 @@ function rideToPickup() {
   const wreck = stage({ hp: 0.5, truck: true });
   check('no car costs the monster wheels HP, not on their last half point, and a truck still wrecks them',
     slow.hp === TAXI_HP && corner.hp === 0.5 && wreck.hp <= 0, `${corner.rolled} rolled, ${corner.bumps} hits, ${corner.hp} left; truck ${wreck.hp}`);
+  // A drift kick, or the plain gas: fast enough, with `boost` off. And the drift itself, 65 degrees across the road.
+  const kick = stage({ boost: false });
+  const across = stage({ boost: false, slide: 1.13 });
+  const fresh = stage({ boost: false, untouchable: true });
+  check('a drift kick flattens a car as Loco does, and so does the slide into it', kick.rolled === 1 && Math.abs(kick.after - one.after) < 1e-9 && across.rolled === 1 && fresh.rolled === 0,
+    `${kick.rolled} kicked, ${across.rolled} sliding, ${fresh.rolled} while flashing`);
   // A robo-taxi, a photographer, the racer: their body is their owner's, hidden while the flat one lies there.
   {
     const gTraffic = createTraffic(makeRng(seed + 47), new THREE.Scene(), 4);
@@ -10557,6 +10563,69 @@ function rideToPickup() {
     tape.restore();
     check('a clip from before the shop\'s wheels were bought shows the wheels it was driven on', stock && swapped && then && !drawn(), `${stock} ${swapped} ${then} ${!drawn()}`);
   }
+}
+
+// --- Parts that wear out: off at the next visit to the garage, onto the floor and gone ---------------
+{
+  const { billRows } = await import('../src/game/garagebill.js');
+  const { createPartFall, weathered, FALL } = await import('../src/game/partfall.js');
+  const { createTaxiParts, wearsOut, PARTS } = await import('../src/game/upgrades.js');
+  const rng = makeRng(5);
+  const shop = createTaxiParts(null);
+  shop.load(false);
+  shop.fit(['tyres', 'engine']);
+  shop.offer('shift 1', rng);
+  shop.fit(['monster', 'glove', 'bar']);
+  const same = shop.wearOut('shift 1');
+  const on = shop.level('monster') === 1 && shop.level('glove') === 1 && shop.level('tyres') === 0;
+  const under = Array.from({ length: 60 }, (_, k) => shop.offer(`b${k}`, makeRng(k + 1)).ids).flat();
+  const worn = shop.wearOut('shift 2');
+  const off = shop.level('monster') === 0 && shop.level('glove') === 0 && shop.level('tyres') === 1 && shop.level('bar') === 0 && shop.level('engine') === 1;
+  const again = Array.from({ length: 60 }, (_, k) => shop.offer(`c${k}`, makeRng(k + 1)).ids).flat();
+  check('monster wheels, the glove and the ram bar last until the next break\'s visit, and what was under them comes back',
+    same.length === 0 && on && worn.join() === 'bar,monster,glove' && off && shop.wearOut('shift 3').length === 0, `${worn}`);
+  check('worn out they are for sale again, and what they cover is not sold twice',
+    !under.includes('tyres') && !under.includes('monster') && again.includes('monster') && again.includes('glove') && !again.includes('tyres'));
+  const row = billRows({ offer: { ids: ['monster'] }, own: { tyres: 1 }, health: 1 }).find((r) => r.id === 'monster');
+  check('a card says a part is good for one shift, and does not say it replaces what it only covers',
+    row.warn === null && PARTS.filter((p) => p.shift).map((p) => p.id).join() === 'bar,monster,glove'
+      && PARTS.every((p) => Boolean(p.shift) === p.does.join(' ').includes('for one shift')) && !wearsOut('monster', '?wearout=classic') && !wearsOut('engine', ''));
+
+  const car = createTaxiMesh();
+  const room = new THREE.Group();
+  room.position.y = 220;
+  let wild = 0;
+  let edge = 0;
+  let wheels = 0;
+  let left = 0;
+  let bodies = 0;
+  for (let k = 1; k <= 20; k++) {
+    const dice = makeRng(k);
+    car.setParts({ monster: 1, glove: 1, bar: 1 });
+    car.group.position.set(0, 220 + 1.5 + car.rideHeight(), 0);
+    car.group.rotation.y = k * 0.3;
+    const fall = createPartFall({ group: car.group, room, rand: () => dice.next() });
+    fall.load(['monster', 'glove', 'bar']);
+    fall.update(1 / 60);
+    fall.release();
+    for (let t = FALL.at; t < FALL.crumble; t += 1 / 60) fall.update(1 / 60);
+    const now = fall.state().bodies;
+    bodies = now.length;
+    for (const b of now) {
+      if (!(Math.abs(b.p.x) < 8 && Math.abs(b.p.z) < 8 && b.p.y > 0 && b.p.y < 1.3)) wild += 1;
+      if (!b.wheel) continue;
+      wheels += 1;
+      if (Math.abs(new THREE.Vector3(0, 0, 1).applyQuaternion(b.q).y) < 0.6) edge += 1;
+    }
+    for (let t = FALL.crumble; t < FALL.gone + 0.1; t += 1 / 60) fall.update(1 / 60);
+    if (fall.active() || fall.pool.some((m) => m.visible)) left += 1;
+  }
+  check('the worn parts land on the garage floor, nearly every wheel on its side, and nothing is left of them',
+    bodies === 7 && wild === 0 && edge <= wheels * 0.12 && left === 0, `${bodies} bodies, ${edge} of ${wheels} wheels on edge, ${wild} off the floor`);
+  const red = weathered(new THREE.Color('#D5281F'), 0.1, 0.2, 0.3);
+  const black = weathered(new THREE.Color(0.08, 0.08, 0.09), 0.1, 0.2, 0.3);
+  check('worn paint loses its color to rust and worn rubber stays grey',
+    red.r > red.g && red.g > red.b && red.r < 0.6 && Math.abs(black.r - black.b) < 0.12 && black.r < 0.25);
 }
 
 // --- The extra life: the ghost, the new taxi, and what cannot touch it ---------------------------

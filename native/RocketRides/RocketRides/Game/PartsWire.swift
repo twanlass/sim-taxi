@@ -23,7 +23,13 @@ extension ShopStock {
     /// The garage's counter over the taxi's own parts. `wear` puts what is fitted on the car.
     init(_ parts: TaxiParts, wear: @escaping () -> Void) {
         func sold(_ s: TaxiParts.Showing) -> ShopOffer { ShopOffer(ids: s.ids, reroll: s.reroll) }
-        self.init(parts: { parts.parts() }, offer: { sold(parts.offer($0, $1)) }, reroll: { sold(parts.reroll($0)) },
+        self.init(parts: { parts.parts() },
+                  wearOut: { key in
+                      let worn = parts.wearOut(key)
+                      if !worn.isEmpty { wear() }
+                      return worn
+                  },
+                  offer: { sold(parts.offer($0, $1)) }, reroll: { sold(parts.reroll($0)) },
                   bill: { parts.bill($0, $1) }, fit: { parts.fit($0); wear() }, flat: { dollarStore() ? 1 : nil })
     }
 }
@@ -57,7 +63,7 @@ final class PartsWire {
     private unowned let game: Game
     /// `-parts glove,magnet` (or `all`; the web's `?parts=`): on the taxi without going to the shop,
     /// laid over what it fitted every run.
-    private let named: [String]
+    let named: [String]
 
     /// Before the fare board, which rides with the magnet and the seat.
     init(game: Game, rig: PartsRig) {
