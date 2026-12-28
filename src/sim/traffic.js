@@ -617,7 +617,7 @@ export function clearsGap(v, run, th, leafLen, { top, pull, rate = 0 }) {
 //
 // Tyler, 2026-12-27: "a classic car trailer that's hooked up to like a semi that has sort of like a
 // tilt to it, like it turns into a ramp ... of course, you being a taxi, you just drive straight up and
-// launch off the ramp". (It is a box truck with a ply ramp up its back now.)
+// launch off the ramp". (It is a flatbed with its bed tilted down now.)
 //
 // It is Big Air with a ramp in front: the same combo, slam, slow-mo and barrel roll, on the same constants (`AIR_G`, `AIR_POP`), leaving from the lip's height instead of the road.
 //

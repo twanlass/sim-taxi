@@ -2702,32 +2702,33 @@ no HP, nothing in `sim/collisions.js`.
 ## The parked ramp trucks
 
 `src/game/ramptruck.js`, `src/geometry/ramptruck.js`, and the ramp half of `sim/traffic.js` and
-`game/freedrive.js`. The fleet's own box truck, parked at the kerb with a ply
-ramp on a timber frame up to its roof and four cones tapering out behind it (Tyler, 2026-12-27:
+`game/freedrive.js`. The flatbed's cab, chassis, planks and rails, parked at
+the kerb with the bed tilted down to the road like a tow truck's and four cones tapering out behind it (Tyler, 2026-12-27:
 "traffic sort of goes around it in the lane. But of course, you being a taxi, you just drive straight up and launch off
 the ramp"). `?ramptruck=classic` has none.
 
-It was a car carrier twice first, one long tilted deck and then two decks with the tail folded down.
-Tyler, 2026-12-28: "Use the existing box truck but put a ramp on the back lol".
+It was a car carrier first, then a box truck with a ply ramp up its back. Tyler, 2026-12-28: "the
+existing flatbed truck. But make the bed tilted like a ramp (like a flat bed tow truck)". The bed is
+6.5 units long against the 3.5 of the one in traffic, which would need 40 degrees to clear the chassis.
 
 **Two a city, in the same place all run**, off the city seed, so they can be learned and planned for.
 `planRampTrucks` wants an ordinary two-way street (not a bridge) of 13 units or more, a built or
 park block beside it (landmarks have driveways and queues), the whole truck in the camera's sight,
 and a straight exit onto a street long enough to come down in. They stand at least 45 apart, and the
 ring road is used only when the inside of the city has no room. They always face up-screen (-X or
--Z): the ramp climbs at 39 degrees and the camera looks down at 33, so from the front it is hidden
-behind its own edge.
+-Z): the bed climbs at 27 degrees and the camera looks down at 33, so from the front there is only a
+sliver of it.
 
 **Traffic goes round inside its own lane.** No lane is closed and no light changes. `setParkedRigs`
 tells the traffic model where they are and `skirtAt` moves the *drawn* car up to `SKIRT` = 0.95
 toward the centreline and back; the car's place in its queue never changes. The closest any
-passes is 0.22, and it would overlap by 0.65 without the move. Systems that stop things at the kerb
+passes is 0.30, and it would overlap by 0.65 without the move. Systems that stop things at the kerb
 (bag piles, the fire, roadworks, street props, the race's start line) skip the lane (`isRigLane`).
 
 **The taxi goes up it.** Free driving only: within 14 units and lined up, the collider lets go of
 the truck (`open` on its capsule, or the corner sidestep walks the taxi round it), the stick
-centres it on the ply, and it climbs. At the roof's back edge `launchRamp` flies `planRampAir` over
-the truck: a projectile fitted to come down past the junction in the taxi's own lane, 9.5 to 13.5 up over 9.5 to 45 u/s, then the ordinary Big Air
+centres it on the bed, and it climbs. At the top of the bed `launchRamp` flies `planRampAir` over
+the cab: a projectile fitted to come down past the junction in the taxi's own lane, 9 to 13.5 up over 9.5 to 45 u/s, then the ordinary Big Air
 landing, combo and roll. At a walking pace, or steered out by the centreline, it is a parked truck.
 In `?steer=classic` the taxi goes round it like everybody else.
 

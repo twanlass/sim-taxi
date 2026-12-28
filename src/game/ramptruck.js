@@ -11,7 +11,7 @@ import {
   createRampTruckMesh, RIG_LEN, RIG_W, RAMP_LEN, LIP_Y, RAMP_TH,
 } from '../geometry/ramptruck.js';
 
-// Parked ramp trucks: a box truck with a ply ramp up to its roof, coned off at the kerb (geometry/ramptruck.js;
+// Parked ramp trucks: a flatbed with its bed tilted down to the road, coned off at the kerb (geometry/ramptruck.js;
 // Tyler, 2026-12-27: "traffic sort of goes around it in the lane. But of course, you being a taxi, you
 // just drive straight up and launch off the ramp").
 //
@@ -66,9 +66,9 @@ export function planRampTrucks(rng, blocks, { keepOut = [] } = {}) {
     const dx = Math.round(t.x);
     const dz = Math.round(t.z);
     if (Math.abs(dx - t.x) + Math.abs(dz - t.z) > 1e-3) continue;
-    // Tail to the camera, which looks down the city from +X +Z and never turns. The ramp climbs at 39
-    // degrees and the camera looks down at 33, so parked the other way the ply is behind its own edge
-    // and what is left is a truck and some cones.
+    // Tail to the camera, which looks down the city from +X +Z and never turns. The bed climbs at 27
+    // degrees and the camera looks down at 33, so parked the other way the bed is a sliver and what is
+    // left is a truck and some cones.
     if (dx + dz > 0) continue;
     // Straight on, a street to come down in.
     const on = lane.exits.map((id) => net.turnById.get(id)).find((tn) => tn.hand === 'straight');
@@ -150,8 +150,8 @@ export function createRampTrucks(scene, plan, rng) {
     truck.name = `ramp-truck-${n}`;
     truck.position.set(p.x, 0, p.z);
     truck.rotation.y = p.yaw;
-    // The ply is a thin plate that would shade itself in a sawtooth (`sinkShadowCaster`).
-    sinkShadowCaster(truck.getObjectByName('ramp-truck-ramp'), 0.5);
+    // The bed is a thin plate that would shade itself in a sawtooth (`sinkShadowCaster`).
+    sinkShadowCaster(truck.getObjectByName('ramp-truck-bed'), 0.5);
     group.add(truck);
   });
 

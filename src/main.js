@@ -3132,7 +3132,7 @@ const keySteer = steerFree && stick && !shot ? createKeySteer({
   taxi: traffic.taxi, toScreen: steerToScreen, travel: STICK_TRAVEL,
   correct: () => freeDrive?.tune.stickCorrect ?? 0,
 }) : null;
-// The parked ramp trucks: a box truck with a ply ramp up its back, coned off at the kerb, that traffic goes
+// The parked ramp trucks: a flatbed with its bed tilted down, coned off at the kerb, that traffic goes
 // round and the taxi goes up and off (game/ramptruck.js). City seed, on a stream of its own, and planned
 // here: after the height field that says what the camera can see, before free driving and before the
 // piles, props, fire and roadworks that all have to keep off its lane. `?ramptruck=classic` has none.

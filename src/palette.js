@@ -1233,10 +1233,9 @@ export const PALETTE = {
   garbageStripe: '#F3EFE6',
   garbageMouth: '#121417',
   garbageMetal: '#AEB4BC',
-  // The parked box truck with a ramp up its back (geometry/ramptruck.js): the cab's paint, kept to one
-  // colour so the two in a city are known on sight, and the two wheel tracks painted up the ply.
+  // The parked flatbed with its bed tilted down (geometry/ramptruck.js): the cab's paint, kept to one
+  // colour so the two in a city are known on sight. The bed is the flatbed's own two colours.
   rampTruck: '#E2553A',
-  rampPaint: '#F3EFE6',
   // The exhaust stack on the cab roof: a cool blue-grey steel, flat-shaded.
   garbageStack: '#929FB5',
   // The diesel puff out of that stack (game/garbage.js), through the Lambert dust pool. Sooty and a
