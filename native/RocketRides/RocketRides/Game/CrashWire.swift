@@ -286,7 +286,19 @@ final class CrashWire {
         collisions.onBump { [unowned self] e in self.bumped(e) }
         collisions.onCrush { [unowned self] e in self.crushLanding(e) }
         collisions.onRoll { [unowned self] e in self.rolledOver(e) }
-        rollover = Rollover(taxi: game.traffic.taxi, onGone: { [unowned self] car, node in
+        rollover = Rollover(taxi: game.traffic.taxi, room: { [unowned self] car in
+            switch game.traffic.flatHasRoom(car) { case .some(true): return .yes; case .some(false): return .wait; case .none: return .never }
+        }, onPop: { [unowned self] car in
+            game.fx?.dust.burst(car.x, car.z, car.yaw, 12, 0.5, ring: 1, linger: 0.5)
+            game.onCrashCue?(.ejectionLand(hard: 0.3))
+        }, onUp: { [unowned self] car in
+            // The traffic draws it again from this frame on, in the slot its shell had.
+            flatShells.removeAll { $0.car === car }
+            game.traffic.restorePaint(car)
+            scorched.removeAll { $0 === car }
+            game.traffic.unflatten(car)
+        }, onGone: { [unowned self] car, node in
+            car.flat = false
             guard let at = flatShells.firstIndex(where: { $0.car === car }) else { return }
             let shell = flatShells.remove(at: at)
             game.fx?.dust.burst(shell.node.position.x, shell.node.position.z, car.yaw, 10, 0.6)
@@ -298,7 +310,7 @@ final class CrashWire {
             game.camera.kickShake(ROLL_SHAKE * 1.3)
             game.onSound?(.haptic("bump"))
         }, revive: { [unowned self] car in
-            if car.police || car.guest { return true }
+            if car.police || car.guest || !game.traffic.cars.contains(where: { $0 === car }) { return true }
             guard game.traffic.reviveCar(car) else { return false }
             game.traffic.restorePaint(car)
             scorched.removeAll { $0 === car }
@@ -580,6 +592,7 @@ final class CrashWire {
         if e.other.robo, game.flow?.shareOn() == true { game.robotaxis?.disable(e.other) }
         let shell = shellOf(e.other)
         flatShells.append(shell)
+        e.other.flat = true
         rollover.flatten(e.other, shell.node)
         let yaw = game.traffic.taxi.yaw
         struckGlass.fire(x: e.other.x, z: e.other.z, yaw: yaw, scale: 0.7, ahead: 0, drop: 0.15)

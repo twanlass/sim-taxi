@@ -5770,20 +5770,23 @@ nothing, and a full charge is about all one corner holds: it is a wide slide, an
 risks. Joystick mode only, like the handbrake drift. The wheels used to be grip and a tighter circle.
 
 **The monster wheels** (`monster`; Tyler, 2026-12-27) drive over cars. A car met nose first at 12 u/s or more
-goes flat under the taxi (`rolls` in `sim/collisions.js`), which climbs it a wheel at a time and comes down off the
-far side (`game/rollover.js`). It costs no HP. What it costs is speed, so traffic stays worth steering round:
+goes flat under the taxi (`rolls` in `sim/collisions.js`), which kicks up off it a wheel at a time, about a car's
+height in the air, and comes down off the far side (`game/rollover.js`). It costs no HP. What it costs is speed, so traffic stays worth steering round:
 
 - **Each car takes 32% of the taxi's speed** (`ROLL_KEEP`), and it cannot speed up again until its wheels are back
   on the road. In a line of parked cars that is about one on plain gas and two or three on Loco. The next one is met under 12 u/s
   (`ROLL_MIN`), and is an ordinary hit that stops the taxi. Cars a street apart are each gone over.
 - **Box trucks and the rest of the big vehicles still stop it**, and so does anything that hits its side or tail.
 - **Cops go flat too**, and a robo-taxi goes offline and drops its rider, as a ram does.
-- **The flat car lies there 2.4 s**, then goes in the crush's puff and is dealt back into the traffic
-  somewhere else 3 s later, so a good shift does not empty the streets. Flattening one is not a combo move.
+- **The flat car gets up again** (Tyler, 2026-12-27). It lies there 2.2 s, rattles for 0.75 s, springs back into shape
+  with a hop and drives on from where it lay (`riseAt`, then `unflatten` in `sim/traffic.js`). It stays down while the taxi or another
+  car is over it, and goes flat again if it is driven over half way up. The cars behind wait for it (`car.flat` keeps it in its
+  lane). One that cannot get up goes in the crush's puff instead: the patrol cruiser, the event vehicles and robo-taxis,
+  which their owners write off, and anything still blocked after 6 s. Flattening one is not a combo move.
 
 They stand the taxi 0.59 higher (`rideHeight`, `geometry/taxi.js`), and it leans half as much again in turns. The
 climb is drawn only: the car drives and collides as if the road were flat. At 3.47 tall it goes under the gas station's
-canopy (3.9) and the L's crossbeams (5.35); the garage door is 3.4, so the roof sign meets the lintel by a hair,
+canopy (3.9) and the L's crossbeams (5.35), which only the top of the pop off a car at Loco speed (2.5 up, for a few frames) can touch; the garage door is 3.4, so the roof sign meets the lintel by a hair,
 as the goose and the hats do. The wheels are 0.25 a side wider than the stock ones, so the L's columns are
 steered round by that much more (`NUDGE_BODY_MONSTER`).
 

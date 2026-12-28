@@ -84,12 +84,13 @@ extension Traffic {
             if car.turnT >= 0.95 || car.braking || car.roadblock > 0 { heldAt.insert("\(car.i),\(car.j)") }
         }
         for car in cars {
-            if car.crashed || car.staged || (car.free && !freeInLane(car)) { continue }
+            // One the monster wheels flattened gets up and drives on from there: the cars behind it wait, and no junction does.
+            if (car.crashed && !car.flat) || car.staged || (car.free && !freeInLane(car)) { continue }
             var lane = car.lane
             var laneS = car.s
             if car.free {
             } else if car.state == "drive" {
-                approaching[car.lane.id, default: []].append(car)
+                if !car.flat { approaching[car.lane.id, default: []].append(car) }
             } else if car.turnT < 0.6 {
                 laneS = straightThrough(car)
                     ? car.lane.length - car.leadIn + min(car.turnT, 1) * car.turnLen
@@ -135,8 +136,10 @@ extension Traffic {
     private func findLeaders() {
         for id in laneOrder {
             let members = lanes[id]!
-            var front: Member? = nil
+            // `standing` is the nearest that is not flat, which is all the taxi follows: it goes over the others.
+            var inLane: Member? = nil, standing: Member? = nil
             for behind in members {
+                let front = behind.car.isTaxi ? standing : inLane
                 if let front {
                     let gap = front.laneS - behind.laneS
                     if behind.car.state == "drive" && front.car.state == "drive" && !outOfLane(behind.car) && gap < stats.minGap {
@@ -144,11 +147,14 @@ extension Traffic {
                     }
                     behind.car.leadGap = gap
                     behind.car.leader = front.car
-                } else if let next = ahead(net.laneById[id]!, behind.laneS, LOOKAHEAD).first(where: { !outOfLane($0.car) }) {
+                } else if let next = ahead(net.laneById[id]!, behind.laneS, LOOKAHEAD).first(where: { !outOfLane($0.car) && !(behind.car.isTaxi && $0.car.flat) }) {
                     behind.car.leadGap = next.gap
                     behind.car.leader = next.car
                 }
-                if !outOfLane(behind.car) { front = behind }
+                if !outOfLane(behind.car) {
+                    inLane = behind
+                    if !behind.car.flat { standing = behind }
+                }
             }
         }
     }

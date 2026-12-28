@@ -379,12 +379,25 @@ final class Traffic {
         if cars.count == before { return false }
         let fresh = cars.removeLast()
         car.revive(from: fresh)
+        car.flat = false
         let at = car.lane.path.at(car.s)
         car.x = at.x
         car.z = at.z
         car.yaw = dirYaw(car.d)
         car.prevSteerYaw = car.yaw
         return true
+    }
+    /// Whether a flat car can drive on from where it lies: true, false for not yet, nil for never (Game/Rollover.swift).
+    func flatHasRoom(_ car: Car) -> Bool? {
+        // The patrol cruiser and the guests are drawn, and written off, by whoever brought them.
+        if car.guest || car.skin != nil || !cars.contains(where: { $0 === car }) { return nil }
+        return !cars.contains { o in o !== car && !o.crashed && !o.staged && !o.isTaxi && hypot(o.x - car.x, o.z - car.z) < CAR_LEN * 0.9 }
+    }
+    /// ...and off it goes, from a standstill.
+    func unflatten(_ car: Car) {
+        car.flat = false; car.crashed = false
+        car.v = 0; car.stun = 0.25; car.knock = nil
+        car.prevSteerYaw = car.yaw
     }
     func trimToStart() {
         if !policeCars.isEmpty { clearPolice() }

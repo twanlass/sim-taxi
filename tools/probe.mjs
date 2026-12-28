@@ -10103,14 +10103,14 @@ function rideToPickup() {
 // The taxi held on a straight line into parked traffic, with game/rollover.js drawing the climb.
 {
   const { ROLL_MIN, ROLL_KEEP } = await import('../src/sim/collisions.js');
-  const { createRollover, FLAT_FOR } = await import('../src/game/rollover.js');
-  const stage = ({ v = 24, gaps = [6], monster = true, truck = false, turn = 0 }) => {
+  const { createRollover, riseAt, FLAT_FOR } = await import('../src/game/rollover.js');
+  const stage = ({ v = 24, gaps = [6], monster = true, truck = false, turn = 0, room = () => true }) => {
     const cars = gaps.map((x) => ({ x, z: 0, yaw: 0, v: 0, lane: { length: 999, path: { tangentAt: () => ({ x: 1, z: 0 }) } }, s: 100, d: 0, state: 'drive', isTruck: truck }));
     const taxi = { isTaxi: true, x: 0, z: 0, yaw: 0, v, hp: TAXI_HP, boost: true, monster, state: 'drive' };
     if (turn) for (const c of cars) c.yaw = turn;
     const run = createCollisions([taxi, ...cars], taxi, { bumpStop: true, hitType: true });
-    let rolled = 0; let bumps = 0; let back = 0; let lift = 0; let landed = 0; let after = null;
-    const over = createRollover({ taxi, revive: () => { back++; return true; }, onLand: () => { landed++; } });
+    let rolled = 0; let bumps = 0; let back = 0; let lift = 0; let landed = 0; let after = null; let rose = 0;
+    const over = createRollover({ taxi, room, onUp: () => { rose++; }, revive: () => { back++; return true; }, onLand: () => { landed++; } });
     run.onRoll(({ other }) => { rolled++; over.flatten(other); });
     run.onBump(() => bumps++);
     run.onImpact(() => bumps++);
@@ -10122,18 +10122,47 @@ function rideToPickup() {
       taxi.x += taxi.v / 60;
       lift = Math.max(lift, taxi.over.lift);
     }
-    return { rolled, bumps, back, lift, landed, after, hp: taxi.hp, over: taxi.over, stalled: Boolean(taxi.stalled) };
+    return { rolled, bumps, back, rose, flat: over.flats().length, lift, landed, after, hp: taxi.hp, over: taxi.over, stalled: Boolean(taxi.stalled) };
   };
   const one = stage({});
-  check('the monster wheels go over a car: no HP, a third of the speed, up and back down, and the car comes back',
+  check('the monster wheels go over a car: no HP, a third of the speed, up and back down, and the car gets up again',
     one.rolled === 1 && one.bumps === 0 && one.hp === TAXI_HP && Math.abs(one.after - 24 * ROLL_KEEP) < 0.5
-      && one.lift > 0.35 && one.lift < 1.25 && one.landed === 1 && one.over.lift === 0 && one.over.pitch === 0 && one.back === 1 && FLAT_FOR < 8,
-    `${one.rolled} rolled, ${one.bumps} hits, ${one.after?.toFixed(1)} u/s after, ${one.lift.toFixed(2)} up, ${one.back} back`);
+      && one.lift > 1.2 && one.lift < 2 && one.landed === 1 && one.over.lift === 0 && one.over.pitch === 0 && one.rose === 1 && one.back === 0 && one.flat === 0 && FLAT_FOR < 8,
+    `${one.rolled} rolled, ${one.bumps} hits, ${one.after?.toFixed(1)} u/s after, ${one.lift.toFixed(2)} up, ${one.rose} got up`);
+  const crowded = stage({ room: () => false });
+  const written = stage({ room: () => null });
+  check('a flat car with something standing over it stays down, and one nobody is driving any more goes', crowded.rose === 0 && written.rose === 0 && written.back === 1);
+  check('getting up ends at its own height, on the road, and never goes under it', riseAt(9).tall === 1 && Math.abs(riseAt(1.59).tall - 1) < 0.02 && riseAt(1.59).hop < 1e-6
+    && Array.from({ length: 160 }, (_, k) => riseAt(k / 100)).every((r) => r.tall > 0.3 && r.tall < 1.4 && r.hop >= 0));
   const queue = stage({ gaps: [6, 10, 14, 18, 22] });
   check('a queue still stops it: two or three go flat at Loco and the next is a hit',
     queue.rolled >= 2 && queue.rolled <= 3 && queue.bumps >= 1 && queue.stalled && queue.hp < TAXI_HP, `${queue.rolled} rolled, ${queue.bumps} hits`);
   const apart = stage({ gaps: [6, 28, 50] });
   check('cars a street apart are each gone over', apart.rolled === 3 && apart.bumps === 0, `${apart.rolled} rolled, ${apart.bumps} hits`);
+  // In the real traffic: flat in the middle of a lane, with another car coming up behind it.
+  {
+    const fTraffic = createTraffic(makeRng(seed + 46), new THREE.Scene(), CARS_DEFAULT);
+    fTraffic.warmup(1);
+    const [flat, behind] = fTraffic.cars.filter((o) => !o.isTaxi && !o.isTruck && !o.police);
+    const lane = cityNetwork().lanes.find((l) => l.length > 14 && l.gi != null) ?? cityNetwork().lanes.find((l) => l.length > 14);
+    for (const o of fTraffic.cars) if (o !== flat && o !== behind) o.staged = true;
+    const put = (car, s) => { Object.assign(car, { lane, s, state: 'drive', turn: null, turnT: 0, v: 0, knock: null, stun: 0 }); };
+    put(flat, 9);
+    put(behind, 1);
+    for (let f = 0; f < 3; f++) fTraffic.update(1 / 60);
+    fTraffic.wreckShell(flat);
+    flat.flat = true;
+    const at = { x: flat.x, z: flat.z };
+    let closest = Infinity;
+    for (let f = 0; f < 60 * 3; f++) { fTraffic.update(1 / 60); closest = Math.min(closest, Math.hypot(behind.x - at.x, behind.z - at.z)); }
+    const waited = behind.v < 0.5 && behind.state === 'drive' && behind.lane === lane;
+    const lay = Math.hypot(flat.x - at.x, flat.z - at.z);
+    const clear = fTraffic.flatHasRoom(flat);
+    fTraffic.unflatten(flat);
+    for (let f = 0; f < 60 * 20 && Math.hypot(flat.x - at.x, flat.z - at.z) < 4; f++) fTraffic.update(1 / 60);
+    check('the car behind a flat one waits, and it drives on from where it lay', waited && closest > CAR_LEN && lay === 0 && clear === true
+      && Math.hypot(flat.x - at.x, flat.z - at.z) >= 4 && Math.hypot(behind.x - flat.x, behind.z - flat.z) > CAR_LEN, `${closest.toFixed(2)} apart, waited ${waited}, room ${clear}, drove on ${Math.hypot(flat.x - at.x, flat.z - at.z).toFixed(1)}, then ${Math.hypot(behind.x - flat.x, behind.z - flat.z).toFixed(1)} apart`);
+  }
   const slow = stage({ v: ROLL_MIN - 1 });
   const big = stage({ truck: true });
   const plain = stage({ monster: false });
@@ -27083,6 +27112,29 @@ for (const viewName of ['side', 'quarter']) {
     check('splash part: the mirror ball throws stars through the drop', dark / frames < 0.1, `${dark} of ${frames} frames with none`);
   }
   check(`splash part: all ${ids.length} ride the drop`, bad.length === 0, bad.slice(0, 3).join('; '));
+}
+
+// The drop itself, stepped from the wait to past the fade on effects that do nothing: a name out of scope in there
+// throws on every frame, and the game stays behind the black.
+{
+  const splash = await import('../src/game/splash.js');
+  splash.setSplashView('side');
+  const aspect = 390 / 844;
+  const nothing = new Proxy({}, { get: () => () => 0 });
+  let threw = null;
+  let clock = -1;
+  let lift = 0;
+  try {
+    const sim = splash.createSplashSim({
+      aspect: () => aspect, dust: nothing, sparks: nothing, flames: nothing, plume: nothing, blast: nothing,
+      skids: nothing, sound: nothing, rng: makeRng(3), ride: () => 0.5,
+    });
+    sim.state.clock = splash.WAIT_START;
+    for (let f = 0; f < 60 * 30 && clock < splash.splashLength(aspect); f++) clock = sim.step(1 / 60);
+    lift = sim.car.shownLift - sim.state.pose.y;
+  } catch (err) { threw = err; }
+  check('the startup screen plays through to its end, monster wheels or not', !threw && clock >= splash.splashLength(aspect) && Math.abs(lift - 0.5) < 1e-9,
+    threw ? threw.message : `${clock.toFixed(2)}s, ridden ${lift.toFixed(2)} higher`);
 }
 
 // The logo the taxi comes down through (game/splashlogo.js): whole and inside the frame at every

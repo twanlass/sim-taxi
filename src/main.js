@@ -5281,8 +5281,19 @@ collisions.onCrush(crushLanding);
 // lies there, and goes in a puff through the crush's own vanish. The crash's crunch, short of a wreck's.
 const rollover = createRollover({
   taxi: traffic.taxi,
-  revive: (car) => (car.police || car.guest ? true : traffic.reviveCar(car)),
+  revive: (car) => (car.police || car.guest || !traffic.cars.includes(car) ? true : traffic.reviveCar(car)),
+  room: traffic.flatHasRoom,
+  onPop: (car) => {
+    dust.burst(car.x, car.z, car.yaw, 12, 0.5, { ring: 1, linger: 0.5 });
+    sfx?.play('land', { gain: 0.3, rate: 1.5 });
+  },
+  onUp: (car, shell) => {
+    scene.remove(shell);
+    shell.traverse((node) => node.material?.dispose?.());
+    traffic.unflatten(car);
+  },
   onGone: (car, shell) => {
+    car.flat = false;
     dust.burst(shell.position.x, shell.position.z, car.yaw, 10, 0.6);
     crushVanish.take(shell);
     crushShells.push(shell);
@@ -5296,6 +5307,7 @@ const rollover = createRollover({
 });
 collisions.onRoll(({ x, z, speed, other }) => {
   if (other.robo && shareOn()) robotaxis.disable(other);
+  other.flat = true;
   rollover.flatten(other, traffic.wreckShell(other));
   struckGlass.fire({ x: other.x, z: other.z, yaw: traffic.taxi.yaw, scale: 0.7, ahead: 0, drop: 0.15 });
   sparks.burst(x, ROAD_Y + 0.4, z, traffic.taxi.yaw + Math.PI / 2, 9, 6);
