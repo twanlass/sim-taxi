@@ -3900,8 +3900,8 @@ behind a building. There is one a getaway, and it stays where it is.
   bitten and a stand-in is drawn going down. It pays `SPOOK_PAY`: $5, $10, $15, then $20 a cop.
 - **The light show** is `game/spookfx.js`. The pill has a pulsing halo, three comets circling it and a ripple
   on the road. Taking it sends a wave out past the edge of the frame, with a burst of motes, and the taxi
-  sheds light until it wears off. A bite draws a ring and motes in to the nose; the slam throws them back out,
-  and a little ghost in a police cap floats off the taxi.
+  sheds light until it wears off. A bite draws motes in to the nose, with no ring of its own; the slam sends
+  out the wave and a burst, and a little ghost in a police cap floats off the taxi.
 - **An eaten cop is not replaced** for the rest of that getaway (`state.eaten`, in `wanted`). To make the
   orb weaker, turn that down first, then `SPOOK_TIME`.
 - One the boxing glove punches still flies. It pays the same, leaves the chase, and is replaced.

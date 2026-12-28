@@ -12,7 +12,8 @@ import { inkAs } from './inkclass.js';
  * and the cop car on chomp"). Three pools, one draw call each:
  *
  *  - **waves**, flat rings on the road: the pill's slow ripple, the wave that goes out over the city when it
- *    is taken, the one that closes on the taxi as it bites and the one that leaves it as the nose slams;
+ *    is taken, and the one that leaves the taxi as the nose slams. Nothing on the bite itself: a ring that
+ *    closed in on it was cut, since it spent the slam's wave before the slam (Tyler, 2026-12-27);
  *  - **motes**, soft dots of light: the pill's halo and its three comets, the burst when it is taken, the
  *    ones a biting taxi breathes in and spits out, and the few that come off it for as long as it lasts;
  *  - **souls**, a little ghost in a police cap that floats off the taxi for each cop swallowed.
@@ -130,9 +131,9 @@ export function createSpookFx({ scene, taxi, rng }) {
   let shed = 0;
   let clock = 0;
 
-  const wave = (x, z, from, to, life, level, follow = false) => {
+  const wave = (x, z, from, to, life, level) => {
     if (waves.length >= WAVES) waves.shift();
-    waves.push({ x, z, from, to, life, level, follow, t: 0 });
+    waves.push({ x, z, from, to, life, level, t: 0 });
   };
   const mote = (o) => {
     if (motes.length >= LOOSE) motes.shift();
@@ -168,7 +169,6 @@ export function createSpookFx({ scene, taxi, rng }) {
     },
     /** The nose is up over a cop at (x, z): everything round it is breathed in. */
     bite(x, z) {
-      wave(taxi.x, taxi.z, 8, 1.2, 0.32, 0.6, true);
       for (let k = 0; k < 24; k++) {
         const a = rng.range(0, Math.PI * 2);
         const r = rng.range(2, 6);
@@ -213,11 +213,9 @@ export function createSpookFx({ scene, taxi, rng }) {
         w.t += dt;
         if (w.t >= w.life) { waves.splice(k, 1); continue; }
         const u = w.t / w.life;
-        const r = w.from + (w.to - w.from) * (w.to > w.from ? 1 - (1 - u) ** 2.2 : u * u);
-        const x = w.follow ? taxi.x : w.x;
-        const z = w.follow ? taxi.z : w.z;
-        waveMesh.setMatrixAt(n, m.compose(p.set(x, ROAD_Y + 0.06, z), flat, s.set(r, 1, r)));
-        const level = w.level * (w.to > w.from ? (1 - u) ** 1.3 : Math.min(1, u * 3));
+        const r = w.from + (w.to - w.from) * (1 - (1 - u) ** 2.2);
+        waveMesh.setMatrixAt(n, m.compose(p.set(w.x, ROAD_Y + 0.06, w.z), flat, s.set(r, 1, r)));
+        const level = w.level * (1 - u) ** 1.3;
         waveMesh.setColorAt(n++, c.copy(violet).lerp(pale, 0.35).multiplyScalar(level));
       }
       fill(waveMesh, n);
