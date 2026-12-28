@@ -27604,6 +27604,29 @@ for (const viewName of ['side', 'quarter']) {
   check(`splash part: all ${ids.length} ride the drop`, bad.length === 0, bad.slice(0, 3).join('; '));
 }
 
+// The drop itself, stepped from the wait to past the fade on effects that do nothing: a name out of scope in there
+// throws on every frame, and the game stays behind the black.
+{
+  const splash = await import('../src/game/splash.js');
+  splash.setSplashView('side');
+  const aspect = 390 / 844;
+  const nothing = new Proxy({}, { get: () => () => 0 });
+  let threw = null;
+  let clock = -1;
+  let lift = 0;
+  try {
+    const sim = splash.createSplashSim({
+      aspect: () => aspect, dust: nothing, sparks: nothing, flames: nothing, plume: nothing, blast: nothing,
+      skids: nothing, sound: nothing, rng: makeRng(3), ride: () => 0.5,
+    });
+    sim.state.clock = splash.WAIT_START;
+    for (let f = 0; f < 60 * 30 && clock < splash.splashLength(aspect); f++) clock = sim.step(1 / 60);
+    lift = sim.car.shownLift - sim.state.pose.y;
+  } catch (err) { threw = err; }
+  check('the startup screen plays through to its end, monster wheels or not', !threw && clock >= splash.splashLength(aspect) && Math.abs(lift - 0.5) < 1e-9,
+    threw ? threw.message : `${clock.toFixed(2)}s, ridden ${lift.toFixed(2)} higher`);
+}
+
 // The logo the taxi comes down through (game/splashlogo.js): whole and inside the frame at every
 // aspect before the drop, and the debris walked through the shipped timeline — struck by the car
 // before it lands, every piece knocked loose, none through the floor, all lying still by the fade.
