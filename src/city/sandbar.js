@@ -7,7 +7,7 @@ import {
   GRID_I, lineX, halfRoadZ, riverBanks, riverRoadKerbs, SANDBAR, BANK_CORNER,
 } from './grid.js';
 import {
-  bridgeLines, bridgeSpan, channelWest, coastFor, waterEdges, RAIL_H, RAIL_POST_PITCH, RAIL_W,
+  bridgeLines, bridgeSpan, channelWest, crossingPlan, coastFor, waterEdges, RAIL_H, RAIL_POST_PITCH, RAIL_W,
   WALK_RAMP, WATER_Y,
 } from './river.js';
 import { KERB_H, PAVE_INSET } from './ground.js';
@@ -38,7 +38,7 @@ const BRIDGE_CLEAR = 0.4;
 const smooth01 = (t) => { const c = Math.max(0, Math.min(1, t)); return c * c * (3 - 2 * c); };
 
 let plan = null;
-let planned = '';
+let planned = null;
 
 /**
  * Where the river swells and where the sandbar lies: `{ reaches: [{ x0, x1, north, south }], isle }`.
@@ -50,11 +50,14 @@ let planned = '';
  */
 export function planShore() {
   if (!SANDBAR || !riverBanks()) return null;
-  const lines = bridgeLines();
-  const key = JSON.stringify([lines.map((i) => [i, bridgeSpan(i).kind, bridgeSpan(i).outer]), riverBanks()]);
-  if (key === planned) return plan;
-  planned = key;
+  // Asked for a few thousand times a frame by a taxi beside the river (`waterFree`, game/freedrive.js), so
+  // finding it already made has to cost nothing: a key built as text was 1.9 us a call, this is 0.13.
+  const kinds = crossingPlan();
+  const { z0, z1 } = riverBanks();
+  if (planned && planned.kinds === kinds && planned.z0 === z0 && planned.z1 === z1) return plan;
+  planned = { kinds, z0, z1 };
   plan = null;
+  const lines = bridgeLines();
   if (lines.length < 2) return null;
   const edges = waterEdges();
   const reachTo = (i) => {

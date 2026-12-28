@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { PALETTE } from '../palette.js';
 import { getMsaa, getPixelRatioCap } from '../util/shot.js';
 import { unlitMaterial } from '../util/geo.js';
+import { SIREN, sirenParts } from '../geometry/beacon.js';
 
 // The chase siren: a low-poly 🚨 in the top-right of the HUD for as long as the police are after the
 // taxi — a patrol chase (game/patrol.js) or a getaway (game/robbery.js). Tyler's idea (2026-10-14),
@@ -68,20 +69,12 @@ const COOL_FADE = 0.5;
 const WOBBLE_MS = 700;
 const WOBBLE = 0.32;
 
-// Geometry, in the icon's own units: base 0.62 in radius at the bottom, the lens 0.46 on top of it.
-const BASE_R = 0.62;
-const BASE_H = 0.26;
-const LIP_R = 0.66;
-const LIP_H = 0.07;
-// The lens: straight sides and a flat top with a chamfered edge, so it stands as a block the way
-// 🚨's does. It was a hemisphere first, stretched a quarter taller, and Tyler asked for it squarer,
-// like the emoji: at 50px a rounded dome reads as a blob rather than a lamp.
-const LENS_R = 0.46;
-const LENS_H = 0.6;
-const CHAMFER = 0.1;
-const DOME_Y = BASE_H + LIP_H;
+// The model is geometry/beacon.js's `sirenParts`, in its own units: the taxi's fake siren wears the same one.
+// The lens has straight sides and a flat top with a chamfered edge, so it stands as a block the way 🚨's
+// does. It was a hemisphere first, stretched a quarter taller, and Tyler asked for it squarer, like the
+// emoji: at 50px a rounded dome reads as a blob rather than a lamp.
 // Where the rays fan from: the lens's middle, in the camera-facing plane.
-const RAY_Y = DOME_Y + (LENS_H + CHAMFER) * 0.5;
+const RAY_Y = SIREN.baseH + SIREN.lipH + (SIREN.lensH + SIREN.chamfer) * 0.5;
 
 // Framing. The camera looks down 22° — enough to see the lens and the base are drums, not
 // so much that the rays (which stand in the screen plane) foreshorten against it.
@@ -91,7 +84,7 @@ const HALF_H = HALF_W * (H / W);
 const CENTRE_Y = 0.48;
 
 /** The key light's direction in world space, shared by the meshes' Lambert and the lens shader. */
-const KEY_DIR = new THREE.Vector3(-2, 4, 3).normalize();
+export const KEY_DIR = new THREE.Vector3(-2, 4, 3).normalize();
 
 /**
  * The lens's shader. Faceted like the rest of the city (the normal comes from screen-space
@@ -155,26 +148,20 @@ function lensMaterial() {
   });
 }
 
-function buildSiren() {
+/** The model on its own. The card in the shop is a picture of it (tools/cardprops.js), taken at the top of its flash. */
+export function buildSiren() {
   const group = new THREE.Group();
   const flat = (hex) => new THREE.MeshLambertMaterial({ color: hex, flatShading: true });
 
   // The steel drum and its bright lip — eight sides, the low-poly count the city's own cylinders use.
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(BASE_R * 0.92, BASE_R, BASE_H, 8),
-    flat(PALETTE.chaseSirenBase));
-  base.position.y = BASE_H / 2;
-  const lip = new THREE.Mesh(new THREE.CylinderGeometry(LIP_R, LIP_R, LIP_H, 8),
-    flat(PALETTE.chaseSirenLip));
-  lip.position.y = BASE_H + LIP_H / 2;
+  const parts = sirenParts();
+  const base = new THREE.Mesh(parts.base, flat(PALETTE.chaseSirenBase));
+  const lip = new THREE.Mesh(parts.lip, flat(PALETTE.chaseSirenLip));
   group.add(base, lip);
 
   // The lens: an eight-sided drum with a chamfered lid, solid, wearing the beacon shader below.
   const domeMat = lensMaterial();
-  const dome = new THREE.Mesh(new THREE.CylinderGeometry(LENS_R, LENS_R, LENS_H, 8), domeMat);
-  dome.position.y = DOME_Y + LENS_H / 2;
-  const lid = new THREE.Mesh(new THREE.CylinderGeometry(LENS_R - CHAMFER, LENS_R, CHAMFER, 8), domeMat);
-  lid.position.y = DOME_Y + LENS_H + CHAMFER / 2;
-  group.add(dome, lid);
+  group.add(new THREE.Mesh(parts.lens, domeMat));
 
   // The emoji's rays, three a side, standing in the screen plane (the group is turned to face the
   // camera once in `createChaseSiren`). DoubleSide so their winding cannot hide them — see CLAUDE.md

@@ -85,6 +85,8 @@ struct SfxFrame {
     var city = false
     /// 0...1, how loud the nearest running siren is from where the taxi is.
     var siren = 0.0
+    /// How fast it runs: 1 a cop's, more for the taxi's fake one.
+    var sirenRate = 1.0
     var rotor = 0.0
     var ambient: [String: SfxPlace] = [:]
 }
@@ -660,7 +662,7 @@ final class Sfx {
         if let siren {
             let g = o.over ? 0 : mix.sounds["siren"]!.gain * siren.scale * max(0, min(1, o.siren))
             siren.gain.gain.setTargetAtTime(g, t, o.over ? 0.4 : 0.25)
-            siren.src.playbackRate.setTargetAtTime(mix.sounds["siren"]!.rate, t, 0.02)
+            siren.src.playbackRate.setTargetAtTime(mix.sounds["siren"]!.rate * o.sirenRate, t, 0.02)
         }
         if let rotor {
             let g = o.over ? 0 : ROTOR_GAIN * max(0, min(1, o.rotor))

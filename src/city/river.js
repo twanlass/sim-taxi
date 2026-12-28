@@ -290,6 +290,9 @@ export function setRiverCrossings(crossings) {
   crossingKinds = new Map(crossings ?? []);
 }
 
+/** Which crossings there are, as one object a city: a new city is a new one, so it keys a memo (`planShore`). */
+export const crossingPlan = () => crossingKinds;
+
 /** 'fixed', 'draw' or 'water' for the road running along Z at line i — null if there is no river. */
 export const riverCrossing = (i) => (riverRow() === null ? null : crossingKinds.get(i) ?? 'water');
 
