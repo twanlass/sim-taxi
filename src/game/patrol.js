@@ -797,7 +797,9 @@ export function createPatrol({
     if (taxi.crashed) return;   // the run is ending; leave the scene as it is for the shot
 
     const near = gap(cop);
-    const sees = boosting && near <= SPOT_RANGE && !taxi.staged;
+    // Running the shop's fake siren (game/fakesiren.js) the taxi is one of them, and nothing it does is worth stopping:
+    // Tyler, 2026-12-28, "Yes, always".
+    const sees = boosting && near <= SPOT_RANGE && !taxi.staged && !taxi.fakeSiren;
 
     if (state.phase === 'patrol') {
       // A robbery wants the streets: stand the patrol down rather than have a dark cop car
@@ -819,12 +821,15 @@ export function createPatrol({
     }
 
     // --- chase
+    // The fake siren went on: the chase is off, as if the taxi had got clear.
+    if (taxi.fakeSiren) { lose(cop); return; }
     state.elapsed += dt;
     if (rammedGrace > state.grace) {
       state.grace = rammedGrace;
       cop.ram = false;
     }
     const seen = inSight(cop);
+    const slips = slip();
     steer(cop, seen);
     // Asked every frame, so it lapses the moment the taxi turns off. The U-turn re-plans nothing
     // itself: it leaves the cop with no route, and `steer` above picks that up next frame.
@@ -852,14 +857,20 @@ export function createPatrol({
       catchTaxi(cop);
       return;
     }
-    state.clear = near > ESCAPE_RANGE ? state.clear + dt * slip() : Math.max(0, state.clear - dt);
-    state.unseen = seen ? Math.max(0, state.unseen - dt) : state.unseen + dt * slip();
+    state.clear = near > ESCAPE_RANGE ? state.clear + dt * slips : Math.max(0, state.clear - dt);
+    state.unseen = seen ? Math.max(0, state.unseen - dt) : state.unseen + dt * slips;
     if (state.clear >= ESCAPE_HOLD || state.unseen >= SIGHT_HOLD || state.elapsed > CHASE_MAX) {
-      state.lost += 1;
-      if (resume) resumePatrol(cop);
-      else leave(cop);
-      onLost(cop);
+      lose(cop);
     }
+  }
+
+  /** The taxi has got away from it. */
+  function lose(cop) {
+    state.lost += 1;
+    pin.reset();
+    if (resume) resumePatrol(cop);
+    else leave(cop);
+    onLost(cop);
   }
 
   // What a patrol starts a run as, for `reset`.
@@ -896,14 +907,14 @@ export function createPatrol({
      *
      * Only a cop already inside ESCAPE_RANGE is taken. One further out has lost the taxi by this
      * module's own definition, and handing it a chase would have it give up a second and a half
-     * later with a radio call about a car nobody saw. Answers the cop taken, or null.
+     * later with a radio call about a car nobody saw. None is while the taxi wears its fake siren. Answers the cop taken, or null.
      *
      * A cruiser still on the map from before the robbery (driving off — a robbery stands a patrol
      * down, see `blocked`) is taken off to make room: there is one cruiser mesh. By the end of a
      * getaway it has almost always gone on its own.
      */
     pursueNearest(cops) {
-      if (taxi.crashed || taxi.staged || state.phase === 'chase' || state.phase === 'arrest') return null;
+      if (taxi.crashed || taxi.staged || taxi.fakeSiren || state.phase === 'chase' || state.phase === 'arrest') return null;
       let best = null;
       let bestD = ESCAPE_RANGE;
       for (const cop of cops) {

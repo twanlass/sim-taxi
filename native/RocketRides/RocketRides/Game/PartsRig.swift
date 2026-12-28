@@ -327,6 +327,24 @@ final class PartsRig {
                 applyQuaternion(V3(1, 0, 0), multiplyQuaternions(p.quaternion, q)))
     }
 
+    // --- The fake siren ---
+    /// 0 out to 1 lit, and the beams: how far round they are, and how long.
+    var beacon = (lamp: 0.0, turn: 0.0, level: 0.0)
+    /// How high each hat stands over its brim in the middle (geometry/taxi.js `crownOf`), where the light goes.
+    static let CROWN: [String: Double] = ["sombrero": 0.97, "beanie": 1.4113, "cowboy": 0.7795, "dog": 0.6932]
+    /// The hat it stands on: the one on the bare roof. On a passenger's head it is out of the light's way.
+    var beaconHat: String? { has("siren") && !has("eject") && !beaconBeside ? HAT_IDS.first { has($0) } : nil }
+    /// With a goose or a mirror ball on the roof it is a smaller light over the driver's door (geometry/beacon.js `BEACON_BESIDE`).
+    var beaconBeside: Bool { has("siren") && (has("goose") || has("disco")) }
+    var beaconSize: Double { beaconBeside ? 0.68 : beaconHat == "mohawk" ? 0.62 : 1 }
+    var beaconRoot: V3 {
+        if beaconBeside { return V3(-0.1, TAXI_ROOF_Y, -0.56) }
+        // On the shaved side of the head, clear of the hair (`BEACON_ON_MOHAWK`).
+        if beaconHat == "mohawk" { return V3((ROOF_FRONT + ROOF_BACK) / 2, TAXI_ROOF_Y + 0.52, -0.36) }
+        if let hat = beaconHat { return V3((ROOF_FRONT + ROOF_BACK) / 2, TAXI_ROOF_Y + (PartsRig.CROWN[hat] ?? 0.5) - 0.03, 0) }
+        return V3(has("eject") ? BY_SEAT.goose : ROOF_BACK, TAXI_ROOF_Y, 0)
+    }
+
     /// main.js `updateSlobber`: where the dog's slobber comes from, or nil with no tongue out.
     func drool(_ taxi: Car, _ push: Dog.Push) -> Slobber.From? {
         guard !taxi.staged, !taxi.crashed, let tongue = dogTongue() else { return nil }

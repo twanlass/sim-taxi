@@ -135,6 +135,8 @@ enum CM {
 /// palette.js, the entries the crash modules read (`color(name)`), as linear working-space colours.
 enum CrashPalette {
     static let taxiBody = CM.color(0xF5C130)
+    /// palette.js `policeBody`: the fake siren's paint.
+    static let policeBody = CM.color(0x0091FF)
     static let taxiTrim = CM.color(0x2B2B30)
     static let taxiHitFlash = CM.color(0xFF3A26)
     static let blastCore = CM.color(0xFFF3C4)
