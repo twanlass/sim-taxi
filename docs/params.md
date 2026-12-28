@@ -102,6 +102,7 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?matsplit=classic` | Every patterned mesh compiles the whole uber shader (all fifteen patterns behind an id test) instead of only the patterns its own geometry wears. No visible change either way; the default trims each shader to its mesh's ids so a wall no longer pays registers for the asphalt's crack search | `MATSPLIT=classic` | n/a | [rendering.md](rendering.md#procedural-surfaces--cityprocmatjs) |
 | `?interiors=classic` | Building glass is a flat tinted pane again, with no fake room behind it (default: each window looks into a shader-traced room with a floor, walls and a dark silhouette, which swings as the camera pans) | `INTERIORS=classic` | ported | [rendering.md](rendering.md#rooms-behind-the-glass--window_room-in-utilgeojs) |
 | `?windows=classic` | Building windows are the faux sky gradient in vertex colour again, instead of glass meshes with stylised 45° light streaks | #681 | ported | [rendering.md](rendering.md#window-glass--citybuildingsjs) |
+| `?ramptruck=classic` | No parked ramp trucks to launch off | `RAMPTRUCK=classic` | web only | [traffic.md](traffic.md#the-parked-ramp-trucks) |
 | `?garbage=classic` | No bag piles on the kerb and no garbage truck | `GARBAGE=classic` | ported | [city.md](city.md#the-bag-piles-and-the-garbage-truck) |
 | `?truckpuff=classic` | The garbage truck with a clean exhaust stack: no diesel puffs | `TRUCKPUFF=classic` | ported | [city.md](city.md#the-bag-piles-and-the-garbage-truck) |
 | `?arcaderobos=classic` | Robo-taxis back in Arcade from the first drop-off, hunting the rider race's kerb as before (by default Arcade's shifts bring them from shift 4; Story keeps them from Monday) | | ported | [gameplay.md](gameplay.md#robo-taxis) |
@@ -252,6 +253,7 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?robberclock=classic` | The getaway's clock: an urgency crystal over the roof, a robber who bails when it runs out, and a $50 bonus that shrinks with it | | ported | [gameplay.md](gameplay.md#no-clock-on-the-getaway) |
 | `?getaway=now` | Playtest: every run opens on the robbery, wherever the taxi is, straight into the getaway. The run is not ranked. A random city with no bank reloads for one that has it | | n/a | [gameplay.md](gameplay.md#losing-the-police) |
 | `?getaway=classic` | The robbery getaway's four checkpoints and far-side drop-off, instead of the heat meter and a drop-off that appears once the police lose you | | ported | [gameplay.md](gameplay.md#losing-the-police) |
+| `?spook=classic` | No glowing orb in the robbery getaway, so the police are never scared of the taxi | | web only | [gameplay.md](gameplay.md#the-orb) |
 | `?robberyodds=classic` | The bank rider's coin stays a fair 50/50 instead of loading toward a robbery with each bank ride | #522 | ported | [gameplay.md](gameplay.md#the-bank-job) |
 | `?uturn=classic` | The first U-turn, a spin on the spot, instead of the handbrake turn | #458 | ported | [gameplay.md](gameplay.md) |
 | `?barrelroll=classic` | Big Air flown level, no barrel roll | #485 | ported | [river.md](river.md) |

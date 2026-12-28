@@ -3,6 +3,7 @@ import { cityNetwork } from '../city/roadnet.js';
 import { KERB_H } from '../city/ground.js';
 import { hash01, propMaterial } from '../util/geo.js';
 import { sightlineClear } from './sightline.js';
+import { isRigLane } from '../sim/traffic.js';
 import {
   mailboxGeometry, hotDogCartGeometry, letterGeometry, hotDogGeometry, MAILBOX_HALF, CART_HALF,
   cafeTableGeometry, stoolGeometry, sandwichBoardGeometry, newsboxGeometry, newspaperGeometry,
@@ -140,7 +141,7 @@ export function planStreetProps(rng, blocks, keepOut = []) {
   const candidates = [];
   for (const lane of net.lanes) {
     if (!lane.path || lane.path.kind !== 'line' || lane.edge.oneway) continue;
-    if (lane.length < MIN_LANE) continue;
+    if (lane.length < MIN_LANE || isRigLane(lane.id)) continue;
     const t = lane.path.tangentAt(0);
     // Running +Z, so its kerb — on its right — is the +X face of the block to its west.
     if (t.z < 0.999) continue;
