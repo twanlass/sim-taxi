@@ -129,39 +129,49 @@ picks one, `?splashpart=classic` is the bare taxi.
 
 ## The title screen
 
-`src/game/titlescreen.js`, in `#title-screen`. A load opens on **Play, Settings, Credits**, left
-aligned over the live city. The menu is the only thing on screen: no HUD, no ⏸, no riders.
+`src/game/titlescreen.js`, in `#title-screen`. A load opens on **Play, Settings, Credits**, and the
+three words are part of the city: big extruded letters standing in its streets, lit by its sun,
+throwing its shadows, with buildings in front of them and traffic going by either side
+(Tyler, 2026-12-28). No HUD, no ⏸, no riders. `?titlewords=classic` is the flat list down the left
+that they replaced, over [a camera sliding across the city](gameplay-history.md#the-title-screen);
+`?titlecam=reel`, `?titlecam=classic` and `?story=classic` (which needs four words) use the flat list too.
 
-**The menu fades in over a city that is already there** (`playIntro`): sharp from the moment the
-black lifts, the menu coming up 0.25 s later over 0.6 s. Play mid-fade ends it at once; reduced
-motion skips it. `?titleintro=blur` is the three-beat version it replaced (city fading up blurred,
-then sharpening) and `?titleintro=classic` no fade at all — see
-[history](gameplay-history.md#the-title-screen).
+**Every city is different, so the spots are found, not placed** (`planTitleWords`, game/titlespots.js,
+pure). A word stands along the middle of a street, on the line between the two directions, so nothing
+drives through it: `TRACK` is what a wide truck needs either side. PLAY is a block and a half long and spans a junction,
+so the street crossing under it is shut while the title is up (`setClosedLanes(…, 'title')`) and
+whatever was on it is dealt somewhere else before the letters rise. Each spot is scored on how much of
+the word the camera sees past buildings, trees, the L and the parked ramp trucks, and on how near the
+garage it is, since Play ends at the garage door. The small two are placed off Play by `LIKES`:
+Settings below it and Credits off to the right on a wide screen, both below it on a tall one. Credits
+stands along a far kerb rather than down the middle, in the 0.6 units the cars leave there, and would most like
+the river lawn's (where Tyler drew it). A city with no room
+gets the flat list.
 
-**Behind it the camera makes one slow slide** (`panAt`): along screen-right through the middle of
-the city, crossing the river once, `SLIDE_REACH` = 32 units either side of the origin at `PAN_ZOOM`
-= 34, there and back every `SLIDE_PERIOD` = 160 s on a cosine, so it never visibly stops and turns.
-It starts already moving, 0.7 of the reach left of centre. Screen-right because the whole frame
-travels sideways under the menu rather than into it, and because the intro story's shot past the
-garage slides the same way. **Play** eases down from wherever it is onto the depot door, one
-continuous shot. `?titlecam=reel` is the landmark reel it replaced (`src/game/titlereel.js`, see
-[history](gameplay-history.md#the-title-screen)); `?titlecam=classic` the ellipse
-before that.
+**The camera holds nearly still** on the three words (`frameOf`), adrift by 0.7 of a unit so it feels
+held by a hand. It never goes tighter than `MIN_ZOOM`, and turning the phone plans the words again.
+**Play** eases from there down onto the depot door, one continuous shot.
+
+**The menu's own buttons lie over the words** with nothing drawn in them, each cut to its word's slant
+(`clip-path`) and moved with it every frame. So taps, Tab, the game pad's ring and a screen reader all work as
+they did on the flat list, and there is no raycast. A word glows under the mouse or the
+ring and dips into the road when pressed; opening a page or pressing Play sends all three down. They
+come back up with a small bounce, or simply appear under reduced motion. The roadworks wait for Play,
+so no trench opens through a letter.
 
 **It parks the run the way the Home Screen tip does.** `parked()` in `main.js` is the one gate both
 answer to: the fare board is not seeded, the tutorial and the vignette are held, Space and B do
 nothing, the ⏸ refuses, and the city's entrance wave is *settled* rather than played — the menu sits
 over a finished city with its traffic running, which is the whole point of the backdrop. **Play**
 lets go of all of it at once, so what follows is exactly the run that used to start on load: down
-to the garage door, the door up, the taxi out, the tips. The slide sits at the top of the camera's
+to the garage door, the door up, the taxi out, the tips. The title's framing sits at the top of the camera's
 priority list while the title holds, and the vignette's approach eases from wherever it left off.
 
 **The menu has no music.** Its taps and the city's effects play, but the radio stays off until
 Play opens it on the announcer, so the music is part of what starting a run gives you
 ([audio.md](audio.md#the-radio); `?titlemusic=classic` plays songs under the menu).
 
-**Settings** and **Credits** dim the city behind a mask; the menu only shades the left edge its
-words stand on, with the copyright and build number in small type along its foot
+**Settings** and **Credits** dim the city behind a mask; the menu leaves it alone, with the copyright and build number in small type along its foot
 (`copyrightLine()` in titlescreen.js). In the app the version and build come from the shell, so
 they match TestFlight with nothing to bump; on the web it is `BUILD_VERSION`, bumped by hand.
 

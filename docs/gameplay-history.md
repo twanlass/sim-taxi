@@ -93,7 +93,22 @@ have. `?garageroom=classic` still opens it, and what it was:
 
 ## The title screen
 
-[Now](gameplay.md#the-title-screen): a sharp city with the menu fading in, over one slow slide.
+[Now](gameplay.md#the-title-screen): the three words stand in the city as letters and the camera holds
+nearly still on them.
+
+**Until 2026-12-28 the menu was a flat list** down the left edge, over a camera sliding across the city.
+Tyler tried slanted flat words over the city first and turned them down ("these don't quite work"): he
+wanted the text blended into the city, and picked letters standing in it over words painted on the road
+and roofs. `?titlewords=classic` has the list back:
+
+> The menu faded in over a city that was already there (`playIntro`): sharp from the moment the black
+> lifted, the menu coming up 0.25 s later over 0.6 s, with the left edge shaded behind it. Play mid-fade
+> ended it at once; reduced motion skipped it. Behind it the camera made one slow slide (`panAt`): along
+> screen-right through the middle of the city, crossing the river once, `SLIDE_REACH` = 32 units either
+> side of the origin at `PAN_ZOOM` = 34, there and back every `SLIDE_PERIOD` = 160 s on a cosine, so it
+> never visibly stopped and turned. It started already moving, 0.7 of the reach left of centre.
+> Screen-right because the whole frame travels sideways under the menu rather than into it, and because
+> the intro story's shot past the garage slides the same way.
 
 **2026-10-22: back to one shot.** Tyler asked for the old title screen back without the blur fade:
 just the menu fading in, and a single slow pan instead of the landmark tour. The pan is a slide

@@ -258,6 +258,8 @@ import { createNearMissCard, nearMissScale, nearMissShot, rollShort, NEAR_BEATS,
 import { createShiftStart } from './game/shiftstart.js';
 import { createHomeScreenTip } from './game/homescreen.js';
 import { createTitleScreen, TITLE_CAM } from './game/titlescreen.js';
+import { TITLE_WORDS, createTitleWords } from './game/titlewords.js';
+import { kerbTraffic } from './game/titlespots.js';
 import { BACKSTORY_VOICES, backstoryMode, backstoryVoiced, tellBackstory, wantsBackstory } from './game/backstory.js';
 import { createTitleReel } from './game/titlereel.js';
 import { splashCovers, SPLASH_SKIP_KEY } from './game/splash.js';
@@ -10420,7 +10422,34 @@ function holdForPreamble(screen, then) {
 initGameCenter();
 const wantsTitle = !shot && !devMode && !QUICK && !consumeTitleSkip()
   && new URLSearchParams(window.location.search).get('title') !== 'off';
+// The menu's words as letters standing in the streets (game/titlewords.js). Only over the default menu
+// and the default camera: Story and Arcade are two words more than there is room for, and the reel and
+// the ellipse are cameras of their own. Null, and the flat menu, in a city with nowhere to put them.
+const titleModes = storyKept(window.location.search)
+  && new URLSearchParams(window.location.search).get('modes') !== 'classic' && !demo.on();
+const titleWords = wantsTitle && TITLE_WORDS && TITLE_CAM === 'slide' && !BACKDROP && !titleModes
+  ? createTitleWords(scene, {
+    traffic,
+    aspect,
+    near: opening?.doorAt() ?? null,
+    clear: (() => {
+      const under = ltrain ? viaductOpen(planLTrain(), {
+        under: LTRAIN_DIMENSIONS.DECK_UNDERSIDE - 0.3, top: LTRAIN_DIMENSIONS.DECK_TOP + 3.6,
+        half: LTRAIN_DIMENSIONS.DECK_HALF_W + 0.4,
+      }) : () => true;
+      return (x, y, z) => sightlineClear(x, y, z) && under(x, y, z);
+    })(),
+    blocked: [
+      ...(ltrain ? (() => { const plan = planLTrain(); return plan ? plan.columns.map((a) => ({ ...plan.world(a), r: 1.2 })) : []; })() : []),
+      // Wide enough to keep a word off a parked ramp truck's stretch of street altogether: pale letters
+      // in front of a pale ramp were the one place they stopped reading.
+      ...rampTruckPlan.flatMap(({ capsule: c }) => [0, 0.33, 0.67, 1].map((u) => (
+        { x: c.ax + (c.bx - c.ax) * u, z: c.az + (c.bz - c.az) * u, r: 3.6 }))),
+      ...kerbTraffic({ burger: burger?.site, donut: donutSite }),
+    ],
+  }) : null;
 const title = wantsTitle ? createTitleScreen(document.getElementById('title-screen'), {
+  words: titleWords,
   sound: soundSwitch,
   settings,
   demo,
@@ -10516,6 +10545,13 @@ function storyFrame(dt) {
 // The camera cuts onto the drift on the first frame the title holds, rather than easing to it from
 // wherever boot left it — the menu's first frame is the first frame anyone sees.
 let titleFramed = false;
+/** The title's framing this frame, as the camera takes it. */
+function titlePan(dt) {
+  const p = title.pan(dt);
+  // The words' frame is a half-height as drawn; the camera's zoom has a phone's landscape fit on top.
+  if (titleWords) p.zoom /= landscapeFit() * quarterScale;
+  return p;
+}
 
 /** Is the run parked behind a screen that has to be answered first? */
 function parked() {
@@ -11850,7 +11886,10 @@ function tick() {
   tickRiverWater(dt);
   edgeFogTime += dt;
   tickEdgeFog(edgeFogTime);
-  roadwork.update(dt, traffic.taxi, traffic.cars, fares.occupiedSpots());
+  // Not under the title's words: a trench has no business opening through a letter, and its clock
+  // counts from Play this way rather than from however long the menu was left up.
+  if (!(titleWords && title.holding())) roadwork.update(dt, traffic.taxi, traffic.cars, fares.occupiedSpots());
+  titleWords?.update(dt, !document.documentElement.classList.contains('booting'));
   // After the traffic step for the same reason: it rides the truck's instance matrix, which has to
   // be this frame's, and it tests crates against the cars where they now are.
   flatbed.update(dt, traffic.taxi, traffic.cars);
@@ -11946,7 +11985,7 @@ function tick() {
     if (u < 1) {
       // The slide keeps running underneath, followed the way the title branch below follows it
       // (the camera trails the slide by the same 0.8 ease), so the blend leaves at its own speed.
-      const pan = title.pan(dt);
+      const pan = titlePan(dt);
       const { from } = storyCam;
       const k = 1 - Math.exp(-dt * 0.8);
       from.x += (pan.x - from.x) * k;
@@ -11962,8 +12001,9 @@ function tick() {
     const p = titleReel.frame(dt, aspect());
     controller.cutTo(p.x, p.z, p.zoom, 0, aspect());
   } else if (title?.holding()) {
-    const p = title.pan(dt);
-    if (titleFramed) controller.focusOn(p.x, p.z, p.zoom, dt, aspect(), 0.8);
+    const p = titlePan(dt);
+    if (titleWords) controller.cutTo(p.x, p.z, p.zoom, 0, aspect());
+    else if (titleFramed) controller.focusOn(p.x, p.z, p.zoom, dt, aspect(), 0.8);
     else { controller.cutTo(p.x, p.z, p.zoom, 0, aspect()); titleFramed = true; }
   } else if (opening?.holdsCamera()) {
     opening.frameCamera(dt);
@@ -12587,6 +12627,9 @@ function tick() {
   }
   tapeImpact = false;
   driveDebug?.update(wallDt);
+  if (titleWords && title.holding()) {
+    titleWords.layout(controller.state.target, controller.viewZoom(), viewport.width(), viewport.height());
+  }
   renderFrame();
   // The title reel's crossfade takes its still of the outgoing shot here, straight after the draw
   // and in the same task — the only moment the canvas can be read (game/titlereel.js).

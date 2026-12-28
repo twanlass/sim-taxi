@@ -1997,6 +1997,13 @@ export const PALETTE = {
   // ...and the pins it drops on a z-fight (util/zfight.js): a magenta nothing in the city wears.
   benchZFight: '#FF2BD6',
 
+  // The title's words standing in the street (game/titlewords.js): the taxi's yellow for Play, warm
+  // white for the rest, and a deeper tone down the sides of the letters so the extrusion reads in shade.
+  titlePlay: '#F5C130',
+  titlePlaySide: '#D9961A',
+  titleWord: '#F7F3E6',
+  titleWordSide: '#B9B4C4',
+
   // The pixel Claude beside its name in the credits (game/titlescreen.js): Anthropic's brand Clay
   // and its near-black, so the sprite is the mascot's own colours rather than a guess at them.
   claudeClay: '#D97757',

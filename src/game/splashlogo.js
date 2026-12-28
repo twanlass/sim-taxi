@@ -82,7 +82,7 @@ function inside(pt, poly) {
 }
 
 /** A glyph's outlines as triangles, every one wound counter-clockwise. */
-function glyphTriangles(glyph) {
+export function glyphTriangles(glyph) {
   const contours = glyph.contours.map((c) => c.map(([x, y]) => new THREE.Vector2(x, y)));
   // TrueType winds outer contours clockwise and holes the other way.
   const outers = contours.filter((c) => area2(c) < 0).map((c) => ({ outline: c.slice().reverse(), holes: [] }));
@@ -170,7 +170,7 @@ function components(tris) {
  * wall on every edge no other triangle in the set shares. For a counter-clockwise edge p to q the
  * outside is on the right, so the wall is wound (p front, p back, q back) to face it.
  */
-function extrudeTriangles(tris, depth) {
+export function extrudeTriangles(tris, depth) {
   const z = depth / 2;
   const pos = [];
   const push = (...vs) => { for (const [x, y, w] of vs) pos.push(x, y, w); };
