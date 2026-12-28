@@ -63,6 +63,8 @@ import { createBoats } from './game/boats.js';
 import { createHarborShips } from './game/harborships.js';
 import { createBridge, jointParts, BRIDGE_NORMALS_CLASSIC } from './geometry/bridge.js';
 import { createBuildings } from './city/buildings.js';
+import { planFences } from './city/fences.js';
+import { createFences } from './game/fencesmash.js';
 import { createProps, parkPlots, setAutumn, setHoliday } from './city/props.js';
 import { createLeaves } from './game/leaves.js';
 import { createTreeSway, TREE_SWAY } from './game/treesway.js';
@@ -1299,6 +1301,10 @@ for (const mesh of [litPanes, lamps?.pools]) if (mesh) mesh.visible = false;
 // the AO prepass, for the river water's reasons (`pondWaterMesh` in city/pond.js). Null under
 // `?water=classic`, whose flat fan is still in `propsMesh`.
 if (props.pondMesh) scene.add(props.pondMesh);
+// The wooden fences behind the café and beside the court, which the taxi drives through.
+const fences = createFences(planFences(layout, props, city.mesh), { roadY: ROAD_Y, airborne: airborneHeight });
+scene.add(fences.group);
+
 // The graveyard — the third block `createLayout` took out of the tower generator's hands. Scenery
 // only: not tappable, nothing routes into it. `null` on `?graveyard=classic` or a city with no
 // room, and nothing below needs to know. See city/graveyard.js.
@@ -3533,7 +3539,7 @@ const cityEntry = createCityEntry({
     ...hoopers.entryObjects, ...rink.entryObjects, ...boombox.entryObjects, ...skaters.entryObjects,
     ...(neighbors?.entryObjects ?? []),
     ...tubeMan.entryObjects, ...(roadside?.entryObjects ?? []), ...(ltrain?.entryObjects ?? []),
-    ...streetProps.entryObjects, ...garbage.entryObjects],
+    ...streetProps.entryObjects, ...garbage.entryObjects, ...fences.entryObjects],
   sites: [...city.entrySites, ...(garage ? [garage.entrySite] : []),
     ...(burger ? [burger.entrySite] : []), ...(graveyard ? [graveyard.entrySite] : []),
     ...(roadside ? [roadside.entrySite] : [])],
@@ -5548,6 +5554,18 @@ function knockGraveMarkers() {
     sfx?.play('crash', { gain: statue ? 0.45 : 0.3, rate: statue ? 0.9 : 1.2 });
   }
 }
+
+// Through a wooden fence (game/fencesmash.js): the post box's terms, nothing off the car. It fires again
+// as a car working its way along one takes more boards, so the thump scales and only the first pays.
+fences.onSmash(({ first, boards, dx, dz, v, x, z }) => {
+  if (first && !fares.state.gameOver) landCombo('fence');
+  if (!boards) return;
+  const k = Math.min(1, boards / 4);
+  dust.burst(x + dx * 1.6, z + dz * 1.6, Math.atan2(-dz, dx), Math.round(4 + 6 * k), 0.5);
+  haptic('drift-kick');
+  controller.kickShake(0.3 + 0.5 * k + Math.min(v, 20) * 0.01);
+  sfx?.play('crash', { gain: 0.2 + 0.2 * k, rate: 1.45 });
+});
 
 function smashGraveWall({ chunk, x, z, dx, dz, into, r }) {
   const taxi = traffic.taxi;
@@ -10487,6 +10505,7 @@ function resetRun({ toTitle = false } = {}) {
   lunchRush?.reset();
   santaRun?.reset();
   cargoChip?.setCarrying(false);
+  fences.restore();
   // The graveyard wall, whole again, and whatever was painted on it.
   if (graveWall) {
     graveWall.restore();
@@ -11512,6 +11531,7 @@ function tick() {
   boxSpill.update(dt, traffic.cars);
   knockGraveMarkers();
   wallRubble?.update(dt, rubbleGround);
+  fences.update(dt, freeDrive?.active() ? traffic.taxi : null, rubbleGround);
   // After the traffic step too: the engine's pose is written by it, and the ladder and the jet are
   // aimed off that pose.
   fire.update(dt);
@@ -13226,6 +13246,8 @@ window.__taxi = {
   graveWall: graveWall ? {
     site: graveyard.site, chunks: graveWall.chunks, markers: graveMarkers?.list ?? [], rubble: () => wallRubble.live().length,
   } : null,
+  /** The wooden fences (game/fencesmash.js): `runs`, each with its two ends, its `pieces` and whether it has been `hit`. */
+  fences,
   /** The park trees' shake (game/treesway.js), null off Joystick mode or under `?treesway=classic`;
    *  `kick(x, z, dx, dz, s)` shakes the tree whose trunk is at (x, z). And the trees it can shake. */
   treeSway,
