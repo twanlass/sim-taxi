@@ -233,6 +233,7 @@ import { createSpook } from './game/spook.js';
 import { createDisco, dancingAt } from './game/disco.js';
 import { createDog } from './game/dog.js';
 import { createSlobber, drool } from './game/slobber.js';
+import { createMohawk } from './game/mohawk.js';
 import { ROOF_BACK, DISCO } from './geometry/rooftoys.js';
 import { createSlideSparks } from './game/slidesparks.js';
 import { createEjector } from './game/ejector.js';
@@ -2125,7 +2126,7 @@ const garageShop = garagePage || !garageShopOn || shot
     sparks: { burst: (...args) => sparks.burst(...args), update: (dt) => sparks.update(dt) },
     flame: { update: (...args) => locoFlame.update(...args) },
     setHeadlights: (level) => taxiHeadlights?.setLevel(level),
-    setGlove: traffic.setTaxiGlove, setDog: traffic.setDog,
+    setGlove: traffic.setTaxiGlove, setDog: traffic.setDog, setMohawk: traffic.setMohawk,
     setShadowGround: (y) => splitShadow?.setGround(y),
     // WebGPU only: the WebGL frame has no depth of everything drawn to blur by.
     setFocus: (range, distance) => gpuFrame?.setFocus(range, distance),
@@ -5099,6 +5100,8 @@ goose.listen('stun', (hit) => {
 // The dog ears and the tongue (shop part `dog`, game/dog.js).
 const dog = createDog({ taxi: traffic.taxi, group: traffic.taxiGroup, fitted: () => wornParts.dog > 0, pose: traffic.setDog });
 const slobber = tagFx(scene, () => createSlobber({ scene }));
+// The mohawk's hair (shop part `mohawk`, game/mohawk.js).
+const mohawk = createMohawk({ taxi: traffic.taxi, group: traffic.taxiGroup, fitted: () => wornParts.mohawk > 0, pose: traffic.setMohawk });
 // The getaway's easter egg (game/spook.js): an orb in the road that sets the cops running from the taxi.
 // Silent on the orb until there is a recording for it; a cop caught has the bump's own sound.
 const spookOn = new URLSearchParams(window.location.search).get('spook') !== 'classic';
@@ -10722,6 +10725,7 @@ function resetRun({ toTitle = false } = {}) {
   disco.reset();
   dog.reset();
   slobber.reset();
+  mohawk.reset();
   paintTrail.reset();
   waves.reset();
   shiftDone?.reset();
@@ -12160,6 +12164,7 @@ function tick() {
   disco.update(dt);
   dog.update(dt);
   slobber.update(dt, drool(traffic.taxi, traffic.tongueTip, dog.slobber));
+  mohawk.update(dt);
   traffic.setTaxiCoat(waves.state.wave);   // the chameleon paint: new colours every shift
 
   // The package courier. Ticked after the fare loop so its spawn placement sees this frame's fare

@@ -5535,11 +5535,12 @@ run. There are no levels.
 | Snow beanie `beanie` | fun | a woolly hat with a pom-pom | $8 |
 | Cowboy hat `cowboy` | fun | a brown hat with a sheriff's star | $8 |
 | Dog ears `dog` | fun | a hat with floppy ears, and a tongue out from under the hood | $8 |
+| Mohawk `mohawk` | fun | a shaved, studded head with seven pink spikes | $8 |
 | The pack | one a break | two more parts in the deck | $20 |
 
 The stock and the draw are `game/upgrades.js`, with the reasons for each effect's shape. What matters:
 
-- **Only a `built` part is ever offered**, so nothing is sold that does nothing. All sixteen are built. (The hats do nothing on purpose.)
+- **Only a `built` part is ever offered**, so nothing is sold that does nothing. All seventeen are built. (The hats do nothing on purpose.)
 - **One offer stands for a whole break** (a shift in Arcade, a day in Story). Driving out and back in
   shows the same parts, less what was bought, so the only way to new ones is the pack, once.
 - **The hats share one ticket in the draw**, and a deck never holds two. They do nothing, so with a ticket each four
@@ -5550,7 +5551,7 @@ The stock and the draw are `game/upgrades.js`, with the reasons for each effect'
 - **The back of the roof holds one part** (Tyler, 2026-12-25): the goose or the disco ball (`spot` in the
   stock). **So does the trunk:** the rider magnet or the ejector seat, which are bolted to the same lid.
   **It rides on one set of wheels:** the chrome ones or the monster ones.
-  **And a taxi wears one hat:** the sombrero, the snow beanie, the cowboy hat or the dog ears.
+  **And a taxi wears one hat:** the sombrero, the snow beanie, the cowboy hat or the dog ears or the mohawk.
   Buying one takes off whichever is there, with no refund, and that one can be offered again. The card says so
   in red first ("Replaces goose"), and trying one on lifts the old one off until the next card. `?parts=all` puts the chrome wheels, the goose, the magnet and the sombrero on; of a list, the last named wins.
 - **The ram bar is double the HP** (Tyler, 2026-12-26), kept as half the damage of every hit so there is
@@ -5866,7 +5867,7 @@ snow, stays for the whole shift, and changes nothing about how anything drives. 
 (`slip` in `game/patrol.js`) and the getaway's heat (`game/robbery.js`), and comes in a new set of colours each shift (`COATS`,
 `geometry/taxiparts.js`).
 
-**The hats** (`sombrero`, `beanie`, `cowboy`, `dog`; `HATS` in `geometry/rooftoys.js`) do nothing, and all cost the same, since
+**The hats** (`sombrero`, `beanie`, `cowboy`, `dog`, `mohawk`; `HATS` in `geometry/rooftoys.js`) do nothing, and all cost the same, since
 nothing else sets them apart. One is worn at a time. It goes on top of whatever is up there: the goose's
 head, the ball, the ejector seat's headrest (or the head of whoever is in it), or the bare roof
 (`dressRoof`, `geometry/taxi.js`). The goose slides the taxi sign
@@ -5897,6 +5898,13 @@ glove and the magnet:
 - **With the boxing glove on the tongue stays in.** They come out from under the same lip of the hood.
 - On the ejector seat the hat faces off the back of the car, as they all do there, so the ears stream the other way
   (`way` in `earCurve`).
+
+**The mohawk** (`mohawk`; Tyler, 2026-12-27) is a hat like the others and does nothing either, but its hair moves. The shaved
+head and its studs are `mohawkCapGeometry` in `geometry/rooftoys.js`; the seven spikes are `geometry/mohawk.js`, each bent about
+its own root on the CPU (`bendCrest`), and `game/mohawk.js` is what bends them, off the same springs as the glove and the magnet.
+They are swept back by speed, thrown over in turns, and stand on end in the air. The ones at the nape are looser, so a turn runs
+down the crest as a wave. On the ejector seat it faces backward and so bends the other way. Seven fat spikes and not a full fan:
+at play zoom the gaps between them are what says mohawk.
 
 ## Repairs at the depot
 

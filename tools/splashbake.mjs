@@ -47,6 +47,7 @@ const { gloveSpringGeometry } = await import('../src/geometry/boxingglove.js');
 const { seatSpringGeometry } = await import('../src/geometry/ejectorseat.js');
 const { gooseNeckGeometry } = await import('../src/geometry/rooftoys.js');
 const { dogEarGeometry, dogTongueGeometry } = await import('../src/geometry/dogears.js');
+const { crestGeometry } = await import('../src/geometry/mohawk.js');
 const logoMod = await import('../src/game/splashlogo.js');
 const { FINISH_DEFAULTS, FINISH_NAMES } = await import('../src/util/geo.js');
 
@@ -104,7 +105,7 @@ function fitParts(taxi) {
   plain.parent.add(cut);
   for (const [name, make] of [['taxi-part-glove-spring', gloveSpringGeometry], ['taxi-part-seat-spring', seatSpringGeometry],
     ['taxi-part-goose-neck', gooseNeckGeometry], ['taxi-part-dog-ear-left', () => dogEarGeometry(-1)],
-    ['taxi-part-dog-ear-right', () => dogEarGeometry(1)], ['taxi-part-dog-tongue', dogTongueGeometry]]) {
+    ['taxi-part-dog-ear-right', () => dogEarGeometry(1)], ['taxi-part-dog-tongue', dogTongueGeometry], ['taxi-part-mohawk-crest', crestGeometry]]) {
     const bent = taxi.group.getObjectByName(name).geometry;
     const straight = make();
     if (bent.attributes.position.count !== straight.attributes.position.count) throw new Error(`splashbake: ${name} is not fitted`);

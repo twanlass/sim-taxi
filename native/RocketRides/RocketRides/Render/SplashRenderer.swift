@@ -557,7 +557,7 @@ final class SplashPartWorn {
         // Only what the rigs rewrite.
         let bent = ["goose": ["taxi-part-goose-neck"], "glove": ["taxi-part-glove-spring"], "eject": ["taxi-part-seat-spring"],
                     "disco": ["taxi-part-disco-ball"],
-                    "dog": ["taxi-part-dog-ear-left", "taxi-part-dog-ear-right", "taxi-part-dog-tongue"], "tyres": ["taxi-shell", "taxi-wheel-left", "taxi-wheel-right"],
+                    "dog": ["taxi-part-dog-ear-left", "taxi-part-dog-ear-right", "taxi-part-dog-tongue"], "mohawk": ["taxi-part-mohawk-crest"], "tyres": ["taxi-shell", "taxi-wheel-left", "taxi-wheel-right"],
                     "monster": ["taxi-shell", "taxi-wheel-left", "taxi-wheel-right"],
                     "cham": TaxiPartsRig.PAINTED.map { $0.name }][id] ?? []
         var out: [String: BakedMesh] = [:]
@@ -599,6 +599,13 @@ final class SplashPartWorn {
             dog.tongue.back = max(dog.tongue.back, 0.62 * k.up, k.drag)
             dog.tongue.tip += 0.5 * k.ring + 0.3 * k.drag * flap
             rig.dog = dog
+        case "mohawk":
+            // On end on the way down, and flattened out behind it as it goes.
+            rig.crest = (0..<SPIKE_COUNT).map { n in
+                let late = Double(n)
+                let swept = (0.8 - 0.035 * late) * k.drag + 0.06 * k.drag * sin(t * 23 - late * 0.9)
+                return SpikeBend(back: -0.18 * k.up + 0.3 * k.ring + swept, side: 0.22 * k.ring * sin(late * 1.7))
+            }
         // On nothing: left behind by the fall and the launch, and it catches the car up.
         case "life": mesh.haloSwing = (-0.5 * k.drag, 0.5 * k.up - 0.22 * k.ring, 0.5 * k.drag + 0.1 * k.ring - HALO.tilt)
         case "cham": fit.paint.update(p.yaw + t * 1.1)
