@@ -41,6 +41,7 @@ const BOOT = ['../src/game/scene.js', '../src/game/splitshadow.js', '../src/game
   '../src/game/diag.js', '../src/game/bench.js', '../src/game/soak.js', '../src/game/governor.js', '../src/game/recovery.js', '../src/game/pause.js', '../src/game/menupage.js', '../src/game/inspect.js',
   '../src/geometry/roadworks.js', '../src/game/roadwork.js',
   '../src/geometry/crate.js', '../src/game/flatbed.js',
+  '../src/geometry/ramptruck.js', '../src/game/ramptruck.js',
   '../src/geometry/truckdoors.js', '../src/game/boxspill.js',
   '../src/geometry/firetruck.js', '../src/game/fire.js',
   '../src/geometry/garbage.js', '../src/game/garbage.js', '../src/game/plow.js', '../src/geometry/plow.js',
@@ -116,6 +117,9 @@ const TOOLS = [
   // every model on the workshop's bench. Every tie shipped so far was reported from a phone and
   // fixed with a probe of its own; this is the general version of those probes.
   { name: 'zfight',  args: ['tools/zfight.mjs'],       pick: /(\d+\/\d+) checks passed/ },
+  // The parked ramp trucks: two in every city, traffic round them without touching, and the taxi up
+  // the ramp and down in its own lane past the junction at every speed.
+  { name: 'ramptruck', args: ['tools/ramptruck.mjs'],   pick: /(\d+\/\d+) checks passed/ },
   // The docs against the code: every URL parameter in src/ has a row in docs/params.md (and every
   // row is still read), and every relative link between the docs lands on a heading that exists.
   { name: 'docs',    args: ['tools/docs.mjs'],         pick: /(\d+\/\d+) checks passed/ },
