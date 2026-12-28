@@ -55,6 +55,8 @@ private let HOOD_TOP = 1.5, HOOD_X = 0.86
 /// geometry/flex.js: a cubic to lay a round thing along, and the thing itself.
 struct FlexCurve {
     var a = V3(0, 0, 0), b = V3(0, 0, 0), c = V3(0, 0, 0), d = V3(0, 0, 0)
+    /// Which way a flat thing's width lies, where the curve may cross the car's z.
+    var across: V3? = nil
 }
 /// `flexible(geometry, along, mid)` and `flexTo`. `u` is how far along the curve each vertex belongs, `off`
 /// where it is about the axis there.
@@ -84,9 +86,15 @@ struct Flexible {
                 T = a * (-s * s) + b * (s * s - 2 * s * t)
                 T += c * (2 * s * t - t * t) + d * (t * t)
                 T = v3Normalize(T)
-                // Sideways is measured off the car's own z, which neither of them ever points along.
-                B = v3Normalize(V3(0, 0, 1) - T * T.z)
-                N = v3Cross(B, T)
+                if let across = curve.across {
+                    let lean = T.x * across.x + T.y * across.y + T.z * across.z
+                    N = v3Normalize(across - T * lean)
+                    B = v3Cross(T, N)
+                } else {
+                    // Sideways is measured off the car's own z, which none of them ever points along.
+                    B = v3Normalize(V3(0, 0, 1) - T * T.z)
+                    N = v3Cross(B, T)
+                }
                 k = wide?(t) ?? 1
             }
             let o = off[i]
@@ -267,7 +275,7 @@ final class PartsRig {
     /// The tongue's, or nil while it is in: the glove is bolted to the same lip.
     func dogTongue() -> FlexCurve? {
         if !has("dog") || has("glove") || dog.tongue.out <= 0.02 { return nil }
-        return tongueCurve(dog.tongue, bar: has("bar"), engine: has("engine"))
+        return tongueCurve(dog.tongue, bar: has("bar"), engine: has("engine"), hood: hood)
     }
 
     // --- The oil slick, over the back bumper ---
@@ -333,6 +341,15 @@ final class PartsRig {
         if beaconHat == "mohawk" { return V3((ROOF_FRONT + ROOF_BACK) / 2, TAXI_ROOF_Y + 0.52, -0.36) }
         if let hat = beaconHat { return V3((ROOF_FRONT + ROOF_BACK) / 2, TAXI_ROOF_Y + (PartsRig.CROWN[hat] ?? 0.5) - 0.03, 0) }
         return V3(has("eject") ? BY_SEAT.goose : ROOF_BACK, TAXI_ROOF_Y, 0)
+    }
+
+    /// main.js `updateSlobber`: where the dog's slobber comes from, or nil with no tongue out.
+    func drool(_ taxi: Car, _ push: Dog.Push) -> Slobber.From? {
+        guard !taxi.staged, !taxi.crashed, let tongue = dogTongue() else { return nil }
+        let at = toWorld(tongue.d)
+        return Slobber.From(at: at, right: V3(sin(taxi.yaw), 0, cos(taxi.yaw)),
+                            carry: V3(cos(taxi.yaw) * taxi.v, 0, -sin(taxi.yaw) * taxi.v),
+                            floor: ROAD_Y + deckHeightAt(at.x, at.z).y, push: push)
     }
 
     // --- The mirror ball ---

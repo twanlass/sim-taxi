@@ -25,6 +25,7 @@
  *   paint   the paint exhaust: its color, the map once a second, the blobs in the air;
  *   oil     the plate, nozzle and stream, the slicks and points off their drawing, and the taxi's own spin
  *   mohawk  points off its bent hair, driven at a speed that comes and goes
+ *   slobber the drops, strings and splats off the tongue
  *   disco   its spin and stars;  slide  the chrome wheels' flares
  *   figs    every figure on the board: place, turn, scale, limbs
  *
@@ -102,6 +103,7 @@ const { crestGeometry } = await import('../src/geometry/mohawk.js');
 const { createMohawk } = await import('../src/game/mohawk.js');
 const { createPaintTrail } = await import('../src/game/painttrail.js');
 const { createCollisions, TAXI_HP } = await import('../src/sim/collisions.js');
+const { createSlobber, drool } = await import('../src/game/slobber.js');
 const { createSlideSparks } = await import('../src/game/slidesparks.js');
 
 const seed = NATIVE_CITY;
@@ -205,6 +207,7 @@ for (const sc of SCENARIOS) {
   const disco = createDisco({ scene, taxi, fitted: () => worn('disco'), setSpin: drawn.spinDisco,
     back: -(DISCO.x - Math.sin(DISCO.tilt) * DISCO.up) * TAXI_SCALE, ballAt: (out) => ball.getWorldPosition(out) });
   const dog = createDog({ taxi, group, fitted: () => worn('dog'), pose: drawn.setDog });
+  const slobber = createSlobber();
   const slide = createSlideSparks({ sparks: { burst: (x, y, z, yaw, count, v) => say('sparks', r(x), r(y), r(z), count) },
     group, onStep: () => say('step') });
 
@@ -273,7 +276,7 @@ for (const sc of SCENARIOS) {
     taxi.kickCharge = taxi.slideLevel;
     if (sc.slide && n % 360 === 240) slide.fire(taxi);
     if (sc.reset && n === Math.round(sc.reset / DT)) {
-      group.updateMatrixWorld(true); fares.reset(); glove.reset(); magnet.reset(); ejector.reset(); jet.reset(); goose.reset(); squawk.reset(); oil.reset(); disco.reset(); dog.reset(); mohawk.reset(); trail.reset();
+      group.updateMatrixWorld(true); fares.reset(); glove.reset(); magnet.reset(); ejector.reset(); jet.reset(); goose.reset(); squawk.reset(); oil.reset(); disco.reset(); dog.reset(); mohawk.reset(); trail.reset(); slobber.reset();
       say('reset');
     }
     // Where everybody was, so a jump down the timetable is not something the traffic has to survive.
@@ -325,6 +328,7 @@ for (const sc of SCENARIOS) {
       taxi.v = 24 * Math.max(0, Math.sin(t * 0.7));
       taxi.drift = t % 7 > 5 ? {} : null;
       dog.update(DT);
+      slobber.update(DT, drool(taxi, drawn.tongueTip, dog.slobber));
       Object.assign(taxi, { v, drift });
     }
     if (worn('mohawk')) {
@@ -412,6 +416,7 @@ for (const sc of SCENARIOS) {
       }
     }
     if (worn('mohawk')) row.mohawk = points(group.getObjectByName('taxi-part-mohawk-crest'));
+    if (worn('dog')) row.slobber = slobber.shown().map(({ p, q, s, a }) => [...v3(p), ...quat(q), ...v3(s), a]);
     if (sc.slide) row.slide = slide.flares.map((f) => (f.visible ? v3(f.scale) : null));
     row.figs = fares.slots.filter((s) => s.passenger.group.visible).map((slot) => {
         const p = slot.passenger;

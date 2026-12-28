@@ -666,6 +666,7 @@ export function createTaxiMesh() {
     beaconLamp: upgrades.beaconLamp,
     /** The mohawk's spikes (game/mohawk.js). */
     setMohawk: upgrades.setMohawk,
+    tongueTip: upgrades.tongueTip,
     setCoat: upgrades.setCoat,
     /** The paint exhaust's pipes, brimming with this THREE.Color (game/painttrail.js). */
     setInk: upgrades.setInk,
@@ -866,6 +867,7 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     if (seat.rotation.z === angle) return;
     seat.rotation.z = angle;
     placeGlove();
+    placeDog();
   };
   damage.onBoot = (angle) => {
     if (damage.loadLoose) return;
@@ -961,20 +963,21 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
   });
   const tongue = mesh('taxi-part-dog-tongue');
   const dogBend = [0, 1, 2, 3].map(() => new THREE.Vector3());
+  const dogAcross = new THREE.Vector3();
   let dogPose = dogIdle(0);
   const placeDog = () => {
     if (!fitted.dog) return;
     // On the ejector seat it faces off the back of the car, and the wind comes from behind it.
     const way = hats.dog.parent === seatFrame ? -1 : 1;
     ears.forEach((ear, n) => {
-      earCurve(n ? 1 : -1, dogPose.ears[way > 0 ? n : 1 - n], way, dogBend);
-      flexTo(ear.geometry, ...dogBend);
+      earCurve(n ? 1 : -1, dogPose.ears[way > 0 ? n : 1 - n], way, dogBend, dogAcross);
+      flexTo(ear.geometry, ...dogBend, null, 1, dogAcross);
     });
     // The glove is bolted to the same lip.
     const out = fitted.glove ? 0 : dogPose.tongue.out;
     setShown(tongue, out > 0.02);
     if (!tongue.visible) return;
-    tongueCurve({ ...dogPose.tongue, out }, fitted.bar > 0, fitted.engine > 0, dogBend);
+    tongueCurve({ ...dogPose.tongue, out }, fitted.bar > 0, fitted.engine > 0, seat.rotation.z, dogBend);
     flexTo(tongue.geometry, ...dogBend);
   };
   // The mohawk's hair, in a group of its own on the shaved head, so that `wear` does not dress it as the head.
@@ -1241,6 +1244,13 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     setDog(pose) { dogPose = pose; placeDog(); },
     poseOil,
     setMohawk(poses) { crestPose = poses; placeCrest(); },
+    /** The end of the dog's tongue in the world, into `at`, or false with none out (game/slobber.js). */
+    tongueTip(at) {
+      if (!fitted.dog || !tongue.visible) return false;
+      group.updateWorldMatrix(true, false);
+      at.copy(dogBend[3]).applyMatrix4(group.matrixWorld);
+      return true;
+    },
     spinDisco(angle) { discoBall.rotation.y = angle; },
     setBeacon(level) { if (fitted.siren || level === 0) setShown(beaconLamp, level > 0); },
     beaconLamp,

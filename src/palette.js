@@ -812,9 +812,11 @@ export const PALETTE = {
   cowboyFelt: '#8B5230',
   cowboyBand: '#33211A',
   // The dog ears: a beagle's, darker than the cowboy's felt. The tongue is the vet clinic's dog's (`dogTongue`).
+  slobber: '#BFE3F2',
+  slobberGlow: '#5E8FA6',
   pupFur: '#A9632F',
   pupBlaze: '#F7EEDD',
-  pupEar: '#5A301A',
+  pupEar: '#6B3A20',
   pupLining: '#E79C8C',
   pupCrease: '#D8466A',
   // The mohawk (geometry/mohawk.js): hot pink, dark at the root and pale at the tip, on a shaved head.

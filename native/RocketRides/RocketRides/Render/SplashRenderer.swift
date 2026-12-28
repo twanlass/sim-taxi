@@ -595,7 +595,7 @@ final class SplashPartWorn {
             var dog = dogIdle(t)
             let flap = sin(t * 24)
             for n in 0..<2 {
-                dog.ears[n].back += 2 * k.up - 0.4 * k.ring + (1.45 + 0.08 * flap) * k.drag
+                dog.ears[n].back += 1.5 * k.up - 0.4 * k.ring + (0.95 + 0.08 * flap) * k.drag
                 dog.ears[n].out += 0.5 * k.up + 0.45 * abs(k.ring) + 0.25 * k.drag
                 dog.ears[n].tip += 0.3 * k.ring + 0.3 * k.drag * (n == 1 ? flap : -flap)
             }

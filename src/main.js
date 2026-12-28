@@ -239,6 +239,7 @@ import { createDog } from './game/dog.js';
 import { createFakeSiren, createSirenDrop } from './game/fakesiren.js';
 import { createFuryMark } from './game/furymark.js';
 import { createMohawk } from './game/mohawk.js';
+import { createSlobber, drool } from './game/slobber.js';
 import { ROOF_BACK, DISCO } from './geometry/rooftoys.js';
 import { createSlideSparks } from './game/slidesparks.js';
 import { createEjector } from './game/ejector.js';
@@ -5251,6 +5252,7 @@ spook?.listen('shut', ({ x, z }) => {
   haptic('bump');
 });
 spook?.listen('pop', ({ x, z }) => dust.burst(x, z, traffic.taxi.yaw, 16, 0.6, { tint: SPOOK_SMOKE }));
+const slobber = tagFx(scene, () => createSlobber({ scene }));
 // The disco ball (shop part `disco`, game/disco.js).
 const discoBall = traffic.taxiPartMesh('disco')?.getObjectByName('taxi-part-disco-ball');
 const disco = createDisco({ scene, taxi: traffic.taxi, fitted: () => wornParts.disco > 0, setSpin: traffic.spinDisco,
@@ -10896,6 +10898,7 @@ function resetRun({ toTitle = false } = {}) {
   fakeSiren.reset();
   sirenDrop.reset();
   furyMark.reset();
+  slobber.reset();
   waves.reset();
   shiftDone?.reset();
   nearMiss = null;
@@ -12340,6 +12343,7 @@ function tick() {
   sirenDrop.update(dt);
   furyMark.update(dt);
   mohawk.update(dt);
+  slobber.update(dt, drool(traffic.taxi, traffic.tongueTip, dog.slobber));
   traffic.setTaxiCoat(waves.state.wave);   // the chameleon paint: new colours every shift
 
   // The package courier. Ticked after the fare loop so its spawn placement sees this frame's fare
