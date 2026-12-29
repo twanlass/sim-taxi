@@ -249,14 +249,14 @@ final class GameView: UIView {
 
     private func pacePresents() {
         renderer?.holdFor = holdFor
-        if holdFor > 0, renderer?.pacer == nil { renderer?.pacer = FramePacer(keep: UserDefaults.standard.bool(forKey: "pacelog")) }
+        if holdFor > 0, renderer?.pacer == nil { renderer?.pacer = FramePacer(keep: UserDefaults.standard.bool(forKey: "pacelog"), never: UserDefaults.standard.string(forKey: "pace") == "min") }
     }
 
     /// The least time a frame stays up, on the 2017 Apple TV's 30: two refreshes, less a margin so a
     /// refresh a hair under 1/60 s still counts. The link alone does not even the picture out: a frame
     /// takes the GPU most of its 33 ms, so some finish just before a refresh and some just after, and
     /// each is shown at the first refresh it can make. 0 leaves presents as they were. It says that frames are
-    /// held; which refresh each goes up at is `FramePacer`'s, as the least time alone did not hold them.
+    /// held; where the GPU has time over, `FramePacer` says which refresh each goes up at instead.
     private var holdFor: Double { slowTV && fpsCap <= 30 ? 1 / Double(fpsCap) - 0.004 : 0 }
 
     /// The Quality row's frame rate, and 30 at most on the 2017 Apple TV. Asked for 60 it drew 29-42:
@@ -513,8 +513,8 @@ final class GameView: UIView {
 
     @objc private func step() {
         guard bounds.width > 0 else { return }
-        // Two refreshes behind: draw nothing this once. Before the governor, which must see the longer gap.
-        if holdFor > 0, !Renderer.paceMin, let pacer = renderer?.pacer, pacer.skip() { return }
+        // Three refreshes behind: draw nothing this once. Before the governor, which must see the longer gap.
+        if holdFor > 0, let pacer = renderer?.pacer, pacer.skip() { return }
         // main.js L9103: before the draw, from live frames only (a pause, a run over, the startup
         // screen are cheap and would read as headroom). A step resizes the drawable, which here only
         // means the next `nextDrawable()` is the new size.

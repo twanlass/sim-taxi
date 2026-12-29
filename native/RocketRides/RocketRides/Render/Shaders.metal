@@ -111,7 +111,6 @@ struct Frame {
     float4 swayT;        // the clock, KERB_H, MATCH2, LIFE
     float4 swayK;        // SWAY_DECAY, SWAY_K, SWAY_FREQ, SWAY_FREQ * CROSS_RATIO
     float4 swayC;        // x CROSS_AMP
-    float4 movers;       // isLite: the movers' shadow map in the city map's -1...1: xy scale, zw offset
 };
 
 struct DrawU {
@@ -951,8 +950,7 @@ fragment FOut fs_main(VOut in [[stage_in]],
                       constant Gloss& G [[buffer(6), function_constant(useGloss)]],
                       texture2d<float> glossCity [[texture(8), function_constant(useGloss)]],
                       texture2d<float> mirrorBlurred [[texture(13), function_constant(useBlurred)]],
-                      texture2d<float> rippleTile [[texture(11), function_constant(useRippleTile)]],
-                      depth2d<float> moversMap [[texture(12), function_constant(isLite)]]) {
+                      texture2d<float> rippleTile [[texture(11), function_constant(useRippleTile)]]) {
     FOut o;
     if (useGlow) o.glow = float4(0.0);
     if (d.flags & 32) {   // a stencil mask or a shader effect: its fill and blend, none of its look
@@ -1243,12 +1241,6 @@ fragment FOut fs_main(VOut in [[stage_in]],
             float z = p.z + f.shadowParams.z;
             bool inside = all(uv >= 0.0) && all(uv <= 1.0) && z <= 1.0;
             if (inside) sh = shadowMap.sample_compare(shadowSampler, uv, z);
-            if (isLite) {
-                // The movers' own map (Renderer.swift `MoverShadows`): the same sun and the same depth, so
-                // the same point scaled. Outside it nothing in view is in a mover's shadow.
-                float2 m = p.xy * f.movers.xy + f.movers.zw;
-                if (all(abs(m) <= 1.0)) sh = min(sh, moversMap.sample_compare(shadowSampler, float2(m.x * 0.5 + 0.5, 0.5 - m.y * 0.5), z));
-            }
         }
         const float invPi = 1.0 / M_PI_F;
         // The day's drifting cloud and the squall's cell (gpuclouds.js cloudLight): the sun term by

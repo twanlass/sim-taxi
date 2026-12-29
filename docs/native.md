@@ -3026,11 +3026,11 @@ and nothing between them is. Until 2026-12-26 this TV's display link asked for 6
 Now, on this TV only:
 
 - **The link asks for 30** (`TV_FPS_LITE`), whatever the Quality row says.
-- **Each frame is given the refresh it goes up at** (`Render/FramePacer.swift`): three after its link
-  callback, or the first it can make once the GPU is done, and never less than two after the frame before.
-  A frame that finishes just before a refresh and one that finishes just after are then shown alike. A late
-  one costs one hold of three, and those after it stay even, one refresh later. Two behind, a callback draws
-  nothing and the sim steps twice as far, so the delay to the player does not build up.
+- **A frame is up for two refreshes at least** (`holdFor`, `present(afterMinimumDuration:)`).
+- **In dry weather each frame is given the refresh it goes up at** (`Render/FramePacer.swift`): three after
+  its link callback, or the first it can make once the GPU is done, and never less than two after the frame
+  before. That starts once a second of frames has averaged two refreshes and stops when one is lost, for 10 s
+  at first and up to 60. In the wet and in snow no frame is paced, and it is the line above alone.
 - **The sim takes whole steps.** The link's interval is rounded to whole refreshes, so a frame never
   runs one step and the next three.
 
@@ -3040,14 +3040,27 @@ whose SDK has neither that nor `afterMinimumDuration`, it is worked out from whe
 `-fps 60` is the old behaviour, for a before and after. `-lite 1` gives a simulator this pacing, all
 but the hold.
 
-`present(afterMinimumDuration:)` (`holdFor`) did this job at first and did not hold: at the end of a storm the
-GPU took 26 ms, no callback was late, and frames were up for 1, 2 and 3 refreshes (42 / 210 / 46). `-pace min`
-is that again. `tools/pacetest/run.sh` runs the pacer against a made-up screen and GPU: a frame's work that ends near
-a refresh gives the same 1, 2, 3 without it and only 2 with it. That is the likely cause, not a proven one. The
-price is lag, by that model: 50 ms from the callback to the screen where a light frame took 39-41, the
-same where it took 50, and less where the GPU is behind (67 for 93). Once a second the log has `[pace] lag ...
-slips ... skips ... misses`, and `-pacelog 1` prints every frame's times at the end of a run: submitted, GPU done, given, shown.
-**Not yet seen on the TV.**
+The least hold alone is nearly even where the GPU keeps up, and once was not: at the end of a storm the GPU
+took 26 ms and frames were up for 1, 2 and 3 refreshes (42 / 210 / 46). Pacing every frame was tried on the TV
+on 2026-12-29 (seed 296, downtown, the whole run's frames):
+
+| | least hold alone (`-pace min`) | every frame paced |
+|---|---|---|
+| sun, frames up for 1 / 2 / 3 refreshes | 5 / 380 / 5 | 0 / 390 / 0 |
+| sun, callback to screen | 100 ms | 67 |
+| storm | 26.3 fps, 2x356 3x139 | 21.7 fps, 2x210 3x92 4x101 |
+
+So it is right for sun and wrong for a storm. A storm takes the GPU about 37 ms a frame and leaves it no rest,
+so no timing can make 30 there. A paced frame is handed over only once the GPU is done, and then needs more than a
+refresh to go up: of 389 handed over 8-16 ms ahead none made it. With its present sent along with its commands
+a frame goes up 6 ms after the GPU ends. Hence no pacing in the wet, `LEAD`, and stopping at the first loss.
+
+`tools/pacetest/run.sh` replays that day's frame costs (`recorded.txt`) and made-up ones through the pacer,
+with and without it, and fails if it does worse. With those two numbers it gives the TV's storm back: 2x356 3x141. It
+shows no gain from pacing in sun, which the TV did: the TV's own unevenness there is not in the model. **The
+pacer as it is now has only been replayed, not seen on the TV** (`tools/tvfps.py <dir> verify`). Once a second the log
+has `[pace] paced|aside lag ... slips ... skips ... misses`, and `-pacelog 1` prints every frame's times at the end of a
+run: submitted, GPU done, given, shown.
 
 On the TV, 2026-12-26, taxi driving, 35 s a run (share of frames up for 1, 2 and 3 refreshes):
 
@@ -3124,15 +3137,15 @@ the block now, 5 pipelines of 43 downtown, so the largest pipeline fell from 389
 `-lens 0` drop those draws, and `-raindry 1` tells every pixel at run time that it is dry: if that is as
 fast as `-rain 64`, the GPU does skip a branch's work. `tools/tvfps.py <dir> rain` times them all, about 11 minutes.
 
-**The city's shadows, kept** (`splitShadows`, `lite` only, `-shadowkeep 0` off; the web's
-[split](rendering.md)). The one 4096 map was cleared, drawn and stored whole every frame, 64 MB, about 4 ms. Now it
-holds what stands still and is drawn again only when that changes; what moves goes into a 2048 map fitted to the
-view, every frame, and the ground reads both. Everything starts out still, and a draw found moved, swaying, rewritten
-or filled by the sim is a mover from then on: 4-6 drawings in a run's first two seconds, then none in two 20-second drives
-(`[shadow] city drawn again` says when). Downtown in a storm the pass sends 10,664 triangles in 6 draws,
-from 33,913 in 58. The buildings' shadows are the same map and the same pixels; a car's edge moves by a texel, 0.062 of a unit where
-it was 0.071. A view too wide for that (the whole island) and the garage draw the one map, as before. It costs one more shadow read a pixel
-and 16 MB. **Not yet timed on the TV.**
+**The same storm got 3 ms heavier with the new city.** 34.0 ms a frame on 2026-12-26 and 37.2 on 2026-12-29,
+pinned at 1260x709 with nothing paced, thermal nominal both times. The city was baked again in between (wider sidewalks, the
+sandbar river, hydrants, benches), so the same spot shows other things: 47k triangles in the main pass
+were 63k. On a Mac's GPU, as `lite` (1.36 ms to 1.52), the older code with the newer city costs as much as the
+newest code, the gap is the same at a quarter of the pixels, and hiding the river's shell, sandbar and walk
+ramps takes away about half of it. That points at shapes and not at the shaders, but a Mac is not this TV: it is not proven there.
+
+**Tried and left out: the city's shadows kept** from frame to frame, with the movers in a map of their own.
+37.2 ms a frame with it and 37.2 without (2026-12-29, pinned), for 16 MB and one more shadow read a pixel.
 
 `-mirrorevery 2` draws the mirror every second frame. **Off, and not worth turning on:** while the
 taxi drives, the camera moves up to 25 pixels a frame (at 1440 wide), so on every other frame each

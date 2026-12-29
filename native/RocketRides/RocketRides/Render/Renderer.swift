@@ -114,8 +114,6 @@ struct FrameU {
     var sway = (SIMD4<Float>(0, 0, -99, 0), SIMD4<Float>(0, 0, -99, 0), SIMD4<Float>(0, 0, -99, 0), SIMD4<Float>(0, 0, -99, 0))
     var swayDir = (SIMD4<Float>(1, 0, 0, 0), SIMD4<Float>(1, 0, 0, 0), SIMD4<Float>(1, 0, 0, 0), SIMD4<Float>(1, 0, 0, 0))
     var swayT = SIMD4<Float>(), swayK = SIMD4<Float>(), swayC = SIMD4<Float>()
-    /// `lite`: where the movers' shadow map lies in the city's (`splitShadows`); by default nowhere.
-    var movers = SIMD4<Float>(0, 0, 2, 2)
 }
 
 
@@ -459,21 +457,6 @@ final class Renderer {
     private var draws: [Item] = []
     /// The standing city's map in the game (game/splitshadow.js); the app draws everything into it.
     private let mapSize = 4096
-    // The sun's shadow in two maps on `lite`, as the web's (game/splitshadow.js): the sun never moves in a
-    // run, so what stands still is drawn into the city's map once and kept, and what moves is drawn every
-    // frame into a small one fitted to the view. The one map was cleared, drawn and stored whole, 64 MB, every
-    // frame. `-shadowkeep 0` is that again. Every other device draws the one map, as before.
-    private let shadowKeep = UserDefaults.standard.object(forKey: "shadowkeep") == nil || UserDefaults.standard.bool(forKey: "shadowkeep")
-    private var moversMap: MTLTexture?
-    private static let MOVERS_SIZE = 2048
-    /// A still caster as the kept map has it. Anything else about it (its paint, its fade) casts the same.
-    private struct Still: Equatable { var world: simd_float4x4; var side: Int }
-    private var kept: [Int: Still] = [:]
-    private var keptVP: simd_float4x4?          // nil: the city's map holds something else
-    private var moves = Set<Int>()              // draws that moved, swayed or came and went: movers for good
-    private var comings: [Int: Int] = [:]
-    private var shadowFrames = 0
-    private(set) var keptDraws = 0
     private var procBytes: [Float]
 
     // Per-size targets.
@@ -1606,110 +1589,6 @@ final class Renderer {
         #endif
     }
 
-    /// The casters in one shadow map. `whole`: a map that is kept has to hold what the view does not see yet.
-    private func encodeShadows(_ cb: MTLCommandBuffer, _ frame: FrameU, _ casters: [(Item, DrawU)], into map: MTLTexture, whole: Bool) {
-        var f = frame
-        let rp = MTLRenderPassDescriptor()
-        rp.depthAttachment.texture = map
-        rp.depthAttachment.loadAction = .clear
-        rp.depthAttachment.storeAction = .store
-        rp.depthAttachment.clearDepth = 1
-        let e = cb.makeRenderCommandEncoder(descriptor: rp)!
-        e.label = whole ? "shadow, kept" : "shadow"
-        e.setRenderPipelineState(shadowPipe)
-        e.setDepthStencilState(depthWrite)
-        e.setFrontFacing(.counterClockwise)
-        e.setVertexBytes(&f, length: MemoryLayout<FrameU>.stride, index: 3)
-        // Faces by the material's shadow side, as three draws them: a prop material puts its back
-        // faces in (util/gpumaterial.js webglShadowSide); the bias is the light's, in the receiver.
-        // A fading opaque mesh keeps its shadow (three draws a transparent caster's too), so the
-        // ones moved to the blended pass are in here as well.
-        let sun = SIMD3(f.sunDir.x, f.sunDir.y, f.sunDir.z)
-        for (it, uu) in casters {
-            let side = shadowSide(it)
-            let runs = whole ? nil : visible(it, uu, f.viewProj, sun: sun, .shadow, back: sun, side: side)
-            if let runs, runs.runs.isEmpty { continue }
-            let some = whole ? nil : bodies(it, uu, f.viewProj, sun: sun)
-            if let some, some.isEmpty { continue }
-            if tricount { _ = count(whole ? "shadow kept" : "shadow", it, runs, some) }
-            e.setCullMode(side == 2 ? .none : side == 1 ? .front : .back)
-            drawOne(e, it, uu, runs, some)
-        }
-        e.endEncoding()
-    }
-    private func shadowSide(_ it: Item) -> Int { shadowCullTest ?? it.d.shadowSide ?? it.d.side ?? 0 }
-
-    /// Which casters stand still, whether the kept map must be drawn again, and the movers' map's place. Nil
-    /// where the view is so wide that the movers' map would be coarser than the city's: one map then, as before.
-    ///
-    /// Nothing is listed by hand. Everything starts out still; a draw that is found somewhere else, swaying,
-    /// rewritten or filled by the sim is a mover from then on, and so is one that comes and goes, or that first
-    /// turns up once the run is under way. A wrong guess costs one more drawing of the map, never a wrong shadow:
-    /// the map is drawn again in the very frame a still caster changes.
-    private func splitShadows(_ casters: [(Item, DrawU)], _ f: inout FrameU)
-        -> (still: [(Item, DrawU)], movers: [(Item, DrawU)], redraw: Bool, vp: simd_float4x4)? {
-        // The view's corners on the river bed and at roof height, in the city map's -1...1. A shadow lies at its
-        // caster's own place in the sun's view, so a map round every receiver holds every caster that matters.
-        let inv = f.viewProj.inverse
-        var lo = SIMD2<Float>(repeating: .infinity), hi = -lo
-        for x in [Float(-1), 1] { for y in [Float(-1), 1] {
-            let a = inv * SIMD4(x, y, 0, 1), b = inv * SIMD4(x, y, 1, 1)
-            for h in [Float(-4), 30] {
-                guard abs(b.y - a.y) > 1e-4 else { return nil }
-                let q = f.shadowVP * SIMD4(simd_mix(SIMD3(a.x, a.y, a.z), SIMD3(b.x, b.y, b.z), SIMD3(repeating: (h - a.y) / (b.y - a.y))), 1)
-                lo = simd_min(lo, SIMD2(q.x, q.y)); hi = simd_max(hi, SIMD2(q.x, q.y))
-            }
-        } }
-        let unit = simd_length(SIMD3(f.shadowVP.columns.0.x, f.shadowVP.columns.1.x, f.shadowVP.columns.2.x))   // -1...1 to a world unit
-        // Its size goes up in steps and its middle by whole texels, or every mover's edge would crawl as the view pans.
-        let rung = 4 * unit
-        let half = ((max(hi.x - lo.x, hi.y - lo.y) / 2 + 2 * unit) / rung).rounded(.up) * rung
-        guard half <= Float(Renderer.MOVERS_SIZE) / Float(mapSize) else { return nil }
-        let texel = 2 * half / Float(Renderer.MOVERS_SIZE)
-        let mid = ((lo + hi) / 2 / texel).rounded(.toNearestOrEven) * texel
-        if moversMap == nil {
-            let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float, width: Renderer.MOVERS_SIZE, height: Renderer.MOVERS_SIZE, mipmapped: false)
-            d.usage = [.renderTarget, .shaderRead]
-            d.storageMode = .private
-            moversMap = device.makeTexture(descriptor: d)
-            moversMap?.label = "movers' shadows"
-            print(String(format: "[native] movers' shadow map: %.3f units a texel, the city's %.3f", texel / unit, 2 / Float(mapSize) / unit))
-        }
-        guard moversMap != nil else { return nil }
-        f.movers = SIMD4(1 / half, 1 / half, -mid.x / half, -mid.y / half)
-        var place = matrix_identity_float4x4
-        place.columns.0.x = 1 / half; place.columns.1.y = 1 / half
-        place.columns.3.x = -mid.x / half; place.columns.3.y = -mid.y / half
-
-        shadowFrames += 1
-        let settling = shadowFrames < 120
-        var still: [(Item, DrawU)] = [], movers: [(Item, DrawU)] = [], now: [Int: Still] = [:]
-        for (it, u) in casters {
-            let k = it.order
-            if moves.contains(k) { movers.append((it, u)); continue }
-            let s = Still(world: u.world, side: shadowSide(it))
-            // `now[k]`: two nodes drawing one mesh cannot be told apart by its number.
-            if it.dynamic != nil || it.geo != nil || patched[it.d.name] != nil || u.flags & Renderer.SWAY != 0 || now[k] != nil
-                || (kept[k].map { $0 != s } ?? false) || (kept[k] == nil && !settling && comings[k] == nil) {
-                moves.insert(k)
-                if let i = still.firstIndex(where: { $0.0.order == k }) { movers.append(still.remove(at: i)); now[k] = nil }
-                movers.append((it, u)); continue
-            }
-            if kept[k] == nil {
-                comings[k, default: 0] += 1
-                if comings[k]! > 4 { moves.insert(k); movers.append((it, u)); continue }
-            }
-            now[k] = s
-            still.append((it, u))
-        }
-        let redraw = keptVP != f.shadowVP || now != kept
-        // Said once the first seconds' guesses are over: a redraw costs that frame what every frame used to.
-        if redraw && !settling { print("[shadow] city drawn again at frame \(shadowFrames): \(now.count) still, \(movers.count) movers") }
-        else if shadowFrames == 120 { print("[shadow] city drawn \(keptDraws) times in 120 frames: \(now.count) still, \(movers.count) movers") }
-        kept = now; keptVP = f.shadowVP
-        return (still, movers, redraw, place * f.shadowVP)
-    }
-
     /// Encodes the shadow pass and the main pass into `cb`, drawing into `target` — directly, or
     /// through the AO frame target and its composite, or through MetalFX and a blit.
     /// Copies this frame's vehicle instances into the slot's buffers (packed float3 colours, as the
@@ -1910,17 +1789,33 @@ final class Renderer {
         }
 
         if settings.shadows {
-            let casters = (frameOpaque + frameTransparent).filter { $0.0.castOverride ?? ($0.0.d.cast && !$0.0.d.transparent) }
-            let split = lite && shadowKeep && garage == nil ? splitShadows(casters, &f) : nil
-            if let split {
-                if split.redraw { encodeShadows(cb, f, split.still, into: shadowMap, whole: true); keptDraws += 1 }
-                var mf = f
-                mf.shadowVP = split.vp
-                encodeShadows(cb, mf, split.movers, into: moversMap!, whole: false)
-            } else {
-                encodeShadows(cb, f, casters, into: shadowMap, whole: false)
-                keptVP = nil
+            let rp = MTLRenderPassDescriptor()
+            rp.depthAttachment.texture = shadowMap
+            rp.depthAttachment.loadAction = .clear
+            rp.depthAttachment.storeAction = .store
+            rp.depthAttachment.clearDepth = 1
+            let e = cb.makeRenderCommandEncoder(descriptor: rp)!
+            e.label = "shadow"
+            e.setRenderPipelineState(shadowPipe)
+            e.setDepthStencilState(depthWrite)
+            e.setFrontFacing(.counterClockwise)
+            e.setVertexBytes(&f, length: MemoryLayout<FrameU>.stride, index: 3)
+            // Faces by the material's shadow side, as three draws them: a prop material puts its back
+            // faces in (util/gpumaterial.js webglShadowSide); the bias is the light's, in the receiver.
+            // A fading opaque mesh keeps its shadow (three draws a transparent caster's too), so the
+            // ones moved to the blended pass are in here as well.
+            for (it, uu) in frameOpaque + frameTransparent where it.castOverride ?? (it.d.cast && !it.d.transparent) {
+                let side = shadowCullTest ?? it.d.shadowSide ?? it.d.side ?? 0
+                let sun = SIMD3(f.sunDir.x, f.sunDir.y, f.sunDir.z)
+                let runs = visible(it, uu, f.viewProj, sun: sun, .shadow, back: sun, side: side)
+                if let runs, runs.runs.isEmpty { continue }
+                let some = bodies(it, uu, f.viewProj, sun: sun)
+                if let some, some.isEmpty { continue }
+                if tricount { _ = count("shadow", it, runs, some) }
+                e.setCullMode(side == 2 ? .none : side == 1 ? .front : .back)
+                drawOne(e, it, uu, runs, some)
             }
+            e.endEncoding()
             passDone("shadow")
         }
 
@@ -1987,7 +1882,6 @@ final class Renderer {
         e.setFragmentBytes(&f, length: MemoryLayout<FrameU>.stride, index: 0)
         procBytes.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 2) }
         e.setFragmentTexture(shadowMap, index: 0)
-        if lite { e.setFragmentTexture(moversMap ?? shadowMap, index: 12) }
         e.setFragmentTexture(lut, index: 1)
         e.setFragmentTexture(roadPaint, index: 4)
         e.setFragmentTexture(noise, index: 9)
@@ -2657,7 +2551,6 @@ final class Renderer {
         e.setFragmentBytes(&mf, length: MemoryLayout<FrameU>.stride, index: 0)
         procBytes.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 2) }
         e.setFragmentTexture(shadowMap, index: 0)
-        if lite { e.setFragmentTexture(moversMap ?? shadowMap, index: 12) }
         e.setFragmentTexture(lut, index: 1)
         e.setFragmentTexture(roadPaint, index: 4)
         e.setFragmentTexture(noise, index: 9)
@@ -2898,9 +2791,8 @@ final class Renderer {
     func refresh(at t: CFTimeInterval, every d: CFTimeInterval) { stats.refresh(at: t, every: d); linkAt = t; linkEvery = d }
     private var linkAt = 0.0, linkEvery = 0.0
     /// Chooses each frame's refresh on the 2017 Apple TV's 30 (FramePacer.swift); nil everywhere else.
-    /// `-pace min` goes back to `holdFor` and leaves this to keep the times, for a before and after.
+    /// `-pace min` never paces and leaves this to keep the times, for a before and after.
     var pacer: FramePacer?
-    static let paceMin = UserDefaults.standard.string(forKey: "pace") == "min"
 
     /// `print`: through the front page's ink on the way (Render/Print.metal). The pipeline is built by the
     /// first photo, and a frame it cannot be built for is shown as it is.
@@ -2957,15 +2849,15 @@ final class Renderer {
         cb.present(drawable)
         #else
         if holdFor > 0, linkEvery > 0, let pacer {
-            // Presented once the GPU is done: only then is it known which refresh it can make.
-            let min = Renderer.paceMin
-            let plan = Kept(pacer.plan(link: linkAt, every: linkEvery, now: CACurrentMediaTime()))
-            if min { cb.present(drawable, afterMinimumDuration: holdFor) }
-            cb.addCompletedHandler { cb in
-                if min { plan.frame.done = cb.gpuEndTime; return }
+            // Paced: presented once the GPU is done, as only then is it known which refresh it can make. Not in
+            // the wet or the snow: they take the GPU all of a frame's time, and pacing needs some over.
+            let spare = weather.map { !$0.look.mirrorOn && $0.look.snow.uSnow.x <= 0 } ?? true
+            let plan = Kept(pacer.plan(link: linkAt, every: linkEvery, now: CACurrentMediaTime(), spare: spare))
+            if !plan.frame.paced { cb.present(drawable, afterMinimumDuration: holdFor) }
+            cb.addCompletedHandler { _ in
                 let given = pacer.finish(plan.frame, now: CACurrentMediaTime())
                 plan.frame = given.frame
-                drawable.present(at: given.at)
+                if given.frame.paced { drawable.present(at: given.at) }
             }
             #if os(tvOS)
             drawable.addPresentedHandler { pacer.shown(plan.frame, at: $0.presentedTime) }
