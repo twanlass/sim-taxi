@@ -62,6 +62,7 @@ import { createDrawbridge, drawbridgeWalls } from './game/drawbridge.js';
 import { createBoats } from './game/boats.js';
 import { createHarborShips } from './game/harborships.js';
 import { createBridge, jointParts, BRIDGE_NORMALS_CLASSIC } from './geometry/bridge.js';
+import { createOutskirts } from './city/outskirts/index.js';
 import { createBuildings } from './city/buildings.js';
 import { planFences } from './city/fences.js';
 import { createFences } from './game/fencesmash.js';
@@ -1275,6 +1276,10 @@ setAutumn(fall, { classicColours: getFoliageClassic() });
 // The holidays (`holiday`, by the calendar): the fir in the park where the statue stands (city/props.js).
 setHoliday(holiday);
 const city = createBuildings(makeRng(seed + 22), layout);
+// The ring of neighbourhoods round the island (city/outskirts/index.js). Its own stream; null on a
+// city with no ring.
+const outskirts = createOutskirts(makeRng(seed + 331), layout);
+if (outskirts) scene.add(markOccluder(outskirts.mesh));
 // The donut shop's site, or null (city/donutshop.js). Read this early because the street lamps,
 // post boxes and bag piles below keep off its parked cruiser; built further down beside the vet.
 const donutSite = DONUT_CLASSIC ? null : city.donut;
@@ -1581,7 +1586,7 @@ const manholeSteam = createManholeSteam(scene, manholes?.userData.spots, makeRng
 // the trees, and the depot. Nothing transient does — a construction zone is 3 units of barrier and
 // comes and goes, and the boards would have to be re-asked every time one moved.
 const occluders = setCityOccluders(
-  city.mesh, ...(city.domeMesh ? [city.domeMesh] : []), propsMesh, ...(garage?.meshes ?? []),
+  city.mesh, ...(outskirts?.meshes ?? []), ...(city.domeMesh ? [city.domeMesh] : []), propsMesh, ...(garage?.meshes ?? []),
   ...(burger?.meshes ?? []), ...(graveyard?.meshes ?? []), ...(roadside?.meshes ?? []),
   ...(roadside?.sign ? [roadside.sign.shell] : []),
   ...(vet ? [vet.shell] : []), ...(donut ? [donut.sign] : []), ...billboards.flatMap((b) => [b.shell, b.poster]),
@@ -3149,7 +3154,7 @@ const FREE_SOLID_H = 1.2;
 // `?signsway=classic` puts it back.
 const SIGN_SWAY = new URLSearchParams(window.location.search).get('signsway') !== 'classic';
 const freeSolid = steerFree && stick ? buildHeightField(
-  city.mesh, ...(city.domeMesh ? [city.domeMesh] : []), ...(garage?.meshes ?? []),
+  city.mesh, ...(outskirts?.meshes ?? []), ...(city.domeMesh ? [city.domeMesh] : []), ...(garage?.meshes ?? []),
   ...(burger?.meshes ?? []), ...(graveyard && !graveyard.wall ? graveyard.meshes : []), ...(roadside?.meshes ?? []),
   ...(!SIGN_SWAY && roadside?.sign ? [roadside.sign.shell] : []),
   ...(vet ? [vet.shell] : []),
@@ -3662,7 +3667,7 @@ const cityEntry = createCityEntry({
   enabled: CITY_ENTRY,
   // The garage rises with everything else, shell and shutter alike — both are stamped with the one
   // anchor, so it comes up as a building rather than as a building and a door.
-  meshes: [city.mesh, ...city.glass, ...(city.frames ? [city.frames] : []), ...(city.domeMesh ? [city.domeMesh] : []), ...(westEdge ? [westEdge.towers, ...westEdge.glass] : []), ...(westEdge?.frames ? [westEdge.frames] : []), propsMesh, grass.mesh, canopyFuzz.mesh, ...(garage?.meshes ?? []),
+  meshes: [city.mesh, ...(outskirts?.meshes ?? []), ...city.glass, ...(city.frames ? [city.frames] : []), ...(city.domeMesh ? [city.domeMesh] : []), ...(westEdge ? [westEdge.towers, ...westEdge.glass] : []), ...(westEdge?.frames ? [westEdge.frames] : []), propsMesh, grass.mesh, canopyFuzz.mesh, ...(garage?.meshes ?? []),
     ...(burger?.meshes ?? []), ...(graveyard?.meshes ?? []), ...(roadside?.meshes ?? []),
     ...(vet?.meshes ?? []), ...(donut?.meshes ?? []), ...billboards.flatMap((b) => b.meshes), ...(crane?.meshes ?? []),
     ...(lamps ? [lamps.posts, lamps.heads] : []),
@@ -3678,7 +3683,7 @@ const cityEntry = createCityEntry({
     ...(neighbors?.entryObjects ?? []),
     ...tubeMan.entryObjects, ...(roadside?.entryObjects ?? []), ...(ltrain?.entryObjects ?? []),
     ...streetProps.entryObjects, ...garbage.entryObjects, ...fences.entryObjects, ...hydrants.entryObjects],
-  sites: [...city.entrySites, ...(garage ? [garage.entrySite] : []),
+  sites: [...city.entrySites, ...(outskirts?.entrySites ?? []), ...(garage ? [garage.entrySite] : []),
     ...(burger ? [burger.entrySite] : []), ...(graveyard ? [graveyard.entrySite] : []),
     ...(roadside ? [roadside.entrySite] : [])],
   dust,
@@ -13742,6 +13747,8 @@ if (!shot && wantsDebugPanel) {
 }
 
 window.__taxi = {
+  /** The ring of neighbourhoods (city/outskirts/index.js), or null: `landmarks` is where each stands. */
+  outskirts,
   /** Hold one ink look over the Settings row's, for a still: `ink('quiet')`, `ink(null)` to let go. */
   ink: (id) => { inkPinned = id; },
   inkScene,
