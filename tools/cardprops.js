@@ -11,7 +11,7 @@ const PACK = { w: 2.4, h: 3.5, crimp: 0.2 };
 
 /**
  * What is printed on it: a big question mark (Tyler, 2026-12-28: "It's more a mystery pack of new parts; not sure a
- * picture of a taxi is the right thing"). The bottom right is left clear, for the page to stick the price on.
+ * picture of a taxi is the right thing") under MYSTERY CARDS ("lets do cards", 2026-12-29; it read PARTS). The bottom right is left clear, for the page to stick the price on.
  */
 function packCover(g, W, H, u) {
   const { packPurple, packRay, packInk, paper, packYellow, packSide } = C;
@@ -48,7 +48,7 @@ function packCover(g, W, H, u) {
   };
   word('?', 1180, W * 0.475, H * 0.8, { fill: packYellow, line: 60, turn: -0.1, deep: 56 });
   word('MYSTERY', 186, W / 2, H * 0.492, { line: 66 });
-  word('PARTS', 186, W / 2, H * 0.608, { line: 66 });
+  word('CARDS', 186, W / 2, H * 0.608, { line: 66 });
 }
 
 function packArt() {
