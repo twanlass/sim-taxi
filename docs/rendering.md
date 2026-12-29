@@ -5464,6 +5464,12 @@ div is rotated the svg's own +x is the pointing direction. Pooled slots are stag
 `1.3 × 0.618` s so several arrows never throb in step. Off under `prefers-reduced-motion` and
 `?arrowpulse=classic`.
 
+**The drop-off's arrow keeps clear of the thumbs** (`controlCuts`, web and native). Joystick mode's 72px
+band clears the glass, not the gas, brake and stick, which stand 100px deep in the bottom corners, so an
+iPhone parked the arrow under the pedals. Each bottom corner of the band is cut off by a straight line
+and the arrow stops where its ray from the middle meets it: it slides along the line, never jumps, and
+still points true. Along the sides and the middle of the bottom it stands where it always did.
+
 **An arrow beside a pie knocks with it** (`?edgearrow=classic`). When the rider's pie loses a slice, its arrow swells by the same
 `sliceKnockScale` on the same 0.36s beat (`followKnocks`). It is a Web Animation on the svg with its
 first and last keyframes left implicit, so for its length it *replaces* the nudge rather than adding

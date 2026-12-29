@@ -198,16 +198,43 @@ enum FarePointers {
         return out
     }
 
+    /// The controls' resting boxes (HUDLayout); nil on a TV, which draws none.
+    typealias Controls = (gas: CGRect, brake: CGRect, stick: CGRect)
+
     struct Aim: Equatable {
         var x: Double
         var y: Double
         var angleDeg: Double
     }
 
+    /// farepointers.js `controlCuts`: the band's two bottom corners, cut off by a line that keeps the drop-off's
+    /// arrow out from under the gas and brake, and the stick. It slides along the line, on the same ray.
+    struct Cut { var ax: Double, ay: Double, bx: Double, by: Double }
+    static let CONTROL_CLEAR = 35.0
+    static let ARC_OVER_GAS = 23.0
+    static let CUT_RUN = 116.0
+    static func controlCuts(minX: Double, maxX: Double, maxY: Double, cy: Double, gas: CGRect, brake: CGRect, stick: CGRect) -> [Cut] {
+        // Never as high as the middle, where the ray starts: a phone 320 high has no room for the whole gap.
+        func over(_ top: Double) -> Double { max(cy + 8, top - CONTROL_CLEAR) }
+        return [Cut(ax: maxX, ay: over(Double(gas.minY) - ARC_OVER_GAS), bx: Double(brake.minX) - CUT_RUN, by: maxY),
+                Cut(ax: minX, ay: over(Double(stick.minY)), bx: Double(stick.maxX) + CUT_RUN, by: maxY)].filter { $0.ay < $0.by }
+    }
+    /// `clipToCuts`: how much of the ray from (cx, cy) by (rx, ry) is left before it meets a cut, 0 to 1.
+    static func clipToCuts(_ cx: Double, _ cy: Double, _ rx: Double, _ ry: Double, _ cuts: [Cut]) -> Double {
+        var t = 1.0
+        for c in cuts {
+            func side(_ x: Double, _ y: Double) -> Double { (c.bx - c.ax) * (y - c.ay) - (c.by - c.ay) * (x - c.ax) }
+            let from = side(cx, cy), to = side(cx + rx, cy + ry)
+            if from * to < 0 { t = min(t, from / (from - to)) }
+        }
+        return t
+    }
+
     /// `aim`: nil while the projected point `(sx, sy)` is on screen (the drop-off: inside the edge
     /// margin; a waiting rider: `RIDER_SEEN_INSET` inside the frame), else the pointer's place on the
     /// edge and its heading.
-    static func aim(sx: Double, sy: Double, w: Double, h: Double, safe: Speech.Insets, dropoff: Bool, edgeMargin: Double = EDGE_MARGIN) -> Aim? {
+    static func aim(sx: Double, sy: Double, w: Double, h: Double, safe: Speech.Insets, dropoff: Bool, edgeMargin: Double = EDGE_MARGIN,
+                    controls: Controls? = nil) -> Aim? {
         let minX = safe.left + edgeMargin
         let maxX = w - safe.right - edgeMargin
         let minY = safe.top + edgeMargin
@@ -223,13 +250,17 @@ enum FarePointers {
         let reachY = dy > 0 ? maxY - cy : cy - minY
         let scale = min(abs(dx) > 1e-3 ? reachX / abs(dx) : Double.infinity,
                         abs(dy) > 1e-3 ? reachY / abs(dy) : Double.infinity)
-        return Aim(x: cx + dx * scale, y: cy + dy * scale, angleDeg: atan2(dy, dx) * 180 / Double.pi)
+        var clip = 1.0
+        if dropoff, let c = controls {
+            clip = clipToCuts(cx, cy, dx * scale, dy * scale, controlCuts(minX: minX, maxX: maxX, maxY: maxY, cy: cy, gas: c.gas, brake: c.brake, stick: c.stick))
+        }
+        return Aim(x: cx + dx * scale * clip, y: cy + dy * scale * clip, angleDeg: atan2(dy, dx) * 180 / Double.pi)
     }
 
     /// The pointer under a finger, if the pointers take taps (`#fare-pointers.can-tap`, narrow only,
     /// and not under `hud-away`): each one's `::before` pad, `inset: -8px` round its box, turned with
     /// it. Last drawn is on top, so searched from the end.
-    static func hit(_ p: CGPoint, _ pointers: [HUDModel.FarePointer], w: Double, h: Double, safe: Speech.Insets) -> HUDModel.FarePointer? {
+    static func hit(_ p: CGPoint, _ pointers: [HUDModel.FarePointer], w: Double, h: Double, safe: Speech.Insets, controls: Controls?) -> HUDModel.FarePointer? {
         for pointer in pointers.reversed() {
             if let e = pointer.edge {
                 // The edge pie's arrow (or the bare icon): a 32px box whatever size it is drawn, turned with it, plus the same 8px pad.
@@ -241,7 +272,7 @@ enum FarePointers {
                 continue
             }
             if !pointer.dropoff && pointer.edgePie { continue }
-            guard let aim = aim(sx: pointer.screen.x, sy: pointer.screen.y, w: w, h: h, safe: safe, dropoff: pointer.dropoff) else { continue }
+            guard let aim = aim(sx: pointer.screen.x, sy: pointer.screen.y, w: w, h: h, safe: safe, dropoff: pointer.dropoff, controls: controls) else { continue }
             let half = (pointer.dropoff ? DROPOFF_SIZE : PIN_SIZE) / 2 + 8
             let a = -aim.angleDeg * Double.pi / 180
             let dx = Double(p.x) - aim.x, dy = Double(p.y) - aim.y

@@ -224,7 +224,7 @@ import {
   bounceOffset, KICK_SCALE, KICK_HOP, RIM_SCALE, RIM_OFFSET, EMISSIVE, HIGHLIGHT_EMISSIVE,
   DIAMOND_HALF_H, BOUNCE_HEIGHT, PLUMBOB_CLASSIC, HOURGLASS_TILT, insideHourglass, MARKER_SHAPE, PIE_TURN, PIE_FACES_PER_WEDGE, pieWedgeOf, PIE_SLICES, PIE_RIM, pieShown,
 } from '../src/geometry/diamond.js';
-import { cutoutStep, edgeFadeFor, edgePieLift, edgeSizeFor, spreadAlongBand } from '../src/game/farepointers.js';
+import { clipToCuts, controlCuts, cutoutStep, edgeFadeFor, edgePieLift, edgeSizeFor, spreadAlongBand } from '../src/game/farepointers.js';
 import { BACKGROUND_SCALE, CRYSTAL_TOP, createFareMarker, sliceKnockScale } from '../src/game/faremarker.js';
 import { QUESTION_GEO } from '../src/geometry/questionmark.js';
 import { ROBBER } from '../src/geometry/people.js';
@@ -5092,6 +5092,27 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     steps[64] === 30 && steps[350] === 30 && steps[201] >= 51 + 16 && steps[201 - 63] >= 51 + 16
     && cutoutStep(201, 402, 0) === 30
     && steps.every((v, y) => y === 0 || Math.abs(v - steps[y - 1]) < 2), `${steps[64]} / ${steps[201]}`);
+  // The drop-off's arrow round an iPhone's bottom corners (844 x 390, 62 and 21 of inset): 31px of arrow
+  // clear of the gas, brake and stick wherever it points, never jumping, and full out where nothing is.
+  {
+    const band = { minX: 134, maxX: 710, maxY: 297, cy: 195 };
+    const cuts = controlCuts(band, { gas: { left: 682, right: 782, top: 266.5 }, brake: { left: 604, right: 670, top: 283.5 },
+      stick: { left: 62, right: 178, top: 250.5 } });
+    const discs = [[732, 316.5, 50], [637, 316.5, 33], [120, 308.5, 58]];
+    let nearest = Infinity; let jump = 0; let last = null;
+    for (let a = 0; a <= 3600; a++) {
+      const dx = Math.cos(a * Math.PI / 1800); const dy = Math.sin(a * Math.PI / 1800);
+      const s = Math.min(288 / Math.abs(dx), (dy > 0 ? 102 : 123) / Math.abs(dy));
+      const t = clipToCuts(422, 195, dx * s, dy * s, cuts);
+      const p = [422 + dx * s * t, 195 + dy * s * t];
+      for (const [x, y, r] of discs) nearest = Math.min(nearest, Math.hypot(p[0] - x, p[1] - y) - r);
+      if (last) jump = Math.max(jump, Math.hypot(p[0] - last[0], p[1] - last[1]));
+      last = p;
+    }
+    check('the drop-off\'s arrow keeps clear of the pedals and the stick, and slides rather than jumps',
+      nearest >= 31 && jump < 4 && clipToCuts(422, 195, 0, 102, cuts) === 1 && clipToCuts(422, 195, 288, 0, cuts) === 1,
+      `${nearest.toFixed(1)}px clear, ${jump.toFixed(2)}px a tenth of a degree`);
+  }
   // Two pies either side of the band's top-left corner are neighbours, though the perimeter's own
   // count puts them a lap apart.
   const cornered = [{ px: 40, py: 36, off: 50 }, { px: 36, py: 44, off: 50 }];
