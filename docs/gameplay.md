@@ -3370,7 +3370,8 @@ The clock (game/shiftclock.js) is a flipbook, not a live model: `tools/shiftcloc
 WebGL context would have compiled its shaders in the one second that can least afford a hitch. Only the
 number and wedge on its face are drawn live, with the exact affine transform an orthographic camera gives a
 turned face. It moves on the shift's own seconds, so a pause freezes it mid-rattle, and with
-`prefers-reduced-motion` it stands still. It is one yellow all over (Tyler, 2026-12-28), as is the still one on the
+`prefers-reduced-motion` it stands still. Its case is a retro rounded rectangle, blue all over (Tyler, 2026-12-29), and the wedge
+and ticks follow that outline (`reach`), as does the still one on the
 shift strips, which was drawn off the same model.
 
 `?shiftpaper=classic` is [the number and the checker strip](gameplay-history.md#the-checker-shift-meter-until-2026-12-28)

@@ -191,7 +191,7 @@ struct ShiftStripsView: View {
         let k = Double(s.k), p = (ms - 1200) / 790, ease = CubicBezier.ease
         // The fall has a curve of its own; every stop after it eases.
         let fall = CubicBezier(x1: 0.5, y1: 0, x2: 0.9, y2: 0.6)(min(1, max(0, p / 0.3)))
-        let w: CGFloat = s.tall ? 38 : 50, h: CGFloat = s.tall ? 49 : 65
+        let w: CGFloat = s.tall ? 45 : 60, h: CGFloat = s.tall ? 51 : 68
         let turn = p < 0.3 ? -18 * (1 - fall) : Keyframes.perSpan(p, ease, [
             (0.3, 0), (0.43, 0), (0.49, -11), (0.56, 11), (0.62, -9), (0.68, 9), (0.75, -6), (0.81, 6), (0.87, -3), (0.94, 3), (1, 0)])
         let sx = p < 0.3 ? 1 + 0.12 * fall : Keyframes.perSpan(p, ease, [(0.3, 1.12), (0.43, 1), (1, 1)])
