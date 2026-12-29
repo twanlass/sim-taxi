@@ -92,7 +92,7 @@ enum UIPalette {
     static let shiftClockWedge: UInt32 = 0xFFA092
     static let loadTrack: UInt32 = 0x2A2A2E
     static let loadFill: UInt32 = 0xF5C130
-    static let billPaper: UInt32 = 0xDDEBCB, billTint: UInt32 = 0x9CCB9B, billInk: UInt32 = 0x1F6B3F
+    static let billInk: UInt32 = 0x1F6B3F
     static let earn: UInt32 = 0x6BE08A         // .earning, money-bump
     static let charge: UInt32 = 0xFF7A6B       // .earning.is-charge, money-charge
     static let alarm: UInt32 = 0xFF5A4A        // strikes, the low shift clock, heatSeen

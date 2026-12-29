@@ -62,7 +62,7 @@ export const scenarios = {
    */
   cashtrail: async ({ run, every, emit }) => {
     stubDom();
-    const { createCashTrail } = await import('../../src/game/cashtrail.js');
+    const { createCashTrail, TRAIL_SCALE } = await import('../../src/game/cashtrail.js');
     const { makeRng } = await import('../../src/util/rng.js');
     const { TAXI_TAILPIPE_HEIGHT } = await import('../../src/geometry/taxi.js');
     const scene = new THREE.Scene();
@@ -93,7 +93,7 @@ export const scenarios = {
       const y = TAXI_TAILPIPE_HEIGHT + (within(n, 420, 520) ? 1.5 : 0);
       const on = within(n, 30, 260) || within(n, 300, 700) || within(n, 760, 900);
       const kicked = KICKS.includes(n);
-      if (kicked) trail.kick(car, y);
+      if (kicked) trail.kick(car, y, TRAIL_SCALE);
       if (n === 100) trail.kick(null, y);
       let step = n === 500 ? 0.5 : n === 640 ? 1 / 30 : DT;
       if (within(n, 1000, 1120)) {
@@ -104,7 +104,7 @@ export const scenarios = {
         if (n === 1000) trail.kick(sack, TAXI_TAILPIPE_HEIGHT);
         trail.feed(step, n < 1090, sack, TAXI_TAILPIPE_HEIGHT);
       } else {
-        trail.feed(step, on, n === 650 ? null : car, y);
+        trail.feed(step, on, n === 650 ? null : car, y, TRAIL_SCALE);
       }
       trail.update(step);
       if (n % every === 0 || kicked || n === 1000) out(n);

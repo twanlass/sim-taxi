@@ -240,6 +240,7 @@ import { createFakeSiren, createSirenDrop } from './game/fakesiren.js';
 import { createDog } from './game/dog.js';
 import { createSlobber, drool } from './game/slobber.js';
 import { createMohawk } from './game/mohawk.js';
+import { createFez } from './game/fez.js';
 import { ROOF_BACK, DISCO } from './geometry/rooftoys.js';
 import { createSlideSparks } from './game/slidesparks.js';
 import { createEjector } from './game/ejector.js';
@@ -291,7 +292,7 @@ import { createCopShout } from './game/copshout.js';
 import { createRobberLine, ROBBER_LINES } from './game/robberline.js';
 import { createBankJob } from './game/bankjob.js';
 import { createCopLights } from './game/coplights.js';
-import { createCashTrail } from './game/cashtrail.js';
+import { createCashTrail, TRAIL_SCALE } from './game/cashtrail.js';
 import { setCityOccluders, sightlineClear, buildHeightField, heightAt } from './game/sightline.js';
 import { createBootleg, COMBO_GAP_MS as BOOTLEG_GAP_MS } from './game/bootleg.js';
 import { createSteer, decisionLane } from './game/steer.js';
@@ -2163,7 +2164,7 @@ const garageShop = garagePage || !garageShopOn || shot
     sparks: { burst: (...args) => sparks.burst(...args), update: (dt) => sparks.update(dt) },
     flame: { update: (...args) => locoFlame.update(...args) },
     setHeadlights: (level) => taxiHeadlights?.setLevel(level),
-    setGlove: traffic.setTaxiGlove, setDog: traffic.setDog, setMohawk: traffic.setMohawk,
+    setGlove: traffic.setTaxiGlove, setDog: traffic.setDog, setMohawk: traffic.setMohawk, setFez: traffic.setFez,
     setShadowGround: (y, top) => splitShadow?.setGround(y, top),
     // WebGPU only: the WebGL frame has no depth of everything drawn to blur by.
     setFocus: (range, distance) => gpuFrame?.setFocus(range, distance),
@@ -5251,6 +5252,8 @@ function updateOil(dt) {
 }
 // The mohawk's hair (shop part `mohawk`, game/mohawk.js).
 const mohawk = createMohawk({ taxi: traffic.taxi, group: traffic.taxiGroup, fitted: () => wornParts.mohawk > 0, pose: traffic.setMohawk });
+// The fez's tassel (shop part `fez`, game/fez.js).
+const fez = createFez({ taxi: traffic.taxi, group: traffic.taxiGroup, fitted: () => wornParts.fez > 0, pose: traffic.setFez });
 // The getaway's easter egg (game/spook.js): an orb in the road that sets the cops running from the taxi.
 // Silent on the orb until there is a recording for it; a cop caught has the bump's own sound.
 const spookOn = new URLSearchParams(window.location.search).get('spook') !== 'classic';
@@ -8721,7 +8724,7 @@ function kickLocoMode() {
   // and the rubber rather than in `spillCash` for the reason all three are here: this is the frame
   // the button went down, and a stream that only ramps up has nothing to say on it. See
   // game/cashtrail.js.
-  if (fares.robbing()) cashTrail.kick(car, TAXI_TAILPIPE_HEIGHT + deckHeightAt(car.x, car.z).y);
+  if (fares.robbing()) cashTrail.kick(car, TAXI_TAILPIPE_HEIGHT + deckHeightAt(car.x, car.z).y, TRAIL_SCALE);
   // Break traction on the launch as well as in the corners. One pair stamped here so a standing
   // start (pressing while held at a red) still leaves a patch under the wheels — the distance
   // spacing in layRubber can't produce anything until the car actually moves.
@@ -9725,7 +9728,7 @@ function kickDust() {
 function spillCash(dt) {
   const car = traffic.taxi;
   const spilling = boost.isActive() && fares.robbing() && !fares.state.gameOver;
-  cashTrail.feed(dt, spilling, car, TAXI_TAILPIPE_HEIGHT + deckHeightAt(car.x, car.z).y);
+  cashTrail.feed(dt, spilling, car, TAXI_TAILPIPE_HEIGHT + deckHeightAt(car.x, car.z).y, TRAIL_SCALE);
 }
 
 // A police squeal, heard from where the taxi is. The camera follows the taxi, so distance from it
@@ -10661,10 +10664,12 @@ const pause = shot ? null : createPause({
   },
 });
 
-// "New Move Unlocked": the card that teaches the drift, the overtake and the bootleg, each once ever,
-// once a run has reached that move's `after` fares (MOVES in game/newmove.js). By default it goes up
-// after the run, behind the high-score table and before Play again (`showUnlockedMoves`); under
-// `?newmove=classic`, a beat after the drop-off that unlocked it, mid-run. The world stops while it
+// "New Move Unlocked": the card that taught the drift, the overtake and the bootleg, each once ever,
+// once a run had reached that move's `after` fares (MOVES in game/newmove.js). CUT from the game
+// (Tyler, 2026-12-28: "We'll find a new way to introduce combos"); the moves themselves all still
+// work. `?newmove=classic` puts it back after the run, behind the high-score table and before Play
+// again (`showUnlockedMoves`), and `?newmove=midrun` a beat after the drop-off that unlocked it. The
+// layer stays built, because the depot's card (`?repairtip=classic`) uses it. The world stops while it
 // is up — the early return in `frame()` beside the robber's line's. See game/newmove.js for why.
 // Centred over a dim, with the move acted out inside it on a real street of this city — see
 // game/moveclip.js. The street (or for the drift, the corner) is chosen when the card opens, off the
@@ -10750,9 +10755,11 @@ let repairCardIn = -1;
 // a page load), so a car repaired and smoking again is left to know the way.
 const repairUsed = createSeenFlag({ key: 'simTaxi.used.repair' });
 let depotCallSaid = false;
-// `?newmove=classic` puts the move cards back mid-run, a beat after the drop-off. The depot's card
-// is not a move and stays mid-run either way: it is about the car smoking now.
-const movesAfterRun = new URLSearchParams(window.location.search).get('newmove') !== 'classic';
+// The move cards are cut: neither of these is on by default. The depot's card is not a move and is
+// not switched here: it is about the car smoking now.
+const newMoveParam = new URLSearchParams(window.location.search).get('newmove');
+const movesAfterRun = newMoveParam === 'classic';
+const movesMidRun = newMoveParam === 'midrun';
 // `?moveexit=classic`: the last card closes back onto the run-end table instead of playing again.
 const moveExitClassic = new URLSearchParams(window.location.search).get('moveexit') === 'classic';
 // "Play again" means the run, not the menu: straight back to the garage door, never the title.
@@ -10958,6 +10965,7 @@ function resetRun({ toTitle = false } = {}) {
   dog.reset();
   slobber.reset();
   mohawk.reset();
+  fez.reset();
   paintTrail.reset();
   waves.reset();
   shiftDone?.reset();
@@ -12246,7 +12254,7 @@ function tick() {
       // first drop-off: that is the one the robo-taxis come on after, and the tally starts there at
       // 50/50 (Tyler, 2026-11-29).
       if (shareOn() && fares.state.delivered > 1) rideShare.youDelivered((fare.runs ?? []).reduce((m, r) => m * (r.mult ?? 1), 1));
-      if (!movesAfterRun) {
+      if (movesMidRun) {
         newMoveDue = nextMove(fares.state.delivered);
         if (newMoveWanted()) newMoveIn = SHOW_DELAY;
       }
@@ -12408,6 +12416,7 @@ function tick() {
   dog.update(dt);
   slobber.update(dt, drool(traffic.taxi, traffic.tongueTip, dog.slobber));
   mohawk.update(dt);
+  fez.update(dt);
   traffic.setTaxiCoat(waves.state.wave);   // the chameleon paint: new colours every shift
 
   // The package courier. Ticked after the fare loop so its spawn placement sees this frame's fare
