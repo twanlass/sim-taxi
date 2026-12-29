@@ -870,6 +870,8 @@ final class HighlightReel {
     func rewind() { if run != nil { begin(0) } }
     /// Draw the cut again where it stands: the frame has changed shape under it.
     func redraw() { if run?.cut != nil { frame() } }
+    /// Wall seconds of cuts in a lap.
+    func seconds() -> Double { run?.cuts.reduce(0) { $0 + $1.seconds } ?? 0 }
     func progress() -> (cut: Int, of: Int, t: Double, laps: Int, view: ReelView?)? {
         run.map { ($0.index, $0.cuts.count, $0.t, $0.laps, $0.cut?.view) }
     }

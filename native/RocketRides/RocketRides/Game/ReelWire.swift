@@ -4,7 +4,7 @@ import simd
 // main.js's part of the highlight reel (`reelOn`): the spotter fed off the game, the shelf on the
 // crash replay's tape, and when the reel plays, in the run-end card's frame (UI/RunEndView.swift) or
 // over the whole screen (UI/ReelView.swift). `-reel classic` is `?reel=classic`: no reel, the card
-// has only the still in it.
+// has only the still in it. `-reelshare classic` is `?reelshare=classic`: no Share button on it.
 //
 // The crash replay needs only the taxi and the traffic on its tape: everything else stands where the
 // crash left it. A clip is played minutes later, so the drawbridge, the boats, the L and the riders
@@ -54,6 +54,11 @@ final class ReelWire {
     /// in it the same second.
     static let PAPER_ASPECT = 800.0 / 424.0
     static let PAPER_DELAY = 1900.0
+    /// The video a lap is shared as (UI/ReelShare.swift): upright, and stepped at its own rate.
+    static let SHARE_ASPECT = 1080.0 / 1920.0
+    static let SHARE_FPS = 30.0
+    /// A lap is being drawn as that video: the reel stands still but for `filmStep`.
+    private(set) var filming = false
     /// Playing on the front page rather than the card.
     private(set) var onPaper = false
     /// The rider's own marks under their slot: what is on the board, not in the picture.
@@ -90,7 +95,7 @@ final class ReelWire {
         self.shelf = shelf
         spotter = Spotter(onMoment: { shelf.add($0) }, onClaim: { shelf.claim($0) })
         var h = HighlightReel.Hooks()
-        h.aspect = { [unowned self, unowned game] in self.full ? game.aspect : self.onPaper ? ReelWire.PAPER_ASPECT : ReelWire.ASPECT }
+        h.aspect = { [unowned self, unowned game] in self.filming ? ReelWire.SHARE_ASPECT : self.full ? game.aspect : self.onPaper ? ReelWire.PAPER_ASPECT : ReelWire.ASPECT }
         h.hide = { [unowned crash] in crash.cloudsNode.map { [$0] } ?? [] }
         game.fx?.airTrails?.keeps = { shelf.clips().map { ($0.from, $0.to) } }
         h.onFrame = { [unowned game] t, view in game.fx?.airTrails?.draw(t, view) }
@@ -172,6 +177,7 @@ final class ReelWire {
     func frame(_ wallDt: Double) -> Bool {
         if let at = reelAt, game.timers.now >= at { start() }
         guard reel.active() else { return false }
+        if filming { return true }
         reel.update(wallDt)
         crash.drawGuestWrecks()
         return true
@@ -196,10 +202,37 @@ final class ReelWire {
         reel.redraw()
         crash.drawGuestWrecks()
     }
+    // MARK: - The video (main.js `reelShare`)
+
+    /// A lap from the top, at the video's shape. Its length in seconds, or nil with nothing to film.
+    func filmBegin() -> Double? {
+        if filming { return nil }
+        start()
+        guard reel.active() else { return nil }
+        filming = true
+        reel.rewind()
+        crash.drawGuestWrecks()
+        return reel.seconds()
+    }
+    /// The frame standing has been drawn: on by one of the video's. False once the lap is over.
+    func filmStep() -> Bool {
+        guard filming, reel.showing() else { return false }
+        reel.update(1 / ReelWire.SHARE_FPS)
+        crash.drawGuestWrecks()
+        return reel.showing()
+    }
+    /// The frame goes back to whoever had it.
+    func filmEnd() {
+        guard filming else { return }
+        filming = false
+        if reel.active() { reel.rewind(); crash.drawGuestWrecks() }
+    }
+
     /// Give the world back: something else wants it, or the run is being put away.
     func stop() {
         reelAt = nil
         full = false
+        filming = false
         guard reel.active() else { return }
         reel.stop()
         crash.drawGuestWrecks()

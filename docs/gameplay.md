@@ -6750,8 +6750,8 @@ a browser only opens the share sheet inside one, and the first has run out by th
 
 Nothing is recorded off the screen and nothing is uploaded. The game draws the lap again a frame at a time at the video's
 own size (`filming` in main.js holds the frame loop), and each frame is encoded on the device with WebCodecs and packed by
-`mediabunny`, which is only fetched on the tap. A browser that cannot encode video (Firefox on Android) has no button.
-The video is silent. `?reelshare=classic` takes the button away.
+`mediabunny`, which is only fetched on the tap. A browser that cannot encode video (Firefox on Android) has no button, and neither has the Apple TV.
+The video is silent. `?reelshare=classic` takes the button away. The iPhone app makes the same video with the phone's own encoder and opens the sheet itself when it is done ([native.md](native.md#the-highlight-reel-port-of-1006)).
 
 ### The polaroid
 
