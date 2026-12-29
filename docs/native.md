@@ -3057,8 +3057,21 @@ a frame goes up 6 ms after the GPU ends. Hence no pacing in the wet, `LEAD`, and
 
 `tools/pacetest/run.sh` replays that day's frame costs (`recorded.txt`) and made-up ones through the pacer,
 with and without it, and fails if it does worse. With those two numbers it gives the TV's storm back: 2x356 3x141. It
-shows no gain from pacing in sun, which the TV did: the TV's own unevenness there is not in the model. **The
-pacer as it is now has only been replayed, not seen on the TV** (`tools/tvfps.py <dir> verify`). Once a second the log
+shows no gain from pacing in sun, which the TV did: the TV's own unevenness there is not in the model.
+
+The pacer as it is now, on the TV later that day at the same spot (`tools/tvfps.py <dir> verify`, one run each,
+with the river's railings out of the puddles, below):
+
+| | paced in dry weather only | `-pace min` |
+|---|---|---|
+| storm, parked | 26.6 fps, 2x377 3x125 9x1 | 26.6 fps, 2x377 3x124 10x1 |
+| rain, driving | 29.4 fps, 1x4 2x526 3x25 6x1 | 29.8 fps, 1x2 2x552 3x8 8x1 |
+| sun | 30.0 fps, 2x390 | 29.9 fps, 2x389 |
+| sun, callback to screen | 67 ms | 84 |
+
+In the wet the two do the same thing, so their difference in the rain drive is one run against another. In sun
+both were even this time, and what pacing gave was one refresh less from callback to screen. **A parked storm
+downtown still does not make 30:** 37 ms a frame, where 33 is the most that would. Once a second the log
 has `[pace] paced|aside lag ... slips ... skips ... misses`, and `-pacelog 1` prints every frame's times at the end of a
 run: submitted, GPU done, given, shown.
 
@@ -3130,8 +3143,8 @@ alone, 64 and 128 are not timed: that sitting ran out of time. A part's first la
 In the storm run's last six seconds the GPU took 26 ms and frames were still up for 1, 2 and 3 refreshes
 in turn: that is pacing, not cost, and its cause is not known.
 
-Parts 16 and 32 move some pixels by at most 7 levels of 255. The mirror and ripple parts can be seen side by side in
-`shots/tvos-rain/`: a touch softer and fainter, and Tyler chose them (2026-12-26). Only the ground's own draws compile
+Parts 16 and 32 move some pixels by at most 7 levels of 255. The mirror and ripple parts look
+a touch softer and fainter, and Tyler chose them from a side by side (2026-12-26). Only the ground's own draws compile
 the block now, 5 pipelines of 43 downtown, so the largest pipeline fell from 389 to 350 MB in `metal-tt` for
 `applegpu_g9g` (3.7 s either way; `metal-tt` itself is 100 MB of that). `-streaks 0`, `-splashes 0` and
 `-lens 0` drop those draws, and `-raindry 1` tells every pixel at run time that it is dry: if that is as
