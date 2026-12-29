@@ -137,12 +137,13 @@ private let SLIP = 2.0
 private let LOCO = 1.14
 private let LOCO_PULL = 1.6
 
-/// What a set of parts does to the drive: multipliers on the stock car's own numbers.
+/// What a set of parts does to the drive: multipliers on the stock car's own numbers. A drift pays its boost on the
+/// chrome wheels alone (`kick`); `-driftboost classic` pays it to every taxi.
 func gearFor(_ parts: PartLevels) -> Gear {
     func on(_ id: String) -> Bool { (parts[id] ?? 0) > 0 }
     return Gear(armor: on("bar") ? 1 : 0, top: on("engine") ? TOP : 1, pull: on("engine") ? PULL : 1,
                 loco: on("jet") ? LOCO : 1, locoPull: on("jet") ? LOCO_PULL : 1,
-                slide: on("tyres"), slip: on("cham") ? SLIP : 1)
+                slide: on("tyres"), kick: on("tyres") || UserDefaults.standard.string(forKey: "driftboost") == "classic", slip: on("cham") ? SLIP : 1)
 }
 
 // game/gasboost.js `gear`: the parts as the gas station's boost leaves them. The hot rod's own step on a

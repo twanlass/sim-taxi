@@ -62,6 +62,9 @@ export const COMBO_STEPS = {
     label: ['Pile-Up', 'Pile-Up ×2', 'Pile-Up ×3', 'Pile-Up ×4', 'Pile-Up ×5'],
     step: [0.5, 1, 1.5, 2, 2.5],
   },
+  // A car flattened under the monster wheels (game/rollover.js), a half each (Tyler, 2026-12-28: "smashing cars
+  // while on run with a rider is what gets you a multiplier, just like the drift boost does").
+  flat: { label: 'Flattened', step: 0.5 },
   // Swiping a post box or a hot dog cart off the kerb under Loco Mode (game/streetprops.js). A
   // half, like an overtake: the swipe is automatic once the taxi is boosting down the right lane.
   mailbox: { label: 'Return to Sender', step: 0.5 },

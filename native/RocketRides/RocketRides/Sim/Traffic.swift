@@ -704,6 +704,8 @@ final class Car {
     var jolt = 0.0, joltRoll = 0.0, joltPitch = 0.0
     var flatbed = false, skid = false, detoured = false
     var spinKicks = 0
+    /// Drifts finished without the chrome wheels, which pay nothing (`plainDrifts`, FreeDrive.swift).
+    var plainDrifts = 0
     var fishtail: Fishtail? = nil
     var slip: SlipState? = nil
     var driftSteer = 0.0

@@ -445,10 +445,10 @@ struct FreeTuning {
 let FREE_TUNING = FreeTuning()
 
 /// What a set of shop parts does to the drive (`gearFor`, Game/Upgrades.swift): multipliers on the stock
-/// car's own numbers, `slide` whether the wheels charge a held drift, `slip` how much faster a cop's
+/// car's own numbers, `kick` whether a drift pays its boost and `slide` whether the wheels charge a held one, `slip` how much faster a cop's
 /// lose-the-taxi clocks run. Kept apart from `tune`.
 /// `loco` and `locoPull` are Loco Mode's alone, over the other two.
-struct Gear: Equatable { var armor = 0.0, top = 1.0, pull = 1.0, loco = 1.0, locoPull = 1.0; var slide = false; var slip = 1.0 }
+struct Gear: Equatable { var armor = 0.0, top = 1.0, pull = 1.0, loco = 1.0, locoPull = 1.0; var slide = false; var kick = true; var slip = 1.0 }
 
 /// The chrome wheels' power slide (shop part `tyres`): a handbrake held on past `driftHoldMin` keeps
 /// charging the drift's kick, in three steps shown by the sparks off the rear wheels (SlideSparks.swift),
@@ -1311,6 +1311,8 @@ final class FreeDrive {
         var v = taxi.v
         let fitted = gear()
         let top = (tune.loco ?? locoSpeed()) * fitted.top * fitted.loco
+        // Whether a drift pays its kick: the shop's chrome wheels are what unlocks it (`gearFor`, Upgrades.swift).
+        let pays = tune.driftKick != 0 && fitted.kick
         if kickLeft > 0 {
             kickLeft -= dt
             if taxi.braking || taxi.stun > 0 || kickLeft <= 0 {
@@ -1500,6 +1502,13 @@ final class FreeDrive {
             taxi.driftTier = chainTier
             taxi.drifts = taxi.drifts + 1
         }
+        // A drift finished on the gas. Without the chrome wheels the slide still ends there and is counted, for
+        // the rider who asked to see one (ShellWire), but pays nothing.
+        func payDrift() {
+            if pays { return kickTier() }
+            chainTier = 0
+            taxi.plainDrifts += 1
+        }
 
         // The handbrake drift, the U-turn inside it, and how each ends. (The tap drift, `driftHold`
         // 0 under `?drift=classic`, is not ported.)
@@ -1562,7 +1571,7 @@ final class FreeDrive {
                 unwind = asking ? 0 : unwind + dt
                 if onGas && tune.driftKick != 0 && swept >= DRIFT_HOLD_KICK_DEG * Double.pi / 180 && taxi.stun == 0 {
                     drifting = false
-                    kickTier()
+                    payDrift()
                 } else if unwind > DRIFT_UNWIND {
                     drifting = false
                     chainTier = 0
@@ -1821,7 +1830,7 @@ final class FreeDrive {
                 if a < -RAMP_REACH || a > 0.6 || abs(side) > RAMP_CATCH { continue }
                 if hx * ramp.dx + hz * ramp.dz < jsCos(ARCH_ALIGN_SLIDE) { continue }
                 // A slide far enough round to pay is paid at the toe, as the arch does.
-                if drifting && tune.driftKick != 0 && taxi.stun == 0 && swept >= DRIFT_HOLD_KICK_DEG * Double.pi / 180 { kickTier() }
+                if drifting && tune.driftKick != 0 && taxi.stun == 0 && swept >= DRIFT_HOLD_KICK_DEG * Double.pi / 180 { payDrift() }
                 drifting = false
                 if kickInHand() {
                     v = max(v, kickV, top)
@@ -1843,7 +1852,7 @@ final class FreeDrive {
         if !deck.toCrest.isFinite { archLaunched = false }
         else if tune.bigAir != 0 && !archLaunched && uturnLeft <= 0 {
             let fast = jsHypot(v, slip) >= HOP_MIN_V
-            let sliding = drifting && tune.driftKick != 0 && taxi.stun == 0 && swept >= DRIFT_HOLD_KICK_DEG * Double.pi / 180 && fast
+            let sliding = drifting && pays && taxi.stun == 0 && swept >= DRIFT_HOLD_KICK_DEG * Double.pi / 180 && fast
             let scraped = !sliding && wallSlideAt != nil && kickLeft <= 0 && taxi.stun == 0 && fast
                 && taxi.travelled - wallSlideAt! <= DRIFT_LAUNCH_GRACE
             let kickedAlready = kickInHand()
@@ -1964,7 +1973,7 @@ final class FreeDrive {
             uturnLeft = 0
             if drifting {
                 chainTier = 0
-                if tune.driftKick != 0 && swept >= DRIFT_HOLD_KICK_DEG * Double.pi / 180 { wallSlideAt = taxi.travelled }
+                if pays && swept >= DRIFT_HOLD_KICK_DEG * Double.pi / 180 { wallSlideAt = taxi.travelled }
             }
             drifting = false
             let along = speed0 > 1e-6 ? jsHypot(wx, wz) / speed0 : 0

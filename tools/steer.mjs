@@ -978,13 +978,13 @@ taxi.stickNudge = 0;
       check('garage parts: a fitted car is faster and quicker off the line', fitted.top > stock.top && fitted.half < stock.half,
         runs.map((r) => `${r.top.toFixed(1)}u/s ${r.half?.toFixed(2)}s`).join(' | '));
       // The chrome wheels' power slide (`DRIFT_CHARGE`): the longer the handbrake is held through a slide,
-      // the longer and faster the kick, against one kick whatever the hold on stock wheels; and a brake
+      // the longer and faster the kick, against no kick at all on stock wheels (Tyler, 2026-12-28); and a brake
       // held down a straight charges nothing.
-      const slide = (slideOn, hold, deg = 90, back = Infinity) => {
+      const slide = (wearing, hold, deg = 90, back = Infinity) => {
         let push = null;
         let gas = true;
         const g = createFreeDrive({ taxi, toScreen, live: () => true, stick: () => push, net,
-          gear: () => gearFor({ tyres: slideOn ? 1 : 0 }), locoSpeed: () => boostCruise(), locoHeld: () => gas && !taxi.braking });
+          gear: () => gearFor({ [wearing]: 1 }), locoSpeed: () => boostCruise(), locoHeld: () => gas && !taxi.braking });
         g.tune.turnDetent = 0;
         g.update(STEP);
         g.place(lineX(0) + 6, lineZ(0), 0);
@@ -1003,20 +1003,23 @@ taxi.stickNudge = 0;
         for (let t = 0; t < hold; t += STEP) { if (t >= back) aim(0); g.update(STEP); level = Math.max(level, taxi.slideLevel); }
         taxi.braking = false;
         let kick = 0;
+        const seen = taxi.plainDrifts ?? 0;
+        const paid = taxi.drifts ?? 0;
         for (let t = 0; t < 0.1; t += STEP) { g.update(STEP); kick = Math.max(kick, g.debug.kick); }
-        return { level, kick, after: taxi.slideLevel };
+        return { level, kick, after: taxi.slideLevel, plain: (taxi.plainDrifts ?? 0) - seen, paid: (taxi.drifts ?? 0) - paid, sliding: Boolean(taxi.freeDrift), v: taxi.v };
       };
       const holds = [0.3, 0.5, 0.8, 1.3];
       // The last swings the stick back the other way 0.6 s in: one corner alone is spent before the third step.
-      const wheels = holds.map((h, i) => slide(true, h, 90, i === 3 ? 0.6 : Infinity));
-      const plain = holds.map((h) => slide(false, h));
-      const straight = slide(true, 1.3, 0);
+      const wheels = holds.map((h, i) => slide('tyres', h, 90, i === 3 ? 0.6 : Infinity));
+      const plain = ['stock', 'monster'].flatMap((w) => holds.map((h) => slide(w, h)));
+      const straight = slide('tyres', 1.3, 0);
       check('chrome wheels: a slide held longer charges a longer kick, in three steps',
         wheels.every((w, i) => w.level === i && w.after === 0 && (i === 0 || w.kick > wheels[i - 1].kick * 1.2)),
         wheels.map((w, i) => `${holds[i]}s: step ${w.level}, ${w.kick.toFixed(2)}s`).join(' | '));
-      check('...stock wheels pay the one kick however long the hold, and the first step is worth the same',
-        plain.every((p) => p.level === 0 && Math.abs(p.kick - plain[0].kick) < 0.05) && Math.abs(wheels[0].kick - plain[0].kick) < 0.02,
-        plain.map((p) => p.kick.toFixed(2)).join(' '));
+      check('...on stock or monster wheels a drift slides and ends on the gas, and pays no kick however long the hold',
+        plain.every((p) => p.level === 0 && p.kick === 0 && p.paid === 0 && p.plain === 1 && !p.sliding && p.v > 8 && p.v < 24)
+          && wheels.every((w) => w.paid === 1 && w.plain === 0),
+        plain.map((p) => `${p.plain}/${p.paid} ${p.v.toFixed(1)}u/s`).join(' '));
       check('...and a brake held down a straight charges nothing', straight.level === 0, `step ${straight.level}`);
     }
     // The gas pedal: no cruise. Off the pedals it rolls to a stop, the gas takes it to `gasTop`, Loco

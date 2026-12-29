@@ -4616,7 +4616,9 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       new Set(PARTS.map((p) => p.id)).size === PARTS.length
       && PARTS.every((p) => p.cost > 0 && p.kind in OFFER && p.does.length === 1 && p.does[0].length <= 24));
     check('garage: the ram bar halves every hit', armored(24, 1) === 12 && armored(49, 1) === 24.5 && armored(40, 0) === 40);
-    check('garage: a stock car drives stock', Object.entries(gearFor({})).every(([k, v]) => v === (k === 'armor' ? 0 : k === 'slide' ? false : 1)));
+    check('garage: a stock car drives stock', Object.entries(gearFor({})).every(([k, v]) => v === (k === 'armor' ? 0 : k === 'slide' || k === 'kick' ? false : 1)));
+    check('garage: only the chrome wheels unlock the drift boost',
+      PARTS.every((p) => gearFor({ [p.id]: 1 }).kick === (p.id === 'tyres')));
 
     // The offer: what is drawn, over a lot of draws, and what a roll of the dice does to it.
     const dice = makeRng(seed + 743);

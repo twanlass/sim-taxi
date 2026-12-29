@@ -607,6 +607,7 @@ final class CrashWire {
         game.camera.kickShake(ROLL_SHAKE * 2)
         // The crash's crunch, short of a wreck's, with the crush's own haptic.
         game.onCrashCue?(.crushBang(gain: 0.4, rate: 1.25))
+        if !gameOver { landCombo("flat") }
     }
 
     /// `crushBang` (L4208-4221).

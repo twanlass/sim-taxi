@@ -1701,8 +1701,14 @@ const garagePack = new URLSearchParams(window.location.search).get('garageui') !
 const garageParts = createTaxiParts(weekStore, { pack: garagePack });
 // A stop at the gas station is a short speed boost (game/gasboost.js). `?gasboost=classic` sells fuel, as it did.
 const gasBoost = new URLSearchParams(window.location.search).get('gasboost') !== 'classic' ? createGasBoost() : null;
+// The drift's boost needs the chrome wheels (Tyler, 2026-12-28). `?driftboost=classic` pays it to every taxi, and
+// so does `?garage=classic`, which has no shop to buy them in.
+const driftBoostFree = !garageShopOn || new URLSearchParams(window.location.search).get('driftboost') === 'classic';
 /** What the taxi drives by this moment: the parts bolted on, and what is in the tank. */
-const taxiGear = () => gasBoost?.gear(garageParts.gear()) ?? garageParts.gear();
+const taxiGear = () => {
+  const gear = driftBoostFree ? { ...garageParts.gear(), kick: true } : garageParts.gear();
+  return gasBoost?.gear(gear) ?? gear;
+};
 /** The boost's clock, and the places the sim and the flame read it off the car. */
 function tickGasBoost(dt) {
   if (!gasBoost) return;
@@ -5657,6 +5663,7 @@ collisions.onRoll(({ x, z, speed, other }) => {
   controller.kickShake(BUMP_SHAKE * 2);
   sfx?.play('crash', { gain: 0.4, rate: 1.25 });
   haptic('bump');
+  if (!fares.state.gameOver) landCombo('flat');
 });
 function landPileup(count) {
   if (crushOwed) { pileupOwed = count; return; }
@@ -9005,6 +9012,8 @@ const BRAKE_SKID_V = 2.5;
 // drop-off rather than crawl there.
 let driftTapAt = -Infinity;
 let driftsPaid = 0;
+// ...and the drifts that paid nothing, on a taxi without the chrome wheels (`plainDrifts`, game/freedrive.js).
+let driftsSeen = 0;
 // And the handbrake U-turn's exit kick (`car.spinKicks`), which borrows the drift's.
 let spinKicksFelt = 0;
 // The same tally-and-catch-up for the taxi's overtakes (`car.overtakes` in sim/traffic.js).
@@ -11110,6 +11119,7 @@ function resetRun({ toTitle = false } = {}) {
   traffic.setTaxiHighlight(0);
   taxiFlashAge = null;
   driftsPaid = taxi.drifts;
+  driftsSeen = taxi.plainDrifts ?? 0;
   spinKicksFelt = taxi.spinKicks ?? 0;
   overtakesFelt = taxi.overtakes;
 
@@ -11923,6 +11933,11 @@ function tick() {
       sfx?.locoOn();
       barkFlames(car);
     }
+  }
+  if ((traffic.taxi.plainDrifts ?? 0) > driftsSeen) {
+    // No boost and nothing on the meter, but a thrill seeker who asked for a drift has had one.
+    driftsSeen = traffic.taxi.plainDrifts;
+    if (!fares.state.gameOver && fares.job()) fares.moveLanded('drift');
   }
   if (traffic.taxi.drifts > driftsPaid) {
     driftsPaid = traffic.taxi.drifts;

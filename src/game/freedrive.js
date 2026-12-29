@@ -143,8 +143,8 @@ const DRIFT_HOLD_KICK_DEG = 30;
 // a second press within `UTURN_WINDOW` of a tap starts the drift and the half turn at once.
 /**
  * The chrome wheels' power slide (shop part `tyres`; Tyler, 2026-12-24: "maybe these tires let you do
- * mario kart esque power slides", then "love this so much" of the shape it took). Every taxi's drift
- * pays one kick. With the wheels on, a handbrake held on past `DRIFT_HOLD_MIN` keeps charging it, in
+ * mario kart esque power slides", then "love this so much" of the shape it took). Every taxi can slide, but
+ * only these wheels make the slide pay a kick (`gear().kick`; Tyler, 2026-12-28). On them, a handbrake held on past `DRIFT_HOLD_MIN` keeps charging it, in
  * three steps shown by the sparks off the rear wheels (game/slidesparks.js), and the gas pays the step
  * it had reached. `at` is seconds of charge, and a slide
  * only lasts as long as there is sideways speed to spend. So a corner at the gas pedal's speed is worth
@@ -685,7 +685,7 @@ export const FREE_TUNING = Object.freeze({
 export const PAD_STEER = Object.freeze({});
 
 /** A taxi with nothing fitted: every multiplier 1 (see `gear` on `createFreeDrive`). */
-const STOCK = Object.freeze({ top: 1, pull: 1, loco: 1, locoPull: 1, slide: false });
+const STOCK = Object.freeze({ top: 1, pull: 1, loco: 1, locoPull: 1, slide: false, kick: true });
 
 /**
  * The slowest speed a full turn outruns the tyres at, in u/s, or `Infinity` if it never does below
@@ -1352,7 +1352,7 @@ export function magnet(yaw, assist = ASSIST) {
  *                  that tail is for the rules (a crash still counts as a boosted one), not the speed
  * @param gasHeld   () => boolean — the gas pedal is down (`gasPedal` only; Loco has its own button)
  * @param gear      () => the parts fitted at the garage, as multipliers on `tune` (`gearFor` in
- *                  game/upgrades.js): top speed and pull, and whether the wheels charge a slide (`DRIFT_CHARGE`). Kept apart from `tune`
+ *                  game/upgrades.js): top speed and pull, whether a drift pays its kick (`kick`), and whether the wheels charge it (`DRIFT_CHARGE`). Kept apart from `tune`
  *                  so the Drive panel's sliders and saved values stay the stock car's
  * @param tune      the live numbers, a `FREE_TUNING` shape (default: a fresh copy of it)
  */
@@ -2219,6 +2219,8 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     let v = taxi.v;
     const fitted = gear();
     const top = (tune.loco ?? locoSpeed()) * fitted.top * fitted.loco;
+    // Whether a drift pays its kick: the shop's chrome wheels are what unlocks it (`gearFor`, game/upgrades.js).
+    const pays = Boolean(tune.driftKick) && fitted.kick;
     // The kick holds its speed for its carry, and the brake ends it.
     if (kickLeft > 0) {
       kickLeft -= dt;
@@ -2450,6 +2452,13 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       taxi.driftTier = chainTier;
       taxi.drifts = (taxi.drifts ?? 0) + 1;
     };
+    // A drift finished on the gas. Without the wheels the gas still ends the slide there and then, and it is
+    // counted, for the rider who asked to see one (main.js), but the car only grips and drives on.
+    const payDrift = () => {
+      if (pays) { kickTier(); return; }
+      chainTier = 0;
+      taxi.plainDrifts = (taxi.plainDrifts ?? 0) + 1;
+    };
     if (taxi.braking && !brakeWas) {
       brakeDownAt = clock;
       pressV = v;
@@ -2515,7 +2524,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
         unwind = asking ? 0 : unwind + dt;
         if (onGas && tune.driftKick && swept >= (DRIFT_HOLD_KICK_DEG * Math.PI) / 180 && !taxi.stun) {
           drifting = false;
-          kickTier();
+          payDrift();
         } else if (unwind > DRIFT_UNWIND) {
           drifting = false;
           chainTier = 0;
@@ -2556,7 +2565,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
         drifting = false;
         // Unwound on its own: the one ending that pays.
         const onGas = gas ? (gasHeld() || locoHeld()) : true;
-        if (tune.driftKick && onGas && swept >= (DRIFT_KICK_DEG * Math.PI) / 180 && !taxi.stun) kickTier();
+        if (tune.driftKick && onGas && swept >= (DRIFT_KICK_DEG * Math.PI) / 180 && !taxi.stun) payDrift();
         else chainTier = 0;
       }
     }
@@ -2855,7 +2864,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
         if (a < -RAMP_REACH || a > 0.6 || Math.abs(side) > RAMP_CATCH) continue;
         if (hx * ramp.dx + hz * ramp.dz < Math.cos(ARCH_ALIGN_SLIDE)) continue;
         // A slide far enough round to pay is paid at the toe, as the arch does.
-        if (drifting && tune.driftKick && !taxi.stun && swept >= (DRIFT_HOLD_KICK_DEG * Math.PI) / 180) kickTier();
+        if (drifting && tune.driftKick && !taxi.stun && swept >= (DRIFT_HOLD_KICK_DEG * Math.PI) / 180) payDrift();
         drifting = false;
         if (kickInHand()) {
           v = Math.max(v, kickV, top);
@@ -2877,7 +2886,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     if (!Number.isFinite(deck.toCrest)) archLaunched = false;
     else if (tune.bigAir && !archLaunched && uturnLeft <= 0) {
       const fast = Math.hypot(v, slip) >= HOP_MIN_V;
-      const sliding = drifting && tune.driftKick && !taxi.stun
+      const sliding = drifting && pays && !taxi.stun
         && swept >= (DRIFT_HOLD_KICK_DEG * Math.PI) / 180 && fast;
       // ...or one the railing ended a few units back, with no kick paid since (see `wallSlideAt`).
       const scraped = !sliding && wallSlideAt != null && kickLeft <= 0 && !taxi.stun && fast
@@ -3007,7 +3016,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       // A wall ends the drift unpaid, and the chain with it — as a hit does in the game's.
       if (drifting) {
         chainTier = 0;
-        if (tune.driftKick && swept >= (DRIFT_HOLD_KICK_DEG * Math.PI) / 180) wallSlideAt = taxi.travelled;
+        if (pays && swept >= (DRIFT_HOLD_KICK_DEG * Math.PI) / 180) wallSlideAt = taxi.travelled;
       }
       drifting = false;
       // Sliding: the tuned share of the speed per second (1 is ice), carried on the nose rather than
