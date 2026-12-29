@@ -135,6 +135,7 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-crash <s>` | A crash on demand: `s` seconds into the run (counted once the vignette is done and the taxi is free driving), the taxi is put 9 units in front of the nearest car that has that much lane left and is off the bridges, facing it at 20 u/s with the gas held and 1 hit point left. The collision check then wrecks it for real, through `onImpact`: the blast, the shells, the driver (if the closing speed reaches `EJECT_CLOSING`), the replay, the iris and the card. The web has no such parameter; `__taxi.wreck()` in the console is the nearest thing. It fires again on every run after Play Again. `-crash 1 -play arcade -vignette 0` is the quick way to watch it. |
 | `-robbery <1\|now\|off>` | The bank robbery (Game/GameStory.swift). `1`: Monday's rules (`today.bank === 'force'`), so the bank rider comes after the second drop-off and is always the robbery, in any day of the week. `now`: that, and `robbery.force()` a second after the opening hands over, wherever the taxi is (the cut, the robber's line, the alarm and the getaway in the first 15 s). `off`: no bank rider. |
 | `-spook <here\|classic>` | The getaway's pill (Game/Spook.swift). `here`: it floats ten units ahead of the taxi as the getaway opens (`-robbery now -spook here`). `classic`: none. |
+| `-reelshare classic` | As `?reelshare=classic`: no Share button on the highlight reel. |
 | `-getaway classic` | As `?getaway=classic`: the getaway's four checkpoints instead of the heat meter. |
 | `-reel classic` | As `?reel=classic`: the run-end card with only the still of the ending in its frame. |
 | `-race <1\|classic>` | The street race. `1`: `?race=soon` (the first racer four seconds into the run, no drop-offs needed) and the day's "no racers today" lifted. `classic`: no racers, as `?race=classic`. |
@@ -3672,9 +3673,12 @@ plain still.
   Apple TV up opens it and ✕ or ○ closes it.
 - **The exhaust flames are on the tape** as `PlumeTapeNode`s (`Game/GuestTape.swift`): `LocoFlame` poses its kit nodes
   from its own state each frame, so the tape records and restores that state (`LocoFlame.drawn`).
-- **A clip costs about 3 MB**: 12 MB for a full shelf of four, dropped at Play Again.
+- **A clip costs about 3 MB**: up to 20 MB for a full shelf of four and the wreck, dropped at Play Again.
 
-**Proof**: `tools/crashtrace.mjs highlights replay` with `build.sh Highlights Replay`: 718 samples, 107 543 numbers,
+- **The wreck's clip** is taped on after the replay as on the web (`CrashWire.keepWreck`, `tapeUntil`).
+- **Sharing it** ([gameplay.md](gameplay.md#sharing-the-reel)) is `UI/ReelShare.swift`, iPhone and iPad only (the Apple TV has no share sheet). The same video: `ReelWire.filmStep` moves the reel a thirtieth of a second, `Renderer.film` draws it into a 1080 × 1920 texture and reads it back, the name is laid on with Core Graphics, and AVAssetWriter makes the H.264. One tap, not two: the sheet does not have to open inside one. `NSPhotoLibraryAddUsageDescription` is in the Info.plist for the sheet's Save Video, which ends the app without it. `-reelshare classic`.
+
+**Proof**: `tools/crashtrace.mjs highlights replay` with `build.sh Highlights Replay`: 842 samples, 169 461 numbers,
 1e-14 apart at most. The whole game short of the renderer and the screens also ran on Linux: a shift driven to
 its end, the reel starting by itself, going round, opening, closing, and the wreck back in its place after it.
 

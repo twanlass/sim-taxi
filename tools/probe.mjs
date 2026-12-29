@@ -325,7 +325,7 @@ import { createCrushSlowMo, CRUSH_SLOW_MIN, CRUSH_SLOW_HOLD, CRUSH_SLOW_HOLD_MAX
 import { stillCrop, STILL_ASPECT } from '../src/game/polaroid.js';
 import { chipPaint } from '../src/geometry/taxiscratches.js';
 import { PropLambertNodeMaterial } from '../src/util/gpumaterial.js';
-import { createShelf, createSpotter, pickBest, planCuts, reelRate, CLIP_MAX } from '../src/game/highlights.js';
+import { createShelf, createSpotter, pickBest, planCuts, reelRate, CLIP_MAX, wreckMoment, REEL_MAX, END_HOLD } from '../src/game/highlights.js';
 import { irisRadius, irisZoom, IRIS_CLOSE_MS, IRIS_HOLD_MS, IRIS_SHUT_MS, IRIS_MS, IRIS_ZOOM } from '../src/game/iris.js';
 
 const seed = Number(process.argv[2] ?? 71624);
@@ -29231,8 +29231,13 @@ for (const viewName of ['side', 'quarter']) {
     return { x: 18 * t, z: 0, yaw: on ? (deg * Math.PI) / 180 : 0, drifts: t >= 1 + seconds ? drifts : 0 };
   };
   const drifted = watch(3, slide(50, 0.6, 1));
+  const plain = watch(3, slide(50, 0.6, 0));
+  const late = watch(3, (t) => ({ ...slide(50, 0.6, 0)(t), drifts: t >= 1.95 ? 1 : 0, driftTier: 3, kickCharge: 2 }));
+  check('highlights: a drift that paid its boost beats one that did not, a longer chain beats both, and a kick just after the slide takes the plain one back',
+    plain.length === 1 && plain[0].kind === 'drift' && drifted.at(-1).score > plain[0].score
+    && late.at(-1).kind === 'boost' && late.at(-1).covers === late[0].peak && late.at(-1).score > drifted.at(-1).score, say(late));
   check('highlights: a paid drift counts, a normal corner\'s 10 degrees of slip does not',
-    drifted.length === 1 && drifted[0].kind === 'drift' && drifted[0].value === '50°'
+    drifted.length === 1 && drifted[0].kind === 'boost' && drifted[0].value === '50°'
     && watch(3, slide(10, 1, 0)).length === 0, drifted.map((m) => `${m.value} ${m.score.toFixed(2)}`).join());
   const drop = (t, clock) => [t, (s, now) => s.dropped(now, 24, clock)];
   const slidIn = watch(3, slide(50, 0.6, 1), null, { at: drop(1.4) });
@@ -29281,6 +29286,15 @@ for (const viewName of ['side', 'quarter']) {
   const best = pickBest(crowd);
   check('highlights: five close calls do not crowd out the one drift and the one jump',
     best.length === 4 && best.some((m) => m.kind === 'drift') && best.some((m) => m.kind === 'air'));
+  const jumps = planCuts([1, 2, 3, 4].map((k) => moment('air', 1.1, k * 5)));
+  check('highlights: four big jumps are two cuts and not four', new Set(jumps.map((c) => c.moment)).size === 2, `${jumps.length} cuts`);
+  const wreck = wreckMoment(60, 1.2, 30);
+  const laps = [[wreck], [moment('air', 1.1, 5), wreck], [...crowd, moment('boost', 1.5, 55), wreck], crowd, [moment('drop', 1.3, 5)]].map((l) => planCuts(l));
+  const long_ = laps.map((l) => l.reduce((sum, c) => sum + c.seconds, 0));
+  check('highlights: a lap is 5 to 10 seconds with the still at its end, however much there is to show',
+    long_.every((sec) => sec + END_HOLD > 5 && sec <= REEL_MAX + 1e-6 && sec + END_HOLD < 10), long_.map((v) => v.toFixed(1)).join());
+  check('highlights: a wreck that threw the driver is always the last cut, before its second angles',
+    laps.slice(1, 3).every((l) => l.at(-1).moment === wreck || (l.at(-1).tight && l.some((c) => c.moment === wreck))));
   const lifts = [];
   const shelf = createShelf({ lift: (from, to) => { lifts.push([from, to]); return { step: () => true, clip: {} }; } });
   shelf.add(moment('near', 1, 5));
@@ -29288,6 +29302,20 @@ for (const viewName of ['side', 'quarter']) {
   shelf.flush(9);
   check('highlights: a move cut short by the wreck ends where the run did, not in the fireball',
     lifts.length === 1 && lifts[0][1] === 5.3 && shelf.clips().length === 1, JSON.stringify(lifts));
+  const taped = [];
+  const last = createShelf({ lift: (from, to) => { taped.push([from, to]); return { step: () => true, clip: {} }; } });
+  last.add(wreckMoment(20, 0.9, 30));
+  last.flush(20.1);
+  const waits = last.pending() && last.clips().length === 0;
+  last.update(21);
+  const stillWaits = last.pending();
+  last.update(21.5);
+  const hurried = createShelf({ lift: (from, to) => { taped.push([from, to]); return { step: () => true, clip: {} }; } });
+  hurried.add(wreckMoment(20, 0.9, 30));
+  hurried.finish(20.8);
+  check('highlights: the wreck\'s clip waits for the driver to land, past the end of the run, and is cut short if asked for sooner',
+    waits && stillWaits && !last.pending() && last.clips().length === 1 && Math.abs(taped[0][1] - 21.35) < 1e-9
+    && hurried.clips().length === 1 && taped[1][1] === 20.8, JSON.stringify(taped));
   const chaseShelf = () => {
     const s = createShelf({ lift: () => ({ step: () => true, clip: {} }) });
     s.add(moment('near', 0.9, 5));

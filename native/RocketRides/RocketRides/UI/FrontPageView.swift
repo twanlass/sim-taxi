@@ -247,6 +247,9 @@ struct FrontPageView: View {
         }
         .frame(width: w, height: h)
         .clipped()
+        .overlay(alignment: .bottomLeading) {
+            if card.reel && ReelShare.on { ReelShareButton(printed: s.k).padding(6 * s.k) }
+        }
     }
 
     private func story(_ card: HUDModel.RunEnd, _ paper: HUDModel.Paper, _ s: PressStage) -> some View {

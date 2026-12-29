@@ -149,6 +149,11 @@ body.strips-up :is(#pause, #item-slot, #rider-finder-stack, #taxi-finder) { poin
   right: 6px; top: 6px; width: 26px; height: 26px; border-radius: 4px; background: var(--press-paper);
 }
 .paper-photo .reel-expand svg { stroke: var(--press-ink); stroke-linecap: butt; stroke-linejoin: miter; width: 18px; height: 18px; }
+.paper-photo .reel-share {
+  position: absolute; left: 6px; bottom: 6px; height: 30px; padding: 0 11px 0 8px; gap: 4px; border-radius: 4px;
+  background: var(--press-yellow, #F5C130); color: var(--press-ink); font: 700 14px/1 var(--game-font);
+}
+.paper-photo .reel-share svg { width: 17px; height: 17px; }
 .paper-story { flex: 1; min-width: 0; }
 .paper-line { font-size: 15px; line-height: 19px; text-wrap: pretty; }
 .paper-by { display: flex; align-items: center; width: max-content; font-size: 13px; font-weight: 700; line-height: 18px; margin-top: 3px; }
