@@ -2208,7 +2208,7 @@ const garageShop = garagePage || !garageShopOn || shot
     group: traffic.taxiGroup, taxi: traffic.taxi, setParts: traffic.setTaxiParts, partMesh: traffic.taxiPartMesh,
     updatePaint: traffic.updateTaxiPaint, rideHeight: traffic.taxiRideHeight,
     // Built further down; nothing here is touched before the taxi first turns in.
-    damage: { preview: (on) => taxiDamage.preview(on), smoke: (...args) => taxiDamage.smoke(...args) },
+    damage: { preview: (on) => taxiDamage.preview(on), smoke: (...args) => taxiDamage.smoke(...args), flash: (dt) => taxiDamage.flash(dt) },
     dust: { add: (...args) => dust.add(...args), burst: (...args) => dust.burst(...args), update: (dt) => dust.update(dt) },
     sparks: { burst: (...args) => sparks.burst(...args), update: (dt) => sparks.update(dt) },
     flame: { update: (...args) => locoFlame.update(...args) },
