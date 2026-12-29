@@ -277,7 +277,7 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?bigairroute=classic` | The router stops tipping equal-length routes toward going straight on off an arched bridge (room for Big Air) | | ported | [gameplay.md](gameplay.md#routing) |
 | `?vip=classic` | VIP riders (the purple question mark, triple pay) spawn again; off by default | | ported | [gameplay.md](gameplay.md#vip-pickups) |
 | `?firstpickup=classic` | The run's first rider is drawn anywhere within a block of the taxi's next junction, behind it included. Default: straight ahead, else a legal turn at that junction, else one move further on | | ported | [gameplay.md](gameplay.md#extra-fares-and-prioritisation) |
-| `?luggage=classic` | Every rider empty-handed. Default: about two in five ordinary riders wait with luggage (a wheeled suitcase on the kerb or a duffel in the hand), which goes in and out of the taxi with them | | ported | [gameplay.md](gameplay.md#luggage) |
+| `?luggage=classic` | Every rider empty-handed. Default: about two in five ordinary riders wait with luggage (a wheeled suitcase on the kerb or a duffel in the hand), put away as they get into a car | | ported | [gameplay.md](gameplay.md#luggage) |
 | `?bigairfuel=classic` | A Big Air landing pays no Loco back, instead of a sixth of the tank | | ported | [gameplay.md](gameplay.md#the-combo-meter) |
 | `?crush=classic` | Big Air coming down on a car is a hit (usually the wreck) instead of Crushin' It | | ported | [gameplay.md](gameplay.md#the-combo-meter) |
 | `?crushsplash=classic` | Crushin' It wrecks only the car landed on; no splash, no Pile-Up | | ported | [gameplay.md](gameplay.md#the-combo-meter) |

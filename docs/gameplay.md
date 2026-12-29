@@ -895,8 +895,9 @@ and because the taxi has one seat, all but one of those are riders waiting on th
 About two in five ordinary riders are going somewhere: a wheeled suitcase standing on the kerb with
 its handle in their hand (two times in three) or a duffel hanging from it
 (`geometry/luggage.js`, `LUGGAGE_SHARE` in `game/fares.js`; Tyler, 2026-12-05). It is scenery and
-nothing else — it changes neither the clock nor the pay — and the bag goes into the taxi with its
-owner and comes out of it at the drop-off. Never on the bank rider, a robber or Santa, whose own
+nothing else — it changes neither the clock nor the pay — and it is kerb dressing only: from the
+pickup it shrinks away in the hand over `STOW_SECONDS` (0.3) and stays away, whether they ride inside,
+on the magnet, in the ejector seat or in a robo-taxi, and at the drop-off too. Never on the bank rider, a robber or Santa, whose own
 kits already say what they are for.
 
 Each bag is one merged, rounded mesh per figure, hidden on everyone without one, so a rider with
