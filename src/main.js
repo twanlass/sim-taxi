@@ -8513,6 +8513,7 @@ function updateHud(dt) {
 
 // Has the paused still been drawn? See the pause branch of `tick`.
 let stillDrawn = false;
+let stillRatio = 0;             // the pixel ratio it was drawn at
 // Through the viewport's own change feed rather than `window.resize`: an iOS cold-start settle —
 // the screen's true height arriving a few hundred ms after launch — changes the measurement
 // without ever firing a resize event, and the canvas has to follow it or the game keeps the
@@ -11310,6 +11311,9 @@ function frame(t) {
   // flash across the screen. Headless under `?squall&fps=30`, 4 of the run's 6 resizes landed
   // that way before the move and none after.
   governor.frame(t, !pause?.state.paused && !presenterHeld && !fares.state.gameOver && !document.hidden);
+  // A new ratio empties the canvas, and a frame that is drawn once and left would stay empty: black
+  // behind the first shift's strip, on a phone the governor turned down during the boot.
+  if (renderer.getPixelRatio() !== stillRatio) { stillRatio = renderer.getPixelRatio(); stillDrawn = false; }
   hitch.begin(t);
   perf.begin(t);
   bench?.begin(t);
@@ -14095,6 +14099,8 @@ window.__taxi = {
     taxi.hp = 1;
     return collisions.strike(near);
   },
+  /** The cops have the taxi, as a boxing in would. For the same frames. */
+  bust: () => bustByPolice(null),
   /** The run-end card's Play again, from the console or a headless check. See `rerun`. */
   playAgain: () => playAgain(),
   hurt: (damage = 24) => {

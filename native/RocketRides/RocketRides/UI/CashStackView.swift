@@ -34,6 +34,9 @@ private enum BillArt {
     }
 }
 
+/// The printed front of a note, flat and whole, for the newspaper's piles (UI/NewsprintViews.swift).
+enum PrintedBill { static var front: Image { BillArt.slice(back: false, 0, of: 1) } }
+
 private func paint(_ ctx: GraphicsContext, _ strips: [CashStack.Strip]) {
     let ink = GraphicsContext.Shading.color(Color(hex: UIPalette.billInk))
     for s in strips {

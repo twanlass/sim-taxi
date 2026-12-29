@@ -274,7 +274,7 @@ final class PartsWire {
         trail.update(dt, taxi, on: owned.level("paint") > 0 && !taxi.crashed && !taxi.staged, up: airborneHeight(taxi),
                      floor: tossGround(taxi.x, taxi.z), shift: game.waves.state.wave,
                      // The shift's own black wipes it (`Game.frame`). A run that ends on the way there keeps its paint for the wreck.
-                     held: game.shiftDone.card != nil || game.fares?.state.gameOver ?? false)
+                     held: game.shiftDone.card != nil || game.shiftStrips.isUp(.done) || game.fares?.state.gameOver ?? false)
     }
     /// The paint in the air, by its node in the kit.
     func instances() -> [String: InstanceSet] { [PaintTrail.poolName: trail.set] }

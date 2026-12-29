@@ -82,6 +82,9 @@ final class Game {
     /// The start of one (Game/ShiftStart.swift), and when it may come up, on the flow's clock.
     let shiftStart = ShiftStart()
     var shiftStartDue: Double? = nil
+    /// The torn strips that say both now, and a miss (Game/ShiftStrips.swift), with when that one is due.
+    let shiftStrips = ShiftStrips()
+    var failStripAt: Double? = nil
     /// Has this player ever finished a ride? A saved score says so for anyone who played before the flag.
     lazy var rideFlag = SeenFlag(key: "simTaxi.firstRideDone")
     lazy var scoredBefore = [HighScores.KEY, HighScores.SHIFT_TABLE].contains { HighScores.loadScores(Progress.pageStore, $0).contains { $0.fares > 0 } }
@@ -1036,6 +1039,7 @@ final class Game {
                        moves: newMove == nil ? [] : MoveKeys.cards(makeClip: makeMoveClip), newMove: newMove, hooks: h, skipTitle: skipTitle)
         flow?.ownShiftScreen = ShiftDone.on
         flow?.ownShiftStart = ShiftStart.on
+        flow?.paperLands = { [unowned self] in RunNews.on && self.waves.timed && self.fares?.state.shiftMissed != nil }
         // The web reloads into a Snow Day (or out of one); the app rebuilds the weather instead.
         if let w = weather, let f = flow, w.snowDay != f.snowDay, UserDefaults.standard.object(forKey: "snow") == nil {
             makeWeather(snowDay: f.snowDay)
@@ -1143,7 +1147,7 @@ final class Game {
                 case .raceReset: paparazzi?.reset()          // main.js resetRun: right after `race.reset()`
                 case .holdFareClocks: holdFareClocks()
                 case .taxiRebaseline: shell?.rebaseline()
-                case .runVarsZero: shell?.resetRun(); mapCamera.reset(); resetShiftDone(); resetShiftStart(); nearMiss = nil
+                case .runVarsZero: shell?.resetRun(); mapCamera.reset(); resetShiftDone(); resetShiftStart(); shiftStrips.reset(); failStripAt = nil; nearMiss = nil
                 case .stageOpening: stageOpening()
                 case .cutToDoor: opening?.cutToDoor()
                 case .offAir: titleCam.backToTitle()         // L8941: `titleFramed = false; storyCam = null`
@@ -1225,7 +1229,12 @@ final class Game {
         shiftDone.step(wallDt * 1000)
         shiftStart.step(wallDt * 1000)
         // A wreck on the way down to black is the run's end, and that has its own screen.
-        if (traffic.taxi.crashed && crash?.extraLife.waiting != true) || fares?.state.gameOver ?? false { shiftDone.reset(); shiftStart.reset() }
+        if (traffic.taxi.crashed && crash?.extraLife.waiting != true) || fares?.state.gameOver ?? false {
+            shiftDone.reset()
+            shiftStart.reset()
+            if !shiftStrips.isUp(.failed) { shiftStrips.reset() }
+        }
+        stepStrips(wallDt * 1000)
         if story?.frozen(wallDt) == true {                   // story: the robber's line, the bank job's cut, the racer's question (L9185-9214)
             onSound?(.still)
             return
@@ -1238,7 +1247,7 @@ final class Game {
         // The highlight reel in the run-end card (main.js L10648): the replay's freeze again.
         if crash?.reels?.frame(wallDt) == true { onCardFrame?(wallDt); return }
         // A finished or starting shift, once it is black: nothing steps. The radio plays on; the engine does not.
-        let slow = shiftDone.scale() * shiftStart.scale()
+        let slow = shiftDone.scale() * shiftStart.scale() * shiftStrips.scale()
         if slow == 0 {
             // Last shift's paint, and at the start of the next what the break laid.
             parts?.trail.wipe()
@@ -1470,6 +1479,7 @@ final class Game {
             let rolling = taxi.v                             // the ending stops the taxi
             if let fe = Game.flowEvent(e) { perform(flow.fareEvent(fe)) }
             if e.type == "shift-over", let near = fares.state.nearMiss { beginNearMiss(near, v: rolling) }
+            if e.type == "shift-over", fares.state.shiftMissed != nil { holdForStrip() }
             print("[fares] t=\(Int(fares.state.elapsed * 60)) \(e.type) slot \(e.fare?.slot.index ?? -1) $\(Int(fares.state.money)) delivered \(fares.state.delivered) strikes \(fares.state.strikes)")
         }
         errands?.afterFares(dt)                              // L10148: the courier
