@@ -148,17 +148,12 @@ export function gooseHeadGeometry() {
     [0.39, 0.064, 0.096], [0.44, 0.056, 0.092], [0.48, 0.045, 0.08], [0.507, 0.031, 0.06], [0.52, 0.014, 0.032],
   ], 28).map(([x, up, wide]) => oval(x, MOUTH_Y, up, wide, 36, 0.1))), 'gooseBill'));
   // Its roof, a hair under it, for when it is open.
-  parts.push(paint(loft([[0.12, 0.01, 0.1], [0.3, 0.01, 0.082], [0.44, 0.01, 0.078], [0.49, 0.008, 0.05]]
-    .map(([x, up, wide]) => oval(x, MOUTH_Y - 0.012, up, wide, 16))), 'gooseMouth'));
-  // The nail on the end, hooked over it.
-  parts.push(paint(ball(0.034, 0.8, 0.75, 1).translate(0.499, MOUTH_Y + 0.022, 0), 'gooseNail', FINISH.PAINT));
-  parts.push(...teeth(0.2, 0.4, (x) => 0.066 - Math.max(0, x - 0.33) * 0.12, MOUTH_Y - 0.004, -1));
+  // Narrower than the lower half all the way along, or it shows as a red lip on the shut bill.
+  parts.push(paint(loft(through([[0.12, 0.007, 0.075], [0.3, 0.007, 0.066], [0.41, 0.006, 0.046], [0.445, 0.004, 0.02]], 12)
+    .map(([x, up, wide]) => oval(x, MOUTH_Y - 0.011, up, wide, 20))), 'gooseMouth'));
+  parts.push(...teeth(0.2, 0.36, (x) => 0.056 - Math.max(0, x - 0.27) * 0.16, MOUTH_Y - 0.002, -1));
   for (const s of [-1, 1]) {
     parts.push(paint(ball(0.016, 1.7, 0.7, 0.6).rotateZ(-0.25).rotateY(-s * 0.1).translate(0.285, MOUTH_Y + 0.052, s * 0.079), 'gooseNail'));
-    // The corner of the mouth, hooked up at the back.
-    const grin = new THREE.CatmullRomCurve3([[0.235, MOUTH_Y - 0.002, 0.1], [0.16, MOUTH_Y - 0.004, 0.124], [0.11, MOUTH_Y + 0.008, 0.127], [0.08, MOUTH_Y + 0.04, 0.126]]
-      .map(([x, y, z]) => new THREE.Vector3(x, y, s * z)));
-    parts.push(paint(new THREE.TubeGeometry(grin, 10, 0.011, 6, false), 'gooseNail'));
     const eye = (g, out) => g.rotateX(-s * 0.35).rotateY(-s * 0.12).translate(0.062 + out * 0.12, 0.068 + out * 0.34, s * (0.106 + out));
     parts.push(paint(eye(ball(0.047, 1, 1, 0.5), 0), 'gooseBill'));
     parts.push(paint(eye(ball(0.036, 1, 1, 0.62), 0.008), 'gooseEye', FINISH.PAINT));
@@ -171,10 +166,11 @@ export function gooseHeadGeometry() {
 }
 /** The lower half of the bill, about its hinge: a scoop, with a tongue in it. */
 export function gooseJawGeometry() {
-  const parts = [paint(loft([
-    [-0.02, 0.05, 0.09], [0.05, 0.052, 0.092], [0.14, 0.044, 0.085], [0.23, 0.036, 0.082], [0.29, 0.028, 0.072], [0.325, 0.018, 0.05], [0.34, 0.008, 0.024],
-  ].map(([x, deep, wide]) => oval(x, 0, deep, wide, 20).map((v) => (v.y > 0 ? v.setY(v.y * 0.1) : v)))), 'gooseBill')];
-  parts.push(paint(loft([[0, 0.008, 0.078], [0.14, 0.008, 0.073], [0.27, 0.008, 0.062], [0.31, 0.006, 0.036]].map(([x, up, wide]) => oval(x, 0.006, up, wide, 16))), 'gooseMouth'));
+  // Its back end comes to a point inside the head.
+  const parts = [paint(loft(through([
+    [-0.09, 0.006, 0.03], [-0.05, 0.028, 0.07], [0.0, 0.045, 0.092], [0.06, 0.05, 0.096], [0.14, 0.044, 0.088], [0.23, 0.036, 0.084], [0.29, 0.028, 0.074], [0.33, 0.019, 0.054], [0.352, 0.01, 0.03], [0.36, 0.003, 0.01],
+  ], 30).map(([x, deep, wide]) => oval(x, 0, deep, wide, 36).map((v) => (v.y > 0 ? v.setY(v.y * 0.1) : v)))), 'gooseBill')];
+  parts.push(paint(loft(through([[0, 0.006, 0.074], [0.14, 0.006, 0.071], [0.27, 0.006, 0.06], [0.31, 0.004, 0.036]], 12).map(([x, up, wide]) => oval(x, 0.004, up, wide, 20))), 'gooseMouth'));
   parts.push(paint(ball(0.05, 2.3, 0.34, 0.85).translate(0.15, 0.016, 0), 'gooseTongue'));
   parts.push(...teeth(0.08, 0.27, (x) => 0.068 - Math.max(0, x - 0.2) * 0.12, 0.008, 1));
   return join(parts.map((p) => (p.index ? p.toNonIndexed() : p)));
@@ -188,9 +184,12 @@ export const DISCO = Object.freeze({ x: -0.56, tilt: 0.5, up: 0.2 + DISCO_R });
 /** Where the goose stands, and the ball and its lean, with the ejector seat's back at the edge of the roof. */
 export const BY_SEAT = Object.freeze({ goose: -0.12, disco: -0.22, tilt: 0 });
 /** The post it turns on. */
-export const discoPostGeometry = () => join([
-  paint(new THREE.CylinderGeometry(0.055, 0.055, 0.3, 12).translate(0, 0.08, 0), 'bumperChrome', FINISH.METAL),
-  paint(new THREE.CylinderGeometry(0.2, 0.24, 0.05, 18).translate(0, 0.025, 0), 'taxiTrim'),
+export const discoPostGeometry = () => paint(new THREE.CylinderGeometry(0.055, 0.055, 0.17, 20).toNonIndexed().translate(0, 0.145, 0), 'bumperChrome', FINISH.METAL);
+/** The plate it is bolted down by, flat on the roof however far the post leans (Tyler, 2026-12-28), and the socket the post leans in. */
+export const discoPlateGeometry = () => join([
+  paint(new THREE.CylinderGeometry(0.2, 0.22, 0.045, 32).toNonIndexed().translate(0, 0.0225, 0), 'taxiTrim'),
+  paint(new THREE.SphereGeometry(0.105, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2).toNonIndexed().translate(0, 0.035, 0), 'bumperChrome', FINISH.METAL),
+  ...[0, 1, 2, 3].map((k) => paint(new THREE.SphereGeometry(0.022, 10, 6).scale(1, 0.7, 1).toNonIndexed().translate(0.155 * Math.cos((k + 0.5) * Math.PI / 2), 0.045, 0.155 * Math.sin((k + 0.5) * Math.PI / 2)), 'partSteel', FINISH.METAL)),
 ]);
 /** The ball itself: geometry/mirrorball.js. */
 export const discoBallGeometry = () => mirrorBallGeometry(DISCO_R);
@@ -207,11 +206,6 @@ export function sombreroGeometry() {
     turned([[0.36, 0.56], [0.33, 0.66], [0.3, 0.66]], 'sombreroGreen'),
     turned([[1.215, 0.27], [1.225, 0.33], [1.17, 0.36], [1.13, 0.31]], 'sombreroRed'),
   ];
-  // Bobbles round the rim.
-  for (let k = 0; k < 14; k++) {
-    const a = (k / 14) * Math.PI * 2;
-    parts.push(paint(new THREE.SphereGeometry(0.075, 10, 8).translate(Math.cos(a) * 1.2, 0.24, Math.sin(a) * 1.2), k % 2 ? 'sombreroGreen' : 'taxiSign'));
-  }
   return join(parts);
 }
 

@@ -246,18 +246,7 @@ export function createMagnet({ taxi, group, mount = null, fitted = () => false, 
     return walkItOff(d, dt);
   }
 
-  function drawZap() {
-    const live = on();
-    let size = 0;
-    if (live) {
-      if (sinceDrop < FIZZLE) {
-        // Dying: thinner, and out for more of each stutter as it goes.
-        const left = 1 - sinceDrop / FIZZLE;
-        size = Math.sin(sinceDrop * 55) + Math.sin(sinceDrop * 23) < 2 * left - 0.9 ? 0.45 + 0.55 * left : 0;
-      } else if (sinceDrop > FIZZLE + OFF) size = 1;
-      if (rider) size = 1;
-      if (sinceSnap < FLARE) size = 1 + 0.9 * (1 - sinceSnap / FLARE);
-    }
+  function drawZap(size = zapSize()) {
     zap.visible = size > 0;
     if (!zap.visible) return;
     zap.scale.set(size, size, 1);
@@ -266,8 +255,29 @@ export function createMagnet({ taxi, group, mount = null, fitted = () => false, 
     const { boltLength } = zap.geometry.userData;
     zap.geometry.setDrawRange(n * boltLength, boltLength);
   }
+  /** Dying, `s` seconds in: thinner, and out for more of each stutter as it goes. */
+  const fizzle = (s) => {
+    const left = 1 - s / FIZZLE;
+    return Math.sin(s * 55) + Math.sin(s * 23) < 2 * left - 0.9 ? 0.45 + 0.55 * left : 0;
+  };
+  function zapSize() {
+    const live = on();
+    let size = 0;
+    if (live) {
+      if (sinceDrop < FIZZLE) size = fizzle(sinceDrop);
+      else if (sinceDrop > FIZZLE + OFF) size = 1;
+      if (rider) size = 1;
+      if (sinceSnap < FLARE) size = 1 + 0.9 * (1 - sinceSnap / FLARE);
+    }
+    return size;
+  }
 
   return {
+    /** In the garage, `s` seconds after it was switched on there: a flare between the tips that dies away. */
+    test(dt, s) {
+      clock += dt;
+      if (zap) drawZap(s < 0 || s > FLARE + FIZZLE ? 0 : s < FLARE ? 1 + 0.9 * (1 - s / FLARE) : fizzle(s - FLARE));
+    },
     on,
     zap,
     /** The bolt that pulls a rider in. In the world, so it is main.js's to add to the scene. */

@@ -5711,7 +5711,17 @@ Opening it costs no load: its shaders are linked with the rest at boot (`warm`).
   back: the deck loops, and the one that was tried "makes it too hard to select a card and apply it".
 - **Nothing is charged until Buy.** What is on the taxi stands small beside the button with the total, a tap puts
   one back, and any number are paid for at once. Over the player's cash the button says by how much. A part
-  whose spot is taken sends the other back to the deck. A drag on the taxi turns the car.
+  whose spot is taken sends the other back to the deck. A drag on the taxi turns the car, and a swipe lets it go at the
+  finger's own speed and coast for a few laps (`SPIN` in `game/garageroom.js`; Tyler, 2026-12-28: "less friction so you
+  can get a good spin going"). The speed is measured by the frame: a phone sends 60 to 120 touches a second, and counting
+  each as a thirtieth let go at a quarter of it.
+- **A part goes on where it can be seen** (Tyler, 2026-12-28): the taxi turns the part's place to the camera first
+  (`ANGLE` in `game/garageroom.js`), and only then does the part come down.
+- **The rocket and the magnet are tried out as they land**: a burst of fire out of the back, and the magnet's own blue spark.
+- **The cards are the canvas board "Every shop card"** (Tyler, 2026-12-28): newspaper dots (`assets/garage/card-dots.png`) over
+  blue for useful, purple for fun and orange for repairs, no edge and no shadow, and Tyler's own names and one line on each.
+  With no edge, the ones further down the stack take a little shade (`--under`) to be told apart. Every picture is as
+  heavy as the rest, in the middle, and clear of the price tag; `tools/shopcards.mjs` puts that in the picture.
 - **The stack shifts as the phone is turned in the hand** (Tyler, 2026-12-26), as if its cards lay at different
   depths: the top one 14 px of the 390 at the most, each one under it 7 less, so the back of the stack goes the other
   way (`TILT`). It is the gyroscope's speed added up and forgotten over 2.5 s, so any grip is level. Not with motion
@@ -5722,7 +5732,7 @@ Opening it costs no load: its shaders are linked with the rest at boot (`warm`).
   normal price. The $20 goes as the foil gives way; a tap well beside a whole pack puts it back for nothing.
 - Left alone before anyone has tried a card on, the top one leans towards the taxi now and then. Keys: left, right,
   down to take the last one off, Enter to pay. The pictures are the taxi's own parts, shot by
-  `tools/shopcards.mjs` into `assets/garage/`; run it again when a part changes. The one-use items' are [their own](#the-item-slot).
+  `tools/shopcards.mjs` into `assets/garage/`; run it again when a part changes. Seven are drawn by hand and kept in `tools/cardart/`.
 - `?garageui=bill` is the paper invoice down the left (`game/garagebill.js`), rows to tick and a Pay button. Both
   answer the same calls, so the room does not know which it has.
 - `?shop` stands the page straight in the room with $600 of made-up money.
@@ -5783,8 +5793,9 @@ runs out over the ten seconds. Used up, the page rips off up and to the right; t
 `?itempage=classic` is [the round button](gameplay-history.md#the-round-item-button-until-2026-12-28) it was. With no item there is no slot. An empty frame on shift 1 would ask a question
 nothing on the screen answers.
 
-The three pictures are models of their own, plain enough to read at 38 px (`tools/itemprops.js`), and are on the shop cards
-too. `tools/itempictures.mjs` draws both sets into `assets/garage/`, `item-<id>.webp` and `card-<id>.webp`.
+The three pictures are models of their own, plain enough to read at 38 px (`tools/itemprops.js`), drawn by
+`tools/itempictures.mjs` into `assets/garage/item-<id>.webp`. The siren's is on its shop card too. The oil can's and the extra
+life's cards are bigger pictures with more in them (`tools/cardart/`).
 
 **To add an item:** give its entry in `game/upgrades.js` `spot: 'item'`, a `short` name and `news`, its headline; draw it in `tools/itemprops.js`; and have it call, in `main.js`,
 
@@ -5835,7 +5846,7 @@ whatever is highest on its roof. On the street the taxi does not wear it: it hun
 **The boxing glove** (`glove`) is a big red glove on a coil spring, bolted to the
 front lip of the hood by a steel plate (`geometry/boxingglove.js`). The coil bends (`geometry/flex.js`): it
 goes out between the ram bar's rails before it swings, and comes down 0.3 over a punch so as not to go in at
-a car's windows. A sprung hood takes the plate up with it; with the ram bar on too the spring is through its rails, and the hood only chatters. A car about to take the taxi's nose is punched out of its line before the two
+a car's windows. The fist is turned so its thumb lies level with the road. A sprung hood takes the plate up with it; with the ram bar on too the spring is through its rails, and the hood only chatters. A car about to take the taxi's nose is punched out of its line before the two
 touch: the taxi pays no HP and keeps its speed, and the car gets a dent and a stun. The glove fires off the
 gap that will be left when it lands, so it reaches out further the faster the two are closing. A car square
 in front goes to the kerb, one crossing goes on the way it was heading. The fist lands with the crash's own
@@ -5936,7 +5947,7 @@ Everything on the trunk hangs off one group, `taxi-trunk-load` (`geometry/taxi.j
 hinge and the tear throws. The magnet's, the seat's and the rocket's own frames are under it, so a rider goes up and down with
 the lid, and the crash replay's tape has the lot.
 
-**The rear spoiler** (`spoiler`) is the street racer's own wing in red (Tyler, 2026-12-27; `racerWingParts`,
+**The rear spoiler** (`spoiler`) is the street racer's own wing in red, with a white stripe down the middle as wide as the taxi's checkers (Tyler, 2026-12-27; `racerWingParts`,
 `geometry/spoiler.js`, which builds both). The racer's near-black one all but vanished against the asphalt at play zoom. It pays on a landing: every
 jump comes down on the drift's own first kick (`landingKick`, `game/streetparts.js`), flames and all. Big Air, off a
 bridge or a [ramp truck](traffic.md#the-parked-ramp-trucks), gets the whole kick; a hop off a barricade gets 0.35 s of
@@ -5951,10 +5962,12 @@ the colour it had reached. Only a car really going sideways charges, so a brake 
 nothing, and a full charge is about all one corner holds: it is a wide slide, and the far kerb is what it
 risks. Joystick mode only, like the handbrake drift. The wheels used to be grip and a tighter circle.
 
-**The oil slick** (`oil`, `game/oilslick.js`) works the license plate (Tyler, 2026-12-27: "shoots oil behind you when
-cops are chasing you causing them to spin out"). The player taps [the item slot](#the-item-slot), and the plate flips up on its top edge, a nozzle comes out and pours
-until it has laid 5 units of slick, and the plate snaps shut. **That is the one use**: the plate comes off the taxi, and the slick
-stays. It wants flat road under it, so nothing pours on a lawn, an arched bridge or in mid-air, and a pour that never
+**The oil slick** (`oil`, `game/oilslick.js`; Tyler, 2026-12-27: "shoots oil behind you when
+cops are chasing you causing them to spin out") is a red oil can in a rack on the rear bumper, strapped on like a jerry can
+(`geometry/oilcan.js`; Tyler, 2026-12-28: "let's mount the new oil can (show on the card) to the bumper"). The player taps
+[the item slot](#the-item-slot), and the can tips back over the bumper and pours
+until it has laid 5 units of slick, and drops upright. **That is the one use**: the can and its rack come off the taxi, and the slick
+stays. It used to come out from behind the license plate, which flipped up for it. It wants flat road under it, so nothing pours on a lawn, an arched bridge or in mid-air, and a pour that never
 landed is not counted. It has gone off by itself at a cop close behind, and reloaded every six seconds for $75.
 
 **Whatever drives onto a slick spins**, for the 22 seconds it lies there:
@@ -5969,7 +5982,7 @@ landed is not counted. It has gone off by itself at a cop close behind, and relo
 
 A slide runs down the car's own lane up to its stop line, and at most 1.6 units past it. A car put down further on
 would be past its line before it saw the light, and drive through the cross traffic. It is silent but for the tires
-until there are recordings of the plate and the pour. The slick is one mesh, painted in its vertices: at
+until there are recordings of the can and the pour. The slick is one mesh, painted in its vertices: at
 play zoom a flat black patch reads as a hole in the road, and the rainbow round its rim is what says oil.
 
 **The monster wheels** (`monster`; Tyler, 2026-12-27) drive over cars. A car met nose first at 12 u/s or more
@@ -5990,9 +6003,9 @@ the gas or a drift kick, and a car slid into sideways goes under too (Tyler, 202
   lane). Every car does this, the patrol cruiser, the racer, photographers and robo-taxis included
   (`guestMend` puts a borrowed body back), and one still blocked after 2 s gets up regardless. A photographer stays shaken off. Flattening one is not a combo move.
 
-They stand the taxi 0.59 higher (`rideHeight`, `geometry/taxi.js`), and it leans half as much again in turns. The
-climb is drawn only: the car drives and collides as if the road were flat. At 3.47 tall it goes under the gas station's
-canopy (3.9) and the L's crossbeams (5.35), which only the top of the pop off a car at Loco speed (2.5 up, for a few frames) can touch; the garage door is 3.4, so the roof sign meets the lintel by a hair,
+They stand the taxi 0.9 higher (`rideHeight`, `geometry/taxi.js`), and it leans half as much again in turns. The
+climb is drawn only: the car drives and collides as if the road were flat. At 3.78 tall it goes under the gas station's
+canopy (3.9) and the L's crossbeams (5.35), which only the top of the pop off a car at Loco speed (2.5 up, for a few frames) can touch; the garage door is 3.4, so the roof sign goes through the lintel,
 as the goose and the hats do. The wheels are 0.25 a side wider than the stock ones, so the L's columns are
 steered round by that much more (`NUDGE_BODY_MONSTER`).
 
@@ -6001,7 +6014,7 @@ steered round by that much more (`NUDGE_BODY_MONSTER`).
 The monster wheels, the boxing glove and the ram bar are good for one shift (`shift` in the stock; Tyler, 2026-12-27: "some
 parts should wear out"). They are the three that take the danger out of the traffic, and owning one for the run leaves it
 nothing to fear. The rest are the player's build, which is kept; with much more wearing out the shop would be rent.
-The cards say so before the money is spent ("Flatten cars for one shift"), and they cost $60, $60 and $40 where they were $120, $100 and $60.
+The cards said so before the money was spent ("Flatten cars for one shift") until Tyler's one-line cards of 2026-12-28, and they cost $60, $60 and $40 where they were $120, $100 and $60.
 
 **They go in front of the player** (Tyler, 2026-12-28: "when you return to the shop next, have the parts fall off to the
 floor and dissolve out"). The taxi rolls onto the lift wearing them **weathered**: paint bleached, rust in blotches over
@@ -6084,13 +6097,14 @@ snow, stays for the whole shift, and changes nothing about how anything drives. 
 
 **The chameleon paint** (`cham`) runs both of the clocks a police chase is lost on at twice the speed
 (`slip` in `game/patrol.js`) and the getaway's heat (`game/robbery.js`), and comes in a new set of colours each shift (`COATS`,
-`geometry/taxiparts.js`).
+`geometry/taxiparts.js`): green, purple and pink every time, in another order (Tyler, 2026-12-28).
 
 **The hats** (`sombrero`, `beanie`, `cowboy`, `dog`, `mohawk`, `fez`; `HATS` in `geometry/rooftoys.js`) do nothing, and all cost the same, since
 nothing else sets them apart. One is worn at a time. It goes on top of whatever is up there: the goose's
 head, the ball, the ejector seat's headrest (or the head of whoever is in it), or the bare roof
 (`dressRoof`, `geometry/taxi.js`). The goose slides the taxi sign
-forward to make room; the ball leans back out of its way, or slides it too when the ejector seat has it upright. Any of the roof's parts takes the holidays'
+forward to make room; the ball leans back out of its way, or slides it too when the ejector seat has it upright. The sombrero's bobbles hang on
+strings and swing as the taxi drives, turns, or is spun in the garage (`geometry/bobbles.js`, `game/bobbles.js`). Any of the roof's parts takes the holidays'
 Santa hat off, and the sign it had pushed forward goes home: a crown only hides it there. So a new hat's crown has to be big enough for
 the sign and for the mirror ball, which the probe checks for the sign.
 
