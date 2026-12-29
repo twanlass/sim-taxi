@@ -17,7 +17,8 @@
  */
 import { PALETTE } from '../palette.js';
 import { createStage, el, tornSheet, riderIcon, billPile, fitHeadline } from './newsprint.js';
-import alarmUrl from '../../assets/hud/shift-alarm.webp';
+
+const alarmUrl = new URL('../../assets/hud/shift-alarm.webp', import.meta.url).href;
 
 export const STRIP_BEATS = Object.freeze({
   /** The sim's slide to a stop, over by the time the second strip lands. */
