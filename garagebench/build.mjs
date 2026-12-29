@@ -36,7 +36,6 @@ const swaps = {
     room.group.getObjectByName('garage-room-beam').material.color.setScalar(${L}.beam);`],
   ],
   'src/game/garagecards.js': [['const FRAME = {', 'const FRAME = window.__frame = {'],
-    ["import { cardPicture as picture } from './itemslot.js';", "import { cardPicture } from './itemslot.js';\nconst picture = (id) => (id === 'pack' && window.__covers[window.__look.cover]) || cardPicture(id);"],
     ['    frame: FRAME,\n', `    frame: FRAME,
     front: window.__front = (id) => { const i = deck.findIndex((c) => c.id === id); if (i > 0) { deck = [...deck.slice(i), ...deck.slice(0, i)]; words(); } },
 `]],
@@ -66,7 +65,6 @@ swap(/<title>.*?<\/title>/, '<title>Garage shop mockup</title><meta name="claude
 swap(/<link rel="stylesheet" href="\/src\/fonts.css" \/>/, `<style>${fonts}</style>`);
 h = h.replace(/<link rel="(apple-touch-icon|icon|manifest)"[^>]*>/g, '');
 swap('./assets/hud/pause.svg', uri('assets/hud/pause.svg', 'image/svg+xml'));
-const covers = Object.fromEntries(fs.readdirSync(here + 'covers').map((f) => [f.replace('.webp', ''), uri('garagebench/covers/' + f, 'image/webp')]));
-swap(/<head>/, `<head><script>window.__covers = ${JSON.stringify({ taxi: uri('assets/garage/card-pack.webp', 'image/webp'), ...covers })}</script>${fs.readFileSync(here + 'panel.html', 'utf8')}`);
+swap(/<head>/, `<head>${fs.readFileSync(here + 'panel.html', 'utf8')}`);
 swap(/<script type="module" src="\/src\/boot.js"><\/script>/, `<script type="module">${js}</script>`);
 fs.writeFileSync('/tmp/garagebench.html', h); console.log((h.length / 1e6).toFixed(2) + ' MB');

@@ -24,11 +24,6 @@
 #gb-end { display: flex; gap: 8px; margin-top: 10px; } #gb-end button { flex: 1; background: #ffffff26; }
 #gb textarea { width: 100%; height: 110px; margin-top: 8px; font: 12px/1.4 ui-monospace, monospace; color: #fff; background: #000; border: 0; border-radius: 8px; padding: 8px; user-select: text; -webkit-user-select: text; }
 #gb textarea[hidden] { display: none; }
-#gb-packs { position: fixed; right: max(10px, env(safe-area-inset-right)); top: 64px; width: min(440px, 50vw); display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; padding: 10px; background: #14161aed; border-radius: 14px; }
-#gb-packs[hidden] { display: none; }
-#gb #gb-packs button { padding: 4px; background: none; border-radius: 8px; font-size: 12px; } #gb #gb-packs button[aria-pressed=true] { background: #ffd23a; }
-#gb-packs img { display: block; width: 100%; margin-bottom: 4px; }
-@media (orientation: portrait) { #gb-packs { left: 10px; right: 10px; width: auto; } }
 body.gb-bare #garage-ui > *, body.gb-open #garage-ui > * { visibility: hidden !important; }
 @media (orientation: portrait) { #gb { width: min(270px, 62vw); } #gb-panel { max-height: 44vh; } #gb label { grid-template-columns: 72px 1fr 34px; } }
 </style>
@@ -109,17 +104,6 @@ body.gb-bare #garage-ui > *, body.gb-open #garage-ui > * { visibility: hidden !i
     try { localStorage.setItem(SAVE, JSON.stringify(changed())); } catch { /* not kept */ }
   };
 
-  const COVERS = [['taxi', 'Now'], ['mystery', 'Big ?'], ['shapes', 'Shadows'], ['blast', 'Parts blast'], ['kraft', 'No peeking']];
-  L.cover = 'taxi';
-  function cover(id) {
-    L.cover = id;
-    const src = window.__covers[id];
-    for (const el of document.querySelectorAll('.gc-pack img')) el.src = src;
-    for (const el of document.querySelectorAll('.gc-pack .gp-sheen')) { el.style.webkitMask = el.style.mask = `url(${src}) 0 0/100% 100%`; }
-    for (const b of document.querySelectorAll('[data-cover]')) b.setAttribute('aria-pressed', String(b.dataset.cover === id));
-    window.__front?.('pack');
-  }
-
   const PARTS = [['bar', 'Ram bar'], ['engine', 'Motor'], ['jet', 'Rocket'], ['tyres', 'Chrome wheels'], ['monster', 'Monster wheels'], ['glove', 'Glove'], ['magnet', 'Magnet'], ['spoiler', 'Spoiler'], ['eject', 'Ejector'], ['oil', 'Oil slick'], ['siren', 'Siren'], ['cham', 'Chameleon'], ['paint', 'Paint exhaust'], ['goose', 'Goose'], ['disco', 'Disco ball'], ['sombrero', 'Sombrero'], ['beanie', 'Beanie'], ['cowboy', 'Cowboy hat'], ['dog', 'Dog ears'], ['mohawk', 'Mohawk']];
   // One to a place, as in the shop.
   const SPOTS = [['jet', 'magnet', 'spoiler', 'eject'], ['tyres', 'monster'], ['oil', 'siren'], ['goose', 'disco'], ['sombrero', 'beanie', 'cowboy', 'dog', 'mohawk']];
@@ -130,8 +114,7 @@ body.gb-bare #garage-ui > *, body.gb-open #garage-ui > * { visibility: hidden !i
     const ui = document.createElement('div');
     ui.id = 'gb';
     const row = ([k, label, kind]) => `<label data-k="${k}"><span>${label}</span>${kind === 'color' ? `<input type="color" id="gb-${k}">` : kind === 'check' ? `<input type="checkbox" id="gb-${k}">` : `<input type="range" id="gb-${k}" min="${kind[0]}" max="${kind[1]}" step="${kind[2]}"><output></output>`}</label>`;
-    ui.innerHTML = `<div id="gb-top"><button id="gb-cards" aria-pressed="false">Hide cards</button><button id="gb-tune" aria-expanded="false">Tune</button><button id="gb-pick" aria-expanded="false">Packs</button></div>
-      <div id="gb-packs" hidden>${COVERS.map(([id, n]) => `<button data-cover="${id}" aria-pressed="false"><img alt="" src="${window.__covers[id]}">${n}</button>`).join('')}</div>
+    ui.innerHTML = `<div id="gb-top"><button id="gb-cards" aria-pressed="false">Hide cards</button><button id="gb-tune" aria-expanded="false">Tune</button><button id="gb-pick">Show pack</button></div>
       <div id="gb-panel" hidden>${GROUPS.map(([name, list, note], i) => `<details${i ? '' : ' open'}><summary>${name}</summary>${note ? `<p>${note}</p>` : ''}${list.map(row).join('')}</details>`).join('')}
       <details><summary>Try parts on</summary><div id="gb-parts">${PARTS.map(([id, n]) => `<button data-part="${id}" aria-pressed="false">${n}</button>`).join('')}</div><label><span>Dented</span><input type="checkbox" id="gb-dent" checked></label></details>
       <div id="gb-end"><button id="gb-copy">Copy values</button><button id="gb-reset">Reset</button></div><textarea id="gb-text" aria-label="Values" readonly hidden></textarea></div>`;
@@ -143,8 +126,7 @@ body.gb-bare #garage-ui > *, body.gb-open #garage-ui > * { visibility: hidden !i
     for (const [k, , kind, , repaint] of rows) $(k).addEventListener('input', (e) => { L[k] = kind === 'check' ? e.target.checked : kind === 'color' ? e.target.value.toUpperCase() : +e.target.value; show(); change(repaint); });
     show();
     $('tune').onclick = () => { const p = $('panel'); p.hidden = !p.hidden; document.body.classList.toggle('gb-open', !p.hidden); $('tune').setAttribute('aria-expanded', String(!p.hidden)); $('tune').textContent = p.hidden ? 'Tune' : 'Close'; };
-    $('pick').onclick = () => { const p = $('packs'); p.hidden = !p.hidden; $('pick').setAttribute('aria-expanded', String(!p.hidden)); $('pick').textContent = p.hidden ? 'Packs' : 'Done'; if (!p.hidden) { if (!$('panel').hidden) $('tune').click(); cover(L.cover); } };
-    $('packs').onclick = (e) => { const b = e.target.closest('[data-cover]'); if (b) cover(b.dataset.cover); };
+    $('pick').onclick = () => { if (!$('panel').hidden) $('tune').click(); if (document.body.classList.contains('gb-bare')) $('cards').click(); window.__front?.('pack'); };
     $('cards').onclick = () => { const bare = document.body.classList.toggle('gb-bare'); $('cards').setAttribute('aria-pressed', String(bare)); };
     $('parts').onclick = (e) => { const id = e.target.dataset.part; if (!id) return; if (worn.has(id)) worn.delete(id); else { for (const s of SPOTS) if (s.includes(id)) s.forEach((o) => worn.delete(o)); worn.add(id); } for (const b of $('parts').children) b.setAttribute('aria-pressed', String(worn.has(b.dataset.part))); wear(); };
     $('dent').onchange = (e) => window.__garage?.health(e.target.checked ? .5 : 1);

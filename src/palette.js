@@ -2098,6 +2098,8 @@ export const GARAGE_ROOM = Object.freeze({
   // The repair's dust: a lump's lit side and its shaded one, tinted from the cloud's top to its foot, and what the taxi smears into inside it.
   stormLit: '#FFF6E6', stormShade: '#7F7276', stormTop: '#E2CDAE', stormFoot: '#9A8D92', stormLine: '#FFF3DC',
   whirlTyre: '#17181C', whirlGrey: '#5B6068', whirlTrim: '#D5DAE0', whirlGlass: '#1B2531', whirlSign: '#F6E3B0', whirlCham: '#8A3DF0',
+  // The sealed pack's print (tools/cardprops.js).
+  packPurple: '#8A4BC9', packRay: '#7A3FB6', packInk: '#2A1546', packYellow: '#F7BD1C', packSide: '#D98A12',
   driver: '#E23B2E', cone: '#FF7A1A', conePale: '#F4F1E8', brass: '#C9A23A',
 });
 

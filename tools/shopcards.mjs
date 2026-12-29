@@ -100,19 +100,10 @@ const shots = await page.evaluate(async (size) => {
   }
   for (const [id, object, from] of createCardProps()) shoot(id, object, from);
 
-  // The pack has the taxi printed on it, and is the shape of a card rather than square.
+  // The pack is the shape of a card rather than square.
   const face = new FontFace('Space Grotesk', 'url(/assets/fonts/SpaceGrotesk-latin.woff2)', { weight: '300 700' });
   document.fonts.add(await face.load());
-  const car = createTaxiMesh();
-  car.setParts({});
-  car.updatePaint(0.9);
-  car.group.traverse((o) => { if (/^ghost|santa/i.test(o.name)) o.visible = false; });
-  shoot('taxi', car.group, [0.8, 0.42, 1]);
-  const print = new Image();
-  print.src = out.taxi;
-  await print.decode();
-  delete out.taxi;
-  const { pack, size: box } = createPack(renderer, print);
+  const { pack, size: box } = createPack(renderer);
   scene.add(pack);
   renderer.setSize(480, Math.round((480 * box.h) / box.w), false);
   const flat = new T.OrthographicCamera(-box.w / 2, box.w / 2, box.h / 2, -box.h / 2, 0.1, 20);
