@@ -304,7 +304,7 @@ function createPortrait(el) {
 /** `update(fare, color, looks, taxi)`, every frame: who is aboard or null, their THREE.Color, who they are, and
  *  `{ yaw, speed, loco, air, hp }`. */
 export function createRideChip(el) {
-  const classic = new URLSearchParams(window.location.search);
-  if (classic.get('riderchip') === 'classic' || classic.get('people') === 'classic') return createGlyphChip(el);
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('riderchip') === 'classic' || params.get('people') === 'classic') return createGlyphChip(el);
   return createPortrait(el);
 }
