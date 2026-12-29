@@ -73,6 +73,10 @@ export const COMBO_STEPS = {
   square: { label: 'Check, Please!', step: 0.5 },
   // Through a wooden fence (game/fencesmash.js), the first time for each one in a run.
   fence: { label: 'Knock Knock', step: 0.5 },
+  // Through a drawbridge gate arm (main.js, `onSnap`), whether or not the leaves are up enough to jump
+  // (Tyler, 2026-12-29). By how many arms are down this cycle, each landed as it goes: 0.5 and 0.5, so both
+  // arms of a flat crossing are +1 and the jump's +3 stays the bridge's big one, with the near arm on top.
+  gate: { label: ['Gate Crasher', 'Both Gates'], step: [0.5, 0.5] },
   // A fire hydrant taken off at the bolts (game/hydrants.js), each one once a shift.
   hydrant: { label: 'Water Works', step: 0.5 },
   // Picking up a rider you bumped out of a robo-taxi (main.js, `fare.spilled`; Tyler, 2026-12-28).

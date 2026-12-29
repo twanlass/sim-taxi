@@ -24841,7 +24841,8 @@ let chopperOrder; // likewise
     // the road and lie still, nothing ends up under the ground, and the next cycle mends the arm.
     {
       const aScene = new THREE.Scene();
-      const bridge = createDrawbridge(aScene, makeRng(seed + 838));
+      const snaps = [];
+      const bridge = createDrawbridge(aScene, makeRng(seed + 838), { onSnap: (e) => snaps.push(e.arms) });
       if (!bridge?.stunt) check('the drawbridge builds for the arm snap', false);
       else {
         bridge.state.phase = 'closing';
@@ -24883,6 +24884,11 @@ let chopperOrder; // likewise
           peak > 1.3 && maxDz > 3 && under === 0 && still, `peak ${peak.toFixed(2)}, carried ${maxDz.toFixed(1)}, under ${under}, still ${still}`);
         check('...cleared away after a while, and the next cycle brings a new arm', gone && mended,
           `gone ${gone}, mended ${mended}`);
+        // What the combo is paid off: once an arm, counted from one again with the new pair.
+        bridge.stunt.knock(bridge.laneIds[1], { v: 20 });
+        bridge.stunt.knock(bridge.laneIds[0], { v: 20 });
+        bridge.stunt.knock(bridge.laneIds[0], { v: 20 });
+        check('...and each arm is told once, with how many are down this lift', snaps.join() === '1,1,2', snaps.join());
       }
       bridge?.dispose();
     }
@@ -27718,6 +27724,14 @@ let chopperOrder; // likewise
   // Beating a robo-taxi to its rider (the rider race) is a half step, like an overtake.
   check('snatching a robo-taxi\'s rider is Snatched!, a half step',
     comboValue('snatch')?.label === 'Snatched!' && comboValue('snatch').step === 0.5);
+
+  // The drawbridge's gate arms (main.js `onSnap`), by how many are down this cycle.
+  m = createComboMeter();
+  const armOne = m.land('gate', 1);
+  const armTwo = m.land('gate', 2);
+  check('smashing a drawbridge gate arm is Gate Crasher, a half step an arm',
+    armOne?.label === 'Gate Crasher' && armOne.added === 0.5 && armTwo?.label === 'Both Gates'
+    && armTwo.added === 0.5 && m.state.mult === 2, `${armOne?.label} +${armOne?.added}, ${armTwo?.label} +${armTwo?.added}`);
 
   m = createComboMeter();
   const stunt = m.land('stuntman');
