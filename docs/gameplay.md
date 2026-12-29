@@ -2260,10 +2260,13 @@ The well and the knob are drawn where the centre is and go home on release, and 
 lower left of the screen was built and driven the same day, and taken out (Tyler: "Bigger touch area
 doesn't feel great").
 
-**Where it rests** is on the pedals' centre line, at the left inset (Tyler, 2026-12-27: "Make it the
-same height / vert centered with gas brake"): 120 in and 73 up to the centre on an 874 x 402 phone. For
-a day it sat 113 in and 113 up, a height he had circled on a screenshot; driven, it was "too high and
-too left".
+**Where it rests** mirrors the gas: the stick's rim and the gas's stand the same distance in from their own
+edge and up from the bottom one (Tyler, 2026-12-29: "make those symmetrical so they feel good in the hand").
+On an 874 x 402 phone that is 62 in and 23 up, both sides, from one inset (`--ctl-side`, `ctlSide` in
+`HUDLayout.swift`). The stick is the wider disc, so its centre is 8px over the gas's. Before it the centres were
+level and the gas stood 24px further in than the stick, room kept for the fuel arc, whose ends hang 18px past the
+gas; `--ctl-side` is never under 20px for that. For a day the stick sat 113 in and 113 up, a height circled on a
+screenshot; driven, it was "too high and too left".
 
 **The Stick row** on the Settings page (five taps on the heading, live from the pause screen) picks
 between three: Float, the default (Tyler, after driving all three on the phone: "I think float feels
@@ -3321,6 +3324,13 @@ rider whose drop-off is still hidden) ends the plain way. `?nearmiss=classic` en
 Two strips of paper slap in one over the other, the game stopped and still in view behind them, and fly off
 right as it picks up again (`stripScale`). The HUD is hidden while they are up (`body.strips-up`). None of
 it runs under the shift's clock or the break's.
+
+What is hidden takes no input (Tyler, 2026-12-29: "the gas, brake, and joystick are active even when we're
+showing the interstitial screens"): a stick or pedal held as the strips land lets go, and a touch, key or pad
+button under them drives nothing, sounds nothing and uses no item (`controlsHidden` in main.js, `hidesControls` in
+`ShiftStrips.swift`). They are live again once they have faded back, 0.15 s after the strips go
+(`STRIP_BEATS.back`), so the tap that sends the strips off is not also a press of the gas, and a thumb still
+down by then takes hold without lifting.
 
 | | Strip | Line | Leaves |
 |---|---|---|---|

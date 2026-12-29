@@ -12,6 +12,8 @@ enum StripBeats {
     static let down = 350.0
     /// Strips off, and the sim back up under them.
     static let out = 450.0
+    /// The controls fade back in this fast (`away` in UI/GameOverlay.swift), and take input again then.
+    static let back = 150.0
     /// When a tap counts: later than the landing, or the thumb still driving at the buzzer takes them down unread.
     static let arm = 1300.0
     static let holdDone = 3400.0, holdFailed = 2400.0
@@ -128,6 +130,8 @@ final class ShiftStrips {
         card?.leftAt = c.ms
     }
     func isUp(_ kind: StripNews.Kind) -> Bool { card?.news.kind == kind }
+    /// The stick and the pedals are hidden by them, so the game takes nothing from either.
+    var hidesControls: Bool { card.map { $0.ms < $0.leftAt + StripBeats.back } ?? false }
     /// The sim's time scale under them; 1 when they are not up, or for a miss, whose run is already over.
     func scale() -> Double { card.map { $0.news.kind == .failed ? 1 : stripScale($0.ms, $0.leftAt) } ?? 1 }
     func reset() { card = nil }
