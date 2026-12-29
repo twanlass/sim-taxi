@@ -3373,11 +3373,10 @@ claims them, boards, drives them to their drop-off and pays nobody. Nobody is ta
 
 - **The ram**: `CrashWire` calls `disable` on a robo-taxi the taxi hits: it stands down ten seconds with
   its lamps blinking orange, and a rider aboard pops out onto the nearest free kerb
-  (`FareSystem.robotSpill`, `Fare.spilled`). A wreck spills them too. Picking that rider up, or one a
-  robo-taxi had claimed, is the `snatch` combo.
+  (`FareSystem.robotSpill`, `Fare.spilled`). A wreck spills them too. Picking that rider up is the
+  `snatch` combo (one it had only claimed is not, as the web's default).
 - **Drawn**: the pod's skin with its gull-wing door, ball tyres and lamps, the cyan pie over an occupied
-  one, the thin cyan route lines (`Game.updateRoboLines`, copies of the kit's `route-line`), the claimed
-  rider's cyan disc, pie and off-screen pointer (`Game.pointerColour`), the sparks, the ghost outline.
+  one, the sparks, the ghost outline.
 - **The fourth pod** is a copy (`KitNode.clone`): the committed kit has three, baked before #993. The next
   full bake brings the fourth and the copying stops on its own. **Nothing new needs baking.**
 - **The belly band's trace** is a shader effect of its own (`EFFECT_ROBO_BAND`). The web reads it off an

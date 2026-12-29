@@ -27,7 +27,7 @@ let COMBO_STEPS: [String: ComboStep] = [
     "hydrant": ComboStep(label: ["Water Works"], step: [0.5]),
     // Through the café tables on the square by the V, however many of them (SmashPay holds it to one).
     "square": ComboStep(label: ["Check, Please!"], step: [0.5]),
-    // Picking up a rider a robo-taxi had locked on to (Arcade's rider race).
+    // Picking up a rider bumped out of a robo-taxi (`Fare.spilled`).
     "snatch": ComboStep(label: ["Snatched!"], step: [0.5]),
 ]
 func comboValue(_ key: String, _ tier: Int = 1) -> (label: String, step: Double)? {

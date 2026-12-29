@@ -1749,6 +1749,32 @@ Tyler cut the bar and the ending on 2026-11-30 ("Let's kill the ride share bar. 
 adding / removing robos for challenge"), with a better round-over mechanic, maybe timed shifts, to
 come. The fleet following the player is what stayed.
 
+## The robo-taxi lock-on marks
+
+Cut on 2026-12-28 after a playtest; `?roboclaim=classic` (web only) draws them all. As they were:
+
+**The lock-on is the rider's own disc turning cyan** (`setClaimed` in game/faremarker.js, set from
+main.js off `robotaxis.claimOf`): the robot's colour replaces the clock's hue on the disc, and the
+crystal keeps the clock. One mark that changes colour rather than a second ring stacked round it
+(Tyler, 2026-11-26: the stacked ring was "duplicative"). Tried and cut the same day: the robot's
+route laid on the road as a cyan route band ("too much noise"), the robo-taxi picture over the
+rider's crystal ("looks too much like a real one"), and a heavy second cyan ring that snapped in on
+the claim and beat faster as the robot closed.
+
+**A locked rider's pie goes cyan too** (Tyler, 2026-11-27), not only the disc: the slices still
+drain, so the clock reads off the pie's shape while its colour says "a robot is coming".
+
+**A thin cyan route line** (main.js `roboLines`, ~4px, the
+taxi's band at `halfWidth` 0.25) runs from each car to the rider it has claimed and then to their
+drop-off, as the taxi's does; none while it wanders. A lane-wide claim band was cut the day before
+as noise; this is the thin retry (Tyler, 2026-11-27).
+
+**Win it and it is a combo.** Picking up a rider a robo-taxi had locked on to lands **Snatched!**, a
+half step on the [combo meter](#the-combo-meter) like an overtake (`COMBO_STEPS.snatch`, main.js on
+the pickup event; Tyler, 2026-11-26). It is the payoff for taking the race rather than a free rider,
+and it goes through the meter rather than the price because the meter is where a fare gets its
+value.
+
 ## The first-lock follow-cam
 
 From 2026-11-30 to 2026-12-04 the first robo-taxi lock of a run cut the camera out to the robo-taxi
