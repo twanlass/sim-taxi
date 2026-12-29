@@ -86,7 +86,9 @@ export function createOutskirts(rng, blocks) {
     for (const [n, id] of edge.landmarks.entries()) {
       const free = hoods.filter((b) => b.hood === edge.id && fullSize(b) && !landmarkOf.has(b)
         && ![...landmarkOf.keys()].some((o) => touching(o, b)));
-      const pool = free.some((b) => !b.hoodMix) ? free.filter((b) => !b.hoodMix) : free;
+      // Never a corner block: the island's fog is deepest there and the first diner stood in it.
+      const inner = free.filter((b) => EDGES.filter((e) => e.on(b)).length === 1);
+      const pool = inner.some((b) => !b.hoodMix) ? inner.filter((b) => !b.hoodMix) : inner;
       if (!pool.length) continue;
       landmarkOf.set(pool[Math.floor(hash01(pool.length + n * 3.1, blocks.length * 0.37 + pool[0].bounds.x0) * pool.length) % pool.length], id);
     }
