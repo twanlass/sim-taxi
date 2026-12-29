@@ -3,7 +3,7 @@ import { unlitMaterial } from '../util/geo.js';
 import { color } from '../palette.js';
 import { CAR_LEN, STOP_SETBACK, airborneHeight, knockCar } from '../sim/traffic.js';
 import { TAXI_SCALE } from '../geometry/taxi.js';
-import { OIL_TIP } from '../geometry/oilplate.js';
+import { OIL_TIP } from '../geometry/oilcan.js';
 
 /**
  * The oil slick (shop part `oil`). Tyler, 2026-12-27: "oil slick from your license plate; shoots oil behind
@@ -11,8 +11,8 @@ import { OIL_TIP } from '../geometry/oilplate.js';
  *
  * It is an item (`spot`, game/upgrades.js): one slick and it is used up. The player sets it off (`fire`): it used to
  * go by itself at a cop on the tail, until Tyler, 2026-12-28: "let the player tap the button to use them when they
- * want". The plate flips up, the nozzle comes out and pours for as long as it takes
- * to lay the slick, then the plate snaps shut (`spent`) and the owner takes it off the taxi. The slick stays on the road where it landed, and **anything that drives onto it spins**: the cop it was for,
+ * want". The can on the back bumper tips out and pours for as long as it takes
+ * to lay the slick, then stands up again (`spent`) and the owner takes it off the taxi. The slick stays on the road where it landed, and **anything that drives onto it spins**: the cop it was for,
  * ordinary traffic, and the taxi, if it comes back round. A cop that spins is out of the chase for good
  * (`onOut`), which is what makes this a different part from the roof goose, whose cops are after the taxi
  * again in under three seconds.
@@ -20,8 +20,8 @@ import { OIL_TIP } from '../geometry/oilplate.js';
  * The sim is pure of the renderer (`createOilSlick`, for tools/probe.mjs); `createOilPuddles` draws it.
  */
 
-// --- The plate ------------------------------------------------------------------------------------
-const FLIP = 0.16;           // s up, and the nozzle out behind it
+// --- The can --------------------------------------------------------------------------------------
+const FLIP = 0.16;           // s over
 const SHUT = 0.24;           // s home
 const RELOAD = 1.5;          // s before it tries again, after a pour that never landed
 const POUR_MAX = 0.9;        // s, for a taxi too slow to lay a whole slick
@@ -71,7 +71,7 @@ function offLine(slick, x, z) {
  * @param fitted   () => whether it is on
  * @param road     (x, z) => whether oil can lie there: flat road
  * @param room     (x, z) => whether a sliding car could be there
- * @param pose     `{ flip, out, pour }`, each 0..1
+ * @param pose     `{ tip, pour }`, each 0..1
  * @param onOut    (cop) => a cop has spun: it is out of the chase
  */
 export function createOilSlick({
@@ -97,7 +97,7 @@ export function createOilSlick({
   const spinning = (car) => spins.some((s) => s.car === car);
 
   /**
-   * Pour it now. True if the plate went up. False, and nothing is spent, while it is still going or where there is
+   * Pour it now. True if the can went over. False, and nothing is spent, while it is still going or where there is
    * nothing to pour it on: standing still, in the air, or off a flat road.
    */
   function fire() {
@@ -276,8 +276,8 @@ export function createOilSlick({
     spins = spins.filter((s) => slide(s, dt));
     spinTaxi(dt);
     const t = act?.t ?? 0;
-    const flip = !act ? 0 : act.kind === 'flip' ? smooth(Math.min(1, t / FLIP)) : act.kind === 'pour' ? 1 : 1 - Math.min(1, t / SHUT) ** 2;
-    const next = { flip, out: act?.kind === 'flip' ? flip * flip : flip, pour: act?.kind === 'pour' ? Math.min(1, t / 0.06) : 0, t: clock };
+    const tip = !act ? 0 : act.kind === 'flip' ? smooth(Math.min(1, t / FLIP)) : act.kind === 'pour' ? 1 : 1 - Math.min(1, t / SHUT) ** 2;
+    const next = { tip, pour: act?.kind === 'pour' ? Math.min(1, t / 0.06) : 0, t: clock };
     if (act || shown) pose(next);
     shown = act;
   }
@@ -299,7 +299,7 @@ export function createOilSlick({
       laying = act = mine = shown = null;
       reload = 0;
       taxi.oilYaw = 0;
-      pose({ flip: 0, out: 0, pour: 0, t: 0 });
+      pose({ tip: 0, pour: 0, t: 0 });
     },
   };
 }

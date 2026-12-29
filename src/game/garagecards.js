@@ -19,21 +19,23 @@ import { PACK_CSS, createOpening, packHtml } from './packopening.js';
  * Same calls as the invoice (game/garagebill.js, `?garageui=bill`), but for `onWear(ids)`: this one says
  * everything the taxi should be trying on rather than toggling one part at a time.
  *
- * The pictures are the taxi's own parts, shot by tools/shopcards.mjs, and the one-use items' own (tools/itempictures.mjs).
+ * The cards follow the canvas board "Every shop card" (Tyler, 2026-12-28): newspaper dots behind the part, no edge and
+ * no shadow, one line under the name. The pictures are tools/shopcards.mjs', each already in its place on the square.
  */
 
 const PACK = 'pack';
 
 const COLORS = {
-  paper: '#f3e4bd', ink: '#1d2f57', soft: '#3b4f7c', red: '#d92d20', redInk: '#b3200f',
-  useful: '#2f66c9', fun: '#8a4bc9', repair: '#e39a2d', taxi: '#f7bd1c',
+  paper: '#f3e4bd', card: '#fbf7ee', ink: '#1d2f57', soft: '#3b4f7c', red: '#d92d20', redInk: '#b3200f',
+  useful: '#3b6fcc', fun: '#9156cc', repair: '#e5a03a', taxi: '#f7bd1c',
 };
 /** Everything is laid out on a stage this many px along its short side, and scaled to the screen. */
 const STAGE = 390;
 /** A card as laid out, twice the size it is ever shown at on the stage, so that it is never blown up. */
-const CARD = { w: 264, h: 368 };
-const TOP = 0.7;          // the scale of the one on top
-const PACK_TOP = 0.588;   // and of the pack, which is laid out taller
+const CARD = { w: 258, h: 334 };
+const DOTS = new URL('../../assets/garage/card-dots.png', import.meta.url).href;
+const TOP = 0.75;         // the scale of the one on top
+const PACK_TOP = 0.572;   // and of the pack, which is laid out taller
 const PICK = 0.21;        // and of one that is on the taxi
 /** What the room should fit beside the deck, in world units: closer than the invoice left it. */
 const FRAME = { wide: 6.73, tall: 5.96, y: 3.05 };
@@ -92,11 +94,13 @@ const CSS = `
 #garage-ui button.gc-pay[hidden] { display: none; }
 #garage-ui .gc-card { position: absolute; left: 0; top: 0; width: ${CARD.w}px; height: ${CARD.h}px; outline: 0; }
 @media (pointer: coarse) { #garage-ui .gc-card { will-change: transform; } }
-#garage-ui .gc-front, #garage-ui .gc-rear { position: absolute; inset: 0; box-sizing: border-box; border-radius: 24px; border: 3.5px solid ${COLORS.ink}; background: ${COLORS.paper}; box-shadow: 0 7px 0 rgba(10, 21, 38, .3); text-align: center; }
-#garage-ui .gc-art { position: absolute; left: 9px; right: 9px; top: 9px; height: 240px; border-radius: 15px; overflow: hidden; }
-#garage-ui .gc-art img { position: absolute; left: 50%; top: 50%; width: 234px; height: 234px; translate: -50% -50%; pointer-events: none; }
-#garage-ui .gc-name { position: absolute; left: 0; right: 0; top: 256px; font-size: 30px; line-height: 34px; font-weight: 700; letter-spacing: -.5px; white-space: nowrap; }
-#garage-ui .gc-does { position: absolute; left: 14px; right: 14px; top: 291px; font-size: 24px; line-height: 27px; font-weight: 500; color: ${COLORS.soft}; text-wrap: balance; }
+#garage-ui .gc-front, #garage-ui .gc-rear { position: absolute; inset: 0; box-sizing: border-box; border-radius: 21px; background: ${COLORS.card}; text-align: center; }
+/* With no edge, the ones further down the stack are told apart by a little shade. */
+#garage-ui .gc-front::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: ${COLORS.ink}; opacity: var(--under, 0); transition: opacity .2s; pointer-events: none; }
+#garage-ui .gc-art { position: absolute; left: 9px; top: 9px; width: 240px; height: 240px; border-radius: 15px; background-image: url("${DOTS}"); background-size: 100% 100%; overflow: hidden; }
+#garage-ui .gc-art img { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#garage-ui .gc-name { position: absolute; left: 0; right: 0; top: 257px; font-size: 30px; line-height: 34px; font-weight: 700; letter-spacing: -.5px; white-space: nowrap; }
+#garage-ui .gc-does { position: absolute; left: 0; right: 0; top: 293px; font-size: 20px; line-height: 26px; font-weight: 500; color: ${COLORS.soft}; white-space: nowrap; }
 #garage-ui .gc-warn { position: absolute; left: 50%; bottom: 8px; translate: -50% 0; padding: 0 12px; border-radius: 8px; background: ${COLORS.paper}; color: ${COLORS.redInk}; font-size: 21px; line-height: 32px; font-weight: 700; white-space: nowrap; }
 #garage-ui .gc-warn:empty { display: none; }
 #garage-ui .gc-tag { position: absolute; right: -15px; top: 18px; width: 132px; height: 62px; transform: rotate(4deg); }
@@ -211,7 +215,7 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
     el.setAttribute('role', 'button');
     el.innerHTML = pack
       ? packHtml(picture(id), '<div class="gc-seal"><div class="gc-holo"></div><b class="gc-price"></b></div>')
-      : `<div class="gc-front"><div class="gc-art" style="background:${COLORS[partOf(id)?.kind ?? id]}"><img alt="" draggable="false" src="${picture(id)}"><div class="gc-warn"></div></div>
+      : `<div class="gc-front"><div class="gc-art" style="background-color:${COLORS[partOf(id)?.kind ?? id]}"><img alt="" draggable="false" src="${picture(id)}"><div class="gc-warn"></div></div>
           <div class="gc-tag">${TAG}<b class="gc-price"></b></div><div class="gc-name"></div><div class="gc-does"></div><div class="gc-stamp">TRY IT</div></div><div class="gc-rear"></div>`;
     stage.append(el);
     const c = {
@@ -251,6 +255,7 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
     deck.forEach((c, i) => {
       if (c.held || c.gone) return;
       c.z = 60 - i;
+      c.el.style.setProperty('--under', String(hide || c.out ? 0 : Math.min(0.42, i * 0.14)));
       if (hide || clock < c.from) { c.go(at.x, H + 190, 0, c.full); return; }
       if (c.out && c.x < at.x - CLEAR) c.out = false;
       if (c.out) { c.z = 95; c.go(at.x - ASIDE, at.y + 12, -14, c.full); return; }

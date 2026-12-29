@@ -109,6 +109,7 @@ let SCENARIOS = [
     Scenario(name: "mohawk", parts: ["mohawk": 1], run: 21, hop: 0.8, seconds: 60, reset: 40),
     Scenario(name: "mohawk-seat", parts: ["mohawk": 1, "eject": 1], run: 22, hop: 0.9, seconds: 60),
     Scenario(name: "fez", parts: ["fez": 1], run: 23, hop: 0.8, seconds: 60, reset: 40),
+    Scenario(name: "sombrero", parts: ["sombrero": 1], run: 23, hop: 0.8, seconds: 60, reset: 40),
     Scenario(name: "fez-seat", parts: ["fez": 1, "eject": 1], run: 22, hop: 0.9, seconds: 60),
 ]
 final class Heli { var x = 0.0, y = 18.0, z = 0.0, left = 0.0 }
@@ -160,6 +161,7 @@ func play(_ sc: Scenario) {
     let slobber = Slobber()
     let mohawk = Mohawk(taxi: taxi, height: { group.position.y }, fitted: { rig.has("mohawk") }, pose: { rig.crest = $0 })
     let fez = Fez(taxi: taxi, height: { group.position.y }, fitted: { rig.has("fez") }, pose: { rig.tassel = $0 })
+    let bobbles = BobbleRide(taxi: taxi, height: { group.position.y }, fitted: { rig.has("sombrero") }, way: { rig.crestWay }, pose: { rig.bobbles = $0 })
     let trail = PaintTrail(rng: Rng(sc.run + 877))
     let slide = SlideSparks(throwing: { t in say("sparks", [r(t.x), r(t.y), r(t.z), .i(t.count)]) }, onStep: { say("step") })
     let dice = Rng(sc.run + 61)
@@ -204,7 +206,7 @@ func play(_ sc: Scenario) {
         taxi.kickCharge = taxi.slideLevel
         if sc.slide && n % 360 == 240 { slide.fire(taxi) }
         if let at = sc.reset, n == Int(jsRound(at / DT)) {
-            fares.reset(); glove.reset(); magnet.reset(); ejector.reset(); jet.reset(); goose.reset(); squawk.reset(); oil.reset(); disco.reset(); dog.reset(); slobber.reset(); mohawk.reset(); fez.reset(); trail.reset()
+            fares.reset(); glove.reset(); magnet.reset(); ejector.reset(); jet.reset(); goose.reset(); squawk.reset(); oil.reset(); disco.reset(); dog.reset(); slobber.reset(); mohawk.reset(); fez.reset(); bobbles.reset(); trail.reset()
             say("reset")
         }
         if n % 90 == 45 { oil.fire() }
@@ -254,11 +256,12 @@ func play(_ sc: Scenario) {
             taxi.v = v
             taxi.drift = drift
         }
-        if rig.has("mohawk") || rig.has("fez") {
+        if rig.has("mohawk") || rig.has("fez") || rig.has("sombrero") {
             let v = taxi.v
             taxi.v = 24 * max(0, sin(t * 0.7))
             mohawk.update(DT)
             fez.update(DT)
+            bobbles.update(DT)
             taxi.v = v
         }
         taxi.boost = rig.has("paint") && jsFmod(t, 8) < 4
@@ -335,7 +338,7 @@ func play(_ sc: Scenario) {
                 }
             }
             row.append(("oil", .o([
-                ("plate", r(at.plate)), ("nozzle", r(at.nozzle)), ("stream", at.stream.map(v3) ?? .null), ("round", r(taxi.oilYaw)),
+                ("can", r(at.can)), ("stream", at.stream.map(v3) ?? .null), ("round", r(taxi.oilYaw)),
                 ("slicks", .a(oil.slicks.map { s in .a([.i(s.points.count), r(s.length), r(s.age), r(s.seed), r(s.points[0].x), r(s.points[0].z)]) })),
                 ("drawn", .a(out)),
             ])))
@@ -376,6 +379,7 @@ func play(_ sc: Scenario) {
             row.append(("slobber", .a(slobber.shown.map { .a(drawnAt($0.p, $0.q, $0.s) + [.n($0.a)]) })))
         }
         if rig.has("mohawk") { row.append(("mohawk", points(crestHair.bent(rig.crest, way: rig.crestWay)))) }
+        if rig.has("sombrero") { row.append(("balls", .a(rig.bobbles.map(r)))) }
         if rig.has("fez") { row.append(("fez", points(tasselTube.laid(tasselCurve(rig.tassel, way: rig.crestWay))))) }
         if sc.slide { row.append(("slide", .a(slide.flares.map { $0.visible ? .a(xyz($0.scale)) : .null }))) }
         row.append(("figs", .a(fares.slots.filter { $0.passenger.groupVisible }.map { slot in

@@ -15,6 +15,15 @@ const KICK = 0.55;                            // rad up from level
 const LONG = 0.7;                            // foot to lip
 const MOUTH = 0.3;
 
+/**
+ * What runs over each lip, left pipe then right: `[how far round, how long, how fat]`. Not a mirrored pair, or a
+ * copied one (Tyler, 2026-12-28: "randomize the drips a bit more so both paint exhausts don't look identical").
+ */
+const DRIPS = [
+  [[-0.78, 0.1, 0.05], [-0.4, 0.27, 0.07], [0.08, 0.15, 0.058], [0.5, 0.42, 0.085]],
+  [[-0.6, 0.36, 0.08], [-0.02, 0.13, 0.09], [0.38, 0.23, 0.055], [0.85, 0.07, 0.048]],
+];
+
 const paint = (g, hue, finish) => softenNormals(setFinish(bakeColor(g, hue), finish), 50);
 
 /** Both pipes in one geometry. `userData.ink` is the first of its vertices that are paint: all the rest are. */
@@ -32,7 +41,7 @@ export function paintPipeGeometry() {
     wet.push(paint(lay(new THREE.LatheGeometry(pool.map(([r, h]) => new THREE.Vector2(r, h)), 36)), ink, FINISH.PAINT));
     // Runs over the low side of the lip, hanging straight down whatever way the pipe points.
     const mouth = new THREE.Vector3(FOOT.x - Math.cos(KICK) * LONG, FOOT.y + Math.sin(KICK) * LONG, s * FOOT.z);
-    for (const [round, drop, r] of [[-0.62, 0.16, 0.06], [-0.05, 0.34, 0.085], [0.52, 0.2, 0.065]]) {
+    for (const [round, drop, r] of DRIPS[s < 0 ? 0 : 1]) {
       const low = -Math.cos(round) * (MOUTH + 0.03);
       const at = new THREE.Vector3(mouth.x + low * Math.sin(KICK), mouth.y + low * Math.cos(KICK), mouth.z + Math.sin(round) * (MOUTH + 0.03));
       const run = [[0.0001, -drop - r], [r * 0.75, -drop - r * 0.7], [r, -drop], [r * 0.7, -drop + r], [r * 0.62, -drop * 0.4], [r, 0.03], [r * 0.8, 0.09], [0.0001, 0.12]];

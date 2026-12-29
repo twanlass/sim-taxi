@@ -1,14 +1,14 @@
 import Foundation
 import simd
 
-// game/oilslick.js: the oil slick (shop part `oil`). The player taps the item slot (`fire`), and the license plate
-// flips up, a nozzle comes out and pours one slick, the plate snaps shut, and it is used up (`onSpent`). Whatever drives onto the slick
+// game/oilslick.js: the oil slick (shop part `oil`). The player taps the item slot (`fire`), and the can on the
+// back bumper tips out and pours one slick, stands up again, and it is used up (`onSpent`). Whatever drives onto the slick
 // spins: the cop it was for, ordinary traffic, and the taxi, if it comes back round. A cop that spins is out of
 // the chase for good (`onOut`), which is what makes this a different part from the roof goose.
 // `OilSlick` is the logic, `OilPuddles` the drawing.
 
-// --- The plate ---
-private let FLIP = 0.16            // s up, and the nozzle out behind it
+// --- The can ---
+private let FLIP = 0.16            // s over
 private let SHUT = 0.24            // s home
 private let RELOAD = 1.5           // s before it tries again, after a pour that never landed
 private let POUR_MAX = 0.9         // s, for a taxi too slow to lay a whole slick
@@ -113,7 +113,7 @@ final class OilSlick {
     }
 
     private func tip() -> XZ {
-        let back = OIL.tipX * TAXI_SCALE
+        let back = OIL.tip.x * TAXI_SCALE
         return XZ(x: taxi.x + cos(taxi.yaw) * back, z: taxi.z - sin(taxi.yaw) * back)
     }
     private func spinning(_ car: Car) -> Bool { spins.contains { $0.car === car } }
@@ -301,15 +301,13 @@ final class OilSlick {
         next.t = clock
         switch act?.kind {
         case .flip:
-            next.flip = smooth(min(1, t / FLIP))
-            next.out = next.flip * next.flip
+            next.tip = smooth(min(1, t / FLIP))
         case .pour:
-            next.flip = 1; next.out = 1
+            next.tip = 1
             next.pour = min(1, t / 0.06)
         case .shut:
             let u = min(1, t / SHUT)
-            next.flip = 1 - u * u
-            next.out = next.flip
+            next.tip = 1 - u * u
         case nil: break
         }
         if act != nil || shown { pose(next) }
