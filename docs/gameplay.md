@@ -5671,10 +5671,18 @@ Opening it costs no load: its shaders are linked with the rest at boot (`warm`).
 - **No light is added.** A light that comes and goes relinks the whole city. The sun is turned to come from the
   right for the visit, over a low blue fill, and put back, and the dark corners, the daylight on the floor and the
   neon's wash are painted into the vertices.
-- **The taxi is the one thing in focus** (Tyler, 2026-12-25: "Lighting is flat; taxi is no longer in focus"). It
-  stands in the lamp's pool with a lit side and a shaded one, the room falls away to a fifth of the light, and what
-  is well behind or in front of it is blurred (`FOCUS`; `setFocus` in `game/gpuframe.js`, a second last pass that
-  only the garage runs). WebGPU only: the WebGL frame keeps no depth of everything it draws.
+- **The taxi stands in a spotlight, and the spotlight is paint** (Tyler, 2026-12-28: "we lost the spotlight effect").
+  `SPOT` in `geometry/garageroom.js` darkens the room's vertex colors away from a pool on the floor, and `BEAM` is
+  an additive cone over it. The lift, the chest and the hoist cast real shadows from the turned sun: `main.js` fits
+  the moving shadow map to whichever camera draws the frame, since the street camera's fit leaves the room out.
+- **The neon and the gap under the door glow** through the game's own bloom (`GLOW` and `BLOOM` in
+  `game/garageroom.js`; the street's strength comes back on the way out). The neon tube takes no ink line, which
+  covered all of so thin a tube. The smoke takes none either (`inkThrough` in `game/inkclass.js`).
+- **With the ink off, what is well behind or in front of the taxi is blurred** (`FOCUS`; `setFocus` in
+  `game/gpuframe.js`, a second last pass that only the garage runs). WebGPU only, and the ink is on by default, so
+  most players do not see it.
+- **`garagebench/` is the tuning page**: `node garagebench/build.mjs` writes the live room with sliders over these
+  numbers to `/tmp/garagebench.html`. Its build stops when a constant it swaps has moved.
 - **The work is functions of the seconds since it started** (`TRY`), so another card can cut one short
   anywhere, and the native app runs the same numbers.
 - **A repair is a cartoon fight** (`game/repairstorm.js`, meshes in `geometry/repairstorm.js`; Tyler, 2026-12-26:
