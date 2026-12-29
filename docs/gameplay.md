@@ -3292,7 +3292,7 @@ it runs under the shift's clock or the break's.
 
 | | Strip | Line | Leaves |
 |---|---|---|---|
-| Next shift | yellow, "NEXT: SHIFT 3" ("SHIFT 1" for a run's first) | "Ready?", riders needed, the clock | on a tap |
+| Next shift | yellow, "NEXT: SHIFT 3" ("SHIFT 1" for a run's first) | "Ready?" or what is new this shift, riders needed, the clock | on a tap |
 | Made | green, "SHIFT COMPLETE!" | "Shift 2", riders 4/4 counting up, cash landing on the pile | by itself after 3.4 s, or on a tap |
 | Missed | red, "SHIFT FAILED!" | "Just 1 rider short!", riders 4/5 in red and shaking, the run's cash | after 2.4 s, to [the front page](#the-front-page) |
 
@@ -3303,6 +3303,15 @@ canvas (`tornSheet`, game/newsprint.js), and the art, faces and stage both scree
 A new player's shift 1 starts on a drop-off, so its strips wait 1.1 s for the payout (`FIRST_SHIFT_WAIT`), and
 any shift's wait for a taxi in the air to land; the clock is held at full meanwhile (`waves.rewind`).
 `?shiftstrips=classic` is the screens before them, [which faded to black](gameplay-history.md#shift-screens-on-black).
+
+**The yellow pair introduces what its shift brings for the first time** (Tyler, 2026-12-29: "intro the new
+shift elements here ... in the space where Ready? is today"). In place of "Ready?" there is a paper cut-out
+of the model, a small "New this shift" and a name: Cops on shift 2, VIP riders on 3, Robo-taxis on 4. Nothing
+names those shifts: `freshFor` asks the game's own rules which shift first has any of each (waves.js
+`patrolsFor`, specialriders.js `perShift`, robotaxi.js `shiftRobos`, with their switches), so moving when
+one starts moves its announcement, and a shift that brings nothing new (1, and 5 onward) keeps "Ready?".
+Sideways the cut-out stands over the strip's left end with the words beside it; upright it is a sticker on
+the right end, over the tear. The pictures are renders of the workshop's models (`assets/hud/new-*.webp`).
 
 After a made shift a yellow **Shop** button stands bottom centre, between the stick and the
 pedals, for what is left of the break. From anywhere on the map it fades through black to the taxi turning in off

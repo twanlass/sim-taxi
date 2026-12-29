@@ -178,7 +178,7 @@ import { createRoboDebug } from './game/robodebug.js';
 import { FLEET_LOOKS } from './geometry/robofleet.js';
 import { createRace, WIN_PAY, LOSE_COST, TANK_FLOOR, COUNT_STEP, COUNTDOWN } from './game/race.js';
 import { createPaparazzi } from './game/paparazzi.js';
-import { CELEB_TIP } from './game/specialriders.js';
+import { CELEB_TIP, SPECIALS_OFF, FORCED as FORCED_SPECIAL, perShift as specialsPerShift } from './game/specialriders.js';
 import { createSpeech } from './game/speech.js';
 import { MARKER_BASE } from './game/faremarker.js';
 import { createFlatbed } from './game/flatbed.js';
@@ -187,7 +187,7 @@ import { showRunEnd } from './game/runend.js';
 import { showFrontPage, PHOTO_W, PHOTO_H } from './game/frontpage.js';
 import { headlineFor, CLOSE as CLOSE_MISS } from './game/headlines.js';
 import { createPrinter, loadPressFonts } from './game/newsprint.js';
-import { createShiftStrips } from './game/shiftstrips.js';
+import { createShiftStrips, freshFor } from './game/shiftstrips.js';
 import { initGameCenter, submitArcadeScore } from './util/gamecenter.js';
 import { createSnapshot, PHOTO, STILL_ASPECT } from './game/polaroid.js';
 import { createSpotter, createShelf, createReel, END_HOLD } from './game/highlights.js';
@@ -6696,6 +6696,14 @@ function beginFirstShift() {
   waveOnBreak = true;
 }
 
+// What each timed shift has out, by the strips' own keys, for "New this shift" on the yellow pair
+// (shiftstrips.js `freshFor`). The game's own rules and switches, so the news is only ever of what is there.
+const SHIFT_BRINGS = {
+  cops: patrolsFor,
+  vips: (n) => (SPECIALS_OFF || FORCED_SPECIAL ? 0 : specialsPerShift(n)),
+  robos: (n) => (shiftRobosOn && robotaxis ? shiftRobos(n).count : 0),
+};
+
 /** Every live frame: the start screen of a shift that has begun, once the taxi is down on the road. */
 function updateShiftStart() {
   if (shiftStartDue === null) return;
@@ -6708,7 +6716,8 @@ function updateShiftStart() {
   if (performance.now() < shiftStartDue || taxi.hopFrom != null || (taxi.staged && !shiftAtDoor)) return;
   shiftStartDue = null;
   const { wave } = waves.state;
-  shiftStart.show({ shift: wave, first: wave === startWave, quota: timedQuotaFor(wave), seconds: shiftClockFor(wave) });
+  shiftStart.show({ shift: wave, first: wave === startWave, quota: timedQuotaFor(wave), seconds: shiftClockFor(wave),
+    fresh: freshFor(wave, SHIFT_BRINGS) });
 }
 
 // `?shopride=classic`: the Shop button goes through black into the room, without the drive in.

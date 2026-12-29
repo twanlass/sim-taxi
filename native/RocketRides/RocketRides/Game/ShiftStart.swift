@@ -102,7 +102,7 @@ extension Game {
         if timers.now < due || taxi.hopFrom != nil || (taxi.staged && !shiftAtDoor) { return }
         shiftStartDue = nil
         let wave = waves.state.wave, seconds = Int(shiftClockFor(wave))
-        if ShiftStrips.on { shiftStrips.show(StripNews(kind: .next, shift: wave, first: wave == waves.start, need: waves.quota(), seconds: seconds)) }
+        if ShiftStrips.on { shiftStrips.show(StripNews(kind: .next, shift: wave, first: wave == waves.start, need: waves.quota(), seconds: seconds, fresh: Fresh.of(wave))) }
         else { shiftStart.show(shift: wave, quota: waves.quota(), seconds: seconds) }
     }
 
