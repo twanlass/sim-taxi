@@ -8,7 +8,10 @@
 //                    cargo-chip-donut: the chip is told the kind, `flyIn`), off its own canvas
 //   cargo-spin       the same chip's whole turn, 72 frames to a sheet per kind (cargo-spin,
 //                    cargo-spin-food, cargo-spin-donut), which the app plays as the web's turn
+//   bill-sheet       the printed banknote (game/billart.js), which the cash pile is made of: 1.25 times
+//                    its size, 360 px across, which cuts evenly into the 4, 5 and 6 strips of a bent note
 //
+// `--only bill` bakes that last one alone.
 // Needs a dev server of this checkout (npx vite --port 5202 --strictPort) and Playwright:
 //   NODE_PATH=$HOME/Code/draw-ui/node_modules node tools/uiassets.mjs [--base http://localhost:5202]
 import fs from 'node:fs';
@@ -37,10 +40,28 @@ function imageset(name, files) {
 fs.mkdirSync(out, { recursive: true });
 fs.writeFileSync(path.join(out, 'Contents.json'), JSON.stringify({ info: { author: 'xcode', version: 1 } }, null, 2) + '\n');
 
+const { chromium } = require('playwright');
+
+{
+  // Drawn by the page's own module in the page's own font; the game need not have started.
+  const paper = await chromium.launch();
+  const sheet = await paper.newPage();
+  await sheet.goto(base, { waitUntil: 'domcontentloaded' });
+  const png = await sheet.evaluate(async () => {
+    const font = '700 40px "Space Grotesk"';
+    await document.fonts.load(font);
+    if (!document.fonts.check(font)) throw new Error('Space Grotesk did not load');
+    const { drawBillSheet } = await import('/src/game/billart.js');
+    return drawBillSheet(undefined, 1.25).toDataURL('image/png').split(',')[1];
+  });
+  await paper.close();
+  imageset('bill-sheet', { '1x': Buffer.from(png, 'base64') });
+  if (flag('only') === 'bill') process.exit(0);
+}
+
 // The inline icon is drawn 1.3em tall in a 15.5px line (20px), and the file is 72px tall: a 3x image.
 imageset('inline-robotaxi', { '3x': fs.readFileSync('assets/hud/inline-robotaxi.png') });
 
-const { chromium } = require('playwright');
 const browser = await chromium.launch({ args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const ctx = await browser.newContext({ viewport: { width: 874, height: 402 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true });
 const page = await ctx.newPage();

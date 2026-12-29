@@ -1,17 +1,18 @@
 import SwiftUI
 import UIKit
 
-// The painting half of game/cashstack.js: the printed note (`drawBill`), the pile off the cash total's
+// The painting half of game/cashstack.js: the printed note, the pile off the cash total's
 // right edge (`.cash-stack`) and the payout's bills over the whole screen (`.cash-sky`). The motion is
 // Game/CashStack.swift's.
 
-/// The two printed sides, whole and cut into the slices a bent note is drawn in.
+/// The two printed sides, whole and cut into the slices a bent note is drawn in. The print is the web's
+/// (game/billart.js), baked to `bill-sheet` by tools/uiassets.mjs, and the notes in the street wear the
+/// same sheet out of the kit: a new design is drawn there and baked, never drawn again here.
 private enum BillArt {
-    // The web prints at 288 × 132; 360 across cuts evenly into 4, 5 and 6.
-    static let SIZE = CGSize(width: 288, height: 132)
-    static let SCALE: CGFloat = 1.25
+    // The sheet's rows (billart.js ROWS), in its own 288 x 384.
+    private static let SHEET_H: CGFloat = 384, BILL_H: CGFloat = 132, GAP: CGFloat = 16
     private static var cache: [Int: [Image]] = [:]
-    private static let sides = [draw(back: false), draw(back: true)]
+    private static let sides = [side(top: 0), side(top: BILL_H + GAP)]
 
     /// Slice `k` of `n` of one side.
     static func slice(back: Bool, _ k: Int, of n: Int) -> Image {
@@ -26,41 +27,10 @@ private enum BillArt {
         return cut[k]
     }
 
-    private static func draw(back: Bool) -> CGImage {
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = SCALE
-        format.opaque = true
-        let (w, h) = (SIZE.width, SIZE.height)
-        return UIGraphicsImageRenderer(size: SIZE, format: format).image { ctx in
-            let g = ctx.cgContext
-            let paper = UIColor(Color(hex: UIPalette.billPaper)), tint = UIColor(Color(hex: UIPalette.billTint)), ink = UIColor(Color(hex: UIPalette.billInk))
-            func oval(_ x: CGFloat, _ y: CGFloat, _ rx: CGFloat, _ ry: CGFloat) -> CGRect { CGRect(x: x - rx, y: y - ry, width: 2 * rx, height: 2 * ry) }
-            func dollar(_ size: CGFloat, _ x: CGFloat, _ y: CGFloat) {
-                let text = NSAttributedString(string: "$", attributes: [.font: GameFont.ui(size, 700), .foregroundColor: ink])
-                let box = text.size()
-                text.draw(at: CGPoint(x: x - box.width / 2, y: y - box.height / 2))
-            }
-            paper.setFill(); g.fill(CGRect(origin: .zero, size: SIZE))
-            // The frame: a heavy band inside a paper margin.
-            ink.setStroke(); g.setLineWidth(11); g.stroke(CGRect(x: 15, y: 15, width: w - 30, height: h - 30))
-            tint.setFill(); g.fill(CGRect(x: 27, y: 27, width: w - 54, height: h - 54))
-            let corners: [(CGFloat, CGFloat)] = [(46, 40), (w - 46, 40), (46, h - 38), (w - 46, h - 38)]
-            for (x, y) in corners {
-                paper.setFill(); g.fillEllipse(in: oval(x, y, 23, 20))
-                dollar(40, x, y + 1)
-            }
-            // The portrait: a paper oval ringed in ink, with a head and shoulders in it (or the back's $).
-            paper.setFill(); g.fillEllipse(in: oval(w / 2, h / 2, 45, 50))
-            g.setLineWidth(7); g.strokeEllipse(in: oval(w / 2, h / 2, 45, 50))
-            if back { dollar(86, w / 2, h / 2 + 3) } else {
-                g.saveGState()
-                g.addEllipse(in: oval(w / 2, h / 2, 42, 47)); g.clip()
-                ink.setFill()
-                g.fillEllipse(in: oval(w / 2, h / 2 - 12, 18, 21))
-                g.fillEllipse(in: oval(w / 2, h / 2 + 50, 36, 34))
-                g.restoreGState()
-            }
-        }.cgImage!
+    private static func side(top: CGFloat) -> CGImage {
+        let sheet = UIImage(named: "bill-sheet")!.cgImage!
+        let k = CGFloat(sheet.height) / SHEET_H
+        return sheet.cropping(to: CGRect(x: 0, y: top * k, width: CGFloat(sheet.width), height: BILL_H * k))!
     }
 }
 

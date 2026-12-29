@@ -652,7 +652,7 @@ export function graft(dump, parts, name, { visible = false } = {}) {
 
 /**
  * Rewrites the top-level subtree `name` of `dump` in place from `part` (`{ header, blob, root }`, as
- * `graft` takes): every node's transform and every draw's geometry. The nodes keep their indices, so
+ * `graft` takes): every node's transform and every draw's geometry and material. The nodes keep their indices, so
  * what finds them by name or position in the tree finds them still. A mesh the game has gained is added at
  * the end, under the same parent. Throws unless the kit's nodes are all still there, those of one name in the same order. The old geometries stay in the file, drawn by nothing, until the next
  * full bake. Answers how many draws were rewritten.
@@ -701,7 +701,9 @@ export function swapSubtree(dump, part, name) {
     Object.assign(node, { position: src.position, quaternion: src.quaternion, scale: src.scale });
     if (node.draw == null) return;
     const d = fresh[src.draw - draws];
-    Object.assign(h.draws[node.draw], { geometry: d.geometry, world: d.world, key: d.key });
+    // All of the new draw but where it hangs: the look can change as well as the shape.
+    const old = h.draws[node.draw];
+    h.draws[node.draw] = { ...d, top: old.top, node: old.node };
   });
   return drawn;
 }
