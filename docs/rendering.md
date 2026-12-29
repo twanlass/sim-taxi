@@ -5472,9 +5472,12 @@ back the pin described below): the head, bolt, star or pie over them, in its own
 projected each frame, clamped into the pointers' band, and the difference unprojected into a world
 offset (`setShift` in `game/faremarker.js`), so it slides along the frame edge while the rider is
 out of frame and glides back over their head as they come in, with no hand-over between two clocks.
-The same offset brings it up to 60 units toward the camera (invisible under the orthographic
+The same offset brings it toward the camera (`edgePieLift`: invisible under the orthographic
 projection, and what keeps it in front of the building at that pixel) and resizes it to 32px across,
-both ramped over the first 36px so neither steps.
+both ramped over the first 36px so neither steps. The lift is 60 units over the ground *at that
+pixel*, not over the rider's own: ground lower on the screen is nearer the camera
+(`DEPTH_PER_SCREEN_UNIT`), so a flat 60 left every rider across the map parked under the street
+whenever the taxi was at the near corner.
 
 **There is no arrow beside it** (Tyler, 2026-12-26: "use the icon + color; prob doesn't need to arrow
 either"). The icon parks on the side of the frame nearest its rider and slides along it, so where it

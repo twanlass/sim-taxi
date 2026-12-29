@@ -222,7 +222,7 @@ import {
   bounceOffset, KICK_SCALE, KICK_HOP, RIM_SCALE, RIM_OFFSET, EMISSIVE, HIGHLIGHT_EMISSIVE,
   DIAMOND_HALF_H, BOUNCE_HEIGHT, PLUMBOB_CLASSIC, HOURGLASS_TILT, insideHourglass, MARKER_SHAPE, PIE_TURN, PIE_FACES_PER_WEDGE, pieWedgeOf, PIE_SLICES, PIE_RIM, pieShown,
 } from '../src/geometry/diamond.js';
-import { cutoutStep, edgeFadeFor, edgeSizeFor, spreadAlongBand } from '../src/game/farepointers.js';
+import { cutoutStep, edgeFadeFor, edgePieLift, edgeSizeFor, spreadAlongBand } from '../src/game/farepointers.js';
 import { BACKGROUND_SCALE, CRYSTAL_TOP, createFareMarker, sliceKnockScale } from '../src/game/faremarker.js';
 import { QUESTION_GEO } from '../src/geometry/questionmark.js';
 import { ROBBER } from '../src/geometry/people.js';
@@ -5074,6 +5074,15 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
   check('...and a fainter one, on the same distance',
     edgeFadeFor(40) === 0 && Math.abs(edgeFadeFor(120) - 0.45) < 1e-9
     && edgeFadeFor(60) > 0 && edgeFadeFor(60) < edgeFadeFor(100));
+  // A rider at the far corner, the taxi at the near one: slid to the top of the frame their mark must be
+  // nearer the camera than a tall roof on the ground at that pixel. A flat lift parked it under the street.
+  const across = 2 * Math.hypot(lineX(GRID_I), lineZ(GRID_J));
+  const buried = [10, 40, across * VIEW_DIR.y].filter((down) => {
+    const ground = down * Math.sqrt(1 - VIEW_DIR.y ** 2) / VIEW_DIR.y;   // how much nearer that ground is
+    return edgePieLift(1, down) < ground + 25 / VIEW_DIR.y;
+  });
+  check('an off-screen rider\'s mark is never under the street or a roof, however far the rider',
+    buried.length === 0 && edgePieLift(0, 0) === 0 && edgePieLift(1, -50) === edgePieLift(1, 0), `buried at ${buried}`);
   // Held sideways on an iPhone 17 Pro (402 high, 62 of inset): on the glass at the ends of the side, round
   // the Dynamic Island in the middle (its inner edge is 51 in, and half an icon is 16), and no jump between.
   const steps = Array.from({ length: 403 }, (_, y) => cutoutStep(y, 402, 62));
