@@ -133,7 +133,7 @@ struct TitleView: View {
     }
 
     /// titlewords.js: the letters are the city's, so each button is an empty shape cut to its word's slant.
-    /// Scores has no letters, and only a signed-in player has it: small, in the bottom corner.
+    /// Only a signed-in player has Scores, so its word is passed over when there is no row for it.
     private func standing(_ words: [TitleWordBox]) -> some View {
         ZStack(alignment: .topLeading) {
             Color.clear.allowsHitTesting(false)
@@ -147,14 +147,6 @@ struct TitleView: View {
                         .frame(width: box.w, height: box.h)
                         .offset(x: box.x, y: box.y)
                 }
-            }
-            if let at = rows.firstIndex(where: { $0.label == "Scores" }) {
-                Button(action: rows[at].act) {
-                    Text("Scores").font(.game(18, 700)).foregroundColor(.white).padInk(at).menuShadow()
-                        .frame(height: 44).contentShape(Rectangle())
-                }
-                .buttonStyle(MenuPress())
-                .offset(x: 24 + layout.safe.left, y: layout.size.height - 44 - 8 - layout.safe.bottom)
             }
         }
         .frame(width: layout.size.width, height: layout.size.height)

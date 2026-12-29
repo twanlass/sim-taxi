@@ -1,10 +1,10 @@
 import Foundation
 import simd
 
-// The title's menu, built into the city: PLAY, SETTINGS and CREDITS as letters standing in its streets
+// The title's menu, built into the city: PLAY, SETTINGS, CREDITS and SCORES as letters standing in its streets
 // (game/titlewords.js). The meshes are the kit's (`title-words`, tools/rrsc.mjs `standTitleWords`) and where they
 // stand is worked out on the web side for the app's one city (Data/opening.json `title`, tools/openingstate.mjs),
-// so this has only the running half: the street under them kept empty, the rise and the sink, the held camera, and
+// so this has only the running half: the street under them kept empty, the letters' coming and going (`LetterAnim`, game/titleanim.js), the held camera, and
 // the shapes UI/TitleView.swift lays its buttons over them with. `-titlewords classic` is the flat menu.
 
 struct TitleSpot {
@@ -35,24 +35,62 @@ struct TitleWordBox: Equatable {
     var left: Double, right: Double, band: Double
 }
 
+/// game/titleanim.js: a letter's pose. `y` off the road, and `w`, `h` its size, in its own.
+struct LetterPose: Equatable {
+    var y = 0.0, w = 1.0, h = 1.0
+    func mix(_ b: LetterPose, _ k: Double) -> LetterPose { LetterPose(y: y + (b.y - y) * k, w: w + (b.w - w) * k, h: h + (b.h - h) * k) }
+}
+
+/// `ANIMS.hop`: thrown out of the road and landing squashed; out, a crouch and a drop back through.
+enum LetterAnim {
+    static let LETTER = 0.055, WORD = 0.12, LENGTH = 0.95
+    static let LEAVE_LETTER = 0.018, LEAVE_LENGTH = 0.22
+    private static let AIR = 0.42
+
+    static func come(_ t: Double) -> LetterPose {
+        if t < AIR {
+            let u = t / AIR
+            let fast = abs(1.15 + 3.6 * (1 - 2 * u)) / 4.75
+            return LetterPose(y: -1.15 * (1 - u) + 3.6 * u * (1 - u), w: 1 - 0.2 * fast, h: 1 + 0.3 * fast)
+        }
+        let s = t - AIR
+        let squash = 0.34 * exp(-9 * s) * cos(3 * Double.pi * 2 * s)
+        return LetterPose(y: 0, w: 1 + squash * 0.7, h: 1 - squash)
+    }
+    static func leave(_ t: Double) -> LetterPose {
+        let crouch = sin(min(1, max(0, t / 0.09)) * Double.pi / 2) * 0.28
+        let go = min(1, max(0, (t - 0.08) / 0.14))
+        return LetterPose(y: -1.4 * go * go, w: 1 + crouch * 0.6 * (1 - go), h: 1 - crouch * (1 - go))
+    }
+}
+
 final class TitleWords {
     static let on = UserDefaults.standard.string(forKey: "titlewords") != "classic"
 
     // titlespots.js: the tightest the frame gets, the air round the words, and what the small print takes.
     private static let MIN_ZOOM = 15.7, MARGIN = 0.07, FOOT = 0.09
     /// `WORDS`' caps, which the kit's meshes are built at.
-    private static let BUILT = ["play": 7.5, "settings": 2.1, "credits": 2.1]
+    private static let BUILT = ["play": 7.5, "settings": 2.1, "credits": 2.1, "scores": 1.9]
     private static let GLOW = 0.2, GLOW_HOT = 0.55
-    private static let STAGGER = 0.13, LEAD = 0.25
-    private static let RISE = (k: 150.0, c: 15.0)
-    private static let SINK_SECONDS = 0.28
+    private static let LEAD = 0.25
+    /// How long a letter takes to leave what it was doing for its exit.
+    private static let TURN = 0.06
     private static let DRIFT = 0.7, DRIFT_PERIOD = 46.0
     private static let MIN_TAP = 44.0
 
     private final class Word {
+        enum State { case gone, coming, leaving }
         let node: KitNode
-        var up = 0.0, v = 0.0, wait = 0.0, press = 0.0, hot = 0.0
-        init(_ node: KitNode) { self.node = node }
+        let letters: [KitNode]
+        /// Each letter's pose as it stands, and the one it left from: nil is out of sight.
+        var pose: [LetterPose?], from: [LetterPose?]
+        var state = State.gone, t = 0.0, press = 0.0, hot = 0.0
+        init(_ node: KitNode, _ letters: [KitNode]) {
+            self.node = node
+            self.letters = letters
+            pose = letters.map { _ in nil }
+            from = pose
+        }
     }
 
     private let group: KitNode
@@ -64,16 +102,19 @@ final class TitleWords {
     private var shape = "wide"
     private var holding = false
     private var shown = false
+    private var lead = 0.0
     private var streetClear = false
     /// The word under a thumb, and the one a controller is on. UI/TitleView.swift writes both.
     var pressed: String?
     var picked: String?
+    /// Whether the player has a leaderboard, which is what SCORES opens.
+    var scores = false
 
     /// nil without the kit's letters or a plan for them, and the title keeps its flat menu.
     init?(kit: Kit, traffic: Traffic, plans: [String: TitlePlan], reducedMotion: Bool) {
         guard TitleWords.on, let group = kit.node("title-words"), let wide = plans["wide"], plans["tall"] != nil else { return nil }
-        let words = wide.words.compactMap { kit.node("title-word-\($0.key)").map(Word.init) }
-        guard words.count == wide.words.count else { return nil }
+        let words = wide.words.compactMap { spot in kit.node("title-word-\(spot.key)").map { Word($0, kit.children(of: $0)) } }
+        guard words.count == wide.words.count, words.allSatisfy({ !$0.letters.isEmpty }) else { return nil }
         self.group = group
         self.words = words
         self.traffic = traffic
@@ -89,10 +130,10 @@ final class TitleWords {
             w.node.setPosition(spot.x, 0, spot.z)
             w.node.setScale(spot.cap / TitleWords.BUILT[spot.key]!)
             w.node.quaternion = simd_quatf(angle: spot.axis == "z" ? .pi / 2 : 0, axis: SIMD3(0, 1, 0))
-            w.up = 0
-            w.v = 0
+            w.state = .gone
         }
     }
+    private func on(_ spot: TitleSpot) -> Bool { spot.key != "scores" || scores }
 
     /// The title is up, or the run has it now.
     func hold(_ on: Bool) {
@@ -103,7 +144,7 @@ final class TitleWords {
     }
     /// Words up, or down for a page.
     func show(_ on: Bool) {
-        if on && !shown { for (n, w) in words.enumerated() { w.wait = TitleWords.LEAD + Double(n) * TitleWords.STAGGER } }
+        if on && !shown { lead = TitleWords.LEAD }
         shown = on
         if !on { pressed = nil }
     }
@@ -115,7 +156,7 @@ final class TitleWords {
         for car in traffic.cars {
             if car.isTaxi || car.crashed || car.staged { continue }
             let crossing = car.turn.map { shut.contains($0.inLane) || shut.contains($0.outLane) } ?? false
-            let onIt = plan.words.contains { $0.holds(car.x, car.z) }
+            let onIt = plan.words.contains { on($0) && $0.holds(car.x, car.z) }
             if !shut.contains(car.lane.id) && !crossing && !onIt { continue }
             // A guest or a cop is its owner's to move, and drives off by itself.
             if car.police || car.guest || !traffic.reviveCar(car) { left += 1 }
@@ -132,7 +173,8 @@ final class TitleWords {
             stand()
             if holding { setClosedLanes(plan.lanes, "title"); streetClear = false }
         }
-        let f = TitleWords.frameOf(plan.words, aspect)
+        // Scores fits inside the frame of the others, so the camera stays put when it comes up.
+        let f = TitleWords.frameOf(plan.words.filter { $0.key != "scores" }, aspect)
         if still { return f }
         let a = t / TitleWords.DRIFT_PERIOD * Double.pi * 2
         let s = sin(a) * TitleWords.DRIFT
@@ -166,36 +208,51 @@ final class TitleWords {
     func update(_ dt: Double) {
         if holding && !streetClear { streetClear = clearStreet() }
         let want = holding && shown && streetClear
+        if want && lead > 0 { lead -= dt }
         var any = false
-        for (w, spot) in zip(words, plan.words) {
-            if want {
-                if w.wait > 0 { w.wait -= dt }
-                else if still { w.up = 1 }
-                else {
-                    // In small steps: a long frame would throw the spring.
-                    var left = min(dt, 0.1)
-                    while left > 1e-5 {
-                        let h = min(left, 1.0 / 120)
-                        w.v += ((1 - w.up) * TitleWords.RISE.k - w.v * TitleWords.RISE.c) * h
-                        w.up += w.v * h
-                        left -= 1.0 / 120
-                    }
-                }
-            } else {
-                w.v = 0
-                w.up = still ? 0 : max(0, w.up - dt / TitleWords.SINK_SECONDS)
+        for (n, (w, spot)) in zip(words, plan.words).enumerated() {
+            w.t += dt
+            if want && on(spot) {
+                if w.state == .gone && lead <= 0 { w.state = .coming; w.t = 0 }
+            } else if w.state == .coming {
+                w.state = .leaving
+                w.t = 0
+                w.from = w.pose
             }
+            if w.state == .leaving && w.t > LetterAnim.LEAVE_LENGTH + LetterAnim.LEAVE_LETTER * Double(w.letters.count) { w.state = .gone }
             let k = 1 - exp(-dt * 18)
             w.press += ((pressed == spot.key ? 1 : 0) - w.press) * k
             w.hot += ((picked == spot.key ? 1 : 0) - w.hot) * k
-            // The kit's letters are baked at `GLOW`.
-            w.node.glow = Float((TitleWords.GLOW + (TitleWords.GLOW_HOT - TitleWords.GLOW) * max(w.hot, w.press)) / TitleWords.GLOW)
-            // Up and down through the road, like something on a lift: the ground hides what is under it.
-            w.node.position.y = Float(-(1 - w.up) * (spot.cap + 0.4) - w.press * spot.cap * 0.16)
-            w.node.visible = w.up > 0.002
+            w.node.visible = w.state != .gone
             any = any || w.node.visible
+            if !w.node.visible { continue }
+            // The kit's letters are baked at `GLOW`.
+            let glow = Float((TitleWords.GLOW + (TitleWords.GLOW_HOT - TitleWords.GLOW) * max(w.hot, w.press)) / TitleWords.GLOW)
+            w.node.position.y = Float(-w.press * spot.cap * 0.16)
+            let built = TitleWords.BUILT[spot.key]!
+            for (i, letter) in w.letters.enumerated() {
+                let pose = letterPose(w, n, i)
+                w.pose[i] = pose
+                letter.glow = glow
+                guard let p = pose else { letter.visible = false; continue }
+                letter.visible = true
+                letter.position.y = Float(p.y * built)
+                letter.scale = SIMD3(Float(p.w), Float(p.h), Float(p.w))
+            }
         }
         group.visible = any
+    }
+
+    private func letterPose(_ w: Word, _ n: Int, _ i: Int) -> LetterPose? {
+        if w.state == .coming {
+            let t = w.t - Double(n) * LetterAnim.WORD - Double(i) * LetterAnim.LETTER
+            return still || t > LetterAnim.LENGTH * 2 ? LetterPose() : t <= 0 ? nil : LetterAnim.come(t)
+        }
+        let t = w.t - Double(i) * LetterAnim.LEAVE_LETTER
+        guard !still, t <= LetterAnim.LEAVE_LENGTH, let from = w.from[i] else { return nil }
+        if t <= 0 { return from }
+        let pose = LetterAnim.leave(t)
+        return t < TitleWords.TURN ? from.mix(pose, t / TitleWords.TURN) : pose
     }
 
     /// titlewords.js `layout`: the buttons over the words as this frame draws them, to the point.

@@ -266,6 +266,7 @@ import { createShiftStart } from './game/shiftstart.js';
 import { createHomeScreenTip } from './game/homescreen.js';
 import { createTitleScreen, TITLE_CAM } from './game/titlescreen.js';
 import { TITLE_WORDS, createTitleWords } from './game/titlewords.js';
+import { titleTrack } from './game/titletrack.js';
 import { kerbTraffic } from './game/titlespots.js';
 import { bikeLines } from './city/markings.js';
 import { BACKSTORY_VOICES, backstoryMode, backstoryVoiced, tellBackstory, wantsBackstory } from './game/backstory.js';
@@ -10626,12 +10627,12 @@ const titleWords = wantsTitle && TITLE_WORDS && TITLE_CAM === 'slide' && !BACKDR
     bikes: bikeLines(),
     // Not `opening`: it is made further down, and with nothing to stand by Play stood by the middle of the map.
     near: garage?.site.focus ?? null,
-    clear: (() => {
-      const under = ltrain ? viaductOpen(planLTrain(), {
-        under: LTRAIN_DIMENSIONS.DECK_UNDERSIDE - 0.3, top: LTRAIN_DIMENSIONS.DECK_TOP + 3.6,
-        half: LTRAIN_DIMENSIONS.DECK_HALF_W + 0.4,
-      }) : () => true;
-      return (x, y, z) => sightlineClear(x, y, z) && under(x, y, z);
+    ...(() => {
+      const { withTrain, bare } = titleTrack(ltrain ? planLTrain() : null);
+      return {
+        clear: (x, y, z) => sightlineClear(x, y, z) && withTrain(x, y, z),
+        clearTrack: (x, y, z) => sightlineClear(x, y, z) && bare(x, y, z),
+      };
     })(),
     blocked: [
       ...(ltrain ? (() => { const plan = planLTrain(); return plan ? plan.columns.map((a) => ({ ...plan.world(a), r: 1.2 })) : []; })() : []),

@@ -1069,7 +1069,8 @@ ported (from `native-modes`, `Game/`):
   (`standTitleWords`, tools/rrsc.mjs, in by `node tools/kitgraft.mjs --names title-words`), and where they
   stand is planned on the web side for the app's one city, wide and upright (`title` in Data/opening.json,
   tools/openingstate.mjs), so the app has no planner. `UI/TitleView.swift` lays an empty button over each
-  word. Scores, which only a signed-in player has, is small in the bottom corner. `-titlewords classic` is
+  word. SCORES is a word like the others that only a signed-in player has. The letters are nodes of their own,
+  posed by `LetterAnim`, the web's `hop` (game/titleanim.js). `-titlewords classic` is
   the flat menu over the slide below; `-story classic` has it too.
 - **The flat title is the first screen, over the city on a slow slide** (`Game/TitleScreen.swift`,
   `Game/TitleCam.swift`; the web's default `?titlecam=slide`). While the title holds, the top rung of

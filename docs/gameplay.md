@@ -142,13 +142,19 @@ drives through it: `TRACK` is what a wide truck needs either side. PLAY is a blo
 so the street crossing under it is shut while the title is up (`setClosedLanes(…, 'title')`) and
 whatever was on it is dealt somewhere else before the letters rise. Each spot is scored on how much of
 the word the camera sees past buildings, trees, the L and the parked ramp trucks, and on how near the
-garage it is, since Play ends at the garage door. The small two are placed off Play by `LIKES`:
+garage it is, since Play ends at the garage door. The small ones are placed off Play by `LIKES`:
 Settings below it and Credits off to the right on a wide screen, both below it on a tall one. Credits
 stands along a far kerb rather than down the middle, and would most like the river lawn's (where Tyler
 drew it). That kerb has a bike lane, so there it stands in the car lane between the bike lane and the
 planted median, and that lane is shut along with Play's; along a kerb with no bike lane it takes the 0.6 units the cars
 leave, and nothing is shut. A city with no room
 gets the flat list.
+
+**Scores is a fourth word, for a player with a leaderboard**: signed in to Game Center in the app, so never on
+the web. It stands down the middle of the street below the garage, beside the L (Tyler's red mark, 2026-12-29).
+Sign-in can settle with the title already up, so it is fitted in last, in the room the other three leave inside
+their own frame (`fitScores`), and coming up moves nothing. A train on the L can cover its end for a second.
+Where there is no room for it the app would keep the flat label; the app's own city has room.
 
 **The camera holds nearly still** on the three words (`frameOf`), adrift by 0.7 of a unit so it feels
 held by a hand. It never goes tighter than `MIN_ZOOM`, and turning the phone plans the words again.
@@ -158,7 +164,13 @@ held by a hand. It never goes tighter than `MIN_ZOOM`, and turning the phone pla
 (`clip-path`) and moved with it every frame. So taps, Tab, the game pad's ring and a screen reader all work as
 they did on the flat list, and there is no raycast. A word glows under the mouse or the
 ring and dips into the road when pressed; opening a page or pressing Play sends all three down. They
-come back up with a small bounce, or simply appear under reduced motion. The roadworks wait for Play,
+come back when the menu does, or simply appear under reduced motion.
+
+**The letters come and go one at a time** (`src/game/titleanim.js`, pure): each is a mesh of its own, and each
+is thrown out of the road, stretched, and lands with a squash, left to right and Play first (Tyler, 2026-12-29:
+"each letter pops up then out w/ a little overshoot", and then "I think I like hop!" of three). To leave it
+crouches and drops back through, the longest word in under 0.4 seconds, and nothing waits for it.
+`?titleanim=classic` is the whole word rising as one. The roadworks wait for Play,
 so no trench opens through a letter.
 
 **It parks the run the way the Home Screen tip does.** `parked()` in `main.js` is the one gate both

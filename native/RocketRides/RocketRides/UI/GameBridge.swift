@@ -423,6 +423,7 @@ extension GameUI {
             model.put(\.hudReady, !game.openingBusy && !(game.shell?.tutorialTalking ?? false) && !game.visitAway)
             model.put(\.pedalsReady, game.pedalsDue && !game.visitAway)
         }
+        game.titleWords?.scores = model.scoresRow
         game.titleWords?.show(model.screen == .title && model.titlePage == .menu && !model.titleTelling)
         model.put(\.titleWords, model.titleUp ? game.titleWords?.boxes(target: game.camera.state.target, zoom: game.camera.viewZoom(),
                                                                        width: size.width, height: size.height) : nil)
