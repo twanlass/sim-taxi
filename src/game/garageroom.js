@@ -47,11 +47,16 @@ const FRAME = { wide: 8.4, tall: 7.9, y: 2.95 };
  */
 const SUN_FROM = new THREE.Vector3(0.42, 1.25, 0.4).normalize();
 const SUN_POWER = 4.4;
-const FILL_POWER = 0.2;
+const FILL_POWER = 1.3;
+/**
+ * Half the width of the shadow map in here, round the lift, seen from the lamp: the taxi, the chest and the door. Fitted
+ * to the view like the street's it came out 32, and every edge was a saw (Tyler, 2026-12-28: "shadows look pretty bad").
+ */
+const SHADOW_HALF = 8.5;
 /** How bright the sign's light on the walls and the daylight at the door are, and how far each blooms (Tyler, 2026-12-28). */
-const GLOW = { sign: 1.15, door: 1.55, signBloom: 16, doorBloom: 5 };
+const GLOW = { sign: 0.8, door: 0.6, signBloom: 16, doorBloom: 6 };
 /** The street's bloom is a smudge round a brake light; in here two lamps light the room (Tyler: "need some bloom"). */
-const BLOOM = { strength: 0.8, reach: 0.7 };
+const BLOOM = { strength: 0.15, reach: 0.85 };
 /** World units in front of and behind the taxi's middle that are sharp, and that are as soft as it gets. */
 const FOCUS = { sharp: 2.1, soft: 6.2, size: 0.013 };
 
@@ -120,7 +125,7 @@ function createPuffs(mesh, rand) {
 
 export function createGarageVisit({
   scene, sun, hemi, group, taxi, setParts, partMesh, updatePaint, damage, sparks, dust, flame, rideHeight = () => 0, setHeadlights = () => {}, setGlove = () => {}, setDog = () => {}, setMohawk = () => {}, setFez = () => {},
-  setShadowGround = () => {}, setFocus = () => {}, setBloom = () => {}, glint = null, viewport, insets, cut, rand = Math.random, createMenu = createGarageCards,
+  setShadowRoom = () => {}, setFocus = () => {}, setBloom = () => {}, glint = null, viewport, insets, cut, rand = Math.random, createMenu = createGarageCards,
 }) {
   const room = createGarageRoom();
   room.group.position.y = UP;
@@ -626,7 +631,7 @@ export function createGarageVisit({
     hemi.groundColor.set(GARAGE_ROOM.bounce);
     setFocus(FOCUS, STANDOFF);
     setBloom(BLOOM);
-    setShadowGround(UP, 7);
+    setShadowRoom(SHADOW_HALF);
     setHeadlights(0);
     // Put away while the car is in here on the game's terms, and it is what the card is selling.
     setGlove(0);
@@ -647,7 +652,7 @@ export function createGarageVisit({
     hemi.groundColor.copy(was.ground);
     setFocus(null);
     setBloom(null);
-    setShadowGround(0);
+    setShadowRoom(null);
     setGhostOutlines(group, was.outlined);
   }
   function close() {

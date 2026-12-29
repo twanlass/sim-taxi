@@ -9,17 +9,17 @@ const swaps = {
   'src/palette.js': [['export const GARAGE_ROOM = Object.freeze({', 'export const GARAGE_ROOM = window.__room_colors = ({'], ['export const PALETTE = {', 'export const PALETTE = window.__palette = {']],
   'src/geometry/garageroom.js': [
     ['export const ROOM = Object.freeze({', 'export const ROOM = window.__room_size = ({'],
-    ['Object.freeze(new THREE.Vector3(0.4872, 0.225, 0.8438).normalize())', '(window.__room_view = new THREE.Vector3(0.4872, 0.225, 0.8438).normalize())'],
+    ['Object.freeze(new THREE.Vector3(0.483, 0.2588, 0.8365).normalize())', '(window.__room_view = new THREE.Vector3(0.483, 0.2588, 0.8365).normalize())'],
     ['const SPOT = {', 'const SPOT = window.__spot = {'],
-    ['* (k + (1 - k) * 0.06)', `* (k + (1 - k) * ${L}.blue)`],
+    ['* (k + (1 - k) * 0.03)', `* (k + (1 - k) * ${L}.blue)`],
     ['const CHEST = [-5.25, 0, -1.95, [0, 1.24, 0]];', 'const CHEST = window.__chest = [-5.25, 0, -1.95, [0, 1.24, 0]];'],
-    ['b.at(-5.3, 0, 5.75, [0, Math.PI / 2 + 0.1, 0])', `b.at(${L}.hoistX, 0, ${L}.hoistZ, [0, Math.PI / 2 + 0.1, 0])`],
+    ['smoothstep(1 - off, 0, BEAM_EDGE + 1e-3)', `smoothstep(1 - off, 0, ${L}.beamEdge + 1e-3)`],
     ['export function createGarageRoom() {', 'window.__build_room = () => createGarageRoom();\nexport function createGarageRoom() {'],
   ],
   'src/game/garageroom.js': [
     ['const FOCUS = {', 'const FOCUS = window.__focus = {'],
     ["import { BODY_EULER_ORDER } from '../util/geo.js';", "import { BODY_EULER_ORDER, setShadowTint, shadowTint } from '../util/geo.js';\nconst SHADE = shadowTint().amount;"],
-    ['    setShadowGround(UP, 7);\n', `    setShadowGround(UP, 7);
+    ['    setShadowRoom(SHADOW_HALF);\n', `    setShadowRoom(SHADOW_HALF);
     window.__relight = () => {
       const l = ${L};
       const az = l.sunTurn * Math.PI / 180, el = l.sunHeight * Math.PI / 180;

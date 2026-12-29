@@ -764,6 +764,7 @@ if (new URLSearchParams(location.search).get('shadowcull') === 'classic') shadow
 // the whole island every frame. `busy` is the classic entrance wave, which grows static geometry in
 // its vertex shader — declared further down, so read through a function.
 let frameCamera = null;
+let islandShadow = null;   // half its width, kept while the garage borrows it
 const splitShadow = GPU && sun.castShadow
   && new URLSearchParams(location.search).get('shadowsplit') !== 'classic'
   ? createSplitShadow(sun, {
@@ -2176,7 +2177,15 @@ const garageShop = garagePage || !garageShopOn || shot
     flame: { update: (...args) => locoFlame.update(...args) },
     setHeadlights: (level) => taxiHeadlights?.setLevel(level),
     setGlove: traffic.setTaxiGlove, setDog: traffic.setDog, setMohawk: traffic.setMohawk, setFez: traffic.setFez,
-    setShadowGround: (y, top) => splitShadow?.setGround(y, top),
+    setShadowRoom: (half) => {
+      splitShadow?.setRoom(half);
+      // The one map of the WebGL frame covers the island: 0.14 units a texel, for a room 14 across.
+      const cam = sun.shadow.camera;
+      islandShadow ??= cam.right;
+      cam.right = cam.top = half ?? islandShadow;
+      cam.left = cam.bottom = -cam.right;
+      cam.updateProjectionMatrix();
+    },
     // WebGPU only: the WebGL frame has no depth of everything drawn to blur by.
     setFocus: (range, distance) => gpuFrame?.setFocus(range, distance),
     // How much of the bloom reaches the frame and how far it spreads; null for the street's.

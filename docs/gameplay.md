@@ -5703,8 +5703,9 @@ Opening it costs no load: its shaders are linked with the rest at boot (`warm`).
   neon's wash are painted into the vertices.
 - **The taxi stands in a spotlight, and the spotlight is paint** (Tyler, 2026-12-28: "we lost the spotlight effect").
   `SPOT` in `geometry/garageroom.js` darkens the room's vertex colors away from a pool on the floor, and `BEAM` is
-  an additive cone over it. The lift, the chest and the hoist cast real shadows from the turned sun: `main.js` fits
-  the moving shadow map to whichever camera draws the frame, since the street camera's fit leaves the room out.
+  an additive cone over it, faded toward its sides as seen from the room's one view. The lift and the chest cast
+  real shadows from the turned sun, in a shadow map of the room's own width while the visit lasts (`SHADOW_HALF`,
+  `setRoom` in `game/splitshadow.js`): fitted to the view like the street's, its edges were saws.
 - **The neon and the gap under the door glow** through the game's own bloom (`GLOW` and `BLOOM` in
   `game/garageroom.js`; the street's strength comes back on the way out). The neon tube takes no ink line, which
   covered all of so thin a tube. The smoke takes none either (`inkThrough` in `game/inkclass.js`).

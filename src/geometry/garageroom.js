@@ -32,7 +32,7 @@ export const ROOM = Object.freeze({
   ringIn: 3.05, ringOut: 3.4,
 });
 /** The one direction it is looked at from: Tyler's framing on the page, a low three-quarter view from the front right. */
-export const ROOM_VIEW = Object.freeze(new THREE.Vector3(0.4872, 0.225, 0.8438).normalize());
+export const ROOM_VIEW = Object.freeze(new THREE.Vector3(0.483, 0.2588, 0.8365).normalize());
 const D = ROOM.back;
 const L = ROOM.left;
 const BACK = D + 0.2;     // the back wall's face
@@ -133,9 +133,11 @@ function card(w, h, r = 0) {
  * Painted, like every light in here. The sun does the shading and the shadow, from nearly overhead so
  * that it agrees with the lamp; this is where that light is let through.
  */
-const SPOT = { x: 0, z: 0.2, radius: 5, soft: 1.05, spill: 0.15, pool: 7.3, dark: 0.03, top: 13 };
+const SPOT = { x: 0, z: 0.2, radius: 5, soft: 1.55, spill: 0.15, pool: 7.3, dark: 0.03, top: 13 };
 /** How much of the beam itself shows in the air. */
 const BEAM = 0.13;
+/** How much of the beam's half width fades out toward its sides, 0 to 1: at 0 it is a sheet cut out with scissors. */
+const BEAM_EDGE = 1;
 /** How lit the room is here, 0 to 1. */
 export function lampAt(x, y, z) {
   const { radius, soft, spill, pool, dark, top } = SPOT;
@@ -150,7 +152,7 @@ function dim(geo) {
   const c = geo.attributes.color;
   for (let i = 0; i < p.count; i++) {
     const k = lampAt(p.getX(i), p.getY(i), p.getZ(i));
-    c.setXYZ(i, c.getX(i) * k, c.getY(i) * k, c.getZ(i) * (k + (1 - k) * 0.06));
+    c.setXYZ(i, c.getX(i) * k, c.getY(i) * k, c.getZ(i) * (k + (1 - k) * 0.03));
   }
   return geo;
 }
@@ -329,26 +331,6 @@ function floorTools(b) {
   for (const [x, z] of [[-4.95, -0.95], [-4.72, -1.12], [-5.02, -2.35]]) b.cyl(0.07, 0.06, C.steel, x, 0.03, z, { sides: 6, soft: 0, finish: FINISH.METAL });
 }
 
-/** The engine hoist, parked against the left wall. */
-function hoist(b) {
-  const g = b.at(-5.3, 0, 5.75, [0, Math.PI / 2 + 0.1, 0]);
-  const wheel = { turn: [Math.PI / 2, 0, 0], sides: 14 };
-  for (const s of [-1, 1]) {
-    g.bar([-0.3, 0.3, s * 0.3], [2.5, 0.3, s * 0.72], 0.15, C.blueDark);
-    g.cyl(0.13, 0.09, C.rubber, -0.3, 0.13, s * 0.3, wheel);
-    g.cyl(0.13, 0.09, C.rubber, 2.4, 0.13, s * 0.7, wheel);
-  }
-  g.bar([-0.3, 0.3, -0.42], [-0.3, 0.3, 0.42], 0.16, C.blueDark);
-  g.bar([0, 0.3, 0], [0, 2.5, 0], 0.19, C.blueDark);
-  g.bar([-0.25, 2.44, 0], [1.75, 3.2, 0], 0.2, C.blueDark);
-  g.bar([1.6, 3.14, 0], [3.1, 3.71, 0], 0.14, C.hazard);
-  g.bar([0.08, 1.1, 0], [0.62, 2.02, 0], 0.15, C.rubber);
-  g.bar([0.6, 1.98, 0], [1.02, 2.88, 0], 0.075, C.chrome, { finish: FINISH.CHROME });
-  for (let i = 0; i < 9; i++) g.ring(0.055, 0.016, C.steel, 3.04, 3.55 - i * 0.085, 0, { turn: [0, ((i % 2) * Math.PI) / 2, 0], scale: [1, 1.25, 1], finish: FINISH.METAL });
-  g.ball(0.09, C.red, 3.04, 2.75, 0);
-  g.ring(0.13, 0.035, C.steel, 3.04, 2.52, 0, { arc: 4.5, turn: [0, 0, Math.PI * 0.62], finish: FINISH.METAL });
-}
-
 /** License plates, each hung a little crooked, in the open wall over the corkboard. */
 const PLATES = [
   { text: 'TDUB', top: 'CLOUD CITY', w: 1.1, bg: C.hazard, ink: C.ink, at: [-5.6, 4.0, -0.04] },
@@ -481,16 +463,20 @@ function neonWashGeometry() {
 
 /**
  * The spotlight's beam: the far half of its cone (it is drawn from the inside), so it hangs behind the
- * taxi and never hazes it. Brightest at the lamp and gone by the floor.
+ * taxi and never hazes it. Brightest at the lamp and gone by the floor, and brightest down its middle as
+ * seen from `ROOM_VIEW`, the only place it is looked at from.
  */
 function beamGeometry() {
   const { radius, top } = SPOT;
-  const g = new THREE.CylinderGeometry(0.02, radius, top, 64, 16, true).toNonIndexed().translate(SPOT.x, top / 2, SPOT.z);
+  const g = new THREE.CylinderGeometry(0.02, radius, top, 128, 16, true).toNonIndexed().translate(SPOT.x, top / 2, SPOT.z);
   const p = g.attributes.position;
   const c = new THREE.Color(C.lamp);
   const out = new Float32Array(p.count * 3);
+  const across = Math.hypot(ROOM_VIEW.x, ROOM_VIEW.z);
   for (let i = 0; i < p.count; i++) {
-    const k = Math.min(1, p.getY(i) / 7) ** 1.2;
+    const [x, z] = [p.getX(i) - SPOT.x, p.getZ(i) - SPOT.z];
+    const off = Math.abs(x * ROOM_VIEW.z - z * ROOM_VIEW.x) / across / Math.hypot(x, z);   // 0 in the middle, 1 at the side
+    const k = Math.min(1, p.getY(i) / 7) ** 1.2 * THREE.MathUtils.smoothstep(1 - off, 0, BEAM_EDGE + 1e-3);
     out[i * 3] = c.r * k; out[i * 3 + 1] = c.g * k; out[i * 3 + 2] = c.b * k;
   }
   g.deleteAttribute('uv');
@@ -540,7 +526,7 @@ export function createGarageRoom() {
   mesh('shell', dim(mergeGeometries(s.lists.matte)), propMaterial({ smooth: true }), { cast: false });
 
   const b = bench();
-  door(b); wrenchBoard(b); toolChest(b); floorTools(b); hoist(b); plates(b); corkboard(b);
+  door(b); wrenchBoard(b); toolChest(b); floorTools(b); plates(b); corkboard(b);
   b.cyl(0.62, 0.1, C.iron, 0, 0.06, 0, { finish: FINISH.METAL });
   mesh('props', dim(mergeGeometries(b.lists.matte)), propMaterial({ smooth: true }));
   const metal = dim(mergeGeometries(b.lists.metal));
