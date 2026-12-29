@@ -37,7 +37,8 @@ export function bakeClock() {
   scene.add(sun, new T.HemisphereLight('#dfe9ff', '#8a7f73', 0.7));
 
   const red = new T.MeshPhysicalMaterial({ color: C.enamel, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.12 });
-  const steel = new T.MeshStandardMaterial({ color: C.chrome, metalness: 0.9, roughness: 0.2 });
+  // All one yellow, no silver (Tyler, 2026-12-28).
+  const steel = red;
   const dark = new T.MeshStandardMaterial({ color: C.hammer, roughness: 0.5 });
   const ink = new T.MeshBasicMaterial({ color: C.ink, side: T.BackSide });
   ink.onBeforeCompile = (s) => {

@@ -263,6 +263,60 @@ enum Wipe {
     static let OUT_MS = 160.0
     static let HOLD_MS = 90.0
     static let IN_MS = 300.0
+    /// As black as it goes. At a full 1 Core Animation drops the game's layer from under it, stops handing
+    /// drawables back, and the next frame waits out `nextDrawable()`'s whole second. This is under one level of 255.
+    static let BLACK = 0.997
+}
+
+/// The beats of a cut to black, stepped a frame at a time (UI/FlowViews.swift `WipeView`). Not on timers: a
+/// frame that stalls (the garage's first) used to eat the rest of the fade, and the room came up fully lit.
+struct WipeBeat {
+    enum Phase { case out, black, hold, lift, done }
+    /// A frame longer than this moves the fade no further than one of this, so it is always seen whole.
+    static let LONGEST = 34.0
+    /// Frames in a row under `SMOOTH` that say what is behind the black has been drawn, and the longest it is waited for.
+    static let SETTLED = 3
+    static let SMOOTH = 50.0
+    static let PATIENCE = 1500.0
+
+    let holdMs: Double
+    private(set) var phase = Phase.out
+    /// How dark, 0...1. A cut over one still lifting starts from that one's.
+    private(set) var dark: Double
+    private let from: Double
+    private var ms = 0.0
+    private var smooth = 0
+
+    init(holdMs: Double, from: Double = 0) {
+        self.holdMs = holdMs
+        self.from = from
+        dark = from
+    }
+    /// One frame of `gap` wall ms. True on the one to run `atBlack` on: black has been on the screen for a frame.
+    mutating func step(_ gap: Double) -> Bool {
+        let dt = min(max(0, gap), WipeBeat.LONGEST)
+        switch phase {
+        case .out:
+            ms += dt
+            // cssEaseIn and cssEaseOut's curves.
+            dark = from + (1 - from) * CubicBezier.easeIn(min(1, ms / Wipe.OUT_MS))
+            if ms >= Wipe.OUT_MS { phase = .black }
+        case .black:
+            phase = .hold
+            ms = 0
+            return true
+        case .hold:
+            ms += gap
+            smooth = gap < WipeBeat.SMOOTH ? smooth + 1 : 0
+            if ms >= holdMs && (smooth >= WipeBeat.SETTLED || ms >= WipeBeat.PATIENCE) { phase = .lift; ms = 0 }
+        case .lift:
+            ms += dt
+            dark = CubicBezier.easeIn(1 - min(1, ms / Wipe.IN_MS))
+            if ms >= Wipe.IN_MS { phase = .done; dark = 0 }
+        case .done: break
+        }
+        return false
+    }
 }
 
 enum DayCardPace {

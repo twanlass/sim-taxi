@@ -445,7 +445,8 @@ The black is the feature, not decoration. `opening.skip()` is `settle()` plus on
 no reason to do: it **snaps** the camera to `restFraming()` at play zoom, from fifteen units off a
 garage door. Done in plain sight that is either a jump cut across a third of the map or a second of
 easing — the wait the player just asked to be let out of. Under the black it costs one invisible
-frame, which is what a cut is for. `game/wipe.js` owns the cover: 160ms out, a 90ms hold, 300ms
+frame, which is what a cut is for. `game/wipe.js` owns the cover: 160ms out, a 90ms hold,
+then however long what is behind it takes to be drawn (three smooth frames, 1.5s at most), and 300ms
 back. The hold is what makes it read as a cut rather than a stutter, and the fade in is slower than
 the fade out because going to black answers the press while coming back *is* the game arriving.
 
@@ -3323,6 +3324,11 @@ a lunch rush or Santa's presents have the taxi, and when the next shift starts (
 answers pointer events, since iOS sends no click for a third finger. `?shiftdone=classic` is a
 compact card and no button.
 
+The button is a yellow torn scrap with SHOP in the headline face, the paper of the racer's
+[offer](#speech-bubbles) (Tyler, 2026-12-28, off the design canvas), slapped down as the bubbles are. `tornSheet` tears
+it, `#shop-now.is-paper` in newspaper.css is the rest, and its place is `#shop-now` in index.html. `?shopbutton=classic` is
+[the pill](gameplay-history.md#the-shop-pill-until-2026-12-28).
+
 **Shift 1 starts as soon as the taxi is the player's, and the first rider counts** (`beginFirstShift` in
 main.js, Tyler, 2026-12-26: "why doesn't the first shift start right away?"). It used to wait for an
 untimed ride's drop-off, every run. Now only a player who has never finished a ride gets that one
@@ -3352,31 +3358,32 @@ screen, so only the dimming fades in. Behind a shut iris the city comes up out o
 
 ### The shift meter
 
-Top centre in a timed shift (game/shiftmeter.js, Tyler, 2026-12-26): the seconds left as a plain number,
-and beside it how many of the shift's fares are made, as one strip of taxi checkers with a white tick
-between fares. A drop-off slides the yellow on to the next tick; fares over the quota show as "+1" after
-the strip. There are no rider icons in it on purpose: a group of three is one fare, and three heads would
-say three. The checkers are fitted to whole pairs between ticks (`checkerWidth`), so eight fares cut the
-strip as cleanly as three.
+Top centre in a timed shift (game/shiftpaper.js, Tyler, 2026-12-28, off the design canvas): a scrap of the front page with
+the seconds left and the fares made, "1:36 | 2/5", in the headline face under the page's rule. The words it was drawn
+with ("HURRY!", "1 SHORT!", "MADE IT!") were cut as clutter, so colour says it. One rider's head stands for the count
+whatever a fare's size: a head per fare would make a group of three look like three.
 
-- **Quota not in, 20 s left** (`WARN_SECS`): the number goes red and beats on the second. This is the
+- **Quota not in, 20 s left** (`WARN_SECS`): the time is boxed in red and knocks on the second. This is the
   warning a player can act on.
-- **Quota not in, 10 s left** (`ALARM_SECS`): the number shakes loose and a 3D alarm clock bursts out of it,
-  big and spinning, then drops into the number's place and rattles, harder from 5 s. The fares still missing
-  blink red. At the buzzer its bells fly off and a spring comes out of the top.
-- **Quota in**: the number and the strip go green and the clock never comes, or goes back to being a number.
-  An alarm that rang every shift would stop meaning anything.
-- **Off duty**: the countdown (or the event's label) in words over a full green strip.
+- **Quota not in, 10 s left** (`ALARM_SECS`): the time shakes loose and a 3D alarm clock bursts out of it,
+  big and spinning, then drops into its place and rattles, harder from 5 s. The count goes red. At the buzzer
+  its bells fly off and a spring comes out of the top.
+- **Quota in**: the count is boxed in green and runs on past the quota (6/5). The clock never comes, or goes back to
+  being a number. An alarm that rang every shift would stop meaning anything.
+- **Off duty**: "Next shift in 0:19" with the time marked in yellow, or the event's label.
 
 The clock (game/shiftclock.js) is a flipbook, not a live model: `tools/shiftclock.mjs` renders it to
 `assets/hud/shiftclock.webp` (38 pictures) and a 2D canvas draws them for the ten seconds it is up. A second
 WebGL context would have compiled its shaders in the one second that can least afford a hitch. Only the
 number and wedge on its face are drawn live, with the exact affine transform an orthographic camera gives a
 turned face. It moves on the shift's own seconds, so a pause freezes it mid-rattle, and with
-`prefers-reduced-motion` it stands still.
+`prefers-reduced-motion` it stands still. It is one yellow all over (Tyler, 2026-12-28), as is the still one on the
+shift strips, which was drawn off the same model.
 
+`?shiftpaper=classic` is [the number and the checker strip](gameplay-history.md#the-checker-shift-meter-until-2026-12-28)
+(game/shiftmeter.js), which `?shiftstrips=classic` keeps too: its start screen flies that strip into place.
 `?shiftclock=classic` is the notched bar with the mini taxi (game/shiftbar.js), which waves without a timed
-shift (`?timedshift=classic`) still use. The iPhone app has the notched bar: not ported yet.
+shift (`?timedshift=classic`) still use.
 
 ### Between shifts
 

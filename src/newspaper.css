@@ -274,3 +274,51 @@ body.strips-up :is(#pause, #item-slot, #rider-finder-stack, #taxi-finder) { poin
   .speech-paper.speech-docked.speech-perched > .speech > .speech-body, .speech-paper.speech-docked.speech-perched.is-open > .speech > .speech-body,
   .speech-paper.speech-docked.speech-perched.is-closing > .speech > .speech-body { transform: rotate(var(--tilt)); transition: opacity 0.2s ease; }
 }
+
+/* Shop, through the break between two shifts (game/shiftdone.js): the same yellow scrap as an offer's. index.html
+   places it. It turns and lands on `rotate` and `scale`, which leaves `transform` to the press. */
+#shop-now.is-paper {
+  box-sizing: border-box; width: 146px; min-width: 0; height: 52px; padding: 0; border: 0; border-radius: 0; background: none;
+  color: var(--press-ink); font: 400 35px/53px 'Anton', Impact, sans-serif; letter-spacing: 1px; text-transform: uppercase;
+  rotate: -2deg; animation: shop-paper-in 0.24s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+#shop-now.is-paper > svg {
+  position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.42));
+}
+#shop-now.is-paper > span { position: relative; display: block; text-align: center; pointer-events: none; }
+@keyframes shop-paper-in { from { opacity: 0; rotate: -11deg; scale: 1.45; } 35% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { #shop-now.is-paper { animation: shop-now-in 0.3s ease-out; } }
+
+/* The shift's seconds and its fares, top centre (game/shiftpaper.js): a scrap of the front page, its rule along
+   the top. index.html's `#shift-bar` places it. In the px of the board Tyler picked (2026-12-28). */
+#shift-bar.is-paper { width: max-content; height: 41px; text-shadow: none; }
+#shift-bar.is-paper .paper-page {
+  position: relative; box-sizing: border-box; display: flex; align-items: center; height: 40px; padding: 7px 9px 0;
+  rotate: -0.8deg; border-radius: 1.5px; background: var(--press-paper); color: var(--press-ink);
+  box-shadow: 1.5px 4px 0 -0.5px var(--press-fold); filter: drop-shadow(0 2px 2.5px rgba(0, 0, 0, 0.45));
+  font: 400 26px/27px 'Anton', Impact, sans-serif; letter-spacing: 0.4px; text-transform: uppercase; white-space: nowrap;
+}
+#shift-bar.is-paper .paper-page::before {
+  content: ''; position: absolute; left: 7px; right: 7px; top: 3.8px; height: 2.4px; background: currentColor;
+}
+/* A fixed box, so the page does not breathe with every second. */
+#shift-bar.is-paper .paper-time { position: relative; display: grid; place-items: center; width: 56px; height: 27px; }
+#shift-bar.is-paper .paper-time[hidden], #shift-bar.is-paper:not(.is-words) .paper-words { display: none; }
+#shift-bar.is-paper.is-words :is(.paper-line, .paper-rider, .paper-count) { display: none; }
+#shift-bar.is-paper .paper-number { display: block; }
+#shift-bar.is-paper .paper-line { width: 1.5px; height: 25px; margin: 0 8px 0 7px; background: currentColor; }
+#shift-bar.is-paper .paper-rider {
+  display: block; overflow: visible; margin-right: 1px; fill: var(--press-green); stroke: currentColor; stroke-width: 2.6; stroke-linejoin: round;
+}
+#shift-bar.is-paper .paper-count { display: block; padding: 0 3px; }
+#shift-bar.is-paper.is-warn .paper-time { background: var(--press-red); color: var(--press-torn); }
+#shift-bar.is-paper.is-made .paper-count { background: var(--press-green); }
+#shift-bar.is-paper.is-alarm .paper-count { color: var(--press-red); }
+#shift-bar.is-paper.is-alarm :is(.paper-number, .paper-line) { visibility: hidden; }
+#shift-bar.is-paper .shift-clock-alarm {
+  position: absolute; left: 50%; top: 50%; width: 280px; height: 280px; margin: -152px 0 0 -140px; scale: 0.75; pointer-events: none;
+}
+/* Off duty: the words, and the time marked in yellow. */
+#shift-bar.is-paper.is-words .paper-page { padding-inline: 15px; font-size: 22px; }
+#shift-bar.is-paper.is-words .paper-time { width: 47px; margin-left: 6px; background: var(--press-yellow); }
+@media (max-width: 639px) { #shift-bar.is-paper { top: calc(var(--hud-row) + 2px); } }
