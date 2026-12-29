@@ -27,12 +27,12 @@ export const ROOM = Object.freeze({
   /** The back wall's middle, the left wall's middle, and how far the floor runs. */
   back: -6, left: -8, right: 24, front: 22,
   /** The door in the back wall: its middle, its width, how far it stands open. */
-  doorX: -0.5, doorW: 5.4, doorGap: 0.62,
+  doorX: -0.5, doorW: 5.4, doorGap: 0.52,
   /** Hazard ring round the lift. */
   ringIn: 3.05, ringOut: 3.4,
 });
 /** The one direction it is looked at from: Tyler's framing on the page, a low three-quarter view from the front right. */
-export const ROOM_VIEW = Object.freeze(new THREE.Vector3(0.6, 0.32, 1).normalize());
+export const ROOM_VIEW = Object.freeze(new THREE.Vector3(0.4872, 0.225, 0.8438).normalize());
 const D = ROOM.back;
 const L = ROOM.left;
 const BACK = D + 0.2;     // the back wall's face
@@ -133,9 +133,9 @@ function card(w, h, r = 0) {
  * Painted, like every light in here. The sun does the shading and the shadow, from nearly overhead so
  * that it agrees with the lamp; this is where that light is let through.
  */
-const SPOT = { x: 0, z: 0.2, radius: 4.5, soft: 0.35, spill: 0.3, pool: 6, dark: 0.1, top: 13 };
+const SPOT = { x: 0, z: 0.2, radius: 5, soft: 1.05, spill: 0.15, pool: 7.3, dark: 0.03, top: 13 };
 /** How much of the beam itself shows in the air. */
-const BEAM = 0.12;
+const BEAM = 0.13;
 /** How lit the room is here, 0 to 1. */
 export function lampAt(x, y, z) {
   const { radius, soft, spill, pool, dark, top } = SPOT;
@@ -150,7 +150,7 @@ function dim(geo) {
   const c = geo.attributes.color;
   for (let i = 0; i < p.count; i++) {
     const k = lampAt(p.getX(i), p.getY(i), p.getZ(i));
-    c.setXYZ(i, c.getX(i) * k, c.getY(i) * k, c.getZ(i) * (k + (1 - k) * 0.18));
+    c.setXYZ(i, c.getX(i) * k, c.getY(i) * k, c.getZ(i) * (k + (1 - k) * 0.06));
   }
   return geo;
 }
@@ -286,7 +286,7 @@ function wrenchBoard(b) {
 }
 
 /** Rolled out to the edge of the ring with its drawers open to the taxi: it is being worked out of (Tyler, 2026-12-25). */
-const CHEST = [-4.55, 0, -1.25, [0, 1.12, 0]];
+const CHEST = [-5.25, 0, -1.95, [0, 1.24, 0]];
 function toolChest(b) {
   const g = b.at(...CHEST);
   const paint = { finish: FINISH.PAINT };
@@ -331,7 +331,7 @@ function floorTools(b) {
 
 /** The engine hoist, parked against the left wall. */
 function hoist(b) {
-  const g = b.at(-6.4, 0, 5.75, [0, Math.PI / 2 + 0.1, 0]);
+  const g = b.at(-5.3, 0, 5.75, [0, Math.PI / 2 + 0.1, 0]);
   const wheel = { turn: [Math.PI / 2, 0, 0], sides: 14 };
   for (const s of [-1, 1]) {
     g.bar([-0.3, 0.3, s * 0.3], [2.5, 0.3, s * 0.72], 0.15, C.blueDark);
@@ -553,10 +553,10 @@ export function createGarageRoom() {
 
   const light = { cast: false, receive: false };
   const street = bakeColor(new THREE.PlaneGeometry(ROOM.doorW, ROOM.doorGap).translate(ROOM.doorX, ROOM.doorGap / 2, BACK + 0.012), C.street);
-  mesh('street', street, unlitMaterial({ vertexColors: true }), light);
+  const gap = mesh('street', street, unlitMaterial({ vertexColors: true }), light);
   const neon = mesh('neon', neonGeometry(), unlitMaterial({ vertexColors: true }), light);
   const added = () => unlitMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
-  mesh('daylight', daylightGeometry(), added(), light);
+  const daylight = mesh('daylight', daylightGeometry(), added(), light);
   const neonWash = mesh('neon-wash', neonWashGeometry(), added(), light);
   const beam = mesh('beam', beamGeometry(), added(), light);
   beam.material.side = THREE.BackSide;
@@ -575,5 +575,5 @@ export function createGarageRoom() {
   puffs.frustumCulled = false;   // the pool moves, and its bounds are taken once (CLAUDE.md)
   puffs.receiveShadow = true;
   group.add(puffs);
-  return { group, lift, ram, neon, neonWash, puffs };
+  return { group, lift, ram, neon, neonWash, street: gap, daylight, puffs };
 }

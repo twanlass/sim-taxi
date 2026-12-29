@@ -16,7 +16,7 @@ import { createGpuCrt } from './game/gpucrt.js';
 import { inkLookFor } from './game/gpuink.js';
 import { RING_R } from './geometry/targetring.js';
 import { inkAs, inkState } from './game/inkclass.js';
-import { enableGlow } from './game/gpubloom.js';
+import { enableGlow, glowState } from './game/gpubloom.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 // First, before anything builds a material: it patches three's fog chunk for every program.
 import { EDGE_FOG, createEdgeFogFloor, tickEdgeFog } from './game/edgefog.js';
@@ -213,7 +213,7 @@ import { createSirenGlow } from './game/sirenglow.js';
 import { createRobberyGlow } from './game/robberyglow.js';
 import { createRouteLine, routePath, pointAlongPath, ROUTE_OPACITY, ROUTE_BLEND_DEFAULT, pathLook, setPathLook } from './game/routeline.js';
 import { markOccluder } from './game/ssao.js';
-import { markEmissive } from './game/bloom.js';
+import { BLOOM_DEFAULTS, markEmissive } from './game/bloom.js';
 import { renderBudget, decideLooks, createRenderPath } from './game/renderpath.js';
 import {
   propMaterial, setGlossCity, setGlossGlobal, PAINT_UNIFORMS, placeJunctionPaving,
@@ -758,12 +758,15 @@ if (new URLSearchParams(location.search).get('shadowcull') === 'classic') shadow
 // drawn every frame (game/splitshadow.js). `?shadowsplit=classic` is the one 2048² map that redrew
 // the whole island every frame. `busy` is the classic entrance wave, which grows static geometry in
 // its vertex shader — declared further down, so read through a function.
+let frameCamera = null;
 const splitShadow = GPU && sun.castShadow
   && new URLSearchParams(location.search).get('shadowsplit') !== 'classic'
   ? createSplitShadow(sun, {
     staticSize: Math.min(4096, budget.shadowMapSize * 2),
     dynamicSize: budget.shadowMapSize,
-    viewCamera: () => camera,   // declared further down
+    // Whichever camera the frame is drawn through: fitted to the street's while the garage was up, the map
+    // missed the room, and on WebGPU nothing in there had a shadow (2026-12-28).
+    viewCamera: () => frameCamera ?? camera,   // declared further down
     busy: () => cityEntry.running() || Boolean(ltrain?.intro?.running()),
     // Touch screens draw the movers' map every other frame, except while the taxi is fast enough
     // for a frame-old shadow to show (above 1.25 x cruise: 2.7 px of lag at 30 fps; boost's 22.1
@@ -872,6 +875,7 @@ function spanTimestamps() {
 }
 
 function renderFrame(cam = camera) {
+  frameCamera = cam;
   // `?perf`: everything `tick` did before this is the frame's `sim`; the passes name themselves.
   perfPhase('pre');
   // Casters whose shadow cannot reach this camera's view sit the shadow pass out (game/shadowcull.js).
@@ -2160,9 +2164,16 @@ const garageShop = garagePage || !garageShopOn || shot
     flame: { update: (...args) => locoFlame.update(...args) },
     setHeadlights: (level) => taxiHeadlights?.setLevel(level),
     setGlove: traffic.setTaxiGlove, setDog: traffic.setDog, setMohawk: traffic.setMohawk,
-    setShadowGround: (y) => splitShadow?.setGround(y),
+    setShadowGround: (y, top) => splitShadow?.setGround(y, top),
     // WebGPU only: the WebGL frame has no depth of everything drawn to blur by.
     setFocus: (range, distance) => gpuFrame?.setFocus(range, distance),
+    // How much of the bloom reaches the frame and how far it spreads; null for the street's.
+    setBloom: (look) => {
+      const { strength, reach } = look ?? BLOOM_DEFAULTS;
+      Object.assign(glowState, { strength, reach });
+      bloom.set('strength', strength);
+      bloom.set('reach', reach);
+    },
     glint: { fire: (view) => glint?.fire(view), update: (dt) => glint?.update(dt) },
     cut: (atBlack) => { if (!wipe?.cut(atBlack)) atBlack(); },
     // `?garageui=bill` is the paper invoice down the left, in place of the deck of cards.

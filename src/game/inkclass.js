@@ -26,6 +26,14 @@ export const inkStamp = (material, kind) => {
   return material;
 };
 
+/** For smoke and dust: they write no depth, so there is nothing of them to outline, but blending in a class of their own
+ *  punched a hole in the taxi's behind them, and the ink drew its heavy outline round the hole (Tyler, 2026-12-28: "don't
+ *  ink line the smoke"). This leaves what they drift over as it is. */
+export const inkThrough = (material) => {
+  material.mrtNode = mrt({ share: vec4(0) });
+  return material;
+};
+
 const ownClass = uniform(0).onObjectUpdate(({ object, material }) => {
   // A headlight's pool and a disc on the road are light on a surface, not a thing standing there.
   if (material?.transparent && !material.depthWrite) return 0;

@@ -9,37 +9,44 @@ const swaps = {
   'src/palette.js': [['export const GARAGE_ROOM = Object.freeze({', 'export const GARAGE_ROOM = window.__room_colors = ({'], ['export const PALETTE = {', 'export const PALETTE = window.__palette = {']],
   'src/geometry/garageroom.js': [
     ['export const ROOM = Object.freeze({', 'export const ROOM = window.__room_size = ({'],
-    ['Object.freeze(new THREE.Vector3(0.6, 0.32, 1).normalize())', '(window.__room_view = new THREE.Vector3(0.6, 0.32, 1).normalize())'],
+    ['Object.freeze(new THREE.Vector3(0.4872, 0.225, 0.8438).normalize())', '(window.__room_view = new THREE.Vector3(0.4872, 0.225, 0.8438).normalize())'],
     ['const SPOT = {', 'const SPOT = window.__spot = {'],
-    ['* (k + (1 - k) * 0.18)', `* (k + (1 - k) * ${L}.blue)`],
-    ['const CHEST = [-4.55, 0, -1.25, [0, 1.12, 0]];', 'const CHEST = window.__chest = [-4.55, 0, -1.25, [0, 1.12, 0]];'],
-    ['b.at(-6.4, 0, 5.75, [0, Math.PI / 2 + 0.1, 0])', `b.at(${L}.hoistX, 0, ${L}.hoistZ, [0, Math.PI / 2 + 0.1, 0])`],
+    ['* (k + (1 - k) * 0.06)', `* (k + (1 - k) * ${L}.blue)`],
+    ['const CHEST = [-5.25, 0, -1.95, [0, 1.24, 0]];', 'const CHEST = window.__chest = [-5.25, 0, -1.95, [0, 1.24, 0]];'],
+    ['b.at(-5.3, 0, 5.75, [0, Math.PI / 2 + 0.1, 0])', `b.at(${L}.hoistX, 0, ${L}.hoistZ, [0, Math.PI / 2 + 0.1, 0])`],
     ['export function createGarageRoom() {', 'window.__build_room = () => createGarageRoom();\nexport function createGarageRoom() {'],
   ],
   'src/game/garageroom.js': [
     ['const FOCUS = {', 'const FOCUS = window.__focus = {'],
-    ['    setShadowGround(UP);\n', `    setShadowGround(UP);
+    ["import { BODY_EULER_ORDER } from '../util/geo.js';", "import { BODY_EULER_ORDER, setShadowTint, shadowTint } from '../util/geo.js';\nconst SHADE = shadowTint().amount;"],
+    ['    setShadowGround(UP, 7);\n', `    setShadowGround(UP, 7);
     window.__relight = () => {
       const l = ${L};
       const az = l.sunTurn * Math.PI / 180, el = l.sunHeight * Math.PI / 180;
       sun.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(reach).add(sun.target.position);
       sun.intensity = l.sun; sun.color.set(l.lamp);
       hemi.intensity = l.fill; hemi.color.set(l.fillColor); hemi.groundColor.set(l.bounce);
+      // A face out of the sun is pushed toward the shade's blue, and with no sun that is all of them.
+      setShadowTint({ amount: l.lit ? SHADE : 0 });
+      // Lighting off: every face at its own paint's color, from a white sky alone.
+      if (!l.lit) { sun.intensity = 0; hemi.intensity = Math.PI; hemi.color.set('#ffffff'); hemi.groundColor.set('#ffffff'); }
       setFocus(FOCUS, STANDOFF);
+      setBloom({ strength: l.lit ? l.bloom : 0, reach: l.bloomReach });
+      setEmissiveScale(room.neon, l.signBloom); setEmissiveScale(room.street, l.doorBloom); window.__nudge = 1.0001 - (window.__nudge ?? 1) + 1;
     };
     window.__relight();
     window.__garage = { room, bill, scene, wear(parts) { visit.own = parts; on = []; finish(); setParts(parts); }, health(h) { visit.health = h; damage.preview(h >= 1); } };
 `],
-    ['for (const m of [room.neon, room.neonWash]) m.material.color.setScalar(power);', `room.neon.material.color.setScalar(power); room.neonWash.material.color.setScalar(power * ${L}.sign);
-    room.group.getObjectByName('garage-room-daylight').material.color.setScalar(${L}.door);
-    room.group.getObjectByName('garage-room-street').material.color.setScalar(${L}.door);
-    room.group.getObjectByName('garage-room-beam').material.color.setScalar(${L}.beam);`],
+    ['const GLOW = {', 'const GLOW = window.__glow = {'],
+    ['m.material.color.setScalar(GLOW.door)', 'm.material.color.setScalar(GLOW.door * (window.__nudge ?? 1))'],
+    ['    room.neon.material.color.setScalar(power);\n', `    room.neon.material.color.setScalar(power * (window.__nudge ?? 1));\n    room.group.getObjectByName('garage-room-beam').material.color.setScalar(${L}.lit ? ${L}.beam : 0);\n`],
   ],
   'src/game/garagecards.js': [['const FRAME = {', 'const FRAME = window.__frame = {'],
     ['    frame: FRAME,\n', `    frame: FRAME,
     front: window.__front = (id) => { const i = deck.findIndex((c) => c.id === id); if (i > 0) { deck = [...deck.slice(i), ...deck.slice(0, i)]; words(); } },
 `]],
   'src/game/gpuink.js': [['const indoors = Object', 'const indoors = window.__ink = Object']],
+  'src/game/colorgrade.js': [['export const gradeUniform = {', 'export const gradeUniform = window.__grade = {']],
   'src/main.js': [['gpuFrame.setInk(inkLookFor(', `gpuFrame.setInk(!${L}.ink && cam !== camera ? null : inkLookFor(`]],
   // A frame that may not navigate starts again on WebGL by reloading itself.
   'src/util/gpu.js': [['location.replace(`${location.pathname}?${params}`);', "sessionStorage.setItem('bench.webgl', '1'); location.reload();"]],

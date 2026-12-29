@@ -36,7 +36,7 @@ const TOP = 0.7;          // the scale of the one on top
 const PACK_TOP = 0.588;   // and of the pack, which is laid out taller
 const PICK = 0.21;        // and of one that is on the taxi
 /** What the room should fit beside the deck, in world units: closer than the invoice left it. */
-const FRAME = { wide: 7, tall: 6.2, y: 2.98 };
+const FRAME = { wide: 6.73, tall: 5.96, y: 3.15 };
 const REACH = 70;         // px right after which letting go puts it on, and left for the next
 const FLICK = { v: 0.35, d: 18 };   // or this fast, in px a ms, and at least this far
 const TRAIL = 110;        // ms the speed of a flick is taken over

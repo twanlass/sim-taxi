@@ -35,26 +35,27 @@ body.gb-bare #garage-ui > *, body.gb-open #garage-ui > * { visibility: hidden !i
   const gl = read(sessionStorage, 'bench.webgl') === '1' || /renderer=classic/.test(location.search);
   try { localStorage.setItem('simtaxi.mode', 'arcade'); } catch { /* a private window */ }
   window.__flags = '?shop&title=off&intro=classic&tutorial=off&seed=296&run=5' + (window.__extra ?? '') + (gl ? '&renderer=classic' : '');
-  const SAVE = 'garagebench.look';
+  const SAVE = 'garagebench.look.2';
   // [key, label, kind or [from, to, step], the live game's value]
   const GROUPS = [
+    ['Compare', [['lut', 'Color LUT', 'check', true], ['lit', 'Lighting', 'check', true, 1]]],
     ['Spotlight', [
-      ['sun', 'Brightness', [0, 8, .05], 4.4], ['radius', 'Width', [1, 9, .05], 4.5, 1], ['softEdge', 'Soft edge', [0, 5, .05], .35, 1], ['beam', 'Beam in air', [0, .8, .01], .12], ['lamp', 'Color', 'color', '#FFDFB4', 1],
+      ['sun', 'Brightness', [0, 8, .05], 4.4], ['radius', 'Width', [1, 9, .05], 5, 1], ['softEdge', 'Soft edge', [0, 5, .05], 1.05, 1], ['beam', 'Beam in air', [0, .8, .01], .13], ['lamp', 'Color', 'color', '#FFE3B3', 1],
       ['spotX', 'Left / right', [-6, 6, .05], 0, 1], ['spotZ', 'Back / front', [-5, 8, .05], .2, 1], ['sunTurn', 'Shines from', [-180, 180, 1], 46], ['sunHeight', 'Lamp height', [10, 88, 1], 65]]],
     ['Room light', [
-      ['corners', 'Dark corners', [0, 1, .01], .1, 1], ['spill', 'Spill', [0, 1, .01], .3, 1], ['pool', 'Spill size', [1, 14, .1], 6, 1],
-      ['fill', 'Fill', [0, 3, .05], .6], ['fillColor', 'Fill color', 'color', '#8FA8E0'], ['bounce', 'Floor bounce', 'color', '#4A4858'],
-      ['blue', 'Blue shadows', [0, 1, .01], .18, 1], ['sign', 'Neon glow', [0, 3, .05], 1], ['door', 'Door light', [0, 3, .05], 1], ['street', 'Door gap color', 'color', '#FFF1D8', 1], ['sunSpill', 'Door light color', 'color', '#FFB868', 1]]],
+      ['corners', 'Dark corners', [0, 1, .01], .03, 1], ['spill', 'Spill', [0, 1, .01], .15, 1], ['pool', 'Spill size', [1, 14, .1], 7.3, 1],
+      ['fill', 'Fill', [0, 3, .05], .2], ['fillColor', 'Fill color', 'color', '#E0CB8F'], ['bounce', 'Floor bounce', 'color', '#AFAAD5'],
+      ['blue', 'Blue shadows', [0, 1, .01], .06, 1], ['sign', 'Neon glow', [0, 3, .05], 1.15], ['bloom', 'Bloom', [0, 4, .05], .8], ['bloomReach', 'Bloom spread', [.2, 1.6, .05], .7], ['signBloom', 'Neon bloom', [0, 60, 1], 16], ['doorBloom', 'Door bloom', [0, 60, 1], 5], ['door', 'Door light', [0, 3, .05], 1.55], ['street', 'Door gap color', 'color', '#FFE3B3', 1], ['sunSpill', 'Door light color', 'color', '#FFB042', 1]]],
     ['Ink and blur', [
       ['ink', 'Ink lines', 'check', true], ['line', 'Line black', [0, 1, .02], 1], ['width', 'Line width', [.4, 4, .1], 1.1], ['traffic', 'Taxi outline', [0, 6, .1], 2], ['dots', 'Dots', [0, 1, .02], .6], ['cell', 'Dot size', [2, 10, .1], 4.2],
       ['sharp', 'Sharp depth', [0, 8, .1], 2.1], ['soft', 'Blur starts', [1, 16, .1], 6.2], ['size', 'Blur amount', [0, .04, .001], .013]], 'Like in the game, the blur only shows with ink lines off.'],
-    ['Camera', [['turn', 'Around', [-10, 80, 1], 31], ['height', 'Height', [3, 60, 1], 15], ['zoom', 'Zoom', [.4, 2, .02], 1], ['up', 'Look up', [0, 6, .05], 2.98]]],
+    ['Camera', [['turn', 'Around', [-10, 80, 1], 30], ['height', 'Height', [3, 60, 1], 13], ['zoom', 'Zoom', [.4, 2, .02], 1], ['up', 'Look up', [0, 6, .05], 3.15]]],
     ['Room colors', [
       ['garageWall', 'Wall, low', 'color', '#DDA62F', 1], ['wall', 'Wall, back', 'color', '#4C5462', 1], ['wallSide', 'Wall, left', 'color', '#434B59', 1], ['floor', 'Floor', 'color', '#7E838A', 1], ['joint', 'Floor lines', 'color', '#5A5E65', 1],
-      ['garageWhite', 'Checks light', 'color', '#E9EBEE', 1], ['garageCheck', 'Checks dark', 'color', '#33373D', 1], ['hazard', 'Hazard', 'color', '#F5C130', 1], ['red', 'Tool chest', 'color', '#D8301F', 1], ['blue_', 'Lift', 'color', '#2F6FD0', 1],
+      ['garageWhite', 'Checks light', 'color', '#E9EBEE', 1], ['garageCheck', 'Checks dark', 'color', '#33373D', 1], ['hazard', 'Hazard', 'color', '#F5C130', 1], ['red', 'Tool chest', 'color', '#FF8652', 1], ['blue_', 'Lift', 'color', '#2F6FD0', 1],
       ['doorSlat', 'Door', 'color', '#B4B9C0', 1], ['neon', 'Neon glow', 'color', '#38C6FF', 1], ['neonCore', 'Neon tube', 'color', '#D6F4FF', 1]]],
     ['Where things stand', [
-      ['chestX', 'Chest left', [-7, 4, .05], -4.55, 1], ['chestZ', 'Chest near', [-5, 8, .05], -1.25, 1], ['chestTurn', 'Chest turn', [-3.14, 3.14, .02], 1.12, 1], ['hoistX', 'Hoist left', [-7, 8, .05], -6.4, 1], ['hoistZ', 'Hoist near', [-5, 12, .05], 5.75, 1], ['doorGap', 'Door open', [0, 3, .02], .62, 1]]],
+      ['chestX', 'Chest left', [-7, 4, .05], -5.25, 1], ['chestZ', 'Chest near', [-5, 8, .05], -1.95, 1], ['chestTurn', 'Chest turn', [-3.14, 3.14, .02], 1.24, 1], ['hoistX', 'Hoist left', [-7, 8, .05], -5.3, 1], ['hoistZ', 'Hoist near', [-5, 12, .05], 5.75, 1], ['doorGap', 'Door open', [0, 3, .02], .52, 1]]],
   ];
   const rows = GROUPS.flatMap(([, list]) => list);
   const DEFAULTS = Object.fromEntries(rows.map(([k, , , v]) => [k, v]));
@@ -63,7 +64,7 @@ body.gb-bare #garage-ui > *, body.gb-open #garage-ui > * { visibility: hidden !i
   try { saved = JSON.parse(read(localStorage, SAVE) ?? '{}') ?? {}; } catch { /* start from the game's */ }
   const L = window.__look = { ...DEFAULTS };
   for (const k of Object.keys(DEFAULTS)) if (typeof saved[k] === typeof DEFAULTS[k]) L[k] = saved[k];
-  const changed = () => Object.fromEntries(Object.entries(L).filter(([k, v]) => k in DEFAULTS && v !== DEFAULTS[k]));
+  const changed = () => Object.fromEntries(Object.entries(L).filter(([k, v]) => k in DEFAULTS && k !== 'lut' && k !== 'lit' && v !== DEFAULTS[k]));
   const text = () => { const c = changed(); return Object.keys(c).length ? 'Garage look (was -> now)\n' + Object.entries(c).map(([k, v]) => `${LABEL[k]} (${k}): ${DEFAULTS[k]} -> ${v}`).join('\n') : 'Garage look: same as the live game'; };
 
   const inks = {};
@@ -72,7 +73,9 @@ body.gb-bare #garage-ui > *, body.gb-open #garage-ui > * { visibility: hidden !i
     const rad = Math.PI / 180;
     Object.assign(window.__focus ?? {}, { sharp: L.sharp, soft: L.soft, size: L.size });
     window.__relight?.();
-    if (window.__frame) Object.assign(window.__frame, { wide: 7 / L.zoom, tall: 6.2 / L.zoom, y: L.up });
+    Object.assign(window.__glow ?? {}, L.lit ? { sign: L.sign, door: L.door } : { sign: 0, door: 0 });
+    if (window.__grade) window.__grade.w = L.lut ? 1 : 0;
+    if (window.__frame) Object.assign(window.__frame, { wide: 6.73 / L.zoom, tall: 5.96 / L.zoom, y: L.up });
     const v = window.__room_view;
     if (v) { const c = Math.cos(L.height * rad); v.set(Math.sin(L.turn * rad) * c, Math.sin(L.height * rad), Math.cos(L.turn * rad) * c); }
     for (const look of Object.values(window.__ink ?? {})) for (const k of ['line', 'width', 'traffic', 'dots', 'cell']) look[k] = L[k];
@@ -86,7 +89,7 @@ body.gb-bare #garage-ui > *, body.gb-open #garage-ui > * { visibility: hidden !i
     for (const k of ['garageWall', 'garageWhite', 'garageCheck']) P[k] = L[k];
     Object.assign(window.__chest, { 0: L.chestX, 2: L.chestZ, 3: [0, L.chestTurn, 0] });
     window.__room_size.doorGap = L.doorGap; C.lamp = L.lamp;
-    Object.assign(window.__spot, { x: L.spotX, z: L.spotZ, radius: L.radius, soft: L.softEdge, spill: L.spill, pool: L.pool, dark: L.corners });
+    Object.assign(window.__spot, { x: L.spotX, z: L.spotZ, radius: L.radius, soft: L.softEdge, spill: L.spill, pool: L.pool, dark: L.lit ? L.corners : 1 });
     const g = window.__garage;
     if (!g) return;
     const next = window.__build_room();

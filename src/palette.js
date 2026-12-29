@@ -2083,9 +2083,9 @@ export const GARAGE_ROOM = Object.freeze({
   floor: '#7E838A', joint: '#5A5E65', oil: '#3A3B40', oilWet: '#26272B', tread: '#5C6067',
   wall: '#4C5462', wallSide: '#434B59', skirting: '#2F343C',
   hazard: '#F5C130', hazardDark: '#26292F',
-  doorSlat: '#B4B9C0', doorBack: '#25282E', drum: '#3E434B', street: '#FFF1D8', sunSpill: '#FFB868',
+  doorSlat: '#B4B9C0', doorBack: '#25282E', drum: '#3E434B', street: '#FFE3B3', sunSpill: '#FFB042',
   neon: '#38C6FF', neonCore: '#D6F4FF', neonFill: '#0E4F73', neonOff: '#5D6A75',
-  red: '#D8301F', redDark: '#93241C', steel: '#B7BDC6', iron: '#33373D', rubber: '#1D1F23', chrome: '#DDE3EA',
+  red: '#FF8652', redDark: '#93241C', cardRed: '#D8301F', steel: '#B7BDC6', iron: '#33373D', rubber: '#1D1F23', chrome: '#DDE3EA',
   blue: '#2F6FD0', blueDark: '#2559A8',
   wood: '#8A6B48', woodDark: '#3E2E20', frame: '#6B4A2C', cork: '#C08A52', handle: '#C98B46',
   paper: '#F7F3E8', paperYellow: '#FFE063', paperGreen: '#CFE6D2', ink: '#1B1C20', inkRed: '#D8352A', sky: '#9FD0FF',
@@ -2094,7 +2094,7 @@ export const GARAGE_ROOM = Object.freeze({
   // What a worn out part has turned into (game/partfall.js).
   rust: '#A34F22', rustDark: '#4E2716', dirt: '#8C7A62',
   // The lamp over the lift, and the mist the chameleon paint goes on in.
-  lamp: '#FFDFB4', fill: '#8FA8E0', bounce: '#4A4858', mist: ['#7D5CFF', '#38C6FF', '#5BE3A1', '#FF6FC2'],
+  lamp: '#FFE3B3', fill: '#E0CB8F', bounce: '#AFAAD5', mist: ['#7D5CFF', '#38C6FF', '#5BE3A1', '#FF6FC2'],
   // The repair's dust: a lump's lit side and its shaded one, tinted from the cloud's top to its foot, and what the taxi smears into inside it.
   stormLit: '#FFF6E6', stormShade: '#7F7276', stormTop: '#E2CDAE', stormFoot: '#9A8D92', stormLine: '#FFF3DC',
   whirlTyre: '#17181C', whirlGrey: '#5B6068', whirlTrim: '#D5DAE0', whirlGlass: '#1B2531', whirlSign: '#F6E3B0', whirlCham: '#8A3DF0',

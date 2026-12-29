@@ -7,6 +7,8 @@ import { TAXI_SIDE_PIPES } from '../geometry/taxi.js';
 import { dogIdle } from '../geometry/dogears.js';
 import { crestIdle } from '../geometry/mohawk.js';
 import { BODY_EULER_ORDER } from '../util/geo.js';
+import { markEmissive, setEmissiveScale } from './bloom.js';
+import { inkAs } from './inkclass.js';
 import { billRows } from './garagebill.js';
 import { createGarageCards } from './garagecards.js';
 import { FALL as WORN, createPartFall } from './partfall.js';
@@ -44,7 +46,11 @@ const FRAME = { wide: 8.4, tall: 7.9, y: 2.95 };
  */
 const SUN_FROM = new THREE.Vector3(0.42, 1.25, 0.4).normalize();
 const SUN_POWER = 4.4;
-const FILL_POWER = 0.6;
+const FILL_POWER = 0.2;
+/** How bright the sign's light on the walls and the daylight at the door are, and how far each blooms (Tyler, 2026-12-28). */
+const GLOW = { sign: 1.15, door: 1.55, signBloom: 16, doorBloom: 5 };
+/** The street's bloom is a smudge round a brake light; in here two lamps light the room (Tyler: "need some bloom"). */
+const BLOOM = { strength: 0.8, reach: 0.7 };
 /** World units in front of and behind the taxi's middle that are sharp, and that are as soft as it gets. */
 const FOCUS = { sharp: 2.1, soft: 6.2, size: 0.013 };
 
@@ -113,11 +119,14 @@ function createPuffs(mesh, rand) {
 
 export function createGarageVisit({
   scene, sun, hemi, group, taxi, setParts, partMesh, updatePaint, damage, sparks, dust, flame, rideHeight = () => 0, setHeadlights = () => {}, setGlove = () => {}, setDog = () => {}, setMohawk = () => {},
-  setShadowGround = () => {}, setFocus = () => {}, glint = null, viewport, insets, cut, rand = Math.random, createMenu = createGarageCards,
+  setShadowGround = () => {}, setFocus = () => {}, setBloom = () => {}, glint = null, viewport, insets, cut, rand = Math.random, createMenu = createGarageCards,
 }) {
   const room = createGarageRoom();
   room.group.position.y = UP;
   room.group.visible = false;
+  // Once, here: three only reads the level again when something else about the mesh has changed.
+  for (const [m, scale] of [[room.neon, GLOW.signBloom], [room.street, GLOW.doorBloom]]) setEmissiveScale(markEmissive(m, 'window'), scale);
+  inkAs(room.neon, 'card');   // a line down each side of so thin a tube left nothing of it lit
   scene.add(room.group);
   // The repair's cloud.
   const storm = createStorm({ rand });
@@ -524,7 +533,10 @@ export function createGarageVisit({
     // The sign finds its feet: a flicker, and it holds.
     ride += (rideHeight() - ride) * (1 - Math.exp(-dt * 14));
     const power = clock < 0.25 ? 0.12 : clock < 0.32 ? 0.7 : clock < 0.48 ? 0.16 : 1;
-    for (const m of [room.neon, room.neonWash]) m.material.color.setScalar(power);
+    room.neon.material.color.setScalar(power);
+    room.neonWash.material.color.setScalar(power * GLOW.sign);
+    for (const m of [room.street, room.daylight]) m.material.color.setScalar(GLOW.door);
+
 
     perform(dt);
     // The tongue comes out once the ears have landed.
@@ -611,7 +623,8 @@ export function createGarageVisit({
     hemi.color.set(GARAGE_ROOM.fill);
     hemi.groundColor.set(GARAGE_ROOM.bounce);
     setFocus(FOCUS, STANDOFF);
-    setShadowGround(UP);
+    setBloom(BLOOM);
+    setShadowGround(UP, 7);
     setHeadlights(0);
     // Put away while the car is in here on the game's terms, and it is what the card is selling.
     setGlove(0);
@@ -631,6 +644,7 @@ export function createGarageVisit({
     hemi.color.copy(was.sky);
     hemi.groundColor.copy(was.ground);
     setFocus(null);
+    setBloom(null);
     setShadowGround(0);
     setGhostOutlines(group, was.outlined);
   }

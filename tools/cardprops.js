@@ -47,7 +47,7 @@ export function createCardProps() {
   w.ring(0.3, 0.13, C.steel, 0, 1, 0, { arc: 4.4, turn: [0, 0, 2.5] });
   const h = kit.at(0, 0, -0.14, [0, 0, 0.75]);
   h.cyl(0.11, 2.1, C.handle, 0, -0.15, 0);
-  h.panel(1, 0.36, 0.36, 0.07, C.red, 0, 0.98, 0);
+  h.panel(1, 0.36, 0.36, 0.07, C.cardRed, 0, 0.98, 0);
 
   // The extra life's card shows what it does: its halo alone is a yellow ring that could be anything. Posed as the
   // street's fixed camera has it, which is the one its edges are worked out for.
