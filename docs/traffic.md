@@ -3601,7 +3601,7 @@ car becomes a chasing cop (`chase = 1`, a stern chase at the taxi's junction, re
 junction). The bar, the strobe and the chirp are the whole announcement. Under `?copchat=classic`
 **"POLICE / Taxi: pull over now"** also goes up in a speech bubble over its roof (`game/copshout.js`), with
 `LOST_CALL` ("Lost the suspect. Resuming patrol.") when the chase ends — cut from the default on
-2026-10-13 as chatter. The shout was the cop talking to the player, where [dispatch's card](gameplay.md#dispatch-breaks-in) is the police
+2026-10-13 as chatter. The shout was the cop talking to the player, where [dispatch's card](gameplay-history.md#dispatch-breaks-in) is the police
 talking about them. A DOM bubble projected over the car every frame, not geometry: this one has to
 be read, and there is no font in the scene.
 
