@@ -1963,7 +1963,8 @@ play zoom on its own. Each adds a distinct ingredient rather than turning the la
    standing or driving — so a car one hit from the end is never seen without it. The billows above
    come and go; this is the one thing that is always there. From the same line the body **beats red**,
    twice and then a rest, every 1.5s until it is mended (`criticalPulse`; `?critpulse=classic` for
-   none). It is the car saying it needs a repair: a health bar over the roof was mocked up on
+   none). The garage runs it as well (`flash`), where the sim stands still, and it rests while a repair
+   is being tried on. It is the car saying it needs a repair: a health bar over the roof was mocked up on
    2026-12-26 and dropped, because the caret or the rider's clock is already up there.
 5. **≤ 24%** (12% with the ram bar on): the red **beats fast**, 2.5 times a second with no rest. 24 HP is what
    a rear-end at boost cruise costs, the cheapest square hit, so the next one is the wreck (`lastHit`); a
