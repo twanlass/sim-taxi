@@ -288,25 +288,42 @@ The map is **data**: `tools/riverbend/plans.py` draws it (a curving river with a
 neighbourhoods on grids turned to different angles, a Loop, two river roads, a Diagonal, three
 bridges) and `tools/riverbend/export.py` writes `src/lab/riverbend/plan.json` from it: the land, the
 river, each pavement, a building lot per whole block, single buildings packed onto every odd-shaped
-pavement, trees and start points. `python3 tools/riverbend/export.py` regenerates it (needs shapely
+pavement, trees, start points and the road network (`plan.net`). `python3 tools/riverbend/export.py` regenerates it (needs shapely
 and PIL).
 
 `src/lab/riverbend/world.js` stands that up with the neighbourhood kits (`kits.js`, landmark
 structures in `structures.js`) and hands free driving what it needs: walls as posts (every building,
-the banks off the bridges, the rim), a lane network that is one chain per signature drive, so lane
-assist holds those and nothing else, and the two arched bridges' rise. `src/lab/riverbend.js` is the
+the banks off the bridges, the rim), the road network, and the two arched bridges' rise. `src/lab/riverbend.js` is the
 page. It passes `createFreeDrive` an `edgeReach` that covers the map and `islandRiver: false`,
 because the collider otherwise assumes the island's rim and the island's straight channel.
+
+**The network is the drives, and nothing was moved to make it.** `export.py` nodes the Loop, both
+river roads and the two road bridges where they cross: six real junctions (all signalled by the
+baker's own derivation) with a through-node about every 22 units between them, 62 lanes in all. The
+neighbourhoods' grid streets are left out for now (`SIDE_STREETS` in `export.py`): they are drawn
+per neighbourhood and mostly stop at a seam without meeting anything, so 54 of 129 runs are dead
+ends and much of the rest crosses at angles the baker cannot box. A first attempt merged and
+shifted junctions until everything baked and it flattened the map into a web of triangles; the rule
+since is that the drawing wins and the network is whatever part of it traffic can use. Those
+streets are still asphalt and the taxi still drives them.
+
+`sim/traffic.js` reads a grid view off the network, so `driveNetwork()` gives every lane one of the
+four grid directions (nearest cardinal, searched so no two lanes into a node share one and a lane's
+oncoming twin is its opposite) and every node its own `gi`. `net.scatter(fn)` answers
+`createTraffic`'s grid-ranged spawn draws with lanes from all round the map. Ambient cars then
+drive, queue at the signals and turn with no change to the traffic model, and `sim/collisions.js`
+runs against the taxi as in the game.
 
 | | |
 |---|---|
 | `?spot=` | Which start point on the drives, 0 to 19 |
 | `?zoom=` | The camera's zoom; 17 on a landscape phone, 30 otherwise |
+| `?cars=` | Ambient cars, 26 unless given; 0 for an empty town |
 | `?clip` | The page stops stepping the driving itself, for a script that films it a frame at a time |
 
-Not there yet, and the reason this is a lab page and not a city: traffic, signals, riders, fares and
-the route band all read the grid (`lineX`, `GRID_I`, blocks as graph faces), and the ordinary streets
-between the drives are not in the lane network at all.
+Not there yet, and the reason this is a lab page and not a city: riders, fares and the route band
+read the grid (`lineX`, `GRID_I`, blocks as graph faces), nothing reacts to a crash beyond the shove
+(no damage, wreck or sound), and the side streets carry no traffic.
 
 ## Build and deploy
 

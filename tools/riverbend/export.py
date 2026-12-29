@@ -19,13 +19,129 @@ roads = []
 # A grid street that runs alongside a drive within a block's depth only doubles it: those go, and the
 # pavement between them becomes one deeper block fronting the drive.
 near_drive = unary_union([l.buffer(w / 2 + 6.5) for l, _, _, w in p.drives])
-kept = 0
+kept = 0; kept_lines = []
 for l, w in p.streets:
     if l.intersection(near_drive).length > 0.55 * l.length: continue
-    kept += 1
+    kept += 1; kept_lines.append(l)
     roads.append(l.buffer(w / 2, cap_style=2))
 print('streets kept', kept, 'of', len(p.streets))
 for l, label, new, w in p.drives: roads.append(l.buffer(w / 2 - 0.5, cap_style=1))
+# ---- The traffic network. The map is the drawing; this is the part of it traffic can use. Every
+# drive and every kept street is noded where they cross and cut into junction-to-junction runs that
+# keep the drawn line. Nothing is ever moved to make a junction work: a street that would make a
+# junction the road baker cannot build (two arms closer than 35 degrees, or two junction boxes with
+# no lane left between them) is left out of the network instead. It is still asphalt, and the taxi
+# still drives it; ambient traffic just does not.
+from shapely.ops import linemerge, substring
+from collections import Counter as _C
+def _meet(l, others, by=11.0):
+    # A grid street's centre line stops at its neighbourhood's seam, which is the *edge* of the road
+    # it meets there. Carry each end on to that road's centre line, where there is one within reach.
+    c = list(l.coords)
+    def ext(p0, p1):
+        dx, dz = p1[0] - p0[0], p1[1] - p0[1]; n = math.hypot(dx, dz) or 1
+        ray = LineString([(p1[0] + dx / n * 0.2, p1[1] + dz / n * 0.2), (p1[0] + dx / n * by, p1[1] + dz / n * by)])
+        hit = ray.intersection(others)
+        if hit.is_empty or ray.distance(river) < 1: return []
+        t = min(ray.project(q) for q in ([hit] if hit.geom_type == 'Point' else [Point(v) for g in getattr(hit, 'geoms', [hit]) for v in g.coords]))
+        q = ray.interpolate(t + 0.05); return [(q.x, q.y)]
+    return LineString(ext(c[1], c[0])[::-1] + c + ext(c[-2], c[-1]))
+_all = list(kept_lines) + [l for l, _, _, _ in p.drives]
+_met = [_meet(l, unary_union([o for o in _all if o is not l])) for l in kept_lines]
+# SIDE_STREETS: the plan's grid streets are drawn per neighbourhood and mostly stop at a seam
+# without meeting anything (54 of 129 runs are dead ends, and what is left crosses at angles the
+# baker cannot box), so for now the network is the drives alone: the Loop, both river roads and
+# the two road bridges. Flip this once the plan's streets are drawn to connect.
+SIDE_STREETS = False
+runs = linemerge(unary_union((_met if SIDE_STREETS else []) + [l for l, _, _, _ in p.drives]))
+runs = [g for g in (runs.geoms if hasattr(runs, 'geoms') else [runs]) if g.length > 0.5]
+_drv = unary_union([l for l, _, _, _ in p.drives])
+L = [{'g': g, 'drive': _drv.distance(g.interpolate(0.5, normalized=True)) < 0.6} for g in runs]
+SNAP = 6.0
+def _key(q): return (round(q[0] / SNAP), round(q[1] / SNAP))
+def _ends(l): return l['g'].coords[0], l['g'].coords[-1]
+def _near(q, r): return math.hypot(q[0] - r[0], q[1] - r[1]) < SNAP
+def _nodes():
+    pts = []                                     # [x, z, [(link index, end)]]
+    for k, l in enumerate(L):
+        for e, q in enumerate(_ends(l)):
+            for n in pts:
+                if _near(q, n): n[2].append((k, e)); break
+            else: pts.append([q[0], q[1], [(k, e)]])
+    return pts
+def _dir(l, e):
+    g = l['g']; d0 = min(8.0, g.length / 2)
+    q0 = g.coords[0] if e == 0 else g.coords[-1]
+    q1 = g.interpolate(d0 if e == 0 else g.length - d0)
+    return math.atan2(q1.y - q0[1], q1.x - q0[0])
+def _box(arms):
+    # how far a junction's box reaches down its arms: the sharper its tightest corner, the longer
+    if len(arms) < 3: return 4.5
+    a = sorted(_dir(L[k], e) for k, e in arms)
+    gap = min((a[(i + 1) % len(a)] - a[i]) % (2 * math.pi) for i in range(len(a)))
+    return max(4.6, 5.4 / max(0.25, math.tan(gap / 2)) + 0.5)
+why = _C()
+for _round in range(600):
+    N_ = _nodes(); hit = None
+    for n in N_:                                  # a dead end: nothing for a car to do there
+        if len(n[2]) == 1: hit = n[2][0][0]; why['dead end'] += 1; break
+    if hit is None:
+        for n in N_:                              # a through-point: the two runs are one road
+            if len(n[2]) == 2 and n[2][0][0] != n[2][1][0]:
+                (k1, e1), (k2, e2) = n[2]
+                c1 = list(L[k1]['g'].coords); c2 = list(L[k2]['g'].coords)
+                if e1 == 0: c1.reverse()
+                if e2 == 1: c2.reverse()
+                L[k1] = {'g': LineString(c1 + c2[1:]), 'drive': L[k1]['drive'] and L[k2]['drive']}
+                hit = k2; break
+    if hit is None:
+        for n in N_:                              # two arms too close in angle: the lesser road goes
+            arms = sorted(n[2], key=lambda a: _dir(L[a[0]], a[1]))
+            for i in range(len(arms) if len(arms) > 2 else 0):
+                x, y = arms[i], arms[(i + 1) % len(arms)]
+                if (_dir(L[y[0]], y[1]) - _dir(L[x[0]], x[1])) % (2 * math.pi) < math.radians(35):
+                    cand = sorted([x, y], key=lambda a: (L[a[0]]['drive'], L[a[0]]['g'].length))
+                    if not L[cand[0][0]]['drive']: hit = cand[0][0]; why['acute'] += 1; break
+            if hit is not None: break
+    if hit is None:
+        at = {}
+        for n in N_:
+            for k, e in n[2]: at[(k, e)] = n
+        for k, l in sorted(enumerate(L), key=lambda kl: kl[1]['g'].length):
+            na, nb_ = at[(k, 0)], at[(k, 1)]
+            if na is nb_ or l['g'].length >= _box(na[2]) + _box(nb_[2]) + 9: continue
+            if not l['drive']: hit = k; why['short'] += 1; break
+            # a short stretch of a drive between two side streets: one of the side streets goes
+            sides = [a for n in (na, nb_) for a in n[2] if not L[a[0]]['drive']]
+            if sides: hit = min(sides, key=lambda a: L[a[0]]['g'].length)[0]; why['crowded a drive'] += 1; break
+    if hit is None: break
+    L.pop(hit)
+# keep the biggest connected piece
+N_ = _nodes(); par = list(range(len(N_)))
+def _f(i):
+    while par[i] != i: par[i] = par[par[i]]; i = par[i]
+    return i
+where = {a: i for i, n in enumerate(N_) for a in n[2]}
+for k in range(len(L)): par[_f(where[(k, 0)])] = _f(where[(k, 1)])
+size = _C(_f(where[(k, 0)]) for k in range(len(L)))
+main = size.most_common(1)[0][0]
+nnodes = {}; nedges = []; via = 0; STEP = 22.0
+def _nid(i):
+    n = N_[i]; cx = sum((L[k]['g'].coords[0] if e == 0 else L[k]['g'].coords[-1])[0] for k, e in n[2]) / len(n[2]); cz = sum((L[k]['g'].coords[0] if e == 0 else L[k]['g'].coords[-1])[1] for k, e in n[2]) / len(n[2])
+    nnodes[f'j{i}'] = {'id': f'j{i}', 'x': round(cx - CX, 2), 'z': round(cz - CZ, 2)}
+    return f'j{i}'
+for k, l in enumerate(L):
+    if _f(where[(k, 0)]) != main: continue
+    g = l['g']; n = max(1, int(g.length // STEP))
+    if where[(k, 0)] == where[(k, 1)]: n = max(n, 3)       # a loop back to its own junction
+    chain = [_nid(where[(k, 0)])]
+    for i in range(1, n):
+        q = g.interpolate(i / n, normalized=True); via += 1
+        nnodes[f'v{via}'] = {'id': f'v{via}', 'x': round(q.x - CX, 2), 'z': round(q.y - CZ, 2)}; chain.append(f'v{via}')
+    chain.append(_nid(where[(k, 1)]))
+    nedges += [{'a': x, 'b': y, 'drive': l['drive']} for x, y in zip(chain, chain[1:])]
+netdata = {'nodes': list(nnodes.values()), 'edges': nedges}
+print('net: runs', len(runs), 'kept', sum(1 for k in range(len(L)) if _f(where[(k, 0)]) == main), 'left out', dict(why), '|', len(nnodes), 'nodes', len(nedges), 'edges, junctions', sum(1 for q in nnodes if q[0] == 'j'))
 for r in p.rounds: roads.append(Polygon(r).buffer(4).difference(Polygon(r).buffer(-4)))
 road = unary_union(roads)
 rnd = random.Random(5)
@@ -143,7 +259,7 @@ data = {
     'river': [ring(q.simplify(0.2)) for q in polys(river.intersection(land.buffer(30)))],
     'riverFull': [ring(q.simplify(0.2)) for q in polys(river)],
     'sand': [ring(q) for q in p.sand], 'ground': [ring(q.simplify(0.25)) for q in polys(land.difference(river))], 'trees': trees, 'spots': spots,
-    'blocks': blocks, 'lots': lots, 'walks': walks, 'units': units,
+    'blocks': blocks, 'lots': lots, 'net': netdata, 'walks': walks, 'units': units,
     'drives': [{'pts': line(l), 'w': w, 'label': label} for l, label, new, w in p.drives],
     'bridges': [{'pts': line(g), 'w': w} for g, w in p.bridges],
     'rounds': [[round(Polygon(r).centroid.x - CX, 2), round(Polygon(r).centroid.y - CZ, 2)] for r in p.rounds],

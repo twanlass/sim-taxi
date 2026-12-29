@@ -13,8 +13,10 @@ import { createCityCamera, VIEW_DIR, RIGHT, UP } from '../game/camera.js';
 import { setCityNetwork } from '../city/roadnet.js';
 import { createFreeDrive, FREE_TUNING, headingToStick } from '../game/freedrive.js';
 import { createJoystick } from '../game/joystick.js';
-import { boostCruise } from '../sim/traffic.js';
+import { boostCruise, createTraffic } from '../sim/traffic.js';
 import { createTaxiMesh } from '../geometry/taxi.js';
+import { makeRng } from '../util/rng.js';
+import { createCollisions } from '../sim/collisions.js';
 import { createDaylight, DAY_SECONDS } from '../game/daylight.js';
 import { BODY_EULER_ORDER } from '../util/geo.js';
 import { getPixelRatioCap, getShadowMapSize } from '../util/shot.js';
@@ -43,7 +45,16 @@ const posts = walls();
 
 // --- The taxi and its driving ---------------------------------------------------------------------
 
-const taxi = { x: 0, z: 0, yaw: 0, v: 0, travelled: 0, braking: false, boost: false };
+// Ambient traffic on the network (`?cars=N`, 0 for an empty town), and the taxi as traffic's own
+// taxi object, so the cars see it and the crash test has it.
+const CARS = Math.max(0, Math.min(60, Number(params.get('cars') ?? 26)));
+const traffic = net.scatter(() => createTraffic(makeRng(49), scene, CARS, CARS, 0));
+const taxi = traffic.taxi;
+Object.assign(taxi, { x: 0, z: 0, yaw: 0, v: 0, travelled: 0, braking: false, boost: false });
+traffic.taxiGroup.visible = false;             // this page draws the taxi itself, for the arch rise
+const collisions = createCollisions(traffic.cars, taxi, {});
+let bumps = 0;
+collisions.onBump(() => { bumps += 1; });
 const { group: taxiGroup } = createTaxiMesh();
 scene.add(taxiGroup);
 
@@ -117,12 +128,17 @@ window.addEventListener('resize', () => { renderer.setSize(window.innerWidth, wi
 
 const readout = document.getElementById('readout');
 let shown = 0;
+function step(dt) {
+  drive.update(dt);
+  traffic.update(dt);
+  collisions.update(dt);
+}
 function frame() {
   requestAnimationFrame(frame);
   // `?clip`: the filming script steps the driving itself (`__riverbend.step`), a frame at a time.
   const dt = CLIP ? 1 / 30 : Math.min(clock.getDelta(), 0.05);
   taxi.boost = loco;
-  if (!CLIP) drive.update(dt);
+  if (!CLIP) step(dt);
   // The arched bridges: the deck's height under the car, and its slope along the car as pitch.
   const fx = Math.cos(taxi.yaw) * 1.4; const fz = -Math.sin(taxi.yaw) * 1.4;
   const rise = groundAt(taxi.x, taxi.z) ?? 0;
@@ -138,9 +154,9 @@ function frame() {
   controller.update(aspect());
 
   shown += dt;
-  if (shown > 0.2) { shown = 0; readout.textContent = `speed ${taxi.v.toFixed(0)}`; }
+  if (shown > 0.2) { shown = 0; readout.textContent = `speed ${taxi.v.toFixed(0)}${taxi.hp != null ? ` · health ${Math.max(0, Math.round(taxi.hp))}` : ''}`; }
   renderer.render(scene, camera);
 }
 frame();
 
-window.__riverbend = { steer: (yaw) => { autoYaw = yaw; }, step: (n = 60, dt = 1 / 60) => { for (let i = 0; i < n; i += 1) drive.update(dt); }, taxi, drive, tune, net, camera: controller, place, wrap };
+window.__riverbend = { steer: (yaw) => { autoYaw = yaw; }, step: (n = 60, dt = 1 / 60) => { for (let i = 0; i < n; i += 1) step(dt); }, traffic, bumps: () => bumps, taxi, drive, tune, net, camera: controller, place, wrap };

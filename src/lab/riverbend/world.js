@@ -11,7 +11,7 @@ import { PALETTE } from '../../palette.js';
 import { treeParts } from '../../city/props.js';
 import { MAT, stampMat, fillMat, patchProc } from '../../city/procmat.js';
 import { bakeNetwork } from '../../city/roadnet.js';
-import { DIR } from '../../city/grid.js';
+import { DIR, opposite } from '../../city/grid.js';
 import { rowBlock, mixBlock, KITS } from './kits.js';
 import plan from './plan.json' with { type: 'json' };
 
@@ -77,26 +77,62 @@ export function walls() {
 }
 
 const CARDINALS = [[DIR.PX, 1, 0], [DIR.NX, -1, 0], [DIR.PZ, 0, 1], [DIR.NZ, 0, -1]];
-/** A lane network down each signature drive, a chain apiece: what lane assist holds the taxi to. */
+/**
+ * The road network: the Loop, both river roads and the two road bridges, as `tools/riverbend`
+ * noded them (`plan.net`). Six real junctions, a through-node about every 22 units between them.
+ *
+ * `sim/traffic.js` still reads a grid view off the network (`laneByGrid`, `car.d`), so every lane
+ * is given one of the four grid directions: the cardinal nearest its heading, shuffled only as far
+ * as it takes for (a) no two lanes into one node to share a direction and (b) a lane and the lane
+ * coming the other way to be opposites, which is what "the oncoming lane" is looked up by. Every
+ * node is its own `gi`, on row 0, so a direction and a node name one lane.
+ */
 export function driveNetwork() {
-  const nodes = []; const edges = [];
-  plan.drives.forEach((d, k) => {
-    const pts = []; along(d.pts, 16, (x, z) => pts.push([x, z]));
-    const closed = segLen(d.pts[0], d.pts[d.pts.length - 1]) < 1;
-    if (!closed) pts.push(d.pts[d.pts.length - 1]);
-    if (closed && segLen(pts[0], pts[pts.length - 1]) < 8) pts.pop();
-    const first = nodes.length;
-    pts.forEach(([x, z], i) => nodes.push({ id: `d${k}n${i}`, x, z, gi: nodes.length, gj: 0 }));
-    for (let i = 0; i + 1 < pts.length; i += 1) edges.push({ id: `d${k}e${i}`, a: `d${k}n${i}`, b: `d${k}n${i + 1}`, klass: 'ring' });
-    if (closed) edges.push({ id: `d${k}e${pts.length - 1}`, a: `d${k}n${pts.length - 1}`, b: `d${k}n0`, klass: 'ring' });
-    void first;
-  });
+  const nodes = plan.net.nodes.map((n, k) => ({ ...n, gi: k, gj: 0 }));
+  const edges = plan.net.edges.map((e) => ({ id: `${e.a}-${e.b}`, a: e.a, b: e.b, klass: 'ring' }));
   const net = bakeNetwork({ nodes, edges });
-  net.dirOfLane = (lane) => {
-    const t = lane.path.tangentAt(lane.path.length / 2);
-    return CARDINALS.reduce((best, c) => (c[1] * t.x + c[2] * t.z > best[1] * t.x + best[2] * t.z ? c : best))[0];
+
+  const dirOf = new Map();                       // lane id -> grid direction
+  const into = new Map(net.nodes.map((n) => [n.id, new Set()]));
+  const byEnds = new Map(net.lanes.map((l) => [`${l.from}>${l.to}`, l]));
+  const score = (lane, d) => {
+    const t = lane.path.tangentAt(lane.path.length / 2); const c = CARDINALS[d];
+    return c[1] * t.x + c[2] * t.z;
   };
+  // One choice per road (its two lanes are opposites), searched depth first with the roads at the
+  // busiest junctions first: taking each lane's nearest cardinal greedily paints a three-arm
+  // junction into a corner one time in six.
+  const arms = (lane) => net.nodeById.get(lane.to).arms.length + net.nodeById.get(lane.from).arms.length;
+  const roads = net.lanes.filter((l) => l.forward).sort((p, q) => arms(q) - arms(p));
+  const assign = (k) => {
+    if (k === roads.length) return true;
+    const lane = roads[k]; const back = byEnds.get(`${lane.to}>${lane.from}`);
+    for (const d of [0, 1, 2, 3].sort((p, q) => score(lane, q) - score(lane, p))) {
+      if (into.get(lane.to).has(d) || (back && into.get(back.to).has(opposite(d)))) continue;
+      dirOf.set(lane.id, d); into.get(lane.to).add(d);
+      if (back) { dirOf.set(back.id, opposite(d)); into.get(back.to).add(opposite(d)); }
+      if (assign(k + 1)) return true;
+      into.get(lane.to).delete(d); if (back) into.get(back.to).delete(opposite(d));
+    }
+    return false;
+  };
+  if (!assign(0)) throw new Error('riverbend: the network has no grid view');
+  const inBy = new Map(); const outBy = new Map();
+  for (const lane of net.lanes) {
+    inBy.set(`${dirOf.get(lane.id)}:${net.nodeById.get(lane.to).gi}`, lane);
+    outBy.set(`${dirOf.get(lane.id)}:${net.nodeById.get(lane.from).gi}`, lane);
+  }
+  net.dirOfLane = (lane) => dirOf.get(lane.id);
   net.nodeByGrid = (i) => net.nodes[i] ?? null;
+  // `createTraffic` drops its cars by drawing (direction, line, gap) against the island's grid
+  // ranges, which on this network name seven nodes. While `scatter` runs, every such draw is
+  // answered with the next lane round the map instead, so the cars come up spread over all of it
+  // (the same licence `labNetwork` takes when it ignores the row it is asked for).
+  let dealing = -1;
+  const deal = net.lanes.filter((l) => !l.degenerate && l.length > 10);
+  net.scatter = (fn) => { dealing = 0; try { return fn(); } finally { dealing = -1; } };
+  net.laneByGrid = (d, i) => (dealing >= 0 ? deal[(dealing++ * 7) % deal.length] : inBy.get(`${d}:${i}`) ?? null);
+  net.laneOutByGrid = (d, i) => outBy.get(`${d}:${i}`) ?? null;
   return net;
 }
 
