@@ -23,8 +23,8 @@ enum RidePortrait {
     /// Where each of a group stands, back to front: across, up, in the crop's own half-heights.
     static let SPOTS: [[(x: Double, y: Double)]] = [
         [(0, 0)],
-        [(0.52, 0.02), (-0.48, -0.08)],
-        [(0.82, 0.04), (-0.82, 0.04), (0, -0.12)],
+        [(0.42, 0.02), (-0.46, -0.08)],
+        [(0.7, 0.04), (-0.7, 0.04), (0, -0.12)],
     ]
 
     /// What the taxi is doing to them, each 0 to 1 but `turn`, which is -1 to 1.
@@ -208,8 +208,8 @@ final class RidePortraitRenderer {
         // Points across the canvas, and figure units to a clip unit each way.
         let tall = Double(RidePortrait.TALL), full = tall * Double(w) / Double(h), crop = Double(RidePortrait.DISC + RidePortrait.RISE)
         let wide = half * full / crop, top = half * (1 + 2 * Double(RidePortrait.SPARE) / crop)
-        // Pulled back while their arms are up, or the crop loses the hands.
-        let zoom = 1 - 0.27 * blockEase(max(feel.loco, feel.air))
+        // Pulled back while their arms are up, or the crop loses the hands: further for a group, whose outer arms are wider.
+        let zoom = 1 - (seats.count > 1 ? 0.36 : 0.27) * blockEase(max(feel.loco, feel.air))
         var view = View(view: RidePortraitRenderer.camera, scale: SIMD2(Float(zoom / wide), Float(2 * zoom / (top + half))),
                         centre: SIMD2(0, Float((top - half) / 2)),
                         line: SIMD2(Float(2 * RidePortrait.LINE / full), Float(2 * RidePortrait.LINE / tall)), drop: 0, across: 0)
