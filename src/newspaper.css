@@ -45,11 +45,12 @@
   position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 27; overflow: hidden;
   touch-action: none; user-select: none; -webkit-user-select: none;
 }
-/* The stick and the pedals still feel the thumbs through them, as through the black they replaced. */
+/* The stick and the pedals keep track of the thumbs through them, but nothing drives (`controlsHidden` in main.js):
+   a thumb still down when they are back on screen takes hold without lifting. */
 body.steer-stick #shift-strips { pointer-events: none; }
 /* A pause under them (the app put away mid-strip) is its menu's screen; their clock holds meanwhile. */
 body.is-paused #shift-strips { visibility: hidden; }
-/* The strips have the screen: the HUD goes, but the controls keep feeling the thumbs on them. */
+/* The strips have the screen: the HUD goes. */
 body.strips-up :is(#hud, #pause, #item-slot, #cargo-dock, #boost, #boost-meter, #brake, #gas, #stick,
   #rider-finder-stack, #taxi-finder, #fare-pointers, #near-miss) { opacity: 0 !important; transition: opacity 0.15s ease; }
 body.strips-up :is(#pause, #item-slot, #rider-finder-stack, #taxi-finder) { pointer-events: none !important; }
@@ -203,10 +204,14 @@ body.strips-up :is(#pause, #item-slot, #rider-finder-stack, #taxi-finder) { poin
   animation: paper-mark 0.38s 1.24s cubic-bezier(0.3, 0.1, 0.25, 1) both;
 }
 @keyframes paper-mark { from { background-size: 0% 100%; } }
-/* Either side of the middle, each a thumb tall down to the screen's edge. */
-#run-end .press-stage .paper-choices { bottom: 0; display: flex; justify-content: center; gap: 40px; opacity: 1; animation: press-tap 0.28s 1.82s both; }
+/*
+ * In the bottom right corner, where the page's tilt leaves the most room under it: its fold is at 335 where
+ * they start and 328 at its corner, of the stage's 390, so the words (352 to 372) stand clear of it and of
+ * the screen's edge. Upright there is no such corner, and they sit either side of the middle.
+ */
+#run-end .press-stage .paper-choices { left: auto; right: 20px; bottom: 6px; display: flex; justify-content: flex-end; opacity: 1; animation: press-tap 0.28s 1.82s both; }
 .paper-choices button {
-  width: 150px; height: 44px; padding: 0; border: 0; background: none; color: inherit; font: 600 16px/20px var(--game-font);
+  width: 120px; height: 44px; padding: 0; border: 0; background: none; color: inherit; font: 600 16px/20px var(--game-font);
   text-shadow: inherit; cursor: pointer; pointer-events: auto;
 }
 .paper-choices button:active { opacity: 0.6; }
@@ -220,8 +225,8 @@ body.strips-up :is(#pause, #item-slot, #rider-finder-stack, #taxi-finder) { poin
 .press-stage.is-tall .paper-story > :not(.paper-stat) { grid-column: 1 / -1; }
 .press-stage.is-tall .paper-line { font-size: 16px; line-height: 21px; }
 .press-stage.is-tall .paper-runs { width: 100%; border-left: 0; border-top: 2px solid var(--press-ink); padding: 8px 0 0; }
-#run-end .press-stage.is-tall .paper-choices { gap: 20px; }
-.is-tall .paper-choices button { height: 52px; }
+#run-end .press-stage.is-tall .paper-choices { left: 0; right: 0; bottom: 0; justify-content: center; gap: 20px; }
+.is-tall .paper-choices button { width: 150px; height: 52px; }
 
 @media (prefers-reduced-motion: reduce) {
   .press-stage *, .paper-city, .paper-dim { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; }

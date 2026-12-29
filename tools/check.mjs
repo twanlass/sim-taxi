@@ -462,13 +462,15 @@ try {
   {
     // The front page's words and the strips' beats (game/headlines.js, game/shiftstrips.js).
     const { headlineFor, MISSED } = await import('../src/game/headlines.js');
-    const { stripScale, stripCount, STRIP_BEATS } = await import('../src/game/shiftstrips.js');
+    const { stripScale, stripCount, stripsHide, STRIP_BEATS } = await import('../src/game/shiftstrips.js');
     const miss = (need, got, turn = 0) => headlineFor({ ending: 'missed', shift: 4, need, got, turn }).headline;
     if (miss(5, 4) !== 'SO CLOSE! 1 RIDER SHORT' || miss(5, 3) !== 'SO CLOSE! 2 RIDERS SHORT') throw new Error('headlines: a close miss');
     const far = [0, 1, 2, 3, 4].map((t) => miss(6, 2, t));
     if (new Set(far).size !== MISSED.length || far[4] !== far[0]) throw new Error(`headlines: the far misses do not take turns: ${far}`);
     if (headlineFor({ ending: 'busted', record: true, cash: 412 }).headline !== 'NEW RECORD: $412') throw new Error('headlines: a record is not the news');
     if (stripScale(0) !== 1 || stripScale(STRIP_BEATS.down) !== 0 || stripScale(5000, 4000) !== 1) throw new Error('shiftstrips: the sim does not stop and start again');
+    // The controls are dead for as long as they are hidden, and a quick tap that sends the strips off never drives.
+    if (!stripsHide(0) || !stripsHide(60000) || !stripsHide(4000 + STRIP_BEATS.back - 1, 4000) || stripsHide(4000 + STRIP_BEATS.back, 4000)) throw new Error('shiftstrips: the controls are not off while hidden');
     if (stripCount(0, 5, { from: 100, step: 90 }) !== 0 || stripCount(5000, 5, { from: 100, step: 90 }) !== 5) throw new Error('shiftstrips: the count');
     // "New this shift" follows the game's own rules: each is announced on the first shift that has any, once.
     const { freshFor, stripWords, FRESH } = await import('../src/game/shiftstrips.js');

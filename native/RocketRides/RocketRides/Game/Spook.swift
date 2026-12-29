@@ -13,8 +13,6 @@ import simd
 // The shapes are baked: `spook-orb` (its core and the glow under it) and the pools `spook-shells`,
 // `spook-faces` and `spook-gulp`. The pill's stars are the fender's glint, as the mirror ball's are (PartsFx).
 
-/// Seconds the police run for.
-let SPOOK_TIME = 8.0
 /// What each cop caught on one pill pays.
 let SPOOK_PAY = [5, 10, 15, 20]
 /// How far off it turns up: always out of frame, so it is a drive.
@@ -133,7 +131,7 @@ final class Spook {
         put(nil)
         state.taken = true
         state.caught = 0
-        robbery.spook(SPOOK_TIME)
+        robbery.spook()
         dress(0)
         fx.take(at.x, at.z)
         for cop in traffic.policeCars where cop.scared && inShot(cop.x, cop.z) { fx.turn(cop.x, cop.z) }
@@ -230,8 +228,7 @@ final class Spook {
     func update(_ dt: Double) {
         hunt(dt)
         // Light for the pill while it floats, and off the taxi while the police are scared of it.
-        let left = robbery.state.active ? robbery.state.spook : 0
-        fx.update(dt, state.orb.map { SpookFx.Pill(x: $0.x, y: height, z: $0.z, grown: grown) }, left > 2 ? 1 : left > 0 ? 0.35 : 0)
+        fx.update(dt, state.orb.map { SpookFx.Pill(x: $0.x, y: height, z: $0.z, grown: grown) }, robbery.state.spook ? 1 : 0)
     }
     private func hunt(_ dt: Double) {
         let chase = robbery.state
@@ -240,7 +237,7 @@ final class Spook {
             if state.orb != nil || state.taken { clear() }
             return
         }
-        if chase.spook > 0 { catchCops() }
+        if chase.spook { catchCops() }
         dress(dt)
         if state.taken || !chase.alarmed || !chase.spotted { return }
         guard let orb = state.orb else {

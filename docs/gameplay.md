@@ -2260,10 +2260,13 @@ The well and the knob are drawn where the centre is and go home on release, and 
 lower left of the screen was built and driven the same day, and taken out (Tyler: "Bigger touch area
 doesn't feel great").
 
-**Where it rests** is on the pedals' centre line, at the left inset (Tyler, 2026-12-27: "Make it the
-same height / vert centered with gas brake"): 120 in and 73 up to the centre on an 874 x 402 phone. For
-a day it sat 113 in and 113 up, a height he had circled on a screenshot; driven, it was "too high and
-too left".
+**Where it rests** mirrors the gas: the stick's rim and the gas's stand the same distance in from their own
+edge and up from the bottom one (Tyler, 2026-12-29: "make those symmetrical so they feel good in the hand").
+On an 874 x 402 phone that is 62 in and 23 up, both sides, from one inset (`--ctl-side`, `ctlSide` in
+`HUDLayout.swift`). The stick is the wider disc, so its centre is 8px over the gas's. Before it the centres were
+level and the gas stood 24px further in than the stick, room kept for the fuel arc, whose ends hang 18px past the
+gas; `--ctl-side` is never under 20px for that. For a day the stick sat 113 in and 113 up, a height circled on a
+screenshot; driven, it was "too high and too left".
 
 **The Stick row** on the Settings page (five taps on the heading, live from the pause screen) picks
 between three: Float, the default (Tyler, after driving all three on the phone: "I think float feels
@@ -3322,6 +3325,13 @@ Two strips of paper slap in one over the other, the game stopped and still in vi
 right as it picks up again (`stripScale`). The HUD is hidden while they are up (`body.strips-up`). None of
 it runs under the shift's clock or the break's.
 
+What is hidden takes no input (Tyler, 2026-12-29: "the gas, brake, and joystick are active even when we're
+showing the interstitial screens"): a stick or pedal held as the strips land lets go, and a touch, key or pad
+button under them drives nothing, sounds nothing and uses no item (`controlsHidden` in main.js, `hidesControls` in
+`ShiftStrips.swift`). They are live again once they have faded back, 0.15 s after the strips go
+(`STRIP_BEATS.back`), so the tap that sends the strips off is not also a press of the gas, and a thumb still
+down by then takes hold without lifting.
+
 | | Strip | Line | Leaves |
 |---|---|---|---|
 | Next shift | yellow, "NEXT: SHIFT 3" ("SHIFT 1" for a run's first) | "Ready?" or what is new this shift, riders needed, the clock | on a tap |
@@ -3386,8 +3396,9 @@ what happened, in the past tense (`headlineFor`, game/headlines.js):
 
 The photo is the still of the ending, then [the highlights](#the-highlight-reel), in black and white with only
 yellow printed (`createPrinter`, one WebGL pass over the reel's own canvas). A tap on it opens them full screen in
-colour; a tap on the byline edits the initials. Under the paper stand **Main menu** and
-**Play again** (Tyler, 2026-12-29), in place of a "Tap to continue" that took a tap anywhere: with two ways out,
+colour; a tap on the byline edits the initials. Under the paper's bottom right corner, where its tilt
+leaves the most room and off the screen's edge, stand **Main menu** and
+**Play again** (Tyler, 2026-12-29; upright they sit either side of the middle), in place of a "Tap to continue" that took a tap anywhere: with two ways out,
 a tap that misses both does nothing. Enter and Space play again. The city behind is a copied
 frame, because the reel plays on the game's own canvas. A missed shift skips the iris: its city is still on
 screen, so only the dimming fades in. Behind a shut iris the city comes up out of the black instead
@@ -3436,8 +3447,18 @@ and stop the taxi dead in the road. The clock stays at full until the taxi is th
 the strips off does not also skip the drive out. An event lost counts the same as one won, since the
 idle time after it is the same. It gets 2.5 s first (`EVENT_BEAT`) for its card and its money, with the garage
 shut and nothing else on offer; the garage gets none, because the bill has already flown by the time the
-camera is back. So a break is one errand, and what an event pays is spent in the next one. `?breakend=classic` always runs the
+camera is back. **A delivered robber's 2.5 s start once the police have them** (`ARREST_WATCH`): the countdown stands
+still while they are on the corner in frame, about 11 s, and driving off out of sight of
+[the arrest](#the-drop-off-the-arrest-and-the-tail) starts it at once. It gives up after 14 s, or 8 with no police car there yet.
+So a break is one errand, and what an event pays is spent in the next one. `?breakend=classic` always runs the
 full 20 s.
+
+**Every shift starts with no police on the road** (`callOffPolice` in main.js; Tyler, 2026-12-29: "once the robber
+is dropped off and a new shift gets started, we need to call off all the cops and sort of like reset the game
+board"). While the city stands still under the shift's strips, it takes off every police car (a chase in progress,
+the arrest and the junction it holds, cars still driving away, a patrol half way across town), sends the helicopter
+home, and puts the shift's own patrols back on the opening's cooldowns: the first 5 to 12 s in, the others 12 s apart.
+The taxi, its damage, the riders and the rest of the traffic are left as they are.
 
 **Off duty, the city offers one world event** (game/breakevents.js, Tyler, 2026-12-24: "in between
 shifts, we bring back the world events"). The player drives into the garage (or jumps there with
@@ -4033,25 +4054,27 @@ glowing purple orb is floating mid-block somewhere out of frame, 2.5 to 5 blocks
 Nothing points at it: finding it is part of it. It is never on a bridge or a closed street, and never
 behind a building. There is one a getaway, and it stays where it is.
 
-- **Drive through it and the police turn into ghosts** and run away for `SPOOK_TIME`, 8 s: purple and
+- **Drive through it and the police turn into ghosts** and run away: purple and
   glowing, a frightened white face on the nose and the tail, shivering, with no light bar and no red ink
-  outline. They blink back for the last 2 s.
+  outline.
+- **It lasts until every cop is eaten or the robber is dropped off** (Tyler, 2026-12-29; it was 8 s, with a
+  blink over the last 2). Nobody new is sent in meanwhile, and once the last one is gone nobody is sent for
+  the rest of that getaway (`state.cleared`): the police are beaten. One punched by the boxing glove, or spun
+  on the oil, counts as gone. To make the orb weaker, put a clock back on it.
 - **Reach one and the taxi eats it** (`bite`). Its front pops up over the cop and comes down on it (`chompPitch`
   in `sim/traffic.js`), which squashes it flat, and 0.11 s later it pops like a bubble. The real car leaves
   the map on the frame it is bitten and a stand-in is drawn being flattened. (It was shrunk and drawn in
   under the nose for a day, which looked like a vacuum.) It pays `SPOOK_PAY`: $5, $10, $15, then $20 a cop.
 - **The light show** is `game/spookfx.js`. The pill has a pulsing halo, three comets circling it and a ripple
   on the road. Taking it sends a wave out past the edge of the frame, with a burst of motes, and the taxi
-  sheds light until it wears off. A cop's pop is a ring of film snapping outward, an even circle of
+  sheds light for as long as it lasts. A cop's pop is a ring of film snapping outward, an even circle of
   drops and a wave along the road, and a little ghost in a police cap floats up from where it was.
-- **An eaten cop is not replaced** for the rest of that getaway (`state.eaten`, in `wanted`). To make the
-  orb weaker, turn that down first, then `SPOOK_TIME`.
-- One the boxing glove punches still flies. It pays the same, leaves the chase, and is replaced.
+- One the boxing glove punches still flies. It pays the same and leaves the chase.
 - **A scared cop does not see you.** The heat meter keeps falling, at half pace while one is in view
   (`SPOOK_COOL`), so chasing them does not cost the escape. The meter reads "Cops on the run".
-- Nobody arrests, searches or blocks a road until it wears off. This is the one time traffic reacts to the
+- Nobody arrests, searches or blocks a road while it lasts. This is the one time traffic reacts to the
   player, and it is the police only.
-- **It is silent but for the bump when the nose lands.** The orb's pickup, the scared police (an 8 s loop)
+- **It is silent but for the bump when the nose lands.** The orb's pickup, the scared police (a loop)
   and the chomp each need a recording.
 
 **The rest of the board steps aside while it runs** (`concealed` in game/fares.js). Every rider
@@ -4499,6 +4522,9 @@ pointed at the pavement, so they are taken out of traffic the way the opening vi
 and put back with `releaseCar`. Everything traffic would have done for them is the module's job —
 see its header and [traffic.md](traffic.md#the-arrest-a-junction-closed-to-traffic). A scene that
 cannot happen (no cop gets there within 14s, nowhere to pull up) lets the robber walk off.
+
+**Between Arcade's timed shifts nobody comes after the taxi.** The drop-off is the end of the event, and the next
+shift starts with [no police on the road](#between-shifts). The rest of this section is Story and `?arcade=classic`.
 
 **The nearest cop comes after the taxi.** It is handed to the patrol (`pursueNearest`) and from then
 on it *is* the patrol cruiser in a chase: strobe (and "Pull over!" under `?copchat=classic`), caught on a touch or lost two and a
@@ -5884,11 +5910,18 @@ One the player sets off also has `tap: true`, and a line in `ITEM_FIRE` (`main.j
 
 ### What the taxi is carrying
 
-Right of the stick, on its centre line and just past where a thumb can put it: a head for the rider aboard, and beside it the
-package or the food (`#cargo-dock`). Tyler, 2026-12-28: "like super obvious all the things that you currently have". The
-rider's icon (`game/ridechip.js`) is the glyph they wore on the kerb, drawn flat from the same outlines and in the color
-their drop-off wears: a head each for a group, the bolt, the star. A load with nobody aboard stands in their place. Upright
-the two stack over the brake, and with no stick they are right of the gas.
+Right of the stick, on its centre line and just past where a thumb can put it: a portrait of the rider aboard, and beside it the
+package or the food (`#cargo-dock`). Tyler, 2026-12-28: "like super obvious all the things that you currently have". A load
+with nobody aboard stands in their place. Upright the two stack over the brake, and with no stick they are right of the gas.
+
+**The portrait** (`game/ridechip.js`; Tyler, 2026-12-29: "a little close-up headshot of the [rider] we currently have ...
+moving and animating like a little avatar") is the rider's own figure in the look they stood on the kerb in, cropped to head
+and shoulders over a disc in the color their drop-off wears. `fares.looksOf(fare)` says who that is: a group is all of them
+in one wider frame, the thrill seeker is the toaster, the celebrity the TV, a robber wears the mask. `ridePose` turns what the
+taxi is doing into a pose: they look about, lean out of corners, throw their arms up on Loco and in the air (the crop pulls
+back for the hands), and flinch and scowl at a hit. It is a small WebGL canvas like the cargo box's, with lights of its own
+so a face reads at midnight; the black line round each figure is the same mesh drawn eight times in black a pixel or two off.
+`?riderchip=classic` keeps the flat glyph they wore on the kerb.
 
 **The extra life** (`life`, `game/extralife.js`; Tyler, 2026-12-27: "like a ghost version of you is dying and going to
 heaven, and then a new taxi is sort of spawned in place") is the second chance *after* a wreck. The crash happens in
@@ -6805,8 +6838,9 @@ films over it or the next run starts. The native app has it too ([native.md](nat
 **The photo on the front page and the full-screen reel have a Share button** (`game/reelshare.js`; Tyler,
 2026-12-29: "I'd love to explore a share feature so players can save their reel to social… Probs needs a lil rocket
 rides watermark to bring folks to the game"). It makes one lap into an mp4, 1080 × 1920 at 30 a second, in colour, with
-ROCKET RIDES and rocketrides.gg small in the top left corner (clear of what TikTok and Reels lay over a video) and
-across the last picture for 1.3s. Then a second tap hands it to the phone's share sheet, or saves it. Two taps because
+"Rocket Rides" in white, a little see-through, in the bottom right corner and nothing else on it (Tyler, 2026-12-29:
+"a simple white text, slightly opaque watermark that just says Rocket Rides"; what it replaced is in
+[gameplay-history.md](gameplay-history.md)). Then a second tap hands it to the phone's share sheet, or saves it. Two taps because
 a browser only opens the share sheet inside one, and the first has run out by the time the video is made.
 
 Nothing is recorded off the screen and nothing is uploaded. The game draws the lap again a frame at a time at the video's

@@ -1582,6 +1582,8 @@ function createBlockPerson(look, pickable, batched) {
       strike(k > 0 ? moves.mix(hail, moves.rage(t), k) : hail);
     },
     loiter(kind, t) { strike(moves[kind](t)); },
+    /** Any pose of geometry/blockmoves.js's kind (the HUD's portrait, game/ridechip.js). */
+    strike,
     stroll(cycles, t) { strike(moves.walk(cycles, t, body.move)); },
     strollRate: (speed) => moves.walkRate(speed / PERSON_SCALE, body.dims.leg),
     sit(t, seatY, kind = 0) {
@@ -1592,6 +1594,8 @@ function createBlockPerson(look, pickable, batched) {
     setLook: (next) => { usual = next; body.setLook(next); },
     setRobber: (on) => body.setLook(on ? ROBBER : usual),
     setSanta: (on) => body.setLook(on ? SANTA : usual),
+    /** Who this is right now, a robber's mask or Santa included. */
+    lookNow: () => body.look,
     setLuggage(kind = null, color = '#FFFFFF') {
       for (const k of Object.keys(luggage)) luggage[k].visible = k === kind;
       if (!luggage[kind]) return;
