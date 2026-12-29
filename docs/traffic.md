@@ -3354,9 +3354,9 @@ by way of `wearSkin` ([the replay](#the-replay)).
 and soft normals, in the force's two-tone (light-blue `policeBody` fenders, hood and trunk, white
 `policeCab` roof, posts and doors). It has a gold star on each front door, square lamps either side
 of a barred grille, a chrome rear bumper, a spotlight on the driver's post, an aerial on the trunk,
-and in front the taxi's own ram bar from the garage (`streetBar` with `lamps: false, plate: false`),
-which stands in for its front bumper. Its wheels are `copWheelGeometry()`: the ordinary car's size,
-on black steel with a chrome cap. It is built on the ordinary car's footprint, wheel positions, sill
+and in front the taxi's own ram bar from the garage (`streetBar` with `lamps: false`),
+which stands in for its front bumper. It wears the taxi's plate at both ends, CLOUD CITY over FUZZ. Its wheels are `copWheelGeometry()`: the taxi's stock steel
+wheel and cap, grown to the ordinary car's size and turned in fewer sides. It is built on the ordinary car's footprint, wheel positions, sill
 and roof height, so the lamp pods, the steered wheels and the siren bar hang where they do on any
 car; the probe checks the numbers it repeats against `sim/traffic.js`.
 
