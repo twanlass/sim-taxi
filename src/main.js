@@ -10544,7 +10544,8 @@ const titleWords = wantsTitle && TITLE_WORDS && TITLE_CAM === 'slide' && !BACKDR
     traffic,
     aspect,
     bikes: bikeLines(),
-    near: opening?.doorAt() ?? null,
+    // Not `opening`: it is made further down, and with nothing to stand by Play stood by the middle of the map.
+    near: garage?.site.focus ?? null,
     clear: (() => {
       const under = ltrain ? viaductOpen(planLTrain(), {
         under: LTRAIN_DIMENSIONS.DECK_UNDERSIDE - 0.3, top: LTRAIN_DIMENSIONS.DECK_TOP + 3.6,
