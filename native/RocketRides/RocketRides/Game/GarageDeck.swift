@@ -86,6 +86,9 @@ final class GarageDeck: GarageMenu {
     var onFrame: () -> Void = {}
     var insets: () -> (top: Double, right: Double, bottom: Double, left: Double) = { (0, 0, 0, 0) }
     var payWidth = 146.0
+    /// `BUY_PAPER` and `SCRAP` in garagecards.js: the Buy button as the Shop button's torn yellow scrap.
+    static let BUY_PAPER = UserDefaults.standard.string(forKey: "buybutton") != "classic"
+    static let SCRAP = (w: 168.0, h: 52.0, up: 11.0, pad: 22.0, gap: 38.0)
     var calm: () -> Bool = { false }
     /// How fast the phone is turning about the screen's own axes, radians a second.
     var turning: () -> (x: Double, y: Double) = { (0, 0) }
@@ -123,7 +126,7 @@ final class GarageDeck: GarageMenu {
 
     var total: Double { picks.reduce(0) { $0 + ($1.row.price ?? 0) } }
     var short: Bool { total > have }
-    var payText: String { short ? "\(usd(total - have)) short" : "Buy \(usd(total))" }
+    var payText: String { short && !GarageDeck.BUY_PAPER ? "\(usd(total - have)) short" : "Buy \(usd(total))" }
     func usd(_ n: Double) -> String { "$\(Int(n.rounded()))" }
 
     private func after(_ s: Double, _ run: @escaping () -> Void) { todo.append((clock + s, run)) }
@@ -188,7 +191,7 @@ final class GarageDeck: GarageMenu {
             c.go(plan.deckX + n * 10 + (i == 0 ? lean : 0) + tanh(turned.y / GarageDeck.TILT.full) * by,
                  plan.deckY + n * 5 + tanh(turned.x / GarageDeck.TILT.full) * by, i == 0 ? -2 + lean * 0.1 : n * 2.5, c.full * (1 - n * 0.04))
         }
-        let x1 = plan.W - plan.right - max(146, payWidth) - 46
+        let x1 = plan.W - plan.right - (GarageDeck.BUY_PAPER ? max(GarageDeck.SCRAP.w, payWidth) + GarageDeck.SCRAP.gap : max(146, payWidth) + 46)
         let x0 = plan.wide ? plan.deckX + 172 : plan.right + 30
         let pitch = min(62, (x1 - x0) / Double(max(1, picks.count - 1)))
         for (i, c) in picks.enumerated() {

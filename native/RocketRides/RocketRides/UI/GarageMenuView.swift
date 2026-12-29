@@ -372,9 +372,10 @@ private func jerk(_ t: Double) -> Double {
 final class GarageMenuView: UIView {
     private let deck: GarageDeck
     private let stage = plain(), ring = CAShapeLayer(), dim = plain(), flash = plain(), label = plain()
-    private let cash = UILabel(), exit = UIButton(type: .custom), pay = UIButton(type: .custom)
+    private let cash = UILabel(), exit = UIButton(type: .custom), pay = UIButton(type: .custom), scrap = UIImageView()
     private var nodes: [CardNode] = [], bits: [CALayer] = []
     private var plan: GarageDeck.Plan?, said = "", footed = CGPoint.zero, money = "", paying = "", payLit = false, exitLit = false
+    private var payShort = false
     private var touch: UITouch?
     private lazy var spoken = DeckElement(self, deck)
     /// Round the card a controller is on, from behind it.
@@ -411,12 +412,21 @@ final class GarageMenuView: UIView {
         name(exit: .white)
         exit.contentEdgeInsets = UIEdgeInsets(top: 0, left: 14, bottom: 0, right: 14)
         for v in [cash, exit] as [UIView] { shade(v, 0.25, 2, 1) }
-        pay.titleLabel?.font = GameFont.ui(24, 700)
-        pay.contentEdgeInsets = UIEdgeInsets(top: 0, left: 16, bottom: 0, right: 16)
-        pay.layer.cornerRadius = 14
-        pay.layer.borderWidth = 2.5
-        pay.layer.borderColor = Ink.ink.cgColor
-        shade(pay, 0.35, 4, 0)
+        if GarageDeck.BUY_PAPER {
+            scrap.isUserInteractionEnabled = false
+            scrap.layer.shadowColor = UIColor.black.cgColor
+            scrap.layer.shadowOpacity = 0.42
+            scrap.layer.shadowRadius = 3
+            scrap.layer.shadowOffset = CGSize(width: 0, height: 3)
+            pay.insertSubview(scrap, at: 0)
+        } else {
+            pay.titleLabel?.font = GameFont.ui(24, 700)
+            pay.contentEdgeInsets = UIEdgeInsets(top: 0, left: 16, bottom: 0, right: 16)
+            pay.layer.cornerRadius = 14
+            pay.layer.borderWidth = 2.5
+            pay.layer.borderColor = Ink.ink.cgColor
+            shade(pay, 0.35, 4, 0)
+        }
         exit.addAction(UIAction { [weak deck] _ in deck?.exit() }, for: .touchUpInside)
         pay.addAction(UIAction { [weak deck] _ in deck?.pay() }, for: .touchUpInside)
         for v in [cash, exit, pay] as [UIView] { addSubview(v) }
@@ -550,19 +560,36 @@ final class GarageMenuView: UIView {
 
         pay.isHidden = deck.picks.isEmpty
         // By controller it is yellow only while it is the one lit, as a menu's row is.
-        if !pay.isHidden, deck.payText != paying || payLit != (at == .pay) {
+        if !pay.isHidden, deck.payText != paying || payLit != (at == .pay) || payShort != deck.short {
+            payShort = deck.short
             paying = deck.payText
             payLit = at == .pay
-            pay.setTitle(paying, for: .normal)
-            pay.setTitleColor(deck.short ? Ink.redInk : Ink.ink, for: .normal)
-            pay.backgroundColor = (at == nil ? !deck.short : payLit) ? Ink.taxi : Ink.paper
             pay.transform = .identity
-            pay.bounds.size = CGSize(width: max(146, pay.intrinsicContentSize.width), height: 72)
-            pay.layer.shadowPath = CGPath(roundedRect: pay.bounds, cornerWidth: 14, cornerHeight: 14, transform: nil)
+            if GarageDeck.BUY_PAPER {
+                // The Shop button's scrap, as long as its words need; red words when the cash won't cover it.
+                let S = GarageDeck.SCRAP
+                let words = NSAttributedString(string: paying.uppercased(), attributes: [
+                    .font: Press.font(.headline, 35), .kern: 1,
+                    .foregroundColor: UIColor(Color(hex: deck.short ? Press.red : Press.ink))])
+                pay.setAttributedTitle(words, for: .normal)
+                pay.accessibilityLabel = paying
+                let w = max(S.w, ceil(words.size().width) + 2 * S.pad), b = TornPaper.BLEED
+                pay.bounds.size = CGSize(width: w, height: S.h)
+                scrap.image = TornPaper.sheet(w, S.h, at == nil || payLit ? Press.yellow : Press.paper, 21, dots: true, dotsFrom: 0, k: 2)
+                scrap.frame = pay.bounds.insetBy(dx: -b, dy: -b)
+            } else {
+                pay.setTitle(paying, for: .normal)
+                pay.setTitleColor(deck.short ? Ink.redInk : Ink.ink, for: .normal)
+                pay.backgroundColor = (at == nil ? !deck.short : payLit) ? Ink.taxi : Ink.paper
+                pay.bounds.size = CGSize(width: max(146, pay.intrinsicContentSize.width), height: 72)
+                pay.layer.shadowPath = CGPath(roundedRect: pay.bounds, cornerWidth: 14, cornerHeight: 14, transform: nil)
+            }
             deck.payWidth = pay.bounds.width
         }
-        pay.transform = CGAffineTransform(scaleX: p.k, y: p.k)
-        pay.center = CGPoint(x: (p.W - p.right - pay.bounds.width / 2 + jerk(deck.clock - deck.shook.pay)) * p.k, y: (p.H - p.bottom - 36) * p.k)
+        let press = GarageDeck.BUY_PAPER && pay.isHighlighted ? 0.95 : 1
+        pay.transform = CGAffineTransform(scaleX: p.k * press, y: p.k * press).rotated(by: GarageDeck.BUY_PAPER ? -2 * .pi / 180 : 0)
+        let up = GarageDeck.BUY_PAPER ? GarageDeck.SCRAP.up + GarageDeck.SCRAP.h / 2 : 36
+        pay.center = CGPoint(x: (p.W - p.right - pay.bounds.width / 2 + jerk(deck.clock - deck.shook.pay)) * p.k, y: (p.H - p.bottom - up) * p.k)
 
         dim.opacity = Float(deck.show?.dim ?? 0)
         flash.opacity = Float(deck.show?.flash ?? 0)

@@ -5736,7 +5736,9 @@ Opening it costs no load: its shaders are linked with the rest at boot (`warm`).
   Past it the part is already going on; pulled back, it comes off. There is no swipe
   back: the deck loops, and the one that was tried "makes it too hard to select a card and apply it".
 - **Nothing is charged until Buy.** What is on the taxi stands small beside the button with the total, a tap puts
-  one back, and any number are paid for at once. A part
+  one back, and any number are paid for at once. The button is the Shop button's torn yellow scrap (`SCRAP` in
+  `game/garagecards.js`; Tyler's board, 2026-12-29), longer for a longer total; over your cash its words go red and a
+  press shakes it (`?buybutton=classic` is the old pill). A part
   whose spot is taken sends the other back to the deck. A drag on the taxi turns the car, and a swipe lets it go at the
   finger's own speed and coast for a few laps (`SPIN` in `game/garageroom.js`; Tyler, 2026-12-28: "less friction so you
   can get a good spin going"). The speed is measured by the frame: a phone sends 60 to 120 touches a second, and counting

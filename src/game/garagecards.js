@@ -2,6 +2,8 @@ import { partOf } from './upgrades.js';
 import { cardPicture as picture } from './itemslot.js';
 import { usd } from './garagebill.js';
 import { PACK_CSS, createOpening, packHtml } from './packopening.js';
+import { tornSheet } from './newsprint.js';
+import { PALETTE } from '../palette.js';
 
 /**
  * The garage's menu as a deck of cards (Tyler, 2026-12-25, picked from nine prototypes): a stack on the left
@@ -58,6 +60,13 @@ const STAGGER = 0.23;     // seconds between two cards paid for together (`LANDS
  * it in, so however the phone is held is level, and there is no angle to drift.
  */
 export const TILT = { full: 0.2, home: 2.5, most: 0.6, top: 14, each: 7 };
+/**
+ * The Buy button is a torn yellow scrap of the newspaper, the Shop button's own (Tyler, 2026-12-29, off the board
+ * "Garage, paper Buy button": 168 x 52, 25 px off the bottom). `?buybutton=classic` is the yellow pill. A price
+ * too wide for it gets a longer scrap, `pad` px of paper either side of the words.
+ */
+const BUY_PAPER = new URLSearchParams(globalThis.location?.search ?? '').get('buybutton') !== 'classic';
+const SCRAP = { w: 168, h: 52, seed: 21, up: 11, pad: 22, gap: 38 };
 const TILT_MODE = new URLSearchParams(globalThis.location?.search ?? '').get('tilt');
 
 /** The gyroscope's own x and y (radians a second, or anything), on a screen turned `degrees` from upright. */
@@ -95,6 +104,14 @@ const CSS = `
 #garage-ui button.gc-pay { position: absolute; right: 14px; bottom: 14px; z-index: 500; min-width: 146px; height: 72px; padding: 0 16px; border-radius: 14px; box-sizing: border-box; border: 2.5px solid ${COLORS.ink};
   background: ${COLORS.taxi}; color: ${COLORS.ink}; font-size: 24px; font-weight: 700; box-shadow: 0 4px 0 rgba(10, 21, 38, .35); transition: opacity .25s; }
 #garage-ui button.gc-pay.short { background: ${COLORS.paper}; color: ${COLORS.redInk}; }
+#garage-ui button.gc-pay.is-paper { min-width: 0; width: ${SCRAP.w}px; height: ${SCRAP.h}px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none;
+  color: ${PALETTE.pressInk}; font: 400 35px/53px 'Anton', Impact, sans-serif; letter-spacing: 1px; text-transform: uppercase; white-space: nowrap;
+  rotate: -2deg; transition: opacity .25s, scale .1s; animation: shop-paper-in .24s cubic-bezier(.3, 1.5, .5, 1); }
+#garage-ui button.gc-pay.is-paper:active { scale: .95; }
+#garage-ui button.gc-pay.is-paper.short { color: ${PALETTE.pressRed}; }
+#garage-ui button.gc-pay.is-paper > svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .42)); }
+#garage-ui button.gc-pay.is-paper > span { position: absolute; left: 50%; top: 0; translate: -50% 0; pointer-events: none; }
+#garage-ui button.gc-pay.is-paper.gc-shake { animation: gc-shake .32s ease-out; }
 #garage-ui button.gc-pay[hidden] { display: none; }
 #garage-ui .gc-card { position: absolute; left: 0; top: 0; width: ${CARD.w}px; height: ${CARD.h}px; outline: 0; }
 @media (pointer: coarse) { #garage-ui .gc-card { will-change: transform; } }
@@ -154,6 +171,18 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
   const cash = root.querySelector('.gc-cash');
   root.querySelector('.gc-exit').addEventListener('click', onExit);
   payEl.addEventListener('click', () => pay());
+  const payWords = document.createElement('span');
+  let payWide = 0;
+  if (BUY_PAPER) { payEl.classList.add('is-paper'); payEl.append(payWords); document.fonts?.ready.then(() => words()); }
+  /** The scrap as long as its words need. Measured again once its face has loaded. */
+  function scrap() {
+    const w = Math.max(SCRAP.w, Math.ceil(payWords.offsetWidth) + 2 * SCRAP.pad);
+    if (w === payWide) return;
+    payWide = w;
+    payEl.querySelector('svg')?.remove();
+    payEl.style.width = `${w}px`;
+    payEl.prepend(tornSheet(w, SCRAP.h, PALETTE.pressYellow, SCRAP.seed, true, 0));
+  }
 
   let things = [];       // every card and pack on the stage, each on its own springs
   let deck = [];         // top one first
@@ -265,7 +294,7 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
       const by = shift(i);
       c.go(at.x + i * 10 + (i ? 0 : lean) + by.x, at.y + i * 5 + by.y, i ? i * 2.5 : -2 + lean * 0.1, c.full * (1 - i * 0.04));
     });
-    const x1 = W - plan.right - Math.max(146, payEl.offsetWidth) - 46;
+    const x1 = W - plan.right - (BUY_PAPER ? Math.max(SCRAP.w, payWide) + SCRAP.gap : Math.max(146, payEl.offsetWidth) + 46);
     const x0 = plan.wide ? at.x + 172 : plan.right + 30;
     const pitch = Math.min(62, (x1 - x0) / Math.max(1, picks.length - 1));
     picks.forEach((c, i) => {
@@ -333,7 +362,8 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
     const n = total();
     payEl.hidden = !picks.length;
     payEl.classList.toggle('short', n > have);
-    payEl.textContent = n > have ? `${usd(n - have)} short` : `Buy ${usd(n)}`;
+    if (payEl.hidden) payEl.classList.remove('gc-shake');
+    if (BUY_PAPER) { payWords.textContent = `Buy ${usd(n)}`; scrap(); } else payEl.textContent = n > have ? `${usd(n - have)} short` : `Buy ${usd(n)}`;
   }
   function shake(el) {
     el.classList.remove('gc-shake');
@@ -576,7 +606,7 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
       plan = { k, W, H, wide, deck: at, right, bottom, taxi };
       if (old.k !== k || old.W !== W || old.H !== H || old.right !== right || old.bottom !== bottom || !stage.style.width) {
         Object.assign(stage.style, { width: `${W}px`, height: `${H}px`, transform: `scale(${k})` });
-        Object.assign(payEl.style, { right: `${right}px`, bottom: `${bottom}px` });
+        Object.assign(payEl.style, { right: `${right}px`, bottom: `${bottom + (BUY_PAPER ? SCRAP.up : 0)}px` });
         // Over the hazard ring painted on the room's floor, as its camera sees it.
         const [rx, ry] = [u * 3.4, u * 0.92];
         Object.assign(ring.style, { left: `${taxi.x - rx}px`, top: `${taxi.y + u * 2.87 - ry}px`, width: `${rx * 2}px`, height: `${ry * 2}px` });

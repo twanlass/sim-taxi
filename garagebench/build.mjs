@@ -70,8 +70,10 @@ const swap = (a, b) => { const was = h; h = h.replace(a, () => b); if (h === was
 swap(/<!doctype html>/i, '<!DOCTYPE html>');
 swap(/<title>.*?<\/title>/, '<title>Garage shop mockup</title><meta name="claude:search" content="The inside of the taxi garage from the driving game Rocket Rides, running live with its card deck, with sliders for the lights, the blur, the ink lines, the camera, the colors and where things stand, and a button that copies the values.">');
 swap(/<link rel="stylesheet" href="\/src\/fonts.css" \/>/, `<style>${fonts}</style>`);
-// The pack's "Tap to continue" is the newspaper's. Its two faces are for headlines the shop has none of.
-swap(/<link rel="stylesheet" href="\/src\/newspaper.css" \/>/, `<style>${fs.readFileSync(here + '../src/newspaper.css', 'utf8').replace(/@font-face \{[^}]*\}/g, '')}</style>`);
+// The pack's "Tap to continue" and the Buy button are the newspaper's. Anton goes in for the button; the other face
+// is for headlines the shop has none of.
+const anton = `@font-face { font-family: 'Anton'; font-weight: 400; font-display: block; src: url('data:font/woff2;base64,${fs.readFileSync(here + '../assets/fonts/Anton-latin.woff2').toString('base64')}') format('woff2'); }`;
+swap(/<link rel="stylesheet" href="\/src\/newspaper.css" \/>/, `<style>${anton}${fs.readFileSync(here + '../src/newspaper.css', 'utf8').replace(/@font-face \{[^}]*\}/g, '')}</style>`);
 h = h.replace(/<link rel="(apple-touch-icon|icon|manifest)"[^>]*>/g, '');
 swap('./assets/hud/pause.svg', uri('assets/hud/pause.svg', 'image/svg+xml'));
 swap(/<head>/, `<head>${fs.readFileSync(here + 'panel.html', 'utf8')}`);
