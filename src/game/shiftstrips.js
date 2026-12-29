@@ -14,11 +14,40 @@
  *
  * The clock is this module's own and stands still under a pause, or the app put away in the middle of one
  * would come back to a strip already gone. The look is src/newspaper.css, the paper is game/newsprint.js.
+ *
+ * **What a shift brings for the first time is on its yellow pair**, where "Ready?" otherwise is: a paper
+ * cut-out of the model, "New this shift" and its name (Tyler, 2026-12-29, on the canvas: "intro the new
+ * shift elements here ... in the space where Ready? is today"; `FRESH`, `freshFor`). A shift that brings
+ * nothing new keeps "Ready?".
  */
 import { PALETTE } from '../palette.js';
 import { createStage, el, tornSheet, riderIcon, billPile, fitHeadline } from './newsprint.js';
 
 const alarmUrl = new URL('../../assets/hud/shift-alarm.webp', import.meta.url).href;
+
+/**
+ * What a shift can bring for the first time, in the order they are looked for. `w x y` lay the cut-out
+ * on the wide strip as the boards have it (stage px: its width, and how far its box's corner is moved),
+ * `tall` is its width upright, where it stands at the strip's right end. The pictures are the workshop's
+ * models with a paper edge cut round them; /mnt/project-files/ui-canvas/src/new-shift/ has how.
+ */
+export const FRESH = Object.freeze({
+  cops: Object.freeze({ name: 'Cops', src: new URL('../../assets/hud/new-cops.webp', import.meta.url).href, w: 150, x: 0, y: -24, tall: 104 }),
+  vips: Object.freeze({ name: 'VIP riders', src: new URL('../../assets/hud/new-vips.webp', import.meta.url).href, w: 178, x: -6, y: -15, tall: 128 }),
+  robos: Object.freeze({ name: 'Robo-taxis', src: new URL('../../assets/hud/new-robos.webp', import.meta.url).href, w: 164, x: -4, y: -14, tall: 120 }),
+});
+/**
+ * The key of what shift `n` has that shift `n - 1` had none of, or null. `counts` is how many of each a
+ * shift has out, by key (main.js hands it the game's own rules: waves.js `patrolsFor`, specialriders.js
+ * `perShift`, robotaxi.js `shiftRobos`), so moving when one starts moves its announcement. Pure.
+ */
+export function freshFor(n, counts) {
+  for (const key of Object.keys(FRESH)) {
+    const count = counts[key];
+    if (count && count(n) > 0 && !(count(n - 1) > 0)) return key;
+  }
+  return null;
+}
 
 export const STRIP_BEATS = Object.freeze({
   /** The sim's slide to a stop, over by the time the second strip lands. */
@@ -45,12 +74,13 @@ export function stripCount(ms, n, { from, step, most = n }) {
 const mmss = (secs) => `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
 const riders = (n) => `${n} ${n === 1 ? 'rider' : 'riders'}`;
 
-/** The words of each: `{ kind, shift, first, need, got, seconds, earned }`. Pure, for the checks. */
+/** The words of each: `{ kind, shift, first, need, got, seconds, earned, fresh }`. Pure, for the checks. */
 export function stripWords(news) {
   const { kind, shift, need, got = 0 } = news;
   if (kind === 'next') {
-    return { title: news.first ? `SHIFT ${shift}` : `NEXT: SHIFT ${shift}`, edition: 'Morning edition', line: 'Ready?',
-      label: `${news.first ? '' : 'Next: '}Shift ${shift}. ${riders(need)} in ${mmss(news.seconds)}. Tap to continue.` };
+    const fresh = FRESH[news.fresh]?.name;
+    return { title: news.first ? `SHIFT ${shift}` : `NEXT: SHIFT ${shift}`, edition: 'Morning edition', line: fresh ?? 'Ready?',
+      label: `${news.first ? '' : 'Next: '}Shift ${shift}. ${fresh ? `New this shift: ${fresh}. ` : ''}${riders(need)} in ${mmss(news.seconds)}. Tap to continue.` };
   }
   if (kind === 'done') {
     return { title: 'SHIFT COMPLETE!', edition: 'Good news edition', line: `Shift ${shift}`,
@@ -177,8 +207,23 @@ export function createShiftStrips({ parent = document.body } = {}) {
       a.append(mast, title);
       const b = strip('strip-b', lay.y + lay.a + lay.gap, lay.b, PALETTE.pressPaper, seed + 7, false);
       const line = el('div', 'strip-row');
-      line.append(el('span', 'press-name', words.line), ...row(news));
-      b.append(line);
+      const fresh = news.kind === 'next' ? FRESH[news.fresh] : null;
+      if (fresh) {
+        const said = el('span', 'strip-fresh');
+        // Sideways the words start just past the cut-out, whose paper edge is most of that gap.
+        if (!stage.tall) said.style.marginLeft = `${fresh.w + fresh.x + 22}px`;
+        said.append(el('span', '', 'New this shift'), el('span', 'press-name', words.line));
+        line.append(said, ...row(news));
+        // The cut-out stands over the strip's edge, so it is the strip's child and not the row's.
+        const cut = el('img', 'strip-cut');
+        cut.src = fresh.src;
+        cut.alt = '';
+        cut.style.cssText = stage.tall ? `width:${fresh.tall}px` : `left:${32 + fresh.x}px;top:${fresh.y}px;width:${fresh.w}px`;
+        b.append(line, cut);
+      } else {
+        line.append(el('span', 'press-name', words.line), ...row(news));
+        b.append(line);
+      }
       // A miss goes on to the front page by itself, so there is nothing to be told to do.
       if (news.kind !== 'failed') stage.node.append(el('div', 'press-tap', 'Tap to continue'));
       fitHeadline(title, lay.w - 2 * (stage.tall ? 20 : 32));
