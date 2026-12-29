@@ -1118,6 +1118,10 @@ export const PALETTE = {
   // carries, pulled out of the city and made big enough to read.
   chaseSirenBase: '#5B6470',
   chaseSirenLip: '#C9D0D8',
+  // The one on the taxi's roof (geometry/beacon.js), in the colors of its picture on the button and the card.
+  roofSirenFoot: '#23262F',
+  roofSirenCollar: '#F4F6FB',
+  roofSirenLens: '#C4231A',
   chaseSirenLamp: '#FFF4D6',
   chaseSirenRay: '#FFD25A',
   lightYellow: '#F0B23A',
