@@ -1988,7 +1988,7 @@ its own way back. The app now does the same, from the same code.
   `Camera.basis()`, lifted toward the eye by `edgePieLift`, scaled to 32pt across). `FarePointers.edgePie`
   does the arithmetic, `GameBridge` applies it each frame and zeroes any crystal it did not slide,
   and `FarePointer.edge` is the pad a tap lands on. No arrow is drawn beside it (`bare`) but for the
-  bank's rider and Santa, who have no icon: theirs stands where the icon would. `-edgearrow classic` brings the arrows and the 72pt band back.
+  bank's rider, who has no icon: theirs stands where the icon would. `-edgearrow classic` brings the arrows and the 72pt band back.
   Pies are clamped first and spread along the band (`FarePointers.spreadAlongBand`, 48pt) before
   any is placed, so two riders in the same direction do not stack.
 - **Talkers' tags** (main.js `onEdgeTap`, `lookAtTalker`). The depot line's tag at the edge rides

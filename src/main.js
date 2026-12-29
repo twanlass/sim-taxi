@@ -4568,7 +4568,7 @@ const bankMarkRoot = document.getElementById('bank-mark');
 const bankMark = questMarks && !shot && bankMarkRoot ? createSpeech(bankMarkRoot, { viewport }) : null;
 let bankMarkFare = null;
 /**
- * The "!" over the bank rider or Santa while they wait, pointing where the pie's underside would be: at the
+ * The "!" over the bank rider while they wait, pointing where the pie's underside would be: at the
  * marker's anchor, not its group, which is slid to the frame edge and up toward the camera while they are out
  * of frame (`edgePie`). Read off that at the road's height, the "!" stood in the fog over nobody (Tyler, 2026-12-26).
  */
