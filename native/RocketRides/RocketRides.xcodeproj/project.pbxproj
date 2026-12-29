@@ -33,6 +33,7 @@
 		26D52378411DA1E8F13F0115 /* OilSlick.swift in Sources */ = {isa = PBXBuildFile; fileRef = 408667B6533D0E1B56FF0115 /* OilSlick.swift */; };
 		5B7E21C4A9D34F60812EB001 /* Hydrants.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B7E21C4A9D34F60812EB003 /* Hydrants.swift */; };
 		A7EF688DE89AA1591F5F80DC /* Mohawk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0AA07060FADF5D7ED78F0FFC /* Mohawk.swift */; };
+		05460C542AB71533FCDB7DA3 /* Fez.swift in Sources */ = {isa = PBXBuildFile; fileRef = B50DAFDF37C28F323504D3B4 /* Fez.swift */; };
 		B72930F8F0A41E490C0EE518 /* Ejector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02EB95CB1010BE59AB5BDC4E /* Ejector.swift */; };
 		B72930F8F0A41E490C0E1E71 /* Jet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02EB95CB1010BE59AB5B1E73 /* Jet.swift */; };
 		17221173FE3B85D161E47626 /* Magnet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C21E6EE01CC48F3762AAC57 /* Magnet.swift */; };
@@ -676,6 +677,7 @@
 		0A7A9D93199498B77C920115 /* OilSlick.swift in Sources */ = {isa = PBXBuildFile; fileRef = 408667B6533D0E1B56FF0115 /* OilSlick.swift */; };
 		5B7E21C4A9D34F60812EB002 /* Hydrants.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B7E21C4A9D34F60812EB003 /* Hydrants.swift */; };
 		074420A9DF316E822F56BDB3 /* Mohawk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0AA07060FADF5D7ED78F0FFC /* Mohawk.swift */; };
+		07C8B3F485CE79BBB79D7A82 /* Fez.swift in Sources */ = {isa = PBXBuildFile; fileRef = B50DAFDF37C28F323504D3B4 /* Fez.swift */; };
 		7C0397C08918A4CFDE1D047B /* Ejector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02EB95CB1010BE59AB5BDC4E /* Ejector.swift */; };
 		7C0397C08918A4CFDE1D1E72 /* Jet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02EB95CB1010BE59AB5B1E73 /* Jet.swift */; };
 		E372095521B94D906590E430 /* Magnet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C21E6EE01CC48F3762AAC57 /* Magnet.swift */; };
@@ -821,6 +823,7 @@
 		408667B6533D0E1B56FF0115 /* OilSlick.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OilSlick.swift; sourceTree = "<group>"; };
 		5B7E21C4A9D34F60812EB003 /* Hydrants.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Hydrants.swift; sourceTree = "<group>"; };
 		0AA07060FADF5D7ED78F0FFC /* Mohawk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Mohawk.swift; sourceTree = "<group>"; };
+		B50DAFDF37C28F323504D3B4 /* Fez.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Fez.swift; sourceTree = "<group>"; };
 		02EB95CB1010BE59AB5BDC4E /* Ejector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Ejector.swift; sourceTree = "<group>"; };
 		02EB95CB1010BE59AB5B1E73 /* Jet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Jet.swift; sourceTree = "<group>"; };
 		6C21E6EE01CC48F3762AAC57 /* Magnet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Magnet.swift; sourceTree = "<group>"; };
@@ -1201,6 +1204,7 @@
 				408667B6533D0E1B56FF0115 /* OilSlick.swift */,
 				5B7E21C4A9D34F60812EB003 /* Hydrants.swift */,
 				0AA07060FADF5D7ED78F0FFC /* Mohawk.swift */,
+				B50DAFDF37C28F323504D3B4 /* Fez.swift */,
 				02EB95CB1010BE59AB5BDC4E /* Ejector.swift */,
 				02EB95CB1010BE59AB5B1E73 /* Jet.swift */,
 				6C21E6EE01CC48F3762AAC57 /* Magnet.swift */,
@@ -1855,6 +1859,7 @@
 				26D52378411DA1E8F13F0115 /* OilSlick.swift in Sources */,
 				5B7E21C4A9D34F60812EB001 /* Hydrants.swift in Sources */,
 				A7EF688DE89AA1591F5F80DC /* Mohawk.swift in Sources */,
+				05460C542AB71533FCDB7DA3 /* Fez.swift in Sources */,
 				B72930F8F0A41E490C0EE518 /* Ejector.swift in Sources */,
 				B72930F8F0A41E490C0E1E71 /* Jet.swift in Sources */,
 				17221173FE3B85D161E47626 /* Magnet.swift in Sources */,
@@ -2184,6 +2189,7 @@
 				0A7A9D93199498B77C920115 /* OilSlick.swift in Sources */,
 				5B7E21C4A9D34F60812EB002 /* Hydrants.swift in Sources */,
 				074420A9DF316E822F56BDB3 /* Mohawk.swift in Sources */,
+				07C8B3F485CE79BBB79D7A82 /* Fez.swift in Sources */,
 				7C0397C08918A4CFDE1D047B /* Ejector.swift in Sources */,
 				7C0397C08918A4CFDE1D1E72 /* Jet.swift in Sources */,
 				E372095521B94D906590E430 /* Magnet.swift in Sources */,

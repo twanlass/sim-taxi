@@ -35,6 +35,7 @@ import {
 import { flexTo } from './flex.js';
 import { dogEarGeometry, dogIdle, dogTongueGeometry, EAR, earCurve, tongueCurve } from './dogears.js';
 import { bendCrest, crestGeometry, crestIdle } from './mohawk.js';
+import { fezIdle, tasselCurve, tasselGeometry } from './fez.js';
 import {
   GLOVE, LEAVE, coilSqueeze, gloveSpringGeometry, gloveFistGeometry, glovePlateGeometry,
 } from './boxingglove.js';
@@ -572,7 +573,7 @@ export function createTaxiMesh() {
     addGhostOutline(light, { rim: 0.08 });
   }
 
-  const fitted = { bar: 0, engine: 0, jet: 0, tyres: 0, monster: 0, cham: 0, glove: 0, magnet: 0, oil: 0, eject: 0, spoiler: 0, goose: 0, disco: 0, siren: 0, paint: 0, sombrero: 0, beanie: 0, cowboy: 0, dog: 0, mohawk: 0, life: 0 };
+  const fitted = { bar: 0, engine: 0, jet: 0, tyres: 0, monster: 0, cham: 0, glove: 0, magnet: 0, oil: 0, eject: 0, spoiler: 0, goose: 0, disco: 0, siren: 0, paint: 0, sombrero: 0, beanie: 0, cowboy: 0, dog: 0, mohawk: 0, fez: 0, life: 0 };
   const damage = buildDamage(group, lightPods, bumpers, shell.material, mirrors, fitted);
   const door = buildDoors(group, shell.material);
   const upgrades = buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted, stockRears, sign, hat, doors: door.panels });
@@ -639,7 +640,7 @@ export function createTaxiMesh() {
   return {
     group,
     damage,
-    /** Bolt on what the garage sold: `{ bar, engine, jet, tyres, monster, cham, glove, magnet, oil, eject, spoiler, goose, disco, siren, paint, sombrero, beanie, cowboy, dog, mohawk, life }`, a level each (game/upgrades.js). */
+    /** Bolt on what the garage sold: `{ bar, engine, jet, tyres, monster, cham, glove, magnet, oil, eject, spoiler, goose, disco, siren, paint, sombrero, beanie, cowboy, dog, mohawk, fez, life }`, a level each (game/upgrades.js). */
     setParts: upgrades.set,
     /** A part's own Object3D by its id, for the garage's bolt-on animation; null for one with no mesh. */
     partMesh: upgrades.partMesh,
@@ -669,6 +670,8 @@ export function createTaxiMesh() {
     tongueTip: upgrades.tongueTip,
     /** The mohawk's spikes (game/mohawk.js). */
     setMohawk: upgrades.setMohawk,
+    /** The fez's tassel (game/fez.js). */
+    setFez: upgrades.setFez,
     setCoat: upgrades.setCoat,
     /** The fake siren's cop paint, over whatever paint is on (`createChameleon`). */
     setWash: upgrades.setWash,
@@ -1000,6 +1003,18 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
   let crestPose = crestIdle(0);
   // On the ejector seat it faces off the back of the car, and the wind comes from behind it.
   const placeCrest = () => { if (fitted.mohawk) bendCrest(crest.geometry, crestPose, hats.mohawk.parent === seatFrame ? -1 : 1); };
+  // The fez's tassel, in a group of its own for the same reason.
+  const tie = new THREE.Group();
+  hats.fez.add(tie);
+  const tassel = mesh('taxi-part-fez-tassel', tie);
+  const tieBend = [0, 1, 2, 3].map(() => new THREE.Vector3());
+  const tieAcross = new THREE.Vector3();
+  let tasselPose = fezIdle(0);
+  const placeTassel = () => {
+    if (!fitted.fez) return;
+    tasselCurve(tasselPose, hats.fez.parent === seatFrame ? -1 : 1, tieBend, tieAcross);
+    flexTo(tassel.geometry, ...tieBend, null, 1, tieAcross);
+  };
   const poseGoose = ({ yaw = 0, pitch = 1.25, neck = GOOSE.rest, jaw = 0, level = 1, head = 1 } = {}) => {
     goose.rotation.y = yaw;
     gooseHead.position.set(Math.cos(pitch) * neck, Math.sin(pitch) * neck, 0);
@@ -1235,11 +1250,14 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
       for (const m of [...ears, tongue]) setShown(m, fitted.dog > 0);
       if (fitted.mohawk) wear(crest, get('mohawk-crest', crestGeometry));
       setShown(crest, fitted.mohawk > 0);
+      if (fitted.fez) wear(tassel, get('fez-tassel', tasselGeometry));
+      setShown(tassel, fitted.fez > 0);
       if (fitted.life) wear(halo, get('life', haloGeometry));
       setShown(halo, fitted.life > 0);
       dressRoof();
       placeDog();
       placeCrest();
+      placeTassel();
     },
     updatePaint: (yaw) => paint.update(yaw),
     setGlove(out, sway = null) {
@@ -1275,6 +1293,7 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     },
     poseOil,
     setMohawk(poses) { crestPose = poses; placeCrest(); },
+    setFez(pose) { tasselPose = pose; placeTassel(); },
     spinDisco(angle) { discoBall.rotation.y = angle; },
     setBeacon(level) { if (fitted.siren || level === 0) setShown(beaconLamp, level > 0); },
     beaconLamp,

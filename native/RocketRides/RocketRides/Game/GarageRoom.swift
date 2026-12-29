@@ -126,7 +126,7 @@ final class GarageRoom {
     private static let REST = -0.42, LOW = 0.3, HIGH = 1.5
     /// Which way to turn the car to see each part.
     private static let ANGLE = ["bar": -0.55, "engine": -0.45, "tyres": 0.12, "monster": -0.5, "glove": -0.8, "magnet": 2.5,
-                                "oil": 2.4, "eject": 2.5, "spoiler": 2.5, "jet": 2.5, "goose": -0.4, "disco": 2.5, "siren": -0.6, "paint": 2.4, "sombrero": -0.4, "beanie": -0.4, "cowboy": -0.6, "dog": -0.6, "mohawk": 0.35, "life": -0.4]
+                                "oil": 2.4, "eject": 2.5, "spoiler": 2.5, "jet": 2.5, "goose": -0.4, "disco": 2.5, "siren": -0.6, "paint": 2.4, "sombrero": -0.4, "beanie": -0.4, "cowboy": -0.6, "dog": -0.6, "mohawk": 0.35, "fez": 2.2, "life": -0.4]
     /// Seconds each part takes to go on.
     private static let TRY = ["bar": 0.95, "engine": 1.7, "tyres": 1.15, "monster": 1.15, "cham": 1.5, REPAIR_ID: RepairStorm.TIME]
     private static let DROP = 0.95, FALL = 0.32, PAID_FOR = 1.2, IDLE_AFTER = 2.6
@@ -147,6 +147,8 @@ final class GarageRoom {
         var dog: (DogPose) -> Void
         /// How the mohawk's hair stands, while it is on.
         var mohawk: ([SpikeBend]) -> Void
+        /// How the fez's tassel hangs, while it is on.
+        var fez: (TasselPose) -> Void
         /// `damage.preview`: show the car mended, or as it really is again.
         var mended: (Bool) -> Void
         /// Put the taxi here (its foot and its turn), or nil: back where it was.
@@ -214,7 +216,7 @@ final class GarageRoom {
         var hung: [String: KitNode] = [:]
         for (id, name) in [("bar", "taxi-part-bar"), ("engine", "taxi-part-motor"), ("glove", "taxi-part-glove"), ("magnet", "taxi-part-magnet"),
                            ("oil", "taxi-oil"), ("eject", "taxi-eject"), ("spoiler", "taxi-part-spoiler"), ("jet", "taxi-part-jet"), ("goose", "taxi-goose"), ("disco", "taxi-disco"), ("siren", "taxi-siren"), ("paint", "taxi-part-paint"), ("sombrero", "taxi-part-sombrero"),
-                           ("beanie", "taxi-part-beanie"), ("cowboy", "taxi-part-cowboy"), ("dog", "taxi-part-dog"), ("mohawk", "taxi-part-mohawk"), ("life", "taxi-part-life")] {
+                           ("beanie", "taxi-part-beanie"), ("cowboy", "taxi-part-cowboy"), ("dog", "taxi-part-dog"), ("mohawk", "taxi-part-mohawk"), ("fez", "taxi-part-fez"), ("life", "taxi-part-life")] {
             hung[id] = kit.node(name, under: taxi)
         }
         parts = hung
@@ -635,6 +637,7 @@ final class GarageRoom {
             hooks.dog(dogIdle(clock, out: u * u * (3 - 2 * u)))
         }
         if (wearing()["mohawk"] ?? 0) > 0 { hooks.mohawk(crestIdle(clock, since: act?.id == "mohawk" ? act!.t - GarageRoom.FALL : .infinity)) }
+        if (wearing()["fez"] ?? 0) > 0 { hooks.fez(fezIdle(clock, since: act?.id == "fez" ? act!.t - GarageRoom.FALL : .infinity)) }
         for when in lands where beat(when) { bump(-1.8); spark(0, 1.9, 0, 30, 4) }
 
         let hv = plate.v
