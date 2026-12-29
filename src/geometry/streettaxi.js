@@ -540,10 +540,10 @@ export const STREET_LAMPS = { x: 1.7, y: 1.25, z: 0.61, turnY: 0.99, turnZ: 0.6 
 
 /**
  * The taxi's license plate, the garage close-up's own (`plate` in garage/taximid.js): cream in a navy rim,
- * CLOUD CITY over NO BRKS. `x` is the face it is screwed to, `e` the end of the car it looks out of.
+ * CLOUD CITY over NO BRKS (or `word`: the police car's says FUZZ). `x` is the face it is screwed to, `e` the end of the car it looks out of.
  * Each layer stands 0.01 proud of the one under it.
  */
-function licensePlate(e, x, y) {
+export function licensePlate(e, x, y, word = 'NO BRKS') {
   const w = 0.56;
   const h = 0.26;
   const lay = (g, out, name) => paint(g.rotateY(e * PI / 2).translate(e * (x + out), y, 0), name, FINISH.PAINT);
@@ -552,7 +552,7 @@ function licensePlate(e, x, y) {
     block(0.03, h, w, 0.012, e * (x + 0.005), y, 0, 'plateNavy', FINISH.PAINT),
     lay(card(w - 0.035, h - 0.035, 0.02), 0.03, 'taxiSign'),
     words('CLOUD CITY', 0.032, 0.3, 0.077),
-    words('NO BRKS', 0.115, 0.46, -0.028),
+    words(word, 0.115, 0.46, -0.028),
   ];
 }
 
@@ -601,7 +601,7 @@ export function streetBar(T, level, { lamps = true, plate = true } = {}) {
       for (const g of lamp) parts.push(g.rotateY(-s * 0.36).translate(X - 0.05, 0.82, s * 0.7));
     }
   }
-  parts.push(block(0.3, T.barHeavy, 0.94, 0.04, X + 0.02, 0.8, 0, I), ...(plate ? licensePlate(1, X + 0.17, 0.8) : []));
+  parts.push(block(0.3, T.barHeavy, 0.94, 0.04, X + 0.02, 0.8, 0, I), ...(plate ? licensePlate(1, X + 0.17, 0.8, plate === true ? undefined : plate) : []));
   if (lamps && level >= 3) {
     // Two big spots standing on the bar, where Tyler drew them (2026-12-28). There were three small ones
     // squeezed into a raised hoop in the middle. Dark cans, so the chrome round the glass is what reads.

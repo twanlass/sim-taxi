@@ -4,7 +4,7 @@ import { bakeColor, setFinish, softenNormals, srcTag, FINISH } from '../util/geo
 import { color } from '../palette.js';
 import { SILL_Y, WHEEL_R, WHEEL_W, ARCH_R, wheelAnchors } from './wheels.js';
 import { skin, inset, slab, arc } from './loft.js';
-import { streetBar, STREET } from './streettaxi.js';
+import { streetBar, streetWheel, licensePlate, STREET } from './streettaxi.js';
 
 // The police car: a boxy 1980s sedan in the force's two-tone, lofted the way the street taxi is
 // (geometry/streettaxi.js) so its edges are round and its normals soft. Tyler, 2026-12-29, on the
@@ -298,13 +298,14 @@ export function copCarGeometry({ wheels = true } = {}) {
     parts.push(block(0.05, 0.2, 0.46, 0.03, -NOSE, 1.2, s * 0.5, 'bumperChrome'));
     parts.push(box(0.03, 0.13, 0.39, -NOSE - 0.025 - PROUD, 1.2, s * 0.5, lit('partTail', 1.3)));
   }
-  parts.push(box(0.03, 0.15, 0.34, -NOSE - 0.01, 1.0, 0, 'policeCab'));
 
   // A chrome bumper behind, and in front the taxi's own ram bar from the garage, with none of its
-  // lamps and no plate (Tyler, 2026-12-29: "a beefier ram bar; maybe the same one as the taxi part but
+  // lamps (Tyler, 2026-12-29: "a beefier ram bar; maybe the same one as the taxi part but
   // w/o all the extra lights"). It is the front bumper, as it is on the taxi. Pulled in as far as the nose lets it,
   // because the traffic model thinks this car ends at 1.7.
-  parts.push(bumper(-1), streetBar({ ...STREET, barOut: -0.03 }, 1, { lamps: false, plate: false }));
+  parts.push(bumper(-1), streetBar({ ...STREET, barOut: -0.03 }, 1, { lamps: false, plate: 'FUZZ' }),
+    // The taxi's plate at both ends, with its own word on it (Tyler, 2026-12-29: "Needs a lic plate: FUZZ").
+    ...licensePlate(-1, 1.865, 0.84, 'FUZZ'));
 
   if (wheels) {
     for (const a of wheelAnchors(LEN, HALF_W * 2)) if (!a.front) parts.push(copWheelGeometry().translate(a.x, a.y, a.z));
@@ -313,26 +314,15 @@ export function copCarGeometry({ wheels = true } = {}) {
 }
 
 /**
- * One of its wheels, centred on its own hub with the axle along z: a tyre with round shoulders on a
- * black steel wheel under a chrome cap. The ordinary car's size, so it fills the same arch, and the
- * same both ways round, because the steered pair is one geometry on both sides of the car.
+ * One of its wheels, centred on its own hub with the axle along z: the taxi's stock wheel from the
+ * garage, black steel under a small cap (Tyler, 2026-12-29: "I don't like the blue metal rims. Let's
+ * just use the same stock tires as the taxi"), grown to the ordinary car's size so it fills the same
+ * arch. Faced both ways round, because the steered pair is one geometry on both sides of the car.
  */
 export function copWheelGeometry() {
-  const SIDES = 14;
-  const h = WHEEL_W / 2;
-  const R = WHEEL_R;
-  const rim = R * 0.56;
-  const turned = (profile, name, finish) => paint(
-    new THREE.LatheGeometry(profile.map((p) => V2(...p)), SIDES).rotateX(PI / 2), name, finish);
-  const face = () => merge([
-    turned([[rim + 0.01, h - 0.03], [rim - 0.03, h - 0.07], [0.2, h - 0.05]], 'sirenHousing', FINISH.METAL),
-    turned([[0.21, h - 0.05], [0.18, h + 0.015], [0.09, h + 0.045], [0.001, h + 0.05]], 'bumperChrome'),
-  ]);
-  return srcTag(merge([
-    turned([[rim, 0.03 - h], [R - 0.13, -h], [R - 0.03, 0.07 - h], [R, 0.15 - h], [R, h - 0.15], [R - 0.03, h - 0.07], [R - 0.13, h], [rim, h - 0.03]],
-      new THREE.Color(0.08, 0.08, 0.09), FINISH.TYRE),
-    face(), face().rotateY(PI),
-  ]), 'src/geometry/copcar.js · copWheelGeometry (a police car\'s wheel)');
+  const k = WHEEL_R / STREET.stockR;
+  return srcTag(merge([streetWheel(STREET, 0), streetWheel(STREET, 0).rotateY(PI)]).scale(k, k, WHEEL_W / STREET.tread),
+    'src/geometry/copcar.js · copWheelGeometry (a police car\'s wheel: the taxi\'s stock one)');
 }
 
 /** What the paint's gloss is shaped to: the ordinary car's box. */
