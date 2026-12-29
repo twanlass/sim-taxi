@@ -119,6 +119,13 @@ let NUDGE_MARGIN = 0.05
 let NUDGE_BODY = 1.0
 /// The same on the shop's monster wheels, which stand out past the body.
 let NUDGE_BODY_MONSTER = 1.56
+/// The parked ramp truck's ramp: caught from `RAMP_REACH` short of the toe and `RAMP_CATCH` off its middle;
+/// how far back a taxi lined up on it stops seeing the truck as a wall; how much of the climb it takes to
+/// get to the middle of the deck.
+private let RAMP_REACH = 2.4
+private let RAMP_CATCH = 2.0
+private let RAMP_FUNNEL = 14.0
+private let RAMP_CENTRE = 0.45
 private let NUDGE_LEAN_RATE = 10.0
 private let NUDGE_LEAN = 0.35
 
@@ -607,6 +614,9 @@ final class FreeDrive {
     private var wallWas = false
     /// The L's columns (`nudgePosts`), and how far the drawn nose leans into a sidestep round one.
     var nudgePosts: [FreePost] = []
+    /// The parked ramp trucks' ramps (`RAMP_*`), and the one the taxi is on or flying off: where on it it was caught.
+    var ramps: [RampLaunch] = []
+    private var climbing: (ramp: RampLaunch, side: Double, a: Double)? = nil
     private var lean = 0.0
     /// Each wheel's own height up the kerb: front-left, front-right, rear-left, rear-right.
     private var wheelLift = [0.0, 0.0, 0.0, 0.0]
@@ -1366,7 +1376,7 @@ final class FreeDrive {
                     taxi.rampV = archV
                     v = archV * jsCos(th)
                 }
-            } else { v = max(taxi.v, archV) }
+            } else if taxi.hopKind == "ramp" { v = archV } else { v = max(taxi.v, archV) }
             drifting = false
             charge = 0
             giveBack = 0
@@ -1381,6 +1391,19 @@ final class FreeDrive {
             let pz2 = z
             x += jsCos(yaw) * v * dt
             z -= jsSin(yaw) * v * dt
+            if taxi.hopKind == "ramp", let c = climbing {
+                // Drawn onto the middle of the deck as it climbs, and back over its own lane in the air: the
+                // truck is at the kerb, and coming down on its line put the taxi's flank up on the pavement.
+                let ramp = c.ramp
+                let gone = taxi.travelled + v * dt - taxi.hopFrom!
+                let run = ramp.lip - c.a
+                let ease = { (u: Double) -> Double in let k = min(1, max(0, u)); return k * k * (3 - 2 * k) }
+                let b = gone < run ? c.side * (1 - ease(gone / (run * RAMP_CENTRE)))
+                    : -ramp.laneOff * ease((gone - run) / (taxi.airPlan?.len ?? 1))
+                x = ramp.x + ramp.dx * (c.a + gone) - ramp.dz * b
+                z = ramp.z + ramp.dz * (c.a + gone) + ramp.dx * b
+                taxi.travelled += v * dt
+            }
             // Over the far arm it is over it for good; through it, low off a shallow leaf, it goes.
             // Past it by the body, or the wall is back while the car is still in it and throws it forward.
             if let sm = smashing, taxi.stuntFree, let b = drawbridge() {
@@ -1407,7 +1430,7 @@ final class FreeDrive {
             debug.target = nil
             debug.detentAt = nil
             debug.clock = clock
-            taxi.travelled += jsHypot(x - px2, z - pz2)
+            if taxi.hopKind != "ramp" { taxi.travelled += jsHypot(x - px2, z - pz2) }
             project()
             return
         }
@@ -1777,6 +1800,41 @@ final class FreeDrive {
                     // The wall is off until the far arm is behind it: a low-leaf hop lands between them.
                     smashing = (dir, bridge.laneIds[dir > 0 ? 1 : 0])
                 }
+            }
+        }
+
+        // Up a parked ramp truck: square enough to it, on it, and fast enough. The truck is not in the way
+        // of a taxi lined up on its ramp.
+        for ramp in ramps {
+            let a = (x - ramp.x) * ramp.dx + (z - ramp.z) * ramp.dz
+            let side = (x - ramp.x) * -ramp.dz + (z - ramp.z) * ramp.dx
+            let open = v >= HOP_MIN_V && a > -RAMP_FUNNEL && a <= 0.6 && abs(side) <= RAMP_CATCH
+                && jsCos(yaw) * ramp.dx - jsSin(yaw) * ramp.dz >= jsCos(ARCH_ALIGN_SLIDE)
+            if open { collider.openRigs.insert(ramp.rig) } else { collider.openRigs.remove(ramp.rig) }
+        }
+        if !ramps.isEmpty && tune.bigAir != 0 && taxi.hopFrom == nil && v >= HOP_MIN_V && uturnLeft <= 0 {
+            let hx = jsCos(yaw), hz = -jsSin(yaw)
+            for ramp in ramps {
+                let rx = x - ramp.x, rz = z - ramp.z
+                let a = rx * ramp.dx + rz * ramp.dz
+                let side = rx * -ramp.dz + rz * ramp.dx
+                if a < -RAMP_REACH || a > 0.6 || abs(side) > RAMP_CATCH { continue }
+                if hx * ramp.dx + hz * ramp.dz < jsCos(ARCH_ALIGN_SLIDE) { continue }
+                // A slide far enough round to pay is paid at the toe, as the arch does.
+                if drifting && tune.driftKick != 0 && taxi.stun == 0 && swept >= DRIFT_HOLD_KICK_DEG * Double.pi / 180 { kickTier() }
+                drifting = false
+                if kickInHand() {
+                    v = max(v, kickV, top)
+                    kickSpentAt = nil
+                }
+                let spinWay = jsSign(slip != 0 ? slip : spin != 0 ? spin : 1)
+                yaw = jsAtan2(-ramp.dz, ramp.dx)
+                spin = 0
+                slip = 0
+                archV = v
+                climbing = (ramp, side, a)
+                launchRamp(taxi, v: v, run: ramp.lip - a, lip: ramp.lip, y0: ramp.y0, th: ramp.th, window: ramp.window, spin: spinWay)
+                break
             }
         }
 

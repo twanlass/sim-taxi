@@ -1106,6 +1106,19 @@ extension Traffic {
                 car.x += sin(car.yaw) * push
                 car.z += cos(car.yaw) * push
             }
+            // Round the parked ramp truck (`parkedRigs`). A car already out in the oncoming lane is round it.
+            if !parkedRigs.isEmpty && !car.free && !car.staged {
+                for rig in parkedRigs {
+                    guard let s = rigSpot(car, rig) else { continue }
+                    let (level, slope) = skirtAt(s, rig, (car.len ?? CAR_LEN) / 2)
+                    if level <= 0 { continue }
+                    let skirt = SKIRT + (car.robo && car.len != nil ? SKIRT_WIDE : 0)
+                    let over = skirt * level * (1 - car.pass)
+                    car.x -= sin(car.yaw) * over
+                    car.z -= cos(car.yaw) * over
+                    car.yaw += atan(skirt * slope)
+                }
+            }
             if car.police && !car.staged {
                 if car.roadblock > 0, let axis = car.blockAxis {
                     if car.slewTarget == nil {
@@ -1355,6 +1368,12 @@ extension Traffic {
                         flip = car.megaPlan == nil || car.megaPlan!.flip ? megaFlipAt(v) : 0
                     }
                     car.stuntAir = airY + rampY
+                } else if car.hopKind == "ramp", let plan = car.airPlan {
+                    // Up the ramp truck and off it (`planRampAir`). On the deck it is a surface under the
+                    // wheels, like the leaf, so it goes in as `rampPitch` and skips the sagitta lift.
+                    let at = rampPose(car)
+                    if at.up { rampY = at.y; rampPitch = at.pitch } else { airY = at.y; airPitch = at.pitch }
+                    barrel = airRollAt(turns: plan.turns, spin: plan.spin, at.u)
                 } else if big, let plan = car.airPlan {
                     airY = airHeightAt(plan, u)
                     let climb = 4 * plan.apex * (1 - 2 * u) / plan.len

@@ -366,6 +366,42 @@ func setClosedLanes(_ ids: [String], _ source: String = "roadwork") {
     closedBySource[source] = Set(ids)
     recomputeClosed()
 }
+
+// Going round something parked at the kerb: the ramp trucks (Game/RampTrucks.swift). Traffic moves `SKIRT`
+// toward the centreline without changing lanes, passes, and moves back. A function of where the car is
+// rather than something eased over time, so a car held at the red beside the truck stays beside it.
+let SKIRT = 1.5
+/// The robo-taxi fleet is 2.44 wide, so it goes over this much further.
+let SKIRT_WIDE = 0.35
+let SKIRT_IN = 6.5
+let SKIRT_OUT = 5.0
+struct ParkedRig { var lane: String, s0: Double, s1: Double }
+var parkedRigs: [ParkedRig] = []
+/// Is there one in this lane? For whatever else wants to stop, stand or dig there.
+func isRigLane(_ id: String) -> Bool { parkedRigs.contains { $0.lane == id } }
+/// Where a car is along `rig`'s lane, before its start and past its end included, or nil.
+func rigSpot(_ car: Car, _ rig: ParkedRig) -> Double? {
+    if car.state == "drive" { return car.lane.id == rig.lane ? car.s : nil }
+    guard let turn = car.turn else { return nil }
+    let t = min(car.turnT, 1) * car.turnLen
+    if turn.outLane == rig.lane { return t - car.turnLen }
+    if turn.inLane == rig.lane { return car.lane.length - car.leadIn + t }
+    return nil
+}
+/// How far over a car should be, 0 to 1, and the slope of it per unit of road.
+func skirtAt(_ s: Double, _ rig: ParkedRig, _ half: Double) -> (level: Double, slope: Double) {
+    // Over by the time the nose is level with the first cone, back once the tail is past the bumper.
+    let from = rig.s0 - half, to = rig.s1 + half
+    let step = { (u: Double) -> Double in u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u) }
+    let slope = { (u: Double) -> Double in u <= 0 || u >= 1 ? 0 : 6 * u * (1 - u) }
+    if s < from {
+        let u = 1 - (from - s) / SKIRT_IN
+        return (step(u), slope(u) / SKIRT_IN)
+    }
+    if s <= to { return (1, 0) }
+    let u = 1 - (s - to) / SKIRT_OUT
+    return (step(u), -slope(u) / SKIRT_OUT)
+}
 func isLaneClosed(_ id: String) -> Bool { closedLanes.contains(id) }
 func hardClosed(_ id: String) -> Bool { HARD_CLOSURES.contains { closedBySource[$0]?.contains(id) ?? false } }
 func refusesLane(_ car: Car, _ id: String) -> Bool {
@@ -680,6 +716,8 @@ final class Car {
     var hopSeenAt: Double? = nil
     var hopLen = 0.0
     var airPlan: AirPlan? = nil
+    /// The parked ramp it is on or flying off (`launchRamp`).
+    var rampUp: RampUp? = nil
     var megaPlan: MegaPlan? = nil
     /// A free-driven drawbridge jump on `planJump` (the web's `megaPlan.phys`), where on the
     /// odometer it left the lip, whether the leaf was driven free, the speed up it, and the road past it.

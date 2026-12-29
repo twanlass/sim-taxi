@@ -49,7 +49,7 @@ export async function openGame({ base, query, width = 852, height = 393, dpr = 1
  * What the app has not ported, which a bake leaves off the map: standing in the city it would be a fence that
  * is never hit, or a ramp that is not one.
  */
-export const NOT_PORTED = '&fences=classic&ramptruck=classic&spook=classic';
+export const NOT_PORTED = '';
 
 /**
  * A standing park bench is part of the parks' own mesh on the web, folded out of it when the taxi hits it

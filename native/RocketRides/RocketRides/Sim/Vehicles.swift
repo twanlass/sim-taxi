@@ -98,6 +98,11 @@ func axisAngle(_ axis: SIMD3<Double>, _ angle: Double) -> SIMD4<Double> {
 let identityQ = SIMD4<Double>(0, 0, 0, 1)
 private let one = SIMD3<Double>(1, 1, 1)
 let zeroMatrix = compose(.zero, identityQ, .zero)
+/// palette.js `copSpooked` (0x5a3bff) in linear light, as three keeps it: a getaway cop scared by the pill.
+let COP_SPOOKED: SIMD3<Double> = {
+    func linear(_ c: Double) -> Double { c < 0.04045 ? c * 0.0773993808 : pow(c * 0.9478672986 + 0.0521327014, 2.4) }
+    return SIMD3(linear(90.0 / 255), linear(59.0 / 255), linear(1))
+}()
 let LIGHT_PODS = 2
 let BAR_SETBACK = 2.4
 // geometry/lights.js, geometry/bumpers.js, geometry/damage.js

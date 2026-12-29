@@ -32,8 +32,7 @@ private let UNDER = 2.2
 private let REAR = 1.3
 /// At most the whole getaway fleet, reinforcements and all.
 private let GHOSTS = POLICE_FLEET + POLICE_REINFORCEMENTS
-/// palette.js `copSpooked`, `spookGlow`, `spookOrb`.
-let COP_SPOOKED = colorHex(0x5A3BFF)
+/// palette.js `spookGlow`, `spookOrb` (`COP_SPOOKED` is Sim/Vehicles.swift's).
 let SPOOK_GLOW = colorHex(0x9B5CFF)
 let SPOOK_ORB = colorHex(0xB68CFF)
 

@@ -72,6 +72,16 @@ final class SmashPay {
         hooks.kickShake(0.7 + min(v, 20) * 0.015)
     }
 
+    /// main.js `fences.onSmash`: the post box's terms, nothing off the car. It fires again as a car working its
+    /// way along one takes more boards, so the thump scales and only the first pays.
+    func fenceSmash(_ e: FenceHit) {
+        if e.first && !hooks.gameOver() { hooks.landCombo("fence") }
+        if e.boards == 0 { return }
+        let k = min(1, Double(e.boards) / 4)
+        hooks.dust(e.x + e.dx * 1.6, e.z + e.dz * 1.6, atan2(-e.dz, e.dx), Int(jsRound(4 + 6 * k)), 0.5)
+        hooks.kickShake(0.3 + 0.5 * k + min(e.v, 20) * 0.01)
+    }
+
     /// L3521: well under the barricade's 1.1 — a crate is lighter, and it happens eight times.
     /// Ambient cars smash them too, quietly: the city's business, not the player's.
     func flatbedSmash(_ e: FlatbedSmash) {

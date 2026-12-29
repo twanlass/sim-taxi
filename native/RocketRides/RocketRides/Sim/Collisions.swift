@@ -174,6 +174,8 @@ final class Collisions {
         let armed = taxi.boost && !taxi.untouchable
         if !armed && taxi.staged { return }
         if onDriftLaunch(taxi) && airborneHeight(taxi) > DRIFT_LAUNCH_CLEAR { return }
+        // On the ramp truck's ramp the taxi is off the road, and the lane going round is clear of them.
+        if onRamp(taxi) { return }
         var stillOn = false
         for other in traffic.cars {
             if other === taxi { continue }

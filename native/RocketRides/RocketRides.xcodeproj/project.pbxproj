@@ -208,6 +208,11 @@
 		4E5FF72067D813E28912EAFF /* Skaters.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCF7D71690E4839D087BC736 /* Skaters.swift */; };
 		4F6A64CC1431F2A927FBB406 /* RunEndPace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70CF810B1D7E05581FC76765 /* RunEndPace.swift */; };
 		4FC3EB470953CFEE5DD3C642 /* Spray.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE1AC247D02F32C6C2ACF14C /* Spray.swift */; };
+		E7D70C2FB4EC764CB82CB67A /* FenceSmash.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90725D171DE9277B423CE6C4 /* FenceSmash.swift */; };
+		2290D99C4713DF1E91C25A46 /* RampTrucks.swift in Sources */ = {isa = PBXBuildFile; fileRef = C90F0389FE5F3CCF195D8D1E /* RampTrucks.swift */; };
+		59328CF0CF82DA8A694912EA /* SpookFx.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59AD0233788DDA0EAB8158D2 /* SpookFx.swift */; };
+		77C932FFA04E802D8A046350 /* Spook.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FFB65F9F6008B1FF4E649BF /* Spook.swift */; };
+		5B5024031B1E963D883A441D /* SpillRun.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13F597AB048F833E033E9F80 /* SpillRun.swift */; };
 		B6E9DE59588A69412183C5C4 /* PaintTrail.swift in Sources */ = {isa = PBXBuildFile; fileRef = F33A9886C8C5D8B3086CDC94 /* PaintTrail.swift */; };
 		4FC3EB470953CFEE5DD3A172 /* AirTrails.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE1AC247D02F32C6C2ACA172 /* AirTrails.swift */; };
 		F6CF4BE00DFF02BB639E6CE2 /* Neighbors.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3632852818C438786DF0733 /* Neighbors.swift */; };
@@ -488,6 +493,11 @@
 		B9237C9505A98912B8FAB1C7 /* DriveThru.swift in Sources */ = {isa = PBXBuildFile; fileRef = D109EDD593ED3A4FCA7C2AE8 /* DriveThru.swift */; };
 		B97F0636D5AA4920A6F73581 /* Scene.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55960A1CFDF8B73EBB9441FF /* Scene.swift */; };
 		B9C9AC0C99AC5011B792FA8D /* Spray.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE1AC247D02F32C6C2ACF14C /* Spray.swift */; };
+		EA27DB23034B80CB0C8EBE72 /* FenceSmash.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90725D171DE9277B423CE6C4 /* FenceSmash.swift */; };
+		BF1F240377A5DC6275D6FDBF /* RampTrucks.swift in Sources */ = {isa = PBXBuildFile; fileRef = C90F0389FE5F3CCF195D8D1E /* RampTrucks.swift */; };
+		3D2D8B8358EE395B67D98225 /* SpookFx.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59AD0233788DDA0EAB8158D2 /* SpookFx.swift */; };
+		0F23F227945557E52DCBB655 /* Spook.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FFB65F9F6008B1FF4E649BF /* Spook.swift */; };
+		0F9B62C53ACBE06C217374AD /* SpillRun.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13F597AB048F833E033E9F80 /* SpillRun.swift */; };
 		4178DC30FBAC51B5E151645B /* PaintTrail.swift in Sources */ = {isa = PBXBuildFile; fileRef = F33A9886C8C5D8B3086CDC94 /* PaintTrail.swift */; };
 		B9C9AC0C99AC5011B792A172 /* AirTrails.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE1AC247D02F32C6C2ACA172 /* AirTrails.swift */; };
 		F0C6D4E9DB0DD4D4B441314C /* Neighbors.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3632852818C438786DF0733 /* Neighbors.swift */; };
@@ -1074,6 +1084,11 @@
 		FC69717BE2A1401EF9E992FA /* world.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = world.json; sourceTree = "<group>"; };
 		FCD1CFC4CE5BB80CF16C353A /* SplashSound.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplashSound.swift; sourceTree = "<group>"; };
 		FE1AC247D02F32C6C2ACF14C /* Spray.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Spray.swift; sourceTree = "<group>"; };
+		90725D171DE9277B423CE6C4 /* FenceSmash.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FenceSmash.swift; sourceTree = "<group>"; };
+		C90F0389FE5F3CCF195D8D1E /* RampTrucks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RampTrucks.swift; sourceTree = "<group>"; };
+		59AD0233788DDA0EAB8158D2 /* SpookFx.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpookFx.swift; sourceTree = "<group>"; };
+		0FFB65F9F6008B1FF4E649BF /* Spook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Spook.swift; sourceTree = "<group>"; };
+		13F597AB048F833E033E9F80 /* SpillRun.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpillRun.swift; sourceTree = "<group>"; };
 		F33A9886C8C5D8B3086CDC94 /* PaintTrail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaintTrail.swift; sourceTree = "<group>"; };
 		FE1AC247D02F32C6C2ACA172 /* AirTrails.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirTrails.swift; sourceTree = "<group>"; };
 		B3632852818C438786DF0733 /* Neighbors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Neighbors.swift; sourceTree = "<group>"; };
@@ -1346,6 +1361,11 @@
 				87091ADB5ACD1D586E8332BA /* Splash.swift */,
 				7DD16C0DC5F26FE72FE7995D /* SplashLogo.swift */,
 				FE1AC247D02F32C6C2ACF14C /* Spray.swift */,
+				90725D171DE9277B423CE6C4 /* FenceSmash.swift */,
+				C90F0389FE5F3CCF195D8D1E /* RampTrucks.swift */,
+				59AD0233788DDA0EAB8158D2 /* SpookFx.swift */,
+				0FFB65F9F6008B1FF4E649BF /* Spook.swift */,
+				13F597AB048F833E033E9F80 /* SpillRun.swift */,
 				F33A9886C8C5D8B3086CDC94 /* PaintTrail.swift */,
 				FE1AC247D02F32C6C2ACA172 /* AirTrails.swift */,
 				B3632852818C438786DF0733 /* Neighbors.swift */,
@@ -2062,6 +2082,11 @@
 				13AD6960FAE18BB20DCA69EE /* SplashRenderer.swift in Sources */,
 				059D68DBF0C1A6D8BFAB7801 /* SplashSound.swift in Sources */,
 				B9C9AC0C99AC5011B792FA8D /* Spray.swift in Sources */,
+				EA27DB23034B80CB0C8EBE72 /* FenceSmash.swift in Sources */,
+				BF1F240377A5DC6275D6FDBF /* RampTrucks.swift in Sources */,
+				3D2D8B8358EE395B67D98225 /* SpookFx.swift in Sources */,
+				0F23F227945557E52DCBB655 /* Spook.swift in Sources */,
+				0F9B62C53ACBE06C217374AD /* SpillRun.swift in Sources */,
 				4178DC30FBAC51B5E151645B /* PaintTrail.swift in Sources */,
 				B9C9AC0C99AC5011B792A172 /* AirTrails.swift in Sources */,
 				F0C6D4E9DB0DD4D4B441314C /* Neighbors.swift in Sources */,
@@ -2399,6 +2424,11 @@
 				980509BE9C00D9735980D87C /* SplashRenderer.swift in Sources */,
 				FCFC6536E59F4557036B7735 /* SplashSound.swift in Sources */,
 				4FC3EB470953CFEE5DD3C642 /* Spray.swift in Sources */,
+				E7D70C2FB4EC764CB82CB67A /* FenceSmash.swift in Sources */,
+				2290D99C4713DF1E91C25A46 /* RampTrucks.swift in Sources */,
+				59328CF0CF82DA8A694912EA /* SpookFx.swift in Sources */,
+				77C932FFA04E802D8A046350 /* Spook.swift in Sources */,
+				5B5024031B1E963D883A441D /* SpillRun.swift in Sources */,
 				B6E9DE59588A69412183C5C4 /* PaintTrail.swift in Sources */,
 				4FC3EB470953CFEE5DD3A172 /* AirTrails.swift in Sources */,
 				F6CF4BE00DFF02BB639E6CE2 /* Neighbors.swift in Sources */,

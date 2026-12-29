@@ -42,6 +42,10 @@ const swaps = arg('swap', '').split(',').filter(Boolean);
 if (!names.length && !worn.length && !swaps.length) throw new Error('--names a,b: the top-level nodes to graft, or --swap a,b: the ones to rewrite');
 
 const kit = await readRRSC(kitPath);
+// A group that was baked with nothing in it (a feature its `=classic` had switched off) gives its name up to the real one.
+kit.header.nodes.forEach((n, i) => {
+  if (names.includes(n.name) && n.draw == null && !kit.header.nodes.some((c) => c.parent === i)) n.name = `${n.name}-empty`;
+});
 const have = new Set(kit.header.nodes.map((n) => n.name));
 const refuse = (list) => {
   const clash = list.filter((n) => have.has(n));
