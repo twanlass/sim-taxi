@@ -54,13 +54,11 @@ final class Game {
     private(set) lazy var smashPay = makeSmashPay()
     private(set) var fire: Fire?
     private(set) var garbage: Garbage?
-    /// The robo-taxis (Game/RoboTaxis.swift), and the thin cyan route line each one draws (main.js
-    /// `roboLines`), on clones of the kit's `route-line`.
+    /// The robo-taxis (Game/RoboTaxis.swift). Which rider one is after goes unmarked, as the web's
+    /// default does (main.js `roboClaimShown`).
     private(set) var robotaxis: RoboTaxis?
     /// A celebrity's photographers (Game/Paparazzi.swift).
     private(set) var paparazzi: Paparazzi?
-    private var roboLines: [RouteLine] = []
-    private var roboLineNodes: [KitNode] = []
     /// The taxi's trail and the ambient motion (Data/ambient.json).
     private(set) var fx: GameFx?
     /// The fare loop (Data/fares.json), configured by the run flow below.
@@ -1437,10 +1435,8 @@ final class Game {
         shell?.update(dt)                                    // L9728, L9895-9925: the tutorial, the depot's line, the order talk
         updateFares(dt)                                      // L9941-10060
         parts?.afterFares(dt)                                // the magnet, the seat, the goose, the ball
-        paintClaims()                                        // main.js L11054: a locked rider's disc and pie go cyan
         crash?.updateLate(dt)                                // L9896
         updateRouteBand(dt)                                  // L10245-10257
-        updateRoboLines(dt)                                  // main.js `updateRoboLines`
         story?.lateFx(dt)                                    // story: cop lights, cash trail, glows (L10286-10348)
         fx?.updateLate(dt, taxi: taxi, boosting: boost.isActive(), clock: crash?.simClock ?? waterTime)
         parts?.updateJet(dt, boosting: boost.isActive())
@@ -1471,9 +1467,8 @@ final class Game {
             if story?.fareEvent(e) == true { continue }      // story: `swapped`
             switch e.type {
             case "pickup":
-                // Beat a robo-taxi to the rider it had locked on to, or picked up one tipped out of a
-                // rammed one. Read before the robots' next update, which is what lets go of the claim.
-                if flow.riderRace(), let fare = e.fare, fare.spilled || robotaxis?.claimOf(fare) != nil { shell?.landCombo("snatch") }
+                // Picking up a rider the taxi bumped out of a robo-taxi (`spilled`) is Snatched!.
+                if flow.riderRace(), e.fare?.spilled == true { shell?.landCombo("snatch") }
                 taxi.route = []; taxi.pendingTarget = nil
                 traffic.setTaxiOccupied(true)
                 errands?.fareBoarded()                       // L9975: a trip to a lot, laid again from here
@@ -1753,38 +1748,11 @@ final class Game {
         let r = RoboTaxis(kit: kit, rng: Rng(run + 761), traffic: traffic, fares: fares, options: o)
         if kit != nil, r.missing > 0 { print("[native] robo-taxis: the kit lacks \(r.missing) of the rigs: re-bake it") }
         robotaxis = r
-        roboLines = r.robos.map { _ in
-            let line = RouteLine(halfWidth: RoboK.LINE_HALF)
-            line.setColor(UrgencyPalette.roboGlow)
-            line.setOpacity(RoboK.LINE_OPACITY)
-            return line
-        }
     }
 
-    /// main.js `updateRoboLines`: drawn while one drives at a claimed rider and while it carries one.
-    private func updateRoboLines(_ dt: Double) {
-        guard let robotaxis, let fares else { return }
-        for (robo, line) in zip(robotaxis.robos, roboLines) {
-            if let car = robo.car, !fares.state.gameOver, !car.route.isEmpty,
-               robo.phase == "ride" || (robo.phase == "hunt" && robo.target != nil) {
-                line.update(pendingTarget: nil, path: routePath(car, car.route), dt)
-            } else { line.hide() }
-        }
-    }
-
-    /// main.js L11054: a rider a robo-taxi is after wears its cyan. Every fare, not only the waiting
-    /// ones: a rider snatched from one has to go back to the clock's colour in the cab.
-    private func paintClaims() {
-        guard let fares, let flow else { return }
-        for f in fares.state.fares {
-            f.slot.marker.setClaimed(f.stage == "waiting" && flow.riderRace() && robotaxis?.claimOf(f) != nil)
-        }
-    }
-
-    /// main.js `pointerColour`: an off-screen rider a robo-taxi is after points in its cyan too.
+    /// main.js `pointerColour`: the colour of a fare's off-screen mark.
     func pointerColour(_ f: Fare) -> String {
-        if f.stage == "waiting", flow?.riderRace() == true, robotaxis?.claimOf(f) != nil { return UrgencyPalette.roboGlow }
-        return fares?.colorOf(f) ?? UrgencyPalette.roboGlow
+        fares?.colorOf(f) ?? UrgencyPalette.roboGlow
     }
 
     /// main.js `steerGuide` (L2542): the route to the drop-off, re-planned once the taxi has held a
@@ -1953,14 +1921,6 @@ final class Game {
             }
         }
         if let band = rivalLineNode { poseBand(band, rivalLine) }
-        if roboLineNodes.isEmpty, roboLines.contains(where: { $0.visible }), let band = kit.node("route-line") {
-            roboLineNodes = roboLines.indices.map { k in
-                let n = kit.clone(band)
-                n.geometryKey = "robo-line-\(k)"
-                return n
-            }
-        }
-        for (band, line) in zip(roboLineNodes, roboLines) { poseBand(band, line) }
         // The skins' outlines (carghosts.js `updateSkins`), after every owner's and wreck's pose.
         var ghostGroups: [(root: AnyObject, group: KitNode)] = []
         if let r = story?.race, let g = kit.node("race-rival") { ghostGroups.append((r.tapeRoot, g)) }
@@ -1987,7 +1947,6 @@ final class Game {
         if let crash, !crash.replaying { out.merge(crash.extraLife.geometries()) { a, _ in a } }
         if routeLine.visible { out["route-line"] = routeLine.geometry }
         if rivalLine.visible { out["rival-line"] = rivalLine.geometry }
-        for (k, line) in roboLines.enumerated() where line.visible { out["robo-line-\(k)"] = line.geometry }
         if let kit { PeopleSkins.geometries(kit, into: &out) }
         if let neighbors { out[Neighbors.KEY] = neighbors.geometry() }
         // The special riders' glyphs, while one is up (Game/RiderGlyph.swift).

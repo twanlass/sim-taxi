@@ -75,9 +75,9 @@ export const COMBO_STEPS = {
   fence: { label: 'Knock Knock', step: 0.5 },
   // A fire hydrant taken off at the bolts (game/hydrants.js), each one once a shift.
   hydrant: { label: 'Water Works', step: 0.5 },
-  // Picking up a rider a robo-taxi had locked on to (Arcade's rider race, game/robotaxi.js `RACE`).
-  // A half, like an overtake: it is the payoff for taking the race rather than the free rider, and
-  // the combo meter is where a fare gets its value (Tyler, 2026-11-26).
+  // Picking up a rider you bumped out of a robo-taxi (main.js, `fare.spilled`; Tyler, 2026-12-28).
+  // Until then it also paid for beating one to the rider it was after (`?roboclaim=classic`).
+  // A half, like an overtake.
   snatch: { label: 'Snatched!', step: 0.5 },
 };
 

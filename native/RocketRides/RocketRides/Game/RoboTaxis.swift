@@ -13,9 +13,8 @@ import simd
 //   off / hunt / board / ride / drop / down / leaving, as the web's file describes them.
 //
 // The default path only: Arcade's shifts bring them (`shiftFleet`), nothing in Story does. Not
-// ported: the claim ring under a marked rider (never drawn in the race, where the rider's own disc
-// turns cyan) and the spawn beside a rider for the first lock's follow-cam (`?lockbeat=`, off by
-// default), whose draws from the stream are only ever made under it.
+// ported: the marks on the rider one is after (`?roboclaim=classic`) and the spawn beside a rider for the
+// first lock's follow-cam (`?lockbeat=`, off by default), whose draws from the stream are only ever made under it.
 
 enum RoboK {
     /// ROBO_COUNT: how many are about outside the race.
@@ -30,9 +29,6 @@ enum RoboK {
     /// FLEET_SCALE and FLEET_LEN (geometry/robofleet.js).
     static let SCALE = 1.1
     static let LEN = 5.6
-    /// main.js ROBO_LINE_HALF, ROBO_LINE_OPACITY: the thin route line each one draws.
-    static let LINE_HALF = 0.25
-    static let LINE_OPACITY = 0.7
     /// PALETTE.roboDown (palette.js); `roboGlow` is UrgencyPalette's.
     static let DOWN_HEX = "#FF8A1F"
     static let ARC_HEX = "#BFE9FF"

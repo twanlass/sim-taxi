@@ -180,7 +180,7 @@ const PIE_Y = MARKER_BASE + DIAMOND_HALF_H;
  */
 export function createRoboTaxis({
   rng, scene, traffic, fares, blocked = () => false, soon = false, count = ROBO_COUNT, race = () => false,
-  occupiedPie = true, fleetSize = null, spawnGap = null, onDelivered = () => {}, onSpark = () => {},
+  occupiedPie = true, claimRing = true, fleetSize = null, spawnGap = null, onDelivered = () => {}, onSpark = () => {},
   spawnNear = () => false, shiftFleet = null, spill = false, offDuty = () => false, looks = FLEET_LOOKS,
 }) {
   // Built for the biggest fleet; the race (or the shift) decides how many of them come on.
@@ -780,11 +780,12 @@ export function createRoboTaxis({
         robo.rig.glow.material.color.set(PALETTE.roboGlow).multiplyScalar(hunting ? breathe : 0.85);
       }
 
-      // The ring under the claimed rider, breathing on the same beat.
+      // The ring under the claimed rider, breathing on the same beat. Off unless main.js asks for it
+      // (`claimRing`: `?roboclaim=classic`, `?riders=classic`).
       const fare = robo.phase === 'hunt' ? robo.target : null;
       // In the race the claim is the rider's own disc turning cyan (main.js, `setClaimed` on the
       // marker), not a second ring round it.
-      robo.ring.visible = Boolean(fare) && !fares.state.gameOver && !race();
+      robo.ring.visible = claimRing && Boolean(fare) && !fares.state.gameOver && !race();
       if (fare) {
         const kerb = kerbFor(fare);
         robo.ring.position.set(kerb.x, CLAIM_Y, kerb.z);

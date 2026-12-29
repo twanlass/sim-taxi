@@ -1938,6 +1938,11 @@ function endBreakAfterEvent() {
 // Who a robo-taxi is after, filled in once the robo-taxis exist (they are built off the board, so
 // after it). A locked rider's clock holds; `?riders=classic` lets it run.
 let roboClaimOf = () => null;
+// Which rider a robo-taxi is after goes unmarked (Tyler, 2026-12-28, from a playtest: "we can cut the
+// robo taxi path lines and teal highlighted riders"): no route line per car, no cyan on the claimed
+// rider or their off-screen mark, and no Snatched! for beating one there, since nothing says a robot
+// was coming. `?roboclaim=classic` brings all of it back.
+const roboClaimShown = new URLSearchParams(window.location.search).get('roboclaim') === 'classic';
 // The rider magnet (shop part `magnet`, game/magnet.js): riders fly to the trunk and hang there.
 const magnet = createMagnet({
   taxi: traffic.taxi, group: traffic.taxiGroup, mount: traffic.magnetFrame, rock: traffic.rockMagnet,
@@ -3596,6 +3601,7 @@ const robotaxis = roboParam === 'classic' ? null : createRoboTaxis({
   race: riderRace,
   // The cyan pie over a car with a rider aboard; `?riders=classic` goes without, as before.
   occupiedPie: !ridersClassic,
+  claimRing: roboClaimShown || ridersClassic,
   fleetSize: shareClassic ? null : () => rideShare.fleet(),
   spawnGap: shareClassic ? null : () => rideShare.spawnGap(),
   // The first one of a race comes on beside a rider, for the follow-cam to show it picking them up
@@ -6149,11 +6155,12 @@ if (rivalLine) {
 // drives at a claimed rider and while it carries one; not while it wanders or stands at a corner.
 // A first, lane-wide claim band was cut on 2026-11-26 as "too much noise"; this is the thin retry.
 // Opacity is higher than the racer's 0.22 because a thin line has so few pixels to carry it.
-// `?riders=classic` goes without.
+// Cut on 2026-12-28 and drawn only under `?roboclaim=classic` (`roboClaimShown`); `?riders=classic`
+// goes without either way.
 const ROBO_POINTER_COLOUR = paletteColor('roboGlow');
 const ROBO_LINE_HALF = 0.25;
 const ROBO_LINE_OPACITY = 0.7;
-const roboLines = !robotaxis || ridersClassic ? [] : robotaxis.state.robos.map(() => {
+const roboLines = !robotaxis || ridersClassic || !roboClaimShown ? [] : robotaxis.state.robos.map(() => {
   const line = createRouteLine(scene, { halfWidth: ROBO_LINE_HALF });
   line.setColor(PALETTE.roboGlow);
   line.setOpacity(ROBO_LINE_OPACITY);
@@ -12372,10 +12379,11 @@ function tick() {
     }
     if (type === 'pickup') {
       boardSound();
-      // Beat a robo-taxi to the rider it had locked on to: a combo (COMBO_STEPS.snatch). Read before
+      // Picking up a rider the taxi bumped out of a robo-taxi (`spilled`) is Snatched! (Tyler,
+      // 2026-12-28: "when you bump a robo with a rider and steal their rider"; COMBO_STEPS.snatch).
+      // `?roboclaim=classic` also pays it for beating one to the rider it had locked on to: read before
       // the robots' next update, which is what lets go of the claim on a rider who has left the board.
-      // A rider tipped out of a rammed robo-taxi (`spilled`) is the same win, taken the hard way.
-      if (riderRace() && (robotaxis?.claimOf(fare) || fare.spilled)) landCombo('snatch');
+      if (riderRace() && (fare.spilled || (roboClaimShown && robotaxis?.claimOf(fare)))) landCombo('snatch');
       if (fare.santa) popLabel('Ho ho ho!');
       // Special riders say what they want on the way in (game/specialriders.js).
       if (fare.party > 1) popLabel(`Party of ${fare.party}!`, 'is-special');
@@ -12794,17 +12802,17 @@ function tick() {
   // what keeps an off-screen fare findable at all.
   const aboard = fares.carrying();
   rideChip.update(aboard, aboard && fares.colorOf(aboard));
-  // A rider a robo-taxi is after points in its cyan off-screen too, so a robot heading for one of
-  // your riders shows from the edge of the frame (Tyler, 2026-11-27).
+  // `?roboclaim=classic`: a rider a robo-taxi is after points in its cyan off-screen too, so a robot
+  // heading for one of your riders shows from the edge of the frame (Tyler, 2026-11-27).
   // `farePointers` reads a THREE.Color (`getHexString`), so the cyan is one too — a palette hex
   // string here took the whole frame loop down on the first lock (Tyler's phone, 2026-11-27).
-  const pointerColour = (f) => (f.offDuty ? f.colour : f.stage === 'waiting' && riderRace() && robotaxis?.claimOf(f)
+  const pointerColour = (f) => (f.offDuty ? f.colour : roboClaimShown && f.stage === 'waiting' && riderRace() && robotaxis?.claimOf(f)
     ? ROBO_POINTER_COLOUR : fares.colorOf(f));
   // With the cab empty, an off-duty event's nearest mark takes the drop-off's big arrow: the next
   // lunch order's pad. A stand-in shaped like a riding fare, which is all the arrows read.
   farePointers.update(aboard ?? offDutyPointer(), fares.state.gameOver ? [] : fares.waitingAll(), pointerColour, traffic.taxi);
-  // The race's lock-on: a rider a robo-taxi is after wears its cyan on their disc. The first lock
-  // of a run is shown rather than just painted (`startLockBeat`): the disc stays its own colour
+  // The race's lock-on, under `?roboclaim=classic`: a rider a robo-taxi is after wears its cyan on
+  // their disc. The first lock of a run is shown rather than just painted (`startLockBeat`): the disc stays its own colour
   // until the camera, following the robo-taxi, brings the rider into frame.
   for (const f of fares.state.fares) {
     // Every fare, not only the waiting ones: a rider snatched from a robo-taxi gets into the cab
@@ -12817,7 +12825,7 @@ function tick() {
       if (lockBeatOn && !lockTaught) startLockBeat(f, robo);
     }
     const held = lockBeat?.fare === f && !lockBeat.landed;
-    f.slot.marker.setClaimed?.(Boolean(robo) && !held);
+    f.slot.marker.setClaimed?.(roboClaimShown && Boolean(robo) && !held);
   }
   // After the police update above, so the wash is aimed at where the cruiser is this frame rather
   // than trailing it by one.

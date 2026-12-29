@@ -3182,20 +3182,19 @@ them changes. `?arcadeevents=classic` lets both back into Arcade:
   you chose not to take, so a rider the taxi was never sent for leaves with no strike (`'walked'`).
   Sent for and missed, or given up aboard, is a strike as before, which is what still ends a run.
 
-**The lock-on is the rider's own disc turning cyan** (`setClaimed` in game/faremarker.js, set from
-main.js off `robotaxis.claimOf`): the robot's colour replaces the clock's hue on the disc, and the
-crystal keeps the clock. One mark that changes colour rather than a second ring stacked round it
-(Tyler, 2026-11-26: the stacked ring was "duplicative"). Tried and cut the same day: the robot's
-route laid on the road as a cyan route band ("too much noise"), the robo-taxi picture over the
-rider's crystal ("looks too much like a real one"), and a heavy second cyan ring that snapped in on
-the claim and beat faster as the robot closed.
+**Nothing marks the rider a robo-taxi is after** (Tyler, 2026-12-28, from a playtest: "we can cut the
+robo taxi path lines and teal highlighted riders"). No cyan on the
+claimed rider's disc, icon or off-screen mark, no route line from the robo-taxi, and no
+combo for getting there first, since nothing says a robot was coming. The robots still claim, race and take riders exactly as before; what says so is the car itself
+driving up. `?roboclaim=classic` brings all three back
+([what they looked like](gameplay-history.md#the-robo-taxi-lock-on-marks)).
 
-**Every lock, the first included, just paints the disc.** The first-lock follow-cam is off for now
+**No lock gets the camera either.** The first-lock follow-cam is off for now
 (Tyler, 2026-12-04: "Turn off the robotaxi intro for now"), and the first robo-taxi of a race comes
 on wherever the others do. `?lockbeat=classic` brings the follow-cam back, as described next; see
 [The first-lock follow-cam](gameplay-history.md#the-first-lock-follow-cam).
 
-**Under `?lockbeat=classic` the first lock of a run is shown, not just painted** (`startLockBeat`
+**Under `?lockbeat=classic` the first lock of a run is shown** (`startLockBeat`
 in main.js; Tyler, 2026-11-30: "pan to the robo taxi and follow it for a beat and watch it pick up
 a rider ... just to comm what they are and they will pickup riders"). The first robo-taxi of a race comes on half a
 block from a waiting rider, on the far half of a lane straight into their junction, set on them and
@@ -3204,12 +3203,12 @@ to the taxi: with the usual 50-unit spawn clearance, a rider near the cab sent i
 fallback, which lapped and never arrived (Tyler's phone, 2026-12-02). It is held until the camera
 is on it, then pulls out. When it locks on, the camera rides out to it on
 the shortcuts' tracking ride (`chaseTo`), then follows it at `LOCK_WATCH_ZOOM` while it drives up,
-stops and takes the rider. The rider's disc and pie turn cyan as the rider comes into frame (once the
+stops and takes the rider. With `?roboclaim=classic` as well, the rider's disc and pie turn cyan as the rider comes into frame (once the
 camera has caught up with the robot, so a rider already on screen does not light first), and
 `LOCK_WATCH_AFTER` (0.8s) after it pulls away the camera rides home to the taxi. About 3-4s in all,
 capped at `LOCK_WATCH_MAX` (9s). The world runs, since the pickup is the point; the fare clocks hold
 and the taxi brakes to a stop with Loco Mode let go, so nothing is lost by looking away. A finger on
-the map ends it, as does the rider going any other way. Every later lock just paints the disc. If no
+the map ends it, as does the rider going any other way. Later locks get no camera. If no
 rider has a free lane into their corner for six seconds (an empty board), the first one comes on
 anywhere and the beat follows it the same way.
 
@@ -3219,16 +3218,10 @@ and runs on from there if the lock lapses (Tyler, 2026-11-27). Someone is coming
 walk-off would read as a bug; the race clock is the robot's distance instead. `?riders=classic`
 lets it run.
 
-**A locked rider's pie goes cyan too** (Tyler, 2026-11-27), not only the disc: the slices still
-drain, so the clock reads off the pie's shape while its colour says "a robot is coming".
-
 **An occupied robo-taxi wears a cyan pie** (`poseOccupied` in game/robotaxi.js): the taxi's own
 aboard marker, at a rider's pie height, always full. It drained by distance to the drop-off for a
 build, and read as a ride that could time out; a robo ride has no clock and never fails, so the pie
-says "occupied" and nothing else. **And a thin cyan route line** (main.js `roboLines`, ~4px, the
-taxi's band at `halfWidth` 0.25) runs from each car to the rider it has claimed and then to their
-drop-off, as the taxi's does; none while it wanders. A lane-wide claim band was cut the day before
-as noise; this is the thin retry (Tyler, 2026-11-27). **Its door opens** for
+says "occupied" and nothing else. **Its door opens** for
 the rider getting in and getting out, on the kerb side (`setDoor`): Blade's flank lifts about the
 roof line like a gull wing, and Arrow's and Prism's part in the middle and slide along the car over a
 lit cabin. Both read at play zoom, where a swing along the flank would not. **No "Rider stolen!"
@@ -3521,9 +3514,8 @@ Nobody has a clock there (`waves.clocksHeld`), so the pie stood full for the who
 (Tyler, 2026-12-26). The heads count along one ramp, green to blue ("lets try putting one, two, and
 three heads side by side in shades from green to the blue"): one is the fresh clock's green, which the
 route band and the drop-off ring already wear, two is sea green (`specialGroup2`), three is blue
-(`specialGroup3`). Two stops short of a true teal, because a teal disc glows to the cyan a rider turns
-once [a robo-taxi has claimed them](#robo-taxis). One head does turn that cyan when claimed; the special
-riders never do. The pie stays wherever there is a clock to tell: Story, `?timedshift=classic` and
+(`specialGroup3`). Two stops short of a true teal, because a teal disc glows to the robo-taxis' own
+cyan, which a claimed rider also turns under `?roboclaim=classic` (one head only, never the special riders). The pie stays wherever there is a clock to tell: Story, `?timedshift=classic` and
 `?arcade=classic`. `?riderpin=classic` keeps it in the shifts too.
 
 - **Group fare** (two sea green heads or three blue ones, one per rider): 2 or 3 friends on one kerb (Tyler: "we'll have 2-3
@@ -3590,18 +3582,17 @@ still open (Tyler, 2026-11-30: "might just be timed shifts").
   (`PALETTE.roboDown`) and black (`DOWN_PULSE`; a dim orange read as brown), its roof sign pops back
   up and goes to white-noise static at the size it always is, a fountain of sparks comes out of the sign as it goes down, and every half second or so after
   that it shorts: electricity jumps from the sign to the wheels (`zap`) and it spits another few. The body is
-  lurched over onto one side on a spring (twitching at each spark), its route line gone, and its
+  lurched over onto one side on a spring (twitching at each spark), and its
   claim dropped so that rider is free for the taxi or another robo-taxi, clock running again. A rider
   already aboard somersaults out and runs to the kerb for the taxi to take ([robo-taxis](#robo-taxis),
   `?robospill=classic` keeps them riding). The taxi's own stall after a ram is the cost.
 
 Every number is a first guess, for tuning by playing. `?share=classic` is the race without any of it.
 
-**Win it and it is a combo.** Picking up a rider a robo-taxi had locked on to lands **Snatched!**, a
-half step on the [combo meter](#the-combo-meter) like an overtake (`COMBO_STEPS.snatch`, main.js on
-the pickup event; Tyler, 2026-11-26). It is the payoff for taking the race rather than a free rider,
-and it goes through the meter rather than the price because the meter is where a fare gets its
-value.
+**Snatched! is for a rider you bumped out of a robo-taxi** (Tyler, 2026-12-28: "when you bump a robo
+with a rider and steal their rider"). Ram one with somebody aboard, pick them up off the kerb, and it
+lands a half step on the [combo meter](#the-combo-meter) (`COMBO_STEPS.snatch`, `fare.spilled`, main.js
+on the pickup event). [More on the spill](#robo-taxis).
 
 ## Robo-taxis
 
@@ -3629,8 +3620,8 @@ corner the taxi is standing at counts, never their own drop-off or a corner some
 group comes out one after the next and stays a group, and two riders out of an Arrow go to a corner
 each. They join the board once they are there (one to two and a half seconds)
 as an ordinary waiting rider on the same trip, same drop-off and price. Whoever gets there first has
-them: the taxi, or another robo-taxi. Picking one up lands **Snatched!** (`fare.spilled`), the same
-half step as beating a lock-on. Writing one off with a rider in it spills them the same way. With
+them: the taxi, or another robo-taxi. Picking one up lands **Snatched!** (`fare.spilled`), a
+half step. Writing one off with a rider in it spills them the same way. With
 nowhere free to land them, the rider stays aboard as before. `?robospill=classic` keeps them aboard.
 
 **What one is.** A guest car in traffic wearing one of three bodies (geometry/robofleet.js), picked

@@ -31,7 +31,7 @@ let COMBO_STEPS: [String: ComboStep] = [
     "square": ComboStep(label: ["Check, Please!"], step: [0.5]),
     // Through a wooden fence (FenceSmash.swift), the first time for each one in a run.
     "fence": ComboStep(label: ["Knock Knock"], step: [0.5]),
-    // Picking up a rider a robo-taxi had locked on to (Arcade's rider race).
+    // Picking up a rider bumped out of a robo-taxi (`Fare.spilled`).
     "snatch": ComboStep(label: ["Snatched!"], step: [0.5]),
 ]
 func comboValue(_ key: String, _ tier: Int = 1) -> (label: String, step: Double)? {
