@@ -556,7 +556,11 @@ build em").
   or below when there is no room above. Off screen it waits at the edge with its tail toward them. While an answer is wanted the
   tip is kept far enough in that both answers can be tapped.
 - **The "!"** over someone with an offer is a small purple scrap with a white "!" (`showTag`), and no card. Tyler,
-  2026-12-28: "this one should actually be purple ... since it's special".
+  2026-12-28: "this one should actually be purple ... since it's special". It is one outline, tail and all
+  (`tornMark` in `game/newsprint.js`, `EventMark` in the app), and its white fibres are that outline grown by
+  2.5 to 3.1 px, so the rim follows the purple all the way round; the tail still turns with `aim`, taking the
+  place of a stretch of whichever side it hangs off. As a `tornBubble` its two edges were torn from different
+  seeds, which on a scrap this small read as "too random" (Tyler, 2026-12-29).
 
 The old "…" tag is gone with the dock: the card is on the talker now, so there is nothing left for it to say.
 
