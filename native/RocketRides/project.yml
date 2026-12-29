@@ -48,7 +48,7 @@ targets:
         buildPhase: resources
       - path: Data/splashscene.json
         buildPhase: resources
-      # The pictures on the garage's cards (`node tools/shopcards.mjs`), the web's own files as the folder
+      # The pictures on the garage's cards (`node tools/shopcards.mjs`, `tools/itempictures.mjs`), the web's own files as the folder
       # `garage/`.
       - path: ../../assets/garage
         type: folder

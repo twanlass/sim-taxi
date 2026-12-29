@@ -25,21 +25,22 @@ private enum Ink {
     static func of(_ id: String) -> UIColor { id == REPAIR_ID ? repair : partOf(id)?.kind == "fun" ? fun : useful }
 }
 
-/// A part's shop card, for the item slot (UI/HUDView.swift).
-func cardPicture(_ id: String) -> UIImage? { CardArt.picture(id) }
+/// An item alone, for its slot (UI/HUDView.swift).
+func itemPicture(_ id: String) -> UIImage? { CardArt.picture(id, "item") }
 
 /// The pictures of the cards.
 private enum CardArt {
     /// Room round a card for its tag and its shadow.
     static let MARGIN: CGFloat = 24
     private static var pictures: [String: UIImage] = [:]
-    /// tools/shopcards.mjs' picture of a part, out of `garage/`.
-    static func picture(_ id: String) -> UIImage? {
-        if let hit = pictures[id] { return hit }
-        let file = Bundle.main.resourceURL?.appendingPathComponent("garage/card-\(id).webp")
+    /// tools/shopcards.mjs' picture of a part, or tools/itempictures.mjs' of an item, out of `garage/`.
+    static func picture(_ id: String, _ kind: String = "card") -> UIImage? {
+        let name = "\(kind)-\(id)"
+        if let hit = pictures[name] { return hit }
+        let file = Bundle.main.resourceURL?.appendingPathComponent("garage/\(name).webp")
         let image = file.flatMap { UIImage(contentsOfFile: $0.path) }
-        if image == nil { print("[garage] no picture of \(id)") }
-        pictures[id] = image
+        if image == nil { print("[garage] no picture of \(name)") }
+        pictures[name] = image
         return image
     }
     static func paint(_ size: CGSize, _ scale: CGFloat, _ draw: (CGContext) -> Void) -> CGImage? {

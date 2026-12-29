@@ -12,10 +12,10 @@ let REPAIR_ID = "repair"
 /// buying one takes off whichever was there, and `short` is what the invoice calls that. `needs` is the part a taxi
 /// has to have already before this one is dealt. A `spot` of "item" is a
 /// one-use item: the taxi carries one, it goes off once, and it is gone (PartsWire `startItem`, `useItem`). `tap` is one the
-/// player sets off, by tapping the slot; the rest go off by themselves.
+/// player sets off, by tapping the slot; the rest go off by themselves. `news` is the headline on its button.
 struct Part {
     let id: String, name: String, kind: String, cost: Double, does: [String]
-    var spot: String? = nil, tap = false, short: String? = nil, needs: String? = nil
+    var spot: String? = nil, tap = false, short: String? = nil, news: String? = nil, needs: String? = nil
     /// Good for one shift: at the next visit to the garage it falls off, worn out (PartFall.swift).
     var shift = false
     var built = true
@@ -28,10 +28,10 @@ let PARTS: [Part] = [
     Part(id: "monster", name: "Monster wheels", kind: "useful", cost: 60, does: ["Flatten cars", "for one shift"], spot: "wheels", short: "monsters", shift: true),
     Part(id: "glove", name: "Boxing glove", kind: "useful", cost: 60, does: ["Punches cars", "for one shift"], shift: true),
     Part(id: "magnet", name: "Rider magnet", kind: "useful", cost: 100, does: ["Riders fly off", "the curb to you"], spot: "trunk", short: "magnet"),
-    Part(id: "oil", name: "Oil slick", kind: "useful", cost: 30, does: ["One slick, and", "cops spin out"], spot: "item", tap: true, short: "oil slick"),
-    Part(id: "siren", name: "Fake siren", kind: "useful", cost: 25, does: ["Cars pull over,", "cops look away"], spot: "item", tap: true, short: "siren"),
+    Part(id: "oil", name: "Oil slick", kind: "useful", cost: 30, does: ["One slick, and", "cops spin out"], spot: "item", tap: true, short: "oil slick", news: "OIL!"),
+    Part(id: "siren", name: "Fake siren", kind: "useful", cost: 25, does: ["Cars pull over,", "cops look away"], spot: "item", tap: true, short: "siren", news: "SIREN!"),
     Part(id: "spoiler", name: "Rear spoiler", kind: "useful", cost: 60, does: ["Land a jump,", "get a boost"], spot: "trunk", short: "spoiler"),
-    Part(id: "life", name: "Extra life", kind: "useful", cost: 100, does: ["Wreck it, get", "one new taxi"], spot: "item", short: "extra life"),
+    Part(id: "life", name: "Extra life", kind: "useful", cost: 100, does: ["Wreck it, get", "one new taxi"], spot: "item", short: "extra life", news: "EXTRA!"),
     Part(id: "eject", name: "Ejector seat", kind: "fun", cost: 75, does: ["Riders sit out", "back, then blast"], spot: "trunk", short: "ejector"),
     Part(id: "cham", name: "Chameleon", kind: "fun", cost: 75, does: ["Cops lose you", "twice as fast"]),
     Part(id: "goose", name: "Roof goose", kind: "fun", cost: 40, does: ["Its squawk", "stuns cops"], spot: "roof", short: "goose"),
