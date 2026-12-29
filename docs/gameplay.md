@@ -2044,7 +2044,19 @@ between routes. It first stayed fixed from the pickup and pointed back at a corn
 left; `?routelive=classic` keeps that, and the rails' steering still does. The empty taxi has no
 band.
 
-**It is one hand-painted line** (`LINE` in game/routeline.js; Tyler, 2026-12-26: "a painted line
+**It is a torn strip of yellow newspaper that falls apart** (`PAPER` in game/routeline.js; Tyler,
+2026-12-29, picking "8. Falls apart" off the design canvas). A thin strip leaves the taxi's bumper and
+breaks into scraps that get shorter, thinner, more tilted and further apart toward the drop-off, with a
+white torn edge and a soft shadow. Each scrap has a fixed place on the road, counted from the
+destination, so nothing slides with the car: a scrap grows, straightens and joins the strip as the taxi
+comes up to it. The strip is the nearest fifth of the way ahead, and the way ahead is capped at 56
+units, about a phone's width of road, so a long ride falls apart on screen. All of it is in the
+band's shader, on a ribbon 1.9 wide that rides the bridge decks and runs up to the disc's rim like the
+painted line. It is yellow whoever is aboard; the disc still wears the rider's colour. Santa keeps the
+candy cane. The app still draws the painted line. The **Drop-off path** row in Settings (`pathStyle`)
+steps through Torn paper, Rider color, Yellow and Old band, and a ride on screen changes at once.
+
+**Before it, one hand-painted line** (`LINE`; Tyler, 2026-12-26: "a painted line
 on the road? maybe about 3 to 4 widths of the road lines today? maybe give it a drawn wiggle?"). Four
 centre dashes wide (0.72 units), wandering up to about half a unit off the middle of the lane, with a
 rough edge, round ends and a little paint worn off. It draws itself on from the taxi when a ride
@@ -2054,9 +2066,8 @@ eats it from behind, and at the far end it leaves the lane and runs up to the ri
 over snow and sunlit bridges too. In a timed shift the line, the disc and the drop-off's arrow wear the
 colour of the head or glyph the rider had on the kerb (`tripHue` in game/fares.js): green for one rider,
 sea green and blue for groups, pink for a thrill seeker, gold for a celebrity. Santa's trip keeps its
-candy cane band. The **Drop-off path** row in Settings (`dropPath`; Tyler: "can we make this a settings
-option? I want to try it live") steps through Rider color, Yellow and Old band, and a ride on screen
-changes at once.
+candy cane band. It is still on the row (Tyler: "can we make this a settings option? I want to try it
+live").
 
 `?pathline=classic` brings back the lane-wide band, with the arrowheads that flowed down it toward the
 drop-off (`setChevrons`; `?routedir=classic` leaves that band plain).

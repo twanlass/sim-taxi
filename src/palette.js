@@ -959,6 +959,9 @@ export const PALETTE = {
   // The hand-painted route line and its disc with the Drop-off path row on Yellow. Deeper than `routeLine`, which
   // was picked to be added to the road and goes pale laid on it as paint.
   dropLine: '#FFD21F',
+  // The torn paper route and its white torn edge (`PAPER` in game/routeline.js).
+  paperRoute: '#F5C130',
+  paperRouteRim: '#F7F3E8',
 
   // The crash — see game/blast.js. Three stops of one ramp rather than three separate effects:
   // every fireball puff walks core → flame → smoke over its own life, so the cluster carries the

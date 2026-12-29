@@ -48,8 +48,10 @@ export const DEFAULT_SETTINGS = Object.freeze({
   // 2026-12-26). Live.
   ink: 'yours',
   // One of `DROP_PATHS`: how the way to a drop-off is drawn (game/routeline.js). A row while Tyler tries them on
-  // the road (2026-12-26: "can we make this a settings option? I want to try it live"). Live.
-  dropPath: 'rider',
+  // the road (2026-12-26: "can we make this a settings option? I want to try it live"). Live. It was `dropPath`
+  // until the torn paper (2026-12-29): every phone that ever saved a setting had the old default stored under
+  // that name and would never have shown the new one, so a stored `dropPath` is dropped.
+  pathStyle: 'paper',
   // One of `MODES` in game/difficulty.js. Easy by default: it is the curve the game shipped with
   // before the row existed, so nobody's game changes until they pick another.
   difficulty: 'easy',
@@ -109,8 +111,8 @@ export const INKS = Object.freeze({
   off: 'Off', tone: 'Dots', heavy: 'Traffic', yours: 'Yours', quiet: 'Quiet city', rush: 'Loco lines',
 });
 
-/** The Drop-off path row: the painted line in the rider's own colour or in one yellow, or the lane-wide band. */
-export const DROP_PATHS = Object.freeze({ rider: 'Rider color', yellow: 'Yellow', band: 'Old band' });
+/** The Drop-off path row: torn paper, the painted line in the rider's own colour or in one yellow, or the lane-wide band. */
+export const DROP_PATHS = Object.freeze({ paper: 'Torn paper', rider: 'Rider color', yellow: 'Yellow', band: 'Old band' });
 
 /** The resolution and frame rate a settings object asks for. */
 export const qualityOf = (values) => QUALITIES[values.quality] ?? QUALITIES[DEFAULT_SETTINGS.quality];
@@ -131,7 +133,7 @@ export function cleanSettings(raw) {
     // A stored `resolution`/`frameRate` from before the toggle is dropped: the toggle starts fresh.
     quality: Object.hasOwn(QUALITIES, src.quality) ? src.quality : DEFAULT_SETTINGS.quality,
     ink: Object.hasOwn(INKS, src.ink) ? src.ink : DEFAULT_SETTINGS.ink,
-    dropPath: Object.hasOwn(DROP_PATHS, src.dropPath) ? src.dropPath : DEFAULT_SETTINGS.dropPath,
+    pathStyle: Object.hasOwn(DROP_PATHS, src.pathStyle) ? src.pathStyle : DEFAULT_SETTINGS.pathStyle,
     difficulty: Object.hasOwn(MODES, src.difficulty) ? src.difficulty : DEFAULT_SETTINGS.difficulty,
     joystick: src.joystickPicked === true && typeof src.joystick === 'boolean'
       ? src.joystick : DEFAULT_SETTINGS.joystick,
