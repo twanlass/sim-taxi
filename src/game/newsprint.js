@@ -35,12 +35,17 @@ export function stageFor(width, height) {
   return { w, h, tall, scale: Math.min(MAX_SCALE, width / w, height / h) };
 }
 
-/** A `.press-stage` in `parent`, fitted to it as it stands. A phone turned mid-screen keeps its layout and refits. */
-export function createStage(parent) {
-  const node = el('div', 'press-stage');
+/** The newspaper's colours on `node`, for the stylesheet: `--press-paper`, `--press-ink` and the rest. */
+export function pressColours(node) {
   for (const name of ['Paper', 'Fold', 'Ink', 'Torn', 'Yellow', 'Green', 'Red', 'Rider']) {
     node.style.setProperty(`--press-${name.toLowerCase()}`, PALETTE[`press${name}`]);
   }
+}
+
+/** A `.press-stage` in `parent`, fitted to it as it stands. A phone turned mid-screen keeps its layout and refits. */
+export function createStage(parent) {
+  const node = el('div', 'press-stage');
+  pressColours(node);
   const box = () => ({ width: parent.clientWidth || window.innerWidth, height: parent.clientHeight || window.innerHeight });
   const first = box();
   const { w, h, tall } = stageFor(first.width, first.height);
@@ -96,8 +101,11 @@ export function tornPath(w, h, seed, d = 0) {
 }
 
 let sheets = 0;
-/** A torn sheet, its white fibres showing round the edge; `dots` prints a halftone into its right end, below the masthead. */
-export function tornSheet(w, h, colour, seed, dots = false) {
+/**
+ * A torn sheet, its white fibres showing round the edge; `dots` prints a halftone into its right end, below
+ * the masthead (`dotsFrom` px down).
+ */
+export function tornSheet(w, h, colour, seed, dots = false, dotsFrom = 33) {
   const face = tornPath(w, h, seed);
   const svg = svgEl('svg', { width: w, height: h, viewBox: `0 0 ${w} ${h}`, 'aria-hidden': 'true' },
     svgEl('path', { d: tornPath(w, h, seed + 50, 3), fill: PALETTE.pressTorn }),
@@ -109,9 +117,39 @@ export function tornSheet(w, h, colour, seed, dots = false) {
       svgEl('circle', { cx: 3.5, cy: 3.5, r: 2.1, fill: PALETTE.pressInk })),
     svgEl('linearGradient', { id: `${id}-fade` },
       svgEl('stop', { offset: 0.62, 'stop-color': '#000' }), svgEl('stop', { offset: 1, 'stop-color': '#888' })),
-    svgEl('mask', { id: `${id}-mask` }, svgEl('rect', { y: 33, width: w, height: h - 33, fill: `url(#${id}-fade)` }))));
+    svgEl('mask', { id: `${id}-mask` }, svgEl('rect', { y: dotsFrom, width: w, height: h - dotsFrom, fill: `url(#${id}-fade)` }))));
   svg.append(svgEl('g', { mask: `url(#${id}-mask)` }, svgEl('path', { d: face, fill: `url(#${id}-dot)` })));
   return svg;
+}
+
+/**
+ * How a speech bubble's tail hangs off the sheet, in px from the middle of its base with the tip pointing
+ * down: the board's own (Tyler, 2026-12-28), a splinter that leans a little to the left.
+ */
+export const TAIL = Object.freeze({ dx: -5, dy: 26 });
+/**
+ * A torn sheet with a tail, for speech (game/speech.js): `{ svg, aim(x, y, angle) }`, where `aim` roots the
+ * tail at a point of the sheet's edge and turns it to `angle` (radians, 0 = right). `tail` scales it. One
+ * shape under the fibres and one over the face, so sheet and tail read as one torn piece.
+ */
+export function tornBubble(w, h, colour, seed, { dots = false, tail = 1 } = {}) {
+  const svg = tornSheet(w, h, colour, seed, dots, 0);
+  const [fibres, face] = svg.querySelectorAll(':scope > path');
+  const under = svgEl('path', { d: 'M-11 -2L-5 26L13 -2Z', fill: PALETTE.pressTorn });
+  const over = svgEl('path', { d: 'M-7 -3L-4.2 18L9 -3Z', fill: colour });
+  fibres.before(under);
+  face.after(over);
+  let was = '';
+  return {
+    svg,
+    aim(x, y, angle) {
+      const at = `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${((angle * 180) / Math.PI - 90).toFixed(0)}) scale(${tail})`;
+      if (at === was) return;
+      was = at;
+      under.setAttribute('transform', at);
+      over.setAttribute('transform', at);
+    },
+  };
 }
 
 /** The rider's icon, as over their heads in the street: a green head and shoulders, `size` px. */

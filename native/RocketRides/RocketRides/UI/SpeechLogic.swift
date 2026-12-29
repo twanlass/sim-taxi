@@ -104,13 +104,18 @@ enum Speech {
         var py: Double
         var angle: Double
         var onScreen: Bool
+        /// The edge of the box the pointer is on.
+        var side = "bottom"
     }
 
     /// `placeSpeech`: a `w` × `h` box beside `target`, kept on screen; off-screen talkers pin it to
     /// the edge on the line to them.
     /// `beside`: with no room above an on-screen target, stand beside it rather than below it (a
     /// perched card, the rider's "Hey! Taxi!": hung below, it covers the rider it points at).
-    static func placeSpeech(tx: Double, ty: Double, _ w: Double, _ h: Double, _ vw: Double, _ vh: Double, _ insets: Insets, tag: Bool = false, beside: Bool = false) -> Placement {
+    /// `gap`: how far it stands off the target. `tail`: where along its top or bottom edge the pointer is
+    /// rooted, as a fraction of the width.
+    static func placeSpeech(tx: Double, ty: Double, _ w: Double, _ h: Double, _ vw: Double, _ vh: Double, _ insets: Insets, tag: Bool = false, beside: Bool = false,
+                            gap: Double = POINTER_GAP, tail: Double = 0.5) -> Placement {
         let minX = insets.left + EDGE
         let maxX = vw - insets.right - EDGE
         let minY = insets.top + HUD_TOP
@@ -123,31 +128,33 @@ enum Speech {
         var cx = 0.0, cy = 0.0
         var side = "bottom"
         if onScreen {
-            cx = clamp(tx, cx0, cx1)
+            cx = clamp(tx - (tail - 0.5) * w, cx0, cx1)
             let roof = tag ? insets.top + TAG_TOP : minY
-            var top = ty - POINTER_GAP - h
+            var top = ty - gap - h
             side = "bottom"
             if top < roof && beside {
                 // Beside the target at its height: to the right while that fits, else the left.
-                let right = tx + POINTER_GAP + w <= maxX
-                cx = right ? tx + POINTER_GAP + w / 2 : max(minX + w / 2, tx - POINTER_GAP - w / 2)
+                let right = tx + gap + w <= maxX
+                cx = right ? tx + gap + w / 2 : max(minX + w / 2, tx - gap - w / 2)
                 side = right ? "left" : "right"
                 cy = clamp(ty, minY + h / 2, max(minY + h / 2, maxY - h / 2))
             } else {
                 if top < roof && !tag {
-                    top = ty + POINTER_GAP
+                    top = ty + gap
                     side = "top"
                 }
                 top = clamp(top, roof, max(roof, maxY - h))
                 cy = top + h / 2
             }
         } else {
-            let (cy0, cy1) = span(minY, maxY, h / 2 + POINTER_GAP)
-            let mx = (cx0 + cx1) / 2
+            let (cy0, cy1) = span(minY, maxY, h / 2 + gap)
+            // The 9px pointer fits in the EDGE beside the card; a longer tail needs the rest of its length too.
+            let (ex0, ex1) = span(minX, maxX, w / 2 + gap - POINTER_GAP)
+            let mx = (ex0 + ex1) / 2
             let my = (cy0 + cy1) / 2
             let dx = tx - mx
             let dy = ty - my
-            let sx = abs(dx) > 1e-3 ? (dx > 0 ? cx1 - mx : mx - cx0) / abs(dx) : Double.infinity
+            let sx = abs(dx) > 1e-3 ? (dx > 0 ? ex1 - mx : mx - ex0) / abs(dx) : Double.infinity
             let sy = abs(dy) > 1e-3 ? (dy > 0 ? cy1 - my : my - cy0) / abs(dy) : Double.infinity
             let s = min(sx, sy)
             cx = mx + dx * s
@@ -156,7 +163,7 @@ enum Speech {
         }
         let hw = w / 2
         let hh = h / 2
-        let ox = side == "right" ? hw : side == "left" ? -hw : 0
+        let ox = side == "right" ? hw : side == "left" ? -hw : (tail - 0.5) * w
         let oy = side == "bottom" ? hh : side == "top" ? -hh : 0
         let normal = ["right": 0, "bottom": Double.pi / 2, "left": Double.pi, "top": -Double.pi / 2][side]!
         var angle = normal
@@ -165,7 +172,7 @@ enum Speech {
             off = atan2(sin(off), cos(off))
             angle += clamp(off, -LEAN, LEAN)
         }
-        return Placement(left: cx - hw, top: cy - hh, px: hw + ox, py: hh + oy, angle: angle, onScreen: onScreen)
+        return Placement(left: cx - hw, top: cy - hh, px: hw + ox, py: hh + oy, angle: angle, onScreen: onScreen, side: side)
     }
 
     /// When each character appears, in seconds from the line's start: the typewriter in speech.js

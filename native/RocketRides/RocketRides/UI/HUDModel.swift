@@ -236,7 +236,8 @@ final class HUDModel: ObservableObject {
         var id: Int
         var title: String
         var line: String
-        /// The talker's projected screen point (`at()`), for the tag; nil for no tag (`tag: false`).
+        /// The talker's projected screen point (`at()`), which the paper card stands on; under `-bubblepaper
+        /// classic`, for the tag, and nil for no tag (`tag: false`).
         var anchor: CGPoint? = nil
         /// `typing: true` roots (the tutorial, the backstory) dismiss on tap; all docked bubbles type.
         var tapDismisses = false

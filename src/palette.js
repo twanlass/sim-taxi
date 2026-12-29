@@ -820,6 +820,7 @@ export const PALETTE = {
   mysteryPurple: '#8A3DFF',
   mysteryPink: '#FF2F9E',
   taxiSign: '#F2F0E8',
+  plateNavy: '#1D3C8F',   // the taxi's license plate, its rim and letters
   // The painted flame on the depot's cutout taxi (city/garage.js): hot-rod sign paint, red to
   // yellow, and deliberately *not* the Loco plume's locoFlame* — that is the player's boost, and
   // the roof is a sign. The core is a lemon rather than `taxiBody` so it does not merge into the

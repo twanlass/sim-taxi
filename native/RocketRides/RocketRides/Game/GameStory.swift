@@ -96,6 +96,9 @@ struct StoryDebug {
     }
 }
 
+/// The police talk: cut (Tyler, 2026-12-28, "i think we should cut these from the game"). `-copchat classic`
+/// is dispatch's 10-65 call over a cop as a robbery starts.
+private let copChat = UserDefaults.standard.string(forKey: "copchat") == "classic"
 private let raceOfferClassic = UserDefaults.standard.string(forKey: "raceoffer") == "classic"
 
 final class StoryWire {
@@ -144,8 +147,8 @@ final class StoryWire {
     /// robberline.js: the robber's shout once they are in, which stops the world until it is tapped away.
     private(set) var robberLineOpen = false
     private let robberLines: Rng
-    static let ROBBER_LINES = ["Get me outta here!!!", "LET'S GO! COPS ARE EVERYWHERE!",
-                               "Drive! DRIVE! Step on it!", "Don't just sit there — floor it!"]
+    static let ROBBER_LINES = ["Get me {outta here!!!}", "LET'S GO! COPS ARE {EVERYWHERE!}",
+                               "{Drive!} DRIVE! Step on it!", "Don't just sit there — {floor it!}"]
     static let ROBBER_TIP_Y = 2.8
     #if os(tvOS)
     /// How near the racer the taxi pulls up to be asked (`askByDrivingUp`).
@@ -661,7 +664,7 @@ final class StoryWire {
         }
         if radioIn > 0 {
             radioIn -= dt
-            if radioIn <= 0, robbery?.state.alarmed == true, !fares.state.gameOver, let cop = copNearestBank() {
+            if copChat, radioIn <= 0, robbery?.state.alarmed == true, !fares.state.gameOver, let cop = copNearestBank() {
                 // radio.js `show(ROBBERY_CALL, cop)`: pinned over the cop, where it last was a cop.
                 var last = SIMD3(cop.x, StoryWire.RADIO_TIP_Y, cop.z)
                 say("radio", "Police dispatch", "{10-65} in progress!", at: {
@@ -836,7 +839,7 @@ final class StoryWire {
         case "accepted":
             fares.undirect()
             cue(.haptic("pick"))
-            say("raceTalk", "Street racer", "You're on!", at: at)
+            say("raceTalk", "Street racer", "You're {on!}", at: at)
             after(StoryWire.RACE_CUT_DELAY) { [weak self] in
                 guard let self, let race = self.race, race.state.phase == "cut" else { return }
                 self.cue(.wipe(holdMs: StoryWire.RACE_CUT_HOLD, atBlack: { [weak self] in self?.race?.stage() }))

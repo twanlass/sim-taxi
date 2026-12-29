@@ -188,6 +188,8 @@ export function createShiftStrips({ parent = document.body } = {}) {
       step(performance.now());
     },
     isUp: (kind = up?.kind) => Boolean(up) && up.kind === kind,
+    /** Still being read: up, and not yet sent off. */
+    waiting: () => Boolean(up) && up.ms < up.leftAt,
     /** The sim's time scale under them; 1 when they are not up, or for a miss, whose run is already over. */
     scale: () => (up && up.kind !== 'failed' ? stripScale(up.ms, up.leftAt) : 1),
     reset: clear,

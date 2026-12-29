@@ -211,7 +211,7 @@ import { createChaseSiren } from './game/chasesiren.js';
 import { createTutorial, LOCO_HINT_HOLD } from './game/tutorial.js';
 import { createOpening, entryPath } from './game/opening.js';
 import { createGlint } from './game/glint.js';
-import { createWipe } from './game/wipe.js';
+import { createWipe, IN_MS as WIPE_IN_MS } from './game/wipe.js';
 import { createFarePointers, readSafeInsets } from './game/farepointers.js';
 import { createSirenGlow } from './game/sirenglow.js';
 import { createRobberyGlow } from './game/robberyglow.js';
@@ -1858,6 +1858,9 @@ const rodeBefore = () => rideFlag.get() || (scoredBefore && !demo.on());
 // When (performance.now) the start screen of a shift that has just begun may come up, or null
 // (game/shiftstart.js; built beside the shift bar, which it flies into).
 let shiftStartDue = null;
+// ...and that shift was started on the way out of the garage, so the screen comes up over its shut door
+// with the taxi still inside (`leaveForShift`).
+let shiftAtDoor = false;
 // Story's set pieces stay in Story (Tyler, 2026-12-05: "the bank robbery and the street racer, we
 // shouldn't spawn these during arcade mode"). Arcade is the kerb and nothing else: no bank rider
 // (so no robbery), no violet racer. Live, because the title picks the mode after this is built.
@@ -1893,10 +1896,30 @@ const EVENT_BEAT = 2.5;
 const offDutyEventOn = () => getaway() || Boolean(race?.active())
   || Boolean(lunchRush?.active()) || Boolean(santaRun?.active());
 function callBreak(after) {
-  if (breakEndClassic || fares.state.gameOver) return;
+  if (breakEndClassic || fares.state.gameOver) return false;
   // Nothing else is offered in the beat.
-  if (waves.endBreak(fares.state.elapsed, after)) breakEvents.take();
+  const called = waves.endBreak(fares.state.elapsed, after);
+  if (called) breakEvents.take();
+  return called;
 }
+/**
+ * Exit, behind its black, with something bought: the next shift's screen comes up over the shut door once
+ * the street has faded in, and the door waits for it to go (`holdDoor`). Tyler, 2026-12-28: "fade to black,
+ * fade in, show the next round UI, then show the taxi leaving the shop". It came up after the drive out,
+ * which it stopped dead. The shift's clock is held until the taxi is the player's (`holdFareClocks`).
+ * False when there is no shift to start here, and the visit ends as it did.
+ */
+function leaveForShift() {
+  if (!shiftStart || !callBreak(0)) return false;
+  // `showWaveHud`'s cue, taken here.
+  waveOnBreak = false;
+  shiftAtDoor = true;
+  shiftStartDue = performance.now() + WIPE_IN_MS;
+  haptic('perfect');
+  return true;
+}
+/** From Exit until that screen is sent off. */
+const shiftHoldsDoor = () => shiftAtDoor && (shiftStartDue !== null || shiftStart.waiting());
 let eventWasOn = false;
 /** Every live frame, after the events have had theirs: one that has just ended ends the break. */
 function endBreakAfterEvent() {
@@ -2260,7 +2283,8 @@ const depotRun = garage && !shot
             garageParts.fit(ids.filter((id) => id !== REPAIR_ID));
             wearParts();
           };
-          const out = () => { sfx?.duckMusic(false); resume(worked); };
+          // The strips stand in for the welding: they are what is over the door while the player finds the street again.
+          const out = () => { sfx?.duckMusic(false); resume(!(bought && leaveForShift()) && worked); };
           const inside = () => {
             // What was good for one shift comes off first, so it can be dealt again (game/partfall.js).
             const worn = garageParts.wearOut(shopBreak());
@@ -2297,7 +2321,8 @@ const depotRun = garage && !shot
           const paid = garageShopOn ? bill : fares.charge(REPAIR_PRICE);
           if (paid > 0) popEarning(-paid);
         },
-        onDone: () => { holdFareClocks(); if (bought) callBreak(0); },
+        holdDoor: shiftHoldsDoor,
+        onDone: () => { shiftAtDoor = false; holdFareClocks(); if (bought) callBreak(0); },
       })) return false;
       shopVisited = waves.state.wave;
       // The roll in and the door coming down are the time the room has to build itself in.
@@ -2578,7 +2603,9 @@ const cruisers = [police, ...Array.from(
 )];
 // The cops no longer talk during a chase — no "pull over" on spotting, no "lost the suspect" when
 // they give up (Tyler, 2026-10-13): the bar, the strobe and the chirp already say both. The bubbles
-// come back with `?copchat=classic`. The robbery's dispatch call is a different thing and stays.
+// come back with `?copchat=classic`. The robbery's dispatch call went the same way on
+// 2026-12-28 (Tyler, on the police bubbles: "i think we should cut these from the game"): the heat meter
+// says "Lose the cops" by then.
 const copChat = new URLSearchParams(window.location.search).get('copchat') === 'classic';
 const copShout = shot || !copChat ? null : createCopShout({ project: projectToScreen, viewport });
 
@@ -4640,7 +4667,7 @@ function onRaceEvent(type, detail) {
     haptic('snap');
     raceTalkRoot?.classList.remove('is-ellipsis');
     raceTalk?.show('Street racer', 'Wanna {race}?', raceTalkAt, null,
-      { replies: raceAskClassic ? null : raceAskReplies });
+      { replies: raceAskClassic ? null : raceAskReplies, headline: true });
   } else if (type === 'unavailable') {
     // Out of reach, a rider aboard, or something owning the run: gone until that changes.
     raceTalk?.hide();
@@ -4652,7 +4679,7 @@ function onRaceEvent(type, detail) {
     // I see a little chat bubble... What's the delay for?") — and on a phone browser the haptic,
     // the one thing that did land on the tap, does not exist.
     haptic('pick');
-    raceTalk?.show('Street racer', "You're on!", raceTalkAt);
+    raceTalk?.show('Street racer', "You're {on!}", raceTalkAt);
     // ...and then the cut to the start, once that has been heard: both cars are put side by side
     // under the black (game/race.js, `stage`). The bubble sits under the wipe, so cutting at once
     // would black it out before it had finished growing.
@@ -6655,18 +6682,19 @@ function updateShiftStart() {
   if (fares.state.gameOver || taxi.crashed) { shiftStartDue = null; return; }
   // None of the wait comes out of the shift.
   waves.rewind();
-  if (performance.now() < shiftStartDue || taxi.hopFrom != null || taxi.staged) return;
+  if (performance.now() < shiftStartDue || taxi.hopFrom != null || (taxi.staged && !shiftAtDoor)) return;
   shiftStartDue = null;
   const { wave } = waves.state;
   shiftStart.show({ shift: wave, first: wave === startWave, quota: timedQuotaFor(wave), seconds: shiftClockFor(wave) });
 }
 
-// `?shopride=classic`: the Shop button cuts to black and into the room, without the drive in.
+// `?shopride=classic`: the Shop button goes through black into the room, without the drive in.
 const shopRideClassic = new URLSearchParams(window.location.search).get('shopride') === 'classic';
 
 /**
- * The Shop button: a jump cut from wherever the taxi is to it driving in at the garage door
- * (`opening.ride`), through black into the room, then out of its door as after any visit. The bank's rider comes along if they are aboard: off duty there is
+ * The Shop button: through black from wherever the taxi is to it driving in at the garage door
+ * (`opening.ride`), through black again into the room, then out of its door as after any visit. The
+ * first of those was a bare jump cut, which Tyler found jarring (2026-12-28). The bank's rider comes along if they are aboard: off duty there is
  * no clock for the visit to hold on them, which is what `canRepair` refuses a drive in for.
  */
 function jumpToShop() {
@@ -6677,12 +6705,13 @@ function jumpToShop() {
     depotRun.abandon();
     depotRun.arm(true);
     depotRun.arrive(0, 'near');
-    // The joystick's wider frame eases off (the frame loop); under a jump cut it is gone at once.
+    // The joystick's wider frame eases off (the frame loop); under a cut it is gone at once.
     quarterScale = 1;
     if (shopRideClassic) opening.goInside();
     else opening.ride(() => { if (!wipe?.cut(opening.goInside)) opening.goInside(); });
   };
-  if (!wipe || !shopRideClassic) go(); else wipe.cut(go);
+  // A press while something else is fading is swallowed, rather than jumping under half a fade.
+  if (wipe) wipe.cut(go); else go();
 }
 
 /** Whether a tap on the depot would be taken right now — `sendForRepairs`'s refusals, and the picker's. */
@@ -6756,6 +6785,8 @@ createPicker(
     // out of the wait. Only once the vignette owns the camera, as the opening's skip is.
     // The Shop button's drive in is on its way to the shop, so a tap there goes inside instead.
     if (opening?.cutIn()) return;
+    // And one that sends the next shift's screen off, over the garage door, is not also the skip.
+    if (opening?.visiting() && (shiftHoldsDoor() || (shiftStart?.scale() ?? 1) < 1)) return;
     if (opening?.visiting() && opening.holdsCamera() && !JOB_KINDS.has(kind)) {
       if (wipe) wipe.cut(() => opening.skip()); else opening.skip();
       return;
@@ -11095,6 +11126,7 @@ function resetRun({ toTitle = false } = {}) {
   failStripAt = null;
   shiftStart?.reset();
   shiftStartDue = null;
+  shiftAtDoor = false;
   shopDue = false;
   shopVisited = 0;
   shiftEarnedFrom = 0;
@@ -12290,7 +12322,7 @@ function tick() {
     // A getaway over before dispatch got a word in — a wreck in the first second and a half — has
     // nothing left to call in.
     if (radioIn <= 0 && robbery?.state.alarmed && !fares.state.gameOver) {
-      radio?.show(ROBBERY_CALL, copNearestBank());
+      if (copChat) radio?.show(ROBBERY_CALL, copNearestBank());
     }
   }
 

@@ -19,7 +19,7 @@
 // actual black the two fades read as one dip and the skip looks like a stutter.
 const OUT_MS = 160;
 const HOLD_MS = 90;
-const IN_MS = 300;
+export const IN_MS = 300;
 
 const stillPlease = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
@@ -48,6 +48,9 @@ export function createWipe(root) {
   function cut(atBlack, holdMs = HOLD_MS) {
     if (covering) return false;
     covering = true;
+    // From however black it already is: the Shop button's two cuts are close enough that a tap can ask
+    // for the second while the first is still lifting, and from 0 the screen would flash bright first.
+    const from = root.hidden ? 0 : Number(getComputedStyle(root).opacity) || 0;
     anim?.cancel();
     root.hidden = false;
     // Takes the taps for as long as it is opaque, so a finger that lands on the black does not
@@ -81,7 +84,7 @@ export function createWipe(root) {
     // `fill: 'forwards'` is what holds the black through `holdMs` — without it the element drops
     // back to its own `opacity: 0` the instant the fade ends and the city flashes back for the
     // exact frames the skip is supposed to happen behind.
-    anim = root.animate([{ opacity: 0 }, { opacity: 1 }],
+    anim = root.animate([{ opacity: from }, { opacity: 1 }],
       { duration: OUT_MS, easing: 'ease-in', fill: 'forwards' });
     anim.onfinish = () => setTimeout(reveal, holdMs);
     return true;

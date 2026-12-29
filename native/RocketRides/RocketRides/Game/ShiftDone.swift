@@ -100,12 +100,14 @@ extension Game {
         if !offered { shopDue = false } else if traffic.taxi.hopFrom == nil { shopDue = false; jumpToShop() }
     }
 
-    /// `-shopride classic` (`?shopride=classic`): the button cuts to black and into the room, without the drive in.
+    /// `-shopride classic` (`?shopride=classic`): the button goes through black into the room, without the drive in.
     private static let shopRide = UserDefaults.standard.string(forKey: "shopride") != "classic"
 
-    /// A jump cut from wherever the taxi is to it driving in at the garage door (`Opening.ride`), through
-    /// black into the room, then out of its door as after any visit.
+    /// Through black from wherever the taxi is to it driving in at the garage door (`Opening.ride`), through
+    /// black again into the room, then out of its door as after any visit.
     private func jumpToShop() {
+        // A press while something else is fading is swallowed: `cutToBlack` would run it at once, in sight.
+        guard !wipeCovering() else { return }
         let go = { [weak self] in
             // The city ran on under the fade: a wreck in it, or the shift starting, is where the player is now.
             guard let self, self.shopOffered(), let run = self.errands?.depotRun else { return }
@@ -113,7 +115,7 @@ extension Game {
             run.abandon()
             run.arm(true)
             run.arrive(0, "near")
-            // The joystick's wider frame eases off (`updateCamera`); under a jump cut it is gone at once.
+            // The joystick's wider frame eases off (`updateCamera`); under a cut it is gone at once.
             self.quarterScale = 1
             let inside: () -> Void = { [weak self] in self?.opening?.goInside() }
             if !Game.shopRide { inside() } else {
@@ -122,6 +124,6 @@ extension Game {
                 }
             }
         }
-        if !Game.shopRide, let cutToBlack { cutToBlack(go) } else { go() }
+        if let cutToBlack { cutToBlack(go) } else { go() }
     }
 }

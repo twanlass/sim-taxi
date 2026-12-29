@@ -318,6 +318,7 @@ import { createSfx, SHIPPED_MIX, SFX_EVENTS, SOUNDS, LOOPS, RADIO, radioBetween,
 import MIX_FILE from '../assets/audio/mix.json' with { type: 'json' };
 import { createTitleReel, SHOT as REEL_SHOT } from '../src/game/titlereel.js';
 import { placeSpeech } from '../src/game/speech.js';
+import { TAIL } from '../src/game/newsprint.js';
 import { createCrushSlowMo, CRUSH_SLOW_MIN, CRUSH_SLOW_HOLD, CRUSH_SLOW_HOLD_MAX, CRUSH_SLOW_OUT } from '../src/game/crushslowmo.js';
 import { stillCrop, STILL_ASPECT } from '../src/game/polaroid.js';
 import { chipPaint } from '../src/geometry/taxiscratches.js';
@@ -19101,6 +19102,27 @@ let chopperOrder; // likewise
       tapped.ins === 1 && tapped.frames <= 11 && tapped.inside && !tapped.again && !tapped.spare);
     const queued = ride([{ x: mouth.x, z: mouth.z - 3, crashed: false, staged: false }]);
     check('...and with a car on the turn in it starts off the road instead', queued.from.x < site.kerbX && queued.inside);
+    // Out again with something bought: the next shift's strips are read over the shut door.
+    {
+      let up = true;
+      let resume = null;
+      const opening = createOpening({
+        site, setDoor: garage.setDoor, taxi, taxiGroup: traffic.taxiGroup, cars: [],
+        controller: createCityCamera(1.6, { zoom: PLAY_ZOOM }),
+        aspect: () => 1.6, playZoom: PLAY_ZOOM, restFraming: () => ({ x: 0, z: 0 }),
+      });
+      opening.settle();
+      opening.enter(0, { onShop: (go) => { resume = go; }, holdDoor: () => up });
+      opening.goInside();
+      resume(false);
+      for (let i = 0; i < 300; i++) opening.update(1 / 60);
+      const held = opening.phase();
+      up = false;
+      opening.update(1 / 60);
+      check('the garage door waits for the next shift\'s strips, and goes up as they leave',
+        held === 'repair' && opening.phase() === 'door', `${held}, then ${opening.phase()}`);
+      opening.settle();
+    }
     createOpening({
       site, setDoor: garage.setDoor, taxi, taxiGroup: traffic.taxiGroup, cars: [],
       controller: createCityCamera(1.6, { zoom: PLAY_ZOOM }),
@@ -28573,6 +28595,19 @@ for (const viewName of ['side', 'quarter']) {
   }
   check('speech: a perched card with no room above stands beside its talker', !covered.length,
     covered.length ? `covers or faces away at ${covered.join(' ')}` : '');
+  // The paper card's longer tail (`gap`, `tail`): its tip lands on the talker, and off screen the whole of it
+  // stays on the glass.
+  const gap = TAIL.dy + 2;
+  const missed = [];
+  for (let x = -300; x <= 1232; x += 61) {
+    for (let y = -100; y <= 530; y += 45) {
+      const b = placeSpeech({ x, y }, 180, 46, 932, 430, insets, { beside: true, gap, tail: 0.42 });
+      const tip = { x: b.left + b.px + Math.cos(b.angle) * TAIL.dy, y: b.top + b.py + Math.sin(b.angle) * TAIL.dy };
+      const roomy = x > 120 && x < 800 && y > 150 && y < 400;
+      if (roomy ? Math.hypot(tip.x - x, tip.y - y) > 3 : !b.onScreen && (tip.x < 0 || tip.x > 932 || tip.y < 0 || tip.y > 430)) missed.push(`${x},${y}`);
+    }
+  }
+  check('speech: a paper card has its tail on the talker, or whole at the edge', !missed.length, missed.join(' '));
 }
 
 // Inline pictures in a speech line (`{:robotaxi}`): one character of the typed text each, with its

@@ -30,8 +30,8 @@ const PAINT_AT = 1.3;
  * there: this car draws its own (`taxi.partMesh(id)`) wherever that group has been moved to. Its `setHood`, `setBoot` and `setMud` are
  * passed on to this car as well, and its `sign` becomes this car's.
  *
- * It borrows four things this close that the street has no pixels for (Tyler, 2026-12-24): the room
- * reflected in its glass and chrome, the lit lamps front and back, and the lettered plate.
+ * It borrows three things this close that the street has no pixels for (Tyler, 2026-12-24): the room
+ * reflected in its glass and chrome, and the lit lamps front and back.
  */
 export function createStreetTwin({ mid, kit }) {
   const taxi = createTaxiMesh();
@@ -101,17 +101,7 @@ export function createStreetTwin({ mid, kit }) {
   };
   for (const lamp of mid.lamps) borrow(lamp, 1.16, 1.74, 1.25, Math.sign(lamp.position.z) * 0.61);
   for (const lamp of mid.tails) borrow(lamp, 1.23, -1.735, 1.25, Math.sign(lamp.position.z) * 0.61);
-  const plateOn = (parent, end, x, y) => {
-    const g = new THREE.Group();
-    g.scale.set(1, 0.85, 0.85);
-    g.position.set(end * x, y, 0);
-    mid.plate(g, end, 0, 0);
-    parent.add(g);
-  };
-  plateOn(bumper, 1, 1.915, 0.82);
-  plateOn(find('taxi-bumper-rear'), -1, 1.915, 0.82);
-  // The bar's plate, and a lit lens on each of its two fog lamps: where `streetBar` puts them.
-  plateOn(bar, 1, 2.145, 0.8);
+  // A lit lens on each of the bar's two fog lamps: where `streetBar` puts them.
   const fogR = STREET.fog * 0.8;
   const fogGlass = mid.lens(fogR);
   for (const s of [-1, 1]) {
