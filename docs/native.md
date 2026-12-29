@@ -1063,7 +1063,14 @@ ported (from `native-modes`, `Game/`):
   at the title. Each tick feeds the fare events the flow answers (`wave`, `delivered`, `failed`,
   `missed`, `shift-buzzer`, `shift-over`) and then `updateHud`, as main.js L10292 does. The pause
   screen stops the steps (`Game.paused`).
-- **The title is the first screen, over the city on a slow slide** (`Game/TitleScreen.swift`,
+- **The title's menu stands in the streets** (`Game/TitleWords.swift`, the web's game/titlewords.js:
+  [gameplay.md](gameplay.md#the-title-screen)). The letters are the kit's hidden group `title-words`
+  (`standTitleWords`, tools/rrsc.mjs, in by `node tools/kitgraft.mjs --names title-words`), and where they
+  stand is planned on the web side for the app's one city, wide and upright (`title` in Data/opening.json,
+  tools/openingstate.mjs), so the app has no planner. `UI/TitleView.swift` lays an empty button over each
+  word. Scores, which only a signed-in player has, is small in the bottom corner. `-titlewords classic` is
+  the flat menu over the slide below; `-story classic` has it too.
+- **The flat title is the first screen, over the city on a slow slide** (`Game/TitleScreen.swift`,
   `Game/TitleCam.swift`; the web's default `?titlecam=slide`). While the title holds, the top rung of
   the camera list (main.js L9782-9806) is the title's: the camera cuts onto `panAt` on the first
   frame (`titleFramed`) and then trails it on a 0.8 ease. The slide is SLIDE_REACH 32 either side of

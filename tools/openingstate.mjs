@@ -12,6 +12,7 @@
  *   lintel (`setDoor` is a clamp over them), the exit lamp's and the neon sign's numbers.
  * - `burger`, `gas`: each lot's `site`, its drive-through path as the chain's own curves.
  * - `foodPickups`, `parkBlocks`: what `createParcelSystem` is handed and what its spot filter asks.
+ * - `title`: where the title's words stand in this city (game/titlespots.js), for a wide and a tall screen.
  * - `consts`: the constants the ported modules import from geometry and camera files.
  */
 import { NATIVE_CITY } from './nativecity.mjs';
@@ -33,6 +34,8 @@ import { PIE_SLICES } from '../src/geometry/diamond.js';
 import { RIGHT, UP, VIEW_DIR, VIEW_UP, MARKER_OUTLINE_PX } from '../src/game/camera.js';
 import { PARCEL_COLOR } from '../src/game/urgency.js';
 import { PALETTE } from '../src/palette.js';
+import { planTitleWords } from '../src/game/titlespots.js';
+import { titleCity } from './titlecity.mjs';
 
 const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -102,6 +105,15 @@ createLayout(makeRng(seed));
 const parkBlocks = [];
 for (let bi = 0; bi < GRID_I; bi++) for (let bj = 0; bj < GRID_J; bj++) if (isParkBlock(bi, bj)) parkBlocks.push([bi, bj]);
 
+// The phone on its side, which the Apple TV shares, and the phone upright. The app has no ramp trucks.
+const titleAt = titleCity(seed, { rampTrucks: false });
+const title = Object.fromEntries([['wide', 874 / 402], ['tall', 402 / 874]].map(([shape, aspect]) => {
+  const plan = planTitleWords({ ...titleAt, aspect });
+  if (!plan) throw new Error(`no room for the title's words, ${shape}`);
+  return [shape, { lanes: plan.lanes, words: plan.words.map(({ key, axis, x, z, cap, depth, length }) => ({ key, axis, x, z, cap, depth, length })) }];
+}));
+createLayout(makeRng(seed));
+
 const v3 = (v) => [v.x, v.y, v.z];
 const state = {
   seed,
@@ -114,6 +126,7 @@ const state = {
     donut: donutPickup,
   },
   parkBlocks,
+  title,
   consts: {
     KERB_H, PAVEMENT_Y, GARAGE_APRON_Y, APRON_Y, CUT_SWAY_RATE, DEPOT_SPIN,
     TAXI_TAILPIPE_BACK, TAXI_DECK_Y,

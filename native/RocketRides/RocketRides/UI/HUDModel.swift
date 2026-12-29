@@ -269,6 +269,13 @@ final class HUDModel: ObservableObject {
     /// preview can open a page directly.
     enum MenuPage: Equatable { case menu, settings, credits }
     @Published var titlePage: MenuPage = .menu
+    /// The title's words standing in the city (Game/TitleWords.swift), as shapes to press, or nil for the flat
+    /// menu. The view writes the other three back for the letters: which is under a thumb, which a
+    /// controller is on, and whether a mode is picked and the menu on its way out.
+    @Published var titleWords: [TitleWordBox]?
+    var titlePressed: String?
+    var titlePicked: String?
+    var titleTelling = false
     @Published var pausePage: MenuPage = .menu
 
     /// runend.js `showRunEnd(root, {...})` as main.js builds it (L6486–6562).
