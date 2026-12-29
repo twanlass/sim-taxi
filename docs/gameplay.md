@@ -3302,14 +3302,14 @@ any shift's wait for a taxi in the air to land; the clock is held at full meanwh
 `?shiftstrips=classic` is the screens before them, [which faded to black](gameplay-history.md#shift-screens-on-black).
 
 After a made shift a yellow **Shop** button stands bottom centre, between the stick and the
-pedals, for what is left of the break. From anywhere on the map it jump cuts to the taxi turning in off
-the street and driving through the garage door, and goes through black into the
+pedals, for what is left of the break. From anywhere on the map it fades through black to the taxi turning in off
+the street and driving through the garage door, and goes through black again into the
 [garage shop](#the-garage-shop) as its tail goes in (`jumpToShop` in main.js, `ride` and `goInside` in
 game/opening.js), so a player who has only used the button learns they can drive in too (Tyler,
-2026-12-27). It takes 1.8 s from the press to the room, and a tap on it goes straight inside. The shot is
+2026-12-27). It takes 2.2 s from the press to the room, and a tap on it goes straight inside. The shot is
 the real way in, from the lane at a drive-in's speeds; with a car on that stretch of lane it starts on the
-driveway instead. `?shopride=classic` cuts to black and into the room without it. The taxi comes out of the garage door as after any visit. Something
-bought, the next shift starts there and then; nothing, and the rest of the break is still to run. Pressed in mid air, the jump waits for the
+driveway instead. `?shopride=classic` goes through black into the room without it. The taxi comes out of the garage door as after any visit. Something
+bought, the next shift's strips [come up first](#between-shifts); nothing, and the rest of the break is still to run. Pressed in mid air, the jump waits for the
 landing. The button is gone once the garage has been visited that break, while a race, a getaway,
 a lunch rush or Santa's presents have the taxi, and when the next shift starts (`shopOffered`). It works with both thumbs busy: it
 answers pointer events, since iOS sends no click for a third finger. `?shiftdone=classic` is a
@@ -3381,7 +3381,11 @@ shift (`?timedshift=classic`) still use. The iPhone app has the notched bar: not
 waves.js; Tyler, 2026-12-26: "I want to kill the awk idle time after you repair your taxi and emerge with
 time on the clock"). Three things start it, whichever comes first: the 20 s running out, an event being
 over, or the taxi leaving the garage with something bought. A repair or the pack counts as bought; leaving
-empty-handed does not, and the countdown carries on. An event lost counts the same as one won, since the
+empty-handed does not, and the countdown carries on. **Out of the garage the order is** Exit, black, the street
+fading in on the shut door, the next shift's strips over it, and only once they are sent off the door going up and
+the taxi driving out (`leaveForShift` and `holdDoor`; Tyler, 2026-12-28). They used to come up after the drive out
+and stop the taxi dead in the road. The clock stays at full until the taxi is the player's, and the tap that sends
+the strips off does not also skip the drive out. An event lost counts the same as one won, since the
 idle time after it is the same. It gets 2.5 s first (`EVENT_BEAT`) for its card and its money, with the garage
 shut and nothing else on offer; the garage gets none, because the bill has already flown by the time the
 camera is back. So a break is one errand, and what an event pays is spent in the next one. `?breakend=classic` always runs the
@@ -5568,7 +5572,7 @@ A visit to the garage goes **inside** (Tyler, 2026-12-22). The taxi drives in an
 as it always did; then the screen cuts to black and the player is in the shop, with the taxi on a lift
 on the right and **a deck of upgrade cards on the left** (Tyler, 2026-12-25). A card swiped right goes on the
 taxi, one swiped left goes to the bottom of the deck, and **Buy** buys everything that is on. **Exit** (or Escape,
-or a pad's right button) sends the taxi back out, past the door with the welding light under it if anything was bought.
+or a pad's right button) sends the taxi back out, after [the next shift's strips](#between-shifts) if anything was bought.
 Anything tried on but not paid for comes off. `?garage=classic` is the visit without the room: the flat $25 repair
 [below](#repairs-at-the-depot), damaged cars only.
 
@@ -6202,7 +6206,7 @@ player's taxi and the frozen traffic are hidden from the clip and left in the st
 | `enter` | Off the lane round the mirrored fillet and up the kerb, the door winding up on the opening's own ease from the frame the car turns in. The camera eases onto the door at `DOOR_ZOOM` | ~2.5s |
 | `shut` | The door comes down behind the car to `REPAIR_GAP` (a fifth open), its brake lamps going dark as it does | 0.72s |
 | `shop` | Inside, for as long as the player likes ([the garage shop](#the-garage-shop)); skipped under `?garage=classic` | — |
-| `repair` | The car is fixed and turned round under the first flash, and the shop works: arc light strobing in the gap and across the forecourt, sparks skittering out from the weld, grit drifting out low (`game/repairfx.js`). After the shop it is shorter, and there is none if nothing was bought | 2.4s, 1.5s after the shop |
+| `repair` | The car is fixed and turned round under the first flash, and the shop works: arc light strobing in the gap and across the forecourt, sparks skittering out from the weld, grit drifting out low (`game/repairfx.js`). After the shop there is none, the next shift's strips having the door to themselves, unless the shift screens are off or the break is not over (`?breakend=classic`), when it is shorter | 2.4s, 1.5s after the shop |
 | `door` … `release` | The opening, except the door winds up from the gap rather than the floor | ~6s |
 
 Measured end to end in `tools/probe.mjs`: **11.6s** from the turn-in to the camera handed back on a

@@ -619,7 +619,8 @@ export function createOpening({
         }
       }
     }
-    if (phase === 'repair' && clock >= REPAIR) {
+    // The next shift's strips are read over the shut door, and it goes up as they leave (main.js `holdDoor`).
+    if (phase === 'repair' && clock >= REPAIR && !visit.holdDoor()) {
       workshop?.stop();
       doorFrom = REPAIR_GAP;
       phase = 'door';
@@ -735,13 +736,14 @@ export function createOpening({
    * Returns false, and does nothing, if the depot is already busy.
    */
   function enter(s0, {
-    onRepair = () => {}, onRelease = () => {}, onDone = () => {}, onShop = null, side = 'near',
+    onRepair = () => {}, onRelease = () => {}, onDone = () => {}, onShop = null, holdDoor = () => false,
+    side = 'near',
   } = {}) {
     if (phase !== 'done') return false;
     inPath = inPaths[side] ?? inPaths.near;
     doorHoldS = holdFor(inPath);
     mode = 'visit';
-    visit = { onRepair, onRelease, onDone, onShop };
+    visit = { onRepair, onRelease, onDone, onShop, holdDoor };
     phase = 'enter';
     clock = 0;
     // Up to where the car would wait for the door, not just the end of the fillet: a free-driven taxi
@@ -779,9 +781,9 @@ export function createOpening({
   }
 
   /**
-   * The off-duty Shop button's shot, on a visit just begun with `enter`: a jump cut to the taxi turning
+   * The off-duty Shop button's shot, on a visit just begun with `enter` and set up behind black: the taxi turning
    * in off the road and driving through the door, and `onIn` as it goes, for the cut to black that ends
-   * in `goInside` (main.js `jumpToShop`). 1.8 s from the press to the room. Tyler, 2026-12-27: "jump cut to the taxi entering
+   * in `goInside` (main.js `jumpToShop`). 2.2 s from the press to the room. Tyler, 2026-12-27: "jump cut to the taxi entering
    * the shop then transition inside so players know they can drive in too". So it is the real way in,
    * from the lane, at a drive-in's own speeds.
    */

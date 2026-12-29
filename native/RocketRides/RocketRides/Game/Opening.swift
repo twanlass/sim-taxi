@@ -121,6 +121,8 @@ final class Opening {
         var onShop: ((@escaping (Bool) -> Void) -> Void)? = nil
         var onRelease: () -> Void = {}
         var onDone: () -> Void = {}
+        /// The door stays down while this is true: the next shift's strips are read over it.
+        var holdDoor: () -> Bool = { false }
     }
     struct NearIn { var side: String; var s: Double; var dist: Double; var kerb: Double }
 
@@ -384,7 +386,7 @@ final class Opening {
                 }
             }
         }
-        if phaseName == "repair" && clock >= REPAIR {
+        if phaseName == "repair" && clock >= REPAIR && !(visit?.holdDoor() ?? false) {
             workshop?.stop()
             doorFrom = REPAIR_GAP
             phaseName = "door"
@@ -457,12 +459,13 @@ final class Opening {
     /// already running.
     @discardableResult func enter(_ s0: Double, onRepair: @escaping () -> Void = {},
                                   onShop: ((@escaping (Bool) -> Void) -> Void)? = nil, onRelease: @escaping () -> Void = {},
-                                  onDone: @escaping () -> Void = {}, side: String = "near") -> Bool {
+                                  onDone: @escaping () -> Void = {}, holdDoor: @escaping () -> Bool = { false },
+                                  side: String = "near") -> Bool {
         if phaseName != "done" { return false }
         inPath = (side == "far" ? inPaths.far : inPaths.near) ?? inPaths.near
         doorHoldS = holdFor(inPath)
         mode = "visit"
-        visit = Visit(onRepair: onRepair, onShop: onShop, onRelease: onRelease, onDone: onDone)
+        visit = Visit(onRepair: onRepair, onShop: onShop, onRelease: onRelease, onDone: onDone, holdDoor: holdDoor)
         phaseName = "enter"
         clock = 0
         sIn = min(max(0, s0), max(inPath.filletLength, doorHoldS))

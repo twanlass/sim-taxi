@@ -50,9 +50,11 @@ final class OffDuty {
     func eventOn() -> Bool { (game.story?.getaway() ?? false) || (game.story?.race?.active() ?? false) || active() }
     /// main.js `callBreak`: the break has been used, by an event that is over (won or lost) or by something
     /// bought in the garage, so the next shift starts `after` seconds from now. Nothing else is offered in the beat.
-    func callBreak(_ after: Double) {
-        guard !OffDuty.breakEndClassic, let fares = game.fares, !fares.state.gameOver, let flow = game.flow else { return }
-        if flow.waves.endBreak(fares.state.elapsed, after) { events.take() }
+    @discardableResult func callBreak(_ after: Double) -> Bool {
+        guard !OffDuty.breakEndClassic, let fares = game.fares, !fares.state.gameOver, let flow = game.flow,
+              flow.waves.endBreak(fares.state.elapsed, after) else { return false }
+        events.take()
+        return true
     }
     /// What an event under way puts on the shift bar in place of the break's countdown.
     func label() -> String? { lunch?.label() ?? santa?.label() }
