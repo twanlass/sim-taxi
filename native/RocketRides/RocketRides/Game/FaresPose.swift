@@ -196,6 +196,10 @@ final class FareSlotNodes {
         // Baked opaque: a blend would not write depth and the black hull would show through it, so the
         // question mark dissolves (three blends it).
         for n in mysteryLayers { n.dissolve = true }
+        // A bake whose first rider was already up in a timed shift caught the web's own head over them
+        // (`glyph-group1`, slot 0). The app draws its own (`glyph` below), and nothing poses the baked one: left
+        // showing, it hung as a second, frozen green head over whoever used the slot.
+        for n in kit.children(of: marker) where n.name.hasPrefix("glyph-") { n.visible = false }
         // The marker's own disc sits on the slot's root, beside the pins.
         kerbRing = kit.children(of: root).first { $0.name == "targetRing" }.map { RingNodes(kit, $0) }
     }

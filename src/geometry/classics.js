@@ -6,6 +6,7 @@ import {
   CHASSIS_LIFT, archedBodyGeometries, wheelGeometries, extrudeOutlines,
 } from './wheels.js';
 import { LIGHT_Y } from './lights.js';
+import { skiRackParts } from './skirack.js';
 
 // The two rare classics in the ambient fleet: an open-top convertible and a 1980s VW T3 Westfalia
 // camper. Both are body geometries and nothing else — they drive, queue, signal, crash and get
@@ -209,7 +210,7 @@ export function convertibleInteriorGeometry(len, width) {
  * Proportions off the real van (4.57 long, 1.85 wide, 1.96 tall) scaled into the fleet's chunky
  * footprint: the sedan is 2.07 tall on 3.4, against a real car's ~1.45 on 4.5, so the van gets the
  * same stretch — 0.70 sill to 2.55 roof, which keeps the T3's near-square cross-section on 1.7 of
- * width, plus 0.17 of pop-top.
+ * width, plus 0.17 of pop-top, and a roof rack with a pair of skis on that.
  */
 export const WESTFALIA_ROOF = 2.55;
 export function westfaliaGeometry(len, width) {
@@ -292,6 +293,7 @@ export function westfaliaGeometry(len, width) {
   ];
   const capW = width * 0.86;
   parts.push(named('pop-top', paint(extrudeOutlines([cap], -capW / 2, capW / 2), 'westfaliaRoof')));
+  parts.push(...skiRackParts({ top: ROOF + CAP_H, wide: capW }));
 
   parts.push(...wheelGeometries(len, width));
   return merge(parts);

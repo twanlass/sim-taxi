@@ -46,8 +46,8 @@ final class CrushSlowMo {
 /// lasting longer. `CrashWire.dilate` takes the slower of this and the crush's beat.
 let LAUNCH_SLOW_MO_MIN = 0.4
 let MEGA_SLOW_MO_MIN = 0.28
-/// The physics flights (sim/traffic.js `planJump`) last 0.8-1.6 s of sim on their own and have no trick to
-/// show, so they get a lighter hang, over the air alone: the climb up the leaf is at full speed.
+/// The drawbridge's physics flight (sim/traffic.js `planJump`) lasts 0.8-1.6 s of sim on its own and has no
+/// trick to show, so it gets a lighter hang, over the air alone: the climb up the leaf is at full speed.
 let JUMP_SLOW_MO_MIN = 0.7
 func launchTimeScale(_ u: Double, _ min: Double = LAUNCH_SLOW_MO_MIN) -> Double {
     1 - (1 - min) * pow(sin(Double.pi * u), 2)

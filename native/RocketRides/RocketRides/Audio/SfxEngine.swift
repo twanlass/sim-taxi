@@ -135,6 +135,15 @@ final class SfxEngine: SfxBackend {
     /// was playing and has to be given it again.
     private var needsRestore = false
     private var lastStartTry = -Double.infinity
+    /// Another app may have taken the audio session: it has to be made active again before the
+    /// engine will start. Stays set until that works, so a refusal (a call still going) is retried.
+    private var sessionLost = false
+    /// When the app last came back to the front, on the host clock. See `STALE_INTERRUPTION`.
+    private var frontAt = -Double.infinity
+    /// An interruption reported this soon after the app comes back (seconds) happened while it was
+    /// away: iOS holds the notification until the app runs again, and may never send its end. A
+    /// guess at comfortably longer than the delivery takes, not measured.
+    private static let STALE_INTERRUPTION = 2.0
     private var timer: Timer?
     private var observers: [NSObjectProtocol] = []
 
@@ -273,16 +282,24 @@ final class SfxEngine: SfxBackend {
         observers.append(nc.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
             guard let self, let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
                   let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+            self.sessionLost = true
+            self.needsRestore = true
             if type == .began {
-                self.needsRestore = true
-                self.freeze("interrupted", true)
+                if !self.frozen.contains("background") && SfxEngine.hostNow() - self.frontAt < SfxEngine.STALE_INTERRUPTION {
+                    // Held (the pause)? The session is taken back when the hold lifts, in `startEngine`.
+                    if self.frozen.isEmpty { self.restart() }
+                } else {
+                    self.freeze("interrupted", true)
+                }
             } else {
-                try? AVAudioSession.sharedInstance().setActive(true)
+                // Taken back by `startEngine`, which waits for the app to be in front: making the
+                // session active from the background would cut off whatever the player went to.
                 self.freeze("interrupted", false)
             }
         })
         observers.append(nc.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
             SfxEngine.session()
+            self?.sessionLost = true
             self?.needsRestore = true
         })
         #endif
@@ -290,7 +307,44 @@ final class SfxEngine: SfxBackend {
 
     /// The app going to the background and coming back. The audio clock stops with it, the way the
     /// web's context does under a hidden page, so the station carries on from where it was.
-    func setBackgrounded(_ on: Bool) { freeze("background", on) }
+    ///
+    /// **Coming back does not wait to be told an interruption is over.** An app that plays sound takes
+    /// the session while this one is away, and iOS does not promise the `.ended` that goes with the
+    /// `.began`: waiting for it left the game silent until it was relaunched (Tyler, December 2026).
+    /// So the return clears the interruption itself, and takes the session back in `startEngine`.
+    func setBackgrounded(_ on: Bool) {
+        if on { freeze("background", true); return }
+        guard frozen.contains("background") else { return }
+        frontAt = SfxEngine.hostNow()
+        sessionLost = true
+        needsRestore = true
+        // Stopped, not left paused: the hardware it was paused on may have been given away.
+        engine.stop()
+        frozen.remove("interrupted")
+        freeze("background", false)
+    }
+
+    /// The app is frontmost again. After a trip to the background `setBackgrounded` has done the work;
+    /// this is for what covers the app without backgrounding it (Control Center, Siri, a declined
+    /// call), and for a start that was refused a moment ago on the way in.
+    func becameActive() {
+        frontAt = SfxEngine.hostNow()
+        if frozen.contains("interrupted") {
+            sessionLost = true
+            needsRestore = true
+            freeze("interrupted", false)
+        } else if frozen.isEmpty && !engine.isRunning {
+            restart()
+        }
+    }
+
+    /// Stop whatever is left of the engine, start it again and give every player its sound back.
+    private func restart() {
+        engine.stop()
+        needsRestore = true
+        startEngine()
+        rearm()
+    }
 
     // SfxBackend: the game's own hold (the pause, the New Move card).
     func suspend() { freeze("hold", true) }
@@ -320,6 +374,16 @@ final class SfxEngine: SfxBackend {
     private func startEngine() {
         if engine.isRunning || !frozen.isEmpty { return }
         lastStartTry = SfxEngine.hostNow()
+        #if os(iOS) || os(tvOS)
+        if sessionLost {
+            // Refused while something with a better claim has it (a phone call): `update` tries again.
+            do { try AVAudioSession.sharedInstance().setActive(true) } catch {
+                NSLog("[sfx] the audio session was refused: \(error)")
+                return
+            }
+            sessionLost = false
+        }
+        #endif
         do { try engine.start() } catch { NSLog("[sfx] the audio engine would not start: \(error)") }
         pipeline = 0
         lastRenderHost = 0
@@ -651,7 +715,8 @@ final class SfxEngine: SfxBackend {
     func update() {
         if !frozen.isEmpty { return }
         if !engine.isRunning && !offline && SfxEngine.hostNow() - lastStartTry > 1 {
-            // Stopped under us and not by us (a route change): try again, a second apart.
+            // Stopped under us and not by us (a route change), or refused the session: try again, a
+            // second apart.
             needsRestore = true
             startEngine()
             rearm()

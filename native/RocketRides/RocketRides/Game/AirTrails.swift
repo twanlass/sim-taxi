@@ -27,6 +27,8 @@ private func strengthAt(_ height: Double) -> Double { let k = clamp01((height - 
 final class AirTrails {
     static let KEY = "air-trails"
     private struct Point { var t: Double, flight: Int, strength: Double, at: [V3] }
+    /// The stretches of sim time whose wind may still be asked for, however old: the reel's clips.
+    var keeps: () -> [(from: Double, to: Double)] = { [] }
     /// Oldest first.
     private var points: [Point] = []
     private var flight = 0
@@ -68,7 +70,12 @@ final class AirTrails {
             if last.flight == flight && before.flight == flight && v3Length(last.at[0] - before.at[0]) < STEP { points.removeLast() }
         }
         points.append(Point(t: t, flight: flight, strength: strength, at: at))
-        if points.count > KEEP { points.removeFirst(points.count - KEEP / 2) }
+        if points.count > KEEP {
+            let old = points.count - KEEP / 2, kept = keeps()
+            points = points.enumerated().filter { k, p in
+                k >= old || kept.contains { p.t >= $0.from - AIR_TRAIL_LIFE && p.t <= $0.to }
+            }.map(\.element)
+        }
     }
 
     /// After the taxi has moved. `t` is the sim clock the replay's tape is stamped with.

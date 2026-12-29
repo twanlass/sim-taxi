@@ -1,3 +1,4 @@
+import { poseSpill, spillSeconds } from './spillrun.js';
 import * as THREE from 'three';
 import { PALETTE } from '../palette.js';
 import { createPerson } from '../geometry/person.js';
@@ -53,11 +54,24 @@ export const perShift = (shift) => (shift < SPECIAL_FROM_SHIFT ? 0
 /** The mark over each kind: which glyph and which fixed hue (palette.js `special*`). */
 export function markOf(fare) {
   if (!fare?.special) return null;
-  if (fare.special === 'group') return { glyph: `group${fare.party}`, colour: PALETTE.specialGroup };
+  if (fare.special === 'group') {
+    // `plain`: a Prism can be after them (game/robotaxi.js), and then they wear its cyan.
+    return { glyph: `group${fare.party}`, colour: fare.party > 2 ? PALETTE.specialGroup3 : PALETTE.specialGroup2, plain: true };
+  }
   if (fare.special === 'thrill') return { glyph: 'thrill', colour: PALETTE.specialThrill };
   if (fare.special === 'celeb') return { glyph: 'celeb', colour: PALETTE.specialCeleb };
   return null;
 }
+
+/**
+ * An ordinary rider's mark in a timed shift: one head, the first step of the count the groups carry
+ * on with. The pie is a clock, and nobody has one there (game/waves.js `clocksHeld`), so it stood
+ * full for the whole run (Tyler, 2026-12-26: "do rider urgency matter at all now that the game is
+ * shift based?"). Its hue is the fresh clock's green, which is what the route band and the drop-off
+ * ring already wear for a fare whose clock never drains. `plain` leaves it open to a robo-taxi's
+ * claim, which no special rider can be under. `?riderpin=classic` keeps the pie.
+ */
+export const PLAIN_MARK = Object.freeze({ glyph: 'group1', colour: PALETTE.urgency.at(-1), plain: true });
 
 // --- Group fare -------------------------------------------------------------------------------
 
@@ -105,6 +119,8 @@ const params = new URLSearchParams(typeof location !== 'undefined' ? location.se
 const PARAM = params.get('special') ?? globalThis.process?.env?.SPECIAL ?? null;
 /** `?special=off` or `?specialriders=classic`: no special riders. */
 export const SPECIALS_OFF = PARAM === 'off' || params.get('specialriders') === 'classic';
+/** `?riderpin=classic`: an ordinary rider in a timed shift wears the pie. */
+export const PLAIN_HEADS = (params.get('riderpin') ?? globalThis.process?.env?.RIDERPIN) !== 'classic';
 /** `?special=<kind>`: every eligible spawn from shift 1 on is that kind, one at a time. */
 export const FORCED = KINDS.includes(PARAM) ? PARAM : null;
 
@@ -155,6 +171,7 @@ export function createSpecialRiders({ rng, forced = FORCED, off = SPECIALS_OFF }
  * animations from a figure's own origin to a point given as an offset, so a friend standing
  * `PARTY_SPACING` along the kerb runs to the same door from where *they* stand.
  */
+const SPILL_GAP = 0.16;
 export function createParty(postGroup) {
   const friends = [];
   let count = 0;
@@ -214,6 +231,18 @@ export function createParty(postGroup) {
     exit(t, dx, dz) {
       friends.forEach((f, k) => { if (k < count) f.figure.exit(t, dx - f.dx, dz - f.dz); });
     },
+    /** Knocked out of a robo-taxi with the leader (game/spillrun.js), one popping out after the next. */
+    spill(t, dx, dz) {
+      friends.forEach((f, k) => {
+        if (k >= count) return;
+        const at = t - SPILL_GAP * (k + 1);
+        f.holder.visible = at > 0;
+        if (at > 0) poseSpill(f.figure, at, dx - f.dx, dz - f.dz);
+      });
+    },
+    /** Seconds until the last of them is on the kerb. */
+    spillSeconds: (dx, dz) => friends.slice(0, count)
+      .reduce((most, f, k) => Math.max(most, SPILL_GAP * (k + 1) + spillSeconds(dx - f.dx, dz - f.dz)), 0),
     rest() { for (const f of friends) f.figure.rest?.(); },
   };
 }

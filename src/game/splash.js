@@ -8,7 +8,7 @@ import { cullEmptyPools } from '../util/emptypools.js';
 import { createViewport } from '../util/viewport.js';
 import {
   createTaxiMesh, TAXI_TAILPIPE_BACK, TAXI_TAILPIPE_HEIGHT, TAXI_SCALE,
-  TAXI_FRONT_AXLE_FWD, TAXI_FRONT_TRACK, TAXI_REAR_AXLE_BACK, TAXI_REAR_TRACK,
+  TAXI_FRONT_AXLE_FWD, TAXI_FRONT_TRACK, TAXI_REAR_AXLE_BACK, TAXI_REAR_TRACK, TAXI_SIDE_PIPES, TAXI_ROCKET_PIPE,
 } from '../geometry/taxi.js';
 import { ROOF_SIGN, POP_IN as SIGN_POP_IN } from '../geometry/roofsign.js';
 import { setGhostOutlines } from '../geometry/ghostoutline.js';
@@ -22,6 +22,7 @@ import { createLocoFlame } from './locoflame.js';
 import { createBlast } from './blast.js';
 import { createSkidMarks } from './skidmarks.js';
 import { createSplashSound } from './splashsound.js';
+import { createSplashStars, pickSplashPart, wearSplashPart } from './splashparts.js';
 import { buildLogo, createDebris, LOGO_HEIGHT, DEPTH as LOGO_DEPTH } from './splashlogo.js';
 
 /**
@@ -204,7 +205,26 @@ export function splashView() { return view; }
 export function setSplashView(name) { view = SPLASH_VIEWS[name]; }
 /** The quarter-turn and a bit it unwinds on the way down, so it tumbles in rather than lowering. */
 const FALL_SPIN = 1.1;
-/** The drawn body's half-width; its half-length is `TAXI_TAILPIPE_BACK`. Not the sim's 1.7 / 2. */
+/**
+ * It lands turned a little toward the camera and steers left out of it (Tyler, 2026-12-27: "the tiniest
+ * bit of y-axis rotation so you get a little more of the headlights ... burn out, steer, and then drive
+ * off"). `LAND_ANGLE` is how far, side camera only: the three-quarter one already shows the lamps. The
+ * front wheels go over to the way out as the car settles; the burnout swings the tail round about the
+ * front axle for `SWING` of the angle, and the launch drives off the rest, its nose along its own path.
+ * `?splashangle=classic` lands dead side-on and leaves in a straight line.
+ */
+export const ANGLED = typeof window === 'undefined'
+  || new URLSearchParams(window.location.search).get('splashangle') !== 'classic';
+export const LAND_ANGLE = ANGLED ? THREE.MathUtils.degToRad(20) : 0;
+const SWING = 0.65;
+/** The burnout's own beat before the tail lets go, as a fraction of it. */
+const SWING_FROM = 0.2;
+/** How far the launch travels while the rest of the angle falls to 1/e. Straight by the frame's edge. */
+const STRAIGHTEN = 2;
+/** The front wheels turn further than the car has to, or the lock is too slight to see. */
+const LOCK_GAIN = 1.4;
+const smooth = (u) => { const k = Math.max(0, Math.min(1, u)); return k * k * (3 - 2 * k); };
+/** The drawn body's half-length is `TAXI_TAILPIPE_BACK`. Not the sim's 1.7 / 2. */
 const HALF_W = (1.7 / 2) * TAXI_SCALE;
 
 /** The frustum half-height for a viewport: whichever of the two fits binds. */
@@ -306,7 +326,10 @@ export function splashPose(t, aspect) {
   let pitch = 0;
   let roll = 0;
   const heading = view.heading;
-  let yaw = heading;
+  const angle = heading === 0 ? LAND_ANGLE : 0;
+  // How far the nose is still turned from the heading, toward the camera.
+  let turn = angle;
+  let spin = 0;
   let squash = 0;
   let along = 0;
   let wheelie = 0;
@@ -314,8 +337,8 @@ export function splashPose(t, aspect) {
   if (t < LAND) {
     const u = Math.max(0, (t - STAGE_IN) / FALL);
     y = dropHeight(aspect) * (1 - u * u);
-    // Nose down and rolled as it comes in, unwinding the spin into the heading it will leave on.
-    yaw = heading + FALL_SPIN * (1 - u) ** 2;
+    // Nose down and rolled as it comes in, unwinding the spin into the angle it lands at.
+    spin = FALL_SPIN * (1 - u) ** 2;
     pitch = -0.22;
     roll = 0.14;
   } else {
@@ -354,11 +377,24 @@ export function splashPose(t, aspect) {
       roll += k * BURN_SHIVER * Math.sin(s * 59 + 1.3);
     }
     along = BURN_CREEP * Math.min(1, s / BURNOUT) ** 2;
+    turn = angle * (1 - SWING * smooth((s / BURNOUT - SWING_FROM) / (1 - SWING_FROM)));
   }
+  // The tail swings about the front axle, which stays where it landed: `ahead` along the heading and
+  // `aside` to its right (toward the camera).
+  let ahead = along + TAXI_FRONT_AXLE_FWD * (Math.cos(angle) - Math.cos(turn));
+  let aside = TAXI_FRONT_AXLE_FWD * (Math.sin(angle) - Math.sin(turn));
 
   if (t >= IGNITE) {
     const s = t - IGNITE;
-    along += 0.5 * LAUNCH_ACCEL * s * s;
+    const d = 0.5 * LAUNCH_ACCEL * s * s;
+    along += d;
+    // Easing onto the heading along `aside = slope * STRAIGHTEN * (1 - e^(-d / STRAIGHTEN))`, with the
+    // nose on that curve's own tangent, so the car never slides sideways.
+    const slope = Math.tan(turn);
+    const left = Math.exp(-d / STRAIGHTEN);
+    ahead += d;
+    aside += slope * STRAIGHTEN * (1 - left);
+    turn = Math.atan(slope * left);
     // Up on the back wheels and holding there, with a little overshoot as the thrust bites.
     wheelie = WHEELIE * (1 - Math.exp(-s * WHEELIE_RATE)) * (1 + 0.15 * Math.exp(-s * 4) * Math.sin(s * 14));
     pitch += wheelie;
@@ -372,9 +408,11 @@ export function splashPose(t, aspect) {
     + Math.sin(wheelie) * TAXI_TAILPIPE_BACK;
 
   return {
-    x: Math.cos(heading) * along,
-    z: -Math.sin(heading) * along,
-    y, yaw, pitch, roll, squash, along, wheelie,
+    x: Math.cos(heading) * ahead + Math.sin(heading) * aside,
+    z: -Math.sin(heading) * ahead + Math.cos(heading) * aside,
+    y, yaw: heading - turn + spin, pitch, roll, squash, along, wheelie,
+    // The front wheels, to the car's left: held on the way out once it is down.
+    steer: LOCK_GAIN * turn * smooth((t - TOUCHDOWNS[1]) / 0.3),
   };
 }
 
@@ -422,6 +460,11 @@ const SPLASH_AT = (() => {
   const v = new URLSearchParams(window.location.search).get('splashat');
   return v === null || !Number.isFinite(Number(v)) ? null : Number(v);
 })();
+
+/** localStorage, or null where even asking for it throws. */
+function safeStorage() {
+  try { return window.localStorage; } catch { return null; }
+}
 
 const stillPlease = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
@@ -646,10 +689,11 @@ function blobShadow() {
  * state, `state.patch`) and takes the camera's shake from `state.shakeRight`/`shakeUp`. Split out of
  * `createSplash` so the native port can trace it headless against its own (docs/native.md, "The
  * startup screen"), with the effect pools built on a bare scene. `aspect` is a function: a rotation
- * mid-drop moves the frame under it.
+ * mid-drop moves the frame under it. `sidePipes` is where the hot rod motor's flames come out
+ * (`TAXI_SIDE_PIPES`), the rocket engine's nozzle, or null for the tailpipe.
  */
-export function createSplashSim({ aspect, debris = null, dust, sparks, flames, plume, blast, skids, sound, rng }) {
-  const car = { x: 0, z: 0, yaw: view.heading, crashed: false, shownPitch: 0, shownLift: 0, shownBarrel: 0 };
+export function createSplashSim({ aspect, debris = null, dust, sparks, flames, plume, blast, skids, sound, rng, sidePipes = null, ride = () => 0 }) {
+  const car = { x: 0, z: 0, yaw: view.heading, crashed: false, shownPitch: 0, shownLift: 0, shownBarrel: 0, sidePipes };
   const state = {
     clock: -1,          // < 0: not started
     touched: 0,         // touchdowns already spent
@@ -763,7 +807,7 @@ export function createSplashSim({ aspect, debris = null, dust, sparks, flames, p
     car.z = p.z;
     car.yaw = p.yaw;
     car.shownPitch = p.pitch;
-    car.shownLift = p.y;
+    car.shownLift = p.y + ride();
     if (debris && t >= STAGE_IN) stepDebris(t, dtl, p);
 
     while (state.touched < TOUCHDOWNS.length && t >= TOUCHDOWNS[state.touched]) {
@@ -773,12 +817,16 @@ export function createSplashSim({ aspect, debris = null, dust, sparks, flames, p
     if (BURNOUT > 0 && t >= BURN_FROM && t < IGNITE) burn(dtl, p, t);
     if (!state.ignited && t >= IGNITE) {
       state.ignited = true;
-      flames.burst(
-        p.x - Math.cos(p.yaw) * TAXI_TAILPIPE_BACK,
-        TAXI_TAILPIPE_HEIGHT,
-        p.z + Math.sin(p.yaw) * TAXI_TAILPIPE_BACK,
-        p.yaw,
-      );
+      // As `barkFlames` in main.js.
+      const { back, height, side, splay } = sidePipes ?? { back: TAXI_TAILPIPE_BACK, height: TAXI_TAILPIPE_HEIGHT, side: 0, splay: 0 };
+      for (const s of side ? [-side, side] : [0]) {
+        flames.burst(
+          p.x - Math.cos(p.yaw) * back + Math.sin(p.yaw) * s,
+          height,
+          p.z + Math.sin(p.yaw) * back + Math.cos(p.yaw) * s,
+          p.yaw + Math.sign(s) * splay,
+        );
+      }
       state.shake = Math.max(state.shake, 0.2);
       // The Loco press, as the game plays it, and the back tyres spinning up under it.
       sound.play('locoLaunch');
@@ -872,14 +920,30 @@ export function createSplash(root) {
     scene.add(mesh);
     return mesh;
   }) : [];
+  // A letter nobody has hit is one uncut slab; its pieces stand in for it once it breaks (`poseLogo`).
+  const letterMeshes = logo ? logo.letters.map((letter) => {
+    const mesh = new THREE.Mesh(letter.geometry, pieceMaterial);
+    mesh.position.copy(letter.centre);
+    mesh.quaternion.copy(letter.quat);
+    scene.add(mesh);
+    return mesh;
+  }) : [];
   const shadow = blobShadow();
   scene.add(shadow);
 
   const taxi = forWebGL(() => createTaxiMesh());
   // Nothing in this scene can hide the car, so the outline that shows it through buildings has
   // nothing to do — and with no stencil buffer asked for, it would fill the whole hull.
+  // Something from the garage shop on it, a different one each load (game/splashparts.js). On before the
+  // compile below, so the mirror ball's own shader is linked with the rest.
+  const part = pickSplashPart(window.location.search, safeStorage());
+  const movePart = part ? wearSplashPart(taxi, part, {
+    from: STAGE_IN, land: LAND, touchdowns: TOUCHDOWNS, burn: BURN_FROM, ignite: IGNITE,
+  }) : null;
   setGhostOutlines(taxi.group, false);
   scene.add(taxi.group);
+  const stars = part === 'disco' ? forWebGL(() => createSplashStars(taxi, STAGE_IN)) : null;
+  if (stars) scene.add(stars.mesh);
 
   // The game's own effect pools, the same ones the Big Air landing and the Loco press spend.
   const rng = makeRng(0x5ef1a5);
@@ -902,10 +966,11 @@ export function createSplash(root) {
   // Hidden until each letter's pop, unless the word stands through the load (`WAIT_LOGO`): then
   // this render is the frame on screen until the game has loaded, and the pieces already sit at
   // home, at scale 1, which is where the pop leaves them.
-  for (const mesh of pieceMeshes) mesh.visible = WAIT_LOGO;
+  for (const mesh of pieceMeshes) mesh.visible = false;
+  for (const mesh of letterMeshes) mesh.visible = WAIT_LOGO;
   renderer.render(scene, camera);
 
-  const sim = createSplashSim({ aspect, debris, dust, sparks, flames, plume, blast, skids, sound, rng });
+  const sim = createSplashSim({ aspect, debris, dust, sparks, flames, plume, blast, skids, sound, rng, sidePipes: part === 'jet' ? TAXI_ROCKET_PIPE : part === 'engine' ? TAXI_SIDE_PIPES : null, ride: () => taxi.rideHeight() / TAXI_SCALE });
   let fadeFrom = Infinity; // timeline time the fade began
   let fadeLength = FADE;
   let raf = 0;
@@ -928,7 +993,7 @@ export function createSplash(root) {
     if (logo && sim.state.clock < STAGE_IN) {
       const dy = logoBase(aspect()) - wordBase;
       wordBase += dy;
-      for (const letter of logo.letters) letter.centre.y += dy;
+      logo.letters.forEach((letter, k) => { letter.centre.y += dy; letterMeshes[k].position.y += dy; });
       logo.pieces.forEach((piece, i) => {
         piece.home.y += dy;
         debris.state[i].pos.y += dy;
@@ -944,8 +1009,10 @@ export function createSplash(root) {
   /** The car and its shadow, posed off the sim's `splashPose` for this frame. */
   function pose(t, p) {
     taxi.group.visible = t >= STAGE_IN;
-    taxi.group.position.set(p.x, p.y, p.z);
+    // The splash's car is drawn at the sim's size (the scale below), and so is the lift of the monster wheels.
+    taxi.group.position.set(p.x, p.y + taxi.rideHeight() / TAXI_SCALE, p.z);
     taxi.group.rotation.set(p.roll, p.yaw, p.pitch, BODY_EULER_ORDER);
+    taxi.setSteer(p.steer);
     taxi.group.scale.set(1 + p.squash * 0.5, 1 - p.squash, 1 + p.squash * 0.5);
     // The shadow: wide and faint with the car high, tight and dark as it arrives.
     const high = Math.min(1, p.y / 12);
@@ -990,19 +1057,20 @@ export function createSplash(root) {
         const k = THREE.MathUtils.clamp((t - LOGO_POP_FROM - letter.index * LOGO_POP_STAGGER) / LOGO_POP, 0, 1);
         // An ease-out with an overshoot, so each letter lands with a little bounce of its own.
         const s = k === 0 ? 0 : 1 + 2.70158 * (k - 1) ** 3 + 1.70158 * (k - 1) ** 2;
-        for (const i of letter.pieces) {
-          const mesh = pieceMeshes[i];
-          mesh.visible = k > 0;
-          mesh.position.copy(logo.pieces[i].home).sub(letter.centre).multiplyScalar(s).add(letter.centre);
-          mesh.scale.setScalar(Math.max(1e-3, s));
-        }
+        const mesh = letterMeshes[letter.index];
+        mesh.visible = k > 0;
+        mesh.scale.setScalar(Math.max(1e-3, s));
       }
       return;
     }
+    logo.letters.forEach((letter, k) => {
+      const whole = debris.isWhole(letter);
+      letterMeshes[k].visible = whole;
+      letterMeshes[k].scale.setScalar(1);
+      for (const i of letter.pieces) pieceMeshes[i].visible = !whole;
+    });
     debris.state.forEach((s, i) => {
       const mesh = pieceMeshes[i];
-      mesh.visible = true;
-      mesh.scale.setScalar(1);
       mesh.position.copy(s.pos);
       mesh.quaternion.copy(s.quat);
     });
@@ -1012,7 +1080,7 @@ export function createSplash(root) {
   function draw() {
     const t = sim.state.clock;
     patch.material.uniforms.uOpacity.value = sim.state.patch;
-    if (sim.state.pose) pose(t, sim.state.pose);
+    if (sim.state.pose) { pose(t, sim.state.pose); movePart?.(t, sim.state.pose); stars?.update(t, camera.quaternion); }
     if (SIGN_POP) poseSign(t, sim.state.pose);
     if (logo) poseLogo(t);
     // The pools hide themselves while empty, and the switch is global (util/emptypools.js): main.js

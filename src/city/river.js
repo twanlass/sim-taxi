@@ -5,6 +5,7 @@ import { PALETTE, color, jitterColor } from '../palette.js';
 import {
   GRID_I, GRID_J, lineX, lineZ, halfRoadZ, riverBanks, riverRow, segmentKey,
   harborBasin, coastEast, coastWest, coastNorth, isArterialZ, LTRAIN_NS, BIG_CITY, SIDEWALK_EXTRA,
+  SANDBAR, riverRoadKerbs,
 } from './grid.js';
 import {
   harborPiers, coastZ, seaInset, seaStartX, coastArcStart, southShore, shoreZ, seaRimSouth, southKerbZ,
@@ -16,7 +17,9 @@ import { grimeWall } from './grime.js';
 // Used at build time only, so the cycle with geometry/bridge.js (which imports this module) is safe.
 import { DECK_SEGMENTS } from '../geometry/bridge.js';
 import { patchRiverWater, patchHarborWater, getWaterStyle, SEA_RUN_IN } from './riverwater.js';
-import { MAT, fillMat, groundMat, patchProc } from './procmat.js';
+import { fillMat, patchProc } from './procmat.js';
+import { createBankLand, createSandbar, planShore, shoreAt, shoreColumns } from './sandbar.js';
+import { paveRun } from './walkslabs.js';
 
 // A river running east-west through the city, and the four crossings that get over it.
 //
@@ -288,6 +291,9 @@ export function setRiverCrossings(crossings) {
   crossingKinds = new Map(crossings ?? []);
 }
 
+/** Which crossings there are, as one object a city: a new city is a new one, so it keys a memo (`planShore`). */
+export const crossingPlan = () => crossingKinds;
+
 /** 'fixed', 'draw' or 'water' for the road running along Z at line i — null if there is no river. */
 export const riverCrossing = (i) => (riverRow() === null ? null : crossingKinds.get(i) ?? 'water');
 
@@ -305,9 +311,9 @@ export const drawbridgeLine = () => {
 /**
  * The water's own two edges: the channel less the embankment walk on each bank.
  *
- * `riverBanks` in grid.js gives the *road* kerb lines, which is what the bridges span and what the
- * block model calls the row. The water is narrower than that by a walk on each side, and the two
- * are easy to confuse — anything asking "where does the wet bit start" wants this one.
+ * `riverBanks` in grid.js gives the abutment lines, which is what the bridges span. The water is
+ * narrower than that by a walk on each side, and the two are easy to confuse — anything asking "where
+ * does the wet bit start" wants this one, or `shoreAt` (city/sandbar.js) where the banks curve.
  */
 export function waterEdges() {
   const banks = riverBanks();
@@ -395,7 +401,10 @@ function walkRamp(xa, xb, bridgeX, roadX, kerbZ, waterZ, z0, span, { kerbCol, wa
   // the abutment a `sin^2` is convex, so the chord rides above the true curve. Sampling the curve
   // left the footway standing proud of the ramp by a hair, and its edge beam showed as a dark line
   // down the seam.
+  // At the water's edge itself it is the curve: the bridge's own footway starts there, on a joint of its
+  // own, and the chord stood above it by enough to show as a bright crack across the walk.
   const profile = (z) => {
+    if (Math.abs(z - waterZ) < 1e-6) return archAt((z - z0) / span, span).y;
     const f = Math.min(Math.max((z - z0) / span, 0), 1) * DECK_SEGMENTS;
     const k = Math.min(Math.floor(f), DECK_SEGMENTS - 1);
     const a = archAt(k / DECK_SEGMENTS, span).y;
@@ -658,7 +667,7 @@ const BANK_REACH = () => SLAB_X / 2;
 // Under the fog of war (game/edgefog.js) they run on a fade band further, past where the fog has
 // gone solid: stopping at the coast left the walls' ends in the fog's thinnest billows, and the
 // channel read as a cutting that stops rather than a river running on into the clouds.
-const channelWest = () => -coastWest() + (EDGE_FOG ? EDGE_FADE : 0);
+export const channelWest = () => -coastWest() + (EDGE_FOG ? EDGE_FADE : 0);
 /**
  * How far the island reaches on the side of the map `x` is on. The two used to be the same
  * number (`BANK_REACH`); the harbor moved the east coast out, so anything measuring "how far
@@ -708,7 +717,7 @@ export function createRiver(rng, layout) {
   const east = channelEast();
   const wallH = -WATER_Y + WALL_FOOT;
   // Cut into bands so it can carry the tide mark (city/grime.js).
-  for (const [z, facing] of [[edges.z0, 1], [edges.z1, -1]]) {
+  if (!SANDBAR) for (const [z, facing] of [[edges.z0, 1], [edges.z1, -1]]) {
     solid.push(grimeWall(-bank, z, east, z, 0, facing, 0, -wallH, wallCol));
   }
 
@@ -744,26 +753,35 @@ export function createRiver(rng, layout) {
       const x1 = rampAt1 ? r1 - WALK_RAMP : r1;
       const w = x1 - x0;
       if (w < 0.05) continue;
-      const platform = new THREE.BoxGeometry(r1 - r0, KERB_H, EMBANK_WALK);
-      platform.translate((r0 + r1) / 2, KERB_H / 2, mid);
-      solid.push(bakeColor(platform, kerbCol));
+      if (!SANDBAR) {
+        const platform = new THREE.BoxGeometry(r1 - r0, KERB_H, EMBANK_WALK);
+        platform.translate((r0 + r1) / 2, KERB_H / 2, mid);
+        solid.push(bakeColor(platform, kerbCol));
 
-      const walk = new THREE.PlaneGeometry(w, EMBANK_WALK - PAVE_INSET * 2);
-      walk.rotateX(-Math.PI / 2);
-      walk.translate((x0 + x1) / 2, KERB_H + 0.01, mid);
-      solid.push(groundMat(bakeColor(walk, walkCol), MAT.PAVING));
+        const walk = new THREE.PlaneGeometry(w, EMBANK_WALK - PAVE_INSET * 2);
+        walk.rotateX(-Math.PI / 2);
+        walk.translate((x0 + x1) / 2, KERB_H + 0.01, mid);
+        solid.push(paveRun(bakeColor(walk, walkCol), 'x', x0, x1));
 
-      solid.push(...straightRailing(x0, x1, waterZ, KERB_H, wallCol));
+        solid.push(...straightRailing(x0, x1, waterZ, KERB_H, wallCol));
+      }
 
       if (rampAt0) addRamp(walkRamp(r0, x0, r0, r0 + archEnds.get(r0), kerbZ, waterZ, banks.z0, span, { kerbCol, walkCol, wallCol }));
       if (rampAt1) addRamp(walkRamp(x1, r1, r1, r1 + archEnds.get(r1), kerbZ, waterZ, banks.z0, span, { kerbCol, walkCol, wallCol }));
     }
   }
 
+  // With the sandbar the banks are strips of land with a curving edge (city/sandbar.js): its walls,
+  // platforms and railings stand in for the straight ones above, and the ramps stay as they are.
+  const land = SANDBAR ? createBankLand({ x0: -bank, x1: east, kerbCol, walkCol, wallCol }) : null;
+  if (land) solid.push(...land.solid);
+
   // The walks wear the pavement's slabs (city/procmat.js), so the stamp has to reach every part.
   const merged = mergeGeometries(fillMat(solid), false);
   solid.forEach((part) => part.dispose());
-  const shell = new THREE.Mesh(merged, patchProc(propMaterial()));
+  // Smooth, for the banks' curves (city/sandbar.js), which bring normals of their own. Everything else
+  // here is off `bakeColor` with a normal a face, so it draws as flat as it did.
+  const shell = new THREE.Mesh(merged, patchProc(propMaterial({ smooth: true })));
   shell.castShadow = true;
   shell.receiveShadow = true;
   shell.name = 'river-shell';
@@ -775,7 +793,10 @@ export function createRiver(rng, layout) {
     // Paved like the walk and the bridge footway they join (city/procmat.js), so the corner has no
     // seam in the slabs either.
     ramps = new THREE.Mesh(
-      mergeGeometries(fillMat(rampTops.map((g) => groundMat(g, MAT.PAVING))), false),
+      mergeGeometries(fillMat(rampTops.map((g) => {
+        g.computeBoundingBox();
+        return paveRun(g, 'x', g.boundingBox.min.x, g.boundingBox.max.x);
+      })), false),
       patchProc(propMaterial({ smooth: true })),
     );
     rampTops.forEach((part) => part.dispose());
@@ -796,6 +817,7 @@ export function createRiver(rng, layout) {
   patchRiverWater(water.material, {
     edges,
     banks,
+    shore: SANDBAR ? planShore() : null,
     wall: wallCol,
     // Where the channel opens into the harbor, and the basin's walls the sea mirrors.
     sea: harborPiers()
@@ -828,7 +850,10 @@ export function createRiver(rng, layout) {
   const mouths = riverMouthFade();
   if (mouths) group.add(mouths);
 
-  return { group, shell, ramps, water, banks };
+  const sandbar = SANDBAR ? createSandbar() : null;
+  if (sandbar) group.add(sandbar.mesh);
+
+  return { group, shell, ramps, water, banks, sandbar };
 }
 
 /**
@@ -849,8 +874,7 @@ export function createRiver(rng, layout) {
  * closed outline and this crosses between two of them.
  */
 function riverMouthFade() {
-  const banks = riverBanks();
-  if (!banks) return null;
+  if (!riverBanks()) return null;
 
   const c = new THREE.Color(color('asphalt'));
   const alphaAt = (t) => 1 - t * t * (3 - 2 * t);
@@ -869,7 +893,8 @@ function riverMouthFade() {
   // this over the water as well would fade twice in the same pixels and put a *dark* blade where
   // the light one used to be.
   const edges = waterEdges();
-  for (const [za, zb] of [[banks.z0, edges.z0], [edges.z1, banks.z1]]) {
+  const kerbs = riverRoadKerbs();
+  for (const [za, zb] of [[kerbs.z0, edges.z0], [edges.z1, kerbs.z1]]) {
     for (const side of harborBasin() ? [-1] : [-1, 1]) {
       const from = side < 0 ? -channelWest() : SLAB_X / 2;
       for (let ring = 0; ring < FADE_RINGS; ring++) {
@@ -1059,7 +1084,8 @@ function waterMesh({ deep, open }, edges) {
   const seaFrom = harborBasin() ? channelEast() : null;
   const seaward = (x) => (seaFrom === null ? 0 : smooth01((x - (seaFrom - SEA_RUN_IN)) / SEA_RUN_IN));
   if (seaFrom !== null) for (let k = 1; k < 5; k++) xs.push(seaFrom - (SEA_RUN_IN * k) / 4);
-  const columns = xs.sort((a, b) => a - b).map((x) => ({
+  if (SANDBAR) xs.push(...shoreColumns());
+  const columns = [...new Set(xs)].sort((a, b) => a - b).map((x) => ({
     x,
     y: waterHeightAt(x),
     shoal: shoalMix(x),
@@ -1076,8 +1102,10 @@ function waterMesh({ deep, open }, edges) {
   // water and the margins are where the bed shows through. Five rows on a sine rather than three on
   // a triangle, so the darkest line down the middle has no crease in it.
   const rows = getWaterStyle() === 'classic'
-    ? [0, 0.5, 1].map((u) => ({ z: edges.z0 + u * (edges.z1 - edges.z0), deep: u === 0.5 ? 0 : 1 }))
-    : [0, 0.25, 0.5, 0.75, 1].map((u) => ({ z: edges.z0 + u * (edges.z1 - edges.z0), deep: Math.sin(Math.PI * u) }));
+    ? [0, 0.5, 1].map((u) => ({ u, deep: u === 0.5 ? 0 : 1 }))
+    : [0, 0.25, 0.5, 0.75, 1].map((u) => ({ u, deep: Math.sin(Math.PI * u) }));
+  // The rows bend with the shore, so the sheet stops at the wall wherever the wall is.
+  const zAt = (x, u) => { const e = SANDBAR ? shoreAt(x) : edges; return e.z0 + u * (e.z1 - e.z0); };
 
   const pos = [];
   const col = [];
@@ -1087,8 +1115,8 @@ function waterMesh({ deep, open }, edges) {
     // three attempts at fading the water could never do while the water stayed river-coloured.
     const c = open.clone().lerp(deep, rows[ri].deep).lerp(bed, columns[ci].shoal);
     const toSea = seaward(columns[ci].x);
-    if (toSea > 0) c.lerp(seaTint({ deep, open }, columns[ci].x, rows[ri].z), toSea);
-    pos.push(columns[ci].x, columns[ci].y, rows[ri].z);
+    if (toSea > 0) c.lerp(seaTint({ deep, open }, columns[ci].x, zAt(columns[ci].x, rows[ri].u)), toSea);
+    pos.push(columns[ci].x, columns[ci].y, zAt(columns[ci].x, rows[ri].u));
     col.push(c.r, c.g, c.b, columns[ci].a);
   };
   // Wound to face **up**. Taken in increasing (x, z) order a quad faces down, and

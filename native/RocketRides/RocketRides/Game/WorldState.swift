@@ -35,6 +35,8 @@ struct WorldState: Decodable {
     let boats: BoatsState
     /// Where the street props stand (the browser's plan, read back off the kit) and their footprints.
     let streetProps: StreetPropsState
+    /// Where the hydrants stand (city/hydrants.js, city/riverwalk.js), read off the running game.
+    let hydrants: [HydrantPlan]
     let ltrain: LTrainState
 
     var lampOn: SIMD3<Float> { SIMD3(Float(drawbridge.lampOn[0]), Float(drawbridge.lampOn[1]), Float(drawbridge.lampOn[2])) }

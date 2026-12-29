@@ -1219,7 +1219,7 @@ const tube = (pts, r, c, p, o = CH) =>
   );
 const kit = {};
 // The parts this taxi has no model of: moved about like the rest, and drawn by the street's (streettwin.js).
-for (const id of ['glove', 'magnet', 'eject', 'goose', 'disco', 'sombrero', 'beanie', 'cowboy']) kit[id] = new THREE.Group();
+for (const id of ['monster', 'glove', 'magnet', 'oil', 'eject', 'spoiler', 'jet', 'goose', 'disco', 'skis', 'siren', 'paint', 'sombrero', 'beanie', 'cowboy', 'dog', 'mohawk', 'fez', 'life']) kit[id] = new THREE.Group();
 // Where each pipe ends and which way it points: the outer one stands a little ahead of the inner.
 const MOUTHS = [-1, 1].flatMap((s) =>
   [
@@ -2758,7 +2758,7 @@ const done = {
     }
   },
 };
-const angle = { bar: -0.55, engine: -0.45, tyres: 0.12, cham: -0.42, glove: -0.8, magnet: 2.5, eject: 2.5, goose: -0.4, disco: 2.5, sombrero: -0.4, beanie: -0.4, cowboy: -0.6 },
+const angle = { bar: -0.55, engine: -0.45, tyres: 0.12, monster: -0.5, cham: -0.42, glove: -0.8, magnet: 2.5, oil: 2.4, eject: 2.5, spoiler: 2.5, jet: 2.5, goose: -0.4, disco: 2.5, skis: 2.5, siren: -0.6, paint: 2.4, sombrero: -0.4, beanie: -0.4, cowboy: -0.6, dog: -0.6, mohawk: 0.35, fez: 2.2, life: -0.4 },
   PAINT = { cham: 2 };
 function show(id, on) {
   if (PAINT[id]) {
@@ -2928,12 +2928,23 @@ async function toggle(id) {
 const at = {
   glove: () => W3(2, 1.5, 0),
   magnet: () => W3(-1.6, 1.8, 0),
+  jet: () => W3(-1.6, 1.9, 0),
+  oil: () => W3(-2, 0.9, 0),
   eject: () => W3(-1.7, 1.9, 0),
+  spoiler: () => W3(-1.5, 2.3, 0),
   goose: () => W3(-0.3, 2.3, 0),
   disco: () => W3(-0.7, 2.4, 0),
+  skis: () => W3(-0.3, 2.3, -0.5),
+  siren: () => W3(-0.4, 2.3, 0),
+  monster: () => W3(1, 0.4, 1),
+  paint: () => W3(-2.6, 0.95, 0),
   sombrero: () => W3(-0.3, 2.3, 0),
   beanie: () => W3(-0.3, 2.3, 0),
   cowboy: () => W3(-0.3, 2.3, 0),
+  dog: () => W3(-0.3, 2.3, 0),
+  mohawk: () => W3(-0.3, 2.3, 0),
+  fez: () => W3(-0.3, 2.3, 0),
+  life: () => W3(0, 2.8, 0),
 };
 /** Takes `n` off the counter in the corner, with the hit on it. */
 function spend(n) {
@@ -3519,7 +3530,7 @@ function step(dt) {
   }
   scene.updateMatrixWorld();
   // Up and back a little for the ejector seat, whose headrest is out of the picture otherwise.
-  tall += ((kit.eject.visible ? (kit.sombrero.visible || kit.beanie.visible || kit.cowboy.visible ? 1.5 : 1) : 0) - tall) * (1 - Math.exp(-dt * 4));
+  tall += ((kit.eject.visible ? (kit.sombrero.visible || kit.beanie.visible || kit.cowboy.visible || kit.dog.visible || kit.mohawk.visible || kit.fez.visible ? 1.5 : 1) : 0) - tall) * (1 - Math.exp(-dt * 4));
   lookTall.copy(look).addScaledVector(cam.up, tall * 0.45);
   cam.position.copy(lookTall).addScaledVector(dir, dist * (1 + 0.1 * tall));
   cam.lookAt(lookTall);

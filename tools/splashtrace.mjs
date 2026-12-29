@@ -12,7 +12,7 @@
  * (one 1/30 frame every 37, the `dt` clamp's ceiling) and a skipped frame of real time inside the
  * hit-stop, so the slow motion's edges land between steps. Every frame: the clock, the hit-stop, the
  * shake and its two jitters, the pose, the touchdowns, the burnout's counters, every piece of the
- * debris and every sound asked for, compared to 1e-9; every third frame the pools as three holds
+ * debris (to 1e-7, `DEBRIS_TOL`) and every sound asked for, compared to 1e-9; every third frame the pools as three holds
  * them (instance matrices, colours, alphas, the rubber's arrays, the plume's nodes), to 1e-5.
  */
 import * as THREE from 'three';
@@ -23,6 +23,9 @@ import path from 'node:path';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dir = path.join(here, '../native/RocketRides/build/splash');
 const STATE_TOL = 1e-9;
+// The debris alone: a piece all but flat is slerped by an angle near nothing, and three's early out
+// (`cosHalfTheta >= 1`) turns on the last bit of it, so one side stops a step before the other: 3e-8 seen.
+const DEBRIS_TOL = 1e-7;
 const BUF_TOL = 1e-5;
 export const CASES = [
   { name: 'phone', aspect: 852 / 393, hitch: false },
@@ -49,7 +52,7 @@ if (process.argv.includes('--diff')) {
         leaves += 1;
         const d = Math.abs(a - b);
         if (d > worst[section]) worst[section] = d;
-        if (d > (section === 'state' ? STATE_TOL : BUF_TOL)) first ??= { where, web: a, native: b };
+        if (d > (section === 'buf' ? BUF_TOL : where.includes(' state.debris[') ? DEBRIS_TOL : STATE_TOL)) first ??= { where, web: a, native: b };
         return;
       }
       if (Array.isArray(a) && Array.isArray(b)) {
@@ -82,6 +85,7 @@ if (process.argv.includes('--diff')) {
 }
 
 const splash = await import('../src/game/splash.js');
+const { splashPartPose } = await import('../src/game/splashparts.js');
 const { buildLogo, createDebris, LOGO_HEIGHT, DEPTH } = await import('../src/game/splashlogo.js');
 const { makeRng } = await import('../src/util/rng.js');
 const { createDust } = await import('../src/game/dust.js');
@@ -164,9 +168,10 @@ for (const c of CASES) {
       t, dt, hitStop: s.hitStop, shake: s.shake, shakeRight: s.shakeRight, shakeUp: s.shakeUp,
       touched: s.touched, ignited: s.ignited, lastSkid: s.lastSkid, burning: s.burning, burnPuff: s.burnPuff, burnRubber: s.burnRubber,
       patch: s.patch,
-      pose: { x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, roll: p.roll, squash: p.squash, along: p.along, wheelie: p.wheelie },
+      pose: { x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, roll: p.roll, squash: p.squash, along: p.along, wheelie: p.wheelie, steer: p.steer },
       debris: debris.state.map((d) => [...d.pos.toArray(), ...d.quat.toArray(), ...d.vel.toArray(), ...d.spin.toArray(), d.loose, d.grounded, d.kicked]),
       settled: debris.settled(),
+      part: splashPartPose(t, { from: splash.STAGE_IN, land: splash.LAND, touchdowns: splash.TOUCHDOWNS, burn: splash.BURN_FROM, ignite: splash.IGNITE }),
       heard: heard.splice(0),
     }, frame % 3 === 0 ? {
       dust: pool(dust.mesh), sparks: pool(sparks.mesh), flames: pool(flames.mesh), rings: pool(blast.ringMesh),

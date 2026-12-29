@@ -16,6 +16,8 @@ globalThis.window ??= { location: { search: '' } };
 
 const { createSnow, REFILL, TRACK_EXTENT, TRACK_RES } = await import('../src/game/snow.js');
 const { setSnow, propMaterial, SNOW_UNIFORMS } = await import('../src/util/geo.js');
+const { MAX_SPAN } = await import('../src/city/grid.js');
+const { EDGE_REACH } = await import('../src/game/freedrive.js');
 const { snowDayAtBoot, modeAtBoot, DAYS } = await import('../src/game/days.js');
 
 const results = [];
@@ -36,7 +38,7 @@ for (; car.x <= 20; car.x += 0.4) snow.stamp([car]);
 const tread = Math.min(snow.trackAt(0, 10.7), snow.trackAt(0, 9.3), snow.trackAt(7.3, 10.7));
 // Read at the nearest texel, and a wheel line falls anywhere between two, so the floor here is the
 // tread's half-width in texels (its soft edge is one texel): 0.25 / TEXEL. That was 0.92 while the
-// map spanned 139 units and is 0.86 at 148, after the wider sidewalks (#864) grew the island — the
+// map spanned 139 units and is 0.86 at 0.29 a texel, after the wider sidewalks (#864) grew the island — the
 // old `> 0.9` measured the texel size, not the tread. 0.8 still fails a missing or offset track.
 check('a driven street has a tread under each wheel', tread > 0.8, `min ${tread.toFixed(2)}`);
 check('and none between the wheels', snow.trackAt(0, 10) < 0.05, `${snow.trackAt(0, 10).toFixed(2)}`);
@@ -47,8 +49,27 @@ check('nothing ahead of where it stopped', snow.trackAt(25, 10.7) < 0.05);
 // One driving north (yaw π/2 -> forward (0, -1)), for the other axis.
 const north = { x: -30, z: 20, yaw: Math.PI / 2, isTruck: false };
 for (; north.z >= -20; north.z -= 0.4) snow.stamp([north]);
-check('a car driving north treads either side of x', snow.trackAt(-29.3, 0) > 0.9 && snow.trackAt(-30.7, 0) > 0.9
-  && snow.trackAt(-30, 0) < 0.05);
+check('a car driving north treads either side of x', snow.trackAt(-29.3, 0) > 0.8 && snow.trackAt(-30.7, 0) > 0.8
+  && snow.trackAt(-30, 0) < 0.05, `${snow.trackAt(-29.3, 0).toFixed(2)} and ${snow.trackAt(-30.7, 0).toFixed(2)}`);
+
+// Sliding out over the snow past the ring road, as far as free drive's edge lets a car go
+// (`EDGE_REACH`): the tread is where the wheels are, and nothing reaches the map's rim, which the
+// clamped texture would draw as streaks out to the fog (Tyler, 2026-12-27).
+for (const [ax, az] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
+  const out = MAX_SPAN / 2 + EDGE_REACH;
+  // Broadside to its own travel, so the wheels furthest from its middle lead.
+  const slider = { x: 0, z: 0, yaw: ax ? Math.PI / 2 : 0, isTruck: false };
+  for (let d = out - 12; d <= out; d += 0.4) { slider.x = ax * d; slider.z = az * d; snow.stamp([slider]); }
+  const at = out - 4;
+  check(`a slide to the island's ${ax > 0 ? 'east' : ax < 0 ? 'west' : az > 0 ? 'south' : 'north'} edge treads there`,
+    snow.trackAt(ax * at + (az ? 1.05 : 0), az * at + (ax ? 1.05 : 0)) > 0.8);
+}
+const rim = [];
+for (let k = 0; k < TRACK_RES; k++) {
+  const w = ((k + 0.5) / TRACK_RES - 0.5) * TRACK_EXTENT, e = (0.5 - 0.5 / TRACK_RES) * TRACK_EXTENT;
+  rim.push(snow.trackAt(w, e), snow.trackAt(w, -e), snow.trackAt(e, w), snow.trackAt(-e, w));
+}
+check('and never paints the rim the texture clamps to', Math.max(...rim) === 0);
 
 // A respawn: a jump of 40 units in one frame draws no line across the city.
 const jumper = { x: -40, z: -30, yaw: 0, isTruck: false };

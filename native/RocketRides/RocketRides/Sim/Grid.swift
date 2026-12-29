@@ -1,7 +1,7 @@
 import Foundation
 
 // city/grid.js at its defaults: the small city (5 x 6 blocks, one row of them river), `touch`
-// streets (9 wide), the wider pavement, the river's extra quarter block. The `?<feature>=classic`
+// streets (9 wide), the wider pavement, the river's extra quarter block and the sandbar's strips of land. The `?<feature>=classic`
 // variants are not ported. Which lines are arterial, which segments are closed and which row is
 // the river are the layout's, read from Data/sim.json (tools/simstate.mjs) by `Grid.load`.
 
@@ -11,12 +11,19 @@ let GRID_I = 5
 let GRID_J = 6
 let ROAD_W = 9.0
 let BLOCK = 12.0
-let SIDEWALK_EXTRA = 0.75
-let PITCH = BLOCK + ROAD_W + 2 * SIDEWALK_EXTRA   // 22.5
+let SIDEWALK_EXTRA = 1.15
+/// The walk round a park, kerb rim to grass.
+let PARK_WALK = 1.0 + max(0, SIDEWALK_EXTRA - 0.75) * 1.5
+let PITCH = BLOCK + ROAD_W + 2 * SIDEWALK_EXTRA   // 23.3
 let LANE = ROAD_W / 4
 let HALF_ROAD = ROAD_W / 2
 let SPAN_X = Double(GRID_I) * PITCH
-let RIVER_EXTRA = BLOCK * 0.25
+/// The strip of land between each bank road's kerb and the bridges' abutments (city/sandbar.js): the water
+/// swells out into it between the bridges, and under every deck the channel is the old 15 units.
+let BANK_LAND = 7.0
+/// How round a bank's corner is where the bank road meets the road to a bridge.
+let BANK_CORNER = 3.0
+let RIVER_EXTRA = BLOCK * 0.25 + 2 * BANK_LAND
 let SPAN_Z = Double(GRID_J) * PITCH + RIVER_EXTRA
 let HALF_SPAN_X = SPAN_X / 2
 let HALF_SPAN_Z = SPAN_Z / 2
@@ -139,9 +146,15 @@ func ringAxisAt(_ i: Int, _ j: Int) -> String? {
 func isRingCorner(_ i: Int, _ j: Int) -> Bool { (i == 0 || i == GRID_I) && (j == 0 || j == GRID_J) }
 func isUnsignalised(_ i: Int, _ j: Int) -> Bool { ringAxisAt(i, j) != nil || isRingCorner(i, j) }
 func riverRow() -> Int? { Grid.riverRowIndex }
-func riverBanks() -> (z0: Double, z1: Double)? {
+/// The bank roads' kerb lines, facing each other across the river.
+func riverRoadKerbs() -> (z0: Double, z1: Double)? {
     guard let r = Grid.riverRowIndex else { return nil }
     return (lineZ(r) + halfRoadX(r), lineZ(r + 1) - halfRoadX(r + 1))
+}
+/// The two abutment lines: what a bridge spans, `BANK_LAND` out from each kerb.
+func riverBanks() -> (z0: Double, z1: Double)? {
+    guard let k = riverRoadKerbs() else { return nil }
+    return (k.z0 + BANK_LAND, k.z1 - BANK_LAND)
 }
 /// No U-turn, no leaving the map, no closed roads, and at the V no doubling back round the point from
 /// one arm into the other. On the grid the two arms are one straight street, so that is the turn that isn't one.

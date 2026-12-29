@@ -4,8 +4,9 @@ import { bakeColor, propMaterial, unlitMaterial } from '../util/geo.js';
 import { fillMat, patchProc } from '../city/procmat.js';
 import { PALETTE, jitterColor } from '../palette.js';
 import { cityNetwork } from '../city/roadnet.js';
-import { bridgeSpan, drawbridgeLine, DECK_OVERHANG, WATER_Y, RAIL_W } from '../city/river.js';
-import { DIR } from '../city/grid.js';
+import { bridgeSpan, drawbridgeLine, waterEdges, DECK_OVERHANG, WATER_Y, RAIL_W } from '../city/river.js';
+import { shoreAt } from '../city/sandbar.js';
+import { DIR, SIDEWALK_EXTRA } from '../city/grid.js';
 import { KERB_H } from '../city/ground.js';
 import { createBridge, abutmentParts, ABUT_WALL_CLEAR } from '../geometry/bridge.js';
 import { setClosedLanes } from '../sim/traffic.js';
@@ -95,7 +96,7 @@ const LEDGE = DECK_OVERHANG + ABUT_WALL_CLEAR;
 const RAMP_LEN = 7;
 const RAMP_STEPS = 6;
 const RAMP_R = 0.3;
-const RAMP_FILL = 0.65;
+const RAMP_FILL = 0.65 + (SIDEWALK_EXTRA - 0.75) / 2;   // reaches the railing, however wide the walk
 // The arms' stripes: how wide each one is along the arm, and the slope of its edge. 0.7 is about
 // five pixels at play zoom, the narrowest a stripe stays a stripe rather than a grey blur.
 const STRIPE_W = 0.7;
@@ -259,11 +260,16 @@ export function drawbridgeWalls(opts) {
     const faceX = span.half + HOUSE_X;
     const faceZ = HOUSE_Z;
     const ease = (u) => (u + u * u * (3 - 2 * u)) / 2;
+    // The walk's railing where the ramp leaves it: with the sandbar the bank is already bending away there
+    // (city/sandbar.js), and a ramp back to the straight line met it in a pocket turning 60 degrees.
+    const shore = shoreAt(span.cx + sx * (faceX + HOUSE_W - RAMP_R + RAMP_LEN));
+    const edges = waterEdges();
+    const walkZ = railZ - (sz > 0 ? edges.z0 - shore.z0 : shore.z1 - edges.z1);
     const pts = [];
     // (across from the deck's middle, in from the bank), the capsules' centre line: `RAMP_R` behind the wall.
     for (let k = RAMP_STEPS; k >= 0; k--) {
       const u = k / RAMP_STEPS;
-      pts.push([faceX + HOUSE_W - RAMP_R + RAMP_LEN * u, faceZ + (railZ - faceZ) * ease(u) + RAMP_R]);
+      pts.push([faceX + HOUSE_W - RAMP_R + RAMP_LEN * u, faceZ + (walkZ - faceZ) * ease(u) + RAMP_R]);
     }
     for (let k = 0; k <= RAMP_STEPS; k++) {
       const u = k / RAMP_STEPS;
@@ -285,8 +291,8 @@ export function drawbridgeWalls(opts) {
         out.push({ ax: at[k][0], az: at[k][1], bx: at[k + 1][0], bz: at[k + 1][1], r: RAMP_FILL, wall: true });
       }
     };
-    const inside = RAMP_FILL + 0.1;
-    fill((u) => [faceX + HOUSE_W - RAMP_R + RAMP_LEN * u, faceZ + (railZ - faceZ) * ease(u) + inside]);
+    const inside = RAMP_FILL + 0.15;
+    fill((u) => [faceX + HOUSE_W - RAMP_R + RAMP_LEN * u, faceZ + (walkZ - faceZ) * ease(u) + inside]);
     fill((u) => [faceX + (railX - faceX) * ease(u) + inside, faceZ + HOUSE_D - RAMP_R + RAMP_LEN * u]);
   }
   return out;

@@ -23,7 +23,8 @@ import { pondNear } from './pond.js';
 // whichever way round its outline arrives.
 //
 // **No fence.** The first build ran chain link down the court's far side and across its far end,
-// as a translucent panel between posts. It came out: the court reads better open to the lawn.
+// as a translucent panel between posts. It came out: the court reads better open to the lawn. The low
+// boards there now are fences.js's, on the lawn, and are there to be driven through.
 
 /** What ground.js lays a park's lawn at — the number `pond.js` names `GRASS_Y`. */
 const GRASS_Y = KERB_H + 0.01;
@@ -260,8 +261,10 @@ export function planBoombox(court, { benches = [], benchLen = 0, statue = null, 
     spot.score = spot.fx + spot.fz + (spot.side ? 0.5 : 0) - (spot.apron ? 0.3 : 0)
       // And of the two along a sideline, the half further from the camera: the near hoop's board
       // stands ~3 up, and this camera throws that ~3.3 up-screen on each axis — straight onto the
-      // far sideline's near half, which is where the first cut of this ranking put the box.
-      - 0.01 * Math.sign(spot.u * alongToCamera);
+      // far sideline's near half, which is where the first cut of this ranking put the box. Worth
+      // more than the lawn is over the apron: with a bench on the far half's grass (9 of 40 courts
+      // once the walks went to 1.6) the far apron beats the near lawn.
+      - 0.2 * Math.sign(spot.u * alongToCamera);
   }
   spots.sort((a, b) => b.score - a.score);
 

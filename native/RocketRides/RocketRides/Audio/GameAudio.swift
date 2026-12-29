@@ -109,6 +109,7 @@ final class GameAudio {
         case roadworkSmash, roadworkBump(amp: Double)
         /// A hot-dog cart or a mailbox (L3408). Haptic `drift-kick`.
         case propSmash(cart: Bool)
+        case hydrantSmash
         /// The flatbed's load, hit by the taxi (L3519); a spilled box punted by it (L3537).
         case flatbedSmash, boxPunt
         /// A drawbridge gate arm snapped by the taxi (main.js `onSnap`).
@@ -187,6 +188,10 @@ final class GameAudio {
         case .propSmash(let cart):
             haptic("drift-kick")
             sfx.play("crash", SfxPlayOptions(gain: 0.35, rate: cart ? 1.35 : 1.6))
+        case .hydrantSmash:
+            haptic("drift-kick")
+            // The water has no sound: there is no recording of one yet.
+            sfx.play("crash", SfxPlayOptions(gain: 0.42, rate: 1.3))
         case .flatbedSmash: sfx.play("crash", SfxPlayOptions(gain: 0.3, rate: 1.6))
         case .boxPunt: sfx.play("bump", SfxPlayOptions(gain: 0.18))
         case .armSnap: sfx.play("crash", SfxPlayOptions(gain: 0.35, rate: 1.45))
@@ -417,6 +422,8 @@ final class GameAudio {
         var menu = false
         /// Every car with `car.siren && !car.crashed`.
         var sirens: [(x: Double, z: Double)] = []
+        /// The taxi's own stick-on siren is running (shop part `siren`).
+        var fakeSiren = false
         /// `policeHeli.loudness(taxi.x, taxi.z)`, or 0.
         var rotor = 0.0
         var ambient = Ambient()
@@ -434,6 +441,11 @@ final class GameAudio {
         o.over = f.over
         o.menu = f.menu
         o.siren = GameAudio.sirenLevel(taxiX: f.taxiX, taxiZ: f.taxiZ, sirens: f.sirens)
+        // main.js `sirenBed`: with no cop's on the map the fake one has the voice, quicker and quieter.
+        if o.siren == 0 && f.fakeSiren {
+            o.siren = 0.75
+            o.sirenRate = 1.4
+        }
         o.rotor = f.rotor
         o.ambient = ambientLevels(f.ambient)
         sfx.update(dt, f.taxi, o)

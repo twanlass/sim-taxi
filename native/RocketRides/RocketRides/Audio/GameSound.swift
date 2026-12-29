@@ -90,6 +90,9 @@ final class GameSound {
         case .brakePedal(let v): sound.event(.brakePedal(v: v))
         case .kick: sound.event(.kick)
         case .copSpotted(let x, let z): sound.event(.copSpotted(x: x, z: z))
+        case .copSkid(let x, let z):
+            guard let taxi = game?.traffic.taxi else { return }
+            sound.event(.copSkid(x: x, z: z, taxiX: taxi.x, taxiZ: taxi.z))
         case .bustRam: sound.event(.bustRam)
         case .robberDoorSlam: sound.event(.robberDoorSlam)
         case .play(let name, let x, let z):
@@ -100,6 +103,7 @@ final class GameSound {
             sound.event(.roadworkSmash)
         case .roadworkBump(let amp): sound.event(.roadworkBump(amp: amp))
         case .propSmash(let cart): sound.event(.propSmash(cart: cart))
+        case .hydrantSmash: sound.event(.hydrantSmash)
         case .flatbedSmash: sound.event(.flatbedSmash)
         case .boxPunt: sound.event(.boxPunt)
         case .armSnap: sound.event(.armSnap)
@@ -142,6 +146,7 @@ final class GameSound {
         f.over = over
         f.menu = game.flow?.parked() ?? false          // `!runBegun`
         f.sirens = game.traffic.cars.filter { $0.siren && !$0.crashed }.map { (x: $0.x, z: $0.z) }
+        f.fakeSiren = taxi.fakeSiren
         f.rotor = game.story?.heli?.loudness(taxi.x, taxi.z) ?? 0
         f.ambient = ambient(game)
         f.city = city(game)

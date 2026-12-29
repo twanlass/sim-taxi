@@ -1,3 +1,5 @@
+import { SANDBAR } from '../city/grid.js';
+import { boatSwing, shoreAt } from '../city/sandbar.js';
 import * as THREE from 'three';
 import { skipWhenEmpty } from '../util/emptypools.js';
 import { unlitMaterial } from '../util/geo.js';
@@ -191,7 +193,10 @@ export function createWake(parent, rng, edges, fade) {
   let laid = 0;      // motes ever spawned, which is what says whether the emitter fired at all
 
   /** How far out a mote off this side may drift before it is over the embankment. */
-  const bankFor = (side, half) => (side > 0 ? edges.z1 - half : edges.z0 + half);
+  const bankFor = (side, half, x) => {
+    const e = SANDBAR ? shoreAt(x) : edges;
+    return side > 0 ? e.z1 - half : e.z0 + half;
+  };
 
   /**
    * Lay one mote. `side` is -1, +1 for an arm and 0 for the churn; `born` is how old it already is,
@@ -220,7 +225,7 @@ export function createWake(parent, rng, edges, fade) {
     // up to 15% wider than the constant says, so a bank held back by the constant is a bank the
     // biggest motes hang a tenth of a unit over — which is small, and is exactly the size of thing
     // that reads as foam on the pavement at the close framings this effect is judged at.
-    zLim[slot] = bankFor(rate >= 0 ? 1 : -1, to[slot] / 2);
+    zLim[slot] = bankFor(rate >= 0 ? 1 : -1, to[slot] / 2, x);
     wide[slot] = rng.range(0.8, 1.35);
     spin[slot] = rng.range(0, Math.PI * 2);
     dim[slot] = fade(x);
@@ -233,9 +238,9 @@ export function createWake(parent, rng, edges, fade) {
     // an 8.6-unit barge — hung off the origin instead, a barge's foam appears four units inside its
     // own hull.
     const sx = boat.x - boat.dir * boat.len / 2;
-    lay(sx, boat.z, boat.dir, boat.speed, -1, 0, armOff(boat));
-    lay(sx, boat.z, boat.dir, boat.speed, 1, 0, armOff(boat));
-    if (count % CHURN_EVERY === 0) lay(sx, boat.z, boat.dir, boat.speed, 0);
+    lay(sx, boat.z + boatSwing(sx), boat.dir, boat.speed, -1, 0, armOff(boat));
+    lay(sx, boat.z + boatSwing(sx), boat.dir, boat.speed, 1, 0, armOff(boat));
+    if (count % CHURN_EVERY === 0) lay(sx, boat.z + boatSwing(sx), boat.dir, boat.speed, 0);
   }
 
   /**
@@ -280,9 +285,9 @@ export function createWake(parent, rng, edges, fade) {
       const back = (steps - k) * SPAWN_STEP;
       const sx = boat.x - boat.dir * (back + boat.len / 2);
       const born = back / boat.speed;
-      lay(sx, boat.z, boat.dir, boat.speed, -1, born, armOff(boat));
-      lay(sx, boat.z, boat.dir, boat.speed, 1, born, armOff(boat));
-      if (k % CHURN_EVERY === 0) lay(sx, boat.z, boat.dir, boat.speed, 0, born);
+      lay(sx, boat.z + boatSwing(sx), boat.dir, boat.speed, -1, born, armOff(boat));
+      lay(sx, boat.z + boatSwing(sx), boat.dir, boat.speed, 1, born, armOff(boat));
+      if (k % CHURN_EVERY === 0) lay(sx, boat.z + boatSwing(sx), boat.dir, boat.speed, 0, born);
     }
     foam.carry = 0;
     foam.count = steps + 1;

@@ -36,6 +36,8 @@ extension Traffic {
             taxi.v = max(taxi.v, SPEED * loco.kick)
         }
         taxi.wasBoosting = taxi.boost
+        sirenRun = taxi.fakeSiren && !taxi.crashed && !taxi.staged && taxi.v > SIREN_MIN_V
+            ? SirenRun(x: taxi.x, z: taxi.z, fx: cos(taxi.yaw), fz: -sin(taxi.yaw)) : nil
         if taxiActive { taxiWeave(dt) }
         buildLanes()
         findLeaders()
@@ -46,6 +48,44 @@ extension Traffic {
         scatterStep(dt, taxiActive)
         drive(dt, t)
         render(dt, t)
+    }
+
+    /// Is the taxi's fake siren asking this car to pull over? One rule: a car on the taxi's street, ahead of it, going either
+    /// way. Not a truck, a car in a junction or on a bridge, a cop, or one in the middle of somebody's scene.
+    private func sirenAsks(_ car: Car) -> Bool {
+        guard let run = sirenRun else { return false }
+        if car.isTaxi || car.isTruck || car.police || car.racer || car.gloved || car.uturn != nil || (car.guest && !car.robo)
+            || car.crashed || car.staged || car.state != "drive" || car.holdsLine { return false }
+        let dx = car.x - run.x, dz = car.z - run.z
+        if abs(dx) + abs(dz) > SIREN_RANGE * 1.42 { return false }
+        if let banks = riverBanks(), car.z > banks.z0 - CAR_LEN, car.z < banks.z1 + CAR_LEN, !isXAxis(car.d) { return false }
+        let t = car.lane.path.tangentAt(car.s)
+        let h = hypot(t.x, t.z)
+        let l = h != 0 ? h : 1
+        let on = (run.fx * t.x + run.fz * t.z) / l
+        if abs(on) < SIREN_COS { return false }
+        let ahead = ((dx * t.x + dz * t.z) / l) * jsSign(on)
+        if ahead > SIREN_RANGE || ahead < -SIREN_PAST { return false }
+        return abs(dx * t.z - dz * t.x) / l < 2 * (isXAxis(car.d) ? halfRoadX(car.j) : halfRoadZ(car.i))
+    }
+    /// Move `car` toward the kerb while it is asked to, and back out as it drives on.
+    private func stepAside(_ car: Car, _ dt: Double) {
+        if car.state != "drive" { car.asideT = 0 }
+        else if sirenAsks(car) { car.asideT = SIREN_HOLD }
+        else { car.asideT = max(0, car.asideT - dt) }
+        let over = car.asideT > 0
+        if !over && car.aside < 0.001 {
+            car.aside = 0; car.asideV = 0; car.asideSlope = 0
+            return
+        }
+        let w = over ? SIREN_OVER : SIREN_BACK
+        let step = over ? dt : dt * min(1, car.v / 4)
+        if step > 0 {
+            car.asideV += (w * w * ((over ? 1 : 0) - car.aside) - 2 * w * car.asideV) * step
+            let to = max(0, min(1, car.aside + car.asideV * step))
+            car.asideSlope = (-(to - car.aside) * SIREN_LATERAL) / (max(car.v, SIREN_STEER_V) * dt)
+            car.aside = to
+        } else { car.asideSlope = 0 }
     }
 
     /// The Loco weave and the stick's nudge inside the lane.
@@ -67,8 +107,11 @@ extension Traffic {
             taxi.nudge = before + (want - before) * min(1, ds / NUDGE_EASE)
             nudgeSlope = ds > 1e-4 ? (taxi.nudge - before) / ds : 0
         }
-        taxi.lateral = taxi.swerve * wave.lateral + taxi.nudge
-        let slope = taxi.state == "drive" ? taxi.swerve * wave.slope + nudgeSlope : 0
+        // Running the fake siren it keeps to the middle, off the kerb side its weave would take it to.
+        let mid = taxi.sirenMid, wants = sirenRun != nil ? 1.0 : 0.0
+        taxi.sirenMid = mid + jsSign(wants - mid) * min(abs(wants - mid), taxi.v * dt / loco.fade)
+        taxi.lateral = taxi.swerve * wave.lateral * (1 - 0.65 * mid) + SIREN_MID * mid * (1 - passEase(taxi.pass)) + taxi.nudge
+        let slope = taxi.state == "drive" ? taxi.swerve * wave.slope * (1 - 0.65 * mid) + nudgeSlope : 0
         taxi.steer += (atan(slope) - taxi.steer) * min(1, dt / 0.1)
     }
 
@@ -84,12 +127,13 @@ extension Traffic {
             if car.turnT >= 0.95 || car.braking || car.roadblock > 0 { heldAt.insert("\(car.i),\(car.j)") }
         }
         for car in cars {
-            if car.crashed || car.staged || (car.free && !freeInLane(car)) { continue }
+            // One the monster wheels flattened gets up and drives on from there: the cars behind it wait, and no junction does.
+            if (car.crashed && !car.flat) || car.staged || (car.free && !freeInLane(car)) { continue }
             var lane = car.lane
             var laneS = car.s
             if car.free {
             } else if car.state == "drive" {
-                approaching[car.lane.id, default: []].append(car)
+                if !car.flat { approaching[car.lane.id, default: []].append(car) }
             } else if car.turnT < 0.6 {
                 laneS = straightThrough(car)
                     ? car.lane.length - car.leadIn + min(car.turnT, 1) * car.turnLen
@@ -135,8 +179,11 @@ extension Traffic {
     private func findLeaders() {
         for id in laneOrder {
             let members = lanes[id]!
-            var front: Member? = nil
+            // `standing` is the nearest that is neither flat nor up on the kerb for the fake siren, which is all the
+            // taxi follows: it goes over the first and past the second.
+            var inLane: Member? = nil, standing: Member? = nil
             for behind in members {
+                let front = behind.car.isTaxi ? standing : inLane
                 if let front {
                     let gap = front.laneS - behind.laneS
                     if behind.car.state == "drive" && front.car.state == "drive" && !outOfLane(behind.car) && gap < stats.minGap {
@@ -144,17 +191,20 @@ extension Traffic {
                     }
                     behind.car.leadGap = gap
                     behind.car.leader = front.car
-                } else if let next = ahead(net.laneById[id]!, behind.laneS, LOOKAHEAD).first(where: { !outOfLane($0.car) }) {
+                } else if let next = ahead(net.laneById[id]!, behind.laneS, LOOKAHEAD).first(where: { !outOfLane($0.car) && !(behind.car.isTaxi && ($0.car.flat || asideNow($0.car))) }) {
                     behind.car.leadGap = next.gap
                     behind.car.leader = next.car
                 }
-                if !outOfLane(behind.car) { front = behind }
+                if !outOfLane(behind.car) {
+                    inLane = behind
+                    if !behind.car.flat && !asideNow(behind.car) { standing = behind }
+                }
             }
         }
     }
     func exitLaneFull(_ car: Car, _ exitLane: Lane) -> Bool {
         (lanes[exitLane.id] ?? []).contains { m in
-            if m.car === car || m.car.state != "drive" { return false }
+            if m.car === car || m.car.state != "drive" || (car.isTaxi && asideNow(m.car)) { return false }
             let clearance = followGap(car, m.car) * (car.boost ? 1 : 1.5)
             return abs(m.laneS) < clearance
         }
@@ -558,7 +608,7 @@ extension Traffic {
         for car in cars where car.guest && car.chase > 0 && !car.crashed && !car.racer && !car.paparazzi { clearAhead(car, SCATTER_RANGE / 2) }
         for car in cars {
             let target = car.fleeing ? 1.0 : 0.0
-            car.scatter += (target - car.scatter) * min(1, dt * (target > car.scatter ? 12 : 1.2))
+            if car.asideT > 0 { car.scatter = 0 } else { car.scatter += (target - car.scatter) * min(1, dt * (target > car.scatter ? 12 : 1.2)) }
         }
         laneBlocks = []
         for cop in policeCars {
@@ -583,6 +633,7 @@ extension Traffic {
                 car.roadblock = max(0, car.roadblock - dt)
                 car.braking = car.stun > 0 || car.roadblock > 0
             }
+            if !car.isTaxi { stepAside(car, dt) }
             let pulloverTarget = blockPulloverFor(car)
             let before = car.pullover
             car.pullover += (pulloverTarget - car.pullover) * min(1, dt * (pulloverTarget > car.pullover ? PULLOVER_RISE : PULLOVER_FALL))
@@ -683,7 +734,7 @@ extension Traffic {
                     ? min(desired, car.v + accel * dt)
                     : max(desired, car.v - (car.braking || swing != nil ? hardBrake() : brake()) * dt)
                 let held: Double? = car.hopFrom == nil ? nil
-                    : car.hopKind == "bridge" ? car.jumpPlan?.v ?? car.megaPlan?.v : car.hopBig == true ? car.jumpPlan?.v ?? car.airPlan?.v : nil
+                    : car.hopKind == "bridge" ? car.jumpPlan?.v ?? car.megaPlan?.v : car.hopBig == true ? car.airPlan?.v : nil
                 let airHold = held != nil
                 if airHold { car.v = max(car.v, held!) }
                 var step = airHold ? car.v * dt : min(car.v * dt, max(0, allowed))
@@ -785,6 +836,12 @@ extension Traffic {
                 green = true
                 viaChaseOnRed = true
             }
+        }
+        // Pulled over for the fake siren at its stop line, it stays there, green or not.
+        if car.asideT > 0 && (car.aside > 0.3 || car.v < 4) {
+            green = false
+            viaRightOnRed = false
+            viaChaseOnRed = false
         }
         if !green && joinsBlock(car) {
             green = true
@@ -1026,7 +1083,7 @@ extension Traffic {
                 car.z -= cos(car.yaw) * lateral
             }
             let steer = car.steer + (car.passSlope != 0 ? atan(car.passSlope) : 0)
-                + (car.pulloverSlope != 0 ? atan(car.pulloverSlope) : 0) + (car.swipeSlope != 0 ? atan(car.swipeSlope) : 0)
+                + (car.pulloverSlope != 0 ? atan(car.pulloverSlope) : 0) + (car.asideSlope != 0 ? atan(car.asideSlope) : 0) + (car.swipeSlope != 0 ? atan(car.swipeSlope) : 0)
             if steer != 0 { car.yaw += steer }
             let ds = car.travelled - car.prevTravelled + car.passCredit
             car.prevTravelled = car.travelled
@@ -1044,8 +1101,8 @@ extension Traffic {
                 car.yaw += swing
                 car.driftSteer = max(-STEER_MAX, min(STEER_MAX, -swing))
             }
-            if car.pullover > 1e-3 {
-                let push = PULLOVER_LATERAL * car.pullover
+            if car.pullover > 1e-3 || car.aside > 1e-3 {
+                let push = max(PULLOVER_LATERAL * car.pullover, SIREN_LATERAL * car.aside)
                 car.x += sin(car.yaw) * push
                 car.z += cos(car.yaw) * push
             }
@@ -1079,6 +1136,8 @@ extension Traffic {
                 }
             }
             if car.knock != nil && !car.staged { applyKnock(car, dt) }
+            // The taxi going round on its own oil slick. A free one adds this to its own heading.
+            if car.isTaxi && car.oilYaw != 0 && !car.free && !car.staged { car.yaw += car.oilYaw }
             let bob = sin(car.travelled * 2.4 + car.phase) * 0.045 * car.speedFactor
             var roll = 0.0
             let hard = car.isTaxi ? car.boost : car.chase > 0
@@ -1108,7 +1167,8 @@ extension Traffic {
                 let swing = atan2(sin(turned), cos(turned))
                 let rate = dt > 1e-6 ? swing / dt : 0
                 let lat = car.hopFrom == nil && abs(rate) <= FREE_YAW_RATE_MAX ? car.v * rate : 0
-                roll = FREE_ROLL * tanh(lat / FREE_ROLL_LAT)
+                // Half as much again up on the monster wheels.
+                roll = FREE_ROLL * (car.monster ? 1.5 : 1) * tanh(lat / FREE_ROLL_LAT)
             }
             car.leanYaw = car.yaw - car.freeLean
             // Road bumps (traffic.js ROAD_BUMP_GAP): kicks into both springs before either integrates.
@@ -1141,8 +1201,9 @@ extension Traffic {
                 roll -= car.passBank * PASS_BANK * min(2.2, max(0.7, car.v / SPEED))
             }
             let peek = car.isTaxi && car.dodgeLateral == -peekLateral() ? passEase(car.pass) : 0
-            let mount = KERB_H * (PULLOVER_MOUNT * car.pullover + peek)
-            if car.pullover > 1e-3 { roll -= PULLOVER_ROLL * car.pullover }
+            let over = max(car.pullover, car.aside > 0.4 ? (car.aside - 0.4) / 0.6 : 0)
+            let mount = KERB_H * (PULLOVER_MOUNT * over + peek)
+            if over > 1e-3 { roll -= PULLOVER_ROLL * over }
             let accel = dt > 1e-6 ? (car.v - car.prevV) / dt : 0
             car.prevV = car.v
             let brakeTarget: Double = car.staged && car.stageLampsOff ? 0 : accel < -BRAKE_ACCEL || car.v < BRAKE_STOP_V ? 1 : 0
@@ -1191,8 +1252,8 @@ extension Traffic {
             if car.hopFrom != nil {
                 let big = car.hopBig == true
                 let bridge = car.hopKind == "bridge"
-                // Not a free-driven bridge jump's: its speed is its own, and the leaf has a floor of its own.
-                if hopFloorOn, !(bridge && car.stuntFree), car.jumpPlan == nil, let seen = car.hopSeenAt {
+                // Not a free-driven drawbridge jump's: its speed is its own, and the leaf has a floor of its own.
+                if hopFloorOn, !(bridge && car.stuntFree), let seen = car.hopSeenAt {
                     let short = HOP_FLOOR_V * dt - (car.travelled - seen)
                     if short > 0 { car.hopFrom! -= short }
                 }
@@ -1289,16 +1350,6 @@ extension Traffic {
                         flip = car.megaPlan == nil || car.megaPlan!.flip ? megaFlipAt(v) : 0
                     }
                     car.stuntAir = airY + rampY
-                } else if big, let plan = car.jumpPlan {
-                    // Off an arch in free driving. The plan is over the road, and the deck under the car is
-                    // added back below like it is for any car on it, so it comes off here.
-                    let x = car.travelled - car.airFrom
-                    let deck = deckHeightAt(car.x, car.z)
-                    let over = jumpHeightAt(plan, x)
-                    car.stuntAir = over
-                    airY = max(0, over - deck.y)
-                    airPitch = jumpPitchAt(plan, x) - atan(deck.dydz) * jsSign(-sin(car.yaw))
-                    if car.isTaxi { barrel = airRollAt(turns: plan.turns, spin: plan.spin, x / plan.len) }
                 } else if big, let plan = car.airPlan {
                     airY = airHeightAt(plan, u)
                     let climb = 4 * plan.apex * (1 - 2 * u) / plan.len
@@ -1325,15 +1376,17 @@ extension Traffic {
             let deckPitch = atan2(nose.y - tail.y, 2 * ahead2) + rampPitch
             roll += car.joltRoll
             let shownPitch = car.pitch + wheelieBoost + airPitch + deckPitch + car.joltPitch
-            car.shownLift = airY + deckY
+            // The monster wheels hold the taxi up (`ride`), and take it over cars (`overLift`).
+            let ride = car.ride + car.overLift
+            car.shownLift = airY + deckY + ride
             car.shownPitch = shownPitch
             car.shownBarrel = barrel
             car.shownFlip = flip
             let lift = abs(sin(roll)) * (CAR_W / 2) + abs(sin(shownPitch - deckPitch)) * (CAR_LEN / 2)
             if car.isTaxi {
-                var position = SIMD3(car.x, ROAD_Y + bob + lift + airY + mount + car.kerbLift + deckY, car.z)
+                var position = SIMD3(car.x, ROAD_Y + bob + lift + airY + mount + car.kerbLift + deckY + ride, car.z)
                 // The kerb lean after the sagitta lift (traffic.js): kerbLift is already the wheels' mean.
-                var q = quatYXZ(roll + car.kerbRoll, car.yaw, shownPitch + car.kerbPitch)
+                var q = quatYXZ(roll + car.kerbRoll + car.overRoll, car.yaw, shownPitch + car.kerbPitch + car.overPitch)
                 let pivot = SIMD3<Double>(0, BARREL_PIVOT, 0)
                 if barrel != 0 {
                     let up = applyQuaternion(pivot, q)

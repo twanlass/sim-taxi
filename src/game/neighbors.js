@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { propMaterial } from '../util/geo.js';
 import { KERB_H } from '../city/ground.js';
+import { SIDEWALK_EXTRA } from '../city/grid.js';
 import { BENCH_SEAT_Y, parkPlots } from '../city/props.js';
 import { createPerson, PEOPLE_CLASSIC } from '../geometry/person.js';
 import { BONES, createLookDeck, dealLook, peopleGeometry } from '../geometry/people.js';
@@ -44,8 +45,8 @@ const CHATS = 5;
 const PER_BATCH = 6;
 const BATCHES = 9;
 
-/** How far in from the kerb a walker walks: the middle of a sidewalk 1.6 deep, less a little. */
-const WALK_IN = 0.75;
+/** How far in from the kerb a walker walks: just short of the middle of a walk (0.85 and the extra). */
+const WALK_IN = 0.75 + (SIDEWALK_EXTRA - 0.75) / 2;
 /** Corners are walked round, not turned on the spot. */
 const CORNER_R = 0.7;
 const PATH_STEP = 0.25;
@@ -121,7 +122,7 @@ export function planNeighbors(rng, { blocks, benches = [], doors = [], clear }) 
       const off = side * 0.47;
       spots.push({
         x: bench.x + Math.cos(bench.yaw) * off, z: bench.z - Math.sin(bench.yaw) * off,
-        yaw: bench.yaw, act: 'sit', kind: pair ? side > 0 ? 1 : 0 : kind,
+        yaw: bench.yaw, act: 'sit', bench, kind: pair ? side > 0 ? 1 : 0 : kind,
       });
     }
   }
@@ -232,10 +233,11 @@ export function onPath(walker, s, out = {}) {
  * @param reachable  () => whether the taxi can leave the road at all: following its lanes it never
  *                   touches the sidewalk, and nobody should flinch at a taxi turning a corner
  * @param ridersAt   () => where riders are waiting, `[{ x, z }]`
+ * @param benchUp    (x, z) => whether the bench there is still standing (game/streetprops.js)
  * @param groundAt   (x, z) => height of the ground, for somebody chased off the sidewalk
  */
 export function createNeighbors(scene, rng, places, {
-  watch = null, reachable = () => true, ridersAt = () => [], groundAt = () => STAND_Y, clear = () => true, dancingAt = null,
+  watch = null, reachable = () => true, ridersAt = () => [], groundAt = () => STAND_Y, clear = () => true, dancingAt = null, benchUp = () => true,
 } = {}) {
   const group = new THREE.Group();
   group.name = 'neighbors';
@@ -325,9 +327,35 @@ export function createNeighbors(scene, rng, places, {
     if (p.walk) {
       if (p.pause > 0) person.loiter(p.phone ? 'phone' : 'idle', t);
       else person.stroll(p.cycles, t);
-    } else if (p.act === 'sit') person.sit(t, BENCH_SEAT_Y + 0.035, p.kind);
+    } else if (p.unseated) person.loiter(p.phone ? 'phone' : 'idle', t);
+    else if (p.act === 'sit') person.sit(t, BENCH_SEAT_Y + 0.035, p.kind);
     else if (p.act === 'chat') person.loiter(Math.floor(t / 5 + p.turn) % 2 ? 'chat' : 'idle', t);
     else person.loiter(['tapping', 'phone', 'idle'][p.place % 3], t);
+  }
+
+  /**
+   * The taxi has had somebody's bench: they are left standing in front of where it was, and sit down again once
+   * there is a new one and nobody is looking.
+   */
+  function stepSeat(p) {
+    const up = benchUp(p.bench.x, p.bench.z);
+    if (up === !p.unseated) return;
+    if (!up) {
+      // In front of it, or on the walk behind if a tree or the like is there. The walk has less room.
+      const [sx, sz] = [Math.sin(p.home.yaw), Math.cos(p.home.yaw)];
+      const step = clear(p.home.x + sx * 1.5, p.home.z + sz * 1.5, TIGHT) ? 1.5 : -1.1;
+      const [fx, fz] = [sx * Math.sign(step), sz * Math.sign(step)];
+      p.unseated = { x: p.home.x, z: p.home.z };
+      p.home.x += sx * step;
+      p.home.z += sz * step;
+      if (p.dodge && !p.dodge.state.phase) p.dodge.startle(p.x, p.z, p.yaw, fx, fz, 1.5);
+    } else if (!p.seen && !p.dodge?.state.phase) {
+      Object.assign(p.home, p.unseated);
+      p.x = p.home.x;
+      p.z = p.home.z;
+      p.yaw = p.home.yaw;
+      p.unseated = null;
+    }
   }
 
   /** @param camera  whose view decides who is worth posing; without one, everybody is. */
@@ -336,6 +364,7 @@ export function createNeighbors(scene, rng, places, {
     if (camera) frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (const p of people) {
       p.t += dt;
+      if (p.act === 'sit') stepSeat(p);
       const dodging = p.dodge ? p.dodge.update(dt, p.x, p.z, p.yaw, watch, p.env) : false;
       if (dodging) {
         p.x = p.dodge.state.x;
@@ -369,8 +398,17 @@ export function createNeighbors(scene, rng, places, {
   }
   update(0);
 
+  /** Something has gone off at (x, z): anybody on foot within `r` of it runs, hands to their head once clear. */
+  function startle(x, z, r) {
+    for (const p of people) {
+      const d = Math.hypot(p.x - x, p.z - z);
+      if (d >= r || d < 1e-3 || !p.dodge || p.act === 'sit') continue;
+      p.dodge.startle(p.x, p.z, p.yaw, (p.x - x) / d, (p.z - z) / d, r - d);
+    }
+  }
+
   return {
-    group, people, batches, update,
+    group, people, batches, update, startle,
     entryObjects: people.map((p, i) => ({ object: p.holder, x: p.x, z: p.z, rand: (i * 0.37) % 1 })),
   };
 }

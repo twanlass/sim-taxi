@@ -50,6 +50,12 @@ final class ReelWire {
     static let DELAY = 2400.0
     /// `STILL_ASPECT`: the little frame's.
     static let ASPECT = 1.6
+    /// The front page's photo (UI/FrontPageView.swift): 280 x 148, and down at 0.9 s, which leaves the still
+    /// in it the same second.
+    static let PAPER_ASPECT = 800.0 / 424.0
+    static let PAPER_DELAY = 1900.0
+    /// Playing on the front page rather than the card.
+    private(set) var onPaper = false
     /// The rider's own marks under their slot: what is on the board, not in the picture.
     private static let MARKS: Set<String> = ["fareMarker", "fareDestination", "destination", "targetRing"]
 
@@ -70,6 +76,8 @@ final class ReelWire {
     private lazy var standing: [KitNode] = ["drawbridge", "boats", "ltrain"].compactMap { kit?.node($0) } + slots
     private lazy var taxi: KitNode? = kit?.node("taxi")
     private lazy var boats: Int? = kit?.node("boats")?.index
+    /// The taxi is standing in what the tape says it wore.
+    private var dressed = false
     private var hidden: [KitNode] = []
     private var takenOff: [(KitTapeNode, KitTapeNode.Pose)] = []
     private var unhidden: [(KitNode, Bool)] = []
@@ -82,12 +90,13 @@ final class ReelWire {
         self.shelf = shelf
         spotter = Spotter(onMoment: { shelf.add($0) }, onClaim: { shelf.claim($0) })
         var h = HighlightReel.Hooks()
-        h.aspect = { [unowned self, unowned game] in self.full ? game.aspect : ReelWire.ASPECT }
+        h.aspect = { [unowned self, unowned game] in self.full ? game.aspect : self.onPaper ? ReelWire.PAPER_ASPECT : ReelWire.ASPECT }
         h.hide = { [unowned crash] in crash.cloudsNode.map { [$0] } ?? [] }
+        game.fx?.airTrails?.keeps = { shelf.clips().map { ($0.from, $0.to) } }
         h.onFrame = { [unowned game] t, view in game.fx?.airTrails?.draw(t, view) }
         h.onCut = { [unowned self] m, _ in self.onCut?(m) }
         // In the card the still shows between laps; with none, or over the whole screen, straight on.
-        h.endHold = { [unowned self, unowned crash] in self.full || crash.still == nil ? 0 : END_HOLD }
+        h.endHold = { [unowned self, unowned crash] in self.full || crash.still == nil && !self.onPaper ? 0 : END_HOLD }
         // The L is not in the height field the sightlines march through, and its deck runs the length
         // of the city: is the line from here to the camera cut by it, truss and all?
         h.blocked = { [unowned game] x, y, z, dir in
@@ -136,10 +145,11 @@ final class ReelWire {
 
     /// The run-end card is going up: whatever was still being copied off the tape, finished. True if
     /// the run left anything to show.
-    func prepare() -> Bool {
+    func prepare(paper: Bool = false) -> Bool {
+        onPaper = paper
         shelf.flush(crash.simClock)
         let any = !shelf.clips().isEmpty
-        reelAt = any && !Game.reducedMotion() ? game.timers.now + ReelWire.DELAY : nil
+        reelAt = any && !Game.reducedMotion() ? game.timers.now + (paper ? ReelWire.PAPER_DELAY : ReelWire.DELAY) : nil
         if any { print("[reel] \(shelf.clips().map { "\($0.label) \($0.value)" }.joined(separator: ", ")); \(shelf.bytes() / 1024) KB") }
         return any
     }
@@ -233,12 +243,17 @@ final class ReelWire {
     /// `Game.pose`, just before the kit resolves its matrices: what the tape is showing, over what the
     /// game posed.
     func wear() {
-        guard reel.active() || crash.replaying else { return }
+        guard reel.active() || crash.replaying else {
+            if dressed { dressed = false; game.taxiMesh?.parts.stockWheels() }
+            return
+        }
         for w in wrappers.values {
             guard let p = w.worn else { continue }
             takenOff.append((w, w.pose))
             w.pose = p
         }
+        dressed = true
+        game.taxiMesh?.parts.stockWheels()
         if !reel.active() { return }
         for n in hidden { unhidden.append((n, n.visible)); n.visible = false }
     }

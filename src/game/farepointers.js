@@ -9,8 +9,9 @@ import { PIE_SLICES } from '../geometry/diamond.js';
 // frame — the map is bigger than the frame on portrait and the player has been panning, so losing
 // sight of where to drive costs a beat.
 //
-// There are two kinds, and since 2026-12-05 two shapes — the drop-off keeps the arrow and a waiting
-// rider gets a pin with their pie in it (`PIN_SVG`; `?markers=classic` is arrows for both):
+// There are two kinds, and two shapes — the drop-off keeps the arrow and a waiting rider is their own
+// 3D icon slid to the edge (`edgePie`, below; `?edgepie=classic` is a pin with their pie in it, and
+// `?markers=classic` with it arrows for both):
 //
 //   - **The drop-off**, while a fare is aboard. One arrow, aimed at the ring the taxi is meant to
 //     reach. The drop-off no longer floats a marker above the rooftops, so this is the only thing
@@ -158,7 +159,7 @@ const RIDER_SEEN_INSET = 16;
 // ## The edge pie (default since 2026-12-23; `?edgepie=classic` is the flat pin)
 //
 // A waiting rider out of frame keeps **their own 3D pie**, slid to the frame edge, with a small
-// arrow beside it aimed at their corner (Tyler: "the 3d pie with a separate arrow element … seamlessly
+// arrow beside it aimed at their corner (no arrow since 2026-12-26, `EDGE_ARROW` below) (Tyler: "the 3d pie with a separate arrow element … seamlessly
 // transition from the marker pie to the rider pie"). There is no second clock to hand over to: the
 // crystal over the rider's head *is* the edge mark, moved. Each frame its resting point is projected,
 // clamped into the band the pointers park in, and the difference unprojected back into a world
@@ -183,6 +184,45 @@ const RIDER_SEEN_INSET = 16;
 // the hide rule alone could not close.
 const EDGE_PIE = typeof window !== 'undefined'
   && new URLSearchParams(window.location.search).get('edgepie') !== 'classic';
+// **No arrow beside it** (Tyler, 2026-12-26: "off screen marker I think needs to change to use the icon
+// + color; prob doesn't need to arrow either"). The icon parks on the side of the frame nearest its
+// rider and slides along it, so where it sits is already the direction. The div stays, empty and
+// centred on the icon, as the thing a thumb lands on where a press pans the camera (`can-tap`).
+// The bank's rider is the exception: nothing stands over them in the world, so with no arrow they
+// would have no edge mark at all. `?edgearrow=classic` puts the arrow back on every rider.
+const EDGE_ARROW = typeof window !== 'undefined'
+  && new URLSearchParams(window.location.search).get('edgearrow') === 'classic';
+// With no arrow outside it the icon parks nearer the glass than Joystick mode's 72px: that far in, on
+// its own, it read as a rider standing on whatever street was under it. 30px is half the icon and a
+// little air. The top keeps clear of the cash, the shift bar and the pause button.
+const EDGE_ICON_MARGIN = 30;
+const EDGE_ICON_TOP = 64;
+// The sides are measured from the glass, not from the safe area. Held sideways an iPhone reports 62px
+// of inset on *both* sides, which put the icon 92px in: over the fog on a side of the map, a green head
+// with no street under it, reported as a rogue marker (Tyler, 2026-12-26). Only one side has the
+// camera cutout, and only across the middle of it, so the icon steps in for those rows alone
+// (`cutoutStep`). The top and bottom keep their insets: the HUD and the home bar are really there.
+const CUTOUT_GAP = 22;         // px past the cutout's end before the icon may be on the glass: half of it and air
+const CUTOUT_EASE = 40;        // rows over which it steps in, so it slides round rather than jumping
+const CUTOUT_CLEAR = 10;       // px in from the safe inset where it stands beside the cutout
+/** Half the cutout's length down the side: a Dynamic Island's (insets of 59 and up), else a notch's. */
+const cutoutHalf = (inset) => (inset > 55 ? 63 : 105);
+/**
+ * How far from the glass an icon's centre stands on a side with the cutout, at row `y` of `h`.
+ * EDGE_ICON_MARGIN clear of the cutout, just inside the safe area beside it.
+ */
+export function cutoutStep(y, h, inset) {
+  if (inset <= 0) return EDGE_ICON_MARGIN;
+  const past = (Math.abs(y - h / 2) - cutoutHalf(inset) - CUTOUT_GAP) / CUTOUT_EASE;
+  const t = Math.min(1, Math.max(0, 1 - past));
+  return EDGE_ICON_MARGIN + (inset + CUTOUT_CLEAR - EDGE_ICON_MARGIN) * t * t * (3 - 2 * t);
+}
+/** Which side the cutout is on, held sideways: 'left', 'right', or null upright. */
+function cutoutSide() {
+  const angle = window.orientation ?? window.screen?.orientation?.angle ?? 0;
+  if (angle === 90) return 'left';
+  return angle === -90 || angle === 270 ? 'right' : null;
+}
 const EDGE_PIE_LIFT = 60;      // world units toward the camera at full offset
 const EDGE_PIE_PX = 32;        // the pie's diameter on the edge, in px: the arrow's size (.is-edge)
 const EDGE_PIE_RAMP_PX = 36;   // offset over which the lift and the growth come in
@@ -472,7 +512,7 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
     if (arrow.edge) {
       // This pooled div was an edge pie's arrow: back to whatever the kind below asks for.
       arrow.edge = false;
-      arrow.el.classList.remove('is-edge');
+      arrow.el.classList.remove('is-edge', 'is-bare');
       arrow.el.style.opacity = '';
       arrow.el.style.removeProperty('--edge-pad');
       arrow.el.innerHTML = ARROW_SVG;
@@ -537,8 +577,14 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
   function frameBand() {
     const w = viewport ? viewport.width() : window.innerWidth;
     const h = viewport ? viewport.height() : window.innerHeight;
-    return { w, h, minX: safe.left + edgeMargin, maxX: w - safe.right - edgeMargin,
-      minY: safe.top + edgeMargin, maxY: h - safe.bottom - edgeMargin };
+    const side = EDGE_ARROW ? edgeMargin : Math.min(edgeMargin, EDGE_ICON_MARGIN);
+    const top = EDGE_ARROW ? edgeMargin : EDGE_ICON_TOP;
+    if (!EDGE_ARROW) {
+      return { w, h, minX: side, maxX: w - side, cutout: cutoutSide(),
+        minY: safe.top + top, maxY: h - safe.bottom - side };
+    }
+    return { w, h, minX: safe.left + side, maxX: w - safe.right - side,
+      minY: safe.top + top, maxY: h - safe.bottom - side };
   }
 
   /**
@@ -554,6 +600,12 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
     const px = Math.min(band.maxX, Math.max(band.minX, sx));
     const py = Math.min(band.maxY, Math.max(band.minY, sy));
     return { a, z: projected.z, sx, sy, px, py, off: Math.hypot(px - sx, py - sy) };
+  }
+
+  /** The parked icon round the camera cutout, after the spread (`cutoutStep`). */
+  function clearCutout(placed, band) {
+    if (band.cutout === 'left') placed.px = Math.max(placed.px, cutoutStep(placed.py, band.h, safe.left));
+    if (band.cutout === 'right') placed.px = Math.min(placed.px, band.w - cutoutStep(placed.py, band.h, safe.right));
   }
 
   function edgePie(arrow, fare, world, color, band, placed, size, fade) {
@@ -613,16 +665,30 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
         arrow.el.style.color = hex;
       }
     }
+    const bare = !EDGE_ARROW && (marker.hasIcon?.() ?? true);
+    arrow.el.classList.toggle('is-bare', bare);
+    if (bare) {
+      arrow.el.style.left = `${px}px`;
+      arrow.el.style.top = `${py}px`;
+      arrow.el.style.opacity = '';
+      arrow.el.style.transform = 'translate(-50%, -50%)';
+      arrow.el.style.removeProperty('--edge-pad');
+      return true;
+    }
     const rimPx = naturalRim * scale;
     const box = arrow.el.offsetWidth || 24;
     const half = (box * size) / 2;
     const ang = Math.atan2(dy - py, dx - px);
+    // A rider with no icon (the bank's, Santa) has nothing parked there to stand beside, so their arrow
+    // takes the icon's own place, which is already clear of the shift bar and the camera cutout. Out past
+    // a rim nobody draws, it went under the shift bar at the top and behind the Dynamic Island at the side.
+    const reach = EDGE_ARROW ? rimPx + EDGE_ARROW_GAP + half : 0;
     // Kept whole inside the frame: the pie is parked at the band, and the arrow sits on its outer
     // side, so on the 36px band it would otherwise hang off the edge it is pointing past.
     const ax = Math.min(w - half, Math.max(half,
-      px + Math.cos(ang) * (rimPx + EDGE_ARROW_GAP + half)));
+      px + Math.cos(ang) * reach));
     const ay = Math.min(h - half, Math.max(half,
-      py + Math.sin(ang) * (rimPx + EDGE_ARROW_GAP + half)));
+      py + Math.sin(ang) * reach));
     arrow.el.style.left = `${ax}px`;
     arrow.el.style.top = `${ay}px`;
     arrow.el.style.opacity = (alpha * (1 - fade)).toFixed(3);
@@ -746,6 +812,7 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
       && fare.slot?.marker?.setShift && fare.slot.marker.group?.visible;
     for (const fare of kerb) if (edgeFare(fare)) placements.set(fare, edgeClamp(fare, band));
     spreadAlongBand([...placements.values()], band.minX, band.maxX, band.minY, band.maxY);
+    for (const placed of placements.values()) clearCutout(placed, band);
     for (const fare of kerb) {
       if (fare.stage !== 'waiting') continue;
       // The bank rider stands on the bank's steps rather than a kerb corner (`kerbFor`, game/fares.js).

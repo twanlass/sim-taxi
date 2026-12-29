@@ -100,10 +100,12 @@ export function createCopLights(scene, { enabled = true } = {}) {
    * `flash` is the sim clock the bars are driven off (`traffic.stats.time`), so the wash and the
    * bar under it are the same siren rather than two clocks that drift apart — the same rule
    * game/sirenglow.js keeps against the cruiser's bar.
+   *
+   * `fake` is the taxi's own stick-on light while it runs (game/fakesiren.js), as `{ lit }`. It has the first
+   * pair, being the nearest siren there is, and only the red of it.
    */
-  function update(cars, taxi, flash) {
-    if (!cars.length) { dark(); return; }
-
+  function update(cars, taxi, flash, fake = null) {
+    if (!cars.length && !fake) { dark(); return; }
 
     // Nearest first, of the cars whose **bar is actually running**. `siren` rather than the fact of
     // being in `policeCars`, because the two come apart for the length of the stand-down: a cop
@@ -117,14 +119,20 @@ export function createCopLights(scene, { enabled = true } = {}) {
     const near = [...cars]
       .filter((car) => !car.crashed && car.siren && !car.skin)
       .sort((a, b) => Math.hypot(a.x - taxi.x, a.z - taxi.z) - Math.hypot(b.x - taxi.x, b.z - taxi.z))
-      .slice(0, LIGHTS);
+      .slice(0, fake ? LIGHTS - 1 : LIGHTS);
 
     // Per car rather than once for the pass: a cop that is chasing strobes at the hunting rate and
     // one that is not strobes at the cruising rate, and the wash has to be the same siren as the
     // bar over it or the two visibly disagree on the same vehicle.
     const anyChasing = near.some((car) => car.chase > 0);
-    for (let k = 0; k < lamps.length; k++) {
-      const car = near[k];
+    const own = fake ? 1 : 0;
+    if (fake) {
+      lamps[0].red.position.set(taxi.x, LAMP_Y + 0.6, taxi.z);
+      lamps[0].red.intensity = fake.lit ? PEAK : DIM;
+      lamps[0].blue.intensity = 0;
+    }
+    for (let k = own; k < lamps.length; k++) {
+      const car = near[k - own];
       const lamp = lamps[k];
       if (!car) {
         lamp.red.intensity = 0;

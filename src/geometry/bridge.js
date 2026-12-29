@@ -9,6 +9,7 @@ import {
 import { KERB_H, MARK_Y } from '../city/ground.js';
 import { MARKINGS_CLASSIC } from '../city/markings.js';
 import { MAT, fillMat, groundMat, stampMat } from '../city/procmat.js';
+import { paveRun } from '../city/walkslabs.js';
 
 // A bridge across the river: deck, edge beams, parapets, abutments and the paint down the middle.
 //
@@ -289,18 +290,20 @@ function clipHalf(poly, a, b, c) {
  * clipped outline rather than a sheared box (`stripedBar`): the nose is far deeper than a stripe
  * is wide, so a sheared box's clamped corners would cross their neighbours. Extrude winds its own
  * faces from the outline, so there is no hand-written triangle here to get backwards.
+ * `lean` -1 slants them the other way, along x - z.
  */
-function hazardPlate(x0, x1, z0, z1, y0, y1) {
+export function hazardPlate(x0, x1, z0, z1, y0, y1, lean = 1) {
   const dark = color('hazardDark');
   const light = color('hazardYellow');
   const parts = [];
   const rect = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
-  const lo = Math.floor((x0 + z0) / HAZARD_PITCH);
-  const hi = Math.ceil((x1 + z1) / HAZARD_PITCH);
+  const across = rect.map(([x, z]) => x + lean * z);
+  const lo = Math.floor(Math.min(...across) / HAZARD_PITCH);
+  const hi = Math.ceil(Math.max(...across) / HAZARD_PITCH);
   for (let k = lo; k < hi; k++) {
-    // HAZARD_PITCH * k <= x + z <= HAZARD_PITCH * (k + 1)
-    let poly = clipHalf(rect, 1, 1, HAZARD_PITCH * (k + 1));
-    poly = clipHalf(poly, -1, -1, -HAZARD_PITCH * k);
+    // HAZARD_PITCH * k <= x + lean * z <= HAZARD_PITCH * (k + 1)
+    let poly = clipHalf(rect, 1, lean, HAZARD_PITCH * (k + 1));
+    poly = clipHalf(poly, -1, -lean, -HAZARD_PITCH * k);
     if (poly.length < 3) continue;
     // Shape y is world z; a quarter turn about +X then sends the extrusion down from y = 0.
     const shape = new THREE.Shape(poly.map(([x, z]) => new THREE.Vector2(x, z)));
@@ -402,10 +405,10 @@ export function bridgeParts(span, rng, range = [0, 1], { capCut = false, foot = 
     // down the middle of it (Tyler, 2026-12-04). The drawbridge is flat and keeps its own.
     const walkFrom = rise > 0 ? Math.max(from, bankU) : foot[0];
     const walkTo = rise > 0 ? Math.min(to, 1 - bankU) : foot[1];
-    parts.push(groundMat(profiled(
+    parts.push(paveRun(profiled(
       loftedStrip(sign * span.half, sign * span.outer, length, rise, KERB_H, walkFrom, walkTo),
       embankWalkColour() ?? walkCol,
-    ), MAT.PAVING));
+    ), 'z', walkFrom * length, walkTo * length));
     // Its kerb face, turned in toward the carriageway where the driver sees it.
     parts.push(bakeColor(
       flankStrip(sign * span.half, length, rise, KERB_H, 0, -sign, foot[0], foot[1]), kerbCol,

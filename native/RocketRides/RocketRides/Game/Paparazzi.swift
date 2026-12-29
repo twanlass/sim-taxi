@@ -31,7 +31,7 @@ let FLEE_DIST = 20.0
 /// A car this long out with no picture taken yet comes on again, nearer, once it is out of frame.
 let CATCH_GIVE = 8.0
 /// In range for a picture, and the seconds between flashes.
-let SHOOT_DIST = 24.0
+let SHOOT_DIST = PITCH + 1.5
 private let SHOOT_GAP = (0.35, 0.9)
 private let ENTER_MIN = 16.0
 private let OFF_FRAME = 0.5
@@ -115,6 +115,7 @@ final class Paparazzi {
             rig.lastWreck = wreck
             return wreck
         }
+        car.guestMend = { [unowned rig] in rig.lastWreck = nil; rig.visible = true }
         car.paparazzi = true
         car.route = []
         car.chase = CHASE_SHARE

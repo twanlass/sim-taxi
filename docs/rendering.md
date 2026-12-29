@@ -256,7 +256,8 @@ panel (standing seam, on a 0.1 fall the ribs run down) and its store's walls (pl
 The ground wears it top-only (`groundMat` in city/ground.js and city/centralpark.js): paving slabs
 on every pavement and park walk, mown lawn (stripes, patchiness, clumps; no blades, which are
 sub-pixel) on the parks and medians, with `?matground=classic` turning just that half off. The
-river walks, every bridge's footways and the shore and park walks are paving too. The bridges'
+river walks, every bridge's footways and the shore and park walks are paving too, in slabs the full
+width of the walk ([city.md](city.md#sidewalk-width-sidewalks)). The bridges'
 decks and structure (soffit, edge beams, end caps, abutments) are cast concrete, the drawbridge's leaf
 included: the pattern reads the geometry's own position, so it rides a lifting leaf.
 The road slab (and its fade skirt, so nothing stops on a line at the coast) is asphalt: aggregate
@@ -1446,10 +1447,6 @@ What the WebGPU path draws today, and what it does not:
 - **The L train's fade and intro** (`game/gpultrain.js`) are terms of `maskNode`, the dither an
   arithmetic 4x4 Bayer off `screenCoordinate` (mirrored top to bottom against WebGL's), and the
   intro's movement a `positionNode`. The shadow pass gets the movement and not the discard.
-- **The cash note's back** is mixed in after the instance colour in GLSL, and three's node
-  materials multiply the instance colour on after `colorNode`: the node writes the finished colour
-  divided by the instance colour (`game/cashtrail.js`). Headless WebGL shows no backs to compare
-  with (SwiftShader answers `gl_FrontFacing` true on both sides).
 - **Pipelines built mid-run are the port's stutter, and the warm-up has to cover states, not just
   materials.** WebGPU builds a pipeline per (shader, transparent, depthWrite, side, winding, pass),
   so a flip that is free in WebGL is a synchronous build. On the phone that was ~4 frames over
@@ -1542,7 +1539,7 @@ What the WebGPU path draws today, and what it does not:
   blast, the ghost rims, the cash notes) is `instanceAlpha()`: an `opacityNode` set on the built-in
   material, which three copies across when it converts one. The fireball's facet shading runs at
   `userData.finish`, a seam added to the output stage where a patch after `<dithering_fragment>`
-  ran (`installNodeGrade`, `game/gpufog.js`). Not ported: the cash notes' back colour.
+  ran (`installNodeGrade`, `game/gpufog.js`).
 - **The page's small WebGL canvases keep GLSL materials.** The startup splash, the taxi and rider
   finders and the cargo chip are plain `WebGLRenderer`s, which cannot draw a node material: the
   splash threw on the game's taxi before the game was imported and the page stayed black, on every
@@ -2359,8 +2356,8 @@ Three parts, none of them geometry on the city:
   It is compiled into every prop shader on a dry run too, idle behind a uniform branch at
   `uSnow.x <= 0`, so weather can bring snow in mid-run without relinking the city's programs
   (`snowCompiledIn`; `?snowshader=classic` compiles it only on a snow day).
-- **The tracks** (`stamp` in game/snow.js). A 512² byte map over `MAX_SPAN + 10` units, 0.27 a
-  texel, painted on the CPU where each car's four tyres rolled since the last frame (a 0.5-wide
+- **The tracks** (`stamp` in game/snow.js). A 640² byte map over 187 units, 0.29 a
+  texel, out past the ring road and the apron to everywhere free drive lets a wheel go (`EDGE_REACH`), painted on the CPU where each car's four tyres rolled since the last frame (a 0.5-wide
   tread, max-blended, so a lane driven twice is no deeper than once) and uploaded at most 12 times a
   second. The cover reads it below y 0.3 to 0.6 and turns the snow there into dark slush: the street's
   own colour at 60%, three tenths of the way to grey. A CPU map rather than a GPU render target because
@@ -2428,6 +2425,26 @@ nothing for the player; a player who follows it gets a dry road. Measured: 158 u
 **The route band** is painted over snow rather than added (`SNOW_ROUTE_OPACITY` 0.62, normal
 blend): additive over white is white, and the band went to a glare. `?blend=` still wins.
 
+### The paint exhaust's trail — `game/painttrail.js`
+
+The shop part that paints the streets ([gameplay.md](gameplay.md#parts-on-the-street)). The paint is a map rather
+than marks: 640² texels of a byte over the same 187 units as the snow's tracks, painted on the CPU and uploaded
+at most 15 times a second. So a whole shift of driving costs what one stripe does. There is no pool to run out,
+no overdraw, and road, curb, lawn and bridge deck wear one coat. The only new draws are the pipes and the blobs in the air.
+
+- **A texel holds how far inside the paint it is**, 0.5 at the edge and 1 from `SOFT` 0.6 units in, and the shader cuts
+  it at 0.5. That draws a clean curve at any zoom off texels 0.29 of a unit wide, and the slope beside the edge is what is lit: a
+  second read a step toward the light gives a dark side and a thin white line just inside the other. Paint goes
+  down by `max`, so a street driven twice is no thicker.
+- **It is read by every surface that wears the snow** (`TRAIL_GLSL` in util/geo.js, `util/gputrail.js` for WebGPU),
+  after the snow, so it lies on top of it. Vehicles and water stay out for the snow's reasons. Below y 0.75 only, except on
+  the bridge decks (`SNOW_DECK`). Idle behind a uniform branch until something is painted. `?snowshader=classic` compiles it
+  out along with the snow, and the part then paints nothing.
+- **One shift's paint at a time**, wiped while the screen is black between them. The last shift's used to stay in a second
+  channel and break up over 40 s under the new color, and two colors at once was too much to read the street through.
+- **Three colors, `trailInks` in palette.js**: pink, violet, orange. Blue and turquoise were tried and dropped: a city
+  painted blue reads as flooded, and turquoise and lime sit too near the green of a waiting rider.
+
 ### The holidays — `game/holidaylights.js`, the fir in `city/props.js`
 
 In December and January, by the device's date (`HOLIDAY_MONTHS`/`getHoliday` in util/shot.js,
@@ -2475,9 +2492,8 @@ About a third of the others are children, at three-quarter size. `?skating=class
 
 **The taxi wears a Santa hat** (`geometry/santahat.js`, `setSantaHat` from main.js beside
 `setHoliday`): an oversized one, ~14px tall at play zoom over a ~31px car, on the back of the roof
-with its tip and pom-pom flopping back over the boot. It sits *beside* the roof sign rather than
-replacing it, because the sign is the car's only fare read; the sign moves 0.32 forward to the front
-of the roof to make room. Fur band, bent red cone (a hand-wound tube the probe checks face by face)
+with its tip and pom-pom flopping back over the boot. The roof sign comes off for it, as for any
+hat on the roof: until 2026-12-28 the sign stood in front of it instead, over the windshield. Fur band, bent red cone (a hand-wound tube the probe checks face by face)
 and pom in Santa's own `santaRed`/`santaFur`, matte. Smooth normals. The band stays put and the cone leans on an
 underdamped spring off the car's acceleration, back under a boost and forward under a brake, with a
 slow idle sway; a hard speed change (Loco's kick, a brake) also knocks the whole hat into a squash
@@ -2669,6 +2685,11 @@ focus is off while it is inked.
 **The weight of a line says something** in the four looks built on `tone` (Dots). The frame's second attachment had
 a channel free, and it carries whose each pixel is (`game/inkclass.js`): scenery, ground, rider, police, traffic,
 taxi. Transparent things that write no depth (a headlight's pool, a disc on the road) stay scenery.
+A thing too faint to see that still writes depth is the opposite case, because the ink outlines the depth: the garage's
+repair keeps an invisible ball in its dust, and it came out as a glass bubble round the taxi. The class blends by alpha
+like the rest of the frame, so such a mesh has to write it whole (`inkStamp`, and `InkClass.stamps` in the app).
+The app leaves the class out of a blend altogether, so it writes the taxi's roof sign whole too: that is blended for
+good, to fade, and without a class of its own the outline of the roof behind ran straight across it.
 
 - `heavy`: a 2 px outline round everything that drives, thinner lines on the city, and no dots or black on car paint.
 - `yours`: a white ring outside the black on the taxi and waiting riders, a red one on police.
@@ -3412,29 +3433,30 @@ It is a **flutter** pool, and every difference from the three above follows from
   (0.22–0.45 units, about once a second), tilting its leading edge up at each end and scooping down
   through the middle. That motion is what says "paper"; a random-axis tumble says "flake", and a
   0.02 plate tumbling freely spends a third of its frames edge-on, which is nothing.
-- **It is a shallow V, two-sided.** Two quads meeting along the long axis, each wing rising 0.09 —
-  so the outline changes as it rocks rather than being a rectangle at every angle. `DoubleSide`,
-  with the back painted 35% of the way to `cashBack` off `gl_FrontFacing`, so the pale flash is a
-  real back instead of a colour rolled per instance to fake one. That makes the winding a *colour*
-  question — a reversed triangle swaps which side is green — so `tools/probe.mjs` asserts +y is the
-  front from the winding.
+- **It is the counter's own banknote.** `game/billart.js` is the one drawing of the bill, and
+  [the pile beside the counter](gameplay.md#the-cash-stack) and the street's notes and bundles all wear
+  it (Tyler, 2026-12-28: "reuse the same cash bills that we're using in the HUD in the top left so they
+  match"). The street's copy is one 288 x 384 sheet (`game/billtexture.js`): the portrait side, the back,
+  the cut edges of a stack, and a blank white row for whatever wears its vertex colour alone.
+- **It is a shallow V, two-sided.** Two quads meeting along the long axis, each wing rising 0.09,
+  so the outline changes as it rocks rather than being a rectangle at every angle. The back is a
+  second set of triangles facing down with its own row of the sheet, so neither renderer nor the native app
+  needs a shader patch for it. `tools/probe.mjs` asserts from the winding that the portrait is up.
 - **Lit, not additive, not bloomed.** Money reflects light rather than emitting it. Additive over
   dark asphalt comes out as a glowing sliver, and a glowing banknote is a firefly; *unlit* is the
   same mistake in a quieter form — a note drawn at its full palette value whatever the sun is doing
-  reads as emissive at golden hour. It is a Lambert like the dust, but **not** flat-shaded: a note is two-sided, and a flat-shaded
-  back face takes its normal from a screen-space derivative and lights as if the sun were behind
-  it. Real per-face normals, which Three flips for the back face itself.
+  reads as emissive at golden hour. It is a Lambert with real per-face normals on both sides.
 - **It settles rather than bounces**, and onto a floor passed in per note the way a spark's is, so a
   getaway over a bridge drops its notes on the **deck**. It is recovered from what main.js passes
   (`y − TAXI_TAILPIPE_HEIGHT + ROAD_Y`), and the probe checks every settled note and bundle is on it.
 
 **And a few wrapped bundles go with it.** Three with each press and one at the start of about a
-third of the gusts: a brick of notes the note's footprint and 0.26 deep, with a white `cashBand`
+third of the gusts: a brick of notes the note's footprint and 0.26 deep, a printed bill on top and cut edges down the sides, with a white `cashBand`
 0.32 wide round its middle standing 0.015 proud so it never shares a plane with the brick. They are the other
 weight — gravity 24 against the notes' 7, one bounce at 0.32, then they slide to a stop and flop onto
 their broad face — and they are there because a single note at 7px can only ever be a green fleck,
-where a banded brick reads as money at any zoom. `propMaterial` rather than unlit, like the
-roadworks cones: they are solid props lying on the road. They **cast no shadow**, which was tried —
+where a banded brick reads as money at any zoom. Lit like the notes:
+they are solid props lying on the road. They **cast no shadow**, which was tried —
 a 0.26-tall caster at golden hour lands its shadow most of two units off its own base, detached by
 the sun's `normalBias`, and reads as a dark smudge with nothing above it. They shrink away after
 3.4s on the road rather than fading, because a translucent brick would be the one see-through
@@ -3447,36 +3469,23 @@ go looking for):
 
 | | now | why |
 |---|---|---|
-| Size | **0.88 × 0.48** (6.8 × 3.7px) | Much bigger and the notes stop reading as a shower of small things and start reading as a few large ones; density and alpha are what make it visible, and with those right a note can look like paper. |
+| Size | **0.96 × 0.44** (7.4 × 3.4px) from the robber's sack, 1.25 times that (`TRAIL_SCALE`) behind the taxi | The counter's note's own proportions, so the print is not squashed. The sack is filmed close; the getaway is seen from further back, where the same note was a plain green slip. Much bigger and the notes stop reading as a shower of small things and start reading as a few large ones; density and alpha are what make it visible, and with those right a note can look like paper. |
 | Rate | **a gust clock**: 39/s for 0.16–0.44s, then 3.5/s for 0.14–0.42s, each drawn fresh (~22/s mean) | A flat rate is a rope paid out of the back of the car, and a constant anything reads as a machine. The lull is a trickle rather than silence — at zero the stream visibly stops, which reads as the effect switching off. |
 | Pool | 160 | the gust peak, the kick, and the notes lying on the road. |
 | Life | 2.4s in the air, fading from 74% | Money should hang. Fading earlier spends most of the effect half-transparent. |
 | On the road | half the notes that come down stay down (`GROUND_STAY`) ~7s, fading over the last 1.5s; a landed bundle lies 7s | A getaway leaves a line of cash across town behind it rather than a cloud that follows the car. |
 | Tumble | **a flip, then a leaf swing** | A note is a 0.02 plate and is **invisible edge-on**. The flip lands on a whole number of half turns; the swing never goes past 0.7 rad of tilt. |
-| Colour | **a spread**, `cashNote` → `cashShade` | See below. |
+| Colour | the printed bill, times `billLight` × `BILL_LIFT` (2.6), each up to 20% darker (`WORN`) | See below. |
 | The press | a 12-note, 2-bundle kick; a gust throws a bundle 15% of the time | An effect that only ramps up says nothing on the frame the button went down, and that is the frame the player is looking at. |
 
-The **colour** is set against the ground the notes land on: `asphalt` is luma 104 and the lane
-dashes painted all over it are 210, so a paler, greyer note sits *between* the road and the paint it
-is competing with. At 179 with full saturation it is nowhere near the dashes in hue and half again
-the road in value. The pale back is 232 — brighter than the dashes — because the flash as a note
-turns over is what catches an eye that is on the road ahead.
-
-**The face is a spread rather than a swatch.** Every note rolls its own colour between `cashNote`
-and `cashShade` — *down* from the bundles' green, not up toward white: lit, a flat card square to
-the sun already comes out brighter than a bundle in the same green, and a spread toward white on top
-of that reads as emissive. The back is mixed only 35% of the way to `cashBack` for the same reason.
-That is a different job from `cashBack`, which is the note's real back and is only ever seen when
-the note is turned over; the face spread is there so 160 notes are 160 slightly different notes
-rather than 160 copies of one colour, which at this size is the difference between a shower and a
-texture. The roll is **squared** toward the saturated end: a uniform draw puts as much of the shower at the
-pale end as the green one and the trail washes out, where `t²` keeps the mass on `cashNote` and lets
-the pale ones be the highlights they are meant to be.
-
-Measured on a rendered frame rather than argued: counting pixels that are bright green with more
-blue than red (which separates a banknote from park grass, whose blue sits *below* its red), a
-getaway frame scores **937** against **0** on a frame with no robbery in it — and that is with the
-headless page throttled to a fraction of the note count a real 60fps hold produces.
+The **colour** is the bill's own, times `billLight` and `BILL_LIFT`. The city's golden sun takes the pale
+sage paper to olive, so `billLight` is that sun's complement, a pale blue, and the lift puts back the
+brightness a lit card loses against the counter's unlit one: float instance and vertex colours carry a
+multiplier past 1. Together they land sunlit paper on the counter's pale mint. A green tint with no lift was
+the first cut, and left the notes a much stronger green than the counter's. It is tuned at the parked golden
+hour; with the cycle switched on, noon runs it toward white. Each note is then up to 20% darker than that, so
+160 notes are not 160 copies of one card. They were plain mint cards until 2026-12-28
+([history](rendering-history.md#the-getaways-cash-trail--gamecashtrailjs)).
 
 **Fed before it is ticked**, which is the one ordering that matters here. The pool writes an
 instance matrix only in its update pass, so a stream fed after it draws every note one frame late —
@@ -3609,6 +3618,10 @@ Its envelope is 0.05s up and 0.16s down — the attack answers a button press, a
 well inside `BOOST_COOLDOWN` so the flame never outlasts the mode. A wrecked taxi drops it
 immediately, the same bail `traffic.taxi.boost` gets.
 
+**It is on the replay's tape** (`tapeRoots`), so the highlight reel and the crash replay burn it where the run did.
+The tape records nodes and not materials, so each layer's color and opacity ride along as an off-scene node's
+position and scale, and `fromTape` puts them back on the material after every write.
+
 History: [the first `HALF_W`](rendering-history.md#the-tailpipe-plume--gamelocoflamejs).
 
 ### The wind off Big Air — `game/airtrails.js`
@@ -3622,7 +3635,8 @@ are left in the air where each corner has been, so the roll winds them into a he
   the ribbon is the last 0.6 s of them, about 18 units, through a Catmull-Rom curve. Straight from point to point
   it had corners in it at 30 fps, where a frame is 20° of roll.
 - **The highlight reel shows them too**, from its own angles: it asks for the clip's second (`onFrame`) and the
-  ribbon is turned to that camera. The crash replay leaves them out.
+  ribbon is turned to that camera. The last few flights' points are held, and older ones only where a reel clip
+  covers them (`keeps`), as the best jump of a run can be its first. The crash replay leaves them out.
 - **The corner is worked out from the arc, the pitch and the roll**, and not read off the drawn body, which has
   Loco's shiver on top: a quarter of a unit up and down a frame, and a kink in the line for each.
 - **Strength goes with height**, in from 0.4 off the road to full at 1.6, so they fade in at the ramp and out
@@ -5447,34 +5461,46 @@ div is rotated the svg's own +x is the pointing direction. Pooled slots are stag
 `1.3 × 0.618` s so several arrows never throb in step. Off under `prefers-reduced-motion` and
 `?arrowpulse=classic`.
 
-**They knock with the pie.** When the rider's pie loses a slice, its arrow swells by the same
+**An arrow beside a pie knocks with it** (`?edgearrow=classic`). When the rider's pie loses a slice, its arrow swells by the same
 `sliceKnockScale` on the same 0.36s beat (`followKnocks`). It is a Web Animation on the svg with its
 first and last keyframes left implicit, so for its length it *replaces* the nudge rather than adding
 to it, lifting off and handing back wherever the nudge is. A pooled arrow that has just changed
 fares, or just come back on screen, takes the count without knocking.
 
-**A waiting rider's mark is their own 3D pie, on the edge** (the edge pie, 2026-12-23;
-`?edgepie=classic` brings back the pin described below). The crystal over the rider's head is
+**A waiting rider's mark is their own 3D icon, on the edge** (2026-12-23; `?edgepie=classic` brings
+back the pin described below): the head, bolt, star or pie over them, in its own colour. The icon over the rider's head is
 projected each frame, clamped into the pointers' band, and the difference unprojected into a world
 offset (`setShift` in `game/faremarker.js`), so it slides along the frame edge while the rider is
 out of frame and glides back over their head as they come in, with no hand-over between two clocks.
 The same offset brings it up to 60 units toward the camera (invisible under the orthographic
 projection, and what keeps it in front of the building at that pixel) and resizes it to 32px across,
-the arrow's size (Tyler: "scaled down to match the arrow"), both ramped over the first 36px so
-neither steps. A separate small arrow (`.is-edge`, 32px) stands at
-the pie's rim aimed at the rider's disc, and fades out over 24px as the disc comes into frame.
+both ramped over the first 36px so neither steps.
+
+**There is no arrow beside it** (Tyler, 2026-12-26: "use the icon + color; prob doesn't need to arrow
+either"). The icon parks on the side of the frame nearest its rider and slides along it, so where it
+sits is the direction. It parks 30px from the glass (`EDGE_ICON_MARGIN`; 64px at the top, under the
+cash and the shift bar) rather than in the arrows' 72px Joystick band: that far in, with no arrow, it
+read as a rider standing on the street under it. The sides are measured from the glass and not the safe
+area, because a phone held sideways insets both by the cutout's 62px and that put the icon out over the
+fog (Tyler, 2026-12-26: "More rogue markers"); on the side that has the cutout it steps in round it
+(`cutoutStep`). Its pooled div stays, empty (`.is-bare`), as the pad
+a tap lands on. The bank's rider and Santa keep a small arrow, because nothing stands over them in the
+world to slide (`marker.hasIcon`); it stands exactly where their icon would, so it clears the shift bar and
+the cutout as well. `?edgearrow=classic` puts the arrow (`.is-edge`, 32px, at the icon's rim,
+fading over 24px as the disc comes into frame) and the old band back.
+
 Two riders off in nearly the same direction would clamp to the same spot, so the parked pies are
 spread along the band (`spreadAlongBand`): any run closer than 48px round the band's perimeter is
 laid out at exactly 48px about its own middle. It is continuous, so a pair eases apart rather than
 jumping, and two pies crossing swap through a point where neither moves (Tyler, 2026-12-24).
 
-**The farther the rider, the smaller the edge mark** (`edgeSizeFor`, Tyler, 2026-12-26). The pie and its
-arrow are full size, 32px, within 40 units of the taxi and shrink linearly to 60% at 120, fading
+**The farther the rider, the smaller the edge mark** (`edgeSizeFor`, Tyler, 2026-12-26). The icon is
+full size, 32px, within 40 units of the taxi and shrink linearly to 60% at 120, fading
 to 55% opacity on the same distance (`edgeFadeFor`), so the biggest, most solid one on the frame is
 the nearest rider. Draining the colour instead was tried: the black outline stayed at full strength,
 and the hue it dulled is the clock. Distance is |dx| + |dz|, the streets' own measure,
 and it is absolute rather than a ranking, so two riders about as far off look about the same. The
-arrow's hit pad keeps its size. It never appears beside the 75% pie of
+tap pad keeps its size. It never appears beside the 75% pie of
 [a rider you can't take yet](gameplay.md#the-board-steps-back-while-the-seat-is-full): with the seat
 full no rider has an edge mark at all. `?edgesize=classic` draws them all at full size and solid.
 

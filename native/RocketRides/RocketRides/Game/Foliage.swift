@@ -28,6 +28,8 @@ struct FoliageHit {
     var color: V3
     /// The trunk post's radius; 0 on the default path (`TREE_WALL = !TREE_SWAY`).
     var post: Double
+    /// On a river bank: smaller than the parks' trees, and it bends too.
+    var bank = false
     var inside = false
 }
 
@@ -46,7 +48,7 @@ final class Foliage {
         let s = ambient.section("foliage")
         self.init(hits: s["hits"].list.map {
             FoliageHit(kind: $0["kind"].string, x: $0["x"].num, z: $0["z"].num, y: $0["y"].num, r: $0["r"].num,
-                       color: $0["color"].vec3, post: $0["post"].num)
+                       color: $0["color"].vec3, post: $0["post"].num, bank: $0["bank"].exists && $0["bank"].bool)
         }, bodyR: s["bodyR"].num, bloom: ambient.colors("bloom"))
     }
 
@@ -88,7 +90,7 @@ final class Foliage {
             if car.staged || speed < FOLIAGE_MIN_V { continue }
             if f.kind == "tree" {
                 // A third at a crawl, full at 16 u/s (the gas top), on up to STRENGTH_MAX at the Loco top.
-                if let treeSway, f.r >= BIG_TREE_R { treeSway.kick(f.x, f.z, vx, vz, 0.35 + speed / 16) }
+                if let treeSway, f.r >= BIG_TREE_R || f.bank { treeSway.kick(f.x, f.z, vx, vz, 0.35 + speed / 16) }
                 // 9 at a crawl to 25 at the Loco top: a crown torn through at speed is a shower.
                 leaves.burst(f.x, f.y, f.z, f.r, f.color, Int(min(25, 8 + jsRound(speed * 0.9))),
                              vx: vx, vz: vz, groundY: FOLIAGE_GROUND_Y)

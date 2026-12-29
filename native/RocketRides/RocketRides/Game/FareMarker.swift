@@ -81,6 +81,8 @@ final class FareMarker {
     /// mark, or nil; and the fixed hue it and the disc wear, which locks both off the urgency scale.
     private(set) var glyph: String? = nil
     private var fixedHue: String? = nil
+    /// The glyph is an ordinary rider's single head: its hue is fixed too, but gives way to a claim.
+    private var plain = false
     /// The disc on the kerb.
     let ring: TargetRing
     // LOOK: material state. `color` is the crystal's colour and emissive (one hue at two strengths);
@@ -129,16 +131,31 @@ final class FareMarker {
         if !mysteryVisible && glyph == nil { return }
         mysteryPosition = meshPosition
         mysteryScale = meshScale
+        func times(_ a: SIMD4<Double>, _ b: SIMD4<Double>) -> SIMD4<Double> {
+            SIMD4(a.x * b.w + a.w * b.x + a.y * b.z - a.z * b.y,
+                  a.y * b.w + a.w * b.y + a.z * b.x - a.x * b.z,
+                  a.z * b.w + a.w * b.z + a.x * b.y - a.y * b.x,
+                  a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z)
+        }
+        if glyph != nil {
+            // The step-back stills it, as it does the bob.
+            let still = 1 - bg
+            let at = (elapsed + phase) * RiderGlyph.TURN_RATE
+            let trail = sin(at - RiderGlyph.TURN_TRAIL) * still
+            let yaw = sin(at) * RiderGlyph.TURN_ANGLE * still / 2, roll = -trail * RiderGlyph.TURN_LEAN / 2
+            // BILLBOARD * rotZ(roll) * rotY(yaw), the web's Euler 'ZYX'.
+            mysteryQuaternion = times(FareMarkerConsts.BILLBOARD,
+                                      times(SIMD4(0, 0, sin(roll), cos(roll)), SIMD4(0, sin(yaw), 0, cos(yaw))))
+            mysteryPosition += FareMarkerConsts.RIGHT * (trail * RiderGlyph.TURN_SWAY)
+            return
+        }
         // rock.setFromAxisAngle(WORLD_Y, a); quaternion = rock * BILLBOARD
         let half = sin((elapsed + phase) * Diamond.ROCK_RATE) * Diamond.ROCK_ANGLE / 2
         let a = SIMD4<Double>(0, sin(half), 0, cos(half))
-        let b = FareMarkerConsts.BILLBOARD
-        mysteryQuaternion = SIMD4(
-            a.x * b.w + a.w * b.x + a.y * b.z - a.z * b.y,
-            a.y * b.w + a.w * b.y + a.z * b.x - a.x * b.z,
-            a.z * b.w + a.w * b.z + a.x * b.y - a.y * b.x,
-            a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z)
+        mysteryQuaternion = times(a, FareMarkerConsts.BILLBOARD)
     }
+    /// How far off its resting height the mark hangs: a glyph floats, the pie and the question mark bounce.
+    private func hover(_ t: Double) -> Double { glyph != nil ? RiderGlyph.float(t) : Diamond.bounceOffset(t) }
     private func applyBackground() {
         ring.setAway(bg)
         emissiveScale = 1 + (BACKGROUND_GLOW - 1) * bg
@@ -174,15 +191,17 @@ final class FareMarker {
     func ringLeaving() -> Bool { ring.isLeaving() }
     /// A robo-taxi has (or no longer has) this rider locked: the disc and the pie go cyan.
     func setClaimed(_ on: Bool) {
-        if on == claimed || vipMarked || fixedHue != nil { return }
+        if on == claimed || vipMarked || (fixedHue != nil && !plain) { return }
         claimed = on
-        let colour = on ? UrgencyPalette.roboGlow : fareColor(level)
+        let colour = on ? UrgencyPalette.roboGlow : fixedHue ?? fareColor(level)
         ring.setColor(colour)
         color = colour
     }
     func settleRing() { ring.settle() }
     func isVip() -> Bool { vipMarked }
     func getFill() -> Double { fill }
+    /// Whether anything stands over the rider: false for the bank's, who waits under the HUD's "!".
+    func hasIcon() -> Bool { meshVisible || mysteryVisible || glyph != nil }
     func isKicking() -> Bool { kickPending || kickAt != nil }
     func isKnocking() -> Bool { knockPending || knockAt != nil }
     /// Slices left on the pie, and how many knocks it has given (the off-screen arrow reads both).
@@ -206,6 +225,7 @@ final class FareMarker {
         vipMarked = vip
         claimed = false
         fixedHue = special?.colour
+        plain = special?.plain ?? false
         glyph = special?.glyph
         let openColour = fixedHue ?? fareColor(nextLevel, vip)
         color = openColour
@@ -237,7 +257,7 @@ final class FareMarker {
         ring.position = SIMD3(x, FareConsts.KERB_H + RING_Y, z)
         ring.appear()
         meshScale = 1 + (BACKGROUND_SCALE - 1) * bg
-        meshPosition = SIMD3(0, Diamond.bounceOffset(phase) * (1 - bg), 0)
+        meshPosition = SIMD3(0, hover(phase) * (1 - bg), 0)
         poseMystery(0)
         groupVisible = true
     }
@@ -350,7 +370,7 @@ final class FareMarker {
         let pulse = secondsLeft <= PULSE_BELOW_S ? PULSE_AMPLITUDE * (0.5 + 0.5 * sin(elapsed * PULSE_HZ * Double.pi * 2)) : 0
         meshPosition = SIMD3(
             FareMarkerConsts.RIGHT.x * shake,
-            Diamond.bounceOffset(elapsed + phase) * (1 - bg) + kick * Diamond.KICK_HOP,
+            hover(elapsed + phase) * (1 - bg) + kick * Diamond.KICK_HOP,
             FareMarkerConsts.RIGHT.z * shake)
         let knockOrKick = max(kick * Diamond.KICK_SCALE, knock)
         meshScale = (1 + knockOrKick + pulse + pop * POP_SCALE_DIAMOND) * (1 + (BACKGROUND_SCALE - 1) * bg)

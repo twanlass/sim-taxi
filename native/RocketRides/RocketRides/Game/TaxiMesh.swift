@@ -11,7 +11,7 @@ final class TaxiMesh {
     let parts: TaxiPartsRig
     /// The shop's other parts (Game/PartsMesh.swift), on the player's own taxi; a stand-in's stay hidden.
     let street: PartsMesh?
-    private let frontBumper: KitNode?, hood: KitNode?, hoodCut: KitNode?
+    private let frontBumper: KitNode?, hood: KitNode?, hoodCut: KitNode?, hoodRocket: KitNode?
     private let steered: [KitNode]
     private let brakeLights: [KitNode]
     private let turnLeftLight: [KitNode]
@@ -32,10 +32,8 @@ final class TaxiMesh {
     /// Day, or `-snow`), which every taxi wears, the clips' stand-ins too, as every `createTaxiMesh`
     /// on the web reads the module's flag. Game sets it with the weather (`makeWeather`).
     static var holiday = false
-    /// geometry/santahat.js `SIGN_FORWARD`: how far up the roof the sign moves to make room for the hat.
-    static let SIGN_FORWARD: Float = 0.32
-    /// The hat's parts (the kit's `taxi-santa-hat`, cloned onto the taxi) and the sign it shares the
-    /// roof with; nil where the kit has no hat.
+    /// The hat's parts (the kit's `taxi-santa-hat`, cloned onto the taxi) and the sign that
+    /// comes off for it; nil where the kit has no hat.
     private var hat: (anchor: KitNode, body: KitNode, pivot: KitNode)?
     private let roofSign: KitNode?
     /// The sign's pop group and its two parts (roofsign.js `pop` > base, lens), posed off
@@ -81,6 +79,7 @@ final class TaxiMesh {
         frontBumper = kit.node("taxi-bumper-front", under: g)
         hood = kit.node("taxi-bonnet-chequer", under: g)
         hoodCut = kit.node("taxi-bonnet-cut", under: g)
+        hoodRocket = kit.node("taxi-part-hood-rocket", under: g)
         steered = ["taxi-wheel-right", "taxi-wheel-left"].compactMap { kit.node($0, under: g) }
         brakeLights = (0..<2).compactMap { kit.node("taxi-brake-\($0)", under: g) }
         turnLeftLight = (0..<2).compactMap { kit.node("taxi-turn-left-\($0)", under: g) }
@@ -133,8 +132,10 @@ final class TaxiMesh {
     func wear(_ fit: TaxiFit) {
         parts.set(fit)
         frontBumper?.visible = !fit.bar
-        hood?.visible = !fit.engine
-        hoodCut?.visible = fit.engine
+        hood?.visible = !fit.engine && !fit.jet
+        hoodCut?.visible = fit.motor
+        hoodRocket?.visible = fit.jet
+        hoodRocket?.scale = SIMD3(repeating: fit.jet ? 1 : 0)
     }
 
     func setSteer(_ angle: Double) {
@@ -151,15 +152,17 @@ final class TaxiMesh {
         for pod in turnRightLight { level(pod, turnRightLevel) }
     }
 
-    /// The hat on (a holiday) or off, and the roof sign forward of it or back in its place
-    /// (geometry/taxi.js: the sign at `x + SIGN_FORWARD` while the hat is out, and home under a shop hat,
-    /// whose crown only holds it there), posed off the spring:
+    /// The hat on (a holiday) or off, and the roof sign off for it or for a shop hat on the roof itself
+    /// (geometry/taxi.js `dressRoof`), posed off the spring:
     /// the cone's lean and sway about its pivot, the body's squash. Every frame the taxi is drawn,
     /// since a clip's stand-in is put back to its baked pose between takes (`kitRestore`).
     func poseHat() {
         poseSign()
         let on = TaxiMesh.holiday && hat != nil && street?.hidesHoliday != true
-        if let sign = roofSign { sign.position.x = street?.signX ?? sign.rest.position.x + (on ? TaxiMesh.SIGN_FORWARD : 0) }
+        if let sign = roofSign {
+            sign.position.x = street?.signX ?? sign.rest.position.x
+            sign.visible = !on && street?.hatOnRoof != true
+        }
         guard let hat else { return }
         hat.anchor.visible = on
         guard on else { return }

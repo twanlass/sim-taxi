@@ -45,6 +45,26 @@ export async function openGame({ base, query, width = 852, height = 393, dpr = 1
   return { browser, page };
 }
 
+/**
+ * What the app has not ported, which a bake leaves off the map: standing in the city it would be a fence that
+ * is never hit, or a ramp that is not one.
+ */
+export const NOT_PORTED = '&fences=classic&ramptruck=classic&robolook=classic&spook=classic';
+
+/**
+ * A standing park bench is part of the parks' own mesh on the web, folded out of it when the taxi hits it
+ * (`standBench`, city/props.js). The app's city buffers never change, so there every bench is a body in the
+ * kit from the start and the parks' mesh is baked without them. Before the first key is read.
+ */
+export const foldBenches = (page) => page.evaluate(() => {
+  for (const p of window.__taxi.street.streetProps.props) {
+    if (!p.standIn) continue;
+    p.standIn(false);
+    p.standIn = null;
+    p.body.visible = true;
+  }
+});
+
 /** The uber shader's state and the AO constants, which a dump carries in its header. */
 export async function lookState(page) {
   const proc = await page.evaluate(async () => {
@@ -632,7 +652,7 @@ export function graft(dump, parts, name, { visible = false } = {}) {
 
 /**
  * Rewrites the top-level subtree `name` of `dump` in place from `part` (`{ header, blob, root }`, as
- * `graft` takes): every node's transform and every draw's geometry. The nodes keep their indices, so
+ * `graft` takes): every node's transform and every draw's geometry and material. The nodes keep their indices, so
  * what finds them by name or position in the tree finds them still. A mesh the game has gained is added at
  * the end, under the same parent. Throws unless the kit's nodes are all still there, those of one name in the same order. The old geometries stay in the file, drawn by nothing, until the next
  * full bake. Answers how many draws were rewritten.
@@ -681,7 +701,9 @@ export function swapSubtree(dump, part, name) {
     Object.assign(node, { position: src.position, quaternion: src.quaternion, scale: src.scale });
     if (node.draw == null) return;
     const d = fresh[src.draw - draws];
-    Object.assign(h.draws[node.draw], { geometry: d.geometry, world: d.world, key: d.key });
+    // All of the new draw but where it hangs: the look can change as well as the shape.
+    const old = h.draws[node.draw];
+    h.draws[node.draw] = { ...d, top: old.top, node: old.node };
   });
   return drawn;
 }

@@ -43,7 +43,19 @@ enum InkClass {
     /// the figure). A lamp is not here: with no owner it wore a ring of its own on the back of the car.
     private static let unlined = ["ghost", "-glow", "blast", "cone", "chips", "ringrim", "ringfill", "ringsweep", "ringdot", "crystal", "mystery", "bubble"]
 
+    /// The garage's repair (geometry/repairstorm.js): the smear of the taxi, and the ball that draws nothing and
+    /// writes the depth the dust stands at, which the ink outlined as a glass one. No line on either, nor on the
+    /// room behind them. They are blended, and a blend leaves the class alone, so theirs is written over it (`Want.stamp`).
+    private static let whirl: Set<String> = ["garage-storm-depth", "garage-storm-paint", "garage-storm-trim"]
+    /// The taxi's roof sign fades, so it is blended for good (roofsign.js), and solid the rest of the time: with its class
+    /// left out, the outline of the roof behind ran straight across it. Its two meshes have no names, and are the only
+    /// blended ones under the taxi that write depth.
+    static func stamps(_ name: String, top: String?, transparent: Bool, depthWrite: Bool?) -> Bool {
+        whirl.contains(name) || (top == "taxi" && transparent && depthWrite == true)
+    }
+
     static func of(name: String, top: String?, transparent: Bool, depthWrite: Bool?, cutout: Bool) -> Float {
+        if whirl.contains(name) { return card }
         if transparent && depthWrite != true { return 0 }
         if pools.contains(name) { return traffic }
         if name == "carSirenHousing" || name == "carPoliceCab" { return cop }
@@ -52,7 +64,8 @@ enum InkClass {
         if top == "ground" { return ground }
         let plain = name.lowercased()
         if unlined.contains(where: { plain.contains($0) }) { return 0 }
-        if top == "taxi" || top == "taxi-santa-hat" { return taxi }
+        // A shop part grafted into the kit has the graft for its top (docs/native.md).
+        if top == "taxi" || top == "taxi-santa-hat" || name.hasPrefix("taxi-part-") { return taxi }
         if top.hasPrefix("fareSlot") { return person }
         if top == "police-cruiser" { return cop }
         return vehicles.contains(top) ? traffic : cutout ? card : 0

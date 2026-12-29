@@ -153,7 +153,7 @@ final class TaxiFx {
         skids.geometries().merging(wetTracks.geometries()) { a, _ in a }.merging(turfTracks.geometries()) { a, _ in a }
     }
 
-    private func onGrass(_ x: Double, _ z: Double) -> Bool { lawn?.onGrass(x, z) ?? false }
+    func onGrass(_ x: Double, _ z: Double) -> Bool { lawn?.onGrass(x, z) ?? false }
 
     private func sfx(_ name: String, gain: Double? = nil, rate: Double? = nil) { onEvent(.sfx(name, gain: gain, rate: rate)) }
     private func haptic(_ name: String) { onEvent(.haptic(name)) }
