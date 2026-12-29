@@ -91,6 +91,7 @@ final class GameDriveActions: GameUIActions {
         if game.skipOpening() { print("[pad] past the opening"); return }
         if game.shiftStart.card != nil { print("[pad] past the shift's start") }
         game.shiftStart.skip()
+        game.shiftStrips.tap()
     }
     func padAsking() -> Bool { game?.story?.raceAsking() ?? false }
     func padAnswer(_ yes: Bool) { if padAsking() { game?.story?.raceReply(yes ? 0 : 1) } }
@@ -140,7 +141,7 @@ final class GameDriveActions: GameUIActions {
     func newMoveClosed() { game?.newMove?.close() }
 
     /// The iris was tapped (iris.js `onSkip`): it jumps to black, and the card follows.
-    func touchDown() { game?.shiftStart.skip() }
+    func touchDown() { game?.shiftStart.skip(); game?.shiftStrips.tap() }
     func skipIris() { game?.skipIris() }
 
     func playAgain() {
@@ -285,6 +286,8 @@ extension GameUI {
             case .pauseOff: game.paused = false
             case .bannerClear:
                 model.runEnd = nil
+                model.paperCity = nil
+                model.paperPhoto = nil
                 model.reelFull = false
                 model.onScoreName = nil
             case .bodyClasses: model.hudAway = false
@@ -357,7 +360,8 @@ extension GameUI {
         }
         var end = HUDModel.RunEnd(id: runEndCards, title: card.title, reason: card.reason, stats: stats, retryLabel: card.retryLabel)
         end.still = game.crash?.still.map { UIImage(cgImage: $0) }
-        end.reel = game.crash?.reels?.prepare() ?? false
+        let onPaper = RunNews.on && flow.wavesOn() && game.waves.timed
+        end.reel = game.crash?.reels?.prepare(paper: onPaper) ?? false
         if let scores = card.scores {
             end.scoreRank = scores.rank
             end.scoreId = scores.id
@@ -366,6 +370,19 @@ extension GameUI {
             model.onScoreName = scores.onName
         } else {
             model.onScoreName = nil
+        }
+        if onPaper, let s = game.fares?.state {
+            let cash = Int(s.money + s.invested), shift = game.waves.state.wave
+            let ending: RunNews.Ending = s.shiftMissed.map { .missed(need: $0.need, got: $0.got) } ?? (s.busted ? .busted : .wrecked)
+            // The best of more than one: a first run is the best by default, which is not news.
+            let record = end.scoreRank == 1 && end.scoreEntries.count > 1 && cash > 0
+            let far = s.shiftMissed.map { $0.need - $0.got > RunNews.CLOSE } ?? false
+            end.paper = .init(news: .of(ending, record: record, cash: cash, shift: shift, turn: far && !record ? RunNews.nextTurn() : 0),
+                              shift: shift, riders: s.delivered, cash: cash, fromBlack: s.shiftMissed == nil && !Game.reducedMotion())
+            // An unranked run still sees the table it is not on.
+            if card.scores == nil { end.scoreEntries = HighScores.loadScores(Progress.pageStore, flow.scoreTable ?? HighScores.KEY) }
+            model.paperCity = nil
+            model.paperPhoto = nil
         }
         model.runEnd = end
         model.hudAway = true
@@ -427,6 +444,8 @@ extension GameUI {
         if model.shiftDoneLive.card != game.shiftDone.card { model.shiftDoneLive.card = game.shiftDone.card }
         model.put(\.nearMissFeet, game.nearMiss.flatMap { $0.leaving ? nil : $0.feet })
         if model.shiftStartLive.card != game.shiftStart.card { model.shiftStartLive.card = game.shiftStart.card }
+        if model.shiftStripsLive.card != game.shiftStrips.card { model.shiftStripsLive.card = game.shiftStrips.card }
+        model.put(\.stripsUp, game.shiftStrips.card.map { !$0.leaving } ?? false)
         model.put(\.shiftBarAway, game.nearMiss != nil || !game.paused && (game.shiftStart.card?.ms ?? 0) >= ShiftStartBeats.blackAt)
         #if os(tvOS)
         // The question stands where the button does, and stops the step that would take it away.

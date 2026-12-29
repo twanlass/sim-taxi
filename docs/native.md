@@ -3232,6 +3232,19 @@ The `timed-begin` run of `tools/faretrace.mjs` matches the web exactly, and the 
 for iPhone and Apple TV, and in the simulator (`-wave 3`) the bar lands on the HUD's with no visible jump. Not yet checked: its pace on
 a phone, the tap that skips it with a thumb on the stick, and a new player's shift 1.
 
+## The torn strips and the front page
+
+Both default screens of a timed run ([gameplay.md](gameplay.md#survival-waves), [the front page](gameplay.md#the-front-page)).
+`Game/ShiftStrips.swift` is the strips' beats and their clock, stepped by `Game.frame` on wall time as the black screens
+are, with the failed strip's wait (`holdForStrip`: the flow's banner is held until the strips leave).
+`Game/Headlines.swift` is `headlineFor`. `UI/NewsprintViews.swift` is what the two views share: the faces (`Press`), the
+torn sheet, the 844 x 390 or 390 x 760 stage. `UI/ShiftStripsView.swift` and `UI/FrontPageView.swift` draw them.
+
+The page needs two pictures the web copies off its canvas: `App.askForPaper` draws one frame offscreen as the run-end
+still does, keeps it as the city behind the page, and prints the ending's still. The reel's frames are printed on the GPU
+as they are presented (`Render/Print.metal`, `Renderer.frame(layer:print:)`), and in colour when full screen. Once the
+city is copied the main layer stops drawing. `-shiftstrips classic` and `-frontpage classic` are the web's toggles.
+
 ## The shift timer that turns into an alarm clock (port of #1067)
 
 `Game/ShiftClock.swift` is the rules (`ShiftMeter.mood`, `checkerWidth`) and the clock's motion (`ShiftClock.pose`, `frame`,
