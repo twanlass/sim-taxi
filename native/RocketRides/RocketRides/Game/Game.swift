@@ -1874,6 +1874,7 @@ final class Game {
             debrisShown = true
         }
         roadwork?.pose(); flatbed?.pose(); fire?.pose(); garbage?.pose(); robotaxis?.pose()
+        if let rampTrucks { for lamp in kit.all("ramp-truck-beacon") { lamp.visible = rampTrucks.lit } }
         peopleRig?.write()
         boombox?.write()
         if let look = weather?.look {

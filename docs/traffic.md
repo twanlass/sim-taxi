@@ -2732,6 +2732,10 @@ the cab: a projectile fitted to come down past the junction in the taxi's own la
 landing, combo and roll. At a walking pace, or steered out by the centreline, it is a parked truck.
 In `?steer=classic` the taxi goes round it like everybody else.
 
+**An amber beacon flashes on the cab roof, all the time** (Tyler, 2026-12-29: "a nice signal that it's stationary +
+call to action for players"). It is the garbage truck's, 1.5 times the size, at the same five changes a second
+(`beaconLamp` and `beaconLit` in `geometry/garbage.js`), and it glows.
+
 **The cones** are knocked flying by the taxi and are standing again once it is 70 units off.
 
 `tools/ramptruck.mjs` (in `npm run check`; `--table` for the flights) holds all of the above: 60

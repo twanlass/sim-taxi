@@ -4214,6 +4214,7 @@ const harborShips = createHarborShips(scene, makeRng(runSeed + 431), harbor?.ber
 const roadwork = createRoadwork(makeRng(runSeed + 177), scene, camera, { keepClear: donutSite?.carPoints ?? [] });
 // The ramp trucks planned beside free driving, and their cones, which go flying (game/ramptruck.js).
 const rampTrucks = createRampTrucks(scene, rampTruckPlan, makeRng(runSeed + 813));
+for (const mesh of rampTrucks.emissiveMeshes) markEmissive(mesh, 'siren');
 rampTrucks.onKnock(({ v }) => {
   sfx?.play('bump', { gain: Math.min(0.35, 0.12 + v * 0.008), rate: 1.25 + Math.random() * 0.2 });
 });
