@@ -1984,7 +1984,7 @@ its own way back. The app now does the same, from the same code.
   point for the tap.
 - **The edge pie** (farepointers.js, #982). A waiting rider out of frame keeps their own crystal,
   slid to the frame edge (30pt from the glass, 64 at the top: `FarePointers.band`; stepped in round the camera cutout, `clearCutout`) by `FareMarker.setShift` (screen offset turned into world through
-  `Camera.basis()`, lifted 60 units toward the eye, scaled to 32pt across). `FarePointers.edgePie`
+  `Camera.basis()`, lifted toward the eye by `edgePieLift`, scaled to 32pt across). `FarePointers.edgePie`
   does the arithmetic, `GameBridge` applies it each frame and zeroes any crystal it did not slide,
   and `FarePointer.edge` is the pad a tap lands on. No arrow is drawn beside it (`bare`) but for the
   bank's rider, who has no icon: theirs stands where the icon would. `-edgearrow classic` brings the arrows and the 72pt band back.
@@ -3760,7 +3760,9 @@ Blade, Arrow and Prism ([gameplay.md](gameplay.md#robo-taxis)) are the app's rob
 - **Where the trucks stand** is baked, in `Data/game.json` `rampTrucks` (`tools/gamestate.mjs`). The web picks two spots
   off what its camera sees; the app has one city, so it has the same two every run. Each truck's collision capsule says
   whose it is (`rig`), and lined up behind it the taxi goes through.
-- **`Game/RampTrucks.swift`** has the cones, `Game/FenceSmash.swift` the fences: every slat, post and rail an instance of
+- **The beacon on each cab** is the kit's `ramp-truck-beacon`, shown and hidden by `RampTrucks.lit`. After a change to
+  the trucks' shape: `node tools/kitgraft.mjs --swap ramp-trucks --adapter swiftshader`.
+- **`Game/RampTrucks.swift`** has the cones and the beacon, `Game/FenceSmash.swift` the fences: every slat, post and rail an instance of
   the kit's `fence-*` pools, off the lines in `Data/world.json` `fences`. The pools' paint stays the kit's.
 - **Not on the crash tape**, as on the web: a replay does not know about ramps.
 

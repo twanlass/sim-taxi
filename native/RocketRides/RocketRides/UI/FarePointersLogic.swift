@@ -20,6 +20,9 @@ enum FarePointers {
     /// The edge pie (farepointers.js): a waiting rider out of frame keeps their own 3D pie, slid into
     /// the band and drawn `EDGE_PIE_PX` across. The bank's rider, who has no icon, gets a small arrow.
     static let EDGE_PIE_LIFT = 60.0
+    /// farepointers.js `edgePieLift`: the slide down the frame is paid back in depth first, or a rider
+    /// across the map is parked under the street at the top of the frame. `down` is in world units.
+    static func edgePieLift(_ ramp: Double, down: Double) -> Double { EDGE_PIE_LIFT * ramp + DEPTH_PER_SCREEN_UNIT * max(0, down) }
     static let EDGE_PIE_PX = 32.0
     static let EDGE_PIE_RAMP_PX = 36.0
     static let EDGE_ARROW_FADE_PX = 24.0
@@ -173,7 +176,7 @@ enum FarePointers {
         let naturalRim = max(1, PIE_WORLD_R * pxPerUnit)
         let scale = 1 + (EDGE_PIE_PX * size / 2 / naturalRim - 1) * ramp
         var out = EdgePie(dx: off < 0.01 ? 0 : px - sx, dy: off < 0.01 ? 0 : py - sy,
-                          lift: off < 0.01 ? 0 : EDGE_PIE_LIFT * ramp, scale: off < 0.01 ? 1 : scale,
+                          lift: off < 0.01 ? 0 : edgePieLift(ramp, down: (py - sy) / pxPerUnit), scale: off < 0.01 ? 1 : scale,
                           fade: off < 0.01 ? 0 : fade * ramp, arrow: nil)
         let dx = Double(disc.x), dy = Double(disc.y)
         let outside = max(safe.left + RIDER_SEEN_INSET - dx, dx - (w - safe.right - RIDER_SEEN_INSET),

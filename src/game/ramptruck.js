@@ -6,6 +6,7 @@ import { markOccluder } from './ssao.js';
 import { sightlineClear } from './sightline.js';
 import { sinkShadowCaster } from './scene.js';
 import { STOP_SETBACK, airborneHeight, setParkedRigs } from '../sim/traffic.js';
+import { beaconLit } from '../geometry/garbage.js';
 import { coneGeometry, CONE_REST_Y } from '../geometry/roadworks.js';
 import {
   createRampTruckMesh, RIG_LEN, RIG_W, RAMP_LEN, LIP_Y, RAMP_TH,
@@ -146,8 +147,10 @@ export function createRampTrucks(scene, plan, rng) {
   const group = new THREE.Group();
   group.name = 'ramp-trucks';
   scene.add(group);
-  if (!plan.length) return { group, plan, cones: [], update() {}, reset() {}, onKnock() {} };
+  if (!plan.length) return { group, plan, cones: [], emissiveMeshes: [], update() {}, reset() {}, onKnock() {} };
 
+  const lamps = [];
+  let clock = 0;
   plan.forEach((p, n) => {
     const truck = createRampTruckMesh(p.dx ? 1 : -1);
     truck.name = `ramp-truck-${n}`;
@@ -155,6 +158,7 @@ export function createRampTrucks(scene, plan, rng) {
     truck.rotation.y = p.yaw;
     // The bed is a thin plate that would shade itself in a sawtooth (`sinkShadowCaster`).
     sinkShadowCaster(truck.getObjectByName('ramp-truck-bed'), 0.5);
+    lamps.push(truck.getObjectByName('ramp-truck-beacon'));
     group.add(truck);
   });
 
@@ -257,10 +261,14 @@ export function createRampTrucks(scene, plan, rng) {
     group,
     plan,
     cones,
+    /** The amber lamps on the cabs, for main.js to put in the bloom. */
+    emissiveMeshes: lamps,
     reset,
     onKnock: (cb) => { listeners.push(cb); },
     update(dt, taxi) {
       if (dt <= 0) return;
+      clock += dt;
+      for (const lamp of lamps) lamp.visible = beaconLit(clock);
       let moved = false;
       const low = airborneHeight(taxi) < 0.9 && Math.abs(taxi.v) > 2 && !taxi.staged;
       for (const c of cones) {

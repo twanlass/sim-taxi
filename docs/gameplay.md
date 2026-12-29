@@ -3371,7 +3371,8 @@ The clock (game/shiftclock.js) is a flipbook, not a live model: `tools/shiftcloc
 WebGL context would have compiled its shaders in the one second that can least afford a hitch. Only the
 number and wedge on its face are drawn live, with the exact affine transform an orthographic camera gives a
 turned face. It moves on the shift's own seconds, so a pause freezes it mid-rattle, and with
-`prefers-reduced-motion` it stands still. It is one yellow all over (Tyler, 2026-12-28), as is the still one on the
+`prefers-reduced-motion` it stands still. Its case is a retro rounded rectangle, blue all over (Tyler, 2026-12-29), and the wedge
+and ticks follow that outline (`reach`), as does the still one on the
 shift strips, which was drawn off the same model.
 
 `?shiftpaper=classic` is [the number and the checker strip](gameplay-history.md#the-checker-shift-meter-until-2026-12-28)
@@ -3413,8 +3414,8 @@ or the taxi close by (only a taxi level with the steps holds them back), or one 
 - **Santa's sleigh** (game/santarun.js, December and January only; Tyler: "santa fly over the city and
   presents rain down landing in the streets for collection. even more fun if the ground is covered in
   snow!!"). A present stands on a corner two or three blocks from the taxi under the "!", and the snow
-  sweeps in from a corner of the island at nine times its usual rate (`snowIn` in weather.js, the far
-  corner covered in ~16 s). Drive onto the present and the sleigh (geometry/sleigh.js: Santa, four
+  builds from a corner of the island at 3.5 times its usual rate (`snowIn` in weather.js: patches in
+  ~8 s, the far corner covered in ~53 s, as the presents run out). Drive onto the present and the sleigh (geometry/sleigh.js: Santa, four
   reindeer, the lead one's red nose) flies in low over the taxi and throws twelve presents that arc
   down and bounce onto lanes near it, never a roof or the river, and Santa turns up on a corner two or
   three blocks away under the "!". Driving through a present picks it up; it is paid for when it is

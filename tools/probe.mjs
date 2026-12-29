@@ -222,7 +222,7 @@ import {
   bounceOffset, KICK_SCALE, KICK_HOP, RIM_SCALE, RIM_OFFSET, EMISSIVE, HIGHLIGHT_EMISSIVE,
   DIAMOND_HALF_H, BOUNCE_HEIGHT, PLUMBOB_CLASSIC, HOURGLASS_TILT, insideHourglass, MARKER_SHAPE, PIE_TURN, PIE_FACES_PER_WEDGE, pieWedgeOf, PIE_SLICES, PIE_RIM, pieShown,
 } from '../src/geometry/diamond.js';
-import { cutoutStep, edgeFadeFor, edgeSizeFor, spreadAlongBand } from '../src/game/farepointers.js';
+import { cutoutStep, edgeFadeFor, edgePieLift, edgeSizeFor, spreadAlongBand } from '../src/game/farepointers.js';
 import { BACKGROUND_SCALE, CRYSTAL_TOP, createFareMarker, sliceKnockScale } from '../src/game/faremarker.js';
 import { QUESTION_GEO } from '../src/geometry/questionmark.js';
 import { ROBBER } from '../src/geometry/people.js';
@@ -5074,6 +5074,15 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
   check('...and a fainter one, on the same distance',
     edgeFadeFor(40) === 0 && Math.abs(edgeFadeFor(120) - 0.45) < 1e-9
     && edgeFadeFor(60) > 0 && edgeFadeFor(60) < edgeFadeFor(100));
+  // A rider at the far corner, the taxi at the near one: slid to the top of the frame their mark must be
+  // nearer the camera than a tall roof on the ground at that pixel. A flat lift parked it under the street.
+  const across = 2 * Math.hypot(lineX(GRID_I), lineZ(GRID_J));
+  const buried = [10, 40, across * VIEW_DIR.y].filter((down) => {
+    const ground = down * Math.sqrt(1 - VIEW_DIR.y ** 2) / VIEW_DIR.y;   // how much nearer that ground is
+    return edgePieLift(1, down) < ground + 25 / VIEW_DIR.y;
+  });
+  check('an off-screen rider\'s mark is never under the street or a roof, however far the rider',
+    buried.length === 0 && edgePieLift(0, 0) === 0 && edgePieLift(1, -50) === edgePieLift(1, 0), `buried at ${buried}`);
   // Held sideways on an iPhone 17 Pro (402 high, 62 of inset): on the glass at the ends of the side, round
   // the Dynamic Island in the middle (its inner edge is 51 in, and half an icon is 16), and no jump between.
   const steps = Array.from({ length: 403 }, (_, y) => cutoutStep(y, 402, 62));
@@ -26521,6 +26530,17 @@ let chopperOrder; // likewise
   const mended = reds(90).slice(1);
   reds(20);
   while (red < 0.3) pDamage.update(1 / 60);
+  // Into the garage mid-beat: `update` stops and only `flash` runs, with a repair tried on and off again.
+  const inside = () => Array.from({ length: 180 }, () => { pDamage.flash(1 / 60); return red; });
+  const parked = inside();
+  pDamage.preview(true);
+  const tried = inside();
+  pDamage.preview(false);
+  const back = inside();
+  check('the critical pulse goes on beating in the garage, and rests while a repair is tried on',
+    [parked, back].every((r) => Math.max(...r) > 0.4 && Math.min(...r) === 0) && Math.max(...tried) === 0,
+    `peaks ${[parked, tried, back].map((r) => Math.max(...r).toFixed(2)).join(' / ')} parked / tried on / taken off`);
+  while (red < 0.3) pDamage.update(1 / 60);
   pDamage.scuff(1, 0);
   check('the taxi beats red at 34 HP and not at 35, resting between, and stops when mended or wrecked',
     above === 0 && Math.max(...at) > 0.4 && lit > 0.2 && lit < 0.5 && Math.max(...mended) === 0 && red === 0,
@@ -27255,16 +27275,16 @@ let chopperOrder; // likewise
   }
 
   // Santa's snow (weather.js `snowIn`): called in with the offer, it covers the far corner of the
-  // island inside the 20 s break.
+  // island before the presents melt, and not all at once (Tyler, 2026-12-29: "almost an instant white out").
   {
     const wt = createWeatherTurn({ pick: () => 0.1, kind: 'sun' });
     wt.begin();
     wt.snowIn(60);
     let secs = 0;
     const corner = (s) => weatherCoverAt(wt.front, wt.state.depth, -s * wt.front.x, -s * wt.front.z);
-    while (secs < 30 && corner(1.4) < 0.6) { wt.update(0.1); secs += 0.1; }
-    check('santa snow: the far corner is snowed in inside the break',
-      secs <= BREAK_SECONDS && wt.state.kind === 'snow', `${secs.toFixed(1)}s to cover 0.6 at the far corner`);
+    while (secs < 90 && corner(1.4) < 0.6) { wt.update(0.1); secs += 0.1; }
+    check('santa snow: it builds through the break and the collecting, and the far corner is snowed in by the end',
+      secs > BREAK_SECONDS && secs <= BREAK_SECONDS + COLLECT_SECONDS && wt.state.kind === 'snow', `${secs.toFixed(1)}s to cover 0.6 at the far corner`);
   }
 
   // Live: the bank rider turns up off duty with the kerb shut, and is gone when the shift starts.

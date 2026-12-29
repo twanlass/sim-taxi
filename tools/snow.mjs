@@ -337,7 +337,7 @@ check('Play is Arcade whatever was picked last, until ?story=classic', modeAtBoo
 // --- The weather turning (game/weather.js) -------------------------------------------------------
 
 {
-  const { createWeatherTurn, coverAt, KINDS, NEXT, SPREAD, RATE, MELT, COVER_MAX, FAST, SPELL_MIN, SPELL_MAX } =
+  const { createWeatherTurn, coverAt, KINDS, NEXT, SPREAD, RATE, MELT, COVER_MAX, FAST, SPELL_MIN, SPELL_MAX, SNOW_MIN, SNOW_MAX, LAID } =
     await import('../src/game/weather.js');
   const { createSquall, CROSS, GAP } = await import('../src/game/squall.js');
   check('every kind\'s next roll is a whole set of odds', KINDS.every((k) => NEXT[k].length === 3
@@ -369,7 +369,8 @@ check('Play is Arcade whatever was picked last, until ?story=classic', modeAtBoo
     seen.add(chain.state.kind);
     if (chain.state.until !== until) {
       const left = chain.state.until - chain.state.clock;
-      if (left < SPELL_MIN - 0.5 || left > SPELL_MAX) lengthsOk = false;
+      const [min, max] = chain.state.kind === 'snow' ? [SNOW_MIN, SNOW_MAX] : [SPELL_MIN, SPELL_MAX];
+      if (left < min - 0.5 || left > max) lengthsOk = false;
       spells += 1;
       if (chain.state.kind !== last) changes += 1;
       else repeats += 1;
@@ -392,15 +393,15 @@ check('Play is Arcade whatever was picked last, until ?story=classic', modeAtBoo
   const f = turn.front;
   turn.seek(30);
   const here = turn.coverAt(f.x, f.z);
-  const edge = SPREAD * 30;
-  check('the snow starts where it starts and spreads out from there', Math.abs(turn.state.depth - RATE * 30) < 1e-6
+  const edge = SPREAD * (30 + LAID / RATE);
+  check('the snow starts where it starts and spreads out from there', Math.abs(turn.state.depth - LAID - RATE * 30) < 1e-6
     && turn.coverAt(f.x + edge * 0.5, f.z) > 0 && turn.coverAt(f.x + edge + 2, f.z) === 0,
     `${here.toFixed(2)} at the start, edge ${edge} out`);
   check('deepest where it started, shallowing toward the edge',
     turn.coverAt(f.x + 10, f.z) < here && turn.coverAt(f.x + 20, f.z) < turn.coverAt(f.x + 10, f.z));
   check('it starts near a corner of the island', Math.abs(f.x) > 20 && Math.abs(f.z) > 20, `${f.x.toFixed(1)}, ${f.z.toFixed(1)}`);
   check('the cover caps', coverAt(f, 10, f.x, f.z) === COVER_MAX);
-  check('the cover is the shader\'s line', Math.abs(coverAt(f, 1.2, f.x + 30, f.z) - (1.2 - (RATE / SPREAD) * 30)) < 1e-9);
+  check('the cover is the shader\'s line', Math.abs(coverAt(f, 0.8, f.x + 30, f.z) - (0.8 - (RATE / SPREAD) * 30)) < 1e-9);
   // pick() = 0 rolls sun after the snow: the flakes stop and the depth drains at MELT.
   turn.seek(turn.state.until + 1);
   const d0 = turn.state.depth;
