@@ -32,6 +32,7 @@ const swaps = {
 `],
     ['for (const m of [room.neon, room.neonWash]) m.material.color.setScalar(power);', `room.neon.material.color.setScalar(power); room.neonWash.material.color.setScalar(power * ${L}.sign);
     room.group.getObjectByName('garage-room-daylight').material.color.setScalar(${L}.door);
+    room.group.getObjectByName('garage-room-street').material.color.setScalar(${L}.door);
     room.group.getObjectByName('garage-room-beam').material.color.setScalar(${L}.beam);`],
   ],
   'src/game/garagecards.js': [['const FRAME = {', 'const FRAME = window.__frame = {'],

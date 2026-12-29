@@ -49,7 +49,7 @@ body.gb-bare #garage-ui > *, body.gb-open #garage-ui > * { visibility: hidden !i
     ['Room light', [
       ['corners', 'Dark corners', [0, 1, .01], .1, 1], ['spill', 'Spill', [0, 1, .01], .3, 1], ['pool', 'Spill size', [1, 14, .1], 6, 1],
       ['fill', 'Fill', [0, 3, .05], .6], ['fillColor', 'Fill color', 'color', '#8FA8E0'], ['bounce', 'Floor bounce', 'color', '#4A4858'],
-      ['blue', 'Blue shadows', [0, 1, .01], .18, 1], ['sign', 'Neon glow', [0, 3, .05], 1], ['door', 'Door light', [0, 3, .05], 1]]],
+      ['blue', 'Blue shadows', [0, 1, .01], .18, 1], ['sign', 'Neon glow', [0, 3, .05], 1], ['door', 'Door light', [0, 3, .05], 1], ['street', 'Door gap color', 'color', '#FFF1D8', 1], ['sunSpill', 'Door light color', 'color', '#FFB868', 1]]],
     ['Ink and blur', [
       ['ink', 'Ink lines', 'check', true], ['line', 'Line black', [0, 1, .02], 1], ['width', 'Line width', [.4, 4, .1], 1.1], ['traffic', 'Taxi outline', [0, 6, .1], 2], ['dots', 'Dots', [0, 1, .02], .6], ['cell', 'Dot size', [2, 10, .1], 4.2],
       ['sharp', 'Sharp depth', [0, 8, .1], 2.1], ['soft', 'Blur starts', [1, 16, .1], 6.2], ['size', 'Blur amount', [0, .04, .001], .013]], 'Like in the game, the blur only shows with ink lines off.'],
@@ -57,7 +57,7 @@ body.gb-bare #garage-ui > *, body.gb-open #garage-ui > * { visibility: hidden !i
     ['Room colors', [
       ['garageWall', 'Wall, low', 'color', '#DDA62F', 1], ['wall', 'Wall, back', 'color', '#4C5462', 1], ['wallSide', 'Wall, left', 'color', '#434B59', 1], ['floor', 'Floor', 'color', '#7E838A', 1], ['joint', 'Floor lines', 'color', '#5A5E65', 1],
       ['garageWhite', 'Checks light', 'color', '#E9EBEE', 1], ['garageCheck', 'Checks dark', 'color', '#33373D', 1], ['hazard', 'Hazard', 'color', '#F5C130', 1], ['red', 'Tool chest', 'color', '#D8301F', 1], ['blue_', 'Lift', 'color', '#2F6FD0', 1],
-      ['doorSlat', 'Door', 'color', '#B4B9C0', 1], ['neon', 'Neon glow', 'color', '#38C6FF', 1], ['neonCore', 'Neon tube', 'color', '#D6F4FF', 1], ['sunSpill', 'Door light', 'color', '#FFB868', 1]]],
+      ['doorSlat', 'Door', 'color', '#B4B9C0', 1], ['neon', 'Neon glow', 'color', '#38C6FF', 1], ['neonCore', 'Neon tube', 'color', '#D6F4FF', 1]]],
     ['Where things stand', [
       ['chestX', 'Chest left', [-7, 4, .05], -4.55, 1], ['chestZ', 'Chest near', [-5, 8, .05], -1.25, 1], ['chestTurn', 'Chest turn', [-3.14, 3.14, .02], 1.12, 1], ['hoistX', 'Hoist left', [-7, 8, .05], -6.4, 1], ['hoistZ', 'Hoist near', [-5, 12, .05], 5.75, 1], ['doorGap', 'Door open', [0, 3, .02], .62, 1]]],
   ];
@@ -86,7 +86,7 @@ body.gb-bare #garage-ui > *, body.gb-open #garage-ui > * { visibility: hidden !i
   function paint() {
     const C = window.__room_colors; const P = window.__palette;
     if (!C) return;
-    for (const k of ['wall', 'wallSide', 'floor', 'joint', 'hazard', 'red', 'doorSlat', 'neon', 'neonCore', 'sunSpill']) C[k] = L[k];
+    for (const k of ['wall', 'wallSide', 'floor', 'joint', 'hazard', 'red', 'doorSlat', 'neon', 'neonCore', 'sunSpill', 'street']) C[k] = L[k];
     C.blue = L.blue_;
     for (const k of ['garageWall', 'garageWhite', 'garageCheck']) P[k] = L[k];
     Object.assign(window.__chest, { 0: L.chestX, 2: L.chestZ, 3: [0, L.chestTurn, 0] });
