@@ -6,7 +6,7 @@ import simd
 // the paint are TaxiParts.swift's.
 //
 // The kit holds every mesh with its fitted geometry (tools/kit.mjs fits them once before the dump). The
-// glove's coil, the seat's, the goose's neck, the dog's ears and tongue and the mohawk's hair are bent every frame, so the kit holds them
+// glove's coil, the seat's, the goose's neck, the dog's ears and tongue, the mohawk's hair and the fez's tassel are bent every frame, so the kit holds them
 // straight, and `patches` hands the renderer the bent ones. The web's two arcs hold eight bolts each in one
 // geometry and draw one of them; the kit holds a node a bolt. A hat goes on a head, and a node here
 // cannot change parents, so each of the shop's hats is four: on the roof, on the goose, on the ball and on the ejector seat.
@@ -30,6 +30,16 @@ final class PartsMesh {
     private let pipes: KitNode?
     /// The rear spoiler: one node, bolted through the trunk lid.
     private let spoiler: KitNode?
+    /// The ski rack: one node on the roof, either side of the taxi sign. `skiRattle` is the startup screen's.
+    private let skis: KitNode?
+    var skiRattle = (y: 0.0, roll: 0.0) {
+        didSet {
+            skis?.position = f3(V3(0, TAXI_ROOF_Y + skiRattle.y, 0))
+            skis?.setEuler(0, 0, skiRattle.roll)
+        }
+    }
+    /// What the hats on the roof were last stood on.
+    private var hatFloor = 0.02
     private let beam: [KitNode]
     /// The extra life's halo. `haloOut` is whether it is worn: on the garage's lift and the
     /// startup screen, never on the street, where it hung over the road ahead. `holiday` is whether the Santa hat is there to clear.
@@ -119,8 +129,8 @@ final class PartsMesh {
         let dogTongue = "taxi-part-dog-tongue"
         tongue = kit.node(dogTongue, under: taxi) ?? kit.node(dogTongue).map { kit.clone($0, under: taxi) }
         if tongue == nil { lost.append(dogTongue) }
-        // The hair hangs under the hat, so it is in every copy of it and hidden with it. A full bake has it put away.
-        for hair in kit.all("taxi-part-mohawk-crest") {
+        // The hair (and the tassel) hangs under the hat, so it is in every copy of it and hidden with it. A full bake has it put away.
+        for hair in kit.all("taxi-part-mohawk-crest") + kit.all("taxi-part-fez-tassel") {
             hair.visible = true
             hair.scale = SIMD3(repeating: 1)
         }
@@ -129,6 +139,8 @@ final class PartsMesh {
         if pipes == nil { lost.append("taxi-part-paint") }
         spoiler = kit.node("taxi-part-spoiler", under: taxi) ?? kit.node("taxi-part-spoiler").map { kit.clone($0, under: taxi) }
         if spoiler == nil { lost.append("taxi-part-spoiler") }
+        skis = kit.node("taxi-part-skis", under: taxi) ?? kit.node("taxi-part-skis").map { kit.clone($0, under: taxi) }
+        if skis == nil { lost.append("taxi-part-skis") }
         halo = kit.node("taxi-part-life", under: taxi) ?? kit.node("taxi-part-life").map { kit.clone($0, under: taxi) }
         if halo == nil { lost.append("taxi-part-life") }
         missing = lost
@@ -144,7 +156,9 @@ final class PartsMesh {
 
     /// `dressRoof`: whether the holiday hat gives way, and where the sign stands for what is behind it
     /// (nil: its own place).
-    var hidesHoliday: Bool { rig.has("goose") || rig.has("disco") || rig.has("siren") || HAT_IDS.contains { rig.has($0) } }
+    var hidesHoliday: Bool { rig.has("goose") || rig.has("disco") || rig.has("skis") || rig.has("siren") || HAT_IDS.contains { rig.has($0) } }
+    /// A shop hat on the roof itself, not on the goose, the ball or whoever is in the seat: the sign comes off for it.
+    var hatOnRoof: Bool { HAT_IDS.contains { rig.has($0) } && !rig.has("goose") && !rig.has("disco") && !rig.has("eject") }
     var signX: Float? { rig.has("goose") || (rig.has("disco") && rig.has("eject")) || (rig.has("siren") && rig.beaconHat == nil && !rig.beaconBeside) ? Float(ROOF_FRONT) : nil }
 
     /// Every frame, off the rig: `zap` and `far` are the magnet's two arcs, `sun` (the way to it) and `dark` the ball's light.
@@ -253,6 +267,7 @@ final class PartsMesh {
                 c.params[1] = SIMD4(PartsMesh.SIREN, 0.9)
             }
         }
+        if let skis { show(skis, rig.has("skis")) }
         if let pipes { show(pipes, rig.has("paint")) }
         if let halo {
             // Over whatever is highest up there (geometry/taxi.js `dressRoof`).
@@ -268,13 +283,17 @@ final class PartsMesh {
         }
         self.dark = dark
         self.sun = sun
+        // Only when it changes: the garage drops a hat on from above by the same number.
+        let raised = rig.hatFloor != hatFloor
+        hatFloor = rig.hatFloor
         for h in hats {
             let on = rig.has(h.id), bird = rig.has("goose"), ball = rig.has("disco") && !bird, chair = rig.has("eject") && !bird && !ball
             show(h.goose, on && bird, 0.5)
             show(h.disco, on && ball)
             show(h.seat, on && chair, 0.68)
             h.seat.position = f3(rig.seatHat)
-            show(h.roof, on && !bird && !ball && !chair)
+            if raised { h.roof.position.y = Float(TAXI_ROOF_Y + hatFloor) }
+            show(h.roof, on && hatOnRoof)
         }
         if let tongue { show(tongue, rig.dogTongue() != nil) }
     }
@@ -293,6 +312,7 @@ final class PartsMesh {
     private var coil: Flexible? = nil, chair: Flexible? = nil, neck: Flexible? = nil
     private var dog: [String: Flexible] = [:]
     private var crest: Crest? = nil
+    private var tassel: Flexible? = nil
     private var mirrors: MirrorBall? = nil
     /// The paint in the pipes, and a number that moves with it (Game/PaintTrail.swift).
     var ink: (color: V3, version: Int) = (TRAIL_INKS[0], 0)
@@ -391,6 +411,13 @@ final class PartsMesh {
             let name = "taxi-part-mohawk-crest"
             if crest == nil { crest = bake(name).map { Crest(positions: $0.positions, normals: $0.normals) } }
             if let bent = crest?.bent(rig.crest, way: rig.crestWay) {
+                out.append(TaxiPatch(name: name, positions: bent.positions, normals: bent.normals, version: version))
+            }
+        }
+        if rig.has("fez") {
+            let name = "taxi-part-fez-tassel"
+            if tassel == nil { tassel = bake(name).map { tasselStrap($0.positions, $0.normals) } }
+            if let bent = tassel?.laid(tasselCurve(rig.tassel, way: rig.crestWay)) {
                 out.append(TaxiPatch(name: name, positions: bent.positions, normals: bent.normals, version: version))
             }
         }

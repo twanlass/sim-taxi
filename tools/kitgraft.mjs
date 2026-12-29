@@ -10,6 +10,8 @@
  *                               `dog` brings its tongue too, and its ears and tongue go in straight, as kit.mjs has them. The rocket brings the steel trunk it is sunk in and its red hood
  *                               on it. The monster wheels are `monster-front-left` and so on, and `monster-frame` (Game/TaxiParts.swift)
  *                               (`siren` is the whole light, `taxi-siren`: its cord, its lamp and its beams)
+ *     [--over]                  with --worn: the kit has the part already and its shape has changed, so it is
+ *                               rewritten where it hangs on the taxi, as --swap does for a top-level node
  *     [--swap drawbridge]       a web change to the shape of something the kit already has: its subtree is
  *                               rewritten in place, node for node, so the two trees must match by name and order
  *
@@ -21,12 +23,12 @@
  * A name the kit already has is refused: re-bake instead. The next full bake carries the same nodes
  * in the ordinary way, and nothing in the app can tell the difference.
  *
- * The mohawk's hair goes in straight, as kit.mjs has it, since the app bends it itself.
+ * The mohawk's hair and the fez's tassel go in straight, as kit.mjs has it, since the app bends them itself.
  *
  * Needs a dev server and Playwright on NODE_PATH, as kit.mjs does.
  */
 import { NATIVE_CITY } from './nativecity.mjs';
-import { openGame, dumpScene, readRRSC, writeRRSC, graft, swapSubtree } from './rrsc.mjs';
+import { openGame, standTitleWords, dumpScene, readRRSC, writeRRSC, graft, swapSubtree } from './rrsc.mjs';
 
 function arg(name, fallback) {
   const i = process.argv.indexOf(`--${name}`);
@@ -54,15 +56,17 @@ await page.waitForFunction(() => window.__taxi?.traffic, null, { timeout: 240000
 // The warm-up shows and hides the garage's room itself, so a graft has to come after it.
 await page.waitForFunction(() => performance.getEntriesByName('taxi:ready').length, null, { timeout: 240000 });
 await page.waitForTimeout(Number(arg('wait', '4000')));
+if (names.includes('title-words')) await standTitleWords(page);
 // A part on the taxi is a triangle of nothing until it is fitted, and it hangs under the taxi: the graft wants
 // it at the scene's top.
 const fitted = await page.evaluate(async (ids) => {
   const { traffic, scene } = window.__taxi;
   const { dogEarGeometry, dogTongueGeometry } = await import('/src/geometry/dogears.js');
   const { crestGeometry } = await import('/src/geometry/mohawk.js');
+  const { tasselGeometry } = await import('/src/geometry/fez.js');
   const bends = {
     'taxi-part-dog-ear-left': () => dogEarGeometry(-1), 'taxi-part-dog-ear-right': () => dogEarGeometry(1),
-    'taxi-part-dog-tongue': dogTongueGeometry, 'taxi-part-mohawk-crest': crestGeometry,
+    'taxi-part-dog-tongue': dogTongueGeometry, 'taxi-part-mohawk-crest': crestGeometry, 'taxi-part-fez-tassel': tasselGeometry,
   };
   const taxi = scene.getObjectByName('taxi');
   // What a part puts on the taxi beside itself, and the part it has to be on with to do it.
@@ -88,8 +92,8 @@ const fitted = await page.evaluate(async (ids) => {
     return all.map((p) => p.name);
   });
 }, worn);
-refuse(fitted);
-names.push(...fitted);
+if (process.argv.includes('--over')) swaps.push(...fitted);
+else { refuse(fitted); names.push(...fitted); }
 // `tree` for the keys too: a mesh that is hidden now (a pool util/emptypools.js hides while it is
 // empty, a part shown only while its event is on) has none otherwise. The graft keeps each node's
 // visibility as it stands, for the app to show (Game/GameFx.swift `pose`).
@@ -106,7 +110,7 @@ const rootOf = (name) => {
 };
 const dump = { header: kit.header, blob: Buffer.from(kit.blob) };
 for (const name of swaps) {
-  const drawn = swapSubtree(dump, rootOf(name), name);
+  const drawn = swapSubtree(dump, rootOf(name), name, { worn: fitted.includes(name) });
   console.log(`${kitPath}: rewrote ${name} in place (${drawn} draws)`);
 }
 const added = names.length ? graft(dump, names.map(rootOf), `graft-${names[0]}`, { visible: true }) : 0;

@@ -210,6 +210,13 @@ final class FareSystem {
             if let d = f.dropoff { avoid.append(d) }
             if let c = f.checkpoints { avoid.append(contentsOf: c) }
         }
+        // A rider still tumbling out of a rammed robo-taxi is off the board until they land, but their
+        // corner is taken: without this a second rider got it too, two heads over what looked like one person.
+        for e in exits {
+            guard let f = e.spill else { continue }
+            avoid.append(f.target)
+            if let d = f.dropoff { avoid.append(d) }
+        }
         return avoid
     }
     /// Is a junction free to stake a pin on? Not spoken for, not reserved (or on a reserved block),
@@ -1160,6 +1167,7 @@ final class FareSystem {
             case .missed:
                 let need = shift.quota()
                 state.gameOver = true
+                state.shiftMissed = (need, shift.state.cleared)
                 state.failTitle = "Shift Missed!"
                 state.failReason = "\(shift.state.cleared) of the \(need) \(need == 1 ? "rider" : "riders") shift \(shift.state.wave) needed." + (feet.map { " The last was \($0) ft away." } ?? "")
                 emit("shift-over", nil)
@@ -1229,6 +1237,7 @@ final class FareSystem {
         state.gameOver = true
         state.failTitle = title
         state.failReason = reason
+        state.busted = title == "Busted!"
         for other in state.fares { clear(other) }
         for e in exits {
             e.slot.passenger.groupVisible = false

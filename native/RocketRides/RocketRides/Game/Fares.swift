@@ -547,6 +547,10 @@ struct FareState {
     var failSpot: XZ? = nil
     /// A shift missed by a rider who was nearly there (Game/NearMiss.swift); nil for every other ending.
     var nearMiss: NearMissResult? = nil
+    /// The quota a missed shift had and what it got of it; nil for every other ending.
+    var shiftMissed: (need: Int, got: Int)? = nil
+    /// The cops ended it, rather than a wreck.
+    var busted = false
     /// Holds every fare's countdown where it stands; `elapsed` keeps running.
     var paused = false
     /// Bank riders who rode since the last robbery. Loads the coin.

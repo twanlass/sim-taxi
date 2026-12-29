@@ -82,6 +82,7 @@ extension UIColor {
 
 /// The colours the UI names (src/palette.js and index.html).
 enum UIPalette {
+    static let itemPhoto: UInt32 = 0xB9B29C   // itemPagePhoto; the rest of the page is `Press` (NewsprintViews.swift)
     static let itemFace: UInt32 = 0x1C3350, itemRim: UInt32 = 0xFFF6DC, itemHot: UInt32 = 0xFFC21A, itemEdge: UInt32 = 0xA86A00   // itemSlotFace, itemSlotRim, itemSlotHot, itemSlotEdge
     static let taxiBody: UInt32 = 0xF5C130
     static let taxiTrim: UInt32 = 0x2B2B30
@@ -92,7 +93,7 @@ enum UIPalette {
     static let shiftClockWedge: UInt32 = 0xFFA092
     static let loadTrack: UInt32 = 0x2A2A2E
     static let loadFill: UInt32 = 0xF5C130
-    static let billPaper: UInt32 = 0xDDEBCB, billTint: UInt32 = 0x9CCB9B, billInk: UInt32 = 0x1F6B3F
+    static let billInk: UInt32 = 0x1F6B3F
     static let earn: UInt32 = 0x6BE08A         // .earning, money-bump
     static let charge: UInt32 = 0xFF7A6B       // .earning.is-charge, money-charge
     static let alarm: UInt32 = 0xFF5A4A        // strikes, the low shift clock, heatSeen

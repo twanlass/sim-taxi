@@ -55,7 +55,7 @@ export const REPAIR_ID = 'repair';
  * the taxi carries one, in the slot over the gas (game/itemslot.js), it goes off once, and it is gone.
  * `tap` is one the player sets off, by tapping the slot (Tyler, later that day: "let the player tap the button to use
  * them when they want", and the extra life "can just be triggered automatically"). `ITEM_FIRE`, `startItem` and
- * `useItem` in main.js. The oil is $30 against the $75 it was when it reloaded.
+ * `useItem` in main.js. `news` is the headline on its button. The oil is $30 against the $75 it was when it reloaded.
  */
 export const PARTS = Object.freeze([
   { id: 'bar', name: 'Ram bar', kind: 'useful', cost: 40, does: ['Double the HP', 'for one shift'], shift: true,
@@ -72,13 +72,13 @@ export const PARTS = Object.freeze([
     about: 'Punches the car in front out of your way before you hit it. Wears out in one shift.', built: true },
   { id: 'magnet', name: 'Rider magnet', kind: 'useful', cost: 100, does: ['Riders fly off', 'the curb to you'], spot: 'trunk', short: 'magnet',
     about: 'Pulls riders off the curb from down the street. They hang on the back for the ride.', built: true },
-  { id: 'oil', name: 'Oil slick', kind: 'useful', cost: 30, does: ['One slick, and', 'cops spin out'], spot: 'item', tap: true, short: 'oil slick',
+  { id: 'oil', name: 'Oil slick', kind: 'useful', cost: 30, does: ['One slick, and', 'cops spin out'], spot: 'item', tap: true, short: 'oil slick', news: 'OIL!',
     about: 'Cop on your tail? Tap the button to pour oil behind you, once. They spin out and give up. So do you, if you drive on it.', built: true },
-  { id: 'siren', name: 'Fake siren', kind: 'useful', cost: 25, does: ['Cars pull over,', 'cops look away'], spot: 'item', tap: true, short: 'siren',
+  { id: 'siren', name: 'Fake siren', kind: 'useful', cost: 25, does: ['Cars pull over,', 'cops look away'], spot: 'item', tap: true, short: 'siren', news: 'SIREN!',
     about: 'Tap the button and you pass for a cop for 10 seconds, once. Traffic pulls over, and the real ones stop chasing you.', built: true },
   { id: 'spoiler', name: 'Rear spoiler', kind: 'useful', cost: 60, does: ['Land a jump,', 'get a boost'], spot: 'trunk', short: 'spoiler',
     about: 'Land a jump off a bridge or a ramp and you come down with a burst of speed.', built: true },
-  { id: 'life', name: 'Extra life', kind: 'useful', cost: 100, does: ['Wreck it, get', 'one new taxi'], spot: 'item', short: 'extra life',
+  { id: 'life', name: 'Extra life', kind: 'useful', cost: 100, does: ['Wreck it, get', 'one new taxi'], spot: 'item', short: 'extra life', news: 'EXTRA!',
     about: 'Wreck the taxi and its ghost floats up to heaven. A brand new one appears on the spot. Good for one wreck.', built: true },
   { id: 'eject', name: 'Ejector seat', kind: 'fun', cost: 75, does: ['Riders sit out', 'back, then blast'], spot: 'trunk', short: 'ejector',
     about: 'Riders sit out on your trunk. Get close and they blast off into their building.', built: true },
@@ -88,6 +88,8 @@ export const PARTS = Object.freeze([
     about: 'When a cop gets close it squawks, and stuns them for a few seconds.', built: true },
   { id: 'disco', name: 'Disco ball', kind: 'fun', cost: 8, does: ['Sidewalks', 'start dancing'], spot: 'roof', short: 'disco',
     about: 'People on the sidewalk stop and dance as you drive by.', built: true },
+  { id: 'skis', name: 'Ski rack', kind: 'fun', cost: 8, does: ['Skis', 'included'], spot: 'roof', short: 'ski rack',
+    about: "It doesn't do anything. Not without a mountain.", built: true },
   { id: 'paint', name: 'Paint exhaust', kind: 'fun', cost: 25, does: ['Paints every', 'street you drive'], spot: 'pipe', short: 'paint exhaust',
     about: 'Paints the road behind you, everywhere you go. A new color every shift.', built: true },
   { id: 'sombrero', name: 'Sombrero', kind: 'fun', cost: 8, does: ['A very', 'big hat'], spot: 'hat', short: 'sombrero',
@@ -100,9 +102,11 @@ export const PARTS = Object.freeze([
     about: "It doesn't do anything. It's a very good taxi.", built: true },
   { id: 'mohawk', name: 'Mohawk', kind: 'fun', cost: 8, does: ['Punk', 'rocket'], spot: 'hat', short: 'mohawk',
     about: "It doesn't do anything. It's got attitude.", built: true },
+  { id: 'fez', name: 'Fez', kind: 'fun', cost: 8, does: ['Comes with', 'a tassel'], spot: 'hat', short: 'fez',
+    about: "It doesn't do anything. The tassel swings, though.", built: true },
 ].map((p) => Object.freeze(p)));
 /**
- * What the hats and the disco ball cost: the pay for the shortest ride there is (`priceFor` a block, game/fares.js),
+ * What the hats, the disco ball and the ski rack cost: the pay for the shortest ride there is (`priceFor` a block, game/fares.js),
  * which is all a cleared shift 1 promises. The first deck of a run deals one of them as its fun card, so
  * there is always a card the player can pay for.
  */
@@ -150,8 +154,8 @@ export const rerollPrice = (rolls) => (dollarStore() ? 1 : REROLL_STEP * (rolls 
 
 const isHat = (id) => partOf(id)?.spot === 'hat';
 /**
- * `pool` with one hat left in it, any of them. The hats do nothing, and there are five of them to five other fun
- * parts: a ticket each would make half of the fun cards a hat, and one between them is one in six, as it was with the sombrero alone.
+ * `pool` with one hat left in it, any of them. The hats do nothing, and there are six of them to six other fun
+ * parts: a ticket each would make half of the fun cards a hat, and one between them is one in seven, near what it was with the sombrero alone.
  */
 function oneHat(rng, pool, id = (p) => p) {
   const hats = pool.filter((p) => isHat(id(p)));

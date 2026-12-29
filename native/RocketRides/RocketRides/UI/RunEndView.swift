@@ -38,7 +38,8 @@ struct RunEndView: View {
     private var footBottom: CGFloat { min(44, max(20, 0.05 * vh)) + layout.safe.bottom }
 
     var body: some View {
-        let shown = model.screen == .runEnd || model.screen == .newMove
+        // A run of timed shifts ends on the front page (UI/FrontPageView.swift).
+        let shown = (model.screen == .runEnd || model.screen == .newMove) && model.runEnd?.paper == nil
         ZStack {
             Color.black.opacity(0.95)
             if let card {

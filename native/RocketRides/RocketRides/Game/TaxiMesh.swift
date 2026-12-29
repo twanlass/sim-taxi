@@ -32,10 +32,8 @@ final class TaxiMesh {
     /// Day, or `-snow`), which every taxi wears, the clips' stand-ins too, as every `createTaxiMesh`
     /// on the web reads the module's flag. Game sets it with the weather (`makeWeather`).
     static var holiday = false
-    /// geometry/santahat.js `SIGN_FORWARD`: how far up the roof the sign moves to make room for the hat.
-    static let SIGN_FORWARD: Float = 0.32
-    /// The hat's parts (the kit's `taxi-santa-hat`, cloned onto the taxi) and the sign it shares the
-    /// roof with; nil where the kit has no hat.
+    /// The hat's parts (the kit's `taxi-santa-hat`, cloned onto the taxi) and the sign that
+    /// comes off for it; nil where the kit has no hat.
     private var hat: (anchor: KitNode, body: KitNode, pivot: KitNode)?
     private let roofSign: KitNode?
     /// The sign's pop group and its two parts (roofsign.js `pop` > base, lens), posed off
@@ -154,15 +152,17 @@ final class TaxiMesh {
         for pod in turnRightLight { level(pod, turnRightLevel) }
     }
 
-    /// The hat on (a holiday) or off, and the roof sign forward of it or back in its place
-    /// (geometry/taxi.js: the sign at `x + SIGN_FORWARD` while the hat is out, and home under a shop hat,
-    /// whose crown only holds it there), posed off the spring:
+    /// The hat on (a holiday) or off, and the roof sign off for it or for a shop hat on the roof itself
+    /// (geometry/taxi.js `dressRoof`), posed off the spring:
     /// the cone's lean and sway about its pivot, the body's squash. Every frame the taxi is drawn,
     /// since a clip's stand-in is put back to its baked pose between takes (`kitRestore`).
     func poseHat() {
         poseSign()
         let on = TaxiMesh.holiday && hat != nil && street?.hidesHoliday != true
-        if let sign = roofSign { sign.position.x = street?.signX ?? sign.rest.position.x + (on ? TaxiMesh.SIGN_FORWARD : 0) }
+        if let sign = roofSign {
+            sign.position.x = street?.signX ?? sign.rest.position.x
+            sign.visible = !on && street?.hatOnRoof != true
+        }
         guard let hat else { return }
         hat.anchor.visible = on
         guard on else { return }

@@ -57,6 +57,9 @@ final class AppAudio {
         observers.append(nc.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
             self?.engine.setBackgrounded(false)
         })
+        observers.append(nc.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.engine.becameActive()
+        })
     }
 
     deinit { for o in observers { NotificationCenter.default.removeObserver(o) } }

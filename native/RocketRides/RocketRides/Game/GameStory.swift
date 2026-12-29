@@ -687,7 +687,7 @@ final class StoryWire {
 
     /// The press of Loco Mode (`holdLocoMode`, L6846): a fistful of notes off a getaway.
     func locoPressed() {
-        if fares.robbing() { cashTrail.kick(taxi, TAXI_TAILPIPE_HEIGHT + deckHeightAt(taxi.x, taxi.z).y) }
+        if fares.robbing() { cashTrail.kick(taxi, TAXI_TAILPIPE_HEIGHT + deckHeightAt(taxi.x, taxi.z).y, CashTrail.TRAIL_SCALE) }
     }
 
     /// Late in the frame (L10286-10348): the cop lights, the cash trail, the two glows.
@@ -695,7 +695,7 @@ final class StoryWire {
         copLights.update(traffic.policeCars, XZ(x: taxi.x, z: taxi.z), traffic.stats.time,
                          fake: taxi.fakeSiren ? game.parts?.siren.lit : nil)
         let spilling = game.boost.isActive() && fares.robbing() && !fares.state.gameOver
-        cashTrail.feed(dt, spilling, taxi, TAXI_TAILPIPE_HEIGHT + deckHeightAt(taxi.x, taxi.z).y)
+        cashTrail.feed(dt, spilling, taxi, TAXI_TAILPIPE_HEIGHT + deckHeightAt(taxi.x, taxi.z).y, CashTrail.TRAIL_SCALE)
         cashTrail.update(dt)
         sirenGlow.update(nearestLitCruiser().map { SirenGlowCruiser($0) }, XZ(x: taxi.x, z: taxi.z))
         robberyGlow.update(dt, (robbery?.state.alarmed ?? false) && !fares.state.gameOver, traffic.stats.time)

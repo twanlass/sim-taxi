@@ -97,7 +97,9 @@ extension Game {
         waves.rewind()
         if timers.now < due || taxi.hopFrom != nil || taxi.staged { return }
         shiftStartDue = nil
-        shiftStart.show(shift: waves.state.wave, quota: waves.quota(), seconds: Int(shiftClockFor(waves.state.wave)))
+        let wave = waves.state.wave, seconds = Int(shiftClockFor(wave))
+        if ShiftStrips.on { shiftStrips.show(StripNews(kind: .next, shift: wave, first: wave == waves.start, need: waves.quota(), seconds: seconds)) }
+        else { shiftStart.show(shift: wave, quota: waves.quota(), seconds: seconds) }
     }
 
     func resetShiftStart() {

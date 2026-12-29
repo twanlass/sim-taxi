@@ -25,21 +25,22 @@ private enum Ink {
     static func of(_ id: String) -> UIColor { id == REPAIR_ID ? repair : partOf(id)?.kind == "fun" ? fun : useful }
 }
 
-/// A part's shop card, for the item slot (UI/HUDView.swift).
-func cardPicture(_ id: String) -> UIImage? { CardArt.picture(id) }
+/// An item alone, for its slot (UI/HUDView.swift).
+func itemPicture(_ id: String) -> UIImage? { CardArt.picture(id, "item") }
 
 /// The pictures of the cards.
 private enum CardArt {
     /// Room round a card for its tag and its shadow.
     static let MARGIN: CGFloat = 24
     private static var pictures: [String: UIImage] = [:]
-    /// tools/shopcards.mjs' picture of a part, out of `garage/`.
-    static func picture(_ id: String) -> UIImage? {
-        if let hit = pictures[id] { return hit }
-        let file = Bundle.main.resourceURL?.appendingPathComponent("garage/card-\(id).webp")
+    /// tools/shopcards.mjs' picture of a part, or tools/itempictures.mjs' of an item, out of `garage/`.
+    static func picture(_ id: String, _ kind: String = "card") -> UIImage? {
+        let name = "\(kind)-\(id)"
+        if let hit = pictures[name] { return hit }
+        let file = Bundle.main.resourceURL?.appendingPathComponent("garage/\(name).webp")
         let image = file.flatMap { UIImage(contentsOfFile: $0.path) }
-        if image == nil { print("[garage] no picture of \(id)") }
-        pictures[id] = image
+        if image == nil { print("[garage] no picture of \(name)") }
+        pictures[name] = image
         return image
     }
     static func paint(_ size: CGSize, _ scale: CGFloat, _ draw: (CGContext) -> Void) -> CGImage? {
@@ -324,15 +325,14 @@ private final class PackNode: CardNode {
                 CardArt.text(deck.usd(self.card.row.price ?? 0), 50, Ink.ink, x: 62, top: 0, line: 124, tracking: -2, stroke: 8)
             }
         }
-        // The sticker catches the light as the pack moves, and a little by itself.
-        let tip = card.r * 9 + card.x * 0.25 + (deck.calm() ? 0 : deck.clock * 12)
+        let (tip, across) = deck.shine(card)
         func aim(_ g: CAGradientLayer, _ degrees: Double) {
             let a = degrees * .pi / 180
             g.endPoint = CGPoint(x: g.startPoint.x + CGFloat(sin(a)) * 0.5, y: g.startPoint.y - CGFloat(cos(a)) * 0.5)
         }
         aim(holo, tip)
         aim(rays, tip * -2)
-        let slide = CGFloat(sin(tip * 0.045))
+        let slide = CGFloat(across)
         glare.startPoint = CGPoint(x: slide * 1.2 + 0.2, y: slide * 0.5 + 0.35)
         glare.endPoint = CGPoint(x: slide * 1.2 + 0.8, y: slide * 0.5 + 0.65)
 

@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process';
 
 // Boot the browser-only modules in node before anything else. They construct fine outside a
 // browser, and a scope slip in scene.js shipped undetected because nothing headless imported it.
-const BOOT = ['../src/game/scene.js', '../src/game/splitshadow.js', '../src/game/debugpanel.js', '../src/game/overdraw.js', '../src/game/matedit.js', '../src/game/tunesave.js', '../src/city/proclevers.js', '../src/geometry/taxi.js', '../src/game/daycard.js', '../src/game/shiftdone.js', '../src/game/shiftstart.js', '../src/game/shiftmeter.js', '../src/game/shiftclock.js', '../src/game/nearmiss.js', '../src/game/days.js',
+const BOOT = ['../src/game/scene.js', '../src/game/splitshadow.js', '../src/game/debugpanel.js', '../src/game/overdraw.js', '../src/game/matedit.js', '../src/game/tunesave.js', '../src/city/proclevers.js', '../src/geometry/taxi.js', '../src/game/daycard.js', '../src/game/shiftdone.js', '../src/game/shiftstart.js', '../src/game/shiftstrips.js', '../src/game/newsprint.js', '../src/game/headlines.js', '../src/game/frontpage.js', '../src/game/shiftmeter.js', '../src/game/shiftclock.js', '../src/game/nearmiss.js', '../src/game/days.js',
   '../src/game/faremarker.js', '../src/geometry/person.js', '../src/geometry/people.js', '../src/geometry/blockperson.js', '../src/geometry/blockmoves.js', '../src/game/neighbors.js', '../src/game/routeline.js',
   '../src/game/pathdrag.js', '../src/game/steer.js', '../src/game/joystick.js', '../src/game/steerline.js', '../src/game/freedrive.js', '../src/game/drivetune.js', '../src/game/drivedebug.js', '../src/game/wallviz.js', '../src/game/gamepad.js', '../src/game/keysteer.js', '../src/util/orientation.js', '../src/game/steertip.js', '../src/game/sfx.js', '../src/game/audiopanel.js', '../src/game/soundrings.js',
   '../src/game/soundpins.js', '../src/game/phoneframe.js', '../src/game/quicktips.js', '../src/game/quicktips.js',
@@ -27,7 +27,7 @@ const BOOT = ['../src/game/scene.js', '../src/game/splitshadow.js', '../src/game
   '../src/game/wipe.js',
   '../src/game/chopper.js', '../src/game/policeheli.js',
   '../src/game/flames.js', '../src/game/locoflame.js', '../src/game/rollover.js', '../src/game/airtrails.js', '../src/game/sparks.js',
-  '../src/game/extralife.js', '../src/geometry/halo.js', '../src/game/magnet.js', '../src/game/ejector.js', '../src/game/jet.js', '../src/geometry/jetengine.js', '../src/geometry/firetongue.js', '../src/game/riderfall.js', '../src/game/slidesparks.js', '../src/game/goose.js', '../src/game/dog.js', '../src/game/slobber.js', '../src/game/mohawk.js', '../src/game/oilslick.js', '../src/game/itemslot.js', '../src/game/ridechip.js', '../src/geometry/oilplate.js', '../src/game/squawk.js', '../src/game/disco.js', '../src/game/sparkles.js', '../src/game/fakesiren.js', '../src/city/riverwalk.js', '../src/geometry/beacon.js', '../src/geometry/mirrorball.js', '../src/geometry/rooftoys.js',
+  '../src/game/extralife.js', '../src/geometry/halo.js', '../src/geometry/skirack.js', '../src/game/magnet.js', '../src/game/ejector.js', '../src/game/jet.js', '../src/geometry/jetengine.js', '../src/geometry/firetongue.js', '../src/game/riderfall.js', '../src/game/slidesparks.js', '../src/game/goose.js', '../src/game/dog.js', '../src/game/slobber.js', '../src/game/mohawk.js', '../src/geometry/fez.js', '../src/game/fez.js', '../src/game/oilslick.js', '../src/game/itemslot.js', '../src/game/ridechip.js', '../src/geometry/oilplate.js', '../src/game/squawk.js', '../src/game/disco.js', '../src/game/sparkles.js', '../src/game/fakesiren.js', '../src/city/riverwalk.js', '../src/geometry/beacon.js', '../src/geometry/mirrorball.js', '../src/geometry/rooftoys.js',
   '../src/game/repairfx.js', '../src/game/streetprops.js', '../src/geometry/streetprops.js', '../src/city/fences.js', '../src/game/fencesmash.js', '../src/city/hydrants.js', '../src/game/hydrants.js',
   '../src/game/painttrail.js', '../src/geometry/paintpipe.js', '../src/util/gputrail.js',
   '../src/game/daylight.js', '../src/game/edgefog.js', '../src/game/riderfinder.js',
@@ -52,7 +52,7 @@ const BOOT = ['../src/game/scene.js', '../src/game/splitshadow.js', '../src/game
   '../src/geometry/parcel.js', '../src/geometry/food.js', '../src/geometry/cargo.js',
   '../src/geometry/parcelpad.js', '../src/game/parcels.js',
   '../src/game/cargochip.js', '../src/game/chasesiren.js', '../src/game/heatmeter.js', '../src/game/spook.js', '../src/game/spookfx.js',
-  '../src/game/tutorial.js', '../src/game/titlescreen.js', '../src/game/backdrop.js', '../src/game/gpuink.js', '../src/game/inkclass.js', '../src/game/titlereel.js', '../src/game/creditegg.js', '../src/game/splash.js', '../src/game/splashparts.js', '../src/game/loadbar.js', '../src/game/splashsound.js', '../src/game/settings.js', '../src/game/highscores.js', '../src/game/locostash.js',
+  '../src/game/tutorial.js', '../src/game/titlescreen.js', '../src/game/backdrop.js', '../src/game/gpuink.js', '../src/game/inkclass.js', '../src/game/titlereel.js', '../src/game/titlewords.js', '../src/game/titlespots.js', '../src/game/creditegg.js', '../src/game/splash.js', '../src/game/splashparts.js', '../src/game/loadbar.js', '../src/game/splashsound.js', '../src/game/settings.js', '../src/game/highscores.js', '../src/game/locostash.js',
   '../src/util/platform.js', '../src/util/haptics.js',
   '../src/lab/labroad.js', '../src/lab/bendroad.js', '../src/lab/riverbend/world.js'];
 
@@ -123,6 +123,9 @@ const TOOLS = [
   // The parked ramp trucks: two in every city, traffic round them without touching, and the taxi up
   // the ramp and down in its own lane past the junction at every speed.
   { name: 'ramptruck', args: ['tools/ramptruck.mjs'],   pick: /(\d+\/\d+) checks passed/ },
+  // The title's words (game/titlespots.js): most cities have room for them on every shape of screen,
+  // and with traffic running nothing drives through a letter. 1 to 40 passed when it was written.
+  { name: 'titlespots', args: ['tools/titlespots.mjs', '--count', '6', '--quiet'], pick: /(\d+ cities: no room .*)/ },
   // The docs against the code: every URL parameter in src/ has a row in docs/params.md (and every
   // row is still read), and every relative link between the docs lands on a heading that exists.
   { name: 'docs',    args: ['tools/docs.mjs'],         pick: /(\d+\/\d+) checks passed/ },
@@ -456,6 +459,18 @@ try {
   // The drift's clip (game/driftclip.js): the reel has to come up the approach in its own lane, go
   // round to the left and leave up the exit, on the keys' timeline; and the corner picker has to
   // find a corner in the shipped city whose turn is the recorded one, and refuse a blocked one.
+  {
+    // The front page's words and the strips' beats (game/headlines.js, game/shiftstrips.js).
+    const { headlineFor, MISSED } = await import('../src/game/headlines.js');
+    const { stripScale, stripCount, STRIP_BEATS } = await import('../src/game/shiftstrips.js');
+    const miss = (need, got, turn = 0) => headlineFor({ ending: 'missed', shift: 4, need, got, turn }).headline;
+    if (miss(5, 4) !== 'SO CLOSE! 1 RIDER SHORT' || miss(5, 3) !== 'SO CLOSE! 2 RIDERS SHORT') throw new Error('headlines: a close miss');
+    const far = [0, 1, 2, 3, 4].map((t) => miss(6, 2, t));
+    if (new Set(far).size !== MISSED.length || far[4] !== far[0]) throw new Error(`headlines: the far misses do not take turns: ${far}`);
+    if (headlineFor({ ending: 'busted', record: true, cash: 412 }).headline !== 'NEW RECORD: $412') throw new Error('headlines: a record is not the news');
+    if (stripScale(0) !== 1 || stripScale(STRIP_BEATS.down) !== 0 || stripScale(5000, 4000) !== 1) throw new Error('shiftstrips: the sim does not stop and start again');
+    if (stripCount(0, 5, { from: 100, step: 90 }) !== 0 || stripCount(5000, 5, { from: 100, step: 90 }) !== 5) throw new Error('shiftstrips: the count');
+  }
   {
     const { reelAt, clipKeys, pickCorner, CLIP_LOOP, TAP } = await import('../src/game/driftclip.js');
     const { MOVES } = await import('../src/game/newmove.js');

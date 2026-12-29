@@ -873,7 +873,7 @@ final class Renderer {
         var stamp = false
     }
     /// Not on `lite`, which has no ink: a pipeline of its own there would be one its archive lacks.
-    private func stamps(_ it: Item) -> Bool { !lite && InkClass.stamps(it.d.name) }
+    private func stamps(_ it: Item) -> Bool { !lite && InkClass.stamps(it.d.name, top: it.d.top, transparent: it.d.transparent, depthWrite: it.d.depthWrite) }
 
     /// Off `lite` these are uniform tests: one pipeline as before. A blended draw and the mirror's
     /// small target hide nothing worth skipping, so they keep the discard and share a pipeline.
@@ -1729,7 +1729,7 @@ final class Renderer {
 
             if glow, let glowTex, let glowHalf {
                 struct GlowU { var texel: SIMD2<Float>; var weight: Float; var pad: Float = 0 }
-                let reach = station.header.look?.glow?.reach ?? 0.55
+                let reach = garage?.bloom.reach ?? station.header.look?.glow?.reach ?? 0.55
                 func blit(_ pipe: MTLRenderPipelineState, from src: MTLTexture, into dst: MTLTexture, load: MTLLoadAction, label: String) {
                     let gp = MTLRenderPassDescriptor()
                     gp.colorAttachments[0].texture = dst
@@ -1750,7 +1750,7 @@ final class Renderer {
                 for i in stride(from: glowChain.count - 1, to: 0, by: -1) {
                     blit(glowUpPipe, from: glowChain[i], into: glowChain[i - 1], load: .load, label: "glow up")
                 }
-                a.glowStrength = station.header.look?.glow?.strength ?? 0.25
+                a.glowStrength = garage?.bloom.strength ?? station.header.look?.glow?.strength ?? 0.25
                 passDone("bloom")
             }
 
@@ -2511,7 +2511,18 @@ final class Renderer {
         e.endEncoding()
     }
 
-    func frame(layer: CAMetalLayer) {
+    /// `print`: through the front page's ink on the way (Render/Print.metal). The pipeline is built by the
+    /// first photo, and a frame it cannot be built for is shown as it is.
+    private var printSource: MTLTexture? = nil
+    private lazy var printPipe: MTLRenderPipelineState? = {
+        let d = MTLRenderPipelineDescriptor()
+        d.vertexFunction = lib.makeFunction(name: "vs_print")
+        d.fragmentFunction = lib.makeFunction(name: "fs_print")
+        d.colorAttachments[0].pixelFormat = Renderer.colorFormat
+        return try? device.makeRenderPipelineState(descriptor: d)
+    }()
+
+    func frame(layer: CAMetalLayer, print: Bool = false) {
         recover()
         guard inFlight.wait(timeout: .now() + 0.1) == .success else { faults.waited(); return }
         if let req = stillRequest {
@@ -2524,7 +2535,28 @@ final class Renderer {
         let w = drawable.texture.width, h = drawable.texture.height
         let rw = settings.metalFX ? Int((CGFloat(w) * settings.scale / layer.contentsScale).rounded()) : w
         let rh = settings.metalFX ? Int((CGFloat(h) * settings.scale / layer.contentsScale).rounded()) : h
-        encode(cb, target: drawable.texture, renderW: rw, renderH: rh)
+        if print, let printPipe {
+            if printSource == nil || printSource!.width != w || printSource!.height != h {
+                let td = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Renderer.colorFormat, width: w, height: h, mipmapped: false)
+                td.usage = [.renderTarget, .shaderRead, .shaderWrite]   // shaderWrite: MetalFX's output, when on
+                td.storageMode = .private
+                printSource = device.makeTexture(descriptor: td)
+            }
+            encode(cb, target: printSource ?? drawable.texture, renderW: rw, renderH: rh)
+            let pd = MTLRenderPassDescriptor()
+            pd.colorAttachments[0].texture = drawable.texture
+            pd.colorAttachments[0].loadAction = .dontCare
+            pd.colorAttachments[0].storeAction = .store
+            if let printSource, let e = cb.makeRenderCommandEncoder(descriptor: pd) {
+                e.label = "print"
+                e.setRenderPipelineState(printPipe)
+                e.setFragmentTexture(printSource, index: 0)
+                e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+                e.endEncoding()
+            }
+        } else {
+            encode(cb, target: drawable.texture, renderW: rw, renderH: rh)
+        }
         if faultPlan != nil { faultOnPurpose(cb) }
         let stats = self.stats
         cb.present(drawable)

@@ -21,6 +21,9 @@
  * A tap (or Enter/Space) once the numbers have landed goes straight to the flight. In Joystick mode the
  * black lets touches through to the stick and pedals, so the tap is only listened for, never eaten.
  *
+ * All of that is `?shiftstrips=classic` now: by default the strips torn from the paper say it
+ * (game/shiftstrips.js), over the stopped city, and there is no bar in them to fly.
+ *
  * DOM only: main.js stops the sim and the shift's clock with `scale`, and says when to show it.
  */
 import { PALETTE } from '../palette.js';
@@ -49,8 +52,8 @@ export const shiftStartFlight = (ms) => {
 
 const mmss = (secs) => `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
 
-/** `slot` is the HUD's own bar, hidden while the big one stands in for it. */
-export function createShiftStart({ parent = document.body, slot, makeBar = createShiftBar }) {
+/** `slot` is the HUD's own bar, hidden while the big one stands in for it. `strips` says it instead, when given. */
+export function createShiftStart({ parent = document.body, slot, makeBar = createShiftBar, strips = null }) {
   let card = null;
   let meter = null;
   let since = 0;
@@ -84,8 +87,9 @@ export function createShiftStart({ parent = document.body, slot, makeBar = creat
   }
 
   return {
-    /** Shift `shift` is on: `quota` fares in `seconds`. */
-    show({ shift, quota, seconds }) {
+    /** Shift `shift` is on: `quota` fares in `seconds`. `first` is a run's first. */
+    show({ shift, quota, seconds, first = false }) {
+      if (strips) { strips.show({ kind: 'next', shift, first, need: quota, seconds }); return; }
       clear();
       since = performance.now();
       card = el('div', '');
@@ -163,7 +167,10 @@ export function createShiftStart({ parent = document.body, slot, makeBar = creat
       step();
     },
     /** The sim's time scale under it; 1 when it is not up. */
-    scale: () => (card ? shiftStartScale(age()) : 1),
-    reset: clear,
+    scale: () => (strips?.isUp('next') ? strips.scale() : card ? shiftStartScale(age()) : 1),
+    reset() {
+      clear();
+      if (strips?.isUp('next')) strips.reset();
+    },
   };
 }

@@ -93,7 +93,22 @@ have. `?garageroom=classic` still opens it, and what it was:
 
 ## The title screen
 
-[Now](gameplay.md#the-title-screen): a sharp city with the menu fading in, over one slow slide.
+[Now](gameplay.md#the-title-screen): the three words stand in the city as letters and the camera holds
+nearly still on them.
+
+**Until 2026-12-28 the menu was a flat list** down the left edge, over a camera sliding across the city.
+Tyler tried slanted flat words over the city first and turned them down ("these don't quite work"): he
+wanted the text blended into the city, and picked letters standing in it over words painted on the road
+and roofs. `?titlewords=classic` has the list back:
+
+> The menu faded in over a city that was already there (`playIntro`): sharp from the moment the black
+> lifted, the menu coming up 0.25 s later over 0.6 s, with the left edge shaded behind it. Play mid-fade
+> ended it at once; reduced motion skipped it. Behind it the camera made one slow slide (`panAt`): along
+> screen-right through the middle of the city, crossing the river once, `SLIDE_REACH` = 32 units either
+> side of the origin at `PAN_ZOOM` = 34, there and back every `SLIDE_PERIOD` = 160 s on a cosine, so it
+> never visibly stopped and turned. It started already moving, 0.7 of the reach left of centre.
+> Screen-right because the whole frame travels sideways under the menu rather than into it, and because
+> the intro story's shot past the garage slides the same way.
 
 **2026-10-22: back to one shot.** Tyler asked for the old title screen back without the blur fade:
 just the menu fading in, and a single slow pan instead of the landmark tour. The pan is a slide
@@ -1825,3 +1840,38 @@ both directions".
 The first [fake siren](gameplay.md#parts-on-the-street) was meant to cost something: patrols spotted it from twice as far as a
 boost, and one that had seen it took twice as long to lose, with a comic angry mark over its roof. Then the taxi got a cop's blue
 paint while it runs, and a disguise that gives you away reads backwards. Tyler, 2026-12-28, had real cops fall for it every time.
+
+## The round item button (until 2026-12-28)
+
+[Now](gameplay.md#the-item-slot): a tiny newspaper front page.
+
+An item that is tapped was a round dark button in a yellow rim that sank under the thumb, the rim running down while the
+item was going; the extra life was a smaller square tile in a pale rim. Used, it popped to one and a half times its size and
+vanished. Tyler: it "kinda reads like a badge". Five looks were drawn, then four in newsprint after "how might we incorp the
+newspaper look", and he took the front page. `?itempage=classic` has the button back, with today's pictures: the shop cards had been
+the oil plate and its nozzle, the faceted 🚨 with its rays, and the ghost rising, all too fine to read at that size.
+
+## Shift screens on black
+
+Until 2026-12-28 a timed shift started and ended on a black screen, and a missed one went straight to the
+run-end card. The torn strips replaced them because Tyler wanted something "less full screen", with the paused
+game in view behind it. `?shiftstrips=classic` brings both back.
+
+**A finished shift fades to black, counts itself up, then offers the shop** (game/shiftdone.js,
+Tyler, 2026-12-26: "a fade to black though to really like pause the game ... shift complete, count up
+really quickly how much money was earned and fares collected, and then fade back to the game"). The
+sim slows to a stop as the screen goes black, "Shift complete" lands, the shift's fares and what was
+earned since the last one count up in 0.65 s, and the street fades back with the sim picking up. It
+takes 2.65 s in all (`BEATS`) with nothing to press, and the 20 s off duty do not run under it.
+
+**A shift opens on black too** (game/shiftstart.js, Tyler, 2026-12-26: "show how many fares needed,
+time allotted, preview the meter that shows progress then animate it up into place so there's a
+connection made"). The sim slows to a stop, "Next: Shift 3" lands over the fares needed and the time on the
+clock, and the shift bar stands big under them, its notches coming in one per fare as the number
+counts up. After a second to read it, the bar shrinks up into its place in the HUD while the street
+fades back. It takes 2.65 s (`START_BEATS`), none of it off the shift's clock, and a tap once the
+numbers are in goes straight to the flight. The big bar is a second one laid over the HUD's own and
+moved by a transform, so it lands exactly wherever the HUD's is. A new player's shift 1 starts on
+a drop-off, so its screen waits 1.1 s for the payout (`FIRST_SHIFT_WAIT`), and any shift's waits for a taxi in the air to
+land; the clock is held at full meanwhile (`waves.rewind`). `?shiftstart=classic` is the compact
+caption over live play.

@@ -65,6 +65,22 @@ export const foldBenches = (page) => page.evaluate(() => {
   }
 });
 
+/**
+ * The title's words (game/titlewords.js), as the hidden group `title-words`: the bakes load `?dev`, which
+ * has no title, so they are stood in the scene by hand, each at the full size of its kind.
+ * Game/TitleWords.swift places them off Data/opening.json.
+ */
+export const standTitleWords = (page) => page.evaluate(async () => {
+  const { createWordMesh } = await import('/src/game/titlewords.js');
+  const { scene } = window.__taxi;
+  // three's Group, without importing three a second time into the page.
+  const holder = new (scene.getObjectByName('taxi').constructor)();
+  holder.name = 'title-words';
+  holder.visible = false;
+  for (const key of ['play', 'settings', 'credits']) holder.add(createWordMesh(key));
+  scene.add(holder);
+});
+
 /** The uber shader's state and the AO constants, which a dump carries in its header. */
 export async function lookState(page) {
   const proc = await page.evaluate(async () => {
@@ -651,21 +667,26 @@ export function graft(dump, parts, name, { visible = false } = {}) {
 }
 
 /**
- * Rewrites the top-level subtree `name` of `dump` in place from `part` (`{ header, blob, root }`, as
- * `graft` takes): every node's transform and every draw's geometry. The nodes keep their indices, so
+ * Rewrites the subtree `name` of `dump` (top-level, or a part on the taxi if only one node has the name) in place from `part` (`{ header, blob, root }`, as
+ * `graft` takes): every node's transform and every draw's geometry and material. The nodes keep their indices, so
  * what finds them by name or position in the tree finds them still. A mesh the game has gained is added at
  * the end, under the same parent. Throws unless the kit's nodes are all still there, those of one name in the same order. The old geometries stay in the file, drawn by nothing, until the next
- * full bake. Answers how many draws were rewritten.
+ * full bake. `worn`: a part just taken off the taxi, which leaves it at a scale of 0, so the kit's own scales and places
+ * stand. Answers how many draws were rewritten.
  */
-export function swapSubtree(dump, part, name) {
+export function swapSubtree(dump, part, name, { worn = false } = {}) {
   const h = dump.header;
   const under = (nodes, root) => {
     const seen = new Set([root]);
     nodes.forEach((n, i) => { if (seen.has(n.parent)) seen.add(i); });
     return [...seen].sort((a, b) => a - b);
   };
-  const at = h.nodes.findIndex((n) => n.parent === -1 && n.name === name);
-  if (at < 0) throw new Error(`the kit has no top-level node ${name}`);
+  let at = h.nodes.findIndex((n) => n.parent === -1 && n.name === name);
+  if (at < 0) {
+    const named = h.nodes.flatMap((n, i) => (n.name === name ? [i] : []));
+    if (named.length !== 1) throw new Error(`the kit has ${named.length || 'no'} nodes called ${name}`);
+    [at] = named;
+  }
   const olds = under(h.nodes, at);
   const news = under(part.header.nodes, part.root);
   const shape = (n) => `${n.name}/${n.type}/${n.draw != null}`;
@@ -698,10 +719,12 @@ export function swapSubtree(dump, part, name) {
       return;
     }
     const node = h.nodes[inKit.get(id)];
-    Object.assign(node, { position: src.position, quaternion: src.quaternion, scale: src.scale });
+    Object.assign(node, { position: src.position, quaternion: src.quaternion, scale: worn ? node.scale : src.scale });
     if (node.draw == null) return;
     const d = fresh[src.draw - draws];
-    Object.assign(h.draws[node.draw], { geometry: d.geometry, world: d.world, key: d.key });
+    // All of the new draw but where it hangs: the look can change as well as the shape.
+    const old = h.draws[node.draw];
+    h.draws[node.draw] = { ...d, top: old.top, node: old.node, ...(worn ? { world: old.world } : {}) };
   });
   return drawn;
 }

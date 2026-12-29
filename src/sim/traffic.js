@@ -381,7 +381,10 @@ export const isLaneClosed = (id) => closedLanes.has(id);
 // cars carry routes too, planned while the span was down, and one reaching the junction with the
 // leaf up drove straight across the open river. So the refusal lives here, at the one place every
 // routed car commits to a lane, rather than in each module that hands one a route.
-const HARD_CLOSURES = ['drawbridge'];
+//
+// The title's words are the third: PLAY stands across a junction (game/titlewords.js), and nothing with
+// a route planned through there may drive it while it does.
+const HARD_CLOSURES = ['drawbridge', 'title'];
 const hardClosed = (id) => HARD_CLOSURES.some((source) => closedBySource.get(source)?.has(id));
 
 // ...and roadworks are hard for everyone **but the taxi**. The routers in game/ plan police and the
@@ -4902,7 +4905,7 @@ export function createTraffic(
     setHighlight: setTaxiHighlight, setSteer: setTaxiSteer, setLights: setTaxiLights,
     damage: taxiDamage, setDoor: setTaxiDoor, signLamp: taxiSignLamp, updateSign: updateTaxiSign,
     settleSign: settleTaxiSign, douseSign: douseTaxiSign, setParts: setTaxiParts, updatePaint: updateTaxiPaint,
-    setGlove: setTaxiGlove, setSeat: setTaxiSeat, seatFrame, jet: taxiJet, magnetFrame, rockMagnet, poseGoose, poseOil, spinDisco, setBeacon, beaconLamp, setDog, tongueTip, setMohawk, setCoat: setTaxiCoat, setWash: setTaxiWash, setInk, partMesh: taxiPartMesh, trunkLoad, setTrunkLoose,
+    setGlove: setTaxiGlove, setSeat: setTaxiSeat, seatFrame, jet: taxiJet, magnetFrame, rockMagnet, poseGoose, poseOil, spinDisco, setBeacon, beaconLamp, setDog, tongueTip, setMohawk, setFez, setCoat: setTaxiCoat, setWash: setTaxiWash, setInk, partMesh: taxiPartMesh, trunkLoad, setTrunkLoose,
     rollWheels: rollTaxiWheels, noseReach: taxiNoseReach, rideHeight: taxiRideHeight, stockWheels: taxiStockWheels,
   } = createTaxiMesh();
   scene.add(inkAs(taxiGroup, 'taxi'));
@@ -5214,7 +5217,8 @@ export function createTraffic(
   for (const [model, build] of [['convertible', convertibleGeometry], ['westfalia', westfaliaGeometry]]) {
     const geometry = build(CAR_LEN, CAR_W);
     const classic = neverCull(new THREE.InstancedMesh(
-      geometry, propMaterial({ gloss: { geometry, floor: SILL_Y } }), MAX_AMBIENT,
+      // Smooth for the curl of the Westfalia's skis; every other face there has a flat normal of its own.
+      geometry, propMaterial({ gloss: { geometry, floor: SILL_Y }, smooth: model === 'westfalia' }), MAX_AMBIENT,
     ));
     classic.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     classic.castShadow = true;
@@ -9572,7 +9576,7 @@ export function createTraffic(
 
   return {
     /** The shop parts' own handles on the drawn taxi (geometry/taxi.js): the glove's stretch, a part's mesh. */
-    setTaxiGlove, setTaxiSeat, seatFrame, taxiJet, magnetFrame, rockMagnet, poseGoose, poseOil, spinDisco, setBeacon, beaconLamp, setDog, tongueTip, setMohawk, setTaxiCoat, setTaxiWash, setInk, taxiPartMesh, trunkLoad, setTrunkLoose,
+    setTaxiGlove, setTaxiSeat, seatFrame, taxiJet, magnetFrame, rockMagnet, poseGoose, poseOil, spinDisco, setBeacon, beaconLamp, setDog, tongueTip, setMohawk, setFez, setTaxiCoat, setTaxiWash, setInk, taxiPartMesh, trunkLoad, setTrunkLoose,
     cars, taxi, taxiGroup, taxiDamage, setTaxiOccupied, setTaxiHighlight, setTaxiDoor, setTaxiParts, taxiNoseReach, taxiRideHeight, taxiStockWheels, updateTaxiPaint, setCarCount, mesh,
     settleTaxiSign,
     wheelMesh, barMesh, update, warmup,

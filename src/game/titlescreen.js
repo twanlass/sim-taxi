@@ -14,7 +14,9 @@
  *
  * Three views share one overlay: the menu, Settings and Credits. The two sub-pages dim the city
  * behind a mask (`.title-scrim`) because they are lists to be read; the menu does not, because it
- * is three words and the city is the show.
+ * is three words and the city is the show. Those three words stand *in* the city, as letters in its
+ * streets (`words`, game/titlewords.js), and the menu's own buttons lie over them with nothing drawn
+ * in them; without `words` they are the flat list they used to be (`?titlewords=classic`).
  *
  * Sound on/off is the existing mute (sfx.js, shared with the pause screen's Settings and the M key) —
  * see game/settings.js for why it is not stored twice.
@@ -205,8 +207,11 @@ function playIntro(cold, blur) {
  * @param {(mode: 'story' | 'arcade') => void} [opts.onChoose]  With it, Play splits into **Story**
  *   and **Arcade** (Tyler, 2026-11-04), and this hears which one was pressed, before `beforePlay`.
  *   Without it there is the one Play, the default (Tyler, 2026-12-25; `?story=classic` has both).
+ * @param {ReturnType<import('./titlewords.js').createTitleWords>} [opts.words]  The menu's words as
+ *   letters standing in the city. The buttons are then laid over them with nothing drawn in them, and
+ *   the camera holds on the words instead of drifting. Without it, the flat menu.
  */
-export function createTitleScreen(root, { sound, settings, demo = null, onPlay, beforePlay = null, onChoose = null }) {
+export function createTitleScreen(root, { sound, settings, demo = null, onPlay, beforePlay = null, onChoose = null, words = null }) {
   if (!root) return null;
 
   let holding = true;
@@ -242,6 +247,11 @@ export function createTitleScreen(root, { sound, settings, demo = null, onPlay, 
   boardButton.addEventListener('click', () => { if (holding && !telling) showGameCenterBoard(); });
   onGameCenterChange((on) => { boardButton.hidden = !on; });
   for (const b of [...playButtons, boardButton, settingsButton, creditsButton]) b.type = 'button';
+  if (words) {
+    menu.classList.add('title-in-city');
+    words.attach({ play: playButtons[0], settings: settingsButton, credits: creditsButton });
+    words.hold(true);
+  }
   // The small print sits inside the menu so it fades in with it and goes when a page opens.
   menu.append(...playButtons, boardButton, settingsButton, creditsButton, el('p', 'title-legal', copyrightLine()));
 
@@ -282,6 +292,7 @@ export function createTitleScreen(root, { sound, settings, demo = null, onPlay, 
     const from = view;
     view = next;
     root.dataset.view = next;
+    words?.show(next === 'menu');
     if (next !== 'credits') claudeMark?.cancel();
     for (const [name, node] of Object.entries(views)) {
       node.hidden = name !== next;
@@ -306,6 +317,7 @@ export function createTitleScreen(root, { sound, settings, demo = null, onPlay, 
   function play() {
     if (!holding || telling) return;
     endIntro?.();
+    words?.show(false);
     if (beforePlay?.(go)) {
       telling = true;
       // The menu fades off rather than blinking out, now the camera flies under it instead of
@@ -325,6 +337,7 @@ export function createTitleScreen(root, { sound, settings, demo = null, onPlay, 
     if (!holding) return;
     telling = false;
     holding = false;
+    words?.hold(false);
     document.body.classList.remove('title-up');
     root.style.pointerEvents = 'none';
     onPlay?.();
@@ -360,6 +373,7 @@ export function createTitleScreen(root, { sound, settings, demo = null, onPlay, 
     telling = false;
     holding = true;
     clock = 0;
+    words?.hold(true);
     document.body.classList.add('title-up');
     root.hidden = false;
     show('menu');
@@ -370,6 +384,7 @@ export function createTitleScreen(root, { sound, settings, demo = null, onPlay, 
     view: () => view,
     reopen,
     cover,
+    words,
     show,
     play,
     /** Seconds the drift has run: a test hook, for the native port's title stills (tools/titlestills.mjs). */
@@ -377,6 +392,7 @@ export function createTitleScreen(root, { sound, settings, demo = null, onPlay, 
     /** Advance the drift's clock and say where the camera wants to be. */
     pan(dt) {
       clock += dt;
+      if (words) return words.frame(clock);
       return TITLE_CAM === 'classic' ? panClassicAt(clock) : panAt(clock);
     },
   };

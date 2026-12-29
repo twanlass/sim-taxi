@@ -1063,7 +1063,14 @@ ported (from `native-modes`, `Game/`):
   at the title. Each tick feeds the fare events the flow answers (`wave`, `delivered`, `failed`,
   `missed`, `shift-buzzer`, `shift-over`) and then `updateHud`, as main.js L10292 does. The pause
   screen stops the steps (`Game.paused`).
-- **The title is the first screen, over the city on a slow slide** (`Game/TitleScreen.swift`,
+- **The title's menu stands in the streets** (`Game/TitleWords.swift`, the web's game/titlewords.js:
+  [gameplay.md](gameplay.md#the-title-screen)). The letters are the kit's hidden group `title-words`
+  (`standTitleWords`, tools/rrsc.mjs, in by `node tools/kitgraft.mjs --names title-words`), and where they
+  stand is planned on the web side for the app's one city, wide and upright (`title` in Data/opening.json,
+  tools/openingstate.mjs), so the app has no planner. `UI/TitleView.swift` lays an empty button over each
+  word. Scores, which only a signed-in player has, is small in the bottom corner. `-titlewords classic` is
+  the flat menu over the slide below; `-story classic` has it too.
+- **The flat title is the first screen, over the city on a slow slide** (`Game/TitleScreen.swift`,
   `Game/TitleCam.swift`; the web's default `?titlecam=slide`). While the title holds, the top rung of
   the camera list (main.js L9782-9806) is the title's: the camera cuts onto `panAt` on the first
   frame (`titleFramed`) and then trails it on a 0.8 ease. The slide is SLIDE_REACH 32 either side of
@@ -1151,7 +1158,7 @@ ported (from `native-modes`, `Game/`):
   and a combo payout tallies up with its punch and flies home on the web's timings. The meter
   itself is not on screen, which is right: on the default path it rides the fuel gauge, and
   `body.fuel-bottomless` hides both. A lost combo bumps `comboBroken` for when it is.
-- **New Move cards** after the run: `runEndFinale` asks the flow (`RunFlow.runEndFinale`) for the
+- **New Move cards** after the run (cut from the game 2026-12-28; `-newmove classic` puts them back): `runEndFinale` asks the flow (`RunFlow.runEndFinale`) for the
   first move the run unlocked, and the card shows its name, its keys pressing in order
   (`Game/MoveKeys.swift`) and **its clip**: the move filmed in the city, as moveclip.js does it.
   `Game/MoveClip.swift` is the clock and the framing (the reels, `pickCorner`/`pickStreet`,
@@ -1314,7 +1321,7 @@ holiday; bottom: a Snow Day, snow out of season). On a holiday:
   it onto the kit's taxi once, hidden, before anything walks the taxi, so the wreck's scorch
   (`CrashWire`, every draw under the taxi), the highlight, the ghost outlines and the clips'
   stand-ins (clones of the taxi) all carry it. `TaxiMesh.holiday` is santahat.js's `setSantaHat`
-  flag, set with the weather: it shows the hat and moves the roof sign up `SIGN_FORWARD` (0.32).
+  flag, set with the weather: it shows the hat and takes the roof sign off.
   The spring is `Game/SantaHat.swift`, stepped where traffic.js steps it (`Traffic.updateSign`,
   L8828, off the taxi's speed); a stand-in never steps, as the web's fresh `createTaxiMesh` in a
   clip never does. Traced: `tools/freetrace.mjs` dresses its taxi (`setSantaHat(true)`) and writes
@@ -2714,7 +2721,7 @@ clone could not resolve the older commits.
 | `Game/LookState.swift`, `Squall.swift`, `Rain.swift`, `Snow.swift`, `Plow.swift`, `Lightning.swift`, `Weather.swift`, `Daylight.swift`, `CityLights.swift`, `HolidayLights.swift`, `Rink.swift` | `src/main.js` `applyWeather`, `src/game/squall.js`, `rain.js`, `snow.js`, `plow.js`, `lightning.js`, `weather.js`, `daylight.js`, `citylights.js`, `holidaylights.js`, `rink.js` | f18cf74e |
 | `Game/Holiday.swift`, `Game/SnowDay.swift` (the four cities), `Game/LookState.swift` (`holiday`), `tools/kit.mjs` (`cityVariants`, `holiday-dressing`) | `src/util/shot.js` (`getHoliday`, `HOLIDAY_MONTHS`), `src/main.js` (`holiday`: `setHoliday`, `setSantaHat`, `frozenPond`, `santaOn`, the lights' twinkle) | 25b43a61 |
 | `Game/SnowDay.swift`, `Game/Rink.swift` (the figures and dodgers), `tools/kit.mjs` (`snowday`) | `src/main.js` (the rink, the plow, the holiday lights, `santaOn`, the ducks off the ice), `src/game/rink.js`, `plow.js`, `src/geometry/plow.js` | 91374738 |
-| `Game/SantaHat.swift`, `Game/TaxiMesh.swift` (the hat, the sign forward), `tools/kit.mjs` (`taxi-santa-hat`) | `src/geometry/santahat.js`, `src/geometry/taxi.js` (`SIGN_FORWARD`) | 91374738 |
+| `Game/SantaHat.swift`, `Game/TaxiMesh.swift` (the hat, the sign off), `tools/kit.mjs` (`taxi-santa-hat`) | `src/geometry/santahat.js`, `src/geometry/taxi.js` (`dressRoof`) | 91374738 |
 | `Game/BreakEvents.swift`, `LunchRush.swift`, `SantaRun.swift`, `OffDuty.swift` | `src/game/breakevents.js`, `lunchrush.js`, `santarun.js`, `src/geometry/sleigh.js`, `src/main.js` (`offDutyBlocked`, `updateLunchRush`, `updateSantaRun`, `updateEventMark`, `offDutyPointer`) | b9ce1cb0 |
 | `Sim/Rng.swift` | `src/util/rng.js`, `src/util/determinism.js` | b5753cb5 |
 | `Sim/Grid.swift` | `src/city/grid.js` (defaults only) | 06361d3 |
@@ -2783,7 +2790,7 @@ clone could not resolve the older commits.
 | `Game/RepairStorm.swift` | `src/game/repairstorm.js`, `src/geometry/repairstorm.js` | b9ce1cb |
 | `Game/GarageDeck.swift`, `PackOpening.swift`, `UI/GarageMenuView.swift` | `src/game/garagecards.js`, `src/game/packopening.js` | 8812dd71 |
 | `Game/TaxiParts.swift`, `Game/TaxiMesh.swift` (`wear`), `tools/kit.mjs` (the fitted parts) | `src/geometry/taxiparts.js`, `src/geometry/streettaxi.js`, `src/geometry/taxi.js` (`setParts`) | f3dcb872 |
-| `Game/Upgrades.swift`, `PartSprings.swift`, `Tumble.swift`, `StreetParts.swift`, `RiderFall.swift`, `Magnet.swift`, `Ejector.swift`, `Jet.swift`, `Goose.swift`, `OilSlick.swift`, `Squawk.swift`, `SlideSparks.swift`, `Disco.swift`, `FakeSiren.swift`, `Mohawk.swift`, `PaintTrail.swift`, `ExtraLife.swift`, `PartsRig.swift`, `PartsMesh.swift`, `PartsWire.swift`, `tools/partstrace` | `src/game/upgrades.js`, `src/game/streetparts.js`, `src/game/tumble.js`, `src/game/magnet.js`, `src/game/ejector.js`, `src/game/jet.js`, `src/game/riderfall.js`, `src/game/goose.js`, `src/game/oilslick.js`, `src/game/squawk.js`, `src/game/slidesparks.js`, `src/game/disco.js`, `src/game/mohawk.js`, `src/geometry/mohawk.js`, `src/game/sparkles.js`, `src/game/painttrail.js`, `src/util/gputrail.js`, `src/geometry/paintpipe.js`, `src/game/extralife.js`, `src/geometry/halo.js`, `src/geometry/taxi.js` (`buildUpgrades`), `src/geometry/flex.js`, `src/geometry/mirrorball.js`, `src/geometry/boxingglove.js`, `src/geometry/magnet.js`, `src/geometry/oilplate.js`, `src/geometry/rooftoys.js`, `src/geometry/ejectorseat.js`, `src/geometry/jetengine.js` | 9cf009d1 |
+| `Game/Upgrades.swift`, `PartSprings.swift`, `Tumble.swift`, `StreetParts.swift`, `RiderFall.swift`, `Magnet.swift`, `Ejector.swift`, `Jet.swift`, `Goose.swift`, `OilSlick.swift`, `Squawk.swift`, `SlideSparks.swift`, `Disco.swift`, `FakeSiren.swift`, `Mohawk.swift`, `Fez.swift`, `PaintTrail.swift`, `ExtraLife.swift`, `PartsRig.swift`, `PartsMesh.swift`, `PartsWire.swift`, `tools/partstrace` | `src/game/upgrades.js`, `src/game/streetparts.js`, `src/game/tumble.js`, `src/game/magnet.js`, `src/game/ejector.js`, `src/game/jet.js`, `src/game/riderfall.js`, `src/game/goose.js`, `src/game/oilslick.js`, `src/game/squawk.js`, `src/game/slidesparks.js`, `src/game/disco.js`, `src/game/mohawk.js`, `src/geometry/mohawk.js`, `src/game/sparkles.js`, `src/game/painttrail.js`, `src/util/gputrail.js`, `src/geometry/paintpipe.js`, `src/game/extralife.js`, `src/geometry/halo.js`, `src/geometry/taxi.js` (`buildUpgrades`), `src/geometry/flex.js`, `src/geometry/mirrorball.js`, `src/geometry/boxingglove.js`, `src/geometry/magnet.js`, `src/geometry/oilplate.js`, `src/geometry/rooftoys.js`, `src/geometry/ejectorseat.js`, `src/geometry/jetengine.js` | 9cf009d1 |
 | `Game/CarDamage.swift` | `src/game/cardamage.js` | b6acc948 |
 | `Game/RepairFx.swift` | `src/game/repairfx.js` | 4587615f |
 | `Game/Errands.swift` | `src/main.js`: `routeTo`, `scriptedRouteTo`, `freeStops`, `canRepair`, `canFuel`, `resumeJob`, `divertToParcel`, the depot run's and the lots' hooks (L1669-1855), the picker's package branch, the `detoured` re-plan (L9597), the courier's events (L10148) | f18cf74e |
@@ -3232,6 +3239,19 @@ The `timed-begin` run of `tools/faretrace.mjs` matches the web exactly, and the 
 for iPhone and Apple TV, and in the simulator (`-wave 3`) the bar lands on the HUD's with no visible jump. Not yet checked: its pace on
 a phone, the tap that skips it with a thumb on the stick, and a new player's shift 1.
 
+## The torn strips and the front page
+
+Both default screens of a timed run ([gameplay.md](gameplay.md#survival-waves), [the front page](gameplay.md#the-front-page)).
+`Game/ShiftStrips.swift` is the strips' beats and their clock, stepped by `Game.frame` on wall time as the black screens
+are, with the failed strip's wait (`holdForStrip`: the flow's banner is held until the strips leave).
+`Game/Headlines.swift` is `headlineFor`. `UI/NewsprintViews.swift` is what the two views share: the faces (`Press`), the
+torn sheet, the 844 x 390 or 390 x 760 stage. `UI/ShiftStripsView.swift` and `UI/FrontPageView.swift` draw them.
+
+The page needs two pictures the web copies off its canvas: `App.askForPaper` draws one frame offscreen as the run-end
+still does, keeps it as the city behind the page, and prints the ending's still. The reel's frames are printed on the GPU
+as they are presented (`Render/Print.metal`, `Renderer.frame(layer:print:)`), and in colour when full screen. Once the
+city is copied the main layer stops drawing. `-shiftstrips classic` and `-frontpage classic` are the web's toggles.
+
 ## The shift timer that turns into an alarm clock (port of #1067)
 
 `Game/ShiftClock.swift` is the rules (`ShiftMeter.mood`, `checkerWidth`) and the clock's motion (`ShiftClock.pose`, `frame`,
@@ -3259,6 +3279,11 @@ two lines). Its run-end card is unseen on the Apple TV.
 them in a SwiftUI `Canvas`, once beside the counter and once over the whole screen for the notes in the air. It is
 fed the game's clock from `GameBridge`, so it holds with the game. 2,404 frames of the motion match the web to 0.01 of
 a pixel, **compiled on Linux**; the drawing has not been compiled. `=side` is not ported.
+
+**The bill's print is baked, never drawn in Swift.** `src/game/billart.js` is the one drawing. The pile cuts it out
+of `bill-sheet` in the asset catalog, and the robbery's notes and bundles (`CashTrail.swift`) wear the copy in the
+kit, as their draws' `map`. After a change to it, run both: `tools/uiassets.mjs --only bill` and
+`tools/kitgraft.mjs --swap cashtrail-notes,cashtrail-bundles --adapter swiftshader`.
 
 The candy cane is `RouteLine.setCandy`, on while `fares.job()` is Santa: `uCandy` rides in `pond.z` to the band's
 branch in Shaders.metal, and `Renderer.additive` swaps the band's draw to its `normal` twin, built with the others at
@@ -3419,6 +3444,9 @@ The garage is a room of the game's own renderer, with a deck of cards over it in
 - **The room** is `Game/GarageRoom.swift`: the lift, the taxi on it, the lights and the visit's timing, over the
   `garage-room-*` nodes of the kit. **A kit baked before them has no room, and a visit is then the flat repair**,
   as it is with `garageMenu` nil.
+- **Its light** is the web's: a painted spotlight and beam in the kit's vertices, a shadow map 17 units across round
+  the lift, and a bloom of its own on the neon and the door gap (`GarageShot.bloom`). A change to the room's shapes
+  or paint on the web goes over with `tools/kitgraft.mjs --swap garage-room`.
 - **The repair** is `Game/RepairStorm.swift` (`game/repairstorm.js`) over the kit's `garage-storm-*` nodes. A kit
   without them mends the taxi with no cloud. `tools/kitgraft.mjs --names garage-storm` puts them in one.
 - **The cards** are two files with no UIKit in them: `Game/GarageDeck.swift` (the rules, springs and gestures of
@@ -3444,7 +3472,7 @@ The garage is a room of the game's own renderer, with a deck of cards over it in
 
 ## The rest of the shop's parts (port of #995)
 
-The glove, the rider magnet, the oil slick, the ejector seat, the rocket engine, the goose, the disco ball, the fake siren, the hats, the paint exhaust, the rear spoiler and the extra life, and what all twenty-one
+The glove, the rider magnet, the oil slick, the ejector seat, the rocket engine, the goose, the disco ball, the ski rack, the fake siren, the hats, the paint exhaust, the rear spoiler and the extra life, and what all twenty-one
 parts do to the drive. The garage sells them (`PartsWire` sets `Game.shopStock`), and `-parts glove,goose` (or
 `all`) puts them on without a visit, as `?parts=` does on the web.
 
@@ -3457,6 +3485,7 @@ parts do to the drive. The garage sells them (`PartsWire` sets `Game.shopStock`)
 | `game/fakesiren.js`, `sim/traffic.js` `sirenAsks` | `FakeSiren.swift`, `TrafficUpdate.swift` |
 | `game/slobber.js` | `Slobber.swift` (the drops; the kit's `slobber` pool draws them) |
 | `geometry/dogears.js`, `game/dog.js` | `Dog.swift` (the curves, no kit; `PartsMesh.swift` bends the meshes) |
+| `geometry/fez.js`, `game/fez.js` | `Fez.swift` (the tassel's curve and its springs, no kit; `PartsMesh.swift` hands it over) |
 | `geometry/mohawk.js`, `game/mohawk.js` | `Mohawk.swift` (the bend and its springs, no kit; `PartsMesh.swift` hands over the hair) |
 | `geometry/mirrorball.js` | `MirrorBall` in `PartsMesh.swift` |
 | `game/partloss.js`, `geometry/taxi.js` `trunkLoad` | `PartLoss.swift`, `TaxiDamageRig.trunkLoad` |
@@ -3472,7 +3501,7 @@ against the web's modules: the magnet, the seat, the hood with the motor's hole 
 **One call when a part changes: `game.parts?.wear()`,** after changing `game.parts!.owned` (a `TaxiParts`). It
 calls `setTaxiFit` for the four looks above and hands the rest to the rig, the collisions and the drive.
 
-- **The two coils, the goose's neck, and the dog's ears and tongue and the mohawk's hair are bent on the CPU.** The kit holds them straight, and each frame's shape
+- **The two coils, the goose's neck, and the dog's ears and tongue, the mohawk's hair and the fez's tassel are bent on the CPU.** The kit holds them straight, and each frame's shape
   goes to the renderer as a `TaxiPatch` with positions and normals.
 - **The mirror ball is a color rewrite, not a shader.** A tile is flat and the camera never turns, so a tile is
   one color. A new case in `Shaders.metal` would also turn away the 2017 Apple TV's stored pipelines. The web
@@ -3480,8 +3509,8 @@ calls `setTaxiFit` for the four looks above and hands the rest to the rig, the c
 - **An arc is eight nodes.** The web draws a run of one geometry's index; `tools/kit.mjs` cuts each arc into
   `taxi-magnet-zap-0...7` and `taxi-magnet-beam-0...7`, one shown at a time.
 - **There are four of each hat,** because a node cannot change parents: on the roof, the goose, the ball and
-  the ejector seat. The beanie, the cowboy hat, the dog ears and the mohawk were grafted into the kit (`tools/kitgraft.mjs --worn beanie,cowboy`,
-  `--worn mohawk`, and `--worn dog`, which brings the tongue as a node of its own), so `PartsMesh` puts them on the taxi itself; a full bake has them there already.
+  the ejector seat. The beanie, the cowboy hat, the dog ears, the mohawk and the fez were grafted into the kit (`tools/kitgraft.mjs --worn beanie,cowboy`,
+  `--worn mohawk`, `--worn fez`, and `--worn dog`, which brings the tongue as a node of its own), so `PartsMesh` puts them on the taxi itself; a full bake has them there already.
 - **The monster wheels** are five nodes, `taxi-part-monster-*`, grafted the same way
   (`--worn monster-front-left,monster-front-right,monster-rear-left,monster-rear-right,monster-frame`). `TaxiPartsRig`
   hangs the front pair on the stock wheels so they steer. `Car.ride` stands the taxi up, `Game/Rollover.swift` is
@@ -3493,7 +3522,7 @@ calls `setTaxiFit` for the four looks above and hands the rest to the rig, the c
 - **The rider in the ejector seat is posed in the world every frame,** where the web hangs them off the seat.
   The crash tape gets them as a node of their own (`SeatedRiderNode`, `GuestTape.swift`). The air behind an
   ejected rider is one node, `eject-stream`, whose every corner is rewritten as a `TaxiPatch`.
-- **The fake siren is one group, `taxi-siren`,** grafted whole (`tools/kitgraft.mjs --worn siren`), and its
+- **The fake siren is one group, `taxi-siren`,** grafted whole (`tools/kitgraft.mjs --worn siren`; after a change to its shape `--worn siren --over --swap fake-siren-spent`, then `splashbake.mjs`), and its
   beams draw with the L train's cone. Its cop paint is `Chameleon.setWash`, a `TaxiPatch` like the chameleon's. How high it stands on each hat is a table (`PartsRig.CROWN`), measured off the web's
   `crownOf`: a new hat needs a row. The cars pulling over are held to the web by `simtrace`'s `siren` scenario, four
   minutes with 1.8e-7 the worst difference.
@@ -3501,6 +3530,7 @@ calls `setTaxiFit` for the four looks above and hands the rest to the rig, the c
   shown at a time. The same graft brings its steel trunk (`taxi-part-jet-mount`) and the red hood
   (`taxi-part-hood-rocket`), which `TaxiDamageRig` shows and swings as it does the other hoods. Its shake and its fire are `PartsRig.jet`, which is on the crash tape as a node of its own
   (`JetTapeNode`), since on the web they are meshes on the taxi's tree.
+- **The ski rack** is one node, grafted the same way (`--worn skis`), and only the startup screen moves it.
 - **The rear spoiler** is one node, grafted the same way (`--worn spoiler`), and goes up with the trunk's load. Its kick is
   `landingKick` in `StreetParts.swift`, off `Traffic.onTaxiLand`.
 - **The slicks are one mesh the app rewrites,** `oil-slicks`, as the tire marks are (`OilPuddles` in
@@ -3532,7 +3562,8 @@ ejector seat, as on the web. The goose is silent on both until there are recordi
 
 - **The item slot** is `ItemSlotView` in `UI/HUDView.swift`, off `PartsWire.item`; an item calls `startItem` and `useItem` there,
   one the player taps has a case in `tapItem`, and `RideChipView` beside the cargo box is who is aboard
-  ([gameplay.md](gameplay.md#the-item-slot)). `-uipreview item` and `itemused` show it.
+  ([gameplay.md](gameplay.md#the-item-slot)). `-uipreview item` and `itemused` show it. It is drawn by `ItemPage`, the
+  web's front page in the same hundredths, with `UI/Fonts/Anton.ttf`; `-itempage classic` is the round button.
 
 **It needs a new `kit.bin`.** Without one the log says which nodes are missing, and the parts work unseen.
 `tools/partstrace.mjs` runs eleven scripted drives on both and compares every number the parts draw from; see
@@ -3553,6 +3584,10 @@ a thrill seeker or a celebrity.
   in a timed shift, `PLAIN_MARK`; `-riderpin classic` keeps the pie). **Nothing new needs baking**:
   the glyph is a copy of the kit's question mark with its vertices swapped (`FaresPose`), and a group's
   friends are copies of the slot's own figure.
+- **A bake can catch the web's own head** over the first rider (`glyph-group1` under `fareSlot0`, since the #1094
+  re-bake). `FaresPose` hides it, or it hangs as a second icon over whoever has that slot. `faretrace Data/sim.json
+  Data/fares.json Data/kit.bin` fails if one still shows; `... spill` in the kit's place checks that riders tipped out
+  of rammed robo-taxis never share a corner.
 - **`Game/Paparazzi.swift`** is the celebrity's two black cars. They have no mesh of their own here: they
   are extra instances in the traffic's pools, past every slot traffic uses, painted black, and a wrecked
   one keeps a slot of its own so the crash replay's tape has it. The flashes are copies of the fender

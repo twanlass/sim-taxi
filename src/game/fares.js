@@ -1224,6 +1224,9 @@ export function createFareSystem(rng, scene, {
     // A shift missed by a rider who was nearly there: how far short, and where they were going
     // (game/nearmiss.js). Null for every other ending.
     nearMiss: null,
+    // A timed shift missed, `{ need, got }`, and a run the police ended: what the front page is about.
+    shiftMissed: null,
+    busted: false,
     // Holds every fare's countdown where it stands — the opening tutorial sets it while it is
     // talking (see game/tutorial.js). Only the *clock* stops: fares still spawn, riders still
     // wave, diamonds still bob, and the city behind the bubble carries on. A player being told how
@@ -3388,6 +3391,7 @@ export function createFareSystem(rng, scene, {
         const need = timedWave.quota();
         const got = timedWave.state.cleared;
         state.gameOver = true;
+        state.shiftMissed = { need, got };
         state.failTitle = 'Shift Missed!';
         state.failReason = `${got} of the ${need} ${need === 1 ? 'rider' : 'riders'} shift ${timedWave.state.wave} needed.${feet === null ? '' : ` The last was ${feet} ft away.`}`;
         emit('shift-over', null);

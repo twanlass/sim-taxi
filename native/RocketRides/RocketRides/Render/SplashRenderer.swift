@@ -558,7 +558,7 @@ final class SplashPartWorn {
         // Only what the rigs rewrite.
         let bent = ["goose": ["taxi-part-goose-neck"], "glove": ["taxi-part-glove-spring"], "eject": ["taxi-part-seat-spring"],
                     "disco": ["taxi-part-disco-ball"],
-                    "dog": ["taxi-part-dog-ear-left", "taxi-part-dog-ear-right", "taxi-part-dog-tongue"], "mohawk": ["taxi-part-mohawk-crest"], "tyres": ["taxi-shell", "taxi-wheel-left", "taxi-wheel-right"],
+                    "dog": ["taxi-part-dog-ear-left", "taxi-part-dog-ear-right", "taxi-part-dog-tongue"], "mohawk": ["taxi-part-mohawk-crest"], "fez": ["taxi-part-fez-tassel"], "tyres": ["taxi-shell", "taxi-wheel-left", "taxi-wheel-right"],
                     "monster": ["taxi-shell", "taxi-wheel-left", "taxi-wheel-right"],
                     "cham": TaxiPartsRig.PAINTED.map { $0.name }][id] ?? []
         var out: [String: BakedMesh] = [:]
@@ -591,6 +591,8 @@ final class SplashPartWorn {
                                   jaw: 0.95 * max(k.up, k.drag), level: 1, head: 1 + 0.45 * k.up + 0.3 * k.drag)
         case "jet": rig.jet = JetPose(lean: 0.09 * k.ring + 0.06 * k.drag, flame: jetLit(t - SPLASH_IGNITE))
         case "disco": rig.discoSpin = t * 2.6
+        // Bolted down, so it only rattles.
+        case "skis": mesh.skiRattle = (0.05 * k.hop, 0.045 * k.ring + 0.03 * k.drag)
         case "dog":
             // Ears straight up on the way down, and both of them and the tongue out behind as it goes.
             var dog = dogIdle(t)
@@ -610,6 +612,12 @@ final class SplashPartWorn {
                 let swept = (0.8 - 0.035 * late) * k.drag + 0.06 * k.drag * sin(t * 23 - late * 0.9)
                 return SpikeBend(back: -0.18 * k.up + 0.3 * k.ring + swept, side: 0.22 * k.ring * sin(late * 1.7))
             }
+        case "fez":
+            // The tassel is up over the hat on the way down, swings round as it lands, and is out behind as it goes.
+            let still = fezIdle(t)
+            let blown = (1.1 + 0.12 * sin(t * 21)) * k.drag
+            rig.tassel = TasselPose(yaw: still.yaw + 1.1 * k.ring + (Double.pi - 2.2) * k.drag + 0.14 * k.drag * sin(t * 13),
+                                    lift: still.lift + 1.6 * k.up + 0.5 * abs(k.ring) + blown, trail: 0.25 * k.ring)
         // On nothing: left behind by the fall and the launch, and it catches the car up.
         case "life": mesh.haloSwing = (-0.5 * k.drag, 0.5 * k.up - 0.22 * k.ring, 0.5 * k.drag + 0.1 * k.ring - HALO.tilt)
         case "cham": fit.paint.update(p.yaw + t * 1.1)
@@ -625,6 +633,7 @@ final class SplashPartWorn {
         // The web's `MIRROR_LIGHT` before the game has a sun to give it.
         mesh.pose(zap: nil, beam: nil, sun: V3(0.6, 0.23, 0.77), dark: 0)
         if let x = mesh.signX { sign?.position.x = x }
+        sign?.visible = !mesh.hatOnRoof
         hat?.position.y = Float(TAXI_ROOF_Y + 0.02 + 0.42 * k.hop)
         hat?.setEuler(0, 0, 0.12 * k.hop + 0.16 * k.drag)
     }

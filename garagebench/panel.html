@@ -1,0 +1,142 @@
+<style>
+#gb, #gb * { box-sizing: border-box; min-width: 0; }
+#gb { position: fixed; z-index: 5000; visibility: visible !important; bottom: 8px; left: 10px; width: 280px; display: flex; flex-direction: column-reverse; align-items: flex-start; gap: 8px; font: 500 13px/1.3 'Space Grotesk', system-ui, sans-serif; color: #fff; -webkit-user-select: none; user-select: none; max-height: calc(100vh - 16px); pointer-events: none; }
+#gb > * { pointer-events: auto; }
+#gb button { font: inherit; font-weight: 700; color: #fff; background: #14161ae6; border: 0; border-radius: 10px; min-height: 40px; padding: 0 14px; cursor: pointer; touch-action: manipulation; }
+#gb button:focus-visible, #gb input:focus-visible, #gb summary:focus-visible { outline: 3px solid #ffd23a; outline-offset: 1px; }
+#gb button[aria-pressed=true] { background: #ffd23a; color: #14161a; }
+#gb-top { display: flex; gap: 6px; }
+#gb-panel { width: 100%; overflow: auto; overscroll-behavior: contain; background: #14161aed; border-radius: 14px; padding: 6px 12px 12px; touch-action: pan-y; }
+#gb-panel[hidden] { display: none; }
+#gb details { border-bottom: 1px solid #ffffff1f; }
+#gb summary { min-height: 40px; display: flex; align-items: center; justify-content: space-between; font-weight: 700; font-size: 14px; cursor: pointer; list-style: none; }
+#gb summary::-webkit-details-marker { display: none; }
+#gb summary::after { content: '+'; opacity: .6; font-size: 18px; } #gb details[open] summary::after { content: '\2212'; }
+#gb label { display: grid; grid-template-columns: 92px 1fr 38px; gap: 8px; align-items: center; min-height: 34px; }
+#gb label.on span { color: #ffd23a; }
+#gb input[type=range] { width: 100%; height: 30px; margin: 0; accent-color: #ffd23a; touch-action: pan-y; }
+#gb input[type=color] { width: 100%; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; grid-column: 2 / 4; }
+#gb input[type=checkbox] { width: 22px; height: 22px; accent-color: #ffd23a; }
+#gb output { text-align: right; font-variant-numeric: tabular-nums; font-size: 12px; }
+#gb p { margin: 2px 0 8px; font-size: 13px; color: #ffffffb0; }
+#gb-parts { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 0 10px; }
+#gb-parts button { background: #ffffff1f; padding: 0 10px; min-height: 36px; }
+#gb-end { display: flex; gap: 8px; margin-top: 10px; } #gb-end button { flex: 1; background: #ffffff26; }
+#gb textarea { width: 100%; height: 110px; margin-top: 8px; font: 12px/1.4 ui-monospace, monospace; color: #fff; background: #000; border: 0; border-radius: 8px; padding: 8px; user-select: text; -webkit-user-select: text; }
+#gb textarea[hidden] { display: none; }
+body.gb-bare #garage-ui > *, body.gb-open #garage-ui > * { visibility: hidden !important; }
+@media (orientation: portrait) { #gb { width: min(270px, 62vw); } #gb-panel { max-height: 44vh; } #gb label { grid-template-columns: 72px 1fr 34px; } }
+</style>
+<script>
+{
+  // Nothing on this page comes over the network: a sound that is asked for is simply missing.
+  window.fetch = () => Promise.resolve(new Response('', { status: 404 }));
+  const read = (store, key) => { try { return store.getItem(key); } catch { return null; } };
+  const gl = read(sessionStorage, 'bench.webgl') === '1' || /renderer=classic/.test(location.search);
+  try { localStorage.setItem('simtaxi.mode', 'arcade'); } catch { /* a private window */ }
+  window.__flags = '?shop&title=off&intro=classic&tutorial=off&seed=296&run=5' + (window.__extra ?? '') + (gl ? '&renderer=classic' : '');
+  const SAVE = 'garagebench.look.3';
+  // [key, label, kind or [from, to, step], the live game's value]
+  const GROUPS = [
+    ['Compare', [['lut', 'Color LUT', 'check', true], ['lit', 'Lighting', 'check', true, 1]]],
+    ['Spotlight', [
+      ['sun', 'Brightness', [0, 8, .05], 4.4], ['radius', 'Width', [1, 9, .05], 5, 1], ['softEdge', 'Soft edge', [0, 5, .05], 1.55, 1], ['beam', 'Beam in air', [0, .8, .01], .13], ['beamEdge', 'Beam softness', [0, 1, .02], 1, 1], ['lamp', 'Color', 'color', '#FFE3B3', 1],
+      ['spotX', 'Left / right', [-6, 6, .05], 0, 1], ['spotZ', 'Back / front', [-5, 8, .05], .2, 1], ['sunTurn', 'Shines from', [-180, 180, 1], 46], ['sunHeight', 'Lamp height', [10, 88, 1], 65]]],
+    ['Room light', [
+      ['corners', 'Dark corners', [0, 1, .01], .03, 1], ['spill', 'Spill', [0, 1, .01], .15, 1], ['pool', 'Spill size', [1, 14, .1], 7.3, 1],
+      ['fill', 'Fill', [0, 3, .05], 1.3], ['fillColor', 'Fill color', 'color', '#F3B67C'], ['bounce', 'Floor bounce', 'color', '#B5BBA5'],
+      ['blue', 'Blue shadows', [0, 1, .01], .03, 1], ['sign', 'Neon glow', [0, 3, .05], .8], ['bloom', 'Bloom', [0, 4, .05], .15], ['bloomReach', 'Bloom spread', [.2, 1.6, .05], .85], ['signBloom', 'Neon bloom', [0, 60, 1], 16], ['doorBloom', 'Door bloom', [0, 60, 1], 6], ['door', 'Door light', [0, 3, .05], .6], ['street', 'Door gap color', 'color', '#FFE3B3', 1], ['sunSpill', 'Door light color', 'color', '#FFB042', 1]]],
+    ['Ink and blur', [
+      ['ink', 'Ink lines', 'check', true], ['line', 'Line black', [0, 1, .02], 1], ['width', 'Line width', [.4, 4, .1], 1.1], ['traffic', 'Taxi outline', [0, 6, .1], 2], ['dots', 'Dots', [0, 1, .02], .6], ['cell', 'Dot size', [2, 10, .1], 4.2],
+      ['sharp', 'Sharp depth', [0, 8, .1], 2.1], ['soft', 'Blur starts', [1, 16, .1], 6.2], ['size', 'Blur amount', [0, .04, .001], .013]], 'Like in the game, the blur only shows with ink lines off.'],
+    ['Camera', [['turn', 'Around', [-10, 80, 1], 30, 1], ['height', 'Height', [3, 60, 1], 15, 1], ['zoom', 'Zoom', [.4, 2, .02], 1], ['up', 'Look up', [0, 6, .05], 3.05]]],
+    ['Room colors', [
+      ['garageWall', 'Wall, low', 'color', '#DDA62F', 1], ['wall', 'Wall, back', 'color', '#4C5462', 1], ['wallSide', 'Wall, left', 'color', '#434B59', 1], ['floor', 'Floor', 'color', '#7E838A', 1], ['joint', 'Floor lines', 'color', '#5A5E65', 1],
+      ['garageWhite', 'Checks light', 'color', '#E9EBEE', 1], ['garageCheck', 'Checks dark', 'color', '#33373D', 1], ['hazard', 'Hazard', 'color', '#F5C130', 1], ['red', 'Tool chest', 'color', '#FF8652', 1], ['blue_', 'Lift', 'color', '#2F6FD0', 1],
+      ['doorSlat', 'Door', 'color', '#B4B9C0', 1], ['neon', 'Neon glow', 'color', '#38C6FF', 1], ['neonCore', 'Neon tube', 'color', '#D6F4FF', 1]]],
+    ['Where things stand', [
+      ['chestX', 'Chest left', [-7, 4, .05], -5.25, 1], ['chestZ', 'Chest near', [-5, 8, .05], -1.95, 1], ['chestTurn', 'Chest turn', [-3.14, 3.14, .02], 1.24, 1], ['doorGap', 'Door open', [0, 3, .02], .52, 1]]],
+  ];
+  const rows = GROUPS.flatMap(([, list]) => list);
+  const DEFAULTS = Object.fromEntries(rows.map(([k, , , v]) => [k, v]));
+  const LABEL = Object.fromEntries(rows.map(([k, label]) => [k, label]));
+  let saved = {};
+  try { saved = JSON.parse(read(localStorage, SAVE) ?? '{}') ?? {}; } catch { /* start from the game's */ }
+  const L = window.__look = { ...DEFAULTS };
+  for (const k of Object.keys(DEFAULTS)) if (typeof saved[k] === typeof DEFAULTS[k]) L[k] = saved[k];
+  const changed = () => Object.fromEntries(Object.entries(L).filter(([k, v]) => k in DEFAULTS && k !== 'lut' && k !== 'lit' && v !== DEFAULTS[k]));
+  const text = () => { const c = changed(); return Object.keys(c).length ? 'Garage look (was -> now)\n' + Object.entries(c).map(([k, v]) => `${LABEL[k]} (${k}): ${DEFAULTS[k]} -> ${v}`).join('\n') : 'Garage look: same as the live game'; };
+
+  const inks = {};
+  /** Everything that is read every frame or by the lights. */
+  function live() {
+    const rad = Math.PI / 180;
+    Object.assign(window.__focus ?? {}, { sharp: L.sharp, soft: L.soft, size: L.size });
+    window.__relight?.();
+    Object.assign(window.__glow ?? {}, L.lit ? { sign: L.sign, door: L.door } : { sign: 0, door: 0 });
+    if (window.__grade) window.__grade.w = L.lut ? 1 : 0;
+    if (window.__frame) Object.assign(window.__frame, { wide: 6.73 / L.zoom, tall: 5.96 / L.zoom, y: L.up });
+    const v = window.__room_view;
+    if (v) { const c = Math.cos(L.height * rad); v.set(Math.sin(L.turn * rad) * c, Math.sin(L.height * rad), Math.cos(L.turn * rad) * c); }
+    for (const look of Object.values(window.__ink ?? {})) for (const k of ['line', 'width', 'traffic', 'dots', 'cell']) look[k] = L[k];
+  }
+  /** What is painted into the room's own shapes: they are made again and swapped in. */
+  function paint() {
+    const C = window.__room_colors; const P = window.__palette;
+    if (!C) return;
+    for (const k of ['wall', 'wallSide', 'floor', 'joint', 'hazard', 'red', 'doorSlat', 'neon', 'neonCore', 'sunSpill', 'street']) C[k] = L[k];
+    C.blue = L.blue_;
+    for (const k of ['garageWall', 'garageWhite', 'garageCheck']) P[k] = L[k];
+    Object.assign(window.__chest, { 0: L.chestX, 2: L.chestZ, 3: [0, L.chestTurn, 0] });
+    window.__room_size.doorGap = L.doorGap; C.lamp = L.lamp;
+    Object.assign(window.__spot, { x: L.spotX, z: L.spotZ, radius: L.radius, soft: L.softEdge, spill: L.spill, pool: L.pool, dark: L.lit ? L.corners : 1 });
+    const g = window.__garage;
+    if (!g) return;
+    const next = window.__build_room();
+    for (const m of next.group.children) {
+      const old = g.room.group.getObjectByName(m.name);
+      if (!old || m.name === 'garage-room-puffs') { m.geometry.dispose(); continue; }
+      old.geometry.dispose();
+      old.geometry = m.geometry;
+    }
+  }
+  let due = 0;
+  const change = (repaint) => {
+    live();
+    if (repaint) { clearTimeout(due); due = setTimeout(paint, 40); }
+    try { localStorage.setItem(SAVE, JSON.stringify(changed())); } catch { /* not kept */ }
+  };
+
+  const PARTS = [['bar', 'Ram bar'], ['engine', 'Motor'], ['jet', 'Rocket'], ['tyres', 'Chrome wheels'], ['monster', 'Monster wheels'], ['glove', 'Glove'], ['magnet', 'Magnet'], ['spoiler', 'Spoiler'], ['eject', 'Ejector'], ['oil', 'Oil slick'], ['siren', 'Siren'], ['cham', 'Chameleon'], ['paint', 'Paint exhaust'], ['goose', 'Goose'], ['disco', 'Disco ball'], ['sombrero', 'Sombrero'], ['beanie', 'Beanie'], ['cowboy', 'Cowboy hat'], ['dog', 'Dog ears'], ['mohawk', 'Mohawk']];
+  // One to a place, as in the shop.
+  const SPOTS = [['jet', 'magnet', 'spoiler', 'eject'], ['tyres', 'monster'], ['oil', 'siren'], ['goose', 'disco'], ['sombrero', 'beanie', 'cowboy', 'dog', 'mohawk']];
+  const worn = new Set();
+  const wear = () => window.__garage?.wear(Object.fromEntries(PARTS.map(([id]) => [id, worn.has(id) ? 1 : 0])));
+
+  addEventListener('DOMContentLoaded', () => {
+    const ui = document.createElement('div');
+    ui.id = 'gb';
+    const row = ([k, label, kind]) => `<label data-k="${k}"><span>${label}</span>${kind === 'color' ? `<input type="color" id="gb-${k}">` : kind === 'check' ? `<input type="checkbox" id="gb-${k}">` : `<input type="range" id="gb-${k}" min="${kind[0]}" max="${kind[1]}" step="${kind[2]}"><output></output>`}</label>`;
+    ui.innerHTML = `<div id="gb-top"><button id="gb-cards" aria-pressed="false">Hide cards</button><button id="gb-tune" aria-expanded="false">Tune</button><button id="gb-pick">Show pack</button></div>
+      <div id="gb-panel" hidden>${GROUPS.map(([name, list, note], i) => `<details${i ? '' : ' open'}><summary>${name}</summary>${note ? `<p>${note}</p>` : ''}${list.map(row).join('')}</details>`).join('')}
+      <details><summary>Try parts on</summary><div id="gb-parts">${PARTS.map(([id, n]) => `<button data-part="${id}" aria-pressed="false">${n}</button>`).join('')}</div><label><span>Dented</span><input type="checkbox" id="gb-dent" checked></label></details>
+      <div id="gb-end"><button id="gb-copy">Copy values</button><button id="gb-reset">Reset</button></div><textarea id="gb-text" aria-label="Values" readonly hidden></textarea></div>`;
+    document.body.append(ui);
+    const $ = (id) => document.getElementById('gb-' + id);
+    // The game listens to the whole window for taps, drags and keys.
+    for (const type of ['pointerdown', 'pointermove', 'pointerup', 'touchstart', 'touchmove', 'touchend', 'mousedown', 'wheel', 'keydown', 'keyup', 'click']) ui.addEventListener(type, (e) => e.stopPropagation(), { passive: true });
+    const show = () => { for (const [k, , kind] of rows) { const el = $(k); if (kind === 'check') el.checked = L[k]; else el.value = kind === 'color' ? L[k].toLowerCase() : L[k]; const r = el.parentElement; r.classList.toggle('on', L[k] !== DEFAULTS[k]); const out = r.querySelector('output'); if (out) out.textContent = +(+L[k]).toFixed(3); } };
+    for (const [k, , kind, , repaint] of rows) $(k).addEventListener('input', (e) => { L[k] = kind === 'check' ? e.target.checked : kind === 'color' ? e.target.value.toUpperCase() : +e.target.value; show(); change(repaint); });
+    show();
+    $('tune').onclick = () => { const p = $('panel'); p.hidden = !p.hidden; document.body.classList.toggle('gb-open', !p.hidden); $('tune').setAttribute('aria-expanded', String(!p.hidden)); $('tune').textContent = p.hidden ? 'Tune' : 'Close'; };
+    $('pick').onclick = () => { if (!$('panel').hidden) $('tune').click(); if (document.body.classList.contains('gb-bare')) $('cards').click(); window.__front?.('pack'); };
+    $('cards').onclick = () => { const bare = document.body.classList.toggle('gb-bare'); $('cards').setAttribute('aria-pressed', String(bare)); };
+    $('parts').onclick = (e) => { const id = e.target.dataset.part; if (!id) return; if (worn.has(id)) worn.delete(id); else { for (const s of SPOTS) if (s.includes(id)) s.forEach((o) => worn.delete(o)); worn.add(id); } for (const b of $('parts').children) b.setAttribute('aria-pressed', String(worn.has(b.dataset.part))); wear(); };
+    $('dent').onchange = (e) => window.__garage?.health(e.target.checked ? .5 : 1);
+    $('copy').onclick = async () => { const t = $('text'); t.value = text(); t.hidden = false; try { await navigator.clipboard.writeText(t.value); $('copy').textContent = 'Copied'; } catch { t.focus(); t.select(); $('copy').textContent = 'Select and copy'; } setTimeout(() => { $('copy').textContent = 'Copy values'; }, 1600); };
+    $('reset').onclick = () => { Object.assign(L, DEFAULTS); show(); change(true); };
+    // The room exists once the game has opened it; put a saved look on it then.
+    const wait = setInterval(() => { if (!window.__garage) return; clearInterval(wait); live(); if (Object.keys(changed()).length) paint(); }, 100);
+  });
+}
+</script>
