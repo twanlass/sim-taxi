@@ -3048,12 +3048,16 @@ const pan = shot
     () => (isNarrow() || debugMode) && !(steerOn && !steerStick),
     releaseCameraToPlayer);
 
+// The shift strips are up, and the stick and pedals hidden: see `followControlsHidden`.
+const controlsHidden = () => Boolean(shiftStrips?.hidesControls());
 // Pac-Man steering (game/steer.js): a swipe on the map queues the taxi's next turn, and the map
 // stops panning so the same thumb can do it — the camera follows the car. Live only while the car
 // is the player's to drive: not held at the street race's line (`holdsTaxi` in game/race.js), and with
 // nothing that drives itself (the race's staged finish) holding a `pendingTarget`.
 const steerLive = () => steerOn && runBegun && pedalsLive() && !fares.state.gameOver
-  && !traffic.taxi.pendingTarget && !race?.holdsTaxi() && !pause?.state.paused;
+  && !traffic.taxi.pendingTarget && !race?.holdsTaxi() && !pause?.state.paused
+  // Free, the stick goes quiet instead (`stick` below): the car stays the player's, and coasts.
+  && (steerFree || !controlsHidden());
 const steerToScreen = (dx, dz) => {
   const t = traffic.taxi;
   const a = projectToScreen(t.x, 0, t.z);
@@ -3311,6 +3315,7 @@ const freeDrive = steerFree && stick ? createFreeDrive({
   // (game/keysteer.js), then the touch stick. Which one last steered picks the Drive panel's
   // steering profile (`useInput`); the keys drive on the pad's, both being a desk and not a thumb.
   stick: () => {
+    if (controlsHidden()) return null;
     const p = gamepad?.vector();
     if (p) { useStickInput('pad'); return p; }
     const k = keySteer?.vector();
@@ -8854,7 +8859,7 @@ function holdLocoMode() {
   // Not while the HUD is off its edges: the opening, the city building itself, a skip's black, a
   // repair visit. The pill is hidden then and cannot be pressed, but Space can — and it played the
   // Loco sound on a taxi still parked in the garage.
-  if (!pedalsLive()) return false;
+  if (!pedalsLive() || controlsHidden()) return false;
   // Nothing to press against: the drive-through has the wheel and the car is between two kerbs.
   // See the release beside `boost.update` in the frame loop.
   if (lotRunHolds()) return false;
@@ -9043,7 +9048,7 @@ const combinedGas = () => gasPedalOn() && !locoButtonParam;
 /** The press, from the button, the F key or a thumb sliding on. Returns whether it went down. */
 function holdGas() {
   if (!separateGas()) return false;
-  if (fares.state.gameOver || !pedalsLive()) return false;
+  if (fares.state.gameOver || !pedalsLive() || controlsHidden()) return false;
   if (lotRunHolds() || opening?.visiting()) return false;
   tutorial?.dismiss();
   releaseBrake();
@@ -9103,7 +9108,7 @@ function holdBrake() {
   releaseGas();
   // Same as `holdLocoMode`: B reaches this while the button is hidden, and a skid on a staged car
   // is a sound with nothing on screen making it.
-  if (!pedalsLive()) return false;
+  if (!pedalsLive() || controlsHidden()) return false;
   if (brakeHeld) return true;
   brakeHeld = true;
   // Below the `brakeHeld` guard, so a hold buzzes once on the way down rather than on every event
@@ -9434,9 +9439,30 @@ window.addEventListener('keydown', (event) => {
   if (event.code !== 'KeyE' || event.repeat) return;
   if (event.metaKey || event.ctrlKey || event.altKey) return;
   if (keyIsSpokenFor(event.target, document.getElementById('item-slot'))) return;
-  if (robberLine?.isOpen() || newMove?.isOpen() || bankJob?.running()) return;
+  if (robberLine?.isOpen() || newMove?.isOpen() || bankJob?.running() || controlsHidden()) return;
   itemSlot.tap();
 });
+
+// The shift strips take the controls off the screen, and what cannot be seen takes no input (Tyler, 2026-12-29:
+// "the gas, brake, and joystick are active even when we're showing the interstitial screens"). Every pedal comes up
+// as they land, whatever is holding it, and the stick reads as let go (`controlsHidden`). The holds themselves are
+// still tracked, so a thumb, a key or a pad button that is down when the controls come back takes hold there.
+let controlsWereHidden = false;
+function followControlsHidden() {
+  const hidden = controlsHidden();
+  if (hidden === controlsWereHidden) return;
+  controlsWereHidden = hidden;
+  if (hidden) {
+    boost.release();
+    releaseBrake();
+    releaseGas();
+    pedalOn?.el.classList.remove('is-held');
+  } else if (pedalOn) {
+    if (pedalOn.hold()) pedalOn.el.classList.add('is-held');
+  } else if (brakeKeyHeld) holdBrake();
+  else if (spaceHeld || (gasKeyHeld && gasKeyLoco)) holdLocoMode();
+  else if (gasKeyHeld) holdGas();
+}
 
 // Alt-tabbing away or switching apps mid-hold should not leave the boost stuck on — and a keyup
 // that lands on another window never reaches us at all, so this is the only end that hold gets.
@@ -11550,6 +11576,7 @@ function tick() {
     stillDrawn = true;
     return;
   }
+  followControlsHidden();
   // A finished or starting shift, once it is black (game/shiftdone.js, shiftstart.js): the pause's freeze, drawn once for the same
   // reason. The radio plays on; the engine does not. Not over a wreck on the last moving frame.
   if ((shiftDone?.scale() === 0 || shiftStart?.scale() === 0) && !traffic.taxi.crashed && !fares.state.gameOver) {
