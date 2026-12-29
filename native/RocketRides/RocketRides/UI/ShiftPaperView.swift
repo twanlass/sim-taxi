@@ -19,8 +19,8 @@ struct ShiftPaperView: View {
 
     /// The time's box: fixed, so the page does not breathe with every second.
     private static let TIME: CGFloat = 56, LEFT: CGFloat = 47
-    @State private var landed = Knock()
-    @State private var back = Knock()
+    @State private var landed = PaperKnock()
+    @State private var back = PaperKnock()
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
@@ -64,11 +64,11 @@ struct ShiftPaperView: View {
         .onChange(of: mood) { [mood] now in
             if now == .warn || now == .alarm { ShiftClockSheet.load() }
             // A last-second quota: the clock is gone and the number is back.
-            if mood == .alarm && now == .made { back = Knock(at: Date(), from: 1.6, secs: 0.5) }
+            if mood == .alarm && now == .made { back = PaperKnock(at: Date(), from: 1.6, secs: 0.5) }
         }
         // A drop-off lands on the page; a new shift's count is just there.
         .onChange(of: bar.done) { [bar] now in
-            if now > bar.done && !off { landed = Knock(at: Date(), from: 1.45, secs: 0.42) }
+            if now > bar.done && !off { landed = PaperKnock(at: Date(), from: 1.45, secs: 0.42) }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(off ? "Off duty: shift \(bar.shift) in \(bar.breakSecs) seconds" : "Shift \(bar.shift): \(bar.done) of \(bar.quota) fares")
@@ -99,7 +99,7 @@ private struct PaperTime: View {
     var mood: ShiftMeter.Mood
     @ObservedObject var live: ShiftMeterLive
     var still: Bool
-    @State private var tick = Knock()
+    @State private var tick = PaperKnock()
 
     var body: some View {
         let loose = mood == .warn && !still ? max(0, 1 - (live.left - ShiftClock.ALARM_SECS) / ShiftMeter.LOOSEN_SECS) : 0
@@ -111,16 +111,16 @@ private struct PaperTime: View {
             .rotationEffect(.degrees(loose * 9 * sin(live.left * 70)))
             .offset(x: loose * 2.5 * sin(live.left * 90))
             .opacity(mood == .alarm ? 0 : 1)
-            .onChange(of: text) { _ in if mood == .warn { tick = Knock(at: Date(), from: 1.16, secs: 0.45) } }
+            .onChange(of: text) { _ in if mood == .warn { tick = PaperKnock(at: Date(), from: 1.16, secs: 0.45) } }
     }
 }
 
 /// `knock`: in at `from` times its size, and settling over `secs`.
-private struct Knock: Equatable {
+private struct PaperKnock: Equatable {
     var at = Date.distantPast, from = 1.0, secs = 0.45
 }
 private struct Knocking: ViewModifier {
-    var knock: Knock
+    var knock: PaperKnock
     var still: Bool
     @State private var running = false
 
