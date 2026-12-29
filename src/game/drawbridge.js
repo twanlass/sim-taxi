@@ -577,7 +577,7 @@ export function createDrawbridge(scene, rng, { replan = null, onLand = null, wet
     }
   }
 
-  /** Snap arm `k` where the taxi hit it — see game/armbreak.js. */
+  /** Snap arm `k` where the taxi hit it — see game/armbreak.js. `onSnap`'s `arms` is how many are down this cycle. */
   function snap(k, hit) {
     if (state.broken[k]) return;
     state.broken[k] = true;
@@ -588,7 +588,7 @@ export function createDrawbridge(scene, rng, { replan = null, onLand = null, wet
     lamps[2 * k].visible = false;
     lamps[2 * k + 1].visible = false;
     const at = barriers[k].getWorldPosition(new THREE.Vector3());
-    onSnap?.({ x: hit.x ?? at.x + part.len / 2, z: at.z, dir: hit.dir ?? 1 });
+    onSnap?.({ x: hit.x ?? at.x + part.len / 2, z: at.z, dir: hit.dir ?? 1, arms: state.broken.filter(Boolean).length });
   }
 
   function mend(k) {

@@ -842,7 +842,8 @@ goes, a 0.55 stub stays on the post, and the rest comes apart in striped lengths
 plus fourteen splinters, thrown the way the taxi went at a fraction of its speed with a pop off the
 bumper. They bounce once or twice, slide to a stop lying flat, and shrink away after about six
 seconds; on the deck they land on the leaf at its live angle, past it in the water. A small crash,
-half a smash's shake and a puff of dust go with it (`onSnap`, main.js). The stub stays until the next
+half a smash's shake and a puff of dust go with it (`onSnap`, main.js), and on a job the first arm of a lift is a half step on the
+[combo meter](gameplay.md#the-combo-meter), **Gate Crasher**. The stub stays until the next
 cycle's `clearing`, when a new arm arrives standing vertical with the lamps only just starting. Two
 InstancedMesh pools parked at zero scale, so the snap links no shader. `?armbreak=classic` is the old
 fling, up to vertical and back down 1.6s later, which read as a hinge on a spring. Then the route is bent **straight on at the
