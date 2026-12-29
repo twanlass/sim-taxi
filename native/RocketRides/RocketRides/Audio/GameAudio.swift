@@ -393,11 +393,12 @@ final class GameAudio {
 
     /// Every frame, with `burgerRun.holdsTaxi()`. Answers "start" or "stop" on the frame it changes,
     /// for the order's captions (`orderTalk.start()` / `.stop()`), else nil.
+    /// `from`: seconds into the clip, for the lunch rush's visit (only the handing over).
     @discardableResult
-    func driveThruSpeaker(inLot: Bool) -> String? {
+    func driveThruSpeaker(inLot: Bool, from: Double = 0) -> String? {
         if inLot && !driveThruOn {
             driveThruOn = true
-            driveThruVoice = sfx.play("driveThru")
+            driveThruVoice = sfx.play("driveThru", SfxPlayOptions(from: from))
             sfx.duckMusic(true)
             return "start"
         }

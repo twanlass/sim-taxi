@@ -3694,11 +3694,17 @@ frame under its strips.
 `OffDuty.active()` is true while the lunch rush or Santa has the taxi: the break's countdown holds, and the Shop
 button stays away (`Game.shopOffered`).
 
-Launch arguments: `-breakevents classic`, `-lunchrush classic`, `-santaevent classic`, `-raceoffer classic` as the web's toggles, and
+Launch arguments: `-breakevents classic`, `-lunchrush classic`, `-lunchdrive classic`, `-santaevent classic`, `-raceoffer classic` as the web's toggles, and
 `-breakevent race|bank|lunch|santa` to make every break offer that one (`-wave 2` to reach a break sooner). Santa
 follows the device's month; `-holiday on` brings him in any other.
 
-**Meshes.** The lunch rush clones the courier's two pins (`Kit.clone`). Santa's are the web's `santa-run` group,
+**The lunch rush's visit.** `OffDuty.startLunch` cuts to the taxi in the lot (`BurgerRun.express`, `DriveThru.admit`),
+from the "!" (`App.swift` `tagAt`), the order (`lunchHit`), the joint (`Game.tap`) or driving up. The speaker's clip
+starts at the handing over (`SfxPlayOptions.from`), with no subtitles. `lunchHasBoard` conceals the packages.
+
+**Meshes.** The lunch rush clones the courier's two pins (`Kit.clone`, under a top of their own: the courier's
+board is hidden while the rush runs), a rider for whoever is waiting on each pad
+(`FigureNodes`), and the courier's pickup again for each order in the air. Santa's are the web's `santa-run` group,
 grafted: `tools/kitgraft.mjs --names santa-run --flags '&holiday=on'`, since the web builds it only over the
 holidays. `tools/kit.mjs` grafts it from its first holiday city, so a full bake keeps it.
 

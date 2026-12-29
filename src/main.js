@@ -228,7 +228,8 @@ import {
 import * as difficulty from './game/difficulty.js';
 import { createWaves, quotaFor, timedQuotaFor, shiftClockFor, patrolsFor, BREATHER } from './game/waves.js';
 import { createBreakEvents, EVENTS as BREAK_EVENTS } from './game/breakevents.js';
-import { createLunchRush } from './game/lunchrush.js';
+import { createLunchRush, LUNCH_VISIT } from './game/lunchrush.js';
+import { createLookDeck } from './geometry/people.js';
 import { createSantaRun, PRESENT_PAY } from './game/santarun.js';
 import { PARCEL_COLOR } from './game/urgency.js';
 import { DAYS, dayByKey, loadWeek, clearDay, resetWeek, spendBank, modeAtBoot, storyKept } from './game/days.js';
@@ -293,7 +294,7 @@ import { createRobbery } from './game/robbery.js';
 import { createRadio, LOST_CALL, ROBBERY_CALL } from './game/radio.js';
 import { createRadioCue, RADIO_CUE_LEAD } from './game/radiocue.js';
 import { createDepotCall, DEPOT_CALL_LINE, DEPOT_CALL_DRIVE_LINE } from './game/depotcall.js';
-import { createOrderTalk } from './game/ordertalk.js';
+import { createOrderTalk, HANDOVER_AT } from './game/ordertalk.js';
 import {
   createPatrol, createPin, holdArrest, ramOf, ESCAPE_HOLD, SIGHT_HOLD,
 } from './game/patrol.js';
@@ -2074,10 +2075,18 @@ const parcels = parcelsEnabled
     towardHud: towardCargoDock,
   }))
   : null;
-// The lunch rush, an off-duty event (game/lunchrush.js): three orders from the joint's own corner,
-// the same corner the courier's burgers come from, to pads round town before they go cold.
+// The lunch rush, an off-duty event (game/lunchrush.js): through the drive-through for a load of orders, then
+// to the people waiting for them all over town before they go cold.
+const LUNCH_LOOKS = 10;
 const lunchRush = burger && !shot && !lunchRushClassic
-  ? createLunchRush({ scene, rng: makeRng(runSeed + 7411), pickup: { i: burger.site.bi + 1, j: burger.site.bj + 1 } })
+  ? createLunchRush({
+    scene,
+    rng: makeRng(runSeed + 7411),
+    pickup: { i: burger.site.bi + 1, j: burger.site.bj + 1 },
+    window: { x: burger.site.wall.x1, z: burger.site.pickupZ },
+    look: createLookDeck(makeRng(runSeed + 7412), LUNCH_LOOKS, { strange: 0 }).next,
+    classic: new URLSearchParams(window.location.search).get('lunchdrive') === 'classic',
+  })
   : null;
 // Santa's sleigh, the holidays' off-duty event (game/santarun.js): a present on a corner near the
 // taxi, then the sleigh over the city throwing presents into the snowy streets.
@@ -4638,23 +4647,70 @@ function updateEventMark(dt) {
     if (at) eventMark.showTag(() => projectToScreen(at.x, MARKER_BASE, at.z), { quest: true });
     else eventMark.hide();
   }
+  eventMarkRoot.classList.toggle('can-tap', Boolean(lunchRush?.pickables().length));
   eventMark.update(dt);
 }
 /** Anything that owns the taxi or the run keeps an off-duty event from being offered. */
 const offDutyBlocked = () => traffic.taxi.staged || getaway() || patrol.busy() || fares.state.gameOver
   || fareLoopHeld() || Boolean(lotRunActive() || depotRun?.active() || race?.busy()) || Boolean(fares.carrying());
+/**
+ * Into the drive-through for the lunch rush: the taxi drove up to it, or the player tapped any part of the
+ * offer (the "!", the order under it, the joint), wherever the taxi is. That tap is the one that takes the
+ * car in Joystick mode too (Tyler, 2026-12-29). Behind the shop button's cut to black, and pulled in close for
+ * the visit; no cut for a taxi that has already turned in.
+ */
+// The cut is on its way to black. The offer stands through it, though a cut holds the street (`offDutyBlocked`).
+let lunchCut = false;
+function startLunch() {
+  if (!lunchRush?.offering() || lunchRush.classic || !burgerRun || wipe?.covering()) return false;
+  const go = () => {
+    lunchCut = false;
+    const taxi = traffic.taxi;
+    const inLot = burgerRun.holdsTaxi();
+    if (fares.state.gameOver || taxi.crashed || (taxi.staged && !inLot) || !lunchRush.order()) return;
+    breakEvents.take();
+    burgerRun.express(LUNCH_VISIT);
+    if (inLot) return;
+    raceZoomHome ??= controller.state.zoom;
+    quarterScale = 1;
+    controller.cutTo(burger.site.laneX, burger.site.pickupZ, raceZoomHome * LUNCH_ZOOM, controller.state.yaw, aspect());
+    cameraTakenOver = false;
+  };
+  lunchCut = Boolean(wipe) && !burgerRun.holdsTaxi();
+  if (lunchCut) wipe.cut(go); else go();
+  return true;
+}
+/**
+ * No packages from the offer to the last bag (Tyler, 2026-12-29: "we should hide the package pickups as well ...
+ * just food drop-offs"). One already aboard waits: its pad comes back when the rush is over.
+ */
+const lunchHasBoard = () => Boolean(lunchRush && !lunchRush.classic && (lunchRush.offering() || lunchRush.active()));
+/** The load chip back to a package that was aboard before, or to nothing. */
+function lunchChipOff() {
+  const held = parcels?.carrying();
+  cargoChip?.setCarrying(Boolean(held), held?.kind);
+}
+/** How much of the player's zoom the visit is seen at. */
+const LUNCH_ZOOM = 0.5;
+eventMarkRoot?.addEventListener('pointerup', (e) => {
+  if (e.target.closest('.speech-tag-pin') && startLunch()) haptic('pick');
+});
+
 /** The lunch rush's frame: offered while the break says so, cash and cards off its events. */
 function updateLunchRush(dt) {
   if (!lunchRush) return;
   const taken = [...fares.occupiedSpots(), ...(parcels?.occupiedSpots() ?? [])];
-  const open = breakEvents.open('lunch') && !offDutyBlocked();
-  for (const e of lunchRush.update(dt, traffic.taxi, { open, taken, over: fares.state.gameOver })) {
-    if (e.type === 'started') {
+  const open = lunchCut || (breakEvents.open('lunch') && !offDutyBlocked());
+  const lot = burgerRun ? { holds: burgerRun.holdsTaxi(), window: burgerRun.atWindow() } : null;
+  for (const e of lunchRush.update(dt, traffic.taxi, { open, taken, over: fares.state.gameOver, lot })) {
+    if (e.type === 'reached') startLunch();
+    else if (e.type === 'loaded') haptic('parcel-in');
+    else if (e.type === 'started') {
       breakEvents.take();
-      shiftCard('Lunch rush!', `${e.bags} orders before they go cold`);
+      shiftCard('Lunch rush!', lunchRush.classic ? `${e.bags} orders before they go cold` : `Drop off ${e.bags} orders`);
       haptic('parcel-in');
       flashTaxi();
-      if (!parcels?.carrying()) cargoChip?.setCarrying(true, 'food');
+      cargoChip?.setCarrying(true, 'food');
     } else if (e.type === 'delivered') {
       fares.credit(e.value);
       popEarning(e.value);
@@ -4667,9 +4723,11 @@ function updateLunchRush(dt) {
       shiftCard(e.cleared ? 'All delivered!' : 'Lunch went cold', e.cleared
         ? `Bonus $${e.bonus}` : `${e.delivered} of ${e.delivered + e.cold} delivered`);
       haptic(e.cleared ? 'perfect' : 'snap');
-      if (!parcels?.carrying()) cargoChip?.setCarrying(false);
-    } else if (e.type === 'withdrawn' && !parcels?.carrying()) cargoChip?.setCarrying(false);
+      lunchChipOff();
+    } else if (e.type === 'withdrawn') lunchChipOff();
   }
+  // Nobody else pulls in while it is on offer: the taxi is wanted in there.
+  driveThru?.hold(lunchRush.offering() && !lunchRush.classic);
 }
 
 /** Santa's frame: the snow called in with the offer, a dollar pop per present. */
@@ -6592,6 +6650,7 @@ const tapPoint = new THREE.Vector3();
  * player, on whatever clock is already running. See game/burgerrun.js.
  */
 function sendForBurger() {
+  if (startLunch()) { haptic('pick'); return; }
   if (!tapsDrive() || !burgerRun || getaway() || race?.busy()) return;
   // Same rule as the fare and package taps: the buzz reports that the taxi is now going somewhere
   // else, so it is gated on the route actually being taken.
@@ -6882,7 +6941,7 @@ createPicker(
   renderer.domElement,
   () => [traffic.taxiGroup, ...fares.pickables(), ...(parcels?.pickables() ?? []),
     ...(burger ? [burger.group] : []), ...(garage ? [garage.group] : []), ...(gasPump ? [gasPump.group] : []),
-    ...(race?.pickables() ?? [])],
+    ...(race?.pickables() ?? []), ...(lunchRush?.pickables() ?? [])],
   (kind, hit, ray) => {
     if (fares.state.gameOver) return;
 
@@ -10515,11 +10574,15 @@ function soundSources() {
 // The radio ducks for the length of it, or the speaker is under the music.
 let driveThruVoice = null;
 function driveThruSpeaker() {
-  const inLot = Boolean(burgerRun?.holdsTaxi());
+  // The lunch rush orders for you, so there is only the handing over to say, at the window.
+  const lunch = Boolean(lunchRush?.ordering());
+  const inLot = Boolean(burgerRun?.holdsTaxi()) && (!lunch || burgerRun.atWindow());
   if (inLot && driveThruVoice == null) {
-    driveThruVoice = sfx?.play('driveThru') ?? false;
+    const from = lunch ? HANDOVER_AT : 0;
+    driveThruVoice = sfx?.play('driveThru', { from }) ?? false;
     sfx?.duckMusic(true);
-    orderTalk?.start();
+    // Heard, not read: the words would sit over the orders coming out of the window and the event's own card.
+    if (!lunch) orderTalk?.start();
   }
   if (!inLot && driveThruVoice != null) {
     if (driveThruVoice) sfx.release(driveThruVoice, 0.4);
@@ -12268,7 +12331,7 @@ function tick() {
   if (race?.state.phase === 'waiting' && raceTalk?.isOpen()) raceTalk.hide();
   // The faceoff's close-up walked back out to the zoom the player had, beside whichever claim owns
   // the target — the bank job's arrangement (`easeZoom`).
-  if (raceZoomHome != null && !raceShot && !raceWatch && !endSpot && !lockBeat) {
+  if (raceZoomHome != null && !raceShot && !raceWatch && !endSpot && !lockBeat && !lunchRush?.ordering()) {
     controller.easeZoom(raceZoomHome, dt, aspect());
     if (Math.abs(controller.state.zoom - raceZoomHome) < 0.05) raceZoomHome = null;
   }
@@ -12764,7 +12827,7 @@ function tick() {
         fareSpots: fares.occupiedSpots(),
         delivered: fares.state.delivered,
         over: fares.state.gameOver,
-        concealed: fares.concealed(),
+        concealed: fares.concealed() || lunchHasBoard(),
       })
       : NO_FARE_EVENTS)) {
     if (type === 'pickup') {

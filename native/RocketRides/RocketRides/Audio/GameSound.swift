@@ -137,7 +137,10 @@ final class GameSound {
         sound.openDashIfDue(openingBusy: game.openingBusy)
         // `driveThruSpeaker` (L8204): the speaker and the radio's duck while the lot has the taxi.
         // (Its subtitles are the shell's, off the same `burgerHoldsTaxi`.)
-        sound.audio.driveThruSpeaker(inLot: game.errands?.burgerHoldsTaxi() ?? false)
+        // The lunch rush orders for you, so there is only the handing over to say, at the window.
+        let lunch = game.offDuty?.lunch?.ordering() ?? false
+        sound.audio.driveThruSpeaker(inLot: (game.errands?.burgerHoldsTaxi() ?? false) && (!lunch || game.errands?.burgerRun?.atWindow() ?? false),
+                                     from: lunch ? ORDER_HANDOVER_AT : 0)
         var f = GameAudio.Frame()
         f.taxi = SfxTaxi(v: taxi.v, crashed: taxi.crashed, air: taxi.hopFrom != nil,
                          signalHand: taxi.signalHand.flatMap { $0 == .straight ? nil : $0.rawValue }, boost: taxi.boost)

@@ -51,8 +51,10 @@ struct SfxPlayOptions {
     /// A long sound on something that moves, re-aimed every frame (`steer`): played even when it
     /// starts out of earshot.
     var steered = false
-    init(gain: Double = 1, rate: Double = 1, delay: Double = 0, at: SfxPlace? = nil, steered: Bool = false) {
-        self.gain = gain; self.rate = rate; self.delay = delay; self.at = at; self.steered = steered
+    /// Seconds into the file to start at.
+    var from = 0.0
+    init(gain: Double = 1, rate: Double = 1, delay: Double = 0, at: SfxPlace? = nil, steered: Bool = false, from: Double = 0) {
+        self.gain = gain; self.rate = rate; self.delay = delay; self.at = at; self.steered = steered; self.from = from
     }
 }
 
@@ -532,7 +534,7 @@ final class Sfx {
             voice.gain.gain.value = o.gain * mix.sounds[name]!.gain * (at.level ?? 1) * falloff(name, at.d)
             voice.pan?.pan.value = max(-1, min(1, at.pan ?? 0)) * PAN_WIDTH
         }
-        src.start(now + o.delay)
+        if o.from > 0 { src.start(now + o.delay, o.from) } else { src.start(now + o.delay) }
         return voice
     }
 

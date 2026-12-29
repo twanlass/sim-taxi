@@ -248,6 +248,13 @@ export function createDriveThru({
    * Everything on it is written here and nowhere else.
    */
   let ticket = null;
+  /**
+   * The pace for the taxi's visit: the visit's own where it brought one (`admit`, `express`), or the lot's.
+   * `{ ...rush, dwell }` with `dwell` the one stop it makes, at the last window.
+   */
+  const haste = () => ticket?.visit ?? rush;
+  /** Kept empty of ambient cars though nobody has been invited yet: an event is on offer here (`hold`). */
+  let held = false;
 
   /**
    * Where on the path a free-driven car is, if it is coming in over the entrance kerb: within
@@ -319,6 +326,7 @@ export function createDriveThru({
 
   /** Cruise speed for this part of the path — the arcs are corners and the lot is a car park. */
   const cruiseAt = (s, { enterS, holdS }, taxi) => {
+    const rush = haste();
     // An ambient car in a hurry still pulls out at its own pace: it is landing among cars at theirs.
     if (rush && ticket && (taxi || s < holdS)) return s < holdS ? rush.lane : rush.exit;
     if (s < enterS) return ENTRY_V;
@@ -334,6 +342,7 @@ export function createDriveThru({
   };
 
   function take(car, s0, forTicket = null, way = main) {
+    const rush = haste();
     const v = Math.min(car.v, rush && forTicket ? rush.cap : ENTRY_CAP);
     const pose = poseAt(s0, way);
     // Staged *at* its pose rather than at the origin: `stageCar` primes the steering and wheel
@@ -384,6 +393,7 @@ export function createDriveThru({
 
   function update(dt) {
     clock += dt;
+    const rush = haste();
 
     // --- Is there room for one more? ----------------------------------------
     // Both intakes below ask this, and the taxi's asks it about a lot that is being *held* for it:
@@ -430,9 +440,9 @@ export function createDriveThru({
     // ...unless the lot is being held for the player, in which case nobody is taken and every roll
     // in flight is dropped: a car that was rolled a burger while the taxi was on its way must not
     // still be holding that coin flip when it comes past again a minute later.
-    if (ticket) decided.clear();
+    if (ticket || held) decided.clear();
     for (const car of cars) {
-      if (ticket) break;
+      if (ticket || held) break;
       if (!eligible(car)) { decided.delete(car); continue; }
       const ahead = shortOfMouth(site, car);
       if (ahead > DECIDE_AHEAD || ahead < -CATCH) { decided.delete(car); continue; }
@@ -502,7 +512,7 @@ export function createDriveThru({
       // Sitting at a window. Keyed on being *at* the stop and stopped, not on the clock, so a car
       // held back by the one in front does not serve its own dwell from the middle of the lane.
       if (entry.next < stops.length && entry.s >= stops[entry.next] - 0.06 && entry.v < 0.25) {
-        if (serveOnArrival && entry.ticket && entry.next === stops.length - 1) entry.ticket.served = true;
+        if ((serveOnArrival || entry.ticket?.visit) && entry.ticket && entry.next === stops.length - 1) entry.ticket.served = true;
         entry.wait += dt;
         if (entry.wait >= entry.dwell) {
           entry.next += 1;
@@ -613,6 +623,34 @@ export function createDriveThru({
     return ticket;
   }
 
+  /** Straight to the last window, for as long as the visit says. */
+  function hurry(entry) {
+    entry.next = Math.max(entry.next, stops.length - 1);
+    if (entry.next === stops.length - 1) entry.dwell = entry.ticket.visit.dwell;
+  }
+
+  /**
+   * Put the taxi in the lot from wherever it is, just off the road: the lunch rush's cut (main.js), made
+   * under black. Whoever is still in the lane is moved along to make room, which nobody can see.
+   */
+  function admit(car, visit) {
+    if (ticket?.stage === 'inlot') return express(visit);
+    ticket = { car, stage: 'invited', approached: true, served: false, missed: false, free: false, visit };
+    const s0 = enterS - KERB_BEFORE;
+    let floor = s0 + GAP;
+    for (let k = queue.length - 1; k >= 0; k--, floor += GAP) queue[k].s = Math.min(main.path.total, Math.max(queue[k].s, floor));
+    take(car, s0, ticket);
+    hurry(queue[queue.length - 1]);
+    return ticket;
+  }
+  /** The taxi is in already, having driven in: the rest of its visit goes at `visit`'s pace. */
+  function express(visit) {
+    ticket.visit = visit;
+    ticket.served = false;
+    for (const entry of queue) if (entry.ticket === ticket) hurry(entry);
+    return ticket;
+  }
+
   /** Give the lot back to the traffic. A visit already under way finishes; nothing else does. */
   function dismissTaxi() {
     if (ticket?.stage === 'invited') ticket = null;
@@ -623,6 +661,10 @@ export function createDriveThru({
     settle,
     inviteTaxi,
     dismissTaxi,
+    admit,
+    express,
+    /** Take no more ambient cars while `on`: the lunch rush is offered, and the taxi is wanted in here. */
+    hold(on) { held = on; },
     /**
      * For the ⚙️ panel and the probe: who is in the lot, how many have been through it, the module's
      * own clock — which is the cheapest way to tell from a live page that this is being ticked at
