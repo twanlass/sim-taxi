@@ -138,7 +138,7 @@ struct GameOverlay: View {
 
     /// main.js `pedalsLive()` as far as the UI can see it: in a run, on screen, nothing over them.
     private var controlsLive: Bool {
-        model.screen == .playing && (model.pedalsReady || model.hudReady) && !model.hudAway && !model.replaying
+        (model.screen == .playing || model.screen == .thieves) && (model.pedalsReady || model.hudReady) && !model.hudAway && !model.replaying
             && model.newMove == nil && !model.wipeCovering && model.garage == nil
     }
 }

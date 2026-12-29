@@ -21,7 +21,7 @@ behind it that aren't obvious from the code.
 | [gameplay.md](gameplay.md#the-garage-shop) | The garage shop at `/garage/` — the room and the invoice, on its own with a Lighting panel | `src/garage/`, `garage/`, `game/upgrades.js`, `geometry/taxiparts.js` |
 | [landmarks.md](landmarks.md) | Building a landmark: the reference models and blocks, the rules they taught, the helpers, and how to shoot one in the game's light | on PR #1079: `src/lab/riverbend/structures.js`, `tools/landmarksheet/` |
 | [lab.md](lab.md) | The passing lab at `/lab/` — one straight road with no lights, for watching Loco Mode overtake | `src/lab/`, `lab/` |
-| [thieves.md](thieves.md) | Fare Thieves at `/thieves/`: the shared-screen multiplayer prototype, two to four cabs stealing riders | `src/thieves/`, `thieves/` |
+| [thieves.md](thieves.md) | Rider Fumble (once Fare Thieves) at `/thieves/`: the shared-screen multiplayer prototype, two to four cabs stealing riders | `src/thieves/`, `thieves/` |
 | [talk.md](talk.md) | The talk at `/talk/` — slides that turn into the live game, and the game's `presenter` hook | `src/talk/`, `talk/` |
 | [breakdown.md](breakdown.md) | Breakdown videos: filming one piece of the tech for a post, from shot script to captioned MP4 | `tools/breakdown/` |
 | [workshop.md](workshop.md) | The model workshop at `/workshop/` — one model on a bench, hot-reloading, with a chat panel that has Claude Code edit its source | `src/workshop/`, `workshop/`, `tools/workshop-agent.mjs` |

@@ -1,7 +1,8 @@
 import Foundation
 import simd
 
-// Fare Thieves as a mode of the Apple TV app (src/thieves/main.js and hud.js): the lobby, the round, the
+// Rider Fumble (Fare Thieves until 2026-12-29, and still `thieves` in the code) as a mode of the app: a table of
+// controllers on the Apple TV, one player against robots on a phone (src/thieves/main.js and hud.js): the lobby, the round, the
 // noise and what is drawn. The rules are ThievesMatch.swift, which runs without any of it; the words and
 // cards on top are UI/ThievesView.swift, which reads this.
 //
@@ -45,6 +46,17 @@ final class ThievesMode {
 
     private(set) var screen = Screen.lobby { didSet { if screen != oldValue { onScreen(screen) } } }
     private(set) var match: ThievesMatch
+    /// One player on a phone against robots: no seats to join, a camera of their own, and `touch` for a controller.
+    let solo: Bool
+    static let TOUCH = "touch"
+    /// The stick and the pedals on the screen (UI/GameBridge.swift).
+    var touch = ThievesInput()
+    /// `-thieves <n>` on a phone: a robot at the player's own wheel.
+    private var selfDriven = false
+    /// How far behind its eyes each robot's hands are on a phone, s, by cab: 1 to 3 are the robots. On the couch
+    /// they are 0. Against a stand-in for a thumb (a robot 0.25 late, always on the gas; `thievestrace --solo`) one
+    /// robot at 0 won 18 rounds of 20, at 0.25 it won 8, at 0.35 4 and at 0.45 1.
+    private static let LATE = [0.46, 0.3, 0.38]
     /// Controllers in seat order: the first is P1, in the yellow cab.
     private(set) var joined: [String] = []
     /// How many taxis the next round has; robots drive the ones nobody joined.
@@ -73,9 +85,10 @@ final class ThievesMode {
     /// No sound for the robots playing behind the lobby.
     var quiet: Bool { screen == .lobby }
     /// The cab the one engine sound follows.
-    var loudest: Car { match.cabs.max { abs($0.car.v) < abs($1.car.v) }?.car ?? game.traffic.taxi }
+    var loudest: Car { solo ? game.traffic.taxi : match.cabs.max { abs($0.car.v) < abs($1.car.v) }?.car ?? game.traffic.taxi }
 
-    init?(game: Game, kit: Kit, city: ThievesCity) {
+    init?(game: Game, kit: Kit, city: ThievesCity, solo: Bool = false) {
+        self.solo = solo
         self.game = game; self.kit = kit; self.city = city
         ways = ThievesWays(game.net)
         spots = thievesSpots(game.net)
@@ -85,6 +98,7 @@ final class ThievesMode {
         match = first
         if ThievesMode.copiesOf !== kit { ThievesMode.copies = [:]; ThievesMode.copiesOf = kit }
         build()
+        if solo { joined = [ThievesMode.TOUCH]; read = { [unowned self] _ in touch } }
         lobby()
     }
 
@@ -105,8 +119,9 @@ final class ThievesMode {
         rounds += 1
         who = list
         let seats = list.enumerated().map { k, id -> (ThievesCab, Double) -> ThievesInput in
-            if id != nil { return { [unowned self] _, _ in who[k].map(read) ?? ThievesInput() } }
-            let bot = ThievesBot(match: { [weak self] in self?.match }, ways: ways, rng: Rng(seed + 700 + rounds * 10 + k), keen: 0.45 + 0.15 * Double(k % 3))
+            if id != nil && !(selfDriven && k == 0) { return { [unowned self] _, _ in who[k].map(read) ?? ThievesInput() } }
+            let bot = ThievesBot(match: { [weak self] in self?.match }, ways: ways, rng: Rng(seed + 700 + rounds * 10 + k), keen: 0.45 + 0.15 * Double(k % 3),
+                                 late: solo ? ThievesMode.LATE[k % 3] : 0)
             return { bot.drive($0, $1) }
         }
         guard let next = ThievesMode.deal(game, city, spots, seed + 90 + rounds, seats) else {
@@ -131,9 +146,12 @@ final class ThievesMode {
         pops = []
         shout = nil
         for f in figures { f.looks = -1 }
-        framing.snap(ThievesFraming.points(match.cabs, []), game.aspect)
+        if following { framing.snap(to: ThievesFraming.follow(match.cabs[0])) } else { framing.snap(ThievesFraming.points(match.cabs, []), game.aspect) }
         look()
     }
+
+    /// The lobby's robots are watched from the shared camera, on a phone too.
+    private var following: Bool { solo && screen != .lobby }
 
     private func lobby() {
         screen = .lobby
@@ -162,7 +180,7 @@ final class ThievesMode {
     }
 
     /// `-thieves <n>`: straight into a round of robots, for a still or a soak.
-    func robots(_ n: Int) { cabs = min(ThievesK.MAX_CABS, max(2, n)); joined = []; start() }
+    func robots(_ n: Int) { cabs = min(ThievesK.MAX_CABS, max(2, n)); joined = solo ? joined : []; selfDriven = solo; start() }
 
     // MARK: The buttons
 
@@ -178,7 +196,7 @@ final class ThievesMode {
             case .go:
                 if joined.contains(id) { start() } else if joined.count < ThievesK.MAX_CABS { joined.append(id); cabs = max(cabs, joined.count) }
             case .back, .menu:
-                if let at = joined.firstIndex(of: id) { joined.remove(at: at) } else { onLeave() }
+                if solo { onLeave() } else if let at = joined.firstIndex(of: id) { joined.remove(at: at) } else { onLeave() }
             case .less: cabs = max(2, joined.count, cabs - 1)
             case .more: cabs = min(ThievesK.MAX_CABS, cabs + 1)
             }
@@ -216,7 +234,7 @@ final class ThievesMode {
         if screen == .play && elapsed >= overAt { results() }
         // The lobby's robots play on behind the sheet for as long as nobody starts.
         if screen == .lobby && match.phase == .over { begin(Array(repeating: nil, count: ThievesK.MAX_CABS)) }
-        framing.update(real, ThievesFraming.points(match.cabs, match.goals()), game.aspect)
+        if following { framing.update(real, to: ThievesFraming.follow(match.cabs[0])) } else { framing.update(real, ThievesFraming.points(match.cabs, match.goals()), game.aspect) }
         look()
         game.camera.updateShake(real, game.aspect)
         for (k, cab) in match.cabs.enumerated() where k > 0 {
@@ -445,8 +463,11 @@ final class ThievesMode {
 
     // MARK: What the words on top read (UI/ThievesView.swift)
 
-    /// "P1", or nil for a robot.
+    /// The player alone on a phone sets how many robots they are up against.
+    func rivals(_ n: Int) { if screen == .lobby { cabs = min(ThievesK.MAX_CABS, max(2, n + 1)) } }
+    /// "P1", or nil for a robot. "You" on a phone.
     func name(_ k: Int) -> String? {
+        if solo { return k == 0 ? "You" : nil }
         guard k < who.count, let id = who[k] else { return nil }
         return joined.firstIndex(of: id).map { "P\($0 + 1)" }
     }
@@ -460,11 +481,11 @@ final class ThievesMode {
         return order.filter { $0.cash == first.cash && $0.steals == first.steals }.count > 1 ? nil : first
     }
     /// Where each rider's tag stands in the world and what it says.
-    struct Tag { let id: Int; let x: Double, y: Double, z: Double; let text: String; let paint: String }
+    struct Tag { let id: Int; let x: Double, y: Double, z: Double; let text: String; let paint: String; var rival = false }
     func tags() -> [Tag] {
         match.riders.filter { $0.state != .off }.map { r in
             r.state == .ride
-                ? Tag(id: r.id, x: r.to.x, y: 2.5, z: r.to.z, text: "Drop $\(r.fare)", paint: ThievesLook.PAINT[r.holder?.index ?? 0])
+                ? Tag(id: r.id, x: r.to.x, y: 2.5, z: r.to.z, text: "Drop $\(r.fare)", paint: ThievesLook.PAINT[r.holder?.index ?? 0], rival: r.holder?.index != 0)
                 : Tag(id: r.id, x: r.x, y: r.y + 4.8, z: r.z, text: "$\(r.fare)", paint: ThievesLook.GOAL)
         }
     }

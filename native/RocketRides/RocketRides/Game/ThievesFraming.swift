@@ -63,9 +63,25 @@ struct ThievesFraming {
         return abs(across(x - view.x, z - view.z)) <= view.zoom * aspect && up >= -view.zoom && up <= view.zoom * (1 - CARDS)
     }
 
+    // One player on a phone: the picture is theirs, and the rest of the table is arrows on its edge. Everybody in
+    // one frame would draw a cab 12 points long there. The solo game's own Joystick view is 15 on the same screen;
+    // this stands back from it by about the room a robot needs to be seen coming.
+    static let FOLLOW_ZOOM = 20.0
+    static let FOLLOW_FAST = 24.0
+    static let FOLLOW_CARDS = 0.2
+
+    /// Over one cab, ahead of it the faster it goes.
+    static func follow(_ cab: ThievesCab) -> View {
+        let v = cab.drive.velocity(), fast = min(1, hypot(v.x, v.z) / ThievesK.LOCO_V)
+        let zoom = FOLLOW_ZOOM + (FOLLOW_FAST - FOLLOW_ZOOM) * fast
+        let up = zoom * FOLLOW_CARDS / 2 / VIEW_DIR.y
+        return View(x: cab.car.x + v.x * LEAD + CAM_UP.x * up, z: cab.car.z + v.z * LEAD + CAM_UP.z * up, zoom: zoom)
+    }
+
     mutating func snap(_ points: [XZ], _ aspect: Double) { view = ThievesFraming.frame(points, aspect) }
-    mutating func update(_ dt: Double, _ points: [XZ], _ aspect: Double) {
-        let want = ThievesFraming.frame(points, aspect)
+    mutating func snap(to want: View) { view = want }
+    mutating func update(_ dt: Double, _ points: [XZ], _ aspect: Double) { update(dt, to: ThievesFraming.frame(points, aspect)) }
+    mutating func update(_ dt: Double, to want: View) {
         let pan = 1 - exp(-dt * ThievesFraming.RATE_PAN)
         view.x += (want.x - view.x) * pan
         view.z += (want.z - view.z) * pan

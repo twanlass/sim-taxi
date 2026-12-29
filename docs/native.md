@@ -173,7 +173,7 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-splash <t\|off>` | The startup screen ([below](#the-startup-screen-native-splash)): `t` holds it at timeline time t once the game is ready (stepped at 1/60, as the web's `?splashat=<t>`; the word stands at 1.05, the car lands at 1.77), with no fade; `off` launches without it. `tools/macstill` takes `-splash <t>` too and writes the splash alone at `-stillw`×`-stillh` (default 1704×786); a t under 1.05 (`0`) is the word standing through the load. |
 | `-splashpart <id\|classic>` | The shop part the startup screen's taxi comes down wearing, or none (the web's `?splashpart=`). Random otherwise, never the last launch's. `tools/macstill` takes it too. |
 | `-shiftclear <s>` | Test aid (Game/ShiftDone.swift): the first shift to start is `s` seconds long with its quota in and $400 in the till, so a shift's end, the Shop button and a real visit can be had without driving one. With `-breakevent`, each event too. A device that has never finished a ride wants `-simTaxi.firstRideDone 1`. |
-| `-thieves lobby\|<n>` | [Fare Thieves](#fare-thieves-the-multiplayer-mode) from the title: its lobby, or a round of `n` robots. `-padscript` is a player of its own there. |
+| `-thieves lobby\|<n>` | [Rider Fumble](#rider-fumble-two-to-four-taxis) from the title: its lobby, or a round of `n` robots. `-padscript` is a player of its own there. |
 | `-padscript <steps>` | tvOS only ([tvOS](#tvos-the-apple-tv)): a game controller's buttons held from the command line, for a simulator with no pad, through the same path a pad takes. `;`-separated, seconds after the pad starts: `gas:1-9`, `brake:9-10`, `stick:x,y:1-9` (the pad's own axes, y up), and presses `pause:12`, `cross:14`, `back:3`, `top:24` (△). A `stick` held 0.2 s moves a menu one row. |
 
 ## What the app adds that the web lacks
@@ -2567,7 +2567,7 @@ compiled there. Not ported: `?firstpickup=classic`.
 A second target, `RocketRidesTV` in `project.yml`: the same sources and the same baked `Data/` as
 the phone, tvOS 17. It ships as the phone does, on `Config/Base.xcconfig`: the App Store id, one
 universal purchase, Game Center on, 2.0 ([TestFlight on the Apple TV](#testflight-on-the-apple-tv)).
-Solo with a PS4 controller or a single Joy-Con, and [Fare Thieves](#fare-thieves-the-multiplayer-mode) for two to four.
+Solo with a PS4 controller or a single Joy-Con, and [Rider Fumble](#rider-fumble-two-to-four-taxis) for two to four.
 
 **Xcode's own Run button on `RocketRidesTV` installs the real id** (`com.twanlass.rocketrides`): over a
 TestFlight copy, and its scores go to the real leaderboard. Every build made on the Mac passes
@@ -3753,7 +3753,7 @@ wrecked driver and Santa. The neighbors ([city.md](city.md#the-neighbors)) walk,
 `tools/neighborstrace.mjs` runs 40 seconds of six crowds with a taxi driven at them, 233 people and 289 dodges, 2
 million numbers, worst 1.6e-5. The older traces compare the old figure unless both sides are given `PEOPLE=block`.
 
-## Fare Thieves, the multiplayer mode
+## Rider Fumble, two to four taxis
 
 A row on the Apple TV's title (Tyler, 2026-12-26: "Treat as a new game mode and port to native").
 [thieves.md](thieves.md) has the rules and why they are what they are; this is what the app does with them.

@@ -1498,7 +1498,7 @@ final class Game {
     /// Off the title and into Fare Thieves' lobby. The run is left parked behind it, so nothing of the
     /// solo game (the fares, the weather clock, the shifts) moves until `leaveThieves` puts it back.
     @discardableResult
-    func enterThieves() -> Bool {
+    func enterThieves(solo: Bool = false) -> Bool {
         guard thieves == nil, let kit, let streets, flow?.parked() ?? false else { return false }
         var city = ThievesCity(streets)
         city.groundAt = skateGround
@@ -1518,7 +1518,7 @@ final class Game {
         carGhosts.off = true
         fx?.airTrails?.reset()
         pending = 0
-        guard let mode = ThievesMode(game: self, kit: kit, city: city) else { leaveThieves(); return false }
+        guard let mode = ThievesMode(game: self, kit: kit, city: city, solo: solo) else { leaveThieves(); return false }
         thieves = mode
         camera.apply(aspect)
         return true

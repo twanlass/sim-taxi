@@ -12,7 +12,9 @@ final class GameDriveActions: GameUIActions {
 
     init(game: Game, model: HUDModel) { self.game = game; self.model = model }
 
-    func stick(_ vector: StickVector?) { game?.stick = vector }
+    func stick(_ vector: StickVector?) {
+        if let mode = game?.thieves { mode.touch.stick = vector } else { game?.stick = vector }
+    }
 
     /// The racer's "Yep" / "Nope" (main.js `raceTalk` replies, L3700).
     func speechReply(_ channel: HUDModel.SpeechChannel, _ index: Int) {
@@ -28,6 +30,7 @@ final class GameDriveActions: GameUIActions {
     /// Joystick mode's tank is bottomless, so there is no dead pill to report.
     func pedalHold(_ pedal: Pedal) -> Bool {
         down = pedal
+        if let mode = game?.thieves { mode.touch.loco = pedal == .boost; mode.touch.brake = pedal == .brake; return true }
         game?.setPedal(pedal == .boost ? "gas" : "brake")
         return true
     }
@@ -35,6 +38,7 @@ final class GameDriveActions: GameUIActions {
     func pedalRelease(_ pedal: Pedal) {
         guard down == pedal else { return }
         down = nil
+        if let mode = game?.thieves { mode.touch.loco = false; mode.touch.brake = false; return }
         game?.setPedal(nil)
     }
 
@@ -152,20 +156,21 @@ final class GameDriveActions: GameUIActions {
     /// The title's Scores row: `showGameCenterBoard()` (titlescreen.js), Apple's own board.
     func showScores() { Game.gameCenter.showGameCenterBoard() }
 
-    /// Fare Thieves (Game/ThievesMode.swift), in at a cut's black and out at another.
+    /// Rider Fumble (Game/ThievesMode.swift), in at a cut's black and out at another.
     func fareThieves() { enterThieves(robots: nil) }
     func enterThieves(robots: Int?) {
         guard let game, model.screen == .title, game.thieves == nil else { return }
         _ = model.cut { [weak self] in
-            guard let self, game.enterThieves(), let mode = game.thieves else { return }
-            mode.read = { id in
-                #if os(tvOS)
-                return Gamepad.shared.thievesInput(id)
-                #else
-                return ThievesInput()
-                #endif
-            }
-            mode.onLeave = { [weak self] in _ = self?.model.cut { game.leaveThieves() } }
+            #if os(tvOS)
+            let solo = false
+            #else
+            let solo = true
+            #endif
+            guard let self, game.enterThieves(solo: solo), let mode = game.thieves else { return }
+            #if os(tvOS)
+            mode.read = { Gamepad.shared.thievesInput($0) }
+            #endif
+            mode.onLeave = { [weak self] in _ = self?.model.cut { self?.model.pedalsReady = false; game.leaveThieves() } }
             var played = false
             mode.onScreen = { screen in
                 switch screen {

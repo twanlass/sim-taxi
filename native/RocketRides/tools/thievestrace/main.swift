@@ -39,6 +39,44 @@ func build(_ seed: Int, _ count: Int, _ seats: [(ThievesCab, Double) -> ThievesI
 
 check("there are places for riders to stand", spots.count >= 12, "\(spots.count)")
 
+// `--solo <keen,keen,...> [--late <s>]`: how a phone's player fares against that many robots, by the cash. The stand-in for
+// a thumb is a robot that never lets off the gas and whose hands are a quarter of a second behind its eyes.
+if let i = args.firstIndex(of: "--solo") {
+    let late = args.firstIndex(of: "--late").map { Double(args[$0 + 1])! } ?? 0
+    let keens = args[i + 1].split(separator: ",").map { Double($0)! }
+    var (wins, robbed, mine, best, lead) = (0, 0, 0, 0, 0)
+    for n in 0..<ROUNDS {
+        final class Box { weak var match: ThievesMatch? }
+        let box = Box(), seed = n * 13 + 5
+        var seats: [(ThievesCab, Double) -> ThievesInput] = []
+        let me = ThievesBot(match: { box.match }, ways: ways, rng: Rng(seed + 1), keen: 1)
+        var hands: [ThievesInput] = []
+        seats.append { cab, dt in
+            var now = me.drive(cab, dt)
+            now.loco = now.gas || now.loco
+            hands.append(now)
+            return hands.count > 15 ? hands.removeFirst() : ThievesInput()
+        }
+        for (k, keen) in keens.enumerated() {
+            let bot = ThievesBot(match: { box.match }, ways: ways, rng: Rng(seed + 700 + k), keen: keen, late: late)
+            seats.append { bot.drive($0, $1) }
+        }
+        let (match, _) = build(seed, keens.count + 1, seats)
+        box.match = match
+        while match.phase != .over {
+            match.update(DT)
+            for e in match.drain() { if case let .steal(_, v, _, _, _, _) = e, v.index == 0 { robbed += 1 } }
+        }
+        if match.standing()[0].index == 0 { wins += 1 }
+        mine += match.cabs[0].cash
+        best += match.cabs.dropFirst().map(\.cash).max()!
+        lead += match.cabs[0].steals
+    }
+    let r = Double(ROUNDS)
+    print("solo against \(keens), \(late) s late: won \(wins) of \(ROUNDS); $\(f1(Double(mine) / r)) against the best robot's $\(f1(Double(best) / r)); a round: robbed \(f1(Double(robbed) / r)), stole \(f1(Double(lead) / r))")
+    exit(0)
+}
+
 for count in [2, 3, 4] {
     var (allThief, allVictim, allOther) = (0, 0, 0)
     for n in 0..<ROUNDS {

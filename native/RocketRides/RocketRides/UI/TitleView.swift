@@ -95,13 +95,12 @@ struct TitleView: View {
         }
     }
 
+    private static let FUMBLE = "Rider Fumble"
     private var rows: [(label: String, act: () -> Void)] {
         // One Play (Tyler, 2026-12-25): the shifts. `-story classic` has the two modes back.
         var out: [(label: String, act: () -> Void)] = Days.storyKept
             ? [("Story", { play(.story) }), ("Arcade", { play(.arcade) })] : [("Play", { play(.arcade) })]
-        #if os(tvOS)
-        out.append(("Fare Thieves", { actions.fareThieves() }))
-        #endif
+        out.append((TitleView.FUMBLE, { actions.fareThieves() }))
         if model.scoresRow { out.append(("Scores", { actions.showScores() })) }
         out.append(("Settings", { model.titlePage = .settings }))
         out.append(("Credits", { model.titlePage = .credits }))
@@ -114,6 +113,18 @@ struct TitleView: View {
                 standing(words)
                     .opacity(telling ? 0 : 1)
                     .allowsHitTesting(!telling)
+                // The kit has no letters for this one, so it lies on the screen, in the corner no word reaches.
+                Button { actions.fareThieves() } label: {
+                    Text(TitleView.FUMBLE).font(.game(20, 700)).padInk(rows.firstIndex { $0.label == TitleView.FUMBLE })
+                        .foregroundColor(Color(hex: UIPalette.taxiBody))
+                        .padding(.horizontal, 18).frame(height: 46)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: UIPalette.ink)))
+                }
+                .buttonStyle(MenuPress())
+                .padding(.leading, max(20, layout.safe.left)).padding(.bottom, 16 + layout.safe.bottom)
+                .frame(width: layout.size.width, height: layout.size.height, alignment: .bottomLeading)
+                .opacity(telling ? 0 : 1)
+                .allowsHitTesting(!telling)
             } else {
                 MenuColumn(layout: layout, spacing: min(14, max(6, 0.016 * layout.size.height))) {
                     ForEach(Array(rows.enumerated()), id: \.element.label) { i, row in

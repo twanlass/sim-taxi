@@ -632,7 +632,7 @@ struct PauseButton: View {
 }
 
 /// assets/hud/pause.svg: two slabs with a slanted end each, in a 28 × 36 box.
-private struct PauseGlyph: Shape {
+struct PauseGlyph: Shape {
     func path(in rect: CGRect) -> Path {
         let kx = rect.width / 28, ky = rect.height / 36
         var p = Path()
