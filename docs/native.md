@@ -3232,7 +3232,7 @@ lost with the shift as its `fare` (the web's `lost`), and the flow's compact car
 
 The button is not a SwiftUI button. It is pressed with a third finger while the stick and a pedal are held, so
 `ControlsInput` takes it with those two, on the lift, and `ShopButton` only draws; `-uipreview selftest` covers
-the three-finger press. The jump is the web's: through black to the drive in (`Opening.ride`,
+the three-finger press. Both apps' buttons are the web's torn scrap (`ShopScrap`; `-shopbutton classic` is the pill). The jump is the web's: through black to the drive in (`Opening.ride`,
 `-shopride classic` for none), then to black, `Opening.goInside()`, and the room's own
 cut finds the screen already black. It needs what a visit needs (the kit's garage room and the deck), which the Apple TV has too: its
 button (`PadShopButton`) prints the pad button that presses it. `-shiftdone classic` is the compact card. The rules compile and trace on Linux; the two UI files were
@@ -3269,6 +3269,9 @@ as they are presented (`Render/Print.metal`, `Renderer.frame(layer:print:)`), an
 city is copied the main layer stops drawing. `-shiftstrips classic` and `-frontpage classic` are the web's toggles.
 
 ## The shift timer that turns into an alarm clock (port of #1067)
+
+The default is print: `UI/ShiftPaperView.swift` draws the time and the count on a scrap of the front page, with the rules and the
+clock below (`-shiftpaper classic` is the checkers).
 
 `Game/ShiftClock.swift` is the rules (`ShiftMeter.mood`, `checkerWidth`) and the clock's motion (`ShiftClock.pose`, `frame`,
 `faceMatrix`); `UI/ShiftMeterView.swift` draws the number, the checker strip and the clock. The clock is the web's own
