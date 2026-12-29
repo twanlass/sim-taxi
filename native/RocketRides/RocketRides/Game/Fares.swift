@@ -56,6 +56,8 @@ let SANTA_PAYOUT = 3.0
 let VIP_SPAWNS = false
 let LUGGAGE_SHARE = 0.4
 let LUGGAGE_ON = true
+/// The bag shrinks away over this as its owner gets into a car, and stays away.
+let STOW_SECONDS = 0.3
 let BANK_MIN_DELIVERED = 2
 let BANK_COOLDOWN = 35.0
 let BANK_CHANCE = 0.3

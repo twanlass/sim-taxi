@@ -262,6 +262,9 @@ const ARCH_ALIGN = (20 * Math.PI) / 180;
 // the plain gas lit the flame, crossed the crest at 33 u/s and stayed on the deck: corners let go in
 // time to kick before the launch flew 0 of 256 on the gas against 256 of 256 on Loco. The flat hop is
 // still Loco's.
+// And the rocket engine needs no kick at all (`gear().archAir`; Tyler, 2026-12-29: "no drift needed; the rocket
+// engine is so powerful"): Loco over the arch with one on is Big Air, thrown to the rocket's own top speed as a
+// kick throws it to the kick's, so a taxi that turned onto the bridge from a stop flies the same jump.
 const ARCH_ALIGN_SLIDE = (35 * Math.PI) / 180;
 // The drawbridge (`bridgeGate`; Tyler, 2026-12-01: "do the draw bridge"). Free driving is off the
 // lanes and deaf to the closures, so the arms are a wall: from when they start down until they are
@@ -685,7 +688,7 @@ export const FREE_TUNING = Object.freeze({
 export const PAD_STEER = Object.freeze({});
 
 /** A taxi with nothing fitted: every multiplier 1 (see `gear` on `createFreeDrive`). */
-const STOCK = Object.freeze({ top: 1, pull: 1, loco: 1, locoPull: 1, slide: false, kick: true });
+const STOCK = Object.freeze({ top: 1, pull: 1, loco: 1, locoPull: 1, archAir: false, slide: false, kick: true });
 
 /**
  * The slowest speed a full turn outruns the tyres at, in u/s, or `Infinity` if it never does below
@@ -2881,7 +2884,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       }
     }
 
-    // --- Off the arch: the hop, or Big Air with a kick in hand (`ARCH_ALIGN`).
+    // --- Off the arch: the hop, or Big Air with a kick in hand or the rocket lit (`ARCH_ALIGN`).
     const deck = deckHeightAt(x, z);
     if (!Number.isFinite(deck.toCrest)) archLaunched = false;
     else if (tune.bigAir && !archLaunched && uturnLeft <= 0) {
@@ -2894,8 +2897,9 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       const kickedAlready = kickInHand();
       const along = -Math.sin(yaw);
       const ahead = deck.toCrest * Math.sign(along);
-      const go = sliding || scraped || ((loco || (onPedal && kickedAlready)) && v >= HOP_MIN_V && !drifting);
-      const align = sliding || scraped || kickedAlready ? ARCH_ALIGN_SLIDE : ARCH_ALIGN;
+      const rocket = loco && Boolean(fitted.archAir);
+      const go = sliding || scraped || ((loco || (onPedal && kickedAlready)) && v >= HOP_MIN_V && (!drifting || rocket));
+      const align = sliding || scraped || kickedAlready || rocket ? ARCH_ALIGN_SLIDE : ARCH_ALIGN;
       if (go && Math.abs(along) >= Math.cos(align) && ahead > 0 && ahead <= HOP_LEN / 2) {
         archLaunched = true;
         if (sliding || scraped) {
@@ -2903,7 +2907,9 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
           wallSlideAt = null;
           kickTier();
         }
+        drifting = false;
         const kicked = kickInHand();
+        const big = kicked || rocket;
         // The roll goes the way the car was sliding or turning as it left (see `airRollAt` in
         // sim/traffic.js), read before the squaring below zeroes both.
         const spinWay = Math.sign(slip || spin || 1);
@@ -2911,14 +2917,14 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
         yaw = along > 0 ? -Math.PI / 2 : Math.PI / 2;
         spin = 0;
         slip = 0;
-        if (kicked) {
-          v = Math.max(v, kickV, top);
+        if (big) {
+          v = Math.max(v, kicked ? kickV : 0, top);
           kickSpentAt = null;
         }
         archV = v;
         // Flown on the physics at the speed it leaves with (`planBigAir`), not `taxi.v`, which this
         // frame has not written yet.
-        launchHop(taxi, kicked, { v, dz: along > 0 ? 1 : -1, spin: spinWay });
+        launchHop(taxi, big, { v, dz: along > 0 ? 1 : -1, spin: spinWay });
       }
     }
 

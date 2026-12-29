@@ -61,7 +61,7 @@ function followKeyboard(root, field) {
  * a null `rank` for a run that is not on it, or null for no table. `onReady` is called as the page starts
  * waiting on the player. Returns `{ close }`, as `showRunEnd` does.
  */
-export function showFrontPage(root, { news, shift, riders, cash, scores = null, city = null, fromBlack = false, photo = null, reel = null, onRetry, onReady = null }) {
+export function showFrontPage(root, { news, shift, riders, cash, scores = null, city = null, fromBlack = false, photo = null, reel = null, onRetry, onMenu = null, onReady = null }) {
   root.innerHTML = '';
   root.hidden = false;
   root.classList.add('is-paper');
@@ -160,26 +160,41 @@ export function showFrontPage(root, { news, shift, riders, cash, scores = null, 
   columns.append(frame, story);
   if (table) columns.append(table);
   paper.append(mast, headline, columns);
-  const tap = el('div', 'press-tap', 'Tap to continue');
-  stage.node.append(paper, tap);
+  const choices = el('div', 'press-tap paper-choices');
+  const choice = (label) => {
+    const button = el('button', '', label);
+    button.type = 'button';
+    choices.append(button);
+    return button;
+  };
+  const menu = onMenu && choice('Main menu');
+  const again = choice('Play again');
+  stage.node.append(paper, choices);
   fitHeadline(headline, headline.clientWidth, stage.tall ? 2 : 1);
 
-  // --- The tap that leaves ------------------------------------------------------------------------
+  // --- The two ways out -------------------------------------------------------------------------
   let ready = false;
   const timer = setTimeout(() => { ready = true; onReady?.(); }, PAPER_READY);
-  const go = () => {
+  const leave = (way) => {
     if (!ready) return;
-    // A tap away from the byline being typed in is the end of the typing, not of the page.
-    if (field && document.activeElement === field) { field.blur(); return; }
     ready = false;
-    onRetry();
+    way();
   };
-  on(root, 'pointerdown', go);
+  // A tap away from the byline being typed in is the end of the typing, not of the page, wherever it lands.
+  let typing = false;
+  on(root, 'pointerdown', () => {
+    typing = Boolean(field) && document.activeElement === field;
+    if (typing) field.blur();
+  });
+  for (const [button, way] of [[menu, onMenu], [again, onRetry]]) {
+    if (button) on(button, 'click', (event) => { if (event.detail && typing) return; leave(way); });
+  }
   on(window, 'keydown', (event) => {
     if (event.repeat || (event.code !== 'Enter' && event.code !== 'Space')) return;
-    // A pad's ring on the photo presses the photo; its other ✕ arrives here as Enter.
+    // A button the keyboard has moved to takes its own press. With none, Enter is the next run.
+    if (document.activeElement?.closest?.('button')) return;
     event.preventDefault();
-    go();
+    leave(onRetry);
   });
 
   let closed = false;

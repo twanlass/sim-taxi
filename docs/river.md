@@ -364,7 +364,8 @@ This is Big Air in every mode. [Mega Air's](#jumping-it-mega-air) section descri
 drawbridge: the rails', and Joystick mode's under `?bridgeair=classic`.
 
 
-A drift kick still being carried when the taxi reaches the hump (`car.drift.phase === 'carry'`)
+A drift kick still being carried when the taxi reaches the hump (`car.drift.phase === 'carry'`), or Loco Mode with the
+shop's rocket engine on (`car.archAir`, `gear().archAir`), which needs no drift and leaves at the rocket's top speed,
 turns the hop into a launch (`car.hopBig`), from the same trigger point, and the launch is a
 **projectile** (`planBigAir` in `sim/traffic.js`; Tyler, 2026-12-05: "it feels super scripted").
 Gravity is one constant, `AIR_G` = 192 u/s², and the taxi leaves the hump with its own speed and a

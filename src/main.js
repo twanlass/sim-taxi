@@ -1750,7 +1750,7 @@ function fitSavedParts() {
   garageParts.put(urlParts);
   wearParts();
 }
-/** Put what is fitted on the drawn taxi, and in the two places the sim reads it off the car. */
+/** Put what is fitted on the drawn taxi, and in the places the sim reads it off the car. */
 function wearParts() {
   const gear = taxiGear();
   wornParts = garageParts.parts();
@@ -1760,6 +1760,7 @@ function wearParts() {
   traffic.taxi.armor = gear.armor;
   traffic.taxi.monster = garageParts.level('monster') > 0;
   traffic.taxi.motor = gear.top * gear.loco;
+  traffic.taxi.archAir = gear.archAir;
   traffic.taxi.noseReach = traffic.taxiNoseReach();
   traffic.taxi.sidePipes = garageParts.level('jet') ? TAXI_ROCKET_PIPE : garageParts.level('engine') ? TAXI_SIDE_PIPES : null;
 }
@@ -8480,6 +8481,7 @@ function showPaper(s, highlights) {
     photo: printPhoto(snapshot?.photo()),
     reel: highlights ? reelFrame.node : null,
     onRetry: () => { if (!showUnlockedMoves(playAgain)) playAgain(); },
+    onMenu: quitToTitle,
     onReady: musicFadeClassic ? null : () => sfx?.fadeOutMusic(MUSIC_FADE_AT_HINT),
   });
   document.body.classList.add('game-over');
@@ -10828,12 +10830,7 @@ const pause = shot ? null : createPause({
   settings,
   // Quit abandons the run: a reload without the "Play again" skip flag lands back on the title —
   // but not through the logo smash again, which this player already watched on the way in.
-  onQuit: () => {
-    // On the same page, like Play again (`rerun`): back under the title with the city kept.
-    if (!rerunClassic && title) { rerun({ toTitle: true }); return; }
-    try { window.sessionStorage.setItem(SPLASH_SKIP_KEY, '1'); } catch { /* soft: they see the logo */ }
-    location.reload();
-  },
+  onQuit: () => quitToTitle(),
   onChange: (paused) => {
     // A pause with the gas still down would resume into a boost the player is no longer holding —
     // the pill's own pointer never comes back up, because the veil took the release. Same reason
@@ -10954,6 +10951,14 @@ const rerunClassic = new URLSearchParams(window.location.search).get('rerun') ==
 function playAgain() {
   if (rerunClassic || snowMismatch(runMode)) { skipTitleNextLoad(); location.reload(); return; }
   rerun();
+}
+
+/** Back to the title: the pause screen's Quit, and the front page's Main menu. */
+function quitToTitle() {
+  // On the same page, like Play again (`rerun`): back under the title with the city kept.
+  if (!rerunClassic && title) { rerun({ toTitle: true }); return; }
+  try { window.sessionStorage.setItem(SPLASH_SKIP_KEY, '1'); } catch { /* soft: they see the logo */ }
+  location.reload();
 }
 
 // The card on screen, for `rerun` to take down. Null between runs.
@@ -14320,7 +14325,7 @@ window.__taxi = {
     snapshot?.grab(PHOTO.END);
     return showFrontPage(hud.banner, {
       news: headlineFor({ ending: 'missed', shift: 4, need: 5, got: 4, ...run }), shift: 4, riders: 12, cash: 236,
-      city, photo: printer && printPhoto(snapshot?.photo()), onRetry: () => {}, ...opts,
+      city, photo: printer && printPhoto(snapshot?.photo()), onRetry: () => {}, onMenu: () => {}, ...opts,
     });
   },
   shiftStrips,

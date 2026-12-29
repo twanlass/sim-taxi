@@ -786,6 +786,7 @@ final class FareSystem {
             o.ejector?.letGo(slot.passenger.standing)
         }
         if drop == nil { slot.passenger.standing?.rest() }
+        slot.passenger.standing?.stowLuggage(0)   // a trip shorter than STOW_SECONDS
         // A group's friends get out with the leader and run to their own spots on this kerb.
         if slot.party.count > 0 {
             let s = cornerSigns(target2.i, target2.j)
@@ -867,6 +868,7 @@ final class FareSystem {
                 continue
             }
             if let s = e.stolen {
+                standing?.stowLuggage(1 - e.elapsed / STOW_SECONDS)
                 standing?.board(t, s.rx, s.rz, s.ix, s.iz)
                 if e.slot.party.count > 0 { e.slot.party.board(t, s.rx, s.rz, s.ix, s.iz) }
                 if t >= 1, let ride = e.ride {
@@ -1030,6 +1032,7 @@ final class FareSystem {
             if fare.stage == "riding" {
                 fare.slot.destination.ring!.update(state.elapsed)
                 fare.ridingFor += dt
+                passenger.standing?.stowLuggage(1 - fare.ridingFor / STOW_SECONDS)
                 // Out of patience, a thrill seeker names it anyway, untipped. Held with the clocks.
                 if fare.veiled && !state.paused {
                     fare.thrillLeft -= dt

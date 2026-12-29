@@ -895,8 +895,9 @@ and because the taxi has one seat, all but one of those are riders waiting on th
 About two in five ordinary riders are going somewhere: a wheeled suitcase standing on the kerb with
 its handle in their hand (two times in three) or a duffel hanging from it
 (`geometry/luggage.js`, `LUGGAGE_SHARE` in `game/fares.js`; Tyler, 2026-12-05). It is scenery and
-nothing else — it changes neither the clock nor the pay — and the bag goes into the taxi with its
-owner and comes out of it at the drop-off. Never on the bank rider, a robber or Santa, whose own
+nothing else — it changes neither the clock nor the pay — and it is kerb dressing only: from the
+pickup it shrinks away in the hand over `STOW_SECONDS` (0.3) and stays away, whether they ride inside,
+on the magnet, in the ejector seat or in a robo-taxi, and at the drop-off too. Never on the bank rider, a robber or Santa, whose own
 kits already say what they are for.
 
 Each bag is one merged, rounded mesh per figure, hidden on everyone without one, so a rider with
@@ -1716,7 +1717,7 @@ puts back the dark blurred well and the NES B and A discs.
 - **The drift kick needs the chrome wheels** (`gear().kick`; Tyler, 2026-12-28: "the chromies item should unlock
   drifting", then "just Chromies"). Any taxi can slide a corner, and on stock or monster wheels the gas ends the slide the
   same way, but the car only grips and drives on: no kick, nothing on the meter, and no
-  [Big Air off an arch](river.md#the-drift-launch), which a kick is what carries. The drawbridge and the parked ramp
+  [Big Air off an arch](river.md#the-drift-launch), which a kick is what carries (or the rocket engine). The drawbridge and the parked ramp
   trucks fly without one. `taxi.plainDrifts` counts these, so a thrill seeker who asked for a drift takes one as
   landed. `?driftboost=classic` pays the kick to every taxi, as does `?garage=classic`, which has no shop.
 - **The kick** comes out at `DRIFT_CHAIN.exit` times the Loco top (1.4×, 33.9 u/s) for its
@@ -1753,7 +1754,10 @@ puts back the dark blurred well and the NES B and A discs.
   (`wallSlideAt`; Tyler, after the first fix: "Even when drifting over a bridge I get the boost flames
   just no air"). A kick flies on whichever pedal it was let go onto, the gas or Loco: until 2026-12-26
   the launch asked for Loco, so a kick on the plain gas crossed the crest flat (Tyler: "much harder to
-  hit a max air off a bridge"). The flat hop, with no kick, is still Loco's. One launch per crossing; slower than cruise or on a slant it drives over the hump.
+  hit a max air off a bridge"). The flat hop, with no kick, is still Loco's. **The rocket engine needs no
+  kick** (`gear().archAir`; Tyler, 2026-12-29: "no drift needed; the rocket engine is so powerful"): Loco Mode over an
+  arch with it on is Big Air, on any wheels, within the same 35°, and leaves at the rocket's top speed or faster. The
+  plain gas crosses flat, since the rocket only burns with Loco. One launch per crossing; slower than cruise or on a slant it drives over the hump.
   Tyler, 2026-12-01: "make ... big air work". `?freeair=classic` drives over the arches flat (and
   takes Mega Air below with it).
 - **The drawbridge: a wall, or Mega Air.** Off the lanes the taxi is deaf to the closures, so the
@@ -3345,7 +3349,9 @@ what happened, in the past tense (`headlineFor`, game/headlines.js):
 
 The photo is the still of the ending, then [the highlights](#the-highlight-reel), in black and white with only
 yellow printed (`createPrinter`, one WebGL pass over the reel's own canvas). A tap on it opens them full screen in
-colour; a tap on the byline edits the initials; anywhere else starts the next run. The city behind is a copied
+colour; a tap on the byline edits the initials. Under the paper stand **Main menu** and
+**Play again** (Tyler, 2026-12-29), in place of a "Tap to continue" that took a tap anywhere: with two ways out,
+a tap that misses both does nothing. Enter and Space play again. The city behind is a copied
 frame, because the reel plays on the game's own canvas. A missed shift skips the iris: its city is still on
 screen, so only the dimming fades in. Behind a shut iris the city comes up out of the black instead
 (`fromBlack`). `?frontpage=classic` is the card it replaced, which untimed runs, Story included, still end on.
@@ -5588,7 +5594,7 @@ They stay on for the run, but for the three strongest, which [wear out in one sh
 | Repairs | always there | full HP, and the damage goes | $10 to $40, by how much is missing |
 | Ram bar `bar` | useful | double the HP, throws cars aside, a quarter of the damage from graveyard walls. **Wears out** | $40 |
 | Hot rod motor `engine` | useful | top speed +18%, pull +35%, gas and Loco both. Loco burns out of its side pipes, one flame each side | $90 |
-| Rocket engine `jet` | useful | Loco Mode alone: top speed another +14%, pull another +60%. Only offered with the motor on | $150 |
+| Rocket engine `jet` | useful | Loco Mode alone: top speed another +14%, pull another +60%, and Big Air off the arched bridges with no drift. Only offered with the motor on | $150 |
 | Chrome wheels `tyres` | useful | unlock the drift's boost, and charge a bigger one the longer it is held | $60 |
 | Monster wheels `monster` | useful | drives over cars and flattens them, for a third of its speed each; each one on a job is +0.5 on the multiplier. **Wears out** | $60 |
 | Boxing glove `glove` | useful | punches cars out of the way. **Wears out** | $60 |
@@ -5937,7 +5943,8 @@ replay's tape has it.
 
 What it does to the drive is `loco` and `locoPull` in `gearFor`, over the motor's numbers and on Loco Mode only: the gas is
 as it was, so the button is where it is felt. A taxi with both tops out at 32 u/s, against 28 with the motor and 24 stock.
-It gets to a drawbridge jump that much faster too.
+It gets to a drawbridge jump that much faster too. And Loco over an arched bridge is
+[Big Air](river.md#the-drift-launch) with no drift (`archAir`), 10 up, where any other taxi needs a drift kick in hand.
 
 #### What damage does to the parts
 

@@ -150,7 +150,7 @@ import { FEZ } from '../src/geometry/rooftoys.js';
 import { crestGeometry, SPIKE_COUNT } from '../src/geometry/mohawk.js';
 import { createDisco, dancingAt, DANCE_REACH } from '../src/game/disco.js';
 import { createCollisions, TAXI_HP, bumpDamage, hitImpact, impactDamage, penetration, setCrush, setCrushSplash, CRUSH_SPLASH } from '../src/sim/collisions.js';
-import { createTaxiDamage } from '../src/game/taxidamage.js';
+import { createTaxiDamage, LAST_HIT } from '../src/game/taxidamage.js';
 import { createCarDamage } from '../src/game/cardamage.js';
 import { BODY_TOP } from '../src/geometry/damage.js';
 import { BUMPER_H as BUMPER_H_PROBE, bumperLength as bumperLengthProbe } from '../src/geometry/bumpers.js';
@@ -4616,7 +4616,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       new Set(PARTS.map((p) => p.id)).size === PARTS.length
       && PARTS.every((p) => p.cost > 0 && p.kind in OFFER && p.does.length === 1 && p.does[0].length <= 24));
     check('garage: the ram bar halves every hit', armored(24, 1) === 12 && armored(49, 1) === 24.5 && armored(40, 0) === 40);
-    check('garage: a stock car drives stock', Object.entries(gearFor({})).every(([k, v]) => v === (k === 'armor' ? 0 : k === 'slide' || k === 'kick' ? false : 1)));
+    check('garage: a stock car drives stock', Object.entries(gearFor({})).every(([k, v]) => v === (k === 'armor' ? 0 : k === 'slide' || k === 'kick' || k === 'archAir' ? false : 1)));
     check('garage: only the chrome wheels unlock the drift boost',
       PARTS.every((p) => gearFor({ [p.id]: 1 }).kick === (p.id === 'tyres')));
 
@@ -24346,7 +24346,7 @@ let chopperOrder; // likewise
   // ?bigair=classic it is the ordinary hop.
   {
     const lLine = bridgeLines().find((i) => riverCrossing(i) === 'fixed');
-    const fly = (exitDir, { release = false, carry = 3, late = null, v = 31 } = {}) => {
+    const fly = (exitDir, { release = false, carry = 3, late = null, v = 31, rocket = false } = {}) => {
       const lScene = new THREE.Scene();
       const lTraffic = createTraffic(makeRng(seed + 96), lScene, 1);
       const lTaxi = lTraffic.taxi;
@@ -24360,6 +24360,7 @@ let chopperOrder; // likewise
       lTaxi.drift = { phase: 'carry', lane: lTaxi.lane.id, v, t: 0, carry, kicked: true };
       lTaxi.driftTier = 1;
       lTaxi.driftHp = lTaxi.hp ?? 0;
+      if (rocket) { lTaxi.drift = null; lTaxi.driftTier = 0; lTaxi.archAir = true; lTaxi.motor = 1.18 * 1.14; }
       let big = false;
       let peak = 0;
       let landing = null;
@@ -24410,6 +24411,8 @@ let chopperOrder; // likewise
       return { big, peak, landing, landLane, landS, air, minUp, landUp, airV, detoured, plan };
     };
     const straight = fly(DIR.PZ);
+    const rocket = fly(DIR.PZ, { v: 12, rocket: true });
+    const undrifted = fly(DIR.PX, { rocket: true, late: [DIR.PX, DIR.PX] });
     const detour = fly(DIR.PX, { late: [DIR.PX, DIR.PX] });
     setBigAirStyle('classic');
     const turning = fly(DIR.PX);
@@ -24435,6 +24438,10 @@ let chopperOrder; // likewise
     check('a drift kick carried over the hump is the big launch',
       straight.big && straight.peak > DRIFT_LAUNCH_HEIGHT * 0.9,
       `big ${straight.big}, ${straight.peak.toFixed(2)} of air against ${DRIFT_LAUNCH_HEIGHT}`);
+    check('the rocket engine is Big Air over the hump with no drift, from cruise and with a turn at the far bank',
+      [rocket, undrifted].every((r) => r.big && r.peak > DRIFT_LAUNCH_HEIGHT * 0.9 && r.landing?.big === true && r.landLane
+        && r.landS < r.landLane.length - STOP_SETBACK - 1),
+      [rocket, undrifted].map((r) => `big ${r.big}, ${r.peak.toFixed(1)} up, down at s ${r.landS?.toFixed(1)}`).join('; '));
     check('and it flies the far bank and slams down on the next street before its hold line',
       straight.landing && straight.landLane
       && straight.landing.z > rBanks.z1 + 4
@@ -26545,6 +26552,34 @@ let chopperOrder; // likewise
   check('the taxi beats red at 34 HP and not at 35, resting between, and stops when mended or wrecked',
     above === 0 && Math.max(...at) > 0.4 && lit > 0.2 && lit < 0.5 && Math.max(...mended) === 0 && red === 0,
     `peak ${Math.max(...at).toFixed(2)}, lit ${(lit * 100).toFixed(0)}% of the time`);
+
+  // The two reds: beats counted over the same three seconds, either side of a rear-end's 24 HP, and with
+  // the ram bar on, where that hit costs 12.
+  const beats = (hp, armor) => {
+    pTaxi.armor = armor;
+    pDamage.reset();
+    pTaxi.hp = hp;
+    pDamage.hit(1, 0.5);
+    reds(hp);
+    const run = reds(hp);
+    return run.filter((r, i) => i && r > 0.1 && run[i - 1] <= 0.1).length;
+  };
+  const counts = [beats(25, 0), beats(24, 0), beats(24, 1), beats(12, 1)];
+  check('the red beats fast once a rear-end would be the wreck: at 24 HP, or 12 behind the ram bar',
+    LAST_HIT * TAXI_HP === impactDamage(10.5) && counts[0] <= 4 && counts[1] >= 7 && counts[2] <= 4 && counts[3] >= 7
+      && counts[1] <= 9, // three a second is the photosensitivity limit
+    `beats in 3 s: ${counts.join(', ')}`);
+
+  // The bonnet, on a hit in the flank: shut above the smoke line and up from it.
+  const hoodAt = (hp, rearEnd = false) => {
+    pTaxi.armor = 0;
+    pDamage.reset();
+    pTaxi.hp = hp;
+    pDamage.hit(0.2, 1, { rearEnd });
+    return pDamage.hoodAngle() !== null;
+  };
+  check('any hit that leaves 60 HP or less pops the hood, and a rear-end pops it sooner',
+    !hoodAt(61) && hoodAt(60) && hoodAt(90, true));
 }
 
 // --- The bag piles and the garbage truck (game/garbage.js) --------------------------------------
