@@ -319,11 +319,25 @@ runs against the taxi as in the game.
 | `?spot=` | Which start point on the drives, 0 to 19 |
 | `?zoom=` | The camera's zoom; 17 on a landscape phone, 30 otherwise |
 | `?labcars=` | Ambient cars, 26 unless given; 0 for an empty town |
+| `?fares=off` | Nobody waiting, no HUD |
+| `?labrun=` | Pins which riders appear where; random each load otherwise |
 | `?clip` | The page stops stepping the driving itself, for a script that films it a frame at a time |
 
-Not there yet, and the reason this is a lab page and not a city: riders, fares and the route band
-read the grid (`lineX`, `GRID_I`, blocks as graph faces), nothing reacts to a crash beyond the shove
-(no damage, wreck or sound), and the side streets carry no traffic.
+**Fares need no network.** `src/lab/riverbend/fares.js` is a fare loop of its own, because the
+game's (`game/fares.js`) stands riders on junction corners and routes along the grid, and this map
+has neither. With the Joystick the player drives anywhere, so a rider waits at a kerb and a fare is
+two points. `kerbStops()` walks every pavement's edge and keeps a point each 11 units that is clear
+of the buildings and has dry road in front: 112 of them, in every neighbourhood. Up to three riders
+wait under the game's own green rider icon; pulling up in the ring in front of one (within 5.2
+units, under 7 u/s) picks them up; the drop-off is in another neighbourhood, 65% of the time 120 to
+260 units off and otherwise 60 to 110, and pays $3 plus 8.5 cents a unit. An arrow rides the
+screen's edge toward the next stop while it is out of frame. Connecting the side streets so fares
+could be *routed* was tried on paper first and costs the map: it takes a rim road to close the dead
+ends, which removes a third of the buildings (218 to 148).
+
+Not there yet, and the reason this is a lab page and not a city: no shift clock, combo, special
+riders or strikes; nothing reacts to a crash beyond the shove (no damage, wreck or sound); the side
+streets carry no traffic; and the game's own HUD, route band and effects all still read the grid.
 
 ## Build and deploy
 
