@@ -161,6 +161,7 @@ extension GameUI {
         guard preview == nil, let flow = game.flow else { return }
         actions = GameDriveActions(game: game, model: model)
         gameSound = GameSound(game: game)
+        ReelShare.shared.game = game
         game.crash?.reels?.onCut = { [weak self] moment in
             reelCuts += 1
             self?.model.reelCut = moment.map { .init(label: $0.label, value: $0.value, serial: reelCuts) }
@@ -289,6 +290,7 @@ extension GameUI {
                 model.paperCity = nil
                 model.paperPhoto = nil
                 model.reelFull = false
+                ReelShare.shared.reset()             // last run's video is not this one's
                 model.onScoreName = nil
             case .bodyClasses: model.hudAway = false
             case .labelsClear: model.clearPops()
@@ -423,9 +425,14 @@ extension GameUI {
             model.put(\.hudReady, !game.openingBusy && !(game.shell?.tutorialTalking ?? false) && !game.visitAway)
             model.put(\.pedalsReady, game.pedalsDue && !game.visitAway)
         }
+        game.titleWords?.scores = model.scoresRow
         game.titleWords?.show(model.screen == .title && model.titlePage == .menu && !model.titleTelling)
-        model.put(\.titleWords, model.titleUp ? game.titleWords?.boxes(target: game.camera.state.target, zoom: game.camera.viewZoom(),
-                                                                       width: size.width, height: size.height) : nil)
+        // Only while the title is up, and never cleared on the way out: TitleView fades for LEAVE_MS after Play, and a
+        // nil here put the flat menu and its shade up under that fade for half a second (seen in the simulator, #1129).
+        if model.titleUp {
+            model.put(\.titleWords, game.titleWords?.boxes(target: game.camera.state.target, zoom: game.camera.viewZoom(),
+                                                           width: size.width, height: size.height))
+        }
         game.titleWords?.pressed = model.titlePressed
         game.titleWords?.picked = model.titlePicked
         let s = fares.state

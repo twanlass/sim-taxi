@@ -692,7 +692,7 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
     const box = arrow.el.offsetWidth || 24;
     const half = (box * size) / 2;
     const ang = Math.atan2(dy - py, dx - px);
-    // A rider with no icon (the bank's, Santa) has nothing parked there to stand beside, so their arrow
+    // A rider with no icon (the bank's) has nothing parked there to stand beside, so their arrow
     // takes the icon's own place, which is already clear of the shift bar and the camera cutout. Out past
     // a rim nobody draws, it went under the shift bar at the top and behind the Dynamic Island at the side.
     const reach = EDGE_ARROW ? rimPx + EDGE_ARROW_GAP + half : 0;

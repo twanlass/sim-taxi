@@ -90,6 +90,12 @@ struct ReelFullView: View {
                 .padding(.trailing, 16 + layout.safe.right)
                 .padding(.top, 14 + layout.safe.top)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+            if ReelShare.on {
+                ReelShareButton()
+                    .padding(.trailing, 20 + layout.safe.right)
+                    .padding(.bottom, 20 + layout.safe.bottom)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            }
         }
         .frame(width: layout.size.width, height: layout.size.height)
         .contentShape(Rectangle())
