@@ -93,12 +93,26 @@ const HUNT_FROM = 1.5;
 const HUNT_SETTLE = 0.6;     // seconds without a better one before a shave is called
 const HUNT_BETTER = 1.15;    // and how much better a later one has to be, each being a copy off the tape
 // Sim seconds kept either side of a move. The run-up is what makes it readable at a glance.
-const LEAD = { air: 0.35, drift: 0.35, near: 0.75, drop: 0.3, smash: 0.8, cops: 1.1 };
-const TAIL = { air: 0.45, drift: 0.35, near: 0.6, drop: 1.1, smash: 0.75, cops: 0.9 };
+const LEAD = { air: 0.35, drift: 0.35, boost: 0.3, near: 0.75, drop: 0.3, smash: 0.8, cops: 1.1, wreck: 0.7 };
+const TAIL = { air: 0.45, drift: 0.35, boost: 0.8, near: 0.6, drop: 1.1, smash: 0.75, cops: 0.9, wreck: 0.45 };
 /** The longest a clip may be, in sim seconds: inside the tape's ring with time left to lift it. */
 export const CLIP_MAX = 2.6;
-// Under this a move is not worth showing. A flat hop off an arch scores ~0.28.
-const WORTH = 0.35;
+// Under this a move is not worth showing. A flat hop off an arch scores ~0.28, a small slide ~0.4.
+const WORTH = 0.45;
+// What each move is worth beside the others (Tyler, 2026-12-29: "only the coolest shit… drift boosts, epic
+// wrecks where the driver goes flying, max airs"). A flight is its height over TEN, so an arch is 1 to 1.2;
+// the drawbridge's Mega Air flies flatter for being on real physics and is worth MEGA on top. A drift boost
+// starts level with an arch and climbs with the chain and the charge. Everything else sits under those
+// unless it is the best of its kind.
+const TEN = 10;
+const MEGA = 0.7;
+const BOOST = 1;
+const BOOST_TIER = 0.12;
+const BOOST_CHARGE = 0.12;
+// A slide that paid nothing is style and no more.
+const SLIDE_TOP = 0.8;
+// How long after the tail is back in line a kick is still that slide's.
+const KICK_LATE = 0.5;
 
 const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -120,6 +134,8 @@ export function createSpotter({ onMoment, onClaim = () => {} }) {
   let slid = null;         // the last slide that ended, for a drop-off just after it
   let paidOut = null;      // the last drop-off that was not in a slide, for a slide just after it
 
+  let paid = 0;            // `taxi.drifts` as last seen
+
   let hunt = null;         // the police chase going on, and its closest shave so far
 
   function emit(kind, start, end, peak, score, label, value, extra = {}) {
@@ -137,32 +153,51 @@ export function createSpotter({ onMoment, onClaim = () => {} }) {
   function endAir(t) {
     const d = air.slide;
     // Always over the drift it came from, which may have been called already: `covers` takes it back.
-    const score = d ? Math.max(air.top / 10 + 0.3, (d.score ?? 0) + 0.02) : air.top / 10;
+    const height = air.top / TEN + (air.bridge && air.big ? MEGA : 0);
+    const score = d ? Math.max(height + 0.3, (d.score ?? 0) + 0.02) : height;
     const start = d ? d.start : air.start;
-    const extra = d ? { covers: d.peak } : {};
+    const extra = d ? { covers: d.called ?? d.peak } : {};
     // Coming down on a car is the better half of the flight, so that is what it slows down for.
-    if (air.crushed) emit('air', start, t + 0.4, air.crushedAt, score + 0.35, "Crushin' It", air.crushed > 1 ? `${air.crushed} cars` : `from ${Math.round(air.top * FEET)} ft`, extra);
+    if (air.crushed) emit('air', start, t + 0.4, air.crushedAt, score + 0.4 + 0.1 * Math.min(3, air.crushed), "Crushin' It", air.crushed > 1 ? `${air.crushed} cars` : `from ${Math.round(air.top * FEET)} ft`, extra);
     else if (d) emit('air', start, t, air.peak, score, `Drift to ${air.bridge ? 'Mega' : 'Big'} Air`, `${Math.round(air.top * FEET)} ft`, extra);
     else emit('air', air.start, t, air.peak, score, air.bridge ? 'Mega Air' : 'Big Air', `${Math.round(air.top * FEET)} ft`);
     air = null;
   }
 
-  function endDrift(taxi) {
+  function endDrift() {
     const d = drift;
     drift = null;
     slid = d;
-    if (d.dropped || d.last - d.start < DRIFT_TIME) return;
-    // Flat out round a corner on Loco the tail steps out ~45° on its own. The one the player asked
-    // for, held long enough to pay the exit kick, is the one worth showing.
-    const paid = (taxi.drifts ?? 0) > d.paid ? 1.6 : 0.95;
-    d.score = Math.min(1.3, d.sum * paid);
+    if (d.dropped || (!d.kick && d.last - d.start < DRIFT_TIME)) return;
+    d.score = d.kick ? kickScore(d) : Math.min(SLIDE_TOP, d.sum * 0.95);
     if (paidOut && d.start >= paidOut.t && d.start - paidOut.t < DROP_SLIDE) {
-      emit('drop', paidOut.t, d.last, d.peak, Math.max(1.05, d.score + 0.02), 'Drift drop-off', `$${paidOut.pay}`);
+      emit('drop', paidOut.t, d.last, d.peak, Math.max(0.95, d.score + 0.02), 'Drift drop-off', `$${paidOut.pay}`);
       paidOut = null;
       return;
     }
-    emit('drift', d.start, d.last, d.peak, d.score, 'Drift',
-      `${Math.round(THREE.MathUtils.radToDeg(d.top))}°`);
+    call(d);
+  }
+
+  const kickScore = (d) => BOOST + BOOST_TIER * (d.kick.tier - 1) + BOOST_CHARGE * d.kick.charge + Math.min(0.15, d.sum * 0.1);
+
+  /** A slide, on its own or with the kick it paid: the kick is what the clip slows down for. */
+  function call(d) {
+    const deg = `${Math.round(THREE.MathUtils.radToDeg(d.top))}°`;
+    const extra = d.called !== undefined ? { covers: d.called } : {};
+    d.called = d.kick?.t ?? d.peak;
+    if (d.kick) emit('boost', d.start, d.kick.t, d.kick.t, d.score, 'Drift boost', deg, extra);
+    else emit('drift', d.start, d.last, d.peak, d.score, 'Drift', deg);
+  }
+
+  /** The exit kick went off (`taxi.drifts` counts them): it belongs to the slide it came out of. */
+  function kicked(t, taxi) {
+    const d = drift ?? slid;
+    if (!d || d.kick || t - d.last > KICK_LATE) return;
+    d.kick = { t, tier: Math.max(1, taxi.driftTier ?? 1), charge: taxi.kickCharge ?? 0 };
+    // Called already, as a plain slide: called again for what it turned out to be.
+    if (d === drift || d.dropped || air) return;
+    d.score = kickScore(d);
+    call(d);
   }
 
   /** One step of a chase: `cops` are the cars in it. */
@@ -221,7 +256,7 @@ export function createSpotter({ onMoment, onClaim = () => {} }) {
     if (stickSwing(pass.at - DODGE_FROM, pass.at + 0.15) < STICK_TURN) return;
     const threaded = other && other.side !== pass.side && Math.abs(other.at - pass.at) < THREAD;
     if (!threaded && !pass.sliding && !dodged(pass)) return;
-    const score = (0.45 + 0.55 * (1 - pass.gap / NEAR)) * Math.min(1.25, pass.closing / 28) * (threaded ? 1.25 : 1);
+    const score = 0.85 * (0.45 + 0.55 * (1 - pass.gap / NEAR)) * Math.min(1.25, pass.closing / 28) * (threaded ? 1.25 : 1);
     emit('near', pass.at, pass.at, pass.at, score, threaded ? 'Threaded' : 'Close call',
       threaded ? '2 cars' : pass.gap * FEET < 1 ? `${Math.max(1, Math.round(pass.gap * FEET * 12))} in` : `${(pass.gap * FEET).toFixed(1)} ft`,
       { car });
@@ -235,7 +270,7 @@ export function createSpotter({ onMoment, onClaim = () => {} }) {
       if (last && dt <= 1e-6) return;
       const was = last;
       last = { t, x: taxi.x, z: taxi.z };
-      if (!was) return;
+      if (!was) { paid = taxi.drifts ?? 0; return; }
       const vx = (taxi.x - was.x) / dt;
       const vz = (taxi.z - was.z) / dt;
       const speed = Math.hypot(vx, vz);
@@ -245,7 +280,7 @@ export function createSpotter({ onMoment, onClaim = () => {} }) {
       if (scrape && t - scrape.t > SCRAPE_CLEAN) {
         const { t: at, v } = scrape;
         scrape = null;
-        emit('near', at, at, at, 0.6 + Math.min(0.5, v / 60), 'Scrape', `${Math.round(v * MPH_PER_UNIT)} mph`);
+        emit('near', at, at, at, 0.45 + Math.min(0.4, v / 75), 'Scrape', `${Math.round(v * MPH_PER_UNIT)} mph`);
       }
 
       const height = airborneHeight(taxi);
@@ -253,7 +288,7 @@ export function createSpotter({ onMoment, onClaim = () => {} }) {
         if (!air) {
           const d = drift ?? slid;
           const carried = taxi.hopBig && d && t - d.last < DRIFT_AIR && d.last - d.start > DRIFT_TIME * 0.6;
-          air = { start: t, top: 0, peak: t, bridge: taxi.hopKind === 'bridge', slide: carried ? d : null };
+          air = { start: t, top: 0, peak: t, bridge: taxi.hopKind === 'bridge', big: Boolean(taxi.hopBig), slide: carried ? d : null };
           // The slide is the flight's now, and not a drift of its own as well.
           if (carried) { drift = null; slid = null; }
         }
@@ -266,11 +301,13 @@ export function createSpotter({ onMoment, onClaim = () => {} }) {
       // worth no more than sideways.
       const angle = Math.min(slide, Math.PI - slide);
       if (angle > SLIDE_MIN) {
-        drift ??= { start: t, last: t, sum: 0, top: 0, peak: t, paid: taxi.drifts ?? 0 };
+        drift ??= { start: t, last: t, sum: 0, top: 0, peak: t, kick: null };
         drift.last = t;
         drift.sum += angle * dt * Math.min(1.2, speed / 18);
         if (angle > drift.top) { drift.top = angle; drift.peak = t; }
-      } else if (drift && t - drift.last > SLIDE_GAP) endDrift(taxi);
+      } else if (drift && t - drift.last > SLIDE_GAP) endDrift();
+      if ((taxi.drifts ?? 0) > paid) kicked(t, taxi);
+      paid = taxi.drifts ?? 0;
 
       if (cops) chased(t, taxi, cops, speed, angle);
       else hunt = null;
@@ -329,9 +366,10 @@ export function createSpotter({ onMoment, onClaim = () => {} }) {
       const d = drift ?? slid;
       const sliding = d && t - d.last < DROP_SLIDE && d.last - d.start > DRIFT_TIME * 0.6;
       const beat = clock !== null && clock <= BUZZER;
-      if (beat) emit('drop', sliding ? d.start : t - 0.9, t, t, 1.3, 'Buzzer beater', `${clock.toFixed(1)}s left`);
+      // Any shift can end on one, and on its own it is a car stopping: it has to be sideways to be the best thing here.
+      if (beat) emit('drop', sliding ? d.start : t - 0.9, t, t, sliding ? 1.3 : 0.85, 'Buzzer beater', `${clock.toFixed(1)}s left`);
       // Always over the drift it is the end of, whether that has been called yet or not.
-      else if (sliding) emit('drop', d.start, t, t, Math.max(1.05, (d.score ?? 0) + 0.02), 'Drift drop-off', `$${pay}`);
+      else if (sliding) emit('drop', d.start, t, t, Math.max(0.95, (d.score ?? 0) + 0.02), 'Drift drop-off', `$${pay}`);
       if (sliding) d.dropped = true;
       paidOut = sliding || beat ? null : { t, pay };
     },
@@ -343,20 +381,33 @@ export function createSpotter({ onMoment, onClaim = () => {} }) {
       hunt = null;
       if (best) onClaim({ score: score + 0.15 * Math.min(1, best), label: 'Lost the cops', value: `${Math.round(t - start)}s chase` });
     },
-    /** Something driven through on purpose: a roadworks barricade, a robo-taxi with a rider in it. */
-    smashed(t, label, v, score) {
-      if (last) emit('smash', t, t, t, score, label, `${Math.round(v * MPH_PER_UNIT)} mph`);
+    /** Something driven through on purpose: a roadworks barricade, a robo-taxi with a rider in it. `also` is
+     * a spot to keep in the picture beside the taxi: the cop spinning out behind it. */
+    smashed(t, label, v, score, also = null) {
+      if (last) emit('smash', t, t, t, score, label, `${Math.round(v * MPH_PER_UNIT)} mph`, also ? { also } : {});
     },
     reset() {
       last = null; air = null; drift = null; near = new Map(); bumpedAt = -Infinity;
-      trail = []; lastPass = null; scrape = null; slid = null; paidOut = null; hunt = null;
+      trail = []; lastPass = null; scrape = null; slid = null; paidOut = null; hunt = null; paid = 0;
     },
+  };
+}
+
+/**
+ * The wreck that threw the driver, as a moment: always in the reel, and always what it ends on. Any other
+ * wreck is not here, the crash replay having just shown it three times. `airTime` is the throw's.
+ */
+export function wreckMoment(t0, airTime, closing) {
+  return {
+    kind: 'wreck', final: true, score: 2, t0, label: 'Ejected', value: `${Math.round(closing * MPH_PER_UNIT)} mph`,
+    // The hit, then the driver leaving: slowest on the second.
+    from: t0 - LEAD.wreck, peak: t0 + 0.14, to: Math.min(t0 + airTime + TAIL.wreck, t0 - LEAD.wreck + CLIP_MAX),
   };
 }
 
 // --- The shelf ----------------------------------------------------------------------------------
 
-/** How many clips a run keeps. Four is a ~9s reel; memory is what it costs (see `bytes`). */
+/** How many clips a run keeps, the wreck's aside. Memory is what it costs (see `bytes`). */
 export const CLIPS = 4;
 // What a second and a third of the same kind are worth beside a first, so a run with ten close
 // calls and one drift shows the drift.
@@ -389,6 +440,9 @@ export function createShelf(tape) {
   let lifting = null;      // { moment, job }
   let lived = Infinity;    // the last clock the run was still going at
 
+  let ending = null;       // the wreck's own clip: its tail is taped after the run is over
+  let endingJob = null;
+
   let shave = null;        // a chase's closest shave: lifted, on the way, or waiting, and not yet won
 
   /** Clear the shelf of the same piece of driving. False if what is there already is the better of it. */
@@ -404,6 +458,7 @@ export function createShelf(tape) {
   };
 
   const add = (moment) => {
+    if (moment.final) { ending = moment; endingJob = null; return; }
     if (moment.held) {
       waiting = waiting.filter((m) => m !== shave);
       shave = moment;
@@ -423,8 +478,16 @@ export function createShelf(tape) {
     } else if (moment.clip) kept = pickBest([...kept, moment]);
   };
 
+  function updateEnding(t, count) {
+    if (!ending || ending.clip || t < ending.to || lifting || waiting.length) return;
+    endingJob ??= tape.lift(ending.from, ending.to);
+    if (!endingJob.step(count)) return;
+    ending.clip = endingJob.clip;
+    if (!ending.clip) ending = null;
+  }
+
   function update(t, all = false) {
-    if (!all) lived = t;
+    if (!all) { lived = t; updateEnding(t, 8); }
     if (!lifting && waiting.length && (all || t >= waiting[0].to)) {
       const moment = waiting.shift();
       lifting = { moment, job: tape.lift(moment.from, moment.to) };
@@ -455,9 +518,17 @@ export function createShelf(tape) {
       for (const m of waiting) m.to = Math.min(m.to, lived);
       while (lifting || waiting.length) update(t, true);
     },
-    clips: () => kept,
-    bytes: () => kept.reduce((sum, m) => sum + m.clip.bytes(), 0),
-    reset() { kept = []; waiting = []; lifting = null; shave = null; lived = Infinity; },
+    /** Whether the wreck's clip is still to come. */
+    pending: () => Boolean(ending && !ending.clip),
+    /** Stop waiting for it: whatever of it is on the tape by `t` is the clip. */
+    finish(t) {
+      if (!ending || ending.clip) return;
+      if (!endingJob) ending.to = Math.min(ending.to, t);
+      updateEnding(Infinity, Infinity);
+    },
+    clips: () => (ending?.clip ? [...kept, ending] : kept),
+    bytes: () => [...kept, ...(ending?.clip ? [ending] : [])].reduce((sum, m) => sum + m.clip.bytes(), 0),
+    reset() { kept = []; waiting = []; lifting = null; shave = null; ending = null; endingJob = null; lived = Infinity; },
   };
 }
 
@@ -471,11 +542,15 @@ export function createShelf(tape) {
 const SHOOT = {
   air: { zoom: [10.5, 8], slow: 0.3, ramp: 0.2, pitches: [17, 24, 33], orbit: 16 },
   drift: { zoom: [7.5, 5.6], slow: 0.42, ramp: 0.22, pitches: [24, 33], orbit: 20 },
+  // From behind and low, wide enough for the flame to run out of the pipe.
+  boost: { zoom: [7.5, 6], slow: 0.35, ramp: 0.2, pitches: [18, 26, 33], orbit: 22 },
   near: { zoom: [7, 5], slow: 0.22, ramp: 0.13, pitches: [22, 33], orbit: 9 },
   drop: { zoom: [7.5, 5.4], slow: 0.45, ramp: 0.3, pitches: [24, 33], orbit: 16 },
   smash: { zoom: [8.5, 6], slow: 0.25, ramp: 0.18, pitches: [20, 33], orbit: 12 },
   // Wide enough for the cop as well.
   cops: { zoom: [10, 7.5], slow: 0.35, ramp: 0.25, pitches: [24, 33], orbit: 16 },
+  // Follows the driver out through the windscreen and down the road (`thrown`).
+  wreck: { zoom: [8, 5], slow: 0.28, ramp: 0.24, pitches: [18, 26, 33], orbit: 14 },
 };
 const YAW_STEP = 15;
 // As the replay's: a view square to the streets flattens the city into a plan.
@@ -485,10 +560,22 @@ const CRUISE = 1.1;
 // The montage needs at least this many cuts; a run with fewer clips shows its best again, tighter
 // and from another side.
 const MIN_CUTS = 3;
-// The wreck closes every lap: this long on the still of the ending, in wall seconds.
-export const END_HOLD = 1.5;
+// A lap is 5 to 10 seconds however long the run was (Tyler, 2026-12-29: "because you can play many shifts now,
+// we need to trim the highlight reel to something like ~5-10s max"), in wall seconds, slow motion and all: a cut
+// is CUT_MAX, the one it ends on longer, and only as many are taken as fit in REEL_MAX.
+const CUT_MAX = 1.5;
+const LAST_MAX = 2.2;
+const WRECK_MAX = 2.8;
+export const REEL_MAX = 7.5;
+// And only what stands up beside the run's best: a move under this share of it is left out, though there be room.
+const BAR = 0.6;
+// Then the still of the ending, for this long.
+export const END_HOLD = 1;
 // The narrowest the frame may be against the zoom, as in replay.js: a portrait phone full screen.
 const MIN_ASPECT = 0.8;
+
+// Further than this from the taxi, what a move is also of is not in its picture.
+const ALSO_REACH = 20;
 
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 
@@ -505,20 +592,63 @@ export function reelRate(u, { slow, ramp }) {
   return CRUISE + (slow - CRUISE) * near;
 }
 
+/** Wall seconds the stretch from `from` to `to` takes to play. */
+export function cutSeconds({ kind, peak }, from, to) {
+  let wall = 0;
+  const step = 0.01;
+  for (let t = from; t < to; t += step) wall += Math.min(step, to - t) / reelRate(t + step / 2 - peak, SHOOT[kind]);
+  return wall;
+}
+
+/** A cut of `moment` no longer than `seconds` on the wall, drawn in round its peak from both ends. */
+function trim(moment, from, to, seconds, tight = false) {
+  const { peak } = moment;
+  let lo = 0;
+  let hi = 1;
+  const at = (f) => [peak - (peak - from) * f, peak + (to - peak) * f];
+  if (cutSeconds(moment, from, to) > seconds) {
+    for (let k = 0; k < 12; k++) {
+      const f = (lo + hi) / 2;
+      if (cutSeconds(moment, ...at(f)) > seconds) hi = f; else lo = f;
+    }
+  } else lo = 1;
+  const [a, b] = at(lo);
+  return { moment, from: a, to: b, tight, seconds: cutSeconds(moment, a, b) };
+}
+
 /**
- * The cuts, in order: worst first, so it builds, and the best one last. Each entry is
- * `{ moment, from, to, tight }`. Pure, for the checks.
+ * The cuts, in order: worst first, so it builds, and the best one last, or the wreck if it threw the
+ * driver. Each entry is `{ moment, from, to, tight, seconds }`. Pure, for the checks.
  */
 export function planCuts(moments) {
-  const ranked = [...moments].sort((a, b) => a.score - b.score);
-  if (!ranked.length) return [];
-  const cuts = ranked.map((moment) => ({ moment, from: moment.from, to: moment.to, tight: false }));
-  for (let k = ranked.length - 1; cuts.length < MIN_CUTS; k = k > 0 ? k - 1 : ranked.length - 1) {
-    const moment = ranked[k];
-    // The second angle opens just short of the peak.
-    cuts.push({
-      moment, from: Math.max(moment.from, moment.peak - 0.4), to: Math.min(moment.to, moment.peak + 0.5), tight: true,
-    });
+  const wreck = moments.find((m) => m.final) ?? null;
+  const picked = pickBest(moments.filter((m) => !m.final));
+  if (!picked.length && !wreck) return [];
+  const cuts = [];
+  let left = REEL_MAX;
+  const take = (cut) => { left -= cut.seconds; cuts.push(cut); };
+  const last = wreck ? trim(wreck, wreck.from, wreck.to, WRECK_MAX) : trim(picked[0], picked[0].from, picked[0].to, LAST_MAX);
+  take(last);
+  const best = picked[0]?.score ?? 0;
+  // A second of a kind has to clear it at what a second is worth, so five big jumps make two cuts and not five.
+  const seen = {};
+  const rest = picked.filter((m) => {
+    const value = m.score * (REPEAT[seen[m.kind] ?? 0] ?? 0);
+    seen[m.kind] = (seen[m.kind] ?? 0) + 1;
+    return value >= best * BAR && (wreck || m !== picked[0]);
+  });
+  const others = [];
+  for (const m of rest) {
+    const cut = trim(m, m.from, m.to, CUT_MAX);
+    if (cut.seconds <= left) { left -= cut.seconds; others.push(cut); }
+  }
+  others.sort((a, b) => a.moment.score - b.moment.score);
+  cuts.unshift(...others);
+  // Too few to be a montage: the best ones again, closer in and from another side, opening just short of the peak.
+  const again = [...cuts].reverse().map((c) => c.moment);
+  for (let k = 0; cuts.length < MIN_CUTS; k++) {
+    const m = again[k % again.length];
+    take(trim(m, Math.max(m.from, m.peak - 0.4), Math.min(m.to, m.peak + 0.5), CUT_MAX, true));
   }
   return cuts;
 }
@@ -532,16 +662,40 @@ export function planCuts(moments) {
  *                reel is over
  * @param onCut   called as each cut opens with its moment, and with null for the closing still
  * @param blocked (x, y, z, dir) => is something that is not a building in the way: the L's deck
+ * @param thrown  () => where the thrown driver was last posed (game/ejection.js), or null
  * @param endHold () => wall seconds on that still before it goes round again
  */
 export function createReel({
   tape, shelf, controller, wreckage, taxiGroup, aspect, hide = () => [], scrub = [], onFrame = () => {}, onCut = () => {},
-  endHold = () => END_HOLD, blocked = () => false,
+  endHold = () => END_HOLD, blocked = () => false, thrown = () => null,
 }) {
   let run = null;
   const at = new THREE.Vector3();
   const ahead = new THREE.Vector3();
   const dir = new THREE.Vector3();
+  const beside = new THREE.Vector3();
+
+  /** What a cut is of at `t`, and how far that reaches past the taxi: the driver too, once they are out of it. */
+  function subject(moment, t, out) {
+    if (!moment.clip.positionAt(taxiGroup, t, out)) return null;
+    out.spread = 0;
+    let other = null;
+    let share = 0.5;
+    if (moment.kind === 'wreck' && t > moment.t0) {
+      for (const s of scrub) s.seek(t - moment.t0);
+      other = thrown();
+      // Goes with the driver, and leaves the fire to run out of the back of the shot.
+      share = 0.75 * THREE.MathUtils.smoothstep(t - moment.t0, 0, 0.35);
+    } else if (moment.also) {
+      other = beside.set(moment.also.x, out.y, moment.also.z);
+      if (other.distanceTo(out) > ALSO_REACH) other = null;
+    }
+    if (!other) return out;
+    const gap = Math.hypot(other.x - out.x, other.z - out.z);
+    out.spread = gap * Math.max(share, 1 - share) * (moment.also ? 1 : 0.15);
+    out.lerp(other, share);
+    return out;
+  }
 
   /** Where a cut is shot from: the view that sees the most of the move, all the way through it. */
   function pickView(cut, avoid) {
@@ -551,7 +705,7 @@ export function createReel({
     // The whole of the cut, and the stretch in slow motion again: that is where the time is spent.
     for (const t of [0, 0.25, 0.5, 0.75, 1].map((f) => cut.from + (cut.to - cut.from) * f)
       .concat([-0.15, 0, 0.15].map((f) => THREE.MathUtils.clamp(moment.peak + f, cut.from, cut.to)))) {
-      const p = moment.clip.positionAt(taxiGroup, t, new THREE.Vector3());
+      const p = subject(moment, t, new THREE.Vector3());
       if (p) points.push({ p, t });
     }
     points.sort((a, b) => a.t - b.t);
@@ -612,16 +766,20 @@ export function createReel({
     const shoot = SHOOT[moment.kind];
     moment.clip.apply(t);
     // The end of the run undone: the paint unburnt, the struck car's shell and the thrown driver away.
-    wreckage.seek(-1);
-    for (const s of scrub) s.seek(-1);
+    // Its own clip is that end, scrubbed as the replay scrubs it.
+    const since = moment.kind === 'wreck' ? t - moment.t0 : -1;
+    wreckage.seek(since);
     for (const { o } of run.hidden) o.visible = false;
 
     const k = (t - cut.from) / Math.max(1e-6, cut.to - cut.from);
     const ease = k * k * (3 - 2 * k);
     // Framed a little up the road, so the taxi drives into the shot rather than sitting on a pin.
-    if (!moment.clip.positionAt(taxiGroup, t, at)) return;
-    moment.clip.positionAt(taxiGroup, Math.min(cut.to, t + 0.12), ahead);
+    subject(moment, Math.min(cut.to, t + 0.12), ahead);
+    if (!subject(moment, t, at)) return;
+    const { spread } = at;
     at.lerp(ahead, 0.5);
+    // Last, `subject` having moved them to look.
+    for (const s of scrub) s.seek(since);
     const yaw = view.yaw + cut.turn * THREE.MathUtils.degToRad(shoot.orbit) * (ease - 0.5);
     // The camera only ever aims at the ground, so a car in the air is framed by aiming at the point
     // on the ground behind it along the view.
@@ -630,7 +788,7 @@ export function createReel({
     const y = at.y + 0.7;
     const ratio = aspect();
     const [from, to] = shoot.zoom;
-    const zoom = (from + (to - from) * ease) * (cut.tight ? 0.72 : 1) * Math.max(1, MIN_ASPECT / ratio);
+    const zoom = Math.max((from + (to - from) * ease) * (cut.tight ? 0.72 : 1), spread + 3) * Math.max(1, MIN_ASPECT / ratio);
     // What the controller scales on top of `zoom` (a landscape phone's fit, a held push-in) is about
     // play, not about this.
     const { state } = controller;
@@ -693,6 +851,8 @@ export function createReel({
   return {
     start, update, stop,
     active: () => Boolean(run),
+    /** How long a lap plays for, the still at its end aside. */
+    seconds: () => run?.cuts.reduce((sum, c) => sum + c.seconds, 0) ?? 0,
     /** Back to the first cut, for the full-screen showing. */
     rewind: () => { if (run) begin(0); },
     /** Draw the cut again where it stands: the frame has changed shape under it. */

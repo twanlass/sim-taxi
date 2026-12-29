@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import { setHeightField } from '../../src/game/sightline.js';
 import { createTape } from '../../src/game/replay.js';
 import { createWreckage } from '../../src/game/wreckage.js';
-import { createReel, createShelf, createSpotter, pickBest, planCuts, reelRate } from '../../src/game/highlights.js';
+import { createReel, createShelf, createSpotter, pickBest, planCuts, reelRate, wreckMoment } from '../../src/game/highlights.js';
 
 const DT = 1 / 60;
 const rad = (deg) => (deg * Math.PI) / 180;
@@ -50,6 +50,7 @@ const CASES = {
   scrapeCrash: { s: 3, path: straight, calls: [[1, 'bumped', { v: 20, slant: 0.3, stalled: false }], [1.3, 'bumped']] },
   drift: { s: 3, path: slide(50, 0.6, 1) },
   unpaid: { s: 3, path: slide(50, 0.6, 0) },
+  lateKick: { s: 3, path: (t) => ({ ...slide(50, 0.6, 0)(t), drifts: t >= 1.95 ? 1 : 0, driftTier: 3, kickCharge: 2 }) },
   longDrift: { s: 9, path: slide(50, 6, 1) },
   dropMid: { s: 3, path: slide(50, 0.6, 1), calls: [[1.4, 'dropped', 24, null]] },
   dropAfter: { s: 3, path: slide(50, 0.6, 1), calls: [[2, 'dropped', 24, null]] },
@@ -62,13 +63,14 @@ const CASES = {
   crushThree: { s: 3, path: hop(1, 'loco', true), calls: [[1.7, 'crushed', 3]] },
   driftAir: { s: 4, path: (t) => ({ ...hop(1.9, 'loco', true)(t), ...slide(50, 0.6, 1)(t), x: 20 * t }) },
   lateAir: { s: 5, path: (t) => ({ ...hop(2.8, 'loco', true)(t), ...slide(50, 0.6, 1)(t), x: 20 * t }) },
+  mega: { s: 3, path: hop(1, 'bridge', true) },
   shaken: { s: 5, path: straight, cars: [tail(3.6)], chase: true, calls: [[4, 'lost', 1]] },
   never: { s: 5, path: straight, cars: [tail(20)], chase: true, calls: [[4, 'lost', 1]] },
   caught: { s: 5, path: straight, cars: [tail(3.6)], chase: true },
   smashed: { s: 3, path: straight, calls: [[1, 'smashed', 'Roadworks', 22, 0.7]] },
   teleport: { s: 3, path: (t) => ({ ...slide(50, 0.6, 1)(t), x: 18 * t + (t > 1.3 ? 60 : 0) }) },
 };
-const TAXI = { x: 0, z: 0, yaw: 0, drifts: 0, travelled: 0, hopFrom: null, hopLen: 0, hopKind: null, hopBig: false };
+const TAXI = { x: 0, z: 0, yaw: 0, drifts: 0, travelled: 0, driftTier: 1, kickCharge: 0, hopFrom: null, hopLen: 0, hopKind: null, hopBig: false };
 const steps = ({ s, path, cars = [], stick = () => null, live = () => true, calls = [] }) => {
   const out = [];
   for (let k = 0; k * DT <= s; k++) {
@@ -113,7 +115,7 @@ export default function run(t) {
   const crowd = [1, 0.95, 0.9, 0.85, 0.8, 0.5, 0.6, 0.6].map((s, k) => moment(KINDS[[2, 2, 2, 2, 2, 1, 0, 4][k]], s, k * 5));
   const plan = (list) => planCuts(list).map((c) => [c.moment.kind, c.moment.peak, c.from, c.to, c.tight]);
   t.emit(100, {
-    best: pickBest(crowd).map((m) => m.peak), cuts: plan(pickBest(crowd)), one: plan(crowd.slice(0, 1)), two: plan(crowd.slice(4, 6)), none: plan([]),
+    best: pickBest(crowd).map((m) => m.peak), cuts: plan(pickBest(crowd)), wreck: plan([...crowd.slice(0, 7), wreckMoment(50, 1.2, 30)]), alone: plan([wreckMoment(50, 0.6, 20)]), one: plan(crowd.slice(0, 1)), two: plan(crowd.slice(4, 6)), none: plan([]),
     rate: [-1, -0.3, -0.1, 0, 0.05, 0.2, 0.9].map((u) => reelRate(u, { slow: 0.3, ramp: 0.2 })),
   });
 
@@ -143,9 +145,11 @@ export default function run(t) {
     viewZoom: () => 26,
     cutTo: (x, z, zoom, yaw, r, pitch) => events.push(['cutTo', x, z, zoom, yaw, r, pitch ?? null]),
   };
+  const thrown = new THREE.Vector3();
   const reel = createReel({
     tape, shelf, controller, wreckage: createWreckage({}), taxiGroup: taxi, aspect: () => ratio, hide: () => [clouds],
-    scrub: [{ seek: (u) => events.push(['scrub', u ?? null]) }],
+    scrub: [{ seek: (u) => { thrown.set(2 + 9 * Math.max(0, u ?? 0), 1, -4); events.push(['scrub', u ?? null]); } }],
+    thrown: () => thrown,
     onCut: (m, k) => events.push(['cut', k, m?.label ?? null]),
     blocked: (x, y, z, dir) => dir.x > 0.6 && y < 1,
   });
@@ -184,6 +188,8 @@ export default function run(t) {
     400: moment('cops', 1, 6.3, { label: '', held: true }),
     640: moment('drop', 1.05, 10.2, { label: 'drop' }),
     720: moment('smash', 0.7, 11.8, { label: 'cut short' }),
+    725: wreckMoment(725 / 60, 0.6, 30),
+    690: moment('smash', 1.2, 10.9, { label: 'beside', also: { x: 24, z: -20 } }),
   };
   for (let f = 0; f <= 730; f++) {
     if (f === 300) roots.push(guest);
@@ -195,6 +201,14 @@ export default function run(t) {
     if (f % 60 === 0) sample(1000 + f);
   }
   shelf.flush(13);
+  const pending = [shelf.pending()];
+  for (let f = 731; f <= 800; f++) {
+    write(f);
+    tape.record(f / 60);
+    shelf.update(f / 60);
+    if (f % 10 === 0) pending.push(shelf.pending());
+  }
+  sample(1999, { pending });
   sample(2000, { started: reel.start() });
   let wall = 0;
   let step = 0;

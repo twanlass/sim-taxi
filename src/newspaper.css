@@ -143,7 +143,7 @@ body.strips-up :is(#pause, #item-slot, #rider-finder-stack, #taxi-finder) { poin
 @keyframes paper-city { from { opacity: 0; } }
 
 .paper {
-  position: absolute; left: 77px; top: 14px; width: 690px; height: 306px; box-sizing: border-box; padding: 10px 24px;
+  position: absolute; left: 77px; top: 24px; width: 690px; height: 306px; box-sizing: border-box; padding: 10px 24px;
   background: var(--press-paper); transform: rotate(-2deg);
   box-shadow: 0 14px 0 -4px var(--press-fold), 0 24px 50px rgba(0, 0, 0, 0.5);
   animation: paper-spin 0.91s both;
@@ -163,6 +163,11 @@ body.strips-up :is(#pause, #item-slot, #rider-finder-stack, #taxi-finder) { poin
   right: 6px; top: 6px; width: 26px; height: 26px; border-radius: 4px; background: var(--press-paper);
 }
 .paper-photo .reel-expand svg { stroke: var(--press-ink); stroke-linecap: butt; stroke-linejoin: miter; width: 18px; height: 18px; }
+.paper-photo .reel-share {
+  position: absolute; left: 6px; bottom: 6px; height: 30px; padding: 0 11px 0 8px; gap: 4px; border-radius: 4px;
+  background: var(--press-yellow, #F5C130); color: var(--press-ink); font: 700 14px/1 var(--game-font);
+}
+.paper-photo .reel-share svg { width: 17px; height: 17px; }
 .paper-story { flex: 1; min-width: 0; }
 .paper-line { font-size: 15px; line-height: 19px; text-wrap: pretty; }
 .paper-by { display: flex; align-items: center; width: max-content; font-size: 13px; font-weight: 700; line-height: 18px; margin-top: 3px; }
@@ -192,7 +197,13 @@ body.strips-up :is(#pause, #item-slot, #rider-finder-stack, #taxi-finder) { poin
   animation: paper-mark 0.38s 1.24s cubic-bezier(0.3, 0.1, 0.25, 1) both;
 }
 @keyframes paper-mark { from { background-size: 0% 100%; } }
-#run-end .press-stage .press-tap { bottom: 18px; animation: press-tap 0.28s 1.82s both; }
+/* Either side of the middle, each a thumb tall down to the screen's edge. */
+#run-end .press-stage .paper-choices { bottom: 0; display: flex; justify-content: center; gap: 40px; opacity: 1; animation: press-tap 0.28s 1.82s both; }
+.paper-choices button {
+  width: 150px; height: 44px; padding: 0; border: 0; background: none; color: inherit; font: 600 16px/20px var(--game-font);
+  text-shadow: inherit; cursor: pointer; pointer-events: auto;
+}
+.paper-choices button:active { opacity: 0.6; }
 
 /* Upright: one column, the headline on up to two lines, the runs under the story. */
 .press-stage.is-tall .paper { left: 18px; top: 36px; width: 354px; height: auto; padding: 12px 18px 16px; }
@@ -203,7 +214,8 @@ body.strips-up :is(#pause, #item-slot, #rider-finder-stack, #taxi-finder) { poin
 .press-stage.is-tall .paper-story > :not(.paper-stat) { grid-column: 1 / -1; }
 .press-stage.is-tall .paper-line { font-size: 16px; line-height: 21px; }
 .press-stage.is-tall .paper-runs { width: 100%; border-left: 0; border-top: 2px solid var(--press-ink); padding: 8px 0 0; }
-#run-end .press-stage.is-tall .press-tap { bottom: 10px; }
+#run-end .press-stage.is-tall .paper-choices { gap: 20px; }
+.is-tall .paper-choices button { height: 52px; }
 
 @media (prefers-reduced-motion: reduce) {
   .press-stage *, .paper-city, .paper-dim { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; }
