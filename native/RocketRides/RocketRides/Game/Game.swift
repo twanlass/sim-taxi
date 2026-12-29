@@ -82,6 +82,8 @@ final class Game {
     /// The start of one (Game/ShiftStart.swift), and when it may come up, on the flow's clock.
     let shiftStart = ShiftStart()
     var shiftStartDue: Double? = nil
+    /// ...started on the way out of the garage, so it comes up over its shut door (`leaveForShift`).
+    var shiftAtDoor = false
     /// The torn strips that say both now, and a miss (Game/ShiftStrips.swift), with when that one is due.
     let shiftStrips = ShiftStrips()
     var failStripAt: Double? = nil
@@ -655,6 +657,9 @@ final class Game {
                 return flow.waves.breakLeft(fares.state.elapsed) > 0 && !flow.waves.closing(fares.state.elapsed)
             },
             boughtOut: { [unowned self] in self.offDuty?.callBreak(0) },
+            leaveForShift: { [unowned self] in self.leaveForShift() },
+            holdDoor: { [unowned self] in self.shiftHoldsDoor },
+            visitDone: { [unowned self] in self.shiftAtDoor = false },
             openShop: { [unowned self] visit, till in
                 self.shopVisited = self.waves.state.wave
                 self.enterShop(visit, till)
@@ -947,6 +952,8 @@ final class Game {
     /// rider or a package (`JOB_KINDS`, L4934): the board is live through a visit.
     func skipOpening(at ndc: SIMD2<Double>? = nil) -> Bool {
         guard let opening, opening.holdsCamera() else { return false }
+        // A tap that sends the next shift's screen off, over the garage door, is not also the skip.
+        if shiftHoldsDoor || (opening.visiting() && (shiftStrips.card != nil || shiftStart.card != nil)) { return false }
         // The Shop button's drive in is on its way to the shop, so a tap there goes inside instead.
         if opening.cutIn() { return true }
         if opening.visiting(), let ndc, isJobTap(ndc) { return false }

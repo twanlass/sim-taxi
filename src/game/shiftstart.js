@@ -166,6 +166,8 @@ export function createShiftStart({ parent = document.body, slot, makeBar = creat
       };
       step();
     },
+    /** Still being read: up, and not yet on its way off. */
+    waiting: () => (strips?.isUp('next') ? strips.waiting() : Boolean(card) && age() < FLY_AT),
     /** The sim's time scale under it; 1 when it is not up. */
     scale: () => (strips?.isUp('next') ? strips.scale() : card ? shiftStartScale(age()) : 1),
     reset() {

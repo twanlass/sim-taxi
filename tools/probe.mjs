@@ -19143,6 +19143,27 @@ let chopperOrder; // likewise
       tapped.ins === 1 && tapped.frames <= 11 && tapped.inside && !tapped.again && !tapped.spare);
     const queued = ride([{ x: mouth.x, z: mouth.z - 3, crashed: false, staged: false }]);
     check('...and with a car on the turn in it starts off the road instead', queued.from.x < site.kerbX && queued.inside);
+    // Out again with something bought: the next shift's strips are read over the shut door.
+    {
+      let up = true;
+      let resume = null;
+      const opening = createOpening({
+        site, setDoor: garage.setDoor, taxi, taxiGroup: traffic.taxiGroup, cars: [],
+        controller: createCityCamera(1.6, { zoom: PLAY_ZOOM }),
+        aspect: () => 1.6, playZoom: PLAY_ZOOM, restFraming: () => ({ x: 0, z: 0 }),
+      });
+      opening.settle();
+      opening.enter(0, { onShop: (go) => { resume = go; }, holdDoor: () => up });
+      opening.goInside();
+      resume(false);
+      for (let i = 0; i < 300; i++) opening.update(1 / 60);
+      const held = opening.phase();
+      up = false;
+      opening.update(1 / 60);
+      check('the garage door waits for the next shift\'s strips, and goes up as they leave',
+        held === 'repair' && opening.phase() === 'door', `${held}, then ${opening.phase()}`);
+      opening.settle();
+    }
     createOpening({
       site, setDoor: garage.setDoor, taxi, taxiGroup: traffic.taxiGroup, cars: [],
       controller: createCityCamera(1.6, { zoom: PLAY_ZOOM }),
