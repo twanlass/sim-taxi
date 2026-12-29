@@ -2,7 +2,7 @@
 // (src/game/itemslot.js) and their shop cards. Tyler approved them on the design canvas, 2026-12-28; the can follows
 // a picture he pasted ("an oil can like this but in our style. No text. but a big oil droplet is great").
 // Drawn to be read at 38 px: one bold shape each, flat colors, one highlight. "Too realistic for UI" was his word on
-// a glossy one. They are icons and not the parts on the taxi, which are other meshes.
+// a glossy one. They are icons and not the parts on the taxi, which are other meshes (the siren's is made to match: geometry/beacon.js).
 // Loaded by the page tools/itempictures.mjs drives, never by the game.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';

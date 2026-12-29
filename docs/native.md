@@ -3512,7 +3512,7 @@ calls `setTaxiFit` for the four looks above and hands the rest to the rig, the c
 - **The rider in the ejector seat is posed in the world every frame,** where the web hangs them off the seat.
   The crash tape gets them as a node of their own (`SeatedRiderNode`, `GuestTape.swift`). The air behind an
   ejected rider is one node, `eject-stream`, whose every corner is rewritten as a `TaxiPatch`.
-- **The fake siren is one group, `taxi-siren`,** grafted whole (`tools/kitgraft.mjs --worn siren`), and its
+- **The fake siren is one group, `taxi-siren`,** grafted whole (`tools/kitgraft.mjs --worn siren`; after a change to its shape `--worn siren --over --swap fake-siren-spent`, then `splashbake.mjs`), and its
   beams draw with the L train's cone. Its cop paint is `Chameleon.setWash`, a `TaxiPatch` like the chameleon's. How high it stands on each hat is a table (`PartsRig.CROWN`), measured off the web's
   `crownOf`: a new hat needs a row. The cars pulling over are held to the web by `simtrace`'s `siren` scenario, four
   minutes with 1.8e-7 the worst difference.
