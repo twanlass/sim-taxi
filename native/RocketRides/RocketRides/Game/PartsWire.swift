@@ -104,7 +104,11 @@ final class PartsWire {
                        onOut: { [unowned game] cop in
                            guard let story = game.story else { return }
                            if !story.patrols.contains(where: { $0.spunOut(cop) }) { story.robbery?.spunOut(cop) }
-                           if let crash = game.crash { crash.reels?.spotter.lost(crash.simClock, 1) }
+                           if let crash = game.crash {
+                               crash.reels?.spotter.lost(crash.simClock, 1)
+                               // The spin itself is the better picture, with the cop in it.
+                               crash.reels?.spotter.smashed(crash.simClock + 0.35, "Oiled a cop", taxi.v, 1.15, also: XZ(x: cop.x, z: cop.z))
+                           }
                        })
         disco = Disco(taxi: taxi, rig: rig, fitted: { rig.has("disco") })
         siren = FakeSiren(taxi: taxi, fitted: { rig.has("siren") },

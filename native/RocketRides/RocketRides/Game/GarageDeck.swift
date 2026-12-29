@@ -476,7 +476,7 @@ final class GarageDeck: GarageMenu {
         have = sheet.cash
         paidNow = sheet.paid
         var list = sheet.rows.filter { $0.price != nil && !$0.sold }
-        if let roll = sheet.roll { list.append(GarageRow(id: GarageDeck.PACK, name: "Mystery parts", does: ["Two more", "parts"], price: roll)) }
+        if let roll = sheet.roll { list.append(GarageRow(id: GarageDeck.PACK, name: "Mystery cards", does: ["Two more", "cards"], price: roll)) }
         func row(_ c: DeckCard) -> GarageRow? { list.first { $0.id == c.id } }
         // Paid for: into the taxi with them, one after another.
         for (i, c) in picks.filter({ row($0) == nil }).enumerated() {

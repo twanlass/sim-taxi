@@ -57,11 +57,11 @@ function followKeyboard(root, field) {
 
 /**
  * `news` is `headlineFor`'s. `city` is a canvas of the frame it all stopped on, `photo` one of the ending
- * and `reel` the highlights' frame (game/reelframe.js, already printing). `scores` is `collectScores`'s, with
+ * and `reel` the highlights' frame (game/reelframe.js, already printing), `share` its Share button. `scores` is `collectScores`'s, with
  * a null `rank` for a run that is not on it, or null for no table. `onReady` is called as the page starts
  * waiting on the player. Returns `{ close }`, as `showRunEnd` does.
  */
-export function showFrontPage(root, { news, shift, riders, cash, scores = null, city = null, fromBlack = false, photo = null, reel = null, onRetry, onMenu = null, onReady = null }) {
+export function showFrontPage(root, { news, shift, riders, cash, scores = null, city = null, fromBlack = false, photo = null, reel = null, share = null, onRetry, onMenu = null, onReady = null }) {
   root.innerHTML = '';
   root.hidden = false;
   root.classList.add('is-paper');
@@ -82,6 +82,7 @@ export function showFrontPage(root, { news, shift, riders, cash, scores = null, 
   const frame = el('div', 'paper-photo');
   if (photo) frame.append(photo);
   if (reel) frame.append(reel);
+  if (share) frame.append(share);
 
   const story = el('div', 'paper-story');
   story.append(el('div', 'paper-line', news.line));

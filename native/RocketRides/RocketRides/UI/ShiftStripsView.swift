@@ -110,7 +110,19 @@ struct ShiftStripsView: View {
 
     @ViewBuilder private func row(_ card: ShiftStrips.Card, _ ms: Double, _ s: PressStage, _ lay: Lay) -> some View {
         let k = s.k, side: CGFloat = s.tall ? 20 : 32
-        let words = PressLine(card.news.line, .name, (s.tall ? 25 : 32) * k, (s.tall ? 32 : 44) * k)
+        let fresh = card.news.kind == .next ? card.news.fresh : nil
+        let words = Group {
+            if let fresh {
+                // Sideways the words start just past the cut-out, whose paper edge is most of that gap.
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("New this shift").font(.game((s.tall ? 12 : 14) * k, 700)).lineLimit(1).fixedSize().frame(height: (s.tall ? 15 : 18) * k)
+                    PressLine(fresh.name, .name, (s.tall ? 25 : 30) * k, (s.tall ? 30 : 34) * k)
+                }
+                .padding(.leading, s.tall ? 0 : CGFloat(fresh.w + fresh.x + 22) * k)
+            } else {
+                PressLine(card.news.line, .name, (s.tall ? 25 : 32) * k, (s.tall ? 32 : 44) * k)
+            }
+        }
         Group {
             if s.tall {
                 VStack(alignment: .leading, spacing: 4 * k) {
@@ -128,6 +140,22 @@ struct ShiftStripsView: View {
         }
         .frame(width: (lay.w - 2 * side) * k, height: lay.b * k)
         .offset(x: side * k)
+        .overlay(alignment: .topLeading) { if let fresh { cutOut(fresh, ms, s, lay) } }
+    }
+
+    /// `.strip-cut`: the paper cut-out of what is new, standing over the strip's edge and popped on as it lands.
+    private func cutOut(_ fresh: Fresh, _ ms: Double, _ s: PressStage, _ lay: Lay) -> some View {
+        let k = s.k, p = max(0, min(1, (ms - 620) / 300))
+        let pop = CubicBezier(x1: 0.2, y1: 1.5, x2: 0.4, y2: 1)(p)
+        let w = CGFloat(s.tall ? fresh.tall : fresh.w)
+        let x = s.tall ? lay.w + 4 - w : 32 + CGFloat(fresh.x), y: CGFloat = s.tall ? -22 : CGFloat(fresh.y)
+        return Image(fresh.image).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+            .frame(width: w * k, height: w * CGFloat(fresh.aspect) * k)
+            .shadow(color: .black.opacity(0.35), radius: 4 * k, y: 4 * k)
+            .scaleEffect(0.4 + 0.6 * pop)
+            .rotationEffect(.degrees(-14 * (1 - pop)))
+            .opacity(min(1, p / 0.4))
+            .offset(x: x * k, y: y * k)
     }
 
     // MARK: The numbers

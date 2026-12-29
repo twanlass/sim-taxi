@@ -213,6 +213,7 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?statcount=classic` | The run-end stats' old pace: each value fades in with its label and rolls in 0.34s, in yellow, instead of appearing after the label lands and counting for 0.46s in white | | ported | [gameplay.md](gameplay.md#the-polaroid) |
 | `?runendfit=classic` | The run-end card at its old size: a bigger print and wider gaps, with no band held at the foot for "Tap to continue", which a five-row table then runs under on a phone | | ported | [gameplay.md](gameplay.md#the-polaroid) |
 | `?wreckstill=classic` | The run-end card with no picture on it: the iris closes and the card comes up with only the title and reason on its left, instead of a still of the frame the iris closed onto under them | | ported | [gameplay.md](gameplay.md#the-iris) |
+| `?reelshare=classic` | The highlight reel without its Share button | | ported | [gameplay.md](gameplay.md#sharing-the-reel) |
 | `?reel=classic` | The run-end card with only the still of the ending in its frame, instead of the run's highlights playing over it | | ported | [gameplay.md](gameplay.md#the-highlight-reel) |
 | `?iris=classic` | The run ending without the iris: the card comes straight up over the closing shot, with the polaroid of the ending over its title | | ported | [gameplay.md](gameplay.md#the-iris) |
 | `?gameover=classic` | The run-end card without the polaroid of the ending over its title, and with "Tap to continue" grey over the Play again slot instead of pulsing at the foot of the screen | | ported | [gameplay.md](gameplay.md#the-polaroid) |
@@ -312,7 +313,7 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?freestops=classic` | Joystick mode without driving into the stops: the drive-throughs and the garage only take the taxi on a tap, and the garage door stays shut until the visit | | ported | [gameplay.md](gameplay.md#steering) |
 | `?routelive=classic` | Joystick mode's route band stays fixed from the pickup rather than re-routing from the taxi as it drives | | ported | [gameplay.md](gameplay.md#steering) |
 | `?candycane=classic` | Santa's route band painted in the fare's clock colour like any other, not red and white candy cane stripes | | ported | [gameplay.md](gameplay.md#the-route-band-wears-it-too) |
-| `?pathline=classic` | The route drawn as a lane-wide glowing band with arrowheads, not one hand-painted wiggly line in the rider's color (the Drop-off path row in Settings, held) | | ported | [gameplay.md](gameplay.md#steering) |
+| `?pathline=classic` | The route drawn as a lane-wide glowing band with arrowheads, not a torn strip of yellow paper that falls apart toward the drop-off (the Drop-off path row in Settings, held) | | ported | [gameplay.md](gameplay.md#steering) |
 | `?routedir=classic` | Joystick mode's route band without the arrowheads flowing toward the drop-off | | ported | [gameplay.md](gameplay.md#steering) |
 | `?offmarkers=classic` | Joystick mode's off-screen arrows at the old size and 36px from the edge, rather than bigger and 72px in | | ported | [gameplay.md](gameplay.md#steering) |
 | `?creep=classic` | Joystick mode's stick does nothing to a car off the gas, instead of creeping it toward where the stick points | | ported | [gameplay.md](gameplay.md#steering) |
@@ -457,7 +458,7 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?painterly=classic` | Without the painterly pass at all: no road strokes even with `?roadstrokes=classic`, and no paved junction |
 | `?bloom=off` | No emissive bloom |
 | `?ink=off` / `=tone` / `=heavy` / `=yours` / `=quiet` / `=rush` | Holds one look of the comic-book ink (or none), over the Settings screen's Ink row, which sleeps meanwhile |
-| `?pathline=rider` / `=yellow` / `=band` | Holds one way of drawing the drop-off path, over the Settings screen's Drop-off path row, which sleeps meanwhile |
+| `?pathline=paper` / `=rider` / `=yellow` / `=band` | Holds one way of drawing the drop-off path, over the Settings screen's Drop-off path row, which sleeps meanwhile |
 | `?grade=<preset>` | Draw this load through one of the colour grade's bundled LUTs (`warm`, `cool`, `teal & orange` as `teal+%26+orange`, `faded film`, `bleach bypass`, `punchy`) without remembering it. See [rendering.md](rendering.md#colour-grade--gamecolorgradejs) |
 | `?grade=classic` | The neutral frame: no colour grade at all, as the game shipped before Tyler's look became the default. See [rendering.md](rendering.md#colour-grade--gamecolorgradejs) |
 | `?gradesat=<0..2>` | The colour grade's saturation for this load (1 is unchanged), on its own or with `?grade` |
