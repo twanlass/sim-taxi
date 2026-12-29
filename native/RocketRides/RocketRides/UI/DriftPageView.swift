@@ -138,7 +138,7 @@ private struct LoopingClip: UIViewRepresentable {
         private let queue = DispatchQueue(label: "clip", qos: .userInitiated)
         private var source: CGImageSource?
         private var link: CADisplayLink?
-        private var next = 0, busy = false, due = 0.0
+        private var upNext = 0, busy = false, due = 0.0
 
         func play(_ file: String) {
             layer.contentsGravity = .resizeAspectFill
@@ -164,8 +164,8 @@ private struct LoopingClip: UIViewRepresentable {
             // A frame that comes late is not made up for: a slow phone sees the clip a little slower.
             due = max(due + 1 / Screen.FPS, link.timestamp - 1 / Screen.FPS)
             busy = true
-            let i = next
-            next = (i + 1) % CGImageSourceGetCount(source)
+            let i = upNext
+            upNext = (i + 1) % CGImageSourceGetCount(source)
             queue.async { [weak self] in
                 let image = CGImageSourceCreateImageAtIndex(source, i, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
                 DispatchQueue.main.async {
