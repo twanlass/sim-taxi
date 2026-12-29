@@ -2413,8 +2413,8 @@ travelled per side, the trailing end harder), in a dust pool of its own (`create
 empty on a dry day). A guest in traffic like the garbage truck: it comes on 6 to 12 s into the run,
 and not before there is a good cover to clear (`PLOW_COVER` 0.45 in main.js; Tyler: "let's not spawn
 the snowplow until there's a good snow cover on the ground"). A Snow Day opens on 0.6 and never
-waits; an Arcade snow spell holds it until the cover at the middle of the city reaches 0.45, 77 s
-in (so about half of all snow spells get one), when the snow has spread over half the map. It obeys the signals, can be wrecked (back 25 s later) and roams to a far junction each time its route
+waits; an Arcade snow spell holds it until the cover at the middle of the city reaches 0.45, ~115 s
+in (every snow spell runs longer than that), when the snow has spread over half the map. It obeys the signals, can be wrecked (back 25 s later) and roams to a far junction each time its route
 runs out, side streets costing it double so it keeps to the arterials and the ring. Its blade
 clears a 2.5-wide swath into the track map (`snow.plow`), which draws as slush and refills over
 `REFILL` like a tread. **The taxi has no slip on a plowed lane**: main.js samples the map at the
@@ -2507,9 +2507,9 @@ the map is ~0.3 ms of JS a few times a second to fill in (not yet timed on a pho
 
 An Arcade run's weather is a chain of spells (Tyler, 2026-11-29: "roll dice to choose which weather
 you start with, roll dice to choose if there will be a change in weather ... transition if so and so
-on"). The first spell is sun, the squall or snow, a third each; each lasts 70–130 s, then the next is
+on"). The first spell is sun, the squall or snow, a third each; each lasts 70–130 s (a snow 180–240), then the next is
 rolled off `NEXT[kind]`, the same kind again included. A sun spell mostly stays or clouds over, a
-squall mostly breaks to sun and a third of the time turns to snow, a snow mostly clears (untuned).
+squall mostly breaks to sun and a fifth of the time turns to snow, a snow mostly clears (untuned).
 One clock, started with the squall's on the frame the pedals arrive (and on Play again, once the taxi
 is out of the garage), and only in Arcade: Story keeps its squall and its Snow Day.
 
@@ -2519,17 +2519,20 @@ is out of the garage), and only in Arcade: Story keeps its squall and its Snow D
   20 s later rather than appearing mid-map.
 - **Snow**: the squall closed, and the snow travels like the squall (Tyler: "start snowing in a
   certain area and accumulating and then moving its way across the map"). It starts at a point 0.7
-  of the way out toward one corner and spreads from it at `SPREAD` 1.6 u/s, ~90 s to cross the city:
-  the depth at the start builds at `RATE` 0.012 a second, and the cover at distance d is that less
+  of the way out toward one corner and spreads from it at `SPREAD` 2.4 u/s. It is slow enough to watch
+  (Tyler, 2026-12-29: "more fun if you actually watched it build up as you played"): a street takes about
+  two minutes, a whole shift, from its first patches to white. Where it starts that is 26 s to ~145 s into
+  the spell, at the far corner a minute later. The depth at the start opens on `LAID` 0.15, which shows
+  nothing yet, and builds at `RATE` 0.0035 a second, and the cover at distance d is that less
   `RATE / SPREAD · d`, capped at 1.1. One line serves the shader and the CPU: depth =
   `min(1.1, uSnow.x − uSnowFront.z · distance)` (`coverAt`). When the snow moves on, the depth drains
-  at `MELT` (twice `RATE`), which pulls the same edge back in toward the start; a snow spell that
+  at `MELT` 0.012 (about a minute to bare ground), which pulls the same edge back in toward the start; a snow spell that
   comes while some is still lying builds on it from the same start, and only bare ground picks a new
-  corner. The flakes fall only within ~10 units ahead of the edge and behind it, and stop over 12 s
+  corner. The flakes fall only within ~80 units ahead of the edge and behind it, and stop over 12 s
   when the snow moves on. The grip and the taxi's slide come off the cover under the taxi, as the
   squall's come off the wet under it. The storm's sky (`snow.grade(look, mix)`), haze, city lights
   and headlights come in city-wide over `SNOW_IN` (30 s); the tracks press wherever snow is lying,
-  the plow comes once the cover at the middle of the city is good (77 s in), and the route band and the ground lamps take their snow
+  the plow comes once the cover at the middle of the city is good (~115 s in), and the route band and the ground lamps take their snow
   looks (`setLampSnow`) as it arrives.
 
 The depth is integrated, since it has to melt, so `?weatherat=` steps the clock forward to the
@@ -5472,9 +5475,12 @@ back the pin described below): the head, bolt, star or pie over them, in its own
 projected each frame, clamped into the pointers' band, and the difference unprojected into a world
 offset (`setShift` in `game/faremarker.js`), so it slides along the frame edge while the rider is
 out of frame and glides back over their head as they come in, with no hand-over between two clocks.
-The same offset brings it up to 60 units toward the camera (invisible under the orthographic
+The same offset brings it toward the camera (`edgePieLift`: invisible under the orthographic
 projection, and what keeps it in front of the building at that pixel) and resizes it to 32px across,
-both ramped over the first 36px so neither steps.
+both ramped over the first 36px so neither steps. The lift is 60 units over the ground *at that
+pixel*, not over the rider's own: ground lower on the screen is nearer the camera
+(`DEPTH_PER_SCREEN_UNIT`), so a flat 60 left every rider across the map parked under the street
+whenever the taxi was at the near corner.
 
 **There is no arrow beside it** (Tyler, 2026-12-26: "use the icon + color; prob doesn't need to arrow
 either"). The icon parks on the side of the frame nearest its rider and slides along it, so where it
@@ -5484,7 +5490,7 @@ read as a rider standing on the street under it. The sides are measured from the
 area, because a phone held sideways insets both by the cutout's 62px and that put the icon out over the
 fog (Tyler, 2026-12-26: "More rogue markers"); on the side that has the cutout it steps in round it
 (`cutoutStep`). Its pooled div stays, empty (`.is-bare`), as the pad
-a tap lands on. The bank's rider and Santa keep a small arrow, because nothing stands over them in the
+a tap lands on. The bank's rider keeps a small arrow, because nothing stands over them in the
 world to slide (`marker.hasIcon`); it stands exactly where their icon would, so it clears the shift bar and
 the cutout as well. `?edgearrow=classic` puts the arrow (`.is-edge`, 32px, at the icon's rim,
 fading over 24px as the disc comes into frame) and the old band back.

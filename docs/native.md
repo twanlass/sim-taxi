@@ -135,6 +135,7 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-crash <s>` | A crash on demand: `s` seconds into the run (counted once the vignette is done and the taxi is free driving), the taxi is put 9 units in front of the nearest car that has that much lane left and is off the bridges, facing it at 20 u/s with the gas held and 1 hit point left. The collision check then wrecks it for real, through `onImpact`: the blast, the shells, the driver (if the closing speed reaches `EJECT_CLOSING`), the replay, the iris and the card. The web has no such parameter; `__taxi.wreck()` in the console is the nearest thing. It fires again on every run after Play Again. `-crash 1 -play arcade -vignette 0` is the quick way to watch it. |
 | `-robbery <1\|now\|off>` | The bank robbery (Game/GameStory.swift). `1`: Monday's rules (`today.bank === 'force'`), so the bank rider comes after the second drop-off and is always the robbery, in any day of the week. `now`: that, and `robbery.force()` a second after the opening hands over, wherever the taxi is (the cut, the robber's line, the alarm and the getaway in the first 15 s). `off`: no bank rider. |
 | `-spook <here\|classic>` | The getaway's pill (Game/Spook.swift). `here`: it floats ten units ahead of the taxi as the getaway opens (`-robbery now -spook here`). `classic`: none. |
+| `-reelshare classic` | As `?reelshare=classic`: no Share button on the highlight reel. |
 | `-getaway classic` | As `?getaway=classic`: the getaway's four checkpoints instead of the heat meter. |
 | `-reel classic` | As `?reel=classic`: the run-end card with only the still of the ending in its frame. |
 | `-race <1\|classic>` | The street race. `1`: `?race=soon` (the first racer four seconds into the run, no drop-offs needed) and the day's "no racers today" lifted. `classic`: no racers, as `?race=classic`. |
@@ -1984,10 +1985,10 @@ its own way back. The app now does the same, from the same code.
   point for the tap.
 - **The edge pie** (farepointers.js, #982). A waiting rider out of frame keeps their own crystal,
   slid to the frame edge (30pt from the glass, 64 at the top: `FarePointers.band`; stepped in round the camera cutout, `clearCutout`) by `FareMarker.setShift` (screen offset turned into world through
-  `Camera.basis()`, lifted 60 units toward the eye, scaled to 32pt across). `FarePointers.edgePie`
+  `Camera.basis()`, lifted toward the eye by `edgePieLift`, scaled to 32pt across). `FarePointers.edgePie`
   does the arithmetic, `GameBridge` applies it each frame and zeroes any crystal it did not slide,
   and `FarePointer.edge` is the pad a tap lands on. No arrow is drawn beside it (`bare`) but for the
-  bank's rider and Santa, who have no icon: theirs stands where the icon would. `-edgearrow classic` brings the arrows and the 72pt band back.
+  bank's rider, who has no icon: theirs stands where the icon would. `-edgearrow classic` brings the arrows and the 72pt band back.
   Pies are clamped first and spread along the band (`FarePointers.spreadAlongBand`, 48pt) before
   any is placed, so two riders in the same direction do not stack.
 - **Talkers' tags** (main.js `onEdgeTap`, `lookAtTalker`). The depot line's tag at the edge rides
@@ -3493,6 +3494,7 @@ The garage is a room of the game's own renderer, with a deck of cards over it in
 - **The garage is shut until the shift is cleared** (`Errands.shopHours`), repairs included, on the Apple TV
   too. `-shophours classic` is open all run.
 - `-garageroom 1` opens straight into it with $600 and a half wrecked taxi, and deals again on the way out.
+  `tools/macstill -garageroom 1 -steps 300 -parts disco` draws the room without a simulator (no cards).
 
 ## The rest of the shop's parts (port of #995)
 
@@ -3529,7 +3531,8 @@ calls `setTaxiFit` for the four looks above and hands the rest to the rig, the c
   goes to the renderer as a `TaxiPatch` with positions and normals.
 - **The mirror ball is a color rewrite, not a shader.** A tile is flat and the camera never turns, so a tile is
   one color. A new case in `Shaders.metal` would also turn away the 2017 Apple TV's stored pipelines. The web
-  writes those colors past the grade; here they go through it.
+  writes those colors past the grade; here they go through it. The web's material says it has no vertex colors
+  (its shader reads them itself), so `tools/rrsc.mjs` sets the flag for the ball on every bake and graft.
 - **An arc is eight nodes.** The web draws a run of one geometry's index; `tools/kit.mjs` cuts each arc into
   `taxi-magnet-zap-0...7` and `taxi-magnet-beam-0...7`, one shown at a time.
 - **There are four of each hat,** because a node cannot change parents: on the roof, the goose, the ball and
@@ -3680,9 +3683,12 @@ plain still.
   Apple TV up opens it and ✕ or ○ closes it.
 - **The exhaust flames are on the tape** as `PlumeTapeNode`s (`Game/GuestTape.swift`): `LocoFlame` poses its kit nodes
   from its own state each frame, so the tape records and restores that state (`LocoFlame.drawn`).
-- **A clip costs about 3 MB**: 12 MB for a full shelf of four, dropped at Play Again.
+- **A clip costs about 3 MB**: up to 20 MB for a full shelf of four and the wreck, dropped at Play Again.
 
-**Proof**: `tools/crashtrace.mjs highlights replay` with `build.sh Highlights Replay`: 718 samples, 107 543 numbers,
+- **The wreck's clip** is taped on after the replay as on the web (`CrashWire.keepWreck`, `tapeUntil`).
+- **Sharing it** ([gameplay.md](gameplay.md#sharing-the-reel)) is `UI/ReelShare.swift`, iPhone and iPad only (the Apple TV has no share sheet). The same video: `ReelWire.filmStep` moves the reel a thirtieth of a second, `Renderer.film` draws it into a 1080 × 1920 texture and reads it back, the name is laid on with Core Graphics, and AVAssetWriter makes the H.264. One tap, not two: the sheet does not have to open inside one. `NSPhotoLibraryAddUsageDescription` is in the Info.plist for the sheet's Save Video, which ends the app without it. `-reelshare classic`.
+
+**Proof**: `tools/crashtrace.mjs highlights replay` with `build.sh Highlights Replay`: 842 samples, 169 461 numbers,
 1e-14 apart at most. The whole game short of the renderer and the screens also ran on Linux: a shift driven to
 its end, the reel starting by itself, going round, opening, closing, and the wreck back in its place after it.
 
@@ -3770,7 +3776,9 @@ Blade, Arrow and Prism ([gameplay.md](gameplay.md#robo-taxis)) are the app's rob
 - **Where the trucks stand** is baked, in `Data/game.json` `rampTrucks` (`tools/gamestate.mjs`). The web picks two spots
   off what its camera sees; the app has one city, so it has the same two every run. Each truck's collision capsule says
   whose it is (`rig`), and lined up behind it the taxi goes through.
-- **`Game/RampTrucks.swift`** has the cones, `Game/FenceSmash.swift` the fences: every slat, post and rail an instance of
+- **The beacon on each cab** is the kit's `ramp-truck-beacon`, shown and hidden by `RampTrucks.lit`. After a change to
+  the trucks' shape: `node tools/kitgraft.mjs --swap ramp-trucks --adapter swiftshader`.
+- **`Game/RampTrucks.swift`** has the cones and the beacon, `Game/FenceSmash.swift` the fences: every slat, post and rail an instance of
   the kit's `fence-*` pools, off the lines in `Data/world.json` `fences`. The pools' paint stays the kit's.
 - **Not on the crash tape**, as on the web: a replay does not know about ramps.
 

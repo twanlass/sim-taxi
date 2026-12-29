@@ -167,6 +167,8 @@ final class GarageRoom {
         var ring: (V3) -> Void
         /// `damage.smoke`: what comes off the hood of a car with this much health standing here.
         var smoke: (_ dt: Double, _ health: Double, _ foot: V3, _ yaw: Double) -> Void
+        /// `damage.flash`, every frame: the red pulse of a car near its end, which the stopped sim would freeze.
+        var flash: (_ dt: Double) -> Void
         /// Every frame: the sparks and the dust, and the side pipes' flame while `on`.
         var flames: (_ dt: Double, LocoFlameCar, _ on: Bool) -> Void
         /// `testJet` and `testMagnet`: the rocket's fire while `lit`, and the arc `zapped` seconds after it was switched on, -1 for none.
@@ -769,6 +771,7 @@ final class GarageRoom {
         let at = standing
         hooks.glint(dt, compose(at.position, at.quaternion, V3(repeating: TAXI_SCALE)))
 
+        hooks.flash(dt)
         // Hurt enough to smoke, unless something is being tried on: the plume stands right where the motor goes.
         // Twice as thick as on the street, where a car this size is 30 px long and the wisps are close together.
         if visit!.health < 1 && on.isEmpty { hooks.smoke(dt * 2, visit!.health, standing.position, plate.spin) }

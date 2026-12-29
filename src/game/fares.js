@@ -232,8 +232,9 @@ const VIP_PAYOUT = 3;
 //
 // The Snow Day's special rider (Tyler, 2026-11-26: "Add a Santa as a special rider pickup"). Once a
 // run, on a snow day only (`santaOn`, which main.js answers from the day), a rider at an ordinary
-// kerb is Santa: the coat, the beard and the toy sack (`setSanta` in geometry/person.js) and the
-// purple "!" over them. He pays SANTA_PAYOUT times the distance price, stamped at spawn like a VIP's,
+// kerb is Santa: the coat, the beard and the toy sack (`setSanta` in geometry/person.js), under the
+// same icon as anybody else. He wore the purple "!" at first, and that is for the events: "he's just a
+// fun easter egg pickup" (Tyler, 2026-12-29). He pays SANTA_PAYOUT times the distance price, stamped at spawn like a VIP's,
 // and is otherwise an ordinary fare — the ordinary clock, the ordinary miss. A VIP's cut clock is
 // what makes a VIP a gamble; Santa is a present, and the only decision is whether to go and get him.
 const SANTA_MIN_DELIVERED = 2;   // after the run is under way, never the tutorial fare
@@ -254,6 +255,12 @@ const VIP_SPAWNS = typeof location !== 'undefined'
 // (`luggageRng`) so handing out bags does not reshuffle where riders spawn. `?luggage=classic`
 // (`LUGGAGE=classic` headless) leaves every rider empty-handed.
 const LUGGAGE_SHARE = 0.4;
+// Once its owner is getting into a car the bag shrinks away in the hand, and stays away: not in the
+// ejector seat, not on the magnet, and not at the drop-off (Tyler, 2026-12-29, over a duffel floating
+// a head's height behind a rider in the seat: "hide luggage when riders hop on the taxi, regardless if
+// they ride inside, on a magnet, or an ejector chair. Simplifies the visuals too"). Shrunk rather than
+// faded, because the ink outline is drawn round a see-through bag as firmly as round a solid one.
+const STOW_SECONDS = 0.3;
 const LUGGAGE_ON = typeof location !== 'undefined'
   ? new URLSearchParams(location.search).get('luggage') !== 'classic'
   : globalThis.process?.env?.LUGGAGE !== 'classic';
@@ -1702,7 +1709,7 @@ export function createFareSystem(rng, scene, {
       // game/robbery.js). It used to stand over every bank rider and the robbery's fairness gates
       // were read only on arrival, so a "!" rider whose robbery cooldown had not run out, or who
       // arrived with someone else on the kerb running low, just got in (Tyler, 2026-10-26).
-      quest: (robberRoll || santa) && quest(),
+      quest: robberRoll && quest(),
       santa,
       target: spot,
       // Where they were picked up. `target` moves to the drop-off at `beginRide`, so without a
@@ -2263,7 +2270,7 @@ export function createFareSystem(rng, scene, {
   function stealable({ groups = false } = {}) {
     if (state.gameOver || concealed() || state.delivered < 1) return [];
     return state.fares.filter((f) => f.stage === 'waiting' && !f.vip && !f.bank && !f.robber
-      && !f.quest && !f.stand && !f.scripted && (!f.special || (groups && f.special === 'group')));
+      && !f.quest && !f.santa && !f.stand && !f.scripted && (!f.special || (groups && f.special === 'group')));
   }
 
   /**
@@ -2438,6 +2445,7 @@ export function createFareSystem(rng, scene, {
       ejector?.release(slot.passenger.standing);
     }
     if (!drop) slot.passenger.standing?.rest?.();
+    slot.passenger.standing?.stowLuggage?.(0);   // a trip shorter than STOW_SECONDS
     // A group's friends get out with the leader and run to their own spots on this kerb.
     if (slot.party?.count()) {
       const { sx, sz } = cornerSigns(target.i, target.j);
@@ -2584,6 +2592,7 @@ export function createFareSystem(rng, scene, {
       }
       if (e.stolen) {
         const s = e.stolen;
+        standing?.stowLuggage?.(1 - e.elapsed / STOW_SECONDS);
         standing?.board?.(t, s.rx, s.rz, s.ix, s.iz);
         if (e.slot.party?.count()) e.slot.party.board(t, s.rx, s.rz, s.ix, s.iz);
         if (t >= 1 && e.ride) {
@@ -2855,6 +2864,7 @@ export function createFareSystem(rng, scene, {
       if (fare.stage === 'riding') {
         fare.slot.destination.ring.update(state.elapsed);
         fare.ridingFor += dt;
+        passenger.standing?.stowLuggage?.(1 - fare.ridingFor / STOW_SECONDS);
         // A thrill seeker waiting on their move runs out of patience (THRILL_PATIENCE) and names
         // the drop-off anyway, untipped. Held with the fare clocks (a pause, the tutorial).
         if (fare.veiled && !state.paused) {
@@ -2959,7 +2969,8 @@ export function createFareSystem(rng, scene, {
         // out costs no strike — they walk off like a missed VIP. Once aboard they are an ordinary
         // fare with the crystal on the roof, and an ordinary strike. `?questmark=classic` keeps the
         // pie, and the strike with it.
-        if (fare.vip || (fare.quest && fare.stage === 'waiting')) {
+        // Santa left on the kerb costs nothing either: he is a present, not a rider let down.
+        if (fare.vip || ((fare.quest || fare.santa) && fare.stage === 'waiting')) {
           const missed = state.fares.indexOf(fare);
           if (missed !== -1) state.fares.splice(missed, 1);
           beginBail(fare, taxiCar);

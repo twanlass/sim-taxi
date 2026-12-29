@@ -126,6 +126,7 @@ struct GameOverlay: View {
                 .accessibilityHidden(model.garage != nil)
                 if let deck = model.garage { GarageMenuHost(deck: deck) }
                 if model.reelFull { ReelFullView(layout: layout, actions: actions) }
+                ReelSharePanel(share: ReelShare.shared, layout: layout)
                 WipeView(model: model)
                 // The startup screen over everything (UI/SplashHost.swift), its load bar over that.
                 if splash.covering { SplashHost().ignoresSafeArea() }

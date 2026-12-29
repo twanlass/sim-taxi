@@ -59,7 +59,7 @@ final class BlockSkin {
             n.position = SIMD3(Float(grip.position.x), Float(grip.position.y), Float(grip.position.z))
             let q = grip.quaternion
             n.quaternion = simd_quatf(ix: Float(q.x), iy: Float(q.y), iz: Float(q.z), r: Float(q.w))
-            n.setScale(grip.scale.x)
+            n.setScale(grip.scale.x * person.bagScale)
             // `material.color.set(color)` on a bag baked white: the tint is the colour itself.
             n.tint = hexLinear(person.luggageColor)
             n.opacity = Float(person.opacity)

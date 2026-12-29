@@ -562,6 +562,7 @@ final class Game {
             puff: { [unowned fx] p, yaw, scale in fx.dust.add(p.x, p.z, yaw, scale, 0.1, y: p.y, drift: 0.4) },
             ring: { [unowned fx] p in fx.dust.burst(p.x, p.z, 0, 10, 0.25, ring: 0.6, y: p.y) },
             smoke: { [unowned self] dt, health, foot, yaw in self.crash?.taxiDamage.smoke(dt, health, foot, yaw) },
+            flash: { [unowned self] in self.crash?.taxiDamage.flash($0) },
             flames: { [unowned fx] dt, car, on in
                 fx.locoFlame.update(dt, car, on)
                 fx.sparks.update(dt)
@@ -728,7 +729,7 @@ final class Game {
             // way out); its combo step, its fuel, the shake and the dust are Game/SmashPay.swift's.
             rw.onSmash { [unowned self] e in
                 self.onSound?(.roadworkSmash(stunt: !e.exit && !(self.fares?.state.gameOver ?? false)))
-                if !e.exit, let crash = self.crash { crash.reels?.spotter.smashed(crash.simClock, "Roadworks", self.traffic.taxi.v, 0.7) }
+                if !e.exit, let crash = self.crash { crash.reels?.spotter.smashed(crash.simClock, "Roadworks", self.traffic.taxi.v, 0.5) }
                 self.smashPay.roadworkSmash(e)
             }
             // For stills (`-close`): where the zone went and where its crew stands.
@@ -1876,6 +1877,7 @@ final class Game {
             debrisShown = true
         }
         roadwork?.pose(); flatbed?.pose(); fire?.pose(); garbage?.pose(); robotaxis?.pose()
+        if let rampTrucks { for lamp in kit.all("ramp-truck-beacon") { lamp.visible = rampTrucks.lit } }
         peopleRig?.write()
         boombox?.write()
         if let look = weather?.look {

@@ -64,6 +64,12 @@ func feed() {
     renderer.shared = game.shaderState()
     if let door = game.doorPatch() { renderer.patchPositions("garage-door", door.positions, version: door.version) }
     for m in game.positionPatches(bake: { renderer.bakedPositions($0) }) { renderer.patchPositions(m.name, m.now, version: m.version) }
+    // What the garage's parts bend and repaint: the mirror ball's tiles, the coils, the ears.
+    for p in game.taxiPatches(bake: { renderer.bakedMesh($0) }) {
+        if let positions = p.positions { renderer.patchPositions(p.name, positions, version: p.version) }
+        if let normals = p.normals { renderer.patchNormals(p.name, normals, version: p.version) }
+        if let colors = p.colors { renderer.patchColors(p.name, colors, version: p.version) }
+    }
     let c = game.camera
     let wide = max(1, UserDefaults.standard.double(forKey: "wide"))
     renderer.camera = (c.viewMatrix, Float(c.halfHeight * wide), Float(c.near), Float(c.far))
@@ -72,6 +78,13 @@ func feed() {
     if renderer.weatherOn {
         renderer.weather = game.weatherInputs()
         renderer.pointsHigh = Float(game.viewSize.y)
+    }
+    renderer.garage = game.garageShot
+    if let shot = game.garageShot {
+        // Indoors, as App.swift has it: its own camera and lamp, none of the city's weather or lamps.
+        renderer.camera = (shot.view, shot.halfHeight, shot.near, shot.far)
+        renderer.weather = nil
+        renderer.pointLights = []
     }
 }
 let viaFrame = UserDefaults.standard.bool(forKey: "viaframe")
@@ -157,6 +170,11 @@ func soak(_ i: Int) {
     RunLoop.main.run(until: Date())
     if i % 600 == 0 { print("[soak] step \(i) run \(runs) taxi \(Int(t.x)), \(Int(t.z)) v \(Int(t.v)) over \(game.fares?.state.gameOver ?? false)") }
 }
+// -garageroom 1: stood in the garage (App.swift reads it too), wearing what `-parts` names.
+if UserDefaults.standard.bool(forKey: "garageroom") {
+    game.garageMenu = GarageDeck()
+    game.garageRoomAid()
+}
 for i in 0..<stepCount {
     if i == flyoverStep { game.fx?.flyover.launch() }
     if let wait = raceYes, let story = game.story, let race = story.race {
@@ -177,7 +195,7 @@ for i in 0..<stepCount {
             if racingFor >= wait { print("[macstill] racing \(racingFor) s"); break }
         }
     }
-    if viaFrame { game.frame(Game.step) } else { game.tick(Game.step) }
+    if game.shopOpen { game.advance(Game.step) } else if viaFrame { game.frame(Game.step) } else { game.tick(Game.step) }
     if soakEvery > 0 { soak(i) }
     if replayAt.count == 2, let p = game.crash?.replay.progress(), p.shot == Int(replayAt[0]), p.u >= replayAt[1] {
         print("[macstill] replay: cut \(p.shot) at u \(p.u)")

@@ -162,7 +162,7 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?vehiclepaint=classic` | The plane, helicopters, boats, container ships and L train back on the plain flat material instead of the cars' paint | | ported | [rendering.md](rendering.md#every-other-vehicle) |
 | `?classics=classic` / `=0.3` | No convertibles or camper vans / that chance per car, capped at 0.5 (default 1 in 40) | #495 | ported | [traffic.md](traffic.md) |
 | `?damage=classic` | The taxi's damage ladder before the first-hit flash, grime and steam | #456 | ported | [gameplay.md](gameplay.md) |
-| `?critpulse=classic` | No red pulse on the taxi at critical health (34% or less), only the plume | | ported | [traffic.md](traffic.md) |
+| `?critpulse=classic` | No red pulse on the taxi at critical health (34% or less, and the fast one at 24% or less), only the plume | | ported | [traffic.md](traffic.md) |
 | `?wreck=flat` / `=classic` / `=quick` | The unlit ring of fire that was the default until 2026-10-20, the original fireball, or the quick cut. The default is `burn`: shaded fire, firelight on the road, the wrecks left burning | #398 | ported | [rendering.md](rendering.md#wreck--gameblastjs-gamewreckagejs) |
 | `?hits=classic` | Hits priced off closing speed alone with a 12 HP floor, every hit stalls the taxi, and the old damage lines (boot 67%, smoke 34%, plume 20%) instead of pricing by how square the hit lands, glances not stalling, and boot 80% / smoke 60% / plume 34% | | ported | [traffic.md](traffic.md#bumps-and-hit-points) |
 | `?bumpstop=classic` | After hitting a car the taxi keeps 45% of its speed and drives on into it, instead of stopping until the next press of Loco | | ported | [traffic.md](traffic.md) |
@@ -212,6 +212,7 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?statcount=classic` | The run-end stats' old pace: each value fades in with its label and rolls in 0.34s, in yellow, instead of appearing after the label lands and counting for 0.46s in white | | ported | [gameplay.md](gameplay.md#the-polaroid) |
 | `?runendfit=classic` | The run-end card at its old size: a bigger print and wider gaps, with no band held at the foot for "Tap to continue", which a five-row table then runs under on a phone | | ported | [gameplay.md](gameplay.md#the-polaroid) |
 | `?wreckstill=classic` | The run-end card with no picture on it: the iris closes and the card comes up with only the title and reason on its left, instead of a still of the frame the iris closed onto under them | | ported | [gameplay.md](gameplay.md#the-iris) |
+| `?reelshare=classic` | The highlight reel without its Share button | | ported | [gameplay.md](gameplay.md#sharing-the-reel) |
 | `?reel=classic` | The run-end card with only the still of the ending in its frame, instead of the run's highlights playing over it | | ported | [gameplay.md](gameplay.md#the-highlight-reel) |
 | `?iris=classic` | The run ending without the iris: the card comes straight up over the closing shot, with the polaroid of the ending over its title | | ported | [gameplay.md](gameplay.md#the-iris) |
 | `?gameover=classic` | The run-end card without the polaroid of the ending over its title, and with "Tap to continue" grey over the Play again slot instead of pulsing at the foot of the screen | | ported | [gameplay.md](gameplay.md#the-polaroid) |
@@ -277,7 +278,7 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?bigairroute=classic` | The router stops tipping equal-length routes toward going straight on off an arched bridge (room for Big Air) | | ported | [gameplay.md](gameplay.md#routing) |
 | `?vip=classic` | VIP riders (the purple question mark, triple pay) spawn again; off by default | | ported | [gameplay.md](gameplay.md#vip-pickups) |
 | `?firstpickup=classic` | The run's first rider is drawn anywhere within a block of the taxi's next junction, behind it included. Default: straight ahead, else a legal turn at that junction, else one move further on | | ported | [gameplay.md](gameplay.md#extra-fares-and-prioritisation) |
-| `?luggage=classic` | Every rider empty-handed. Default: about two in five ordinary riders wait with luggage (a wheeled suitcase on the kerb or a duffel in the hand), which goes in and out of the taxi with them | | ported | [gameplay.md](gameplay.md#luggage) |
+| `?luggage=classic` | Every rider empty-handed. Default: about two in five ordinary riders wait with luggage (a wheeled suitcase on the kerb or a duffel in the hand), put away as they get into a car | | ported | [gameplay.md](gameplay.md#luggage) |
 | `?bigairfuel=classic` | A Big Air landing pays no Loco back, instead of a sixth of the tank | | ported | [gameplay.md](gameplay.md#the-combo-meter) |
 | `?crush=classic` | Big Air coming down on a car is a hit (usually the wreck) instead of Crushin' It | | ported | [gameplay.md](gameplay.md#the-combo-meter) |
 | `?crushsplash=classic` | Crushin' It wrecks only the car landed on; no splash, no Pile-Up | | ported | [gameplay.md](gameplay.md#the-combo-meter) |

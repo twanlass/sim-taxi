@@ -1409,15 +1409,46 @@
         touch-action: none; cursor: pointer; user-select: none; -webkit-user-select: none;
       }
       #reel-full[hidden] { display: none; }
-      #reel-full .reel-close {
+      #reel-full .reel-close, #reel-share .reel-close {
         position: absolute; right: calc(16px + var(--safe-right)); top: calc(14px + var(--safe-top));
         width: 48px; height: 48px; margin: 0; padding: 0; border: 0; background: none; cursor: pointer;
         display: grid; place-items: center;
       }
       /* The shadow is for the white of a snowed-in city. */
-      #reel-full .reel-close svg {
+      #reel-full .reel-close svg, #reel-share .reel-close svg {
         width: 30px; height: 30px; fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round;
         filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.65)) drop-shadow(0 0 6px rgba(0, 0, 0, 0.4));
+      }
+      /* Share (game/reelshare.js): the button full screen, and the panel it opens. */
+      .reel-share {
+        display: flex; align-items: center; gap: 6px; border: 0; cursor: pointer;
+        font: 700 16px/1 'Space Grotesk', system-ui, sans-serif; color: #111; background: #F5C130; border-radius: 999px;
+        padding: 0 18px 0 14px; height: 44px;
+      }
+      .reel-share svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+      .reel-share, .reel-share * { pointer-events: auto; }
+      #reel-full .reel-share { position: absolute; right: calc(var(--safe-right, 0px) + 20px); bottom: calc(var(--safe-bottom, 0px) + 20px); }
+      #reel-share {
+        position: fixed; inset: 0; height: 100vh; z-index: 71; background: rgba(8, 10, 14, 0.93); color: #fff;
+        display: flex; align-items: center; justify-content: center; gap: 36px;
+        font: 700 20px/1.25 'Space Grotesk', system-ui, sans-serif;
+      }
+      #reel-share[hidden], #reel-share [hidden] { display: none; }
+      .share-stage { height: min(86vh, 620px); aspect-ratio: 9 / 16; border-radius: 14px; overflow: hidden; background: #000; }
+      .share-stage > * { display: block; width: 100%; height: 100%; object-fit: cover; }
+      .share-side { width: 220px; display: flex; flex-direction: column; gap: 14px; }
+      .share-bar { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.2); overflow: hidden; }
+      .share-bar i { display: block; height: 100%; width: 0; background: #F5C130; }
+      .share-side button { height: 52px; border: 0; border-radius: 999px; font: inherit; font-size: 18px; cursor: pointer; }
+      .share-go { background: #F5C130; color: #111; }
+      .share-save { background: rgba(255, 255, 255, 0.16); color: #fff; }
+      .share-go[hidden] + .share-save { background: #F5C130; color: #111; }
+      #reel-share:not([data-state='filming']) .share-bar,
+      #reel-share:not([data-state='ready']) .share-side button { display: none; }
+      @media (orientation: portrait) {
+        #reel-share { flex-direction: column; gap: 22px; }
+        .share-stage { height: min(62vh, 130vw); }
+        .share-side { width: min(320px, 80vw); text-align: center; }
       }
       body.reel-open #iris { display: none; }
       body.reel-open #run-end { visibility: hidden; }
