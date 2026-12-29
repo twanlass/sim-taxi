@@ -1980,3 +1980,9 @@ The [highlight reel](gameplay.md#the-highlight-reel) showed all four of the shel
 still for 1.5s: up to 11s a lap. That was sized for a run of one shift. Once a run could be many, four clips of whatever scored
 0.35 or more was both too long and too easy to get into. A paid and an unpaid drift were one kind, scored by angle alone; a
 buzzer beater was a fixed 1.3, so with a clock on every shift it was usually the finale; and a wreck was never in it.
+
+## The share video's first watermark (2026-12-29, a few hours)
+
+The shared reel first carried ROCKET RIDES in two lines with rocketrides.gg in yellow under it, top left, and ended on the last
+picture dimmed for 1.3s with the same three lines large across it. Tyler, the same day, after sharing one: "Don't show anything end
+roll and don't show anything in the top left."

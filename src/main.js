@@ -5141,7 +5141,6 @@ function keepWreck(closing) {
 // The reel being drawn as a video (game/reelshare.js) has the canvas, at the video's size, and the frame loop waits.
 let filming = false;
 const reelShare = reelOn && !reelShareClassic && canFilm() ? createReelShare({
-  yellow: PALETTE.taxiBody,
   begin: () => {
     shelf.finish(simClock);
     if (!reel.start()) return null;

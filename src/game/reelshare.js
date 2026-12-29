@@ -1,7 +1,7 @@
 /**
  * Sharing the highlight reel (Tyler, 2026-12-29: "I'd love to explore a share feature so players can save
  * their reel to social… probs needs a lil rocket rides watermark to bring folks to the game"): one lap of
- * it drawn again as an upright video with the game's name in the corner, handed to the phone's share sheet.
+ * it drawn again as an upright video with the game's name small in the corner, handed to the phone's share sheet.
  * `?reelshare=classic` is the reel with no Share button.
  *
  * The reel is drawn by the game rather than filmed, so nothing is captured off the screen: `film` (main.js)
@@ -18,54 +18,32 @@ export const SHARE_W = 1080;
 export const SHARE_H = 1920;
 export const SHARE_FPS = 30;
 const BITRATE = 12e6;
-// The last picture held, dimmed, with the name across it: seconds, and how long it takes to come up.
-export const CARD_HOLD = 1.3;
-const CARD_IN = 0.25;
-const SITE = 'rocketrides.gg';
 const FONT = "'Space Grotesk', system-ui, sans-serif";
+// The name on it: white and a little see-through, in the bottom right corner (Tyler, 2026-12-29: "a simple white
+// text, slightly opaque watermark that just says Rocket Rides"). The corner mark with the address and the closing
+// card it replaced are in docs/gameplay-history.md.
+const MARK = 'Rocket Rides';
+const MARK_ALPHA = 0.7;
 
 /** Whether this browser can encode video at all. Firefox on Android cannot. */
 export const canFilm = () => typeof window !== 'undefined' && typeof window.VideoEncoder === 'function';
 
-/** The game's name, two lines and the address, its left edge at `x` and its bottom at `y`, `size` px a line. */
-function mark(ctx, x, y, size, yellow, align = 'left') {
-  ctx.save();
-  ctx.textAlign = align;
-  ctx.textBaseline = 'alphabetic';
-  ctx.lineJoin = 'round';
-  // Read over snow and night alike: an edge, not a box.
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
-  ctx.shadowBlur = size * 0.35;
-  ctx.shadowOffsetY = size * 0.05;
-  const say = (text, px, dy, fill) => {
-    ctx.font = `700 ${px}px ${FONT}`;
-    ctx.fillStyle = fill;
-    ctx.fillText(text, x, y - dy);
-  };
-  say('ROCKET', size, size * 1.72, '#fff');
-  say('RIDES', size, size * 0.82, '#fff');
-  say(SITE, size * 0.58, 0, yellow);
-  ctx.restore();
-}
-
 /** One frame of the video: the game's canvas, whatever its shape, filling it, and the name in the corner. */
-function compose(ctx, source, yellow) {
+function compose(ctx, source) {
   const { width: w, height: h } = ctx.canvas;
   const k = Math.max(w / source.width, h / source.height);
   ctx.drawImage(source, (w - source.width * k) / 2, (h - source.height * k) / 2, source.width * k, source.height * k);
-  // Clear of what TikTok and Reels lay over a video: the caption along the bottom, the buttons on the right.
-  mark(ctx, w * 0.06, h * 0.12, w * 0.062, yellow);
-}
-
-/** The closing card over `still`, `k` of the way up. */
-function card(ctx, still, k, yellow) {
-  const { width: w, height: h } = ctx.canvas;
-  ctx.drawImage(still, 0, 0);
+  const size = w * 0.05;
   ctx.save();
-  ctx.globalAlpha = k;
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
-  ctx.fillRect(0, 0, w, h);
-  mark(ctx, w / 2, h * 0.53 + (1 - k) * h * 0.02, w * 0.17, yellow, 'center');
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'alphabetic';
+  ctx.font = `700 ${size}px ${FONT}`;
+  ctx.globalAlpha = MARK_ALPHA;
+  // Just enough of an edge to be there over snow.
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
+  ctx.shadowBlur = size * 0.25;
+  ctx.fillStyle = '#fff';
+  ctx.fillText(MARK, w * 0.945, h * 0.955);
   ctx.restore();
 }
 
@@ -73,7 +51,7 @@ function card(ctx, still, k, yellow) {
  * Encode a lap. `film(draw)` runs it, calling `await draw(canvas)` on each frame just drawn. Answers a File,
  * or null if `stopped()` said so on the way.
  */
-export async function filmReel({ canvas, film, seconds, yellow, onProgress = () => {}, stopped = () => false }) {
+export async function filmReel({ canvas, film, seconds, onProgress = () => {}, stopped = () => false }) {
   const {
     Output, Mp4OutputFormat, BufferTarget, CanvasSource, getFirstEncodableVideoCodec,
   } = await import('mediabunny');
@@ -86,7 +64,7 @@ export async function filmReel({ canvas, film, seconds, yellow, onProgress = () 
   output.addVideoTrack(track, { frameRate: SHARE_FPS });
   await output.start();
   const ctx = canvas.getContext('2d');
-  const total = Math.max(1, Math.round((seconds + CARD_HOLD) * SHARE_FPS));
+  const total = Math.max(1, Math.round(seconds * SHARE_FPS));
   let n = 0;
   const push = async () => {
     await track.add(n / SHARE_FPS, 1 / SHARE_FPS);
@@ -96,20 +74,10 @@ export async function filmReel({ canvas, film, seconds, yellow, onProgress = () 
   };
   let going = true;
   await film((source) => {
-    compose(ctx, source, yellow);
+    compose(ctx, source);
     const more = push();
     return more.then((ok) => { going = ok; return ok; });
   });
-  if (going) {
-    const still = document.createElement('canvas');
-    still.width = canvas.width;
-    still.height = canvas.height;
-    still.getContext('2d').drawImage(canvas, 0, 0);
-    for (let k = 1; going && k <= CARD_HOLD * SHARE_FPS; k++) {
-      card(ctx, still, Math.min(1, k / (CARD_IN * SHARE_FPS)), yellow);
-      going = await push();
-    }
-  }
   if (!going) { await output.cancel(); return null; }
   await output.finalize();
   return new File([output.target.buffer], 'rocket-rides.mp4', { type: 'video/mp4' });
@@ -128,7 +96,7 @@ export const SHARE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="
  * The Share button and what it opens. `begin()` readies the reel and answers `{ seconds, film }`, `end()`
  * hands the canvas back.
  */
-export function createReelShare({ begin, end, yellow }) {
+export function createReelShare({ begin, end }) {
   const button = () => {
     const node = el('button', 'reel-share');
     node.type = 'button';
@@ -198,7 +166,7 @@ export function createReelShare({ begin, end, yellow }) {
       const take = begin();
       try {
         const made = take && await filmReel({
-          canvas, yellow, ...take, stopped: () => mine !== job, onProgress: (k) => { bar.firstChild.style.width = `${k * 100}%`; },
+          canvas, ...take, stopped: () => mine !== job, onProgress: (k) => { bar.firstChild.style.width = `${k * 100}%`; },
         });
         if (mine !== job) return;
         if (!made) throw new Error('nothing to film');
