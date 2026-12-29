@@ -529,7 +529,9 @@ async function dumpInPage({ only, except, keysOnly, wantStill, look, tree }) {
       // The pie's fill shader (gpumarker.js `fillNodesOn`): the app draws it itself (flag 65536).
       pie: Boolean(mat.userData?.fill && geometries[gi].wall != null),
       alphaTest: mat.alphaTest ?? 0,
-      vertexColors: Boolean(mat.vertexColors),
+      // The mirror ball's shader reads its tiles' colour itself, so its material says it has none. The app
+      // paints each tile by rewriting that colour and has to be told to draw it, or the ball is plain white.
+      vertexColors: Boolean(mat.vertexColors) || o.name === 'taxi-part-disco-ball',
       // Drawn for its cost but not its look: a stencil-only mask (the ghost outlines), or a blended
       // effect whose alpha or shape comes from a shader of its own (rain, shafts, a patched
       // material like the manhole steam, which billboards its puffs in the vertex shader) that the

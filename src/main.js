@@ -1751,7 +1751,7 @@ function fitSavedParts() {
   garageParts.put(urlParts);
   wearParts();
 }
-/** Put what is fitted on the drawn taxi, and in the two places the sim reads it off the car. */
+/** Put what is fitted on the drawn taxi, and in the places the sim reads it off the car. */
 function wearParts() {
   const gear = taxiGear();
   wornParts = garageParts.parts();
@@ -1761,6 +1761,7 @@ function wearParts() {
   traffic.taxi.armor = gear.armor;
   traffic.taxi.monster = garageParts.level('monster') > 0;
   traffic.taxi.motor = gear.top * gear.loco;
+  traffic.taxi.archAir = gear.archAir;
   traffic.taxi.noseReach = traffic.taxiNoseReach();
   traffic.taxi.sidePipes = garageParts.level('jet') ? TAXI_ROCKET_PIPE : garageParts.level('engine') ? TAXI_SIDE_PIPES : null;
 }
@@ -2209,7 +2210,7 @@ const garageShop = garagePage || !garageShopOn || shot
     group: traffic.taxiGroup, taxi: traffic.taxi, setParts: traffic.setTaxiParts, partMesh: traffic.taxiPartMesh,
     updatePaint: traffic.updateTaxiPaint, rideHeight: traffic.taxiRideHeight,
     // Built further down; nothing here is touched before the taxi first turns in.
-    damage: { preview: (on) => taxiDamage.preview(on), smoke: (...args) => taxiDamage.smoke(...args) },
+    damage: { preview: (on) => taxiDamage.preview(on), smoke: (...args) => taxiDamage.smoke(...args), flash: (dt) => taxiDamage.flash(dt) },
     dust: { add: (...args) => dust.add(...args), burst: (...args) => dust.burst(...args), update: (dt) => dust.update(dt) },
     sparks: { burst: (...args) => sparks.burst(...args), update: (dt) => sparks.update(dt) },
     flame: { update: (...args) => locoFlame.update(...args) },
@@ -3523,9 +3524,9 @@ const plow = createPlow({
   }) : null,
   // Not until there is a good cover to clear (Tyler, 2026-12-02: "let's not spawn the snowplow until
   // there's a good snow cover on the ground"). In an Arcade snow spell that is the cover at the
-  // middle of the city, so the snow has spread over about half of it: 77 s into the spell from a
-  // start 0.7 of the way to a corner (measured off `coverAt`), so a 70-130 s spell gets it about half
-  // the time and one snow spell rolled after another always does. A Snow Day opens on 0.6 and never waits.
+  // middle of the city, so the snow has spread over about half of it: ~115 s into the spell from a
+  // start 0.7 of the way to a corner (measured off `coverAt`), so a 180-240 s spell always
+  // gets it, for its second half. A Snow Day opens on 0.6 and never waits.
   blocked: () => Boolean(shot) || traffic.taxi.staged
     || (weatherTurn !== null ? weatherTurn.coverAt(0, 0) : snow?.state.level ?? 0) < PLOW_COVER,
 });
@@ -4216,6 +4217,7 @@ const harborShips = createHarborShips(scene, makeRng(runSeed + 431), harbor?.ber
 const roadwork = createRoadwork(makeRng(runSeed + 177), scene, camera, { keepClear: donutSite?.carPoints ?? [] });
 // The ramp trucks planned beside free driving, and their cones, which go flying (game/ramptruck.js).
 const rampTrucks = createRampTrucks(scene, rampTruckPlan, makeRng(runSeed + 813));
+for (const mesh of rampTrucks.emissiveMeshes) markEmissive(mesh, 'siren');
 rampTrucks.onKnock(({ v }) => {
   sfx?.play('bump', { gain: Math.min(0.35, 0.12 + v * 0.008), rate: 1.25 + Math.random() * 0.2 });
 });
@@ -8529,6 +8531,7 @@ function showPaper(s, highlights) {
     reel: highlights ? reelFrame.node : null,
     share: highlights ? reelShare?.button() ?? null : null,
     onRetry: () => { if (!showUnlockedMoves(playAgain)) playAgain(); },
+    onMenu: quitToTitle,
     onReady: musicFadeClassic ? null : () => sfx?.fadeOutMusic(MUSIC_FADE_AT_HINT),
   });
   document.body.classList.add('game-over');
@@ -10877,12 +10880,7 @@ const pause = shot ? null : createPause({
   settings,
   // Quit abandons the run: a reload without the "Play again" skip flag lands back on the title —
   // but not through the logo smash again, which this player already watched on the way in.
-  onQuit: () => {
-    // On the same page, like Play again (`rerun`): back under the title with the city kept.
-    if (!rerunClassic && title) { rerun({ toTitle: true }); return; }
-    try { window.sessionStorage.setItem(SPLASH_SKIP_KEY, '1'); } catch { /* soft: they see the logo */ }
-    location.reload();
-  },
+  onQuit: () => quitToTitle(),
   onChange: (paused) => {
     // A pause with the gas still down would resume into a boost the player is no longer holding —
     // the pill's own pointer never comes back up, because the veil took the release. Same reason
@@ -11003,6 +11001,14 @@ const rerunClassic = new URLSearchParams(window.location.search).get('rerun') ==
 function playAgain() {
   if (rerunClassic || snowMismatch(runMode)) { skipTitleNextLoad(); location.reload(); return; }
   rerun();
+}
+
+/** Back to the title: the pause screen's Quit, and the front page's Main menu. */
+function quitToTitle() {
+  // On the same page, like Play again (`rerun`): back under the title with the city kept.
+  if (!rerunClassic && title) { rerun({ toTitle: true }); return; }
+  try { window.sessionStorage.setItem(SPLASH_SKIP_KEY, '1'); } catch { /* soft: they see the logo */ }
+  location.reload();
 }
 
 // The card on screen, for `rerun` to take down. Null between runs.
@@ -14374,7 +14380,7 @@ window.__taxi = {
     snapshot?.grab(PHOTO.END);
     return showFrontPage(hud.banner, {
       news: headlineFor({ ending: 'missed', shift: 4, need: 5, got: 4, ...run }), shift: 4, riders: 12, cash: 236,
-      city, photo: printer && printPhoto(snapshot?.photo()), onRetry: () => {}, ...opts,
+      city, photo: printer && printPhoto(snapshot?.photo()), onRetry: () => {}, onMenu: () => {}, ...opts,
     });
   },
   shiftStrips,

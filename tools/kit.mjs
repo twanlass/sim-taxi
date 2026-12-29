@@ -133,9 +133,6 @@ await page.evaluate(async () => {
     }
     arc.removeFromParent();
   }
-  // The mirror ball's shader reads its tiles' color itself, so its material says it has none. The app
-  // paints each tile by rewriting that color, and has to be told to draw it.
-  taxi.getObjectByName('taxi-part-disco-ball').material.vertexColors = true;
   // The ejected rider's flame hangs off whoever is flying, and off nobody until then.
   const flame = ejector.flame[0].parent;
   flame.visible = false;

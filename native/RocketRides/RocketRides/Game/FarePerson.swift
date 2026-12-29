@@ -79,6 +79,7 @@ final class FarePerson {
     private(set) var santa = false
     private(set) var carrying: String? = nil        // 'suitcase' | 'duffel' | (other kinds ride the chest)
     private(set) var luggageColor = "#FFFFFF"
+    private(set) var bagScale = 1.0
 
     init() {
         block = PEOPLE_CLASSIC ? nil : Person()
@@ -101,10 +102,18 @@ final class FarePerson {
     /// `kinds` is geometry/luggage.js's LUGGAGE_KINDS as far as the board deals them (LUGGAGE_ODDS).
     func setLuggage(_ kind: String? = nil, _ color: String = "#FFFFFF") {
         carrying = kind
+        bagScale = 1
         if carrying != nil { luggageColor = color }
         if let block { block.setLuggage(kind, color); return }
         bagPivot = Euler(0, 0, 0)
         hang()
+    }
+    /// Put the bag away: 1 is in the hand, 0 is gone until the next `setLuggage`.
+    func stowLuggage(_ k: Double) {
+        if carrying == nil { return }
+        if k <= 0 { setLuggage(nil); return }
+        bagScale = k
+        block?.stowLuggage(k)
     }
     private func runCycle(_ cadence: Double) -> Double {
         let legSwing = sin(cadence) * 0.95
