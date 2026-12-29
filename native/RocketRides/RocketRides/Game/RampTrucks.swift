@@ -5,7 +5,8 @@ import simd
 // the kerb, that traffic goes round (`setParkedRigs`, Sim/Traffic.swift) and the taxi drives up and
 // launches off (`ramps` in FreeDrive.swift, `planRampAir` in Sim/Air.swift). Two a city, in the same place
 // all run. Where they stand needs the built city, so the plan is baked: Data/game.json `rampTrucks`, with
-// each one's capsule in `capsules`. The trucks are the kit's own `ramp-trucks`; what runs here is the cones.
+// each one's capsule in `capsules`. The trucks are the kit's own `ramp-trucks`; what runs here is the cones and the
+// amber beacon flashing on each cab (`lit`, which Game.swift's `pose` puts on the kit's `ramp-truck-beacon`s).
 
 /// What free driving launches off (game/ramptruck.js `rampTruckLaunches`), and the lane it is parked in.
 struct RampLaunch {
@@ -29,6 +30,8 @@ private let CONE_KNOCK = 1.65
 private let CONE_G = 26.0
 /// Once the taxi is this far off, somebody has stood them up again.
 private let CONE_BACK = 70.0
+/// geometry/garbage.js `beaconLit`: the garbage truck's own flash (Game/Garbage.swift).
+private let BEACON_HZ = 2.5
 
 final class RampTrucks {
     static let poolName = "ramp-truck-cones"
@@ -44,6 +47,9 @@ final class RampTrucks {
     private(set) var cones: [Cone] = []
     private(set) var set = InstanceSet()
     var onKnock: (_ v: Double) -> Void = { _ in }
+    /// The lamps on the cabs, all the time.
+    private(set) var lit = true
+    private var clock = 0.0
     private let rng: Rng
 
     init(plan: [RampLaunch], rng: Rng) {
@@ -140,6 +146,8 @@ final class RampTrucks {
 
     func update(_ dt: Double, _ taxi: Car) {
         if dt <= 0 || cones.isEmpty { return }
+        clock += dt
+        lit = Int((clock * BEACON_HZ * 2).rounded(.down)) % 2 == 0
         var moved = false
         let low = airborneHeight(taxi) < 0.9 && abs(taxi.v) > 2 && !taxi.staged
         for n in cones.indices {

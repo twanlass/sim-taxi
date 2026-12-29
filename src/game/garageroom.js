@@ -664,6 +664,8 @@ export function createGarageVisit({
     fall.update(dt);
     glint?.update(dt);
 
+    // The sim is stopped in here, and the red pulse of a car near its end with it.
+    damage.flash(dt);
     // Hurt enough to smoke, unless something is being tried on: the plume stands right where the motor goes.
     // Twice as thick as on the street, where a car this size is 30 px long and the wisps are close together.
     if (visit.health < 1 && !on.length) damage.smoke(dt * 2, visit.health, { x: 0, y: group.position.y, z: 0, yaw: lift.spin });

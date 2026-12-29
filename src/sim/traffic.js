@@ -3802,6 +3802,8 @@ const TRUCK_CAB_LEN = TRUCK_LEN * 0.3;
 const TRUCK_CAB_X = TRUCK_LEN / 2 - TRUCK_CAB_LEN / 2 - 0.1; // 0.1 nose gap
 const TRUCK_CAB_Y = TRUCK_BASE_Y + 0.4 + 0.55;
 const TRUCK_RAKE = 0.5;   // how far the cab's top front edge sits behind its bottom one
+/** The middle of the cab's metal roof, on top of it: where a light would stand. */
+export const TRUCK_ROOF = { x: TRUCK_CAB_X - TRUCK_RAKE / 2, y: TRUCK_CAB_Y + 0.55 + 0.14 - 0.04 };
 // Exported for game/flatbed.js, which swaps one truck's box for an open deck in exactly this
 // footprint: the deck has to sit on the chassis top the box sat on, or it floats or sinks.
 // The box runs from its tail gap up to a set gap behind the cab, so its length follows the cab

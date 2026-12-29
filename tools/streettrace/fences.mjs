@@ -9,7 +9,7 @@
  *
  * Fences throw with `Math.random` on the web and a stream of their own on the app: here both are `makeRng(run + 963)`.
  *
- * Lines: `H` a hit, `K` a cone knocked; `F run.k` a piece that is moving; then the pools.
+ * Lines: `H` a hit, `K` a cone knocked, `B` whether the trucks' beacons are lit; `F run.k` a piece that is moving; then the pools.
  */
 import * as THREE from 'three';
 import { readFileSync } from 'node:fs';
@@ -79,6 +79,7 @@ export function run({ seed, run, every = 2, street, trace, scenarioPath }) {
     cones.update(DT, { x, z, yaw, v, staged: false, hopFrom: null });
     fences.update(DT, { x, z, yaw, v, crashed, staged: false }, ground);
     if (step % every) continue;
+    trace.line(step, 'B', 'beacon', cones.emissiveMeshes[0].visible);
     fences.runs.forEach((r) => {
       for (const p of r.pieces) {
         if (!r.moving.has(p)) continue;
