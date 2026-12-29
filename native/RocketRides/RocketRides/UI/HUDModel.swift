@@ -81,6 +81,8 @@ final class HUDModel: ObservableObject {
         var fill = 1.0
         /// A cop can see the taxi, so it is not falling.
         var seen = true
+        /// They are running from it (Game/Spook.swift).
+        var scared = false
     }
     @Published var heat: HeatState? = nil
     /// The one-use item in hand (itemslot.js), over the gas.

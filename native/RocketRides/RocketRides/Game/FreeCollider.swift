@@ -29,7 +29,10 @@ private let RAIL_ROUND = 0.25
 struct FreeBox { var cx: Double, cz: Double, hx: Double, hz: Double }
 struct FreePost { var x: Double, z: Double, r: Double }
 /// `wall`: a piece of the drawbridge's pillars and the ramps up to them, not something standing on the road.
-struct FreeCapsule { var ax: Double, az: Double, bx: Double, bz: Double, r: Double, wall = false }
+struct FreeCapsule { var ax: Double, az: Double, bx: Double, bz: Double, r: Double, wall = false
+    /// A parked ramp truck's: its place in the plan, which `FreeCollider.openRigs` goes by.
+    var rig: Int? = nil
+}
 /// One breakable length of wall (city/graveyard.js `WALL_SMASH`): its box, and whether it still stands.
 /// A class, so the collider and the wall (Game/GraveWall.swift) share the one `alive`.
 final class FreeChunk {
@@ -164,6 +167,9 @@ final class FreeCollider {
     /// only from within `WALL_NEAR` of the lot.
     private let standing: [FreeCapsule]
     private let walls: [FreeCapsule]
+    /// The ramp trucks a taxi lined up on the ramp drives up rather than into (the web's `capsule.open`).
+    var openRigs = Set<Int>()
+    private func open(_ c: FreeCapsule) -> Bool { c.rig.map { openRigs.contains($0) } ?? false }
     private let wallBox: (x0: Double, x1: Double, z0: Double, z1: Double)
     private static let WALL_NEAR = 8.0
     private let smooth: () -> Double
@@ -257,7 +263,7 @@ final class FreeCollider {
         // The railings go in after the union and only a little rounded (`RAIL_ROUND`).
         if railed, let w = water { free = smin(free, waterFree(x, z, w), RAIL_ROUND) }
         if let gate = extra() { free = smin(free, boxDistance(x, z, gate), k) }
-        for c in standing { free = smin(free, capsuleDistance(x, z, c), k) }
+        for c in standing where !open(c) { free = smin(free, capsuleDistance(x, z, c), k) }
         // `walls` are drawn to the line they are meant to be, so they join each other hard and the railings
         // as the railings do.
         if x > wallBox.x0 && x < wallBox.x1 && z > wallBox.z0 && z < wallBox.z1 {
@@ -309,7 +315,7 @@ final class FreeCollider {
         var post = Double.infinity
         for p in posts { post = min(post, jsHypot(x - p.x, z - p.z) - p.r) }
         var cap = Double.infinity
-        for c in capsules {
+        for c in capsules where !open(c) {
             let d = capsuleDistance(x, z, c)
             if c.wall { built = min(built, d) } else { cap = min(cap, d) }
         }

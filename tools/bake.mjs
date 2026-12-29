@@ -44,6 +44,8 @@ const GAP_FRAMES = 240; // 4 s at ?fixedstep
 // (game/wallbreak.js) is the same: two empty pools until the taxi goes through the wall.
 const MOVES_LATER = new Set(['truckBoxes', 'streetProps', 'hydrants', 'hydrant-water', 'garbage', 'drawbridge', 'lampPosts', 'lampHeads', 'depotWindows', 'Mesh', 'skid-marks', 'wet-tracks',
   'turf-tracks', 'graveyard-wall-rubble',
+  // The wooden fences and the ramp trucks' cones stand until the taxi comes through; a truck itself is the kit's too.
+  'fences', 'ramp-trucks',
   // The open and the camper bodies: a run whose traffic rolled none of a kind has it standing at nothing,
   // and a snowy or holiday city, which rolls its own, would then swap the live mesh for that (kit.mjs).
   'carConvertible', 'carConvertibleInterior', 'carWestfalia']);

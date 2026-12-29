@@ -27,6 +27,8 @@ let COMBO_STEPS: [String: ComboStep] = [
     "hydrant": ComboStep(label: ["Water Works"], step: [0.5]),
     // Through the café tables on the square by the V, however many of them (SmashPay holds it to one).
     "square": ComboStep(label: ["Check, Please!"], step: [0.5]),
+    // Through a wooden fence (FenceSmash.swift), the first time for each one in a run.
+    "fence": ComboStep(label: ["Knock Knock"], step: [0.5]),
     // Picking up a rider a robo-taxi had locked on to (Arcade's rider race).
     "snatch": ComboStep(label: ["Snatched!"], step: [0.5]),
 ]

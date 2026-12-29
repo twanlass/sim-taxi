@@ -98,6 +98,7 @@ enum UIPalette {
     static let charge: UInt32 = 0xFF7A6B       // .earning.is-charge, money-charge
     static let alarm: UInt32 = 0xFF5A4A        // strikes, the low shift clock, heatSeen
     static let heatHidden: UInt32 = 0x7FD3FF
+    static let spookOrb: UInt32 = 0xB68CFF     // the heat's label while the cops run from the taxi
     static let combo: UInt32 = 0xB27CFF        // .earning.run-combo
     static let stolen: UInt32 = 0x3FE9FF
     static let made: UInt32 = 0x6BE36B         // #day-goal.is-made

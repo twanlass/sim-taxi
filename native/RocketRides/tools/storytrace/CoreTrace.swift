@@ -91,6 +91,7 @@ final class CoreCtl {
     // The scripts' own notes (core.mjs sets them on `ctl` by name).
     var caughtAt: Int? = nil, reset = false, rams: Int? = nil, hid = false
     var blockFrom: Int? = nil, released = 0, entered: Int? = nil, handed = false, asked = false
+    var pills = 0, pillAt: Int? = nil, gloved = false
     var bustAt: Int? = nil, busy = false, thinned = false, cut: Int? = nil
     init(arng: Rng) { self.arng = arng }
     func ev(_ type: String, _ detail: [(String, J)] = []) { events.append(.o([("type", .s(type))] + detail)) }
@@ -107,6 +108,7 @@ final class CoreWorld {
     var robbery: Robbery? = nil
     var fares: FareSystem? = nil
     var arrest: StubArrest? = nil
+    var spook: Spook? = nil
     let ctl: CoreCtl
     let story: [String: Any]
     init(traffic: Traffic, police: Police, ctl: CoreCtl, story: [String: Any]) {
@@ -138,6 +140,8 @@ struct CoreScript {
     var robbery = false
     /// The getaway is the heat chase; without it, the four checkpoints.
     var heat = false
+    /// The getaway's pill as well (Game/Spook.swift).
+    var spook = false
     /// How fast the heat falls out of sight (the chameleon paint's 2).
     var slip = 1.0
     /// core.mjs `script.runOffset`: the same harness on another run seed.
@@ -165,7 +169,9 @@ private func corePlay(_ ctx: TraceCtx, _ script: CoreScript) {
     setClosedLanes([], "roadwork")
     CopNotes.reset()
     let story = try! JSONSerialization.jsonObject(with: Data(contentsOf: ctx.data.appendingPathComponent("story.json"))) as! [String: Any]
-    let traffic = Traffic(net: net, rng: Rng(run + 44), count: 24, maxCars: 24, truckChance: TRUCK_CHANCE, minTrucks: 1, classicChance: CLASSIC_CHANCE)
+    // The ghosts are copied off the traffic's own pools, so those have to be drawn.
+    let rig = script.spook ? try! Rig.load(ctx.data.appendingPathComponent("sim.json")) : nil
+    let traffic = Traffic(net: net, rng: Rng(run + 44), count: 24, maxCars: 24, truckChance: TRUCK_CHANCE, minTrucks: 1, classicChance: CLASSIC_CHANCE, rig: rig)
     let police = Police(patrolLights: false)
     let ctl = CoreCtl(arng: Rng(run + 1000))
     let W = CoreWorld(traffic: traffic, police: police, ctl: ctl, story: story)
@@ -259,6 +265,15 @@ private func corePlay(_ ctx: TraceCtx, _ script: CoreScript) {
                                    canOffer: { W.robbery!.canOffer() }, tight: true))
     }
 
+    if script.spook {
+        let s = Spook(taxi: taxi, traffic: traffic, robbery: W.robbery!, rng: Rng(run + 947), fxRng: Rng(run + 948), inShot: inShot)
+        s.onTake = { x, z in ctl.ev("take", [("at", ctNums([x, z]))]) }
+        s.onCatch = { pay in ctl.ev("catch", [("pay", J.num(pay))]); W.fares!.credit(Double(pay)) }
+        s.onShut = { x, z in ctl.ev("shut", [("at", ctNums([x, z]))]) }
+        s.onPop = { x, z in ctl.ev("pop", [("at", ctNums([x, z]))]) }
+        W.spook = s
+    }
+
     func carOf(_ c: Car) -> [(String, J)] {
         [("idx", W.carIndex(c)), ("at", .s(c.state == "turn" ? c.turn!.id : c.lane.id)), ("state", .s(c.state)),
          ("x", J.num(c.x)), ("z", J.num(c.z)), ("yaw", J.num(c.yaw)), ("v", J.num(c.v)), ("d", J.num(c.d)), ("i", J.num(c.i)), ("j", J.num(c.j)),
@@ -305,6 +320,22 @@ private func corePlay(_ ctx: TraceCtx, _ script: CoreScript) {
         ]
         W.arrest?.log = []
         copLaid = []
+        if let spook = W.spook, let robbery = W.robbery {
+            let s = spook.state
+            let pools = spook.instances()
+            func poolOf(_ name: String) -> J {
+                let set = pools[name]!
+                return .a([J.num(set.count), .o([("f32", .a((Array(set.matrices.prefix(set.count * 16)) + (name == "spook-gulp" ? [] : Array(set.colors.prefix(set.count * 3)))).map { J.num(Double($0)) }))])])
+            }
+            out.append(("spook", .o([
+                ("orb", s.orb == nil ? .null : ctNums([s.orb!.x, s.orb!.z])), ("taken", .b(s.taken)), ("caught", J.num(s.caught)),
+                ("grown", s.orb == nil ? .null : J.num(spook.grown)), ("y", s.orb == nil ? .null : J.num(spook.height)),
+                ("chomp", J.num(taxi.chompT)), ("pitch", J.num(taxi.shownPitch)),
+                ("cops", .a(traffic.policeCars.map { .a([.b($0.spooked), .b($0.scared), .b($0.beaten), J.num($0.instanceIndex)]) })),
+                ("left", J.num(robbery.state.spook)), ("eaten", J.num(robbery.state.eaten)),
+                ("pools", .a(["spook-shells", "spook-faces", "spook-gulp", "spook-waves", "spook-motes", "spook-souls"].map(poolOf))),
+            ])))
+        }
         if let robbery = W.robbery, let fares = W.fares {
             let r = robbery.state
             out.append(("robbery", .o([
@@ -366,9 +397,10 @@ private func corePlay(_ ctx: TraceCtx, _ script: CoreScript) {
         taxi.boost = ctl.loco && !taxi.staged && !taxi.crashed
         taxi.braking = ctl.brake
         traffic.update(CT_DT)
+        W.spook?.update(CT_DT)
         W.patrol.update(CT_DT, boosting: ctl.loco && !ctl.gameOver)
         if let robbery = W.robbery, robbery.state.active && robbery.state.alarmed && !ctl.gameOver {
-            if let cop = W.getawayPin.update(CT_DT, traffic.policeCars.filter { !$0.patrol && !CopNotes.of($0).arrest && !$0.staged }) {
+            if let cop = W.getawayPin.update(CT_DT, traffic.policeCars.filter { !$0.patrol && !CopNotes.of($0).arrest && !$0.staged && !$0.spooked && !$0.beaten && !$0.spunOut }) {
                 let ram = ramOf(cop, taxi)
                 holdArrest(cop)
                 W.getawayPin.reset()
@@ -569,6 +601,31 @@ let coreScenarios: [String: Scenario] = [
     "robbery-noquest": { ctx in corePlay(ctx, CoreScript(robbery: true, quest: false, frames: 60 * 300, tail: 600, setup: { W in W.fares!.state.delivered = 2 }, input: { W in
         W.ctl.loco = W.robbery!.state.alarmed
     }, done: { W in W.robbery!.state.count >= 2 })) },
+    "robbery-spook": { ctx in corePlay(ctx, CoreScript(robbery: true, heat: true, spook: true, frames: 60 * 200, setup: { W in W.fares!.state.delivered = 2 }, input: { W in
+        let ctl = W.ctl, robbery = W.robbery!, spook = W.spook!, taxi = W.taxi
+        ctl.loco = robbery.state.alarmed
+        ctl.target = nil
+        if robbery.state.spook > 0 {
+            func off(_ c: Car) -> Double { hypot(c.x - taxi.x, c.z - taxi.z) }
+            if let near = W.traffic.policeCars.filter({ $0.spooked && !$0.crashed }).min(by: { off($0) < off($1) }) {
+                ctl.target = Spot(i: near.i, j: near.j)
+                if ctl.pills == 2 && !ctl.gloved && robbery.state.spook < 6 {
+                    ctl.gloved = true
+                    near.gloved = true
+                    ctl.ev("glove", [("cop", W.carIndex(near))])
+                }
+            }
+            ctl.pillAt = ctl.frame + 120
+        } else if robbery.state.alarmed && (spook.state.orb != nil || spook.state.taken) && ctl.pills < 3 {
+            if ctl.pillAt == nil { ctl.pillAt = ctl.frame + 120 }
+            if ctl.frame >= ctl.pillAt! {
+                ctl.pills += 1
+                ctl.pillAt = ctl.frame + 240
+                spook.place(XZ(x: taxi.x + cos(taxi.yaw) * 12, z: taxi.z - sin(taxi.yaw) * 12))
+                ctl.ev("put")
+            }
+        }
+    }, done: { W in W.robbery!.state.count >= 1 && !W.robbery!.state.active && W.traffic.policeCars.allSatisfy { $0.patrol } })) },
     "robbery-pairs": { ctx in corePlay(ctx, CoreScript(robbery: true, runOffset: 14, frames: 60 * 240, setup: { W in W.fares!.state.delivered = 2 }, input: { W in
         W.ctl.loco = W.robbery!.state.alarmed && (W.ctl.frame % 600) < 300
     }, done: { W in W.robbery!.state.count >= 1 && !W.robbery!.state.active && W.traffic.policeCars.allSatisfy { $0.patrol } })) },

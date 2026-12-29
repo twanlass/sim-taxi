@@ -137,9 +137,10 @@ function capsuleOf(p) {
   return { ax: a.x, az: a.z, bx: b.x, bz: b.z, r, open: false };
 }
 
+/** The lane each is in, and from where to where along it: `setParkedRigs`'s, which the native app's bake reads too. */
+export const rampTruckRigs = (plan) => plan.map((p) => ({ lane: p.lane.id, s0: CONES[0][0] + 0.6, s1: TOE_S + RIG_LEN }));
 /** Tell traffic to go round them. Its own call, so a tool can plan a city without moving its cars. */
-export const parkRampTrucks = (plan) => setParkedRigs(plan.map((p) => (
-  { lane: p.lane.id, s0: CONES[0][0] + 0.6, s1: TOE_S + RIG_LEN })));
+export const parkRampTrucks = (plan) => setParkedRigs(rampTruckRigs(plan));
 
 export function createRampTrucks(scene, plan, rng) {
   const group = new THREE.Group();
