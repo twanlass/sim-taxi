@@ -873,7 +873,7 @@
         position: fixed; z-index: 20;
         left: calc(var(--gas-left) + var(--gas-d) + var(--pedal-gap) + (var(--brake-d) - 42px) / 2);
         bottom: calc(var(--ctl-bottom) + (var(--gas-d) - 42px) / 2);
-        display: flex; flex-direction: column-reverse; gap: 8px;
+        display: flex; flex-direction: column-reverse; align-items: center; gap: 8px; width: 42px;
         pointer-events: none; user-select: none;
       }
       /* Who is aboard (game/ridechip.js): the glyph they wore on the kerb, in its color. Out of the row while the seat is empty, so a load
@@ -882,6 +882,12 @@
       #ride-chip:not(.is-on) { display: none; }
       #ride-chip.is-on { animation: item-in 0.4s cubic-bezier(0.34, 1.56, 0.64, 1); }
       #ride-chip svg { display: block; width: 34px; height: 34px; overflow: visible; }
+      /* The live portrait: a disc in the drop-off's color with the riders cropped to it, their heads over its top edge. The
+         canvas is clipped to the disc's bottom half and open above it (game/ridechip.js). */
+      #ride-chip.is-portrait { width: auto; height: 56px; margin: 10px 0 0; }
+      @media (orientation: landscape) { body.steer-stick #ride-chip.is-portrait { margin: -7px 0; } }
+      #ride-chip .ride-disc { position: relative; box-sizing: content-box; height: 52px; border: 2px solid #000; border-radius: 28px; }
+      #ride-chip .ride-disc canvas { position: absolute; bottom: 0; display: block; }
       @media (prefers-reduced-motion: reduce) { #ride-chip.is-on { animation: none; } }
       /* **The box and nothing else.** No disc behind it, no rim around it. A rider chip needs its
          disc because the ring around it is a clock and a clock needs a dial to be read against; the
@@ -1642,7 +1648,7 @@
          48px of that the thumb does. Upright there is no room before the pedals, so it stays over the brake. */
       @media (orientation: landscape) {
         body.steer-stick #cargo-dock, body.gas-pedal.steer-stick #cargo-dock {
-          left: calc(var(--ctl-left) + var(--stick-d) + 54px); flex-direction: row;
+          left: calc(var(--ctl-left) + var(--stick-d) + 54px); flex-direction: row; width: auto;
           bottom: calc(var(--ctl-bottom) + (var(--stick-d) - 42px) / 2);
         }
       }
