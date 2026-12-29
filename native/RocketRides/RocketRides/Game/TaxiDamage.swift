@@ -22,7 +22,18 @@ private let PULSE_EVERY = 1.5
 private let PULSE_BEAT = 0.27
 private let PULSE_GAP = 0.33
 private let PULSE_PEAK = 0.6
-func criticalPulse(_ t: Double) -> Double {
+// The last-hit pulse: even and fast, from the HP a rear-end takes (24, or 12 with the ram bar on).
+let LAST_HIT = 0.24
+private let LAST_EVERY = 0.4
+private let LAST_BEAT = 0.32
+private let LAST_PEAK = 0.75
+func criticalPulse(_ t: Double, _ last: Bool = false) -> Double {
+    if last {
+        let at = t.truncatingRemainder(dividingBy: LAST_EVERY)
+        if at >= LAST_BEAT { return 0 }
+        let s = sin(Double.pi * (at / LAST_BEAT))
+        return LAST_PEAK * s * s
+    }
     let at = t.truncatingRemainder(dividingBy: PULSE_EVERY)
     let beat = at < PULSE_GAP ? at : at - PULSE_GAP
     if beat >= PULSE_BEAT { return 0 }
@@ -158,6 +169,8 @@ final class TaxiDamage {
         self.fx = fx; self.roadY = roadY; self.rng = rng
     }
     private func fraction() -> Double { (taxi.hp ?? maxHp) / maxHp }
+    /// Whether the next square hit is the wreck: which of the two red pulses the car wears.
+    func lastHit() -> Bool { hits > 0 && fraction() <= armored(LAST_HIT, taxi.armor) }
     private func bump(_ key: String) {
         if let k = corners.firstIndex(where: { $0.key == key }) { corners[k].n += 1 } else { corners.append((key, 1)) }
     }
@@ -208,7 +221,7 @@ final class TaxiDamage {
         boot.v -= BOOT_HIT_KICK
         if hood.open {
             hood.v -= BOOT_HIT_KICK
-        } else if rearEnd {
+        } else if rearEnd || fraction() <= SMOKE_FRACTION {
             hood.open = true
             hood.angle = 0
             hood.v = HOOD_POP
@@ -265,10 +278,10 @@ final class TaxiDamage {
             let s = sin(Double.pi * 2 * min(1, flashT / FLASH_TIME))
             damage.setFlash(flashT < FLASH_TIME && !mended ? TD_FLASH_PEAK * s * s : 0)
             // The hit's own flash has the paint; the pulse opens on its rest once that is done.
-            if pulseT >= 0 { pulseT = PULSE_GAP + PULSE_BEAT }
+            if pulseT >= 0 { pulseT = lastHit() ? LAST_BEAT : PULSE_GAP + PULSE_BEAT }
         } else if hits > 0 && !mended && fraction() <= CRITICAL {
             pulseT = pulseT < 0 ? 0 : pulseT + dt
-            damage.setFlash(criticalPulse(pulseT))
+            damage.setFlash(criticalPulse(pulseT, lastHit()))
         } else if pulseT >= 0 {
             pulseT = -1
             damage.setFlash(0)

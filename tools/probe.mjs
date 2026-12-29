@@ -150,7 +150,7 @@ import { FEZ } from '../src/geometry/rooftoys.js';
 import { crestGeometry, SPIKE_COUNT } from '../src/geometry/mohawk.js';
 import { createDisco, dancingAt, DANCE_REACH } from '../src/game/disco.js';
 import { createCollisions, TAXI_HP, bumpDamage, hitImpact, impactDamage, penetration, setCrush, setCrushSplash, CRUSH_SPLASH } from '../src/sim/collisions.js';
-import { createTaxiDamage } from '../src/game/taxidamage.js';
+import { createTaxiDamage, LAST_HIT } from '../src/game/taxidamage.js';
 import { createCarDamage } from '../src/game/cardamage.js';
 import { BODY_TOP } from '../src/geometry/damage.js';
 import { BUMPER_H as BUMPER_H_PROBE, bumperLength as bumperLengthProbe } from '../src/geometry/bumpers.js';
@@ -26552,6 +26552,34 @@ let chopperOrder; // likewise
   check('the taxi beats red at 34 HP and not at 35, resting between, and stops when mended or wrecked',
     above === 0 && Math.max(...at) > 0.4 && lit > 0.2 && lit < 0.5 && Math.max(...mended) === 0 && red === 0,
     `peak ${Math.max(...at).toFixed(2)}, lit ${(lit * 100).toFixed(0)}% of the time`);
+
+  // The two reds: beats counted over the same three seconds, either side of a rear-end's 24 HP, and with
+  // the ram bar on, where that hit costs 12.
+  const beats = (hp, armor) => {
+    pTaxi.armor = armor;
+    pDamage.reset();
+    pTaxi.hp = hp;
+    pDamage.hit(1, 0.5);
+    reds(hp);
+    const run = reds(hp);
+    return run.filter((r, i) => i && r > 0.1 && run[i - 1] <= 0.1).length;
+  };
+  const counts = [beats(25, 0), beats(24, 0), beats(24, 1), beats(12, 1)];
+  check('the red beats fast once a rear-end would be the wreck: at 24 HP, or 12 behind the ram bar',
+    LAST_HIT * TAXI_HP === impactDamage(10.5) && counts[0] <= 4 && counts[1] >= 7 && counts[2] <= 4 && counts[3] >= 7
+      && counts[1] <= 9, // three a second is the photosensitivity limit
+    `beats in 3 s: ${counts.join(', ')}`);
+
+  // The bonnet, on a hit in the flank: shut above the smoke line and up from it.
+  const hoodAt = (hp, rearEnd = false) => {
+    pTaxi.armor = 0;
+    pDamage.reset();
+    pTaxi.hp = hp;
+    pDamage.hit(0.2, 1, { rearEnd });
+    return pDamage.hoodAngle() !== null;
+  };
+  check('any hit that leaves 60 HP or less pops the hood, and a rear-end pops it sooner',
+    !hoodAt(61) && hoodAt(60) && hoodAt(90, true));
 }
 
 // --- The bag piles and the garbage truck (game/garbage.js) --------------------------------------
