@@ -1,14 +1,12 @@
-// The taxi's Santa hat: an oversized one on the back of the roof, worn whenever the city is dressed
+// The taxi's Santa hat: an oversized one in the middle of the roof, worn whenever the city is dressed
 // for the holidays (the snow — Story's Snow Day, or `?snow`). Tyler, 2026-12-02: "Give the taxi a
 // Santa hat, like an oversized Santa hat that sits on top of the car."
 //
 // **Instead of the roof sign** (geometry/roofsign.js), as any hat on the roof is. The two stood in a row
 // until 2026-12-28, the sign moved 0.32 up to the front, and on the street taxi's roof that put it over
-// the windshield: Tyler, "sort of hanging off the front of the car". The hat keeps to the back of the roof.
-// The roof's flat top runs -0.7 to 0.48 along the car (streettaxi.js) and the hat's band is 1.18 across,
-// so the band hangs ~0.45 off the back edge — a brim
-// over the rear window, which is what makes it read as a hat sat *on* the car rather than a cone
-// glued to it.
+// the windshield: Tyler, "sort of hanging off the front of the car". The roof's flat top runs -0.7 to 0.48 along
+// the car (streettaxi.js) and the hat's band is 1.18 across, so it fills the roof edge to edge. It hung ~0.45 off the
+// back until Tyler, 2026-12-28: "move the santa hat forward so it's sitting more centered on the roof".
 //
 // **Two meshes, two draws, smooth normals.** The fur band is one; the bent red cone and its pom-pom are the other,
 // all under `propMaterial()` (`santaHatRed`, a step brighter than Santa's coat, and his `santaFur`),
@@ -41,8 +39,8 @@ export const santaHatOn = () => SANTA_HAT && holiday;
 /** The whole hat, about its base. 1.25 after the first shot: at 1 it read as a hat the car's size,
  *  not an oversized one. */
 export const HAT_SCALE = 1.25;
-/** Where the hat stands along the car (car-local x, + is the nose). */
-export const HAT_X = -0.57;
+/** Where the hat stands along the car (car-local x, + is the nose): the middle of the roof's flat top. */
+export const HAT_X = -0.11;
 
 export const BAND_R = 0.47;
 const BAND_H = 0.2;

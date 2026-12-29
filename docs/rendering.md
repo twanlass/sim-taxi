@@ -2491,7 +2491,7 @@ About a third of the others are children, at three-quarter size. `?skating=class
 ([history](rendering-history.md#the-rink-skaters-in-lanes-until-2026-12-22)).
 
 **The taxi wears a Santa hat** (`geometry/santahat.js`, `setSantaHat` from main.js beside
-`setHoliday`): an oversized one, ~14px tall at play zoom over a ~31px car, on the back of the roof
+`setHoliday`): an oversized one, ~14px tall at play zoom over a ~31px car, in the middle of the roof
 with its tip and pom-pom flopping back over the boot. The roof sign comes off for it, as for any
 hat on the roof: until 2026-12-28 the sign stood in front of it instead, over the windshield. Fur band, bent red cone (a hand-wound tube the probe checks face by face)
 and pom in Santa's own `santaRed`/`santaFur`, matte. Smooth normals. The band stays put and the cone leans on an

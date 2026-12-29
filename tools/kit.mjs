@@ -83,7 +83,7 @@ await page.evaluate(() => {
 });
 // The rest of the shop's parts (Game/PartsMesh.swift), the same way. The hats go on first, by themselves:
 // a hat hangs off whatever is on the roof, and the app wants it on the bare one. Two things differ from the
-// web's: the glove's coil, the seat's, the goose's neck and the dog's ears and tongue and the mohawk's hair and the fez's tassel are put back straight, as they are built, since the app
+// web's: the glove's coil, the seat's, the goose's neck and the dog's ears and tongue and the mohawk's hair, the fez's tassel and the sombrero's balls are put back straight, as they are built, since the app
 // bends them itself, and an arc's eight bolts are a node each, where the web draws a run of one geometry.
 await page.evaluate(async () => {
   const { traffic, scene, magnet, ejector } = window.__taxi;
@@ -93,6 +93,7 @@ await page.evaluate(async () => {
   const { dogEarGeometry, dogTongueGeometry } = await import('/src/geometry/dogears.js');
   const { crestGeometry } = await import('/src/geometry/mohawk.js');
   const { tasselGeometry } = await import('/src/geometry/fez.js');
+  const { bobblesGeometry } = await import('/src/geometry/bobbles.js');
   const { markEmissive } = await import('/src/game/bloom.js');
   const taxi = scene.getObjectByName('taxi');
   const hats = ['sombrero', 'beanie', 'cowboy', 'dog', 'mohawk', 'fez'];
@@ -104,7 +105,7 @@ await page.evaluate(async () => {
   for (const id of hats) if (taxi.getObjectByName(`taxi-part-${id}`).parent !== taxi) throw new Error(`kit: the ${id} is not on the roof`);
   for (const [name, make] of [['taxi-part-glove-spring', gloveSpringGeometry], ['taxi-part-seat-spring', seatSpringGeometry],
     ['taxi-part-goose-neck', gooseNeckGeometry], ['taxi-part-dog-ear-left', () => dogEarGeometry(-1)],
-    ['taxi-part-dog-ear-right', () => dogEarGeometry(1)], ['taxi-part-dog-tongue', dogTongueGeometry], ['taxi-part-mohawk-crest', crestGeometry], ['taxi-part-fez-tassel', tasselGeometry]]) {
+    ['taxi-part-dog-ear-right', () => dogEarGeometry(1)], ['taxi-part-dog-tongue', dogTongueGeometry], ['taxi-part-mohawk-crest', crestGeometry], ['taxi-part-fez-tassel', tasselGeometry], ['taxi-part-sombrero-balls', bobblesGeometry]]) {
     const bent = taxi.getObjectByName(name).geometry;
     const straight = make();
     if (bent.attributes.position.count !== straight.attributes.position.count) throw new Error(`kit: ${name} is not fitted`);

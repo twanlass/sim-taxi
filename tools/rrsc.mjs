@@ -742,7 +742,14 @@ export function swapSubtree(dump, part, name, { worn = false } = {}) {
   for (const i of news) {
     const n = part.header.nodes[i];
     const old = [...left].find((o) => shape(h.nodes[o]) === shape(n) && (i === part.root || h.nodes[o].parent === inKit.get(n.parent)));
-    if (old !== undefined) { inKit.set(i, old); left.delete(old); } else if (n.type !== 'Mesh') odd = true;
+    if (old !== undefined) { inKit.set(i, old); left.delete(old); } else if (n.type !== 'Mesh' && !worn) odd = true;
+  }
+  if (worn) {
+    for (const o of left) {
+      if (h.nodes[o].type !== 'Mesh') odd = true;
+      Object.assign(h.nodes[o], { name: `retired-${h.nodes[o].name}`, visible: false });
+    }
+    left.clear();
   }
   if (left.size || odd) throw new Error(`${name}: the kit's nodes and the game's differ, re-bake instead`);
   // Graft the new one in, take its geometries and drop its nodes and draws again.
@@ -776,6 +783,58 @@ export function swapSubtree(dump, part, name, { worn = false } = {}) {
 }
 
 /** Writes an RRSC file. Returns the sha256 of what was written. */
+const GEOMETRY_BYTES = { position: 12, normal: 12, color: 12, uv: 8, wall: 4, mat: 16, finish: 4, alpha: 4, pane: 16 };
+
+/**
+ * Cuts the geometries no draw uses any more out of the blob: every part grafted over (`swapSubtree`) leaves its old
+ * one behind, and the kit is 6 MB short of the largest file GitHub takes. The geometries keep their numbers, empty.
+ */
+export function compact(dump) {
+  const h = dump.header;
+  const used = new Set(h.draws.map((d) => d.geometry));
+  const fields = (g) => [...Object.entries(GEOMETRY_BYTES).map(([k, n]) => [k, n * g.vertices]), ['index', 4 * g.indices]].filter(([k]) => g[k] != null);
+  // A graft from before `finish` was copied points at bytes that are not its own, so what a live one reads stays.
+  const live = h.geometries.flatMap((g, i) => (used.has(i) ? fields(g).map(([k, n]) => [g[k], g[k] + n]) : []));
+  const holes = h.geometries.flatMap((g, i) => (used.has(i) ? [] : fields(g).map(([k, n]) => [g[k], g[k] + n + ((4 - (n % 4)) % 4)])))
+    .filter(([a, b]) => b > a && !live.some(([c, d]) => a < d && c < b)).sort((a, b) => a[0] - b[0]);
+  // Everything else in the header that points into the blob.
+  const others = [...h.textures.map((t) => [t, 'offset']), ...h.draws.flatMap((d) => ['instanceMatrix', 'instanceColor'].filter((k) => d[k] != null).map((k) => [d, k])),
+    [h.look?.grade, 'lut'], [h.look?.roadPaint, 'offset'], [h.look?.water?.uniforms, 'uWaterShore']].filter(([o, k]) => typeof o?.[k] === 'number');
+  const known = new Set(others.map(([o, k]) => o[k]));
+  for (const g of h.geometries) for (const [k] of fields(g)) known.add(g[k]);
+  const check = (v, at) => {
+    if (typeof v === 'number') {
+      if (Number.isInteger(v) && v > 3e5 && !known.has(v)) throw new Error(`compact: ${at} may be an offset it does not know`);
+    } else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) check(x, `${at}.${k}`);
+  };
+  check({ ...h, nodes: null }, 'header');
+  const chunks = [];
+  const cuts = [];
+  let at = 0;
+  let gone = 0;
+  for (const [a, b] of holes) {
+    if (a < at) throw new Error('compact: two geometries share their bytes');
+    chunks.push(dump.blob.subarray(at, a));
+    gone += b - a;
+    cuts.push([a, b, gone]);
+    at = b;
+  }
+  chunks.push(dump.blob.subarray(at));
+  const move = (o, k) => {
+    const from = o[k];
+    let less = 0;
+    for (const [a, b, n] of cuts) { if (a >= from) break; if (from < b) throw new Error('compact: something still in use lies in a hole'); less = n; }
+    o[k] = from - less;
+  };
+  h.geometries.forEach((g, i) => {
+    if (used.has(i)) for (const [k] of fields(g)) move(g, k);
+    else { for (const [k] of fields(g)) g[k] = 0; g.vertices = 0; g.indices = 0; }
+  });
+  for (const [o, k] of others) move(o, k);
+  dump.blob = Buffer.concat(chunks);
+  return gone;
+}
+
 export async function writeRRSC(path, header, blob) {
   const json = Buffer.from(JSON.stringify(header));
   const pad = (4 - (json.length % 4)) % 4;
