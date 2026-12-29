@@ -80,6 +80,9 @@ const FACING = 0.45;
 /** Once it has landed, the rocket lights and the magnet is switched on: how long after, and how long the fire lasts. */
 const LIT = { jet: 0.3, magnet: 0.26, burn: 0.6 };
 const PAID_FOR = 1.2;     // how long the stamp stays down
+/** With a page to come it stays this much longer, the cards with it: a look at what was bought first (Tyler, 2026-12-29:
+ * "a little delay between the purchase and this modal"). */
+const LESSON_AFTER = 1;
 /** Parts paid for together land one after another: the first this long after, and then this far apart. */
 const LANDS = { first: 0.2, each: 0.23 };
 const IDLE_AFTER = 2.6;   // seconds alone before the lift starts to turn by itself
@@ -165,6 +168,8 @@ export function createGarageVisit({
   let owed = null;       // a repair paid for and not done yet
   let clock = 0;
   let leaving = false;
+  let lesson = null;     // a page about something just bought, `show(parent, { onClose })`, once the cards have landed
+  let page = null;       // the same while it is up
   let rolling = false;
   let idle = 0;
   let dragging = false;
@@ -452,7 +457,7 @@ export function createGarageVisit({
     if (calm()) still();
   }
   function pay() {
-    if (!visit || leaving || paid > 0 || !on.length) return;
+    if (!visit || leaving || page || paid > 0 || !on.length) return;
     const sum = total();
     if (sum > visit.cash) { bill.shakeTotal(); return; }
     // Buying is no reason to stop a repair that is still going, or most of them would never be seen.
@@ -467,6 +472,7 @@ export function createGarageVisit({
       owed = () => hooks.onPay([REPAIR_ID]);
     }
     if (parts.length < ids.length) visit.health = 1;
+    lesson = hooks.onLesson?.(parts) ?? lesson;
     for (const id of parts) {
       const old = replaces(visit.own, id);
       if (old) visit.sold = visit.sold.filter((s) => s !== old);
@@ -477,7 +483,7 @@ export function createGarageVisit({
     // The deck throws its cards at the car, and the invoice is stamped once.
     lands = bill.deck ? ids.map((_, i) => clock + LANDS.first + i * LANDS.each) : [];
     cost = sum;
-    paid = PAID_FOR;
+    paid = PAID_FOR + (lesson ? LESSON_AFTER : 0);
     const had = visit.cash;
     visit.cash -= sum;
     draw();
@@ -508,8 +514,18 @@ export function createGarageVisit({
     draw();
     bill.spend(had, visit.cash);
   }
+  /** The page about what was just bought, and then `after`. */
+  function teach(after = () => {}) {
+    const show = lesson;
+    lesson = null;
+    dragging = false;
+    page = show(bill.root, { onClose() { page = null; idle = 0; bill.cover?.(null); after(); } });
+    bill.cover?.(() => page?.tap());
+  }
   function leave() {
-    if (!visit || leaving) return;
+    if (!visit || leaving || page) return;
+    // Out of the door before the cards had landed: it is read on the way.
+    if (lesson) { teach(leave); return; }
     leaving = true;
     finish();
     bill.away(true);
@@ -687,6 +703,8 @@ export function createGarageVisit({
       paid -= dt;
       if (paid <= 0) { paid = 0; draw(); }
     }
+    // Read once the cards are on the car and the fight over a repair is out of the way.
+    if (lesson && !page && paid <= 0 && !act && !leaving) teach();
     bill.readPad();
   }
 
@@ -737,6 +755,10 @@ export function createGarageVisit({
   }
   function close() {
     const { onLeave } = hooks;
+    page?.close();
+    page = null;
+    lesson = null;
+    bill.cover?.(null);
     if (on.includes(REPAIR_ID)) damage.preview(false);
     if (on.length) setParts(visit.own);
     on = [];
@@ -769,7 +791,8 @@ export function createGarageVisit({
      * Open on a black screen. `visit` is `{ cash, parts, offer, health, no, flat }`: `parts` the ones fitted
      * and `offer` what is for sale (`offer()` in game/upgrades.js). `onPay(ids)` fires as the stamp comes
      * down, `onReroll(price)` as the dice are rolled and answers with the next offer, `onLeave()` with the
-     * screen black again and everything back where it was. `worn` are the ids of parts that wore out over the shift: off the
+     * screen black again and everything back where it was, and `onLesson(parts)` answers a page to show about what was just
+     * bought, as `show(parent, { onClose })`, or nothing. `worn` are the ids of parts that wore out over the shift: off the
      * car already in `parts`, and drawn falling off it.
      */
     open({ cash, parts, offer, health, no, flat = null, worn = [] }, on_) {
@@ -797,6 +820,8 @@ export function createGarageVisit({
       aimCamera();
       step(dt);
     },
+    /** The page about what was just bought, if one is up. */
+    page: () => page,
     /** For the tools: `seconds` of the room in 60ths, without waiting for them. */
     advance(seconds) { for (let i = 0; i < seconds * 60 && visit; i++) step(1 / 60); },
     pick, wear, pay, reroll, leave,

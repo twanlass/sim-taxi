@@ -188,6 +188,7 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
   let deck = [];         // top one first
   let picks = [];        // on the taxi and not paid for, in the order they went on
   let show = null;       // a pack being opened
+  let cover = null;      // what a key or a button does while a page is over all of it (game/driftpage.js)
   let have = 0;
   let paidNow = false;
   let open = false;
@@ -513,6 +514,7 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
 
   /** The same for keys and a pad: `next`, `apply`, `back` takes the last one off, `pay`, `exit`. */
   function press(what) {
+    if (cover) { cover(); return; }
     if (away() || drag) return;
     idle = 0;
     if (show?.busy) { if (what === 'exit') show.cancel(); else show.advance(); return; }
@@ -569,10 +571,19 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
       const far = drag?.kind === 'card' ? drag.card.x - (drag.x0 + drag.gx) : 0;
       if (told && clock > told) { told = 0; cash.classList.remove('no'); }
       ring.style.opacity = String(drag?.card && missing(drag.card) ? 0 : Math.max(0, Math.min(1, (far - 15) / 40)));
-      if (!away()) pad();
+      if (!away() || cover) pad();
+    },
+    /** A page is over the deck, and `tap` is any key or button; null once it has gone. */
+    cover(tap) {
+      cover = tap;
+      if (!tap) return;
+      if (drag?.card) drag.card.held = false;
+      drag = null;
+      ring.classList.remove('near');
     },
     open(isOpen) {
       open = isOpen;
+      cover = null;
       root.hidden = !isOpen;
       document.body.classList.toggle('in-garage', isOpen);
       listen(isOpen);

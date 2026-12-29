@@ -3315,6 +3315,10 @@ still does, keeps it as the city behind the page, and prints the ending's still.
 as they are presented (`Render/Print.metal`, `Renderer.frame(layer:print:)`), and in colour when full screen. Once the
 city is copied the main layer stops drawing. `-shiftstrips classic` and `-frontpage classic` are the web's toggles.
 
+The garage's page on the drift boost is `UI/DriftPageView.swift`, over the deck while `HUDModel.driftPage` is set. `GarageRoom.teach`
+says when, `GarageDeck.cover` holds the deck still and takes the tap or the pad's button, and `PartsWire.driftLesson` is the once
+a run. Its clip is the web's own file, `hud/drift-boost.webp`, decoded a frame at a time. `-driftpage classic` is the web's toggle.
+
 ## The shift timer that turns into an alarm clock (port of #1067)
 
 The default is print: `UI/ShiftPaperView.swift` draws the time and the count on a scrap of the front page, with the rules and the
