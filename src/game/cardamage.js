@@ -202,7 +202,7 @@ export function createCarDamage({ scene, traffic, sparks, roadY, rng = Math.rand
     if (rig.boot) rig.boot.v -= BOOT_HIT_KICK;
     // The Westfalia keeps its lamps and bumper and loses no lids, like a truck: a T3 has a flat
     // nose with no bonnet in it, and a lid hinged where a sedan's sits would open out of its face.
-    if (!car.isTruck && traffic.modelOf?.(car) !== 'westfalia') {
+    if (!car.isTruck && !['westfalia', 'police'].includes(traffic.modelOf?.(car))) {
       if (end > 0 && !rig.hood) rig.hood = lid(HOOD_REST);
       if (end < 0 && !rig.boot) rig.boot = lid(BOOT_REST);
     }

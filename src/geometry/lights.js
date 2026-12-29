@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { color } from '../palette.js';
 import { bakeColor, lampStrength, unlitMaterial, srcTag } from '../util/geo.js';
 import { CHASSIS_LIFT } from './wheels.js';
@@ -391,13 +392,30 @@ export function patrolSwing(flash) {
   return 0.5 + 0.5 * Math.sin(2 * Math.PI * PATROL_SWING_HZ * flash);
 }
 
+const SIREN_ROUND = 0.09;
+/**
+ * A lens: a box with every edge but the bottom ones broken, `r` round, centred as the plain box is
+ * and exactly its size. Built `r` too tall and sunk by as much, and what that leaves under the box's
+ * own bottom is flattened up onto it, so it stands on the roof where the plain one does.
+ */
+function lensBox(d, h, w, r) {
+  const box = new RoundedBoxGeometry(d, h + r, w, 1, r).translate(0, -r / 2, 0);
+  box.deleteAttribute('uv');
+  const pos = box.attributes.position;
+  for (let i = 0; i < pos.count; i++) if (pos.getY(i) < -h / 2) pos.setY(i, -h / 2);
+  box.computeVertexNormals();
+  return box;
+}
+
 /**
  * One siren pod, centred on its own origin — the same contract `lightPodGeometry()` keeps, and for
  * the same reason: on/off here is a scale, and a scale is about the origin of whatever carries it.
  * A pod holding its roof offset in its vertices would slide down into the cabin as it dimmed.
  */
-export function sirenPodGeometry() {
-  return srcTag(new THREE.BoxGeometry(SIREN_D, SIREN_H, SIREN_W), 'src/geometry/lights.js · sirenPodGeometry (a lit siren lamp, shared by every cop car)');
+export function sirenPodGeometry({ round = false } = {}) {
+  // `round` is a police car's: the lens with its edges broken, to sit on the lofted car
+  // (geometry/copcar.js). The fire engine's stays a box.
+  return srcTag(round ? lensBox(SIREN_D, SIREN_H, SIREN_W, SIREN_ROUND) : new THREE.BoxGeometry(SIREN_D, SIREN_H, SIREN_W), 'src/geometry/lights.js · sirenPodGeometry (a lit siren lamp, shared by every cop car)');
 }
 
 /**
@@ -466,7 +484,7 @@ export function sirenBaseGeometry() {
     2 * (SIREN_SPREAD + SIREN_W / 2) - 0.08);
   housing.translate(0, housingH / 2, 0);
   const lens = (sz, name) => {
-    const box = new THREE.BoxGeometry(lensD, lensH, lensW);
+    const box = lensBox(lensD, lensH, lensW, SIREN_ROUND - 0.02);
     box.translate(0, lensH / 2, sz * SIREN_SPREAD);
     return bakeColor(box, color(name));
   };

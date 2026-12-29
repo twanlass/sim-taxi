@@ -1044,3 +1044,18 @@ the native app draws them until it is ported.
 small arrow at its rim, aimed at their disc. It parked 72px in under Joystick mode, the band the drop-off's
 arrow uses. Tyler, 2026-12-26: "off screen marker I think needs to change to use the icon + color; prob
 doesn't need to arrow either". `?edgearrow=classic` brings both back.
+
+## The police car as the ordinary sedan
+
+Until 2026-12-29 a cop was the ordinary traffic car: `carGeometry()`'s two boxes tinted `policeBody`
+by the fleet's instance colour, with a white roof cap laid 0.02 proud over the glass cabin as a
+second instanced mesh (`policeCabMesh`, `policeCabGeometry()`), because one instance colour cannot
+paint a cab a different colour from its body. The patrol cruiser merged the same two into one mesh
+and raked its own windscreen (`WINDSCREEN_RAKE`, 0.3). The siren bar's lamps were plain boxes.
+
+It went when the "New this shift: Cops" board put a cut-out of it beside the new street taxi
+(Tyler, 2026-12-29: "this just reminds me how bad the cop car model is lol. Do we maybe upres it a
+bit like the taxi since it's a special vehicle?"). The police car is a lofted model of its own now,
+`geometry/copcar.js`: see [traffic.md](traffic.md#cop-cars-in-ambient-traffic). `?copcar=classic`
+keeps the old one, on the web.
+

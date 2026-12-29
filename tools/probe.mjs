@@ -74,6 +74,8 @@ import { stageCar, ROBO_SPEED } from '../src/sim/traffic.js';
 import { HOPPER_MOUTH, createGarbageTruckMesh } from '../src/geometry/garbage.js';
 import { createFireTruckMesh } from '../src/geometry/firetruck.js';
 import { truckPaint } from '../src/sim/traffic.js';
+import { CABIN_X as COP_CABIN_X } from '../src/sim/traffic.js';
+import { COP_ROOF_Y, COP_BAR_X } from '../src/geometry/copcar.js';
 import { createCarWash } from '../src/city/carwash.js';
 import { createGasStation, gasStationSite } from '../src/city/gasstation.js';
 import { gasPriceFor, GAS_PRICE, kerbFor } from '../src/game/fares.js';
@@ -21163,12 +21165,37 @@ let chopperOrder; // likewise
       copTraffic.policeCabMesh.getMatrixAt(index, m);
       return new THREE.Vector3().setFromMatrixScale(m).x;
     };
-    const cabbed = copTraffic.policeCars.filter((car) => cabScale(car.instanceIndex) > 0.99).length;
-    const civilianCabs = copTraffic.ambient.filter((car) =>
-      !car.police && !car.crashed && cabScale(car.instanceIndex) > 0).length;
-    check('every cop wears the white cab, and no civilian does',
-      cabbed === copTraffic.policeCars.length && civilianCabs === 0,
-      `${cabbed} of ${copTraffic.policeCars.length} cops, ${civilianCabs} civilians`);
+    // That cab is `?copcar=classic` now. A cop is the police car of geometry/copcar.js, a body mesh
+    // of its own with the white roof in it, so the cab is collapsed on everything.
+    const cabbed = copTraffic.ambient.filter((car) => !car.crashed && cabScale(car.instanceIndex) > 0).length;
+    check('no car wears the old white cab: the police car has its roof on', cabbed === 0, `${cabbed} cabs drawn`);
+    {
+      const scaleIn = (inst, index) => {
+        const m = new THREE.Matrix4();
+        inst.getMatrixAt(index, m);
+        return new THREE.Vector3().setFromMatrixScale(m).x;
+      };
+      const cop = copTraffic.classicMeshes.police;
+      const copWheels = copTraffic.classicDrawn.find((inst) => inst.name === 'carPoliceWheels');
+      const per = copTraffic.wheelsPerCar;
+      const wrong = copTraffic.ambient.filter((car) => !car.crashed && !car.skin && (
+        (scaleIn(cop, car.instanceIndex) > 0.99) !== Boolean(car.police)
+        || (scaleIn(copTraffic.mesh, car.instanceIndex) > 0.99) === Boolean(car.police)
+        || (scaleIn(copWheels, car.instanceIndex * per) > 0.99) !== Boolean(car.police)
+        || (scaleIn(copTraffic.wheelMesh, car.instanceIndex * per) > 0.99) === Boolean(car.police))).length;
+      check('every cop is drawn by the police car and its wheels, and no civilian is',
+        Boolean(cop && copWheels) && wrong === 0 && copTraffic.policeCars.length > 0,
+        `${wrong} cars on the wrong body or wheels, ${copTraffic.policeCars.length} cops`);
+      check('...and the pair is drawn to the whole fleet while a cop is out',
+        cop.count === copTraffic.ambient.length && copWheels.count === cop.count * per,
+        `${cop.count} bodies, ${copWheels.count} wheels, ${copTraffic.ambient.length} cars`);
+      // The numbers geometry/copcar.js repeats, because sim/traffic.js imports it.
+      const box = new THREE.Box3().setFromBufferAttribute(cop.geometry.attributes.position);
+      check('the police car is built to the ordinary car: its roof, its bar, its sides',
+        Math.abs(COP_ROOF_Y - CABIN_TOP) < 1e-9 && COP_BAR_X === COP_CABIN_X
+          && box.max.z < CAR_W / 2 + 0.2 && box.min.x > -CAR_LEN / 2 - 0.2 && box.max.x < CAR_LEN / 2 + 0.4,
+        `roof ${COP_ROOF_Y} against ${CABIN_TOP}, bar ${COP_BAR_X} against ${COP_CABIN_X}, x ${box.min.x.toFixed(2)}..${box.max.x.toFixed(2)}, z ${box.max.z.toFixed(2)}`);
+    }
     check('...and the cab stands proud of the glass it covers rather than on it',
       (() => {
         const cab = new THREE.Box3().setFromBufferAttribute(
