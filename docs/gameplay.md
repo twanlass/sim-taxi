@@ -445,7 +445,8 @@ The black is the feature, not decoration. `opening.skip()` is `settle()` plus on
 no reason to do: it **snaps** the camera to `restFraming()` at play zoom, from fifteen units off a
 garage door. Done in plain sight that is either a jump cut across a third of the map or a second of
 easing — the wait the player just asked to be let out of. Under the black it costs one invisible
-frame, which is what a cut is for. `game/wipe.js` owns the cover: 160ms out, a 90ms hold, 300ms
+frame, which is what a cut is for. `game/wipe.js` owns the cover: 160ms out, a 90ms hold,
+then however long what is behind it takes to be drawn (three smooth frames, 1.5s at most), and 300ms
 back. The hold is what makes it read as a cut rather than a stutter, and the fade in is slower than
 the fade out because going to black answers the press while coming back *is* the game arriving.
 

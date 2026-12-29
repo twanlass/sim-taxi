@@ -3233,7 +3233,9 @@ The button is not a SwiftUI button. It is pressed with a third finger while the 
 `ControlsInput` takes it with those two, on the lift, and `ShopButton` only draws; `-uipreview selftest` covers
 the three-finger press. The jump is the web's: through black to the drive in (`Opening.ride`,
 `-shopride classic` for none), then to black, `Opening.goInside()`, and the room's own
-cut finds the screen already black. It needs what a visit needs (the kit's garage room and the deck), which the Apple TV has too: its
+cut finds the screen already black. Every cut is stepped a frame at a time (`WipeBeat`), holds its black until
+three smooth frames have been drawn behind it, and stops at 0.997 black: under a layer at a full 1 `nextDrawable()` waits
+out its whole second. It needs what a visit needs (the kit's garage room and the deck), which the Apple TV has too: its
 button (`PadShopButton`) prints the pad button that presses it. `-shiftdone classic` is the compact card. The rules compile and trace on Linux; the two UI files were
 only parsed there, and are **uncompiled**.
 

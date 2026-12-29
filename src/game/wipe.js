@@ -21,6 +21,26 @@ const OUT_MS = 160;
 const HOLD_MS = 90;
 export const IN_MS = 300;
 
+// What is behind the black has been drawn once this many frames in a row come in under `SMOOTH_MS`, and
+// it is waited for no longer than `PATIENCE_MS`. The garage's first frame can take a few hundred ms, and a
+// fade that started with it lifted on the old picture or was over before the room was up.
+const SETTLED = 3;
+const SMOOTH_MS = 50;
+const PATIENCE_MS = 1500;
+/** Calls `then` once the frames are coming in smoothly. */
+function whenDrawn(then) {
+  const began = performance.now();
+  let last = began;
+  let smooth = 0;
+  const look = () => {
+    const now = performance.now();
+    smooth = now - last < SMOOTH_MS ? smooth + 1 : 0;
+    last = now;
+    if (smooth >= SETTLED || now - began >= PATIENCE_MS) then(); else requestAnimationFrame(look);
+  };
+  requestAnimationFrame(look);
+}
+
 const stillPlease = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
 /**
@@ -58,7 +78,6 @@ export function createWipe(root) {
     root.style.pointerEvents = 'auto';
 
     const reveal = () => {
-      atBlack();
       covering = false;
       // The screen is the player's again the moment it starts coming back — the run is live under
       // there and a tap on a rider they can see should count.
@@ -86,7 +105,7 @@ export function createWipe(root) {
     // exact frames the skip is supposed to happen behind.
     anim = root.animate([{ opacity: from }, { opacity: 1 }],
       { duration: OUT_MS, easing: 'ease-in', fill: 'forwards' });
-    anim.onfinish = () => setTimeout(reveal, holdMs);
+    anim.onfinish = () => setTimeout(() => { atBlack(); whenDrawn(reveal); }, holdMs);
     return true;
   }
 

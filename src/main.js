@@ -6682,6 +6682,8 @@ function updateShiftStart() {
   if (fares.state.gameOver || taxi.crashed) { shiftStartDue = null; return; }
   // None of the wait comes out of the shift.
   waves.rewind();
+  // Out of the garage: once the street has faded in, however long the black was held for it.
+  if (shiftAtDoor && wipe?.covering()) { shiftStartDue = performance.now() + WIPE_IN_MS; return; }
   if (performance.now() < shiftStartDue || taxi.hopFrom != null || (taxi.staged && !shiftAtDoor)) return;
   shiftStartDue = null;
   const { wave } = waves.state;
