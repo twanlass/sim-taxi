@@ -45,11 +45,12 @@
   position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 27; overflow: hidden;
   touch-action: none; user-select: none; -webkit-user-select: none;
 }
-/* The stick and the pedals still feel the thumbs through them, as through the black they replaced. */
+/* The stick and the pedals keep track of the thumbs through them, but nothing drives (`controlsHidden` in main.js):
+   a thumb still down when they are back on screen takes hold without lifting. */
 body.steer-stick #shift-strips { pointer-events: none; }
 /* A pause under them (the app put away mid-strip) is its menu's screen; their clock holds meanwhile. */
 body.is-paused #shift-strips { visibility: hidden; }
-/* The strips have the screen: the HUD goes, but the controls keep feeling the thumbs on them. */
+/* The strips have the screen: the HUD goes. */
 body.strips-up :is(#hud, #pause, #item-slot, #cargo-dock, #boost, #boost-meter, #brake, #gas, #stick,
   #rider-finder-stack, #taxi-finder, #fare-pointers, #near-miss) { opacity: 0 !important; transition: opacity 0.15s ease; }
 body.strips-up :is(#pause, #item-slot, #rider-finder-stack, #taxi-finder) { pointer-events: none !important; }

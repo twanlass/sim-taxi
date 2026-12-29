@@ -247,7 +247,8 @@ final class StoryWire {
             onBoard: { [unowned self] fare in self.robberBoarded(fare) },
             holdAlarm: true,
             busy: { [unowned self] in self.patrolBusy() || self.eventShut("bank") },
-            handOff: { [unowned self] cops in _ = self.pursueNearest(cops) },
+            // Not between timed shifts: the drop-off is the end of the event, and the next shift is seconds away.
+            handOff: { [unowned self] cops in if self.game.flow?.wavesForFares()?.timed != true { _ = self.pursueNearest(cops) } },
             inShot: { [unowned self] x, z in self.inShot(x, z) },
             scripted: true, trigger: "fare",
             forced: { [unowned self] in self.debug.robbery == "1" || self.debug.robbery == "now" },
@@ -391,7 +392,7 @@ final class StoryWire {
     /// `heatOn()`: the heat for the meter, from the alarm until it runs out (UI/GameBridge.swift).
     func heatShown() -> (heat: Double, seen: Bool, scared: Bool)? {
         guard let s = robbery?.state, s.alarmed, s.heat > 0, !fares.state.gameOver else { return nil }
-        return (s.heat, s.seen, s.spook > 0)
+        return (s.heat, s.seen, s.spook)
     }
     /// Timed shifts set their own count, by shift (`patrolsFor`).
     private func patrolsOut() -> Int {
@@ -734,7 +735,7 @@ final class StoryWire {
         cashTrail.feed(dt, spilling, taxi, TAXI_TAILPIPE_HEIGHT + deckHeightAt(taxi.x, taxi.z).y, CashTrail.TRAIL_SCALE)
         cashTrail.update(dt)
         sirenGlow.update(nearestLitCruiser().map { SirenGlowCruiser($0) }, XZ(x: taxi.x, z: taxi.z))
-        robberyGlow.update(dt, (robbery?.state.alarmed ?? false) && !((robbery?.state.spook ?? 0) > 0) && !fares.state.gameOver, traffic.stats.time)
+        robberyGlow.update(dt, (robbery?.state.alarmed ?? false) && !(robbery?.state.spook ?? false) && !fares.state.gameOver, traffic.stats.time)
     }
 
     /// L10284-10288, after the taxi's own rubber and plume (`fx.updateLate`): the racer's tailpipe
@@ -1013,6 +1014,24 @@ final class StoryWire {
         return abs(tx - sx) <= RaceK.HIT_W / 2 * ppu && abs(ty - sy) <= RaceK.HIT_H / 2 * ppu
     }
 
+    /// main.js `callOffPolice`: a new shift starts with no police on the road. No chase, no arrest still going on
+    /// or junction held for it, no cruiser half way across town, and the helicopter goes home with nothing to
+    /// follow. The shift's own patrols come in fresh. Done in the still frame under the shift's strips.
+    func callOffPolice() {
+        if getaway() { return }
+        robbery?.callOff()
+        resetPatrols()
+        traffic.clearPolice()
+        getawayPin.reset()
+    }
+    private func resetPatrols() {
+        for (k, p) in patrols.enumerated() { p.reset(); p.state.cooldown += Double(k) * 12 }
+    }
+    /// main.js `arrestInShot`: is there a robber on the corner with their hands up, in frame? And has nobody
+    /// got to them yet?
+    var arrestInShot: Bool { arrest?.scene.figure().map { inShot($0.x, $0.z) } ?? false }
+    var arrestConverging: Bool { arrest?.scene.state.phase == "converge" }
+
     // MARK: resets (rerun, L8790-8905)
 
     /// The run flow's commands, the story's part.
@@ -1031,7 +1050,7 @@ final class StoryWire {
         case .raceReset: race?.reset()
         case .raceTalkHide: hush("raceTalk")
         case .patrolsReset:
-            for (k, p) in patrols.enumerated() { p.reset(); p.state.cooldown += Double(k) * 12 }
+            resetPatrols()
             applyPressure()
         case .clearPolice: traffic.clearPolice()
         case .getawayPinReset: getawayPin.reset()

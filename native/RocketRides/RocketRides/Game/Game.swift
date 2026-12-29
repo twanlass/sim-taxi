@@ -205,9 +205,24 @@ final class Game {
     var stick: StickVector?
     private(set) var brakeHeld = false
 
+    /// The shift strips take the controls off the screen, and what cannot be seen takes no input (main.js
+    /// `followControlsHidden`): the pedal comes up as they land and the stick reads as let go, a thumb's or a
+    /// pad's. One still held when the controls come back takes hold there.
+    private var controlsHidden = false
+    private var askedPedal: String?
+    private func followControlsHidden() {
+        if shiftStrips.hidesControls == controlsHidden { return }
+        controlsHidden.toggle()
+        movePedal(controlsHidden ? nil : askedPedal)
+    }
+
     /// The pedals, as main.js `holdLocoMode` / `holdBrake` take them: "gas", "brake" or nil. One
     /// thumb slides between the two, so pressing one lets go of the other.
     func setPedal(_ p: String?) {
+        askedPedal = p
+        movePedal(controlsHidden ? nil : p)
+    }
+    private func movePedal(_ p: String?) {
         if p == pedal { return }
         if p != nil && (flow?.parked() ?? false) { return }      // the title is up: pedalsLive() is false
         let taxi = traffic.taxi
@@ -287,7 +302,7 @@ final class Game {
             freeDrive = FreeDrive(
                 taxi: taxi,
                 stick: { [unowned self] in
-                    self.stick == nil || self.stick!.len < STICK_DEAD_ZONE || (self.flow?.parked() ?? false) ? nil : self.stick },
+                    self.stick == nil || self.stick!.len < STICK_DEAD_ZONE || self.controlsHidden || (self.flow?.parked() ?? false) ? nil : self.stick },
                 toScreen: { [unowned self] dx, dz in self.steerToScreen(dx, dz) },
                 live: { [unowned self] in taxi.pendingTarget == nil && !taxi.crashed && !(self.story?.race?.holdsTaxi() ?? false) },
                 assist: true, net: net, edges: g.edges, boxes: g.boxes, posts: g.posts, capsules: g.capsules,
@@ -374,7 +389,7 @@ final class Game {
             // The race from the tap to the line, the getaway to its drop-off, the garage from the door
             // in, and the off-duty events on a clock.
             o.errand = { [unowned self] in
-                (self.offDuty?.eventOn() ?? false) || (self.opening?.visiting() ?? false)
+                (self.offDuty?.eventOn() ?? false) || (self.offDuty?.arrestWatch ?? 0) > 0 || (self.opening?.visiting() ?? false)
             }
             // main.js `clockHeld`: a rider a robo-taxi has locked on to keeps their clock.
             o.clockHeld = { [unowned self] in self.robotaxis?.claimOf($0) != nil }
@@ -1264,6 +1279,7 @@ final class Game {
             if !shiftStrips.isUp(.failed) { shiftStrips.reset() }
         }
         stepStrips(wallDt * 1000)
+        followControlsHidden()
         if story?.frozen(wallDt) == true {                   // story: the robber's line, the bank job's cut, the racer's question (L9185-9214)
             onSound?(.still)
             return
@@ -1282,6 +1298,7 @@ final class Game {
             parts?.trail.wipe()
             // And a crew has been round the hydrants.
             hydrants?.restore()
+            if shiftStart.scale() == 0 || shiftStrips.isUp(.next) { story?.callOffPolice() }
             onSound?(.still)
             return
         }

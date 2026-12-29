@@ -1903,6 +1903,12 @@ const eventShut = (name) => storyOnlyEvents() && !breakEvents.open(name);
 const breakEndClassic = new URLSearchParams(window.location.search).get('breakend') === 'classic';
 // How long an event's result gets before the shift's screen takes over: its card and its money.
 const EVENT_BEAT = 2.5;
+// ...and a delivered robber's starts once they are in a police car, if the player stays to watch: the arrest
+// is the end of that event. About 11 s; driving off out of sight of it starts the beat there and then. This
+// is the most it waits, and ARREST_START the most with nobody at the corner yet: no car goes into a junction
+// the taxi is parked in.
+const ARREST_WATCH = 14;
+const ARREST_START = 8;
 /** Has an off-duty event got the taxi? From the tap to the line, or to the drop-off, or its last pad. */
 const offDutyEventOn = () => getaway() || Boolean(race?.active())
   || Boolean(lunchRush?.active()) || Boolean(santaRun?.active());
@@ -1932,11 +1938,33 @@ function leaveForShift() {
 /** From Exit until that screen is sent off. */
 const shiftHoldsDoor = () => shiftAtDoor && (shiftStartDue !== null || shiftStart.waiting());
 let eventWasOn = false;
+// Seconds left of ARREST_WATCH. The break's countdown stands still for them (`errand`).
+let arrestWatch = 0;
+/** Is there a robber on the corner with their hands up, in frame? */
+const arrestInShot = () => {
+  const figure = robbery?.arrest.figure();
+  return Boolean(figure) && inShot(figure.x, figure.z);
+};
 /** Every live frame, after the events have had theirs: one that has just ended ends the break. */
-function endBreakAfterEvent() {
+function endBreakAfterEvent(dt) {
   const on = offDutyEventOn();
-  if (eventWasOn && !on) callBreak(EVENT_BEAT);
+  if (eventWasOn && !on && callBreak(EVENT_BEAT)) arrestWatch = ARREST_WATCH;
   eventWasOn = on;
+  const late = arrestWatch < ARREST_WATCH - ARREST_START && robbery?.arrest.state.phase === 'converge';
+  arrestWatch = arrestInShot() && !late ? Math.max(0, arrestWatch - dt) : 0;
+}
+/**
+ * A new shift starts with no police on the road (Tyler, 2026-12-29: "we need to call off all the cops and
+ * sort of like reset the game board"): no chase, no arrest still going on or junction held for it, no
+ * cruiser half way across town, and the helicopter goes home with nothing to follow. The shift's own
+ * patrols come in fresh, on the opening's cooldowns. Done while the city stands still under the shift's strips, so nobody sees them go.
+ */
+function callOffPolice() {
+  if (getaway()) return;
+  robbery?.callOff();
+  patrols.forEach((p, k) => { p.reset(); p.state.cooldown += k * 12; });
+  traffic.clearPolice();
+  getawayPin.reset();
 }
 // Who a robo-taxi is after, filled in once the robo-taxis exist (they are built off the board, so
 // after it). A locked rider's clock holds; `?riders=classic` lets it run.
@@ -2005,8 +2033,8 @@ const fares = tagFx(scene, () => createFareSystem(makeRng(runSeed + 55), scene, 
   // Santa (game/fares.js, SANTA_PAYOUT) is about for the holidays (`holiday`, December and January).
   santaOn: () => holiday,
   breakBank: () => breakEvents.open('bank'),
-  // The race from the tap to the line, the getaway to its drop-off, the garage from the door in.
-  errand: () => offDutyEventOn() || Boolean(opening?.visiting()),
+  // The race from the tap to the line, the getaway to its drop-off (and the arrest there), the garage from the door in.
+  errand: () => offDutyEventOn() || arrestWatch > 0 || Boolean(opening?.visiting()),
   bankOpen: () => !eventShut('bank') && (today === null || today.bank !== 'off'),
   // The bank rider's coin loads with every one who rides — BANK_ROBBER_STEP in game/fares.js.
   risingOdds: new URLSearchParams(window.location.search).get('robberyodds') !== 'classic',
@@ -2473,7 +2501,8 @@ const robbery = city.bank && !shot
     // touch, lost two and a half blocks out — while the rest fan out round the robber on the corner
     // (game/arrest.js). The robber is delivered, so the chase can end the run: that is the trade
     // the drop-off asks for, and the full tank the robber boarded with is what pays for it.
-    handOff: (cops) => patrol.pursueNearest(cops),
+    // Not between timed shifts: the drop-off is the end of the event, and the next shift is seconds away.
+    handOff: (cops) => { if (!(wavesOn() && waves.timed)) patrol.pursueNearest(cops); },
     // The police have lost the taxi: the drop-off is on the map now, so drive at it.
     onCooled: (fare) => {
       spotter?.lost(simClock, 1.25);
@@ -3048,12 +3077,16 @@ const pan = shot
     () => (isNarrow() || debugMode) && !(steerOn && !steerStick),
     releaseCameraToPlayer);
 
+// The shift strips are up, and the stick and pedals hidden: see `followControlsHidden`.
+const controlsHidden = () => Boolean(shiftStrips?.hidesControls());
 // Pac-Man steering (game/steer.js): a swipe on the map queues the taxi's next turn, and the map
 // stops panning so the same thumb can do it — the camera follows the car. Live only while the car
 // is the player's to drive: not held at the street race's line (`holdsTaxi` in game/race.js), and with
 // nothing that drives itself (the race's staged finish) holding a `pendingTarget`.
 const steerLive = () => steerOn && runBegun && pedalsLive() && !fares.state.gameOver
-  && !traffic.taxi.pendingTarget && !race?.holdsTaxi() && !pause?.state.paused;
+  && !traffic.taxi.pendingTarget && !race?.holdsTaxi() && !pause?.state.paused
+  // Free, the stick goes quiet instead (`stick` below): the car stays the player's, and coasts.
+  && (steerFree || !controlsHidden());
 const steerToScreen = (dx, dz) => {
   const t = traffic.taxi;
   const a = projectToScreen(t.x, 0, t.z);
@@ -3311,6 +3344,7 @@ const freeDrive = steerFree && stick ? createFreeDrive({
   // (game/keysteer.js), then the touch stick. Which one last steered picks the Drive panel's
   // steering profile (`useInput`); the keys drive on the pad's, both being a desk and not a thumb.
   stick: () => {
+    if (controlsHidden()) return null;
     const p = gamepad?.vector();
     if (p) { useStickInput('pad'); return p; }
     const k = keySteer?.vector();
@@ -7775,7 +7809,8 @@ function showWaveHud() {
     waveOnBreak = false;
     if (!fares.state.gameOver) {
       if (shiftStart) shiftStartDue = performance.now() + (wave === startWave && fares.state.delivered > 0 ? FIRST_SHIFT_WAIT : 0);
-      else shiftCard(`Shift ${wave}`, waves.timed
+      else if (waves.timed) callOffPolice();
+      if (!shiftStart) shiftCard(`Shift ${wave}`, waves.timed
         ? `${timedQuotaFor(wave)} ${timedQuotaFor(wave) === 1 ? 'rider' : 'riders'} in ${formatRunTime(shiftClockFor(wave))}`
         : `${quotaFor(wave)} riders`);
       haptic('perfect');
@@ -8854,7 +8889,7 @@ function holdLocoMode() {
   // Not while the HUD is off its edges: the opening, the city building itself, a skip's black, a
   // repair visit. The pill is hidden then and cannot be pressed, but Space can — and it played the
   // Loco sound on a taxi still parked in the garage.
-  if (!pedalsLive()) return false;
+  if (!pedalsLive() || controlsHidden()) return false;
   // Nothing to press against: the drive-through has the wheel and the car is between two kerbs.
   // See the release beside `boost.update` in the frame loop.
   if (lotRunHolds()) return false;
@@ -9043,7 +9078,7 @@ const combinedGas = () => gasPedalOn() && !locoButtonParam;
 /** The press, from the button, the F key or a thumb sliding on. Returns whether it went down. */
 function holdGas() {
   if (!separateGas()) return false;
-  if (fares.state.gameOver || !pedalsLive()) return false;
+  if (fares.state.gameOver || !pedalsLive() || controlsHidden()) return false;
   if (lotRunHolds() || opening?.visiting()) return false;
   tutorial?.dismiss();
   releaseBrake();
@@ -9103,7 +9138,7 @@ function holdBrake() {
   releaseGas();
   // Same as `holdLocoMode`: B reaches this while the button is hidden, and a skid on a staged car
   // is a sound with nothing on screen making it.
-  if (!pedalsLive()) return false;
+  if (!pedalsLive() || controlsHidden()) return false;
   if (brakeHeld) return true;
   brakeHeld = true;
   // Below the `brakeHeld` guard, so a hold buzzes once on the way down rather than on every event
@@ -9434,9 +9469,30 @@ window.addEventListener('keydown', (event) => {
   if (event.code !== 'KeyE' || event.repeat) return;
   if (event.metaKey || event.ctrlKey || event.altKey) return;
   if (keyIsSpokenFor(event.target, document.getElementById('item-slot'))) return;
-  if (robberLine?.isOpen() || newMove?.isOpen() || bankJob?.running()) return;
+  if (robberLine?.isOpen() || newMove?.isOpen() || bankJob?.running() || controlsHidden()) return;
   itemSlot.tap();
 });
+
+// The shift strips take the controls off the screen, and what cannot be seen takes no input (Tyler, 2026-12-29:
+// "the gas, brake, and joystick are active even when we're showing the interstitial screens"). Every pedal comes up
+// as they land, whatever is holding it, and the stick reads as let go (`controlsHidden`). The holds themselves are
+// still tracked, so a thumb, a key or a pad button that is down when the controls come back takes hold there.
+let controlsWereHidden = false;
+function followControlsHidden() {
+  const hidden = controlsHidden();
+  if (hidden === controlsWereHidden) return;
+  controlsWereHidden = hidden;
+  if (hidden) {
+    boost.release();
+    releaseBrake();
+    releaseGas();
+    pedalOn?.el.classList.remove('is-held');
+  } else if (pedalOn) {
+    if (pedalOn.hold()) pedalOn.el.classList.add('is-held');
+  } else if (brakeKeyHeld) holdBrake();
+  else if (spaceHeld || (gasKeyHeld && gasKeyLoco)) holdLocoMode();
+  else if (gasKeyHeld) holdGas();
+}
 
 // Alt-tabbing away or switching apps mid-hold should not leave the boost stuck on — and a keyup
 // that lands on another window never reaches us at all, so this is the only end that hold gets.
@@ -11550,6 +11606,7 @@ function tick() {
     stillDrawn = true;
     return;
   }
+  followControlsHidden();
   // A finished or starting shift, once it is black (game/shiftdone.js, shiftstart.js): the pause's freeze, drawn once for the same
   // reason. The radio plays on; the engine does not. Not over a wreck on the last moving frame.
   if ((shiftDone?.scale() === 0 || shiftStart?.scale() === 0) && !traffic.taxi.crashed && !fares.state.gameOver) {
@@ -11559,6 +11616,7 @@ function tick() {
       paintTrail.wipe();
       // And a crew has been round the hydrants.
       hydrants.restore();
+      if (shiftStart?.scale() === 0) callOffPolice();
       renderFrame();
     }
     stillDrawn = true;
@@ -12199,7 +12257,7 @@ function tick() {
   if (breakEvents.current() && (race?.active() || getaway())) breakEvents.take();
   updateLunchRush(dt);
   updateSantaRun(dt);
-  endBreakAfterEvent();
+  endBreakAfterEvent(dt);
   updateEventMark(dt);
   if (eventShut('race')) race?.withdraw();
   race?.update(dt);
@@ -12859,7 +12917,7 @@ function tick() {
   // Up for a patrol chase or a getaway, and down for the arrest itself: once the cuffs are on, the
   // chase is over. `losing` is how far the patrol's own two escape counters have run (game/patrol.js),
   // which is what cools the lamp while the cop has lost sight of you.
-  heatMeter?.update(heatOn(), robbery?.state.heat, robbery?.state.seen, robbery?.state.spook > 0);
+  heatMeter?.update(heatOn(), robbery?.state.heat, robbery?.state.seen, Boolean(robbery?.state.spook));
   if (chaseSiren) {
     const chasing = patrol.state.phase === 'chase';
     // A heat chase cools it the same way, on the meter: the lamp winds down as the police lose you.
@@ -12908,7 +12966,7 @@ function tick() {
   sirenGlow.update(nearestLitCruiser(), traffic.taxi);
   // Wall clock for the envelope, so the crash's slow-motion does not hold the frame up; the strobe
   // stays on the sim clock the cop cars' own bars run off.
-  robberyGlow.update(wallDt, !!robbery?.state.alarmed && !(robbery.state.spook > 0) && !fares.state.gameOver, traffic.stats.time);
+  robberyGlow.update(wallDt, !!robbery?.state.alarmed && !robbery.state.spook && !fares.state.gameOver, traffic.stats.time);
   // Last thing before the frame is drawn, so the sample is the frame the player sees. Stops once a
   // run is over and no replay is coming — a bust or a timeout has nothing to show.
   if (tape && (!fares.state.gameOver || replay.armed() || simClock < tapeUntil)) tape.record(simClock, tapeImpact);

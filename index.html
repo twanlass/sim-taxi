@@ -1631,8 +1631,12 @@
          The cargo box that sat right of the gas goes over the brake instead. Flat, no shine: a dark
          well and a darker knob. `?steer=swipe` and `?steer=classic` have no stick. */
       body.steer-stick {
-        /* 24px further in than the inset: the fuel arc's crown reaches past the button's box. */
-        --gas-left: calc(100% - var(--ctl-right) - var(--gas-d) - 24px);
+        /* The stick's rim and the gas's stand the same distance in from their own edges and up from the bottom one (Tyler,
+           2026-12-29: "make those symmetrical so they feel good in the hand"). One inset for both sides, so a notch on one
+           still leaves them even; 20px at least, for the fuel arc's ends, which hang 18px past the gas. */
+        --ctl-side: max(var(--ctl-inset), var(--safe-left), var(--safe-right), 20px);
+        --ctl-left: var(--ctl-side); --ctl-right: var(--ctl-side);
+        --gas-left: calc(100% - var(--ctl-right) - var(--gas-d));
         --stick-d: 116px;
       }
       body.steer-stick #cargo-dock {
@@ -1645,7 +1649,7 @@
       @media (orientation: landscape) {
         body.steer-stick #cargo-dock, body.gas-pedal.steer-stick #cargo-dock {
           left: calc(var(--ctl-left) + var(--stick-d) + 54px); flex-direction: row; width: auto;
-          bottom: calc(var(--ctl-bottom) + (var(--gas-d) - 42px) / 2);
+          bottom: calc(var(--ctl-bottom) + (var(--stick-d) - 42px) / 2);
         }
       }
       /* The item slot (game/itemslot.js): the one-use item in hand, over the gas for the thumb that is on it (Tyler,
@@ -1723,9 +1727,9 @@
       body.steer-stick #stick {
         display: block;
         position: fixed;
-        /* On the pedals' centre line (Tyler, 2026-12-27: "same height / vert centered with gas brake"),
-           after a day resting 40px higher and 7 further left: "too high and too left". */
-        left: var(--ctl-left); bottom: calc(var(--ctl-bottom) + (var(--gas-d) - var(--stick-d)) / 2);
+        /* Its rim on the gas's bottom line, which puts its centre 8px over the gas's. It rested 40px higher for a day:
+           "too high and too left" (Tyler, 2026-12-27). */
+        left: var(--ctl-left); bottom: var(--ctl-bottom);
         width: var(--stick-d); height: var(--stick-d); z-index: 20;
         user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none;
       }

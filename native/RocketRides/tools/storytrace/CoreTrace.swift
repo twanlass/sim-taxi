@@ -91,7 +91,7 @@ final class CoreCtl {
     // The scripts' own notes (core.mjs sets them on `ctl` by name).
     var caughtAt: Int? = nil, reset = false, rams: Int? = nil, hid = false
     var blockFrom: Int? = nil, released = 0, entered: Int? = nil, handed = false, asked = false
-    var pills = 0, pillAt: Int? = nil, gloved = false
+    var pills = 0, scaredFor = 0, pillAt: Int? = nil, gloved = false
     var bustAt: Int? = nil, busy = false, thinned = false, cut: Int? = nil
     init(arng: Rng) { self.arng = arng }
     func ev(_ type: String, _ detail: [(String, J)] = []) { events.append(.o([("type", .s(type))] + detail)) }
@@ -332,7 +332,7 @@ private func corePlay(_ ctx: TraceCtx, _ script: CoreScript) {
                 ("grown", s.orb == nil ? .null : J.num(spook.grown)), ("y", s.orb == nil ? .null : J.num(spook.height)),
                 ("chomp", J.num(taxi.chompT)), ("pitch", J.num(taxi.shownPitch)),
                 ("cops", .a(traffic.policeCars.map { .a([.b($0.spooked), .b($0.scared), .b($0.beaten), J.num($0.instanceIndex)]) })),
-                ("left", J.num(robbery.state.spook)), ("eaten", J.num(robbery.state.eaten)),
+                ("on", .b(robbery.state.spook)), ("cleared", .b(robbery.state.cleared)),
                 ("pools", .a(["spook-shells", "spook-faces", "spook-gulp", "spook-waves", "spook-motes", "spook-souls"].map(poolOf))),
             ])))
         }
@@ -605,11 +605,12 @@ let coreScenarios: [String: Scenario] = [
         let ctl = W.ctl, robbery = W.robbery!, spook = W.spook!, taxi = W.taxi
         ctl.loco = robbery.state.alarmed
         ctl.target = nil
-        if robbery.state.spook > 0 {
+        if robbery.state.spook {
+            ctl.scaredFor += 1
             func off(_ c: Car) -> Double { hypot(c.x - taxi.x, c.z - taxi.z) }
             if let near = W.traffic.policeCars.filter({ $0.spooked && !$0.crashed }).min(by: { off($0) < off($1) }) {
                 ctl.target = Spot(i: near.i, j: near.j)
-                if ctl.pills == 2 && !ctl.gloved && robbery.state.spook < 6 {
+                if !ctl.gloved && ctl.scaredFor > 120 {
                     ctl.gloved = true
                     near.gloved = true
                     ctl.ev("glove", [("cop", W.carIndex(near))])
