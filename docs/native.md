@@ -3483,6 +3483,7 @@ The garage is a room of the game's own renderer, with a deck of cards over it in
 - **The garage is shut until the shift is cleared** (`Errands.shopHours`), repairs included, on the Apple TV
   too. `-shophours classic` is open all run.
 - `-garageroom 1` opens straight into it with $600 and a half wrecked taxi, and deals again on the way out.
+  `tools/macstill -garageroom 1 -steps 300 -parts disco` draws the room without a simulator (no cards).
 
 ## The rest of the shop's parts (port of #995)
 
@@ -3519,7 +3520,8 @@ calls `setTaxiFit` for the four looks above and hands the rest to the rig, the c
   goes to the renderer as a `TaxiPatch` with positions and normals.
 - **The mirror ball is a color rewrite, not a shader.** A tile is flat and the camera never turns, so a tile is
   one color. A new case in `Shaders.metal` would also turn away the 2017 Apple TV's stored pipelines. The web
-  writes those colors past the grade; here they go through it.
+  writes those colors past the grade; here they go through it. The web's material says it has no vertex colors
+  (its shader reads them itself), so `tools/rrsc.mjs` sets the flag for the ball on every bake and graft.
 - **An arc is eight nodes.** The web draws a run of one geometry's index; `tools/kit.mjs` cuts each arc into
   `taxi-magnet-zap-0...7` and `taxi-magnet-beam-0...7`, one shown at a time.
 - **There are four of each hat,** because a node cannot change parents: on the roof, the goose, the ball and

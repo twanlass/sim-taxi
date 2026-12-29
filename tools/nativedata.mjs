@@ -39,6 +39,14 @@ function sway(where, runs, header, draws) {
 }
 sway('dry city', kit.treeSway, city, city.draws);
 
+// The app paints the mirror ball by rewriting its vertex colours. A graft lost the flag that draws them
+// (#1115), and the ball shipped plain white.
+{
+  const ball = kit.draws.find((d) => d.name === 'taxi-part-disco-ball');
+  check('the mirror ball draws its tiles in colour', ball?.vertexColors === true && kit.geometries[ball.geometry].color != null,
+    `vertexColors ${ball?.vertexColors}`);
+}
+
 // The holiday bulbs hang on trees the kit does not name, so ambient.json says which bulb sways with which
 // (tools/ambientstate/holidaysway.mjs). A set of another city's leaves every bulb in the app still.
 const { sets } = JSON.parse(readFileSync(`${DATA}ambient.json`, 'utf8')).holidaysway;
