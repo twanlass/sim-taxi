@@ -229,17 +229,18 @@ function shell() {
   }
 
   // Walls, in columns for the lamp again: yellow to the waist, a course of chequers, dark above.
-  const wall = (len, turn, x, z, upper) => {
+  const wall = (len, turn, x, z, upper, boards = [[0, len]]) => {
     const w = b.at(x, 0, z, turn);
     const cols = Math.round(len / 1.1);
     w.put(plane(len, 2.6, cols, 2), PALETTE.garageWall, len / 2, 1.3, 0);
     w.put(plane(len, WALL_TOP - 3.4, cols, 4), upper, len / 2, 3.4 + (WALL_TOP - 3.4) / 2, 0);
-    w.box(len, 0.3, 0.1, C.skirting, len / 2, 0.15, 0.05);
+    for (const [from, to] of boards) w.box(to - from, 0.3, 0.1, C.skirting, (from + to) / 2, 0.15, 0.05);
     for (let i = 0; i * 0.4 < len; i++) for (let j = 0; j < 2; j++) {
       w.put(plane(0.4, 0.4), (i + j) % 2 ? PALETTE.garageCheck : PALETTE.garageWhite, i * 0.4 + 0.2, 2.8 + j * 0.4, 0);
     }
   };
-  wall(W, [0, 0, 0], L, BACK, C.wall);
+  // The baseboard stops at the door on either side.
+  wall(W, [0, 0, 0], L, BACK, C.wall, [[0, ROOM.doorX - ROOM.doorW / 2 - L], [ROOM.doorX + ROOM.doorW / 2 - L, W]]);
   wall(ROOM.front - D, [0, Math.PI / 2, 0], SIDE, ROOM.front, C.wallSide);
   return b;
 }
