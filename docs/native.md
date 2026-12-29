@@ -3682,7 +3682,9 @@ starts, and an offer nobody took drives off (`Race.withdraw`). The robbery is th
 over, won or lost, or as the taxi leaves the garage with something bought (`Errands.Hooks.boughtOut`).
 Out of the garage the next shift's strips come up over its shut door, before the drive out (`Game.leaveForShift`,
 `Opening.Visit.holdDoor`), and the door goes up as they are sent off.
-`-breakend classic` runs the full 20 s.
+`-breakend classic` runs the full 20 s. A delivered robber's 2.5 s wait for the arrest while it is in frame
+(`OffDuty.arrestWatch`), and every shift starts with the police called off (`Game.callOffPolice`), in the still
+frame under its strips.
 
 `OffDuty.active()` is true while the lunch rush or Santa has the taxi: the break's countdown holds, and the Shop
 button stays away (`Game.shopOffered`).
@@ -3792,7 +3794,7 @@ Blade, Arrow and Prism ([gameplay.md](gameplay.md#robo-taxis)) are the app's rob
 
 [The orb](gameplay.md#the-orb). `-spook classic` leaves it out.
 
-- **`Game/Spook.swift`** is game/spook.js: where it floats, eight seconds of running cops, the eating and what it pays.
+- **`Game/Spook.swift`** is game/spook.js: where it floats, the eating and what it pays.
   **`Game/SpookFx.swift`** is game/spookfx.js. `Robbery.spook`, `calm`, `eat` and `beat` are the chase's side of it, and
   the nose going up is `chompPitch` in `Sim/`.
 - **Baked**: `spook-orb` and six pools (`spook-shells`, `-faces`, `-gulp`, `-waves`, `-motes`, `-souls`).

@@ -15,6 +15,11 @@ final class OffDuty {
     private static let SNOW_HOLD = 90.0
     /// How long an event's result gets before the shift's screen takes over: its card and its money.
     static let EVENT_BEAT = 2.5
+    /// ...and a delivered robber's starts once they are in a police car, if the player stays to watch; driving off
+    /// out of sight starts it there and then. The most it waits, and the most with no car at the corner yet.
+    private static let ARREST_WATCH = 14.0, ARREST_START = 8.0
+    /// Seconds left of ARREST_WATCH. The break's countdown stands still for them (`errand` in Game.swift).
+    private(set) var arrestWatch = 0.0
     /// `-breakend classic` (`?breakend=classic`): what is left of the 20 s runs after an event or a purchase.
     private static let breakEndClassic = UserDefaults.standard.string(forKey: "breakend") == "classic"
     private var eventWasOn = false
@@ -98,8 +103,10 @@ final class OffDuty {
         }
         // main.js `endBreakAfterEvent`: one that has just ended ends the break.
         let on = eventOn()
-        if eventWasOn && !on { callBreak(OffDuty.EVENT_BEAT) }
+        if eventWasOn && !on && callBreak(OffDuty.EVENT_BEAT) { arrestWatch = OffDuty.ARREST_WATCH }
         eventWasOn = on
+        let late = arrestWatch < OffDuty.ARREST_WATCH - OffDuty.ARREST_START && game.story?.arrestConverging == true
+        arrestWatch = game.story?.arrestInShot == true && !late ? max(0, arrestWatch - dt) : 0
     }
 
     private func card(_ word: String, _ sub: String) { game.onFlow?(.dayCard(word: word, sub: sub, compact: true)) }

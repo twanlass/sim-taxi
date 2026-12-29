@@ -288,7 +288,7 @@ export async function play({ seed, run, every, emit }, script) {
         grown: s.orb ? num(group.scale.x) : null, y: s.orb ? num(group.children[0].position.y) : null,
         chomp: num(taxi.chompT ?? null), pitch: num(taxi.shownPitch ?? 0),
         cops: traffic.policeCars.map((c) => [Boolean(c.spooked), Boolean(c.scared), Boolean(c.beaten), num(c.instanceIndex)]),
-        left: num(robbery.state.spook), eaten: robbery.state.eaten,
+        on: robbery.state.spook, cleared: robbery.state.cleared,
         pools: ['spook-shells', 'spook-faces', 'spook-gulp', 'spook-waves', 'spook-motes', 'spook-souls'].map(poolOf),
       };
     }
@@ -685,7 +685,7 @@ export const scenarios = {
     done: (W) => W.robbery.state.count >= 1 && !W.robbery.state.active && W.traffic.policeCars.every((c) => c.patrol),
   }),
   // The pill: where it turns up, then put in front of the taxi (three times over), and the cops hunted on
-  // Loco while it lasts. One of them the glove gets to first.
+  // Loco until there are none left. One of them the glove gets to first.
   'robbery-spook': (ctx) => play(ctx, {
     robbery: true, heat: true, spook: true,
     frames: 60 * 200,
@@ -694,12 +694,13 @@ export const scenarios = {
       const { robbery, spook, taxi, traffic } = W;
       ctl.loco = robbery.state.alarmed;
       ctl.target = null;
-      if (robbery.state.spook > 0) {
+      if (robbery.state.spook) {
+        ctl.scaredFor = (ctl.scaredFor ?? 0) + 1;
         const near = traffic.policeCars.filter((c) => c.spooked && !c.crashed)
           .sort((a, b) => Math.hypot(a.x - taxi.x, a.z - taxi.z) - Math.hypot(b.x - taxi.x, b.z - taxi.z))[0];
         if (near) {
           ctl.target = { i: near.i, j: near.j };
-          if (ctl.pills === 2 && !ctl.gloved && robbery.state.spook < 6) { ctl.gloved = true; near.gloved = true; ctl.ev('glove', { cop: W.carIndex(near) }); }
+          if (!ctl.gloved && ctl.scaredFor > 120) { ctl.gloved = true; near.gloved = true; ctl.ev('glove', { cop: W.carIndex(near) }); }
         }
         ctl.pillAt = ctl.frame() + 120;
       } else if (robbery.state.alarmed && (spook.state.orb || spook.state.taken) && ctl.pills < 3) {

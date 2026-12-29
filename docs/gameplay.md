@@ -3436,8 +3436,18 @@ and stop the taxi dead in the road. The clock stays at full until the taxi is th
 the strips off does not also skip the drive out. An event lost counts the same as one won, since the
 idle time after it is the same. It gets 2.5 s first (`EVENT_BEAT`) for its card and its money, with the garage
 shut and nothing else on offer; the garage gets none, because the bill has already flown by the time the
-camera is back. So a break is one errand, and what an event pays is spent in the next one. `?breakend=classic` always runs the
+camera is back. **A delivered robber's 2.5 s start once the police have them** (`ARREST_WATCH`): the countdown stands
+still while they are on the corner in frame, about 11 s, and driving off out of sight of
+[the arrest](#the-drop-off-the-arrest-and-the-tail) starts it at once. It gives up after 14 s, or 8 with no police car there yet.
+So a break is one errand, and what an event pays is spent in the next one. `?breakend=classic` always runs the
 full 20 s.
+
+**Every shift starts with no police on the road** (`callOffPolice` in main.js; Tyler, 2026-12-29: "once the robber
+is dropped off and a new shift gets started, we need to call off all the cops and sort of like reset the game
+board"). While the city stands still under the shift's strips, it takes off every police car (a chase in progress,
+the arrest and the junction it holds, cars still driving away, a patrol half way across town), sends the helicopter
+home, and puts the shift's own patrols back on the opening's cooldowns: the first 5 to 12 s in, the others 12 s apart.
+The taxi, its damage, the riders and the rest of the traffic are left as they are.
 
 **Off duty, the city offers one world event** (game/breakevents.js, Tyler, 2026-12-24: "in between
 shifts, we bring back the world events"). The player drives into the garage (or jumps there with
@@ -4025,25 +4035,27 @@ glowing purple orb is floating mid-block somewhere out of frame, 2.5 to 5 blocks
 Nothing points at it: finding it is part of it. It is never on a bridge or a closed street, and never
 behind a building. There is one a getaway, and it stays where it is.
 
-- **Drive through it and the police turn into ghosts** and run away for `SPOOK_TIME`, 8 s: purple and
+- **Drive through it and the police turn into ghosts** and run away: purple and
   glowing, a frightened white face on the nose and the tail, shivering, with no light bar and no red ink
-  outline. They blink back for the last 2 s.
+  outline.
+- **It lasts until every cop is eaten or the robber is dropped off** (Tyler, 2026-12-29; it was 8 s, with a
+  blink over the last 2). Nobody new is sent in meanwhile, and once the last one is gone nobody is sent for
+  the rest of that getaway (`state.cleared`): the police are beaten. One punched by the boxing glove, or spun
+  on the oil, counts as gone. To make the orb weaker, put a clock back on it.
 - **Reach one and the taxi eats it** (`bite`). Its front pops up over the cop and comes down on it (`chompPitch`
   in `sim/traffic.js`), which squashes it flat, and 0.11 s later it pops like a bubble. The real car leaves
   the map on the frame it is bitten and a stand-in is drawn being flattened. (It was shrunk and drawn in
   under the nose for a day, which looked like a vacuum.) It pays `SPOOK_PAY`: $5, $10, $15, then $20 a cop.
 - **The light show** is `game/spookfx.js`. The pill has a pulsing halo, three comets circling it and a ripple
   on the road. Taking it sends a wave out past the edge of the frame, with a burst of motes, and the taxi
-  sheds light until it wears off. A cop's pop is a ring of film snapping outward, an even circle of
+  sheds light for as long as it lasts. A cop's pop is a ring of film snapping outward, an even circle of
   drops and a wave along the road, and a little ghost in a police cap floats up from where it was.
-- **An eaten cop is not replaced** for the rest of that getaway (`state.eaten`, in `wanted`). To make the
-  orb weaker, turn that down first, then `SPOOK_TIME`.
-- One the boxing glove punches still flies. It pays the same, leaves the chase, and is replaced.
+- One the boxing glove punches still flies. It pays the same and leaves the chase.
 - **A scared cop does not see you.** The heat meter keeps falling, at half pace while one is in view
   (`SPOOK_COOL`), so chasing them does not cost the escape. The meter reads "Cops on the run".
-- Nobody arrests, searches or blocks a road until it wears off. This is the one time traffic reacts to the
+- Nobody arrests, searches or blocks a road while it lasts. This is the one time traffic reacts to the
   player, and it is the police only.
-- **It is silent but for the bump when the nose lands.** The orb's pickup, the scared police (an 8 s loop)
+- **It is silent but for the bump when the nose lands.** The orb's pickup, the scared police (a loop)
   and the chomp each need a recording.
 
 **The rest of the board steps aside while it runs** (`concealed` in game/fares.js). Every rider
@@ -4491,6 +4503,9 @@ pointed at the pavement, so they are taken out of traffic the way the opening vi
 and put back with `releaseCar`. Everything traffic would have done for them is the module's job —
 see its header and [traffic.md](traffic.md#the-arrest-a-junction-closed-to-traffic). A scene that
 cannot happen (no cop gets there within 14s, nowhere to pull up) lets the robber walk off.
+
+**Between Arcade's timed shifts nobody comes after the taxi.** The drop-off is the end of the event, and the next
+shift starts with [no police on the road](#between-shifts). The rest of this section is Story and `?arcade=classic`.
 
 **The nearest cop comes after the taxi.** It is handed to the patrol (`pursueNearest`) and from then
 on it *is* the patrol cruiser in a chase: strobe (and "Pull over!" under `?copchat=classic`), caught on a touch or lost two and a

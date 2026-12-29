@@ -374,7 +374,7 @@ final class Game {
             // The race from the tap to the line, the getaway to its drop-off, the garage from the door
             // in, and the off-duty events on a clock.
             o.errand = { [unowned self] in
-                (self.offDuty?.eventOn() ?? false) || (self.opening?.visiting() ?? false)
+                (self.offDuty?.eventOn() ?? false) || (self.offDuty?.arrestWatch ?? 0) > 0 || (self.opening?.visiting() ?? false)
             }
             // main.js `clockHeld`: a rider a robo-taxi has locked on to keeps their clock.
             o.clockHeld = { [unowned self] in self.robotaxis?.claimOf($0) != nil }
@@ -1282,6 +1282,7 @@ final class Game {
             parts?.trail.wipe()
             // And a crew has been round the hydrants.
             hydrants?.restore()
+            if shiftStart.scale() == 0 || shiftStrips.isUp(.next) { story?.callOffPolice() }
             onSound?(.still)
             return
         }

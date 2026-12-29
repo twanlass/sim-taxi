@@ -22865,7 +22865,7 @@ let chopperOrder; // likewise
     }
     {
       // The easter egg (game/spook.js): the orb, the cops running from it, and catching one.
-      const { createSpook, orbSpots, SPOOK_TIME, SPOOK_PAY } = await import('../src/game/spook.js');
+      const { createSpook, orbSpots, SPOOK_PAY } = await import('../src/game/spook.js');
       const { SPOOK_COOL } = await import('../src/game/robbery.js');
       const { rob: hr, traffic: ht, boarded: [r] } = runEvent();
       const events = [];
@@ -22932,18 +22932,21 @@ let chopperOrder; // likewise
       cops[1].x = ht.taxi.x + 200;
       hr.update(1 / 60);
       check('...and is off the map once it is out of sight', !ht.policeCars.includes(cops[1]));
-      for (let f = 0; f < SPOOK_TIME * 60; f++) { put(30); tick(); }
-      check('then the rest get over it and come back for the taxi', ht.policeCars.length > 0
-        && cops.slice(2).every((c) => !c.spooked && !c.scared && c.siren && c.chase === 1));
-      for (let f = 0; f < 20 * 60; f++) { put(30); tick(); }
-      check('...and nobody is sent in place of the one that was eaten', ht.policeCars.length === cops.length - 1,
+      for (let f = 0; f < 60 * 60; f++) { put(30); tick(); }
+      check('a minute later the rest are still running, and nobody has been sent to help them', hr.state.spook
+        && ht.policeCars.length === cops.length - 2 && cops.slice(2).every((c) => c.spooked && c.scared && !c.siren),
         `${ht.policeCars.length} of ${cops.length}`);
+      for (const cop of cops.slice(2)) { cop.x = ht.taxi.x + 2; tick(); }
+      tick();
+      check('with the last one eaten it is over', !hr.state.spook && hr.state.cleared && !ht.policeCars.length);
+      for (let f = 0; f < 30 * 60; f++) tick();
+      check('...and no more are sent for the rest of the getaway', hr.state.active && !ht.policeCars.length && !r.hot);
       check('one orb a getaway', spook.state.taken && !spook.state.orb);
       check('and the light show is over with it', ['waves', 'motes', 'souls', 'shells'].every((name) => drawn(`spook-${name}`) === 0));
     }
     {
       // ...and with the traffic running, they really do get away from a taxi that is standing still.
-      const { rob: hr, traffic: ht } = runEvent();
+      const { rob: hr, traffic: ht, fares: hf, boarded: [hb] } = runEvent();
       for (let f = 0; f < 480; f++) { ht.update(1 / 60); hr.update(1 / 60); }
       ht.taxi.chompT = 0;
       let nose = 0;
@@ -22955,7 +22958,7 @@ let chopperOrder; // likewise
         && Math.abs(ht.taxiGroup.rotation.z) < 0.15, `nose ${nose.toFixed(2)}, then ${ht.taxiGroup.rotation.z.toFixed(2)}`);
       const range = () => ht.policeCars.filter((c) => c.spooked)
         .reduce((sum, c, _, all) => sum + Math.hypot(c.x - ht.taxi.x, c.z - ht.taxi.z) / all.length, 0);
-      hr.spook(6);
+      hr.spook();
       const from = range();
       for (let f = 0; f < 330; f++) { ht.update(1 / 60); hr.update(1 / 60); }
       // (Or are already most of the island away: the draw decides where the fleet is when it bites.)
@@ -22964,7 +22967,15 @@ let chopperOrder; // likewise
       const took = hr.spunOut(oiled);
       for (let f = 0; f < 60; f++) hr.update(1 / 60);
       check('...and one that spins on the oil while it runs does not come back for the taxi',
-        took && oiled.spunOut && !oiled.spooked && !oiled.siren && oiled.chase === 0);
+        took && oiled.spunOut && !oiled.siren && oiled.chase === 0);
+      hb.figure = { x: 0, z: 0, standing: null, settled: () => false, release() {} };
+      hf.state.fares.length = 0;
+      hr.update(1 / 60);
+      const arresting = hr.arrest.active();
+      check('dropping the robber off ends it: every cop back in its own paint', !hr.state.spook
+        && ht.policeCars.length > 0 && ht.policeCars.every((c) => !c.spooked && !c.scared));
+      hr.callOff();
+      check('a new shift calls off whatever is left, the arrest too', arresting && !ht.policeCars.length && !hr.arrest.active());
     }
   }
 }

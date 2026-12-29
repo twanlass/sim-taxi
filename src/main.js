@@ -1903,6 +1903,12 @@ const eventShut = (name) => storyOnlyEvents() && !breakEvents.open(name);
 const breakEndClassic = new URLSearchParams(window.location.search).get('breakend') === 'classic';
 // How long an event's result gets before the shift's screen takes over: its card and its money.
 const EVENT_BEAT = 2.5;
+// ...and a delivered robber's starts once they are in a police car, if the player stays to watch: the arrest
+// is the end of that event. About 11 s; driving off out of sight of it starts the beat there and then. This
+// is the most it waits, and ARREST_START the most with nobody at the corner yet: no car goes into a junction
+// the taxi is parked in.
+const ARREST_WATCH = 14;
+const ARREST_START = 8;
 /** Has an off-duty event got the taxi? From the tap to the line, or to the drop-off, or its last pad. */
 const offDutyEventOn = () => getaway() || Boolean(race?.active())
   || Boolean(lunchRush?.active()) || Boolean(santaRun?.active());
@@ -1932,11 +1938,33 @@ function leaveForShift() {
 /** From Exit until that screen is sent off. */
 const shiftHoldsDoor = () => shiftAtDoor && (shiftStartDue !== null || shiftStart.waiting());
 let eventWasOn = false;
+// Seconds left of ARREST_WATCH. The break's countdown stands still for them (`errand`).
+let arrestWatch = 0;
+/** Is there a robber on the corner with their hands up, in frame? */
+const arrestInShot = () => {
+  const figure = robbery?.arrest.figure();
+  return Boolean(figure) && inShot(figure.x, figure.z);
+};
 /** Every live frame, after the events have had theirs: one that has just ended ends the break. */
-function endBreakAfterEvent() {
+function endBreakAfterEvent(dt) {
   const on = offDutyEventOn();
-  if (eventWasOn && !on) callBreak(EVENT_BEAT);
+  if (eventWasOn && !on && callBreak(EVENT_BEAT)) arrestWatch = ARREST_WATCH;
   eventWasOn = on;
+  const late = arrestWatch < ARREST_WATCH - ARREST_START && robbery?.arrest.state.phase === 'converge';
+  arrestWatch = arrestInShot() && !late ? Math.max(0, arrestWatch - dt) : 0;
+}
+/**
+ * A new shift starts with no police on the road (Tyler, 2026-12-29: "we need to call off all the cops and
+ * sort of like reset the game board"): no chase, no arrest still going on or junction held for it, no
+ * cruiser half way across town, and the helicopter goes home with nothing to follow. The shift's own
+ * patrols come in fresh, on the opening's cooldowns. Done while the city stands still under the shift's strips, so nobody sees them go.
+ */
+function callOffPolice() {
+  if (getaway()) return;
+  robbery?.callOff();
+  patrols.forEach((p, k) => { p.reset(); p.state.cooldown += k * 12; });
+  traffic.clearPolice();
+  getawayPin.reset();
 }
 // Who a robo-taxi is after, filled in once the robo-taxis exist (they are built off the board, so
 // after it). A locked rider's clock holds; `?riders=classic` lets it run.
@@ -2005,8 +2033,8 @@ const fares = tagFx(scene, () => createFareSystem(makeRng(runSeed + 55), scene, 
   // Santa (game/fares.js, SANTA_PAYOUT) is about for the holidays (`holiday`, December and January).
   santaOn: () => holiday,
   breakBank: () => breakEvents.open('bank'),
-  // The race from the tap to the line, the getaway to its drop-off, the garage from the door in.
-  errand: () => offDutyEventOn() || Boolean(opening?.visiting()),
+  // The race from the tap to the line, the getaway to its drop-off (and the arrest there), the garage from the door in.
+  errand: () => offDutyEventOn() || arrestWatch > 0 || Boolean(opening?.visiting()),
   bankOpen: () => !eventShut('bank') && (today === null || today.bank !== 'off'),
   // The bank rider's coin loads with every one who rides — BANK_ROBBER_STEP in game/fares.js.
   risingOdds: new URLSearchParams(window.location.search).get('robberyodds') !== 'classic',
@@ -2473,7 +2501,8 @@ const robbery = city.bank && !shot
     // touch, lost two and a half blocks out — while the rest fan out round the robber on the corner
     // (game/arrest.js). The robber is delivered, so the chase can end the run: that is the trade
     // the drop-off asks for, and the full tank the robber boarded with is what pays for it.
-    handOff: (cops) => patrol.pursueNearest(cops),
+    // Not between timed shifts: the drop-off is the end of the event, and the next shift is seconds away.
+    handOff: (cops) => { if (!(wavesOn() && waves.timed)) patrol.pursueNearest(cops); },
     // The police have lost the taxi: the drop-off is on the map now, so drive at it.
     onCooled: (fare) => {
       spotter?.lost(simClock, 1.25);
@@ -7775,7 +7804,8 @@ function showWaveHud() {
     waveOnBreak = false;
     if (!fares.state.gameOver) {
       if (shiftStart) shiftStartDue = performance.now() + (wave === startWave && fares.state.delivered > 0 ? FIRST_SHIFT_WAIT : 0);
-      else shiftCard(`Shift ${wave}`, waves.timed
+      else if (waves.timed) callOffPolice();
+      if (!shiftStart) shiftCard(`Shift ${wave}`, waves.timed
         ? `${timedQuotaFor(wave)} ${timedQuotaFor(wave) === 1 ? 'rider' : 'riders'} in ${formatRunTime(shiftClockFor(wave))}`
         : `${quotaFor(wave)} riders`);
       haptic('perfect');
@@ -11559,6 +11589,7 @@ function tick() {
       paintTrail.wipe();
       // And a crew has been round the hydrants.
       hydrants.restore();
+      if (shiftStart?.scale() === 0) callOffPolice();
       renderFrame();
     }
     stillDrawn = true;
@@ -12199,7 +12230,7 @@ function tick() {
   if (breakEvents.current() && (race?.active() || getaway())) breakEvents.take();
   updateLunchRush(dt);
   updateSantaRun(dt);
-  endBreakAfterEvent();
+  endBreakAfterEvent(dt);
   updateEventMark(dt);
   if (eventShut('race')) race?.withdraw();
   race?.update(dt);
@@ -12859,7 +12890,7 @@ function tick() {
   // Up for a patrol chase or a getaway, and down for the arrest itself: once the cuffs are on, the
   // chase is over. `losing` is how far the patrol's own two escape counters have run (game/patrol.js),
   // which is what cools the lamp while the cop has lost sight of you.
-  heatMeter?.update(heatOn(), robbery?.state.heat, robbery?.state.seen, robbery?.state.spook > 0);
+  heatMeter?.update(heatOn(), robbery?.state.heat, robbery?.state.seen, Boolean(robbery?.state.spook));
   if (chaseSiren) {
     const chasing = patrol.state.phase === 'chase';
     // A heat chase cools it the same way, on the meter: the lamp winds down as the police lose you.
@@ -12906,7 +12937,7 @@ function tick() {
   sirenGlow.update(nearestLitCruiser(), traffic.taxi);
   // Wall clock for the envelope, so the crash's slow-motion does not hold the frame up; the strobe
   // stays on the sim clock the cop cars' own bars run off.
-  robberyGlow.update(wallDt, !!robbery?.state.alarmed && !(robbery.state.spook > 0) && !fares.state.gameOver, traffic.stats.time);
+  robberyGlow.update(wallDt, !!robbery?.state.alarmed && !robbery.state.spook && !fares.state.gameOver, traffic.stats.time);
   // Last thing before the frame is drawn, so the sample is the frame the player sees. Stops once a
   // run is over and no replay is coming — a bust or a timeout has nothing to show.
   if (tape && (!fares.state.gameOver || replay.armed() || simClock < tapeUntil)) tape.record(simClock, tapeImpact);
