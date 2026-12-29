@@ -3437,6 +3437,9 @@ The garage is a room of the game's own renderer, with a deck of cards over it in
 - **The room** is `Game/GarageRoom.swift`: the lift, the taxi on it, the lights and the visit's timing, over the
   `garage-room-*` nodes of the kit. **A kit baked before them has no room, and a visit is then the flat repair**,
   as it is with `garageMenu` nil.
+- **Its light** is the web's: a painted spotlight and beam in the kit's vertices, a shadow map 17 units across round
+  the lift, and a bloom of its own on the neon and the door gap (`GarageShot.bloom`). A change to the room's shapes
+  or paint on the web goes over with `tools/kitgraft.mjs --swap garage-room`.
 - **The repair** is `Game/RepairStorm.swift` (`game/repairstorm.js`) over the kit's `garage-storm-*` nodes. A kit
   without them mends the taxi with no cloud. `tools/kitgraft.mjs --names garage-storm` puts them in one.
 - **The cards** are two files with no UIKit in them: `Game/GarageDeck.swift` (the rules, springs and gestures of

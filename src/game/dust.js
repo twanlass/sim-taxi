@@ -1,3 +1,4 @@
+import { inkThrough } from './inkclass.js';
 import * as THREE from 'three';
 import { skipWhenEmpty } from '../util/emptypools.js';
 import { color } from '../palette.js';
@@ -108,7 +109,10 @@ export function createDust(scene, camera, rng) {
       .replace('#include <common>', '#include <common>\nvarying float vAlpha;')
       .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n\tgl_FragColor.a *= vAlpha;');
   };
-  if (GPU) instanceAlpha(material);
+  if (GPU) {
+    instanceAlpha(material);
+    inkThrough(material);
+  }
 
   const mesh = skipWhenEmpty(new THREE.InstancedMesh(geometry, material, MAX_PUFFS));
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);

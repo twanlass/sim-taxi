@@ -27,69 +27,62 @@ export function createCardProps() {
   w.ring(0.3, 0.13, C.steel, 0, 1, 0, { arc: 4.4, turn: [0, 0, 2.5] });
   const h = kit.at(0, 0, -0.14, [0, 0, 0.75]);
   h.cyl(0.11, 2.1, C.handle, 0, -0.15, 0);
-  h.panel(1, 0.36, 0.36, 0.07, C.red, 0, 0.98, 0);
+  h.panel(1, 0.36, 0.36, 0.07, C.cardRed, 0, 0.98, 0);
   return [['repair', mesh(kit), [0.15, 0.25, 1]]];
 }
 
 /** The pack's size, which is a card's (CARD in src/game/garagecards.js), and how deep its crimped ends are. */
 const PACK = { w: 2.4, h: 3.5, crimp: 0.2 };
 
-/** What is printed on it. The bottom quarter is left plain: the page sets the price there. */
-function packArt(taxi) {
+/**
+ * What is printed on it: a big question mark (Tyler, 2026-12-28: "It's more a mystery pack of new parts; not sure a
+ * picture of a taxi is the right thing"). The bottom right is left clear, for the page to stick the price on.
+ */
+function packCover(g, W, H, u) {
+  const { packPurple, packRay, packInk, paper, packYellow, packSide } = C;
+  g.fillStyle = packPurple;
+  g.fillRect(0, 0, W, H);
+  // Rays from behind it.
+  g.fillStyle = packRay;
+  for (let i = 0; i < 18; i++) {
+    g.beginPath();
+    g.moveTo(W / 2, H * 0.6);
+    for (const a of [i, i + 0.5]) g.lineTo(W / 2 + Math.cos((a / 9) * Math.PI) * H, H * 0.6 + Math.sin((a / 9) * Math.PI) * H);
+    g.fill();
+  }
+  const c = W / 14;
+  for (const y of [PACK.crimp * u, H - PACK.crimp * u - 2 * c]) {
+    for (let i = 0; i < 28; i++) { g.fillStyle = (i + (i >= 14)) % 2 ? packInk : packYellow; g.fillRect((i % 14) * c, y + (i >= 14 ? c : 0), c + 1, c + 1); }
+  }
+  g.textAlign = 'center';
+  g.lineJoin = 'round';
+  g.strokeStyle = packInk;
+  // `deep` is how far the letters stand out of the page, down and to the right.
+  const word = (text, size, x, y, { fill = paper, line = 44, turn = -0.07, deep = 0 } = {}) => {
+    g.save();
+    g.translate(x, y);
+    g.rotate(turn);
+    g.font = `700 ${size}px "Space Grotesk"`;
+    g.lineWidth = line;
+    for (let i = deep; i >= 0; i -= 3) g.strokeText(text, i * 0.8, i);
+    g.fillStyle = packSide;
+    for (let i = deep; i > 0; i -= 2) g.fillText(text, i * 0.8, i);
+    g.fillStyle = fill;
+    g.fillText(text, 0, 0);
+    g.restore();
+  };
+  word('?', 960, W * 0.45, H * 0.862, { fill: packYellow, line: 60, turn: -0.1, deep: 56 });
+  word('MYSTERY', 176, W / 2, H * 0.262);
+  word('PARTS', 176, W / 2, H * 0.375);
+}
+
+function packArt() {
   const canvas = document.createElement('canvas');
   const u = 400;
   const W = (canvas.width = PACK.w * u);
   const H = (canvas.height = PACK.h * u);
   const g = canvas.getContext('2d');
-  g.fillStyle = C.red;
-  g.fillRect(0, 0, W, H);
-  // Rays from behind the taxi.
-  g.fillStyle = C.redDark;
-  for (let i = 0; i < 18; i++) {
-    g.beginPath();
-    g.moveTo(W / 2, H * 0.52);
-    for (const a of [i, i + 0.5]) g.lineTo(W / 2 + Math.cos((a / 9) * Math.PI) * H, H * 0.52 + Math.sin((a / 9) * Math.PI) * H);
-    g.fill();
-  }
-  const c = W / 14;
-  for (const y of [PACK.crimp * u, H - PACK.crimp * u - 2 * c]) {
-    for (let i = 0; i < 28; i++) { g.fillStyle = (i + (i >= 14)) % 2 ? C.ink : C.hazard; g.fillRect((i % 14) * c, y + (i >= 14 ? c : 0), c + 1, c + 1); }
-  }
-  // As big as it goes, without the clear ground round it.
-  const probe = document.createElement('canvas');
-  probe.width = taxi.width; probe.height = taxi.height;
-  const q = probe.getContext('2d');
-  q.drawImage(taxi, 0, 0);
-  const { data } = q.getImageData(0, 0, taxi.width, taxi.height);
-  const box = [taxi.width, taxi.height, 0, 0];
-  for (let i = 3; i < data.length; i += 4) {
-    if (data[i] < 40) continue;
-    const x = ((i - 3) / 4) % taxi.width;
-    const y = Math.floor((i - 3) / 4 / taxi.width);
-    box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], y); box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], y);
-  }
-  const [bx, by, bw, bh] = [box[0], box[1], box[2] - box[0], box[3] - box[1]];
-  const wide = W * 0.94;
-  g.drawImage(taxi, bx, by, bw, bh, (W - wide) / 2, H * 0.4, wide, (wide * bh) / bw);
-  g.textAlign = 'center';
-  g.lineJoin = 'round';
-  let outline;
-  const line = (text, size, y, x = 0) => {
-    g.save();
-    g.translate(W / 2 + x, y);
-    g.rotate(-0.07);
-    g.font = `700 ${size}px "Space Grotesk"`;
-    g.lineWidth = 46;
-    g.strokeStyle = C.ink;
-    g.fillStyle = C.paper;
-    if (outline) g.strokeText(text, 0, 0);
-    else g.fillText(text, 0, 0);
-    g.restore();
-  };
-  for (outline of [true, false]) {
-    line('NEW', 172, H * 0.232, -W * 0.01);
-    line('PARTS', 236, H * 0.375);
-  }
+  packCover(g, W, H, u);
   // The crimped ends are bare foil, cut with pinking shears.
   g.fillStyle = C.hazard;
   g.fillRect(0, 0, W, PACK.crimp * u);
@@ -111,7 +104,7 @@ function packArt(taxi) {
 }
 
 /** A pillow of printed plastic with four cards in it, and the lights that make it look like plastic. */
-export function createPack(renderer, taxi) {
+export function createPack(renderer) {
   const { w, h, crimp } = PACK;
   const geo = new THREE.PlaneGeometry(w, h, 240, 350);
   const p = geo.attributes.position;
@@ -132,7 +125,7 @@ export function createPack(renderer, taxi) {
   }
   geo.computeVertexNormals();
   const pack = new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({
-    map: packArt(taxi), transparent: true, roughness: 0.9, clearcoat: 1, clearcoatRoughness: 0.06, color: '#d9d9d9',
+    map: packArt(), transparent: true, roughness: 0.9, clearcoat: 1, clearcoatRoughness: 0.06, color: '#d9d9d9',
     envMap: new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.01).texture, envMapIntensity: 0.85,
   }));
   return { pack, size: PACK };
