@@ -4,6 +4,7 @@ import { bakeColor, setFinish, softenNormals, propMaterial, FINISH } from '../ut
 import { color } from '../palette.js';
 import { SILL_Y } from './wheels.js';
 import { skin, inset, slab, arc } from './loft.js';
+import { card, lettering } from './lettering.js';
 
 // The street taxi, second pass: the garage's close-up car (src/garage/taximid.js) at street density.
 // The same outlines, lofted with a tenth of the triangles, so the hood, the trunk, the greenhouse and
@@ -537,6 +538,24 @@ export function streetParts(T = STREET) {
 /** Where the live taxi's lamps light: the round ones on its nose and tail, and the indicators. */
 export const STREET_LAMPS = { x: 1.7, y: 1.25, z: 0.61, turnY: 0.99, turnZ: 0.6 };
 
+/**
+ * The taxi's license plate, the garage close-up's own (`plate` in garage/taximid.js): cream in a navy rim,
+ * CLOUD CITY over NO BRKS (or `word`: the police car's says FUZZ). `x` is the face it is screwed to, `e` the end of the car it looks out of.
+ * Each layer stands 0.01 proud of the one under it.
+ */
+export function licensePlate(e, x, y, word = 'NO BRKS') {
+  const w = 0.56;
+  const h = 0.26;
+  const lay = (g, out, name) => paint(g.rotateY(e * PI / 2).translate(e * (x + out), y, 0), name, FINISH.PAINT);
+  const words = (text, cap, wide, up) => lay(lettering(text, cap, wide).translate(0, up, 0), 0.04, 'plateNavy');
+  return [
+    block(0.03, h, w, 0.012, e * (x + 0.005), y, 0, 'plateNavy', FINISH.PAINT),
+    lay(card(w - 0.035, h - 0.035, 0.02), 0.03, 'taxiSign'),
+    words('CLOUD CITY', 0.032, 0.3, 0.077),
+    words(word, 0.115, 0.46, -0.028),
+  ];
+}
+
 /** A rounded bar swept round the end of the car, two overriders and the plate. */
 function bumperParts(T, e) {
   const h = T.bumper;
@@ -550,20 +569,25 @@ function bumperParts(T, e) {
   return [
     paint(bar, 'bumperChrome'),
     ...[-0.42, 0.42].map((z) => block(0.1, h * 2 + 0.1, 0.13, 0.03, e * 1.9, 0.8, z, 'bumperChrome')),
-    box(0.03, 0.2, 0.5, e * 1.905, 0.82, 0, 'taxiSign'),
+    ...licensePlate(e, 1.89, 0.82),
   ];
 }
 
 // --- What the garage bolts on -----------------------------------------------------------------------
 
+/** How far out along the ram bar its two big spots stand: just inside its uprights, which are at 0.4. */
+const SPOT_Z = 0.33;
+
 /** The garage's frame bar: a hoop round each headlight and the grille, over a heavy folded bumper. */
-export function streetBar(T, level) {
+/** `lamps: false, plate: false` is the police car's (geometry/copcar.js): the same bar with nothing on it. */
+export function streetBar(T, level, { lamps = true, plate = true } = {}) {
   const X = 1.86 + T.barOut;
   const LO = 1.02;
   const HI = T.barUp;
   const r = T.barTube;
   const I = 'partIron';
-  const side = (z) => [[1.74, 0.86, z], [X - 0.06, 1.0, z], [X - 0.04, HI - 0.12, z]];
+  // The hoop's cut ends stop inside the angled bumper ends; any further back or out and they poke past the corners.
+  const side = (z) => [[X - 0.1, 0.84, z * 0.957], [X - 0.06, 1.0, z], [X - 0.04, HI - 0.12, z]];
   const z = 0.92;
   const parts = [
     tube([...side(-z), [X, HI, -0.78], [X, HI, 0], [X, HI, 0.78], ...side(z).reverse()], r, I, 7, 26),
@@ -572,17 +596,22 @@ export function streetBar(T, level) {
   for (const s of [-1, 1]) {
     parts.push(block(r * 2.3, HI - LO + 0.3, r * 1.5, 0.02, X, (HI + LO) / 2 - 0.12, s * 0.4, I));
     parts.push(block(0.3, T.barHeavy * 0.9, 0.56, 0.04, 0, 0, 0, I).rotateY(-s * 0.36).translate(X - 0.05, 0.8, s * 0.7));
-    for (const dz of level >= 2 ? [-0.14, 0.14] : [0]) {
+    for (const dz of !lamps ? [] : level >= 2 ? [-0.14, 0.14] : [0]) {
       const lamp = [rod(T.fog, 0.08, 'x', 0.17, 0, dz, 'bumperChrome', undefined, 14), dome(T.fog * 0.76, 0.03, 0.21, 0, dz, lit('partFog'))];
       for (const g of lamp) parts.push(g.rotateY(-s * 0.36).translate(X - 0.05, 0.82, s * 0.7));
     }
   }
-  parts.push(block(0.3, T.barHeavy, 0.94, 0.04, X + 0.02, 0.8, 0, I), box(0.03, 0.2, 0.5, X + 0.185, 0.8, 0, 'taxiSign'));
-  if (level >= 2) {
-    parts.push(tube([[X, HI, -0.42], [X + 0.02, HI + 0.17, -0.34], [X + 0.02, HI + 0.17, 0.34], [X, HI, 0.42]], r, I, 7, 12));
-  }
-  if (level >= 3) {
-    for (const lz of [-0.24, 0, 0.24]) parts.push(rod(T.fog * 1.05, 0.09, 'x', X + 0.05, HI + 0.17, lz, 'bumperChrome', undefined, 14), dome(T.fog * 0.8, 0.035, X + 0.096, HI + 0.17, lz, lit('partFog')));
+  parts.push(block(0.3, T.barHeavy, 0.94, 0.04, X + 0.02, 0.8, 0, I), ...(plate ? licensePlate(1, X + 0.17, 0.8, plate === true ? undefined : plate) : []));
+  if (lamps && level >= 3) {
+    // Two big spots standing on the bar, where Tyler drew them (2026-12-28). There were three small ones
+    // squeezed into a raised hoop in the middle. Dark cans, so the chrome round the glass is what reads.
+    const R = T.fog * 1.7;
+    const y = HI + r + 0.045 + R;
+    for (const z of [-SPOT_Z, SPOT_Z]) {
+      parts.push(block(0.1, 0.16, 0.13, 0.02, X, HI + r + 0.03, z, I));
+      parts.push(rod(R * 0.72, 0.14, 'x', X - 0.03, y, z, I, undefined, 20, R * 0.96));
+      parts.push(rod(R, 0.05, 'x', X + 0.06, y, z, 'bumperChrome', undefined, 20), dome(R * 0.8, 0.05, X + 0.086, y, z, lit('partFog')));
+    }
   }
   return merge(parts);
 }
@@ -605,8 +634,6 @@ export function streetMotor(T, level) {
   const X = 1.17;
   const deck = TOP + T.hoodRise + T.hoodCrown * 0.6;
   const parts = [];
-  // The hole it stands in: a dark plate with a rolled lip, laid over the hood.
-  parts.push(block(0.62 * m, 0.03, 0.9 * m, 0.012, X, deck + 0.005, 0, 'taxiTrim'));
   const at = (g) => g.translate(X, deck + T.motorUp, 0);
   const own = [];
   own.push(block(0.5, 0.2, 0.42, 0.03, 0, 0.02, 0, 'partBlock'));
@@ -615,8 +642,19 @@ export function streetMotor(T, level) {
   own.push(block(0.4, blower, 0.34, 0.05, 0, 0.1 + blower / 2, 0, 'bumperChrome'));
   for (let i = 0; i < 3; i++) own.push(block(0.05, blower + 0.03, 0.37, 0.015, (i - 1) * 0.12, 0.1 + blower / 2, 0, 'partBlock'));
   if (T.belt > 0.02) {
-    own.push(rod(T.belt, 0.07, 'x', 0.3, 0.17, 0, 'taxiTrim', undefined, 16), rod(T.belt * 0.72, 0.03, 'x', 0.345, 0.17, 0, 'bumperChrome', undefined, 16));
-    own.push(box(0.06, 0.2, T.belt * 1.7, 0.3, 0.06, 0, 'taxiTrim'));
+    // The blower drive: a steel wheel, and a ribbed belt over the top of it whose two runs drop straight down
+    // into the hood. There was a black block and a black plate here (Tyler, 2026-12-28, off its shop card).
+    const R = T.belt, t = 0.03, cy = 0.17, foot = -0.2, w = 0.086;
+    const arch = (o, len, x) => {
+      const q = new THREE.Shape();
+      q.moveTo(o, foot).lineTo(o, cy).absarc(0, cy, o, 0, PI, false).lineTo(-o, foot).lineTo(-(R - t), foot).lineTo(-(R - t), cy).absarc(0, cy, R - t, PI, 0, true).lineTo(R - t, foot);
+      return new THREE.ExtrudeGeometry(q, { depth: len, bevelEnabled: false, curveSegments: 28 }).toNonIndexed().rotateY(PI / 2).translate(x, 0, 0);
+    };
+    own.push(paint(arch(R - 0.009, w - 0.004, 0.3 - w / 2 + 0.002), 'taxiTrim'));
+    for (let n = 0; n < 4; n++) own.push(paint(arch(R, 0.0145, 0.3 - w / 2 + (n * (w - 0.0145)) / 3), 'taxiTrim'));
+    own.push(rod(R - t - 0.002, 0.07, 'x', 0.3, cy, 0, 'bumperChrome', undefined, 32));
+    own.push(rod(0.04, 0.1, 'x', 0.31, cy, 0, 'bumperChrome', undefined, 20));
+    for (let n = 0; n < 5; n++) own.push(rod(0.021, 0.076, 'x', 0.3, cy + Math.cos(n * 1.2566) * 0.09, Math.sin(n * 1.2566) * 0.09, 'taxiTrim', undefined, 14));
   }
   // The intake: one rounded chrome shell, wide and hollow at the front, three red throats set back in it.
   const k = T.scoop;
@@ -680,11 +718,12 @@ export function streetWheel(T, level) {
  * `z` where they sit, `tread` their width. The car is raised by moving its group, so everything on it goes
  * up with it, and the wheels hang down by as much to reach the road.
  *
- * As big as they go: at 0.82 the front and back tires leave 0.5 between them, and the axles are 0.1 further
- * apart than the stock car's so the back ones clear the hot rod's side pipes. The lift is what the garage
- * door has room for, with the roof sign on.
+ * The lift is what clears the bumpers: they wrap round to 1.61 along the car at 0.69 up, right over the tires, and at 0.5
+ * the lugs came through them (Tyler, 2026-12-28: "give the taxi a little more lift to clear the monster wheels (they
+ * clip the body rn)"). 0.72 is the least that clears with the front wheels turned as far as they go; the tires gave up
+ * 0.02 and the axles 0.04 for it, or it would be 0.8.
  */
-export const MONSTER = Object.freeze({ r: 0.82, lift: 0.5, axle: 1.08, z: 0.98, tread: 0.56 });
+export const MONSTER = Object.freeze({ r: 0.8, lift: 0.76, axle: 1.04, z: 0.98, tread: 0.56 });
 
 /** One monster wheel on its own hub, face toward +z: a fat tire with lugs, and a red dish. */
 export function monsterWheel(side = 1) {
@@ -729,9 +768,9 @@ export function monsterFrame() {
       const [x, side] = [e * (axle - 0.16), s * 0.56];
       const coil = Array.from({ length: 17 }, (_, i) => {
         const a = (i / 16) * PI * 2 * 2;
-        return [x + cos(a) * 0.1, y + 0.04 + (0.5 * i) / 16, side + sin(a) * 0.1];
+        return [x + cos(a) * 0.1, y + 0.04 + (lift * i) / 16, side + sin(a) * 0.1];
       });
-      parts.push(tube(coil, 0.032, 'partRed', 4, 24), rod(0.04, 0.5, 'y', x, y + 0.28, side, 'bumperChrome', undefined, 8));
+      parts.push(tube(coil, 0.032, 'partRed', 4, 24), rod(0.04, lift, 'y', x, y + 0.03 + lift / 2, side, 'bumperChrome', undefined, 8));
     }
   }
   return merge(parts);

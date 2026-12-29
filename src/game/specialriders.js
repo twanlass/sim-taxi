@@ -189,6 +189,8 @@ export function createParty(postGroup) {
   return {
     /** How many friends are standing with the leader (0 when the fare is not a group). */
     count: () => count,
+    /** Who each of them is (geometry/people.js). */
+    looks: () => friends.slice(0, count).map((f) => f.figure.lookNow?.()),
     /**
      * Show `n` friends at a kerb corner. `sx`, `sz` are the signs of the corner's offset from its
      * junction: the corner is a block's corner, and its two kerbs run off it along +sx (beside the

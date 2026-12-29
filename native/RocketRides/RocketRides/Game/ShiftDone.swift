@@ -3,7 +3,8 @@ import Foundation
 // game/shiftdone.js: the end of a timed shift. The game fades to black and stops, "Shift complete"
 // comes in with the fares and the money counting up fast, and it fades back to the street; then a
 // Shop button stands at the bottom centre for the rest of the break. The clock and the rules are
-// here, the drawing is UI/ShiftDoneView.swift.
+// here, the drawing is UI/ShiftDoneView.swift. By default the screen is the green strips instead
+// (Game/ShiftStrips.swift); the button and the garage are the same.
 
 /// The beats, in wall-clock ms: down to black, the title landing, the count, reading it, back up.
 enum ShiftBeats {
@@ -53,7 +54,10 @@ extension Game {
         guard ShiftDone.on, let fares else { return }
         // Spent at the garage was still earned (`invested`).
         let total = fares.state.money + fares.state.invested
-        shiftDone.show(fares: waves.state.last, earned: Int(max(0, total - shiftEarnedFrom)))
+        let earned = Int(max(0, total - shiftEarnedFrom)), shift = waves.state.wave - 1
+        if ShiftStrips.on {
+            shiftStrips.show(StripNews(kind: .done, shift: shift, need: waves.quotaOf(shift), got: waves.state.last, earned: earned))
+        } else { shiftDone.show(fares: waves.state.last, earned: earned) }
         shiftEarnedFrom = total
     }
 
@@ -91,17 +95,19 @@ extension Game {
             if s > 0 { waves.state.shiftLeft = s; waves.state.cleared = waves.quota(); fares.state.money += 400 }
         }
         let offered = shopOffered()
-        shopUp = offered && shiftDone.card == nil
+        shopUp = offered && shiftDone.card == nil && !shiftStrips.isUp(.done)
         guard shopDue else { return }
         if !offered { shopDue = false } else if traffic.taxi.hopFrom == nil { shopDue = false; jumpToShop() }
     }
 
-    /// `-shopride classic` (`?shopride=classic`): the button cuts to black and into the room, without the drive in.
+    /// `-shopride classic` (`?shopride=classic`): the button goes through black into the room, without the drive in.
     private static let shopRide = UserDefaults.standard.string(forKey: "shopride") != "classic"
 
-    /// A jump cut from wherever the taxi is to it driving in at the garage door (`Opening.ride`), through
-    /// black into the room, then out of its door as after any visit.
+    /// Through black from wherever the taxi is to it driving in at the garage door (`Opening.ride`), through
+    /// black again into the room, then out of its door as after any visit.
     private func jumpToShop() {
+        // A press while something else is fading is swallowed: `cutToBlack` would run it at once, in sight.
+        guard !wipeCovering() else { return }
         let go = { [weak self] in
             // The city ran on under the fade: a wreck in it, or the shift starting, is where the player is now.
             guard let self, self.shopOffered(), let run = self.errands?.depotRun else { return }
@@ -109,7 +115,7 @@ extension Game {
             run.abandon()
             run.arm(true)
             run.arrive(0, "near")
-            // The joystick's wider frame eases off (`updateCamera`); under a jump cut it is gone at once.
+            // The joystick's wider frame eases off (`updateCamera`); under a cut it is gone at once.
             self.quarterScale = 1
             let inside: () -> Void = { [weak self] in self?.opening?.goInside() }
             if !Game.shopRide { inside() } else {
@@ -118,6 +124,6 @@ extension Game {
                 }
             }
         }
-        if !Game.shopRide, let cutToBlack { cutToBlack(go) } else { go() }
+        if let cutToBlack { cutToBlack(go) } else { go() }
     }
 }

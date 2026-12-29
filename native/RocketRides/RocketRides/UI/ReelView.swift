@@ -31,25 +31,36 @@ private struct ReelCaption: View {
 struct ReelFrame: View {
     @ObservedObject var model: HUDModel
     var open: () -> Void
+    /// The front page's photo, at this scale of the page: square, in ink, and with no words on it.
+    var printed: CGFloat? = nil
 
     var body: some View {
         ZStack {
             Color.clear
             ReelLayerView().opacity(model.reelCut == nil ? 0 : 1)
         }
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: printed == nil ? 12 : 0, style: .continuous))
         .overlay(alignment: .bottomLeading) {
-            if let cut = model.reelCut {
+            if printed == nil, let cut = model.reelCut {
                 ReelCaption(cut: cut).id(cut.serial).padding(.leading, 10).padding(.bottom, 8)
             }
         }
         .overlay(alignment: .topTrailing) {
-            Image(systemName: "arrow.up.left.and.arrow.down.right")
-                .font(.system(size: 11, weight: .bold))
-                .foregroundColor(.white)
-                .frame(width: 24, height: 24)
-                .background(Circle().fill(Color.black.opacity(0.45)))
-                .padding(8)
+            if let k = printed {
+                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                    .font(.system(size: 13 * k, weight: .bold))
+                    .foregroundColor(Color(hex: Press.ink))
+                    .frame(width: 26 * k, height: 26 * k)
+                    .background(RoundedRectangle(cornerRadius: 4 * k).fill(Color(hex: Press.paper)))
+                    .padding(6 * k)
+            } else {
+                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundColor(.white)
+                    .frame(width: 24, height: 24)
+                    .background(Circle().fill(Color.black.opacity(0.45)))
+                    .padding(8)
+            }
         }
         .contentShape(Rectangle())
         // The card under this is one big tap target, so the press stops here.
@@ -79,6 +90,12 @@ struct ReelFullView: View {
                 .padding(.trailing, 16 + layout.safe.right)
                 .padding(.top, 14 + layout.safe.top)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+            if ReelShare.on {
+                ReelShareButton()
+                    .padding(.trailing, 20 + layout.safe.right)
+                    .padding(.bottom, 20 + layout.safe.bottom)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            }
         }
         .frame(width: layout.size.width, height: layout.size.height)
         .contentShape(Rectangle())

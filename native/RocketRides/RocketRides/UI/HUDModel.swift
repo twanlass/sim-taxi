@@ -83,6 +83,8 @@ final class HUDModel: ObservableObject {
         var fill = 1.0
         /// A cop can see the taxi, so it is not falling.
         var seen = true
+        /// They are running from it (Game/Spook.swift).
+        var scared = false
     }
     @Published var heat: HeatState? = nil
     /// The one-use item in hand (itemslot.js), over the gas.
@@ -236,7 +238,8 @@ final class HUDModel: ObservableObject {
         var id: Int
         var title: String
         var line: String
-        /// The talker's projected screen point (`at()`), for the tag; nil for no tag (`tag: false`).
+        /// The talker's projected screen point (`at()`), which the paper card stands on; under `-bubblepaper
+        /// classic`, for the tag, and nil for no tag (`tag: false`).
         var anchor: CGPoint? = nil
         /// `typing: true` roots (the tutorial, the backstory) dismiss on tap; all docked bubbles type.
         var tapDismisses = false
@@ -271,6 +274,13 @@ final class HUDModel: ObservableObject {
     /// preview can open a page directly.
     enum MenuPage: Equatable { case menu, settings, credits }
     @Published var titlePage: MenuPage = .menu
+    /// The title's words standing in the city (Game/TitleWords.swift), as shapes to press, or nil for the flat
+    /// menu. The view writes the other three back for the letters: which is under a thumb, which a
+    /// controller is on, and whether a mode is picked and the menu on its way out.
+    @Published var titleWords: [TitleWordBox]?
+    var titlePressed: String?
+    var titlePicked: String?
+    var titleTelling = false
     @Published var pausePage: MenuPage = .menu
 
     /// runend.js `showRunEnd(root, {...})` as main.js builds it (L6486–6562).
@@ -307,10 +317,19 @@ final class HUDModel: ObservableObject {
         var still: UIImage? = nil
         /// The run left highlights to play over it (UI/ReelView.swift).
         var reel = false
+        /// A run of timed shifts ends on this instead of the card (UI/FrontPageView.swift).
+        var paper: Paper? = nil
 
         static func == (a: RunEnd, b: RunEnd) -> Bool { a.id == b.id }
     }
     @Published var runEnd: RunEnd? = nil
+    /// What the front page prints beside the table.
+    struct Paper { var news: RunNews, shift: Int, riders: Int, cash: Int, fromBlack = false }
+    var paperUp: Bool { screen == .runEnd && runEnd?.paper != nil }
+    /// The city as the run stopped in it, which stands behind the page while the reel has the game's own
+    /// picture, and the ending in ink for the photo. Each lands a frame or two after the page does.
+    @Published var paperCity: UIImage? = nil
+    @Published var paperPhoto: UIImage? = nil
     /// The highlight reel's cut on now: its caption, and a number of its own so each slides in. Nil on
     /// the closing still and with no reel playing.
     struct ReelCut: Equatable { var label: String, value: String, serial: Int }
@@ -359,6 +378,10 @@ final class HUDModel: ObservableObject {
     let shiftDoneLive = ShiftDoneLive()
     /// The start of one (UI/ShiftStartView.swift), and whether its big bar is standing in for the HUD's.
     let shiftStartLive = ShiftStartLive()
+    /// The two torn strips that stand in for both (UI/ShiftStripsView.swift).
+    let shiftStripsLive = ShiftStripsLive()
+    /// They have the screen: the HUD is off it, though the controls keep feeling the thumbs.
+    @Published var stripsUp = false
     /// The shift timer's last seconds, with their fraction (UI/ShiftMeterView.swift).
     let shiftMeterLive = ShiftMeterLive()
     @Published var shiftBarAway = false
@@ -369,7 +392,7 @@ final class HUDModel: ObservableObject {
     /// The iris is shut: the screen is black, so the city need not be drawn (App.swift skips the
     /// renderer). Not published; nothing on screen reads it.
     var irisShut: Bool {
-        guard let i = iris else { return false }
+        guard let i = iris, !paperUp else { return false }
         let far = Iris.far(cx: i.center.x, cy: i.center.y, width: lastLayoutSize.width, height: lastLayoutSize.height)
         return Iris.irisRadius(i.ms, far, i.holdRadius) <= 0.5
     }
@@ -568,8 +591,8 @@ final class HUDModel: ObservableObject {
         dayCard = DayCard(id: nextId(), word: word, sub: sub, compact: compact)
     }
 
-    /// wipe.js `cut(atBlack, holdMs)`: fade to black in 160 ms, call `atBlack`, hold, fade back in 300.
-    /// Answers false while a cut is already covering.
+    /// wipe.js `cut(atBlack, holdMs)`: fade to black in 160 ms, call `atBlack`, hold until what is
+    /// behind it has been drawn, fade back in 300. Answers false while a cut is already covering: until it starts to lift.
     @discardableResult
     func cut(holdMs: Double = Wipe.HOLD_MS, _ atBlack: @escaping () -> Void) -> Bool {
         if wipeCovering { return false }

@@ -49,7 +49,7 @@ export async function openGame({ base, query, width = 852, height = 393, dpr = 1
  * What the app has not ported, which a bake leaves off the map: standing in the city it would be a fence that
  * is never hit, or a ramp that is not one.
  */
-export const NOT_PORTED = '&fences=classic&ramptruck=classic&robolook=classic&spook=classic';
+export const NOT_PORTED = '';
 
 /**
  * A standing park bench is part of the parks' own mesh on the web, folded out of it when the taxi hits it
@@ -62,6 +62,68 @@ export const foldBenches = (page) => page.evaluate(() => {
     p.standIn(false);
     p.standIn = null;
     p.body.visible = true;
+  }
+});
+
+/**
+ * The title's words (game/titlewords.js), as the hidden group `title-words`: the bakes load `?dev`, which
+ * has no title, so they are stood in the scene by hand, each at the full size of its kind.
+ * Game/TitleWords.swift places them off Data/opening.json.
+ */
+export const standTitleWords = (page) => page.evaluate(async () => {
+  const { createWordMesh } = await import('/src/game/titlewords.js');
+  const { scene } = window.__taxi;
+  // three's Group, without importing three a second time into the page.
+  const holder = new (scene.getObjectByName('taxi').constructor)();
+  holder.name = 'title-words';
+  holder.visible = false;
+  for (const key of ['play', 'settings', 'credits', 'scores']) holder.add(createWordMesh(key));
+  scene.add(holder);
+});
+
+/**
+ * The robo-taxis' bodies (geometry/robofleet.js), one hidden top-level group a look, `robofleet-arrow` and so on.
+ * The web swaps one mesh's geometry where the kit can only show and hide, so beside each of those go the rest of
+ * its shapes: `robo-passenger-1`.. a head count, `robo-arcs-1`.. a way for the electricity to jump, `robo-static-1`..
+ * a frame of noise, and `robo-ends-plain`, the tail and headlamps in white paint. Game/RoboTaxis.swift poses them.
+ */
+export const standRoboFleet = (page) => page.evaluate(async () => {
+  const { createFleetMesh, FLEET_LOOKS, fleetVariants } = await import('/src/geometry/robofleet.js');
+  const { markEmissive } = await import('/src/game/bloom.js');
+  const { markOccluder } = await import('/src/game/ssao.js');
+  const { scene } = window.__taxi;
+  let seed = 7;
+  const noise = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (const look of FLEET_LOOKS) {
+    const rig = createFleetMesh(look);
+    rig.group.name = `robofleet-${look}`;
+    const { people, arcs, plainEnds } = fleetVariants(look);
+    const find = (name) => rig.group.getObjectByName(name);
+    const beside = (mesh, name, geometry) => {
+      const copy = mesh.clone();
+      copy.name = name;
+      copy.geometry = geometry;
+      copy.visible = false;
+      // Its ghost mask draws the same corners.
+      for (const part of copy.children) if (part.geometry === mesh.geometry) part.geometry = geometry;
+      mesh.parent.add(copy);
+      return copy;
+    };
+    people.slice(1).forEach((g, k) => beside(find('robo-passenger'), `robo-passenger-${k + 1}`, g));
+    const lit = arcs.slice(1).map((g, k) => beside(find('robo-arcs'), `robo-arcs-${k + 1}`, g));
+    lit.push(beside(find('robo-ends'), 'robo-ends-plain', plainEnds));
+    const still = find('robo-static');
+    const frames = [still, ...[1, 2, 3, 4, 5].map((k) => beside(still, `robo-static-${k}`, still.geometry.clone()))];
+    for (const { geometry: { attributes: { color } } } of frames) {
+      for (let q = 0; q < color.count / 6; q++) {
+        const v = noise();
+        color.array.fill(v < 0.36 ? 0 : v < 0.5 ? 0.12 : v < 0.66 ? 0.4 : 1, q * 18, q * 18 + 18);
+      }
+      color.needsUpdate = true;
+    }
+    markOccluder(rig.group);
+    for (const mesh of [rig.glow, rig.band, rig.ends, rig.arcs, ...lit]) markEmissive(mesh, 'siren');
+    scene.add(rig.group);
   }
 });
 
@@ -467,7 +529,9 @@ async function dumpInPage({ only, except, keysOnly, wantStill, look, tree }) {
       // The pie's fill shader (gpumarker.js `fillNodesOn`): the app draws it itself (flag 65536).
       pie: Boolean(mat.userData?.fill && geometries[gi].wall != null),
       alphaTest: mat.alphaTest ?? 0,
-      vertexColors: Boolean(mat.vertexColors),
+      // The mirror ball's shader reads its tiles' colour itself, so its material says it has none. The app
+      // paints each tile by rewriting that colour and has to be told to draw it, or the ball is plain white.
+      vertexColors: Boolean(mat.vertexColors) || o.name === 'taxi-part-disco-ball',
       // Drawn for its cost but not its look: a stencil-only mask (the ghost outlines), or a blended
       // effect whose alpha or shape comes from a shader of its own (rain, shafts, a patched
       // material like the manhole steam, which billboards its puffs in the vertex shader) that the
@@ -651,21 +715,26 @@ export function graft(dump, parts, name, { visible = false } = {}) {
 }
 
 /**
- * Rewrites the top-level subtree `name` of `dump` in place from `part` (`{ header, blob, root }`, as
- * `graft` takes): every node's transform and every draw's geometry. The nodes keep their indices, so
+ * Rewrites the subtree `name` of `dump` (top-level, or a part on the taxi if only one node has the name) in place from `part` (`{ header, blob, root }`, as
+ * `graft` takes): every node's transform and every draw's geometry and material. The nodes keep their indices, so
  * what finds them by name or position in the tree finds them still. A mesh the game has gained is added at
  * the end, under the same parent. Throws unless the kit's nodes are all still there, those of one name in the same order. The old geometries stay in the file, drawn by nothing, until the next
- * full bake. Answers how many draws were rewritten.
+ * full bake. `worn`: a part just taken off the taxi, which leaves it at a scale of 0, so the kit's own scales and places
+ * stand. Answers how many draws were rewritten.
  */
-export function swapSubtree(dump, part, name) {
+export function swapSubtree(dump, part, name, { worn = false } = {}) {
   const h = dump.header;
   const under = (nodes, root) => {
     const seen = new Set([root]);
     nodes.forEach((n, i) => { if (seen.has(n.parent)) seen.add(i); });
     return [...seen].sort((a, b) => a - b);
   };
-  const at = h.nodes.findIndex((n) => n.parent === -1 && n.name === name);
-  if (at < 0) throw new Error(`the kit has no top-level node ${name}`);
+  let at = h.nodes.findIndex((n) => n.parent === -1 && n.name === name);
+  if (at < 0) {
+    const named = h.nodes.flatMap((n, i) => (n.name === name ? [i] : []));
+    if (named.length !== 1) throw new Error(`the kit has ${named.length || 'no'} nodes called ${name}`);
+    [at] = named;
+  }
   const olds = under(h.nodes, at);
   const news = under(part.header.nodes, part.root);
   const shape = (n) => `${n.name}/${n.type}/${n.draw != null}`;
@@ -675,7 +744,14 @@ export function swapSubtree(dump, part, name) {
   for (const i of news) {
     const n = part.header.nodes[i];
     const old = [...left].find((o) => shape(h.nodes[o]) === shape(n) && (i === part.root || h.nodes[o].parent === inKit.get(n.parent)));
-    if (old !== undefined) { inKit.set(i, old); left.delete(old); } else if (n.type !== 'Mesh') odd = true;
+    if (old !== undefined) { inKit.set(i, old); left.delete(old); } else if (n.type !== 'Mesh' && !worn) odd = true;
+  }
+  if (worn) {
+    for (const o of left) {
+      if (h.nodes[o].type !== 'Mesh') odd = true;
+      Object.assign(h.nodes[o], { name: `retired-${h.nodes[o].name}`, visible: false });
+    }
+    left.clear();
   }
   if (left.size || odd) throw new Error(`${name}: the kit's nodes and the game's differ, re-bake instead`);
   // Graft the new one in, take its geometries and drop its nodes and draws again.
@@ -698,15 +774,108 @@ export function swapSubtree(dump, part, name) {
       return;
     }
     const node = h.nodes[inKit.get(id)];
-    Object.assign(node, { position: src.position, quaternion: src.quaternion, scale: src.scale });
+    Object.assign(node, { position: src.position, quaternion: src.quaternion, scale: worn ? node.scale : src.scale });
     if (node.draw == null) return;
     const d = fresh[src.draw - draws];
-    Object.assign(h.draws[node.draw], { geometry: d.geometry, world: d.world, key: d.key });
+    // All of the new draw but where it hangs: the look can change as well as the shape.
+    const old = h.draws[node.draw];
+    h.draws[node.draw] = { ...d, top: old.top, node: old.node, ...(worn ? { world: old.world } : {}) };
   });
   return drawn;
 }
 
+/**
+ * Takes the subtree `name` out of the kit, with its draws and the graft group it hung in if that leaves it
+ * empty, for one whose tree has changed (`swapSubtree` wants the same tree). `compact` cuts its geometry.
+ */
+export function dropSubtree(dump, name) {
+  const h = dump.header;
+  const at = h.nodes.flatMap((n, i) => (n.name === name ? [i] : []));
+  if (at.length !== 1) throw new Error(`the kit has ${at.length || 'no'} nodes called ${name}`);
+  let [root] = at;
+  const group = h.nodes[root].parent;
+  if (h.nodes[group]?.name.startsWith('graft-') && h.nodes.filter((n) => n.parent === group).length === 1) root = group;
+  const gone = new Set([root]);
+  h.nodes.forEach((n, i) => { if (gone.has(n.parent)) gone.add(i); });
+  const map = (list, out) => { let k = 0; return list.map((x, i) => (out(x, i) ? -1 : k++)); };
+  const nodeAt = map(h.nodes, (n, i) => gone.has(i));
+  const drawAt = map(h.draws, (d) => gone.has(d.node));
+  h.nodes = h.nodes.filter((n, i) => !gone.has(i));
+  h.draws = h.draws.filter((d) => !gone.has(d.node));
+  for (const n of h.nodes) {
+    if (n.parent >= 0) n.parent = nodeAt[n.parent];
+    if (n.draw != null) n.draw = drawAt[n.draw];
+  }
+  for (const d of h.draws) d.node = nodeAt[d.node];
+}
+
 /** Writes an RRSC file. Returns the sha256 of what was written. */
+const GEOMETRY_BYTES = { position: 12, normal: 12, color: 12, uv: 8, wall: 4, mat: 16, finish: 4, alpha: 4, pane: 16 };
+
+/**
+ * Cuts the geometries no draw uses any more out of the blob: every part grafted over (`swapSubtree`) leaves its old
+ * one behind, and the kit is 6 MB short of the largest file GitHub takes. The geometries keep their numbers, empty.
+ */
+export function compact(dump, { merge = null } = {}) {
+  const h = dump.header;
+  const fields = (g) => [...Object.entries(GEOMETRY_BYTES).map(([k, n]) => [k, n * g.vertices]), ['index', 4 * g.indices]].filter(([k]) => g[k] != null);
+  // Two geometries with the same bytes are one: the three police cruisers each build their own copy of one car,
+  // and a graft writes all three. A draw of a later copy is pointed at the first, and the copy is cut as unused.
+  // Only among the draws `merge` passes (a graft names its own): the app bends some geometries itself, by draw.
+  const first = new Map();
+  h.geometries.forEach((g, i) => {
+    if (!merge || !g.vertices || !h.draws.some((d) => d.geometry === i) || !h.draws.every((d) => d.geometry !== i || merge(d))) return;
+    const hash = createHash('sha256');
+    const names = fields(g).map(([k]) => k);
+    hash.update(JSON.stringify({ ...g, ...Object.fromEntries(names.map((k) => [k, true])) }));
+    for (const [k, n] of fields(g)) hash.update(dump.blob.subarray(g[k], g[k] + n));
+    const key = hash.digest('hex');
+    if (!first.has(key)) { first.set(key, i); return; }
+    for (const d of h.draws) if (d.geometry === i) d.geometry = first.get(key);
+  });
+  const used = new Set(h.draws.map((d) => d.geometry));
+  // A graft from before `finish` was copied points at bytes that are not its own, so what a live one reads stays.
+  const live = h.geometries.flatMap((g, i) => (used.has(i) ? fields(g).map(([k, n]) => [g[k], g[k] + n]) : []));
+  const holes = h.geometries.flatMap((g, i) => (used.has(i) ? [] : fields(g).map(([k, n]) => [g[k], g[k] + n + ((4 - (n % 4)) % 4)])))
+    .filter(([a, b]) => b > a && !live.some(([c, d]) => a < d && c < b)).sort((a, b) => a[0] - b[0]);
+  // Everything else in the header that points into the blob.
+  const others = [...h.textures.map((t) => [t, 'offset']), ...h.draws.flatMap((d) => ['instanceMatrix', 'instanceColor'].filter((k) => d[k] != null).map((k) => [d, k])),
+    [h.look?.grade, 'lut'], [h.look?.roadPaint, 'offset'], [h.look?.water?.uniforms, 'uWaterShore']].filter(([o, k]) => typeof o?.[k] === 'number');
+  const known = new Set(others.map(([o, k]) => o[k]));
+  for (const g of h.geometries) for (const [k] of fields(g)) known.add(g[k]);
+  const check = (v, at) => {
+    if (typeof v === 'number') {
+      if (Number.isInteger(v) && v > 3e5 && !known.has(v)) throw new Error(`compact: ${at} may be an offset it does not know`);
+    } else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) check(x, `${at}.${k}`);
+  };
+  check({ ...h, nodes: null }, 'header');
+  const chunks = [];
+  const cuts = [];
+  let at = 0;
+  let gone = 0;
+  for (const [a, b] of holes) {
+    if (a < at) throw new Error('compact: two geometries share their bytes');
+    chunks.push(dump.blob.subarray(at, a));
+    gone += b - a;
+    cuts.push([a, b, gone]);
+    at = b;
+  }
+  chunks.push(dump.blob.subarray(at));
+  const move = (o, k) => {
+    const from = o[k];
+    let less = 0;
+    for (const [a, b, n] of cuts) { if (a >= from) break; if (from < b) throw new Error('compact: something still in use lies in a hole'); less = n; }
+    o[k] = from - less;
+  };
+  h.geometries.forEach((g, i) => {
+    if (used.has(i)) for (const [k] of fields(g)) move(g, k);
+    else { for (const [k] of fields(g)) g[k] = 0; g.vertices = 0; g.indices = 0; }
+  });
+  for (const [o, k] of others) move(o, k);
+  dump.blob = Buffer.concat(chunks);
+  return gone;
+}
+
 export async function writeRRSC(path, header, blob) {
   const json = Buffer.from(JSON.stringify(header));
   const pad = (4 - (json.length % 4)) % 4;

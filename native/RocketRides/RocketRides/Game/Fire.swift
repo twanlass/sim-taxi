@@ -327,6 +327,7 @@ final class Fire: TapedGuest {
         let near = along(mid(lanes[0])) < along(mid(lanes[1]))
         let lane = near ? lanes[0] : lanes[1], other = near ? lanes[1] : lanes[0]
         if isLaneClosed(lane.id) || isLaneClosed(other.id) { return }
+        if isRigLane(lane.id) { return }   // the ramp truck has the kerb (RampTrucks.swift)
         let lo = TRUCK_LEN / 2 + 1.5
         let hi = lane.length - STOP_SETBACK - TRUCK_LEN / 2 - 1
         if hi <= lo { return }

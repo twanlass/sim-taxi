@@ -18,10 +18,17 @@ import { RIGHT, VIEW_UP, UP } from './camera.js';
  * junction: what drives *along* its street still goes by, and what would cut across it is shut out
  * (`crossLanes`) for as long as the word is up.
  *
- * **Credits stands along a far kerb instead**, in the strip of road between the kerb and the cars, with
- * the block behind it: Tyler drew the line for it on the picture (2026-12-28), on the river lawn's kerb
- * across the avenue from Play. `KERBSIDE` is where that strip's middle is. A city that has no such
- * spot free gets it on a centreline like Settings.
+ * **Credits stands along a far kerb instead**, with the block behind it, and most wants the river
+ * lawn's across the avenue from Play. That kerb has a bike lane, so the word stands past it, in the
+ * middle of the car lane: "between the bike lane and flower divider" (Tyler, 2026-12-28), the divider
+ * being the planted median where the road is a main one. That one lane is shut with Play's. Along a kerb
+ * with no bike lane it takes the strip of road between the kerb and the cars (`KERBSIDE`) and nothing is
+ * shut. A city that has no such spot free gets it on a centreline like Settings.
+ *
+ * **Scores is fitted in last**, on a centreline like Settings, in the street below the garage (Tyler's red
+ * mark, 2026-12-29). Only a player signed in to Game Center has it, and that can settle with the title
+ * already up, so it may neither move the other three nor widen the frame: it stands where they leave
+ * room for it inside the frame they make (`fitScores`), or nowhere.
  *
  * **Readable is measured, not assumed.** Every letter is sampled over its own ink and each sample
  * asked whether the camera can see it (`clear`, the city's height field and the L). Some of a letter
@@ -34,6 +41,8 @@ export const WORDS = {
   play: { text: 'PLAY', cap: 7.5, depth: 1.6 },
   settings: { text: 'SETTINGS', cap: 2.1, depth: 0.6 },
   credits: { text: 'CREDITS', cap: 2.1, depth: 0.6 },
+  // A shade under the other two: at 2.1 its last letter went behind the L's track in the app's city.
+  scores: { text: 'SCORES', cap: 1.9, depth: 0.6 },
 };
 /** Fractions of a word's ink the camera has to see: the worst letter, and the whole word. */
 const SEEN = { play: { letter: 0.5, word: 0.78 }, small: { letter: 0.9, word: 0.96 } };
@@ -43,10 +52,10 @@ const SEEN = { play: { letter: 0.5, word: 0.78 }, small: { letter: 0.9, word: 0.
  * what a unit off it costs. A preference: the city decides.
  */
 const LIKES = {
-  wide: { settings: [5.9, -13.1], credits: [26.7, 0.9] },
-  tall: { settings: [2, -18], credits: [2, -28] },
+  wide: { settings: [5.9, -13.1], credits: [26.7, 0.9], scores: [21.4, -13.7] },
+  tall: { settings: [2, -18], credits: [2, -28], scores: [2, -23] },
 };
-/** From the kerb to the middle of a word standing along it: 0.3 clear of the kerb, and of a truck in the lane. */
+/** From a kerb with no bike lane to the middle of a word standing along it: 0.3 clear of the kerb, and of a truck in the lane. */
 const KERBSIDE = 0.6;
 /** What a far kerb is worth to Credits over a centreline, and the river lawn's over any other. */
 const KERB_BONUS = 0.7;
@@ -174,7 +183,7 @@ function gap(axis, line, k) {
  * centreline, and how far along it a word can go without standing in a junction. Off the network
  * rather than the grid because a street that ends at the Y or the V stops where the junction was moved to.
  */
-function streets() {
+function streets(bikes) {
   const net = cityNetwork();
   const byEdge = new Map();
   for (const lane of net.lanes) {
@@ -184,46 +193,57 @@ function streets() {
     const axis = Math.abs(a.x - b.x) < 1e-3 ? 'z' : Math.abs(a.z - b.z) < 1e-3 ? 'x' : null;
     if (!axis) continue;
     const ends = axis === 'z' ? [a.z, b.z] : [a.x, b.x];
-    const here = { axis, line: axis === 'z' ? a.x : a.z, from: Math.min(...ends), to: Math.max(...ends) };
+    const here = { axis, id: lane.id, line: axis === 'z' ? a.x : a.z, from: Math.min(...ends), to: Math.max(...ends) };
     const other = byEdge.get(lane.edge.id);
     byEdge.set(lane.edge.id, other ? {
       axis, line: (other.line + here.line) / 2, from: Math.max(other.from, here.from), to: Math.min(other.to, here.to), both: true,
       // The up-screen kerb: a lane is the same distance off its own kerb on every width of road.
       kerb: Math.min(other.line, here.line) - (HALF_ROAD - LANE),
+      // ...and the lane beside it.
+      far: other.line < here.line ? other : here,
     } : here);
     const [p, q] = [net.nodeById.get(lane.from), net.nodeById.get(lane.to)];
     if (axis === 'z' && isRiverGap(Math.min(p.gj, q.gj))) byEdge.get(lane.edge.id).bridge = true;
     if (axis === 'x' && p.gj === q.gj && isRiverGap(p.gj - 1)) byEdge.get(lane.edge.id).river = true;
+    // Whether that kerb has a bike lane along it (`pickBikeLines`, city/markings.js): a bank road has
+    // one on its river side only, and the street along Z that has one has it on both.
+    if (bikes && (axis === 'z' ? p.gi === bikes.z && q.gi === bikes.z : byEdge.get(lane.edge.id).river && bikes.banks.includes(p.gj))) {
+      byEdge.get(lane.edge.id).bike = true;
+    }
   }
   return [...byEdge.values()].filter((s) => s.both && !s.bridge);
 }
 
+/** Would shutting these lanes leave some other lane with nowhere to go? A car with every exit shut takes one of them anyway. */
+function strands(ids) {
+  return cityNetwork().lanes.some((lane) => !lane.degenerate && !ids.has(lane.id)
+    && lane.onward.length > 0 && lane.onward.every((o) => ids.has(o?.id)));
+}
+
 /**
  * The lanes to shut while a word stands across junction (i, j) of a street along `axis`: the crossing
- * street's, in and out. Null where shutting them would leave some other lane with nowhere to go, since a
- * car with every exit shut takes one of them anyway.
+ * street's, in and out. Null where shutting them `strands` another.
  */
 function crossLanes(axis, i, j) {
   const net = cityNetwork();
   const at = `${i},${j}`;
   const ids = new Set(net.lanes.filter((l) => !l.degenerate && (l.to === at || l.from === at) && l.path
     && (Math.abs(l.path.tangentAt(0).x) > 0.5) === (axis === 'z')).map((l) => l.id));
-  for (const lane of net.lanes) {
-    if (lane.degenerate || ids.has(lane.id)) continue;
-    if (lane.onward.length && lane.onward.every((o) => ids.has(o?.id))) return null;
-  }
-  return [...ids];
+  return strands(ids) ? null : [...ids];
 }
 
 /**
- * Plan the three words, or null for a city with no room for them, which gets the plain menu.
+ * Plan the words, or null for a city with no room for them, which gets the plain menu.
  *
  * @param opts.clear   (x, y, z) => can the camera see this point?
+ * @param opts.clearTrack  the same with no train on the L, which is all Scores asks: a train is past in a second,
+ *                     and a car in the street hides as much. `clear` by default.
  * @param opts.near    { x, z } the garage door, which Play would like to stand by: pressing it goes there.
  * @param opts.aspect  the frame's width over its height.
  * @param opts.blocked [{ x, z, r }] things already in the road.
+ * @param opts.bikes   { z, banks } the lines with a bike lane (`bikeLines`, city/markings.js), or null.
  */
-export function planTitleWords({ clear, near = { x: 0, z: 0 }, aspect, blocked = [] }) {
+export function planTitleWords({ clear, clearTrack = clear, near = { x: 0, z: 0 }, aspect, blocked = [], bikes = null }) {
   const medians = medianRuns();
   const free = (spot) => {
     const f = footprint(spot, 0.3);
@@ -267,9 +287,9 @@ export function planTitleWords({ clear, near = { x: 0, z: 0 }, aspect, blocked =
   }
 
   // The small words: along the middle of every straight street, looked at once each.
-  const small = { settings: [], credits: [] };
-  for (const street of streets()) {
-    for (const key of ['settings', 'credits']) {
+  const small = { settings: [], credits: [], scores: [] };
+  for (const street of streets(bikes)) {
+    for (const key of ['settings', 'credits', 'scores']) {
       const spare = (street.to - street.from - wordWidth(WORDS[key].text) * WORDS[key].cap) / 2;
       if (spare < 0) continue;
       const mid = (street.from + street.to) / 2;
@@ -278,9 +298,15 @@ export function planTitleWords({ clear, near = { x: 0, z: 0 }, aspect, blocked =
       // Slid along the kerb too: it has a tree or a lamp in front of it here and not there.
       for (const slide of [0, -0.6, 0.6]) {
         const at = mid + slide * spare;
-        const off = street.kerb + KERBSIDE;
-        spots.push({ ...(street.axis === 'z' ? place(key, 'z', off, at) : place(key, 'x', at, off)),
+        // Past a bike lane is the car lane, which is Credits' to shut; the others have the centreline there.
+        if (street.bike && key !== 'credits') continue;
+        const off = street.bike ? street.far.line : street.kerb + KERBSIDE;
+        spots.push({ ...(street.bike ? { lanes: [street.far.id] } : {}), ...(street.axis === 'z' ? place(key, 'z', off, at) : place(key, 'x', at, off)),
           bonus: key === 'credits' ? KERB_BONUS + (street.river ? RIVER_BONUS : 0) : 0 });
+      }
+      // Scores as far along as the street goes, either way: the L crosses the one Tyler marked, and the word fits beside it.
+      if (key === 'scores') {
+        for (const slide of [-1, 1]) spots.push(street.axis === 'z' ? place(key, 'z', street.line, mid + slide * spare) : place(key, 'x', mid + slide * spare, street.line));
       }
       for (const s of spots) {
         if (!free(s)) continue;
@@ -289,7 +315,7 @@ export function planTitleWords({ clear, near = { x: 0, z: 0 }, aspect, blocked =
       }
     }
   }
-  const sightOf = (spot) => (spot.sight ??= seen(spot, clear, SEEN.small));
+  const sightOf = (spot) => (spot.sight ??= seen(spot, spot.key === 'scores' ? clearTrack : clear, SEEN.small));
 
   const wide = aspect >= 1;
   const likes = wide ? LIKES.wide : LIKES.tall;
@@ -316,13 +342,33 @@ export function planTitleWords({ clear, near = { x: 0, z: 0 }, aspect, blocked =
       for (const b of creds) {
         if (a.s.x === b.s.x && a.s.z === b.s.z) continue;
         if (overlaps(footprint(a.s, 1), footprint(b.s, 1)) || collide(a.s, b.s)) continue;
+        const lanes = b.s.lanes ? [...new Set([...play.lanes, ...b.s.lanes])] : play.lanes;
+        if (lanes !== play.lanes && strands(new Set(lanes))) continue;
         const frame = frameOf([play.spot, a.s, b.s], aspect);
         const score = play.score - offIsland(frame, aspect) * 5 + a.s.sight + b.s.sight - a.cost - b.cost + (b.s.bonus ?? 0) - (frame.zoom / MIN_ZOOM - 1) * (wide ? 2.2 : 1.2);
-        if (!best || score > best.score) best = { score, words: [play.spot, a.s, b.s], lanes: play.lanes, junction: play.junction, off: [a.cost * MISS, b.cost * MISS] };
+        if (!best || score > best.score) best = { score, words: [play.spot, a.s, b.s], lanes, junction: play.junction, off: [a.cost * MISS, b.cost * MISS] };
       }
     }
   }
+  if (best) fitScores();
   return best;
+
+  /** The readable place nearest where Scores is wanted that clears the other words and is inside their frame. */
+  function fitScores() {
+    // The plan is kept for every screen of its shape, and a squarer one is cut closer at the sides.
+    const frames = (wide ? [aspect, Math.min(aspect, 4 / 3)] : [aspect]).map((a) => ({ a, f: frameOf(best.words, a) }));
+    const inside = (b) => frames.every(({ a, f }) => {
+      const [x, y] = toScreen(f.x, 0, f.z);
+      const w = f.zoom * a * (1 - 2 * MARGIN);
+      return b.x0 > x - w && b.x1 < x + w && b.y0 > y - f.zoom * (1 - 2 * MARGIN - FOOT) && b.y1 < y + f.zoom * (1 - 2 * MARGIN);
+    });
+    const [px, py] = middle(best.words[0].box);
+    const spot = ranked('scores', px, py).find(({ s }) => inside(s.box)
+      && best.words.every((w) => !overlaps(footprint(s, 1), footprint(w, 1)) && !collide(s, w)) && sightOf(s));
+    if (!spot) return;
+    best.words.push(spot.s);
+    best.off.push(spot.cost * MISS);
+  }
 }
 
 /**

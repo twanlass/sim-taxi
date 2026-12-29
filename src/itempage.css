@@ -1,0 +1,70 @@
+/*
+ * The one-use item over the gas as a tiny front page (game/itemslot.js), from the board Tyler approved on the design
+ * canvas (2026-12-28, "All items, tiny front page"). Where it stands and how it is pressed are `#item-slot` in
+ * index.html; the colors arrive as `--page-*` from PALETTE. `--u` is a hundredth of the slot, as in its drawing.
+ *
+ * Anton is the headline face of the game's newspapers (newspaper.css).
+ */
+
+#item-slot .item-page {
+  position: absolute; inset: 0; --u: calc(var(--slot-d) / 100); transform: rotate(-4deg);
+  transition: transform 0.08s ease-out;
+}
+#item-slot.is-new .item-page { animation: page-slap 0.36s both; }
+#item-slot .page-sheet {
+  position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible;
+  filter: drop-shadow(0 calc(6 * var(--u)) calc(5 * var(--u)) rgba(0, 0, 0, 0.45));
+}
+#item-slot .page-under { fill: var(--page-under); }
+#item-slot .page-face { fill: var(--page-paper); }
+#item-slot .page-ink { fill: var(--page-ink); }
+#item-slot .page-photo { fill: var(--page-photo); }
+#item-slot .page-news {
+  position: absolute; left: 0; right: 0; top: calc(11.5 * var(--u)); text-align: center; white-space: nowrap;
+  font: 400 calc(24 * var(--u))/1.1667 'Anton', Impact, sans-serif; color: var(--page-ink);
+}
+#item-slot .page-marker {
+  position: absolute; left: calc(10 * var(--u)); top: calc(12.5 * var(--u)); width: calc(80 * var(--u)); height: calc(26 * var(--u)); background: var(--page-marker);
+  transform-origin: 0 50%; transform: scaleX(0);
+}
+#item-slot .item-page img { position: absolute; left: calc(18 * var(--u)); top: calc(35 * var(--u)); width: calc(64 * var(--u)); height: calc(64 * var(--u)); display: block; }
+
+/* A single sheet: there is nothing to press. */
+#item-slot.is-auto .page-under { display: none; }
+
+/* Under the thumb, and for the moment the oil takes to pour. */
+#item-slot.is-down .item-page, #item-slot.is-running:not(.is-counting) .item-page { transform: rotate(-4deg) scale(0.9); }
+#item-slot.is-down .page-sheet { filter: drop-shadow(0 calc(2 * var(--u)) calc(2 * var(--u)) rgba(0, 0, 0, 0.45)); }
+/* What is left of one that goes on for a while (`--left`, 1 to 0). */
+#item-slot.is-counting .page-marker { transform: scaleX(var(--left)); }
+#item-slot.is-spent .item-page { animation: page-rip 0.62s both; }
+#item-slot.is-auto.is-spent .item-page { animation: page-rise 1.3s cubic-bezier(0.4, 0, 0.8, 0.6) both; }
+/* Tapped where it can't go off: still in hand, and it says so. */
+#item-slot.is-refused .item-page { animation: page-no 0.32s ease-out; }
+/* Off while the shop is up, so the way in plays as the taxi comes back out with what was bought. */
+body.in-garage #item-slot.is-new .item-page { animation: none; }
+
+@keyframes page-slap {
+  from { opacity: 0; transform: rotate(-20deg) scale(1.8); }
+  55% { opacity: 1; transform: rotate(-4deg) scale(0.94); }
+  to { opacity: 1; transform: rotate(-4deg); }
+}
+@keyframes page-rip {
+  from { transform: rotate(-4deg) scale(0.9); }
+  22% { opacity: 1; transform: rotate(-1deg) scale(1.05); }
+  75% { opacity: 1; }
+  to { opacity: 0; transform: translate(130px, -50px) rotate(40deg); }
+}
+@keyframes page-rise {
+  from { opacity: 1; transform: rotate(-4deg); }
+  to { opacity: 0; transform: translateY(-120px) rotate(5deg); }
+}
+@keyframes page-no {
+  from { transform: rotate(-4deg); }
+  20% { transform: translateX(-6px) rotate(-4deg); } 45% { transform: translateX(5px) rotate(-4deg); }
+  70% { transform: translateX(-3px) rotate(-4deg); } to { transform: rotate(-4deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #item-slot.is-new .item-page, #item-slot.is-refused .item-page { animation: none; transition: none; }
+  #item-slot.is-spent .item-page, #item-slot.is-auto.is-spent .item-page { animation: item-fade 0.55s linear forwards; }
+}

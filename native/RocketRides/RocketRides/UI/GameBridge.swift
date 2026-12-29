@@ -79,7 +79,7 @@ final class GameDriveActions: GameUIActions {
     func shop() { game?.pressShop() }
     /// main.js `tapItem`: the item slot. It shakes for a no.
     func useItem() {
-        guard let game, let parts = game.parts, parts.item.id.flatMap({ partOf($0) })?.tap == true, parts.item.left == nil else { return }
+        guard let game, !game.shiftStrips.hidesControls, let parts = game.parts, parts.item.id.flatMap({ partOf($0) })?.tap == true, parts.item.left == nil else { return }
         if !parts.tapItem() { model.itemRefused += 1 }
     }
     /// The taps a run answers wherever they land, for a controller's press: past the crash replay, the
@@ -91,6 +91,7 @@ final class GameDriveActions: GameUIActions {
         if game.skipOpening() { print("[pad] past the opening"); return }
         if game.shiftStart.card != nil { print("[pad] past the shift's start") }
         game.shiftStart.skip()
+        game.shiftStrips.tap()
     }
     func padAsking() -> Bool { game?.story?.raceAsking() ?? false }
     func padAnswer(_ yes: Bool) { if padAsking() { game?.story?.raceReply(yes ? 0 : 1) } }
@@ -140,7 +141,7 @@ final class GameDriveActions: GameUIActions {
     func newMoveClosed() { game?.newMove?.close() }
 
     /// The iris was tapped (iris.js `onSkip`): it jumps to black, and the card follows.
-    func touchDown() { game?.shiftStart.skip() }
+    func touchDown() { game?.shiftStart.skip(); game?.shiftStrips.tap() }
     func skipIris() { game?.skipIris() }
 
     func playAgain() {
@@ -189,6 +190,7 @@ extension GameUI {
         guard preview == nil, let flow = game.flow else { return }
         actions = GameDriveActions(game: game, model: model)
         gameSound = GameSound(game: game)
+        ReelShare.shared.game = game
         game.crash?.reels?.onCut = { [weak self] moment in
             reelCuts += 1
             self?.model.reelCut = moment.map { .init(label: $0.label, value: $0.value, serial: reelCuts) }
@@ -314,7 +316,10 @@ extension GameUI {
             case .pauseOff: game.paused = false
             case .bannerClear:
                 model.runEnd = nil
+                model.paperCity = nil
+                model.paperPhoto = nil
                 model.reelFull = false
+                ReelShare.shared.reset()             // last run's video is not this one's
                 model.onScoreName = nil
             case .bodyClasses: model.hudAway = false
             case .labelsClear: model.clearPops()
@@ -386,7 +391,8 @@ extension GameUI {
         }
         var end = HUDModel.RunEnd(id: runEndCards, title: card.title, reason: card.reason, stats: stats, retryLabel: card.retryLabel)
         end.still = game.crash?.still.map { UIImage(cgImage: $0) }
-        end.reel = game.crash?.reels?.prepare() ?? false
+        let onPaper = RunNews.on && flow.wavesOn() && game.waves.timed
+        end.reel = game.crash?.reels?.prepare(paper: onPaper) ?? false
         if let scores = card.scores {
             end.scoreRank = scores.rank
             end.scoreId = scores.id
@@ -395,6 +401,19 @@ extension GameUI {
             model.onScoreName = scores.onName
         } else {
             model.onScoreName = nil
+        }
+        if onPaper, let s = game.fares?.state {
+            let cash = Int(s.money + s.invested), shift = game.waves.state.wave
+            let ending: RunNews.Ending = s.shiftMissed.map { .missed(need: $0.need, got: $0.got) } ?? (s.busted ? .busted : .wrecked)
+            // The best of more than one: a first run is the best by default, which is not news.
+            let record = end.scoreRank == 1 && end.scoreEntries.count > 1 && cash > 0
+            let far = s.shiftMissed.map { $0.need - $0.got > RunNews.CLOSE } ?? false
+            end.paper = .init(news: .of(ending, record: record, cash: cash, shift: shift, turn: far && !record ? RunNews.nextTurn() : 0),
+                              shift: shift, riders: s.delivered, cash: cash, fromBlack: s.shiftMissed == nil && !Game.reducedMotion())
+            // An unranked run still sees the table it is not on.
+            if card.scores == nil { end.scoreEntries = HighScores.loadScores(Progress.pageStore, flow.scoreTable ?? HighScores.KEY) }
+            model.paperCity = nil
+            model.paperPhoto = nil
         }
         model.runEnd = end
         model.hudAway = true
@@ -441,6 +460,16 @@ extension GameUI {
             model.put(\.hudReady, !game.openingBusy && !(game.shell?.tutorialTalking ?? false) && !game.visitAway)
             model.put(\.pedalsReady, game.pedalsDue && !game.visitAway)
         }
+        game.titleWords?.scores = model.scoresRow
+        game.titleWords?.show(model.screen == .title && model.titlePage == .menu && !model.titleTelling)
+        // Only while the title is up, and never cleared on the way out: TitleView fades for LEAVE_MS after Play, and a
+        // nil here put the flat menu and its shade up under that fade for half a second (seen in the simulator, #1129).
+        if model.titleUp {
+            model.put(\.titleWords, game.titleWords?.boxes(target: game.camera.state.target, zoom: game.camera.viewZoom(),
+                                                           width: size.width, height: size.height))
+        }
+        game.titleWords?.pressed = model.titlePressed
+        game.titleWords?.picked = model.titlePicked
         let s = fares.state
         let h = flow.hud
         model.put(\.runMode, flow.runMode == "arcade" ? .arcade : .story)
@@ -455,13 +484,15 @@ extension GameUI {
         model.put(\.shiftLeft, h.shiftClockHidden ? nil : s.shiftLeft)
         model.put(\.shiftBar, flow.shiftBarArgs.map { .init(shift: $0.shift, done: $0.done, quota: $0.quota, breakSecs: $0.breakSecs, clock: $0.clock, event: $0.event, meter: ShiftMeter.on && flow.waves.timed) })
         model.shiftMeterLive.feed(flow.waves.state.shiftLeft, short: model.shiftBar.map { $0.clock != nil && $0.done < $0.quota } ?? false)
-        model.put(\.heat, game.story?.heatShown().map { .init(fill: ($0.heat * 200).rounded() / 200, seen: $0.seen) })
+        model.put(\.heat, game.story?.heatShown().map { .init(fill: ($0.heat * 200).rounded() / 200, seen: $0.seen, scared: $0.scared) })
         model.put(\.item, game.parts?.item ?? PartsWire.Item())
         let aboard = game.fares?.carrying()
         model.put(\.ride, aboard.map { .init(glyph: RiderGlyph.chip($0), color: UInt32(game.fares!.colorOf($0).dropFirst(), radix: 16) ?? 0xFFFFFF) })
         if model.shiftDoneLive.card != game.shiftDone.card { model.shiftDoneLive.card = game.shiftDone.card }
         model.put(\.nearMissFeet, game.nearMiss.flatMap { $0.leaving ? nil : $0.feet })
         if model.shiftStartLive.card != game.shiftStart.card { model.shiftStartLive.card = game.shiftStart.card }
+        if model.shiftStripsLive.card != game.shiftStrips.card { model.shiftStripsLive.card = game.shiftStrips.card }
+        model.put(\.stripsUp, game.shiftStrips.card.map { !$0.leaving } ?? false)
         model.put(\.shiftBarAway, game.nearMiss != nil || !game.paused && (game.shiftStart.card?.ms ?? 0) >= ShiftStartBeats.blackAt)
         #if os(tvOS)
         // The question stands where the button does, and stops the step that would take it away.

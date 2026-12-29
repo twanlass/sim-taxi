@@ -56,6 +56,10 @@ private let SEARCH_GAP = 2.0
 let HEAT_ENTRY_GAP = 7.0
 /// The heat holds until a cop has first seen the taxi, and this many seconds at the most.
 let HEAT_ARRIVE = 12.0
+/// A scared cop's `chase`: how hard it drives while it runs from the taxi (Game/Spook.swift).
+private let SPOOK_CHASE = 0.45
+/// How fast the heat falls while a scared cop is looking at the taxi, against out of sight.
+private let SPOOK_COOL = 0.5
 
 /// What the web keeps on a cop car object for the robbery and the arrest scene.
 final class CopNote {
@@ -167,6 +171,10 @@ final class Robbery {
         var lost = 0
         /// How many times a cop has taken this getaway's drop-off back.
         var respotted = 0
+        /// Are the police running scared? See `spook`.
+        var spook = false
+        /// Has the taxi cleared every one of them off the road since? Nobody else is sent this getaway.
+        var cleared = false
     }
     var state = State()
     let site: RobberySite
@@ -215,9 +223,10 @@ final class Robbery {
 
     /// The robbery's own cars: every cop that is not a patrol's.
     func fleet() -> [Car] { traffic.policeCars.filter { !$0.patrol } }
-    /// ...and the ones still after the taxi: not a cop that has spun on its oil (`spunOut` below). It stays in the
-    /// fleet until it is out of the picture, so nobody is sent in to replace it on the spot.
-    private func hunters() -> [Car] { fleet().filter { !$0.spunOut } }
+    /// ...and the ones still after the taxi: not one it has caught while it was scared (`beaten`), nor one that has
+    /// spun on its oil (`spunOut` below), which stays in the fleet until it is out of the picture, so nobody is sent
+    /// in to replace it on the spot.
+    private func hunters() -> [Car] { fleet().filter { !$0.beaten && !$0.spunOut } }
     /// `cop` has spun on the taxi's oil (OilSlick.swift) and is out of this getaway: bar dark, no longer looking,
     /// and off to the far side of town as if it had been stood down (`stop`). Once it is out of the picture the
     /// fleet's own recycling sends a fresh one, so oil buys a gap and not the whole getaway.
@@ -228,15 +237,138 @@ final class Robbery {
         cop.siren = false
         cop.chase = 0
         cop.pursuit = 0
-        cop.roadblock = 0
-        note.blocking = nil; note.partnerOf = nil; note.summoned = nil; note.partnerStop = nil
-        cop.joinBlock = nil
-        cop.uturnWanted = false
+        letGo(cop)
         if partner === cop { partner = nil; partnerLead = nil }
-        let out = (i: Double(taxi.i) > Double(GRID_I) / 2 ? 0 : GRID_I, j: Double(taxi.j) > Double(GRID_J) / 2 ? 0 : GRID_J)
-        cop.route = findRoute(planOrigin(cop), out, .service) ?? []
+        cop.route = findRoute(planOrigin(cop), farCorner(), .service) ?? []
         cop.routeConsumed = false
         return true
+    }
+    /// The corner of the map furthest from the taxi.
+    private func farCorner() -> (i: Int, j: Int) {
+        (Double(taxi.i) > Double(GRID_I) / 2 ? 0 : GRID_I, Double(taxi.j) > Double(GRID_J) / 2 ? 0 : GRID_J)
+    }
+    /// Off whatever block, brake check or summons it was on, so it can be sent somewhere else.
+    private func letGo(_ cop: Car) {
+        let note = CopNotes.of(cop)
+        cop.roadblock = 0
+        note.blocking = nil
+        note.partnerOf = nil
+        note.summoned = nil
+        cop.joinBlock = nil
+        note.partnerStop = nil
+        cop.uturnWanted = false
+    }
+
+    // MARK: running scared (Game/Spook.swift)
+
+    /// One cop running scared: bar dark, off its route and any roadblock, and painted for it.
+    private func scare(_ cop: Car) {
+        letGo(cop)
+        cop.spooked = true
+        cop.siren = false
+        cop.route = []
+        cop.routeConsumed = false
+        traffic.scareCop(cop, true)
+    }
+    /// The taxi has the pill: every cop in the chase runs from it until there are none left or the robber is
+    /// dropped off. Answers how many are running.
+    @discardableResult func spook() -> Int {
+        if !state.active || !state.alarmed { return 0 }
+        state.spook = true
+        partner = nil
+        partnerLead = nil
+        aimedAt = nil
+        let scared = hunters().filter { !$0.crashed }
+        scared.forEach(scare)
+        return scared.count
+    }
+    /// Over it: the livery back, and the bar and the chase with it for all but those out of it for good.
+    private func calm() {
+        state.spook = false
+        aimedAt = nil
+        for cop in fleet() where cop.spooked {
+            cop.spooked = false
+            // One that went round on the oil while it ran is as out of the chase as one that was caught.
+            let out = cop.beaten || cop.spunOut || cop.crashed
+            cop.siren = !out
+            cop.chase = out ? 0 : 1
+            cop.uturnWanted = false
+            traffic.scareCop(cop, false)
+        }
+    }
+    /// The boxing glove has punched one while it was scared (`eat` is the taxi's own way). It is out of the
+    /// chase for good: its own paint back, its bar dark, off across town, and gone once nobody can see it go.
+    @discardableResult func beat(_ cop: Car) -> Bool {
+        if !cop.spooked || cop.beaten { return false }
+        letGo(cop)
+        cop.beaten = true
+        cop.spooked = false
+        cop.siren = false
+        cop.chase = 0
+        traffic.scareCop(cop, false)
+        cop.route = findRoute(planOrigin(cop), farCorner(), .service) ?? []
+        cop.routeConsumed = false
+        return true
+    }
+    /// The taxi has flattened one: off the map on this frame.
+    func eat(_ cop: Car) -> Bool {
+        if !cop.spooked || cop.beaten { return false }
+        letGo(cop)
+        return traffic.retirePolice(cop)
+    }
+    /// Somewhere to run: of the junctions within three blocks of this cop, the route whose nearest pass to
+    /// the taxi is furthest from it, with the far end breaking ties.
+    private func boltHole(_ cop: Car) -> [Int]? {
+        let from = planOrigin(cop)
+        func off(_ i: Int, _ j: Int) -> Double { jsHypot(nodeX(i, j) - taxi.x, nodeZ(i, j) - taxi.z) }
+        var spots: [(i: Int, j: Int, d: Double)] = []
+        for i in stride(from: max(0, from.i - 3), through: min(GRID_I, from.i + 3), by: 1) {
+            for j in stride(from: max(0, from.j - 3), through: min(GRID_J, from.j + 3), by: 1) {
+                let steps = abs(i - from.i) + abs(j - from.j)
+                if steps >= 2 && steps <= 3 { spots.append((i, j, off(i, j))) }
+            }
+        }
+        var best: (route: [Int], score: Double)? = nil
+        // The six furthest, since each one is a route to plan.
+        let far = spots.enumerated().sorted { $0.element.d != $1.element.d ? $0.element.d > $1.element.d : $0.offset < $1.offset }
+        for (_, spot) in far.prefix(6) {
+            guard let route = findRoute(from, (spot.i, spot.j), .service), !route.isEmpty else { continue }
+            var i = from.i, j = from.j
+            var near = Double.infinity
+            for d in route {
+                if isXAxis(d) { i += Int(dirSign(d)) } else { j += Int(dirSign(d)) }
+                near = min(near, off(i, j))
+            }
+            let score = near + 0.25 * spot.d
+            if best == nil || score > best!.score { best = (route, score) }
+        }
+        return best?.route
+    }
+    /// One frame of running away. Keyed like the chase, on the junction the taxi is heading into, and left
+    /// alone in between. One pointed at a taxi close by turns round in the road first.
+    private func steerScared() {
+        let at = Aim(i: taxi.i, j: taxi.j, plan: "scared")
+        let moved = aimedAt != at
+        for cop in hunters() {
+            if cop.crashed { continue }
+            // One the monster wheels had flattened when the pill was taken, back up on its own.
+            if !cop.spooked { scare(cop) }
+            cop.chase = SPOOK_CHASE
+            let note = CopNotes.of(cop)
+            let dx = taxi.x - cop.x
+            let dz = taxi.z - cop.z
+            let away = jsHypot(dx, dz)
+            let facing = (cos(cop.yaw) * dx - sin(cop.yaw) * dz) / max(1e-6, away)
+            let settled = clock - note.turnAt >= ROBBERY_UTURN_SETTLE
+            if cop.uturn != nil { note.turnAt = clock }
+            cop.uturnWanted = cop.state == "drive" && cop.uturn == nil && settled && facing > 0.5 && away < ROBBERY_UTURN_REACH
+            if cop.pass > 0 || (!moved && !cop.route.isEmpty) { continue }
+            if let route = boltHole(cop) {
+                cop.route = route
+                cop.routeConsumed = false
+            }
+        }
+        aimedAt = at
     }
     private func clearFleet() {
         arrest?.abandon()
@@ -367,14 +499,17 @@ final class Robbery {
         let fooled = taxi.fakeSiren
         let eyes = !fooled && anyCopSees()
         if eyes || state.sinceAlarm >= HEAT_ARRIVE { state.spotted = true }
-        let sees = !fooled && (eyes || !state.spotted)
-        if sees || state.lastSeen == nil { state.lastSeen = (taxi.i, taxi.j) }
+        // A cop driving for its life is not looking for anybody, so a scared fleet has lost the taxi, only
+        // slower than one that really has (SPOOK_COOL).
+        let scared = state.spook
+        let sees = !scared && !fooled && (eyes || !state.spotted)
+        if sees || scared || state.lastSeen == nil { state.lastSeen = (taxi.i, taxi.j) }
         // A fresh sighting re-aims the chase at the taxi on this frame rather than at the next junction.
         if sees && !state.seen { aimedAt = nil }
         state.seen = sees
         guard let robber else { state.heat = 0; return }
         if sees { robber.heat = min(1, robber.heat + (robber.hot ? HEAT_RISE : HEAT_RESPOT / Double(1 + state.respotted)) * dt) }
-        else { robber.heat = max(0, robber.heat - dt * slip() / HEAT_COOL) }
+        else { robber.heat = max(0, robber.heat - dt * slip() * (scared && eyes ? SPOOK_COOL : 1) / HEAT_COOL) }
         state.heat = robber.heat
         if !robber.hot {
             if robber.heat < HEAT_RESCIND || !fares.rescind(robber) { return }
@@ -683,19 +818,12 @@ final class Robbery {
         aimedAt = nil
         partner = nil
         partnerLead = nil
-        let out = (i: Double(taxi.i) > Double(GRID_I) / 2 ? 0 : GRID_I, j: Double(taxi.j) > Double(GRID_J) / 2 ? 0 : GRID_J)
+        let out = farCorner()
         let drop: (at: Spot, figure: FareFigure)? = robber?.figure != nil ? (robber!.target, robber!.figure!) : nil
         robber = nil
-        for cop in fleet() {
-            let note = CopNotes.of(cop)
-            cop.roadblock = 0
-            note.blocking = nil
-            note.partnerOf = nil
-            note.summoned = nil
-            cop.joinBlock = nil
-            note.partnerStop = nil
-            cop.uturnWanted = false
-        }
+        calm()
+        state.cleared = false
+        for cop in fleet() { letGo(cop) }
         if let drop, !taxi.crashed {
             // One of the cars that was after the robber comes after the taxi (patrol.pursueNearest);
             // the nearest of the rest make the arrest.
@@ -784,6 +912,20 @@ final class Robbery {
             if !state.alarmed { return }
             state.sinceEntry += dt
             if state.heatChase { runHeat(dt) }
+            // The ones the taxi has caught, once they have driven out of sight.
+            for cop in fleet() where (cop.beaten || state.cleared) && !seen(cop) && jsHypot(cop.x - taxi.x, cop.z - taxi.z) > SPAWN_CLEARANCE {
+                traffic.retirePolice(cop)
+            }
+            if state.spook {
+                if hunters().contains(where: { !$0.crashed || $0.flat }) {
+                    steerScared()
+                    return
+                }
+                calm()
+                state.cleared = true
+            }
+            // Every one of them eaten, punched or oiled: the taxi has beaten the police.
+            if state.cleared { return }
             if state.heatChase && !state.seen {
                 if let robber, !robber.hot { search(robber) } else { steerChase() }
                 holdRoadblocks(dt)
@@ -827,6 +969,8 @@ final class Robbery {
         stop()
         clearFleet()
     }
+    /// A new shift is starting (`Game.callOffPolice`): the arrest and every car still about, at once.
+    func callOff() { if !state.active { clearFleet() } }
     /// Play again on the same page (main.js `rerun`).
     func reset() {
         stop()

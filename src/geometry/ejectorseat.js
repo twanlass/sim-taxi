@@ -18,7 +18,7 @@ import { flexible } from './flex.js';
  * at rest, where a rider's hips go off it, and the top of the headrest, for a hat. As far back as the flat
  * of the lid goes: any further forward and the rockets on its back are through the rear window.
  */
-export const SEAT = Object.freeze({ x: -1.46, y: 1.535, rest: 0.3, hipX: 0.02, hipY: 0.42, top: 1.2 });
+export const SEAT = Object.freeze({ x: -1.46, y: 1.535, rest: 0.3, hipX: 0.02, hipY: 0.42, top: 1.08 });
 
 // `bakeColor` recomputes the normals per face, so the curve has to be put back after it.
 const paint = (g, name, finish) => softenNormals(setFinish(bakeColor(g, color(name)), finish), 40);
@@ -43,6 +43,25 @@ export function seatBaseGeometry() {
   return join(parts);
 }
 
+const BELT = { x: 0.06, wide: 0.13, thick: 0.03 };
+/** The belt at side `s`: a strap `BELT.wide` along the seat, bent over the arm, and what is on the end of it. */
+function lapBelt(s) {
+  const run = new THREE.CatmullRomCurve3([[0.26, 0.21], [0.33, 0.265], [0.4, 0.272], [0.455, 0.2], [0.475, 0.06], [0.49, -0.06], [0.475, -0.16]]
+    .map(([z, y]) => new THREE.Vector3(z, y, 0))).getPoints(18);
+  const edge = (side) => run.map((p, i) => {
+    const way = run[Math.min(i + 1, run.length - 1)].clone().sub(run[Math.max(i - 1, 0)]).normalize();
+    return new THREE.Vector2(p.x - way.y * side, p.y + way.x * side);
+  });
+  const strap = new THREE.ExtrudeGeometry(new THREE.Shape([...edge(BELT.thick / 2), ...edge(-BELT.thick / 2).reverse()]), { depth: BELT.wide, bevelEnabled: false });
+  // Drawn facing +z with the seat's own +z to the right: turned to run along the seat, and round to its other side.
+  const place = (g) => g.translate(0, 0, -BELT.wide / 2).rotateY(-Math.PI / 2).rotateY(s > 0 ? 0 : Math.PI).translate(BELT.x, 0, 0);
+  const parts = [paint(place(strap), 'partSteel', FINISH.MATTE)];
+  const end = (w, h, d, y, out, name, finish) => paint(box(w, h, d, Math.min(w, h, d) * 0.3).translate(BELT.x, y, s * out), name, finish);
+  if (s > 0) parts.push(end(0.19, 0.16, 0.07, -0.21, 0.47, 'bumperChrome', FINISH.METAL), end(0.11, 0.06, 0.03, -0.2, 0.51, 'partRed', FINISH.PAINT));
+  else parts.push(end(0.18, 0.07, 0.05, -0.17, 0.47, 'bumperChrome', FINISH.METAL), end(0.1, 0.11, 0.03, -0.24, 0.47, 'bumperChrome', FINISH.METAL));
+  return parts;
+}
+
 /** The seat, about the middle of its underside. */
 export function seatGeometry() {
   const parts = [];
@@ -54,14 +73,9 @@ export function seatGeometry() {
   parts.push(paint(back(box(0.14, 0.88, 0.82, 0.06).translate(-0.04, 0.42, 0)), 'partIron', FINISH.PAINT));
   parts.push(paint(back(box(0.14, 0.7, 0.64, 0.06).translate(0.05, 0.44, 0)), 'partRed', FINISH.PAINT));
   parts.push(paint(back(box(0.17, 0.24, 0.46, 0.07).translate(0.0, 0.95, 0)), 'partRed', FINISH.PAINT));
-  // The two loops you pull, striped as they are on the real thing.
-  for (const s of [-1, 1]) {
-    const at = (a) => new THREE.Vector3(0.02, 1.07 + Math.sin(a) * 0.13, s * 0.13 + Math.cos(a) * 0.09);
-    for (let k = 0; k < 6; k++) {
-      const run = new THREE.CatmullRomCurve3([0, 0.5, 1].map((u) => at(((k + u) / 6) * Math.PI)));
-      parts.push(paint(back(new THREE.TubeGeometry(run, 3, 0.032, 12, true)), k % 2 ? 'taxiTrim' : 'taxiBody', FINISH.PAINT));
-    }
-  }
+  // A lap belt off each side, undone: over the arm and hanging, with its buckle at the end (Tyler, 2026-12-28, who had the
+  // two striped loops over the headrest taken off for it).
+  for (const s of [-1, 1]) parts.push(...lapBelt(s));
   // A rocket up each side of the back, which is where the bang comes from.
   for (const s of [-1, 1]) {
     const tube = [[0.0001, 0.62], [0.05, 0.6], [0.085, 0.53], [0.085, 0.06], [0.06, 0.02], [0.095, -0.07], [0.075, -0.07], [0.0001, 0]];

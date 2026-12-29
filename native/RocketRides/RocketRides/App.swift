@@ -74,11 +74,12 @@ final class GameView: UIView {
         nativeScale = native
         let picked = GameSettings.shared.get()
         #if os(tvOS)
-        slowTV = MTLCreateSystemDefaultDevice().map(Renderer.isLite) ?? false
+        // `-lite 1` too, so a simulator can run this TV's pacing; no other device passes it.
+        slowTV = MTLCreateSystemDefaultDevice().map(Renderer.isLite) ?? false || UserDefaults.standard.bool(forKey: "lite")
         #endif
         cap = settings.scalePinned ? Double(settings.scale) : resolution(picked)
         ratio = min(Double(native), cap)
-        fpsCap = settings.fpsPinned ? settings.fps : RenderQuality.frameRate(picked)
+        fpsCap = settings.fpsPinned ? settings.fps : frameRate(picked)
         // Before the load leaves the main thread: `mathRandom` is replaced here, and the startup screen
         // draws from it on this thread. A pinned launch keeps the stream it is declared with.
         let run = RunSeed.pick(city: Game.citySeed)
@@ -159,6 +160,7 @@ final class GameView: UIView {
     /// The loaded renderer and game, on the main thread: the last launch arguments, then the UI.
     private func install(_ built: (Renderer?, Game?)) {
         renderer = built.0
+        renderer?.holdFor = holdFor
         waiting.removeFromSuperview()
         // A renderer that failed to load (a pipeline the GPU's compiler gave up on: the 2017 Apple
         // TV's A10X, docs/native.md "tvOS") said so only in the log, and the bar sat on its last
@@ -242,6 +244,21 @@ final class GameView: UIView {
     private func paceLink() {
         let r = Float(fpsCap)
         link?.preferredFrameRateRange = CAFrameRateRange(minimum: r, maximum: r, preferred: r)
+        renderer?.holdFor = holdFor
+    }
+
+    /// The least time a frame stays up, on the 2017 Apple TV's 30: two refreshes, less a margin so a
+    /// refresh a hair under 1/60 s still counts. The link alone does not even the picture out: a frame
+    /// takes the GPU most of its 33 ms, so some finish just before a refresh and some just after, and
+    /// each is shown at the first refresh it can make. 0 leaves presents as they were.
+    private var holdFor: Double { slowTV && fpsCap <= 30 ? 1 / Double(fpsCap) - 0.004 : 0 }
+
+    /// The Quality row's frame rate, and 30 at most on the 2017 Apple TV. Asked for 60 it drew 29-42:
+    /// on a 60 Hz screen each frame was up for one, two or three refreshes, never the same for long,
+    /// which looks choppier than its average (docs/native.md, "Even frames"). `-fps 60` brings it back.
+    private func frameRate(_ v: SettingsValues) -> Int {
+        let fps = RenderQuality.frameRate(v)
+        return slowTV ? min(fps, RenderQuality.TV_FPS_LITE) : fps
     }
 
     /// The Quality row's resolution. The Apple TV renders 1080p at most and lets the compositor take it
@@ -274,7 +291,7 @@ final class GameView: UIView {
             thermal: d.string(forKey: "thermalgov") != "classic",
             targetMs: { [weak self] in
                 guard let self else { return Governor.VSYNC_MS }
-                return 1000 / min(self.slowTV ? RenderQuality.TV_TARGET_LITE : 60, Double(self.fpsCap))
+                return 1000 / (self.slowTV ? RenderQuality.TV_TARGET_LITE : min(60, Double(self.fpsCap)))
             },
             onChange: { [weak self] text in self?.logQuality(text) })
         governor = gov
@@ -289,7 +306,7 @@ final class GameView: UIView {
         GameSettings.shared.onChange { [weak self] v in
             guard let self else { return }
             let resolution = self.resolution(v)
-            let fps = self.settings.fpsPinned ? self.settings.fps : RenderQuality.frameRate(v)
+            let fps = self.settings.fpsPinned ? self.settings.fps : self.frameRate(v)
             var why: [String] = []
             if !self.settings.scalePinned && resolution != self.cap {
                 self.cap = resolution
@@ -380,6 +397,13 @@ final class GameView: UIView {
         guard let layout = m.layout, !m.gameOver else { return nil }
         for channel in [HUDModel.SpeechChannel.raceTalk, .depotCall] {
             guard let b = m.bubbles[channel], let anchor = m.anchorLive.points[channel] ?? b.anchor else { continue }
+            if Paper.covers(b) {
+                // The scrap itself, the "!" or the whole card: there is no tag beside it.
+                let hit = Paper.hit(b, at: anchor, beside: m.anchorLive.beside[channel], layout)
+                if channel == .depotCall && (hit.onScreen || game?.shell?.depotEdgeTap == nil) { continue }
+                if hit.rect.contains(p) { return (channel, !hit.onScreen) }
+                continue
+            }
             let place = Speech.placeSpeech(tx: anchor.x, ty: anchor.y, Speech.TAG, Speech.TAG, layout.size.width, layout.size.height, layout.safe, tag: true)
             if channel == .depotCall && (place.onScreen || game?.shell?.depotEdgeTap == nil) { continue }
             if CGRect(x: place.left - 12, y: place.top - 12, width: Speech.TAG + 24, height: Speech.TAG + 24).contains(p) {
@@ -496,7 +520,16 @@ final class GameView: UIView {
         }
         if let game, let link {
             game.viewSize = SIMD2(Double(bounds.width), Double(bounds.height))
-            game.advance(lastStep == 0 ? 0 : link.targetTimestamp - lastStep)
+            ReelShare.shared.step(game)                // the reel as a video: on a frame, once the last is in
+            var dt = lastStep == 0 ? 0 : link.targetTimestamp - lastStep
+            if slowTV {
+                // Whole refreshes, as whole sim steps. The link's times wobble by microseconds, enough
+                // to run one step on a frame and three on the next: an even picture of uneven movement.
+                let n = (dt * 60).rounded()
+                if n >= 1 && abs(dt * 60 - n) < 0.1 { dt = n * Game.step }
+            }
+            renderer?.refresh(at: link.timestamp, every: link.duration)
+            game.advance(dt)
             lastStep = link.targetTimestamp
             #if os(tvOS)
             // -padscript: whether the scripted pad started a drift, for a test nobody is watching.
@@ -511,12 +544,17 @@ final class GameView: UIView {
             t2 = CACurrentMediaTime()
             syncRenderer()
             askForStill(game)
+            askForPaper(game)
             t3 = CACurrentMediaTime()
         }
         // Under a shut iris the screen is black: draw nothing. Asking for a drawable there is also
         // what stalled — the black covers the layer, Core Animation stops handing drawables back,
         // and `nextDrawable()` waited out its full second, twice per run end.
-        if let film = game?.clips.film {
+        if ReelShare.shared.busy {
+            // The highlight reel is being drawn as a video (UI/ReelShare.swift): into its own texture, and
+            // nothing to the screen, which is under its panel.
+            if let renderer { ReelShare.shared.draw(renderer) }
+        } else if let film = game?.clips.film {
             // A New Move card is filming its clip (Game/MoveClip.swift): the city through the clip's
             // camera into the card's own layer, and this layer not presented at all, so it holds its
             // last frame, the city as the card found it (moveclip.js's `#freeze-frame` still). Nothing
@@ -531,8 +569,9 @@ final class GameView: UIView {
         } else if let reels = game?.crash?.reels, reels.active, !reels.full {
             // The highlight reel in the run-end card (Game/ReelWire.swift): the city into the card's own
             // layer, and nothing into this one, which is behind the blackout. Nothing at all on the still.
-            if reels.showing, let card = ReelLayerUIView.current, card.ready { renderer?.frame(layer: card.metalLayer) }
-        } else if (!GameUI.shared.model.irisShut || game?.crash?.reels?.full == true) && !SplashDirector.shared.hidesGame {
+            if reels.showing, let card = ReelLayerUIView.current, card.ready { renderer?.frame(layer: card.metalLayer, print: reels.onPaper) }
+        } else if (!GameUI.shared.model.irisShut || game?.crash?.reels?.full == true) && !SplashDirector.shared.hidesGame
+                    && !(GameUI.shared.model.paperUp && GameUI.shared.model.paperCity != nil && game?.crash?.reels?.full != true) {
             // Under the startup screen's opaque black, once its warm frames are drawn, nothing.
             renderer?.frame(layer: metalLayer)
         }
@@ -540,12 +579,13 @@ final class GameView: UIView {
     }
 
     /// A frame whose main-thread time, or gap since the last one (SwiftUI's layout and commit run
-    /// between our callbacks), is over 25 ms: logged with where it went, and what screen was up.
+    /// between our callbacks), is over 25 ms (the gap: or a frame and a half, if longer): logged with where it went, and what screen was up.
     private var lastStepEnd = 0.0
     private func noteHitch(_ t0: Double, _ t1: Double, _ t2: Double, _ t3: Double, _ t4: Double) {
         defer { lastStepEnd = t4 }
         let outside = lastStepEnd == 0 ? 0 : t0 - lastStepEnd
-        guard t4 - t0 > 0.025 || outside > 0.025 else { return }
+        let late = max(0.025, 1.5 / Double(fpsCap))   // at 30 the usual gap is itself over 25 ms
+        guard t4 - t0 > 0.025 || outside > late else { return }
         log(String(format: "[hitch] t=%.2f game %.1f feed %.1f sync %.1f encode %.1f between %.1f ms screen %@",
                    t0, (t1 - t0) * 1000, (t2 - t1) * 1000, (t3 - t2) * 1000, (t4 - t3) * 1000, outside * 1000,
                    "\(GameUI.shared.model.screen)"))
@@ -561,6 +601,29 @@ final class GameView: UIView {
         let outW = Int(min(RunEndStill.WIDTH, Double(crop.width)))
         let outH = Int((Double(outW) / RunEndStill.ASPECT).rounded())
         renderer.stillRequest = .init(crop: crop, outW: outW, outH: outH) { [weak crash] image in crash?.still = image }
+    }
+
+    /// The front page's two pictures (UI/FrontPageView.swift), off one frame drawn as `askForStill`'s is: the
+    /// whole city, to stand behind the page, and the photo, which is the iris's still where the ending had
+    /// one and the middle of this frame where it did not.
+    private var paperAsked = 0
+    private func askForPaper(_ game: Game) {
+        let model = GameUI.shared.model
+        guard model.paperUp, let id = model.runEnd?.id, id != paperAsked, let renderer, bounds.width > 0 else { return }
+        paperAsked = id
+        let ds = metalLayer.drawableSize, still = game.crash?.still
+        let outW = Int(min(1748, ds.width)), outH = Int((Double(outW) * ds.height / ds.width).rounded())
+        renderer.stillRequest = .init(crop: CGRect(origin: .zero, size: ds), outW: outW, outH: outH) { city in
+            guard let city, model.runEnd?.id == id else { return }
+            model.paperCity = UIImage(cgImage: city)
+            // polaroid.js `STILL_CROP`: six tenths of the height, 16:10, off the middle.
+            let h = 0.6 * Double(city.height), w = min(Double(city.width), h * RunEndStill.ASPECT)
+            let middle = CGRect(x: (Double(city.width) - w) / 2, y: (Double(city.height) - h) / 2, width: w, height: h)
+            DispatchQueue.global(qos: .userInitiated).async {
+                let photo = (still ?? city.cropping(to: middle)).flatMap(printed).map { UIImage(cgImage: $0) }
+                DispatchQueue.main.async { if model.runEnd?.id == id { model.paperPhoto = photo } }
+            }
+        }
     }
 
     /// Hands the frame's state to the renderer: the vehicles' instances and the game's camera.
@@ -619,8 +682,8 @@ final class GameView: UIView {
         qualityAids()
         let s = renderer.tick()
         let ds = metalLayer.drawableSize
-        let line = String(format: "[native] t=%d fps %.0f gpu med %.2f ms p95 %.2f ms thermal %@ drawable %dx%d alloc %d MB",
-                          seconds, s.fps, s.median, s.p95, thermalName(), Int(ds.width), Int(ds.height), renderer.device.currentAllocatedSize / 1_000_000)
+        let line = String(format: "[native] t=%d fps %.0f held %@ gpu med %.2f ms p95 %.2f ms thermal %@ drawable %dx%d alloc %d MB",
+                          seconds, s.fps, s.held, s.median, s.p95, thermalName(), Int(ds.width), Int(ds.height), renderer.device.currentAllocatedSize / 1_000_000)
         log(line)
         // Whatever kept a frame off the screen this second, and what else can hold the picture.
         if let why = renderer.faults.drainSecond() {

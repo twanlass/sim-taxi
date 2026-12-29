@@ -137,7 +137,7 @@ final class CarGhosts {
     /// The rare classics (sim/traffic.js `classicMeshes`), each a car pool of its own.
     let classicPools: [String: Pool]
     private var pools: [Pool] { [carPool, truckPool] + CarGhosts.classicOrder.compactMap { classicPools[$0] } }
-    private static let classicOrder = ["convertible", "westfalia"]
+    private static let classicOrder = ["convertible", "westfalia", "police"]
 
     /// The skins' outline strengths, by their root (`car.skinRoot`), every root ever seen: one whose
     /// car has left the road reads 0, as the web's `ghost.set(0)`.
@@ -166,6 +166,10 @@ final class CarGhosts {
             "westfalia": Pool(name: "westfaliaGhost", body: .carWestfalia, parts: [
                 Part(source: .carWestfalia, per: 1, name: "westfaliaGhostBodyMask"),
                 Part(source: .carWheels, per: wheelsPerCar, name: "westfaliaGhostWheelMask"),
+            ]),
+            "police": Pool(name: "policeGhost", body: .carPolice, parts: [
+                Part(source: .carPolice, per: 1, name: "policeGhostBodyMask"),
+                Part(source: .carPoliceWheels, per: wheelsPerCar, name: "policeGhostWheelMask"),
             ]),
         ]
         near.reserveCapacity(CarGhostK.MAX)
@@ -219,8 +223,8 @@ final class CarGhosts {
                 now[id] = alpha
                 live += 1
                 // The cruiser: drawn in the car pool here, so outlined from it (see the header).
-                if root is Police, alpha > 0.002, !car.isTruck, !carPool.full {
-                    carPool.trace(car, alpha, policeTint, traffic.buffers)
+                if root is Police, alpha > 0.002, !car.isTruck, let pool = classicPools["police"], !pool.full {
+                    pool.trace(car, alpha, policeTint, traffic.buffers)
                 }
             }
         }

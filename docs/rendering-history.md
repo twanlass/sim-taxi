@@ -449,6 +449,9 @@ Other changes along the way:
 - **The face spread first went up toward `cashPale`**, which was right while the notes were unlit and
   read as emissive once they were lit. The back came down from 70% of the way to `cashBack` to 35% for
   the same reason.
+- **They were plain cards until 2026-12-28**: a mint green face from `cashNote` down to `cashShade`, a
+  paler back mixed in off `gl_FrontFacing`, and green bundles, beside a counter whose pile was printed
+  notes. Tyler asked for the counter's bill in both places, and all four `cash*` greens went.
 - **The notes were unlit for a long time**, on the argument that made additive wrong — and an unlit
   note at golden hour, road and buildings gone dark and warm around it, read as emissive and was
   reported as such. They are Lambert now.
@@ -833,6 +836,12 @@ the gap above a rider's head that the meter's plate was tuned to.
 
 [Current](rendering.md#the-outburst-bubble--geometrycursebubblejs).
 
+**Until 2026-12-28 it was a jagged comic oval in the VIP's purple with a dark outline (`?bubblepaper=classic`).** **The purple is the mass, not the border**: as a border the identity is 2px of
+rim while 57px of blank paper carries nothing. Filled, the silhouette itself says *that was your
+VIP*, and the marks read white-on-purple, which is the higher-contrast way round at 7px a glyph. The
+outline was an enlarged copy of the silhouette, offset in world units per axis: the bubble is nearly twice as wide as it is tall, so
+one scale factor would draw a border half as thick at the top as at the sides.
+
 The VIP purple was the border first, which put the identity in 2px of rim while 57px of blank paper
 carried nothing. The strokes grew from 0.2 to 0.24 when the fill and border swapped.
 
@@ -1035,3 +1044,18 @@ the native app draws them until it is ported.
 small arrow at its rim, aimed at their disc. It parked 72px in under Joystick mode, the band the drop-off's
 arrow uses. Tyler, 2026-12-26: "off screen marker I think needs to change to use the icon + color; prob
 doesn't need to arrow either". `?edgearrow=classic` brings both back.
+
+## The police car as the ordinary sedan
+
+Until 2026-12-29 a cop was the ordinary traffic car: `carGeometry()`'s two boxes tinted `policeBody`
+by the fleet's instance colour, with a white roof cap laid 0.02 proud over the glass cabin as a
+second instanced mesh (`policeCabMesh`, `policeCabGeometry()`), because one instance colour cannot
+paint a cab a different colour from its body. The patrol cruiser merged the same two into one mesh
+and raked its own windscreen (`WINDSCREEN_RAKE`, 0.3). The siren bar's lamps were plain boxes.
+
+It went when the "New this shift: Cops" board put a cut-out of it beside the new street taxi
+(Tyler, 2026-12-29: "this just reminds me how bad the cop car model is lol. Do we maybe upres it a
+bit like the taxi since it's a special vehicle?"). The police car is a lofted model of its own now,
+`geometry/copcar.js`: see [traffic.md](traffic.md#cop-cars-in-ambient-traffic). `?copcar=classic`
+keeps the old one, on the web.
+

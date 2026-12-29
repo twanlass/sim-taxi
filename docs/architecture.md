@@ -88,7 +88,7 @@ src/
     copshout.js         "Taxi: pull over now" over the patrol car's roof when it spots the taxi (`?copchat=classic` only)
     speech.js           the one speech bubble: pinned on its target, waiting at the edge when it's off frame
     repairclip.js       the depot's tip card clip: a smoking taxi tapped in for repairs and back out clean
-    radio.js            the dispatch bubble that says the fare who just got in is a robber
+    radio.js            the dispatch bubble that says the fare who just got in is a robber (?copchat=classic)
     robberline.js       the robber's line: the world stops, the taxi is spotlit, the robber shouts
     coplights.js        the red and blue a cop car throws on the road while a robbery runs
     cashtrail.js        banknotes out of the back of a boosting getaway
@@ -102,10 +102,13 @@ src/
     polaroid.js         the run-end card's print: one frame of the ending, copied off the canvas
     highlights.js       the highlight reel: spots the run's best moves, keeps them off the tape, cuts them together
     reelframe.js        what the reel plays in: the card's frame, and the whole screen on a tap
+    reelshare.js        the reel as an upright video with the game's name on it, and the panel that shares it
     highscores.js       the local top five — localStorage is the whole backend
     homescreen.js       the iOS-only "add it to your Home Screen" screen; parks the run while up
     titlescreen.js      Play / Settings / Credits over the city; parks the run until Play
-    titlewords.js       Those three words as letters standing in the streets, and the buttons laid over them
+    titlewords.js       Those words as letters standing in the streets, and the buttons laid over them
+    titleanim.js        How each of those letters comes and goes
+    titletrack.js       Whether the L is in front of one
     titlespots.js       Where in this city they can stand and be read; pure, swept by tools/titlespots.mjs
     titlereel.js        ?titlecam=reel's backdrop: jump cuts round the landmarks, a dip to black between
     settings.js         the title screen's remembered settings: the two volumes and the tips

@@ -850,9 +850,9 @@ final class Renderer {
     }
 
     /// Is this draw added to what is under it? As its material says, except the route band as a candy
-    /// cane (`uCandy`, pond.z: added to a sunlit road its red came out salmon) or as the painted line (`uPaint`, pond.w).
+    /// cane (`uCandy`, pond.z: added to a sunlit road its red came out salmon) or as the painted line or the torn paper (`uPaint`, pond.w, under 0 for the paper).
     private static func additive(_ it: Item, _ u: DrawU) -> Bool {
-        it.d.blending == 2 && !(u.flags & 131072 != 0 && (u.pond.z > 0.5 || u.pond.w > 0))
+        it.d.blending == 2 && !(u.flags & 131072 != 0 && (u.pond.z > 0.5 || u.pond.w != 0))
     }
 
     /// `mirror`: the wet ground's reflection pass (its own single-sampled target); everything else is
@@ -1731,7 +1731,7 @@ final class Renderer {
 
             if glow, let glowTex, let glowHalf {
                 struct GlowU { var texel: SIMD2<Float>; var weight: Float; var pad: Float = 0 }
-                let reach = station.header.look?.glow?.reach ?? 0.55
+                let reach = garage?.bloom.reach ?? station.header.look?.glow?.reach ?? 0.55
                 func blit(_ pipe: MTLRenderPipelineState, from src: MTLTexture, into dst: MTLTexture, load: MTLLoadAction, label: String) {
                     let gp = MTLRenderPassDescriptor()
                     gp.colorAttachments[0].texture = dst
@@ -1752,7 +1752,7 @@ final class Renderer {
                 for i in stride(from: glowChain.count - 1, to: 0, by: -1) {
                     blit(glowUpPipe, from: glowChain[i], into: glowChain[i - 1], load: .load, label: "glow up")
                 }
-                a.glowStrength = station.header.look?.glow?.strength ?? 0.25
+                a.glowStrength = garage?.bloom.strength ?? station.header.look?.glow?.strength ?? 0.25
                 passDone("bloom")
             }
 
@@ -2481,6 +2481,44 @@ final class Renderer {
         cb.commit()
     }
 
+    // MARK: - The reel as a video
+
+    private var filmTarget: MTLTexture? = nil
+    private var filmBuffer: MTLBuffer? = nil
+
+    /// One frame of the shared video (UI/ReelShare.swift): the city into a texture of the video's own size
+    /// and read back. `done` gets the BGRA rows, `width * 4` bytes each, on Metal's thread, and they are
+    /// only good until it returns: the next frame is read into the same memory. Nothing is presented.
+    /// False if the frame was not taken, to be asked for again.
+    func film(width w: Int, height h: Int, done: @escaping (UnsafeRawPointer?) -> Void) -> Bool {
+        recover()
+        guard inFlight.wait(timeout: .now() + 0.1) == .success else { faults.waited(); return false }
+        if filmTarget == nil || filmTarget!.width != w || filmTarget!.height != h {
+            let td = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Renderer.colorFormat, width: w, height: h, mipmapped: false)
+            td.usage = [.renderTarget, .shaderRead, .shaderWrite]
+            td.storageMode = .private
+            filmTarget = device.makeTexture(descriptor: td)
+            filmBuffer = device.makeBuffer(length: w * h * 4, options: .storageModeShared)
+        }
+        guard let tex = filmTarget, let buf = filmBuffer else { inFlight.signal(); done(nil); return true }
+        let cb = commandBuffer()
+        encode(cb, target: tex, renderW: w, renderH: h)
+        let b = cb.makeBlitCommandEncoder()!
+        b.copy(from: tex, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
+               sourceSize: MTLSize(width: w, height: h, depth: 1),
+               to: buf, destinationOffset: 0, destinationBytesPerRow: w * 4, destinationBytesPerImage: w * h * 4)
+        b.endEncoding()
+        cb.addCompletedHandler { [inFlight, faults] cb in
+            faults.note(cb)
+            done(cb.error == nil ? UnsafeRawPointer(buf.contents()) : nil)
+            inFlight.signal()
+        }
+        cb.commit()
+        return true
+    }
+    /// The video is made: its texture and its eight megabytes go back.
+    func filmDone() { filmTarget = nil; filmBuffer = nil }
+
     // MARK: - Live loop
 
     private let stats = Stats()
@@ -2528,7 +2566,23 @@ final class Renderer {
         e.endEncoding()
     }
 
-    func frame(layer: CAMetalLayer) {
+    /// The least time a frame stays on screen (App.swift `holdFor`); 0 is none.
+    var holdFor = 0.0
+    /// When a refresh of the screen was, and how long one lasts, for the log's `held`.
+    func refresh(at t: CFTimeInterval, every d: CFTimeInterval) { stats.refresh(at: t, every: d) }
+
+    /// `print`: through the front page's ink on the way (Render/Print.metal). The pipeline is built by the
+    /// first photo, and a frame it cannot be built for is shown as it is.
+    private var printSource: MTLTexture? = nil
+    private lazy var printPipe: MTLRenderPipelineState? = {
+        let d = MTLRenderPipelineDescriptor()
+        d.vertexFunction = lib.makeFunction(name: "vs_print")
+        d.fragmentFunction = lib.makeFunction(name: "fs_print")
+        d.colorAttachments[0].pixelFormat = Renderer.colorFormat
+        return try? device.makeRenderPipelineState(descriptor: d)
+    }()
+
+    func frame(layer: CAMetalLayer, print: Bool = false) {
         recover()
         guard inFlight.wait(timeout: .now() + 0.1) == .success else { faults.waited(); return }
         if let req = stillRequest {
@@ -2541,15 +2595,45 @@ final class Renderer {
         let w = drawable.texture.width, h = drawable.texture.height
         let rw = settings.metalFX ? Int((CGFloat(w) * settings.scale / layer.contentsScale).rounded()) : w
         let rh = settings.metalFX ? Int((CGFloat(h) * settings.scale / layer.contentsScale).rounded()) : h
-        encode(cb, target: drawable.texture, renderW: rw, renderH: rh)
+        if print, let printPipe {
+            if printSource == nil || printSource!.width != w || printSource!.height != h {
+                let td = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Renderer.colorFormat, width: w, height: h, mipmapped: false)
+                td.usage = [.renderTarget, .shaderRead, .shaderWrite]   // shaderWrite: MetalFX's output, when on
+                td.storageMode = .private
+                printSource = device.makeTexture(descriptor: td)
+            }
+            encode(cb, target: printSource ?? drawable.texture, renderW: rw, renderH: rh)
+            let pd = MTLRenderPassDescriptor()
+            pd.colorAttachments[0].texture = drawable.texture
+            pd.colorAttachments[0].loadAction = .dontCare
+            pd.colorAttachments[0].storeAction = .store
+            if let printSource, let e = cb.makeRenderCommandEncoder(descriptor: pd) {
+                e.label = "print"
+                e.setRenderPipelineState(printPipe)
+                e.setFragmentTexture(printSource, index: 0)
+                e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+                e.endEncoding()
+            }
+        } else {
+            encode(cb, target: drawable.texture, renderW: rw, renderH: rh)
+        }
         if faultPlan != nil { faultOnPurpose(cb) }
         let stats = self.stats
+        #if targetEnvironment(simulator)
+        // The simulators' SDKs leave out the timed present and the presented handler; the devices'
+        // have both. So nothing is held here, and `held` is worked out from when the GPU finished.
         cb.present(drawable)
+        #else
+        if holdFor > 0 { cb.present(drawable, afterMinimumDuration: holdFor) } else { cb.present(drawable) }
+        #if os(tvOS)
+        drawable.addPresentedHandler { stats.shown(at: $0.presentedTime) }
+        #endif
+        #endif
         cb.addCompletedHandler { [inFlight, faults] cb in
             faults.note(cb)
-            // fps counts completed frames: this SDK has no drawable presented handler any more, and
-            // with the display link pacing submissions a completed frame is a presented one.
-            stats.presented(at: cb.gpuEndTime)
+            // fps counts completed frames: with the display link pacing submissions, a completed
+            // frame is a presented one.
+            stats.completed(at: cb.gpuEndTime)
             stats.gpu(ms: (cb.gpuEndTime - cb.gpuStartTime) * 1000)
             inFlight.signal()
         }
@@ -2649,27 +2733,60 @@ private final class PassTime {
 
 /// GPU milliseconds per command buffer and presented-frame times, rolled up once a second.
 final class Stats {
-    struct Second { let fps: Double; let median: Double; let p95: Double; let frames: Int }
-    struct Summary: Encodable { let fps: Double; let medianGpuMs: Double; let p95GpuMs: Double; let frames: Int; let seconds: Int }
+    /// `held`: how many refreshes of the screen each frame was up for, as "2x29 3x1". Smooth is one
+    /// number, whatever it is. On an Apple TV it is the system's own `presentedTime`; elsewhere it is
+    /// worked out, a frame going up at the first refresh after the GPU finishes it.
+    struct Second { let held: String; let fps: Double; let median: Double; let p95: Double; let frames: Int }
+    struct Summary: Encodable { let fps: Double; let medianGpuMs: Double; let p95GpuMs: Double; let frames: Int; let seconds: Int; let held: String }
     private let lock = NSLock()
     private var gpuSecond: [Double] = []
     private var presents = 0
-    private var lastPresent: CFTimeInterval = 0
+    private var refreshAt = 0.0, refreshFor = 0.0
+    private var shownAt = 0.0
+    private var held: [Int: Int] = [:]
+    private var heldBySecond: [[Int: Int]] = []
     private var history: [(fps: Double, gpu: [Double])] = []
 
     func gpu(ms: Double) { lock.lock(); if ms > 0 { gpuSecond.append(ms) }; lock.unlock() }
-    func presented(at t: CFTimeInterval) { lock.lock(); presents += 1; lastPresent = t; lock.unlock() }
+    func refresh(at t: CFTimeInterval, every d: CFTimeInterval) { lock.lock(); refreshAt = t; refreshFor = d; lock.unlock() }
+    func completed(at t: CFTimeInterval) {
+        lock.lock(); defer { lock.unlock() }
+        presents += 1
+        #if !os(tvOS) || targetEnvironment(simulator)
+        guard refreshFor > 0, t > 0 else { return }
+        // Counted from the newest refresh known, so its length being a hair out never adds up.
+        up(at: refreshAt + ((t - refreshAt) / refreshFor).rounded(.up) * refreshFor)
+        #endif
+    }
+    /// The system's word for when a frame went up: 0 for one that never did, whose time then counts
+    /// towards the frame it should have replaced.
+    func shown(at t: CFTimeInterval) {
+        lock.lock(); defer { lock.unlock() }
+        if refreshFor > 0, t > 0 { up(at: t) }
+    }
+    private func up(at t: CFTimeInterval) {
+        if shownAt > 0 {
+            let n = Int(((t - shownAt) / refreshFor).rounded())
+            if n <= 60 { held[n, default: 0] += 1 }   // longer is the game having drawn nothing (a card, the loading)
+        }
+        shownAt = t
+    }
+    private static func text(_ h: [Int: Int]) -> String {
+        h.isEmpty ? "-" : h.sorted { $0.key < $1.key }.map { "\($0.key)x\($0.value)" }.joined(separator: " ")
+    }
 
     func drainSecond() -> Second {
-        lock.lock(); let g = gpuSecond; let n = presents; gpuSecond = []; presents = 0; history.append((Double(n), g)); lock.unlock()
-        return Second(fps: Double(n), median: pct(g, 0.5), p95: pct(g, 0.95), frames: g.count)
+        lock.lock(); let g = gpuSecond; let n = presents; gpuSecond = []; presents = 0; history.append((Double(n), g))
+        let h = held; held = [:]; heldBySecond.append(h); lock.unlock()
+        return Second(held: Stats.text(h), fps: Double(n), median: pct(g, 0.5), p95: pct(g, 0.95), frames: g.count)
     }
 
     func summary(skipFirst: Int) -> Summary {
-        lock.lock(); let h = Array(history.dropFirst(skipFirst)); lock.unlock()
+        lock.lock(); let h = Array(history.dropFirst(skipFirst)), all = heldBySecond.dropFirst(skipFirst); lock.unlock()
         let g = h.flatMap(\.gpu)
         let fps = h.isEmpty ? 0 : h.map(\.fps).reduce(0, +) / Double(h.count)
-        return Summary(fps: fps, medianGpuMs: pct(g, 0.5), p95GpuMs: pct(g, 0.95), frames: g.count, seconds: h.count)
+        return Summary(fps: fps, medianGpuMs: pct(g, 0.5), p95GpuMs: pct(g, 0.95), frames: g.count, seconds: h.count,
+                       held: Stats.text(all.reduce(into: [:]) { $0.merge($1, uniquingKeysWith: +) }))
     }
 
     private func pct(_ a: [Double], _ p: Double) -> Double {

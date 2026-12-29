@@ -817,8 +817,8 @@ built on its `CAR_LEN` × `CAR_W` footprint with its wheels and sill. Three thin
   is thinner than the posts and rail and sunk 0.01 into them so no face shares a plane with the
   frame. It stays opaque like every pane in the fleet (the earlier dark glass box did, and hid the
   driver from the two headings that look through it, which is why there was no pane at all before).
-- **A cop or a truck is never a classic** (`modelOf`): the white cab and siren bar are built to the
-  sedan's roof. The Westfalia also gets no bonnet or boot lid when hit (game/cardamage.js), like a
+- **A cop or a truck is never a classic** (`modelOf`): a cop is the police car, `'police'`, a body
+  mesh on the same terms as these two ([cop cars](#cop-cars-in-ambient-traffic)). The Westfalia also gets no bonnet or boot lid when hit (game/cardamage.js), like a
   truck — a T3's nose is flat.
 
 ## Boost (crazy-taxi mode)
@@ -1953,16 +1953,22 @@ play zoom on its own. Each adds a distinct ingredient rather than turning the la
    it slams against the body and bounces back up. The shop's parts ride on the lids and one on the
    trunk can be [torn off](gameplay.md#what-damage-does-to-the-parts). A first cut that wobbled it ±0.2 rad on a sine
    read as a lid that was simply open.
-3. **≤ 60%**: smoke off the bonnet walking from steam (`damageSmokeLight`) to black
+3. **≤ 60%**: the bonnet pops, whatever was hit (Tyler, 2026-12-29: it is the strongest sign that a wreck is
+   close, and not always seeing it felt off; a rear-end still pops it at any HP), smoke off it walking from steam (`damageSmokeLight`) to black
    (`damageSmokeDark`) and getting faster, and the car sitting low on its damaged side and rattling
    with speed. The line is the worst single hit (`BUMP_MAX`, 60): above it no one hit can wreck the
-   car, and from it one can, so smoke always comes before the hit that ends it.
+   car, and from it one can, so smoke and an open bonnet always come before the hit that
+   ends it.
 4. **≤ 34%**: under all of that, a thin dark plume that never stops — a small puff every 0.04s,
    standing or driving — so a car one hit from the end is never seen without it. The billows above
    come and go; this is the one thing that is always there. From the same line the body **beats red**,
    twice and then a rest, every 1.5s until it is mended (`criticalPulse`; `?critpulse=classic` for
-   none). It is the car saying it needs a repair: a health bar over the roof was mocked up on
+   none). The garage runs it as well (`flash`), where the sim stands still, and it rests while a repair
+   is being tried on. It is the car saying it needs a repair: a health bar over the roof was mocked up on
    2026-12-26 and dropped, because the caret or the rider's clock is already up there.
+5. **≤ 24%** (12% with the ram bar on): the red **beats fast**, 2.5 times a second with no rest. 24 HP is what
+   a rear-end at boost cruise costs, the cheapest square hit, so the next one is the wreck (`lastHit`); a
+   clip, at 7 to 19, may not be.
 
 **On top of the tiers, from the first hit** (the default since PR #456; `?damage=classic` for the
 ladder above on its own). The tiers all wait for a threshold, so the commonest first hit — a 24-HP
@@ -1997,7 +2003,7 @@ The hit that wrecks the car never reaches `hit`, so `scuff` wears its
 corner in full before the wreck takes the shell. A first cut laid the chips on as merged cell boxes;
 it needed a copy on each lid and came out for the shader.
 
-And one piece off the tiers: **rear-ending a car pops the bonnet**, however much HP is left. It is the
+And one piece ahead of its tier: **rear-ending a car pops the bonnet**, however much HP is left. It is the
 boot's mirror image, hinged at the foot of the windscreen, and it flaps on the same spring for the
 rest of the run — first kick *up*, the catch letting go, where every later hit slams it. It belongs to
 the kind of hit rather than to the running total, and it gives a rear-end something louder than a
@@ -2732,6 +2738,10 @@ the cab: a projectile fitted to come down past the junction in the taxi's own la
 landing, combo and roll. At a walking pace, or steered out by the centreline, it is a parked truck.
 In `?steer=classic` the taxi goes round it like everybody else.
 
+**An amber beacon flashes on the cab roof, all the time** (Tyler, 2026-12-29: "a nice signal that it's stationary +
+call to action for players"). It is the garbage truck's, 1.5 times the size, at the same five changes a second
+(`beaconLamp` and `beaconLit` in `geometry/garbage.js`), and it glows.
+
 **The cones** are knocked flying by the taxi and are standing again once it is 70 units off.
 
 `tools/ramptruck.mjs` (in `npm run check`; `--table` for the flights) holds all of the above: 60
@@ -3015,8 +3025,8 @@ queue behind it holds, because each car's limit comes from its leader's position
 ## Cop cars in ambient traffic
 
 `enterPolice(n, near)` in `sim/traffic.js`, driven by [the bank robbery](gameplay.md#the-police). It
-brings `n` cop cars onto the map — real vehicles in the police two-tone (a light-blue `policeBody` under a
-white `policeCabMesh`, after the 1980s NYPD cruiser) with a light bar on the roof —
+brings `n` cop cars onto the map — real vehicles, the police car of `geometry/copcar.js` in its two-tone (light-blue `policeBody`
+under a white roof and doors, after the 1980s NYPD cruiser) with a light bar on the roof —
 entering from off screen as near the bank as the camera allows. `clearPolice()` takes them off again.
 
 ### They are spawned, not repainted
@@ -3339,13 +3349,30 @@ cruiser decomposed to a NaN scale and vanished. `police.group` is on the crash r
 the same reason the taxi's group is — it is not an instance, and was missing from every cut —
 by way of `wearSkin` ([the replay](#the-replay)).
 
-**The two-tone.** A cop is a light-blue body under a white cab, after the 1980s NYPD cruiser, where
-it used to be a solid blue (#2E5FA8) a few steps off the ordinary blue car — one blue car among
-several at play zoom. The body is lighter and more cyan than that civilian; the white cab over it is
-the part no civilian has, and the part that actually says police. `instanceColor` paints a whole car one colour, so the cab is a second instanced shell
-(`policeCabMesh`, `policeCabGeometry()`) laid 0.02 proud over the glass cabin and switched by
-`police` like the bar. The patrol cruiser (`sim/police.js`) is built from the same parts, so the
-city has one police livery.
+**The police car.** A cop is a model of its own, `copCarGeometry()` in `geometry/copcar.js`: a boxy
+1980s sedan lofted the way [the street taxi](gameplay.md#parts-on-the-street) is, with round edges
+and soft normals, in the force's two-tone (light-blue `policeBody` fenders, hood and trunk, white
+`policeCab` roof, posts and doors). It has a gold star on each front door, square lamps either side
+of a barred grille, a chrome rear bumper, a spotlight on the driver's post, an aerial on the trunk,
+and in front the taxi's own ram bar from the garage (`streetBar` with `lamps: false`),
+which stands in for its front bumper. It wears the taxi's plate at both ends, CLOUD CITY over FUZZ. Its wheels are `copWheelGeometry()`: the taxi's stock steel
+wheel and cap, grown to the ordinary car's size and turned in fewer sides. It is built on the ordinary car's footprint, wheel positions, sill
+and roof height, so the lamp pods, the steered wheels and the siren bar hang where they do on any
+car; the probe checks the numbers it repeats against `sim/traffic.js`.
+
+In the fleet it is drawn like [a classic](#the-classics-a-convertible-and-a-westfalia):
+`classicMeshes.police` (`carPolice`) holds a cop's matrix while it is `police` and the sedan's mesh
+holds zero, with `carPoliceWheels` for the steered pair. Its colours are baked, so its instance
+colour is white, or `copSpooked` while it is running scared. The ordinary bumper instances are
+collapsed on a cop (its bumpers are in its body) and it gets no bonnet or boot lid when hit. **The
+pair is not drawn to the fleet's count**: at about 5,600 triangles a car, an instanced mesh would
+run every slot through the vertex shader whether it is a cop or not, so both are drawn to
+`ambient.length` only on a frame some cop instance is live (`copLive`) and to zero otherwise. The
+patrol cruiser (`sim/police.js`) is the same geometry as one mesh, so the city has one police
+livery. The siren bar on both is the shared one with its lenses' edges broken
+(`sirenPodGeometry({ round: true })`) on a chrome rail. `?copcar=classic` is the car it replaced,
+the ordinary sedan in blue under a white roof cap: see
+[rendering-history.md](rendering-history.md#the-police-car-as-the-ordinary-sedan).
 
 Routing them out is not cosmetic. The first cut merely *cleared* their routes, and a car with no
 route rolls the ordinary dice at every junction — so a "departing" cop circled the block the taxi
@@ -3516,11 +3543,8 @@ because those are behaviours of any chasing cop rather than of the robbery.
 
 **What makes it *the* patrol car is the mesh.** `car.skin` in `sim/traffic.js` hands the pose the
 render pass composed to a callback and collapses the car's own instance; `police.wear(car, traffic)` draws
-the cruiser there instead — the fleet's own two-tone car and bar, plus two real point lights behind
-the lamps, which an instanced pod cannot carry. Its windscreen is raked: `policeGeometry()` leans the
-glass of the cabin's front half back by `WINDSCREEN_RAKE` (0.3) over its height, foot fixed on the
-bonnet, and slides the white cab cap back by the full amount to cover it — on the cruiser's own copy,
-since `carGeometry()` is every ambient car's cabin. `game/coplights.js` skips a skinned car for that
+the cruiser there instead — the fleet's own [police car](#cop-cars-in-ambient-traffic) and bar, plus two real point lights behind
+the lamps, which an instanced pod cannot carry. `game/coplights.js` skips a skinned car for that
 reason: it brings its own lamps. The unlit bar (housing and painted lenses) stays on the roof when
 the bar goes dark as the car drives off, so it still reads as police.
 
@@ -3601,7 +3625,7 @@ car becomes a chasing cop (`chase = 1`, a stern chase at the taxi's junction, re
 junction). The bar, the strobe and the chirp are the whole announcement. Under `?copchat=classic`
 **"POLICE / Taxi: pull over now"** also goes up in a speech bubble over its roof (`game/copshout.js`), with
 `LOST_CALL` ("Lost the suspect. Resuming patrol.") when the chase ends — cut from the default on
-2026-10-13 as chatter. The shout was the cop talking to the player, where [dispatch's card](gameplay.md#dispatch-breaks-in) is the police
+2026-10-13 as chatter. The shout was the cop talking to the player, where [dispatch's card](gameplay-history.md#dispatch-breaks-in) is the police
 talking about them. A DOM bubble projected over the car every frame, not geometry: this one has to
 be read, and there is no font in the scene.
 

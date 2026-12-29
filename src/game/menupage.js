@@ -232,9 +232,9 @@ export function settingsRows(body, { sound, settings, demo = null, header = null
   };
   paintInk();
   body.append(inkRow.row);
-  // How the way to a drop-off is drawn (`dropPath`, game/routeline.js). Live; `?pathline=` outranks it.
+  // How the way to a drop-off is drawn (`pathStyle`, game/routeline.js). Live; `?pathline=` outranks it.
   const pathRow = stepperRow('Drop-off path', Object.entries(DROP_PATHS).map(([value, text]) => ({ value, text })),
-    () => PATH_FORCED ?? settings.get().dropPath, (value) => settings.set({ dropPath: value }));
+    () => PATH_FORCED ?? settings.get().pathStyle, (value) => settings.set({ pathStyle: value }));
   pathRow.row.classList.toggle('is-asleep', Boolean(PATH_FORCED));
   body.append(pathRow.row);
   // MSAA is fixed when the WebGL context is made, so a change waits for the next launch, and the

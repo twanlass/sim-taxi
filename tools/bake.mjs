@@ -44,9 +44,13 @@ const GAP_FRAMES = 240; // 4 s at ?fixedstep
 // (game/wallbreak.js) is the same: two empty pools until the taxi goes through the wall.
 const MOVES_LATER = new Set(['truckBoxes', 'streetProps', 'hydrants', 'hydrant-water', 'garbage', 'drawbridge', 'lampPosts', 'lampHeads', 'depotWindows', 'Mesh', 'skid-marks', 'wet-tracks',
   'turf-tracks', 'graveyard-wall-rubble',
+  // The wooden fences and the ramp trucks' cones stand until the taxi comes through; a truck itself is the kit's too.
+  'fences', 'ramp-trucks',
   // The open and the camper bodies: a run whose traffic rolled none of a kind has it standing at nothing,
   // and a snowy or holiday city, which rolls its own, would then swap the live mesh for that (kit.mjs).
-  'carConvertible', 'carConvertibleInterior', 'carWestfalia']);
+  'carConvertible', 'carConvertibleInterior', 'carWestfalia',
+  // The police car, for the same reason: no cop is out when the city is baked.
+  'carPolice', 'carPoliceWheels']);
 // ...and the same by the draw's own name, for a mover inside a landmark that otherwise stands: the gas
 // station's pylon leans when the taxi drives through it (`kickSign`, city/gasstation.js), so it goes
 // in the kit on its pivot (`gas-station-sign-pivot`) and the station's shell stays baked.

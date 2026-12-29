@@ -1,3 +1,4 @@
+import { copCarGeometry, copWheelGeometry, copCarGloss, COP_CLASSIC } from '../geometry/copcar.js';
 import * as THREE from 'three';
 import { PALETTE } from '../palette.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -27,7 +28,8 @@ import {
  * 2026-12-27: "you should have to probably drive around the map a little bit to find it"). Nothing
  * announces it: no tip, no marker, no arrow. Driving through it turns the whole fleet into ghosts,
  * purple with a white face, shaking, and running (`spook` in game/robbery.js, which does the driving).
- * While that lasts the taxi eats them: its nose pops up, comes down on the cop and pops it like a bubble,
+ * It lasts until there are none left or the robber is dropped off (Tyler, 2026-12-29; it was 8 s).
+ * While it does the taxi eats them: its nose pops up, comes down on the cop and pops it like a bubble,
  * and it is off the map for the rest of the getaway, for cash. (Two earlier takes, both 2026-12-27: a touch
  * threw the cop through the air, which kept it in play; then it was shrunk and drawn in under the nose,
  * which Tyler read as a vacuum.) One the boxing glove gets to first still flies, and is out of the chase all the same.
@@ -35,8 +37,6 @@ import {
  * This module owns the orb, the ghosts' look and the eating. Heat chase only; `?spook=classic` has none of it.
  */
 
-/** Seconds the police run for. */
-export const SPOOK_TIME = 8;
 /** What each cop caught on one orb pays. Four cars in the fleet, so $50 is the lot. */
 export const SPOOK_PAY = [5, 10, 15, 20];
 /**
@@ -135,7 +135,7 @@ function instanced(name, geometry, material, count) {
 
 /** The glow a ghost wears: its own body again, a touch bigger, added on over the paint and put in the bloom. */
 function glowShells() {
-  const geometry = carGeometry({ bumpers: false, wheels: false });
+  const geometry = COP_CLASSIC ? carGeometry({ bumpers: false, wheels: false }) : copCarGeometry({ wheels: false });
   for (const name of Object.keys(geometry.attributes)) {
     if (name !== 'position' && name !== 'normal') geometry.deleteAttribute(name);
   }
@@ -150,11 +150,14 @@ function glowShells() {
 /** Stand-ins for the ones being flattened: the real car is off the map on the frame it is bitten. */
 function gulpBodies() {
   // `carGeometry` leaves out the front pair, which the traffic draws apart so that they can steer.
-  const parts = [carGeometry(), ...wheelAnchors(CAR_LEN, CAR_W).filter((a) => a.front)
-    .map((a) => wheelGeometry().translate(a.x, a.y, a.z))];
+  // The police car as the traffic draws it (geometry/copcar.js), or the swap shows.
+  const parts = [COP_CLASSIC ? carGeometry() : copCarGeometry(), ...wheelAnchors(CAR_LEN, CAR_W).filter((a) => a.front)
+    .map((a) => (COP_CLASSIC ? wheelGeometry() : copWheelGeometry()).translate(a.x, a.y, a.z))];
   const geometry = mergeGeometries(parts, false);
   // The traffic's own finish, or the swap shows: the hubcaps went dark on the frame of the bite.
-  const mesh = instanced('spook-gulp', geometry, propMaterial({ gloss: { geometry, floor: SILL_Y } }), GHOSTS);
+  const mesh = instanced('spook-gulp', geometry, COP_CLASSIC
+    ? propMaterial({ gloss: { geometry, floor: SILL_Y } })
+    : propMaterial({ smooth: true, gloss: copCarGloss() }), GHOSTS);
   parts.forEach((part) => part.dispose());
   const paint = new THREE.Color(PALETTE.copSpooked);
   for (let k = 0; k < GHOSTS; k++) mesh.setColorAt(k, paint);
@@ -271,7 +274,7 @@ export function createSpook({ scene, taxi, traffic, robbery, rng, fxRng = rng, i
     put(null);
     state.taken = true;
     state.caught = 0;
-    const cops = robbery.spook(SPOOK_TIME);
+    const cops = robbery.spook();
     dress(0);
     fx.take(x, z);
     for (const cop of traffic.policeCars) if (cop.scared && inShot(cop.x, cop.z)) fx.turn(cop.x, cop.z);
@@ -354,11 +357,10 @@ export function createSpook({ scene, taxi, traffic, robbery, rng, fxRng = rng, i
     }
   }
 
-  /** Light for the pill while it floats, and off the taxi while the police are scared of it: guttering as it runs out. */
+  /** Light for the pill while it floats, and off the taxi while the police are scared of it. */
   function glimmer(dt) {
-    const left = robbery.state.active ? robbery.state.spook : 0;
     const pill = state.orb && { x: state.orb.x, y: middle.y, z: state.orb.z, grown: group.scale.x };
-    fx.update(dt, pill, left > 2 ? 1 : left > 0 ? 0.35 : 0);
+    fx.update(dt, pill, robbery.state.spook ? 1 : 0);
   }
 
   function update(dt) {
@@ -373,7 +375,7 @@ export function createSpook({ scene, taxi, traffic, robbery, rng, fxRng = rng, i
       if (state.orb || state.taken) clear();
       return;
     }
-    if (chase.spook > 0) catchCops();
+    if (chase.spook) catchCops();
     dress(dt);
     if (state.taken || !chase.alarmed || !chase.spotted) return;
     if (!state.orb) {

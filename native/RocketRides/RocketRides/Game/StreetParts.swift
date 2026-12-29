@@ -6,12 +6,12 @@ import simd
 // file each, and the ram bar, the hot rod and the wheels are numbers on the drive (Upgrades.swift `gearFor`).
 // Pure of the renderer, so tools/partstrace runs it against the web's.
 
-/// `disco` shares the goose's spot on the roof, `jet` and `eject` and `spoiler` the magnet's on the trunk, and there is
+/// `disco` and `skis` share the goose's spot on the roof, `jet` and `eject` and `spoiler` the magnet's on the trunk, and there is
 /// one hat and one item at a time, so `all` is the goose, the magnet, the sombrero and the oil.
-private let NOT_IN_ALL: Set<String> = ["monster", "jet", "eject", "spoiler", "disco", "siren", "beanie", "cowboy", "dog", "mohawk", "life"]
-let PART_IDS = ["bar", "engine", "jet", "tyres", "monster", "cham", "glove", "magnet", "oil", "eject", "spoiler", "goose", "disco", "siren", "paint", "sombrero", "beanie", "cowboy", "dog", "mohawk", "life"]
+private let NOT_IN_ALL: Set<String> = ["monster", "jet", "eject", "spoiler", "disco", "skis", "siren", "beanie", "cowboy", "dog", "mohawk", "fez", "life"]
+let PART_IDS = ["bar", "engine", "jet", "tyres", "monster", "cham", "glove", "magnet", "oil", "eject", "spoiler", "goose", "disco", "skis", "siren", "paint", "sombrero", "beanie", "cowboy", "dog", "mohawk", "fez", "life"]
 /// geometry/rooftoys.js `HATS`.
-let HAT_IDS = ["sombrero", "beanie", "cowboy", "dog", "mohawk"]
+let HAT_IDS = ["sombrero", "beanie", "cowboy", "dog", "mohawk", "fez"]
 /// `?parts=glove,magnet` (or `all`), here `-parts`: parts on the taxi without going to the shop, in the
 /// order they were named. Unknown names are dropped; nil when it is absent.
 func partsNamed(_ raw: String?) -> [String]? {
@@ -168,7 +168,7 @@ final class Glove {
                 continue
             }
             // Nose to the near end of the other car, roughly: its length along the taxi's line.
-            let otherHalf = (other.isTruck ? TRUCK_LEN : CAR_LEN) / 2
+            let otherHalf = lengthOf(other) / 2
             let along = abs(on)
             let reach = CAR_LEN / 2 + otherHalf * along + (CAR_W / 2) * (1 - along)
             let gap = ahead - reach

@@ -28,18 +28,19 @@ enum MAGNET {
     static let zapShapes = 8
 }
 /// geometry/ejectorseat.js `SEAT`, `SEAT_COIL`.
-enum SEAT { static let x = -1.46, y = 1.535, rest = 0.3, hipX = 0.02, hipY = 0.42, top = 1.2, coilFrom = 0.07 }
+enum SEAT { static let x = -1.46, y = 1.535, rest = 0.3, hipX = 0.02, hipY = 0.42, top = 1.08, coilFrom = 0.07 }
 /// geometry/jetengine.js `JET`: the engine's own origin, and how far back the nozzle ends.
 enum JET { static let x = -1.3, y = 1.72, tail = 0.96 }
 private let SEAT_TURNS = 5.0, SEAT_WIRE_R = 0.045
 /// `seatSqueeze`: how flat the wire has to go for the turns to fit in `length` of coil.
 func seatSqueeze(_ length: Double) -> Double { min(1, length / (SEAT_TURNS * SEAT_WIRE_R * 2)) }
-/// geometry/oilplate.js `OIL`, `OIL_HINGE` and `OIL_TIP`: where the plate hangs from, how far it opens and the
-/// nozzle slides, and where the oil leaves it.
+/// geometry/oilcan.js `OIL`, `OIL_HINGE` and `OIL_TIP`: the edge the can on the back bumper tips over, how far it goes,
+/// and where the oil leaves its cap once it is over.
 enum OIL {
-    static let x = -2.02, y = 0.88, h = 0.46, out = 0.4, open = 1.9
-    static let hinge = V3(x - 0.012, y + h / 2, 0)
-    static let tipX = x - out - 0.1, tipY = y - 0.2
+    static let x = -1.99, y = 0.51, open = 1.95
+    private static let size = 0.24, deep = (1.15 + 0.18) * size, up = (2.5 / 2 + 0.34 / 2) * 2 * size + 0.42 * size
+    static let hinge = V3(x - deep, y, 0)
+    static let tip = V3(hinge.x + deep / 2 * cos(open) - up * sin(open), y + deep / 2 * sin(open) + up * cos(open), 0.56 * size)
 }
 /// geometry/rooftoys.js `GOOSE`, `DISCO`, `DISCO_R`, and the two spots on the roof.
 enum GOOSE { static let size = 1.25, neckX = 0.2, neckY = 0.5, rest = 0.68, leave = 0.5, head = 0.15, jawX = 0.13, jawY = -0.055 }
@@ -134,8 +135,8 @@ struct GoosePose { var yaw = 0.0, pitch = 1.25, neck = GOOSE.rest, jaw = 0.0, le
 /// The rocket engine this frame (Jet.swift): radians back on its bolts, units up off its place, and its fire.
 struct JetPose: Equatable { var lean = 0.0, lift = 0.0, flame = JetFlame() }
 
-/// `poseOil({ flip, out, pour, t })`: the plate up, the nozzle out and the stream down, 0 to 1 each.
-struct OilPose { var flip = 0.0, out = 0.0, pour = 0.0, t = 0.0 }
+/// `poseOil({ tip, pour, t })`: the can over and the stream down, 0 to 1 each.
+struct OilPose { var tip = 0.0, pour = 0.0, t = 0.0 }
 
 final class PartsRig {
     /// The parts on the taxi, a level each.
@@ -282,18 +283,23 @@ final class PartsRig {
 
     // --- The oil slick, over the back bumper ---
     var oil = OilPose()
-    /// `poseOil`: the plate's turn about its hinge, how far back the nozzle is, and the stream's scale (nil: none).
-    func placeOil() -> (plate: Double, nozzle: Double, stream: V3?) {
+    /// `poseOil`: the can's turn about its hinge, and the stream's scale (nil: none).
+    func placeOil() -> (can: Double, stream: V3?) {
         // Glugs, and trails back as it falls.
         let fat = 1 + 0.28 * sin(oil.t * 34)
-        return (-OIL.open * oil.flip - 0.09 * oil.pour * sin(oil.t * 41), -OIL.out * oil.out,
-                has("oil") && oil.pour > 0 ? V3(fat, OIL.tipY * oil.pour, fat) : nil)
+        return (OIL.open * oil.tip + 0.05 * oil.pour * sin(oil.t * 41),
+                has("oil") && oil.pour > 0 ? V3(fat, OIL.tip.y * oil.pour, fat) : nil)
     }
 
     // --- The mohawk ---
     var crest = crestIdle(0)
     /// On the ejector seat the hat faces off the back of the car, and the wind comes from behind it.
     var crestWay: Double { has("eject") && !has("goose") && !has("disco") ? -1 : 1 }
+
+    // --- The fez's tassel ---
+    var tassel = fezIdle(0)
+    // --- The sombrero's balls ---
+    var bobbles = BOBBLES_STILL
 
     // --- The goose ---
     var goose = GoosePose()
@@ -331,17 +337,20 @@ final class PartsRig {
     /// 0 out to 1 lit, and the beams: how far round they are, and how long.
     var beacon = (lamp: 0.0, turn: 0.0, level: 0.0)
     /// How high each hat stands over its brim in the middle (geometry/taxi.js `crownOf`), where the light goes.
-    static let CROWN: [String: Double] = ["sombrero": 0.97, "beanie": 1.4113, "cowboy": 0.7795, "dog": 0.6932]
+    static let CROWN: [String: Double] = ["sombrero": 0.97, "beanie": 1.4113, "cowboy": 0.7795, "dog": 0.6932, "fez": 0.955]
     /// The hat it stands on: the one on the bare roof. On a passenger's head it is out of the light's way.
     var beaconHat: String? { has("siren") && !has("eject") && !beaconBeside ? HAT_IDS.first { has($0) } : nil }
+    /// What a hat on the roof stands on: the roof, or the clamps of the ski rack (geometry/skirack.js `SKIS.over`).
+    var hatFloor: Double { has("skis") ? 0.35 : 0.02 }
     /// With a goose or a mirror ball on the roof it is a smaller light over the driver's door (geometry/beacon.js `BEACON_BESIDE`).
-    var beaconBeside: Bool { has("siren") && (has("goose") || has("disco")) }
+    /// So it is with the ski rack, on the far side from the skis, until a hat covers the roof.
+    var beaconBeside: Bool { has("siren") && (has("goose") || has("disco") || (has("skis") && (has("eject") || !HAT_IDS.contains { has($0) }))) }
     var beaconSize: Double { beaconBeside ? 0.68 : beaconHat == "mohawk" ? 0.62 : 1 }
     var beaconRoot: V3 {
-        if beaconBeside { return V3(-0.1, TAXI_ROOF_Y, -0.56) }
+        if beaconBeside { return V3(-0.1, TAXI_ROOF_Y, has("skis") ? 0.56 : -0.56) }
         // On the shaved side of the head, clear of the hair (`BEACON_ON_MOHAWK`).
-        if beaconHat == "mohawk" { return V3((ROOF_FRONT + ROOF_BACK) / 2, TAXI_ROOF_Y + 0.52, -0.36) }
-        if let hat = beaconHat { return V3((ROOF_FRONT + ROOF_BACK) / 2, TAXI_ROOF_Y + (PartsRig.CROWN[hat] ?? 0.5) - 0.03, 0) }
+        if beaconHat == "mohawk" { return V3((ROOF_FRONT + ROOF_BACK) / 2, TAXI_ROOF_Y + hatFloor - 0.02 + 0.52, -0.36) }
+        if let hat = beaconHat { return V3((ROOF_FRONT + ROOF_BACK) / 2, TAXI_ROOF_Y + (PartsRig.CROWN[hat] ?? 0.5) + hatFloor - 0.05, 0) }
         return V3(has("eject") ? BY_SEAT.goose : ROOF_BACK, TAXI_ROOF_Y, 0)
     }
 

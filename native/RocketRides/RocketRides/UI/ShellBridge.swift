@@ -41,7 +41,7 @@ enum ShellBridge {
             let a = t.anchorPoint().map { CGPoint(x: $0.x, y: $0.y) }
             model.anchorLive.putBeside(.coach, coach.perched ? t.besidePoint().map { CGPoint(x: $0.x, y: $0.y) } : nil)
             say(model, .coach, key: "\(coach.serial)", title: coach.title, line: coach.line,
-                anchor: coach.tagged ? a : nil, typedOut: coach.cutShort, perched: coach.perched)
+                anchor: coach.tagged || Paper.on ? a : nil, typedOut: coach.cutShort, perched: coach.perched)
         } else {
             hush(model, .coach)
         }

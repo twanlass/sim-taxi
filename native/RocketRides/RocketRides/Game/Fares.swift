@@ -56,6 +56,8 @@ let SANTA_PAYOUT = 3.0
 let VIP_SPAWNS = false
 let LUGGAGE_SHARE = 0.4
 let LUGGAGE_ON = true
+/// The bag shrinks away over this as its owner gets into a car, and stays away.
+let STOW_SECONDS = 0.3
 let BANK_MIN_DELIVERED = 2
 let BANK_COOLDOWN = 35.0
 let BANK_CHANCE = 0.3
@@ -82,7 +84,7 @@ let SPAWN_RADIUS = 3
 let RACE_WAITING = 3
 let RACE_GAP = 4.0
 let RACE_PATIENCE = (0.6, 1.5)
-let RACE_SPARE_SLOTS = 3
+let RACE_SPARE_SLOTS = 5
 let SECOND_FARE_DELAY = 5.0
 let SECOND_FARE_RANGE = 45.0
 let SECOND_FARE_MIN_CLOCK = 18.0
@@ -494,6 +496,7 @@ final class FareExit {
     var drop: RiderDrop? = nil
     /// Popped out of a rammed robo-taxi: the fare, back on the board once the hop to the kerb lands.
     var spill: Fare? = nil
+    var spillSeconds = 0.0
     init(slot: FareSlot) { self.slot = slot }
 }
 
@@ -547,6 +550,10 @@ struct FareState {
     var failSpot: XZ? = nil
     /// A shift missed by a rider who was nearly there (Game/NearMiss.swift); nil for every other ending.
     var nearMiss: NearMissResult? = nil
+    /// The quota a missed shift had and what it got of it; nil for every other ending.
+    var shiftMissed: (need: Int, got: Int)? = nil
+    /// The cops ended it, rather than a wreck.
+    var busted = false
     /// Holds every fare's countdown where it stands; `elapsed` keeps running.
     var paused = false
     /// Bank riders who rode since the last robbery. Loads the coin.

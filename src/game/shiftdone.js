@@ -9,6 +9,9 @@
  * (one stop too many: "Simpler"), and a title that faded over live play (which never felt like a
  * shift ending). `?shiftdone=classic` is the compact card and no button.
  *
+ * The black is `?shiftstrips=classic` now: a shift is news torn out of the paper (game/shiftstrips.js), over
+ * the stopped city. This still says when, and has the button.
+ *
  * It runs itself, about three seconds, with nothing to press. The sim slows into the black and picks
  * up out of it (`scale`), so nothing happens to a taxi nobody can see. In Joystick mode the black lets
  * touches through to the stick and pedals under it, so a thumb put back down early is already driving
@@ -19,8 +22,13 @@
  * `click` is kept for a keyboard or a screen reader.
  *
  * DOM only: main.js stops the sim, says when the button may show (`shopOffered`) and does the jump.
- * `#shift-done` and `#shop-now` in index.html carry the look.
+ * `#shift-done` in index.html is the black's look. The button is a yellow scrap of the paper (Tyler, 2026-12-28,
+ * off the design canvas: `#shop-now.is-paper` in newspaper.css), and `#shop-now` in index.html is its place and
+ * the yellow pill it was (`?shopbutton=classic`).
  */
+
+import { PALETTE } from '../palette.js';
+import { el as make, loadPressFonts, pressColours, tornSheet } from './newsprint.js';
 
 /** The beats, in wall-clock ms: down to black, the title landing, the count, reading it, back up. */
 export const BEATS = Object.freeze({ down: 350, title: 300, count: 650, read: 900, up: 450 });
@@ -29,13 +37,17 @@ const COUNT_AT = BLACK_AT + BEATS.title;
 const UP_AT = COUNT_AT + BEATS.count + BEATS.read;
 export const TOTAL_MS = UP_AT + BEATS.up;
 
+/** The Shop scrap, in CSS px, and the tear Tyler was shown on the canvas. ShopButton in the app has the same. */
+const SCRAP = Object.freeze({ w: 146, h: 52, seed: 21 });
+
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 /** The sim's time scale `ms` after the buzzer: 1, down to a stop by black, and up again after it. */
 export const shiftDoneScale = (ms) => (ms < UP_AT ? clamp01(1 - ms / BEATS.down) : clamp01((ms - UP_AT) / BEATS.up));
 /** How much of the count is on screen: fast, then settling onto the number. */
 export const shiftDoneCount = (ms) => 1 - (1 - clamp01((ms - COUNT_AT) / BEATS.count)) ** 3;
 
-export function createShiftDone({ parent = document.body, onShop }) {
+/** `strips`, when given, is what says it (game/shiftstrips.js); without it, the black and its count. */
+export function createShiftDone({ parent = document.body, onShop, strips = null }) {
   let card = null;
   let since = 0;
   let raf = 0;
@@ -43,7 +55,13 @@ export function createShiftDone({ parent = document.body, onShop }) {
   const button = document.createElement('button');
   button.id = 'shop-now';
   button.type = 'button';
-  button.textContent = 'Shop';
+  if (new URLSearchParams(window.location.search).get('shopbutton') === 'classic') button.textContent = 'Shop';
+  else {
+    loadPressFonts();
+    pressColours(button);
+    button.classList.add('is-paper');
+    button.append(tornSheet(SCRAP.w, SCRAP.h, PALETTE.pressYellow, SCRAP.seed, true, 0), make('span', '', 'Shop'));
+  }
   button.hidden = true;
   parent.append(button);
 
@@ -84,8 +102,9 @@ export function createShiftDone({ parent = document.body, onShop }) {
   }
 
   return {
-    /** A shift is done: `fares` dropped off in it, and `earned` in dollars. */
-    show({ fares, earned }) {
+    /** Shift `shift` is done: `fares` dropped off in it of the `quota` it needed, and `earned` in dollars. */
+    show({ shift, quota, fares, earned }) {
+      if (strips) { strips.show({ kind: 'done', shift, need: quota, got: fares, earned }); return; }
       clear();
       since = performance.now();
       card = el('div', '');
@@ -123,12 +142,12 @@ export function createShiftDone({ parent = document.body, onShop }) {
       step();
     },
     /** From the buzzer until the street is back. */
-    isUp: () => Boolean(card),
+    isUp: () => Boolean(card) || Boolean(strips?.isUp('done')),
     /** The sim's time scale under it; 1 when it is not up. */
-    scale: () => (card ? shiftDoneScale(age()) : 1),
+    scale: () => (strips?.isUp('done') ? strips.scale() : card ? shiftDoneScale(age()) : 1),
     /** Every frame: may the button be up? It waits for the street to be back. */
     offer(want) {
-      const up = want && !card;
+      const up = want && !card && !strips?.isUp('done');
       if (button.hidden === !up) return;
       button.hidden = !up;
       finger = null;
@@ -136,6 +155,7 @@ export function createShiftDone({ parent = document.body, onShop }) {
     },
     reset() {
       clear();
+      if (strips?.isUp('done')) strips.reset();
       button.hidden = true;
     },
   };

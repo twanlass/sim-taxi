@@ -14,7 +14,7 @@ import { stripGhostOutlines } from '../geometry/ghostoutline.js';
 import { markOccluder } from './ssao.js';
 import {
   createGarbageTruckMesh, bagGeometry, bagStreakGeometry, HOPPER_MOUTH, LID_OPEN, BAG_R, BAG_CENTRE_Y,
-  STREAK_OPACITY, STACK_MOUTH,
+  STREAK_OPACITY, STACK_MOUTH, beaconLit,
 } from '../geometry/garbage.js';
 import { color } from '../palette.js';
 
@@ -133,10 +133,6 @@ const TOSS_GAP = 0.3;
 const FLIGHT = 0.55;
 const LID_SLAM = 0.16;
 const SETTLE = 0.35;
-// The beacon on the cab roof flashes from the moment the truck brakes for a pile until it pulls
-// away (Tyler, 2026-10-24), five changes a second: slower than the cruiser's chase strobe, so it
-// reads as work rather than an emergency.
-const BEACON_HZ = 2.5;
 const ARC = 1.2;               // how far over the higher end of its flight a bag peaks
 
 // The slam's jolt on the chassis, a damped bounce like the flatbed's (game/flatbed.js).
@@ -638,7 +634,7 @@ export function createGarbage({
 
   function beacon() {
     const working = Boolean(state.truck) && (state.phase === 'stopping' || state.phase === 'collecting');
-    rig.beacon.visible = working && Math.floor(state.clock * BEACON_HZ * 2) % 2 === 0;
+    rig.beacon.visible = working && beaconLit(state.clock);
   }
 
   function update(dt) {

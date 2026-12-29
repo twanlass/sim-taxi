@@ -103,11 +103,18 @@ final class PackOpening {
             self.pack.drop()
             for (i, c) in self.cards.enumerated() { self.after(Double(i) * 0.08) { c.z = 700 + i; c.k = 190; c.wait = false } }
             self.phase = .reveal
-            self.label = "Tap to flip"
+            self.label = RunEnd.CONTINUE
             self.hushed = false
             if self.cards.isEmpty { self.home() }
         }
     }
+    /// The cards in a row: how far apart, and how big.
+    private var spread: (pitch: Double, s: Double) {
+        let pitch = min(232, (w - 40) / Double(max(1, cards.count)))
+        return (pitch, min(0.64, (pitch - 12) / 264))
+    }
+    /// How far down the pack or the cards reach: the line under them stays clear of it.
+    var low: Double { cards.isEmpty || phase == .burst ? cy + PackOpening.H / 2 * PackOpening.BIG : cy + 4 + 167 * spread.s }
     private func flip(_ c: DeckCard) {
         guard !c.turned, phase == .reveal else { return }
         c.turned = true
@@ -151,7 +158,8 @@ final class PackOpening {
         stroke = phase == .reveal
         guard stroke else { return }
         if let c = cards.first(where: { !$0.wait && abs($0.x - x) < 136 * $0.s && abs($0.y - y) < 190 * $0.s }) { flip(c) }
-        else if cards.allSatisfy({ $0.turned }) { home() }
+        // A tap beside them turns the next one: the line says to tap, not where.
+        else { advance() }
     }
     func move(_ x: Double, _ y: Double) {
         finger = (x, y)
@@ -197,8 +205,7 @@ final class PackOpening {
             if phase == .burst { fly += dt * 3.2 }
         }
         if phase == .reveal {
-            let pitch = min(232, (w - 40) / Double(max(1, cards.count)))
-            let s = min(0.64, (pitch - 12) / 264)
+            let (pitch, s) = spread
             for (i, c) in cards.enumerated() where !c.wait {
                 let side = Double(i) - Double(cards.count - 1) / 2
                 c.go(cx + side * pitch, cy + 4 + sin(t / 0.42 + Double(i) * 0.9) * (c.turned ? 1.5 : 4) * sway, c.turned ? 0 : side * 2, s)
