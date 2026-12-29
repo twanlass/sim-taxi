@@ -18,6 +18,14 @@ final class OffDuty {
     /// `-breakend classic` (`?breakend=classic`): what is left of the 20 s runs after an event or a purchase.
     private static let breakEndClassic = UserDefaults.standard.string(forKey: "breakend") == "classic"
     private var eventWasOn = false
+    private static let LUNCH_LOOKS = 10
+    /// How much of the player's zoom the lunch rush's visit is seen at.
+    private static let LUNCH_ZOOM = 0.5
+    /// The cut to the drive-through is on its way to black. The offer stands through it, though a cut
+    /// holds the street (`blocked`).
+    private var lunchCut = false
+    /// Where the joint hands its orders out: the pickup window.
+    private static func window(_ site: LotSite) -> XZ { XZ(x: site.wallX1, z: site.pickupZ) }
     /// palette.js `presentWraps[0]`: the edge arrow's colour while it points at a present.
     private static let PRESENT_COLOR = UInt32(PRESENT_WRAPS[0])
 
@@ -29,7 +37,11 @@ final class OffDuty {
         let args = UserDefaults.standard
         func classic(_ name: String) -> Bool { args.string(forKey: name) == "classic" }
         let run = Int(game.runSeed)
-        lunch = classic("lunchrush") ? nil : lunchPickup.map { LunchRush(rng: Rng(run + 7411), pickup: $0) }
+        let looks = LookDeck(Rng(run + 7412), OffDuty.LUNCH_LOOKS, strange: 0)
+        lunch = classic("lunchrush") ? nil : lunchPickup.map {
+            LunchRush(rng: Rng(run + 7411), pickup: $0, window: OpeningData.shared.burger.map(OffDuty.window), look: looks.next,
+                      classic: classic("lunchdrive"))
+        }
         santa = classic("santaevent") || !(game.weather?.holiday ?? false) ? nil : SantaRun(rng: Rng(run + 7421))
         let hasLunch = lunch != nil, hasSanta = santa != nil, off = classic("breakevents")
         var names = BreakEvents.EVENTS.filter { ($0 != "lunch" || hasLunch) && ($0 != "santa" || hasSanta) }
@@ -82,6 +94,43 @@ final class OffDuty {
             || fares.state.gameOver || held || errand || (game.story?.race?.busy() ?? false) || fares.carrying() != nil
     }
 
+    /// main.js `startLunch`: into the drive-through for the lunch rush. The taxi drove up to it, or the
+    /// player tapped any part of the offer (the "!", the order under it, the joint), wherever the taxi is.
+    /// That tap takes the car in Joystick mode too (Tyler, 2026-12-29). Behind the shop button's cut to
+    /// black, pulled in close for the visit; no cut for a taxi that has already turned in.
+    @discardableResult func startLunch() -> Bool {
+        guard let lunch, lunch.offering(), !lunch.classic, let run = game.errands?.burgerRun, !game.wipeCovering() else { return false }
+        let go = { [weak self] in
+            guard let self, let run = self.game.errands?.burgerRun else { return }
+            self.lunchCut = false
+            let taxi = self.game.traffic.taxi, inLot = run.holdsTaxi()
+            if self.game.fares?.state.gameOver ?? true || taxi.crashed || (taxi.staged && !inLot) || !lunch.order() { return }
+            self.events.take()
+            run.express(LUNCH_VISIT)
+            if inLot { return }
+            let home = self.game.story?.rememberZoom() ?? self.game.camera.state.zoom
+            self.game.quarterScale = 1
+            self.game.camera.cutTo(run.site.path.at(run.site.stops.last ?? 0).x, run.site.pickupZ, home * OffDuty.LUNCH_ZOOM, self.game.camera.state.yaw, self.game.aspect)
+            self.game.cameraTakenOver = false
+        }
+        if !run.holdsTaxi(), let cutToBlack = game.cutToBlack { lunchCut = true; cutToBlack(go) } else { go() }
+        return true
+    }
+    /// May a tap start it: its "!" and its order answer one.
+    func lunchTaps() -> Bool { lunch.map { $0.offering() && !$0.classic } ?? false }
+    /// Did a tap land on the order on the joint's corner? The courier's stand-in quad (Errands.swift `hits`).
+    func lunchHit(_ p: SIMD3<Double>, _ look: SIMD3<Double>) -> Bool {
+        guard lunchTaps(), let offer = lunch?.offer, offer.visible else { return false }
+        func dot(_ a: SIMD3<Double>, _ b: SIMD3<Double>) -> Double { a.x * b.x + a.y * b.y + a.z * b.z }
+        let right = FareMarkerConsts.RIGHT, up = FareConsts.VIEW_UP, hit = FareConsts.PASSENGER_HIT
+        let post = offer.position + offer.postPosition
+        let dy = dot(p, up) - dot(post, up)
+        return abs(dot(p, right) - dot(post, right)) <= hit.halfW && dy >= hit.bottom && dy <= 5
+    }
+    /// main.js `lunchHasBoard`: no packages from the offer to the last bag (Tyler, 2026-12-29). One already
+    /// aboard waits: its pad comes back when the rush is over.
+    func lunchHasBoard() -> Bool { lunch.map { !$0.classic && ($0.offering() || $0.active()) } ?? false }
+
     /// After the street's modules, before the race (main.js L10867).
     func update(_ dt: Double) {
         guard let fares = game.fares else { return }
@@ -91,7 +140,11 @@ final class OffDuty {
         let taken = fares.occupiedSpots() + (game.errands?.parcels.occupiedSpots() ?? [])
         let over = fares.state.gameOver
         if let lunch {
-            for e in lunch.update(dt, at, open: events.open("lunch") && !blocked(fares), taken: taken, over: over) { lunchEvent(e, fares) }
+            let run = game.errands?.burgerRun
+            for e in lunch.update(dt, at, open: lunchCut || (events.open("lunch") && !blocked(fares)), taken: taken, over: over,
+                                  lot: (run?.holdsTaxi() ?? false, run?.atWindow() ?? false)) { lunchEvent(e, fares) }
+            // Nobody else pulls in while it is on offer: the taxi is wanted in there.
+            game.errands?.burgerLot?.held = lunchTaps()
         }
         if let santa {
             for e in santa.update(dt, at, open: events.open("santa") && !blocked(fares), taken: taken, over: over) { santaEvent(e, fares) }
@@ -108,19 +161,20 @@ final class OffDuty {
         fares.credit(amount)
         game.onErrandCue?(.earning(amount))
     }
-    private func chip(_ kind: String?) {
-        if game.errands?.parcels.carrying() == nil { game.onErrandCue?(.cargo(kind: kind, from: nil)) }
-    }
+    /// The load chip back to a package that was aboard before, or to nothing.
+    private func chipOff() { game.onErrandCue?(.cargo(kind: game.errands?.parcels.carrying()?.kind, from: nil)) }
 
     private func lunchEvent(_ e: LunchRush.Event, _ fares: FareSystem) {
         switch e {
         case .offered: break
+        case .reached: startLunch()
+        case .loaded: haptic("parcel-in")
         case .started(let bags):
             events.take()
-            card("Lunch rush!", "\(bags) orders before they go cold")
+            card("Lunch rush!", lunch?.classic ?? false ? "\(bags) orders before they go cold" : "Drop off \(bags) orders")
             haptic("parcel-in")
             game.taxiFlash.flash()
-            chip("food")
+            game.onErrandCue?(.cargo(kind: "food", from: nil))
         case .delivered(let value, _):
             pay(value, fares)
             haptic("parcel-out")
@@ -128,8 +182,8 @@ final class OffDuty {
             if bonus > 0 { pay(bonus, fares) }
             card(cleared ? "All delivered!" : "Lunch went cold", cleared ? "Bonus $\(Int(bonus))" : "\(delivered) of \(delivered + cold) delivered")
             haptic(cleared ? "perfect" : "snap")
-            chip(nil)
-        case .withdrawn: chip(nil)
+            chipOff()
+        case .withdrawn: chipOff()
         }
     }
 
@@ -160,6 +214,7 @@ final class OffDuty {
     /// main.js `resetRun` (L9888, L9985).
     func reset() {
         lunch?.reset()
+        lunchCut = false
         santa?.reset()
         events.reset()
     }

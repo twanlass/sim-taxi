@@ -2311,6 +2311,9 @@
       /* The racer's tag and card take a tap (main.js): the car can be off screen when it offers.
          The tag's 24px disc is small for a thumb, so its hit area reaches 12px past it. */
       #race-talk .speech-tag-pin, #race-talk .speech-card { pointer-events: auto; cursor: pointer; touch-action: manipulation; }
+      /* The lunch rush's "!" takes a tap (main.js `startLunch`); Santa's, on the same element, does not. */
+      #event-mark.can-tap .speech-tag-pin { pointer-events: auto; cursor: pointer; touch-action: manipulation; }
+      #event-mark.can-tap .speech-tag-pin::before { content: ''; position: absolute; inset: -12px; }
       #race-talk .speech-tag-pin::before { content: ''; position: absolute; inset: -12px; }
       /* Any talker's tag waiting at the screen edge takes a tap on a narrow screen (speech.js,
          `onEdgeTap`): it rides the camera to the talker, like a rider's arrow. The same reach past

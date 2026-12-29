@@ -499,7 +499,8 @@ final class Game {
             // (`-depotcall 1` keeps the line forced, for a still).
             if let errands, let shell {
                 if !UserDefaults.standard.bool(forKey: "depotcall") { shell.canRepair = { errands.canRepair() } }
-                shell.holdsTaxiInLot = { errands.burgerHoldsTaxi() }
+                // Not on the lunch rush's visit: the words would sit over the orders coming out of the window.
+                shell.holdsTaxiInLot = { [unowned self] in errands.burgerHoldsTaxi() && !(self.offDuty?.lunch?.ordering() ?? false) }
             }
         }
     }
@@ -627,7 +628,8 @@ final class Game {
                         burger: data.burger, gas: data.gas, foodPickups: data.foodPickups)
         e.board = Errands.Board(
             money: { fares.state.money }, delivered: { fares.state.delivered }, over: { fares.state.gameOver },
-            concealed: { fares.concealed() }, fareSpots: { fares.occupiedSpots() },
+            // main.js `lunchHasBoard`: no packages from the lunch rush's offer to its last bag.
+            concealed: { [unowned self] in fares.concealed() || (self.offDuty?.lunchHasBoard() ?? false) }, fareSpots: { fares.occupiedSpots() },
             charge: { fares.charge($0) }, credit: { fares.credit($0) }, riding: { fares.carrying() != nil },
             directRider: {
                 if let riding = fares.carrying(), !riding.veiled, !riding.hot { fares.markDirected(riding, pop: false) }
@@ -1549,6 +1551,7 @@ final class Game {
         guard let fares, !fares.state.gameOver, !(flow?.parked() ?? false) else { return false }
         if story?.tap(ndc) == true { return true }   // story: the racer (L4922-4925, L4962)
         let r = camera.ray(ndc)
+        if let offDuty, offDuty.lunchHit(r.point, r.look), offDuty.startLunch() { onSound?(.haptic("pick")); return true }
         var hit = pickFare(fares, at: r.point, viewDir: r.look)
         let errandHits = errands?.hits(at: r.point, look: r.look) ?? []
         var parcel = errandHits.first { !$0.drawn }
@@ -1565,7 +1568,11 @@ final class Game {
         } else if standDepth == nil {
             return false
         }
-        if pickBuilding { return true }
+        // The joint, while the lunch rush is offered there: the one building a tap sends the taxi to.
+        if pickBuilding {
+            if building?.kind == "burger", offDuty?.startLunch() ?? false { onSound?(.haptic("pick")) }
+            return true
+        }
         // **A tap on the taxi honks it** (L4940-4954), and the car flashes the way a tapped rider
         // does: the picker takes the nearest hit, so the taxi wins only over a pin behind it. Not
         // while the opening runs: a tap there is the skip.

@@ -395,8 +395,10 @@ final class GameView: UIView {
     private func tagAt(_ p: CGPoint) -> (channel: HUDModel.SpeechChannel, atEdge: Bool)? {
         let m = GameUI.shared.model
         guard let layout = m.layout, !m.gameOver else { return nil }
-        for channel in [HUDModel.SpeechChannel.raceTalk, .depotCall] {
+        for channel in [HUDModel.SpeechChannel.raceTalk, .depotCall, .eventMark] {
             guard let b = m.bubbles[channel], let anchor = m.anchorLive.points[channel] ?? b.anchor else { continue }
+            // Only the lunch rush's "!" answers a tap (`#event-mark.can-tap`).
+            if channel == .eventMark && !(game?.offDuty?.lunchTaps() ?? false) { continue }
             if Paper.covers(b) {
                 // The scrap itself, the "!" or the whole card: there is no tag beside it.
                 let hit = Paper.hit(b, at: anchor, beside: m.anchorLive.beside[channel], layout)
@@ -468,6 +470,8 @@ final class GameView: UIView {
                 let pressed = !cancelled && m.primary && still <= TAP_SLOP
                 if tag.channel == .depotCall {
                     if pressed { _ = game.shell?.depotEdgeTap?() }
+                } else if tag.channel == .eventMark {
+                    if pressed, game.offDuty?.startLunch() ?? false { game.onSound?(.haptic("pick")) }
                 } else if !cancelled {
                     if !(pressed && tag.atEdge && game.story?.raceEdgeTapped() == true) { game.story?.raceTalkTapped() }
                 }

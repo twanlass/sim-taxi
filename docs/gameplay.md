@@ -3447,13 +3447,21 @@ them to come within three blocks or into view, which one break in five never saw
 rider appears on the steps at once under the purple "!", even with a courier's package on that corner
 or the taxi close by (only a taxi level with the steps holds them back), or one of the two events built for the breaks:
 
-- **The lunch rush** (game/lunchrush.js; Tyler: "a busy lunch time delivery; you pick up ~3 burgers and
-  need to drop them around town"). A food order stands on the burger joint's own corner under the
-  purple "!". Drive onto it and three cyan courier pads light up two to five blocks away, on corners
-  the courier could use (`offDutyCorner`). Each pad reached pays $20 (`BAG_PAY`), all three inside the
-  shared 60 s clock (`COLD_SECONDS`) add $40 (`CLEAR_BONUS`); the shift bar reads "Lunch rush · 2 bags
-  · 31" meanwhile and the big edge arrow points at the nearest pad. Out of time, the rest are binned at
-  no cost. Cities with no burger joint never offer it; `?lunchrush=classic` leaves it out.
+- **The lunch rush** (game/lunchrush.js; Tyler: "a busy lunch time delivery", and 2026-12-29: "it's like a
+  reverse pickup situation"). A food order stands on the burger joint's own corner under the purple "!".
+  Reach it, turn into the lot, or tap the "!", the order or the joint from anywhere, and the taxi is in the
+  drive-through (`startLunch` in main.js): a cut to black, the view pulled in close, and a visit of about 4 s
+  (`LUNCH_VISIT`) in place of a burger's 11.6. That tap is the one that takes the car in Joystick mode too.
+  Five orders (`BAGS`) fly in at the window, then the card says "Lunch rush! Drop off 5 orders" and five
+  people stand on corners spread over the whole map (`chooseDrops`; corners the courier could use,
+  `offDutyCorner`), each waving on a cyan pad under the burger they are waiting for. Driving past throws them
+  theirs, they dance, and it pays $20 (`BAG_PAY`); all five add $40 (`CLEAR_BONUS`). One clock covers the load:
+  3.5 s a block of the shortest way round everybody plus 10 (`lunchSeconds`), from the moment the lot lets the
+  taxi go, and people lose patience under 45% of it. The shift bar reads "Lunch rush · 2 bags · 31" and the
+  big edge arrow points at the nearest pad. Out of time, the rest are binned at no cost. No packages are up from the
+  offer to the last bag (`lunchHasBoard`): one already aboard waits, and its pad comes back after. Cities
+  with no burger joint never offer it; `?lunchrush=classic` leaves it out, and `?lunchdrive=classic` is the
+  first build (three orders on the corner, to three bare pads two to five blocks out, on a flat 60 s).
 - **Santa's sleigh** (game/santarun.js, December and January only; Tyler: "santa fly over the city and
   presents rain down landing in the streets for collection. even more fun if the ground is covered in
   snow!!"). A present stands on a corner two or three blocks from the taxi under the "!", and the snow

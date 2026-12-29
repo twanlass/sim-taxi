@@ -12,6 +12,8 @@ let ORDER_LINES = [
     OrderLine(at: 4.72, said: 5.69, end: 7, where_: "window", line: "Cash or {Bitcoin}?"),
     OrderLine(at: 7.7, said: 9.1, end: 10.4, where_: "window", line: "Here ya go. Later."),
 ]
+/// Where in the clip the food is handed over (`HANDOVER_AT`): the lunch rush's visit starts it here.
+let ORDER_HANDOVER_AT = 7.6
 let ORDER_TITLE = "Dub Burger"
 
 final class OrderTalk {

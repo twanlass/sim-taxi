@@ -63,7 +63,7 @@ import { ALARM_SECS, CLOCK_SHEET, clockFrames, clockPose, faceMatrix } from '../
 import { shiftStartScale, shiftStartCount, shiftStartFlight, shiftStartWords, START_BEATS, START_MS, FLY_AT } from '../src/game/shiftstart.js';
 import { createWaves, quotaFor, kerbSize, gapFor, paceFor, PATIENCE_SWING, GAP_SWING, BREAK_SECONDS, timedQuotaFor, shiftClockFor, patrolsFor } from '../src/game/waves.js';
 import { createBreakEvents, EVENTS } from '../src/game/breakevents.js';
-import { createLunchRush, offDutyCorner, BAGS, BAG_PAY, CLEAR_BONUS, COLD_SECONDS } from '../src/game/lunchrush.js';
+import { createLunchRush, offDutyCorner, BAGS, BAG_PAY, CLEAR_BONUS, lunchSeconds } from '../src/game/lunchrush.js';
 import { createSantaRun, PRESENTS, PRESENT_PAY, COLLECT_SECONDS } from '../src/game/santarun.js';
 import { createWeatherTurn, coverAt as weatherCoverAt } from '../src/game/weather.js';
 import { createParty } from '../src/game/specialriders.js';
@@ -27285,32 +27285,55 @@ let chopperOrder; // likewise
   check('break events: each comes round before any repeats, once a break, and never during a shift',
     new Set(seen).size === EVENTS.length && !again && ev.current() === null, seen.join(','));
 
-  // The lunch rush (game/lunchrush.js): offered on a corner, three pads on legal corners spread round
-  // town once the taxi reaches it, paid per pad plus the set; and binned, not charged, when cold.
+  // The lunch rush (game/lunchrush.js): offered at the joint; reaching it hands over to the drive-through, the
+  // orders load at the window and people turn up on legal corners all over town; the clock waits for the lot
+  // to let go; paid per order plus the set; and binned, not charged, when cold.
   {
     const lScene = new THREE.Scene();
     const pickup = allIntersections().find((sp) => offDutyCorner(sp));
-    const lunch = createLunchRush({ scene: lScene, rng: makeRng(seed + 798), pickup });
     const at = (sp) => intersectionCentre(sp.i, sp.j);
     const far = { x: 9999, z: 9999 };
     const kinds = (evs) => evs.map((e) => e.type);
+    const lunch = createLunchRush({ scene: lScene, rng: makeRng(seed + 798), pickup });
+    // From the offer to the taxi back on the road: the types seen, and the clock as the lot let go.
+    const visit = () => {
+      const seen = kinds(lunch.update(0.1, at(pickup), { open: true }));
+      lunch.order();
+      for (let t = 0; t < 1; t += 0.1) seen.push(...kinds(lunch.update(0.1, far, { lot: { holds: true, window: false } })));
+      for (let t = 0; t < 4; t += 0.1) seen.push(...kinds(lunch.update(0.1, far, { lot: { holds: true, window: true } })));
+      const held = lunch.state.clock;
+      lunch.update(0.1, far, { lot: { holds: false, window: true } });
+      return { seen: seen.join(), held };
+    };
     const offered = kinds(lunch.update(0.1, far, { open: true }));
-    const started = lunch.update(0.1, at(pickup), { open: true });
+    const { seen, held } = visit();
     const drops = lunch.state.drops.map(({ i, j }) => ({ i, j }));
     const legal = drops.every((d, k) => offDutyCorner(d, [pickup, ...drops.filter((_, n) => n !== k)])
-      && drops.every((o, n) => n === k || blockDistance(d, o) >= 2));
+      && blockDistance(d, pickup) >= 2 && drops.every((o, n) => n === k || blockDistance(d, o) >= 2));
     let paid = 0;
+    let giant = 0;
     for (const d of drops) {
       for (const e of lunch.update(0.1, at(d), { open: false })) paid += (e.value ?? 0) + (e.bonus ?? 0);
+      // Whoever has just been fed keeps their size through the throw and the dance.
+      for (let t = 0; t < 1; t += 0.1) {
+        lunch.update(0.1, far, { open: false });
+        for (const l of lunch.state.leaving) giant = Math.max(giant, l.pin.person.group.scale.x, l.pin.bag.group.scale.x);
+      }
     }
+    for (let t = 0; t < 4; t += 0.1) lunch.update(0.1, far, { open: false });
+    const gone = lunch.state.leaving.length === 0 && lScene.children.every((g) => !g.visible);
     lunch.update(0.1, far, { open: true });
-    lunch.update(0.1, at(pickup), { open: true });
+    visit();
     let cold = null;
-    for (let t = 0; t < COLD_SECONDS + 1 && !cold; t += 0.5) cold = lunch.update(0.5, far).find((e) => e.type === 'finished') ?? null;
-    check('lunch rush: offered at the joint, three legal spread pads, paid per bag plus the set, binned free when cold',
-      offered.join() === 'offered' && kinds(started).join() === 'started' && drops.length === BAGS && legal
-        && paid === BAGS * BAG_PAY + CLEAR_BONUS && cold && !cold.cleared && cold.bonus === 0 && lunch.state.phase === 'idle',
-      `${drops.map((d) => `${d.i},${d.j}`).join(' ')} paid $${paid}, cold ${JSON.stringify(cold)}`);
+    for (let t = 0; t < 200 && !cold; t += 0.5) cold = lunch.update(0.5, far).find((e) => e.type === 'finished') ?? null;
+    check('lunch rush: the drive-through loads five orders, people wait on legal spread corners, paid per order plus the set',
+      offered.join() === 'offered' && seen === ['reached', ...Array(BAGS).fill('loaded'), 'started'].join()
+        && drops.length === BAGS && legal && held === lunchSeconds(pickup, drops)
+        && paid === BAGS * BAG_PAY + CLEAR_BONUS && lunch.state.phase === 'idle',
+      `${drops.map((d) => `${d.i},${d.j}`).join(' ')} in ${held}s, paid $${paid}, saw ${seen}`);
+    check('lunch rush: the fed keep their size and leave, and a cold load is binned free',
+      giant <= 1.35 && gone && cold && !cold.cleared && cold.bonus === 0 && cold.cold === BAGS,
+      `largest ${giant.toFixed(2)}, all gone ${gone}, cold ${JSON.stringify(cold)}`);
   }
 
   // Santa (game/santarun.js): a present two or three blocks from the taxi; taken, the sleigh throws
