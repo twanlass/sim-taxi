@@ -3,10 +3,12 @@ import { ROAD_Y } from '../sim/traffic.js';
 import { GARAGE_ROOM, PALETTE } from '../palette.js';
 import { ROOM_VIEW, createGarageRoom } from '../geometry/garageroom.js';
 import { setGhostOutlines } from '../geometry/ghostoutline.js';
-import { TAXI_SIDE_PIPES } from '../geometry/taxi.js';
+import { TAXI_ROCKET_PIPE, TAXI_SCALE, TAXI_SIDE_PIPES } from '../geometry/taxi.js';
+import { MAGNET_TIP } from '../geometry/magnet.js';
 import { dogIdle } from '../geometry/dogears.js';
 import { crestIdle } from '../geometry/mohawk.js';
 import { fezIdle } from '../geometry/fez.js';
+import { createBobbleSwing } from '../geometry/bobbles.js';
 import { BODY_EULER_ORDER } from '../util/geo.js';
 import { markEmissive, setEmissiveScale } from './bloom.js';
 import { inkAs } from './inkclass.js';
@@ -69,6 +71,14 @@ const ANGLE = { bar: -0.55, engine: -0.45, tyres: 0.12, monster: -0.5, glove: -0
 const TRY = { bar: 0.95, engine: 1.7, tyres: 1.15, monster: 1.15, cham: 1.5, repair: STORM_TIME };
 const DROP = 0.95;
 const FALL = 0.32;        // of that, the part in the air
+/**
+ * A part only comes once the car has turned to within this many radians of the side it goes on (Tyler, 2026-12-28:
+ * "rotate the camera to it so it can be seen"). They set off together at first, and a part for the back had landed
+ * there with the front still showing.
+ */
+const FACING = 0.45;
+/** Once it has landed, the rocket lights and the magnet is switched on: how long after, and how long the fire lasts. */
+const LIT = { jet: 0.3, magnet: 0.26, burn: 0.6 };
 const PAID_FOR = 1.2;     // how long the stamp stays down
 /** Parts paid for together land one after another: the first this long after, and then this far apart. */
 const LANDS = { first: 0.2, each: 0.23 };
@@ -123,8 +133,11 @@ function createPuffs(mesh, rand) {
   return { add, update };
 }
 
+/** Swiped, the taxi coasts (Tyler, 2026-12-28: "less friction so you can get a good spin going"): how fast it runs down, and the most radians a second. */
+const SPIN = { drag: 0.7, max: 24 };
+
 export function createGarageVisit({
-  scene, sun, hemi, group, taxi, setParts, partMesh, updatePaint, damage, sparks, dust, flame, rideHeight = () => 0, setHeadlights = () => {}, setGlove = () => {}, setDog = () => {}, setMohawk = () => {}, setFez = () => {},
+  scene, sun, hemi, group, taxi, setParts, partMesh, updatePaint, damage, sparks, dust, flame, rideHeight = () => 0, setHeadlights = () => {}, setGlove = () => {}, setDog = () => {}, setMohawk = () => {}, setFez = () => {}, setBobbles = () => {}, testJet = () => {}, testMagnet = () => {},
   setShadowRoom = () => {}, setFocus = () => {}, setBloom = () => {}, glint = null, viewport, insets, cut, rand = Math.random, createMenu = createGarageCards,
 }) {
   const room = createGarageRoom();
@@ -157,8 +170,11 @@ export function createGarageVisit({
   let dragging = false;
   let last = 0;
   let revs = 0;          // seconds of flame left
-  const lift = { h: LOW, v: 0, to: LOW, spin: REST, spinV: 0, aim: null };
+  let burn = 0;          // the same for the rocket
+  let zapped = -1;       // seconds since the magnet was switched on
+  const lift = { h: LOW, v: 0, to: LOW, spin: REST, spinV: 0, pushed: 0, aim: null };
   const body = { sus: 0, susV: 0, pitch: 0, pitchV: 0, air: 0, airV: 0 };
+  const balls = { swing: createBobbleSwing(), at: REST, spin: 0, sus: 0 };
   let ride = 0;          // how far up on its wheels the car is drawn, on its way to `rideHeight`
   const was = {
     parent: null, position: new THREE.Vector3(), quaternion: new THREE.Quaternion(),
@@ -169,9 +185,9 @@ export function createGarageVisit({
   // --- the car's own space, for sparks and smoke
   const at = new THREE.Vector3();
   const world = (x, y, z) => at.set(x, y, z).applyMatrix4(group.matrixWorld);
-  const spark = (x, y, z, count, speed = 0) => {
+  const spark = (x, y, z, count, speed = 0, tint = null) => {
     const p = world(x, y, z);
-    sparks.burst(p.x, p.y, p.z, rand() * 7, count, speed, { reach: 0.75, lift: 1.3, floor: UP + 0.05 });
+    sparks.burst(p.x, p.y, p.z, rand() * 7, count, speed, { reach: 0.75, lift: 1.3, floor: UP + 0.05, tint });
   };
   /** One puff of the street's own dust. */
   const puff = (x, y, z, scale) => {
@@ -191,7 +207,8 @@ export function createGarageVisit({
   const bump = (v) => { lift.v += v; body.susV += v * 0.5; };
 
   // --- putting a part on
-  const wearing = () => on.filter((id) => id !== REPAIR_ID).reduce(withPart, visit.own);
+  // Without the part that is waiting for the car to come round to it.
+  const wearing = () => on.filter((id) => id !== REPAIR_ID && !(act?.wait && act.id === id)).reduce(withPart, visit.own);
   const wheels = () => {
     const found = [];
     const kind = act?.id === 'monster' ? 'taxi-part-monster-' : 'taxi-part-wheel-';
@@ -223,6 +240,24 @@ export function createGarageVisit({
         spark(x, home(part).y + 0.1 || 1.8, 0, 26, 4);
       }
       if (hit(FALL + 0.26)) bump(-0.7);
+    },
+    // The rocket lights, for fun (Tyler, 2026-12-28: "when attaching the rocket give it a quick fire burst out the back").
+    jet(id, t, hit) {
+      play.drop(id, t, hit);
+      if (!hit(FALL + LIT.jet)) return;
+      burn = LIT.burn;
+      bump(1.5);
+      body.pitchV -= 1.1;
+      const x = -TAXI_ROCKET_PIPE.back / TAXI_SCALE;
+      const y = TAXI_ROCKET_PIPE.height / TAXI_SCALE;
+      spark(x - 0.3, y, 0, 18, 5);
+      for (let i = 0; i < 8; i++) puff(x - 0.4 - rand() * 1.6, y + (rand() - 0.5) * 0.6, (rand() - 0.5) * 0.9, 0.7);
+    },
+    // An arc between its tips and the street's blue sparks off them (Tyler, the same evening).
+    magnet(id, t, hit) {
+      play.drop(id, t, hit);
+      if (hit(FALL + LIT.magnet)) zapped = 0;
+      for (const when of [0, 0.2]) if (hit(FALL + LIT.magnet + when)) for (const s of [-1, 1]) spark(MAGNET_TIP.x, MAGNET_TIP.y, s * 0.4, when ? 6 : 12, 4, ZAP);
     },
     bar(id, t, hit) {
       const part = partMesh(id);
@@ -296,22 +331,37 @@ export function createGarageVisit({
   };
   /** The star off its fender, as on the way out of the garage. */
   const shine = () => glint?.fire({ dir: ROOM_VIEW, quaternion: camera.quaternion });
+  const ZAP = new THREE.Color(PALETTE.magnetZap);
   const MIST = GARAGE_ROOM.mist.map((hex) => new THREE.Color(hex));
 
+  /** How far round there is to go to `lift.aim`, the short way. */
+  const toGo = () => Math.atan2(Math.sin(lift.aim - lift.spin), Math.cos(lift.aim - lift.spin));
   function begin(id) {
-    act = { id, t: 0, from: lift.spin, turn: 0 };
+    act = { id, t: 0, from: lift.spin, turn: 0, wait: false };
     dragging = false;
     if (id === 'cham' || id === REPAIR_ID) {
       // Whole turns, forward, ending on the angle it rests at.
       lift.aim = null;
       const laps = id === 'cham' ? 2 : STORM.laps;
       act.turn = ((((REST - lift.spin) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) + (laps - 1) * Math.PI * 2;
-    } else lift.aim = ANGLE[id] ?? REST;
-    if (id !== REPAIR_ID) setParts(wearing());
+    } else {
+      lift.aim = ANGLE[id] ?? REST;
+      act.wait = Math.abs(toGo()) > FACING;
+    }
+    // What came off is off; what goes on is on the car once it has come round (`arrive`).
+    setParts(wearing());
+  }
+  /** The car has come round: on it goes. */
+  function arrive() {
+    if (!act.wait) return;
+    act.wait = false;
+    setParts(wearing());
   }
   /** One frame of the part that is going on. Its first frame has to be drawn already in the air. */
   function perform(dt) {
     if (!act) return;
+    if (act.wait && lift.aim !== null && Math.abs(toGo()) > FACING) return;
+    arrive();
     const { id } = act;
     const length = TRY[id] ?? DROP;
     const before = act.t === 0 ? -1 : act.t;
@@ -325,6 +375,7 @@ export function createGarageVisit({
   /** The part in its place, however far it had got. */
   function finish() {
     if (!act) return;
+    arrive();
     const { id } = act;
     letGo();
     if (id === 'tyres' || id === 'monster') for (const w of wheels()) w.rotation.z = 0;
@@ -396,8 +447,7 @@ export function createGarageVisit({
     const id = added.at(-1);
     // The dents go inside the cloud, unless something else is going on over the top of it.
     if (id !== REPAIR_ID && fixed !== on.includes(REPAIR_ID)) damage.preview(!fixed);
-    setParts(wearing());
-    if (!added.length) { offPuff(); return; }
+    if (!added.length) { setParts(wearing()); offPuff(); return; }
     begin(id);
     if (calm()) still();
   }
@@ -475,7 +525,7 @@ export function createGarageVisit({
       lift.aim = null;
       const by = px * 0.009;
       lift.spin += by;
-      lift.spinV = by * 30;
+      lift.pushed += by;
     },
   });
 
@@ -502,6 +552,22 @@ export function createGarageVisit({
     camera.updateMatrixWorld();
   }
   /** The car on the plate, as the springs have it. */
+  /** The sombrero's balls, off how the lift turns and what the car lands (geometry/bobbles.js). */
+  function swingBalls(dt) {
+    const on = act?.id === 'sombrero' ? act.t - FALL : Infinity;
+    const was = balls.spin;
+    const rate = Math.atan2(Math.sin(lift.spin - balls.at), Math.cos(lift.spin - balls.at)) / Math.max(dt, 0.001);
+    balls.spin += (clamp(rate, -9, 9) - balls.spin) * (1 - Math.exp(-dt * 12));
+    balls.at = lift.spin;
+    const kick = Math.abs(body.susV - balls.sus) * 0.6 + (on >= 0 && on - dt < 0 ? 5 : 0);
+    balls.sus = body.susV;
+    if (calm()) return;
+    // Flung up while the hat falls.
+    setBobbles(balls.swing.step(dt, {
+      x: 0.03 * Math.sin(clock * 1.7), z: 0.03 * Math.sin(clock * 1.3),
+      spin: on < 0 ? 6 : balls.spin, twist: on < 0 ? 0 : (balls.spin - was) / Math.max(dt, 0.001), kick: Math.min(kick, 5),
+    }));
+  }
   function pose() {
     room.lift.position.y = lift.h;
     room.lift.rotation.y = lift.spin;
@@ -573,12 +639,19 @@ export function createGarageVisit({
 
     if (act?.turn) { /* the animation has the lift */ }
     else if (lift.aim !== null) {
-      const a = Math.atan2(Math.sin(lift.aim - lift.spin), Math.cos(lift.aim - lift.spin));
-      lift.spin += a * Math.min(1, dt * 5);
-    } else if (!dragging) {
-      lift.spin += lift.spinV * dt;
-      lift.spinV *= Math.exp(-dt * 2.4);
+      lift.spin += toGo() * Math.min(1, dt * 6);
+      lift.spinV = 0;
+    } else {
+      // Measured by the frame and not by the event: a phone sends its touches 60 to 120 times a second, and
+      // counting each as a thirtieth let a swipe go at a quarter of the speed the finger had.
+      if (dragging || lift.pushed) lift.spinV += (clamp(lift.pushed / Math.max(dt, 0.001), -SPIN.max, SPIN.max) - lift.spinV) * (1 - Math.exp(-dt * 25));
+      else {
+        lift.spin += lift.spinV * dt;
+        lift.spinV *= Math.exp(-dt * SPIN.drag);
+      }
     }
+    lift.pushed = 0;
+    if (wearing().sombrero) swingBalls(dt);
     // Left alone, it keeps turning, about a minute a lap. Any tap, drag or animation stops it.
     if (act || dragging || leaving || clock < 1.4 || calm()) idle = 0;
     else idle += dt;
@@ -591,6 +664,8 @@ export function createGarageVisit({
     fall.update(dt);
     glint?.update(dt);
 
+    // The sim is stopped in here, and the red pulse of a car near its end with it.
+    damage.flash(dt);
     // Hurt enough to smoke, unless something is being tried on: the plume stands right where the motor goes.
     // Twice as thick as on the street, where a car this size is 30 px long and the wisps are close together.
     if (visit.health < 1 && !on.length) damage.smoke(dt * 2, visit.health, { x: 0, y: group.position.y, z: 0, yaw: lift.spin });
@@ -599,6 +674,11 @@ export function createGarageVisit({
       x: 0, z: 0, yaw: lift.spin, crashed: false, sidePipes: TAXI_SIDE_PIPES,
       shownLift: group.position.y - ROAD_Y, shownPitch: body.pitch,
     }, revs > 0);
+    const has = wearing();
+    burn = has.jet ? Math.max(0, burn - dt) : 0;
+    testJet(dt, burn > 0);
+    zapped = has.magnet && zapped >= 0 ? zapped + dt : -1;
+    testMagnet(dt, zapped);
     sparks.update(dt);
     dust.update(dt);
     mist.update(dt);
@@ -670,6 +750,8 @@ export function createGarageVisit({
     room.lift.visible = group.visible = true;
     glint?.update(10);
     flame.update(10, { x: 0, z: 0, yaw: 0, crashed: true, sidePipes: null }, false);
+    testJet(10, false);
+    testMagnet(0, -1);
     sparks.update(10);
     dust.update(10);
     mist.update(10);
@@ -694,8 +776,8 @@ export function createGarageVisit({
       if (visit) return;
       hooks = on_;
       visit = { cash, own: { ...parts }, offer, health, no, flat, sold: [], worn };
-      on = []; lands = []; act = null; paid = 0; clock = 0; leaving = false; rolling = false; idle = 0; revs = 0; dragging = false;
-      Object.assign(lift, { h: LOW, v: 0, to: LOW, spin: REST, spinV: 0, aim: null });
+      on = []; lands = []; act = null; paid = 0; clock = 0; leaving = false; rolling = false; idle = 0; revs = 0; burn = 0; zapped = -1; dragging = false;
+      Object.assign(lift, { h: LOW, v: 0, to: LOW, spin: REST, spinV: 0, pushed: 0, aim: null });
       Object.assign(body, { sus: 0, susV: 0, pitch: 0, pitchV: 0, air: 0, airV: 0 });
       enter();
       bill.open(true);

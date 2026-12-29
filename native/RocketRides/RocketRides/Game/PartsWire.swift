@@ -55,6 +55,7 @@ final class PartsWire {
     let slobber = Slobber()
     let mohawk: Mohawk
     let fez: Fez
+    let bobbles: BobbleRide
     let trail: PaintTrail
     private(set) var slides: SlideSparks! = nil
     /// Nil under `-partdamage classic`, and until there is a taxi to damage.
@@ -85,7 +86,7 @@ final class PartsWire {
                       },
                       // Cops, and a celebrity's photographers. A fire engine and a street racer drive on `chase`
                       // too, and neither is after the taxi.
-                      chasers: { traffic.cars.filter { $0.chase > 0 && ($0.police || $0.paparazzi) } },
+                      chasers: { traffic.cars.filter { $0.chase > 0 && !$0.spooked && ($0.police || $0.paparazzi) } },
                       flyer: { [unowned game] in
                           // The getaway's helicopter, while it has the taxi in its light. For show, so this is too.
                           guard let heli = game.story?.heli, heli.state.mode == "track", heli.state.light > 0.5 || heli.state.stun > 0 else { return nil }
@@ -111,6 +112,7 @@ final class PartsWire {
         dog = Dog(taxi: taxi, height: { rig.pose().position.y }, fitted: { rig.has("dog") }, pose: { rig.dog = $0 })
         mohawk = Mohawk(taxi: taxi, height: { rig.pose().position.y }, fitted: { rig.has("mohawk") }, pose: { rig.crest = $0 })
         fez = Fez(taxi: taxi, height: { rig.pose().position.y }, fitted: { rig.has("fez") }, pose: { rig.tassel = $0 })
+        bobbles = BobbleRide(taxi: taxi, height: { rig.pose().position.y }, fitted: { rig.has("sombrero") }, way: { rig.crestWay }, pose: { rig.bobbles = $0 })
         trail = PaintTrail(rng: Rng(Int(game.runSeed) + 877))
         drops = game.kit?.node(PaintTrail.poolName)
         drops?.visible = true   // baked hidden, empty
@@ -181,6 +183,7 @@ final class PartsWire {
         let gear = owned.gear(), taxi = game.traffic.taxi
         taxi.armor = gear.armor
         taxi.motor = gear.top * gear.loco
+        taxi.archAir = gear.archAir
         taxi.monster = rig.has("monster")
         game.crash?.taxiRig.hold(glove: rig.has("glove"), trunk: PartsWire.TRUNK.contains { rig.has($0) })
         game.setTaxiFit(TaxiFit(rig.has))
@@ -252,6 +255,7 @@ final class PartsWire {
         slobber.update(dt, from: rig.drool(taxi, dog.push))
         mohawk.update(dt)
         fez.update(dt)
+        bobbles.update(dt)
         // The chameleon paint: new colours every shift.
         game.taxiMesh?.parts.paint.setCoat(game.waves.state.wave)
     }
@@ -316,6 +320,7 @@ final class PartsWire {
         slobber.reset()
         mohawk.reset()
         fez.reset()
+        bobbles.reset()
         trail.reset()
     }
 

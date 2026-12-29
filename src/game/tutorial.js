@@ -44,12 +44,12 @@ const LINES = {
   // does not need to: the city is dimmed to a pool on them, the camera has just carried the player
   // there, and the card's tag sits on their head — one lit figure calling out is the thing to press.
   // Cut to "Hey! Taxi!" (Tyler, 2026-11-24).
-  rider: 'Hey! {Taxi}!',
+  rider: 'Hey! {Taxi!}',
   // `?hail=classic`: the game's own instruction, under the "Tip" title.
   riderClassic: 'Pick up {rider} to start',
   // Every showing says this, a repeat included. A second line, "Hold it down — don't tap", was
   // said to a player who had jabbed the pill without holding it; Tyler cut it (2026-10-26).
-  boost: 'Hold to floor it',
+  boost: '{Hold} to floor it',
 };
 // Who is talking, in the bubble's title. Every beat is the game giving a tip — except the rider's,
 // which is the rider (`RIDER_TITLE`), unless `?hail=classic` keeps it a tip too.

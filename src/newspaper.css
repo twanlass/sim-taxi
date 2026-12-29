@@ -78,7 +78,7 @@ body.strips-up :is(#pause, #item-slot, #rider-finder-stack, #taxi-finder) { poin
 }
 .strip-row .press-name { font-size: 32px; margin-right: auto; white-space: nowrap; }
 .strip-stat { display: flex; align-items: center; gap: 12px; white-space: nowrap; }
-.strip-alarm { display: block; width: 50px; height: 65px; transform-origin: 50% 90%; }
+.strip-alarm { display: block; width: 60px; height: 68px; transform-origin: 50% 90%; }
 .strip-pop { animation: strip-pop 0.26s 0.68s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
 @keyframes strip-pop { from { transform: scale(0); } to { transform: none; } }
 /* The alarm drops onto the strip, squashes, and rattles itself still. */
@@ -117,7 +117,7 @@ body.strips-up :is(#pause, #item-slot, #rider-finder-stack, #taxi-finder) { poin
 .press-stage.is-tall .strip .press-headline { left: 20px; top: 28px; font-size: 54px; line-height: 66px; }
 .press-stage.is-tall .strip-row { left: 20px; right: 20px; height: 112px; flex-wrap: wrap; align-content: center; gap: 4px 32px; font-size: 32px; line-height: 40px; }
 .press-stage.is-tall .strip-row .press-name { width: 100%; font-size: 25px; line-height: 32px; }
-.press-stage.is-tall .strip-alarm { width: 38px; height: 49px; margin: -5px 0; }
+.press-stage.is-tall .strip-alarm { width: 45px; height: 51px; margin: -5px 0; }
 
 /* --- The front page --------------------------------------------------------------------------- */
 
@@ -194,3 +194,131 @@ body.strips-up :is(#pause, #item-slot, #rider-finder-stack, #taxi-finder) { poin
 @media (prefers-reduced-motion: reduce) {
   .press-stage *, .paper-city, .paper-dim { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; }
 }
+
+/* --- Speech ----------------------------------------------------------------------------------- */
+
+/*
+ * What anyone says on screen, on a scrap of the paper (game/speech.js, `paper`). In CSS px at every size of
+ * screen, not the stage's: a bubble stands on something in the city. index.html styles the
+ * same classes for the older looks, later in the page, so every rule here carries `.speech-docked` to outweigh it.
+ */
+.speech-paper.speech-docked { --press-name: 'Abril Fatface', Georgia, serif; --press-headline: 'Anton', Impact, sans-serif; }
+.speech-paper.speech-docked.speech-perched > .speech .speech-pointer, .speech-paper.speech-docked > .speech-tag-pin .speech-pointer { display: none; }
+.speech-paper.speech-docked > .speech > .speech-body > svg, .speech-paper.speech-docked .speech-reply > svg, .speech-paper.speech-docked .speech-tag-body > svg {
+  position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none;
+  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.42));
+}
+/* Slapped down, as the shift's strips are, and pulled off. */
+.speech-paper.speech-docked.speech-perched > .speech > .speech-body {
+  opacity: 0; transform: rotate(calc(var(--tilt) - 9deg)) scale(1.45);
+  transition: opacity 0.08s ease, transform 0.24s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.speech-paper.speech-docked.speech-perched.is-open > .speech > .speech-body { opacity: 1; transform: rotate(var(--tilt)); }
+.speech-paper.speech-docked.speech-perched.is-closing > .speech > .speech-body {
+  opacity: 0; transform: rotate(calc(var(--tilt) + 5deg)) scale(0.9); transition: opacity 0.16s ease, transform 0.16s ease;
+}
+.speech-paper.speech-docked .speech-card {
+  position: relative; display: block; width: max-content; max-width: min(400px, calc(100vw - 20px)); padding: 6px 14px 5px;
+  overflow: visible; border-radius: 0; background: none; box-shadow: none; color: var(--press-ink); text-align: center;
+}
+.speech-paper.speech-docked.is-long .speech-card { max-width: min(290px, calc(100vw - 20px)); }
+.speech-paper.speech-docked .speech-text {
+  font: 400 26px/1.2 var(--press-headline); letter-spacing: 0.3px; text-transform: uppercase; color: var(--press-ink);
+  text-box: normal; text-wrap: balance;
+}
+.speech-paper.speech-docked.is-long .speech-text { font-size: 23px; }
+.speech-paper.speech-docked .speech-title { display: none; }
+.speech-paper.speech-docked.is-headline .speech-card { padding-top: 7px; text-align: left; }
+.speech-paper.speech-docked.is-headline .speech-title {
+  display: block; margin-bottom: 5px; padding-bottom: 2px; border-bottom: 1.5px solid currentColor;
+  font: 400 13px/14px var(--press-name); letter-spacing: 0; text-transform: none; color: var(--press-ink); text-box: normal;
+}
+.speech-paper.speech-docked.is-headline .speech-text { font-size: 36px; }
+/* The scrap is its finished size from the start, so the untyped rest holds its place. */
+.speech-paper.speech-docked .speech-rest { display: inline; visibility: hidden; }
+.speech-paper.speech-docked.is-typing .speech-run.is-caret .speech-typed::after { content: none; }
+/* The word that matters: the marker is drawn across it once it has been typed. */
+.speech-paper.speech-docked .speech-hl {
+  display: inline; padding: 0 4px; white-space: nowrap; color: inherit; -webkit-text-stroke: 0;
+  background: linear-gradient(var(--press-yellow), var(--press-yellow)) no-repeat 0 0 / 0% 100%;
+}
+.speech-paper.speech-docked .speech-hl.is-said { animation: none; background-size: 100% 100%; transition: background-size 0.2s cubic-bezier(0.3, 0.1, 0.25, 1); }
+/* On yellow paper there is nothing for a yellow marker to do. */
+.speech-paper.speech-docked.is-headline .speech-hl { padding: 0; background: none; }
+
+/* The answers to a question. Over the HUD while they are up, or a pedal would take the tap.
+   The board has 16px between them, and its scraps are cut straighter at the ends than these: 24 looks it. */
+.speech-paper.speech-docked.is-asking.is-open { z-index: 21; }
+.speech-paper.speech-docked .speech-replies { position: absolute; left: 0; top: 0; flex-direction: row; gap: 24px; margin: 0; }
+.speech-paper.speech-docked .speech-replies[hidden] { display: none; }
+.speech-paper.speech-docked .speech-replies > .speech-reply.speech-card {
+  box-sizing: border-box; height: 44px; padding: 0 16px; rotate: -2deg; transform-origin: 50% 50%;
+}
+.speech-paper.speech-docked .speech-replies > .speech-reply.speech-card:nth-child(2) { rotate: 2deg; }
+.speech-paper.speech-docked .speech-reply::before { content: ''; position: absolute; inset: -8px; }
+.speech-paper.speech-docked .speech-reply .speech-text { position: relative; display: block; font-size: 25px; line-height: 45px; }
+
+/* The mark over someone with an offer: a purple scrap, white on it. */
+.speech-paper.speech-docked .speech-tag {
+  position: relative; width: 26px; height: 31px; border-radius: 0; background: none; box-shadow: none; color: var(--press-torn);
+}
+.speech-paper.speech-docked > .speech-tag-pin > .speech-tag-body { rotate: 4deg; }
+.speech-paper.speech-docked .speech-tag i { background: var(--press-torn); }
+.speech-paper.speech-docked.tag-quest .speech-tag-pin .speech-tag { background: none; }
+.speech-paper.speech-docked.tag-quest .speech-tag-pin .speech-tag-body { filter: none; }
+.speech-paper.speech-docked.tag-quest .speech-tag-pin .speech-tag-body::before { content: none; }
+.speech-paper.speech-docked.tag-quest .speech-tag b {
+  width: 16px; font: 400 23px/25px var(--press-headline); text-align: center; color: var(--press-torn);
+}
+@media (prefers-reduced-motion: reduce) {
+  .speech-paper.speech-docked.speech-perched > .speech > .speech-body, .speech-paper.speech-docked.speech-perched.is-open > .speech > .speech-body,
+  .speech-paper.speech-docked.speech-perched.is-closing > .speech > .speech-body { transform: rotate(var(--tilt)); transition: opacity 0.2s ease; }
+}
+
+/* Shop, through the break between two shifts (game/shiftdone.js): the same yellow scrap as an offer's. index.html
+   places it. It turns and lands on `rotate` and `scale`, which leaves `transform` to the press. */
+#shop-now.is-paper {
+  box-sizing: border-box; width: 146px; min-width: 0; height: 52px; padding: 0; border: 0; border-radius: 0; background: none;
+  color: var(--press-ink); font: 400 35px/53px 'Anton', Impact, sans-serif; letter-spacing: 1px; text-transform: uppercase;
+  rotate: -2deg; animation: shop-paper-in 0.24s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+#shop-now.is-paper > svg {
+  position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.42));
+}
+#shop-now.is-paper > span { position: relative; display: block; text-align: center; pointer-events: none; }
+@keyframes shop-paper-in { from { opacity: 0; rotate: -11deg; scale: 1.45; } 35% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { #shop-now.is-paper { animation: shop-now-in 0.3s ease-out; } }
+
+/* The shift's seconds and its fares, top centre (game/shiftpaper.js): a scrap of the front page, its rule along
+   the top. index.html's `#shift-bar` places it. In the px of the board Tyler picked (2026-12-28). */
+#shift-bar.is-paper { width: max-content; height: 41px; text-shadow: none; }
+#shift-bar.is-paper .paper-page {
+  position: relative; box-sizing: border-box; display: flex; align-items: center; height: 40px; padding: 7px 9px 0;
+  rotate: -0.8deg; border-radius: 1.5px; background: var(--press-paper); color: var(--press-ink);
+  box-shadow: 1.5px 4px 0 -0.5px var(--press-fold); filter: drop-shadow(0 2px 2.5px rgba(0, 0, 0, 0.45));
+  font: 400 26px/27px 'Anton', Impact, sans-serif; letter-spacing: 0.4px; text-transform: uppercase; white-space: nowrap;
+}
+#shift-bar.is-paper .paper-page::before {
+  content: ''; position: absolute; left: 7px; right: 7px; top: 3.8px; height: 2.4px; background: currentColor;
+}
+/* A fixed box, so the page does not breathe with every second. */
+#shift-bar.is-paper .paper-time { position: relative; display: grid; place-items: center; width: 56px; height: 27px; }
+#shift-bar.is-paper .paper-time[hidden], #shift-bar.is-paper:not(.is-words) .paper-words { display: none; }
+#shift-bar.is-paper.is-words :is(.paper-line, .paper-rider, .paper-count) { display: none; }
+#shift-bar.is-paper .paper-number { display: block; }
+#shift-bar.is-paper .paper-line { width: 1.5px; height: 25px; margin: 0 8px 0 7px; background: currentColor; }
+#shift-bar.is-paper .paper-rider {
+  display: block; overflow: visible; margin-right: 1px; fill: var(--press-green); stroke: currentColor; stroke-width: 2.6; stroke-linejoin: round;
+}
+#shift-bar.is-paper .paper-count { display: block; padding: 0 3px; }
+#shift-bar.is-paper.is-warn .paper-time { background: var(--press-red); color: var(--press-torn); }
+#shift-bar.is-paper.is-made .paper-count { background: var(--press-green); }
+#shift-bar.is-paper.is-alarm .paper-count { color: var(--press-red); }
+#shift-bar.is-paper.is-alarm :is(.paper-number, .paper-line) { visibility: hidden; }
+#shift-bar.is-paper .shift-clock-alarm {
+  position: absolute; left: 50%; top: 50%; width: 280px; height: 280px; margin: -152px 0 0 -140px; scale: 0.75; pointer-events: none;
+}
+/* Off duty: the words, and the time marked in yellow. */
+#shift-bar.is-paper.is-words .paper-page { padding-inline: 15px; font-size: 22px; }
+#shift-bar.is-paper.is-words .paper-time { width: 47px; margin-left: 6px; background: var(--press-yellow); }
+@media (max-width: 639px) { #shift-bar.is-paper { top: calc(var(--hud-row) + 2px); } }

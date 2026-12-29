@@ -1,8 +1,8 @@
-// The shift clock (src/game/shiftclock.js) as a model: a red enamel alarm clock with chrome bells, in the
+// The shift clock (src/game/shiftclock.js) as a model: a blue enamel alarm clock in a retro rounded case, in the
 // garage parts' look. Loaded by the page tools/shiftclock.mjs drives, never by the game.
 import * as THREE from 'three';
 import { SHIFT_CLOCK as C } from '../src/palette.js';
-import { CLOCK_SHEET as S, clockFrames } from '../src/game/shiftclock.js';
+import { CLOCK_SHEET as S, clockFrames, squircle } from '../src/game/shiftclock.js';
 
 /** The ink line round it, in the clock's own units (the case is 1 in radius), so it holds over a busy street. */
 const LINE = 0.085;
@@ -37,7 +37,8 @@ export function bakeClock() {
   scene.add(sun, new T.HemisphereLight('#dfe9ff', '#8a7f73', 0.7));
 
   const red = new T.MeshPhysicalMaterial({ color: C.enamel, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.12 });
-  const steel = new T.MeshStandardMaterial({ color: C.chrome, metalness: 0.9, roughness: 0.2 });
+  // All one color, no silver (Tyler, 2026-12-28); blue in the rounded case since 2026-12-29.
+  const steel = red;
   const dark = new T.MeshStandardMaterial({ color: C.hammer, roughness: 0.5 });
   const ink = new T.MeshBasicMaterial({ color: C.ink, side: T.BackSide });
   ink.onBeforeCompile = (s) => {
@@ -52,24 +53,39 @@ export function bakeClock() {
 
   const body = new T.Group();
   scene.add(body);
-  const drum = [[0, -0.42], [0.72, -0.42]];
-  for (let i = 0; i <= 10; i++) {
-    const a = -Math.PI / 2 + (i / 10) * Math.PI;
-    drum.push([0.78 + 0.22 * Math.cos(a), 0.4 * Math.sin(a)]);
+  // The case is a loft between rounded rectangles: each ring is [how far in from the outline, z].
+  const rings = [[0.6, -0.42], [0.26, -0.42]];
+  for (let i = 0; i <= 12; i++) {
+    const a = -Math.PI / 2 + (i / 12) * Math.PI;
+    rings.push([0.2 - 0.2 * Math.cos(a), 0.4 * Math.sin(a)]);
   }
-  drum.push([0.76, 0.42]);
+  rings.push([0.24, 0.42]);
+  const outline = (inset, a, z) => { const [x, y] = squircle(a, inset); return new T.Vector3(x, y, z); };
+  const loft = (rs, n = 96) => {
+    const pos = [], idx = [];
+    for (const [d, z] of rs) for (let i = 0; i < n; i++) pos.push(...outline(d, (i / n) * 2 * Math.PI, z));
+    for (let k = 0; k + 1 < rs.length; k++) for (let i = 0; i < n; i++) {
+      const [a, b, c, e] = [k * n + i, k * n + (i + 1) % n, (k + 1) * n + i, (k + 1) * n + (i + 1) % n];
+      idx.push(a, b, c, b, e, c);
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx); g.computeVertexNormals();
+    return g;
+  };
   const shell = new T.Group();
   body.add(shell);
-  shell.add(part(lathe(drum, 64).rotateX(Math.PI / 2), red));
-  const bezel = part(new T.TorusGeometry(0.8, 0.085, 20, 72), steel, false);
+  shell.add(part(loft(rings), red));
+  class Rim extends T.Curve { getPoint(t, out = new T.Vector3()) { return out.copy(outline(0.2, t * 2 * Math.PI, 0)); } }
+  const bezel = part(new T.TubeGeometry(new Rim(), 160, 0.085, 16, true), steel, false);
   bezel.position.z = 0.42;
-  const face = new T.Mesh(new T.CircleGeometry(0.8, 64), new T.MeshBasicMaterial({ color: C.face }));
+  const face = new T.Mesh(new T.ShapeGeometry(new T.Shape(Array.from({ length: 96 }, (_, i) => new T.Vector2(...squircle((i / 96) * 2 * Math.PI, 0.2))))), new T.MeshBasicMaterial({ color: C.face }));
   face.position.z = S.faceZ;
   shell.add(bezel, face);
   for (const d of [-1, 1]) {
-    const leg = part(new T.CapsuleGeometry(0.1, 0.42, 8, 20), steel);
-    leg.position.set(d * 0.62, -0.98, 0);
-    leg.rotation.z = d * 0.5;
+    const leg = part(new T.CapsuleGeometry(0.135, 0.08, 8, 20), steel);
+    leg.position.set(d * 0.72, -0.95, 0);
+    leg.rotation.z = d * 0.3;
     shell.add(leg);
   }
 
@@ -87,7 +103,7 @@ export function bakeClock() {
     return { d, bell };
   });
   const hammer = new T.Group();
-  hammer.position.y = 0.86;
+  hammer.position.y = 0.8;
   const rod = part(new T.CylinderGeometry(0.045, 0.045, 0.62, 14), dark);
   rod.position.y = 0.3;
   const head = part(new T.SphereGeometry(0.14, 24, 16), dark);
@@ -119,7 +135,7 @@ export function bakeClock() {
     for (const { d, bell } of bells) {
       bell.visible = whole || f.part === (d < 0 ? 'bellL' : 'bellR');
       bell.position.set(d * S.bell.x, S.bell.y, 0);
-      bell.rotation.z = -d * 0.55 + d * 0.1 * (f.buzz ?? 0);
+      bell.rotation.z = -d * 0.34 + d * 0.1 * (f.buzz ?? 0);
     }
     body.rotation.set(S.pitch, f.yaw, 0);
     // A loose bell is centred on itself and the spring on its foot, so the game can turn and stretch them there.

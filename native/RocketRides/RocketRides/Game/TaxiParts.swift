@@ -45,13 +45,11 @@ struct TaxiPatch {
 
 /// geometry/taxiparts.js `createChameleon`: paint that changes colour with the car's heading.
 final class Chameleon {
-    /// The sets it comes in, a new one every shift (`setCoat`). Four stops each, all well off the taxi's yellow.
+    /// The sets it comes in, a new one every shift (`setCoat`). Green, purple and pink in every one, there and back again.
     private static let COATS: [[SIMD3<Double>]] = [
-        [0x12C79A, 0x2B7BFF, 0x8A3DFF, 0xFF2F9E],
-        [0xFF2F9E, 0xFF6A00, 0xD5281F, 0x8A3DFF],
-        [0x12C79A, 0x5CF08B, 0x2B7BFF, 0x4FC3FF],
-        [0x8A3DFF, 0xFF5FC4, 0x2B7BFF, 0xFF2F9E],
-        [0xD5281F, 0xFF2F9E, 0xFF6A00, 0xFFC94A],
+        [0x2FE04A, 0x2B7BFF, 0x8A3DFF, 0xFF2F9E, 0x8A3DFF, 0x2B7BFF],
+        [0xFF2F9E, 0x8A3DFF, 0x12C79A, 0x2FE04A, 0x12C79A, 0x8A3DFF],
+        [0x12C79A, 0x2FE04A, 0x4FC3FF, 0x8A3DFF, 0xFF5FC4, 0x8A3DFF, 0x4FC3FF, 0x2FE04A],
     ].map { $0.map { CM.color($0) } }
     private var wearing = 0
     private static let ALONG = 0.13, UP = 0.12

@@ -216,7 +216,7 @@ import { createChaseSiren } from './game/chasesiren.js';
 import { createTutorial, LOCO_HINT_HOLD } from './game/tutorial.js';
 import { createOpening, entryPath } from './game/opening.js';
 import { createGlint } from './game/glint.js';
-import { createWipe } from './game/wipe.js';
+import { createWipe, IN_MS as WIPE_IN_MS } from './game/wipe.js';
 import { createFarePointers, readSafeInsets } from './game/farepointers.js';
 import { createSirenGlow } from './game/sirenglow.js';
 import { createRobberyGlow } from './game/robberyglow.js';
@@ -250,6 +250,7 @@ import { createDog } from './game/dog.js';
 import { createSlobber, drool } from './game/slobber.js';
 import { createMohawk } from './game/mohawk.js';
 import { createFez } from './game/fez.js';
+import { createBobbles } from './game/bobbles.js';
 import { ROOF_BACK, DISCO } from './geometry/rooftoys.js';
 import { createSlideSparks } from './game/slidesparks.js';
 import { createEjector } from './game/ejector.js';
@@ -260,6 +261,7 @@ import { createGarageBill } from './game/garagebill.js';
 import { showDayCard } from './game/daycard.js';
 import { createShiftBar } from './game/shiftbar.js';
 import { createShiftMeter } from './game/shiftmeter.js';
+import { createShiftPaper } from './game/shiftpaper.js';
 import { createHeatMeter } from './game/heatmeter.js';
 import { createItemSlot } from './game/itemslot.js';
 import { createRideChip } from './game/ridechip.js';
@@ -1733,8 +1735,14 @@ const garagePack = new URLSearchParams(window.location.search).get('garageui') !
 const garageParts = createTaxiParts(weekStore, { pack: garagePack });
 // A stop at the gas station is a short speed boost (game/gasboost.js). `?gasboost=classic` sells fuel, as it did.
 const gasBoost = new URLSearchParams(window.location.search).get('gasboost') !== 'classic' ? createGasBoost() : null;
+// The drift's boost needs the chrome wheels (Tyler, 2026-12-28). `?driftboost=classic` pays it to every taxi, and
+// so does `?garage=classic`, which has no shop to buy them in.
+const driftBoostFree = !garageShopOn || new URLSearchParams(window.location.search).get('driftboost') === 'classic';
 /** What the taxi drives by this moment: the parts bolted on, and what is in the tank. */
-const taxiGear = () => gasBoost?.gear(garageParts.gear()) ?? garageParts.gear();
+const taxiGear = () => {
+  const gear = driftBoostFree ? { ...garageParts.gear(), kick: true } : garageParts.gear();
+  return gasBoost?.gear(gear) ?? gear;
+};
 /** The boost's clock, and the places the sim and the flame read it off the car. */
 function tickGasBoost(dt) {
   if (!gasBoost) return;
@@ -1776,7 +1784,7 @@ function fitSavedParts() {
   garageParts.put(urlParts);
   wearParts();
 }
-/** Put what is fitted on the drawn taxi, and in the two places the sim reads it off the car. */
+/** Put what is fitted on the drawn taxi, and in the places the sim reads it off the car. */
 function wearParts() {
   const gear = taxiGear();
   wornParts = garageParts.parts();
@@ -1786,6 +1794,7 @@ function wearParts() {
   traffic.taxi.armor = gear.armor;
   traffic.taxi.monster = garageParts.level('monster') > 0;
   traffic.taxi.motor = gear.top * gear.loco;
+  traffic.taxi.archAir = gear.archAir;
   traffic.taxi.noseReach = traffic.taxiNoseReach();
   traffic.taxi.sidePipes = garageParts.level('jet') ? TAXI_ROCKET_PIPE : garageParts.level('engine') ? TAXI_SIDE_PIPES : null;
 }
@@ -1892,6 +1901,9 @@ const rodeBefore = () => rideFlag.get() || (scoredBefore && !demo.on());
 // When (performance.now) the start screen of a shift that has just begun may come up, or null
 // (game/shiftstart.js; built beside the shift bar, which it flies into).
 let shiftStartDue = null;
+// ...and that shift was started on the way out of the garage, so the screen comes up over its shut door
+// with the taxi still inside (`leaveForShift`).
+let shiftAtDoor = false;
 // Story's set pieces stay in Story (Tyler, 2026-12-05: "the bank robbery and the street racer, we
 // shouldn't spawn these during arcade mode"). Arcade is the kerb and nothing else: no bank rider
 // (so no robbery), no violet racer. Live, because the title picks the mode after this is built.
@@ -1927,10 +1939,30 @@ const EVENT_BEAT = 2.5;
 const offDutyEventOn = () => getaway() || Boolean(race?.active())
   || Boolean(lunchRush?.active()) || Boolean(santaRun?.active());
 function callBreak(after) {
-  if (breakEndClassic || fares.state.gameOver) return;
+  if (breakEndClassic || fares.state.gameOver) return false;
   // Nothing else is offered in the beat.
-  if (waves.endBreak(fares.state.elapsed, after)) breakEvents.take();
+  const called = waves.endBreak(fares.state.elapsed, after);
+  if (called) breakEvents.take();
+  return called;
 }
+/**
+ * Exit, behind its black, with something bought: the next shift's screen comes up over the shut door once
+ * the street has faded in, and the door waits for it to go (`holdDoor`). Tyler, 2026-12-28: "fade to black,
+ * fade in, show the next round UI, then show the taxi leaving the shop". It came up after the drive out,
+ * which it stopped dead. The shift's clock is held until the taxi is the player's (`holdFareClocks`).
+ * False when there is no shift to start here, and the visit ends as it did.
+ */
+function leaveForShift() {
+  if (!shiftStart || !callBreak(0)) return false;
+  // `showWaveHud`'s cue, taken here.
+  waveOnBreak = false;
+  shiftAtDoor = true;
+  shiftStartDue = performance.now() + WIPE_IN_MS;
+  haptic('perfect');
+  return true;
+}
+/** From Exit until that screen is sent off. */
+const shiftHoldsDoor = () => shiftAtDoor && (shiftStartDue !== null || shiftStart.waiting());
 let eventWasOn = false;
 /** Every live frame, after the events have had theirs: one that has just ended ends the break. */
 function endBreakAfterEvent() {
@@ -1941,6 +1973,11 @@ function endBreakAfterEvent() {
 // Who a robo-taxi is after, filled in once the robo-taxis exist (they are built off the board, so
 // after it). A locked rider's clock holds; `?riders=classic` lets it run.
 let roboClaimOf = () => null;
+// Which rider a robo-taxi is after goes unmarked (Tyler, 2026-12-28, from a playtest: "we can cut the
+// robo taxi path lines and teal highlighted riders"): no route line per car, no cyan on the claimed
+// rider or their off-screen mark, and no Snatched! for beating one there, since nothing says a robot
+// was coming. `?roboclaim=classic` brings all of it back.
+const roboClaimShown = new URLSearchParams(window.location.search).get('roboclaim') === 'classic';
 // The rider magnet (shop part `magnet`, game/magnet.js): riders fly to the trunk and hang there.
 const magnet = createMagnet({
   taxi: traffic.taxi, group: traffic.taxiGroup, mount: traffic.magnetFrame, rock: traffic.rockMagnet,
@@ -2206,12 +2243,13 @@ const garageShop = garagePage || !garageShopOn || shot
     group: traffic.taxiGroup, taxi: traffic.taxi, setParts: traffic.setTaxiParts, partMesh: traffic.taxiPartMesh,
     updatePaint: traffic.updateTaxiPaint, rideHeight: traffic.taxiRideHeight,
     // Built further down; nothing here is touched before the taxi first turns in.
-    damage: { preview: (on) => taxiDamage.preview(on), smoke: (...args) => taxiDamage.smoke(...args) },
+    damage: { preview: (on) => taxiDamage.preview(on), smoke: (...args) => taxiDamage.smoke(...args), flash: (dt) => taxiDamage.flash(dt) },
     dust: { add: (...args) => dust.add(...args), burst: (...args) => dust.burst(...args), update: (dt) => dust.update(dt) },
     sparks: { burst: (...args) => sparks.burst(...args), update: (dt) => sparks.update(dt) },
     flame: { update: (...args) => locoFlame.update(...args) },
     setHeadlights: (level) => taxiHeadlights?.setLevel(level),
-    setGlove: traffic.setTaxiGlove, setDog: traffic.setDog, setMohawk: traffic.setMohawk, setFez: traffic.setFez,
+    setGlove: traffic.setTaxiGlove, setDog: traffic.setDog, setMohawk: traffic.setMohawk, setFez: traffic.setFez, setBobbles: traffic.setBobbles,
+    testJet: (dt, on) => jet.test(dt, on), testMagnet: (dt, since) => magnet.test(dt, since),
     setShadowRoom: (half) => {
       splitShadow?.setRoom(half);
       // The one map of the WebGL frame covers the island: 0.14 units a texel, for a room 14 across.
@@ -2294,7 +2332,8 @@ const depotRun = garage && !shot
             garageParts.fit(ids.filter((id) => id !== REPAIR_ID));
             wearParts();
           };
-          const out = () => { sfx?.duckMusic(false); resume(worked); };
+          // The strips stand in for the welding: they are what is over the door while the player finds the street again.
+          const out = () => { sfx?.duckMusic(false); resume(!(bought && leaveForShift()) && worked); };
           const inside = () => {
             // What was good for one shift comes off first, so it can be dealt again (game/partfall.js).
             const worn = garageParts.wearOut(shopBreak());
@@ -2331,7 +2370,8 @@ const depotRun = garage && !shot
           const paid = garageShopOn ? bill : fares.charge(REPAIR_PRICE);
           if (paid > 0) popEarning(-paid);
         },
-        onDone: () => { holdFareClocks(); if (bought) callBreak(0); },
+        holdDoor: shiftHoldsDoor,
+        onDone: () => { shiftAtDoor = false; holdFareClocks(); if (bought) callBreak(0); },
       })) return false;
       shopVisited = waves.state.wave;
       // The roll in and the door coming down are the time the room has to build itself in.
@@ -2612,7 +2652,9 @@ const cruisers = [police, ...Array.from(
 )];
 // The cops no longer talk during a chase — no "pull over" on spotting, no "lost the suspect" when
 // they give up (Tyler, 2026-10-13): the bar, the strobe and the chirp already say both. The bubbles
-// come back with `?copchat=classic`. The robbery's dispatch call is a different thing and stays.
+// come back with `?copchat=classic`. The robbery's dispatch call went the same way on
+// 2026-12-28 (Tyler, on the police bubbles: "i think we should cut these from the game"): the heat meter
+// says "Lose the cops" by then.
 const copChat = new URLSearchParams(window.location.search).get('copchat') === 'classic';
 const copShout = shot || !copChat ? null : createCopShout({ project: projectToScreen, viewport });
 
@@ -3526,9 +3568,9 @@ const plow = createPlow({
   }) : null,
   // Not until there is a good cover to clear (Tyler, 2026-12-02: "let's not spawn the snowplow until
   // there's a good snow cover on the ground"). In an Arcade snow spell that is the cover at the
-  // middle of the city, so the snow has spread over about half of it: 77 s into the spell from a
-  // start 0.7 of the way to a corner (measured off `coverAt`), so a 70-130 s spell gets it about half
-  // the time and one snow spell rolled after another always does. A Snow Day opens on 0.6 and never waits.
+  // middle of the city, so the snow has spread over about half of it: ~115 s into the spell from a
+  // start 0.7 of the way to a corner (measured off `coverAt`), so a 180-240 s spell always
+  // gets it, for its second half. A Snow Day opens on 0.6 and never waits.
   blocked: () => Boolean(shot) || traffic.taxi.staged
     || (weatherTurn !== null ? weatherTurn.coverAt(0, 0) : snow?.state.level ?? 0) < PLOW_COVER,
 });
@@ -3605,6 +3647,7 @@ const robotaxis = roboParam === 'classic' ? null : createRoboTaxis({
   race: riderRace,
   // The cyan pie over a car with a rider aboard; `?riders=classic` goes without, as before.
   occupiedPie: !ridersClassic,
+  claimRing: roboClaimShown || ridersClassic,
   fleetSize: shareClassic ? null : () => rideShare.fleet(),
   spawnGap: shareClassic ? null : () => rideShare.spawnGap(),
   // The first one of a race comes on beside a rider, for the follow-cam to show it picking them up
@@ -4217,6 +4260,7 @@ const harborShips = createHarborShips(scene, makeRng(runSeed + 431), harbor?.ber
 const roadwork = createRoadwork(makeRng(runSeed + 177), scene, camera, { keepClear: donutSite?.carPoints ?? [] });
 // The ramp trucks planned beside free driving, and their cones, which go flying (game/ramptruck.js).
 const rampTrucks = createRampTrucks(scene, rampTruckPlan, makeRng(runSeed + 813));
+for (const mesh of rampTrucks.emissiveMeshes) markEmissive(mesh, 'siren');
 rampTrucks.onKnock(({ v }) => {
   sfx?.play('bump', { gain: Math.min(0.35, 0.12 + v * 0.008), rate: 1.25 + Math.random() * 0.2 });
 });
@@ -4685,7 +4729,7 @@ function onRaceEvent(type, detail) {
     haptic('snap');
     raceTalkRoot?.classList.remove('is-ellipsis');
     raceTalk?.show('Street racer', 'Wanna {race}?', raceTalkAt, null,
-      { replies: raceAskClassic ? null : raceAskReplies });
+      { replies: raceAskClassic ? null : raceAskReplies, headline: true });
   } else if (type === 'unavailable') {
     // Out of reach, a rider aboard, or something owning the run: gone until that changes.
     raceTalk?.hide();
@@ -4697,7 +4741,7 @@ function onRaceEvent(type, detail) {
     // I see a little chat bubble... What's the delay for?") — and on a phone browser the haptic,
     // the one thing that did land on the tap, does not exist.
     haptic('pick');
-    raceTalk?.show('Street racer', "You're on!", raceTalkAt);
+    raceTalk?.show('Street racer', "You're {on!}", raceTalkAt);
     // ...and then the cut to the start, once that has been heard: both cars are put side by side
     // under the black (game/race.js, `stage`). The bubble sits under the wipe, so cutting at once
     // would black it out before it had finished growing.
@@ -5372,6 +5416,9 @@ function updateOil(dt) {
 const mohawk = createMohawk({ taxi: traffic.taxi, group: traffic.taxiGroup, fitted: () => wornParts.mohawk > 0, pose: traffic.setMohawk });
 // The fez's tassel (shop part `fez`, game/fez.js).
 const fez = createFez({ taxi: traffic.taxi, group: traffic.taxiGroup, fitted: () => wornParts.fez > 0, pose: traffic.setFez });
+// The sombrero's balls (shop part `sombrero`, game/bobbles.js).
+const bobbles = createBobbles({ taxi: traffic.taxi, group: traffic.taxiGroup, fitted: () => wornParts.sombrero > 0,
+  way: () => (wornParts.eject && !wornParts.goose && !wornParts.disco ? -1 : 1), pose: traffic.setBobbles });
 // The getaway's easter egg (game/spook.js): an orb in the road that sets the cops running from the taxi.
 // Silent on the orb until there is a recording for it; a cop caught has the bump's own sound.
 const spookOn = new URLSearchParams(window.location.search).get('spook') !== 'classic';
@@ -5669,6 +5716,7 @@ collisions.onRoll(({ x, z, speed, other }) => {
   controller.kickShake(BUMP_SHAKE * 2);
   sfx?.play('crash', { gain: 0.4, rate: 1.25 });
   haptic('bump');
+  if (!fares.state.gameOver) landCombo('flat');
 });
 function landPileup(count) {
   if (crushOwed) { pileupOwed = count; return; }
@@ -6154,11 +6202,12 @@ if (rivalLine) {
 // drives at a claimed rider and while it carries one; not while it wanders or stands at a corner.
 // A first, lane-wide claim band was cut on 2026-11-26 as "too much noise"; this is the thin retry.
 // Opacity is higher than the racer's 0.22 because a thin line has so few pixels to carry it.
-// `?riders=classic` goes without.
+// Cut on 2026-12-28 and drawn only under `?roboclaim=classic` (`roboClaimShown`); `?riders=classic`
+// goes without either way.
 const ROBO_POINTER_COLOUR = paletteColor('roboGlow');
 const ROBO_LINE_HALF = 0.25;
 const ROBO_LINE_OPACITY = 0.7;
-const roboLines = !robotaxis || ridersClassic ? [] : robotaxis.state.robos.map(() => {
+const roboLines = !robotaxis || ridersClassic || !roboClaimShown ? [] : robotaxis.state.robos.map(() => {
   const line = createRouteLine(scene, { halfWidth: ROBO_LINE_HALF });
   line.setColor(PALETTE.roboGlow);
   line.setOpacity(ROBO_LINE_OPACITY);
@@ -6700,18 +6749,21 @@ function updateShiftStart() {
   if (fares.state.gameOver || taxi.crashed) { shiftStartDue = null; return; }
   // None of the wait comes out of the shift.
   waves.rewind();
-  if (performance.now() < shiftStartDue || taxi.hopFrom != null || taxi.staged) return;
+  // Out of the garage: once the street has faded in, however long the black was held for it.
+  if (shiftAtDoor && wipe?.covering()) { shiftStartDue = performance.now() + WIPE_IN_MS; return; }
+  if (performance.now() < shiftStartDue || taxi.hopFrom != null || (taxi.staged && !shiftAtDoor)) return;
   shiftStartDue = null;
   const { wave } = waves.state;
   shiftStart.show({ shift: wave, first: wave === startWave, quota: timedQuotaFor(wave), seconds: shiftClockFor(wave) });
 }
 
-// `?shopride=classic`: the Shop button cuts to black and into the room, without the drive in.
+// `?shopride=classic`: the Shop button goes through black into the room, without the drive in.
 const shopRideClassic = new URLSearchParams(window.location.search).get('shopride') === 'classic';
 
 /**
- * The Shop button: a jump cut from wherever the taxi is to it driving in at the garage door
- * (`opening.ride`), through black into the room, then out of its door as after any visit. The bank's rider comes along if they are aboard: off duty there is
+ * The Shop button: through black from wherever the taxi is to it driving in at the garage door
+ * (`opening.ride`), through black again into the room, then out of its door as after any visit. The
+ * first of those was a bare jump cut, which Tyler found jarring (2026-12-28). The bank's rider comes along if they are aboard: off duty there is
  * no clock for the visit to hold on them, which is what `canRepair` refuses a drive in for.
  */
 function jumpToShop() {
@@ -6722,12 +6774,13 @@ function jumpToShop() {
     depotRun.abandon();
     depotRun.arm(true);
     depotRun.arrive(0, 'near');
-    // The joystick's wider frame eases off (the frame loop); under a jump cut it is gone at once.
+    // The joystick's wider frame eases off (the frame loop); under a cut it is gone at once.
     quarterScale = 1;
     if (shopRideClassic) opening.goInside();
     else opening.ride(() => { if (!wipe?.cut(opening.goInside)) opening.goInside(); });
   };
-  if (!wipe || !shopRideClassic) go(); else wipe.cut(go);
+  // A press while something else is fading is swallowed, rather than jumping under half a fade.
+  if (wipe) wipe.cut(go); else go();
 }
 
 /** Whether a tap on the depot would be taken right now — `sendForRepairs`'s refusals, and the picker's. */
@@ -6801,6 +6854,8 @@ createPicker(
     // out of the wait. Only once the vignette owns the camera, as the opening's skip is.
     // The Shop button's drive in is on its way to the shop, so a tap there goes inside instead.
     if (opening?.cutIn()) return;
+    // And one that sends the next shift's screen off, over the garage door, is not also the skip.
+    if (opening?.visiting() && (shiftHoldsDoor() || (shiftStart?.scale() ?? 1) < 1)) return;
     if (opening?.visiting() && opening.holdsCamera() && !JOB_KINDS.has(kind)) {
       if (wipe) wipe.cut(() => opening.skip()); else opening.skip();
       return;
@@ -7650,7 +7705,12 @@ function offDutyPointer() {
 // the number to say. `?shiftclock=classic` is the notched bar with the mini taxi under one label.
 const makeShiftBar = waves.timed && new URLSearchParams(window.location.search).get('shiftclock') !== 'classic'
   ? createShiftMeter : createShiftBar;
-const shiftBar = hud.shiftBar && !shiftBarClassic ? makeShiftBar(hud.shiftBar) : null;
+// By default both are print: a scrap of the front page with the time and the fares made (game/shiftpaper.js, Tyler,
+// 2026-12-28). The old black start screen flies its bar into the HUD's, so it keeps the checkers.
+const shiftPaper = makeShiftBar === createShiftMeter
+  && new URLSearchParams(window.location.search).get('shiftpaper') !== 'classic'
+  && new URLSearchParams(window.location.search).get('shiftstrips') !== 'classic';
+const shiftBar = hud.shiftBar && !shiftBarClassic ? (shiftPaper ? createShiftPaper : makeShiftBar)(hud.shiftBar) : null;
 // A timed shift opens on its own screen: the fares it needs, its clock, and this bar big under them,
 // which then flies up into place (game/shiftstart.js, Tyler, 2026-12-26). `?shiftstart=classic` is the
 // compact caption over live play.
@@ -9006,6 +9066,8 @@ const BRAKE_SKID_V = 2.5;
 // drop-off rather than crawl there.
 let driftTapAt = -Infinity;
 let driftsPaid = 0;
+// ...and the drifts that paid nothing, on a taxi without the chrome wheels (`plainDrifts`, game/freedrive.js).
+let driftsSeen = 0;
 // And the handbrake U-turn's exit kick (`car.spinKicks`), which borrows the drift's.
 let spinKicksFelt = 0;
 // The same tally-and-catch-up for the taxi's overtakes (`car.overtakes` in sim/traffic.js).
@@ -11111,6 +11173,7 @@ function resetRun({ toTitle = false } = {}) {
   traffic.setTaxiHighlight(0);
   taxiFlashAge = null;
   driftsPaid = taxi.drifts;
+  driftsSeen = taxi.plainDrifts ?? 0;
   spinKicksFelt = taxi.spinKicks ?? 0;
   overtakesFelt = taxi.overtakes;
 
@@ -11131,6 +11194,7 @@ function resetRun({ toTitle = false } = {}) {
   slobber.reset();
   mohawk.reset();
   fez.reset();
+  bobbles.reset();
   paintTrail.reset();
   waves.reset();
   shiftDone?.reset();
@@ -11140,6 +11204,7 @@ function resetRun({ toTitle = false } = {}) {
   failStripAt = null;
   shiftStart?.reset();
   shiftStartDue = null;
+  shiftAtDoor = false;
   shopDue = false;
   shopVisited = 0;
   shiftEarnedFrom = 0;
@@ -11928,6 +11993,11 @@ function tick() {
       barkFlames(car);
     }
   }
+  if ((traffic.taxi.plainDrifts ?? 0) > driftsSeen) {
+    // No boost and nothing on the meter, but a thrill seeker who asked for a drift has had one.
+    driftsSeen = traffic.taxi.plainDrifts;
+    if (!fares.state.gameOver && fares.job()) fares.moveLanded('drift');
+  }
   if (traffic.taxi.drifts > driftsPaid) {
     driftsPaid = traffic.taxi.drifts;
     // The exit kick (DRIFT_EXIT in sim/traffic.js) has to read at a glance — playtesting said it
@@ -12340,7 +12410,7 @@ function tick() {
     // A getaway over before dispatch got a word in — a wreck in the first second and a half — has
     // nothing left to call in.
     if (radioIn <= 0 && robbery?.state.alarmed && !fares.state.gameOver) {
-      radio?.show(ROBBERY_CALL, copNearestBank());
+      if (copChat) radio?.show(ROBBERY_CALL, copNearestBank());
     }
   }
 
@@ -12361,10 +12431,11 @@ function tick() {
     }
     if (type === 'pickup') {
       boardSound();
-      // Beat a robo-taxi to the rider it had locked on to: a combo (COMBO_STEPS.snatch). Read before
+      // Picking up a rider the taxi bumped out of a robo-taxi (`spilled`) is Snatched! (Tyler,
+      // 2026-12-28: "when you bump a robo with a rider and steal their rider"; COMBO_STEPS.snatch).
+      // `?roboclaim=classic` also pays it for beating one to the rider it had locked on to: read before
       // the robots' next update, which is what lets go of the claim on a rider who has left the board.
-      // A rider tipped out of a rammed robo-taxi (`spilled`) is the same win, taken the hard way.
-      if (riderRace() && (robotaxis?.claimOf(fare) || fare.spilled)) landCombo('snatch');
+      if (riderRace() && (fare.spilled || (roboClaimShown && robotaxis?.claimOf(fare)))) landCombo('snatch');
       if (fare.santa) popLabel('Ho ho ho!');
       // Special riders say what they want on the way in (game/specialriders.js).
       if (fare.party > 1) popLabel(`Party of ${fare.party}!`, 'is-special');
@@ -12597,6 +12668,7 @@ function tick() {
   slobber.update(dt, drool(traffic.taxi, traffic.tongueTip, dog.slobber));
   mohawk.update(dt);
   fez.update(dt);
+  bobbles.update(dt);
   traffic.setTaxiCoat(waves.state.wave);   // the chameleon paint: new colours every shift
 
   // The package courier. Ticked after the fare loop so its spawn placement sees this frame's fare
@@ -12782,17 +12854,17 @@ function tick() {
   // what keeps an off-screen fare findable at all.
   const aboard = fares.carrying();
   rideChip.update(aboard, aboard && fares.colorOf(aboard));
-  // A rider a robo-taxi is after points in its cyan off-screen too, so a robot heading for one of
-  // your riders shows from the edge of the frame (Tyler, 2026-11-27).
+  // `?roboclaim=classic`: a rider a robo-taxi is after points in its cyan off-screen too, so a robot
+  // heading for one of your riders shows from the edge of the frame (Tyler, 2026-11-27).
   // `farePointers` reads a THREE.Color (`getHexString`), so the cyan is one too — a palette hex
   // string here took the whole frame loop down on the first lock (Tyler's phone, 2026-11-27).
-  const pointerColour = (f) => (f.offDuty ? f.colour : f.stage === 'waiting' && riderRace() && robotaxis?.claimOf(f)
+  const pointerColour = (f) => (f.offDuty ? f.colour : roboClaimShown && f.stage === 'waiting' && riderRace() && robotaxis?.claimOf(f)
     ? ROBO_POINTER_COLOUR : fares.colorOf(f));
   // With the cab empty, an off-duty event's nearest mark takes the drop-off's big arrow: the next
   // lunch order's pad. A stand-in shaped like a riding fare, which is all the arrows read.
   farePointers.update(aboard ?? offDutyPointer(), fares.state.gameOver ? [] : fares.waitingAll(), pointerColour, traffic.taxi);
-  // The race's lock-on: a rider a robo-taxi is after wears its cyan on their disc. The first lock
-  // of a run is shown rather than just painted (`startLockBeat`): the disc stays its own colour
+  // The race's lock-on, under `?roboclaim=classic`: a rider a robo-taxi is after wears its cyan on
+  // their disc. The first lock of a run is shown rather than just painted (`startLockBeat`): the disc stays its own colour
   // until the camera, following the robo-taxi, brings the rider into frame.
   for (const f of fares.state.fares) {
     // Every fare, not only the waiting ones: a rider snatched from a robo-taxi gets into the cab
@@ -12805,7 +12877,7 @@ function tick() {
       if (lockBeatOn && !lockTaught) startLockBeat(f, robo);
     }
     const held = lockBeat?.fare === f && !lockBeat.landed;
-    f.slot.marker.setClaimed?.(Boolean(robo) && !held);
+    f.slot.marker.setClaimed?.(roboClaimShown && Boolean(robo) && !held);
   }
   // After the police update above, so the wash is aimed at where the cruiser is this frame rather
   // than trailing it by one.

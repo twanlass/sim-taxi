@@ -20,6 +20,8 @@ final class DeckCard {
     /// Coming back from the bottom of the stack to the top of it (`GarageDeck.previous`): behind the others until it is clear.
     var under = false
     var to: (x: Double, y: Double, r: Double, s: Double)
+    /// How much shade is on it: with no edge to a card, the ones further down the stack are told apart by it.
+    var shade = 0.0
     /// Over the taxi, far enough that letting go puts it on.
     var trying = false
     /// Face up at 1 and face down at 0, for a card out of the pack.
@@ -47,9 +49,9 @@ final class DeckCard {
 
 final class GarageDeck: GarageMenu {
     static let PACK = "pack", STAGE = 390.0
-    static let CARD = (w: 264.0, h: 368.0)
+    static let CARD = (w: 258.0, h: 334.0)
     /// Scales: the card on top, the pack there, and one that is on the taxi.
-    static let TOP = 0.7, PACK_TOP = 0.588, PICK = 0.21
+    static let TOP = 0.75, PACK_TOP = 0.572, PICK = 0.21
     let frame = (wide: 6.73, tall: 5.96, y: 3.05)
     /// How far right letting go puts it on, and left for the next; or this fast, and at least this far.
     private static let REACH = 70.0, FLICK = (v: 0.35, d: 18.0), TRAIL = 0.11, SLOP = 7.0
@@ -169,6 +171,7 @@ final class GarageDeck: GarageMenu {
         let lean = learned || calm() || drag != nil || hide || beat >= 0.9 || idle <= 3.2 ? 0 : max(0, sin(beat / 0.9 * .pi)) * 22
         for (i, c) in deck.enumerated() where !c.held {
             c.z = 60 - i
+            c.shade = hide || c.out || c.under ? 0 : min(0.42, Double(i) * 0.14)
             if hide || clock < c.from { c.go(plan.deckX, plan.H + 190, 0, c.full); continue }
             if c.out && c.x < plan.deckX - GarageDeck.CLEAR { c.out = false }
             if c.under && c.x < plan.deckX - GarageDeck.CLEAR { c.under = false }

@@ -88,7 +88,7 @@ src/
     copshout.js         "Taxi: pull over now" over the patrol car's roof when it spots the taxi (`?copchat=classic` only)
     speech.js           the one speech bubble: pinned on its target, waiting at the edge when it's off frame
     repairclip.js       the depot's tip card clip: a smoking taxi tapped in for repairs and back out clean
-    radio.js            the dispatch bubble that says the fare who just got in is a robber
+    radio.js            the dispatch bubble that says the fare who just got in is a robber (?copchat=classic)
     robberline.js       the robber's line: the world stops, the taxi is spotlit, the robber shouts
     coplights.js        the red and blue a cop car throws on the road while a robbery runs
     cashtrail.js        banknotes out of the back of a boosting getaway

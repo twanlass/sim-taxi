@@ -1961,7 +1961,8 @@ play zoom on its own. Each adds a distinct ingredient rather than turning the la
    standing or driving — so a car one hit from the end is never seen without it. The billows above
    come and go; this is the one thing that is always there. From the same line the body **beats red**,
    twice and then a rest, every 1.5s until it is mended (`criticalPulse`; `?critpulse=classic` for
-   none). It is the car saying it needs a repair: a health bar over the roof was mocked up on
+   none). The garage runs it as well (`flash`), where the sim stands still, and it rests while a repair
+   is being tried on. It is the car saying it needs a repair: a health bar over the roof was mocked up on
    2026-12-26 and dropped, because the caret or the rider's clock is already up there.
 
 **On top of the tiers, from the first hit** (the default since PR #456; `?damage=classic` for the
@@ -2731,6 +2732,10 @@ centres it on the bed, and it climbs. At the top of the bed `launchRamp` flies `
 the cab: a projectile fitted to come down past the junction in the taxi's own lane, 9 to 13.5 up over 9.5 to 45 u/s, then the ordinary Big Air
 landing, combo and roll. At a walking pace, or steered out by the centreline, it is a parked truck.
 In `?steer=classic` the taxi goes round it like everybody else.
+
+**An amber beacon flashes on the cab roof, all the time** (Tyler, 2026-12-29: "a nice signal that it's stationary +
+call to action for players"). It is the garbage truck's, 1.5 times the size, at the same five changes a second
+(`beaconLamp` and `beaconLit` in `geometry/garbage.js`), and it glows.
 
 **The cones** are knocked flying by the taxi and are standing again once it is 70 units off.
 
@@ -3601,7 +3606,7 @@ car becomes a chasing cop (`chase = 1`, a stern chase at the taxi's junction, re
 junction). The bar, the strobe and the chirp are the whole announcement. Under `?copchat=classic`
 **"POLICE / Taxi: pull over now"** also goes up in a speech bubble over its roof (`game/copshout.js`), with
 `LOST_CALL` ("Lost the suspect. Resuming patrol.") when the chase ends — cut from the default on
-2026-10-13 as chatter. The shout was the cop talking to the player, where [dispatch's card](gameplay.md#dispatch-breaks-in) is the police
+2026-10-13 as chatter. The shout was the cop talking to the player, where [dispatch's card](gameplay-history.md#dispatch-breaks-in) is the police
 talking about them. A DOM bubble projected over the car every frame, not geometry: this one has to
 be read, and there is no font in the scene.
 

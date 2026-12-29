@@ -63,6 +63,8 @@ final class ShiftStart {
         guard let c = card, c.ms >= ShiftStartBeats.readAt, c.ms < ShiftStartBeats.flyAt else { return }
         card?.ms = ShiftStartBeats.flyAt
     }
+    /// Still being read: up, and not yet on its way off.
+    var waiting: Bool { card.map { $0.ms < ShiftStartBeats.flyAt } ?? false }
     /// The sim's time scale under it; 1 when it is not up.
     func scale() -> Double { card.map { shiftStartScale($0.ms) } ?? 1 }
     func reset() { card = nil }
@@ -95,7 +97,9 @@ extension Game {
         if taxi.crashed || fares?.state.gameOver ?? false { shiftStartDue = nil; return }
         // None of the wait comes out of the shift.
         waves.rewind()
-        if timers.now < due || taxi.hopFrom != nil || taxi.staged { return }
+        // Out of the garage: once the street has faded in, however long the black was held for it.
+        if shiftAtDoor && wipeCovering() { shiftStartDue = timers.now + Game.DOOR_WAIT; return }
+        if timers.now < due || taxi.hopFrom != nil || (taxi.staged && !shiftAtDoor) { return }
         shiftStartDue = nil
         let wave = waves.state.wave, seconds = Int(shiftClockFor(wave))
         if ShiftStrips.on { shiftStrips.show(StripNews(kind: .next, shift: wave, first: wave == waves.start, need: waves.quota(), seconds: seconds)) }
@@ -105,5 +109,24 @@ extension Game {
     func resetShiftStart() {
         shiftStart.reset()
         shiftStartDue = nil
+        shiftAtDoor = false
+    }
+
+    /// The cut's fade in (`Wipe.IN_MS`), which the screen waits out: a tap counts from then too.
+    private static let DOOR_WAIT = 300.0
+    /// main.js `leaveForShift`: Exit, behind its black, with something bought. The next shift's screen comes up
+    /// over the shut door once the street has faded in, and the door waits for it to go. Its clock is held
+    /// until the taxi is the player's (`holdFareClocks`).
+    func leaveForShift() -> Bool {
+        guard ShiftStart.on, let flow, flow.ownShiftStart, offDuty?.callBreak(0) == true else { return false }
+        flow.dropShiftCue()
+        shiftAtDoor = true
+        shiftStartDue = timers.now + Game.DOOR_WAIT
+        onSound?(.haptic("perfect"))
+        return true
+    }
+    /// From Exit until that screen is sent off.
+    var shiftHoldsDoor: Bool {
+        shiftAtDoor && (shiftStartDue != nil || shiftStart.waiting || shiftStrips.isUp(.next) && shiftStrips.card?.leaving == false)
     }
 }

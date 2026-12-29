@@ -81,6 +81,8 @@ final class HUDModel: ObservableObject {
         var fill = 1.0
         /// A cop can see the taxi, so it is not falling.
         var seen = true
+        /// They are running from it (Game/Spook.swift).
+        var scared = false
     }
     @Published var heat: HeatState? = nil
     /// The one-use item in hand (itemslot.js), over the gas.
@@ -234,7 +236,8 @@ final class HUDModel: ObservableObject {
         var id: Int
         var title: String
         var line: String
-        /// The talker's projected screen point (`at()`), for the tag; nil for no tag (`tag: false`).
+        /// The talker's projected screen point (`at()`), which the paper card stands on; under `-bubblepaper
+        /// classic`, for the tag, and nil for no tag (`tag: false`).
         var anchor: CGPoint? = nil
         /// `typing: true` roots (the tutorial, the backstory) dismiss on tap; all docked bubbles type.
         var tapDismisses = false
@@ -586,8 +589,8 @@ final class HUDModel: ObservableObject {
         dayCard = DayCard(id: nextId(), word: word, sub: sub, compact: compact)
     }
 
-    /// wipe.js `cut(atBlack, holdMs)`: fade to black in 160 ms, call `atBlack`, hold, fade back in 300.
-    /// Answers false while a cut is already covering.
+    /// wipe.js `cut(atBlack, holdMs)`: fade to black in 160 ms, call `atBlack`, hold until what is
+    /// behind it has been drawn, fade back in 300. Answers false while a cut is already covering: until it starts to lift.
     @discardableResult
     func cut(holdMs: Double = Wipe.HOLD_MS, _ atBlack: @escaping () -> Void) -> Bool {
         if wipeCovering { return false }

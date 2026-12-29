@@ -183,6 +183,42 @@ that is the one thing that should be under way before the bubble speaks.
 
 Now: [Speech bubbles](gameplay.md#speech-bubbles).
 
+**Until 2026-12-28 a line was a glass card in one fixed dock, with a tag on the talker (`?bubblepaper=classic`).** The
+Figma file's "bubble-ui" card: a caps title saying who is talking over a bold line, at the HUD's x0.652. The torn paper replaced it for
+everyone but the backstory and the New Move card. What it did:
+
+**Docked, with a tag on the talker.** The card is liquid glass: a 58% white over a heavy blur (20px,
+saturation and brightness lifted, so the city behind reads as a soft wash of colour rather than
+street), black type, a soft shadow, and a 1px rim that glints brightest at the top-left corner and a
+little at the bottom-right, with a faint glint that slowly traces the top rim (a 4-second pass, then 2.5 seconds of rest). The tag on the talker stays an opaque white disc with a dark outline.
+`?bubbleglass=classic` is the near-opaque white card it replaced. The thing a line is about — the garage, the rider, the race — is written `{garage}`
+in its source and called out in yellow type with a black outline (bare yellow on white is
+unreadable; the outline is what carries it), with one wiggle as its last letter lands.
+`?bubblestyle=classic` is the see-through black card with white type it replaced;
+`?bubblestyle=card` is the white Figma card. Every line types
+itself out behind a caret, dispatch and the racer included, and the card grows with the line rather
+than standing at its finished width; its left edge is pinned where the finished card's will be, so
+the text never shifts and the line ends centred. Picked from a round of eight looks (radio ticker,
+arcade portrait, subtitle, frosted glass, comic sticker, dash-radio LCD, speaker colour, white card). The words sit in one fixed slot, centred at the bottom with its
+lower edge 24px over the top of the Loco Mode fuel arc, and never move: a card there rises in, holds,
+and sinks away. A second card up at the same time stacks above the first. (The first build docked it
+at the top under the cash and stars; Tyler moved it down, which also puts "Hold to floor it" right
+over the pedal it means.) What the card used to stand on gets a **tag** instead: a 24px white
+disc with three typing dots and a pointer, pinned to the talker (the racer, the police car dispatch is
+talking from, the taxi the robber is in) or to the thing being pointed out (the rider's crystal, the gas
+pedal). Off screen the tag waits at the edge pointing at it, the same way the card used to. The card is
+wider than it was (300px against 178), so most lines fit on one line and it stays a short strip.
+
+Why: a card pinned to a car was the biggest moving thing on the screen, stood on the road the player was
+steering through, and slid around the glass after anything that drove out of frame (Tyler, 2026-10-20:
+"they get in the way and move a lot"). The tag keeps the one job pinning did well, saying *which* one is
+talking, which matters most for the racer now that its roof flag is gone. `?bubbles=dock` drops the tag; `?bubbles=classic` is the pinned card.
+
+The racer's "Yep" and "Nope" were cards of their own stacked under it, lined up with its left edge (Tyler: "Stack em
+vertical, left aligned with the speech bubble; style both like speech bubbles"). Each popped in under the stack and lifted the card
+by the room it took, on a slightly under-damped spring (`REPLY_*` in game/speech.js; Tyler: "Yep pops up and it pushes that up, and
+then Nope pops up and that pushes it up further").
+
 **Until 2026-10-24 the docked card was a near-opaque white (`?bubbleglass=classic`):** 90% white
 over a 12px blur, with a hairline ring for an edge. At 90% the blur was all but invisible; Tyler
 asked for something closer to iOS liquid glass, so the white came down to 58%, the blur up to 20px,
@@ -971,7 +1007,24 @@ target, no board change, standing outside the bank all run.
 
 ### Dispatch breaks in
 
-Now: [Dispatch breaks in](gameplay.md#dispatch-breaks-in).
+**Cut 2026-12-28 (`?copchat=classic`), with the cops' other bubbles.** See [the bank job](gameplay.md#the-bank-job). What it did:
+
+`game/radio.js`. A beat after the robber's line is cleared, a [bubble](gameplay.md#speech-bubbles) pinned on
+the robbery's cop car nearest the bank: "POLICE DISPATCH / 10-65 in progress!" The police come in
+just off screen near the bank, so the call usually opens waiting at the screen's edge with its
+pointer aimed at them — the first word the player gets about which way the police are coming from.
+Under `?copchat=classic` (#492), a patrol cruiser that loses the taxi also says "POLICE / Lost the
+suspect. Resuming patrol." from its own roof; by default the chase ends with the bar going dark.
+
+The robber's line says *who* got in; this says what it means — the police are coming.
+
+It is the same bubble as the tutorial's, minus everything that asks something of the player:
+
+- **No spotlight.** The getaway's clock has just started; dimming the city over the
+  getaway spends it.
+- **No tap.** `pointer-events: none`, and it leaves on its own after `RADIO_LINGER` (3.2s of game
+  time, so a pause holds it). The next tap is on the road, routing the getaway, and a bubble that
+  caught it would cost the second this event is about.
 
 It was pinned on the taxi at first, which read as the taxi calling the police on itself. Under
 `?copchat=classic`, a patrol cruiser that loses the taxi also says "POLICE / Lost the suspect.
@@ -1696,6 +1749,32 @@ Tyler cut the bar and the ending on 2026-11-30 ("Let's kill the ride share bar. 
 adding / removing robos for challenge"), with a better round-over mechanic, maybe timed shifts, to
 come. The fleet following the player is what stayed.
 
+## The robo-taxi lock-on marks
+
+Cut on 2026-12-28 after a playtest; `?roboclaim=classic` (web only) draws them all. As they were:
+
+**The lock-on is the rider's own disc turning cyan** (`setClaimed` in game/faremarker.js, set from
+main.js off `robotaxis.claimOf`): the robot's colour replaces the clock's hue on the disc, and the
+crystal keeps the clock. One mark that changes colour rather than a second ring stacked round it
+(Tyler, 2026-11-26: the stacked ring was "duplicative"). Tried and cut the same day: the robot's
+route laid on the road as a cyan route band ("too much noise"), the robo-taxi picture over the
+rider's crystal ("looks too much like a real one"), and a heavy second cyan ring that snapped in on
+the claim and beat faster as the robot closed.
+
+**A locked rider's pie goes cyan too** (Tyler, 2026-11-27), not only the disc: the slices still
+drain, so the clock reads off the pie's shape while its colour says "a robot is coming".
+
+**A thin cyan route line** (main.js `roboLines`, ~4px, the
+taxi's band at `halfWidth` 0.25) runs from each car to the rider it has claimed and then to their
+drop-off, as the taxi's does; none while it wanders. A lane-wide claim band was cut the day before
+as noise; this is the thin retry (Tyler, 2026-11-27).
+
+**Win it and it is a combo.** Picking up a rider a robo-taxi had locked on to lands **Snatched!**, a
+half step on the [combo meter](#the-combo-meter) like an overtake (`COMBO_STEPS.snatch`, main.js on
+the pickup event; Tyler, 2026-11-26). It is the payoff for taking the race rather than a free rider,
+and it goes through the meter rather than the price because the meter is where a fare gets its
+value.
+
 ## The first-lock follow-cam
 
 From 2026-11-30 to 2026-12-04 the first robo-taxi lock of a run cut the camera out to the robo-taxi
@@ -1875,3 +1954,22 @@ moved by a transform, so it lands exactly wherever the HUD's is. A new player's 
 a drop-off, so its screen waits 1.1 s for the payout (`FIRST_SHIFT_WAIT`), and any shift's waits for a taxi in the air to
 land; the clock is held at full meanwhile (`waves.rewind`). `?shiftstart=classic` is the compact
 caption over live play.
+
+## The Shop pill (until 2026-12-28)
+
+Now: [Survival waves](gameplay.md#survival-waves).
+
+The off-duty Shop button was a taxi yellow pill, 132 x 54 px, with a 2 px black line and "Shop" in the HUD's bold face. The
+torn scrap replaced it once the strips either side of the break, the item button and the bubbles were all newspaper.
+`?shopbutton=classic` brings it back.
+
+## The checker shift meter (until 2026-12-28)
+
+Now: [The shift meter](gameplay.md#the-shift-meter).
+
+`?shiftpaper=classic` (game/shiftmeter.js, Tyler, 2026-12-26): the seconds left as a plain number, and beside it how many
+of the shift's fares were made, as one strip of taxi checkers with a white tick between fares. A drop-off slid the yellow
+on to the next tick; fares over the quota showed as "+1" after the strip. The checkers were fitted to whole pairs between
+ticks (`checkerWidth`), so eight fares cut the strip as cleanly as three. Short of the quota the number went red at 20 s
+and the missing fares blinked red under the clock; with it in, number and strip went green. The alarm clock was
+red with silver bells.

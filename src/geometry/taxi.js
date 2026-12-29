@@ -20,7 +20,7 @@ import { SIDE_PIPE, STREET_DOOR_X, streetParts, STREET_LAMPS, MONSTER, monsterWh
 import { BEACON, BEACON_BESIDE, BEACON_ON_MOHAWK, beaconGeometry, beaconLeadGeometry, beaconLampGeometry, beaconLampMaterial } from './beacon.js';
 import {
   GOOSE, ROOF_BACK, ROOF_FRONT, DISCO, DISCO_R, BY_SEAT, gooseBodyGeometry, gooseNeckGeometry, gooseHeadGeometry,
-  gooseJawGeometry, discoPostGeometry, discoBallGeometry, HATS,
+  gooseJawGeometry, discoPostGeometry, discoPlateGeometry, discoBallGeometry, HATS,
 } from './rooftoys.js';
 import { mirrorBallMaterial } from './mirrorball.js';
 import { unlitMaterial } from '../util/geo.js';
@@ -29,14 +29,13 @@ import { SEAT, SEAT_COIL, seatBaseGeometry, seatGeometry, seatSpringGeometry, se
 import { paintPipeGeometry, inkPipes } from './paintpipe.js';
 import { spoilerGeometry } from './spoiler.js';
 import { magnetGeometry, magnetMountGeometry, MAGNET_FOOT } from './magnet.js';
-import {
-  OIL, OIL_HINGE, OIL_TIP, oilBoxGeometry, oilPlateGeometry, oilNozzleGeometry, oilStreamGeometry,
-} from './oilplate.js';
+import { OIL, OIL_HINGE, OIL_TIP, oilRackGeometry, oilCanGeometry, oilStreamGeometry } from './oilcan.js';
 import { flexTo } from './flex.js';
 import { dogEarGeometry, dogIdle, dogTongueGeometry, EAR, earCurve, tongueCurve } from './dogears.js';
 import { SKIS, taxiSkiRackGeometry } from './skirack.js';
 import { bendCrest, crestGeometry, crestIdle } from './mohawk.js';
 import { fezIdle, tasselCurve, tasselGeometry } from './fez.js';
+import { bobblesGeometry, bobblesStill, swingBobbles } from './bobbles.js';
 import {
   GLOVE, LEAVE, coilSqueeze, gloveSpringGeometry, gloveFistGeometry, glovePlateGeometry,
 } from './boxingglove.js';
@@ -660,7 +659,7 @@ export function createTaxiMesh() {
     rockMagnet: upgrades.rockMagnet,
     /** The roof goose's joints (game/goose.js), the mirror ball's turn (game/disco.js), the paint's set. */
     poseGoose: upgrades.poseGoose,
-    /** The oil slick's plate, nozzle and stream (game/oilslick.js). */
+    /** The oil slick's can and stream (game/oilslick.js). */
     poseOil: upgrades.poseOil,
     spinDisco: upgrades.spinDisco,
     /** The fake siren's lamp, 0 out to 1 lit (game/fakesiren.js), and the mesh of it for the bloom. */
@@ -673,6 +672,8 @@ export function createTaxiMesh() {
     setMohawk: upgrades.setMohawk,
     /** The fez's tassel (game/fez.js). */
     setFez: upgrades.setFez,
+    /** The sombrero's balls (game/bobbles.js). */
+    setBobbles: upgrades.setBobbles,
     setCoat: upgrades.setCoat,
     /** The fake siren's cop paint, over whatever paint is on (`createChameleon`). */
     setWash: upgrades.setWash,
@@ -894,25 +895,23 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     trunkLoad.position.set(bootX - bootX * c - BODY_TOP * s, BODY_TOP + bootX * s - BODY_TOP * c, 0);
     trunkLoad.scale.setScalar(1);
   };
-  // The oil slick's works (geometry/oilplate.js), over the back bumper and on the body, so a bumper knocked off
-  // leaves them there. The plate turns on its top edge, and the nozzle and what it pours slide out together.
+  // The oil slick's can and its rack (geometry/oilcan.js), over the back bumper and on the body, so a bumper knocked
+  // off leaves them there. The can tips out over its bottom edge.
   const oilRig = new THREE.Group();
   oilRig.name = 'taxi-oil';
   group.add(oilRig);
-  const oilBox = mesh('taxi-part-oil-box', oilRig);
-  const oilPlate = mesh('taxi-part-oil-plate', oilRig);
-  oilPlate.position.set(OIL_HINGE.x, OIL_HINGE.y, 0);
-  const oilNozzle = mesh('taxi-part-oil-nozzle', oilRig);
+  const oilRack = mesh('taxi-part-oil-rack', oilRig);
+  const oilCan = mesh('taxi-part-oil-can', oilRig);
+  oilCan.position.set(OIL_HINGE.x, OIL_HINGE.y, 0);
   const oilStream = mesh('taxi-part-oil-stream', oilRig);
-  const poseOil = ({ flip = 0, out = 0, pour = 0, t = 0 } = {}) => {
-    // -z swings a plate that hangs off its top edge out behind the car and up.
-    oilPlate.rotation.z = -OIL.open * flip - 0.09 * pour * Math.sin(t * 41);
-    oilNozzle.position.x = -OIL.out * out;
+  const poseOil = ({ tip = 0, pour = 0, t = 0 } = {}) => {
+    // +z swings a can that stands on the hinge out behind the car and down.
+    oilCan.rotation.z = OIL.open * tip + 0.05 * pour * Math.sin(t * 41);
     setShown(oilStream, fitted.oil > 0 && pour > 0);
     if (!(pour > 0)) return;
     // Glugs, and trails back as it falls.
     const fat = 1 + 0.28 * Math.sin(t * 34);
-    oilStream.position.set(OIL_TIP.x + 0.02, OIL_TIP.y, 0);
+    oilStream.position.set(OIL_TIP.x, OIL_TIP.y, OIL_TIP.z);
     oilStream.scale.set(fat, OIL_TIP.y * pour, fat);
   };
   // The roof's fun parts (geometry/rooftoys.js). The goose is jointed: the whole bird turns on the roof,
@@ -940,6 +939,8 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
   discoRig.rotation.z = DISCO.tilt;
   group.add(discoRig);
   const discoPost = mesh('taxi-part-disco', discoRig);
+  // Turned back by as much as the rig leans, so it lies flat on the roof.
+  const discoPlate = mesh('taxi-part-disco-plate', discoRig);
   const discoBall = mesh('taxi-part-disco-ball', discoRig);
   discoBall.position.y = DISCO.up;
   // The one part that is not on the shell's paint: a tile is a mirror, and shows the street (or the garage).
@@ -1019,6 +1020,12 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     tasselCurve(tasselPose, hats.fez.parent === seatFrame ? -1 : 1, tieBend, tieAcross);
     flexTo(tassel.geometry, ...tieBend, null, 1, tieAcross);
   };
+  // The sombrero's balls on their strings, the same.
+  const rim = new THREE.Group();
+  hats.sombrero.add(rim);
+  const bobbles = mesh('taxi-part-sombrero-balls', rim);
+  let bobbleLean = bobblesStill();
+  const placeBobbles = () => { if (fitted.sombrero) swingBobbles(bobbles.geometry, bobbleLean); };
   const poseGoose = ({ yaw = 0, pitch = 1.25, neck = GOOSE.rest, jaw = 0, level = 1, head = 1 } = {}) => {
     goose.rotation.y = yaw;
     gooseHead.position.set(Math.cos(pitch) * neck, Math.sin(pitch) * neck, 0);
@@ -1057,6 +1064,7 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     goose.position.x = seatOn ? BY_SEAT.goose : ROOF_BACK;
     discoRig.position.x = seatOn ? BY_SEAT.disco : DISCO.x;
     discoRig.rotation.z = seatOn ? BY_SEAT.tilt : DISCO.tilt;
+    discoPlate.rotation.z = -discoRig.rotation.z;
     const santa = Boolean(hat) && !(back || fitted.disco || fitted.skis || worn);
     if (hat) hat.anchor.visible = santa;
     // The sign makes way for what stands up straight behind it, and comes off for a hat on the roof itself. Beside
@@ -1221,12 +1229,11 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
       setShown(jetMount, fitted.jet > 0);
       if (!fitted.jet) for (const m of jetFlames) m.visible = false;
       if (fitted.oil) {
-        wear(oilBox, get('oil-box', oilBoxGeometry));
-        wear(oilPlate, get('oil-plate', oilPlateGeometry));
-        wear(oilNozzle, get('oil-nozzle', oilNozzleGeometry));
+        wear(oilRack, get('oil-rack', oilRackGeometry));
+        wear(oilCan, get('oil-can', oilCanGeometry));
         wear(oilStream, get('oil-stream', oilStreamGeometry));
       }
-      for (const m of [oilBox, oilPlate, oilNozzle]) setShown(m, fitted.oil > 0);
+      for (const m of [oilRack, oilCan]) setShown(m, fitted.oil > 0);
       poseOil();
       if (fitted.goose) {
         wear(gooseBody, get('goose', gooseBodyGeometry));
@@ -1238,9 +1245,11 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
       if (fitted.goose) poseGoose();
       if (fitted.disco) {
         wear(discoPost, get('disco', discoPostGeometry));
+        wear(discoPlate, get('disco-plate', discoPlateGeometry));
         wear(discoBall, get('disco-ball', discoBallGeometry));
       }
       setShown(discoPost, fitted.disco > 0);
+      setShown(discoPlate, fitted.disco > 0);
       setShown(discoBall, fitted.disco > 0);
       if (fitted.skis) wear(skis, get('skis', taxiSkiRackGeometry));
       setShown(skis, fitted.skis > 0);
@@ -1262,12 +1271,15 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
       setShown(crest, fitted.mohawk > 0);
       if (fitted.fez) wear(tassel, get('fez-tassel', tasselGeometry));
       setShown(tassel, fitted.fez > 0);
+      if (fitted.sombrero) wear(bobbles, get('sombrero-balls', bobblesGeometry));
+      setShown(bobbles, fitted.sombrero > 0);
       if (fitted.life) wear(halo, get('life', haloGeometry));
       setShown(halo, fitted.life > 0);
       dressRoof();
       placeDog();
       placeCrest();
       placeTassel();
+      placeBobbles();
     },
     updatePaint: (yaw) => paint.update(yaw),
     setGlove(out, sway = null) {
@@ -1304,6 +1316,7 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     poseOil,
     setMohawk(poses) { crestPose = poses; placeCrest(); },
     setFez(pose) { tasselPose = pose; placeTassel(); },
+    setBobbles(lean) { bobbleLean = lean; placeBobbles(); },
     spinDisco(angle) { discoBall.rotation.y = angle; },
     setBeacon(level) { if (fitted.siren || level === 0) setShown(beaconLamp, level > 0); },
     beaconLamp,

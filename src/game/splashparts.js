@@ -3,6 +3,7 @@ import { DISCO_R } from '../geometry/rooftoys.js';
 import { dogIdle } from '../geometry/dogears.js';
 import { SPIKE_COUNT } from '../geometry/mohawk.js';
 import { fezIdle } from '../geometry/fez.js';
+import { BOBBLES, bobblesStill } from '../geometry/bobbles.js';
 import { createSparkles } from './sparkles.js';
 import { jetLit } from './jet.js';
 import { PARTS } from './upgrades.js';
@@ -97,8 +98,8 @@ export function wearSplashPart(taxi, id, at) {
       flames.forEach((m, n) => { m.visible = n === lit?.n; });
       if (lit) flames[lit.n].scale.set(lit.long, lit.wide, lit.wide);
     },
-    // The plate flaps up as it lands, and the nozzle has a look out as it burns away. Nothing pours.
-    oil: (p) => taxi.poseOil({ flip: Math.min(1, 0.35 * p.up + 0.7 * Math.abs(p.ring) + p.drag), out: p.drag }),
+    // The can rocks out of its rack as it lands, and leans back as it burns away. Nothing pours.
+    oil: (p) => taxi.poseOil({ tip: Math.min(1, 0.12 * p.up + 0.3 * Math.abs(p.ring) + 0.3 * p.drag) }),
     disco: (p, t) => taxi.spinDisco(t * 2.6),
     // Bolted down, so it only rattles.
     skis: (p) => {
@@ -157,6 +158,18 @@ export function wearSplashPart(taxi, id, at) {
       lift: still.lift + 1.6 * p.up + 0.5 * Math.abs(p.ring) + (1.1 + 0.12 * Math.sin(t * 21)) * p.drag,
       trail: 0.25 * p.ring,
     });
+  };
+  // The balls stand out all round on the way down, bounce as it lands, and stream back as it goes.
+  moves.sombrero = (p, t) => {
+    hat(p);
+    const lean = bobblesStill();
+    for (let k = 0; k < BOBBLES.count; k++) {
+      const a = (k / BOBBLES.count) * Math.PI * 2;
+      const out = 1.05 * p.up + 0.45 * Math.abs(p.ring);
+      lean[k * 2] = Math.cos(a) * out - (0.85 + 0.1 * Math.sin(t * 19 + k * 1.3)) * p.drag;
+      lean[k * 2 + 1] = Math.sin(a) * out + 0.1 * p.drag * Math.sin(t * 15 + k * 2.1);
+    }
+    taxi.setBobbles(lean);
   };
   const move = moves[id] ?? (PARTS.find((q) => q.id === id)?.spot === 'hat' ? hat : null);
   return (t, pose) => move?.(splashPartPose(t, at), t, pose);

@@ -255,6 +255,12 @@ const VIP_SPAWNS = typeof location !== 'undefined'
 // (`luggageRng`) so handing out bags does not reshuffle where riders spawn. `?luggage=classic`
 // (`LUGGAGE=classic` headless) leaves every rider empty-handed.
 const LUGGAGE_SHARE = 0.4;
+// Once its owner is getting into a car the bag shrinks away in the hand, and stays away: not in the
+// ejector seat, not on the magnet, and not at the drop-off (Tyler, 2026-12-29, over a duffel floating
+// a head's height behind a rider in the seat: "hide luggage when riders hop on the taxi, regardless if
+// they ride inside, on a magnet, or an ejector chair. Simplifies the visuals too"). Shrunk rather than
+// faded, because the ink outline is drawn round a see-through bag as firmly as round a solid one.
+const STOW_SECONDS = 0.3;
 const LUGGAGE_ON = typeof location !== 'undefined'
   ? new URLSearchParams(location.search).get('luggage') !== 'classic'
   : globalThis.process?.env?.LUGGAGE !== 'classic';
@@ -2644,6 +2650,7 @@ export function createFareSystem(rng, scene, {
       ejector?.release(slot.passenger.standing);
     }
     if (!drop) slot.passenger.standing?.rest?.();
+    slot.passenger.standing?.stowLuggage?.(0);   // a trip shorter than STOW_SECONDS
     // A group's friends get out with the leader and run to their own spots on this kerb.
     if (slot.party?.count()) {
       const { sx, sz } = cornerSigns(target.i, target.j);
@@ -2790,6 +2797,7 @@ export function createFareSystem(rng, scene, {
       }
       if (e.stolen) {
         const s = e.stolen;
+        standing?.stowLuggage?.(1 - e.elapsed / STOW_SECONDS);
         standing?.board?.(t, s.rx, s.rz, s.ix, s.iz);
         if (e.slot.party?.count()) e.slot.party.board(t, s.rx, s.rz, s.ix, s.iz);
         if (t >= 1 && e.ride) {
@@ -3079,6 +3087,7 @@ export function createFareSystem(rng, scene, {
       if (fare.stage === 'riding') {
         fare.slot.destination.ring.update(state.elapsed);
         fare.ridingFor += dt;
+        passenger.standing?.stowLuggage?.(1 - fare.ridingFor / STOW_SECONDS);
         // A thrill seeker waiting on their move runs out of patience (THRILL_PATIENCE) and names
         // the drop-off anyway, untipped. Held with the fare clocks (a pause, the tutorial).
         if (fare.veiled && !state.paused) {

@@ -168,7 +168,7 @@ final class Glove {
                 continue
             }
             // Nose to the near end of the other car, roughly: its length along the taxi's line.
-            let otherHalf = (other.isTruck ? TRUCK_LEN : CAR_LEN) / 2
+            let otherHalf = lengthOf(other) / 2
             let along = abs(on)
             let reach = CAR_LEN / 2 + otherHalf * along + (CAR_W / 2) * (1 - along)
             let gap = ahead - reach

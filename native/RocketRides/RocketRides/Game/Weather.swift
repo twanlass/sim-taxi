@@ -7,26 +7,31 @@ import Foundation
 let WEATHER_KINDS = ["sun", "squall", "snow"]
 /// What follows each kind, as weights in `KINDS` order (untuned first guesses, as on the web).
 let WEATHER_NEXT: [String: [Double]] = [
-    "sun": [0.4, 0.35, 0.25],
-    "squall": [0.45, 0.25, 0.3],
-    "snow": [0.5, 0.2, 0.3],
+    "sun": [0.45, 0.4, 0.15],
+    "squall": [0.5, 0.3, 0.2],
+    "snow": [0.6, 0.3, 0.1],
 ]
 let SPELL_MIN = 70.0
 let SPELL_MAX = 130.0
+/// A snow spell's own length: long enough to finish building.
+let SNOW_MIN = 180.0
+let SNOW_MAX = 240.0
 /// Seconds for the snowstorm's sky, flakes and lights to come in, and to go.
 let SNOW_IN = 30.0
 let SNOW_OUT = 12.0
 /// How fast the snow's edge travels out from where it starts, units a second.
-let SNOW_SPREAD = 1.6
+let SNOW_SPREAD = 2.4
 /// How fast it deepens where it has been lying, per second of snowfall.
-let SNOW_RATE = 0.012
+let SNOW_RATE = 0.0035
+/// The depth a snow opens on: still nothing to see, but not 45 s of flakes over bare ground first.
+let SNOW_LAID = 0.15
 let SNOW_COVER_MAX = 1.1
-let SNOW_MELT = 2 * SNOW_RATE
+let SNOW_MELT = 0.012
 private let START_OUT = 0.7
 /// Santa's snow (`snowIn`): the depth builds this many times faster and the sky comes in over
-/// `RUSH_SKY` seconds, so the edge crosses the island inside the break.
-private let RUSH = 9.0
-private let RUSH_SKY = 5.0
+/// `RUSH_SKY` seconds, so it builds through the break and the collecting.
+private let RUSH = 3.5
+private let RUSH_SKY = 9.0
 private let DEPTH_MAX = SNOW_COVER_MAX + (SNOW_RATE / SNOW_SPREAD) * 2 * hypot(HALF_SPAN_X, HALF_SPAN_Z)
 /// The Settings page's hidden Fast weather row: the clock at 4x.
 let WEATHER_FAST = 4.0
@@ -91,7 +96,8 @@ final class WeatherTurn {
     private func start(_ next: String) {
         let was = state.kind
         state.kind = next
-        state.until = state.clock + SPELL_MIN + pick() * (SPELL_MAX - SPELL_MIN)
+        let (lo, hi) = next == "snow" ? (SNOW_MIN, SNOW_MAX) : (SPELL_MIN, SPELL_MAX)
+        state.until = state.clock + lo + pick() * (hi - lo)
         // A fresh start only on bare ground: snow coming back builds on what is still lying.
         if next == "snow" && state.depth <= 0 { aim() }
         if next == "squall" && was != "squall" { state.opened += 1 }
@@ -102,7 +108,7 @@ final class WeatherTurn {
         state.clock += dt
         if state.clock >= state.until { start(choose(WEATHER_NEXT[state.kind]!)) }
         let snowing = state.kind == "snow"
-        state.depth = snowing ? min(DEPTH_MAX, state.depth + (state.rush ? SNOW_RATE * RUSH : SNOW_RATE) * dt) : max(0, state.depth - SNOW_MELT * dt)
+        state.depth = snowing ? min(DEPTH_MAX, max(SNOW_LAID, state.depth) + (state.rush ? SNOW_RATE * RUSH : SNOW_RATE) * dt) : max(0, state.depth - SNOW_MELT * dt)
         state.snow = snowing ? min(1, state.snow + dt / (state.rush ? RUSH_SKY : SNOW_IN)) : max(0, state.snow - dt / SNOW_OUT)
         state.closed = state.kind != "squall"
     }

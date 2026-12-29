@@ -28,10 +28,10 @@ import { createSpeech } from './speech.js';
 
 /** What the robber shouts. One per robbery, drawn off the run's own seed. */
 export const ROBBER_LINES = [
-  'Get me outta here!!!',
-  "LET'S GO! COPS ARE EVERYWHERE!",
-  'Drive! DRIVE! Step on it!',
-  "Don't just sit there — floor it!",
+  'Get me {outta here!!!}',
+  "LET'S GO! COPS ARE {EVERYWHERE!}",
+  '{Drive!} DRIVE! Step on it!',
+  "Don't just sit there — {floor it!}",
 ];
 
 // Who is talking, in the bubble's title.
