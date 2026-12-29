@@ -3670,9 +3670,12 @@ plain still.
   Apple TV up opens it and ✕ or ○ closes it.
 - **The exhaust flames are on the tape** as `PlumeTapeNode`s (`Game/GuestTape.swift`): `LocoFlame` poses its kit nodes
   from its own state each frame, so the tape records and restores that state (`LocoFlame.drawn`).
-- **A clip costs about 3 MB**: 12 MB for a full shelf of four, dropped at Play Again.
+- **A clip costs about 3 MB**: up to 20 MB for a full shelf of four and the wreck, dropped at Play Again.
 
-**Proof**: `tools/crashtrace.mjs highlights replay` with `build.sh Highlights Replay`: 718 samples, 107 543 numbers,
+- **The wreck's clip** is taped on after the replay as on the web (`CrashWire.keepWreck`, `tapeUntil`).
+- **Sharing it is web only** so far ([gameplay.md](gameplay.md#sharing-the-reel)).
+
+**Proof**: `tools/crashtrace.mjs highlights replay` with `build.sh Highlights Replay`: 842 samples, 169 461 numbers,
 1e-14 apart at most. The whole game short of the renderer and the screens also ran on Linux: a shift driven to
 its end, the reel starting by itself, going round, opening, closing, and the wreck back in its place after it.
 

@@ -6682,9 +6682,11 @@ title.
 
 **A second after the still opens, the run's best moves play in its frame** (`game/highlights.js`,
 `game/reelframe.js`; Tyler, 2026-12-25: "capture a few cool moves (max air, close calls, cool drifts)
-and then cut them together in a cool short montage"). Three to four cuts, about 6 to 9 seconds, worst
-first so it builds; the still of the ending holds for 1.5s; then it goes round again for as long as
-the card is up. A tap on the frame plays it full screen, with no words over it and a white ✕ at the top right, and a tap there goes back to the card. It
+and then cut them together in a cool short montage"). A lap is 5 to 10 seconds however many shifts the run
+lasted (Tyler, 2026-12-29: "we need to trim the highlight reel to something like ~5-10s max; and this means it
+needs to include only the coolest shit"): `REEL_MAX` 7.5s of cuts, slow motion counted, then the still of the
+ending for 1s, and round again for as long as the card is up. A cut is at most 1.5s and the one it ends on 2.2s, drawn in
+round their peaks; worst first, so it builds. A tap on the frame plays it full screen, with no words over it and a white ✕ at the top right, and a tap there goes back to the card. It
 covers every ending, not only a wreck. A run that did nothing worth showing keeps the plain still, and
 so does `?reel=classic`. Under reduced motion it waits for the tap.
 
@@ -6693,26 +6695,36 @@ so does `?reel=classic`. Under reduced motion it waits for the tap.
 
 | Move | Is | Scored by | Caption |
 |---|---|---|---|
-| Crushin' It | a flight that came down on a car | height, +0.35 | how many cars, or the height it came from |
+| Crushin' It | a flight that came down on a car | height, +0.5 and 0.1 more for each car after the first, up to three | how many cars, or the height it came from |
 | Lost the cops | the closest shave of a chase the taxi got away from: a cop within 7 units, 1.5s or more into it (being spotted happens beside one), if there was one. Being lost is an empty road, so the shave is what is shown, lifted off the tape as it goes by and held until they are lost | fixed, 1 to 1.15 off a patrol and 0.25 more off a robbery | how long the chase was |
 | Drift to Big Air | a big flight within 0.8s of the end of a slide. It takes the drift's own clip back | height + 0.3, always over the drift | the apex in feet |
-| Big Air, Mega Air | a flight; a flat hop off an arch is too low | height | the apex in feet |
-| Buzzer beater | a drop-off the shift's quota needed with 5s or less on its clock | fixed, 1.3 | the seconds left |
-| Drift drop-off | a drop-off within 0.8s of a slide, on either side of it (the rider is out as the taxi enters the corner, often before the tail lets go) | a hair over the drift itself, at least 1.05 | the fare |
-| Drift | over 20° between the nose and the way the car is going, for 0.35s | angle × time × speed, ×1.6 if it paid the exit kick, ×0.95 if not (Loco round a flat corner slides ~45° unasked) | the widest angle |
-| Rider knocked loose | a robo-taxi rammed with a rider in it | fixed, 0.95 | speed |
-| Close call | under 0.65 units of daylight at over 13 u/s of closing speed, *steered*: the stick moved 12° or more round it, and the line the taxi was on 0.25 to 0.9s before would have hit, or it went by mid drift | how close × how fast | the gap |
+| Big Air | a flight; a flat hop off an arch is too low | height over ten: an arch is 1 to 1.2 | the apex in feet |
+| Ejected | the wreck, when it threw the driver through the windscreen. Always in, always last, and longer than a cut (2.8s): the camera leaves the fire and goes down the road with them until they land | not scored | speed |
+| Drift boost | a slide that paid its exit kick (Chromies only), slowed down on the kick | 1, +0.12 for each step up the chain and each level of charge | the widest angle |
+| Mega Air | a big flight off the drawbridge, which flies flatter than an arch's | as Big Air, +0.7 | the apex in feet |
+| Buzzer beater | a drop-off the shift's quota needed with 5s or less on its clock | 0.85, or 1.3 if it was sideways: any shift can end on one | the seconds left |
+| Drift drop-off | a drop-off within 0.8s of a slide, on either side of it (the rider is out as the taxi enters the corner, often before the tail lets go) | a hair over the drift itself, at least 0.95 | the fare |
+| Drift | over 20° between the nose and the way the car is going, for 0.35s | angle × time × speed, 0.8 at most (Loco round a flat corner slides ~45° unasked) | the widest angle |
+| Rider knocked loose | a robo-taxi rammed with a rider in it | fixed, 0.9 | speed |
+| Oiled a cop | a cop spinning out on the taxi's oil slick, the cop in the picture too | fixed, 1.15 | speed |
+| Close call | under 0.65 units of daylight at over 13 u/s of closing speed, *steered*: the stick moved 12° or more round it, and the line the taxi was on 0.25 to 0.9s before would have hit, or it went by mid drift | how close × how fast, ×0.85 | the gap |
 | Threaded | the same daylight to a car on each side within 0.45s, with the stick moving | as a close call, ×1.25 | 2 cars |
 | Scrape | a hit under 0.6 of the taxi's speed into the other car, that did not stop it and is not followed by another within 0.6s | speed | speed |
-| Roadworks | the first barricade of a closed street | fixed, 0.7 | speed |
+| Roadworks | the first barricade of a closed street | fixed, 0.5 | speed |
 
 Close calls need a stick, so tap-a-rider mode has none. Left out on purpose: the boxing glove, the goose
 and the magnet, which do their work by themselves.
 
 A bump takes back the close call or the drift it lands in. A move the wreck cuts short
 ends where the run did, so no clip runs on into the fireball. The best four are kept, a second of the same
-kind at 0.62 of its score and a third at 0.4, so ten close calls do not crowd out the one drift. Fewer
-than three clips and the best is shown again from another side, tighter.
+kind at 0.62 of its score and a third at 0.4, so ten close calls do not crowd out the one drift. Of those, only
+what is worth 0.6 of the run's best goes in, though there be room: four big jumps make two cuts. Fewer than
+three cuts and the best is shown again from another side, tighter.
+
+*The wreck's clip* is the only one taped after the run is over. The tape stops for the crash replay and goes on when it
+hands back (`tape.resume`), behind the closed iris, until the driver has landed; the driver, the shells and the glass
+are scrubbed to its clock as the replay scrubs them. A wreck that threw nobody is left out: the replay has just shown it
+three times.
 
 *It is the tape, not video.* Each clip is a stretch lifted off the [crash replay's](rendering.md#the-closing-shot)
 recording (`lift` in game/replay.js), copied four samples a frame just after the move ends, 1.5 to
@@ -6726,6 +6738,20 @@ taxi landed on is simply gone under its fireball.
 while it plays, and copied out the way the still is. Full screen, the card and the iris step aside. The
 world is frozen while the reel is up, as it is for the replay, and handed back before a New Move card
 films over it or the next run starts. The native app has it too ([native.md](native.md#the-highlight-reel-port-of-1006)).
+
+### Sharing the reel
+
+**The photo on the front page and the full-screen reel have a Share button** (`game/reelshare.js`; Tyler,
+2026-12-29: "I'd love to explore a share feature so players can save their reel to social… Probs needs a lil rocket
+rides watermark to bring folks to the game"). It makes one lap into an mp4, 1080 × 1920 at 30 a second, in colour, with
+ROCKET RIDES and rocketrides.gg small in the top left corner (clear of what TikTok and Reels lay over a video) and
+across the last picture for 1.3s. Then a second tap hands it to the phone's share sheet, or saves it. Two taps because
+a browser only opens the share sheet inside one, and the first has run out by the time the video is made.
+
+Nothing is recorded off the screen and nothing is uploaded. The game draws the lap again a frame at a time at the video's
+own size (`filming` in main.js holds the frame loop), and each frame is encoded on the device with WebCodecs and packed by
+`mediabunny`, which is only fetched on the tap. A browser that cannot encode video (Firefox on Android) has no button.
+The video is silent. `?reelshare=classic` takes the button away.
 
 ### The polaroid
 

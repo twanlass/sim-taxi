@@ -728,7 +728,7 @@ final class Game {
             // way out); its combo step, its fuel, the shake and the dust are Game/SmashPay.swift's.
             rw.onSmash { [unowned self] e in
                 self.onSound?(.roadworkSmash(stunt: !e.exit && !(self.fares?.state.gameOver ?? false)))
-                if !e.exit, let crash = self.crash { crash.reels?.spotter.smashed(crash.simClock, "Roadworks", self.traffic.taxi.v, 0.7) }
+                if !e.exit, let crash = self.crash { crash.reels?.spotter.smashed(crash.simClock, "Roadworks", self.traffic.taxi.v, 0.5) }
                 self.smashPay.roadworkSmash(e)
             }
             // For stills (`-close`): where the zone went and where its crew stands.

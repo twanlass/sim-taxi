@@ -108,6 +108,7 @@ final class ReelWire {
             }
         }
         h.heightAt = Sightline.heightAt
+        h.thrown = { [unowned crash] in crash.ejection.active() ? crash.ejection.root.position : nil }
         reel = HighlightReel(tape: crash.tape, shelf: shelf, controller: game.camera, wreckage: crash.wreckage, taxiGroup: crash.taxiGroup,
                     scrub: [crash.ejection, crash.windshield, crash.struckGlass], hooks: h)
     }
@@ -130,7 +131,7 @@ final class ReelWire {
                        live: (game.flow?.runBegun ?? false) && !over && !taxi.staged && !taxi.crashed
                            && !(game.opening?.visiting() ?? false) && !(game.errands?.lotHoldsTaxi() ?? false),
                        stick: push.map { atan2($0.dy, $0.dx) }, cops: copsChasing())
-        if !over { shelf.update(crash.simClock) }
+        if !over || shelf.pending() { shelf.update(crash.simClock) }
     }
     /// A rider was dropped off. The shift's clock goes with it only when this one counted toward its quota.
     func dropped(_ fare: Fare) {
@@ -148,7 +149,7 @@ final class ReelWire {
     func prepare(paper: Bool = false) -> Bool {
         onPaper = paper
         shelf.flush(crash.simClock)
-        let any = !shelf.clips().isEmpty
+        let any = !shelf.clips().isEmpty || shelf.pending()
         reelAt = any && !Game.reducedMotion() ? game.timers.now + (paper ? ReelWire.PAPER_DELAY : ReelWire.DELAY) : nil
         if any { print("[reel] \(shelf.clips().map { "\($0.label) \($0.value)" }.joined(separator: ", ")); \(shelf.bytes() / 1024) KB") }
         return any
@@ -156,6 +157,8 @@ final class ReelWire {
     private func start() {
         if reel.active() { return }
         reelAt = nil
+        shelf.finish(crash.simClock)
+        if shelf.clips().isEmpty { return }
         crash.store = game.liveVehicles()
         bare()
         hidden = slots.flatMap { s in kit?.children(of: s).filter { ReelWire.MARKS.contains($0.name) } ?? [] }
@@ -179,9 +182,10 @@ final class ReelWire {
 
     /// The little frame was tapped: from the top, over the whole screen. False if there is nothing to show.
     func open() -> Bool {
-        if full || shelf.clips().isEmpty { return false }
-        full = true
+        if full { return false }
         start()
+        if !reel.active() { return false }
+        full = true
         reel.rewind()
         crash.drawGuestWrecks()
         return true
