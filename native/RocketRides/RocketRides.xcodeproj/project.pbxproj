@@ -85,6 +85,7 @@
 		165576ED6FDB0A5CD5138290 /* Keyframes.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAACE2A61F83988829EE3F7F /* Keyframes.swift */; };
 		16BC7B0ADF3F31962A256277 /* SfxGraph.swift in Sources */ = {isa = PBXBuildFile; fileRef = 802BA857D9303183CA29F901 /* SfxGraph.swift */; };
 		16E6AC7C7C40DE08E0D517E4 /* OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 27D0825C2AD5D7CDDC825FF6 /* OFL.txt */; };
+		E0D0CCD2B57144D564AD059C /* Anton-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = EC6964DDDB9A11757E1B1A75 /* Anton-OFL.txt */; };
 		1831384AFDC89D0C0C206AA5 /* SmashPay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 159C37EF14ACF6B8B0E678DA /* SmashPay.swift */; };
 		18A09620E048879AC7DEFC0A /* TitleCam.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB3826A1FC3D02413BD8699F /* TitleCam.swift */; };
 		18D36C5BD68FC623668196A2 /* Hydraulics.swift in Sources */ = {isa = PBXBuildFile; fileRef = B29460F2DF30AEBBE8B34879 /* Hydraulics.swift */; };
@@ -252,8 +253,8 @@
 		5D34B307044EE0652EC577A0 /* Errands.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6775E6BDB5A079067E3BA691 /* Errands.swift */; };
 		5D7DEE30D019A281E677F62B /* Person.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9970B2EF5DD3D77A16DD347 /* Person.swift */; };
 		5DB4709286B5EBFB4F5FB422 /* BoostMeter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B0A6880F7D1BD37FC42D472 /* BoostMeter.swift */; };
-		A7104F0A1B2C3D4E5F601701 /* Anton.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A7104F0A1B2C3D4E5F601703 /* Anton.ttf */; };
 		5DC66897D6E27BB4D593CAC8 /* SpaceGrotesk.ttf in Resources */ = {isa = PBXBuildFile; fileRef = BBE337EC093C49B9B6DFCF3E /* SpaceGrotesk.ttf */; };
+		E6C07846967B4B2A77839095 /* Anton.ttf in Resources */ = {isa = PBXBuildFile; fileRef = ACFF3F7714371DEB847DC65C /* Anton.ttf */; };
 		5DC98146A187E683952B77CC /* Days.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7965E5F840E17A69FB9AAA18 /* Days.swift */; };
 		5F78B76FA288AD4BD6D49A83 /* CargoSpin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 087ADB07B880BA40A5858091 /* CargoSpin.swift */; };
 		60C416F6047C2E6CD62F0F76 /* RoadworkCrew.swift in Sources */ = {isa = PBXBuildFile; fileRef = B29FC8C628B1387974636CD6 /* RoadworkCrew.swift */; };
@@ -494,8 +495,8 @@
 		BA6FCA4B33DA196295F38E54 /* Gulls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19F5E35488EA9FA796BA5991 /* Gulls.swift */; };
 		BAC0451647930E67BEAB22C1 /* Pick.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFC571B1B2ABECEC328281B9 /* Pick.swift */; };
 		BCFE37A4D65634E6A10818DB /* StoryBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 205A1E182D0659F940D6F8E3 /* StoryBridge.swift */; };
-		A7104F0A1B2C3D4E5F601702 /* Anton.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A7104F0A1B2C3D4E5F601703 /* Anton.ttf */; };
 		BD02F4DE111438C44B2741F5 /* SpaceGrotesk.ttf in Resources */ = {isa = PBXBuildFile; fileRef = BBE337EC093C49B9B6DFCF3E /* SpaceGrotesk.ttf */; };
+		565E9A086D2C7111A847F98B /* Anton.ttf in Resources */ = {isa = PBXBuildFile; fileRef = ACFF3F7714371DEB847DC65C /* Anton.ttf */; };
 		BD2A819567E690CB1EF0D68C /* GameAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4B94776CD5062389C12D186 /* GameAudio.swift */; };
 		BE029A3FFDF5212ADE3814AB /* FarePointersLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA7E3C58B5B8CD66BA2F9FF3 /* FarePointersLogic.swift */; };
 		BE491A4BDB272A50CD37A267 /* BurgerRun.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E94D0AD081D11D3372E8C65 /* BurgerRun.swift */; };
@@ -536,6 +537,7 @@
 		C936164B62557F8E6A0706AA /* Ducks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55040F2AF2AC5C4D642244D7 /* Ducks.swift */; };
 		C9DE76C82FF72073FD7421A7 /* TaxiDoor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20826006738882617164F8EA /* TaxiDoor.swift */; };
 		CA0D8026237C1C3F6EDBBDD8 /* OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 27D0825C2AD5D7CDDC825FF6 /* OFL.txt */; };
+		BA286B3F7134345449F64F5A /* Anton-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = EC6964DDDB9A11757E1B1A75 /* Anton-OFL.txt */; };
 		CB0315E21223CFB306E0D28F /* reels.json in Resources */ = {isa = PBXBuildFile; fileRef = 4EF7FEAF6734CF3EA3A0ED57 /* reels.json */; };
 		CC6EDC05B7ADFBE5E834BA23 /* HUDView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E05B3A5E65C6CEA9A6A6D50 /* HUDView.swift */; };
 		24674022E897156E751F5BC2 /* CashStackView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8BCDA6FDF0032BD3BF395FF /* CashStackView.swift */; };
@@ -758,6 +760,7 @@
 		265B2560EC29A9A5A565B71A /* SmashWire.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmashWire.swift; sourceTree = "<group>"; };
 		2756E63D9CCD72FA3488B27E /* RoadNet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoadNet.swift; sourceTree = "<group>"; };
 		27D0825C2AD5D7CDDC825FF6 /* OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = OFL.txt; sourceTree = "<group>"; };
+		EC6964DDDB9A11757E1B1A75 /* Anton-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = Anton-OFL.txt; sourceTree = "<group>"; };
 		2CB8F9C7842871143FACC050 /* Paint.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Paint.h; sourceTree = "<group>"; };
 		2E19D8D85557945E04EE294E /* MenuPages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuPages.swift; sourceTree = "<group>"; };
 		2ECEEA4B278ABDF65DC44E83 /* Shaders.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = Shaders.metal; sourceTree = "<group>"; };
@@ -965,8 +968,8 @@
 		BA7E3C58B5B8CD66BA2F9FF3 /* FarePointersLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FarePointersLogic.swift; sourceTree = "<group>"; };
 		BABC09ED03B10847B227C415 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		BBBA589A6E7291049A1CDE9A /* RunEndView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunEndView.swift; sourceTree = "<group>"; };
-		A7104F0A1B2C3D4E5F601703 /* Anton.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Anton.ttf; sourceTree = "<group>"; };
 		BBE337EC093C49B9B6DFCF3E /* SpaceGrotesk.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = SpaceGrotesk.ttf; sourceTree = "<group>"; };
+		ACFF3F7714371DEB847DC65C /* Anton.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Anton.ttf; sourceTree = "<group>"; };
 		BBFC9F2C40B994143022DD9A /* HapticPatterns.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HapticPatterns.swift; sourceTree = "<group>"; };
 		BC264ADA53E26CAA83E000AF /* GameUIActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameUIActions.swift; sourceTree = "<group>"; };
 		BCF7D71690E4839D087BC736 /* Skaters.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Skaters.swift; sourceTree = "<group>"; };
@@ -1115,8 +1118,9 @@
 			isa = PBXGroup;
 			children = (
 				27D0825C2AD5D7CDDC825FF6 /* OFL.txt */,
-				A7104F0A1B2C3D4E5F601703 /* Anton.ttf */,
+				EC6964DDDB9A11757E1B1A75 /* Anton-OFL.txt */,
 				BBE337EC093C49B9B6DFCF3E /* SpaceGrotesk.ttf */,
+				ACFF3F7714371DEB847DC65C /* Anton.ttf */,
 			);
 			path = Fonts;
 			sourceTree = "<group>";
@@ -1634,9 +1638,10 @@
 				C01A55ADABF82D3325415C2C /* Assets.xcassets in Resources */,
 				AA3FD1A9F21B128F76EBEF1E /* Assets.xcassets in Resources */,
 				CA0D8026237C1C3F6EDBBDD8 /* OFL.txt in Resources */,
+				BA286B3F7134345449F64F5A /* Anton-OFL.txt in Resources */,
 				4C396837CF24013AADBAA663 /* README.md in Resources */,
-				A7104F0A1B2C3D4E5F601701 /* Anton.ttf in Resources */,
 				5DC66897D6E27BB4D593CAC8 /* SpaceGrotesk.ttf in Resources */,
+				E6C07846967B4B2A77839095 /* Anton.ttf in Resources */,
 				5C20EF20C0E8D8819D4CE335 /* ambient.json in Resources */,
 				00E503D52374B1B979BD7C81 /* audio in Resources */,
 				5B1E0C7A4D92F36A81C7E405 /* garage in Resources */,
@@ -1663,9 +1668,10 @@
 			files = (
 				277AE965148224C4F5539DC3 /* Assets.xcassets in Resources */,
 				16E6AC7C7C40DE08E0D517E4 /* OFL.txt in Resources */,
+				E0D0CCD2B57144D564AD059C /* Anton-OFL.txt in Resources */,
 				791F8DA078B59833F11E3851 /* README.md in Resources */,
-				A7104F0A1B2C3D4E5F601702 /* Anton.ttf in Resources */,
 				BD02F4DE111438C44B2741F5 /* SpaceGrotesk.ttf in Resources */,
+				565E9A086D2C7111A847F98B /* Anton.ttf in Resources */,
 				2EBA7752FB2AF2D9FD7E958B /* ambient.json in Resources */,
 				EDF3E8655CF0C35DDA83E7AF /* audio in Resources */,
 				37E90FA3DFA238FA62729E81 /* garage in Resources */,
