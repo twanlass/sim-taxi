@@ -5666,7 +5666,7 @@ Opening it costs no load: its shaders are linked with the rest at boot (`warm`).
   with `setTaxiParts`, the same call that wears it on the street, and a repair shows the car whole through
   `taxiDamage.preview` without spending the damage until it is paid for.
 - **`geometry/garageroom.js` builds the room**: two walls, a floor, the door with daylight under it, the tool
-  chest, wrench board, trash can, corkboard and plates. No ceiling, front or right-hand wall, since the
+  chest, wrench board, corkboard and plates. No ceiling, front or right-hand wall, since the
   camera never sees them.
 - **No light is added.** A light that comes and goes relinks the whole city. The sun is turned to come from the
   right for the visit, over a low blue fill, and put back, and the dark corners, the daylight on the floor and the

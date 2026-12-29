@@ -170,13 +170,19 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
 
   // --- the phone turning in the hand
   const turned = { x: 0, y: 0, at: 0 };
+  // The same, never forgotten: what the pack's sticker shimmers by.
+  const spun = { x: 0, y: 0 };
+  const shone = { look: '', c: null };
   function onMotion(e) {
     const rate = e.rotationRate;
     const dt = turned.at ? Math.min(0.1, (e.timeStamp - turned.at) / 1000) : 0;
     turned.at = e.timeStamp;
     if (rate?.alpha == null || rate.beta == null || away()) return;
     const by = onScreen(rate.alpha, rate.beta, window.screen?.orientation?.angle ?? window.orientation ?? 0);
-    for (const p of ['x', 'y']) turned[p] = Math.max(-TILT.most, Math.min(TILT.most, turned[p] + ((by[p] * Math.PI) / 180) * dt));
+    for (const p of ['x', 'y']) {
+      turned[p] = Math.max(-TILT.most, Math.min(TILT.most, turned[p] + ((by[p] * Math.PI) / 180) * dt));
+      if (Math.abs(by[p]) > 0.6) spun[p] += by[p] * dt;
+    }
   }
   /** How far the card `i` down is shifted: nearer ones towards the edge that is turned away. */
   function shift(i) {
@@ -259,14 +265,26 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
       c.go(x1 - (picks.length - 1 - i) * pitch, away() ? H + 90 : H - plan.bottom - 36, 0, PICK);
     });
   }
-  function shine(now) {
+  // A mouse has no gyroscope: moving it over the shop turns the sticker instead.
+  root.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'mouse') Object.assign(spun, { x: (e.clientY / window.innerHeight - 0.5) * 50, y: (e.clientX / window.innerWidth - 0.5) * 90 });
+  });
+  /**
+   * The sticker is a hologram, not an animation (Tyler, 2026-12-28): it stands dead still until the phone turns
+   * in the hand or the pack itself is moved, and then its colors and its glare run across it by that much.
+   */
+  function shine() {
     const c = deck.find((o) => o.id === PACK) ?? things.find((o) => o.id === PACK);
     if (!c) return;
-    // The sticker catches the light as the pack moves, and a little by itself.
-    const tip = c.r * 9 + c.x * 0.25 + (calm() ? 0 : now * 0.012);
+    const x = spun.y + c.r + (c.x - plan.deck.x) * 0.12;
+    const y = spun.x + (c.y - plan.deck.y) * 0.12;
+    const look = `${(x * 4 + y * 3).toFixed(0)}deg ${(50 + 50 * Math.sin((x + y * 0.6) * 0.07)).toFixed(1)}%`;
+    if (look === shone.look && shone.c === c) return;
+    Object.assign(shone, { look, c });
     const holo = c.el.querySelector('.gc-holo');
-    holo.style.setProperty('--turn', `${tip.toFixed(1)}deg`);
-    holo.style.setProperty('--glare', `${(50 + 50 * Math.sin(tip * 0.045)).toFixed(1)}%`);
+    const [turn, glare] = look.split(' ');
+    holo.style.setProperty('--turn', turn);
+    holo.style.setProperty('--glare', glare);
   }
 
   // --- what is on the taxi
@@ -492,7 +510,7 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
       show?.tick(dt, now);
       if (show?.over) show = null;
       move(dt);
-      shine(now);
+      shine();
       const far = drag?.kind === 'card' ? drag.card.x - (drag.x0 + drag.gx) : 0;
       ring.style.opacity = String(Math.max(0, Math.min(1, (far - 15) / 40)));
       if (!away()) pad();

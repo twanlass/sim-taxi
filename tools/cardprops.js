@@ -65,12 +65,7 @@ export function createCardProps() {
 const PACK = { w: 2.4, h: 3.5, crimp: 0.2 };
 
 /** What is printed on it. The bottom quarter is left plain: the page sets the price there. */
-function packArt(taxi) {
-  const canvas = document.createElement('canvas');
-  const u = 400;
-  const W = (canvas.width = PACK.w * u);
-  const H = (canvas.height = PACK.h * u);
-  const g = canvas.getContext('2d');
+function taxiCover(g, W, H, u, taxi) {
   g.fillStyle = C.red;
   g.fillRect(0, 0, W, H);
   // Rays from behind the taxi.
@@ -120,6 +115,16 @@ function packArt(taxi) {
     line('NEW', 172, H * 0.232, -W * 0.01);
     line('PARTS', 236, H * 0.375);
   }
+}
+
+/** A cover drawn by `cover(g, W, H, u, ...)`, with the ends every pack has. */
+function packArt(cover, ...more) {
+  const canvas = document.createElement('canvas');
+  const u = 400;
+  const W = (canvas.width = PACK.w * u);
+  const H = (canvas.height = PACK.h * u);
+  const g = canvas.getContext('2d');
+  cover(g, W, H, u, ...more);
   // The crimped ends are bare foil, cut with pinking shears.
   g.fillStyle = C.hazard;
   g.fillRect(0, 0, W, PACK.crimp * u);
@@ -141,7 +146,7 @@ function packArt(taxi) {
 }
 
 /** A pillow of printed plastic with four cards in it, and the lights that make it look like plastic. */
-export function createPack(renderer, taxi) {
+export function createPack(renderer, taxi, cover = taxiCover) {
   const { w, h, crimp } = PACK;
   const geo = new THREE.PlaneGeometry(w, h, 240, 350);
   const p = geo.attributes.position;
@@ -162,7 +167,7 @@ export function createPack(renderer, taxi) {
   }
   geo.computeVertexNormals();
   const pack = new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({
-    map: packArt(taxi), transparent: true, roughness: 0.9, clearcoat: 1, clearcoatRoughness: 0.06, color: '#d9d9d9',
+    map: packArt(cover, taxi), transparent: true, roughness: 0.9, clearcoat: 1, clearcoatRoughness: 0.06, color: '#d9d9d9',
     envMap: new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.01).texture, envMapIntensity: 0.85,
   }));
   return { pack, size: PACK };

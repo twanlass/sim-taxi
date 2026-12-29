@@ -10,7 +10,7 @@ const swaps = {
   'src/geometry/garageroom.js': [
     ['export const ROOM = Object.freeze({', 'export const ROOM = window.__room_size = ({'],
     ['Object.freeze(new THREE.Vector3(0.6, 0.32, 1).normalize())', '(window.__room_view = new THREE.Vector3(0.6, 0.32, 1).normalize())'],
-    ['return 0.2 + 0.8 * Math.exp(-((d / 5.4) ** 2));', `return ${L}.corners + (1 - ${L}.corners) * Math.exp(-((d / ${L}.pool) ** 2));`],
+    ['const SPOT = {', 'const SPOT = window.__spot = {'],
     ['* (k + (1 - k) * 0.18)', `* (k + (1 - k) * ${L}.blue)`],
     ['const CHEST = [-4.55, 0, -1.25, [0, 1.12, 0]];', 'const CHEST = window.__chest = [-4.55, 0, -1.25, [0, 1.12, 0]];'],
     ['b.at(-6.4, 0, 5.75, [0, Math.PI / 2 + 0.1, 0])', `b.at(${L}.hoistX, 0, ${L}.hoistZ, [0, Math.PI / 2 + 0.1, 0])`],
@@ -31,9 +31,14 @@ const swaps = {
     window.__garage = { room, bill, scene, wear(parts) { visit.own = parts; on = []; finish(); setParts(parts); }, health(h) { visit.health = h; damage.preview(h >= 1); } };
 `],
     ['for (const m of [room.neon, room.neonWash]) m.material.color.setScalar(power);', `room.neon.material.color.setScalar(power); room.neonWash.material.color.setScalar(power * ${L}.sign);
-    room.group.getObjectByName('garage-room-daylight').material.color.setScalar(${L}.door);`],
+    room.group.getObjectByName('garage-room-daylight').material.color.setScalar(${L}.door);
+    room.group.getObjectByName('garage-room-beam').material.color.setScalar(${L}.beam);`],
   ],
-  'src/game/garagecards.js': [['const FRAME = {', 'const FRAME = window.__frame = {']],
+  'src/game/garagecards.js': [['const FRAME = {', 'const FRAME = window.__frame = {'],
+    ["import { cardPicture as picture } from './itemslot.js';", "import { cardPicture } from './itemslot.js';\nconst picture = (id) => (id === 'pack' && window.__covers[window.__look.cover]) || cardPicture(id);"],
+    ['    frame: FRAME,\n', `    frame: FRAME,
+    front: window.__front = (id) => { const i = deck.findIndex((c) => c.id === id); if (i > 0) { deck = [...deck.slice(i), ...deck.slice(0, i)]; words(); } },
+`]],
   'src/game/gpuink.js': [['const indoors = Object', 'const indoors = window.__ink = Object']],
   'src/main.js': [['gpuFrame.setInk(inkLookFor(', `gpuFrame.setInk(!${L}.ink && cam !== camera ? null : inkLookFor(`]],
   // A frame that may not navigate starts again on WebGL by reloading itself.
@@ -60,6 +65,7 @@ swap(/<title>.*?<\/title>/, '<title>Garage shop mockup</title><meta name="claude
 swap(/<link rel="stylesheet" href="\/src\/fonts.css" \/>/, `<style>${fonts}</style>`);
 h = h.replace(/<link rel="(apple-touch-icon|icon|manifest)"[^>]*>/g, '');
 swap('./assets/hud/pause.svg', uri('assets/hud/pause.svg', 'image/svg+xml'));
-swap(/<head>/, `<head>${fs.readFileSync(here + 'panel.html', 'utf8')}`);
+const covers = Object.fromEntries(fs.readdirSync(here + 'covers').map((f) => [f.replace('.webp', ''), uri('garagebench/covers/' + f, 'image/webp')]));
+swap(/<head>/, `<head><script>window.__covers = ${JSON.stringify({ taxi: uri('assets/garage/card-pack.webp', 'image/webp'), ...covers })}</script>${fs.readFileSync(here + 'panel.html', 'utf8')}`);
 swap(/<script type="module" src="\/src\/boot.js"><\/script>/, `<script type="module">${js}</script>`);
 fs.writeFileSync('/tmp/garagebench.html', h); console.log((h.length / 1e6).toFixed(2) + ' MB');

@@ -125,10 +125,25 @@ function card(w, h, r = 0) {
   return new THREE.ShapeGeometry(s, 3);
 }
 
-/** How lit the room is here, 0 to 1: a pool under the work light over the lift, and the corners away in the dark. */
+/**
+ * The spotlight over the lift: where it points, how wide it lands, how soft its edge is, and the room
+ * outside it (`spill` is what bounces off the floor and fades over `pool`, `dark` what is left in the
+ * corners). `top` is how high the lamp hangs, out of frame.
+ *
+ * Painted, like every light in here. The sun does the shading and the shadow, from nearly overhead so
+ * that it agrees with the lamp; this is where that light is let through.
+ */
+const SPOT = { x: 0, z: 0.2, radius: 4.5, soft: 0.35, spill: 0.3, pool: 6, dark: 0.1, top: 13 };
+/** How much of the beam itself shows in the air. */
+const BEAM = 0.12;
+/** How lit the room is here, 0 to 1. */
 export function lampAt(x, y, z) {
-  const d = Math.hypot(x * 0.8, z, Math.max(0, y - 2) * 1.5);
-  return 0.2 + 0.8 * Math.exp(-((d / 5.4) ** 2));
+  const { radius, soft, spill, pool, dark, top } = SPOT;
+  const r = Math.hypot(x - SPOT.x, z - SPOT.z);
+  const reach = radius * Math.max(0, 1 - y / top);
+  const inside = THREE.MathUtils.smoothstep(reach - r, -soft / 2 - 1e-3, soft / 2 + 1e-3);
+  const round = spill * Math.exp(-((Math.hypot(r, Math.max(0, y - 2) * 1.5) / pool) ** 2));
+  return Math.max(inside, dark + (1 - dark) * round);
 }
 function dim(geo) {
   const p = geo.attributes.position;
@@ -142,18 +157,41 @@ function dim(geo) {
 
 // --- floor and walls ----------------------------------------------------------------------------
 
+/**
+ * The floor, in rings round the spotlight rather than a grid, so that its edge is a clean circle
+ * however hard it is set: the light is painted in the vertices, and a grid drew it in steps. It runs
+ * on under the walls, and a long way toward the camera for an upright phone.
+ */
+function floorGeometry() {
+  const { radius: R, soft } = SPOT;
+  const rings = [0, R * 0.5];
+  for (let i = 0; i <= 6; i++) rings.push(R + (i / 6 - 0.5) * (soft + 0.004));
+  for (const k of [0.4, 1, 1.8, 2.8, 4, 6, 9, 14, 24, 55]) rings.push(R + soft / 2 + k);
+  const N = 96;
+  const at = [];
+  for (const r of rings) for (let i = 0; i <= N; i++) at.push(Math.sin((i / N) * Math.PI * 2) * Math.max(0, r), 0, Math.cos((i / N) * Math.PI * 2) * Math.max(0, r));
+  const index = [];
+  for (let k = 1; k < rings.length; k++) for (let i = 0; i < N; i++) {
+    const a = (k - 1) * (N + 1) + i;
+    const c = k * (N + 1) + i;
+    index.push(a, c, c + 1);
+    if (k > 1) index.push(a, c + 1, a + 1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+  g.setIndex(index);
+  return g.toNonIndexed();
+}
+
 function shell() {
   const b = bench();
   const flat = [-Math.PI / 2, 0, 0];
   const plane = (w, h, sx, sy) => new THREE.PlaneGeometry(w, h, sx, sy);
   const W = ROOM.right - L;
   const H = ROOM.front - D;
-  // In cells, for the lamp's pool to be painted into.
-  b.put(plane(W, H, 40, 36), C.floor, L + W / 2, 0, D + H / 2, { turn: flat });
-  // More of it, toward the camera: on an upright phone the invoice's bottom corners look a long way down.
-  b.put(plane(56, 34, 8, 5), C.floor, L + 28, 0, ROOM.front + 17, { turn: flat });
-  for (let x = -4; x < ROOM.right; x += 4.6) b.put(plane(0.05, H, 1, 24), C.joint, x, 0.006, D + H / 2, { turn: flat });
-  for (let z = -2.4; z < ROOM.front; z += 4.6) b.put(plane(W, 0.05, 30, 1), C.joint, L + W / 2, 0.006, z, { turn: flat });
+  b.put(floorGeometry(), C.floor, SPOT.x, 0, SPOT.z);
+  for (let x = -4; x < ROOM.right; x += 4.6) b.put(plane(0.05, H, 1, 90), C.joint, x, 0.006, D + H / 2, { turn: flat });
+  for (let z = -2.4; z < ROOM.front; z += 4.6) b.put(plane(W, 0.05, 100, 1), C.joint, L + W / 2, 0.006, z, { turn: flat });
 
   // Oil: a pool with a wet middle and what it threw round it.
   const blob = (x, z, r, hex, y, seed) => {
@@ -290,33 +328,6 @@ function floorTools(b) {
   for (const [x, z] of [[-4.95, -0.95], [-4.72, -1.12], [-5.02, -2.35]]) b.cyl(0.07, 0.06, C.steel, x, 0.03, z, { sides: 6, soft: 0, finish: FINISH.METAL });
 }
 
-/** The trash can in the corner, too full for its lid. */
-function trashCan(b) {
-  const g = b.at(-7, 0, D + 1.1, [0, 0.4, 0], 1.08);
-  const zinc = { finish: FINISH.METAL };
-  // Ribbed: a star of an outline, softened.
-  const can = new THREE.CylinderGeometry(0.56, 0.46, 1.3, 48, 1, true);
-  const p = can.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const k = i % 2 ? 1.02 : 0.97;
-    p.setX(i, p.getX(i) * k);
-    p.setZ(i, p.getZ(i) * k);
-  }
-  g.put(can, C.zinc, 0, 0.67, 0, { ...zinc, soft: 30 });
-  for (const [r, y, t] of [[0.565, 1.32, 0.035], [0.53, 0.98, 0.025], [0.47, 0.05, 0.03]]) g.ring(r, t, C.zinc, 0, y, 0, { turn: [Math.PI / 2, 0, 0], ...zinc });
-  g.cyl(0.54, 0.02, C.rubber, 0, 1.1, 0);
-  const wad = (r, hex, x, y, z) => g.put(new THREE.IcosahedronGeometry(r, 1), hex, x, y, z);
-  wad(0.24, C.wrap, -0.2, 1.24, 0.16);
-  wad(0.21, C.cup, 0.2, 1.24, 0.16);
-  wad(0.26, C.wrap, 0.02, 1.28, -0.16);
-  g.cyl(0.09, 0.32, C.red, -0.02, 1.44, 0.1, { turn: [0.5, 0, 0.9], sides: 12 });
-  g.cyl(0.06, 1.1, C.steel, 0.26, 1.55, -0.2, { turn: [-0.15, 0, -0.42], sides: 10, ...zinc });
-  const lid = g.at(0.98, 0.56, -0.3, [0, 0.1, 1.27]);
-  lid.cyl(0.2, 0.12, C.zinc, 0, 0.06, 0, { r2: 0.58, ...zinc });
-  lid.ring(0.58, 0.035, C.zinc, 0, 0, 0, { turn: [Math.PI / 2, 0, 0], ...zinc });
-  lid.ring(0.1, 0.025, C.zinc, 0, 0.12, 0, { arc: Math.PI, ...zinc });
-}
-
 /** The engine hoist, parked against the left wall. */
 function hoist(b) {
   const g = b.at(-6.4, 0, 5.75, [0, Math.PI / 2 + 0.1, 0]);
@@ -392,7 +403,7 @@ const FLAME = [
   [[0.02, -0.74], [0.26, -0.74, 0.44, -0.58, 0.43, -0.36], [0.42, -0.1, 0.16, 0.02, 0.1, 0.34],
     [-0.04, 0.2, -0.1, 0.04, -0.2, -0.1], [-0.32, -0.24, -0.4, -0.34, -0.38, -0.46], [-0.35, -0.64, -0.18, -0.74, 0.02, -0.74]],
 ];
-// On the back wall, over the trash can: on the left wall, where the page had it, a phone's invoice covers it.
+// On the back wall, in the corner: on the left wall, where the page had it, a phone's invoice covers it.
 const SIGN_AT = [-7.02, 3.62, BACK + 0.01];
 function flameLoops() {
   return FLAME.map(([[x, y], ...runs]) => {
@@ -467,6 +478,25 @@ function neonWashGeometry() {
   return mergeGeometries([wall, side]);
 }
 
+/**
+ * The spotlight's beam: the far half of its cone (it is drawn from the inside), so it hangs behind the
+ * taxi and never hazes it. Brightest at the lamp and gone by the floor.
+ */
+function beamGeometry() {
+  const { radius, top } = SPOT;
+  const g = new THREE.CylinderGeometry(0.02, radius, top, 64, 16, true).toNonIndexed().translate(SPOT.x, top / 2, SPOT.z);
+  const p = g.attributes.position;
+  const c = new THREE.Color(C.lamp);
+  const out = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    const k = Math.min(1, p.getY(i) / 7) ** 1.2;
+    out[i * 3] = c.r * k; out[i * 3 + 1] = c.g * k; out[i * 3 + 2] = c.b * k;
+  }
+  g.deleteAttribute('uv');
+  g.setAttribute('color', new THREE.BufferAttribute(out, 3));
+  return g;
+}
+
 // --- the lift -----------------------------------------------------------------------------------
 
 /** What the taxi stands on: two arms across, the frame that ties them, and the collar the ram pushes. Its top is y = 0. */
@@ -509,7 +539,7 @@ export function createGarageRoom() {
   mesh('shell', dim(mergeGeometries(s.lists.matte)), propMaterial({ smooth: true }), { cast: false });
 
   const b = bench();
-  door(b); wrenchBoard(b); toolChest(b); floorTools(b); trashCan(b); hoist(b); plates(b); corkboard(b);
+  door(b); wrenchBoard(b); toolChest(b); floorTools(b); hoist(b); plates(b); corkboard(b);
   b.cyl(0.62, 0.1, C.iron, 0, 0.06, 0, { finish: FINISH.METAL });
   mesh('props', dim(mergeGeometries(b.lists.matte)), propMaterial({ smooth: true }));
   const metal = dim(mergeGeometries(b.lists.metal));
@@ -527,6 +557,9 @@ export function createGarageRoom() {
   const added = () => unlitMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
   mesh('daylight', daylightGeometry(), added(), light);
   const neonWash = mesh('neon-wash', neonWashGeometry(), added(), light);
+  const beam = mesh('beam', beamGeometry(), added(), light);
+  beam.material.side = THREE.BackSide;
+  beam.material.color.setScalar(BEAM);
 
 
   const PUFFS = 90;

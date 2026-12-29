@@ -42,9 +42,9 @@ const FRAME = { wide: 8.4, tall: 7.9, y: 2.95 };
  * The room's sun, high on the right so that the taxi has a lit side and a shaded one, and a low blue fill. Over
  * the camera's shoulder with a fill of 0.95 it lit every face alike: "Lighting is flat; taxi is no longer in focus".
  */
-const SUN_FROM = new THREE.Vector3(0.85, 1.1, 0.62).normalize();
-const SUN_POWER = 3;
-const FILL_POWER = 0.5;
+const SUN_FROM = new THREE.Vector3(0.42, 1.25, 0.4).normalize();
+const SUN_POWER = 4.4;
+const FILL_POWER = 0.6;
 /** World units in front of and behind the taxi's middle that are sharp, and that are as soft as it gets. */
 const FOCUS = { sharp: 2.1, soft: 6.2, size: 0.013 };
 
