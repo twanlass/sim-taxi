@@ -28,7 +28,8 @@ import {
  * 2026-12-27: "you should have to probably drive around the map a little bit to find it"). Nothing
  * announces it: no tip, no marker, no arrow. Driving through it turns the whole fleet into ghosts,
  * purple with a white face, shaking, and running (`spook` in game/robbery.js, which does the driving).
- * While that lasts the taxi eats them: its nose pops up, comes down on the cop and pops it like a bubble,
+ * It lasts until there are none left or the robber is dropped off (Tyler, 2026-12-29; it was 8 s).
+ * While it does the taxi eats them: its nose pops up, comes down on the cop and pops it like a bubble,
  * and it is off the map for the rest of the getaway, for cash. (Two earlier takes, both 2026-12-27: a touch
  * threw the cop through the air, which kept it in play; then it was shrunk and drawn in under the nose,
  * which Tyler read as a vacuum.) One the boxing glove gets to first still flies, and is out of the chase all the same.
@@ -36,8 +37,6 @@ import {
  * This module owns the orb, the ghosts' look and the eating. Heat chase only; `?spook=classic` has none of it.
  */
 
-/** Seconds the police run for. */
-export const SPOOK_TIME = 8;
 /** What each cop caught on one orb pays. Four cars in the fleet, so $50 is the lot. */
 export const SPOOK_PAY = [5, 10, 15, 20];
 /**
@@ -275,7 +274,7 @@ export function createSpook({ scene, taxi, traffic, robbery, rng, fxRng = rng, i
     put(null);
     state.taken = true;
     state.caught = 0;
-    const cops = robbery.spook(SPOOK_TIME);
+    const cops = robbery.spook();
     dress(0);
     fx.take(x, z);
     for (const cop of traffic.policeCars) if (cop.scared && inShot(cop.x, cop.z)) fx.turn(cop.x, cop.z);
@@ -358,11 +357,10 @@ export function createSpook({ scene, taxi, traffic, robbery, rng, fxRng = rng, i
     }
   }
 
-  /** Light for the pill while it floats, and off the taxi while the police are scared of it: guttering as it runs out. */
+  /** Light for the pill while it floats, and off the taxi while the police are scared of it. */
   function glimmer(dt) {
-    const left = robbery.state.active ? robbery.state.spook : 0;
     const pill = state.orb && { x: state.orb.x, y: middle.y, z: state.orb.z, grown: group.scale.x };
-    fx.update(dt, pill, left > 2 ? 1 : left > 0 ? 0.35 : 0);
+    fx.update(dt, pill, robbery.state.spook ? 1 : 0);
   }
 
   function update(dt) {
@@ -377,7 +375,7 @@ export function createSpook({ scene, taxi, traffic, robbery, rng, fxRng = rng, i
       if (state.orb || state.taken) clear();
       return;
     }
-    if (chase.spook > 0) catchCops();
+    if (chase.spook) catchCops();
     dress(dt);
     if (state.taken || !chase.alarmed || !chase.spotted) return;
     if (!state.orb) {
