@@ -34,6 +34,7 @@ import {
 } from './oilplate.js';
 import { flexTo } from './flex.js';
 import { dogEarGeometry, dogIdle, dogTongueGeometry, EAR, earCurve, tongueCurve } from './dogears.js';
+import { SKIS, taxiSkiRackGeometry } from './skirack.js';
 import { bendCrest, crestGeometry, crestIdle } from './mohawk.js';
 import { fezIdle, tasselCurve, tasselGeometry } from './fez.js';
 import {
@@ -573,7 +574,7 @@ export function createTaxiMesh() {
     addGhostOutline(light, { rim: 0.08 });
   }
 
-  const fitted = { bar: 0, engine: 0, jet: 0, tyres: 0, monster: 0, cham: 0, glove: 0, magnet: 0, oil: 0, eject: 0, spoiler: 0, goose: 0, disco: 0, siren: 0, paint: 0, sombrero: 0, beanie: 0, cowboy: 0, dog: 0, mohawk: 0, fez: 0, life: 0 };
+  const fitted = { bar: 0, engine: 0, jet: 0, tyres: 0, monster: 0, cham: 0, glove: 0, magnet: 0, oil: 0, eject: 0, spoiler: 0, goose: 0, disco: 0, skis: 0, siren: 0, paint: 0, sombrero: 0, beanie: 0, cowboy: 0, dog: 0, mohawk: 0, fez: 0, life: 0 };
   const damage = buildDamage(group, lightPods, bumpers, shell.material, mirrors, fitted);
   const door = buildDoors(group, shell.material);
   const upgrades = buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted, stockRears, sign, hat, doors: door.panels });
@@ -640,7 +641,7 @@ export function createTaxiMesh() {
   return {
     group,
     damage,
-    /** Bolt on what the garage sold: `{ bar, engine, jet, tyres, monster, cham, glove, magnet, oil, eject, spoiler, goose, disco, siren, paint, sombrero, beanie, cowboy, dog, mohawk, fez, life }`, a level each (game/upgrades.js). */
+    /** Bolt on what the garage sold: `{ bar, engine, jet, tyres, monster, cham, glove, magnet, oil, eject, spoiler, goose, disco, skis, siren, paint, sombrero, beanie, cowboy, dog, mohawk, fez, life }`, a level each (game/upgrades.js). */
     setParts: upgrades.set,
     /** A part's own Object3D by its id, for the garage's bolt-on animation; null for one with no mesh. */
     partMesh: upgrades.partMesh,
@@ -943,6 +944,9 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
   discoBall.position.y = DISCO.up;
   // The one part that is not on the shell's paint: a tile is a mirror, and shows the street (or the garage).
   discoBall.material = mirrorBallMaterial();
+  // The ski rack (geometry/skirack.js), either side of the taxi sign.
+  const skis = mesh('taxi-part-skis');
+  skis.position.set(0, ROOF_Y, 0);
   // The fake siren (geometry/beacon.js): on the roof, or on top of the hat. The lead only reaches from the roof.
   const beacon = new THREE.Group();
   beacon.name = 'taxi-siren';
@@ -1043,13 +1047,17 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     const worn = hatOn();
     // The siren stands where the goose does, or on top of the hat on a bare roof. With a goose or a mirror ball up
     // there it is a smaller light by the driver's door: it is an item, and shares the roof with whatever was bought.
-    const beside = Boolean(fitted.siren && (fitted.goose || fitted.disco));
+    // So it is with the ski rack, but on the far side from the skis, and only until a hat covers the roof.
+    const onRack = worn && !seatOn;
+    const beside = Boolean(fitted.siren && (fitted.goose || fitted.disco || (fitted.skis && !onRack)));
     const onHat = Boolean(fitted.siren && worn && !seatOn && !beside);
+    // What a hat stands on.
+    const floor = fitted.skis ? SKIS.over : 0.02;
     const back = fitted.goose || (fitted.disco && seatOn) || (fitted.siren && !onHat && !beside);
     goose.position.x = seatOn ? BY_SEAT.goose : ROOF_BACK;
     discoRig.position.x = seatOn ? BY_SEAT.disco : DISCO.x;
     discoRig.rotation.z = seatOn ? BY_SEAT.tilt : DISCO.tilt;
-    const santa = Boolean(hat) && !(back || fitted.disco || worn);
+    const santa = Boolean(hat) && !(back || fitted.disco || fitted.skis || worn);
     if (hat) hat.anchor.visible = santa;
     // The sign makes way for what stands up straight behind it, and comes off for a hat on the roof itself. Beside
     // the Santa hat it hung over the windshield; inside a shop hat, its pop on a drop-off flipped out through the crown.
@@ -1060,10 +1068,10 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     setShown(beaconLead, fitted.siren > 0 && !onHat && !beside);
     const shaved = onHat && fitted.mohawk > 0;
     beacon.scale.setScalar(beside ? BEACON_BESIDE.size : shaved ? BEACON_ON_MOHAWK.size : 1);
-    if (beside) beacon.position.set(BEACON_BESIDE.x, ROOF_Y, BEACON_BESIDE.z);
-    else if (shaved) beacon.position.set((ROOF_FRONT + ROOF_BACK) / 2, ROOF_Y + BEACON_ON_MOHAWK.y, BEACON_ON_MOHAWK.z);
+    if (beside) beacon.position.set(BEACON_BESIDE.x, ROOF_Y, BEACON_BESIDE.z * (fitted.skis ? -1 : 1));
+    else if (shaved) beacon.position.set((ROOF_FRONT + ROOF_BACK) / 2, ROOF_Y + floor - 0.02 + BEACON_ON_MOHAWK.y, BEACON_ON_MOHAWK.z);
     else beacon.position.set(onHat ? (ROOF_FRONT + ROOF_BACK) / 2 : seatOn ? BY_SEAT.goose : ROOF_BACK,
-      ROOF_Y + (onHat ? get(`crown-${worn.name}`, () => crownOf(worn.geometry)) - 0.03 : 0), 0);
+      ROOF_Y + (onHat ? get(`crown-${worn.name}`, () => crownOf(worn.geometry)) + floor - 0.05 : 0), 0);
     const under = fitted.goose ? HALO.goose : fitted.disco ? HALO.disco : HALO.bare;
     halo.position.set(back || fitted.disco ? goose.position.x : 0, ROOF_Y + under + (worn || santa ? HALO.hat : 0), 0);
     halo.rotation.z = HALO.tilt;
@@ -1073,7 +1081,7 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     if (worn.parent !== wearer) wearer.add(worn);
     if (fitted.goose) worn.position.set(-0.02, GOOSE.head * 0.65, 0);
     else if (fitted.disco) worn.position.set(0, DISCO.up + DISCO_R - 0.42, 0);
-    else if (!seatOn) worn.position.set((ROOF_FRONT + ROOF_BACK) / 2, ROOF_Y + 0.02, 0);
+    else if (!seatOn) worn.position.set((ROOF_FRONT + ROOF_BACK) / 2, ROOF_Y + floor, 0);
     worn.scale.setScalar(fitted.goose ? 0.5 : seatOn ? 0.68 : 1);
     if (seatOn) placeSeat();
   };
@@ -1234,6 +1242,8 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
       }
       setShown(discoPost, fitted.disco > 0);
       setShown(discoBall, fitted.disco > 0);
+      if (fitted.skis) wear(skis, get('skis', taxiSkiRackGeometry));
+      setShown(skis, fitted.skis > 0);
       if (fitted.siren) {
         wear(beaconBody, get('siren', beaconGeometry));
         wear(beaconLead, get('siren-lead', beaconLeadGeometry));
@@ -1303,7 +1313,7 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
       ink = hue;
       if (fitted.paint) inkPipes(pipes.geometry, hue);
     },
-    partMesh: (id) => ({ bar, engine: motor, jet: jetRig, paint: pipes, glove, magnet, oil: oilRig, eject: seatRig, spoiler, goose, disco: discoRig, siren: beacon, life: halo, ...hats })[id] ?? null,
+    partMesh: (id) => ({ bar, engine: motor, jet: jetRig, paint: pipes, glove, magnet, oil: oilRig, eject: seatRig, spoiler, goose, disco: discoRig, skis, siren: beacon, life: halo, ...hats })[id] ?? null,
   };
 }
 /** The old box body's nose, for the glove's plate: flat, and square at the top. */
