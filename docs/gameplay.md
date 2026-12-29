@@ -142,13 +142,19 @@ drives through it: `TRACK` is what a wide truck needs either side. PLAY is a blo
 so the street crossing under it is shut while the title is up (`setClosedLanes(…, 'title')`) and
 whatever was on it is dealt somewhere else before the letters rise. Each spot is scored on how much of
 the word the camera sees past buildings, trees, the L and the parked ramp trucks, and on how near the
-garage it is, since Play ends at the garage door. The small two are placed off Play by `LIKES`:
+garage it is, since Play ends at the garage door. The small ones are placed off Play by `LIKES`:
 Settings below it and Credits off to the right on a wide screen, both below it on a tall one. Credits
 stands along a far kerb rather than down the middle, and would most like the river lawn's (where Tyler
 drew it). That kerb has a bike lane, so there it stands in the car lane between the bike lane and the
 planted median, and that lane is shut along with Play's; along a kerb with no bike lane it takes the 0.6 units the cars
 leave, and nothing is shut. A city with no room
 gets the flat list.
+
+**Scores is a fourth word, for a player with a leaderboard**: signed in to Game Center in the app, so never on
+the web. It stands down the middle of the street below the garage, beside the L (Tyler's red mark, 2026-12-29).
+Sign-in can settle with the title already up, so it is fitted in last, in the room the other three leave inside
+their own frame (`fitScores`), and coming up moves nothing. A train on the L can cover its end for a second.
+Where there is no room for it the app would keep the flat label; the app's own city has room.
 
 **The camera holds nearly still** on the three words (`frameOf`), adrift by 0.7 of a unit so it feels
 held by a hand. It never goes tighter than `MIN_ZOOM`, and turning the phone plans the words again.
@@ -158,7 +164,14 @@ held by a hand. It never goes tighter than `MIN_ZOOM`, and turning the phone pla
 (`clip-path`) and moved with it every frame. So taps, Tab, the game pad's ring and a screen reader all work as
 they did on the flat list, and there is no raycast. A word glows under the mouse or the
 ring and dips into the road when pressed; opening a page or pressing Play sends all three down. They
-come back up with a small bounce, or simply appear under reduced motion. The roadworks wait for Play,
+come back when the menu does, or simply appear under reduced motion.
+
+**The letters come and go one at a time** (`src/game/titleanim.js`, pure): each is a mesh of its own, and each
+is thrown out of the road, stretched, and lands with a squash, left to right and Play first (Tyler, 2026-12-29:
+"each letter pops up then out w/ a little overshoot", and then "I think I like hop!" of three). To leave it does
+the same backwards: a crouch, a hop, and the fall carries on through the road, the longest word in 0.56 seconds,
+and nothing waits for it.
+`?titleanim=classic` is the whole word rising as one. The roadworks wait for Play,
 so no trench opens through a letter.
 
 **It parks the run the way the Home Screen tip does.** `parked()` in `main.js` is the one gate both
@@ -964,8 +977,9 @@ Santa are events.
 **Santa** (`wantsSanta` in game/fares.js) is about for the holidays, December and January by the
 device's date (`getHoliday`, `?holiday=on|off`), in Story and Arcade alike:
 once a run, after the second delivery, never beside a VIP or the bank rider, a kerbside rider wears
-the coat, beard, hat and toy sack (`setSanta` in geometry/person.js) and the purple "!". He pays
-`SANTA_PAYOUT` 3x the distance price on the ordinary clock, waits without a pie, costs no strike if
+the coat, beard, hat and toy sack (`setSanta` in geometry/person.js) under the same icon as any rider: he is an easter egg, and the
+purple "!" is kept for the events (Tyler, 2026-12-29). He pays
+`SANTA_PAYOUT` 3x the distance price on the ordinary clock, costs no strike if
 left, is never stolen by a robo-taxi, and says "Ho ho ho!" as he gets in. The
 garbage truck, the drawbridge, the fire and the patrols are the world and run every day (Tyler,
 2026-10-30). Clearing Monday clears the week and replays Monday, because the robo-taxis' days are
@@ -2052,7 +2066,19 @@ between routes. It first stayed fixed from the pickup and pointed back at a corn
 left; `?routelive=classic` keeps that, and the rails' steering still does. The empty taxi has no
 band.
 
-**It is one hand-painted line** (`LINE` in game/routeline.js; Tyler, 2026-12-26: "a painted line
+**It is a torn strip of yellow newspaper that falls apart** (`PAPER` in game/routeline.js; Tyler,
+2026-12-29, picking "8. Falls apart" off the design canvas). A thin strip leaves the taxi's bumper and
+breaks into scraps that get shorter, thinner, more tilted and further apart toward the drop-off, with a
+white torn edge and a soft shadow. Each scrap has a fixed place on the road, counted from the
+destination, so nothing slides with the car: a scrap grows, straightens and joins the strip as the taxi
+comes up to it. The strip is the nearest fifth of the way ahead, and the way ahead is capped at 56
+units, about a phone's width of road, so a long ride falls apart on screen. All of it is in the
+band's shader, on a ribbon 1.9 wide that rides the bridge decks and runs up to the disc's rim like the
+painted line. It is yellow whoever is aboard; the disc still wears the rider's colour. Santa keeps the
+candy cane. The **Drop-off path** row in Settings (`pathStyle`)
+steps through Torn paper, Rider color, Yellow and Old band, and a ride on screen changes at once.
+
+**Before it, one hand-painted line** (`LINE`; Tyler, 2026-12-26: "a painted line
 on the road? maybe about 3 to 4 widths of the road lines today? maybe give it a drawn wiggle?"). Four
 centre dashes wide (0.72 units), wandering up to about half a unit off the middle of the lane, with a
 rough edge, round ends and a little paint worn off. It draws itself on from the taxi when a ride
@@ -2062,9 +2088,8 @@ eats it from behind, and at the far end it leaves the lane and runs up to the ri
 over snow and sunlit bridges too. In a timed shift the line, the disc and the drop-off's arrow wear the
 colour of the head or glyph the rider had on the kerb (`tripHue` in game/fares.js): green for one rider,
 sea green and blue for groups, pink for a thrill seeker, gold for a celebrity. Santa's trip keeps its
-candy cane band. The **Drop-off path** row in Settings (`dropPath`; Tyler: "can we make this a settings
-option? I want to try it live") steps through Rider color, Yellow and Old band, and a ride on screen
-changes at once.
+candy cane band. It is still on the row (Tyler: "can we make this a settings option? I want to try it
+live").
 
 `?pathline=classic` brings back the lane-wide band, with the arrowheads that flowed down it toward the
 drop-off (`setChevrons`; `?routedir=classic` leaves that band plain).
@@ -3299,7 +3324,7 @@ it runs under the shift's clock or the break's.
 
 | | Strip | Line | Leaves |
 |---|---|---|---|
-| Next shift | yellow, "NEXT: SHIFT 3" ("SHIFT 1" for a run's first) | "Ready?", riders needed, the clock | on a tap |
+| Next shift | yellow, "NEXT: SHIFT 3" ("SHIFT 1" for a run's first) | "Ready?" or what is new this shift, riders needed, the clock | on a tap |
 | Made | green, "SHIFT COMPLETE!" | "Shift 2", riders 4/4 counting up, cash landing on the pile | by itself after 3.4 s, or on a tap |
 | Missed | red, "SHIFT FAILED!" | "Just 1 rider short!", riders 4/5 in red and shaking, the run's cash | after 2.4 s, to [the front page](#the-front-page) |
 
@@ -3310,6 +3335,15 @@ canvas (`tornSheet`, game/newsprint.js), and the art, faces and stage both scree
 A new player's shift 1 starts on a drop-off, so its strips wait 1.1 s for the payout (`FIRST_SHIFT_WAIT`), and
 any shift's wait for a taxi in the air to land; the clock is held at full meanwhile (`waves.rewind`).
 `?shiftstrips=classic` is the screens before them, [which faded to black](gameplay-history.md#shift-screens-on-black).
+
+**The yellow pair introduces what its shift brings for the first time** (Tyler, 2026-12-29: "intro the new
+shift elements here ... in the space where Ready? is today"). In place of "Ready?" there is a paper cut-out
+of the model, a small "New this shift" and a name: Cops on shift 2, VIP riders on 3, Robo-taxis on 4. Nothing
+names those shifts: `freshFor` asks the game's own rules which shift first has any of each (waves.js
+`patrolsFor`, specialriders.js `perShift`, robotaxi.js `shiftRobos`, with their switches), so moving when
+one starts moves its announcement, and a shift that brings nothing new (1, and 5 onward) keeps "Ready?".
+Sideways the cut-out stands over the strip's left end with the words beside it; upright it is a sticker on
+the right end, over the tear. The pictures are renders of the workshop's models (`assets/hud/new-*.webp`).
 
 After a made shift a yellow **Shop** button stands bottom centre, between the stick and the
 pedals, for what is left of the break. From anywhere on the map it fades through black to the taxi turning in off
@@ -5589,7 +5623,7 @@ Anything tried on but not paid for comes off. `?garage=classic` is the visit wit
 [below](#repairs-at-the-depot), damaged cars only.
 
 The deck is the repair, **three parts drawn at random** (two useful, one fun: `DEALT`), and at the back **a sealed
-pack that adds two more** (one of each: `PACKED`; Tyler, 2026-12-25). Every part is a **single buy**. There are no levels.
+pack, "Mystery Cards", that adds two more** (one of each: `PACKED`; Tyler, 2026-12-25). Every part is a **single buy**. There are no levels.
 They stay on for the run, but for the three strongest, which [wear out in one shift](#parts-that-wear-out).
 
 | Part | Kind | What it does | Price |
@@ -5733,14 +5767,20 @@ Opening it costs no load: its shaders are linked with the rest at boot (`warm`).
 - **The menu is a deck of cards** (`game/garagecards.js`; Tyler, 2026-12-25, picked from nine touch prototypes),
   page elements over the picture: a stack on the left with one card on top, its price on a tag over the picture.
   **Left sends the top card to the bottom of the stack, right puts it on the taxi**, past `REACH` or as a flick.
-  Past it the card says TRY IT and the part is already going on; pulled back, it comes off. There is no swipe
+  Past it the part is already going on; pulled back, it comes off. There is no swipe
   back: the deck loops, and the one that was tried "makes it too hard to select a card and apply it".
 - **Nothing is charged until Buy.** What is on the taxi stands small beside the button with the total, a tap puts
-  one back, and any number are paid for at once. Over the player's cash the button says by how much. A part
+  one back, and any number are paid for at once. The button is the Shop button's torn yellow scrap (`SCRAP` in
+  `game/garagecards.js`; Tyler's board, 2026-12-29), longer for a longer total; over your cash its words go red and a
+  press shakes it (`?buybutton=classic` is the old pill). A part
   whose spot is taken sends the other back to the deck. A drag on the taxi turns the car, and a swipe lets it go at the
   finger's own speed and coast for a few laps (`SPIN` in `game/garageroom.js`; Tyler, 2026-12-28: "less friction so you
   can get a good spin going"). The speed is measured by the frame: a phone sends 60 to 120 touches a second, and counting
   each as a thirtieth let go at a quarter of it.
+- **What you can't afford says so** (Tyler, 2026-12-29: "make it clear you can't buy stuff when the cost is higher than
+  your cash balance"): its price is red, counting what is already on the taxi (`missing` in `game/garagecards.js`).
+  Pulled right it drags heavy and stops short of the taxi (`HEAVY`), then the card and the counter shake and the counter
+  goes red for a moment. It names no sum ("too much info"). The card is not grayed out: wanting it is the reason to play another shift.
 - **A part goes on where it can be seen** (Tyler, 2026-12-28): the taxi turns the part's place to the camera first
   (`ANGLE` in `game/garageroom.js`), and only then does the part come down.
 - **The rocket and the magnet are tried out as they land**: a burst of fire out of the back, and the magnet's own blue spark.
@@ -5754,7 +5794,8 @@ Opening it costs no load: its shaders are linked with the rest at boot (`warm`).
   turned down. The app reads the gyroscope without asking. An iPhone's browser shows a permission prompt first, so
   there it is off unless `?tilt=ask`; Android's browser just works. `?tilt=classic` holds the stack still.
 - **The pack is an event** (`game/packopening.js`): it comes up big with the lights down, a finger along its top
-  tears the foil, and two cards burst out face down to be tapped over. They land on top of the deck, at their
+  tears the foil, and two cards burst out face down to be tapped over. Its line is the shift
+  strips' own pulsing "Tap to continue" (`.press-tap`; Tyler, 2026-12-29), and a tap beside the cards turns the next. They land on top of the deck, at their
   normal price. The $20 goes as the foil gives way; a tap well beside a whole pack puts it back for nothing.
 - Left alone before anyone has tried a card on, the top one leans towards the taxi now and then. Keys: left, right,
   down to take the last one off, Enter to pay. The pictures are the taxi's own parts, shot by

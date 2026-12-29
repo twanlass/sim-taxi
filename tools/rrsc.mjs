@@ -77,7 +77,7 @@ export const standTitleWords = (page) => page.evaluate(async () => {
   const holder = new (scene.getObjectByName('taxi').constructor)();
   holder.name = 'title-words';
   holder.visible = false;
-  for (const key of ['play', 'settings', 'credits']) holder.add(createWordMesh(key));
+  for (const key of ['play', 'settings', 'credits', 'scores']) holder.add(createWordMesh(key));
   scene.add(holder);
 });
 
@@ -782,6 +782,31 @@ export function swapSubtree(dump, part, name, { worn = false } = {}) {
     h.draws[node.draw] = { ...d, top: old.top, node: old.node, ...(worn ? { world: old.world } : {}) };
   });
   return drawn;
+}
+
+/**
+ * Takes the subtree `name` out of the kit, with its draws and the graft group it hung in if that leaves it
+ * empty, for one whose tree has changed (`swapSubtree` wants the same tree). `compact` cuts its geometry.
+ */
+export function dropSubtree(dump, name) {
+  const h = dump.header;
+  const at = h.nodes.flatMap((n, i) => (n.name === name ? [i] : []));
+  if (at.length !== 1) throw new Error(`the kit has ${at.length || 'no'} nodes called ${name}`);
+  let [root] = at;
+  const group = h.nodes[root].parent;
+  if (h.nodes[group]?.name.startsWith('graft-') && h.nodes.filter((n) => n.parent === group).length === 1) root = group;
+  const gone = new Set([root]);
+  h.nodes.forEach((n, i) => { if (gone.has(n.parent)) gone.add(i); });
+  const map = (list, out) => { let k = 0; return list.map((x, i) => (out(x, i) ? -1 : k++)); };
+  const nodeAt = map(h.nodes, (n, i) => gone.has(i));
+  const drawAt = map(h.draws, (d) => gone.has(d.node));
+  h.nodes = h.nodes.filter((n, i) => !gone.has(i));
+  h.draws = h.draws.filter((d) => !gone.has(d.node));
+  for (const n of h.nodes) {
+    if (n.parent >= 0) n.parent = nodeAt[n.parent];
+    if (n.draw != null) n.draw = drawAt[n.draw];
+  }
+  for (const d of h.draws) d.node = nodeAt[d.node];
 }
 
 /** Writes an RRSC file. Returns the sha256 of what was written. */

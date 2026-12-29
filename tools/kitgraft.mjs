@@ -13,6 +13,7 @@
  *     [--over]                  with --worn: the kit has the part already and its shape has changed, so it is
  *                               rewritten where it hangs on the taxi, as --swap does for a top-level node. A mesh it
  *                               no longer has stays in the kit, hidden, as `retired-...`, until the next full bake
+ *     [--again]                 with --names: the kit has them, and their tree has changed, so the old ones come out first
  *     [--swap drawbridge]       a web change to the shape of something the kit already has: its subtree is
  *                               rewritten in place, node for node, so the two trees must match by name and order
  *
@@ -29,7 +30,7 @@
  * Needs a dev server and Playwright on NODE_PATH, as kit.mjs does.
  */
 import { NATIVE_CITY } from './nativecity.mjs';
-import { openGame, standTitleWords, dumpScene, readRRSC, writeRRSC, graft, swapSubtree, compact, standRoboFleet } from './rrsc.mjs';
+import { openGame, dropSubtree, standTitleWords, dumpScene, readRRSC, writeRRSC, graft, swapSubtree, compact, standRoboFleet } from './rrsc.mjs';
 
 function arg(name, fallback) {
   const i = process.argv.indexOf(`--${name}`);
@@ -52,7 +53,7 @@ const refuse = (list) => {
   const clash = list.filter((n) => have.has(n));
   if (clash.length) throw new Error(`the kit already has ${clash.join(', ')}: re-bake with tools/kit.mjs instead`);
 };
-refuse(names);
+if (!process.argv.includes('--again')) refuse(names);
 
 // kit.mjs's own query, so the nodes come from the same city and run the kit was baked off.
 const query = `?seed=${NATIVE_CITY}&run=${NATIVE_CITY}&dev&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1${arg('flags', '&holiday=off')}&people=classic`;
@@ -128,6 +129,7 @@ const rootOf = (name) => {
   return { header: part.header, blob: part.blob, root: i };
 };
 const dump = { header: kit.header, blob: Buffer.from(kit.blob) };
+if (process.argv.includes('--again')) for (const name of names) dropSubtree(dump, name);
 for (const name of swaps) {
   const drawn = swapSubtree(dump, rootOf(name), name, { worn: fitted.includes(name) });
   console.log(`${kitPath}: rewrote ${name} in place (${drawn} draws)`);

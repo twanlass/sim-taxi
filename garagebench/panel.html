@@ -117,12 +117,18 @@ body.gb-bare #garage-ui > *, body.gb-open #garage-ui > * { visibility: hidden !i
     const ui = document.createElement('div');
     ui.id = 'gb';
     const row = ([k, label, kind]) => `<label data-k="${k}"><span>${label}</span>${kind === 'color' ? `<input type="color" id="gb-${k}">` : kind === 'check' ? `<input type="checkbox" id="gb-${k}">` : `<input type="range" id="gb-${k}" min="${kind[0]}" max="${kind[1]}" step="${kind[2]}"><output></output>`}</label>`;
-    ui.innerHTML = `<div id="gb-top"><button id="gb-cards" aria-pressed="false">Hide cards</button><button id="gb-tune" aria-expanded="false">Tune</button><button id="gb-pick">Show pack</button></div>
+    ui.innerHTML = `<div id="gb-top"><button id="gb-cards" aria-pressed="false">Hide cards</button><button id="gb-tune" aria-expanded="false">Tune</button><button id="gb-pick">Show pack</button><button id="gb-cash" aria-pressed="false">Low on cash</button></div>
       <div id="gb-panel" hidden>${GROUPS.map(([name, list, note], i) => `<details${i ? '' : ' open'}><summary>${name}</summary>${note ? `<p>${note}</p>` : ''}${list.map(row).join('')}</details>`).join('')}
       <details><summary>Try parts on</summary><div id="gb-parts">${PARTS.map(([id, n]) => `<button data-part="${id}" aria-pressed="false">${n}</button>`).join('')}</div><label><span>Dented</span><input type="checkbox" id="gb-dent" checked></label></details>
       <div id="gb-end"><button id="gb-copy">Copy values</button><button id="gb-reset">Reset</button></div><textarea id="gb-text" aria-label="Values" readonly hidden></textarea></div>`;
     document.body.append(ui);
     const $ = (id) => document.getElementById('gb-' + id);
+    // $28: enough for a repair or an item and little else.
+    $('cash').addEventListener('click', () => {
+      const low = $('cash').getAttribute('aria-pressed') !== 'true';
+      $('cash').setAttribute('aria-pressed', String(low));
+      window.__garage?.cash(low ? 28 : 600);
+    });
     // The game listens to the whole window for taps, drags and keys.
     for (const type of ['pointerdown', 'pointermove', 'pointerup', 'touchstart', 'touchmove', 'touchend', 'mousedown', 'wheel', 'keydown', 'keyup', 'click']) ui.addEventListener(type, (e) => e.stopPropagation(), { passive: true });
     const show = () => { for (const [k, , kind] of rows) { const el = $(k); if (kind === 'check') el.checked = L[k]; else el.value = kind === 'color' ? L[k].toLowerCase() : L[k]; const r = el.parentElement; r.classList.toggle('on', L[k] !== DEFAULTS[k]); const out = r.querySelector('output'); if (out) out.textContent = +(+L[k]).toFixed(3); } };

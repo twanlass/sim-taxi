@@ -178,7 +178,7 @@ import { createRoboDebug } from './game/robodebug.js';
 import { FLEET_LOOKS } from './geometry/robofleet.js';
 import { createRace, WIN_PAY, LOSE_COST, TANK_FLOOR, COUNT_STEP, COUNTDOWN } from './game/race.js';
 import { createPaparazzi } from './game/paparazzi.js';
-import { CELEB_TIP } from './game/specialriders.js';
+import { CELEB_TIP, SPECIALS_OFF, FORCED as FORCED_SPECIAL, perShift as specialsPerShift } from './game/specialriders.js';
 import { createSpeech } from './game/speech.js';
 import { MARKER_BASE } from './game/faremarker.js';
 import { createFlatbed } from './game/flatbed.js';
@@ -187,7 +187,7 @@ import { showRunEnd } from './game/runend.js';
 import { showFrontPage, PHOTO_W, PHOTO_H } from './game/frontpage.js';
 import { headlineFor, CLOSE as CLOSE_MISS } from './game/headlines.js';
 import { createPrinter, loadPressFonts } from './game/newsprint.js';
-import { createShiftStrips } from './game/shiftstrips.js';
+import { createShiftStrips, freshFor } from './game/shiftstrips.js';
 import { initGameCenter, submitArcadeScore } from './util/gamecenter.js';
 import { createSnapshot, PHOTO, STILL_ASPECT } from './game/polaroid.js';
 import { createSpotter, createShelf, createReel, wreckMoment, END_HOLD } from './game/highlights.js';
@@ -216,7 +216,7 @@ import { createWipe, IN_MS as WIPE_IN_MS } from './game/wipe.js';
 import { createFarePointers, readSafeInsets } from './game/farepointers.js';
 import { createSirenGlow } from './game/sirenglow.js';
 import { createRobberyGlow } from './game/robberyglow.js';
-import { createRouteLine, routePath, pointAlongPath, ROUTE_OPACITY, ROUTE_BLEND_DEFAULT, pathLook, setPathLook } from './game/routeline.js';
+import { createRouteLine, routePath, pointAlongPath, ROUTE_OPACITY, ROUTE_BLEND_DEFAULT, pathLook, pathPaint, setPathLook } from './game/routeline.js';
 import { markOccluder } from './game/ssao.js';
 import { BLOOM_DEFAULTS, markEmissive } from './game/bloom.js';
 import { renderBudget, decideLooks, createRenderPath } from './game/renderpath.js';
@@ -267,6 +267,7 @@ import { createShiftStart } from './game/shiftstart.js';
 import { createHomeScreenTip } from './game/homescreen.js';
 import { createTitleScreen, TITLE_CAM } from './game/titlescreen.js';
 import { TITLE_WORDS, createTitleWords } from './game/titlewords.js';
+import { titleTrack } from './game/titletrack.js';
 import { kerbTraffic } from './game/titlespots.js';
 import { bikeLines } from './city/markings.js';
 import { BACKSTORY_VOICES, backstoryMode, backstoryVoiced, tellBackstory, wantsBackstory } from './game/backstory.js';
@@ -4568,7 +4569,7 @@ const bankMarkRoot = document.getElementById('bank-mark');
 const bankMark = questMarks && !shot && bankMarkRoot ? createSpeech(bankMarkRoot, { viewport }) : null;
 let bankMarkFare = null;
 /**
- * The "!" over the bank rider or Santa while they wait, pointing where the pie's underside would be: at the
+ * The "!" over the bank rider while they wait, pointing where the pie's underside would be: at the
  * marker's anchor, not its group, which is slid to the frame edge and up toward the camera while they are out
  * of frame (`edgePie`). Read off that at the road's height, the "!" stood in the fog over nobody (Tyler, 2026-12-26).
  */
@@ -6178,10 +6179,10 @@ const turfTracks = tagFx(scene, () => createSkidMarks(scene, {
 
 // Lane-width, so it is sized in world units and needs no pixel factor: it is paint on the road
 // rather than an overlay drawn at a constant screen weight.
-// One hand-painted line down the lane (`LINE` in game/routeline.js), or the lane-wide band: the Drop-off path row
+// Torn paper down the lane (`PAPER` in game/routeline.js), one hand-painted line (`LINE`), or the lane-wide band: the Drop-off path row
 // in Settings, and `?pathline=classic`.
-setPathLook(settings.get().dropPath);
-const routeLine = tagFx(scene, () => createRouteLine(scene, { paint: pathLook() !== 'band' }));
+setPathLook(settings.get().pathStyle);
+const routeLine = tagFx(scene, () => createRouteLine(scene, { paint: pathPaint() }));
 // Out of the rain's mirror, like the lamp pools: it is paint on the road, and it sits at exactly the
 // mirror's clip height (both 0.03), so whether it made the reflection came down to rounding. Measured
 // headless: 3,128 mirror pixels at its own height, none 0.5mm lower. On a phone that tie flipped as
@@ -6272,7 +6273,7 @@ function paintRouteBand() {
   // `pendingTarget`'s identity, the same identity the band's rollout sweep keys off — so a route
   // that merely *bends through* a pad on the way to a fare keeps that fare's colour, because the
   // clock the drive is spending is still the rider's.
-  routeLine.setPaint(pathLook() !== 'band');
+  routeLine.setPaint(pathPaint());
   const target = traffic.taxi.pendingTarget;
   if (target && parcels?.state.parcels.some((p) => p.target === target)) {
     routeLine.setCandy(false);
@@ -6288,11 +6289,13 @@ function paintRouteBand() {
   const candy = CANDY_BAND && !!fares.job()?.santa;
   routeLine.setCandy(candy);
   if (candy) routeLine.setColor('#FFFFFF');
+  // The paper is always yellow; the disc it runs to still wears the rider's own colour.
+  else if (pathLook() === 'paper') routeLine.setColor(PALETTE.paperRoute);
   else routeLine.setColor(job ? fares.colorOf(job) : PALETTE.routeLine);
 }
 
 /**
- * The steered ride's suggested route (`steerGuide`), as the painted line or as the band with arrowheads flowing
+ * The steered ride's suggested route (`steerGuide`), as torn paper, the painted line or the band with arrowheads flowing
  * down it toward the drop-off (`setChevrons` in game/routeline.js; `?routedir=classic` is plain).
  */
 function drawRidePath(dt) {
@@ -6309,7 +6312,7 @@ function drawRidePath(dt) {
 // drawn once and then left (`stillDrawn`).
 settings.onChange((v) => {
   const was = pathLook();
-  setPathLook(v.dropPath);
+  setPathLook(v.pathStyle);
   if (pathLook() === was) return;
   fares.repaintDropoffs();
   if (steer && routeLine.mesh.visible && rideGuide?.path) drawRidePath(0);
@@ -6746,6 +6749,14 @@ function beginFirstShift() {
   waveOnBreak = true;
 }
 
+// What each timed shift has out, by the strips' own keys, for "New this shift" on the yellow pair
+// (shiftstrips.js `freshFor`). The game's own rules and switches, so the news is only ever of what is there.
+const SHIFT_BRINGS = {
+  cops: patrolsFor,
+  vips: (n) => (SPECIALS_OFF || FORCED_SPECIAL ? 0 : specialsPerShift(n)),
+  robos: (n) => (shiftRobosOn && robotaxis ? shiftRobos(n).count : 0),
+};
+
 /** Every live frame: the start screen of a shift that has begun, once the taxi is down on the road. */
 function updateShiftStart() {
   if (shiftStartDue === null) return;
@@ -6758,7 +6769,8 @@ function updateShiftStart() {
   if (performance.now() < shiftStartDue || taxi.hopFrom != null || (taxi.staged && !shiftAtDoor)) return;
   shiftStartDue = null;
   const { wave } = waves.state;
-  shiftStart.show({ shift: wave, first: wave === startWave, quota: timedQuotaFor(wave), seconds: shiftClockFor(wave) });
+  shiftStart.show({ shift: wave, first: wave === startWave, quota: timedQuotaFor(wave), seconds: shiftClockFor(wave),
+    fresh: freshFor(wave, SHIFT_BRINGS) });
 }
 
 // `?shopride=classic`: the Shop button goes through black into the room, without the drive in.
@@ -10679,12 +10691,12 @@ const titleWords = wantsTitle && TITLE_WORDS && TITLE_CAM === 'slide' && !BACKDR
     bikes: bikeLines(),
     // Not `opening`: it is made further down, and with nothing to stand by Play stood by the middle of the map.
     near: garage?.site.focus ?? null,
-    clear: (() => {
-      const under = ltrain ? viaductOpen(planLTrain(), {
-        under: LTRAIN_DIMENSIONS.DECK_UNDERSIDE - 0.3, top: LTRAIN_DIMENSIONS.DECK_TOP + 3.6,
-        half: LTRAIN_DIMENSIONS.DECK_HALF_W + 0.4,
-      }) : () => true;
-      return (x, y, z) => sightlineClear(x, y, z) && under(x, y, z);
+    ...(() => {
+      const { withTrain, bare } = titleTrack(ltrain ? planLTrain() : null);
+      return {
+        clear: (x, y, z) => sightlineClear(x, y, z) && withTrain(x, y, z),
+        clearTrack: (x, y, z) => sightlineClear(x, y, z) && bare(x, y, z),
+      };
     })(),
     blocked: [
       ...(ltrain ? (() => { const plan = planLTrain(); return plan ? plan.columns.map((a) => ({ ...plan.world(a), r: 1.2 })) : []; })() : []),

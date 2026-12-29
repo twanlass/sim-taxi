@@ -106,7 +106,9 @@ src/
     highscores.js       the local top five — localStorage is the whole backend
     homescreen.js       the iOS-only "add it to your Home Screen" screen; parks the run while up
     titlescreen.js      Play / Settings / Credits over the city; parks the run until Play
-    titlewords.js       Those three words as letters standing in the streets, and the buttons laid over them
+    titlewords.js       Those words as letters standing in the streets, and the buttons laid over them
+    titleanim.js        How each of those letters comes and goes
+    titletrack.js       Whether the L is in front of one
     titlespots.js       Where in this city they can stand and be read; pure, swept by tools/titlespots.mjs
     titlereel.js        ?titlecam=reel's backdrop: jump cuts round the landmarks, a dip to black between
     settings.js         the title screen's remembered settings: the two volumes and the tips

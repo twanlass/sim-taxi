@@ -1121,6 +1121,35 @@ fragment FOut fs_main(VOut in [[stage_in]],
             base = d.lobes.rgb;
             alpha = cover * (1.0 - 0.3 * fleck) * 0.92 * onward;                          // LINE_ALPHA
         }
+        if (d.pond.w < 0.0) {
+            // The torn paper (routeline.js PAPER, the uPaper branch): one scrap to a cell of road counted from the
+            // destination, which grows, straightens and joins the strip as the taxi comes. pond.w is minus the
+            // ribbon's half-width.
+            float t = A.x - dist, y = side * -d.pond.w;
+            float cell = floor(t / 2.2);                                                  // PAPER.pitch
+            float mid = (cell + 0.5) * 2.2;
+            float3 r = fract(sin(cell * float3(12.9898, 39.346, 73.156) + float3(1.3, 4.1, 7.7)) * 43758.5453);
+            float ahead = clamp((A.x - mid - A.y) / max(min(A.x, 56.0) - A.y, 0.1), 0.0, 1.0);   // PAPER.reach
+            float apart = clamp((ahead - 0.2) / 0.8, 0.0, 1.0);                           // PAPER.strip
+            float torn = smoothstep(0.0, 0.07, apart);
+            float halfLen = max(0.34, 0.96 * pow(1.0 - apart, 1.15)) + 0.35 * (1.0 - torn);      // PAPER.least, pitch / 2 - 0.14
+            float halfWide = mix(0.45, 0.32, apart) * (1.0 + (r.x - 0.5) * 0.25 * torn);  // PAPER.wide, narrow
+            float turn = (r.y - 0.5) * (0.12 + 1.1 * apart) * torn;                       // PAPER.tilt
+            float px = t - mid - (r.z - 0.5) * max(0.0, 1.1 - halfLen - 0.1);
+            float py = y - (r.x - 0.5) * 0.35 * min(1.0, apart * 2.0);
+            float2 q = float2(px * cos(turn) + py * sin(turn), py * cos(turn) - px * sin(turn));
+            float ragLong = 0.03 * sin(t * 5.3 + sign(q.y) * 1.9) + 0.025 * sin(t * 12.7 + sign(q.y) * 4.0);
+            float ragEnd = 0.05 * sin(y * 9.0 + r.z * 6.0) + 0.03 * sin(y * 23.0 + r.y * 6.0);
+            float sd = max(abs(q.x) - halfLen + ragEnd, abs(q.y) - halfWide + ragLong);
+            sd = max(sd, max(A.y - dist, dist - B.y) + ragEnd);
+            float aa = clamp(fwidth(y), 0.01, 0.12) * 0.5;
+            float sheet = 1.0 - smoothstep(-aa, aa, sd);
+            float face = 1.0 - smoothstep(-aa, aa, sd + 0.05);                            // PAPER.rim
+            float shade = (1.0 - smoothstep(-0.02, 0.16, sd)) * 0.38 * (1.0 - sheet);     // PAPER.shadow
+            // PALETTE.paperRouteRim, and PAPER.tone.
+            base = mix(float3(0.93011, 0.89627, 0.80695), d.lobes.rgb, face) * 0.64 * sheet / max(sheet + shade, 1e-3);
+            alpha = (sheet + shade) * onward;
+        }
     }
     float pieBelow = 1.0;
     if (d.flags & 65536) {
