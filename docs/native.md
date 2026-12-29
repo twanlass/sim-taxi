@@ -3155,6 +3155,14 @@ reflection stands that far off its building and then jumps back, 15 times a seco
 while textures and pipelines were still arriving, stepped down to 1260x709 and stayed there for the
 30 s a step up takes.
 
+**The river's walls, walks and railings are left out of the puddles' mirror** on this TV (`lite`; `-rivermirror 1`
+puts them back). The sandbar river's shell is thousands of small triangles where the straight channel was hundreds, and at a
+quarter of the frame's size all a puddle shows of them is a thin railing. On a Mac's GPU, as `lite`, they were over half of what the river
+costs a storm. Without them it is 1.03 ms for 1.06 at 630x354, and about as much less at 1260x709. Six
+stills along both banks changed by 22 levels of 255 at most, 616 pixels of 1.2 million by more than 8 in the worst;
+other devices draw as before. The sandbar and the banks' trees still reflect. On
+the TV, a pinned storm: 36.6 ms a frame without them and 37.0 with (2026-12-29, one run each).
+
 `-passtime 1` prints GPU time per pass. It waits on each frame, which lets the GPU clock drop, so it
 reads high: use it to compare passes, and a run without it for the frame rate. `-cull 0` and `-hsr 0`
 turn off the tiles and the discard split. `-crash` with `-fixedstep 1` ends in the busiest view.

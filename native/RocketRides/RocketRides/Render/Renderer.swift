@@ -382,6 +382,10 @@ final class Renderer {
         var index: MTLBuffer; var offset: Int; var runs: [Run]
     }
     private static let TILE: Float = 10
+    /// `lite` leaves the river's walls, walks and railings out of the puddles' mirror: thousands of small triangles, and
+    /// all a puddle shows of them is a thin railing at a quarter of the frame's size (docs/native.md). `-rivermirror 1`
+    /// puts them back. The sandbar and the banks' trees are another mesh, and still reflect.
+    private let riverMirrored = UserDefaults.standard.bool(forKey: "rivermirror")
     private var noise: MTLTexture!
     private var tiles: [Int: Tiles] = [:]
     /// A tiled draw's index list for one pass, without the triangles that pass can never show (`faced`).
@@ -2569,6 +2573,7 @@ final class Renderer {
             // Tyre marks lie flat, facing up: the mirror looks from under the street.
             if lite && faces, let g = it.geo, Renderer.MARKS.contains(g), (it.d.side ?? (it.d.doubleSided ? 2 : 0)) == 0 { continue }
             if u.flags & (32 | 128 | 131072 | 524288) != 0 { continue }
+            if lite && !riverMirrored && it.d.name == "river-shell" { continue }
             let side = it.d.side ?? (it.d.doubleSided ? 2 : 0)
             let runs = visible(it, u, mf.viewProj, .mirror, back: SIMD3(mf.cameraBack.x, mf.cameraBack.y, mf.cameraBack.z), side: side)
             if let runs, runs.runs.isEmpty { continue }
