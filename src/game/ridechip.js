@@ -19,6 +19,7 @@ import { createPerson } from '../geometry/person.js';
 import { peopleGeometry, lookDims, BONES, CAST } from '../geometry/people.js';
 import * as moves from '../geometry/blockmoves.js';
 import { forWebGL } from '../util/gpu.js';
+import { unlitMaterial } from '../util/geo.js';
 import { getMsaa, getPixelRatioCap } from '../util/shot.js';
 
 const LINE = 0.26;           // the black outline's width, in the glyph's own units
@@ -157,7 +158,7 @@ function createPortrait(el) {
   key.position.set(-3, 4, 5);
   scene.add(key, new THREE.HemisphereLight(0xffffff, 0x8d86a8, 1.7));
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 60);
-  const ink = new THREE.MeshBasicMaterial({ color: 0x000000, depthWrite: false, depthTest: false });
+  const ink = forWebGL(() => unlitMaterial({ color: 0x000000, depthWrite: false, depthTest: false }));
 
   // Three figures, whoever is in the car: they are built with the page, so nobody getting in builds one mid-run.
   const seats = [0, 1, 2].map((i) => {
@@ -293,7 +294,7 @@ function createPortrait(el) {
         const k = seats.indexOf(seat);
         const up = over(((now - since) / 1000 - k * 0.09) / ENTER);
         seat.holder.position.y = seat.home - seat.drop * (1 - up);
-        seat.figure.ride(ridePose(t + seat.seed, feel));
+        seat.figure.strike(ridePose(t + seat.seed, feel));
       }
       draw();
     },

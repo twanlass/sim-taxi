@@ -1583,7 +1583,7 @@ function createBlockPerson(look, pickable, batched) {
     },
     loiter(kind, t) { strike(moves[kind](t)); },
     /** Any pose of geometry/blockmoves.js's kind (the HUD's portrait, game/ridechip.js). */
-    ride(p) { strike(p); },
+    strike,
     stroll(cycles, t) { strike(moves.walk(cycles, t, body.move)); },
     strollRate: (speed) => moves.walkRate(speed / PERSON_SCALE, body.dims.leg),
     sit(t, seatY, kind = 0) {
