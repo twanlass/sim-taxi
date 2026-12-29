@@ -265,6 +265,7 @@ import { createHomeScreenTip } from './game/homescreen.js';
 import { createTitleScreen, TITLE_CAM } from './game/titlescreen.js';
 import { TITLE_WORDS, createTitleWords } from './game/titlewords.js';
 import { kerbTraffic } from './game/titlespots.js';
+import { bikeLines } from './city/markings.js';
 import { BACKSTORY_VOICES, backstoryMode, backstoryVoiced, tellBackstory, wantsBackstory } from './game/backstory.js';
 import { createTitleReel } from './game/titlereel.js';
 import { splashCovers, SPLASH_SKIP_KEY } from './game/splash.js';
@@ -10542,6 +10543,7 @@ const titleWords = wantsTitle && TITLE_WORDS && TITLE_CAM === 'slide' && !BACKDR
   ? createTitleWords(scene, {
     traffic,
     aspect,
+    bikes: bikeLines(),
     near: opening?.doorAt() ?? null,
     clear: (() => {
       const under = ltrain ? viaductOpen(planLTrain(), {

@@ -144,8 +144,10 @@ whatever was on it is dealt somewhere else before the letters rise. Each spot is
 the word the camera sees past buildings, trees, the L and the parked ramp trucks, and on how near the
 garage it is, since Play ends at the garage door. The small two are placed off Play by `LIKES`:
 Settings below it and Credits off to the right on a wide screen, both below it on a tall one. Credits
-stands along a far kerb rather than down the middle, in the 0.6 units the cars leave there, and would most like
-the river lawn's (where Tyler drew it). A city with no room
+stands along a far kerb rather than down the middle, and would most like the river lawn's (where Tyler
+drew it). That kerb has a bike lane, so there it stands in the car lane between the bike lane and the
+planted median, and that lane is shut along with Play's; along a kerb with no bike lane it takes the 0.6 units the cars
+leave, and nothing is shut. A city with no room
 gets the flat list.
 
 **The camera holds nearly still** on the three words (`frameOf`), adrift by 0.7 of a unit so it feels

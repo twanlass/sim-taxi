@@ -79,14 +79,15 @@ function wordGeometry(text, cap, depth, { face, side }) {
  * @param opts.clear    (x, y, z) => can the camera see this point?
  * @param opts.near     the garage door, or null
  * @param opts.blocked  [{ x, z, r }] things standing in the road
+ * @param opts.bikes    the lines with a bike lane (city/markings.js)
  * @param opts.aspect   () => the frame's width over its height
  * @returns null if this city has no room for them.
  */
-export function createTitleWords(scene, { traffic, clear, near, blocked, aspect }) {
+export function createTitleWords(scene, { traffic, clear, near, blocked, bikes, aspect }) {
   const plans = new Map();
   const planFor = (a) => {
     const shape = a >= 1 ? 'wide' : 'tall';
-    if (!plans.has(shape)) plans.set(shape, planTitleWords({ clear, near: near ?? undefined, aspect: a, blocked }));
+    if (!plans.has(shape)) plans.set(shape, planTitleWords({ clear, near: near ?? undefined, aspect: a, blocked, bikes }));
     return plans.get(shape);
   };
   let plan = planFor(aspect());
@@ -132,7 +133,7 @@ export function createTitleWords(scene, { traffic, clear, near, blocked, aspect 
   let shown = false;
   let streetClear = false;
 
-  /** Shut the crossing street under Play, and deal whatever is on it somewhere else. True once the ground is empty. */
+  /** Shut the crossing street under Play and the lane under Credits, and deal whatever is on it somewhere else. True once the ground is empty. */
   function clearStreet() {
     const shut = new Set(plan.lanes);
     const net = cityNetwork();

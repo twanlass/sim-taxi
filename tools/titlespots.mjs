@@ -12,6 +12,8 @@ import { makeRng } from '../src/util/rng.js';
 import * as THREE from 'three';
 import { createLayout } from '../src/city/layout.js';
 import { createBuildings } from '../src/city/buildings.js';
+import { createGround } from '../src/city/ground.js';
+import { bikeLines } from '../src/city/markings.js';
 import { createProps } from '../src/city/props.js';
 import { createGarage } from '../src/city/garage.js';
 import { createBurgerJoint } from '../src/city/burgerjoint.js';
@@ -38,6 +40,7 @@ let ms = 0;
 const none = Object.fromEntries(Object.keys(SHAPES).map((k) => [k, []]));
 for (let seed = from; seed < from + count; seed++) {
   const layout = createLayout(makeRng(seed));
+  createGround(makeRng(seed + 11), layout);
   const city = createBuildings(makeRng(seed + 22), layout);
   const props = createProps(makeRng(seed + 33), layout);
   const garage = layout.garageBlock && createGarage(layout.garageBlock, makeRng(seed + 99), {});
@@ -58,7 +61,7 @@ for (let seed = from; seed < from + count; seed++) {
   ];
   for (const [shape, aspect] of Object.entries(SHAPES)) {
     const t0 = performance.now();
-    const best = planTitleWords({ aspect, blocked, near: garage?.site.focus,
+    const best = planTitleWords({ aspect, blocked, bikes: bikeLines(), near: garage?.site.focus,
       clear: (x, y, z) => sightlineClear(x, y, z) && under(x, y, z) });
     ms = Math.max(ms, performance.now() - t0);
     if (!best) { none[shape].push(seed); if (!quiet) console.log(seed, shape, 'NO ROOM'); continue; }
@@ -79,7 +82,7 @@ for (let seed = from; seed < from + count; seed++) {
     if (!quiet) {
       console.log(seed, shape.padEnd(8), `zoom ${(f.zoom / MIN_ZOOM).toFixed(2)}x`, `play ${play.axis} cap ${play.cap}`,
         `door ${garage ? Math.hypot(play.x - garage.site.focus.x, play.z - garage.site.focus.z).toFixed(0) : '-'}`,
-        `credits ${best.words[2].bonus ? (best.words[2].bonus > 1 ? 'river kerb' : 'kerb') : 'middle'}`,
+        `credits ${best.words[2].bonus ? (best.words[2].bonus > 1 ? 'river kerb' : 'kerb') : 'middle'}${best.words[2].lanes ? ' past the bikes' : ''}`,
         `off by ${best.off.map((o) => o.toFixed(0)).join('/')}`,
         `score ${best.score.toFixed(2)}`, hits ? `CARS THROUGH ${hits}` : '');
     }
