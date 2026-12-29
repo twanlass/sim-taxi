@@ -851,7 +851,7 @@ final class FreeDrive {
     private struct Seen { let car: Car; let idx: Int; let fx: Double, fz: Double, v: Double, len: Double, w: Double, side0: Double }
     private struct Cand { let off: Double; let ok: Bool; let blockerIdx: Int?; let wall: Bool }
     private func envelope(_ car: Car) -> (len: Double, w: Double) {
-        ((car.isTruck ? TRUCK_LEN : CAR_LEN) / 2 + PILOT_BODY_HALF_LEN + PILOT_CLEAR,
+        (lengthOf(car) / 2 + PILOT_BODY_HALF_LEN + PILOT_CLEAR,
          (car.isTruck ? TRUCK_W : CAR_W) / 2 + PILOT_BODY_HALF_W + PILOT_CLEAR)
     }
     /// The opening the pilot flies down the exit street (`PILOT_RUN`): an offset from lane piece `c`'s
@@ -1118,7 +1118,7 @@ final class FreeDrive {
             let avoid = avoidedCar()
             let ahead = avoid.map { ($0.x - x) * c0.tx + ($0.z - z) * c0.tz } ?? -Double.infinity
             let own = opening.cands?.first { $0.off == 0 }
-            if let avoid, ahead < -((avoid.isTruck ? TRUCK_LEN : CAR_LEN) / 2 + PILOT_BODY_HALF_LEN + PILOT_PAST), own?.ok == true { opening.offset = 0 }
+            if let avoid, ahead < -(lengthOf(avoid) / 2 + PILOT_BODY_HALF_LEN + PILOT_PAST), own?.ok == true { opening.offset = 0 }
             else {
                 pilotTurn!.held += dt
                 if pilotTurn!.held > PILOT_HOLD_MAX && own?.ok == true { opening.offset = 0 }

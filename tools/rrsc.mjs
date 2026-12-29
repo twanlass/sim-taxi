@@ -49,7 +49,7 @@ export async function openGame({ base, query, width = 852, height = 393, dpr = 1
  * What the app has not ported, which a bake leaves off the map: standing in the city it would be a fence that
  * is never hit, or a ramp that is not one.
  */
-export const NOT_PORTED = '&fences=classic&ramptruck=classic&robolook=classic&spook=classic';
+export const NOT_PORTED = '&fences=classic&ramptruck=classic&spook=classic';
 
 /**
  * A standing park bench is part of the parks' own mesh on the web, folded out of it when the taxi hits it
@@ -79,6 +79,52 @@ export const standTitleWords = (page) => page.evaluate(async () => {
   holder.visible = false;
   for (const key of ['play', 'settings', 'credits']) holder.add(createWordMesh(key));
   scene.add(holder);
+});
+
+/**
+ * The robo-taxis' bodies (geometry/robofleet.js), one hidden top-level group a look, `robofleet-arrow` and so on.
+ * The web swaps one mesh's geometry where the kit can only show and hide, so beside each of those go the rest of
+ * its shapes: `robo-passenger-1`.. a head count, `robo-arcs-1`.. a way for the electricity to jump, `robo-static-1`..
+ * a frame of noise, and `robo-ends-plain`, the tail and headlamps in white paint. Game/RoboTaxis.swift poses them.
+ */
+export const standRoboFleet = (page) => page.evaluate(async () => {
+  const { createFleetMesh, FLEET_LOOKS, fleetVariants } = await import('/src/geometry/robofleet.js');
+  const { markEmissive } = await import('/src/game/bloom.js');
+  const { markOccluder } = await import('/src/game/ssao.js');
+  const { scene } = window.__taxi;
+  let seed = 7;
+  const noise = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (const look of FLEET_LOOKS) {
+    const rig = createFleetMesh(look);
+    rig.group.name = `robofleet-${look}`;
+    const { people, arcs, plainEnds } = fleetVariants(look);
+    const find = (name) => rig.group.getObjectByName(name);
+    const beside = (mesh, name, geometry) => {
+      const copy = mesh.clone();
+      copy.name = name;
+      copy.geometry = geometry;
+      copy.visible = false;
+      // Its ghost mask draws the same corners.
+      for (const part of copy.children) if (part.geometry === mesh.geometry) part.geometry = geometry;
+      mesh.parent.add(copy);
+      return copy;
+    };
+    people.slice(1).forEach((g, k) => beside(find('robo-passenger'), `robo-passenger-${k + 1}`, g));
+    const lit = arcs.slice(1).map((g, k) => beside(find('robo-arcs'), `robo-arcs-${k + 1}`, g));
+    lit.push(beside(find('robo-ends'), 'robo-ends-plain', plainEnds));
+    const still = find('robo-static');
+    const frames = [still, ...[1, 2, 3, 4, 5].map((k) => beside(still, `robo-static-${k}`, still.geometry.clone()))];
+    for (const { geometry: { attributes: { color } } } of frames) {
+      for (let q = 0; q < color.count / 6; q++) {
+        const v = noise();
+        color.array.fill(v < 0.36 ? 0 : v < 0.5 ? 0.12 : v < 0.66 ? 0.4 : 1, q * 18, q * 18 + 18);
+      }
+      color.needsUpdate = true;
+    }
+    markOccluder(rig.group);
+    for (const mesh of [rig.glow, rig.band, rig.ends, rig.arcs, ...lit]) markEmissive(mesh, 'siren');
+    scene.add(rig.group);
+  }
 });
 
 /** The uber shader's state and the AO constants, which a dump carries in its header. */

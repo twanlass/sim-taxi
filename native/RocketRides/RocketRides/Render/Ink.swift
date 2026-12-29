@@ -69,6 +69,8 @@ enum InkClass {
         if top == "taxi" || top == "taxi-santa-hat" || name.hasPrefix("taxi-part-") { return taxi }
         if top.hasPrefix("fareSlot") { return person }
         if top == "police-cruiser" { return cop }
+        // The robo-taxis' bodies stand in the kit as `robofleet-<look>`, under their graft or on their own.
+        if top.contains("robofleet") { return traffic }
         return vehicles.contains(top) ? traffic : cutout ? card : 0
     }
 

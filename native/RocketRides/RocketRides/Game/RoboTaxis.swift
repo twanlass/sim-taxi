@@ -5,7 +5,10 @@ import simd
 // in the traffic with `car.robo` set, drawn here through `wearSkin`. While its seat is empty it
 // drives at the waiting rider it can reach soonest by road; if it stands at their corner first the
 // rider gets in (`fares.steal`) and is driven to their drop-off. Ramming one stands it down for
-// DOWN_SECONDS and pops the rider aboard out onto the nearest free kerb (`fares.robotSpill`).
+// DOWN_SECONDS and pops whoever is aboard out onto the nearest free kerb (`fares.robotSpill`).
+//
+// Three bodies (geometry/robofleet.js), each driving its own way (`FleetLook.style`): Blade first to the
+// rider, Arrow with a seat for a second, Prism slow and the only one that takes a group.
 //
 //   off / hunt / board / ride / drop / down / leaving, as the web's file describes them.
 //
@@ -24,14 +27,15 @@ enum RoboK {
     static let RACE_DWELL = STOP_DWELL
     /// DOWN_SECONDS: how long a ram stands one down.
     static let DOWN_SECONDS = 10.0
-    /// BALL_R and ROBO_SCALE (geometry/robotaxi.js).
-    static let BALL_R = 0.5
-    static let SCALE = 1.18
+    /// FLEET_SCALE and FLEET_LEN (geometry/robofleet.js).
+    static let SCALE = 1.1
+    static let LEN = 5.6
     /// main.js ROBO_LINE_HALF, ROBO_LINE_OPACITY: the thin route line each one draws.
     static let LINE_HALF = 0.25
     static let LINE_OPACITY = 0.7
     /// PALETTE.roboDown (palette.js); `roboGlow` is UrgencyPalette's.
     static let DOWN_HEX = "#FF8A1F"
+    static let ARC_HEX = "#BFE9FF"
 }
 
 /// SHIFT_ROBOS: they roll out at shift `from`, and every shift after brings one more and makes them
@@ -50,7 +54,50 @@ func shiftRobos(_ n: Int) -> ShiftFleet {
                       dwell: RoboK.RACE_DWELL * max(SHIFT_ROBOS.dwellMin, 1 - SHIFT_ROBOS.dwellStep * Double(past)))
 }
 
-private let DOWN_BLINK = 0.5
+/// `STYLES`: what each body is for. `pace`, `zip` and `dwell` multiply the shift's own.
+struct RoboStyle {
+    var pace: Double, zip: Double, dwell: Double, seats: Int, groups: Bool
+}
+/// geometry/robofleet.js: the three bodies, and what of their shape the game reads.
+enum FleetLook: String, CaseIterable {
+    case arrow, blade, prism       // FLEET_LOOKS' order
+    var style: RoboStyle {
+        switch self {
+        case .blade: return RoboStyle(pace: 1.3, zip: 2, dwell: 0.6, seats: 1, groups: false)
+        case .arrow: return RoboStyle(pace: 1, zip: 1, dwell: 1, seats: 2, groups: false)
+        case .prism: return RoboStyle(pace: 0.85, zip: 0.8, dwell: 1.1, seats: 1, groups: true)
+        }
+    }
+    /// `spec.fin`: where the sign stands on the roof, and half its height.
+    var foot: SIMD3<Double> {
+        switch self {
+        case .blade: return SIMD3(-0.74 - 0.09, 1.69, 0)
+        case .arrow: return SIMD3(-0.78 - 0.09, 2.67, 0)
+        case .prism: return SIMD3(-0.05 - 0.09, 2.72, 0)
+        }
+    }
+    var signHalf: Double { 1.4 * (self == .blade ? 0.4 : 0.44) / 2 }
+    /// `rig.signX`, `rig.signY`: its middle, ahead of the car's own and over the road, for the sparks.
+    var signX: Double { foot.x * RoboK.SCALE }
+    var signY: Double { (foot.y + signHalf) * RoboK.SCALE }
+    /// `spec.door.half`, and whether it is one leaf that lifts.
+    var doorHalf: Double { self == .blade ? 0.74 : self == .arrow ? 0.68 : 0.8 }
+    var lifts: Bool { self == .blade }
+    /// `spec.wheels`' radii, the front pair then the rear.
+    var wheelR: (front: Double, rear: Double) { self == .blade ? (0.42, 0.5) : (0.52, 0.52) }
+    /// main.js `roboLooks`: shuffled a run, so the first to turn up is not always the same car.
+    static func shuffled(_ rng: Rng) -> [FleetLook] {
+        allCases.map { ($0, rng.next()) }.sorted { $0.1 < $1.1 }.map { $0.0 }
+    }
+}
+/// An Arrow with a rider aboard only goes for another this many blocks of road away or nearer, and looks
+/// round for one this often on the way to the first one's drop-off.
+private let SECOND_LEGS = 5
+private let SECOND_EVERY = 1.0
+/// The neon pulses between full orange and black over this many seconds.
+private let DOWN_PULSE = 0.8
+private let STATIC_FPS = 16.0
+private let ARC_WAYS = 5
 private let SPARK_EVERY = 0.45
 private let LURCH_ROLL = 0.16
 private let LURCH_TWITCH = 0.06
@@ -71,16 +118,54 @@ private let DOOR_DROP_SHUT_AT = 1.1
 /// What `guestWreck` hands the crash: the shell where it stood. A wreck's lamps are dark.
 final class RoboWreck: GuestWreck {}
 
+/// The sign on the roof (geometry/robofleet.js `tickSign`): up while the car is free and gone while
+/// somebody is aboard, on the player's own roof sign's pop and flip.
+private struct SignPop {
+    static let IN = 0.5, RISE = 1.1, STRETCH = 0.55, LAND_SQUASH = 0.4     // geometry/roofsign.js
+    var up = true, u = 1.0, size = 1.0, landed = 1.0
+    /// Have it up (or away), `dt` seconds on. Infinity lands it there at once.
+    mutating func tick(_ want: Bool, _ dt: Double) {
+        if want != up {
+            up = want
+            if u == 1 { u = 0; size = up ? 0 : 1 }
+        } else if u == 1 && landed > 1 { return }
+        if u < 1 {
+            u = min(1, u + dt / SignPop.IN)
+            size = min(1, size + 3 * dt / SignPop.IN)
+            if !up { size = min(size, 3 * (1 - u)) }
+            landed = dt == .infinity ? 9 : 0
+            if u == 1 { size = up ? 1 : 0 }
+        } else { landed = min(landed + dt, 9) }
+    }
+    /// `poseSign`: how big it is across and up, how far off the roof and how far round.
+    var pose: (shown: Bool, wide: Double, tall: Double, rise: Double, flip: Double) {
+        let flying = u < 1
+        let grown = max(0.001, size * (2 - size))
+        let stretch = flying ? 1 + SignPop.STRETCH * abs(1 - 2 * u)
+            : up ? 1 - SignPop.LAND_SQUASH * exp(-5.5 * landed) * cos(15 * landed) : 1
+        return (flying || up, grown / stretch.squareRoot(), grown * stretch,
+                flying ? SignPop.RISE * 4 * u * (1 - u) : 0, flying ? -Double.pi * 2 * u * u * (3 - 2 * u) : 0)
+    }
+}
+
 /// One robo-taxi: its state, its rig, and its place on the crash replay's tape.
 final class RoboTaxi: TapedGuest {
     let k: Int
+    let look: FleetLook
+    let style: RoboStyle
     fileprivate(set) var car: Car? = nil
     fileprivate(set) var phase = "off"
     /// Seconds in the current phase.
     fileprivate(set) var t = 0.0
     /// The rider it is after.
     fileprivate(set) var target: Fare? = nil
-    fileprivate(set) var ride: FareRide? = nil
+    /// Who is aboard, and which of them it is driving home.
+    fileprivate(set) var rides: [FareRide] = []
+    fileprivate var trip: FareRide? = nil
+    /// Once it has filled up it takes everybody home first.
+    fileprivate var filled = false
+    fileprivate var lookAt = 0.0
+    var ride: FareRide? { rides.first }
     fileprivate var arrived = false
     fileprivate(set) var goal: XZ? = nil
     fileprivate(set) var claimedAt = 0.0
@@ -100,46 +185,63 @@ final class RoboTaxi: TapedGuest {
     fileprivate(set) var rigPosition = SIMD3<Double>(0, 0, 0)
     fileprivate(set) var rigQuaternion = identityQ
     fileprivate(set) var shellVisible = false
-    /// The four balls in `roboWheelAnchors`' order, each `rotation` (0, steer, roll) in 'YZX'.
+    /// The front pair of wheels then the rear, each `rotation` (0, steer, roll) in 'YZX'.
     fileprivate(set) var wheelQ = [SIMD4<Double>](repeating: identityQ, count: 4)
-    fileprivate let steers: [Bool]
-    /// The gull-wing doors' opening, the -z flank's then the +z's; 0 is shut, and hidden.
+    /// The doors' opening, the -z flank's then the +z's; 0 is shut, and hidden.
     fileprivate(set) var doorAngle = [0.0, 0.0]
-    fileprivate(set) var lampHex = UrgencyPalette.roboGlow
+    /// The fin and the strips: the hue, and how lit each is.
+    fileprivate(set) var glowHex = UrgencyPalette.roboGlow, bandHex = UrgencyPalette.roboGlow
     fileprivate(set) var glowLevel = 1.0, bandLevel = 1.0
+    /// People lit on the glass.
+    fileprivate(set) var heads = 0
+    fileprivate var sign = SignPop()
+    fileprivate var signShown = true
+    /// Its picture gone: the noise on the sign (which of `robo-static`'s frames), and the electricity off
+    /// it (which way it jumps, nil between flickers). `zapAt` is the phase clock at the last jump.
+    fileprivate(set) var dark = false
+    fileprivate var zapAt = -1.0
+    fileprivate(set) var arcWay: Int? = nil
+    fileprivate var noiseTick = -1, noiseFrame = 0
     fileprivate(set) var pieVisible = false
     fileprivate(set) var piePosition = SIMD3<Double>(0, 0, 0)
     fileprivate(set) var lastWreck: RoboWreck? = nil
 
-    fileprivate let group: KitNode?, shell: KitNode?, body: KitNode?, glow: KitNode?, band: KitNode?, pie: KitNode?
-    fileprivate let wheels: [KitNode], hinges: [KitNode], gaps: [KitNode], faders: [KitNode]
+    fileprivate let group: KitNode?, shell: KitNode?, body: KitNode?, pie: KitNode?
+    private let glow: KitNode?, band: KitNode?, word: KitNode?, signNode: KitNode?
+    private let ends: KitNode?, plainEnds: KitNode?
+    /// One a head count, a way to jump, a frame of noise. The web swaps one mesh's geometry; the kit
+    /// (tools/rrsc.mjs `standRoboFleet`) holds a mesh for each, `robo-arcs`, `robo-arcs-1` and so on.
+    private let people: [KitNode], arcs: [KitNode], noise: [KitNode]
+    private let wheels: [KitNode], cabins: [KitNode], pivots: [[KitNode]], faders: [KitNode]
     private let painter: GuestWreckPainter?
     var kitGroup: KitNode? { group }
 
-    /// `rig` is the kit's group and pie for this one; the parts under the group carry no names on the
-    /// web, so they are taken in the order `createRoboTaxiMesh` adds them: the body, the lamps, four
-    /// balls, the belly band, then the two flanks (each a hinge holding the panel, and the gap).
-    fileprivate init(k: Int, wait: Double, kit: Kit?, rig: (group: KitNode, pie: KitNode?)?) {
-        self.k = k; self.wait = wait
+    fileprivate init(k: Int, look: FleetLook, wait: Double, kit: Kit?, rig: (group: KitNode, pie: KitNode?)?) {
+        self.k = k; self.look = look; self.wait = wait
+        style = look.style
         let g = rig?.group
         let sh = g.flatMap { kit?.children(of: $0).first }
-        let parts = sh.flatMap { kit?.children(of: $0) } ?? []
-        let whole = parts.count >= 9
+        let under = g.flatMap { kit?.descendants(of: $0) } ?? []
+        func one(_ name: String) -> KitNode? { under.first { $0.name == name } }
+        func frames(_ name: String) -> [KitNode] {
+            guard let first = one(name) else { return [] }
+            return [first] + (1..<16).compactMap { one("\(name)-\($0)") }
+        }
         group = g; shell = sh; pie = rig?.pie
-        body = whole ? parts[0] : nil
-        glow = whole ? parts[1] : nil
-        wheels = whole ? Array(parts[2...5]) : []
-        band = whole ? parts[6] : nil
-        let flanks = whole ? parts[7...8].map { kit!.children(of: $0) } : []
-        hinges = flanks.compactMap { $0.first }
-        gaps = flanks.compactMap { $0.count > 1 ? $0[1] : nil }
-        let panels = hinges.compactMap { kit!.children(of: $0).first }
-        faders = whole ? [parts[0], parts[1]] + wheels + [parts[6]] + panels + gaps : []
-        // `roboWheelAnchors`: the front pair (+x) steers.
-        steers = wheels.isEmpty ? [false, false, true, true] : wheels.map { $0.rest.position.x > 0 }
-        painter = GuestWreckPainter(kit: kit, group: g, shell: sh, hidden: [glow, band].compactMap { $0 })
+        body = one("robo-body"); glow = one("robo-fin"); band = one("robo-strips"); word = one("robo-word")
+        signNode = one("robo-sign"); ends = one("robo-ends"); plainEnds = one("robo-ends-plain")
+        people = frames("robo-passenger"); arcs = frames("robo-arcs"); noise = frames("robo-static")
+        wheels = under.filter { $0.name == "robo-wheel" }
+        cabins = under.filter { $0.name == "robo-cabin" }
+        let leaves = under.filter { $0.name == "robo-leaf" }
+        let hung = leaves.compactMap { l in kit.map { $0.nodes[l.parent] } }
+        let each = look.lifts ? 1 : 2
+        pivots = hung.count == 2 * each ? [Array(hung[..<each]), Array(hung[each...])] : []
+        let lamps = [glow, band, word, ends, plainEnds].compactMap { $0 } + people + arcs + noise
+        faders = [body].compactMap { $0 } + wheels + leaves + cabins + lamps
+        painter = GuestWreckPainter(kit: kit, group: g, shell: sh, hidden: lamps)
     }
-    var bound: Bool { !faders.isEmpty && pie != nil }
+    var bound: Bool { body != nil && wheels.count == 4 && signNode != nil && !people.isEmpty && !pivots.isEmpty && pie != nil }
 
     /// `skinFor(robo)`: the traffic's render pass hands the pose here in place of an instance.
     fileprivate func skin(_ pos: SIMD3<Double>, _ quat: SIMD4<Double>, _ car: Car) {
@@ -147,8 +249,11 @@ final class RoboTaxi: TapedGuest {
         rigQuaternion = lurch == 0 ? quat : multiplyQuaternions(quat, streetAxisAngle(SIMD3(1, 0, 0), lurch))
         let moved = lastPos.map { min(simd_length(pos - $0), 1) } ?? 0
         lastPos = pos
-        roll -= (car.v < 0 ? -1 : 1) * moved / (RoboK.BALL_R * RoboK.SCALE)
-        for n in wheelQ.indices { wheelQ[n] = streetQuat(0, steers[n] ? car.wheelAngle : 0, roll, order: "YZX") }
+        roll -= (car.v < 0 ? -1 : 1) * moved / RoboK.SCALE
+        let r = look.wheelR
+        for n in wheelQ.indices {
+            wheelQ[n] = streetQuat(0, n < 2 ? car.wheelAngle : 0, roll / (n < 2 ? r.front : r.rear), order: "YZX")
+        }
     }
 
     /// `wreckFor(robo)`: the shell where it stands, for the crash to keep; the live one hides.
@@ -159,39 +264,75 @@ final class RoboTaxi: TapedGuest {
         return w
     }
 
-    /// Which flank of the pod faces world point `p`: +1 its +z flank, -1 the other.
+    /// Which flank of the car faces world point `p`: +1 its +z flank, -1 the other.
     fileprivate func sideToward(_ p: XZ) -> Int {
         let q = rigQuaternion
         return applyQuaternion(SIMD3(p.x, 0, p.z) - rigPosition, SIMD4(-q.x, -q.y, -q.z, q.w)).z < 0 ? -1 : 1
     }
 
-    /// geometry/robotaxi.js `setDoor`.
+    /// geometry/robofleet.js `setDoor`.
     fileprivate func setDoor(_ side: Int, _ angle: Double) {
         for (n, s) in [-1, 1].enumerated() { doorAngle[n] = s == side && angle > 0 ? angle : 0 }
     }
 
-    /// What the web writes to its objects each frame. `clock` drives the belly band's chase.
-    fileprivate func pose(_ clock: Double) {
+    fileprivate func zap(_ t: Double) { zapAt = t }
+    /// `setDown`: the word gives way to noise, and three flickers of electricity after each jump.
+    fileprivate func setDown(_ down: Bool, _ t: Double = 0) {
+        dark = down
+        arcWay = nil
+        if !down { return }
+        let since = t - zapAt
+        let beat = Int((since / 0.055).rounded(.down))
+        if since >= 0 && beat < 6 && beat % 2 == 0 { arcWay = (Int((zapAt * 37).rounded(.down)) + beat / 2) % ARC_WAYS }
+        let tick = Int((t * STATIC_FPS).rounded(.down))
+        // The web repaints every square at random; here it is any baked frame but the last.
+        if tick != noiseTick {
+            noiseTick = tick
+            if noise.count > 1 { noiseFrame = (noiseFrame + Int.random(in: 1..<noise.count)) % noise.count }
+        }
+    }
+    fileprivate func tickSign(_ up: Bool, _ dt: Double) {
+        sign.tick(up, dt)
+        signShown = sign.pose.shown
+    }
+
+    /// What the web writes to its objects each frame.
+    fileprivate func pose() {
         group?.streetSet(position: rigPosition)
         group?.streetSet(quaternion: rigQuaternion)
         group?.streetSet(scale: SIMD3(repeating: RoboK.SCALE))
         shell?.visible = shellVisible
         for (n, w) in wheels.enumerated() { w.streetSet(quaternion: wheelQ[n]) }
-        for (n, hinge) in hinges.enumerated() {
-            let open = doorAngle[n] > 0
-            hinge.visible = open
-            hinge.setScale(open ? 1 : 0)
-            if open { hinge.setEuler(-doorAngle[n], 0, 0) }
-            if n < gaps.count { gaps[n].visible = open; gaps[n].setScale(open ? 1 : 0) }
+        for (n, flank) in pivots.enumerated() {
+            let angle = doorAngle[n]
+            if n < cabins.count { cabins[n].visible = angle > 0 }
+            for (l, pivot) in flank.enumerated() {
+                pivot.visible = angle > 0
+                if angle <= 0 { continue }
+                if look.lifts { pivot.setEuler(n == 0 ? angle : -angle, 0, 0) }
+                else { pivot.position.x = Float((l == 0 ? -1 : 1) * (angle / DOOR_OPEN) * look.doorHalf * 0.86) }
+            }
         }
-        let lamp = hexLinear(lampHex)
+        let strips = hexLinear(bandHex) * Float(bandLevel)
         glow?.visible = true
-        glow?.materialColor = lamp * Float(glowLevel)
-        if let band {
-            band.visible = true
-            band.materialColor = lamp * Float(bandLevel)
-            band.shade = ShaderFX.EFFECT
-            band.params[0] = SIMD4(ShaderFX.Kind.roboBand.rawValue, Float(clock.truncatingRemainder(dividingBy: 1 / 0.45)), 0, 0)
+        glow?.materialColor = hexLinear(glowHex) * Float(glowLevel)
+        band?.visible = true
+        band?.materialColor = strips
+        // The tail and headlamps are painted per vertex: down, a white copy of them takes the strips' colour.
+        ends?.visible = !dark || plainEnds == nil
+        ends?.materialColor = dark ? strips : SIMD3(1, 1, 1)
+        plainEnds?.visible = dark
+        plainEnds?.materialColor = strips
+        for (n, p) in people.enumerated() { p.visible = heads > 0 && n == min(heads, people.count) - 1 }
+        for (n, a) in arcs.enumerated() { a.visible = arcWay.map { n == $0 % arcs.count } ?? false }
+        word?.visible = !dark
+        for (n, f) in noise.enumerated() { f.visible = dark && n == noiseFrame }
+        if let signNode {
+            let p = sign.pose
+            signNode.visible = signShown
+            signNode.streetSet(scale: SIMD3(p.wide, p.tall, p.wide))
+            signNode.streetSet(position: look.foot + SIMD3(0, look.signHalf * p.tall + p.rise, 0))
+            signNode.setEuler(0, 0, p.flip)
         }
         for part in faders { part.dissolve = true; part.opacity = Float(fade) }
         if let pie {
@@ -209,6 +350,9 @@ final class RoboTaxi: TapedGuest {
             .pose({ [unowned self] in rigPosition }, { [unowned self] in rigPosition = $0 },
                   { [unowned self] in rigQuaternion }, { [unowned self] in rigQuaternion = $0 }),
             .shown({ [unowned self] in shellVisible }, { [unowned self] in shellVisible = $0 }),
+            .shown({ [unowned self] in signShown }, { [unowned self] in signShown = $0 }),
+            .shown({ [unowned self] in dark }, { [unowned self] in dark = $0 }),
+            .shown({ [unowned self] in heads > 0 }, { [unowned self] in heads = $0 ? max(1, heads) : 0 }),
         ]
         for n in wheelQ.indices {
             out.append(GuestTapePart(quaternion: { [unowned self] in wheelQ[n] }, setQuaternion: { [unowned self] in wheelQ[n] = $0 }))
@@ -233,7 +377,9 @@ final class RoboTaxis {
         var spawnGap: (() -> Double)? = nil
         var onDelivered: (RoboTaxi) -> Void = { _ in }
         /// A shower as one goes down (`true`), then a pop every half second or so.
-        var onSpark: (Car, Bool) -> Void = { _, _ in }
+        var onSpark: (Car, RoboTaxi, Bool) -> Void = { _, _, _ in }
+        /// The bodies the fleet wears, dealt round in order.
+        var looks = FleetLook.allCases
         /// The shift's own count and drive, or nil when no shift is running.
         var shiftFleet: () -> ShiftFleet? = { nil }
         /// Off duty between shifts: nobody is theirs to take, so they cruise.
@@ -246,11 +392,13 @@ final class RoboTaxis {
     private let fares: FareSystem
     private let o: Options
 
-    /// `createRoboTaxis`. The kit holds each rig as a top-level `robotaxi` group followed by its claim
-    /// ring and its pie, both unnamed; the ones past what the bake has are cloned off the first.
+    /// `createRoboTaxis`. The kit holds the bodies as `robofleet-<look>` (tools/rrsc.mjs `standRoboFleet`), and
+    /// each of the bake's own rigs as a top-level `robotaxi` group followed by its claim ring and its pie, both
+    /// unnamed. Those give the pies, and the bodies too where there is no `robofleet` (tools/streettrace).
     init(kit: Kit?, rng: Rng, traffic: Traffic, fares: FareSystem, options: Options) {
         self.rng = rng; self.traffic = traffic; self.fares = fares; o = options
         let built = max(RoboK.COUNT, RoboK.RACE_COUNT, SHIFT_ROBOS.max)
+        let looks = (0..<built).map { options.looks[$0 % options.looks.count] }
         var rigs: [(group: KitNode, pie: KitNode?)] = []
         if let kit {
             for (at, i) in kit.roots.enumerated() where kit.nodes[i].name == "robotaxi" && rigs.count < built {
@@ -261,10 +409,20 @@ final class RoboTaxis {
             if let first = rigs.first {
                 while rigs.count < built { rigs.append((kit.clone(first.group), first.pie.map { kit.clone($0) })) }
             }
+            // The clones first, off bodies nothing has posed yet.
+            var worn: Set<FleetLook> = []
+            for k in rigs.indices.reversed() {
+                guard let fleet = kit.node("robofleet-\(looks[k].rawValue)") else { continue }
+                rigs[k].group.visible = false
+                let last = !looks[..<k].contains(looks[k])
+                rigs[k].group = last ? fleet : kit.clone(fleet)
+                worn.insert(looks[k])
+            }
+            for look in FleetLook.allCases where !worn.contains(look) { kit.node("robofleet-\(look.rawValue)")?.visible = false }
         }
         let soon = options.soon
         robos = (0..<built).map { k in
-            RoboTaxi(k: k, wait: soon ? 1 + Double(k) * 3 : Double(k) * ENTER_GAP, kit: kit, rig: k < rigs.count ? rigs[k] : nil)
+            RoboTaxi(k: k, look: looks[k], wait: soon ? 1 + Double(k) * 3 : Double(k) * ENTER_GAP, kit: kit, rig: k < rigs.count ? rigs[k] : nil)
         }
         pose()
     }
@@ -284,17 +442,27 @@ final class RoboTaxis {
         o.race() && (o.fleetSize != nil || shiftNow() != nil) && !o.soon && robo.k >= fleet()
     }
 
+    /// The shift's (or the race's) drive, in this body's own style.
+    private func drive(_ robo: RoboTaxi, _ car: Car, _ pace: Double, _ dwell: Double) {
+        car.roboPace = pace * robo.style.pace
+        car.roboDwell = dwell * robo.style.dwell
+    }
+    /// Who this one may take: only a Prism has the seats for a group.
+    private func wanted(_ robo: RoboTaxi) -> [Fare] { fares.stealable(groups: robo.style.groups) }
+
     @discardableResult private func spawn(_ robo: RoboTaxi) -> Bool {
-        let riders = fares.stealable()
+        let riders = wanted(robo)
         let near: XZ
         if riders.isEmpty { near = randomJunction().at } else { near = kerbFor(rng.pick(riders)) }
         guard let car = traffic.enterGuest(near: near, isTruck: false) else { return false }
         car.robo = true
+        car.roboZip = robo.style.zip
+        // Longer than the car the traffic model takes it for, so it queues and is hit at its own length.
+        car.len = RoboK.LEN
         if o.race() {
             let shift = shiftNow()
-            car.roboPace = shift?.pace ?? RoboK.RACE_PACE
-            car.roboDwell = shift?.dwell ?? RoboK.RACE_DWELL
-        }
+            drive(robo, car, shift?.pace ?? RoboK.RACE_PACE, shift?.dwell ?? RoboK.RACE_DWELL)
+        } else { drive(robo, car, 1, ROBO_STOP_DWELL) }
         car.v = ROBO_SPEED * (car.roboPace ?? 1)
         car.prevV = car.v
         car.route = []
@@ -305,6 +473,7 @@ final class RoboTaxis {
         robo.car = car
         robo.rigPosition = SIMD3(car.x, 0, car.z)
         robo.shellVisible = true
+        robo.tickSign(true, .infinity)
         robo.fade = 0
         robo.fading = 1
         setPhase(robo, "hunt")
@@ -320,20 +489,40 @@ final class RoboTaxis {
     private func setPhase(_ robo: RoboTaxi, _ phase: String) {
         robo.phase = phase
         robo.t = 0
+        robo.lookAt = SECOND_EVERY
+        if robo.rides.isEmpty { robo.filled = false }
         robo.target = nil
         robo.arrived = false
         robo.goal = nil
         if let car = robo.car { dropRoute(car) }
     }
 
-    /// The rider this one can reach soonest, by road, that no other has claimed. They never turn round.
-    private func choose(_ robo: RoboTaxi, _ car: Car) -> Fare? {
+    /// Legs of road to junction (i, j) from the junction ahead. They never turn round.
+    private func legsTo(_ car: Car, _ i: Int, _ j: Int) -> Int { findRoute(planOrigin(car), (i, j), .service)?.count ?? Int.max }
+    /// Seats taken, a group counting once: it is one booking.
+    private func full(_ robo: RoboTaxi) -> Bool { robo.rides.count >= robo.style.seats }
+    /// Whether to go for somebody else before the ones aboard get home.
+    private func roomFor(_ robo: RoboTaxi) -> Bool { !robo.rides.isEmpty && !full(robo) && !robo.filled && !o.offDuty() }
+    /// Boarded, dropped somebody off, or lost the rider it was after: a second rider if there is a seat and
+    /// one close by, then everybody aboard to where they are going, then hunting again.
+    private func next(_ robo: RoboTaxi, _ car: Car) {
+        let second = roomFor(robo) ? choose(robo, car, SECOND_LEGS) : nil
+        setPhase(robo, !robo.rides.isEmpty && second == nil ? "ride" : "hunt")
+        if let second { robo.target = second; robo.claimedAt = state.clock }
+    }
+
+    /// The rider this one can reach soonest, by road, that no other has claimed, no more than `most` legs
+    /// away. A Prism puts any group ahead of anybody on their own.
+    private func choose(_ robo: RoboTaxi, _ car: Car, _ most: Int = .max) -> Fare? {
         let taken = robos.filter { $0 !== robo }.compactMap { $0.target }
         var best: Fare? = nil
         var bestLegs = Int.max
         var bestD = Double.infinity
-        for fare in fares.stealable() where !taken.contains(where: { $0 === fare }) {
-            let legs = findRoute(planOrigin(car), (fare.pickup.i, fare.pickup.j), .service)?.count ?? Int.max
+        let open = wanted(robo).filter { fare in !taken.contains { $0 === fare } }
+        let groups = open.filter { $0.party > 1 }
+        for fare in groups.isEmpty ? open : groups {
+            let legs = legsTo(car, fare.pickup.i, fare.pickup.j)
+            if legs > most { continue }
             let kerb = kerbFor(fare)
             let d = hypot(kerb.x - car.x, kerb.z - car.z)
             if legs < bestLegs || (legs == bestLegs && d < bestD) { bestLegs = legs; bestD = d; best = fare }
@@ -364,9 +553,14 @@ final class RoboTaxis {
 
     private func hunt(_ robo: RoboTaxi, _ car: Car, _ dt: Double) {
         // A claim lapses when the rider leaves the board any way at all.
-        if let t = robo.target, !fares.stealable().contains(where: { $0 === t }) { letGo(robo, car) }
+        if let t = robo.target, !wanted(robo).contains(where: { $0 === t }) {
+            letGo(robo, car)
+            // Beaten to a second rider: the first is still waiting to get where they are going.
+            if !robo.rides.isEmpty { next(robo, car); return }
+        }
         if o.offDuty() {
             if robo.target != nil { letGo(robo, car) }
+            if !robo.rides.isEmpty { next(robo, car); return }
             wander(robo, car)
             return
         }
@@ -381,7 +575,8 @@ final class RoboTaxis {
                 robo.door.side = robo.sideToward(kerbFor(fare))
                 robo.target = nil
                 robo.arrived = false
-                robo.ride = ride
+                robo.rides.append(ride)
+                if full(robo) { robo.filled = true }
                 state.stolen += 1
                 robo.phase = "board"
                 robo.t = 0
@@ -403,14 +598,33 @@ final class RoboTaxis {
     }
 
     private func rideOn(_ robo: RoboTaxi, _ car: Car) {
-        guard let ride = robo.ride else { return }
+        if !robo.arrived && roomFor(robo) && robo.t >= robo.lookAt {
+            robo.lookAt = robo.t + SECOND_EVERY
+            if let second = choose(robo, car, SECOND_LEGS) {
+                setPhase(robo, "hunt")
+                robo.trip = nil
+                robo.target = second
+                robo.claimedAt = state.clock
+                return
+            }
+        }
+        // With two aboard, whoever is nearer to home, settled once and kept to.
+        if robo.trip == nil {
+            var nearest = Int.max
+            for ride in robo.rides {
+                let legs = robo.rides.count < 2 ? 0 : legsTo(car, ride.dropoff.i, ride.dropoff.j)
+                if robo.trip == nil || legs < nearest { nearest = legs; robo.trip = ride }
+            }
+        }
+        guard let ride = robo.trip else { return }
         let (i, j) = (ride.dropoff.i, ride.dropoff.j)
         let kerb = cornerFor(i, j)
         robo.goal = kerb
         if !stoppedAt(robo, car, i, j) { return }
         fares.robotDropoff(ride, car)
         robo.door.side = robo.sideToward(kerb)
-        robo.ride = nil
+        robo.rides.removeAll { $0 === ride }
+        robo.trip = nil
         robo.phase = "drop"
         robo.t = 0
         state.delivered += 1
@@ -434,16 +648,22 @@ final class RoboTaxis {
         return 0
     }
 
+    /// Out they come, each onto a corner of their own; whoever there is no corner for stays aboard.
+    private func spillAll(_ robo: RoboTaxi, _ car: Car) {
+        robo.trip = nil
+        robo.rides = robo.rides.filter { ride in
+            let out = fares.robotSpill(ride, car) != nil
+            if out { state.spilled += 1 }
+            return !out
+        }
+    }
+
     /// Rammed: stand still for DOWN_SECONDS, letting go of any claim and any rider.
     @discardableResult func disable(_ car: Car, seconds: Double = RoboK.DOWN_SECONDS) -> Bool {
         guard let robo = robos.first(where: { $0.car === car }), !car.crashed || car.flat, robo.phase != "off", robo.phase != "leaving" else { return false }
         // Hit again while down: the clock starts over.
-        if robo.phase != "down" { robo.resume = robo.ride != nil ? "ride" : "hunt" }
-        if let ride = robo.ride, fares.robotSpill(ride, car, traffic.taxi) != nil {
-            robo.ride = nil
-            robo.resume = "hunt"
-            state.spilled += 1
-        }
+        spillAll(robo, car)
+        robo.resume = robo.rides.isEmpty ? "hunt" : "ride"
         robo.phase = "down"
         robo.t = 0
         robo.down = seconds
@@ -452,7 +672,8 @@ final class RoboTaxis {
         robo.sparkIn = SPARK_EVERY
         robo.lurchSide = rng.chance(0.5) ? 1 : -1
         robo.lurchV += robo.lurchSide * 2.5
-        o.onSpark(car, true)
+        robo.zap(0)
+        o.onSpark(car, robo, true)
         dropRoute(car)
         car.roadblock = .infinity
         return true
@@ -465,7 +686,8 @@ final class RoboTaxis {
         if robo.sparkIn <= 0 {
             robo.sparkIn = SPARK_EVERY * (0.5 + rng.next())
             robo.twitch = LURCH_TWITCH * (0.5 + rng.next())
-            o.onSpark(car, false)
+            robo.zap(robo.t)
+            o.onSpark(car, robo, false)
         }
         if robo.down > 0 { return }
         robo.down = 0
@@ -495,15 +717,13 @@ final class RoboTaxis {
         let shift = shiftNow()
         for robo in robos {
             if let shift, let car = robo.car, !car.crashed {
-                car.roboPace = shift.pace
-                car.roboDwell = shift.dwell
+                drive(robo, car, shift.pace, shift.dwell)
             }
             // The taxi wrote it off: the wreck path has the body, another one comes along later.
             if let car = robo.car, car.crashed, !car.flat {
-                if let ride = robo.ride {
-                    if fares.robotSpill(ride, car, traffic.taxi) != nil { state.spilled += 1 } else { fares.robotLose(ride) }
-                }
-                robo.ride = nil
+                spillAll(robo, car)
+                for ride in robo.rides { fares.robotLose(ride) }
+                robo.rides = []
                 robo.car = nil
                 robo.target = nil
                 robo.phase = "off"
@@ -524,10 +744,10 @@ final class RoboTaxis {
                 case "leaving":
                     wander(robo, car)
                     if robo.fade == 0 { retire(robo) }
-                case "hunt": if surplus(robo) { leave(robo, car) } else { hunt(robo, car, dt) }
-                case "board": if robo.t >= BOARD_HOLD { car.roadblock = 0; setPhase(robo, "ride") }
+                case "hunt": if robo.rides.isEmpty && surplus(robo) { leave(robo, car) } else { hunt(robo, car, dt) }
+                case "board": if robo.t >= BOARD_HOLD { car.roadblock = 0; next(robo, car) }
                 case "ride": rideOn(robo, car)
-                case "drop": if robo.t >= DROP_HOLD { car.roadblock = 0; setPhase(robo, "hunt") }
+                case "drop": if robo.t >= DROP_HOLD { car.roadblock = 0; next(robo, car) }
                 default: break
                 }
             }
@@ -545,11 +765,16 @@ final class RoboTaxis {
                 robo.setDoor(robo.door.side, angle)
             }
             // The cyan pie over a car with a rider aboard, from boarding to the drop-off.
-            if let car = robo.car, !fares.state.gameOver,
-               robo.phase == "board" || robo.phase == "ride" || (robo.phase == "down" && robo.ride != nil) {
+            if let car = robo.car, !fares.state.gameOver, !robo.rides.isEmpty || robo.phase == "board" {
                 robo.pieVisible = true
                 robo.piePosition = SIMD3(car.x, FareMarkerConsts.MARKER_BASE + Diamond.DIAMOND_HALF_H, car.z)
             } else { robo.pieVisible = false }
+            // Lit on the glass once the door has shut behind them, until it opens again at the far end. One
+            // head a rider, so how many are in it is what a ram would tip out.
+            let seated = robo.phase == "board" ? robo.rides.dropLast() : robo.rides[...]
+            robo.heads = robo.car != nil ? seated.reduce(0) { $0 + $1.fare.party } : 0
+            // Up while it is free, away with somebody aboard. A ram brings it back up, for the static.
+            robo.tickSign(robo.heads == 0 || robo.phase == "down", dt)
 
             // The lurch's spring: toward its side (plus the latest twitch) while down, upright otherwise.
             robo.twitch *= exp(-8 * dt)
@@ -562,23 +787,26 @@ final class RoboTaxis {
                 robo.lurchV = 0
             }
 
-            // The lamps: a slow breathe while it hunts, steady with someone aboard, blinking orange down.
+            // The lamps: a slow breathe while it hunts, steady with someone aboard, pulsing orange down.
             if robo.phase == "down" {
-                let on = robo.t.truncatingRemainder(dividingBy: 2 * DOWN_BLINK) < DOWN_BLINK
-                robo.lampHex = RoboK.DOWN_HEX
-                robo.glowLevel = on ? 1 : 0.12
-                robo.bandLevel = on ? 1 : 0.25
+                // Held at each end and quick between them, so it is on, then out, and never long at brown.
+                let wave = 0.5 + 0.9 * cos(robo.t * 2 * Double.pi / DOWN_PULSE)
+                robo.bandHex = RoboK.DOWN_HEX
+                robo.bandLevel = pow(min(1, max(0, wave)), 1.5)
+                robo.glowLevel = 0
+                robo.setDown(true, robo.t)
             } else {
-                robo.lampHex = UrgencyPalette.roboGlow
-                robo.glowLevel = robo.phase == "hunt" ? 0.55 + 0.45 * sin(state.clock * 3 + Double(robo.k) * 1.7) : 0.85
+                if robo.dark { robo.setDown(false) }
+                robo.bandHex = UrgencyPalette.roboGlow
                 robo.bandLevel = 1
+                robo.glowLevel = robo.phase == "hunt" ? 0.55 + 0.45 * sin(state.clock * 3 + Double(robo.k) * 1.7) : 0.85
             }
         }
         pose()
     }
 
     /// The kit's nodes, after each step and after the replay has written the tape's frame back.
-    func pose() { for robo in robos { robo.pose(state.clock) } }
+    func pose() { for robo in robos { robo.pose() } }
 
     /// Whether this traffic car is a robo-taxi standing down after a ram.
     func isDown(_ car: Car) -> Bool { robos.contains { $0.car === car && $0.phase == "down" } }

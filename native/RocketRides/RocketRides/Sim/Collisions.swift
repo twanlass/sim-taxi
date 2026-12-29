@@ -57,7 +57,7 @@ func carCircles(_ car: Car) -> [XZ] {
     let fx = cos(car.yaw) * off
     let fz = -sin(car.yaw) * off
     var circles = [XZ(x: car.x + fx, z: car.z + fz), XZ(x: car.x - fx, z: car.z - fz)]
-    if car.isTruck { circles.append(XZ(x: car.x, z: car.z)) }
+    if isLongBody(car) { circles.append(XZ(x: car.x, z: car.z)) }
     return circles
 }
 struct Penetration { var depth: Double, nx: Double, nz: Double, cx: Double, cz: Double }

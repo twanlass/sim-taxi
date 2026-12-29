@@ -28,7 +28,7 @@
  * Needs a dev server and Playwright on NODE_PATH, as kit.mjs does.
  */
 import { NATIVE_CITY } from './nativecity.mjs';
-import { openGame, standTitleWords, dumpScene, readRRSC, writeRRSC, graft, swapSubtree } from './rrsc.mjs';
+import { openGame, standTitleWords, dumpScene, readRRSC, writeRRSC, graft, swapSubtree, standRoboFleet } from './rrsc.mjs';
 
 function arg(name, fallback) {
   const i = process.argv.indexOf(`--${name}`);
@@ -57,6 +57,7 @@ await page.waitForFunction(() => window.__taxi?.traffic, null, { timeout: 240000
 await page.waitForFunction(() => performance.getEntriesByName('taxi:ready').length, null, { timeout: 240000 });
 await page.waitForTimeout(Number(arg('wait', '4000')));
 if (names.includes('title-words')) await standTitleWords(page);
+if (names.some((n) => n.startsWith('robofleet-'))) await standRoboFleet(page);
 // A part on the taxi is a triangle of nothing until it is fitted, and it hangs under the taxi: the graft wants
 // it at the scene's top.
 const fitted = await page.evaluate(async (ids) => {

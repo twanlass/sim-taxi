@@ -269,7 +269,7 @@ final class StoryWire {
                               setDoor: { side, angle in traffic.setTaxiDoor(side, angle) },
                               play: { [unowned self] name, at in self.game.onSound?(.play(name, x: at?.x, z: at?.z)) },   // L2992
                               scenery: false, skippable: false, classicFraming: false,
-                              cars: { traffic.cars.map { BankJobCar(x: $0.x, z: $0.z, yaw: $0.yaw, isTruck: $0.isTruck, isTaxi: $0.isTaxi) } })
+                              cars: { traffic.cars.map { BankJobCar(x: $0.x, z: $0.z, yaw: $0.yaw, isTruck: $0.isTruck, isTaxi: $0.isTaxi, len: $0.len) } })
             bankJob = job
             fares.setBankStop(BankStop(junction: robbery.junction, x: job.home.x, z: job.home.z, away: job.along,
                                        swapReady: { fare in robbery.swapReady(promised: fare.quest) },

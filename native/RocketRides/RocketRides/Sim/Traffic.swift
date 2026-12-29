@@ -623,6 +623,9 @@ final class Car {
     /// A celebrity's photographer (Game/Paparazzi.swift): chases like a cop with no siren.
     var paparazzi = false
     var roboPace: Double? = nil, roboDwell: Double? = nil
+    /// `car.roboZip` scales a robo-taxi's pull-away. `car.len` is how long a guest is drawn, where that is
+    /// neither a car's length nor a truck's (the robo-taxi fleet's 5.6).
+    var roboZip: Double? = nil, len: Double? = nil
     var holdsLine = false
     var joinBlock: String? = nil, holdAt: String? = nil
     var stopAt: (node: String, t: Double)? = nil
@@ -773,11 +776,15 @@ func classicModel(_ phase: Double, _ chance: Double) -> String? {
 
 // --- Geometry of one car against another ----------------------------------------------------------
 
-func circleOffsetOf(_ car: Car?) -> Double { car?.isTruck == true ? TRUCK_LEN * 0.28 : CIRCLE_OFFSET }
+func circleOffsetOf(_ car: Car?) -> Double { car?.isTruck == true ? TRUCK_LEN * 0.28 : car?.len.map { $0 * 0.28 } ?? CIRCLE_OFFSET }
+/// Long enough that its two end circles leave a waist, so it is tested with a third in the middle.
+func isLongBody(_ car: Car) -> Bool { car.isTruck || (car.len ?? 0) > 4.6 }
+/// How long it is, bumper to bumper.
+func lengthOf(_ car: Car) -> Double { car.len ?? (car.isTruck ? TRUCK_LEN : CAR_LEN) }
 func envelopeGap(_ lateral: Double, _ leader: Car?) -> Double {
     lateral >= ENVELOPE ? 0 : CIRCLE_OFFSET + circleOffsetOf(leader) + sqrt(ENVELOPE * ENVELOPE - lateral * lateral)
 }
-func vehicleHalfLen(_ car: Car?) -> Double { (car?.isTruck == true ? TRUCK_LEN : CAR_LEN) / 2 }
+func vehicleHalfLen(_ car: Car?) -> Double { (car?.isTruck == true ? TRUCK_LEN : car?.len ?? CAR_LEN) / 2 }
 func followGap(_ follower: Car, _ leader: Car?) -> Double {
     follower.ram && leader?.isTaxi == true ? RAM_GAP : vehicleHalfLen(follower) + vehicleHalfLen(leader) + BUMPER_GAP
 }
@@ -796,7 +803,7 @@ func envelopeRoom(_ car: Car, _ leader: Car, _ yaw: Double? = nil) -> Double {
     let lz = -sin(leader.yaw) * off
     let reach = ENVELOPE + BODY_MARGIN
     var room = Double.infinity
-    for k in (leader.isTruck ? [-1.0, 0, 1] : [-1.0, 1]) {
+    for k in (isLongBody(leader) ? [-1.0, 0, 1] : [-1.0, 1]) {
         let rx = leader.x + lx * k - nx
         let rz = leader.z + lz * k - nz
         let along2 = rx * hx + rz * hz
@@ -815,7 +822,7 @@ func bodyClearance(_ car: Car, _ leader: Car) -> Double {
     let lx = cos(leader.yaw) * off
     let lz = -sin(leader.yaw) * off
     var room = Double.infinity
-    for k in (leader.isTruck ? [-1.0, 0, 1] : [-1.0, 1]) {
+    for k in (isLongBody(leader) ? [-1.0, 0, 1] : [-1.0, 1]) {
         let d = hypot(leader.x + lx * k - nx, leader.z + lz * k - nz)
         room = min(room, d - ENVELOPE - BODY_MARGIN)
     }
@@ -874,7 +881,7 @@ func findDodge(_ cars: [Car], _ taxi: Car, _ passLateral: Double) -> Dodge? {
         var inWay = false
         for k in [0, 0.5, 1] {
             let run = other.v * reachTime * k
-            for c in (other.isTruck ? [off, -off, 0] : [off, -off]) {
+            for c in (isLongBody(other) ? [off, -off, 0] : [off, -off]) {
                 let lat = xAxis ? other.z + fz * (c + run) : other.x + fx * (c + run)
                 lats.append(lat)
                 if abs(lat - laneLat) < clearBy { inWay = true }
@@ -976,7 +983,7 @@ func cruiseCapFor(_ car: Car) -> Double {
 }
 func asideNow(_ car: Car) -> Bool { car.aside > SIREN_CLEAR }
 func chaseAccelFor(_ car: Car) -> Double {
-    (car.robo ? ROBO_ACCEL_SCALE : 1) * max(
+    (car.robo ? ROBO_ACCEL_SCALE * (car.roboZip ?? 1) : 1) * max(
         ACCEL + (scatterAccel() - ACCEL) * car.scatter,
         ACCEL + (CHASE_ACCEL - ACCEL) * car.chase + (PURSUIT_ACCEL - CHASE_ACCEL) * car.pursuit)
 }

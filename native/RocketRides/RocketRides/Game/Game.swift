@@ -1701,14 +1701,23 @@ final class Game {
             fleet() != nil && (self.flow?.waves.breakLeft(fares.state.elapsed) ?? 0) > 0
         }
         o.onDelivered = { [unowned self] _ in if self.flow?.shareOn() == true { self.flow?.rideShare.roboDelivered() } }
-        // Down after a ram: a shower off the roof, then a pop every half second or so, two bursts back
-        // to back and thrown any which way.
-        o.onSpark = { [unowned self] car, big in
+        o.looks = FleetLook.shuffled(Rng(run + 763))
+        // Down after a ram: out of the sign, up and over, and bouncing on the road. A fountain all the way
+        // round on the hit, then a spit one way or another as it shorts, and some of the arc's own colour.
+        func linear(_ hex: String) -> V3 { let c = hexLinear(hex); return V3(Double(c.x), Double(c.y), Double(c.z)) }
+        let hot = linear(RoboK.DOWN_HEX), arc = linear(RoboK.ARC_HEX)
+        o.onSpark = { [unowned self] car, robo, big in
             let yaw = sparkRng.next() * Double.pi * 2
-            let count = big ? 18 : 9
-            let second = yaw + Double.pi * (0.6 + 0.8 * sparkRng.next())
-            self.fx?.sparks.burst(car.x, ROAD_Y + 1.4, car.z, yaw, count, big ? 6 : 4.5)
-            self.fx?.sparks.burst(car.x, ROAD_Y + 1.1, car.z, second, count, big ? 5 : 3.5)
+            let y = ROAD_Y + robo.look.signY
+            let x = car.x + cos(car.yaw) * robo.look.signX
+            let z = car.z - sin(car.yaw) * robo.look.signX
+            let jets = big ? 8 : 2
+            for k in 0..<jets {
+                let way = yaw + (big ? Double(k) / Double(jets) : sparkRng.next()) * Double.pi * 2
+                self.fx?.sparks.burst(x, y, z, way, big ? 10 : 8, 0, reach: big ? 1.05 : 0.7, lift: big ? 2.6 : 2.1,
+                                      floor: ROAD_Y + 0.05, tint: k % 2 == 1 ? hot : nil, fine: 0.62)
+            }
+            self.fx?.sparks.burst(x, y, z, yaw, big ? 14 : 4, 0, reach: 0.5, lift: 3, floor: ROAD_Y + 0.05, tint: arc, fine: 0.62)
         }
         let r = RoboTaxis(kit: kit, rng: Rng(run + 761), traffic: traffic, fares: fares, options: o)
         if kit != nil, r.missing > 0 { print("[native] robo-taxis: the kit lacks \(r.missing) of the rigs: re-bake it") }
