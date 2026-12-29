@@ -21,7 +21,7 @@ struct ShiftStripsView: View {
 
     var body: some View {
         if let card = live.card, !paused {
-            let s = PressStage(layout.size), k = s.k
+            let s = PressStage(layout.size)
             let lay = s.tall ? ShiftStripsView.TALL : ShiftStripsView.WIDE
             let still = UIAccessibility.isReduceMotionEnabled
             // Reduced motion: everything there from the first frame, gone on the last.
@@ -31,12 +31,7 @@ struct ShiftStripsView: View {
                 strip(top(card, s, lay), lay, h: lay.a, y: lay.y, s, move(ms, out, down: true, s))
                 strip(row(card, ms, s, lay), lay, h: lay.b, y: lay.y + lay.a + lay.gap, s, move(ms - 350, out < 0 ? -1 : out - 100, down: false, s), under: card.news)
                 if card.news.kind != .failed && !card.leaving {
-                    PadCopy.text(PadCopy.CONTINUE)
-                        .font(.game(14 * k, 600)).foregroundColor(.white)
-                        .shadow(color: .black.opacity(0.9), radius: 1.5 * k, y: 1 * k)
-                        .frame(width: s.w * k, height: 20 * k)
-                        .opacity(0.75 * CubicBezier.ease((ms - 2100) / 280))
-                        .offset(x: s.origin.x, y: s.origin.y + (s.h - 38) * k)
+                    TapLine(stage: s, ms: ms - 2100)
                 }
             }
             .frame(width: layout.size.width, height: layout.size.height)
