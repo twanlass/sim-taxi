@@ -454,6 +454,8 @@ final class Renderer {
     private var dynAlphaAt: [String: Int] = [:]
     private var dynCounts: [String: Int] = [:]
     private var frameSlot = 0
+    /// `-hidenames a,b`: leaves out the opaque draws with these in their names, to time what one costs.
+    private let hideNamed = (UserDefaults.standard.string(forKey: "hidenames") ?? "").split(separator: ",").map(String.init)
     private var draws: [Item] = []
     /// The standing city's map in the game (game/splitshadow.js); the app draws everything into it.
     private let mapSize = 4096
@@ -2050,6 +2052,7 @@ final class Renderer {
             return u
         }
         frameOpaque = opaque.compactMap { $0.hiddenIn & vbit != 0 ? nil : ($0, swaying($0)) }
+        if !hideNamed.isEmpty { frameOpaque.removeAll { it in hideNamed.contains { it.0.d.name.contains($0) } } }
         var tr: [(Item, DrawU, Float, Float, Int)] = transparent.filter { $0.hiddenIn & vbit == 0 }.map { it in
             let w = it.u.world.columns.3
             let p = vp * SIMD4(w.x, w.y, w.z, 1)

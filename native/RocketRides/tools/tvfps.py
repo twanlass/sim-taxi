@@ -8,7 +8,7 @@ and downtown sun as the check: about 7 minutes.
    tools/tvfps.py <out dir> rain           what each part of the wet ground's shader costs, at the size the
 TV settles on in rain, then the finished thing: about 11 minutes, 2 of them the first launch's compiles.
    tools/tvfps.py <out dir> verify         the frame pacer (FramePacer) against `-pace min`, in a storm, driving in
-rain and in sun: about 5 minutes, 2 of them compiles. Every frame's times are in the logs (`[pacelog]`).
+rain and in sun, and a storm without the river's shapes: about 6 minutes, 2 of them compiles. Every frame's times are in the logs (`[pacelog]`).
    tools/tvfps.py <out dir> report [run ...]   the table again from the logs of `rain`; no TV"""
 import os, re, subprocess, sys, time
 B, TV = 'com.twanlass.rocketrides.native', 'Living Room'
@@ -60,8 +60,10 @@ RAIN = (['compile'] + [n for n in RUNS if n.startswith('play-')]
 OLD_PACE, LOG = ['-pace', 'min'], ['-pacelog', '1']
 for n, (secs, a) in {'storm': (22, HIT), 'drive': (22, SCENES['rain'] + ['-steps', '3000']), 'dry-sun': (16, SCENES['city'] + STEP)}.items():
     RUNS[f'{n}-new'], RUNS[f'{n}-old'] = (secs, a + LOG), (secs, a + LOG + OLD_PACE)
-VERIFY = ['compile', 'storm-new', 'storm-old', 'drive-new', 'drive-old', 'dry-sun-new', 'dry-sun-old']
-PARKED = ('storm-new', 'storm-old', 'wet', 'hit', 'dry', 'pass-hit', 'part', 'play', 'sun-works', 'sun-no-works')
+# What the river's shapes cost a storm: pinned, so a frame's time is the GPU's.
+RUNS['pin'], RUNS['pin-no-river'] = (12, PIN), (12, PIN + ['-hidenames', 'river-shell,river-sandbar,river-walk'])
+VERIFY = ['compile', 'storm-new', 'storm-old', 'drive-new', 'drive-old', 'pin', 'pin-no-river', 'dry-sun-new', 'dry-sun-old']
+PARKED = ('storm-new', 'storm-old', 'pin', 'wet', 'hit', 'dry', 'pass-hit', 'part', 'play', 'sun-works', 'sun-no-works')
 
 def frame_ms(log, first=3, last=99):
     """Milliseconds a frame was up for, from how many refreshes each was held (whole-number fps is too coarse)."""
