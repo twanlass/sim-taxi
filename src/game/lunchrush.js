@@ -59,15 +59,17 @@ const MIN_APART = 2;
  * About 4 s from the kerb to the road where a burger of your own takes 11.6: the wait is not the event.
  */
 export const LUNCH_VISIT = Object.freeze({
-  cap: 6.5, lane: 7, exit: 9, accel: 16, brake: 18, behind: 8, ahead: 7, dwell: 1.6,
+  cap: 6.5, lane: 7, exit: 9, accel: 16, brake: 18, behind: 8, ahead: 7, dwell: 1.9,
 });
 /**
  * One order out of the window every so often, and how long each is in the air. The taxi stands under the
- * lane's awning, which hides anything flown straight across: they swing `LOAD_OUT` toward the camera, big.
+ * lane's awning, which hides anything flown straight across: they swing `LOAD_OUT` toward the camera, big,
+ * and go up twice as far, because a swing toward the camera is also a drop down the screen: at 2.4 the two
+ * cancelled and the food hung over the roof. One lands before the next leaves, or five read as one flickering pile.
  */
-const LOAD_EVERY = 0.26;
-const LOAD_FLY = 0.5;
-const LOAD_ARC = 2.4;
+const LOAD_EVERY = 0.36;
+const LOAD_FLY = 0.34;
+const LOAD_ARC = 5;
 const LOAD_OUT = 2.6;
 const LOAD_SCALE = 1.3;
 /** The throw to whoever ordered it, then their little dance, then they are off. */

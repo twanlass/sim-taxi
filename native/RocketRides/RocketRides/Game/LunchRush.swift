@@ -21,10 +21,10 @@ private let MIN_FROM_JOINT = 2
 private let CLASSIC_MAX_FROM_JOINT = 5
 private let MIN_APART = 2
 /// The visit: the lot's pace and the one stop, at the window.
-let LUNCH_VISIT = DriveThru.Visit(rush: DriveThru.Rush(cap: 6.5, lane: 7, exit: 9, accel: 16, brake: 18, behind: 8, ahead: 7), dwell: 1.6)
-private let LOAD_EVERY = 0.26
-private let LOAD_FLY = 0.5
-private let LOAD_ARC = 2.4
+let LUNCH_VISIT = DriveThru.Visit(rush: DriveThru.Rush(cap: 6.5, lane: 7, exit: 9, accel: 16, brake: 18, behind: 8, ahead: 7), dwell: 1.9)
+private let LOAD_EVERY = 0.36
+private let LOAD_FLY = 0.34
+private let LOAD_ARC = 5.0
 private let LOAD_OUT = 2.6
 private let LOAD_SCALE = 1.3
 private let THROW_FLY = 0.45
