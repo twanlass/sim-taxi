@@ -37,6 +37,7 @@ enum InkClass {
     private static let pools: Set<String> = [
         "cars", "carConvertible", "carWestfalia", "carConvertibleInterior", "carWheels", "carBumpers",
         "trucks", "truckWheels", "truckBoxes", "truckBumpers",
+        "spook-gulp", "spook-souls",
     ]
     private static let vehicles: Set<String> = ["flatbed", "robotaxi", "garbage-truck", "snowplow", "fire-engine", "race-rival"]
     /// Masks, sprays and the marks over and under a rider (faremarker.js hangs those off the scene, not off
@@ -69,6 +70,8 @@ enum InkClass {
         if top == "taxi" || top == "taxi-santa-hat" || name.hasPrefix("taxi-part-") { return taxi }
         if top.hasPrefix("fareSlot") { return person }
         if top == "police-cruiser" { return cop }
+        // The robo-taxis' bodies stand in the kit as `robofleet-<look>`, under their graft or on their own.
+        if top.contains("robofleet") { return traffic }
         return vehicles.contains(top) ? traffic : cutout ? card : 0
     }
 

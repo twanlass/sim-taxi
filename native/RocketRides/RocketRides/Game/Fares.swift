@@ -82,7 +82,7 @@ let SPAWN_RADIUS = 3
 let RACE_WAITING = 3
 let RACE_GAP = 4.0
 let RACE_PATIENCE = (0.6, 1.5)
-let RACE_SPARE_SLOTS = 3
+let RACE_SPARE_SLOTS = 5
 let SECOND_FARE_DELAY = 5.0
 let SECOND_FARE_RANGE = 45.0
 let SECOND_FARE_MIN_CLOCK = 18.0
@@ -494,6 +494,7 @@ final class FareExit {
     var drop: RiderDrop? = nil
     /// Popped out of a rammed robo-taxi: the fare, back on the board once the hop to the kerb lands.
     var spill: Fare? = nil
+    var spillSeconds = 0.0
     init(slot: FareSlot) { self.slot = slot }
 }
 

@@ -22,7 +22,7 @@ final class FarePerson {
     /// The block person this is, and nil on `-people classic`.
     let block: Person?
     // The figure's own group, under the pin's post group.
-    private var at = SIMD3<Double>(0, 0, 0), turn = Euler(0, 0, 0), size = 1.0, deep = 1.0, shows = true
+    private var at = SIMD3<Double>(0, 0, 0), turn = Euler(0, 0, 0), size = 1.0, deep = 1.0, tall: Double? = nil, shows = true
     var position: SIMD3<Double> {
         get { block?.group.position ?? at }
         set { if let block { block.group.position = newValue } else { at = newValue } }
@@ -35,12 +35,17 @@ final class FarePerson {
     /// `group.scale.setScalar`, which takes `depth` back with it.
     var scale: Double {
         get { block?.group.scale.x ?? size }
-        set { if let block { block.group.setScalar(newValue) } else { size = newValue; deep = newValue } }
+        set { if let block { block.group.setScalar(newValue) } else { size = newValue; deep = newValue; tall = nil } }
     }
     /// The scale along the figure's own z, where it differs: the rider magnet draws them out and flattens them.
     var depth: Double {
         get { block?.group.scale.z ?? deep }
         set { if let block { block.group.scale.z = newValue } else { deep = newValue } }
+    }
+    /// The scale up the figure, where it differs: a landing squashes them (SpillRun.swift).
+    var height: Double {
+        get { block?.group.scale.y ?? tall ?? size }
+        set { if let block { block.group.scale.y = newValue } else { tall = newValue } }
     }
     /// three keeps `rotation` and `quaternion` in step, and so does this: one is the other, read out.
     var quaternion: Q4 {

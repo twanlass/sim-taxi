@@ -473,7 +473,7 @@ extension Traffic {
             let rel = cop.d == taxi.d ? (isXAxis(cop.d) ? cop.x - taxi.x : cop.z - taxi.z) * sign : -Double.infinity
             if cop.state == "drive" {
                 let was = cop.passing
-                let hunting = cop.chase > 0 && taxiActive && cop.roadblock == 0
+                let hunting = cop.chase > 0 && !cop.spooked && taxiActive && cop.roadblock == 0
                 if cop.passing {
                     let abandon = !hunting || taxi.boost || !approachSignal(cop, t).open || !oncomingClearFor(cop, COP_PASS_ABORT, lateral, true)
                     cop.passing = cop.d == taxi.d && rel < PASS_CLEAR && !(abandon && rel < -CAR_LEN)
@@ -1106,6 +1106,19 @@ extension Traffic {
                 car.x += sin(car.yaw) * push
                 car.z += cos(car.yaw) * push
             }
+            // Round the parked ramp truck (`parkedRigs`). A car already out in the oncoming lane is round it.
+            if !parkedRigs.isEmpty && !car.free && !car.staged {
+                for rig in parkedRigs {
+                    guard let s = rigSpot(car, rig) else { continue }
+                    let (level, slope) = skirtAt(s, rig, (car.len ?? CAR_LEN) / 2)
+                    if level <= 0 { continue }
+                    let skirt = SKIRT + (car.robo && car.len != nil ? SKIRT_WIDE : 0)
+                    let over = skirt * level * (1 - car.pass)
+                    car.x -= sin(car.yaw) * over
+                    car.z -= cos(car.yaw) * over
+                    car.yaw += atan(skirt * slope)
+                }
+            }
             if car.police && !car.staged {
                 if car.roadblock > 0, let axis = car.blockAxis {
                     if car.slewTarget == nil {
@@ -1238,10 +1251,15 @@ extension Traffic {
             car.pitchV += ((targetPitch - car.pitch) * 60 - car.pitchV * pitchDamping) * dt
             car.pitch += car.pitchV * dt
             var wheelieBoost = 0.0
+            if car.chompT != nil {
+                car.chompT! += dt
+                if car.chompT! >= CHOMP_DUR { car.chompT = nil }
+                else { wheelieBoost = chompPitch(car.chompT!) }
+            }
             if car.wheelieT != nil {
                 car.wheelieT! += dt
                 if car.wheelieT! >= WHEELIE_DUR { car.wheelieT = nil }
-                else { wheelieBoost = locoWheelie(car.wheelieT!) }
+                else { wheelieBoost = max(wheelieBoost, locoWheelie(car.wheelieT!)) }
             }
             var airY = 0.0
             var airPitch = 0.0
@@ -1350,6 +1368,12 @@ extension Traffic {
                         flip = car.megaPlan == nil || car.megaPlan!.flip ? megaFlipAt(v) : 0
                     }
                     car.stuntAir = airY + rampY
+                } else if car.hopKind == "ramp", let plan = car.airPlan {
+                    // Up the ramp truck and off it (`planRampAir`). On the deck it is a surface under the
+                    // wheels, like the leaf, so it goes in as `rampPitch` and skips the sagitta lift.
+                    let at = rampPose(car)
+                    if at.up { rampY = at.y; rampPitch = at.pitch } else { airY = at.y; airPitch = at.pitch }
+                    barrel = airRollAt(turns: plan.turns, spin: plan.spin, at.u)
                 } else if big, let plan = car.airPlan {
                     airY = airHeightAt(plan, u)
                     let climb = 4 * plan.apex * (1 - 2 * u) / plan.len
@@ -1413,7 +1437,9 @@ extension Traffic {
             }
             // `toss.y`: come down on the pavement, and driving off it again (Game/Tumble.swift).
             var pos = SIMD3(car.x, ROAD_Y + bob + lift + mount + car.kerbLift + deckY + car.jolt + (car.toss?.y ?? 0), car.z)
-            var quat = quatYXZ(roll, car.yaw, shownPitch)
+            // A scared cop shakes in its tyres (Game/Spook.swift). Drawn only.
+            let shake = car.spooked ? SPOOK_SHAKE * sin(stats.time * SPOOK_SHAKE_RATE + Double(car.instanceIndex) * 1.7) : 0
+            var quat = quatYXZ(roll + shake, car.yaw + shake * 0.8, shownPitch)
             // Thrown by the boxing glove: a loose body with its own place and turn, and no springs under it.
             if let toss = car.toss, let q = toss.q {
                 pos = SIMD3(car.x + toss.x, ROAD_Y + toss.y, car.z + toss.z)

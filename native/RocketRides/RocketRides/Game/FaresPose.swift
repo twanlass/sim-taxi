@@ -108,7 +108,7 @@ final class FigureNodes {
         }
         person.position = f3(st.position + offset)
         person.setEuler(st.rotation.x, st.rotation.y, st.rotation.z)
-        person.scale = SIMD3(Float(st.scale), Float(st.scale), Float(st.depth))
+        person.scale = SIMD3(Float(st.scale), Float(st.height), Float(st.depth))
         person.visible = st.visible
         chest?.setEuler(st.chest.x, st.chest.y, st.chest.z)
         legL?.setEuler(st.legL.x, st.legL.y, st.legL.z)

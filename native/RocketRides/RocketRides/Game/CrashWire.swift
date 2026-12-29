@@ -752,8 +752,9 @@ final class CrashWire {
             dt *= min(crushScale, launchTimeScale(airProgress(game.traffic.taxi), JUMP_SLOW_MO_MIN))
         } else if onDriftLaunch(game.traffic.taxi), let u = hopProgress(game.traffic.taxi), !leafHop(game.traffic.taxi) {
             // The drift launch's hang (L9292): slowed toward the apex, full speed at both ends.
+            // Off the ramp truck the climb is at full speed, and the hang is the flight's alone.
             let taxi = game.traffic.taxi
-            dt *= min(crushScale, launchTimeScale(u, taxi.hopKind == "bridge" ? MEGA_SLOW_MO_MIN : LAUNCH_SLOW_MO_MIN))
+            dt *= min(crushScale, launchTimeScale(taxi.hopKind == "ramp" ? airProgress(taxi) : u, taxi.hopKind == "bridge" ? MEGA_SLOW_MO_MIN : LAUNCH_SLOW_MO_MIN))
         } else if now < lifeSlowUntil {
             let t = 1 - (lifeSlowUntil - now) / RunFlow.SLOW_MO_DURATION
             dt *= min(crushScale, RunFlow.SLOW_MO_MIN + (1 - RunFlow.SLOW_MO_MIN) * t)

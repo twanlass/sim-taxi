@@ -638,6 +638,8 @@ final class Race: TapedGuest {
             let s = max(RaceK.PULL_BACK, min(lane.length - RaceK.PULL_FRONT, lane.length / 2))
             let p = lane.path.at(s)
             let back = oppositeOf(lane)!
+            // Nor a street with a ramp truck parked in it: one of the two would start inside it.
+            if isRigLane(lane.id) || isRigLane(back.id) { continue }
             let sb = max(RaceK.PULL_FRONT, min(back.length - RaceK.PULL_BACK, back.length - s))
             let q = back.path.at(sb)
             if overWater(p.z) || overWater(q.z) { continue }
