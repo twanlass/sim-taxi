@@ -56,6 +56,7 @@ enum InkClass {
 
     static func of(name: String, top: String?, transparent: Bool, depthWrite: Bool?, cutout: Bool) -> Float {
         if whirl.contains(name) { return card }
+        if name == "garage-room-neon" { return card }   // a line down each side of so thin a tube left nothing of it lit
         if transparent && depthWrite != true { return 0 }
         if pools.contains(name) { return traffic }
         if name == "carSirenHousing" || name == "carPoliceCab" { return cop }

@@ -325,15 +325,14 @@ private final class PackNode: CardNode {
                 CardArt.text(deck.usd(self.card.row.price ?? 0), 50, Ink.ink, x: 62, top: 0, line: 124, tracking: -2, stroke: 8)
             }
         }
-        // The sticker catches the light as the pack moves, and a little by itself.
-        let tip = card.r * 9 + card.x * 0.25 + (deck.calm() ? 0 : deck.clock * 12)
+        let (tip, across) = deck.shine(card)
         func aim(_ g: CAGradientLayer, _ degrees: Double) {
             let a = degrees * .pi / 180
             g.endPoint = CGPoint(x: g.startPoint.x + CGFloat(sin(a)) * 0.5, y: g.startPoint.y - CGFloat(cos(a)) * 0.5)
         }
         aim(holo, tip)
         aim(rays, tip * -2)
-        let slide = CGFloat(sin(tip * 0.045))
+        let slide = CGFloat(across)
         glare.startPoint = CGPoint(x: slide * 1.2 + 0.2, y: slide * 0.5 + 0.35)
         glare.endPoint = CGPoint(x: slide * 1.2 + 0.8, y: slide * 0.5 + 0.65)
 
