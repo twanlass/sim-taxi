@@ -41,7 +41,7 @@ enum Fresh: CaseIterable, Equatable {
     var y: Double { self == .cops ? -24 : self == .vips ? -15 : -14 }
     var tall: Double { self == .cops ? 104 : self == .vips ? 128 : 120 }
     /// The picture's height over its width (Assets.xcassets `new-*`).
-    var aspect: Double { self == .cops ? 500.0 / 626 : self == .vips ? 346.0 / 627 : 427.0 / 626 }
+    var aspect: Double { self == .cops ? 471.0 / 626 : self == .vips ? 346.0 / 627 : 427.0 / 626 }
     /// How many of it shift `n` has out, by the game's own rules and switches.
     func count(_ n: Int) -> Int {
         switch self {

@@ -387,7 +387,8 @@ export function createCarGhosts(scene, traffic) {
       body: classic,
       parts: [
         { source: classic, per: 1, label: 'Body' },
-        { source: wheelMesh, per: wheelsPerCar, label: 'Wheel' },
+        // The police car steers a wheel mesh of its own.
+        { source: classic.userData.wheels ?? wheelMesh, per: wheelsPerCar, label: 'Wheel' },
         // The convertible's interior and driver are an opaque part of that car, so it is masked like one —
         // left out, the rim would paint across them wherever they stand in front of the hull.
         ...(model === 'convertible' && classicInteriorMesh

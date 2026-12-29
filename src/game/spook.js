@@ -1,3 +1,4 @@
+import { copCarGeometry, copWheelGeometry, copCarGloss, COP_CLASSIC } from '../geometry/copcar.js';
 import * as THREE from 'three';
 import { PALETTE } from '../palette.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -135,7 +136,7 @@ function instanced(name, geometry, material, count) {
 
 /** The glow a ghost wears: its own body again, a touch bigger, added on over the paint and put in the bloom. */
 function glowShells() {
-  const geometry = carGeometry({ bumpers: false, wheels: false });
+  const geometry = COP_CLASSIC ? carGeometry({ bumpers: false, wheels: false }) : copCarGeometry({ wheels: false });
   for (const name of Object.keys(geometry.attributes)) {
     if (name !== 'position' && name !== 'normal') geometry.deleteAttribute(name);
   }
@@ -150,11 +151,14 @@ function glowShells() {
 /** Stand-ins for the ones being flattened: the real car is off the map on the frame it is bitten. */
 function gulpBodies() {
   // `carGeometry` leaves out the front pair, which the traffic draws apart so that they can steer.
-  const parts = [carGeometry(), ...wheelAnchors(CAR_LEN, CAR_W).filter((a) => a.front)
-    .map((a) => wheelGeometry().translate(a.x, a.y, a.z))];
+  // The police car as the traffic draws it (geometry/copcar.js), or the swap shows.
+  const parts = [COP_CLASSIC ? carGeometry() : copCarGeometry(), ...wheelAnchors(CAR_LEN, CAR_W).filter((a) => a.front)
+    .map((a) => (COP_CLASSIC ? wheelGeometry() : copWheelGeometry()).translate(a.x, a.y, a.z))];
   const geometry = mergeGeometries(parts, false);
   // The traffic's own finish, or the swap shows: the hubcaps went dark on the frame of the bite.
-  const mesh = instanced('spook-gulp', geometry, propMaterial({ gloss: { geometry, floor: SILL_Y } }), GHOSTS);
+  const mesh = instanced('spook-gulp', geometry, COP_CLASSIC
+    ? propMaterial({ gloss: { geometry, floor: SILL_Y } })
+    : propMaterial({ smooth: true, gloss: copCarGloss() }), GHOSTS);
   parts.forEach((part) => part.dispose());
   const paint = new THREE.Color(PALETTE.copSpooked);
   for (let k = 0; k < GHOSTS; k++) mesh.setColorAt(k, paint);

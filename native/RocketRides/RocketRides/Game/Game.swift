@@ -2053,8 +2053,8 @@ extension Traffic {
             for w in 0..<truckFrontCount { out.append((.truckWheels, i * truckFrontCount + w)) }
             for e in 0..<2 { out.append((.truckBumpers, i * 2 + e)) }
         } else {
-            for m in [Mesh.cars, .carConvertible, .carWestfalia, .carConvertibleInterior, .carSirenHousing, .carPoliceCab] { out.append((m, i)) }
-            for w in 0..<frontCount { out.append((.carWheels, i * frontCount + w)) }
+            for m in [Mesh.cars, .carConvertible, .carWestfalia, .carConvertibleInterior, .carSirenHousing, .carPoliceCab, .carPolice] { out.append((m, i)) }
+            for w in 0..<frontCount { out.append((.carWheels, i * frontCount + w)); out.append((.carPoliceWheels, i * frontCount + w)) }
             for e in 0..<2 { out.append((.carBumpers, i * 2 + e)) }
         }
         return out
