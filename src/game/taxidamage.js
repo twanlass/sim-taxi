@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { color } from '../palette.js';
 import { TAXI_DECK_Y, TAXI_SCALE } from '../geometry/taxi.js';
 import { CAR_LEN, CAR_W } from '../sim/traffic.js';
+import { armored } from './upgrades.js';
 
 // The drawn taxi's half-extents, for telling a hit on the flank from one on an end.
 const TAXI_HALF_LEN = (CAR_LEN / 2) * TAXI_SCALE;
@@ -12,17 +13,19 @@ const TAXI_HALF_W = (CAR_W / 2) * TAXI_SCALE;
 //
 //   1  any hit      the lamp at the corner that was struck is shaken out of its socket and swings
 //                   on its wire — still lit, still blinking, still braking
-//   2  ≤ 67%        the boot lid is up and bouncing, and a bumper hangs off the back dragging sparks
+//   2  ≤ 80%        the boot lid is up and bouncing, and a bumper hangs off the back dragging sparks
 //
 // And one piece off the tiers: **rear-ending a car pops the bonnet**, however much HP is left, and it
 // flaps on the same spring as the boot for the rest of the run. It belongs to the kind of hit rather
 // than to the running total — a nose driven into a boot is the one collision that obviously bursts a
 // bonnet catch — which also gives the first tier something louder than a swinging lamp when the first
-// hit is the commonest one in Loco Mode.
-//   3  ≤ 34%        smoke off the bonnet going from steam to black, and the car
+// hit is the commonest one in Loco Mode. Tier 3 pops it too, whatever was hit (Tyler, 2026-12-29: it
+// is "a super strong visual indicator that you're about to get wrecked and not always seeing it feels
+// off"). No one hit takes more than 60, so every wreck starts from tier 3 and has its bonnet up.
+//   3  ≤ 60%        the bonnet up, smoke off it going from steam to black, and the car
 //                   sitting low on its damaged side and rattling
-//   4  ≤ 20%        and under all of that, a thin dark plume that never stops — the car is one
-//                   hit from the wreck
+//   4  ≤ 34%        under all of that, a thin dark plume that never stops, and the body beating red
+//   5  ≤ 24%        the red beating fast and without a rest: the next square hit is the wreck
 //
 // **This is the whole of the health display.** There was a bar in the HUD, and it came out: the
 // point of the damage is that the car says how hurt it is without the player looking away from it,
@@ -86,14 +89,29 @@ const PULSE_EVERY = 1.5;          // s from one pair of beats to the next
 const PULSE_BEAT = 0.27;          // s, one beat
 const PULSE_GAP = 0.33;           // s between the starts of the pair
 const PULSE_PEAK = 0.6;           // emissive at the top of a beat
-/** The pulse's level `t` seconds into it: sin² over each of the two beats, 0 through the rest. */
-export function criticalPulse(t) {
+/** The pulse's level `t` seconds into it: sin² over each beat, 0 through the rest. `last` is the fast one. */
+export function criticalPulse(t, last = false) {
+  if (last) {
+    const at = t % LAST_EVERY;
+    if (at >= LAST_BEAT) return 0;
+    const s = Math.sin(Math.PI * (at / LAST_BEAT));
+    return LAST_PEAK * s * s;
+  }
   const at = t % PULSE_EVERY;
   const beat = at < PULSE_GAP ? at : at - PULSE_GAP;
   if (beat >= PULSE_BEAT) return 0;
   const s = Math.sin(Math.PI * (beat / PULSE_BEAT));
   return PULSE_PEAK * s * s;
 }
+// **The last-hit pulse**: the same red, beating evenly with no rest, once the next hit is the wreck
+// (Tyler, 2026-12-29). The line is what a rear-end at boost cruise costs, 24 HP (`impactDamage`,
+// sim/collisions.js), the cheapest *square* hit there is; a clip costs 7 to 19 and can still be lived
+// through. The ram bar halves its hits, so with one on the line is 12. 2.5 beats a second, under the
+// three a second that photosensitivity guidance (WCAG 2.3.1) allows, so do not speed it up past that.
+export const LAST_HIT = 0.24;
+const LAST_EVERY = 0.4;           // s from one beat to the next
+const LAST_BEAT = 0.32;           // s, one beat
+const LAST_PEAK = 0.75;
 const GRIME_FIRST = 0.4;          // grime after any hit at all... (`?taxidamage=classic`)
 const GRIME_EASE = 4;             // 1/s — it soaks in over a quarter second rather than snapping
 // **The chipped paint** (the default; `?taxidamage=classic` for the grime). Tyler, 2026-10-21: the
@@ -231,6 +249,8 @@ export function createTaxiDamage({
   let steamIn = 0;
 
   const fraction = () => (taxi.hp ?? maxHp) / maxHp;
+  /** Whether the next square hit is the wreck: which of the two red pulses the car wears. */
+  const lastHit = () => hits > 0 && fraction() <= armored(LAST_HIT, taxi.armor ?? 0);
   const wearLevels = new Map();
   let wornAt = 1;
   /** Push the chipped paint for the hits so far and `hp` (0..1 of maxHp); see WEAR_FIRST. */
@@ -281,7 +301,7 @@ export function createTaxiDamage({
     boot.v -= BOOT_HIT_KICK;
     if (hood.open) {
       hood.v -= BOOT_HIT_KICK;
-    } else if (rearEnd) {
+    } else if (rearEnd || (!classic && fraction() <= LOW)) {
       hood.open = true;
       hood.angle = 0;
       hood.v = HOOD_POP;
@@ -371,10 +391,10 @@ export function createTaxiDamage({
         const s = Math.sin(Math.PI * 2 * Math.min(1, flashT / FLASH_TIME));
         damage.setFlash?.(flashT < FLASH_TIME ? FLASH_PEAK * s * s : 0);
         // The hit's own flash has the paint; the pulse opens on its rest once that is done.
-        if (pulseT >= 0) pulseT = PULSE_GAP + PULSE_BEAT;
+        if (pulseT >= 0) pulseT = lastHit() ? LAST_BEAT : PULSE_GAP + PULSE_BEAT;
       } else if (pulse && hits && fraction() <= CRITICAL) {
         pulseT = pulseT < 0 ? 0 : pulseT + dt;
-        damage.setFlash?.(criticalPulse(pulseT));
+        damage.setFlash?.(criticalPulse(pulseT, lastHit()));
       } else if (pulseT >= 0) {
         pulseT = -1;
         damage.setFlash?.(0);
@@ -489,7 +509,7 @@ export function createTaxiDamage({
   }
 
   return {
-    hit, scuff, update, reset, tier, preview, smoke,
+    hit, scuff, update, reset, tier, preview, smoke, lastHit,
     bootAngle: () => boot.angle,
     hoodAngle: () => (hood.open ? hood.angle : null),
     lampAngle: (end, s) => lamps.get(`${end},${s}`)?.angle ?? null,
