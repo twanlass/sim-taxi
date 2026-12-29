@@ -82,6 +82,7 @@ private let DETENT_MOVE = 12 * Double.pi / 180
 // (or spent within `DRIFT_LAUNCH_GRACE` of travel) that hop is Big Air. A drift still sliding at the
 // launch counts as the kick and is allowed `ARCH_ALIGN_SLIDE`; so is one a wall ended within the
 // grace (`wallSlideAt`: 7 of 24 sampled corners onto the arches lost their slide to the end post).
+// The rocket engine needs no kick (`Gear.archAir`): Loco over the arch is Big Air, thrown to the rocket's top speed.
 private let ARCH_ALIGN = 20 * Double.pi / 180
 private let ARCH_ALIGN_SLIDE = 35 * Double.pi / 180
 // The drawbridge (`bridgeGate`): the arms are a wall from when they start down until they are half
@@ -447,8 +448,8 @@ let FREE_TUNING = FreeTuning()
 /// What a set of shop parts does to the drive (`gearFor`, Game/Upgrades.swift): multipliers on the stock
 /// car's own numbers, `kick` whether a drift pays its boost and `slide` whether the wheels charge a held one, `slip` how much faster a cop's
 /// lose-the-taxi clocks run. Kept apart from `tune`.
-/// `loco` and `locoPull` are Loco Mode's alone, over the other two.
-struct Gear: Equatable { var armor = 0.0, top = 1.0, pull = 1.0, loco = 1.0, locoPull = 1.0; var slide = false; var kick = true; var slip = 1.0 }
+/// `loco` and `locoPull` are Loco Mode's alone, over the other two; `archAir` is Big Air off an arch with no drift.
+struct Gear: Equatable { var armor = 0.0, top = 1.0, pull = 1.0, loco = 1.0, locoPull = 1.0; var archAir = false; var slide = false; var kick = true; var slip = 1.0 }
 
 /// The chrome wheels' power slide (shop part `tyres`): a handbrake held on past `driftHoldMin` keeps
 /// charging the drift's kick, in three steps shown by the sparks off the rear wheels (SlideSparks.swift),
@@ -1858,8 +1859,9 @@ final class FreeDrive {
             let kickedAlready = kickInHand()
             let along = -jsSin(yaw)
             let ahead = deck.toCrest * jsSign(along)
-            let go = sliding || scraped || ((loco || (onPedal && kickedAlready)) && v >= HOP_MIN_V && !drifting)
-            let align = sliding || scraped || kickedAlready ? ARCH_ALIGN_SLIDE : ARCH_ALIGN
+            let rocket = loco && fitted.archAir
+            let go = sliding || scraped || ((loco || (onPedal && kickedAlready)) && v >= HOP_MIN_V && (!drifting || rocket))
+            let align = sliding || scraped || kickedAlready || rocket ? ARCH_ALIGN_SLIDE : ARCH_ALIGN
             if go && abs(along) >= jsCos(align) && ahead > 0 && ahead <= HOP_LEN / 2 {
                 archLaunched = true
                 if sliding || scraped {
@@ -1867,18 +1869,20 @@ final class FreeDrive {
                     wallSlideAt = nil
                     kickTier()
                 }
+                drifting = false
                 let kicked = kickInHand()
+                let big = kicked || rocket
                 let spinWay = jsSign(slip != 0 ? slip : spin != 0 ? spin : 1)
                 // Squared onto the bridge: the flight is a straight line along the road it left.
                 yaw = along > 0 ? -Double.pi / 2 : Double.pi / 2
                 spin = 0
                 slip = 0
-                if kicked {
-                    v = max(v, kickV, top)
+                if big {
+                    v = max(v, kicked ? kickV : 0, top)
                     kickSpentAt = nil
                 }
                 archV = v
-                launchHop(taxi, kicked, v: v, dz: along > 0 ? 1 : -1, spin: spinWay)
+                launchHop(taxi, big, v: v, dz: along > 0 ? 1 : -1, spin: spinWay)
             }
         }
 

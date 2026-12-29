@@ -1750,7 +1750,7 @@ function fitSavedParts() {
   garageParts.put(urlParts);
   wearParts();
 }
-/** Put what is fitted on the drawn taxi, and in the two places the sim reads it off the car. */
+/** Put what is fitted on the drawn taxi, and in the places the sim reads it off the car. */
 function wearParts() {
   const gear = taxiGear();
   wornParts = garageParts.parts();
@@ -1760,6 +1760,7 @@ function wearParts() {
   traffic.taxi.armor = gear.armor;
   traffic.taxi.monster = garageParts.level('monster') > 0;
   traffic.taxi.motor = gear.top * gear.loco;
+  traffic.taxi.archAir = gear.archAir;
   traffic.taxi.noseReach = traffic.taxiNoseReach();
   traffic.taxi.sidePipes = garageParts.level('jet') ? TAXI_ROCKET_PIPE : garageParts.level('engine') ? TAXI_SIDE_PIPES : null;
 }
