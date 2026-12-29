@@ -256,6 +256,7 @@ import { createGarageBill } from './game/garagebill.js';
 import { showDayCard } from './game/daycard.js';
 import { createShiftBar } from './game/shiftbar.js';
 import { createShiftMeter } from './game/shiftmeter.js';
+import { createShiftPaper } from './game/shiftpaper.js';
 import { createHeatMeter } from './game/heatmeter.js';
 import { createItemSlot } from './game/itemslot.js';
 import { createRideChip } from './game/ridechip.js';
@@ -6694,6 +6695,8 @@ function updateShiftStart() {
   if (fares.state.gameOver || taxi.crashed) { shiftStartDue = null; return; }
   // None of the wait comes out of the shift.
   waves.rewind();
+  // Out of the garage: once the street has faded in, however long the black was held for it.
+  if (shiftAtDoor && wipe?.covering()) { shiftStartDue = performance.now() + WIPE_IN_MS; return; }
   if (performance.now() < shiftStartDue || taxi.hopFrom != null || (taxi.staged && !shiftAtDoor)) return;
   shiftStartDue = null;
   const { wave } = waves.state;
@@ -7648,7 +7651,12 @@ function offDutyPointer() {
 // the number to say. `?shiftclock=classic` is the notched bar with the mini taxi under one label.
 const makeShiftBar = waves.timed && new URLSearchParams(window.location.search).get('shiftclock') !== 'classic'
   ? createShiftMeter : createShiftBar;
-const shiftBar = hud.shiftBar && !shiftBarClassic ? makeShiftBar(hud.shiftBar) : null;
+// By default both are print: a scrap of the front page with the time and the fares made (game/shiftpaper.js, Tyler,
+// 2026-12-28). The old black start screen flies its bar into the HUD's, so it keeps the checkers.
+const shiftPaper = makeShiftBar === createShiftMeter
+  && new URLSearchParams(window.location.search).get('shiftpaper') !== 'classic'
+  && new URLSearchParams(window.location.search).get('shiftstrips') !== 'classic';
+const shiftBar = hud.shiftBar && !shiftBarClassic ? (shiftPaper ? createShiftPaper : makeShiftBar)(hud.shiftBar) : null;
 // A timed shift opens on its own screen: the fares it needs, its clock, and this bar big under them,
 // which then flies up into place (game/shiftstart.js, Tyler, 2026-12-26). `?shiftstart=classic` is the
 // compact caption over live play.

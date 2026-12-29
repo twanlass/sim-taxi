@@ -1,3 +1,5 @@
+// `-shiftpaper classic` now: by default the time and the count are print (UI/ShiftPaperView.swift).
+//
 // The shift meter (src/game/shiftmeter.js, `.is-meter` in index.html): the seconds left as a number,
 // and beside it the shift's fares as one strip of taxi checkers with a tick between them. Short of the
 // quota the number goes red from 20 s, and at ten it turns into the 3D alarm clock. The rules and the
@@ -191,7 +193,7 @@ enum ShiftClockSheet {
 }
 
 /// `createShiftClock().draw`: the clock, drawn from its cells with the wedge and the number live on its face.
-private struct ShiftClockView3D: View {
+struct ShiftClockView3D: View {
     @ObservedObject var live: ShiftMeterLive
     var still: Bool
 

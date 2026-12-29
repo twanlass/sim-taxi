@@ -2,6 +2,7 @@
 // (src/game/wipe.js), the closing iris (src/game/iris.js) and the black load screen with its bar
 // (src/game/loadbar.js; the logo drop over it is 3D, src/game/splash.js, and belongs to the renderer).
 import SwiftUI
+import QuartzCore
 
 /// `#day-card`: "FRIDAY" punched in over the city, held 1.5s, gone; a tap skips it.
 struct DayCardView: View {
@@ -70,31 +71,60 @@ struct DayCardView: View {
     }
 }
 
-/// `#wipe`: to black in 160ms, the swap behind it, a short hold, back in 300ms.
+/// `#wipe`: to black in 160ms, the swap behind it, a short hold until that is drawn, back in 300ms.
 struct WipeView: View {
     @ObservedObject var model: HUDModel
-    @State private var black = false
+    @StateObject private var driver = WipeDriver()
 
     var body: some View {
         Color.black
-            .opacity(black ? 1 : 0)
+            .opacity(driver.dark * Wipe.BLACK)
             .allowsHitTesting(model.wipeCovering)
             .onChange(of: model.wipe?.id) { _ in
-                guard let cut = model.wipe else { return }
-                withAnimation(.cssEaseIn(Wipe.OUT_MS / 1000)) { black = true }
-                DispatchQueue.main.asyncAfter(deadline: .now() + Wipe.OUT_MS / 1000) {
-                    cut.atBlack()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + cut.holdMs / 1000) {
-                        withAnimation(.cssEaseOut(Wipe.IN_MS / 1000)) { black = false }
-                        DispatchQueue.main.asyncAfter(deadline: .now() + Wipe.IN_MS / 1000) {
-                            if model.wipe?.id == cut.id {
-                                model.wipe = nil
-                                model.wipeCovering = false
-                            }
-                        }
-                    }
-                }
+                if let cut = model.wipe { driver.run(cut, model) }
             }
+    }
+}
+
+/// Steps a `WipeBeat` on the display's own frames.
+private final class WipeDriver: NSObject, ObservableObject {
+    @Published private(set) var dark = 0.0
+    private var beat: WipeBeat?
+    private var cut: HUDModel.WipeCut?
+    private weak var model: HUDModel?
+    private var link: CADisplayLink?
+    private var last = 0.0
+
+    func run(_ cut: HUDModel.WipeCut, _ model: HUDModel) {
+        beat = WipeBeat(holdMs: cut.holdMs, from: dark)
+        self.cut = cut
+        self.model = model
+        last = CACurrentMediaTime()
+        guard link == nil else { return }
+        let link = CADisplayLink(target: self, selector: #selector(step))
+        link.add(to: .main, forMode: .common)
+        self.link = link
+    }
+    @objc private func step() {
+        guard let cut, var next = beat else { return }
+        let now = CACurrentMediaTime()
+        let ready = next.step((now - last) * 1000)
+        last = now
+        // Written back first: `atBlack` can take its time, and is what the hold then waits out.
+        beat = next
+        dark = next.dark
+        if ready { cut.atBlack() }
+        // The screen is the player's again the moment it starts coming back.
+        if next.phase == .lift, model?.wipe?.id == cut.id {
+            model?.wipe = nil
+            model?.wipeCovering = false
+        }
+        if next.phase == .done {
+            link?.invalidate()
+            link = nil
+            beat = nil
+            self.cut = nil
+        }
     }
 }
 
