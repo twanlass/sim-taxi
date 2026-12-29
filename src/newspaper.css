@@ -274,3 +274,17 @@ body.strips-up :is(#pause, #item-slot, #rider-finder-stack, #taxi-finder) { poin
   .speech-paper.speech-docked.speech-perched > .speech > .speech-body, .speech-paper.speech-docked.speech-perched.is-open > .speech > .speech-body,
   .speech-paper.speech-docked.speech-perched.is-closing > .speech > .speech-body { transform: rotate(var(--tilt)); transition: opacity 0.2s ease; }
 }
+
+/* Shop, through the break between two shifts (game/shiftdone.js): the same yellow scrap as an offer's. index.html
+   places it. It turns and lands on `rotate` and `scale`, which leaves `transform` to the press. */
+#shop-now.is-paper {
+  box-sizing: border-box; width: 146px; min-width: 0; height: 52px; padding: 0; border: 0; border-radius: 0; background: none;
+  color: var(--press-ink); font: 400 35px/53px 'Anton', Impact, sans-serif; letter-spacing: 1px; text-transform: uppercase;
+  rotate: -2deg; animation: shop-paper-in 0.24s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+#shop-now.is-paper > svg {
+  position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.42));
+}
+#shop-now.is-paper > span { position: relative; display: block; text-align: center; pointer-events: none; }
+@keyframes shop-paper-in { from { opacity: 0; rotate: -11deg; scale: 1.45; } 35% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { #shop-now.is-paper { animation: shop-now-in 0.3s ease-out; } }

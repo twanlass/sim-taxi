@@ -1928,3 +1928,11 @@ moved by a transform, so it lands exactly wherever the HUD's is. A new player's 
 a drop-off, so its screen waits 1.1 s for the payout (`FIRST_SHIFT_WAIT`), and any shift's waits for a taxi in the air to
 land; the clock is held at full meanwhile (`waves.rewind`). `?shiftstart=classic` is the compact
 caption over live play.
+
+## The Shop pill (until 2026-12-28)
+
+Now: [Survival waves](gameplay.md#survival-waves).
+
+The off-duty Shop button was a taxi yellow pill, 132 x 54 px, with a 2 px black line and "Shop" in the HUD's bold face. The
+torn scrap replaced it once the strips either side of the break, the item button and the bubbles were all newspaper.
+`?shopbutton=classic` brings it back.

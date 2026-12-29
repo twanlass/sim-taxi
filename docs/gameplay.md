@@ -3315,6 +3315,11 @@ a lunch rush or Santa's presents have the taxi, and when the next shift starts (
 answers pointer events, since iOS sends no click for a third finger. `?shiftdone=classic` is a
 compact card and no button.
 
+The button is a yellow torn scrap with SHOP in the headline face, the paper of the racer's
+[offer](#speech-bubbles) (Tyler, 2026-12-28, off the design canvas), slapped down as the bubbles are. `tornSheet` tears
+it, `#shop-now.is-paper` in newspaper.css is the rest, and its place is `#shop-now` in index.html. `?shopbutton=classic` is
+[the pill](gameplay-history.md#the-shop-pill-until-2026-12-28).
+
 **Shift 1 starts as soon as the taxi is the player's, and the first rider counts** (`beginFirstShift` in
 main.js, Tyler, 2026-12-26: "why doesn't the first shift start right away?"). It used to wait for an
 untimed ride's drop-off, every run. Now only a player who has never finished a ride gets that one
