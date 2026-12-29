@@ -3,7 +3,6 @@
 // strikes. Laid out as `body.hud-dock` lays them: cash at the left, the clock or the bar centred on
 // the screen, the pause button at the right, all on one 41px row.
 import SwiftUI
-import CoreText
 
 struct HUDView: View {
     @ObservedObject var model: HUDModel
@@ -333,14 +332,7 @@ struct ItemPage: View {
     private static let U = HUDLayout.ITEM_D / 100
 
     /// The headline face of the game's newspapers.
-    private static let FACE: Font = {
-        if let url = Bundle.main.url(forResource: "Anton", withExtension: "ttf") { CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil) }
-        guard let face = UIFont(name: "Anton-Regular", size: 24 * U) else {
-            print("[ui] Anton.ttf is not in the bundle")
-            return .system(size: 24 * U, weight: .black)
-        }
-        return Font(face)
-    }()
+    private static let FACE = Font(Press.font(.headline, 24 * U))
 
     var body: some View {
         let u = Self.U, part = partOf(id), taps = part?.tap == true
@@ -351,11 +343,11 @@ struct ItemPage: View {
                 .position(x: 50 * u, y: 55 * u)
                 .shadow(color: .black.opacity(0.45), radius: (down ? 1 : 2.5) * u * 2, x: 0, y: (down ? 2 : 6) * u)
             if let left {
-                Rectangle().fill(Color(hex: UIPalette.itemMarker))
+                Rectangle().fill(Color(hex: Press.yellow))
                     .frame(width: 80 * u * CGFloat(left), height: 26 * u)
                     .position(x: (10 + 40 * CGFloat(left)) * u, y: 25.5 * u)
             }
-            Text(part?.news ?? "").font(Self.FACE).foregroundColor(Color(hex: UIPalette.itemInk)).fixedSize()
+            Text(part?.news ?? "").font(Self.FACE).foregroundColor(Color(hex: Press.ink)).fixedSize()
                 .position(x: 50 * u, y: 25.5 * u)
             if let picture = itemPicture(id) {
                 Image(uiImage: picture).resizable().scaledToFit().frame(width: 64 * u, height: 64 * u)
@@ -369,9 +361,9 @@ struct ItemPage: View {
     private static func sheet(_ ctx: inout GraphicsContext, under: Bool) {
         ctx.scaleBy(x: U, y: U)
         let page = { (x: CGFloat, y: CGFloat, w: CGFloat) in Path(roundedRect: CGRect(x: x, y: y, width: w, height: 100), cornerRadius: 2) }
-        if under { ctx.fill(page(4, 6, 94), with: .color(Color(hex: UIPalette.itemUnder))) }
-        ctx.fill(page(4, 0, 92), with: .color(Color(hex: UIPalette.itemPaper)))
-        ctx.fill(Path(CGRect(x: 11, y: 7.5, width: 78, height: 3)), with: .color(Color(hex: UIPalette.itemInk)))
+        if under { ctx.fill(page(4, 6, 94), with: .color(Color(hex: Press.fold))) }
+        ctx.fill(page(4, 0, 92), with: .color(Color(hex: Press.paper)))
+        ctx.fill(Path(CGRect(x: 11, y: 7.5, width: 78, height: 3)), with: .color(Color(hex: Press.ink)))
         let photo = CGRect(x: 11, y: 41, width: 78, height: 52)
         ctx.fill(Path(photo), with: .color(Color(hex: UIPalette.itemPhoto)))
         // The printed dots, 8 apart on a grid turned 35 degrees, coming in from the top left corner.
@@ -384,7 +376,7 @@ struct ItemPage: View {
                 guard photo.insetBy(dx: -3, dy: -3).contains(CGPoint(x: x, y: y)) else { continue }
                 let along = ((x - photo.minX) / photo.width + (y - photo.minY) / photo.height) / 2
                 let ink = Double(max(0, min(1, (along - 0.1) / 0.9))) * 0.55
-                ctx.fill(Path(ellipseIn: CGRect(x: x - 2.4, y: y - 2.4, width: 4.8, height: 4.8)), with: .color(Color(hex: UIPalette.itemInk, ink)))
+                ctx.fill(Path(ellipseIn: CGRect(x: x - 2.4, y: y - 2.4, width: 4.8, height: 4.8)), with: .color(Color(hex: Press.ink, ink)))
             }
         }
     }

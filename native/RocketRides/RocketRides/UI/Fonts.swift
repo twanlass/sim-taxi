@@ -82,7 +82,7 @@ extension UIColor {
 
 /// The colours the UI names (src/palette.js and index.html).
 enum UIPalette {
-    static let itemPaper: UInt32 = 0xE8E2D0, itemUnder: UInt32 = 0xCFC8B2, itemInk: UInt32 = 0x1B1A17, itemMarker: UInt32 = 0xF5C130, itemPhoto: UInt32 = 0xB9B29C   // pressPaper, pressFold, pressInk, pressYellow, itemPagePhoto
+    static let itemPhoto: UInt32 = 0xB9B29C   // itemPagePhoto; the rest of the page is `Press` (NewsprintViews.swift)
     static let itemFace: UInt32 = 0x1C3350, itemRim: UInt32 = 0xFFF6DC, itemHot: UInt32 = 0xFFC21A, itemEdge: UInt32 = 0xA86A00   // itemSlotFace, itemSlotRim, itemSlotHot, itemSlotEdge
     static let taxiBody: UInt32 = 0xF5C130
     static let taxiTrim: UInt32 = 0x2B2B30

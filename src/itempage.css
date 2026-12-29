@@ -3,12 +3,8 @@
  * canvas (2026-12-28, "All items, tiny front page"). Where it stands and how it is pressed are `#item-slot` in
  * index.html; the colors arrive as `--page-*` from PALETTE. `--u` is a hundredth of the slot, as in its drawing.
  *
- * Anton is the headline face of the game's newspapers.
+ * Anton is the headline face of the game's newspapers (newspaper.css).
  */
-@font-face {
-  font-family: 'Anton'; font-weight: 400; font-display: block;
-  src: url('../assets/fonts/Anton-latin.woff2') format('woff2');
-}
 
 #item-slot .item-page {
   position: absolute; inset: 0; --u: calc(var(--slot-d) / 100); transform: rotate(-4deg);

@@ -1167,6 +1167,7 @@ final class FareSystem {
             case .missed:
                 let need = shift.quota()
                 state.gameOver = true
+                state.shiftMissed = (need, shift.state.cleared)
                 state.failTitle = "Shift Missed!"
                 state.failReason = "\(shift.state.cleared) of the \(need) \(need == 1 ? "rider" : "riders") shift \(shift.state.wave) needed." + (feet.map { " The last was \($0) ft away." } ?? "")
                 emit("shift-over", nil)
@@ -1236,6 +1237,7 @@ final class FareSystem {
         state.gameOver = true
         state.failTitle = title
         state.failReason = reason
+        state.busted = title == "Busted!"
         for other in state.fares { clear(other) }
         for e in exits {
             e.slot.passenger.groupVisible = false

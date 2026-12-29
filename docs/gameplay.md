@@ -3281,13 +3281,27 @@ bottom centre, under the pair whichever way the taxi came (`nearMissShot`), over
 card adds "The last was 27 ft away." Every other miss (nobody aboard, further off, two short, or a
 rider whose drop-off is still hidden) ends the plain way. `?nearmiss=classic` ends all of them that way.
 
-**A finished shift fades to black, counts itself up, then offers the shop** (game/shiftdone.js,
-Tyler, 2026-12-26: "a fade to black though to really like pause the game ... shift complete, count up
-really quickly how much money was earned and fares collected, and then fade back to the game"). The
-sim slows to a stop as the screen goes black, "Shift complete" lands, the shift's fares and what was
-earned since the last one count up in 0.65 s, and the street fades back with the sim picking up. It
-takes 2.65 s in all (`BEATS`) with nothing to press, and the 20 s off duty do not run under it.
-Then a yellow **Shop** button stands bottom centre, between the stick and the
+**A shift starts, ends and fails on strips torn out of the newspaper** (game/shiftstrips.js, Tyler,
+2026-12-28: "do a version that matches the front page aesthetic", then "this is also working. build it!").
+Two strips of paper slap in one over the other, the game stopped and still in view behind them, and fly off
+right as it picks up again (`stripScale`). The HUD is hidden while they are up (`body.strips-up`). None of
+it runs under the shift's clock or the break's.
+
+| | Strip | Line | Leaves |
+|---|---|---|---|
+| Next shift | yellow, "NEXT: SHIFT 3" ("SHIFT 1" for a run's first) | "Ready?", riders needed, the clock | on a tap |
+| Made | green, "SHIFT COMPLETE!" | "Shift 2", riders 4/4 counting up, cash landing on the pile | by itself after 3.4 s, or on a tap |
+| Missed | red, "SHIFT FAILED!" | "Just 1 rider short!", riders 4/5 in red and shaking, the run's cash | after 2.4 s, to [the front page](#the-front-page) |
+
+"Just" is only for one or two short. A tap counts from 1.3 s in (`STRIP_BEATS.arm`): sooner, the thumb
+still driving at the buzzer would take them down unread. The failed strips come 0.7 s after the buzzer, once the
+alarm has burst, or after the slow motion when there is one. The torn edges are drawn once per strip on a
+canvas (`tornSheet`, game/newsprint.js), and the art, faces and stage both screens share are in that file.
+A new player's shift 1 starts on a drop-off, so its strips wait 1.1 s for the payout (`FIRST_SHIFT_WAIT`), and
+any shift's wait for a taxi in the air to land; the clock is held at full meanwhile (`waves.rewind`).
+`?shiftstrips=classic` is the screens before them, [which faded to black](gameplay-history.md#shift-screens-on-black).
+
+After a made shift a yellow **Shop** button stands bottom centre, between the stick and the
 pedals, for what is left of the break. From anywhere on the map it jump cuts to the taxi turning in off
 the street and driving through the garage door, and goes through black into the
 [garage shop](#the-garage-shop) as its tail goes in (`jumpToShop` in main.js, `ride` and `goInside` in
@@ -3298,7 +3312,7 @@ driveway instead. `?shopride=classic` cuts to black and into the room without it
 bought, the next shift starts there and then; nothing, and the rest of the break is still to run. Pressed in mid air, the jump waits for the
 landing. The button is gone once the garage has been visited that break, while a race, a getaway,
 a lunch rush or Santa's presents have the taxi, and when the next shift starts (`shopOffered`). It works with both thumbs busy: it
-answers pointer events, since iOS sends no click for a third finger. `?shiftdone=classic` is the
+answers pointer events, since iOS sends no click for a third finger. `?shiftdone=classic` is a
 compact card and no button.
 
 **Shift 1 starts as soon as the taxi is the player's, and the first rider counts** (`beginFirstShift` in
@@ -3309,17 +3323,24 @@ tutorial's "Hey! Taxi!"; their drop-off starts the clock and counts for nothing.
 three riders from the start of the shift, and the first is still the easy one: a block ahead, going
 two at most. `?firstride=classic` gives everyone the untimed ride.
 
-**A shift opens on black too** (game/shiftstart.js, Tyler, 2026-12-26: "show how many fares needed,
-time allotted, preview the meter that shows progress then animate it up into place so there's a
-connection made"). The sim slows to a stop, "Next: Shift 3" lands over the fares needed and the time on the
-clock, and the shift bar stands big under them, its notches coming in one per fare as the number
-counts up. After a second to read it, the bar shrinks up into its place in the HUD while the street
-fades back. It takes 2.65 s (`START_BEATS`), none of it off the shift's clock, and a tap once the
-numbers are in goes straight to the flight. The big bar is a second one laid over the HUD's own and
-moved by a transform, so it lands exactly wherever the HUD's is. A new player's shift 1 starts on
-a drop-off, so its screen waits 1.1 s for the payout (`FIRST_SHIFT_WAIT`), and any shift's waits for a taxi in the air to
-land; the clock is held at full meanwhile (`waves.rewind`). `?shiftstart=classic` is the compact
-caption over live play.
+### The front page
+
+A run of timed shifts ends on the front page of The Daily Fare (game/frontpage.js, Tyler, 2026-12-28), which
+spins in over the dimmed city: a headline for how it ended, the run's initials as the byline, riders and cash,
+and the best runs with this one marked in yellow. The headline is always a joke and the small line over it says
+what happened, in the past tense (`headlineFor`, game/headlines.js):
+
+- Wrecked: "TAXI TOTALED!". Busted: "CABBIE CUFFED!". A best run that beats an earlier one: "NEW RECORD: $412".
+- One or two riders short: "SO CLOSE! 1 RIDER SHORT". Further off, one of four that take turns
+  (`simTaxi.missedHeadline`): CITY DISCOVERS WALKING, BUS HAS BEST DAY EVER, MAN WALKS, BEATS TAXI, and
+  4 GROW OLD AT CURB.
+
+The photo is the still of the ending, then [the highlights](#the-highlight-reel), in black and white with only
+yellow printed (`createPrinter`, one WebGL pass over the reel's own canvas). A tap on it opens them full screen in
+colour; a tap on the byline edits the initials; anywhere else starts the next run. The city behind is a copied
+frame, because the reel plays on the game's own canvas. A missed shift skips the iris: its city is still on
+screen, so only the dimming fades in. Behind a shut iris the city comes up out of the black instead
+(`fromBlack`). `?frontpage=classic` is the card it replaced, which untimed runs, Story included, still end on.
 
 ### The shift meter
 
