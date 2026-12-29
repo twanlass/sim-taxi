@@ -65,8 +65,8 @@ export const LUNCH_VISIT = Object.freeze({
  * One order out of the window every so often, and how long each is in the air. The taxi stands under the
  * lane's awning, which hides anything flown straight across: they swing `LOAD_OUT` toward the camera, big.
  */
-const LOAD_EVERY = 0.2;
-const LOAD_FLY = 0.6;
+const LOAD_EVERY = 0.26;
+const LOAD_FLY = 0.5;
 const LOAD_ARC = 2.4;
 const LOAD_OUT = 2.6;
 const LOAD_SCALE = 1.3;

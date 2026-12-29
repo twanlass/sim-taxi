@@ -3697,7 +3697,8 @@ follows the device's month; `-holiday on` brings him in any other.
 from the "!" (`App.swift` `tagAt`), the order (`lunchHit`), the joint (`Game.tap`) or driving up. The speaker's clip
 starts at the handing over (`SfxPlayOptions.from`), with no subtitles. `lunchHasBoard` conceals the packages.
 
-**Meshes.** The lunch rush clones the courier's two pins (`Kit.clone`), a rider for whoever is waiting on each pad
+**Meshes.** The lunch rush clones the courier's two pins (`Kit.clone`, under a top of their own: the courier's
+board is hidden while the rush runs), a rider for whoever is waiting on each pad
 (`FigureNodes`), and the courier's pickup again for each order in the air. Santa's are the web's `santa-run` group,
 grafted: `tools/kitgraft.mjs --names santa-run --flags '&holiday=on'`, since the web builds it only over the
 holidays. `tools/kit.mjs` grafts it from its first holiday city, so a full bake keeps it.

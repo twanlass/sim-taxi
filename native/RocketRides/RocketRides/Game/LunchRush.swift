@@ -22,8 +22,8 @@ private let CLASSIC_MAX_FROM_JOINT = 5
 private let MIN_APART = 2
 /// The visit: the lot's pace and the one stop, at the window.
 let LUNCH_VISIT = DriveThru.Visit(rush: DriveThru.Rush(cap: 6.5, lane: 7, exit: 9, accel: 16, brake: 18, behind: 8, ahead: 7), dwell: 1.6)
-private let LOAD_EVERY = 0.2
-private let LOAD_FLY = 0.6
+private let LOAD_EVERY = 0.26
+private let LOAD_FLY = 0.5
 private let LOAD_ARC = 2.4
 private let LOAD_OUT = 2.6
 private let LOAD_SCALE = 1.3
@@ -381,8 +381,11 @@ final class LunchRush {
             guard state.phase != "idle", let board = kit.node("parcel-board"),
                   let order = kit.node("parcel", under: board), let pad = kit.node("parcel-dropoff", under: board) else { return }
             let rider = kit.node("fareSlot0").flatMap { kit.node("passenger", under: $0) }.flatMap { kit.node("person", under: $0) }
-            nodes = (kit.clone(order), pads.map { _ in
-                let pin = kit.clone(pad), bag = kit.clone(order)
+            // A top of their own: the courier's board is hidden while the rush has the street (`lunchHasBoard`).
+            let top = kit.cloneToTop(board)
+            top.visible = true
+            nodes = (kit.clone(order, under: top), pads.map { _ in
+                let pin = kit.clone(pad, under: top), bag = kit.clone(order, under: top)
                 var figure: FigureNodes? = nil
                 if !classic, let rider, let post = kit.node("post", under: pin) { figure = FigureNodes(kit, kit.clone(rider, under: post)) }
                 // The courier's pickup with nothing of it showing but the load.
