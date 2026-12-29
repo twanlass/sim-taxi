@@ -39,17 +39,19 @@ for c in cases {
         if c.hitch && frame % 37 == 20 { dt = 1.0 / 30 }
         let t = sim.step(dt)
         let p = sim.pose!
+        let k = splashPartPose(t)
         let state = J.o([
             ("t", .n(t)), ("dt", .n(dt)), ("hitStop", .n(sim.hitStop)), ("shake", .n(sim.shake)), ("shakeRight", .n(sim.shakeRight)), ("shakeUp", .n(sim.shakeUp)),
             ("touched", .i(sim.touched)), ("ignited", .b(sim.ignited)), ("lastSkid", .n(sim.lastSkid)), ("burning", .b(sim.burning)),
             ("burnPuff", .n(sim.burnPuff)), ("burnRubber", .n(sim.burnRubber)), ("patch", .n(sim.patch)),
             ("pose", .o([("x", .n(p.x)), ("y", .n(p.y)), ("z", .n(p.z)), ("yaw", .n(p.yaw)), ("pitch", .n(p.pitch)), ("roll", .n(p.roll)),
-                         ("squash", .n(p.squash)), ("along", .n(p.along)), ("wheelie", .n(p.wheelie))])),
+                         ("squash", .n(p.squash)), ("along", .n(p.along)), ("wheelie", .n(p.wheelie)), ("steer", .n(p.steer))])),
             ("debris", .a(debris.state.map { d in
                 .a([.n(d.pos.x), .n(d.pos.y), .n(d.pos.z), .n(d.quat.x), .n(d.quat.y), .n(d.quat.z), .n(d.quat.w),
                     .n(d.vel.x), .n(d.vel.y), .n(d.vel.z), .n(d.spin.x), .n(d.spin.y), .n(d.spin.z), .b(d.loose), .b(d.grounded), .b(d.kicked)])
             })),
             ("settled", .b(debris.settled())),
+            ("part", .o([("up", .n(k.up)), ("ring", .n(k.ring)), ("drag", .n(k.drag)), ("hop", .n(k.hop)), ("look", .n(k.look)), ("punch", .n(k.punch))])),
             ("heard", .a(log.heard)),
         ])
         log.heard = []
@@ -61,7 +63,7 @@ for c in cases {
                 ("rings", tracePool(pools.blast.ringMesh.set())),
                 ("skids", .o([("positions", .f32(pools.skids.positions)), ("colors", .f32(pools.skids.colors))])),
                 ("plume", .o([
-                    ("state", .o([("heat", .n(s.heat)), ("frame", .i(s.frame)), ("split", .n(s.split)), ("size", .n(s.size)), ("tier", .n(s.tier))])),
+                    ("state", .o([("heat", .n(s.heat)), ("frame", .i(s.frame)), ("split", .n(s.split)), ("size", .n(s.size)), ("tier", .n(s.tier)), ("gas", .n(s.gas))])),
                     ("group", traceNode(p: pools.plume.groupPosition, q: pools.plume.groupQuaternion, s: pools.plume.groupScale, visible: pools.plume.groupVisible)),
                     ("frames", .a(pools.plume.frameVisible.map { .b($0) })),
                     ("opacity", .n(pools.plume.opacity)),

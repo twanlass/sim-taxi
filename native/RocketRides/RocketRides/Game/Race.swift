@@ -317,6 +317,11 @@ final class Race: TapedGuest {
     private let bass: () -> Double
     private let readyGate: Bool, lateReveal: Bool, snapCut: Bool
     private let loco: () -> Bool
+    /// The player drives with the stick: the race plans the taxi no route, only holds it at the line
+    /// (`holdsTaxi`) and names where to drive (`goal`).
+    private let steered: Bool
+    /// The rocket start for a steered taxi, whose speed is FreeDrive's; nil is the lane model's own.
+    private let kick: (() -> Void)?
     /// Says outright whether a racer is due, in place of the delivery count (Arcade offers one off
     /// duty); nil leaves it to the count.
     private let dueNow: () -> Bool?
@@ -355,12 +360,13 @@ final class Race: TapedGuest {
          delivered: @escaping () -> Int = { 0 }, onEvent: @escaping (String, RaceDetail) -> Void = { _, _ in },
          soon: Bool = false, bass: @escaping () -> Double = { 0 }, hydraulics: Bool = true, readyGate: Bool = true,
          lateReveal: Bool = true, snapCut: Bool = true, firstDue: Int? = nil, dueNow: @escaping () -> Bool? = { nil }, atOnce: @escaping () -> Bool = { false }, loco: @escaping () -> Bool = { false },
-         rocketStart: Bool = true, fishtail: Bool = true, midFlag: Bool = false,
+         rocketStart: Bool = true, fishtail: Bool = true, midFlag: Bool = false, steered: Bool = false, kick: (() -> Void)? = nil,
          racerGlow: String = "#2FE6FF", waypoint: String = "#FFFFFF") {
         self.rng = rng; self.traffic = traffic; taxi = traffic.taxi; self.routeTo = routeTo
         self.blocked = blocked; self.interrupted = interrupted; self.canStart = canStart; self.seen = seen
         self.delivered = delivered; tell = onEvent; self.soon = soon; self.bass = bass
         self.readyGate = readyGate; self.lateReveal = lateReveal; self.snapCut = snapCut; self.loco = loco; self.dueNow = dueNow; self.atOnce = atOnce
+        self.steered = steered; self.kick = kick
         self.rocketStart = rocketStart; self.fishtail = fishtail; self.midFlag = midFlag
         glowColor = raceLinear(racerGlow)
         rival = RaceRivalMesh(glowColor: glowColor)
@@ -492,7 +498,7 @@ final class Race: TapedGuest {
                 let taxiRoute = findRoute(taxiFrom, (i2, j2))
                 let rivalRoute = findRoute(rivalFrom, (i2, j2), apart(routeLanes(taxiFrom, taxiRoute)))
                 guard let taxiRoute, let rivalRoute, !taxiRoute.isEmpty, !rivalRoute.isEmpty else { continue }
-                let gap = abs(estimateSeconds(taxiRoute, taxiFrom.d) - estimateSeconds(rivalRoute, rivalFrom.d))
+                let gap = abs(estimateSeconds(taxiRoute, taxiFrom.d, taxiFrom.j) - estimateSeconds(rivalRoute, rivalFrom.d, rivalFrom.j))
                 options.append((i2, j2, d, gap))
             }
         }
@@ -550,6 +556,7 @@ final class Race: TapedGuest {
         guard let car = traffic.enterGuest(near: XZ(x: at.x, z: at.z), isTruck: false) else { return false }
         traffic.wearSkin(car, { [unowned self] pos, quat, car in self.skin(pos, quat, car) }, rivalRoot)
         car.guestWreck = { [unowned self] in self.wreck() }
+        car.guestMend = { [unowned self] in lastWreck = nil; rival.shellVisible = true }
         lastWreck = nil         // one group: a new racer takes it back from a wreck still lying (a crush)
         car.route = []
         car.chase = 0
@@ -597,6 +604,10 @@ final class Race: TapedGuest {
         return true
     }
 
+    /// Off to `target`: by route, or, steered, by letting go of the taxi. The player drives there.
+    private func sendTaxi(_ target: GridTarget) {
+        if steered { taxi.parked = false } else { _ = routeTo(target) }
+    }
     private func holdTaxi() {
         taxi.route = []
         taxi.pendingTarget = nil
@@ -773,10 +784,16 @@ final class Race: TapedGuest {
         if let car, !car.crashed {
             spot = chooseArrival(taxiWon ? taxi : car, taxiWon ? car : taxi, state.homeDir)
         }
-        guard let spot, let car else { result(); return false }
+        // Nowhere to stage it: a steered taxi drives on, and a brake held on a free car backs it up.
+        guard let spot, let car else {
+            if steered { state.brakeTaxi = false }
+            result()
+            return false
+        }
         let winnerCar = taxiWon ? taxi : car
         let loserCar = taxiWon ? car : taxi
         if !place(winnerCar, spot.lane, spot.s) || !place(loserCar, spot.behind, spot.from) {
+            if steered { state.brakeTaxi = false }
             result()
             return false
         }
@@ -946,11 +963,11 @@ final class Race: TapedGuest {
         car.route = []
         offerVisible = false
         steerToFinish(car)
-        _ = routeTo(state.finish!)
+        sendTaxi(state.finish!)
         onEvent("go", RaceDetail(car: car))
         if rocketStart && state.rocketArmed && loco() && !taxi.crashed {
             // Down on the "2" and still down: the drift's tier-1 kick off the line.
-            launchKick(taxi)
+            if let kick { kick() } else { launchKick(taxi) }
             state.rocketStarts += 1
             onEvent("rocket-start", RaceDetail(car: car))
         } else if fishtail && state.early && loco() && !taxi.crashed {
@@ -1087,7 +1104,8 @@ final class Race: TapedGuest {
         state.t += dt
         state.phaseT += dt
         let car = state.car
-        if car?.crashed == true {
+        // One the monster wheels flattened is up again in a few seconds, and still in the race.
+        if let car, car.crashed, !car.flat {
             state.car = nil
             offerVisible = false
         }
@@ -1100,7 +1118,7 @@ final class Race: TapedGuest {
                 if state.cooldown <= 0 && !summon() { state.cooldown = RaceK.RETRY_WAIT }
             }
         case "offer":
-            guard let car, !car.crashed else {
+            guard let car, !car.crashed || car.flat else {
                 offerOff(car)
                 leave()
                 break
@@ -1165,7 +1183,7 @@ final class Race: TapedGuest {
             if !state.taxiBack && near(taxi, state.finish!, ARRIVE_RADIUS) {
                 state.taxiBack = true
                 showFinish(state.home, isHome: true)
-                _ = routeTo(state.home!)
+                sendTaxi(state.home!)
                 onEvent("rounded", RaceDetail(car: car, home: state.home))
             }
             if !state.rivalBack && near(car, state.finish!, ARRIVE_RADIUS) {
@@ -1238,6 +1256,13 @@ final class Race: TapedGuest {
 
     /// Is the pill down through the count? The owner does the burnout off this (`raceBurnout`).
     func burningOut() -> Bool { state.phase == "countdown" && loco() && !taxi.crashed }
+    /// Steered: is the taxi the race's rather than the player's? Side by side until the green, and from
+    /// the cut to the finish's drive-in, which is staged. Not on the way there or back.
+    func holdsTaxi() -> Bool {
+        (RaceK.LOCKED.contains(state.phase) && state.phase != "cut") || (state.phase == "finale" && state.arrival != nil)
+    }
+    /// Steered: the junction to drive to, the turnaround and then the line, or nil.
+    func goal() -> GridTarget? { steered && state.phase == "racing" ? taxiGoal() : nil }
     /// Is the race holding the taxi's brake (the winner pulling up, the loser skidding in)?
     func brakesTaxi() -> Bool { state.brakeTaxi }
     /// The racer's tap target, while it is offering: is 'race-offer' pickable (kind 'racer')?

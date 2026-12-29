@@ -49,9 +49,10 @@
  * on when one of those takes the wheel back (`taxi.free = false`).
  */
 import { cityNetwork } from '../city/roadnet.js';
-import { CAR_LEN, CAR_W, TRUCK_LEN, TRUCK_W, SPEED, DRIFT_CHAIN, HOP_LEN, HOP_MIN_V, DRIFT_LAUNCH_GRACE, MEGA_AIR_PAST, launchHop, airborneHeight } from '../sim/traffic.js';
-import { deckHeightAt, bridgeLines, bridgeSpan, waterEdges, RAIL_W } from '../city/river.js';
-import { GRID_I, GRID_J, LANE, lineX, lineZ, riverBanks, SLAB_MARGIN, BIG_CITY } from '../city/grid.js';
+import { CAR_LEN, CAR_W, TRUCK_LEN, TRUCK_W, SPEED, DRIFT_CHAIN, HOP_LEN, HOP_MIN_V, DRIFT_LAUNCH_GRACE, MEGA_AIR_PAST, bridgeAir, climbStep, clearsGap, launchHop, launchRamp, airborneHeight } from '../sim/traffic.js';
+import { deckHeightAt, bridgeLines, bridgeSpan, waterEdges, DECK_OVERHANG, RAIL_W } from '../city/river.js';
+import { GRID_I, GRID_J, LANE, lineX, lineZ, riverBanks, riverRoadKerbs, SLAB_MARGIN, BIG_CITY, SANDBAR } from '../city/grid.js';
+import { onCutCorner, shoreAt } from '../city/sandbar.js';
 import { EDGE_FADE, SLAB_RADIUS } from '../city/ground.js';
 
 // Top speed with Loco held, in u/s, when main.js does not pass the game's own (`boostCruise`). The
@@ -272,6 +273,15 @@ const ARCH_ALIGN_SLIDE = (35 * Math.PI) / 180;
 // How far short of the arm the launch reaches back, past the body's own radius: a frame at Loco is
 // 0.4 units, so 1.5 is several frames' warning before the wall would have stopped it.
 const MEGA_AIR_REACH = 1.5;
+// The runway a bridge jump looks for (`runwayFrom`): how far past the bank it starts looking (clear of
+// the arms, which are still a wall when it asks), how far on it looks, and how much road it keeps
+// between the touchdown and whatever the street ends at.
+const JUMP_BANK = 3.5;
+const JUMP_RUNWAY = 80;
+const JUMP_STOP = 4;
+// The fastest a leaf rises: the peak of its smoothstep, 1.5 x 70° over the 6.8 s lift.
+const LEAF_MIN_V = 4;
+const LEAF_RATE = (1.5 * 70 * Math.PI) / 180 / 6.8;
 // Smashing the arms (`bridgeSmash`; Tyler, 2026-12-03: "when the drawbridge is at like not its full
 // tilt ... I should be able to smash through the barricade and make the jump"). The rails' window —
 // on the way up, 8°–45° — was the only time the arms gave, and it lasts a couple of seconds of a
@@ -283,7 +293,7 @@ const MEGA_AIR_REACH = 1.5;
 // or off the gas, or slow, the arms are still the wall, and the taxi bounces off them.
 const SMASH_FLAT = (2 * Math.PI) / 180;
 // How high the taxi can be over the road and still go through an arm rather than over it: the arm's
-// top (game/drawbridge.js, BARRIER_POST_H * 0.72 + BARRIER_R) and a little.
+// top (game/drawbridge.js, ARM_Y + BARRIER_R) and a little.
 const ARM_TOP = 1.3;
 /** The detent's angles, for the steering overlay (game/drivedebug.js) to draw its windows. */
 export const DETENT_ANGLES = { from: DETENT_FROM, catch: DETENT, break: DETENT_BREAK, move: DETENT_MOVE };
@@ -466,7 +476,29 @@ const PILOT_DONE_LAT = 0.35;
 // meant as corners 26° to 44° (t 39.9, 77.9, 31.6, 9.6, 56.7, 41.9) — so 23°, and a push already read
 // as a reversal stays one until it is `REVERSE_HYST` past the cone.
 const REVERSE_HYST = (8 * Math.PI) / 180;
+// A thumb that never lifts is still making new pushes (Tyler, 2026-12-26: "taxi goes the opposite
+// direction I intend ... like flip flopping between normal and inverted"). `pushYaw`, what "straight
+// behind" is measured from, was only set when the stick came out of centre, so a turn made by sliding
+// the thumb was judged from the street the car was on *before* the last turn: going south after a
+// turn off an eastbound street, a push 45° short of west read as the northbound side street, and the
+// car spun right round. Lift the thumb first and the same push was a plain right turn. Now, once the
+// nose is within `PUSH_SETTLED` of a new street, the push starts again from there when
+// the stick has moved `PUSH_MOVED` from where it was. Not before: a push 25° past the side street is
+// read as the side street, and starting again with the thumb still there took it at its word and
+// swung the nose on past. (24 and not 25: the trace tool's scripted thumb moves in
+// 5° steps, and an exact tie falls either way on the last bit.)
+const PUSH_SETTLED = (20 * Math.PI) / 180;
+const PUSH_MOVED = (24 * Math.PI) / 180;
 const PILOT_EASE = 0.4;
+// Lane assist waits out the slide of a corner (Tyler, 2026-12-26: "the car is just over correcting a
+// lot ... out of turns. I do a lot of right left right to cut through blocks"). With the stick held,
+// a car sliding faster than this (u/s sideways) gets no lane pull, and the pull comes back over
+// `PILOT_EASE` once the slide is spent. A turn at Loco leaves the car sliding wide of the lane it is
+// joining, and lane assist read that as a car off its lane: it bent the nose up to `keepMax` past the
+// street to fetch it back, while the slide was already bringing it round and the thumb was often on
+// its way to the next corner. Scripted right-left-rights at Loco, 153 turns: the nose more than 15°
+// past the exit street on 30 before and 4 after, the median 4.7° -> 0°.
+const LANE_SETTLE = 1.5;
 // **Lane assist through a bent junction** (Tyler, 2026-12-24, hands off down the V's arm and into the
 // depot: "the lane assist doesn't work here"). Lane assist knows lanes, and a junction box has none:
 // on a grid crossroads the lane carrying on lines up with the one arriving, so holding it across the
@@ -639,6 +671,12 @@ export const FREE_TUNING = Object.freeze({
   // Lane assist follows a bent junction's own path onto the road carrying on (`LANE_THROUGH`); 0 is
   // `?lanethrough=classic`, where it let go at the end of the lane.
   laneThrough: 1,
+  // Lane assist waits for a corner's slide to end before it pulls on a held stick (`LANE_SETTLE`);
+  // 0 is `?lanesettle=classic`, where it pulled mid-slide.
+  laneSettle: 1,
+  // A slide of the thumb after a turn is a new push, judged from the street the car is on now
+  // (`PUSH_SETTLED`); 0 is `?pushturn=classic`, judged from the one it was on when the thumb came down.
+  pushTurn: 1,
 });
 
 // The pad's steering where it differs from the thumb's: the Drive panel keeps one steering profile
@@ -647,7 +685,7 @@ export const FREE_TUNING = Object.freeze({
 export const PAD_STEER = Object.freeze({});
 
 /** A taxi with nothing fitted: every multiplier 1 (see `gear` on `createFreeDrive`). */
-const STOCK = Object.freeze({ top: 1, pull: 1, slide: false });
+const STOCK = Object.freeze({ top: 1, pull: 1, loco: 1, locoPull: 1, slide: false });
 
 /**
  * The slowest speed a full turn outruns the tyres at, in u/s, or `Infinity` if it never does below
@@ -746,13 +784,28 @@ function capsuleDistance(x, z, c) {
 // than shunted. `?ltrainposts=classic` drives through them.
 /** How far ahead of the point it would touch a column the sidestep starts, in units. */
 export const NUDGE_LOOK = 6;
+// The parked ramp truck's ramp (game/ramptruck.js). Caught from `RAMP_REACH` short of the toe, which is
+// the nose touching it, and up to `RAMP_CATCH` off its middle. The lane's own centre is 1.25 off, so a
+// taxi that just drives down its lane goes up it, and one steered out by the centreline goes past.
+const RAMP_REACH = 2.4;
+const RAMP_CATCH = 2;
+// How far back from the toe a taxi lined up on it stops seeing the truck as a wall.
+const RAMP_FUNNEL = 14;
+// How much of the climb it takes to get to the middle of the deck.
+const RAMP_CENTRE = 0.45;
+
 /** Air between the taxi's flank and a column's shaft when it goes by, in units. */
 export const NUDGE_MARGIN = 0.05;
 /**
- * Half the taxi's drawn width: the sim's `CAR_W` 1.7 under `TAXI_SCALE` 1.18 is 2.0 across. Passed as
- * the body's radius for the columns only — sideways, which is the only way the sidestep moves it.
+ * Half the taxi's drawn width, tyre to tyre. Passed as the body's radius for the columns only —
+ * sideways, which is the only way the sidestep moves it. It was 1.0, half the old body's 2.0
+ * (`CAR_W` 1.7 under `TAXI_SCALE` 1.18), and the street taxi (geometry/taxi.js) is wider than that:
+ * its shell reaches 1.26 and its tyres 1.32, so it went by with 0.2 of its flank inside the column.
+ * tools/steer.mjs holds this to the drawn mesh.
  */
-export const NUDGE_BODY = 1.0;
+export const NUDGE_BODY = 1.3;
+/** The same on the shop's monster wheels, which stand out past the body. */
+export const NUDGE_BODY_MONSTER = 1.56;
 /** How fast the drawn nose follows the sidestep's direction, 1/s, and the most it leans, radians. */
 const NUDGE_LEAN_RATE = 10;
 const NUDGE_LEAN = 0.35;
@@ -958,13 +1011,13 @@ export function buildingBoxes(field, { minH = 1.2, gap = MERGE_GAP } = {}) {
  * what carries it over a bridge) unioned with the open ground — inside the ring road and off the
  * river — less the building boxes. Unions are a smooth max and differences a smooth min, both over
  * `smooth()`, so every corner where two of those meet is rounded and nothing has a crease to catch
- * on. `onRoad(x, z)` is the corridors alone (the kerb lift), and `inside(x, z)` is `distance >= 0`.
+ * on. `onRoad(x, z)` is the corridors and the banks' cut corners (the kerb lift), and `inside(x, z)` is `distance >= 0`.
  *
  * @param boxes   `[{ cx, cz, hx, hz }]` — `buildingBoxes`
  * @param smooth  () => the seams' rounding, in units
  * @param extra   () => one more `{ cx, cz, hx, hz }` box that is solid this frame, or null
  * @param posts   round things it stops on, hard-edged, `[{ x, z, r }]`
- * @param capsules things standing on the road, `[{ ax, az, bx, bz, r }]` — see `distance`
+ * @param capsules things standing on the road, `[{ ax, az, bx, bz, r, wall }]` — see `distance`
  * @param breakables walls that come down, `{ chunks: [{ cx, cz, hx, hz, alive }], bounds }` — the
  *                 graveyard's (city/graveyard.js `WALL_SMASH`). A length stands in the field while
  *                 `alive`; `breakableAt` says which one a point is up against.
@@ -973,8 +1026,8 @@ export function createCollider(net = cityNetwork(), boxes = [], smooth = () => W
   { edgeReach = edgeReachDefault(), posts = [], capsules = [], extra = () => null, breakables = null,
     bridgeWall = () => true } = {}) {
   // The river where it is drawn (`RAIL_WALL`, Tyler 2026-12-24: "keep getting stuck on railings and
-  // edges. the collision geo doesn't tightly map to the visual meshes"). `riverBanks()` is the bank
-  // roads' kerb lines and a bridge's corridor is its road's half-width, but the embankment walk and
+  // edges. the collision geo doesn't tightly map to the visual meshes"). `riverBanks()` is the
+  // bridges' abutment lines (the bank roads' kerbs, without the sandbar) and a bridge's corridor is its road's half-width, but the embankment walk and
   // each deck's footway run `EMBANK_WALK` = `DECK_OVERHANG` (2.15) further out to a railing — so the
   // walls stood two units inside what the player could see, the walks were solid air, and a car
   // turning onto a bridge met a corner in the middle of the pavement. The water is now the channel
@@ -992,10 +1045,28 @@ export function createCollider(net = cityNetwork(), boxes = [], smooth = () => W
   })();
   /** Positive where the railings let the car be: off the channel, or on a deck. */
   const waterFree = (x, z) => {
-    let d = Math.max(water.z0 - z, z - water.z1);
+    // With the sandbar the banks curve (city/sandbar.js): the edge at this x, and the gap to it taken
+    // square to the bank rather than straight down z, or a slanting railing would stand off its own line.
+    let d;
+    if (SANDBAR) {
+      const e = shoreAt(x);
+      const on = shoreAt(x + 0.25);
+      d = Math.max((e.z0 - RAIL_W / 2 - z) / Math.hypot(1, (on.z0 - e.z0) * 4),
+        (z - e.z1 - RAIL_W / 2) / Math.hypot(1, (on.z1 - e.z1) * 4));
+    } else d = Math.max(water.z0 - z, z - water.z1);
     for (const s of water.strips) d = smax(d, s.half - Math.abs(x - s.cx), RAIL_ROUND);
     return d;
   };
+  // The drawbridge's pillars and the ramps up to them (`drawbridgeWalls`), some sixty capsules, measured
+  // only from within `WALL_NEAR` of the lot: no road reaches further than that from its own kerb, so past
+  // it they could not be the nearest thing.
+  const WALL_NEAR = 8;
+  const walls = capsules.filter((c) => c.wall);
+  const standing = capsules.filter((c) => !c.wall);
+  const wallX = walls.flatMap((c) => [c.ax, c.bx]);
+  const wallZ = walls.flatMap((c) => [c.az, c.bz]);
+  const wallBox = { x0: Math.min(...wallX) - WALL_NEAR, x1: Math.max(...wallX) + WALL_NEAR,
+    z0: Math.min(...wallZ) - WALL_NEAR, z1: Math.max(...wallZ) + WALL_NEAR };
   // One segment a street, and a chain of short ones down the Y intersection's arcs: at a chord every
   // `BEND_STEP` the corridor's edge is the drawn kerb to within 0.02.
   const segs = net.edges.flatMap((e) => pieces(e.curve).map(({ p, q }) => (
@@ -1063,7 +1134,14 @@ export function createCollider(net = cityNetwork(), boxes = [], smooth = () => W
     // `k`, so the car's ends are round and the crevice between it and the kerb or the façade is
     // rounded shut rather than left as a notch to wedge in (Tyler, 2026-12-02: "so if it's boxy, it
     // doesn't get stuck in like a little corner or crevice").
-    for (const c of capsules) free = smin(free, capsuleDistance(x, z, c), k);
+    for (const c of standing) if (!c.open) free = smin(free, capsuleDistance(x, z, c), k);
+    // `walls` are drawn to the line they are meant to be, so they join each other hard and the railings as
+    // the railings do.
+    if (x > wallBox.x0 && x < wallBox.x1 && z > wallBox.z0 && z < wallBox.z1) {
+      let ramp = Infinity;
+      for (const c of walls) ramp = Math.min(ramp, capsuleDistance(x, z, c));
+      free = smin(free, ramp, RAIL_ROUND);
+    }
     // The breakable wall, hard-edged like the posts: a smooth min over a length 0.46 thick would
     // round it away, and the edges of a hole are meant to be sharp — the car fits through it or it
     // does not.
@@ -1107,7 +1185,12 @@ export function createCollider(net = cityNetwork(), boxes = [], smooth = () => W
     let post = Infinity;
     for (const p of posts) post = Math.min(post, Math.hypot(x - p.x, z - p.z) - p.r);
     let cap = Infinity;
-    for (const c of capsules) cap = Math.min(cap, capsuleDistance(x, z, c));
+    for (const c of capsules) {
+      if (c.open) continue;
+      const d = capsuleDistance(x, z, c);
+      if (c.wall) built = Math.min(built, d);   // the drawbridge's pillars: stone
+      else cap = Math.min(cap, d);
+    }
     const wall = nearestBreakable(x, z)?.d ?? Infinity;
     if (wall <= post && wall <= built && wall <= cap && wall <= river && wall <= rim) return 'wall';
     if (cap <= post && cap <= built && cap <= river && cap <= rim) return 'car';
@@ -1120,7 +1203,7 @@ export function createCollider(net = cityNetwork(), boxes = [], smooth = () => W
     normal,
     wallKind,
     edgeReach,
-    onRoad: (x, z) => road(x, z) >= 0,
+    onRoad: (x, z) => road(x, z) >= 0 || onCutCorner(x, z),
     /** How far inside a road corridor (x, z) is; negative outside it. */
     roadDepth: (x, z) => road(x, z),
     inside: (x, z) => distance(x, z) >= 0,
@@ -1253,6 +1336,10 @@ export function magnet(yaw, assist = ASSIST) {
  * @param boxes     the buildings, `[{ cx, cz, hx, hz }]` — `buildingBoxes` off main.js's height field
  *                  (and the skatepark's ramps, `skateSolids`)
  * @param posts     round things it stops on, `[{ x, z, r }]` — the big trees' trunks, under `?treesway=classic`
+ * @param ramps     parked ramps it drives up and off, `[{ x, z, dx, dz, lip, y0, th, laneOff, window, capsule }]`: the
+ *                  toe, the way it climbs, the length and height of the lip, how far the lane's centre is
+ *                  to the ramp's left, and where past the lip it may land (`rampTruckLaunches`),
+ *                  and the one of `capsules` that is the truck, `open` to a taxi lined up on the ramp
  * @param capsules  things on the road it stops on and slides round, `[{ ax, az, bx, bz, r }]` — the
  *                  donut shop's parked cruiser
  * @param breakables a wall that a hard enough hit goes through — the graveyard's, see `createCollider`
@@ -1270,7 +1357,7 @@ export function magnet(yaw, assist = ASSIST) {
  * @param tune      the live numbers, a `FREE_TUNING` shape (default: a fresh copy of it)
  */
 export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist = true, net = cityNetwork(),
-  boxes = [], posts = [], nudgePosts = [], capsules = [], locoSpeed = () => FREE_LOCO_SPEED, locoHeld = () => taxi.boost, gasHeld = () => false,
+  boxes = [], posts = [], nudgePosts = [], capsules = [], ramps = [], locoSpeed = () => FREE_LOCO_SPEED, locoHeld = () => taxi.boost, gasHeld = () => false,
   drawbridge = () => null, breakables = null, onSmash = () => ({}), gear = () => STOCK, tune = { ...FREE_TUNING },
   groundAt = () => null,
   nearby = () => [] }) {
@@ -1367,6 +1454,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
   // Where a staged taxi was standing on the frame it was let go, or null. See `begin`.
   let unstagedAt = null;
   let wasStaged = false;
+  let stagings = taxi.stagings ?? 0;
   // How long the brake has been held on a stopped (or reversing) car, in seconds. See `update`.
   let reverseClock = 0;
   // Whether a held brake may back the car up yet. Braking a car that is still rolling forward
@@ -1435,6 +1523,8 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
   let archLaunched = false;
   // The speed it left the deck at, held through the flight.
   let archV = 0;
+  // The parked ramp the taxi is on or flying off: `{ ramp, side, a }`, where on it it was caught.
+  let climbing = null;
   let chainTier = 0;
   let chainLapse = 0;
   // How long this drift has been sliding, seconds — the grip curve's clock.
@@ -1615,6 +1705,8 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
   // The heading the car had when the stick was pushed, or when the last pilot turn was done; and what
   // that push has been read as (`REVERSE_HYST`): 'back', 'side' or null.
   let pushYaw = 0;
+  // Where the stick was when the nose settled on a street other than `pushYaw`'s (`PUSH_SETTLED`).
+  let settledStick = null;
   let pushPick = null;
   // The street a push was turning for while the pilot left the steering to it (`PILOT_LESS`): let go
   // mid-swing, the pilot finishes onto it as it would a turn it had flown. Without it, a push the
@@ -1622,7 +1714,8 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
   // 0.6s, 477 of 1,296 scripted turns touched a wall against 403 for the pilot that flies them all
   // (405 with this).
   let pilotDeferred = null;
-  // Lane assist's share coming back after a pilot turn, 0 → 1 over `PILOT_EASE`; 1 when none has run.
+  // Lane assist's share coming back after a pilot turn or a slide (`LANE_SETTLE`), 0 → 1 over
+  // `PILOT_EASE`; 1 when neither has run.
   let laneEase = 1;
   /**
    * The opening the pilot flies down the exit street (`PILOT_RUN`): an offset from lane piece `c`'s
@@ -1705,7 +1798,18 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     const pick = nearest ?? keep ?? cands.find((k) => k.ok) ?? cands.find((k) => k.off === prev) ?? cands[0];
     return { offset: pick.off, cands, blocker: pick.off === 0 ? null : cands[0].blockerIdx };
   }
-  /** The stick's own line, `PILOT_OWN` seconds of it (`PILOT_OWN_MIN` at least), is clear of walls. */
+  /**
+   * Where the corner pilot takes the way to be shut: a wall, or the strip of riverwalk or park beside a
+   * bridge (`BANK_LAND`). That strip is open ground to drive on, but it goes nowhere except the railing,
+   * and a push toward the river with a bridge in reach means the bridge: read as open, the pilot stood
+   * aside on a push 16 units short of one and the taxi stopped on the walk (4 of 10 of steer.mjs's turns
+   * touched a wall, against none on the straight river). The line is where the old channel's railing
+   * stood. Not for a car already on the strip, which is there because the player drove it there.
+   */
+  const strip = SANDBAR ? riverRoadKerbs() : null;
+  const stripAt = (px, pz, r) => strip && pz > strip.z0 + DECK_OVERHANG - r && pz < strip.z1 - DECK_OVERHANG + r
+    && !bridgeLines().some((i) => { const s = bridgeSpan(i); return Math.abs(px - s.cx) < s.outer - r; });
+  const shut = (px, pz, r) => roads.distance(px, pz) < r || (stripAt(px, pz, r) && !stripAt(x, z, r));
   /**
    * The player's own steering is safe without the pilot (`PILOT_LESS`): the path the car drives if it
    * is left to swing toward `stickYaw` at `rate` (its turn rate now) stays clear of walls and of
@@ -1742,7 +1846,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       th += Math.max(-rate * step, Math.min(rate * step, wrap(stickYaw - th)));
       px += Math.cos(th) * pace * step;
       pz -= Math.sin(th) * pace * step;
-      if (t <= PILOT_OWN_T + 1e-9 && roads.distance(px, pz) < R) return false;
+      if (t <= PILOT_OWN_T + 1e-9 && shut(px, pz, R)) return false;
       if (!landed && Math.abs(wrap(th - want)) < PILOT_LAND_DEG) {
         const fx = Math.cos(want);
         const fz = -Math.sin(want);
@@ -1769,7 +1873,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     const own = Math.max(PILOT_OWN_MIN, speed * PILOT_OWN);
     const ox = Math.cos(stickYaw);
     const oz = -Math.sin(stickYaw);
-    for (let a = 0.5; a <= own; a += 0.5) if (roads.distance(x + ox * a, z + oz * a) < R) return false;
+    for (let a = 0.5; a <= own; a += 0.5) if (shut(x + ox * a, z + oz * a, R)) return false;
     return true;
   }
   /** The nearest straight lane piece running `yaw` within `PILOT_REACH`, or null. */
@@ -1975,7 +2079,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     // wider clearance (0.4 to 1.0) did not win the hits back. The chord's lateness is paid for by the
     // pilot now flying the turn through (`PILOT_DONE`), which brings the swing back onto the lane.
     for (let a = 0.5; a < d && !pilotTurn; a += 0.5) {
-      if (roads.distance(x + (dx * a) / d, z + (dz * a) / d) < R) { open = false; break; }
+      if (shut(x + (dx * a) / d, z + (dz * a) / d, R)) { open = false; break; }
     }
     // Blocked: too early, and it waits for the corner to open. Measured on 741 scripted turns,
     // waiting only while the exit lane's line was still ahead (and turning-and-scrubbing at or past
@@ -2067,13 +2171,16 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     taxi.free = true;
   }
 
-  function end() {
+  /** `keep`: the car has already been put on a lane of its own (`stagings`), so it stays on that one. */
+  function end({ keep = false } = {}) {
     active = false;
     taxi.freeContact = null;
     if (!taxi.free) return;
-    project();
+    if (!keep) project();
     taxi.free = false;
-    taxi.kerbLift = 0;
+    // A staged taxi's height is its scene's: `stageCar` zeroed the free one, and this runs after the scene has set
+    // its own, so the garage's forecourt (`ride` in game/opening.js) drew the car in the road for a frame.
+    if (!taxi.staged) taxi.kerbLift = 0;
     taxi.kerbRoll = 0;
     taxi.kerbPitch = 0;
     wheelLift.fill(0);
@@ -2083,6 +2190,13 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     // Before the gate below: a release usually lands on a frame the player does not have the wheel.
     if (wasStaged && !taxi.staged) unstagedAt = { x: taxi.x, z: taxi.z };
     wasStaged = Boolean(taxi.staged);
+    // Picked up and put down somewhere else between two frames (the street race's cuts): the body held
+    // here is where the car was, and driving on, or projecting it onto a lane, would take it back there.
+    if ((taxi.stagings ?? 0) !== stagings) {
+      stagings = taxi.stagings ?? 0;
+      if (!taxi.staged) unstagedAt = { x: taxi.x, z: taxi.z };
+      if (active) end({ keep: !taxi.staged });
+    }
     debug.raw = null;
     if (!live() || taxi.crashed || taxi.staged) { if (active) end(); return; }
     if (!active) begin();
@@ -2104,7 +2218,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     // --- Speed along the nose. `taxi.v` is shared with the collision detector, which scrubs it.
     let v = taxi.v;
     const fitted = gear();
-    const top = (tune.loco ?? locoSpeed()) * fitted.top;
+    const top = (tune.loco ?? locoSpeed()) * fitted.top * fitted.loco;
     // The kick holds its speed for its carry, and the brake ends it.
     if (kickLeft > 0) {
       kickLeft -= dt;
@@ -2151,7 +2265,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       // Out of reverse: by the brake's rate when the gas or the brake is down (the stick let go with
       // the brake still held), else rolling to a stop.
       v = Math.min(Math.max(want, 0), v + (want > 0 || taxi.braking ? tune.brake : Math.max(tune.roll, 1)) * dt);
-    } else if (v < want) v = Math.min(want, v + (gas ? (loco ? tune.locoAccel : tune.gasAccel) : tune.accel) * fitted.pull * dt);
+    } else if (v < want) v = Math.min(want, v + (gas ? (loco ? tune.locoAccel : tune.gasAccel) : tune.accel) * fitted.pull * (loco ? fitted.locoPull : 1) * dt);
     else v = Math.max(want, v - (held ? tune.brake : gas ? tune.roll : tune.coast) * dt);
     if (tapDebt > 0) {
       const pay = Math.min(tapDebt, tune.brake * dt, Math.max(0, v));
@@ -2173,7 +2287,21 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     // left with, deaf to the stick and the brake (a distance-paced arc on a car that stops is a car
     // parked ten units up), and over whatever is under it — the far bank's walls are below it.
     if (taxi.hopFrom != null) {
-      v = Math.max(taxi.v, archV);
+      if (taxi.hopKind === 'bridge' && taxi.stuntFree) {
+        // Up the leaf on the engine and against gravity (`climbStep`), at the speed the car has
+        // *along* it, so its ground speed is that by the cosine. `archV` is the surface speed until
+        // the lip, where the traffic model plans the flight off it; from there it is the flight's.
+        if (taxi.megaPlan) archV = v = taxi.megaPlan.vx;
+        else {
+          const on = (z - taxi.stuntHinge) * taxi.stuntDir > 0;
+          const th = on ? (drawbridge()?.stunt?.angle() ?? 0) : 0;
+          // The floor is a backstop: `clearsGap` has already said it gets to the lip.
+          archV = Math.max(LEAF_MIN_V, climbStep(archV, th, dt, { top, pull: tune.locoAccel * fitted.pull * fitted.locoPull }));
+          taxi.rampV = archV;
+          v = archV * Math.cos(th);
+        }
+      } else if (taxi.hopKind === 'ramp') v = archV;
+      else v = Math.max(taxi.v, archV);
       drifting = false;
       charge = 0;
       giveBack = 0;
@@ -2188,6 +2316,27 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       const pz = z;
       x += Math.cos(yaw) * v * dt;
       z -= Math.sin(yaw) * v * dt;
+      if (taxi.hopKind === 'ramp' && climbing) {
+        // Drawn onto the middle of the deck as it climbs, and back over its own lane in the air: the
+        // truck is at the kerb, and coming down on its line put the taxi's flank up on the pavement.
+        const { ramp, side, a } = climbing;
+        const gone = taxi.travelled + v * dt - taxi.hopFrom;
+        const run = ramp.lip - a;
+        const ease = (u) => { const k = Math.min(1, Math.max(0, u)); return k * k * (3 - 2 * k); };
+        const b = gone < run ? side * (1 - ease(gone / (run * RAMP_CENTRE)))
+          : -ramp.laneOff * ease((gone - run) / taxi.airPlan.len);
+        x = ramp.x + ramp.dx * (a + gone) - ramp.dz * b;
+        z = ramp.z + ramp.dz * (a + gone) + ramp.dx * b;
+        taxi.travelled += v * dt;
+      }
+      // Over the far arm it is over it for good; through it, low off a shallow leaf, it goes. Past it by the
+      // body, as the drive below has it: a low hop comes down about the far arm, which stands at the bank now, and
+      // the wall back while the car was still in it threw the car 0.6 forward.
+      const gates = smashing && taxi.stuntFree && drawbridge()?.arms;
+      if (gates && (smashing.dir > 0 ? z > gates.z1 + tune.bodyR : z < gates.z0 - tune.bodyR)) {
+        if (airborneHeight(taxi) < ARM_TOP) drawbridge().stunt?.knock(smashing.far, { dir: smashing.dir, v, x });
+        smashing = null;
+      }
       taxi.x = x;
       taxi.z = z;
       taxi.yaw = yaw;
@@ -2205,14 +2354,15 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       debug.target = null;
       debug.detentAt = null;
       debug.clock = clock;
-      taxi.travelled += Math.hypot(x - px, z - pz);
+      if (taxi.hopKind !== 'ramp') taxi.travelled += Math.hypot(x - px, z - pz);
       project();
       return;
     }
 
     // --- Heading: the swing the stick asks for, capped by what the tyres can turn at this speed,
     // and reached through the swing's own inertia.
-    const raw = stick();
+    // Nobody steers a car going round on oil (game/oilslick.js): it rolls on the way it was going.
+    const raw = taxi.oilYaw ? null : stick();
     // Mirrored left to right when inverted. A heading on screen mirrors about the vertical; a turn
     // swaps left for right.
     const push = raw && tune.invertSteer ? { ...raw, dx: -raw.dx } : raw;
@@ -2255,6 +2405,19 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     // A new push: where the car was going when it landed, and it takes over from any pilot turn under
     // way on that frame (`PILOT_LESS`) — no keep for a thumb that has been lifted and put down again.
     const pushOn = target != null && !turnMode;
+    if (pushOn && stickWas && tune.pushTurn && !aimTail && !drifting && uturnLeft <= 0) {
+      const on = streetYaw(yaw);
+      if (Math.abs(wrap(yaw - on)) > PUSH_SETTLED || Math.abs(wrap(on - streetYaw(pushYaw))) < Math.PI / 4) settledStick = null;
+      else {
+        settledStick ??= target;
+        if (Math.abs(wrap(target - settledStick)) > PUSH_MOVED) {
+          pushYaw = yaw;
+          pushPick = null;
+          pilotVeto = false;
+          settledStick = null;
+        }
+      }
+    } else settledStick = null;
     if (pushOn && !stickWas) {
       pushYaw = yaw;
       pushPick = null;
@@ -2423,6 +2586,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       if (debug.corrected != null && target !== debug.corrected) debug.snapped = target;
       // Not backing up: lane assist steers toward the lane running the way the car is *going*. Not
       // while the pilot is flying a turn either: it owns the line until the turn is done.
+      if (tune.laneSettle && Math.abs(slip) > LANE_SETTLE) laneEase = 0;
       if (assist && !backing && !drifting && !pilotTurn) target = laneAssist(target, v);
       // The turn detent: a nose coming round onto a street is held on it (`DETENT`).
       // Once caught it holds for as long as the stick stays put near that street — the corner's own
@@ -2597,6 +2761,15 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       if (past && airborneHeight(taxi) < ARM_TOP) stunt?.knock(smashing.far, { dir: smashing.dir, v, x });
       if (!bridge?.barred || past || back) smashing = null;
     }
+    // How much road there is straight on from `z0`, past the far bank, to come down on: a jump
+    // may fly any distance, but not into a building at the end of the street (`planJump`).
+    const runwayFrom = (atX, z0, dir, bankZ) => {
+      const from = Math.abs(bankZ - z0);
+      for (let d = from; d < from + JUMP_RUNWAY; d += 0.5) {
+        if (roads.distance(atX, z0 + dir * d) < tune.bodyR) return Math.max(from + 1, d - JUMP_STOP);
+      }
+      return from + JUMP_RUNWAY;
+    };
     let verdict = null;
     if (stunt && tune.bridgeSmash) {
       const a = stunt.angle();
@@ -2612,6 +2785,14 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       if (Math.abs(along) >= Math.cos(ARCH_ALIGN)
         && Math.abs(x - arms.cx) < arms.half && gap > -0.5 && gap <= tune.bodyR + MEGA_AIR_REACH) {
         const laneId = bridge.laneIds[dir > 0 ? 0 : 1];
+        // The arms only give to a taxi that will clear the gap: too slow for the angle the leaves are
+        // at, they are the wall they are to a taxi off the gas. Nothing falls short into the river.
+        if (verdict === 'go' && bridgeAir()) {
+          const h0 = stunt.hingeFor(laneId);
+          const rate = bridge.state?.phase === 'lifting' ? LEAF_RATE : 0;
+          if (h0 && stunt.angle() > SMASH_FLAT && !clearsGap(v, (h0.z - z) * dir, stunt.angle(), stunt.leafLen,
+            { top, pull: tune.locoAccel * fitted.pull * fitted.locoPull, rate })) verdict = null;
+        }
         if (verdict === 'flat') {
           smashing = { dir, far: bridge.laneIds[dir > 0 ? 1 : 0] };
           stunt.knock(laneId, { dir, v, x });
@@ -2624,7 +2805,8 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
           yaw = dir > 0 ? -Math.PI / 2 : Math.PI / 2;
           spin = 0;
           slip = 0;
-          v = Math.max(v, top);
+          const phys = bridgeAir();
+          if (!phys) v = Math.max(v, top);
           archV = v;
           kickSpentAt = null;
           // The traffic model's own arc (sim/traffic.js, `hopKind: 'bridge'`): up the leaf at its
@@ -2632,6 +2814,12 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
           const land = beyond.path.at(0).z + hinge.dir * MEGA_AIR_PAST;
           launchHop(taxi, true);
           taxi.hopKind = 'bridge';
+          taxi.stuntFree = phys;
+          taxi.rampV = v;
+          if (phys) {
+            const bank = hinge.z + hinge.dir * 2 * stunt.leafLen;
+            taxi.stuntRunway = runwayFrom(x, hinge.z, hinge.dir, bank + hinge.dir * JUMP_BANK);
+          }
           taxi.airPlan = null;
           taxi.megaPlan = null;
           taxi.hopLen = Math.abs(land - z);
@@ -2644,6 +2832,43 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
           // arms, and the far one goes the way the flat smash's does.
           smashing = { dir, far: bridge.laneIds[dir > 0 ? 1 : 0] };
         }
+      }
+    }
+
+    // --- Up a parked ramp truck (`RAMP_*`): square enough to it, on it, and fast enough. The truck is
+    // not in the way of a taxi lined up on its ramp: the corner sidestep steps round whatever is ahead,
+    // and it walked a car driving straight down its lane 0.8 out to the side before it got to the toe.
+    for (const ramp of ramps) {
+      const a = (x - ramp.x) * ramp.dx + (z - ramp.z) * ramp.dz;
+      const side = (x - ramp.x) * -ramp.dz + (z - ramp.z) * ramp.dx;
+      ramp.capsule.open = v >= HOP_MIN_V && a > -RAMP_FUNNEL && a <= 0.6 && Math.abs(side) <= RAMP_CATCH
+        && Math.cos(yaw) * ramp.dx - Math.sin(yaw) * ramp.dz >= Math.cos(ARCH_ALIGN_SLIDE);
+    }
+    if (ramps.length && tune.bigAir && taxi.hopFrom == null && v >= HOP_MIN_V && uturnLeft <= 0) {
+      const hx = Math.cos(yaw);
+      const hz = -Math.sin(yaw);
+      for (const ramp of ramps) {
+        const rx = x - ramp.x;
+        const rz = z - ramp.z;
+        const a = rx * ramp.dx + rz * ramp.dz;
+        const side = rx * -ramp.dz + rz * ramp.dx;
+        if (a < -RAMP_REACH || a > 0.6 || Math.abs(side) > RAMP_CATCH) continue;
+        if (hx * ramp.dx + hz * ramp.dz < Math.cos(ARCH_ALIGN_SLIDE)) continue;
+        // A slide far enough round to pay is paid at the toe, as the arch does.
+        if (drifting && tune.driftKick && !taxi.stun && swept >= (DRIFT_HOLD_KICK_DEG * Math.PI) / 180) kickTier();
+        drifting = false;
+        if (kickInHand()) {
+          v = Math.max(v, kickV, top);
+          kickSpentAt = null;
+        }
+        const spinWay = Math.sign(slip || spin || 1);
+        yaw = Math.atan2(-ramp.dz, ramp.dx);
+        spin = 0;
+        slip = 0;
+        archV = v;
+        climbing = { ramp, side, a };
+        launchRamp(taxi, { v, run: ramp.lip - a, lip: ramp.lip, y0: ramp.y0, th: ramp.th, window: ramp.window, spin: spinWay });
+        break;
       }
     }
 
@@ -2721,7 +2946,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
         const sp = Math.hypot(wx, wz);
         const moving = sp > STOPPED_V;
         const n = nudgeRoundPosts(x, z, moving ? wx / sp : null, moving ? wz / sp : null, (sp * dt) / steps,
-          NUDGE_BODY, nudgePosts, roads.distance);
+          taxi.monster ? NUDGE_BODY_MONSTER : NUDGE_BODY, nudgePosts, roads.distance);
         x += n.x;
         z += n.z;
         nudgeX += n.x;
@@ -2850,11 +3075,12 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
 
     taxi.x = x;
     taxi.z = z;
-    taxi.yaw = wrap(yaw + lean);
+    const round = taxi.oilYaw ?? 0;
+    taxi.yaw = wrap(yaw + lean + round);
     // ...and how much of that is the drawn lean, which the suspension's body roll leaves out
     // (sim/traffic.js FREE_ROLL): a sidestep's lean swings the nose at up to 10 rad/s, which read as
     // a full corner's roll for a 0.3-unit slide round a column or a corner.
-    taxi.freeLean = lean;
+    taxi.freeLean = lean + round;
     taxi.v = v;
     // Against the traffic model's cruise, not the tuned one: the engine note and the body roll read it.
     // Its size: backing up is not a negative engine note.
@@ -2900,7 +3126,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     place(nx, nz, nyaw) {
       x = nx; z = nz; yaw = nyaw; slip = 0; spin = 0; lean = 0;
       // A turn the pilot was flying belonged to where the car was (`PILOT_DONE`).
-      pilotTurn = null; pilotWant = null; laneEase = 1; pilotVeto = false; stickWas = false; pushPick = null; pilotDeferred = null; through = null;
+      pilotTurn = null; pilotWant = null; laneEase = 1; pilotVeto = false; stickWas = false; pushPick = null; settledStick = null; pilotDeferred = null; through = null;
       // On the ground: a body put down by hand is not still flying whatever arc it was on.
       taxi.hopFrom = null; taxi.hopBig = false; taxi.hopKind = null; taxi.airPlan = null; taxi.megaPlan = null; archLaunched = false;
     },
@@ -2922,7 +3148,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
      * keyframes (game/driverec.js) and tools/drivereplay.mjs, which re-runs a recording from them.
      * Nothing in the game calls either.
      */
-    state: () => structuredClone({ smashing, active, x, z, yaw, lean, slip, spin, unstagedAt, wasStaged, reverseClock, reverseArmed, drifting, unwind, brakeDownAt, brakeWas, clock, swept, kickV, kickLeft, kickSpentAt, wallSlideAt, archLaunched, archV, chainTier, chainLapse, driftT, uturnLeft, uturnDir, uturnRest, detentAt, detentSign, detentStick, driftLetGo, cornerSwept, cornerQuiet, wallWas, pilotWant, pilotTurn, laneEase, pilotVeto, stickWas, pushYaw, pushPick, pilotDeferred, through }),
-    setState(st) { smashing = st.smashing; active = st.active; x = st.x; z = st.z; yaw = st.yaw; lean = st.lean; slip = st.slip; spin = st.spin; unstagedAt = st.unstagedAt; wasStaged = st.wasStaged; reverseClock = st.reverseClock; reverseArmed = st.reverseArmed; drifting = st.drifting; unwind = st.unwind; brakeDownAt = st.brakeDownAt; brakeWas = st.brakeWas; clock = st.clock; swept = st.swept; kickV = st.kickV; kickLeft = st.kickLeft; kickSpentAt = st.kickSpentAt; wallSlideAt = st.wallSlideAt; archLaunched = st.archLaunched; archV = st.archV; chainTier = st.chainTier; chainLapse = st.chainLapse; driftT = st.driftT; uturnLeft = st.uturnLeft; uturnDir = st.uturnDir; uturnRest = st.uturnRest; detentAt = st.detentAt; detentSign = st.detentSign; detentStick = st.detentStick; driftLetGo = st.driftLetGo; cornerSwept = st.cornerSwept; cornerQuiet = st.cornerQuiet; wallWas = st.wallWas; pilotWant = st.pilotWant; pilotTurn = st.pilotTurn; laneEase = st.laneEase; pilotVeto = st.pilotVeto ?? false; stickWas = st.stickWas ?? false; pushYaw = st.pushYaw ?? 0; pushPick = st.pushPick ?? null; pilotDeferred = st.pilotDeferred ?? null; through = st.through ?? null; },
+    state: () => structuredClone({ smashing, active, x, z, yaw, lean, slip, spin, unstagedAt, wasStaged, reverseClock, reverseArmed, drifting, unwind, brakeDownAt, brakeWas, clock, swept, kickV, kickLeft, kickSpentAt, wallSlideAt, archLaunched, archV, chainTier, chainLapse, driftT, uturnLeft, uturnDir, uturnRest, detentAt, detentSign, detentStick, driftLetGo, cornerSwept, cornerQuiet, wallWas, pilotWant, pilotTurn, laneEase, pilotVeto, stickWas, pushYaw, pushPick, settledStick, pilotDeferred, through }),
+    setState(st) { smashing = st.smashing; active = st.active; x = st.x; z = st.z; yaw = st.yaw; lean = st.lean; slip = st.slip; spin = st.spin; unstagedAt = st.unstagedAt; wasStaged = st.wasStaged; reverseClock = st.reverseClock; reverseArmed = st.reverseArmed; drifting = st.drifting; unwind = st.unwind; brakeDownAt = st.brakeDownAt; brakeWas = st.brakeWas; clock = st.clock; swept = st.swept; kickV = st.kickV; kickLeft = st.kickLeft; kickSpentAt = st.kickSpentAt; wallSlideAt = st.wallSlideAt; archLaunched = st.archLaunched; archV = st.archV; chainTier = st.chainTier; chainLapse = st.chainLapse; driftT = st.driftT; uturnLeft = st.uturnLeft; uturnDir = st.uturnDir; uturnRest = st.uturnRest; detentAt = st.detentAt; detentSign = st.detentSign; detentStick = st.detentStick; driftLetGo = st.driftLetGo; cornerSwept = st.cornerSwept; cornerQuiet = st.cornerQuiet; wallWas = st.wallWas; pilotWant = st.pilotWant; pilotTurn = st.pilotTurn; laneEase = st.laneEase; pilotVeto = st.pilotVeto ?? false; stickWas = st.stickWas ?? false; pushYaw = st.pushYaw ?? 0; pushPick = st.pushPick ?? null; settledStick = st.settledStick ?? null; pilotDeferred = st.pilotDeferred ?? null; through = st.through ?? null; },
   };
 }

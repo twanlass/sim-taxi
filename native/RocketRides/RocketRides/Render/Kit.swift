@@ -131,6 +131,10 @@ final class KitNode {
         rest = (position, quaternion, scale, visible)
     }
 
+    /// Shown, at its parent's origin, unturned and unscaled.
+    func stand() {
+        position = SIMD3(0, 0, 0); quaternion = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1); scale = SIMD3(1, 1, 1); visible = true
+    }
     func setPosition(_ x: Double, _ y: Double, _ z: Double) { position = SIMD3(Float(x), Float(y), Float(z)) }
     func setScale(_ s: Double) { scale = SIMD3(repeating: Float(s)) }
     /// three's `rotation.set(x, y, z)` with an Euler order ('XYZ', 'YXZ', ...).
@@ -193,6 +197,17 @@ final class Kit {
             return c
         }
         return copy(root, parent?.index ?? root.parent)
+    }
+
+    /// A copy of one node's mesh as a node of its own at the top of the tree, standing at the origin:
+    /// what a mesh the game writes in world space hangs on (the neighbors, Game/PeopleSkins.swift).
+    func cloneToTop(_ n: KitNode) -> KitNode {
+        let c = KitNode(nodes.count, copying: n, parent: -1)
+        c.stand()
+        nodes.append(c)
+        roots.append(c.index)
+        if !c.name.isEmpty { byName[c.name, default: []].append(c.index) }
+        return c
     }
 
     init(_ list: [KitNodeData]) {

@@ -74,15 +74,15 @@ final class CashTrail {
     let UP = (1.6, 4.8)
     /// How much of the taxi's own speed a note keeps (the car drives out from under it).
     let NOTE_CARRY = 0.3
-    /// A note, in world units: 6.8 x 3.7px at 7.7px a unit.
-    let NOTE_L = 0.88
-    let NOTE_W = 0.48
+    /// A note, in world units: the counter's note's own shape (50 x 23), so the print is not squashed.
+    let NOTE_L = 0.96
+    let NOTE_W = 0.44
     /// How far each half of a note rises off its centre crease (the baked geometry is a shallow V).
     static let NOTE_FOLD = 0.09
-    /// How much of the way to `cashBack` the back of a note is painted (see LOOK below).
-    let BACK_FLIP = 0.35
-    /// The spread of the note's own face, from `cashNote` down to `cashShade`.
-    let FACE_SPREAD = 1.0
+    /// How far the notes differ from each other: each is up to this much darker than full.
+    let WORN = 0.2
+    /// How much bigger the taxi's own trail is than what the robber's sack sheds: it is seen from further back.
+    static let TRAIL_SCALE = 1.25
     /// How far above the tailpipe the stream starts.
     let LIFT = 0.15
     /// How far above the road surface a settled note or bundle lies.
@@ -98,8 +98,8 @@ final class CashTrail {
     /// Seconds on the road before it shrinks away, and how long the shrink takes.
     let BUNDLE_LIFE = 7.0
     let BUNDLE_SHRINK = 0.3
-    static let BRICK_L = 0.92
-    static let BRICK_W = 0.5
+    static let BRICK_L = 1.0
+    static let BRICK_W = 0.46
     static let BRICK_H = 0.26
     // Brick physics: heavy, little drag, one bounce at RESTITUTION, then it lies down.
     let B_GRAVITY = 24.0
@@ -115,19 +115,12 @@ final class CashTrail {
     let FLOP = 16.0
     let SLIDE = 5.0
 
-    // palette.js, as three holds them (linear).
-    private let FACE = colorHex(0x5FD182)      // cashNote
-    private let SHADE = colorHex(0x3C9A5E)     // cashShade
-    /// LOOK: the notes' material. A white, transparent, depthWrite-off, DoubleSide Lambert (not
-    /// flat-shaded: real per-face normals, flipped by three on the back face), renderOrder 5, not
-    /// frustum-culled, not in the bloom's list, casting no shadow. Its colour node (WebGPU) is
-    ///   mix(vInstanceColor * materialColor, BACK_COL, frontFacing ? 0 : BACK_FLIP) / max(vInstanceColor, 1e-4)
-    /// which three then multiplies by the instance colour again: a front face shows the instance
-    /// colour, a back face that colour mixed 0.35 of the way to `cashBack` (#EDE9CF, linear). The
-    /// fragment alpha is multiplied by the per-instance `aAlpha` (`instanceAlpha`, util/gpunodes.js).
-    /// The bundles are an opaque `propMaterial({ ao: false })` with baked vertex colours (cashNote
-    /// brick, cashBand band), no shadow, no instance colour, no alpha.
-    let BACK_COL = colorHex(0xEDE9CF)          // cashBack
+    /// LOOK: both pools wear the counter's banknote, `bill-sheet` (game/billart.js), which the kit carries
+    /// as their map. The notes are a transparent, depthWrite-off Lambert, renderOrder 5, two sides of real
+    /// geometry (the back has its own row of the sheet), casting no shadow and not in the bloom's list;
+    /// their alpha is the per-instance `aAlpha`. The bundles are an opaque Lambert with vertex colours.
+    /// The sun's complement, lifted past white, so golden-hour paper is the counter's pale mint.
+    private let LIGHT = colorHex(0xC2DEFF) * 2.6     // palette.js billLight (linear) x cashtrail.js BILL_LIFT
 
     private let rng: Rng
 
@@ -141,6 +134,7 @@ final class CashTrail {
     private var phase: [Float], freq: [Float]       // freq in rad/s
     private var amp: [Float]                        // 0 once landed: the swing is baked into px/pz
     private var stays: [Bool]                       // a note lying on as part of the trail
+    private var size: [Float]                       // 1, or TRAIL_SCALE behind the taxi
     // The surface this note settles onto, so a getaway over a bridge lands on the deck.
     private var floor: [Float]
     /// `mesh` ('cashtrail-notes'): matrices, `instanceColor`, and `aAlpha`.
@@ -157,7 +151,7 @@ final class CashTrail {
     private var bvx: [Float], bvy: [Float], bvz: [Float]
     private var bSpin: [Float]
     private var bBounces: [Int], bLanded: [Bool]
-    private var bFloor: [Float]
+    private var bFloor: [Float], bSize: [Float]
     private var bAxis: [SIMD3<Double>]
     private var bQuat: [SIMD4<Double>], bFlat: [SIMD4<Double>]
     private let UP_AXIS = SIMD3<Double>(0, 1, 0)
@@ -180,10 +174,10 @@ final class CashTrail {
         let n = MAX_NOTES, b = MAX_BUNDLES
         life = [Float](repeating: 0, count: n); age = life
         px = life; py = life; pz = life; vx = life; vy = life; vz = life
-        yaw = life; yawRate = life; flip = life; phase = life; freq = life; amp = life; floor = life
+        yaw = life; yawRate = life; flip = life; phase = life; freq = life; amp = life; floor = life; size = life
         stays = [Bool](repeating: false, count: n)
         bLife = [Float](repeating: 0, count: b)
-        bx = bLife; by = bLife; bz = bLife; bvx = bLife; bvy = bLife; bvz = bLife; bSpin = bLife; bFloor = bLife
+        bx = bLife; by = bLife; bz = bLife; bvx = bLife; bvy = bLife; bvz = bLife; bSpin = bLife; bFloor = bLife; bSize = bLife
         bBounces = [Int](repeating: 0, count: b)
         bLanded = [Bool](repeating: false, count: b)
         bAxis = [SIMD3<Double>](repeating: .zero, count: b)
@@ -200,7 +194,7 @@ final class CashTrail {
         let collapsed = compose(dummyPosition, dummyQuaternion, dummyScale)
         for slot in 0..<n {
             notes.put(slot, collapsed)
-            setColor(slot, FACE)
+            setColor(slot, LIGHT)
         }
         bricks.count = b
         bricks.matrices = [Float](repeating: 0, count: b * 16)
@@ -230,7 +224,7 @@ final class CashTrail {
     private func floorFrom(_ y: Double) -> Double { y - TAXI_TAILPIPE_HEIGHT + ROAD_Y + SETTLE }
 
     /// One note, thrown out of the back of a car at (x, y, z) heading `carYaw` at `speed` u/s.
-    private func emit(_ x: Double, _ y: Double, _ z: Double, _ carYaw: Double, _ speed: Double) {
+    private func emit(_ x: Double, _ y: Double, _ z: Double, _ carYaw: Double, _ speed: Double, _ scale: Double) {
         let slot = next
         next = (next + 1) % MAX_NOTES
 
@@ -259,15 +253,14 @@ final class CashTrail {
         freq[slot] = Float(Double.pi * 2 * rng.range(SWING_HZ.0, SWING_HZ.1))
         amp[slot] = Float(rng.range(SWING_AMP.0, SWING_AMP.1))
         stays[slot] = false
+        size[slot] = Float(scale)
 
-        // Along the greens, down from `cashNote` toward `cashShade`.
-        let t = rng.next()
-        setColor(slot, FACE + (SHADE - FACE) * (t * FACE_SPREAD))
+        setColor(slot, LIGHT * (1 - rng.next() * WORN))
         notes.alphas[slot] = 1
     }
 
     /// One wrapped bundle, thrown heavier and lower than a note.
-    private func emitBundle(_ x: Double, _ y: Double, _ z: Double, _ carYaw: Double, _ speed: Double) {
+    private func emitBundle(_ x: Double, _ y: Double, _ z: Double, _ carYaw: Double, _ speed: Double, _ scale: Double) {
         let slot = nextBundle
         nextBundle = (nextBundle + 1) % MAX_BUNDLES
 
@@ -283,7 +276,8 @@ final class CashTrail {
         bvx[slot] = Float(-fx * backV + rx * side + fx * carry)
         bvy[slot] = Float(rng.range(B_UP.0, B_UP.1))
         bvz[slot] = Float(-fz * backV + rz * side + fz * carry)
-        bFloor[slot] = Float(floorFrom(y) + CashTrail.BRICK_H / 2)
+        bSize[slot] = Float(scale)
+        bFloor[slot] = Float(floorFrom(y) + CashTrail.BRICK_H * scale / 2)
         bBounces[slot] = 1
         bLanded[slot] = false
 
@@ -302,16 +296,16 @@ final class CashTrail {
     /// The burst the press throws, on top of whatever the hold goes on to feed. From
     /// `kickLocoMode` (main.js L6846) alongside the tailpipe flame and the launch rubber, and once
     /// from the bank job's cut as the robber sets off (bankjob.js L742; it feeds at L746).
-    func kick(_ car: CashTrailCar?, _ y: Double) {
+    func kick(_ car: CashTrailCar?, _ y: Double, _ scale: Double = 1) {
         guard let car, !car.crashed else { return }
-        for _ in 0..<KICK { emit(car.x, y, car.z, car.yaw, car.v) }
-        for _ in 0..<KICK_BUNDLES { emitBundle(car.x, y, car.z, car.yaw, car.v) }
+        for _ in 0..<KICK { emit(car.x, y, car.z, car.yaw, car.v, scale) }
+        for _ in 0..<KICK_BUNDLES { emitBundle(car.x, y, car.z, car.yaw, car.v, scale) }
     }
 
     /// Feed the stream for one frame. `on` is the whole gate (main.js: the pill is held and there is
     /// a robber in the back). **Feed before `update`**: a note's matrix is only written by the update
     /// pass. `y` is the tailpipe's height over the surface the car is driving on.
-    func feed(_ dt: Double, _ on: Bool, _ car: CashTrailCar?, _ y: Double) {
+    func feed(_ dt: Double, _ on: Bool, _ car: CashTrailCar?, _ y: Double, _ scale: Double = 1) {
         guard on, let car, !car.crashed else {
             // Reset the clock as well as the accumulator, so the next press opens on a gust.
             pending = 0
@@ -333,10 +327,10 @@ final class CashTrail {
         // Capped at the pool, so a stalled frame cannot spend every slot on one tick.
         let count = min(MAX_NOTES, Int(pending.rounded(.down)))
         pending -= Double(count)
-        for _ in 0..<count { emit(car.x, y, car.z, car.yaw, car.v) }
+        for _ in 0..<count { emit(car.x, y, car.z, car.yaw, car.v, scale) }
         if bundleOwed {
             bundleOwed = false
-            emitBundle(car.x, y, car.z, car.yaw, car.v)
+            emitBundle(car.x, y, car.z, car.yaw, car.v, scale)
         }
     }
 
@@ -410,11 +404,12 @@ final class CashTrail {
             } else {
                 dummyPosition = SIMD3(
                     Double(px[slot]) + (landed ? 0 : dx),
-                    Double(py[slot]) + (landed ? (backUp ? CashTrail.NOTE_FOLD : 0) : bob),
+                    Double(py[slot]) + (landed ? (backUp ? CashTrail.NOTE_FOLD * Double(size[slot]) : 0) : bob),
                     Double(pz[slot]) + (landed ? 0 : dz))
                 // Heading first, then the roll about the note's own axis ('YXZ').
                 dummyQuaternion = quatYXZ(landed ? Double(flip[slot]) : roll, Double(yaw[slot]), 0)
-                dummyScale = SIMD3(NOTE_L, 1, NOTE_W)
+                let k = Double(size[slot])
+                dummyScale = SIMD3(NOTE_L * k, k, NOTE_W * k)
             }
             notes.put(slot, compose(dummyPosition, dummyQuaternion, dummyScale))
         }
@@ -464,7 +459,7 @@ final class CashTrail {
 
             // Shrinks away rather than fading: the material is a solid prop.
             let k = bLife[slot] <= 0 ? 0 : min(1, Double(bLife[slot]) / BUNDLE_SHRINK)
-            bricks.put(slot, compose(SIMD3(Double(bx[slot]), Double(by[slot]), Double(bz[slot])), bQuat[slot], SIMD3(repeating: k)))
+            bricks.put(slot, compose(SIMD3(Double(bx[slot]), Double(by[slot]), Double(bz[slot])), bQuat[slot], SIMD3(repeating: k * Double(bSize[slot]))))
         }
     }
 

@@ -1,4 +1,5 @@
 import { partOf } from './upgrades.js';
+import { cardPicture as picture } from './itemslot.js';
 import { usd } from './garagebill.js';
 import { PACK_CSS, createOpening, packHtml } from './packopening.js';
 
@@ -21,8 +22,6 @@ import { PACK_CSS, createOpening, packHtml } from './packopening.js';
  * The pictures are the taxi's own parts, shot by tools/shopcards.mjs.
  */
 
-// `new URL` with the name in it is the form both Vite and plain node (the checks) can read.
-const picture = (id) => new URL(`../../assets/garage/card-${id}.webp`, import.meta.url).href;
 const PACK = 'pack';
 
 const COLORS = {
@@ -46,6 +45,21 @@ const SLOP = 7;           // px a finger may wander and still be a tap
 const ASIDE = 206;
 const CLEAR = 190;
 const STAGGER = 0.23;     // seconds between two cards paid for together (`LANDS` in game/garageroom.js)
+
+/**
+ * The stack shifts as the phone is turned in the hand (Tyler, 2026-12-26), as if its cards lay at different depths:
+ * the top one `top` stage px at the most, each one under it `each` less, so the ones at the back go the other way.
+ * Small enough to leave every price readable. It is the gyroscope's speed added up, with `home` seconds to forget
+ * it in, so however the phone is held is level, and there is no angle to drift.
+ */
+export const TILT = { full: 0.2, home: 2.5, most: 0.6, top: 14, each: 7 };
+const TILT_MODE = new URLSearchParams(globalThis.location?.search ?? '').get('tilt');
+
+/** The gyroscope's own x and y (radians a second, or anything), on a screen turned `degrees` from upright. */
+export function onScreen(x, y, degrees) {
+  const a = (degrees * Math.PI) / 180;
+  return { x: x * Math.cos(a) - y * Math.sin(a), y: x * Math.sin(a) + y * Math.cos(a) };
+}
 
 /** A seal with a scalloped edge, in percent. */
 const SEAL = `polygon(${Array.from({ length: 72 }, (_, i) => {
@@ -154,6 +168,34 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
   const away = () => root.classList.contains('away');
   const after = (s, run) => todo.push({ at: clock + s, run });
 
+  // --- the phone turning in the hand
+  const turned = { x: 0, y: 0, at: 0 };
+  function onMotion(e) {
+    const rate = e.rotationRate;
+    const dt = turned.at ? Math.min(0.1, (e.timeStamp - turned.at) / 1000) : 0;
+    turned.at = e.timeStamp;
+    if (rate?.alpha == null || rate.beta == null || away()) return;
+    const by = onScreen(rate.alpha, rate.beta, window.screen?.orientation?.angle ?? window.orientation ?? 0);
+    for (const p of ['x', 'y']) turned[p] = Math.max(-TILT.most, Math.min(TILT.most, turned[p] + ((by[p] * Math.PI) / 180) * dt));
+  }
+  /** How far the card `i` down is shifted: nearer ones towards the edge that is turned away. */
+  function shift(i) {
+    if (calm()) return { x: 0, y: 0 };
+    const by = TILT.top - i * TILT.each;
+    return { x: Math.tanh(turned.y / TILT.full) * by, y: Math.tanh(turned.x / TILT.full) * by };
+  }
+  const Motion = TILT_MODE === 'classic' ? null : window.DeviceMotionEvent;
+  // An iPhone's browser only says after a prompt of its own, which is a lot to put in front of a shop: the app
+  // has no such prompt, and `?tilt=ask` is for trying it on the web.
+  const mayAsk = TILT_MODE === 'ask' && typeof Motion?.requestPermission === 'function';
+  if (mayAsk) root.addEventListener('touchend', () => { Motion.requestPermission().catch(() => {}); }, { once: true });
+  function listen(on) {
+    if (!Motion) return;
+    window.removeEventListener('devicemotion', onMotion);
+    Object.assign(turned, { x: 0, y: 0, at: 0 });
+    if (on) window.addEventListener('devicemotion', onMotion);
+  }
+
   // --- a card, on springs
   function make(id) {
     const el = document.createElement('div');
@@ -206,7 +248,8 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
       if (hide || clock < c.from) { c.go(at.x, H + 190, 0, c.full); return; }
       if (c.out && c.x < at.x - CLEAR) c.out = false;
       if (c.out) { c.z = 95; c.go(at.x - ASIDE, at.y + 12, -14, c.full); return; }
-      c.go(at.x + i * 10 + (i ? 0 : lean), at.y + i * 5, i ? i * 2.5 : -2 + lean * 0.1, c.full * (1 - i * 0.04));
+      const by = shift(i);
+      c.go(at.x + i * 10 + (i ? 0 : lean) + by.x, at.y + i * 5 + by.y, i ? i * 2.5 : -2 + lean * 0.1, c.full * (1 - i * 0.04));
     });
     const x1 = W - plan.right - Math.max(146, payEl.offsetWidth) - 46;
     const x0 = plan.wide ? at.x + 172 : plan.right + 30;
@@ -441,6 +484,7 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
       last = now;
       clock += dt;
       if (!drag) idle += dt;
+      for (const p of ['x', 'y']) turned[p] *= Math.exp(-dt / TILT.home);
       const due = todo.filter((d) => d.at <= clock);
       todo = todo.filter((d) => d.at > clock);
       for (const d of due) d.run();
@@ -457,6 +501,7 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
       open = isOpen;
       root.hidden = !isOpen;
       document.body.classList.toggle('in-garage', isOpen);
+      listen(isOpen);
       if (!isOpen) return;
       cancelAnimationFrame(counting);
       cash.classList.remove('hit');

@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { propMaterial, BODY_EULER_ORDER, FINISH, countInEveryPass } from '../util/geo.js';
 import { PALETTE, color } from '../palette.js';
 import { SILL_Y } from '../geometry/wheels.js';
+import { inkAs } from '../game/inkclass.js';
 import { outlineVehicle, VEHICLE_RIM, WHEEL_RIM } from '../geometry/ghostoutline.js';
 import {
   sirenOn, patrolSwing, sirenPodGeometry, sirenRedAnchor, sirenBlueAnchor, sirenBaseGeometry, sirenBaseAnchor,
@@ -236,6 +237,7 @@ export function createPolice(scene, { lamps = true, patrolLights = false } = {})
   // Named for the native kit (docs/native.md): every cruiser answers to the same names, in the
   // order main.js builds them (the one with lamps first).
   group.name = 'police-cruiser';
+  inkAs(group, 'cop');
   shell.name = 'police-cruiser-shell';
   body.name = 'police-cruiser-body';
   lights.housing.name = 'police-cruiser-housing';
@@ -382,7 +384,10 @@ export function createPolice(scene, { lamps = true, patrolLights = false } = {})
     // Off the road, or a wreck. A wreck's shell is the traffic model's to draw — its effects take
     // it from the instance — so the cruiser's own mesh goes with it rather than standing over the
     // fire.
-    if (cop && (!cop.police || cop.crashed)) shed();
+    if (cop && (!cop.police || (cop.crashed && !cop.flat))) shed();
+    // Flat under the monster wheels (game/rollover.js): the same, and it is back once the car is up.
+    const flat = Boolean(state.cop?.flat);
+    if (state.cop) shell.visible = !flat;
 
     const loose = state.loose;
     if (loose && !loose.done) {
@@ -416,7 +421,7 @@ export function createPolice(scene, { lamps = true, patrolLights = false } = {})
 
     // A dark patrol is unlit all the way through, edge wash included (game/sirenglow.js reads `lit`):
     // a bar that is off has nothing to throw on the road or the frame.
-    const shown = state.bar === 'patrol' && !patrolLights ? 'off' : state.bar;
+    const shown = flat || (state.bar === 'patrol' && !patrolLights) ? 'off' : state.bar;
     state.lit = Boolean(state.cop || state.loose) && shown !== 'off';
     state.chasing = state.lit && state.bar === 'strobe';
     // The pods' bloom does not fade with them (game/bloom.js draws its own material), so a bar on a

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { inkAs } from '../game/inkclass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BODY_EULER_ORDER, bakeColor, hash01, propMaterial, stampEntry, unlitMaterial } from '../util/geo.js';
 import { color } from '../palette.js';
@@ -464,10 +465,11 @@ export function glassDoorGeometry(tower, door) {
  * kerb-side wheels (track 1.4) 0.35 onto the pavement and its road-side flank 1.2 out — most of a
  * lane's kerb room, against the 1.4 at which the flank of a car driving the lane beside it passes
  * (LANE_TO_KERB 2.25 less half of CAR_W 1.7). Tyler, 2026-11-29: "this cop that's kind of in the
- * road near the donuts". The wider pavement (`SIDEWALK_EXTRA`) moves it in by all of the extra:
- * kerb-side wheels 1.1 up, road-side wheels still on the road, flank 0.45 out.
+ * road near the donuts". The wider pavement (`SIDEWALK_EXTRA`) moves it in by the extra, up to 0.75:
+ * kerb-side wheels 1.1 up, road-side wheels still on the road, flank 0.45 out. It stops there: a wider
+ * pavement again would stand all four wheels on it, and the lean is the joke.
  */
-export const CAR_OUT = 0.35 - SIDEWALK_EXTRA;
+export const CAR_OUT = Math.max(-0.4, 0.35 - SIDEWALK_EXTRA);
 /** Half the wheel track (wheelAnchors at CAR_W): what the lean is worked out from. */
 const HALF_TRACK = 0.7;
 /** Kerb-side wheels up by a kerb's height over the track: about 14°. */
@@ -655,6 +657,7 @@ export function createDonutShop(site, { makeCruiser = null } = {}) {
   sign.castShadow = true;
   sign.receiveShadow = true;
   sign.name = 'donut-sign';
+  inkAs(sign, 'outline');
 
   // The OPEN sign in the window: a light, so unlit, and it blooms (`glow` goes to main.js as
   // `window`, the vet's strength).

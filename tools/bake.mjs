@@ -22,7 +22,7 @@
  * requires the same sha256.
  */
 import { NATIVE_CITY } from './nativecity.mjs';
-import { openGame, lookState, dumpScene, writeRRSC, readRRSC, triangles } from './rrsc.mjs';
+import { openGame, foldBenches, NOT_PORTED, lookState, dumpScene, writeRRSC, readRRSC, triangles } from './rrsc.mjs';
 
 function arg(name, fallback) {
   const i = process.argv.indexOf(`--${name}`);
@@ -42,7 +42,7 @@ const GAP_FRAMES = 240; // 4 s at ?fixedstep
 // geometries in the kit): empty at the bake, so they measure as standing, and a bake that kept them
 // would take them out of the kit (66 draws against 64, 2026-12-15). The graveyard wall's rubble
 // (game/wallbreak.js) is the same: two empty pools until the taxi goes through the wall.
-const MOVES_LATER = new Set(['truckBoxes', 'streetProps', 'garbage', 'drawbridge', 'lampPosts', 'lampHeads', 'depotWindows', 'Mesh', 'skid-marks', 'wet-tracks',
+const MOVES_LATER = new Set(['truckBoxes', 'streetProps', 'hydrants', 'hydrant-water', 'garbage', 'drawbridge', 'lampPosts', 'lampHeads', 'depotWindows', 'Mesh', 'skid-marks', 'wet-tracks',
   'turf-tracks', 'graveyard-wall-rubble',
   // The open and the camper bodies: a run whose traffic rolled none of a kind has it standing at nothing,
   // and a snowy or holiday city, which rolls its own, would then swap the live mesh for that (kit.mjs).
@@ -53,7 +53,7 @@ const MOVES_LATER = new Set(['truckBoxes', 'streetProps', 'garbage', 'drawbridge
 const MOVES_LATER_NAMES = new Set(['gas-station-sign', 'gas-station-sign-neon']);
 // The phone's tier (lite patterns, no MSAA), occlusion on as the game has it, the clocks
 // deterministic. `run` is pinned to the seed, as shot mode does.
-const query = `?seed=${seed}&run=${seed}&title=off&intro=classic&tutorial=off&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1&holiday=off&people=classic`;
+const query = `?seed=${seed}&run=${seed}&title=off&intro=classic&tutorial=off&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1&holiday=off&people=classic${NOT_PORTED}`;
 
 async function bakeOnce() {
   const t0 = Date.now();
@@ -63,6 +63,7 @@ async function bakeOnce() {
     const step = () => (--left <= 0 ? resolve() : requestAnimationFrame(step));
     requestAnimationFrame(step);
   }), n);
+  await foldBenches(page);
   await frames(120);
   const a = await dumpScene(page, { keysOnly: true });
   await frames(GAP_FRAMES);

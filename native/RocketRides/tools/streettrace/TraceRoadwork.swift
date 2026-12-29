@@ -7,7 +7,7 @@ import simd
 // (Game/RoadworkCrew.swift, with no kit), wrapped to record the last pose the zone asked for.
 
 private final class PoseRecorder: RoadworkPerson {
-    let figure = RoadworkFigure(kit: nil, holder: nil)
+    let figure = RoadworkFigure(0, kit: nil, holder: nil)
     var last: [Any?] = ["none"]
     func idle(_ t: Double, _ phase: Double) { last = ["idle", t, phase]; figure.idle(t, phase) }
     func flee(_ t: Double, _ dx: Double, _ dz: Double) { last = ["flee", t, dx, dz]; figure.flee(t, dx, dz) }

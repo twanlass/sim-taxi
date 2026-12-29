@@ -9,6 +9,14 @@ The sections follow rendering.md's order and headings, and each links back to th
 Pull-request numbers and dates are given where the git history records them — most of this
 predates the repository's first commit here (2026-10-08) and is undated.
 
+## The straight river
+
+[Current](river.md#the-sandbar-and-the-curving-banks-sandbarclassic). Until 2026-12-28 the channel was one
+straight 15-unit cut from bank road to bank road, a wall, a walk and a railing on each side, with nothing in it but the
+boats. `?sandbar=classic` brings it back. Tyler had called it "a very static square line" the day before.
+A true meander was mocked and set aside: the bridges, the lift, the boats and the water shader all assume the
+crossings are straight, so only the banks between them bend.
+
 ## Wall detail — `city/facade.js`
 
 [Current](rendering.md#wall-detail--cityfacadejs). Until 2026-10-24 every tower wall was one baked
@@ -441,6 +449,9 @@ Other changes along the way:
 - **The face spread first went up toward `cashPale`**, which was right while the notes were unlit and
   read as emissive once they were lit. The back came down from 70% of the way to `cashBack` to 35% for
   the same reason.
+- **They were plain cards until 2026-12-28**: a mint green face from `cashNote` down to `cashShade`, a
+  paler back mixed in off `gl_FrontFacing`, and green bundles, beside a counter whose pile was printed
+  notes. Tyler asked for the counter's bill in both places, and all four `cash*` greens went.
 - **The notes were unlit for a long time**, on the argument that made additive wrong — and an unlit
   note at golden hour, road and buildings gone dark and warm around it, read as emissive and was
   reported as such. They are Lambert now.
@@ -1020,3 +1031,10 @@ five boxes hidden on every figure in the game, and Santa's another handful. Tyle
 but lacking detail and movement feels stilted". Three rounds of drawings went by first (rubber hose,
 clay, puppets and seven more) before he picked "evolved blocks". `?people=classic` keeps them, and
 the native app draws them until it is ported.
+
+## The arrow beside an off-screen rider (2026-12-23 to 2026-12-26)
+
+[Current](rendering.md#off-screen-fare-pointers). A waiting rider's icon parked at the frame edge had a
+small arrow at its rim, aimed at their disc. It parked 72px in under Joystick mode, the band the drop-off's
+arrow uses. Tyler, 2026-12-26: "off screen marker I think needs to change to use the icon + color; prob
+doesn't need to arrow either". `?edgearrow=classic` brings both back.

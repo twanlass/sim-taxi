@@ -10,12 +10,14 @@ struct ShopOffer {
     var reroll: Double?
 }
 
-/// The counter's side of a visit (`createTaxiParts`). With none, or on the Apple TV, where there is no menu
+/// The counter's side of a visit (`createTaxiParts`). With none, or with no menu
 /// to work the room by, a visit is the flat repair behind the door.
 struct ShopStock {
     static let REPAIR = "repair"       // upgrades.js REPAIR_ID
     /// The parts on the taxi, by id: 1 fitted, 0 not.
     var parts: () -> [String: Int]
+    /// Back in the break `key`: what has worn out since it was bought, off the taxi (`TaxiParts.wearOut`).
+    var wearOut: (_ key: String) -> [String] = { _ in [] }
     /// The break's offer (`garageParts.offer(key, rng)`), and the same again with the pack opened.
     var offer: (_ key: String, _ rng: Rng) -> ShopOffer
     var reroll: (_ rng: Rng) -> ShopOffer
@@ -34,6 +36,8 @@ struct ShopVisit {
     var offer: ShopOffer
     var health: Double
     var flat: Double?
+    /// Parts that wore out over the shift: off the car already in `parts`, and drawn falling off it.
+    var worn: [String] = []
 }
 /// What the room tells the game. `onFail` is there being no room to show.
 struct ShopTill {

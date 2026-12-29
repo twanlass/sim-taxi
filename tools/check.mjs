@@ -11,14 +11,14 @@ import { spawnSync } from 'node:child_process';
 
 // Boot the browser-only modules in node before anything else. They construct fine outside a
 // browser, and a scope slip in scene.js shipped undetected because nothing headless imported it.
-const BOOT = ['../src/game/scene.js', '../src/game/splitshadow.js', '../src/game/debugpanel.js', '../src/game/overdraw.js', '../src/game/matedit.js', '../src/game/tunesave.js', '../src/city/proclevers.js', '../src/geometry/taxi.js', '../src/game/daycard.js', '../src/game/shiftdone.js', '../src/game/shiftstart.js', '../src/game/nearmiss.js', '../src/game/days.js',
+const BOOT = ['../src/game/scene.js', '../src/game/splitshadow.js', '../src/game/debugpanel.js', '../src/game/overdraw.js', '../src/game/matedit.js', '../src/game/tunesave.js', '../src/city/proclevers.js', '../src/geometry/taxi.js', '../src/game/daycard.js', '../src/game/shiftdone.js', '../src/game/shiftstart.js', '../src/game/shiftstrips.js', '../src/game/newsprint.js', '../src/game/headlines.js', '../src/game/frontpage.js', '../src/game/shiftmeter.js', '../src/game/shiftclock.js', '../src/game/nearmiss.js', '../src/game/days.js',
   '../src/game/faremarker.js', '../src/geometry/person.js', '../src/geometry/people.js', '../src/geometry/blockperson.js', '../src/geometry/blockmoves.js', '../src/game/neighbors.js', '../src/game/routeline.js',
   '../src/game/pathdrag.js', '../src/game/steer.js', '../src/game/joystick.js', '../src/game/steerline.js', '../src/game/freedrive.js', '../src/game/drivetune.js', '../src/game/drivedebug.js', '../src/game/wallviz.js', '../src/game/gamepad.js', '../src/game/keysteer.js', '../src/util/orientation.js', '../src/game/steertip.js', '../src/game/sfx.js', '../src/game/audiopanel.js', '../src/game/soundrings.js',
   '../src/game/soundpins.js', '../src/game/phoneframe.js', '../src/game/quicktips.js', '../src/game/quicktips.js',
   '../src/game/dust.js', '../src/game/spray.js', '../src/game/blast.js', '../src/game/flyover.js', '../src/game/birds.js', '../src/game/ducks.js',
   '../src/city/blacktop.js', '../src/game/hoopers.js', '../src/game/rink.js', '../src/game/tubeman.js', '../src/city/carwash.js', '../src/city/gasstation.js', '../src/city/skatepark.js', '../src/city/northpark.js', '../src/city/southshore.js', '../src/city/parkshore.js', '../src/game/harborships.js', '../src/game/skaters.js', '../src/game/skatersclassic.js', '../src/game/scatter.js',
   '../src/game/clouds.js', '../src/geometry/cloud.js', '../src/game/rain.js', '../src/game/citylights.js', '../src/game/storm.js', '../src/game/squall.js', '../src/game/snow.js', '../src/game/holidaylights.js',
-  '../src/game/cityentry.js', '../src/city/garage.js', '../src/game/opening.js', '../src/game/garageroom.js', '../src/game/repairstorm.js', '../src/game/garagebill.js', '../src/game/garagecards.js', '../src/game/packopening.js',
+  '../src/game/cityentry.js', '../src/city/garage.js', '../src/game/opening.js', '../src/game/garageroom.js', '../src/game/repairstorm.js', '../src/game/partfall.js', '../src/game/garagebill.js', '../src/game/garagecards.js', '../src/game/packopening.js',
   '../src/city/burgerjoint.js', '../src/game/drivethru.js',
   '../src/city/bank.js', '../src/game/robbery.js', '../src/game/radio.js', '../src/game/radiocue.js', '../src/game/race.js', '../src/geometry/raceflag.js',
   '../src/game/robberline.js', '../src/game/bankjob.js', '../src/game/copshout.js', '../src/game/depotcall.js', '../src/game/ordertalk.js', '../src/game/patrol.js', '../src/game/bootleg.js', '../src/game/newmove.js', '../src/game/uturnclip.js', '../src/game/driftclip.js', '../src/game/moveclip.js', '../src/game/repairclip.js',
@@ -26,14 +26,15 @@ const BOOT = ['../src/game/scene.js', '../src/game/splitshadow.js', '../src/game
   '../src/game/coplights.js', '../src/game/cashtrail.js', '../src/game/cashstack.js',
   '../src/game/wipe.js',
   '../src/game/chopper.js', '../src/game/policeheli.js',
-  '../src/game/flames.js', '../src/game/locoflame.js', '../src/game/sparks.js',
-  '../src/game/magnet.js', '../src/game/ejector.js', '../src/game/riderfall.js', '../src/game/slidesparks.js', '../src/game/goose.js', '../src/game/squawk.js', '../src/game/disco.js', '../src/game/sparkles.js', '../src/geometry/mirrorball.js', '../src/geometry/rooftoys.js',
-  '../src/game/repairfx.js', '../src/game/streetprops.js', '../src/geometry/streetprops.js',
+  '../src/game/flames.js', '../src/game/locoflame.js', '../src/game/rollover.js', '../src/game/airtrails.js', '../src/game/sparks.js',
+  '../src/game/extralife.js', '../src/geometry/halo.js', '../src/geometry/skirack.js', '../src/game/magnet.js', '../src/game/ejector.js', '../src/game/jet.js', '../src/geometry/jetengine.js', '../src/geometry/firetongue.js', '../src/game/riderfall.js', '../src/game/slidesparks.js', '../src/game/goose.js', '../src/game/dog.js', '../src/game/slobber.js', '../src/game/mohawk.js', '../src/geometry/fez.js', '../src/game/fez.js', '../src/game/oilslick.js', '../src/game/itemslot.js', '../src/game/ridechip.js', '../src/geometry/oilplate.js', '../src/game/squawk.js', '../src/game/disco.js', '../src/game/sparkles.js', '../src/game/fakesiren.js', '../src/city/riverwalk.js', '../src/geometry/beacon.js', '../src/geometry/mirrorball.js', '../src/geometry/rooftoys.js',
+  '../src/game/repairfx.js', '../src/game/streetprops.js', '../src/geometry/streetprops.js', '../src/city/fences.js', '../src/game/fencesmash.js', '../src/city/hydrants.js', '../src/game/hydrants.js',
+  '../src/game/painttrail.js', '../src/geometry/paintpipe.js', '../src/util/gputrail.js',
   '../src/game/daylight.js', '../src/game/edgefog.js', '../src/game/riderfinder.js',
   '../src/game/taxifinder.js', '../src/game/taximarker.js',
   '../src/game/farepointers.js', '../src/game/sirenglow.js', '../src/game/robberyglow.js',
   '../src/game/vanish.js', '../src/game/wreckage.js', '../src/game/ejection.js', '../src/game/windshield.js', '../src/game/replay.js', '../src/game/runend.js', '../src/game/polaroid.js', '../src/game/iris.js', '../src/game/highlights.js', '../src/game/reelframe.js',
-  '../src/game/impact.js', '../src/game/taxidamage.js', '../src/game/taxidoor.js',
+  '../src/game/impact.js', '../src/game/taxidamage.js', '../src/game/partloss.js', '../src/game/taxidoor.js',
   '../src/util/viewport.js',
   '../src/game/energybits.js', '../src/game/carghosts.js', '../src/game/homescreen.js',
   '../src/game/ssao.js', '../src/game/brushtiles.js',
@@ -41,16 +42,17 @@ const BOOT = ['../src/game/scene.js', '../src/game/splitshadow.js', '../src/game
   '../src/game/diag.js', '../src/game/bench.js', '../src/game/soak.js', '../src/game/governor.js', '../src/game/recovery.js', '../src/game/pause.js', '../src/game/menupage.js', '../src/game/inspect.js',
   '../src/geometry/roadworks.js', '../src/game/roadwork.js',
   '../src/geometry/crate.js', '../src/game/flatbed.js',
+  '../src/geometry/ramptruck.js', '../src/game/ramptruck.js',
   '../src/geometry/truckdoors.js', '../src/game/boxspill.js',
   '../src/geometry/firetruck.js', '../src/game/fire.js',
   '../src/geometry/garbage.js', '../src/game/garbage.js', '../src/game/plow.js', '../src/geometry/plow.js',
-  '../src/geometry/robotaxi.js', '../src/game/robotaxi.js', '../src/game/robodebug.js',
-  '../src/city/river.js', '../src/city/harbor.js', '../src/geometry/bridge.js',
+  '../src/geometry/robotaxi.js', '../src/geometry/robofleet.js', '../src/game/spillrun.js', '../src/game/robotaxi.js', '../src/game/robodebug.js',
+  '../src/city/river.js', '../src/city/sandbar.js', '../src/city/harbor.js', '../src/geometry/bridge.js',
   '../src/geometry/boat.js', '../src/game/drawbridge.js', '../src/game/boats.js', '../src/game/wake.js', '../src/game/ltrain.js', '../src/game/leaves.js', '../src/game/gulls.js',
   '../src/geometry/parcel.js', '../src/geometry/food.js', '../src/geometry/cargo.js',
   '../src/geometry/parcelpad.js', '../src/game/parcels.js',
-  '../src/game/cargochip.js', '../src/game/chasesiren.js', '../src/game/heatmeter.js',
-  '../src/game/tutorial.js', '../src/game/titlescreen.js', '../src/game/backdrop.js', '../src/game/titlereel.js', '../src/game/creditegg.js', '../src/game/splash.js', '../src/game/loadbar.js', '../src/game/splashsound.js', '../src/game/settings.js', '../src/game/highscores.js', '../src/game/locostash.js',
+  '../src/game/cargochip.js', '../src/game/chasesiren.js', '../src/game/heatmeter.js', '../src/game/spook.js', '../src/game/spookfx.js',
+  '../src/game/tutorial.js', '../src/game/titlescreen.js', '../src/game/backdrop.js', '../src/game/gpuink.js', '../src/game/inkclass.js', '../src/game/titlereel.js', '../src/game/titlewords.js', '../src/game/titlespots.js', '../src/game/creditegg.js', '../src/game/splash.js', '../src/game/splashparts.js', '../src/game/loadbar.js', '../src/game/splashsound.js', '../src/game/settings.js', '../src/game/highscores.js', '../src/game/locostash.js',
   '../src/util/platform.js', '../src/util/haptics.js',
   '../src/lab/labroad.js'];
 
@@ -62,6 +64,10 @@ const TOOLS = [
   { name: 'roadnet', args: ['tools/roadnet.mjs'],      env: { YJUNCTION: 'classic' }, pick: /(\d+\/\d+) checks passed/ },
   // The two junctions that are not the grid's (city/yjunction.js), which `roadnet` above leaves out.
   { name: 'yjunction', args: ['tools/yjunction.mjs'],  pick: /(\d+\/\d+) checks passed/ },
+  // The wooden fences the taxi drives through: where they stand, and that they come down and go back.
+  { name: 'fences',  args: ['tools/fences.mjs'],       pick: /(\d+\/\d+) checks passed/ },
+  // The fire hydrants: where they stand, the hit, the water coming on and going off.
+  { name: 'hydrants', args: ['tools/hydrants.mjs'],    pick: /(\d+\/\d+) checks passed/ },
   { name: 'probe',   args: ['tools/probe.mjs'],        pick: /(\d+\/\d+) checks passed/ },
   { name: 'routing', args: ['tools/taxi.mjs', '30'],   pick: /arrived (\S+)/ },
   // Pac-Man steering (game/steer.js): swipes read right, a steered taxi arrives, hands off it goes
@@ -114,9 +120,17 @@ const TOOLS = [
   // every model on the workshop's bench. Every tie shipped so far was reported from a phone and
   // fixed with a probe of its own; this is the general version of those probes.
   { name: 'zfight',  args: ['tools/zfight.mjs'],       pick: /(\d+\/\d+) checks passed/ },
+  // The parked ramp trucks: two in every city, traffic round them without touching, and the taxi up
+  // the ramp and down in its own lane past the junction at every speed.
+  { name: 'ramptruck', args: ['tools/ramptruck.mjs'],   pick: /(\d+\/\d+) checks passed/ },
+  // The title's words (game/titlespots.js): most cities have room for them on every shape of screen,
+  // and with traffic running nothing drives through a letter. 1 to 40 passed when it was written.
+  { name: 'titlespots', args: ['tools/titlespots.mjs', '--count', '6', '--quiet'], pick: /(\d+ cities: no room .*)/ },
   // The docs against the code: every URL parameter in src/ has a row in docs/params.md (and every
   // row is still read), and every relative link between the docs lands on a heading that exists.
   { name: 'docs',    args: ['tools/docs.mjs'],         pick: /(\d+\/\d+) checks passed/ },
+  // The native app's city.bin and kit.bin still describe the same city, whichever was baked last.
+  { name: 'nativedata', args: ['tools/nativedata.mjs'], pick: /(\d+\/\d+) checks passed/ },
   // Every kind of vehicle crashed into and played back through the replay: the struck car has to be
   // drawn on every frame across the hit. Each skinned car (cruiser, racer, fire engine) popped in
   // with its own fireball in turn, because the tape had not been told about it.
@@ -445,6 +459,18 @@ try {
   // The drift's clip (game/driftclip.js): the reel has to come up the approach in its own lane, go
   // round to the left and leave up the exit, on the keys' timeline; and the corner picker has to
   // find a corner in the shipped city whose turn is the recorded one, and refuse a blocked one.
+  {
+    // The front page's words and the strips' beats (game/headlines.js, game/shiftstrips.js).
+    const { headlineFor, MISSED } = await import('../src/game/headlines.js');
+    const { stripScale, stripCount, STRIP_BEATS } = await import('../src/game/shiftstrips.js');
+    const miss = (need, got, turn = 0) => headlineFor({ ending: 'missed', shift: 4, need, got, turn }).headline;
+    if (miss(5, 4) !== 'SO CLOSE! 1 RIDER SHORT' || miss(5, 3) !== 'SO CLOSE! 2 RIDERS SHORT') throw new Error('headlines: a close miss');
+    const far = [0, 1, 2, 3, 4].map((t) => miss(6, 2, t));
+    if (new Set(far).size !== MISSED.length || far[4] !== far[0]) throw new Error(`headlines: the far misses do not take turns: ${far}`);
+    if (headlineFor({ ending: 'busted', record: true, cash: 412 }).headline !== 'NEW RECORD: $412') throw new Error('headlines: a record is not the news');
+    if (stripScale(0) !== 1 || stripScale(STRIP_BEATS.down) !== 0 || stripScale(5000, 4000) !== 1) throw new Error('shiftstrips: the sim does not stop and start again');
+    if (stripCount(0, 5, { from: 100, step: 90 }) !== 0 || stripCount(5000, 5, { from: 100, step: 90 }) !== 5) throw new Error('shiftstrips: the count');
+  }
   {
     const { reelAt, clipKeys, pickCorner, CLIP_LOOP, TAP } = await import('../src/game/driftclip.js');
     const { MOVES } = await import('../src/game/newmove.js');

@@ -174,14 +174,22 @@ static float roof(constant ProcU& U, NoiseTex nz, float2 uv, float2 aa, float se
     return seam * tone * grit;
 }
 
-static float paving(constant ProcU& U, NoiseTex nz, float2 uv, float2 aa, float seed) {
+// Joints across the walk only: the seed says which way it runs (city/walkslabs.js; 100 + phase across
+// x, 200 + phase across z, 0 the square grid), snapped to the 1/64 it was stamped on.
+static float paving(constant ProcU& U, NoiseTex nz, float2 uv, float2 aa, float rawSeed) {
+    float seed = floor(rawSeed * 64.0 + 0.5) / 64.0;
     float size = U.paving.x, jointW = U.paving.y;
-    float2 cell = floor(uv / size);
-    float2 f = fract(uv / size) * size;
+    float oneWay = step(99.5, seed), acrossZ = step(199.5, seed);
+    float run = mix(uv.x, uv.y, acrossZ) - (seed - (acrossZ + 1.0) * 100.0);
+    float2 at = mix(uv, float2(run, size * 0.5), oneWay);
+    float2 cell = floor(at / size);
+    float2 f = fract(at / size) * size;
     float2 e = min(f, float2(size) - f);
     float half_ = jointW * 0.5;
-    float inJoint = max(joint(e.x, half_, aa.x), joint(e.y, half_, aa.y));
-    float share = 1.0 - pow(1.0 - jointW / size, 2.0);
+    float aaRun = mix(aa.x, mix(aa.x, aa.y, acrossZ), oneWay);
+    float inJoint = max(joint(e.x, half_, aaRun), joint(e.y, half_, aa.y) * (1.0 - oneWay));
+    float clear = 1.0 - jointW / size;
+    float share = 1.0 - mix(clear * clear, clear, oneWay);
     float m = mix(share, inJoint, visible(U, jointW, max(aa.x, aa.y)));
     float tone = (h21(cell + seed) - 0.5) * 2.0 * U.paving.w * visible(U, size, max(aa.x, aa.y)) + 1.0;
     return mix(tone, U.paving.z, m);

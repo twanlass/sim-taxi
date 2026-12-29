@@ -44,6 +44,8 @@ export function run({ seed, run, seconds = SHIFT_SECONDS * SHIFTS.length, every 
   fares.setSteered(true);
   robotaxis = createRoboTaxis({
     rng: makeRng(run + 761), scene, traffic, fares, race: () => true,
+    // The native app still drives the silver pod, a car's length: `?robolook=classic` until it is ported.
+    looks: null,
     fleetSize: () => 2, spawnGap: () => 6, shiftFleet: () => shiftRobos(shift()), spill: true, offDuty,
     onDelivered: (robo) => events.push(['delivered', robo.k]),
     onSpark: (car, robo, big) => events.push(['spark', robo.k, big]),

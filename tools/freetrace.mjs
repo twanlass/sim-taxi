@@ -29,6 +29,7 @@
 import { NATIVE_CITY } from './nativecity.mjs';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import * as THREE from 'three';
+import { HALF_SPAN_X, HALF_SPAN_Z, PITCH, RIVER_EXTRA } from '../src/city/grid.js';
 import { makeRng } from '../src/util/rng.js';
 import { createLayout } from '../src/city/layout.js';
 import { createTraffic, TRUCK_CHANCE, CLASSIC_CHANCE, setBridgeStunt, placeCar } from '../src/sim/traffic.js';
@@ -136,10 +137,10 @@ if (has('camera')) {
 // null; `live` false takes the stick away as a scripted route does.
 
 const E = 0; const N = 90; const W = 180; const S = -90;
-// The streets: x = -56.25 + 22.5 i (i 0..5); z = -69 + 22.5 j (j 0..3), 24, 46.5, 69 (j 4..6).
+// The streets, off the grid's own numbers: `lineZ` itself needs the layout, which is not built yet here.
 // The river runs between j 3 and 4; the arches are on i 1 and 4, the drawbridge on i 3.
-const X = (i) => -56.25 + 22.5 * i;
-const Z = (j) => (j <= 3 ? -69 + 22.5 * j : -66 + 22.5 * j);
+const X = (i) => i * PITCH - HALF_SPAN_X;
+const Z = (j) => j * PITCH - HALF_SPAN_Z + (j <= 3 ? 0 : RIVER_EXTRA);
 // One lap over the drawbridge and back: south down its west lane, round the block, north up its east.
 const LAP = [
   [X(3) - 2.25, Z(3) - 6, { reach: 3 }], [X(3) - 2.25, Z(4) + 2, { reach: 3 }], [X(3), Z(5)], [X(4), Z(5)], [X(4), Z(6)], [X(3), Z(6)],
@@ -383,6 +384,19 @@ const scriptsSource = {
       { at: [X(4), Z(3)], within: 6, aim: null, pedal: null },
     ]),
   },
+  // One thumb, never lifted, sliding from corner to corner with each push 45° wide of its street
+  // (`PUSH_SETTLED`): the third is the side street, where it used to be taken at its word and run the
+  // car diagonally into the block.
+  slideturn: {
+    seconds: 12,
+    start: { x: X(2) - 14, z: Z(2) + 3.58, yaw: 0 },
+    pilot: cues({ aim: E, pedal: 'gas' }, [
+      { at: [X(2), Z(2)], within: 8, aim: S },
+      { at: [X(2), Z(3)], within: 9, aim: 135 },
+      { at: [X(1), Z(3)], within: 9, aim: -45 },
+      { at: [X(1), Z(4)], within: 9, aim: null, pedal: null },
+    ]),
+  },
   // The opening (`PILOT_RUN`): the same early push for the side street, with a car parked in its lane
   // just round the corner; the pilot flies the lane beside it and comes back once past.
   exitcar: {
@@ -446,6 +460,15 @@ const scriptsSource = {
       { at: [X(4), Z(6)], within: 8, aim: null, pedal: null },
     ]),
   },
+  // The bridge jumps on physics (`planJump`): the taxi put down short of a bridge and
+  // sent at it, over the drawbridge at every kind of leaf and speed (rising, falling, too slow for the
+  // angle, too low for Mega Air, flat), then over both arches with a kick in hand, both ways.
+  bridgejumps: jumps([
+    { deg: 15, rate: 8, v: 25 }, { deg: 25, v: 31, north: true }, { deg: 30, rate: -3, v: 22 }, { deg: 40, v: 34, north: true },
+    { deg: 20, rate: 10, v: 16 }, { deg: 44, v: 10, north: true }, { deg: 5, v: 26 }, { deg: 9, v: 14, north: true }, { deg: 1, v: 26 },
+    { arch: 1, v: 24 }, { arch: 1, v: 31, north: true }, { arch: 4, v: 37 }, { arch: 4, v: 28, north: true }, { arch: 1, v: 20, kick: 0 },
+    { deg: 43, rate: 15.4, v: 8.7, from: 21.4, north: true }, { deg: 43, rate: 15.4, v: 8.7, from: 1.1 },   // too slow: the arms stop it
+  ]),
   // The wheel taken away and handed back: a scripted route's hold (`live` false, the traffic model
   // drives the taxi down its lane), then a cut scene's (`staged`), each picked up again on the stick.
   handoff: {
@@ -468,6 +491,23 @@ const scriptsSource = {
   },
 };
 
+/** One jump every five seconds: `deg`/`rate` the leaves, `v` the speed it is put down at, or `arch` the street. */
+function jumps(list) {
+  const steps = [];
+  const bridge = [];
+  list.forEach(({ deg, rate = 0, v, north = false, arch = null, kick = 1.5, from = north ? 33 : -11 }, k) => {
+    const t = k * 5;
+    const x = X(arch ?? 2) + (north ? 2.25 : -2.25);
+    steps.push({ t, place: { x, z: from, yaw: north ? Math.PI / 2 : -Math.PI / 2, v }, aim: north ? N : S, pedal: 'gas',
+      ...(arch && kick && { kick: [kick, v] }) });
+    steps.push({ t: t + 4, pedal: null, aim: null });
+    if (arch) return;
+    bridge.push({ t, phase: rate > 0 ? 'lifting' : rate < 0 ? 'lowering' : 'raised', barred: true, deg, degPerS: rate });
+    bridge.push({ t: t + 4, phase: 'open', barred: false });
+  });
+  return { seconds: list.length * 5, start: steps[0].place, steps, bridge };
+}
+
 function compile(name, src) {
   const toScreen = steerToScreen;
   const step = (s) => {
@@ -484,6 +524,8 @@ function compile(name, src) {
     if ('pedal' in s) o.pedal = s.pedal;
     if ('live' in s) o.live = s.live;
     if ('staged' in s) o.staged = s.staged;
+    if (s.place) o.place = s.place;
+    if (s.kick) o.kick = s.kick;
     return o;
   };
   const steps = (src.steps ?? []).map(step);
@@ -552,7 +594,10 @@ function pilots(...list) {
 }
 
 if (has('write-scripts')) {
-  const all = Object.entries(scriptsSource).map(([name, src]) => compile(name, src));
+  // `--write-scripts --script bridgejumps` writes the one, and leaves the rest of the file as it is.
+  const only = arg('script', null);
+  const old = only ? JSON.parse(readFileSync(SCRIPTS, 'utf8')).filter((s) => s.name !== only) : [];
+  const all = [...old, ...Object.entries(scriptsSource).filter(([name]) => !only || name === only).map(([name, src]) => compile(name, src))];
   mkdirSync(SCRIPTS.replace(/\/[^/]*$/, ''), { recursive: true });
   writeFileSync(SCRIPTS, `${JSON.stringify(all, null, 1)}\n`);
   console.log(`${SCRIPTS}: ${all.map((s) => `${s.name} (${s.seconds}s)`).join(', ')}`);
@@ -650,7 +695,7 @@ function run(script, { summary = false, pilot = null } = {}) {
     assist: true,
     ...(PARTS && { gear: () => PARTS }),
   });
-  if (PARTS) taxi.motor = PARTS.top;
+  if (PARTS) taxi.motor = PARTS.top * PARTS.loco;
   if (script.start) {
     taxi.x = script.start.x;
     taxi.z = script.start.z;
@@ -684,6 +729,8 @@ function run(script, { summary = false, pilot = null } = {}) {
       if ('stick' in s) stick = s.stick ? { dx: s.stick[0], dy: s.stick[1], len: Math.hypot(s.stick[0], s.stick[1]) } : null;
       if ('live' in s) live = s.live;
       if ('staged' in s) taxi.staged = s.staged;
+      if (s.place) { freeDrive.place(s.place.x, s.place.z, s.place.yaw); taxi.v = s.place.v; }
+      if (s.kick) freeDrive.kick(...s.kick);
       if ('pedal' in s && s.pedal !== pedal) {
         // main.js `engagePedal`: let go of the old, hold the new.
         if (pedal === 'gas') boost.release();

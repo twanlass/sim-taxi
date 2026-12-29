@@ -45,19 +45,10 @@ private func laneVec(_ d: Int) -> (x: Double, z: Double) {
 private func smoothstep(_ k: Double) -> Double { k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k) }
 
 /// game/gasboost.js: what a stop at the gas station buys. The numbers' reasons are there. What it does to
-/// the drive is `gear`, in Upgrades.swift beside the hot rod's.
+/// the drive (`GasBoost`, its clock and its `gear`) is in Upgrades.swift beside the hot rod's.
 let GAS_BOOST_PRICE = 5.0
-let GAS_BOOST_TIME = 15.0
 let GAS_RUSH = DriveThru.Rush(cap: 11, lane: 11, exit: 14, accel: 26, brake: 30, behind: 8, ahead: 9)
 let GAS_RUSH_DWELL = 0.45
-final class GasBoost {
-    private(set) var left = 0.0
-    func start() { left = GAS_BOOST_TIME }
-    func update(_ dt: Double) { left = max(0, left - dt) }
-    func reset() { left = 0 }
-    func active() -> Bool { left > 0 }
-    func fraction() -> Double { left / GAS_BOOST_TIME }
-}
 
 final class DriveThru {
     /// How fast the lot runs for the taxi, and for whoever is in front of it (drivethru.js `rush`).

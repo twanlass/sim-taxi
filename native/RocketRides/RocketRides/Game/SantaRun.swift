@@ -339,6 +339,8 @@ final class SantaRun {
     /// The grafted group's nodes, found once.
     private struct Nodes {
         let offer: KitNode, present: KitNode?, home: KitNode, santa: KitNode?
+        /// The block people who take the two Santas' places. Only the groups they stand in move.
+        var figures: [Person] = []
         let sleigh: KitNode, tub: KitNode?, team: KitNode?, driver: KitNode?, pools: [KitNode]
         init?(_ kit: Kit) {
             guard let run = kit.node("santa-run"), let offer = kit.node("parcel", under: run),
@@ -352,6 +354,15 @@ final class SantaRun {
             tub = rig.first
             team = rig.count > 1 ? rig[1] : nil
             driver = kit.node("person", under: sleigh)
+            if !PEOPLE_CLASSIC {
+                figures = [santa, driver].compactMap { node in
+                    guard let node, let rig = kit.node("person-rig", under: node) else { return nil }
+                    let figure = Person()
+                    figure.setSanta(true)
+                    figure.skin = BlockSkin(figure, kit: kit, rig: rig)
+                    return figure
+                }
+            }
             pools = ["santa-presents", "santa-ribbons"].compactMap { kit.node($0, under: run) }
         }
     }
@@ -378,7 +389,7 @@ final class SantaRun {
             n.team?.setPosition(0, 0.18 * sin(t * 9), 0)
             n.team?.setEuler(0, 0, 0.03 * sin(t * 9 + 1))
             n.tub?.setEuler(0, 0, rock)
-            n.driver?.setEuler(0, SantaRun.DRIVER_YAW, rock)
+            n.driver?.setEuler(0, SantaRun.DRIVER_YAW, rock, order: PEOPLE_CLASSIC ? "XYZ" : "YXZ")
         }
         let any = presents.contains { $0.phase != "free" }
         for p in n.pools { p.visible = any }

@@ -4,10 +4,11 @@ import { bakeColor, propMaterial, unlitMaterial } from '../util/geo.js';
 import { fillMat, patchProc } from '../city/procmat.js';
 import { PALETTE, jitterColor } from '../palette.js';
 import { cityNetwork } from '../city/roadnet.js';
-import { bridgeSpan, drawbridgeLine, WATER_Y, RAIL_W } from '../city/river.js';
-import { DIR } from '../city/grid.js';
+import { bridgeSpan, drawbridgeLine, waterEdges, DECK_OVERHANG, WATER_Y, RAIL_W } from '../city/river.js';
+import { shoreAt } from '../city/sandbar.js';
+import { DIR, SIDEWALK_EXTRA } from '../city/grid.js';
 import { KERB_H } from '../city/ground.js';
-import { createBridge, abutmentParts } from '../geometry/bridge.js';
+import { createBridge, abutmentParts, ABUT_WALL_CLEAR } from '../geometry/bridge.js';
 import { setClosedLanes } from '../sim/traffic.js';
 import { setBlockedLanes, setStuntLanes } from './route.js';
 import { sinkShadowCaster } from './scene.js';
@@ -61,11 +62,41 @@ const LOWER_SECONDS = 6.0;    // gravity is on its side going down, and the beat
 const BARRIER_SECONDS = 2.2;
 const BARRIER_DROP = THREE.MathUtils.degToRad(88);
 const BARRIER_R = 0.16;
-const BARRIER_POST_H = 1.5;
-// How far back from the abutment the barrier stands. Clear of the deck itself, so a car stopped at
-// it is on the road rather than on the bridge, and clear of the footway so it does not fence the
-// pavement off with the carriageway.
-const BARRIER_SETBACK = 1.6;
+// How far back from the bank the arms come down: over the bank line, which is the leaf's hinge, so a leaf
+// can stand at 70 degrees behind a lowered arm without going through it. It was 1.6, which stood each
+// arm, and the post it hung on, in the near lane of the street along the river.
+const BARRIER_SETBACK = 0.1;
+const ARM_Y = 1.08;
+const ARM_REACH = 0.92;       // how far across the far half of the carriageway the tip gets
+// The hinge drum on the pillar's face that each arm turns in.
+const HINGE_R = 0.32;
+
+// The pillars: a counterweight house on each corner where the bridge's footway meets the walk along the
+// river (Tyler, 2026-12-26, with the corner circled: "move pillar to red"). They used to straddle the
+// bank further out, 1.5 units into the river street and the rest across the walk, where the taxi ran
+// into them. On the corner they are solid, with the walls beside them ramped so a taxi on either
+// pavement is steered round (`drawbridgeWalls`).
+const HOUSE_W = 1.4;          // across the road, x
+const HOUSE_D = 1.1;          // along it, z
+const HOUSE_H = 1.5;
+const HOUSE_CAP = 0.1;        // how far the cap overhangs each face
+const HOUSE_CAP_H = 0.2;
+const HOUSE_X = 0.35;         // in from the deck's kerb
+const HOUSE_Z = 0.15;         // in from the bank
+// **The footway lifts from the water's edge, and the pillars are as big as that allows.** Only the corner
+// over the embankment is fixed (`LEDGE`, to the abutment's face): everything over the water goes up with the
+// leaf. A point that far from the hinge turns on a circle, so the pillar's top far corner has to be inside
+// it: (HOUSE_Z + HOUSE_D + HOUSE_CAP, HOUSE_H + HOUSE_CAP_H) is 2.17 out against 2.25. The pillars were
+// 2.84 tall at first and the fixed corner ran 3.8, 1.65 of it hanging over the water as a stub (Tyler,
+// 2026-12-26: "this part of the concrete looks really janky. Can we include this piece of the sidewalk in
+// the drawbridge fold-up").
+const LEDGE = DECK_OVERHANG + ABUT_WALL_CLEAR;
+// The ramped walls (`drawbridgeWalls`): how far each reaches along the railing, in how many pieces, and
+// the radius of the capsules they are strung from.
+const RAMP_LEN = 7;
+const RAMP_STEPS = 6;
+const RAMP_R = 0.3;
+const RAMP_FILL = 0.65 + (SIDEWALK_EXTRA - 0.75) / 2;   // reaches the railing, however wide the walk
 // The arms' stripes: how wide each one is along the arm, and the slope of its edge. 0.7 is about
 // five pixels at play zoom, the narrowest a stripe stays a stripe rather than a grey blur.
 const STRIPE_W = 0.7;
@@ -81,9 +112,8 @@ const STRIPE_SLANT = 1;
 // slower than that and at play zoom a lamp spends long enough dark to read as switched off.
 const LAMP_PERIOD = 1.0;
 const LAMP_TAIL = 1.0;
-// Where along the arm the two sit, as fractions of its length: in from each end by enough that the
-// lamp's own width stays on the bar.
-const LAMP_AT = [0.1, 0.9];
+// Where along the arm the two sit, as fractions of its length: one over the near kerb, one by the tip.
+const LAMP_AT = [0.16, 0.9];
 // Sized against the camera rather than the bar: at play zoom one unit is ~7.7px, so this is a
 // three-pixel lamp before the bloom spreads it, which is about what a brake pod is.
 const LAMP_R = 0.24;
@@ -191,21 +221,81 @@ function stripedBar(len, dark, light) {
 }
 
 /**
- * The counterweight houses' footprints, as collider boxes (`{cx, cz, hx, hz}`) — the drawing below
- * and free driving's walls (main.js) both read them. One either side of the deck on the hinge bank,
- * and on both banks when the span splits (`stunt`). They stand half on the embankment walk, which is
- * drivable pavement since the river's walls moved out to the railings (`RAIL_WALL`, 2026-12-24), so
- * without these the taxi drove through them.
+ * The pillars' footprints (`{cx, cz, hx, hz}`): one either side of the deck on the hinge bank, and on
+ * both banks when the span splits (`stunt`).
  */
 export function drawbridgeHouses({ stunt = true } = {}) {
   const line = drawbridgeLine();
   if (line === null) return [];
   const span = bridgeSpan(line);
   if (!span) return [];
-  const at = stunt ? [[span.z0, -0.4], [span.z1, 0.4]] : [[span.z0, -0.4]];
-  return at.flatMap(([hz, off]) => [-1, 1].map((sign) => ({
-    cx: span.cx + sign * (span.outer + 0.8), cz: hz + off, hx: 0.8, hz: 1.1,
+  const inX = span.half + HOUSE_X + HOUSE_W / 2;
+  const inZ = HOUSE_Z + HOUSE_D / 2;
+  const at = stunt ? [span.z0 + inZ, span.z1 - inZ] : [span.z0 + inZ];
+  return at.flatMap((cz) => [-1, 1].map((sign) => ({
+    cx: span.cx + sign * inX, cz, hx: HOUSE_W / 2, hz: HOUSE_D / 2,
   })));
+}
+
+/**
+ * The pillars as free driving meets them (Tyler, 2026-12-26: "adjust collision geo to smoothly ramp to
+ * the pillar corner"): capsules for `createCollider`, marked `wall`. Round each pillar runs one line of
+ * them, off the walk's railing `RAMP_LEN` before it, easing out to the pillar's street corner, along its
+ * street face, down its deck face, and easing back to the bridge's railing. So a taxi hugging either
+ * railing is carried out past the pillar instead of meeting a corner of it. A fat one fills the pillar.
+ */
+export function drawbridgeWalls(opts) {
+  const line = drawbridgeLine();
+  const span = line === null ? null : bridgeSpan(line);
+  if (!span) return [];
+  const mid = (span.z0 + span.z1) / 2;
+  const out = [];
+  for (const h of drawbridgeHouses(opts)) {
+    const sx = Math.sign(h.cx - span.cx);       // away from the deck
+    const sz = Math.sign(mid - h.cz);           // away from the street
+    const bank = sz > 0 ? span.z0 : span.z1;
+    // The railings' inner faces, as the river's own walls have them (`createCollider`).
+    const railX = span.outer - RAIL_W * 1.5;
+    const railZ = DECK_OVERHANG - RAIL_W / 2;
+    const faceX = span.half + HOUSE_X;
+    const faceZ = HOUSE_Z;
+    const ease = (u) => (u + u * u * (3 - 2 * u)) / 2;
+    // The walk's railing where the ramp leaves it: with the sandbar the bank is already bending away there
+    // (city/sandbar.js), and a ramp back to the straight line met it in a pocket turning 60 degrees.
+    const shore = shoreAt(span.cx + sx * (faceX + HOUSE_W - RAMP_R + RAMP_LEN));
+    const edges = waterEdges();
+    const walkZ = railZ - (sz > 0 ? edges.z0 - shore.z0 : shore.z1 - edges.z1);
+    const pts = [];
+    // (across from the deck's middle, in from the bank), the capsules' centre line: `RAMP_R` behind the wall.
+    for (let k = RAMP_STEPS; k >= 0; k--) {
+      const u = k / RAMP_STEPS;
+      pts.push([faceX + HOUSE_W - RAMP_R + RAMP_LEN * u, faceZ + (walkZ - faceZ) * ease(u) + RAMP_R]);
+    }
+    for (let k = 0; k <= RAMP_STEPS; k++) {
+      const u = k / RAMP_STEPS;
+      const z = k === 0 ? faceZ + RAMP_R : faceZ + HOUSE_D - RAMP_R + RAMP_LEN * u;
+      pts.push([faceX + (railX - faceX) * ease(u) + RAMP_R, z]);
+      if (k === 0) pts.push([faceX + RAMP_R, faceZ + HOUSE_D - RAMP_R]);
+    }
+    const world = pts.map(([x, z]) => [span.cx + sx * x, bank + sz * z]);
+    for (let k = 0; k + 1 < world.length; k++) {
+      const [a, b] = [world[k], world[k + 1]];
+      out.push({ ax: a[0], az: a[1], bx: b[0], bz: b[1], r: RAMP_R, wall: true });
+    }
+    out.push({ ax: h.cx, az: h.cz, bx: h.cx, bz: h.cz, r: Math.min(HOUSE_W, HOUSE_D) / 2, wall: true });
+    // The pavement cut off behind each ramp is solid too, in three fat ones just inside the wall: a taxi
+    // that came down off a jump behind it would have no way out.
+    const fill = (line) => {
+      const at = [0, 0.3, 0.55, 0.8].map(line).map(([x, z]) => [span.cx + sx * x, bank + sz * z]);
+      for (let k = 0; k < 3; k++) {
+        out.push({ ax: at[k][0], az: at[k][1], bx: at[k + 1][0], bz: at[k + 1][1], r: RAMP_FILL, wall: true });
+      }
+    };
+    const inside = RAMP_FILL + 0.15;
+    fill((u) => [faceX + HOUSE_W - RAMP_R + RAMP_LEN * u, faceZ + (walkZ - faceZ) * ease(u) + inside]);
+    fill((u) => [faceX + (railX - faceX) * ease(u) + inside, faceZ + HOUSE_D - RAMP_R + RAMP_LEN * u]);
+  }
+  return out;
 }
 
 export function createDrawbridge(scene, rng, { replan = null, onLand = null, wet = (mesh) => mesh, stunt = true, armBreak = true, onSnap = null } = {}) {
@@ -241,9 +331,12 @@ export function createDrawbridge(scene, rng, { replan = null, onLand = null, wet
   const leaves = [];
   const pivots = [];
   const halves = split ? [[0, 0.5, 0, span.z0], [0.5, 1, length, span.z1]] : [[0, 1, 0, span.z0]];
+  const ledgeU = LEDGE / length;
   for (const [from, to, pivotZ, hingeZ] of halves) {
     // Split, each leaf's tip is a free end and gets a cap like the span's ends (geometry/bridge.js).
-    const geo = createBridge(span, rng, { range: [from, to], abutments: false, pivotZ, capCut: split });
+    // Its footways start past the fixed ledge at each bank that has pillars (`LEDGE`).
+    const foot = [from === 0 ? ledgeU : from, to === 1 && split ? 1 - ledgeU : to];
+    const geo = createBridge(span, rng, { range: [from, to], foot, abutments: false, pivotZ, capCut: split });
     const leaf = new THREE.Mesh(geo, patchProc(propMaterial()));
     leaf.castShadow = true;
     leaf.receiveShadow = true;
@@ -281,16 +374,28 @@ export function createDrawbridge(scene, rng, { replan = null, onLand = null, wet
     }
   }
 
+  // The fixed ends of the footways, for the pillars to stand on (`LEDGE`). Drawn like a leaf that never lifts.
+  const ledges = (split ? [[0, ledgeU], [1 - ledgeU, 1]] : [[0, ledgeU]])
+    .map((range) => createBridge(span, rng, { range, abutments: false, deck: false }));
+  const ledge = new THREE.Mesh(mergeGeometries(ledges, false), patchProc(propMaterial()));
+  ledges.forEach((g) => g.dispose());
+  ledge.name = 'drawbridge-ledge';
+  ledge.castShadow = true;
+  ledge.receiveShadow = true;
+  sinkShadowCaster(ledge);
+  wet(ledge);
+  group.add(ledge);
+
   // The counterweight house on the hinge bank: the thing a bascule needs, and the thing that says
   // *this* span is the one that moves before it has ever moved. One either side of the deck, clear
   // of the leaf's swing.
   // Split, each bank hinges a leaf and gets a pair of its own.
   for (const h of drawbridgeHouses({ stunt: split })) {
-    const house = new THREE.BoxGeometry(h.hx * 2, 2.6, h.hz * 2);
-    house.translate(h.cx, 1.3, h.cz);
+    const house = new THREE.BoxGeometry(h.hx * 2, HOUSE_H, h.hz * 2);
+    house.translate(h.cx, HOUSE_H / 2, h.cz);
     staticParts.push(bakeColor(house, houseCol));
-    const cap = new THREE.BoxGeometry(h.hx * 2 + 0.3, 0.24, h.hz * 2 + 0.3);
-    cap.translate(h.cx, 2.6 + 0.12, h.cz);
+    const cap = new THREE.BoxGeometry((h.hx + HOUSE_CAP) * 2, HOUSE_CAP_H, (h.hz + HOUSE_CAP) * 2);
+    cap.translate(h.cx, HOUSE_H + HOUSE_CAP_H / 2, h.cz);
     staticParts.push(bakeColor(cap, trimCol));
   }
 
@@ -312,15 +417,19 @@ export function createDrawbridge(scene, rng, { replan = null, onLand = null, wet
   const lampGeo = new THREE.CylinderGeometry(LAMP_R, LAMP_R, LAMP_H, 8);
   const lampOn = new THREE.Color(PALETTE.lightYellow);
   const lampOff = new THREE.Color(PALETTE.gateLampOff);
+  // Both arms turn on the street faces of the -x pillars. (With the single leaf the far bank has no
+  // pillar, and its drum stands alone.)
+  const hingeX = drawbridgeHouses({ stunt: split })[0].cx;
+  const armLen = span.cx + span.half * ARM_REACH - hingeX;
   for (const end of [0, 1]) {
     const z = end === 0 ? span.z0 - BARRIER_SETBACK : span.z1 + BARRIER_SETBACK;
     const arm = new THREE.Group();
     arm.name = 'drawbridge-gate';
-    arm.position.set(span.cx - span.half, BARRIER_POST_H * 0.72, z);
+    arm.position.set(hingeX, ARM_Y, z);
     // Across the whole carriageway rather than one lane of it. A barrier that covered only the
     // approach would be the truthful thing and the unreadable one: at play zoom the road is 62px
     // and half of it is a dash.
-    const len = span.half * 2 * 0.92;
+    const len = armLen;
     // The one draw this used to take for the arm's orange is kept, on the dark stripe, so every
     // `rng` draw after it lands where it did before the arms were repainted.
     const dark = jitterColor(PALETTE.gateStripeDark, rng, { l: 0.02 });
@@ -351,9 +460,14 @@ export function createDrawbridge(scene, rng, { replan = null, onLand = null, wet
     arm.rotation.z = BARRIER_DROP;
     group.add(arm);
 
-    const post = new THREE.BoxGeometry(0.28, BARRIER_POST_H, 0.28);
-    post.translate(span.cx - span.half, BARRIER_POST_H / 2, z);
-    const postMesh = new THREE.Mesh(bakeColor(post, trimCol), propMaterial());
+    // The hinge drum the arm turns in, from a little inside the pillar's face to just proud of the arm.
+    const out = end === 0 ? -1 : 1;
+    const from = (end === 0 ? span.z0 : span.z1) - out * (HOUSE_Z + 0.1);
+    const tip = z + out * (BARRIER_R + 0.08);
+    const drum = new THREE.CylinderGeometry(HINGE_R, HINGE_R, Math.abs(tip - from), 12).toNonIndexed();
+    drum.rotateX(Math.PI / 2);
+    drum.translate(hingeX, ARM_Y, (tip + from) / 2);
+    const postMesh = new THREE.Mesh(bakeColor(drum, dark), propMaterial());
     postMesh.name = 'drawbridge-post';
     postMesh.castShadow = true;
     group.add(postMesh);
@@ -492,7 +606,10 @@ export function createDrawbridge(scene, rng, { replan = null, onLand = null, wet
    * leaf past `DEBRIS_HOLD` is too steep to lie on, and what was on it falls into the channel.
    */
   function groundAt(x, z) {
-    if (Math.abs(x - span.cx) > span.outer || z <= span.z0 || z >= span.z1) return 0;
+    const across = Math.abs(x - span.cx);
+    if (across > span.outer || z <= span.z0 || z >= span.z1) return 0;
+    // The fixed ends of the footways.
+    if (across > span.half && (z < span.z0 + LEDGE || (split && z > span.z1 - LEDGE))) return 0;
     const a = angle();
     if (a > DEBRIS_HOLD) return WATER_Y;
     const reach = leafLen * Math.cos(a);

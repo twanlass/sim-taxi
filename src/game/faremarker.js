@@ -6,7 +6,9 @@ import {
   kickEnvelope, KICK_TIME, KICK_SCALE, KICK_HOP, MARKER_SHAPE, PIE_SLICES,
 } from '../geometry/diamond.js';
 import { createQuestionMark, ROCK_ANGLE, ROCK_RATE } from '../geometry/questionmark.js';
-import { createRiderGlyph } from '../geometry/riderglyph.js';
+import {
+  createRiderGlyph, glyphFloat, TURN_RATE, TURN_ANGLE, TURN_TRAIL, TURN_LEAN, TURN_SWAY,
+} from '../geometry/riderglyph.js';
 import { createTargetRing, RING_Y } from '../geometry/targetring.js';
 import { PALETTE } from '../palette.js';
 import { RIGHT, BILLBOARD } from './camera.js';
@@ -254,12 +256,27 @@ export function createFareMarker(scene, phase = 0) {
   // The question mark's rock, about world Y on top of the billboard turn.
   const rock = new THREE.Quaternion();
   const WORLD_Y = new THREE.Vector3(0, 1, 0);
+  // A glyph's turn and lean, about its own axes under the billboard (riderglyph.js, "How a glyph moves").
+  const turn = new THREE.Quaternion();
+  const turnEuler = new THREE.Euler(0, 0, 0, 'ZYX');
+  /** How far off its resting height the mark hangs: a glyph floats, the pie and the question mark bounce. */
+  const hover = (t) => (glyph?.mesh.visible ? glyphFloat(t) : bounceOffset(t));
   /** Put the question mark (or a glyph) where the crystal is, at the same size, facing the camera. */
   function poseMystery(elapsed) {
     const shown = mystery.mesh.visible ? mystery.mesh : glyph?.mesh.visible ? glyph.mesh : null;
     if (!shown) return;
     shown.position.copy(diamond.mesh.position);
     shown.scale.copy(diamond.mesh.scale);
+    if (shown !== mystery.mesh) {
+      // The step-back stills it, as it does the bob.
+      const still = 1 - bg;
+      const at = (elapsed + phase) * TURN_RATE;
+      const trail = Math.sin(at - TURN_TRAIL) * still;
+      turnEuler.set(0, Math.sin(at) * TURN_ANGLE * still, -trail * TURN_LEAN);
+      shown.quaternion.multiplyQuaternions(BILLBOARD, turn.setFromEuler(turnEuler));
+      shown.position.addScaledVector(RIGHT, trail * TURN_SWAY);
+      return;
+    }
     rock.setFromAxisAngle(WORLD_Y, Math.sin((elapsed + phase) * ROCK_RATE) * ROCK_ANGLE);
     shown.quaternion.multiplyQuaternions(rock, BILLBOARD);
   }
@@ -301,6 +318,9 @@ export function createFareMarker(scene, phase = 0) {
   // A special rider's fixed hue (game/specialriders.js), or null. Locks the crystal and disc out of
   // the urgency scale the way `vipMarked` does — and the disc wears it.
   let fixedHue = null;
+  // ...unless the glyph is an ordinary rider's single head (specialriders.js PLAIN_MARK), whose hue is
+  // fixed too but gives way to a robo-taxi's claim.
+  let plain = false;
   // A robo-taxi has locked on to this rider (Arcade's rider race): the disc wears the robot's cyan
   // instead of the clock's hue, and the crystal keeps the clock. One mark that changes colour rather
   // than a second ring stacked round it (Tyler, 2026-11-26: "duplicative").
@@ -434,10 +454,11 @@ export function createFareMarker(scene, phase = 0) {
      * reads off its slices; only its urgency hue gives way. See `claimed`.
      */
     setClaimed(on) {
-      if (on === claimed || vipMarked || fixedHue) return;
+      if (on === claimed || vipMarked || (fixedHue && !plain)) return;
       claimed = on;
-      const colour = on ? PALETTE.roboGlow : fareColor(level);
+      const colour = on ? PALETTE.roboGlow : fixedHue ?? fareColor(level);
       ring.setColor(colour);
+      glyph?.setColor(colour);
       diamond.setColor(colour);
     },
     /** Put the kerb disc straight into its arrived state — shot mode. See targetring.js. */
@@ -451,6 +472,8 @@ export function createFareMarker(scene, phase = 0) {
     setFill,
     /** What the crystal is showing, for tools with no GL context to read it back from. */
     getFill: () => diamond.getFill(),
+    /** Whether anything stands over the rider: false for the bank's, who waits under the HUD's "!". */
+    hasIcon: () => diamond.mesh.visible || mystery.mesh.visible || Boolean(glyph?.mesh.visible),
     /** Whether the level-change kick is mid-flight — for the headless tools. */
     isKicking: () => kickPending || kickAt !== null,
     /** Likewise the slice knock. */
@@ -523,6 +546,7 @@ export function createFareMarker(scene, phase = 0) {
       // `special` is `{ glyph, colour }` (game/specialriders.js `markOf`): the glyph stands in the
       // crystal's slot and both it and the disc wear the fixed hue, for the life of the fare.
       fixedHue = special?.colour ?? null;
+      plain = Boolean(special?.plain);
       const openColour = fixedHue ?? fareColor(nextLevel, vip);
       diamond.setColor(openColour);
       ring.setColor(openColour);
@@ -583,7 +607,7 @@ export function createFareMarker(scene, phase = 0) {
       // a fare spawns (the loop snapshots its live list before it refills), and shot mode ticks the
       // loop exactly once, so a rider appearing while the seat is full would render one frame, or
       // one screenshot, mid-hop.
-      diamond.mesh.position.set(0, bounceOffset(phase) * (1 - bg), 0);
+      diamond.mesh.position.set(0, hover(phase) * (1 - bg), 0);
       poseMystery(0);
       group.visible = true;
     },
@@ -763,7 +787,7 @@ export function createFareMarker(scene, phase = 0) {
       // backgrounded marker sits still and can still knock.
       diamond.mesh.position.set(
         RIGHT.x * shake,
-        bounceOffset(elapsed + phase) * (1 - bg) + kick * KICK_HOP,
+        hover(elapsed + phase) * (1 - bg) + kick * KICK_HOP,
         RIGHT.z * shake,
       );
       // The kick, the pulse and the pop share the scale channel and simply add: a level change

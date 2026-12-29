@@ -21,8 +21,14 @@ function el(tag, className, text) {
 
 const EXPAND = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg>';
 
-/** `onOpen` / `onClose` are the tap that fills the screen and the one that leaves it. */
-export function createReelFrame({ source, onOpen, onClose }) {
+const CLOSE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg>';
+
+/**
+ * `onOpen` / `onClose` are the tap that fills the screen and the one that leaves it. `printer()` answers
+ * a printer (game/newsprint.js) when the frame is a newspaper photo, `printH` px deep, in ink and with no caption
+ * (Tyler, 2026-12-28: "can we get rid of the highlight captions?").
+ */
+export function createReelFrame({ source, onOpen, onClose, printer = () => null, printH = REEL_H }) {
   const node = el('button', 'reel-frame');
   node.type = 'button';
   node.setAttribute('aria-label', 'Play highlights full screen');
@@ -37,8 +43,12 @@ export function createReelFrame({ source, onOpen, onClose }) {
   const full = el('div');
   full.id = 'reel-full';
   full.hidden = true;
-  const fullCaption = el('span', 'reel-caption');
-  full.append(fullCaption, el('span', 'reel-close', 'Tap to close'));
+  // No words over the picture. The ✕ says how to leave; a tap anywhere does it (the click bubbles).
+  const leave = el('button', 'reel-close');
+  leave.type = 'button';
+  leave.setAttribute('aria-label', 'Close highlights');
+  leave.innerHTML = CLOSE;
+  full.append(leave);
   document.body.append(full);
 
   const ctx = canvas.getContext('2d');
@@ -71,11 +81,11 @@ export function createReelFrame({ source, onOpen, onClose }) {
     onClose();
   }
 
-  function setCaption(target, moment) {
-    target.replaceChildren();
-    if (!moment) return;
-    target.append(el('b', '', moment.label), el('i', '', moment.value));
-    target.animate?.([{ opacity: 0, transform: 'translateX(-10px)' }, { opacity: 1, transform: 'none' }],
+  function setCaption(moment) {
+    caption.replaceChildren();
+    if (!moment || printer()) return;
+    caption.append(el('b', '', moment.label), el('i', '', moment.value));
+    caption.animate?.([{ opacity: 0, transform: 'translateX(-10px)' }, { opacity: 1, transform: 'none' }],
       { duration: 220, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1)' });
   }
 
@@ -84,12 +94,17 @@ export function createReelFrame({ source, onOpen, onClose }) {
     open: () => !full.hidden,
     close,
     /** Copy the frame just drawn. Only in the task that drew it, as polaroid.js. */
-    blit() { ctx.drawImage(source, 0, 0, source.width, source.height, 0, 0, REEL_W, REEL_H); },
+    blit() {
+      const print = printer();
+      const h = print ? printH : REEL_H;
+      if (canvas.height !== h) canvas.height = h;
+      if (print) print.draw(ctx, source, 0, 0, source.width, source.height, REEL_W, h);
+      else ctx.drawImage(source, 0, 0, source.width, source.height, 0, 0, REEL_W, h);
+    },
     /** A cut opened on `moment`; null is the still of the ending showing through. */
     show(moment) {
       node.classList.toggle('is-playing', Boolean(moment));
-      setCaption(caption, moment);
-      setCaption(fullCaption, moment);
+      setCaption(moment);
     },
     reset() {
       close();

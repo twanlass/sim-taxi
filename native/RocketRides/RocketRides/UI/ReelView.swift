@@ -10,16 +10,14 @@ import UIKit
 /// `.reel-caption`: the move and its number, sliding in from the left as its cut opens.
 private struct ReelCaption: View {
     var cut: HUDModel.ReelCut
-    var size: CGFloat
-    var gap: CGFloat
     @State private var arrived = false
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: gap) {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(cut.label).foregroundColor(.white)
             Text(cut.value).foregroundColor(Color(hex: 0xF5C130))
         }
-        .font(.game(size, 700, tabular: true))
+        .font(.game(14, 700, tabular: true))
         .lineLimit(1)
         .shadow(color: .black.opacity(0.65), radius: 1.5, y: 1)
         .shadow(color: .black.opacity(0.4), radius: 6)
@@ -33,25 +31,36 @@ private struct ReelCaption: View {
 struct ReelFrame: View {
     @ObservedObject var model: HUDModel
     var open: () -> Void
+    /// The front page's photo, at this scale of the page: square, in ink, and with no words on it.
+    var printed: CGFloat? = nil
 
     var body: some View {
         ZStack {
             Color.clear
             ReelLayerView().opacity(model.reelCut == nil ? 0 : 1)
         }
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: printed == nil ? 12 : 0, style: .continuous))
         .overlay(alignment: .bottomLeading) {
-            if let cut = model.reelCut {
-                ReelCaption(cut: cut, size: 14, gap: 6).id(cut.serial).padding(.leading, 10).padding(.bottom, 8)
+            if printed == nil, let cut = model.reelCut {
+                ReelCaption(cut: cut).id(cut.serial).padding(.leading, 10).padding(.bottom, 8)
             }
         }
         .overlay(alignment: .topTrailing) {
-            Image(systemName: "arrow.up.left.and.arrow.down.right")
-                .font(.system(size: 11, weight: .bold))
-                .foregroundColor(.white)
-                .frame(width: 24, height: 24)
-                .background(Circle().fill(Color.black.opacity(0.45)))
-                .padding(8)
+            if let k = printed {
+                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                    .font(.system(size: 13 * k, weight: .bold))
+                    .foregroundColor(Color(hex: Press.ink))
+                    .frame(width: 26 * k, height: 26 * k)
+                    .background(RoundedRectangle(cornerRadius: 4 * k).fill(Color(hex: Press.paper)))
+                    .padding(6 * k)
+            } else {
+                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundColor(.white)
+                    .frame(width: 24, height: 24)
+                    .background(Circle().fill(Color.black.opacity(0.45)))
+                    .padding(8)
+            }
         }
         .contentShape(Rectangle())
         // The card under this is one big tap target, so the press stops here.
@@ -63,33 +72,32 @@ struct ReelFrame: View {
     }
 }
 
-/// `#reel-full`: the words over the city, and the tap that puts the card back.
+/// `#reel-full`: nothing over the city but the ✕. A tap anywhere puts the card back.
 struct ReelFullView: View {
-    @ObservedObject var model: HUDModel
     var layout: HUDLayout
     var actions: GameUIActions
 
     var body: some View {
-        let size = min(40, max(24, 0.07 * min(layout.size.width, layout.size.height)))
         ZStack {
             Color.clear
-            if let cut = model.reelCut {
-                ReelCaption(cut: cut, size: size, gap: 10).id(cut.serial)
-                    .padding(.leading, 28 + layout.safe.left)
-                    .padding(.bottom, 24 + layout.safe.bottom)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-            }
-            Text(ReelFullView.CLOSE)
-                .font(.game(15, 500))
-                .foregroundColor(.white)
-                .shadow(color: .black.opacity(0.65), radius: 1.5, y: 1)
-                .padding(.trailing, 28 + layout.safe.right)
-                .padding(.bottom, 28 + layout.safe.bottom)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            ReelCross()
+                .stroke(Color.white, style: StrokeStyle(lineWidth: 3.25, lineCap: .round))
+                .frame(width: 17.5, height: 17.5)
+                // For the white of a snowed-in city.
+                .shadow(color: .black.opacity(0.65), radius: 1, y: 1)
+                .shadow(color: .black.opacity(0.4), radius: 3)
+                .frame(width: 48, height: 48)
+                .padding(.trailing, 16 + layout.safe.right)
+                .padding(.top, 14 + layout.safe.top)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         }
         .frame(width: layout.size.width, height: layout.size.height)
         .contentShape(Rectangle())
         .onTapGesture { actions.closeReel() }
+        .accessibilityElement()
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel("Close highlights")
+        .accessibilityAction { actions.closeReel() }
         #if os(tvOS)
         // ✕ or ○. Once this press has gone round: the card under it hears the same one, and it is
         // only not its own while the reel is still up.
@@ -99,11 +107,16 @@ struct ReelFullView: View {
         }
         #endif
     }
-    #if os(tvOS)
-    private static let CLOSE = "Press ✕ to close"
-    #else
-    private static let CLOSE = "Tap to close"
-    #endif
+}
+
+/// The ✕'s two strokes.
+private struct ReelCross: Shape {
+    func path(in r: CGRect) -> Path {
+        Path { p in
+            p.move(to: CGPoint(x: r.minX, y: r.minY)); p.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
+            p.move(to: CGPoint(x: r.maxX, y: r.minY)); p.addLine(to: CGPoint(x: r.minX, y: r.maxY))
+        }
+    }
 }
 
 /// The Metal layer App.swift renders the reel into while it plays in the card.

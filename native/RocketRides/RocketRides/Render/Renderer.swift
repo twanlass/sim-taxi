@@ -253,7 +253,12 @@ final class Renderer {
     /// (`installNodeGrade`, game/gpufog.js), so the targets are plain unorm, not sRGB.
     static let colorFormat = MTLPixelFormat.bgra8Unorm
     /// r the fill share the occlusion takes down, g the rim line's share (`rimShare`, the paint).
-    static let shareFormat = MTLPixelFormat.rg8Unorm
+    #if os(tvOS)
+    static let shareFormat = MTLPixelFormat.rg8Unorm   // no ink on the TV (`ComicInk.look`), so no wider target
+    #else
+    // b is whose the pixel is, for the ink (Render/Ink.swift); there is no three-channel 8-bit target.
+    static let shareFormat = MTLPixelFormat.rgba8Unorm
+    #endif
     let device: MTLDevice
     private var queue: MTLCommandQueue
     let city: SceneFile
@@ -268,6 +273,8 @@ final class Renderer {
     var garage: GarageShot?
     /// Its blur, for as long as the visit lasts.
     private var focus: GarageFocus?
+    /// Kept once made. On the 2017 Apple TV made with the rest, so the shipped archive holds them.
+    private lazy var focusPipes = GarageFocus.pipes(lib: lib, format: Renderer.colorFormat) { [unowned self] in try built($0) }
     /// Clocks the game advances (main.js `tickRiverWater`, `tickEdgeFog`, the CRT's flicker). Nil
     /// leaves the file's frozen value.
     var waterTime: Float?
@@ -308,7 +315,7 @@ final class Renderer {
                            "uJunctionBand", "uJunctionStyle", "uJunctionMortar", "uJunctionAt", "uJunctionBrick", "uAlbedoView"]
     private var paveBytes: [SIMD4<Float>] = []
     /// The water's uniforms, as `Water` in Shaders.metal lays them out (city/riverwater.js `waterState`).
-    private var waterBytes: [SIMD4<Float>] = Array(repeating: SIMD4<Float>(), count: 21)
+    private var waterBytes: [SIMD4<Float>] = Array(repeating: SIMD4<Float>(), count: 34)
     /// -shadowside 0|1|2: every caster drawn with that side, to test the rule (a parity aid).
     private let shadowCullTest: Int? = UserDefaults.standard.object(forKey: "shadowside") != nil ? UserDefaults.standard.integer(forKey: "shadowside") : nil
 
@@ -316,6 +323,7 @@ final class Renderer {
     private var shadowPipe: MTLRenderPipelineState!
     private var aoPipe: MTLRenderPipelineState!
     private var compositePipe: MTLRenderPipelineState!
+    private var inkPipe: MTLRenderPipelineState!
     /// The bloom (game/gpubloom.js): on when the station's look has it, and only through the frame target.
     private var glow = false
     private var glowFirstPipe: MTLRenderPipelineState!, glowDownPipe: MTLRenderPipelineState!, glowUpPipe: MTLRenderPipelineState!
@@ -564,6 +572,8 @@ final class Renderer {
                 let t = min(max(1 / min(gd.invHalf[0], gd.invHalf[2]) - 3, 0), 1)
                 u.glossK = SIMD4(1 - t * t * (3 - 2 * t), g.finish != nil ? 1 : 0, room ? 1 : 0, 0)
             }
+            u.glossK.w = InkClass.of(name: d.name, top: d.top, transparent: d.transparent, depthWrite: d.depthWrite,
+                                    cutout: d.alphaMap != nil && (d.alphaTest ?? 0) > 0)
             var item = Item(d: d, g: g, u: u, mask: mask, blob: part.blob, map: map, alphaMap: alphaMap, dynamic: dynamic, order: di)
             item.gloss = gloss
             if pi == 0, let k = d.key, let bits = hidesBits[k] { item.hiddenIn = bits }
@@ -628,7 +638,7 @@ final class Renderer {
             }
             let extra: [MTLPixelFormat] = settings.ao ? (glow ? [Renderer.shareFormat, .rgba8Unorm] : [Renderer.shareFormat]) : []
             layers = try WeatherLayers(device: device, lib: lib, colorFormat: Renderer.colorFormat, depthFormat: Renderer.depthFormat, extra: extra,
-                                       samples: settings.msaa)
+                                       samples: settings.msaa, build: built)
         }
         // three's order: opaque, then transparent; within each by renderOrder, and the transparent
         // back to front by the object's own position (WebGLRenderList / RenderList `reversePainterSortStable`).
@@ -657,6 +667,9 @@ final class Renderer {
             func c(_ key: String) -> Float { k[key]?.v.first ?? 0 }
             let br = u["uWaterBridges"]?.rows ?? []
             func row(_ i: Int) -> SIMD4<Float> { i < br.count ? v4(br[i]) : SIMD4<Float>() }
+            // The banks' swells; one nothing is in where a dump has none.
+            let rs = u["uWaterReach"]?.rows ?? []
+            func reach(_ i: Int) -> SIMD4<Float> { i < rs.count ? v4(rs[i]) : SIMD4(-1e5, 1 - 1e5, 0, 0) }
             let edges = a("uWaterEdges"), banks = a("uWaterBanks"), sea = a("uWaterSea")
             let absorb = k["ABSORB"]?.v ?? [0, 0, 0]
             waterBytes = [
@@ -672,7 +685,14 @@ final class Renderer {
                 SIMD4(c("RIM_GLOW_W"), c("SMOOTH_AMP"), c("SMOOTH_DETAIL"), c("EDGE_SOFT")),
                 SIMD4(c("SEA_BED"), c("SEA_RUN_IN"), c("F0"), c("REFLECT_FLOOR")),
                 SIMD4(absorb[0], absorb[1], absorb[2], c("SHINE")),
-                SIMD4(c("GLINT"), c("CAUSTIC"), 0, 0),
+                SIMD4(c("GLINT"), c("CAUSTIC"), c("CAUSTIC_DEEP"), c("CAUSTIC_REACH")),
+                reach(0), reach(1), reach(2),
+                v4(a("uWaterIsle")), v4(a("uWaterIsleLobes")),
+                v4(a("uWaterSand")), v4(a("uWaterShelf")), v4(a("uWaterFoam")),
+                v4(k["TINT_SHALLOW"]?.v ?? [1, 1, 1]), v4(k["TINT_DEEP"]?.v ?? [1, 1, 1]), v4(k["REFLECT_TINT"]?.v ?? [1, 1, 1]),
+                SIMD4(c("REACH_SHOULDER"), c("ISLE_SHELF"), c("BED_LEDGE"), c("BED_SLOPE")),
+                SIMD4(c("CAUSTIC_SCALE"), c("CAUSTIC_STRETCH"), c("FLOW_SPEED"), c("FLOW_SHADE")),
+                SIMD4(c("FLOW_SHEEN"), c("FOAM"), c("FOAM_W"), c("ISLE_ROLL")),
             ]
             if w.style != "smooth" { print("[native] water style \(w.style ?? "?") is not ported; drawing smooth") }
         }
@@ -696,25 +716,28 @@ final class Renderer {
         }
         // Every pipeline up front, as the game's warm-up does: none compiles mid-run.
         let every = draws + Array(kitItems.values)
+        var wants: [Want] = [], asked = Set<String>()
+        func want(_ w: Want) { if asked.insert(key(w)).inserted { wants.append(w) } }
         for (k, it) in every.enumerated() {
-            _ = try pipe(mask: it.mask, gloss: it.gloss, feats: it.feats, blend: it.d.transparent, additive: it.d.blending == 2)
+            want(Want(mask: it.mask, gloss: it.gloss, feats: it.feats, blend: it.d.transparent, additive: it.d.blending == 2, stamp: stamps(it)))
             // A kit mesh can be told to dissolve (`KitNode.dissolve`): its discarding twin too.
             if lite && hsr && k >= draws.count && !it.d.transparent {
-                _ = try pipe(mask: it.mask, gloss: it.gloss, feats: it.feats | 8, blend: false, additive: it.d.blending == 2)
+                want(Want(mask: it.mask, gloss: it.gloss, feats: it.feats | 8, blend: false, additive: it.d.blending == 2))
             }
-            if k % 16 == 0 { progress?("compile", Double(k) / Double(max(1, every.count))) }
         }
         // ...and the mirror's (one attachment), so the first wet frame compiles nothing either.
-        if weatherOn { for it in draws + kitItems.values { _ = try pipe(mask: it.mask, gloss: it.gloss, feats: it.feats, blend: it.d.transparent, additive: it.d.blending == 2, mrt: false, mirror: true) } }
+        if weatherOn { for it in every { want(Want(mask: it.mask, gloss: it.gloss, feats: it.feats, blend: it.d.transparent, additive: it.d.blending == 2, mrt: false, mirror: true)) } }
         // ...and the blended twin of every opaque kit mesh, which a fade draws with (`FADED`).
         for it in kitItems.values where !it.d.transparent {
-            _ = try pipe(mask: it.mask, gloss: it.gloss, feats: it.feats, blend: true, additive: it.d.blending == 2, colorWrite: it.d.colorWrite != false)
-            if weatherOn { _ = try pipe(mask: it.mask, gloss: it.gloss, feats: it.feats, blend: true, additive: it.d.blending == 2, mrt: false, mirror: true) }
+            want(Want(mask: it.mask, gloss: it.gloss, feats: it.feats, blend: true, additive: it.d.blending == 2, colorWrite: it.d.colorWrite != false))
+            if weatherOn { want(Want(mask: it.mask, gloss: it.gloss, feats: it.feats, blend: true, additive: it.d.blending == 2, mrt: false, mirror: true)) }
         }
-        // ...and the route band's `normal` twin, which it wears as a candy cane (`additive`).
+        // ...and the route band's `normal` twin, which it wears as the painted line and as a candy cane (`additive`).
         for it in kitItems.values where it.d.name == "route-line" && it.d.blending == 2 {
-            _ = try pipe(mask: it.mask, gloss: it.gloss, feats: it.feats, blend: true, additive: false, colorWrite: it.d.colorWrite != false)
+            want(Want(mask: it.mask, gloss: it.gloss, feats: it.feats, blend: true, additive: false, colorWrite: it.d.colorWrite != false))
         }
+        try compile(wants) { progress?("compile", $0) }
+        if lite { _ = focusPipes }
         closeArchive()
         if lite && cull { for it in every { tile(it) } }
         let sd = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float, width: mapSize, height: mapSize, mipmapped: false)
@@ -825,22 +848,80 @@ final class Renderer {
     }
 
     /// Is this draw added to what is under it? As its material says, except the route band as a candy
-    /// cane (`uCandy`, pond.z): added to a sunlit road its red came out salmon.
+    /// cane (`uCandy`, pond.z: added to a sunlit road its red came out salmon) or as the painted line (`uPaint`, pond.w).
     private static func additive(_ it: Item, _ u: DrawU) -> Bool {
-        it.d.blending == 2 && !(u.flags & 131072 != 0 && u.pond.z > 0.5)
+        it.d.blending == 2 && !(u.flags & 131072 != 0 && (u.pond.z > 0.5 || u.pond.w > 0))
     }
 
     /// `mirror`: the wet ground's reflection pass (its own single-sampled target); everything else is
     /// the main pass, at the MSAA sample count.
-    private func pipe(mask: UInt32, gloss: UInt8 = 0, feats rawFeats: UInt8 = 15, blend: Bool, additive: Bool = false, colorWrite: Bool = true, mrt mrtOverride: Bool? = nil,
-                      mirror: Bool = false) throws -> MTLRenderPipelineState {
-        let mrt = mrtOverride ?? settings.ao
-        let samples = mirror ? 1 : settings.msaa
-        // Off `lite` these are uniform tests: one pipeline as before. A blended draw and the mirror's
-        // small target hide nothing worth skipping, so they keep the discard and share a pipeline.
-        let feats = lite ? (blend || mirror || !hsr ? rawFeats | 8 : rawFeats) : 15
-        let key = "\(mask)-\(gloss)-\(blend)-\(additive)-\(colorWrite)-\(mrt)-\(samples)" + (lite ? "-f\(feats)" : "")
-        if let p = pipes[key] { return p }
+    private func pipe(mask: UInt32, gloss: UInt8 = 0, feats: UInt8 = 15, blend: Bool, additive: Bool = false, colorWrite: Bool = true, mrt: Bool? = nil,
+                      mirror: Bool = false, stamp: Bool = false) throws -> MTLRenderPipelineState {
+        let w = Want(mask: mask, gloss: gloss, feats: feats, blend: blend, additive: additive, colorWrite: colorWrite, mrt: mrt, mirror: mirror, stamp: stamp)
+        let name = key(w)
+        if let p = pipes[name] { return p }
+        let state = try build(w)
+        pipes[name] = state
+        return state
+    }
+
+    /// What `pipe` is asked for.
+    private struct Want {
+        var mask: UInt32, gloss: UInt8 = 0, feats: UInt8 = 15, blend: Bool, additive = false, colorWrite = true
+        var mrt: Bool? = nil, mirror = false
+        /// Blended, but whose it is written whole (`InkClass.stamps`).
+        var stamp = false
+    }
+    /// Not on `lite`, which has no ink: a pipeline of its own there would be one its archive lacks.
+    private func stamps(_ it: Item) -> Bool { !lite && InkClass.stamps(it.d.name, top: it.d.top, transparent: it.d.transparent, depthWrite: it.d.depthWrite) }
+
+    /// Off `lite` these are uniform tests: one pipeline as before. A blended draw and the mirror's
+    /// small target hide nothing worth skipping, so they keep the discard and share a pipeline.
+    private func wornFeats(_ w: Want) -> UInt8 { lite ? (w.blend || w.mirror || !hsr ? w.feats | 8 : w.feats) : 15 }
+
+    private func key(_ w: Want) -> String {
+        "\(w.mask)-\(w.gloss)-\(w.blend)-\(w.additive)-\(w.colorWrite)-\(w.mrt ?? settings.ao)-\(w.mirror ? 1 : settings.msaa)" + (lite ? "-f\(wornFeats(w))" : "") + (w.stamp ? "-own" : "")
+    }
+
+    /// Every pipeline the game draws with, several at a time: a phone's first launch after an install
+    /// spent 9.8 of its 10.9 s here, one after another (docs/native.md, "Reading a cold launch").
+    /// `lite` stays one at a time: its compiler runs out of memory on a single one of these, and its
+    /// archive's counts are not locked. `-compilers <n>` sets how many; 1 is the old way.
+    private func compile(_ wants: [Want], progress: @escaping (Double) -> Void) throws {
+        let asked = UserDefaults.standard.integer(forKey: "compilers")
+        let lanes = lite || harvest != nil ? 1 : min(wants.count, asked > 0 ? asked : ProcessInfo.processInfo.activeProcessorCount)
+        let began = CACurrentMediaTime()
+        let lock = NSLock()
+        var next = 0, done = 0, failure: Error?
+        var out = [MTLRenderPipelineState?](repeating: nil, count: wants.count)
+        DispatchQueue.concurrentPerform(iterations: max(1, lanes)) { _ in
+            while true {
+                lock.lock()
+                let k = next
+                next += 1
+                let stop = k >= wants.count || failure != nil
+                lock.unlock()
+                if stop { return }
+                let r = Result { try autoreleasepool { try build(wants[k]) } }
+                lock.lock()
+                switch r {
+                case .success(let s): out[k] = s
+                case .failure(let e): failure = e
+                }
+                done += 1
+                progress(Double(done) / Double(wants.count))   // under the lock: the bar never steps back
+                lock.unlock()
+            }
+        }
+        if let failure { throw failure }
+        for (w, s) in zip(wants, out) { pipes[key(w)] = s }
+        NSLog("%@", String(format: "[launch] %d pipelines, %d at a time, in %.3f s", wants.count, lanes, CACurrentMediaTime() - began))
+    }
+
+    /// Touches nothing `compile`'s lanes share off `lite`: the device and the library are thread-safe.
+    private func build(_ w: Want) throws -> MTLRenderPipelineState {
+        let mask = w.mask, gloss = w.gloss, blend = w.blend, additive = w.additive, colorWrite = w.colorWrite
+        let mrt = w.mrt ?? settings.ao, samples = w.mirror ? 1 : settings.msaa, feats = wornFeats(w)
         let c = constants(mask: mask, mrt: mrt, gloss: gloss, feats: feats)
         if UserDefaults.standard.bool(forKey: "pipelog") { print("[pipekey] \(mask) \(gloss) \(feats) \(mrt ? 1 : 0) \(mrt && glow ? 1 : 0) \(weatherOn ? 1 : 0) \(blend ? 1 : 0) \(samples)") }
         let p = MTLRenderPipelineDescriptor()
@@ -863,10 +944,11 @@ final class Renderer {
                 a.sourceAlphaBlendFactor = .one
                 a.destinationAlphaBlendFactor = .oneMinusSourceAlpha
             }
+            // Whose a pixel is does not blend: half a puff of smoke over a car's bumper came out as the police.
+            if mrt && w.stamp { p.colorAttachments[1].isBlendingEnabled = false }
+            else if mrt && colorWrite { p.colorAttachments[1].writeMask = [.red, .green, .alpha] }
         }
-        let state = try built(p)
-        pipes[key] = state
-        return state
+        return try built(p)
     }
 
     // MARK: - The shipped pipelines (docs/native.md, "The first launch on the 2017 Apple TV")
@@ -963,6 +1045,12 @@ final class Renderer {
         q.fragmentFunction = try lib.makeFunction(name: "fs_composite", constantValues: c)
         q.colorAttachments[0].pixelFormat = Renderer.colorFormat
         compositePipe = try built(q)
+        #if !os(tvOS)   // no ink there, nor in its shaders (`useInk`), which `-lite 1` runs here
+        if !lite {
+            q.fragmentFunction = try lib.makeFunction(name: "fs_composite_ink", constantValues: c)
+            inkPipe = try built(q)
+        }
+        #endif
         q.fragmentFunction = try lib.makeFunction(name: "fs_sharpen", constantValues: c)
         sharpenPipe = try built(q)
         q.colorAttachments[0].pixelFormat = .rgba16Float
@@ -1190,8 +1278,8 @@ final class Renderer {
             SIMD2(min(max(r / spanX, lo / halfW), hi / halfW), min(max(r / spanY, lo / halfH), hi / halfH))
         }
         let tight = a?.ringTight ?? 0.4, broad = a?.ringBroad ?? 1
-        let cam = view.camera!
-        let depthScale = (cam.far ?? 1400) - (cam.near ?? 1)
+        // Off the camera the frame was drawn with: the garage's depth is 124 units deep and the city's 1,399.
+        let depthScale = camera.map { $0.far - $0.near } ?? (view.camera!.far ?? 1400) - (view.camera!.near ?? 1)
         let passes = view.look?.passes
         var u = AOU(tight: ring(tight), broad: ring(broad), tightWorld: tight, broadWorld: broad, depthScale: depthScale,
                     strength: passes?.ao == false || Renderer.flagOff("occlusion") ? 0 : (a?.strength ?? 0.45), falloff: a?.falloff ?? 1.15, maxDepthDiff: a?.maxDepthDiff ?? 2)
@@ -1362,6 +1450,15 @@ final class Renderer {
         }
         return BakedMesh(positions: read(it.g.position), normals: read(it.g.normal), colors: read(it.g.color))
     }
+    /// The same of one node's own mesh; nil for one with no paint of its own.
+    func bakedMesh(_ node: KitNode) -> BakedMesh? {
+        guard let k = node.draw, let it = kitItems[k], it.d.vertexColors == true, it.d.instanced != true else { return nil }
+        let n = it.g.vertices * 3
+        func read(_ at: Int) -> [Float] {
+            Array(UnsafeBufferPointer(start: it.blob.contents().advanced(by: at).bindMemory(to: Float.self, capacity: n), count: n))
+        }
+        return BakedMesh(positions: read(it.g.position), normals: read(it.g.normal), colors: read(it.g.color))
+    }
     private struct GeoSlot { var buffer: MTLBuffer; var vertices = 0; var indices = 0; var nrm = 0, col = 0, alpha = 0, index = 0; var hasAlpha = false }
     private var geoBuffers: [String: [GeoSlot?]] = [:]
     private var geoNow: [String: GeoSlot] = [:]
@@ -1429,7 +1526,13 @@ final class Renderer {
         frameSlot = (frameSlot + 1) % 3
         for (name, rings) in dynBuffers {
             guard var set = instances[name] else { dynCounts[name] = nil; continue }
-            if lite && cull { Renderer.dropEmpty(&set) }
+            if inkPipe != nil, ComicInk.look != nil, let cab = instances["carPoliceCab"],
+               let per = InkClass.perCar(name, wheels: max(1, (instances["carWheels"]?.count ?? 0) / max(1, cab.count))) {
+                InkClass.stamp(&set, per: per, cab: cab)
+            }
+            // Past its buffer (the photographers' cars, in slots beyond the traffic's own) a pool has to be
+            // packed whatever the cull says, or the live cars at its end are the ones cut off.
+            if lite && cull || set.count > (dynCapacity[name] ?? 0) { Renderer.dropEmpty(&set) }
             let n = min(set.count, dynCapacity[name] ?? 0, set.matrices.count / 16)
             dynCounts[name] = n
             if n == 0 { continue }
@@ -1467,8 +1570,8 @@ final class Renderer {
         gather(f.viewProj)
         // The weather's block and maps for this frame (nil off, or before the game has handed any).
         let inputs = weatherOn ? weather : nil
-        var wu = inputs.map { WeatherUBytes($0.look) }
-        var maps: (wet: MTLTexture, tracks: MTLTexture)?
+        var wu = inputs.map { WeatherUBytes($0.look, paint: $0.paint) }
+        var maps: WeatherMaps?
         if let inputs, let layers, wu != nil {
             maps = layers.upload(inputs, slot: frameSlot)
             wu!.view = f.view
@@ -1477,7 +1580,7 @@ final class Renderer {
             wu!.lens.z = Float(renderW) / Float(renderH)
             if let ph = pointsHigh, ph > 0 { wu!.splashB.z = Float(renderH) / ph }
             // Let go of the game's arrays now they are on the GPU, so its next write copies nothing.
-            weather!.wetMap = []; weather!.tracks = []
+            weather!.wetMap = []; weather!.tracks = []; weather!.trail = []
         }
 
         if settings.shadows {
@@ -1587,7 +1690,7 @@ final class Renderer {
             if let runs, runs.isEmpty { continue }
             var uu = u
             let blended = it.d.transparent || u.flags & Renderer.FADED != 0
-            let pipe = try! self.pipe(mask: it.mask, gloss: it.gloss, feats: it.feats | (Item.kills(u) ? 8 : 0), blend: blended, additive: Renderer.additive(it, u), colorWrite: it.d.colorWrite != false)
+            let pipe = try! self.pipe(mask: it.mask, gloss: it.gloss, feats: it.feats | (Item.kills(u) ? 8 : 0), blend: blended, additive: Renderer.additive(it, u), colorWrite: it.d.colorWrite != false, stamp: stamps(it))
             if pipe !== current { e.setRenderPipelineState(pipe); current = pipe }
             // three writes depth from a transparent material too, unless it says not to; a fade
             // switches it off with `transparent`.
@@ -1651,9 +1754,11 @@ final class Renderer {
                 passDone("bloom")
             }
 
-            // In the garage what stands well behind or in front of the taxi is out of focus.
-            if garage == nil { focus = nil } else if focus == nil { focus = GarageFocus(device: device, lib: lib, format: Renderer.colorFormat) }
-            let shown = garage.flatMap { focus?.encode(cb, frame: frameTex, depth: depthTex, shot: $0) } ?? frameTex
+            // In the garage what stands well behind or in front of the taxi is out of focus, unless it is inked: a
+            // line is drawn off the depth, so it would lie sharp over the blur (gpuframe.js, the same).
+            let ink = inkPipe == nil ? nil : garage == nil ? ComicInk.look : ComicInk.look?.indoors
+            if garage == nil { focus = nil } else if focus == nil { focus = focusPipes.map { GarageFocus(device: device, pipes: $0) } }
+            let shown = ink != nil ? frameTex : garage.flatMap { focus?.encode(cb, frame: frameTex, depth: depthTex, shot: $0) } ?? frameTex
 
             // While the glass is wet the frame ends in a target of the lens's own (main.js L809-817).
             let lens = inputs?.look.lensOn == true && wu != nil ? layers : nil
@@ -1664,7 +1769,12 @@ final class Renderer {
             cp.colorAttachments[0].storeAction = .store
             let ce = cb.makeRenderCommandEncoder(descriptor: cp)!
             ce.label = "composite"
-            ce.setRenderPipelineState(compositePipe)
+            if let ink, let inkPipe {
+                let spanX = 2 / projection(aspect: Float(renderW) / Float(renderH)).columns.0.x
+                var k = ComicInk.uniforms(ink, w: renderW, h: renderH, points: pointsHigh ?? Float(renderH), spanX: spanX, viewProj: f.viewProj)
+                ce.setRenderPipelineState(inkPipe)
+                ce.setFragmentBytes(&k, length: MemoryLayout<InkU>.stride, index: 1)
+            } else { ce.setRenderPipelineState(compositePipe) }
             a.sharpen = sharpen
             ce.setFragmentBytes(&a, length: MemoryLayout<AOU>.stride, index: 0)
             ce.setFragmentTexture(shown, index: 0)
@@ -2156,7 +2266,7 @@ final class Renderer {
 
     /// Every weather binding a lit pipeline declares, so none is ever missing: the block (or a
     /// neutral one before the game has handed any), the maps, the mirror (or a blank texel).
-    private func bindWeather(_ e: MTLRenderCommandEncoder, wu: inout WeatherUBytes?, maps: (wet: MTLTexture, tracks: MTLTexture)?, mirror: MTLTexture?) {
+    private func bindWeather(_ e: MTLRenderCommandEncoder, wu: inout WeatherUBytes?, maps: WeatherMaps?, mirror: MTLTexture?) {
         guard let layers else { return }
         var block = wu ?? WeatherUBytes(LookState())
         e.setVertexBytes(&block, length: MemoryLayout<WeatherUBytes>.stride, index: 12)
@@ -2165,13 +2275,14 @@ final class Renderer {
         e.setFragmentTexture(maps?.wet ?? layers.blank, index: 5)
         e.setFragmentTexture(mirror ?? layers.blank, index: 6)
         e.setFragmentTexture(maps?.tracks ?? layers.blank, index: 7)
+        e.setFragmentTexture(maps?.trail ?? layers.blank, index: 10)
     }
 
     /// The mirror (rain.js L437-455): the frame's draws from `Rain.mirrorCamera`, into a target half
     /// the frame's size, cleared to the mood's sky. The sky dome, the lamp pools, the route band and
     /// the seen-through outlines are left out; the wet level is 0 so the mirror has no mirror in it;
     /// the shadow map is this frame's; no AO and no bloom (one attachment).
-    private func encodeMirror(_ cb: MTLCommandBuffer, _ f: FrameU, _ wuIn: WeatherUBytes, _ maps: (wet: MTLTexture, tracks: MTLTexture),
+    private func encodeMirror(_ cb: MTLCommandBuffer, _ f: FrameU, _ wuIn: WeatherUBytes, _ maps: WeatherMaps,
                               sky: SIMD3<Float>, w: Int, h: Int) {
         guard let layers else { return }
         // `lite`: a quarter of the frame each way rather than half (7.6 ms of a wet frame on the A10X);
@@ -2405,7 +2516,18 @@ final class Renderer {
     /// When a refresh of the screen was, and how long one lasts, for the log's `held`.
     func refresh(at t: CFTimeInterval, every d: CFTimeInterval) { stats.refresh(at: t, every: d) }
 
-    func frame(layer: CAMetalLayer) {
+    /// `print`: through the front page's ink on the way (Render/Print.metal). The pipeline is built by the
+    /// first photo, and a frame it cannot be built for is shown as it is.
+    private var printSource: MTLTexture? = nil
+    private lazy var printPipe: MTLRenderPipelineState? = {
+        let d = MTLRenderPipelineDescriptor()
+        d.vertexFunction = lib.makeFunction(name: "vs_print")
+        d.fragmentFunction = lib.makeFunction(name: "fs_print")
+        d.colorAttachments[0].pixelFormat = Renderer.colorFormat
+        return try? device.makeRenderPipelineState(descriptor: d)
+    }()
+
+    func frame(layer: CAMetalLayer, print: Bool = false) {
         recover()
         guard inFlight.wait(timeout: .now() + 0.1) == .success else { faults.waited(); return }
         if let req = stillRequest {
@@ -2418,7 +2540,28 @@ final class Renderer {
         let w = drawable.texture.width, h = drawable.texture.height
         let rw = settings.metalFX ? Int((CGFloat(w) * settings.scale / layer.contentsScale).rounded()) : w
         let rh = settings.metalFX ? Int((CGFloat(h) * settings.scale / layer.contentsScale).rounded()) : h
-        encode(cb, target: drawable.texture, renderW: rw, renderH: rh)
+        if print, let printPipe {
+            if printSource == nil || printSource!.width != w || printSource!.height != h {
+                let td = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Renderer.colorFormat, width: w, height: h, mipmapped: false)
+                td.usage = [.renderTarget, .shaderRead, .shaderWrite]   // shaderWrite: MetalFX's output, when on
+                td.storageMode = .private
+                printSource = device.makeTexture(descriptor: td)
+            }
+            encode(cb, target: printSource ?? drawable.texture, renderW: rw, renderH: rh)
+            let pd = MTLRenderPassDescriptor()
+            pd.colorAttachments[0].texture = drawable.texture
+            pd.colorAttachments[0].loadAction = .dontCare
+            pd.colorAttachments[0].storeAction = .store
+            if let printSource, let e = cb.makeRenderCommandEncoder(descriptor: pd) {
+                e.label = "print"
+                e.setRenderPipelineState(printPipe)
+                e.setFragmentTexture(printSource, index: 0)
+                e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+                e.endEncoding()
+            }
+        } else {
+            encode(cb, target: drawable.texture, renderW: rw, renderH: rh)
+        }
         if faultPlan != nil { faultOnPurpose(cb) }
         let stats = self.stats
         #if targetEnvironment(simulator)

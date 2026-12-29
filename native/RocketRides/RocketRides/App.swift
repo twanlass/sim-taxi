@@ -140,6 +140,7 @@ final class GameView: UIView {
         guard (settings.live || renderer.kit != nil) && !UserDefaults.standard.bool(forKey: "frozen") else { return (renderer, nil) }
         do {
             let game = try Game(kit: renderer.kit, runSeed: runSeed)
+            game.bake = { [unowned renderer] in renderer.bakedMesh($0) }
             progress?("traffic", 0)
             game.fastWeatherSetting = { GameSettings.shared.get().fastWeather }
             dollarStore = { GameSettings.shared.get().dollarStore }
@@ -535,6 +536,7 @@ final class GameView: UIView {
             t2 = CACurrentMediaTime()
             syncRenderer()
             askForStill(game)
+            askForPaper(game)
             t3 = CACurrentMediaTime()
         }
         // Under a shut iris the screen is black: draw nothing. Asking for a drawable there is also
@@ -555,8 +557,9 @@ final class GameView: UIView {
         } else if let reels = game?.crash?.reels, reels.active, !reels.full {
             // The highlight reel in the run-end card (Game/ReelWire.swift): the city into the card's own
             // layer, and nothing into this one, which is behind the blackout. Nothing at all on the still.
-            if reels.showing, let card = ReelLayerUIView.current, card.ready { renderer?.frame(layer: card.metalLayer) }
-        } else if (!GameUI.shared.model.irisShut || game?.crash?.reels?.full == true) && !SplashDirector.shared.hidesGame {
+            if reels.showing, let card = ReelLayerUIView.current, card.ready { renderer?.frame(layer: card.metalLayer, print: reels.onPaper) }
+        } else if (!GameUI.shared.model.irisShut || game?.crash?.reels?.full == true) && !SplashDirector.shared.hidesGame
+                    && !(GameUI.shared.model.paperUp && GameUI.shared.model.paperCity != nil && game?.crash?.reels?.full != true) {
             // Under the startup screen's opaque black, once its warm frames are drawn, nothing.
             renderer?.frame(layer: metalLayer)
         }
@@ -586,6 +589,29 @@ final class GameView: UIView {
         let outW = Int(min(RunEndStill.WIDTH, Double(crop.width)))
         let outH = Int((Double(outW) / RunEndStill.ASPECT).rounded())
         renderer.stillRequest = .init(crop: crop, outW: outW, outH: outH) { [weak crash] image in crash?.still = image }
+    }
+
+    /// The front page's two pictures (UI/FrontPageView.swift), off one frame drawn as `askForStill`'s is: the
+    /// whole city, to stand behind the page, and the photo, which is the iris's still where the ending had
+    /// one and the middle of this frame where it did not.
+    private var paperAsked = 0
+    private func askForPaper(_ game: Game) {
+        let model = GameUI.shared.model
+        guard model.paperUp, let id = model.runEnd?.id, id != paperAsked, let renderer, bounds.width > 0 else { return }
+        paperAsked = id
+        let ds = metalLayer.drawableSize, still = game.crash?.still
+        let outW = Int(min(1748, ds.width)), outH = Int((Double(outW) * ds.height / ds.width).rounded())
+        renderer.stillRequest = .init(crop: CGRect(origin: .zero, size: ds), outW: outW, outH: outH) { city in
+            guard let city, model.runEnd?.id == id else { return }
+            model.paperCity = UIImage(cgImage: city)
+            // polaroid.js `STILL_CROP`: six tenths of the height, 16:10, off the middle.
+            let h = 0.6 * Double(city.height), w = min(Double(city.width), h * RunEndStill.ASPECT)
+            let middle = CGRect(x: (Double(city.width) - w) / 2, y: (Double(city.height) - h) / 2, width: w, height: h)
+            DispatchQueue.global(qos: .userInitiated).async {
+                let photo = (still ?? city.cropping(to: middle)).flatMap(printed).map { UIImage(cgImage: $0) }
+                DispatchQueue.main.async { if model.runEnd?.id == id { model.paperPhoto = photo } }
+            }
+        }
     }
 
     /// Hands the frame's state to the renderer: the vehicles' instances and the game's camera.
@@ -625,6 +651,8 @@ final class GameView: UIView {
                 let card = reels?.active == true && reels?.full == false ? ReelLayerUIView.current : nil
                 renderer.pointsHigh = Float((card ?? self).bounds.height)
             }
+            let taxi = game.traffic.taxi
+            ComicInk.step(x: taxi.x, z: taxi.z, loco: taxi.boost && !taxi.boostEasing && !taxi.crashed, clock: game.waterTime)
             renderer.garage = game.garageShot
             if let shot = game.garageShot {
                 // Indoors: its own camera and lamp, and none of the city's weather or lamps.

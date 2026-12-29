@@ -9,13 +9,15 @@ import { LOGO_GLYPHS } from './logoglyphs.js';
  *
  * **The letters are the font's own outlines**, baked out of the shipped woff2 by
  * tools/logo-glyphs.py into src/game/logoglyphs.js — data, not a loader, like every other mesh here.
- * The curves are flattened to a few facets each, which is what makes them read as this city's.
+ * The curves are flattened finely enough that no facet shows, in the outline or in the shading.
  *
  * **Every letter is cut into the pieces it breaks into before it is ever drawn.** Two straight cuts
  * through each glyph, at angles of its own, split it into cells (`clipPolygon`), and each connected
- * run of a cell is one slab. So the intact word and the wreckage are the same meshes: nothing is
- * swapped out on the frame of the hit, and a piece flying off is visibly the piece that was there,
- * broken along a clean line. The slabs are extruded by hand (`extrudeTriangles`) rather than by
+ * run of a cell is one slab, so a piece flying off is visibly the piece that was there, broken along a
+ * clean line. **A letter nobody has hit is one uncut slab** (`letter.geometry`), and its pieces take its
+ * place on the frame the first of them is knocked loose (`isWhole`). The pieces used to stand in for the
+ * whole letter, and two slabs that only touch let the black through in pinholes: a dotted crack across
+ * every letter from the first frame, before anything had hit it. The slabs are extruded by hand (`extrudeTriangles`) rather than by
  * `ExtrudeGeometry` because a piece is a set of triangles from the glyph's own triangulation, not a
  * shape with an outline — and its break faces are walls like any other edge, hidden behind the front
  * faces until the pieces part.
@@ -48,7 +50,7 @@ export const LOGO_YAW = 0.15;
 /**
  * Where the walls stop shading round and start to crease: two walls of the outline that meet at less
  * than this turn share a normal at their corner. Measured over the baked outlines: a flattened curve
- * turns under 20° from facet to facet (three facets a quadratic), and the gentlest real corner is
+ * turns under 7° from facet to facet (nine facets a quadratic), and the gentlest real corner is
  * 50° (most are 90°), so 35° smooths every bowl and keeps every corner — and a break face, which
  * meets the outline wherever its cut fell, keeps its crease unless the cut ran nearly along it. The front and back faces keep their own flat normal:
  * smoothed into the walls as well, the whole letter shaded like a pillow and the edge between face
@@ -80,7 +82,7 @@ function inside(pt, poly) {
 }
 
 /** A glyph's outlines as triangles, every one wound counter-clockwise. */
-function glyphTriangles(glyph) {
+export function glyphTriangles(glyph) {
   const contours = glyph.contours.map((c) => c.map(([x, y]) => new THREE.Vector2(x, y)));
   // TrueType winds outer contours clockwise and holes the other way.
   const outers = contours.filter((c) => area2(c) < 0).map((c) => ({ outline: c.slice().reverse(), holes: [] }));
@@ -121,6 +123,27 @@ const edgeKey = (p, q) => {
   return a < b ? `${a}|${b}` : `${b}|${a}`;
 };
 
+/**
+ * The corners of `pts` nothing else is outside of. A slab's lowest and highest point is always one of
+ * these, and the debris turns every one of them every step, so the rest of a fine outline is left out.
+ */
+function convexHull(pts) {
+  const sorted = [...new Map(pts.map((p) => [key(p), p])).values()].sort((a, b) => a.x - b.x || a.y - b.y);
+  const half = (list) => {
+    const out = [];
+    for (const p of list) {
+      while (out.length > 1) {
+        const [a, b] = out.slice(-2);
+        if ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x) > 0) break;
+        out.pop();
+      }
+      out.push(p);
+    }
+    return out.slice(0, -1);
+  };
+  return [...half(sorted), ...half(sorted.reverse())];
+}
+
 /** Splits a cell's triangles into the runs of it that touch, each one a piece of its own. */
 function components(tris) {
   const parent = tris.map((_, i) => i);
@@ -147,7 +170,7 @@ function components(tris) {
  * wall on every edge no other triangle in the set shares. For a counter-clockwise edge p to q the
  * outside is on the right, so the wall is wound (p front, p back, q back) to face it.
  */
-function extrudeTriangles(tris, depth) {
+export function extrudeTriangles(tris, depth) {
   const z = depth / 2;
   const pos = [];
   const push = (...vs) => { for (const [x, y, w] of vs) pos.push(x, y, w); };
@@ -212,7 +235,8 @@ function extrudeTriangles(tris, depth) {
 }
 
 /**
- * Builds the pieces in world space: each one's geometry centred on its own middle, where it sits
+ * Builds the word in world space: each letter's uncut slab, centred on `letter.centre`, and the pieces
+ * it breaks into: each one's geometry centred on its own middle, where it sits
  * when the word is whole, and the hull corners its floor contact is measured from.
  * Pure THREE, no materials — the splash colours them; the probe only needs where they are.
  * `base` is the bottom line's baseline above the floor.
@@ -232,6 +256,10 @@ export function buildLogo(base) {
       letter.centre.set((pen + glyph.w / 2) * CAP, (baseline + 0.5) * CAP, 0).applyQuaternion(turn);
       letter.centre.y += base;
       letters.push(letter);
+      const whole = glyphTriangles(glyph);
+      letter.quat = turn.clone();
+      letter.geometry = extrudeTriangles(whole.map((t) => t.map((p) => new THREE.Vector2(
+        (p.x - glyph.w / 2) * CAP, (p.y - 0.5) * CAP))), DEPTH).geometry;
 
       // Two cuts through the middle of the glyph, roughly a cross but never square to the strokes,
       // so a stem breaks on a slant. A narrow I gets the one, across it.
@@ -242,7 +270,7 @@ export function buildLogo(base) {
         const a2 = a1 + Math.PI / 2 + rng.jitter(0.35);
         cuts.push(new THREE.Vector2(Math.sin(a2), Math.cos(a2)));
       }
-      let cells = [glyphTriangles(glyph).map((t) => t)];
+      let cells = [whole];
       for (const n of cuts) {
         const c = n.dot(mid);
         const next = [];
@@ -281,7 +309,7 @@ export function buildLogo(base) {
             (p.x - middle.x) * CAP, (p.y - middle.y) * CAP)));
           const { geometry, rim } = extrudeTriangles(local, DEPTH);
           const hull = [];
-          for (const p of rim) for (const zz of [-DEPTH / 2, DEPTH / 2]) hull.push(new THREE.Vector3(p.x, p.y, zz));
+          for (const p of convexHull(rim)) for (const zz of [-DEPTH / 2, DEPTH / 2]) hull.push(new THREE.Vector3(p.x, p.y, zz));
           const home = new THREE.Vector3((pen + middle.x) * CAP, (baseline + middle.y) * CAP, 0).applyQuaternion(turn);
           home.y += base;
           letter.pieces.push(pieces.length);
@@ -451,5 +479,7 @@ export function createDebris(logo, seed = 0x10605) {
     /** Every piece is loose and lying still on the floor. */
     settled: () => state.every((s) => s.loose && s.grounded && s.vel.length() < 0.5),
     lowest,
+    /** Nothing has hit this letter yet, so it is drawn as its one uncut slab. */
+    isWhole: (letter) => letter.pieces.every((i) => !state[i].loose),
   };
 }

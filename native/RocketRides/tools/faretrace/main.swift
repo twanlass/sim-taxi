@@ -65,7 +65,35 @@ let net = try RoadNet.load(URL(fileURLWithPath: args.count > 1 ? args[1] : "Data
 cityNet = net
 try FareCity.load(URL(fileURLWithPath: args.count > 2 ? args[2] : "Data/fares.json"))
 let seed = 296
-// A third argument, a kit: check the fare board's nodes are all in it by name, pose one frame, stop.
+// `faretrace Data/sim.json Data/fares.json spill`: two robo-taxis rammed on one spot, 200 times over. No two
+// riders may be sent to one corner, nor a new one spawned onto it while they are still in the air.
+if args.count > 3, args[3] == "spill" {
+    var spills = 0, shared = 0
+    for run in 0..<200 {
+        var options = FareSystem.Options()
+        options.race = { true }
+        let fares = FareSystem(Rng(run + 55), options)
+        setFareSeconds(9999)
+        let traffic = Traffic(net: net, rng: Rng(run + 44), count: 2)
+        let taxi = traffic.taxi, robo = traffic.cars.first { $0 !== taxi }!
+        fares.state.delivered = 1
+        var rides: [FareRide] = []
+        var spilled = false
+        for _ in 0..<(60 * 30) {
+            _ = fares.update(1.0 / 60, taxi)
+            if rides.count < 2, let fare = fares.stealable().first, let ride = fares.steal(fare, robo) { rides.append(ride) }
+            if !spilled, rides.count == 2, rides.allSatisfy({ $0.aboard }) {
+                for ride in rides where fares.robotSpill(ride, robo, taxi) != nil { spills += 1 }
+                spilled = true
+            }
+            let up = fares.slots.filter { $0.marker.groupVisible }.map { $0.marker.anchorPoint() }
+            if up.indices.contains(where: { a in up[..<a].contains { hypot($0.x - up[a].x, $0.z - up[a].z) < 3 } }) { shared += 1; break }
+        }
+    }
+    print("spill: \(spills) riders tipped out, \(shared) of 200 runs with two marks on one corner")
+    exit(spills > 0 && shared == 0 ? 0 : 1)
+}
+// A third argument, a kit: check that no baked rider icon shows, and the fare board's nodes are all in it by name, pose one frame, stop.
 if args.count > 3 {
     let kit = try Kit.load(URL(fileURLWithPath: args[3]))
     let pose = FaresPose(kit: kit)
@@ -74,12 +102,16 @@ if args.count > 3 {
     _ = fares.update(1.0 / 60, car)
     pose.pose(fares)
     let parts = pose.nodes.compactMap { $0 }.map { n in
-        [n.chest, n.legL, n.legR, n.armL, n.armR, n.shinL, n.shinR, n.foreL, n.foreR, n.bagPivot, n.curse, n.crystal, n.mystery,
+        [n.figure.chest, n.figure.legL, n.figure.legR, n.figure.armL, n.figure.armR, n.figure.shinL, n.figure.shinR, n.figure.foreL,
+         n.figure.foreR, n.figure.bagPivot, n.curse, n.crystal, n.mystery,
          n.destRing?.rim, n.destRing?.fill, n.destRing?.sweep, n.destRing?.dot, n.kerbRing?.rim, n.kerbRing?.fill, n.kerbRing?.sweep, n.kerbRing?.dot]
             .filter { $0 == nil }.count
     }
+    // A head the bake caught over a rider must not show: the app draws its own.
+    let stray = pose.nodes.compactMap { $0 }.flatMap { kit.children(of: $0.marker) }.filter { $0.name.hasPrefix("glyph-") && $0.visible }.count
+    if stray > 0 { print("kit: \(stray) baked rider icons still showing"); exit(1) }
     let n0 = pose.nodes[0]
-    print("kit: slots missing \(pose.missing), parts missing per slot \(parts), figure meshes \(n0?.meshes.count ?? -1), robber kit \(n0?.robberKit.count ?? -1), santa kit \(n0?.santaKit.count ?? -1), luggage \(n0?.luggage.keys.sorted() ?? []), curse layers \(n0?.curseLayers.count ?? -1)")
+    print("kit: slots missing \(pose.missing), parts missing per slot \(parts), figure meshes \(n0?.figure.meshes.count ?? -1), robber kit \(n0?.figure.robberKit.count ?? -1), santa kit \(n0?.figure.santaKit.count ?? -1), luggage \(n0?.figure.luggage.keys.sorted() ?? []), curse layers \(n0?.curseLayers.count ?? -1)")
     exit(0)
 }
 
@@ -249,7 +281,7 @@ do {
               ("along", ints(findRouteAlong(from, street, target))),
               ("chain", r(chainSeconds(from, [(target.i, target.j, nil), (via.i, via.j, d2), (t2.i, t2.j, nil)]))),
               ("carry", ints(carried?.route)), ("carryOnward", i(carried?.onward)),
-              ("secs", r(found.map { estimateSeconds($0.steps, from.d) })), ("turns", i(found.map { countTurns($0.steps, from.d) }))])
+              ("secs", r(found.map { estimateSeconds($0.steps, from.d, from.j) })), ("turns", i(found.map { countTurns($0.steps, from.d) }))])
     }
     setRoadworkLanes([])
     setBlockedLanes([])
@@ -294,6 +326,10 @@ do {
                         ("tris", .a(BAND_HALF_WIDTHS.map { w in .a(bandTriangles(pts, w).flatMap { $0 }.map { v in .a([.i(v.k), r(v.ox), r(v.oz), r(v.side), r(v.pinch)]) }) })),
                     ])))
                 }
+                // The painted line down the same trip, bent to the corner its disc stands on.
+                let bare = routePath(car, found, onward: false)
+                row.append(("line", found == nil || bare.pts.count < 2 ? .null
+                    : .a(wigglePath(bendTo(bare, cornerFor(target.i, target.j), RING_R)).pts.map { .a([r($0.x), r($0.z), r(deckFacetAt($0.x, $0.z))]) })))
                 emit(row)
             }
         }
@@ -312,6 +348,7 @@ struct Scenario {
     var shiftOption: Double? = nil, crashAt: Double? = nil, fareSeconds: Double? = nil
     var nap: (Double, Double)? = nil
     var start = 1
+    var special: SpecialKind? = nil, move: Double? = nil
     /// The first shift is on from the first frame, its opening clock held full for a second (`begin`, `rewind`).
     var begin = false
 }
@@ -345,6 +382,12 @@ let SCENARIOS: [Scenario] = [
     Scenario(name: "timed-slow", run: 53, mode: "timed", hop: 5.5, pick: 2, seconds: 420, reset: true),
     Scenario(name: "timed-late", run: 54, mode: "timed", hop: 2.4, pick: 0, seconds: 420, reset: true, start: 4),
     Scenario(name: "timed-nap", run: 55, mode: "timed", hop: 0.9, pick: 1, seconds: 420, reset: true, nap: (40, 17)),
+    Scenario(name: "special", run: 61, mode: "timed", hop: 0.4, pick: 0, seconds: 700, reset: true, start: 6, move: 11),
+    Scenario(name: "special-group", run: 62, mode: "timed", hop: 0.5, pick: 1, seconds: 420, reset: true, special: .group),
+    Scenario(name: "special-thrill", run: 63, mode: "timed", hop: 0.6, pick: 0, seconds: 420, reset: true, special: .thrill, move: 13),
+    Scenario(name: "special-bored", run: 64, mode: "timed", hop: 0.9, pick: 2, seconds: 420, reset: true, nap: (70, 60), special: .thrill),
+    Scenario(name: "special-celeb", run: 65, mode: "timed", hop: 0.8, pick: 0, seconds: 420, reset: true, special: .celeb, move: 9),
+    Scenario(name: "special-crash", run: 66, mode: "timed", hop: 0.7, pick: 0, seconds: 120, reset: true, crashAt: 47, special: .group),
     Scenario(name: "timed-begin", run: 56, mode: "timed", hop: 0.7, pick: 0, seconds: 420, reset: true, begin: true),
     Scenario(name: "crawl", run: 49, mode: "plain", bank: "force", hop: 4.5, pick: 0, seconds: 420, reset: true),
 ]
@@ -356,6 +399,19 @@ func slotView(_ slot: FareSlot) -> (J, Bool) {
     let d = slot.destination
     let mk = slot.marker
     let shown = p.groupVisible || d.groupVisible || mk.groupVisible || mk.ring.visible || slot.curse.visible
+    var special: [(String, J)] = []
+    if !slot.party.friends.isEmpty {
+        special.append(("friends", .a(slot.party.friends.map { f in
+            let g = f.figure
+            return .a([.b(f.visible), f.visible ? v3(SIMD3(f.dx, 0, f.dz)) : .null, v3(g.position), euler(g.rotation), r(g.scale),
+                       euler(g.chest), euler(g.legL), euler(g.legR), euler(g.armL), euler(g.armR)])
+        })))
+    }
+    if let kind = mk.glyph {
+        let q = mk.mysteryQuaternion
+        special.append(("glyph", .a([.s(kind), v3(mk.mysteryPosition), r(mk.mysteryScale), .a([r(q.x), r(q.y), r(q.z), r(q.w)]), .s(mk.color),
+                                     r(Diamond.EMISSIVE + (Diamond.HIGHLIGHT_EMISSIVE - Diamond.EMISSIVE) * mk.highlight)])))
+    }
     return (.o([
         ("index", .i(slot.index)), ("root", .b(slot.rootVisible)),
         ("pass", .o([("vis", .b(p.groupVisible)), ("pos", v3(p.groupPosition)), ("post", v3(p.postPosition)), ("postScale", r(p.postScale))])),
@@ -376,7 +432,7 @@ func slotView(_ slot: FareSlot) -> (J, Bool) {
             ("vip", .b(mk.isVip())), ("leaving", .b(mk.ringLeaving())),
         ])),
         ("curse", .o([("vis", .b(slot.curse.visible)), ("scale", r(slot.curse.scale)), ("pos", v3(slot.curse.position))])),
-    ]), shown)
+    ] + special), shown)
 }
 func spot(_ sp: Spot?) -> J { sp == nil ? .null : .a([.i(sp!.i), .i(sp!.j), i(sp!.onto)]) }
 
@@ -423,6 +479,8 @@ for sc in SCENARIOS {
     options.taxiHealth = { hp }
     options.beatRng = Rng(sc.run + 57)
     options.luggageRng = Rng(sc.run + 58)
+    options.specialRng = Rng(sc.run + 59)
+    options.forceSpecial = sc.special
     let fares = FareSystem(Rng(sc.run + 55), options)
     if sc.mode == "story" { fares.setShift(sc.shift, sc.target) }
     fares.setSteered(!sc.unsteered)
@@ -461,6 +519,12 @@ for sc in SCENARIOS {
             if n == 1000 { fares.setHold({ true }) }
             if n == 1100 { fares.setHold(nil) }
             if n == 800 { fares.undirect() }
+        }
+        if let every = sc.move, n > 0, n % Int(jsRound(every / DT)) == 0 {
+            let k = n / Int(jsRound(every / DT))
+            let key = ["drift", "launch", "uturn", "megaair"][k % 4]
+            notes.append(.a([.s("move"), .s(key), .b(fares.moveLanded(key))]))
+            if k % 3 == 0 { notes.append(.a([.s("tip"), r(fares.tipAboard(1.5))])) }
         }
         if let at = sc.crashAt, n == Int(jsRound(at / DT)) { fares.crash() }
         // The driver: which fare, then one step of the timetable toward its junction.
@@ -535,6 +599,7 @@ for sc in SCENARIOS {
                 ("checkpoints", f.checkpoints == nil ? .null : .a(f.checkpoints!.map { spot($0) })),
                 ("beat", f.beat == nil ? .null : .a([.s(f.beat!.kind), r(f.beat!.secs)])), ("beatSpent", .b(f.beatSpent)),
                 ("boarding", r(f.boarding)), ("ridingFor", r(f.ridingFor)), ("side", r(f.boardingSide)), ("color", .s(fares.colorOf(f))),
+                ("special", f.special == nil ? .null : .a([.s(f.special!.rawValue), .i(f.party), s(f.thrill?.key), .b(f.veiled), r(f.thrillLeft), r(f.tip)])),
             ]) })))
             row.append(("api", .o([
                 ("carrying", idx(fares.carrying())), ("waiting", idx(fares.waiting())), ("all", .a(fares.waitingAll().map { idx($0) })),

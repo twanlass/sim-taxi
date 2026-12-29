@@ -45,6 +45,8 @@ constant bool useKill = !isLite || (is_function_constant_defined(killC) && killC
 constant bool usePave = !isLite || (is_function_constant_defined(paveC) && paveC);
 constant bool useLFade = !isLite || (is_function_constant_defined(lfadeC) && lfadeC);
 constant bool useWater = !isLite || (is_function_constant_defined(waterC) && waterC);
+// Whose each pixel is, for the ink (Ink.h). The 2017 Apple TV draws none and is out of frame time in heavy rain.
+constant bool useInk = !isLite;
 
 // isLite: the value noise as one read of a 256 x 256 map of its lattice (Renderer.swift `makeNoise`:
 // r fhash, g ProcMat.h's h21), smoothed in the coordinate, where the arithmetic is four hashes a
@@ -160,6 +162,7 @@ struct VOut {
     float3 gBulge [[function_constant(useGloss)]];
     float gFinish [[function_constant(useGloss)]];
     float4 gPane [[function_constant(useRoom)]];
+    float ink [[flat, function_constant(useInk)]];   // whose this is, for the ink's outlines (Ink.h)
 };
 
 // The effects flag 536870912 draws (Renderer.swift `Effect`), by tuneA.x.
@@ -201,7 +204,10 @@ static float3 treeSwayed(constant Frame& f, float3 P, float2 anchor) {
 static float4x4 drawMatrix(constant DrawU& d, const device packed_float4* inst, uint iid) {
     if (!(d.flags & 4)) return d.world;
     uint b = iid * 4;
-    return d.world * float4x4(float4(inst[b]), float4(inst[b + 1]), float4(inst[b + 2]), float4(inst[b + 3]));
+    // The first column's last row is the ink's mark for a police car (Render/Ink.swift `stamp`), not the transform's.
+    float4 first = float4(inst[b]);
+    if (useInk) first.w = 0.0;
+    return d.world * float4x4(first, float4(inst[b + 1]), float4(inst[b + 2]), float4(inst[b + 3]));
 }
 
 vertex VOut vs_main(VIn in [[stage_in]],
@@ -294,6 +300,7 @@ vertex VOut vs_main(VIn in [[stage_in]],
         o.gFinish = finish;
     }
     if (useRoom) o.gPane = d.glossK.z > 0.5 ? float4(panes[vid]) : float4(0.0);
+    if (useInk) o.ink = (d.flags & 4) && d.glossK.w == 0.5 && float4(inst[iid * 4]).w > 0.5 ? 0.375 : d.glossK.w;
     return o;
 }
 
@@ -571,7 +578,13 @@ struct Water {
     float4 k3;       // RIM_GLOW_W, SMOOTH_AMP, SMOOTH_DETAIL, EDGE_SOFT
     float4 k4;       // SEA_BED, SEA_RUN_IN, F0, REFLECT_FLOOR
     float4 k5;       // ABSORB, SHINE
-    float4 k6;       // GLINT, CAUSTIC
+    float4 k6;       // GLINT, CAUSTIC, CAUSTIC_DEEP, CAUSTIC_REACH
+    float4 reach[3]; // the banks' swells: x0, x1, how far north and how far south
+    float4 isle, isleLobes;  // the sandbar's middle and half-axes, and its outline's two lobes
+    float4 sand, shelf, foam, tintShallow, tintDeep, reflectTint;  // linear rgb
+    float4 k7;       // REACH_SHOULDER, ISLE_SHELF, BED_LEDGE, BED_SLOPE
+    float4 k8;       // CAUSTIC_SCALE, CAUSTIC_STRETCH, FLOW_SPEED, FLOW_SHADE
+    float4 k9;       // FLOW_SHEEN, FOAM, FOAM_W, ISLE_ROLL
 };
 
 static float2 whash2(float2 c) {
@@ -592,11 +605,76 @@ static float3 waterSmooth(constant Water& W, float2 p, float amp) {
     return normalize(float3(-slope.x, 1.0, -slope.y));
 }
 
+static float3 causticTurn(float3 a) {
+    return float3(dot(a, float3(-2, -1, 2)), dot(a, float3(3, -2, 1)), dot(a, float3(1, 2, 2)));
+}
 static float caustic(constant Water& W, float2 p) {
-    float t = W.sea.w * 0.7;
-    float2 q = p * 0.95;
-    float c = sin(q.x * 2.1 + sin(q.y * 1.7 + t) * 1.3 + t * 0.6) + sin(q.y * 2.4 + sin(q.x * 1.9 - t * 1.1) * 1.2 - t * 0.4);
-    return pow(1.0 - abs(c * 0.5), 6.0);
+    float3 a = causticTurn(float3(p * W.k8.x, W.sea.w * 0.14)) * 0.4;
+    float d = length(0.5 - fract(a));
+    a = causticTurn(a) * 0.3;
+    d = min(d, length(0.5 - fract(a)));
+    a = causticTurn(a) * 0.2;
+    d = min(d, length(0.5 - fract(a)));
+    return pow(clamp(d * 1.72, 0.0, 1.0), 6.0) * 1.6;
+}
+
+static float waterNoise(float2 p) {
+    float2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(whash2(i).x, whash2(i + float2(1, 0)).x, f.x),
+               mix(whash2(i + float2(0, 1)).x, whash2(i + float2(1, 1)).x, f.x), f.y);
+}
+
+/// The channel's two edges at this x, swells and all.
+static float2 waterShore(constant Water& W, float x) {
+    float2 e = W.edges.xy;
+    for (int k = 0; k < 3; k++) {
+        float4 r = W.reach[k];
+        float w = (r.y - r.x) * W.k7.x;
+        float b = smoothstep(0.0, 1.0, (x - r.x) / w) * smoothstep(0.0, 1.0, (r.y - x) / w);
+        e += float2(-r.z, r.w) * b;
+    }
+    return e;
+}
+
+/// How far along `d` the curving far bank is.
+static float waterFarBank(constant Water& W, float3 p, float3 d) {
+    float s = 0.0;
+    for (int k = 0; k < 4; k++) s = (p.z - waterShore(W, p.x + d.x * min(s, 12.0)).x) / max(-d.z, 1e-3);
+    return s;
+}
+
+/// How far out from the sandbar's waterline.
+static float waterIsleDist(constant Water& W, float2 p) {
+    if (W.isle.z <= 0.0) return 1e3;
+    float2 off = p - W.isle.xy;
+    float2 n = off / W.isle.zw;
+    float ang = atan2(n.y, n.x);
+    float k = 1.0 + W.isleLobes.x * sin(2.0 * ang + W.isleLobes.y) + W.isleLobes.z * sin(3.0 * ang + W.isleLobes.w);
+    return max(length(off) * (1.0 - k / max(length(n), 1e-4)), 0.0);
+}
+
+/// The current's streaks, 0 on a slick to 1 on a riffle.
+static float waterFlow(constant Water& W, float2 p, float2 bank, float isleOut) {
+    float t = W.sea.w;
+    float lane = (p.y - (bank.x + bank.y) * 0.5) * 15.0 / max(bank.y - bank.x, 1.0);
+    if (W.isle.z > 0.0) lane -= 2.2 * clamp((p.y - W.isle.y) / max(W.isle.w, 1e-3), -1.0, 1.0) * exp(-0.45 * isleOut);
+    float x = p.x - t * W.k8.z;
+    float y = lane + 0.5 * sin(x * 0.23 + lane * 0.4);
+    float n = waterNoise(float2(x * 0.13, y * 0.95)) * 0.6 + waterNoise(float2(x * 0.3 - t * 0.1, y * 2.3 + 17.0)) * 0.4;
+    return smoothstep(0.28, 0.72, n);
+}
+
+/// The lapping line, and the one that rolls in to the sandbar.
+static float waterFoam(constant Water& W, float2 p, float edge, float isleOut) {
+    float t = W.sea.w, s = p.x + p.y;
+    float swash = sin(s * 0.9 - t * 0.8) + 0.6 * sin(s * 2.3 + t * 1.1);
+    float broken = 0.62 + 0.38 * sin(p.x * 3.7 - p.y * 2.9 + 1.4 * sin(s * 1.3 + t * 0.5));
+    float w = W.k9.z * (1.0 + 0.45 * swash);
+    float line = 1.0 - smoothstep(w, w + 0.12, min(edge, isleOut * 0.7));
+    float ph = fract(t * 0.11 + 0.06 * sin(s * 0.7));
+    float roll = 1.0 - smoothstep(0.05, 0.17, abs(isleOut - (1.0 - ph) * W.k9.w));
+    return max(line * (0.55 + 0.45 * broken), roll * broken * smoothstep(0.0, 0.35, ph) * (1.0 - smoothstep(0.8, 1.0, ph)));
 }
 
 static float3 wlit(constant Frame& f, float3 albedo, float3 n) {
@@ -624,7 +702,8 @@ static int basinHit(constant Water& W, float3 p, float3 d, thread float& best) {
 }
 
 static float edgeDist(constant Water& W, float2 p) {
-    float d = min(p.y - W.edges.x, W.edges.y - p.y);
+    float2 e = waterShore(W, p.x);
+    float d = min(p.y - e.x, e.y - p.y);
     bool atSea = W.sea.y > 0.0;
     if (atSea && p.x <= W.sea.x && d < 0.0) return 1e3;
     if (atSea && p.x > W.sea.x) {
@@ -646,7 +725,7 @@ static float deckAt(constant Water& W, float z, float rise) {
 
 static float3 reflectChannel(constant Frame& f, constant Water& W, float3 p, float3 r) {
     float kerbH = W.k0.x, waterY = W.k0.y;
-    float best = (p.z - W.edges.x) / max(-r.z, 1e-3);
+    float best = waterFarBank(W, p, r);
     float wallHere = best > 0.0 ? wallAt(W, p.x + r.x * best) : 0.0;
     if (wallHere <= 0.0) best = 1e6;
     int face = basinHit(W, p, r, best);
@@ -718,35 +797,45 @@ static float3 waterFinish(constant Frame& f, constant Water& W, constant DrawU& 
     float F0 = W.k4.z, floor_ = W.k4.w;
     float fresnel = F0 + pow(1.0 - cosT, 5.0) * (1.0 - F0);
     float3 absorb = W.k5.xyz;
-    float glint = W.k6.x, causticK = W.k6.y / M_PI_F;
+    float glint = W.k6.x;
     if (d.water >= 2) {
         float edge = stillEdge(d, world);
-        float depth = mix(d.tuneA.x, d.tuneA.y, smoothstep(0.0, d.tuneA.z, edge));
+        float shelf = smoothstep(0.0, d.tuneA.z, edge);
+        float depth = mix(d.tuneA.x, d.tuneA.y, shelf);
         float s = depth / max(-rd.y, 1e-3);
         float3 seen = world + rd * s;
-        float3 under = W.bed.rgb * (whash2(floor(seen.xz * 1.3)).x * 0.5 + 0.75) * (irr + sun * causticK * caustic(W, seen.xz));
+        float3 under = W.bed.rgb * (whash2(floor(seen.xz * 1.3)).x * 0.5 + 0.75)
+            * (irr + sun * (mix(W.k6.y, W.k6.z, shelf) / M_PI_F) * caustic(W, seen.xz));
         float3 body = mix(outgoing, under, exp(-absorb * s));
         float fres = max((fresnel * (1.0 - floor_) + floor_) * d.tuneA.w, (1.0 - smoothstep(0.0, d.tuneB.x, edge)) * d.tuneB.y);
         return mix(body, W.sky.rgb, fres) + spec * glint + W.sky.rgb * d.tuneB.z * (1.0 - smoothstep(0.0, d.tuneB.w, edge));
     }
-    float across = clamp((world.z - W.edges.x) / (W.edges.y - W.edges.x), 0.0, 1.0);
+    float2 bank = waterShore(W, world.x);
+    float edge = edgeDist(W, world.xz);
+    float isleOut = waterIsleDist(W, world.xz);
+    float shoal = smoothstep(0.0, W.k7.y, isleOut);
+    float bedShelf = smoothstep(W.k7.z, W.k7.z + W.k7.w, edge);
     float seaward = max(W.sea.y > 0.0 ? smoothstep(W.sea.x - W.k4.y, W.sea.x, world.x) : 0.0, step(W.sea.z, world.z));
-    float depth = mix(mix(W.k1.w, W.k2.x, sin(across * M_PI_F)), W.k4.x, seaward) * wet;
+    float depth = mix(mix(W.k1.w, W.k2.x, bedShelf), W.k4.x, seaward) * wet * mix(0.05, 1.0, shoal);
+    float deep = clamp(depth / W.k2.x, 0.0, 1.0);
     float sBed = depth / max(-rd.y, 1e-3);
-    float sWall = (rd.z < 0.0 && world.z > W.edges.x && world.z < W.sea.z) ? (world.z - W.edges.x) / -rd.z : 1e6;
+    float sWall = (rd.z < 0.0 && world.z > bank.x && world.z < W.sea.z) ? waterFarBank(W, world, rd) : 1e6;
     if (wallAt(W, world.x + rd.x * sWall) < 0.5) sWall = 1e6;
     int sunk = basinHit(W, world, rd, sWall);
     float s = min(sBed, sWall);
     float3 seen = world + rd * s;
-    float3 under = (sWall < sBed
+    float3 under = sWall < sBed
         ? mix(sunk == 0 ? W.wall.rgb : W.quay.rgb, W.grime.rgb, W.k0.w) * (step(0.5, fract(seen.y * 1.6)) * 0.18 + 0.82)
-        : W.bed.rgb * (whash2(floor(seen.xz * 1.3)).x * 0.5 + 0.75))
-        * (irr + sun * causticK * caustic(W, seen.xz));
-    float3 body = mix(outgoing, under, exp(-absorb * s));
-    float3 refl = reflectChannel(f, W, world, reflect(-V, waterN));
-    float edge = edgeDist(W, world.xz);
-    float fres = max(fresnel * (1.0 - floor_) + floor_, (1.0 - smoothstep(0.0, W.k2.y, edge)) * W.k2.z);
+        : mix(W.sand.rgb, mix(W.shelf.rgb, W.bed.rgb, smoothstep(0.0, 0.6, deep)) * (whash2(floor(seen.xz * 1.3)).x * 0.28 + 0.86), shoal);
+    // The web of light is the margins' alone: it is gone CAUSTIC_REACH of the way down.
+    float web = mix(W.k6.y, W.k6.z, smoothstep(0.0, W.k6.w, deep)) / M_PI_F;
+    under *= irr + sun * web * caustic(W, seen.xz * float2(W.k8.y, 1.0));
+    float flow = (waterFlow(W, world.xz, bank, isleOut) - 0.5) * smoothstep(0.05, 0.4, deep);
+    float3 body = mix(outgoing * mix(W.tintShallow.rgb, W.tintDeep.rgb, deep), under, exp(-absorb * s)) * (1.0 + flow * W.k8.w);
+    float3 refl = reflectChannel(f, W, world, reflect(-V, waterN)) * mix(float3(1.0), W.reflectTint.rgb, smoothstep(0.1, 0.6, deep));
+    float fres = max((fresnel * (1.0 - floor_) + floor_) * (1.0 + flow * W.k9.x), (1.0 - smoothstep(0.0, W.k2.y, edge)) * W.k2.z);
     float3 water = mix(body, refl, fres) + spec * glint + W.sky.rgb * W.k2.w * (1.0 - smoothstep(0.0, W.k3.x, edge));
+    water = mix(water, W.foam.rgb * irr, waterFoam(W, world.xz, edge, isleOut) * W.k9.y);
     return mix(outgoing, water, wet);
 }
 
@@ -856,6 +945,7 @@ fragment FOut fs_main(VOut in [[stage_in]],
                       texture2d<float> wetMap [[texture(5), function_constant(useWeather)]],
                       texture2d<float> mirror [[texture(6), function_constant(useWeather)]],
                       texture2d<float> tracks [[texture(7), function_constant(useWeather)]],
+                      texture2d<float> trail [[texture(10), function_constant(useWeather)]],
                       constant Gloss& G [[buffer(6), function_constant(useGloss)]],
                       texture2d<float> glossCity [[texture(8), function_constant(useGloss)]]) {
     FOut o;
@@ -885,8 +975,11 @@ fragment FOut fs_main(VOut in [[stage_in]],
         float a = glintStreak(p, 1.0, 0.07) + glintStreak(p.yx, 1.0, 0.07)
             + 0.55 * (glintStreak(q, 0.45, 0.05) + glintStreak(q.yx, 0.45, 0.05));
         float r = length(p);
-        a += 0.9 * (1.0 - smoothstep(0.0, 0.16, r));
-        a += 0.25 * (1.0 - smoothstep(0.0, 0.42, r));
+        // `uCore`: the core's radius, the halo's and its weight. A camera flash (Game/Paparazzi.swift)
+        // brings a fatter one in tuneB; the glint leaves it at zero and takes GLINT_CORE.
+        float3 core = d.tuneB.x > 0.0 ? d.tuneB.xyz : float3(0.16, 0.42, 0.25);
+        a += 0.9 * (1.0 - smoothstep(0.0, core.x, r));
+        a += core.z * (1.0 - smoothstep(0.0, core.y, r));
         o.color = float4(d.tuneA.rgb * min(a, 1.4) * d.tuneA.w, 1.0);
         if (useMRT) o.share = float4(0.0);
         return o;
@@ -933,7 +1026,7 @@ fragment FOut fs_main(VOut in [[stage_in]],
         float h = normalize(in.wpos + float3(0.0, 90.0, 0.0)).y;
         float3 c = mix(f.skyBottom.rgb, f.skyTop.rgb, pow(max(h, 0.0), f.skyTop.w));
         o.color = float4(gradeDisplay(f, lut, c), 1.0);
-        if (useMRT) o.share = float4(0.0, 0.0, 0.0, 1.0);
+        if (useMRT) o.share = float4(0.0);
         return o;
     }
     float3 base = in.col;
@@ -984,7 +1077,7 @@ fragment FOut fs_main(VOut in [[stage_in]],
     if (d.flags & 131072) {
         // The route band (game/routeline.js routeNodeMaterial), with its uniforms as the game left
         // them: tuneA uLength, uHeadGap, uFadeHead, uFadeTail; tuneB uTime, uReveal, uGrab,
-        // uGrabDist; lobes uColor, uOpacity; pond uStop, uChevron, uCandy.
+        // uGrabDist; lobes uColor, uOpacity; pond uStop, uChevron, uCandy, uPaint.
         float dist = in.col.x / in.col.z, side = in.col.y;     // see `pinch` in RouteLine.swift
         float candy = d.pond.z;
         float4 A = d.tuneA, B = d.tuneB;
@@ -1009,6 +1102,20 @@ fragment FOut fs_main(VOut in [[stage_in]],
         float3 paint = mix(d.lobes.rgb, d.lobes.rgb * stripes, candy);
         base = mix(paint, float3(1.0), min(1.0, boost + chevLift * 0.25 + B.z * focus * 0.3));
         alpha = min(1.0, envelope + boost + chevLift);
+        if (d.pond.w > 0.0) {
+            // The painted line: crisp round ends, an edge that is not ruled and paint worn off in flecks, all of
+            // it held to the road by measuring from the destination. The sweep is the brush.
+            float lay = d.pond.w, travel = dist - A.x;
+            float end = min(dist - A.y, min(A.x, B.y) - dist) / lay;
+            float rough = 0.09 * sin(travel * 5.1) + 0.07 * sin(travel * 9.7 + side * 2.0);
+            float inEnd = clamp(end, 0.0, 1.0);
+            float edge = (0.88 + rough) * sqrt(inEnd * (2.0 - inEnd));
+            float cover = step(0.0, end) * (1.0 - smoothstep(edge - 0.12, edge, abs(side)));
+            float2 cell = floor(float2(travel * 4.0, side * lay * 4.0));
+            float fleck = step(0.93, fract(sin(dot(cell, float2(12.9898, 78.233))) * 43758.5453));
+            base = d.lobes.rgb;
+            alpha = cover * (1.0 - 0.3 * fleck) * 0.92 * onward;                          // LINE_ALPHA
+        }
     }
     float pieBelow = 1.0;
     if (d.flags & 65536) {
@@ -1063,6 +1170,9 @@ fragment FOut fs_main(VOut in [[stage_in]],
             albedo *= wetFoliage(in.wpos, albedo, wu, wetMap, weatherClamp);
         if ((d.flags & 4194304u) && wu.snow.x > 0.0)
             albedo = snowCover(albedo, in.wpos, (d.flags & 8388608u) != 0u, wu, tracks, weatherClamp);
+        // The paint exhaust's stripe, on everything the snow lies on and over the snow.
+        if ((d.flags & 4194304u) && wu.trail.x > 0.0)
+            albedo = trailPaint(albedo, in.wpos, (d.flags & 8388608u) != 0u, wu, trail, weatherClamp);
     }
     float3 lin;
     float share = 0.0;
@@ -1193,7 +1303,12 @@ fragment FOut fs_main(VOut in [[stage_in]],
     if (d.flags & 256) display = fogDisplay(f, lut, nz, lin, in.wpos, viewZ, clear);
     else display = gradeDisplay(f, lut, toDisplay(lin));
     o.color = float4(display, alpha);
-    if (useMRT) o.share = float4(share * clear, rimShare, 0.0, alpha);
+    // Where the haze has taken more than half of a surface its share's alpha says so, for the ink: the island's
+    // rim, and a boat past it, fade into the sky and their lines have to go with them.
+    if (useMRT) {
+        o.share = float4(share * clear, rimShare, 0.0, alpha);
+        if (useInk) o.share.ba = float2(in.ink, clear < 0.5 ? alpha * clear : alpha);
+    }
     // The bloom's share (game/gpubloom.js writeGlow): the light before the haze, graded, a quarter of
     // it to fit the 8-bit attachment (GLOW_RANGE), blended by the fragment's own alpha.
     if (useGlow) o.glow = float4(d.bloom > 0.0 ? gradeDisplay(f, lut, lin * d.bloom) / 4.0 : float3(0.0), alpha);
@@ -1338,15 +1453,21 @@ static float3 finishAt(constant AOU& a, texture2d<float> frame, texture2d<float>
     return out;
 }
 
+#include "Ink.h"
+
 static float2 yflip(float2 p) { return float2(p.x, 1.0 - p.y); }
 
-fragment float4 fs_composite(QOut in [[stage_in]], constant AOU& a [[buffer(0)]],
-                             texture2d<float> frame [[texture(0)]], texture2d<float> share [[texture(1)]],
-                             texture2d<float> occlusion [[texture(2)]], texture2d<float> spill [[texture(3)]],
-                             depth2d<float> depth [[texture(4)]]) {
+// `INKED` is the ink's own pipeline (`fs_composite_ink`), so the frame without it pays for none of it.
+template <bool INKED>
+static float4 compositeOf(QOut in, constant AOU& a, constant InkU* ink, texture2d<float> frame, texture2d<float> share,
+                          texture2d<float> occlusion, texture2d<float> spill, depth2d<float> depth) {
     float alpha;
     float on = a.crtB.w;
-    if (on < 0.5) return float4(finishAt(a, frame, share, occlusion, spill, depth, in.uv, in.uv, in.uv, alpha), 1.0);
+    if (on < 0.5) {
+        float3 plain = finishAt(a, frame, share, occlusion, spill, depth, in.uv, in.uv, in.uv, alpha);
+        if (INKED) plain = inked(*ink, a, frame, share, depth, in.uv, plain);
+        return float4(plain, 1.0);
+    }
     float2 flipped = float2(in.uv.x, 1.0 - in.uv.y);          // y up, as screenUV flipped
     float2 centred = flipped * 2.0 - 1.0;
     float2 bow = abs(centred.yx) * a.crtA.x;
@@ -1356,6 +1477,7 @@ fragment float4 fs_composite(QOut in [[stage_in]], constant AOU& a [[buffer(0)]]
     float2 dir = normalize(centre + 0.0001);
     float2 ab = dir * (a.crtA.w * (dot(centre, centre) * 6.0 + 1.0));
     float3 texel = finishAt(a, frame, share, occlusion, spill, depth, yflip(glass), yflip(glass - ab), yflip(glass + ab), alpha);
+    if (INKED) texel = inked(*ink, a, frame, share, depth, yflip(glass), texel);
     float lines = a.crtA.y;
     float scan = sin(glass.y * a.crtC.x * M_PI_F) * 0.5 + 0.5;
     float stripe = fmod(floor(in.pos.x / a.crtC.y), 3.0);
@@ -1366,6 +1488,20 @@ fragment float4 fs_composite(QOut in [[stage_in]], constant AOU& a [[buffer(0)]]
     float3 colour = texel * mix(1.0, scan, lines) * mix(float3(1.0), mask, a.crtB.x) * mix(1.0, vig, a.crtA.z)
                   * ((sin(a.crtB.z * 8.0) * 0.5 + 0.5) * wobble - wobble * 0.5 + 1.0) / (1.0 - lines * 0.5);
     return mix(float4(0, 0, 0, 1), float4(min(colour, float3(alpha)), alpha), inside);
+}
+
+fragment float4 fs_composite(QOut in [[stage_in]], constant AOU& a [[buffer(0)]],
+                             texture2d<float> frame [[texture(0)]], texture2d<float> share [[texture(1)]],
+                             texture2d<float> occlusion [[texture(2)]], texture2d<float> spill [[texture(3)]],
+                             depth2d<float> depth [[texture(4)]]) {
+    return compositeOf<false>(in, a, nullptr, frame, share, occlusion, spill, depth);
+}
+
+fragment float4 fs_composite_ink(QOut in [[stage_in]], constant AOU& a [[buffer(0)]], constant InkU& ink [[buffer(1)]],
+                             texture2d<float> frame [[texture(0)]], texture2d<float> share [[texture(1)]],
+                             texture2d<float> occlusion [[texture(2)]], texture2d<float> spill [[texture(3)]],
+                             depth2d<float> depth [[texture(4)]]) {
+    return compositeOf<true>(in, a, &ink, frame, share, occlusion, spill, depth);
 }
 
 // --- The bloom's chain (game/gpubloom.js createGlowChain) ------------------------------------------

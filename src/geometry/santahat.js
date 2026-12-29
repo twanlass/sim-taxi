@@ -2,12 +2,11 @@
 // for the holidays (the snow — Story's Snow Day, or `?snow`). Tyler, 2026-12-02: "Give the taxi a
 // Santa hat, like an oversized Santa hat that sits on top of the car."
 //
-// **Beside the roof sign, not instead of it.** The sign is the one thing the car says about its fare
-// (lit = free, gone = a rider aboard, geometry/roofsign.js), so a hat that replaced it would cost the
-// player that read for a whole day. The hat takes the back of the roof and the sign moves up to the
-// front of it (`SIGN_FORWARD`), so the two stand in a row: sign, then hat, its tip flopping back over
-// the boot. The roof's flat top runs -0.78 to 0.48 along the car (taxi.js), the sign is 0.38 long
-// with its trim and the hat's band 1.18 across, so the band hangs ~0.38 off the back edge — a brim
+// **Instead of the roof sign** (geometry/roofsign.js), as any hat on the roof is. The two stood in a row
+// until 2026-12-28, the sign moved 0.32 up to the front, and on the street taxi's roof that put it over
+// the windshield: Tyler, "sort of hanging off the front of the car". The hat keeps to the back of the roof.
+// The roof's flat top runs -0.7 to 0.48 along the car (streettaxi.js) and the hat's band is 1.18 across,
+// so the band hangs ~0.45 off the back edge — a brim
 // over the rear window, which is what makes it read as a hat sat *on* the car rather than a cone
 // glued to it.
 //
@@ -42,11 +41,8 @@ export const santaHatOn = () => SANTA_HAT && holiday;
 /** The whole hat, about its base. 1.25 after the first shot: at 1 it read as a hat the car's size,
  *  not an oversized one. */
 export const HAT_SCALE = 1.25;
-/** Where the hat stands along the car (car-local x, + is the nose), and how far the roof sign moves
- *  forward to make room: from -0.075 to 0.245, which leaves its trim (0.055 to 0.435) 0.04 clear
- *  of the band (front at `HAT_X + BAND_R · HAT_SCALE` = 0.018) and 0.045 inside the roof's front edge. */
+/** Where the hat stands along the car (car-local x, + is the nose). */
 export const HAT_X = -0.57;
-export const SIGN_FORWARD = 0.32;
 
 export const BAND_R = 0.47;
 const BAND_H = 0.2;

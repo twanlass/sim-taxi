@@ -63,12 +63,16 @@ src/
     blast.js            the crash detonation whole — shockwave, fireball, shards; one per wrecked car
     flames.js           the tailpipe bark on the press that engages Loco Mode
     locoflame.js        the flat stylized plume that burns out of it for the whole hold
+    airtrails.js        the wind off the taxi's back corners through Big Air's barrel roll
     wreckage.js         wrecked bodywork left on the road — carried out, crumpled, scorched, kept
     vanish.js           shrink-and-fade for the same, now only the passing lab's ending
     carghosts.js        occluded-only outlines on the traffic nearest the taxi, faded in with boost
     flyover.js          the ambient plane that crosses the city every so often — scenery, nothing more
     chopper.js          the helicopter that lands on the city's rooftop helipad, idles and leaves
     flatbed.js          one truck carries crates, hits fake bumps, drops them; anything can smash them
+    ramptruck.js        two parked flatbeds a city with the bed tilted down as a ramp: where, the cones, the capsules
+    fencesmash.js       the wooden fences the taxi drives through, board by board; city/fences.js places them
+    hydrants.js         the fire hydrants the taxi knocks off, and the water; city/hydrants.js places them
     boxspill.js         a rammed box truck's doors burst open and crates pour out, more for a harder hit
     birds.js            the flocks: walk the grass or a rooftop roost, startled up by the taxi, come back; two per city
     neighbors.js        the people who are only passing: walkers, shop lines, park benches
@@ -101,7 +105,9 @@ src/
     highscores.js       the local top five — localStorage is the whole backend
     homescreen.js       the iOS-only "add it to your Home Screen" screen; parks the run while up
     titlescreen.js      Play / Settings / Credits over the city; parks the run until Play
-    titlereel.js        The title's backdrop: jump cuts round the landmarks, a dip to black between
+    titlewords.js       Those three words as letters standing in the streets, and the buttons laid over them
+    titlespots.js       Where in this city they can stand and be read; pure, swept by tools/titlespots.mjs
+    titlereel.js        ?titlecam=reel's backdrop: jump cuts round the landmarks, a dip to black between
     settings.js         the title screen's remembered settings: the two volumes and the tips
     pause.js            the HUD's ⏸ and the screen behind it; stops the frame loop dead
 

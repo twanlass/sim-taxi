@@ -18,6 +18,9 @@ struct ShiftStartView: View {
     /// `.shift-done-label`'s 17px on a line of 1.2.
     private static let LABEL_LINE: CGFloat = 20.4
 
+    /// A shift starts with no alarm on.
+    private static let CALM = ShiftMeterLive()
+
     var body: some View {
         if let card = live.card, !paused {
             let ms = card.ms
@@ -75,12 +78,22 @@ struct ShiftStartView: View {
         let away = CGFloat(1 - shiftStartFlight(ms))
         let k = 1 + (width / ShiftBarView.WIDTH - 1) * away
         let slot = CGPoint(x: layout.size.width / 2, y: layout.hudTop + HUDLayout.HUD_ROW / 2)
+        if ShiftMeter.on {
+            // The strip lands on the berth's middle, not the meter's: the number beside it is not showing yet.
+            let k = 1 + (width / ShiftMeterView.WIDTH - 1) * away
+            let aside = ShiftMeterView.ASIDE
+            return AnyView(ShiftMeterView(bar: .init(shift: card.shift, done: 0, quota: card.quota, clock: card.seconds), live: ShiftStartView.CALM,
+                                          big: .init(k: k, label: min(1, max(0, 1 - 2 * Double(away))), lit: 0, counted: shiftStartCount(ms, card.quota)))
+                .foregroundColor(.white)
+                .opacity(min(1, max(0, (ms - ShiftStartBeats.countAt + 120) / 250)))
+                .position(x: slot.x + aside + (berth.x - slot.x - aside) * away - aside * k, y: slot.y + (berth.y - slot.y) * away))
+        }
         // The track lands on the berth's middle, not the bar's: the label over it is not showing yet.
         let drop = (ShiftBarView.LABEL + ShiftBarView.GAP) / 2 * k
-        return ShiftBarView(bar: .init(shift: card.shift, done: 0, quota: card.quota, clock: card.seconds),
+        return AnyView(ShiftBarView(bar: .init(shift: card.shift, done: 0, quota: card.quota, clock: card.seconds),
                             big: .init(k: k, label: min(1, max(0, 1 - 2 * Double(away))), lit: Double(away), counted: shiftStartCount(ms, card.quota)))
             .foregroundColor(.white)
             .opacity(min(1, max(0, (ms - ShiftStartBeats.countAt + 120) / 250)))
-            .position(x: slot.x + (berth.x - slot.x) * away, y: slot.y + (berth.y - slot.y - drop) * away)
+            .position(x: slot.x + (berth.x - slot.x) * away, y: slot.y + (berth.y - slot.y - drop) * away))
     }
 }

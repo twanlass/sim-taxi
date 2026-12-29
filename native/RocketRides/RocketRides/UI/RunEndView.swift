@@ -38,7 +38,8 @@ struct RunEndView: View {
     private var footBottom: CGFloat { min(44, max(20, 0.05 * vh)) + layout.safe.bottom }
 
     var body: some View {
-        let shown = model.screen == .runEnd || model.screen == .newMove
+        // A run of timed shifts ends on the front page (UI/FrontPageView.swift).
+        let shown = (model.screen == .runEnd || model.screen == .newMove) && model.runEnd?.paper == nil
         ZStack {
             Color.black.opacity(0.95)
             if let card {
@@ -135,6 +136,7 @@ struct RunEndView: View {
                 Text(card.reason)
                     .font(.game(reasonSize, 500))
                     .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)   // two lines on a short phone, never "…"
                     .lineSpacing(1.5 * reasonSize - 1.276 * reasonSize)
                     .frame(minHeight: 1.5 * reasonSize)
                     .opacity(0.72)

@@ -34,7 +34,8 @@ let BOUNCE_ROLL_CYCLES = 2.0
 let DRIFT_LAUNCH_LEN = 20.0
 let DRIFT_LAUNCH_HEIGHT = 10.0
 let DRIFT_LAUNCH_PITCH = 0.5
-let DRIFT_LAUNCH_GRACE = 12.0
+// Every bridge stands `BANK_LAND` further from its bank road, so the corner is that much further back.
+let DRIFT_LAUNCH_GRACE = 12.0 + BANK_LAND
 let DRIFT_LAUNCH_CLEAR = 1.6
 let AIR_REF_V = 31.0
 let AIR_G = 8 * DRIFT_LAUNCH_HEIGHT * pow(AIR_REF_V, 2) / pow(DRIFT_LAUNCH_LEN, 2)
@@ -84,7 +85,74 @@ func planMegaAir(_ v: Double, _ th: Double, _ y0: Double, _ window: AirWindow? =
     let k = pow((sqrt(a) + sqrt(apex)) / len, 2)
     return MegaPlan(v: v, y0: y0, apex: apex, len: len, k: k, xp: sqrt(a / k), natural: natural, vyLand: 2 * sqrt(apex * k) * v, flip: flip)
 }
+
+// The drawbridge jump on physics (sim/traffic.js `planJump`, the reasons are beside it there): in free
+// driving it is one projectile off the taxi's own speed and the leaf's own angle, with no height or landing
+// spot filled in, and no flip. The rails keep the assisted flight above, and Big Air off an arch is
+// `planBigAir` everywhere, roll and all. `setBridgeAir("classic")` is the old flight with the flip.
+let JUMP_G = 38.0
+let JUMP_POP = 1.4
+let JUMP_REF_VY = 24.0
+let JUMP_FALL_FOLLOW = 0.5
+let JUMP_FALL_MAX = 0.5
+
+/// `flip` is the web's name for "counts as Mega Air" (the slam, the slow-mo): nothing flips on it.
+struct JumpPlan { var v: Double, vx: Double, vy: Double, y0: Double, th: Double, t: Double, len: Double, natural: Double, apex: Double, vyLand: Double, flip = false }
+
+/// A jump off a ramp at `th` radians, `y0` up, at `v` along it. `runway` is how far there is road to
+/// come down on, from the lip: it takes forward speed off and leaves the arc's height and time alone.
+func planJump(_ v: Double, _ th: Double, _ y0: Double, _ runway: Double = .infinity) -> JumpPlan {
+    let vy = JUMP_POP * v * sin(th)
+    let vyLand = sqrt(vy * vy + 2 * JUMP_G * y0)
+    let t = max(1e-3, (vy + vyLand) / JUMP_G)
+    let natural = v * cos(th) * t
+    let len = max(1e-3, min(natural, runway))
+    return JumpPlan(v: v, vx: len / t, vy: vy, y0: y0, th: th, t: t, len: len, natural: natural, apex: y0 + (vy * vy) / (2 * JUMP_G), vyLand: vyLand)
+}
+/// Height over the road, `x` units on from the lip.
+func jumpHeightAt(_ plan: JumpPlan, _ x: Double) -> Double {
+    let t = x / plan.vx
+    return max(0, plan.y0 + plan.vy * t - (JUMP_G / 2) * t * t)
+}
+/// The body's pitch there: the ramp's own angle at the lip, nose down past the apex.
+func jumpPitchAt(_ plan: JumpPlan, _ x: Double) -> Double {
+    let vyNow = plan.vy - JUMP_G * (x / plan.vx)
+    if vyNow >= 0 { return plan.vy > 1e-6 ? (plan.th * vyNow) / plan.vy : 0 }
+    return max(-JUMP_FALL_MAX, JUMP_FALL_FOLLOW * atan2(vyNow, plan.vx))
+}
+/// One step of the run up to and up a leaf at `th`: the engine up to `top`, gravity down the slope.
+func climbStep(_ v: Double, _ th: Double, _ dt: Double, top: Double, pull: Double) -> Double {
+    let thrust = v < top ? min(pull * dt, top - v) : 0
+    return max(0, v + thrust - JUMP_G * sin(th) * dt)
+}
+/// Whether a taxi `run` units short of the hinge at `v` gets up the leaf and over the gap to the far
+/// one. `rate` is how fast the leaf is still rising, rad/s.
+func clearsGap(_ v0: Double, _ run: Double, _ th0: Double, _ leafLen: Double, top: Double, pull: Double, rate: Double = 0) -> Bool {
+    let dt = 1.0 / 60
+    var v = v0
+    var th = th0
+    var h = -run
+    for _ in 0..<240 {
+        let on = h > 0
+        v = climbStep(v, on ? th : 0, dt, top: top, pull: pull)
+        h += v * cos(on ? th : 0) * dt
+        th += rate * dt
+        if h >= leafLen * cos(th) {
+            let gap = 2 * leafLen * (1 - cos(th))
+            // Level with the lip it left, where the far leaf's is.
+            let vx = 2 * v * cos(th)
+            return (vx * JUMP_POP * v * sin(th)) / JUMP_G >= gap
+        }
+    }
+    return false
+}
+/// How far through the air part of a bridge jump the taxi is, 0 to 1; 0 while still on the leaf.
+func airProgress(_ car: Car) -> Double {
+    guard car.hopFrom != nil, let plan = car.jumpPlan else { return 0 }
+    return min(1, max(0, (car.travelled - car.airFrom) / plan.len))
+}
 func megaFlipAt(_ v: Double) -> Double {
+    if bridgeAirOn { return 0 }
     if v <= FLIP_FROM || v >= flipTo { return 0 }
     let k = (v - FLIP_FROM) / (flipTo - FLIP_FROM)
     return -Double.pi * 2 * flipTurns * k * k * (3 - 2 * k)
@@ -147,13 +215,17 @@ func planBigAir(_ v: Double, _ window: AirWindow? = nil, _ spin: Double = 1) -> 
         g = 8 * apex * v * v / (len * len)
         vy = 4 * apex * v / len
     }
-    let flight = len / v
+    let roll = rollPlan(v, len / v, spin)
+    return AirPlan(v: v, len: len, apex: apex, vy: vy, g: g, natural: natural, turns: roll.turns, spin: roll.spin)
+}
+/// The roll a flight of `flight` seconds launched at `v` has in it.
+func rollPlan(_ v: Double, _ flight: Double, _ spin: Double) -> (turns: Double, spin: Double) {
     let refFlight = DRIFT_LAUNCH_LEN / AIR_REF_V
     let turns = max(1, (v / AIR_REF_V * flight / refFlight + 0.15).rounded(.down))
-    return AirPlan(v: v, len: len, apex: apex, vy: vy, g: g, natural: natural, turns: turns, spin: spin < 0 ? -1 : 1)
+    return (turns, spin < 0 ? -1 : 1)
 }
 func airHeightAt(_ plan: AirPlan, _ u: Double) -> Double { 4 * plan.apex * u * (1 - u) }
-func airRollAt(_ plan: AirPlan, _ u: Double) -> Double {
+func airRollAt(turns: Double, spin: Double, _ u: Double) -> Double {
     if !barrelRollOn || u <= BARREL_FROM || u >= BARREL_TO { return 0 }
     let k = (u - BARREL_FROM) / (BARREL_TO - BARREL_FROM)
     let a = AIR_SPIN_RAMP
@@ -162,7 +234,7 @@ func airRollAt(_ plan: AirPlan, _ u: Double) -> Double {
     if k < a { s = k * k / (2 * a * norm) }
     else if k > 1 - a { s = 1 - (1 - k) * (1 - k) / (2 * a * norm) }
     else { s = (k - a / 2) / norm }
-    return plan.spin * Double.pi * 2 * plan.turns * s
+    return spin * Double.pi * 2 * turns * s
 }
 func barrelRollAt(_ u: Double) -> Double {
     if !barrelRollOn || u <= BARREL_FROM || u >= BARREL_TO { return 0 }
@@ -176,6 +248,7 @@ func launchHop(_ car: Car, _ big: Bool = false, v: Double? = nil, dz: Double? = 
     car.hopSeenAt = nil
     car.airPlan = nil
     car.megaPlan = nil
+    car.jumpPlan = nil
     if big && airPhysicsOn {
         let dir = dz ?? dirSign(car.d)
         car.airPlan = planBigAir(v ?? car.v, bigAirWindow(car.x, car.z, dir), spin)

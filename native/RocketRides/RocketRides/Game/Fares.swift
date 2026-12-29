@@ -97,6 +97,14 @@ let FIRST_FARE_MAX_BLOCKS = 1
 /// `?firstpickup=classic` there). The old draw put about one first rider in six behind the cab.
 let FIRST_PICKUP_AHEAD = true
 let FIRST_FARE_MAX_TRIP_BLOCKS = 2
+// Riders are dealt from a deck of strangers (People.swift), two of the fifty with a cactus or a
+// traffic light for a head.
+let RIDER_LOOKS = 50
+/// Seconds each slot's hail is behind the one before it.
+let WAVE_STAGGER = 1.37
+/// The share of the clock left when a rider starts to lose their temper; at nothing they are stamping.
+/// A quarter, which is where the marker's own ring has gone red.
+let TEMPER_FROM = 0.25
 let FIRST_FARE_MIN_CLOCK = 45.0
 private var fareSecondsOverride: Double? = nil
 func setFareSeconds(_ s: Double?) { fareSecondsOverride = s }
@@ -353,6 +361,8 @@ final class FareSlot {
     let destination: PinView
     let marker: FareMarker
     let curse = CurseBubble()
+    /// A group's friends (`slot.party`), empty for everyone else.
+    let party = FareParty()
     init(index: Int) {
         self.index = index
         passenger = PinView(standing: FarePerson())
@@ -418,6 +428,15 @@ final class Fare {
     var vipMultiplier = 1.0
     var patience: Double? = nil
     var luggage: String? = nil
+    // A special rider (Game/SpecialRiders.swift): the kind, a group's head count (leader included, 1
+    // for everyone else), a thrill seeker's move, whether the drop-off is still theirs to name and
+    // how long they give the player, and the tip already on `value`.
+    var special: SpecialKind? = nil
+    var party = 1
+    var thrill: ThrillMove? = nil
+    var veiled = false
+    var thrillLeft = 0.0
+    var tip = 0.0
     // The robber.
     var robber = false
     var clockless = false
@@ -528,6 +547,10 @@ struct FareState {
     var failSpot: XZ? = nil
     /// A shift missed by a rider who was nearly there (Game/NearMiss.swift); nil for every other ending.
     var nearMiss: NearMissResult? = nil
+    /// The quota a missed shift had and what it got of it; nil for every other ending.
+    var shiftMissed: (need: Int, got: Int)? = nil
+    /// The cops ended it, rather than a wreck.
+    var busted = false
     /// Holds every fare's countdown where it stands; `elapsed` keeps running.
     var paused = false
     /// Bank riders who rode since the last robbery. Loads the coin.

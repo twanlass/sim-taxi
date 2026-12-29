@@ -27,6 +27,12 @@ final class GameUI: ObservableObject {
     }
 }
 
+private extension View {
+    /// Off the screen while a shift's strips have it (`body.strips-up`). The controls' touches are read by a
+    /// layer of their own, so a thumb is still felt.
+    func away(_ gone: Bool) -> some View { opacity(gone ? 0 : 1).animation(.cssEase(0.15), value: gone) }
+}
+
 struct GameOverlay: View {
     @ObservedObject private var ui = GameUI.shared
     @ObservedObject private var model = GameUI.shared.model
@@ -60,18 +66,23 @@ struct GameOverlay: View {
                     SirenGlowView(model: model)
                     RobberyGlowView(model: model)
                     HitCueView(live: model.hitCueLive, model: model)
-                    FarePointersView(model: model, layout: layout)
+                    FarePointersView(model: model, layout: layout).away(model.stripsUp)
                     TaxiMarkerView(model: model)
                     SpotlightView(live: model.spotLive, model: model)
                     // 19, 20: the controls and the top bar.
                     #if os(iOS)
-                    ControlsView(model: model, state: controls, layout: layout)
+                    ControlsView(model: model, state: controls, layout: layout).away(model.stripsUp)
                     ShopButton(up: model.shopUp, state: controls, layout: layout, actions: actions)
+                    #else
+                    PadShopButton(up: model.shopUp, layout: layout)
                     #endif
-                    HUDView(model: model, layout: layout, actions: actions)
-                    CargoDock(model: model, layout: layout)
+                    HUDView(model: model, layout: layout, actions: actions).away(model.stripsUp)
+                    RideChipView(model: model, layout: layout).away(model.stripsUp)
+                    CargoDock(model: model, layout: layout).away(model.stripsUp)
+                    ItemSlotView(model: model, controls: controls, layout: layout).away(model.stripsUp)
                     #if os(iOS)
                     ControlsTouchLayer(layout: layout, live: controlsLive, shop: model.shopUp ? ShopButton.rect(layout) : nil,
+                                       item: model.item.id.flatMap { partOf($0) }?.tap == true && model.item.left == nil ? layout.itemHit : nil,
                                        actions: actions, state: controls)
                         .frame(width: 0, height: 0)
                     #endif
@@ -89,23 +100,24 @@ struct GameOverlay: View {
                             .transition(.opacity.animation(.cssEaseIn(TitleScreen.LEAVE_MS / 1000)))
                     }
                     PauseView(model: model, layout: layout, actions: actions, settings: ui.settings)
-                    PauseButton(model: model, layout: layout, actions: actions)
+                    PauseButton(model: model, layout: layout, actions: actions).away(model.stripsUp && !model.paused)
                     NearMissView(feet: model.nearMissFeet, layout: layout)
                     ShiftDoneView(live: model.shiftDoneLive, paused: model.paused, layout: layout)
                     ShiftStartView(live: model.shiftStartLive, paused: model.paused, layout: layout)
+                    ShiftStripsView(live: model.shiftStripsLive, paused: model.paused, layout: layout)
                     ReplayFlashView(model: model)
-                    IrisView(live: model.irisLive, layout: layout, actions: actions)
+                    // The front page lies on the city, not on the iris's black.
+                    if !model.paperUp { IrisView(live: model.irisLive, layout: layout, actions: actions) }
                     RunEndView(model: model, layout: layout, actions: actions)
+                    FrontPageView(model: model, layout: layout, actions: actions)
                     NewMoveView(model: model, layout: layout, actions: actions)
                 }
                 // The highlight reel over the whole screen (`body.reel-open`): the card and the iris step aside.
                 .opacity(model.garage == nil && !model.reelFull ? 1 : 0)
                 .allowsHitTesting(model.garage == nil && !model.reelFull)
                 .accessibilityHidden(model.garage != nil)
-                #if os(iOS)
                 if let deck = model.garage { GarageMenuHost(deck: deck) }
-                #endif
-                if model.reelFull { ReelFullView(model: model, layout: layout, actions: actions) }
+                if model.reelFull { ReelFullView(layout: layout, actions: actions) }
                 WipeView(model: model)
                 // The startup screen over everything (UI/SplashHost.swift), its load bar over that.
                 if splash.covering { SplashHost().ignoresSafeArea() }

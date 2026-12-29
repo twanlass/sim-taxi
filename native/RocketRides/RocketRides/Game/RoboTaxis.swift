@@ -300,6 +300,7 @@ final class RoboTaxis {
         car.route = []
         traffic.wearSkin(car, { [unowned robo] p, q, c in robo.skin(p, q, c) }, robo.tapeRoot)
         car.guestWreck = { [unowned robo] in robo.wreck() }
+        car.guestMend = { [unowned robo] in robo.lastWreck = nil; robo.shellVisible = true }
         robo.lastWreck = nil      // one group: a new car takes it back from a wreck still lying
         robo.car = car
         robo.rigPosition = SIMD3(car.x, 0, car.z)
@@ -435,7 +436,7 @@ final class RoboTaxis {
 
     /// Rammed: stand still for DOWN_SECONDS, letting go of any claim and any rider.
     @discardableResult func disable(_ car: Car, seconds: Double = RoboK.DOWN_SECONDS) -> Bool {
-        guard let robo = robos.first(where: { $0.car === car }), !car.crashed, robo.phase != "off", robo.phase != "leaving" else { return false }
+        guard let robo = robos.first(where: { $0.car === car }), !car.crashed || car.flat, robo.phase != "off", robo.phase != "leaving" else { return false }
         // Hit again while down: the clock starts over.
         if robo.phase != "down" { robo.resume = robo.ride != nil ? "ride" : "hunt" }
         if let ride = robo.ride, fares.robotSpill(ride, car, traffic.taxi) != nil {
@@ -458,7 +459,8 @@ final class RoboTaxis {
     }
 
     private func downTick(_ robo: RoboTaxi, _ car: Car, _ dt: Double) {
-        robo.down -= dt
+        // Under the monster wheels it is down for as long as it is flat, and off as it pops up.
+        if !car.flat { robo.down -= dt }
         robo.sparkIn -= dt
         if robo.sparkIn <= 0 {
             robo.sparkIn = SPARK_EVERY * (0.5 + rng.next())
@@ -497,7 +499,7 @@ final class RoboTaxis {
                 car.roboDwell = shift.dwell
             }
             // The taxi wrote it off: the wreck path has the body, another one comes along later.
-            if let car = robo.car, car.crashed {
+            if let car = robo.car, car.crashed, !car.flat {
                 if let ride = robo.ride {
                     if fares.robotSpill(ride, car, traffic.taxi) != nil { state.spilled += 1 } else { fares.robotLose(ride) }
                 }
@@ -518,6 +520,7 @@ final class RoboTaxis {
                 robo.t += robo.phase == "hunt" ? 0 : dt
                 switch robo.phase {
                 case "down": downTick(robo, car, dt)
+                case _ where car.flat: break     // not going anywhere until it is up again
                 case "leaving":
                     wander(robo, car)
                     if robo.fade == 0 { retire(robo) }

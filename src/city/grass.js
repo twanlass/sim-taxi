@@ -8,6 +8,7 @@ import { pointInPolygon, polygonBounds } from './curves.js';
 import { parkPlots, BENCH_LEN, STATUE_PLAZA } from './props.js';
 import { BOOMBOX_W, onCourt } from './blacktop.js';
 import { pondDist } from './pond.js';
+import { yJunctionSeed } from './yjunction.js';
 import { MAX_SPAN } from './grid.js';
 
 // Tufts of long grass on the parks' lawns.
@@ -326,13 +327,36 @@ export function planEdgeGrass(rng, areas, avoid = null) {
 }
 
 /**
+ * The tufts on the lawns round the Y and the V (city/yjunction.js), which are outlines rather than a
+ * park's rectangle and so grew nothing until 2026-12-26 (Tyler: "we're not putting grass cards on all
+ * the grass areas"). A Y against a park only wants the stretch its lawn was grown out by: the
+ * rectangle behind it is a park plot, planted by `planGrass`. Each junction draws off its own stream.
+ */
+export function planJunctionGrass(blocks) {
+  const tufts = [];
+  const plots = parkPlots(blocks).filter((plot) => !plot.central);
+  for (const plan of blocks.bends ?? []) {
+    const rng = makeRng(yJunctionSeed(plan) + 2);
+    for (const poly of plan.lawns) {
+      scatter(rng, {
+        bounds: polygonBounds(poly),
+        inside: (x, z) => pointInPolygon(x, z, poly),
+        blocked: (x, z) => plots.some((plot) => onLawn(plot.bounds, x, z, 0.05)),
+      }, tufts);
+    }
+  }
+  return tufts;
+}
+
+/**
  * Scatter tufts over one lawn, into `tufts`.
  *
  * @param area  `{ bounds, inside(x, z), blocked?(x, z, reach), density?(x, z), height?, root? }`.
  *              `inside` is the lawn's own outline and is asked of both ends of a card; `blocked` is
  *              whatever stands on the lawn; `density` (0..1) thins the scatter on top of the
  *              clumping; `height` scales every tuft; `root` is the lawn's colour when it is not the
- *              parks' (`PALETTE.park`), so the card's base still melts into it.
+ *              parks' (`PALETTE.park`), so the card's base still melts into it; `y(x, z)` is the
+ *              lawn's height when it is not a park's (the sandbar's).
  */
 function scatter(rng, area, tufts) {
   const { x0, z0, x1, z1 } = area.bounds;
@@ -362,7 +386,9 @@ function scatter(rng, area, tufts) {
     if (!area.inside(x + ex, z - ez) || !area.inside(x - ex, z + ez)) continue;
     if (area.blocked?.(x, z, reach)) continue;
 
-    tufts.push(area.root ? { x, z, w, h, yaw, variant, root: area.root } : { x, z, w, h, yaw, variant });
+    const tuft = area.root ? { x, z, w, h, yaw, variant, root: area.root } : { x, z, w, h, yaw, variant };
+    if (area.y) tuft.y = area.y(x, z);
+    tufts.push(tuft);
   }
 }
 
@@ -384,8 +410,9 @@ export function grassGeometry(tufts, rng) {
 
   tufts.forEach((tuft, t) => {
     right.copy(VIEW_RIGHT).applyAxisAngle(up, tuft.yaw).multiplyScalar(tuft.w / 2);
-    const y0 = LAWN_Y - ROOT_SINK;
-    const y1 = LAWN_Y + tuft.h;
+    const lawnY = tuft.y ?? LAWN_Y;
+    const y0 = lawnY - ROOT_SINK;
+    const y1 = lawnY + tuft.h;
     const bl = [tuft.x - right.x, y0, tuft.z - right.z];
     const br = [tuft.x + right.x, y0, tuft.z + right.z];
     const tr = [tuft.x + right.x, y1, tuft.z + right.z];
@@ -433,12 +460,13 @@ export function grassGeometry(tufts, rng) {
  * @param edges      `{ areas, avoid, rng }` for `planEdgeGrass`, or null. Its own stream, and its
  *                   tufts appended after the parks', so the edges change nothing in the city.
  * @param grave      `{ area, rng }` for the graveyard's lawn, or null — appended last, off its own
- *                   stream, on the same terms.
+ *                   stream, on the same terms. The junctions' lawns (`planJunctionGrass`) follow it.
  */
 export function createGrass(rng, blocks, furniture, edges = null, grave = null) {
   const tufts = planGrass(rng, blocks, furniture);
   if (edges && EDGE_GRASS) tufts.push(...planEdgeGrass(edges.rng, edges.areas, edges.avoid));
   if (grave?.area && GRAVE_GRASS) tufts.push(...planEdgeGrass(grave.rng, [grave.area]));
+  tufts.push(...planJunctionGrass(blocks));
   const mesh = new THREE.Mesh(grassGeometry(tufts, rng), propMaterial({ cutout: tuftAtlas() }));
   mesh.castShadow = false;
   mesh.receiveShadow = true;

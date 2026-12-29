@@ -94,6 +94,15 @@ private let MEGA_AIR_REACH = 1.5
 private let SMASH_FLAT = 2 * Double.pi / 180
 /// How high the taxi can be and still go through an arm rather than over it (the arm's top and a little).
 private let ARM_TOP = 1.3
+// The runway a bridge jump looks for (`runwayFrom`): how far past the bank it starts looking (clear of
+// the arms, which are still a wall when it asks), how far on it looks, and how much road it keeps
+// between the touchdown and whatever the street ends at.
+private let JUMP_BANK = 3.5
+private let JUMP_RUNWAY = 80.0
+private let JUMP_STOP = 4.0
+private let LEAF_MIN_V = 4.0
+/// The fastest a leaf rises: the peak of its smoothstep, 1.5 x 70° over the 6.8 s lift.
+private let LEAF_RATE = (1.5 * 70 * Double.pi) / 180 / 6.8
 /// The detent's angles, for a steering overlay.
 let DETENT_ANGLES = (from: DETENT_FROM, catch: DETENT, break: DETENT_BREAK, move: DETENT_MOVE)
 // The stick is asking for a turn: the heading it wants is this far off the nose, or the nose is
@@ -108,6 +117,8 @@ let NUDGE_LOOK = 6.0
 let NUDGE_MARGIN = 0.05
 /// Half the taxi's drawn width, the body's radius for the columns only.
 let NUDGE_BODY = 1.0
+/// The same on the shop's monster wheels, which stand out past the body.
+let NUDGE_BODY_MONSTER = 1.56
 private let NUDGE_LEAN_RATE = 10.0
 private let NUDGE_LEAN = 0.35
 
@@ -231,6 +242,12 @@ private let PILOT_DONE_LAT = 0.35
 // far past the cone.
 private let REVERSE_HYST = 8 * Double.pi / 180
 private let PILOT_EASE = 0.4
+/// A slide of the thumb after a turn is a new push: the nose this near a new street, and the stick
+/// this far from where it was when the nose settled.
+private let PUSH_SETTLED = (20 * Double.pi) / 180
+private let PUSH_MOVED = (24 * Double.pi) / 180
+/// Lane assist waits out a corner's slide: no lane pull on a held stick above this sideways speed.
+private let LANE_SETTLE = 1.5
 // Lane assist through a bent junction (`LANE_THROUGH`, `throughTurn`): picked up within
 // `THROUGH_PICK` of the box, along the lane, the turn and `THROUGH_RUN` of the road beyond, held
 // until `THROUGH_DONE` down it and square, aiming `THROUGH_LOOK` seconds of travel ahead.
@@ -412,13 +429,19 @@ struct FreeTuning {
     // Lane assist follows a bent junction's own path onto the road carrying on (`LANE_THROUGH`); 0 is
     // `?lanethrough=classic`.
     var laneThrough = 1.0
+    // Lane assist waits for a corner's slide to end before it pulls on a held stick (`LANE_SETTLE`);
+    // 0 is the web's `?lanesettle=classic`.
+    var laneSettle = 1.0
+    // A slide of the thumb after a turn is a new push (`PUSH_SETTLED`); 0 is the web's `?pushturn=classic`.
+    var pushTurn = 1.0
 }
 let FREE_TUNING = FreeTuning()
 
 /// What a set of shop parts does to the drive (`gearFor`, Game/Upgrades.swift): multipliers on the stock
 /// car's own numbers, `slide` whether the wheels charge a held drift, `slip` how much faster a cop's
 /// lose-the-taxi clocks run. Kept apart from `tune`.
-struct Gear: Equatable { var armor = 0.0, top = 1.0, pull = 1.0; var slide = false; var slip = 1.0 }
+/// `loco` and `locoPull` are Loco Mode's alone, over the other two.
+struct Gear: Equatable { var armor = 0.0, top = 1.0, pull = 1.0, loco = 1.0, locoPull = 1.0; var slide = false; var slip = 1.0 }
 
 /// The chrome wheels' power slide (shop part `tyres`): a handbrake held on past `driftHoldMin` keeps
 /// charging the drift's kick, in three steps shown by the sparks off the rear wheels (SlideSparks.swift),
@@ -538,6 +561,7 @@ final class FreeDrive {
     private var spin = 0.0          // the nose's swing, rad/s
     private var unstagedAt: XZ? = nil
     private var wasStaged = false
+    private var stagings: Int? = nil
     private var reverseClock = 0.0
     private var reverseArmed = true
     private var drifting = false
@@ -816,10 +840,12 @@ final class FreeDrive {
     private var stickWas = false
     // The heading the car had when the stick was pushed, and what that push has been read as.
     private var pushYaw = 0.0
+    // Where the stick was when the nose settled on a street other than `pushYaw`'s (`PUSH_SETTLED`).
+    private var settledStick: Double?
     private var pushPick: String? = nil
     // The street a push was turning for while the pilot left the steering to it (`PILOT_LESS`).
     private var pilotDeferred: Double? = nil
-    // Lane assist's share coming back after a pilot turn, 0 → 1 over `PILOT_EASE`.
+    // Lane assist's share coming back after a pilot turn or a slide, 0 → 1 over `PILOT_EASE`.
     private var laneEase = 1.0
 
     private struct Seen { let car: Car; let idx: Int; let fx: Double, fz: Double, v: Double, len: Double, w: Double, side0: Double }
@@ -895,6 +921,16 @@ final class FreeDrive {
         let pick = nearest ?? keep ?? cands.first { $0.ok } ?? cands.first { $0.off == prev } ?? cands[0]
         return (pick.off, cands, pick.off == 0 ? nil : cands[0].blockerIdx)
     }
+    /// Where the corner pilot takes the way to be shut: a wall, or the strip of riverwalk or park beside a
+    /// bridge (`BANK_LAND`). That strip is open ground to drive on, but it goes nowhere except the railing,
+    /// and a push toward the river with a bridge in reach means the bridge. Not for a car already on it.
+    private func stripAt(_ px: Double, _ pz: Double, _ r: Double) -> Bool {
+        guard let k = riverRoadKerbs(), pz > k.z0 + River.DECK_OVERHANG - r, pz < k.z1 - River.DECK_OVERHANG + r else { return false }
+        return !River.bridgeLines().contains { i in River.bridgeSpan(i).map { abs(px - $0.cx) < $0.outer - r } ?? false }
+    }
+    private func shut(_ px: Double, _ pz: Double, _ r: Double) -> Bool {
+        collider.distance(px, pz) < r || (stripAt(px, pz, r) && !stripAt(x, z, r))
+    }
     /// The player's own steering is safe without the pilot (`PILOT_LESS`): the path the car drives if
     /// it is left to swing toward `stickYaw` at `rate` stays clear of walls and traffic.
     private func ownPathOpen(_ stickYaw: Double, _ speed: Double, _ rate: Double, _ want: Double?) -> Bool {
@@ -919,7 +955,7 @@ final class FreeDrive {
             th += max(-rate * step, min(rate * step, freeWrap(stickYaw - th)))
             px += jsCos(th) * pace * step
             pz -= jsSin(th) * pace * step
-            if t <= PILOT_OWN_T + 1e-9 && collider.distance(px, pz) < R { return false }
+            if t <= PILOT_OWN_T + 1e-9 && shut(px, pz, R) { return false }
             if !landed, let want, abs(freeWrap(th - want)) < PILOT_LAND_DEG {
                 let fx = jsCos(want)
                 let fz = -jsSin(want)
@@ -949,7 +985,7 @@ final class FreeDrive {
         let oz = -jsSin(stickYaw)
         var a = 0.5
         while a <= own {
-            if collider.distance(x + ox * a, z + oz * a) < R { return false }
+            if shut(x + ox * a, z + oz * a, R) { return false }
             a += 0.5
         }
         return true
@@ -1132,7 +1168,7 @@ final class FreeDrive {
         var open = true
         var a = 0.5
         while a < d && pilotTurn == nil {
-            if collider.distance(x + dx * a / d, z + dz * a / d) < R { open = false; break }
+            if shut(x + dx * a / d, z + dz * a / d, R) { open = false; break }
             a += 0.5
         }
         if !open {
@@ -1210,13 +1246,15 @@ final class FreeDrive {
         taxi.free = true
     }
 
-    private func end() {
+    /// `keep`: the car has already been put on a lane of its own (`stagings`), so it stays on that one.
+    private func end(keep: Bool = false) {
         isActive = false
         taxi.freeContact = nil
         if !taxi.free { return }
-        project()
+        if !keep { project() }
         taxi.free = false
-        taxi.kerbLift = 0
+        // A staged taxi's height is its scene's, already set this step (freedrive.js `end`).
+        if !taxi.staged { taxi.kerbLift = 0 }
         taxi.kerbRoll = 0
         taxi.kerbPitch = 0
         wheelLift = [0, 0, 0, 0]
@@ -1234,6 +1272,13 @@ final class FreeDrive {
     func update(_ dt: Double) {
         if wasStaged && !taxi.staged { unstagedAt = XZ(x: taxi.x, z: taxi.z) }
         wasStaged = taxi.staged
+        // Picked up and put down somewhere else between two steps (the street race's cuts): the body held
+        // here is where the car was, and driving on, or projecting it onto a lane, would take it back there.
+        if taxi.stagings != stagings ?? 0 {
+            stagings = taxi.stagings
+            if !taxi.staged { unstagedAt = XZ(x: taxi.x, z: taxi.z) }
+            if isActive { end(keep: !taxi.staged) }
+        }
         if !live() || taxi.crashed || taxi.staged {
             if isActive { end() }
             return
@@ -1255,7 +1300,7 @@ final class FreeDrive {
         taxi.parked = false
         var v = taxi.v
         let fitted = gear()
-        let top = (tune.loco ?? locoSpeed()) * fitted.top
+        let top = (tune.loco ?? locoSpeed()) * fitted.top * fitted.loco
         if kickLeft > 0 {
             kickLeft -= dt
             if taxi.braking || taxi.stun > 0 || kickLeft <= 0 {
@@ -1292,7 +1337,7 @@ final class FreeDrive {
         } else if v < 0 {
             v = min(max(want, 0), v + (want > 0 || taxi.braking ? tune.brake : max(tune.roll, 1)) * dt)
         } else if v < want {
-            v = min(want, v + (loco ? tune.locoAccel : tune.gasAccel) * fitted.pull * dt)
+            v = min(want, v + (loco ? tune.locoAccel * fitted.locoPull : tune.gasAccel) * fitted.pull * dt)
         } else {
             v = max(want, v - (held ? tune.brake : tune.roll) * dt)
         }
@@ -1308,7 +1353,20 @@ final class FreeDrive {
         // In the air: the flight is the traffic model's (the hop's arc, the landing); the body
         // carries straight on at the speed it left the deck at.
         if taxi.hopFrom != nil {
-            v = max(taxi.v, archV)
+            if taxi.hopKind == "bridge" && taxi.stuntFree {
+                // Up the leaf on the engine and against gravity (`climbStep`), at the speed the car has
+                // *along* it, so its ground speed is that by the cosine. `archV` is the surface speed until
+                // the lip, where the traffic model plans the flight off it; from there it is the flight's.
+                if let plan = taxi.jumpPlan { archV = plan.vx; v = archV }
+                else {
+                    let on = (z - (taxi.stuntHinge ?? z)) * (taxi.stuntDir ?? 1) > 0
+                    let th = on ? (drawbridge()?.freeStunt?.angle() ?? 0) : 0
+                    // The floor is a backstop: `clearsGap` has already said it gets to the lip.
+                    archV = max(LEAF_MIN_V, climbStep(archV, th, dt, top: top, pull: tune.locoAccel * fitted.pull * fitted.locoPull))
+                    taxi.rampV = archV
+                    v = archV * jsCos(th)
+                }
+            } else { v = max(taxi.v, archV) }
             drifting = false
             charge = 0
             giveBack = 0
@@ -1323,6 +1381,15 @@ final class FreeDrive {
             let pz2 = z
             x += jsCos(yaw) * v * dt
             z -= jsSin(yaw) * v * dt
+            // Over the far arm it is over it for good; through it, low off a shallow leaf, it goes.
+            // Past it by the body, or the wall is back while the car is still in it and throws it forward.
+            if let sm = smashing, taxi.stuntFree, let b = drawbridge() {
+                let gates = b.freeArms
+                if sm.dir > 0 ? z > gates.z1 + tune.bodyR : z < gates.z0 - tune.bodyR {
+                    if airborneHeight(taxi) < ARM_TOP { b.freeStunt?.knock(sm.far, ArmHit(dir: sm.dir, v: v, x: x)) }
+                    smashing = nil
+                }
+            }
             taxi.x = x
             taxi.z = z
             taxi.yaw = yaw
@@ -1345,7 +1412,8 @@ final class FreeDrive {
             return
         }
 
-        let push = stick()
+        // Nobody steers a car going round on oil (OilSlick.swift): it rolls on the way it was going.
+        let push = taxi.oilYaw != 0 ? nil : stick()
         var target: Double? = nil
         debug.push = push
         debug.detent = false
@@ -1369,6 +1437,20 @@ final class FreeDrive {
         // A new push: where the car was going when it landed, and it takes over from any pilot turn
         // under way on that frame (`PILOT_LESS`).
         let pushOn = target != nil
+        if pushOn && stickWas && tune.pushTurn != 0 && !aimTail && !drifting && uturnLeft <= 0, let t = target {
+            let on = streetYaw(yaw)
+            if abs(freeWrap(yaw - on)) > PUSH_SETTLED || abs(freeWrap(on - streetYaw(pushYaw))) < Double.pi / 4 { settledStick = nil }
+            else {
+                let from = settledStick ?? t
+                settledStick = from
+                if abs(freeWrap(t - from)) > PUSH_MOVED {
+                    pushYaw = yaw
+                    pushPick = nil
+                    pilotVeto = false
+                    settledStick = nil
+                }
+            }
+        } else { settledStick = nil }
         if pushOn && !stickWas {
             pushYaw = yaw
             pushPick = nil
@@ -1501,6 +1583,7 @@ final class FreeDrive {
             if assist { t = settleOn(t, assistRad) }
             if debug.corrected != nil && t != debug.corrected! { debug.snapped = t }
             // Not while the pilot is flying a turn: it owns the line until the turn is done.
+            if tune.laneSettle != 0 && abs(slip) > LANE_SETTLE { laneEase = 0 }
             if assist && !backing && !drifting && pilotTurn == nil { t = laneAssist(t, v) }
             if tune.turnDetent == 0 || backing || drifting || uturnLeft > 0 || pilotTurn != nil {
                 dropDetent(drifting ? "drift" : uturnLeft > 0 ? "U-turn" : backing ? "reversing" : pilotTurn != nil ? "pilot" : "off")
@@ -1626,6 +1709,17 @@ final class FreeDrive {
             if past && airborneHeight(taxi) < ARM_TOP { stunt?.knock(sm.far, ArmHit(dir: sm.dir, v: v, x: x)) }
             if !(bridge?.barred ?? false) || past || back { smashing = nil }
         }
+        // How much road there is straight on from `z0`, past the far bank, to come down on: a jump
+        // may fly any distance, but not into a building at the end of the street (`planJump`).
+        func runwayFrom(_ atX: Double, _ z0: Double, _ dir: Double, _ bankZ: Double) -> Double {
+            let from = abs(bankZ - z0)
+            var d = from
+            while d < from + JUMP_RUNWAY {
+                if collider.distance(atX, z0 + dir * d) < tune.bodyR { return max(from + 1, d - JUMP_STOP) }
+                d += 0.5
+            }
+            return from + JUMP_RUNWAY
+        }
         var verdict: String? = nil
         if let stunt, let bridge {
             // `bridgeSmash` is on. (Off, `?bridgesmash=classic`, the verdict is the gate's own "go".)
@@ -1633,13 +1727,21 @@ final class FreeDrive {
             verdict = !bridge.barred || !(loco || (onPedal && kickInHand())) || a > stunt.window.to ? nil
                 : bridge.phase == "lifting" || a >= SMASH_FLAT ? "go" : "flat"
         }
-        if let verdict, let stunt, let bridge, smashing == nil, v >= HOP_MIN_V, !drifting, uturnLeft <= 0 {
+        if verdict != nil, let stunt, let bridge, smashing == nil, v >= HOP_MIN_V, !drifting, uturnLeft <= 0 {
             let along = -jsSin(yaw)
             let dir = jsSign(along)
             let arms = bridge.freeArms
             let gap = dir > 0 ? arms.z0 - z : z - arms.z1
             if abs(along) >= jsCos(ARCH_ALIGN) && abs(x - arms.cx) < arms.half && gap > -0.5 && gap <= tune.bodyR + MEGA_AIR_REACH {
                 let laneId = bridge.laneIds[dir > 0 ? 0 : 1]
+                // The arms only give to a taxi that will clear the gap: too slow for the angle the leaves are
+                // at, they are the wall they are to a taxi off the gas. Nothing falls short into the river.
+                if verdict == "go" && bridgeAirOn {
+                    let rate = bridge.phase == "lifting" ? LEAF_RATE : 0
+                    if let h0 = stunt.hingeFor(laneId), stunt.angle() > SMASH_FLAT,
+                       !clearsGap(v, (h0.z - z) * dir, stunt.angle(), stunt.leafLen,
+                                  top: top, pull: tune.locoAccel * fitted.pull * fitted.locoPull, rate: rate) { verdict = nil }
+                }
                 if verdict == "flat" {
                     smashing = (dir, bridge.laneIds[dir > 0 ? 1 : 0])
                     stunt.knock(laneId, ArmHit(dir: dir, v: v, x: x))
@@ -1652,12 +1754,18 @@ final class FreeDrive {
                     yaw = dir > 0 ? -Double.pi / 2 : Double.pi / 2
                     spin = 0
                     slip = 0
-                    v = max(v, top)
+                    if !bridgeAirOn { v = max(v, top) }
                     archV = v
                     kickSpentAt = nil
                     let land = beyond.path.at(0).z + hinge.dir * MEGA_AIR_PAST
                     launchHop(taxi, true)
                     taxi.hopKind = "bridge"
+                    taxi.stuntFree = bridgeAirOn
+                    taxi.rampV = v
+                    if bridgeAirOn {
+                        let bank = hinge.z + hinge.dir * 2 * stunt.leafLen
+                        taxi.stuntRunway = runwayFrom(x, hinge.z, hinge.dir, bank + hinge.dir * JUMP_BANK)
+                    }
                     taxi.airPlan = nil
                     taxi.megaPlan = nil
                     taxi.hopLen = abs(land - z)
@@ -1734,7 +1842,7 @@ final class FreeDrive {
             if !nudgePosts.isEmpty {
                 let sp = jsHypot(wx, wz)
                 let m: XZ? = sp > STOPPED_V ? XZ(x: wx / sp, z: wz / sp) : nil
-                let n = nudgeRoundPosts(x, z, m, sp * dt / Double(steps), NUDGE_BODY, nudgePosts,
+                let n = nudgeRoundPosts(x, z, m, sp * dt / Double(steps), taxi.monster ? NUDGE_BODY_MONSTER : NUDGE_BODY, nudgePosts,
                                         room: { [unowned self] a, b in self.collider.distance(a, b) })
                 x += n.x
                 z += n.z
@@ -1848,8 +1956,8 @@ final class FreeDrive {
         if abs(lean) < 1e-4 { lean = 0 }
         taxi.x = x
         taxi.z = z
-        taxi.yaw = freeWrap(yaw + lean)
-        taxi.freeLean = lean
+        taxi.yaw = freeWrap(yaw + lean + taxi.oilYaw)
+        taxi.freeLean = lean + taxi.oilYaw
         taxi.v = v
         taxi.speedFactor = abs(v) / SPEED
         taxi.freeSlip = slip
@@ -1887,12 +1995,13 @@ final class FreeDrive {
         spin = 0
         lean = 0
         // A turn the pilot was flying belonged to where the car was (`PILOT_DONE`).
-        pilotTurn = nil; pilotWant = nil; laneEase = 1; pilotVeto = false; stickWas = false; pushPick = nil; pilotDeferred = nil; through = nil
+        pilotTurn = nil; pilotWant = nil; laneEase = 1; pilotVeto = false; stickWas = false; pushPick = nil; settledStick = nil; pilotDeferred = nil; through = nil
         taxi.hopFrom = nil
         taxi.hopBig = false
         taxi.hopKind = nil
         taxi.airPlan = nil
         taxi.megaPlan = nil
+        taxi.jumpPlan = nil
         archLaunched = false
     }
 

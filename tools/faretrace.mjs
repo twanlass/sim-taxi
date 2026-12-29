@@ -20,7 +20,8 @@
  *               closed, worked-on, burning and stunt lanes
  *   path        real cars out of a stepped traffic run: `planOrigin`, `crossingOrigin`,
  *               `junctionAhead`, `turnsRound`, `routePath`, `nearestOnPath`, `pointAlongPath`,
- *               and main.js's `trimPathFrom` (private there, so copied below)
+ *               and main.js's `trimPathFrom` (private there, so copied below); `line` is the painted
+ *               line's points and the deck's height under each
  *   fares       the fare system under a scripted driver, per scenario (see SCENARIOS): every
  *               event, the board, the economy, and each live slot's meshes as the game poses them
  *
@@ -38,7 +39,8 @@ import { cityNetwork } from '../src/city/roadnet.js';
 import { GRID_I, GRID_J, nextIntersection, entryPoint, isXAxis, dirSign, dirYaw } from '../src/city/grid.js';
 import { createTraffic, placeCar, TRUCK_CHANCE, CLASSIC_CHANCE } from '../src/sim/traffic.js';
 import * as route from '../src/game/route.js';
-import { routePath, nearestOnPath, pointAlongPath, bandTriangles, BAND_HALF_WIDTHS } from '../src/game/routeline.js';
+import { RING_R } from '../src/geometry/targetring.js';
+import { routePath, nearestOnPath, pointAlongPath, bandTriangles, BAND_HALF_WIDTHS, wigglePath, bendTo, deckFacetAt } from '../src/game/routeline.js';
 import * as diff from '../src/game/difficulty.js';
 import { createComboMeter, COMBO_STEPS, comboValue, formatMult } from '../src/game/combometer.js';
 import * as wavesMod from '../src/game/waves.js';
@@ -301,7 +303,7 @@ const LANE_IDS = net.lanes.map((l) => l.id).sort();
       along: route.findRouteAlong(from, street, target),
       chain: r(route.chainSeconds(from, [target, { ...via, onto: d2 }, t2])),
       carry: carried ? [...carried] : null, carryOnward: carried?.onward ?? null,
-      secs: found ? r(route.estimateSeconds(found, from.d)) : null, turns: found ? route.countTurns(found, from.d) : null,
+      secs: found ? r(route.estimateSeconds(found, from.d, from.j)) : null, turns: found ? route.countTurns(found, from.d) : null,
     });
   }
   route.setRoadworkLanes([]);
@@ -369,6 +371,10 @@ const traffic = createTraffic(makeRng(seed + 44), scene, 24, 24, TRUCK_CHANCE, 1
             tris: BAND_HALF_WIDTHS.map((w) => bandTriangles(pts, w).flat().map((v) => [v.k, r(v.o.x), r(v.o.z), r(v.side), r(v.pinch)])),
           };
         }
+        // The painted line down the same trip, bent to the corner its disc stands on.
+        const bare = found ? routePath(car, found, { onward: false }) : [];
+        const to = cornerFor(target.i, target.j);
+        row.line = bare.length < 2 ? null : wigglePath(bendTo(bare, to, RING_R)).map((p) => [r(p.x), r(p.z), r(deckFacetAt(p.x, p.z))]);
         emit(row);
       });
     }
@@ -420,6 +426,14 @@ const SCENARIOS = [
   { name: 'timed-slow', run: 53, mode: 'timed', bank: 'off', hop: 5.5, pick: 2, seconds: 420, reset: true },
   { name: 'timed-late', run: 54, mode: 'timed', start: 4, bank: 'off', hop: 2.4, pick: 0, seconds: 420, reset: true },
   { name: 'timed-nap', run: 55, mode: 'timed', bank: 'off', hop: 0.9, pick: 1, seconds: 420, nap: [40, 17], reset: true },
+  // Special riders (game/specialriders.js): dealt off their own stream, then each kind forced. `move`:
+  // every so many seconds a combo move lands (`moveLanded`) or the rider aboard is tipped (`tipAboard`).
+  { name: 'special', run: 61, mode: 'timed', start: 6, bank: 'off', hop: 0.4, pick: 0, seconds: 700, move: 11, reset: true },
+  { name: 'special-group', run: 62, mode: 'timed', special: 'group', bank: 'off', hop: 0.5, pick: 1, seconds: 420, reset: true },
+  { name: 'special-thrill', run: 63, mode: 'timed', special: 'thrill', bank: 'off', hop: 0.6, pick: 0, seconds: 420, move: 13, reset: true },
+  { name: 'special-bored', run: 64, mode: 'timed', special: 'thrill', bank: 'off', hop: 0.9, pick: 2, seconds: 420, nap: [70, 60], reset: true },
+  { name: 'special-celeb', run: 65, mode: 'timed', special: 'celeb', bank: 'off', hop: 0.8, pick: 0, seconds: 420, move: 9, reset: true },
+  { name: 'special-crash', run: 66, mode: 'timed', special: 'group', bank: 'off', hop: 0.7, pick: 0, seconds: 120, crashAt: 47, reset: true },
   // The first shift on from the first frame (`begin`), its clock held full now and then (`rewind`).
   { name: 'timed-begin', run: 56, mode: 'timed', bank: 'off', hop: 0.7, pick: 0, seconds: 420, reset: true, begin: true },
   { name: 'crawl', run: 49, mode: 'plain', bank: 'force', hop: 4.5, pick: 0, seconds: 420, reset: true },
@@ -453,7 +467,25 @@ function slotView(slot) {
       bg: r(mk.getBackgrounded()), slices: mk.slicesLeft(), knocks: mk.knockCount(), vip: mk.isVip(), leaving: mk.ringLeaving(),
     },
     curse: { vis: slot.curse.group.visible, scale: r(slot.curse.group.scale.x), pos: v3(slot.curse.group.position) },
+    ...specialView(slot),
   };
+}
+// The group's friends and the glyph, on a slot that has shown either (absent otherwise).
+function specialView(slot) {
+  const mk = slot.marker;
+  const out = {};
+  const friends = slot.passenger.postGroup.children.filter((o) => o.name === 'partyFriend');
+  if (friends.length) {
+    out.friends = friends.map((h) => {
+      // The holder's place stays where the last party left it, so it only counts while shown.
+      const g = h.children[0];
+      const [chest, legL, legR, armL, armR] = ['chest', 'legL', 'legR', 'armL', 'armR'].map((n) => rot(g.getObjectByName(n)));
+      return [h.visible, h.visible ? v3(h.position) : null, v3(g.position), rot(g), r(g.scale.x), chest, legL, legR, armL, armR];
+    });
+  }
+  const g = mk.glyphMesh();
+  if (g) out.glyph = [g.name.slice(6), v3(g.position), r(g.scale.x), [g.quaternion.x, g.quaternion.y, g.quaternion.z, g.quaternion.w].map(r), hex(g.material.color), r(g.material.emissiveIntensity)];
+  return out;
 }
 const shown = (v) => v.pass.vis || v.dest.vis || v.marker.vis || v.marker.ringVis || v.curse.vis;
 const spot = (s) => (s ? [s.i, s.j, s.onto ?? null] : null);
@@ -505,6 +537,8 @@ for (const sc of SCENARIOS) {
     taxiHealth: () => hp,
     beatRng: makeRng(sc.run + 57),
     luggageRng: makeRng(sc.run + 58),
+    specialRng: makeRng(sc.run + 59),
+    forceSpecial: sc.special ?? null,
   });
   if (sc.mode === 'story') fares.setShift(sc.shift, sc.target);
   fares.setSteered(!sc.unsteered);
@@ -545,6 +579,12 @@ for (const sc of SCENARIOS) {
       if (n === 1000) fares.setHold(() => true);
       if (n === 1100) fares.setHold(null);
       if (n === 800) fares.undirect();
+    }
+    if (sc.move && n > 0 && n % Math.round(sc.move / DT) === 0) {
+      const k = n / Math.round(sc.move / DT);
+      const key = ['drift', 'launch', 'uturn', 'megaair'][k % 4];
+      notes.push(['move', key, fares.moveLanded(key)]);
+      if (k % 3 === 0) notes.push(['tip', r(fares.tipAboard(1.5))]);
     }
     if (sc.crashAt && n === Math.round(sc.crashAt / DT)) fares.crash();
     // The driver: which fare, then one step of the timetable toward its junction.
@@ -620,6 +660,7 @@ for (const sc of SCENARIOS) {
         patience: r(f.patience), luggage: f.luggage ?? null, checkpoints: f.checkpoints ? f.checkpoints.map(spot) : null,
         beat: f.beat ? [f.beat.kind, r(f.beat.secs)] : null, beatSpent: Boolean(f.beatSpent), boarding: r(f.boarding),
         ridingFor: r(f.ridingFor ?? 0), side: f.boardingSide ?? null, color: hex(fares.colorOf(f)),
+        special: f.special ? [f.special, f.party, f.thrill?.key ?? null, f.veiled, r(f.thrillLeft ?? 0), r(f.tip ?? 0)] : null,
       }));
       row.api = {
         carrying: idx(fares.carrying()), waiting: idx(fares.waiting()), all: fares.waitingAll().map(idx), concealed: fares.concealed(),

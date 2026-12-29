@@ -9,6 +9,7 @@ import {
 import { KERB_H, MARK_Y } from '../city/ground.js';
 import { MARKINGS_CLASSIC } from '../city/markings.js';
 import { MAT, fillMat, groundMat, stampMat } from '../city/procmat.js';
+import { paveRun } from '../city/walkslabs.js';
 
 // A bridge across the river: deck, edge beams, parapets, abutments and the paint down the middle.
 //
@@ -62,7 +63,7 @@ const ABUT_DEPTH = 0.9;          // how far the abutment reaches back under the 
 // arch would frame an unbroken bank with no visible abutment in it at all, which is the one thing
 // the geometry under there is for. Standing it proud keeps what the desktop happened to draw while
 // the tie stood, and closes the plane completely instead of leaving a slot behind it.
-const ABUT_WALL_CLEAR = 0.1;
+export const ABUT_WALL_CLEAR = 0.1;
 // Depth stations along the abutment, so its top can follow the arch's soffit — see `abutmentParts`.
 const ABUT_TOP_SEGMENTS = 8;
 
@@ -289,18 +290,20 @@ function clipHalf(poly, a, b, c) {
  * clipped outline rather than a sheared box (`stripedBar`): the nose is far deeper than a stripe
  * is wide, so a sheared box's clamped corners would cross their neighbours. Extrude winds its own
  * faces from the outline, so there is no hand-written triangle here to get backwards.
+ * `lean` -1 slants them the other way, along x - z.
  */
-function hazardPlate(x0, x1, z0, z1, y0, y1) {
+export function hazardPlate(x0, x1, z0, z1, y0, y1, lean = 1) {
   const dark = color('hazardDark');
   const light = color('hazardYellow');
   const parts = [];
   const rect = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
-  const lo = Math.floor((x0 + z0) / HAZARD_PITCH);
-  const hi = Math.ceil((x1 + z1) / HAZARD_PITCH);
+  const across = rect.map(([x, z]) => x + lean * z);
+  const lo = Math.floor(Math.min(...across) / HAZARD_PITCH);
+  const hi = Math.ceil(Math.max(...across) / HAZARD_PITCH);
   for (let k = lo; k < hi; k++) {
-    // HAZARD_PITCH * k <= x + z <= HAZARD_PITCH * (k + 1)
-    let poly = clipHalf(rect, 1, 1, HAZARD_PITCH * (k + 1));
-    poly = clipHalf(poly, -1, -1, -HAZARD_PITCH * k);
+    // HAZARD_PITCH * k <= x + lean * z <= HAZARD_PITCH * (k + 1)
+    let poly = clipHalf(rect, 1, lean, HAZARD_PITCH * (k + 1));
+    poly = clipHalf(poly, -1, -lean, -HAZARD_PITCH * k);
     if (poly.length < 3) continue;
     // Shape y is world z; a quarter turn about +X then sends the extrusion down from y = 0.
     const shape = new THREE.Shape(poly.map(([x, z]) => new THREE.Vector2(x, z)));
@@ -320,8 +323,12 @@ function hazardPlate(x0, x1, z0, z1, y0, y1) {
  * @param range  [from, to] as fractions of the span — the drawbridge builds its fixed approach and
  *               its leaf as two calls over two ranges of the same profile, so that a leaf lowered
  *               back down sits exactly on the road it came out of.
+ *
+ * `foot` is the stretch that carries the footways when that is not the whole of `range`, and `deck: false`
+ * builds the footways alone. The drawbridge lays the ends of its footways as a fixed ledge under the
+ * pillars standing on them, and its leaves carry the rest (game/drawbridge.js, `LEDGE`).
  */
-export function bridgeParts(span, rng, range = [0, 1], { capCut = false } = {}) {
+export function bridgeParts(span, rng, range = [0, 1], { capCut = false, foot = range, deck = true } = {}) {
   const length = span.z1 - span.z0;
   const rise = span.kind === 'fixed' ? ARCH_RISE : 0;
   const [from, to] = range;
@@ -355,15 +362,34 @@ export function bridgeParts(span, rng, range = [0, 1], { capCut = false } = {}) 
   // drawbridge's leaf it rides the leaf up rather than sliding.
   const concrete = (geo) => stampMat(geo, { top: MAT.CAST, side: MAT.CAST, x: span.cx, z: span.z0 });
   // Running surface, and the soffit under the whole deck.
-  parts.push(concrete(profiled(loftedStrip(-span.half, span.half, length, rise, 0, from, to), deckCol)));
-  parts.push(concrete(profiled(
-    soffitStrip(-span.outer, span.outer, length, rise, DECK_THICK, from, to), soffitCol, -1,
-  )));
+  const cut = !deck || foot[0] !== from || foot[1] !== to;
+  if (deck) parts.push(concrete(profiled(loftedStrip(-span.half, span.half, length, rise, 0, from, to), deckCol)));
+  const under = cut ? span.half : span.outer;
+  if (deck) {
+    parts.push(concrete(profiled(soffitStrip(-under, under, length, rise, DECK_THICK, from, to), soffitCol, -1)));
+  }
+  if (cut) {
+    for (const sign of [-1, 1]) {
+      parts.push(concrete(profiled(
+        soffitStrip(sign * span.half, sign * span.outer, length, rise, DECK_THICK, foot[0], foot[1]), soffitCol, -1,
+      )));
+      // The carriageway's own edge where no footway covers it, and the footway's where no carriageway does.
+      if (deck) {
+        for (const [a, b] of [[from, foot[0]], [foot[1], to]]) {
+          if (b - a > 1e-9) parts.push(concrete(bakeColor(flankStrip(sign * span.half, length, rise, 0, DECK_THICK, sign, a, b), trimCol)));
+        }
+      } else {
+        parts.push(concrete(bakeColor(flankStrip(sign * span.half, length, rise, 0, DECK_THICK, -sign, foot[0], foot[1]), trimCol)));
+      }
+    }
+  }
 
   // Where the railing runs: the range less the embankment walk at either bank (see below).
   const bankU = DECK_OVERHANG / length;
-  const railFrom = Math.max(from, bankU);
-  const railTo = Math.min(to, 1 - bankU);
+  // At a cut footway the two pieces' end posts stand either side of the joint rather than in one place.
+  const joint = cut ? RAIL_W / length : 0;
+  const railFrom = Math.max(foot[0] + (foot[0] > 1e-9 ? joint : 0), bankU);
+  const railTo = Math.min(foot[1] - (foot[1] < 1 - 1e-9 ? joint : 0), 1 - bankU);
   const step = RAIL_POST_PITCH / length;
 
   for (const sign of [-1, 1]) {
@@ -377,15 +403,15 @@ export function bridgeParts(span, rng, range = [0, 1], { capCut = false } = {}) 
     // `DECK_OVERHANG` are laid by the embankment's own ramp (`walkRamp` in city/river.js) as one
     // surface with the walk climbing to meet it, in the walk's colour, so the corner has no seam
     // down the middle of it (Tyler, 2026-12-04). The drawbridge is flat and keeps its own.
-    const walkFrom = rise > 0 ? Math.max(from, bankU) : from;
-    const walkTo = rise > 0 ? Math.min(to, 1 - bankU) : to;
-    parts.push(groundMat(profiled(
+    const walkFrom = rise > 0 ? Math.max(from, bankU) : foot[0];
+    const walkTo = rise > 0 ? Math.min(to, 1 - bankU) : foot[1];
+    parts.push(paveRun(profiled(
       loftedStrip(sign * span.half, sign * span.outer, length, rise, KERB_H, walkFrom, walkTo),
       embankWalkColour() ?? walkCol,
-    ), MAT.PAVING));
+    ), 'z', walkFrom * length, walkTo * length));
     // Its kerb face, turned in toward the carriageway where the driver sees it.
     parts.push(bakeColor(
-      flankStrip(sign * span.half, length, rise, KERB_H, 0, -sign, from, to), kerbCol,
+      flankStrip(sign * span.half, length, rise, KERB_H, 0, -sign, foot[0], foot[1]), kerbCol,
     ));
     // The edge beam: one face from the top of the footway all the way down to the soffit.
     // Over the embankment it would stand between the walk and the footway, inside one surface,
@@ -401,10 +427,10 @@ export function bridgeParts(span, rng, range = [0, 1], { capCut = false } = {}) 
     // 2026-12-04: "a ped should be able to walk around that corner sidewalk smoothly"). Pinned
     // there, its end post lands on the line of the embankment's railing (`straightRailing` at
     // `waterEdges()`), so the two meet as one fence turning the corner.
-    if (railTo - railFrom > step) {
+    if (railTo - railFrom > (cut ? step / 2 : step)) {
       parts.push(...archRailing(
         sign * (span.outer - RAIL_W), length, rise, KERB_H, trimCol, railFrom, railTo,
-        [railFrom > from, railTo < to],
+        [railFrom > from || foot[0] !== from, railTo < to || foot[1] !== to],
       ));
     }
   }
@@ -423,14 +449,18 @@ export function bridgeParts(span, rng, range = [0, 1], { capCut = false } = {}) 
   const IN = 0.003;
   for (const end of [0, 1]) {
     const atBank = end === 0 ? from <= 1e-9 : to >= 1 - 1e-9;
-    if (!atBank && !capCut) continue;
+    const footEnd = foot[end] !== range[end] || !deck;
+    if (!atBank && !capCut && !footEnd) continue;
     const zc = end === 0 ? from * length + CAP / 2 : to * length - CAP / 2;
-    const cap = (x0, x1, y0, y1, col) => {
+    const footZ = end === 0 ? foot[0] * length + CAP / 2 : foot[1] * length - CAP / 2;
+    const cap = (x0, x1, y0, y1, col, z = zc) => {
       const box = new THREE.BoxGeometry(x1 - x0, y1 - y0, CAP);
-      box.translate((x0 + x1) / 2, (y0 + y1) / 2, zc);
+      box.translate((x0 + x1) / 2, (y0 + y1) / 2, z);
       parts.push(concrete(bakeColor(box, col)));
     };
-    if (atBank) {
+    if (!deck) {
+      // The footways alone: no carriageway to close.
+    } else if (atBank) {
       cap(-span.half + IN, span.half - IN, -DECK_THICK + IN, -0.03, soffitCol);
     } else {
       // A leaf's tip is a steel nose beam rather than a flush cap: a cap seen from above is a
@@ -473,13 +503,13 @@ export function bridgeParts(span, rng, range = [0, 1], { capCut = false } = {}) 
     for (const sign of [-1, 1]) {
       const [x0, x1] = sign > 0
         ? [span.half + IN, span.outer - IN] : [-span.outer + IN, -span.half - IN];
-      cap(x0, x1, -DECK_THICK + IN, KERB_H - IN, trimCol);
+      cap(x0, x1, -DECK_THICK + IN, KERB_H - IN, trimCol, footZ);
     }
   }
 
   // Centre-line dashes, walked in arc length rather than in z so the spacing does not stretch over
   // the crest. Only on the stretch this call covers.
-  for (let s = DASH_GAP; s + DASH < length; s += DASH + DASH_GAP) {
+  for (let s = DASH_GAP; deck && s + DASH < length; s += DASH + DASH_GAP) {
     const u0 = s / length;
     const u1 = (s + DASH) / length;
     if (u0 < from || u1 > to) continue;
@@ -682,8 +712,8 @@ export function jointParts(span, rng) {
  *                leaf needs its hinge at the origin so a group can turn it; everything else wants
  *                world coordinates and gets `null`.
  */
-export function createBridge(span, rng, { range = [0, 1], abutments = true, pivotZ = null, capCut = false } = {}) {
-  const parts = bridgeParts(span, rng, range, { capCut });
+export function createBridge(span, rng, { range = [0, 1], abutments = true, pivotZ = null, capCut = false, foot = range, deck = true } = {}) {
+  const parts = bridgeParts(span, rng, range, { capCut, foot, deck });
   if (abutments) {
     if (range[0] <= 1e-9) parts.push(...abutmentParts(span, rng, 0));
     if (range[1] >= 1 - 1e-9) parts.push(...abutmentParts(span, rng, 1));
