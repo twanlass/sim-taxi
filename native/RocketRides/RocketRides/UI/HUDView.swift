@@ -27,7 +27,10 @@ struct HUDView: View {
                     HeatMeterView(heat: heat)
                 } else if let bar = model.shiftBar {
                     // The start screen's big one is drawn in its place, and lands on it.
-                    ShiftBarView(bar: bar).opacity(model.shiftBarAway ? 0 : 1)
+                    Group {
+                        if bar.meter { ShiftMeterView(bar: bar, live: model.shiftMeterLive) } else { ShiftBarView(bar: bar) }
+                    }
+                    .opacity(model.shiftBarAway ? 0 : 1)
                 } else if let left = model.shiftLeft {
                     ShiftClockView(left: left)
                 }
@@ -197,6 +200,151 @@ private struct StopwatchIcon: Shape {
     }
 }
 
+/// src/game/itemslot.js: the one-use item in hand, over the gas. One that is tapped is a round button that sinks under the
+/// thumb; one that goes off by itself is a smaller tile, and touches go through it. Its rim runs down while the item is
+/// going, and it pops at the moment it is used up. No item, no slot. The touches are `ControlsInput`'s.
+struct ItemSlotView: View {
+    @ObservedObject var model: HUDModel
+    @ObservedObject var controls: ControlsState
+    var layout: HUDLayout
+    /// The one that has just been used, on its way out: 0 as it stood, 1 popped, 2 gone.
+    @State private var spent: String? = nil
+    @State private var leaving = 0
+    /// Counts up through a shake.
+    @State private var shake: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var still
+    /// `ZOOM`: a tall card is cut in on from the top.
+    private static let ZOOM: [String: CGFloat] = ["life": 1.4]
+
+    var body: some View {
+        // Taken in and out with the bar, so a new one pops in as the taxi comes out of the garage.
+        let shown = model.hudReady && !model.hudAway && !model.replaying && !model.gameOver
+        let item = model.item
+        ZStack {
+            if shown, let id = item.id, spent == nil {
+                if let left = item.left {
+                    TimelineView(.animation(paused: still)) { ctx in
+                        let u = ctx.date.timeIntervalSinceReferenceDate * 2 * Double.pi / 0.72
+                        box(id, left: left).scaleEffect(still ? 1 : 1.06 + 0.04 * CGFloat(sin(u)))
+                    }
+                } else {
+                    box(id, left: nil)
+                        .modifier(ItemShake(n: shake))
+                        .transition(.asymmetric(insertion: still ? .opacity : .scale(scale: 0.3).combined(with: .opacity), removal: .identity))
+                }
+            }
+            if shown, let id = spent {
+                box(id, left: 1)
+                    .scaleEffect(still ? 1 : leaving == 0 ? 1.1 : leaving == 1 ? 1.5 : 0.5)
+                    .rotationEffect(.degrees(still ? 0 : leaving == 1 ? -7 : leaving == 2 ? 5 : 0))
+                    .opacity(leaving == 2 ? 0 : 1)
+            }
+        }
+        .frame(width: HUDLayout.ITEM_D, height: HUDLayout.ITEM_D)
+        .animation(.spring(response: 0.36, dampingFraction: 0.58), value: item.id)
+        .animation(.spring(response: 0.36, dampingFraction: 0.58), value: shown)
+        .onChange(of: item.spent) { n in
+            spent = item.last
+            leaving = 0
+            DispatchQueue.main.async { withAnimation(.easeOut(duration: 0.19)) { leaving = 1 } }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { withAnimation(.easeIn(duration: 0.35)) { leaving = 2 } }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.56) { if model.item.spent == n { spent = nil } }
+        }
+        .onChange(of: model.itemRefused) { _ in if !still { withAnimation(.linear(duration: 0.32)) { shake += 1 } } }
+        .position(layout.itemSlot.mid)
+        .allowsHitTesting(false)
+        .accessibilityElement()
+        .accessibilityLabel(item.id.flatMap { partOf($0) }.map { $0.tap ? "Use \($0.name)" : "Item: \($0.name)" } ?? "")
+        .accessibilityHidden(item.id == nil)
+    }
+
+    private func box(_ id: String, left: Double?) -> some View {
+        let taps = partOf(id)?.tap == true
+        let d = taps ? HUDLayout.ITEM_D : 48, edge: CGFloat = taps ? 4 : 3
+        let round = taps ? d / 2 : 14
+        let down = taps && controls.itemHeld
+        let face = Color(hex: UIPalette.itemFace), u = left ?? 1
+        let rim = Color(hex: left == nil && !taps ? UIPalette.itemRim : UIPalette.itemHot)
+        return ZStack {
+            if taps {
+                RoundedRectangle(cornerRadius: round).fill(Color(hex: UIPalette.itemEdge)).offset(y: down ? 0 : 4)
+                    .shadow(color: Color(rgb: 10, 21, 38, 0.4), radius: down ? 1.5 : 4, x: 0, y: 2)
+            }
+            RoundedRectangle(cornerRadius: round)
+                .fill(AngularGradient(stops: [.init(color: rim, location: 0), .init(color: rim, location: u),
+                                              .init(color: face, location: u), .init(color: face, location: 1)],
+                                      center: .center, angle: .degrees(-90)))
+            RoundedRectangle(cornerRadius: round - edge).fill(face).padding(edge)
+            if let picture = cardPicture(id) {
+                Image(uiImage: picture).resizable().scaledToFit().padding(taps ? 5 : 3)
+                    .scaleEffect(Self.ZOOM[id] ?? 1.08, anchor: .top)
+                    .frame(width: d - 2 * edge, height: d - 2 * edge)
+                    .clipShape(RoundedRectangle(cornerRadius: round - edge))
+            }
+        }
+        .frame(width: d, height: d)
+        .shadow(color: Color(rgb: 10, 21, 38, taps ? 0 : 0.35), radius: 1.5, x: 0, y: 2)
+        .offset(y: down ? 4 : 0)
+    }
+}
+
+/// `item-refused`: side to side and still again, once for each whole step of `n`.
+private struct ItemShake: GeometryEffect {
+    var n: CGFloat
+    var animatableData: CGFloat {
+        get { n }
+        set { n = newValue }
+    }
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        let u = n - n.rounded(.down)
+        return ProjectionTransform(CGAffineTransform(translationX: -6 * (1 - u) * sin(u * 4 * .pi), y: 0))
+    }
+}
+
+/// src/game/ridechip.js: who is aboard, right of the stick: the glyph they wore on the kerb, in its color, drawn flat.
+struct RideChipView: View {
+    @ObservedObject var model: HUDModel
+    var layout: HUDLayout
+    @Environment(\.accessibilityReduceMotion) private var still
+    /// `LINE`, in the glyph's own units, and the drawing's side.
+    private static let LINE: CGFloat = 0.26, SIZE: CGFloat = 34
+
+    var body: some View {
+        let shown = model.hudReady && !model.hudAway && !model.replaying && !model.gameOver
+        ZStack {
+            if shown, let ride = model.ride {
+                chip(ride)
+                    .transition(still ? .opacity : .asymmetric(insertion: .scale(scale: 0.3).combined(with: .opacity), removal: .opacity))
+            }
+        }
+        .animation(.spring(response: 0.36, dampingFraction: 0.58), value: model.ride == nil)
+        .animation(.spring(response: 0.36, dampingFraction: 0.58), value: shown)
+        .shadow(color: Color(rgb: 20, 40, 55, 0.65), radius: 3, x: 0, y: 2)
+        .position(layout.carrying(0).mid)
+        .allowsHitTesting(false)
+        .accessibilityElement()
+        .accessibilityLabel("Rider aboard")
+        .accessibilityHidden(model.ride == nil)
+    }
+
+    private func chip(_ ride: HUDModel.Ride) -> some View {
+        Canvas { ctx, size in
+            let parts = RiderGlyph.outlines(ride.glyph), all = parts.flatMap { $0 }
+            guard let x0 = all.map(\.x).min(), let x1 = all.map(\.x).max(), let y0 = all.map(\.y).min(), let y1 = all.map(\.y).max() else { return }
+            let k = size.width / (CGFloat(max(x1 - x0, y1 - y0)) + Self.LINE)
+            for points in parts {
+                var path = Path()
+                path.addLines(points.map { CGPoint(x: size.width / 2 + CGFloat($0.x - (x0 + x1) / 2) * k, y: size.height / 2 - CGFloat($0.y - (y0 + y1) / 2) * k) })
+                path.closeSubpath()
+                // The line under its own fill, so a bust in front keeps its outline against those behind.
+                ctx.stroke(path, with: .color(.black), style: StrokeStyle(lineWidth: Self.LINE * k, lineJoin: .round))
+                ctx.fill(path, with: .color(Color(hex: ride.color)))
+            }
+        }
+        .frame(width: Self.SIZE, height: Self.SIZE)
+    }
+}
+
 /// src/game/heatmeter.js: how badly the police want the taxi, and whether one can see it. The label and
 /// the colour say why the bar is or is not moving.
 private struct HeatMeterView: View {
@@ -225,6 +373,7 @@ private struct HeatMeterView: View {
 }
 
 /// src/game/shiftbar.js: "SHIFT 1" over a bar the little taxi drives along, one notch per drop-off.
+/// `-shiftclock classic` and untimed waves; the default is UI/ShiftMeterView.swift.
 struct ShiftBarView: View {
     var bar: HUDModel.ShiftBarState
     static let WIDTH: CGFloat = 148
@@ -428,6 +577,7 @@ struct CargoDock: View {
 
     var body: some View {
         let shown = model.cargoKind != nil && model.hudReady && !model.hudAway && !model.replaying && !model.gameOver
+        let dock = model.cargoDock(layout)
         let name = model.cargoKind == "food" ? "cargo-chip-food" : model.cargoKind == "donut" ? "cargo-chip-donut" : "cargo-chip"
         let fly = model.cargoFlight
         CargoSpinView(kind: model.cargoKind, since: aboardAt) { Group {
@@ -445,9 +595,11 @@ struct CargoDock: View {
         // `#cargo-chip`'s `filter: drop-shadow(0 2px 6px rgba(20, 40, 55, 0.65))`, `#hud`'s own lift.
         .shadow(color: Color(red: 20 / 255, green: 40 / 255, blue: 55 / 255).opacity(0.65), radius: 3, x: 0, y: 2)
         .modifier(CargoFlightEffect(p: flight, ox: fly?.ox ?? 0, oy: fly?.oy ?? 0))
-        .position(layout.cargoDock.mid)
+        .position(dock.mid)
+        // Over to the rider's place as they get out, and out of it as one gets in.
+        .animation(.pop(0.3), value: model.ride == nil)
         .opacity(shown ? 1 : 0)
-        .scaleEffect(shown || fly != nil ? 1 : 0.6, anchor: UnitPoint(x: layout.cargoDock.midX / max(1, layout.size.width), y: layout.cargoDock.midY / max(1, layout.size.height)))
+        .scaleEffect(shown || fly != nil ? 1 : 0.6, anchor: UnitPoint(x: dock.midX / max(1, layout.size.width), y: dock.midY / max(1, layout.size.height)))
         // `.is-flying` kills the transition: the flight is the arrival, and a pop under it would be a
         // second fade on the same property.
         .animation(fly != nil ? nil : .pop(0.3), value: shown)

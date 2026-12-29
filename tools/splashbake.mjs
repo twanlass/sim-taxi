@@ -6,13 +6,14 @@
  *
  * - `logo`: ROCKET RIDES as game/splashlogo.js `buildLogo(0)` cuts it: every piece's slab (positions
  *   and normals, float32, base64), its hull corners, home and turn (doubles, for the debris sim),
- *   and the letters. Built at base 0: the app lifts it to its own aspect's `logoBase`, as the web's
+ *   and the letters, each with its uncut slab. Built at base 0: the app lifts it to its own aspect's `logoBase`, as the web's
  *   resize does. Baked rather than re-derived because the cut runs three's earcut triangulation.
  * - `scene`: the splash's own little scene as game/splash.js builds it, minus the patch and the
  *   shadow (drawn by shaders of their own in Render/Splash.metal): the taxi (`createTaxiMesh`, its
  *   ghost outline off) and the effect pools it borrows from the game (dust, sparks, flames, the Loco
  *   plume, the blast, the rubber), as a node tree in the kit's form (Render/Kit.swift
  *   `KitNodeData`) with each mesh's geometry and the material facts the app's splash shaders need.
+ *   The taxi carries all of the shop's parts, hidden (`fitParts`); the app shows the one it picked.
  * - `consts` and `palette`: the numbers game/splash.js reads from other modules (the taxi's axles,
  *   the sun, the palette in linear RGB, the asphalt's `PROC_DEFAULTS`), so the app reads the web's.
  *
@@ -41,11 +42,76 @@ const { createFlames } = await import('../src/game/flames.js');
 const { createLocoFlame } = await import('../src/game/locoflame.js');
 const { createBlast } = await import('../src/game/blast.js');
 const { createSkidMarks } = await import('../src/game/skidmarks.js');
+const { PARTS } = await import('../src/game/upgrades.js');
+const { gloveSpringGeometry } = await import('../src/geometry/boxingglove.js');
+const { seatSpringGeometry } = await import('../src/geometry/ejectorseat.js');
+const { gooseNeckGeometry } = await import('../src/geometry/rooftoys.js');
+const { dogEarGeometry, dogTongueGeometry } = await import('../src/geometry/dogears.js');
+const { crestGeometry } = await import('../src/geometry/mohawk.js');
 const logoMod = await import('../src/game/splashlogo.js');
 const { FINISH_DEFAULTS, FINISH_NAMES } = await import('../src/util/geo.js');
 
 const b64 = (arr) => Buffer.from(new Float32Array(arr).buffer).toString('base64');
 const lin = (c) => { const k = new THREE.Color(c); return [k.r, k.g, k.b]; };
+
+/**
+ * A geometry's repeated corners written once, under an index the app reads them back through
+ * (`splashCorners`). The shop's parts took the file from 2.6 MB to 10.5 without it; with it, 3.
+ */
+function packed(geo) {
+  const streams = ['positions', 'normals', 'colors', 'finish'].filter((k) => geo[k]).map((k) => {
+    const data = Buffer.from(geo[k], 'base64');
+    return { k, data, stride: data.length / geo.vertices, out: [] };
+  });
+  const seen = new Map();
+  const index = new Uint16Array(geo.vertices);
+  for (let i = 0; i < geo.vertices; i++) {
+    const at = streams.map((s) => s.data.subarray(i * s.stride, (i + 1) * s.stride));
+    const key = Buffer.concat(at).toString('latin1');
+    if (!seen.has(key)) {
+      if (seen.size > 65535) throw new Error('splashbake: too many corners for a 16-bit index');
+      seen.set(key, seen.size);
+      streams.forEach((s, n) => s.out.push(at[n]));
+    }
+    index[i] = seen.get(key);
+  }
+  return { vertices: geo.vertices, ...Object.fromEntries(streams.map((s) => [s.k, Buffer.concat(s.out).toString('base64')])),
+    index: Buffer.from(index.buffer).toString('base64') };
+}
+
+/** One of the word's slabs, packed. */
+const slab = ({ attributes: { position, normal } }) => packed({
+  vertices: position.count, positions: b64(position.array), normals: b64(normal.array),
+});
+
+/**
+ * The shop's parts, one of which the taxi comes down in (game/splashparts.js), as tools/kit.mjs has them:
+ * each put on once so its hidden mesh holds its shape, then taken off again. What bends goes in
+ * straight, since the app bends them itself, and the hood with the motor's hole beside the plain one.
+ */
+function fitParts(taxi) {
+  const ids = PARTS.map((p) => p.id);
+  const none = Object.fromEntries(ids.map((id) => [id, 0]));
+  const plain = taxi.group.getObjectByName('taxi-bonnet-chequer');
+  let cut = null;
+  for (const id of ids) {
+    taxi.setParts({ ...none, [id]: 1 });
+    if (id === 'engine') cut = plain.clone();
+  }
+  taxi.setParts(none);
+  if (cut.geometry === plain.geometry) throw new Error('splashbake: the hood has no cut for the motor');
+  cut.name = 'taxi-bonnet-cut';
+  cut.visible = false;
+  plain.parent.add(cut);
+  for (const [name, make] of [['taxi-part-glove-spring', gloveSpringGeometry], ['taxi-part-seat-spring', seatSpringGeometry],
+    ['taxi-part-goose-neck', gooseNeckGeometry], ['taxi-part-dog-ear-left', () => dogEarGeometry(-1)],
+    ['taxi-part-dog-ear-right', () => dogEarGeometry(1)], ['taxi-part-dog-tongue', dogTongueGeometry], ['taxi-part-mohawk-crest', crestGeometry]]) {
+    const bent = taxi.group.getObjectByName(name).geometry;
+    const straight = make();
+    if (bent.attributes.position.count !== straight.attributes.position.count) throw new Error(`splashbake: ${name} is not fitted`);
+    for (const k of ['position', 'normal']) bent.attributes[k].array.set(straight.attributes[k].array);
+  }
+}
 
 function bake() {
   // --- The logo --------------------------------------------------------------------------------
@@ -56,15 +122,18 @@ function bake() {
     homeQuat: p.homeQuat.toArray(),
     area: p.area,
     hull: p.hull.map((h) => h.toArray()),
-    positions: b64(p.geometry.attributes.position.array),
-    normals: b64(p.geometry.attributes.normal.array),
+    slab: slab(p.geometry),
   }));
-  const letters = logo.letters.map((l) => ({ index: l.index, char: l.char, centre: l.centre.toArray(), pieces: l.pieces }));
+  const letters = logo.letters.map((l) => ({
+    index: l.index, char: l.char, centre: l.centre.toArray(), quat: l.quat.toArray(), pieces: l.pieces,
+    slab: slab(l.geometry),
+  }));
 
   // --- The scene: the taxi and the pools, as splash.js builds them ------------------------------
   const scene = new THREE.Scene();
   const taxi = forWebGL(() => taxiMod.createTaxiMesh());
   setGhostOutlines(taxi.group, false);
+  fitParts(taxi);
   taxi.group.name = 'taxi';
   scene.add(taxi.group);
   createDust(scene, null, makeRng(11));
@@ -83,7 +152,7 @@ function bake() {
     const node = {
       name: o.name, type: o.type, parent,
       position: o.position.toArray(), quaternion: o.quaternion.toArray(), scale: o.scale.toArray(),
-      visible: o.visible, renderOrder: o.renderOrder,
+      visible: o.visible, renderOrder: o.renderOrder, bodyCount: o.geometry?.userData?.bodyCount ?? undefined,
     };
     nodes.push(node);
     const m = o.material;
@@ -111,7 +180,8 @@ function bake() {
           normals = n;
         }
         const geo = { vertices: a.position.count, positions: b64(a.position.array), normals: b64(normals) };
-        if (a.color && m.vertexColors) {
+        // The mirror ball's shader reads its tiles' color itself, so three never says it has any.
+        if (a.color && (m.vertexColors || o.name === 'taxi-part-disco-ball')) {
           // Three bytes or four a vertex: the alpha (itemSize 4) is the skid marks', rewritten per frame.
           const rgb = [];
           for (let i = 0; i < a.color.count; i++) rgb.push(a.color.getX(i), a.color.getY(i), a.color.getZ(i));
@@ -119,7 +189,7 @@ function bake() {
         }
         if (a.aFinish) geo.finish = b64(a.aFinish.array);
         gi = geometries.length;
-        geometries.push(geo);
+        geometries.push(packed(geo));
         geoIndex.set(o.geometry, gi);
       }
       node.draw = draws.length;
@@ -128,7 +198,7 @@ function bake() {
         color: m.color ? [m.color.r, m.color.g, m.color.b] : [1, 1, 1],
         emissive: m.emissive ? [m.emissive.r, m.emissive.g, m.emissive.b] : [0, 0, 0],
         opacity: m.opacity, transparent: m.transparent, depthWrite: m.depthWrite, depthTest: m.depthTest,
-        blending: m.blending, side: m.side, vertexColors: Boolean(m.vertexColors), flat: Boolean(m.flatShading),
+        blending: m.blending, side: m.side, vertexColors: Boolean(m.vertexColors) || o.name === 'taxi-part-disco-ball', flat: Boolean(m.flatShading),
         instanced: Boolean(o.isInstancedMesh), capacity: o.isInstancedMesh ? o.count : 0,
       });
     }
@@ -145,7 +215,7 @@ function bake() {
     CAP: logoMod.CAP, DEPTH: logoMod.DEPTH, LOGO_HEIGHT: logoMod.LOGO_HEIGHT, LOGO_YAW: logoMod.LOGO_YAW,
   };
   const palette = {};
-  for (const k of ['splashVoid', 'splashLogo', 'splashLogoShade', 'asphalt', 'laneMark', 'landRing', 'hemiSky', 'hemiGround', 'sun', 'loadTrack', 'loadFill']) {
+  for (const k of ['splashVoid', 'splashLogo', 'splashLogoShade', 'asphalt', 'laneMark', 'landRing', 'hemiSky', 'hemiGround', 'sun', 'loadTrack', 'loadFill', 'glint']) {
     palette[k] = { hex: PALETTE[k], linear: lin(color(k)) };
   }
   const proc = {};

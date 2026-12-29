@@ -69,6 +69,8 @@ final class HUDModel: ObservableObject {
         var clock: Int? = nil
         /// An off-duty event's label, in place of the break's countdown while it runs.
         var event: String? = nil
+        /// The shift meter (UI/ShiftMeterView.swift) draws it, and not the notched bar.
+        var meter = ShiftMeter.on
     }
     /// `#strikes` (`showWaveHud`): off through timed shifts, where nobody walks off.
     @Published var strikesShown = false
@@ -83,6 +85,10 @@ final class HUDModel: ObservableObject {
         var seen = true
     }
     @Published var heat: HeatState? = nil
+    /// The one-use item in hand (itemslot.js), over the gas.
+    @Published var item = PartsWire.Item()
+    /// How many taps it could not go off for, which is what the slot shakes on.
+    @Published var itemRefused = 0
     /// `fares.state.strikes` (`showStrikes`, L5948). Drawn only with the shift bar (Arcade waves).
     @Published var strikes = 0
     static let MAX_STRIKES = 3
@@ -145,7 +151,8 @@ final class HUDModel: ObservableObject {
         /// The mark's ground point (`arrow.atX`, `atZ`): where a tap on the pointer rides the camera.
         var world = SIMD2<Double>(0, 0)
         /// A waiting rider shown by the edge pie (their own 3D crystal on the frame edge) rather
-        /// than the flat pin; `edge` is its small arrow, nil while their disc is in frame.
+        /// than the flat pin; `edge` is where a tap lands on it (or the bank rider's arrow), nil
+        /// while their disc is in frame.
         var edgePie = false
         var edge: FarePointers.EdgeArrow? = nil
     }
@@ -154,6 +161,11 @@ final class HUDModel: ObservableObject {
     /// slides past TAP_SLOP. Published on the press and the release only.
     @Published var heldPointer: Int? = nil
 
+    /// ridechip.js: who is aboard, as the glyph they wore on the kerb and its color. Nil with the seat empty.
+    struct Ride: Equatable { var glyph: String; var color: UInt32 }
+    @Published var ride: Ride? = nil
+    /// `#cargo-dock` as it stands: the load is beside the rider, or in their place with nobody aboard.
+    func cargoDock(_ layout: HUDLayout) -> CGRect { layout.carrying(ride == nil ? 0 : 1) }
     /// cargochip.js: a load aboard. The chip itself is a small 3D render on the web; here the slot
     /// shows a baked still of the load (`cargo-chip`, `cargo-chip-food`, `cargo-chip-donut`).
     /// `kind` is `cargo.setKind`'s argument.
@@ -347,6 +359,8 @@ final class HUDModel: ObservableObject {
     let shiftDoneLive = ShiftDoneLive()
     /// The start of one (UI/ShiftStartView.swift), and whether its big bar is standing in for the HUD's.
     let shiftStartLive = ShiftStartLive()
+    /// The shift timer's last seconds, with their fraction (UI/ShiftMeterView.swift).
+    let shiftMeterLive = ShiftMeterLive()
     @Published var shiftBarAway = false
     /// The off-duty Shop button is up.
     @Published var shopUp = false

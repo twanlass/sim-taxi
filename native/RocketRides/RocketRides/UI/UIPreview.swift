@@ -4,7 +4,7 @@
 // title → backstory → day card → playing → pause, and a run end with its initials and board.
 // `-uibg black` puts the web reference's black canvas behind it.
 //
-// States: splash title settings credits backstory daycard playing held arcade cargo cargofly pops radio coach heat heatcool
+// States: splash title settings credits backstory daycard playing held arcade cargo cargofly pops radio coach heat heatcool item itemused
 //         paused pausesettings iris runend runend-entry runend-board newmove selftest
 //         sirenglow robberyglow replayflash (the screen's washes, the HUD away; `-flashat <p>` holds
 //         the replay's white flash at that progress, default 0.25)
@@ -62,6 +62,10 @@ final class UIPreview: GameUIActions {
             // The getaway's meter: seen, and out of sight and cooling.
             run(.arcade)
             model.heat = .init(fill: state == "heat" ? 0.8 : 0.35, seen: state == "heat")
+        case "item", "itemused":
+            // The item slot: the oil in it, and halfway through being used.
+            run(.arcade)
+            model.item = .init(id: "oil", left: state == "item" ? nil : 0.5)
         case "cargo":
             run(.story)
             model.cargoKind = "parcel"
@@ -262,6 +266,7 @@ enum UISelfTest {
         func pedalRelease(_ pedal: Pedal) { events.append("release \(pedal)") }
         func stick(_ v: StickVector?) { events.append(v.map { "stick \(Int($0.dx)),\(Int($0.dy))" } ?? "stick nil") }
         func shop() { events.append("shop") }
+        func useItem() { events.append("item") }
     }
 
     static func run() {
@@ -273,9 +278,11 @@ enum UISelfTest {
         let layout = HUDLayout(size: CGSize(width: 874, height: 402), safe: .init(top: 0, right: 62, bottom: 20, left: 62))
         check("boost box", layout.boost == CGRect(x: 688, y: 279, width: 100, height: 100), "\(layout.boost)")
         check("brake box", layout.brake == CGRect(x: 610, y: 296, width: 66, height: 66), "\(layout.brake)")
-        check("stick box", layout.stick == CGRect(x: 55, y: 231, width: 116, height: 116), "\(layout.stick)")
+        check("stick box", layout.stick == CGRect(x: 62, y: 271, width: 116, height: 116), "\(layout.stick)")
         check("pause box", layout.pause == CGRect(x: 744, y: 12.5, width: 42, height: 42), "\(layout.pause)")
-        check("cargo box", layout.cargoDock == CGRect(x: 622, y: 223, width: 42, height: 42), "\(layout.cargoDock)")
+        check("rider box", layout.carrying(0) == CGRect(x: 232, y: 308, width: 42, height: 42), "\(layout.carrying(0))")
+        check("cargo box beside them", layout.carrying(1).minX == 282, "\(layout.carrying(1))")
+        check("item box", layout.itemSlot == CGRect(x: 708, y: 171, width: 60, height: 60), "\(layout.itemSlot)")
 
         let log = Log()
         let state = ControlsState()
@@ -288,7 +295,7 @@ enum UISelfTest {
         input.began(1, CGPoint(x: 120, y: 329))
         input.moved(1, CGPoint(x: 220, y: 329))
         check("stick vector", log.events.last == "stick 34,0", "\(log.events)")
-        check("knob at the rim, well where the thumb landed", abs(state.knob.width - (7 + STICK_FEEL.travel)) < 1e-9 && abs(state.well.width - 7) < 1e-9 && abs(state.well.height - 40) < 1e-9 && state.stickHeld, "\(state.knob) \(state.well)")
+        check("knob at the rim, well where the thumb landed", abs(state.knob.width - STICK_FEEL.travel) < 1e-9 && abs(state.well.width) < 1e-9 && abs(state.well.height) < 1e-9 && state.stickHeld, "\(state.knob) \(state.well)")
         // A second thumb on the Loco pill while the stick is held.
         input.began(2, CGPoint(x: 738, y: 329))
         check("pedal with the stick held", state.heldPedal == .boost && state.stickHeld && log.events.last == "hold boost", "\(log.events)")
@@ -319,6 +326,16 @@ enum UISelfTest {
         input.ended(5, CGPoint(x: 437, y: 100))
         check("slid off, no press", !state.shopHeld && log.events.filter { $0 == "shop" }.count == 1, "\(log.events)")
         input.shop = nil
+        // The item, tapped with the other two still down. A thumb that slides up off the gas is the pedal's.
+        input.item = layout.itemHit
+        input.moved(2, layout.itemSlot.mid)
+        check("slid up off the gas, no item", !log.events.contains("item"), "\(log.events)")
+        input.moved(2, CGPoint(x: 738, y: 329))
+        input.began(6, layout.itemSlot.mid)
+        check("item on the press, beside stick and pedal", state.itemHeld && state.stickHeld && state.heldPedal == .boost && log.events.last == "item", "\(log.events)")
+        input.ended(6, layout.itemSlot.mid)
+        check("item once", !state.itemHeld && log.events.filter { $0 == "item" }.count == 1, "\(log.events)")
+        input.item = nil
         input.ended(2)
         input.ended(1)
         check("stick release", !state.stickHeld && state.knob == .zero && state.well == .zero && log.events.last == "stick nil", "\(log.events)")
@@ -334,7 +351,10 @@ enum UISelfTest {
         // The stores.
         let store = MemoryStore()
         let settings = GameSettings(storage: .given(store))
-        check("settings defaults", settings.get() == GameSettingsValues())
+        // The app's Quality default is its own (`RenderQuality.useAppDefaults`), not the web's.
+        var shipped = GameSettingsValues()
+        shipped.quality = RenderQuality.APP_DEFAULT
+        check("settings defaults", settings.get() == shipped, "\(settings.get())")
         settings.set { $0.music = 0.4; $0.quality = "ultra" }
         check("settings persist", GameSettings(storage: .given(store)).get().music == 0.4 && GameSettings(storage: .given(store)).get().quality == "ultra")
         store.setItem(SETTINGS_KEY, "{\"music\":7,\"quality\":\"nope\",\"joystick\":false}")

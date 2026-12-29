@@ -67,6 +67,8 @@ final class Boat {
     var y: Double
     /// `mesh.rotation.y`: the hulls are built along +Z, the river runs along X.
     var yaw: Double
+    /// `mesh.position.z`: `z` and the swing round the sandbar's south channel (`Sandbar.boatSwing`).
+    var drawnZ: Double
     /// `mesh.material.opacity` (the hull's and the wheelhouse's), fading the boat out past the coast.
     var opacity = 1.0
     /// The clone of its specimen, once posed.
@@ -78,7 +80,14 @@ final class Boat {
         len = kind == "tug" ? BoatK.TUG_LEN : BoatK.BARGE_LEN
         beam = kind == "tug" ? BoatK.TUG_BEAM : BoatK.BARGE_BEAM
         y = River.waterHeightAt(x)
-        yaw = dir > 0 ? .pi / 2 : -.pi / 2
+        yaw = 0
+        drawnZ = z
+        steer()
+    }
+    /// Round the sandbar, the hull pointing the way it is going.
+    fileprivate func steer() {
+        drawnZ = z + Sandbar.boatSwing(x)
+        yaw = dir * .pi / 2 - atan((Sandbar.boatSwing(x + 1) - Sandbar.boatSwing(x - 1)) / 2)
     }
     /// Which of the kit's three specimens it is a copy of.
     var specimen: Int { kind == "tug" ? 0 : load == "crates" ? 2 : 1 }
@@ -121,7 +130,7 @@ final class Boats {
         drawSpan = River.drawbridgeLine().flatMap { River.bridgeSpan($0) }
         midZ = (edges.z0 + edges.z1) / 2
         spans = River.bridgeLines().compactMap { River.bridgeSpan($0) }.map { ($0.cx - $0.outer, $0.cx + $0.outer) }
-        wake = Wake(rng: Rng(rng.int(0, 2147483647)), edges: edges, fade: Boats.fadeAt)
+        wake = Wake(rng: Rng(rng.int(0, 2147483647)), fade: Boats.fadeAt)
         // A short first wait, so a run does not open on an empty river for long.
         let bargeIn = rng.range(K.BARGE_WAIT[0], K.BARGE_WAIT[1]) * 0.4
         let tugIn = rng.range(K.TUG_WAIT[0], K.TUG_WAIT[1]) * 0.5
@@ -229,6 +238,7 @@ final class Boats {
         while k >= 0 {
             let boat = boats[k]
             let before = boat.before ?? boat.x
+            boat.steer()
             boat.y = River.waterHeightAt(boat.x)
             boat.opacity = Boats.fadeAt(boat.x)
             // boats.js L398: `boat.gulls.update(dt, gullsClear(boat), boat.gullLift)`.
@@ -271,7 +281,7 @@ final class Boats {
             }
             guard let node = boat.node else { continue }
             node.visible = true
-            node.setPosition(boat.x, boat.y, boat.z)
+            node.setPosition(boat.x, boat.y, boat.drawnZ)
             node.setEuler(0, boat.yaw, 0)
             // The web fades the hull's material and the wheelhouse's; the kit's opacity is per mesh, and
             // the renderer blends an opaque one below 1.

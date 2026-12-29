@@ -11,7 +11,9 @@
 
 import { isNative } from '../util/platform.js';
 import { rendererStatus } from '../util/gpu.js';
-import { QUALITIES } from './settings.js';
+import { DROP_PATHS, INKS, QUALITIES } from './settings.js';
+import { PATH_FORCED } from './routeline.js';
+import { inkState } from './inkclass.js';
 import { BIG_CITY } from '../city/grid.js';
 import { MODES } from './difficulty.js';
 import { STICK_MODES } from './joystick.js';
@@ -142,6 +144,31 @@ function choiceRow(label, options, read, write) {
   return { row, paint };
 }
 
+/** One of many, between two arrows: more choices than a segmented control has room for on a phone. */
+function stepperRow(label, options, read, write) {
+  const row = el('div', 'title-row title-choice');
+  const group = el('div', 'title-segments title-stepper');
+  group.setAttribute('role', 'group');
+  group.setAttribute('aria-label', label);
+  const name = el('output', 'title-stepper-name');
+  const paint = () => { name.textContent = options.find(({ value }) => value === read())?.text ?? ''; };
+  const arrow = (glyph, by, says) => {
+    const b = el('button', 'title-stepper-arrow', glyph);
+    b.type = 'button';
+    b.setAttribute('aria-label', says);
+    b.addEventListener('click', () => {
+      const at = options.findIndex(({ value }) => value === read());
+      write(options[(at + by + options.length) % options.length].value);
+      paint();
+    });
+    return b;
+  };
+  group.append(arrow('‹', -1, `Previous ${label}`), name, arrow('›', 1, `Next ${label}`));
+  row.append(el('span', 'title-label', label), group);
+  paint();
+  return { row, paint };
+}
+
 /**
  * The Settings rows, appended to `body`. Returns `refresh()`, to be called each time the page comes
  * up: the sound switch is the one setting that can change from outside the page (M, or the other
@@ -192,6 +219,24 @@ export function settingsRows(body, { sound, settings, demo = null, header = null
     Object.entries(QUALITIES).map(([value, q]) => ({ value, text: q.label })),
     () => settings.get().quality, (value) => settings.set({ quality: value }));
   body.append(qualityRow.row);
+  // The comic-book ink (`ink`, game/gpuink.js). Live, so the paused street behind the page takes each look at
+  // once. It draws in the occlusion's last pass, which Antialiasing and the WebGL fallback both do without.
+  const inkForced = Object.keys(INKS).find((id) => id === new URLSearchParams(window.location.search).get('ink'));
+  const inkRow = stepperRow('Ink', Object.entries(INKS).map(([value, text]) => ({ value, text })),
+    () => inkForced ?? settings.get().ink, (value) => settings.set({ ink: value }));
+  const paintInk = () => {
+    inkRow.row.classList.toggle('is-asleep', !inkState.on || Boolean(inkForced));
+    inkRow.row.querySelector('.title-label').textContent = !inkState.on && settings.atLaunch().antialias
+      ? 'Ink (needs Antialiasing off)' : 'Ink';
+    inkRow.paint();
+  };
+  paintInk();
+  body.append(inkRow.row);
+  // How the way to a drop-off is drawn (`dropPath`, game/routeline.js). Live; `?pathline=` outranks it.
+  const pathRow = stepperRow('Drop-off path', Object.entries(DROP_PATHS).map(([value, text]) => ({ value, text })),
+    () => PATH_FORCED ?? settings.get().dropPath, (value) => settings.set({ dropPath: value }));
+  pathRow.row.classList.toggle('is-asleep', Boolean(PATH_FORCED));
+  body.append(pathRow.row);
   // MSAA is fixed when the WebGL context is made, so a change waits for the next launch, and the
   // row says so rather than looking like a switch that did nothing.
   const antialiasRow = toggleRow('Antialiasing', () => settings.get().antialias,
@@ -251,7 +296,7 @@ export function settingsRows(body, { sound, settings, demo = null, header = null
     (on) => settings.set({ dollarStore: on }));
   body.append(dollarStoreRow.row);
   const demoRow = demo ? toggleRow('Demo mode', () => demo.on(), (on) => demo.set(on)) : null;
-  // Everything but the sound, Quality and Antialiasing rows, hidden with Demo mode's until revealed.
+  // Everything but the sound, Quality, Ink, Drop-off path and Antialiasing rows, hidden with Demo mode's until revealed.
   // With no `demo` there are no taps to reveal them with, so they show.
   const extraRows = [tipsRow, introRow, ...hapticRows, difficultyRow, rendererRow, joystickRow, driveButtonRow, stickRow, fastWeatherRow, bigCityRow, dollarStoreRow];
   const hideExtras = settingsLayout() === 'sound' && demo !== null;
@@ -304,6 +349,7 @@ export function settingsRows(body, { sound, settings, demo = null, header = null
     refresh() {
       paintDemo();
       qualityRow.paint();
+      paintInk();
       antialiasRow.paint();
       paintAntialias();
       difficultyRow.paint();

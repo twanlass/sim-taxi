@@ -7,10 +7,10 @@
  *
  * - `boxes`: the collider's boxes exactly as main.js hands them to `createFreeDrive`
  *   (`buildingBoxes(buildHeightField(city.mesh, dome, garage, burger, graveyard, roadside, vet),
- *   { minH: 1.2 })` and then the drawbridge's four counterweight houses, `drawbridgeHouses`; the
+ *   { minH: 1.2 })`; the
  *   skate park's `skateSolids` only under `?skateride=classic`, the park being ridden), read off the running game
  *   (`__taxi.freeDrive.collider.boxes`) so that nothing about main.js's build order is copied here.
- * - `capsules`: the cruiser parked at the donut shop (main.js `copCapsule`), from the same
+ * - `capsules`: the drawbridge's pillars and their ramps (`drawbridgeWalls`), and the cruiser parked at the donut shop (main.js `copCapsule`), from the same
  *   `createBuildings(makeRng(seed + 22), layout).donut.carRect` main.js reads, built headless.
  * - `posts`: empty. The big trees' trunks are posts only under `?treesway=classic`.
  * - `nudgePosts`: the L train's columns, which free driving steers round (main.js `nudgePosts`,
@@ -39,8 +39,8 @@ import { createCollider, pieces, EDGE_REACH } from '../src/game/freedrive.js';
 import { SLAB_MARGIN, lineX, lineZ, GRID_I, GRID_J } from '../src/city/grid.js';
 import { EDGE_FADE } from '../src/city/ground.js';
 import * as THREE from 'three';
-import { createDrawbridge } from '../src/game/drawbridge.js';
-import { openGame } from './rrsc.mjs';
+import { createDrawbridge, drawbridgeWalls } from '../src/game/drawbridge.js';
+import { openGame, NOT_PORTED } from './rrsc.mjs';
 import { WALL_DIMS } from '../src/city/graveyard.js';
 import { PALETTE } from '../src/palette.js';
 import { planLTrain, LTRAIN_DIMENSIONS } from '../src/game/ltrain.js';
@@ -71,7 +71,7 @@ const city = createBuildings(makeRng(seed + 22), layout);
 createLayout(makeRng(seed));   // not pure: put this city's network back (CLAUDE.md)
 const net = cityNetwork();
 const capsule = copCapsule(city.donut?.carRect);
-const capsules = capsule ? [capsule] : [];
+const capsules = [...(capsule ? [capsule] : []), ...drawbridgeWalls()];
 
 // The drawbridge as free driving meets it (`arms`, `laneIds`, the stunt's hinges and window): the
 // part of game/drawbridge.js that stands still. Its cycle is the drawbridge's own port.
@@ -96,7 +96,7 @@ for (let x = x0 + 0.37; x < x1; x += 3.13) for (let z = z0 + 0.61; z < z1; z += 
 // A real run on a touch-less desktop page: `?dev` goes past the title, `steer=free` asks for the
 // stick whatever the saved setting says. The drawbridge's gate is part of the live collider, so the
 // probes are read on the first frames, with the bridge down.
-const query = `?seed=${seed}&run=${seed}&dev&steer=free&fixedstep&seedrandom=1&governor=off&holiday=off&people=classic`;
+const query = `?seed=${seed}&run=${seed}&dev&steer=free&fixedstep&seedrandom=1&governor=off&holiday=off&people=classic${NOT_PORTED}`;
 const { browser, page } = await openGame({ base, query, width: 852, height: 393, dpr: 1, adapter: arg('adapter', 'swiftshader') });
 await page.waitForFunction(() => window.__taxi?.freeDrive?.collider, null, { timeout: 240000 });
 const web = await page.evaluate((points) => {

@@ -101,11 +101,21 @@ export const BLOCK = 12;             // buildable footprint between two ordinary
 // Why the pavement and not the street: `LANE` is a quarter of `ROAD_W`, so the kerb side of a
 // lane only gains a quarter of whatever the street does — a 9 → 9.5 street moves the lane's flank
 // 0.125 off the kerb, which is no room for anything. `?sidewalks=classic` keeps the 0.85 walk.
+//
+// 0.75 from #864, and 1.15 now that the block people are out on it (Tyler, 2026-12-28: "With people
+// now the sidewalks look pretty narrow. Could we increase their width a tiny bit?"): 2.0 from kerb
+// to wall. `?sidewalks=0.75`, or any number, tries another width.
 const SIDEWALKS = typeof location !== 'undefined'
   ? new URLSearchParams(location.search).get('sidewalks')
   : globalThis.process?.env?.SIDEWALKS;
-export const SIDEWALK_EXTRA = SIDEWALKS === 'classic' ? 0 : 0.75;
-export const PITCH = BLOCK + ROAD_W + 2 * SIDEWALK_EXTRA; // road centreline to centreline: 22.5
+export const SIDEWALK_EXTRA = SIDEWALKS === 'classic' ? 0 : Number(SIDEWALKS) || 1.15;
+/**
+ * The walk round a park, kerb rim to grass. The parks had none of the wider pavement (it went to the
+ * lawn), so once there were people out (#1030) their walk was the narrowest in the city: 1.0, one
+ * body wide. It is 1.6 on the default width, and the old 1.0 at 0.75 extra and under.
+ */
+export const PARK_WALK = 1.0 + Math.max(0, SIDEWALK_EXTRA - 0.75) * 1.5;
+export const PITCH = BLOCK + ROAD_W + 2 * SIDEWALK_EXTRA; // road centreline to centreline: 23.3
 export const LANE = ROAD_W / 4;      // lane centre offset from the road centreline (2 at classic)
 export const HALF_ROAD = ROAD_W / 2;
 export const SPAN_X = GRID_I * PITCH;
@@ -118,7 +128,24 @@ export const SPAN_X = GRID_I * PITCH;
 const RIVER = typeof location !== 'undefined'
   ? new URLSearchParams(location.search).get('river')
   : globalThis.process?.env?.RIVER;
-export const RIVER_EXTRA = BIG_CITY || RIVER === 'classic' ? 0 : BLOCK * 0.25;
+// The sandbar river (Tyler, 2026-12-28: "try to apply the river with island sandbar to our existing
+// city"; city/sandbar.js). Between each bank road's kerb and the bridges' abutments there is a strip of
+// land, `BANK_LAND` deep: the riverwalk on the north bank, a park on the south. The water swells out into
+// it between the bridges, which is what gives the channel its curves and the sandbar its room, and
+// narrows back to the old 15-unit channel under every deck — so a bridge, its arch, its leaf and every
+// jump off one are the size they were, and only the road up to it is longer. The map grows by it.
+// `?sandbar=classic` is the straight channel from kerb to kerb.
+export const SANDBAR = !BIG_CITY && RIVER !== 'classic' && (typeof location !== 'undefined'
+  ? new URLSearchParams(location.search).get('sandbar')
+  : globalThis.process?.env?.SANDBAR) !== 'classic';
+export const BANK_LAND = SANDBAR ? 7 : 0;
+/**
+ * How round a bank's corner is where the bank road meets the road to a bridge (Tyler, 2026-12-28: "can we
+ * round the side walks here a bit?"). An ordinary kerb's 0.6 is held down by the building behind it, and
+ * there is none here: five times that, his pick after seeing 4. It has to end short of `BANK_LAND`, where the bridge's own footway takes over.
+ */
+export const BANK_CORNER = SANDBAR ? 3 : 0;
+export const RIVER_EXTRA = BIG_CITY || RIVER === 'classic' ? 0 : BLOCK * 0.25 + 2 * BANK_LAND;
 export const SPAN_Z = GRID_J * PITCH + RIVER_EXTRA;
 export const HALF_SPAN_X = SPAN_X / 2;
 export const HALF_SPAN_Z = SPAN_Z / 2;
@@ -244,6 +271,14 @@ export function junctionReach(d, i, j) {
 }
 
 /**
+ * How far the banks' strips of land (`BANK_LAND`) have pushed block row `bj` down +z, or up it. Whatever
+ * scores, sorts or hashes a block by where it stands takes this off first, so a seed is the same city with
+ * the sandbar or without: measured on the raw z, the parks and the garage moved and no city had a V.
+ */
+export const bankShift = (bj) => (riverRowIndex === null || bj === riverRowIndex ? 0
+  : bj > riverRowIndex ? BANK_LAND : -BANK_LAND);
+
+/**
  * Block (bi, bj)'s bounds as they would stand without the wider pavement (`SIDEWALK_EXTRA`) — for
  * the handful of draws in the layout that hash a *position* (which park district, which graveyard
  * pair). Hashed off the real bounds, every one of those moved with the pitch and the whole city
@@ -253,7 +288,7 @@ export function junctionReach(d, i, j) {
 export function blockBoundsUnpaved(bi, bj) {
   const b = blockBounds(bi, bj);
   const dx = 2 * SIDEWALK_EXTRA * (bi + 0.5 - GRID_I / 2);
-  const dz = 2 * SIDEWALK_EXTRA * (bj + 0.5 - GRID_J / 2);
+  const dz = 2 * SIDEWALK_EXTRA * (bj + 0.5 - GRID_J / 2) + bankShift(bj);
   return { x0: b.x0 - dx + SIDEWALK_EXTRA, x1: b.x1 - dx - SIDEWALK_EXTRA,
     z0: b.z0 - dz + SIDEWALK_EXTRA, z1: b.z1 - dz - SIDEWALK_EXTRA, cx: b.cx - dx, cz: b.cz - dz };
 }
@@ -580,12 +615,22 @@ export const isRiverGap = (k) => riverRowIndex !== null && k === riverRowIndex;
  * Derived rather than stored, so a river beside a divided arterial is automatically 1.33 narrower
  * on that side without anyone re-deriving what `blockBounds` already knows.
  */
-export function riverBanks() {
+export function riverRoadKerbs() {
   if (riverRowIndex === null) return null;
   return {
     z0: lineZ(riverRowIndex) + halfRoadX(riverRowIndex),
     z1: lineZ(riverRowIndex + 1) - halfRoadX(riverRowIndex + 1),
   };
+}
+
+/**
+ * The two abutment lines: what a bridge spans, and where a crossing road stops being on land. The bank
+ * roads' kerbs less the strip of land in front of each (`BANK_LAND`), so without a sandbar the two are
+ * the same lines.
+ */
+export function riverBanks() {
+  const kerbs = riverRoadKerbs();
+  return kerbs && { z0: kerbs.z0 + BANK_LAND, z1: kerbs.z1 - BANK_LAND };
 }
 
 // --- The harbor ---------------------------------------------------------------

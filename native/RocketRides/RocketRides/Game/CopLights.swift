@@ -74,9 +74,11 @@ final class CopLights {
     /// Park the lamps on the nearest cop cars and strobe them (main.js L10286:
     /// `copLights.update(traffic.policeCars, traffic.taxi, traffic.stats.time)`). `flash` is the sim
     /// clock the bars are driven off, so the wash and the bar under it are the same siren.
-    func update(_ cars: [CopLightsCar], _ taxi: XZ, _ flash: Double) {
+    func update(_ cars: [CopLightsCar], _ taxi: XZ, _ flash: Double, fake: Bool? = nil) {
         if lights.isEmpty { return }
-        if cars.isEmpty { dark(); return }
+        if cars.isEmpty && fake == nil { dark(); return }
+        // The taxi's own stick-on light while it runs (FakeSiren.swift) has the first pair, and only the red of it.
+        let own = fake == nil ? 0 : 1
 
         // Nearest first, of the cars whose bar is actually running and that are not the cruiser.
         // (Array.sort is stable: equal distances keep their order in `policeCars`.)
@@ -84,19 +86,25 @@ final class CopLights {
             .filter { !$0.element.crashed && $0.element.siren && !$0.element.wearsSkin }
             .map { (k: $0.offset, car: $0.element, d: jsHypot($0.element.x - taxi.x, $0.element.z - taxi.z)) }
             .sorted { $0.d != $1.d ? $0.d < $1.d : $0.k < $1.k }
-            .prefix(LIGHTS)
+            .prefix(LIGHTS - own)
             .map { $0.car }
 
         // Per car rather than once for the pass: a chasing cop strobes at the hunting rate and one
         // that is not at the cruising rate, and the wash has to agree with the bar over it.
         let anyChasing = near.contains { $0.chase > 0 }
         for k in lights.indices {
-            guard k < near.count else {
+            if k < own {
+                lights[k].redPosition = SIMD3(taxi.x, LAMP_Y + 0.6, taxi.z)
+                lights[k].redIntensity = fake == true ? PEAK : DIM
+                lights[k].blueIntensity = 0
+                continue
+            }
+            guard k - own < near.count else {
                 lights[k].redIntensity = 0
                 lights[k].blueIntensity = 0
                 continue
             }
-            let car = near[k]
+            let car = near[k - own]
             lights[k].redPosition = SIMD3(car.x, LAMP_Y, car.z)
             lights[k].bluePosition = lights[k].redPosition
             let on = sirenOn(flash, car.chase > 0)

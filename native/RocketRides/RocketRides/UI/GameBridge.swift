@@ -77,6 +77,11 @@ final class GameDriveActions: GameUIActions {
     }
 
     func shop() { game?.pressShop() }
+    /// main.js `tapItem`: the item slot. It shakes for a no.
+    func useItem() {
+        guard let game, let parts = game.parts, parts.item.id.flatMap({ partOf($0) })?.tap == true, parts.item.left == nil else { return }
+        if !parts.tapItem() { model.itemRefused += 1 }
+    }
     /// The taps a run answers wherever they land, for a controller's press: past the crash replay, the
     /// robber's line, the opening or a visit's drive out, and the next shift's screen.
     func padTap() {
@@ -222,12 +227,12 @@ extension GameUI {
         let model = model
         // `towardCargoDock` (L6018) measures the dock's resting box; no layout, no direction.
         game.cargoDockCentre = { [weak model] in
-            guard let d = model?.layout?.cargoDock else { return nil }
+            guard let model, let d = model.layout.map(model.cargoDock) else { return nil }
             return SIMD2(Double(d.midX), Double(d.midY))
         }
         model.cargoChip.home = { [weak model] in
             guard let model, let layout = model.layout else { return (CargoChip.Rect(left: 0, top: 0, width: 0, height: 0), false) }
-            let d = layout.cargoDock
+            let d = model.cargoDock(layout)
             // `away`: the dock is off the screen (the HUD not up yet, or slid away for a visit or
             // the run's end), where a slide would play unseen; the chip pops up with the HUD instead.
             let away = !model.hudReady || model.hudAway || model.replaying || model.gameOver
@@ -401,6 +406,20 @@ extension GameUI {
         get { CGSize(width: lastSize.width, height: lastSize.height) }
     }
 
+    /// farepointers.js `cutoutSide`: which side the camera cutout is on, held sideways.
+    private func cutoutSide() -> FarePointers.CutoutSide? {
+        #if os(iOS)
+        let scene = UIApplication.shared.connectedScenes.lazy.compactMap { $0 as? UIWindowScene }.first
+        switch scene?.interfaceOrientation {
+        case .landscapeRight?: return .left
+        case .landscapeLeft?: return .right
+        default: return nil
+        }
+        #else
+        return nil
+        #endif
+    }
+
     /// Each frame, after the game stepped: the flow's HUD (`showModeHud`, `showShiftClock`,
     /// `showDayGoal`, `showWaveHud`, `showStrikes`), the money, the taxi's place on screen, and the
     /// fare pointers (main.js `updateFarePointers`: a waiting rider's kerb, or the drop-off of the
@@ -434,8 +453,12 @@ extension GameUI {
         model.put(\.dayName, h.dayGoalHidden ? nil : h.dayName)
         model.put(\.dayTarget, Int(flow.today?.day.target ?? 0))
         model.put(\.shiftLeft, h.shiftClockHidden ? nil : s.shiftLeft)
-        model.put(\.shiftBar, flow.shiftBarArgs.map { .init(shift: $0.shift, done: $0.done, quota: $0.quota, breakSecs: $0.breakSecs, clock: $0.clock, event: $0.event) })
+        model.put(\.shiftBar, flow.shiftBarArgs.map { .init(shift: $0.shift, done: $0.done, quota: $0.quota, breakSecs: $0.breakSecs, clock: $0.clock, event: $0.event, meter: ShiftMeter.on && flow.waves.timed) })
+        model.shiftMeterLive.feed(flow.waves.state.shiftLeft, short: model.shiftBar.map { $0.clock != nil && $0.done < $0.quota } ?? false)
         model.put(\.heat, game.story?.heatShown().map { .init(fill: ($0.heat * 200).rounded() / 200, seen: $0.seen) })
+        model.put(\.item, game.parts?.item ?? PartsWire.Item())
+        let aboard = game.fares?.carrying()
+        model.put(\.ride, aboard.map { .init(glyph: RiderGlyph.chip($0), color: UInt32(game.fares!.colorOf($0).dropFirst(), radix: 16) ?? 0xFFFFFF) })
         if model.shiftDoneLive.card != game.shiftDone.card { model.shiftDoneLive.card = game.shiftDone.card }
         model.put(\.nearMissFeet, game.nearMiss.flatMap { $0.leaving ? nil : $0.feet })
         if model.shiftStartLive.card != game.shiftStart.card { model.shiftStartLive.card = game.shiftStart.card }
@@ -490,7 +513,8 @@ extension GameUI {
         } else if !s.gameOver {
             // farepointers.js's edge pie: each waiting rider's own crystal is slid into the pointers'
             // band while it is out of frame (`setShift`), drawn at the arrow's size there, and glides
-            // back over their head as they come in; the pointer left is the small arrow at its rim.
+            // back over their head as they come in; the pointer left is the pad a tap lands on (an arrow for
+            // the bank's rider, who has no icon).
             let cam = game.camera.basis()
             let pxPerUnit = Double(size.height) / (2 * game.camera.halfHeight)
             // Two passes, as farepointers.js: every pie's clamp, the spread that keeps two riders in
@@ -506,6 +530,8 @@ extension GameUI {
                     offs.append(f.slot.marker.groupVisible ? hypot(Double(c.x - pie.x), Double(c.y - pie.y)) : 0)
                 }
                 FarePointers.spreadAlongBand(&parked, off: offs, w: Double(size.width), h: Double(size.height), safe: layout.safe)
+                let side = cutoutSide()
+                parked = parked.map { FarePointers.clearCutout($0, side, w: Double(size.width), h: Double(size.height), safe: layout.safe) }
             }
             for (n, f) in kerb.enumerated() {
                 let k = kerbFor(f)
@@ -518,7 +544,7 @@ extension GameUI {
                     let away = abs(k.x - taxi.x) + abs(k.z - taxi.z)
                     let e = FarePointers.edgePie(pie: pies[n], disc: disc, pxPerUnit: pxPerUnit,
                                                  w: Double(size.width), h: Double(size.height), safe: layout.safe, parked: parked[n],
-                                                 size: FarePointers.edgeSizeFor(away), fade: FarePointers.edgeFadeFor(away))
+                                                 size: FarePointers.edgeSizeFor(away), fade: FarePointers.edgeFadeFor(away), hasIcon: m.hasIcon())
                     // Screen points to world: right along the camera's x, down against its y, and the
                     // lift toward the eye, which moves nothing on screen under the ortho camera.
                     m.setShift(cam.right * (e.dx / pxPerUnit) - cam.up * (e.dy / pxPerUnit) + cam.back * e.lift, scale: e.scale, fade: e.fade)

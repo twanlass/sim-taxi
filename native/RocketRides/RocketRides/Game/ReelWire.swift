@@ -70,6 +70,8 @@ final class ReelWire {
     private lazy var standing: [KitNode] = ["drawbridge", "boats", "ltrain"].compactMap { kit?.node($0) } + slots
     private lazy var taxi: KitNode? = kit?.node("taxi")
     private lazy var boats: Int? = kit?.node("boats")?.index
+    /// The taxi is standing in what the tape says it wore.
+    private var dressed = false
     private var hidden: [KitNode] = []
     private var takenOff: [(KitTapeNode, KitTapeNode.Pose)] = []
     private var unhidden: [(KitNode, Bool)] = []
@@ -84,6 +86,7 @@ final class ReelWire {
         var h = HighlightReel.Hooks()
         h.aspect = { [unowned self, unowned game] in self.full ? game.aspect : ReelWire.ASPECT }
         h.hide = { [unowned crash] in crash.cloudsNode.map { [$0] } ?? [] }
+        game.fx?.airTrails?.keeps = { shelf.clips().map { ($0.from, $0.to) } }
         h.onFrame = { [unowned game] t, view in game.fx?.airTrails?.draw(t, view) }
         h.onCut = { [unowned self] m, _ in self.onCut?(m) }
         // In the card the still shows between laps; with none, or over the whole screen, straight on.
@@ -233,12 +236,17 @@ final class ReelWire {
     /// `Game.pose`, just before the kit resolves its matrices: what the tape is showing, over what the
     /// game posed.
     func wear() {
-        guard reel.active() || crash.replaying else { return }
+        guard reel.active() || crash.replaying else {
+            if dressed { dressed = false; game.taxiMesh?.parts.stockWheels() }
+            return
+        }
         for w in wrappers.values {
             guard let p = w.worn else { continue }
             takenOff.append((w, w.pose))
             w.pose = p
         }
+        dressed = true
+        game.taxiMesh?.parts.stockWheels()
         if !reel.active() { return }
         for n in hidden { unhidden.append((n, n.visible)); n.visible = false }
     }

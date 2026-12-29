@@ -1,16 +1,17 @@
 """
 Bakes the startup screen logo's letters (game/splashlogo.js) out of the game's own Space Grotesk:
 the shipped woff2 instanced at weight 700, each glyph's outline flattened into polylines in units of
-cap height, written to src/game/logoglyphs.js. And the capitals the garage's license plates and pinned
+cap height, written to src/game/logoglyphs.js, along with the few more the title's
+standing words need (game/titlewords.js: PLAY, SETTINGS, CREDITS). And the capitals the garage's license plates and pinned
 notes are lettered in (geometry/garageroom.js), a facet coarser, to src/geometry/signglyphs.js. Every mesh in the game is generated in code from data,
 so the font file is read here, once, rather than loaded at runtime.
 
     python3 -m pip install fonttools brotli
     python3 tools/logo-glyphs.py
 
-Curves are flattened to a fixed few segments each (`QUAD_STEPS`), which is the low-poly part: at the
-splash's size a bowl drawn in three facets per quadratic reads as the font, and the facets catch the
-light the way every other surface in the city does.
+Curves are flattened to a fixed few segments each (`QUAD_STEPS`). The logo's are fine enough not to be
+seen: nine a quadratic turns under 7 degrees a facet, a third of a pixel off the curve on a phone. It had
+three, and the bowls' outlines showed it (Tyler, 2026-12-26: "some hard edge facets visible").
 """
 import json
 from fontTools.ttLib import TTFont
@@ -19,11 +20,11 @@ from fontTools.pens.basePen import BasePen
 
 SRC = 'assets/fonts/SpaceGrotesk-latin.woff2'
 SETS = [
-    ('src/game/logoglyphs.js', 'LOGO_GLYPHS', 'ROCKETIDS', 3),
+    ('src/game/logoglyphs.js', 'LOGO_GLYPHS', 'ROCKETIDSPLAYNG', 9),
     ('src/geometry/signglyphs.js', 'SIGN_GLYPHS', '02ABCDEFHIKLMNORSTUWY', 2),
 ]
 WEIGHT = 700
-QUAD_STEPS = 3   # set per file, below
+QUAD_STEPS = 9   # set per file, below
 
 
 class Flatten(BasePen):

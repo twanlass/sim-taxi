@@ -405,7 +405,7 @@ final class Gamepad {
                 if let want { _ = actions.pedalHold(want) }
             }
             if edge(\.options) || (small == nil && !nintendo && edge(\.circle)) { release(actions); print("[pad] pause"); actions.pause(); return }
-            if edge(\.top) { print("[pad] top"); if ui.model.shopUp { actions.shop() } }
+            if edge(\.top) { print("[pad] top"); if ui.model.shopUp { actions.shop() } else { actions.useItem() } }
             if edge(\.cross) { actions.padTap() }
         } else {
             release(actions)

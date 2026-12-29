@@ -35,6 +35,7 @@ about to change.
 | [docs/lab.md](docs/lab.md) | The passing lab at `/lab/` — a straight road with no lights, for watching Loco Mode |
 | [docs/thieves.md](docs/thieves.md) | Fare Thieves at `/thieves/` — the shared-screen multiplayer prototype: rules, robots, the framing camera |
 | [docs/talk.md](docs/talk.md) | The talk at `/talk/` — slides that turn into the live game |
+| [docs/breakdown.md](docs/breakdown.md) | Breakdown videos: `tools/breakdown/` films, captions and encodes one |
 | [docs/workshop.md](docs/workshop.md) | The model workshop at `/workshop/` — a vehicle or landmark on a bench, with a chat that edits its source live |
 | [docs/ios.md](docs/ios.md) | The App Store build: the WKWebView shell, the custom URL scheme, `window.__native` |
 

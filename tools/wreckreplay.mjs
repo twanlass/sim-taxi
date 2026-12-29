@@ -25,6 +25,7 @@ import { createPolice } from '../src/sim/police.js';
 import { createFire } from '../src/game/fire.js';
 import { createRace } from '../src/game/race.js';
 import { createTape } from '../src/game/replay.js';
+import { createLocoFlame } from '../src/game/locoflame.js';
 import { createWreckage } from '../src/game/wreckage.js';
 import { setCityOccluders, clearCityOccluders } from '../src/game/sightline.js';
 
@@ -173,6 +174,41 @@ for (const kind of KINDS) {
 }
 check('every skin was dressed through wearSkin, so the tape can see it',
   traffic.unrootedSkins() === 0, `${traffic.unrootedSkins()} render passes drew an untaped skin`);
+
+// The plume off the tailpipes, in its cut's own shape and paint: gone out and another colour by the time
+// a clip of it plays, and back to that when the clip lets go.
+{
+  const flame = createLocoFlame(new THREE.Scene());
+  const tape = createTape(new THREE.Scene(), { roots: flame.tapeRoots, onApply: flame.fromTape });
+  const look = () => ({
+    shown: flame.group.visible, opacity: flame.materials[0].opacity, colour: flame.materials[0].color.getHex(),
+  });
+  const same = (a, b) => a.shown === b.shown && Math.abs(a.opacity - b.opacity) < 1e-3 && a.colour === b.colour;
+  const { taxi } = traffic;
+  let t = 0;
+  const burn = (seconds, on) => {
+    for (const end = t + seconds; t < end;) {
+      t += STEP;
+      flame.update(STEP, taxi, on, on, 1, 2);
+      tape.record(t);
+    }
+  };
+  burn(1, true);
+  const lit = look();
+  const at = t;
+  burn(0.5, true);
+  const job = tape.lift(at - 0.5, at + 0.4);
+  while (!job.step(8));
+  burn(2, false);
+  const out = look();
+  tape.capture();
+  job.clip.apply(at);
+  const played = look();
+  tape.restore();
+  check('a clip plays the plume back lit and in its own colour, and leaves it as it was',
+    lit.shown && !out.shown && same(played, lit) && same(look(), out),
+    `opacity ${played.opacity.toFixed(2)}, #${played.colour.toString(16)} (was #${lit.colour.toString(16)})`);
+}
 
 setClosedLanes([], 'fire');
 setHazardLanes([]);

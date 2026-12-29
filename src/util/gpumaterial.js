@@ -43,6 +43,8 @@ const LUMA = vec3(0.2126, 0.7152, 0.0722);
  * leaves it at zero too.
  */
 export const aoShare = property('float', 'aoShare');
+/** How much of the fragment the haze has taken (game/gpufog.js), for the ink: land faded into the sky keeps its depth. */
+export const hazeShare = property('float', 'hazeShare');
 /**
  * Whether this fragment is car paint that wears the rim line, and how much of the sun reaches it:
  * 0 on anything else, 0.5 in full shadow to 1 in full sun. The line itself is drawn by the frame's

@@ -63,10 +63,17 @@ streetProps.dust = { x, z, yaw, count, power in
     events.append(obj([("kind", J("dust")), ("x", J(x)), ("z", J(z)), ("yaw", J(yaw)), ("count", J(count)), ("power", J(power))]))
 }
 streetProps.onSmash.append { kind, x, z in events.append(obj([("kind", J("smash")), ("prop", J(kind)), ("x", J(x)), ("z", J(z))])) }
-/// The scripted taxi of tools/worldtrace.mjs (`taxiAt`), on a 185 s loop.
+let hydrants = Hydrants(plan: worldState.hydrants, rng: Rng(run + 829))
+hydrants.onSmash.append { x, z, v in events.append(obj([("kind", J("hydrant")), ("x", J(x)), ("z", J(z)), ("v", J(v))])) }
+// The game asks people.json's blocks, and so does this.
+struct Blocks: Decodable { struct N: Decodable { struct B: Decodable { let x0: Double, x1: Double, z0: Double, z1: Double }; let blocks: [B] }; let neighbors: N }
+let blocks = try JSONDecoder().decode(Blocks.self, from: Data(contentsOf: URL(fileURLWithPath: args[2]).deletingLastPathComponent().appendingPathComponent("people.json"))).neighbors.blocks
+func onBlock(_ x: Double, _ z: Double) -> Bool { blocks.contains { x > $0.x0 && x < $0.x1 && z > $0.z0 && z < $0.z1 } }
+hydrants.groundAt = { x, z in Sandbar.bankFloor(x, z) ?? (onBlock(x, z) ? KERB_H + 0.01 : ROAD_Y) }
+/// The scripted taxi of tools/worldtrace.mjs (`taxiAt`), on a 265 s loop.
 func taxiAt(_ frame: Int) -> StreetPropsTaxi? {
     let P = streetProps.props
-    let t = Double(frame % 11100) / 60
+    let t = Double(frame % 15900) / 60
     func pass(_ p: StreetProp, _ t0: Double, _ v: Double, _ yaw: Double, _ dx: Double, free: Bool = true, crashed: Bool = false, passOffset: Double = 0) -> StreetPropsTaxi {
         StreetPropsTaxi(x: p.x + dx + cos(yaw) * v * (t - t0 - 3), z: p.z - sin(yaw) * v * (t - t0 - 3), yaw: yaw, v: v,
                         free: free, crashed: crashed, staged: false, passOffset: passOffset)
@@ -86,6 +93,19 @@ func taxiAt(_ frame: Int) -> StreetPropsTaxi? {
     if t < 165 { return pass(on("sandwich"), 155, 8, 2.4, -0.2) }
     if t < 175 { return pass(on("newsbox"), 165, 14, -2.2, 0.1) }
     if t < 180 { return away }
+    let benches = P.filter { $0.kind == "bench" }
+    if t < 190 { return pass(benches[1], 180, 13, 1.2, 0.1) }
+    if t < 200 { return pass(benches[benches.count - 3], 190, 12, 0.4, -0.2) }
+    if t < 210 { return pass(P.filter { $0.kind == "mailbox" }[3], 200, 12, 0.1, 0.1) }
+    if t < 215 { return away }
+    let H = hydrants.list
+    func over(_ h: Hydrants.Hydrant, _ t0: Double, _ v: Double, _ yaw: Double, _ dx: Double) -> StreetPropsTaxi {
+        StreetPropsTaxi(x: h.x + dx + cos(yaw) * v * (t - t0 - 3), z: h.z - sin(yaw) * v * (t - t0 - 3), yaw: yaw, v: v)
+    }
+    if t < 225 { return over(H[3], 215, 15, -.pi / 2, 0.3) }
+    if t < 235 { return over(H[H.count - 2], 225, 9, 0.2, 0.2) }
+    if t < 240 { return StreetPropsTaxi(x: H[H.count - 1].x - 0.4, z: H[H.count - 1].z + 0.3, yaw: 0.3, v: t < 236 ? 2 : 0) }
+    if t < 262 { return away }
     return nil
 }
 
@@ -126,6 +146,10 @@ var out = obj([
 let bridgeNodes = drawbridge.find(kit)!
 let trainNodes = ltrain.find(kit)!
 let propNodes = streetProps.find(kit)!
+let hydrantKids = kit.children(of: kit.node("hydrants")!)
+let hydrantBodies = hydrantKids.filter { $0.name == "hydrant" }.map { kit.children(of: $0).last! }
+let wetNodes = hydrantKids.filter { $0.name == "hydrant-wet" }
+func total(_ v: [Float]) -> Double { v.reduce(0.0) { $0 + Double($1) } }
 let trainGroup = kit.node("ltrain")!
 let heads = kit.node("ltrainHeadlights", under: trainGroup), tails = kit.node("ltrainTaillights", under: trainGroup)
 
@@ -134,6 +158,7 @@ func sample(_ frame: Int, _ full: Bool) -> String {
     boats.pose(kit: kit)
     ltrain.pose(kit: kit)
     streetProps.pose(kit: kit)
+    hydrants.pose(kit: kit)
     kit.update()
     let st = drawbridge.state
     var wakeSum = 0.0
@@ -196,6 +221,16 @@ func sample(_ frame: Int, _ full: Bool) -> String {
                 return obj([("count", J(pool.count)), ("m", arr(pool.matrices.prefix(pool.count * 16).map { J($0) }))])
             })),
         ])),
+        ("hydrants", obj([
+            ("list", arr(hydrants.list.enumerated().map { k, h in
+                obj([("state", J(h.state.rawValue)), ("t", J(h.t)), ("body", obj(node(hydrantBodies[k])))])
+            })),
+            ("drops", J(hydrants.set.matrices.reduce(0.0) { $0 + Double(abs($1)) })),
+            ("alpha", J(total(hydrants.set.alphas))), ("tint", J(total(hydrants.set.colors))),
+            ("wet", arr(hydrants.wet.enumerated().map { k, w in
+                w.map { obj(node(wetNodes[k]) + [("paint", J(total($0.mesh.colors) + total($0.mesh.alphas)))]) } ?? "null"
+            })),
+        ])),
         ("ltrain", obj([
             ("phase", J(ltrain.state.phase)), ("dir", J(ltrain.state.dir)), ("x", J(ltrain.state.x)), ("t", J(ltrain.state.t)),
             ("speed", J(ltrain.state.speed)), ("wait", J(ltrain.state.wait)), ("runs", J(ltrain.state.runs)),
@@ -219,8 +254,12 @@ stdout.write(out.data(using: .utf8)!)
 for frame in 0...frames {
     if frame % every == 0 { stdout.write(sample(frame, (frame / every) % wakeEvery == 0).data(using: .utf8)!) }
     let dt = 1.0 / 60
-    streetProps.update(dt, taxiAt(frame))
+    let car = taxiAt(frame)
+    streetProps.update(dt, car)
     traffic.update(dt)
+    if frame % 15900 == 15840 { hydrants.restore() }
+    hydrants.update(dt, car.map { HydrantTaxi(x: $0.x, z: $0.z, yaw: $0.yaw, v: $0.v, crashed: $0.crashed, staged: $0.staged) }
+        ?? HydrantTaxi(x: 0, z: 0, yaw: 0, v: 0, staged: true), 0.5 + 0.5 * sin(Double(frame) * 0.001))
     ltrain.update(dt)
     let cars = traffic.cars
     var points: [(x: Double, z: Double, strength: Double?)?] = []

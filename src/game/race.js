@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { racerWingParts } from '../geometry/spoiler.js';
 import { GRID_I, GRID_J, lineZ, riverBanks, rightOf, nodeX, nodeZ } from '../city/grid.js';
 import { cityNetwork } from '../city/roadnet.js';
 import {
-  carGeometry, setClosedLanes, isLaneClosed, stageCar, releaseCar, STOP_SETBACK, CAR_LEN, CAR_W,
+  carGeometry, setClosedLanes, isLaneClosed, isRigLane, stageCar, releaseCar, STOP_SETBACK, CAR_LEN, CAR_W,
   CABIN_X, CABIN_TOP, SPAWN_CLEARANCE, ROAD_Y, stopDistance, launchKick, launchFishtail,
 } from '../sim/traffic.js';
 import { findRoute, planOrigin, estimateSeconds, laneCost } from './route.js';
@@ -355,20 +356,9 @@ function rakeWindscreen(geo) {
 
 /** The rival's body: an ordinary car's, in its own paint, with a wing on the boot. */
 function rivalBodyGeometry() {
-  const wing = (w, h, d, x, y, z) => {
-    const g = new THREE.BoxGeometry(w, h, d);
-    g.translate(x, y, z);
-    return setFinish(bakeColor(g, color('racerWing')), FINISH.PAINT);
-  };
-  const strutH = WING_Y - DECK_TOP;
   const parts = [
     rakeWindscreen(carGeometry({ wheels: false })),
-    // The blade, raked a touch by being deeper than it is thick.
-    wing(0.5, 0.08, WING_SPAN, WING_X, WING_Y, 0),
-    // End plates at the tips.
-    ...[1, -1].map((side) => wing(0.6, 0.34, 0.06, WING_X, WING_Y - 0.08, side * (WING_SPAN / 2 - 0.03))),
-    // Two struts down onto the boot, their feet buried in it.
-    ...[1, -1].map((side) => wing(0.1, strutH + 0.05, 0.1, WING_X, DECK_TOP + strutH / 2 - 0.025, side * CAR_W * 0.28)),
+    ...racerWingParts({ x: WING_X, y: WING_Y, span: WING_SPAN, foot: DECK_TOP }),
   ];
   const merged = mergeGeometries(parts, false);
   parts.forEach((p) => p.dispose());
@@ -565,6 +555,10 @@ export function createRivalMesh() {
  *                 rocket start
  * @param rocketStart false for `?rocketstart=classic`: the pill on the "2" is no different at the green
  * @param fishtail false for `?racefishtail=classic`: a pill held from the "3" is a plain start
+ * @param steered  true when the player drives with the stick (Joystick mode): the race plans the taxi no
+ *                 route, only holds it at the line (`holdsTaxi`) and names where to drive (`goal`)
+ * @param launch   `{ kick, fishtail }` — the rocket start and the early one for a steered taxi, whose
+ *                 speed is game/freedrive.js's; left out, the lane model's own
  * @param midFlag  true for `?raceflag=classic`: the flag flies over the turnaround as well as the
  *                 finish line
  */
@@ -572,6 +566,7 @@ export function createRace({
   rng, scene, traffic, routeTo, blocked = () => false, interrupted = () => false, canStart = () => true,
   seen = () => false, delivered = () => 0, onEvent = () => {}, soon = false, bass = () => 0,
   hydraulics = true, readyGate = true, lateReveal = true, snapCut = true,
+  steered = false, launch = {},
   firstDue = null, dueNow = () => null, atOnce = () => false, loco = () => false, rocketStart = true, fishtail = true, midFlag = false,
 }) {
   const taxi = traffic.taxi;
@@ -804,7 +799,7 @@ export function createRace({
         const taxiRoute = findRoute(taxiFrom, { i, j });
         const rivalRoute = findRoute(rivalFrom, { i, j }, apart(routeLanes(taxiFrom, taxiRoute)));
         if (!taxiRoute?.length || !rivalRoute?.length) continue;
-        const gap = Math.abs(estimateSeconds(taxiRoute, taxiFrom.d) - estimateSeconds(rivalRoute, rivalFrom.d));
+        const gap = Math.abs(estimateSeconds(taxiRoute, taxiFrom.d, taxiFrom.j) - estimateSeconds(rivalRoute, rivalFrom.d, rivalFrom.j));
         options.push({ i, j, d, gap });
       }
     }
@@ -867,6 +862,7 @@ export function createRace({
     if (!car) return false;
     traffic.wearSkin(car, skin, rival.group);
     car.guestWreck = wreck;
+    car.guestMend = () => { rival.shell.visible = true; };
     car.route = [];
     car.chase = 0;
     car.racer = false;
@@ -924,6 +920,12 @@ export function createRace({
     return true;
   }
 
+  /** Off to `target`: by route, or, steered, by letting go of the taxi. The player drives there. */
+  function sendTaxi(target) {
+    if (steered) taxi.parked = false;
+    else routeTo(target);
+  }
+
   /** Back on the line: a route given to the parked taxi from the second tap to the green is dropped. */
   function holdTaxi() {
     taxi.route = [];
@@ -962,6 +964,8 @@ export function createRace({
       const s = Math.max(PULL_BACK, Math.min(lane.length - PULL_FRONT, lane.length / 2));
       const p = lane.path.at(s);
       const back = oppositeOf(lane);
+      // Nor a street with a ramp truck parked in it (game/ramptruck.js): one of the two would start inside it.
+      if (isRigLane(lane.id) || isRigLane(back.id)) continue;
       const sb = Math.max(PULL_FRONT, Math.min(back.length - PULL_BACK, back.length - s));
       const q = back.path.at(sb);
       if (overWater(p.z) || overWater(q.z)) continue;
@@ -1139,6 +1143,8 @@ export function createRace({
     const loserCar = taxiWon ? car : taxi;
     const spot = car && !car.crashed ? chooseArrival(winnerCar, loserCar, state.homeDir) : null;
     if (!spot || !place(winnerCar, spot.lane, spot.s) || !place(loserCar, spot.behind, spot.from)) {
+      // Nowhere to stage it: a steered taxi drives on, and a brake held on a free car backs it up.
+      if (steered) state.brakeTaxi = false;
       result();
       return false;
     }
@@ -1314,15 +1320,15 @@ export function createRace({
     car.route = [];
     offer.visible = false;
     steerToFinish(car);
-    routeTo(state.finish);
+    sendTaxi(state.finish);
     onEvent('go', { car });
     // After the route, so the taxi is off its park when the kick goes on.
     if (rocketStart && state.rocketArmed && loco() && !taxi.crashed && taxi.lane) {
-      launchKick(taxi);
+      (launch.kick ?? launchKick)(taxi);
       state.rocketStarts += 1;
       onEvent('rocket-start', { car });
     } else if (fishtail && state.early && loco() && !taxi.crashed && taxi.lane) {
-      launchFishtail(taxi);
+      (launch.fishtail ?? launchFishtail)(taxi);
       state.fishtails += 1;
       onEvent('fishtail', { car });
     }
@@ -1469,8 +1475,9 @@ export function createRace({
     state.phaseT += dt;
     const car = state.car;
 
-    // The taxi wrote it off — the run is ending. Leave the scene as it stands.
-    if (car?.crashed) {
+    // The taxi wrote it off — the run is ending. Leave the scene as it stands. One the monster wheels
+    // flattened (game/rollover.js) is up again in a few seconds, and still in the race.
+    if (car?.crashed && !car.flat) {
       state.car = null;
       offer.visible = false;
     }
@@ -1484,7 +1491,7 @@ export function createRace({
         }
         break;
       case 'offer': {
-        if (!car || car.crashed) { offerOff(car); leave(); break; }
+        if (!car || (car.crashed && !car.flat)) { offerOff(car); leave(); break; }
         state.rest = Math.max(0, state.rest - dt);
         // A block of give once it is up, so a taxi driving along the edge of the reach does not
         // flick the tag (and its horn) on and off.
@@ -1567,7 +1574,7 @@ export function createRace({
         if (!state.taxiBack && near(taxi, state.finish, ARRIVE_RADIUS)) {
           state.taxiBack = true;
           showFinish(state.home);
-          routeTo(state.home);
+          sendTaxi(state.home);
           onEvent('rounded', { car, home: state.home });
         }
         if (!state.rivalBack && near(car, state.finish, ARRIVE_RADIUS)) {
@@ -1659,6 +1666,14 @@ export function createRace({
     stageArrival,
     /** Is the pill down through the count? main.js does the burnout off this (`raceBurnout`). */
     burningOut: () => state.phase === 'countdown' && loco() && !taxi.crashed,
+    /**
+     * Steered: is the taxi the race's rather than the player's? Side by side until the green, and from
+     * the cut to the finish's drive-in, which is staged. Not on the way there or back.
+     */
+    holdsTaxi: () => (LOCKED.has(state.phase) && state.phase !== 'cut')
+      || (state.phase === 'finale' && state.arrival !== null),
+    /** Steered: the junction to drive to, the turnaround and then the line, or null. */
+    goal: () => (steered && state.phase === 'racing' ? taxiGoal() : null),
     /** Is the race holding the taxi's brake (the winner pulling up, the loser skidding in)? */
     brakesTaxi: () => state.brakeTaxi,
     /** The racer's tap target, while it is offering. */

@@ -56,6 +56,8 @@ protocol GameUIActions: AnyObject {
 
     /// The off-duty Shop button: `onShop` (shiftdone.js), straight into the garage.
     func shop()
+    /// The item slot was tapped (itemslot.js `tap`), or a controller's △.
+    func useItem()
     /// A controller's pick in a run (Platform/Gamepad.swift): the taps the phone's player lands on the city
     /// or on a line. And the racer's "Yep" and "Nope", while `padAsking` is up and the world stands still.
     func padTap()
@@ -112,6 +114,7 @@ extension GameUIActions {
     func settingsChanged(_ values: GameSettingsValues) {}
     func soundChanged(_ on: Bool) {}
     func shop() {}
+    func useItem() {}
     func padTap() {}
     func padAsking() -> Bool { false }
     func padAnswer(_ yes: Bool) {}

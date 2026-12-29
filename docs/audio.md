@@ -106,7 +106,7 @@ event starts a bed, so no event can leave one stuck on.
 |---|---|
 | Engine idle | On from **Play** to the end of the run — silent under the title menu, as are the pull-away, takeoff and blinker (`menu` in `sfx.update`). Playback rate 0.9 → 1.35 from standstill to cruise, ducked to a quarter under Loco Mode, faded out when the run ends |
 | Loco engine loop | Fades in 6 s into a Loco hold, over the activate's tail, and out on release. Rate rises across the overdrive band |
-| Police siren | Always running, silent until a car on the map has `siren` set (a patrol giving chase, a robbery's cops, the arrest crew). Its level comes from the nearest one's distance to the taxi (`sirenLevel` in main.js): full inside 18 units, easing to a floor of 0.35 by 70, so a chase across the map is still heard. Faded out when the run ends |
+| Police siren | Always running, silent until a car on the map has `siren` set (a patrol giving chase, a robbery's cops, the arrest crew). Its level comes from the nearest one's distance to the taxi (`sirenLevel` in main.js): full inside 18 units, easing to a floor of 0.35 by 70, so a chase across the map is still heard. Faded out when the run ends. With no police siren on the map it is also the shop's [fake siren](gameplay.md#parts-on-the-street) while Loco is held, at 1.4 times the rate and 0.75 of the level (`sirenBed` in main.js), until that has a recording of its own; a real one always wins the voice |
 | Turn signal | Runs while `taxi.signalHand` is set. A new voice starts for each indicating window so it opens on a tick, just as the lamp opens lit. The master ticks every 0.9 s, which is the sim's 1.1 Hz `TURN_SIGNAL_HZ`, so the sound stays in step with the lamp |
 
 **One-shots** fire from the site in `main.js` that already knows the thing happened. Each trigger
@@ -403,7 +403,7 @@ on the next frame. Only the station goes through it: the ⚙️ panel's track pr
   Loco'd into the bank kept revving through the whole cut. A pill still held when the world lets
   go fades its loop back in without the activate. The New Move card after a run doesn't hold it either: the run's taxi and radio
   are already silent by then, and the city's beds come back up under the card (`cityAudio` in
-  `src/main.js`, the `city` flag on `sfx.update`). A mid-run card (`?newmove=classic`) still holds.
+  `src/main.js`, the `city` flag on `sfx.update`). A mid-run card (`?newmove=midrun`) still holds.
 - **Coming back from another app.** Showing the page again resumes the context, and every tap
   resumes it again while it is not running. That was not enough in the iOS app: WKWebView can hand
   back a context that never resumes, or one that says `running` with a clock that has stopped, and
@@ -412,7 +412,11 @@ on the next frame. Only the station goes through it: the ⚙️ panel's track pr
   `REVIVE.after` (1.5 s) of taps without keeping time is closed and rebuilt inside the tap
   (`revive` in `game/sfx.js`). The beds come back off the decoded buffers and the radio carries on
   with its next track; anything mid-play is lost. A held context (the pause) is never judged.
-  `__taxi.sfx.state.revived` counts the rebuilds.
+  `__taxi.sfx.state.revived` counts the rebuilds. The native app has its own version of the trap:
+  an app that plays sound interrupts the audio session, and iOS doesn't promise to say when that
+  is over. So `SfxEngine.setBackgrounded(false)` doesn't wait to hear. It clears the interruption,
+  takes the session back and starts the engine again, retrying once a second if it is refused
+  (a phone call still going).
 - **iOS**: `navigator.audioSession.type = 'playback'` (Safari 16.4+), so the game plays through
   the silent switch — it carries its own music, not just effects. It stops the player's music
   rather than mixing with it; `'ambient'` did the opposite and left a phone on silent hearing

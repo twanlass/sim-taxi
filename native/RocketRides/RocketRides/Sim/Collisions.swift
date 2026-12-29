@@ -46,6 +46,11 @@ private let PLOW_SIDE_ACROSS = 3.2
 private let PLOW_LEAST = 1.0
 private let PLOW_STUN = 1.6
 private let BAR_SHOVE = 1.6
+// The monster wheels drive over a car met nose first (collisions.js `rolls`): no HP, but ROLL_KEEP of the
+// speed, and under ROLL_MIN it is an ordinary hit.
+let ROLL_MIN = 12.0
+let ROLL_KEEP = 0.68
+private let ROLL_NOSE = 0.6
 
 func carCircles(_ car: Car) -> [XZ] {
     let off = circleOffsetOf(car)
@@ -125,6 +130,8 @@ struct CrushEvent {
     var splash: [(car: Car, dist: Double)]
 }
 
+struct RollEvent { var x: Double, z: Double, speed: Double; var taxi: Car, other: Car }
+
 /// createCollisions(cars, taxi, options). `cars` is the traffic's live list.
 final class Collisions {
     let traffic: Traffic
@@ -133,6 +140,7 @@ final class Collisions {
     private var listeners: [(ImpactEvent) -> Void] = []
     private var bumpListeners: [(BumpEvent) -> Void] = []
     private var crushListeners: [(CrushEvent) -> Void] = []
+    private var rollListeners: [(RollEvent) -> Void] = []
     private var clock = 0.0
     private var lastTouch: [ObjectIdentifier: (car: Car, at: Double)] = [:]   // a Map keyed on the car: it holds the car
     private var stalledOn: Car? = nil
@@ -154,6 +162,7 @@ final class Collisions {
     func onImpact(_ cb: @escaping (ImpactEvent) -> Void) { listeners.append(cb) }
     func onBump(_ cb: @escaping (BumpEvent) -> Void) { bumpListeners.append(cb) }
     func onCrush(_ cb: @escaping (CrushEvent) -> Void) { crushListeners.append(cb) }
+    func onRoll(_ cb: @escaping (RollEvent) -> Void) { rollListeners.append(cb) }
 
     func update(_ dt: Double = 1.0 / 60) {
         clock += dt
@@ -166,7 +175,7 @@ final class Collisions {
                 p.car.knock!.vz = 0
             }
         }
-        let armed = taxi.boost
+        let armed = taxi.boost && !taxi.untouchable
         if !armed && taxi.staged { return }
         if onDriftLaunch(taxi) && airborneHeight(taxi) > DRIFT_LAUNCH_CLEAR { return }
         var stillOn = false
@@ -191,6 +200,15 @@ final class Collisions {
             if plowed[ObjectIdentifier(other)] != nil {
                 shoveCar(other, pen.nx * pen.depth, pen.nz * pen.depth)
                 lastTouch[ObjectIdentifier(other)] = (other, clock)
+                continue
+            }
+            // Before the boost is asked about: speed is what takes the monster wheels over a car, a drift kick's too.
+            if rolls(other, pen) {
+                let speed = taxi.v
+                other.crashed = true
+                other.v = 0
+                taxi.v *= ROLL_KEEP
+                for cb in rollListeners { cb(RollEvent(x: pen.cx, z: pen.cz, speed: speed, taxi: taxi, other: other)) }
                 continue
             }
             if !armed {
@@ -221,7 +239,8 @@ final class Collisions {
         let closing = hypot(rvx, rvz)
         let impact = hitType ? hitImpact(closing, abs(rvx * pen.nx + rvz * pen.nz)) : closing
         if let hp = taxi.hp {
-            let damage = lethalPolice && other.police ? hp : armored(hitType ? impactDamage(impact) : bumpDamage(closing), taxi.armor)
+            // No car costs the monster wheels anything, met at any angle or speed. A truck does.
+            let damage = taxi.monster && !other.isTruck ? 0 : lethalPolice && other.police ? hp : armored(hitType ? impactDamage(impact) : bumpDamage(closing), taxi.armor)
             taxi.hp = max(0, hp - damage)
             if taxi.hp! > 0 {
                 bump(other, closing, damage, pen.cx, pen.cz, pen, impact)
@@ -238,7 +257,7 @@ final class Collisions {
         return true
     }
     @discardableResult func strike(_ other: Car) -> Bool {
-        if taxi.crashed || other.crashed { return false }
+        if taxi.crashed || other.crashed || taxi.untouchable { return false }
         lastTouch[ObjectIdentifier(other)] = (other, clock)
         let c = contact(taxi, other)!
         let pen = penetration(taxi, other) ?? Penetration(depth: 0, nx: c.nx, nz: c.nz, cx: c.cx, cz: c.cz)
@@ -249,6 +268,16 @@ final class Collisions {
         let into = cos(taxi.yaw) * pen.nx - sin(taxi.yaw) * pen.nz
         if into < LEAN_MIN { return }
         taxi.v = min(taxi.v, (max(0, along * other.v) + PUSH_V) / into)
+    }
+    /// Whether the taxi goes up and over `other` rather than into it.
+    private func rolls(_ other: Car, _ pen: Penetration) -> Bool {
+        if !taxi.monster || taxi.untouchable || other.isTruck || !crushable(other) { return false }
+        // Drifting, it is going sideways as well, and a car it slides into goes under too.
+        let slip = taxi.freeSlip, speed = hypot(taxi.v, slip)
+        if taxi.v < 0 || speed < ROLL_MIN { return false }
+        let nose = cos(taxi.yaw) * pen.nx - sin(taxi.yaw) * pen.nz
+        let side = -sin(taxi.yaw) * pen.nx - cos(taxi.yaw) * pen.nz
+        return max(nose, (nose * taxi.v + side * slip) / speed) > ROLL_NOSE
     }
     private func crush(_ other: Car, _ pen: Penetration) {
         let speed = taxi.v

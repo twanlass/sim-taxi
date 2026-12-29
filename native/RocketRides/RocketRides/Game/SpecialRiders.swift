@@ -21,17 +21,22 @@ let SPECIAL_AFTER = 15.0
 /// Special riders shift `n` hands out: one, and one more every three shifts, up to three.
 func perShift(_ shift: Int) -> Int { shift < SPECIAL_FROM_SHIFT ? 0 : min(3, 1 + (shift - SPECIAL_FROM_SHIFT) / 3) }
 
-/// palette.js `specialGroup`, `specialThrill`, `specialCeleb`, `paparazziBody`, `paparazziFlash`.
+/// palette.js `specialGroup2`, `specialGroup3`, `specialThrill`, `specialCeleb`, `paparazziBody`, `paparazziFlash`.
 enum SpecialPalette {
-    static let group = "#3D7BFF", thrill = "#FF3D9A", celeb = "#FFB020"
+    static let group2 = "#1DBE94", group3 = "#3D7BFF", thrill = "#FF3D9A", celeb = "#FFB020"
     static let paparazziBody = "#1C1E23", paparazziFlash = "#F2F6FF"
 }
 
-/// The mark over a special rider: which glyph, and the fixed hue it and their disc wear.
-struct SpecialMark: Equatable { let glyph: String; let colour: String }
+/// The mark over a special rider: which glyph, and the fixed hue it and their disc wear. `plain` is an
+/// ordinary rider's single head, which alone gives its hue way to a robo-taxi's claim.
+struct SpecialMark: Equatable { let glyph: String; let colour: String; var plain = false }
+/// `PLAIN_MARK`: an ordinary rider in a timed shift, where nobody has a clock for a pie to tell. It
+/// wears the fresh clock's green. `-riderpin classic` keeps the pie.
+let PLAIN_MARK = SpecialMark(glyph: "group1", colour: fareColor(URGENCY_SEGMENTS), plain: true)
+let PLAIN_HEADS = UserDefaults.standard.string(forKey: "riderpin") != "classic"
 func markOf(_ fare: Fare) -> SpecialMark? {
     switch fare.special {
-    case .group: return SpecialMark(glyph: "group\(fare.party)", colour: SpecialPalette.group)
+    case .group: return SpecialMark(glyph: "group\(fare.party)", colour: fare.party > 2 ? SpecialPalette.group3 : SpecialPalette.group2)
     case .thrill: return SpecialMark(glyph: "thrill", colour: SpecialPalette.thrill)
     case .celeb: return SpecialMark(glyph: "celeb", colour: SpecialPalette.celeb)
     case nil: return nil

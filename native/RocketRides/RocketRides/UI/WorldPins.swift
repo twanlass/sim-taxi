@@ -52,7 +52,7 @@ struct FarePointersView: View {
             ZStack(alignment: .topLeading) {
                 ForEach(Array(model.farePointers.enumerated()), id: \.element.id) { index, pointer in
                     if pointer.edgePie {
-                        if let e = pointer.edge {
+                        if let e = pointer.edge, !e.bare {
                             FarePointerView(pointer: pointer, aim: .init(x: e.x, y: e.y, angleDeg: e.angleDeg), index: index,
                                             held: model.heldPointer == pointer.id, edgeArrow: true, edgeSize: e.size)
                                 .opacity(e.alpha)

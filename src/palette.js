@@ -3,6 +3,12 @@ import * as THREE from 'three';
 // Single source of colour truth, same discipline as the terrain prototype: per-instance variety
 // comes from small HSL jitters around these bases, never from free colour choices.
 
+/** The comic-book ink's black (game/gpuink.js). */
+export const INK_BLACK = '#0E0D16';
+
+/** The ring the ink draws round what is yours, and round the police. */
+export const INK_SIGNALS = { mine: '#FFFFFF', law: '#FF3B30' };
+
 export const PALETTE = {
   // Light sky blue overhead, going paler — not white — at the horizon.
   //
@@ -71,6 +77,8 @@ export const PALETTE = {
   // for the drop-offs made, dark notches between riders, and a mini taxi riding the front. Flat, the
   // same no-gloss rule as the load bar.
   shiftBarTrack: 'rgba(18, 19, 24, 0.55)',
+  // The item slot (game/itemslot.js): its face, its rim, and the rim while the item is going.
+  itemSlotFace: '#1C3350', itemSlotRim: '#FFF6DC', itemSlotHot: '#FFC21A', itemSlotEdge: '#A86A00',
   shiftBarFill: '#F5C130',
   // The same track on the start screen's black, where the dark one vanishes (game/shiftstart.js).
   shiftStartTrack: '#5A5D68',
@@ -81,6 +89,16 @@ export const PALETTE = {
   // four cabs apart from a couch. The first is the taxi's own yellow.
   thieves: ['#F5C130', '#E5483F', '#3E8BFF', '#5BC46A'],
   thievesGoal: '#FFFFFF',
+  // The shift meter (game/shiftmeter.js): taxi checkers in ink and the taxi's yellow for the fares made,
+  // two greys for the ones to go, the same two in red while the clock is up, green once the quota is in.
+  shiftMeterInk: '#121318',
+  shiftMeterOn: '#F5C130',
+  shiftMeterMade: '#6BE08A',
+  shiftMeterOff: '#5A5D68',
+  shiftMeterOffDark: '#3B3E49',
+  shiftMeterLate: '#FF5A4A',
+  shiftMeterLateDark: '#C93A2E',
+  shiftMeterTick: '#FFFFFF',
   // The getaway's heat meter (game/heatmeter.js): seen by a cop, and out of sight and cooling.
   heatSeen: '#FF5A4A',
   heatHidden: '#7FD3FF',
@@ -510,6 +528,15 @@ export const PALETTE = {
   roboGlass: '#2B3C4E',
   roboSensor: '#22262C',
   roboGlow: '#3FE9FF',
+  // The robo-taxi fleet (geometry/robofleet.js): white card, near-black glass and trim, a red tail to
+  // tell its back from its front, and the white of a headlamp, a lit passenger and an open cabin.
+  roboShell: '#EEF1F4',
+  roboPane: '#141B24',
+  roboInk: '#1B2027',
+  roboTail: '#FF3B30',
+  roboLit: '#F4FDFF',
+  roboCabin: '#7FCFDB',
+  roboArc: '#BFE9FF',
   // A robo-taxi the taxi rammed, standing down (game/robotaxi.js DOWN_SECONDS): its lamps blink this.
   roboDown: '#FF8A1F',
   // Ghost outline (geometry/ghostoutline.js): the silver itself, already at the lightness the
@@ -565,6 +592,12 @@ export const PALETTE = {
   westfaliaUpper: '#EDE6D4',
   westfaliaRoof: '#F4F1EA',
   westfaliaTrim: '#25272A',
+  // The skis on its rack: a red off the body's burnt orange and far from the taxi's yellow, so they
+  // read as cargo on the white pop-top.
+  westfaliaSki: '#D8344A',
+  // The rack's crossbars: a mid grey metal, on the paint finish. FINISH.METAL is a mirror, and on bars
+  // this small it was all sky: pale blue whatever grey was under it.
+  westfaliaRackBar: '#85868A',
   // A rammed box truck's rear doors (game/boxspill.js): the leaves are the box's own colour, the
   // latch bar down each free edge is dark steel, and the hold the doors open on is a deep shadow —
   // nothing inside is lit, and a hold the colour of the box reads as the doors having opened on a
@@ -598,6 +631,15 @@ export const PALETTE = {
   // See policeCabGeometry() in sim/traffic.js. (A first pass ran it the other way round, white
   // under baby blue; a pastel cab rendered grey-teal under the low warm sun.)
   policeBody: '#0091FF',
+  // A cop running from the taxi, and the orb that does it to them (game/spook.js): ghost purple
+  // with a white face (Tyler, 2026-12-27). It was a candy pink, and the city has pink cars.
+  copSpooked: '#5A3BFF',
+  spookFace: '#FFFFFF',
+  spookEye: '#1B1050',
+  spookShell: '#4A2BFF',
+  spookSoul: '#B08CFF',
+  spookOrb: '#B68CFF',
+  spookGlow: '#9B5CFF',
   // The patrol cruiser's ghost outline: policeBody at its own hue and saturation, lightness raised
   // from 0.50 to 0.72 — the carBodyGhost rule.
   policeGhost: '#70C1FF',
@@ -724,6 +766,14 @@ export const PALETTE = {
   partChromeWarm: '#FFD9AE', // what the street taxi's chrome leans toward, against the sky it mirrors
   partBlock: '#8B9097',
   partRed: '#D5281F',
+  // The oil slick (geometry/oilplate.js, game/oilslick.js): black with a cold cast, so it is not a shadow on the
+  // road, and the rainbow a thin film of it turns round the rim.
+  oilInk: '#0E0F16',
+  oilFilmGold: '#E0A63C',
+  oilFilmPink: '#D8479A',
+  oilFilmViolet: '#5B45D6',
+  oilFilmTeal: '#1E9C9C',
+  oilShine: '#DCE8F4',
   // The chrome wheels' power slide, a colour a step (game/slidesparks.js): the kart racers' own order.
   slideCharge1: '#0A78FF',
   slideCharge2: '#FF6A00',
@@ -753,15 +803,37 @@ export const PALETTE = {
   discoWallA: '#C98A5E',
   discoWallB: '#5E6E8C',
   discoWallC: '#E3CFA8',
+  // The extra life (geometry/halo.js, game/extralife.js): a halo paler than the taxi's yellow so it reads as
+  // light over the roof, and the ghost of a wrecked taxi, its body and its rim.
+  halo: '#FFE98A',
+  soul: '#8FC6F7',
+  soulRim: '#FFFFFF',
   sombreroStraw: '#E2B45C',
   sombreroRed: '#D2382B',
   sombreroGreen: '#2F9E5B',
+  // The paint exhaust (game/painttrail.js), a new one each shift in this order. Off the taxi's yellow, and off the
+  // red a rider's clock runs out in, which the route band has to say over the top of any of them; and no green, which is what a waiting rider wears.
+  // No blue either: a shift's worth of it on every street read as a flood off the river.
+  trailInks: ['#FF1FA8', '#8A3DFF', '#FF7A1A'],
   // The other two hats. Neither may go near the taxi's yellow or the sombrero's straw, or it reads as roof.
   beanieKnit: '#2C6FC4',
   beanieWool: '#F6F1E6',
   beanieRed: '#D8402F',
   cowboyFelt: '#8B5230',
   cowboyBand: '#33211A',
+  // The dog ears: a beagle's, darker than the cowboy's felt. The tongue is the vet clinic's dog's (`dogTongue`).
+  slobber: '#BFE3F2',
+  slobberGlow: '#5E8FA6',
+  pupFur: '#A9632F',
+  pupBlaze: '#F7EEDD',
+  pupEar: '#6B3A20',
+  pupLining: '#E79C8C',
+  pupCrease: '#D8466A',
+  // The mohawk (geometry/mohawk.js): hot pink, dark at the root and pale at the tip, on a shaved head.
+  mohawkScalp: '#3A3442',
+  mohawkRoot: '#E3148A',
+  mohawkHair: '#FF45AC',
+  mohawkTip: '#FFC6E6',
   partGold: '#E0A93A',
   partFog: '#FFE9A8',
   partTail: '#B3231C',
@@ -809,10 +881,15 @@ export const PALETTE = {
   // The special riders' glyphs and their discs (geometry/riderglyph.js, game/specialriders.js).
   // Fixed hues outside everything above for the `vip` reason — a special rider has no clock to
   // report — and outside each other, because the shape says *what* and the hue has to say
-  // "not an ordinary rider" from across the board: a group's blue, a thrill seeker's hot pink, a
+  // "not an ordinary rider" from across the board: a group's teal or blue, a thrill seeker's hot pink, a
   // celebrity's gold. The gold sits warmer and deeper than the taxi's yellow so the two never
   // read as one thing when the star rides the roof.
-  specialGroup: '#3D7BFF',
+  // Heads count along one ramp, green to blue (Tyler, 2026-12-26): a rider alone wears the fresh
+  // clock's green (`urgency[4]`, below), two a sea green, three the blue. The step between sits on the
+  // green side of halfway: a true teal's disc glowed to the same cyan as `roboGlow`, which is what a
+  // rider a robo-taxi has claimed turns.
+  specialGroup2: '#1DBE94',
+  specialGroup3: '#3D7BFF',
   specialThrill: '#FF3D9A',
   specialCeleb: '#FFB020',
   // The celebrity's photographers (game/paparazzi.js): black cars, the darkest paint on the road
@@ -900,6 +977,9 @@ export const PALETTE = {
   // a route with no fare behind it — the recovery re-route. Yellow rather than white because white
   // is the unclaimed-passenger marker.
   routeLine: '#FFE873',
+  // The hand-painted route line and its disc with the Drop-off path row on Yellow. Deeper than `routeLine`, which
+  // was picked to be added to the road and goes pale laid on it as paint.
+  dropLine: '#FFD21F',
 
   // The crash — see game/blast.js. Three stops of one ramp rather than three separate effects:
   // every fireball puff walks core → flame → smoke over its own life, so the cluster carries the
@@ -1213,6 +1293,13 @@ export const PALETTE = {
   garbageStripe: '#F3EFE6',
   garbageMouth: '#121417',
   garbageMetal: '#AEB4BC',
+  // The parked flatbed with its bed tilted down (geometry/ramptruck.js): the cab's paint, kept to one
+  // colour so the two in a city are known on sight, and its steel bed.
+  // Bluer than it looks: the sun is warm enough that a neutral grey came out khaki on a matte plate.
+  rampTruck: '#E2553A',
+  rampBed: '#AEB9DA',
+  rampBedTread: '#8A96B5',
+  rampBedRail: '#8792B0',
   // The exhaust stack on the cab roof: a cool blue-grey steel, flat-shaded.
   garbageStack: '#929FB5',
   // The diesel puff out of that stack (game/garbage.js), through the Lambert dust pool. Sooty and a
@@ -1408,6 +1495,23 @@ export const PALETTE = {
   // it stands on (136) and a long way under `concrete` (178), so a sunlit parapet cannot be
   // mistaken for the pale façade of a building behind it.
   riverWall: '#8D8B84',
+  // The sandbar in the middle of the river and what stands on the two banks (city/sandbar.js). Dry sand
+  // well under the pavement's own cream, so the beach is not one more sidewalk; wet sand a step darker.
+  sandbarDry: '#D9C08A',
+  sandbarWet: '#A8925F',
+  sandbarGrass: '#7D9F55',
+  sandbarTrees: ['#4F8F4A', '#3F7F52', '#6E9A56'],
+  // The café umbrellas on the riverwalk, brighter than the square's green one: they stand alone on pale paving.
+  riverwalkRed: '#D9534F',
+  riverwalkYellow: '#E9B23C',
+  riverwalkBlue: '#3F8FA8',
+  // The iron grates its street trees grow through.
+  treeGrate: '#4A4E52',
+  // The ledge along the foot of the river's walls: silt and gravel, paler than `riverBed`, so the shallows
+  // come up green against the deep channel. And the foam where the water laps.
+  riverShelf: '#A8A078',
+  riverFoam: '#E6EEEA',
+  riverDock: '#8A6A45',
   // The tide mark the wall is mixed toward at the waterline (city/grime.js): wet concrete with silt
   // and algae in it, so dark and a little green-brown rather than a darker grey, which read as a
   // shadow line instead of weathering.
@@ -1711,6 +1815,22 @@ export const PALETTE = {
   // both the asphalt and the heap standing next to it.
   plywood: '#B98A54',
 
+  // The fences the taxi drives through (game/fencesmash.js): new pine boards on a darker frame.
+  // Lighter than it looks it should be: the sun is behind every one of them, so the side the camera sees
+  // is always in shade, and cedar (#B57C48) came out a purple brown that sank into the pavement.
+  fenceWood: '#F7B25C',
+  fenceFrame: '#CC8440',
+
+  // The fire hydrants (game/hydrants.js), and the deeper of the two blues their water is mixed from; the
+  // paler is `waterSpray`.
+  hydrantRed: '#D93A2B',
+  hydrantCap: '#F3D9A0',
+  hydrantDark: '#8E2A22',
+  hydrantPipe: '#2B2A2C',
+  hydrantWater: '#7FBFE6',
+  hydrantGlow: '#7D939F',
+  hydrantPuddle: '#46606F',
+
   // Rain Mode (`?rain`, game/rain.js). An overcast grade laid over whatever hour the day clock is
   // at, so the sky is a lid of cloud rather than a colour: blue-grey overhead, a paler wash at the
   // horizon, a sun that has lost most of its colour, and a fill that has turned cool. The haze
@@ -1887,6 +2007,13 @@ export const PALETTE = {
   // ...and the pins it drops on a z-fight (util/zfight.js): a magenta nothing in the city wears.
   benchZFight: '#FF2BD6',
 
+  // The title's words standing in the street (game/titlewords.js): the taxi's yellow for Play, warm
+  // white for the rest, and a deeper tone down the sides of the letters so the extrusion reads in shade.
+  titlePlay: '#F5C130',
+  titlePlaySide: '#D9961A',
+  titleWord: '#F7F3E6',
+  titleWordSide: '#B9B4C4',
+
   // The pixel Claude beside its name in the credits (game/titlescreen.js): Anthropic's brand Clay
   // and its near-black, so the sprite is the mascot's own colours rather than a guess at them.
   claudeClay: '#D97757',
@@ -1974,6 +2101,8 @@ export const GARAGE_ROOM = Object.freeze({
   paper: '#F7F3E8', paperYellow: '#FFE063', paperGreen: '#CFE6D2', ink: '#1B1C20', inkRed: '#D8352A', sky: '#9FD0FF',
   plateOrange: '#E8792B', plateTeal: '#1F7F78', plateCream: '#FBF3DC', wrap: '#B98A55', cup: '#D9DFE6',
   can: '#2D7FD6',
+  // What a worn out part has turned into (game/partfall.js).
+  rust: '#A34F22', rustDark: '#4E2716', dirt: '#8C7A62',
   // The lamp over the lift, and the mist the chameleon paint goes on in.
   lamp: '#FFE9C4', fill: '#8FA8E0', bounce: '#4A4858', mist: ['#7D5CFF', '#38C6FF', '#5BE3A1', '#FF6FC2'],
   // The repair's dust: a lump's lit side and its shaded one, tinted from the cloud's top to its foot, and what the taxi smears into inside it.
@@ -2033,4 +2162,10 @@ export const PEOPLE = Object.freeze({
     toaster: '#8FC7C4', toasterTrim: '#3B4A52', slot: '#1F1A18', crust: '#B9752F', bread: '#F0CF95',
     light: '#E8A81F', lightFace: '#23262B', red: '#FF4A36', redOff: '#57211C', amberOff: '#57461A', green: '#4FE08A', greenOff: '#1D4A30',
   },
+});
+
+/** The alarm clock a shift's last seconds turn into (game/shiftclock.js; the first three are tools/shiftclockmodel.js's). */
+export const SHIFT_CLOCK = Object.freeze({
+  enamel: '#E3201F', chrome: '#E6EBF5', hammer: '#1C1E27',
+  ink: '#121318', face: '#FFF6DC', wedge: '#FFA092', burst: '#FFFFFF', burstAlt: '#F5C130',
 });

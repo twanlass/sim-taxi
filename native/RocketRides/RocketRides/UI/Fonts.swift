@@ -82,10 +82,14 @@ extension UIColor {
 
 /// The colours the UI names (src/palette.js and index.html).
 enum UIPalette {
+    static let itemFace: UInt32 = 0x1C3350, itemRim: UInt32 = 0xFFF6DC, itemHot: UInt32 = 0xFFC21A, itemEdge: UInt32 = 0xA86A00   // itemSlotFace, itemSlotRim, itemSlotHot, itemSlotEdge
     static let taxiBody: UInt32 = 0xF5C130
     static let taxiTrim: UInt32 = 0x2B2B30
     static let ink: UInt32 = 0x121318          // shiftBarInk, shiftBarNotch, the text outlines
     static let shiftStartTrack: UInt32 = 0x5A5D68   // the bar's track on the shift start screen's black
+    static let shiftMeterOff: UInt32 = 0x5A5D68, shiftMeterOffDark: UInt32 = 0x3B3E49   // the fares still to make
+    static let shiftMeterLateDark: UInt32 = 0xC93A2E   // ...blinking, with `alarm`
+    static let shiftClockWedge: UInt32 = 0xFFA092
     static let loadTrack: UInt32 = 0x2A2A2E
     static let loadFill: UInt32 = 0xF5C130
     static let billPaper: UInt32 = 0xDDEBCB, billTint: UInt32 = 0x9CCB9B, billInk: UInt32 = 0x1F6B3F

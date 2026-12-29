@@ -794,7 +794,7 @@ ordinary cars, a truck's mean `|pitch|` comes out well under half a car's.
 
 Two rare bodies stand in for an ordinary car at `CLASSIC_CHANCE` (1/40) each: an open-top
 convertible in the fleet's paint, and a 1980s VW T3 Westfalia camper in a baked two-tone (ivory over
-burnt orange, black rub strip, a roundel on the nose and another on the tail, closed pop-top). Geometry is
+burnt orange, black rub strip, a roundel on the nose and another on the tail, closed pop-top, and on it a clamp-style roof rack with a pair of skis in it on the driver's side, base to base, tips to the back). Geometry is
 `geometry/classics.js`; `?classics=classic` turns them off and `?classics=0.3` floods the map.
 
 They are **looks only**. `car.model` is read by the render pass and nothing else — speed, length,
@@ -2230,7 +2230,7 @@ old hold, as does shot mode.
 blast for the camera would have been a *different* explosion. So `createTape` samples, at 30Hz of sim
 time, every dynamic `InstancedMesh` in the scene plus every node under `traffic.drawnRoots` — the
 taxi's group and every group a car has worn in place of its instance (the cruisers, the racer, the
-fire engine). That one rule picks up far more than the two cars: the traffic, its lamp pods, and every particle pool the
+fire engine), and the two [exhaust plumes](rendering.md#the-tailpipe-plume--gamelocoflamejs). That one rule picks up far more than the two cars: the traffic, its lamp pods, and every particle pool the
 wreck is drawn with — `blast.js`, `dust.js`, `sparks.js`, `flames.js` are all instanced, `aAlpha`
 included — so what the replay shows is what the player saw. A sample is ~150KB and the ring holds
 3.2s of it. Playback interpolates between samples, with one exception: an instance that moved more
@@ -2698,6 +2698,44 @@ ones) and the pop is higher and grows with the hit (`DECK_POP_VY` + `DECK_POP_PE
 what reads as bucked off rather than slid off. A crate a ram took is `gone`, and the shedding skips
 past it, or a later bump would put it back on the deck to fall off a second time. Still scenery:
 no HP, nothing in `sim/collisions.js`.
+
+## The parked ramp trucks
+
+`src/game/ramptruck.js`, `src/geometry/ramptruck.js`, and the ramp half of `sim/traffic.js` and
+`game/freedrive.js`. The flatbed's cab and chassis with a dull steel tread plate bed 2.7 wide
+(the cab is 2.0) and slanted yellow and black warning paint across its base, parked at the kerb with the bed tilted down to the road like a tow truck's and three cones dropped behind it, one on its side (Tyler, 2026-12-27:
+"traffic sort of goes around it in the lane. But of course, you being a taxi, you just drive straight up and launch off
+the ramp"). `?ramptruck=classic` has none.
+
+It was a car carrier first, then a box truck with a ply ramp up its back. Tyler, 2026-12-28: "the
+existing flatbed truck. But make the bed tilted like a ramp (like a flat bed tow truck)". The bed is
+6.5 units long against the 3.5 of the one in traffic, which would need 40 degrees to clear the chassis.
+
+**Two a city, in the same place all run**, off the city seed, so they can be learned and planned for.
+`planRampTrucks` wants an ordinary two-way street (not a bridge) of 13 units or more, a built or
+park block beside it (landmarks have driveways and queues), the whole truck in the camera's sight,
+and a straight exit onto a street long enough to come down in. They stand at least 45 apart, and the
+ring road is used only when the inside of the city has no room. They always face up-screen (-X or
+-Z): the bed climbs at 27 degrees and the camera looks down at 33, so from the front there is only a
+sliver of it.
+
+**Traffic goes round without changing lanes.** No lane is closed and no light changes. `setParkedRigs`
+tells the traffic model where they are and `skirtAt` moves the *drawn* car up to `SKIRT` = 1.5
+toward the centreline and back, which puts its far side about 0.1 over the line; the car's place in its queue never changes. The closest any
+passes is 0.15, and it would overlap by 1.35 without the move. Systems that stop things at the kerb
+(bag piles, the fire, roadworks, street props, the race's start line) skip the lane (`isRigLane`).
+
+**The taxi goes up it.** Free driving only: within 14 units and lined up, the collider lets go of
+the truck (`open` on its capsule, or the corner sidestep walks the taxi round it), the stick
+centres it on the bed, and it climbs. At the top of the bed `launchRamp` flies `planRampAir` over
+the cab: a projectile fitted to come down past the junction in the taxi's own lane, 9 to 13.5 up over 9.5 to 45 u/s, then the ordinary Big Air
+landing, combo and roll. At a walking pace, or steered out by the centreline, it is a parked truck.
+In `?steer=classic` the taxi goes round it like everybody else.
+
+**The cones** are knocked flying by the taxi and are standing again once it is 70 units off.
+
+`tools/ramptruck.mjs` (in `npm run check`; `--table` for the flights) holds all of the above: 60
+cities of placements, the traffic clearance, and the jump at nine speeds and four angles.
 
 ## A rammed box truck spills its load
 
@@ -3774,6 +3812,26 @@ the hold making the chase *worse*: 4 of 10).
 
 With the hold in place a patrol catches a taxi off the pill every time; what the pill buys against
 it is the table above.
+
+### Pulling over for the fake siren
+
+`sirenAsks` and `stepAside` in `sim/traffic.js`, for the shop's [fake siren](gameplay.md#parts-on-the-street). While it runs,
+a car driving on the taxi's street within 44 units ahead, in either direction, moves 2.6 toward its kerb in about 0.6 s,
+stops there, and drives on once the taxi is 6 past it. It is one rule with no judgement in it (Tyler: traffic behaves
+consistently). It is not the real siren's `clearAhead`, which has the car in front speed off up the same lane.
+
+These don't move: box trucks (they don't fit), cars already in a junction, cars on a bridge (there is no kerb, so they
+go on to the bank and pull over there), police, and any car in the middle of a scene.
+
+- **2.6 is what it takes to be driven past.** The brake check's pull-over is 1.5, which clears a slewed bumper; this one has
+  to clear the 2.31 of two collision circles, with the taxi in its own lane.
+- **A car pulled over stays at its stop line, green or not.** The first build let it go on a green, and a car in a
+  junction is back in the middle of its lane: it drove out in front of the taxi it had just got out of the way of.
+- **The taxi on rails stops seeing them** once they are over (`asideNow`): it neither follows nor overtakes them, and its
+  Loco weave comes in and keeps to the middle.
+
+Measured with Loco held for a minute in each of 20 cities, 26 cars, nobody steering: 226 bumps without it, 120 with it.
+Nearly all of what is left is cars turning across a junction, which the siren leaves alone.
 
 ### What went with the siren run
 

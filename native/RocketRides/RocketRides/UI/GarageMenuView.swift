@@ -25,6 +25,9 @@ private enum Ink {
     static func of(_ id: String) -> UIColor { id == REPAIR_ID ? repair : partOf(id)?.kind == "fun" ? fun : useful }
 }
 
+/// A part's shop card, for the item slot (UI/HUDView.swift).
+func cardPicture(_ id: String) -> UIImage? { CardArt.picture(id) }
+
 /// The pictures of the cards.
 private enum CardArt {
     /// Room round a card for its tag and its shadow.

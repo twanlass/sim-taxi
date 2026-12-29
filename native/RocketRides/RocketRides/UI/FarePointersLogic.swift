@@ -18,13 +18,53 @@ enum FarePointers {
     /// frame (less the safe insets), not once it is inside the edge band the pointers park in.
     static let RIDER_SEEN_INSET = 16.0
     /// The edge pie (farepointers.js): a waiting rider out of frame keeps their own 3D pie, slid into
-    /// the band and drawn `EDGE_PIE_PX` across, with a small arrow at its rim aimed at their disc.
+    /// the band and drawn `EDGE_PIE_PX` across. The bank's rider, who has no icon, gets a small arrow.
     static let EDGE_PIE_LIFT = 60.0
     static let EDGE_PIE_PX = 32.0
     static let EDGE_PIE_RAMP_PX = 36.0
     static let EDGE_ARROW_FADE_PX = 24.0
     static let EDGE_ARROW_GAP = 6.0
     static let EDGE_ARROW_SIZE = 32.0
+    /// farepointers.js `EDGE_ARROW`: `-edgearrow classic` puts the arrow back beside every parked icon.
+    static let EDGE_ARROW = UserDefaults.standard.string(forKey: "edgearrow") == "classic"
+    /// With no arrow outside it the icon parks nearer the glass than the pointers' 72, clear of the
+    /// cash, the shift bar and the pause button along the top.
+    static let EDGE_ICON_MARGIN = 30.0
+    static let EDGE_ICON_TOP = 64.0
+    /// `frameBand`: the rectangle the waiting riders' icons ride round.
+    static func band(w: Double, h: Double, safe: Speech.Insets) -> (minX: Double, maxX: Double, minY: Double, maxY: Double) {
+        let side = EDGE_ARROW ? EDGE_MARGIN : min(EDGE_MARGIN, EDGE_ICON_MARGIN)
+        let top = EDGE_ARROW ? EDGE_MARGIN : EDGE_ICON_TOP
+        #if os(iOS)
+        // Measured from the glass: held sideways an iPhone insets both sides by the cutout's 62, and only
+        // one of them has it, across the middle alone (`clearCutout`). A TV's inset is its overscan.
+        if !EDGE_ARROW { return (side, w - side, safe.top + top, h - safe.bottom - side) }
+        #endif
+        return (safe.left + side, w - safe.right - side, safe.top + top, h - safe.bottom - side)
+    }
+    /// farepointers.js `cutoutStep`: how far from the glass an icon's centre stands on the side with the
+    /// camera cutout, at row `y`: EDGE_ICON_MARGIN clear of it, just inside the safe area beside it.
+    static let CUTOUT_GAP = 22.0
+    static let CUTOUT_EASE = 40.0
+    static let CUTOUT_CLEAR = 10.0
+    static func cutoutStep(_ y: Double, _ h: Double, _ inset: Double) -> Double {
+        if inset <= 0 { return EDGE_ICON_MARGIN }
+        // Half the cutout's length down the side: a Dynamic Island's, else a notch's.
+        let past = (abs(y - h / 2) - (inset > 55 ? 63 : 105) - CUTOUT_GAP) / CUTOUT_EASE
+        let t = min(1, max(0, 1 - past))
+        return EDGE_ICON_MARGIN + (inset + CUTOUT_CLEAR - EDGE_ICON_MARGIN) * t * t * (3 - 2 * t)
+    }
+    enum CutoutSide { case left, right }
+    /// `clearCutout`: a parked icon round the cutout, after the spread.
+    static func clearCutout(_ p: CGPoint, _ side: CutoutSide?, w: Double, h: Double, safe: Speech.Insets) -> CGPoint {
+        if EDGE_ARROW { return p }
+        switch side {
+        case .left?: return CGPoint(x: max(Double(p.x), cutoutStep(Double(p.y), h, safe.left)), y: Double(p.y))
+        case .right?: return CGPoint(x: min(Double(p.x), w - cutoutStep(Double(p.y), h, safe.right)), y: Double(p.y))
+        case nil: return p
+        }
+    }
+
     /// The farther the rider, the smaller their edge mark (farepointers.js `edgeSizeFor`): full size at
     /// EDGE_NEAR street units from the taxi, EDGE_FAR_SCALE of it at EDGE_FAR.
     static let EDGE_NEAR = 40.0
@@ -42,18 +82,17 @@ enum FarePointers {
     static let EDGE_PIE_SEP = 48.0
 
     /// `edgeClamp`'s screen half: the crystal's resting point clamped into the band, axis by axis.
-    static func edgeClamp(pie: CGPoint, w: Double, h: Double, safe: Speech.Insets, edgeMargin: Double = EDGE_MARGIN) -> CGPoint {
-        CGPoint(x: min(w - safe.right - edgeMargin, max(safe.left + edgeMargin, Double(pie.x))),
-                y: min(h - safe.bottom - edgeMargin, max(safe.top + edgeMargin, Double(pie.y))))
+    static func edgeClamp(pie: CGPoint, w: Double, h: Double, safe: Speech.Insets) -> CGPoint {
+        let b = band(w: w, h: h, safe: safe)
+        return CGPoint(x: min(b.maxX, max(b.minX, Double(pie.x))), y: min(b.maxY, max(b.minY, Double(pie.y))))
     }
 
     /// farepointers.js `spreadAlongBand`: `parked[i]` is where pie i was clamped to and `off[i]` how
     /// far the clamp moved it (0 = over its rider, left alone). Runs closer than `sep` round the
     /// band's perimeter are laid out at exactly `sep` about their own mean.
     static func spreadAlongBand(_ parked: inout [CGPoint], off: [Double], w: Double, h: Double, safe: Speech.Insets,
-                                edgeMargin: Double = EDGE_MARGIN, sep: Double = EDGE_PIE_SEP) {
-        let minX = safe.left + edgeMargin, maxX = w - safe.right - edgeMargin
-        let minY = safe.top + edgeMargin, maxY = h - safe.bottom - edgeMargin
+                                sep: Double = EDGE_PIE_SEP) {
+        let (minX, maxX, minY, maxY) = band(w: w, h: h, safe: safe)
         let W = maxX - minX, H = maxY - minY, P = 2 * (W + H)
         if W <= 0 || H <= 0 { return }
         func along(_ p: CGPoint) -> Double {
@@ -120,12 +159,14 @@ enum FarePointers {
         var x: Double, y: Double, angleDeg: Double, alpha: Double
         /// Drawn across, in points: EDGE_ARROW_SIZE less what the rider's distance takes off.
         var size: Double
+        /// No arrow drawn: the icon is the mark, and this is only the pad a thumb presses, centred on it.
+        var bare = false
     }
     /// `parked`: where the pie sits on the band after `spreadAlongBand` (the plain clamp if omitted).
     static func edgePie(pie: CGPoint, disc: CGPoint, pxPerUnit: Double, w: Double, h: Double, safe: Speech.Insets,
-                        edgeMargin: Double = EDGE_MARGIN, parked: CGPoint? = nil, size: Double = 1, fade: Double = 0) -> EdgePie {
+                        parked: CGPoint? = nil, size: Double = 1, fade: Double = 0, hasIcon: Bool = true) -> EdgePie {
         let sx = Double(pie.x), sy = Double(pie.y)
-        let at = parked ?? edgeClamp(pie: pie, w: w, h: h, safe: safe, edgeMargin: edgeMargin)
+        let at = parked ?? edgeClamp(pie: pie, w: w, h: h, safe: safe)
         let px = Double(at.x), py = Double(at.y)
         let off = hypot(px - sx, py - sy)
         let ramp = min(1, off / EDGE_PIE_RAMP_PX)
@@ -139,8 +180,14 @@ enum FarePointers {
                           safe.top + RIDER_SEEN_INSET - dy, dy - (h - safe.bottom - RIDER_SEEN_INSET), 0)
         let alpha = min(1, outside / EDGE_ARROW_FADE_PX)
         if alpha <= 0 { return out }
+        if !EDGE_ARROW && hasIcon {
+            out.arrow = EdgeArrow(x: px, y: py, angleDeg: 0, alpha: 0, size: EDGE_ARROW_SIZE, bare: true)
+            return out
+        }
         let half = EDGE_ARROW_SIZE * size / 2
-        let reach = naturalRim * out.scale + EDGE_ARROW_GAP + half
+        // A rider with no icon (the bank's, Santa): the arrow takes the icon's own place, already clear of
+        // the shift bar and the camera cutout. Out past a rim nobody draws, it went behind both.
+        let reach = EDGE_ARROW ? naturalRim * out.scale + EDGE_ARROW_GAP + half : 0
         let ang = atan2(dy - py, dx - px)
         out.arrow = EdgeArrow(x: min(w - half, max(half, px + cos(ang) * reach)),
                               y: min(h - half, max(half, py + sin(ang) * reach)),
@@ -182,7 +229,7 @@ enum FarePointers {
     static func hit(_ p: CGPoint, _ pointers: [HUDModel.FarePointer], w: Double, h: Double, safe: Speech.Insets) -> HUDModel.FarePointer? {
         for pointer in pointers.reversed() {
             if let e = pointer.edge {
-                // The edge pie's arrow: a 32px box whatever size it is drawn, turned with it, plus the same 8px pad.
+                // The edge pie's arrow (or the bare icon): a 32px box whatever size it is drawn, turned with it, plus the same 8px pad.
                 let half = EDGE_ARROW_SIZE / 2 + 8
                 let a = -e.angleDeg * Double.pi / 180
                 let dx = Double(p.x) - e.x, dy = Double(p.y) - e.y

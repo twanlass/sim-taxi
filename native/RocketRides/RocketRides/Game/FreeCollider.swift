@@ -28,7 +28,8 @@ private let RAIL_ROUND = 0.25
 
 struct FreeBox { var cx: Double, cz: Double, hx: Double, hz: Double }
 struct FreePost { var x: Double, z: Double, r: Double }
-struct FreeCapsule { var ax: Double, az: Double, bx: Double, bz: Double, r: Double }
+/// `wall`: a piece of the drawbridge's pillars and the ramps up to them, not something standing on the road.
+struct FreeCapsule { var ax: Double, az: Double, bx: Double, bz: Double, r: Double, wall = false }
 /// One breakable length of wall (city/graveyard.js `WALL_SMASH`): its box, and whether it still stands.
 /// A class, so the collider and the wall (Game/GraveWall.swift) share the one `alive`.
 final class FreeChunk {
@@ -159,17 +160,23 @@ final class FreeCollider {
     let boxes: [FreeBox]
     private let posts: [FreePost]
     private let capsules: [FreeCapsule]
+    /// The capsules split: what stands on the road, and the drawbridge's walls (`wall`), which are measured
+    /// only from within `WALL_NEAR` of the lot.
+    private let standing: [FreeCapsule]
+    private let walls: [FreeCapsule]
+    private let wallBox: (x0: Double, x1: Double, z0: Double, z1: Double)
+    private static let WALL_NEAR = 8.0
     private let smooth: () -> Double
     private let extra: () -> FreeBox?
     let breakables: FreeBreakables?
     let edgeReach: Double
     private let x0: Double, x1: Double, z0: Double, z1: Double
     private let ecx: Double, ecz: Double, ehx: Double, ehz: Double, er: Double
-    // The river where it is drawn (`RAIL_WALL`, game/freedrive.js): the channel between the walks'
+    // The river where it is drawn, its banks curving (`Sandbar.shoreAt`) (`RAIL_WALL`, game/freedrive.js): the channel between the walks'
     // railings (their inner faces, `RAIL_W / 2` off the line each rail is centred on), less each deck
     // out to its own railing's inner face (centred `RAIL_W` inside `outer`). `bridgeWall` 0 is
     // `?bridgewall=classic`, the bank roads' kerb lines.
-    private struct Water { let z0: Double, z1: Double; let strips: [(cx: Double, half: Double)] }
+    private struct Water { let strips: [(cx: Double, half: Double)] }
     private let water: Water?
     private let bridgeWall: () -> Bool
 
@@ -179,10 +186,14 @@ final class FreeCollider {
         segs = edges.map { Seg(ax: $0.ax, az: $0.az, bx: $0.bx, bz: $0.bz, half: $0.halfWidth) }
         self.boxes = boxes; self.posts = posts; self.capsules = capsules; self.smooth = smooth; self.extra = extra
         self.breakables = breakables
+        standing = capsules.filter { !$0.wall }
+        walls = capsules.filter { $0.wall }
+        let xs = walls.flatMap { [$0.ax, $0.bx] }, zs = walls.flatMap { [$0.az, $0.bz] }, near = FreeCollider.WALL_NEAR
+        wallBox = ((xs.min() ?? .infinity) - near, (xs.max() ?? -.infinity) + near, (zs.min() ?? .infinity) - near, (zs.max() ?? -.infinity) + near)
         self.bridgeWall = bridgeWall
-        if let e = River.waterEdges() {
+        if River.waterEdges() != nil {
             let strips = River.bridgeLines().compactMap { i in River.bridgeSpan(i).map { (cx: $0.cx, half: $0.outer - RAIL_W * 1.5) } }
-            water = Water(z0: e.z0 - RAIL_W / 2, z1: e.z1 + RAIL_W / 2, strips: strips)
+            water = Water(strips: strips)
         } else { water = nil }
         let reach = edgeReach ?? edgeReachDefault()
         self.edgeReach = reach
@@ -206,7 +217,11 @@ final class FreeCollider {
     }
     /// Positive where the railings let the car be: off the channel, or on a deck.
     private func waterFree(_ x: Double, _ z: Double, _ w: Water) -> Double {
-        var d = max(w.z0 - z, z - w.z1)
+        // The gap to the edge at this x, taken square to the bank rather than straight down z, or a slanting
+        // railing would stand off its own line.
+        let e = Sandbar.shoreAt(x), on = Sandbar.shoreAt(x + 0.25)
+        var d = max((e.z0 - RAIL_W / 2 - z) / jsHypot(1, (on.z0 - e.z0) * 4),
+                    (z - e.z1 - RAIL_W / 2) / jsHypot(1, (on.z1 - e.z1) * 4))
         for s in w.strips { d = smax(d, s.half - abs(x - s.cx), RAIL_ROUND) }
         return d
     }
@@ -242,7 +257,14 @@ final class FreeCollider {
         // The railings go in after the union and only a little rounded (`RAIL_ROUND`).
         if railed, let w = water { free = smin(free, waterFree(x, z, w), RAIL_ROUND) }
         if let gate = extra() { free = smin(free, boxDistance(x, z, gate), k) }
-        for c in capsules { free = smin(free, capsuleDistance(x, z, c), k) }
+        for c in standing { free = smin(free, capsuleDistance(x, z, c), k) }
+        // `walls` are drawn to the line they are meant to be, so they join each other hard and the railings
+        // as the railings do.
+        if x > wallBox.x0 && x < wallBox.x1 && z > wallBox.z0 && z < wallBox.z1 {
+            var ramp = Double.infinity
+            for c in walls { ramp = min(ramp, capsuleDistance(x, z, c)) }
+            free = smin(free, ramp, RAIL_ROUND)
+        }
         // The breakable wall, hard-edged like the posts: a smooth min over a length 0.46 thick would
         // round it away, and the edges of a hole are meant to be sharp.
         if let wall = nearestBreakable(x, z), wall.d < free { free = wall.d }
@@ -287,7 +309,10 @@ final class FreeCollider {
         var post = Double.infinity
         for p in posts { post = min(post, jsHypot(x - p.x, z - p.z) - p.r) }
         var cap = Double.infinity
-        for c in capsules { cap = min(cap, capsuleDistance(x, z, c)) }
+        for c in capsules {
+            let d = capsuleDistance(x, z, c)
+            if c.wall { built = min(built, d) } else { cap = min(cap, d) }
+        }
         let wall = nearestBreakable(x, z)?.d ?? Double.infinity
         if wall <= post && wall <= built && wall <= cap && wall <= river && wall <= rim { return "wall" }
         if cap <= post && cap <= built && cap <= river && cap <= rim { return "car" }
@@ -296,7 +321,7 @@ final class FreeCollider {
         return river <= rim ? "river" : "edge"
     }
 
-    func onRoad(_ x: Double, _ z: Double) -> Bool { road(x, z) >= 0 }
+    func onRoad(_ x: Double, _ z: Double) -> Bool { road(x, z) >= 0 || Sandbar.onCutCorner(x, z) }
     /// How far inside a road corridor (x, z) is; negative outside it.
     func roadDepth(_ x: Double, _ z: Double) -> Double { road(x, z) }
     func inside(_ x: Double, _ z: Double) -> Bool { distance(x, z) >= 0 }

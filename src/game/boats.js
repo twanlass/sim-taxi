@@ -8,6 +8,7 @@ import {
 import {
   waterEdges, waterHeightAt, bridgeSpan, bridgeLines, drawbridgeLine, BARGE_AIR, TUG_AIR, coastFor,
 } from '../city/river.js';
+import { boatSwing } from '../city/sandbar.js';
 import { createGullFlock, MOVE_SECONDS, MOVE_REACH, LIFT_RAMP } from './gulls.js';
 import { OPEN_SECONDS } from './drawbridge.js';
 import { createWake } from './wake.js';
@@ -385,6 +386,9 @@ export function createBoats(scene, rng, drawbridge) {
       const boat = boats[k];
       const before = boat.before ?? boat.x;
       boat.mesh.position.x = boat.x;
+      // Round the sandbar by its south channel, the hull pointing the way it is going.
+      boat.mesh.position.z = boat.z + boatSwing(boat.x);
+      boat.mesh.rotation.y = boat.dir * Math.PI / 2 - Math.atan((boatSwing(boat.x + 1) - boatSwing(boat.x - 1)) / 2);
       // Ride the surface, which is not flat any more: the channel shoals up to meet the ground
       // through each mouth (`waterHeightAt`), and a hull pinned to `WATER_Y` would sail into the
       // shallows with the river closing over it.
