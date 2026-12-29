@@ -78,7 +78,7 @@ body.strips-up :is(#pause, #item-slot, #rider-finder-stack, #taxi-finder) { poin
 }
 .strip-row .press-name { font-size: 32px; margin-right: auto; white-space: nowrap; }
 .strip-stat { display: flex; align-items: center; gap: 12px; white-space: nowrap; }
-.strip-alarm { display: block; width: 50px; height: 65px; transform-origin: 50% 90%; }
+.strip-alarm { display: block; width: 60px; height: 68px; transform-origin: 50% 90%; }
 .strip-pop { animation: strip-pop 0.26s 0.68s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
 @keyframes strip-pop { from { transform: scale(0); } to { transform: none; } }
 /* The alarm drops onto the strip, squashes, and rattles itself still. */
@@ -117,7 +117,7 @@ body.strips-up :is(#pause, #item-slot, #rider-finder-stack, #taxi-finder) { poin
 .press-stage.is-tall .strip .press-headline { left: 20px; top: 28px; font-size: 54px; line-height: 66px; }
 .press-stage.is-tall .strip-row { left: 20px; right: 20px; height: 112px; flex-wrap: wrap; align-content: center; gap: 4px 32px; font-size: 32px; line-height: 40px; }
 .press-stage.is-tall .strip-row .press-name { width: 100%; font-size: 25px; line-height: 32px; }
-.press-stage.is-tall .strip-alarm { width: 38px; height: 49px; margin: -5px 0; }
+.press-stage.is-tall .strip-alarm { width: 45px; height: 51px; margin: -5px 0; }
 
 /* --- The front page --------------------------------------------------------------------------- */
 

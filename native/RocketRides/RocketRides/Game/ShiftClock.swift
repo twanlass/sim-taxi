@@ -36,13 +36,21 @@ enum ShiftClock {
     /// ...and at which the rattle goes from most of each second to all of it.
     static let FRANTIC_SECS = 5.0
 
-    // `CLOCK_SHEET`. Lengths are the model's own units: the case is 1 in radius.
+    // `CLOCK_SHEET`. Lengths are the model's own units: the case is `BODY_A` and `BODY_B`, half its width and height.
     static let CELL = 288, COLS = 8
     /// What a cell covers, and what its middle is above the case's.
     static let UNITS = 3.8, LIFT = 0.14
     static let PITCH = 0.12, FACE_Z = 0.43, REST = -0.42
     static let SWAY = 0.3, SWAY_FRAMES = 9, SPIN_FRAMES = 16
-    static let BELL_X = 0.6, BELL_Y = 0.98, COIL_Y = 0.85, COIL_UP = 1.0
+    static let BELL_X = 0.64, BELL_Y = 0.93, COIL_Y = 0.85, COIL_UP = 1.0
+    /// `BODY`: the case's outline, a retro rounded rectangle: half its width and height, and how square.
+    static let BODY_A = 1.24, BODY_B = 0.92, BODY_N = 3.3
+    /// From the dial's middle to `inset` in from the case's edge, in the direction `a` clockwise from 12.
+    static func reach(_ a: Double, _ inset: Double) -> Double {
+        let across = pow(abs(sin(a) / (BODY_A - inset)), BODY_N)
+        let up = pow(abs(cos(a) / (BODY_B - inset)), BODY_N)
+        return pow(across + up, -1 / BODY_N)
+    }
     /// The cells, in order: the sway with the hammer on either bell, the spin, then the pieces.
     static let SPIN = SWAY_FRAMES * 2
     static let CASE = SPIN + SPIN_FRAMES

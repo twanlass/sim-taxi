@@ -20,7 +20,8 @@
  *   out of the way (`plow`, sim/collisions.js). It used to halve small hits only, and nobody felt it.
  * - The motor raises the gas's top as well as Loco's, so it is felt between corners and not only on the
  *   button.
- * - The rocket engine is Loco Mode alone, faster still and much sooner (`loco`, `locoPull`).
+ * - The rocket engine is Loco Mode alone, faster still and much sooner (`loco`, `locoPull`), and it is Big Air
+ *   off an arched bridge without a drift (`archAir`).
  * - The chrome wheels are what makes a drift pay its boost (`kick`; Tyler, 2026-12-28: "just Chromies"), and they
  *   charge a held one into a bigger kick (`DRIFT_CHARGE`, game/freedrive.js). Any taxi can slide. They used to be
  *   grip and a tighter circle, which only made the same corner tidier; Tyler wanted power slides. The monster
@@ -233,7 +234,7 @@ export const wallArmored = (damage, bar) => (bar ? damage * WALL_ARMOR : damage)
 export function gearFor({ bar, engine, jet, tyres, cham }) {
   return {
     armor: bar ? 1 : 0, top: engine ? TOP : 1, pull: engine ? PULL : 1,
-    loco: jet ? LOCO : 1, locoPull: jet ? LOCO_PULL : 1,
+    loco: jet ? LOCO : 1, locoPull: jet ? LOCO_PULL : 1, archAir: Boolean(jet),
     slide: Boolean(tyres), kick: Boolean(tyres), slip: cham ? SLIP : 1,
   };
 }

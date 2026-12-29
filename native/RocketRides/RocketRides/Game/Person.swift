@@ -149,6 +149,8 @@ final class Person {
     private(set) var emissive = 0.0
     /// The bag in hand, and its colour.
     private(set) var luggageColor = "#FFFFFF"
+    /// 1 in the hand, on its way to 0 as its owner gets into a car (`stowLuggage`).
+    private(set) var bagScale = 1.0
     /// `tip` scales the lean each running pose puts on the whole figure. It was meant to be forward and
     /// never was; the block person folds at the waist instead (0), and leans into a hop the right way
     /// round (`hopTip`).
@@ -289,6 +291,7 @@ final class Person {
     }
 
     func setLuggage(_ kind: String? = nil, _ color: String = "#FFFFFF") {
+        bagScale = 1
         if body != nil {
             carrying = kind.flatMap { LUGGAGE_KINDS.contains($0) ? $0 : nil }
             if carrying != nil { luggageColor = color }
@@ -296,9 +299,16 @@ final class Person {
         }
         carrying = kind.flatMap { luggage[$0] != nil ? $0 : nil }
         for k in LUGGAGE_KINDS { luggage[k]!.visible = k == carrying }
-        if let c = carrying { luggage[c]!.tint = personColor(color) }   // LOOK: material.color
+        if let c = carrying { luggage[c]!.tint = personColor(color); luggage[c]!.setScalar(1) }   // LOOK: material.color
         bagPivot.rotation = T3Vec(0, 0, 0)
         hang()
+    }
+    /// Put the bag away: 1 is in the hand, 0 is gone until the next `setLuggage`.
+    func stowLuggage(_ k: Double) {
+        guard let c = carrying else { return }
+        if k <= 0 { setLuggage(nil); return }
+        bagScale = k
+        if body == nil { luggage[c]!.setScalar(k) }
     }
 
     private func runCycle(_ cadence: Double) -> Double {

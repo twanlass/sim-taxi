@@ -142,7 +142,7 @@ private let LOCO_PULL = 1.6
 func gearFor(_ parts: PartLevels) -> Gear {
     func on(_ id: String) -> Bool { (parts[id] ?? 0) > 0 }
     return Gear(armor: on("bar") ? 1 : 0, top: on("engine") ? TOP : 1, pull: on("engine") ? PULL : 1,
-                loco: on("jet") ? LOCO : 1, locoPull: on("jet") ? LOCO_PULL : 1,
+                loco: on("jet") ? LOCO : 1, locoPull: on("jet") ? LOCO_PULL : 1, archAir: on("jet"),
                 slide: on("tyres"), kick: on("tyres") || UserDefaults.standard.string(forKey: "driftboost") == "classic", slip: on("cham") ? SLIP : 1)
 }
 
