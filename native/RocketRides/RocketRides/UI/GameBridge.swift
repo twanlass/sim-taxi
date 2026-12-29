@@ -425,8 +425,12 @@ extension GameUI {
         }
         game.titleWords?.scores = model.scoresRow
         game.titleWords?.show(model.screen == .title && model.titlePage == .menu && !model.titleTelling)
-        model.put(\.titleWords, model.titleUp ? game.titleWords?.boxes(target: game.camera.state.target, zoom: game.camera.viewZoom(),
-                                                                       width: size.width, height: size.height) : nil)
+        // Only while the title is up, and never cleared on the way out: TitleView fades for LEAVE_MS after Play, and a
+        // nil here put the flat menu and its shade up under that fade for half a second (seen in the simulator, #1129).
+        if model.titleUp {
+            model.put(\.titleWords, game.titleWords?.boxes(target: game.camera.state.target, zoom: game.camera.viewZoom(),
+                                                           width: size.width, height: size.height))
+        }
         game.titleWords?.pressed = model.titlePressed
         game.titleWords?.picked = model.titlePicked
         let s = fares.state
