@@ -72,9 +72,6 @@ struct GameOverlay: View {
                     // 19, 20: the controls and the top bar.
                     #if os(iOS)
                     ControlsView(model: model, state: controls, layout: layout).away(model.stripsUp)
-                    ShopButton(up: model.shopUp, state: controls, layout: layout, actions: actions)
-                    #else
-                    PadShopButton(up: model.shopUp, layout: layout)
                     #endif
                     HUDView(model: model, layout: layout, actions: actions).away(model.stripsUp)
                     RideChipView(model: model, layout: layout).away(model.stripsUp)
@@ -89,9 +86,20 @@ struct GameOverlay: View {
                     // 25 and up: the pops, the talk, the cards.
                     PopsView(model: model, layout: layout)
                     CashSkyView(cash: model.cash)
-                    if model.inRun || model.screen == .title {
-                        ForEach(HUDModel.SpeechChannel.allCases, id: \.self) { channel in
-                            SpeechBubbleView(channel: channel, bubble: model.bubbles[channel], anchors: model.anchorLive, layout: layout, actions: actions)
+                    // Shop lies over a "!" or a line and under a question, whose answers take the tap (the web's 20 to
+                    // their 18 and 21). Tyler, 2026-12-29, with a race's "!" across the word: "set the shop z-index
+                    // higher than the events".
+                    ZStack {
+                        #if os(iOS)
+                        ShopButton(up: model.shopUp, state: controls, layout: layout, actions: actions)
+                        #else
+                        PadShopButton(up: model.shopUp, layout: layout)
+                        #endif
+                        if model.inRun || model.screen == .title {
+                            ForEach(HUDModel.SpeechChannel.allCases, id: \.self) { channel in
+                                SpeechBubbleView(channel: channel, bubble: model.bubbles[channel], anchors: model.anchorLive, layout: layout, actions: actions)
+                                    .zIndex(model.bubbles[channel]?.replies.isEmpty == false ? 1 : -1)
+                            }
                         }
                     }
                     DayCardView(model: model, layout: layout, actions: actions)
