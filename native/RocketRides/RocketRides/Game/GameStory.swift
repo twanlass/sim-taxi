@@ -699,7 +699,7 @@ final class StoryWire {
         for p in patrols { p.setCooldownRange(r.0, r.1) }
     }
 
-    /// The "!" over the bank rider or Santa while they wait (`updateBankMark`, L3655), at the marker's
+    /// The "!" over the bank rider while they wait (`updateBankMark`, L3655), at the marker's
     /// anchor: its group is slid to the frame edge while they are out of frame, and up toward the camera.
     /// StoryBridge takes it down there (`#bank-mark.at-edge`).
     private func updateBankMark() {

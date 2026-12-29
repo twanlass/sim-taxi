@@ -959,8 +959,9 @@ Santa are events.
 **Santa** (`wantsSanta` in game/fares.js) is about for the holidays, December and January by the
 device's date (`getHoliday`, `?holiday=on|off`), in Story and Arcade alike:
 once a run, after the second delivery, never beside a VIP or the bank rider, a kerbside rider wears
-the coat, beard, hat and toy sack (`setSanta` in geometry/person.js) and the purple "!". He pays
-`SANTA_PAYOUT` 3x the distance price on the ordinary clock, waits without a pie, costs no strike if
+the coat, beard, hat and toy sack (`setSanta` in geometry/person.js) under the same icon as any rider: he is an easter egg, and the
+purple "!" is kept for the events (Tyler, 2026-12-29). He pays
+`SANTA_PAYOUT` 3x the distance price on the ordinary clock, costs no strike if
 left, is never stolen by a robo-taxi, and says "Ho ho ho!" as he gets in. The
 garbage truck, the drawbridge, the fire and the patrols are the world and run every day (Tyler,
 2026-10-30). Clearing Monday clears the week and replays Monday, because the robo-taxis' days are

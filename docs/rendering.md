@@ -5484,7 +5484,7 @@ read as a rider standing on the street under it. The sides are measured from the
 area, because a phone held sideways insets both by the cutout's 62px and that put the icon out over the
 fog (Tyler, 2026-12-26: "More rogue markers"); on the side that has the cutout it steps in round it
 (`cutoutStep`). Its pooled div stays, empty (`.is-bare`), as the pad
-a tap lands on. The bank's rider and Santa keep a small arrow, because nothing stands over them in the
+a tap lands on. The bank's rider keeps a small arrow, because nothing stands over them in the
 world to slide (`marker.hasIcon`); it stands exactly where their icon would, so it clears the shift bar and
 the cutout as well. `?edgearrow=classic` puts the arrow (`.is-edge`, 32px, at the icon's rim,
 fading over 24px as the disc comes into frame) and the old band back.
