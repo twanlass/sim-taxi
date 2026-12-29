@@ -111,6 +111,8 @@ final class FareParty {
     private(set) var friends: [Friend] = []
     private(set) var count = 0
     private var out: ArraySlice<Friend> { friends.prefix(count) }
+    /// Who each of them is.
+    var looks: [PersonLook] { out.compactMap { $0.figure.lookNow } }
 
     /// `n` friends at a kerb corner; `sx`, `sz` are the signs of its offset from the junction. The
     /// first steps along one kerb, the second along the other. `look` says who each of them is; left

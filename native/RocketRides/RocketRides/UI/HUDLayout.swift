@@ -84,6 +84,11 @@ struct HUDLayout: Equatable {
         let d = HUDLayout.CARGO_D
         return CGRect(x: stick.maxX + HUDLayout.STICK_LANDS_REACH + 6 + CGFloat(slot) * (d + 8), y: stick.midY - d / 2, width: d, height: d)
     }
+    /// The live portrait of `count` riders, line and all, in `carrying(0)`'s place.
+    func riders(_ count: Int) -> CGRect {
+        let h = RidePortrait.DISC + RidePortrait.BORDER * 2
+        return CGRect(x: carrying(0).minX, y: stick.midY - h / 2, width: RidePortrait.width(count) + RidePortrait.BORDER * 2, height: h)
+    }
 }
 
 extension CGRect {

@@ -465,6 +465,11 @@ final class Fare {
     var runs: [ComboRun]? = nil
     var basePay: Double? = nil
     var figure: FareFigure? = nil
+    /// `fares.looksOf`: who they are, the rider and then any friends. Empty under `-people classic`.
+    var looks: [PersonLook] {
+        guard let leader = slot.passenger.standing?.lookNow else { return [] }
+        return [leader] + (party > 1 ? slot.party.looks : [])
+    }
     init(slot: FareSlot, stage: String, target: Spot, pickup: Spot) { self.slot = slot; self.stage = stage; self.target = target; self.pickup = pickup }
 }
 
