@@ -97,6 +97,8 @@ extension Game {
         if taxi.crashed || fares?.state.gameOver ?? false { shiftStartDue = nil; return }
         // None of the wait comes out of the shift.
         waves.rewind()
+        // Out of the garage: once the street has faded in, however long the black was held for it.
+        if shiftAtDoor && wipeCovering() { shiftStartDue = timers.now + Game.DOOR_WAIT; return }
         if timers.now < due || taxi.hopFrom != nil || (taxi.staged && !shiftAtDoor) { return }
         shiftStartDue = nil
         let wave = waves.state.wave, seconds = Int(shiftClockFor(wave))
@@ -110,8 +112,8 @@ extension Game {
         shiftAtDoor = false
     }
 
-    /// The cut's hold and its fade in (`Wipe`), which the screen waits out: a tap counts from then too.
-    private static let DOOR_WAIT = 390.0
+    /// The cut's fade in (`Wipe.IN_MS`), which the screen waits out: a tap counts from then too.
+    private static let DOOR_WAIT = 300.0
     /// main.js `leaveForShift`: Exit, behind its black, with something bought. The next shift's screen comes up
     /// over the shut door once the street has faded in, and the door waits for it to go. Its clock is held
     /// until the taxi is the player's (`holdFareClocks`).
