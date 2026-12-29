@@ -26521,6 +26521,17 @@ let chopperOrder; // likewise
   const mended = reds(90).slice(1);
   reds(20);
   while (red < 0.3) pDamage.update(1 / 60);
+  // Into the garage mid-beat: `update` stops and only `flash` runs, with a repair tried on and off again.
+  const inside = () => Array.from({ length: 180 }, () => { pDamage.flash(1 / 60); return red; });
+  const parked = inside();
+  pDamage.preview(true);
+  const tried = inside();
+  pDamage.preview(false);
+  const back = inside();
+  check('the critical pulse goes on beating in the garage, and rests while a repair is tried on',
+    [parked, back].every((r) => Math.max(...r) > 0.4 && Math.min(...r) === 0) && Math.max(...tried) === 0,
+    `peaks ${[parked, tried, back].map((r) => Math.max(...r).toFixed(2)).join(' / ')} parked / tried on / taken off`);
+  while (red < 0.3) pDamage.update(1 / 60);
   pDamage.scuff(1, 0);
   check('the taxi beats red at 34 HP and not at 35, resting between, and stops when mended or wrecked',
     above === 0 && Math.max(...at) > 0.4 && lit > 0.2 && lit < 0.5 && Math.max(...mended) === 0 && red === 0,
