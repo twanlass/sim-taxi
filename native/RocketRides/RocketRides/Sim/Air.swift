@@ -55,7 +55,11 @@ let BARREL_TO = 0.78
 let BARREL_PIVOT = TAXI_ROLL_PIVOT
 
 struct AirWindow { var min: Double, max: Double }
-struct AirPlan { var v: Double, len: Double, apex: Double, vy: Double, g: Double, natural: Double, turns: Double, spin: Double }
+struct AirPlan {
+    var v: Double, len: Double, apex: Double, vy: Double, g: Double, natural: Double, turns: Double, spin: Double
+    /// `planRampAir`'s: the lip's height, the parabola's coefficient and where its top is from the lip.
+    var y0 = 0.0, k = 0.0, xp = 0.0
+}
 struct MegaPlan { var v: Double, y0: Double, apex: Double, len: Double, k: Double, xp: Double, natural: Double, vyLand: Double, flip: Bool }
 
 // A flat leaf is a flat road (sim/traffic.js `megaRamp`): the lip kick and the apex floor ramp in
@@ -146,8 +150,62 @@ func clearsGap(_ v0: Double, _ run: Double, _ th0: Double, _ leafLen: Double, to
     }
     return false
 }
-/// How far through the air part of a bridge jump the taxi is, 0 to 1; 0 while still on the leaf.
+// The parked ramp truck's ramp (sim/traffic.js, the reasons are beside it there): Big Air with a ramp in
+// front, leaving from the lip's height. The apex is over the lip, and tops out under Mega Air's 14.
+let RAMP_APEX_MIN = 9.0
+let RAMP_APEX_MAX = 13.5
+/// The nose goes from the ramp's angle to the flight's over this much of the flight.
+let RAMP_PITCH_BLEND = 0.12
+struct RampUp { var run: Double, lip: Double, y0: Double, th: Double }
+
+/// The flight off a ramp's lip `y0` up at `v`. `window` is where it may come down, from the lip.
+func planRampAir(_ v: Double, _ y0: Double, _ window: AirWindow? = nil, _ spin: Double = 1) -> AirPlan {
+    let v = max(v, HOP_MIN_V)
+    let pop = AIR_POP * sqrt(v / AIR_REF_V)
+    let apex = min(RAMP_APEX_MAX, max(RAMP_APEX_MIN, y0 + (pop * pop) / (2 * AIR_G)))
+    // Up `apex - y0` and down `apex` under one gravity.
+    let reach = sqrt(apex - y0) + sqrt(apex)
+    let natural = v * reach * sqrt(2 / AIR_G)
+    let len = window.map { max($0.min, min($0.max - v / 30, natural)) } ?? natural
+    let k = pow(reach / len, 2)
+    let roll = rollPlan(v, len / v, spin)
+    // `vy` is what it comes down at, which is what the slam scales by.
+    return AirPlan(v: v, len: len, apex: apex, vy: 2 * sqrt(apex * k) * v, g: AIR_G, natural: natural, turns: roll.turns, spin: roll.spin,
+                   y0: y0, k: k, xp: sqrt((apex - y0) / k))
+}
+/// Send `car` up a parked ramp: `run` is the road from here to the lip.
+func launchRamp(_ car: Car, v: Double, run: Double, lip: Double, y0: Double, th: Double, window: AirWindow, spin: Double) {
+    if car.hopFrom != nil { return }
+    launchHop(car, true, v: v)
+    car.hopKind = "ramp"
+    let plan = planRampAir(v, y0, window, spin)
+    car.airPlan = plan
+    car.rampUp = RampUp(run: run, lip: lip, y0: y0, th: th)
+    car.hopLen = run + plan.len
+}
+/// Is `car` still on the ramp rather than off the end of it?
+func onRamp(_ car: Car) -> Bool {
+    guard let from = car.hopFrom, car.hopKind == "ramp", let up = car.rampUp else { return false }
+    return car.travelled - from < up.run
+}
+/// A car on a ramp hop: on the deck by its nose and tail, then on the parabola.
+func rampPose(_ car: Car) -> (y: Double, pitch: Double, u: Double, up: Bool) {
+    guard let from = car.hopFrom, let r = car.rampUp, let plan = car.airPlan else { return (0, 0, 0, false) }
+    let x = car.travelled - from - r.run
+    if x < 0 {
+        let at = { (h: Double) in max(0, h) * tan(r.th) }
+        let nose = at(r.lip + x + CAR_LEN / 2), tail = at(r.lip + x - CAR_LEN / 2)
+        return ((nose + tail) / 2, atan2(nose - tail, CAR_LEN), 0, true)
+    }
+    let u = min(1, x / plan.len)
+    let climb = -2 * plan.k * (x - plan.xp)
+    let own = max(-AIR_PITCH_MAX, min(AIR_PITCH_MAX, AIR_PITCH_FOLLOW * atan(climb)))
+    let w = min(1, u / RAMP_PITCH_BLEND)
+    return (max(0, plan.apex - plan.k * pow(x - plan.xp, 2)), r.th + (own - r.th) * w, u, false)
+}
+/// How far through the air part of a bridge or ramp jump the taxi is, 0 to 1; 0 while still on the leaf or the ramp.
 func airProgress(_ car: Car) -> Double {
+    if car.hopFrom != nil && car.hopKind == "ramp" { return rampPose(car).u }
     guard car.hopFrom != nil, let plan = car.jumpPlan else { return 0 }
     return min(1, max(0, (car.travelled - car.airFrom) / plan.len))
 }
@@ -158,11 +216,12 @@ func megaFlipAt(_ v: Double) -> Double {
     return -Double.pi * 2 * flipTurns * k * k * (3 - 2 * k)
 }
 func hopLenOf(_ car: Car) -> Double {
-    car.hopKind == "bridge" ? car.hopLen : car.hopBig ? (car.airPlan?.len ?? DRIFT_LAUNCH_LEN) : HOP_LEN
+    car.hopKind == "bridge" || car.hopKind == "ramp" ? car.hopLen : car.hopBig ? (car.airPlan?.len ?? DRIFT_LAUNCH_LEN) : HOP_LEN
 }
 func airborneHeight(_ car: Car) -> Double {
     if car.hopFrom == nil { return 0 }
     if car.hopKind == "bridge" { return car.stuntAir }
+    if car.hopKind == "ramp" { return rampPose(car).y }
     if car.hopBig, let plan = car.airPlan { return airHeightAt(plan, hopProgress(car)!) }
     return (car.hopBig ? DRIFT_LAUNCH_HEIGHT : HOP_HEIGHT) * sin(.pi * hopProgress(car)!)
 }

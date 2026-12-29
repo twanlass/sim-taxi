@@ -35,6 +35,9 @@ final class Game {
     private(set) var ltrain: LTrain?
     private(set) var streetProps: StreetProps?
     private(set) var hydrants: Hydrants?
+    /// The wooden fences (FenceSmash.swift) and the parked ramp trucks' cones (RampTrucks.swift).
+    private(set) var fences: FenceSmash?
+    private(set) var rampTrucks: RampTrucks?
     // The street's life (Data/street.json; slice 5, native-street): the two flocks, the ducks, the
     // roadworks, the flatbed, the box truck's spill, the building fire and the garbage round.
     private(set) var flocks: [Birds] = []
@@ -297,6 +300,11 @@ final class Game {
                 nearby: { [unowned traffic] in traffic.cars })
             // main.js `nudgePosts`: the L's columns, steered round.
             freeDrive?.nudgePosts = g.nudgePosts
+            // The parked ramp trucks, that traffic goes round and the taxi goes up and off.
+            freeDrive?.ramps = g.ramps
+            parkedRigs = g.ramps.map { ParkedRig(lane: $0.lane, s0: $0.s0, s1: $0.s1) }
+            rampTrucks = RampTrucks(plan: g.ramps, rng: Rng(Int(runSeed) + 813))
+            rampTrucks?.onKnock = { [unowned self] v in self.onSound?(.coneKnock(v: v)) }
             if let grave {
                 freeDrive?.onSmash = { [unowned self, unowned grave] hit in grave.smash(hit, game: self) }
                 graveSmash = grave
@@ -437,6 +445,11 @@ final class Game {
                     self.smashPay.hydrantSmash(v: v)
                     self.neighbors?.startle(x, z, HYDRANT_SCARE)
                     self.onSound?(.hydrantSmash)
+                }
+                fences = FenceSmash(plan: w.fences, rng: Rng(Int(runSeed) + 963))
+                fences?.onSmash = { [unowned self] hit in
+                    self.smashPay.fenceSmash(hit)
+                    if hit.boards > 0 { self.onSound?(.fenceSmash(boards: hit.boards)) }
                 }
             } else {
                 print("[native] world.json does not match this port: \(bad.prefix(4))")
@@ -1173,14 +1186,14 @@ final class Game {
                 // main.js L8830-8833: the cars the run spawned (the extra cruisers, the guests' ambient
                 // and trucks) off the map, then the page's roadworks zone back on a fresh cooldown.
                 case .trimToStart: traffic.trimToStart()
-                case .roadworkReset: roadwork?.reset()
+                case .roadworkReset: roadwork?.reset(); rampTrucks?.reset()
                 case .lotRunsAbandon: errands?.abandonLots()
                 case .depotRunAbandon: errands?.abandonDepot()
                 case .parcelsReset:
                     errands?.resetParcels()
                     offDuty?.reset()
                 case .cargoChipOff: errands?.cargoOff()
-                case .graveWallRestore: graveSmash?.restore(); hydrants?.restore()
+                case .graveWallRestore: graveSmash?.restore(); hydrants?.restore(); fences?.restore()
                 default: break
                 }
             default: break
@@ -1379,6 +1392,7 @@ final class Game {
         story?.beforeTraffic(dt)                             // story: the bust's shove, the race's brake, the helicopter
         traffic.update(dt)
         parts?.afterTraffic(dt)                              // main.js `glove.update`, ahead of the collisions
+        story?.spook?.update(dt)                             // ...and so is a scared cop the taxi has just caught
         crash?.afterTraffic(dt)                              // L9639-9644: the collisions, the damage
         shell?.afterTraffic()                                // L9575: a drift's kick lands on the combo meter
         errands?.afterTraffic()                              // L9597: a detour re-planned by its owner
@@ -1397,12 +1411,17 @@ final class Game {
         }
         flatbed?.update(dt, taxi, traffic.cars)
         boxSpill?.update(dt, traffic.cars)
+        rampTrucks?.update(dt, taxi)
         if let gs = graveSmash {                             // main.js `knockGraveMarkers`, `wallRubble.update`
             gs.knock(game: self)
             gs.update(dt) { [unowned self] x, z in self.freeDrive?.collider.onRoad(x, z) ?? false }
         }
-        hydrants?.update(dt, HydrantTaxi(x: taxi.x, z: taxi.z, yaw: taxi.yaw, v: taxi.v, air: airborneHeight(taxi),
-                                         crashed: taxi.crashed, staged: taxi.staged),
+        let body = HydrantTaxi(x: taxi.x, z: taxi.z, yaw: taxi.yaw, v: taxi.v, air: airborneHeight(taxi),
+                               crashed: taxi.crashed, staged: taxi.staged)
+        fences?.update(dt, freeDrive?.active() ?? false ? body : nil) { [unowned self] x, z in
+            self.freeDrive?.collider.onRoad(x, z) ?? false ? ROAD_Y : KERB_H + 0.01
+        }
+        hydrants?.update(dt, body,
                          1 - wSmoothstep(weather?.look.sunIntensity ?? 2.6, 0.3, 2.6))
         fire?.update(dt)
         garbage?.update(dt)
@@ -1708,14 +1727,23 @@ final class Game {
             fleet() != nil && (self.flow?.waves.breakLeft(fares.state.elapsed) ?? 0) > 0
         }
         o.onDelivered = { [unowned self] _ in if self.flow?.shareOn() == true { self.flow?.rideShare.roboDelivered() } }
-        // Down after a ram: a shower off the roof, then a pop every half second or so, two bursts back
-        // to back and thrown any which way.
-        o.onSpark = { [unowned self] car, big in
+        o.looks = FleetLook.shuffled(Rng(run + 763))
+        // Down after a ram: out of the sign, up and over, and bouncing on the road. A fountain all the way
+        // round on the hit, then a spit one way or another as it shorts, and some of the arc's own colour.
+        func linear(_ hex: String) -> V3 { let c = hexLinear(hex); return V3(Double(c.x), Double(c.y), Double(c.z)) }
+        let hot = linear(RoboK.DOWN_HEX), arc = linear(RoboK.ARC_HEX)
+        o.onSpark = { [unowned self] car, robo, big in
             let yaw = sparkRng.next() * Double.pi * 2
-            let count = big ? 18 : 9
-            let second = yaw + Double.pi * (0.6 + 0.8 * sparkRng.next())
-            self.fx?.sparks.burst(car.x, ROAD_Y + 1.4, car.z, yaw, count, big ? 6 : 4.5)
-            self.fx?.sparks.burst(car.x, ROAD_Y + 1.1, car.z, second, count, big ? 5 : 3.5)
+            let y = ROAD_Y + robo.look.signY
+            let x = car.x + cos(car.yaw) * robo.look.signX
+            let z = car.z - sin(car.yaw) * robo.look.signX
+            let jets = big ? 8 : 2
+            for k in 0..<jets {
+                let way = yaw + (big ? Double(k) / Double(jets) : sparkRng.next()) * Double.pi * 2
+                self.fx?.sparks.burst(x, y, z, way, big ? 10 : 8, 0, reach: big ? 1.05 : 0.7, lift: big ? 2.6 : 2.1,
+                                      floor: ROAD_Y + 0.05, tint: k % 2 == 1 ? hot : nil, fine: 0.62)
+            }
+            self.fx?.sparks.burst(x, y, z, yaw, big ? 14 : 4, 0, reach: 0.5, lift: 3, floor: ROAD_Y + 0.05, tint: arc, fine: 0.62)
         }
         let r = RoboTaxis(kit: kit, rng: Rng(run + 761), traffic: traffic, fares: fares, options: o)
         if kit != nil, r.missing > 0 { print("[native] robo-taxis: the kit lacks \(r.missing) of the rigs: re-bake it") }
@@ -1974,6 +2002,8 @@ final class Game {
             if let m { out.merge(m) { a, _ in a } }
         }
         if let hydrants { out.merge(hydrants.instances()) { a, _ in a } }
+        if let fences { out.merge(fences.instances()) { a, _ in a } }
+        if let rampTrucks { out.merge(rampTrucks.instances()) { a, _ in a } }
         if let sp = streetProps {
             for (kind, name) in StreetPropsK.POOL_NAMES {
                 if let pool = sp.pools[kind] { out[name] = InstanceSet(count: pool.count, matrices: pool.matrices, colors: [], alphas: []) }

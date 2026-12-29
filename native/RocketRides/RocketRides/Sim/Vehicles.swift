@@ -98,6 +98,11 @@ func axisAngle(_ axis: SIMD3<Double>, _ angle: Double) -> SIMD4<Double> {
 let identityQ = SIMD4<Double>(0, 0, 0, 1)
 private let one = SIMD3<Double>(1, 1, 1)
 let zeroMatrix = compose(.zero, identityQ, .zero)
+/// palette.js `copSpooked` (0x5a3bff) in linear light, as three keeps it: a getaway cop scared by the pill.
+let COP_SPOOKED: SIMD3<Double> = {
+    func linear(_ c: Double) -> Double { c < 0.04045 ? c * 0.0773993808 : pow(c * 0.9478672986 + 0.0521327014, 2.4) }
+    return SIMD3(linear(90.0 / 255), linear(59.0 / 255), linear(1))
+}()
 let LIGHT_PODS = 2
 let BAR_SETBACK = 2.4
 // geometry/lights.js, geometry/bumpers.js, geometry/damage.js
@@ -212,7 +217,7 @@ extension Traffic {
 
     func bodyColor(_ car: Car) -> SIMD3<Double> {
         guard let rig else { return SIMD3(1, 1, 1) }
-        return car.police ? rig.policeBody : rig.carBody[car.colorIndex]
+        return car.police ? (car.scared ? COP_SPOOKED : rig.policeBody) : rig.carBody[car.colorIndex]
     }
     func paint(_ car: Car, _ index: Int) {
         guard rig != nil else { return }
@@ -307,7 +312,8 @@ extension Traffic {
             let red = sirenOn(stats.time, car.chase > 0) ? lit : 0
             writeLight(.carSirenRed, car, red, matrix, hangs: false)
             writeLight(.carSirenBlue, car, lit - red, matrix, hangs: false)
-            let s = car.police ? 1.0 : 0.0
+            // Both off while it is running scared: the ghost's face is up there instead.
+            let s = car.police && !car.scared ? 1.0 : 0.0
             put(.carSirenHousing, car.instanceIndex, multiply(matrix, compose(rig.sirenHousing, identityQ, SIMD3(repeating: s))))
             put(.carPoliceCab, car.instanceIndex, multiply(matrix, compose(.zero, identityQ, SIMD3(repeating: s))))
         }
@@ -364,7 +370,8 @@ extension Traffic {
         let ends = car.isTruck ? rig.truckBumpers : rig.bumpers
         for e in 0..<2 { put(car.isTruck ? .truckBumpers : .carBumpers, slot * 2 + e, multiply(matrix, compose(ends[e], identityQ, one))) }
         if !car.isTruck {
-            let s = car.police ? 1.0 : 0.0
+            // Both off while it is running scared: the ghost's face is up there instead.
+            let s = car.police && !car.scared ? 1.0 : 0.0
             put(.carSirenHousing, slot, multiply(matrix, compose(rig.sirenHousing, identityQ, SIMD3(repeating: s))))
             put(.carPoliceCab, slot, multiply(matrix, compose(.zero, identityQ, SIMD3(repeating: s))))
         }

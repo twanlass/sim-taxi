@@ -1,0 +1,11 @@
+# game/fencesmash.js and game/ramptruck.js's cones, and what their plans and maths stand on
+RocketRides/Game/FenceSmash.swift
+RocketRides/Game/RampTrucks.swift
+RocketRides/Game/Hydrants.swift
+RocketRides/Game/GameData.swift
+RocketRides/Game/FreeCollider.swift
+RocketRides/Game/GraveWall.swift
+RocketRides/Game/Sandbar.swift
+RocketRides/Game/WorldGrid.swift
+RocketRides/Game/ThreeMath.swift
+RocketRides/Game/JSMath.swift

@@ -453,9 +453,9 @@ private struct HeatMeterView: View {
     var heat: HUDModel.HeatState
 
     var body: some View {
-        let tint = Color(hex: heat.seen ? UIPalette.alarm : UIPalette.heatHidden)
+        let tint = Color(hex: heat.scared ? UIPalette.spookOrb : heat.seen ? UIPalette.alarm : UIPalette.heatHidden)
         VStack(spacing: 5) {
-            Text(heat.seen ? "LOSE THE COPS" : "OUT OF SIGHT")
+            Text(heat.scared ? "COPS ON THE RUN" : heat.seen ? "LOSE THE COPS" : "OUT OF SIGHT")
                 .font(.game(13, 700)).tracking(1.04)
                 .foregroundColor(tint)
                 // Red on a sunlit wall is unreadable bare.

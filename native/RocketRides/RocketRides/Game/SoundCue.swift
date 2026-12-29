@@ -37,6 +37,10 @@ enum SoundCue {
     case propSmash(cart: Bool)
     /// A fire hydrant off at its bolts: haptic `drift-kick` and the crash, pitched up to a casting going.
     case hydrantSmash
+    /// Through a wooden fence, `boards` of it at once: haptic `drift-kick` and the crash, pitched up.
+    case fenceSmash(boards: Int)
+    /// A ramp truck's cone off the taxi's bumper (main.js `rampTrucks.onKnock`).
+    case coneKnock(v: Double)
     /// The flatbed's load through the taxi (L3521); a spilled box punted by it (L3539).
     case flatbedSmash, boxPunt
     /// A drawbridge gate arm the taxi snapped (main.js `onSnap`).

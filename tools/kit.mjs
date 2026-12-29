@@ -14,7 +14,7 @@
  * Playwright on NODE_PATH. `--list` prints the tree instead of writing it.
  */
 import { NATIVE_CITY } from './nativecity.mjs';
-import { openGame, foldBenches, standTitleWords, NOT_PORTED, lookState, dumpScene, writeRRSC, readRRSC, graft } from './rrsc.mjs';
+import { openGame, foldBenches, standTitleWords, standRoboFleet, NOT_PORTED, lookState, dumpScene, writeRRSC, readRRSC, graft } from './rrsc.mjs';
 
 function arg(name, fallback) {
   const i = process.argv.indexOf(`--${name}`);
@@ -48,6 +48,7 @@ await page.waitForFunction(() => window.__taxi?.traffic, null, { timeout: 240000
 await page.waitForFunction(() => performance.getEntriesByName('taxi:ready').length, null, { timeout: 240000 });
 await foldBenches(page);
 await standTitleWords(page);
+await standRoboFleet(page);
 await page.waitForTimeout(Number(arg('wait', '4000')));
 // The roadworks crew (game/roadwork.js `buildWorkers`) is built per zone, a minute or more into a
 // run, so the scene never has a worker in it at the bake. The native app draws them by cloning this

@@ -29,7 +29,7 @@
  * Needs a dev server and Playwright on NODE_PATH, as kit.mjs does.
  */
 import { NATIVE_CITY } from './nativecity.mjs';
-import { openGame, standTitleWords, dumpScene, readRRSC, writeRRSC, graft, swapSubtree, compact } from './rrsc.mjs';
+import { openGame, standTitleWords, dumpScene, readRRSC, writeRRSC, graft, swapSubtree, compact, standRoboFleet } from './rrsc.mjs';
 
 function arg(name, fallback) {
   const i = process.argv.indexOf(`--${name}`);
@@ -43,6 +43,10 @@ const swaps = arg('swap', '').split(',').filter(Boolean);
 if (!names.length && !worn.length && !swaps.length) throw new Error('--names a,b: the top-level nodes to graft, or --swap a,b: the ones to rewrite');
 
 const kit = await readRRSC(kitPath);
+// A group that was baked with nothing in it (a feature its `=classic` had switched off) gives its name up to the real one.
+kit.header.nodes.forEach((n, i) => {
+  if (names.includes(n.name) && n.draw == null && !kit.header.nodes.some((c) => c.parent === i)) n.name = `${n.name}-empty`;
+});
 const have = new Set(kit.header.nodes.map((n) => n.name));
 const refuse = (list) => {
   const clash = list.filter((n) => have.has(n));
@@ -58,6 +62,7 @@ await page.waitForFunction(() => window.__taxi?.traffic, null, { timeout: 240000
 await page.waitForFunction(() => performance.getEntriesByName('taxi:ready').length, null, { timeout: 240000 });
 await page.waitForTimeout(Number(arg('wait', '4000')));
 if (names.includes('title-words')) await standTitleWords(page);
+if (names.some((n) => n.startsWith('robofleet-'))) await standRoboFleet(page);
 // A part on the taxi is a triangle of nothing until it is fitted, and it hangs under the taxi: the graft wants
 // it at the scene's top.
 const fitted = await page.evaluate(async (ids) => {
