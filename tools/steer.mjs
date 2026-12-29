@@ -12,6 +12,7 @@ import { createAirTrails } from '../src/game/airtrails.js';
 import { makeRng } from '../src/util/rng.js';
 import { createTraffic, boostCruise, SPEED, stageCar, releaseCar, placeCar, setFreeTraffic, airborneHeight, setBridgeStunt, setBridgeAir, planJump, clearsGap, JUMP_G } from '../src/sim/traffic.js';
 import { createDrawbridge, drawbridgeWalls } from '../src/game/drawbridge.js';
+import { gearFor } from '../src/game/upgrades.js';
 import { deckHeightAt, bridgeLines, riverCrossing, waterEdges, bridgeSpan, RAIL_W } from '../src/city/river.js';
 import { shoreAt } from '../src/city/sandbar.js';
 import { createLayout } from '../src/city/layout.js';
@@ -956,7 +957,6 @@ taxi.stickNudge = 0;
     }
     // The garage's motor (game/upgrades.js): a fitted car is faster and pulls away harder than a stock one.
     {
-      const { gearFor } = await import('../src/game/upgrades.js');
       const runs = [0, 1].map((level) => {
         const gear = gearFor({ engine: level });
         let gas = true;
@@ -1730,12 +1730,12 @@ taxi.stickNudge = 0;
       const lands = [];
       traffic.onTaxiLand((e) => lands.push(e));
       const crestZ = (banks.z0 + banks.z1) / 2;
-      const fly = ({ kick = false, slant = 0, bigAir = 1 } = {}) => {
+      const fly = ({ kick = false, slant = 0, bigAir = 1, rocket = false, v = boostCruise(), loco = true } = {}) => {
         const yaw0 = -Math.PI / 2 + slant;
         // Held on the heading it started on, so neither the magnet nor lane assist squares it up.
         const hold = () => { const sv = toScreen(Math.cos(yaw0), -Math.sin(yaw0)); return { dx: sv.x * 3, dy: sv.y * 3, len: 3 }; };
         const fa = createFreeDrive({ taxi, toScreen, live: () => true, stick: hold, net,
-          locoSpeed: () => boostCruise(), locoHeld: () => true });
+          locoSpeed: () => boostCruise(), locoHeld: () => loco, gasHeld: () => true, ...(rocket && { gear: () => gearFor({ engine: 1, jet: 1 }) }) });
         fa.tune.turnDetent = 0;
         fa.tune.laneAssist = 0;
         fa.tune.bigAir = bigAir;
@@ -1745,7 +1745,7 @@ taxi.stickNudge = 0;
         fa.update(STEP);
         // Heading south (+z, yaw −π/2) over the bridge, aimed at the crest from 18 units out.
         fa.place(lineX(archI) + 2 - Math.cos(yaw0) * 18, crestZ - (-Math.sin(yaw0)) * 18, yaw0);
-        taxi.v = boostCruise();
+        taxi.v = v;
         taxi.stalled = false;
         taxi.braking = false;
         if (kick) fa.kick(1.5, boostCruise() * 1.4);
@@ -1792,6 +1792,13 @@ taxi.stickNudge = 0;
         archI >= 0 && hop.land && !hop.land.big && hop.top > 0.5 && hop.top < 3
         && air.land?.big && air.top > 9 && air.land.z > banks.z1 && air.inside,
         `hop ${hop.top.toFixed(1)} high, Big Air ${air.top.toFixed(1)} high landing at z ${air.land?.z.toFixed(1)} (far bank ${banks.z1.toFixed(1)})`);
+      // The rocket engine (Tyler, 2026-12-29): Big Air on Loco alone, from a slow turn onto the bridge as from flat out,
+      // and nothing on the plain gas.
+      const rockets = [fly({ rocket: true }), fly({ rocket: true, v: 10 }), fly({ rocket: true, slant: (25 * Math.PI) / 180 })];
+      const coast = fly({ rocket: true, loco: false });
+      check('...with the rocket engine on Loco alone flies it, slow or fast, and the plain gas does not',
+        rockets.every((r) => r.land?.big && r.top > 9 && r.land.z > banks.z1 && r.inside) && !coast.big && coast.top < 0.1,
+        `${rockets.map((r) => `${r.top.toFixed(1)} high to z ${r.land?.z.toFixed(1)}`).join(', ')}; gas ${coast.top.toFixed(1)}`);
       check('...barrel-rolling clear of the road on the way and down on its wheels, where the hop stays level',
         air.minUp < -0.95 && air.landUp > 0.9 && air.clear > 0.1 && hop.minUp > 0.7,
         `lowest up ${air.minUp.toFixed(2)}, ${air.landUp.toFixed(2)} at touchdown, ${air.clear.toFixed(2)} clear; hop ${hop.minUp.toFixed(2)}`);

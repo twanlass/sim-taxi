@@ -8839,7 +8839,8 @@ export function createTraffic(
           car.archHopLane = car.lane.id;
           // A kick still being carried is the drift launch, if the far bank lets the taxi fly
           // straight over it — see DRIFT_LAUNCH_LEN.
-          const kicked = car.drift?.phase === 'carry'
+          // The rocket engine is a kick of its own (`archAir`, off the shop's `gearFor`), at its own top speed.
+          const kicked = car.drift?.phase === 'carry' || car.archAir === true
             || (car.kickSpentAt != null && car.travelled - car.kickSpentAt <= DRIFT_LAUNCH_GRACE);
           // Free-driving, the far bank's exit is a dice roll the player never sees, and losing the
           // jackpot to it reads as the game forgetting the kick. With no route, fly straight on.
@@ -8862,6 +8863,7 @@ export function createTraffic(
             }
           }
           car.kickSpentAt = null;
+          if (big && car.archAir) car.v = Math.max(car.v, boostCruise() * motorOf(car));
           // The roll goes the way the drift threw the tail (`driftSign`), so a left-hander onto the
           // bridge and a right-hander spin the taxi opposite ways.
           launchHop(car, big, { spin: -(car.driftSign || -1) });

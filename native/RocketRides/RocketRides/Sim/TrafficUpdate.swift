@@ -1056,7 +1056,7 @@ extension Traffic {
                 let ahead3 = deckHeightAt(car.x, car.z).toCrest * dirSign(car.d)
                 if ahead3 > 0 && ahead3 <= HOP_LEN / 2 && car.archHopLane != car.lane.id {
                     car.archHopLane = car.lane.id
-                    let kicked = car.drift?.phase == "carry"
+                    let kicked = car.drift?.phase == "carry" || car.archAir
                         || (car.kickSpentAt != nil && car.travelled - car.kickSpentAt! <= DRIFT_LAUNCH_GRACE)
                     if kicked && car.route.isEmpty {
                         if let on = straightExit(net, car.lane) {
@@ -1074,6 +1074,7 @@ extension Traffic {
                         }
                     }
                     car.kickSpentAt = nil
+                    if big && car.archAir { car.v = max(car.v, boostCruise() * car.motor) }
                     launchHop(car, big, spin: -(car.driftSign != 0 ? car.driftSign : -1))
                 }
             }
