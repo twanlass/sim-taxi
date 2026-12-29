@@ -2816,7 +2816,7 @@ clone could not resolve the older commits.
 | `Game/TaxiDamage.swift`, `TaxiDamageRig.swift` | `src/game/taxidamage.js`, `src/geometry/damage.js`, `src/geometry/taxi.js` (`buildDamage`) | f18cf74e |
 | `Game/GarageRoom.swift`, `GarageVisit.swift`, `Render/GarageFocus.swift`, `GarageFocus.metal` | `src/geometry/garageroom.js`, `src/game/garageroom.js` | 8812dd71 |
 | `Game/RepairStorm.swift` | `src/game/repairstorm.js`, `src/geometry/repairstorm.js` | b9ce1cb |
-| `Game/GarageDeck.swift`, `PackOpening.swift`, `UI/GarageMenuView.swift` | `src/game/garagecards.js`, `src/game/packopening.js` | 8812dd71 |
+| `Game/GarageDeck.swift`, `PackOpening.swift`, `UI/GarageMenuView.swift` | `src/game/garagecards.js`, `src/game/packopening.js`, `src/game/cardback.js` | 8812dd71 |
 | `Game/TaxiParts.swift`, `Game/TaxiMesh.swift` (`wear`), `tools/kit.mjs` (the fitted parts) | `src/geometry/taxiparts.js`, `src/geometry/streettaxi.js`, `src/geometry/taxi.js` (`setParts`) | f3dcb872 |
 | `Game/Upgrades.swift`, `PartSprings.swift`, `Tumble.swift`, `StreetParts.swift`, `RiderFall.swift`, `Magnet.swift`, `Ejector.swift`, `Jet.swift`, `Goose.swift`, `OilSlick.swift`, `Squawk.swift`, `SlideSparks.swift`, `Disco.swift`, `FakeSiren.swift`, `Mohawk.swift`, `Fez.swift`, `Bobbles.swift`, `PaintTrail.swift`, `ExtraLife.swift`, `PartsRig.swift`, `PartsMesh.swift`, `PartsWire.swift`, `tools/partstrace` | `src/game/upgrades.js`, `src/game/streetparts.js`, `src/game/tumble.js`, `src/game/magnet.js`, `src/game/ejector.js`, `src/game/jet.js`, `src/game/riderfall.js`, `src/game/goose.js`, `src/game/oilslick.js`, `src/game/squawk.js`, `src/game/slidesparks.js`, `src/game/disco.js`, `src/game/mohawk.js`, `src/geometry/mohawk.js`, `src/game/sparkles.js`, `src/game/painttrail.js`, `src/util/gputrail.js`, `src/geometry/paintpipe.js`, `src/game/extralife.js`, `src/geometry/halo.js`, `src/geometry/taxi.js` (`buildUpgrades`), `src/geometry/flex.js`, `src/geometry/mirrorball.js`, `src/geometry/boxingglove.js`, `src/geometry/magnet.js`, `src/geometry/oilcan.js`, `src/geometry/bobbles.js`, `src/game/bobbles.js`, `src/geometry/rooftoys.js`, `src/geometry/ejectorseat.js`, `src/geometry/jetengine.js` | 9cf009d1 |
 | `Game/CarDamage.swift` | `src/game/cardamage.js` | b6acc948 |
@@ -3516,7 +3516,8 @@ The garage is a room of the game's own renderer, with a deck of cards over it in
   (`onScreen`). Nothing on tvOS, which has no gyroscope.
 - **Smoke and dust in the room** are the street's `Dust` pool, and the taxi's own `TaxiDamage.smoke`. The kit's
   `garage-room-puffs` are only the chameleon's paint mist.
-- **A card is painted once and then only moved**: one image a side, repainted when its wording changes. The
+- **A card is painted once and then only moved**: one image a side, repainted when its wording changes. The foil on a
+  Mystery Card's back (`FoilBack`) is gradient layers that turn, there only while the card is face down. The
   pictures are the web's own `assets/garage/card-*.webp`, bundled by reference as `garage/`.
 - **`GameBridge.attach` is the switch**: it hands `Game.garageMenu` a deck, worked by a finger on iOS and by [the controller](#tvos-the-apple-tv) on tvOS.
 - **The blur** behind the car is `Render/GarageFocus.{swift,metal}`, a half-size pass before the composite that
