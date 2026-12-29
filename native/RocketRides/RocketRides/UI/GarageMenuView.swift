@@ -132,9 +132,14 @@ private enum CardArt {
     }
     static func back(_ scale: CGFloat) -> CGImage? {
         card(scale) { _ in
-            if GarageDeck.FOIL_BACK { return }   // `FoilBack` fills it
+            let panel = UIBezierPath(roundedRect: CGRect(x: 9, y: 9, width: GarageDeck.CARD.w - 18, height: GarageDeck.CARD.h - 18), cornerRadius: 15)
+            if GarageDeck.FOIL_BACK {
+                // A hole for `FoilBack` to show through.
+                panel.fill(with: .clear, alpha: 1)
+                return
+            }
             Ink.ink.setFill()
-            UIBezierPath(roundedRect: CGRect(x: 9, y: 9, width: GarageDeck.CARD.w - 18, height: GarageDeck.CARD.h - 18), cornerRadius: 15).fill()
+            panel.fill()
             text("?", 150, Ink.taxi, x: GarageDeck.CARD.w / 2, top: 9, line: GarageDeck.CARD.h - 18)
         }
     }
@@ -149,7 +154,9 @@ private final class FoilBack {
 
     init(_ scale: CGFloat) {
         let P = FoilBack.PANEL
-        layer.cornerRadius = 15
+        // A point past the panel all round, under the cream edge: a layer's own clip is not smooth on a tilted card.
+        layer.bounds = CGRect(origin: .zero, size: P).insetBy(dx: -1, dy: -1)
+        layer.cornerRadius = 16
         layer.masksToBounds = true
         for (g, x, y) in [(hues, 108, 174), (rays, 72, 79)] as [(CAGradientLayer, CGFloat, CGFloat)] {
             let r = ceil(hypot(max(x, P.width - x), max(y, P.height - y)))
@@ -160,7 +167,9 @@ private final class FoilBack {
             g.endPoint = CGPoint(x: 0.5, y: 0)
         }
         hues.colors = Ink.hologram
-        rays.colors = (0..<18).flatMap { _ in [0.34, 0, 0].map { UIColor(white: 1, alpha: $0).cgColor } }
+        // Its type spelled out: straight into `colors`, an `[Any]?`, this makes 18 arrays of three, and no rays are drawn.
+        let ray: [CGColor] = [0.34, 0, 0].map { UIColor(white: 1, alpha: $0).cgColor }
+        rays.colors = (0..<18).flatMap { _ -> [CGColor] in ray }
         rays.locations = (0..<18).flatMap { i in [0, 0.35, 0.98].map { NSNumber(value: (Double(i) + $0) / 18) } }
         // CSS' 115 degrees across a band three panels wide, as a level gradient on a sheet that is itself turned.
         glare.bounds.size = CGSize(width: 786, height: 900)
@@ -245,16 +254,17 @@ private final class PartNode: CardNode {
         back.isHidden = !front.isHidden
         if card.flip == 1 {
             front.transform = CATransform3DIdentity
-            foil?.layer.removeFromSuperlayer()
+            if foil != nil { back.sublayers = nil }
             foil = nil
             return
         }
-        if back.contents == nil { back.contents = CardArt.back(scale) }
+        if !GarageDeck.FOIL_BACK, back.contents == nil { back.contents = CardArt.back(scale) }
         if GarageDeck.FOIL_BACK {
             if foil == nil {
                 let f = FoilBack(scale)
-                f.layer.position = CGPoint(x: CardArt.MARGIN + 9, y: CardArt.MARGIN + 9)
+                f.layer.position = CGPoint(x: CardArt.MARGIN + 8, y: CardArt.MARGIN + 8)
                 back.addSublayer(f.layer)
+                back.addSublayer(plain(back.bounds.size, CardArt.back(scale)))
                 foil = f
             }
             let (turn, across) = deck.shineBack(card)
