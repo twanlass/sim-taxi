@@ -4,7 +4,7 @@ import { bakeColor, setFinish, softenNormals, srcTag, FINISH } from '../util/geo
 import { color } from '../palette.js';
 import { SILL_Y, WHEEL_R, WHEEL_W, ARCH_R, wheelAnchors } from './wheels.js';
 import { skin, inset, slab, arc } from './loft.js';
-import { streetBar, streetWheel, licensePlate, STREET } from './streettaxi.js';
+import { streetBar, licensePlate, STREET } from './streettaxi.js';
 
 // The police car: a boxy 1980s sedan in the force's two-tone, lofted the way the street taxi is
 // (geometry/streettaxi.js) so its edges are round and its normals soft. Tyler, 2026-12-29, on the
@@ -305,7 +305,7 @@ export function copCarGeometry({ wheels = true } = {}) {
   // because the traffic model thinks this car ends at 1.7.
   parts.push(bumper(-1), streetBar({ ...STREET, barOut: -0.03 }, 1, { lamps: false, plate: 'FUZZ' }),
     // The taxi's plate at both ends, with its own word on it (Tyler, 2026-12-29: "Needs a lic plate: FUZZ").
-    ...licensePlate(-1, 1.865, 0.84, 'FUZZ'));
+    ...licensePlate(-1, 1.845, 0.84, 'FUZZ'));
 
   if (wheels) {
     for (const a of wheelAnchors(LEN, HALF_W * 2)) if (!a.front) parts.push(copWheelGeometry().translate(a.x, a.y, a.z));
@@ -320,9 +320,23 @@ export function copCarGeometry({ wheels = true } = {}) {
  * arch. Faced both ways round, because the steered pair is one geometry on both sides of the car.
  */
 export function copWheelGeometry() {
-  const k = WHEEL_R / STREET.stockR;
-  return srcTag(merge([streetWheel(STREET, 0), streetWheel(STREET, 0).rotateY(PI)]).scale(k, k, WHEEL_W / STREET.tread),
-    'src/geometry/copcar.js · copWheelGeometry (a police car\'s wheel: the taxi\'s stock one)');
+  // The taxi's own profiles (`streetWheel` at level 0), turned in 14 sides instead of 22 and with the
+  // tyre made once: every cop carries four, and two of the taxi's back to back came to 1,240 triangles a wheel.
+  const SIDES = 14;
+  const R = STREET.stockR;
+  const h = STREET.tread / 2;
+  const rim = R * 0.62;
+  const turned = (profile, name, finish) => paint(
+    new THREE.LatheGeometry(profile.map((p) => V2(...p)), SIDES).rotateX(PI / 2), name, finish);
+  const face = () => merge([
+    turned([[rim + 0.01, h - 0.02], [rim, h + 0.012], [rim - 0.05, h + 0.012], [rim - 0.08, h - 0.05], [0.15, h - 0.05], [0.001, h - 0.05]], 'partBlock', FINISH.MATTE),
+    turned([[0.17, h - 0.05], [0.16, h + 0.02], [0.09, h + 0.05], [0.001, h + 0.055]], 'hubcap', FINISH.METAL),
+  ]);
+  const k = WHEEL_R / R;
+  return srcTag(merge([
+    turned([[rim - 0.02, -h], [R - 0.07, -h], [R, 0.07 - h], [R, h - 0.07], [R - 0.07, h], [rim - 0.02, h]], new THREE.Color(0.08, 0.08, 0.09), FINISH.TYRE),
+    face(), face().rotateY(PI),
+  ]).scale(k, k, WHEEL_W / STREET.tread), 'src/geometry/copcar.js · copWheelGeometry (a police car\'s wheel: the taxi\'s stock one)');
 }
 
 /** What the paint's gloss is shaped to: the ordinary car's box. */
