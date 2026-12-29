@@ -3,7 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GARAGE_ROOM as C, PALETTE } from '../palette.js';
 import { FINISH, bakeColor, propMaterial, setFinish, softenNormals, unlitMaterial } from '../util/geo.js';
-import { SIGN_GLYPHS } from './signglyphs.js';
+import { card, lettering } from './lettering.js';
 
 /**
  * The inside of the garage: a stage of two walls and a floor with the lift in the middle of it, in the
@@ -82,47 +82,6 @@ export function bench(lists = { matte: [], metal: [] }, frame = new THREE.Matrix
       new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn)), new THREE.Vector3(k, k, k),
     ))),
   };
-}
-
-const outline = (pts) => pts.map(([x, y]) => new THREE.Vector2(x, y));
-
-/** `text` as a flat face, its middle at the origin, `cap` tall and squeezed to `max` wide. */
-function lettering(text, cap, max = Infinity) {
-  const gap = 0.13;
-  const space = 0.34;
-  const wide = [...text].reduce((w, ch) => w + (ch === ' ' ? space : SIGN_GLYPHS[ch].w) + gap, -gap);
-  const sx = Math.min(cap, max / wide);
-  const out = [];
-  let pen = -wide / 2;
-  for (const ch of text) {
-    if (ch === ' ') { pen += space + gap; continue; }
-    const { w, contours } = SIGN_GLYPHS[ch];
-    const [outer, ...holes] = contours.map(outline);
-    // Whichever way the font runs, the outline goes round one way and its holes the other.
-    if (THREE.ShapeUtils.area(outer) < 0) outer.reverse();
-    for (const h of holes) if (THREE.ShapeUtils.area(h) > 0) h.reverse();
-    const all = [...outer, ...holes.flat()];
-    for (const tri of THREE.ShapeUtils.triangulateShape(outer, holes)) {
-      for (const i of tri) out.push((pen + all[i].x) * sx, (all[i].y - 0.5) * cap, 0);
-    }
-    pen += w + gap;
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
-  return g;
-}
-
-/** A flat face with rounded corners. */
-function card(w, h, r = 0) {
-  const s = new THREE.Shape();
-  const x = w / 2;
-  const y = h / 2;
-  s.moveTo(-x + r, -y);
-  s.lineTo(x - r, -y); s.quadraticCurveTo(x, -y, x, -y + r);
-  s.lineTo(x, y - r); s.quadraticCurveTo(x, y, x - r, y);
-  s.lineTo(-x + r, y); s.quadraticCurveTo(-x, y, -x, y - r);
-  s.lineTo(-x, -y + r); s.quadraticCurveTo(-x, -y, -x + r, -y);
-  return new THREE.ShapeGeometry(s, 3);
 }
 
 /**
