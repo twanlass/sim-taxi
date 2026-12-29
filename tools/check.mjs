@@ -52,7 +52,7 @@ const BOOT = ['../src/game/scene.js', '../src/game/splitshadow.js', '../src/game
   '../src/geometry/parcel.js', '../src/geometry/food.js', '../src/geometry/cargo.js',
   '../src/geometry/parcelpad.js', '../src/game/parcels.js',
   '../src/game/cargochip.js', '../src/game/chasesiren.js', '../src/game/heatmeter.js', '../src/game/spook.js', '../src/game/spookfx.js',
-  '../src/game/tutorial.js', '../src/game/titlescreen.js', '../src/game/backdrop.js', '../src/game/gpuink.js', '../src/game/inkclass.js', '../src/game/titlereel.js', '../src/game/titlewords.js', '../src/game/titlespots.js', '../src/game/creditegg.js', '../src/game/splash.js', '../src/game/splashparts.js', '../src/game/loadbar.js', '../src/game/splashsound.js', '../src/game/settings.js', '../src/game/highscores.js', '../src/game/locostash.js',
+  '../src/game/tutorial.js', '../src/game/titlescreen.js', '../src/game/backdrop.js', '../src/game/gpuink.js', '../src/game/inkclass.js', '../src/game/titlereel.js', '../src/game/titlewords.js', '../src/game/titlespots.js', '../src/game/titleanim.js', '../src/game/titletrack.js', '../src/game/creditegg.js', '../src/game/splash.js', '../src/game/splashparts.js', '../src/game/loadbar.js', '../src/game/splashsound.js', '../src/game/settings.js', '../src/game/highscores.js', '../src/game/locostash.js',
   '../src/util/platform.js', '../src/util/haptics.js',
   '../src/lab/labroad.js'];
 
@@ -470,6 +470,20 @@ try {
     if (headlineFor({ ending: 'busted', record: true, cash: 412 }).headline !== 'NEW RECORD: $412') throw new Error('headlines: a record is not the news');
     if (stripScale(0) !== 1 || stripScale(STRIP_BEATS.down) !== 0 || stripScale(5000, 4000) !== 1) throw new Error('shiftstrips: the sim does not stop and start again');
     if (stripCount(0, 5, { from: 100, step: 90 }) !== 0 || stripCount(5000, 5, { from: 100, step: 90 }) !== 5) throw new Error('shiftstrips: the count');
+    // "New this shift" follows the game's own rules: each is announced on the first shift that has any, once.
+    const { freshFor, stripWords, FRESH } = await import('../src/game/shiftstrips.js');
+    const { patrolsFor } = await import('../src/game/waves.js');
+    const { perShift, SPECIAL_FROM_SHIFT } = await import('../src/game/specialriders.js');
+    const { shiftRobos, SHIFT_ROBOS } = await import('../src/game/robotaxi.js');
+    const brings = { cops: patrolsFor, vips: perShift, robos: (n) => shiftRobos(n).count };
+    const said = Array.from({ length: 12 }, (_, i) => freshFor(i + 1, brings));
+    for (const key of Object.keys(FRESH)) {
+      const first = 1 + Array.from({ length: 12 }, (_, i) => brings[key](i + 1)).findIndex((n) => n > 0);
+      if (said.filter((k) => k === key).length !== 1 || said[first - 1] !== key) throw new Error(`shiftstrips: ${key} is not announced once, on shift ${first}: ${said}`);
+    }
+    if (said[0] !== null || said[SPECIAL_FROM_SHIFT - 1] !== 'vips' || said[SHIFT_ROBOS.from - 1] !== 'robos') throw new Error(`shiftstrips: what is new each shift: ${said}`);
+    if (freshFor(SHIFT_ROBOS.from, { ...brings, robos: () => 0 }) !== null) throw new Error('shiftstrips: robo-taxis announced with them switched off');
+    if (stripWords({ kind: 'next', shift: 2, need: 3, seconds: 120, fresh: 'cops' }).line !== 'Cops' || stripWords({ kind: 'next', shift: 5, need: 6, seconds: 120 }).line !== 'Ready?') throw new Error('shiftstrips: the line of a next shift');
   }
   {
     const { reelAt, clipKeys, pickCorner, CLIP_LOOP, TAP } = await import('../src/game/driftclip.js');

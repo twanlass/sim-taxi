@@ -1070,7 +1070,8 @@ ported (from `native-modes`, `Game/`):
   (`standTitleWords`, tools/rrsc.mjs, in by `node tools/kitgraft.mjs --names title-words`), and where they
   stand is planned on the web side for the app's one city, wide and upright (`title` in Data/opening.json,
   tools/openingstate.mjs), so the app has no planner. `UI/TitleView.swift` lays an empty button over each
-  word. Scores, which only a signed-in player has, is small in the bottom corner. `-titlewords classic` is
+  word. SCORES is a word like the others that only a signed-in player has. The letters are nodes of their own,
+  posed by `LetterAnim`, the web's `hop` (game/titleanim.js). `-titlewords classic` is
   the flat menu over the slide below; `-story classic` has it too.
 - **The flat title is the first screen, over the city on a slow slide** (`Game/TitleScreen.swift`,
   `Game/TitleCam.swift`; the web's default `?titlecam=slide`). While the title holds, the top rung of
@@ -1988,7 +1989,7 @@ its own way back. The app now does the same, from the same code.
   `Camera.basis()`, lifted toward the eye by `edgePieLift`, scaled to 32pt across). `FarePointers.edgePie`
   does the arithmetic, `GameBridge` applies it each frame and zeroes any crystal it did not slide,
   and `FarePointer.edge` is the pad a tap lands on. No arrow is drawn beside it (`bare`) but for the
-  bank's rider and Santa, who have no icon: theirs stands where the icon would. `-edgearrow classic` brings the arrows and the 72pt band back.
+  bank's rider, who has no icon: theirs stands where the icon would. `-edgearrow classic` brings the arrows and the 72pt band back.
   Pies are clamped first and spread along the band (`FarePointers.spreadAlongBand`, 48pt) before
   any is placed, so two riders in the same direction do not stack.
 - **Talkers' tags** (main.js `onEdgeTap`, `lookAtTalker`). The depot line's tag at the edge rides
@@ -2435,11 +2436,21 @@ the line's width) is over 0. `Renderer.additive` lays it down `normal`, on the t
 pipeline is built. The robo-taxis' and the race rival's lines stay bands.
 
 The line, the disc and the drop-off's arrow wear the rider's own colour in a timed shift (`FareSystem.tripHue`). Settings has
-a **Drop-off path** row on the iPhone under Ink (Rider color, Yellow, Old band), kept in `simTaxi.dropPath` and live, so a
-ride on screen changes with the game paused behind the page. `-pathline rider|yellow|band` holds one for a launch. The Apple TV
-draws Rider color and has no row.
+a **Drop-off path** row on the iPhone under Ink (Torn paper first since #1136, then Rider color, Yellow, Old band), kept in `simTaxi.pathStyle` and live, so a
+ride on screen changes with the game paused behind the page. `-pathline paper|rider|yellow|band` holds one for a launch. The Apple TV
+has no row.
 
 **Proof**: the `line` of `tools/faretrace`'s `path` section is the drawn points and the deck's height under each.
+
+## The torn paper route (port of #1136)
+
+The default drop-off path: a strip of yellow paper that falls apart into scraps toward the drop-off (`PAPER` in
+game/routeline.js). `RouteLine.setPaint(.paper)` lays the band's ribbon `PAPER_HALF` wide down the lane, unwiggled, bent to
+the disc and over the decks like the line, and hands the shader `uPaint` (`pond.w`) as *minus* that half-width, since the
+band's four uniform slots are full: over 0 is the painted line, under 0 the paper. The scraps are a branch of the band's
+fragment in Shaders.metal, the web's `uPaper` branch line for line, with `PAPER`'s numbers written in. The row is
+Torn paper, Rider color, Yellow, Old band, now kept in `simTaxi.pathStyle` so a phone that had stepped the old row lands
+on the new default. `-pathline paper` holds it. The Apple TV has no row and draws the paper.
 
 ## The ink looks (`Render/Ink.h`, `Render/Ink.swift`, port of #1015)
 

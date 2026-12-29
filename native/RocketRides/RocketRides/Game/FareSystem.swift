@@ -362,7 +362,7 @@ final class FareSystem {
         fare.bank = bank
         fare.stand = bank ? XZ(x: bankStop!.x, z: bankStop!.z) : nil
         fare.robberRoll = robberRoll
-        fare.quest = (robberRoll || santa) && o.quest()
+        fare.quest = robberRoll && o.quest()
         fare.santa = santa
         // Timed Arcade shifts only, and never over an event of its own. Off its own stream, so a
         // special turning up does not move where anyone spawns.
@@ -656,7 +656,7 @@ final class FareSystem {
     func stealable(groups: Bool = false) -> [Fare] {
         if state.gameOver || concealed() || state.delivered < 1 { return [] }
         return state.fares.filter {
-            $0.stage == "waiting" && !$0.vip && !$0.bank && !$0.robber && !$0.quest && $0.stand == nil && !$0.scripted
+            $0.stage == "waiting" && !$0.vip && !$0.bank && !$0.robber && !$0.quest && !$0.santa && $0.stand == nil && !$0.scripted
                 && ($0.special == nil || (groups && $0.special == .group))
         }
     }
@@ -1077,7 +1077,7 @@ final class FareSystem {
                     emit("robber-missed", fare)
                     continue
                 }
-                if fare.vip || fare.quest && fare.stage == "waiting" {
+                if fare.vip || (fare.quest || fare.santa) && fare.stage == "waiting" {
                     drop()
                     beginBail(fare, taxiCar)
                     emit("vip-missed", fare)

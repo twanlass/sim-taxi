@@ -296,7 +296,7 @@ import {
   halfRoadX, halfRoadZ, laneOffX, laneOffZ, laneOffsetFor, medianRuns, MEDIAN_W, LANE_TO_KERB,
 } from '../src/city/grid.js';
 import { cityNetwork } from '../src/city/roadnet.js';
-import { routePath, nearestOnPath, wigglePath, bendTo, LINE, HEAD_GAP, ONWARD_LEN, ROUTE_Y } from '../src/game/routeline.js';
+import { routePath, nearestOnPath, wigglePath, bendTo, LINE, PAPER, HEAD_GAP, ONWARD_LEN, ROUTE_Y } from '../src/game/routeline.js';
 import {
   findRoute, findRouteVia, findRouteOnto, findRouteAlong, MAX_VIA_DETOUR, allIntersections, carryOn,
 } from '../src/game/route.js';
@@ -8957,6 +8957,18 @@ check('every intersection is routable from every approach', unroutable === 0,
     const passGap = Math.hypot(past.x - 54, past.z - 2.5);
     check('...where the lane runs on past the disc too', Math.abs(passGap - 3.5) < 1e-6 && past.x < 54,
       `${passGap.toFixed(2)} from its middle, at x ${past.x.toFixed(1)}`);
+    // The torn paper (`PAPER`): the ribbon it is drawn on has to hold every scrap at its steepest tilt and
+    // furthest off the middle, or the scrap is cut by the ribbon's edge; and stay inside the lane.
+    let reach = 0;
+    for (let step = 0; step <= 50; step++) {
+      const apart = step / 50;
+      const halfLen = Math.max(PAPER.least, (PAPER.pitch / 2 - 0.14) * (1 - apart) ** 1.15);
+      const turn = 0.5 * (0.12 + PAPER.tilt * apart);
+      const wide = (PAPER.wide + (PAPER.narrow - PAPER.wide) * apart) * 1.125;
+      reach = Math.max(reach, halfLen * Math.sin(turn) + wide * Math.cos(turn) + 0.175 * Math.min(1, apart * 2) + 0.08);
+    }
+    check('the torn paper route: every scrap fits on its ribbon, and the ribbon in the lane',
+      reach < PAPER.half && PAPER.half < 1.5 && PAPER.least * 2 < PAPER.pitch, `scraps reach ${reach.toFixed(2)} of ${PAPER.half}`);
   }
 
   check('the route band never re-shapes ahead of the taxi', drift < 0.05 && frames > 300,

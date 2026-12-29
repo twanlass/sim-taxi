@@ -161,7 +161,8 @@ final class GameSettings {
     func setInkLook(_ key: String) { store()?.setItem(GameSettings.INK_KEY, key) }
 
     /// The Drop-off path row (Game/RouteLine.swift `DropPath`): a key of its own, as Ink's is.
-    static let DROP_PATH_KEY = "simTaxi.dropPath"
+    // `simTaxi.dropPath` until the torn paper: a phone that had stepped the row would never have shown the new default.
+    static let DROP_PATH_KEY = "simTaxi.pathStyle"
     func dropPath() -> String? { store()?.getItem(GameSettings.DROP_PATH_KEY) }
     func setDropPath(_ key: String) { store()?.setItem(GameSettings.DROP_PATH_KEY, key) }
 
