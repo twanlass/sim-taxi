@@ -147,13 +147,13 @@ export function dressWheelGeometry(level, side) {
 
 // --- The chameleon paint --------------------------------------------------------------------------
 
-// The sets it comes in, a new one every shift (`setCoat`). Four stops each, all well off the taxi's yellow.
+// The sets it comes in, a new one every shift (`setCoat`). Green, purple and pink in every one, and no orange (Tyler,
+// 2026-12-28). There and back again rather than round: green and pink are opposites, and where one ran straight into
+// the other the paint was mud. So half the loop is all of it, and about that much of it is on the car at once.
 const COATS = [
-  ['mysteryTeal', 'mysteryBlue', 'mysteryPurple', 'mysteryPink'],
-  ['mysteryPink', 'slideCharge2', 'partRed', 'mysteryPurple'],
-  ['mysteryTeal', 'discoGreen', 'mysteryBlue', 'discoBlue'],
-  ['mysteryPurple', 'discoPink', 'mysteryBlue', 'mysteryPink'],
-  ['partRed', 'mysteryPink', 'slideCharge2', 'discoGold'],
+  ['mysteryGreen', 'mysteryBlue', 'mysteryPurple', 'mysteryPink', 'mysteryPurple', 'mysteryBlue'],
+  ['mysteryPink', 'mysteryPurple', 'mysteryTeal', 'mysteryGreen', 'mysteryTeal', 'mysteryPurple'],
+  ['mysteryTeal', 'mysteryGreen', 'discoBlue', 'mysteryPurple', 'discoPink', 'mysteryPurple', 'discoBlue', 'mysteryGreen'],
 ];
 // How much of the loop the car's length takes up, and how fast the whole of it turns with the car.
 const ALONG = 0.13;

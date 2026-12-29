@@ -153,12 +153,14 @@ final class GarageRoom {
         var mohawk: ([SpikeBend]) -> Void
         /// How the fez's tassel hangs, while it is on.
         var fez: (TasselPose) -> Void
+        /// How the sombrero's balls swing, while it is on.
+        var bobbles: ([Double]) -> Void
         /// `damage.preview`: show the car mended, or as it really is again.
         var mended: (Bool) -> Void
         /// Put the taxi here (its foot and its turn), or nil: back where it was.
         var place: ((position: V3, quaternion: Q4)?) -> Void
         /// `sparks.burst`, at a world point.
-        var sparks: (V3, _ yaw: Double, _ count: Int, _ speed: Double) -> Void
+        var sparks: (V3, _ yaw: Double, _ count: Int, _ speed: Double, _ tint: V3?) -> Void
         /// `dust.add`: one puff of the street's dust, at a world point.
         var puff: (V3, _ yaw: Double, _ scale: Double) -> Void
         /// `dust.burst`, a small ring of it round a world point.
@@ -167,6 +169,8 @@ final class GarageRoom {
         var smoke: (_ dt: Double, _ health: Double, _ foot: V3, _ yaw: Double) -> Void
         /// Every frame: the sparks and the dust, and the side pipes' flame while `on`.
         var flames: (_ dt: Double, LocoFlameCar, _ on: Bool) -> Void
+        /// `testJet` and `testMagnet`: the rocket's fire while `lit`, and the arc `zapped` seconds after it was switched on, -1 for none.
+        var test: (_ dt: Double, _ lit: Bool, _ zapped: Double) -> Void
         /// The star off the fender, seen from this way (`glint.fire`), and every frame of it with the taxi's matrix.
         var shine: (_ towards: V3, _ facing: Q4) -> Void
         var glint: (_ dt: Double, _ taxi: M4) -> Void
@@ -194,11 +198,22 @@ final class GarageRoom {
     /// What is being tried on, in the order it went on, and when each part that was paid for lands on the car.
     private(set) var on: [String] = []
     private var lands: [Double] = []
-    private struct Act { let id: String; var t = 0.0; let from: Double; var turn = 0.0 }
+    /// `wait`: the car is still turning to show where it goes, and it is not on yet.
+    private struct Act { let id: String; var t = 0.0; let from: Double; var turn = 0.0, wait = false }
+    /// A part only comes once the car has turned to within this many radians of the side it goes on.
+    private static let FACING = 0.45
     private var act: Act?
     private var paid = 0.0, owed: (() -> Void)?
     private var clock = 0.0, idle = 0.0, revs = 0.0
+    /// Seconds of the rocket's fire left, and since the magnet was switched on.
+    private var burn = 0.0, zapped = -1.0
+    /// Once it has landed, the rocket lights and the magnet is switched on: how long after, and how long the fire lasts.
+    private static let LIT = (jet: 0.3, magnet: 0.26, burn: 0.6)
+    private static let ZAP = colorHex(0x8FE3FF)
     private var leaving = false, dragging = false
+    /// How far a finger has turned it since the last frame, how fast a swipe runs down, and the most radians a second.
+    private var pushed = 0.0
+    private static let SPIN = (drag: 0.7, max: 24.0)
     private(set) var plate = (h: 0.0, v: 0.0, to: 0.0, spin: 0.0, spinV: 0.0, aim: nil as Double?)
     private(set) var body = (sus: 0.0, susV: 0.0, pitch: 0.0, pitchV: 0.0, air: 0.0, airV: 0.0)
     private(set) var puffs: GaragePuffs
@@ -260,7 +275,7 @@ final class GarageRoom {
         self.till = till
         sold = []
         on = []; lands = []; act = nil; owed = nil
-        paid = 0; clock = 0; idle = 0; revs = 0
+        paid = 0; clock = 0; idle = 0; revs = 0; burn = 0; zapped = -1
         leaving = false; dragging = false
         plate = (GarageRoom.LOW, 0, GarageRoom.LOW, GarageRoom.REST, 0, nil)
         body = (0, 0, 0, 0, 0, 0)
@@ -309,6 +324,7 @@ final class GarageRoom {
         var gone = LocoFlameCar()
         gone.crashed = true
         hooks.flames(10, gone, false)
+        hooks.test(10, false, -1)
         puffs.update(10)
         hooks.place(nil)
         self.visit = nil
@@ -337,8 +353,7 @@ final class GarageRoom {
         if added.last != REPAIR_ID && fixed != on.contains(REPAIR_ID) { hooks.mended(!fixed) }
         // The same mesh as the one on the floor, which is rusty while it lies there.
         if want.contains(where: fall.ids.contains) { fall.clear() }
-        hooks.wear(wearing())
-        guard let id = added.last else { offPuff(); return }
+        guard let id = added.last else { hooks.wear(wearing()); offPuff(); return }
         begin(id)
         if hooks.calm() {
             // With motion turned down it is there at once; a repair is one puff of dust and the star.
@@ -391,7 +406,7 @@ final class GarageRoom {
         if !held || (act?.turn ?? 0) != 0 { return }
         plate.aim = nil
         plate.spin += px * 0.009
-        plate.spinV = px * 0.009 * 30
+        pushed += px * 0.009
     }
 
     // MARK: Putting a part on
@@ -402,7 +417,11 @@ final class GarageRoom {
         func at(_ when: Double) -> Bool { before < when && t >= when }
         func every(_ step: Double) -> Bool { (max(0, before) / step).rounded(.down) != (t / step).rounded(.down) }
     }
-    private func wearing() -> [String: Int] { on.filter { $0 != REPAIR_ID }.reduce(visit!.parts, withPart) }
+    /// Without the part that is waiting for the car to come round to it.
+    private func wearing() -> [String: Int] {
+        let late = act?.wait == true ? act?.id : nil
+        return on.filter { $0 != REPAIR_ID && $0 != late }.reduce(visit!.parts, withPart)
+    }
     private func begin(_ id: String) {
         var a = Act(id: id, from: plate.spin)
         dragging = false
@@ -412,11 +431,42 @@ final class GarageRoom {
             let lap = Double.pi * 2
             let over = (GarageRoom.REST - plate.spin).truncatingRemainder(dividingBy: lap) + lap
             a.turn = over.truncatingRemainder(dividingBy: lap) + (id == "cham" ? 1 : RepairStorm.LAPS - 1) * lap
-        } else { plate.aim = GarageRoom.ANGLE[id] ?? GarageRoom.REST }
+        } else {
+            plate.aim = GarageRoom.ANGLE[id] ?? GarageRoom.REST
+            a.wait = abs(toGo()) > GarageRoom.FACING
+        }
         act = a
-        if id != REPAIR_ID { hooks.wear(wearing()) }
+        // What came off is off; what goes on is on the car once it has come round (`arrive`).
+        hooks.wear(wearing())
+    }
+    private let balls = BobbleSwing()
+    private var ballsAt = GarageRoom.REST, ballSpin = 0.0, ballSus = 0.0
+    /// The sombrero's balls, off how the lift turns and what the car lands (Bobbles.swift).
+    private func swingBalls(_ dt: Double) {
+        let on = act?.id == "sombrero" ? act!.t - GarageRoom.FALL : .infinity
+        let was = ballSpin
+        let step = max(dt, 0.001)
+        let rate = atan2(sin(plate.spin - ballsAt), cos(plate.spin - ballsAt)) / step
+        ballSpin += (CM.clamp(rate, -9, 9) - ballSpin) * (1 - exp(-dt * 12))
+        ballsAt = plate.spin
+        let kick = abs(body.susV - ballSus) * 0.6 + (on >= 0 && on - dt < 0 ? 5 : 0)
+        ballSus = body.susV
+        if hooks.calm() { return }
+        // Flung up while the hat falls.
+        hooks.bobbles(balls.step(dt, x: 0.03 * sin(clock * 1.7), z: 0.03 * sin(clock * 1.3), spin: on < 0 ? 6 : ballSpin,
+                                 twist: on < 0 ? 0 : (ballSpin - was) / step, kick: min(kick, 5)))
+    }
+    /// How far round there is to go to `plate.aim`, the short way.
+    private func toGo() -> Double { plate.aim.map { atan2(sin($0 - plate.spin), cos($0 - plate.spin)) } ?? 0 }
+    /// The car has come round: on it goes.
+    private func arrive() {
+        guard act?.wait == true else { return }
+        act!.wait = false
+        hooks.wear(wearing())
     }
     private func perform(_ dt: Double) {
+        if act?.wait == true && abs(toGo()) > GarageRoom.FACING { return }
+        arrive()
         guard var a = act else { return }
         let length = GarageRoom.TRY[a.id] ?? GarageRoom.DROP
         let before = a.t == 0 ? -1 : a.t
@@ -425,6 +475,8 @@ final class GarageRoom {
         let hit = Beat(before: before, t: a.t)
         switch a.id {
         case "bar": bar(a.t, hit)
+        case "jet": jet(a.t, hit)
+        case "magnet": magnet(a.t, hit)
         case "engine": engine(a.t, hit)
         case "tyres", "monster": tyres(a.t, hit)
         case "cham": cham(a, hit)
@@ -435,6 +487,7 @@ final class GarageRoom {
     }
     /// The part in its place, however far it had got.
     private func finish() {
+        arrive()
         guard let a = act else { return }
         letGo()
         if a.id == "tyres" || a.id == "monster" { for w in wheels { w.node.setEuler(0, 0, 0) } }
@@ -478,6 +531,29 @@ final class GarageRoom {
             spark(at.x, at.y + 0.1, 0, 26, 4)
         }
         if hit.at(GarageRoom.FALL + 0.26) { bump(-0.7) }
+    }
+    /// The rocket lights, for fun.
+    private func jet(_ t: Double, _ hit: Beat) {
+        drop("jet", t, hit)
+        guard hit.at(GarageRoom.FALL + GarageRoom.LIT.jet) else { return }
+        burn = GarageRoom.LIT.burn
+        bump(1.5)
+        body.pitchV -= 1.1
+        let x = -TAXI_ROCKET_PIPE.back / TAXI_SCALE, y = TAXI_ROCKET_PIPE.height / TAXI_SCALE
+        spark(x - 0.3, y, 0, 18, 5)
+        for _ in 0..<8 {
+            let back = x - 0.4 - rand() * 1.6, up = y + (rand() - 0.5) * 0.6
+            puff(back, up, (rand() - 0.5) * 0.9, 0.7)
+        }
+    }
+    /// An arc between its tips, and the street's blue sparks off them.
+    private func magnet(_ t: Double, _ hit: Beat) {
+        drop("magnet", t, hit)
+        let on = GarageRoom.FALL + GarageRoom.LIT.magnet
+        if hit.at(on) { zapped = 0 }
+        for when in [0, 0.2] where hit.at(on + when) {
+            for s in [-1.0, 1.0] { spark(MAGNET.tip.x, MAGNET.tip.y, s * 0.4, when > 0 ? 6 : 12, 4, GarageRoom.ZAP) }
+        }
     }
     private func bar(_ t: Double, _ hit: Beat) {
         guard let part = parts["bar"] else { return }
@@ -571,7 +647,7 @@ final class GarageRoom {
         let s = standing
         return s.position + applyQuaternion(V3(x, y, z) * TAXI_SCALE, s.quaternion)
     }
-    private func spark(_ x: Double, _ y: Double, _ z: Double, _ count: Int, _ speed: Double) { hooks.sparks(world(x, y, z), rand() * 7, count, speed) }
+    private func spark(_ x: Double, _ y: Double, _ z: Double, _ count: Int, _ speed: Double, _ tint: V3? = nil) { hooks.sparks(world(x, y, z), rand() * 7, count, speed, tint) }
     private func puff(_ x: Double, _ y: Double, _ z: Double, _ scale: Double) { hooks.puff(world(x, y, z), rand() * 7, scale) }
     private func bump(_ v: Double) { plate.v += v; body.susV += v * 0.5 }
 
@@ -669,12 +745,18 @@ final class GarageRoom {
         body.pitch = CM.clamp(body.pitch + body.pitchV * dt, -0.09, 0.09)
 
         if (act?.turn ?? 0) != 0 { /* the animation has the lift */ }
-        else if let to = plate.aim {
-            plate.spin += atan2(sin(to - plate.spin), cos(to - plate.spin)) * min(1, dt * 5)
-        } else if !dragging {
+        else if plate.aim != nil {
+            plate.spin += toGo() * min(1, dt * 6)
+            plate.spinV = 0
+        } else if dragging || pushed != 0 {
+            // Measured by the frame and not by the event: touches come 60 to 120 times a second.
+            plate.spinV += (CM.clamp(pushed / max(dt, 0.001), -GarageRoom.SPIN.max, GarageRoom.SPIN.max) - plate.spinV) * (1 - exp(-dt * 25))
+        } else {
             plate.spin += plate.spinV * dt
-            plate.spinV *= exp(-dt * 2.4)
+            plate.spinV *= exp(-dt * GarageRoom.SPIN.drag)
         }
+        pushed = 0
+        if (wearing()["sombrero"] ?? 0) > 0 { swingBalls(dt) }
         // Left alone, it keeps turning, about a minute a lap. Any tap, drag or animation stops it.
         if act != nil || dragging || leaving || clock < 1.4 || hooks.calm() { idle = 0 } else { idle += dt }
         if idle > GarageRoom.IDLE_AFTER {
@@ -697,6 +779,10 @@ final class GarageRoom {
         car.shownPitch = body.pitch
         car.sidePipes = TAXI_SIDE_PIPES
         hooks.flames(dt, car, revs > 0)
+        let has = wearing()
+        burn = (has["jet"] ?? 0) > 0 ? max(0, burn - dt) : 0
+        zapped = (has["magnet"] ?? 0) > 0 && zapped >= 0 ? zapped + dt : -1
+        hooks.test(dt, burn > 0, zapped)
         puffs.update(dt)
 
         if paid > 0 {
