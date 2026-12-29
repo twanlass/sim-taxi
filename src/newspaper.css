@@ -258,17 +258,17 @@ body.strips-up :is(#pause, #item-slot, #rider-finder-stack, #taxi-finder) { poin
 .speech-paper.speech-docked .speech-reply::before { content: ''; position: absolute; inset: -8px; }
 .speech-paper.speech-docked .speech-reply .speech-text { position: relative; display: block; font-size: 25px; line-height: 45px; }
 
-/* The mark over someone with an offer: a scrap with the marker on it. */
+/* The mark over someone with an offer: a purple scrap, white on it. */
 .speech-paper.speech-docked .speech-tag {
-  position: relative; width: 26px; height: 31px; border-radius: 0; background: none; box-shadow: none; color: var(--press-ink);
+  position: relative; width: 26px; height: 31px; border-radius: 0; background: none; box-shadow: none; color: var(--press-torn);
 }
 .speech-paper.speech-docked > .speech-tag-pin > .speech-tag-body { rotate: 4deg; }
-.speech-paper.speech-docked .speech-tag i { background: var(--press-ink); }
+.speech-paper.speech-docked .speech-tag i { background: var(--press-torn); }
 .speech-paper.speech-docked.tag-quest .speech-tag-pin .speech-tag { background: none; }
 .speech-paper.speech-docked.tag-quest .speech-tag-pin .speech-tag-body { filter: none; }
 .speech-paper.speech-docked.tag-quest .speech-tag-pin .speech-tag-body::before { content: none; }
 .speech-paper.speech-docked.tag-quest .speech-tag b {
-  width: 16px; background: var(--press-yellow); font: 400 21px/25px var(--press-headline); text-align: center; color: var(--press-ink);
+  width: 16px; font: 400 23px/25px var(--press-headline); text-align: center; color: var(--press-torn);
 }
 @media (prefers-reduced-motion: reduce) {
   .speech-paper.speech-docked.speech-perched > .speech > .speech-body, .speech-paper.speech-docked.speech-perched.is-open > .speech > .speech-body,

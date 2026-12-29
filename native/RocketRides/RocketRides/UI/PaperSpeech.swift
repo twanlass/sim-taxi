@@ -1,7 +1,7 @@
 // src/game/speech.js's `paper` look and the "Speech" half of src/newspaper.css, the default since 2026-12-28
 // (Tyler: "these work; build em"): what anyone says stands on them on a torn scrap of the paper, its tail on
 // the talker, the word that matters struck through with a marker. An offer (the one line with answers) is on
-// yellow under a masthead, its answers beside the tail; the "!" is a small scrap of the same paper.
+// yellow under a masthead, its answers beside the tail; the "!" is a small purple scrap.
 //
 // `-bubblepaper classic` (the web's `?bubblepaper=classic`) is the glass card in its dock (UI/SpeechView.swift),
 // where the story's own cards (`storyFloor`) still are.
@@ -321,7 +321,7 @@ struct PaperCard: View {
     }
 }
 
-/// `.tag-quest` on paper: the marker's "!" on a small scrap, over whoever has an offer.
+/// `.tag-quest` on paper: a white "!" on a small purple scrap, over whoever has an offer.
 struct PaperTag: View {
     var channel: HUDModel.SpeechChannel
     var fallback: CGPoint
@@ -335,9 +335,8 @@ struct PaperTag: View {
         let place = Paper.placeScrap(anchors.points[channel] ?? fallback, layout)
         let root = CGPoint(x: place.px, y: place.py)
         ZStack {
-            TornBubble(size: size, colour: Press.paper, seed: 21, tail: Paper.SCRAP_TAIL, root: root, angle: place.angle)
-            if quest { Color(hex: Press.yellow).frame(width: 16, height: 25) }
-            Text(quest ? "!" : "...").font(Font(Press.font(.headline, 21))).foregroundColor(Color(hex: Press.ink)).fixedSize()
+            TornBubble(size: size, colour: 0xA64DFF, seed: 21, tail: Paper.SCRAP_TAIL, root: root, angle: place.angle)
+            Text(quest ? "!" : "...").font(Font(Press.font(.headline, 23))).foregroundColor(Color(hex: Press.torn)).fixedSize()
         }
         .frame(width: size.width, height: size.height)
         .rotationEffect(.degrees(4))

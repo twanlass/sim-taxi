@@ -554,7 +554,8 @@ build em").
 - **It stands on the talker** (`placePaper`): above them with the tail's tip on them, slid sideways to stay on the glass, beside them
   or below when there is no room above. Off screen it waits at the edge with its tail toward them. While an answer is wanted the
   tip is kept far enough in that both answers can be tapped.
-- **The "!"** over someone with an offer is a small scrap with the marker on it (`showTag`), and no card.
+- **The "!"** over someone with an offer is a small purple scrap with a white "!" (`showTag`), and no card. Tyler,
+  2026-12-28: "this one should actually be purple ... since it's special".
 
 The old "…" tag is gone with the dock: the card is on the talker now, so there is nothing left for it to say.
 
@@ -4488,8 +4489,8 @@ them. After a race it drives off, and comes back the same 2 to 4 drop-offs later
 again at the same interval after a race"). Counted in deliveries rather than seconds, the next race
 is earned by driving fares, so it cannot be farmed by sitting next to the racer. It has a white stripe down
 its spine, a proud wing on the boot and cyan light pooling under it that pulses to the music, and
-over it hangs a **"!"** on a [scrap of paper](#speech-bubbles), with no card (`showTag(at, { quest: true })`;
-purple under `?bubblepaper=classic`).
+over it hangs a **"!"** on a purple [scrap of paper](#speech-bubbles), with no card (`showTag(at, { quest: true })`;
+a purple disc under `?bubblepaper=classic`).
 The "!" is the side-quest mark: the one an RPG hangs over an NPC with a quest to give (World of
 Warcraft's yellow "!", whose "?" means *hand it in*, which is why it isn't a "?"). It is
 something the player can take or leave, and it gives way to the card the moment the racer speaks. `?questmark=classic` is

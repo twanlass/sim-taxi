@@ -49,7 +49,7 @@
 // headline type, the word that matters struck through with a marker, and a tail on whoever is saying it;
 // so the card is `perch`ed for every talker and neither the dock nor the "…" tag is used. The scrap is torn
 // to the finished line's size and slapped down whole, with the letters typing onto it. An offer's "!" is a
-// small scrap of the same paper. Cream for everyone ("lets stick w/ the cream bg, black text, and key
+// small purple scrap ("this one should actually be purple ... since it's special", Tyler). Cream for everyone ("lets stick w/ the cream bg, black text, and key
 // things highlighted in yellow like the rider"); the racer's question is on yellow, as on the
 // board. `?bubblepaper=classic` is the glass card in its dock, and so is asking for any
 // older look by its own param. The story's cards (`dockFloor`) and the New Move card keep theirs.
@@ -512,7 +512,7 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
   let sheet = null;
   let scrap = null;
   if (paper) {
-    scrap = tornBubble(SCRAP.w, SCRAP.h, PALETTE.pressPaper, 21, { tail: SCRAP.tail });
+    scrap = tornBubble(SCRAP.w, SCRAP.h, PALETTE.vip, 21, { tail: SCRAP.tail });
     tagBody.prepend(scrap.svg);
   }
   // Whether the tag is waiting at the edge this frame, and whether that edge tag takes a press —
