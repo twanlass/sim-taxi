@@ -523,6 +523,7 @@ final class Game {
             wear: { [unowned parts] in parts.tryOn($0) },
             dog: { [unowned parts] in parts.rig.dog = $0 },
             mohawk: { [unowned parts] in parts.rig.crest = $0 },
+            fez: { [unowned parts] in parts.rig.tassel = $0 },
             mended: { [unowned self] in self.crash?.taxiDamage.preview($0) },
             place: { [unowned self] at in
                 // The traffic's pose and the damage rig's copy of it, which leans with the damage.

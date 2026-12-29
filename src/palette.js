@@ -805,6 +805,10 @@ export const PALETTE = {
   mohawkRoot: '#E3148A',
   mohawkHair: '#FF45AC',
   mohawkTip: '#FFC6E6',
+  // The fez (`fezGeometry` in geometry/rooftoys.js): deep red felt, and black silk (geometry/fez.js).
+  fezFelt: '#C2202E',
+  fezHem: '#8E1522',
+  fezTassel: '#221C26',
   partGold: '#E0A93A',
   partFog: '#FFE9A8',
   partTail: '#B3231C',

@@ -394,8 +394,27 @@ export function mohawkCapGeometry() {
   return join(parts.map((p) => (p.index ? p.toNonIndexed() : p)));
 }
 
+/** The fez's radius at the bottom and at the top, and its height. */
+export const FEZ = Object.freeze({ base: 0.6, top: 0.45, high: 0.86 });
+/**
+ * A Moroccan fez: a plain red felt cone with its top cut off flat. Its tassel is geometry/fez.js's, hung on by
+ * geometry/taxi.js, because it swings.
+ */
+export function fezGeometry() {
+  const { base, top, high } = FEZ;
+  const turned = (points, name) => paint(new THREE.LatheGeometry(points.map(([x, y]) => new THREE.Vector2(x, y)), 48), name);
+  const wall = (y) => base + (top - base) * (y / high);
+  return join([
+    // Rounded over at the top, as felt is off its block.
+    turned([[wall(0.06), 0.06], [wall(0.3), 0.3], [wall(0.55), 0.55], [wall(0.79), 0.79], [top - 0.004, high - 0.04], [top - 0.03, high - 0.01], [top - 0.07, high], [0.2, high + 0.005], [0.0001, high + 0.005]], 'fezFelt'),
+    turned([[base - 0.03, 0], [base + 0.015, 0.01], [base + 0.02, 0.05], [base + 0.01, 0.085], [wall(0.1) - 0.01, 0.1]], 'fezHem'),
+    // The stalk the cord is tied to.
+    turned([[0.075, high - 0.01], [0.075, high + 0.05], [0.05, high + 0.085], [0.0001, high + 0.095]], 'fezTassel'),
+  ]);
+}
+
 /**
  * The hats by their shop ids. Each is about the middle of the underside of its brim, at the same size, so that
  * one `dressRoof` (geometry/taxi.js) puts any of them on any head.
  */
-export const HATS = Object.freeze({ sombrero: sombreroGeometry, beanie: beanieGeometry, cowboy: cowboyHatGeometry, dog: dogCapGeometry, mohawk: mohawkCapGeometry });
+export const HATS = Object.freeze({ sombrero: sombreroGeometry, beanie: beanieGeometry, cowboy: cowboyHatGeometry, dog: dogCapGeometry, mohawk: mohawkCapGeometry, fez: fezGeometry });
