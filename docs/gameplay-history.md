@@ -183,6 +183,42 @@ that is the one thing that should be under way before the bubble speaks.
 
 Now: [Speech bubbles](gameplay.md#speech-bubbles).
 
+**Until 2026-12-28 a line was a glass card in one fixed dock, with a tag on the talker (`?bubblepaper=classic`).** The
+Figma file's "bubble-ui" card: a caps title saying who is talking over a bold line, at the HUD's x0.652. The torn paper replaced it for
+everyone but the backstory and the New Move card. What it did:
+
+**Docked, with a tag on the talker.** The card is liquid glass: a 58% white over a heavy blur (20px,
+saturation and brightness lifted, so the city behind reads as a soft wash of colour rather than
+street), black type, a soft shadow, and a 1px rim that glints brightest at the top-left corner and a
+little at the bottom-right, with a faint glint that slowly traces the top rim (a 4-second pass, then 2.5 seconds of rest). The tag on the talker stays an opaque white disc with a dark outline.
+`?bubbleglass=classic` is the near-opaque white card it replaced. The thing a line is about — the garage, the rider, the race — is written `{garage}`
+in its source and called out in yellow type with a black outline (bare yellow on white is
+unreadable; the outline is what carries it), with one wiggle as its last letter lands.
+`?bubblestyle=classic` is the see-through black card with white type it replaced;
+`?bubblestyle=card` is the white Figma card. Every line types
+itself out behind a caret, dispatch and the racer included, and the card grows with the line rather
+than standing at its finished width; its left edge is pinned where the finished card's will be, so
+the text never shifts and the line ends centred. Picked from a round of eight looks (radio ticker,
+arcade portrait, subtitle, frosted glass, comic sticker, dash-radio LCD, speaker colour, white card). The words sit in one fixed slot, centred at the bottom with its
+lower edge 24px over the top of the Loco Mode fuel arc, and never move: a card there rises in, holds,
+and sinks away. A second card up at the same time stacks above the first. (The first build docked it
+at the top under the cash and stars; Tyler moved it down, which also puts "Hold to floor it" right
+over the pedal it means.) What the card used to stand on gets a **tag** instead: a 24px white
+disc with three typing dots and a pointer, pinned to the talker (the racer, the police car dispatch is
+talking from, the taxi the robber is in) or to the thing being pointed out (the rider's crystal, the gas
+pedal). Off screen the tag waits at the edge pointing at it, the same way the card used to. The card is
+wider than it was (300px against 178), so most lines fit on one line and it stays a short strip.
+
+Why: a card pinned to a car was the biggest moving thing on the screen, stood on the road the player was
+steering through, and slid around the glass after anything that drove out of frame (Tyler, 2026-10-20:
+"they get in the way and move a lot"). The tag keeps the one job pinning did well, saying *which* one is
+talking, which matters most for the racer now that its roof flag is gone. `?bubbles=dock` drops the tag; `?bubbles=classic` is the pinned card.
+
+The racer's "Yep" and "Nope" were cards of their own stacked under it, lined up with its left edge (Tyler: "Stack em
+vertical, left aligned with the speech bubble; style both like speech bubbles"). Each popped in under the stack and lifted the card
+by the room it took, on a slightly under-damped spring (`REPLY_*` in game/speech.js; Tyler: "Yep pops up and it pushes that up, and
+then Nope pops up and that pushes it up further").
+
 **Until 2026-10-24 the docked card was a near-opaque white (`?bubbleglass=classic`):** 90% white
 over a 12px blur, with a hairline ring for an edge. At 90% the blur was all but invisible; Tyler
 asked for something closer to iOS liquid glass, so the white came down to 58%, the blur up to 20px,
@@ -971,7 +1007,24 @@ target, no board change, standing outside the bank all run.
 
 ### Dispatch breaks in
 
-Now: [Dispatch breaks in](gameplay.md#dispatch-breaks-in).
+**Cut 2026-12-28 (`?copchat=classic`), with the cops' other bubbles.** See [the bank job](gameplay.md#the-bank-job). What it did:
+
+`game/radio.js`. A beat after the robber's line is cleared, a [bubble](gameplay.md#speech-bubbles) pinned on
+the robbery's cop car nearest the bank: "POLICE DISPATCH / 10-65 in progress!" The police come in
+just off screen near the bank, so the call usually opens waiting at the screen's edge with its
+pointer aimed at them — the first word the player gets about which way the police are coming from.
+Under `?copchat=classic` (#492), a patrol cruiser that loses the taxi also says "POLICE / Lost the
+suspect. Resuming patrol." from its own roof; by default the chase ends with the bar going dark.
+
+The robber's line says *who* got in; this says what it means — the police are coming.
+
+It is the same bubble as the tutorial's, minus everything that asks something of the player:
+
+- **No spotlight.** The getaway's clock has just started; dimming the city over the
+  getaway spends it.
+- **No tap.** `pointer-events: none`, and it leaves on its own after `RADIO_LINGER` (3.2s of game
+  time, so a pause holds it). The next tap is on the road, routing the getaway, and a bubble that
+  caught it would cost the second this event is about.
 
 It was pinned on the taxi at first, which read as the taxi calling the police on itself. Under
 `?copchat=classic`, a patrol cruiser that loses the taxi also says "POLICE / Lost the suspect.

@@ -836,6 +836,12 @@ the gap above a rider's head that the meter's plate was tuned to.
 
 [Current](rendering.md#the-outburst-bubble--geometrycursebubblejs).
 
+**Until 2026-12-28 it was a jagged comic oval in the VIP's purple with a dark outline (`?bubblepaper=classic`).** **The purple is the mass, not the border**: as a border the identity is 2px of
+rim while 57px of blank paper carries nothing. Filled, the silhouette itself says *that was your
+VIP*, and the marks read white-on-purple, which is the higher-contrast way round at 7px a glyph. The
+outline was an enlarged copy of the silhouette, offset in world units per axis: the bubble is nearly twice as wide as it is tall, so
+one scale factor would draw a border half as thick at the top as at the sides.
+
 The VIP purple was the border first, which put the identity in 2px of rim while 57px of blank paper
 carried nothing. The strokes grew from 0.2 to 0.24 when the fill and border swapped.
 

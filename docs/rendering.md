@@ -5776,8 +5776,9 @@ History: [the markers it replaced](rendering-history.md#the-fare-marker--gamefar
 
 ### The outburst bubble — `geometry/cursebubble.js`
 
-What a [VIP](gameplay.md#vip-pickups) says on their way out of a cab that didn't make it: a jagged
-comic bubble with `%#&@!!` in it, riding over the rider for the two seconds of their bail.
+What a [VIP](gameplay.md#vip-pickups) says on their way out of a cab that didn't make it: a red scrap of torn
+paper with `%#&@!!` on it, riding over the rider for the two seconds of their bail. It is the shape everyone's
+[speech](gameplay.md#speech-bubbles) is on, in the world instead of on the glass (`scrapOutline`).
 
 **It is drawn in the screen plane, by a constant.** The camera never rotates, so facing it is one
 quaternion built once out of `RIGHT` and `VIEW_DIR` — `BILLBOARD`, which lives in `game/camera.js`
@@ -5798,30 +5799,29 @@ smudge and a five-armed star is a mark. The whole thing is ~57px wide at play zo
 comfortably the largest thing the game ever puts over a rider, and it is meant to be: it is on
 screen for two seconds and it is the only notice a player gets that a fare has just walked.
 
-Three flat layers back to front — a dark outline, the VIP's own purple filling the whole shape, then
-the grawlix in white — each `unlitMaterial`, `depthWrite: false`, ordered by `renderOrder` above the
-crystal's own pair. **The purple is the mass, not the border**: as a border the identity is 2px of
-rim while 57px of blank paper carries nothing. Filled, the silhouette itself says *that was your
-VIP*, and the marks read white-on-purple, which is the higher-contrast way round at 7px a glyph. The
+Three flat layers back to front — the paper's white fibres, its red face, then
+the grawlix in the same white — each `unlitMaterial`, `depthWrite: false`, ordered by `renderOrder` above the
+crystal's own pair. **The red is the mass, not the border**: at this size a rim is 2px, and a light mark on a saturated field is
+the higher-contrast way round at 7px a glyph. The
 strokes are 0.24, because light marks on a saturated field need more body than
 dark ones on a pale one to read at the same weight.
 
-The outline is an enlarged copy of the same silhouette rather than an inverted hull: a hull is a
-*volume* trick, and on a flat shape the enlarged copy's back faces point away from the camera and
-draw nothing at all. Its offset is in world units per axis, for the reason [the plumbob's
-rim](#the-pie--geometrydiamondjs) gives — the bubble is nearly twice as wide as it is tall, so
-one scale factor would draw a border half as thick at the top as at the sides.
+The fibres are a bigger scrap with a tear of its own (`scrapOutline(FIBRE)`) rather than an inverted hull: a hull is a
+*volume* trick, and on a flat shape its back faces point away from the camera and draw nothing at all.
 
 **The tail is a rim point, not a triangle stuck on the bottom.** The silhouette is one closed
-polygon of alternating spikes and notches with a single long spike pointing down, and it is drawn as
-one fan from the centre — so no two triangles overlap. Two overlapping translucent triangles are
+polygon, the torn edge with one long spike pointing down, and it is drawn as
+one fan from its middle — so no two triangles overlap. Two overlapping translucent triangles are
 invisible at full opacity and then paint a bright seam across the shape as it fades out, which is
 exactly when someone is looking at it. Every triangle is hand-wound counter-clockwise seen from +Z
 and `tools/probe.mjs` checks the sign of the normal computed *from that winding*, on every face of
 all three layers — the lesson the [roadworks ramp](#roadworks--gameroadworkjs-geometryroadworksjs)
 paid for, and the one the courier pad's first winding check learned one layer further down.
 
-History: [the purple border](rendering-history.md#the-outburst-bubble--geometrycursebubblejs).
+The spike's tip is where it always was (`TAIL_DROP`), so the lift over the rider's head did not change; the sheet hangs `SCRAP_DOWN` lower
+to keep the tail short.
+
+History: [the purple comic bubble](rendering-history.md#the-outburst-bubble--geometrycursebubblejs) (`?bubblepaper=classic`).
 
 ### Car motion
 
