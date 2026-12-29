@@ -27255,16 +27255,16 @@ let chopperOrder; // likewise
   }
 
   // Santa's snow (weather.js `snowIn`): called in with the offer, it covers the far corner of the
-  // island inside the 20 s break.
+  // island before the presents melt, and not all at once (Tyler, 2026-12-29: "almost an instant white out").
   {
     const wt = createWeatherTurn({ pick: () => 0.1, kind: 'sun' });
     wt.begin();
     wt.snowIn(60);
     let secs = 0;
     const corner = (s) => weatherCoverAt(wt.front, wt.state.depth, -s * wt.front.x, -s * wt.front.z);
-    while (secs < 30 && corner(1.4) < 0.6) { wt.update(0.1); secs += 0.1; }
-    check('santa snow: the far corner is snowed in inside the break',
-      secs <= BREAK_SECONDS && wt.state.kind === 'snow', `${secs.toFixed(1)}s to cover 0.6 at the far corner`);
+    while (secs < 90 && corner(1.4) < 0.6) { wt.update(0.1); secs += 0.1; }
+    check('santa snow: it builds through the break and the collecting, and the far corner is snowed in by the end',
+      secs > BREAK_SECONDS && secs <= BREAK_SECONDS + COLLECT_SECONDS && wt.state.kind === 'snow', `${secs.toFixed(1)}s to cover 0.6 at the far corner`);
   }
 
   // Live: the bank rider turns up off duty with the kerb shut, and is gone when the shift starts.

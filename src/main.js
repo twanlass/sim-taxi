@@ -3522,9 +3522,9 @@ const plow = createPlow({
   }) : null,
   // Not until there is a good cover to clear (Tyler, 2026-12-02: "let's not spawn the snowplow until
   // there's a good snow cover on the ground"). In an Arcade snow spell that is the cover at the
-  // middle of the city, so the snow has spread over about half of it: 77 s into the spell from a
-  // start 0.7 of the way to a corner (measured off `coverAt`), so a 70-130 s spell gets it about half
-  // the time and one snow spell rolled after another always does. A Snow Day opens on 0.6 and never waits.
+  // middle of the city, so the snow has spread over about half of it: ~115 s into the spell from a
+  // start 0.7 of the way to a corner (measured off `coverAt`), so a 180-240 s spell always
+  // gets it, for its second half. A Snow Day opens on 0.6 and never waits.
   blocked: () => Boolean(shot) || traffic.taxi.staged
     || (weatherTurn !== null ? weatherTurn.coverAt(0, 0) : snow?.state.level ?? 0) < PLOW_COVER,
 });
