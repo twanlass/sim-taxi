@@ -195,7 +195,7 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?texticons=classic` | Speech lines without their inline pictures (the robo-taxi after "rolling toasters" in the backstory) | | ported | [gameplay.md](gameplay.md#speech-bubbles) |
 | `?titleintro=blur` | The title's city fades up out of black blurred, the menu fades in and then the blur clears, instead of a sharp city with only the menu fading in | | n/a | [gameplay.md](gameplay.md#the-title-screen) |
 | `?titleintro=classic` | The title menu and a sharp city are both on screen the moment the black lifts, with no fade at all | | ported | [gameplay.md](gameplay.md#the-title-screen) |
-| `?titlewords=classic` | The title's Play, Settings and Credits as a flat list down the left over a camera sliding across the city, instead of letters standing in its streets | | web only | [gameplay.md](gameplay.md#the-title-screen) |
+| `?titlewords=classic` | The title's Play, Settings and Credits as a flat list down the left over a camera sliding across the city, instead of letters standing in its streets | | ported | [gameplay.md](gameplay.md#the-title-screen) |
 | `?titlecam=reel` | The title screen's backdrop jump cuts between landmarks (court, skatepark, L, burger joint) under the flat menu, and Play cuts to the depot | | n/a | [gameplay.md](gameplay.md#the-title-screen) |
 | `?titlecam=classic` | The flat menu, over one slow ellipse round the middle of the city | | ported | [gameplay.md](gameplay.md#the-title-screen) |
 | `?splashsound=classic` | The startup screen plays silent, as it first shipped, rather than with the landing, bounce and Loco sounds | | ported | [gameplay.md](gameplay.md#the-startup-screen) |

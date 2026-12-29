@@ -168,6 +168,7 @@ final class Game {
     /// pan, `cameraTakenOver`, the idle return, the rides home and the lower rungs of the camera list.
     /// main.js's title rungs: the slide behind the menu and the backstory's shot (Game/TitleCam.swift).
     let titleCam = TitleCam()
+    var titleWords: TitleWords? { titleCam.words }
     private(set) lazy var mapCamera = MapCamera(
         controller: camera, clientHeight: { [unowned self] in self.viewSize.y }, aspect: { [unowned self] in self.aspect },
         taxi: { [unowned self] in XZ(x: self.traffic.taxi.x, z: self.traffic.taxi.z) },
@@ -448,6 +449,9 @@ final class Game {
         if let ourl = Bundle.main.url(forResource: "opening", withExtension: "json") {
             let data = try OpeningData.load(ourl)
             burgerSite = data.burger
+            if let kit, !Days.storyKept {
+                titleCam.words = TitleWords(kit: kit, traffic: traffic, plans: data.title, reducedMotion: Game.reducedMotion())
+            }
             if let site = data.garage {
                 fx?.garage?.useDoor(rest: data.doorRest, head: data.doorHead)
                 garageSite = site
@@ -1374,7 +1378,13 @@ final class Game {
         boats?.update(dt)                                    // L9693
         drawbridge?.update(dt, traffic.cars)                 // L9695
         snapArmsOnCue(dt)
-        roadwork?.update(dt, taxi, traffic.cars, fares?.occupiedSpots().map { (i: $0.i, j: $0.j) } ?? [])   // L9699-9708
+        let titleHolds = flow?.parked() ?? false
+        titleWords?.hold(titleHolds)
+        titleWords?.update(dt)
+        // Not under the title's words: a trench has no business opening through a letter (main.js).
+        if titleWords == nil || !titleHolds {
+            roadwork?.update(dt, taxi, traffic.cars, fares?.occupiedSpots().map { (i: $0.i, j: $0.j) } ?? [])   // L9699-9708
+        }
         flatbed?.update(dt, taxi, traffic.cars)
         boxSpill?.update(dt, traffic.cars)
         if let gs = graveSmash {                             // main.js `knockGraveMarkers`, `wallRubble.update`
