@@ -25033,7 +25033,7 @@ let chopperOrder; // likewise
     const painters = walk(src).filter((f) => !f.endsWith('palette.js') && !f.endsWith('riverwater.js'))
       .filter((f) => /PALETTE\.(pondWater|pondShallow|riverWater|riverDeep)\b/.test(fs.readFileSync(f, 'utf8')));
     const unpatched = painters.filter((f) =>
-      !/import\s*\{[^}]*\bpatch\w*Water\b[^}]*\}\s*from\s*'\.\/riverwater\.js'/.test(fs.readFileSync(f, 'utf8')));
+      !/import\s*\{[^}]*\bpatch\w*Water\b[^}]*\}\s*from\s*'(?:\.\.?\/)+(?:city\/)?riverwater\.js'/.test(fs.readFileSync(f, 'utf8')));
     check('water: every file that paints with a water colour patches it with the shared shader',
       painters.length > 0 && unpatched.length === 0,
       unpatched.length ? unpatched.map((f) => path.relative(src, f)).join(', ') : `${painters.length} files`);

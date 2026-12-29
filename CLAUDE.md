@@ -36,6 +36,7 @@ about to change.
 | [docs/talk.md](docs/talk.md) | The talk at `/talk/` — slides that turn into the live game |
 | [docs/breakdown.md](docs/breakdown.md) | Breakdown videos: `tools/breakdown/` films, captions and encodes one |
 | [docs/workshop.md](docs/workshop.md) | The model workshop at `/workshop/` — a vehicle or landmark on a bench, with a chat that edits its source live |
+| [docs/landmarks.md](docs/landmarks.md) | Building a landmark: the six reference models, the rules (embody the building, one big idea, few colours, true scale, one lot), how to shoot one |
 | [docs/ios.md](docs/ios.md) | The App Store build: the WKWebView shell, the custom URL scheme, `window.__native` |
 
 ## Commands
