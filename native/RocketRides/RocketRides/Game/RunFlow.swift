@@ -639,6 +639,8 @@ final class RunFlow {
     var paperLands: () -> Bool = { false }
     /// The next live frame says that a shift has started, whatever the bar last drew.
     func cueShift() { waveOnBreak = true }
+    /// It has been said already (`Game.leaveForShift`).
+    func dropShiftCue() { waveOnBreak = false }
 
     /// The card waits `ms` from now: a missed shift with a shot of its own (Game/NearMiss.swift).
     func holdBanner(_ ms: Double) { crashBannerAt = timers.now + ms }
