@@ -3521,6 +3521,8 @@ export function createFareSystem(rng, scene, {
     colorOf,
     repaintDropoffs,
     carrying,
+    /** Who a fare is: the look of its rider, then of any friends (geometry/people.js). Empty under `?people=classic`. */
+    looksOf: (fare) => [fare.slot.passenger.standing?.lookNow?.(), ...(fare.party > 1 && fare.slot.party ? fare.slot.party.looks() : [])].filter(Boolean),
     waiting,
     waitingAll,
     /** Where a rider is standing: `{ x, z }` on the kerb. */

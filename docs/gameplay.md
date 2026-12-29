@@ -5876,11 +5876,18 @@ One the player sets off also has `tap: true`, and a line in `ITEM_FIRE` (`main.j
 
 ### What the taxi is carrying
 
-Right of the stick, on its centre line and just past where a thumb can put it: a head for the rider aboard, and beside it the
-package or the food (`#cargo-dock`). Tyler, 2026-12-28: "like super obvious all the things that you currently have". The
-rider's icon (`game/ridechip.js`) is the glyph they wore on the kerb, drawn flat from the same outlines and in the color
-their drop-off wears: a head each for a group, the bolt, the star. A load with nobody aboard stands in their place. Upright
-the two stack over the brake, and with no stick they are right of the gas.
+Right of the stick, on its centre line and just past where a thumb can put it: a portrait of the rider aboard, and beside it the
+package or the food (`#cargo-dock`). Tyler, 2026-12-28: "like super obvious all the things that you currently have". A load
+with nobody aboard stands in their place. Upright the two stack over the brake, and with no stick they are right of the gas.
+
+**The portrait** (`game/ridechip.js`; Tyler, 2026-12-29: "a little close-up headshot of the [rider] we currently have ...
+moving and animating like a little avatar") is the rider's own figure in the look they stood on the kerb in, cropped to head
+and shoulders over a disc in the color their drop-off wears. `fares.looksOf(fare)` says who that is: a group is all of them
+in one wider frame, the thrill seeker is the toaster, the celebrity the TV, a robber wears the mask. `ridePose` turns what the
+taxi is doing into a pose: they look about, lean out of corners, throw their arms up on Loco and in the air (the crop pulls
+back for the hands), and flinch and scowl at a hit. It is a small WebGL canvas like the cargo box's, with lights of its own
+so a face reads at midnight; the black line round each figure is the same mesh drawn eight times in black a pixel or two off.
+`?riderchip=classic` keeps the flat glyph they wore on the kerb.
 
 **The extra life** (`life`, `game/extralife.js`; Tyler, 2026-12-27: "like a ghost version of you is dying and going to
 heaven, and then a new taxi is sort of spawned in place") is the second chance *after* a wreck. The crash happens in

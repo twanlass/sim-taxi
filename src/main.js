@@ -12874,7 +12874,9 @@ function tick() {
   // game/farepointers.js. The waiting riders get one too now that the chips are gone, which is
   // what keeps an off-screen fare findable at all.
   const aboard = fares.carrying();
-  rideChip.update(aboard, aboard && fares.colorOf(aboard));
+  const cab = traffic.taxi;
+  rideChip.update(aboard, aboard && fares.colorOf(aboard), aboard && fares.looksOf(aboard),
+    { yaw: cab.yaw, speed: cab.v, loco: boost.state.held && cab.v > 6, air: airborneHeight(cab), hp: cab.hp });
   // `?roboclaim=classic`: a rider a robo-taxi is after points in its cyan off-screen too, so a robot
   // heading for one of your riders shows from the edge of the frame (Tyler, 2026-11-27).
   // `farePointers` reads a THREE.Color (`getHexString`), so the cyan is one too — a palette hex
