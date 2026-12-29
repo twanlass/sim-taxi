@@ -4,6 +4,7 @@ import { bakeColor, setFinish, softenNormals, propMaterial, FINISH } from '../ut
 import { color } from '../palette.js';
 import { SILL_Y } from './wheels.js';
 import { skin, inset, slab, arc } from './loft.js';
+import { card, lettering } from './lettering.js';
 
 // The street taxi, second pass: the garage's close-up car (src/garage/taximid.js) at street density.
 // The same outlines, lofted with a tenth of the triangles, so the hood, the trunk, the greenhouse and
@@ -537,6 +538,24 @@ export function streetParts(T = STREET) {
 /** Where the live taxi's lamps light: the round ones on its nose and tail, and the indicators. */
 export const STREET_LAMPS = { x: 1.7, y: 1.25, z: 0.61, turnY: 0.99, turnZ: 0.6 };
 
+/**
+ * The taxi's license plate, the garage close-up's own (`plate` in garage/taximid.js): cream in a navy rim,
+ * CLOUD CITY over NO BRKS. `x` is the face it is screwed to, `e` the end of the car it looks out of.
+ * Each layer stands 0.01 proud of the one under it.
+ */
+function licensePlate(e, x, y) {
+  const w = 0.56;
+  const h = 0.26;
+  const lay = (g, out, name) => paint(g.rotateY(e * PI / 2).translate(e * (x + out), y, 0), name, FINISH.PAINT);
+  const words = (text, cap, wide, up) => lay(lettering(text, cap, wide).translate(0, up, 0), 0.04, 'plateNavy');
+  return [
+    block(0.03, h, w, 0.012, e * (x + 0.005), y, 0, 'plateNavy', FINISH.PAINT),
+    lay(card(w - 0.035, h - 0.035, 0.02), 0.03, 'taxiSign'),
+    words('CLOUD CITY', 0.032, 0.3, 0.077),
+    words('NO BRKS', 0.115, 0.46, -0.028),
+  ];
+}
+
 /** A rounded bar swept round the end of the car, two overriders and the plate. */
 function bumperParts(T, e) {
   const h = T.bumper;
@@ -550,11 +569,14 @@ function bumperParts(T, e) {
   return [
     paint(bar, 'bumperChrome'),
     ...[-0.42, 0.42].map((z) => block(0.1, h * 2 + 0.1, 0.13, 0.03, e * 1.9, 0.8, z, 'bumperChrome')),
-    box(0.03, 0.2, 0.5, e * 1.905, 0.82, 0, 'taxiSign'),
+    ...licensePlate(e, 1.89, 0.82),
   ];
 }
 
 // --- What the garage bolts on -----------------------------------------------------------------------
+
+/** How far out along the ram bar its two big spots stand. */
+const SPOT_Z = 0.62;
 
 /** The garage's frame bar: a hoop round each headlight and the grille, over a heavy folded bumper. */
 export function streetBar(T, level) {
@@ -563,7 +585,8 @@ export function streetBar(T, level) {
   const HI = T.barUp;
   const r = T.barTube;
   const I = 'partIron';
-  const side = (z) => [[1.74, 0.86, z], [X - 0.06, 1.0, z], [X - 0.04, HI - 0.12, z]];
+  // The hoop's cut ends stop inside the angled bumper ends; any further back or out and they poke past the corners.
+  const side = (z) => [[X - 0.1, 0.84, z * 0.957], [X - 0.06, 1.0, z], [X - 0.04, HI - 0.12, z]];
   const z = 0.92;
   const parts = [
     tube([...side(-z), [X, HI, -0.78], [X, HI, 0], [X, HI, 0.78], ...side(z).reverse()], r, I, 7, 26),
@@ -577,12 +600,17 @@ export function streetBar(T, level) {
       for (const g of lamp) parts.push(g.rotateY(-s * 0.36).translate(X - 0.05, 0.82, s * 0.7));
     }
   }
-  parts.push(block(0.3, T.barHeavy, 0.94, 0.04, X + 0.02, 0.8, 0, I), box(0.03, 0.2, 0.5, X + 0.185, 0.8, 0, 'taxiSign'));
-  if (level >= 2) {
-    parts.push(tube([[X, HI, -0.42], [X + 0.02, HI + 0.17, -0.34], [X + 0.02, HI + 0.17, 0.34], [X, HI, 0.42]], r, I, 7, 12));
-  }
+  parts.push(block(0.3, T.barHeavy, 0.94, 0.04, X + 0.02, 0.8, 0, I), ...licensePlate(1, X + 0.17, 0.8));
   if (level >= 3) {
-    for (const lz of [-0.24, 0, 0.24]) parts.push(rod(T.fog * 1.05, 0.09, 'x', X + 0.05, HI + 0.17, lz, 'bumperChrome', undefined, 14), dome(T.fog * 0.8, 0.035, X + 0.096, HI + 0.17, lz, lit('partFog')));
+    // Two big spots standing on the bar, one at each end (Tyler, 2026-12-28). There were three small ones
+    // squeezed into a raised hoop in the middle. Dark cans, so the chrome round the glass is what reads.
+    const R = T.fog * 1.7;
+    const y = HI + r + 0.045 + R;
+    for (const z of [-SPOT_Z, SPOT_Z]) {
+      parts.push(block(0.1, 0.16, 0.13, 0.02, X, HI + r + 0.03, z, I));
+      parts.push(rod(R * 0.72, 0.14, 'x', X - 0.03, y, z, I, undefined, 20, R * 0.96));
+      parts.push(rod(R, 0.05, 'x', X + 0.06, y, z, 'bumperChrome', undefined, 20), dome(R * 0.8, 0.05, X + 0.086, y, z, lit('partFog')));
+    }
   }
   return merge(parts);
 }
