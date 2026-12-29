@@ -150,7 +150,7 @@ final class CarDamage {
         rig.hits += 1
         if let hood = rig.hood { hood.v -= BOOT_HIT_KICK }
         if let boot = rig.boot { boot.v -= BOOT_HIT_KICK }
-        if !car.isTruck && traffic.modelOf(car) != "westfalia" {
+        if !car.isTruck && !["westfalia", "police"].contains(traffic.modelOf(car) ?? "") {
             if end > 0 && rig.hood == nil { rig.hood = lid(HOOD_REST) }
             if end < 0 && rig.boot == nil { rig.boot = lid(BOOT_REST) }
         }

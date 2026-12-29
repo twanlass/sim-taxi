@@ -3789,3 +3789,13 @@ and through the cones, 95 hits: state within 1.2e-13, matrices within 2.9e-8.
 
 **Still web only and on by default**: the taxi's chipped paint ([traffic.md](traffic.md), `?taxidamage=classic`). It is worked
 out (`TaxiDamageRig.wear`) and nothing draws it, since it needs lines in `Shaders.metal`.
+
+**The police car** ([traffic.md](traffic.md#cop-cars-in-ambient-traffic)): two pools of its own in the kit, `carPolice` and
+`carPoliceWheels`, grafted with their ghost outline's (`policeGhostBodyMask`, `policeGhostWheelMask`, `policeGhostRim`), and
+`Mesh.carPolice`/`.carPoliceWheels` in `Sim/Vehicles.swift`: `modelOf` answers `"police"` for a cop, `bodyMeshFor` and
+`wheelMeshFor` pick the pair, the ordinary bumpers and the old `carPoliceCab` are written at nothing, and `countCops` draws the
+pair to the whole fleet only while a cop is out, as the web's `copLive` does. The patrol cruiser wears a traffic car here, so it
+is the same pool, and its outline is traced from the police pool. The kit's three `police-cruiser` shells and the siren pods
+were rewritten in place (`kitgraft.mjs --swap ... --still`: a pool the traffic writes every frame has to be dumped with the
+frames stopped). Sim and Game compile on Linux; nothing was drawn on a device. The donut shop's parked cruiser is in `city.bin`
+and is still the old car until the next city bake.

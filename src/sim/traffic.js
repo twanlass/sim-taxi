@@ -5266,6 +5266,8 @@ export function createTraffic(
     copMesh.count = 0;
     copWheelMesh.count = 0;
     classicMeshes.police = copMesh;
+    // The ghost outline masks a car's wheels from the mesh that draws them (game/carghosts.js).
+    copMesh.userData.wheels = copWheelMesh;
   }
   /** Whether any cop car was drawn as an instance this frame. Set by `writeAmbient`. */
   let copLive = false;
