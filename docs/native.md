@@ -2434,11 +2434,21 @@ the line's width) is over 0. `Renderer.additive` lays it down `normal`, on the t
 pipeline is built. The robo-taxis' and the race rival's lines stay bands.
 
 The line, the disc and the drop-off's arrow wear the rider's own colour in a timed shift (`FareSystem.tripHue`). Settings has
-a **Drop-off path** row on the iPhone under Ink (Rider color, Yellow, Old band), kept in `simTaxi.dropPath` and live, so a
-ride on screen changes with the game paused behind the page. `-pathline rider|yellow|band` holds one for a launch. The Apple TV
-draws Rider color and has no row.
+a **Drop-off path** row on the iPhone under Ink (Torn paper first since #1136, then Rider color, Yellow, Old band), kept in `simTaxi.pathStyle` and live, so a
+ride on screen changes with the game paused behind the page. `-pathline paper|rider|yellow|band` holds one for a launch. The Apple TV
+has no row.
 
 **Proof**: the `line` of `tools/faretrace`'s `path` section is the drawn points and the deck's height under each.
+
+## The torn paper route (port of #1136)
+
+The default drop-off path: a strip of yellow paper that falls apart into scraps toward the drop-off (`PAPER` in
+game/routeline.js). `RouteLine.setPaint(.paper)` lays the band's ribbon `PAPER_HALF` wide down the lane, unwiggled, bent to
+the disc and over the decks like the line, and hands the shader `uPaint` (`pond.w`) as *minus* that half-width, since the
+band's four uniform slots are full: over 0 is the painted line, under 0 the paper. The scraps are a branch of the band's
+fragment in Shaders.metal, the web's `uPaper` branch line for line, with `PAPER`'s numbers written in. The row is
+Torn paper, Rider color, Yellow, Old band, now kept in `simTaxi.pathStyle` so a phone that had stepped the old row lands
+on the new default. `-pathline paper` holds it. The Apple TV has no row and draws the paper.
 
 ## The ink looks (`Render/Ink.h`, `Render/Ink.swift`, port of #1015)
 

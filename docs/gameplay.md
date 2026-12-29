@@ -2053,7 +2053,7 @@ comes up to it. The strip is the nearest fifth of the way ahead, and the way ahe
 units, about a phone's width of road, so a long ride falls apart on screen. All of it is in the
 band's shader, on a ribbon 1.9 wide that rides the bridge decks and runs up to the disc's rim like the
 painted line. It is yellow whoever is aboard; the disc still wears the rider's colour. Santa keeps the
-candy cane. The app still draws the painted line. The **Drop-off path** row in Settings (`pathStyle`)
+candy cane. The **Drop-off path** row in Settings (`pathStyle`)
 steps through Torn paper, Rider color, Yellow and Old band, and a ride on screen changes at once.
 
 **Before it, one hand-painted line** (`LINE`; Tyler, 2026-12-26: "a painted line
