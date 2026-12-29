@@ -2783,7 +2783,7 @@ clone could not resolve the older commits.
 | `Game/RepairStorm.swift` | `src/game/repairstorm.js`, `src/geometry/repairstorm.js` | b9ce1cb |
 | `Game/GarageDeck.swift`, `PackOpening.swift`, `UI/GarageMenuView.swift` | `src/game/garagecards.js`, `src/game/packopening.js` | 8812dd71 |
 | `Game/TaxiParts.swift`, `Game/TaxiMesh.swift` (`wear`), `tools/kit.mjs` (the fitted parts) | `src/geometry/taxiparts.js`, `src/geometry/streettaxi.js`, `src/geometry/taxi.js` (`setParts`) | f3dcb872 |
-| `Game/Upgrades.swift`, `PartSprings.swift`, `Tumble.swift`, `StreetParts.swift`, `RiderFall.swift`, `Magnet.swift`, `Ejector.swift`, `Jet.swift`, `Goose.swift`, `OilSlick.swift`, `Squawk.swift`, `SlideSparks.swift`, `Disco.swift`, `FakeSiren.swift`, `Mohawk.swift`, `PaintTrail.swift`, `ExtraLife.swift`, `PartsRig.swift`, `PartsMesh.swift`, `PartsWire.swift`, `tools/partstrace` | `src/game/upgrades.js`, `src/game/streetparts.js`, `src/game/tumble.js`, `src/game/magnet.js`, `src/game/ejector.js`, `src/game/jet.js`, `src/game/riderfall.js`, `src/game/goose.js`, `src/game/oilslick.js`, `src/game/squawk.js`, `src/game/slidesparks.js`, `src/game/disco.js`, `src/game/mohawk.js`, `src/geometry/mohawk.js`, `src/game/sparkles.js`, `src/game/painttrail.js`, `src/util/gputrail.js`, `src/geometry/paintpipe.js`, `src/game/extralife.js`, `src/geometry/halo.js`, `src/geometry/taxi.js` (`buildUpgrades`), `src/geometry/flex.js`, `src/geometry/mirrorball.js`, `src/geometry/boxingglove.js`, `src/geometry/magnet.js`, `src/geometry/oilplate.js`, `src/geometry/rooftoys.js`, `src/geometry/ejectorseat.js`, `src/geometry/jetengine.js` | 9cf009d1 |
+| `Game/Upgrades.swift`, `PartSprings.swift`, `Tumble.swift`, `StreetParts.swift`, `RiderFall.swift`, `Magnet.swift`, `Ejector.swift`, `Jet.swift`, `Goose.swift`, `OilSlick.swift`, `Squawk.swift`, `SlideSparks.swift`, `Disco.swift`, `FakeSiren.swift`, `Mohawk.swift`, `Fez.swift`, `PaintTrail.swift`, `ExtraLife.swift`, `PartsRig.swift`, `PartsMesh.swift`, `PartsWire.swift`, `tools/partstrace` | `src/game/upgrades.js`, `src/game/streetparts.js`, `src/game/tumble.js`, `src/game/magnet.js`, `src/game/ejector.js`, `src/game/jet.js`, `src/game/riderfall.js`, `src/game/goose.js`, `src/game/oilslick.js`, `src/game/squawk.js`, `src/game/slidesparks.js`, `src/game/disco.js`, `src/game/mohawk.js`, `src/geometry/mohawk.js`, `src/game/sparkles.js`, `src/game/painttrail.js`, `src/util/gputrail.js`, `src/geometry/paintpipe.js`, `src/game/extralife.js`, `src/geometry/halo.js`, `src/geometry/taxi.js` (`buildUpgrades`), `src/geometry/flex.js`, `src/geometry/mirrorball.js`, `src/geometry/boxingglove.js`, `src/geometry/magnet.js`, `src/geometry/oilplate.js`, `src/geometry/rooftoys.js`, `src/geometry/ejectorseat.js`, `src/geometry/jetengine.js` | 9cf009d1 |
 | `Game/CarDamage.swift` | `src/game/cardamage.js` | b6acc948 |
 | `Game/RepairFx.swift` | `src/game/repairfx.js` | 4587615f |
 | `Game/Errands.swift` | `src/main.js`: `routeTo`, `scriptedRouteTo`, `freeStops`, `canRepair`, `canFuel`, `resumeJob`, `divertToParcel`, the depot run's and the lots' hooks (L1669-1855), the picker's package branch, the `detoured` re-plan (L9597), the courier's events (L10148) | f18cf74e |
@@ -3462,6 +3462,7 @@ parts do to the drive. The garage sells them (`PartsWire` sets `Game.shopStock`)
 | `game/fakesiren.js`, `sim/traffic.js` `sirenAsks` | `FakeSiren.swift`, `TrafficUpdate.swift` |
 | `game/slobber.js` | `Slobber.swift` (the drops; the kit's `slobber` pool draws them) |
 | `geometry/dogears.js`, `game/dog.js` | `Dog.swift` (the curves, no kit; `PartsMesh.swift` bends the meshes) |
+| `geometry/fez.js`, `game/fez.js` | `Fez.swift` (the tassel's curve and its springs, no kit; `PartsMesh.swift` hands it over) |
 | `geometry/mohawk.js`, `game/mohawk.js` | `Mohawk.swift` (the bend and its springs, no kit; `PartsMesh.swift` hands over the hair) |
 | `geometry/mirrorball.js` | `MirrorBall` in `PartsMesh.swift` |
 | `game/partloss.js`, `geometry/taxi.js` `trunkLoad` | `PartLoss.swift`, `TaxiDamageRig.trunkLoad` |
@@ -3477,7 +3478,7 @@ against the web's modules: the magnet, the seat, the hood with the motor's hole 
 **One call when a part changes: `game.parts?.wear()`,** after changing `game.parts!.owned` (a `TaxiParts`). It
 calls `setTaxiFit` for the four looks above and hands the rest to the rig, the collisions and the drive.
 
-- **The two coils, the goose's neck, and the dog's ears and tongue and the mohawk's hair are bent on the CPU.** The kit holds them straight, and each frame's shape
+- **The two coils, the goose's neck, and the dog's ears and tongue, the mohawk's hair and the fez's tassel are bent on the CPU.** The kit holds them straight, and each frame's shape
   goes to the renderer as a `TaxiPatch` with positions and normals.
 - **The mirror ball is a color rewrite, not a shader.** A tile is flat and the camera never turns, so a tile is
   one color. A new case in `Shaders.metal` would also turn away the 2017 Apple TV's stored pipelines. The web
@@ -3485,8 +3486,8 @@ calls `setTaxiFit` for the four looks above and hands the rest to the rig, the c
 - **An arc is eight nodes.** The web draws a run of one geometry's index; `tools/kit.mjs` cuts each arc into
   `taxi-magnet-zap-0...7` and `taxi-magnet-beam-0...7`, one shown at a time.
 - **There are four of each hat,** because a node cannot change parents: on the roof, the goose, the ball and
-  the ejector seat. The beanie, the cowboy hat, the dog ears and the mohawk were grafted into the kit (`tools/kitgraft.mjs --worn beanie,cowboy`,
-  `--worn mohawk`, and `--worn dog`, which brings the tongue as a node of its own), so `PartsMesh` puts them on the taxi itself; a full bake has them there already.
+  the ejector seat. The beanie, the cowboy hat, the dog ears, the mohawk and the fez were grafted into the kit (`tools/kitgraft.mjs --worn beanie,cowboy`,
+  `--worn mohawk`, `--worn fez`, and `--worn dog`, which brings the tongue as a node of its own), so `PartsMesh` puts them on the taxi itself; a full bake has them there already.
 - **The monster wheels** are five nodes, `taxi-part-monster-*`, grafted the same way
   (`--worn monster-front-left,monster-front-right,monster-rear-left,monster-rear-right,monster-frame`). `TaxiPartsRig`
   hangs the front pair on the stock wheels so they steer. `Car.ride` stands the taxi up, `Game/Rollover.swift` is

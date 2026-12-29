@@ -6,7 +6,7 @@ import simd
 // the paint are TaxiParts.swift's.
 //
 // The kit holds every mesh with its fitted geometry (tools/kit.mjs fits them once before the dump). The
-// glove's coil, the seat's, the goose's neck, the dog's ears and tongue and the mohawk's hair are bent every frame, so the kit holds them
+// glove's coil, the seat's, the goose's neck, the dog's ears and tongue, the mohawk's hair and the fez's tassel are bent every frame, so the kit holds them
 // straight, and `patches` hands the renderer the bent ones. The web's two arcs hold eight bolts each in one
 // geometry and draw one of them; the kit holds a node a bolt. A hat goes on a head, and a node here
 // cannot change parents, so each of the shop's hats is four: on the roof, on the goose, on the ball and on the ejector seat.
@@ -129,8 +129,8 @@ final class PartsMesh {
         let dogTongue = "taxi-part-dog-tongue"
         tongue = kit.node(dogTongue, under: taxi) ?? kit.node(dogTongue).map { kit.clone($0, under: taxi) }
         if tongue == nil { lost.append(dogTongue) }
-        // The hair hangs under the hat, so it is in every copy of it and hidden with it. A full bake has it put away.
-        for hair in kit.all("taxi-part-mohawk-crest") {
+        // The hair (and the tassel) hangs under the hat, so it is in every copy of it and hidden with it. A full bake has it put away.
+        for hair in kit.all("taxi-part-mohawk-crest") + kit.all("taxi-part-fez-tassel") {
             hair.visible = true
             hair.scale = SIMD3(repeating: 1)
         }
@@ -312,6 +312,7 @@ final class PartsMesh {
     private var coil: Flexible? = nil, chair: Flexible? = nil, neck: Flexible? = nil
     private var dog: [String: Flexible] = [:]
     private var crest: Crest? = nil
+    private var tassel: Flexible? = nil
     private var mirrors: MirrorBall? = nil
     /// The paint in the pipes, and a number that moves with it (Game/PaintTrail.swift).
     var ink: (color: V3, version: Int) = (TRAIL_INKS[0], 0)
@@ -410,6 +411,13 @@ final class PartsMesh {
             let name = "taxi-part-mohawk-crest"
             if crest == nil { crest = bake(name).map { Crest(positions: $0.positions, normals: $0.normals) } }
             if let bent = crest?.bent(rig.crest, way: rig.crestWay) {
+                out.append(TaxiPatch(name: name, positions: bent.positions, normals: bent.normals, version: version))
+            }
+        }
+        if rig.has("fez") {
+            let name = "taxi-part-fez-tassel"
+            if tassel == nil { tassel = bake(name).map { tasselStrap($0.positions, $0.normals) } }
+            if let bent = tassel?.laid(tasselCurve(rig.tassel, way: rig.crestWay)) {
                 out.append(TaxiPatch(name: name, positions: bent.positions, normals: bent.normals, version: version))
             }
         }

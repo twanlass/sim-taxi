@@ -43,6 +43,7 @@ let PARTS: [Part] = [
     Part(id: "cowboy", name: "Cowboy hat", kind: "fun", cost: 8, does: ["Yee-haw,", "partner"], spot: "hat", short: "cowboy hat"),
     Part(id: "dog", name: "Dog ears", kind: "fun", cost: 8, does: ["Comes with", "the tongue"], spot: "hat", short: "dog ears"),
     Part(id: "mohawk", name: "Mohawk", kind: "fun", cost: 8, does: ["Punk", "rocket"], spot: "hat", short: "mohawk"),
+    Part(id: "fez", name: "Fez", kind: "fun", cost: 8, does: ["Comes with", "a tassel"], spot: "hat", short: "fez"),
 ]
 /// What the hats, the disco ball and the ski rack cost: the pay for the shortest ride. The first deck of a run deals one
 /// of them as its fun card, so there is always a card the player can pay for.

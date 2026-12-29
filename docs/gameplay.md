@@ -5595,6 +5595,7 @@ They stay on for the run, but for the three strongest, which [wear out in one sh
 | Cowboy hat `cowboy` | fun | a brown hat with a sheriff's star | $8 |
 | Dog ears `dog` | fun | a hat with floppy ears, and a tongue out from under the hood | $8 |
 | Mohawk `mohawk` | fun | a shaved, studded head with seven pink spikes | $8 |
+| Fez `fez` | fun | a red Moroccan fez with a tassel that swings | $8 |
 | The pack | one a break | two more parts in the deck | $20 |
 
 The stock and the draw are `game/upgrades.js`, with the reasons for each effect's shape. What matters:
@@ -5610,7 +5611,7 @@ The stock and the draw are `game/upgrades.js`, with the reasons for each effect'
 - **The back of the roof holds one part** (Tyler, 2026-12-25): the goose, the disco ball or the ski rack (`spot` in the
   stock). **So does the trunk:** the rider magnet, the ejector seat, the rear spoiler or the rocket engine, which are bolted to the same lid.
   **It rides on one set of wheels:** the chrome ones or the monster ones.
-  **And a taxi wears one hat:** the sombrero, the snow beanie, the cowboy hat or the dog ears or the mohawk.
+  **And a taxi wears one hat:** the sombrero, the snow beanie, the cowboy hat, the dog ears, the mohawk or the fez.
   Buying one takes off whichever is there, with no refund, and that one can be offered again. The card says so
   in red first ("Replaces goose"), and trying one on lifts the old one off until the next card. `?parts=all` puts the chrome wheels, the goose, the magnet, the sombrero and the oil on; of a list, the last named wins.
 - **A part that wears out only covers what was there**: the chrome wheels go back on when the monster ones are spent, so
@@ -6073,7 +6074,7 @@ snow, stays for the whole shift, and changes nothing about how anything drives. 
 (`slip` in `game/patrol.js`) and the getaway's heat (`game/robbery.js`), and comes in a new set of colours each shift (`COATS`,
 `geometry/taxiparts.js`).
 
-**The hats** (`sombrero`, `beanie`, `cowboy`, `dog`, `mohawk`; `HATS` in `geometry/rooftoys.js`) do nothing, and all cost the same, since
+**The hats** (`sombrero`, `beanie`, `cowboy`, `dog`, `mohawk`, `fez`; `HATS` in `geometry/rooftoys.js`) do nothing, and all cost the same, since
 nothing else sets them apart. One is worn at a time. It goes on top of whatever is up there: the goose's
 head, the ball, the ejector seat's headrest (or the head of whoever is in it), or the bare roof
 (`dressRoof`, `geometry/taxi.js`). The goose slides the taxi sign
@@ -6111,6 +6112,13 @@ its own root on the CPU (`bendCrest`), and `game/mohawk.js` is what bends them, 
 They are swept back by speed, thrown over in turns, and stand on end in the air. The ones at the nape are looser, so a turn runs
 down the crest as a wave. On the ejector seat it faces backward and so bends the other way. Seven fat spikes and not a full fan:
 at play zoom the gaps between them are what says mohawk.
+
+**The fez** (`fez`; Tyler, 2026-12-28: "moroccan fez hat") is a hat like the others and does nothing either, but its tassel
+swings. The red felt is `fezGeometry` in `geometry/rooftoys.js`; the cord and the black silk tassel are `geometry/fez.js`, one
+strap bent to a curve every frame (`flexTo`), and `game/fez.js` swings it, off the same springs as the glove and the magnet.
+A pose is which way round the edge it hangs and how far out, so it slides round the hat and never goes through it (the probe
+measures that). It hangs by the right rear at a stop, trails behind at speed, goes to the outside of a turn and forward under
+the brakes, and flies up off jumps. At speed it leans out and droops: any straighter and it read as a microphone on a boom.
 
 ## Repairs at the depot
 

@@ -143,6 +143,8 @@ import { HATS, discoBallGeometry } from '../src/geometry/rooftoys.js';
 import { createPaintTrail, PIPES, TRAIL_EXTENT } from '../src/game/painttrail.js';
 import { paintPipeGeometry } from '../src/geometry/paintpipe.js';
 import { createMohawk } from '../src/game/mohawk.js';
+import { createFez } from '../src/game/fez.js';
+import { FEZ } from '../src/geometry/rooftoys.js';
 import { crestGeometry, SPIKE_COUNT } from '../src/geometry/mohawk.js';
 import { createDisco, dancingAt, DANCE_REACH } from '../src/game/disco.js';
 import { createCollisions, TAXI_HP, bumpDamage, hitImpact, impactDamage, penetration, setCrush, setCrushSplash, CRUSH_SPLASH } from '../src/sim/collisions.js';
@@ -4213,6 +4215,41 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     check('the mohawk is wound facing out', inward === 0, `${inward} of ${p.count / 3}`);
   }
 
+  // The fez (game/fez.js, geometry/fez.js): where the tassel goes, and that it never goes through the hat.
+  {
+    const car = createTaxiMesh();
+    const taxi = { x: 0, z: 0, yaw: 0, v: 0, staged: false, crashed: false };
+    car.setParts({ fez: 1 });
+    const fez = createFez({ taxi, fitted: () => true, pose: car.setFez });
+    const tassel = car.group.getObjectByName('taxi-part-fez-tassel');
+    const at = new THREE.Vector3();
+    let deepest = 0;
+    let backward = 0;
+    const [a, b, c] = [0, 1, 2].map(() => new THREE.Vector3());
+    const look = () => {
+      const { position: p, normal: n } = tassel.geometry.attributes;
+      for (let i = 0; i < p.count; i++) {
+        at.fromBufferAttribute(p, i);
+        if (at.y > FEZ.high || at.y < 0) continue;
+        // Down from the top or in from the wall, whichever is nearer: the cord lies on the one and the tassel by the other.
+        deepest = Math.max(deepest, Math.min(FEZ.high - at.y, FEZ.base + (FEZ.top - FEZ.base) * (at.y / FEZ.high) - Math.hypot(at.x, at.z)));
+      }
+      for (let i = 0; i < p.count; i += 3) {
+        a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1); c.fromBufferAttribute(p, i + 2);
+        const face = b.sub(a).cross(c.sub(a));
+        if (face.length() > 1e-6 && face.dot(at.fromBufferAttribute(n, i)) < 0) backward += 1;
+      }
+    };
+    // The middle of the tassel's end.
+    const end = () => { const { position: p } = tassel.geometry.attributes; const { u } = tassel.geometry.userData.flex; const m = new THREE.Vector3(); let k = 0; for (let i = 0; i < u.length; i++) if (u[i] > 0.99) { m.add(at.fromBufferAttribute(p, i)); k += 1; } return m.divideScalar(k); };
+    const drive = (v, turn, seconds = 3) => { taxi.v = v; for (let f = 0; f < 60 * seconds; f++) { taxi.yaw += turn / 60; fez.update(1 / 60); if (f % 5 === 0) look(); } return end(); };
+    const still = drive(0, 0); const fast = drive(22, 0); const left = drive(14, 1.8, 1); const right = drive(14, -1.8, 1); drive(0, 0, 1);
+    check('the fez\'s tassel hangs at a stop, streams out behind at speed, and swings to the outside of a turn',
+      still.y < 0.4 && fast.y > still.y + 0.1 && fast.x < -0.8 && left.z > 0.4 && right.z < -0.4,
+      `end ${still.y.toFixed(2)} up stopped, ${fast.y.toFixed(2)} at speed and ${(-fast.x).toFixed(2)} back, z ${left.z.toFixed(2)} turning left and ${right.z.toFixed(2)} right`);
+    check('...never through the hat, and never inside out', deepest < 0.02 && backward === 0, `${deepest.toFixed(3)} deep, ${backward} faces`);
+  }
+
   // The mirror ball (game/disco.js): who is near enough to dance, and its tiles.
   {
     const taxi = { x: 0, z: 0, yaw: 0, staged: false, crashed: false };
@@ -4651,12 +4688,12 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
         most = Math.max(most, all.filter(isHat).length);
         all.filter(isHat).forEach((id) => seen.add(id));
       }
-      // A taxi with everything but four of the hats: one in the deck, and then no pack to sell.
+      // A taxi with everything but five of the hats: one in the deck, and then no pack to sell.
       const rest = createTaxiParts(null);
-      rest.put(Object.fromEntries(PARTS.filter((p) => !['goose', 'magnet', 'tyres', 'beanie', 'cowboy', 'dog', 'mohawk'].includes(p.id)).map((p) => [p.id, 1])));
+      rest.put(Object.fromEntries(PARTS.filter((p) => !['goose', 'magnet', 'tyres', 'beanie', 'cowboy', 'dog', 'mohawk', 'fez'].includes(p.id)).map((p) => [p.id, 1])));
       const only = rest.offer('hats', dice);
       check('garage: the hats share one ticket, every hat comes up, and no deck or pack makes it two',
-        Math.abs(dealt / N - 1 / 7) < 0.03 && most === 1 && seen.size === 5
+        Math.abs(dealt / N - 1 / 7) < 0.03 && most === 1 && seen.size === 6
         && only.ids.filter(isHat).length <= 1 && drawParts(dice, rest.parts(), PACKED, ['beanie']).every((id) => !isHat(id))
         && !canOpen(rest.parts(), ['goose', 'disco', 'jet', 'magnet', 'spoiler', 'tyres', 'beanie', 'oil', 'siren']) && canOpen(rest.parts(), ['goose', 'disco', 'jet', 'magnet', 'spoiler', 'tyres']),
         `${(100 * dealt / N).toFixed(1)}% of fun cards`);
@@ -4668,8 +4705,8 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     saved.load(true);
     check('garage: buying for a taken spot takes off what was there, and leaves the rest of the car',
       swapped === 'goose' && String(onRoof()) === 'disco' && onTrunk() === 'magnet' && saved.level('goose') === 1 && saved.level('disco') === 0
-      && third.level('bar') === 1 && third.level('mohawk') === 1 && ['sombrero', 'beanie', 'cowboy', 'dog'].every((id) => third.level(id) === 0)
-      && replaces({ goose: 1 }, 'disco') === 'goose' && replaces({ goose: 1 }, 'goose') === null && replaces({ goose: 1 }, 'sombrero') === null && replaces({ sombrero: 1 }, 'beanie') === 'sombrero' && replaces({ beanie: 1 }, 'cowboy') === 'beanie' && replaces({ cowboy: 1 }, 'dog') === 'cowboy' && replaces({ dog: 1 }, 'mohawk') === 'dog' && replaces({ magnet: 1 }, 'eject') === 'magnet' && replaces({ engine: 1, eject: 1 }, 'jet') === 'eject' && replaces({ eject: 1 }, 'spoiler') === 'eject' && replaces({ goose: 1 }, 'eject') === null && replaces({ tyres: 1 }, 'monster') === 'tyres'
+      && third.level('bar') === 1 && third.level('fez') === 1 && ['sombrero', 'beanie', 'cowboy', 'dog', 'mohawk'].every((id) => third.level(id) === 0)
+      && replaces({ goose: 1 }, 'disco') === 'goose' && replaces({ goose: 1 }, 'goose') === null && replaces({ goose: 1 }, 'sombrero') === null && replaces({ sombrero: 1 }, 'beanie') === 'sombrero' && replaces({ beanie: 1 }, 'cowboy') === 'beanie' && replaces({ cowboy: 1 }, 'dog') === 'cowboy' && replaces({ dog: 1 }, 'mohawk') === 'dog' && replaces({ mohawk: 1 }, 'fez') === 'mohawk' && replaces({ magnet: 1 }, 'eject') === 'magnet' && replaces({ engine: 1, eject: 1 }, 'jet') === 'eject' && replaces({ eject: 1 }, 'spoiler') === 'eject' && replaces({ goose: 1 }, 'eject') === null && replaces({ tyres: 1 }, 'monster') === 'tyres'
       && third.offer('next', dice).ids.length === 4);
     {
       // The rocket engine is the step up from the motor: never dealt without it, and on Loco Mode alone.
@@ -6120,12 +6157,12 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       // its mount, twenty-one, and the ejector seat, its plate and its spring, twenty-four. The roof's take it to
       // thirty without the mirror ball, whose tiles have no paint to light. And the two back doors that
       // swing open for a rider (`openDoor`, geometry/streettaxi.js): thirty-two.
-      // The roof's had one hat, and there are five, one with two ears and a tongue and one with its hair apart: forty. And the
-      // rocket engine, its steel trunk and its red hood, the paint exhaust's pipes and the extra life's halo: forty-five. And the
-      // monster wheels and their frame: fifty. And the oil slick's box, plate, nozzle and stream (geometry/oilplate.js): fifty-four. And the rear spoiler: fifty-five.
-      // The fake siren and its cord: fifty-seven.
-      // And the ski rack: fifty-eight.
-      moved.filter(Boolean).length === 58
+      // The roof's had one hat, and there are six, one with two ears and a tongue, one with its hair apart and one with a tassel: forty-two. And the
+      // rocket engine, its steel trunk and its red hood, the paint exhaust's pipes and the extra life's halo: forty-seven. And the
+      // monster wheels and their frame: fifty-two. And the oil slick's box, plate, nozzle and stream (geometry/oilplate.js): fifty-six. And the rear spoiler: fifty-seven.
+      // The fake siren and its cord: fifty-nine.
+      // And the ski rack: sixty.
+      moved.filter(Boolean).length === 60
       && new Set(movedTo).size === 1
       && back.every((h, n) => h === dark[n]),
       `${moved.filter(Boolean).length} parts moved to ${new Set(movedTo).size} value(s), all restored ${back.every((h, n) => h === dark[n])}`);
@@ -15278,7 +15315,7 @@ function rideToPickup() {
     car.setSeat({ up: 0.9 });
     const faceted = [];
     car.group.traverse((m) => {
-      if (!/^taxi-part-(glove|magnet|oil|seat|spoiler|goose|siren|paint|sombrero|beanie|cowboy|dog|mohawk|skis)/.test(m.name) || !m.geometry) return;
+      if (!/^taxi-part-(glove|magnet|oil|seat|spoiler|goose|siren|paint|sombrero|beanie|cowboy|dog|mohawk|fez|skis)/.test(m.name) || !m.geometry) return;
       const was = m.geometry.attributes.normal;
       const soft = softenNormals(m.geometry.clone(), 40).attributes.normal;
       let off = 0;
@@ -15303,12 +15340,12 @@ function rideToPickup() {
       }
       return seen > 50 && bad === 0 ? null : `${id}: ${bad} of ${seen}`;
     }).filter(Boolean);
-    check('the beanie, the cowboy hat, the dog cap and the shaved head are wound facing out', inside.length === 0, inside.join(', '));
+    check('the beanie, the cowboy hat, the dog cap, the shaved head and the fez are wound facing out', inside.length === 0, inside.join(', '));
     const swaps = Object.keys(HATS).map((id) => {
-      car.setParts({ sombrero: 0, beanie: 0, cowboy: 0, dog: 0, mohawk: 0, [id]: 1 });
+      car.setParts({ sombrero: 0, beanie: 0, cowboy: 0, dog: 0, mohawk: 0, fez: 0, [id]: 1 });
       return Object.keys(HATS).filter((k) => shown(`taxi-part-${k}`)).join() === id;
     });
-    car.setParts({ beanie: 0, cowboy: 0, dog: 0, mohawk: 0 });
+    car.setParts({ beanie: 0, cowboy: 0, dog: 0, mohawk: 0, fez: 0 });
     check('one hat shows at a time, the one that is fitted', swaps.every(Boolean));
     // The stick-on siren: on the back of a bare roof with its cord in at the window, and on top of a hat without it.
     car.setParts({ goose: 0, eject: 0, siren: 1 });
@@ -15316,11 +15353,11 @@ function rideToPickup() {
     const low = bottomOf('taxi-part-siren');
     const cord = shown('taxi-part-siren-lead');
     const perched = Object.keys(HATS).map((id) => {
-      car.setParts({ sombrero: 0, beanie: 0, cowboy: 0, dog: 0, mohawk: 0, [id]: 1 });
+      car.setParts({ sombrero: 0, beanie: 0, cowboy: 0, dog: 0, mohawk: 0, fez: 0, [id]: 1 });
       const at = bottomOf('taxi-part-siren');
       return shown('taxi-part-siren') && !shown('taxi-part-siren-lead') && at > low + 0.3 ? null : `${id} ${at.toFixed(2)}`;
     }).filter(Boolean);
-    car.setParts({ sombrero: 0, beanie: 0, cowboy: 0, dog: 0, mohawk: 0 });
+    car.setParts({ sombrero: 0, beanie: 0, cowboy: 0, dog: 0, mohawk: 0, fez: 0 });
     const beside = ['goose', 'disco'].filter((id) => {
       car.setParts({ goose: 0, disco: 0, [id]: 1 });
       const at = named('taxi-siren').position;
@@ -15356,7 +15393,7 @@ function rideToPickup() {
     const lit = shown('taxi-siren-lamp');
     car.setBeacon(0);
     check('its lamp shows only while it is lit', lit && !shown('taxi-siren-lamp'));
-    car.setParts({ siren: 0, beanie: 0, cowboy: 0, mohawk: 0 });
+    car.setParts({ siren: 0, beanie: 0, cowboy: 0, mohawk: 0, fez: 0 });
     car.setParts({ goose: 0, eject: 1, sombrero: 1 });
     const onSeat = named('taxi-part-sombrero').parent === named('taxi-part-seat').parent;
     check('the street parts are smooth, not faceted', faceted.length === 0, faceted.join(', '));
@@ -15561,8 +15598,8 @@ function rideToPickup() {
   // Two more for the chrome bumpers (geometry/bumpers.js), masked without a rim for the reason the
   // damage pieces are: a 0.2 bar inside the shell's hull, too thin to carry one of its own. The
   // damage pieces include the chequer on the shut bonnet and boot, which go when their lid opens.
-  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 87,
-    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 47 garage parts + the rocket's 4 flames)`);
+  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 89,
+    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 49 garage parts + the rocket's 4 flames)`);
 
   // Every vehicle drawn as ordinary meshes — a `skin` in sim/traffic.js — wears its own outline
   // (`outlineVehicle`): the instanced pool in game/carghosts.js reads instances, and these have

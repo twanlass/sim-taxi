@@ -102,6 +102,8 @@ export const PARTS = Object.freeze([
     about: "It doesn't do anything. It's a very good taxi.", built: true },
   { id: 'mohawk', name: 'Mohawk', kind: 'fun', cost: 8, does: ['Punk', 'rocket'], spot: 'hat', short: 'mohawk',
     about: "It doesn't do anything. It's got attitude.", built: true },
+  { id: 'fez', name: 'Fez', kind: 'fun', cost: 8, does: ['Comes with', 'a tassel'], spot: 'hat', short: 'fez',
+    about: "It doesn't do anything. The tassel swings, though.", built: true },
 ].map((p) => Object.freeze(p)));
 /**
  * What the hats, the disco ball and the ski rack cost: the pay for the shortest ride there is (`priceFor` a block, game/fares.js),
@@ -152,7 +154,7 @@ export const rerollPrice = (rolls) => (dollarStore() ? 1 : REROLL_STEP * (rolls 
 
 const isHat = (id) => partOf(id)?.spot === 'hat';
 /**
- * `pool` with one hat left in it, any of them. The hats do nothing, and there are five of them to six other fun
+ * `pool` with one hat left in it, any of them. The hats do nothing, and there are six of them to six other fun
  * parts: a ticket each would make half of the fun cards a hat, and one between them is one in seven, near what it was with the sombrero alone.
  */
 function oneHat(rng, pool, id = (p) => p) {
