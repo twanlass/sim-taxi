@@ -3444,6 +3444,9 @@ The garage is a room of the game's own renderer, with a deck of cards over it in
 - **The room** is `Game/GarageRoom.swift`: the lift, the taxi on it, the lights and the visit's timing, over the
   `garage-room-*` nodes of the kit. **A kit baked before them has no room, and a visit is then the flat repair**,
   as it is with `garageMenu` nil.
+- **Its light** is the web's: a painted spotlight and beam in the kit's vertices, a shadow map 17 units across round
+  the lift, and a bloom of its own on the neon and the door gap (`GarageShot.bloom`). A change to the room's shapes
+  or paint on the web goes over with `tools/kitgraft.mjs --swap garage-room`.
 - **The repair** is `Game/RepairStorm.swift` (`game/repairstorm.js`) over the kit's `garage-storm-*` nodes. A kit
   without them mends the taxi with no cloud. `tools/kitgraft.mjs --names garage-storm` puts them in one.
 - **The cards** are two files with no UIKit in them: `Game/GarageDeck.swift` (the rules, springs and gestures of
@@ -3519,7 +3522,7 @@ calls `setTaxiFit` for the four looks above and hands the rest to the rig, the c
 - **The rider in the ejector seat is posed in the world every frame,** where the web hangs them off the seat.
   The crash tape gets them as a node of their own (`SeatedRiderNode`, `GuestTape.swift`). The air behind an
   ejected rider is one node, `eject-stream`, whose every corner is rewritten as a `TaxiPatch`.
-- **The fake siren is one group, `taxi-siren`,** grafted whole (`tools/kitgraft.mjs --worn siren`), and its
+- **The fake siren is one group, `taxi-siren`,** grafted whole (`tools/kitgraft.mjs --worn siren`; after a change to its shape `--worn siren --over --swap fake-siren-spent`, then `splashbake.mjs`), and its
   beams draw with the L train's cone. Its cop paint is `Chameleon.setWash`, a `TaxiPatch` like the chameleon's. How high it stands on each hat is a table (`PartsRig.CROWN`), measured off the web's
   `crownOf`: a new hat needs a row. The cars pulling over are held to the web by `simtrace`'s `siren` scenario, four
   minutes with 1.8e-7 the worst difference.

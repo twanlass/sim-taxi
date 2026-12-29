@@ -5698,15 +5698,24 @@ Opening it costs no load: its shaders are linked with the rest at boot (`warm`).
   with `setTaxiParts`, the same call that wears it on the street, and a repair shows the car whole through
   `taxiDamage.preview` without spending the damage until it is paid for.
 - **`geometry/garageroom.js` builds the room**: two walls, a floor, the door with daylight under it, the tool
-  chest, wrench board, trash can, corkboard and plates. No ceiling, front or right-hand wall, since the
+  chest, wrench board, corkboard and plates. No ceiling, front or right-hand wall, since the
   camera never sees them.
 - **No light is added.** A light that comes and goes relinks the whole city. The sun is turned to come from the
   right for the visit, over a low blue fill, and put back, and the dark corners, the daylight on the floor and the
   neon's wash are painted into the vertices.
-- **The taxi is the one thing in focus** (Tyler, 2026-12-25: "Lighting is flat; taxi is no longer in focus"). It
-  stands in the lamp's pool with a lit side and a shaded one, the room falls away to a fifth of the light, and what
-  is well behind or in front of it is blurred (`FOCUS`; `setFocus` in `game/gpuframe.js`, a second last pass that
-  only the garage runs). WebGPU only: the WebGL frame keeps no depth of everything it draws.
+- **The taxi stands in a spotlight, and the spotlight is paint** (Tyler, 2026-12-28: "we lost the spotlight effect").
+  `SPOT` in `geometry/garageroom.js` darkens the room's vertex colors away from a pool on the floor, and `BEAM` is
+  an additive cone over it, faded toward its sides as seen from the room's one view. The lift and the chest cast
+  real shadows from the turned sun, in a shadow map of the room's own width while the visit lasts (`SHADOW_HALF`,
+  `setRoom` in `game/splitshadow.js`): fitted to the view like the street's, its edges were saws.
+- **The neon and the gap under the door glow** through the game's own bloom (`GLOW` and `BLOOM` in
+  `game/garageroom.js`; the street's strength comes back on the way out). The neon tube takes no ink line, which
+  covered all of so thin a tube. The smoke takes none either (`inkThrough` in `game/inkclass.js`).
+- **With the ink off, what is well behind or in front of the taxi is blurred** (`FOCUS`; `setFocus` in
+  `game/gpuframe.js`, a second last pass that only the garage runs). WebGPU only, and the ink is on by default, so
+  most players do not see it.
+- **`garagebench/` is the tuning page**: `node garagebench/build.mjs` writes the live room with sliders over these
+  numbers to `/tmp/garagebench.html`. Its build stops when a constant it swaps has moved.
 - **The work is functions of the seconds since it started** (`TRY`), so another card can cut one short
   anywhere, and the native app runs the same numbers.
 - **A repair is a cartoon fight** (`game/repairstorm.js`, meshes in `geometry/repairstorm.js`; Tyler, 2026-12-26:
@@ -6046,8 +6055,8 @@ light goes out and it spins and drops for three seconds (`stun` in `game/policeh
 the helicopter is. The squawk and the honk are silent until there are recordings of them. It used to bite.
 
 **The fake siren** (`siren`, `game/fakesiren.js`; Tyler, 2026-12-27) is a red light stuck on the back of the roof, with
-its cord run in at the driver's window (`geometry/beacon.js`). It is the 🚨 the HUD used to show in a chase (`sirenParts`). Its shop card and
-button have a plainer drawing of one. **It is [an item](#the-item-slot): the player taps the slot to set it off, once**
+its cord run in at the driver's window (`geometry/beacon.js`). It is the same light as the picture on its button and shop card:
+a black foot, a white collar and a tall round red lens. (It was the HUD's eight-sided 🚨 until 2026-12-28; `game/chasesiren.js` still draws that one, `sirenParts`.) **It is [an item](#the-item-slot): the player taps the slot to set it off, once**
 (`fire()`). Then it runs for 10 seconds, on Loco or off it, and falls off the roof. **The taxi turns cop blue for as long as it runs**
 (Tyler, 2026-12-28: "it looks like we're actually impersonating a cop"): the color spreads down from the light in 0.55 s behind a bright edge,
 over whatever paint is on, and leaves the same way (`setWash` in `geometry/taxiparts.js`). The checkers, the sign and the chrome

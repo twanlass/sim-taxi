@@ -1729,7 +1729,7 @@ final class Renderer {
 
             if glow, let glowTex, let glowHalf {
                 struct GlowU { var texel: SIMD2<Float>; var weight: Float; var pad: Float = 0 }
-                let reach = station.header.look?.glow?.reach ?? 0.55
+                let reach = garage?.bloom.reach ?? station.header.look?.glow?.reach ?? 0.55
                 func blit(_ pipe: MTLRenderPipelineState, from src: MTLTexture, into dst: MTLTexture, load: MTLLoadAction, label: String) {
                     let gp = MTLRenderPassDescriptor()
                     gp.colorAttachments[0].texture = dst
@@ -1750,7 +1750,7 @@ final class Renderer {
                 for i in stride(from: glowChain.count - 1, to: 0, by: -1) {
                     blit(glowUpPipe, from: glowChain[i], into: glowChain[i - 1], load: .load, label: "glow up")
                 }
-                a.glowStrength = station.header.look?.glow?.strength ?? 0.25
+                a.glowStrength = garage?.bloom.strength ?? station.header.look?.glow?.strength ?? 0.25
                 passDone("bloom")
             }
 

@@ -55,8 +55,10 @@ struct GarageShot {
     /// How far off the taxi stands, how far either side of it is sharp, where the blur is whole, and its size
     /// as a share of the screen's short side (`FOCUS`).
     var focus: (at: Float, sharp: Float, soft: Float, size: Float) = (60, 2.1, 6.2, 0.013)
-    /// The middle of what the shadows are drawn for, and how far out from it.
-    var middle = SIMD3<Float>(0, 0, 0), reach: Float = 17
+    /// The middle of what the shadows are drawn for, and how far out from it (`SHADOW_HALF`).
+    var middle = SIMD3<Float>(0, 0, 0), reach: Float = 8.5
+    /// The bloom in here, in place of the street's (`BLOOM`): how much of it reaches the frame, and how far it spreads.
+    var bloom: (strength: Float, reach: Float) = (0.15, 0.85)
 }
 
 func garageRows(_ visit: ShopVisit, sold: [String]) -> [GarageRow] {
@@ -120,9 +122,11 @@ final class GarageRoom {
     static let UP = 220.0
     private static let STANDOFF = 60.0
     /// geometry/garageroom.js `ROOM_VIEW`.
-    private static let VIEW = v3Normalize(V3(0.6, 0.32, 1))
-    private static let SUN_FROM = v3Normalize(V3(0.85, 1.1, 0.62))
-    private static let SUN_POWER = 3.0, FILL_POWER = 0.5
+    private static let VIEW = v3Normalize(V3(0.483, 0.2588, 0.8365))
+    private static let SUN_FROM = v3Normalize(V3(0.42, 1.25, 0.4))
+    private static let SUN_POWER = 4.4, FILL_POWER = 1.3
+    /// How bright the sign's light on the walls and the daylight at the door are (`GLOW`).
+    private static let SIGN = 0.8, DOOR = 0.6
     private static let REST = -0.42, LOW = 0.3, HIGH = 1.5
     /// Which way to turn the car to see each part.
     private static let ANGLE = ["bar": -0.55, "engine": -0.45, "tyres": 0.12, "monster": -0.5, "glove": -0.8, "magnet": 2.5,
@@ -131,10 +135,10 @@ final class GarageRoom {
     private static let TRY = ["bar": 0.95, "engine": 1.7, "tyres": 1.15, "monster": 1.15, "cham": 1.5, REPAIR_ID: RepairStorm.TIME]
     private static let DROP = 0.95, FALL = 0.32, PAID_FOR = 1.2, IDLE_AFTER = 2.6
     /// palette.js `GARAGE_ROOM`.
-    private static let FILL = CM.color(0x8FA8E0), BOUNCE = CM.color(0x4A4858)
+    private static let FILL = CM.color(0xF3B67C), BOUNCE = CM.color(0xB5BBA5)
     /// Seconds after paying that the first card lands on the car, and between one and the next (`LANDS`).
     static let LANDS = (first: 0.2, each: 0.23)
-    private static let LAMP = CM.color(0xFFE9C4)
+    private static let LAMP = CM.color(0xFFE3B3)
     /// The taxi's own yellow, and what a chameleon smears into (palette.js `whirlCham`).
     private static let YELLOW = CM.color(0xF5C130), CHAM = CM.color(0x8A3DF0)
     private static let MIST = [0x7D5CFF, 0x38C6FF, 0x5BE3A1, 0xFF6FC2].map { CM.color($0) }
@@ -174,7 +178,7 @@ final class GarageRoom {
     }
     private let hooks: Hooks
     private let room: KitNode, lift: KitNode, ram: KitNode
-    private let sign: [KitNode]
+    private let neon: KitNode?, wash: KitNode?, door: [KitNode]
     /// The node each part hangs by, and the wheels with their sides, the front pair first.
     private let parts: [String: KitNode]
     private let chromes: [(node: KitNode, side: Double)], monsters: [(node: KitNode, side: Double)]
@@ -212,7 +216,9 @@ final class GarageRoom {
         guard let room = kit.node("garage-room"), let lift = kit.node("garage-room-lift"), let ram = kit.node("garage-room-ram") else { return nil }
         self.room = room; self.lift = lift; self.ram = ram
         self.hooks = hooks
-        sign = ["garage-room-neon", "garage-room-neon-wash"].compactMap { kit.node($0) }
+        neon = kit.node("garage-room-neon")
+        wash = kit.node("garage-room-neon-wash")
+        door = ["garage-room-street", "garage-room-daylight"].compactMap { kit.node($0) }
         var hung: [String: KitNode] = [:]
         for (id, name) in [("bar", "taxi-part-bar"), ("engine", "taxi-part-motor"), ("glove", "taxi-part-glove"), ("magnet", "taxi-part-magnet"),
                            ("oil", "taxi-oil"), ("eject", "taxi-eject"), ("spoiler", "taxi-part-spoiler"), ("jet", "taxi-part-jet"), ("goose", "taxi-goose"), ("disco", "taxi-disco"), ("skis", "taxi-part-skis"), ("siren", "taxi-siren"), ("paint", "taxi-part-paint"), ("sombrero", "taxi-part-sombrero"),
@@ -581,7 +587,7 @@ final class GarageRoom {
         let size = hooks.viewport()
         let w = max(1, size.x), h = max(1, size.y)
         let clear = menu?.place(w, h) ?? (x: 0, y: 0, w: w, h: h)
-        let fit = menu?.frame ?? (wide: 7, tall: 5.7, y: 2.72)
+        let fit = menu?.frame ?? (wide: 6.73, tall: 5.96, y: 3.05)
         // Units to a point, so the taxi and the ring fit the space the menu leaves.
         let unit = max(fit.wide / max(1, clear.w), fit.tall / max(1, clear.h))
         let z = GarageRoom.VIEW, x = v3Normalize(v3Cross(V3(0, 1, 0), z)), y = v3Cross(z, x)
@@ -606,7 +612,9 @@ final class GarageRoom {
         lift.setEuler(0, plate.spin, 0)
         lift.visible = !hidesTaxi
         ram.scale.y = Float(max(0.02, plate.h - 0.3))
-        for n in sign { n.tint = SIMD3(repeating: Float(power)); n.bloom = Float(power) }
+        neon?.tint = SIMD3(repeating: Float(power))
+        wash?.tint = SIMD3(repeating: Float(power * GarageRoom.SIGN))
+        for n in door { n.tint = SIMD3(repeating: Float(GarageRoom.DOOR)) }
         hooks.place(standing)
     }
     private func step(_ dt: Double) {
