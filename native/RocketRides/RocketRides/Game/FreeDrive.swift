@@ -1830,7 +1830,7 @@ final class FreeDrive {
                 if a < -RAMP_REACH || a > 0.6 || abs(side) > RAMP_CATCH { continue }
                 if hx * ramp.dx + hz * ramp.dz < jsCos(ARCH_ALIGN_SLIDE) { continue }
                 // A slide far enough round to pay is paid at the toe, as the arch does.
-                if drifting && tune.driftKick != 0 && taxi.stun == 0 && swept >= DRIFT_HOLD_KICK_DEG * Double.pi / 180 { kickTier() }
+                if drifting && tune.driftKick != 0 && taxi.stun == 0 && swept >= DRIFT_HOLD_KICK_DEG * Double.pi / 180 { payDrift() }
                 drifting = false
                 if kickInHand() {
                     v = max(v, kickV, top)
