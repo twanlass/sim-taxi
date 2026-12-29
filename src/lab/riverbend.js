@@ -45,9 +45,9 @@ const posts = walls();
 
 // --- The taxi and its driving ---------------------------------------------------------------------
 
-// Ambient traffic on the network (`?cars=N`, 0 for an empty town), and the taxi as traffic's own
+// Ambient traffic on the network (`?labcars=N`, 0 for an empty town; not `?cars`, which is the game's and which tools/docs.mjs would lose track of), and the taxi as traffic's own
 // taxi object, so the cars see it and the crash test has it.
-const CARS = Math.max(0, Math.min(60, Number(params.get('cars') ?? 26)));
+const CARS = Math.max(0, Math.min(60, Number(params.get('labcars') ?? 26)));
 const traffic = net.scatter(() => createTraffic(makeRng(49), scene, CARS, CARS, 0));
 const taxi = traffic.taxi;
 Object.assign(taxi, { x: 0, z: 0, yaw: 0, v: 0, travelled: 0, braking: false, boost: false });

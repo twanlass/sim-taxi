@@ -318,7 +318,7 @@ runs against the taxi as in the game.
 |---|---|
 | `?spot=` | Which start point on the drives, 0 to 19 |
 | `?zoom=` | The camera's zoom; 17 on a landscape phone, 30 otherwise |
-| `?cars=` | Ambient cars, 26 unless given; 0 for an empty town |
+| `?labcars=` | Ambient cars, 26 unless given; 0 for an empty town |
 | `?clip` | The page stops stepping the driving itself, for a script that films it a frame at a time |
 
 Not there yet, and the reason this is a lab page and not a city: riders, fares and the route band
