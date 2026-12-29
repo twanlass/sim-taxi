@@ -184,6 +184,10 @@ import { MARKER_BASE } from './game/faremarker.js';
 import { createFlatbed } from './game/flatbed.js';
 import { createBoxSpill, boxesFor } from './game/boxspill.js';
 import { showRunEnd } from './game/runend.js';
+import { showFrontPage, PHOTO_W, PHOTO_H } from './game/frontpage.js';
+import { headlineFor, CLOSE as CLOSE_MISS } from './game/headlines.js';
+import { createPrinter, loadPressFonts } from './game/newsprint.js';
+import { createShiftStrips } from './game/shiftstrips.js';
 import { initGameCenter, submitArcadeScore } from './util/gamecenter.js';
 import { createSnapshot, PHOTO, STILL_ASPECT } from './game/polaroid.js';
 import { createSpotter, createShelf, createReel, END_HOLD } from './game/highlights.js';
@@ -1820,12 +1824,19 @@ const waves = createWaves({
   start: startWave,
 });
 const wavesOn = () => riderRace() && !arcadeClassic;
-// A finished shift fades to black and counts itself up, then a Shop button stands bottom centre for
+// A shift's start, end and miss as strips torn out of the newspaper (game/shiftstrips.js, Tyler,
+// 2026-12-28), over the stopped city. `?shiftstrips=classic` is the two black screens and no strip on a miss.
+const shiftStrips = !shot && !timedShiftClassic && !waveBreakClassic
+  && new URLSearchParams(window.location.search).get('shiftstrips') !== 'classic'
+  ? createShiftStrips() : null;
+// When (performance.now) a missed shift's strip lands, or null.
+let failStripAt = null;
+// A finished shift says so and counts itself up, then a Shop button stands bottom centre for
 // the rest of the break (game/shiftdone.js, Tyler, 2026-12-26). `?shiftdone=classic` is the compact
 // card and no button. Timed shifts only.
 const shiftDone = !shot && !timedShiftClassic && !waveBreakClassic
   && new URLSearchParams(window.location.search).get('shiftdone') !== 'classic'
-  ? createShiftDone({ onShop: () => { shopDue = true; } }) : null;
+  ? createShiftDone({ strips: shiftStrips, onShop: () => { shopDue = true; } }) : null;
 // Shop has been pressed, and the jump waits for the taxi to be down on the road (`updateShiftDone`).
 let shopDue = false;
 // The shift whose break has had its visit, driven in or jumped to: the button does not come back in it.
@@ -4951,6 +4962,52 @@ function grabIrisHold() {
   if (!snapshot || !iris?.held() || snapshot.rank() >= PHOTO.HOLD) return false;
   return snapshot.grab(PHOTO.HOLD, iris.frame());
 }
+// A run of timed shifts ends on the front page of the newspaper (game/frontpage.js, Tyler, 2026-12-28).
+// `?frontpage=classic` is the card on black, which is still how a Story day ends.
+const frontPageClassic = new URLSearchParams(window.location.search).get('frontpage') === 'classic';
+const frontPageOn = () => !frontPageClassic && wavesOn() && waves.timed;
+const printer = frontPageClassic || shot ? null : createPrinter();
+if (printer || shiftStrips) loadPressFonts();
+/** The frame just drawn, whole: the city behind the front page, which the reel's canvas cannot also be. */
+function copyFrame(maxW = 1400) {
+  const source = renderer.domElement;
+  const copy = document.createElement('canvas');
+  copy.width = Math.min(maxW, source.width);
+  copy.height = Math.max(1, Math.round((copy.width * source.height) / Math.max(1, source.width)));
+  copy.getContext('2d').drawImage(source, 0, 0, copy.width, copy.height);
+  return copy;
+}
+/** The ending's still as the paper prints it. */
+function printPhoto(still) {
+  if (!still) return null;
+  const photo = document.createElement('canvas');
+  photo.width = PHOTO_W;
+  photo.height = PHOTO_H;
+  const h = Math.min(still.height, (still.width * PHOTO_H) / PHOTO_W);
+  const w = (h * PHOTO_W) / PHOTO_H;
+  printer.draw(photo.getContext('2d'), still, (still.width - w) / 2, (still.height - h) / 2, w, h, PHOTO_W, PHOTO_H);
+  return photo;
+}
+// Whose turn it is of the jokes a badly missed shift rotates, from one visit to the next.
+const MISSED_TURN_KEY = 'simTaxi.missedHeadline';
+function nextMissedTurn() {
+  let turn = 0;
+  try {
+    turn = Math.max(0, Number.parseInt(localStorage.getItem(MISSED_TURN_KEY) ?? '0', 10) || 0);
+    localStorage.setItem(MISSED_TURN_KEY, `${turn + 1}`);
+  } catch { turn = Math.floor(Math.random() * 4); }
+  return turn;
+}
+/** What the paper says of this run, `scores` being `collectScores`'s. */
+function runNews(s, scores) {
+  const missed = s.shiftMissed;
+  const cash = s.money + s.invested;
+  const ending = missed ? 'missed' : s.busted ? 'busted' : 'wrecked';
+  // The best of more than one: a first run is the best by default, which is not news.
+  const record = scores?.rank === 1 && scores.entries.length > 1 && cash > 0;
+  const far = missed && !record && missed.need - missed.got > CLOSE_MISS;
+  return headlineFor({ ending, record, cash, shift: waves.state.wave, ...(missed ?? {}), turn: far ? nextMissedTurn() : 0 });
+}
 // The run's highlights (game/highlights.js), played over that still and full screen on a tap. Built
 // only where there is a still to play over.
 const reelOn = Boolean(tape && snapshot && !irisClassic && !reelClassic);
@@ -4965,8 +5022,12 @@ const copsChasing = () => {
     : patrols.filter((p) => p.state.phase === 'chase').map((p) => p.state.cop).filter(Boolean);
   return cops.length || getaway() ? cops : null;
 };
+// Live, since the title picks the mode: a Story day's reel plays on its card, in colour.
+const paperReel = () => Boolean(printer) && frontPageOn();
 const reelFrame = reelOn ? createReelFrame({
   source: renderer.domElement,
+  printer: () => (paperReel() ? printer : null),
+  printH: PHOTO_H,
   onOpen: () => { reel.start(); sizeForReel(); reel.rewind(); },
   // Its size changes under it, so the cut is drawn again in the same task: a canvas emptied by the
   // resize would otherwise be copied blank.
@@ -4975,7 +5036,7 @@ const reelFrame = reelOn ? createReelFrame({
 const reel = reelOn ? createReel({
   tape, shelf, controller, wreckage, taxiGroup: traffic.taxiGroup,
   scrub: [ejection, windshield, struckGlass],
-  aspect: () => (reelFrame.open() ? aspect() : STILL_ASPECT),
+  aspect: () => (reelFrame.open() ? aspect() : paperReel() ? PHOTO_W / PHOTO_H : STILL_ASPECT),
   // The L is not in the height field the sightlines march through, and its deck runs the length of
   // the city: is the line from here to the camera cut by it, truss and all?
   blocked: (x, y, z, dir) => {
@@ -5003,6 +5064,8 @@ const reel = reelOn ? createReel({
 let reelAt = null;
 // The still opens at ~0.7s into the card and takes 0.72s: this leaves it a second to be looked at.
 const REEL_DELAY = 2400;
+// The paper is down at 0.9s: the same second with the photo.
+const PAPER_REEL_DELAY = 1900;
 let reelSmall = null;           // the pixel ratio to go back to, while the canvas is the frame's size
 /**
  * The canvas at the little frame's size while the reel plays in the card, and the screen's again
@@ -5014,7 +5077,7 @@ function sizeForReel() {
   if (small) {
     reelSmall ??= renderer.getPixelRatio();
     renderer.setPixelRatio(1);
-    renderer.setSize(REEL_W, REEL_H, false);
+    renderer.setSize(REEL_W, paperReel() ? PHOTO_H : REEL_H, false);
   } else if (reelSmall !== null) {
     renderer.setPixelRatio(reelSmall);
     renderer.setSize(viewport.width(), viewport.height());
@@ -5971,6 +6034,7 @@ function bustByPolice(ram) {
   traffic.taxi.v = 0;
   boost.release();
   fares.crash("The fuzz caught you slippin'.", 'Busted!');
+  fares.state.busted = true;
 }
 
 
@@ -6480,7 +6544,8 @@ function shopOffered() {
 function showShiftDone() {
   // Spent at the garage was still earned (`invested`).
   const total = fares.state.money + fares.state.invested;
-  shiftDone.show({ fares: waves.state.last, earned: Math.max(0, total - shiftEarnedFrom) });
+  const shift = waves.state.wave - 1;
+  shiftDone.show({ shift, quota: timedQuotaFor(shift), fares: waves.state.last, earned: Math.max(0, total - shiftEarnedFrom) });
   shiftEarnedFrom = total;
 }
 
@@ -6497,6 +6562,19 @@ function beginNearMiss({ feet, target, reach }) {
   crashBannerAt = nearMiss.since + NEAR_BEATS.hold;
   nearMissCard.show(feet);
 }
+/** A missed shift's red strip, once its time comes; the run's end waits for it to go (`crashBannerAt`). */
+function updateFailStrip() {
+  if (failStripAt === null || performance.now() < failStripAt) return;
+  failStripAt = null;
+  nearMissCard.leave();
+  const { need, got } = fares.state.shiftMissed;
+  haptic('perfect-lost');
+  // The paper is on its way in as they leave.
+  const onLeave = () => { crashBannerAt = performance.now() + 250; };
+  shiftStrips.show({ kind: 'failed', shift: waves.state.wave, need, got, earned: fares.state.money + fares.state.invested }, { onLeave });
+}
+// The buzzer's own beat before the strip lands on it: the alarm has just burst.
+const FAIL_STRIP_DELAY = 700;
 /** Each frame of it: the taxi, out of the player's hands, rolls on and stops short. */
 function updateNearMiss(dt) {
   const n = nearMiss;
@@ -6556,7 +6634,7 @@ function updateShiftStart() {
   if (performance.now() < shiftStartDue || taxi.hopFrom != null || taxi.staged) return;
   shiftStartDue = null;
   const { wave } = waves.state;
-  shiftStart.show({ shift: wave, quota: timedQuotaFor(wave), seconds: shiftClockFor(wave) });
+  shiftStart.show({ shift: wave, first: wave === startWave, quota: timedQuotaFor(wave), seconds: shiftClockFor(wave) });
 }
 
 // `?shopride=classic`: the Shop button cuts to black and into the room, without the drive in.
@@ -7509,7 +7587,7 @@ const shiftBar = hud.shiftBar && !shiftBarClassic ? makeShiftBar(hud.shiftBar) :
 // compact caption over live play.
 const shiftStart = shiftBar && !shot && waves.timed && !waveBreakClassic
   && new URLSearchParams(window.location.search).get('shiftstart') !== 'classic'
-  ? createShiftStart({ slot: hud.shiftBar, makeBar: makeShiftBar }) : null;
+  ? createShiftStart({ slot: hud.shiftBar, makeBar: makeShiftBar, strips: shiftStrips }) : null;
 function showWaveHud() {
   const on = wavesOn() && runBegun;
   document.body.classList.toggle('waves-on', on);
@@ -8300,6 +8378,30 @@ function submitArcadeRun(s) {
   submitArcadeScore(s.money + s.invested);
 }
 
+/** The run ends on the front page (game/frontpage.js). */
+function showPaper(s, highlights) {
+  // The city as it stands, before the reel has the canvas; an iris in front of it is CSS, and stays out of the copy.
+  renderFrame();
+  const city = copyFrame();
+  const ranked = collectScores();
+  // An unranked run still sees the table it is not on.
+  const table = ranked?.entries ?? shiftScores.load();
+  runEndCard = showFrontPage(hud.banner, {
+    news: runNews(s, ranked),
+    shift: waves.state.wave,
+    riders: s.delivered,
+    cash: s.money + s.invested,
+    scores: table.length ? { ...ranked, entries: table } : null,
+    city,
+    photo: printPhoto(snapshot?.photo()),
+    reel: highlights ? reelFrame.node : null,
+    onRetry: () => { if (!showUnlockedMoves(playAgain)) playAgain(); },
+    onReady: musicFadeClassic ? null : () => sfx?.fadeOutMusic(MUSIC_FADE_AT_HINT),
+  });
+  document.body.classList.add('game-over');
+  if (musicFadeClassic) sfx?.fadeOutMusic();
+}
+
 function updateHud(dt) {
   const s = fares.state;
   updateRunTags();
@@ -8314,14 +8416,17 @@ function updateHud(dt) {
     // fare's clock ran out on. All three are wallclock, so the slow-mo doesn't stretch the wait.
     // `crashBannerAt` is null only for a run ended from outside the game (the console hook), which
     // has nothing to wait for.
+    updateFailStrip();
     if (crashBannerAt !== null && performance.now() < crashBannerAt) return;
+    const paper = Boolean(printer) && frontPageOn();
     // The iris closes on the ending first, and the card comes up on its black. Wall time, read here
     // rather than passed in: `dt` is the dilated one, and the iris is not part of the world.
     // Skipped under reduced motion, and for a run ended from the console with nothing to look at.
     // A wreck's iris has usually closed already, on the replay's last cut (see the replay block in
     // `frame()`); this carries on from wherever it got to — a replay tapped past early, a bust and
     // a timeout start it here from open.
-    if (iris && !iris.done() && (irisSpot || endSpot) && !reducedMotion()) {
+    // Nor for a missed shift that ends on the front page: the city is what the paper lands on.
+    if (iris && !iris.done() && (irisSpot || endSpot) && !reducedMotion() && !(paper && s.shiftMissed)) {
       if (!iris.active()) {
         // Just short: from the gap to the empty ring at the end of it.
         if (nearMiss) { endSpot = nearMiss.ring; endZoom = TIMEOUT_ZOOM; nearMissCard.leave(); }
@@ -8347,7 +8452,8 @@ function updateHud(dt) {
     // The run's highlights, if it left any: whatever was still being copied off the tape, finished.
     shelf?.flush(simClock);
     const highlights = Boolean(shelf?.clips().length);
-    if (highlights && !reducedMotion()) reelAt = performance.now() + REEL_DELAY;
+    if (highlights && !reducedMotion()) reelAt = performance.now() + (paper ? PAPER_REEL_DELAY : REEL_DELAY);
+    if (paper) { showPaper(s, highlights); return; }
     runEndCard = showRunEnd(hud.banner, {
       reel: highlights ? reelFrame.node : null,
       title: s.failTitle,
@@ -10956,6 +11062,8 @@ function resetRun({ toTitle = false } = {}) {
   shiftDone?.reset();
   nearMiss = null;
   nearMissCard.hide();
+  shiftStrips?.reset();
+  failStripAt = null;
   shiftStart?.reset();
   shiftStartDue = null;
   shopDue = false;
@@ -12321,6 +12429,11 @@ function tick() {
       endZoom = TIMEOUT_ZOOM;
       crashBannerAt = performance.now() + SHIFT_BANNER_DELAY;
       if (fares.state.nearMiss) beginNearMiss(fares.state.nearMiss);
+      // The strip, after the slow motion if there is one, and then the end of the run on its heels.
+      if (shiftStrips && fares.state.shiftMissed) {
+        failStripAt = fares.state.nearMiss ? crashBannerAt : performance.now() + FAIL_STRIP_DELAY;
+        crashBannerAt = Infinity;
+      }
       // A missed Arcade quota can end the run with a rider aboard (fares.js clears them), so the
       // roof sign goes back to vacant; on a Story shift the seat is already empty here.
       traffic.setTaxiOccupied(false);
@@ -14093,6 +14206,18 @@ window.__taxi = {
     fit: !runEndFitClassic,
     ...opts,
   }),
+  /** The front page over the frame on screen, with whatever run it is given, for tools/smoke.mjs and stills. */
+  showFrontPage: (run = {}, opts = {}) => {
+    renderFrame();
+    const city = copyFrame();
+    renderFrame();
+    snapshot?.grab(PHOTO.END);
+    return showFrontPage(hud.banner, {
+      news: headlineFor({ ending: 'missed', shift: 4, need: 5, got: 4, ...run }), shift: 4, riders: 12, cash: 236,
+      city, photo: printer && printPhoto(snapshot?.photo()), onRetry: () => {}, ...opts,
+    });
+  },
+  shiftStrips,
   /** The polaroid's print as it stands, for tools/smoke.mjs: which grab it came from, or -1. */
   photoRank: () => snapshot?.rank() ?? -1,
   /** The closing iris: ms into its beat, or -1 when it is not up (`?iris=classic`, or no ending yet). */
