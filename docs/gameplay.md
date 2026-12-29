@@ -5839,7 +5839,10 @@ Opening it costs no load: its shaders are linked with the rest at boot (`warm`).
   turned down. The app reads the gyroscope without asking. An iPhone's browser shows a permission prompt first, so
   there it is off unless `?tilt=ask`; Android's browser just works. `?tilt=classic` holds the stack still.
 - **The pack is an event** (`game/packopening.js`): it comes up big with the lights down, a finger along its top
-  tears the foil, and two cards burst out face down to be tapped over. Its line is the shift
+  tears the foil, and two cards burst out face down to be tapped over. Their backs are the hologram of the pack's price
+  sticker (`game/cardback.js`; Tyler, 2026-12-29, number 3 of six on the board "Card back ideas"), and like it they stand
+  still until the phone turns in the hand or a card moves; the bob in the air does not count. The sticker repaints its
+  gradients as it turns, too much for two whole cards, so theirs are painted once and only moved (`?cardback=classic` is plain navy). Its line is the shift
   strips' own pulsing "Tap to continue" (`.press-tap`; Tyler, 2026-12-29), and a tap beside the cards turns the next. They land on top of the deck, at their
   normal price. The $20 goes as the foil gives way; a tap well beside a whole pack puts it back for nothing.
 - Left alone before anyone has tried a card on, the top one leans towards the taxi now and then. Keys: left, right,

@@ -22,6 +22,9 @@ private enum Ink {
     static let shade = UIColor(hex: 0x0A1526)
     /// `FOIL` in packopening.js.
     static let foil = [0xE5342A, 0xF7BD1C, 0xFFFFFF, 0xCFD6E0, 0x1D2433, 0xFF8A3C].map { UIColor(hex: UInt32($0)).cgColor }
+    /// Round the pack's sticker and the back of a Mystery Card.
+    static let hologram = [0xFF2F9E, 0xFFB400, 0xC6F500, 0x00D98B, 0x00B4FF, 0x7A4DFF, 0xFF2F9E, 0xFFB400, 0x2BE88F, 0x00B4FF, 0xA63DFF, 0xFF2F9E]
+        .map { UIColor(hex: UInt32($0)).cgColor }
     static func of(_ id: String) -> UIColor { id == REPAIR_ID ? repair : partOf(id)?.kind == "fun" ? fun : useful }
 }
 
@@ -129,10 +132,62 @@ private enum CardArt {
     }
     static func back(_ scale: CGFloat) -> CGImage? {
         card(scale) { _ in
+            if GarageDeck.FOIL_BACK { return }   // `FoilBack` fills it
             Ink.ink.setFill()
             UIBezierPath(roundedRect: CGRect(x: 9, y: 9, width: GarageDeck.CARD.w - 18, height: GarageDeck.CARD.h - 18), cornerRadius: 15).fill()
             text("?", 150, Ink.taxi, x: GarageDeck.CARD.w / 2, top: 9, line: GarageDeck.CARD.h - 18)
         }
+    }
+}
+
+/// The hologram on the back of a Mystery Card (game/cardback.js): the sticker's gradients on sheets big enough to cover
+/// the panel however they are turned, so that a turn of the phone only moves layers and nothing is painted again.
+private final class FoilBack {
+    static let PANEL = CGSize(width: 240, height: 316)
+    let layer = plain(FoilBack.PANEL)
+    private let hues = CAGradientLayer(), rays = CAGradientLayer(), glare = CAGradientLayer()
+
+    init(_ scale: CGFloat) {
+        let P = FoilBack.PANEL
+        layer.cornerRadius = 15
+        layer.masksToBounds = true
+        for (g, x, y) in [(hues, 108, 174), (rays, 72, 79)] as [(CAGradientLayer, CGFloat, CGFloat)] {
+            let r = ceil(hypot(max(x, P.width - x), max(y, P.height - y)))
+            g.type = .conic
+            g.bounds.size = CGSize(width: 2 * r, height: 2 * r)
+            g.position = CGPoint(x: x, y: y)
+            g.startPoint = CGPoint(x: 0.5, y: 0.5)
+            g.endPoint = CGPoint(x: 0.5, y: 0)
+        }
+        hues.colors = Ink.hologram
+        rays.colors = (0..<18).flatMap { _ in [0.34, 0, 0].map { UIColor(white: 1, alpha: $0).cgColor } }
+        rays.locations = (0..<18).flatMap { i in [0, 0.35, 0.98].map { NSNumber(value: (Double(i) + $0) / 18) } }
+        // CSS' 115 degrees across a band three panels wide, as a level gradient on a sheet that is itself turned.
+        glare.bounds.size = CGSize(width: 786, height: 900)
+        glare.startPoint = CGPoint(x: 0, y: 0.5)
+        glare.endPoint = CGPoint(x: 1, y: 0.5)
+        glare.colors = [0, 0.9, 0.2, 0].map { UIColor(white: 1, alpha: $0).cgColor }
+        glare.locations = [0.38, 0.49, 0.54, 0.62]
+        glare.setAffineTransform(CGAffineTransform(rotationAngle: 25 * .pi / 180))
+        let print = plain(P, CardArt.paint(P, scale) { c in
+            UIColor(white: 1, alpha: 0.2).setStroke()
+            c.setLineWidth(1.4)
+            for i in 0..<52 {
+                let r = CGFloat(i) * 6 + 0.7
+                c.strokeEllipse(in: CGRect(x: 168 - r, y: 252.8 - r, width: 2 * r, height: 2 * r))
+            }
+            UIColor.white.setStroke()
+            let frame = UIBezierPath(roundedRect: CGRect(origin: .zero, size: P).insetBy(dx: 11.5, dy: 11.5), cornerRadius: 7.5)
+            frame.lineWidth = 3
+            frame.stroke()
+            CardArt.text("?", 150, Ink.ink, x: P.width / 2, top: 0, line: P.height, stroke: 14)
+        })
+        for l in [hues, rays, glare, print] as [CALayer] { layer.addSublayer(l) }
+    }
+    func aim(_ turn: Double, _ across: Double) {
+        hues.setAffineTransform(CGAffineTransform(rotationAngle: turn * .pi / 180))
+        rays.setAffineTransform(CGAffineTransform(rotationAngle: turn * -2 * .pi / 180))
+        glare.position = CGPoint(x: 360 - 480 * across, y: FoilBack.PANEL.height / 2)
     }
 }
 
@@ -163,7 +218,7 @@ private class CardNode {
 }
 private final class PartNode: CardNode {
     private let front = CALayer(), back = CALayer(), under = CALayer()
-    private var painted: (GarageRow, CGFloat, Bool)?
+    private var painted: (GarageRow, CGFloat, Bool)?, foil: FoilBack?
     override init(_ card: DeckCard) {
         super.init(card)
         let size = CGSize(width: GarageDeck.CARD.w + 2 * CardArt.MARGIN, height: GarageDeck.CARD.h + 2 * CardArt.MARGIN)
@@ -188,8 +243,23 @@ private final class PartNode: CardNode {
         let a = (1 - card.flip) * .pi
         front.isHidden = a > .pi / 2
         back.isHidden = !front.isHidden
-        if card.flip == 1 { front.transform = CATransform3DIdentity; return }
+        if card.flip == 1 {
+            front.transform = CATransform3DIdentity
+            foil?.layer.removeFromSuperlayer()
+            foil = nil
+            return
+        }
         if back.contents == nil { back.contents = CardArt.back(scale) }
+        if GarageDeck.FOIL_BACK {
+            if foil == nil {
+                let f = FoilBack(scale)
+                f.layer.position = CGPoint(x: CardArt.MARGIN + 9, y: CardArt.MARGIN + 9)
+                back.addSublayer(f.layer)
+                foil = f
+            }
+            let (turn, across) = deck.shineBack(card)
+            foil?.aim(turn, across)
+        }
         let lift = 1 + sin(card.flip * .pi) * 0.16
         front.transform = CATransform3DScale(CATransform3DRotate(depth(1400), -a, 0, 1, 0), lift, lift, 1)
         back.transform = CATransform3DScale(CATransform3DRotate(depth(1400), .pi - a, 0, 1, 0), lift, lift, 1)
@@ -262,8 +332,7 @@ private final class PackNode: CardNode {
         }
         holo.type = .conic
         holo.startPoint = CGPoint(x: 0.45, y: 0.55)
-        holo.colors = [0xFF2F9E, 0xFFB400, 0xC6F500, 0x00D98B, 0x00B4FF, 0x7A4DFF, 0xFF2F9E, 0xFFB400, 0x2BE88F, 0x00B4FF, 0xA63DFF, 0xFF2F9E]
-            .map { UIColor(hex: UInt32($0)).cgColor }
+        holo.colors = Ink.hologram
         rays.type = .conic
         rays.startPoint = CGPoint(x: 0.3, y: 0.25)
         rays.colors = (0..<18).flatMap { _ in [UIColor(white: 1, alpha: 0.42).cgColor, UIColor(white: 1, alpha: 0).cgColor, UIColor(white: 1, alpha: 0).cgColor] }

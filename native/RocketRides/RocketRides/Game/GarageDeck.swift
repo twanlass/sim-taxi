@@ -88,6 +88,8 @@ final class GarageDeck: GarageMenu {
     var payWidth = 146.0
     /// `BUY_PAPER` and `SCRAP` in garagecards.js: the Buy button as the Shop button's torn yellow scrap.
     static let BUY_PAPER = UserDefaults.standard.string(forKey: "buybutton") != "classic"
+    /// `FOIL_BACK` in cardback.js: the back of a Mystery Card in the hologram of the pack's sticker.
+    static let FOIL_BACK = UserDefaults.standard.string(forKey: "cardback") != "classic"
     static let SCRAP = (w: 168.0, h: 52.0, up: 11.0, pad: 22.0, gap: 38.0)
     var calm: () -> Bool = { false }
     /// How fast the phone is turning about the screen's own axes, radians a second.
@@ -178,6 +180,12 @@ final class GarageDeck: GarageMenu {
     func shine(_ c: DeckCard) -> (turn: Double, glare: Double) {
         let x = spun.y + c.r + (c.x - plan.deckX) * 0.12, y = spun.x + (c.y - plan.deckY) * 0.12
         return ((x * 4 + y * 3).rounded(), sin((x + y * 0.6) * 0.07))
+    }
+    /// The same for the back of a card out of the pack (`shineBacks`), glare 0 to 1. Its slow bob in the air is not the
+    /// player moving it, so its height is left out: only going sideways, tilting and turning over count.
+    func shineBack(_ c: DeckCard) -> (turn: Double, glare: Double) {
+        let tip = spun.y + c.r + c.flip * 60, off = c.x - plan.W / 2
+        return (((tip + off * 0.12) * 4 + spun.x * 3).rounded(), 0.5 + 0.5 * sin((tip + off * 0.02 + spun.x * 0.6) * 0.07))
     }
     /// Where each one belongs.
     private func lay() {
