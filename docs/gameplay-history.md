@@ -1840,3 +1840,13 @@ both directions".
 The first [fake siren](gameplay.md#parts-on-the-street) was meant to cost something: patrols spotted it from twice as far as a
 boost, and one that had seen it took twice as long to lose, with a comic angry mark over its roof. Then the taxi got a cop's blue
 paint while it runs, and a disguise that gives you away reads backwards. Tyler, 2026-12-28, had real cops fall for it every time.
+
+## The round item button (until 2026-12-28)
+
+[Now](gameplay.md#the-item-slot): a tiny newspaper front page.
+
+An item that is tapped was a round dark button in a yellow rim that sank under the thumb, the rim running down while the
+item was going; the extra life was a smaller square tile in a pale rim. Used, it popped to one and a half times its size and
+vanished. Tyler: it "kinda reads like a badge". Five looks were drawn, then four in newsprint after "how might we incorp the
+newspaper look", and he took the front page. `?itempage=classic` has the button back, with today's pictures: the shop cards had been
+the oil plate and its nozzle, the faceted 🚨 with its rays, and the ghost rising, all too fine to read at that size.

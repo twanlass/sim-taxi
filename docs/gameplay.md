@@ -5715,7 +5715,7 @@ Opening it costs no load: its shaders are linked with the rest at boot (`warm`).
   normal price. The $20 goes as the foil gives way; a tap well beside a whole pack puts it back for nothing.
 - Left alone before anyone has tried a card on, the top one leans towards the taxi now and then. Keys: left, right,
   down to take the last one off, Enter to pay. The pictures are the taxi's own parts, shot by
-  `tools/shopcards.mjs` into `assets/garage/`; run it again when a part changes.
+  `tools/shopcards.mjs` into `assets/garage/`; run it again when a part changes. The one-use items' are [their own](#the-item-slot).
 - `?garageui=bill` is the paper invoice down the left (`game/garagebill.js`), rows to tick and a Pay button. Both
   answer the same calls, so the room does not know which it has.
 - `?shop` stands the page straight in the room with $600 of made-up money.
@@ -5756,26 +5756,33 @@ the taxi for testing without the shop, laid over whatever the shop fitted.
 
 ### The item slot
 
-`game/itemslot.js`, `#item-slot` in `index.html`: the item the taxi is carrying, as its shop card's picture.
+`game/itemslot.js`, `src/itempage.css`, `#item-slot` in `index.html`: the item the taxi is carrying, **as a tiny front page of
+the Daily Fare** (Tyler, 2026-12-28, from four newspaper takes): a headline, `OIL!`, `SIREN!` or `EXTRA!`, over a printed
+photo with the item standing on it in color.
 **It stands over the gas, vertically centred on the screen** (Tyler, 2026-12-28: "so you could tap it with your thumb"), and
 clear of the gas station's boost arc. With no stick (tapping to drive) the gas is in the middle, so it is at the right edge.
 
 **The player says when, for the ones with `tap`** (Tyler, the same day: "let the player tap the button to use them when they
-want"). The oil was to go off by itself for its first evening. Those are a round yellow button that sinks under the thumb;
-E and a pad's △ press it too. One that goes off by itself, the extra life, is a smaller square tile, and a tap goes through
+want"). The oil was to go off by itself for its first evening. Those have a second page under them and sink under the thumb;
+E and a pad's △ press them too. One that goes off by itself, the extra life, is a single sheet, and a tap goes through
 it to the city.
 
 - **Only a press that starts on it counts.** A thumb that slides up off the gas stays the pedals' ([the pedal slide](#the-pedal-slide)).
 - **It works with the stick and the gas held**, by another finger.
 - **A tap that can't do anything shakes the button and spends nothing**: the oil with the taxi parked, in the air or off the road.
 
-Its rim runs down while an item is going, and it pops up and vanishes when it is used up. With no item there is no slot. An empty frame on shift 1 would ask a question
-nothing on the screen answers. It pops in as the taxi comes out of the garage with a new one.
+A new page slaps down as the taxi comes out of the garage with it. While the siren runs, a yellow marker behind its headline
+runs out over the ten seconds. Used up, the page rips off up and to the right; the extra life's floats up, as the ghost does.
+`?itempage=classic` is [the round button](gameplay-history.md#the-round-item-button-until-2026-12-28) it was. With no item there is no slot. An empty frame on shift 1 would ask a question
+nothing on the screen answers.
 
-**To add an item:** give its entry in `game/upgrades.js` `spot: 'item'` and a `short` name, and have it call, in `main.js`,
+The three pictures are models of their own, plain enough to read at 38 px (`tools/itemprops.js`), and are on the shop cards
+too. `tools/itempictures.mjs` draws both sets into `assets/garage/`, `item-<id>.webp` and `card-<id>.webp`.
 
-- `useItem(id)` once, when it is used up. That pops the slot and takes the part off the taxi.
-- `startItem(id, left)` before that, if it goes on for a while. `left` runs from 1 to 0 and the rim runs down with it.
+**To add an item:** give its entry in `game/upgrades.js` `spot: 'item'`, a `short` name and `news`, its headline; draw it in `tools/itemprops.js`; and have it call, in `main.js`,
+
+- `useItem(id)` once, when it is used up. That rips the page off and takes the part off the taxi.
+- `startItem(id, left)` before that, if it goes on for a while. `left` runs from 1 to 0 and the marker runs out with it.
 
 One the player sets off also has `tap: true`, and a line in `ITEM_FIRE` (`main.js`) that sets it off and answers whether it did.
 
@@ -6014,8 +6021,8 @@ light goes out and it spins and drops for three seconds (`stun` in `game/policeh
 the helicopter is. The squawk and the honk are silent until there are recordings of them. It used to bite.
 
 **The fake siren** (`siren`, `game/fakesiren.js`; Tyler, 2026-12-27) is a red light stuck on the back of the roof, with
-its cord run in at the driver's window (`geometry/beacon.js`). It is the 🚨 the HUD used to show in a chase, and so is its picture on the
-shop card and the button: `sirenParts` is the one model. **It is [an item](#the-item-slot): the player taps the slot to set it off, once**
+its cord run in at the driver's window (`geometry/beacon.js`). It is the 🚨 the HUD used to show in a chase (`sirenParts`). Its shop card and
+button have a plainer drawing of one. **It is [an item](#the-item-slot): the player taps the slot to set it off, once**
 (`fire()`). Then it runs for 10 seconds, on Loco or off it, and falls off the roof. **The taxi turns cop blue for as long as it runs**
 (Tyler, 2026-12-28: "it looks like we're actually impersonating a cop"): the color spreads down from the light in 0.55 s behind a bright edge,
 over whatever paint is on, and leaves the same way (`setWash` in `geometry/taxiparts.js`). The checkers, the sign and the chrome

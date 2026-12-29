@@ -252,6 +252,7 @@
 		5D34B307044EE0652EC577A0 /* Errands.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6775E6BDB5A079067E3BA691 /* Errands.swift */; };
 		5D7DEE30D019A281E677F62B /* Person.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9970B2EF5DD3D77A16DD347 /* Person.swift */; };
 		5DB4709286B5EBFB4F5FB422 /* BoostMeter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B0A6880F7D1BD37FC42D472 /* BoostMeter.swift */; };
+		A7104F0A1B2C3D4E5F601701 /* Anton.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A7104F0A1B2C3D4E5F601703 /* Anton.ttf */; };
 		5DC66897D6E27BB4D593CAC8 /* SpaceGrotesk.ttf in Resources */ = {isa = PBXBuildFile; fileRef = BBE337EC093C49B9B6DFCF3E /* SpaceGrotesk.ttf */; };
 		5DC98146A187E683952B77CC /* Days.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7965E5F840E17A69FB9AAA18 /* Days.swift */; };
 		5F78B76FA288AD4BD6D49A83 /* CargoSpin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 087ADB07B880BA40A5858091 /* CargoSpin.swift */; };
@@ -493,6 +494,7 @@
 		BA6FCA4B33DA196295F38E54 /* Gulls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19F5E35488EA9FA796BA5991 /* Gulls.swift */; };
 		BAC0451647930E67BEAB22C1 /* Pick.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFC571B1B2ABECEC328281B9 /* Pick.swift */; };
 		BCFE37A4D65634E6A10818DB /* StoryBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 205A1E182D0659F940D6F8E3 /* StoryBridge.swift */; };
+		A7104F0A1B2C3D4E5F601702 /* Anton.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A7104F0A1B2C3D4E5F601703 /* Anton.ttf */; };
 		BD02F4DE111438C44B2741F5 /* SpaceGrotesk.ttf in Resources */ = {isa = PBXBuildFile; fileRef = BBE337EC093C49B9B6DFCF3E /* SpaceGrotesk.ttf */; };
 		BD2A819567E690CB1EF0D68C /* GameAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4B94776CD5062389C12D186 /* GameAudio.swift */; };
 		BE029A3FFDF5212ADE3814AB /* FarePointersLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA7E3C58B5B8CD66BA2F9FF3 /* FarePointersLogic.swift */; };
@@ -963,6 +965,7 @@
 		BA7E3C58B5B8CD66BA2F9FF3 /* FarePointersLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FarePointersLogic.swift; sourceTree = "<group>"; };
 		BABC09ED03B10847B227C415 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		BBBA589A6E7291049A1CDE9A /* RunEndView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunEndView.swift; sourceTree = "<group>"; };
+		A7104F0A1B2C3D4E5F601703 /* Anton.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Anton.ttf; sourceTree = "<group>"; };
 		BBE337EC093C49B9B6DFCF3E /* SpaceGrotesk.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = SpaceGrotesk.ttf; sourceTree = "<group>"; };
 		BBFC9F2C40B994143022DD9A /* HapticPatterns.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HapticPatterns.swift; sourceTree = "<group>"; };
 		BC264ADA53E26CAA83E000AF /* GameUIActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameUIActions.swift; sourceTree = "<group>"; };
@@ -1112,6 +1115,7 @@
 			isa = PBXGroup;
 			children = (
 				27D0825C2AD5D7CDDC825FF6 /* OFL.txt */,
+				A7104F0A1B2C3D4E5F601703 /* Anton.ttf */,
 				BBE337EC093C49B9B6DFCF3E /* SpaceGrotesk.ttf */,
 			);
 			path = Fonts;
@@ -1631,6 +1635,7 @@
 				AA3FD1A9F21B128F76EBEF1E /* Assets.xcassets in Resources */,
 				CA0D8026237C1C3F6EDBBDD8 /* OFL.txt in Resources */,
 				4C396837CF24013AADBAA663 /* README.md in Resources */,
+				A7104F0A1B2C3D4E5F601701 /* Anton.ttf in Resources */,
 				5DC66897D6E27BB4D593CAC8 /* SpaceGrotesk.ttf in Resources */,
 				5C20EF20C0E8D8819D4CE335 /* ambient.json in Resources */,
 				00E503D52374B1B979BD7C81 /* audio in Resources */,
@@ -1659,6 +1664,7 @@
 				277AE965148224C4F5539DC3 /* Assets.xcassets in Resources */,
 				16E6AC7C7C40DE08E0D517E4 /* OFL.txt in Resources */,
 				791F8DA078B59833F11E3851 /* README.md in Resources */,
+				A7104F0A1B2C3D4E5F601702 /* Anton.ttf in Resources */,
 				BD02F4DE111438C44B2741F5 /* SpaceGrotesk.ttf in Resources */,
 				2EBA7752FB2AF2D9FD7E958B /* ambient.json in Resources */,
 				EDF3E8655CF0C35DDA83E7AF /* audio in Resources */,

@@ -148,7 +148,7 @@ function lensMaterial() {
   });
 }
 
-/** The model on its own. The card in the shop is a picture of it (tools/cardprops.js), taken at the top of its flash. */
+/** The model on its own. The fake siren's button and card have a simpler drawing (tools/itemprops.js). */
 export function buildSiren() {
   const group = new THREE.Group();
   const flat = (hex) => new THREE.MeshLambertMaterial({ color: hex, flatShading: true });

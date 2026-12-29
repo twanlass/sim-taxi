@@ -3,6 +3,7 @@
 // strikes. Laid out as `body.hud-dock` lays them: cash at the left, the clock or the bar centred on
 // the screen, the pause button at the right, all on one 41px row.
 import SwiftUI
+import CoreText
 
 struct HUDView: View {
     @ObservedObject var model: HUDModel
@@ -200,9 +201,10 @@ private struct StopwatchIcon: Shape {
     }
 }
 
-/// src/game/itemslot.js: the one-use item in hand, over the gas. One that is tapped is a round button that sinks under the
-/// thumb; one that goes off by itself is a smaller tile, and touches go through it. Its rim runs down while the item is
-/// going, and it pops at the moment it is used up. No item, no slot. The touches are `ControlsInput`'s.
+/// src/game/itemslot.js: the one-use item in hand, over the gas, as a tiny front page (`ItemPage`). It slaps down, sinks
+/// under the thumb, and rips off up and to the right when it is used up; the extra life, which goes off by itself, floats
+/// up instead, and touches go through it. No item, no slot. The touches are `ControlsInput`'s.
+/// `-itempage classic` is the round button it was, its rim running down while the item is going.
 struct ItemSlotView: View {
     @ObservedObject var model: HUDModel
     @ObservedObject var controls: ControlsState
@@ -213,15 +215,24 @@ struct ItemSlotView: View {
     /// Counts up through a shake.
     @State private var shake: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var still
-    /// `ZOOM`: a tall card is cut in on from the top.
-    private static let ZOOM: [String: CGFloat] = ["life": 1.4]
+    private static let PAGE = UserDefaults.standard.string(forKey: "itempage") != "classic"
 
     var body: some View {
         // Taken in and out with the bar, so a new one pops in as the taxi comes out of the garage.
         let shown = model.hudReady && !model.hudAway && !model.replaying && !model.gameOver
         let item = model.item
         ZStack {
-            if shown, let id = item.id, spent == nil {
+            if Self.PAGE {
+                if shown, let id = item.id, spent == nil {
+                    // The oil only takes a moment, and never has less than all of it left: the page stays down for it.
+                    ItemPage(id: id, left: item.left.flatMap { $0 < 1 ? $0 : nil }, down: controls.itemHeld)
+                        .scaleEffect(controls.itemHeld || item.left == 1 ? 0.9 : 1)
+                        .animation(.easeOut(duration: 0.08), value: controls.itemHeld)
+                        .modifier(ItemShake(n: shake))
+                        .transition(.asymmetric(insertion: still ? .opacity : .modifier(active: PageSlap(u: 1), identity: PageSlap(u: 0)), removal: .identity))
+                }
+                if shown, let id = spent { going(id).transition(.identity) }
+            } else if shown, let id = item.id, spent == nil {
                 if let left = item.left {
                     TimelineView(.animation(paused: still)) { ctx in
                         let u = ctx.date.timeIntervalSinceReferenceDate * 2 * Double.pi / 0.72
@@ -233,7 +244,7 @@ struct ItemSlotView: View {
                         .transition(.asymmetric(insertion: still ? .opacity : .scale(scale: 0.3).combined(with: .opacity), removal: .identity))
                 }
             }
-            if shown, let id = spent {
+            if !Self.PAGE, shown, let id = spent {
                 box(id, left: 1)
                     .scaleEffect(still ? 1 : leaving == 0 ? 1.1 : leaving == 1 ? 1.5 : 0.5)
                     .rotationEffect(.degrees(still ? 0 : leaving == 1 ? -7 : leaving == 2 ? 5 : 0))
@@ -246,6 +257,7 @@ struct ItemSlotView: View {
         .onChange(of: item.spent) { n in
             spent = item.last
             leaving = 0
+            if Self.PAGE { leave(n); return }
             DispatchQueue.main.async { withAnimation(.easeOut(duration: 0.19)) { leaving = 1 } }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { withAnimation(.easeIn(duration: 0.35)) { leaving = 2 } }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.56) { if model.item.spent == n { spent = nil } }
@@ -256,6 +268,31 @@ struct ItemSlotView: View {
         .accessibilityElement()
         .accessibilityLabel(item.id.flatMap { partOf($0) }.map { $0.tap ? "Use \($0.name)" : "Item: \($0.name)" } ?? "")
         .accessibilityHidden(item.id == nil)
+    }
+
+    /// `page-rip` and `page-rise`: the used page on its way.
+    private func going(_ id: String) -> some View {
+        let gone = leaving == 2 && !still, rises = partOf(id)?.tap != true
+        return ItemPage(id: id, left: nil, down: false)
+            .opacity(leaving == 2 ? 0 : 1)
+            // A ripped one is seen all the way out, and only then fades.
+            .animation(still || rises ? Self.RISE(still) : Animation.linear(duration: 0.16).delay(0.32), value: leaving)
+            .scaleEffect(still || rises || gone ? 1 : leaving == 0 ? 0.9 : 1.05)
+            .rotationEffect(.degrees(gone ? (rises ? 9 : 44) : leaving == 1 && !still && !rises ? 3 : 0))
+            .offset(x: gone && !rises ? 130 : 0, y: gone ? (rises ? -120 : -50) : 0)
+    }
+    private static func RISE(_ still: Bool) -> Animation { still ? .linear(duration: 0.55) : .timingCurve(0.4, 0, 0.8, 0.6, duration: 1.3) }
+    private func leave(_ n: Int) {
+        let rises = spent.flatMap { partOf($0) }?.tap != true
+        var end = 0.64
+        if still || rises {
+            end = still ? 0.56 : 1.32
+            DispatchQueue.main.async { withAnimation(Self.RISE(still)) { leaving = 2 } }
+        } else {
+            DispatchQueue.main.async { withAnimation(.easeOut(duration: 0.13)) { leaving = 1 } }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) { withAnimation(.easeIn(duration: 0.48)) { leaving = 2 } }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + end) { if model.item.spent == n { spent = nil } }
     }
 
     private func box(_ id: String, left: Double?) -> some View {
@@ -275,9 +312,8 @@ struct ItemSlotView: View {
                                               .init(color: face, location: u), .init(color: face, location: 1)],
                                       center: .center, angle: .degrees(-90)))
             RoundedRectangle(cornerRadius: round - edge).fill(face).padding(edge)
-            if let picture = cardPicture(id) {
+            if let picture = itemPicture(id) {
                 Image(uiImage: picture).resizable().scaledToFit().padding(taps ? 5 : 3)
-                    .scaleEffect(Self.ZOOM[id] ?? 1.08, anchor: .top)
                     .frame(width: d - 2 * edge, height: d - 2 * edge)
                     .clipShape(RoundedRectangle(cornerRadius: round - edge))
             }
@@ -285,6 +321,80 @@ struct ItemSlotView: View {
         .frame(width: d, height: d)
         .shadow(color: Color(rgb: 10, 21, 38, taps ? 0 : 0.35), radius: 1.5, x: 0, y: 2)
         .offset(y: down ? 4 : 0)
+    }
+}
+
+/// src/itempage.css: an item as a tiny front page of the Daily Fare. Laid out in hundredths of the slot, as the web's drawing.
+struct ItemPage: View {
+    var id: String
+    /// How much is left of one that is counting down: the marker behind the headline.
+    var left: Double?
+    var down: Bool
+    private static let U = HUDLayout.ITEM_D / 100
+
+    /// The headline face of the game's newspapers.
+    private static let FACE: Font = {
+        if let url = Bundle.main.url(forResource: "Anton", withExtension: "ttf") { CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil) }
+        guard let face = UIFont(name: "Anton-Regular", size: 24 * U) else {
+            print("[ui] Anton.ttf is not in the bundle")
+            return .system(size: 24 * U, weight: .black)
+        }
+        return Font(face)
+    }()
+
+    var body: some View {
+        let u = Self.U, part = partOf(id), taps = part?.tap == true
+        ZStack {
+            // Taller than the slot: the page under sticks out below it.
+            Canvas { ctx, _ in Self.sheet(&ctx, under: taps) }
+                .frame(width: 100 * u, height: 110 * u)
+                .position(x: 50 * u, y: 55 * u)
+                .shadow(color: .black.opacity(0.45), radius: (down ? 1 : 2.5) * u * 2, x: 0, y: (down ? 2 : 6) * u)
+            if let left {
+                Rectangle().fill(Color(hex: UIPalette.itemMarker))
+                    .frame(width: 80 * u * CGFloat(left), height: 26 * u)
+                    .position(x: (10 + 40 * CGFloat(left)) * u, y: 25.5 * u)
+            }
+            Text(part?.news ?? "").font(Self.FACE).foregroundColor(Color(hex: UIPalette.itemInk)).fixedSize()
+                .position(x: 50 * u, y: 25.5 * u)
+            if let picture = itemPicture(id) {
+                Image(uiImage: picture).resizable().scaledToFit().frame(width: 64 * u, height: 64 * u)
+                    .position(x: 50 * u, y: 67 * u)
+            }
+        }
+        .frame(width: 100 * u, height: 100 * u)
+        .rotationEffect(.degrees(-4))
+    }
+
+    private static func sheet(_ ctx: inout GraphicsContext, under: Bool) {
+        ctx.scaleBy(x: U, y: U)
+        let page = { (x: CGFloat, y: CGFloat, w: CGFloat) in Path(roundedRect: CGRect(x: x, y: y, width: w, height: 100), cornerRadius: 2) }
+        if under { ctx.fill(page(4, 6, 94), with: .color(Color(hex: UIPalette.itemUnder))) }
+        ctx.fill(page(4, 0, 92), with: .color(Color(hex: UIPalette.itemPaper)))
+        ctx.fill(Path(CGRect(x: 11, y: 7.5, width: 78, height: 3)), with: .color(Color(hex: UIPalette.itemInk)))
+        let photo = CGRect(x: 11, y: 41, width: 78, height: 52)
+        ctx.fill(Path(photo), with: .color(Color(hex: UIPalette.itemPhoto)))
+        // The printed dots, 8 apart on a grid turned 35 degrees, coming in from the top left corner.
+        ctx.clip(to: Path(photo))
+        let a = CGFloat(35 * Double.pi / 180), c = cos(a), s = sin(a)
+        for i in -2..<16 {
+            for j in -8..<13 {
+                let gx = CGFloat(i) * 8 + 4, gy = CGFloat(j) * 8 + 4
+                let x = gx * c - gy * s, y = gx * s + gy * c
+                guard photo.insetBy(dx: -3, dy: -3).contains(CGPoint(x: x, y: y)) else { continue }
+                let along = ((x - photo.minX) / photo.width + (y - photo.minY) / photo.height) / 2
+                let ink = Double(max(0, min(1, (along - 0.1) / 0.9))) * 0.55
+                ctx.fill(Path(ellipseIn: CGRect(x: x - 2.4, y: y - 2.4, width: 4.8, height: 4.8)), with: .color(Color(hex: UIPalette.itemInk, ink)))
+            }
+        }
+    }
+}
+
+/// `page-slap`: a new page coming down, 1 as it starts and 0 as it lies. The slot's spring takes it a little past.
+private struct PageSlap: ViewModifier {
+    var u: Double
+    func body(content: Content) -> some View {
+        content.scaleEffect(1 + 0.8 * CGFloat(u)).rotationEffect(.degrees(-16 * u)).opacity(1 - u)
     }
 }
 
