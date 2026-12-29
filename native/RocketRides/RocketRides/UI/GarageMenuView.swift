@@ -372,7 +372,7 @@ private func jerk(_ t: Double) -> Double {
 final class GarageMenuView: UIView {
     private let deck: GarageDeck
     private let stage = plain(), ring = CAShapeLayer(), dim = plain(), flash = plain(), label = plain()
-    private let cash = UILabel(), lack = UILabel(), exit = UIButton(type: .custom), pay = UIButton(type: .custom)
+    private let cash = UILabel(), exit = UIButton(type: .custom), pay = UIButton(type: .custom)
     private var nodes: [CardNode] = [], bits: [CALayer] = []
     private var plan: GarageDeck.Plan?, said = "", footed = CGPoint.zero, money = "", paying = "", payLit = false, exitLit = false
     private var touch: UITouch?
@@ -408,11 +408,9 @@ final class GarageMenuView: UIView {
         stage.addSublayer(lit)
         cash.font = GameFont.ui(HUDLayout.HUD_COUNT_SIZE * GarageMenuView.BIG, 700, tabular: true)
         cash.textColor = .white
-        lack.font = GameFont.ui(20 * GarageMenuView.BIG, 700)
-        lack.textColor = Ink.hit
         name(exit: .white)
         exit.contentEdgeInsets = UIEdgeInsets(top: 0, left: 14, bottom: 0, right: 14)
-        for v in [cash, lack, exit] as [UIView] { shade(v, 0.25, 2, 1) }
+        for v in [cash, exit] as [UIView] { shade(v, 0.25, 2, 1) }
         pay.titleLabel?.font = GameFont.ui(24, 700)
         pay.contentEdgeInsets = UIEdgeInsets(top: 0, left: 16, bottom: 0, right: 16)
         pay.layer.cornerRadius = 14
@@ -421,7 +419,7 @@ final class GarageMenuView: UIView {
         shade(pay, 0.35, 4, 0)
         exit.addAction(UIAction { [weak deck] _ in deck?.exit() }, for: .touchUpInside)
         pay.addAction(UIAction { [weak deck] _ in deck?.pay() }, for: .touchUpInside)
-        for v in [cash, lack, exit, pay] as [UIView] { addSubview(v) }
+        for v in [cash, exit, pay] as [UIView] { addSubview(v) }
         #if os(tvOS)
         isUserInteractionEnabled = false   // or tvOS's own focus lands on Exit
         hint.textAlignment = .center
@@ -534,7 +532,7 @@ final class GarageMenuView: UIView {
         // The counter and Exit where the run has its money and its pause button.
         let safe = window?.safeAreaInsets ?? .zero
         let text = deck.usd(deck.cash)
-        cash.textColor = deck.counting || deck.shortText != nil ? Ink.hit : .white
+        cash.textColor = deck.counting || deck.cashNo ? Ink.hit : .white
         if text != money {
             money = text
             cash.attributedText = NSAttributedString(string: text, attributes: [.kern: HUDLayout.HUD_COUNT_SIZE * 0.05 * GarageMenuView.BIG])
@@ -545,14 +543,6 @@ final class GarageMenuView: UIView {
         if exit.bounds.isEmpty { exit.bounds.size = CGSize(width: exit.intrinsicContentSize.width, height: 44) }
         exit.center = CGPoint(x: bounds.width - HUDLayout.HUD_SIDE - safe.right + 14 - exit.bounds.width / 2, y: row)
         for v in [cash, exit, pay] as [UIView] { v.alpha = deck.bar }
-        // How much is missing for the card that was just refused, beside the money and on its baseline.
-        if let short = deck.shortText, short != lack.text {
-            lack.text = short
-            lack.sizeToFit()
-        }
-        lack.alpha = deck.shortText != nil ? deck.bar : max(0, lack.alpha - 0.07)
-        lack.center = CGPoint(x: HUDLayout.HUD_SIDE + safe.left + cash.bounds.width + 14 + lack.bounds.width / 2,
-                              y: row + (cash.font.ascender + cash.font.descender) / 2 - (lack.font.ascender + lack.font.descender) / 2)
         if at != nil, exitLit != (at == .exit) {
             exitLit = at == .exit
             name(exit: exitLit ? Ink.taxi : .white)

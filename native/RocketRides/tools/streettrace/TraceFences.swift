@@ -28,6 +28,7 @@ func traceMain(_ ctx: TraceContext) {
             x > strip[0] && x < strip[1] ? ROAD_Y : KERB_H + 0.01
         }
         if step % ctx.every == 0 {
+            trace.line(step, "B", "beacon", cones.lit)
             for r in fences.runs {
                 for i in r.moving.sorted() {
                     let q = r.pieces[i]

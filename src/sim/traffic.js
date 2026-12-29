@@ -3802,6 +3802,8 @@ const TRUCK_CAB_LEN = TRUCK_LEN * 0.3;
 const TRUCK_CAB_X = TRUCK_LEN / 2 - TRUCK_CAB_LEN / 2 - 0.1; // 0.1 nose gap
 const TRUCK_CAB_Y = TRUCK_BASE_Y + 0.4 + 0.55;
 const TRUCK_RAKE = 0.5;   // how far the cab's top front edge sits behind its bottom one
+/** The middle of the cab's metal roof, on top of it: where a light would stand. */
+export const TRUCK_ROOF = { x: TRUCK_CAB_X - TRUCK_RAKE / 2, y: TRUCK_CAB_Y + 0.55 + 0.14 - 0.04 };
 // Exported for game/flatbed.js, which swaps one truck's box for an open deck in exactly this
 // footprint: the deck has to sit on the chassis top the box sat on, or it floats or sinks.
 // The box runs from its tail gap up to a set gap behind the cab, so its length follows the cab
@@ -8839,7 +8841,8 @@ export function createTraffic(
           car.archHopLane = car.lane.id;
           // A kick still being carried is the drift launch, if the far bank lets the taxi fly
           // straight over it — see DRIFT_LAUNCH_LEN.
-          const kicked = car.drift?.phase === 'carry'
+          // The rocket engine is a kick of its own (`archAir`, off the shop's `gearFor`), at its own top speed.
+          const kicked = car.drift?.phase === 'carry' || car.archAir === true
             || (car.kickSpentAt != null && car.travelled - car.kickSpentAt <= DRIFT_LAUNCH_GRACE);
           // Free-driving, the far bank's exit is a dice roll the player never sees, and losing the
           // jackpot to it reads as the game forgetting the kick. With no route, fly straight on.
@@ -8862,6 +8865,7 @@ export function createTraffic(
             }
           }
           car.kickSpentAt = null;
+          if (big && car.archAir) car.v = Math.max(car.v, boostCruise() * motorOf(car));
           // The roll goes the way the drift threw the tail (`driftSign`), so a left-hander onto the
           // bridge and a right-hander spin the taxi opposite ways.
           launchHop(car, big, { spin: -(car.driftSign || -1) });

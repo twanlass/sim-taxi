@@ -1984,7 +1984,7 @@ its own way back. The app now does the same, from the same code.
   point for the tap.
 - **The edge pie** (farepointers.js, #982). A waiting rider out of frame keeps their own crystal,
   slid to the frame edge (30pt from the glass, 64 at the top: `FarePointers.band`; stepped in round the camera cutout, `clearCutout`) by `FareMarker.setShift` (screen offset turned into world through
-  `Camera.basis()`, lifted 60 units toward the eye, scaled to 32pt across). `FarePointers.edgePie`
+  `Camera.basis()`, lifted toward the eye by `edgePieLift`, scaled to 32pt across). `FarePointers.edgePie`
   does the arithmetic, `GameBridge` applies it each frame and zeroes any crystal it did not slide,
   and `FarePointer.edge` is the pad a tap lands on. No arrow is drawn beside it (`bare`) but for the
   bank's rider and Santa, who have no icon: theirs stands where the icon would. `-edgearrow classic` brings the arrows and the 72pt band back.
@@ -3483,6 +3483,7 @@ The garage is a room of the game's own renderer, with a deck of cards over it in
 - **The garage is shut until the shift is cleared** (`Errands.shopHours`), repairs included, on the Apple TV
   too. `-shophours classic` is open all run.
 - `-garageroom 1` opens straight into it with $600 and a half wrecked taxi, and deals again on the way out.
+  `tools/macstill -garageroom 1 -steps 300 -parts disco` draws the room without a simulator (no cards).
 
 ## The rest of the shop's parts (port of #995)
 
@@ -3519,7 +3520,8 @@ calls `setTaxiFit` for the four looks above and hands the rest to the rig, the c
   goes to the renderer as a `TaxiPatch` with positions and normals.
 - **The mirror ball is a color rewrite, not a shader.** A tile is flat and the camera never turns, so a tile is
   one color. A new case in `Shaders.metal` would also turn away the 2017 Apple TV's stored pipelines. The web
-  writes those colors past the grade; here they go through it.
+  writes those colors past the grade; here they go through it. The web's material says it has no vertex colors
+  (its shader reads them itself), so `tools/rrsc.mjs` sets the flag for the ball on every bake and graft.
 - **An arc is eight nodes.** The web draws a run of one geometry's index; `tools/kit.mjs` cuts each arc into
   `taxi-magnet-zap-0...7` and `taxi-magnet-beam-0...7`, one shown at a time.
 - **There are four of each hat,** because a node cannot change parents: on the roof, the goose, the ball and
@@ -3760,7 +3762,9 @@ Blade, Arrow and Prism ([gameplay.md](gameplay.md#robo-taxis)) are the app's rob
 - **Where the trucks stand** is baked, in `Data/game.json` `rampTrucks` (`tools/gamestate.mjs`). The web picks two spots
   off what its camera sees; the app has one city, so it has the same two every run. Each truck's collision capsule says
   whose it is (`rig`), and lined up behind it the taxi goes through.
-- **`Game/RampTrucks.swift`** has the cones, `Game/FenceSmash.swift` the fences: every slat, post and rail an instance of
+- **The beacon on each cab** is the kit's `ramp-truck-beacon`, shown and hidden by `RampTrucks.lit`. After a change to
+  the trucks' shape: `node tools/kitgraft.mjs --swap ramp-trucks --adapter swiftshader`.
+- **`Game/RampTrucks.swift`** has the cones and the beacon, `Game/FenceSmash.swift` the fences: every slat, post and rail an instance of
   the kit's `fence-*` pools, off the lines in `Data/world.json` `fences`. The pools' paint stays the kit's.
 - **Not on the crash tape**, as on the web: a replay does not know about ramps.
 

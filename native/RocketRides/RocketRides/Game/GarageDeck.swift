@@ -57,7 +57,7 @@ final class GarageDeck: GarageMenu {
     private static let REACH = 70.0, FLICK = (v: 0.35, d: 18.0), TRAIL = 0.11, SLOP = 7.0
     /// One you can't afford comes no further than this however far it is pulled, as if on a spring.
     private static let HEAVY = (most: 40.0, over: 120.0)
-    /// Seconds the counter says how much is missing.
+    /// Seconds the counter stays red after it.
     private static let SHORT_FOR = 1.6
     /// A card sent left goes this far from the stack, then back under it once it no longer overlaps.
     private static let ASIDE = 206.0, CLEAR = 190.0
@@ -103,10 +103,9 @@ final class GarageDeck: GarageMenu {
     private(set) var bar = 0.0, ring = 0.0, near = false
     /// When the button, the counter and the pack were last shaken no, in `clock`'s seconds.
     private(set) var shook = (pay: -9.0, cash: -9.0, pack: -9.0, card: -9.0)
-    /// The card that was shaken, and what the counter says beside it for a while.
+    /// The card that was shaken, and whether the counter is still red for it.
     private(set) weak var refused: DeckCard?
-    private var shortBy = 0.0
-    var shortText: String? { refused != nil && clock - shook.cash < GarageDeck.SHORT_FOR ? "\(usd(shortBy)) short" : nil }
+    var cashNo: Bool { refused != nil && clock - shook.cash < GarageDeck.SHORT_FOR }
 
     private var have = 0.0, paidNow = false
     private var count: (from: Double, to: Double, at: Double)?
@@ -232,9 +231,8 @@ final class GarageDeck: GarageMenu {
         if picks.contains(where: { $0 === c }) { return 0 }
         return max(0, picks.reduce(c.row.price ?? 0) { $0 + (clash($1.id, c.id) ? 0 : $1.row.price ?? 0) } - have)
     }
-    /// Not enough money: the card and the counter shake, and the counter says how much is missing.
+    /// Not enough money: the card and the counter shake, and the counter goes red for a moment.
     private func refuse(_ c: DeckCard) {
-        shortBy = missing(c)
         refused = c
         shook.cash = clock
         if c.pack { shook.pack = clock } else { shook.card = clock }

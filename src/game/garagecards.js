@@ -43,7 +43,7 @@ const REACH = 70;         // px right after which letting go puts it on, and lef
 const FLICK = { v: 0.35, d: 18 };   // or this fast, in px a ms, and at least this far
 /** One you can't afford comes no further than this however far it is pulled, as if on a spring. */
 const HEAVY = { most: 40, over: 120 };
-const SHORT_FOR = 1.6;    // seconds the counter says how much is missing
+const SHORT_FOR = 1.6;    // seconds the counter stays red after it
 const TRAIL = 110;        // ms the speed of a flick is taken over
 const SLOP = 7;           // px a finger may wander and still be a tap
 /** A card sent left goes this far from the stack, then back under it once it no longer overlaps. */
@@ -84,9 +84,7 @@ const CSS = `
   display: flex; align-items: center; justify-content: space-between; color: #fff; text-shadow: var(--hud-shadow, 0 2px 2px rgba(0, 0, 0, 0.25)); pointer-events: none; transition: opacity .3s; }
 #garage-ui .gc-cash { font-weight: 900; font-size: var(--hud-count-size, 34px); line-height: var(--hud-row, 41px); letter-spacing: .05em; font-variant-numeric: tabular-nums; }
 #garage-ui .gc-cash.hit, #garage-ui .gc-cash.no { color: #ff8a78; }
-#garage-ui .gc-count { display: flex; align-items: baseline; gap: 14px; }
-#garage-ui .gc-short { color: #ff8a78; font-size: 20px; font-weight: 700; opacity: 0; transition: opacity .25s; }
-#garage-ui .gc-short.on { opacity: 1; transition: none; }
+
 #garage-ui button { font: inherit; border: 0; margin: 0; cursor: pointer; touch-action: none; }
 #garage-ui button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 #garage-ui .gc-exit { height: 44px; margin: 0 -14px 0 0; padding: 0 14px; background: none; color: #fff; text-shadow: inherit; font-size: 20px; font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; pointer-events: auto; }
@@ -148,13 +146,12 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
   root.hidden = true;
   root.innerHTML = `
     <div class="gc-stage" role="group" aria-label="Upgrades"><div class="gc-ring"></div><button type="button" class="gc-pay" hidden></button></div>
-    <div class="gc-top"><div class="gc-count"><div class="gc-cash" role="status"></div><div class="gc-short" role="status"></div></div><button type="button" class="gc-exit">Exit</button></div>`;
+    <div class="gc-top"><div class="gc-cash" role="status"></div><button type="button" class="gc-exit">Exit</button></div>`;
   document.body.append(root);
   const stage = root.querySelector('.gc-stage');
   const ring = root.querySelector('.gc-ring');
   const payEl = root.querySelector('.gc-pay');
   const cash = root.querySelector('.gc-cash');
-  const shortEl = root.querySelector('.gc-short');
   root.querySelector('.gc-exit').addEventListener('click', onExit);
   payEl.addEventListener('click', () => pay());
 
@@ -303,12 +300,10 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
   /** How many dollars short of putting this one on too, or 0. What it would replace comes off, so that is not counted. */
   const missing = (c) => Math.max(0, (c.row?.price ?? 0) + picks.reduce((n, o) => n + (o === c || clash(o.id, c.id) ? 0 : o.row?.price ?? 0), 0) - have);
   let told = 0;
-  /** Not enough money (Tyler, 2026-12-29): the card and the counter shake, and the counter says how much is missing. */
+  /** Not enough money (Tyler, 2026-12-29): the card and the counter shake, and the counter goes red for a moment. No sum: "too much info". */
   function refuse(c) {
     shake(c.id === PACK ? c.el.querySelector('.gp-pack') : c.el.querySelector('.gc-front'));
     shake(cash);
-    shortEl.textContent = `${usd(missing(c))} short`;
-    shortEl.classList.add('on');
     cash.classList.add('no');
     told = clock + SHORT_FOR;
   }
@@ -542,7 +537,7 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
       move(dt);
       shine();
       const far = drag?.kind === 'card' ? drag.card.x - (drag.x0 + drag.gx) : 0;
-      if (told && clock > told) { told = 0; shortEl.classList.remove('on'); cash.classList.remove('no'); }
+      if (told && clock > told) { told = 0; cash.classList.remove('no'); }
       ring.style.opacity = String(drag?.card && missing(drag.card) ? 0 : Math.max(0, Math.min(1, (far - 15) / 40)));
       if (!away()) pad();
     },
@@ -554,7 +549,6 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
       if (!isOpen) return;
       cancelAnimationFrame(counting);
       cash.classList.remove('hit', 'no');
-      shortEl.classList.remove('on');
       told = 0;
       show?.stop();
       root.classList.remove('opening');

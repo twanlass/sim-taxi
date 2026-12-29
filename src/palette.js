@@ -2151,6 +2151,6 @@ export const PEOPLE = Object.freeze({
 
 /** The alarm clock a shift's last seconds turn into (game/shiftclock.js; the first three are tools/shiftclockmodel.js's). */
 export const SHIFT_CLOCK = Object.freeze({
-  enamel: '#FFD426', chrome: '#FFD426', hammer: '#1C1E27',
+  enamel: '#1F66C2', chrome: '#1F66C2', hammer: '#1C1E27',
   ink: '#121318', face: '#FFF6DC', wedge: '#FFA092', burst: '#FFFFFF', burstAlt: '#F5C130',
 });
