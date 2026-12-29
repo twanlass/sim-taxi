@@ -245,6 +245,7 @@ import { createDog } from './game/dog.js';
 import { createSlobber, drool } from './game/slobber.js';
 import { createMohawk } from './game/mohawk.js';
 import { createFez } from './game/fez.js';
+import { createBobbles } from './game/bobbles.js';
 import { ROOF_BACK, DISCO } from './geometry/rooftoys.js';
 import { createSlideSparks } from './game/slidesparks.js';
 import { createEjector } from './game/ejector.js';
@@ -2206,7 +2207,8 @@ const garageShop = garagePage || !garageShopOn || shot
     sparks: { burst: (...args) => sparks.burst(...args), update: (dt) => sparks.update(dt) },
     flame: { update: (...args) => locoFlame.update(...args) },
     setHeadlights: (level) => taxiHeadlights?.setLevel(level),
-    setGlove: traffic.setTaxiGlove, setDog: traffic.setDog, setMohawk: traffic.setMohawk, setFez: traffic.setFez,
+    setGlove: traffic.setTaxiGlove, setDog: traffic.setDog, setMohawk: traffic.setMohawk, setFez: traffic.setFez, setBobbles: traffic.setBobbles,
+    testJet: (dt, on) => jet.test(dt, on), testMagnet: (dt, since) => magnet.test(dt, since),
     setShadowRoom: (half) => {
       splitShadow?.setRoom(half);
       // The one map of the WebGL frame covers the island: 0.14 units a texel, for a room 14 across.
@@ -5360,6 +5362,9 @@ function updateOil(dt) {
 const mohawk = createMohawk({ taxi: traffic.taxi, group: traffic.taxiGroup, fitted: () => wornParts.mohawk > 0, pose: traffic.setMohawk });
 // The fez's tassel (shop part `fez`, game/fez.js).
 const fez = createFez({ taxi: traffic.taxi, group: traffic.taxiGroup, fitted: () => wornParts.fez > 0, pose: traffic.setFez });
+// The sombrero's balls (shop part `sombrero`, game/bobbles.js).
+const bobbles = createBobbles({ taxi: traffic.taxi, group: traffic.taxiGroup, fitted: () => wornParts.sombrero > 0,
+  way: () => (wornParts.eject && !wornParts.goose && !wornParts.disco ? -1 : 1), pose: traffic.setBobbles });
 // The getaway's easter egg (game/spook.js): an orb in the road that sets the cops running from the taxi.
 // Silent on the orb until there is a recording for it; a cop caught has the bump's own sound.
 const spookOn = new URLSearchParams(window.location.search).get('spook') !== 'classic';
@@ -11127,6 +11132,7 @@ function resetRun({ toTitle = false } = {}) {
   slobber.reset();
   mohawk.reset();
   fez.reset();
+  bobbles.reset();
   paintTrail.reset();
   waves.reset();
   shiftDone?.reset();
@@ -12594,6 +12600,7 @@ function tick() {
   slobber.update(dt, drool(traffic.taxi, traffic.tongueTip, dog.slobber));
   mohawk.update(dt);
   fez.update(dt);
+  bobbles.update(dt);
   traffic.setTaxiCoat(waves.state.wave);   // the chameleon paint: new colours every shift
 
   // The package courier. Ticked after the fare loop so its spawn placement sees this frame's fare

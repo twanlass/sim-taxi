@@ -68,6 +68,19 @@ export function createJet({ taxi, group = null, frame, flames, fitted = () => fa
     worn[n] = key;
     tintJetFlame(flames[n].geometry, now);
   }
+  function heatUp(dt, want) {
+    if (want && state.heat === 0) state.bang = 1;
+    state.heat = want ? Math.min(1, state.heat + dt / ATTACK) : Math.max(0, state.heat - dt / RELEASE);
+    state.bang *= Math.exp(-dt * BANG_FADE);
+    clock += dt;
+  }
+  function burn() {
+    if (state.heat === 0) { show(-1); return; }
+    const { n, long, wide } = jetFlame(clock, state.heat, state.bang, flames.length);
+    flames[n].scale.set(long, wide, wide);
+    show(n);
+    paint();
+  }
   function out() {
     state.heat = state.bang = 0;
     show(-1);
@@ -81,21 +94,15 @@ export function createJet({ taxi, group = null, frame, flames, fitted = () => fa
     update(dt, on) {
       if (!fitted()) { if (state.shown >= 0 || frame.rotation.z) out(); return; }
       const { along, jolt } = forces.update(dt);
-      const want = on && !taxi.crashed ? 1 : 0;
-      if (want && state.heat === 0) state.bang = 1;
-      state.heat = want ? Math.min(1, state.heat + dt / ATTACK) : Math.max(0, state.heat - dt / RELEASE);
-      state.bang *= Math.exp(-dt * BANG_FADE);
-      clock += dt;
+      heatUp(dt, on && !taxi.crashed);
       lean.v -= jolt * 0.12;
       frame.rotation.z = lean.step(along * 0.0012, dt);
       // A tremble too quick to follow, up and down only: it is bolted on.
       frame.position.y = home.y + state.heat * 0.016 * Math.sin(clock * 97);
-      if (state.heat === 0) { show(-1); return; }
-      const { n, long, wide } = jetFlame(clock, state.heat, state.bang, flames.length);
-      flames[n].scale.set(long, wide, wide);
-      show(n);
-      paint();
+      burn();
     },
+    /** In the garage, whose animations have hold of the engine: the fire alone. */
+    test(dt, on) { heatUp(dt, on); burn(); },
     /** After the replay's tape has put a flame up, and the plume's colors back. */
     paint,
     reset() { lean.reset(); forces.reset(); out(); },

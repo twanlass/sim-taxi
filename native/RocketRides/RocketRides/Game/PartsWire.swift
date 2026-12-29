@@ -55,6 +55,7 @@ final class PartsWire {
     let slobber = Slobber()
     let mohawk: Mohawk
     let fez: Fez
+    let bobbles: BobbleRide
     let trail: PaintTrail
     private(set) var slides: SlideSparks! = nil
     /// Nil under `-partdamage classic`, and until there is a taxi to damage.
@@ -111,6 +112,7 @@ final class PartsWire {
         dog = Dog(taxi: taxi, height: { rig.pose().position.y }, fitted: { rig.has("dog") }, pose: { rig.dog = $0 })
         mohawk = Mohawk(taxi: taxi, height: { rig.pose().position.y }, fitted: { rig.has("mohawk") }, pose: { rig.crest = $0 })
         fez = Fez(taxi: taxi, height: { rig.pose().position.y }, fitted: { rig.has("fez") }, pose: { rig.tassel = $0 })
+        bobbles = BobbleRide(taxi: taxi, height: { rig.pose().position.y }, fitted: { rig.has("sombrero") }, way: { rig.crestWay }, pose: { rig.bobbles = $0 })
         trail = PaintTrail(rng: Rng(Int(game.runSeed) + 877))
         drops = game.kit?.node(PaintTrail.poolName)
         drops?.visible = true   // baked hidden, empty
@@ -252,6 +254,7 @@ final class PartsWire {
         slobber.update(dt, from: rig.drool(taxi, dog.push))
         mohawk.update(dt)
         fez.update(dt)
+        bobbles.update(dt)
         // The chameleon paint: new colours every shift.
         game.taxiMesh?.parts.paint.setCoat(game.waves.state.wave)
     }
@@ -316,6 +319,7 @@ final class PartsWire {
         slobber.reset()
         mohawk.reset()
         fez.reset()
+        bobbles.reset()
         trail.reset()
     }
 
