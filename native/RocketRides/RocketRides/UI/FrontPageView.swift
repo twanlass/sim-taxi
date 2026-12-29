@@ -86,7 +86,7 @@ struct FrontPageView: View {
                         page(card, paper, ms, s)
                         choices(s)
                             .opacity(CubicBezier.ease((ms - FrontPage.READY) / 280))
-                            .offset(x: s.origin.x, y: s.origin.y + (s.h - (s.tall ? 52 : 44)) * s.k)
+                            .offset(x: s.origin.x, y: s.origin.y + (s.h - (s.tall ? 52 : 44 + 6)) * s.k)
                     }
                 }
                 // Up out of the keys' way while the byline is being typed in.
@@ -125,11 +125,14 @@ struct FrontPageView: View {
 
     /// Either side of the middle, each a thumb tall down to the stage's edge (`.paper-choices`).
     private func choices(_ s: PressStage) -> some View {
-        HStack(spacing: (s.tall ? 20 : 40) * s.k) {
+        // `.paper-choices`: in the bottom right corner, where the page's tilt leaves the most room under it and
+        // the words stand clear of its fold and of the screen's edge. Upright, either side of the middle.
+        HStack(spacing: (s.tall ? 20 : 0) * s.k) {
             choice("Main menu", s, back: true) { actions.quitToTitle() }
             choice("Play again", s, back: false) { playAgain() }
         }
-        .frame(width: s.w * s.k, height: (s.tall ? 52 : 44) * s.k)
+        .padding(.trailing, (s.tall ? 0 : 20) * s.k)
+        .frame(width: s.w * s.k, height: (s.tall ? 52 : 44) * s.k, alignment: s.tall ? .center : .trailing)
     }
 
     @ViewBuilder private func choice(_ title: String, _ s: PressStage, back: Bool, _ way: @escaping () -> Void) -> some View {
@@ -143,7 +146,7 @@ struct FrontPageView: View {
         Button {
             // A tap away from the byline being typed in is the end of the typing, not of the page.
             if typing { typing = false } else { leave(way) }
-        } label: { words.frame(width: 150 * k, height: (s.tall ? 52 : 44) * k).contentShape(Rectangle()) }
+        } label: { words.frame(width: (s.tall ? 150 : 120) * k, height: (s.tall ? 52 : 44) * k).contentShape(Rectangle()) }
         .buttonStyle(.plain)
         #endif
     }

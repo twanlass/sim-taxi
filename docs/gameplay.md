@@ -3386,8 +3386,9 @@ what happened, in the past tense (`headlineFor`, game/headlines.js):
 
 The photo is the still of the ending, then [the highlights](#the-highlight-reel), in black and white with only
 yellow printed (`createPrinter`, one WebGL pass over the reel's own canvas). A tap on it opens them full screen in
-colour; a tap on the byline edits the initials. Under the paper stand **Main menu** and
-**Play again** (Tyler, 2026-12-29), in place of a "Tap to continue" that took a tap anywhere: with two ways out,
+colour; a tap on the byline edits the initials. Under the paper's bottom right corner, where its tilt
+leaves the most room and off the screen's edge, stand **Main menu** and
+**Play again** (Tyler, 2026-12-29; upright they sit either side of the middle), in place of a "Tap to continue" that took a tap anywhere: with two ways out,
 a tap that misses both does nothing. Enter and Space play again. The city behind is a copied
 frame, because the reel plays on the game's own canvas. A missed shift skips the iris: its city is still on
 screen, so only the dimming fades in. Behind a shut iris the city comes up out of the black instead
