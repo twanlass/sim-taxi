@@ -65,6 +65,22 @@ export const foldBenches = (page) => page.evaluate(() => {
   }
 });
 
+/**
+ * The title's words (game/titlewords.js), as the hidden group `title-words`: the bakes load `?dev`, which
+ * has no title, so they are stood in the scene by hand, each at the full size of its kind.
+ * Game/TitleWords.swift places them off Data/opening.json.
+ */
+export const standTitleWords = (page) => page.evaluate(async () => {
+  const { createWordMesh } = await import('/src/game/titlewords.js');
+  const { scene } = window.__taxi;
+  // three's Group, without importing three a second time into the page.
+  const holder = new (scene.getObjectByName('taxi').constructor)();
+  holder.name = 'title-words';
+  holder.visible = false;
+  for (const key of ['play', 'settings', 'credits']) holder.add(createWordMesh(key));
+  scene.add(holder);
+});
+
 /** The uber shader's state and the AO constants, which a dump carries in its header. */
 export async function lookState(page) {
   const proc = await page.evaluate(async () => {

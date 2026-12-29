@@ -575,8 +575,8 @@ function bumperParts(T, e) {
 
 // --- What the garage bolts on -----------------------------------------------------------------------
 
-/** How far out along the ram bar its two big spots stand. */
-const SPOT_Z = 0.62;
+/** How far out along the ram bar its two big spots stand: just inside its uprights, which are at 0.4. */
+const SPOT_Z = 0.33;
 
 /** The garage's frame bar: a hoop round each headlight and the grille, over a heavy folded bumper. */
 export function streetBar(T, level) {
@@ -602,7 +602,7 @@ export function streetBar(T, level) {
   }
   parts.push(block(0.3, T.barHeavy, 0.94, 0.04, X + 0.02, 0.8, 0, I), ...licensePlate(1, X + 0.17, 0.8));
   if (level >= 3) {
-    // Two big spots standing on the bar, one at each end (Tyler, 2026-12-28). There were three small ones
+    // Two big spots standing on the bar, where Tyler drew them (2026-12-28). There were three small ones
     // squeezed into a raised hoop in the middle. Dark cans, so the chrome round the glass is what reads.
     const R = T.fog * 1.7;
     const y = HI + r + 0.045 + R;

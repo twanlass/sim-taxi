@@ -423,6 +423,11 @@ extension GameUI {
             model.put(\.hudReady, !game.openingBusy && !(game.shell?.tutorialTalking ?? false) && !game.visitAway)
             model.put(\.pedalsReady, game.pedalsDue && !game.visitAway)
         }
+        game.titleWords?.show(model.screen == .title && model.titlePage == .menu && !model.titleTelling)
+        model.put(\.titleWords, model.titleUp ? game.titleWords?.boxes(target: game.camera.state.target, zoom: game.camera.viewZoom(),
+                                                                       width: size.width, height: size.height) : nil)
+        game.titleWords?.pressed = model.titlePressed
+        game.titleWords?.picked = model.titlePicked
         let s = fares.state
         let h = flow.hud
         model.put(\.runMode, flow.runMode == "arcade" ? .arcade : .story)

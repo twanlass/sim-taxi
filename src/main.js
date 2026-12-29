@@ -265,6 +265,7 @@ import { createHomeScreenTip } from './game/homescreen.js';
 import { createTitleScreen, TITLE_CAM } from './game/titlescreen.js';
 import { TITLE_WORDS, createTitleWords } from './game/titlewords.js';
 import { kerbTraffic } from './game/titlespots.js';
+import { bikeLines } from './city/markings.js';
 import { BACKSTORY_VOICES, backstoryMode, backstoryVoiced, tellBackstory, wantsBackstory } from './game/backstory.js';
 import { createTitleReel } from './game/titlereel.js';
 import { splashCovers, SPLASH_SKIP_KEY } from './game/splash.js';
@@ -10562,7 +10563,9 @@ const titleWords = wantsTitle && TITLE_WORDS && TITLE_CAM === 'slide' && !BACKDR
   ? createTitleWords(scene, {
     traffic,
     aspect,
-    near: opening?.doorAt() ?? null,
+    bikes: bikeLines(),
+    // Not `opening`: it is made further down, and with nothing to stand by Play stood by the middle of the map.
+    near: garage?.site.focus ?? null,
     clear: (() => {
       const under = ltrain ? viaductOpen(planLTrain(), {
         under: LTRAIN_DIMENSIONS.DECK_UNDERSIDE - 0.3, top: LTRAIN_DIMENSIONS.DECK_TOP + 3.6,
