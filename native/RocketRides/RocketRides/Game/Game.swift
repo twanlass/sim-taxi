@@ -528,6 +528,7 @@ final class Game {
             dog: { [unowned parts] in parts.rig.dog = $0 },
             mohawk: { [unowned parts] in parts.rig.crest = $0 },
             fez: { [unowned parts] in parts.rig.tassel = $0 },
+            bobbles: { [unowned parts] in parts.rig.bobbles = $0 },
             mended: { [unowned self] in self.crash?.taxiDamage.preview($0) },
             place: { [unowned self] at in
                 // The traffic's pose and the damage rig's copy of it, which leans with the damage.
@@ -544,7 +545,7 @@ final class Game {
                     was = nil
                 }
             },
-            sparks: { [unowned fx] p, yaw, count, speed in fx.sparks.burst(p.x, p.y, p.z, yaw, count, speed, reach: 0.75, lift: 1.3, floor: floor) },
+            sparks: { [unowned fx] p, yaw, count, speed, tint in fx.sparks.burst(p.x, p.y, p.z, yaw, count, speed, reach: 0.75, lift: 1.3, floor: floor, tint: tint) },
             puff: { [unowned fx] p, yaw, scale in fx.dust.add(p.x, p.z, yaw, scale, 0.1, y: p.y, drift: 0.4) },
             ring: { [unowned fx] p in fx.dust.burst(p.x, p.z, 0, 10, 0.25, ring: 0.6, y: p.y) },
             smoke: { [unowned self] dt, health, foot, yaw in self.crash?.taxiDamage.smoke(dt, health, foot, yaw) },
@@ -552,6 +553,10 @@ final class Game {
                 fx.locoFlame.update(dt, car, on)
                 fx.sparks.update(dt)
                 fx.dust.update(dt)
+            },
+            test: { [unowned parts] dt, lit, zapped in
+                parts.jet.test(dt, lit)
+                parts.magnet.test(dt, zapped)
             },
             shine: { [unowned fx] in fx.glint.fire(towards: $0, facing: $1) },
             glint: { [unowned fx] in fx.glint.update($0, taxiWorld: $1) },

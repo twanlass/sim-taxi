@@ -144,6 +144,8 @@ import { createPaintTrail, PIPES, TRAIL_EXTENT } from '../src/game/painttrail.js
 import { paintPipeGeometry } from '../src/geometry/paintpipe.js';
 import { createMohawk } from '../src/game/mohawk.js';
 import { createFez } from '../src/game/fez.js';
+import { createBobbles } from '../src/game/bobbles.js';
+import { BOBBLES, BOBBLE_IN } from '../src/geometry/bobbles.js';
 import { FEZ } from '../src/geometry/rooftoys.js';
 import { crestGeometry, SPIKE_COUNT } from '../src/geometry/mohawk.js';
 import { createDisco, dancingAt, DANCE_REACH } from '../src/game/disco.js';
@@ -4021,7 +4023,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       const seen = { fire: 0, spent: 0, spin: [], out: [], flip: 0 };
       const oil = createOilSlick({
         cars: traffic.cars, taxi, fitted: () => fitted,
-        road: () => !(dry && seen.fire), pose: (p) => { seen.flip = Math.max(seen.flip, p.flip); },
+        road: () => !(dry && seen.fire), pose: (p) => { seen.flip = Math.max(seen.flip, p.tip); },
         onOut: (c) => { if (patrol.spunOut(c)) seen.out.push(c); },
       });
       oil.listen('fire', () => { seen.fire += 1; });
@@ -4051,7 +4053,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     };
     const laid = pour(rig(), 14.6);
     const slick = laid.oil.slicks()[0];
-    check('the oil slick: a tap flips the plate up and lays one slick on the road',
+    check('the oil slick: a tap tips the can out and lays one slick on the road',
       laid.went && laid.seen.fire === 1 && laid.seen.flip === 1 && laid.oil.slicks().length === 1 && !laid.oil.pouring()
         && slick.length >= SLICK_LEN - 1e-6 && slick.length < SLICK_LEN + 0.5, `${slick?.length.toFixed(1)} units`);
     // Off the road from the moment the plate is up: nothing lands, so it is not used up.
@@ -4248,6 +4250,45 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       still.y < 0.4 && fast.y > still.y + 0.1 && fast.x < -0.8 && left.z > 0.4 && right.z < -0.4,
       `end ${still.y.toFixed(2)} up stopped, ${fast.y.toFixed(2)} at speed and ${(-fast.x).toFixed(2)} back, z ${left.z.toFixed(2)} turning left and ${right.z.toFixed(2)} right`);
     check('...never through the hat, and never inside out', deepest < 0.02 && backward === 0, `${deepest.toFixed(3)} deep, ${backward} faces`);
+  }
+
+  // The sombrero's balls (game/bobbles.js, geometry/bobbles.js): where they swing, and that a string is a string.
+  {
+    const car = createTaxiMesh();
+    const taxi = { x: 0, z: 0, yaw: 0, v: 0, staged: false, crashed: false };
+    car.setParts({ sombrero: 1 });
+    const bobbles = createBobbles({ taxi, fitted: () => true, pose: car.setBobbles });
+    const { position: p } = car.group.getObjectByName('taxi-part-sombrero-balls').geometry.attributes;
+    const each = p.count / BOBBLES.count;
+    let slack = 0;
+    let inward = 0;
+    const middle = (k) => {
+      // The ball's own middle: the last of each run, past the string's.
+      const lo = new THREE.Vector3(9, 9, 9); const hi = lo.clone().negate(); const v = new THREE.Vector3();
+      for (let i = (k + 1) * each - 60; i < (k + 1) * each; i++) { v.fromBufferAttribute(p, i); lo.min(v); hi.max(v); }
+      return lo.add(hi).multiplyScalar(0.5);
+    };
+    const all = () => Array.from({ length: BOBBLES.count }, (_, k) => middle(k));
+    const straight = all();
+    const drive = (v, turn, seconds = 3) => {
+      taxi.v = v;
+      for (let f = 0; f < 60 * seconds; f++) {
+        taxi.yaw += turn / 60; bobbles.update(1 / 60);
+        for (let k = 0; k < BOBBLES.count; k++) {
+          const a = (k / BOBBLES.count) * Math.PI * 2;
+          inward = Math.max(inward, -(bobbles.lean[k * 2] * Math.cos(a) + bobbles.lean[k * 2 + 1] * Math.sin(a)));
+        }
+      }
+      const now = all();
+      const tip = (k) => new THREE.Vector3(Math.cos((k / BOBBLES.count) * Math.PI * 2) * BOBBLES.r, BOBBLES.y, Math.sin((k / BOBBLES.count) * Math.PI * 2) * BOBBLES.r);
+      now.forEach((m, k) => { slack = Math.max(slack, Math.abs(m.distanceTo(tip(k)) - straight[k].distanceTo(tip(k)))); });
+      return now.reduce((sum, m, k) => sum.add(m.sub(straight[k])), new THREE.Vector3()).divideScalar(BOBBLES.count);
+    };
+    const still = drive(0, 0); const fast = drive(22, 0); const left = drive(14, 1.8, 1); const right = drive(14, -1.8, 1);
+    check('the sombrero\'s balls hang straight down at a stop, swing back at speed, and out of a turn',
+      still.length() < 0.005 && fast.x < -0.06 && left.z > 0.05 && right.z < -0.05,
+      `${still.length().toFixed(3)} stopped, ${fast.x.toFixed(2)} at speed, z ${left.z.toFixed(2)} turning left and ${right.z.toFixed(2)} right`);
+    check('...on strings that neither stretch nor go up through the brim', slack < 0.02 && inward <= BOBBLE_IN + 1e-6, `${slack.toFixed(3)} longer, ${inward.toFixed(2)} in`);
   }
 
   // The mirror ball (game/disco.js): who is near enough to dance, and its tiles.
@@ -4570,9 +4611,9 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
         String(cheap) === '1,1,1,0' && real[0] === PARTS.find((p) => p.id === 'engine').cost && real[1] > 1 && real[2] > 1,
         `${cheap} / ${real}`);
     }
-    check('garage: every part has its own id, a price, a kind and two short lines',
+    check('garage: every part has its own id, a price, a kind and one short line',
       new Set(PARTS.map((p) => p.id)).size === PARTS.length
-      && PARTS.every((p) => p.cost > 0 && p.kind in OFFER && p.does.length === 2 && p.does.every((d) => d.length <= 16)));
+      && PARTS.every((p) => p.cost > 0 && p.kind in OFFER && p.does.length === 1 && p.does[0].length <= 24));
     check('garage: the ram bar halves every hit', armored(24, 1) === 12 && armored(49, 1) === 24.5 && armored(40, 0) === 40);
     check('garage: a stock car drives stock', Object.entries(gearFor({})).every(([k, v]) => v === (k === 'armor' ? 0 : k === 'slide' ? false : 1)));
 
@@ -6159,10 +6200,10 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       // swing open for a rider (`openDoor`, geometry/streettaxi.js): thirty-two.
       // The roof's had one hat, and there are six, one with two ears and a tongue, one with its hair apart and one with a tassel: forty-two. And the
       // rocket engine, its steel trunk and its red hood, the paint exhaust's pipes and the extra life's halo: forty-seven. And the
-      // monster wheels and their frame: fifty-two. And the oil slick's box, plate, nozzle and stream (geometry/oilplate.js): fifty-six. And the rear spoiler: fifty-seven.
-      // The fake siren and its cord: fifty-nine.
-      // And the ski rack: sixty.
-      moved.filter(Boolean).length === 60
+      // monster wheels and their frame: fifty-two. And the oil slick's rack, can and stream (geometry/oilcan.js): fifty-five. And the rear spoiler: fifty-six.
+      // The fake siren and its cord: fifty-eight. And the ski rack: fifty-nine.
+      // And the sombrero's balls and the plate the mirror ball is bolted down by: sixty-one.
+      moved.filter(Boolean).length === 61
       && new Set(movedTo).size === 1
       && back.every((h, n) => h === dark[n]),
       `${moved.filter(Boolean).length} parts moved to ${new Set(movedTo).size} value(s), all restored ${back.every((h, n) => h === dark[n])}`);
@@ -10638,9 +10679,9 @@ function rideToPickup() {
   check('worn out they are for sale again, and what they cover is not sold twice',
     !under.includes('tyres') && !under.includes('monster') && again.includes('monster') && again.includes('glove') && !again.includes('tyres'));
   const row = billRows({ offer: { ids: ['monster'] }, own: { tyres: 1 }, health: 1 }).find((r) => r.id === 'monster');
-  check('a card says a part is good for one shift, and does not say it replaces what it only covers',
+  check('three parts are good for one shift, and a card does not say one replaces what it only covers',
     row.warn === null && PARTS.filter((p) => p.shift).map((p) => p.id).join() === 'bar,monster,glove'
-      && PARTS.every((p) => Boolean(p.shift) === p.does.join(' ').includes('for one shift')) && !wearsOut('monster', '?wearout=classic') && !wearsOut('engine', ''));
+      && !wearsOut('monster', '?wearout=classic') && !wearsOut('engine', ''));
 
   const car = createTaxiMesh();
   const room = new THREE.Group();
@@ -15307,7 +15348,7 @@ function rideToPickup() {
     const onRoof = named('taxi-part-sombrero').parent === car.group;
     car.setParts({ cham: 1 });
     const shell = car.group.children.find((m) => m.geometry?.attributes.color);
-    const paints = [0, 1, 2, 3, 4].map((n) => { car.setCoat(n); return String(Array.from(shell.geometry.attributes.color.array.slice(0, 300), (v) => v.toFixed(2))); });
+    const paints = [0, 1, 2].map((n) => { car.setCoat(n); return String(Array.from(shell.geometry.attributes.color.array.slice(0, 300), (v) => v.toFixed(2))); });
     // Smooth, not faceted (Tyler, 2026-12-04). `bakeColor` flattens, so a builder that forgets to soften
     // after it looks right in the code and shows facets in the garage. The mirror ball is meant to have them.
     car.setParts({ glove: 1, magnet: 1, oil: 1, eject: 1, spoiler: 1, goose: 1, disco: 0, paint: 1, sombrero: 1 });
@@ -15557,7 +15598,7 @@ function rideToPickup() {
       books.put({ eject: 1, goose: 1 }); books.lose('eject');
       check('a part torn off is off the books, for sale again, and nothing else is', books.level('eject') === 0 && books.level('goose') === 1);
     }
-    check('chameleon paint comes in different colours each shift', new Set(paints).size === 5, `${new Set(paints).size} of 5 differ`);
+    check('chameleon paint comes in different colours each shift', new Set(paints).size === 3, `${new Set(paints).size} of 3 differ`);
   }
 
   const { group } = createTaxiMesh();
@@ -15598,8 +15639,8 @@ function rideToPickup() {
   // Two more for the chrome bumpers (geometry/bumpers.js), masked without a rim for the reason the
   // damage pieces are: a 0.2 bar inside the shell's hull, too thin to carry one of its own. The
   // damage pieces include the chequer on the shut bonnet and boot, which go when their lid opens.
-  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 89,
-    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 49 garage parts + the rocket's 4 flames)`);
+  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 90,
+    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 50 garage parts + the rocket's 4 flames)`);
 
   // Every vehicle drawn as ordinary meshes — a `skin` in sim/traffic.js — wears its own outline
   // (`outlineVehicle`): the instanced pool in game/carghosts.js reads instances, and these have
