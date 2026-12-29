@@ -216,7 +216,7 @@ import { createWipe, IN_MS as WIPE_IN_MS } from './game/wipe.js';
 import { createFarePointers, readSafeInsets } from './game/farepointers.js';
 import { createSirenGlow } from './game/sirenglow.js';
 import { createRobberyGlow } from './game/robberyglow.js';
-import { createRouteLine, routePath, pointAlongPath, ROUTE_OPACITY, ROUTE_BLEND_DEFAULT, pathLook, setPathLook } from './game/routeline.js';
+import { createRouteLine, routePath, pointAlongPath, ROUTE_OPACITY, ROUTE_BLEND_DEFAULT, pathLook, pathPaint, setPathLook } from './game/routeline.js';
 import { markOccluder } from './game/ssao.js';
 import { BLOOM_DEFAULTS, markEmissive } from './game/bloom.js';
 import { renderBudget, decideLooks, createRenderPath } from './game/renderpath.js';
@@ -6178,10 +6178,10 @@ const turfTracks = tagFx(scene, () => createSkidMarks(scene, {
 
 // Lane-width, so it is sized in world units and needs no pixel factor: it is paint on the road
 // rather than an overlay drawn at a constant screen weight.
-// One hand-painted line down the lane (`LINE` in game/routeline.js), or the lane-wide band: the Drop-off path row
+// Torn paper down the lane (`PAPER` in game/routeline.js), one hand-painted line (`LINE`), or the lane-wide band: the Drop-off path row
 // in Settings, and `?pathline=classic`.
-setPathLook(settings.get().dropPath);
-const routeLine = tagFx(scene, () => createRouteLine(scene, { paint: pathLook() !== 'band' }));
+setPathLook(settings.get().pathStyle);
+const routeLine = tagFx(scene, () => createRouteLine(scene, { paint: pathPaint() }));
 // Out of the rain's mirror, like the lamp pools: it is paint on the road, and it sits at exactly the
 // mirror's clip height (both 0.03), so whether it made the reflection came down to rounding. Measured
 // headless: 3,128 mirror pixels at its own height, none 0.5mm lower. On a phone that tie flipped as
@@ -6272,7 +6272,7 @@ function paintRouteBand() {
   // `pendingTarget`'s identity, the same identity the band's rollout sweep keys off — so a route
   // that merely *bends through* a pad on the way to a fare keeps that fare's colour, because the
   // clock the drive is spending is still the rider's.
-  routeLine.setPaint(pathLook() !== 'band');
+  routeLine.setPaint(pathPaint());
   const target = traffic.taxi.pendingTarget;
   if (target && parcels?.state.parcels.some((p) => p.target === target)) {
     routeLine.setCandy(false);
@@ -6288,11 +6288,13 @@ function paintRouteBand() {
   const candy = CANDY_BAND && !!fares.job()?.santa;
   routeLine.setCandy(candy);
   if (candy) routeLine.setColor('#FFFFFF');
+  // The paper is always yellow; the disc it runs to still wears the rider's own colour.
+  else if (pathLook() === 'paper') routeLine.setColor(PALETTE.paperRoute);
   else routeLine.setColor(job ? fares.colorOf(job) : PALETTE.routeLine);
 }
 
 /**
- * The steered ride's suggested route (`steerGuide`), as the painted line or as the band with arrowheads flowing
+ * The steered ride's suggested route (`steerGuide`), as torn paper, the painted line or the band with arrowheads flowing
  * down it toward the drop-off (`setChevrons` in game/routeline.js; `?routedir=classic` is plain).
  */
 function drawRidePath(dt) {
@@ -6309,7 +6311,7 @@ function drawRidePath(dt) {
 // drawn once and then left (`stillDrawn`).
 settings.onChange((v) => {
   const was = pathLook();
-  setPathLook(v.dropPath);
+  setPathLook(v.pathStyle);
   if (pathLook() === was) return;
   fares.repaintDropoffs();
   if (steer && routeLine.mesh.visible && rideGuide?.path) drawRidePath(0);

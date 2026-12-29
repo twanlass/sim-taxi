@@ -1682,9 +1682,11 @@ final class Game {
         // paintRouteBand (L4545): the directed job's urgency colour, or the taxi's yellow.
         // Santa's trip is a candy cane, its stripes multiplied into a white band.
         let candy = CANDY_BAND && (fares.job()?.santa ?? false)
-        routeLine.setPaint(DropPath.look != "band")
+        routeLine.setPaint(DropPath.paint)
         routeLine.setCandy(candy)
         if candy { routeLine.setColor("#FFFFFF") }
+        // The paper is always yellow; the disc it runs to still wears the rider's own colour.
+        else if drawnPath == "paper" { routeLine.setColor(PAPER_ROUTE) }
         // The line is always the rider's aboard. `directed` marks only the special ones here (the pickup event), so
         // by it alone an ordinary rider's line came out the fallback yellow over a green disc; the old band keeps that.
         else if let job = fares.directed() ?? (drawnPath == "band" ? nil : guide.rider) { routeLine.setColor(fares.colorOf(job)) }

@@ -848,9 +848,9 @@ final class Renderer {
     }
 
     /// Is this draw added to what is under it? As its material says, except the route band as a candy
-    /// cane (`uCandy`, pond.z: added to a sunlit road its red came out salmon) or as the painted line (`uPaint`, pond.w).
+    /// cane (`uCandy`, pond.z: added to a sunlit road its red came out salmon) or as the painted line or the torn paper (`uPaint`, pond.w, under 0 for the paper).
     private static func additive(_ it: Item, _ u: DrawU) -> Bool {
-        it.d.blending == 2 && !(u.flags & 131072 != 0 && (u.pond.z > 0.5 || u.pond.w > 0))
+        it.d.blending == 2 && !(u.flags & 131072 != 0 && (u.pond.z > 0.5 || u.pond.w != 0))
     }
 
     /// `mirror`: the wet ground's reflection pass (its own single-sampled target); everything else is
