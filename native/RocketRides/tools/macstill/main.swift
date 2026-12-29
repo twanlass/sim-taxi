@@ -64,6 +64,12 @@ func feed() {
     renderer.shared = game.shaderState()
     if let door = game.doorPatch() { renderer.patchPositions("garage-door", door.positions, version: door.version) }
     for m in game.positionPatches(bake: { renderer.bakedPositions($0) }) { renderer.patchPositions(m.name, m.now, version: m.version) }
+    // What the garage's parts bend and repaint: the mirror ball's tiles, the coils, the ears.
+    for p in game.taxiPatches(bake: { renderer.bakedMesh($0) }) {
+        if let positions = p.positions { renderer.patchPositions(p.name, positions, version: p.version) }
+        if let normals = p.normals { renderer.patchNormals(p.name, normals, version: p.version) }
+        if let colors = p.colors { renderer.patchColors(p.name, colors, version: p.version) }
+    }
     let c = game.camera
     let wide = max(1, UserDefaults.standard.double(forKey: "wide"))
     renderer.camera = (c.viewMatrix, Float(c.halfHeight * wide), Float(c.near), Float(c.far))
