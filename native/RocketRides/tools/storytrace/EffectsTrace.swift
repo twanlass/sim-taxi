@@ -73,7 +73,7 @@ let effectsScenarios: [String: Scenario] = [
             let y = TAXI_TAILPIPE_HEIGHT + (efxWithin(n, 420, 520) ? 1.5 : 0)
             let on = efxWithin(n, 30, 260) || efxWithin(n, 300, 700) || efxWithin(n, 760, 900)
             let kicked = KICKS.contains(n)
-            if kicked { trail.kick(car, y) }
+            if kicked { trail.kick(car, y, CashTrail.TRAIL_SCALE) }
             if n == 100 { trail.kick(nil, y) }
             var step = n == 500 ? 0.5 : n == 640 ? 1.0 / 30 : EFX_DT
             if efxWithin(n, 1000, 1120) {
@@ -84,7 +84,7 @@ let effectsScenarios: [String: Scenario] = [
                 if n == 1000 { trail.kick(sack, TAXI_TAILPIPE_HEIGHT) }
                 trail.feed(step, n < 1090, sack, TAXI_TAILPIPE_HEIGHT)
             } else {
-                trail.feed(step, on, n == 650 ? nil : car, y)
+                trail.feed(step, on, n == 650 ? nil : car, y, CashTrail.TRAIL_SCALE)
             }
             trail.update(step)
             if n % ctx.every == 0 || kicked || n == 1000 { out(n) }

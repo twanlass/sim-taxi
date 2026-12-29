@@ -2986,7 +2986,8 @@ charge rolls the digits down.
   a tall pile most of a flight lands on the top note and adds no height. They are drawn on a second
   canvas over the page, which exists only while bills are up. Money from anywhere else drops in from
   off the top of the screen.
-- **The look** is a printed face (pale paper, dark border, portrait oval, a `$` in each corner) on
+- **The look** is a printed face (`game/billart.js`, which [the robbery's cash](rendering.md#the-getaways-cash-trail--gamecashtrailjs)
+  wears too: pale paper, dark border, portrait oval, a `$` in each corner) on
   notes that are each turned and slid a little, so the ones below show their print at the corners.
   The first cut was solid green slabs in paper-banded bundles and read as bricks. It is a 2D canvas:
   the view is orthographic, so a flat note at any angle is one affine `drawImage`, and a bent one is

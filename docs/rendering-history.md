@@ -449,6 +449,9 @@ Other changes along the way:
 - **The face spread first went up toward `cashPale`**, which was right while the notes were unlit and
   read as emissive once they were lit. The back came down from 70% of the way to `cashBack` to 35% for
   the same reason.
+- **They were plain cards until 2026-12-28**: a mint green face from `cashNote` down to `cashShade`, a
+  paler back mixed in off `gl_FrontFacing`, and green bundles, beside a counter whose pile was printed
+  notes. Tyler asked for the counter's bill in both places, and all four `cash*` greens went.
 - **The notes were unlit for a long time**, on the argument that made additive wrong — and an unlit
   note at golden hour, road and buildings gone dark and warm around it, read as emissive and was
   reported as such. They are Lambert now.

@@ -394,52 +394,23 @@ export const PALETTE = {
   tomato: '#E0412F',
   sesame: '#F7EDD6',
 
-  // The cash a getaway throws out of the back of the taxi (game/cashtrail.js). A note is two-sided:
-  // the face is a green somewhere between `cashNote` and `cashPale`, and the back is mixed most of
-  // the way to `cashBack` in the shader, so a note turning over flashes pale.
-  //
-  // Keyed off the HUD's own earnings green (#6BE08A, `.earning` in index.html) so the notes and the
-  // number that flies to the counter are visibly the same currency.
-  //
-  // **Saturated rather than duller, which is a reversal.** The first cut pulled the hue toward a
-  // paper green on the argument that the HUD's is 27px of type on a dark scrim while these are
-  // small objects on a road — and the result was notes nobody could find. What that argument missed
-  // is the ground they are landing on: `asphalt` is luma 104 and the lane dashes painted all over
-  // it are 210, so a note at 174 sat between the road and the paint it was competing with. At 179
-  // with the saturation back it separates from both — it is nowhere near the dashes in hue, and
-  // half again the road in value.
-  cashNote: '#5FD182',
-  // The back of the note, and it has to be *pale* rather than a second green: what makes a tumble
-  // read is the value flipping, not the hue. At 232 it is brighter than the lane dashes, which is
-  // the point — the flash as a note turns over is the thing that catches an eye that is on the road
-  // ahead rather than on the trail.
-  cashBack: '#EDE9CF',
   // A getaway checkpoint's ring and its pulsing centre dot (geometry/targetring.js). White, off
   // the urgency scale on purpose: the clock is cashed at the drop-off, not here.
   waypoint: '#FFFFFF',
-  // The pale end of the *face*, which is a different job from `cashBack` and was at first confused
-  // with it. The back is a flash — a value flip as a note turns over — and there is one of it. This
-  // is a **spread**: every note rolls its own face somewhere between `cashNote` and here, so the
-  // shower is a family of greens rather than 160 copies of one swatch. Kept green rather than run
-  // all the way to white, because the hue is the only thing on the road saying what these are; at
-  // 214 luma it is still under the lane dashes' 210-ish paint in saturation while being clearly a
-  // lighter note of the same colour.
-  cashPale: '#C3EFD0',
-  // The dark end of a note's face spread (game/cashtrail.js). Once the notes were lit, the spread
-  // toward `cashPale` made the shower read as glowing — a card square to the sun is already the
-  // brightest surface on the road — so it runs down from `cashNote` to here instead.
-  cashShade: '#3C9A5E',
-  // The banknotes piled beside the counter (game/cashstack.js), which are near enough to read as
-  // print: pale sage paper, dark green ink, a mid green for the tint round the portrait and the
-  // back. Paler than the flying notes above on purpose. A pile in `cashNote` was one solid green and
-  // read as bricks (Tyler, 2026-12-24); what says money is dark ink on pale paper.
+  // The banknote (game/billart.js), in the pile beside the counter and in the street behind a getaway:
+  // pale sage paper, dark green ink, a mid green for the tint round the portrait. The pile was once
+  // one solid green and read as bricks (Tyler, 2026-12-24); what says money is dark ink on pale paper.
   billPaper: '#DDEBCB',
   billTint: '#9CCB9B',
   billInk: '#1F6B3F',
+  // What the note in the street is multiplied by (times cashtrail.js's `BILL_LIFT`), and the counter's
+  // is not. The city's sun is gold, and takes pale sage paper to olive: this is the sun's complement,
+  // so on the road at golden hour the note comes out the pale mint it is on the counter. It was a green
+  // (#C9FFE8) with no lift, which cured the olive and left the notes far greener than the counter's.
+  billLight: '#C2DEFF',
   // The paper band round a wrapped bundle of notes: white, like a real currency strap. It was a warm
-  // cream (#F4DDA0) to keep it apart from `cashBack`, but lit on a green brick at play zoom the cream
-  // read as a yellow stripe, or as nothing, and Tyler asked for a white money band. The brick never
-  // shows its back, so there is no pale edge for a white band to be confused with.
+  // cream (#F4DDA0), but lit on a green brick at play zoom the cream read as a yellow stripe, or as
+  // nothing, and Tyler asked for a white money band.
   cashBand: '#F7F7F2',
 
   // --- The bank ---------------------------------------------------------------

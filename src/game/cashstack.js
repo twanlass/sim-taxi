@@ -16,7 +16,8 @@
  * ## Why it is drawn like this
  *
  * The first cut was a CSS stack of solid green slabs in paper-banded bundles, and it read as green
- * bricks. Three things make this one money: a printed face (`drawBill`: pale paper, dark border,
+ * bricks. Three things make this one money: a printed face (`drawBill` in
+ * game/billart.js, which the robbery's notes in the street wear too: pale paper, dark border,
  * portrait oval, a number in each corner), notes that are **loose**, each turned and slid a little
  * so corners of the ones below show their print, and paper that bends in the air.
  *
@@ -38,6 +39,7 @@
  */
 
 import { PALETTE } from '../palette.js';
+import { BILL_TEX_W as TEX_W, BILL_TEX_H as TEX_H, drawBill, onBillFont } from './billart.js';
 
 const cashParam = () => (typeof window === 'undefined' ? null
   : new URLSearchParams(window.location.search).get('cashstack'));
@@ -188,64 +190,6 @@ export function createSway() {
   return sway;
 }
 
-// The printed note's texture: 2.17:1 like the note, and about twice the pixels it is drawn at on a
-// 3x phone, so it minifies cleanly.
-const TEX_W = 288;
-const TEX_H = 132;
-
-/** One side of a note, printed. `back` is the plain green side a tumbling note flashes. */
-function drawBill(back) {
-  const c = document.createElement('canvas');
-  c.width = TEX_W;
-  c.height = TEX_H;
-  const g = c.getContext('2d');
-  const { billPaper: paper, billTint: tint, billInk: ink } = PALETTE;
-  g.fillStyle = paper;
-  g.fillRect(0, 0, TEX_W, TEX_H);
-  // The frame: a heavy band inside a paper margin. The margin is what separates one note from the
-  // next in the pile, and the band is most of what shows of the ones below.
-  g.strokeStyle = ink;
-  g.lineWidth = 11;
-  g.strokeRect(15, 15, TEX_W - 30, TEX_H - 30);
-  g.fillStyle = tint;
-  g.fillRect(27, 27, TEX_W - 54, TEX_H - 54);
-  // A number in each corner, on paper.
-  g.font = '700 40px "Space Grotesk", system-ui, sans-serif';
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  for (const [x, y] of [[46, 40], [TEX_W - 46, 40], [46, TEX_H - 38], [TEX_W - 46, TEX_H - 38]]) {
-    g.fillStyle = paper;
-    g.beginPath();
-    g.ellipse(x, y, 23, 20, 0, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = ink;
-    g.fillText('$', x, y + 2);
-  }
-  // The portrait: a paper oval ringed in ink, with a head and shoulders in it (or the back's big $).
-  g.beginPath();
-  g.ellipse(TEX_W / 2, TEX_H / 2, 45, 50, 0, 0, Math.PI * 2);
-  g.fillStyle = paper;
-  g.fill();
-  g.lineWidth = 7;
-  g.stroke();
-  g.fillStyle = ink;
-  if (back) {
-    g.font = '700 86px "Space Grotesk", system-ui, sans-serif';
-    g.fillText('$', TEX_W / 2, TEX_H / 2 + 5);
-  } else {
-    g.save();
-    g.beginPath();
-    g.ellipse(TEX_W / 2, TEX_H / 2, 42, 47, 0, 0, Math.PI * 2);
-    g.clip();
-    g.beginPath();
-    g.ellipse(TEX_W / 2, TEX_H / 2 - 12, 18, 21, 0, 0, Math.PI * 2);
-    g.ellipse(TEX_W / 2, TEX_H / 2 + 50, 36, 34, 0, 0, Math.PI * 2);
-    g.fill();
-    g.restore();
-  }
-  return c;
-}
-
 /**
  * @param {HTMLElement} host  the `.money` wrapper; the pile hangs off its right edge.
  * @param {{ reducedMotion?: boolean, view?: 'pile' | 'side' }} [opts]
@@ -292,11 +236,11 @@ export function createCashStack(host, {
   let still = false;
 
   // The corner numbers want the game's face, which may land after the first draw.
-  document.fonts?.load?.('700 40px "Space Grotesk"').then(() => {
+  onBillFont(() => {
     face = drawBill(false);
     back = drawBill(true);
     draw();
-  }, () => {});
+  });
 
   /** Runs the notes' own clock until nothing is in the air. */
   function wake() {

@@ -3260,6 +3260,11 @@ them in a SwiftUI `Canvas`, once beside the counter and once over the whole scre
 fed the game's clock from `GameBridge`, so it holds with the game. 2,404 frames of the motion match the web to 0.01 of
 a pixel, **compiled on Linux**; the drawing has not been compiled. `=side` is not ported.
 
+**The bill's print is baked, never drawn in Swift.** `src/game/billart.js` is the one drawing. The pile cuts it out
+of `bill-sheet` in the asset catalog, and the robbery's notes and bundles (`CashTrail.swift`) wear the copy in the
+kit, as their draws' `map`. After a change to it, run both: `tools/uiassets.mjs --only bill` and
+`tools/kitgraft.mjs --swap cashtrail-notes,cashtrail-bundles --adapter swiftshader`.
+
 The candy cane is `RouteLine.setCandy`, on while `fares.job()` is Santa: `uCandy` rides in `pond.z` to the band's
 branch in Shaders.metal, and `Renderer.additive` swaps the band's draw to its `normal` twin, built with the others at
 boot. Every band carries `pinch` in the colour's third channel now, so the arrowheads cross a bend unbroken too. The manhole
