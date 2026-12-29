@@ -6823,8 +6823,9 @@ films over it or the next run starts. The native app has it too ([native.md](nat
 **The photo on the front page and the full-screen reel have a Share button** (`game/reelshare.js`; Tyler,
 2026-12-29: "I'd love to explore a share feature so players can save their reel to social… Probs needs a lil rocket
 rides watermark to bring folks to the game"). It makes one lap into an mp4, 1080 × 1920 at 30 a second, in colour, with
-ROCKET RIDES and rocketrides.gg small in the top left corner (clear of what TikTok and Reels lay over a video) and
-across the last picture for 1.3s. Then a second tap hands it to the phone's share sheet, or saves it. Two taps because
+"Rocket Rides" in white, a little see-through, in the bottom right corner and nothing else on it (Tyler, 2026-12-29:
+"a simple white text, slightly opaque watermark that just says Rocket Rides"; what it replaced is in
+[gameplay-history.md](gameplay-history.md)). Then a second tap hands it to the phone's share sheet, or saves it. Two taps because
 a browser only opens the share sheet inside one, and the first has run out by the time the video is made.
 
 Nothing is recorded off the screen and nothing is uploaded. The game draws the lap again a frame at a time at the video's

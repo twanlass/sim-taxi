@@ -1,6 +1,6 @@
 // src/game/reelshare.js: sharing the highlight reel (Tyler, 2026-12-29: "I'd love to explore a share feature
 // so players can save their reel to social… probs needs a lil rocket rides watermark to bring folks to the
-// game"). One lap of it drawn again as an upright video with the game's name in the corner, handed to the
+// game"). One lap of it drawn again as an upright video with the game's name small in the corner, handed to the
 // share sheet. `-reelshare classic` is `?reelshare=classic`: the reel with no Share button.
 //
 // The reel is drawn by the game rather than filmed, so nothing is captured off the screen: `ReelWire.filmStep`
@@ -22,9 +22,10 @@ final class ReelShare: ObservableObject {
     static let shared = ReelShare()
     /// What TikTok, Reels and Shorts show full screen.
     static let W = 1080, H = 1920
-    /// The last picture held, dimmed, with the name across it: seconds, and how long it takes to come up.
-    static let CARD_HOLD = 1.3, CARD_IN = 0.25
-    static let SITE = "rocketrides.gg"
+    /// The name on it: white and a little see-through, in the bottom right corner (Tyler, 2026-12-29: "a simple
+    /// white text, slightly opaque watermark that just says Rocket Rides").
+    static let MARK = "Rocket Rides"
+    static let MARK_ALPHA: CGFloat = 0.7
 
     #if os(iOS)
     static let on = UserDefaults.standard.string(forKey: "reelshare") != "classic" && UserDefaults.standard.string(forKey: "reel") != "classic"
@@ -52,7 +53,7 @@ final class ReelShare: ObservableObject {
         guard ReelShare.on, phase == .none else { return }
         if let url { present(url); return }
         guard let reels = game?.crash?.reels, let seconds = reels.filmBegin() else { return }
-        let total = max(1, Int(((seconds + ReelShare.CARD_HOLD) * ReelWire.SHARE_FPS).rounded()))
+        let total = max(1, Int((seconds * ReelWire.SHARE_FPS).rounded()))
         guard let film = Film(total: total) else { reels.filmEnd(); state = .failed; return }
         job += 1
         self.film = film
@@ -67,7 +68,7 @@ final class ReelShare: ObservableObject {
         guard phase == .delivered else { return }
         if film.failed { cancel(); state = .failed; return }
         if reels.filmStep() { phase = .draw; return }
-        // The lap is over: the game has its frame back, and the card and the file are finished behind it.
+        // The lap is over: the game has its frame back, and the file is finished behind it.
         reels.filmEnd()
         phase = .none
         self.film = nil
@@ -139,47 +140,39 @@ final class ReelShare: ObservableObject {
 }
 
 #if os(iOS)
-/// The game's name, two lines and the address, as reelshare.js `mark`: `size` px a line, with room round it
-/// for the shadow. `anchor` is the left end (or the middle, `centred`) of the address's baseline in the image.
+/// The game's name as reelshare.js `compose` writes it: white, `size` px, with room round it for the faint
+/// shadow. `anchor` is the right end of its baseline in the image.
 private struct Mark {
     let image: CGImage
     let anchor: CGPoint
-    init?(size: CGFloat, centred: Bool) {
-        let big = GameFont.ui(size, 700), small = GameFont.ui(size * 0.58, 700)
+    init?(size: CGFloat) {
+        let font = GameFont.ui(size, 700)
         let shadow = NSShadow()
-        // Read over snow and night alike: an edge, not a box.
-        shadow.shadowColor = UIColor(white: 0, alpha: 0.55)
-        shadow.shadowBlurRadius = size * 0.35
-        shadow.shadowOffset = CGSize(width: 0, height: size * 0.05)
-        func text(_ s: String, _ font: UIFont, _ colour: UIColor) -> NSAttributedString {
-            NSAttributedString(string: s, attributes: [.font: font, .foregroundColor: colour, .shadow: shadow])
-        }
-        let lines: [(NSAttributedString, UIFont, CGFloat)] = [
-            (text("ROCKET", big, .white), big, size * 1.72),
-            (text("RIDES", big, .white), big, size * 0.82),
-            (text(ReelShare.SITE, small, UIColor(Color(hex: Press.yellow))), small, 0),
-        ]
+        // Just enough of an edge to be there over snow.
+        shadow.shadowColor = UIColor(white: 0, alpha: 0.35)
+        shadow.shadowBlurRadius = size * 0.25
+        shadow.shadowOffset = .zero
+        let line = NSAttributedString(string: ReelShare.MARK, attributes: [.font: font, .foregroundColor: UIColor.white, .shadow: shadow])
         let pad = ceil(size * 0.6)
-        let wide = lines.map { $0.0.size().width }.max() ?? 0
-        let w = ceil(wide + pad * 2), h = ceil(size * 1.72 + big.ascender + pad * 2)
+        let w = ceil(line.size().width + pad * 2), h = ceil(font.ascender + pad * 2)
         let base = h - pad
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = false
         let drawn = UIGraphicsImageRenderer(size: CGSize(width: w, height: h), format: format).image { _ in
-            for (line, font, up) in lines {
-                let x = centred ? (w - line.size().width) / 2 : pad
-                line.draw(at: CGPoint(x: x, y: base - up - font.ascender))
-            }
+            line.draw(at: CGPoint(x: pad, y: base - font.ascender))
         }
         guard let image = drawn.cgImage else { return nil }
         self.image = image
-        anchor = CGPoint(x: centred ? w / 2 : pad, y: base)
+        anchor = CGPoint(x: w - pad, y: base)
     }
     /// Into a frame `h` tall, its anchor at (`x`, `y`) measured from the frame's top left.
     func draw(_ c: CGContext, _ x: CGFloat, _ y: CGFloat, frame h: CGFloat) {
         let iw = CGFloat(image.width), ih = CGFloat(image.height)
+        c.saveGState()
+        c.setAlpha(ReelShare.MARK_ALPHA)
         c.draw(image, in: CGRect(x: x - anchor.x, y: h - (y - anchor.y) - ih, width: iw, height: ih))
+        c.restoreGState()
     }
 }
 
@@ -189,11 +182,10 @@ private final class Film {
     private let writer: AVAssetWriter
     private let input: AVAssetWriterInput
     private let adaptor: AVAssetWriterInputPixelBufferAdaptor
-    private let corner: Mark, name: Mark
+    private let corner: Mark
     private let total: Int
     private let lock = NSLock()
     private var count = 0
-    private var last: CVPixelBuffer?
     private var stopped = false
     private(set) var failed = false
     var progress: Double { lock.lock(); defer { lock.unlock() }; return min(1, Double(count) / Double(total)) }
@@ -203,7 +195,7 @@ private final class Film {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("rocket-rides.mp4")
         try? FileManager.default.removeItem(at: url)
         guard let writer = try? AVAssetWriter(outputURL: url, fileType: .mp4),
-              let corner = Mark(size: CGFloat(w) * 0.062, centred: false), let name = Mark(size: CGFloat(w) * 0.17, centred: true) else { return nil }
+              let corner = Mark(size: CGFloat(w) * 0.05) else { return nil }
         // H.264: it is the one every app takes.
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: w, AVVideoHeightKey: h,
@@ -221,7 +213,7 @@ private final class Film {
         guard writer.startWriting() else { return nil }
         writer.startSession(atSourceTime: .zero)
         self.writer = writer; self.input = input; self.adaptor = adaptor
-        self.corner = corner; self.name = name; self.total = total
+        self.corner = corner; self.total = total
     }
 
     /// A buffer from the pool with `paint` run over its pixels, appended as the next frame.
@@ -245,7 +237,7 @@ private final class Film {
         while !input.isReadyForMoreMediaData && waited < 2000 { usleep(1000); waited += 1 }
         guard input.isReadyForMoreMediaData,
               adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(n), timescale: CMTimeScale(ReelWire.SHARE_FPS))) else { fail(); return }
-        lock.lock(); count = n + 1; last = buffer; lock.unlock()
+        lock.lock(); count = n + 1; lock.unlock()
     }
     private func fail() { lock.lock(); failed = true; lock.unlock() }
 
@@ -255,34 +247,13 @@ private final class Film {
         let w = ReelShare.W, h = ReelShare.H
         push { base, stride, c in
             for y in 0..<h { memcpy(base + y * stride, rows + y * w * 4, w * 4) }
-            // Clear of what TikTok and Reels lay over a video: the caption along the bottom, the buttons on the right.
-            corner.draw(c, CGFloat(w) * 0.06, CGFloat(h) * 0.12, frame: CGFloat(h))
+            corner.draw(c, CGFloat(w) * 0.945, CGFloat(h) * 0.955, frame: CGFloat(h))
         }
     }
 
-    /// The closing card over the last picture, then the file. `done` on the main thread, nil if it failed.
+    /// The file. `done` on the main thread, nil if it failed.
     func finish(_ done: @escaping (URL?) -> Void) {
         DispatchQueue.global(qos: .userInitiated).async { [self] in
-            let w = CGFloat(ReelShare.W), h = CGFloat(ReelShare.H)
-            lock.lock(); let still = last; lock.unlock()
-            if let still {
-                let frames = Int((ReelShare.CARD_HOLD * ReelWire.SHARE_FPS).rounded())
-                for i in 1...max(1, frames) {
-                    let k = CGFloat(min(1, Double(i) / (ReelShare.CARD_IN * ReelWire.SHARE_FPS)))
-                    push { base, stride, c in
-                        CVPixelBufferLockBaseAddress(still, .readOnly)
-                        if let from = CVPixelBufferGetBaseAddress(still) {
-                            let rows = min(stride, CVPixelBufferGetBytesPerRow(still))
-                            for y in 0..<ReelShare.H { memcpy(base + y * stride, from + y * CVPixelBufferGetBytesPerRow(still), rows) }
-                        }
-                        CVPixelBufferUnlockBaseAddress(still, .readOnly)
-                        c.setAlpha(k)
-                        c.setFillColor(UIColor(white: 0, alpha: 0.55).cgColor)
-                        c.fill(CGRect(x: 0, y: 0, width: w, height: h))
-                        name.draw(c, w / 2, h * 0.53 + (1 - k) * h * 0.02, frame: h)
-                    }
-                }
-            }
             lock.lock(); let dead = stopped || failed || count == 0; lock.unlock()
             if dead {
                 writer.cancelWriting()
