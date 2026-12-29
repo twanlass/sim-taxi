@@ -14,11 +14,12 @@
  *   near one corner of the island (`front`) and spreads out from it at `SPREAD` units a second: the
  *   depth at the start builds at `RATE` a second, and the cover at distance d is that less
  *   `(RATE / SPREAD) · d`, so the ground nearest the start is deepest and the edge is a band of first
- *   patches moving out across the city. When the snow moves on the depth drains at `MELT` a second,
+ *   patches moving out across the city. It is slow on purpose: a street takes about a shift to go from
+ *   its first patches to white (`RATE`). When the snow moves on the depth drains at `MELT` a second,
  *   which pulls the same edge back in toward where it started; a snow spell that comes while some is
  *   still lying builds on it from the same start, and only bare ground picks a new corner.
  *
- * Each spell lasts `SPELL_MIN`..`SPELL_MAX` seconds, then `NEXT[kind]` rolls the next one, the same
+ * Each spell lasts `SPELL_MIN`..`SPELL_MAX` seconds (a snow `SNOW_MIN`..`SNOW_MAX`), then `NEXT[kind]` rolls the next one, the same
  * kind again included (no change). The first is an even third each. `?weather=sun|squall|snow` pins
  * the first spell; the rolls after it are left alone, so the changes can still be seen.
  *
@@ -39,40 +40,50 @@ import { HALF_SPAN_X, HALF_SPAN_Z } from '../city/grid.js';
 export const KINDS = ['sun', 'squall', 'snow'];
 /**
  * What follows each kind, as weights over `KINDS`. A sun spell mostly stays sunny or clouds over; a
- * squall mostly breaks to sun, and a third of the time turns to snow; a snow mostly clears. Untuned.
+ * squall mostly breaks to sun, and a fifth of the time turns to snow; a snow mostly clears. Snow is
+ * rolled about half as often as it was (0.25, 0.3, 0.3 until 2026-12-29) because its spells are twice
+ * as long, so it still has about a quarter of a long run. Untuned.
  */
 export const NEXT = {
-  sun: [0.4, 0.35, 0.25],
-  squall: [0.45, 0.25, 0.3],
-  snow: [0.5, 0.2, 0.3],
+  sun: [0.45, 0.4, 0.15],
+  squall: [0.5, 0.3, 0.2],
+  snow: [0.6, 0.3, 0.1],
 };
 /**
- * Seconds a spell lasts. A squall needs most of one crossing (75 s) to read as one, and a snow's
- * edge takes ~90 s to cross the city.
+ * Seconds a spell lasts. A squall needs most of one crossing (75 s) to read as one, and a snow long
+ * enough to finish building: the far corner is white ~200 s in (`RATE`).
  */
 export const SPELL_MIN = 70;
 export const SPELL_MAX = 130;
+export const SNOW_MIN = 180;
+export const SNOW_MAX = 240;
 /** Seconds for the storm's sky, haze, lights and flakes to come in once it starts snowing. */
 export const SNOW_IN = 30;
 /** And to go, once it stops: quicker, the flakes stopping is the cue the snow has moved on. */
 export const SNOW_OUT = 12;
 /**
  * How fast the edge travels, units a second, and how fast the depth builds at the start, per
- * second. From a start near one corner the far corner is ~140 units off: ~90 s for the edge to cross
- * the city, and the Snow Day's settled 0.6 reached 50 s after the edge has gone by.
+ * second. Tyler, 2026-12-29: "it's almost an instant white out. Would be more fun if you actually
+ * watched it build up as you played." The noise in the cover (util/geo.js) shows nothing under a depth
+ * of 0.2, 5% of the ground white at 0.24 and 95% at 0.65, so that 0.41 is all of the watching. At
+ * 0.012 a second it was 35 s; at 0.0035 it is ~2 minutes, a whole shift. Where the snow starts, the
+ * first patches show 26 s in and it is white at ~145 s; at the far corner, ~140 units off, a minute later.
  */
-export const SPREAD = 1.6;
-export const RATE = 0.012;
+export const SPREAD = 2.4;
+export const RATE = 0.0035;
+/** The depth a snow opens on: still nothing to see (above), but not 45 s of flakes over bare ground first. */
+export const LAID = 0.15;
 export const COVER_MAX = 1.1;
-/** How fast the depth drains when the snow moves on: the edge pulls back at twice the speed it came. */
-export const MELT = 2 * RATE;
+/** How fast the depth drains when the snow moves on: about a minute from a white city to a bare one. */
+export const MELT = 0.012;
 /**
  * Santa's snow (game/santarun.js, `snowIn`): the depth builds this many times faster and the sky
- * comes in over `RUSH_SKY` seconds, so the edge sweeps the island in ~16 s rather than ~90 (to 0.6
- * at the far corner, measured in tools/probe.mjs) — inside the 20 s break.
+ * comes in over `RUSH_SKY` seconds. The first patches show ~8 s in and the far corner is at 0.6 in
+ * ~53 s (tools/probe.mjs): it builds through the 20 s break and the 40 s of collecting, and is white
+ * for the end of it. It was in full inside the break until 2026-12-29, 4 s from bare to white.
  */
-const RUSH = 9;
-const RUSH_SKY = 5;
+const RUSH = 3.5;
+const RUSH_SKY = 9;
 /** Where it starts: this far out toward a corner, as a share of the half-spans. */
 const START_OUT = 0.7;
 /** The deepest the start gets: deep enough to cover the far corner, ~200 units off, to the cap. */
@@ -80,7 +91,7 @@ const DEPTH_MAX = COVER_MAX + (RATE / SPREAD) * 2 * Math.hypot(HALF_SPAN_X, HALF
 
 /**
  * Fast weather (the Settings page's hidden `fastWeather` row, or `?weatherfast`; Tyler, 2026-11-29:
- * "a debug option to move through them faster"): the clock at `FAST` times, so a spell lasts 18-33 s.
+ * "a debug option to move through them faster"): the clock at `FAST` times, so a spell lasts 18-33 s, a snow 45-60.
  * The squall keeps its own clock.
  */
 export const FAST = 4;
@@ -136,7 +147,8 @@ export function createWeatherTurn({ fast = () => false, pick = Math.random, kind
   function start(next) {
     const was = state.kind;
     state.kind = next;
-    state.until = state.clock + SPELL_MIN + pick() * (SPELL_MAX - SPELL_MIN);
+    const [min, max] = next === 'snow' ? [SNOW_MIN, SNOW_MAX] : [SPELL_MIN, SPELL_MAX];
+    state.until = state.clock + min + pick() * (max - min);
     if (next === 'snow' && state.depth <= 0) aim();
     if (next === 'squall' && was !== 'squall') state.opened += 1;
     state.rush = false;
@@ -147,7 +159,7 @@ export function createWeatherTurn({ fast = () => false, pick = Math.random, kind
     if (state.clock >= state.until) start(choose(NEXT[state.kind]));
     const snowing = state.kind === 'snow';
     const rate = state.rush ? RATE * RUSH : RATE;
-    state.depth = snowing ? Math.min(DEPTH_MAX, state.depth + rate * dt) : Math.max(0, state.depth - MELT * dt);
+    state.depth = snowing ? Math.min(DEPTH_MAX, Math.max(LAID, state.depth) + rate * dt) : Math.max(0, state.depth - MELT * dt);
     state.snow = snowing ? Math.min(1, state.snow + dt / (state.rush ? RUSH_SKY : SNOW_IN)) : Math.max(0, state.snow - dt / SNOW_OUT);
     state.closed = state.kind !== 'squall';
   }
