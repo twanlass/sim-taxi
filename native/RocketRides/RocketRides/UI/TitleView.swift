@@ -39,7 +39,7 @@ struct TitleView: View {
             // `#title-screen::before`: a soft dark edge behind the menu, gone for the story.
             LinearGradient(stops: [.init(color: Color(rgb: 6, 14, 22, 0.42), location: 0), .init(color: Color(rgb: 6, 14, 22, 0), location: 1)],
                            startPoint: .leading, endPoint: UnitPoint(x: min(0.7 * layout.size.width, 520) / max(1, layout.size.width), y: 0))
-                .opacity(story ? 0 : 1)
+                .opacity(story || model.titleWords != nil ? 0 : 1)
                 .animation(.cssEase(0.25), value: story)
                 .modifier(IntroFade(start: introStart))
                 .allowsHitTesting(false)
@@ -72,6 +72,7 @@ struct TitleView: View {
         .frame(width: layout.size.width, height: layout.size.height)
         .coordinateSpace(name: CreditEggLayer.SPACE)
         // A controller on the title (Platform/Gamepad.swift). Back is the system's there: it goes Home.
+        .padWord(rows.map { $0.label }, live: model.screen == .title && model.titlePage == .menu, model: model)
         .padMenu(rows: rows.count, live: model.screen == .title && model.titlePage == .menu && !telling && !leaving,
                  pick: { rows[min($0, rows.count - 1)].act() }, back: {})
         // `show()`: leaving the credits mid-run stops it (`claudeMark.cancel()`).
@@ -80,6 +81,8 @@ struct TitleView: View {
         .onAppear {
             leaving = false
             telling = false
+            model.titleTelling = false
+            model.titlePressed = nil
             // `playIntro`: the menu (and the shade behind it) out, then faded in over the city, which
             // is sharp from the first frame. Not under reduced motion (`stillPlease`), and not on a
             // `reopen`. The web starts it when the page's black lifts; here, when the title appears.
@@ -92,13 +95,12 @@ struct TitleView: View {
         }
     }
 
+    private static let FUMBLE = "Rider Fumble"
     private var rows: [(label: String, act: () -> Void)] {
         // One Play (Tyler, 2026-12-25): the shifts. `-story classic` has the two modes back.
         var out: [(label: String, act: () -> Void)] = Days.storyKept
             ? [("Story", { play(.story) }), ("Arcade", { play(.arcade) })] : [("Play", { play(.arcade) })]
-        #if os(tvOS)
-        out.append(("Fare Thieves", { actions.fareThieves() }))
-        #endif
+        out.append((TitleView.FUMBLE, { actions.fareThieves() }))
         if model.scoresRow { out.append(("Scores", { actions.showScores() })) }
         out.append(("Settings", { model.titlePage = .settings }))
         out.append(("Credits", { model.titlePage = .credits }))
@@ -107,13 +109,31 @@ struct TitleView: View {
 
     private var menu: some View {
         ZStack {
-            MenuColumn(layout: layout, spacing: min(14, max(6, 0.016 * layout.size.height))) {
-                ForEach(Array(rows.enumerated()), id: \.element.label) { i, row in
-                    MenuItem(label: row.label, layout: layout, row: i, action: row.act)
+            if let words = model.titleWords {
+                standing(words)
+                    .opacity(telling ? 0 : 1)
+                    .allowsHitTesting(!telling)
+                // The kit has no letters for this one, so it lies on the screen, in the corner no word reaches.
+                Button { actions.fareThieves() } label: {
+                    Text(TitleView.FUMBLE).font(.game(20, 700)).padInk(rows.firstIndex { $0.label == TitleView.FUMBLE })
+                        .foregroundColor(Color(hex: UIPalette.taxiBody))
+                        .padding(.horizontal, 18).frame(height: 46)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(Color(hex: UIPalette.ink)))
                 }
+                .buttonStyle(MenuPress())
+                .padding(.leading, max(20, layout.safe.left)).padding(.bottom, 16 + layout.safe.bottom)
+                .frame(width: layout.size.width, height: layout.size.height, alignment: .bottomLeading)
+                .opacity(telling ? 0 : 1)
+                .allowsHitTesting(!telling)
+            } else {
+                MenuColumn(layout: layout, spacing: min(14, max(6, 0.016 * layout.size.height))) {
+                    ForEach(Array(rows.enumerated()), id: \.element.label) { i, row in
+                        MenuItem(label: row.label, layout: layout, row: i, action: row.act)
+                    }
+                }
+                .opacity(telling ? 0 : 1)
+                .allowsHitTesting(!telling)
             }
-            .opacity(telling ? 0 : 1)
-            .allowsHitTesting(!telling)
             Text(model.copyright)
                 .font(.game(11, 500)).tracking(0.11)
                 .foregroundColor(.white.opacity(0.6))
@@ -124,6 +144,26 @@ struct TitleView: View {
                 .allowsHitTesting(false)
         }
         .modifier(IntroFade(start: introStart))
+    }
+
+    /// titlewords.js: the letters are the city's, so each button is an empty shape cut to its word's slant.
+    /// Only a signed-in player has Scores, so its word is passed over when there is no row for it.
+    private func standing(_ words: [TitleWordBox]) -> some View {
+        ZStack(alignment: .topLeading) {
+            Color.clear.allowsHitTesting(false)
+            ForEach(words, id: \.key) { box in
+                if let row = rows.first(where: { $0.label.lowercased() == box.key }) {
+                    Button(action: row.act) { Color.clear.contentShape(WordShape(box: box)) }
+                        .buttonStyle(WordPress { down in
+                            if down { model.titlePressed = box.key } else if model.titlePressed == box.key { model.titlePressed = nil }
+                        })
+                        .accessibilityLabel(row.label)
+                        .frame(width: box.w, height: box.h)
+                        .offset(x: box.x, y: box.y)
+                }
+            }
+        }
+        .frame(width: layout.size.width, height: layout.size.height)
     }
 
     private var credits: some View {
@@ -153,6 +193,7 @@ struct TitleView: View {
         introStart = nil                 // `endIntro()`: Play mid-fade puts the menu straight up
         actions.chooseMode(mode)
         if actions.wantsBackstory() {
+            model.titleTelling = true
             withAnimation(.cssEaseIn(TitleScreen.LEAVE_MS / 1000)) { telling = true }
             DispatchQueue.main.asyncAfter(deadline: .now() + TitleScreen.LEAVE_MS / 1000) {
                 actions.backstoryBegan()
@@ -168,6 +209,38 @@ struct TitleView: View {
         if leaving { return }
         withAnimation(.cssEaseIn(TitleScreen.LEAVE_MS / 1000)) { leaving = true }
         actions.play()
+    }
+}
+
+/// A word's slanted band (titlewords.js `layout`, its `clip-path`).
+private struct WordShape: Shape {
+    var box: TitleWordBox
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX, y: r.minY + box.left))
+        p.addLine(to: CGPoint(x: r.maxX, y: r.minY + box.right))
+        p.addLine(to: CGPoint(x: r.maxX, y: r.minY + box.right + box.band))
+        p.addLine(to: CGPoint(x: r.minX, y: r.minY + box.left + box.band))
+        p.closeSubpath()
+        return p
+    }
+}
+
+private struct WordPress: ButtonStyle {
+    var changed: (Bool) -> Void
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.onChange(of: configuration.isPressed) { changed($0) }
+    }
+}
+
+private extension View {
+    /// Tells the letters which of them a controller is on.
+    @ViewBuilder func padWord(_ labels: [String], live: Bool, model: HUDModel) -> some View {
+        #if os(tvOS)
+        self.onReceive(PadMenu.shared.$row) { model.titlePicked = live && labels.indices.contains($0) ? labels[$0].lowercased() : nil }
+        #else
+        self
+        #endif
     }
 }
 

@@ -69,7 +69,7 @@ const COOL_FADE = 0.5;
 const WOBBLE_MS = 700;
 const WOBBLE = 0.32;
 
-// The model is geometry/beacon.js's `sirenParts`, in its own units: the taxi's fake siren wears the same one.
+// The model is geometry/beacon.js's `sirenParts`, in its own units: the taxi's fake siren wore the same one until 2026-12-28.
 // The lens has straight sides and a flat top with a chamfered edge, so it stands as a block the way 🚨's
 // does. It was a hemisphere first, stretched a quarter taller, and Tyler asked for it squarer, like the
 // emoji: at 50px a rounded dome reads as a blob rather than a lamp.
@@ -148,7 +148,7 @@ function lensMaterial() {
   });
 }
 
-/** The model on its own. The card in the shop is a picture of it (tools/cardprops.js), taken at the top of its flash. */
+/** The model on its own. The fake siren's button and card have a simpler drawing (tools/itemprops.js). */
 export function buildSiren() {
   const group = new THREE.Group();
   const flat = (hex) => new THREE.MeshLambertMaterial({ color: hex, flatShading: true });

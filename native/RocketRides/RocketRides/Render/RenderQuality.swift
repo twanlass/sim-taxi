@@ -52,6 +52,9 @@ enum RenderQuality {
     /// How far under that its governor may step: once, to 1260x709, which holds 30 fps downtown in the
     /// dry. A second step to 1080x608 was tried for rain there and bought nothing: 26-28 fps on both.
     static let TV_FLOOR_LITE = 0.875
+    /// The frame rate it draws at. A 60 Hz screen shows 60, 30 or 20 evenly and nothing between; this
+    /// GPU makes 30 (docs/native.md, "Even frames").
+    static let TV_FPS_LITE = 30
     /// The frame rate that governor holds. It cannot reach 60, and judged against 60 it would sit on
     /// its floor for good; 32 rather than 30 so a 50 ms frame counts as late.
     static let TV_TARGET_LITE = 32.0

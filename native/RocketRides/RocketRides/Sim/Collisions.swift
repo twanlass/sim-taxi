@@ -57,7 +57,7 @@ func carCircles(_ car: Car) -> [XZ] {
     let fx = cos(car.yaw) * off
     let fz = -sin(car.yaw) * off
     var circles = [XZ(x: car.x + fx, z: car.z + fz), XZ(x: car.x - fx, z: car.z - fz)]
-    if car.isTruck { circles.append(XZ(x: car.x, z: car.z)) }
+    if isLongBody(car) { circles.append(XZ(x: car.x, z: car.z)) }
     return circles
 }
 struct Penetration { var depth: Double, nx: Double, nz: Double, cx: Double, cz: Double }
@@ -178,6 +178,8 @@ final class Collisions {
         let armed = taxi.boost && !taxi.untouchable
         if !armed && taxi.staged { return }
         if onDriftLaunch(taxi) && airborneHeight(taxi) > DRIFT_LAUNCH_CLEAR { return }
+        // On the ramp truck's ramp the taxi is off the road, and the lane going round is clear of them.
+        if onRamp(taxi) { return }
         var stillOn = false
         for other in traffic.cars {
             if other === taxi { continue }
@@ -271,7 +273,7 @@ final class Collisions {
     }
     /// Whether the taxi goes up and over `other` rather than into it.
     private func rolls(_ other: Car, _ pen: Penetration) -> Bool {
-        if !taxi.monster || taxi.untouchable || other.isTruck || !crushable(other) { return false }
+        if !taxi.monster || taxi.untouchable || other.isTruck || other.spooked || !crushable(other) { return false }
         // Drifting, it is going sideways as well, and a car it slides into goes under too.
         let slip = taxi.freeSlip, speed = hypot(taxi.v, slip)
         if taxi.v < 0 || speed < ROLL_MIN { return false }

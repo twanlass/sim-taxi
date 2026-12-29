@@ -26,7 +26,7 @@ let RIGHT_ON_RED_YIELD = 15.0
 let CHASE_RED_YIELD = 30.0
 let STOP_SETBACK = 3.4
 let SIREN_HOLD_REACH = 30.0
-let HARD_CLOSURES = ["drawbridge"]
+let HARD_CLOSURES = ["drawbridge", "title"]
 let CAR_LEN = 3.4
 let CAR_W = 1.7
 let MIN_GAP = CAR_LEN + 1.9
@@ -255,6 +255,26 @@ func locoWheelie(_ elapsed: Double) -> Double {
     let shape = t < 0.28 ? sin(t / 0.28 * (Double.pi / 2)) : pow(1 - (t - 0.28) / 0.72, 1.6)
     return WHEELIE_PEAK * shape
 }
+/// The taxi flattening a scared cop (Game/Spook.swift). `car.chompT` counts from the bite: the nose snaps up over
+/// the cop, comes down on it at CHOMP_SHUT, sits on it for the moment it is flat, and is kicked up a little when it
+/// pops at CHOMP_POP.
+let CHOMP_SHUT = 0.33
+let CHOMP_POP = 0.44
+let CHOMP_DUR = 0.7
+private let CHOMP_PEAK = 0.66
+private let CHOMP_REST = 0.05
+private let CHOMP_KICK = 0.17
+func chompPitch(_ t: Double) -> Double {
+    if t < 0.09 { return CHOMP_PEAK * sin(t / 0.09 * (Double.pi / 2)) }
+    if t < 0.2 { return CHOMP_PEAK }
+    if t < CHOMP_SHUT { return CHOMP_PEAK - (CHOMP_PEAK - CHOMP_REST) * pow((t - 0.2) / (CHOMP_SHUT - 0.2), 2) }
+    if t < CHOMP_POP { return CHOMP_REST }
+    let u = min(1, (t - CHOMP_POP) / (CHOMP_DUR - CHOMP_POP))
+    return CHOMP_REST * (1 - u) + CHOMP_KICK * sin(Double.pi * u.squareRoot()) * (1 - u)
+}
+/// A scared cop's shiver: radians, and radians a second.
+let SPOOK_SHAKE = 0.07
+let SPOOK_SHAKE_RATE = 46.0
 struct RampPoint { var s: Double, t: Double, v: Double; var release = false, settled = false }
 /// locoRamp: the Loco speed curve the ⚙️ panel draws (distance, time, speed).
 func locoRamp(holdFor: Double? = nil, dt: Double = 2e-3) -> [RampPoint] {
@@ -345,6 +365,42 @@ func recomputeClosed() {
 func setClosedLanes(_ ids: [String], _ source: String = "roadwork") {
     closedBySource[source] = Set(ids)
     recomputeClosed()
+}
+
+// Going round something parked at the kerb: the ramp trucks (Game/RampTrucks.swift). Traffic moves `SKIRT`
+// toward the centreline without changing lanes, passes, and moves back. A function of where the car is
+// rather than something eased over time, so a car held at the red beside the truck stays beside it.
+let SKIRT = 1.5
+/// The robo-taxi fleet is 2.44 wide, so it goes over this much further.
+let SKIRT_WIDE = 0.35
+let SKIRT_IN = 6.5
+let SKIRT_OUT = 5.0
+struct ParkedRig { var lane: String, s0: Double, s1: Double }
+var parkedRigs: [ParkedRig] = []
+/// Is there one in this lane? For whatever else wants to stop, stand or dig there.
+func isRigLane(_ id: String) -> Bool { parkedRigs.contains { $0.lane == id } }
+/// Where a car is along `rig`'s lane, before its start and past its end included, or nil.
+func rigSpot(_ car: Car, _ rig: ParkedRig) -> Double? {
+    if car.state == "drive" { return car.lane.id == rig.lane ? car.s : nil }
+    guard let turn = car.turn else { return nil }
+    let t = min(car.turnT, 1) * car.turnLen
+    if turn.outLane == rig.lane { return t - car.turnLen }
+    if turn.inLane == rig.lane { return car.lane.length - car.leadIn + t }
+    return nil
+}
+/// How far over a car should be, 0 to 1, and the slope of it per unit of road.
+func skirtAt(_ s: Double, _ rig: ParkedRig, _ half: Double) -> (level: Double, slope: Double) {
+    // Over by the time the nose is level with the first cone, back once the tail is past the bumper.
+    let from = rig.s0 - half, to = rig.s1 + half
+    let step = { (u: Double) -> Double in u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u) }
+    let slope = { (u: Double) -> Double in u <= 0 || u >= 1 ? 0 : 6 * u * (1 - u) }
+    if s < from {
+        let u = 1 - (from - s) / SKIRT_IN
+        return (step(u), slope(u) / SKIRT_IN)
+    }
+    if s <= to { return (1, 0) }
+    let u = 1 - (s - to) / SKIRT_OUT
+    return (step(u), -slope(u) / SKIRT_OUT)
 }
 func isLaneClosed(_ id: String) -> Bool { closedLanes.contains(id) }
 func hardClosed(_ id: String) -> Bool { HARD_CLOSURES.contains { closedBySource[$0]?.contains(id) ?? false } }
@@ -567,6 +623,11 @@ final class Car {
     var gloved = false
     /// Spun on the taxi's oil (Game/OilSlick.swift) and out of the robbery's chase: a cop's.
     var spunOut = false
+    /// A getaway's cop running from the taxi (Game/Spook.swift): `spooked` while it is, `scared` while it is painted
+    /// for it (the two come apart as it blinks back), `beaten` once the glove has caught it.
+    var spooked = false, scared = false, beaten = false
+    /// Seconds since the taxi bit one (`chompPitch`).
+    var chompT: Double? = nil
     /// How far round the taxi is on its own oil. It rolls on the way it was going.
     var oilYaw = 0.0
     var toss: Toss? = nil
@@ -596,6 +657,8 @@ final class Car {
     var kerbRoll = 0.0, kerbPitch = 0.0
     /// The shop's monster wheels: on, how far up they stand the drawn taxi, and its climb over a car (Game/Rollover.swift).
     var monster = false
+    /// The rocket engine: Loco over an arched bridge is Big Air with no drift kick (`Gear.archAir`).
+    var archAir = false
     var ride = 0.0, overLift = 0.0, overRoll = 0.0, overPitch = 0.0
     var stageSignal: String? = nil
     var stageLampsOff = false
@@ -623,6 +686,9 @@ final class Car {
     /// A celebrity's photographer (Game/Paparazzi.swift): chases like a cop with no siren.
     var paparazzi = false
     var roboPace: Double? = nil, roboDwell: Double? = nil
+    /// `car.roboZip` scales a robo-taxi's pull-away. `car.len` is how long a guest is drawn, where that is
+    /// neither a car's length nor a truck's (the robo-taxi fleet's 5.6).
+    var roboZip: Double? = nil, len: Double? = nil
     var holdsLine = false
     var joinBlock: String? = nil, holdAt: String? = nil
     var stopAt: (node: String, t: Double)? = nil
@@ -640,6 +706,8 @@ final class Car {
     var jolt = 0.0, joltRoll = 0.0, joltPitch = 0.0
     var flatbed = false, skid = false, detoured = false
     var spinKicks = 0
+    /// Drifts finished without the chrome wheels, which pay nothing (`plainDrifts`, FreeDrive.swift).
+    var plainDrifts = 0
     var fishtail: Fishtail? = nil
     var slip: SlipState? = nil
     var driftSteer = 0.0
@@ -652,6 +720,8 @@ final class Car {
     var hopSeenAt: Double? = nil
     var hopLen = 0.0
     var airPlan: AirPlan? = nil
+    /// The parked ramp it is on or flying off (`launchRamp`).
+    var rampUp: RampUp? = nil
     var megaPlan: MegaPlan? = nil
     /// A free-driven drawbridge jump on `planJump` (the web's `megaPlan.phys`), where on the
     /// odometer it left the lip, whether the leaf was driven free, the speed up it, and the road past it.
@@ -773,11 +843,15 @@ func classicModel(_ phase: Double, _ chance: Double) -> String? {
 
 // --- Geometry of one car against another ----------------------------------------------------------
 
-func circleOffsetOf(_ car: Car?) -> Double { car?.isTruck == true ? TRUCK_LEN * 0.28 : CIRCLE_OFFSET }
+func circleOffsetOf(_ car: Car?) -> Double { car?.isTruck == true ? TRUCK_LEN * 0.28 : car?.len.map { $0 * 0.28 } ?? CIRCLE_OFFSET }
+/// Long enough that its two end circles leave a waist, so it is tested with a third in the middle.
+func isLongBody(_ car: Car) -> Bool { car.isTruck || (car.len ?? 0) > 4.6 }
+/// How long it is, bumper to bumper.
+func lengthOf(_ car: Car) -> Double { car.len ?? (car.isTruck ? TRUCK_LEN : CAR_LEN) }
 func envelopeGap(_ lateral: Double, _ leader: Car?) -> Double {
     lateral >= ENVELOPE ? 0 : CIRCLE_OFFSET + circleOffsetOf(leader) + sqrt(ENVELOPE * ENVELOPE - lateral * lateral)
 }
-func vehicleHalfLen(_ car: Car?) -> Double { (car?.isTruck == true ? TRUCK_LEN : CAR_LEN) / 2 }
+func vehicleHalfLen(_ car: Car?) -> Double { (car?.isTruck == true ? TRUCK_LEN : car?.len ?? CAR_LEN) / 2 }
 func followGap(_ follower: Car, _ leader: Car?) -> Double {
     follower.ram && leader?.isTaxi == true ? RAM_GAP : vehicleHalfLen(follower) + vehicleHalfLen(leader) + BUMPER_GAP
 }
@@ -796,7 +870,7 @@ func envelopeRoom(_ car: Car, _ leader: Car, _ yaw: Double? = nil) -> Double {
     let lz = -sin(leader.yaw) * off
     let reach = ENVELOPE + BODY_MARGIN
     var room = Double.infinity
-    for k in (leader.isTruck ? [-1.0, 0, 1] : [-1.0, 1]) {
+    for k in (isLongBody(leader) ? [-1.0, 0, 1] : [-1.0, 1]) {
         let rx = leader.x + lx * k - nx
         let rz = leader.z + lz * k - nz
         let along2 = rx * hx + rz * hz
@@ -815,7 +889,7 @@ func bodyClearance(_ car: Car, _ leader: Car) -> Double {
     let lx = cos(leader.yaw) * off
     let lz = -sin(leader.yaw) * off
     var room = Double.infinity
-    for k in (leader.isTruck ? [-1.0, 0, 1] : [-1.0, 1]) {
+    for k in (isLongBody(leader) ? [-1.0, 0, 1] : [-1.0, 1]) {
         let d = hypot(leader.x + lx * k - nx, leader.z + lz * k - nz)
         room = min(room, d - ENVELOPE - BODY_MARGIN)
     }
@@ -874,7 +948,7 @@ func findDodge(_ cars: [Car], _ taxi: Car, _ passLateral: Double) -> Dodge? {
         var inWay = false
         for k in [0, 0.5, 1] {
             let run = other.v * reachTime * k
-            for c in (other.isTruck ? [off, -off, 0] : [off, -off]) {
+            for c in (isLongBody(other) ? [off, -off, 0] : [off, -off]) {
                 let lat = xAxis ? other.z + fz * (c + run) : other.x + fx * (c + run)
                 lats.append(lat)
                 if abs(lat - laneLat) < clearBy { inWay = true }
@@ -976,7 +1050,7 @@ func cruiseCapFor(_ car: Car) -> Double {
 }
 func asideNow(_ car: Car) -> Bool { car.aside > SIREN_CLEAR }
 func chaseAccelFor(_ car: Car) -> Double {
-    (car.robo ? ROBO_ACCEL_SCALE : 1) * max(
+    (car.robo ? ROBO_ACCEL_SCALE * (car.roboZip ?? 1) : 1) * max(
         ACCEL + (scatterAccel() - ACCEL) * car.scatter,
         ACCEL + (CHASE_ACCEL - ACCEL) * car.chase + (PURSUIT_ACCEL - CHASE_ACCEL) * car.pursuit)
 }

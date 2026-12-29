@@ -421,6 +421,9 @@ export function createTape(scene, { roots = [], exclude = () => false, onApply =
     writeSlot(LIVE);
   }
 
+  /** Go on sampling after `capture()`: the reel's wreck runs on past where the replay cut in. */
+  function resume() { recording = true; }
+
   /** Put back what `capture()` kept. */
   function restore() {
     for (const track of tracks.values()) applyTrack(track, track.slots[LIVE], track.slots[LIVE], 0);
@@ -439,7 +442,7 @@ export function createTape(scene, { roots = [], exclude = () => false, onApply =
   }
 
   return {
-    record, span, apply, positionAt, capture, restore, reset, lift,
+    record, span, apply, positionAt, capture, restore, resume, reset, lift,
     /** For the headless check: how many meshes and nodes are being taped. */
     stats: () => ({ tracks: tracks.size, nodes: nodes.size, samples: filled }),
   };
@@ -788,6 +791,7 @@ export function createCrashReplay({
   function finish() {
     if (!run) return;
     tape.restore();
+    tape.resume();
     wreckage.seek();
     for (const s of scrub) s.seek();
     controller.state.shake = 0;

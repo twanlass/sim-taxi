@@ -12,6 +12,8 @@
  *   (`__taxi.freeDrive.collider.boxes`) so that nothing about main.js's build order is copied here.
  * - `capsules`: the drawbridge's pillars and their ramps (`drawbridgeWalls`), and the cruiser parked at the donut shop (main.js `copCapsule`), from the same
  *   `createBuildings(makeRng(seed + 22), layout).donut.carRect` main.js reads, built headless.
+ * - `rampTrucks`: the parked ramp trucks (game/ramptruck.js), read off the running game, which plans them
+ *   on what its camera can see. Their capsules are in `capsules`, each with its place here as `rig`.
  * - `posts`: empty. The big trees' trunks are posts only under `?treesway=classic`.
  * - `nudgePosts`: the L train's columns, which free driving steers round (main.js `nudgePosts`,
  *   game/freedrive.js `nudgeRoundPosts`), off `planLTrain` — pure, it reads only the grid.
@@ -40,6 +42,7 @@ import { SLAB_MARGIN, lineX, lineZ, GRID_I, GRID_J } from '../src/city/grid.js';
 import { EDGE_FADE } from '../src/city/ground.js';
 import * as THREE from 'three';
 import { createDrawbridge, drawbridgeWalls } from '../src/game/drawbridge.js';
+import { rampTruckRigs, rampTruckLaunches } from '../src/game/ramptruck.js';
 import { openGame, NOT_PORTED } from './rrsc.mjs';
 import { WALL_DIMS } from '../src/city/graveyard.js';
 import { PALETTE } from '../src/palette.js';
@@ -71,7 +74,6 @@ const city = createBuildings(makeRng(seed + 22), layout);
 createLayout(makeRng(seed));   // not pure: put this city's network back (CLAUDE.md)
 const net = cityNetwork();
 const capsule = copCapsule(city.donut?.carRect);
-const capsules = [...(capsule ? [capsule] : []), ...drawbridgeWalls()];
 
 // The drawbridge as free driving meets it (`arms`, `laneIds`, the stunt's hinges and window): the
 // part of game/drawbridge.js that stands still. Its cycle is the drawbridge's own port.
@@ -102,6 +104,8 @@ await page.waitForFunction(() => window.__taxi?.freeDrive?.collider, null, { tim
 const web = await page.evaluate((points) => {
   const c = window.__taxi.freeDrive.collider;
   return {
+    ramps: window.__taxi.rampTrucks.plan.map((p) => ({ lane: p.lane.id, x: p.x, z: p.z, dx: p.dx, dz: p.dz, laneOff: p.laneOff,
+      window: p.window, capsule: { ...p.capsule, open: undefined } })),
     boxes: c.boxes.map((b) => ({ cx: b.cx, cz: b.cz, hx: b.hx, hz: b.hz })),
     edgeReach: c.edgeReach,
     tune: { ...window.__taxi.freeDrive.tune },
@@ -128,6 +132,12 @@ const web = await page.evaluate((points) => {
   };
 }, pts);
 await browser.close();
+
+// main.js's order: the cruiser, the ramp trucks (`rig` is each one's place in `rampTrucks`), the drawbridge.
+const capsules = [...(capsule ? [capsule] : []), ...web.ramps.map((p, rig) => ({ ...p.capsule, rig })), ...drawbridgeWalls()];
+// The parked ramp trucks (game/ramptruck.js): what free driving launches off, and the lane traffic goes round one in.
+const rigs = rampTruckRigs(web.ramps.map((p) => ({ lane: { id: p.lane } })));
+const rampTrucks = rampTruckLaunches(web.ramps).map((p, k) => ({ ...p, capsule: undefined, ...rigs[k] }));
 
 // The same collider under node, off what is about to be written.
 const breakables = web.graveWall ? {
@@ -158,6 +168,7 @@ const state = {
     return plan ? plan.columns.map((a) => plan.world(a)).map((c) => ({ x: c.x, z: c.z, r: LTRAIN_DIMENSIONS.COLUMN_W / 2 })) : [];
   })(),
   capsules,
+  rampTrucks,
   // One corridor a street, and a chain of short ones down an arc of the Y or the V.
   edges: net.edges.flatMap((e) => pieces(e.curve).map(({ p, q }) => (
     { ax: p.x, az: p.z, bx: q.x, bz: q.z, halfWidth: e.halfWidth }))),

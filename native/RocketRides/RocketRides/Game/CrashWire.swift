@@ -104,6 +104,7 @@ final class CrashWire {
     /// main.js `simClock`: the sim seconds the tape is stamped with.
     private(set) var simClock = 0.0
     private var tapeImpact = false
+    private var tapeUntil = -Double.infinity     // see `keepWreck`
     /// `body.replaying`: the HUD hides while the replay plays. And the cuts' white flash (LOOK).
     private(set) var replaying = false
     private(set) var cutFlashes = 0
@@ -363,7 +364,7 @@ final class CrashWire {
         if e.other.robo, game.flow?.shareOn() == true, let robotaxis = game.robotaxis {
             let spilled = robotaxis.state.spilled
             robotaxis.disable(e.other)
-            if robotaxis.state.spilled > spilled { reels?.spotter.smashed(simClock, "Rider knocked loose", e.speed, 0.95) }
+            if robotaxis.state.spilled > spilled { reels?.spotter.smashed(simClock, "Rider knocked loose", e.speed, 0.9) }
         }
         if e.stalled { game.boost.cut() }
         let yaw = traffic.taxi.yaw
@@ -433,6 +434,7 @@ final class CrashWire {
             ejection.fire(x: taxi.x, z: taxi.z, yaw: yaw, closing: e.closing, side: struckSide)
             windshield.fire(x: taxi.x, z: taxi.z, yaw: yaw, scale: ejection.throwScale())
             taxiRig.breakScreen()
+            keepWreck(e.closing)
         }
         struckGlass.fire(x: other.x, z: other.z, yaw: yaw, scale: 0.6, ahead: 0, drop: 0.15)
         let struck = shellOf(other)
@@ -455,6 +457,15 @@ final class CrashWire {
         tapeImpact = true
         // replayAt, crashBannerAt, the slow motion, `boost.release()` (in `.end`) and `fares.crash()`.
         if let flow = game.flow { game.perform(flow.wrecked(hasReplay: true)) }
+    }
+
+    /// main.js `keepWreck`: a wreck that threw the driver is taped until they have come down, which is after
+    /// the crash replay, for the highlight reel to end on.
+    private func keepWreck(_ closing: Double) {
+        guard let reels else { return }
+        let moment = wreckMoment(simClock, airTime: ejection.airTime(), closing: closing)
+        reels.shelf.add(moment)
+        tapeUntil = moment.to + 0.1
     }
 
     /// main.js `wreckOnWall`: the taxi wrecked on the graveyard wall. `impact`'s wreck with no car on
@@ -487,6 +498,7 @@ final class CrashWire {
             ejection.fire(x: taxi.x, z: taxi.z, yaw: yaw, closing: closing, side: 1)
             windshield.fire(x: taxi.x, z: taxi.z, yaw: yaw, scale: ejection.throwScale())
             taxiRig.breakScreen()
+            keepWreck(closing)
         }
         blast.burn(taxiGroup)
         let landing = ejection.active() ? ejection.landing() : nil
@@ -607,6 +619,7 @@ final class CrashWire {
         game.camera.kickShake(ROLL_SHAKE * 2)
         // The crash's crunch, short of a wreck's, with the crush's own haptic.
         game.onCrashCue?(.crushBang(gain: 0.4, rate: 1.25))
+        if !gameOver { landCombo("flat") }
     }
 
     /// `crushBang` (L4208-4221).
@@ -724,7 +737,7 @@ final class CrashWire {
     /// L10353: the tape samples while the run is live or a replay is armed.
     func record() {
         defer { tapeImpact = false }
-        guard !gameOver || replay.armed() else { return }
+        guard !gameOver || replay.armed() || simClock < tapeUntil else { return }
         if tape.due(simClock, tapeImpact) {
             store = game.liveVehicles()
             tape.record(simClock, tapeImpact)
@@ -755,8 +768,9 @@ final class CrashWire {
             dt *= min(crushScale, launchTimeScale(airProgress(game.traffic.taxi), JUMP_SLOW_MO_MIN))
         } else if onDriftLaunch(game.traffic.taxi), let u = hopProgress(game.traffic.taxi), !leafHop(game.traffic.taxi) {
             // The drift launch's hang (L9292): slowed toward the apex, full speed at both ends.
+            // Off the ramp truck the climb is at full speed, and the hang is the flight's alone.
             let taxi = game.traffic.taxi
-            dt *= min(crushScale, launchTimeScale(u, taxi.hopKind == "bridge" ? MEGA_SLOW_MO_MIN : LAUNCH_SLOW_MO_MIN))
+            dt *= min(crushScale, launchTimeScale(taxi.hopKind == "ramp" ? airProgress(taxi) : u, taxi.hopKind == "bridge" ? MEGA_SLOW_MO_MIN : LAUNCH_SLOW_MO_MIN))
         } else if now < lifeSlowUntil {
             let t = 1 - (lifeSlowUntil - now) / RunFlow.SLOW_MO_DURATION
             dt *= min(crushScale, RunFlow.SLOW_MO_MIN + (1 - RunFlow.SLOW_MO_MIN) * t)
@@ -873,7 +887,7 @@ final class CrashWire {
         case .replayReset:
             replay.reset()
             replaying = false
-        case .tapeReset: tape.reset()
+        case .tapeReset: tape.reset(); tapeUntil = -.infinity
         case .irisReset:
             iris.reset()
             irisOnTaxi = false

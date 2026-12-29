@@ -1300,15 +1300,25 @@ export function createPerson({
 
   /**
    * A bag in the rider's left hand (`'suitcase'`, `'duffel'`) in `color`, or none (`null`). Owned
-   * like the robber's and Santa's kits: set at spawn in game/fares.js, never cleared by `rest()`,
-   * so the bag that went into the taxi comes out of it again at the drop-off.
+   * like the robber's and Santa's kits: set at spawn in game/fares.js, never cleared by `rest()`.
+   * `stowLuggage` is what takes it away, once its owner is in a car.
    */
   function setLuggage(kind = null, color = '#FFFFFF') {
     carrying = kind && luggage[kind] ? kind : null;
     for (const k of LUGGAGE_KINDS) luggage[k].visible = k === carrying;
-    if (carrying) luggage[carrying].material.color.set(color);
+    if (carrying) {
+      luggage[carrying].material.color.set(color);
+      luggage[carrying].scale.setScalar(1);
+    }
     bagPivot.rotation.set(0, 0, 0);
     hang();
+  }
+
+  /** Put the bag away: `k` 1 is in the hand, 0 is gone until the next `setLuggage`. */
+  function stowLuggage(k) {
+    if (!carrying) return;
+    if (k > 0) luggage[carrying].scale.setScalar(k);
+    else setLuggage(null);
   }
 
   const poses = createPoses({ group, rig, chest, legL, legR, shinL, shinR, armL, armR, foreL, foreR, setOpacity });
@@ -1447,7 +1457,7 @@ export function createPerson({
   // crew's fade does. `group.children` is not that list any more: the shins and forearms hang off
   // the limb above them.
   return {
-    ...poses, ...hung, group, meshes, joints: { chest, legL, legR, shinL, shinR, armL, armR, foreL, foreR }, highlight, setRobber, setSanta, setLuggage, setOpacity,
+    ...poses, ...hung, group, meshes, joints: { chest, legL, legR, shinL, shinR, armL, armR, foreL, foreR }, highlight, setRobber, setSanta, setLuggage, stowLuggage, setOpacity,
     rest: () => { rest(); hang(); },
   };
 }
@@ -1572,6 +1582,8 @@ function createBlockPerson(look, pickable, batched) {
       strike(k > 0 ? moves.mix(hail, moves.rage(t), k) : hail);
     },
     loiter(kind, t) { strike(moves[kind](t)); },
+    /** Any pose of geometry/blockmoves.js's kind (the HUD's portrait, game/ridechip.js). */
+    strike,
     stroll(cycles, t) { strike(moves.walk(cycles, t, body.move)); },
     strollRate: (speed) => moves.walkRate(speed / PERSON_SCALE, body.dims.leg),
     sit(t, seatY, kind = 0) {
@@ -1582,9 +1594,19 @@ function createBlockPerson(look, pickable, batched) {
     setLook: (next) => { usual = next; body.setLook(next); },
     setRobber: (on) => body.setLook(on ? ROBBER : usual),
     setSanta: (on) => body.setLook(on ? SANTA : usual),
+    /** Who this is right now, a robber's mask or Santa included. */
+    lookNow: () => body.look,
     setLuggage(kind = null, color = '#FFFFFF') {
       for (const k of Object.keys(luggage)) luggage[k].visible = k === kind;
-      if (luggage[kind]) luggage[kind].material.color.set(color);
+      if (!luggage[kind]) return;
+      luggage[kind].material.color.set(color);
+      luggage[kind].scale.setScalar(1);
+    },
+    stowLuggage(k) {
+      for (const bag of Object.values(luggage)) {
+        if (k > 0) bag.scale.setScalar(k);
+        else bag.visible = false;
+      }
     },
   });
   let usual = look;

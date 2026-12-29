@@ -1,7 +1,7 @@
-// Fare Thieves on screen (src/thieves/hud.js and thieves/index.html): the score cards and the clock, the
+// Rider Fumble on screen (src/thieves/hud.js and thieves/index.html): the score cards and the clock, the
 // tags pinned to cabs and goals, the lobby, the results and the pause. It draws what `feedThieves` reads
-// off Game/ThievesMode.swift; the buttons come from every controller at once (Platform/Gamepad.swift), so
-// nothing here is a menu row.
+// off Game/ThievesMode.swift. On the Apple TV the buttons come from every controller at once
+// (Platform/Gamepad.swift), so nothing there is a menu row; on a phone they are here to tap.
 import SwiftUI
 
 /// What is on the cards and sheets: changes a few times a second at most.
@@ -19,6 +19,8 @@ struct ThievesBoard: Equatable {
     var joined = 0
     /// Two Joy-Cons are playing as one pad.
     var pair = false
+    /// One player on a phone.
+    var solo = false
     /// The results' line and its paint, and the cards best first.
     var winner = "", winnerPaint: UInt32 = 0xFFFFFF
     var podium: [Card] = []
@@ -26,7 +28,8 @@ struct ThievesBoard: Equatable {
 /// What moves with the city: every frame.
 struct ThievesPins: Equatable {
     /// `name` is nil for a robot, whose cab wears a bare arrow.
-    struct Cab: Equatable { var name: String?, at: CGPoint, paint: UInt32 }
+    /// `worth` is a rival's rider, to a player on a phone; `aim` as a goal's, for a rival off the screen.
+    struct Cab: Equatable { var name: String?, at: CGPoint, paint: UInt32, worth: String?, aim: Double? }
     /// `aim`: which way it is, in radians, once it is off the screen.
     struct Goal: Equatable { var id: Int, text: String, at: CGPoint, aim: Double?, paint: UInt32 }
     struct Pop: Equatable { var id: Int, text: String, at: CGPoint, age: Double, paint: UInt32 }
@@ -40,7 +43,14 @@ final class ThievesLive: ObservableObject {
     let pins = Pins()
     final class Pins: ObservableObject { @Published var now = ThievesPins() }
     /// index.html's `--u`: a hundredth of the width, or of what the height allows it.
-    static func unit(_ size: CGSize) -> CGFloat { min(size.width, size.height * 1.78) / 100 }
+    /// On a phone, as big as the cards can be with the pause button beside them.
+    static func unit(_ layout: HUDLayout) -> CGFloat {
+        #if os(tvOS)
+        return min(layout.size.width, layout.size.height * 1.78) / 100
+        #else
+        return min(max(10, layout.size.height / 55), (layout.pause.minX - layout.size.width / 2 - 12) / 31.5)
+        #endif
+    }
 }
 
 private func hex(_ s: String) -> UInt32 { UInt32(s.dropFirst(), radix: 16) ?? 0xFFFFFF }
@@ -57,10 +67,11 @@ extension GameUI {
         b.low = mode.ending
         b.shout = mode.shout?.text
         func card(_ c: ThievesCab) -> ThievesBoard.Card {
-            .init(name: mode.name(c.index) ?? (mode.screen == .results ? "\(ThievesLook.NAMES[c.index]) robot" : "Robot"), cash: c.cash,
+            .init(name: mode.name(c.index) ?? (mode.solo ? ThievesLook.NAMES[c.index] : mode.screen == .results ? "\(ThievesLook.NAMES[c.index]) robot" : "Robot"), cash: c.cash,
                   has: c.rider != nil, paint: hex(ThievesLook.PAINT[c.index]), fares: c.fares, steals: c.steals)
         }
         b.cards = mode.match.cabs.map(card)
+        b.solo = mode.solo
         b.cabs = mode.cabs; b.joined = mode.joined.count
         #if os(tvOS)
         b.pair = Gamepad.shared.joinedPair
@@ -72,29 +83,56 @@ extension GameUI {
         }
         if mode.screen == .results {
             b.podium = mode.match.standing().map(card)
-            if let w = mode.winner { b.winner = "\(card(w).name) wins!"; b.winnerPaint = hex(ThievesLook.PAINT[w.index]) } else { b.winner = "Tie!" }
+            if let w = mode.winner { b.winner = mode.solo && w.index == 0 ? "You win!" : "\(card(w).name) wins!"; b.winnerPaint = hex(ThievesLook.PAINT[w.index]) } else { b.winner = "Tie!" }
         }
         let live = model.thieves
         if live.board != b { live.board = b }
 
+        #if os(iOS)
+        // The solo game's own stick and pedals, up for the round.
+        model.put(\.pedalsReady, mode.screen == .play && !game.paused)
+        #endif
         var p = ThievesPins()
-        if mode.screen == .play {
+        if mode.screen == .play, let layout = model.layout {
             func at(_ x: Double, _ y: Double, _ z: Double) -> CGPoint {
                 let q = game.camera.project(SIMD3(x, y, z))
                 return CGPoint(x: (q.x + 1) / 2 * size.width, y: (1 - q.y) / 2 * size.height)
             }
-            for c in mode.match.cabs {
-                p.cabs.append(.init(name: mode.name(c.index), at: at(c.car.x, c.rider != nil ? 7.2 : 4.4, c.car.z), paint: hex(ThievesLook.PAINT[c.index])))
+            let u = ThievesLive.unit(layout), w = size.width, h = size.height
+            #if os(tvOS)
+            let (left, right, top, bottom) = (u * 6, u * 6, u * 13, u * 4)
+            #else
+            let (left, right, top, bottom) = (max(u * 6, layout.safe.left + u * 3), max(u * 6, layout.safe.right + u * 3), u * 11, u * 4)
+            #endif
+            /// Off the screen: the nearest place on its edge for a tag, and which way from there.
+            func edge(_ s: CGPoint) -> (CGPoint, Double)? {
+                if s.x >= left && s.x <= w - right && s.y >= top && s.y <= h - bottom { return nil }
+                var q = CGPoint(x: min(w - right, max(left, s.x)), y: min(h - bottom, max(top, s.y)))
+                #if os(iOS)
+                // Clear of the thumbs.
+                for r in [layout.stick, layout.boost.union(layout.brake)] {
+                    let r = r.insetBy(dx: -u * 4, dy: -u * 2.4)
+                    if r.contains(q) { q.y = r.minY }
+                }
+                #endif
+                return (q, atan2(Double(s.y - q.y), Double(s.x - q.x)))
             }
-            let u = ThievesLive.unit(size), w = size.width, h = size.height
-            let (side, top, bottom) = (u * 6, u * 13, u * 4)
+            for c in mode.match.cabs {
+                var pin = ThievesPins.Cab(name: mode.name(c.index), at: at(c.car.x, c.rider != nil ? 7.2 : 4.4, c.car.z), paint: hex(ThievesLook.PAINT[c.index]), worth: nil, aim: nil)
+                if mode.solo && c.index > 0 {
+                    pin.worth = c.rider.map { "$\($0.fare)" }
+                    if let (q, aim) = edge(pin.at) { pin.at = q; pin.aim = aim }
+                }
+                p.cabs.append(pin)
+            }
             for tag in mode.tags() {
                 let s = at(tag.x, tag.y, tag.z)
                 var goal = ThievesPins.Goal(id: tag.id, text: tag.text, at: s, aim: nil, paint: hex(tag.paint))
-                if s.x < side || s.x > w - side || s.y < top || s.y > h - bottom {
-                    let q = CGPoint(x: min(w - side, max(side, s.x)), y: min(h - bottom, max(top, s.y)))
+                if let (q, aim) = edge(s) {
+                    // A robot's drop-off off the screen is no use to the player: the robot is what to go for.
+                    if mode.solo && tag.rival { continue }
                     goal.at = q
-                    goal.aim = atan2(Double(s.y - q.y), Double(s.x - q.x))
+                    goal.aim = aim
                 }
                 p.goals.append(goal)
             }
@@ -110,27 +148,39 @@ struct ThievesView: View {
 
     fileprivate static let ink = Color(hex: UIPalette.ink)
     private static let yellow = Color(hex: UIPalette.taxiBody)
-    private var u: CGFloat { ThievesLive.unit(layout.size) }
+    private var u: CGFloat { ThievesLive.unit(layout) }
 
     var body: some View {
         let b = live.board
         ZStack(alignment: .topLeading) {
             Color.clear
             if b.screen == .play {
-                PinsView(pins: live.pins, u: u)
-                cards(b)
+                PinsView(pins: live.pins, u: u).allowsHitTesting(false)
+                cards(b).allowsHitTesting(false)
                 if let shout = b.shout {
                     StrokedText(text: shout, size: u * 13, fill: ThievesView.yellow, width: u * 1.6)
                         .position(x: layout.size.width / 2, y: layout.size.height * 0.42)
+                        .allowsHitTesting(false)
                 }
+                #if os(iOS)
+                Button { press(.menu) } label: {
+                    PauseGlyph().fill(Color.white).frame(width: 18, height: 23).hudShadow()
+                        .frame(width: HUDLayout.PAUSE_W, height: HUDLayout.PAUSE_W).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .position(layout.pause.mid)
+                #endif
                 if b.paused { pause }
             }
             if b.screen == .lobby { lobby(b) }
             if b.screen == .results { results(b) }
         }
         .frame(width: layout.size.width, height: layout.size.height)
+        #if os(tvOS)
         .allowsHitTesting(false)
+        #endif
     }
+    private func press(_ what: ThievesMode.Press) { live.mode?.press(ThievesMode.TOUCH, what) }
 
     // MARK: the round
 
@@ -177,10 +227,15 @@ struct ThievesView: View {
                 ForEach(Array(p.cabs.enumerated()), id: \.offset) { _, c in
                     // Every cab has its colour over it: the traffic has red and green cars of its own, and
                     // the violet shade turns the yellow cab nearly white.
-                    if let name = c.name { tag(name, u * 1.35, c.paint, tail: true).modifier(Standing(at: c.at)) } else {
-                        Pointer().fill(Color(hex: c.paint))
-                            .overlay(Pointer().stroke(ThievesView.ink, style: StrokeStyle(lineWidth: u * 0.18, lineJoin: .round)))
-                            .frame(width: u * 1.1, height: u * 1.5).rotationEffect(.degrees(90)).frame(width: u * 1.5, height: u * 1.1)
+                    if let aim = c.aim {
+                        ZStack {
+                            if let worth = c.worth { tag(worth, u * 1.7, c.paint, tail: false) }
+                            arrow(c.paint).rotationEffect(.radians(aim))
+                                .offset(x: c.worth == nil ? 0 : CGFloat(cos(aim)) * u * 4.2, y: c.worth == nil ? 0 : CGFloat(sin(aim)) * u * 2.6)
+                        }
+                        .position(c.at)
+                    } else if let name = c.name ?? c.worth { tag(name, u * (c.worth == nil ? 1.35 : 1.7), c.paint, tail: true).modifier(Standing(at: c.at)) } else {
+                        arrow(c.paint).rotationEffect(.degrees(90)).frame(width: u * 1.5, height: u * 1.1)
                             .modifier(Standing(at: c.at))
                     }
                 }
@@ -205,6 +260,11 @@ struct ThievesView: View {
                         .position(x: pop.at.x, y: pop.at.y - u * 2 - u * 3.4 * CGFloat(k))
                 }
             }
+        }
+        private func arrow(_ paint: UInt32) -> some View {
+            Pointer().fill(Color(hex: paint))
+                .overlay(Pointer().stroke(ThievesView.ink, style: StrokeStyle(lineWidth: u * 0.18, lineJoin: .round)))
+                .frame(width: u * 1.1, height: u * 1.5)
         }
         private func tag(_ text: String, _ size: CGFloat, _ paint: UInt32, tail: Bool) -> some View {
             VStack(spacing: 0) {
@@ -245,9 +305,10 @@ struct ThievesView: View {
 
     private func lobby(_ b: ThievesBoard) -> some View {
         sheet {
-            title("Fare Thieves")
+            title("Rider Fumble")
             Text("Grab a rider and drop them off for cash. Bump a taxi and its rider pops out for anyone to grab.")
                 .font(.game(u * 2.1, 700)).multilineTextAlignment(.center).foregroundColor(.white).frame(width: u * 62)
+            #if os(tvOS)
             HStack(spacing: u * 1.4) { ForEach(Array(b.seats.enumerated()), id: \.offset) { _, s in seat(s) } }
             HStack(spacing: u * 3) {
                 key(.confirm, b.joined == 0 ? "Join" : "Join, or start if you're in")
@@ -265,6 +326,23 @@ struct ThievesView: View {
                 Text("Two Joy-Cons, two players? Hold Capture and Home for a few seconds to split them.")
                     .font(.game(u * 1.4, 700)).foregroundColor(ThievesView.yellow)
             }
+            #else
+            HStack(spacing: u * 1.2) {
+                Text("Robots").font(.game(u * 1.9, 700)).foregroundColor(.white)
+                ForEach(1..<ThievesK.MAX_CABS, id: \.self) { n in
+                    let on = b.cabs == n + 1
+                    Button { live.mode?.rivals(n) } label: {
+                        Text("\(n)").font(.game(u * 1.9, 700)).foregroundColor(on ? ThievesView.ink : .white)
+                            .frame(width: u * 5, height: u * 4.6)
+                            .background(RoundedRectangle(cornerRadius: u).fill(on ? Color.white : .clear))
+                            .overlay(RoundedRectangle(cornerRadius: u).strokeBorder(Color.white.opacity(on ? 1 : 0.35), lineWidth: 2))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(MenuPress())
+                }
+            }
+            HStack(spacing: u * 1.6) { key(.back, "Back"); key(.confirm, "Play") }
+            #endif
         }
     }
     private func seat(_ s: ThievesBoard.Seat) -> some View {
@@ -291,11 +369,12 @@ struct ThievesView: View {
                         Text("\(c.fares) dropped off · \(c.steals) stolen").font(.game(u * 1.2, 700))
                     }
                     .foregroundColor(ThievesView.ink)
-                    .frame(width: u * 18, height: u * 11)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                    .frame(width: u * 16.4, height: u * 11)
                     .background(RoundedRectangle(cornerRadius: u * 1.4).fill(Color(hex: c.paint)))
                 }
             }
-            HStack(spacing: u * 3) { key(.confirm, "Play again"); key(.back, "Change players") }
+            HStack(spacing: u * 3) { key(.confirm, "Play again"); key(.back, b.solo ? "Change robots" : "Change players") }
         }
     }
     private var pause: some View {
@@ -320,6 +399,14 @@ struct ThievesView: View {
     #else
     private static let CONTROLS = ""
     private enum Face { case confirm, back }
-    private func key(_ face: Face, _ text: String) -> some View { Text(text).font(.game(u * 1.9, 700)).foregroundColor(.white) }
+    private func key(_ face: Face, _ text: String) -> some View {
+        Button { press(face == .confirm ? .go : .back) } label: {
+            Text(text).font(.game(u * 2.1, 700)).foregroundColor(face == .confirm ? ThievesView.ink : .white)
+                .padding(.horizontal, u * 2.6).frame(minWidth: u * 14).frame(height: max(46, u * 4.8))
+                .background(RoundedRectangle(cornerRadius: u).fill(face == .confirm ? ThievesView.yellow : Color.white.opacity(0.16)))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(MenuPress())
+    }
     #endif
 }

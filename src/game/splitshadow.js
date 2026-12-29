@@ -292,8 +292,8 @@ export function createSplitShadow(sun, {
   const lightView = new THREE.Matrix4();
   const fitted = { half: islandHalf, cx: 0, cy: 0 };
   const NDC = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
-  // The ground the view stands on: the street's, but for a visit inside the garage, far above it.
-  let ground = 0;
+  // Inside the garage, half the width of a map that stands still round where the sun aims.
+  let room = null;
   // Refitting on a frame `MOVER_HALF` skips is harmless: the receivers read `shadow.matrix`, which
   // three only recomputes when the map is drawn, so a stale map is always read through its own frustum.
   function fitDynamic(camera) {
@@ -308,15 +308,16 @@ export function createSplitShadow(sun, {
     for (const [nx, ny] of NDC) {
       rayA.set(nx, ny, -1).unproject(camera);
       rayB.set(nx, ny, 1).unproject(camera);
-      for (const h of [ground, ground + FIT_TOP]) {
+      for (const h of [0, FIT_TOP]) {
         const t = (h - rayA.y) / (rayB.y - rayA.y);
         corner.lerpVectors(rayA, rayB, Number.isFinite(t) ? t : 0).applyMatrix4(lightView);
         minX = Math.min(minX, corner.x); maxX = Math.max(maxX, corner.x);
         minY = Math.min(minY, corner.y); maxY = Math.max(maxY, corner.y);
       }
     }
+    if (room) { minX = minY = -room; maxX = maxY = room; }
     const need = Math.max(maxX - minX, maxY - minY) / 2 + FIT_MARGIN;
-    const half = Math.min(islandHalf, Math.ceil(need / fitStep) * fitStep);
+    const half = room ?? Math.min(islandHalf, Math.ceil(need / fitStep) * fitStep);
     const texel = (2 * half) / dynamicShadow.mapSize.x;
     const cx = Math.round((minX + maxX) / 2 / texel) * texel;
     const cy = Math.round((minY + maxY) / 2 / texel) * texel;
@@ -547,8 +548,8 @@ export function createSplitShadow(sun, {
     softness: () => softness,
     /** The run has started: close the static set (it closes by itself `PROMOTE_FRAMES` in otherwise). */
     settle,
-    /** Fit the movers' map to a view of a floor at `y` instead of the street (game/garageroom.js). */
-    setGround(y) { ground = y; },
+    /** The movers' map this many units each way round the sun's target, whatever the view, or null for the street's fit (game/garageroom.js). */
+    setRoom(half) { room = half; },
     /** Redraw the standing city's map on the next frame. */
     invalidate(reason = 'asked') { dirty(reason); },
     /** Whether a mesh is drawn into the static map. */

@@ -558,7 +558,7 @@ final class SplashPartWorn {
         // Only what the rigs rewrite.
         let bent = ["goose": ["taxi-part-goose-neck"], "glove": ["taxi-part-glove-spring"], "eject": ["taxi-part-seat-spring"],
                     "disco": ["taxi-part-disco-ball"],
-                    "dog": ["taxi-part-dog-ear-left", "taxi-part-dog-ear-right", "taxi-part-dog-tongue"], "mohawk": ["taxi-part-mohawk-crest"], "tyres": ["taxi-shell", "taxi-wheel-left", "taxi-wheel-right"],
+                    "dog": ["taxi-part-dog-ear-left", "taxi-part-dog-ear-right", "taxi-part-dog-tongue"], "mohawk": ["taxi-part-mohawk-crest"], "fez": ["taxi-part-fez-tassel"], "sombrero": ["taxi-part-sombrero-balls"], "tyres": ["taxi-shell", "taxi-wheel-left", "taxi-wheel-right"],
                     "monster": ["taxi-shell", "taxi-wheel-left", "taxi-wheel-right"],
                     "cham": TaxiPartsRig.PAINTED.map { $0.name }][id] ?? []
         var out: [String: BakedMesh] = [:]
@@ -583,14 +583,16 @@ final class SplashPartWorn {
                                  push: 0.3 * k.up + 0.3 * k.ring - 0.12 * k.drag * (1 - k.punch))
         case "magnet": rig.rockMagnet(0.35 * k.ring + 0.3 * k.drag, 0, 1 + 0.2 * k.up - 0.25 * k.ring)
         case "eject": rig.seat = (up: 0.4 * k.up - 0.16 * k.ring, lean: 0.12 * k.ring - 0.22 * k.drag, sway: 0, hat: 0)
-        // The plate flaps up as it lands, and the nozzle has a look out as it burns away. Nothing pours.
-        case "oil": rig.oil = OilPose(flip: min(1, 0.35 * k.up + 0.7 * abs(k.ring) + k.drag), out: k.drag)
+        // The can rocks out of its rack as it lands, and leans back as it burns away. Nothing pours.
+        case "oil": rig.oil = OilPose(tip: min(1, 0.12 * k.up + 0.3 * abs(k.ring) + 0.3 * k.drag))
         case "goose":
             rig.goose = GoosePose(yaw: -1.25 * k.look, pitch: 1.25 + 0.3 * k.up - 0.12 * k.ring + 0.75 * k.drag,
                                   neck: 0.68 + 0.5 * k.up - 0.2 * k.ring + 0.12 * k.drag,
                                   jaw: 0.95 * max(k.up, k.drag), level: 1, head: 1 + 0.45 * k.up + 0.3 * k.drag)
         case "jet": rig.jet = JetPose(lean: 0.09 * k.ring + 0.06 * k.drag, flame: jetLit(t - SPLASH_IGNITE))
         case "disco": rig.discoSpin = t * 2.6
+        // Bolted down, so it only rattles.
+        case "skis": mesh.skiRattle = (0.05 * k.hop, 0.045 * k.ring + 0.03 * k.drag)
         case "dog":
             // Ears straight up on the way down, and both of them and the tongue out behind as it goes.
             var dog = dogIdle(t)
@@ -609,6 +611,20 @@ final class SplashPartWorn {
                 let late = Double(n)
                 let swept = (0.8 - 0.035 * late) * k.drag + 0.06 * k.drag * sin(t * 23 - late * 0.9)
                 return SpikeBend(back: -0.18 * k.up + 0.3 * k.ring + swept, side: 0.22 * k.ring * sin(late * 1.7))
+            }
+        case "fez":
+            // The tassel is up over the hat on the way down, swings round as it lands, and is out behind as it goes.
+            let still = fezIdle(t)
+            let blown = (1.1 + 0.12 * sin(t * 21)) * k.drag
+            rig.tassel = TasselPose(yaw: still.yaw + 1.1 * k.ring + (Double.pi - 2.2) * k.drag + 0.14 * k.drag * sin(t * 13),
+                                    lift: still.lift + 1.6 * k.up + 0.5 * abs(k.ring) + blown, trail: 0.25 * k.ring)
+        case "sombrero":
+            // The balls stand out all round on the way down, bounce as it lands, and stream back as it goes.
+            let out = 1.05 * k.up + 0.45 * abs(k.ring)
+            for n in 0..<BOBBLES.count {
+                let a = Double(n) / Double(BOBBLES.count) * Double.pi * 2
+                rig.bobbles[n * 2] = cos(a) * out - (0.85 + 0.1 * sin(t * 19 + Double(n) * 1.3)) * k.drag
+                rig.bobbles[n * 2 + 1] = sin(a) * out + 0.1 * k.drag * sin(t * 15 + Double(n) * 2.1)
             }
         // On nothing: left behind by the fall and the launch, and it catches the car up.
         case "life": mesh.haloSwing = (-0.5 * k.drag, 0.5 * k.up - 0.22 * k.ring, 0.5 * k.drag + 0.1 * k.ring - HALO.tilt)

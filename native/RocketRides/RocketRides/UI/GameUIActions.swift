@@ -42,7 +42,7 @@ protocol GameUIActions: AnyObject {
     func play()
     /// The Scores row: `showGameCenterBoard()`.
     func showScores()
-    /// The Fare Thieves row (the Apple TV): `Game.enterThieves` behind a cut to black.
+    /// The Rider Fumble row: `Game.enterThieves` behind a cut to black.
     func fareThieves()
 
     // Settings (menupage.js `settingsRows`)

@@ -7,6 +7,8 @@
  * goes as the foil gives way, never before: a tap well beside a whole pack puts it back for nothing.
  */
 
+import { createStage, stageFor } from './newsprint.js';
+
 /** The pack as laid out, and where on it the foil tears: just under the checks its picture opens with. */
 export const PACK = { w: 300, h: 438 };
 const CUT = 68;
@@ -33,7 +35,7 @@ export const PACK_CSS = `
 #garage-ui .gp-gone { opacity: 0 !important; }
 #garage-ui .gp-flash { position: absolute; inset: 0; z-index: 750; opacity: 0; pointer-events: none; background: ${LIGHT}; }
 #garage-ui .gp-bits { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 760; pointer-events: none; }
-#garage-ui .gp-label { position: absolute; left: 0; right: 0; bottom: 8px; z-index: 745; text-align: center; color: #fff; font-size: 19px; line-height: 24px; font-weight: 700; pointer-events: none; }
+#garage-ui > .press-stage { pointer-events: none; }
 #garage-ui .gp-pack, #garage-ui .gp-pack > * { position: absolute; inset: 0; }
 #garage-ui .gp-strip, #garage-ui .gp-off, #garage-ui .gp-glow, #garage-ui .gp-finger, #garage-ui .gp-sheen { visibility: hidden; }
 #garage-ui .gp-open .gp-glow, #garage-ui .gp-open .gp-sheen { visibility: visible; }
@@ -85,7 +87,21 @@ export function createOpening({ stage, width, height, pack, calm, onPaid, onDone
   };
   const dim = add('gp-dim');
   const flash = add('gp-flash');
-  const label = add('gp-label', 'Tear it open');
+  // The shift strips' own line (`.press-tap`, newspaper.css) on their own stage, so it is the same size in the
+  // same place on every screen (Tyler, 2026-12-29).
+  const foot = createStage(stage.parentElement);
+  const label = document.createElement('div');
+  label.className = 'press-tap gp-label';
+  label.textContent = 'Tear it open';
+  foot.node.append(label);
+  /** Where the strips have it, unless the pack or the cards reach down that far, as they do on a squarer screen. */
+  const sit = (low) => {
+    const box = stage.parentElement;
+    const { scale } = stageFor(box.clientWidth, box.clientHeight);
+    const top = box.clientHeight / 2 + (foot.h / 2 - 38) * scale;
+    label.style.bottom = `${18 - Math.max(0, ((low + 5) * box.clientHeight) / H - top) / scale}px`;
+  };
+  sit(cy + (PACK.h / 2) * BIG);
   const canvas = document.createElement('canvas');
   canvas.className = 'gp-bits';
   canvas.width = W * 2;
@@ -153,10 +169,16 @@ export function createOpening({ stage, width, height, pack, calm, onPaid, onDone
       pack.drop();
       cards.forEach((c, i) => after(i * 80, () => { Object.assign(c, { z: 700 + i, k: 190, wait: false }); }));
       phase = 'reveal';
-      label.textContent = 'Tap to flip';
+      label.textContent = 'Tap to continue';
+      sit(cy + 4 + 167 * spread().s);
       label.classList.remove('gp-gone');
       if (!cards.length) home();
     });
+  }
+  /** The cards in a row: how far apart, and how big. */
+  function spread() {
+    const pitch = Math.min(232, (W - 40) / Math.max(1, cards.length));
+    return { pitch, s: Math.min(0.64, (pitch - 12) / 264) };
   }
   function flip(c) {
     if (!c || c.turned || phase !== 'reveal') return;
@@ -186,7 +208,8 @@ export function createOpening({ stage, width, height, pack, calm, onPaid, onDone
     after(400, stop);
   }
   function stop() {
-    for (const el of [dim, flash, label, canvas]) el.remove();
+    for (const el of [dim, flash, canvas]) el.remove();
+    foot.close();
     todo = [];
     phase = 'over';
   }
@@ -211,8 +234,9 @@ export function createOpening({ stage, width, height, pack, calm, onPaid, onDone
       stroke = phase === 'reveal';
       if (!stroke) return;
       const c = cards.find((o) => !o.wait && Math.abs(o.x - g.x) < 136 * o.s && Math.abs(o.y - g.y) < 190 * o.s);
+      // A tap beside them turns the next one: the line says to tap, not where.
       if (c) flip(c);
-      else if (cards.every((o) => o.turned)) home();
+      else this.advance();
     },
     move(g) {
       finger = g;
@@ -268,8 +292,7 @@ export function createOpening({ stage, width, height, pack, calm, onPaid, onDone
         part('finger').style.visibility = phase === 'tear' && cutTo === 0 && !finger ? 'visible' : '';
       }
       if (phase === 'reveal') {
-        const pitch = Math.min(232, (W - 40) / cards.length);
-        const s = Math.min(0.64, (pitch - 12) / 264);
+        const { pitch, s } = spread();
         cards.forEach((c, i) => {
           if (c.wait) return;
           const side = i - (cards.length - 1) / 2;

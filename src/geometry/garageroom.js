@@ -3,7 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GARAGE_ROOM as C, PALETTE } from '../palette.js';
 import { FINISH, bakeColor, propMaterial, setFinish, softenNormals, unlitMaterial } from '../util/geo.js';
-import { SIGN_GLYPHS } from './signglyphs.js';
+import { card, lettering } from './lettering.js';
 
 /**
  * The inside of the garage: a stage of two walls and a floor with the lift in the middle of it, in the
@@ -27,12 +27,12 @@ export const ROOM = Object.freeze({
   /** The back wall's middle, the left wall's middle, and how far the floor runs. */
   back: -6, left: -8, right: 24, front: 22,
   /** The door in the back wall: its middle, its width, how far it stands open. */
-  doorX: -0.5, doorW: 5.4, doorGap: 0.62,
+  doorX: -0.5, doorW: 5.4, doorGap: 0.52,
   /** Hazard ring round the lift. */
   ringIn: 3.05, ringOut: 3.4,
 });
 /** The one direction it is looked at from: Tyler's framing on the page, a low three-quarter view from the front right. */
-export const ROOM_VIEW = Object.freeze(new THREE.Vector3(0.6, 0.32, 1).normalize());
+export const ROOM_VIEW = Object.freeze(new THREE.Vector3(0.483, 0.2588, 0.8365).normalize());
 const D = ROOM.back;
 const L = ROOM.left;
 const BACK = D + 0.2;     // the back wall's face
@@ -84,63 +84,65 @@ export function bench(lists = { matte: [], metal: [] }, frame = new THREE.Matrix
   };
 }
 
-const outline = (pts) => pts.map(([x, y]) => new THREE.Vector2(x, y));
-
-/** `text` as a flat face, its middle at the origin, `cap` tall and squeezed to `max` wide. */
-function lettering(text, cap, max = Infinity) {
-  const gap = 0.13;
-  const space = 0.34;
-  const wide = [...text].reduce((w, ch) => w + (ch === ' ' ? space : SIGN_GLYPHS[ch].w) + gap, -gap);
-  const sx = Math.min(cap, max / wide);
-  const out = [];
-  let pen = -wide / 2;
-  for (const ch of text) {
-    if (ch === ' ') { pen += space + gap; continue; }
-    const { w, contours } = SIGN_GLYPHS[ch];
-    const [outer, ...holes] = contours.map(outline);
-    // Whichever way the font runs, the outline goes round one way and its holes the other.
-    if (THREE.ShapeUtils.area(outer) < 0) outer.reverse();
-    for (const h of holes) if (THREE.ShapeUtils.area(h) > 0) h.reverse();
-    const all = [...outer, ...holes.flat()];
-    for (const tri of THREE.ShapeUtils.triangulateShape(outer, holes)) {
-      for (const i of tri) out.push((pen + all[i].x) * sx, (all[i].y - 0.5) * cap, 0);
-    }
-    pen += w + gap;
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
-  return g;
-}
-
-/** A flat face with rounded corners. */
-function card(w, h, r = 0) {
-  const s = new THREE.Shape();
-  const x = w / 2;
-  const y = h / 2;
-  s.moveTo(-x + r, -y);
-  s.lineTo(x - r, -y); s.quadraticCurveTo(x, -y, x, -y + r);
-  s.lineTo(x, y - r); s.quadraticCurveTo(x, y, x - r, y);
-  s.lineTo(-x + r, y); s.quadraticCurveTo(-x, y, -x, y - r);
-  s.lineTo(-x, -y + r); s.quadraticCurveTo(-x, -y, -x + r, -y);
-  return new THREE.ShapeGeometry(s, 3);
-}
-
-/** How lit the room is here, 0 to 1: a pool under the work light over the lift, and the corners away in the dark. */
+/**
+ * The spotlight over the lift: where it points, how wide it lands, how soft its edge is, and the room
+ * outside it (`spill` is what bounces off the floor and fades over `pool`, `dark` what is left in the
+ * corners). `top` is how high the lamp hangs, out of frame.
+ *
+ * Painted, like every light in here. The sun does the shading and the shadow, from nearly overhead so
+ * that it agrees with the lamp; this is where that light is let through.
+ */
+const SPOT = { x: 0, z: 0.2, radius: 5, soft: 1.55, spill: 0.15, pool: 7.3, dark: 0.03, top: 13 };
+/** How much of the beam itself shows in the air. */
+const BEAM = 0.13;
+/** How much of the beam's half width fades out toward its sides, 0 to 1: at 0 it is a sheet cut out with scissors. */
+const BEAM_EDGE = 1;
+/** How lit the room is here, 0 to 1. */
 export function lampAt(x, y, z) {
-  const d = Math.hypot(x * 0.8, z, Math.max(0, y - 2) * 1.5);
-  return 0.2 + 0.8 * Math.exp(-((d / 5.4) ** 2));
+  const { radius, soft, spill, pool, dark, top } = SPOT;
+  const r = Math.hypot(x - SPOT.x, z - SPOT.z);
+  const reach = radius * Math.max(0, 1 - y / top);
+  const inside = THREE.MathUtils.smoothstep(reach - r, -soft / 2 - 1e-3, soft / 2 + 1e-3);
+  const round = spill * Math.exp(-((Math.hypot(r, Math.max(0, y - 2) * 1.5) / pool) ** 2));
+  return Math.max(inside, dark + (1 - dark) * round);
 }
 function dim(geo) {
   const p = geo.attributes.position;
   const c = geo.attributes.color;
   for (let i = 0; i < p.count; i++) {
     const k = lampAt(p.getX(i), p.getY(i), p.getZ(i));
-    c.setXYZ(i, c.getX(i) * k, c.getY(i) * k, c.getZ(i) * (k + (1 - k) * 0.18));
+    c.setXYZ(i, c.getX(i) * k, c.getY(i) * k, c.getZ(i) * (k + (1 - k) * 0.03));
   }
   return geo;
 }
 
 // --- floor and walls ----------------------------------------------------------------------------
+
+/**
+ * The floor, in rings round the spotlight rather than a grid, so that its edge is a clean circle
+ * however hard it is set: the light is painted in the vertices, and a grid drew it in steps. It runs
+ * on under the walls, and a long way toward the camera for an upright phone.
+ */
+function floorGeometry() {
+  const { radius: R, soft } = SPOT;
+  const rings = [0, R * 0.5];
+  for (let i = 0; i <= 6; i++) rings.push(R + (i / 6 - 0.5) * (soft + 0.004));
+  for (const k of [0.4, 1, 1.8, 2.8, 4, 6, 9, 14, 24, 55]) rings.push(R + soft / 2 + k);
+  const N = 96;
+  const at = [];
+  for (const r of rings) for (let i = 0; i <= N; i++) at.push(Math.sin((i / N) * Math.PI * 2) * Math.max(0, r), 0, Math.cos((i / N) * Math.PI * 2) * Math.max(0, r));
+  const index = [];
+  for (let k = 1; k < rings.length; k++) for (let i = 0; i < N; i++) {
+    const a = (k - 1) * (N + 1) + i;
+    const c = k * (N + 1) + i;
+    index.push(a, c, c + 1);
+    if (k > 1) index.push(a, c + 1, a + 1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+  g.setIndex(index);
+  return g.toNonIndexed();
+}
 
 function shell() {
   const b = bench();
@@ -148,12 +150,9 @@ function shell() {
   const plane = (w, h, sx, sy) => new THREE.PlaneGeometry(w, h, sx, sy);
   const W = ROOM.right - L;
   const H = ROOM.front - D;
-  // In cells, for the lamp's pool to be painted into.
-  b.put(plane(W, H, 40, 36), C.floor, L + W / 2, 0, D + H / 2, { turn: flat });
-  // More of it, toward the camera: on an upright phone the invoice's bottom corners look a long way down.
-  b.put(plane(56, 34, 8, 5), C.floor, L + 28, 0, ROOM.front + 17, { turn: flat });
-  for (let x = -4; x < ROOM.right; x += 4.6) b.put(plane(0.05, H, 1, 24), C.joint, x, 0.006, D + H / 2, { turn: flat });
-  for (let z = -2.4; z < ROOM.front; z += 4.6) b.put(plane(W, 0.05, 30, 1), C.joint, L + W / 2, 0.006, z, { turn: flat });
+  b.put(floorGeometry(), C.floor, SPOT.x, 0, SPOT.z);
+  for (let x = -4; x < ROOM.right; x += 4.6) b.put(plane(0.05, H, 1, 90), C.joint, x, 0.006, D + H / 2, { turn: flat });
+  for (let z = -2.4; z < ROOM.front; z += 4.6) b.put(plane(W, 0.05, 100, 1), C.joint, L + W / 2, 0.006, z, { turn: flat });
 
   // Oil: a pool with a wet middle and what it threw round it.
   const blob = (x, z, r, hex, y, seed) => {
@@ -191,17 +190,18 @@ function shell() {
   }
 
   // Walls, in columns for the lamp again: yellow to the waist, a course of chequers, dark above.
-  const wall = (len, turn, x, z, upper) => {
+  const wall = (len, turn, x, z, upper, boards = [[0, len]]) => {
     const w = b.at(x, 0, z, turn);
     const cols = Math.round(len / 1.1);
     w.put(plane(len, 2.6, cols, 2), PALETTE.garageWall, len / 2, 1.3, 0);
     w.put(plane(len, WALL_TOP - 3.4, cols, 4), upper, len / 2, 3.4 + (WALL_TOP - 3.4) / 2, 0);
-    w.box(len, 0.3, 0.1, C.skirting, len / 2, 0.15, 0.05);
+    for (const [from, to] of boards) w.box(to - from, 0.3, 0.1, C.skirting, (from + to) / 2, 0.15, 0.05);
     for (let i = 0; i * 0.4 < len; i++) for (let j = 0; j < 2; j++) {
       w.put(plane(0.4, 0.4), (i + j) % 2 ? PALETTE.garageCheck : PALETTE.garageWhite, i * 0.4 + 0.2, 2.8 + j * 0.4, 0);
     }
   };
-  wall(W, [0, 0, 0], L, BACK, C.wall);
+  // The baseboard stops at the door on either side.
+  wall(W, [0, 0, 0], L, BACK, C.wall, [[0, ROOM.doorX - ROOM.doorW / 2 - L], [ROOM.doorX + ROOM.doorW / 2 - L, W]]);
   wall(ROOM.front - D, [0, Math.PI / 2, 0], SIDE, ROOM.front, C.wallSide);
   return b;
 }
@@ -247,7 +247,7 @@ function wrenchBoard(b) {
 }
 
 /** Rolled out to the edge of the ring with its drawers open to the taxi: it is being worked out of (Tyler, 2026-12-25). */
-const CHEST = [-4.55, 0, -1.25, [0, 1.12, 0]];
+const CHEST = [-5.25, 0, -1.95, [0, 1.24, 0]];
 function toolChest(b) {
   const g = b.at(...CHEST);
   const paint = { finish: FINISH.PAINT };
@@ -288,53 +288,6 @@ function floorTools(b) {
   g.box(0.15, 0.15, 0.42, C.steel, 0.48, 0.1, 0.03, { finish: FINISH.METAL });
   g.ball(0.085, C.steel, 0.48, 0.1, -0.17, { finish: FINISH.METAL });
   for (const [x, z] of [[-4.95, -0.95], [-4.72, -1.12], [-5.02, -2.35]]) b.cyl(0.07, 0.06, C.steel, x, 0.03, z, { sides: 6, soft: 0, finish: FINISH.METAL });
-}
-
-/** The trash can in the corner, too full for its lid. */
-function trashCan(b) {
-  const g = b.at(-7, 0, D + 1.1, [0, 0.4, 0], 1.08);
-  const zinc = { finish: FINISH.METAL };
-  // Ribbed: a star of an outline, softened.
-  const can = new THREE.CylinderGeometry(0.56, 0.46, 1.3, 48, 1, true);
-  const p = can.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const k = i % 2 ? 1.02 : 0.97;
-    p.setX(i, p.getX(i) * k);
-    p.setZ(i, p.getZ(i) * k);
-  }
-  g.put(can, C.zinc, 0, 0.67, 0, { ...zinc, soft: 30 });
-  for (const [r, y, t] of [[0.565, 1.32, 0.035], [0.53, 0.98, 0.025], [0.47, 0.05, 0.03]]) g.ring(r, t, C.zinc, 0, y, 0, { turn: [Math.PI / 2, 0, 0], ...zinc });
-  g.cyl(0.54, 0.02, C.rubber, 0, 1.1, 0);
-  const wad = (r, hex, x, y, z) => g.put(new THREE.IcosahedronGeometry(r, 1), hex, x, y, z);
-  wad(0.24, C.wrap, -0.2, 1.24, 0.16);
-  wad(0.21, C.cup, 0.2, 1.24, 0.16);
-  wad(0.26, C.wrap, 0.02, 1.28, -0.16);
-  g.cyl(0.09, 0.32, C.red, -0.02, 1.44, 0.1, { turn: [0.5, 0, 0.9], sides: 12 });
-  g.cyl(0.06, 1.1, C.steel, 0.26, 1.55, -0.2, { turn: [-0.15, 0, -0.42], sides: 10, ...zinc });
-  const lid = g.at(0.98, 0.56, -0.3, [0, 0.1, 1.27]);
-  lid.cyl(0.2, 0.12, C.zinc, 0, 0.06, 0, { r2: 0.58, ...zinc });
-  lid.ring(0.58, 0.035, C.zinc, 0, 0, 0, { turn: [Math.PI / 2, 0, 0], ...zinc });
-  lid.ring(0.1, 0.025, C.zinc, 0, 0.12, 0, { arc: Math.PI, ...zinc });
-}
-
-/** The engine hoist, parked against the left wall. */
-function hoist(b) {
-  const g = b.at(-6.4, 0, 5.75, [0, Math.PI / 2 + 0.1, 0]);
-  const wheel = { turn: [Math.PI / 2, 0, 0], sides: 14 };
-  for (const s of [-1, 1]) {
-    g.bar([-0.3, 0.3, s * 0.3], [2.5, 0.3, s * 0.72], 0.15, C.blueDark);
-    g.cyl(0.13, 0.09, C.rubber, -0.3, 0.13, s * 0.3, wheel);
-    g.cyl(0.13, 0.09, C.rubber, 2.4, 0.13, s * 0.7, wheel);
-  }
-  g.bar([-0.3, 0.3, -0.42], [-0.3, 0.3, 0.42], 0.16, C.blueDark);
-  g.bar([0, 0.3, 0], [0, 2.5, 0], 0.19, C.blueDark);
-  g.bar([-0.25, 2.44, 0], [1.75, 3.2, 0], 0.2, C.blueDark);
-  g.bar([1.6, 3.14, 0], [3.1, 3.71, 0], 0.14, C.hazard);
-  g.bar([0.08, 1.1, 0], [0.62, 2.02, 0], 0.15, C.rubber);
-  g.bar([0.6, 1.98, 0], [1.02, 2.88, 0], 0.075, C.chrome, { finish: FINISH.CHROME });
-  for (let i = 0; i < 9; i++) g.ring(0.055, 0.016, C.steel, 3.04, 3.55 - i * 0.085, 0, { turn: [0, ((i % 2) * Math.PI) / 2, 0], scale: [1, 1.25, 1], finish: FINISH.METAL });
-  g.ball(0.09, C.red, 3.04, 2.75, 0);
-  g.ring(0.13, 0.035, C.steel, 3.04, 2.52, 0, { arc: 4.5, turn: [0, 0, Math.PI * 0.62], finish: FINISH.METAL });
 }
 
 /** License plates, each hung a little crooked, in the open wall over the corkboard. */
@@ -392,7 +345,7 @@ const FLAME = [
   [[0.02, -0.74], [0.26, -0.74, 0.44, -0.58, 0.43, -0.36], [0.42, -0.1, 0.16, 0.02, 0.1, 0.34],
     [-0.04, 0.2, -0.1, 0.04, -0.2, -0.1], [-0.32, -0.24, -0.4, -0.34, -0.38, -0.46], [-0.35, -0.64, -0.18, -0.74, 0.02, -0.74]],
 ];
-// On the back wall, over the trash can: on the left wall, where the page had it, a phone's invoice covers it.
+// On the back wall, in the corner: on the left wall, where the page had it, a phone's invoice covers it.
 const SIGN_AT = [-7.02, 3.62, BACK + 0.01];
 function flameLoops() {
   return FLAME.map(([[x, y], ...runs]) => {
@@ -467,6 +420,29 @@ function neonWashGeometry() {
   return mergeGeometries([wall, side]);
 }
 
+/**
+ * The spotlight's beam: the far half of its cone (it is drawn from the inside), so it hangs behind the
+ * taxi and never hazes it. Brightest at the lamp and gone by the floor, and brightest down its middle as
+ * seen from `ROOM_VIEW`, the only place it is looked at from.
+ */
+function beamGeometry() {
+  const { radius, top } = SPOT;
+  const g = new THREE.CylinderGeometry(0.02, radius, top, 128, 16, true).toNonIndexed().translate(SPOT.x, top / 2, SPOT.z);
+  const p = g.attributes.position;
+  const c = new THREE.Color(C.lamp);
+  const out = new Float32Array(p.count * 3);
+  const across = Math.hypot(ROOM_VIEW.x, ROOM_VIEW.z);
+  for (let i = 0; i < p.count; i++) {
+    const [x, z] = [p.getX(i) - SPOT.x, p.getZ(i) - SPOT.z];
+    const off = Math.abs(x * ROOM_VIEW.z - z * ROOM_VIEW.x) / across / Math.hypot(x, z);   // 0 in the middle, 1 at the side
+    const k = Math.min(1, p.getY(i) / 7) ** 1.2 * THREE.MathUtils.smoothstep(1 - off, 0, BEAM_EDGE + 1e-3);
+    out[i * 3] = c.r * k; out[i * 3 + 1] = c.g * k; out[i * 3 + 2] = c.b * k;
+  }
+  g.deleteAttribute('uv');
+  g.setAttribute('color', new THREE.BufferAttribute(out, 3));
+  return g;
+}
+
 // --- the lift -----------------------------------------------------------------------------------
 
 /** What the taxi stands on: two arms across, the frame that ties them, and the collar the ram pushes. Its top is y = 0. */
@@ -509,7 +485,7 @@ export function createGarageRoom() {
   mesh('shell', dim(mergeGeometries(s.lists.matte)), propMaterial({ smooth: true }), { cast: false });
 
   const b = bench();
-  door(b); wrenchBoard(b); toolChest(b); floorTools(b); trashCan(b); hoist(b); plates(b); corkboard(b);
+  door(b); wrenchBoard(b); toolChest(b); floorTools(b); plates(b); corkboard(b);
   b.cyl(0.62, 0.1, C.iron, 0, 0.06, 0, { finish: FINISH.METAL });
   mesh('props', dim(mergeGeometries(b.lists.matte)), propMaterial({ smooth: true }));
   const metal = dim(mergeGeometries(b.lists.metal));
@@ -522,11 +498,14 @@ export function createGarageRoom() {
 
   const light = { cast: false, receive: false };
   const street = bakeColor(new THREE.PlaneGeometry(ROOM.doorW, ROOM.doorGap).translate(ROOM.doorX, ROOM.doorGap / 2, BACK + 0.012), C.street);
-  mesh('street', street, unlitMaterial({ vertexColors: true }), light);
+  const gap = mesh('street', street, unlitMaterial({ vertexColors: true }), light);
   const neon = mesh('neon', neonGeometry(), unlitMaterial({ vertexColors: true }), light);
   const added = () => unlitMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
-  mesh('daylight', daylightGeometry(), added(), light);
+  const daylight = mesh('daylight', daylightGeometry(), added(), light);
   const neonWash = mesh('neon-wash', neonWashGeometry(), added(), light);
+  const beam = mesh('beam', beamGeometry(), added(), light);
+  beam.material.side = THREE.BackSide;
+  beam.material.color.setScalar(BEAM);
 
 
   const PUFFS = 90;
@@ -541,5 +520,5 @@ export function createGarageRoom() {
   puffs.frustumCulled = false;   // the pool moves, and its bounds are taken once (CLAUDE.md)
   puffs.receiveShadow = true;
   group.add(puffs);
-  return { group, lift, ram, neon, neonWash, puffs };
+  return { group, lift, ram, neon, neonWash, street: gap, daylight, puffs };
 }

@@ -2343,6 +2343,36 @@ try {
       `"TWA" + tap cell 0 + backspace → value "${typed.value}", cells "${typed.cells}"`);
   }
 
+  // The same on the front page, whose byline is the field: a tap at its left edge, then a backspace.
+  await evaluate(`{ window.__named = ''; window.__again = 0; window.__taxi.showFrontPage({}, {
+    scores: { rank: 1, id: 'smoke', name: 'TWA', entries: [{ id: 'smoke', name: 'TWA', cash: 236 }], onName: (n) => { window.__named = n; } },
+    onRetry: () => { window.__again += 1; },
+  }); }`);
+  await sleep(600);
+  const byline = JSON.parse(await evaluate(`(() => {
+    const r = document.querySelector('.paper-by input')?.getBoundingClientRect();
+    return JSON.stringify(r ? { x: Math.round(r.x + 8), y: Math.round(r.y + r.height / 2) } : null);
+  })()`));
+  if (!byline) check('the front page has a byline to edit', false);
+  else {
+    await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...byline, id: 1 }] });
+    await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await sleep(300);
+    for (const type of ['keyDown', 'keyUp']) {
+      await client.send('Input.dispatchKeyEvent', {
+        type, code: 'Backspace', key: 'Backspace', text: type === 'keyDown' ? '\b' : undefined,
+        windowsVirtualKeyCode: 8, nativeVirtualKeyCode: 8,
+      });
+    }
+    await sleep(200);
+    const page = JSON.parse(await evaluate(`JSON.stringify({
+      value: document.querySelector('.paper-by input').value, again: window.__again,
+      up: document.getElementById('run-end').classList.contains('is-paper') })`));
+    check('a tap on the byline edits the initials, and starts nothing', page.value === 'TW' && page.again === 0 && page.up,
+      `"TWA" + tap + backspace: "${page.value}", next runs ${page.again}`);
+  }
+  await evaluate("document.getElementById('run-end').classList.remove('is-paper')");
+
   await evaluate("document.getElementById('run-end').hidden = true");
   await client.send('Emulation.setTouchEmulationEnabled', { enabled: false });
   await client.send('Emulation.setEmulatedMedia', { features: [] });

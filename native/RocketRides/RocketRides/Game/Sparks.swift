@@ -33,7 +33,7 @@ final class Sparks {
     private var life = F32Array(MAX_SPARKS), life0 = F32Array(MAX_SPARKS)
     private var px = F32Array(MAX_SPARKS), py = F32Array(MAX_SPARKS), pz = F32Array(MAX_SPARKS)
     private var vx = F32Array(MAX_SPARKS), vy = F32Array(MAX_SPARKS), vz = F32Array(MAX_SPARKS)
-    private var floor = F32Array(MAX_SPARKS)
+    private var floor = F32Array(MAX_SPARKS), thin = F32Array(MAX_SPARKS)
     /// One dummy for the whole pool, as on the web: a spark too slow to aim keeps the quaternion the
     /// previous slot left on it.
     private var dummy = Dummy()
@@ -58,9 +58,9 @@ final class Sparks {
     }
 
     /// `count` sparks from (x, y, z), thrown back along `yaw` and carried on by `speed`.
-    /// `floor` nil is the JS default `floor = y`.
+    /// `floor` nil is the JS default `floor = y`. `fine` below 1 draws each as a longer, finer streak.
     func burst(_ x: Double, _ y: Double, _ z: Double, _ yaw: Double, _ count: Int = 5, _ speed: Double = 0,
-               reach: Double = 1, lift: Double = 1, floor under: Double? = nil, tint: V3? = nil) {
+               reach: Double = 1, lift: Double = 1, floor under: Double? = nil, tint: V3? = nil, fine: Double = 1) {
         let under = under ?? y
         let fx = cos(yaw)
         let fz = -sin(yaw)
@@ -82,6 +82,7 @@ final class Sparks {
             vy[slot] = up
             vz[slot] = -fz * back + rz * side + fz * carry
             floor[slot] = under
+            thin[slot] = fine
             // `tint` is a shower of one colour instead, and none of it hotter.
             set.paint(slot, tint ?? colorLerp(HOT, COOL, rng.next()))
             set.alphas[slot] = 1
@@ -113,7 +114,7 @@ final class Sparks {
                 let dir = V3(vx[slot], vy[slot], vz[slot]) / speed
                 dummy.quaternion = quatFromUnitVectors(Sparks.X_AXIS, dir)
             }
-            dummy.scale = V3(len, SPARK_THICK, SPARK_THICK)
+            dummy.scale = V3(len / thin[slot], SPARK_THICK * thin[slot], SPARK_THICK * thin[slot])
             set.put(slot, dummy.matrix)
             set.alphas[slot] = Float(max(0, 1 - pow(t, 2.4)))
             if life[slot] <= 0 {

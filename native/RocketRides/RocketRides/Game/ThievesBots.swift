@@ -92,13 +92,16 @@ final class ThievesBot {
     private let ways: ThievesWays
     /// 0...1, how often it lights Loco.
     private let keen: Double
+    /// Steps its hands are behind its eyes: what makes one beatable. `keen` hardly moves the score.
+    private let late: Int
+    private var queue: [ThievesInput] = []
     private var path: [XZ] = []
     private var plan = 0.0, stuck = 0.0, back = 0.0, side = 1.0, t = 0.0
     private var spell = 0.0, burn = false
     private let wait: Double
 
-    init(match: @escaping () -> ThievesMatch?, ways: ThievesWays, rng: Rng, keen: Double = 0.6) {
-        self.match = match; self.ways = ways; self.keen = keen
+    init(match: @escaping () -> ThievesMatch?, ways: ThievesWays, rng: Rng, keen: Double = 0.6, late: Double = 0) {
+        self.match = match; self.ways = ways; self.keen = keen; self.late = Int((late * 60).rounded())
         wait = rng.range(0.1, 0.5)
     }
 
@@ -122,6 +125,12 @@ final class ThievesBot {
     }
 
     func drive(_ cab: ThievesCab, _ dt: Double) -> ThievesInput {
+        if late == 0 { return think(cab, dt) }
+        queue.append(think(cab, dt))
+        return queue.count > late ? queue.removeFirst() : ThievesInput()
+    }
+
+    private func think(_ cab: ThievesCab, _ dt: Double) -> ThievesInput {
         let car = cab.car
         t += dt
         cab.drive.tune.reverseStick = 0

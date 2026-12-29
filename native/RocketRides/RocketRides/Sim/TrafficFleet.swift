@@ -250,10 +250,17 @@ final class Traffic {
         setCount(.carSirenBlue, ambient.count * LIGHT_PODS)
         setCount(.carSirenHousing, ambient.count)
         setCount(.carPoliceCab, ambient.count)
+        countCops()
         setCount(.carConvertible, ambient.count)
         setCount(.carWestfalia, ambient.count)
         setCount(.carConvertibleInterior, ambient.count)
         setCount(.carBumpers, ambient.count * 2)
+    }
+    /// Repaint a cop as frightened, or back in its livery (Game/Spook.swift).
+    func scareCop(_ car: Car, _ on: Bool) {
+        guard car.scared != on, car.instanceIndex >= 0, car.instanceIndex < ambient.count, ambient[car.instanceIndex] === car else { return }
+        car.scared = on
+        paint(car, car.instanceIndex)
     }
     @discardableResult func leavePolice(_ car: Car?) -> Bool {
         guard let car, let tail = ambient.last, car === tail, car.police else { return false }
@@ -267,6 +274,9 @@ final class Traffic {
         car.ram = false
         car.skin = nil
         car.patrol = false
+        car.spooked = false
+        car.scared = false
+        car.beaten = false
         if !car.route.isEmpty { car.route.removeAll() }
         countPolice()
         return true
@@ -447,7 +457,7 @@ final class Traffic {
     func chaseAccel() -> Double { CHASE_ACCEL }
     func ambientAccel() -> Double { ACCEL }
     func boostAccelTop() -> Double { BOOST_ACCEL }
-    func modelOf(_ car: Car) -> String? { car.isTruck || car.police ? nil : car.model }
+    func modelOf(_ car: Car) -> String? { car.isTruck ? nil : car.police ? "police" : car.model }
 
     // --- What `update` asks of the frame -----------------------------------------------------------
 

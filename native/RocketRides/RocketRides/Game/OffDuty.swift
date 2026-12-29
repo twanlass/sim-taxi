@@ -15,6 +15,11 @@ final class OffDuty {
     private static let SNOW_HOLD = 90.0
     /// How long an event's result gets before the shift's screen takes over: its card and its money.
     static let EVENT_BEAT = 2.5
+    /// ...and a delivered robber's starts once they are in a police car, if the player stays to watch; driving off
+    /// out of sight starts it there and then. The most it waits, and the most with no car at the corner yet.
+    private static let ARREST_WATCH = 14.0, ARREST_START = 8.0
+    /// Seconds left of ARREST_WATCH. The break's countdown stands still for them (`errand` in Game.swift).
+    private(set) var arrestWatch = 0.0
     /// `-breakend classic` (`?breakend=classic`): what is left of the 20 s runs after an event or a purchase.
     private static let breakEndClassic = UserDefaults.standard.string(forKey: "breakend") == "classic"
     private var eventWasOn = false
@@ -50,9 +55,11 @@ final class OffDuty {
     func eventOn() -> Bool { (game.story?.getaway() ?? false) || (game.story?.race?.active() ?? false) || active() }
     /// main.js `callBreak`: the break has been used, by an event that is over (won or lost) or by something
     /// bought in the garage, so the next shift starts `after` seconds from now. Nothing else is offered in the beat.
-    func callBreak(_ after: Double) {
-        guard !OffDuty.breakEndClassic, let fares = game.fares, !fares.state.gameOver, let flow = game.flow else { return }
-        if flow.waves.endBreak(fares.state.elapsed, after) { events.take() }
+    @discardableResult func callBreak(_ after: Double) -> Bool {
+        guard !OffDuty.breakEndClassic, let fares = game.fares, !fares.state.gameOver, let flow = game.flow,
+              flow.waves.endBreak(fares.state.elapsed, after) else { return false }
+        events.take()
+        return true
     }
     /// What an event under way puts on the shift bar in place of the break's countdown.
     func label() -> String? { lunch?.label() ?? santa?.label() }
@@ -96,8 +103,10 @@ final class OffDuty {
         }
         // main.js `endBreakAfterEvent`: one that has just ended ends the break.
         let on = eventOn()
-        if eventWasOn && !on { callBreak(OffDuty.EVENT_BEAT) }
+        if eventWasOn && !on && callBreak(OffDuty.EVENT_BEAT) { arrestWatch = OffDuty.ARREST_WATCH }
         eventWasOn = on
+        let late = arrestWatch < OffDuty.ARREST_WATCH - OffDuty.ARREST_START && game.story?.arrestConverging == true
+        arrestWatch = game.story?.arrestInShot == true && !late ? max(0, arrestWatch - dt) : 0
     }
 
     private func card(_ word: String, _ sub: String) { game.onFlow?(.dayCard(word: word, sub: sub, compact: true)) }

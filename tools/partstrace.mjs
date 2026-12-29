@@ -25,7 +25,7 @@
  *   slobber the drops, strings and splats off the tongue
  *   oil     the plate, nozzle and stream, the slicks and points off their drawing, and the taxi's own spin
  *   paint   the paint exhaust: its color, the map once a second, the blobs in the air;
- *   mohawk  points off its bent hair, driven at a speed that comes and goes
+ *   mohawk  points off its bent hair, driven at a speed that comes and goes; fez its tassel, the same way
  *   disco   its spin and stars;  slide  the chrome wheels' flares
  *   figs    every figure on the board: place, turn, scale, limbs
  *
@@ -102,6 +102,9 @@ const { createDog } = await import('../src/game/dog.js');
 const { createSlobber, drool } = await import('../src/game/slobber.js');
 const { crestGeometry } = await import('../src/geometry/mohawk.js');
 const { createMohawk } = await import('../src/game/mohawk.js');
+const { tasselGeometry } = await import('../src/geometry/fez.js');
+const { createFez } = await import('../src/game/fez.js');
+const { createBobbles } = await import('../src/game/bobbles.js');
 const { createPaintTrail } = await import('../src/game/painttrail.js');
 const { createSlideSparks } = await import('../src/game/slidesparks.js');
 
@@ -131,7 +134,7 @@ const baked = JSON.parse(readFileSync(arg('fares', 'native/RocketRides/Data/fare
 // What bends, straight as it is built: the kit bakes it this way too.
 writeFileSync(arg('flex', 'partstrace-flex.json'), JSON.stringify(Object.fromEntries(
   [['coil', gloveSpringGeometry()], ['seat', seatSpringGeometry()], ['neck', gooseNeckGeometry()],
-    ['ear-left', dogEarGeometry(-1)], ['ear-right', dogEarGeometry(1)], ['tongue', dogTongueGeometry()], ['crest', crestGeometry()]].map(([k, g]) => [k,
+    ['ear-left', dogEarGeometry(-1)], ['ear-right', dogEarGeometry(1)], ['tongue', dogTongueGeometry()], ['crest', crestGeometry()], ['tassel', tasselGeometry()]].map(([k, g]) => [k,
     { positions: Array.from(g.attributes.position.array), normals: Array.from(g.attributes.normal.array) }]))));
 
 const KERB_TOP = 0.35;
@@ -159,6 +162,9 @@ const SCENARIOS = [
   { name: 'dog-seat', parts: { dog: 1, eject: 1, engine: 1 }, run: 20, hop: 0.9, seconds: 60 },
   { name: 'mohawk', parts: { mohawk: 1 }, run: 21, hop: 0.8, seconds: 60, reset: 40 },
   { name: 'mohawk-seat', parts: { mohawk: 1, eject: 1 }, run: 22, hop: 0.9, seconds: 60 },
+  { name: 'fez', parts: { fez: 1 }, run: 23, hop: 0.8, seconds: 60, reset: 40 },
+  { name: 'sombrero', parts: { sombrero: 1 }, run: 23, hop: 0.8, seconds: 60, reset: 40 },
+  { name: 'fez-seat', parts: { fez: 1, eject: 1 }, run: 22, hop: 0.9, seconds: 60 },
 ];
 for (const sc of SCENARIOS) if (process.argv.includes('--only') && arg('only') !== sc.name) sc.skip = true;
 
@@ -203,6 +209,8 @@ for (const sc of SCENARIOS) {
   const squawk = createSquawk(scene);
   const ball = drawn.partMesh('disco').getObjectByName('taxi-part-disco-ball');
   const mohawk = createMohawk({ taxi, group, fitted: () => worn('mohawk'), pose: drawn.setMohawk });
+  const fez = createFez({ taxi, group, fitted: () => worn('fez'), pose: drawn.setFez });
+  const bobbles = createBobbles({ taxi, group, fitted: () => worn('sombrero'), way: () => (worn('eject') && !worn('goose') && !worn('disco') ? -1 : 1), pose: drawn.setBobbles });
   const disco = createDisco({ scene, taxi, fitted: () => worn('disco'), setSpin: drawn.spinDisco,
     back: -(DISCO.x - Math.sin(DISCO.tilt) * DISCO.up) * TAXI_SCALE, ballAt: (out) => ball.getWorldPosition(out) });
   const dog = createDog({ taxi, group, fitted: () => worn('dog'), pose: drawn.setDog });
@@ -274,7 +282,7 @@ for (const sc of SCENARIOS) {
     taxi.kickCharge = taxi.slideLevel;
     if (sc.slide && n % 360 === 240) slide.fire(taxi);
     if (sc.reset && n === Math.round(sc.reset / DT)) {
-      group.updateMatrixWorld(true); fares.reset(); glove.reset(); magnet.reset(); ejector.reset(); jet.reset(); goose.reset(); squawk.reset(); oil.reset(); disco.reset(); dog.reset(); slobber.reset(); mohawk.reset(); trail.reset();
+      group.updateMatrixWorld(true); fares.reset(); glove.reset(); magnet.reset(); ejector.reset(); jet.reset(); goose.reset(); squawk.reset(); oil.reset(); disco.reset(); dog.reset(); slobber.reset(); mohawk.reset(); fez.reset(); bobbles.reset(); trail.reset();
       say('reset');
     }
     // Where everybody was, so a jump down the timetable is not something the traffic has to survive.
@@ -329,10 +337,12 @@ for (const sc of SCENARIOS) {
       slobber.update(DT, drool(taxi, drawn.tongueTip, dog.slobber));
       Object.assign(taxi, { v, drift });
     }
-    if (worn('mohawk')) {
+    if (worn('mohawk') || worn('fez') || worn('sombrero')) {
       const { v } = taxi;
       taxi.v = 24 * Math.max(0, Math.sin(t * 0.7));
       mohawk.update(DT);
+      fez.update(DT);
+      bobbles.update(DT);
       taxi.v = v;
     }
     // A shift every 45 s, Loco half the time, and jumps big enough to splat.
@@ -377,13 +387,13 @@ for (const sc of SCENARIOS) {
         loud: squawk.group.children.map((m, k) => [m, k]).filter(([m]) => m.visible).map(([m, k]) => [k, ...drawnAt(m)]) };
     }
     if (worn('oil')) {
-      const [plate, nozzle, stream] = ['plate', 'nozzle', 'stream'].map((k) => group.getObjectByName(`taxi-part-oil-${k}`));
+      const [can, stream] = ['can', 'stream'].map((k) => group.getObjectByName(`taxi-part-oil-${k}`));
       const { position, color: tint } = puddles.mesh.geometry.attributes;
       const drawnOil = [];
       if (oil.slicks().length) for (let k = 5; k < position.count; k += 211) {
         drawnOil.push(r(position.getX(k)), r(position.getZ(k)), r(tint.getX(k)), r(tint.getY(k)), r(tint.getZ(k)), r(tint.getW(k)));
       }
-      row.oil = { plate: r(plate.rotation.z), nozzle: r(nozzle.position.x), stream: stream.visible ? v3(stream.scale) : null, round: r(taxi.oilYaw ?? 0),
+      row.oil = { can: r(can.rotation.z), stream: stream.visible ? v3(stream.scale) : null, round: r(taxi.oilYaw ?? 0),
         slicks: oil.slicks().map((s) => [s.points.length, r(s.length), r(s.age), r(s.seed), r(s.points[0].x), r(s.points[0].z)]), drawn: drawnOil };
     }
     if (worn('disco')) {
@@ -415,6 +425,8 @@ for (const sc of SCENARIOS) {
       }
     }
     if (worn('mohawk')) row.mohawk = points(group.getObjectByName('taxi-part-mohawk-crest'));
+    if (worn('sombrero')) row.balls = Array.from(bobbles.lean, r);
+    if (worn('fez')) row.fez = points(group.getObjectByName('taxi-part-fez-tassel'));
     if (sc.slide) row.slide = slide.flares.map((f) => (f.visible ? v3(f.scale) : null));
     row.figs = fares.slots.filter((s) => s.passenger.group.visible).map((slot) => {
         const p = slot.passenger;

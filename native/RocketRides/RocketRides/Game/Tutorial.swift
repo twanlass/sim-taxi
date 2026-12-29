@@ -22,9 +22,9 @@ final class Tutorial {
     static let LINES = (
         taxi: "Let's pick up some {rides} and earn some {cash}.",
         // The rider hailing the cab, in their own voice. Cut to "Hey! Taxi!" (Tyler, 2026-11-24).
-        rider: "Hey! {Taxi}!",
+        rider: "Hey! {Taxi!}",
         // Every showing says this, a repeat included.
-        boost: "Hold to floor it"
+        boost: "{Hold} to floor it"
     )
     static let TITLE = "Tip"
     static let RIDER_TITLE = "Rider"

@@ -20,6 +20,8 @@ final class DeckCard {
     /// Coming back from the bottom of the stack to the top of it (`GarageDeck.previous`): behind the others until it is clear.
     var under = false
     var to: (x: Double, y: Double, r: Double, s: Double)
+    /// How much shade is on it: with no edge to a card, the ones further down the stack are told apart by it.
+    var shade = 0.0
     /// Over the taxi, far enough that letting go puts it on.
     var trying = false
     /// Face up at 1 and face down at 0, for a card out of the pack.
@@ -47,12 +49,16 @@ final class DeckCard {
 
 final class GarageDeck: GarageMenu {
     static let PACK = "pack", STAGE = 390.0
-    static let CARD = (w: 264.0, h: 368.0)
+    static let CARD = (w: 258.0, h: 334.0)
     /// Scales: the card on top, the pack there, and one that is on the taxi.
-    static let TOP = 0.7, PACK_TOP = 0.588, PICK = 0.21
-    let frame = (wide: 7.0, tall: 6.2, y: 2.98)
+    static let TOP = 0.75, PACK_TOP = 0.572, PICK = 0.21
+    let frame = (wide: 6.73, tall: 5.96, y: 3.05)
     /// How far right letting go puts it on, and left for the next; or this fast, and at least this far.
     private static let REACH = 70.0, FLICK = (v: 0.35, d: 18.0), TRAIL = 0.11, SLOP = 7.0
+    /// One you can't afford comes no further than this however far it is pulled, as if on a spring.
+    private static let HEAVY = (most: 40.0, over: 120.0)
+    /// Seconds the counter stays red after it.
+    private static let SHORT_FOR = 1.6
     /// A card sent left goes this far from the stack, then back under it once it no longer overlaps.
     private static let ASIDE = 206.0, CLEAR = 190.0
     static let SHAKE = 0.32
@@ -80,6 +86,9 @@ final class GarageDeck: GarageMenu {
     var onFrame: () -> Void = {}
     var insets: () -> (top: Double, right: Double, bottom: Double, left: Double) = { (0, 0, 0, 0) }
     var payWidth = 146.0
+    /// `BUY_PAPER` and `SCRAP` in garagecards.js: the Buy button as the Shop button's torn yellow scrap.
+    static let BUY_PAPER = UserDefaults.standard.string(forKey: "buybutton") != "classic"
+    static let SCRAP = (w: 168.0, h: 52.0, up: 11.0, pad: 22.0, gap: 38.0)
     var calm: () -> Bool = { false }
     /// How fast the phone is turning about the screen's own axes, radians a second.
     var turning: () -> (x: Double, y: Double) = { (0, 0) }
@@ -96,23 +105,28 @@ final class GarageDeck: GarageMenu {
     /// How much of the counter, Exit and the button there is; and of the ring, lit up while a card is over it.
     private(set) var bar = 0.0, ring = 0.0, near = false
     /// When the button, the counter and the pack were last shaken no, in `clock`'s seconds.
-    private(set) var shook = (pay: -9.0, cash: -9.0, pack: -9.0)
+    private(set) var shook = (pay: -9.0, cash: -9.0, pack: -9.0, card: -9.0)
+    /// The card that was shaken, and whether the counter is still red for it.
+    private(set) weak var refused: DeckCard?
+    var cashNo: Bool { refused != nil && clock - shook.cash < GarageDeck.SHORT_FOR }
 
     private var have = 0.0, paidNow = false
     private var count: (from: Double, to: Double, at: Double)?
     private var todo: [(at: Double, run: () -> Void)] = []
     private var worn: [String] = []
     private var idle = 0.0, learned = false, turned = (x: 0.0, y: 0.0)
+    /// The same in degrees, never forgotten: what the pack's sticker shimmers by.
+    private var spun = (x: 0.0, y: 0.0)
     private enum Grip { case lift, pack, card, pick, none }
     private struct Drag {
         var x0, y0, lastX, gx, gy: Double
-        var tap = true, trail: [(t: Double, x: Double)], kind = Grip.lift, card: DeckCard? = nil
+        var tap = true, told = false, trail: [(t: Double, x: Double)], kind = Grip.lift, card: DeckCard? = nil
     }
     private var drag: Drag?
 
     var total: Double { picks.reduce(0) { $0 + ($1.row.price ?? 0) } }
     var short: Bool { total > have }
-    var payText: String { short ? "\(usd(total - have)) short" : "Buy \(usd(total))" }
+    var payText: String { short && !GarageDeck.BUY_PAPER ? "\(usd(total - have)) short" : "Buy \(usd(total))" }
     func usd(_ n: Double) -> String { "$\(Int(n.rounded()))" }
 
     private func after(_ s: Double, _ run: @escaping () -> Void) { todo.append((clock + s, run)) }
@@ -146,6 +160,19 @@ final class GarageDeck: GarageMenu {
         let rate = isAway ? (x: 0, y: 0) : turning(), keep = exp(-dt / GarageDeck.TILT.home), most = GarageDeck.TILT.most
         turned = (max(-most, min(most, turned.x + rate.x * dt)) * keep, max(-most, min(most, turned.y + rate.y * dt)) * keep)
     }
+    private func spin(_ dt: Double) {
+        guard !isAway, !calm() else { return }
+        let rate = turning(), x = rate.x * 180 / .pi, y = rate.y * 180 / .pi
+        // Under this is the hand's own tremble.
+        if abs(x) > 0.6 { spun.x += x * dt }
+        if abs(y) > 0.6 { spun.y += y * dt }
+    }
+    /// The pack's sticker, a hologram (`shine`): it stands dead still until the phone turns in the hand or the pack is
+    /// moved, and then its colors (degrees) and its glare (-1 to 1) run across it by that much.
+    func shine(_ c: DeckCard) -> (turn: Double, glare: Double) {
+        let x = spun.y + c.r + (c.x - plan.deckX) * 0.12, y = spun.x + (c.y - plan.deckY) * 0.12
+        return ((x * 4 + y * 3).rounded(), sin((x + y * 0.6) * 0.07))
+    }
     /// Where each one belongs.
     private func lay() {
         let hide = isAway || show?.busy == true, still = calm()
@@ -154,6 +181,7 @@ final class GarageDeck: GarageMenu {
         let lean = learned || calm() || drag != nil || hide || beat >= 0.9 || idle <= 3.2 ? 0 : max(0, sin(beat / 0.9 * .pi)) * 22
         for (i, c) in deck.enumerated() where !c.held {
             c.z = 60 - i
+            c.shade = hide || c.out || c.under ? 0 : min(0.42, Double(i) * 0.14)
             if hide || clock < c.from { c.go(plan.deckX, plan.H + 190, 0, c.full); continue }
             if c.out && c.x < plan.deckX - GarageDeck.CLEAR { c.out = false }
             if c.under && c.x < plan.deckX - GarageDeck.CLEAR { c.under = false }
@@ -163,7 +191,7 @@ final class GarageDeck: GarageMenu {
             c.go(plan.deckX + n * 10 + (i == 0 ? lean : 0) + tanh(turned.y / GarageDeck.TILT.full) * by,
                  plan.deckY + n * 5 + tanh(turned.x / GarageDeck.TILT.full) * by, i == 0 ? -2 + lean * 0.1 : n * 2.5, c.full * (1 - n * 0.04))
         }
-        let x1 = plan.W - plan.right - max(146, payWidth) - 46
+        let x1 = plan.W - plan.right - (GarageDeck.BUY_PAPER ? max(GarageDeck.SCRAP.w, payWidth) + GarageDeck.SCRAP.gap : max(146, payWidth) + 46)
         let x0 = plan.wide ? plan.deckX + 172 : plan.right + 30
         let pitch = min(62, (x1 - x0) / Double(max(1, picks.count - 1)))
         for (i, c) in picks.enumerated() {
@@ -179,6 +207,7 @@ final class GarageDeck: GarageMenu {
         todo.removeAll { $0.at <= clock }
         for d in due { d.run() }
         turn(dt)
+        spin(dt)
         lay()
         show?.tick(dt)
         if show?.phase == .over { show = nil }
@@ -187,7 +216,7 @@ final class GarageDeck: GarageMenu {
         let hidden = isAway || show?.busy == true
         bar = max(0, min(1, bar + (hidden ? -dt : dt) / 0.3))
         let far = drag?.kind == .card ? drag!.card!.x - (drag!.x0 + drag!.gx) : 0
-        ring = max(0, min(1, (far - 15) / 40))
+        ring = drag?.card.map { missing($0) > 0 } == true ? 0 : max(0, min(1, (far - 15) / 40))
         if let c = count {
             let u = min(1, (clock - c.at) / 0.5)
             cash = (c.from + (c.to - c.from) * u).rounded()
@@ -200,6 +229,17 @@ final class GarageDeck: GarageMenu {
     // MARK: What is on the taxi
 
     private func clash(_ a: String, _ b: String) -> Bool { a != b && partOf(a)?.spot != nil && partOf(a)?.spot == partOf(b)?.spot }
+    /// How many dollars short of putting this one on too, or 0. What it would replace comes off, so that is not counted.
+    func missing(_ c: DeckCard) -> Double {
+        if picks.contains(where: { $0 === c }) { return 0 }
+        return max(0, picks.reduce(c.row.price ?? 0) { $0 + (clash($1.id, c.id) ? 0 : $1.row.price ?? 0) } - have)
+    }
+    /// Not enough money: the card and the counter shake, and the counter goes red for a moment.
+    private func refuse(_ c: DeckCard) {
+        refused = c
+        shook.cash = clock
+        if c.pack { shook.pack = clock } else { shook.card = clock }
+    }
     /// The taxi wears every pick, and the card under the finger in place of whatever it would replace.
     private func wear(_ id: String? = nil) {
         let ids = picks.map { $0.id }.filter { k in id.map { !clash(k, $0) } ?? true } + (id.map { [$0] } ?? [])
@@ -224,6 +264,7 @@ final class GarageDeck: GarageMenu {
     /// Put the top card on the taxi. The pack comes up to be opened instead.
     func apply() {
         guard let c = deck.first, !isAway, show == nil else { return }
+        if missing(c) > 0 { refuse(c); return }
         learned = true
         if c.pack { unwrap(c); return }
         for o in picks where clash(o.id, c.id) {
@@ -247,7 +288,6 @@ final class GarageDeck: GarageMenu {
     func exit() { if !isAway && show?.busy != true { onExit() } }
     private func unwrap(_ c: DeckCard) {
         if paidNow { return }
-        if (c.row.price ?? 0) > have { shook.pack = clock; shook.cash = clock; return }
         deck.removeAll { $0 === c }
         wear()
         show = PackOpening(width: plan.W, height: plan.H, pack: c, calm: calm(), rand: rand,
@@ -294,6 +334,12 @@ final class GarageDeck: GarageMenu {
         drag = d
         if d.kind == .pack { show?.move(x, y) }
         guard d.kind == .card, let c = d.card else { return }
+        if dx > 0 && missing(c) > 0 {
+            let pull = GarageDeck.HEAVY.most * (1 - exp(-dx / GarageDeck.HEAVY.over))
+            c.go(d.x0 + d.gx + pull, y + d.gy, -2 + pull * 0.06, c.full)
+            if dx > GarageDeck.REACH && !d.told { drag?.told = true; refuse(c) }
+            return
+        }
         let over = dx > GarageDeck.REACH
         c.go(x + d.gx, y + d.gy, -2 + dx * 0.06, c.full * (over ? 1.06 : 1))
         if over == c.trying { return }
@@ -322,7 +368,10 @@ final class GarageDeck: GarageMenu {
         let dx = x - d.x0
         let v = trail.count > 1 ? (x - trail[0].x) / max(16, (t - trail[0].t) * 1000) : 0
         if lifted && deck.first === c {
-            if dx > GarageDeck.REACH || (v > GarageDeck.FLICK.v && dx > GarageDeck.FLICK.d) { apply() }
+            if dx > GarageDeck.REACH || (v > GarageDeck.FLICK.v && dx > GarageDeck.FLICK.d) {
+                // Told once a swipe: the counter has said so already if it was pulled the whole way.
+                if !d.told { apply() }
+            }
             else if dx < -GarageDeck.REACH || (v < -GarageDeck.FLICK.v && dx < -GarageDeck.FLICK.d) { next() }
         }
         wear()
@@ -391,7 +440,8 @@ final class GarageDeck: GarageMenu {
         near = false; paidNow = false
         spot = .deck
         idle = 0; bar = 0; ring = 0; turned = (0, 0)
-        shook = (-9, -9, -9)
+        shook = (-9, -9, -9, -9)
+        refused = nil
     }
     func away(_ gone: Bool) {
         isAway = gone
@@ -426,7 +476,7 @@ final class GarageDeck: GarageMenu {
         have = sheet.cash
         paidNow = sheet.paid
         var list = sheet.rows.filter { $0.price != nil && !$0.sold }
-        if let roll = sheet.roll { list.append(GarageRow(id: GarageDeck.PACK, name: "New parts", does: ["Two more", "parts"], price: roll)) }
+        if let roll = sheet.roll { list.append(GarageRow(id: GarageDeck.PACK, name: "Mystery cards", does: ["Two more", "cards"], price: roll)) }
         func row(_ c: DeckCard) -> GarageRow? { list.first { $0.id == c.id } }
         // Paid for: into the taxi with them, one after another.
         for (i, c) in picks.filter({ row($0) == nil }).enumerated() {

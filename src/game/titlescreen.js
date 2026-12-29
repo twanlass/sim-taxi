@@ -249,7 +249,7 @@ export function createTitleScreen(root, { sound, settings, demo = null, onPlay, 
   for (const b of [...playButtons, boardButton, settingsButton, creditsButton]) b.type = 'button';
   if (words) {
     menu.classList.add('title-in-city');
-    words.attach({ play: playButtons[0], settings: settingsButton, credits: creditsButton });
+    words.attach({ play: playButtons[0], settings: settingsButton, credits: creditsButton, scores: boardButton });
     words.hold(true);
   }
   // The small print sits inside the menu so it fades in with it and goes when a page opens.

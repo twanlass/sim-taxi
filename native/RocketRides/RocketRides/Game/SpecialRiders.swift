@@ -27,8 +27,8 @@ enum SpecialPalette {
     static let paparazziBody = "#1C1E23", paparazziFlash = "#F2F6FF"
 }
 
-/// The mark over a special rider: which glyph, and the fixed hue it and their disc wear. `plain` is an
-/// ordinary rider's single head, which alone gives its hue way to a robo-taxi's claim.
+/// The mark over a special rider: which glyph, and the fixed hue it and their disc wear. `plain` is one
+/// a robo-taxi can be after, whose hue gives way to its claim: an ordinary rider's head, or a group's.
 struct SpecialMark: Equatable { let glyph: String; let colour: String; var plain = false }
 /// `PLAIN_MARK`: an ordinary rider in a timed shift, where nobody has a clock for a pie to tell. It
 /// wears the fresh clock's green. `-riderpin classic` keeps the pie.
@@ -36,7 +36,7 @@ let PLAIN_MARK = SpecialMark(glyph: "group1", colour: fareColor(URGENCY_SEGMENTS
 let PLAIN_HEADS = UserDefaults.standard.string(forKey: "riderpin") != "classic"
 func markOf(_ fare: Fare) -> SpecialMark? {
     switch fare.special {
-    case .group: return SpecialMark(glyph: "group\(fare.party)", colour: fare.party > 2 ? SpecialPalette.group3 : SpecialPalette.group2)
+    case .group: return SpecialMark(glyph: "group\(fare.party)", colour: fare.party > 2 ? SpecialPalette.group3 : SpecialPalette.group2, plain: true)
     case .thrill: return SpecialMark(glyph: "thrill", colour: SpecialPalette.thrill)
     case .celeb: return SpecialMark(glyph: "celeb", colour: SpecialPalette.celeb)
     case nil: return nil
@@ -96,6 +96,9 @@ final class SpecialRiders {
     func reset() { state = State() }
 }
 
+/// Seconds between one of a group and the next out of a rammed robo-taxi.
+private let SPILL_GAP = 0.16
+
 /// The leader's friends on one fare slot (`createParty`): up to two more figures under the pin's
 /// post. Each plays the leader's own pose with its offset along the kerb taken out, so a friend runs
 /// to the same door from where they stand. FaresPose.swift draws them on copies of the slot's figure.
@@ -135,4 +138,17 @@ final class FareParty {
         for f in out { f.figure.board(t, rx - f.dx, rz - f.dz, ix - f.dx, iz - f.dz) }
     }
     func exit(_ t: Double, _ dx: Double, _ dz: Double) { for f in out { f.figure.exit(t, dx - f.dx, dz - f.dz) } }
+    /// Knocked out of a robo-taxi with the leader (Game/SpillRun.swift), one popping out after the next.
+    func spill(_ t: Double, _ dx: Double, _ dz: Double) {
+        for (k, f) in out.enumerated() {
+            let at = t - SPILL_GAP * Double(k + 1)
+            f.visible = at > 0
+            if at > 0 { poseSpill(f.figure, at, dx - f.dx, dz - f.dz) }
+        }
+    }
+    /// Seconds until the last of them is on the kerb.
+    func spillSeconds(_ dx: Double, _ dz: Double) -> Double {
+        out.enumerated().reduce(0) { max($0, SPILL_GAP * Double($1.offset + 1) + spillRunSeconds(dx - $1.element.dx, dz - $1.element.dz)) }
+    }
+    func rest() { for f in friends { f.figure.rest() } }
 }

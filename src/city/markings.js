@@ -134,6 +134,10 @@ function pickBikeLines(rng, garageLine) {
   return { z: zLines.length ? rng.pick(zLines) : null, banks };
 }
 
+let painted = null;
+/** The lines `streetMarkings` last painted a bike lane on, `{ z, banks }`, or null before it has. */
+export const bikeLines = () => painted;
+
 /** Up to `n` picks from `pool`, each at least `minSep` (world units) from the ones before it. */
 function spreadPick(rng, pool, n, minSep, pos) {
   const left = [...pool];
@@ -217,6 +221,7 @@ export function streetMarkings(rng, y, blocks = null, kerbH = 0.35) {
   const overWater = (p) => banks !== null && p.z > banks.z0 - 0.05 && p.z < banks.z1 + 0.05;
   const garage = blocks?.garageBlock ?? null;
   const bikes = pickBikeLines(rng, garage ? garage.bi + 1 : null);
+  painted = bikes;
 
   const riverMid = banks ? (banks.z0 + banks.z1) / 2 : 0;
   // A bank road's lane whose kerb is the river's side: its kerb lies between its centreline and the water.

@@ -55,6 +55,25 @@ const BODY_TOP = CHASSIS_TOP + BODY_H;
  */
 export const HOPPER_MOUTH = new THREE.Vector3((HOPPER_X0 + HOPPER_X1) / 2, CHASSIS_TOP + 0.75, 0);
 const BEACON = { w: 0.26, h: 0.16, d: 0.36, x: CAB_X - 0.2 };
+// The amber beacon on the cab roof flashes from the moment the truck brakes for a pile until it pulls
+// away (Tyler, 2026-10-24), five changes a second: slower than the cruiser's chase strobe, so it
+// reads as work rather than an emergency.
+const BEACON_HZ = 2.5;
+/** Whether an amber beacon is lit, `clock` seconds in. */
+export const beaconLit = (clock) => Math.floor(clock * BEACON_HZ * 2) % 2 === 0;
+/** The dark housing of an amber beacon, standing on a roof at `y`. The parked ramp trucks wear one too, bigger. */
+export const beaconHousing = (x, y, scale = 1) => box(
+  BEACON.w * scale, BEACON.h * scale, BEACON.d * scale, x, y + BEACON.h * scale / 2, 0, 'garbageBeacon');
+/**
+ * Its lit lamp, a hair proud of the housing on every side, switched by `visible` and never a scale
+ * (geometry/lights.js). Unlit, so it reads as a lamp in shade and at night, and main.js puts it in the bloom.
+ */
+export function beaconLamp(x, y, scale = 1) {
+  const geo = new THREE.BoxGeometry(BEACON.w * scale + 0.04, BEACON.h * scale + 0.02, BEACON.d * scale + 0.04);
+  const lamp = new THREE.Mesh(geo, unlitMaterial({ color: PALETTE.garbageBeaconLit }));
+  lamp.position.set(x, y + BEACON.h * scale / 2 + 0.01, 0);
+  return lamp;
+}
 
 /** How far the lid swings up when the truck is taking bags, in radians. */
 export const LID_OPEN = 1.2;
@@ -157,7 +176,7 @@ function bodyGeometry() {
     rakedGlass(W),
     sideGlass(W),
     // The amber beacon's housing on the cab roof, dark; the lamp that flashes is its own mesh.
-    box(BEACON.w, BEACON.h, BEACON.d, BEACON.x, CAB_TOP + BEACON.h / 2, 0, 'garbageBeacon'),
+    beaconHousing(BEACON.x, CAB_TOP),
     // The packer body.
     box(BODY_X1 - BODY_X0, BODY_H, W * 0.98, (BODY_X0 + BODY_X1) / 2, CHASSIS_TOP + BODY_H / 2, 0,
       'garbageBody'),
@@ -250,13 +269,8 @@ export function createGarbageTruckMesh() {
   hinge.add(lid);
   shell.add(hinge);
 
-  // The beacon's lit lamp, a hair proud of the housing on every side, switched by `visible` while
-  // the truck collects — never a scale (geometry/lights.js). Unlit, so it reads as a lamp in shade
-  // and at night, and main.js puts it in the bloom.
-  const beaconGeo = new THREE.BoxGeometry(BEACON.w + 0.04, BEACON.h + 0.02, BEACON.d + 0.04);
-  const beacon = new THREE.Mesh(beaconGeo, unlitMaterial({ color: PALETTE.garbageBeaconLit }));
+  const beacon = beaconLamp(BEACON.x, CAB_TOP);
   beacon.name = 'garbage-truck-beacon';
-  beacon.position.set(BEACON.x, CAB_TOP + BEACON.h / 2 + 0.01, 0);
   beacon.visible = false;
   shell.add(beacon);
 

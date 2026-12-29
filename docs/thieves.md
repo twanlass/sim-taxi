@@ -1,10 +1,13 @@
-# Fare Thieves
+# Rider Fumble
+
+Named by Tyler, 2026-12-29; it was Fare Thieves until then, and the page, the files and the launch argument
+still say `thieves`.
 
 `/thieves/`: two to four players on one screen, stealing each other's riders. A web prototype of a
 local multiplayer mode for the Apple TV (Tyler, 2026-12-26), kept on a page of its own so that it can
-be judged with friends on a couch. It is not linked from the web game. The Apple TV app has it on its
-title menu, with the pedals laid out as in the solo game:
-[native.md](native.md#fare-thieves-the-multiplayer-mode).
+be judged with friends on a couch. It is not linked from the web game. The app has it on its title
+menu, for a table of controllers on the Apple TV and for one player against robots on an iPhone:
+[native.md](native.md#rider-fumble-two-to-four-taxis).
 
 ## The round
 

@@ -27,7 +27,8 @@ for f in RocketRides/Game/*.swift; do
   case $b in OffDuty.swift|PartsWire.swift|ShiftStart.swift|ShiftDone.swift|ReelWire.swift) continue ;; esac   # the breaks', the shop parts', the shift start's and end's and the reel's wiring, the same
   echo "$STORY" | grep -qx "$b" && continue
   # The near miss's arithmetic, which the fare loop calls, without the half of the file that is over Game.
-  if [ "$b" = NearMiss.swift ]; then sed '/^extension Game {/,$d' $f > $G/$b; f=$G/$b; fi
+  # ShiftStrips.swift's is the same: its words without its wiring.
+  if [ "$b" = NearMiss.swift ] || [ "$b" = ShiftStrips.swift ]; then sed '/^extension Game {/,$d' $f > $G/$b; f=$G/$b; fi
   BASE="$BASE $f"
 done
 OWN=""; TR=""; TABLES=""
