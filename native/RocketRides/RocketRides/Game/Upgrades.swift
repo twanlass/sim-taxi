@@ -36,6 +36,7 @@ let PARTS: [Part] = [
     Part(id: "cham", name: "Chameleon", kind: "fun", cost: 75, does: ["Cops lose you", "twice as fast"]),
     Part(id: "goose", name: "Roof goose", kind: "fun", cost: 40, does: ["Its squawk", "stuns cops"], spot: "roof", short: "goose"),
     Part(id: "disco", name: "Disco ball", kind: "fun", cost: 8, does: ["Sidewalks", "start dancing"], spot: "roof", short: "disco"),
+    Part(id: "skis", name: "Ski rack", kind: "fun", cost: 8, does: ["Skis", "included"], spot: "roof", short: "ski rack"),
     Part(id: "paint", name: "Paint exhaust", kind: "fun", cost: 25, does: ["Paints every", "street you drive"], spot: "pipe", short: "paint exhaust"),
     Part(id: "sombrero", name: "Sombrero", kind: "fun", cost: 8, does: ["A very", "big hat"], spot: "hat", short: "sombrero"),
     Part(id: "beanie", name: "Snow beanie", kind: "fun", cost: 8, does: ["A cozy", "woolly hat"], spot: "hat", short: "beanie"),
@@ -44,7 +45,7 @@ let PARTS: [Part] = [
     Part(id: "mohawk", name: "Mohawk", kind: "fun", cost: 8, does: ["Punk", "rocket"], spot: "hat", short: "mohawk"),
     Part(id: "fez", name: "Fez", kind: "fun", cost: 8, does: ["Comes with", "a tassel"], spot: "hat", short: "fez"),
 ]
-/// What the hats and the disco ball cost: the pay for the shortest ride. The first deck of a run deals one
+/// What the hats, the disco ball and the ski rack cost: the pay for the shortest ride. The first deck of a run deals one
 /// of them as its fun card, so there is always a card the player can pay for.
 let STARTER = 8.0
 /// What the first deck of a run leaves out: every fun part dearer than that.

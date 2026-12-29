@@ -100,6 +100,11 @@ export function wearSplashPart(taxi, id, at) {
     // The plate flaps up as it lands, and the nozzle has a look out as it burns away. Nothing pours.
     oil: (p) => taxi.poseOil({ flip: Math.min(1, 0.35 * p.up + 0.7 * Math.abs(p.ring) + p.drag), out: p.drag }),
     disco: (p, t) => taxi.spinDisco(t * 2.6),
+    // Bolted down, so it only rattles.
+    skis: (p) => {
+      part.position.y = y + 0.05 * p.hop;
+      part.rotation.z = 0.045 * p.ring + 0.03 * p.drag;
+    },
     // The halo is on nothing: it is left behind by the fall and the launch, and catches the car up.
     life: (p) => {
       part.position.set(x - 0.5 * p.drag, y + 0.5 * p.up - 0.22 * p.ring, 0);

@@ -4670,14 +4670,14 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     check('garage: Arcade starts stock and saves nothing', later.level('bar') === 0 && later.level('tyres') === 1 && third.level('tyres') === 0);
     for (const p of PARTS) third.fit([p.id]);
     const bare = third.offer('sold out', dice);
-    // Everything there is room for: the back of the roof holds one of three, and the trunk one of three (Tyler, 2026-12-25).
+    // Everything there is room for: the back of the roof holds one of three, and the trunk one of four (Tyler, 2026-12-25).
     const roof = PARTS.filter((p) => p.spot === 'roof').map((p) => p.id);
     const onRoof = () => roof.filter((id) => third.level(id));
     const onTrunk = () => PARTS.filter((p) => p.spot === 'trunk' && third.level(p.id)).map((p) => p.id).join();
     const trunk = onTrunk();
     const last = String(onRoof());
     check('garage: a full taxi is only sold what would replace something',
-      last === 'disco' && trunk === 'eject' && bare.ids.length === 4 && bare.ids.filter((id) => partOf(id).spot === 'hat').length <= 1 && bare.ids.every((id) => replaces(third.parts(), id)), String(bare.ids));
+      last === 'skis' && trunk === 'eject' && bare.ids.length === 4 && bare.ids.filter((id) => partOf(id).spot === 'hat').length <= 1 && bare.ids.every((id) => replaces(third.parts(), id)), String(bare.ids));
     {
       const isHat = (id) => partOf(id).spot === 'hat';
       const N = 4000; let dealt = 0; let most = 0; const seen = new Set();
@@ -4693,9 +4693,9 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       rest.put(Object.fromEntries(PARTS.filter((p) => !['goose', 'magnet', 'tyres', 'beanie', 'cowboy', 'dog', 'mohawk', 'fez'].includes(p.id)).map((p) => [p.id, 1])));
       const only = rest.offer('hats', dice);
       check('garage: the hats share one ticket, every hat comes up, and no deck or pack makes it two',
-        Math.abs(dealt / N - 1 / 6) < 0.03 && most === 1 && seen.size === 6
+        Math.abs(dealt / N - 1 / 7) < 0.03 && most === 1 && seen.size === 6
         && only.ids.filter(isHat).length <= 1 && drawParts(dice, rest.parts(), PACKED, ['beanie']).every((id) => !isHat(id))
-        && !canOpen(rest.parts(), ['goose', 'jet', 'magnet', 'spoiler', 'tyres', 'beanie', 'oil', 'siren']) && canOpen(rest.parts(), ['goose', 'jet', 'magnet', 'spoiler', 'tyres']),
+        && !canOpen(rest.parts(), ['goose', 'disco', 'jet', 'magnet', 'spoiler', 'tyres', 'beanie', 'oil', 'siren']) && canOpen(rest.parts(), ['goose', 'disco', 'jet', 'magnet', 'spoiler', 'tyres']),
         `${(100 * dealt / N).toFixed(1)}% of fun cards`);
     }
     third.fit(['goose']);
@@ -6161,7 +6161,8 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       // rocket engine, its steel trunk and its red hood, the paint exhaust's pipes and the extra life's halo: forty-seven. And the
       // monster wheels and their frame: fifty-two. And the oil slick's box, plate, nozzle and stream (geometry/oilplate.js): fifty-six. And the rear spoiler: fifty-seven.
       // The fake siren and its cord: fifty-nine.
-      moved.filter(Boolean).length === 59
+      // And the ski rack: sixty.
+      moved.filter(Boolean).length === 60
       && new Set(movedTo).size === 1
       && back.every((h, n) => h === dark[n]),
       `${moved.filter(Boolean).length} parts moved to ${new Set(movedTo).size} value(s), all restored ${back.every((h, n) => h === dark[n])}`);
@@ -15314,7 +15315,7 @@ function rideToPickup() {
     car.setSeat({ up: 0.9 });
     const faceted = [];
     car.group.traverse((m) => {
-      if (!/^taxi-part-(glove|magnet|oil|seat|spoiler|goose|siren|paint|sombrero|beanie|cowboy|dog|mohawk|fez)/.test(m.name) || !m.geometry) return;
+      if (!/^taxi-part-(glove|magnet|oil|seat|spoiler|goose|siren|paint|sombrero|beanie|cowboy|dog|mohawk|fez|skis)/.test(m.name) || !m.geometry) return;
       const was = m.geometry.attributes.normal;
       const soft = softenNormals(m.geometry.clone(), 40).attributes.normal;
       let off = 0;
@@ -15363,6 +15364,29 @@ function rideToPickup() {
       return !shown('taxi-part-siren') || shown('taxi-part-siren-lead') || at.z > -0.4;
     });
     check('beside a goose or a mirror ball it is over the driver\'s door', beside.length === 0, beside.join(', '));
+    // The ski rack: it shares the roof with the taxi sign and never touches it, a hat clears it, and the siren is across from the skis.
+    {
+      car.setParts({ goose: 0, disco: 0, siren: 0, skis: 1 });
+      const p = named('taxi-part-skis').geometry.attributes.position;
+      let hit = 0;
+      // The sign's footprint with its trim, and all the way up from it.
+      for (let i = 0; i < p.count; i += 3) {
+        const [xs, ys, zs] = ['getX', 'getY', 'getZ'].map((k) => [0, 1, 2].map((n) => p[k](i + n)));
+        if (Math.max(...xs) > signAt - 0.19 && Math.min(...xs) < signAt + 0.19 && Math.max(...ys) > 0.02 && Math.max(...zs) > -0.38 && Math.min(...zs) < 0.38) hit += 1;
+      }
+      const top = Math.max(...Array.from({ length: p.count }, (_, i) => (Math.abs(p.getX(i)) < 0.6 ? p.getY(i) : 0)));
+      const roof = named('taxi-part-skis').position.y;
+      const kept = !sign || (sign.visible && Math.abs(sign.position.x - signAt) < 1e-6);
+      car.setParts({ cowboy: 1 });
+      const lift = named('taxi-part-cowboy').position.y - roof;
+      car.setParts({ siren: 1 });
+      const crowned = bottomOf('taxi-part-siren') > low + 0.3;
+      car.setParts({ cowboy: 0 });
+      const across = named('taxi-siren').position.z > 0.4 && !shown('taxi-part-siren-lead');
+      check('the ski rack leaves the taxi sign its place, and a hat and the siren keep clear of it', shown('taxi-part-skis') && hit === 0 && kept && Math.abs(lift - top) < 0.05 && crowned && across,
+        `${hit} in the sign, hat at ${lift.toFixed(2)} on ${top.toFixed(2)}, ${crowned} ${across}`);
+      car.setParts({ skis: 0, siren: 1 });
+    }
     car.setParts({ goose: 0, disco: 0 });
     check('the fake siren sits on the bare roof with its cord, and on top of any hat without it', cord && perched.length === 0, perched.join(', '));
     car.setBeacon(1);
@@ -15574,8 +15598,8 @@ function rideToPickup() {
   // Two more for the chrome bumpers (geometry/bumpers.js), masked without a rim for the reason the
   // damage pieces are: a 0.2 bar inside the shell's hull, too thin to carry one of its own. The
   // damage pieces include the chequer on the shut bonnet and boot, which go when their lid opens.
-  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 88,
-    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 48 garage parts + the rocket's 4 flames)`);
+  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 89,
+    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 49 garage parts + the rocket's 4 flames)`);
 
   // Every vehicle drawn as ordinary meshes — a `skin` in sim/traffic.js — wears its own outline
   // (`outlineVehicle`): the instanced pool in game/carghosts.js reads instances, and these have

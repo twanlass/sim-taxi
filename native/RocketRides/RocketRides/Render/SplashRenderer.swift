@@ -591,6 +591,8 @@ final class SplashPartWorn {
                                   jaw: 0.95 * max(k.up, k.drag), level: 1, head: 1 + 0.45 * k.up + 0.3 * k.drag)
         case "jet": rig.jet = JetPose(lean: 0.09 * k.ring + 0.06 * k.drag, flame: jetLit(t - SPLASH_IGNITE))
         case "disco": rig.discoSpin = t * 2.6
+        // Bolted down, so it only rattles.
+        case "skis": mesh.skiRattle = (0.05 * k.hop, 0.045 * k.ring + 0.03 * k.drag)
         case "dog":
             // Ears straight up on the way down, and both of them and the tongue out behind as it goes.
             var dog = dogIdle(t)

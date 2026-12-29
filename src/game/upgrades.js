@@ -88,6 +88,8 @@ export const PARTS = Object.freeze([
     about: 'When a cop gets close it squawks, and stuns them for a few seconds.', built: true },
   { id: 'disco', name: 'Disco ball', kind: 'fun', cost: 8, does: ['Sidewalks', 'start dancing'], spot: 'roof', short: 'disco',
     about: 'People on the sidewalk stop and dance as you drive by.', built: true },
+  { id: 'skis', name: 'Ski rack', kind: 'fun', cost: 8, does: ['Skis', 'included'], spot: 'roof', short: 'ski rack',
+    about: "It doesn't do anything. Not without a mountain.", built: true },
   { id: 'paint', name: 'Paint exhaust', kind: 'fun', cost: 25, does: ['Paints every', 'street you drive'], spot: 'pipe', short: 'paint exhaust',
     about: 'Paints the road behind you, everywhere you go. A new color every shift.', built: true },
   { id: 'sombrero', name: 'Sombrero', kind: 'fun', cost: 8, does: ['A very', 'big hat'], spot: 'hat', short: 'sombrero',
@@ -104,7 +106,7 @@ export const PARTS = Object.freeze([
     about: "It doesn't do anything. The tassel swings, though.", built: true },
 ].map((p) => Object.freeze(p)));
 /**
- * What the hats and the disco ball cost: the pay for the shortest ride there is (`priceFor` a block, game/fares.js),
+ * What the hats, the disco ball and the ski rack cost: the pay for the shortest ride there is (`priceFor` a block, game/fares.js),
  * which is all a cleared shift 1 promises. The first deck of a run deals one of them as its fun card, so
  * there is always a card the player can pay for.
  */
@@ -152,8 +154,8 @@ export const rerollPrice = (rolls) => (dollarStore() ? 1 : REROLL_STEP * (rolls 
 
 const isHat = (id) => partOf(id)?.spot === 'hat';
 /**
- * `pool` with one hat left in it, any of them. The hats do nothing, and there are six of them to five other fun
- * parts: a ticket each would make half of the fun cards a hat, and one between them is one in six, as it was with the sombrero alone.
+ * `pool` with one hat left in it, any of them. The hats do nothing, and there are six of them to six other fun
+ * parts: a ticket each would make half of the fun cards a hat, and one between them is one in seven, near what it was with the sombrero alone.
  */
 function oneHat(rng, pool, id = (p) => p) {
   const hats = pool.filter((p) => isHat(id(p)));
