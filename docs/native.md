@@ -3269,6 +3269,9 @@ city is copied the main layer stops drawing. `-shiftstrips classic` and `-frontp
 
 ## The shift timer that turns into an alarm clock (port of #1067)
 
+The default is print: `UI/ShiftPaperView.swift` draws the time and the count on a scrap of the front page, with the rules and the
+clock below (`-shiftpaper classic` is the checkers).
+
 `Game/ShiftClock.swift` is the rules (`ShiftMeter.mood`, `checkerWidth`) and the clock's motion (`ShiftClock.pose`, `frame`,
 `faceMatrix`); `UI/ShiftMeterView.swift` draws the number, the checker strip and the clock. The clock is the web's own
 flipbook, `assets/hud/shiftclock.webp`, bundled as the folder `hud/`, decoded off the main thread when the number goes red.

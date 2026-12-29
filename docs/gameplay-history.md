@@ -1936,3 +1936,14 @@ Now: [Survival waves](gameplay.md#survival-waves).
 The off-duty Shop button was a taxi yellow pill, 132 x 54 px, with a 2 px black line and "Shop" in the HUD's bold face. The
 torn scrap replaced it once the strips either side of the break, the item button and the bubbles were all newspaper.
 `?shopbutton=classic` brings it back.
+
+## The checker shift meter (until 2026-12-28)
+
+Now: [The shift meter](gameplay.md#the-shift-meter).
+
+`?shiftpaper=classic` (game/shiftmeter.js, Tyler, 2026-12-26): the seconds left as a plain number, and beside it how many
+of the shift's fares were made, as one strip of taxi checkers with a white tick between fares. A drop-off slid the yellow
+on to the next tick; fares over the quota showed as "+1" after the strip. The checkers were fitted to whole pairs between
+ticks (`checkerWidth`), so eight fares cut the strip as cleanly as three. Short of the quota the number went red at 20 s
+and the missing fares blinked red under the clock; with it in, number and strip went green. The alarm clock was
+red with silver bells.

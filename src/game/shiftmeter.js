@@ -1,4 +1,7 @@
 /**
+ * `?shiftpaper=classic` now: by default the time and the count are a scrap of the newspaper (game/shiftpaper.js),
+ * which has its moods and its clock from here.
+ *
  * The shift meter: the seconds left as a plain number, and beside it how many of the shift's fares are
  * made, as one strip of taxi checkers with a tick between fares. Top centre, in `#shift-bar`.
  *
@@ -24,7 +27,7 @@ import { ALARM_SECS, createShiftClock } from './shiftclock.js';
 /** When a shift still short of its quota warns. About one drop-off's drive at Loco. */
 export const WARN_SECS = 20;
 /** How long the number shakes before the clock bursts out of it. */
-const LOOSEN_SECS = 0.45;
+export const LOOSEN_SECS = 0.45;
 /** The strip in px (index.html's), and the checkers' size before they are fitted between the ticks. */
 const TRACK_W = 164;
 const SQUARE = 8;
