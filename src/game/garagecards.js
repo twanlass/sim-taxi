@@ -573,6 +573,8 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
       ring.style.opacity = String(drag?.card && missing(drag.card) ? 0 : Math.max(0, Math.min(1, (far - 15) / 40)));
       if (!away() || cover) pad();
     },
+    /** There is a finger on it. */
+    held: () => !!drag,
     /** A page is over the deck, and `tap` is any key or button; null once it has gone. */
     cover(tap) {
       cover = tap;

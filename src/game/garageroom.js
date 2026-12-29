@@ -80,7 +80,7 @@ const FACING = 0.45;
 /** Once it has landed, the rocket lights and the magnet is switched on: how long after, and how long the fire lasts. */
 const LIT = { jet: 0.3, magnet: 0.26, burn: 0.6 };
 const PAID_FOR = 1.2;     // how long the stamp stays down
-/** With a page to come it stays this much longer, the cards with it: a look at what was bought first (Tyler, 2026-12-29:
+/** And how long after it a page about what was bought comes up: a look at it on the taxi first (Tyler, 2026-12-29:
  * "a little delay between the purchase and this modal"). */
 const LESSON_AFTER = 1;
 /** Parts paid for together land one after another: the first this long after, and then this far apart. */
@@ -169,6 +169,7 @@ export function createGarageVisit({
   let clock = 0;
   let leaving = false;
   let lesson = null;     // a page about something just bought, `show(parent, { onClose })`, once the cards have landed
+  let wait = 0;          // seconds before it comes up
   let page = null;       // the same while it is up
   let rolling = false;
   let idle = 0;
@@ -483,7 +484,8 @@ export function createGarageVisit({
     // The deck throws its cards at the car, and the invoice is stamped once.
     lands = bill.deck ? ids.map((_, i) => clock + LANDS.first + i * LANDS.each) : [];
     cost = sum;
-    paid = PAID_FOR + (lesson ? LESSON_AFTER : 0);
+    paid = PAID_FOR;
+    wait = LESSON_AFTER;
     const had = visit.cash;
     visit.cash -= sum;
     draw();
@@ -703,8 +705,8 @@ export function createGarageVisit({
       paid -= dt;
       if (paid <= 0) { paid = 0; draw(); }
     }
-    // Read once the cards are on the car and the fight over a repair is out of the way.
-    if (lesson && !page && paid <= 0 && !act && !leaving) teach();
+    // Read once the cards are on the car, the fight over a repair is out of the way and no card is in hand.
+    if (lesson && !page && paid <= 0 && !act && !leaving && !bill.held?.() && (wait -= dt) <= 0) teach();
     bill.readPad();
   }
 

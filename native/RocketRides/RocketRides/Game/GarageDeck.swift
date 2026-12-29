@@ -440,6 +440,7 @@ final class GarageDeck: GarageMenu {
 
     // MARK: The room's calls
 
+    var held: Bool { drag != nil }
     func cover(_ tapped: (() -> Void)?) {
         guard tapped != nil || covered != nil else { return }
         covered = tapped.map { ($0, clock) }

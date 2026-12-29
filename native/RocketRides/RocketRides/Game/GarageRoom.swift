@@ -40,6 +40,8 @@ protocol GarageMenu: AnyObject {
     func place(_ w: Double, _ h: Double) -> (x: Double, y: Double, w: Double, h: Double)
     func draw(_ sheet: GarageSheet)
     func spend(_ from: Double, _ to: Double)
+    /// There is a finger on it.
+    var held: Bool { get }
     /// The page about what was just bought is over the hand, and `tapped` once it is read. Nil takes it down.
     func cover(_ tapped: (() -> Void)?)
     /// Every frame of the room.
@@ -138,7 +140,7 @@ final class GarageRoom {
     private static let DROP = 0.95, FALL = 0.32, PAID_FOR = 1.2, IDLE_AFTER = 2.6
     /// palette.js `GARAGE_ROOM`.
     private static let FILL = CM.color(0xF3B67C), BOUNCE = CM.color(0xB5BBA5)
-    /// How much longer the cards stay away with a page to come: a look at what was bought first.
+    /// How long after the stamp a page about what was bought comes up: a look at it on the taxi first.
     private static let LESSON_AFTER = 1.0
     /// Seconds after paying that the first card lands on the car, and between one and the next (`LANDS`).
     static let LANDS = (first: 0.2, each: 0.23)
@@ -219,6 +221,8 @@ final class GarageRoom {
     private var leaving = false, dragging = false
     /// There is a page to show about what was just bought, once the cards have landed; and it is up.
     private var lesson = false, paging = false
+    /// Seconds before it comes up.
+    private var wait = 0.0
     /// How far a finger has turned it since the last frame, how fast a swipe runs down, and the most radians a second.
     private var pushed = 0.0
     private static let SPIN = (drag: 0.7, max: 24.0)
@@ -409,7 +413,8 @@ final class GarageRoom {
         sold += ids
         on = []
         lands = ids.indices.map { clock + GarageRoom.LANDS.first + Double($0) * GarageRoom.LANDS.each }
-        paid = GarageRoom.PAID_FOR + (lesson ? GarageRoom.LESSON_AFTER : 0)
+        paid = GarageRoom.PAID_FOR
+        wait = GarageRoom.LESSON_AFTER
         visit!.cash -= sum
         draw()
         menu?.spend(now.cash, now.cash - sum)
@@ -816,8 +821,11 @@ final class GarageRoom {
             paid -= dt
             if paid <= 0 { paid = 0; draw() }
         }
-        // Read once the cards are on the car and the fight over a repair is out of the way.
-        if lesson && !paging && paid <= 0 && act == nil && !leaving { teach() }
+        // Read once the cards are on the car, the fight over a repair is out of the way and no card is in hand.
+        if lesson && !paging && paid <= 0 && act == nil && !leaving && menu?.held != true {
+            wait -= dt
+            if wait <= 0 { teach() }
+        }
         menu?.tick(dt)
     }
 }
