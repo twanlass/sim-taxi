@@ -2578,7 +2578,9 @@ const cruisers = [police, ...Array.from(
 )];
 // The cops no longer talk during a chase — no "pull over" on spotting, no "lost the suspect" when
 // they give up (Tyler, 2026-10-13): the bar, the strobe and the chirp already say both. The bubbles
-// come back with `?copchat=classic`. The robbery's dispatch call is a different thing and stays.
+// come back with `?copchat=classic`. The robbery's dispatch call went the same way on
+// 2026-12-28 (Tyler, on the police bubbles: "i think we should cut these from the game"): the heat meter
+// says "Lose the cops" by then.
 const copChat = new URLSearchParams(window.location.search).get('copchat') === 'classic';
 const copShout = shot || !copChat ? null : createCopShout({ project: projectToScreen, viewport });
 
@@ -4640,7 +4642,7 @@ function onRaceEvent(type, detail) {
     haptic('snap');
     raceTalkRoot?.classList.remove('is-ellipsis');
     raceTalk?.show('Street racer', 'Wanna {race}?', raceTalkAt, null,
-      { replies: raceAskClassic ? null : raceAskReplies });
+      { replies: raceAskClassic ? null : raceAskReplies, headline: true });
   } else if (type === 'unavailable') {
     // Out of reach, a rider aboard, or something owning the run: gone until that changes.
     raceTalk?.hide();
@@ -4652,7 +4654,7 @@ function onRaceEvent(type, detail) {
     // I see a little chat bubble... What's the delay for?") — and on a phone browser the haptic,
     // the one thing that did land on the tap, does not exist.
     haptic('pick');
-    raceTalk?.show('Street racer', "You're on!", raceTalkAt);
+    raceTalk?.show('Street racer', "You're {on!}", raceTalkAt);
     // ...and then the cut to the start, once that has been heard: both cars are put side by side
     // under the black (game/race.js, `stage`). The bubble sits under the wipe, so cutting at once
     // would black it out before it had finished growing.
@@ -12290,7 +12292,7 @@ function tick() {
     // A getaway over before dispatch got a word in — a wreck in the first second and a half — has
     // nothing left to call in.
     if (radioIn <= 0 && robbery?.state.alarmed && !fares.state.gameOver) {
-      radio?.show(ROBBERY_CALL, copNearestBank());
+      if (copChat) radio?.show(ROBBERY_CALL, copNearestBank());
     }
   }
 
