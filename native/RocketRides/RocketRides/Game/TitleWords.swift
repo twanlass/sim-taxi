@@ -41,10 +41,10 @@ struct LetterPose: Equatable {
     func mix(_ b: LetterPose, _ k: Double) -> LetterPose { LetterPose(y: y + (b.y - y) * k, w: w + (b.w - w) * k, h: h + (b.h - h) * k) }
 }
 
-/// `ANIMS.hop`: thrown out of the road and landing squashed; out, a crouch and a drop back through.
+/// `ANIMS.hop`: thrown out of the road and landing squashed; out, a crouch, a hop and a fall back through.
 enum LetterAnim {
     static let LETTER = 0.055, WORD = 0.12, LENGTH = 0.95
-    static let LEAVE_LETTER = 0.018, LEAVE_LENGTH = 0.22
+    static let LEAVE_LETTER = 0.022, LEAVE_LENGTH = 0.38
     private static let AIR = 0.42
 
     static func come(_ t: Double) -> LetterPose {
@@ -58,9 +58,13 @@ enum LetterAnim {
         return LetterPose(y: 0, w: 1 + squash * 0.7, h: 1 - squash)
     }
     static func leave(_ t: Double) -> LetterPose {
-        let crouch = sin(min(1, max(0, t / 0.09)) * Double.pi / 2) * 0.28
-        let go = min(1, max(0, (t - 0.08) / 0.14))
-        return LetterPose(y: -1.4 * go * go, w: 1 + crouch * 0.6 * (1 - go), h: 1 - crouch * (1 - go))
+        // The entrance backwards: a crouch, a hop, and the fall carries on through the road.
+        let CROUCH = 0.07
+        let crouch = sin(min(1, max(0, t / CROUCH)) * Double.pi / 2) * 0.25
+        let u = min(1, max(0, (t - CROUCH) / (0.38 - CROUCH)))
+        let fast = abs(5.6 - 14 * u) / 8.4 * min(1, max(0, u / 0.12))
+        let sat = crouch * (1 - min(1, max(0, u / 0.12)))
+        return LetterPose(y: 5.6 * u - 7 * u * u, w: 1 + sat * 0.6 - 0.2 * fast, h: 1 - sat + 0.3 * fast)
     }
 }
 

@@ -168,8 +168,9 @@ come back when the menu does, or simply appear under reduced motion.
 
 **The letters come and go one at a time** (`src/game/titleanim.js`, pure): each is a mesh of its own, and each
 is thrown out of the road, stretched, and lands with a squash, left to right and Play first (Tyler, 2026-12-29:
-"each letter pops up then out w/ a little overshoot", and then "I think I like hop!" of three). To leave it
-crouches and drops back through, the longest word in under 0.4 seconds, and nothing waits for it.
+"each letter pops up then out w/ a little overshoot", and then "I think I like hop!" of three). To leave it does
+the same backwards: a crouch, a hop, and the fall carries on through the road, the longest word in 0.56 seconds,
+and nothing waits for it.
 `?titleanim=classic` is the whole word rising as one. The roadworks wait for Play,
 so no trench opens through a letter.
 

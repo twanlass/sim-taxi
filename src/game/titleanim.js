@@ -8,7 +8,7 @@
  * `in` is a letter's arrival, `out` its exit. **An exit is a fraction of an entrance**, and nothing waits
  * for it: Play's camera is already moving.
  *
- * - `hop`: thrown out of the road into the air, tall and thin, and lands squashed; out, it crouches and drops
+ * - `hop`: thrown out of the road into the air, tall and thin, and lands squashed; out, it crouches, hops and falls
  *   back through. Tyler's pick, 2026-12-29, over a swell in place and letters swinging up off their backs, from
  *   "each letter pops up then out w/ a little overshoot".
  * - `classic`: the whole word up through the road and back down, as they first came (#1097).
@@ -34,11 +34,16 @@ export const ANIMS = {
       const squash = 0.34 * Math.exp(-9 * s) * Math.cos(3 * Math.PI * 2 * s);
       return { y: 0, w: 1 + squash * 0.7, h: 1 - squash };
     },
-    leave: { letter: 0.018, length: 0.22 },
+    leave: { letter: 0.022, length: 0.38 },
     out(t) {
-      const crouch = Math.sin(clamp01(t / 0.09) * Math.PI / 2) * 0.28;
-      const go = clamp01((t - 0.08) / 0.14);
-      return { y: -1.4 * go * go, w: 1 + crouch * 0.6 * (1 - go), h: 1 - crouch * (1 - go) };
+      // The entrance backwards (Tyler, 2026-12-29: "reverse the intro animation so they hop up then down and out"):
+      // a crouch, a hop a cap and a bit high, and the fall carries on through the road.
+      const CROUCH = 0.07;
+      const crouch = Math.sin(clamp01(t / CROUCH) * Math.PI / 2) * 0.25;
+      const u = clamp01((t - CROUCH) / (0.38 - CROUCH));
+      const fast = Math.abs(5.6 - 14 * u) / 8.4 * clamp01(u / 0.12);
+      const sat = crouch * (1 - clamp01(u / 0.12));
+      return { y: 5.6 * u - 7 * u * u, w: 1 + sat * 0.6 - 0.2 * fast, h: 1 - sat + 0.3 * fast };
     },
   },
   classic: {
