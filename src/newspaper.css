@@ -123,8 +123,9 @@ body.strips-up :is(#pause, #item-slot, #rider-finder-stack, #taxi-finder) { poin
 
 /* The card's box (index.html `#run-end`), wearing a frozen, dimmed city instead of its blackout. */
 #run-end.is-paper { display: block; padding: 0; overflow: hidden; background: #000; touch-action: none; }
-.paper-city { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; animation: paper-city 0.35s ease-out both; }
+.paper-city { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .paper-dim { position: absolute; inset: 0; background: rgba(8, 9, 14, 0.62); }
+.paper-city.from-black, .paper-city:not(.from-black) + .paper-dim { animation: paper-city 0.35s ease-out both; }
 @keyframes paper-city { from { opacity: 0; } }
 
 .paper {
@@ -180,14 +181,16 @@ body.strips-up :is(#pause, #item-slot, #rider-finder-stack, #taxi-finder) { poin
 #run-end .press-stage .press-tap { bottom: 18px; animation: press-tap 0.28s 1.82s both; }
 
 /* Upright: one column, the headline on up to two lines, the runs under the story. */
-.press-stage.is-tall .paper { left: 18px; top: 70px; width: 354px; height: auto; padding: 12px 18px 16px; }
+.press-stage.is-tall .paper { left: 18px; top: 36px; width: 354px; height: auto; padding: 12px 18px 16px; }
 .press-stage.is-tall .paper .press-headline { font-size: 60px; line-height: 1.08; height: auto; display: block; white-space: normal; text-wrap: balance; margin-top: 6px; }
 .press-stage.is-tall .paper-columns { flex-direction: column; gap: 12px; margin-top: 10px; }
 .press-stage.is-tall .paper-photo { width: 318px; height: 168px; }
+.press-stage.is-tall .paper-story { display: grid; grid-template-columns: 1fr 1fr; }
+.press-stage.is-tall .paper-story > :not(.paper-stat) { grid-column: 1 / -1; }
 .press-stage.is-tall .paper-line { font-size: 16px; line-height: 21px; }
 .press-stage.is-tall .paper-runs { width: 100%; border-left: 0; border-top: 2px solid var(--press-ink); padding: 8px 0 0; }
-#run-end .press-stage.is-tall .press-tap { bottom: 30px; }
+#run-end .press-stage.is-tall .press-tap { bottom: 10px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .press-stage *, .paper-city { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; }
+  .press-stage *, .paper-city, .paper-dim { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; }
 }

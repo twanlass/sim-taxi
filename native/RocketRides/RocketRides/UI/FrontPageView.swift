@@ -67,7 +67,13 @@ struct FrontPageView: View {
             if let card, let paper = card.paper {
                 // The city as it stopped, once it has been copied: the reel borrows the game's own picture.
                 if let city = model.paperCity { Image(uiImage: city).resizable().frame(width: layout.size.width, height: layout.size.height) }
-                Color(rgb: 8, 9, 14, 0.62)
+                // Behind a shut iris the city comes up out of the black; otherwise it is the picture already on
+                // screen, and only the dimming arrives.
+                TimelineView(.animation(paused: landed)) { ctx in
+                    let up = landed ? 1 : min(1, max(0, ctx.date.timeIntervalSince(began) / 0.35))
+                    Color.black.opacity(paper.fromBlack ? 1 - up : 0)
+                    Color(rgb: 8, 9, 14, 0.62 * (paper.fromBlack ? 1 : up))
+                }
                 TimelineView(.animation(paused: landed)) { ctx in
                     let ms = landed ? 1e6 : ctx.date.timeIntervalSince(began) * 1000
                     ZStack(alignment: .topLeading) {
@@ -78,7 +84,7 @@ struct FrontPageView: View {
                             .shadow(color: .black.opacity(0.9), radius: 1.5 * s.k, y: 1 * s.k)
                             .frame(width: s.w * s.k, height: 20 * s.k)
                             .opacity(0.75 * CubicBezier.ease((ms - FrontPage.READY) / 280))
-                            .offset(x: s.origin.x, y: s.origin.y + (s.h - (s.tall ? 50 : 38)) * s.k)
+                            .offset(x: s.origin.x, y: s.origin.y + (s.h - (s.tall ? 30 : 38)) * s.k)
                     }
                 }
                 // Up out of the keys' way while the byline is being typed in.
@@ -129,7 +135,7 @@ struct FrontPageView: View {
         .shadow(color: .black.opacity(0.5), radius: 25 * k, y: 24 * k)
         .scaleEffect(scale)
         .rotationEffect(.degrees(-723 + 721 * p))
-        .offset(x: s.origin.x + (s.tall ? 18 : 77) * k, y: s.origin.y + (s.tall ? 70 : 14) * k)
+        .offset(x: s.origin.x + (s.tall ? 18 : 77) * k, y: s.origin.y + (s.tall ? 36 : 14) * k)
     }
 
     private func sideways(_ card: HUDModel.RunEnd, _ paper: HUDModel.Paper, _ marker: Double, _ s: PressStage) -> some View {
@@ -209,8 +215,12 @@ struct FrontPageView: View {
         return VStack(alignment: .leading, spacing: 0) {
             Text(paper.news.line).font(.game(size, 500)).lineSpacing(lead).fixedSize(horizontal: false, vertical: true).padding(.vertical, lead / 2)
             if card.scoreRank != nil { byline(s).padding(.top, 3 * k) }
-            stat("\(paper.riders)", s) { PressRider(size: 32 * k) }
-            stat("$\(paper.cash)", s) { PressPile(w: 50 * k) }
+            // Side by side on an upright page, which has no height to spare over "Tap to continue".
+            let stats = s.tall ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+            stats {
+                stat("\(paper.riders)", s) { PressRider(size: 32 * k) }
+                stat("$\(paper.cash)", s) { PressPile(w: 50 * k) }
+            }
         }
     }
 

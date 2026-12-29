@@ -61,11 +61,12 @@ function followKeyboard(root, field) {
  * a null `rank` for a run that is not on it, or null for no table. `onReady` is called as the page starts
  * waiting on the player. Returns `{ close }`, as `showRunEnd` does.
  */
-export function showFrontPage(root, { news, shift, riders, cash, scores = null, city = null, photo = null, reel = null, onRetry, onReady = null }) {
+export function showFrontPage(root, { news, shift, riders, cash, scores = null, city = null, fromBlack = false, photo = null, reel = null, onRetry, onReady = null }) {
   root.innerHTML = '';
   root.hidden = false;
   root.classList.add('is-paper');
-  if (city) { city.className = 'paper-city'; root.append(city); }
+  // A copy of the frame already on screen has to take over unseen; behind a shut iris it comes up instead.
+  if (city) { city.className = fromBlack ? 'paper-city from-black' : 'paper-city'; root.append(city); }
   root.append(el('div', 'paper-dim'));
   const stage = createStage(root);
 

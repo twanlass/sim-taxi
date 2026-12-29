@@ -8393,6 +8393,7 @@ function showPaper(s, highlights) {
     cash: s.money + s.invested,
     scores: table.length ? { ...ranked, entries: table } : null,
     city,
+    fromBlack: Boolean(iris?.done()),
     photo: printPhoto(snapshot?.photo()),
     reel: highlights ? reelFrame.node : null,
     onRetry: () => { if (!showUnlockedMoves(playAgain)) playAgain(); },

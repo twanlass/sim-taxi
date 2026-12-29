@@ -312,7 +312,7 @@ final class HUDModel: ObservableObject {
     }
     @Published var runEnd: RunEnd? = nil
     /// What the front page prints beside the table.
-    struct Paper { var news: RunNews, shift: Int, riders: Int, cash: Int }
+    struct Paper { var news: RunNews, shift: Int, riders: Int, cash: Int, fromBlack = false }
     var paperUp: Bool { screen == .runEnd && runEnd?.paper != nil }
     /// The city as the run stopped in it, which stands behind the page while the reel has the game's own
     /// picture, and the ending in ink for the photo. Each lands a frame or two after the page does.

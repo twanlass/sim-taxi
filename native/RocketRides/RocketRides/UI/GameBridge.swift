@@ -378,7 +378,7 @@ extension GameUI {
             let record = end.scoreRank == 1 && end.scoreEntries.count > 1 && cash > 0
             let far = s.shiftMissed.map { $0.need - $0.got > RunNews.CLOSE } ?? false
             end.paper = .init(news: .of(ending, record: record, cash: cash, shift: shift, turn: far && !record ? RunNews.nextTurn() : 0),
-                              shift: shift, riders: s.delivered, cash: cash)
+                              shift: shift, riders: s.delivered, cash: cash, fromBlack: s.shiftMissed == nil && !Game.reducedMotion())
             // An unranked run still sees the table it is not on.
             if card.scores == nil { end.scoreEntries = HighScores.loadScores(Progress.pageStore, flow.scoreTable ?? HighScores.KEY) }
             model.paperCity = nil
