@@ -243,6 +243,44 @@ The `start` axis is the one that caught both junction bugs: sliding the whole sc
 changes where the junctions fall relative to the pass, and the junction was where the taxi was
 driving into the back of the car in front — and, later, where the lane change was stopping dead.
 
+## The bend lab at /lab/bend/
+
+A second page, for one question: **is a long curved road fun to drive with the Joystick?** Both
+cities are grids, and before a map with a river road or a loop in it gets drawn, the driving has to
+be shown to hold a bend. `src/lab/bendroad.js` bakes a closed circuit as a real network (four
+straights and four quarter bends of radius 120, 90, 60 and 45, anticlockwise from the start, two-way
+so the lap the other way is all right-handers), and `src/lab/bend.js` drives it with the game's own
+`createFreeDrive`. Everything else is the least that shows it: a ribbon of road on grass, low boxes
+down both sides as a street's walls, the taxi, a stick, a Loco button and a brake. Gas is automatic.
+
+| | |
+|---|---|
+| `?curve=0` | Lane assist as it ships, aiming down the bend's tangent. The page's button flips it live |
+| `?auto=1` | A thumb that looks at the road twice a second drives it on Loco (`&loco=0`: at cruise) |
+| `?zoom=` | The camera's zoom; 15 on a landscape phone, 30 otherwise |
+
+The page loads with `?edgefog=classic` (it redirects itself): the fog bank is fitted to the island
+and the circuit is three times its size. For the same reason it hands free driving an `edgeReach`
+that covers the circuit. Without it the only drivable ground out past the island's rim is the road
+corridor itself, the kerbs become rails, and every bend holds perfectly, which is how the first
+build of this page measured.
+
+What it is for is `laneCurve` (`FREE_TUNING` in game/freedrive.js): lane assist aims at its own
+lane's centre a little way ahead, and on a bend that point is on the tangent, the outside of the
+curve. `laneCurve` moves the aim round the bend. It is **0 in the game** and 0.4 here.
+`node tools/longbend.mjs` measures a single 90 degree bend under four models of a thumb, worst
+distance off the lane's line (2.3 to 2.5 is the start of the run, and means it held):
+
+| | radius 45 | 60 | 90 | 120 |
+|---|---|---|---|---|
+| Cruise, as shipped | 5.6 | held | held | held |
+| Loco, as shipped | 15.4 | 12.5 | 6.5 | held |
+| Loco, `laneCurve` 0.4 | 12.0 | 9.5 | held | held |
+
+A street has about three units of pavement before a wall, so a long bend wants a radius of 90 or
+more with the new aim and 120 without it. The page is not in `npm run check` beyond its road module
+booting; the tool takes about a minute and is run by hand.
+
 ## Build and deploy
 
 `vite.config.js` exists only to name the second entry: the dev server finds `lab/index.html` on its
