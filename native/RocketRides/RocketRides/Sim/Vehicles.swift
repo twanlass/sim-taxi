@@ -212,7 +212,7 @@ extension Traffic {
 
     func bodyColor(_ car: Car) -> SIMD3<Double> {
         guard let rig else { return SIMD3(1, 1, 1) }
-        return car.police ? rig.policeBody : rig.carBody[car.colorIndex]
+        return car.police ? (car.scared ? COP_SPOOKED : rig.policeBody) : rig.carBody[car.colorIndex]
     }
     func paint(_ car: Car, _ index: Int) {
         guard rig != nil else { return }
@@ -307,7 +307,8 @@ extension Traffic {
             let red = sirenOn(stats.time, car.chase > 0) ? lit : 0
             writeLight(.carSirenRed, car, red, matrix, hangs: false)
             writeLight(.carSirenBlue, car, lit - red, matrix, hangs: false)
-            let s = car.police ? 1.0 : 0.0
+            // Both off while it is running scared: the ghost's face is up there instead.
+            let s = car.police && !car.scared ? 1.0 : 0.0
             put(.carSirenHousing, car.instanceIndex, multiply(matrix, compose(rig.sirenHousing, identityQ, SIMD3(repeating: s))))
             put(.carPoliceCab, car.instanceIndex, multiply(matrix, compose(.zero, identityQ, SIMD3(repeating: s))))
         }
@@ -364,7 +365,8 @@ extension Traffic {
         let ends = car.isTruck ? rig.truckBumpers : rig.bumpers
         for e in 0..<2 { put(car.isTruck ? .truckBumpers : .carBumpers, slot * 2 + e, multiply(matrix, compose(ends[e], identityQ, one))) }
         if !car.isTruck {
-            let s = car.police ? 1.0 : 0.0
+            // Both off while it is running scared: the ghost's face is up there instead.
+            let s = car.police && !car.scared ? 1.0 : 0.0
             put(.carSirenHousing, slot, multiply(matrix, compose(rig.sirenHousing, identityQ, SIMD3(repeating: s))))
             put(.carPoliceCab, slot, multiply(matrix, compose(.zero, identityQ, SIMD3(repeating: s))))
         }

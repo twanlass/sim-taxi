@@ -37,6 +37,7 @@ enum InkClass {
     private static let pools: Set<String> = [
         "cars", "carConvertible", "carWestfalia", "carConvertibleInterior", "carWheels", "carBumpers",
         "trucks", "truckWheels", "truckBoxes", "truckBumpers",
+        "spook-gulp", "spook-souls",
     ]
     private static let vehicles: Set<String> = ["flatbed", "robotaxi", "garbage-truck", "snowplow", "fire-engine", "race-rival"]
     /// Masks, sprays and the marks over and under a rider (faremarker.js hangs those off the scene, not off

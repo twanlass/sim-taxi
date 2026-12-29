@@ -255,6 +255,26 @@ func locoWheelie(_ elapsed: Double) -> Double {
     let shape = t < 0.28 ? sin(t / 0.28 * (Double.pi / 2)) : pow(1 - (t - 0.28) / 0.72, 1.6)
     return WHEELIE_PEAK * shape
 }
+/// The taxi flattening a scared cop (Game/Spook.swift). `car.chompT` counts from the bite: the nose snaps up over
+/// the cop, comes down on it at CHOMP_SHUT, sits on it for the moment it is flat, and is kicked up a little when it
+/// pops at CHOMP_POP.
+let CHOMP_SHUT = 0.33
+let CHOMP_POP = 0.44
+let CHOMP_DUR = 0.7
+private let CHOMP_PEAK = 0.66
+private let CHOMP_REST = 0.05
+private let CHOMP_KICK = 0.17
+func chompPitch(_ t: Double) -> Double {
+    if t < 0.09 { return CHOMP_PEAK * sin(t / 0.09 * (Double.pi / 2)) }
+    if t < 0.2 { return CHOMP_PEAK }
+    if t < CHOMP_SHUT { return CHOMP_PEAK - (CHOMP_PEAK - CHOMP_REST) * pow((t - 0.2) / (CHOMP_SHUT - 0.2), 2) }
+    if t < CHOMP_POP { return CHOMP_REST }
+    let u = min(1, (t - CHOMP_POP) / (CHOMP_DUR - CHOMP_POP))
+    return CHOMP_REST * (1 - u) + CHOMP_KICK * sin(Double.pi * u.squareRoot()) * (1 - u)
+}
+/// A scared cop's shiver: radians, and radians a second.
+let SPOOK_SHAKE = 0.07
+let SPOOK_SHAKE_RATE = 46.0
 struct RampPoint { var s: Double, t: Double, v: Double; var release = false, settled = false }
 /// locoRamp: the Loco speed curve the ⚙️ panel draws (distance, time, speed).
 func locoRamp(holdFor: Double? = nil, dt: Double = 2e-3) -> [RampPoint] {
@@ -567,6 +587,11 @@ final class Car {
     var gloved = false
     /// Spun on the taxi's oil (Game/OilSlick.swift) and out of the robbery's chase: a cop's.
     var spunOut = false
+    /// A getaway's cop running from the taxi (Game/Spook.swift): `spooked` while it is, `scared` while it is painted
+    /// for it (the two come apart as it blinks back), `beaten` once the glove has caught it.
+    var spooked = false, scared = false, beaten = false
+    /// Seconds since the taxi bit one (`chompPitch`).
+    var chompT: Double? = nil
     /// How far round the taxi is on its own oil. It rolls on the way it was going.
     var oilYaw = 0.0
     var toss: Toss? = nil

@@ -473,7 +473,7 @@ extension Traffic {
             let rel = cop.d == taxi.d ? (isXAxis(cop.d) ? cop.x - taxi.x : cop.z - taxi.z) * sign : -Double.infinity
             if cop.state == "drive" {
                 let was = cop.passing
-                let hunting = cop.chase > 0 && taxiActive && cop.roadblock == 0
+                let hunting = cop.chase > 0 && !cop.spooked && taxiActive && cop.roadblock == 0
                 if cop.passing {
                     let abandon = !hunting || taxi.boost || !approachSignal(cop, t).open || !oncomingClearFor(cop, COP_PASS_ABORT, lateral, true)
                     cop.passing = cop.d == taxi.d && rel < PASS_CLEAR && !(abandon && rel < -CAR_LEN)
@@ -1238,10 +1238,15 @@ extension Traffic {
             car.pitchV += ((targetPitch - car.pitch) * 60 - car.pitchV * pitchDamping) * dt
             car.pitch += car.pitchV * dt
             var wheelieBoost = 0.0
+            if car.chompT != nil {
+                car.chompT! += dt
+                if car.chompT! >= CHOMP_DUR { car.chompT = nil }
+                else { wheelieBoost = chompPitch(car.chompT!) }
+            }
             if car.wheelieT != nil {
                 car.wheelieT! += dt
                 if car.wheelieT! >= WHEELIE_DUR { car.wheelieT = nil }
-                else { wheelieBoost = locoWheelie(car.wheelieT!) }
+                else { wheelieBoost = max(wheelieBoost, locoWheelie(car.wheelieT!)) }
             }
             var airY = 0.0
             var airPitch = 0.0
@@ -1413,7 +1418,9 @@ extension Traffic {
             }
             // `toss.y`: come down on the pavement, and driving off it again (Game/Tumble.swift).
             var pos = SIMD3(car.x, ROAD_Y + bob + lift + mount + car.kerbLift + deckY + car.jolt + (car.toss?.y ?? 0), car.z)
-            var quat = quatYXZ(roll, car.yaw, shownPitch)
+            // A scared cop shakes in its tyres (Game/Spook.swift). Drawn only.
+            let shake = car.spooked ? SPOOK_SHAKE * sin(stats.time * SPOOK_SHAKE_RATE + Double(car.instanceIndex) * 1.7) : 0
+            var quat = quatYXZ(roll + shake, car.yaw + shake * 0.8, shownPitch)
             // Thrown by the boxing glove: a loose body with its own place and turn, and no springs under it.
             if let toss = car.toss, let q = toss.q {
                 pos = SIMD3(car.x + toss.x, ROAD_Y + toss.y, car.z + toss.z)

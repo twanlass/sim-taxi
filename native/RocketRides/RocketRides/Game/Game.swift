@@ -1369,6 +1369,7 @@ final class Game {
         story?.beforeTraffic(dt)                             // story: the bust's shove, the race's brake, the helicopter
         traffic.update(dt)
         parts?.afterTraffic(dt)                              // main.js `glove.update`, ahead of the collisions
+        story?.spook?.update(dt)                             // ...and so is a scared cop the taxi has just caught
         crash?.afterTraffic(dt)                              // L9639-9644: the collisions, the damage
         shell?.afterTraffic()                                // L9575: a drift's kick lands on the combo meter
         errands?.afterTraffic()                              // L9597: a detour re-planned by its owner

@@ -113,6 +113,8 @@ final class StoryWire {
     let getawayPin: Pin
     // The robbery and its cut, the helicopter, the race and the effects.
     private(set) var robbery: Robbery? = nil
+    /// The getaway's pill (Game/Spook.swift), nil under `-spook classic`.
+    private(set) var spook: Spook? = nil
     private(set) var arrest: StoryArrest? = nil
     private(set) var bankJob: BankJob? = nil
     private(set) var heli: PoliceHeli? = nil
@@ -173,6 +175,7 @@ final class StoryWire {
     static let RAM_MIN_CLOSING = 10.0
     static let RAM_SHAKE = 1.2
     static let RAM_SHOVE = 0.3
+    static let BUMP_SHAKE = 0.35
     static let RACE_CUT_HOLD = 90.0
     static let RACE_CUT_DELAY = 500.0
     static let RACE_LABEL_MS = 2800.0
@@ -263,6 +266,7 @@ final class StoryWire {
             },
             slip: { [unowned self] in self.game.parts?.owned.gear().slip ?? 1 })
         self.robbery = robbery
+        if UserDefaults.standard.string(forKey: "spook") != "classic" { buildSpook(robbery) }
         // The cut (L2986) and the bank stop it hands the fare loop (L3000).
         if let url = Bundle.main.url(forResource: "story", withExtension: "json"), let site = BankJobSite.load(url) {
             let job = BankJob(site: site, bystander: bystander, cashTrail: cashTrail, controller: camera,
@@ -303,6 +307,35 @@ final class StoryWire {
                 guard s.heatChase, !s.seen, let at = s.lastSeen else { return nil }
                 return XZ(x: nodeX(at.i, at.j), z: nodeZ(at.i, at.j))
             }))
+    }
+
+    /// main.js `createSpook` and its four listeners. Silent on the pill until there is a recording for it; a
+    /// cop caught has the bump's own sound.
+    private func buildSpook(_ robbery: Robbery) {
+        let run = Int(game.runSeed), taxi = taxi
+        let s = Spook(taxi: taxi, traffic: traffic, robbery: robbery, rng: Rng(run + 947), fxRng: Rng(run + 948),
+                      inShot: { [unowned self] x, z in self.inShot(x, z) })
+        s.onTake = { [unowned self] x, z in
+            self.cue(.label("Boo!", cls: [], ms: nil, center: nil))
+            self.game.fx?.sparks.burst(x, ROAD_Y + 1.4, z, taxi.yaw, 26, 10, floor: ROAD_Y, tint: SPOOK_GLOW)
+            self.game.fx?.dust.burst(x, z, 0, 18, 0.8, tint: SPOOK_ORB, ring: 1)
+            self.camera.kickShake(StoryWire.BUMP_SHAKE * 1.6)
+            self.cue(.haptic("perfect"))
+        }
+        s.onCatch = { [unowned self] pay in
+            self.cue(.haptic("bump"))
+            self.fares.credit(Double(pay))
+            self.cue(.earning(pay, at: nil))
+        }
+        // The taxi's nose coming down on one, and the cop going pop under it a moment later.
+        s.onShut = { [unowned self] x, z in
+            self.game.onCrashCue?(.thump(gain: 0.8))
+            self.game.fx?.sparks.burst(x, ROAD_Y + 0.6, z, taxi.yaw, 18, 9, floor: ROAD_Y, tint: SPOOK_GLOW)
+            self.camera.kickShake(StoryWire.BUMP_SHAKE * 1.5)
+            self.cue(.haptic("bump"))
+        }
+        s.onPop = { [unowned self] x, z in self.game.fx?.dust.burst(x, z, taxi.yaw, 16, 0.6, tint: SPOOK_ORB) }
+        spook = s
     }
 
     private func buildRace(_ story: [String: Any]?) {
@@ -353,9 +386,9 @@ final class StoryWire {
     /// `getaway()` (L2108).
     func getaway() -> Bool { robbery?.state.active ?? false }
     /// `heatOn()`: the heat for the meter, from the alarm until it runs out (UI/GameBridge.swift).
-    func heatShown() -> (heat: Double, seen: Bool)? {
+    func heatShown() -> (heat: Double, seen: Bool, scared: Bool)? {
         guard let s = robbery?.state, s.alarmed, s.heat > 0, !fares.state.gameOver else { return nil }
-        return (s.heat, s.seen)
+        return (s.heat, s.seen, s.spook > 0)
     }
     /// Timed shifts set their own count, by shift (`patrolsFor`).
     private func patrolsOut() -> Int {
@@ -575,7 +608,7 @@ final class StoryWire {
         let over = fares.state.gameOver
         for (k, p) in patrols.enumerated() where patrolOut(k) { p.update(dt, boosting: game.boost.isEngaged() && !over) }
         if getaway() && (robbery?.state.alarmed ?? false) && !over && !taxi.fakeSiren {
-            let cops = traffic.policeCars.filter { !$0.patrol && !CopNotes.of($0).arrest && !$0.staged && !$0.spunOut }
+            let cops = traffic.policeCars.filter { !$0.patrol && !CopNotes.of($0).arrest && !$0.staged && !$0.spooked && !$0.beaten && !$0.spunOut }
             if let cop = getawayPin.update(dt, cops) {
                 let ram = ramOf(cop, taxi)
                 holdArrest(cop)
@@ -698,7 +731,7 @@ final class StoryWire {
         cashTrail.feed(dt, spilling, taxi, TAXI_TAILPIPE_HEIGHT + deckHeightAt(taxi.x, taxi.z).y, CashTrail.TRAIL_SCALE)
         cashTrail.update(dt)
         sirenGlow.update(nearestLitCruiser().map { SirenGlowCruiser($0) }, XZ(x: taxi.x, z: taxi.z))
-        robberyGlow.update(dt, (robbery?.state.alarmed ?? false) && !fares.state.gameOver, traffic.stats.time)
+        robberyGlow.update(dt, (robbery?.state.alarmed ?? false) && !((robbery?.state.spook ?? 0) > 0) && !fares.state.gameOver, traffic.stats.time)
     }
 
     /// L10284-10288, after the taxi's own rubber and plume (`fx.updateLate`): the racer's tailpipe
@@ -989,6 +1022,7 @@ final class StoryWire {
             robberLineOpen = false
             hush("robberLine")
             robbery?.reset()
+            spook?.reset()
             robberRig = nil
             robberFigure = nil
         case .raceReset: race?.reset()
@@ -1014,6 +1048,7 @@ final class StoryWire {
 
     func pose(kit: Kit) {
         bankJob?.pose(kit: kit)
+        spook?.pose(kit: kit)
         poseLooseCruisers(kit)
         bystanderRig?.write()
         // Over the fare board's own pose of the robber's slot, for as long as the cut has them.
@@ -1121,6 +1156,7 @@ final class StoryWire {
     func instances() -> [String: InstanceSet] {
         var out = cashTrail.instances()
         if let race { out.merge(race.instances()) { a, _ in a } }
+        if let spook { out.merge(spook.instances()) { a, _ in a } }
         return out
     }
 }

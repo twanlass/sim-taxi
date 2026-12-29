@@ -267,7 +267,7 @@ final class Collisions {
     }
     /// Whether the taxi goes up and over `other` rather than into it.
     private func rolls(_ other: Car, _ pen: Penetration) -> Bool {
-        if !taxi.monster || taxi.untouchable || other.isTruck || !crushable(other) { return false }
+        if !taxi.monster || taxi.untouchable || other.isTruck || other.spooked || !crushable(other) { return false }
         // Drifting, it is going sideways as well, and a car it slides into goes under too.
         let slip = taxi.freeSlip, speed = hypot(taxi.v, slip)
         if taxi.v < 0 || speed < ROLL_MIN { return false }
