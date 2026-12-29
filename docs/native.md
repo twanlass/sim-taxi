@@ -3622,9 +3622,14 @@ ejector seat, as on the web. The goose is silent on both until there are recordi
   build showed the ink's outline alone (Tyler, 2026-12-28).
 
 - **The item slot** is `ItemSlotView` in `UI/HUDView.swift`, off `PartsWire.item`; an item calls `startItem` and `useItem` there,
-  one the player taps has a case in `tapItem`, and `RideChipView` beside the cargo box is who is aboard
-  ([gameplay.md](gameplay.md#the-item-slot)). `-uipreview item` and `itemused` show it. It is drawn by `ItemPage`, the
+  one the player taps has a case in `tapItem` ([gameplay.md](gameplay.md#the-item-slot)). `-uipreview item` and `itemused` show it. It is drawn by `ItemPage`, the
   web's front page in the same hundredths, with `UI/Fonts/Anton.ttf`; `-itempage classic` is the round button.
+
+- **Who is aboard** is `RideChipView`, beside the cargo box: a live portrait of the riders
+  ([gameplay.md](gameplay.md#what-the-taxi-is-carrying)). `UI/RidePortrait.swift` poses their own figures and draws them with
+  `Render/RidePortrait.metal` into a small layer of its own, at 30 Hz and only with somebody aboard. The crop, the pose and the
+  lights are the web's numbers (`src/game/ridechip.js`): change both. `-uipreview ride`, `ridetv`, `ridegroup` and `ridetrio`
+  take one round the same corners, Loco and hit over and over; `-riderchip classic` is the flat glyph.
 
 **It needs a new `kit.bin`.** Without one the log says which nodes are missing, and the parts work unseen.
 `tools/partstrace.mjs` runs eleven scripted drives on both and compares every number the parts draw from; see

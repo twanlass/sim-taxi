@@ -82,8 +82,8 @@ const LINE_PX = 1.6;
 /** Where each of a group stands, back to front so the one in front is drawn last: across, up, in the crop's own half-heights. */
 const SPOTS = [
   [[0, 0]],
-  [[0.52, 0.02], [-0.48, -0.08]],
-  [[0.82, 0.04], [-0.82, 0.04], [0, -0.12]],
+  [[0.42, 0.02], [-0.46, -0.08]],
+  [[0.7, 0.04], [-0.7, 0.04], [0, -0.12]],
 ];
 /** Seconds to pop up into the frame. */
 const ENTER = 0.45;
@@ -286,8 +286,8 @@ function createPortrait(el) {
         hp = taxi.hp;
       }
       const t = now / 1000;
-      // Pulled back while their arms are up, or the crop loses the hands.
-      camera.zoom = 1 - 0.27 * ease(Math.max(feel.loco, feel.air));
+      // Pulled back while their arms are up, or the crop loses the hands: further for a group, whose outer arms are wider.
+      camera.zoom = 1 - (shown.length > 1 ? 0.36 : 0.27) * ease(Math.max(feel.loco, feel.air));
       camera.updateProjectionMatrix();
       for (const seat of seats) {
         if (!seat.holder.visible) continue;

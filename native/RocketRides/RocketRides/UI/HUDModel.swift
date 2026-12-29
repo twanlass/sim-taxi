@@ -161,11 +161,17 @@ final class HUDModel: ObservableObject {
     /// slides past TAP_SLOP. Published on the press and the release only.
     @Published var heldPointer: Int? = nil
 
-    /// ridechip.js: who is aboard, as the glyph they wore on the kerb and its color. Nil with the seat empty.
-    struct Ride: Equatable { var glyph: String; var color: UInt32 }
+    /// ridechip.js: who is aboard: the color their drop-off wears, how many, and the glyph they wore on the kerb. Nil with
+    /// the seat empty.
+    struct Ride: Equatable { var glyph: String; var color: UInt32; var count = 1 }
     @Published var ride: Ride? = nil
     /// `#cargo-dock` as it stands: the load is beside the rider, or in their place with nobody aboard.
-    func cargoDock(_ layout: HUDLayout) -> CGRect { layout.carrying(ride == nil ? 0 : 1) }
+    func cargoDock(_ layout: HUDLayout) -> CGRect {
+        guard let ride else { return layout.carrying(0) }
+        return RidePortrait.on ? layout.carrying(0).offsetBy(dx: layout.riders(ride.count).width + 8, dy: 0) : layout.carrying(1)
+    }
+    /// The portrait's own ear on the ride (UI/RidePortrait.swift).
+    let portrait = RidePortraitLive()
     /// cargochip.js: a load aboard. The chip itself is a small 3D render on the web; here the slot
     /// shows a baked still of the load (`cargo-chip`, `cargo-chip-food`, `cargo-chip-donut`).
     /// `kind` is `cargo.setKind`'s argument.

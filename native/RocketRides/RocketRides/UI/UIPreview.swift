@@ -5,6 +5,7 @@
 // `-uibg black` puts the web reference's black canvas behind it.
 //
 // States: splash title settings credits backstory daycard playing held arcade cargo cargofly pops radio coach heat heatcool item itemused
+//         ride ridetv ridegroup ridetrio
 //         paused pausesettings iris runend runend-entry runend-board newmove selftest
 //         sirenglow robberyglow replayflash (the screen's washes, the HUD away; `-flashat <p>` holds
 //         the replay's white flash at that progress, default 0.25)
@@ -19,6 +20,7 @@ final class UIPreview: GameUIActions {
     private let store = MemoryStore()
     private var recorded: HighScores.Recorded?
     private var ticker: Timer?
+    private var portraitTicker: Timer?
     private var shiftLeft = 150.0
 
     init(model: HUDModel, state: String) {
@@ -66,6 +68,21 @@ final class UIPreview: GameUIActions {
             // The item slot: the oil in it, and the siren halfway through its ten seconds.
             run(.arcade)
             model.item = .init(id: state == "item" ? "oil" : "siren", left: state == "item" ? nil : 0.5)
+        case "ride", "ridetv", "ridegroup", "ridetrio":
+            // A rider, a celebrity or a group aboard, taken through a corner each way, Loco and a hit, over and over.
+            run(.arcade)
+            let looks = state == "ride" ? [castLook("suit")] : state == "ridetv" ? [ObjectHeads.tv]
+                : PEOPLE_CAST.prefix(state == "ridegroup" ? 2 : 3).map(\.look)
+            model.ride = .init(glyph: "group\(looks.count)", color: 0x3ECF5A, count: looks.count)
+            model.cargoKind = "parcel"
+            let began = CACurrentMediaTime()
+            var yaw = 0.0, last = began
+            portraitTicker = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak model] _ in
+                let now = CACurrentMediaTime(), t = (now - began).truncatingRemainder(dividingBy: 12)
+                yaw += (t > 2 && t < 3.2 ? 2.4 : t > 4 && t < 5.2 ? -2.4 : 0) * (now - last)
+                last = now
+                model?.portrait.feed(looks, yaw: yaw, speed: 12, loco: t > 6.2 && t < 8.6, air: 0, hp: t > 10 ? 50 : 100)
+            }
         case "cargo":
             run(.story)
             model.cargoKind = "parcel"
