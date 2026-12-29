@@ -79,13 +79,11 @@ struct FrontPageView: View {
                     ZStack(alignment: .topLeading) {
                         Color.clear
                         page(card, paper, ms, s)
-                        PadCopy.text(PadCopy.CONTINUE)
-                            .font(.game(14 * s.k, 600)).foregroundColor(.white)
-                            .shadow(color: .black.opacity(0.9), radius: 1.5 * s.k, y: 1 * s.k)
-                            .frame(width: s.w * s.k, height: 20 * s.k)
-                            .opacity(0.75 * CubicBezier.ease((ms - FrontPage.READY) / 280))
-                            .offset(x: s.origin.x, y: s.origin.y + (s.h - (s.tall ? 30 : 38)) * s.k)
                     }
+                }
+                // On a clock of its own: it goes on pulsing once the page has landed and stands still.
+                TimelineView(.animation) { ctx in
+                    TapLine(stage: s, ms: ctx.date.timeIntervalSince(began) * 1000 - FrontPage.READY, foot: s.tall ? 10 : TapLine.FOOT)
                 }
                 // Up out of the keys' way while the byline is being typed in.
                 .offset(y: keyboard > 0 ? min(0, (layout.size.height - keyboard) / 2 - bylineY) : 0)

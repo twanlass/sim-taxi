@@ -30,7 +30,13 @@
 .press-pile > * { position: absolute; left: 0; bottom: 0; display: block; }
 .press-tap {
   position: absolute; left: 0; right: 0; text-align: center; font: 600 14px/20px var(--game-font); color: #fff;
-  opacity: 0.75; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9); pointer-events: none;
+  opacity: 0.9; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9); pointer-events: none;
+  bottom: 18px; animation: press-tap 0.28s var(--tap-at, 0s) both, press-pulse 1.8s calc(var(--tap-at, 0s) + 0.28s) ease-in-out infinite;
+}
+/* The run-end screen's own pulse (`run-end-pulse` in index.html), over the shadow that keeps it readable. */
+@keyframes press-pulse {
+  0%, 100% { opacity: 0.9; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9), 0 0 0 rgba(255, 255, 255, 0); }
+  50% { opacity: 0.5; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9), 0 0 14px rgba(255, 255, 255, 0.6); }
 }
 
 /* --- The strips ------------------------------------------------------------------------------- */
@@ -106,7 +112,7 @@ body.strips-up :is(#pause, #item-slot, #rider-finder-stack, #taxi-finder) { poin
   62.5% { transform: translateX(-3.9px) rotate(-1.7deg); } 75% { transform: translateX(2.6px) rotate(1.2deg); }
   87.5% { transform: translateX(-1.3px) rotate(-0.6deg); }
 }
-#shift-strips .press-tap { bottom: 18px; animation: press-tap 0.28s 2.1s both; }
+#shift-strips .press-tap { --tap-at: 2.1s; }
 @keyframes press-tap { from { opacity: 0; } }
 #shift-strips .is-leaving .press-tap { animation: none; opacity: 0; }
 
@@ -178,7 +184,7 @@ body.strips-up :is(#pause, #item-slot, #rider-finder-stack, #taxi-finder) { poin
   animation: paper-mark 0.38s 1.24s cubic-bezier(0.3, 0.1, 0.25, 1) both;
 }
 @keyframes paper-mark { from { background-size: 0% 100%; } }
-#run-end .press-stage .press-tap { bottom: 18px; animation: press-tap 0.28s 1.82s both; }
+#run-end .press-stage .press-tap { --tap-at: 1.82s; }
 
 /* Upright: one column, the headline on up to two lines, the runs under the story. */
 .press-stage.is-tall .paper { left: 18px; top: 36px; width: 354px; height: auto; padding: 12px 18px 16px; }

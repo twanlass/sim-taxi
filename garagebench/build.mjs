@@ -35,7 +35,7 @@ const swaps = {
       setEmissiveScale(room.neon, l.signBloom); setEmissiveScale(room.street, l.doorBloom); window.__nudge = 1.0001 - (window.__nudge ?? 1) + 1;
     };
     window.__relight();
-    window.__garage = { room, bill, scene, wear(parts) { visit.own = parts; on = []; finish(); setParts(parts); }, health(h) { visit.health = h; damage.preview(h >= 1); } };
+    window.__garage = { room, bill, scene, wear(parts) { visit.own = parts; on = []; finish(); setParts(parts); }, health(h) { visit.health = h; damage.preview(h >= 1); }, cash(n) { visit.cash = n; pick(null); } };
 `],
     ['const GLOW = {', 'const GLOW = window.__glow = {'],
     ['m.material.color.setScalar(GLOW.door)', 'm.material.color.setScalar(GLOW.door * (window.__nudge ?? 1))'],
@@ -70,6 +70,8 @@ const swap = (a, b) => { const was = h; h = h.replace(a, () => b); if (h === was
 swap(/<!doctype html>/i, '<!DOCTYPE html>');
 swap(/<title>.*?<\/title>/, '<title>Garage shop mockup</title><meta name="claude:search" content="The inside of the taxi garage from the driving game Rocket Rides, running live with its card deck, with sliders for the lights, the blur, the ink lines, the camera, the colors and where things stand, and a button that copies the values.">');
 swap(/<link rel="stylesheet" href="\/src\/fonts.css" \/>/, `<style>${fonts}</style>`);
+// The pack's "Tap to continue" is the newspaper's. Its two faces are for headlines the shop has none of.
+swap(/<link rel="stylesheet" href="\/src\/newspaper.css" \/>/, `<style>${fs.readFileSync(here + '../src/newspaper.css', 'utf8').replace(/@font-face \{[^}]*\}/g, '')}</style>`);
 h = h.replace(/<link rel="(apple-touch-icon|icon|manifest)"[^>]*>/g, '');
 swap('./assets/hud/pause.svg', uri('assets/hud/pause.svg', 'image/svg+xml'));
 swap(/<head>/, `<head>${fs.readFileSync(here + 'panel.html', 'utf8')}`);

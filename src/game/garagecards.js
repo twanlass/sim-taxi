@@ -41,6 +41,9 @@ const PICK = 0.21;        // and of one that is on the taxi
 const FRAME = { wide: 6.73, tall: 5.96, y: 3.05 };
 const REACH = 70;         // px right after which letting go puts it on, and left for the next
 const FLICK = { v: 0.35, d: 18 };   // or this fast, in px a ms, and at least this far
+/** One you can't afford comes no further than this however far it is pulled, as if on a spring. */
+const HEAVY = { most: 40, over: 120 };
+const SHORT_FOR = 1.6;    // seconds the counter says how much is missing
 const TRAIL = 110;        // ms the speed of a flick is taken over
 const SLOP = 7;           // px a finger may wander and still be a tap
 /** A card sent left goes this far from the stack, then back under it once it no longer overlaps. */
@@ -80,7 +83,10 @@ const CSS = `
 #garage-ui .gc-top { position: absolute; z-index: 1; top: var(--hud-top, 13px); left: calc(var(--hud-side, 26px) + var(--safe-left, 0px)); right: calc(var(--hud-side, 26px) + var(--safe-right, 0px));
   display: flex; align-items: center; justify-content: space-between; color: #fff; text-shadow: var(--hud-shadow, 0 2px 2px rgba(0, 0, 0, 0.25)); pointer-events: none; transition: opacity .3s; }
 #garage-ui .gc-cash { font-weight: 900; font-size: var(--hud-count-size, 34px); line-height: var(--hud-row, 41px); letter-spacing: .05em; font-variant-numeric: tabular-nums; }
-#garage-ui .gc-cash.hit { color: #ff8a78; }
+#garage-ui .gc-cash.hit, #garage-ui .gc-cash.no { color: #ff8a78; }
+#garage-ui .gc-count { display: flex; align-items: baseline; gap: 14px; }
+#garage-ui .gc-short { color: #ff8a78; font-size: 20px; font-weight: 700; opacity: 0; transition: opacity .25s; }
+#garage-ui .gc-short.on { opacity: 1; transition: none; }
 #garage-ui button { font: inherit; border: 0; margin: 0; cursor: pointer; touch-action: none; }
 #garage-ui button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 #garage-ui .gc-exit { height: 44px; margin: 0 -14px 0 0; padding: 0 14px; background: none; color: #fff; text-shadow: inherit; font-size: 20px; font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; pointer-events: auto; }
@@ -107,8 +113,7 @@ const CSS = `
 #garage-ui .gc-tag svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: #fff; stroke: ${COLORS.ink}; stroke-width: 2; filter: drop-shadow(0 3px 1px rgba(10, 21, 38, .3)); }
 #garage-ui .gc-tag circle { fill: ${COLORS.ink}; stroke: none; }
 #garage-ui .gc-tag b { position: absolute; left: 32px; right: 8px; top: 0; text-align: center; font-size: 36px; line-height: 61px; font-weight: 700; letter-spacing: -1px; }
-#garage-ui .gc-stamp { position: absolute; left: 50%; top: 96px; translate: -50% 0; rotate: -8deg; padding: 4px 20px; border: 6px solid ${COLORS.red}; border-radius: 14px; background: ${COLORS.paper}; color: ${COLORS.red}; font-size: 40px; line-height: 48px; font-weight: 700; white-space: nowrap; opacity: 0; }
-#garage-ui .gc-try .gc-stamp { opacity: 1; }
+#garage-ui .gc-poor .gc-price { color: ${COLORS.red}; }
 #garage-ui .gc-rear { visibility: hidden; }
 #garage-ui .gc-rear::after { content: '?'; position: absolute; inset: 9px; display: grid; place-items: center; border-radius: 15px; background: ${COLORS.ink}; color: ${COLORS.taxi}; font-size: 150px; font-weight: 700; }
 #garage-ui .gc-pack { width: 300px; height: 438px; filter: drop-shadow(0 6px 0 rgba(10, 21, 38, .3)); }
@@ -143,12 +148,13 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
   root.hidden = true;
   root.innerHTML = `
     <div class="gc-stage" role="group" aria-label="Upgrades"><div class="gc-ring"></div><button type="button" class="gc-pay" hidden></button></div>
-    <div class="gc-top"><div class="gc-cash" role="status"></div><button type="button" class="gc-exit">Exit</button></div>`;
+    <div class="gc-top"><div class="gc-count"><div class="gc-cash" role="status"></div><div class="gc-short" role="status"></div></div><button type="button" class="gc-exit">Exit</button></div>`;
   document.body.append(root);
   const stage = root.querySelector('.gc-stage');
   const ring = root.querySelector('.gc-ring');
   const payEl = root.querySelector('.gc-pay');
   const cash = root.querySelector('.gc-cash');
+  const shortEl = root.querySelector('.gc-short');
   root.querySelector('.gc-exit').addEventListener('click', onExit);
   payEl.addEventListener('click', () => pay());
 
@@ -216,7 +222,7 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
     el.innerHTML = pack
       ? packHtml(picture(id), '<div class="gc-seal"><div class="gc-holo"></div><b class="gc-price"></b></div>')
       : `<div class="gc-front"><div class="gc-art" style="background-color:${COLORS[partOf(id)?.kind ?? id]}"><img alt="" draggable="false" src="${picture(id)}"><div class="gc-warn"></div></div>
-          <div class="gc-tag">${TAG}<b class="gc-price"></b></div><div class="gc-name"></div><div class="gc-does"></div><div class="gc-stamp">TRY IT</div></div><div class="gc-rear"></div>`;
+          <div class="gc-tag">${TAG}<b class="gc-price"></b></div><div class="gc-name"></div><div class="gc-does"></div></div><div class="gc-rear"></div>`;
     stage.append(el);
     const c = {
       id, el, row: null, full: pack ? PACK_TOP : TOP, x: plan.deck.x, y: plan.H + 200, r: 0, s: pack ? PACK_TOP : TOP,
@@ -294,6 +300,18 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
 
   // --- what is on the taxi
   const total = () => picks.reduce((n, c) => n + (c.row?.price ?? 0), 0);
+  /** How many dollars short of putting this one on too, or 0. What it would replace comes off, so that is not counted. */
+  const missing = (c) => Math.max(0, (c.row?.price ?? 0) + picks.reduce((n, o) => n + (o === c || clash(o.id, c.id) ? 0 : o.row?.price ?? 0), 0) - have);
+  let told = 0;
+  /** Not enough money (Tyler, 2026-12-29): the card and the counter shake, and the counter says how much is missing. */
+  function refuse(c) {
+    shake(c.id === PACK ? c.el.querySelector('.gp-pack') : c.el.querySelector('.gc-front'));
+    shake(cash);
+    shortEl.textContent = `${usd(missing(c))} short`;
+    shortEl.classList.add('on');
+    cash.classList.add('no');
+    told = clock + SHORT_FOR;
+  }
   /** The taxi wears every pick, and the card under the finger in place of whatever it would replace. */
   function wear(id = null) {
     const ids = [...picks.map((c) => c.id).filter((k) => !id || !clash(k, id)), ...(id ? [id] : [])];
@@ -310,10 +328,12 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
       set('.gc-does', does.join(' '));
       set('.gc-warn', warn ?? '');
       set('.gc-price', usd(price));
+      const poor = picks.includes(c) ? 0 : missing(c);
+      c.el.classList.toggle('gc-poor', poor > 0);
       const top = c === deck[0] && !show?.busy;
       c.el.tabIndex = top || picks.includes(c) ? 0 : -1;
       c.el.setAttribute('aria-hidden', String(!top && !picks.includes(c)));
-      c.el.setAttribute('aria-label', `${picks.includes(c) ? 'Take off: ' : ''}${name}, ${usd(price)}. ${does.join(' ')}${warn ? `. ${warn}` : ''}`);
+      c.el.setAttribute('aria-label', `${picks.includes(c) ? 'Take off: ' : ''}${name}, ${usd(price)}. ${does.join(' ')}${warn ? `. ${warn}` : ''}${poor ? `. You are ${usd(poor)} short` : ''}`);
     }
     const n = total();
     payEl.hidden = !picks.length;
@@ -336,6 +356,7 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
   function apply() {
     const c = deck[0];
     if (!c?.row || away() || show) return;
+    if (missing(c)) { refuse(c); return; }
     learned = true;
     if (c.id === PACK) { unwrap(c); return; }
     for (const o of picks.filter((p) => clash(p.id, c.id))) { picks = picks.filter((p) => p !== o); deck.push(o); }
@@ -357,7 +378,6 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
   }
   function unwrap(c) {
     if (paidNow) return;
-    if (c.row.price > have) { shake(c.el.querySelector('.gp-pack')); shake(cash); return; }
     deck = deck.filter((o) => o !== c);
     wear();
     root.classList.add('opening');
@@ -410,11 +430,16 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
     if (drag.kind === 'pack') show?.move({ ...p, tap: drag.tap });
     else if (drag.kind === 'lift') { onDrag(e.clientX - drag.last, true); drag.last = e.clientX; } else if (drag.kind === 'card') {
       const c = drag.card;
+      if (dx > 0 && missing(c)) {
+        const pull = HEAVY.most * (1 - Math.exp(-dx / HEAVY.over));
+        c.go(drag.x0 + drag.gx + pull, p.y + drag.gy, -2 + pull * 0.06, c.full);
+        if (dx > REACH && !drag.told) { drag.told = true; refuse(c); }
+        return;
+      }
       const near = dx > REACH;
       c.go(p.x + drag.gx, p.y + drag.gy, -2 + dx * 0.06, c.full * (near ? 1.06 : 1));
       if (near === drag.near) return;
       drag.near = near;
-      c.el.classList.toggle('gc-try', near);
       ring.classList.toggle('near', near);
       if (c.id !== PACK) wear(near ? c.id : null);
     }
@@ -431,7 +456,6 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
     if (d.kind !== 'card') return;
     const c = d.card;
     c.held = false;
-    c.el.classList.remove('gc-try');
     ring.classList.remove('near');
     // Speed over the last tenth of a second: the last event alone reads zero when the lift comes a beat after it.
     const trail = d.trail.filter(([t]) => e.timeStamp - t < TRAIL);
@@ -439,7 +463,8 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
     const v = trail.length > 1 ? (p.x - trail[0][1]) / Math.max(16, e.timeStamp - trail[0][0]) : 0;
     const side = !up || deck[0] !== c ? 0
       : dx > REACH || (v > FLICK.v && dx > FLICK.d) ? 1 : dx < -REACH || (v < -FLICK.v && dx < -FLICK.d) ? -1 : 0;
-    if (side > 0) apply();
+    // Told once a swipe: the counter has said so already if it was pulled the whole way.
+    if (side > 0) { if (!d.told) apply(); }
     else if (side < 0) next();
     wear();
   };
@@ -517,7 +542,8 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
       move(dt);
       shine();
       const far = drag?.kind === 'card' ? drag.card.x - (drag.x0 + drag.gx) : 0;
-      ring.style.opacity = String(Math.max(0, Math.min(1, (far - 15) / 40)));
+      if (told && clock > told) { told = 0; shortEl.classList.remove('on'); cash.classList.remove('no'); }
+      ring.style.opacity = String(drag?.card && missing(drag.card) ? 0 : Math.max(0, Math.min(1, (far - 15) / 40)));
       if (!away()) pad();
     },
     open(isOpen) {
@@ -527,7 +553,9 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
       listen(isOpen);
       if (!isOpen) return;
       cancelAnimationFrame(counting);
-      cash.classList.remove('hit');
+      cash.classList.remove('hit', 'no');
+      shortEl.classList.remove('on');
+      told = 0;
       show?.stop();
       root.classList.remove('opening');
       for (const c of [...things]) c.drop();

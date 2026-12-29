@@ -5722,14 +5722,18 @@ Opening it costs no load: its shaders are linked with the rest at boot (`warm`).
 - **The menu is a deck of cards** (`game/garagecards.js`; Tyler, 2026-12-25, picked from nine touch prototypes),
   page elements over the picture: a stack on the left with one card on top, its price on a tag over the picture.
   **Left sends the top card to the bottom of the stack, right puts it on the taxi**, past `REACH` or as a flick.
-  Past it the card says TRY IT and the part is already going on; pulled back, it comes off. There is no swipe
+  Past it the part is already going on; pulled back, it comes off. There is no swipe
   back: the deck loops, and the one that was tried "makes it too hard to select a card and apply it".
 - **Nothing is charged until Buy.** What is on the taxi stands small beside the button with the total, a tap puts
-  one back, and any number are paid for at once. Over the player's cash the button says by how much. A part
+  one back, and any number are paid for at once. A part
   whose spot is taken sends the other back to the deck. A drag on the taxi turns the car, and a swipe lets it go at the
   finger's own speed and coast for a few laps (`SPIN` in `game/garageroom.js`; Tyler, 2026-12-28: "less friction so you
   can get a good spin going"). The speed is measured by the frame: a phone sends 60 to 120 touches a second, and counting
   each as a thirtieth let go at a quarter of it.
+- **What you can't afford says so** (Tyler, 2026-12-29: "make it clear you can't buy stuff when the cost is higher than
+  your cash balance"): its price is red, counting what is already on the taxi (`missing` in `game/garagecards.js`).
+  Pulled right it drags heavy and stops short of the taxi (`HEAVY`), then the card and the counter shake and the counter
+  says "$87 short". The card is not grayed out: wanting it is the reason to play another shift.
 - **A part goes on where it can be seen** (Tyler, 2026-12-28): the taxi turns the part's place to the camera first
   (`ANGLE` in `game/garageroom.js`), and only then does the part come down.
 - **The rocket and the magnet are tried out as they land**: a burst of fire out of the back, and the magnet's own blue spark.
@@ -5743,7 +5747,8 @@ Opening it costs no load: its shaders are linked with the rest at boot (`warm`).
   turned down. The app reads the gyroscope without asking. An iPhone's browser shows a permission prompt first, so
   there it is off unless `?tilt=ask`; Android's browser just works. `?tilt=classic` holds the stack still.
 - **The pack is an event** (`game/packopening.js`): it comes up big with the lights down, a finger along its top
-  tears the foil, and two cards burst out face down to be tapped over. They land on top of the deck, at their
+  tears the foil, and two cards burst out face down to be tapped over. Its line is the shift
+  strips' own pulsing "Tap to continue" (`.press-tap`; Tyler, 2026-12-29), and a tap beside the cards turns the next. They land on top of the deck, at their
   normal price. The $20 goes as the foil gives way; a tap well beside a whole pack puts it back for nothing.
 - Left alone before anyone has tried a card on, the top one leans towards the taxi now and then. Keys: left, right,
   down to take the last one off, Enter to pay. The pictures are the taxi's own parts, shot by

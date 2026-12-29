@@ -55,6 +55,10 @@ final class GarageDeck: GarageMenu {
     let frame = (wide: 6.73, tall: 5.96, y: 3.05)
     /// How far right letting go puts it on, and left for the next; or this fast, and at least this far.
     private static let REACH = 70.0, FLICK = (v: 0.35, d: 18.0), TRAIL = 0.11, SLOP = 7.0
+    /// One you can't afford comes no further than this however far it is pulled, as if on a spring.
+    private static let HEAVY = (most: 40.0, over: 120.0)
+    /// Seconds the counter says how much is missing.
+    private static let SHORT_FOR = 1.6
     /// A card sent left goes this far from the stack, then back under it once it no longer overlaps.
     private static let ASIDE = 206.0, CLEAR = 190.0
     static let SHAKE = 0.32
@@ -98,7 +102,11 @@ final class GarageDeck: GarageMenu {
     /// How much of the counter, Exit and the button there is; and of the ring, lit up while a card is over it.
     private(set) var bar = 0.0, ring = 0.0, near = false
     /// When the button, the counter and the pack were last shaken no, in `clock`'s seconds.
-    private(set) var shook = (pay: -9.0, cash: -9.0, pack: -9.0)
+    private(set) var shook = (pay: -9.0, cash: -9.0, pack: -9.0, card: -9.0)
+    /// The card that was shaken, and what the counter says beside it for a while.
+    private(set) weak var refused: DeckCard?
+    private var shortBy = 0.0
+    var shortText: String? { refused != nil && clock - shook.cash < GarageDeck.SHORT_FOR ? "\(usd(shortBy)) short" : nil }
 
     private var have = 0.0, paidNow = false
     private var count: (from: Double, to: Double, at: Double)?
@@ -110,7 +118,7 @@ final class GarageDeck: GarageMenu {
     private enum Grip { case lift, pack, card, pick, none }
     private struct Drag {
         var x0, y0, lastX, gx, gy: Double
-        var tap = true, trail: [(t: Double, x: Double)], kind = Grip.lift, card: DeckCard? = nil
+        var tap = true, told = false, trail: [(t: Double, x: Double)], kind = Grip.lift, card: DeckCard? = nil
     }
     private var drag: Drag?
 
@@ -206,7 +214,7 @@ final class GarageDeck: GarageMenu {
         let hidden = isAway || show?.busy == true
         bar = max(0, min(1, bar + (hidden ? -dt : dt) / 0.3))
         let far = drag?.kind == .card ? drag!.card!.x - (drag!.x0 + drag!.gx) : 0
-        ring = max(0, min(1, (far - 15) / 40))
+        ring = drag?.card.map { missing($0) > 0 } == true ? 0 : max(0, min(1, (far - 15) / 40))
         if let c = count {
             let u = min(1, (clock - c.at) / 0.5)
             cash = (c.from + (c.to - c.from) * u).rounded()
@@ -219,6 +227,18 @@ final class GarageDeck: GarageMenu {
     // MARK: What is on the taxi
 
     private func clash(_ a: String, _ b: String) -> Bool { a != b && partOf(a)?.spot != nil && partOf(a)?.spot == partOf(b)?.spot }
+    /// How many dollars short of putting this one on too, or 0. What it would replace comes off, so that is not counted.
+    func missing(_ c: DeckCard) -> Double {
+        if picks.contains(where: { $0 === c }) { return 0 }
+        return max(0, picks.reduce(c.row.price ?? 0) { $0 + (clash($1.id, c.id) ? 0 : $1.row.price ?? 0) } - have)
+    }
+    /// Not enough money: the card and the counter shake, and the counter says how much is missing.
+    private func refuse(_ c: DeckCard) {
+        shortBy = missing(c)
+        refused = c
+        shook.cash = clock
+        if c.pack { shook.pack = clock } else { shook.card = clock }
+    }
     /// The taxi wears every pick, and the card under the finger in place of whatever it would replace.
     private func wear(_ id: String? = nil) {
         let ids = picks.map { $0.id }.filter { k in id.map { !clash(k, $0) } ?? true } + (id.map { [$0] } ?? [])
@@ -243,6 +263,7 @@ final class GarageDeck: GarageMenu {
     /// Put the top card on the taxi. The pack comes up to be opened instead.
     func apply() {
         guard let c = deck.first, !isAway, show == nil else { return }
+        if missing(c) > 0 { refuse(c); return }
         learned = true
         if c.pack { unwrap(c); return }
         for o in picks where clash(o.id, c.id) {
@@ -266,7 +287,6 @@ final class GarageDeck: GarageMenu {
     func exit() { if !isAway && show?.busy != true { onExit() } }
     private func unwrap(_ c: DeckCard) {
         if paidNow { return }
-        if (c.row.price ?? 0) > have { shook.pack = clock; shook.cash = clock; return }
         deck.removeAll { $0 === c }
         wear()
         show = PackOpening(width: plan.W, height: plan.H, pack: c, calm: calm(), rand: rand,
@@ -313,6 +333,12 @@ final class GarageDeck: GarageMenu {
         drag = d
         if d.kind == .pack { show?.move(x, y) }
         guard d.kind == .card, let c = d.card else { return }
+        if dx > 0 && missing(c) > 0 {
+            let pull = GarageDeck.HEAVY.most * (1 - exp(-dx / GarageDeck.HEAVY.over))
+            c.go(d.x0 + d.gx + pull, y + d.gy, -2 + pull * 0.06, c.full)
+            if dx > GarageDeck.REACH && !d.told { drag?.told = true; refuse(c) }
+            return
+        }
         let over = dx > GarageDeck.REACH
         c.go(x + d.gx, y + d.gy, -2 + dx * 0.06, c.full * (over ? 1.06 : 1))
         if over == c.trying { return }
@@ -341,7 +367,10 @@ final class GarageDeck: GarageMenu {
         let dx = x - d.x0
         let v = trail.count > 1 ? (x - trail[0].x) / max(16, (t - trail[0].t) * 1000) : 0
         if lifted && deck.first === c {
-            if dx > GarageDeck.REACH || (v > GarageDeck.FLICK.v && dx > GarageDeck.FLICK.d) { apply() }
+            if dx > GarageDeck.REACH || (v > GarageDeck.FLICK.v && dx > GarageDeck.FLICK.d) {
+                // Told once a swipe: the counter has said so already if it was pulled the whole way.
+                if !d.told { apply() }
+            }
             else if dx < -GarageDeck.REACH || (v < -GarageDeck.FLICK.v && dx < -GarageDeck.FLICK.d) { next() }
         }
         wear()
@@ -410,7 +439,8 @@ final class GarageDeck: GarageMenu {
         near = false; paidNow = false
         spot = .deck
         idle = 0; bar = 0; ring = 0; turned = (0, 0)
-        shook = (-9, -9, -9)
+        shook = (-9, -9, -9, -9)
+        refused = nil
     }
     func away(_ gone: Bool) {
         isAway = gone
