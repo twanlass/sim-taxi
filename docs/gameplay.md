@@ -1686,7 +1686,7 @@ puts back the dark blurred well and the NES B and A discs.
   - **Which thumb lands first does not matter.** A brake up to 0.45s ahead of the stick (`DRIFT_LEAD`)
     is the same move, and the speed it had cost is given back.
   - **Gas pays.** Held past 0.12s (`DRIFT_HOLD_MIN`, the 🎛 panel's *Drift hold*) and then back on the
-    gas it kicks, once the nose has come round 30° (`DRIFT_HOLD_KICK_DEG`), counted from the start of
+    gas it kicks, **on the garage's [chrome wheels](#parts-on-the-street) only**, once the nose has come round 30° (`DRIFT_HOLD_KICK_DEG`), counted from the start of
     the corner rather than from the brake (`cornerSwept`).
   - **A tap is a brake.** Let go inside 0.12s (0.2s until Tyler, 2026-12-26: "activating a drift
     boost is a little harder now"), the slide ends at once, the gas after it pays nothing,
@@ -1711,7 +1711,13 @@ puts back the dark blurred well and the NES B and A discs.
   facing back; the stick only decides where. It comes out still drifting with the half turn counted, so the gas kicks it as any drift.
   The screech, four-wheel rubber and the bootleg's chirp-and-catch haptic (`uturn`) mark it. Tyler,
   2026-11-29: "Let's bring back the uturn now". A wall cuts it short.
-- **The drift kick** comes out at `DRIFT_CHAIN.exit` times the Loco top (1.4×, 33.9 u/s) for its
+- **The drift kick needs the chrome wheels** (`gear().kick`; Tyler, 2026-12-28: "the chromies item should unlock
+  drifting", then "just Chromies"). Any taxi can slide a corner, and on stock or monster wheels the gas ends the slide the
+  same way, but the car only grips and drives on: no kick, nothing on the meter, and no
+  [Big Air off an arch](river.md#the-drift-launch), which a kick is what carries. The drawbridge and the parked ramp
+  trucks fly without one. `taxi.plainDrifts` counts these, so a thrill seeker who asked for a drift takes one as
+  landed. `?driftboost=classic` pays the kick to every taxi, as does `?garage=classic`, which has no shop.
+- **The kick** comes out at `DRIFT_CHAIN.exit` times the Loco top (1.4×, 33.9 u/s) for its
   carry. It is the game's drift reward, tiers and all: start the next drift within 2.5s of the kick
   ending (a brake press mid-kick ends the kick and starts the next slide) and it comes out a tier
   harder (1.55×, 1.7×); a wall or a drift that runs out breaks the chain. It reuses `taxi.drifts`, so
@@ -3020,6 +3026,8 @@ overtake or a bootleg U-turn +0.5, a drift kick +0.5 per chain tier (so a full c
 (Tyler, 2026-10-23, "if the taxi hits either of these things ... shoot mail everywhere or hot dogs
 everywhere"). The props are in [city.md](city.md#the-post-box-and-the-hot-dog-cart); the hit is
 automatic under Loco Mode on the lane that passes one, which is why it is only worth a half.
+
+**Flattened** (+0.5) is driving over a car on the [monster wheels](#parts-on-the-street), each time.
 
 **Knock Knock** (+0.5) is driving through a [wooden fence](city.md#the-wooden-fences), the first time for
 each one in a run.
@@ -5581,8 +5589,8 @@ They stay on for the run, but for the three strongest, which [wear out in one sh
 | Ram bar `bar` | useful | double the HP, throws cars aside, a quarter of the damage from graveyard walls. **Wears out** | $40 |
 | Hot rod motor `engine` | useful | top speed +18%, pull +35%, gas and Loco both. Loco burns out of its side pipes, one flame each side | $90 |
 | Rocket engine `jet` | useful | Loco Mode alone: top speed another +14%, pull another +60%. Only offered with the motor on | $150 |
-| Chrome wheels `tyres` | useful | a held drift charges a bigger boost | $60 |
-| Monster wheels `monster` | useful | drives over cars and flattens them, for a third of its speed each. **Wears out** | $60 |
+| Chrome wheels `tyres` | useful | unlock the drift's boost, and charge a bigger one the longer it is held | $60 |
+| Monster wheels `monster` | useful | drives over cars and flattens them, for a third of its speed each; each one on a job is +0.5 on the multiplier. **Wears out** | $60 |
 | Boxing glove `glove` | useful | punches cars out of the way. **Wears out** | $60 |
 | Extra life `life` | useful | the wreck's ghost floats up to heaven and a new taxi appears on the spot. **An item**: one use | $100 |
 | Rider magnet `magnet` | useful | riders fly off the curb to the taxi | $100 |
@@ -5951,8 +5959,8 @@ jump comes down on the drift's own first kick (`landingKick`, `game/streetparts.
 bridge or a [ramp truck](traffic.md#the-parked-ramp-trucks), gets the whole kick; a hop off a barricade gets 0.35 s of
 it, and only when taken faster than cruise. In a mode where the route steers, it is the kick's fuel instead.
 
-**The chrome wheels** (`tyres`) turn the handbrake drift into a power slide. Every taxi's drift pays one
-kick when the gas goes back down. With the wheels, a brake held on through the slide keeps charging it
+**The chrome wheels** (`tyres`) turn the handbrake drift into a power slide. They are the only wheels whose drift pays a
+[kick](#steering) when the gas goes back down (Tyler, 2026-12-28; every taxi's paid one before), and a brake held on through the slide keeps charging it
 (`DRIFT_CHARGE`, `game/freedrive.js`): plain sparks off the rear wheels, then blue at 0.25 s, orange at
 0.5 s and pink at 0.8 s, thicker each time with a pop as each lands and a flare of the same colour at each wheel (`game/slidesparks.js`). The kick it
 pays lasts 1.4, 1.9 or 2.5 times as long and is 15, 30 or 50% further over the Loco top, and goes off in
@@ -5991,13 +5999,16 @@ the gas or a drift kick, and a car slid into sideways goes under too (Tyler, 202
   (`ROLL_MIN`), and knocks and stops the taxi like any hit. Cars a street apart are each gone over.
 - **No car costs it HP**, met slowly, on a corner or in the side, cops included, so only a truck or a wall can wreck
   it (Tyler, 2026-12-27: "got wrecked by a car even though I had monster tires"; `charge`).
+- **Each one flattened on a job is a combo move**, "Flattened", +0.5 (`flat`, `game/combometer.js`; Tyler, 2026-12-28:
+  "smashing cars while on run with a rider is what gets you a multiplier, just like the drift boost does"). It is what
+  these wheels have in place of the chrome ones' drift boost, which they do not pay.
 - **Box trucks and the rest of the big vehicles still stop it** and cost what they always did.
 - **Cops go flat too**, and a robo-taxi goes offline and drops its rider, as a ram does.
 - **The flat car gets up again** (Tyler, 2026-12-27). It lies there 2.2 s, rattles for 0.75 s, springs back into shape
   with a hop and drives on from where it lay (`riseAt`, then `unflatten` in `sim/traffic.js`). It stays down while the taxi or another
   car is over it, and goes flat again if it is driven over half way up. The cars behind wait for it (`car.flat` keeps it in its
   lane). Every car does this, the patrol cruiser, the racer, photographers and robo-taxis included
-  (`guestMend` puts a borrowed body back), and one still blocked after 2 s gets up regardless. A photographer stays shaken off. Flattening one is not a combo move.
+  (`guestMend` puts a borrowed body back), and one still blocked after 2 s gets up regardless. A photographer stays shaken off.
 
 They stand the taxi 0.59 higher (`rideHeight`, `geometry/taxi.js`), and it leans half as much again in turns. The
 climb is drawn only: the car drives and collides as if the road were flat. At 3.47 tall it goes under the gas station's

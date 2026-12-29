@@ -24,7 +24,7 @@ let PARTS: [Part] = [
     Part(id: "bar", name: "Ram bar", kind: "useful", cost: 40, does: ["Double the HP", "for one shift"], shift: true),
     Part(id: "engine", name: "Hot rod motor", kind: "useful", cost: 90, does: ["Faster gas,", "faster Loco"]),
     Part(id: "jet", name: "Rocket engine", kind: "useful", cost: 150, does: ["Loco Mode", "on a rocket"], spot: "trunk", short: "rocket", needs: "engine"),
-    Part(id: "tyres", name: "Chrome wheels", kind: "useful", cost: 60, does: ["Hold a drift,", "bigger boost"], spot: "wheels", short: "chrome"),
+    Part(id: "tyres", name: "Chrome wheels", kind: "useful", cost: 60, does: ["Drift out of a", "turn for a boost"], spot: "wheels", short: "chrome"),
     Part(id: "monster", name: "Monster wheels", kind: "useful", cost: 60, does: ["Flatten cars", "for one shift"], spot: "wheels", short: "monsters", shift: true),
     Part(id: "glove", name: "Boxing glove", kind: "useful", cost: 60, does: ["Punches cars", "for one shift"], shift: true),
     Part(id: "magnet", name: "Rider magnet", kind: "useful", cost: 100, does: ["Riders fly off", "the curb to you"], spot: "trunk", short: "magnet"),
@@ -137,12 +137,13 @@ private let SLIP = 2.0
 private let LOCO = 1.14
 private let LOCO_PULL = 1.6
 
-/// What a set of parts does to the drive: multipliers on the stock car's own numbers.
+/// What a set of parts does to the drive: multipliers on the stock car's own numbers. A drift pays its boost on the
+/// chrome wheels alone (`kick`); `-driftboost classic` pays it to every taxi.
 func gearFor(_ parts: PartLevels) -> Gear {
     func on(_ id: String) -> Bool { (parts[id] ?? 0) > 0 }
     return Gear(armor: on("bar") ? 1 : 0, top: on("engine") ? TOP : 1, pull: on("engine") ? PULL : 1,
                 loco: on("jet") ? LOCO : 1, locoPull: on("jet") ? LOCO_PULL : 1,
-                slide: on("tyres"), slip: on("cham") ? SLIP : 1)
+                slide: on("tyres"), kick: on("tyres") || UserDefaults.standard.string(forKey: "driftboost") == "classic", slip: on("cham") ? SLIP : 1)
 }
 
 // game/gasboost.js `gear`: the parts as the gas station's boost leaves them. The hot rod's own step on a

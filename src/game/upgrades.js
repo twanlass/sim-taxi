@@ -21,8 +21,10 @@
  * - The motor raises the gas's top as well as Loco's, so it is felt between corners and not only on the
  *   button.
  * - The rocket engine is Loco Mode alone, faster still and much sooner (`loco`, `locoPull`).
- * - The wheels charge a held drift into a bigger kick (`DRIFT_CHARGE`, game/freedrive.js). They used to be
- *   grip and a tighter circle, which only made the same corner tidier; Tyler wanted power slides.
+ * - The chrome wheels are what makes a drift pay its boost (`kick`; Tyler, 2026-12-28: "just Chromies"), and they
+ *   charge a held one into a bigger kick (`DRIFT_CHARGE`, game/freedrive.js). Any taxi can slide. They used to be
+ *   grip and a tighter circle, which only made the same corner tidier; Tyler wanted power slides. The monster
+ *   wheels do not: they already smash cars, and each one flattened on a job steps the multiplier instead.
  * - The chameleon paint runs both of a cop's lose-the-taxi clocks at `SLIP` times the speed
  *   (game/patrol.js), and comes in a new set of colours every shift. It used to hold every rider's clock
  *   longer, which had nothing to do with being painted.
@@ -64,10 +66,10 @@ export const PARTS = Object.freeze([
     about: 'Quicker off the line, and a higher top speed. Loco Mode is faster too.', built: true },
   { id: 'jet', name: 'Rocket engine', kind: 'useful', cost: 150, does: ['Loco Mode', 'on a rocket'], spot: 'trunk', short: 'rocket', needs: 'engine',
     about: 'A rocket sunk into a steel trunk. It fires with Loco Mode, and paints your hood red.', built: true },
-  { id: 'tyres', name: 'Chrome wheels', kind: 'useful', cost: 60, does: ['Hold a drift,', 'bigger boost'], spot: 'wheels', short: 'chrome',
-    about: 'Keep holding a drift and the sparks change color. The longer you hold it, the bigger the boost.', built: true },
+  { id: 'tyres', name: 'Chrome wheels', kind: 'useful', cost: 60, does: ['Drift out of a', 'turn for a boost'], spot: 'wheels', short: 'chrome',
+    about: 'Brake through a turn, then hit the gas for a boost. The longer you hold the drift, the bigger it gets.', built: true },
   { id: 'monster', name: 'Monster wheels', kind: 'useful', cost: 60, does: ['Flatten cars', 'for one shift'], spot: 'wheels', short: 'monsters', shift: true,
-    about: 'Flattens any car, but not trucks. They wear out in one shift, and your old wheels go back on.', built: true },
+    about: 'Flatten cars on a job to build your multiplier. Not trucks. They wear out in one shift.', built: true },
   { id: 'glove', name: 'Boxing glove', kind: 'useful', cost: 60, does: ['Punches cars', 'for one shift'], shift: true,
     about: 'Punches the car in front out of your way before you hit it. Wears out in one shift.', built: true },
   { id: 'magnet', name: 'Rider magnet', kind: 'useful', cost: 100, does: ['Riders fly off', 'the curb to you'], spot: 'trunk', short: 'magnet',
@@ -232,7 +234,7 @@ export function gearFor({ bar, engine, jet, tyres, cham }) {
   return {
     armor: bar ? 1 : 0, top: engine ? TOP : 1, pull: engine ? PULL : 1,
     loco: jet ? LOCO : 1, locoPull: jet ? LOCO_PULL : 1,
-    slide: Boolean(tyres), slip: cham ? SLIP : 1,
+    slide: Boolean(tyres), kick: Boolean(tyres), slip: cham ? SLIP : 1,
   };
 }
 
