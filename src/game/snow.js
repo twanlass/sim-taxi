@@ -287,7 +287,7 @@ export function createSnow({ pin = null, held = false, clear = true } = {}) {
         // Thinned to the moment's share between gusts; faded into the ground rather than cut off.
         vAlpha = (0.6 + 0.4 * seed.z) * smoothstep(0.0, 2.5, p.y) * clear;
         // Only around and behind a spreading snow's edge, a little ahead of where it lies (0.12 of
-        // depth is 10 units at the weather's rate), so it is seen falling before it settles.
+        // depth is ~80 units at the weather's rate), so it is seen falling before it settles.
         float near = uSnowFront.z > 0.0
           ? smoothstep(-0.12, 0.04, uSnow.x - uSnowFront.z * length(p.xz - uSnowFront.xy)) : 1.0;
         if (fract(seed.w * 91.7 + seed.x * 37.3) > uDensity * near) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);

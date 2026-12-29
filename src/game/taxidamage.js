@@ -227,6 +227,7 @@ export function createTaxiDamage({
   let lastV = 0;
   let flashT = Infinity;
   let pulseT = -1;              // s into the repair-me pulse, −1 while the car does not need it
+  let mended = false;           // shown as good as new without being it (`preview`), so nothing beats
   let grime = 0;
   let steamIn = 0;
 
@@ -349,6 +350,29 @@ export function createTaxiDamage({
   }
 
   /**
+   * The red on the paint, a frame on: the hit's flash, then the repair-me pulse. On its own because the
+   * garage has to run it too: the sim (and `update` with it) stands still in there, and a car that drove
+   * in mid-beat stayed solid red for the whole visit.
+   */
+  function flash(dt) {
+    if (classic) return;
+    // Two red pulses, sin² over two half-cycles of FLASH_TIME.
+    if (flashT < FLASH_TIME) {
+      flashT += dt;
+      const s = Math.sin(Math.PI * 2 * Math.min(1, flashT / FLASH_TIME));
+      damage.setFlash?.(flashT < FLASH_TIME && !mended ? FLASH_PEAK * s * s : 0);
+      // The hit's own flash has the paint; the pulse opens on its rest once that is done.
+      if (pulseT >= 0) pulseT = PULSE_GAP + PULSE_BEAT;
+    } else if (pulse && hits && !mended && fraction() <= CRITICAL) {
+      pulseT = pulseT < 0 ? 0 : pulseT + dt;
+      damage.setFlash?.(criticalPulse(pulseT));
+    } else if (pulseT >= 0) {
+      pulseT = -1;
+      damage.setFlash?.(0);
+    }
+  }
+
+  /**
    * Once a frame, after the sim has written the taxi's transform — the lean and the rattle are
    * added on top of it, and it is rewritten from scratch next frame, so nothing accumulates.
    */
@@ -365,20 +389,7 @@ export function createTaxiDamage({
     lastV = v;
 
     if (!classic) {
-      // Two red pulses, sin² over two half-cycles of FLASH_TIME.
-      if (flashT < FLASH_TIME) {
-        flashT += dt;
-        const s = Math.sin(Math.PI * 2 * Math.min(1, flashT / FLASH_TIME));
-        damage.setFlash?.(flashT < FLASH_TIME ? FLASH_PEAK * s * s : 0);
-        // The hit's own flash has the paint; the pulse opens on its rest once that is done.
-        if (pulseT >= 0) pulseT = PULSE_GAP + PULSE_BEAT;
-      } else if (pulse && hits && fraction() <= CRITICAL) {
-        pulseT = pulseT < 0 ? 0 : pulseT + dt;
-        damage.setFlash?.(criticalPulse(pulseT));
-      } else if (pulseT >= 0) {
-        pulseT = -1;
-        damage.setFlash?.(0);
-      }
+      flash(dt);
       if (tint) {
         const want = hits ? GRIME_FIRST + (1 - GRIME_FIRST) * (1 - fraction()) : 0;
         grime += (want - grime) * Math.min(1, dt * GRIME_EASE);
@@ -457,6 +468,7 @@ export function createTaxiDamage({
 
   function reset() {
     hits = 0;
+    mended = false;
     lamps.clear();
     mirrorsOff.clear();
     boot.angle = BOOT_REST;
@@ -476,6 +488,7 @@ export function createTaxiDamage({
 
   /** Show the car mended without mending it (the garage, trying a repair on), or as it really is again. */
   function preview(on) {
+    mended = on;
     damage.reset();
     if (on) return;
     for (const s of mirrorsOff) damage.setMirror?.(s, false);
@@ -489,7 +502,7 @@ export function createTaxiDamage({
   }
 
   return {
-    hit, scuff, update, reset, tier, preview, smoke,
+    hit, scuff, update, reset, tier, preview, smoke, flash,
     bootAngle: () => boot.angle,
     hoodAngle: () => (hood.open ? hood.angle : null),
     lampAngle: (end, s) => lamps.get(`${end},${s}`)?.angle ?? null,
