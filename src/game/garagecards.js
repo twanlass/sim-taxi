@@ -2,6 +2,7 @@ import { partOf } from './upgrades.js';
 import { cardPicture as picture } from './itemslot.js';
 import { usd } from './garagebill.js';
 import { PACK_CSS, createOpening, packHtml } from './packopening.js';
+import { BACK_CSS, aimBack, foilBack, peelBack } from './cardback.js';
 import { tornSheet } from './newsprint.js';
 import { PALETTE } from '../palette.js';
 
@@ -146,6 +147,7 @@ const CSS = `
 #garage-ui .gc-shake { animation: gc-shake .32s ease-out; }
 @keyframes gc-shake { 20% { translate: 9px 0; } 45% { translate: -7px 0; } 70% { translate: 4px 0; } }
 ${PACK_CSS}
+${BACK_CSS}
 @media (prefers-reduced-motion: reduce) { #garage-ui *, #garage-ui { animation: none !important; transition: none !important; } }
 body.in-garage > :not(#garage-ui, canvas, #wipe, script, style) { visibility: hidden; }
 `;
@@ -311,6 +313,7 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
    * in the hand or the pack itself is moved, and then its colors and its glare run across it by that much.
    */
   function shine() {
+    shineBacks();
     const c = deck.find((o) => o.id === PACK) ?? things.find((o) => o.id === PACK);
     if (!c) return;
     const x = spun.y + c.r + (c.x - plan.deck.x) * 0.12;
@@ -322,6 +325,21 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
     const [turn, glare] = look.split(' ');
     holo.style.setProperty('--turn', turn);
     holo.style.setProperty('--glare', glare);
+  }
+
+  /**
+   * The cards out of the pack have the same foil on their backs, and the same rule. Their slow bob in the air is not
+   * the player moving them, so their height is left out of it: only going sideways, tilting and turning over count.
+   */
+  function shineBacks() {
+    for (const c of things) {
+      if (c.flip === undefined) continue;
+      if (c.flip === 1) { peelBack(c.el); delete c.flip; continue; }
+      const tip = spun.y + c.r + c.flip * 60;
+      const off = c.x - plan.W / 2;
+      // Side by side they are different colors, but both rest with the glare near the middle, where it shows.
+      aimBack(c.el, (tip + off * 0.12) * 4 + spun.x * 3, 0.5 + 0.5 * Math.sin((tip + off * 0.02 + spun.x * 0.6) * 0.07));
+    }
   }
 
   // --- what is on the taxi
@@ -631,7 +649,7 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
       const shown = things.filter((c) => deck.includes(c) || picks.includes(c));
       const fresh = list.filter((r) => !shown.some((c) => c.id === r.id) && !(r.id === PACK && show)).map((r) => make(r.id));
       for (const c of things) c.row = row(c) ?? c.row;
-      if (show?.phase === 'burst') show.deal(fresh);
+      if (show?.phase === 'burst') { for (const c of fresh) foilBack(c.el); show.deal(fresh); }
       else { deck.push(...fresh); if (!away()) for (const c of fresh) c.from = clock + 0.3; }
       words();
       cash.textContent = usd(have);
