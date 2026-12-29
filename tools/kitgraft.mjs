@@ -21,7 +21,7 @@
  * A name the kit already has is refused: re-bake instead. The next full bake carries the same nodes
  * in the ordinary way, and nothing in the app can tell the difference.
  *
- * The mohawk's hair goes in straight, as kit.mjs has it, since the app bends it itself.
+ * The mohawk's hair and the fez's tassel go in straight, as kit.mjs has it, since the app bends them itself.
  *
  * Needs a dev server and Playwright on NODE_PATH, as kit.mjs does.
  */
@@ -60,9 +60,10 @@ const fitted = await page.evaluate(async (ids) => {
   const { traffic, scene } = window.__taxi;
   const { dogEarGeometry, dogTongueGeometry } = await import('/src/geometry/dogears.js');
   const { crestGeometry } = await import('/src/geometry/mohawk.js');
+  const { tasselGeometry } = await import('/src/geometry/fez.js');
   const bends = {
     'taxi-part-dog-ear-left': () => dogEarGeometry(-1), 'taxi-part-dog-ear-right': () => dogEarGeometry(1),
-    'taxi-part-dog-tongue': dogTongueGeometry, 'taxi-part-mohawk-crest': crestGeometry,
+    'taxi-part-dog-tongue': dogTongueGeometry, 'taxi-part-mohawk-crest': crestGeometry, 'taxi-part-fez-tassel': tasselGeometry,
   };
   const taxi = scene.getObjectByName('taxi');
   // What a part puts on the taxi beside itself, and the part it has to be on with to do it.

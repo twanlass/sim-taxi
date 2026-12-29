@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { DISCO_R } from '../geometry/rooftoys.js';
 import { dogIdle } from '../geometry/dogears.js';
 import { SPIKE_COUNT } from '../geometry/mohawk.js';
+import { fezIdle } from '../geometry/fez.js';
 import { createSparkles } from './sparkles.js';
 import { jetLit } from './jet.js';
 import { PARTS } from './upgrades.js';
@@ -99,6 +100,11 @@ export function wearSplashPart(taxi, id, at) {
     // The plate flaps up as it lands, and the nozzle has a look out as it burns away. Nothing pours.
     oil: (p) => taxi.poseOil({ flip: Math.min(1, 0.35 * p.up + 0.7 * Math.abs(p.ring) + p.drag), out: p.drag }),
     disco: (p, t) => taxi.spinDisco(t * 2.6),
+    // Bolted down, so it only rattles.
+    skis: (p) => {
+      part.position.y = y + 0.05 * p.hop;
+      part.rotation.z = 0.045 * p.ring + 0.03 * p.drag;
+    },
     // The halo is on nothing: it is left behind by the fall and the launch, and catches the car up.
     life: (p) => {
       part.position.set(x - 0.5 * p.drag, y + 0.5 * p.up - 0.22 * p.ring, 0);
@@ -141,6 +147,16 @@ export function wearSplashPart(taxi, id, at) {
       back: -0.18 * p.up + 0.3 * p.ring + (0.8 - 0.035 * n) * p.drag + 0.06 * p.drag * Math.sin(t * 23 - n * 0.9),
       side: 0.22 * p.ring * Math.sin(n * 1.7),
     })));
+  };
+  // The tassel is up over the hat on the way down, swings round as it lands, and is out behind as it goes.
+  moves.fez = (p, t) => {
+    hat(p);
+    const still = fezIdle(t);
+    taxi.setFez({
+      yaw: still.yaw + 1.1 * p.ring + (Math.PI - 2.2) * p.drag + 0.14 * p.drag * Math.sin(t * 13),
+      lift: still.lift + 1.6 * p.up + 0.5 * Math.abs(p.ring) + (1.1 + 0.12 * Math.sin(t * 21)) * p.drag,
+      trail: 0.25 * p.ring,
+    });
   };
   const move = moves[id] ?? (PARTS.find((q) => q.id === id)?.spot === 'hat' ? hat : null);
   return (t, pose) => move?.(splashPartPose(t, at), t, pose);

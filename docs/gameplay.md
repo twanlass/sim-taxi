@@ -5588,28 +5588,30 @@ They stay on for the run, but for the three strongest, which [wear out in one sh
 | Chameleon `cham` | fun | cops lose the taxi twice as fast; new colours every shift | $75 |
 | Roof goose `goose` | fun | honks, and its squawk stuns whoever chases you | $40 |
 | Disco ball `disco` | fun | the sidewalks dance | $8 |
+| Ski rack `skis` | fun | a roof rack and a pair of skis | $8 |
 | Paint exhaust `paint` | fun | paints every street the taxi drives, in a new color every shift | $25 |
 | Sombrero `sombrero` | fun | a very big hat | $8 |
 | Snow beanie `beanie` | fun | a woolly hat with a pom-pom | $8 |
 | Cowboy hat `cowboy` | fun | a brown hat with a sheriff's star | $8 |
 | Dog ears `dog` | fun | a hat with floppy ears, and a tongue out from under the hood | $8 |
 | Mohawk `mohawk` | fun | a shaved, studded head with seven pink spikes | $8 |
+| Fez `fez` | fun | a red Moroccan fez with a tassel that swings | $8 |
 | The pack | one a break | two more parts in the deck | $20 |
 
 The stock and the draw are `game/upgrades.js`, with the reasons for each effect's shape. What matters:
 
-- **Only a `built` part is ever offered**, so nothing is sold that does nothing. All twenty are built. (The hats do nothing on purpose.)
+- **Only a `built` part is ever offered**, so nothing is sold that does nothing. All of them are built. (The hats and the ski rack do nothing on purpose.)
 - **One offer stands for a whole break** (a shift in Arcade, a day in Story). Driving out and back in
   shows the same parts, less what was bought, so the only way to new ones is the pack, once.
-- **The hats share one ticket in the draw**, and a deck never holds two. They do nothing, so with a ticket each four
-  in nine of the fun cards would be a hat; sharing, it is one in six.
+- **The hats share one ticket in the draw**, and a deck never holds two. They do nothing, so with a ticket each five
+  in eleven of the fun cards would be a hat; sharing, it is one in seven.
 - **Short of one kind, the other fills in**, and with nothing new left to put in it there is no pack.
 - **The classic menus still roll dice** (`createTaxiParts(store, { pack: false })`): two useful parts and two fun,
   and $20, then $20 more each time, swaps them for four others.
-- **The back of the roof holds one part** (Tyler, 2026-12-25): the goose or the disco ball (`spot` in the
+- **The back of the roof holds one part** (Tyler, 2026-12-25): the goose, the disco ball or the ski rack (`spot` in the
   stock). **So does the trunk:** the rider magnet, the ejector seat, the rear spoiler or the rocket engine, which are bolted to the same lid.
   **It rides on one set of wheels:** the chrome ones or the monster ones.
-  **And a taxi wears one hat:** the sombrero, the snow beanie, the cowboy hat or the dog ears or the mohawk.
+  **And a taxi wears one hat:** the sombrero, the snow beanie, the cowboy hat, the dog ears, the mohawk or the fez.
   Buying one takes off whichever is there, with no refund, and that one can be offered again. The card says so
   in red first ("Replaces goose"), and trying one on lifts the old one off until the next card. `?parts=all` puts the chrome wheels, the goose, the magnet, the sombrero and the oil on; of a list, the last named wins.
 - **A part that wears out only covers what was there**: the chrome wheels go back on when the monster ones are spent, so
@@ -5632,7 +5634,7 @@ The stock and the draw are `game/upgrades.js`, with the reasons for each effect'
   with being painted.
 
 - **The first visit of a run can always buy something** (Tyler, 2026-12-27). A cleared shift 1 promises only one ride's
-  pay, and the shortest ride pays $8, so that is what the hats and the disco ball cost (`STARTER`), and the first deck's
+  pay, and the shortest ride pays $8, so that is what the hats, the disco ball and the ski rack cost (`STARTER`), and the first deck's
   fun card is always one of them. The perfect headless player, landing no combos, comes to that first visit with a median
   $11 at cruise and $62 holding Loco, and to the second with $68 and $177.
 
@@ -6028,7 +6030,7 @@ button have a plainer drawing of one. **It is [an item](#the-item-slot): the pla
 over whatever paint is on, and leaves the same way (`setWash` in `geometry/taxiparts.js`). The checkers, the sign and the chrome
 stay, so it still reads as the player's. While it runs the lens flashes, two red beams sweep round, and every car on the taxi's street, both ways, pulls onto the kerb and stops until the taxi is by
 ([traffic.md](traffic.md#pulling-over-for-the-fake-siren) has the rule, and who doesn't move). Under a hat it goes on top of
-the crown, with no cord (on the mohawk, a smaller one on the shaved side of the head); beside a goose or a disco ball it is a smaller light over the driver's door.
+the crown, with no cord (on the mohawk, a smaller one on the shaved side of the head); beside a goose or a disco ball it is a smaller light over the driver's door, and over the other door beside the skis.
 
 **Real cops fall for it, always** (Tyler, 2026-12-28, picking it over a cover you can blow). While it runs no patrol spots the
 taxi, on Loco or not, and none takes over from the getaway at the robber's drop-off (`taxi.fakeSiren` in `game/patrol.js`). It
@@ -6061,6 +6063,11 @@ over the rear window. The taxi sign keeps its place. Riders on the kerb and the 
 It throws no light on the street ([history](gameplay-history.md#the-disco-balls-light-spots-2026-12-25)), and no
 beams are drawn through the air: Tyler ruled out god rays.
 
+**The ski rack** (`skis`, `geometry/skirack.js`; Tyler, 2026-12-28) does nothing. It is the ambient camper's own rack and
+pair of skis, cut to the taxi's roof: two bars, one each side of the taxi sign, which goes on popping up between them,
+and the skis at the driver's edge, tips to the back, where they miss it. A hat stands on top of the clamps, and in the
+ejector seat goes on the headrest as ever. The Santa hat comes off for it.
+
 **The paint exhaust** (`paint`, `game/painttrail.js`; Tyler, 2026-12-27: "paint exhaust (splatoon style)") lays a
 wet stripe of paint wherever the taxi drives, so by the end of a shift the city shows where it has been. Two
 chrome pipes at the back bumper (`geometry/paintpipe.js`) spit blobs that splat where they land, Loco Mode makes the
@@ -6074,7 +6081,7 @@ snow, stays for the whole shift, and changes nothing about how anything drives. 
 (`slip` in `game/patrol.js`) and the getaway's heat (`game/robbery.js`), and comes in a new set of colours each shift (`COATS`,
 `geometry/taxiparts.js`).
 
-**The hats** (`sombrero`, `beanie`, `cowboy`, `dog`, `mohawk`; `HATS` in `geometry/rooftoys.js`) do nothing, and all cost the same, since
+**The hats** (`sombrero`, `beanie`, `cowboy`, `dog`, `mohawk`, `fez`; `HATS` in `geometry/rooftoys.js`) do nothing, and all cost the same, since
 nothing else sets them apart. One is worn at a time. It goes on top of whatever is up there: the goose's
 head, the ball, the ejector seat's headrest (or the head of whoever is in it), or the bare roof
 (`dressRoof`, `geometry/taxi.js`). The goose slides the taxi sign
@@ -6112,6 +6119,13 @@ its own root on the CPU (`bendCrest`), and `game/mohawk.js` is what bends them, 
 They are swept back by speed, thrown over in turns, and stand on end in the air. The ones at the nape are looser, so a turn runs
 down the crest as a wave. On the ejector seat it faces backward and so bends the other way. Seven fat spikes and not a full fan:
 at play zoom the gaps between them are what says mohawk.
+
+**The fez** (`fez`; Tyler, 2026-12-28: "moroccan fez hat") is a hat like the others and does nothing either, but its tassel
+swings. The red felt is `fezGeometry` in `geometry/rooftoys.js`; the cord and the black silk tassel are `geometry/fez.js`, one
+strap bent to a curve every frame (`flexTo`), and `game/fez.js` swings it, off the same springs as the glove and the magnet.
+A pose is which way round the edge it hangs and how far out, so it slides round the hat and never goes through it (the probe
+measures that). It hangs by the right rear at a stop, trails behind at speed, goes to the outside of a turn and forward under
+the brakes, and flies up off jumps. At speed it leans out and droops: any straighter and it read as a microphone on a boom.
 
 ## Repairs at the depot
 
