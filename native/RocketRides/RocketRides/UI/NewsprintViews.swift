@@ -76,7 +76,7 @@ private struct TearRng {
 @MainActor enum TornPaper {
     /// Room round a sheet for its fibres and the tear's wander.
     static let BLEED: CGFloat = 14
-    private struct Key: Hashable { var w: CGFloat, h: CGFloat, colour: UInt32, seed: UInt32, dots: Bool, scale: CGFloat }
+    private struct Key: Hashable { var w: CGFloat, h: CGFloat, colour: UInt32, seed: UInt32, dots: CGFloat?, scale: CGFloat }
     private static var cache: [Key: UIImage] = [:]
 
     /// The outline of a torn strip `w` x `h`, grown by `d`: a wander along the long sides, rougher at the ends.
@@ -102,9 +102,10 @@ private struct TearRng {
         return path
     }
 
-    /// `tornSheet`, painted once: the strips move every frame and their paper does not change.
-    static func sheet(_ w: CGFloat, _ h: CGFloat, _ colour: UInt32, _ seed: UInt32, dots: Bool, k: CGFloat) -> UIImage {
-        let key = Key(w: w, h: h, colour: colour, seed: seed, dots: dots, scale: k)
+    /// `tornSheet`, painted once: the strips move every frame and their paper does not change. The halftone starts
+    /// `dotsFrom` down, below the masthead.
+    static func sheet(_ w: CGFloat, _ h: CGFloat, _ colour: UInt32, _ seed: UInt32, dots: Bool, dotsFrom: CGFloat = 33, k: CGFloat) -> UIImage {
+        let key = Key(w: w, h: h, colour: colour, seed: seed, dots: dots ? dotsFrom : nil, scale: k)
         if let hit = cache[key] { return hit }
         if cache.count > 16 { cache.removeAll() }
         let size = CGSize(width: (w + 2 * BLEED) * k, height: (h + 2 * BLEED) * k)
@@ -120,7 +121,7 @@ private struct TearRng {
             guard dots else { return }
             // The halftone: a 7 px screen at 35 degrees, thickening toward the right end, below the masthead.
             c.addPath(face); c.clip()
-            c.clip(to: CGRect(x: -BLEED, y: 33, width: w + 2 * BLEED, height: h))
+            c.clip(to: CGRect(x: -BLEED, y: dotsFrom, width: w + 2 * BLEED, height: h))
             let ink = UIColor(Color(hex: Press.ink)), cosA = cos(35 * CGFloat.pi / 180), sinA = sin(35 * CGFloat.pi / 180)
             let reach = Int((w + h) / 7) + 2
             for i in -reach...reach {
@@ -128,7 +129,7 @@ private struct TearRng {
                     let u = 7 * CGFloat(i) + 3.5, v = 7 * CGFloat(j) + 3.5
                     let x = u * cosA - v * sinA, y = u * sinA + v * cosA
                     let a = 0.533 * min(1, (x / w - 0.62) / 0.38)
-                    if a <= 0 || x > w + 4 || y < 30 || y > h + 4 { continue }
+                    if a <= 0 || x > w + 4 || y < dotsFrom - 3 || y > h + 4 { continue }
                     c.setFillColor(ink.withAlphaComponent(a).cgColor)
                     c.fillEllipse(in: CGRect(x: x - 2.1, y: y - 2.1, width: 4.2, height: 4.2))
                 }

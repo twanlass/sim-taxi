@@ -32,7 +32,7 @@ import * as THREE from 'three';
 import { HALF_SPAN_X, HALF_SPAN_Z, PITCH, RIVER_EXTRA } from '../src/city/grid.js';
 import { makeRng } from '../src/util/rng.js';
 import { createLayout } from '../src/city/layout.js';
-import { createTraffic, TRUCK_CHANCE, CLASSIC_CHANCE, setBridgeStunt, placeCar } from '../src/sim/traffic.js';
+import { createTraffic, TRUCK_CHANCE, CLASSIC_CHANCE, setBridgeStunt, setParkedRigs, placeCar } from '../src/sim/traffic.js';
 import { createFreeDrive, headingToStick } from '../src/game/freedrive.js';
 import { createBoost, BOOST_DURATION } from '../src/game/boost.js';
 import { gearFor } from '../src/game/upgrades.js';
@@ -469,6 +469,12 @@ const scriptsSource = {
     { arch: 1, v: 24 }, { arch: 1, v: 31, north: true }, { arch: 4, v: 37 }, { arch: 4, v: 28, north: true }, { arch: 1, v: 20, kick: 0 },
     { deg: 43, rate: 15.4, v: 8.7, from: 21.4, north: true }, { deg: 43, rate: 15.4, v: 8.7, from: 1.1 },   // too slow: the arms stop it
   ]),
+  // The parked ramp trucks: up the bed and off it down its lane, faster, slanting in, with a kick in hand; too
+  // slow for it (the truck is a wall), past it by the centreline, and into its flank. The toes are game.json's.
+  ramptrucks: ramps([
+    { back: 16, v: 18 }, { rig: 1, back: 20, v: 30, off: 1.6 }, { back: 12, v: 24, yaw: 168, off: -1.4 }, { rig: 1, back: 10, v: 26, kick: [1.5, 31] },
+    { back: 6, v: 3, pedal: null }, { back: 16, v: 22, off: -3.4 }, { rig: 1, back: -5, off: -5, v: 14, yaw: -90 }, { back: 14, v: 26, yaw: 150, off: -4 },
+  ]),
   // The wheel taken away and handed back: a scripted route's hold (`live` false, the traffic model
   // drives the taxi down its lane), then a cut scene's (`staged`), each picked up again on the stick.
   handoff: {
@@ -506,6 +512,17 @@ function jumps(list) {
     bridge.push({ t: t + 4, phase: 'open', barred: false });
   });
   return { seconds: list.length * 5, start: steps[0].place, steps, bridge };
+}
+
+/** One run at a parked ramp every five seconds: put down `back` short of the toe and `off` its middle, at `v`. */
+function ramps(list) {
+  const plan = JSON.parse(readFileSync(GAME, 'utf8')).rampTrucks;
+  const steps = list.flatMap(({ rig = 0, back, off = 0, v, yaw = W, pedal = 'gas', kick = null }, k) => {
+    const p = plan[rig];
+    return [{ t: k * 5, place: { x: p.x - p.dx * back - p.dz * off, z: p.z - p.dz * back + p.dx * off, yaw: (yaw * Math.PI) / 180, v }, aim: yaw, pedal,
+      ...(kick && { kick }) }, { t: k * 5 + 4, pedal: null, aim: null }];
+  });
+  return { seconds: list.length * 5, start: steps[0].place, steps };
 }
 
 function compile(name, src) {
@@ -670,6 +687,9 @@ function run(script, { summary = false, pilot = null } = {}) {
   const boost = createBoost();
   const bridge = game.drawbridge ? scriptedBridge(game.drawbridge, script.bridge) : null;
   setBridgeStunt(bridge?.stunt ?? null);
+  // The parked ramp trucks: traffic goes round them, and the taxi up them.
+  const ramps = game.rampTrucks.map((p, k) => ({ ...p, capsule: game.capsules.find((c) => c.rig === k) }));
+  setParkedRigs(game.rampTrucks.map(({ lane, s0, s1 }) => ({ lane, s0, s1 })));
 
   let stick = null;      // { dx, dy, len } as game/joystick.js `vector()`
   let pedal = null;
@@ -684,6 +704,7 @@ function run(script, { summary = false, pilot = null } = {}) {
     boxes: game.boxes,
     posts: game.posts,
     capsules: game.capsules,
+    ramps,
     locoHeld: () => boost.isActive() && !taxi.staged,
     gasHeld: () => boost.state.held && !taxi.staged,
     breakables: graveWall,

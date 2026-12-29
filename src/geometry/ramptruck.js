@@ -3,8 +3,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bakeColor, setFinish, propMaterial, FINISH, srcTag } from '../util/geo.js';
 import { PALETTE, color } from '../palette.js';
 import { hazardPlate } from './bridge.js';
+import { beaconHousing, beaconLamp } from './garbage.js';
 import { wheelAnchors, wheelGeometry } from './wheels.js';
-import { truckCabGeometry, TRUCK_LEN, TRUCK_W, TRUCK_CHASSIS_TOP } from '../sim/traffic.js';
+import { truckCabGeometry, TRUCK_LEN, TRUCK_W, TRUCK_CHASSIS_TOP, TRUCK_ROOF } from '../sim/traffic.js';
 
 // The parked flatbed with its bed let down behind it, like a flatbed tow truck's (Tyler, 2026-12-28: "the
 // existing flatbed truck. But make the bed tilted like a ramp"). The cab and chassis are the fleet's
@@ -30,6 +31,9 @@ export const RAMP_LEN = 5.8;
 export const LIP_Y = RAMP_LEN * SLOPE;
 export const RAMP_TH = Math.atan(SLOPE);
 
+// The garbage truck's amber beacon, on the cab roof (Tyler, 2026-12-29: "a nice signal that it's stationary + call
+// to action for players"). Bigger than on the garbage truck, since it has to be found from across the screen.
+const BEACON_SCALE = 1.5;
 /** The truck's own middle, from the toe. */
 const TRUCK_X = TAIL_RUN + TRUCK_LEN / 2;
 /** From the toe to the front bumper. */
@@ -106,6 +110,8 @@ export function tiltedBedGeometry(lean = 1) {
     g.translate(TOE, slopeY(TOE), 0);
     parts.push(setFinish(g, FINISH.MATTE));
   }
+  // The beacon's housing rides with the bed: one mesh, and the cab's is tinted.
+  parts.push(setFinish(beaconHousing(TRUCK_X + TRUCK_ROOF.x, TRUCK_ROOF.y, BEACON_SCALE), FINISH.MATTE));
   const flat = parts.map((p) => {
     const g = p.index ? p.toNonIndexed() : p;
     g.deleteAttribute('uv');
@@ -135,5 +141,8 @@ export function createRampTruckMesh(lean = 1) {
     add(wheelGeometry(), body, TRUCK_X + a.x, a.y, a.z);
   }
   add(tiltedBedGeometry(lean), propMaterial()).name = 'ramp-truck-bed';
+  const lamp = beaconLamp(TRUCK_X + TRUCK_ROOF.x, TRUCK_ROOF.y, BEACON_SCALE);
+  lamp.name = 'ramp-truck-beacon';
+  group.add(lamp);
   return group;
 }

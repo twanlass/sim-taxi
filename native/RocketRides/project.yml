@@ -48,7 +48,7 @@ targets:
         buildPhase: resources
       - path: Data/splashscene.json
         buildPhase: resources
-      # The pictures on the garage's cards (`node tools/shopcards.mjs`), the web's own files as the folder
+      # The pictures on the garage's cards (`node tools/shopcards.mjs`, `tools/itempictures.mjs`), the web's own files as the folder
       # `garage/`.
       - path: ../../assets/garage
         type: folder
@@ -108,6 +108,8 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         # As ios/SimTaxi/Info.plist: no export-compliance question on every TestFlight upload.
         ITSAppUsesNonExemptEncryption: false
+        # "Save Video" in the share sheet the highlight reel opens (UI/ReelShare.swift): without it that tap ends the app.
+        NSPhotoLibraryAddUsageDescription: Saves your highlight reel to your photo library.
         # Black, as the startup screen's void (palette.js splashVoid): a cold start goes launch screen,
         # word, game without a flash of the system background (docs/native.md, "The startup screen").
         UILaunchScreen:

@@ -20,6 +20,8 @@ final class DeckCard {
     /// Coming back from the bottom of the stack to the top of it (`GarageDeck.previous`): behind the others until it is clear.
     var under = false
     var to: (x: Double, y: Double, r: Double, s: Double)
+    /// How much shade is on it: with no edge to a card, the ones further down the stack are told apart by it.
+    var shade = 0.0
     /// Over the taxi, far enough that letting go puts it on.
     var trying = false
     /// Face up at 1 and face down at 0, for a card out of the pack.
@@ -47,10 +49,10 @@ final class DeckCard {
 
 final class GarageDeck: GarageMenu {
     static let PACK = "pack", STAGE = 390.0
-    static let CARD = (w: 264.0, h: 368.0)
+    static let CARD = (w: 258.0, h: 334.0)
     /// Scales: the card on top, the pack there, and one that is on the taxi.
-    static let TOP = 0.7, PACK_TOP = 0.588, PICK = 0.21
-    let frame = (wide: 7.0, tall: 6.2, y: 2.98)
+    static let TOP = 0.75, PACK_TOP = 0.572, PICK = 0.21
+    let frame = (wide: 6.73, tall: 5.96, y: 3.05)
     /// How far right letting go puts it on, and left for the next; or this fast, and at least this far.
     private static let REACH = 70.0, FLICK = (v: 0.35, d: 18.0), TRAIL = 0.11, SLOP = 7.0
     /// A card sent left goes this far from the stack, then back under it once it no longer overlaps.
@@ -103,6 +105,8 @@ final class GarageDeck: GarageMenu {
     private var todo: [(at: Double, run: () -> Void)] = []
     private var worn: [String] = []
     private var idle = 0.0, learned = false, turned = (x: 0.0, y: 0.0)
+    /// The same in degrees, never forgotten: what the pack's sticker shimmers by.
+    private var spun = (x: 0.0, y: 0.0)
     private enum Grip { case lift, pack, card, pick, none }
     private struct Drag {
         var x0, y0, lastX, gx, gy: Double
@@ -146,6 +150,19 @@ final class GarageDeck: GarageMenu {
         let rate = isAway ? (x: 0, y: 0) : turning(), keep = exp(-dt / GarageDeck.TILT.home), most = GarageDeck.TILT.most
         turned = (max(-most, min(most, turned.x + rate.x * dt)) * keep, max(-most, min(most, turned.y + rate.y * dt)) * keep)
     }
+    private func spin(_ dt: Double) {
+        guard !isAway, !calm() else { return }
+        let rate = turning(), x = rate.x * 180 / .pi, y = rate.y * 180 / .pi
+        // Under this is the hand's own tremble.
+        if abs(x) > 0.6 { spun.x += x * dt }
+        if abs(y) > 0.6 { spun.y += y * dt }
+    }
+    /// The pack's sticker, a hologram (`shine`): it stands dead still until the phone turns in the hand or the pack is
+    /// moved, and then its colors (degrees) and its glare (-1 to 1) run across it by that much.
+    func shine(_ c: DeckCard) -> (turn: Double, glare: Double) {
+        let x = spun.y + c.r + (c.x - plan.deckX) * 0.12, y = spun.x + (c.y - plan.deckY) * 0.12
+        return ((x * 4 + y * 3).rounded(), sin((x + y * 0.6) * 0.07))
+    }
     /// Where each one belongs.
     private func lay() {
         let hide = isAway || show?.busy == true, still = calm()
@@ -154,6 +171,7 @@ final class GarageDeck: GarageMenu {
         let lean = learned || calm() || drag != nil || hide || beat >= 0.9 || idle <= 3.2 ? 0 : max(0, sin(beat / 0.9 * .pi)) * 22
         for (i, c) in deck.enumerated() where !c.held {
             c.z = 60 - i
+            c.shade = hide || c.out || c.under ? 0 : min(0.42, Double(i) * 0.14)
             if hide || clock < c.from { c.go(plan.deckX, plan.H + 190, 0, c.full); continue }
             if c.out && c.x < plan.deckX - GarageDeck.CLEAR { c.out = false }
             if c.under && c.x < plan.deckX - GarageDeck.CLEAR { c.under = false }
@@ -179,6 +197,7 @@ final class GarageDeck: GarageMenu {
         todo.removeAll { $0.at <= clock }
         for d in due { d.run() }
         turn(dt)
+        spin(dt)
         lay()
         show?.tick(dt)
         if show?.phase == .over { show = nil }
@@ -426,7 +445,7 @@ final class GarageDeck: GarageMenu {
         have = sheet.cash
         paidNow = sheet.paid
         var list = sheet.rows.filter { $0.price != nil && !$0.sold }
-        if let roll = sheet.roll { list.append(GarageRow(id: GarageDeck.PACK, name: "New parts", does: ["Two more", "parts"], price: roll)) }
+        if let roll = sheet.roll { list.append(GarageRow(id: GarageDeck.PACK, name: "Mystery parts", does: ["Two more", "parts"], price: roll)) }
         func row(_ c: DeckCard) -> GarageRow? { list.first { $0.id == c.id } }
         // Paid for: into the taxi with them, one after another.
         for (i, c) in picks.filter({ row($0) == nil }).enumerated() {

@@ -215,14 +215,23 @@ final class Magnet: RiderHold {
     private func drawZap() {
         var size = 0.0
         if on() {
-            if sinceDrop < FIZZLE {
-                // Dying: thinner, and out for more of each stutter as it goes.
-                let left = 1 - sinceDrop / FIZZLE
-                size = sin(sinceDrop * 55) + sin(sinceDrop * 23) < 2 * left - 0.9 ? 0.45 + 0.55 * left : 0
-            } else if sinceDrop > FIZZLE + OFF { size = 1 }
+            if sinceDrop < FIZZLE { size = fizzle(sinceDrop) } else if sinceDrop > FIZZLE + OFF { size = 1 }
             if rider != nil { size = 1 }
             if sinceSnap < FLARE { size = 1 + 0.9 * (1 - sinceSnap / FLARE) }
         }
+        strike(size)
+    }
+    /// Dying, `s` seconds in: thinner, and out for more of each stutter as it goes.
+    private func fizzle(_ s: Double) -> Double {
+        let left = 1 - s / FIZZLE
+        return sin(s * 55) + sin(s * 23) < 2 * left - 0.9 ? 0.45 + 0.55 * left : 0
+    }
+    /// In the garage, `s` seconds after it was switched on there: a flare between the tips that dies away.
+    func test(_ dt: Double, _ s: Double) {
+        clock += dt
+        strike(s < 0 || s > FLARE + FIZZLE ? 0 : s < FLARE ? 1 + 0.9 * (1 - s / FLARE) : fizzle(s - FLARE))
+    }
+    private func strike(_ size: Double) {
         // A step of 3 round 8 shapes visits them all and never shows two neighbours running.
         zap = size > 0 ? Bolt(shape: (Int((clock * BOLT_HZ).rounded(.down)) * 3) % MAGNET.zapShapes, position: MAGNET.tip,
                               scale: V3(size, size, 1)) : nil

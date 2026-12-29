@@ -14,7 +14,7 @@
  * Playwright on NODE_PATH. `--list` prints the tree instead of writing it.
  */
 import { NATIVE_CITY } from './nativecity.mjs';
-import { openGame, foldBenches, NOT_PORTED, lookState, dumpScene, writeRRSC, readRRSC, graft } from './rrsc.mjs';
+import { openGame, foldBenches, standTitleWords, standRoboFleet, NOT_PORTED, lookState, dumpScene, writeRRSC, readRRSC, graft } from './rrsc.mjs';
 
 function arg(name, fallback) {
   const i = process.argv.indexOf(`--${name}`);
@@ -47,6 +47,8 @@ await page.waitForFunction(() => window.__taxi?.traffic, null, { timeout: 240000
 // The warm-up shows and hides the garage's room itself, so the bake reads the scene after it.
 await page.waitForFunction(() => performance.getEntriesByName('taxi:ready').length, null, { timeout: 240000 });
 await foldBenches(page);
+await standTitleWords(page);
+await standRoboFleet(page);
 await page.waitForTimeout(Number(arg('wait', '4000')));
 // The roadworks crew (game/roadwork.js `buildWorkers`) is built per zone, a minute or more into a
 // run, so the scene never has a worker in it at the bake. The native app draws them by cloning this
@@ -81,7 +83,7 @@ await page.evaluate(() => {
 });
 // The rest of the shop's parts (Game/PartsMesh.swift), the same way. The hats go on first, by themselves:
 // a hat hangs off whatever is on the roof, and the app wants it on the bare one. Two things differ from the
-// web's: the glove's coil, the seat's, the goose's neck and the dog's ears and tongue and the mohawk's hair and the fez's tassel are put back straight, as they are built, since the app
+// web's: the glove's coil, the seat's, the goose's neck and the dog's ears and tongue and the mohawk's hair, the fez's tassel and the sombrero's balls are put back straight, as they are built, since the app
 // bends them itself, and an arc's eight bolts are a node each, where the web draws a run of one geometry.
 await page.evaluate(async () => {
   const { traffic, scene, magnet, ejector } = window.__taxi;
@@ -91,6 +93,7 @@ await page.evaluate(async () => {
   const { dogEarGeometry, dogTongueGeometry } = await import('/src/geometry/dogears.js');
   const { crestGeometry } = await import('/src/geometry/mohawk.js');
   const { tasselGeometry } = await import('/src/geometry/fez.js');
+  const { bobblesGeometry } = await import('/src/geometry/bobbles.js');
   const { markEmissive } = await import('/src/game/bloom.js');
   const taxi = scene.getObjectByName('taxi');
   const hats = ['sombrero', 'beanie', 'cowboy', 'dog', 'mohawk', 'fez'];
@@ -102,7 +105,7 @@ await page.evaluate(async () => {
   for (const id of hats) if (taxi.getObjectByName(`taxi-part-${id}`).parent !== taxi) throw new Error(`kit: the ${id} is not on the roof`);
   for (const [name, make] of [['taxi-part-glove-spring', gloveSpringGeometry], ['taxi-part-seat-spring', seatSpringGeometry],
     ['taxi-part-goose-neck', gooseNeckGeometry], ['taxi-part-dog-ear-left', () => dogEarGeometry(-1)],
-    ['taxi-part-dog-ear-right', () => dogEarGeometry(1)], ['taxi-part-dog-tongue', dogTongueGeometry], ['taxi-part-mohawk-crest', crestGeometry], ['taxi-part-fez-tassel', tasselGeometry]]) {
+    ['taxi-part-dog-ear-right', () => dogEarGeometry(1)], ['taxi-part-dog-tongue', dogTongueGeometry], ['taxi-part-mohawk-crest', crestGeometry], ['taxi-part-fez-tassel', tasselGeometry], ['taxi-part-sombrero-balls', bobblesGeometry]]) {
     const bent = taxi.getObjectByName(name).geometry;
     const straight = make();
     if (bent.attributes.position.count !== straight.attributes.position.count) throw new Error(`kit: ${name} is not fitted`);
@@ -130,9 +133,6 @@ await page.evaluate(async () => {
     }
     arc.removeFromParent();
   }
-  // The mirror ball's shader reads its tiles' color itself, so its material says it has none. The app
-  // paints each tile by rewriting that color, and has to be told to draw it.
-  taxi.getObjectByName('taxi-part-disco-ball').material.vertexColors = true;
   // The ejected rider's flame hangs off whoever is flying, and off nobody until then.
   const flame = ejector.flame[0].parent;
   flame.visible = false;

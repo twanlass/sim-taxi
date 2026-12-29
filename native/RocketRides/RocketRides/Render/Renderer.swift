@@ -2052,7 +2052,7 @@ final class Renderer {
 
             if glow, let glowTex, let glowHalf {
                 struct GlowU { var texel: SIMD2<Float>; var weight: Float; var pad: Float = 0 }
-                let reach = station.header.look?.glow?.reach ?? 0.55
+                let reach = garage?.bloom.reach ?? station.header.look?.glow?.reach ?? 0.55
                 func blit(_ pipe: MTLRenderPipelineState, from src: MTLTexture, into dst: MTLTexture, load: MTLLoadAction, label: String) {
                     let gp = MTLRenderPassDescriptor()
                     gp.colorAttachments[0].texture = dst
@@ -2073,7 +2073,7 @@ final class Renderer {
                 for i in stride(from: glowChain.count - 1, to: 0, by: -1) {
                     blit(glowUpPipe, from: glowChain[i], into: glowChain[i - 1], load: .load, label: "glow up")
                 }
-                a.glowStrength = station.header.look?.glow?.strength ?? 0.25
+                a.glowStrength = garage?.bloom.strength ?? station.header.look?.glow?.strength ?? 0.25
                 passDone("bloom")
             }
 
@@ -2806,6 +2806,44 @@ final class Renderer {
         }
         cb.commit()
     }
+
+    // MARK: - The reel as a video
+
+    private var filmTarget: MTLTexture? = nil
+    private var filmBuffer: MTLBuffer? = nil
+
+    /// One frame of the shared video (UI/ReelShare.swift): the city into a texture of the video's own size
+    /// and read back. `done` gets the BGRA rows, `width * 4` bytes each, on Metal's thread, and they are
+    /// only good until it returns: the next frame is read into the same memory. Nothing is presented.
+    /// False if the frame was not taken, to be asked for again.
+    func film(width w: Int, height h: Int, done: @escaping (UnsafeRawPointer?) -> Void) -> Bool {
+        recover()
+        guard inFlight.wait(timeout: .now() + 0.1) == .success else { faults.waited(); return false }
+        if filmTarget == nil || filmTarget!.width != w || filmTarget!.height != h {
+            let td = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Renderer.colorFormat, width: w, height: h, mipmapped: false)
+            td.usage = [.renderTarget, .shaderRead, .shaderWrite]
+            td.storageMode = .private
+            filmTarget = device.makeTexture(descriptor: td)
+            filmBuffer = device.makeBuffer(length: w * h * 4, options: .storageModeShared)
+        }
+        guard let tex = filmTarget, let buf = filmBuffer else { inFlight.signal(); done(nil); return true }
+        let cb = commandBuffer()
+        encode(cb, target: tex, renderW: w, renderH: h)
+        let b = cb.makeBlitCommandEncoder()!
+        b.copy(from: tex, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
+               sourceSize: MTLSize(width: w, height: h, depth: 1),
+               to: buf, destinationOffset: 0, destinationBytesPerRow: w * 4, destinationBytesPerImage: w * h * 4)
+        b.endEncoding()
+        cb.addCompletedHandler { [inFlight, faults] cb in
+            faults.note(cb)
+            done(cb.error == nil ? UnsafeRawPointer(buf.contents()) : nil)
+            inFlight.signal()
+        }
+        cb.commit()
+        return true
+    }
+    /// The video is made: its texture and its eight megabytes go back.
+    func filmDone() { filmTarget = nil; filmBuffer = nil }
 
     // MARK: - Live loop
 

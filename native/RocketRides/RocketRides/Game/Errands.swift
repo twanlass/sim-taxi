@@ -88,6 +88,11 @@ final class Errands {
         var shopHours: () -> Bool = { true }
         /// main.js `callBreak(0)`: out of the garage with something bought, a repair included.
         var boughtOut: () -> Void = {}
+        /// main.js `leaveForShift`: Exit with something bought. True when the next shift's screen comes up over
+        /// the shut door, which then waits on `holdDoor`; `visitDone` is the taxi handed back.
+        var leaveForShift: () -> Bool = { false }
+        var holdDoor: () -> Bool = { false }
+        var visitDone: () -> Void = {}
         var openShop: (ShopVisit, ShopTill) -> Void = { _, till in till.onFail() }
         /// `shopBreak()`, and the day's name for the invoice.
         var shopBreak: () -> String = { "" }
@@ -306,9 +311,10 @@ final class Errands {
             let paid = stock == nil ? self.board.charge(REPAIR_PRICE) : bill
             if paid > 0 { self.onCue(.earning(-paid)) }
         }, onDone: { [unowned self] in
+            self.hooks.visitDone()
             self.hooks.holdFareClocks()
             if bought { self.hooks.boughtOut() }
-        }, side: side)
+        }, holdDoor: { [unowned self] in self.hooks.holdDoor() }, side: side)
         if !entered { return false }
         taxi.pendingRoute = nil
         hooks.holdFareClocks()
@@ -323,9 +329,12 @@ final class Errands {
     /// main.js `onShop`: inside, with the door down. `spent` hears what each purchase took from the till.
     private func shop(_ stock: ShopStock, _ resume: @escaping (Bool) -> Void, _ spent: @escaping (Double) -> Void) {
         let health = max(0, (taxi.hp ?? TAXI_HP) / TAXI_HP)
-        var worked = false
+        var worked = false, bought = false
+        // The strips stand in for the welding: they are what is over the door while the player finds the street again.
+        let out = { [unowned self] in resume(!(bought && self.hooks.leaveForShift()) && worked) }
         let buy: ([String]) -> Void = { [unowned self] ids in
             worked = true
+            bought = true
             spent(self.hooks.payGarage(stock.bill(ids, health)))
             if ids.contains(ShopStock.REPAIR) { self.mend() }
             stock.fit(ids.filter { $0 != ShopStock.REPAIR })
@@ -336,12 +345,13 @@ final class Errands {
                               offer: stock.offer(hooks.shopBreak(), shopRng), health: health,
                               flat: stock.flat(), worn: worn)
         hooks.openShop(visit, ShopTill(onPay: buy, onReroll: { [unowned self] price in
+            bought = true
             spent(self.hooks.payGarage(price))
             return stock.reroll(self.shopRng)
-        }, onLeave: { resume(worked) }, onFail: {
+        }, onLeave: out, onFail: {
             // No room to show: the garage does what it did before it had one.
             if health < 1 { buy([ShopStock.REPAIR]) }
-            resume(worked)
+            out()
         }))
     }
     /// main.js L9597, after the traffic: a pass carried the taxi through a junction its route

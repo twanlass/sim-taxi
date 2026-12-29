@@ -407,6 +407,13 @@ final class GameView: UIView {
         guard let layout = m.layout, !m.gameOver else { return nil }
         for channel in [HUDModel.SpeechChannel.raceTalk, .depotCall] {
             guard let b = m.bubbles[channel], let anchor = m.anchorLive.points[channel] ?? b.anchor else { continue }
+            if Paper.covers(b) {
+                // The scrap itself, the "!" or the whole card: there is no tag beside it.
+                let hit = Paper.hit(b, at: anchor, beside: m.anchorLive.beside[channel], layout)
+                if channel == .depotCall && (hit.onScreen || game?.shell?.depotEdgeTap == nil) { continue }
+                if hit.rect.contains(p) { return (channel, !hit.onScreen) }
+                continue
+            }
             let place = Speech.placeSpeech(tx: anchor.x, ty: anchor.y, Speech.TAG, Speech.TAG, layout.size.width, layout.size.height, layout.safe, tag: true)
             if channel == .depotCall && (place.onScreen || game?.shell?.depotEdgeTap == nil) { continue }
             if CGRect(x: place.left - 12, y: place.top - 12, width: Speech.TAG + 24, height: Speech.TAG + 24).contains(p) {
@@ -529,6 +536,7 @@ final class GameView: UIView {
         }
         if let game, let link {
             game.viewSize = SIMD2(Double(bounds.width), Double(bounds.height))
+            ReelShare.shared.step(game)                // the reel as a video: on a frame, once the last is in
             var dt = lastStep == 0 ? 0 : link.targetTimestamp - lastStep
             if slowTV {
                 // Whole refreshes, as whole sim steps. The link's times wobble by microseconds, enough
@@ -558,7 +566,11 @@ final class GameView: UIView {
         // Under a shut iris the screen is black: draw nothing. Asking for a drawable there is also
         // what stalled — the black covers the layer, Core Animation stops handing drawables back,
         // and `nextDrawable()` waited out its full second, twice per run end.
-        if let film = game?.clips.film {
+        if ReelShare.shared.busy {
+            // The highlight reel is being drawn as a video (UI/ReelShare.swift): into its own texture, and
+            // nothing to the screen, which is under its panel.
+            if let renderer { ReelShare.shared.draw(renderer) }
+        } else if let film = game?.clips.film {
             // A New Move card is filming its clip (Game/MoveClip.swift): the city through the clip's
             // camera into the card's own layer, and this layer not presented at all, so it holds its
             // last frame, the city as the card found it (moveclip.js's `#freeze-frame` still). Nothing

@@ -19,6 +19,8 @@ struct GameData {
     /// The L train's columns, steered round rather than hit (game/freedrive.js `nudgeRoundPosts`).
     var nudgePosts: [FreePost] = []
     var capsules: [FreeCapsule] = []
+    /// The parked ramp trucks (RampTrucks.swift); their capsules are among `capsules`.
+    var ramps: [RampLaunch] = []
     var edges: [FreeEdge] = []
     var edgeReach = EDGE_REACH
     var drawbridge: Drawbridge? = nil
@@ -36,7 +38,14 @@ struct GameData {
         g.posts = (root["posts"] as? [[String: Any]] ?? []).map { FreePost(x: d($0["x"]), z: d($0["z"]), r: d($0["r"])) }
         g.nudgePosts = (root["nudgePosts"] as? [[String: Any]] ?? []).map { FreePost(x: d($0["x"]), z: d($0["z"]), r: d($0["r"])) }
         g.capsules = (root["capsules"] as? [[String: Any]] ?? []).map {
-            FreeCapsule(ax: d($0["ax"]), az: d($0["az"]), bx: d($0["bx"]), bz: d($0["bz"]), r: d($0["r"]), wall: $0["wall"] as? Bool ?? false)
+            FreeCapsule(ax: d($0["ax"]), az: d($0["az"]), bx: d($0["bx"]), bz: d($0["bz"]), r: d($0["r"]), wall: $0["wall"] as? Bool ?? false,
+                        rig: ($0["rig"] as? NSNumber)?.intValue)
+        }
+        g.ramps = (root["rampTrucks"] as? [[String: Any]] ?? []).enumerated().map { n, p in
+            let w = p["window"] as? [String: Any] ?? [:]
+            return RampLaunch(x: d(p["x"]), z: d(p["z"]), dx: d(p["dx"]), dz: d(p["dz"]), lip: d(p["lip"]), y0: d(p["y0"]), th: d(p["th"]),
+                              laneOff: d(p["laneOff"]), window: AirWindow(min: d(w["min"]), max: d(w["max"])), rig: n,
+                              lane: p["lane"] as? String ?? "", s0: d(p["s0"]), s1: d(p["s1"]))
         }
         g.edges = (root["edges"] as? [[String: Any]] ?? []).map {
             FreeEdge(ax: d($0["ax"]), az: d($0["az"]), bx: d($0["bx"]), bz: d($0["bz"]), halfWidth: d($0["halfWidth"]))

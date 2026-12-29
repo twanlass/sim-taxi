@@ -163,6 +163,7 @@ func run(_ script: Script) -> String {
     let boost = Boost()
     let bridge = game.drawbridge.map { ScriptedBridge($0, script.bridge) }
     setBridgeStunt(bridge?.stunt)
+    parkedRigs = game.ramps.map { ParkedRig(lane: $0.lane, s0: $0.s0, s1: $0.s1) }
 
     // The graveyard's breakable wall (Game/GraveWall.swift), as tools/freetrace.mjs builds the game's
     // own: `breakables`, and `onSmash` knocking the lengths out. No HP here, so it never wrecks.
@@ -183,6 +184,7 @@ func run(_ script: Script) -> String {
         breakables: graveWall.map { FreeBreakables($0.breakables) },
         groundAt: { x, z in park.flatMap { skateHeight($0, x, z) } },
         nearby: { traffic.cars })
+    freeDrive.ramps = game.ramps
     // FREE_PARTS=bar,engine,tyres (`--parts` on the web's side): the shop's parts on the drive.
     if let parts = ProcessInfo.processInfo.environment["FREE_PARTS"] {
         let gear = gearFor(Dictionary(uniqueKeysWithValues: parts.split(separator: ",").map { (String($0), 1) }))

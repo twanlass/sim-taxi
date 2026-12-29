@@ -1,3 +1,5 @@
+// `-shiftpaper classic` now: by default the time and the count are print (UI/ShiftPaperView.swift).
+//
 // The shift meter (src/game/shiftmeter.js, `.is-meter` in index.html): the seconds left as a number,
 // and beside it the shift's fares as one strip of taxi checkers with a tick between them. Short of the
 // quota the number goes red from 20 s, and at ten it turns into the 3D alarm clock. The rules and the
@@ -191,7 +193,7 @@ enum ShiftClockSheet {
 }
 
 /// `createShiftClock().draw`: the clock, drawn from its cells with the wedge and the number live on its face.
-private struct ShiftClockView3D: View {
+struct ShiftClockView3D: View {
     @ObservedObject var live: ShiftMeterLive
     var still: Bool
 
@@ -269,18 +271,19 @@ private struct ShiftClockView3D: View {
             // Its own points and not `addArc`, whose `clockwise` is the other way up here.
             var wedge = Path()
             wedge.move(to: .zero)
-            for i in 0...48 {
-                let a = part * 2 * .pi * Double(i) / 48
-                wedge.addLine(to: CGPoint(x: 0.72 * sin(a), y: -0.72 * cos(a)))
+            for i in 0...72 {
+                let a = part * 2 * .pi * Double(i) / 72, r = ShiftClock.reach(a, 0.23)
+                wedge.addLine(to: CGPoint(x: r * sin(a), y: -r * cos(a)))
             }
             wedge.closeSubpath()
             face.fill(wedge, with: .color(Color(hex: UIPalette.shiftClockWedge)))
         }
         let ink = GraphicsContext.Shading.color(Color(hex: UIPalette.ink))
         for i in 0..<12 {
+            let a = Double(i) / 12 * 2 * .pi
             var mark = face
-            mark.rotate(by: .radians(Double(i) / 12 * 2 * .pi))
-            mark.fill(Path(CGRect(x: -0.02, y: -0.71, width: 0.04, height: i % 3 == 0 ? 0.11 : 0.06)), with: ink)
+            mark.rotate(by: .radians(a))
+            mark.fill(Path(CGRect(x: -0.0225, y: -ShiftClock.reach(a, 0.28), width: 0.045, height: i % 3 == 0 ? 0.12 : 0.07)), with: ink)
         }
         // Set at 100 and scaled down, as the web's. Its baseline is 35 under the middle, which is where the
         // face's own line box puts it when the box is centred.

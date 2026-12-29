@@ -42,11 +42,23 @@ final class TitleCam {
     }
 
     let title = TitleScreen.Pan()
+    /// The menu standing in the streets (Game/TitleWords.swift): the camera holds on it instead of sliding.
+    var words: TitleWords?
     /// Set once the story is up (`startBackstory`), nil otherwise.
     var storyCam: StoryCam? = nil
     /// The camera cuts onto the drift on the first frame the title holds, rather than easing to it
     /// from wherever boot left it: the menu's first frame is the first frame anyone sees.
     var titleFramed = false
+
+    /// main.js `titlePan`.
+    private func pan(_ dt: Double, _ aspect: Double, _ controller: CityCamera) -> (x: Double, z: Double, zoom: Double) {
+        let slide = title.pan(dt)
+        guard let words else { return slide }
+        var p = words.frame(title.clock, aspect)
+        // The words' frame is a half-height as drawn; the camera's zoom has a phone's landscape fit on top.
+        p.zoom /= controller.fit()
+        return p
+    }
 
     private func storyFrame(_ dt: Double, _ opening: Opening) -> (x: Double, z: Double, zoom: Double) {
         storyCam!.t += dt
@@ -66,7 +78,7 @@ final class TitleCam {
             if u < 1 {
                 // The slide keeps running underneath, followed the way the title branch below follows
                 // it (the camera trails the slide by the same 0.8 ease), so the blend leaves at its own speed.
-                let pan = title.pan(dt)
+                let pan = pan(dt, aspect, controller)
                 let k = 1 - exp(-dt * 0.8)
                 storyCam!.from.x += (pan.x - storyCam!.from.x) * k
                 storyCam!.from.z += (pan.z - storyCam!.from.z) * k
@@ -80,8 +92,9 @@ final class TitleCam {
             controller.cutTo(p.x, p.z, p.zoom, 0, aspect)
             return true
         }
-        let p = title.pan(dt)
-        if titleFramed { controller.focusOn(p.x, p.z, p.zoom, dt, aspect, 0.8) }
+        let p = pan(dt, aspect, controller)
+        if words != nil { controller.cutTo(p.x, p.z, p.zoom, 0, aspect) }
+        else if titleFramed { controller.focusOn(p.x, p.z, p.zoom, dt, aspect, 0.8) }
         else { controller.cutTo(p.x, p.z, p.zoom, 0, aspect); titleFramed = true }
         return true
     }

@@ -2413,8 +2413,8 @@ travelled per side, the trailing end harder), in a dust pool of its own (`create
 empty on a dry day). A guest in traffic like the garbage truck: it comes on 6 to 12 s into the run,
 and not before there is a good cover to clear (`PLOW_COVER` 0.45 in main.js; Tyler: "let's not spawn
 the snowplow until there's a good snow cover on the ground"). A Snow Day opens on 0.6 and never
-waits; an Arcade snow spell holds it until the cover at the middle of the city reaches 0.45, 77 s
-in (so about half of all snow spells get one), when the snow has spread over half the map. It obeys the signals, can be wrecked (back 25 s later) and roams to a far junction each time its route
+waits; an Arcade snow spell holds it until the cover at the middle of the city reaches 0.45, ~115 s
+in (every snow spell runs longer than that), when the snow has spread over half the map. It obeys the signals, can be wrecked (back 25 s later) and roams to a far junction each time its route
 runs out, side streets costing it double so it keeps to the arterials and the ring. Its blade
 clears a 2.5-wide swath into the track map (`snow.plow`), which draws as slush and refills over
 `REFILL` like a tread. **The taxi has no slip on a plowed lane**: main.js samples the map at the
@@ -2491,7 +2491,7 @@ About a third of the others are children, at three-quarter size. `?skating=class
 ([history](rendering-history.md#the-rink-skaters-in-lanes-until-2026-12-22)).
 
 **The taxi wears a Santa hat** (`geometry/santahat.js`, `setSantaHat` from main.js beside
-`setHoliday`): an oversized one, ~14px tall at play zoom over a ~31px car, on the back of the roof
+`setHoliday`): an oversized one, ~14px tall at play zoom over a ~31px car, in the middle of the roof
 with its tip and pom-pom flopping back over the boot. The roof sign comes off for it, as for any
 hat on the roof: until 2026-12-28 the sign stood in front of it instead, over the windshield. Fur band, bent red cone (a hand-wound tube the probe checks face by face)
 and pom in Santa's own `santaRed`/`santaFur`, matte. Smooth normals. The band stays put and the cone leans on an
@@ -2507,9 +2507,9 @@ the map is ~0.3 ms of JS a few times a second to fill in (not yet timed on a pho
 
 An Arcade run's weather is a chain of spells (Tyler, 2026-11-29: "roll dice to choose which weather
 you start with, roll dice to choose if there will be a change in weather ... transition if so and so
-on"). The first spell is sun, the squall or snow, a third each; each lasts 70–130 s, then the next is
+on"). The first spell is sun, the squall or snow, a third each; each lasts 70–130 s (a snow 180–240), then the next is
 rolled off `NEXT[kind]`, the same kind again included. A sun spell mostly stays or clouds over, a
-squall mostly breaks to sun and a third of the time turns to snow, a snow mostly clears (untuned).
+squall mostly breaks to sun and a fifth of the time turns to snow, a snow mostly clears (untuned).
 One clock, started with the squall's on the frame the pedals arrive (and on Play again, once the taxi
 is out of the garage), and only in Arcade: Story keeps its squall and its Snow Day.
 
@@ -2519,17 +2519,20 @@ is out of the garage), and only in Arcade: Story keeps its squall and its Snow D
   20 s later rather than appearing mid-map.
 - **Snow**: the squall closed, and the snow travels like the squall (Tyler: "start snowing in a
   certain area and accumulating and then moving its way across the map"). It starts at a point 0.7
-  of the way out toward one corner and spreads from it at `SPREAD` 1.6 u/s, ~90 s to cross the city:
-  the depth at the start builds at `RATE` 0.012 a second, and the cover at distance d is that less
+  of the way out toward one corner and spreads from it at `SPREAD` 2.4 u/s. It is slow enough to watch
+  (Tyler, 2026-12-29: "more fun if you actually watched it build up as you played"): a street takes about
+  two minutes, a whole shift, from its first patches to white. Where it starts that is 26 s to ~145 s into
+  the spell, at the far corner a minute later. The depth at the start opens on `LAID` 0.15, which shows
+  nothing yet, and builds at `RATE` 0.0035 a second, and the cover at distance d is that less
   `RATE / SPREAD · d`, capped at 1.1. One line serves the shader and the CPU: depth =
   `min(1.1, uSnow.x − uSnowFront.z · distance)` (`coverAt`). When the snow moves on, the depth drains
-  at `MELT` (twice `RATE`), which pulls the same edge back in toward the start; a snow spell that
+  at `MELT` 0.012 (about a minute to bare ground), which pulls the same edge back in toward the start; a snow spell that
   comes while some is still lying builds on it from the same start, and only bare ground picks a new
-  corner. The flakes fall only within ~10 units ahead of the edge and behind it, and stop over 12 s
+  corner. The flakes fall only within ~80 units ahead of the edge and behind it, and stop over 12 s
   when the snow moves on. The grip and the taxi's slide come off the cover under the taxi, as the
   squall's come off the wet under it. The storm's sky (`snow.grade(look, mix)`), haze, city lights
   and headlights come in city-wide over `SNOW_IN` (30 s); the tracks press wherever snow is lying,
-  the plow comes once the cover at the middle of the city is good (77 s in), and the route band and the ground lamps take their snow
+  the plow comes once the cover at the middle of the city is good (~115 s in), and the route band and the ground lamps take their snow
   looks (`setLampSnow`) as it arrives.
 
 The depth is integrated, since it has to melt, so `?weatherat=` steps the clock forward to the
@@ -5472,9 +5475,12 @@ back the pin described below): the head, bolt, star or pie over them, in its own
 projected each frame, clamped into the pointers' band, and the difference unprojected into a world
 offset (`setShift` in `game/faremarker.js`), so it slides along the frame edge while the rider is
 out of frame and glides back over their head as they come in, with no hand-over between two clocks.
-The same offset brings it up to 60 units toward the camera (invisible under the orthographic
+The same offset brings it toward the camera (`edgePieLift`: invisible under the orthographic
 projection, and what keeps it in front of the building at that pixel) and resizes it to 32px across,
-both ramped over the first 36px so neither steps.
+both ramped over the first 36px so neither steps. The lift is 60 units over the ground *at that
+pixel*, not over the rider's own: ground lower on the screen is nearer the camera
+(`DEPTH_PER_SCREEN_UNIT`), so a flat 60 left every rider across the map parked under the street
+whenever the taxi was at the near corner.
 
 **There is no arrow beside it** (Tyler, 2026-12-26: "use the icon + color; prob doesn't need to arrow
 either"). The icon parks on the side of the frame nearest its rider and slides along it, so where it
@@ -5776,8 +5782,9 @@ History: [the markers it replaced](rendering-history.md#the-fare-marker--gamefar
 
 ### The outburst bubble — `geometry/cursebubble.js`
 
-What a [VIP](gameplay.md#vip-pickups) says on their way out of a cab that didn't make it: a jagged
-comic bubble with `%#&@!!` in it, riding over the rider for the two seconds of their bail.
+What a [VIP](gameplay.md#vip-pickups) says on their way out of a cab that didn't make it: a red scrap of torn
+paper with `%#&@!!` on it, riding over the rider for the two seconds of their bail. It is the shape everyone's
+[speech](gameplay.md#speech-bubbles) is on, in the world instead of on the glass (`scrapOutline`).
 
 **It is drawn in the screen plane, by a constant.** The camera never rotates, so facing it is one
 quaternion built once out of `RIGHT` and `VIEW_DIR` — `BILLBOARD`, which lives in `game/camera.js`
@@ -5798,30 +5805,29 @@ smudge and a five-armed star is a mark. The whole thing is ~57px wide at play zo
 comfortably the largest thing the game ever puts over a rider, and it is meant to be: it is on
 screen for two seconds and it is the only notice a player gets that a fare has just walked.
 
-Three flat layers back to front — a dark outline, the VIP's own purple filling the whole shape, then
-the grawlix in white — each `unlitMaterial`, `depthWrite: false`, ordered by `renderOrder` above the
-crystal's own pair. **The purple is the mass, not the border**: as a border the identity is 2px of
-rim while 57px of blank paper carries nothing. Filled, the silhouette itself says *that was your
-VIP*, and the marks read white-on-purple, which is the higher-contrast way round at 7px a glyph. The
+Three flat layers back to front — the paper's white fibres, its red face, then
+the grawlix in the same white — each `unlitMaterial`, `depthWrite: false`, ordered by `renderOrder` above the
+crystal's own pair. **The red is the mass, not the border**: at this size a rim is 2px, and a light mark on a saturated field is
+the higher-contrast way round at 7px a glyph. The
 strokes are 0.24, because light marks on a saturated field need more body than
 dark ones on a pale one to read at the same weight.
 
-The outline is an enlarged copy of the same silhouette rather than an inverted hull: a hull is a
-*volume* trick, and on a flat shape the enlarged copy's back faces point away from the camera and
-draw nothing at all. Its offset is in world units per axis, for the reason [the plumbob's
-rim](#the-pie--geometrydiamondjs) gives — the bubble is nearly twice as wide as it is tall, so
-one scale factor would draw a border half as thick at the top as at the sides.
+The fibres are a bigger scrap with a tear of its own (`scrapOutline(FIBRE)`) rather than an inverted hull: a hull is a
+*volume* trick, and on a flat shape its back faces point away from the camera and draw nothing at all.
 
 **The tail is a rim point, not a triangle stuck on the bottom.** The silhouette is one closed
-polygon of alternating spikes and notches with a single long spike pointing down, and it is drawn as
-one fan from the centre — so no two triangles overlap. Two overlapping translucent triangles are
+polygon, the torn edge with one long spike pointing down, and it is drawn as
+one fan from its middle — so no two triangles overlap. Two overlapping translucent triangles are
 invisible at full opacity and then paint a bright seam across the shape as it fades out, which is
 exactly when someone is looking at it. Every triangle is hand-wound counter-clockwise seen from +Z
 and `tools/probe.mjs` checks the sign of the normal computed *from that winding*, on every face of
 all three layers — the lesson the [roadworks ramp](#roadworks--gameroadworkjs-geometryroadworksjs)
 paid for, and the one the courier pad's first winding check learned one layer further down.
 
-History: [the purple border](rendering-history.md#the-outburst-bubble--geometrycursebubblejs).
+The spike's tip is where it always was (`TAIL_DROP`), so the lift over the rider's head did not change; the sheet hangs `SCRAP_DOWN` lower
+to keep the tail short.
+
+History: [the purple comic bubble](rendering-history.md#the-outburst-bubble--geometrycursebubblejs) (`?bubblepaper=classic`).
 
 ### Car motion
 

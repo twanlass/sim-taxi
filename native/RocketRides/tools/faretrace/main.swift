@@ -83,7 +83,7 @@ if args.count > 3, args[3] == "spill" {
             _ = fares.update(1.0 / 60, taxi)
             if rides.count < 2, let fare = fares.stealable().first, let ride = fares.steal(fare, robo) { rides.append(ride) }
             if !spilled, rides.count == 2, rides.allSatisfy({ $0.aboard }) {
-                for ride in rides where fares.robotSpill(ride, robo, taxi) != nil { spills += 1 }
+                for ride in rides where fares.robotSpill(ride, robo) != nil { spills += 1 }
                 spilled = true
             }
             let up = fares.slots.filter { $0.marker.groupVisible }.map { $0.marker.anchorPoint() }

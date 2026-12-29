@@ -77,7 +77,9 @@ export const PALETTE = {
   // for the drop-offs made, dark notches between riders, and a mini taxi riding the front. Flat, the
   // same no-gloss rule as the load bar.
   shiftBarTrack: 'rgba(18, 19, 24, 0.55)',
-  // The item slot (game/itemslot.js): its face, its rim, and the rim while the item is going.
+  // The item slot (game/itemslot.js): the newsprint its photo is on (the rest of the page is `press*`), and the old
+  // button's (`?itempage=classic`) face, its rim, and the rim while the item is going.
+  itemPagePhoto: '#B9B29C',
   itemSlotFace: '#1C3350', itemSlotRim: '#FFF6DC', itemSlotHot: '#FFC21A', itemSlotEdge: '#A86A00',
   shiftBarFill: '#F5C130',
   // The same track on the start screen's black, where the dark one vanishes (game/shiftstart.js).
@@ -737,7 +739,7 @@ export const PALETTE = {
   partChromeWarm: '#FFD9AE', // what the street taxi's chrome leans toward, against the sky it mirrors
   partBlock: '#8B9097',
   partRed: '#D5281F',
-  // The oil slick (geometry/oilplate.js, game/oilslick.js): black with a cold cast, so it is not a shadow on the
+  // The oil slick (geometry/oilcan.js, game/oilslick.js): black with a cold cast, so it is not a shadow on the
   // road, and the rainbow a thin film of it turns round the rim.
   oilInk: '#0E0F16',
   oilFilmGold: '#E0A63C',
@@ -812,12 +814,14 @@ export const PALETTE = {
   partGold: '#E0A93A',
   partFog: '#FFE9A8',
   partTail: '#B3231C',
-  // The chameleon paint's four stops, in the order it runs through them.
+  // The chameleon paint's stops (`COATS`, geometry/taxiparts.js).
+  mysteryGreen: '#2FE04A',
   mysteryTeal: '#12C79A',
   mysteryBlue: '#2B7BFF',
   mysteryPurple: '#8A3DFF',
   mysteryPink: '#FF2F9E',
   taxiSign: '#F2F0E8',
+  plateNavy: '#1D3C8F',   // the taxi's license plate, its rim and letters
   // The painted flame on the depot's cutout taxi (city/garage.js): hot-rod sign paint, red to
   // yellow, and deliberately *not* the Loco plume's locoFlame* — that is the player's boost, and
   // the roof is a sign. The core is a lemon rather than `taxiBody` so it does not merge into the
@@ -1116,6 +1120,10 @@ export const PALETTE = {
   // carries, pulled out of the city and made big enough to read.
   chaseSirenBase: '#5B6470',
   chaseSirenLip: '#C9D0D8',
+  // The one on the taxi's roof (geometry/beacon.js), in the colors of its picture on the button and the card.
+  roofSirenFoot: '#23262F',
+  roofSirenCollar: '#F4F6FB',
+  roofSirenLens: '#C4231A',
   chaseSirenLamp: '#FFF4D6',
   chaseSirenRay: '#FFD25A',
   lightYellow: '#F0B23A',
@@ -2068,21 +2076,23 @@ export const GARAGE_ROOM = Object.freeze({
   floor: '#7E838A', joint: '#5A5E65', oil: '#3A3B40', oilWet: '#26272B', tread: '#5C6067',
   wall: '#4C5462', wallSide: '#434B59', skirting: '#2F343C',
   hazard: '#F5C130', hazardDark: '#26292F',
-  doorSlat: '#B4B9C0', doorBack: '#25282E', drum: '#3E434B', street: '#FFF1D8', sunSpill: '#FFB868',
+  doorSlat: '#B4B9C0', doorBack: '#25282E', drum: '#3E434B', street: '#FFE3B3', sunSpill: '#FFB042',
   neon: '#38C6FF', neonCore: '#D6F4FF', neonFill: '#0E4F73', neonOff: '#5D6A75',
-  red: '#D8301F', redDark: '#93241C', steel: '#B7BDC6', iron: '#33373D', rubber: '#1D1F23', chrome: '#DDE3EA',
-  blue: '#2F6FD0', blueDark: '#2559A8', zinc: '#A7B0B8',
+  red: '#FF8652', redDark: '#93241C', cardRed: '#D8301F', steel: '#B7BDC6', iron: '#33373D', rubber: '#1D1F23', chrome: '#DDE3EA',
+  blue: '#2F6FD0', blueDark: '#2559A8',
   wood: '#8A6B48', woodDark: '#3E2E20', frame: '#6B4A2C', cork: '#C08A52', handle: '#C98B46',
   paper: '#F7F3E8', paperYellow: '#FFE063', paperGreen: '#CFE6D2', ink: '#1B1C20', inkRed: '#D8352A', sky: '#9FD0FF',
-  plateOrange: '#E8792B', plateTeal: '#1F7F78', plateCream: '#FBF3DC', wrap: '#B98A55', cup: '#D9DFE6',
+  plateOrange: '#E8792B', plateTeal: '#1F7F78', plateCream: '#FBF3DC',
   can: '#2D7FD6',
   // What a worn out part has turned into (game/partfall.js).
   rust: '#A34F22', rustDark: '#4E2716', dirt: '#8C7A62',
   // The lamp over the lift, and the mist the chameleon paint goes on in.
-  lamp: '#FFE9C4', fill: '#8FA8E0', bounce: '#4A4858', mist: ['#7D5CFF', '#38C6FF', '#5BE3A1', '#FF6FC2'],
+  lamp: '#FFE3B3', fill: '#F3B67C', bounce: '#B5BBA5', mist: ['#7D5CFF', '#38C6FF', '#5BE3A1', '#FF6FC2'],
   // The repair's dust: a lump's lit side and its shaded one, tinted from the cloud's top to its foot, and what the taxi smears into inside it.
   stormLit: '#FFF6E6', stormShade: '#7F7276', stormTop: '#E2CDAE', stormFoot: '#9A8D92', stormLine: '#FFF3DC',
   whirlTyre: '#17181C', whirlGrey: '#5B6068', whirlTrim: '#D5DAE0', whirlGlass: '#1B2531', whirlSign: '#F6E3B0', whirlCham: '#8A3DF0',
+  // The sealed pack's print (tools/cardprops.js).
+  packPurple: '#8A4BC9', packRay: '#7A3FB6', packInk: '#2A1546', packYellow: '#F7BD1C', packSide: '#D98A12',
   driver: '#E23B2E', cone: '#FF7A1A', conePale: '#F4F1E8', brass: '#C9A23A',
 });
 
@@ -2141,6 +2151,6 @@ export const PEOPLE = Object.freeze({
 
 /** The alarm clock a shift's last seconds turn into (game/shiftclock.js; the first three are tools/shiftclockmodel.js's). */
 export const SHIFT_CLOCK = Object.freeze({
-  enamel: '#E3201F', chrome: '#E6EBF5', hammer: '#1C1E27',
+  enamel: '#1F66C2', chrome: '#1F66C2', hammer: '#1C1E27',
   ink: '#121318', face: '#FFF6DC', wedge: '#FFA092', burst: '#FFFFFF', burstAlt: '#F5C130',
 });

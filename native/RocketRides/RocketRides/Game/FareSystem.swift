@@ -203,8 +203,9 @@ final class FareSystem {
         }
         return []
     }
-    private func spokenFor(_ taxiCar: Car) -> [Spot] {
-        var avoid = [Spot(i: taxiCar.i, j: taxiCar.j)]
+    /// The taxi's next junction (nil for no taxi) and both ends of every live fare.
+    private func spokenFor(_ taxiCar: Car?) -> [Spot] {
+        var avoid = taxiCar.map { [Spot(i: $0.i, j: $0.j)] } ?? []
         for f in state.fares {
             avoid.append(f.target)
             if let d = f.dropoff { avoid.append(d) }
@@ -221,7 +222,7 @@ final class FareSystem {
     }
     /// Is a junction free to stake a pin on? Not spoken for, not reserved (or on a reserved block),
     /// not on a block a rider already waits on, not on the water, not mid-parkway, and seen.
-    private func freeCorner(_ taxiCar: Car, _ avoidBlockOf: Spot? = nil) -> (Int, Int) -> Bool {
+    private func freeCorner(_ taxiCar: Car?, _ avoidBlockOf: Spot? = nil) -> (Int, Int) -> Bool {
         let avoid = spokenFor(taxiCar)
         let held2 = o.reserved()
         let taken = state.fares.filter { $0.stage == "waiting" }.map(riderBlock)
@@ -651,9 +652,13 @@ final class FareSystem {
     private func homeOf(_ slot: FareSlot) -> SIMD3<Double> { slot.passenger.groupPosition + slot.passenger.postPosition }
 
     // --- the robo-taxis' side of the board (Game/RoboTaxis.swift, Arcade from shift 4).
-    func stealable() -> [Fare] {
+    /// `groups` lets in a group fare, which only the Prism has the seats for.
+    func stealable(groups: Bool = false) -> [Fare] {
         if state.gameOver || concealed() || state.delivered < 1 { return [] }
-        return state.fares.filter { $0.stage == "waiting" && !$0.vip && !$0.bank && !$0.robber && !$0.quest && $0.stand == nil && !$0.scripted && $0.special == nil }
+        return state.fares.filter {
+            $0.stage == "waiting" && !$0.vip && !$0.bank && !$0.robber && !$0.quest && $0.stand == nil && !$0.scripted
+                && ($0.special == nil || (groups && $0.special == .group))
+        }
     }
     func steal(_ fare: Fare, _ car: Car) -> FareRide? {
         guard let at = state.fares.firstIndex(where: { $0 === fare }), fare.stage == "waiting" else { return nil }
@@ -691,10 +696,12 @@ final class FareSystem {
     /// nearest free kerb corner, back on the board as an ordinary waiting fare with the same trip.
     /// Off the board for the hop, on it once they land. nil if there was nowhere free to put them.
     @discardableResult
-    func robotSpill(_ ride: FareRide, _ car: Car, _ taxiCar: Car) -> Fare? {
+    func robotSpill(_ ride: FareRide, _ car: Car) -> Fare? {
         guard let at = exits.firstIndex(where: { $0.ride === ride }), !state.gameOver, let dropoff = ride.fare.dropoff else { return nil }
         let fare = ride.fare
-        let free = freeCorner(taxiCar, dropoff)
+        // The corner the taxi is standing at counts (nil): that is where a ram usually happens, and the
+        // nearest corner is the one the player expects them to run to.
+        let free = freeCorner(nil, dropoff)
         var spot: Spot? = nil
         var best = Double.infinity
         for i in 0...GRID_I {
@@ -719,17 +726,27 @@ final class FareSystem {
         slot.passenger.standing?.rest()
         slot.passenger.groupVisible = true
         let kerb = cornerFor(spot.i, spot.j)
-        // The delivered rider's hop and run (`exit`), from the car to the kerb, stopped at the kerb.
+        let dx = car.x - kerb.x, dz = car.z - kerb.z
+        // A group comes out together, each to their own spot on this kerb.
+        if fare.party > 1 {
+            let s = cornerSigns(spot.i, spot.j)
+            slot.party.show(fare.party - 1, s.sx, s.sz)
+        }
+        // The somersault and the run (Game/SpillRun.swift). Posed now, so they do not stand on the kerb for a frame.
         let e = FareExit(slot: slot)
         e.spill = fare
-        e.run = (car.x - kerb.x, car.z - kerb.z)
+        e.run = (dx, dz)
+        e.spillSeconds = max(spillRunSeconds(dx, dz), fare.party > 1 ? slot.party.spillSeconds(dx, dz) : 0)
         exits.append(e)
+        if let standing = slot.passenger.standing { poseSpill(standing, 0, dx, dz) }
+        if fare.party > 1 { slot.party.spill(0, dx, dz) }
         return fare
     }
     /// The spilled rider has landed: on the board, marker up, waiting.
     private func landSpill(_ e: FareExit, _ fare: Fare) {
         e.slot.passenger.standing?.rest()
-        if state.gameOver { e.slot.passenger.groupVisible = false; return }
+        e.slot.party.rest()
+        if state.gameOver { e.slot.passenger.groupVisible = false; e.slot.party.hide(); return }
         state.fares.append(fare)
         let kerb = kerbFor(fare)
         e.slot.marker.showAt(URGENCY_SEGMENTS, kerb.x, kerb.z, fare.vip, carrying() != nil, fare.quest, pinOf(fare))
@@ -739,6 +756,7 @@ final class FareSystem {
         guard let at = exits.firstIndex(where: { $0.ride === ride }) else { return }
         let slot = exits[at].slot
         slot.passenger.groupVisible = false
+        slot.party.hide()
         slot.passenger.standing?.rest()
         exits.remove(at: at)
     }
@@ -768,6 +786,7 @@ final class FareSystem {
             o.ejector?.letGo(slot.passenger.standing)
         }
         if drop == nil { slot.passenger.standing?.rest() }
+        slot.passenger.standing?.stowLuggage(0)   // a trip shorter than STOW_SECONDS
         // A group's friends get out with the leader and run to their own spots on this kerb.
         if slot.party.count > 0 {
             let s = cornerSigns(target2.i, target2.j)
@@ -840,15 +859,18 @@ final class FareSystem {
                 continue
             }
             if let fare = e.spill {
-                standing?.exit(min(t, EXIT_HOLD_AT), e.run.dx, e.run.dz)
-                if t >= EXIT_HOLD_AT {
+                if let standing { poseSpill(standing, e.elapsed, e.run.dx, e.run.dz) }
+                if fare.party > 1 { e.slot.party.spill(e.elapsed, e.run.dx, e.run.dz) }
+                if e.elapsed >= e.spillSeconds {
                     exits.remove(at: i)
                     landSpill(e, fare)
                 }
                 continue
             }
             if let s = e.stolen {
+                standing?.stowLuggage(1 - e.elapsed / STOW_SECONDS)
                 standing?.board(t, s.rx, s.rz, s.ix, s.iz)
+                if e.slot.party.count > 0 { e.slot.party.board(t, s.rx, s.rz, s.ix, s.iz) }
                 if t >= 1, let ride = e.ride {
                     e.slot.passenger.groupVisible = false
                     standing?.rest()
@@ -1010,6 +1032,7 @@ final class FareSystem {
             if fare.stage == "riding" {
                 fare.slot.destination.ring!.update(state.elapsed)
                 fare.ridingFor += dt
+                passenger.standing?.stowLuggage(1 - fare.ridingFor / STOW_SECONDS)
                 // Out of patience, a thrill seeker names it anyway, untipped. Held with the clocks.
                 if fare.veiled && !state.paused {
                     fare.thrillLeft -= dt
