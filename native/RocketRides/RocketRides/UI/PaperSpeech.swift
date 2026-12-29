@@ -22,7 +22,7 @@ import UIKit
     static let LONG_LINE = 27
     static let SCRAP = CGSize(width: 26, height: 31)
     static let SCRAP_TAIL = 0.5
-    static let KERN: CGFloat = 0.3
+    nonisolated static let KERN: CGFloat = 0.3
     /// How long the marker takes across a word once it is typed.
     static let MARK = 0.2
 
