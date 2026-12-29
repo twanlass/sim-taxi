@@ -158,14 +158,18 @@ struct ThievesView: View {
                 PinsView(pins: live.pins, u: u).allowsHitTesting(false)
                 cards(b).allowsHitTesting(false)
                 if let shout = b.shout {
-                    StrokedText(text: shout, size: u * 13, fill: ThievesView.yellow, width: u * 1.6)
-                        .position(x: layout.size.width / 2, y: layout.size.height * 0.42)
+                    // On a phone the player's own cab is in the middle of the screen, so it stands above that.
+                    StrokedText(text: shout, size: u * (b.solo ? 9 : 13), fill: ThievesView.yellow, width: u * (b.solo ? 1.2 : 1.6))
+                        .position(x: layout.size.width / 2, y: b.solo ? u * 15 : layout.size.height * 0.42)
                         .allowsHitTesting(false)
                 }
                 #if os(iOS)
                 Button { press(.menu) } label: {
                     PauseGlyph().fill(Color.white).frame(width: 18, height: 23).hudShadow()
-                        .frame(width: HUDLayout.PAUSE_W, height: HUDLayout.PAUSE_W).contentShape(Rectangle())
+                        .frame(width: HUDLayout.PAUSE_W, height: HUDLayout.PAUSE_W)
+                        // A plate, as the cards have: the follow camera shows the white past the island's edge.
+                        .background(RoundedRectangle(cornerRadius: u * 0.9).fill(ThievesView.ink))
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .position(layout.pause.mid)
@@ -231,7 +235,7 @@ struct ThievesView: View {
                         ZStack {
                             if let worth = c.worth { tag(worth, u * 1.7, c.paint, tail: false) }
                             arrow(c.paint).rotationEffect(.radians(aim))
-                                .offset(x: c.worth == nil ? 0 : CGFloat(cos(aim)) * u * 4.2, y: c.worth == nil ? 0 : CGFloat(sin(aim)) * u * 2.6)
+                                .offset(x: c.worth == nil ? 0 : CGFloat(cos(aim)) * u * 5.2, y: c.worth == nil ? 0 : CGFloat(sin(aim)) * u * 2.6)
                         }
                         .position(c.at)
                     } else if let name = c.name ?? c.worth { tag(name, u * (c.worth == nil ? 1.35 : 1.7), c.paint, tail: true).modifier(Standing(at: c.at)) } else {
@@ -374,13 +378,21 @@ struct ThievesView: View {
                     .background(RoundedRectangle(cornerRadius: u * 1.4).fill(Color(hex: c.paint)))
                 }
             }
-            HStack(spacing: u * 3) { key(.confirm, "Play again"); key(.back, b.solo ? "Change robots" : "Change players") }
+            #if os(tvOS)
+            HStack(spacing: u * 3) { key(.confirm, "Play again"); key(.back, "Change players") }
+            #else
+            HStack(spacing: u * 1.6) { key(.back, "Change robots"); key(.confirm, "Play again") }
+            #endif
         }
     }
     private var pause: some View {
         sheet {
             title("Paused", .white)
+            #if os(tvOS)
             HStack(spacing: u * 3) { key(.confirm, "Resume"); key(.back, "End round") }
+            #else
+            HStack(spacing: u * 1.6) { key(.back, "End round"); key(.confirm, "Resume") }
+            #endif
         }
     }
 

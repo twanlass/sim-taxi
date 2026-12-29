@@ -341,7 +341,8 @@ final class ThievesMatch {
     /// go away from the hit; having done the striking, they carry on over the front.
     private func fumble(_ cab: ThievesCab, _ other: ThievesCab, _ nx: Double, _ nz: Double, _ closing: Double, struck: Bool,
                         _ x: Double, _ z: Double) {
-        guard let rider = cab.rider, rider.t >= ThievesK.HOLD else { return }
+        // The cabs roll on for a moment after the whistle, and a steal then would break a tie.
+        guard phase == .play, let rider = cab.rider, rider.t >= ThievesK.HOLD else { return }
         let s: Double = struck ? -1 : 1
         spill(rider, cab, nx * s, nz * s, closing)
         rider.fare += ThievesK.STEAL_BONUS

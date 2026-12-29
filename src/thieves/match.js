@@ -273,7 +273,8 @@ export function createMatch({ traffic, net, rng, seats, spots, drive = {}, secon
    */
   function fumble(cab, other, nx, nz, closing, struck, pen) {
     const { rider } = cab;
-    if (!rider || rider.t < HOLD) return;
+    // The cabs roll on for a moment after the whistle, and a steal then would break a tie.
+    if (!rider || rider.t < HOLD || state.phase !== 'play') return;
     const s = struck ? -1 : 1;
     spill(rider, cab, nx * s, nz * s, closing);
     rider.fare += STEAL_BONUS;
