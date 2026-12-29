@@ -816,10 +816,24 @@ const GEOMETRY_BYTES = { position: 12, normal: 12, color: 12, uv: 8, wall: 4, ma
  * Cuts the geometries no draw uses any more out of the blob: every part grafted over (`swapSubtree`) leaves its old
  * one behind, and the kit is 6 MB short of the largest file GitHub takes. The geometries keep their numbers, empty.
  */
-export function compact(dump) {
+export function compact(dump, { merge = null } = {}) {
   const h = dump.header;
-  const used = new Set(h.draws.map((d) => d.geometry));
   const fields = (g) => [...Object.entries(GEOMETRY_BYTES).map(([k, n]) => [k, n * g.vertices]), ['index', 4 * g.indices]].filter(([k]) => g[k] != null);
+  // Two geometries with the same bytes are one: the three police cruisers each build their own copy of one car,
+  // and a graft writes all three. A draw of a later copy is pointed at the first, and the copy is cut as unused.
+  // Only among the draws `merge` passes (a graft names its own): the app bends some geometries itself, by draw.
+  const first = new Map();
+  h.geometries.forEach((g, i) => {
+    if (!merge || !g.vertices || !h.draws.some((d) => d.geometry === i) || !h.draws.every((d) => d.geometry !== i || merge(d))) return;
+    const hash = createHash('sha256');
+    const names = fields(g).map(([k]) => k);
+    hash.update(JSON.stringify({ ...g, ...Object.fromEntries(names.map((k) => [k, true])) }));
+    for (const [k, n] of fields(g)) hash.update(dump.blob.subarray(g[k], g[k] + n));
+    const key = hash.digest('hex');
+    if (!first.has(key)) { first.set(key, i); return; }
+    for (const d of h.draws) if (d.geometry === i) d.geometry = first.get(key);
+  });
+  const used = new Set(h.draws.map((d) => d.geometry));
   // A graft from before `finish` was copied points at bytes that are not its own, so what a live one reads stays.
   const live = h.geometries.flatMap((g, i) => (used.has(i) ? fields(g).map(([k, n]) => [g[k], g[k] + n]) : []));
   const holes = h.geometries.flatMap((g, i) => (used.has(i) ? [] : fields(g).map(([k, n]) => [g[k], g[k] + n + ((4 - (n % 4)) % 4)])))

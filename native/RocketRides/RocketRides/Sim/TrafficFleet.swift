@@ -250,6 +250,7 @@ final class Traffic {
         setCount(.carSirenBlue, ambient.count * LIGHT_PODS)
         setCount(.carSirenHousing, ambient.count)
         setCount(.carPoliceCab, ambient.count)
+        countCops()
         setCount(.carConvertible, ambient.count)
         setCount(.carWestfalia, ambient.count)
         setCount(.carConvertibleInterior, ambient.count)
@@ -456,7 +457,7 @@ final class Traffic {
     func chaseAccel() -> Double { CHASE_ACCEL }
     func ambientAccel() -> Double { ACCEL }
     func boostAccelTop() -> Double { BOOST_ACCEL }
-    func modelOf(_ car: Car) -> String? { car.isTruck || car.police ? nil : car.model }
+    func modelOf(_ car: Car) -> String? { car.isTruck ? nil : car.police ? "police" : car.model }
 
     // --- What `update` asks of the frame -----------------------------------------------------------
 

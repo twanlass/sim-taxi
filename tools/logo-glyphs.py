@@ -21,7 +21,7 @@ from fontTools.pens.basePen import BasePen
 SRC = 'assets/fonts/SpaceGrotesk-latin.woff2'
 SETS = [
     ('src/game/logoglyphs.js', 'LOGO_GLYPHS', 'ROCKETIDSPLAYNG', 9),
-    ('src/geometry/signglyphs.js', 'SIGN_GLYPHS', '02ABCDEFHIKLMNORSTUWY', 2),
+    ('src/geometry/signglyphs.js', 'SIGN_GLYPHS', '02ABCDEFHIKLMNORSTUWYZ', 2),
 ]
 WEIGHT = 700
 QUAD_STEPS = 9   # set per file, below
