@@ -26528,6 +26528,17 @@ let chopperOrder; // likewise
   const mended = reds(90).slice(1);
   reds(20);
   while (red < 0.3) pDamage.update(1 / 60);
+  // Into the garage mid-beat: `update` stops and only `flash` runs, with a repair tried on and off again.
+  const inside = () => Array.from({ length: 180 }, () => { pDamage.flash(1 / 60); return red; });
+  const parked = inside();
+  pDamage.preview(true);
+  const tried = inside();
+  pDamage.preview(false);
+  const back = inside();
+  check('the critical pulse goes on beating in the garage, and rests while a repair is tried on',
+    [parked, back].every((r) => Math.max(...r) > 0.4 && Math.min(...r) === 0) && Math.max(...tried) === 0,
+    `peaks ${[parked, tried, back].map((r) => Math.max(...r).toFixed(2)).join(' / ')} parked / tried on / taken off`);
+  while (red < 0.3) pDamage.update(1 / 60);
   pDamage.scuff(1, 0);
   check('the taxi beats red at 34 HP and not at 35, resting between, and stops when mended or wrecked',
     above === 0 && Math.max(...at) > 0.4 && lit > 0.2 && lit < 0.5 && Math.max(...mended) === 0 && red === 0,
@@ -27262,16 +27273,16 @@ let chopperOrder; // likewise
   }
 
   // Santa's snow (weather.js `snowIn`): called in with the offer, it covers the far corner of the
-  // island inside the 20 s break.
+  // island before the presents melt, and not all at once (Tyler, 2026-12-29: "almost an instant white out").
   {
     const wt = createWeatherTurn({ pick: () => 0.1, kind: 'sun' });
     wt.begin();
     wt.snowIn(60);
     let secs = 0;
     const corner = (s) => weatherCoverAt(wt.front, wt.state.depth, -s * wt.front.x, -s * wt.front.z);
-    while (secs < 30 && corner(1.4) < 0.6) { wt.update(0.1); secs += 0.1; }
-    check('santa snow: the far corner is snowed in inside the break',
-      secs <= BREAK_SECONDS && wt.state.kind === 'snow', `${secs.toFixed(1)}s to cover 0.6 at the far corner`);
+    while (secs < 90 && corner(1.4) < 0.6) { wt.update(0.1); secs += 0.1; }
+    check('santa snow: it builds through the break and the collecting, and the far corner is snowed in by the end',
+      secs > BREAK_SECONDS && secs <= BREAK_SECONDS + COLLECT_SECONDS && wt.state.kind === 'snow', `${secs.toFixed(1)}s to cover 0.6 at the far corner`);
   }
 
   // Live: the bank rider turns up off duty with the kerb shut, and is gone when the shift starts.
