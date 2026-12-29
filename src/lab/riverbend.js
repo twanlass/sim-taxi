@@ -22,6 +22,7 @@ import { BODY_EULER_ORDER } from '../util/geo.js';
 import { getPixelRatioCap, getShadowMapSize } from '../util/shot.js';
 import { buildWorld, walls, driveNetwork, groundAt, SPOTS } from './riverbend/world.js';
 import { createLabFares, HOOD_NAMES } from './riverbend/fares.js';
+import { tickRiverWater, syncRiverWater } from '../city/riverwater.js';
 
 const params = new URLSearchParams(window.location.search);
 const CLIP = params.has('clip');
@@ -174,6 +175,7 @@ function step(dt) {
   traffic.update(dt);
   collisions.update(dt);
   fares?.update(dt);
+  tickRiverWater(dt);
 }
 function frame() {
   requestAnimationFrame(frame);
@@ -198,6 +200,7 @@ function frame() {
   shown += dt;
   if (shown > 0.2) { shown = 0; readout.textContent = `speed ${taxi.v.toFixed(0)}${taxi.hp != null ? ` · health ${Math.max(0, Math.round(taxi.hp))}` : ''}`; }
   drawFares(performance.now() / 1000);
+  syncRiverWater(scene.fog?.color);
   renderer.render(scene, camera);
 }
 frame();

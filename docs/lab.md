@@ -323,6 +323,11 @@ runs against the taxi as in the game.
 | `?labrun=` | Pins which riders appear where; random each load otherwise |
 | `?clip` | The page stops stepping the driving itself, for a script that films it a frame at a time |
 
+**The river wears the one water shader.** A bend that widens round a sandbar has no formula for
+its banks, so `patchFieldWater` (city/riverwater.js) reads the shelf off a baked map of each point's
+distance to the nearer bank, 0.75 units a texel and clamped at 8, which `riverWater()` in `world.js`
+rasterises from the plan's outlines at load. WebGL only so far, which is what this page draws with.
+
 **Fares need no network.** `src/lab/riverbend/fares.js` is a fare loop of its own, because the
 game's (`game/fares.js`) stands riders on junction corners and routes along the grid, and this map
 has neither. With the Joystick the player drives anywhere, so a rider waits at a kerb and a fare is

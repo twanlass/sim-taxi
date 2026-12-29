@@ -11,6 +11,7 @@ import { PALETTE } from '../../palette.js';
 import { treeParts } from '../../city/props.js';
 import { MAT, stampMat, fillMat, patchProc } from '../../city/procmat.js';
 import { bakeNetwork } from '../../city/roadnet.js';
+import { patchFieldWater } from '../../city/riverwater.js';
 import { DIR, opposite } from '../../city/grid.js';
 import { rowBlock, mixBlock, KITS } from './kits.js';
 import plan from './plan.json' with { type: 'json' };
@@ -136,6 +137,56 @@ export function driveNetwork() {
   return net;
 }
 
+const FIELD_REACH = 8;      // the bank map saturates this far in from the waterline
+const FIELD_TEXEL = 0.75;   // world units a texel
+
+/**
+ * The river as a mesh of its own, wearing the one water shader (`patchFieldWater`,
+ * city/riverwater.js): a flat sheet over the river's outline, and a map of each point's distance
+ * to the nearer of the bank and the sandbar for the shader's shelf.
+ */
+function riverWater() {
+  const rings = [...plan.riverFull, ...plan.sand];
+  let x0 = Infinity; let z0 = Infinity; let x1 = -Infinity; let z1 = -Infinity;
+  for (const [x, z] of plan.riverFull.flat()) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); }
+  const w = Math.ceil((x1 - x0) / FIELD_TEXEL); const h = Math.ceil((z1 - z0) / FIELD_TEXEL);
+  const data = new Uint8Array(w * h);
+  // Every edge of every outline, bucketed by column so a texel only measures the ones near it.
+  const edges = [];
+  for (const ring of rings) for (let i = 0; i < ring.length; i += 1) edges.push([ring[i], ring[(i + 1) % ring.length]]);
+  const cols = Array.from({ length: w }, () => []);
+  for (const e of edges) {
+    const lo = Math.floor((Math.min(e[0][0], e[1][0]) - FIELD_REACH - x0) / FIELD_TEXEL);
+    const hi = Math.ceil((Math.max(e[0][0], e[1][0]) + FIELD_REACH - x0) / FIELD_TEXEL);
+    for (let c = Math.max(0, lo); c <= Math.min(w - 1, hi); c += 1) cols[c].push(e);
+  }
+  for (let r = 0; r < h; r += 1) {
+    for (let c = 0; c < w; c += 1) {
+      const x = x0 + (c + 0.5) * FIELD_TEXEL; const z = z0 + (r + 0.5) * FIELD_TEXEL;
+      let best = FIELD_REACH;
+      for (const [a, b] of cols[c]) {
+        const dx = b[0] - a[0]; const dz = b[1] - a[1];
+        const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
+        best = Math.min(best, Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz));
+      }
+      data[r * w + c] = Math.round((best / FIELD_REACH) * 255);
+    }
+  }
+  const texture = new THREE.DataTexture(data, w, h, THREE.RedFormat, THREE.UnsignedByteType);
+  texture.magFilter = THREE.LinearFilter; texture.minFilter = THREE.LinearFilter; texture.needsUpdate = true;
+
+  const parts = plan.riverFull.map((ring) => {
+    const g = new THREE.ShapeGeometry(new THREE.Shape(ring.map(([x, z]) => new THREE.Vector2(x, -z))));
+    g.rotateX(-Math.PI / 2); g.translate(0, WATER, 0);
+    return bakeColor(g.toNonIndexed(), new THREE.Color(PALETTE.riverWater));
+  });
+  const mesh = new THREE.Mesh(mergeGeometries(parts),
+    patchFieldWater(propMaterial({ ao: false }), { texture, x0, z0, x1: x0 + w * FIELD_TEXEL, z1: z0 + h * FIELD_TEXEL, reach: FIELD_REACH }));
+  mesh.receiveShadow = true;
+  mesh.name = 'riverbend-water';
+  return mesh;
+}
+
 /** Where a run can start: `[x, z, yaw]` on the drives. */
 export const SPOTS = plan.spots;
 
@@ -158,7 +209,6 @@ export function buildWorld({ seed = 77 } = {}) {
   // The cloud the island sits in, the land (road-coloured: the pavements stand on it), the river.
   box(1400, 0.2, 1400, 0, -3.2, 0, '#E3ECF0');
   for (const g of plan.ground) slab(g, -3, 0, PALETTE.asphalt, { top: MAT.ASPHALT, side: MAT.CAST });
-  for (const r of plan.riverFull) slab(r, WATER - 0.4, WATER, '#2F7F86');
   for (const s of plan.sand) {
     slab(s, -3, WATER + 0.25, '#E2D09A');
     const cx = s.reduce((a, p) => a + p[0], 0) / s.length; const cz = s.reduce((a, p) => a + p[1], 0) / s.length;
@@ -198,7 +248,15 @@ export function buildWorld({ seed = 77 } = {}) {
     const turn = (-u.angle * Math.PI) / 180 + [0, Math.PI / 2, Math.PI, -Math.PI / 2][u.face];
     for (const g of geos) { g.rotateY(turn); g.translate(u.c[0], KERB, u.c[1]); flat.push(g); }
   }
+  // Not under a bridge: the sandbar's trees came up through the wide bridge's deck.
+  const underBridge = (x, z) => BRIDGES.some((b) => b.pts.some((q, i) => {
+    if (i === 0) return false;
+    const a = b.pts[i - 1]; const dx = q[0] - a[0]; const dz = q[1] - a[1];
+    const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
+    return Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz) < b.w / 2 + 4.5;
+  }));
   for (const [x, z, park] of plan.trees) {
+    if (underBridge(x, z)) continue;
     const look = TREES[hoodAt(x, z)]; if (!look) continue;
     smooth.push(...treeParts(x, z, rng, { height: park ? rng.range(3.4, 5.2) : rng.range(2.6, 3.6), canopy: rng.pick(look) }));
   }
@@ -209,5 +267,6 @@ export function buildWorld({ seed = 77 } = {}) {
     const m = new THREE.Mesh(mergeGeometries(fillMat(clean), false), patchProc(mat)); m.castShadow = true; m.receiveShadow = true; group.add(m);
   };
   add(flat, propMaterial()); add(smooth, propMaterial({ smooth: true }));
+  group.add(riverWater());
   return group;
 }
