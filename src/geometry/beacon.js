@@ -61,7 +61,8 @@ export function beaconGeometry() {
   const { foot, footH, collar, collarTop } = ROOF;
   // Matte, all three: a gloss on this small a drum mirrored the skyline in hard gray patches.
   const parts = [
-    paint(turned([[foot, 0], [foot, 0.05], [foot * 0.94, footH - 0.03], [foot * 0.9, footH], [collar * 0.9, footH]]), 'roofSirenFoot', FINISH.MATTE),
+    // From the middle, so its underside is closed: it tumbles off the roof when it is spent.
+    paint(turned([[0, 0], [foot, 0], [foot, 0.05], [foot * 0.94, footH - 0.03], [foot * 0.9, footH], [collar * 0.9, footH]]), 'roofSirenFoot', FINISH.MATTE),
     paint(turned([[collar, footH - 0.01], [collar, collarTop - 0.05], [collar * 0.93, collarTop], [ROOF.lens * 0.9, collarTop]]), 'roofSirenCollar', FINISH.MATTE),
     paint(roofLens(), 'roofSirenLens', FINISH.MATTE),
   ]
