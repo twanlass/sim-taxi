@@ -4,9 +4,9 @@ What a landmark building should be, written down after a long run of getting it 
 instructive ways (the 4x city thread, December 2026). Read this before modelling any new building
 that is meant to be noticed: a set piece for a neighbourhood, a venue, a shop with a job in the game.
 
-![The six reference landmarks](landmarks-reference.jpg)
+![The reference landmarks and blocks](landmarks-reference.jpg)
 
-## The six references
+## The references
 
 These are the ones Tyler picked as the standard. When a new model is in doubt, put it beside these.
 
@@ -17,9 +17,11 @@ These are the ones Tyler picked as the standard. When a new model is in doubt, p
 | Cantina | `STRUCTURES.hacienda` | Low stucco hall, clay tile roof, a tiled porch on posts, a stepped bell gable. The roof and the porch carry it |
 | Spanish church | `mission-church` in `src/city/hoods/mission.js` | Two domed bell towers, a round window, an arched door, a tiled nave. The most detailed of the six, and still every part is large |
 | College hall | `STRUCTURES.hall` | Brick hall with stone bands and a slate hip roof, plus a clock tower with a copper cap. One vertical against one horizontal |
-| Industrial block | `STRUCTURES.factory` | Brick shed under a sawtooth roof with a banded chimney. The roofline is the whole silhouette |
+| Works | `STRUCTURES.factory` | Brick shed under a sawtooth roof with a banded chimney. The roofline is the whole silhouette |
+| Works block | `rowBlock(b, 'industrial', rng, 'factory', 2)` | The whole lesson of rule 6 and 7 in one block: the works on its lot, and beside it a two-storey brick row in the same brick, with the same sawtooth skylights and a second chimney. You cannot tell where the landmark stops |
+| College hall block | `rowBlock(b, 'campus', rng, 'hall', 2)` | The hall with two brick houses under slate gables. The neighbours repeat its wall and roof and leave the tower as the one tall thing |
 
-`STRUCTURES` is `src/lab/riverbend/structures.js`. Regenerate the sheet with
+`STRUCTURES` is `src/lab/riverbend/structures.js` and `rowBlock` is in `kits.js` beside it. Regenerate the sheet with
 `tools/landmarksheet/shoot.mjs` (below).
 
 ## The rules
@@ -136,5 +138,7 @@ and play zoom is where a model is judged. A kit piece with a workshop entry can 
 
 - Street walls against detached houses: the recommendation on the table is attached rows of two to
   three storeys with detached lots only at the outer edge. Not decided.
-- The six references other than the church live in a lab folder with inline colours. None is in
+- `tools/landmarksheet/civic.js` holds four mocks built to these rules (police station, fire station,
+  hospital, center fountain). They are first drafts for a look, not references.
+- The references other than the church live in a lab folder with inline colours. None is in
   the game's city yet.
