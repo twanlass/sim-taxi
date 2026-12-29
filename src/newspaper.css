@@ -78,6 +78,16 @@ body.strips-up :is(#pause, #item-slot, #rider-finder-stack, #taxi-finder) { poin
 }
 .strip-row .press-name { font-size: 32px; margin-right: auto; white-space: nowrap; }
 .strip-stat { display: flex; align-items: center; gap: 12px; white-space: nowrap; }
+/* What the shift brings for the first time, where "Ready?" is: a paper cut-out standing over the strip's
+   edge, popped on as the strip lands, and its name under a small "New this shift". */
+.strip-fresh { display: flex; flex-direction: column; margin-right: auto; white-space: nowrap; }
+.strip-fresh > span:first-child { font: 700 14px/18px var(--game-font); }
+.strip-row .strip-fresh .press-name { font-size: 30px; line-height: 34px; margin: 0; }
+.strip-cut {
+  position: absolute; display: block; height: auto; pointer-events: none;
+  filter: drop-shadow(0 4px 4px rgba(0, 0, 0, 0.35)); animation: strip-cut 0.3s 0.62s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+}
+@keyframes strip-cut { from { opacity: 0; transform: scale(0.4) rotate(-14deg); } 40% { opacity: 1; } to { transform: none; } }
 .strip-alarm { display: block; width: 60px; height: 68px; transform-origin: 50% 90%; }
 .strip-pop { animation: strip-pop 0.26s 0.68s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
 @keyframes strip-pop { from { transform: scale(0); } to { transform: none; } }
@@ -118,6 +128,10 @@ body.strips-up :is(#pause, #item-slot, #rider-finder-stack, #taxi-finder) { poin
 .press-stage.is-tall .strip-row { left: 20px; right: 20px; height: 112px; flex-wrap: wrap; align-content: center; gap: 4px 32px; font-size: 32px; line-height: 40px; }
 .press-stage.is-tall .strip-row .press-name { width: 100%; font-size: 25px; line-height: 32px; }
 .press-stage.is-tall .strip-alarm { width: 45px; height: 51px; margin: -5px 0; }
+.press-stage.is-tall .strip-fresh { width: 100%; }
+.press-stage.is-tall .strip-fresh > span:first-child { font-size: 12px; line-height: 15px; }
+.press-stage.is-tall .strip-row .strip-fresh .press-name { width: auto; font-size: 25px; line-height: 30px; }
+.press-stage.is-tall .strip-cut { right: -4px; top: -22px; }
 
 /* --- The front page --------------------------------------------------------------------------- */
 
@@ -129,7 +143,7 @@ body.strips-up :is(#pause, #item-slot, #rider-finder-stack, #taxi-finder) { poin
 @keyframes paper-city { from { opacity: 0; } }
 
 .paper {
-  position: absolute; left: 77px; top: 14px; width: 690px; height: 306px; box-sizing: border-box; padding: 10px 24px;
+  position: absolute; left: 77px; top: 24px; width: 690px; height: 306px; box-sizing: border-box; padding: 10px 24px;
   background: var(--press-paper); transform: rotate(-2deg);
   box-shadow: 0 14px 0 -4px var(--press-fold), 0 24px 50px rgba(0, 0, 0, 0.5);
   animation: paper-spin 0.91s both;
@@ -149,6 +163,11 @@ body.strips-up :is(#pause, #item-slot, #rider-finder-stack, #taxi-finder) { poin
   right: 6px; top: 6px; width: 26px; height: 26px; border-radius: 4px; background: var(--press-paper);
 }
 .paper-photo .reel-expand svg { stroke: var(--press-ink); stroke-linecap: butt; stroke-linejoin: miter; width: 18px; height: 18px; }
+.paper-photo .reel-share {
+  position: absolute; left: 6px; bottom: 6px; height: 30px; padding: 0 11px 0 8px; gap: 4px; border-radius: 4px;
+  background: var(--press-yellow, #F5C130); color: var(--press-ink); font: 700 14px/1 var(--game-font);
+}
+.paper-photo .reel-share svg { width: 17px; height: 17px; }
 .paper-story { flex: 1; min-width: 0; }
 .paper-line { font-size: 15px; line-height: 19px; text-wrap: pretty; }
 .paper-by { display: flex; align-items: center; width: max-content; font-size: 13px; font-weight: 700; line-height: 18px; margin-top: 3px; }
@@ -178,7 +197,13 @@ body.strips-up :is(#pause, #item-slot, #rider-finder-stack, #taxi-finder) { poin
   animation: paper-mark 0.38s 1.24s cubic-bezier(0.3, 0.1, 0.25, 1) both;
 }
 @keyframes paper-mark { from { background-size: 0% 100%; } }
-#run-end .press-stage .press-tap { bottom: 18px; animation: press-tap 0.28s 1.82s both; }
+/* Either side of the middle, each a thumb tall down to the screen's edge. */
+#run-end .press-stage .paper-choices { bottom: 0; display: flex; justify-content: center; gap: 40px; opacity: 1; animation: press-tap 0.28s 1.82s both; }
+.paper-choices button {
+  width: 150px; height: 44px; padding: 0; border: 0; background: none; color: inherit; font: 600 16px/20px var(--game-font);
+  text-shadow: inherit; cursor: pointer; pointer-events: auto;
+}
+.paper-choices button:active { opacity: 0.6; }
 
 /* Upright: one column, the headline on up to two lines, the runs under the story. */
 .press-stage.is-tall .paper { left: 18px; top: 36px; width: 354px; height: auto; padding: 12px 18px 16px; }
@@ -189,7 +214,8 @@ body.strips-up :is(#pause, #item-slot, #rider-finder-stack, #taxi-finder) { poin
 .press-stage.is-tall .paper-story > :not(.paper-stat) { grid-column: 1 / -1; }
 .press-stage.is-tall .paper-line { font-size: 16px; line-height: 21px; }
 .press-stage.is-tall .paper-runs { width: 100%; border-left: 0; border-top: 2px solid var(--press-ink); padding: 8px 0 0; }
-#run-end .press-stage.is-tall .press-tap { bottom: 10px; }
+#run-end .press-stage.is-tall .paper-choices { gap: 20px; }
+.is-tall .paper-choices button { height: 52px; }
 
 @media (prefers-reduced-motion: reduce) {
   .press-stage *, .paper-city, .paper-dim { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; }

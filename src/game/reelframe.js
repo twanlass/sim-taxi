@@ -92,6 +92,8 @@ export function createReelFrame({ source, onOpen, onClose, printer = () => null,
   return {
     node,
     open: () => !full.hidden,
+    /** The Share button, full screen (game/reelshare.js); the card places its own. */
+    addShare: (button) => full.append(button),
     close,
     /** Copy the frame just drawn. Only in the task that drew it, as polaroid.js. */
     blit() {

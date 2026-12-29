@@ -102,6 +102,7 @@ src/
     polaroid.js         the run-end card's print: one frame of the ending, copied off the canvas
     highlights.js       the highlight reel: spots the run's best moves, keeps them off the tape, cuts them together
     reelframe.js        what the reel plays in: the card's frame, and the whole screen on a tap
+    reelshare.js        the reel as an upright video with the game's name on it, and the panel that shares it
     highscores.js       the local top five — localStorage is the whole backend
     homescreen.js       the iOS-only "add it to your Home Screen" screen; parks the run while up
     titlescreen.js      Play / Settings / Credits over the city; parks the run until Play

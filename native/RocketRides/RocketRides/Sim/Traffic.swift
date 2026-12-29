@@ -657,6 +657,8 @@ final class Car {
     var kerbRoll = 0.0, kerbPitch = 0.0
     /// The shop's monster wheels: on, how far up they stand the drawn taxi, and its climb over a car (Game/Rollover.swift).
     var monster = false
+    /// The rocket engine: Loco over an arched bridge is Big Air with no drift kick (`Gear.archAir`).
+    var archAir = false
     var ride = 0.0, overLift = 0.0, overRoll = 0.0, overPitch = 0.0
     var stageSignal: String? = nil
     var stageLampsOff = false

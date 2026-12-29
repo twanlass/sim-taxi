@@ -132,7 +132,7 @@ final class FigureNodes {
         for (kind, n) in luggage {
             n.visible = kind == st.carrying
             // `material.color.set(color)` on a bag baked white: the tint is the colour itself.
-            if kind == st.carrying { n.tint = hexLinear(st.luggageColor) }
+            if kind == st.carrying { n.tint = hexLinear(st.luggageColor); n.setScale(st.bagScale) }
         }
         // The robber's sleeves go dark (SLEEVE_TINT 0.28 on the vertex colours). Santa's sleeves,
         // trousers and boots are person.js's `tintTo`: the ratio of his colour to the one the

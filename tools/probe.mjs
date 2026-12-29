@@ -150,7 +150,7 @@ import { FEZ } from '../src/geometry/rooftoys.js';
 import { crestGeometry, SPIKE_COUNT } from '../src/geometry/mohawk.js';
 import { createDisco, dancingAt, DANCE_REACH } from '../src/game/disco.js';
 import { createCollisions, TAXI_HP, bumpDamage, hitImpact, impactDamage, penetration, setCrush, setCrushSplash, CRUSH_SPLASH } from '../src/sim/collisions.js';
-import { createTaxiDamage } from '../src/game/taxidamage.js';
+import { createTaxiDamage, LAST_HIT } from '../src/game/taxidamage.js';
 import { createCarDamage } from '../src/game/cardamage.js';
 import { BODY_TOP } from '../src/geometry/damage.js';
 import { BUMPER_H as BUMPER_H_PROBE, bumperLength as bumperLengthProbe } from '../src/geometry/bumpers.js';
@@ -296,7 +296,7 @@ import {
   halfRoadX, halfRoadZ, laneOffX, laneOffZ, laneOffsetFor, medianRuns, MEDIAN_W, LANE_TO_KERB,
 } from '../src/city/grid.js';
 import { cityNetwork } from '../src/city/roadnet.js';
-import { routePath, nearestOnPath, wigglePath, bendTo, LINE, HEAD_GAP, ONWARD_LEN, ROUTE_Y } from '../src/game/routeline.js';
+import { routePath, nearestOnPath, wigglePath, bendTo, LINE, PAPER, HEAD_GAP, ONWARD_LEN, ROUTE_Y } from '../src/game/routeline.js';
 import {
   findRoute, findRouteVia, findRouteOnto, findRouteAlong, MAX_VIA_DETOUR, allIntersections, carryOn,
 } from '../src/game/route.js';
@@ -325,7 +325,7 @@ import { createCrushSlowMo, CRUSH_SLOW_MIN, CRUSH_SLOW_HOLD, CRUSH_SLOW_HOLD_MAX
 import { stillCrop, STILL_ASPECT } from '../src/game/polaroid.js';
 import { chipPaint } from '../src/geometry/taxiscratches.js';
 import { PropLambertNodeMaterial } from '../src/util/gpumaterial.js';
-import { createShelf, createSpotter, pickBest, planCuts, reelRate, CLIP_MAX } from '../src/game/highlights.js';
+import { createShelf, createSpotter, pickBest, planCuts, reelRate, CLIP_MAX, wreckMoment, REEL_MAX, END_HOLD } from '../src/game/highlights.js';
 import { irisRadius, irisZoom, IRIS_CLOSE_MS, IRIS_HOLD_MS, IRIS_SHUT_MS, IRIS_MS, IRIS_ZOOM } from '../src/game/iris.js';
 
 const seed = Number(process.argv[2] ?? 71624);
@@ -4616,7 +4616,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       new Set(PARTS.map((p) => p.id)).size === PARTS.length
       && PARTS.every((p) => p.cost > 0 && p.kind in OFFER && p.does.length === 1 && p.does[0].length <= 24));
     check('garage: the ram bar halves every hit', armored(24, 1) === 12 && armored(49, 1) === 24.5 && armored(40, 0) === 40);
-    check('garage: a stock car drives stock', Object.entries(gearFor({})).every(([k, v]) => v === (k === 'armor' ? 0 : k === 'slide' || k === 'kick' ? false : 1)));
+    check('garage: a stock car drives stock', Object.entries(gearFor({})).every(([k, v]) => v === (k === 'armor' ? 0 : k === 'slide' || k === 'kick' || k === 'archAir' ? false : 1)));
     check('garage: only the chrome wheels unlock the drift boost',
       PARTS.every((p) => gearFor({ [p.id]: 1 }).kick === (p.id === 'tyres')));
 
@@ -8957,6 +8957,18 @@ check('every intersection is routable from every approach', unroutable === 0,
     const passGap = Math.hypot(past.x - 54, past.z - 2.5);
     check('...where the lane runs on past the disc too', Math.abs(passGap - 3.5) < 1e-6 && past.x < 54,
       `${passGap.toFixed(2)} from its middle, at x ${past.x.toFixed(1)}`);
+    // The torn paper (`PAPER`): the ribbon it is drawn on has to hold every scrap at its steepest tilt and
+    // furthest off the middle, or the scrap is cut by the ribbon's edge; and stay inside the lane.
+    let reach = 0;
+    for (let step = 0; step <= 50; step++) {
+      const apart = step / 50;
+      const halfLen = Math.max(PAPER.least, (PAPER.pitch / 2 - 0.14) * (1 - apart) ** 1.15);
+      const turn = 0.5 * (0.12 + PAPER.tilt * apart);
+      const wide = (PAPER.wide + (PAPER.narrow - PAPER.wide) * apart) * 1.125;
+      reach = Math.max(reach, halfLen * Math.sin(turn) + wide * Math.cos(turn) + 0.175 * Math.min(1, apart * 2) + 0.08);
+    }
+    check('the torn paper route: every scrap fits on its ribbon, and the ribbon in the lane',
+      reach < PAPER.half && PAPER.half < 1.5 && PAPER.least * 2 < PAPER.pitch, `scraps reach ${reach.toFixed(2)} of ${PAPER.half}`);
   }
 
   check('the route band never re-shapes ahead of the taxi', drift < 0.05 && frames > 300,
@@ -24346,7 +24358,7 @@ let chopperOrder; // likewise
   // ?bigair=classic it is the ordinary hop.
   {
     const lLine = bridgeLines().find((i) => riverCrossing(i) === 'fixed');
-    const fly = (exitDir, { release = false, carry = 3, late = null, v = 31 } = {}) => {
+    const fly = (exitDir, { release = false, carry = 3, late = null, v = 31, rocket = false } = {}) => {
       const lScene = new THREE.Scene();
       const lTraffic = createTraffic(makeRng(seed + 96), lScene, 1);
       const lTaxi = lTraffic.taxi;
@@ -24360,6 +24372,7 @@ let chopperOrder; // likewise
       lTaxi.drift = { phase: 'carry', lane: lTaxi.lane.id, v, t: 0, carry, kicked: true };
       lTaxi.driftTier = 1;
       lTaxi.driftHp = lTaxi.hp ?? 0;
+      if (rocket) { lTaxi.drift = null; lTaxi.driftTier = 0; lTaxi.archAir = true; lTaxi.motor = 1.18 * 1.14; }
       let big = false;
       let peak = 0;
       let landing = null;
@@ -24410,6 +24423,8 @@ let chopperOrder; // likewise
       return { big, peak, landing, landLane, landS, air, minUp, landUp, airV, detoured, plan };
     };
     const straight = fly(DIR.PZ);
+    const rocket = fly(DIR.PZ, { v: 12, rocket: true });
+    const undrifted = fly(DIR.PX, { rocket: true, late: [DIR.PX, DIR.PX] });
     const detour = fly(DIR.PX, { late: [DIR.PX, DIR.PX] });
     setBigAirStyle('classic');
     const turning = fly(DIR.PX);
@@ -24435,6 +24450,10 @@ let chopperOrder; // likewise
     check('a drift kick carried over the hump is the big launch',
       straight.big && straight.peak > DRIFT_LAUNCH_HEIGHT * 0.9,
       `big ${straight.big}, ${straight.peak.toFixed(2)} of air against ${DRIFT_LAUNCH_HEIGHT}`);
+    check('the rocket engine is Big Air over the hump with no drift, from cruise and with a turn at the far bank',
+      [rocket, undrifted].every((r) => r.big && r.peak > DRIFT_LAUNCH_HEIGHT * 0.9 && r.landing?.big === true && r.landLane
+        && r.landS < r.landLane.length - STOP_SETBACK - 1),
+      [rocket, undrifted].map((r) => `big ${r.big}, ${r.peak.toFixed(1)} up, down at s ${r.landS?.toFixed(1)}`).join('; '));
     check('and it flies the far bank and slams down on the next street before its hold line',
       straight.landing && straight.landLane
       && straight.landing.z > rBanks.z1 + 4
@@ -26545,6 +26564,34 @@ let chopperOrder; // likewise
   check('the taxi beats red at 34 HP and not at 35, resting between, and stops when mended or wrecked',
     above === 0 && Math.max(...at) > 0.4 && lit > 0.2 && lit < 0.5 && Math.max(...mended) === 0 && red === 0,
     `peak ${Math.max(...at).toFixed(2)}, lit ${(lit * 100).toFixed(0)}% of the time`);
+
+  // The two reds: beats counted over the same three seconds, either side of a rear-end's 24 HP, and with
+  // the ram bar on, where that hit costs 12.
+  const beats = (hp, armor) => {
+    pTaxi.armor = armor;
+    pDamage.reset();
+    pTaxi.hp = hp;
+    pDamage.hit(1, 0.5);
+    reds(hp);
+    const run = reds(hp);
+    return run.filter((r, i) => i && r > 0.1 && run[i - 1] <= 0.1).length;
+  };
+  const counts = [beats(25, 0), beats(24, 0), beats(24, 1), beats(12, 1)];
+  check('the red beats fast once a rear-end would be the wreck: at 24 HP, or 12 behind the ram bar',
+    LAST_HIT * TAXI_HP === impactDamage(10.5) && counts[0] <= 4 && counts[1] >= 7 && counts[2] <= 4 && counts[3] >= 7
+      && counts[1] <= 9, // three a second is the photosensitivity limit
+    `beats in 3 s: ${counts.join(', ')}`);
+
+  // The bonnet, on a hit in the flank: shut above the smoke line and up from it.
+  const hoodAt = (hp, rearEnd = false) => {
+    pTaxi.armor = 0;
+    pDamage.reset();
+    pTaxi.hp = hp;
+    pDamage.hit(0.2, 1, { rearEnd });
+    return pDamage.hoodAngle() !== null;
+  };
+  check('any hit that leaves 60 HP or less pops the hood, and a rear-end pops it sooner',
+    !hoodAt(61) && hoodAt(60) && hoodAt(90, true));
 }
 
 // --- The bag piles and the garbage truck (game/garbage.js) --------------------------------------
@@ -29196,8 +29243,13 @@ for (const viewName of ['side', 'quarter']) {
     return { x: 18 * t, z: 0, yaw: on ? (deg * Math.PI) / 180 : 0, drifts: t >= 1 + seconds ? drifts : 0 };
   };
   const drifted = watch(3, slide(50, 0.6, 1));
+  const plain = watch(3, slide(50, 0.6, 0));
+  const late = watch(3, (t) => ({ ...slide(50, 0.6, 0)(t), drifts: t >= 1.95 ? 1 : 0, driftTier: 3, kickCharge: 2 }));
+  check('highlights: a drift that paid its boost beats one that did not, a longer chain beats both, and a kick just after the slide takes the plain one back',
+    plain.length === 1 && plain[0].kind === 'drift' && drifted.at(-1).score > plain[0].score
+    && late.at(-1).kind === 'boost' && late.at(-1).covers === late[0].peak && late.at(-1).score > drifted.at(-1).score, say(late));
   check('highlights: a paid drift counts, a normal corner\'s 10 degrees of slip does not',
-    drifted.length === 1 && drifted[0].kind === 'drift' && drifted[0].value === '50°'
+    drifted.length === 1 && drifted[0].kind === 'boost' && drifted[0].value === '50°'
     && watch(3, slide(10, 1, 0)).length === 0, drifted.map((m) => `${m.value} ${m.score.toFixed(2)}`).join());
   const drop = (t, clock) => [t, (s, now) => s.dropped(now, 24, clock)];
   const slidIn = watch(3, slide(50, 0.6, 1), null, { at: drop(1.4) });
@@ -29246,6 +29298,15 @@ for (const viewName of ['side', 'quarter']) {
   const best = pickBest(crowd);
   check('highlights: five close calls do not crowd out the one drift and the one jump',
     best.length === 4 && best.some((m) => m.kind === 'drift') && best.some((m) => m.kind === 'air'));
+  const jumps = planCuts([1, 2, 3, 4].map((k) => moment('air', 1.1, k * 5)));
+  check('highlights: four big jumps are two cuts and not four', new Set(jumps.map((c) => c.moment)).size === 2, `${jumps.length} cuts`);
+  const wreck = wreckMoment(60, 1.2, 30);
+  const laps = [[wreck], [moment('air', 1.1, 5), wreck], [...crowd, moment('boost', 1.5, 55), wreck], crowd, [moment('drop', 1.3, 5)]].map((l) => planCuts(l));
+  const long_ = laps.map((l) => l.reduce((sum, c) => sum + c.seconds, 0));
+  check('highlights: a lap is 5 to 10 seconds with the still at its end, however much there is to show',
+    long_.every((sec) => sec + END_HOLD > 5 && sec <= REEL_MAX + 1e-6 && sec + END_HOLD < 10), long_.map((v) => v.toFixed(1)).join());
+  check('highlights: a wreck that threw the driver is always the last cut, before its second angles',
+    laps.slice(1, 3).every((l) => l.at(-1).moment === wreck || (l.at(-1).tight && l.some((c) => c.moment === wreck))));
   const lifts = [];
   const shelf = createShelf({ lift: (from, to) => { lifts.push([from, to]); return { step: () => true, clip: {} }; } });
   shelf.add(moment('near', 1, 5));
@@ -29253,6 +29314,20 @@ for (const viewName of ['side', 'quarter']) {
   shelf.flush(9);
   check('highlights: a move cut short by the wreck ends where the run did, not in the fireball',
     lifts.length === 1 && lifts[0][1] === 5.3 && shelf.clips().length === 1, JSON.stringify(lifts));
+  const taped = [];
+  const last = createShelf({ lift: (from, to) => { taped.push([from, to]); return { step: () => true, clip: {} }; } });
+  last.add(wreckMoment(20, 0.9, 30));
+  last.flush(20.1);
+  const waits = last.pending() && last.clips().length === 0;
+  last.update(21);
+  const stillWaits = last.pending();
+  last.update(21.5);
+  const hurried = createShelf({ lift: (from, to) => { taped.push([from, to]); return { step: () => true, clip: {} }; } });
+  hurried.add(wreckMoment(20, 0.9, 30));
+  hurried.finish(20.8);
+  check('highlights: the wreck\'s clip waits for the driver to land, past the end of the run, and is cut short if asked for sooner',
+    waits && stillWaits && !last.pending() && last.clips().length === 1 && Math.abs(taped[0][1] - 21.35) < 1e-9
+    && hurried.clips().length === 1 && taped[1][1] === 20.8, JSON.stringify(taped));
   const chaseShelf = () => {
     const s = createShelf({ lift: () => ({ step: () => true, clip: {} }) });
     s.add(moment('near', 0.9, 5));

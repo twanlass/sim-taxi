@@ -503,6 +503,7 @@ final class GameView: UIView {
         }
         if let game, let link {
             game.viewSize = SIMD2(Double(bounds.width), Double(bounds.height))
+            ReelShare.shared.step(game)                // the reel as a video: on a frame, once the last is in
             game.advance(lastStep == 0 ? 0 : link.targetTimestamp - lastStep)
             lastStep = link.targetTimestamp
             #if os(tvOS)
@@ -524,7 +525,11 @@ final class GameView: UIView {
         // Under a shut iris the screen is black: draw nothing. Asking for a drawable there is also
         // what stalled — the black covers the layer, Core Animation stops handing drawables back,
         // and `nextDrawable()` waited out its full second, twice per run end.
-        if let film = game?.clips.film {
+        if ReelShare.shared.busy {
+            // The highlight reel is being drawn as a video (UI/ReelShare.swift): into its own texture, and
+            // nothing to the screen, which is under its panel.
+            if let renderer { ReelShare.shared.draw(renderer) }
+        } else if let film = game?.clips.film {
             // A New Move card is filming its clip (Game/MoveClip.swift): the city through the clip's
             // camera into the card's own layer, and this layer not presented at all, so it holds its
             // last frame, the city as the card found it (moveclip.js's `#freeze-frame` still). Nothing

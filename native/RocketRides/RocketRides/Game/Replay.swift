@@ -348,6 +348,8 @@ final class Tape {
         for data in nodes { data.has[LIVE] = false }
         writeSlot(LIVE)
     }
+    /// Go on sampling after `capture()`: the reel's wreck runs on past where the replay cut in.
+    func resume() { recording = true }
     func restore() {
         for track in tracks { applyTrack(track, track.slots[LIVE], track.slots[LIVE], 0) }
         for data in nodes { applyNode(data, LIVE, LIVE, 0) }
@@ -760,6 +762,7 @@ final class CrashReplay {
     private func finish() {
         guard let run else { return }
         tape.restore()
+        tape.resume()
         wreckage.seek()
         for s in scrub { s.seek(nil) }
         controller.replaySetShake(0)

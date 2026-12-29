@@ -161,6 +161,7 @@ extension GameUI {
         guard preview == nil, let flow = game.flow else { return }
         actions = GameDriveActions(game: game, model: model)
         gameSound = GameSound(game: game)
+        ReelShare.shared.game = game
         game.crash?.reels?.onCut = { [weak self] moment in
             reelCuts += 1
             self?.model.reelCut = moment.map { .init(label: $0.label, value: $0.value, serial: reelCuts) }
@@ -289,6 +290,7 @@ extension GameUI {
                 model.paperCity = nil
                 model.paperPhoto = nil
                 model.reelFull = false
+                ReelShare.shared.reset()             // last run's video is not this one's
                 model.onScoreName = nil
             case .bodyClasses: model.hudAway = false
             case .labelsClear: model.clearPops()

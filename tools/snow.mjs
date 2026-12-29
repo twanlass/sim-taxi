@@ -296,7 +296,7 @@ santaFig.setSanta(false);
 check('and comes off again', santaFig.look !== SANTA && santaFig.look.top === underneath.top);
 
 const playSanta = (on) => {
-  const fs = createFareSystem(makeRng(71624 + 55), plowScene, { santaOn: () => on });
+  const fs = createFareSystem(makeRng(71624 + 55), plowScene, { santaOn: () => on, quest: () => true });
   let santas = 0;
   let ordinary = 0;
   for (let f = 0; f < 60 * 240; f++) {
@@ -307,7 +307,8 @@ const playSanta = (on) => {
       fare.counted = true;
       if (fare.santa) santas += 1;
       else ordinary += 1;
-      if (fare.santa && !(fare.vipMultiplier === 3 && fare.quest !== undefined)) santas = -99;
+      // Never the purple "!", which is for the events (Tyler, 2026-12-29), with the browser's `quest` on.
+      if (fare.santa && !(fare.vipMultiplier === 3 && fare.quest === false)) santas = -99;
     }
     // Clear the board now and then, so new riders keep coming.
     if (f % 600 === 599) fs.state.fares.length = 0;
@@ -315,7 +316,7 @@ const playSanta = (on) => {
   return { santas, ordinary };
 };
 const snowyRun = playSanta(true);
-check('Santa turns up once on a snow day, at 3x', snowyRun.santas === 1, `${snowyRun.santas} Santas, ${snowyRun.ordinary} others`);
+check('Santa turns up once on a snow day, at 3x and with no "!"', snowyRun.santas === 1, `${snowyRun.santas} Santas, ${snowyRun.ordinary} others`);
 check('and never on a dry one', playSanta(false).santas === 0);
 
 // --- The season ---------------------------------------------------------------------------------

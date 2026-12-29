@@ -58,7 +58,7 @@
 // it — see CLAUDE.md on ad-blocker filter lists.
 
 import { PALETTE } from '../palette.js';
-import { loadPressFonts, pressColours, tornBubble, tornSheet, TAIL } from './newsprint.js';
+import { loadPressFonts, pressColours, tornBubble, tornMark, tornSheet, TAIL } from './newsprint.js';
 
 // Typing speed. ~38 chars/sec — fast enough that a reader is never waiting on the machine, slow
 // enough that the line still arrives as speech rather than as a label appearing.
@@ -157,7 +157,7 @@ const PAPER_GAP = TAIL.dy + 2;
 const ANSWERS = { dx: 22.8, dy: -13 };
 // Longer than this and a line is set smaller, over two rows.
 const LONG_LINE = 27;
-// The "!" scrap, and its tail next to a card's.
+// The "!" scrap's box (the outline itself is `tornMark`'s), and how far its tail hangs next to a card's.
 const SCRAP = { w: 26, h: 31, tail: 0.5 };
 
 /** The older looks' params: any of them asks for the bubble as it was before the paper. Browser-only. */
@@ -512,7 +512,7 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
   let sheet = null;
   let scrap = null;
   if (paper) {
-    scrap = tornBubble(SCRAP.w, SCRAP.h, PALETTE.vip, 21, { tail: SCRAP.tail });
+    scrap = tornMark(PALETTE.vip);
     tagBody.prepend(scrap.svg);
   }
   // Whether the tag is waiting at the edge this frame, and whether that edge tag takes a press —

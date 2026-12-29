@@ -307,6 +307,7 @@
 		73FD1C3A13FEDA1A4373BC3C /* Crate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72ADC43C317193430540DAE7 /* Crate.swift */; };
 		75043DA3002E89C215D1DA66 /* NewMoveView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6D349832269808E458A1571 /* NewMoveView.swift */; };
 		33F5005399E111221A6346D3 /* ReelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34599277B31199AB977ED404 /* ReelView.swift */; };
+		33F50053AA2211221A6346D4 /* ReelShare.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34599277B42299AB977ED405 /* ReelShare.swift */; };
 		761FBA680FB800CBB611D532 /* LocoStash.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE0C1C6667E483B1098BB428 /* LocoStash.swift */; };
 		791F8DA078B59833F11E3851 /* README.md in Resources */ = {isa = PBXBuildFile; fileRef = A5E17A889F9E0BFBCA9AA278 /* README.md */; };
 		7938DC34823333C9B0ECAF9B /* MoveKeys.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA3288A123A3840512863141 /* MoveKeys.swift */; };
@@ -636,6 +637,7 @@
 		E32C613FE25A9B0BC8EB8B15 /* Vanish.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBBD81A404F41AE7C4136564 /* Vanish.swift */; };
 		E3D21E07B548D8E284F1CE9B /* NewMoveView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6D349832269808E458A1571 /* NewMoveView.swift */; };
 		CADC1C6EC333F5A67CECBB9F /* ReelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34599277B31199AB977ED404 /* ReelView.swift */; };
+		CADC1C6EC444F5A67CECBBA0 /* ReelShare.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34599277B42299AB977ED405 /* ReelShare.swift */; };
 		E414538FC1A47D747DDFDEE8 /* Rink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19531925E1FB6DBDFA6DC1F7 /* Rink.swift */; };
 		E47403D59CA82237F5E62A8D /* Police.swift in Sources */ = {isa = PBXBuildFile; fileRef = 815DBCC5CB272FEC5FC7D13B /* Police.swift */; };
 		E4E3F9C3FA353E389F8BF616 /* Wreckage.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEF55B40B2CBB49E6F9DE84C /* Wreckage.swift */; };
@@ -990,6 +992,7 @@
 		A5E17A889F9E0BFBCA9AA278 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
 		A6D349832269808E458A1571 /* NewMoveView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewMoveView.swift; sourceTree = "<group>"; };
 		34599277B31199AB977ED404 /* ReelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReelView.swift; sourceTree = "<group>"; };
+		34599277B42299AB977ED405 /* ReelShare.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReelShare.swift; sourceTree = "<group>"; };
 		A731622FE245310652BB8825 /* Plow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Plow.swift; sourceTree = "<group>"; };
 		A8CE010DAFDA2E2F9FC5243B /* Garbage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Garbage.swift; sourceTree = "<group>"; };
 		A8CE010DAFDA2E2F9FC5B070 /* RoboTaxis.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoboTaxis.swift; sourceTree = "<group>"; };
@@ -1594,6 +1597,7 @@
 				FA31F895919CA15817B5C773 /* NewMoveCombo.swift */,
 				A6D349832269808E458A1571 /* NewMoveView.swift */,
 				34599277B31199AB977ED404 /* ReelView.swift */,
+				34599277B42299AB977ED405 /* ReelShare.swift */,
 				9BB1F1A2D0BFEA308C9751D8 /* PauseView.swift */,
 				70CF810B1D7E05581FC76765 /* RunEndPace.swift */,
 				BBBA589A6E7291049A1CDE9A /* RunEndView.swift */,
@@ -2004,6 +2008,7 @@
 				A17C13CE9905CAE4996D8C17 /* NewMoveCombo.swift in Sources */,
 				75043DA3002E89C215D1DA66 /* NewMoveView.swift in Sources */,
 				33F5005399E111221A6346D3 /* ReelView.swift in Sources */,
+				33F50053AA2211221A6346D4 /* ReelShare.swift in Sources */,
 				DFD7B8896ADC5C6ADE6EFCF1 /* Obj3.swift in Sources */,
 				F4A97FBD485D0978588C03D1 /* Opening.swift in Sources */,
 				4ABFA89F0A60151A65357F54 /* OpeningData.swift in Sources */,
@@ -2349,6 +2354,7 @@
 				0ECC712264E5C03F73688DF2 /* NewMoveCombo.swift in Sources */,
 				E3D21E07B548D8E284F1CE9B /* NewMoveView.swift in Sources */,
 				CADC1C6EC333F5A67CECBB9F /* ReelView.swift in Sources */,
+				CADC1C6EC444F5A67CECBBA0 /* ReelShare.swift in Sources */,
 				56A7592A036C4A795948F7DD /* Obj3.swift in Sources */,
 				387AF0FCD6A8CB86AFE07904 /* Opening.swift in Sources */,
 				58C1F10F5EEE2428556F0E94 /* OpeningData.swift in Sources */,
