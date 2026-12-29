@@ -8,6 +8,7 @@
 // cannot answer the driving. `-riderchip classic`, and `-people classic`, keep the flat glyph.
 import Metal
 import QuartzCore
+import simd
 import SwiftUI
 import UIKit
 
