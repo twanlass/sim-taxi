@@ -423,8 +423,8 @@ final class Game {
                 if let drawbridge { setBridgeStunt(drawbridge.stunt) }
                 // main.js `onSnap`: a pole going, not a trestle — the crash, half a smash's shake, a puff.
                 drawbridge?.onSnap = { [unowned self] x, z, dir, arms in
-                    // Each arm is a half step on the meter.
-                    if !(self.fares?.state.gameOver ?? false) { self.shell?.landCombo("gate", arms) }
+                    // The first arm of a lift is a half step on the meter.
+                    if arms == 1 && !(self.fares?.state.gameOver ?? false) { self.shell?.landCombo("gate") }
                     self.onSound?(.armSnap)
                     self.camera.kickShake(0.55)
                     self.fx?.dust.burst(x, z, dir > 0 ? -Double.pi / 2 : Double.pi / 2, 8, 0.6)

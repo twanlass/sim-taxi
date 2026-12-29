@@ -31,8 +31,8 @@ let COMBO_STEPS: [String: ComboStep] = [
     "square": ComboStep(label: ["Check, Please!"], step: [0.5]),
     // Through a wooden fence (FenceSmash.swift), the first time for each one in a run.
     "fence": ComboStep(label: ["Knock Knock"], step: [0.5]),
-    // Through a drawbridge gate arm, by how many are down this cycle, each landed as it goes.
-    "gate": ComboStep(label: ["Gate Crasher", "Both Gates"], step: [0.5, 0.5]),
+    // Through a drawbridge gate arm, once a lift.
+    "gate": ComboStep(label: ["Gate Crasher"], step: [0.5]),
     // Picking up a rider bumped out of a robo-taxi (`Fare.spilled`).
     "snatch": ComboStep(label: ["Snatched!"], step: [0.5]),
 ]

@@ -27725,13 +27725,9 @@ let chopperOrder; // likewise
   check('snatching a robo-taxi\'s rider is Snatched!, a half step',
     comboValue('snatch')?.label === 'Snatched!' && comboValue('snatch').step === 0.5);
 
-  // The drawbridge's gate arms (main.js `onSnap`), by how many are down this cycle.
-  m = createComboMeter();
-  const armOne = m.land('gate', 1);
-  const armTwo = m.land('gate', 2);
-  check('smashing a drawbridge gate arm is Gate Crasher, a half step an arm',
-    armOne?.label === 'Gate Crasher' && armOne.added === 0.5 && armTwo?.label === 'Both Gates'
-    && armTwo.added === 0.5 && m.state.mult === 2, `${armOne?.label} +${armOne?.added}, ${armTwo?.label} +${armTwo?.added}`);
+  // The drawbridge's gate arms (main.js `onSnap`, on the first of a lift).
+  check('smashing a drawbridge gate arm is Gate Crasher, a half step',
+    comboValue('gate')?.label === 'Gate Crasher' && comboValue('gate').step === 0.5);
 
   m = createComboMeter();
   const stunt = m.land('stuntman');

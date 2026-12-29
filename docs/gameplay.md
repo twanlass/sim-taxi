@@ -3071,9 +3071,8 @@ there once a shift.
 
 **Gate Crasher** (+0.5) is smashing through one of the drawbridge's
 [gate arms](river.md#jumping-it-mega-air) (Tyler, 2026-12-29), on a deck that is still flat as much as on
-the way up a rising leaf. The second arm of the same lift is another +0.5, **Both Gates**, so a flat
-crossing through both is +1, and a jump is the near arm's half and then Mega Air's +3. The arms are new
-with each lift. `?armbreak=classic`, where the arms do not break, lands nothing.
+the way up a rising leaf. It lands once a lift, on the first arm to go, whether one or both are smashed; a
+jump adds Mega Air's +3 to it. The arms are new with each lift. `?armbreak=classic`, where the arms do not break, lands nothing.
 
 Going through a [bench](city.md#benches-and-one-statue) lands nothing (Tyler, 2026-12-28).
 

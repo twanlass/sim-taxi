@@ -4172,9 +4172,9 @@ const drawbridge = createDrawbridge(scene, makeRng(seed + 66), {
   // The taxi snaps the gate arms into pieces (game/armbreak.js); `?armbreak=classic` flings them up.
   armBreak: new URLSearchParams(window.location.search).get('armbreak') !== 'classic',
   // A pole going, not a trestle: the roadworks smash's crash turned down and pitched up further,
-  // half its shake, and a small puff where it broke. Each arm is a half step on the meter.
+  // half its shake, and a small puff where it broke. The first arm of a lift is a half step on the meter.
   onSnap: ({ x, z, dir, arms }) => {
-    if (!fares.state.gameOver) landCombo('gate', arms);
+    if (arms === 1 && !fares.state.gameOver) landCombo('gate');
     controller.kickShake(0.55);
     sfx?.play('crash', { gain: 0.35, rate: 1.45 });
     dust.burst(x, z, dir > 0 ? -Math.PI / 2 : Math.PI / 2, 8, 0.6);
