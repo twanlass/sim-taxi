@@ -35,12 +35,17 @@ export function stageFor(width, height) {
   return { w, h, tall, scale: Math.min(MAX_SCALE, width / w, height / h) };
 }
 
-/** A `.press-stage` in `parent`, fitted to it as it stands. A phone turned mid-screen keeps its layout and refits. */
-export function createStage(parent) {
-  const node = el('div', 'press-stage');
+/** The newspaper's colours on `node`, for the stylesheet: `--press-paper`, `--press-ink` and the rest. */
+export function pressColours(node) {
   for (const name of ['Paper', 'Fold', 'Ink', 'Torn', 'Yellow', 'Green', 'Red', 'Rider']) {
     node.style.setProperty(`--press-${name.toLowerCase()}`, PALETTE[`press${name}`]);
   }
+}
+
+/** A `.press-stage` in `parent`, fitted to it as it stands. A phone turned mid-screen keeps its layout and refits. */
+export function createStage(parent) {
+  const node = el('div', 'press-stage');
+  pressColours(node);
   const box = () => ({ width: parent.clientWidth || window.innerWidth, height: parent.clientHeight || window.innerHeight });
   const first = box();
   const { w, h, tall } = stageFor(first.width, first.height);
@@ -96,8 +101,11 @@ export function tornPath(w, h, seed, d = 0) {
 }
 
 let sheets = 0;
-/** A torn sheet, its white fibres showing round the edge; `dots` prints a halftone into its right end, below the masthead. */
-export function tornSheet(w, h, colour, seed, dots = false) {
+/**
+ * A torn sheet, its white fibres showing round the edge; `dots` prints a halftone into its right end, below
+ * the masthead (`dotsFrom` px down).
+ */
+export function tornSheet(w, h, colour, seed, dots = false, dotsFrom = 33) {
   const face = tornPath(w, h, seed);
   const svg = svgEl('svg', { width: w, height: h, viewBox: `0 0 ${w} ${h}`, 'aria-hidden': 'true' },
     svgEl('path', { d: tornPath(w, h, seed + 50, 3), fill: PALETTE.pressTorn }),
@@ -109,9 +117,126 @@ export function tornSheet(w, h, colour, seed, dots = false) {
       svgEl('circle', { cx: 3.5, cy: 3.5, r: 2.1, fill: PALETTE.pressInk })),
     svgEl('linearGradient', { id: `${id}-fade` },
       svgEl('stop', { offset: 0.62, 'stop-color': '#000' }), svgEl('stop', { offset: 1, 'stop-color': '#888' })),
-    svgEl('mask', { id: `${id}-mask` }, svgEl('rect', { y: 33, width: w, height: h - 33, fill: `url(#${id}-fade)` }))));
+    svgEl('mask', { id: `${id}-mask` }, svgEl('rect', { y: dotsFrom, width: w, height: h - dotsFrom, fill: `url(#${id}-fade)` }))));
   svg.append(svgEl('g', { mask: `url(#${id}-mask)` }, svgEl('path', { d: face, fill: `url(#${id}-dot)` })));
   return svg;
+}
+
+/**
+ * How a speech bubble's tail hangs off the sheet, in px from the middle of its base with the tip pointing
+ * down: the board's own (Tyler, 2026-12-28), a splinter that leans a little to the left.
+ */
+export const TAIL = Object.freeze({ dx: -5, dy: 26 });
+/**
+ * A torn sheet with a tail, for speech (game/speech.js): `{ svg, aim(x, y, angle) }`, where `aim` roots the
+ * tail at a point of the sheet's edge and turns it to `angle` (radians, 0 = right). `tail` scales it. One
+ * shape under the fibres and one over the face, so sheet and tail read as one torn piece.
+ */
+export function tornBubble(w, h, colour, seed, { dots = false, tail = 1 } = {}) {
+  const svg = tornSheet(w, h, colour, seed, dots, 0);
+  const [fibres, face] = svg.querySelectorAll(':scope > path');
+  const under = svgEl('path', { d: 'M-11 -2L-5 26L13 -2Z', fill: PALETTE.pressTorn });
+  const over = svgEl('path', { d: 'M-7 -3L-4.2 18L9 -3Z', fill: colour });
+  fibres.before(under);
+  face.after(over);
+  let was = '';
+  return {
+    svg,
+    aim(x, y, angle) {
+      const at = `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${((angle * 180) / Math.PI - 90).toFixed(0)}) scale(${tail})`;
+      if (at === was) return;
+      was = at;
+      under.setAttribute('transform', at);
+      over.setAttribute('transform', at);
+    },
+  };
+}
+
+/**
+ * The event marker's torn edge (the "!" scrap), clockwise from the top left of its 26 x 31 sheet: the
+ * board's "light tear" (Tyler's pick, 2026-12-29). Each side is `[corner, ...the points along it]`, and the
+ * tail takes the place of the `cut` points of whichever side it hangs off. Native: `EventMark` in
+ * UI/PaperSpeech.swift carries the same numbers.
+ */
+const MARK = Object.freeze({
+  w: 26,
+  h: 31,
+  sides: [
+    { pts: [[0.3, 0.6], [8.6, -0.5], [17.2, 0.5]], cut: [1, 2] },
+    { pts: [[25.8, -0.3], [25.2, 7.4], [26.3, 15.2], [25.4, 23.2]], cut: [2, 2] },
+    { pts: [[26, 30.6], [17.6, 31], [8.6, 30.4]], cut: [1, 2] },
+    { pts: [[0.1, 31.1], [0.8, 23], [-0.4, 15.4], [0.6, 7.8]], cut: [2, 2] },
+  ],
+  // The tail, from its root with the tip pointing down: half the base either way (the second end a hair
+  // into the sheet), and the tip, leaning a little left as `TAIL` does.
+  base: [4.6, 4.4, 0.6],
+  tip: [-2, 10],
+  // How far the white fibres stand out from the face, turn and turn about round the outline.
+  grow: [2.8, 2.5, 3, 2.6, 3.1],
+});
+
+/** The marker's outline with its tail rooted at (x, y) on the sheet's edge and turned to `angle`. */
+export function markOutline(x, y, angle) {
+  const side = y >= MARK.h ? 2 : y <= 0 ? 0 : x >= MARK.w ? 1 : 3;
+  // The way round the outline along that side, and the way into the sheet.
+  const [tx, ty] = [[1, 0], [0, 1], [-1, 0], [0, -1]][side];
+  const [a, b, sink] = MARK.base;
+  const c = Math.cos(angle - Math.PI / 2);
+  const s = Math.sin(angle - Math.PI / 2);
+  const tail = [
+    [x - tx * a, y - ty * a],
+    [x + MARK.tip[0] * c - MARK.tip[1] * s, y + MARK.tip[0] * s + MARK.tip[1] * c],
+    [x + tx * b - ty * sink, y + ty * b + tx * sink],
+  ];
+  const out = [];
+  MARK.sides.forEach(({ pts, cut }, i) => {
+    if (i !== side) out.push(...pts);
+    else out.push(...pts.slice(0, cut[0]), ...tail, ...pts.slice(cut[1] + 1));
+  });
+  return out;
+}
+
+/**
+ * An outline pushed out by `ds` (one distance a point, in turn): each corner along the mean of its two
+ * edges' normals, a sharp one held to 1.25 of its distance so the tail's tip does not shoot off.
+ */
+export function growOutline(p, ds) {
+  const n = p.length;
+  const nrm = (ux, uy) => { const l = Math.hypot(ux, uy); return [uy / l, -ux / l]; };
+  return p.map(([x, y], i) => {
+    const [ax, ay] = p[(i + n - 1) % n];
+    const [bx, by] = p[(i + 1) % n];
+    const n1 = nrm(x - ax, y - ay);
+    const n2 = nrm(bx - x, by - y);
+    const d = ds[i % ds.length];
+    const m = Math.min(d / (1 + n1[0] * n2[0] + n1[1] * n2[1]), d * 1.25);
+    return [x + (n1[0] + n2[0]) * m, y + (n1[1] + n2[1]) * m];
+  });
+}
+
+/**
+ * The event marker's scrap: `{ svg, aim(x, y, angle) }` as `tornBubble` gives. One outline, tail and all,
+ * and the fibres are that outline grown, so the white rim follows the face all the way round. (It was a
+ * `tornBubble`, whose fibres and face are torn from different seeds: fine round a card, but on a scrap
+ * this small the two edges read as unrelated. Tyler: "It reads too random right now".)
+ */
+export function tornMark(colour) {
+  const fibres = svgEl('path', { fill: PALETTE.pressTorn });
+  const face = svgEl('path', { fill: colour });
+  const svg = svgEl('svg', { width: MARK.w, height: MARK.h, viewBox: `0 0 ${MARK.w} ${MARK.h}`, 'aria-hidden': 'true' }, fibres, face);
+  const d = (p) => `M${p.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L')}Z`;
+  let was = '';
+  return {
+    svg,
+    aim(x, y, angle) {
+      const key = `${x.toFixed(1)} ${y.toFixed(1)} ${((angle * 180) / Math.PI).toFixed(0)}`;
+      if (key === was) return;
+      was = key;
+      const p = markOutline(x, y, angle);
+      face.setAttribute('d', d(p));
+      fibres.setAttribute('d', d(growOutline(p, MARK.grow)));
+    },
+  };
 }
 
 /** The rider's icon, as over their heads in the street: a green head and shoulders, `size` px. */

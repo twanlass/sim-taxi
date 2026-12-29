@@ -17,8 +17,9 @@ private final class ReelTraceCamera: ReelCamera {
 }
 private final class ReelTraceScrub: ReplayScrub {
     let log: (J) -> Void
+    var thrown = CV3(0, 0, 0)
     init(_ log: @escaping (J) -> Void) { self.log = log }
-    func seek(_ at: Double?) { log(.a([.s("scrub"), .opt(at)])) }
+    func seek(_ at: Double?) { thrown = CV3(2 + 9 * max(0, at ?? 0), 1, -4); log(.a([.s("scrub"), .opt(at)])) }
 }
 /// A node that joins the scene on its own (`data.root` on the web).
 private final class RootNode: TapeNode {
@@ -32,8 +33,8 @@ private final class RootNode: TapeNode {
 }
 
 private let KINDS: [Moment.Kind] = [.air, .drift, .near, .drop, .smash, .cops]
-private func moment(_ kind: Moment.Kind, _ score: Double, _ peak: Double, _ label: String? = nil, held: Bool = false) -> Moment {
-    Moment(kind: kind, score: score, from: peak - 1, to: peak + 1, peak: peak, label: label ?? kind.rawValue, value: "", held: held)
+private func moment(_ kind: Moment.Kind, _ score: Double, _ peak: Double, _ label: String? = nil, held: Bool = false, also: XZ? = nil) -> Moment {
+    Moment(kind: kind, score: score, from: peak - 1, to: peak + 1, peak: peak, label: label ?? kind.rawValue, value: "", held: held, also: also)
 }
 private func flat(_ m: Moment) -> J {
     .a([.s(m.kind.rawValue), .n(m.score), .n(m.from), .n(m.to), .n(m.peak), .s(m.label), .s(m.value), .opt(m.covers), .b(m.held)])
@@ -72,6 +73,7 @@ func traceHighlights(_ t: TraceOut) {
             taxi.hopFrom = p["hopFrom"].optNum; taxi.hopLen = p["hopLen"].num
             taxi.hopKind = p["hopKind"].exists ? p["hopKind"].string : nil
             taxi.hopBig = p["hopBig"].bool
+            taxi.driftTier = p["driftTier"].int; taxi.kickCharge = p["kickCharge"].int
             for (k, q) in s["cars"].list.enumerated() {
                 cars[k].x = q["x"].num; cars[k].z = q["z"].num; cars[k].yaw = q["yaw"].num
                 cars[k].gloved = q["gloved"].bool; cars[k].isTruck = q["isTruck"].bool
@@ -103,7 +105,8 @@ func traceHighlights(_ t: TraceOut) {
     var shoot = Shoot.of(.air)
     shoot.slow = 0.3; shoot.ramp = 0.2
     t.emit(100, state: .o([
-        ("best", .nums(pickBest(crowd).map(\.peak))), ("cuts", plan(pickBest(crowd))), ("one", plan(Array(crowd[0..<1]))),
+        ("best", .nums(pickBest(crowd).map(\.peak))), ("cuts", plan(pickBest(crowd))), ("wreck", plan(Array(crowd[0..<7]) + [wreckMoment(50, airTime: 1.2, closing: 30)])),
+        ("alone", plan([wreckMoment(50, airTime: 0.6, closing: 20)])), ("one", plan(Array(crowd[0..<1]))),
         ("two", plan(Array(crowd[4..<6]))), ("none", plan([])),
         ("rate", .nums([-1, -0.3, -0.1, 0, 0.05, 0.2, 0.9].map { reelRate($0, shoot) })),
     ]))
@@ -126,8 +129,10 @@ func traceHighlights(_ t: TraceOut) {
     hooks.onCut = { m, k in camera.events.append(.a([.s("cut"), .i(k), m.map { .s($0.label) } ?? .null])) }
     hooks.blocked = { _, y, _, dir in dir.x > 0.6 && y < 1 }
     hooks.heightAt = Sightline.heightAt
+    let scrub = ReelTraceScrub { camera.events.append($0) }
+    hooks.thrown = { scrub.thrown }
     let reel = HighlightReel(tape: tape, shelf: shelf, controller: camera, wreckage: Wreckage(), taxiGroup: taxi,
-                    scrub: [ReelTraceScrub { camera.events.append($0) }], hooks: hooks)
+                    scrub: [scrub], hooks: hooks)
     func write(_ f: Int) {
         let F = Double(f)
         pool.count = 2 + (f / 40) % 4
@@ -171,6 +176,8 @@ func traceHighlights(_ t: TraceOut) {
         400: moment(.cops, 1, 6.3, "", held: true),
         640: moment(.drop, 1.05, 10.2, "drop"),
         720: moment(.smash, 0.7, 11.8, "cut short"),
+        725: wreckMoment(725.0 / 60, airTime: 0.6, closing: 30),
+        690: moment(.smash, 1.2, 10.9, "beside", also: XZ(x: 24, z: -20)),
     ]
     for f in 0...730 {
         if f == 300 { guestIn = true }
@@ -182,6 +189,14 @@ func traceHighlights(_ t: TraceOut) {
         if f % 60 == 0 { sample(1000 + f) }
     }
     shelf.flush(13)
+    var pending: [J] = [.b(shelf.pending())]
+    for f in 731...800 {
+        write(f)
+        tape.record(Double(f) / 60)
+        shelf.update(Double(f) / 60)
+        if f % 10 == 0 { pending.append(.b(shelf.pending())) }
+    }
+    sample(1999, [("pending", .a(pending))])
     sample(2000, [("started", .b(reel.start()))])
     var step = 0
     while reel.progress()!.laps < 1 && step < 3000 {

@@ -7,7 +7,7 @@ import { LOGO_GLYPHS } from './logoglyphs.js';
 import { extrudeTriangles, glyphTriangles } from './splashlogo.js';
 import { VIEW_UP } from './camera.js';
 import {
-  TRACK, carOnWord, frameOf, planTitleWords, toScreen, wordPoint, wordWidth,
+  TRACK, WORDS, carOnWord, frameOf, planTitleWords, toScreen, wordPoint, wordWidth,
 } from './titlespots.js';
 import { setClosedLanes } from '../sim/traffic.js';
 import { cityNetwork } from '../city/roadnet.js';
@@ -74,19 +74,37 @@ function wordGeometry(text, cap, depth, { face, side }) {
 }
 
 /**
+ * One word as a mesh, its foot at the origin. Named for the app, whose kit carries the three
+ * (tools/kit.mjs, Game/TitleWords.swift).
+ */
+export function createWordMesh(key, { cap, depth } = WORDS[key]) {
+  const material = propMaterial({ smooth: true });
+  material.emissive = new THREE.Color(COLORS[key].face);
+  material.emissiveIntensity = GLOW;
+  const mesh = new THREE.Mesh(wordGeometry(WORDS[key].text, cap, depth, COLORS[key]), material);
+  mesh.name = `title-word-${key}`;
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.userData.dynamicShadow = true;
+  markOccluder(mesh);
+  return mesh;
+}
+
+/**
  * @param scene
  * @param opts.traffic  the running traffic (sim/traffic.js), whose cars are moved off the words' street
  * @param opts.clear    (x, y, z) => can the camera see this point?
  * @param opts.near     the garage door, or null
  * @param opts.blocked  [{ x, z, r }] things standing in the road
+ * @param opts.bikes    the lines with a bike lane (city/markings.js)
  * @param opts.aspect   () => the frame's width over its height
  * @returns null if this city has no room for them.
  */
-export function createTitleWords(scene, { traffic, clear, near, blocked, aspect }) {
+export function createTitleWords(scene, { traffic, clear, near, blocked, bikes, aspect }) {
   const plans = new Map();
   const planFor = (a) => {
     const shape = a >= 1 ? 'wide' : 'tall';
-    if (!plans.has(shape)) plans.set(shape, planTitleWords({ clear, near: near ?? undefined, aspect: a, blocked }));
+    if (!plans.has(shape)) plans.set(shape, planTitleWords({ clear, near: near ?? undefined, aspect: a, blocked, bikes }));
     return plans.get(shape);
   };
   let plan = planFor(aspect());
@@ -94,27 +112,21 @@ export function createTitleWords(scene, { traffic, clear, near, blocked, aspect 
 
   const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
   const group = new THREE.Group();
-  group.name = 'title words';
+  group.name = 'title-words';
   scene.add(group);
 
   const words = plan.words.map((spot, n) => {
-    const material = propMaterial({ smooth: true });
-    material.emissive = new THREE.Color(COLORS[spot.key].face);
-    material.emissiveIntensity = GLOW;
-    const mesh = new THREE.Mesh(new THREE.BufferGeometry(), material);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    mesh.userData.dynamicShadow = true;
-    markOccluder(mesh);
+    const mesh = createWordMesh(spot.key, spot);
     group.add(mesh);
-    return { key: spot.key, n, mesh, material, spot: null, up: 0, v: 0, wait: 0, press: 0, hot: 0, button: null, drawn: '' };
+    return { key: spot.key, n, mesh, material: mesh.material, spot: null, cap: spot.cap, up: 0, v: 0, wait: 0, press: 0, hot: 0, button: null, drawn: '' };
   });
 
   function stand() {
     for (const w of words) {
       const spot = plan.words[w.n];
       if (w.spot === spot) continue;
-      if (w.spot?.cap !== spot.cap || !w.spot) {
+      if (w.cap !== spot.cap) {
+        w.cap = spot.cap;
         w.mesh.geometry.dispose();
         w.mesh.geometry = wordGeometry(spot.text, spot.cap, spot.depth, COLORS[spot.key]);
       }
@@ -132,7 +144,7 @@ export function createTitleWords(scene, { traffic, clear, near, blocked, aspect 
   let shown = false;
   let streetClear = false;
 
-  /** Shut the crossing street under Play, and deal whatever is on it somewhere else. True once the ground is empty. */
+  /** Shut the crossing street under Play and the lane under Credits, and deal whatever is on it somewhere else. True once the ground is empty. */
   function clearStreet() {
     const shut = new Set(plan.lanes);
     const net = cityNetwork();

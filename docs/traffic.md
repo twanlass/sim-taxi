@@ -1953,16 +1953,22 @@ play zoom on its own. Each adds a distinct ingredient rather than turning the la
    it slams against the body and bounces back up. The shop's parts ride on the lids and one on the
    trunk can be [torn off](gameplay.md#what-damage-does-to-the-parts). A first cut that wobbled it ±0.2 rad on a sine
    read as a lid that was simply open.
-3. **≤ 60%**: smoke off the bonnet walking from steam (`damageSmokeLight`) to black
+3. **≤ 60%**: the bonnet pops, whatever was hit (Tyler, 2026-12-29: it is the strongest sign that a wreck is
+   close, and not always seeing it felt off; a rear-end still pops it at any HP), smoke off it walking from steam (`damageSmokeLight`) to black
    (`damageSmokeDark`) and getting faster, and the car sitting low on its damaged side and rattling
    with speed. The line is the worst single hit (`BUMP_MAX`, 60): above it no one hit can wreck the
-   car, and from it one can, so smoke always comes before the hit that ends it.
+   car, and from it one can, so smoke and an open bonnet always come before the hit that
+   ends it.
 4. **≤ 34%**: under all of that, a thin dark plume that never stops — a small puff every 0.04s,
    standing or driving — so a car one hit from the end is never seen without it. The billows above
    come and go; this is the one thing that is always there. From the same line the body **beats red**,
    twice and then a rest, every 1.5s until it is mended (`criticalPulse`; `?critpulse=classic` for
-   none). It is the car saying it needs a repair: a health bar over the roof was mocked up on
+   none). The garage runs it as well (`flash`), where the sim stands still, and it rests while a repair
+   is being tried on. It is the car saying it needs a repair: a health bar over the roof was mocked up on
    2026-12-26 and dropped, because the caret or the rider's clock is already up there.
+5. **≤ 24%** (12% with the ram bar on): the red **beats fast**, 2.5 times a second with no rest. 24 HP is what
+   a rear-end at boost cruise costs, the cheapest square hit, so the next one is the wreck (`lastHit`); a
+   clip, at 7 to 19, may not be.
 
 **On top of the tiers, from the first hit** (the default since PR #456; `?damage=classic` for the
 ladder above on its own). The tiers all wait for a threshold, so the commonest first hit — a 24-HP
@@ -1997,7 +2003,7 @@ The hit that wrecks the car never reaches `hit`, so `scuff` wears its
 corner in full before the wreck takes the shell. A first cut laid the chips on as merged cell boxes;
 it needed a copy on each lid and came out for the shader.
 
-And one piece off the tiers: **rear-ending a car pops the bonnet**, however much HP is left. It is the
+And one piece ahead of its tier: **rear-ending a car pops the bonnet**, however much HP is left. It is the
 boot's mirror image, hinged at the foot of the windscreen, and it flaps on the same spring for the
 rest of the run — first kick *up*, the catch letting go, where every later hit slams it. It belongs to
 the kind of hit rather than to the running total, and it gives a rear-end something louder than a
@@ -2731,6 +2737,10 @@ centres it on the bed, and it climbs. At the top of the bed `launchRamp` flies `
 the cab: a projectile fitted to come down past the junction in the taxi's own lane, 9 to 13.5 up over 9.5 to 45 u/s, then the ordinary Big Air
 landing, combo and roll. At a walking pace, or steered out by the centreline, it is a parked truck.
 In `?steer=classic` the taxi goes round it like everybody else.
+
+**An amber beacon flashes on the cab roof, all the time** (Tyler, 2026-12-29: "a nice signal that it's stationary +
+call to action for players"). It is the garbage truck's, 1.5 times the size, at the same five changes a second
+(`beaconLamp` and `beaconLit` in `geometry/garbage.js`), and it glows.
 
 **The cones** are knocked flying by the taxi and are standing again once it is 70 units off.
 
@@ -3601,7 +3611,7 @@ car becomes a chasing cop (`chase = 1`, a stern chase at the taxi's junction, re
 junction). The bar, the strobe and the chirp are the whole announcement. Under `?copchat=classic`
 **"POLICE / Taxi: pull over now"** also goes up in a speech bubble over its roof (`game/copshout.js`), with
 `LOST_CALL` ("Lost the suspect. Resuming patrol.") when the chase ends — cut from the default on
-2026-10-13 as chatter. The shout was the cop talking to the player, where [dispatch's card](gameplay.md#dispatch-breaks-in) is the police
+2026-10-13 as chatter. The shout was the cop talking to the player, where [dispatch's card](gameplay-history.md#dispatch-breaks-in) is the police
 talking about them. A DOM bubble projected over the car every frame, not geometry: this one has to
 be read, and there is no font in the scene.
 

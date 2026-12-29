@@ -117,6 +117,9 @@ struct OpeningData {
     var routeLineColor = "#FFE873"
     var taxiBody = "#F5C130", taxiTrim = "#2B2B30"
 
+    /// Where the title's words stand, `wide` and `tall` (Game/TitleWords.swift).
+    var title: [String: TitlePlan] = [:]
+
     /// The data every module in this slice reads; set once by `load`.
     static var shared = OpeningData()
 
@@ -188,6 +191,12 @@ struct OpeningData {
         out.gas = lot(root["gas"])
         if let food = root["foodPickups"] as? [String: Any] {
             for (k, v) in food { if let o = v as? [String: Any] { out.foodPickups[k] = Spot(i: n(o["i"]), j: n(o["j"])) } }
+        }
+        for (shape, v) in root["title"] as? [String: [String: Any]] ?? [:] {
+            out.title[shape] = TitlePlan(words: (v["words"] as! [[String: Any]]).map {
+                TitleSpot(key: $0["key"] as! String, axis: $0["axis"] as! String, x: d($0["x"]), z: d($0["z"]),
+                          cap: d($0["cap"]), depth: d($0["depth"]), length: d($0["length"]))
+            }, lanes: v["lanes"] as! [String])
         }
         out.parkBlocks = (root["parkBlocks"] as? [[NSNumber]])?.map { $0.map { $0.intValue } } ?? []
         let c = root["consts"] as! [String: Any]

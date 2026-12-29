@@ -1,7 +1,8 @@
-// src/game/speech.js as it looks on the default path: a white liquid-glass card docked in one slot
-// low in the frame (`speech-docked speech-style-white speech-glass speech-liquid`), typing its line
-// out, with a small tag pinned over whoever is talking. The tutorial, the dispatch radio, the radio
-// cue and the racer all speak through it.
+// src/game/speech.js: whoever is talking. On the default path a line is a torn scrap of the paper standing
+// on its talker (UI/PaperSpeech.swift). This file has the bubble's roots and typewriter, and the look the
+// story's own cards keep (and everyone's under `-bubblepaper classic`): a white liquid-glass card docked in
+// one slot low in the frame (`speech-docked speech-style-white speech-glass speech-liquid`), with a small tag
+// pinned over whoever is talking.
 import SwiftUI
 import UIKit
 
@@ -352,6 +353,21 @@ struct SpeechBubbleView: View {
                         if !finished && Date().timeIntervalSince(began) < (times.last ?? 0) { finished = true } else { actions.speechDismissed(channel) }
                     }
                 }
+                if Paper.covers(b), let anchor = b.anchor {
+                    if b.tagOnly {
+                        PaperTag(channel: channel, fallback: anchor, anchors: anchors, quest: b.quest, layout: layout, open: open)
+                    } else {
+                        TimelineView(.animation(paused: finished)) { ctx in
+                            let t = ctx.date.timeIntervalSince(began)
+                            // Finished once the last word's marker is across, not with its last letter.
+                            let over = t >= (times.last ?? 0) + Paper.MARK
+                            PaperCard(channel: channel, bubble: b, anchors: anchors, layout: layout,
+                                      shown: finished ? times.count : times.filter { $0 <= t }.count, t: t, times: times, finished: finished,
+                                      open: open, closing: wanted == nil, onReply: { actions.speechReply(channel, $0) })
+                                .onChange(of: over) { done in if done { finished = true } }
+                        }
+                    }
+                } else {
                 if let anchor = b.anchor, !b.perched {
                     LiveTag(channel: channel, fallback: anchor, anchors: anchors, quest: b.quest, layout: layout, open: open)
                 }
@@ -395,6 +411,7 @@ struct SpeechBubbleView: View {
                     // were the 200-point default (a short line sat off centre, a long one past it).
                     .frame(width: layout.size.width, height: max(0, floor - Speech.DOCK_LIFT),
                            alignment: Alignment(horizontal: .dockCard, vertical: .dockFloor))
+                }
                 }
             }
         }
@@ -451,7 +468,7 @@ private extension VerticalAlignment {
     static let dockFloor = VerticalAlignment(DockFloor.self)
 }
 
-private struct ReplyPress: ButtonStyle {
+struct ReplyPress: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.scaleEffect(configuration.isPressed ? 0.94 : 1).animation(.cssEase(0.08), value: configuration.isPressed)
     }

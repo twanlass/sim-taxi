@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { unlitMaterial } from '../util/geo.js';
 import { BILLBOARD, MARKER_OUTLINE_PX, PHONE_PX_PER_UNIT } from '../game/camera.js';
 import { PALETTE } from '../palette.js';
+import { tearRng } from '../game/newsprint.js';
 
 // The outburst a VIP leaves behind when their clock runs out: a jagged comic bubble with a grawlix
 // in it — `%#&@!!` — floating over the rider as they bail out of the cab and run off (see
@@ -104,6 +105,39 @@ function silhouette() {
     points[k][1] *= 0.92;
   }
   return points;
+}
+
+/**
+ * A scrap of torn paper with a tail, the shape everyone else's speech is on (game/speech.js): Tyler,
+ * 2026-12-28, "these work; build em". `d` grows it, for the white fibres round the edge. Still one polygon
+ * seen whole from its middle, so the fan below fills it. `?bubblepaper=classic` is the spiky oval above.
+ */
+const SCRAP_W = 3.55;
+const SCRAP_H = 1.3;
+const FIBRE = 0.26;
+// The scrap hangs this much under the group's own middle, which keeps its tail a tail: the oval's reach
+// below a sheet this much shallower was a needle.
+const SCRAP_DOWN = 1.15;
+function scrapOutline(d = 0) {
+  const rng = tearRng(d ? 23 : 9);
+  const points = [];
+  const w = SCRAP_W + d;
+  const h = SCRAP_H + d;
+  const edge = (x0, y0, x1, y1, n, rough) => {
+    for (let i = 0; i < n; i++) {
+      const t = i / n;
+      const off = i ? (rng() * 2 - 1) * rough : 0;
+      points.push([x0 + (x1 - x0) * t + (y0 !== y1 ? off : 0), y0 + (y1 - y0) * t + (y0 !== y1 ? 0 : off)]);
+    }
+  };
+  // The tail's root is a touch left of the middle, its tip where the oval's was (`TAIL_DROP`).
+  points.push([-0.95 - d, -h], [0, SCRAP_DOWN - TAIL_DROP + (d ? 0 : 0.5)], [0.6 + d, -h]);
+  edge(0.6 + d, -h, w, -h, 5, 0.1);
+  edge(w, -h, w, h, 6, 0.17);
+  edge(w, h, -w, h, 11, 0.1);
+  edge(-w, h, -w, -h, 6, 0.17);
+  edge(-w, -h, -0.95 - d, -h, 5, 0.1);
+  return points.filter(([x, y], i) => i === 0 || Math.hypot(x - points[i - 1][0], y - points[i - 1][1]) > 1e-6);
 }
 
 /**
@@ -213,9 +247,12 @@ function grawlixGeometry(z) {
 // and none of them vary it. Built at module load beside the diamond's, and node-safe for the same
 // reason: it is arithmetic and buffers, with no canvas and no document anywhere in it.
 const RIM_POINTS = silhouette().map(([x, y]) => [x * (1 + RIM / RX), y * (1 + RIM / RY)]);
-const BODY_GEO = fanGeometry(silhouette(), 0);
-const RIM_GEO = fanGeometry(RIM_POINTS, -LAYER);
+const PAPER = typeof window === 'undefined'
+  || new URLSearchParams(window.location.search).get('bubblepaper') !== 'classic';
+const BODY_GEO = fanGeometry(PAPER ? scrapOutline() : silhouette(), 0);
+const RIM_GEO = fanGeometry(PAPER ? scrapOutline(FIBRE) : RIM_POINTS, -LAYER);
 const INK_GEO = grawlixGeometry(LAYER);
+if (PAPER) for (const geo of [BODY_GEO, RIM_GEO, INK_GEO]) geo.translate(0, -SCRAP_DOWN, 0);
 
 // The entrance, the hold and the exit, as fractions of the bail this bubble is riding on (see
 // BAIL_SECONDS in game/fares.js). It has to be up and readable before the rider has finished
@@ -267,13 +304,13 @@ export function createCurseBubble() {
     return mesh;
   };
 
-  // Back to front: the dark outline, the VIP's own purple filling the whole shape, then the grawlix
-  // in white on top of it. The purple is the mass rather than the border — see `curseText` in
+  // Back to front: the paper's white fibres, its red face, then the grawlix in white. Under
+  // `?bubblepaper=classic`, the dark outline and the VIP's own purple filling the whole shape. The purple is the mass rather than the border — see `curseText` in
   // palette.js for why that way round.
   const meshes = [
-    layer(RIM_GEO, PALETTE.curseRim, ORDER),
-    layer(BODY_GEO, PALETTE.vip, ORDER + 1),
-    layer(INK_GEO, PALETTE.curseText, ORDER + 2),
+    layer(RIM_GEO, PAPER ? PALETTE.pressTorn : PALETTE.curseRim, ORDER),
+    layer(BODY_GEO, PAPER ? PALETTE.pressRed : PALETTE.vip, ORDER + 1),
+    layer(INK_GEO, PAPER ? PALETTE.pressTorn : PALETTE.curseText, ORDER + 2),
   ];
 
   const setOpacity = (a) => { for (const m of meshes) m.material.opacity = a; };
