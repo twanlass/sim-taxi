@@ -19,7 +19,7 @@ import { PACK_CSS, createOpening, packHtml } from './packopening.js';
  * Same calls as the invoice (game/garagebill.js, `?garageui=bill`), but for `onWear(ids)`: this one says
  * everything the taxi should be trying on rather than toggling one part at a time.
  *
- * The pictures are the taxi's own parts, shot by tools/shopcards.mjs.
+ * The pictures are the taxi's own parts, shot by tools/shopcards.mjs, and the one-use items' own (tools/itempictures.mjs).
  */
 
 const PACK = 'pack';

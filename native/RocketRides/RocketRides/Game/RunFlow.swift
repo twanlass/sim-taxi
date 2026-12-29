@@ -635,6 +635,8 @@ final class RunFlow {
     var ownShiftScreen = false
     /// The start of a shift has a screen of its own (Game/ShiftStart.swift): `.shiftStart` in place of the compact card.
     var ownShiftStart = false
+    /// This ending goes to the front page with the city still behind it (UI/FrontPageView.swift): no iris.
+    var paperLands: () -> Bool = { false }
     /// The next live frame says that a shift has started, whatever the bar last drew.
     func cueShift() { waveOnBreak = true }
 
@@ -803,7 +805,7 @@ final class RunFlow {
             // Every ending holds the card while its own closing beat plays. Wall clock.
             if let at = crashBannerAt, timers.now < at { return }
             // The iris closes on the ending first, and the card comes up on its black.
-            if h.irisWanted() && !h.irisDone() && !h.reducedMotion() {
+            if h.irisWanted() && !h.irisDone() && !h.reducedMotion() && !paperLands() {
                 if !h.irisActive() { h.irisStart() } else { h.irisTick() }
                 if !h.irisDone() { return }
             }

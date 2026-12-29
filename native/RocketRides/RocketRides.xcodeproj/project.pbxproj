@@ -86,6 +86,8 @@
 		165576ED6FDB0A5CD5138290 /* Keyframes.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAACE2A61F83988829EE3F7F /* Keyframes.swift */; };
 		16BC7B0ADF3F31962A256277 /* SfxGraph.swift in Sources */ = {isa = PBXBuildFile; fileRef = 802BA857D9303183CA29F901 /* SfxGraph.swift */; };
 		16E6AC7C7C40DE08E0D517E4 /* OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 27D0825C2AD5D7CDDC825FF6 /* OFL.txt */; };
+		71C1D89BD7F99E3EC12E176C /* AbrilFatface-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 0614A2DEAD739908643F4DA3 /* AbrilFatface-OFL.txt */; };
+		E0D0CCD2B57144D564AD059C /* Anton-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = EC6964DDDB9A11757E1B1A75 /* Anton-OFL.txt */; };
 		1831384AFDC89D0C0C206AA5 /* SmashPay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 159C37EF14ACF6B8B0E678DA /* SmashPay.swift */; };
 		18A09620E048879AC7DEFC0A /* TitleCam.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB3826A1FC3D02413BD8699F /* TitleCam.swift */; };
 		18D36C5BD68FC623668196A2 /* Hydraulics.swift in Sources */ = {isa = PBXBuildFile; fileRef = B29460F2DF30AEBBE8B34879 /* Hydraulics.swift */; };
@@ -184,6 +186,7 @@
 		4544861E0CF8C198C4F8BC5B /* WeatherInputs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1852B92E04B45233CF82978B /* WeatherInputs.swift */; };
 		456929B180068955C84E81BF /* Splash.metal in Sources */ = {isa = PBXBuildFile; fileRef = 874C3B813F15A0276FC8D5DE /* Splash.metal */; };
 		FFB41743819FE7F7DEDC0CA9 /* GarageFocus.metal in Sources */ = {isa = PBXBuildFile; fileRef = 39EEB4DD32AE4EDF8E2B8E81 /* GarageFocus.metal */; };
+		4353A496C5B8E5F0CBB7E750 /* Print.metal in Sources */ = {isa = PBXBuildFile; fileRef = 9F03EBBEAD72624A54DE722D /* Print.metal */; };
 		45CC863BE810885B867C0A78 /* DepotCall.swift in Sources */ = {isa = PBXBuildFile; fileRef = F953EE1E894E0BEF93B2DE3B /* DepotCall.swift */; };
 		45EB82D8F0C80CBA71AAF241 /* Haptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = E76A989A8C2EA02282833DFE /* Haptics.swift */; };
 		45F5EBC6EFED31D6728849FD /* Impact.swift in Sources */ = {isa = PBXBuildFile; fileRef = 975CC291E3CD8F55293807CB /* Impact.swift */; };
@@ -254,6 +257,8 @@
 		5D7DEE30D019A281E677F62B /* Person.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9970B2EF5DD3D77A16DD347 /* Person.swift */; };
 		5DB4709286B5EBFB4F5FB422 /* BoostMeter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B0A6880F7D1BD37FC42D472 /* BoostMeter.swift */; };
 		5DC66897D6E27BB4D593CAC8 /* SpaceGrotesk.ttf in Resources */ = {isa = PBXBuildFile; fileRef = BBE337EC093C49B9B6DFCF3E /* SpaceGrotesk.ttf */; };
+		F724D9D9AD9498B5348C7C10 /* AbrilFatface.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 50CE64629FB7B11AE55BC3E5 /* AbrilFatface.ttf */; };
+		E6C07846967B4B2A77839095 /* Anton.ttf in Resources */ = {isa = PBXBuildFile; fileRef = ACFF3F7714371DEB847DC65C /* Anton.ttf */; };
 		5DC98146A187E683952B77CC /* Days.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7965E5F840E17A69FB9AAA18 /* Days.swift */; };
 		5F78B76FA288AD4BD6D49A83 /* CargoSpin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 087ADB07B880BA40A5858091 /* CargoSpin.swift */; };
 		60C416F6047C2E6CD62F0F76 /* RoadworkCrew.swift in Sources */ = {isa = PBXBuildFile; fileRef = B29FC8C628B1387974636CD6 /* RoadworkCrew.swift */; };
@@ -323,6 +328,9 @@
 		835E2321A1230EF1DE81C1ED /* FlowViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11AD8FA1CE5D925BC83B8144 /* FlowViews.swift */; };
 		5A5DE30EFE76FE8B9B23F0F4 /* NearMissView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5CB139E438B38BE20CBCA82 /* NearMissView.swift */; };
 		C1DC2EFC71AAF2FD30D7BACB /* ShiftDoneView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9453D0334BB172EFD22BBA9 /* ShiftDoneView.swift */; };
+		DC8838058B1E3D679D78E671 /* NewsprintViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DCB41916EAEBB6B4ED4192A /* NewsprintViews.swift */; };
+		B8F0DABDC65BBC16EE1D713C /* FrontPageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75020E028D97CF5370D13D25 /* FrontPageView.swift */; };
+		7F63C19638D3CA382A072106 /* ShiftStripsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5F15BEDF2EA355660732899 /* ShiftStripsView.swift */; };
 		A384FA89177AFB82E59209D6 /* ShiftStartView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C16528D0DD4603D5529BC7BA /* ShiftStartView.swift */; };
 		FA51B5DA893FB3EB3D0F5E12 /* ShiftMeterView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32C81B58BB995003235F0B8C /* ShiftMeterView.swift */; };
 		83880395AA86B1F51AB70F30 /* sim.json in Resources */ = {isa = PBXBuildFile; fileRef = E3A5B4EE2DF315F072B53DA3 /* sim.json */; };
@@ -332,6 +340,7 @@
 		85850C9341D9FA2CB7CE7510 /* ControlsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E707B4F35D8DA84F54D9E726 /* ControlsView.swift */; };
 		85D9C178A88739B7CF5E4F9D /* Splash.metal in Sources */ = {isa = PBXBuildFile; fileRef = 874C3B813F15A0276FC8D5DE /* Splash.metal */; };
 		2B3DCF5B65E3F9513B589A72 /* GarageFocus.metal in Sources */ = {isa = PBXBuildFile; fileRef = 39EEB4DD32AE4EDF8E2B8E81 /* GarageFocus.metal */; };
+		90DA9462E1BA66D79BD17D04 /* Print.metal in Sources */ = {isa = PBXBuildFile; fileRef = 9F03EBBEAD72624A54DE722D /* Print.metal */; };
 		861064416A01C4C5F89825E1 /* Boost.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0A10BA50E7D9D1A07A1CC44 /* Boost.swift */; };
 		86672158E6E8D031C7F7CD3D /* Daylight.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9CE7FFB5DAB93706C9C0C982 /* Daylight.swift */; };
 		867966E9E250AD1177771F41 /* Route.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9FF144ADCFC1A3156AD6F76 /* Route.swift */; };
@@ -423,6 +432,8 @@
 		A8F6CBD0604D39B6BB2A14F1 /* ShiftBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24FC6724DEB2AFDB3B27D6F4 /* ShiftBar.swift */; };
 		2B331CA79FF7777CEFB45D4F /* NearMiss.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9329A6D82660FBB3E552CDEA /* NearMiss.swift */; };
 		A7785E231C5A875EA6EE12EC /* ShiftDone.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68B32C9A2480CB7277177810 /* ShiftDone.swift */; };
+		71FD8058E89EA05CDFDABF8B /* Headlines.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C55CBE66E1842CE46E335C9 /* Headlines.swift */; };
+		DBAF35590B2D444E92EE83C8 /* ShiftStrips.swift in Sources */ = {isa = PBXBuildFile; fileRef = 881790B6529A9E88650B01B0 /* ShiftStrips.swift */; };
 		BA2C4825F44B3C690807458C /* ShiftStart.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77271956AA2BADB94A9DBC9F /* ShiftStart.swift */; };
 		5E7C7D7BABA49624BA9678C0 /* ShiftClock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C91977CE6969E6E0ED8560C /* ShiftClock.swift */; };
 		B62361EC6330162D7A4D6140 /* CashStack.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B2ED61F5EEB65EE86CCE31E /* CashStack.swift */; };
@@ -495,6 +506,8 @@
 		BAC0451647930E67BEAB22C1 /* Pick.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFC571B1B2ABECEC328281B9 /* Pick.swift */; };
 		BCFE37A4D65634E6A10818DB /* StoryBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 205A1E182D0659F940D6F8E3 /* StoryBridge.swift */; };
 		BD02F4DE111438C44B2741F5 /* SpaceGrotesk.ttf in Resources */ = {isa = PBXBuildFile; fileRef = BBE337EC093C49B9B6DFCF3E /* SpaceGrotesk.ttf */; };
+		D079A7821172468FC9A0DE0B /* AbrilFatface.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 50CE64629FB7B11AE55BC3E5 /* AbrilFatface.ttf */; };
+		565E9A086D2C7111A847F98B /* Anton.ttf in Resources */ = {isa = PBXBuildFile; fileRef = ACFF3F7714371DEB847DC65C /* Anton.ttf */; };
 		BD2A819567E690CB1EF0D68C /* GameAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4B94776CD5062389C12D186 /* GameAudio.swift */; };
 		BE029A3FFDF5212ADE3814AB /* FarePointersLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA7E3C58B5B8CD66BA2F9FF3 /* FarePointersLogic.swift */; };
 		BE491A4BDB272A50CD37A267 /* BurgerRun.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E94D0AD081D11D3372E8C65 /* BurgerRun.swift */; };
@@ -506,6 +519,9 @@
 		C03FFC86E6E4305C06F3CAF4 /* FlowViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11AD8FA1CE5D925BC83B8144 /* FlowViews.swift */; };
 		168022F5255E52A4581C4C0F /* NearMissView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5CB139E438B38BE20CBCA82 /* NearMissView.swift */; };
 		97BB7DD2501C43DCBBC10E30 /* ShiftDoneView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9453D0334BB172EFD22BBA9 /* ShiftDoneView.swift */; };
+		E53C3EB4E072DD39DA96D7CA /* NewsprintViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DCB41916EAEBB6B4ED4192A /* NewsprintViews.swift */; };
+		37A275F9D7A4C489879243DE /* FrontPageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75020E028D97CF5370D13D25 /* FrontPageView.swift */; };
+		3EA83A7ED00A38CFD76D39B4 /* ShiftStripsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5F15BEDF2EA355660732899 /* ShiftStripsView.swift */; };
 		1F3CB490D26A3CB8773A1747 /* ShiftStartView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C16528D0DD4603D5529BC7BA /* ShiftStartView.swift */; };
 		FFFF467A40AF35C7137AF923 /* ShiftMeterView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32C81B58BB995003235F0B8C /* ShiftMeterView.swift */; };
 		C13C4D3F4FB9E4AFC26CBDF8 /* BoxSpill.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BA88A5174E2B4ABDDB755A2 /* BoxSpill.swift */; };
@@ -535,6 +551,8 @@
 		C936164B62557F8E6A0706AA /* Ducks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55040F2AF2AC5C4D642244D7 /* Ducks.swift */; };
 		C9DE76C82FF72073FD7421A7 /* TaxiDoor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20826006738882617164F8EA /* TaxiDoor.swift */; };
 		CA0D8026237C1C3F6EDBBDD8 /* OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 27D0825C2AD5D7CDDC825FF6 /* OFL.txt */; };
+		60DAD5303A8ABDF91459F70B /* AbrilFatface-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 0614A2DEAD739908643F4DA3 /* AbrilFatface-OFL.txt */; };
+		BA286B3F7134345449F64F5A /* Anton-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = EC6964DDDB9A11757E1B1A75 /* Anton-OFL.txt */; };
 		CB0315E21223CFB306E0D28F /* reels.json in Resources */ = {isa = PBXBuildFile; fileRef = 4EF7FEAF6734CF3EA3A0ED57 /* reels.json */; };
 		CC6EDC05B7ADFBE5E834BA23 /* HUDView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E05B3A5E65C6CEA9A6A6D50 /* HUDView.swift */; };
 		24674022E897156E751F5BC2 /* CashStackView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8BCDA6FDF0032BD3BF395FF /* CashStackView.swift */; };
@@ -577,6 +595,8 @@
 		DA63A6B0D3156327932A7E7F /* ShiftBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24FC6724DEB2AFDB3B27D6F4 /* ShiftBar.swift */; };
 		26BA434361CB4FA7C2D4058E /* NearMiss.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9329A6D82660FBB3E552CDEA /* NearMiss.swift */; };
 		9288CB709F9D68FA473C032D /* ShiftDone.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68B32C9A2480CB7277177810 /* ShiftDone.swift */; };
+		F73BE2343A17A0BABDC1BFCD /* Headlines.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C55CBE66E1842CE46E335C9 /* Headlines.swift */; };
+		AC3F416838BF2164CDD2A86C /* ShiftStrips.swift in Sources */ = {isa = PBXBuildFile; fileRef = 881790B6529A9E88650B01B0 /* ShiftStrips.swift */; };
 		9138059129567EB397CA66DF /* ShiftStart.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77271956AA2BADB94A9DBC9F /* ShiftStart.swift */; };
 		55F2F2FF7603ED286FF4BF96 /* ShiftClock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C91977CE6969E6E0ED8560C /* ShiftClock.swift */; };
 		3EEAB0AD059140F4A1982464 /* CashStack.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B2ED61F5EEB65EE86CCE31E /* CashStack.swift */; };
@@ -720,6 +740,9 @@
 		11AD8FA1CE5D925BC83B8144 /* FlowViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowViews.swift; sourceTree = "<group>"; };
 		C5CB139E438B38BE20CBCA82 /* NearMissView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NearMissView.swift; sourceTree = "<group>"; };
 		B9453D0334BB172EFD22BBA9 /* ShiftDoneView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShiftDoneView.swift; sourceTree = "<group>"; };
+		9DCB41916EAEBB6B4ED4192A /* NewsprintViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewsprintViews.swift; sourceTree = "<group>"; };
+		75020E028D97CF5370D13D25 /* FrontPageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrontPageView.swift; sourceTree = "<group>"; };
+		C5F15BEDF2EA355660732899 /* ShiftStripsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShiftStripsView.swift; sourceTree = "<group>"; };
 		C16528D0DD4603D5529BC7BA /* ShiftStartView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShiftStartView.swift; sourceTree = "<group>"; };
 		32C81B58BB995003235F0B8C /* ShiftMeterView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShiftMeterView.swift; sourceTree = "<group>"; };
 		122817AE7B895413F936B1F0 /* Opening.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Opening.swift; sourceTree = "<group>"; };
@@ -751,6 +774,8 @@
 		24FC6724DEB2AFDB3B27D6F4 /* ShiftBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShiftBar.swift; sourceTree = "<group>"; };
 		9329A6D82660FBB3E552CDEA /* NearMiss.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NearMiss.swift; sourceTree = "<group>"; };
 		68B32C9A2480CB7277177810 /* ShiftDone.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShiftDone.swift; sourceTree = "<group>"; };
+		2C55CBE66E1842CE46E335C9 /* Headlines.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Headlines.swift; sourceTree = "<group>"; };
+		881790B6529A9E88650B01B0 /* ShiftStrips.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShiftStrips.swift; sourceTree = "<group>"; };
 		77271956AA2BADB94A9DBC9F /* ShiftStart.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShiftStart.swift; sourceTree = "<group>"; };
 		4C91977CE6969E6E0ED8560C /* ShiftClock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShiftClock.swift; sourceTree = "<group>"; };
 		1B2ED61F5EEB65EE86CCE31E /* CashStack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CashStack.swift; sourceTree = "<group>"; };
@@ -758,6 +783,8 @@
 		265B2560EC29A9A5A565B71A /* SmashWire.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmashWire.swift; sourceTree = "<group>"; };
 		2756E63D9CCD72FA3488B27E /* RoadNet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoadNet.swift; sourceTree = "<group>"; };
 		27D0825C2AD5D7CDDC825FF6 /* OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = OFL.txt; sourceTree = "<group>"; };
+		0614A2DEAD739908643F4DA3 /* AbrilFatface-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = AbrilFatface-OFL.txt; sourceTree = "<group>"; };
+		EC6964DDDB9A11757E1B1A75 /* Anton-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = Anton-OFL.txt; sourceTree = "<group>"; };
 		2CB8F9C7842871143FACC050 /* Paint.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Paint.h; sourceTree = "<group>"; };
 		2E19D8D85557945E04EE294E /* MenuPages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuPages.swift; sourceTree = "<group>"; };
 		2ECEEA4B278ABDF65DC44E83 /* Shaders.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = Shaders.metal; sourceTree = "<group>"; };
@@ -907,6 +934,7 @@
 		87091ADB5ACD1D586E8332BA /* Splash.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Splash.swift; sourceTree = "<group>"; };
 		874C3B813F15A0276FC8D5DE /* Splash.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = Splash.metal; sourceTree = "<group>"; };
 		39EEB4DD32AE4EDF8E2B8E81 /* GarageFocus.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = GarageFocus.metal; sourceTree = "<group>"; };
+		9F03EBBEAD72624A54DE722D /* Print.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = Print.metal; sourceTree = "<group>"; };
 		88097FC068208F982338D853 /* TVCompat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVCompat.swift; sourceTree = "<group>"; };
 		89EF1262731987B39925444A /* TrafficMoves.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrafficMoves.swift; sourceTree = "<group>"; };
 		8A2E63DA6BB6B76569E243F6 /* SelectPop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SelectPop.swift; sourceTree = "<group>"; };
@@ -967,6 +995,8 @@
 		BABC09ED03B10847B227C415 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		BBBA589A6E7291049A1CDE9A /* RunEndView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunEndView.swift; sourceTree = "<group>"; };
 		BBE337EC093C49B9B6DFCF3E /* SpaceGrotesk.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = SpaceGrotesk.ttf; sourceTree = "<group>"; };
+		50CE64629FB7B11AE55BC3E5 /* AbrilFatface.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = AbrilFatface.ttf; sourceTree = "<group>"; };
+		ACFF3F7714371DEB847DC65C /* Anton.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Anton.ttf; sourceTree = "<group>"; };
 		BBFC9F2C40B994143022DD9A /* HapticPatterns.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HapticPatterns.swift; sourceTree = "<group>"; };
 		BC264ADA53E26CAA83E000AF /* GameUIActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameUIActions.swift; sourceTree = "<group>"; };
 		BCF7D71690E4839D087BC736 /* Skaters.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Skaters.swift; sourceTree = "<group>"; };
@@ -1075,6 +1105,7 @@
 				2ECEEA4B278ABDF65DC44E83 /* Shaders.metal */,
 				874C3B813F15A0276FC8D5DE /* Splash.metal */,
 				39EEB4DD32AE4EDF8E2B8E81 /* GarageFocus.metal */,
+				9F03EBBEAD72624A54DE722D /* Print.metal */,
 				8C77F8FFD72AFB47D4FA0044 /* SplashPlayer.swift */,
 				F68D09C59D0FDEFF292B1CA9 /* SplashRenderer.swift */,
 				942359E0E9E15C6F456D1E16 /* WeatherRender.swift */,
@@ -1115,7 +1146,11 @@
 			isa = PBXGroup;
 			children = (
 				27D0825C2AD5D7CDDC825FF6 /* OFL.txt */,
+				0614A2DEAD739908643F4DA3 /* AbrilFatface-OFL.txt */,
+				EC6964DDDB9A11757E1B1A75 /* Anton-OFL.txt */,
 				BBE337EC093C49B9B6DFCF3E /* SpaceGrotesk.ttf */,
+				50CE64629FB7B11AE55BC3E5 /* AbrilFatface.ttf */,
+				ACFF3F7714371DEB847DC65C /* Anton.ttf */,
 			);
 			path = Fonts;
 			sourceTree = "<group>";
@@ -1286,6 +1321,8 @@
 				24FC6724DEB2AFDB3B27D6F4 /* ShiftBar.swift */,
 				9329A6D82660FBB3E552CDEA /* NearMiss.swift */,
 				68B32C9A2480CB7277177810 /* ShiftDone.swift */,
+				2C55CBE66E1842CE46E335C9 /* Headlines.swift */,
+				881790B6529A9E88650B01B0 /* ShiftStrips.swift */,
 				77271956AA2BADB94A9DBC9F /* ShiftStart.swift */,
 				4C91977CE6969E6E0ED8560C /* ShiftClock.swift */,
 				1B2ED61F5EEB65EE86CCE31E /* CashStack.swift */,
@@ -1501,6 +1538,9 @@
 				11AD8FA1CE5D925BC83B8144 /* FlowViews.swift */,
 				C5CB139E438B38BE20CBCA82 /* NearMissView.swift */,
 				B9453D0334BB172EFD22BBA9 /* ShiftDoneView.swift */,
+				9DCB41916EAEBB6B4ED4192A /* NewsprintViews.swift */,
+				75020E028D97CF5370D13D25 /* FrontPageView.swift */,
+				C5F15BEDF2EA355660732899 /* ShiftStripsView.swift */,
 				C16528D0DD4603D5529BC7BA /* ShiftStartView.swift */,
 				32C81B58BB995003235F0B8C /* ShiftMeterView.swift */,
 				2F84DE8D8BE43C9E5053C321 /* Fonts.swift */,
@@ -1634,8 +1674,12 @@
 				C01A55ADABF82D3325415C2C /* Assets.xcassets in Resources */,
 				AA3FD1A9F21B128F76EBEF1E /* Assets.xcassets in Resources */,
 				CA0D8026237C1C3F6EDBBDD8 /* OFL.txt in Resources */,
+				60DAD5303A8ABDF91459F70B /* AbrilFatface-OFL.txt in Resources */,
+				BA286B3F7134345449F64F5A /* Anton-OFL.txt in Resources */,
 				4C396837CF24013AADBAA663 /* README.md in Resources */,
 				5DC66897D6E27BB4D593CAC8 /* SpaceGrotesk.ttf in Resources */,
+				F724D9D9AD9498B5348C7C10 /* AbrilFatface.ttf in Resources */,
+				E6C07846967B4B2A77839095 /* Anton.ttf in Resources */,
 				5C20EF20C0E8D8819D4CE335 /* ambient.json in Resources */,
 				00E503D52374B1B979BD7C81 /* audio in Resources */,
 				5B1E0C7A4D92F36A81C7E405 /* garage in Resources */,
@@ -1662,8 +1706,12 @@
 			files = (
 				277AE965148224C4F5539DC3 /* Assets.xcassets in Resources */,
 				16E6AC7C7C40DE08E0D517E4 /* OFL.txt in Resources */,
+				71C1D89BD7F99E3EC12E176C /* AbrilFatface-OFL.txt in Resources */,
+				E0D0CCD2B57144D564AD059C /* Anton-OFL.txt in Resources */,
 				791F8DA078B59833F11E3851 /* README.md in Resources */,
 				BD02F4DE111438C44B2741F5 /* SpaceGrotesk.ttf in Resources */,
+				D079A7821172468FC9A0DE0B /* AbrilFatface.ttf in Resources */,
+				565E9A086D2C7111A847F98B /* Anton.ttf in Resources */,
 				2EBA7752FB2AF2D9FD7E958B /* ambient.json in Resources */,
 				EDF3E8655CF0C35DDA83E7AF /* audio in Resources */,
 				37E90FA3DFA238FA62729E81 /* garage in Resources */,
@@ -1820,6 +1868,9 @@
 				C03FFC86E6E4305C06F3CAF4 /* FlowViews.swift in Sources */,
 				168022F5255E52A4581C4C0F /* NearMissView.swift in Sources */,
 				97BB7DD2501C43DCBBC10E30 /* ShiftDoneView.swift in Sources */,
+				E53C3EB4E072DD39DA96D7CA /* NewsprintViews.swift in Sources */,
+				37A275F9D7A4C489879243DE /* FrontPageView.swift in Sources */,
+				3EA83A7ED00A38CFD76D39B4 /* ShiftStripsView.swift in Sources */,
 				1F3CB490D26A3CB8773A1747 /* ShiftStartView.swift in Sources */,
 				FFFF467A40AF35C7137AF923 /* ShiftMeterView.swift in Sources */,
 				0ADA62BE80EDB599288B70D6 /* Flyover.swift in Sources */,
@@ -1975,6 +2026,8 @@
 				DA63A6B0D3156327932A7E7F /* ShiftBar.swift in Sources */,
 				26BA434361CB4FA7C2D4058E /* NearMiss.swift in Sources */,
 				9288CB709F9D68FA473C032D /* ShiftDone.swift in Sources */,
+				F73BE2343A17A0BABDC1BFCD /* Headlines.swift in Sources */,
+				AC3F416838BF2164CDD2A86C /* ShiftStrips.swift in Sources */,
 				9138059129567EB397CA66DF /* ShiftStart.swift in Sources */,
 				55F2F2FF7603ED286FF4BF96 /* ShiftClock.swift in Sources */,
 				3EEAB0AD059140F4A1982464 /* CashStack.swift in Sources */,
@@ -1996,6 +2049,7 @@
 				A659CFD2B7695C3786DF018B /* SpeechView.swift in Sources */,
 				456929B180068955C84E81BF /* Splash.metal in Sources */,
 				FFB41743819FE7F7DEDC0CA9 /* GarageFocus.metal in Sources */,
+				4353A496C5B8E5F0CBB7E750 /* Print.metal in Sources */,
 				68FA4DFE0DFAED77FB0B7E40 /* Splash.swift in Sources */,
 				7BAAE298734C92E7237A8509 /* SplashHost.swift in Sources */,
 				A9985419F99DD5D5489D3346 /* SplashLogo.swift in Sources */,
@@ -2150,6 +2204,9 @@
 				835E2321A1230EF1DE81C1ED /* FlowViews.swift in Sources */,
 				5A5DE30EFE76FE8B9B23F0F4 /* NearMissView.swift in Sources */,
 				C1DC2EFC71AAF2FD30D7BACB /* ShiftDoneView.swift in Sources */,
+				DC8838058B1E3D679D78E671 /* NewsprintViews.swift in Sources */,
+				B8F0DABDC65BBC16EE1D713C /* FrontPageView.swift in Sources */,
+				7F63C19638D3CA382A072106 /* ShiftStripsView.swift in Sources */,
 				A384FA89177AFB82E59209D6 /* ShiftStartView.swift in Sources */,
 				FA51B5DA893FB3EB3D0F5E12 /* ShiftMeterView.swift in Sources */,
 				D0BA614D177BA2C5EA3FB5A2 /* Flyover.swift in Sources */,
@@ -2305,6 +2362,8 @@
 				A8F6CBD0604D39B6BB2A14F1 /* ShiftBar.swift in Sources */,
 				2B331CA79FF7777CEFB45D4F /* NearMiss.swift in Sources */,
 				A7785E231C5A875EA6EE12EC /* ShiftDone.swift in Sources */,
+				71FD8058E89EA05CDFDABF8B /* Headlines.swift in Sources */,
+				DBAF35590B2D444E92EE83C8 /* ShiftStrips.swift in Sources */,
 				BA2C4825F44B3C690807458C /* ShiftStart.swift in Sources */,
 				5E7C7D7BABA49624BA9678C0 /* ShiftClock.swift in Sources */,
 				B62361EC6330162D7A4D6140 /* CashStack.swift in Sources */,
@@ -2326,6 +2385,7 @@
 				BEE8196B478B014C98573A0F /* SpeechView.swift in Sources */,
 				85D9C178A88739B7CF5E4F9D /* Splash.metal in Sources */,
 				2B3DCF5B65E3F9513B589A72 /* GarageFocus.metal in Sources */,
+				90DA9462E1BA66D79BD17D04 /* Print.metal in Sources */,
 				2313C4C15BE982B9B34A8F0E /* Splash.swift in Sources */,
 				89D6D33A23E327F38371B1A9 /* SplashHost.swift in Sources */,
 				3286D5E13DB33FF6B7C64998 /* SplashLogo.swift in Sources */,

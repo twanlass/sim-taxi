@@ -48,6 +48,10 @@
          party either. A stylesheet rather than an inline @font-face so Vite fingerprints the
          .woff2 files it names. -->
     <link rel="stylesheet" href="/src/fonts.css" />
+    <!-- The one-use item over the gas, as a tiny front page (src/game/itemslot.js). -->
+    <link rel="stylesheet" href="/src/itempage.css" />
+    <!-- The Daily Fare: the run-end front page and the shift strips, with their two faces. -->
+    <link rel="stylesheet" href="/src/newspaper.css" />
     <style>
       :root { color-scheme: light; }
       /* The screen's own hardware: status bar / Dynamic Island up top, home indicator below, and
@@ -1608,8 +1612,8 @@
         }
       }
       /* The item slot (game/itemslot.js): the one-use item in hand, over the gas for the thumb that is on it (Tyler,
-         2026-12-28: "above gas, vertically centered in the screen, so you could tap it with your thumb"). One that is
-         tapped is a round button; one that goes off by itself is a small tile the taps go through. The floor under
+         2026-12-28: "above gas, vertically centered in the screen, so you could tap it with your thumb"). Its look is
+         src/itempage.css; `.item-box` is the round button of `?itempage=classic`. The floor under
          it is the crown of the gas station's boost arc, or the combo meter over that where a tank has one, which on a short
          phone puts it up to 18px over the middle. Off the stick the gas is in the middle, and so is the taxi, so it stands at the right edge. */
       #item-slot {
@@ -1643,13 +1647,13 @@
         animation: item-in 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
       }
       #item-slot .item-face { width: 100%; height: 100%; border-radius: 50%; background: var(--slot-face); overflow: hidden; }
-      #item-slot img { display: block; width: 100%; height: 100%; box-sizing: border-box; padding: 5px; transform-origin: 50% 0; }
+      #item-slot .item-face img { display: block; width: 100%; height: 100%; box-sizing: border-box; padding: 5px; }
       #item-slot.is-auto .item-box {
         width: 48px; height: 48px; margin: 6px; padding: 3px; border-radius: 14px; background: var(--slot-rim);
         box-shadow: none; filter: drop-shadow(0 2px 3px rgba(10, 21, 38, 0.35));
       }
       #item-slot.is-auto .item-face { border-radius: 11px; }
-      #item-slot.is-auto img { padding: 3px; }
+      #item-slot.is-auto .item-face img { padding: 3px; }
       #item-slot.is-down .item-box { translate: 0 4px; box-shadow: 0 0 0 var(--slot-edge), 0 2px 3px rgba(10, 21, 38, 0.4); }
       /* Its rim is a cone so that it can run down (`--left`, 1 to 0) while an item is going. */
       #item-slot.is-running .item-box {

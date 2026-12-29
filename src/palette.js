@@ -77,7 +77,9 @@ export const PALETTE = {
   // for the drop-offs made, dark notches between riders, and a mini taxi riding the front. Flat, the
   // same no-gloss rule as the load bar.
   shiftBarTrack: 'rgba(18, 19, 24, 0.55)',
-  // The item slot (game/itemslot.js): its face, its rim, and the rim while the item is going.
+  // The item slot (game/itemslot.js): the newsprint its photo is on (the rest of the page is `press*`), and the old
+  // button's (`?itempage=classic`) face, its rim, and the rim while the item is going.
+  itemPagePhoto: '#B9B29C',
   itemSlotFace: '#1C3350', itemSlotRim: '#FFF6DC', itemSlotHot: '#FFC21A', itemSlotEdge: '#A86A00',
   shiftBarFill: '#F5C130',
   // The same track on the start screen's black, where the dark one vanishes (game/shiftstart.js).
@@ -397,6 +399,10 @@ export const PALETTE = {
   // A getaway checkpoint's ring and its pulsing centre dot (geometry/targetring.js). White, off
   // the urgency scale on purpose: the clock is cashed at the drop-off, not here.
   waypoint: '#FFFFFF',
+  // The Daily Fare (game/newsprint.js): the newspaper a run ends on and the strips torn off it for a shift's
+  // start, end and miss. Newsprint, printer's ink, the torn edge's white, and one ink per kind of news.
+  pressPaper: '#E8E2D0', pressFold: '#CFC8B2', pressInk: '#1B1A17', pressTorn: '#F7F3E8',
+  pressYellow: '#F5C130', pressGreen: '#3FCB5C', pressRed: '#E5402F', pressRider: '#3ECF5A',
   // The banknote (game/billart.js), in the pile beside the counter and in the street behind a getaway:
   // pale sage paper, dark green ink, a mid green for the tint round the portrait. The pile was once
   // one solid green and read as bricks (Tyler, 2026-12-24); what says money is dark ink on pale paper.

@@ -63,9 +63,9 @@ final class UIPreview: GameUIActions {
             run(.arcade)
             model.heat = .init(fill: state == "heat" ? 0.8 : 0.35, seen: state == "heat")
         case "item", "itemused":
-            // The item slot: the oil in it, and halfway through being used.
+            // The item slot: the oil in it, and the siren halfway through its ten seconds.
             run(.arcade)
-            model.item = .init(id: "oil", left: state == "item" ? nil : 0.5)
+            model.item = .init(id: state == "item" ? "oil" : "siren", left: state == "item" ? nil : 0.5)
         case "cargo":
             run(.story)
             model.cargoKind = "parcel"
