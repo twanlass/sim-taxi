@@ -281,6 +281,33 @@ A street has about three units of pavement before a wall, so a long bend wants a
 more with the new aim and 120 without it. The page is not in `npm run check` beyond its road module
 booting; the tool takes about a minute and is run by hand.
 
+## The River Bend map at /lab/riverbend/
+
+A third page: a first drivable build of the "River Bend with a Loop" map, a city that is not a grid.
+The map is **data**: `tools/riverbend/plans.py` draws it (a curving river with a sandbar, seven
+neighbourhoods on grids turned to different angles, a Loop, two river roads, a Diagonal, three
+bridges) and `tools/riverbend/export.py` writes `src/lab/riverbend/plan.json` from it: the land, the
+river, each pavement, a building lot per whole block, single buildings packed onto every odd-shaped
+pavement, trees and start points. `python3 tools/riverbend/export.py` regenerates it (needs shapely
+and PIL).
+
+`src/lab/riverbend/world.js` stands that up with the neighbourhood kits (`kits.js`, landmark
+structures in `structures.js`) and hands free driving what it needs: walls as posts (every building,
+the banks off the bridges, the rim), a lane network that is one chain per signature drive, so lane
+assist holds those and nothing else, and the two arched bridges' rise. `src/lab/riverbend.js` is the
+page. It passes `createFreeDrive` an `edgeReach` that covers the map and `islandRiver: false`,
+because the collider otherwise assumes the island's rim and the island's straight channel.
+
+| | |
+|---|---|
+| `?spot=` | Which start point on the drives, 0 to 19 |
+| `?zoom=` | The camera's zoom; 17 on a landscape phone, 30 otherwise |
+| `?clip` | The page stops stepping the driving itself, for a script that films it a frame at a time |
+
+Not there yet, and the reason this is a lab page and not a city: traffic, signals, riders, fares and
+the route band all read the grid (`lineX`, `GRID_I`, blocks as graph faces), and the ordinary streets
+between the drives are not in the lane network at all.
+
 ## Build and deploy
 
 `vite.config.js` exists only to name the second entry: the dev server finds `lab/index.html` on its

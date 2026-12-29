@@ -1038,7 +1038,7 @@ export function buildingBoxes(field, { minH = 1.2, gap = MERGE_GAP } = {}) {
  */
 export function createCollider(net = cityNetwork(), boxes = [], smooth = () => WALL_SMOOTH,
   { edgeReach = edgeReachDefault(), posts = [], capsules = [], extra = () => null, breakables = null,
-    bridgeWall = () => true } = {}) {
+    bridgeWall = () => true, islandRiver = true } = {}) {
   // The river where it is drawn (`RAIL_WALL`, Tyler 2026-12-24: "keep getting stuck on railings and
   // edges. the collision geo doesn't tightly map to the visual meshes"). `riverBanks()` is the
   // bridges' abutment lines (the bank roads' kerbs, without the sandbar) and a bridge's corridor is its road's half-width, but the embankment walk and
@@ -1115,8 +1115,8 @@ export function createCollider(net = cityNetwork(), boxes = [], smooth = () => W
   function distance(x, z) {
     const k = smooth();
     let ground = edge(x, z);
-    const railed = water && bridgeWall();
-    const banks = railed ? null : riverBanks();
+    const railed = islandRiver && water && bridgeWall();
+    const banks = railed || !islandRiver ? null : riverBanks();
     if (banks) ground = smin(ground, Math.max(banks.z0 - z, z - banks.z1), k);
     let built = Infinity;
     for (const b of boxes) {
@@ -1193,8 +1193,8 @@ export function createCollider(net = cityNetwork(), boxes = [], smooth = () => W
   function wallKind(x, z) {
     let built = Infinity;
     for (const b of boxes) built = Math.min(built, boxDistance(x, z, b));
-    const banks = riverBanks();
-    const river = water && bridgeWall() ? waterFree(x, z) : banks ? Math.max(banks.z0 - z, z - banks.z1) : Infinity;
+    const banks = islandRiver ? riverBanks() : null;
+    const river = islandRiver && water && bridgeWall() ? waterFree(x, z) : banks ? Math.max(banks.z0 - z, z - banks.z1) : Infinity;
     const rim = edge(x, z);
     let post = Infinity;
     for (const p of posts) post = Math.min(post, Math.hypot(x - p.x, z - p.z) - p.r);
@@ -1377,6 +1377,8 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
   // How far past the ring road the open ground runs (`EDGE_REACH`). The bend lab's circuit is three
   // times the island, and hands in a reach that covers it (src/lab/bend.js).
   edgeReach = undefined,
+  // False on a map with a river of its own (the River Bend lab): the island's channel is not there to hit.
+  islandRiver = true,
   nearby = () => [] }) {
   // The drawbridge with its arms down is a wall across the road from arm to arm (`bridgeGate`).
   // Set while the taxi drives through arms it smashed with the leaves flat (`SMASH_FLAT`): the wall
@@ -1388,7 +1390,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     const a = b.arms;
     return { cx: a.cx, cz: (a.z0 + a.z1) / 2, hx: a.half, hz: (a.z1 - a.z0) / 2 };
   };
-  const roads = createCollider(net, boxes, () => tune.wallSmooth, { posts, capsules, extra: gateBox, breakables, bridgeWall: () => Boolean(tune.bridgeWall), ...(edgeReach == null ? {} : { edgeReach }) });
+  const roads = createCollider(net, boxes, () => tune.wallSmooth, { posts, capsules, extra: gateBox, breakables, bridgeWall: () => Boolean(tune.bridgeWall), islandRiver, ...(edgeReach == null ? {} : { edgeReach }) });
   // Every read of the stick goes through here so the drive recorder (game/driverec.js) can log the
   // raw push the frame actually steered on: `debug.raw`, cleared at the top of each `update`.
   const stick = () => (debug.raw = stickIn());

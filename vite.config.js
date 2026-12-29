@@ -27,6 +27,8 @@ export default defineConfig({
         lab: fileURLToPath(new URL('./lab/index.html', import.meta.url)),
         // The bend lab: Joystick driving on a circuit of long curved road (src/lab/bend.js).
         labBend: fileURLToPath(new URL('./lab/bend/index.html', import.meta.url)),
+        // The River Bend map, drivable (src/lab/riverbend.js).
+        labRiverbend: fileURLToPath(new URL('./lab/riverbend/index.html', import.meta.url)),
         // The garage shop, which the game shows in a frame (src/game/garageshop.js). Part of the app.
         garage: fileURLToPath(new URL('./garage/index.html', import.meta.url)),
         talk: fileURLToPath(new URL('./talk/index.html', import.meta.url)),
