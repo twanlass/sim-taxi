@@ -244,7 +244,9 @@ final class Spook {
         dress(dt)
         if state.taken || !chase.alarmed || !chase.spotted { return }
         guard let orb = state.orb else {
-            put(pick())
+            // Ahead of the taxi with `-spook here`, for a still.
+            put(UserDefaults.standard.string(forKey: "spook") == "here"
+                ? XZ(x: taxi.x + cos(taxi.yaw) * 10, z: taxi.z - sin(taxi.yaw) * 10) : pick())
             return
         }
         breathe(dt)
