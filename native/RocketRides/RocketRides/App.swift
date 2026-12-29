@@ -380,6 +380,13 @@ final class GameView: UIView {
         guard let layout = m.layout, !m.gameOver else { return nil }
         for channel in [HUDModel.SpeechChannel.raceTalk, .depotCall] {
             guard let b = m.bubbles[channel], let anchor = m.anchorLive.points[channel] ?? b.anchor else { continue }
+            if Paper.covers(b) {
+                // The scrap itself, the "!" or the whole card: there is no tag beside it.
+                let hit = Paper.hit(b, at: anchor, beside: m.anchorLive.beside[channel], layout)
+                if channel == .depotCall && (hit.onScreen || game?.shell?.depotEdgeTap == nil) { continue }
+                if hit.rect.contains(p) { return (channel, !hit.onScreen) }
+                continue
+            }
             let place = Speech.placeSpeech(tx: anchor.x, ty: anchor.y, Speech.TAG, Speech.TAG, layout.size.width, layout.size.height, layout.safe, tag: true)
             if channel == .depotCall && (place.onScreen || game?.shell?.depotEdgeTap == nil) { continue }
             if CGRect(x: place.left - 12, y: place.top - 12, width: Speech.TAG + 24, height: Speech.TAG + 24).contains(p) {

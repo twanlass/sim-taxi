@@ -44,8 +44,21 @@
 // talker (the garage's pick under it, the racer's own listener in main.js). `?tipfocus=classic`
 // leaves the edge tag inert, as it was.
 //
+// **Torn paper, standing on the talker — the default since 2026-12-28.** Tyler, on the design canvas's
+// torn-paper bubbles: "these work; build em". A line is a scrap of The Daily Fare (game/newsprint.js) in
+// headline type, the word that matters struck through with a marker, and a tail on whoever is saying it;
+// so the card is `perch`ed for every talker and neither the dock nor the "…" tag is used. The scrap is torn
+// to the finished line's size and slapped down whole, with the letters typing onto it. An offer's "!" is a
+// small scrap of the same paper. Cream for everyone ("lets stick w/ the cream bg, black text, and key
+// things highlighted in yellow like the rider"); the racer's question is on yellow, as on the
+// board. `?bubblepaper=classic` is the glass card in its dock, and so is asking for any
+// older look by its own param. The story's cards (`dockFloor`) and the New Move card keep theirs.
+//
 // Named `speech` rather than anything with `bubble`-adjacent ad words (`popup`, `alert`, `banner`) in
 // it — see CLAUDE.md on ad-blocker filter lists.
+
+import { PALETTE } from '../palette.js';
+import { loadPressFonts, pressColours, tornBubble, tornSheet, TAIL } from './newsprint.js';
 
 // Typing speed. ~38 chars/sec — fast enough that a reader is never waiting on the machine, slow
 // enough that the line still arrives as speech rather than as a label appearing.
@@ -134,6 +147,32 @@ const TAG = 24;
 // for the same reason: a touch pointer is captured to the tag it landed on, so sliding off it still
 // delivers the release here, and that slide is the player saying "no".
 const TAP_SLOP = 8;
+
+// The paper card's measures, off the board. The tail's root along the card's long edges, as a fraction of
+// its width; how far the card stands off its target, the tail and a hair.
+const TAIL_AT = 0.42;
+const PAPER_GAP = TAIL.dy + 2;
+// The answers, from the tail's tip to the top left of the first ("just gave these a little room / easier to
+// tap on mobile", Tyler, 2026-12-28; the gap between them is in newspaper.css).
+const ANSWERS = { dx: 22.8, dy: -13 };
+// Longer than this and a line is set smaller, over two rows.
+const LONG_LINE = 27;
+// The "!" scrap, and its tail next to a card's.
+const SCRAP = { w: 26, h: 31, tail: 0.5 };
+
+/** The older looks' params: any of them asks for the bubble as it was before the paper. Browser-only. */
+function paperOff() {
+  if (typeof window === 'undefined') return false;
+  const q = new URLSearchParams(window.location.search);
+  return ['bubblepaper', 'bubbleglass', 'hailbubble'].some((k) => q.get(k) === 'classic') || q.has('bubblestyle');
+}
+
+/** How a line's scrap is torn and laid down: the same line always the same way. Mirrored in the native app. */
+export function scrapOf(line) {
+  let h = 0;
+  for (const c of line) h = (h * 31 + c.codePointAt(0)) % 9973;
+  return { seed: h, tilt: [-2, -1, 1, 2][h % 4] };
+}
 
 /** `?tipfocus=classic`: a tag at the edge takes no tap. Browser-only. */
 function edgeTapsOff() {
@@ -313,11 +352,14 @@ function watchSafeInsets() {
  *
  * @param tag     a tag rather than a card: it may rise into the HUD row and never flips below its
  *                target (see TAG_TOP)
+ * @param gap     how far it stands off the target
+ * @param tail    where along its top or bottom edge the pointer is rooted, as a fraction of the width
  * @param beside  with no room above an on-screen target, stand beside it rather than below it
  * @returns {left, top, px, py, angle, onScreen} — the card's top-left corner, the pointer's base
  *          relative to the card's top-left, and the pointer's heading in radians (0 = right)
  */
-export function placeSpeech(target, w, h, vw, vh, insets = safe, { tag = false, beside = false } = {}) {
+export function placeSpeech(target, w, h, vw, vh, insets = safe,
+  { tag = false, beside = false, gap = POINTER_GAP, tail = 0.5 } = {}) {
   const minX = insets.left + EDGE;
   const maxX = vw - insets.right - EDGE;
   const minY = insets.top + HUD_TOP;
@@ -338,20 +380,20 @@ export function placeSpeech(target, w, h, vw, vh, insets = safe, { tag = false, 
   if (onScreen) {
     // Above the target, slid sideways to stay on the glass. If there is no room above — a target
     // up under the HUD — below it instead, pointer on the top edge.
-    cx = clamp(target.x, cx0, cx1);
+    cx = clamp(target.x - (tail - 0.5) * w, cx0, cx1);
     const roof = tag ? insets.top + TAG_TOP : minY;
-    let top = target.y - POINTER_GAP - h;
+    let top = target.y - gap - h;
     side = 'bottom';
     if (top < roof && beside) {
       // No room above, and the card must not cover what it is about (a perched card, standing on
       // its talker: hung below, it lands on the rider it is pointing at). So it stands beside the
       // target at its height instead — to the right while that fits, else the left.
-      const right = target.x + POINTER_GAP + w <= maxX;
-      cx = right ? target.x + POINTER_GAP + w / 2 : Math.max(minX + w / 2, target.x - POINTER_GAP - w / 2);
+      const right = target.x + gap + w <= maxX;
+      cx = right ? target.x + gap + w / 2 : Math.max(minX + w / 2, target.x - gap - w / 2);
       side = right ? 'left' : 'right';
       cy = clamp(target.y, minY + h / 2, Math.max(minY + h / 2, maxY - h / 2));
     } else {
-      if (top < roof && !tag) { top = target.y + POINTER_GAP; side = 'top'; }
+      if (top < roof && !tag) { top = target.y + gap; side = 'top'; }
       top = clamp(top, roof, Math.max(roof, maxY - h));
       cy = top + h / 2;
     }
@@ -359,12 +401,14 @@ export function placeSpeech(target, w, h, vw, vh, insets = safe, { tag = false, 
     // Clamped along the ray from the band's middle to the target, the fare pointers' rule, in a
     // band shrunk by the card's own half-size (and the pointer's length, which hangs off it) so
     // the whole thing stays on the glass.
-    const [cy0, cy1] = span(minY, maxY, h / 2 + POINTER_GAP);
-    const mx = (cx0 + cx1) / 2;
+    const [cy0, cy1] = span(minY, maxY, h / 2 + gap);
+    // The 9px pointer fits in the EDGE beside the card; a longer tail needs the rest of its length too.
+    const [ex0, ex1] = span(minX, maxX, w / 2 + gap - POINTER_GAP);
+    const mx = (ex0 + ex1) / 2;
     const my = (cy0 + cy1) / 2;
     const dx = target.x - mx;
     const dy = target.y - my;
-    const sx = Math.abs(dx) > 0.001 ? (dx > 0 ? cx1 - mx : mx - cx0) / Math.abs(dx) : Infinity;
+    const sx = Math.abs(dx) > 0.001 ? (dx > 0 ? ex1 - mx : mx - ex0) / Math.abs(dx) : Infinity;
     const sy = Math.abs(dy) > 0.001 ? (dy > 0 ? cy1 - my : my - cy0) / Math.abs(dy) : Infinity;
     const s = Math.min(sx, sy);
     cx = mx + dx * s;
@@ -379,7 +423,7 @@ export function placeSpeech(target, w, h, vw, vh, insets = safe, { tag = false, 
   // along it as the camera panned.
   const hw = w / 2;
   const hh = h / 2;
-  const ox = side === 'right' ? hw : side === 'left' ? -hw : 0;
+  const ox = side === 'right' ? hw : side === 'left' ? -hw : (tail - 0.5) * w;
   const oy = side === 'bottom' ? hh : side === 'top' ? -hh : 0;
   const normal = { right: 0, bottom: Math.PI / 2, left: Math.PI, top: -Math.PI / 2 }[side];
   // On screen it leans towards the target (a card slid sideways to stay on the glass is no longer
@@ -393,7 +437,7 @@ export function placeSpeech(target, w, h, vw, vh, insets = safe, { tag = false, 
     angle += clamp(off, -LEAN, LEAN);
   }
 
-  return { left: cx - hw, top: cy - hh, px: hw + ox, py: hh + oy, angle, onScreen };
+  return { left: cx - hw, top: cy - hh, px: hw + ox, py: hh + oy, angle, onScreen, side };
 }
 
 /**
@@ -418,8 +462,13 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
   const docked = !pinned && mode !== 'classic';
   const tagged = docked && mode === 'tag';
   root.classList.toggle('speech-docked', docked);
-  const look = docked ? captionStyle() : 'card';
-  if (look !== 'card') root.classList.add(`speech-style-${look}`, 'speech-glass');
+  const paper = tagged && !dockFloor && !paperOff();
+  const look = paper ? 'paper' : docked ? captionStyle() : 'card';
+  if (paper) {
+    root.classList.add('speech-paper');
+    pressColours(root);
+    loadPressFonts();
+  } else if (look !== 'card') root.classList.add(`speech-style-${look}`, 'speech-glass');
   if (look === 'white' && !liquidOff()) root.classList.add('speech-liquid');
   root.innerHTML = `
     <div class="speech">
@@ -454,28 +503,47 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
   // Have this line's replies made their entrance yet (`popReplies`)?
   let popped = true;
   if (look === 'card') card.style.background = CARD_FILL;
+  // A paper card lies at an angle; its answers hang off the tail's tip, square to the screen.
+  if (paper) el.append(repliesEl);
   const tagPin = root.querySelector('.speech-tag-pin');
   const tagBody = root.querySelector('.speech-tag-body');
   const tagPointer = tagPin?.querySelector('.speech-pointer');
+  // The paper under the card and under the "!", each with its tail.
+  let sheet = null;
+  let scrap = null;
+  if (paper) {
+    scrap = tornBubble(SCRAP.w, SCRAP.h, PALETTE.pressPaper, 21, { tail: SCRAP.tail });
+    tagBody.prepend(scrap.svg);
+  }
   // Whether the tag is waiting at the edge this frame, and whether that edge tag takes a press —
   // the one flag the stylesheet reads (`can-edge-tap`) and the handler checks.
   let atEdge = false;
   let edgeLive = false;
   const edgeTaps = Boolean(tagPin && onEdgeTap) && !edgeTapsOff();
-  if (edgeTaps) {
+  // The talker is off the frame and the bubble is at the edge for them: the tag's to wear, or the paper
+  // card's, which has no tag.
+  const edgePin = paper ? [tagPin, el] : [tagPin];
+  const waitAtEdge = (on) => {
+    atEdge = on;
+    const taps = edgeTaps && atEdge && edgeTappable();
+    if (taps === edgeLive) return;
+    edgeLive = taps;
+    for (const pin of edgePin) pin.classList.toggle('can-edge-tap', taps);
+  };
+  for (const pin of edgeTaps ? edgePin : []) {
     // A pointerdown/pointerup pair with a slop test, as on the fare arrows (game/farepointers.js
     // says why at length): the pair is what a press is on a bare div on an iPhone, and the slop
     // keeps a finger that slid off the tag from riding the camera anyway.
     let press = null;
-    const hold = (on) => tagPin.classList.toggle('is-held', on);
+    const hold = (on) => pin.classList.toggle('is-held', on);
     const travelled = (event) => press
       && Math.hypot(event.clientX - press.x, event.clientY - press.y) > TAP_SLOP;
-    tagPin.addEventListener('pointerdown', (event) => {
+    pin.addEventListener('pointerdown', (event) => {
       press = event.isPrimary ? { x: event.clientX, y: event.clientY } : null;
       hold(Boolean(press && edgeLive));
     });
-    tagPin.addEventListener('pointermove', (event) => { if (travelled(event)) hold(false); });
-    tagPin.addEventListener('pointerup', (event) => {
+    pin.addEventListener('pointermove', (event) => { if (travelled(event)) hold(false); });
+    pin.addEventListener('pointerup', (event) => {
       const from = press;
       const slid = travelled(event);
       press = null;
@@ -485,7 +553,7 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
       // otherwise answer the same press as a tap on the car.
       if (onEdgeTap()) event.stopPropagation();
     });
-    tagPin.addEventListener('pointercancel', () => { press = null; hold(false); });
+    pin.addEventListener('pointercancel', () => { press = null; hold(false); });
   }
   // This card's place in `dockStack`, while it is up.
   const slot = { h: 0 };
@@ -531,6 +599,33 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
     const vh = viewport ? viewport.height() : window.innerHeight;
     if (docked) floor = dockFloor ? dockFloor(vh, safe) : readArcTop(vh);
   };
+  /** Tears the paper for the line that is in the card, and one for each answer. Forces a layout. */
+  const tear = () => {
+    const { seed, tilt } = scrapOf(text);
+    const asking = root.classList.contains('is-headline');
+    sheet?.svg.remove();
+    // A line over two rows leaves its box as wide as it was allowed to be; the scrap is torn to the words.
+    card.style.width = '';
+    if (root.classList.contains('is-long')) {
+      const rows = card.offsetHeight;
+      let [narrow, wide] = [120, card.offsetWidth];
+      while (wide - narrow > 2) {
+        const mid = Math.round((narrow + wide) / 2);
+        card.style.width = `${mid}px`;
+        if (card.offsetHeight > rows || textEl.scrollWidth > textEl.clientWidth) narrow = mid; else wide = mid;
+      }
+      card.style.width = `${wide}px`;
+    }
+    sheet = tornBubble(card.offsetWidth, card.offsetHeight, asking ? PALETTE.pressYellow : PALETTE.pressPaper, seed, { dots: asking });
+    body.prepend(sheet.svg);
+    body.style.setProperty('--tilt', `${asking ? -3 : tilt}deg`);
+    [...repliesEl.children].forEach((reply, i) => {
+      reply.querySelector('svg')?.remove();
+      reply.prepend(tornSheet(reply.offsetWidth, reply.offsetHeight, i ? PALETTE.pressPaper : PALETTE.pressGreen, 11 + 3 * i));
+    });
+  };
+  // The first line of a session can beat its typeface here; the scrap is torn again to fit when it lands.
+  if (paper) document.fonts?.addEventListener?.('loadingdone', () => { if (open && !root.classList.contains('tag-only')) { tear(); measure(); } });
   window.addEventListener('resize', () => { if (open && !(docked && isTyping())) measure(); });
 
   const isTyping = () => shown < text.length;
@@ -585,13 +680,11 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
 
   function placeTag(at, w, h) {
     if (!tagPin || !at) return;
-    const p = placeSpeech(at, TAG, TAG, w, h, safe, { tag: true });
-    atEdge = !p.onScreen;
-    const taps = edgeTaps && atEdge && edgeTappable();
-    if (taps !== edgeLive) {
-      edgeLive = taps;
-      tagPin.classList.toggle('can-edge-tap', taps);
-    }
+    const p = paper
+      ? placeSpeech(at, SCRAP.w, SCRAP.h, w, h, safe, { tag: true, gap: TAIL.dy * SCRAP.tail + 2 })
+      : placeSpeech(at, TAG, TAG, w, h, safe, { tag: true });
+    waitAtEdge(!p.onScreen);
+    scrap?.aim(p.px, p.py, p.angle);
     tagPin.style.transform = `translate(${p.left.toFixed(1)}px, ${p.top.toFixed(1)}px)`;
     tagPointer.style.left = `${p.px.toFixed(1)}px`;
     tagPointer.style.top = `${p.py.toFixed(1)}px`;
@@ -599,7 +692,39 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
     tagBody.style.transformOrigin = `${p.px.toFixed(0)}px ${p.py.toFixed(0)}px`;
   }
 
+  /** The paper card on its talker, its answers beside the tail. See `perched` below for the rules. */
+  function placePaper(w, h) {
+    let at = target();
+    if (!at) return;
+    if (!repliesEl.hidden) {
+      // A question is asked with the world stopped, and its answers have to be on the glass to be tapped:
+      // the tip is kept far enough in for them, wherever the talker is.
+      const wide = ANSWERS.dx + repliesEl.offsetWidth + EDGE;
+      at = {
+        x: clamp(at.x, safe.left + EDGE, w - safe.right - wide),
+        y: clamp(at.y, safe.top + HUD_TOP, h - safe.bottom - EDGE - ANSWERS.dy - repliesEl.offsetHeight),
+      };
+    }
+    const fits = at.y - PAPER_GAP - size.h >= safe.top + HUD_TOP && at.y <= h - safe.bottom
+      && at.x >= safe.left && at.x <= w - safe.right;
+    if (!fits && besideTarget) at = besideTarget() ?? at;
+    const p = placeSpeech(at, size.w, size.h, w, h, safe, { beside: true, gap: PAPER_GAP, tail: TAIL_AT });
+    waitAtEdge(!p.onScreen);
+    el.style.transform = `translate(${p.left.toFixed(1)}px, ${p.top.toFixed(1)}px)`;
+    sheet?.aim(p.px, p.py, p.angle);
+    body.style.transformOrigin = `${p.px.toFixed(0)}px ${p.py.toFixed(0)}px`;
+    if (repliesEl.hidden) return;
+    const under = p.side === 'bottom';
+    const x = under ? p.px + TAIL.dx + ANSWERS.dx : size.w * TAIL_AT;
+    const y = under ? p.py + TAIL.dy + ANSWERS.dy : size.h + TAIL.dy + ANSWERS.dy;
+    repliesEl.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+  }
+
   function place() {
+    if (paper && perched && !root.classList.contains('tag-only')) {
+      placePaper(viewport ? viewport.width() : window.innerWidth, viewport ? viewport.height() : window.innerHeight);
+      return;
+    }
     if (docked && perched) {
       let at = target();
       if (!at) return;
@@ -680,6 +805,7 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
     span.className = 'speech-text';
     span.textContent = label;
     bubble.append(span);
+    if (paper) span.classList.add('press-headline');
     const held = (on) => bubble.classList.toggle('is-held', on);
     bubble.addEventListener('touchstart', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
     bubble.addEventListener('pointerdown', (e) => { e.preventDefault(); held(true); });
@@ -753,17 +879,25 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
      * @param perch   true, or `{ beside: () => {x, y} }` for the point to aim at from beside them
      *                when there is no room above: stand the card on the talker, pointer and all, instead of docking it and
      *                leaving the "…" tag on them (Tyler, 2026-12-22: "put the actual speech bubble on
-     *                the marker"). Docked cards only; `?hailbubble=classic` docks it as before.
+     *                the marker"). Docked cards only; `?hailbubble=classic` docks it as before. A
+     *                paper card stands on its talker always.
+     * @param headline a paper card's question: yellow paper, bigger type, `title` as a masthead over it.
+     *                Every other paper card goes without its title, the tail saying who is talking
      */
-    show(title, line, at, media = null, { tag = true, replies = null, perch = false } = {}) {
+    show(title, line, at, media = null, { tag = true, replies = null, perch = false, headline = false } = {}) {
       if (closing) { clearTimeout(closing); closing = null; }
       root.classList.remove('tag-only', 'tag-quest');
-      perched = docked && Boolean(perch) && !perchOff();
+      perched = paper || (docked && Boolean(perch) && !perchOff());
       besideTarget = perched && typeof perch === 'object' ? perch.beside ?? null : null;
       root.classList.toggle('speech-perched', perched);
       if (perched) leaveDock();
       root.classList.toggle('no-tag', !tag);
-      titleEl.textContent = title;
+      titleEl.textContent = paper && !headline ? '' : title;
+      if (paper) {
+        root.classList.toggle('is-headline', headline);
+        root.classList.toggle('is-long', parseLine(line).text.length > LONG_LINE);
+        root.classList.toggle('is-asking', Boolean(replies?.length));
+      }
       mediaEl.replaceChildren(...(media ? [media] : []));
       mediaEl.hidden = !media;
       card.classList.toggle('has-media', Boolean(media));
@@ -787,12 +921,13 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
       card.style.height = '';
       drawnH = 0;
       finishTyping();
+      if (paper) tear();
       measure();
       if ((typing || docked) && !prefersReducedMotion()) typeTo(0);
       live = { w: card.offsetWidth, h: card.offsetHeight };
       if (docked) {
         drawnH = live.h;
-        card.style.height = `${drawnH}px`;
+        if (!paper) card.style.height = `${drawnH}px`;
         slot.h = size.h + liftH;
         if (!perched && !dockStack.includes(slot)) dockStack.push(slot);
       }
@@ -817,6 +952,9 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
       if (!tagged) return false;
       this.show('', '', at);
       root.classList.add('tag-only');
+      perched = false;
+      root.classList.remove('speech-perched');
+      place();
       if (quest && !questMarkOff()) root.classList.add('tag-quest');
       leaveDock();
       return true;
@@ -831,7 +969,7 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
         finishTyping();
         // The docked slot is placed off the live height, so a line finished early by a tap has to
         // re-read it — or a line that wraps onto a new row in its last letters hangs off the floor.
-        if (docked) readLive();
+        if (docked && !paper) readLive();
         return true;
       }
       onDismiss();
@@ -852,7 +990,7 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
     /** Advance the typewriter and re-pin to the target. Call every frame the bubble might be up. */
     update(dt) {
       if (root.hidden) return;
-      if (docked && open && drawnH !== live.h) {
+      if (docked && !paper && open && drawnH !== live.h) {
         const k = prefersReducedMotion() ? 1 : 1 - Math.exp(-dt * GROW_RATE);
         drawnH += (live.h - drawnH) * k;
         if (Math.abs(live.h - drawnH) < 0.5) drawnH = live.h;
@@ -885,7 +1023,7 @@ export function createSpeech(root, { viewport = null, typing = false, onDismiss 
         if (PAUSE_AFTER.has(text[shown - 1])) { hold = TYPE_PAUSE; break; }
       }
       typeTo(shown);
-      if (docked) readLive();
+      if (docked && !paper) readLive();
     },
   };
 }

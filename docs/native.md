@@ -854,7 +854,7 @@ the frame:
   the screen plane over the rival's feet) asks, then accepts; a tap elsewhere turns an asked race
   down (L4922-4964). The question's Yep / Nope are the bubble's replies (`speechReply`).
 - **The screens** (`UI/StoryBridge.swift`): the story leaves its bubbles on `story.talk` (the
-  racer on `raceTalk`, dispatch's 10-65 call on `radio` pinned over the cop nearest the bank, the
+  racer on `raceTalk`, dispatch's 10-65 call on `radio` under `-copchat classic`, the
   bank rider's "!" and then the robber's line on `robberTalk`) and its one-shots on
   `story.takeCues()` (the countdown and the race's labels, its win and loss, its two wipe cuts);
   the bridge reads both each frame, with the siren wash into the existing `SirenGlowView` and the
@@ -2515,7 +2515,22 @@ front, is `LotSite.reverse` (a `LotWay`), and each car in the lot carries the `L
 Not ported: `?signsway=classic`. The standing seam roof (#979) is `aMat` ids and a 0.1 fall on
 the roof panel, so it is a re-bake of `city.bin` and of `street.json`'s height field, and no Swift.
 
+## Speech on torn paper
+
+`UI/PaperSpeech.swift` is the web's `paper` look ([gameplay.md](gameplay.md#speech-bubbles)): every line on a scrap standing on
+its talker. `Paper.sheet` lays a line out whole (words, rows, where each marked phrase stands), `Paper.place` is `placePaper`, and
+`Speech.placeSpeech` took the web's `gap` and `tail`. The scraps are `TornPaper.sheet`'s, the shift strips' own, torn off the same
+seeds as the web's, so a line is torn alike on both. `SpeechBubbleView` keeps the typewriter and picks the look (`Paper.covers`): the backstory's radio cue
+(`storyFloor`) and everything under `-bubblepaper classic` draw the glass card as before. A tap on the racer's or the garage's
+scrap is found by `Paper.hit` (App.swift `tagAt`), there being no tag to press.
+
+The VIP's red swearing scrap is the web's mesh in `kit.bin`: the three geometries of `curseBubble`, which every fare slot shares, were
+rewritten in place with their colours. The next full `kit.mjs` bake carries the same thing. It has no classic on the app.
+
 ## The rider's hail stands on the rider (port of #965)
+
+This is the glass card's path, under `-bubblepaper classic`; the paper scrap reads the same `beside` point.
+
 
 The tutorial's "Hey! Taxi!" is perched rather than docked: `Tutorial` calls `bubble.perch(true)`
 before the line (untitled), `CoachBubble.perched` carries it to `ShellBridge`, which also feeds the

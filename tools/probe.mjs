@@ -318,6 +318,7 @@ import { createSfx, SHIPPED_MIX, SFX_EVENTS, SOUNDS, LOOPS, RADIO, radioBetween,
 import MIX_FILE from '../assets/audio/mix.json' with { type: 'json' };
 import { createTitleReel, SHOT as REEL_SHOT } from '../src/game/titlereel.js';
 import { placeSpeech } from '../src/game/speech.js';
+import { TAIL } from '../src/game/newsprint.js';
 import { createCrushSlowMo, CRUSH_SLOW_MIN, CRUSH_SLOW_HOLD, CRUSH_SLOW_HOLD_MAX, CRUSH_SLOW_OUT } from '../src/game/crushslowmo.js';
 import { stillCrop, STILL_ASPECT } from '../src/game/polaroid.js';
 import { chipPaint } from '../src/geometry/taxiscratches.js';
@@ -28573,6 +28574,19 @@ for (const viewName of ['side', 'quarter']) {
   }
   check('speech: a perched card with no room above stands beside its talker', !covered.length,
     covered.length ? `covers or faces away at ${covered.join(' ')}` : '');
+  // The paper card's longer tail (`gap`, `tail`): its tip lands on the talker, and off screen the whole of it
+  // stays on the glass.
+  const gap = TAIL.dy + 2;
+  const missed = [];
+  for (let x = -300; x <= 1232; x += 61) {
+    for (let y = -100; y <= 530; y += 45) {
+      const b = placeSpeech({ x, y }, 180, 46, 932, 430, insets, { beside: true, gap, tail: 0.42 });
+      const tip = { x: b.left + b.px + Math.cos(b.angle) * TAIL.dy, y: b.top + b.py + Math.sin(b.angle) * TAIL.dy };
+      const roomy = x > 120 && x < 800 && y > 150 && y < 400;
+      if (roomy ? Math.hypot(tip.x - x, tip.y - y) > 3 : !b.onScreen && (tip.x < 0 || tip.x > 932 || tip.y < 0 || tip.y > 430)) missed.push(`${x},${y}`);
+    }
+  }
+  check('speech: a paper card has its tail on the talker, or whole at the edge', !missed.length, missed.join(' '));
 }
 
 // Inline pictures in a speech line (`{:robotaxi}`): one character of the typed text each, with its

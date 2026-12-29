@@ -505,10 +505,8 @@ of it** — though the first one is currently switched off:
    flag — the line, `openOnTaxi`, and the `'taxi'` step in both step sets — because the vignette is
    a prototype and this is what has to come back if it goes.
 2. **"Hey! Taxi!"** — the rider hailing the cab, in a speech bubble standing on the rider's
-   marker with its pointer on them, untitled: the pointer says who is talking. It is the one docked
-   card that leaves the dock (speech.js `show`'s `perch`) — in Joystick mode the dock sits mid-screen,
-   which put the line over the *taxi* with only a "…" tag on the rider (`?hailbubble=classic`
-   docks it as before, titled "Rider"; `?hail=classic`: "Pick up rider to start" under "Tip"). A tap
+   marker with its tail on them (`?hailbubble=classic` docks it, titled "Rider"; `?hail=classic`:
+   "Pick up rider to start" under "Tip"). A tap
    on the bubble is a tap on the rider. The line never says to tap them;
    the dimmed city, the pan and the bubble on the one lit figure carry that. The lights come down and the spotlight lands on the waiting fare as the
    camera sets off for them, so the light is already on the rider and the pan carries the player to
@@ -537,53 +535,52 @@ shares the picker's `didPan()` guard, so a swipe that dragged the map is not als
 
 ### Speech bubbles
 
-Everything that talks on screen — these tips, [the robber](#the-bank-robbery), dispatch
-and (under `?copchat=classic`) the cop's shout — is one bubble, `game/speech.js`: the Figma file's "bubble-ui" card (a caps title
-saying who is talking over a bold line), at the HUD's ×0.652.
+Everything that talks on screen (these tips, [the robber](#the-bank-robbery), the drive-through, the garage,
+the racer) is one bubble, `game/speech.js`: **a torn scrap of the paper, standing on whoever is
+talking**. It is the [front page](#the-front-page)'s newsprint (`tornBubble` in `game/newsprint.js`,
+"Speech" in `src/newspaper.css`): cream paper with white fibres round a torn edge, black headline type in capitals,
+and a splinter of the same paper for a tail. Tyler picked it on the design canvas (2026-12-28: "these work;
+build em").
 
-**Docked, with a tag on the talker.** The card is liquid glass: a 58% white over a heavy blur (20px,
-saturation and brightness lifted, so the city behind reads as a soft wash of colour rather than
-street), black type, a soft shadow, and a 1px rim that glints brightest at the top-left corner and a
-little at the bottom-right, with a faint glint that slowly traces the top rim (a 4-second pass, then 2.5 seconds of rest). The tag on the talker stays an opaque white disc with a dark outline.
-`?bubbleglass=classic` is the near-opaque white card it replaced. The thing a line is about — the garage, the rider, the race — is written `{garage}`
-in its source and called out in yellow type with a black outline (bare yellow on white is
-unreadable; the outline is what carries it), with one wiggle as its last letter lands.
-A line can also carry a picture in its text: `{:robotaxi}` is a little robo-taxi, rendered from the
+- **Cream for everyone, one marker.** "lets stick w/ the cream bg, black text, and key things highlighted in
+  yellow like the rider". The word that matters is written `{garage}` in its source and gets a yellow
+  marker drawn across it as its last letter lands. No title: the tail says who is talking.
+- **Slapped down whole.** The scrap is torn to the finished line's size, slaps onto the screen the way the
+  shift strips do, and the letters type onto it, so nothing grows or reflows. Past `LONG_LINE` (27
+  letters) the type drops from 26px to 23px over two rows. `scrapOf` picks the tear and the tilt (1 or 2 degrees) off the line itself, so
+  a line always looks the same, on both apps.
+- **An offer is louder.** "Wanna race?" is on yellow with a halftone, at 36px under a "Street racer" masthead (`headline` on
+  `show`), with [its answers](#the-street-race) beside the tail: Yep on green, Nope on cream.
+- **It stands on the talker** (`placePaper`): above them with the tail's tip on them, slid sideways to stay on the glass, beside them
+  or below when there is no room above. Off screen it waits at the edge with its tail toward them. While an answer is wanted the
+  tip is kept far enough in that both answers can be tapped.
+- **The "!"** over someone with an offer is a small scrap with the marker on it (`showTag`), and no card.
+
+The old "…" tag is gone with the dock: the card is on the talker now, so there is nothing left for it to say.
+
+**A bubble at the edge is a button**, on a narrow screen, the way a rider's off-screen arrow is: a tap rides
+the camera onto the talker (`lookAtTalker` in `main.js`) so the thing the tip is about is on screen to
+tap (Tyler, 2026-10-20). The garage's repair line restarts its 4.5s clock on that tap, and the racer
+asks "Wanna race?" with the pan, so the next tap, on its "Yep", takes it on.
+The camera holds there while the tip is still up (up to `TIP_LOOK_MAX`, 8s) instead of riding home
+after the usual 1.5s idle; a touch on the map ends the hold. On screen it is not a button: a press
+there belongs to the talker under it. `?tipfocus=classic` leaves it inert (the racer's still
+asks from where it is).
+
+The risk is a known one. Cards pinned to cars were dropped in October because "they get in the way and move a
+lot". These are smaller, most of them stop the world or last a few seconds, and the design has a tail; if it
+bites again the dock is one flag away.
+
+Two things keep the glass card in its old dock: the [backstory](#the-backstory) with its radio cue (`dockFloor`),
+and the New Move card (`pinned`). `?bubblepaper=classic` puts everyone back in it, and so does asking for any
+older look (`?bubbleglass`, `?bubblestyle`, `?bubbles`, `?hailbubble`). `placeSpeech` is the pure half of the
+placing. History: [speech bubbles](gameplay-history.md#speech-bubbles).
+
+A line on the glass card can also carry a picture in its text: `{:robotaxi}` is a little robo-taxi, rendered from the
 game's own mesh under the game's camera and sun (`node tools/make-inline-icons.mjs` writes
 `assets/hud/inline-robotaxi.png`; `INLINE_ICONS` in `speech.js` names them). It types in as one
 letter and pops up from small when the caret reaches it, sized at 1.3em so it reads as a word.
 `?texticons=classic` leaves the pictures out.
-`?bubblestyle=classic` is the see-through black card with white type it replaced;
-`?bubblestyle=card` is the white Figma card. Every line types
-itself out behind a caret, dispatch and the racer included, and the card grows with the line rather
-than standing at its finished width; its left edge is pinned where the finished card's will be, so
-the text never shifts and the line ends centred. Picked from a round of eight looks (radio ticker,
-arcade portrait, subtitle, frosted glass, comic sticker, dash-radio LCD, speaker colour, white card). The words sit in one fixed slot, centred at the bottom with its
-lower edge 24px over the top of the Loco Mode fuel arc, and never move: a card there rises in, holds,
-and sinks away. A second card up at the same time stacks above the first. (The first build docked it
-at the top under the cash and stars; Tyler moved it down, which also puts "Hold to floor it" right
-over the pedal it means.) What the card used to stand on gets a **tag** instead: a 24px white
-disc with three typing dots and a pointer, pinned to the talker (the racer, the police car dispatch is
-talking from, the taxi the robber is in) or to the thing being pointed out (the rider's crystal, the gas
-pedal). Off screen the tag waits at the edge pointing at it, the same way the card used to. The card is
-wider than it was (300px against 178), so most lines fit on one line and it stays a short strip.
-
-**A tag at the edge is a button**, on a narrow screen, the way a rider's off-screen arrow is: a tap rides
-the camera onto the talker (`lookAtTalker` in `main.js`) so the thing the tip is about is on screen to
-tap (Tyler, 2026-10-20). The garage's repair line restarts its 4.5s clock on that tap, and the racer
-asks "Wanna race?" with the pan, so the next tap, on its "Yep", takes it on — the same two taps as before.
-The camera holds there while the tip is still up (up to `TIP_LOOK_MAX`, 8s) instead of riding home
-after the usual 1.5s idle; a touch on the map ends the hold. On screen the tag is not a button: a press
-there belongs to the talker under it. `?tipfocus=classic` leaves the edge tag inert (the racer's still
-asks from where it is, as before).
-
-Why: a card pinned to a car was the biggest moving thing on the screen, stood on the road the player was
-steering through, and slid around the glass after anything that drove out of frame (Tyler, 2026-10-20:
-"they get in the way and move a lot"). The tag keeps the one job pinning did well, saying *which* one is
-talking, which matters most for the racer now that its roof flag is gone. `?bubbles=dock` drops the
-tag; `?bubbles=classic` is the pinned card. The New Move card places itself (centred, `pinned: true`)
-and is unaffected. `placeDocked` and `placeSpeech` are the pure halves. History:
-[speech bubbles](gameplay-history.md#speech-bubbles).
 
 ### The spotlight
 
@@ -3748,7 +3745,7 @@ the streak behind it) had to be inferred. So `beginBail` in `fares.js` hands the
 aboard, off the kerb if nobody ever collected them, then a fast run and a fade. The taxi is released
 on the same frame — an empty seat, or a route to a corner with nobody on it.
 
-Over their head, `geometry/cursebubble.js`: a jagged outburst bubble with `%#&@!!` in it. Every mark
+Over their head, `geometry/cursebubble.js`: a red scrap of torn paper with `%#&@!!` on it. Every mark
 is geometry — six little stroke-and-dot glyphs merged into one mesh, drawn in the screen plane by
 the constant orientation the fixed camera makes possible ([rendering.md](rendering.md)) — because
 there is no font in this project and a canvas-drawn label would be the one thing on the board that
@@ -3892,7 +3889,7 @@ A mask right across the eyes, a cap, a striped top and a pale sack in the left h
 `geometry/people.js`).
 
 **It is the figure that has to say this is not an ordinary fare** — that and
-[the radio call](#dispatch-breaks-in), and nothing else. The building and the police cars are already saying it.
+[what they shout](#the-bank-job), and nothing else. The building and the police cars are already saying it.
 
 It is a look the slot's figure wears (`setRobber`), not a second person: there is one figure per fare
 slot, built once and handed to every fare that occupies it. The sack is pale because against dark
@@ -4004,16 +4001,19 @@ as they were when the getaway ends, whichever way it ends.
 
 `game/robberline.js`. A robbery that went straight to four cop cars and the radio call on one frame
 would read as traffic changing colour rather than as the game changing mode, so it has a setup, in
-three beats:
+two beats:
 
 1. **The robber gets in and the world stops.** Once the figure has finished running for the cab
    (`BOARD_SECONDS`), the city dims around the taxi (`#robber-spot`, the tutorial's gradient and pool
-   size) and the robber shouts from a "BANK ROBBER" [bubble](#speech-bubbles) pinned on the taxi. The line is one of `ROBBER_LINES`, drawn off
+   size) and the robber shouts from a [bubble](#speech-bubbles) on the taxi. The line is one of `ROBBER_LINES`, drawn off
    the run seed.
 2. **The next tap clears it** and calls the police (`raiseAlarm` in game/robbery.js — the fare, its
    clock and the getaway route are already running; only the cop cars wait). A tap mid-type finishes
    the line first, the coach's convention. Space and Enter answer it too.
-3. **`RADIO_DELAY` (1.5s of game time) later, dispatch breaks in** — below.
+
+Dispatch used to break in 1.5 s later with a 10-65 call over the nearest cop car. Tyler cut the police's
+bubbles (2026-12-28: "i think we should cut these from the game"); the robber's line and the heat meter's
+"Lose the cops" say what it said. `?copchat=classic` has it, see [history](gameplay-history.md#dispatch-breaks-in).
 
 **The world stops rather than runs on under it.** It is the pause's own early return in `frame()`,
 and for the same reason a pause is: this lands mid-run with the taxi moving, and a bubble that
@@ -4126,25 +4126,6 @@ game/fares.js) rather than hanging over the steps for the whole run.
 `?bankfare=classic` puts back the drive-past, with a bystander who is scenery rather than a fare
 (no crystal, no tap target) standing outside the bank all run and the alarm always on the building;
 see [history](gameplay-history.md#the-bank-job).
-
-### Dispatch breaks in
-
-`game/radio.js`. A beat after the robber's line is cleared, a [bubble](#speech-bubbles) pinned on
-the robbery's cop car nearest the bank: "POLICE DISPATCH / 10-65 in progress!" The police come in
-just off screen near the bank, so the call usually opens waiting at the screen's edge with its
-pointer aimed at them — the first word the player gets about which way the police are coming from.
-Under `?copchat=classic` (#492), a patrol cruiser that loses the taxi also says "POLICE / Lost the
-suspect. Resuming patrol." from its own roof; by default the chase ends with the bar going dark.
-
-The robber's line says *who* got in; this says what it means — the police are coming.
-
-It is the same bubble as the tutorial's, minus everything that asks something of the player:
-
-- **No spotlight.** The getaway's clock has just started; dimming the city over the
-  getaway spends it.
-- **No tap.** `pointer-events: none`, and it leaves on its own after `RADIO_LINGER` (3.2s of game
-  time, so a pause holds it). The next tap is on the road, routing the getaway, and a bubble that
-  caught it would cost the second this event is about.
 
 ### No clock on the getaway
 
@@ -4507,13 +4488,12 @@ them. After a race it drives off, and comes back the same 2 to 4 drop-offs later
 again at the same interval after a race"). Counted in deliveries rather than seconds, the next race
 is earned by driving fares, so it cannot be farmed by sitting next to the racer. It has a white stripe down
 its spine, a proud wing on the boot and cyan light pooling under it that pulses to the music, and
-over it hangs a purple **"!"** (the old mystery rider's `PALETTE.vip`) — the [speech tag](#speech-bubbles) alone, with no card, marked as an
-offer (`showTag(at, { quest: true })`; a card with only the dots under `?bubbles=classic`/`dock`).
+over it hangs a **"!"** on a [scrap of paper](#speech-bubbles), with no card (`showTag(at, { quest: true })`;
+purple under `?bubblepaper=classic`).
 The "!" is the side-quest mark: the one an RPG hangs over an NPC with a quest to give (World of
-Warcraft's yellow "!", whose "?" means *hand it in*, which is why it isn't a "?"). It stays apart
-from the dots on purpose: "…" is someone talking or a tip, "!" is something the player can take or
-leave, and the tag goes back to the dots the moment the racer speaks. `?questmark=classic` keeps the
-dots. The "!" is up whenever the race can be taken (an
+Warcraft's yellow "!", whose "?" means *hand it in*, which is why it isn't a "?"). It is
+something the player can take or leave, and it gives way to the card the moment the racer speaks. `?questmark=classic` is
+typing dots instead. The "!" is up whenever the race can be taken (an
 empty cab, nothing owning the run) and the player can find the car: on the car whenever it is on
 screen, wherever the player has panned to, and pointing in from the screen edge only while the taxi
 is within `NEAR_BLOCKS` (3) of it. The racer makes no sound of its own anywhere in the vignette:
@@ -4521,8 +4501,8 @@ the horn it gave on turning up, on the tap and at the start is gone (Tyler: "rem
 sounds"). Out of reach and off screen, or a rider picked up,
 and it goes until that changes (a block of slack on the way out of reach and two units past the
 frame, so it does not flicker on either boundary). The tag itself is a tap target. Tap it once and it asks: "Wanna race?" (Tyler wanted the question only for
-someone who tapped, rather than one more line on a busy screen), with two reply bubbles under the
-card, "Yep" and "Nope". Tap "Yep" and it answers on the
+someone who tapped, rather than one more line on a busy screen), with two answers beside the
+tail, "Yep" and "Nope". Tap "Yep" and it answers on the
 spot ("You're on!"), then the screen cuts to black and opens close up on the two cars side by side, window to window ("Round the flag and back."). A
 corner is marked across the island (a white waypoint ring with a chequered flag flying over it, 4-8
 blocks away and never on the ring road, which is in the fog), the camera goes to look at it and
@@ -4611,20 +4591,17 @@ is a tap like every other choice in the game. Ignoring it is free: the racer jus
   `concealed`).
 - **"Yep" or "Nope", and nothing else; yes is final.** Once it has asked, two reply bubbles pop in
   as its line finishes typing (Tyler: "pop up 2 chat bubbles below it that's like a yep and a nope.
-  And that becomes the only thing that you can tap"), each a speech card of its own, stacked under
-  the card and lined up with its left edge (Tyler: "Stack em vertical, left aligned with the speech
-  bubble; style both like speech bubbles"). They arrive one after the other, "Yep" then "Nope"
-  260ms behind it, each popping in under the stack, and each lifts the card by the room it takes as
-  it lands, so the card types out alone where any card docks and is pushed up a bubble at a time
-  (Tyler: "Yep pops up and it pushes that up, and then Nope pops up and that pushes it up
-  further"). The lift is a slightly under-damped spring, which gives the stack its push and pull; `REPLY_*` in game/speech.js. While they are up the card, the racer and the map take no taps, and the world freezes the
+  And that becomes the only thing that you can tap"): scraps of paper in a row beside the question's tail, Yep on green
+  and Nope on cream, "Nope" 260ms behind. Tyler set them apart by hand on the canvas (2026-12-28: "just gave these a
+  little room / easier to tap on mobile"): 16px on the board, `gap: 24px` here because these ends are torn rougher, and each
+  takes a tap 8px past its edge. They sit over the HUD while they are up, or a pedal would take the tap
+  ([the stacked bubbles](gameplay-history.md#speech-bubbles) before). While they are up the card, the racer and the map take no taps, and the world freezes the
   way it does under the bank robber's line (Tyler: "We could just freeze frame and have you tap the
   bubbles"): nothing updates, the frame is still drawn, and only the card ticks. The taxi may be
   driving when the racer is tapped, and left running it would carry on into whatever is ahead, with
   every rider's clock running, for as long as the player takes to read two words. "Nope" turns it
-  down ("Next time, then.", `decline`); the racer stays and offers again after `REST_TIME`. The bubbles are a general
-  thing on the docked card (`replies` on `show` in game/speech.js), which stands higher by their
-  height so they sit between it and the fuel arc. It used to be that a second tap on the racer or
+  down ("Next time, then.", `decline`); the racer stays and offers again after `REST_TIME`. The answers are a general
+  thing (`replies` on `show` in game/speech.js). It used to be that a second tap on the racer or
   its card said yes and a tap anywhere else said no — see
   [gameplay-history.md](gameplay-history.md#the-street-races-answer-by-tap-until-november-2026-raceaskclassic).
   From the "Yep" to the green
@@ -6177,7 +6154,7 @@ Nothing would otherwise say a repair is a tap on the depot. The car wears its da
 car is a warning without an instruction, and the garage is a building like any other until you know
 what it is for. So a beat (`SHOW_DELAY`, 0.9s) after the taxi starts smoking —
 `SMOKE_FRACTION`, 60% HP (34% under `?hits=classic`), the third of the four [damage tiers](../src/game/taxidamage.js) — the depot
-says so in the docked speech card: **"TAXI GARAGE / Tap the garage for repairs"** ("Drive into the garage for repairs" in Joystick mode), typed out over the
+says so in a [speech bubble](#speech-bubbles) on its door: **"TAXI GARAGE / Tap the garage for repairs"** ("Drive into the garage for repairs" in Joystick mode), typed out over the
 fuel arc, with the card's "…" tag on the garage door (`game/depotcall.js`). Earlier and it would be
 nagging about a swinging lamp; at the 20% plume it is one hit from too late. It is not answered and
 does not stop the world: it times out after `DEPOT_CALL_SECONDS` (4.5s of game time) and comes down
