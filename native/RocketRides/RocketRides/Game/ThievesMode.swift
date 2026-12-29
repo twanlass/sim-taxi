@@ -55,7 +55,7 @@ final class ThievesMode {
     private var selfDriven = false
     /// How far behind its eyes each robot's hands are on a phone, s, by cab: 1 to 3 are the robots. On the couch
     /// they are 0. Against a stand-in for a thumb (a robot 0.25 late, always on the gas; `thievestrace --solo`) one
-    /// robot at 0 won 18 rounds of 20, at 0.25 it won 8, at 0.35 4 and at 0.45 1.
+    /// robot at 0 won 17 rounds of 20, at 0.25 it won 8, at 0.35 4 and at 0.45 1.
     private static let LATE = [0.46, 0.3, 0.38]
     /// Controllers in seat order: the first is P1, in the yellow cab.
     private(set) var joined: [String] = []

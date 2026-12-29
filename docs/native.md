@@ -3755,7 +3755,8 @@ million numbers, worst 1.6e-5. The older traces compare the old figure unless bo
 
 ## Rider Fumble, two to four taxis
 
-A row on the Apple TV's title (Tyler, 2026-12-26: "Treat as a new game mode and port to native").
+On the title of the Apple TV (Tyler, 2026-12-26: "Treat as a new game mode and port to native") and of the
+iPhone, where it is [one player against robots](#rider-fumble-on-a-phone).
 [thieves.md](thieves.md) has the rules and why they are what they are; this is what the app does with them.
 
 | File | Owns |
@@ -3796,6 +3797,22 @@ button takes its seat.
 
 `LINUX=1 tools/thievestrace/build.sh` plays robot rounds headless and asserts what `tools/thieves.mjs`
 does on the web.
+
+### Rider Fumble on a phone
+
+One player against one to three robots (Tyler, 2026-12-29: "We'd need some AI taxis to play against").
+`ThievesMode.solo` is the whole switch; the rules are the couch's.
+
+- **The controls** are the solo game's stick, gas and brake (`ControlsView`), whose touches go to
+  `ThievesMode.touch` while the mode is up. The sheets have buttons, and the title a button in its corner,
+  since the kit has no 3D letters for this word.
+- **The camera follows the player's taxi** (`ThievesFraming.follow`): a half-height of 20, and 24 flat out.
+  Everybody in one frame would leave a taxi 12 points long on a phone; the lobby's robots are still shown that way.
+- **What is off the screen is an arrow on its edge**, clear of the thumbs: riders and the player's drop-off, and
+  each rival in its own colour, with what its rider is worth when it has one.
+- **The robots' hands lag their eyes** by 0.30 to 0.46 s (`LATE`). At 0, one of them beat a stand-in for a thumb 17
+  rounds of 20; three as shipped lose about 6 of 10. `thievestrace --solo 0.6,0.75,0.45 --late 0.38` measures it.
+- `-thieves <n>` has a robot at the player's wheel too, for a clip.
 
 ## The sandbar river, the benches and the hydrants (port of #1094 and #1088)
 
