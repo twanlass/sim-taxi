@@ -1677,6 +1677,13 @@ puts back the dark blurred well and the NES B and A discs.
   out of the turn. A push against a turn that has swept 40° now turns the nose at half rate for its first
   0.25s, and a thumb back near where it was within 0.45s carries the same turn on. Held longer it is a push
   like any other. `?flick=classic` is before.
+- **The river walk's corners are there to cut** (`CUT_FROM`, `bankCut`, `cutBank`; Tyler, 2026-12-30: "I find
+  the new river walk corners hard to cut"). The pilot reads the river bank as a wall for a car on the road, so
+  an early push for a bridge does not end in the railing, and it held the nose on the road until the junction
+  opened. It now looks for the bridge within 22 units that the stick asks for and steers straight for the
+  furthest point of its lane it can reach over the grass, until the taxi is on it. Over 240 scripted turns onto
+  three bridges the hold fell from 12.7 frames a turn to 2.9, with no turn touching the railing more than
+  before. Every other corner, turns off a bridge included, is as it was. `?bankcut=classic` is before.
 - **Lane assist carries on through the Y and the V** (`LANE_THROUGH`, `throughTurn` in
   game/freedrive.js; Tyler, 2026-12-24, hands off down the V's arm and into the depot: "the lane
   assist doesn't work here"). A junction box has no lanes, and at the bent junctions the road turns

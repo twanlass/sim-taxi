@@ -7,7 +7,9 @@
  *    every target, with no red run and no route desync.
  * 3. Hands off, it goes straight on wherever it can and never stops at a dead end.
  */
+import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
+import { NATIVE_CITY } from './nativecity.mjs';
 import { createAirTrails } from '../src/game/airtrails.js';
 import { makeRng } from '../src/util/rng.js';
 import { createTraffic, boostCruise, SPEED, stageCar, releaseCar, placeCar, setFreeTraffic, airborneHeight, setBridgeStunt, setBridgeAir, planJump, clearsGap, JUMP_G } from '../src/sim/traffic.js';
@@ -23,7 +25,7 @@ import { RIGHT, UP, VIEW_DIR } from '../src/game/camera.js';
 import {
   snapStick, stickPush, followCentre, createJoystick, KNOB_TRAVEL, DEAD_ZONE, STICK_FEEL,
 } from '../src/game/joystick.js';
-import { DIR, leftOf, lineX, lineZ, GRID_I, GRID_J, SIDEWALK_EXTRA, riverBanks, BANK_LAND, isArterialX, isArterialZ, LANE, BLOCK } from '../src/city/grid.js';
+import { DIR, leftOf, lineX, lineZ, GRID_I, GRID_J, SIDEWALK_EXTRA, SANDBAR, halfRoadZ, riverBanks, riverRoadKerbs, BANK_LAND, isArterialX, isArterialZ, LANE, BLOCK } from '../src/city/grid.js';
 import { TAXI_HALF_L, TAXI_HALF_W } from '../src/game/scatter.js';
 import { createTaxiMesh } from '../src/geometry/taxi.js';
 import { createFreeDrive, nudgeRoundPosts, NUDGE_MARGIN, NUDGE_BODY, NUDGE_BODY_MONSTER, createCollider, roadCorridors, screenToGround, headingToStick, magnet, stickMagnet, FREE_TUNING } from '../src/game/freedrive.js';
@@ -2672,5 +2674,37 @@ taxi.stickNudge = 0;
 }
 
 console.log(`steered trips: mean ${(total / Math.max(1, arrived)).toFixed(1)}s`);
+
+// The river walk's corner (`CUT_FROM`): up the bank road, a push for a bridge before its junction opens.
+if (SANDBAR) {
+  // On the phone app's own city, whose walls are on file: this one's have no railing.
+  createLayout(makeRng(NATIVE_CITY));
+  const { boxes, posts, capsules } = JSON.parse(readFileSync(new URL('../native/RocketRides/Data/game.json', import.meta.url), 'utf8'));
+  const south = riverRoadKerbs().z1;
+  const cut = (i, early, tune) => {
+    const c = { x: 0, z: 0, yaw: 0, v: SPEED, travelled: 0 };
+    let yaw = Math.PI;
+    const drive = createFreeDrive({ taxi: c, toScreen, live: () => true, stick: () => { const h = headingToStick(yaw, toScreen, 0); const l = Math.hypot(h.x, h.y); return { dx: (h.x / l) * 48, dy: (h.y / l) * 48, len: 48 }; },
+      boxes, posts, capsules, gasHeld: () => true, locoHeld: () => false, tune: { ...FREE_TUNING, bigAir: 0, ...tune } });
+    drive.update(STEP);
+    const from = lineX(i) + halfRoadZ(i) + early;
+    drive.place(from + 6, south + 0.7 + LANE, Math.PI);
+    c.v = 16;
+    let held = 0;
+    let hit = 0;
+    let s = 0;
+    for (c.x = Infinity, c.z = south; s < 3 && c.z > 12; s += STEP) {
+      if (c.x <= from) yaw = Math.PI / 2;
+      drive.update(STEP);
+      held += drive.debug.pilot?.hold ? 1 : 0;
+      hit += c.freeContact ? 1 : 0;
+    }
+    return { held, hit, there: c.z <= 12 };
+  };
+  const tries = [1, 2, 4].flatMap((i) => [0, 6, 9].map((early) => [cut(i, early), cut(i, early, { bankCut: 0 })]));
+  check('push: a bridge pushed for early is cut to over the river walk', tries.every(([now]) => now.there && now.held <= 8 && now.hit <= 3) && tries.some(([, was]) => was.held > 20),
+    `held ${tries.map(([now]) => now.held).join('/')} frames, ${tries.map(([, was]) => was.held).join('/')} with ?bankcut=classic; walls ${tries.map(([now]) => now.hit).join('/')}`);
+}
+
 console.log(`${passed}/${passed + failed} checks passed`);
 process.exit(failed ? 1 : 0);

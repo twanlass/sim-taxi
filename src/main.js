@@ -3426,6 +3426,11 @@ if (freeDrive && new URLSearchParams(window.location.search).get('onepush') === 
 if (freeDrive && new URLSearchParams(window.location.search).get('flick') === 'classic') {
   freeDrive.tune.flick = 0;
 }
+// The pilot cuts the river walk's corners over the grass (`CUT_FROM` in game/freedrive.js);
+// `?bankcut=classic` waits for them to open.
+if (freeDrive && new URLSearchParams(window.location.search).get('bankcut') === 'classic') {
+  freeDrive.tune.bankCut = 0;
+}
 // The turn detent (`turnDetent` in game/freedrive.js) is off by default since Tyler, 2026-12-24
 // ("turn off 'turn' by default; lane and pilot feel good"): lane assist and the corner pilot square
 // a turn up between them. `?turnassist=classic` puts it back, holding a nose that comes round a corner
