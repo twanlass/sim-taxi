@@ -3036,7 +3036,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
         slip = 0;
         archV = v;
         climbing = { ramp, side, a };
-        launchRamp(taxi, { v, run: ramp.lip - a, lip: ramp.lip, y0: ramp.y0, th: ramp.th, window: ramp.window, spin: spinWay });
+        launchRamp(taxi, { v, run: ramp.lip - a, lip: ramp.lip, y0: ramp.y0, th: ramp.th, window: ramp.window, spin: spinWay, apex: ramp.apex, hop: ramp.hop });
         break;
       }
     }

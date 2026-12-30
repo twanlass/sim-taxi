@@ -45,6 +45,8 @@ const KERB_GAP = 0.05;
 // The window past the far junction it may land in, as Big Air's (`AIR_LAND_*` in sim/traffic.js).
 const LAND_MIN = 0.8;
 const LAND_HOLD = 1.5;
+// A slow taxi's hop comes down this far past the truck's nose (`planRampAir`'s `hop`).
+const HOP_PAST = 2.6;
 
 // Dropped rather than set out: along the lane, and across it from the truck's middle (+ is the kerb), the
 // furthest back first. Four in an even taper read as "too perfect of a line" (Tyler, 2026-12-28). The last
@@ -62,6 +64,8 @@ const CONE_BACK = 70;          // once the taxi is this far off, somebody has st
 export function planRampTrucks(rng, blocks, { keepOut = [] } = {}) {
   if (RAMPTRUCK_MODE === 'classic') return [];
   const net = cityNetwork();
+  const river = riverTruck(net, keepOut);
+  if (river) return [river];
   const candidates = [];
   const span = drawbridgeLine();
   const atDrawbridge = (n) => n.gi === span && (isRiverGap(n.gj) || isRiverGap(n.gj - 1));
@@ -129,9 +133,65 @@ export function planRampTrucks(rng, blocks, { keepOut = [] } = {}) {
   return out;
 }
 
+// --- The river jump -------------------------------------------------------------------
+//
+// Tyler, 2026-12-29, of the east ring road where it stops at the harbor mouth: "Crazy idea: do we place
+// the jump truck here for a crazy river jump?" The one truck stands there, on the north bank, pointing at
+// the water, and the flight is the whole river: off the lip, over the corner, the mouth and the far
+// bank, and down in the ring road's lane on the south side. That crossing is always shut (the harbor
+// is there), so it is the same place in every city.
+//
+// It points at the camera, which every other truck was kept from doing (the bed is a sliver from the
+// front). Here the water is the sign.
+// `need`: the least speed that crosses. The gas alone tops out at 16, so it takes Loco or a drift kick;
+// slower hops the cab and lands on the corner, short of the bank.
+export const RIVER_APEX = { min: 17, max: 23, gain: 1.75, need: 19 };
+
+function riverTruck(net, keepOut) {
+  let found = null;
+  const lines = net.lanes.filter((l) => !l.degenerate && l.path?.kind === 'line' && Math.round(l.path.tangentAt(0).x) === 0);
+  for (const lane of lines) {
+    // Up-screen, as every truck faces (the bed is a sliver from the front): from the south bank north.
+    if (Math.round(lane.path.tangentAt(0).z) !== -1 || lane.edge.klass === 'ring' || lane.length < MIN_LANE) continue;
+    const a = net.nodeById.get(lane.edge.a);
+    const b = net.nodeById.get(lane.edge.b);
+    if (!a || !b || a.gi !== b.gi) continue;
+    const end = a.gj < b.gj ? a : b;
+    // The bank's corner, with no bridge on from it: the gap past it is the river.
+    if (!isRiverGap(end.gj - 1)) continue;
+    const x0 = lane.path.at(0).x;
+    const past = lines.filter((l) => Math.round(l.path.tangentAt(0).z) === -1 && Math.abs(l.path.at(0).x - x0) < 0.5
+      && l.path.at(0).z < end.z).sort((l, m) => m.path.at(0).z - l.path.at(0).z);
+    const far = past[0];
+    if (!far || end.z - far.path.at(0).z < 30 || far.length < 9) continue;   // a bridge's lane starts at the bank
+    if (!found || Math.abs(x0) < Math.abs(found.lane.path.at(0).x)) found = { lane, far, end };
+  }
+  if (!found) return null;
+  const { lane, far: beyond } = found;
+  const dx = 0;
+  const dz = -1;
+  const laneOff = lane.edge.halfWidth - lane.edge.laneOffset - KERB_GAP - RIG_W / 2;
+  const p = lane.path.at(TOE_S);
+  const x = p.x - dz * laneOff;
+  const z = p.z + dx * laneOff;
+  if (keepOut.some((k) => {
+    const along = Math.max(-TOE_S, Math.min(RIG_LEN, (k.x - x) * dx + (k.z - z) * dz));
+    return Math.hypot(k.x - x - dx * along, k.z - z - dz * along) < (k.r ?? 1) + RIG_W / 2;
+  })) return null;
+  const q = beyond.path.at(0);
+  const start = (q.x - x) * dx + (q.z - z) * dz - RAMP_LEN;
+  return {
+    capsule: capsuleOf({ x, z, dx, dz }),
+    lane, beyond, x, z, dx, dz, laneOff, yaw: Math.atan2(-dz, dx), river: true, apex: RIVER_APEX,
+    window: { min: start + LAND_MIN, max: start + Math.max(LAND_MIN, beyond.length - STOP_SETBACK - LAND_HOLD) },
+  };
+}
+
 /** What free driving launches off (`ramps` in game/freedrive.js). */
 export const rampTruckLaunches = (plan) => plan.map((p) => ({
   x: p.x, z: p.z, dx: p.dx, dz: p.dz, lip: RAMP_LEN, y0: LIP_Y, th: RAMP_TH, laneOff: p.laneOff, window: p.window, capsule: p.capsule,
+  hop: RIG_LEN - RAMP_LEN + HOP_PAST,
+  ...(p.apex ? { apex: p.apex } : {}),
 }));
 
 /** What it runs into from any other side: a capsule down the truck, flush with its flank and its ends. */
