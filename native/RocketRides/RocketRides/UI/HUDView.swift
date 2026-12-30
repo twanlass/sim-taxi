@@ -428,16 +428,18 @@ struct RideChipView: View {
             if shown, let ride = model.ride {
                 Group {
                     if RidePortrait.on {
-                        RidePortraitView(live: model.portrait, count: ride.count, color: Color(hex: ride.color))
+                        RidePortraitView(live: model.portrait, count: ride.count, color: Color(hex: ride.color), leftAt: ride.leftAt)
                             .position(layout.riders(ride.count).mid)
                     } else {
                         chip(ride).position(layout.carrying(0).mid)
                     }
                 }
+                    // Somebody in while the last one is still getting out has an entrance of their own.
+                    .id(ride.boarded)
                     .transition(still ? .opacity : .asymmetric(insertion: .scale(scale: 0.3, anchor: anchor).combined(with: .opacity), removal: .opacity))
             }
         }
-        .animation(.spring(response: 0.36, dampingFraction: 0.58), value: model.ride == nil)
+        .animation(.spring(response: 0.36, dampingFraction: 0.58), value: model.ride?.boarded)
         .animation(.spring(response: 0.36, dampingFraction: 0.58), value: shown)
         // Made with the HUD, so the first pickup builds nothing.
         .onAppear { if RidePortrait.on { _ = RidePortraitRenderer.shared } }

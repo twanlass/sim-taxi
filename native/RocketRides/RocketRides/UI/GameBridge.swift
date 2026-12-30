@@ -454,12 +454,12 @@ extension GameUI {
         model.put(\.heat, game.story?.heatShown().map { .init(fill: ($0.heat * 200).rounded() / 200, seen: $0.seen, scared: $0.scared) })
         model.put(\.item, game.parts?.item ?? PartsWire.Item())
         let aboard = game.fares?.carrying()
-        model.put(\.ride, aboard.map { .init(glyph: RiderGlyph.chip($0), color: UInt32(game.fares!.colorOf($0).dropFirst(), radix: 16) ?? 0xFFFFFF, count: min(3, max(1, $0.party))) })
         if RidePortrait.on {
             let taxi = game.traffic.taxi
             model.portrait.feed(aboard?.looks ?? [], yaw: taxi.yaw, speed: taxi.v, loco: game.boost.state.held && taxi.v > 6,
                                 air: airborneHeight(taxi), hp: taxi.hp ?? 0)
         }
+        model.seat(aboard.map { .init(glyph: RiderGlyph.chip($0), color: UInt32(game.fares!.colorOf($0).dropFirst(), radix: 16) ?? 0xFFFFFF, count: min(3, max(1, $0.party))) })
         if model.shiftDoneLive.card != game.shiftDone.card { model.shiftDoneLive.card = game.shiftDone.card }
         model.put(\.nearMissFeet, game.nearMiss.flatMap { $0.leaving ? nil : $0.feet })
         if model.shiftStartLive.card != game.shiftStart.card { model.shiftStartLive.card = game.shiftStart.card }

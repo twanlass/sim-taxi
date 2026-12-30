@@ -649,7 +649,7 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
       have = left;
       paidNow = paid;
       const list = rows.filter((r) => r.price !== null && !r.sold);
-      if (roll !== null) list.push({ id: PACK, name: 'Mystery cards', does: ['Two more', 'cards'], price: roll, warn: null });
+      if (roll !== null) list.push({ id: PACK, name: 'Mystery pack', does: ['Two more', 'cards'], price: roll, warn: null });
       const row = (c) => list.find((r) => r.id === c.id);
       // Paid for: into the taxi with them, one after another.
       picks.filter((c) => !row(c)).forEach((c, i) => {
