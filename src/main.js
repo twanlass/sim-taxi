@@ -1529,14 +1529,13 @@ if (donut) {
   scene.add(donut.group);
   donut.occluders.forEach(markOccluder);
 }
-// The rooftop billboards: the robo-taxis' teaser and the Dub Burger ad, on the widest flat roofs (city/billboard.js).
+// The rooftop billboards: the robo-taxi company's and the Dub Burger ad, on the widest flat roofs (city/billboard.js).
 // Scenery only, and in the sightline field below, so no fare lands on a corner it hides. Null on
 // `?billboard=classic` or a city with no roof that fits.
 const billboards = BILLBOARD_CLASSIC ? [] : city.billboards.map((site) => createBillboard(site));
 for (const board of billboards) {
   scene.add(board.group);
-  markOccluder(board.shell);
-  markOccluder(board.poster);
+  board.solids.forEach(markOccluder);
 }
 // The construction crane: a mid-rise adding a storey, with a tower crane up through it swinging a
 // beam about (city/crane.js). Where is the city's; where the beam goes is the run's. Scenery only,
@@ -1590,7 +1589,7 @@ const occluders = setCityOccluders(
   city.mesh, ...(city.domeMesh ? [city.domeMesh] : []), propsMesh, ...(garage?.meshes ?? []),
   ...(burger?.meshes ?? []), ...(graveyard?.meshes ?? []), ...(roadside?.meshes ?? []),
   ...(roadside?.sign ? [roadside.sign.shell] : []),
-  ...(vet ? [vet.shell] : []), ...(donut ? [donut.sign] : []), ...billboards.flatMap((b) => [b.shell, b.poster]),
+  ...(vet ? [vet.shell] : []), ...(donut ? [donut.sign] : []), ...billboards.flatMap((b) => b.solids),
 );
 // The same field is what the cars' paint reflects (`propMaterial({ gloss })`, util/geo.js).
 setGlossCity(occluders, SKYLINE_CEILING);
@@ -2912,8 +2911,8 @@ if (depotPanes) markEmissive(depotPanes, 'window');
 if (vet) markEmissive(vet.glow, 'window');
 // ...and the donut shop's, which is the same sign.
 if (donut?.glow) markEmissive(donut.glow, 'window');
-// The billboard's three lamps, the same.
-for (const board of billboards) markEmissive(board.glow, 'window');
+// Dub Burger's three lamps, the same, and AUTO MATE's neon and face.
+for (const board of billboards) for (const [mesh, kind] of board.glow) markEmissive(mesh, kind);
 // The crane's two aircraft-warning lamps, the same.
 if (crane) markEmissive(crane.lamps, 'window');
 // The riders. They receive AO through `propMaterial()` either way, so leaving them out of the

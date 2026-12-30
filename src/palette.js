@@ -1401,6 +1401,11 @@ export const PALETTE = {
   billboardLamp: '#FFF2CC',
   // The lamps' beams, additive: warm, and dim, because they add to whatever is behind them.
   billboardBeam: '#4A3D24',
+  // The robo-taxi company's board (city/roboboard.js): dark, so its cyan edge reads as lit at noon,
+  // teal behind the car, and the light the tubes throw on the roof, additive.
+  boardNight: '#0B1526',
+  boardField: '#14566E',
+  boardSpill: '#154452',
   // The graffiti (city/graffiti.js): spray-can colours a notch off full saturation, so a piece
   // reads as paint on a wall in the city's own toy palette rather than as a sticker on it. Each
   // fill has a deep partner for the lower half of its letters. No white: the light outline is a
