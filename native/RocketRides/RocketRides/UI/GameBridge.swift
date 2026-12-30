@@ -452,7 +452,7 @@ extension GameUI {
         model.put(\.shiftLeft, h.shiftClockHidden ? nil : s.shiftLeft)
         model.put(\.shiftBar, flow.shiftBarArgs.map { .init(shift: $0.shift, done: $0.done, quota: $0.quota, breakSecs: $0.breakSecs, clock: $0.clock, event: $0.event, meter: ShiftMeter.on && flow.waves.timed) })
         model.put(\.letterRow, game.offDuty?.letterRow)
-        model.shiftMeterLive.feed(flow.waves.state.shiftLeft, short: model.shiftBar.map { $0.clock != nil && $0.done < $0.quota } ?? false)
+        model.shiftMeterLive.feed(flow.waves.state.shiftLeft, timed: model.shiftBar?.clock != nil)
         model.put(\.heat, game.story?.heatShown().map { .init(fill: ($0.heat * 200).rounded() / 200, seen: $0.seen, scared: $0.scared) })
         model.put(\.item, game.parts?.item ?? PartsWire.Item())
         let aboard = game.fares?.carrying()

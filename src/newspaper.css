@@ -376,7 +376,7 @@ body.strips-up :is(#pause, #item-slot, #rider-finder-stack, #taxi-finder) { poin
 #shift-bar.is-paper.is-warn .paper-time { background: var(--press-red); color: var(--press-torn); }
 #shift-bar.is-paper.is-made .paper-count { background: var(--press-green); }
 #shift-bar.is-paper.is-alarm .paper-count { color: var(--press-red); }
-#shift-bar.is-paper.is-alarm :is(.paper-number, .paper-line) { visibility: hidden; }
+#shift-bar.is-paper.is-clock :is(.paper-number, .paper-line) { visibility: hidden; }
 #shift-bar.is-paper .shift-clock-alarm {
   position: absolute; left: 50%; top: 50%; width: 280px; height: 280px; margin: -152px 0 0 -140px; scale: 0.75; pointer-events: none;
 }
