@@ -233,6 +233,8 @@ import { createBreakEvents, EVENTS as BREAK_EVENTS } from './game/breakevents.js
 import { createLunchRush, LUNCH_VISIT } from './game/lunchrush.js';
 import { createLookDeck } from './geometry/people.js';
 import { createSantaRun, PRESENT_PAY } from './game/santarun.js';
+import { createLetterHunt, letterBridges, letterStreets, HUNT_WORD } from './game/letterhunt.js';
+import { createLetterWord } from './game/letterword.js';
 import { PARCEL_COLOR } from './game/urgency.js';
 import { DAYS, dayByKey, loadWeek, clearDay, resetWeek, spendBank, modeAtBoot, storyKept } from './game/days.js';
 import { wallArmored, createTaxiParts, itemOn, REPAIR_ID } from './game/upgrades.js';
@@ -1897,13 +1899,14 @@ const storyOnlyEvents = () => runMode === 'arcade' && !arcadeEventsClassic && !d
 // breaks with the garage and nothing else.
 const breakEventsClassic = new URLSearchParams(window.location.search).get('breakevents') === 'classic';
 // Which events this city can offer: the lunch rush needs the burger joint, Santa the holidays.
-// `?lunchrush=classic` and `?santaevent=classic` leave either one out.
+// `?lunchrush=classic`, `?santaevent=classic` and `?letterhunt=classic` leave one out.
 const lunchRushClassic = new URLSearchParams(window.location.search).get('lunchrush') === 'classic';
 const santaEventClassic = new URLSearchParams(window.location.search).get('santaevent') === 'classic';
+const letterHuntClassic = new URLSearchParams(window.location.search).get('letterhunt') === 'classic';
 const breakEvents = createBreakEvents({
   rng: makeRng(runSeed + 7401),
   names: BREAK_EVENTS.filter((name) => (name !== 'lunch' || (burger && !lunchRushClassic))
-    && (name !== 'santa' || (holiday && !santaEventClassic))),
+    && (name !== 'santa' || (holiday && !santaEventClassic)) && (name !== 'letters' || !letterHuntClassic)),
   shift: () => waves.state.wave,
   onBreak: () => !breakEventsClassic && storyOnlyEvents() && wavesOn() && waves.timed
     && waves.breakLeft(fares.state.elapsed) > 0,
@@ -1924,7 +1927,7 @@ const ARREST_WATCH = 14;
 const ARREST_START = 8;
 /** Has an off-duty event got the taxi? From the tap to the line, or to the drop-off, or its last pad. */
 const offDutyEventOn = () => getaway() || Boolean(race?.active())
-  || Boolean(lunchRush?.active()) || Boolean(santaRun?.active());
+  || Boolean(lunchRush?.active()) || Boolean(santaRun?.active()) || Boolean(letterHunt?.active());
 function callBreak(after) {
   if (breakEndClassic || fares.state.gameOver) return false;
   // Nothing else is offered in the beat.
@@ -3328,6 +3331,31 @@ const rampTruckPlan = planRampTrucks(makeRng(seed + 811), layout, {
     ...(donutSite?.carPoints ?? []).map((p) => ({ ...p, r: 4 }))],
 });
 parkRampTrucks(rampTruckPlan);
+// Where big letters may stand in the street: the title's words and the letter hunt. What the camera sees
+// past, and what is already in the road.
+const lettersSeen = (() => {
+  const { withTrain, bare } = titleTrack(ltrain ? planLTrain() : null);
+  return {
+    clear: (x, y, z) => sightlineClear(x, y, z) && withTrain(x, y, z),
+    clearTrack: (x, y, z) => sightlineClear(x, y, z) && bare(x, y, z),
+  };
+})();
+const standingInRoad = [
+  ...(ltrain ? (() => { const plan = planLTrain(); return plan ? plan.columns.map((a) => ({ ...plan.world(a), r: 1.2 })) : []; })() : []),
+  // Wide enough to keep a word off a parked ramp truck's stretch of street altogether: pale letters
+  // in front of a pale ramp were the one place they stopped reading.
+  ...rampTruckPlan.flatMap(({ capsule: c }) => [0, 0.33, 0.67, 1].map((u) => (
+    { x: c.ax + (c.bx - c.ax) * u, z: c.az + (c.bz - c.az) * u, r: 3.6 }))),
+  ...kerbTraffic({ burger: burger?.site, donut: donutSite }),
+];
+// The letter hunt, an off-duty event (game/letterhunt.js): a word in the streets, a letter at a time.
+const letterHunt = !shot && !letterHuntClassic
+  ? tagFx(scene, () => createLetterHunt({
+    scene, rng: makeRng(runSeed + 7431), streets: letterStreets({ clear: lettersSeen.clearTrack, blocked: standingInRoad }), bridges: letterBridges(),
+  }))
+  : null;
+const letterWord = letterHunt && document.getElementById('letter-word')
+  ? createLetterWord(document.getElementById('letter-word'), HUNT_WORD) : null;
 // `?bridgewall=classic`: the river's walls at the bank streets' kerbs and each bridge's road edge, two
 // units inside the railings drawn on the walks and the footways (`RAIL_WALL` in game/freedrive.js).
 const BRIDGE_WALL = new URLSearchParams(window.location.search).get('bridgewall') !== 'classic';
@@ -4685,7 +4713,7 @@ function updateEventMark(dt) {
   if (!eventMark) return;
   const at = (lunchRush?.offering() ? lunchRush.offerAt() : null)
     ?? (santaRun?.offering() ? santaRun.offerAt() : null)
-    ?? santaRun?.homeAt() ?? null;
+    ?? santaRun?.homeAt() ?? letterHunt?.offerAt() ?? null;
   if (at?.x !== eventMarkAt?.x || at?.z !== eventMarkAt?.z) {
     eventMarkAt = at;
     if (at) eventMark.showTag(() => projectToScreen(at.x, MARKER_BASE, at.z), { quest: true });
@@ -4802,6 +4830,36 @@ function updateSantaRun(dt) {
       haptic(e.lost === 0 ? 'perfect' : 'snap');
     }
   }
+}
+
+/** The letter hunt's frame: a dollar pop and a letter of the word on screen for each. */
+function updateLetterHunt(dt) {
+  if (!letterHunt) return;
+  const taxi = traffic.taxi;
+  const taken = [...fares.occupiedSpots(), ...(parcels?.occupiedSpots() ?? [])].map(({ i, j }) => intersectionCentre(i, j));
+  const open = breakEvents.open('letters') && !offDutyBlocked();
+  const at = { x: taxi.x, z: taxi.z, air: airborneHeight(taxi) };
+  for (const e of letterHunt.update(dt, at, { open, taken, over: fares.state.gameOver })) {
+    if (e.type === 'started') {
+      breakEvents.take();
+      letterWord?.show([]);
+    } else if (e.type === 'letter') {
+      fares.credit(e.value);
+      popEarning(e.value);
+      letterWord?.take(e.n, letterHunt.state.got);
+      haptic('parcel-in');
+      flashTaxi();
+    } else if (e.type === 'finished') {
+      if (e.whole) {
+        fares.credit(e.bonus);
+        popEarning(e.bonus);
+        popLabel(`${letterHunt.word}!`);
+      } else shiftCard('Out of time', `${e.got} of ${e.of} letters`);
+      letterWord?.finish(e.whole);
+      haptic(e.whole ? 'perfect' : 'snap');
+    } else if (e.type === 'withdrawn') letterWord?.hide();
+  }
+  letterWord?.update(dt);
 }
 /** How long the snow called in for Santa lasts at least, in seconds: the event and a shift after. */
 const COLLECT_SNOW_HOLD = 90;
@@ -6799,7 +6857,7 @@ function shopOffered() {
     && !fares.state.gameOver && !taxi.crashed && !taxi.staged
     && !getaway() && !race?.busy() && !raceAsking()
     // A lunch rush or Santa's presents run on a clock, and the garage would spend it.
-    && !lunchRush?.active() && !santaRun?.active();
+    && !lunchRush?.active() && !santaRun?.active() && !letterHunt?.active();
 }
 
 /** A timed shift is made: to black, and what it came to. */
@@ -7838,8 +7896,11 @@ const heatEl = document.getElementById('heat-meter');
 const heatMeter = heatEl ? createHeatMeter(heatEl) : null;
 const heatOn = () => Boolean(robbery?.state.alarmed && robbery.state.heat > 0) && !fares.state.gameOver;
 /** What an off-duty event under way puts on the shift bar in place of the break's countdown. */
-const offDutyLabel = () => lunchRush?.label() ?? santaRun?.label() ?? null;
+const offDutyLabel = () => lunchRush?.label() ?? santaRun?.label() ?? letterHunt?.label() ?? null;
 const PRESENT_COLOR = new THREE.Color(PALETTE.presentWraps[0]);
+/** How far down the frame the edge arrow has to stay to clear the hunt's word, and half of itself. */
+const LETTER_WORD_FOOT = 126;
+const LETTER_COLOR = new THREE.Color(PALETTE.huntLetter);
 const offDutyAim = { offDuty: true, stage: 'riding', target: { i: 0, j: 0 }, colour: PARCEL_COLOR };
 /** The stand-in fare the edge arrow aims at while an off-duty event has marks out, or null. */
 function offDutyPointer() {
@@ -7852,9 +7913,10 @@ function offDutyPointer() {
     return offDutyAim;
   }
   const present = santaRun?.active() ? santaRun.nextMark(traffic.taxi) : null;
-  if (!present) return null;
-  offDutyAim.at = present;
-  offDutyAim.colour = PRESENT_COLOR;
+  const mark = present ?? letterHunt?.nextMark(traffic.taxi) ?? null;
+  if (!mark) return null;
+  offDutyAim.at = present ?? { ...mark, top: LETTER_WORD_FOOT };
+  offDutyAim.colour = present ? PRESENT_COLOR : LETTER_COLOR;
   return offDutyAim;
 }
 // The number and the checkers (game/shiftmeter.js), timed shifts only: with no clock there is nothing for
@@ -10862,21 +10924,8 @@ const titleWords = wantsTitle && TITLE_WORDS && TITLE_CAM === 'slide' && !BACKDR
     bikes: bikeLines(),
     // Not `opening`: it is made further down, and with nothing to stand by Play stood by the middle of the map.
     near: garage?.site.focus ?? null,
-    ...(() => {
-      const { withTrain, bare } = titleTrack(ltrain ? planLTrain() : null);
-      return {
-        clear: (x, y, z) => sightlineClear(x, y, z) && withTrain(x, y, z),
-        clearTrack: (x, y, z) => sightlineClear(x, y, z) && bare(x, y, z),
-      };
-    })(),
-    blocked: [
-      ...(ltrain ? (() => { const plan = planLTrain(); return plan ? plan.columns.map((a) => ({ ...plan.world(a), r: 1.2 })) : []; })() : []),
-      // Wide enough to keep a word off a parked ramp truck's stretch of street altogether: pale letters
-      // in front of a pale ramp were the one place they stopped reading.
-      ...rampTruckPlan.flatMap(({ capsule: c }) => [0, 0.33, 0.67, 1].map((u) => (
-        { x: c.ax + (c.bx - c.ax) * u, z: c.az + (c.bz - c.az) * u, r: 3.6 }))),
-      ...kerbTraffic({ burger: burger?.site, donut: donutSite }),
-    ],
+    ...lettersSeen,
+    blocked: standingInRoad,
   }) : null;
 const title = wantsTitle ? createTitleScreen(document.getElementById('title-screen'), {
   words: titleWords,
@@ -11283,6 +11332,8 @@ function resetRun({ toTitle = false } = {}) {
   parcels?.reset();
   lunchRush?.reset();
   santaRun?.reset();
+  letterHunt?.reset();
+  letterWord?.hide();
   cargoChip?.setCarrying(false);
   fences.restore();
   hydrants.restore();
@@ -12378,6 +12429,7 @@ function tick() {
   if (breakEvents.current() && (race?.active() || getaway())) breakEvents.take();
   updateLunchRush(dt);
   updateSantaRun(dt);
+  updateLetterHunt(dt);
   endBreakAfterEvent(dt);
   updateEventMark(dt);
   if (eventShut('race')) race?.withdraw();
@@ -12885,7 +12937,7 @@ function tick() {
         fareSpots: fares.occupiedSpots(),
         delivered: fares.state.delivered,
         over: fares.state.gameOver,
-        concealed: fares.concealed() || lunchHasBoard(),
+        concealed: fares.concealed() || lunchHasBoard() || Boolean(letterHunt?.offering() || letterHunt?.active()),
       })
       : NO_FARE_EVENTS)) {
     if (type === 'pickup') {
@@ -14238,6 +14290,7 @@ window.__taxi = {
   breakEvents,
   lunchRush,
   santaRun,
+  letterHunt,
   offDutyBlocked,
   /**
    * The HUD's courier box, for `tools/smoke.mjs` — null whenever `parcels` is. Everything about this
