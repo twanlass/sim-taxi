@@ -190,11 +190,12 @@ Play opens it on the announcer, so the music is part of what starting a run give
 (`copyrightLine()` in titlescreen.js). In the app the version and build come from the shell, so
 they match TestFlight with nothing to bump; on the web it is `BUILD_VERSION`, bumped by hand.
 
-Settings shows a player six rows: **Sound, Music volume, SFX volume, Quality, Ink and Antialiasing**
-(Tyler, 2026-10-25; the last two joined 2026-10-26). The rest are there but hidden until the same
+Settings shows a player eight rows: **Sound, Music volume, SFX volume, Quality, Ink, Drop-off path, Pass
+assist and Antialiasing** (Tyler, 2026-10-25; Ink and Antialiasing joined 2026-10-26, the two before the last
+in 2026-12). The rest are there but hidden until the same
 five taps on the Settings heading that reveal [Demo mode](#demo-mode): Tutorial tips, Always show
 intro story, Haptics (iOS app only), Difficulty, Renderer and Demo mode itself. Revealed, the page reads
-Sound, Music, SFX, tips, intro story, Haptics, Quality, Ink, Antialiasing, Difficulty, Renderer, Demo mode.
+Sound, Music, SFX, tips, intro story, Haptics, Quality, Ink, Drop-off path, Pass assist, Antialiasing, Difficulty, Renderer, Demo mode.
 Renderer is read-only: `WebGPU`, `WebGPU (no AO)` after a device error dropped the frame's target,
 `WebGL (fallback)` when a failed WebGPU start reloaded the page, or `WebGL`; a tap shows the error
 behind either of the first two kinds of trouble (`rendererStatus`, util/gpu.js). Five more taps hide them again and
@@ -1687,6 +1688,15 @@ puts back the dark blurred well and the NES B and A discs.
   pushes at every turn in the phone's city, the hold fell from 7.1 frames to 4.1 and turns made rose from 877
   to 934, with walls touched on 77 both ways; round the river the hold fell from 7.3 to 2.8.
   `?bankcut=classic` is before.
+- **A flick round a car is a whole pass** (`PASS_STILL`, `passAssist`; Tyler, 2026-12-30: "a gentle flick
+  helps you pass around em. Today it's super hard to pull it off without over correcting"). With a slower car
+  close ahead in the lane, a push up to 35° off the street, or a harder one let go within 0.25s, moves the
+  taxi over by as much as the car needs plus 0.6, takes it past, on past the next one if that is as near, and
+  back into the lane. It works to either side. A thumb held out keeps it out; a push past 55° for 0.12s takes
+  the wheel back. With a wall or an oncoming car in the way, or no car to pass, the push is a push, and a real
+  turn steers the same with a car ahead or without. Over 384 scripted gentle flicks on four streets, 95 got by
+  cleanly before and 384 after. The **Pass assist** row in Settings switches it, live, on by default (Tyler,
+  2026-12-30: "Make pass assist a settings toggle"); `?passassist=classic` is off.
 - **Lane assist carries on through the Y and the V** (`LANE_THROUGH`, `throughTurn` in
   game/freedrive.js; Tyler, 2026-12-24, hands off down the V's arm and into the depot: "the lane
   assist doesn't work here"). A junction box has no lanes, and at the bent junctions the road turns

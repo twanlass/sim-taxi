@@ -456,6 +456,34 @@ const CUT_STEP = 1;
 const CUT_REACH = 22;
 const CUT_GROUND = 2;
 const CUT_FROM = (6 * Math.PI) / 180;
+// **Pass assist** (`passAssist`; Tyler, 2026-12-30: "a gentle flick helps you pass around em. Today it's super
+// hard to pull it off without over correcting or some really twitchy driving"). A flick to one side with a
+// slower car ahead in the lane is one move: out by as much as the car needs, past it, and back. The thumb
+// only asks; the taxi flies the line, so there is no second flick to time and nothing to over-correct.
+// Nothing happens without the flick, or with no way past (a wall, an oncoming car): the push is then a push.
+// Up to `PASS_SOFT` off the street the move starts at once; a harder push steers as always and is a flick
+// only if the thumb is back within `PASS_FLICK`, so a turn is never slowed by a car being there.
+const PASS_STILL = (12 * Math.PI) / 180;
+const PASS_SOFT = (35 * Math.PI) / 180;
+const PASS_FLICK = 0.25;
+const PASS_REST = 0.05;
+// A push this far off the street, held this long, takes the wheel back mid-pass.
+const PASS_BREAK = (55 * Math.PI) / 180;
+const PASS_BREAK_T = 0.12;
+// How far ahead a car can be flicked round, centre to centre: units, and seconds of travel on top.
+const PASS_SEE = 9;
+const PASS_SEE_T = 0.6;
+const PASS_MIN_V = 7;
+const PASS_GAP = 6;
+// The air between the two bodies side by side, and ahead of the passed car's nose before moving back.
+const PASS_ROOM = 0.6;
+const PASS_AHEAD = 1.2;
+// The line is met this far ahead, seconds (`PASS_NEAR` units at least), no steeper than `PASS_LEAN`.
+const PASS_LOOK = 0.4;
+const PASS_NEAR = 5;
+const PASS_TIGHT = 2.5;
+const PASS_LEAN = (32 * Math.PI) / 180;
+const PASS_GAIN = 9;
 // The most sideways a corner may move the body, units (`nudgeRoundCorners`): the body's own radius,
 // so a line aimed anywhere up to its centre on the corner's edge still goes by.
 export const CORNER_REACH = 1.1;
@@ -693,6 +721,8 @@ export const FREE_TUNING = Object.freeze({
   pilot: 1,
   // The pilot cuts across open ground to the street (`CUT_FROM`); 0 waits for the corner to open.
   bankCut: 1,
+  // A flick round the car ahead is a whole pass (`PASS_STILL`); 0 leaves it to the thumb.
+  passAssist: 1,
   // The pilot flies the whole turn (`PILOT_DONE`); 0 (`?pilotown=classic`) lets go at `PILOT_FROM`.
   pilotOwn: 1,
   // The pilot does less (`PILOT_LESS`): engage only where the stick's own line meets a wall; hand off
@@ -1807,6 +1837,9 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
   // Lane assist's share coming back after a pilot turn or a slide (`LANE_SETTLE`), 0 → 1 over
   // `PILOT_EASE`; 1 when neither has run.
   let laneEase = 1;
+  // Pass assist: the pass being flown, and the thumb's trip off the street that may turn out to be a flick.
+  let pass = null;
+  let flicked = null;
   /** Up against a wall since the last contact (`wallHold`). */
   let against = false;
   /** The stick that was pushed straight into it, or null: held until clear, so the wall's own corner does not turn the nose. */
@@ -1961,6 +1994,130 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       }
     }
     return landed;
+  }
+  /** The straight lane the taxi is driving down, as an index, or -1. */
+  function laneUnder() {
+    const fx = Math.cos(yaw);
+    const fz = -Math.sin(yaw);
+    let at = -1;
+    let near = LANE;
+    for (let i = 0; i < lanes.length; i++) {
+      const c = lanes[i];
+      if (c.bent || fx * c.tx + fz * c.tz < 0.9) continue;
+      // On through a junction box, where there is no lane, it is still the one behind or in front.
+      const t = (x - c.ax) * c.tx + (z - c.az) * c.tz;
+      const past = Math.max(0, -t, t - Math.hypot(c.bx - c.ax, c.bz - c.az));
+      const off = Math.abs((x - c.ax) * c.tz - (z - c.az) * c.tx);
+      if (past < PASS_GAP && off + past / 10 < near) { near = off + past / 10; at = i; }
+    }
+    return at;
+  }
+  /** Where `o` is down lane `c` from the taxi, and off its line, left of travel +. */
+  const ahead = (o, c) => (o.x - x) * c.tx + (o.z - z) * c.tz;
+  const aside = (o, c) => (o.x - c.ax) * c.tz - (o.z - c.az) * c.tx;
+  const halfLen = (car) => (car.len ?? (car.isTruck ? TRUCK_LEN : CAR_LEN)) / 2;
+  const halfW = (car) => (car.w ?? (car.isTruck ? TRUCK_W : CAR_W)) / 2;
+  /** The nearest car in lane `c`'s own line between `from` and `to` ahead, as an index, or -1. */
+  function carInLane(c, from, to) {
+    const all = nearby();
+    let at = -1;
+    let near = to;
+    for (let i = 0; i < all.length; i++) {
+      const car = all[i];
+      if (!car || car === taxi || car.crashed) continue;
+      const a = ahead(car, c);
+      if (a <= from || a >= near || Math.abs(aside(car, c)) > halfW(car) + PILOT_BODY_HALF_W) continue;
+      near = a;
+      at = i;
+    }
+    return at;
+  }
+  /** A pass of car `idx` down lane `li`, on `side` (+1 left), or null if the way round it is shut. */
+  function planPass(li, idx, side, speed) {
+    const c = lanes[li];
+    const all = nearby();
+    const lead = all[idx];
+    const leadV = (Math.cos(lead.yaw) * c.tx - Math.sin(lead.yaw) * c.tz) * (lead.v ?? 0);
+    if (speed - leadV < 1.5) return null;
+    const off = aside(lead, c) + side * (halfW(lead) + PILOT_BODY_HALF_W + PASS_ROOM);
+    const long = halfLen(lead) + PILOT_BODY_HALF_LEN;
+    // Walked at today's speeds until it is by: walls for the first second and a half, cars all the way.
+    const by = (ahead(lead, c) + long) / (speed - leadV);
+    const from = aside({ x, z }, c);
+    for (let t = 0; t <= by; t += 0.05) {
+      const lat = from + (off - from) * Math.min(1, t / (PASS_LOOK * 1.5));
+      const s = speed * t;
+      const px = x + c.tx * s + c.tz * (lat - from);
+      const pz = z + c.tz * s - c.tx * (lat - from);
+      if (t <= 1.5 && roads.distance(px, pz) < tune.bodyR) return null;
+      for (let i = 0; i < all.length; i++) {
+        const car = all[i];
+        if (!car || car === taxi || car.crashed || i === idx) continue;
+        const cx = car.x + Math.cos(car.yaw) * (car.v ?? 0) * t - px;
+        const cz = car.z - Math.sin(car.yaw) * (car.v ?? 0) * t - pz;
+        if (Math.abs(cx * c.tx + cz * c.tz) < halfLen(car) + PILOT_BODY_HALF_LEN
+          && Math.abs(cx * c.tz - cz * c.tx) < halfW(car) + PILOT_BODY_HALF_W) return null;
+      }
+    }
+    return { li, idx, x: lead.x, z: lead.z, side, off, back: false, hard: 0 };
+  }
+  /** The car being passed, or null once it has gone or its place in the list has (as `avoidedCar`). */
+  function passedCar() {
+    const car = nearby()[pass.idx];
+    if (!car || Math.hypot(car.x - pass.x, car.z - pass.z) > 6) return null;
+    pass.x = car.x;
+    pass.z = car.z;
+    return car;
+  }
+  /** Pass assist (`PASS_STILL`): the heading of the pass under way with the thumb at `thumb`, or null. */
+  function passAssist(thumb, speed, dt) {
+    if (!tune.passAssist || speed < PASS_MIN_V) { pass = null; flicked = null; return null; }
+    const li = pass?.li ?? flicked?.li ?? laneUnder();
+    if (li < 0) { flicked = null; return null; }
+    const c = lanes[li];
+    const axis = Math.atan2(-c.tz, c.tx);
+    const rel = thumb == null ? 0 : wrap(thumb - axis);
+    const side = Math.abs(rel) < PASS_STILL ? 0 : Math.sign(rel);
+    // A trip off the street: a new one only from the street, or a thumb just landed.
+    let ask = 0;
+    if (flicked && flicked.side !== side) {
+      if (!flicked.spent && flicked.t <= PASS_FLICK && !pilotTurn && pilotDeferred == null) ask = flicked.side;
+      flicked = null;
+    }
+    if (side) {
+      if (!flicked) flicked = { li, side, t: 0, rel, spent: false };
+      flicked.t += dt;
+      if (!flicked.spent && flicked.t >= PASS_REST && Math.abs(rel) <= PASS_SOFT && Math.abs(rel - flicked.rel) < 0.06) ask ||= side;
+      if (flicked.t > PASS_FLICK && Math.abs(rel) > PASS_SOFT) flicked.spent = true;
+      flicked.rel = rel;
+    }
+    if (ask && !pass) {
+      const idx = carInLane(c, 0, PASS_SEE + speed * PASS_SEE_T);
+      if (idx >= 0) pass = planPass(li, idx, ask, speed);
+      if (flicked) flicked.spent = true;
+    }
+    if (!pass) return null;
+    pass.hard = Math.abs(rel) > PASS_BREAK ? pass.hard + dt : 0;
+    if (pass.hard > PASS_BREAK_T) { pass = null; return null; }
+    const lead = pass.back ? null : passedCar();
+    if (!pass.back) {
+      const clear = lead ? halfLen(lead) + PILOT_BODY_HALF_LEN + PASS_AHEAD : 0;
+      // By it, or it has pulled away: on round the next one if that is as near, else home. A thumb still
+      // held out keeps the taxi out.
+      if (!lead || ahead(lead, c) < -clear || ahead(lead, c) > PASS_SEE + speed * PASS_SEE_T + 6) {
+        const next = carInLane(c, -clear, PASS_SEE + speed * 0.3);
+        const on = next >= 0 ? planPass(li, next, pass.side, speed) : null;
+        if (on) pass = { ...on, hard: pass.hard };
+        else if (side !== pass.side) pass.back = true;
+      }
+    }
+    const to = (pass.back ? 0 : pass.off) - aside({ x, z }, c);
+    if (pass.back && Math.abs(to) < 0.4 && Math.abs(wrap(yaw - axis)) < 0.1) { pass = null; return null; }
+    // Quicker with the car close: out by the time the taxi is on it.
+    const gap = lead ? ahead(lead, c) - halfLen(lead) - PILOT_BODY_HALF_LEN : Infinity;
+    const run = Math.max(PASS_NEAR, speed * PASS_LOOK);
+    const lean = Math.atan2(to, gap > -1 ? Math.min(run, Math.max(PASS_TIGHT, gap * 0.6)) : run);
+    return wrap(axis + Math.max(-PASS_LEAN, Math.min(PASS_LEAN, lean)));
   }
   /** The stick's own line, `PILOT_OWN` seconds of it (`PILOT_OWN_MIN` at least), is clear of walls. */
   function ownLineOpen(stickYaw, speed) {
@@ -2654,9 +2811,25 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       if (tune.pilotLess && pilotTurn) { endPilotTurn(); pilotWant = null; }
     }
     stickWas = pushOn;
+    const passing = !assist || turnMode || aimTail || drifting || taxi.braking || uturnLeft > 0 || taxi.stun
+      ? (pass = null, flicked = null) : passAssist(pushOn ? debug.corrected ?? target : null, v, dt);
+    debug.pass = pass;
+    if (passing != null) {
+      // The pass has the wheel: the push is spent on it, and what follows reads the next one from here.
+      target = null;
+      pushYaw = yaw;
+      pushPick = null;
+      settledStick = null;
+      pilotTurn = null;
+      pilotWant = null;
+      pilotDeferred = null;
+      through = null;
+      laneEase = 0;
+      endFlick();
+    }
     // Not with the brake down: a brake and a flick is a handbrake turn, and the drift (and Tyler's
     // tap-or-hold rework of it) decides where that goes, not this.
-    if (pushOn && !aimTail && !drifting && !taxi.braking && uturnLeft <= 0 && tune.reverseCone > 0) {
+    if (passing == null && pushOn && !aimTail && !drifting && !taxi.braking && uturnLeft <= 0 && tune.reverseCone > 0) {
       flickTurn(target, dt);
       if (!carryOn) target = favourCorner(target);
     } else if (pushOn || drifting || taxi.braking || flickT > 0 || carryOn || (turnAge += dt) > FLICK_GAP) endFlick();
@@ -2822,7 +2995,8 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     if (target == null || resume) pilotDeferred = null;
     // A push takes the car back from a junction's path (`LANE_THROUGH`).
     if (target != null) through = null;
-    if (target != null) {
+    if (passing != null) wantSpin = Math.max(-rateCap, Math.min(rateCap, wrap(passing - yaw) * PASS_GAIN));
+    else if (target != null) {
       if (assist && !turnMode && !stickJudged) target = settleOn(target, assistRad);
       if (debug.corrected != null && target !== debug.corrected) debug.snapped = target;
       // Not backing up: lane assist steers toward the lane running the way the car is *going*. Not
@@ -3403,7 +3577,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     place(nx, nz, nyaw) {
       x = nx; z = nz; yaw = nyaw; slip = 0; spin = 0; lean = 0;
       // A turn the pilot was flying belonged to where the car was (`PILOT_DONE`).
-      pilotTurn = null; pilotWant = null; laneEase = 1; pilotVeto = false; stickWas = false; pushPick = null; settledStick = null; pilotDeferred = null; through = null; against = false; squareOn = null; restAt = null; cutting = false; endFlick();
+      pilotTurn = null; pilotWant = null; laneEase = 1; pilotVeto = false; stickWas = false; pushPick = null; settledStick = null; pilotDeferred = null; through = null; against = false; squareOn = null; restAt = null; cutting = false; pass = null; flicked = null; endFlick();
       // On the ground: a body put down by hand is not still flying whatever arc it was on.
       taxi.hopFrom = null; taxi.hopBig = false; taxi.hopKind = null; taxi.airPlan = null; taxi.megaPlan = null; archLaunched = false;
     },
@@ -3425,7 +3599,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
      * keyframes (game/driverec.js) and tools/drivereplay.mjs, which re-runs a recording from them.
      * Nothing in the game calls either.
      */
-    state: () => structuredClone({ smashing, active, x, z, yaw, lean, slip, spin, unstagedAt, wasStaged, reverseClock, reverseArmed, drifting, unwind, brakeDownAt, brakeWas, clock, swept, kickV, kickLeft, kickSpentAt, wallSlideAt, archLaunched, archV, chainTier, chainLapse, driftT, uturnLeft, uturnDir, uturnRest, detentAt, detentSign, detentStick, driftLetGo, cornerSwept, cornerQuiet, wallWas, pilotWant, pilotTurn, laneEase, pilotVeto, stickWas, pushYaw, pushPick, settledStick, pilotDeferred, through, against, squareOn, restAt, restT, pushSide, turnDir, turnStick, turnAge, flickT, carryOn, cutting }),
-    setState(st) { smashing = st.smashing; active = st.active; x = st.x; z = st.z; yaw = st.yaw; lean = st.lean; slip = st.slip; spin = st.spin; unstagedAt = st.unstagedAt; wasStaged = st.wasStaged; reverseClock = st.reverseClock; reverseArmed = st.reverseArmed; drifting = st.drifting; unwind = st.unwind; brakeDownAt = st.brakeDownAt; brakeWas = st.brakeWas; clock = st.clock; swept = st.swept; kickV = st.kickV; kickLeft = st.kickLeft; kickSpentAt = st.kickSpentAt; wallSlideAt = st.wallSlideAt; archLaunched = st.archLaunched; archV = st.archV; chainTier = st.chainTier; chainLapse = st.chainLapse; driftT = st.driftT; uturnLeft = st.uturnLeft; uturnDir = st.uturnDir; uturnRest = st.uturnRest; detentAt = st.detentAt; detentSign = st.detentSign; detentStick = st.detentStick; driftLetGo = st.driftLetGo; cornerSwept = st.cornerSwept; cornerQuiet = st.cornerQuiet; wallWas = st.wallWas; pilotWant = st.pilotWant; pilotTurn = st.pilotTurn; laneEase = st.laneEase; pilotVeto = st.pilotVeto ?? false; stickWas = st.stickWas ?? false; pushYaw = st.pushYaw ?? 0; pushPick = st.pushPick ?? null; settledStick = st.settledStick ?? null; pilotDeferred = st.pilotDeferred ?? null; through = st.through ?? null; against = st.against ?? false; squareOn = st.squareOn ?? null; restAt = st.restAt ?? null; restT = st.restT ?? 0; pushSide = st.pushSide ?? 0; turnDir = st.turnDir ?? 0; turnStick = st.turnStick ?? null; turnAge = st.turnAge ?? 0; flickT = st.flickT ?? 0; carryOn = st.carryOn ?? 0; cutting = st.cutting ?? false; },
+    state: () => structuredClone({ smashing, active, x, z, yaw, lean, slip, spin, unstagedAt, wasStaged, reverseClock, reverseArmed, drifting, unwind, brakeDownAt, brakeWas, clock, swept, kickV, kickLeft, kickSpentAt, wallSlideAt, archLaunched, archV, chainTier, chainLapse, driftT, uturnLeft, uturnDir, uturnRest, detentAt, detentSign, detentStick, driftLetGo, cornerSwept, cornerQuiet, wallWas, pilotWant, pilotTurn, laneEase, pilotVeto, stickWas, pushYaw, pushPick, settledStick, pilotDeferred, through, against, squareOn, restAt, restT, pushSide, turnDir, turnStick, turnAge, flickT, carryOn, cutting, pass, flicked }),
+    setState(st) { smashing = st.smashing; active = st.active; x = st.x; z = st.z; yaw = st.yaw; lean = st.lean; slip = st.slip; spin = st.spin; unstagedAt = st.unstagedAt; wasStaged = st.wasStaged; reverseClock = st.reverseClock; reverseArmed = st.reverseArmed; drifting = st.drifting; unwind = st.unwind; brakeDownAt = st.brakeDownAt; brakeWas = st.brakeWas; clock = st.clock; swept = st.swept; kickV = st.kickV; kickLeft = st.kickLeft; kickSpentAt = st.kickSpentAt; wallSlideAt = st.wallSlideAt; archLaunched = st.archLaunched; archV = st.archV; chainTier = st.chainTier; chainLapse = st.chainLapse; driftT = st.driftT; uturnLeft = st.uturnLeft; uturnDir = st.uturnDir; uturnRest = st.uturnRest; detentAt = st.detentAt; detentSign = st.detentSign; detentStick = st.detentStick; driftLetGo = st.driftLetGo; cornerSwept = st.cornerSwept; cornerQuiet = st.cornerQuiet; wallWas = st.wallWas; pilotWant = st.pilotWant; pilotTurn = st.pilotTurn; laneEase = st.laneEase; pilotVeto = st.pilotVeto ?? false; stickWas = st.stickWas ?? false; pushYaw = st.pushYaw ?? 0; pushPick = st.pushPick ?? null; settledStick = st.settledStick ?? null; pilotDeferred = st.pilotDeferred ?? null; through = st.through ?? null; against = st.against ?? false; squareOn = st.squareOn ?? null; restAt = st.restAt ?? null; restT = st.restT ?? 0; pushSide = st.pushSide ?? 0; turnDir = st.turnDir ?? 0; turnStick = st.turnStick ?? null; turnAge = st.turnAge ?? 0; flickT = st.flickT ?? 0; carryOn = st.carryOn ?? 0; cutting = st.cutting ?? false; pass = st.pass ?? null; flicked = st.flicked ?? null; },
   };
 }

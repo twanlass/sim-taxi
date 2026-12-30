@@ -315,6 +315,8 @@ final class Game {
                 nearby: { [unowned traffic] in traffic.cars })
             // main.js `nudgePosts`: the L's columns, steered round.
             freeDrive?.nudgePosts = g.nudgePosts
+            // The Pass assist row in Settings; UI/GameBridge.swift `settingsChanged` keeps it live.
+            freeDrive?.tune.passAssist = GameSettings.shared.get().passAssist ? 1 : 0
             // The parked ramp trucks, that traffic goes round and the taxi goes up and off.
             freeDrive?.ramps = g.ramps
             parkedRigs = g.ramps.map { ParkedRig(lane: $0.lane, s0: $0.s0, s1: $0.s1) }

@@ -408,6 +408,16 @@ const scriptsSource = {
       { at: [X(2), Z(3)], within: 6, aim: null, pedal: null },
     ]),
   },
+  // A flick round the car ahead (`PASS_STILL`): one lane over, by it and back, and again round the next.
+  passcar: {
+    seconds: 14,
+    start: { x: X(0) + 4.75, z: Z(4) + 2.25, yaw: 0, v: 16 },
+    cars: [{ k: 0, d: 0, i: 2, j: 4, back: 8 }, { k: 1, d: 0, i: 4, j: 4, back: 9 }],
+    steps: [
+      { t: 0, aim: E, pedal: 'gas' }, { t: 0.5, aim: 25 }, { t: 0.7, aim: E },
+      { t: 3.4, aim: 25 }, { t: 3.6, aim: E }, { t: 6, aim: null }, { t: 6.4, aim: -30 }, { t: 6.6, aim: null },
+    ],
+  },
   // The bridges' railings (`RAIL_WALL`): onto the west arch off the bank road, a push late and wide
   // into its corner, across with the nose into the railing, off the far end into the bank road's
   // turn; then up the east arch the same way, from the other bank.

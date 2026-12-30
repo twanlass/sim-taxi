@@ -3431,6 +3431,14 @@ if (freeDrive && new URLSearchParams(window.location.search).get('flick') === 'c
 if (freeDrive && new URLSearchParams(window.location.search).get('bankcut') === 'classic') {
   freeDrive.tune.bankCut = 0;
 }
+// A flick round the car ahead is a whole pass, out, by and back (`PASS_STILL` in game/freedrive.js);
+// the Pass assist row in Settings, live, and `?passassist=classic` leave it to the thumb.
+if (freeDrive) {
+  const passForced = new URLSearchParams(window.location.search).get('passassist') === 'classic';
+  const setPassAssist = (v) => { freeDrive.tune.passAssist = v.passAssist && !passForced ? 1 : 0; };
+  setPassAssist(settings.get());
+  settings.onChange(setPassAssist);
+}
 // The turn detent (`turnDetent` in game/freedrive.js) is off by default since Tyler, 2026-12-24
 // ("turn off 'turn' by default; lane and pilot feel good"): lane assist and the corner pilot square
 // a turn up between them. `?turnassist=classic` puts it back, holding a nose that comes round a corner
