@@ -720,6 +720,11 @@ export function launchRamp(car, { v, run, lip, y0, th, window, spin, apex = null
   car.hopLen = run + car.airPlan.len;
 }
 
+// A train on the line: how far over the rails its roof is at (x, z), 0 with none there (`roofAt` in
+// game/ltrain.js). The taxi rides over it. Null in a tool with no train.
+let railRoof = null;
+export function setRailRoof(fn) { railRoof = fn; }
+
 /** Whether `car` is on the L's rails just now (the middle of a jump onto them). */
 export const onRails = (car) => car.hopFrom != null && car.hopKind === 'ramp' && Boolean(car.airPlan?.rail)
   && rampPose(car).rail === 'ride';
@@ -748,14 +753,18 @@ function rampPose(car) {
       const w = Math.min(1, u / (RAMP_PITCH_BLEND * 3));
       // Level by the time the wheels are on the rails.
       const flat = Math.min(1, Math.max(0, (u - 0.75) / 0.25));
-      return { y: a.top - a.k * (x - a.xp) ** 2, pitch: (th + (own - th) * w) * (1 - flat), u: u * 0.5, up: false, rail: 'on' };
+      const roof = u > 0.5 && railRoof ? railRoof(car.x, car.z) : 0;
+      return { y: Math.max(a.top - a.k * (x - a.xp) ** 2, y + roof), pitch: (th + (own - th) * w) * (1 - flat), u: u * 0.5, up: false, rail: 'on' };
     }
-    if (x < a.len + ride) return { y, pitch: 0, u: 0, up: false, rail: 'ride' };
+    const roof = railRoof ? railRoof(car.x, car.z) : 0;
+    if (x < a.len + ride) return { y: y + roof, pitch: 0, u: 0, up: false, rail: 'ride' };
     const s = x - a.len - ride;
     const climb = -2 * c.k * (s - c.xp);
     const own = Math.max(-AIR_PITCH_MAX, Math.min(AIR_PITCH_MAX, AIR_PITCH_FOLLOW * Math.atan(climb)));
     const u = Math.min(1, s / c.len);
-    return { y: Math.max(0, c.top - c.k * (s - c.xp) ** 2), pitch: own * Math.min(1, u / 0.3), u: 0.5 + u * 0.5, up: false, rail: 'off' };
+    // Off a roof it steps down from the roof's height, which is gone a third of the way out.
+    const lift = roof * Math.max(0, 1 - u * 3);
+    return { y: Math.max(0, c.top - c.k * (s - c.xp) ** 2 + lift), pitch: own * Math.min(1, u / 0.3), u: 0.5 + u * 0.5, up: false, rail: 'off' };
   }
   const u = Math.min(1, x / plan.len);
   const climb = -2 * plan.k * (x - plan.xp);
