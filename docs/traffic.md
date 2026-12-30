@@ -2717,11 +2717,13 @@ It was a car carrier first, then a box truck with a ply ramp up its back. Tyler,
 existing flatbed truck. But make the bed tilted like a ramp (like a flat bed tow truck)". The bed is
 6.5 units long against the 3.5 of the one in traffic, which would need 40 degrees to clear the chassis.
 
-**Two a city, in the same place all run**, off the city seed, so they can be learned and planned for.
+**One a city, in the same place all run**, off the city seed, so it can be learned and planned for
+(two until Tyler, 2026-12-29: "Just one pls").
 `planRampTrucks` wants an ordinary two-way street (not a bridge) of 13 units or more, a built or
 park block beside it (landmarks have driveways and queues), the whole truck in the camera's sight,
-and a straight exit onto a street long enough to come down in. They stand at least 45 apart, and the
-ring road is used only when the inside of the city has no room. They always face up-screen (-X or
+and a straight exit onto a street long enough to come down in. It never stands at the drawbridge's own corners, where the barrier arms
+stand and the bridge is already the jump. The
+ring road is used only when the inside of the city has no room. It always faces up-screen (-X or
 -Z): the bed climbs at 27 degrees and the camera looks down at 33, so from the front there is only a
 sliver of it.
 

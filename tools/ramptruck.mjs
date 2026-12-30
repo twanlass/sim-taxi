@@ -30,7 +30,7 @@ for (let seed = 1; seed <= 60; seed++) {
   fewest = Math.min(fewest, plan.length);
   for (const p of plan) shortest = Math.min(shortest, p.window.max - p.window.min);
 }
-check('two of them in every one of 60 cities', fewest === 2, `fewest ${fewest}`);
+check('one of them in every one of 60 cities', fewest === 1, `fewest ${fewest}`);
 check('each with road to land on past the junction', shortest >= 2, `shortest window ${shortest.toFixed(1)}`);
 
 // --- Traffic goes round. Every car on or near the lane against the truck's box, corner by corner.
@@ -86,7 +86,8 @@ function traffickRun(park, seeds, seconds) {
   }
   return { worst, passed, oncoming };
 }
-const round = traffickRun(true, [3, 11, 296], 90);
+// 180 s: one truck a city sees half the cars two did.
+const round = traffickRun(true, [3, 11, 296], 180);
 check('traffic goes round it and never touches it', round.worst > 0.05 && round.passed > 10,
   `${round.passed} cars passed, closest ${round.worst.toFixed(2)}, nearest oncoming centre ${round.oncoming.toFixed(2)}`);
 const straight = traffickRun(false, [3], 60);
