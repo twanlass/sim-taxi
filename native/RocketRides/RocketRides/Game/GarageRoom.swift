@@ -40,6 +40,10 @@ protocol GarageMenu: AnyObject {
     func place(_ w: Double, _ h: Double) -> (x: Double, y: Double, w: Double, h: Double)
     func draw(_ sheet: GarageSheet)
     func spend(_ from: Double, _ to: Double)
+    /// There is a finger on it.
+    var held: Bool { get }
+    /// The page about what was just bought is over the hand, and `tapped` once it is read. Nil takes it down.
+    func cover(_ tapped: (() -> Void)?)
     /// Every frame of the room.
     func tick(_ dt: Double)
 }
@@ -136,6 +140,8 @@ final class GarageRoom {
     private static let DROP = 0.95, FALL = 0.32, PAID_FOR = 1.2, IDLE_AFTER = 2.6
     /// palette.js `GARAGE_ROOM`.
     private static let FILL = CM.color(0xF3B67C), BOUNCE = CM.color(0xB5BBA5)
+    /// How long after the stamp a page about what was bought comes up: a look at it on the taxi first.
+    private static let LESSON_AFTER = 1.0
     /// Seconds after paying that the first card lands on the car, and between one and the next (`LANDS`).
     static let LANDS = (first: 0.2, each: 0.23)
     private static let LAMP = CM.color(0xFFE3B3)
@@ -213,6 +219,10 @@ final class GarageRoom {
     private static let LIT = (jet: 0.3, magnet: 0.26, burn: 0.6)
     private static let ZAP = colorHex(0x8FE3FF)
     private var leaving = false, dragging = false
+    /// There is a page to show about what was just bought, once the cards have landed; and it is up.
+    private var lesson = false, paging = false
+    /// Seconds before it comes up.
+    private var wait = 0.0
     /// How far a finger has turned it since the last frame, how fast a swipe runs down, and the most radians a second.
     private var pushed = 0.0
     private static let SPIN = (drag: 0.7, max: 24.0)
@@ -279,6 +289,7 @@ final class GarageRoom {
         on = []; lands = []; act = nil; owed = nil
         paid = 0; clock = 0; idle = 0; revs = 0; burn = 0; zapped = -1
         leaving = false; dragging = false
+        lesson = false; paging = false
         plate = (GarageRoom.LOW, 0, GarageRoom.LOW, GarageRoom.REST, 0, nil)
         body = (0, 0, 0, 0, 0, 0)
         room.visible = true
@@ -303,8 +314,22 @@ final class GarageRoom {
         body.airV = min(body.airV, 0)
         bump(1.2)
     }
+    /// The page about what was just bought, and then `after`.
+    private func teach(_ after: @escaping () -> Void = {}) {
+        lesson = false
+        paging = true
+        dragging = false
+        menu?.cover { [weak self] in
+            guard let self, paging else { return }
+            paging = false
+            idle = 0
+            after()
+        }
+    }
     func leave() {
-        guard visit != nil, !leaving else { return }
+        guard visit != nil, !leaving, !paging else { return }
+        // Out of the door before the cards had landed: it is read on the way.
+        if lesson { teach { [weak self] in self?.leave() }; return }
         leaving = true
         finish()
         menu?.away(true)
@@ -318,6 +343,8 @@ final class GarageRoom {
         fall.clear()
         on = []
         lands = []
+        lesson = false; paging = false
+        menu?.cover(nil)
         menu?.open(false)
         room.visible = false
         storm?.open(false)
@@ -364,7 +391,7 @@ final class GarageRoom {
         }
     }
     func pay() {
-        guard let now = visit, !leaving, paid <= 0, !on.isEmpty else { return }
+        guard let now = visit, !leaving, !paging, paid <= 0, !on.isEmpty else { return }
         let sum = on.reduce(0) { $0 + (price($1) ?? 0) }
         if sum > now.cash { return }
         // Buying is no reason to stop a repair that is still going, or most of them would never be seen.
@@ -378,6 +405,7 @@ final class GarageRoom {
             owed = { till?.onPay([REPAIR_ID]) }
         }
         if parts.count < ids.count { visit!.health = 1 }
+        if till?.onLesson(parts) == true { lesson = true }
         for id in parts {
             if let old = replaces(visit!.parts, id) { sold.removeAll { $0 == old } }
             visit!.parts = withPart(visit!.parts, id)
@@ -386,6 +414,7 @@ final class GarageRoom {
         on = []
         lands = ids.indices.map { clock + GarageRoom.LANDS.first + Double($0) * GarageRoom.LANDS.each }
         paid = GarageRoom.PAID_FOR
+        wait = GarageRoom.LESSON_AFTER
         visit!.cash -= sum
         draw()
         menu?.spend(now.cash, now.cash - sum)
@@ -791,6 +820,11 @@ final class GarageRoom {
         if paid > 0 {
             paid -= dt
             if paid <= 0 { paid = 0; draw() }
+        }
+        // Read once the cards are on the car, the fight over a repair is out of the way and no card is in hand.
+        if lesson && !paging && paid <= 0 && act == nil && !leaving && menu?.held != true {
+            wait -= dt
+            if wait <= 0 { teach() }
         }
         menu?.tick(dt)
     }

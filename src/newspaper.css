@@ -228,6 +228,31 @@ body.strips-up :is(#pause, #item-slot, #rider-finder-stack, #taxi-finder) { poin
 #run-end .press-stage.is-tall .paper-choices { left: 0; right: 0; bottom: 0; justify-content: center; gap: 20px; }
 .is-tall .paper-choices button { width: 150px; height: 52px; }
 
+/* A move the garage has just sold (game/driftpage.js): the same page over the shop, with steps for a story. */
+.paper-over { position: absolute; inset: 0; z-index: 2000; overflow: hidden; touch-action: none; cursor: pointer; }
+.paper-over > .paper-dim { animation: paper-city 0.35s ease-out both; }
+.paper-over .paper { top: 14px; }
+.paper-over .paper-columns { gap: 18px; }
+.paper-over .paper-photo > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+.paper-over .press-tap { --tap-at: 1s; }
+.paper-step {
+  display: flex; align-items: center; gap: 10px; border-top: 2px solid var(--press-ink); margin-top: 5px; padding-top: 5px;
+  font-size: 19px; font-weight: 700; line-height: 26px; white-space: nowrap;
+}
+.paper-step b {
+  flex: none; width: 26px; height: 26px; background: var(--press-ink); color: var(--press-paper); text-align: center;
+  font: 400 18px/27px var(--press-headline);
+}
+.paper-hl {
+  padding: 0 4px; background: linear-gradient(var(--press-yellow), var(--press-yellow)) no-repeat; background-size: 100% 100%;
+  animation: paper-mark 0.38s 1.1s cubic-bezier(0.3, 0.1, 0.25, 1) both;
+}
+.paper-step .paper-hl { animation-delay: 1.4s; }
+.press-stage.is-tall .paper-story.paper-lesson { display: block; }
+.press-stage.is-tall .paper-step { margin-top: 8px; padding-top: 8px; font-size: 21px; }
+.paper-over .press-stage.is-tall .paper { top: 90px; }
+.paper-over .press-stage.is-tall .press-tap { bottom: 60px; }
+
 @media (prefers-reduced-motion: reduce) {
   .press-stage *, .paper-city, .paper-dim { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; }
 }

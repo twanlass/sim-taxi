@@ -161,24 +161,13 @@ struct FrontPageView: View {
 
     // MARK: The page
 
-    /// `paper-spin`: two turns in from nothing, a little past its size, and down.
     private func page(_ card: HUDModel.RunEnd, _ paper: HUDModel.Paper, _ ms: Double, _ s: PressStage) -> some View {
         let k = s.k, still = UIAccessibility.isReduceMotionEnabled
-        let t = still ? 1 : min(1, max(0, ms / 910))
-        let p = CubicBezier(x1: 0.2, y1: 0.6, x2: 0.3, y2: 1)(min(1, t / 0.84))
-        let scale = t < 0.84 ? 0.02 + 1.03 * p : 1.05 - 0.05 * CubicBezier.ease((t - 0.84) / 0.16)
         let marker = still ? 1 : CubicBezier(x1: 0.3, y1: 0.1, x2: 0.25, y2: 1)((ms - 1240) / 380)
         return Group {
             if s.tall { upright(card, paper, marker, s) } else { sideways(card, paper, marker, s) }
         }
-        .foregroundColor(Color(hex: Press.ink))
-        .background(Color(hex: Press.paper).contentShape(Rectangle()))
-        // The rest of the paper, folded under it.
-        .background(Color(hex: Press.fold).padding(4 * k).offset(y: 14 * k))
-        .compositingGroup()
-        .shadow(color: .black.opacity(0.5), radius: 25 * k, y: 24 * k)
-        .scaleEffect(scale)
-        .rotationEffect(.degrees(-723 + 721 * p))
+        .paperPage(ms, k)
         .offset(x: s.origin.x + (s.tall ? 18 : 77) * k, y: s.origin.y + (s.tall ? 36 : 24) * k)
     }
 

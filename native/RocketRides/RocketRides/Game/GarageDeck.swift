@@ -102,6 +102,12 @@ final class GarageDeck: GarageMenu {
     private(set) var show: PackOpening?
     private(set) var isOpen = false, isAway = true
     private(set) var clock = 0.0
+    /// The page about what was just bought, over all of this (`GarageMenu.cover`): who to tell once it is read, and when it
+    /// came up. It does not hear a tap before it is down.
+    private var covered: (tapped: () -> Void, at: Double)?
+    static let LESSON_READY = 1.0
+    /// It has come up, or gone (UI/DriftPageView.swift).
+    var onCover: (Bool) -> Void = { _ in }
     /// What the counter reads, and whether it is running down.
     private(set) var cash = 0.0, counting = false
     /// How much of the counter, Exit and the button there is; and of the ring, lit up while a card is over it.
@@ -315,7 +321,7 @@ final class GarageDeck: GarageMenu {
 
     /// Screen points and seconds.
     func down(_ sx: Double, _ sy: Double, at t: Double) {
-        guard drag == nil, !isAway else { return }
+        guard drag == nil, !isAway, covered == nil else { return }
         let x = sx / plan.k, y = sy / plan.k
         var d = Drag(x0: x, y0: y, lastX: sx, gx: 0, gy: 0, trail: [(t, x)])
         idle = 0
@@ -404,7 +410,7 @@ final class GarageDeck: GarageMenu {
     }
     /// The deck on the left, Exit over it, and under it a row of what is on the taxi with Buy at its end.
     func padMove(_ way: PadMove) {
-        guard let at = padSpot, !isAway, show?.busy != true else { return }
+        guard let at = padSpot, !isAway, covered == nil, show?.busy != true else { return }
         idle = 0
         switch (at, way) {
         case (.deck, .right): if deck.count > 1 { next() }
@@ -420,6 +426,7 @@ final class GarageDeck: GarageMenu {
         }
     }
     func padPick() {
+        if covered != nil { read(); return }
         guard let at = padSpot, !isAway else { return }
         idle = 0
         if let show, show.busy { show.advance(); return }
@@ -432,6 +439,7 @@ final class GarageDeck: GarageMenu {
     }
     /// The last thing put on comes off, and with nothing on, out. A pack not torn yet goes back for nothing.
     func padBack() {
+        if covered != nil { read(); return }
         guard byPad, !isAway else { return }
         idle = 0
         if let show, show.busy { show.cancel(); return }
@@ -439,6 +447,24 @@ final class GarageDeck: GarageMenu {
     }
 
     // MARK: The room's calls
+
+    var held: Bool { drag != nil }
+    func cover(_ tapped: (() -> Void)?) {
+        guard tapped != nil || covered != nil else { return }
+        covered = tapped.map { ($0, clock) }
+        if tapped != nil {
+            drag?.card?.held = false
+            drag = nil
+            near = false
+        }
+        onCover(tapped != nil)
+    }
+    /// A tap on the page, or a button.
+    func read() {
+        guard let page = covered, clock - page.at >= GarageDeck.LESSON_READY else { return }
+        cover(nil)
+        page.tapped()
+    }
 
     func open(_ open: Bool) {
         isOpen = open

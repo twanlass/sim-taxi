@@ -185,6 +185,7 @@ import { createFlatbed } from './game/flatbed.js';
 import { createBoxSpill, boxesFor } from './game/boxspill.js';
 import { showRunEnd } from './game/runend.js';
 import { showFrontPage, PHOTO_W, PHOTO_H } from './game/frontpage.js';
+import { showDriftPage, warmDriftPage } from './game/driftpage.js';
 import { headlineFor, CLOSE as CLOSE_MISS } from './game/headlines.js';
 import { createPrinter, loadPressFonts } from './game/newsprint.js';
 import { createShiftStrips, freshFor } from './game/shiftstrips.js';
@@ -1707,6 +1708,16 @@ const gasBoost = new URLSearchParams(window.location.search).get('gasboost') !==
 // The drift's boost needs the chrome wheels (Tyler, 2026-12-28). `?driftboost=classic` pays it to every taxi, and
 // so does `?garage=classic`, which has no shop to buy them in.
 const driftBoostFree = !garageShopOn || new URLSearchParams(window.location.search).get('driftboost') === 'classic';
+// The page that says what the chrome wheels do, as they are bought (game/driftpage.js): once a run (the coordinator's
+// call, unanswered by Tyler, 2026-12-29). Not where they change nothing: every drift pays, or the taxi drives by the
+// route, whose drift never asked for the wheels. `?driftpage=classic` buys them with nothing said.
+const driftPageOn = steerFree && !driftBoostFree && new URLSearchParams(window.location.search).get('driftpage') !== 'classic';
+let driftTaught = false;
+const driftLesson = (ids) => {
+  if (!driftPageOn || driftTaught || !ids.includes('tyres')) return null;
+  driftTaught = true;
+  return showDriftPage;
+};
 /** What the taxi drives by this moment: the parts bolted on, and what is in the tank. */
 const taxiGear = () => {
   const gear = driftBoostFree ? { ...garageParts.gear(), kick: true } : garageParts.gear();
@@ -1749,6 +1760,7 @@ const shopRng = makeRng(runSeed + 751);
 const shopBreak = () => (today ? `day ${today.index}` : `shift ${waves.state.wave}`);
 /** The parts this run starts with, onto the taxi: the saved car in Story, a stock one in Arcade. */
 function fitSavedParts() {
+  driftTaught = false;
   garageParts.load(garageShopOn && runMode !== 'arcade' && !shot && !demo.on(), today !== null && !today.pinned);
   garageParts.put(urlParts);
   wearParts();
@@ -2289,8 +2301,9 @@ function shopBench() {
     cash: 600, parts: parts.parts(), offer: parts.offer(`bench ${garageVisits}`, shopRng), health: 0.5, no: 417 + garageVisits++, worn,
   }, {
     onPay: (ids) => parts.fit(ids.filter((id) => id !== REPAIR_ID)),
+    onLesson: driftLesson,
     onReroll: () => parts.reroll(shopRng),
-    onLeave: () => { parts.load(false); visit(); },
+    onLeave: () => { parts.load(false); driftTaught = false; visit(); },
   });
   visit();
 }
@@ -2345,6 +2358,7 @@ const depotRun = garage && !shot
             if (worn.length) wearParts();
             open(worn);
           };
+          if (driftPageOn && !driftTaught) warmDriftPage();
           const open = (worn) => garageShop.open({
             worn,
             cash: bankedCash() + fares.state.money,
@@ -2355,6 +2369,7 @@ const depotRun = garage && !shot
             no: 417 + garageVisits++,
           }, {
             onPay: buy,
+            onLesson: driftLesson,
             onReroll: (price) => { bought = true; bill += payGarage(price); return garageParts.reroll(shopRng); },
             onLeave: out,
             // No room to show: the garage does what it did before it had one.
