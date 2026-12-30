@@ -2499,6 +2499,10 @@ paused behind it. `-ink off|tone|heavy|yours|quiet|rush` for a still.
   inked, since the lines come off the depth and would lie sharp over the blur. `-garageroom 1 -ink quiet`.
 - **The last pass measures depth with the camera it was drawn with.** It used the city's 1,399 units in the garage too,
   whose camera is 124 deep: every step read 11 times too large, for the ink and for the occlusion both.
+- **Most of the frame skips the outline's search.** Telling whether a car is near takes 30 reads a pixel, and most of a
+  city has none near. `fs_ink_near` first marks which 32-pixel tiles hold anything that drives, and only pixels within
+  reach of one search. The steelwork test's four reads run only where there is a line. Neither changes a pixel. Before
+  it, ink was 28% of the GPU's frame (2.3 of 8.4 ms, Mac M5 at 2622x1206, 2026-12-30).
 - **Yours costs what Quiet city does:** the same branches and the same reads, with other numbers in them. In a Mac
   simulator at a 16 Pro's size, noisy, a frame took 10.4 ms with ink off, 12.0 with Dots and 14.9 with Quiet city.
 
@@ -3009,9 +3013,12 @@ only in the log, on any device.
 
 ### Frame rate on the 2017 Apple TV
 
-Measured 2026-12-22 on the TV, from about 21 fps at 1440x810. All of this is `lite` only.
+Measured 2026-12-22 on the TV, from about 21 fps at 1440x810. All of this is `lite` only, but the tiles.
 
-- **Tiles.** Static draws are cut into 10-unit tiles and culled in the main, mirror and shadow passes.
+- **Tiles.** Static draws are cut into 10-unit tiles and culled in the main, mirror and shadow passes. On every
+  device since 2026-12-30: a phone was sent the whole city each frame, 433k triangles downtown where 130k are in view,
+  5% of the GPU's frame on a Mac M5. Where two surfaces tie, sorting into tiles can settle it the other way: 98 and 236
+  of 3.2 million pixels in two stills.
 - **No discard where nothing discards.** A pipeline holding a `discard` loses hidden-surface removal
   on this tile GPU, so opaque draws that never discard get one without it.
 - **The value noise is a texture** (`latticeNoise`), not a sine hash per corner.
