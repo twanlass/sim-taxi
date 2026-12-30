@@ -3314,7 +3314,8 @@ to the flight is only listened for: `ControlsRecognizer` sees every touch on the
 
 Shift 1 starts as the taxi is handed over (`Waves.begin`), its first rider counts, and `Tutorial.skipRider` drops the
 "Hey! Taxi!". A player who has never finished a ride (`simTaxi.firstRideDone`, or a saved score with a fare in it) keeps the untimed
-one. `-shiftstart classic` and `-firstride classic` are the web's toggles; the stills aids get neither. On the Apple TV ✕ skips it.
+one. From Play until that shift's strips are gone the controls are hidden and dead (`firstShiftComing`),
+and as they go the nearest rider calls "Hey! Taxi!" (`Hail` in Tutorial.swift, web game/hail.js). `-shiftstart classic` and `-firstride classic` are the web's toggles; the stills aids get neither. On the Apple TV ✕ skips it.
 
 The `timed-begin` run of `tools/faretrace.mjs` matches the web exactly, and the beats to 1e-16, on Linux. It builds
 for iPhone and Apple TV, and in the simulator (`-wave 3`) the bar lands on the HUD's with no visible jump. Not yet checked: its pace on
@@ -3344,9 +3345,9 @@ clock below (`-shiftpaper classic` is the checkers).
 
 `Game/ShiftClock.swift` is the rules (`ShiftMeter.mood`, `checkerWidth`) and the clock's motion (`ShiftClock.pose`, `frame`,
 `faceMatrix`); `UI/ShiftMeterView.swift` draws the number, the checker strip and the clock. The clock is the web's own
-flipbook, `assets/hud/shiftclock.webp`, bundled as the folder `hud/`, decoded off the main thread when the number goes red.
+flipbook, `assets/hud/shiftclock.webp`, bundled as the folder `hud/`, decoded off the main thread when the number goes red or the quota is in.
 `HUDModel.shiftBar` still carries whole seconds; the fraction the clock moves on is in `ShiftMeterLive`, which publishes
-nothing until half a second before the alarm, so the rest of the HUD is not redrawn each frame. The start screen flies this
+nothing until half a second before the clock, so the rest of the HUD is not redrawn each frame. The start screen flies this
 one in place of the notched bar. `-shiftclock classic` is the notched bar (`ShiftBarView`), which untimed waves keep.
 Builds for iPhone and Apple TV and seen in the iPhone simulator through the buzzer; not yet run on a phone. The poses match
 the web's to 1e-9 on Linux.

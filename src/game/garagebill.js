@@ -90,6 +90,9 @@ const DIE = `<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24">
 
 export const usd = (n) => `$${n.toLocaleString('en-US')}`;
 
+/** What the repair says of a taxi with nothing wrong. */
+export const WHOLE = 'Not a scratch on it';
+
 /**
  * The invoice's lines, worked out from the visit: what the native app draws too (Game/GarageRoom.swift).
  * `on` is the id that is ticked, `sold` the ids paid for on this visit, `flat` a price for everything.
@@ -105,7 +108,7 @@ export function billRows({ offer, own, health, on = null, sold = [], flat = null
     return {
       id, price, on: id === on, sold: sold.includes(id),
       name: part ? part.name : 'Repairs',
-      does: part ? part.does : ['Good as new'],
+      does: part ? part.does : [health < 1 ? 'Good as new' : WHOLE],
       about: part ? part.about : 'Knocks out every dent and fills your HP back up.',
       warn: old ? `Replaces ${partOf(old).short}` : null,
       text: sold.includes(id) ? 'Paid' : price === null ? 'OK' : usd(price),

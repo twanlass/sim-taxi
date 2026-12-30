@@ -50,10 +50,11 @@
 body.steer-stick #shift-strips { pointer-events: none; }
 /* A pause under them (the app put away mid-strip) is its menu's screen; their clock holds meanwhile. */
 body.is-paused #shift-strips { visibility: hidden; }
-/* The strips have the screen: the HUD goes. */
-body.strips-up :is(#hud, #pause, #item-slot, #cargo-dock, #boost, #boost-meter, #brake, #gas, #stick,
+/* The strips have the screen: the HUD goes. `shift-due` is a run's first strips on their way (`firstShiftComing`
+   in main.js), so the controls never come up ahead of them. */
+body:is(.strips-up, .shift-due) :is(#hud, #pause, #item-slot, #cargo-dock, #boost, #boost-meter, #brake, #gas, #stick,
   #rider-finder-stack, #taxi-finder, #fare-pointers, #near-miss) { opacity: 0 !important; transition: opacity 0.15s ease; }
-body.strips-up :is(#pause, #item-slot, #rider-finder-stack, #taxi-finder) { pointer-events: none !important; }
+body:is(.strips-up, .shift-due) :is(#pause, #item-slot, #rider-finder-stack, #taxi-finder) { pointer-events: none !important; }
 
 .strip { position: absolute; transform: rotate(-2.5deg); }
 .strip > svg { position: absolute; left: 0; top: 0; overflow: visible; filter: drop-shadow(0 7px 8px rgba(0, 0, 0, 0.45)); }
@@ -376,7 +377,7 @@ body.strips-up :is(#pause, #item-slot, #rider-finder-stack, #taxi-finder) { poin
 #shift-bar.is-paper.is-warn .paper-time { background: var(--press-red); color: var(--press-torn); }
 #shift-bar.is-paper.is-made .paper-count { background: var(--press-green); }
 #shift-bar.is-paper.is-alarm .paper-count { color: var(--press-red); }
-#shift-bar.is-paper.is-alarm :is(.paper-number, .paper-line) { visibility: hidden; }
+#shift-bar.is-paper.is-clock :is(.paper-number, .paper-line) { visibility: hidden; }
 #shift-bar.is-paper .shift-clock-alarm {
   position: absolute; left: 50%; top: 50%; width: 280px; height: 280px; margin: -152px 0 0 -140px; scale: 0.75; pointer-events: none;
 }

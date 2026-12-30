@@ -1,11 +1,14 @@
 /**
- * The alarm clock a shift's last ten seconds turn into, when the quota is not in yet: it bursts out of the
+ * The alarm clock a shift's last ten seconds turn into: it bursts out of the
  * timer's number big and spinning, drops into the number's place, rattles harder as the seconds go, and at
  * the buzzer throws its bells off and springs open.
  *
  * Tyler, 2026-12-26: "something we can shake and rattle when shift time runs low", "the classic ⏰ but in a
  * 3d style like a shop item", and "only show it when there's like 10 seconds left ... the rest of the round
  * it can just be a simple number that'll transform into the clock".
+ *
+ * It comes every shift, and the wedge on its face is red only while the quota is short, green once it is in (Tyler,
+ * 2026-12-30: "always show the 3d clock at the 10s mark. Only red if under rider quota").
  *
  * **It is a flipbook, not a live model.** tools/shiftclock.mjs renders the 3D clock to one sheet
  * (assets/hud/shiftclock.webp) at every angle this file plays back, and a 2D canvas draws the pieces: no
@@ -140,10 +143,10 @@ export function createShiftClock() {
     }
   }
 
-  function dial(yaw, left, of) {
+  function dial(yaw, left, of, made) {
     g.save();
     g.transform(...faceMatrix(yaw));
-    g.fillStyle = C.wedge;
+    g.fillStyle = made ? C.wedgeMade : C.wedge;
     g.beginPath();
     g.moveTo(0, 0);
     const end = 2 * Math.PI * clamp01(left / of);
@@ -171,8 +174,8 @@ export function createShiftClock() {
 
   return {
     canvas,
-    /** `left` seconds to go, `over` seconds since the buzzer. The wedge is the clock's own ten seconds. */
-    draw(left, over = 0) {
+    /** `left` seconds to go, `over` seconds since the buzzer, and whether the quota is in. The wedge is the clock's own ten seconds. */
+    draw(left, over = 0, made = false) {
       const dpr = Math.min(3, window.devicePixelRatio || 1);
       const side = Math.round(CLOCK_BOX * dpr);
       if (canvas.width !== side) canvas.width = canvas.height = side;
@@ -215,7 +218,7 @@ export function createShiftClock() {
         yaw = frames[i].yaw;
         sprite(i, 0, -S.lift);
       }
-      if (Math.cos(yaw) > 0.1) dial(yaw, left, ALARM_SECS);
+      if (Math.cos(yaw) > 0.1) dial(yaw, left, ALARM_SECS, made);
     },
   };
 }

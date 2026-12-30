@@ -3427,6 +3427,15 @@ button under them drives nothing, sounds nothing and uses no item (`controlsHidd
 (`STRIP_BEATS.back`), so the tap that sends the strips off is not also a press of the gas, and a thumb still
 down by then takes hold without lifting.
 
+A run that opens on shift 1 keeps them hidden and dead from the garage door until its strips have gone
+(`firstShiftComing`, `body.shift-due`; Tyler, 2026-12-30: "disable controls until after shift screen is shown").
+They used to come up with the vignette's pull-back, for a second or so of driving that the strips then stopped.
+A new player's untimed first ride has its controls from the handover, as ever.
+
+As those strips go, the rider nearest the taxi calls **"Hey! Taxi!"** (game/hail.js; Tyler, 2026-12-30: "Always
+show it"), every run. Only the bubble: the clock runs and the camera stays put, and it goes after a few seconds or
+when they are picked up. A new player has heard it from the tutorial by then, so their shift 1 does not repeat it.
+
 | | Strip | Line | Leaves |
 |---|---|---|---|
 | Next shift | yellow, "NEXT: SHIFT 3" ("SHIFT 1" for a run's first) | "Ready?" or what is new this shift, riders needed, the clock | on a tap |
@@ -3509,11 +3518,13 @@ whatever a fare's size: a head per fare would make a group of three look like th
 
 - **Quota not in, 20 s left** (`WARN_SECS`): the time is boxed in red and knocks on the second. This is the
   warning a player can act on.
-- **Quota not in, 10 s left** (`ALARM_SECS`): the time shakes loose and a 3D alarm clock bursts out of it,
-  big and spinning, then drops into its place and rattles, harder from 5 s. The count goes red. At the buzzer
-  its bells fly off and a spring comes out of the top.
-- **Quota in**: the count is boxed in green and runs on past the quota (6/5). The clock never comes, or goes back to
-  being a number. An alarm that rang every shift would stop meaning anything.
+- **10 s left** (`ALARM_SECS`), every shift: the time shakes loose and a 3D alarm clock bursts out of it,
+  big and spinning, then drops into its place and rattles, harder from 5 s. With the quota short, the wedge on
+  its face and the count are red, and at the buzzer its bells fly off and a spring comes out of the top.
+- **Quota in**: the count is boxed in green and runs on past the quota (6/5), and the clock's
+  wedge is green. A last-second quota turns a red clock green where it stands. The clock used to stay away from a
+  made shift, so an alarm would always mean trouble; Tyler wanted it every time, with red saying the trouble
+  (2026-12-30: "always show the 3d clock at the 10s mark. Only red if under rider quota").
 - **Off duty**: "Next shift in 0:19" with the time marked in yellow, or the event's label.
 
 The clock (game/shiftclock.js) is a flipbook, not a live model: `tools/shiftclock.mjs` renders it to
@@ -5774,7 +5785,7 @@ They stay on for the run, but for the three strongest, which [wear out in one sh
 
 | Part | Kind | What it does | Price |
 |---|---|---|---|
-| Repairs | always there | full HP, and the damage goes | $10 to $40, by how much is missing |
+| Repairs | always there | full HP, and the damage goes | $25, however much is missing; OK with nothing wrong |
 | Ram bar `bar` | useful | double the HP, throws cars aside, a quarter of the damage from graveyard walls. **Wears out** | $40 |
 | Hot rod motor `engine` | useful | top speed +18%, pull +35%, gas and Loco both. Loco burns out of its side pipes, one flame each side | $90 |
 | Rocket engine `jet` | useful | Loco Mode alone: top speed another +14%, pull another +60%, and Big Air off the arched bridges with no drift. Only offered with the motor on | $150 |
@@ -5799,6 +5810,10 @@ They stay on for the run, but for the three strongest, which [wear out in one sh
 | Mohawk `mohawk` | fun | a shaved, studded head with seven pink spikes | $8 |
 | Fez `fez` | fun | a red Moroccan fez with a tassel that swings | $8 |
 | The pack | one a break | two more parts in the deck | $20 |
+
+**The repair is in every hand** (Tyler, 2026-12-30), damaged or not. It is the top card of a damaged taxi's. A whole
+taxi's waits behind the three parts, before the pack: "Not a scratch on it", **OK** on the tag where the price goes,
+and a swipe right only shakes it. Once bought it is gone for that visit.
 
 The stock and the draw are `game/upgrades.js`, with the reasons for each effect's shape. What matters:
 
@@ -5840,7 +5855,8 @@ The stock and the draw are `game/upgrades.js`, with the reasons for each effect'
   fun card is always one of them. The perfect headless player, landing no combos, comes to that first visit with a median
   $11 at cruise and $62 holding Loco, and to the second with $68 and $177.
 
-**The prices are for tuning by playing.** The parts cost about twice this at first. For testing, the **$1 store** row on the settings
+**The prices are for tuning by playing.** The parts cost about twice this at first. A repair was $10 to $40 by the
+damage until 2026-12-30, which asked the most after a rough shift, when there is the least to pay it with. For testing, the **$1 store** row on the settings
 page (hidden until five taps on the heading) makes every part, pack and repair $1 (`dollarStore` in
 `game/upgrades.js`). A run with it on is never ranked.
 

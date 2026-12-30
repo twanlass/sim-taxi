@@ -1,4 +1,4 @@
-import { partOf } from './upgrades.js';
+import { REPAIR_ID, partOf } from './upgrades.js';
 import { cardPicture as picture } from './itemslot.js';
 import { usd } from './garagebill.js';
 import { PACK_CSS, createOpening, packHtml } from './packopening.js';
@@ -347,10 +347,13 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
   const total = () => picks.reduce((n, c) => n + (c.row?.price ?? 0), 0);
   /** How many dollars short of putting this one on too, or 0. What it would replace comes off, so that is not counted. */
   const missing = (c) => Math.max(0, (c.row?.price ?? 0) + picks.reduce((n, o) => n + (o === c || clash(o.id, c.id) ? 0 : o.row?.price ?? 0), 0) - have);
+  /** The repair with nothing to repair: in the deck all the same, but there is nothing to put on. */
+  const idleCard = (c) => c.row?.price === null;
   let told = 0;
   /** Not enough money (Tyler, 2026-12-29): the card and the counter shake, and the counter goes red for a moment. No sum: "too much info". */
   function refuse(c) {
     shake(c.id === PACK ? c.el.querySelector('.gp-pack') : c.el.querySelector('.gc-front'));
+    if (idleCard(c)) return;
     shake(cash);
     cash.classList.add('no');
     told = clock + SHORT_FOR;
@@ -370,13 +373,14 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
       set('.gc-name', name);
       set('.gc-does', does.join(' '));
       set('.gc-warn', warn ?? '');
-      set('.gc-price', usd(price));
+      const cost = price === null ? 'OK' : usd(price);
+      set('.gc-price', cost);
       const poor = picks.includes(c) ? 0 : missing(c);
       c.el.classList.toggle('gc-poor', poor > 0);
       const top = c === deck[0] && !show?.busy;
       c.el.tabIndex = top || picks.includes(c) ? 0 : -1;
       c.el.setAttribute('aria-hidden', String(!top && !picks.includes(c)));
-      c.el.setAttribute('aria-label', `${picks.includes(c) ? 'Take off: ' : ''}${name}, ${usd(price)}. ${does.join(' ')}${warn ? `. ${warn}` : ''}${poor ? `. You are ${usd(poor)} short` : ''}`);
+      c.el.setAttribute('aria-label', `${picks.includes(c) ? 'Take off: ' : ''}${name}, ${cost}. ${does.join(' ')}${warn ? `. ${warn}` : ''}${poor ? `. You are ${usd(poor)} short` : ''}`);
     }
     const n = total();
     payEl.hidden = !picks.length;
@@ -400,7 +404,7 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
   function apply() {
     const c = deck[0];
     if (!c?.row || away() || show) return;
-    if (missing(c)) { refuse(c); return; }
+    if (missing(c) || idleCard(c)) { refuse(c); return; }
     learned = true;
     if (c.id === PACK) { unwrap(c); return; }
     for (const o of picks.filter((p) => clash(p.id, c.id))) { picks = picks.filter((p) => p !== o); deck.push(o); }
@@ -474,7 +478,7 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
     if (drag.kind === 'pack') show?.move({ ...p, tap: drag.tap });
     else if (drag.kind === 'lift') { onDrag(e.clientX - drag.last, true); drag.last = e.clientX; } else if (drag.kind === 'card') {
       const c = drag.card;
-      if (dx > 0 && missing(c)) {
+      if (dx > 0 && (missing(c) || idleCard(c))) {
         const pull = HEAVY.most * (1 - Math.exp(-dx / HEAVY.over));
         c.go(drag.x0 + drag.gx + pull, p.y + drag.gy, -2 + pull * 0.06, c.full);
         if (dx > REACH && !drag.told) { drag.told = true; refuse(c); }
@@ -588,7 +592,7 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
       shine();
       const far = drag?.kind === 'card' ? drag.card.x - (drag.x0 + drag.gx) : 0;
       if (told && clock > told) { told = 0; cash.classList.remove('no'); }
-      ring.style.opacity = String(drag?.card && missing(drag.card) ? 0 : Math.max(0, Math.min(1, (far - 15) / 40)));
+      ring.style.opacity = String(drag?.card && (missing(drag.card) || idleCard(drag.card)) ? 0 : Math.max(0, Math.min(1, (far - 15) / 40)));
       if (!away() || cover) pad();
     },
     /** There is a finger on it. */
@@ -644,11 +648,16 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
       }
       return { x: clear.x * k, y: clear.y * k, w: clear.w * k, h: clear.h * k };
     },
-    /** As the invoice's: `rows` is the repair and then the parts for sale. What can't be bought isn't in the deck. */
+    /**
+     * As the invoice's: `rows` is the repair and then the parts for sale. What can't be bought isn't in the deck, but
+     * for the repair, which is in every hand (Tyler, 2026-12-30): on top of a damaged taxi's, behind the parts of a whole one's.
+     */
     draw({ rows, cash: left, roll, paid }) {
       have = left;
       paidNow = paid;
       const list = rows.filter((r) => r.price !== null && !r.sold);
+      const whole = rows.find((r) => r.id === REPAIR_ID && r.price === null && !r.sold);
+      if (whole) list.push(whole);
       if (roll !== null) list.push({ id: PACK, name: 'Mystery pack', does: ['Two more', 'cards'], price: roll, warn: null });
       const row = (c) => list.find((r) => r.id === c.id);
       // Paid for: into the taxi with them, one after another.

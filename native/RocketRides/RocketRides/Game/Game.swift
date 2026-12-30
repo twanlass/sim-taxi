@@ -85,6 +85,8 @@ final class Game {
     var shiftStartDue: Double? = nil
     /// ...started on the way out of the garage, so it comes up over its shut door (`leaveForShift`).
     var shiftAtDoor = false
+    /// Shift 1 has been started by `beginFirstShift` and its strips are not up yet (`firstShiftComing`).
+    var firstShiftCued = false
     /// The torn strips that say both now, and a miss (Game/ShiftStrips.swift), with when that one is due.
     let shiftStrips = ShiftStrips()
     var failStripAt: Double? = nil
@@ -211,7 +213,7 @@ final class Game {
     private var controlsHidden = false
     private var askedPedal: String?
     private func followControlsHidden() {
-        if shiftStrips.hidesControls == controlsHidden { return }
+        if (shiftStrips.hidesControls || firstShiftComing) == controlsHidden { return }
         controlsHidden.toggle()
         movePedal(controlsHidden ? nil : askedPedal)
     }

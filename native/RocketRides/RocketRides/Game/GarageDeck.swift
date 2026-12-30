@@ -230,7 +230,7 @@ final class GarageDeck: GarageMenu {
         let hidden = isAway || show?.busy == true
         bar = max(0, min(1, bar + (hidden ? -dt : dt) / 0.3))
         let far = drag?.kind == .card ? drag!.card!.x - (drag!.x0 + drag!.gx) : 0
-        ring = drag?.card.map { missing($0) > 0 } == true ? 0 : max(0, min(1, (far - 15) / 40))
+        ring = drag?.card.map { missing($0) > 0 || idleCard($0) } == true ? 0 : max(0, min(1, (far - 15) / 40))
         if let c = count {
             let u = min(1, (clock - c.at) / 0.5)
             cash = (c.from + (c.to - c.from) * u).rounded()
@@ -248,10 +248,13 @@ final class GarageDeck: GarageMenu {
         if picks.contains(where: { $0 === c }) { return 0 }
         return max(0, picks.reduce(c.row.price ?? 0) { $0 + (clash($1.id, c.id) ? 0 : $1.row.price ?? 0) } - have)
     }
-    /// Not enough money: the card and the counter shake, and the counter goes red for a moment.
+    /// The repair with nothing to repair: in the deck all the same, but there is nothing to put on.
+    private func idleCard(_ c: DeckCard) -> Bool { c.row.price == nil }
+    func priceText(_ row: GarageRow) -> String { row.price.map(usd) ?? "OK" }
+    /// Not enough money: the card and the counter shake, and the counter goes red for a moment. With nothing to put on, the card alone.
     private func refuse(_ c: DeckCard) {
         refused = c
-        shook.cash = clock
+        if !idleCard(c) { shook.cash = clock }
         if c.pack { shook.pack = clock } else { shook.card = clock }
     }
     /// The taxi wears every pick, and the card under the finger in place of whatever it would replace.
@@ -278,7 +281,7 @@ final class GarageDeck: GarageMenu {
     /// Put the top card on the taxi. The pack comes up to be opened instead.
     func apply() {
         guard let c = deck.first, !isAway, show == nil else { return }
-        if missing(c) > 0 { refuse(c); return }
+        if missing(c) > 0 || idleCard(c) { refuse(c); return }
         learned = true
         if c.pack { unwrap(c); return }
         for o in picks where clash(o.id, c.id) {
@@ -348,7 +351,7 @@ final class GarageDeck: GarageMenu {
         drag = d
         if d.kind == .pack { show?.move(x, y) }
         guard d.kind == .card, let c = d.card else { return }
-        if dx > 0 && missing(c) > 0 {
+        if dx > 0 && (missing(c) > 0 || idleCard(c)) {
             let pull = GarageDeck.HEAVY.most * (1 - exp(-dx / GarageDeck.HEAVY.over))
             c.go(d.x0 + d.gx + pull, y + d.gy, -2 + pull * 0.06, c.full)
             if dx > GarageDeck.REACH && !d.told { drag?.told = true; refuse(c) }
@@ -505,11 +508,13 @@ final class GarageDeck: GarageMenu {
         plan = p
         return (clear.x * p.k, clear.y * p.k, clear.w * p.k, clear.h * p.k)
     }
-    /// `rows` is the repair and then the parts for sale. What can't be bought isn't in the deck.
+    /// `rows` is the repair and then the parts for sale. What can't be bought isn't in the deck, but for the repair, which is
+    /// in every hand: on top of a damaged taxi's, behind the parts of a whole one's.
     func draw(_ sheet: GarageSheet) {
         have = sheet.cash
         paidNow = sheet.paid
         var list = sheet.rows.filter { $0.price != nil && !$0.sold }
+        if let whole = sheet.rows.first(where: { $0.id == REPAIR_ID && $0.price == nil && !$0.sold }) { list.append(whole) }
         if let roll = sheet.roll { list.append(GarageRow(id: GarageDeck.PACK, name: "Mystery pack", does: ["Two more", "cards"], price: roll)) }
         func row(_ c: DeckCard) -> GarageRow? { list.first { $0.id == c.id } }
         // Paid for: into the taxi with them, one after another.

@@ -211,6 +211,7 @@ import { createTaxiMarker } from './game/taximarker.js';
 import { createCargoChip } from './game/cargochip.js';
 import { createChaseSiren } from './game/chasesiren.js';
 import { createTutorial, LOCO_HINT_HOLD } from './game/tutorial.js';
+import { createHail } from './game/hail.js';
 import { createOpening, entryPath } from './game/opening.js';
 import { createGlint } from './game/glint.js';
 import { createWipe, IN_MS as WIPE_IN_MS } from './game/wipe.js';
@@ -1887,6 +1888,8 @@ let shiftStartDue = null;
 // ...and that shift was started on the way out of the garage, so the screen comes up over its shut door
 // with the taxi still inside (`leaveForShift`).
 let shiftAtDoor = false;
+// Shift 1 has been started by `beginFirstShift` and its strips are not up yet: `firstShiftComing`.
+let firstShiftCued = false;
 // Story's set pieces stay in Story (Tyler, 2026-12-05: "the bank robbery and the street racer, we
 // shouldn't spawn these during arcade mode"). Arcade is the kerb and nothing else: no bank rider
 // (so no robbery), no violet racer. Live, because the title picks the mode after this is built.
@@ -3104,8 +3107,9 @@ const pan = shot
     () => (isNarrow() || debugMode) && !(steerOn && !steerStick),
     releaseCameraToPlayer);
 
-// The shift strips are up, and the stick and pedals hidden: see `followControlsHidden`.
-const controlsHidden = () => Boolean(shiftStrips?.hidesControls());
+// The shift strips are up, or a run's first are on their way, and the stick and pedals hidden: see
+// `followControlsHidden`.
+const controlsHidden = () => Boolean(shiftStrips?.hidesControls()) || firstShiftComing();
 // Pac-Man steering (game/steer.js): a swipe on the map queues the taxi's next turn, and the map
 // stops panning so the same thumb can do it — the camera follows the car. Live only while the car
 // is the player's to drive: not held at the street race's line (`holdsTaxi` in game/race.js), and with
@@ -6943,13 +6947,23 @@ const FIRST_SHIFT_WAIT = 1100;
  * to everyone, as it was.
  */
 function beginFirstShift() {
-  if (!wavesOn() || !waves.timed || waves.begun() || !runBegun || firstRideClassic || !rodeBefore()) return;
-  if (fareLoopHeld() || cityEntry.running() || fares.state.gameOver || debugMode) return;
+  if (!firstShiftDue() || fareLoopHeld() || cityEntry.running()) return;
   tutorial?.skipRider?.();
   waves.begin();
+  firstShiftCued = Boolean(shiftStart);
   // The HUD's own cue that a shift has started, whatever it last drew (`showWaveHud`).
   waveOnBreak = true;
 }
+/** This run opens on shift 1, and has not got to it yet. */
+const firstShiftDue = () => wavesOn() && waves.timed && !waves.begun() && runBegun && !firstRideClassic
+  && !fares.state.gameOver && !debugMode && rodeBefore();
+/**
+ * From Play until shift 1's strips land. The pedals come up at the vignette's handover with its pull-back
+ * still running, and the strips only once that is over, so there was a second or so of driving that the
+ * strips then stopped dead (Tyler, 2026-12-30: "disable controls until after shift screen is shown").
+ * The controls stay hidden and dead across it instead (`controlsHidden`, `body.shift-due`).
+ */
+const firstShiftComing = () => Boolean(shiftStart && shiftStrips) && (firstShiftCued || firstShiftDue());
 
 // What each timed shift has out, by the strips' own keys, for "New this shift" on the yellow pair
 // (shiftstrips.js `freshFor`). The game's own rules and switches, so the news is only ever of what is there.
@@ -6964,16 +6978,19 @@ const SHIFT_BRINGS = {
 function updateShiftStart() {
   if (shiftStartDue === null) return;
   const taxi = traffic.taxi;
-  if (fares.state.gameOver || taxi.crashed) { shiftStartDue = null; return; }
+  if (fares.state.gameOver || taxi.crashed) { shiftStartDue = null; firstShiftCued = false; return; }
   // None of the wait comes out of the shift.
   waves.rewind();
   // Out of the garage: once the street has faded in, however long the black was held for it.
   if (shiftAtDoor && wipe?.covering()) { shiftStartDue = performance.now() + WIPE_IN_MS; return; }
   if (performance.now() < shiftStartDue || taxi.hopFrom != null || (taxi.staged && !shiftAtDoor)) return;
   shiftStartDue = null;
+  firstShiftCued = false;
   const { wave } = waves.state;
   shiftStart.show({ shift: wave, first: wave === startWave, quota: timedQuotaFor(wave), seconds: shiftClockFor(wave),
     fresh: freshFor(wave, SHIFT_BRINGS) });
+  // A new player has heard it already, on the untimed ride before this.
+  if (wave === startWave && fares.state.delivered === 0) hail?.due();
 }
 
 // `?shopride=classic`: the Shop button goes through black into the room, without the drive in.
@@ -7732,6 +7749,15 @@ tutorial = shot || !wantsTutorial ? null : createTutorial({
     holdFareClocks();
     if (!running) revealHud();
   },
+});
+
+// "Hey! Taxi!" as shift 1's strips go, on the runs that skip the tutorial's own (game/hail.js).
+const hail = shot ? null : createHail({
+  viewport,
+  project: projectToScreen,
+  taxi: traffic.taxi,
+  fares: () => fares.state.fares,
+  placeOf: (fare) => kerbFor(fare),
 });
 
 // "Swipe to turn" over the taxi until the player has the idea, and again at a dead end — see
@@ -9661,6 +9687,7 @@ window.addEventListener('keydown', (event) => {
 let controlsWereHidden = false;
 function followControlsHidden() {
   const hidden = controlsHidden();
+  document.body.classList.toggle('shift-due', firstShiftComing());
   if (hidden === controlsWereHidden) return;
   controlsWereHidden = hidden;
   if (hidden) {
@@ -11463,6 +11490,8 @@ function resetRun({ toTitle = false } = {}) {
   failStripAt = null;
   shiftStart?.reset();
   shiftStartDue = null;
+  firstShiftCued = false;
+  hail?.reset();
   shiftAtDoor = false;
   shopDue = false;
   shopVisited = 0;
@@ -12455,6 +12484,7 @@ function tick() {
   }
 
   tutorial?.update(dt);
+  hail?.update(dt, { held: Boolean(shiftStart?.waiting()), over: fares.state.gameOver });
 
   // The camera's priority list, highest first. Two of the claims trail the taxi and are
   // narrow-viewport only (see START_FOLLOW_SMOOTHING): the opening follow, which runs until the

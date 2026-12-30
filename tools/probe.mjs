@@ -58,7 +58,7 @@ import { createRoboTaxis, RACE, DOWN_SECONDS, shiftRobos, SHIFT_ROBOS } from '..
 import { createRideShare, fleetFor, spawnGapFor, SHARE } from '../src/game/rideshare.js';
 import { feetShort, nearMissScale, rollShort, nearMissShot, NEAR_GAP, NEAR_BEATS, NEAR_EASE } from '../src/game/nearmiss.js';
 import { shiftDoneScale, shiftDoneCount, BEATS, TOTAL_MS } from '../src/game/shiftdone.js';
-import { checkerWidth, timerMood, WARN_SECS } from '../src/game/shiftmeter.js';
+import { checkerWidth, clockUp, looseness, timerMood, WARN_SECS } from '../src/game/shiftmeter.js';
 import { ALARM_SECS, CLOCK_SHEET, clockFrames, clockPose, faceMatrix } from '../src/game/shiftclock.js';
 import { shiftStartScale, shiftStartCount, shiftStartFlight, shiftStartWords, START_BEATS, START_MS, FLY_AT } from '../src/game/shiftstart.js';
 import { createWaves, quotaFor, kerbSize, gapFor, paceFor, PATIENCE_SWING, GAP_SWING, BREAK_SECONDS, timedQuotaFor, shiftClockFor, patrolsFor } from '../src/game/waves.js';
@@ -4600,8 +4600,8 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     const { PARTS, OFFER, DEALT, PACKED, REPAIR_ID, partPrice, rerollPrice, repairPrice, armored, gearFor, drawOffer, drawParts, canOpen, partOf, replaces, itemOn, createTaxiParts } = await import('../src/game/upgrades.js');
     const { spendBank } = await import('../src/game/days.js');
     const { impactDamage } = await import('../src/sim/collisions.js');
-    check('garage: a repair is free on a whole car and dearer the worse it is',
-      repairPrice(1) === 0 && repairPrice(0.9) > 0 && repairPrice(0.1) > repairPrice(0.9), `$${repairPrice(0.9)} to $${repairPrice(0)}`);
+    check('garage: a repair is free on a whole car and one price on any other',
+      repairPrice(1) === 0 && repairPrice(0.9) > 0 && repairPrice(0) === repairPrice(0.9), `$${repairPrice(0)}`);
     {
       const had = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
       const set = (raw) => Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: () => raw } });
@@ -4651,7 +4651,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       const [fix, bar, disco] = rows({ on: 'disco', sold: ['bar'] });
       check('garage: the invoice prices each line, says what is paid, and what a part takes the place of',
         fix.text === `$${repairPrice(0.5)}` && bar.text === 'Paid' && disco.on && !bar.on && /goose/i.test(disco.warn) && !bar.warn
-          && rows({ health: 1 })[0].text === 'OK' && rows({ own: { bar: 1 } })[1].text === 'OK' && rows({ flat: 1 })[1].text === '$1');
+          && rows({ health: 1 })[0].text === 'OK' && rows({ health: 1 })[0].does[0] !== fix.does[0] && rows({ own: { bar: 1 } })[1].text === 'OK' && rows({ flat: 1 })[1].text === '$1');
     }
     check('garage: a roll of the dice is two useful and two fun parts, built and not owned, and a roll replaces all it can',
       honest && PARTS.every((p) => seen.has(p.id) === p.built), `${seen.size} parts on sale`);
@@ -27319,9 +27319,11 @@ let chopperOrder; // likewise
     && w.state.shiftLeft === shiftClockFor(w.state.wave),
     `${START_MS} ms, clock back to ${w.state.shiftLeft}s`);
 
-  check('the shift timer: red at 20 s and a clock at 10 only while short of the quota, never once it is in',
+  check('the shift timer: a clock at 10 s every shift, and red from 20 s only while short of the quota',
     timerMood(WARN_SECS + 0.01, 3, 4) === 'calm' && timerMood(WARN_SECS, 3, 4) === 'warn' && timerMood(ALARM_SECS, 3, 4) === 'alarm'
-    && timerMood(0, 3, 4) === 'alarm' && [60, 15, 5, 0].every((s) => timerMood(s, 4, 4) === 'made') && timerMood(null, 0, 1) === 'none');
+    && timerMood(0, 3, 4) === 'alarm' && [60, 15, 5, 0].every((s) => timerMood(s, 4, 4) === 'made') && timerMood(null, 0, 1) === 'none'
+    && clockUp(ALARM_SECS) && clockUp(0) && !clockUp(ALARM_SECS + 0.01) && !clockUp(null)
+    && looseness(ALARM_SECS + 0.01) > 0.9 && looseness(ALARM_SECS) === 0 && looseness(WARN_SECS) === 0 && looseness(null) === 0);
   const cuts = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((q) => 164 / q / checkerWidth(q));
   check('the shift meter: whole pairs of checkers between every two ticks, however many fares',
     cuts.every((c) => Math.abs(c - Math.round(c)) < 1e-9 && Math.round(c) % 2 === 0) && checkerWidth(10) > 5, cuts.map(Math.round).join(' '));

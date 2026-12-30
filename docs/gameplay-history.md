@@ -1984,7 +1984,7 @@ of the shift's fares were made, as one strip of taxi checkers with a white tick 
 on to the next tick; fares over the quota showed as "+1" after the strip. The checkers were fitted to whole pairs between
 ticks (`checkerWidth`), so eight fares cut the strip as cleanly as three. Short of the quota the number went red at 20 s
 and the missing fares blinked red under the clock; with it in, number and strip went green. The alarm clock was
-red with silver bells.
+red with silver bells, and until 2026-12-30 came only to a shift still short.
 
 ## The longer reel (2026-12-25 to 2026-12-29)
 
