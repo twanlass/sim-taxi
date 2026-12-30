@@ -868,10 +868,37 @@ taxi.stickNudge = 0;
       boxed.place(cx - 3 - R - 3, cz, 0);
       taxi.v = SPEED;
       hold(0);
-      run(1);
+      run(0.5);
       check('a building met head-on still stops the taxi', taxi.v < 1 && taxi.x < cx - 3 - R + 0.1,
         `v ${taxi.v.toFixed(2)}`);
+      // ...and with a way past in reach it is slid along to it, nose held on a thumb that never moves
+      // (`WALL_SQUARE`): it used to be turned up to 88° off and driven away sideways.
+      const past = (wallHold) => {
+        const was = boxed.tune.wallHold;
+        boxed.tune.wallHold = wallHold;
+        let worst = 0;
+        for (const off of [-20, -8, 3, 14]) {
+          const aim = (off * Math.PI) / 180;
+          boxed.place(cx - 3 - R - 3, cz, aim);
+          taxi.v = SPEED;
+          hold(aim);
+          for (let t = 0; t < 2.5; t += STEP) {
+            boxed.update(STEP);
+            worst = Math.max(worst, Math.abs(Math.atan2(Math.sin(taxi.yaw - aim), Math.cos(taxi.yaw - aim))));
+          }
+          if (taxi.x < cx + 3) worst = Math.PI;
+        }
+        boxed.tune.wallHold = was;
+        return (worst * 180) / Math.PI;
+      };
+      const held = past(1);
+      const loose = past(0);
+      check('a still thumb into a building: past it, the nose never swung off the stick', held < 25 && loose > 60,
+        `${held.toFixed(0)}° off at worst (180 is never past it), against ${loose.toFixed(0)}° under ?wallhold=classic`);
+      boxed.place(cx - 3 - R, cz, 0);
+      taxi.v = 0;
       push = null;
+      run(STEP);   // `place` moves the body; the frame after it writes `taxi.x`
       // The brake alone holds it there (`reverseStick`)...
       const wallX = taxi.x;
       taxi.braking = true;
@@ -2400,7 +2427,7 @@ taxi.stickNudge = 0;
     return (worst * 180) / Math.PI;
   };
   const settled = zigzag({});
-  const midSlide = zigzag({ laneSettle: 0 });
+  const midSlide = zigzag({ laneSettle: 0, keepHeld: 0 });
   check('lane assist: out of a right-left-right at Loco the nose stays on the street', settled < 8 && midSlide > settled + 8,
     `${settled.toFixed(1)}° past, ${midSlide.toFixed(1)}° with ?lanesettle=classic`);
 
@@ -2436,6 +2463,38 @@ taxi.stickNudge = 0;
     const apart = (a) => Math.abs(Math.atan2(Math.sin(((a - lifted) * Math.PI) / 180), Math.cos(((a - lifted) * Math.PI) / 180))) * 180 / Math.PI;
     check(`push: ${what} after a turn goes the same way, thumb held or lifted`, apart(heldThumb) < 15 && apart(old) > 30,
       `held ${heldThumb.toFixed(0)}°, lifted ${lifted.toFixed(0)}°, held with ?pushturn=classic ${old.toFixed(0)}°`);
+  }
+
+  // One reading per push (`onePush`): a corner overshot onto a diagonal, then the thumb slid further round
+  // the same way before the nose has settled on any street. Judged from the street before the corner, the
+  // second push read as a side street of *that* one and the nose stopped up to 75° short of the thumb.
+  // (687 such chains swept over the streets: 32 fixed, none worse. These three are out of those.)
+  {
+    const chain = ([start, x0, z0, first, second], tune) => {
+      const c = { x: 0, z: 0, yaw: 0, v: SPEED, travelled: 0 };
+      const at = (deg) => (deg * Math.PI) / 180;
+      let aim = at(start);
+      const drive = createFreeDrive({ taxi: c, toScreen, net: vnet, live: () => true,
+        stick: () => { const s = headingToStick(aim, toScreen, FREE_TUNING.stickCorrect); return { dx: s.x * 34, dy: s.y * 34, len: 34 }; },
+        gasHeld: () => true, locoHeld: () => false, tune: { ...FREE_TUNING, bigAir: 0, ...tune } });
+      drive.update(STEP);
+      drive.place(x0, z0, aim);
+      c.v = SPEED;
+      let worst = 0;
+      for (const [turn, secs] of [[0, 0.3], [first, 0.35], [second, 1.2]]) {
+        aim = at(start + turn);
+        for (let s = 0; s < secs; s += STEP) {
+          drive.update(STEP);
+          if (turn === second && s > 0.6) worst = Math.max(worst, Math.abs(Math.atan2(Math.sin(c.yaw - aim), Math.cos(c.yaw - aim))) * 180 / Math.PI);
+        }
+      }
+      return worst;
+    };
+    const chains = [[90, lineX(3) + 2, lineZ(1) + 9, 115, 155], [-90, lineX(1) - 2, lineZ(4) + 4, -115, -155], [0, lineX(3), lineZ(1) + 2, -115, -155]];
+    const now = chains.map((k) => chain(k));
+    const before = chains.map((k) => chain(k, { onePush: 0, keepHeld: 0 }));
+    check('push: a thumb slid on past a corner takes the nose with it', now.every((d) => d < 10) && before.every((d) => d > 45),
+      `${now.map((d) => d.toFixed(0)).join('/')}° off it, ${before.map((d) => d.toFixed(0)).join('/')}° with ?onepush=classic`);
   }
 
   // A push takes the car back: picked up on the V's arm, then the stick swings the other way.

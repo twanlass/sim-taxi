@@ -249,6 +249,10 @@ private let PILOT_DONE_LAT = 0.35
 // Favour the corner (`reverseCone`): a push already read as a reversal stays one until it is this
 // far past the cone.
 private let REVERSE_HYST = 8 * Double.pi / 180
+// One reading per push (freedrive.js `PUSH_REST`): a thumb that has rested this long within `PUSH_STILL`
+// and then moves `PUSH_MOVED` is a new push, judged from wherever the nose is.
+private let PUSH_REST = 0.1
+private let PUSH_STILL = (8 * Double.pi) / 180
 private let PILOT_EASE = 0.4
 /// A slide of the thumb after a turn is a new push: the nose this near a new street, and the stick
 /// this far from where it was when the nose settled.
@@ -309,6 +313,19 @@ private let WALL_KEEP = 1.0
 // A hit within this cosine of the wall's own direction (60°) keeps all of its speed, redirected
 // along the wall; only a squarer one gives it up, down to nothing head-on.
 private let WALL_GLANCE = 0.5
+// Against a wall, the stick keeps the nose (freedrive.js `WALL_SQUARE`): laid along the wall whichever
+// way the stick leans, or, pushed within 30° of straight in, held on the stick while the body slides
+// along to a way past within `WALL_REACH`.
+private let WALL_SQUARE = cos((30 * Double.pi) / 180)
+private let WALL_REACH = 8.0
+private let WALL_SIDE = 10.0
+/// The least a nose can turn while against a wall, rad/s.
+private let WALL_NOSE = 3.0
+private let WALL_LEAN = 0.15
+/// Still against it: this far past the body's radius.
+private let WALL_NEAR = 0.35
+// The corner pilot, waiting for a corner to open, straightens the nose no faster than this, rad/s.
+private let PILOT_GLIDE = 1.0
 
 /// game/freedrive.js `throughTurn`: the turn by which `lane`'s road carries on through a bent
 /// junction (`LANE_THROUGH`), or nil. Bent: a node with a curved lane in or out. (The web also takes a
@@ -442,6 +459,12 @@ struct FreeTuning {
     var laneSettle = 1.0
     // A slide of the thumb after a turn is a new push (`PUSH_SETTLED`); 0 is the web's `?pushturn=classic`.
     var pushTurn = 1.0
+    // Against a wall the stick keeps the nose (`WALL_SQUARE`); 0 is the web's `?wallhold=classic`.
+    var wallHold = 1.0
+    // One reading per push (`PUSH_REST`), and the most lane assist bends a held stick, degrees (0: `keepMax`);
+    // both 0 are the web's `?onepush=classic`.
+    var onePush = 1.0
+    var keepHeld = 8.0
 }
 let FREE_TUNING = FreeTuning()
 
@@ -751,7 +774,7 @@ final class FreeDrive {
             if best == nil || score < best!.score { best = (lat, score, c) }
         }
         guard let best else { return heading }
-        let cap = tune.keepMax * Double.pi / 180
+        let cap = (fade && tune.keepHeld != 0 ? min(tune.keepMax, tune.keepHeld) : tune.keepMax) * Double.pi / 180
         let ahead = max(5, abs(speed) * tune.laneLook)
         let aim = axis - max(-cap, min(cap, jsAtan2(best.lat, ahead)))
         let share = min(1, tune.laneAssist) * (fade ? 1 - off / window : 1) * laneEase
@@ -853,11 +876,19 @@ final class FreeDrive {
     private var pushYaw = 0.0
     // Where the stick was when the nose settled on a street other than `pushYaw`'s (`PUSH_SETTLED`).
     private var settledStick: Double?
+    // Where the thumb is resting and for how long, and the side street the push was read as (`onePush`).
+    private var restAt: Double?
+    private var restT = 0.0
+    private var pushSide = 0.0
     private var pushPick: String? = nil
     // The street a push was turning for while the pilot left the steering to it (`PILOT_LESS`).
     private var pilotDeferred: Double? = nil
     // Lane assist's share coming back after a pilot turn or a slide, 0 → 1 over `PILOT_EASE`.
     private var laneEase = 1.0
+    /// Up against a wall since the last contact (`wallHold`).
+    private var against = false
+    /// The stick that was pushed straight into it, or nil: held until clear.
+    private var squareOn: Double? = nil
 
     private struct Seen { let car: Car; let idx: Int; let fx: Double, fz: Double, v: Double, len: Double, w: Double, side0: Double }
     private struct Cand { let off: Double; let ok: Bool; let blockerIdx: Int?; let wall: Bool }
@@ -1017,6 +1048,11 @@ final class FreeDrive {
     /// Favour the corner (`REVERSE_HYST`): the stick heading `t`, or the side street it is nearer when
     /// it is not clearly backward of the way the car was going when the push started.
     private func favourCorner(_ t: Double) -> Double {
+        if tune.onePush != 0 && settledStick != nil {
+            if pushPick == "side" { debug.favoured = pushSide; return pushSide }
+            if pushPick == nil && abs(freeWrap(t - yaw)) < PUSH_SETTLED { pushPick = "stick" }
+            if pushPick == "stick" { return t }
+        }
         let axis = streetYaw(pushYaw)
         let rel = freeWrap(t - axis)
         if abs(rel) <= Double.pi / 2 { pushPick = nil; return t }
@@ -1026,6 +1062,7 @@ final class FreeDrive {
         let side = freeWrap(axis + jsSign(rel) * (Double.pi / 2))
         if laneToward(side) == nil { pushPick = nil; return t }
         pushPick = "side"
+        pushSide = side
         debug.favoured = side
         return side
     }
@@ -1184,6 +1221,8 @@ final class FreeDrive {
         }
         if !open {
             if ownLineOpen(stickYaw, speed) { return nil }
+            // Nor pinned against a wall (`WALL_SQUARE`).
+            if tune.wallHold != 0 && against { return nil }
             debug.pilot = FreeDebug.Pilot(ax: ax, az: az, hold: true)
             pilotWant = want
             return (streetYaw(yaw), Double.infinity, true)
@@ -1206,6 +1245,31 @@ final class FreeDrive {
                                   avoid: shift != 0 ? avoidRef(opening.cands?.first { $0.off == 0 }?.blockerIdx) : nil)
         }
         return (heading, vmax, false)
+    }
+
+    /// The nearest way past the wall the taxi is pinned against, heading `h`: how far along the wall,
+    /// signed along `(−n.z, n.x)`, or 0 with none within `WALL_REACH`.
+    private func wayPast(_ h: Double, _ nx: Double, _ nz: Double) -> Double {
+        let mx = jsCos(h), mz = -jsSin(h)
+        let R = tune.bodyR
+        var shut = [false, false]
+        var o = 0.0
+        while o <= WALL_REACH {
+            for (k, side) in [1.0, -1.0].enumerated() where !shut[k] {
+                let ox = x - nz * o * side + nx * 0.1
+                let oz = z + nx * o * side + nz * 0.1
+                if collider.distance(ox, oz) < R - 0.1 { shut[k] = true; continue }
+                var clear = true
+                var a = 0.0
+                while a <= R + CORNER_PAST && clear {
+                    clear = collider.distance(ox + mx * a, oz + mz * a) >= R - 0.1
+                    a += CORNER_STEP
+                }
+                if clear { return o * side }
+            }
+            o += 0.25
+        }
+        return 0
     }
 
     /// Tell the city where the taxi is: the nearest lane running its way.
@@ -1465,7 +1529,17 @@ final class FreeDrive {
         let pushOn = target != nil
         if pushOn && stickWas && tune.pushTurn != 0 && !aimTail && !drifting && uturnLeft <= 0, let t = target {
             let on = streetYaw(yaw)
-            if abs(freeWrap(yaw - on)) > PUSH_SETTLED || abs(freeWrap(on - streetYaw(pushYaw))) < Double.pi / 4 { settledStick = nil }
+            if tune.onePush != 0 {
+                if restAt == nil || abs(freeWrap(t - restAt!)) > PUSH_STILL { restAt = t; restT = 0 }
+                restT += dt
+                if settledStick == nil { if restT >= PUSH_REST { settledStick = restAt } }
+                else if abs(freeWrap(t - settledStick!)) > PUSH_MOVED {
+                    pushYaw = yaw
+                    pushPick = nil
+                    pilotVeto = false
+                    settledStick = nil
+                }
+            } else if abs(freeWrap(yaw - on)) > PUSH_SETTLED || abs(freeWrap(on - streetYaw(pushYaw))) < Double.pi / 4 { settledStick = nil }
             else {
                 let from = settledStick ?? t
                 settledStick = from
@@ -1476,7 +1550,7 @@ final class FreeDrive {
                     settledStick = nil
                 }
             }
-        } else { settledStick = nil }
+        } else { settledStick = nil; restAt = nil }
         if pushOn && !stickWas {
             pushYaw = yaw
             pushPick = nil
@@ -1598,8 +1672,10 @@ final class FreeDrive {
 
         let speed = max(abs(v), tune.turnFloorV)
         let circle = max(tune.turnTight, tune.turnTop * pow(speed / max(top, 1e-3), 2))
-        let rateCap = min(TURN_MAX, speed / circle) * (drifting ? tune.driftTurn : 1)
+        var rateCap = min(TURN_MAX, speed / circle) * (drifting ? tune.driftTurn : 1)
         var wantSpin = 0.0
+        var pinned: (x: Double, z: Double)? = nil
+        var sideOn = 0.0
         if target == nil { dropDetent("stick let go") }
         // A pilot turn under way is finished hands off, on the street it chose (`PILOT_DONE`).
         let resume = target == nil && pilotTurn == nil && pilotDeferred != nil
@@ -1617,7 +1693,17 @@ final class FreeDrive {
             if debug.corrected != nil && t != debug.corrected! { debug.snapped = t }
             // Not while the pilot is flying a turn: it owns the line until the turn is done.
             if tune.laneSettle != 0 && abs(slip) > LANE_SETTLE { laneEase = 0 }
-            if assist && !backing && !drifting && pilotTurn == nil { t = laneAssist(t, v) }
+            let thumb = t
+            if against && (backing || drifting || uturnLeft > 0 || collider.distance(x, z) > tune.bodyR + WALL_NEAR) { against = false }
+            if !against || (squareOn != nil && abs(freeWrap(thumb - squareOn!)) > PUSH_MOVED) { squareOn = nil }
+            let wallN = against ? collider.normal(x, z) : nil
+            // How squarely the stick asks into the wall: 1 is straight in, 0 along it.
+            var into = 0.0
+            if let n = wallN {
+                rateCap = max(rateCap, WALL_NOSE)
+                into = -(jsCos(thumb) * n.x - jsSin(thumb) * n.z)
+            }
+            if assist && !backing && !drifting && pilotTurn == nil && into <= 0 { t = laneAssist(t, v) }
             if tune.turnDetent == 0 || backing || drifting || uturnLeft > 0 || pilotTurn != nil {
                 dropDetent(drifting ? "drift" : uturnLeft > 0 ? "U-turn" : backing ? "reversing" : pilotTurn != nil ? "pilot" : "off")
             } else if detentAt == nil && abs(cornerSwept) >= DETENT_FROM {
@@ -1657,8 +1743,15 @@ final class FreeDrive {
                     v -= jsSign(v) * scrub
                 }
             }
+            if let n = wallN, into > 0, pilot == nil || pilot!.hold {
+                let s = jsSign(jsCos(thumb) * -n.z - jsSin(thumb) * n.x)
+                let side = s != 0 ? s : 1
+                if into > WALL_SQUARE && squareOn == nil { squareOn = thumb }
+                if squareOn != nil { t = thumb; pinned = (n.x, n.z) } else { t = jsAtan2(-n.x * side, -n.z * side) }
+            }
             target = t
-            wantSpin = max(-rateCap, min(rateCap, freeWrap(t - yaw) * tune.turnGain))
+            let most = tune.onePush != 0 && pilot?.hold == true ? min(rateCap, PILOT_GLIDE) : rateCap
+            wantSpin = max(-most, min(most, freeWrap(t - yaw) * tune.turnGain))
         } else if assist {
             // Hands off: hold the lane if there is one to hold, else settle onto the street.
             let settleTo = settleOn(yaw, assistRad)
@@ -1966,6 +2059,17 @@ final class FreeDrive {
                 hitZ = z - n.z * R
             }
         }
+        if let p = pinned {
+            let way = wayPast(debug.stickYaw ?? yaw, p.x, p.z)
+            if way != 0 {
+                let by = min(WALL_SIDE * dt, abs(way))
+                let sx = -p.z * jsSign(way)
+                let sz = p.x * jsSign(way)
+                x += sx * by
+                z += sz * by
+                sideOn = jsSign(sx * lx + sz * lz)
+            }
+        }
         let step = jsHypot(x - px, z - pz)
         // A slide that only grazed the wall slides on along it (`ICE_GRAZE`), tail still out.
         if touched != nil && icy && drifting && speed0 > 1e-6 && jsHypot(wx, wz) / speed0 >= ICE_GRAZE {
@@ -1992,9 +2096,10 @@ final class FreeDrive {
             // The nose swings to follow the wall, slower than the stick can turn it back in.
             let off = freeWrap(jsAtan2(-tz, tx) - (dir < 0 ? yaw + Double.pi : yaw))
             let swing = tune.wallTurn * min(1, along / WALL_GLANCE) * dt
-            yaw = freeWrap(yaw + max(-swing, min(swing, off)))
+            if tune.wallHold == 0 || debug.stickYaw == nil || dir < 0 { yaw = freeWrap(yaw + max(-swing, min(swing, off))) }
             v = speed2 * dir
             slip = 0
+            against = tune.wallHold != 0
         }
         // Wheel by wheel (freedrive.js KERB_TRACK); "right" is (sin yaw, cos yaw).
         let cf = cos(yaw), sf = -sin(yaw)
@@ -2015,7 +2120,7 @@ final class FreeDrive {
         taxi.kerbPitch = atan2((fl + fr) - (rl + rr), 4 * KERB_BASE)
         // The nose leans the way the sidestep went; drawn only, `yaw` never has it.
         var leanTo = 0.0
-        if nudgeX != 0 || nudgeZ != 0 {
+        if (nudgeX != 0 || nudgeZ != 0) && !(tune.wallHold != 0 && abs(slip) > LANE_SETTLE) {
             let gx = wx * dt
             let gz = wz * dt
             if jsHypot(gx, gz) > 1e-6 {
@@ -2023,6 +2128,7 @@ final class FreeDrive {
                 leanTo = max(-NUDGE_LEAN, min(NUDGE_LEAN, -a))
             }
         }
+        if sideOn != 0 { leanTo = sideOn * WALL_LEAN }
         lean += (leanTo - lean) * min(1, NUDGE_LEAN_RATE * dt)
         if abs(lean) < 1e-4 { lean = 0 }
         taxi.x = x
@@ -2066,7 +2172,7 @@ final class FreeDrive {
         spin = 0
         lean = 0
         // A turn the pilot was flying belonged to where the car was (`PILOT_DONE`).
-        pilotTurn = nil; pilotWant = nil; laneEase = 1; pilotVeto = false; stickWas = false; pushPick = nil; settledStick = nil; pilotDeferred = nil; through = nil
+        pilotTurn = nil; pilotWant = nil; laneEase = 1; pilotVeto = false; stickWas = false; pushPick = nil; settledStick = nil; pilotDeferred = nil; through = nil; against = false; squareOn = nil; restAt = nil
         taxi.hopFrom = nil
         taxi.hopBig = false
         taxi.hopKind = nil

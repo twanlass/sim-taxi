@@ -3410,6 +3410,17 @@ if (freeDrive && new URLSearchParams(window.location.search).get('lanesettle') =
 if (freeDrive && new URLSearchParams(window.location.search).get('pushturn') === 'classic') {
   freeDrive.tune.pushTurn = 0;
 }
+// Against a wall the stick keeps the nose (`WALL_SQUARE` in game/freedrive.js); `?wallhold=classic`
+// lets the wall swing it, which turned the taxi off sideways from a thumb held still.
+if (freeDrive && new URLSearchParams(window.location.search).get('wallhold') === 'classic') {
+  freeDrive.tune.wallHold = 0;
+}
+// One reading per push, and a gentler lane pull under a held stick (`PUSH_REST`, `KEEP_HELD` in
+// game/freedrive.js); `?onepush=classic` reads the push again every frame.
+if (freeDrive && new URLSearchParams(window.location.search).get('onepush') === 'classic') {
+  freeDrive.tune.onePush = 0;
+  freeDrive.tune.keepHeld = 0;
+}
 // The turn detent (`turnDetent` in game/freedrive.js) is off by default since Tyler, 2026-12-24
 // ("turn off 'turn' by default; lane and pilot feel good"): lane assist and the corner pilot square
 // a turn up between them. `?turnassist=classic` puts it back, holding a nose that comes round a corner
