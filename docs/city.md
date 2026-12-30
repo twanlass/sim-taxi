@@ -1162,12 +1162,19 @@ picking needs the city's road network, which the bench does not have).
 ## The rooftop billboard
 
 Up to two flat roofs per city carry an advertising hoarding (`city/billboard.js`), one per ad: the
-robo-taxis' teaser (**MONDAY.** under a teal band with a little robo-taxi pod and "ROBO-TAXIS
-ARRIVE") and **Dub Burger**, the city's own drive-through advertising itself (its turning sign's
+robo-taxi company's, **AUTO MATE**, and **Dub Burger**, the city's own drive-through advertising itself (its turning sign's
 burger on the building's red, and "We take cash or Bitcoin," the speaker's line). Each stands on dark bottle-green steel (galvanised grey matched the roof and vanished)
-with raking braces, a catwalk and three lamps, which bloom as `window` and throw a faint additive
+with raking braces. Dub Burger's has a catwalk and three lamps, which bloom as `window` and throw a faint additive
 beam each up onto the paper. The building is untouched; `chooseBillboardSite` picks roofs after the
 vet clinic, by rule and hash, so no draw moves. `?billboard=classic` leaves both off.
+
+**AUTO MATE** (`city/roboboard.js`) has one of the company's own cars parked on the word: the street's
+Blade (`fleetParts`, geometry/robofleet.js) at 1.7 its size and 0.42 its depth, its roof out over the
+top of the board and its nose past the right end, lit by the sun like any car. The face is dark, since a glow does
+not read off white paper at noon, with a cyan tube round it (blooms as `pod`, with the car's lamps), the face and word blooming as
+`window`, and an additive pool of the same cyan on the roof. It is all geometry and vertex colour, five meshes and no
+canvas, so the headless tools and the native bake see the whole of it. `?robotaxiad=classic` brings back the
+paper poster it replaced: MONDAY under a teal band, from when Story mode opened the game and the robo-taxis arrived on a Monday.
 
 **The posters** are vector art painted on a canvas in Space Grotesk 700 (`city/billboardart.js`),
 used as the paper's map and, at 0.22, its emissive map, so a poster reads a step brighter than its
