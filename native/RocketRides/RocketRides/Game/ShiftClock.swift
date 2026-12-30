@@ -1,7 +1,7 @@
 import Foundation
 
 // game/shiftclock.js and the rules of game/shiftmeter.js: the alarm clock a shift's last ten seconds
-// turn into when the quota is not in yet, and what the timer is showing before that. The clock is a
+// turn into, and what the timer is showing before that. The clock is a
 // flipbook (assets/hud/shiftclock.webp, tools/shiftclock.mjs); this is where each cell of it is and the
 // pose for a number of seconds left, and UI/ShiftMeterView.swift draws it.
 
@@ -22,6 +22,12 @@ enum ShiftMeter {
         guard let left else { return .none }
         if done >= quota { return .made }
         return left <= ShiftClock.ALARM_SECS ? .alarm : left <= WARN_SECS ? .warn : .calm
+    }
+    /// `clockUp`: the 3D clock stands in for the number, every shift's last seconds, quota in or not.
+    static func clockUp(_ left: Double?) -> Bool { left.map { $0 <= ShiftClock.ALARM_SECS } ?? false }
+    /// `looseness`: how far the number has shaken loose, 0 to 1, just before the clock takes its place.
+    static func looseness(_ left: Double) -> Double {
+        clockUp(left) ? 0 : max(0, 1 - (left - ShiftClock.ALARM_SECS) / LOOSEN_SECS)
     }
     /// A checker's width: whole pairs between two ticks, so every fare's stretch of the strip looks the same.
     static func checkerWidth(_ quota: Int) -> Double {

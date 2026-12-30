@@ -3498,11 +3498,13 @@ whatever a fare's size: a head per fare would make a group of three look like th
 
 - **Quota not in, 20 s left** (`WARN_SECS`): the time is boxed in red and knocks on the second. This is the
   warning a player can act on.
-- **Quota not in, 10 s left** (`ALARM_SECS`): the time shakes loose and a 3D alarm clock bursts out of it,
-  big and spinning, then drops into its place and rattles, harder from 5 s. The count goes red. At the buzzer
-  its bells fly off and a spring comes out of the top.
-- **Quota in**: the count is boxed in green and runs on past the quota (6/5). The clock never comes, or goes back to
-  being a number. An alarm that rang every shift would stop meaning anything.
+- **10 s left** (`ALARM_SECS`), every shift: the time shakes loose and a 3D alarm clock bursts out of it,
+  big and spinning, then drops into its place and rattles, harder from 5 s. With the quota short, the wedge on
+  its face and the count are red, and at the buzzer its bells fly off and a spring comes out of the top.
+- **Quota in**: the count is boxed in green and runs on past the quota (6/5), and the clock's
+  wedge is green. A last-second quota turns a red clock green where it stands. The clock used to stay away from a
+  made shift, so an alarm would always mean trouble; Tyler wanted it every time, with red saying the trouble
+  (2026-12-30: "always show the 3d clock at the 10s mark. Only red if under rider quota").
 - **Off duty**: "Next shift in 0:19" with the time marked in yellow, or the event's label.
 
 The clock (game/shiftclock.js) is a flipbook, not a live model: `tools/shiftclock.mjs` renders it to
