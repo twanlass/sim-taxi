@@ -2241,14 +2241,15 @@
 
          Not `#tip`/`#intro`/`#banner`/`#popup`: those sit on ad-blocker filter lists, and one
          match takes the module graph down with ERR_BLOCKED_BY_CLIENT (CLAUDE.md). */
-      #coach, #robber-talk, #radio, #radio-cue, #cop-shout, #depot-call, #order-talk, #race-talk, #bank-mark, #event-mark, #steer-talk {
+      #coach, #robber-talk, #radio, #radio-cue, #cop-shout, #depot-call, #order-talk, #race-talk, #bank-mark, #event-mark, #steer-talk, #hail {
         position: fixed; inset: 0; z-index: 18;
         pointer-events: none; user-select: none; -webkit-user-select: none;
       }
       #coach[hidden], #robber-talk[hidden], #radio[hidden], #radio-cue[hidden], #cop-shout[hidden], #depot-call[hidden], #order-talk[hidden],
-      #race-talk[hidden], #bank-mark[hidden], #event-mark[hidden], #steer-talk[hidden] { display: none; }
+      #race-talk[hidden], #bank-mark[hidden], #event-mark[hidden], #steer-talk[hidden], #hail[hidden] { display: none; }
       /* Never over a screenshot, and never over the retry screen: the run is the thing then. */
       body.shot-mode #coach, body.game-over #coach,
+      body.shot-mode #hail, body.game-over #hail,
       body.shot-mode #robber-talk, body.game-over #robber-talk,
       body.shot-mode #radio, body.game-over #radio,
       body.shot-mode #radio-cue, body.game-over #radio-cue,
@@ -4197,6 +4198,7 @@
     <div id="spotlight" aria-hidden="true"></div>
     <!-- The speech layers. Empty: game/speech.js builds the same card into each. -->
     <div id="coach" role="status" aria-live="polite" hidden></div>
+    <div id="hail" role="status" aria-live="polite" hidden></div>
     <div id="robber-spot" aria-hidden="true"></div>
     <div id="robber-talk" role="status" aria-live="polite" hidden></div>
     <div id="bankjob-catch" aria-hidden="true"></div>

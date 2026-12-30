@@ -3422,6 +3422,10 @@ A run that opens on shift 1 keeps them hidden and dead from the garage door unti
 They used to come up with the vignette's pull-back, for a second or so of driving that the strips then stopped.
 A new player's untimed first ride has its controls from the handover, as ever.
 
+As those strips go, the rider nearest the taxi calls **"Hey! Taxi!"** (game/hail.js; Tyler, 2026-12-30: "Always
+show it"), every run. Only the bubble: the clock runs and the camera stays put, and it goes after a few seconds or
+when they are picked up. A new player has heard it from the tutorial by then, so their shift 1 does not repeat it.
+
 | | Strip | Line | Leaves |
 |---|---|---|---|
 | Next shift | yellow, "NEXT: SHIFT 3" ("SHIFT 1" for a run's first) | "Ready?" or what is new this shift, riders needed, the clock | on a tap |

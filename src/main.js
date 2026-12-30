@@ -211,6 +211,7 @@ import { createTaxiMarker } from './game/taximarker.js';
 import { createCargoChip } from './game/cargochip.js';
 import { createChaseSiren } from './game/chasesiren.js';
 import { createTutorial, LOCO_HINT_HOLD } from './game/tutorial.js';
+import { createHail } from './game/hail.js';
 import { createOpening, entryPath } from './game/opening.js';
 import { createGlint } from './game/glint.js';
 import { createWipe, IN_MS as WIPE_IN_MS } from './game/wipe.js';
@@ -6922,6 +6923,8 @@ function updateShiftStart() {
   const { wave } = waves.state;
   shiftStart.show({ shift: wave, first: wave === startWave, quota: timedQuotaFor(wave), seconds: shiftClockFor(wave),
     fresh: freshFor(wave, SHIFT_BRINGS) });
+  // A new player has heard it already, on the untimed ride before this.
+  if (wave === startWave && fares.state.delivered === 0) hail?.due();
 }
 
 // `?shopride=classic`: the Shop button goes through black into the room, without the drive in.
@@ -7680,6 +7683,15 @@ tutorial = shot || !wantsTutorial ? null : createTutorial({
     holdFareClocks();
     if (!running) revealHud();
   },
+});
+
+// "Hey! Taxi!" as shift 1's strips go, on the runs that skip the tutorial's own (game/hail.js).
+const hail = shot ? null : createHail({
+  viewport,
+  project: projectToScreen,
+  taxi: traffic.taxi,
+  fares: () => fares.state.fares,
+  placeOf: (fare) => kerbFor(fare),
 });
 
 // "Swipe to turn" over the taxi until the player has the idea, and again at a dead end — see
@@ -11411,6 +11423,7 @@ function resetRun({ toTitle = false } = {}) {
   shiftStart?.reset();
   shiftStartDue = null;
   firstShiftCued = false;
+  hail?.reset();
   shiftAtDoor = false;
   shopDue = false;
   shopVisited = 0;
@@ -12402,6 +12415,7 @@ function tick() {
   }
 
   tutorial?.update(dt);
+  hail?.update(dt, { held: Boolean(shiftStart?.waiting()), over: fares.state.gameOver });
 
   // The camera's priority list, highest first. Two of the claims trail the taxi and are
   // narrow-viewport only (see START_FOLLOW_SMOOTHING): the opening follow, which runs until the

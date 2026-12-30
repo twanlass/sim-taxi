@@ -115,12 +115,15 @@ extension Game {
         let wave = waves.state.wave, seconds = Int(shiftClockFor(wave))
         if ShiftStrips.on { shiftStrips.show(StripNews(kind: .next, shift: wave, first: wave == waves.start, need: waves.quota(), seconds: seconds, fresh: Fresh.of(wave))) }
         else { shiftStart.show(shift: wave, quota: waves.quota(), seconds: seconds) }
+        // A new player has heard it already, on the untimed ride before this.
+        if wave == waves.start && (fares?.state.delivered ?? 0) == 0 { shell?.hail.callOut() }
     }
 
     func resetShiftStart() {
         shiftStart.reset()
         shiftStartDue = nil
         firstShiftCued = false
+        shell?.hail.reset()
         shiftAtDoor = false
     }
 
