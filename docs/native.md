@@ -1358,6 +1358,11 @@ poster's emissive is mapped by its own art (`emissiveMap`, at `POSTER_GLOW` 0.22
 which washed it pale. The kit now carries both for the bake's draws, by key (`cityBlending`,
 `cityEmissiveMap`); `Renderer` writes the blending over the bake's and sets `emissive.w`, which
 `fs_main` reads as "emissive times the map" (`emap`). `shots/billboard-beams.jpg`.
+**AUTO MATE** (city/roboboard.js, 2026-12-29) replaced the robo-taxi poster. It is vertex colour throughout, so it
+came with a re-bake of `city.bin` and no Swift: against the old bake only the board's draws and the donut shop's
+parked cruiser (the police car's remodel, #1140) changed. The kit was not re-baked. Its `cityBlending` had the beams'
+key exchanged for the roof glow's (`billboard-spill`), and the old poster's key came out of `cityEmissiveMap`.
+`fares.json` and `street.json` were re-baked for the sightlines round the car on the board.
 
 **Not done.** No night: the daylight cycle is off in the game and there is no `?night` to mirror, and
 the shadow matrices are the bake's. The lens is drawn on the AO path only. `Game.swift` still
