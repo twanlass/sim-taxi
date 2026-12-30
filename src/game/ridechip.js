@@ -6,7 +6,7 @@
  * and animating like a little avatar". It is the rider's own figure (geometry/person.js, dressed in the look they
  * stood on the kerb in), cropped to the head and shoulders, over a disc in the color their drop-off wears. A group is
  * all of them in one wider frame. They look about, lean into corners, throw their arms up in the air and on Loco,
- * and flinch at a hit.
+ * and flinch at a hit. At the drop-off they pop up and drop out of the frame, and the disc closes after them.
  *
  * The lights are its own and never change: this is a face to be read at 56px, and the city's at midnight left it black.
  *
@@ -73,7 +73,7 @@ function createGlyphChip(el) {
 const DISC = 52;
 const WIDTHS = [52, 76, 94];
 const RISE = 12;
-const SPARE = 21;
+const SPARE = 38;
 /** Room either side over the disc's middle, for a big head leaning out of a corner. Under it, the disc's own edge crops. */
 const SIDE = 9;
 const TALL = DISC + RISE + SPARE;
@@ -87,6 +87,15 @@ const SPOTS = [
 ];
 /** Seconds to pop up into the frame. */
 const ENTER = 0.45;
+/** Getting out (Tyler, 2026-12-30: "avatar pops up then down and out and circle frame radius shrinks to 0 center center"):
+ *  up by HOP of the frame, gone below it, and the disc closing on its own middle from before they are out. Seconds. */
+const EXIT = 0.66;
+const EXIT_UP = 0.17;
+const EXIT_DOWN = 0.33;
+const EXIT_CLOSE = 0.3;
+const HOP = 0.26;
+/** Far enough down for the TV's antennas. */
+const OUT = 1.5;
 
 const { clamp, lerp, ease, over } = moves;
 const { sin } = Math;
@@ -140,6 +149,18 @@ export function ridePose(t, { turn = 0, loco = 0, air = 0, hit = 0 } = {}) {
   return p;
 }
 
+/** How far a rider getting out is over their seat, in frames, `t` seconds in. */
+export function exitLift(t) {
+  if (t < EXIT_UP) return HOP * sin(Math.max(0, t / EXIT_UP) * Math.PI / 2);
+  const k = Math.min(1, (t - EXIT_UP) / EXIT_DOWN);
+  return HOP - (HOP + OUT) * k * k;
+}
+/** The disc's size as it closes: a small swell, then nothing. */
+export function exitDisc(t) {
+  const k = clamp((t - EXIT_CLOSE) / (EXIT - EXIT_CLOSE), 0, 1);
+  return 1 - k * k * (2.7 * k - 1.7);
+}
+
 function createPortrait(el) {
   const disc = document.createElement('div');
   disc.className = 'ride-disc';
@@ -175,6 +196,10 @@ function createPortrait(el) {
   let hue = '';
   let since = 0;
   let last = 0;
+  let aboard = false;
+  /** When they got out, while the outro runs. */
+  let left = null;
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)');
   let yaw = null;
   const feel = { turn: 0, loco: 0, air: 0, hit: 0 };
   let hp = null;
@@ -187,10 +212,18 @@ function createPortrait(el) {
     renderer.setSize(full, TALL, false);
     canvas.style.width = `${full}px`;
     canvas.style.left = `${-SIDE}px`;
-    const r = DISC / 2;
-    canvas.style.clipPath = `path('M0 0H${full}V${TALL - r}H${SIDE + w}A${r} ${r} 0 0 1 ${SIDE + w - r} ${TALL}H${SIDE + r}A${r} ${r} 0 0 1 ${SIDE} ${TALL - r}H0Z')`;
+    crop(0);
     canvas.style.height = `${TALL}px`;
     disc.style.width = `${w}px`;
+  }
+
+  /** Open above the disc's middle, its own edge below. `lift` px higher while they hop, or their elbows clear the edge with them. */
+  function crop(lift) {
+    const [full] = size;
+    const w = full - SIDE * 2;
+    const r = DISC / 2;
+    const at = TALL - r;
+    canvas.style.clipPath = `path('M0 0H${full}V${at - lift}H${SIDE + w}V${at}A${r} ${r} 0 0 1 ${SIDE + w - r} ${TALL}H${SIDE + r}A${r} ${r} 0 0 1 ${SIDE} ${at}V${at - lift}H0Z')`;
   }
 
   /** Dress the seats, and fit the crop to the tallest hat aboard. */
@@ -245,6 +278,16 @@ function createPortrait(el) {
     }
   }
 
+  /** The outro is over, or cut short. */
+  function gone() {
+    left = null;
+    shown = [];
+    el.classList.remove('is-on');
+    el.style.marginRight = '';
+    disc.style.transform = '';
+    crop(0);
+  }
+
   // Once with the page, so the first pickup compiles nothing.
   dress([CAST.suit]);
   draw();
@@ -253,21 +296,34 @@ function createPortrait(el) {
   return {
     update(fare, color, looks, taxi) {
       const on = Boolean(fare);
-      if (on !== el.classList.contains('is-on')) {
-        el.classList.toggle('is-on', on);
+      if (on !== aboard) {
+        aboard = on;
         el.setAttribute('aria-hidden', String(!on));
-        since = performance.now();
-        yaw = null;
-        hp = null;
-        Object.assign(feel, { turn: 0, loco: 0, air: 0, hit: 0 });
-        if (!on) shown = [];
+        if (on) {
+          // Somebody in while the last one is still getting out: straight to their own entrance.
+          if (left !== null) gone();
+          void el.offsetWidth;
+          el.classList.add('is-on');
+          since = performance.now();
+          yaw = null;
+          hp = null;
+          Object.assign(feel, { turn: 0, loco: 0, air: 0, hit: 0 });
+        } else left = performance.now();
       }
-      if (!on) return;
-      if (looks.length !== shown.length || looks.some((l, i) => l !== shown[i])) {
+      const out = left === null ? 0 : (performance.now() - left) / 1000;
+      if (left !== null && (out >= EXIT || still.matches)) gone();
+      if (!on && left === null) return;
+      if (left !== null) {
+        const s = exitDisc(out);
+        disc.style.transform = `scale(${s})`;
+        crop(Math.max(0, exitLift(out)) * (DISC + RISE));
+        // A load beside them closes up as the disc does, instead of jumping over when it has gone.
+        if (getComputedStyle(el.parentElement).flexDirection === 'row') el.style.marginRight = `${-(el.offsetWidth + 8) * Math.max(0, 1 - s)}px`;
+      } else if (looks.length !== shown.length || looks.some((l, i) => l !== shown[i])) {
         dress(looks);
         el.setAttribute('aria-label', fare.party > 1 ? `${fare.party} riders aboard` : 'Rider aboard');
       }
-      const next = `#${color.getHexString()}`;
+      const next = on ? `#${color.getHexString()}` : hue;
       if (next !== hue) { hue = next; disc.style.backgroundColor = next; }
 
       const now = performance.now();
@@ -293,7 +349,7 @@ function createPortrait(el) {
         if (!seat.holder.visible) continue;
         const k = seats.indexOf(seat);
         const up = over(((now - since) / 1000 - k * 0.09) / ENTER);
-        seat.holder.position.y = seat.home - seat.drop * (1 - up);
+        seat.holder.position.y = seat.home - seat.drop * (1 - up - (left === null ? 0 : exitLift(out - k * 0.04)));
         seat.figure.strike(ridePose(t + seat.seed, feel));
       }
       draw();

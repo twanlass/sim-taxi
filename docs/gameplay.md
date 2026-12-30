@@ -5700,7 +5700,7 @@ Anything tried on but not paid for comes off. `?garage=classic` is the visit wit
 [below](#repairs-at-the-depot), damaged cars only.
 
 The deck is the repair, **three parts drawn at random** (two useful, one fun: `DEALT`), and at the back **a sealed
-pack, "Mystery Cards", that adds two more** (one of each: `PACKED`; Tyler, 2026-12-25). Every part is a **single buy**. There are no levels.
+pack, "Mystery Pack", that adds two more** (one of each: `PACKED`; Tyler, 2026-12-25). Every part is a **single buy**. There are no levels.
 They stay on for the run, but for the three strongest, which [wear out in one shift](#parts-that-wear-out).
 
 | Part | Kind | What it does | Price |
@@ -5897,7 +5897,8 @@ still opens it by itself as a workbench.
 lofted with a fraction of the triangles, so the bonnet, the boot, the bowed cab, the bull bar, the motor
 and the wheels are the ones the player just bought. Its four doors are panels of their own (`doorParts`),
 standing off the body with a dark gap round them like the bonnet and the boot, and merged into the shell so they
-cost no draw call. When a rider gets in, the back one swings open as the same panel with an inside and a
+cost no draw call. So is what a barrel roll shows of its belly (`undersideParts`): a dark floor with a gearbox and shaft, two
+axles, red leaf springs, and an exhaust into a muffler. When a rider gets in, the back one swings open as the same panel with an inside and a
 window frame (`openDoor`), over a dark way in. Whatever has to be read at play zoom is drawn thicker
 than it is. Its proportions are the `STREET` numbers, tuned on the taxi bench (`taxibench/`, a page with
 both cars side by side and a slider each).
@@ -5973,6 +5974,9 @@ in one wider frame, the thrill seeker is the toaster, the celebrity the TV, a ro
 taxi is doing into a pose: they look about, lean out of corners, throw their arms up on Loco and in the air (the crop pulls
 back for the hands), and flinch and scowl at a hit. It is a small WebGL canvas like the cargo box's, with lights of its own
 so a face reads at midnight; the black line round each figure is the same mesh drawn eight times in black a pixel or two off.
+Getting out takes 0.66 s (`exitLift`, `exitDisc`; Tyler, 2026-12-30: "avatar pops up then down and out and circle frame radius
+shrinks to 0 center center"): they hop, drop below the frame, and the disc closes on its own middle while a load beside them
+slides over. Somebody getting in meanwhile cuts it short for their own entrance; under reduced motion there is none.
 `?riderchip=classic` keeps the flat glyph they wore on the kerb.
 
 **The extra life** (`life`, `game/extralife.js`; Tyler, 2026-12-27: "like a ghost version of you is dying and going to
