@@ -5749,7 +5749,7 @@ They stay on for the run, but for the three strongest, which [wear out in one sh
 
 | Part | Kind | What it does | Price |
 |---|---|---|---|
-| Repairs | always there | full HP, and the damage goes | $10 to $40, by how much is missing; OK with nothing wrong |
+| Repairs | always there | full HP, and the damage goes | $25, however much is missing; OK with nothing wrong |
 | Ram bar `bar` | useful | double the HP, throws cars aside, a quarter of the damage from graveyard walls. **Wears out** | $40 |
 | Hot rod motor `engine` | useful | top speed +18%, pull +35%, gas and Loco both. Loco burns out of its side pipes, one flame each side | $90 |
 | Rocket engine `jet` | useful | Loco Mode alone: top speed another +14%, pull another +60%, and Big Air off the arched bridges with no drift. Only offered with the motor on | $150 |
@@ -5819,7 +5819,8 @@ The stock and the draw are `game/upgrades.js`, with the reasons for each effect'
   fun card is always one of them. The perfect headless player, landing no combos, comes to that first visit with a median
   $11 at cruise and $62 holding Loco, and to the second with $68 and $177.
 
-**The prices are for tuning by playing.** The parts cost about twice this at first. For testing, the **$1 store** row on the settings
+**The prices are for tuning by playing.** The parts cost about twice this at first. A repair was $10 to $40 by the
+damage until 2026-12-30, which asked the most after a rough shift, when there is the least to pay it with. For testing, the **$1 store** row on the settings
 page (hidden until five taps on the heading) makes every part, pack and repair $1 (`dollarStore` in
 `game/upgrades.js`). A run with it on is never ranked.
 

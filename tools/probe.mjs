@@ -4599,8 +4599,8 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     const { PARTS, OFFER, DEALT, PACKED, REPAIR_ID, partPrice, rerollPrice, repairPrice, armored, gearFor, drawOffer, drawParts, canOpen, partOf, replaces, itemOn, createTaxiParts } = await import('../src/game/upgrades.js');
     const { spendBank } = await import('../src/game/days.js');
     const { impactDamage } = await import('../src/sim/collisions.js');
-    check('garage: a repair is free on a whole car and dearer the worse it is',
-      repairPrice(1) === 0 && repairPrice(0.9) > 0 && repairPrice(0.1) > repairPrice(0.9), `$${repairPrice(0.9)} to $${repairPrice(0)}`);
+    check('garage: a repair is free on a whole car and one price on any other',
+      repairPrice(1) === 0 && repairPrice(0.9) > 0 && repairPrice(0) === repairPrice(0.9), `$${repairPrice(0)}`);
     {
       const had = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
       const set = (raw) => Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: () => raw } });
