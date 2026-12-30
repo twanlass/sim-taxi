@@ -3426,8 +3426,8 @@ if (freeDrive && new URLSearchParams(window.location.search).get('onepush') === 
 if (freeDrive && new URLSearchParams(window.location.search).get('flick') === 'classic') {
   freeDrive.tune.flick = 0;
 }
-// The pilot cuts the river walk's corners over the grass (`CUT_FROM` in game/freedrive.js);
-// `?bankcut=classic` waits for them to open.
+// The pilot cuts across open ground to the street (`CUT_FROM` in game/freedrive.js);
+// `?bankcut=classic` waits for the corner to open.
 if (freeDrive && new URLSearchParams(window.location.search).get('bankcut') === 'classic') {
   freeDrive.tune.bankCut = 0;
 }

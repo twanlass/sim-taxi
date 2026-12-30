@@ -336,12 +336,13 @@ private let WALL_LEAN = 0.15
 private let WALL_NEAR = 0.35
 // The corner pilot, waiting for a corner to open, straightens the nose no faster than this, rad/s.
 private let PILOT_GLIDE = 1.0
-// The river walk's corners are there to cut (`cutBank`): the furthest point of a bridge's lane it can reach
-// straight over the grass, back from the usual look in `CUT_STEP`s, for a bridge within `CUT_REACH`, once
-// that is `CUT_FROM` off the nose.
+// Open ground is there to cut across (`cutAcross`): the furthest point of the exit lane it can reach in a
+// straight line over at least `CUT_GROUND` units that are not road, back from the usual look in `CUT_STEP`s,
+// for a street within `CUT_REACH`, once that is `CUT_FROM` off the nose.
+private let CUT_GROUND = 2.0
 private let CUT_STEP = 1.0
 private let CUT_REACH = 22.0
-private let CUT_FROM = 12 * Double.pi / 180
+private let CUT_FROM = 6 * Double.pi / 180
 
 /// game/freedrive.js `throughTurn`: the turn by which `lane`'s road carries on through a bent
 /// junction (`LANE_THROUGH`), or nil. Bent: a node with a curved lane in or out. (The web also takes a
@@ -482,7 +483,7 @@ struct FreeTuning {
     var onePush = 1.0
     // A flick inside a turn is a small correction (`FLICK_TIME`); 0 is the web's `?flick=classic`.
     var flick = 1.0
-    // The pilot cuts the river walk's corners over the grass (`CUT_FROM`); 0 is the web's `?bankcut=classic`.
+    // The pilot cuts across open ground to the street (`CUT_FROM`); 0 is the web's `?bankcut=classic`.
     var bankCut = 1.0
     var keepHeld = 8.0
 }
@@ -906,7 +907,7 @@ final class FreeDrive {
     private var turnStick: Double? = nil
     private var turnAge = 0.0
     private var flickT = 0.0
-    /// Cutting a bank's corner (`CUT_FROM`): on the grass the bank stays shut to the pilot, and the cut runs on.
+    /// Cutting across open ground (`CUT_FROM`): a river bank stays shut to the pilot, and the cut runs on.
     private var cutting = false
     private var carryOn = 0.0
     private var pushPick: String? = nil
@@ -995,7 +996,7 @@ final class FreeDrive {
     /// Where the corner pilot takes the way to be shut: a wall, or the strip of riverwalk or park beside a
     /// bridge (`BANK_LAND`). That strip is open ground to drive on, but it goes nowhere except the railing,
     /// and a push toward the river with a bridge in reach means the bridge. Not for a car already on it, unless the
-    /// pilot is flying it over (`cutBank`).
+    /// pilot is flying it over (`cutAcross`).
     private func stripAt(_ px: Double, _ pz: Double, _ r: Double) -> Bool {
         guard let k = riverRoadKerbs(), pz > k.z0 + River.DECK_OVERHANG - r, pz < k.z1 - River.DECK_OVERHANG + r else { return false }
         return !River.bridgeLines().contains { i in River.bridgeSpan(i).map { abs(px - $0.cx) < $0.outer - r } ?? false }
@@ -1058,6 +1059,16 @@ final class FreeDrive {
         var a = 0.5
         while a <= own {
             if shut(x + ox * a, z + oz * a, R) { return false }
+            a += 0.5
+        }
+        return true
+    }
+    /// `ownLineOpen` with a river bank as the open ground it is.
+    private func openGround(_ stickYaw: Double, _ speed: Double) -> Bool {
+        let own = max(PILOT_OWN_MIN, speed * PILOT_OWN)
+        var a = 0.5
+        while a <= own {
+            if collider.distance(x + jsCos(stickYaw) * a, z - jsSin(stickYaw) * a) < tune.bodyR + 0.15 { return false }
             a += 0.5
         }
         return true
@@ -1164,22 +1175,24 @@ final class FreeDrive {
         if pilotTurn != nil { laneEase = 0 }
         pilotTurn = nil
     }
-    /// game/freedrive.js `cutBank`: the way over a river bank's open ground onto the nearest bridge ahead
-    /// running `want`, or nil.
-    private func cutBank(_ want: Double, _ look: Double, _ R: Double) -> (x: Double, z: Double, heading: Double)? {
-        guard let banks = riverBanks(), let kerbs = riverRoadKerbs() else { return nil }
+    /// game/freedrive.js `cutAcross`: the way over open ground onto the nearest street ahead running
+    /// `want`, or nil.
+    private func cutAcross(_ want: Double, _ look: Double, _ R: Double) -> (x: Double, z: Double, heading: Double)? {
         var found: LaneSeg? = nil
         var near = CUT_REACH
-        let wx = jsCos(want), wz = jsSin(want), nose = jsCos(yaw)
+        let wx = jsCos(want), wz = -jsSin(want), fx = jsCos(yaw), fz = -jsSin(yaw)
         for k in lanes {
-            if k.bent || wx * k.tx - wz * k.tz < 0.95 { continue }
-            if min(k.az, k.bz) > banks.z0 || max(k.az, k.bz) < banks.z1 { continue }
-            if (k.ax - x) * nose <= 0 || abs(k.ax - x) >= near { continue }
-            near = abs(k.ax - x)
+            if k.bent || wx * k.tx + wz * k.tz < 0.95 { continue }
+            // The lane's line: how far off it the taxi is, and whether that is ahead of it.
+            let off = (k.ax - x) * k.tz - (k.az - z) * k.tx
+            if (off * k.tz) * fx - (off * k.tx) * fz <= 0 || abs(off) >= near { continue }
+            let s = (x - k.ax) * k.tx + (z - k.az) * k.tz
+            if s > jsHypot(k.bx - k.ax, k.bz - k.az) || s < -look { continue }
+            near = abs(off)
             found = k
         }
         guard let c = found else { return nil }
-        let along = max(0, (z - c.az) * c.tz)
+        let along = max(0, (x - c.ax) * c.tx + (z - c.az) * c.tz)
         var l = look - CUT_STEP
         while l > 0 {
             let px = c.ax + c.tx * (along + l)
@@ -1190,23 +1203,23 @@ final class FreeDrive {
             let heading = jsAtan2(-dz, dx)
             if !cutting && abs(freeWrap(heading - yaw)) < CUT_FROM { return nil }
             var open = true
-            var bank = false
+            var ground = 0.0
             var a = 0.5
             while a < d && open {
                 let qx = x + dx * a / d
                 let qz = z + dz * a / d
                 open = collider.distance(qx, qz) >= R
-                if !bank { bank = ((qz > kerbs.z0 && qz < banks.z0) || (qz > banks.z1 && qz < kerbs.z1)) && collider.roadDepth(qx, qz) < 0 }
+                if collider.roadDepth(qx, qz) < 0 { ground += 0.5 }
                 a += 0.5
             }
-            if open { return bank ? (px, pz, heading) : nil }
+            if open { return cutting || ground >= CUT_GROUND ? (px, pz, heading) : nil }
             l -= CUT_STEP
         }
         return nil
     }
-    /// Steers the way over the bank (`cutBank`), or nil with none.
+    /// Steers the way across (`cutAcross`), or nil with none.
     private func flyCut(_ want: Double, _ stickYaw: Double, _ look: Double) -> (heading: Double, vmax: Double, hold: Bool, cut: Bool)? {
-        guard let cut = cutBank(want, look, tune.bodyR + 0.15) else { return nil }
+        guard let cut = cutAcross(want, look, tune.bodyR + 0.15) else { return nil }
         debug.pilot = FreeDebug.Pilot(ax: cut.x, az: cut.z, hold: false)
         pilotWant = want
         // No further round than the thumb: a push for the diagonal is a cut of its own.
@@ -1327,6 +1340,7 @@ final class FreeDrive {
             // Nor pinned against a wall (`WALL_SQUARE`).
             if tune.wallHold != 0 && against { return nil }
             if tune.bankCut != 0, let cut = flyCut(want, stickYaw, look) { return cut }
+            if tune.bankCut != 0 && openGround(stickYaw, speed) { return nil }
             debug.pilot = FreeDebug.Pilot(ax: ax, az: az, hold: true)
             pilotWant = want
             return (streetYaw(yaw), Double.infinity, true, false)

@@ -2701,6 +2701,31 @@ if (SANDBAR) {
     }
     return { held, hit, there: c.z <= 12 };
   };
+  // And an ordinary corner, a building on it: over its pavement (Tyler, 2026-12-30: "We shouldn't be stuck to the road").
+  const over = (into, out, tune) => {
+    const lane = (id) => { const l = cityNetwork().laneById.get(id); const a = l.path.at(0); const b = l.path.at(l.length); return { a, b, yaw: Math.atan2(-(b.z - a.z), b.x - a.x) }; };
+    const i = lane(into);
+    const o = lane(out);
+    const c = { x: 0, z: 0, yaw: 0, v: SPEED, travelled: 0 };
+    let yaw = i.yaw;
+    const drive = createFreeDrive({ taxi: c, toScreen, live: () => true, stick: () => { const h = headingToStick(yaw, toScreen, 0); const l = Math.hypot(h.x, h.y); return { dx: (h.x / l) * 48, dy: (h.y / l) * 48, len: 48 }; },
+      boxes, posts, capsules, gasHeld: () => true, locoHeld: () => false, tune: { ...FREE_TUNING, bigAir: 0, ...tune } });
+    drive.update(STEP);
+    drive.place(i.b.x - Math.cos(i.yaw) * 18, i.b.z + Math.sin(i.yaw) * 18, i.yaw);
+    c.v = 16;
+    let held = 0;
+    let hit = 0;
+    for (let k = 0; k < 120; k++) {
+      if (k && (i.b.x - c.x) * Math.cos(i.yaw) - (i.b.z - c.z) * Math.sin(i.yaw) <= 12) yaw = o.yaw;
+      drive.update(STEP);
+      held += drive.debug.pilot?.hold ? 1 : 0;
+      hit += c.freeContact ? 1 : 0;
+    }
+    return { held, hit, there: Math.abs(Math.atan2(Math.sin(c.yaw - o.yaw), Math.cos(c.yaw - o.yaw))) < 0.2 };
+  };
+  const corners = [['1,2-2,2:f', '2,2-2,3:f'], ['0,2-1,2:r', '0,1-0,2:r'], ['4,2-5,2:f', '5,2-5,3:f']].map(([a, b]) => [over(a, b), over(a, b, { bankCut: 0 })]);
+  check('push: a city corner pushed for early is cut over its pavement', corners.every(([now, was]) => now.there && now.held <= 4 && now.hit === 0 && was.held > 20),
+    `held ${corners.map(([now]) => now.held).join('/')} frames, ${corners.map(([, was]) => was.held).join('/')} with ?bankcut=classic; walls ${corners.map(([now]) => now.hit).join('/')}`);
   const tries = [1, 2, 4].flatMap((i) => [0, 6, 9].map((early) => [cut(i, early), cut(i, early, { bankCut: 0 })]));
   check('push: a bridge pushed for early is cut to over the river walk', tries.every(([now]) => now.there && now.held <= 8 && now.hit <= 3) && tries.some(([, was]) => was.held > 20),
     `held ${tries.map(([now]) => now.held).join('/')} frames, ${tries.map(([, was]) => was.held).join('/')} with ?bankcut=classic; walls ${tries.map(([now]) => now.hit).join('/')}`);
