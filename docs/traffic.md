@@ -2720,7 +2720,9 @@ existing flatbed truck. But make the bed tilted like a ramp (like a flat bed tow
 **Two a city, in the same place all run**, off the city seed, so they can be learned and planned for.
 `planRampTrucks` wants an ordinary two-way street (not a bridge) of 13 units or more, a built or
 park block beside it (landmarks have driveways and queues), the whole truck in the camera's sight,
-and a straight exit onto a street long enough to come down in. They stand at least 45 apart, and the
+and a straight exit onto a street long enough to come down in. They stand at least 45 apart and never two on one road, either side of it (`sameRoad`; Tyler,
+2026-12-29: "Two on one road is to many"), nor at the drawbridge's own corners, where the barrier arms
+stand and the bridge is already the jump. The
 ring road is used only when the inside of the city has no room. They always face up-screen (-X or
 -Z): the bed climbs at 27 degrees and the camera looks down at 33, so from the front there is only a
 sliver of it.

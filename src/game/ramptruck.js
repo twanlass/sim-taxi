@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { cityNetwork } from '../city/roadnet.js';
 import { isRiverGap } from '../city/grid.js';
+import { drawbridgeLine } from '../city/river.js';
 import { propMaterial } from '../util/geo.js';
 import { markOccluder } from './ssao.js';
 import { sightlineClear } from './sightline.js';
@@ -35,6 +36,7 @@ export const RAMPTRUCK_MODE = PARAM === 'classic' ? 'classic' : 'on';
 
 const COUNT = 2;
 const MIN_SEP = 45;            // two blocks apart
+const SAME_ROAD = 14;          // an arterial is 12 kerb to kerb, the next road over is 23.3 away
 /** The ramp's toe, along the lane. Behind it the cones, in front of the truck a clear corner. */
 export const TOE_S = 2.6;
 const MIN_LANE = 13;           // 13.5 on an ordinary street; one beside an arterial is shorter
@@ -60,11 +62,16 @@ export function planRampTrucks(rng, blocks, { keepOut = [] } = {}) {
   if (RAMPTRUCK_MODE === 'classic') return [];
   const net = cityNetwork();
   const candidates = [];
+  const span = drawbridgeLine();
+  const atDrawbridge = (n) => n.gi === span && (isRiverGap(n.gj) || isRiverGap(n.gj - 1));
   for (const lane of net.lanes) {
     if (lane.degenerate || lane.path?.kind !== 'line' || lane.edge.oneway || lane.length < MIN_LANE) continue;
     const a = net.nodeById.get(lane.edge.a);
     const b = net.nodeById.get(lane.edge.b);
     if (!a || !b || (a.gi === b.gi && isRiverGap(Math.min(a.gj, b.gj)))) continue;
+    // Not at the drawbridge's own corners: the barrier arms and pillars stand there, and the bridge is
+    // already that junction's jump. The truck Tyler circled to remove stood with its cones at one.
+    if (atDrawbridge(a) || atDrawbridge(b)) continue;
     const t = lane.path.tangentAt(0);
     const dx = Math.round(t.x);
     const dz = Math.round(t.z);
@@ -115,11 +122,19 @@ export function planRampTrucks(rng, blocks, { keepOut = [] } = {}) {
   const out = [];
   for (const c of candidates) {
     if (out.length >= COUNT) break;
-    if (out.some((o) => Math.hypot(o.x - c.x, o.z - c.z) < MIN_SEP || o.beyond === c.lane || c.beyond === o.lane)) continue;
+    // Never two on one road, either side of it, however far apart: "Two on one road is to many" (Tyler,
+    // 2026-12-29, of two on the same street three blocks apart). Trucks only stand on straight lanes on
+    // the grid's axes, so one road is one line, and both its lanes are within SAME_ROAD of it.
+    if (out.some((o) => Math.hypot(o.x - c.x, o.z - c.z) < MIN_SEP || o.beyond === c.lane || c.beyond === o.lane
+      || sameRoad(o, c))) continue;
     out.push(c);
   }
   return out;
 }
+
+/** Two trucks on one street: parked along the same axis, on the same line across it. */
+export const sameRoad = (a, b) => (a.dx !== 0) === (b.dx !== 0)
+  && Math.abs(a.dx !== 0 ? a.z - b.z : a.x - b.x) < SAME_ROAD;
 
 /** What free driving launches off (`ramps` in game/freedrive.js). */
 export const rampTruckLaunches = (plan) => plan.map((p) => ({
