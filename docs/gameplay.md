@@ -5963,6 +5963,9 @@ in one wider frame, the thrill seeker is the toaster, the celebrity the TV, a ro
 taxi is doing into a pose: they look about, lean out of corners, throw their arms up on Loco and in the air (the crop pulls
 back for the hands), and flinch and scowl at a hit. It is a small WebGL canvas like the cargo box's, with lights of its own
 so a face reads at midnight; the black line round each figure is the same mesh drawn eight times in black a pixel or two off.
+Getting out takes 0.66 s (`exitLift`, `exitDisc`; Tyler, 2026-12-30: "avatar pops up then down and out and circle frame radius
+shrinks to 0 center center"): they hop, drop below the frame, and the disc closes on its own middle while a load beside them
+slides over. Somebody getting in meanwhile cuts it short for their own entrance; under reduced motion there is none.
 `?riderchip=classic` keeps the flat glyph they wore on the kerb.
 
 **The extra life** (`life`, `game/extralife.js`; Tyler, 2026-12-27: "like a ghost version of you is dying and going to

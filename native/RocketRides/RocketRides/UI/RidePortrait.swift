@@ -16,9 +16,22 @@ enum RidePortrait {
     static let on = UserDefaults.standard.string(forKey: "riderchip") != "classic" && !PEOPLE_CLASSIC
 
     /// The frame inside the disc's black line by how many are in it, and the crop's room over and beside it: the web's.
-    static let DISC: CGFloat = 52, WIDTHS: [CGFloat] = [52, 76, 94], RISE: CGFloat = 12, SPARE: CGFloat = 21, SIDE: CGFloat = 9
+    static let DISC: CGFloat = 52, WIDTHS: [CGFloat] = [52, 76, 94], RISE: CGFloat = 12, SPARE: CGFloat = 38, SIDE: CGFloat = 9
     static let TALL = DISC + RISE + SPARE
     static let BORDER: CGFloat = 2, LINE = 1.6, ENTER = 0.45
+    /// Getting out: up by HOP of the frame, gone below it, and the disc closing on its own middle from before they are out.
+    static let EXIT = 0.66, EXIT_UP = 0.17, EXIT_DOWN = 0.33, EXIT_CLOSE = 0.3, HOP = 0.26, OUT = 1.5
+    /// How far a rider getting out is over their seat, in frames, `t` seconds in.
+    static func exitLift(_ t: Double) -> Double {
+        if t < EXIT_UP { return HOP * sin(max(0, t / EXIT_UP) * .pi / 2) }
+        let k = min(1, (t - EXIT_UP) / EXIT_DOWN)
+        return HOP - (HOP + OUT) * k * k
+    }
+    /// The disc's size as it closes: a small swell, then nothing.
+    static func exitDisc(_ t: Double) -> Double {
+        let k = blockClamp((t - EXIT_CLOSE) / (EXIT - EXIT_CLOSE))
+        return 1 - k * k * (2.7 * k - 1.7)
+    }
     static func width(_ count: Int) -> CGFloat { WIDTHS[min(3, max(1, count)) - 1] }
     /// Where each of a group stands, back to front: across, up, in the crop's own half-heights.
     static let SPOTS: [[(x: Double, y: Double)]] = [
@@ -65,15 +78,22 @@ final class RidePortraitLive {
     private(set) var feel = RidePortrait.Feel()
     /// When they got in.
     private(set) var since = 0.0
+    /// When they got out, until somebody else gets in, and whether the outro is over.
+    private(set) var leftAt: Double?
+    var gone: Bool { leftAt.map { CACurrentMediaTime() - $0 >= RidePortrait.EXIT || UIAccessibility.isReduceMotionEnabled } ?? looks.isEmpty }
     private var last = 0.0
     private var yaw: Double?, hp: Double?
 
     /// `looks` is empty with the seat empty.
     func feed(_ next: [PersonLook], yaw at: Double, speed: Double, loco: Bool, air: Double, hp left: Double) {
         let now = CACurrentMediaTime()
-        // The last of them stay in the frame while it fades.
-        if next.isEmpty { yaw = nil; return }
-        if yaw == nil { since = now; feel = .init(); hp = nil }
+        // The last of them stay in the frame for the outro.
+        if next.isEmpty {
+            if yaw != nil { leftAt = now }
+            yaw = nil
+            return
+        }
+        if yaw == nil { since = now; leftAt = nil; feel = .init(); hp = nil; last = now - 1.0 / 60 }
         looks = next
         let dt = min(0.1, now - last)
         last = now
@@ -231,7 +251,8 @@ final class RidePortraitRenderer {
             }
             let up = blockOver(((now - live.since) - Double(k) * 0.09) / RidePortrait.ENTER)
             view.across = Float(seat.x)
-            view.drop = Float(seat.home - seat.drop * (1 - up))
+            let lift = live.leftAt.map { RidePortrait.exitLift(now - $0 - Double(k) * 0.04) } ?? 0
+            view.drop = Float(seat.home - seat.drop * (1 - up - lift))
             // Each has a third of the depth to themselves, the ones behind the far third.
             let near = Double(seats.count - 1 - k) / 3
             encoder.setViewport(MTLViewport(originX: 0, originY: 0, width: Double(w), height: Double(h), znear: near, zfar: near + 1.0 / 3))
@@ -300,34 +321,49 @@ struct RidePortraitView: View {
     var live: RidePortraitLive
     var count: Int
     var color: Color
+    /// When they got out: the disc closes on its own middle, riders and all.
+    var leftAt: Double?
 
     var body: some View {
+        TimelineView(.animation(minimumInterval: nil, paused: leftAt == nil)) { tick in
+            let t = out(tick.date)
+            portrait(t.map { max(0, RidePortrait.exitLift($0)) * Double(RidePortrait.DISC + RidePortrait.RISE) } ?? 0)
+                .scaleEffect(max(0.001, t.map(RidePortrait.exitDisc) ?? 1))
+        }
+    }
+    private func out(_: Date) -> Double? { leftAt.map { CACurrentMediaTime() - $0 } }
+
+    private func portrait(_ lift: Double) -> some View {
         let w = RidePortrait.width(count), b = RidePortrait.BORDER
-        ZStack(alignment: .bottom) {
+        return ZStack(alignment: .bottom) {
             Capsule().fill(.black).frame(width: w + b * 2, height: RidePortrait.DISC + b * 2)
                 // The disc's alone: a shadow under the riders would be worked out again for every frame they draw.
                 .shadow(color: Color(rgb: 20, 40, 55, 0.65), radius: 3, x: 0, y: 2)
             Capsule().fill(color).frame(width: w, height: RidePortrait.DISC).padding(.bottom, b)
             RidePortraitCanvas(live: live)
                 .frame(width: w + RidePortrait.SIDE * 2, height: RidePortrait.TALL)
-                .clipShape(Crop())
+                .clipShape(Crop(lift: CGFloat(lift)))
                 .padding(.bottom, b)
         }
         .frame(width: w + b * 2, height: RidePortrait.DISC + b * 2, alignment: .bottom)
     }
 
+    /// Open above the disc's middle, its own edge below. `lift` higher while they hop, or their elbows clear the edge with them.
     private struct Crop: Shape {
+        var lift: CGFloat
         func path(in r: CGRect) -> Path {
             let R = RidePortrait.DISC / 2, x0 = r.minX + RidePortrait.SIDE, x1 = r.maxX - RidePortrait.SIDE, y = r.maxY - R
             var p = Path()
             p.move(to: CGPoint(x: r.minX, y: r.minY))
             p.addLine(to: CGPoint(x: r.maxX, y: r.minY))
-            p.addLine(to: CGPoint(x: r.maxX, y: y))
+            p.addLine(to: CGPoint(x: r.maxX, y: y - lift))
+            p.addLine(to: CGPoint(x: x1, y: y - lift))
             p.addLine(to: CGPoint(x: x1, y: y))
             p.addArc(center: CGPoint(x: x1 - R, y: y), radius: R, startAngle: .degrees(0), endAngle: .degrees(90), clockwise: false)
             p.addLine(to: CGPoint(x: x0 + R, y: r.maxY))
             p.addArc(center: CGPoint(x: x0 + R, y: y), radius: R, startAngle: .degrees(90), endAngle: .degrees(180), clockwise: false)
-            p.addLine(to: CGPoint(x: r.minX, y: y))
+            p.addLine(to: CGPoint(x: x0, y: y - lift))
+            p.addLine(to: CGPoint(x: r.minX, y: y - lift))
             p.closeSubpath()
             return p
         }
