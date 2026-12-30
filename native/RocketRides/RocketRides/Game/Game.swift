@@ -619,7 +619,7 @@ final class Game {
             let worn = own.wearOut("bench \(no)")
             room.open(ShopVisit(cash: 600, parts: own.parts(), offer: show(own.offer("bench \(no)", rng)), health: 0.5, flat: nil, worn: worn),
                       ShopTill(onPay: { own.fit($0) }, onReroll: { _ in show(own.reroll(rng)) }, onLeave: visit, onFail: {},
-                               onLesson: { $0.contains("tyres") && UserDefaults.standard.string(forKey: "driftpage") != "classic" }))
+                               onLesson: { $0.filter { PartsWire.hasLesson($0) } }))
         }
         visit()
     }
@@ -629,7 +629,7 @@ final class Game {
         shopOpen = true
         onSound?(.still)
         var inside = till
-        inside.onLesson = { [unowned self] in parts?.driftLesson($0) ?? false }
+        inside.onLesson = { [unowned self] in parts?.shopLesson($0) ?? [] }
         inside.onLeave = { [unowned self] in
             self.shopOpen = false
             self.onGarage?(false)

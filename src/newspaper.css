@@ -229,7 +229,7 @@ body:is(.strips-up, .shift-due) :is(#pause, #item-slot, #rider-finder-stack, #ta
 #run-end .press-stage.is-tall .paper-choices { left: 0; right: 0; bottom: 0; justify-content: center; gap: 20px; }
 .is-tall .paper-choices button { width: 150px; height: 52px; }
 
-/* A move the garage has just sold (game/driftpage.js): the same page over the shop, with steps for a story. */
+/* What the garage has just sold is for (game/shoppage.js): the same page over the shop, with steps for a story. */
 .paper-over { position: absolute; inset: 0; z-index: 2000; overflow: hidden; touch-action: none; cursor: pointer; }
 .paper-over > .paper-dim { animation: paper-city 0.35s ease-out both; }
 .paper-over .paper { top: 14px; }

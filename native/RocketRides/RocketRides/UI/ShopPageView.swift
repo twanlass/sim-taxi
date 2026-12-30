@@ -1,18 +1,38 @@
-// game/driftpage.js: what the chrome wheels are for, on the front page of The Daily Fare. The garage goes dim as
-// they are paid for and the paper spins in with the drift boost on it, a clip of the move and its three steps,
-// until a tap. When it comes up is GarageRoom's (`teach`), whether it does is PartsWire's (`driftLesson`).
+// game/shoppage.js: what a part just bought is for, on the front page of The Daily Fare: the chrome wheels, and the two
+// items the player sets off. The garage goes dim and the paper spins in with a clip of it in use and three steps,
+// until a tap. When it comes up is GarageRoom's (`teach`), whether it does is PartsWire's (`shopLesson`).
 import SwiftUI
 import UIKit
 import ImageIO
 
-enum DriftPage {
-    static let HEADLINE = "NEW MOVE: DRIFT BOOST"
+struct ShopPage {
+    var clip: String, headline: String
     /// `*` round what the yellow marker is drawn over.
-    static let LINE = "Your new *Chromies* do more than shine."
-    static let STEPS = ["Brake into a corner", "Slide it round", "Hit the gas for a *boost*"]
+    var line: String, steps: [String]
+    /// The headline as it is said, not in capitals.
+    var spoken: String
+
+    #if os(tvOS)
+    private static let TAP = "*Press*"
+    #else
+    private static let TAP = "*Tap*"
+    #endif
+    /// By part.
+    static let ALL: [String: ShopPage] = [
+        "tyres": ShopPage(clip: "hud/drift-boost.webp", headline: "NEW MOVE: DRIFT BOOST", line: "Your new *Chromies* do more than shine.",
+                          steps: ["Brake into a corner", "Slide it round", "Hit the gas for a *boost*"], spoken: "New move: drift boost."),
+        "oil": ShopPage(clip: "hud/oil-slick.webp", headline: "NEW ITEM: OIL SLICK", line: "One use. Save it for a cop on your tail.",
+                        steps: ["\(TAP) the oil button", "Oil pours out behind you", "Cops spin out"], spoken: "New item: oil slick."),
+        "siren": ShopPage(clip: "hud/fake-siren.webp", headline: "NEW ITEM: FAKE BACON", line: "One use. It lasts 10 seconds.",
+                          steps: ["\(TAP) the siren button", "Traffic pulls over", "Cops stop chasing you"], spoken: "New item: fake bacon."),
+    ]
+    var label: String {
+        spoken + " " + line.replacingOccurrences(of: "*", with: "") + " " + steps.map { $0.replacingOccurrences(of: "*", with: "") }.joined(separator: ", ") + "."
+    }
 }
 
-struct DriftPageView: View {
+struct ShopPageView: View {
+    var news: ShopPage
     var layout: HUDLayout
     /// A tap; the deck knows whether the page is down yet.
     var tap: () -> Void
@@ -35,7 +55,7 @@ struct DriftPageView: View {
         .contentShape(Rectangle())
         .onTapGesture(perform: tap)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("New move: drift boost. Your new Chromies do more than shine. Brake into a corner, slide it round, hit the gas for a boost.")
+        .accessibilityLabel(news.label)
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { tap() }
     }
@@ -43,7 +63,7 @@ struct DriftPageView: View {
     @ViewBuilder private func page(_ ms: Double, _ s: PressStage) -> some View {
         let k = s.k
         if s.tall {
-            let head = FrontPage.headlineLines(DriftPage.HEADLINE, size: 60 * k, width: 318 * k)
+            let head = FrontPage.headlineLines(news.headline, size: 60 * k, width: 318 * k)
             VStack(alignment: .leading, spacing: 0) {
                 masthead(k)
                 VStack(alignment: .leading, spacing: 0) {
@@ -58,7 +78,7 @@ struct DriftPageView: View {
         } else {
             VStack(alignment: .leading, spacing: 0) {
                 masthead(k)
-                PressLine(DriftPage.HEADLINE, .headline, Press.fit(DriftPage.HEADLINE, 70 * k, width: 642 * k), 77 * k)
+                PressLine(news.headline, .headline, Press.fit(news.headline, 70 * k, width: 642 * k), 77 * k)
                     .padding(.top, 3 * k)
                 HStack(alignment: .top, spacing: 18 * k) {
                     clip(280 * k, 148 * k)
@@ -84,7 +104,7 @@ struct DriftPageView: View {
     }
 
     private func clip(_ w: CGFloat, _ h: CGFloat) -> some View {
-        LoopingClip(file: "hud/drift-boost.webp")
+        LoopingClip(file: news.clip)
             .frame(width: w, height: h)
             .background(Color(hex: Press.fold))
             .clipped()
@@ -93,8 +113,8 @@ struct DriftPageView: View {
     private func story(_ ms: Double, _ s: PressStage) -> some View {
         let k = s.k, gap: CGFloat = (s.tall ? 8 : 5) * k
         return VStack(alignment: .leading, spacing: 0) {
-            marked(DriftPage.LINE, .game((s.tall ? 16 : 15) * k, 500), (s.tall ? 21 : 19) * k, ms - 1100, k)
-            ForEach(Array(DriftPage.STEPS.enumerated()), id: \.offset) { i, text in
+            marked(news.line, .game((s.tall ? 16 : 15) * k, 500), (s.tall ? 21 : 19) * k, ms - 1100, k)
+            ForEach(Array(news.steps.enumerated()), id: \.offset) { i, text in
                 Rectangle().frame(height: 2 * k).padding(.top, gap)
                 HStack(spacing: 10 * k) {
                     PressLine("\(i + 1)", .headline, 18 * k, 26 * k)

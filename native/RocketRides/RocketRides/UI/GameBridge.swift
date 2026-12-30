@@ -179,7 +179,7 @@ extension GameUI {
         #if os(tvOS)
         deck.byPad = true       // Platform/Gamepad.swift works it
         #endif
-        deck.onCover = { [weak self] up in self?.model.driftPage = up }
+        deck.onCover = { [weak self] part in self?.model.shopPage = part }
         game.garageMenu = deck
         game.onGarage = { [weak self] up in self?.model.garage = up ? deck : nil }
         game.cutToBlack = { [weak self] atBlack in if self?.model.cut(atBlack) != true { atBlack() } }

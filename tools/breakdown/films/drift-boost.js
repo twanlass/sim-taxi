@@ -1,6 +1,6 @@
 /**
- * The clip on the garage's drift boost page (game/driftpage.js): one corner on the chrome wheels, the brake held
- * through it and the gas after. tools/driftclip.mjs films it and makes the picture both games ship.
+ * The clip on the garage's drift boost page (game/shoppage.js): one corner on the chrome wheels, the brake held
+ * through it and the gas after. tools/shopclip.mjs films it and makes the picture both games ship.
  *
  * The camera stands still, close, with the whole corner in it: the taxi drives in at the right and is shot out at the left,
  * so the clip loops without a jump, the arc is what is seen, and the street costs the file one frame.

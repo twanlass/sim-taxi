@@ -125,8 +125,8 @@ struct GameOverlay: View {
                 .allowsHitTesting(model.garage == nil && !model.reelFull)
                 .accessibilityHidden(model.garage != nil)
                 if let deck = model.garage {
-                    GarageMenuHost(deck: deck).accessibilityHidden(model.driftPage)
-                    if model.driftPage { DriftPageView(layout: layout) { deck.read() } }
+                    GarageMenuHost(deck: deck).accessibilityHidden(model.shopPage != nil)
+                    if let part = model.shopPage, let news = ShopPage.ALL[part] { ShopPageView(news: news, layout: layout) { deck.read() }.id(part) }
                 }
                 if model.reelFull { ReelFullView(layout: layout, actions: actions) }
                 ReelSharePanel(share: ReelShare.shared, layout: layout)

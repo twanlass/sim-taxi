@@ -185,7 +185,7 @@ import { createFlatbed } from './game/flatbed.js';
 import { createBoxSpill, boxesFor } from './game/boxspill.js';
 import { showRunEnd } from './game/runend.js';
 import { showFrontPage, PHOTO_W, PHOTO_H } from './game/frontpage.js';
-import { showDriftPage, warmDriftPage } from './game/driftpage.js';
+import { SHOP_PAGES, showShopPage, warmShopPage } from './game/shoppage.js';
 import { headlineFor, CLOSE as CLOSE_MISS } from './game/headlines.js';
 import { createPrinter, loadPressFonts } from './game/newsprint.js';
 import { createShiftStrips, freshFor } from './game/shiftstrips.js';
@@ -1711,16 +1711,29 @@ const gasBoost = new URLSearchParams(window.location.search).get('gasboost') !==
 // The drift's boost needs the chrome wheels (Tyler, 2026-12-28). `?driftboost=classic` pays it to every taxi, and
 // so does `?garage=classic`, which has no shop to buy them in.
 const driftBoostFree = !garageShopOn || new URLSearchParams(window.location.search).get('driftboost') === 'classic';
-// The page that says what the chrome wheels do, as they are bought (game/driftpage.js): once a run (the coordinator's
+// The page that says what the chrome wheels do, as they are bought (game/shoppage.js): once a run (the coordinator's
 // call, unanswered by Tyler, 2026-12-29). Not where they change nothing: every drift pays, or the taxi drives by the
 // route, whose drift never asked for the wheels. `?driftpage=classic` buys them with nothing said.
 const driftPageOn = steerFree && !driftBoostFree && new URLSearchParams(window.location.search).get('driftpage') !== 'classic';
 let driftTaught = false;
-const driftLesson = (ids) => {
-  if (!driftPageOn || driftTaught || !ids.includes('tyres')) return null;
-  driftTaught = true;
-  return showDriftPage;
-};
+// And the two items the player taps: the first time each is ever bought on this device, so nobody has to read it twice
+// (the coordinator's suggestion, 2026-12-30). `?itemhelp=classic` buys them with nothing said.
+const itemPagesOn = new URLSearchParams(window.location.search).get('itemhelp') !== 'classic';
+const ITEMS_TAUGHT = 'simtaxi.itemstaught';
+const itemsTaught = new Set((() => {
+  try { return JSON.parse(weekStore?.getItem(ITEMS_TAUGHT) ?? '[]'); } catch { return []; }
+})());
+/** Which parts still have their page to come. */
+const lessonDue = (id) => (id === 'tyres' ? driftPageOn && !driftTaught : itemPagesOn && id in SHOP_PAGES && !itemsTaught.has(id));
+/** The pages to show for what was just bought, one after another (`onLesson`, game/garageroom.js). */
+const shopLesson = (ids, save = true) => ids.filter(lessonDue).map((id) => {
+  if (id === 'tyres') driftTaught = true;
+  else {
+    itemsTaught.add(id);
+    if (save) try { weekStore?.setItem(ITEMS_TAUGHT, JSON.stringify([...itemsTaught])); } catch { /* shown again next time */ }
+  }
+  return (parent, on) => showShopPage(id, parent, on);
+});
 /** What the taxi drives by this moment: the parts bolted on, and what is in the tank. */
 const taxiGear = () => {
   const gear = driftBoostFree ? { ...garageParts.gear(), kick: true } : garageParts.gear();
@@ -2307,9 +2320,9 @@ function shopBench() {
     cash: 600, parts: parts.parts(), offer: parts.offer(`bench ${garageVisits}`, shopRng), health: 0.5, no: 417 + garageVisits++, worn,
   }, {
     onPay: (ids) => parts.fit(ids.filter((id) => id !== REPAIR_ID)),
-    onLesson: driftLesson,
+    onLesson: (ids) => shopLesson(ids, false),
     onReroll: () => parts.reroll(shopRng),
-    onLeave: () => { parts.load(false); driftTaught = false; visit(); },
+    onLeave: () => { parts.load(false); driftTaught = false; itemsTaught.clear(); visit(); },
   });
   visit();
 }
@@ -2364,19 +2377,19 @@ const depotRun = garage && !shot
             if (worn.length) wearParts();
             open(worn);
           };
-          if (driftPageOn && !driftTaught) warmDriftPage();
+          const dealt = (offer) => { offer.ids.filter(lessonDue).forEach(warmShopPage); return offer; };
           const open = (worn) => garageShop.open({
             worn,
             cash: bankedCash() + fares.state.money,
             parts: garageParts.parts(),
-            offer: garageParts.offer(shopBreak(), shopRng),
+            offer: dealt(garageParts.offer(shopBreak(), shopRng)),
             health,
             day: today?.name ?? 'Today',
             no: 417 + garageVisits++,
           }, {
             onPay: buy,
-            onLesson: driftLesson,
-            onReroll: (price) => { bought = true; bill += payGarage(price); return garageParts.reroll(shopRng); },
+            onLesson: shopLesson,
+            onReroll: (price) => { bought = true; bill += payGarage(price); return dealt(garageParts.reroll(shopRng)); },
             onLeave: out,
             // No room to show: the garage does what it did before it had one.
             onFail: () => { if (health < 1) buy([REPAIR_ID]); out(); },

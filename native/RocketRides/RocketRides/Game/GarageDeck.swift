@@ -108,8 +108,8 @@ final class GarageDeck: GarageMenu {
     /// came up. It does not hear a tap before it is down.
     private var covered: (tapped: () -> Void, at: Double)?
     static let LESSON_READY = 1.0
-    /// It has come up, or gone (UI/DriftPageView.swift).
-    var onCover: (Bool) -> Void = { _ in }
+    /// It has come up, by the part it is about, or gone (UI/ShopPageView.swift).
+    var onCover: (String?) -> Void = { _ in }
     /// What the counter reads, and whether it is running down.
     private(set) var cash = 0.0, counting = false
     /// How much of the counter, Exit and the button there is; and of the ring, lit up while a card is over it.
@@ -464,20 +464,20 @@ final class GarageDeck: GarageMenu {
     // MARK: The room's calls
 
     var held: Bool { drag != nil }
-    func cover(_ tapped: (() -> Void)?) {
-        guard tapped != nil || covered != nil else { return }
-        covered = tapped.map { ($0, clock) }
-        if tapped != nil {
+    func cover(_ part: String?, _ tapped: @escaping () -> Void) {
+        guard part != nil || covered != nil else { return }
+        covered = part.map { _ in (tapped, clock) }
+        if part != nil {
             drag?.card?.held = false
             drag = nil
             near = false
         }
-        onCover(tapped != nil)
+        onCover(part)
     }
     /// A tap on the page, or a button.
     func read() {
         guard let page = covered, clock - page.at >= GarageDeck.LESSON_READY else { return }
-        cover(nil)
+        cover(nil) {}
         page.tapped()
     }
 
