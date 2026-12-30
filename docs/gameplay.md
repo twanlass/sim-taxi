@@ -5773,8 +5773,8 @@ frame it stands at the pump (`serveOnArrival`). There is no pump sound yet; that
 
 A visit to the garage goes **inside** (Tyler, 2026-12-22). The taxi drives in and the door comes down
 as it always did; then the screen cuts to black and the player is in the shop, with the taxi on a lift
-on the right and **a deck of upgrade cards on the left** (Tyler, 2026-12-25). A card swiped right goes on the
-taxi, one swiped left goes to the bottom of the deck, and **Buy** buys everything that is on. **Exit** (or Escape,
+on the right and **a deck of upgrade cards on the left** (Tyler, 2026-12-25). A card tapped or swiped up goes on the
+taxi, one swiped left goes to the bottom of the deck, a swipe right brings the last one back, and **Buy** buys everything that is on. **Exit** (or Escape,
 or a pad's right button) sends the taxi back out, after [the next shift's strips](#between-shifts) if anything was bought.
 Anything tried on but not paid for comes off. `?garage=classic` is the visit without the room: the flat $25 repair
 [below](#repairs-at-the-depot), damaged cars only.
@@ -5813,7 +5813,7 @@ They stay on for the run, but for the three strongest, which [wear out in one sh
 
 **The repair is in every hand** (Tyler, 2026-12-30), damaged or not. It is the top card of a damaged taxi's. A whole
 taxi's waits behind the three parts, before the pack: "Not a scratch on it", **OK** on the tag where the price goes,
-and a swipe right only shakes it. Once bought it is gone for that visit.
+and a tap or a swipe up only shakes it. Once bought it is gone for that visit.
 
 The stock and the draw are `game/upgrades.js`, with the reasons for each effect's shape. What matters:
 
@@ -5928,9 +5928,11 @@ Opening it costs no load: its shaders are linked with the rest at boot (`warm`).
   outline is off in here, or it would draw the car through all of it.
 - **The menu is a deck of cards** (`game/garagecards.js`; Tyler, 2026-12-25, picked from nine touch prototypes),
   page elements over the picture: a stack on the left with one card on top, its price on a tag over the picture.
-  **Left sends the top card to the bottom of the stack, right puts it on the taxi**, past `REACH` or as a flick.
-  Past it the part is already going on; pulled back, it comes off. There is no swipe
-  back: the deck loops, and the one that was tried "makes it too hard to select a card and apply it".
+  **Left sends the top card to the bottom of the stack, right brings the last one back, and a tap or a swipe up
+  puts it on the taxi** (`SWIPE_UP`; Tyler, 2026-12-30), past `REACH` or as a flick.
+  Pulled up past it the part is already going on; pulled back, it comes off. Until 2026-12-30 a swipe right put the
+  card on and nothing went back (`?shopswipe=classic`): a swipe back tried then "makes it too hard to select a card
+  and apply it", which held only while the two shared a direction.
 - **Nothing is charged until Buy.** What is on the taxi stands small beside the button with the total, a tap puts
   one back, and any number are paid for at once. The button is the Shop button's torn yellow scrap (`SCRAP` in
   `game/garagecards.js`; Tyler's board, 2026-12-29), longer for a longer total; over your cash its words go red and a
@@ -5947,7 +5949,7 @@ Opening it costs no load: its shaders are linked with the rest at boot (`warm`).
   `assets/hud/drift-boost.webp`. `?driftpage=classic` buys them with nothing said.
 - **What you can't afford says so** (Tyler, 2026-12-29: "make it clear you can't buy stuff when the cost is higher than
   your cash balance"): its price is red, counting what is already on the taxi (`missing` in `game/garagecards.js`).
-  Pulled right it drags heavy and stops short of the taxi (`HEAVY`), then the card and the counter shake and the counter
+  Pulled up it drags heavy and stops short (`HEAVY`), then the card and the counter shake and the counter
   goes red for a moment. It names no sum ("too much info"). The card is not grayed out: wanting it is the reason to play another shift.
 - **A part goes on where it can be seen** (Tyler, 2026-12-28): the taxi turns the part's place to the camera first
   (`ANGLE` in `game/garageroom.js`), and only then does the part come down.

@@ -9,8 +9,9 @@ import { PALETTE } from '../palette.js';
 /**
  * The garage's menu as a deck of cards (Tyler, 2026-12-25, picked from nine prototypes): a stack on the left
  * with one card on top, the taxi on the right. **Left sends the top card to the bottom of the stack, right
- * puts it on the taxi.** The deck loops, so there is no way back and none is needed: a swipe back was tried
- * and "makes it too hard to select a card and apply it".
+ * brings the last one back, and a tap or a swipe up puts it on the taxi** (`SWIPE_UP`). A swipe back was tried
+ * first while right still put the card on, and "makes it too hard to select a card and apply it"; with putting on
+ * moved to its own gesture the two no longer share a direction.
  *
  * Nothing is charged for trying. What is on the taxi stands bottom right as small cards beside a **Buy**
  * button with the total, and a tap on one takes it off again. Any number go on at once, except that a part
@@ -68,6 +69,12 @@ export const TILT = { full: 0.2, home: 2.5, most: 0.6, top: 14, each: 7 };
  */
 const BUY_PAPER = new URLSearchParams(globalThis.location?.search ?? '').get('buybutton') !== 'classic';
 const SCRAP = { w: 168, h: 52, seed: 21, up: 11, pad: 22, gap: 38 };
+/**
+ * A swipe right goes back a card, and a tap on the top card or a swipe up puts it on the taxi (Tyler, 2026-12-30:
+ * "bring back the swipe right on the cards to reverse nav the stack and then make tapping a card or swiping up how
+ * you preview / buy"). `?shopswipe=classic` is the swipe right that puts it on, with no way back.
+ */
+const SWIPE_UP = new URLSearchParams(globalThis.location?.search ?? '').get('shopswipe') !== 'classic';
 const TILT_MODE = new URLSearchParams(globalThis.location?.search ?? '').get('tilt');
 
 /** The gyroscope's own x and y (radians a second, or anything), on a screen turned `degrees` from upright. */
@@ -295,7 +302,8 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
       if (c.out && c.x < at.x - CLEAR) c.out = false;
       if (c.out) { c.z = 95; c.go(at.x - ASIDE, at.y + 12, -14, c.full); return; }
       const by = shift(i);
-      c.go(at.x + i * 10 + (i ? 0 : lean) + by.x, at.y + i * 5 + by.y, i ? i * 2.5 : -2 + lean * 0.1, c.full * (1 - i * 0.04));
+      const [lx, ly] = SWIPE_UP ? [0, -lean] : [lean, 0];
+      c.go(at.x + i * 10 + (i ? 0 : lx) + by.x, at.y + i * 5 + (i ? 0 : ly) + by.y, i ? i * 2.5 : -2 + lx * 0.1, c.full * (1 - i * 0.04));
     });
     const x1 = W - plan.right - (BUY_PAPER ? Math.max(SCRAP.w, payWide) + SCRAP.gap : Math.max(146, payEl.offsetWidth) + 46);
     const x0 = plan.wide ? at.x + 172 : plan.right + 30;
@@ -400,10 +408,18 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
     c.out = true;
     words();
   }
+  /** The one that went under last comes back round the same side onto the top. */
+  function prev() {
+    if (deck.length < 2 || deck[0].out) return;
+    const c = deck.pop();
+    deck.unshift(c);
+    c.out = true;
+    words();
+  }
   /** Put the top card on the taxi. The pack comes up to be opened instead. */
   function apply() {
     const c = deck[0];
-    if (!c?.row || away() || show) return;
+    if (!c?.row || c.out || away() || show) return;
     if (missing(c) || idleCard(c)) { refuse(c); return; }
     learned = true;
     if (c.id === PACK) { unwrap(c); return; }
@@ -456,7 +472,7 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
     if (drag || away() || e.target.closest('button')) return;
     const p = spot(e);
     const el = e.target.closest('.gc-card');
-    drag = { id: e.pointerId, x0: p.x, y0: p.y, last: e.clientX, tap: true, trail: [[e.timeStamp, p.x]], kind: 'lift', card: null, near: false };
+    drag = { id: e.pointerId, x0: p.x, y0: p.y, last: e.clientX, tap: true, trail: [[e.timeStamp, p.x, p.y]], kind: 'lift', card: null, near: false };
     root.setPointerCapture(e.pointerId);
     idle = 0;
     if (show?.busy) { drag.kind = 'pack'; show.down({ ...p, tap: true }); return; }
@@ -474,17 +490,20 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
     const p = spot(e);
     const [dx, dy] = [p.x - drag.x0, p.y - drag.y0];
     if (Math.hypot(dx, dy) > SLOP) drag.tap = false;
-    drag.trail.push([e.timeStamp, p.x]);
+    drag.trail.push([e.timeStamp, p.x, p.y]);
     if (drag.kind === 'pack') show?.move({ ...p, tap: drag.tap });
     else if (drag.kind === 'lift') { onDrag(e.clientX - drag.last, true); drag.last = e.clientX; } else if (drag.kind === 'card') {
       const c = drag.card;
-      if (dx > 0 && (missing(c) || idleCard(c))) {
-        const pull = HEAVY.most * (1 - Math.exp(-dx / HEAVY.over));
-        c.go(drag.x0 + drag.gx + pull, p.y + drag.gy, -2 + pull * 0.06, c.full);
-        if (dx > REACH && !drag.told) { drag.told = true; refuse(c); }
+      // How far it has come towards the taxi: up the screen, or to the right the old way.
+      const on = SWIPE_UP ? -dy : dx;
+      if (on > 0 && (!SWIPE_UP || on > Math.abs(dx)) && (missing(c) || idleCard(c))) {
+        const pull = HEAVY.most * (1 - Math.exp(-on / HEAVY.over));
+        if (SWIPE_UP) c.go(p.x + drag.gx, drag.y0 + drag.gy - pull, -2 + dx * 0.06, c.full);
+        else c.go(drag.x0 + drag.gx + pull, p.y + drag.gy, -2 + pull * 0.06, c.full);
+        if (on > REACH && !drag.told) { drag.told = true; refuse(c); }
         return;
       }
-      const near = dx > REACH;
+      const near = on > REACH && (!SWIPE_UP || on > Math.abs(dx));
       c.go(p.x + drag.gx, p.y + drag.gy, -2 + dx * 0.06, c.full * (near ? 1.06 : 1));
       if (near === drag.near) return;
       drag.near = near;
@@ -507,12 +526,17 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
     ring.classList.remove('near');
     // Speed over the last tenth of a second: the last event alone reads zero when the lift comes a beat after it.
     const trail = d.trail.filter(([t]) => e.timeStamp - t < TRAIL);
-    const dx = p.x - d.x0;
-    const v = trail.length > 1 ? (p.x - trail[0][1]) / Math.max(16, e.timeStamp - trail[0][0]) : 0;
+    const [dx, dy] = [p.x - d.x0, d.y0 - p.y];
+    const span = Math.max(16, e.timeStamp - (trail[0]?.[0] ?? 0));
+    const [v, vy] = trail.length > 1 ? [(p.x - trail[0][1]) / span, (trail[0][2] - p.y) / span] : [0, 0];
     const side = !up || deck[0] !== c ? 0
       : dx > REACH || (v > FLICK.v && dx > FLICK.d) ? 1 : dx < -REACH || (v < -FLICK.v && dx < -FLICK.d) ? -1 : 0;
     // Told once a swipe: the counter has said so already if it was pulled the whole way.
-    if (side > 0) { if (!d.told) apply(); }
+    if (!SWIPE_UP) {
+      if (side > 0) { if (!d.told) apply(); } else if (side < 0) next();
+    } else if (up && deck[0] === c && (d.tap || (dy > Math.abs(dx) && (dy > REACH || (vy > FLICK.v && dy > FLICK.d))))) {
+      if (!d.told) apply();
+    } else if (side > 0) prev();
     else if (side < 0) next();
     wear();
   };
@@ -531,7 +555,7 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
   root.addEventListener('wheel', (e) => {
     if (show?.busy || away()) return;
     wheel += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-    if (Math.abs(wheel) > 60) { wheel = 0; if (!deck[0]?.out) next(); }
+    if (Math.abs(wheel) > 60) { const back = SWIPE_UP && wheel < 0; wheel = 0; if (!deck[0]?.out) { if (back) prev(); else next(); } }
   }, { passive: true });
 
   /** The same for keys and a pad: `next`, `apply`, `back` takes the last one off, `pay`, `exit`. */
@@ -541,10 +565,11 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
     idle = 0;
     if (show?.busy) { if (what === 'exit') show.cancel(); else show.advance(); return; }
     if (what === 'next') next();
+    else if (what === 'prev') { if (SWIPE_UP) prev(); else apply(); }
     else if (what === 'apply') apply();
     else if (what === 'back') { if (picks.length) takeOff(picks.at(-1)); } else if (what === 'pay') { if (picks.length) pay(); else apply(); } else onExit();
   }
-  const KEYS = { ArrowLeft: 'next', ArrowRight: 'apply', ArrowDown: 'back', Backspace: 'back', Enter: 'pay', ' ': 'apply', Escape: 'exit' };
+  const KEYS = { ArrowLeft: 'next', ArrowRight: 'prev', ArrowUp: 'apply', ArrowDown: 'back', Backspace: 'back', Enter: 'pay', ' ': 'apply', Escape: 'exit' };
   // Nothing typed in here is for the game underneath.
   const keys = (e) => {
     if (!open) return;
@@ -563,7 +588,8 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
     const fresh = (name, down) => { const hit = down && !held[name]; held[name] = down; return hit; };
     const x = p.axes[0] ?? 0;
     if (fresh('left', p.buttons[14]?.pressed || x < -0.6)) press('next');
-    if (fresh('right', p.buttons[15]?.pressed || x > 0.6)) press('apply');
+    if (fresh('right', p.buttons[15]?.pressed || x > 0.6)) press('prev');
+    if (fresh('up', p.buttons[12]?.pressed || (p.axes[1] ?? 0) < -0.6)) press('apply');
     if (fresh('a', p.buttons[0]?.pressed)) press('pay');
     if (fresh('x', p.buttons[2]?.pressed)) press('back');
     if (fresh('b', p.buttons[1]?.pressed)) press('exit');
@@ -590,7 +616,7 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
       if (show?.over) show = null;
       move(dt);
       shine();
-      const far = drag?.kind === 'card' ? drag.card.x - (drag.x0 + drag.gx) : 0;
+      const far = drag?.kind !== 'card' ? 0 : SWIPE_UP ? drag.y0 + drag.gy - drag.card.y : drag.card.x - (drag.x0 + drag.gx);
       if (told && clock > told) { told = 0; cash.classList.remove('no'); }
       ring.style.opacity = String(drag?.card && (missing(drag.card) || idleCard(drag.card)) ? 0 : Math.max(0, Math.min(1, (far - 15) / 40)));
       if (!away() || cover) pad();
