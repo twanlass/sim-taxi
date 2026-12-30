@@ -527,6 +527,22 @@ const PUSH_MOVED = (24 * Math.PI) / 180;
 // been read as a side street, that is the reading until the thumb moves. `?onepush=classic` is before.
 const PUSH_REST = 0.1;
 const PUSH_STILL = (8 * Math.PI) / 180;
+// **A flick inside a turn** (`flick`; Tyler's screen recording, 2026-12-29: "the quick flick to the right
+// then left didn't register. I was trying to follow the yellow line and trace around that curb on the
+// right"). Left round the curb, right for 0.2s to open the turn out, left again: the flick swung the nose
+// most of the way back to the right, and from there the second left (which landed low, 118° round the stick)
+// was nearer by the right, so the taxi spun away from the turn it was in. Now a push against a turn that has
+// swept `FLICK_SWEPT` is a flick: for `FLICK_SOFT` it turns the nose at `FLICK_RATE` of the full rate, and a
+// thumb that comes back to within `FLICK_BACK` of where it was inside `FLICK_TIME` carries the same turn on,
+// the long way round if need be. Held longer it is a push like any other. (The clip's thumb took 0.33s there
+// and back.) The turn is remembered `FLICK_GAP` past the last push for it: the thumb crosses the dead zone
+// on its way over, and lane assist has the nose for those frames.
+const FLICK_SWEPT = (40 * Math.PI) / 180;
+const FLICK_TIME = 0.45;
+const FLICK_SOFT = 0.25;
+const FLICK_RATE = 0.5;
+const FLICK_GAP = 0.2;
+const FLICK_BACK = (80 * Math.PI) / 180;
 const PILOT_EASE = 0.4;
 // Lane assist waits out the slide of a corner (Tyler, 2026-12-26: "the car is just over correcting a
 // lot ... out of turns. I do a lot of right left right to cut through blocks"). With the stick held,
@@ -720,7 +736,7 @@ export const FREE_TUNING = Object.freeze({
   laneSettle: 1,
   // A slide of the thumb after a turn is a new push, judged from the street the car is on now
   // (`PUSH_SETTLED`); 0 is `?pushturn=classic`, judged from the one it was on when the thumb came down.
-  pushTurn: 1, wallHold: 1, onePush: 1, keepHeld: KEEP_HELD,
+  pushTurn: 1, wallHold: 1, onePush: 1, keepHeld: KEEP_HELD, flick: 1,
 });
 
 // The pad's steering where it differs from the thumb's: the Drive panel keeps one steering profile
@@ -1756,6 +1772,13 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
   let restT = 0;
   let pushSide = 0;
   let pushPick = null;
+  // The turn a push is for: which way round, and the stick heading that asked for it; how long a push
+  // against it has been held; and the way round a thumb back from a flick is carrying on (`FLICK_TIME`).
+  let turnDir = 0;
+  let turnStick = null;
+  let turnAge = 0;
+  let flickT = 0;
+  let carryOn = 0;
   // The street a push was turning for while the pilot left the steering to it (`PILOT_LESS`): let go
   // mid-swing, the pilot finishes onto it as it would a turn it had flown. Without it, a push the
   // pilot never had to touch was let go with the nose halfway round and nothing finished it — at
@@ -1965,6 +1988,28 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     pushSide = side;
     debug.favoured = side;
     return side;
+  }
+  function endFlick() { turnDir = 0; turnStick = null; turnAge = 0; flickT = 0; carryOn = 0; }
+  /** Follow the turn the stick heading `t` is for, and a flick against it (`FLICK_TIME`). */
+  function flickTurn(t, dt) {
+    if (!tune.flick) return;
+    const off = wrap(t - yaw);
+    if (carryOn) {
+      if (Math.abs(wrap(t - turnStick)) > FLICK_BACK + PUSH_STILL || (off * carryOn > 0 && Math.abs(off) < Math.PI / 2)) carryOn = 0;
+      return;
+    }
+    if (flickT > 0) {
+      if (Math.abs(wrap(t - turnStick)) < FLICK_BACK) { carryOn = turnDir; flickT = 0; return; }
+      flickT += dt;
+      if (flickT > FLICK_TIME) endFlick();
+      return;
+    }
+    if (Math.abs(cornerSwept) >= FLICK_SWEPT && off * cornerSwept > 0) {
+      turnDir = Math.sign(cornerSwept);
+      turnStick = t;
+      turnAge = 0;
+    } else if (turnStick != null && off * turnDir < 0 && Math.abs(wrap(t - turnStick)) > FLICK_BACK) flickT = dt;
+    else if ((turnAge += dt) > FLICK_GAP) endFlick();
   }
   /**
    * A turn under way may carry on (`PILOT_SAFE`): the arc the car will fly toward the aim point
@@ -2523,7 +2568,10 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     stickWas = pushOn;
     // Not with the brake down: a brake and a flick is a handbrake turn, and the drift (and Tyler's
     // tap-or-hold rework of it) decides where that goes, not this.
-    if (pushOn && !aimTail && !drifting && !taxi.braking && uturnLeft <= 0 && tune.reverseCone > 0) target = favourCorner(target);
+    if (pushOn && !aimTail && !drifting && !taxi.braking && uturnLeft <= 0 && tune.reverseCone > 0) {
+      flickTurn(target, dt);
+      if (!carryOn) target = favourCorner(target);
+    } else if (pushOn || drifting || taxi.braking || flickT > 0 || carryOn || (turnAge += dt) > FLICK_GAP) endFlick();
     // The two turning circles (`TURN_TIGHT`, `TURN_TOP`): the circle at this speed, and the swing
     // that drives it.
     // --- The drift: started by a tap of the brake while the stick asks for a turn at speed.
@@ -2735,7 +2783,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       // The corner pilot steers the turn itself (`PILOT_*`), and scrubs what the arc cannot carry.
       debug.pilot = null;
       debug.stickYaw = finishing ? null : target;
-      const pilot = assist && !turnMode && !backing && !drifting && uturnLeft <= 0 && !taxi.stun && !pilotVeto
+      const pilot = assist && !turnMode && !backing && !drifting && uturnLeft <= 0 && !taxi.stun && !pilotVeto && !carryOn && !flickT
         ? cornerPilot(target, speed, top, dt, finishing, rateCap) : null;
       if (!pilot && pilotTurn) endPilotTurn();
       if (!assist || turnMode || backing || drifting || uturnLeft > 0 || taxi.stun || pilotVeto) pilotWant = null;
@@ -2753,7 +2801,10 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
         if (squareOn != null) { target = thumb; pinned = wallN; } else target = Math.atan2(-wallN.x * side, -wallN.z * side);
       }
       const most = tune.onePush && pilot?.hold ? Math.min(rateCap, PILOT_GLIDE) : rateCap;
-      wantSpin = Math.max(-most, Math.min(most, wrap(target - yaw) * tune.turnGain));
+      let turnBy = wrap(target - yaw);
+      if (carryOn && turnBy * carryOn < 0) turnBy += carryOn * 2 * Math.PI;
+      const cap = flickT > 0 && flickT <= FLICK_SOFT ? most * FLICK_RATE : most;
+      wantSpin = Math.max(-cap, Math.min(cap, turnBy * tune.turnGain));
     } else if (assist) {
       // Hands off: lane assist steers it into the lane at `laneRate`, or, off any lane, the street
       // magnet settles the heading onto a street at its own rate. Not at the stick's
@@ -3263,7 +3314,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     place(nx, nz, nyaw) {
       x = nx; z = nz; yaw = nyaw; slip = 0; spin = 0; lean = 0;
       // A turn the pilot was flying belonged to where the car was (`PILOT_DONE`).
-      pilotTurn = null; pilotWant = null; laneEase = 1; pilotVeto = false; stickWas = false; pushPick = null; settledStick = null; pilotDeferred = null; through = null; against = false; squareOn = null; restAt = null;
+      pilotTurn = null; pilotWant = null; laneEase = 1; pilotVeto = false; stickWas = false; pushPick = null; settledStick = null; pilotDeferred = null; through = null; against = false; squareOn = null; restAt = null; endFlick();
       // On the ground: a body put down by hand is not still flying whatever arc it was on.
       taxi.hopFrom = null; taxi.hopBig = false; taxi.hopKind = null; taxi.airPlan = null; taxi.megaPlan = null; archLaunched = false;
     },
@@ -3285,7 +3336,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
      * keyframes (game/driverec.js) and tools/drivereplay.mjs, which re-runs a recording from them.
      * Nothing in the game calls either.
      */
-    state: () => structuredClone({ smashing, active, x, z, yaw, lean, slip, spin, unstagedAt, wasStaged, reverseClock, reverseArmed, drifting, unwind, brakeDownAt, brakeWas, clock, swept, kickV, kickLeft, kickSpentAt, wallSlideAt, archLaunched, archV, chainTier, chainLapse, driftT, uturnLeft, uturnDir, uturnRest, detentAt, detentSign, detentStick, driftLetGo, cornerSwept, cornerQuiet, wallWas, pilotWant, pilotTurn, laneEase, pilotVeto, stickWas, pushYaw, pushPick, settledStick, pilotDeferred, through, against, squareOn, restAt, restT, pushSide }),
-    setState(st) { smashing = st.smashing; active = st.active; x = st.x; z = st.z; yaw = st.yaw; lean = st.lean; slip = st.slip; spin = st.spin; unstagedAt = st.unstagedAt; wasStaged = st.wasStaged; reverseClock = st.reverseClock; reverseArmed = st.reverseArmed; drifting = st.drifting; unwind = st.unwind; brakeDownAt = st.brakeDownAt; brakeWas = st.brakeWas; clock = st.clock; swept = st.swept; kickV = st.kickV; kickLeft = st.kickLeft; kickSpentAt = st.kickSpentAt; wallSlideAt = st.wallSlideAt; archLaunched = st.archLaunched; archV = st.archV; chainTier = st.chainTier; chainLapse = st.chainLapse; driftT = st.driftT; uturnLeft = st.uturnLeft; uturnDir = st.uturnDir; uturnRest = st.uturnRest; detentAt = st.detentAt; detentSign = st.detentSign; detentStick = st.detentStick; driftLetGo = st.driftLetGo; cornerSwept = st.cornerSwept; cornerQuiet = st.cornerQuiet; wallWas = st.wallWas; pilotWant = st.pilotWant; pilotTurn = st.pilotTurn; laneEase = st.laneEase; pilotVeto = st.pilotVeto ?? false; stickWas = st.stickWas ?? false; pushYaw = st.pushYaw ?? 0; pushPick = st.pushPick ?? null; settledStick = st.settledStick ?? null; pilotDeferred = st.pilotDeferred ?? null; through = st.through ?? null; against = st.against ?? false; squareOn = st.squareOn ?? null; restAt = st.restAt ?? null; restT = st.restT ?? 0; pushSide = st.pushSide ?? 0; },
+    state: () => structuredClone({ smashing, active, x, z, yaw, lean, slip, spin, unstagedAt, wasStaged, reverseClock, reverseArmed, drifting, unwind, brakeDownAt, brakeWas, clock, swept, kickV, kickLeft, kickSpentAt, wallSlideAt, archLaunched, archV, chainTier, chainLapse, driftT, uturnLeft, uturnDir, uturnRest, detentAt, detentSign, detentStick, driftLetGo, cornerSwept, cornerQuiet, wallWas, pilotWant, pilotTurn, laneEase, pilotVeto, stickWas, pushYaw, pushPick, settledStick, pilotDeferred, through, against, squareOn, restAt, restT, pushSide, turnDir, turnStick, turnAge, flickT, carryOn }),
+    setState(st) { smashing = st.smashing; active = st.active; x = st.x; z = st.z; yaw = st.yaw; lean = st.lean; slip = st.slip; spin = st.spin; unstagedAt = st.unstagedAt; wasStaged = st.wasStaged; reverseClock = st.reverseClock; reverseArmed = st.reverseArmed; drifting = st.drifting; unwind = st.unwind; brakeDownAt = st.brakeDownAt; brakeWas = st.brakeWas; clock = st.clock; swept = st.swept; kickV = st.kickV; kickLeft = st.kickLeft; kickSpentAt = st.kickSpentAt; wallSlideAt = st.wallSlideAt; archLaunched = st.archLaunched; archV = st.archV; chainTier = st.chainTier; chainLapse = st.chainLapse; driftT = st.driftT; uturnLeft = st.uturnLeft; uturnDir = st.uturnDir; uturnRest = st.uturnRest; detentAt = st.detentAt; detentSign = st.detentSign; detentStick = st.detentStick; driftLetGo = st.driftLetGo; cornerSwept = st.cornerSwept; cornerQuiet = st.cornerQuiet; wallWas = st.wallWas; pilotWant = st.pilotWant; pilotTurn = st.pilotTurn; laneEase = st.laneEase; pilotVeto = st.pilotVeto ?? false; stickWas = st.stickWas ?? false; pushYaw = st.pushYaw ?? 0; pushPick = st.pushPick ?? null; settledStick = st.settledStick ?? null; pilotDeferred = st.pilotDeferred ?? null; through = st.through ?? null; against = st.against ?? false; squareOn = st.squareOn ?? null; restAt = st.restAt ?? null; restT = st.restT ?? 0; pushSide = st.pushSide ?? 0; turnDir = st.turnDir ?? 0; turnStick = st.turnStick ?? null; turnAge = st.turnAge ?? 0; flickT = st.flickT ?? 0; carryOn = st.carryOn ?? 0; },
   };
 }

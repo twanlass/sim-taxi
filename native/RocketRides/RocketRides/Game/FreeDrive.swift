@@ -253,6 +253,16 @@ private let REVERSE_HYST = 8 * Double.pi / 180
 // and then moves `PUSH_MOVED` is a new push, judged from wherever the nose is.
 private let PUSH_REST = 0.1
 private let PUSH_STILL = (8 * Double.pi) / 180
+/// A flick inside a turn (freedrive.js `FLICK_TIME`): a push against a turn that has swept this far turns the
+/// nose at `FLICK_RATE` of the rate for `FLICK_SOFT`, and a thumb back within `FLICK_BACK` of where it was
+/// inside `FLICK_TIME` carries the same turn on.
+private let FLICK_SWEPT = (40 * Double.pi) / 180
+private let FLICK_TIME = 0.45
+private let FLICK_SOFT = 0.25
+private let FLICK_RATE = 0.5
+/// ...and the turn is remembered this long past the last push for it (the thumb crosses the dead zone).
+private let FLICK_GAP = 0.2
+private let FLICK_BACK = (80 * Double.pi) / 180
 private let PILOT_EASE = 0.4
 /// A slide of the thumb after a turn is a new push: the nose this near a new street, and the stick
 /// this far from where it was when the nose settled.
@@ -464,6 +474,8 @@ struct FreeTuning {
     // One reading per push (`PUSH_REST`), and the most lane assist bends a held stick, degrees (0: `keepMax`);
     // both 0 are the web's `?onepush=classic`.
     var onePush = 1.0
+    // A flick inside a turn is a small correction (`FLICK_TIME`); 0 is the web's `?flick=classic`.
+    var flick = 1.0
     var keepHeld = 8.0
 }
 let FREE_TUNING = FreeTuning()
@@ -880,6 +892,13 @@ final class FreeDrive {
     private var restAt: Double?
     private var restT = 0.0
     private var pushSide = 0.0
+    // The turn a push is for: which way round, and the stick heading that asked for it; how long a push
+    // against it has been held; and the way round a thumb back from a flick is carrying on (`FLICK_TIME`).
+    private var turnDir = 0.0
+    private var turnStick: Double? = nil
+    private var turnAge = 0.0
+    private var flickT = 0.0
+    private var carryOn = 0.0
     private var pushPick: String? = nil
     // The street a push was turning for while the pilot left the steering to it (`PILOT_LESS`).
     private var pilotDeferred: Double? = nil
@@ -1065,6 +1084,28 @@ final class FreeDrive {
         pushSide = side
         debug.favoured = side
         return side
+    }
+    private func endFlick() { turnDir = 0; turnStick = nil; turnAge = 0; flickT = 0; carryOn = 0 }
+    /// Follow the turn the stick heading `t` is for, and a flick against it (`FLICK_TIME`).
+    private func flickTurn(_ t: Double, _ dt: Double) {
+        if tune.flick == 0 { return }
+        let off = freeWrap(t - yaw)
+        if carryOn != 0 {
+            if abs(freeWrap(t - turnStick!)) > FLICK_BACK + PUSH_STILL || (off * carryOn > 0 && abs(off) < Double.pi / 2) { carryOn = 0 }
+            return
+        }
+        if flickT > 0 {
+            if abs(freeWrap(t - turnStick!)) < FLICK_BACK { carryOn = turnDir; flickT = 0; return }
+            flickT += dt
+            if flickT > FLICK_TIME { endFlick() }
+            return
+        }
+        if abs(cornerSwept) >= FLICK_SWEPT && off * cornerSwept > 0 {
+            turnDir = jsSign(cornerSwept)
+            turnStick = t
+            turnAge = 0
+        } else if let s = turnStick, off * turnDir < 0, abs(freeWrap(t - s)) > FLICK_BACK { flickT = dt }
+        else { turnAge += dt; if turnAge > FLICK_GAP { endFlick() } }
     }
     /// A turn under way may carry on (`PILOT_SAFE`): the arc toward the aim point is clear for
     /// `PILOT_SAFE` seconds of travel, and, hands off, so is the straight line to it.
@@ -1559,7 +1600,11 @@ final class FreeDrive {
         }
         stickWas = pushOn
         // Not with the brake down: a brake and a flick is a handbrake turn, the drift's to decide.
-        if pushOn && !aimTail && !drifting && !taxi.braking && uturnLeft <= 0 && tune.reverseCone > 0 { target = favourCorner(target!) }
+        if pushOn && !aimTail && !drifting && !taxi.braking && uturnLeft <= 0 && tune.reverseCone > 0 {
+            flickTurn(target!, dt)
+            if carryOn == 0 { target = favourCorner(target!) }
+        } else if pushOn || drifting || taxi.braking || flickT > 0 || carryOn != 0 { endFlick() }
+        else { turnAge += dt; if turnAge > FLICK_GAP { endFlick() } }
         clock += dt
         let asking = drifting && uturnLeft <= 0 ? target != nil && abs(iceErr) > ICE_CORNERING
             : (target != nil && abs(freeWrap(target! - yaw)) > ASK_OFF) || abs(spin) > ASK_SPIN
@@ -1731,7 +1776,7 @@ final class FreeDrive {
             // The corner pilot steers the turn itself, and scrubs what the arc cannot carry.
             debug.pilot = nil
             debug.stickYaw = finishing ? nil : t
-            let pilotOn = assist && !backing && !drifting && uturnLeft <= 0 && !(taxi.stun > 0) && !pilotVeto
+            let pilotOn = assist && !backing && !drifting && uturnLeft <= 0 && !(taxi.stun > 0) && !pilotVeto && carryOn == 0 && flickT == 0
             let pilot = pilotOn ? cornerPilot(t, speed, top, dt, finishing, rateCap) : nil
             if pilot == nil && pilotTurn != nil { endPilotTurn() }
             if !pilotOn { pilotWant = nil }
@@ -1751,7 +1796,10 @@ final class FreeDrive {
             }
             target = t
             let most = tune.onePush != 0 && pilot?.hold == true ? min(rateCap, PILOT_GLIDE) : rateCap
-            wantSpin = max(-most, min(most, freeWrap(t - yaw) * tune.turnGain))
+            var turnBy = freeWrap(t - yaw)
+            if carryOn != 0 && turnBy * carryOn < 0 { turnBy += carryOn * 2 * Double.pi }
+            let cap = flickT > 0 && flickT <= FLICK_SOFT ? most * FLICK_RATE : most
+            wantSpin = max(-cap, min(cap, turnBy * tune.turnGain))
         } else if assist {
             // Hands off: hold the lane if there is one to hold, else settle onto the street.
             let settleTo = settleOn(yaw, assistRad)
@@ -2172,7 +2220,7 @@ final class FreeDrive {
         spin = 0
         lean = 0
         // A turn the pilot was flying belonged to where the car was (`PILOT_DONE`).
-        pilotTurn = nil; pilotWant = nil; laneEase = 1; pilotVeto = false; stickWas = false; pushPick = nil; settledStick = nil; pilotDeferred = nil; through = nil; against = false; squareOn = nil; restAt = nil
+        pilotTurn = nil; pilotWant = nil; laneEase = 1; pilotVeto = false; stickWas = false; pushPick = nil; settledStick = nil; pilotDeferred = nil; through = nil; against = false; squareOn = nil; restAt = nil; endFlick()
         taxi.hopFrom = nil
         taxi.hopBig = false
         taxi.hopKind = nil

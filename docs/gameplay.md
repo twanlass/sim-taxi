@@ -1670,6 +1670,13 @@ puts back the dark blurred well and the NES B and A discs.
   waiting for a corner to open, straightens a half-turned nose at 1 rad/s (`PILOT_GLIDE`) rather than
   flicking it back. And lane assist bends a *held* stick by 8° at most (`KEEP_HELD`; hands off, still `keepMax`): it swung the nose
   12° or more past the street on 23 of 280 turns at town speed, now none. `?onepush=classic` is both as before.
+- **A flick inside a turn is a small correction** (`FLICK_TIME`, `flick`; Tyler's screen recording,
+  2026-12-29: "the quick flick to the right then left didn't register. I was trying to follow the yellow line
+  and trace around that curb"). Left round a curb, right for 0.2s, left again: the flick swung the nose back
+  to the right, and the second left, landing low on the stick, was then nearer by the right, so the taxi spun
+  out of the turn. A push against a turn that has swept 40° now turns the nose at half rate for its first
+  0.25s, and a thumb back near where it was within 0.45s carries the same turn on. Held longer it is a push
+  like any other. `?flick=classic` is before.
 - **Lane assist carries on through the Y and the V** (`LANE_THROUGH`, `throughTurn` in
   game/freedrive.js; Tyler, 2026-12-24, hands off down the V's arm and into the depot: "the lane
   assist doesn't work here"). A junction box has no lanes, and at the bent junctions the road turns

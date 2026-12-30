@@ -2497,6 +2497,38 @@ taxi.stickNudge = 0;
       `${now.map((d) => d.toFixed(0)).join('/')}° off it, ${before.map((d) => d.toFixed(0)).join('/')}° with ?onepush=classic`);
   }
 
+  // Tyler's screen recording, 2026-12-29: the thumb read off it frame by frame (seconds, degrees on screen
+  // anticlockwise from right, pt from where it landed). Left round a curb, right for 0.2s, left again (`FLICK_TIME`).
+  {
+    const clip = [[0, 8, 48], [0.43, 11, 30], [0.5, 180, 6], [0.6, -160, 14], [0.77, -148, 12], [0.88, -100, 7], [0.96, -48, 9], [1, -12, 33],
+      [1.06, -5, 48], [1.13, -3, 48], [1.23, -61, 22], [1.33, -112, 36], [1.6, -118, 49], [1.83, -119, 47]]
+      .map(([at, deg, len]) => [at, Math.cos((deg * Math.PI) / 180) * len, -Math.sin((deg * Math.PI) / 180) * len]);
+    const replay = ([x0, z0], tune) => {
+      const c = { x: 0, z: 0, yaw: 0, v: SPEED, travelled: 0 };
+      let vec = null;
+      const drive = createFreeDrive({ taxi: c, toScreen, net: vnet, live: () => true, stick: () => (vec && vec.len >= 12 ? vec : null),
+        gasHeld: () => true, locoHeld: () => false, tune: { ...FREE_TUNING, bigAir: 0, ...tune } });
+      drive.update(STEP);
+      drive.place(x0, z0, Math.PI / 4);
+      c.v = SPEED;
+      let turned = 0;
+      for (let s = 0, k = 0; s < 1.8; s += STEP) {
+        while (k < clip.length - 2 && clip[k + 1][0] <= s) k += 1;
+        const f = Math.min(1, (s - clip[k][0]) / (clip[k + 1][0] - clip[k][0]));
+        vec = stickPush(clip[k][1] + (clip[k + 1][1] - clip[k][1]) * f, clip[k][2] + (clip[k + 1][2] - clip[k][2]) * f, STICK_FEEL);
+        const was = c.yaw;
+        drive.update(STEP);
+        turned += Math.atan2(Math.sin(c.yaw - was), Math.cos(c.yaw - was)) * 180 / Math.PI;
+      }
+      return turned;
+    };
+    const spots = [[lineX(1) - 14, lineZ(3) + 14], [lineX(2) - 8, lineZ(1) + 8], [lineX(3) - 14, lineZ(4) + 14], [lineX(4) - 8, lineZ(4) + 8]];
+    const now = spots.map((at) => replay(at));
+    const before = spots.map((at) => replay(at, { flick: 0 }));
+    check('push: left, a quick flick right, left again carries the left turn on', now.every((d) => d > 120) && before.every((d) => d < 0),
+      `${now.map((d) => d.toFixed(0)).join('/')}° round to the left, ${before.map((d) => d.toFixed(0)).join('/')}° with ?flick=classic`);
+  }
+
   // A push takes the car back: picked up on the V's arm, then the stick swings the other way.
   const taxi = { x: 0, z: 0, yaw: 0, v: 0, travelled: 0 };
   let push = null;
