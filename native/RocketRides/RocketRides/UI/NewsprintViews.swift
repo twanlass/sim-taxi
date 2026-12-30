@@ -61,6 +61,23 @@ struct PressStage: Equatable {
     }
 }
 
+extension View {
+    /// `.paper`: a page of the Daily Fare and the rest of it folded under, `ms` into `paper-spin`: two turns in from
+    /// nothing, a little past its size, and down.
+    func paperPage(_ ms: Double, _ k: CGFloat) -> some View {
+        let t = UIAccessibility.isReduceMotionEnabled ? 1 : min(1, max(0, ms / 910))
+        let p = CubicBezier(x1: 0.2, y1: 0.6, x2: 0.3, y2: 1)(min(1, t / 0.84))
+        let scale = t < 0.84 ? 0.02 + 1.03 * p : 1.05 - 0.05 * CubicBezier.ease((t - 0.84) / 0.16)
+        return foregroundColor(Color(hex: Press.ink))
+            .background(Color(hex: Press.paper).contentShape(Rectangle()))
+            .background(Color(hex: Press.fold).padding(4 * k).offset(y: 14 * k))
+            .compositingGroup()
+            .shadow(color: .black.opacity(0.5), radius: 25 * k, y: 24 * k)
+            .scaleEffect(scale)
+            .rotationEffect(.degrees(-723 + 721 * p))
+    }
+}
+
 /// `.press-tap`: "Tap to continue" at the foot of a stage, `ms` since it was due. It fades up, then swells and
 /// fades. The garage's pack draws the same line in its own layers (GarageMenuView.swift), off the same numbers.
 struct TapLine: View {

@@ -6,11 +6,22 @@ import simd
 // marks. The other two events are the story's own bank rider and racer (GameStory.swift), let through
 // in a break by `shut`.
 
+/// The letter hunt's word on screen (UI/LetterWordView.swift): which letters are in, and whether that is all of them.
+struct LetterWordRow: Equatable {
+    var got: [Bool]
+    var whole = false
+}
+
 final class OffDuty {
     private unowned let game: Game
     let events: BreakEvents
     let lunch: LunchRush?
     let santa: SantaRun?
+    let letters: LetterHunt?
+    /// The word's row, up from the first letter until a beat after the event (letterword.js `HOLD_WHOLE`, `HOLD_SHORT`).
+    private(set) var letterRow: LetterWordRow? = nil
+    private var letterRowLeft = 0.0
+    private static let ROW_WHOLE = 2.0, ROW_SHORT = 1.1
     /// How long the snow called in for Santa lasts at least, in seconds: the event and a shift after.
     private static let SNOW_HOLD = 90.0
     /// How long an event's result gets before the shift's screen takes over: its card and its money.
@@ -33,9 +44,11 @@ final class OffDuty {
     private static func window(_ site: LotSite) -> XZ { XZ(x: site.wallX1, z: site.pickupZ) }
     /// palette.js `presentWraps[0]`: the edge arrow's colour while it points at a present.
     private static let PRESENT_COLOR = UInt32(PRESENT_WRAPS[0])
+    /// palette.js `huntLetter`: the arrow's while it points at a letter.
+    private static let LETTER_COLOR: UInt32 = 0xFFFFFF
 
     /// Launch arguments, as the web's `?` toggles: `-breakevents classic` (breaks with the garage and
-    /// nothing else), `-lunchrush classic`, `-santaevent classic`. `-breakevent race|bank|lunch|santa`
+    /// nothing else), `-lunchrush classic`, `-santaevent classic`, `-letterhunt classic`. `-breakevent race|bank|lunch|santa|letters`
     /// makes every break offer that one, for testing (no web equivalent).
     init(game: Game, lunchPickup: Spot?) {
         self.game = game
@@ -48,8 +61,11 @@ final class OffDuty {
                       classic: classic("lunchdrive"))
         }
         santa = classic("santaevent") || !(game.weather?.holiday ?? false) ? nil : SantaRun(rng: Rng(run + 7421))
-        let hasLunch = lunch != nil, hasSanta = santa != nil, off = classic("breakevents")
-        var names = BreakEvents.EVENTS.filter { ($0 != "lunch" || hasLunch) && ($0 != "santa" || hasSanta) }
+        let spots = OpeningData.shared
+        letters = classic("letterhunt") || spots.letterStreets.isEmpty ? nil
+            : LetterHunt(rng: Rng(run + 7431), streets: spots.letterStreets, bridges: spots.letterBridges)
+        let hasLunch = lunch != nil, hasSanta = santa != nil, hasLetters = letters != nil, off = classic("breakevents")
+        var names = BreakEvents.EVENTS.filter { ($0 != "lunch" || hasLunch) && ($0 != "santa" || hasSanta) && ($0 != "letters" || hasLetters) }
         if let only = args.string(forKey: "breakevent"), names.contains(only) { names = [only] }
         events = BreakEvents(rng: Rng(run + 7401), names: names,
                              shift: { [unowned game] in game.flow?.waves.state.wave ?? 1 },
@@ -61,9 +77,9 @@ final class OffDuty {
 
     /// main.js `eventShut(name)`: Arcade has no bank rider and no racer, except in the break that offers them.
     func shut(_ name: String) -> Bool { (game.flow?.storyOnlyEvents() ?? false) && !events.open(name) }
-    /// One of the two on a clock has the taxi: the break's countdown holds, and the Shop button stays away.
-    func active() -> Bool { (lunch?.active() ?? false) || (santa?.active() ?? false) }
-    /// main.js `offDutyEventOn`: any of the four has the taxi.
+    /// One of the three on a clock has the taxi: the break's countdown holds, and the Shop button stays away.
+    func active() -> Bool { (lunch?.active() ?? false) || (santa?.active() ?? false) || (letters?.active() ?? false) }
+    /// main.js `offDutyEventOn`: any of the five has the taxi.
     func eventOn() -> Bool { (game.story?.getaway() ?? false) || (game.story?.race?.active() ?? false) || active() }
     /// main.js `callBreak`: the break has been used, by an event that is over (won or lost) or by something
     /// bought in the garage, so the next shift starts `after` seconds from now. Nothing else is offered in the beat.
@@ -74,7 +90,7 @@ final class OffDuty {
         return true
     }
     /// What an event under way puts on the shift bar in place of the break's countdown.
-    func label() -> String? { lunch?.label() ?? santa?.label() }
+    func label() -> String? { lunch?.label() ?? santa?.label() ?? letters?.label() }
 
     /// main.js `offDutyPointer`: where the edge arrow points while an event has marks out, and its colour.
     func pointer() -> (at: XZ, color: UInt32)? {
@@ -82,13 +98,13 @@ final class OffDuty {
         if let drop = lunch?.nearestDrop(here) {
             return (cornerFor(drop.i, drop.j), UInt32(OpeningData.shared.parcelColor.dropFirst(), radix: 16) ?? 0x22C3D6)
         }
-        return santa?.nextMark(here).map { ($0, OffDuty.PRESENT_COLOR) }
+        return santa?.nextMark(here).map { ($0, OffDuty.PRESENT_COLOR) } ?? letters?.nextMark(here).map { ($0, OffDuty.LETTER_COLOR) }
     }
     /// main.js `updateEventMark`: where the events' own "!" stands. Unlike the bank rider's it stays up at
     /// the screen edge: nothing else points at these.
     func mark() -> XZ? {
         if let lunch, lunch.offering() { return lunch.offerAt() }
-        return santa?.offerAt() ?? santa?.homeAt()
+        return santa?.offerAt() ?? santa?.homeAt() ?? letters?.offerAt()
     }
 
     /// main.js `offDutyBlocked`: anything that owns the taxi or the run keeps an event from being offered.
@@ -154,6 +170,13 @@ final class OffDuty {
         if let santa {
             for e in santa.update(dt, at, open: events.open("santa") && !blocked(fares), taken: taken, over: over) { santaEvent(e, fares) }
         }
+        if let letters {
+            if letterRowLeft > 0 { letterRowLeft -= dt; if letterRowLeft <= 0 { letterRow = nil } }
+            let marks = taken.map { intersectionCentre($0.i, $0.j) }
+            for e in letters.update(dt, at, air: airborneHeight(taxi), open: events.open("letters") && !blocked(fares), taken: marks, over: over) {
+                letterEvent(e, letters, fares)
+            }
+        }
         // main.js `endBreakAfterEvent`: one that has just ended ends the break.
         let on = eventOn()
         if eventWasOn && !on && callBreak(OffDuty.EVENT_BEAT) { arrestWatch = OffDuty.ARREST_WATCH }
@@ -218,16 +241,44 @@ final class OffDuty {
         }
     }
 
+    private func letterEvent(_ e: LetterHunt.Event, _ hunt: LetterHunt, _ fares: FareSystem) {
+        switch e {
+        case .offered: break
+        case .started:
+            events.take()
+            letterRowLeft = 0
+            letterRow = LetterWordRow(got: hunt.state.got)
+        case .letter(_, let value, _, _):
+            pay(value, fares)
+            letterRow?.got = hunt.state.got
+            haptic("parcel-in")
+            game.taxiFlash.flash()
+        case .finished(let got, let of, let whole, let bonus):
+            if whole {
+                pay(bonus, fares)
+                game.onFlow?(.popLabel("\(HUNT_WORD)!"))
+            } else { card("Out of time", "\(got) of \(of) letters") }
+            letterRow?.whole = whole
+            letterRowLeft = whole ? OffDuty.ROW_WHOLE : OffDuty.ROW_SHORT
+            haptic(whole ? "perfect" : "snap")
+        case .withdrawn: letterRow = nil
+        }
+    }
+
     /// main.js `resetRun` (L9888, L9985).
     func reset() {
         lunch?.reset()
         lunchCut = false
         santa?.reset()
+        letters?.reset()
+        letterRow = nil
+        letterRowLeft = 0
         events.reset()
     }
     func instances() -> [String: InstanceSet] { santa?.instances() ?? [:] }
     func pose(kit: Kit) {
         lunch?.pose(kit: kit)
         santa?.pose(kit: kit)
+        letters?.pose(kit: kit)
     }
 }

@@ -234,10 +234,10 @@ enum FarePointers {
     /// margin; a waiting rider: `RIDER_SEEN_INSET` inside the frame), else the pointer's place on the
     /// edge and its heading.
     static func aim(sx: Double, sy: Double, w: Double, h: Double, safe: Speech.Insets, dropoff: Bool, edgeMargin: Double = EDGE_MARGIN,
-                    controls: Controls? = nil) -> Aim? {
+                    top: Double = 0, controls: Controls? = nil) -> Aim? {
         let minX = safe.left + edgeMargin
         let maxX = w - safe.right - edgeMargin
-        let minY = safe.top + edgeMargin
+        let minY = safe.top + max(edgeMargin, top)
         let maxY = h - safe.bottom - edgeMargin
         let seenIn = dropoff ? edgeMargin : RIDER_SEEN_INSET
         if sx >= safe.left + seenIn && sx <= w - safe.right - seenIn
@@ -272,7 +272,7 @@ enum FarePointers {
                 continue
             }
             if !pointer.dropoff && pointer.edgePie { continue }
-            guard let aim = aim(sx: pointer.screen.x, sy: pointer.screen.y, w: w, h: h, safe: safe, dropoff: pointer.dropoff, controls: controls) else { continue }
+            guard let aim = aim(sx: pointer.screen.x, sy: pointer.screen.y, w: w, h: h, safe: safe, dropoff: pointer.dropoff, top: pointer.top, controls: controls) else { continue }
             let half = (pointer.dropoff ? DROPOFF_SIZE : PIN_SIZE) / 2 + 8
             let a = -aim.angleDeg * Double.pi / 180
             let dx = Double(p.x) - aim.x, dy = Double(p.y) - aim.y

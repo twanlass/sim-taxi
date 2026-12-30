@@ -35,8 +35,35 @@ let SHIFT_CLOCK = 120.0
 let WARMUP_CLOCK = 45.0
 func shiftClockFor(_ n: Int) -> Double { n == 1 ? WARMUP_CLOCK : SHIFT_CLOCK }
 func timedQuotaFor(_ n: Int) -> Int { n == 1 ? 1 : 1 + n }
+/// game/shiftplan.js: what each of Arcade's timed shifts has on the road. Shifts 2, 3 and 4 are each
+/// about one thing, 5 has the two older ones and everything is out from 6. `-shiftplan classic` is the
+/// order it replaced, where each arrived and stayed.
+enum ShiftPlan {
+    enum Key { case cops, vips, robos }
+    static let classic = UserDefaults.standard.string(forKey: "shiftplan") == "classic"
+    /// `SHIFT_PLAN`: one row a shift, from shift 1; the last stands for every shift after it.
+    static let rows: [(cops: Int, vips: Int, robos: Int)] = [
+        (0, 0, 0), (2, 0, 0), (0, 3, 0), (0, 0, 2), (2, 2, 0), (2, 2, 2), (2, 2, 3), (3, 3, 3), (3, 3, 4),
+    ]
+    static func planned(_ key: Key, _ n: Int) -> Int {
+        if n < 1 { return 0 }
+        if classic {
+            switch key {
+            case .cops: return min(3, n / 2)
+            case .vips: return n < 3 ? 0 : min(3, 1 + (n - 3) / 3)
+            case .robos: return n < 4 ? 0 : min(4, n - 3)
+            }
+        }
+        let row = rows[min(n, rows.count) - 1]
+        return key == .cops ? row.cops : key == .vips ? row.vips : row.robos
+    }
+    static func firstShift(_ key: Key) -> Int { (1..<99).first { planned(key, $0) > 0 } ?? 99 }
+    /// `roomFor`: ordinary cars a shift takes off the road, one a cruiser and one and a half a robo-taxi.
+    static let ROBO_ROOM = 1.5
+    static func room(cops: Int, robos: Int) -> Int { cops + Int(jsRound(Double(robos) * ROBO_ROOM)) }
+}
 /// Patrol cruisers on the streets in timed shift `n`, in place of the Difficulty mode's count.
-func patrolsFor(_ n: Int) -> Int { min(3, n / 2) }
+func patrolsFor(_ n: Int) -> Int { ShiftPlan.planned(.cops, n) }
 let TIMED_KERB = 3
 let TIMED_GAP = 3.0
 

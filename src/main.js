@@ -185,6 +185,7 @@ import { createFlatbed } from './game/flatbed.js';
 import { createBoxSpill, boxesFor } from './game/boxspill.js';
 import { showRunEnd } from './game/runend.js';
 import { showFrontPage, PHOTO_W, PHOTO_H } from './game/frontpage.js';
+import { showDriftPage, warmDriftPage } from './game/driftpage.js';
 import { headlineFor, CLOSE as CLOSE_MISS } from './game/headlines.js';
 import { createPrinter, loadPressFonts } from './game/newsprint.js';
 import { createShiftStrips, freshFor } from './game/shiftstrips.js';
@@ -226,11 +227,14 @@ import {
   setLampSnow, SNOW_UNIFORMS, CLOUD_UNIFORMS,
 } from './util/geo.js';
 import * as difficulty from './game/difficulty.js';
+import { PLAN_CLASSIC, roomFor } from './game/shiftplan.js';
 import { createWaves, quotaFor, timedQuotaFor, shiftClockFor, patrolsFor, BREATHER } from './game/waves.js';
 import { createBreakEvents, EVENTS as BREAK_EVENTS } from './game/breakevents.js';
 import { createLunchRush, LUNCH_VISIT } from './game/lunchrush.js';
 import { createLookDeck } from './geometry/people.js';
 import { createSantaRun, PRESENT_PAY } from './game/santarun.js';
+import { createLetterHunt, letterBridges, letterStreets, HUNT_WORD } from './game/letterhunt.js';
+import { createLetterWord } from './game/letterword.js';
 import { PARCEL_COLOR } from './game/urgency.js';
 import { DAYS, dayByKey, loadWeek, clearDay, resetWeek, spendBank, modeAtBoot, storyKept } from './game/days.js';
 import { wallArmored, createTaxiParts, itemOn, REPAIR_ID } from './game/upgrades.js';
@@ -1528,14 +1532,13 @@ if (donut) {
   scene.add(donut.group);
   donut.occluders.forEach(markOccluder);
 }
-// The rooftop billboards: the robo-taxis' teaser and the Dub Burger ad, on the widest flat roofs (city/billboard.js).
+// The rooftop billboards: the robo-taxi company's and the action movie's, on the widest flat roofs (city/billboard.js).
 // Scenery only, and in the sightline field below, so no fare lands on a corner it hides. Null on
 // `?billboard=classic` or a city with no roof that fits.
 const billboards = BILLBOARD_CLASSIC ? [] : city.billboards.map((site) => createBillboard(site));
 for (const board of billboards) {
   scene.add(board.group);
-  markOccluder(board.shell);
-  markOccluder(board.poster);
+  board.solids.forEach(markOccluder);
 }
 // The construction crane: a mid-rise adding a storey, with a tower crane up through it swinging a
 // beam about (city/crane.js). Where is the city's; where the beam goes is the run's. Scenery only,
@@ -1589,7 +1592,7 @@ const occluders = setCityOccluders(
   city.mesh, ...(city.domeMesh ? [city.domeMesh] : []), propsMesh, ...(garage?.meshes ?? []),
   ...(burger?.meshes ?? []), ...(graveyard?.meshes ?? []), ...(roadside?.meshes ?? []),
   ...(roadside?.sign ? [roadside.sign.shell] : []),
-  ...(vet ? [vet.shell] : []), ...(donut ? [donut.sign] : []), ...billboards.flatMap((b) => [b.shell, b.poster]),
+  ...(vet ? [vet.shell] : []), ...(donut ? [donut.sign] : []), ...billboards.flatMap((b) => b.solids),
 );
 // The same field is what the cars' paint reflects (`propMaterial({ gloss })`, util/geo.js).
 setGlossCity(occluders, SKYLINE_CEILING);
@@ -1707,6 +1710,16 @@ const gasBoost = new URLSearchParams(window.location.search).get('gasboost') !==
 // The drift's boost needs the chrome wheels (Tyler, 2026-12-28). `?driftboost=classic` pays it to every taxi, and
 // so does `?garage=classic`, which has no shop to buy them in.
 const driftBoostFree = !garageShopOn || new URLSearchParams(window.location.search).get('driftboost') === 'classic';
+// The page that says what the chrome wheels do, as they are bought (game/driftpage.js): once a run (the coordinator's
+// call, unanswered by Tyler, 2026-12-29). Not where they change nothing: every drift pays, or the taxi drives by the
+// route, whose drift never asked for the wheels. `?driftpage=classic` buys them with nothing said.
+const driftPageOn = steerFree && !driftBoostFree && new URLSearchParams(window.location.search).get('driftpage') !== 'classic';
+let driftTaught = false;
+const driftLesson = (ids) => {
+  if (!driftPageOn || driftTaught || !ids.includes('tyres')) return null;
+  driftTaught = true;
+  return showDriftPage;
+};
 /** What the taxi drives by this moment: the parts bolted on, and what is in the tank. */
 const taxiGear = () => {
   const gear = driftBoostFree ? { ...garageParts.gear(), kick: true } : garageParts.gear();
@@ -1749,6 +1762,7 @@ const shopRng = makeRng(runSeed + 751);
 const shopBreak = () => (today ? `day ${today.index}` : `shift ${waves.state.wave}`);
 /** The parts this run starts with, onto the taxi: the saved car in Story, a stock one in Arcade. */
 function fitSavedParts() {
+  driftTaught = false;
   garageParts.load(garageShopOn && runMode !== 'arcade' && !shot && !demo.on(), today !== null && !today.pinned);
   garageParts.put(urlParts);
   wearParts();
@@ -1885,13 +1899,14 @@ const storyOnlyEvents = () => runMode === 'arcade' && !arcadeEventsClassic && !d
 // breaks with the garage and nothing else.
 const breakEventsClassic = new URLSearchParams(window.location.search).get('breakevents') === 'classic';
 // Which events this city can offer: the lunch rush needs the burger joint, Santa the holidays.
-// `?lunchrush=classic` and `?santaevent=classic` leave either one out.
+// `?lunchrush=classic`, `?santaevent=classic` and `?letterhunt=classic` leave one out.
 const lunchRushClassic = new URLSearchParams(window.location.search).get('lunchrush') === 'classic';
 const santaEventClassic = new URLSearchParams(window.location.search).get('santaevent') === 'classic';
+const letterHuntClassic = new URLSearchParams(window.location.search).get('letterhunt') === 'classic';
 const breakEvents = createBreakEvents({
   rng: makeRng(runSeed + 7401),
   names: BREAK_EVENTS.filter((name) => (name !== 'lunch' || (burger && !lunchRushClassic))
-    && (name !== 'santa' || (holiday && !santaEventClassic))),
+    && (name !== 'santa' || (holiday && !santaEventClassic)) && (name !== 'letters' || !letterHuntClassic)),
   shift: () => waves.state.wave,
   onBreak: () => !breakEventsClassic && storyOnlyEvents() && wavesOn() && waves.timed
     && waves.breakLeft(fares.state.elapsed) > 0,
@@ -1912,7 +1927,7 @@ const ARREST_WATCH = 14;
 const ARREST_START = 8;
 /** Has an off-duty event got the taxi? From the tap to the line, or to the drop-off, or its last pad. */
 const offDutyEventOn = () => getaway() || Boolean(race?.active())
-  || Boolean(lunchRush?.active()) || Boolean(santaRun?.active());
+  || Boolean(lunchRush?.active()) || Boolean(santaRun?.active()) || Boolean(letterHunt?.active());
 function callBreak(after) {
   if (breakEndClassic || fares.state.gameOver) return false;
   // Nothing else is offered in the beat.
@@ -2289,8 +2304,9 @@ function shopBench() {
     cash: 600, parts: parts.parts(), offer: parts.offer(`bench ${garageVisits}`, shopRng), health: 0.5, no: 417 + garageVisits++, worn,
   }, {
     onPay: (ids) => parts.fit(ids.filter((id) => id !== REPAIR_ID)),
+    onLesson: driftLesson,
     onReroll: () => parts.reroll(shopRng),
-    onLeave: () => { parts.load(false); visit(); },
+    onLeave: () => { parts.load(false); driftTaught = false; visit(); },
   });
   visit();
 }
@@ -2345,6 +2361,7 @@ const depotRun = garage && !shot
             if (worn.length) wearParts();
             open(worn);
           };
+          if (driftPageOn && !driftTaught) warmDriftPage();
           const open = (worn) => garageShop.open({
             worn,
             cash: bankedCash() + fares.state.money,
@@ -2355,6 +2372,7 @@ const depotRun = garage && !shot
             no: 417 + garageVisits++,
           }, {
             onPay: buy,
+            onLesson: driftLesson,
             onReroll: (price) => { bought = true; bill += payGarage(price); return garageParts.reroll(shopRng); },
             onLeave: out,
             // No room to show: the garage does what it did before it had one.
@@ -2897,8 +2915,8 @@ if (depotPanes) markEmissive(depotPanes, 'window');
 if (vet) markEmissive(vet.glow, 'window');
 // ...and the donut shop's, which is the same sign.
 if (donut?.glow) markEmissive(donut.glow, 'window');
-// The billboard's three lamps, the same.
-for (const board of billboards) markEmissive(board.glow, 'window');
+// Dub Burger's three lamps, the same, and AUTO MATE's neon and face.
+for (const board of billboards) for (const [mesh, kind] of board.glow) markEmissive(mesh, kind);
 // The crane's two aircraft-warning lamps, the same.
 if (crane) markEmissive(crane.lamps, 'window');
 // The riders. They receive AO through `propMaterial()` either way, so leaving them out of the
@@ -3313,6 +3331,31 @@ const rampTruckPlan = planRampTrucks(makeRng(seed + 811), layout, {
     ...(donutSite?.carPoints ?? []).map((p) => ({ ...p, r: 4 }))],
 });
 parkRampTrucks(rampTruckPlan);
+// Where big letters may stand in the street: the title's words and the letter hunt. What the camera sees
+// past, and what is already in the road.
+const lettersSeen = (() => {
+  const { withTrain, bare } = titleTrack(ltrain ? planLTrain() : null);
+  return {
+    clear: (x, y, z) => sightlineClear(x, y, z) && withTrain(x, y, z),
+    clearTrack: (x, y, z) => sightlineClear(x, y, z) && bare(x, y, z),
+  };
+})();
+const standingInRoad = [
+  ...(ltrain ? (() => { const plan = planLTrain(); return plan ? plan.columns.map((a) => ({ ...plan.world(a), r: 1.2 })) : []; })() : []),
+  // Wide enough to keep a word off a parked ramp truck's stretch of street altogether: pale letters
+  // in front of a pale ramp were the one place they stopped reading.
+  ...rampTruckPlan.flatMap(({ capsule: c }) => [0, 0.33, 0.67, 1].map((u) => (
+    { x: c.ax + (c.bx - c.ax) * u, z: c.az + (c.bz - c.az) * u, r: 3.6 }))),
+  ...kerbTraffic({ burger: burger?.site, donut: donutSite }),
+];
+// The letter hunt, an off-duty event (game/letterhunt.js): a word in the streets, a letter at a time.
+const letterHunt = !shot && !letterHuntClassic
+  ? tagFx(scene, () => createLetterHunt({
+    scene, rng: makeRng(runSeed + 7431), streets: letterStreets({ clear: lettersSeen.clearTrack, blocked: standingInRoad }), bridges: letterBridges(),
+  }))
+  : null;
+const letterWord = letterHunt && document.getElementById('letter-word')
+  ? createLetterWord(document.getElementById('letter-word'), HUNT_WORD) : null;
 // `?bridgewall=classic`: the river's walls at the bank streets' kerbs and each bridge's road edge, two
 // units inside the railings drawn on the walks and the footways (`RAIL_WALL` in game/freedrive.js).
 const BRIDGE_WALL = new URLSearchParams(window.location.search).get('bridgewall') !== 'classic';
@@ -3395,6 +3438,35 @@ if (freeDrive && new URLSearchParams(window.location.search).get('lanesettle') =
 // `?pushturn=classic` judges it from the street the car was on when the thumb came down.
 if (freeDrive && new URLSearchParams(window.location.search).get('pushturn') === 'classic') {
   freeDrive.tune.pushTurn = 0;
+}
+// Against a wall the stick keeps the nose (`WALL_SQUARE` in game/freedrive.js); `?wallhold=classic`
+// lets the wall swing it, which turned the taxi off sideways from a thumb held still.
+if (freeDrive && new URLSearchParams(window.location.search).get('wallhold') === 'classic') {
+  freeDrive.tune.wallHold = 0;
+}
+// One reading per push, and a gentler lane pull under a held stick (`PUSH_REST`, `KEEP_HELD` in
+// game/freedrive.js); `?onepush=classic` reads the push again every frame.
+if (freeDrive && new URLSearchParams(window.location.search).get('onepush') === 'classic') {
+  freeDrive.tune.onePush = 0;
+  freeDrive.tune.keepHeld = 0;
+}
+// A flick inside a turn is a small correction (`FLICK_TIME` in game/freedrive.js); `?flick=classic` takes
+// it as a full push the other way.
+if (freeDrive && new URLSearchParams(window.location.search).get('flick') === 'classic') {
+  freeDrive.tune.flick = 0;
+}
+// The pilot cuts across open ground to the street (`CUT_FROM` in game/freedrive.js);
+// `?bankcut=classic` waits for the corner to open.
+if (freeDrive && new URLSearchParams(window.location.search).get('bankcut') === 'classic') {
+  freeDrive.tune.bankCut = 0;
+}
+// A flick round the car ahead is a whole pass, out, by and back (`PASS_STILL` in game/freedrive.js);
+// the Pass assist row in Settings, live, and `?passassist=classic` leave it to the thumb.
+if (freeDrive) {
+  const passForced = new URLSearchParams(window.location.search).get('passassist') === 'classic';
+  const setPassAssist = (v) => { freeDrive.tune.passAssist = v.passAssist && !passForced ? 1 : 0; };
+  setPassAssist(settings.get());
+  settings.onChange(setPassAssist);
 }
 // The turn detent (`turnDetent` in game/freedrive.js) is off by default since Tyler, 2026-12-24
 // ("turn off 'turn' by default; lane and pilot feel good"): lane assist and the corner pilot square
@@ -3599,8 +3671,8 @@ const roboParam = new URLSearchParams(window.location.search).get('robotaxi');
 // mode"), so its rider race is three riders, patience and walk-offs, with nobody to lock on.
 // `?arcaderobos=classic` puts them back on Arcade's road as the race had them.
 const arcadeRobos = new URLSearchParams(window.location.search).get('arcaderobos') === 'classic';
-// ...until the shifts bring them (Tyler, 2026-12-24): Arcade's shifts roll them out from shift 4,
-// one more and a little keener every shift after (robotaxi.js SHIFT_ROBOS). `?shiftrobos=classic`
+// ...until the shifts bring them (Tyler, 2026-12-24): how many is the shift's (shiftplan.js), and every
+// shift makes them a little keener (robotaxi.js SHIFT_ROBOS). `?shiftrobos=classic`
 // keeps Arcade without them, as above.
 const shiftRobosOn = new URLSearchParams(window.location.search).get('shiftrobos') !== 'classic';
 const shiftFleet = () => (shiftRobosOn && wavesOn() ? shiftRobos(waves.state.wave) : null);
@@ -4641,7 +4713,7 @@ function updateEventMark(dt) {
   if (!eventMark) return;
   const at = (lunchRush?.offering() ? lunchRush.offerAt() : null)
     ?? (santaRun?.offering() ? santaRun.offerAt() : null)
-    ?? santaRun?.homeAt() ?? null;
+    ?? santaRun?.homeAt() ?? letterHunt?.offerAt() ?? null;
   if (at?.x !== eventMarkAt?.x || at?.z !== eventMarkAt?.z) {
     eventMarkAt = at;
     if (at) eventMark.showTag(() => projectToScreen(at.x, MARKER_BASE, at.z), { quest: true });
@@ -4758,6 +4830,36 @@ function updateSantaRun(dt) {
       haptic(e.lost === 0 ? 'perfect' : 'snap');
     }
   }
+}
+
+/** The letter hunt's frame: a dollar pop and a letter of the word on screen for each. */
+function updateLetterHunt(dt) {
+  if (!letterHunt) return;
+  const taxi = traffic.taxi;
+  const taken = [...fares.occupiedSpots(), ...(parcels?.occupiedSpots() ?? [])].map(({ i, j }) => intersectionCentre(i, j));
+  const open = breakEvents.open('letters') && !offDutyBlocked();
+  const at = { x: taxi.x, z: taxi.z, air: airborneHeight(taxi) };
+  for (const e of letterHunt.update(dt, at, { open, taken, over: fares.state.gameOver })) {
+    if (e.type === 'started') {
+      breakEvents.take();
+      letterWord?.show([]);
+    } else if (e.type === 'letter') {
+      fares.credit(e.value);
+      popEarning(e.value);
+      letterWord?.take(e.n, letterHunt.state.got);
+      haptic('parcel-in');
+      flashTaxi();
+    } else if (e.type === 'finished') {
+      if (e.whole) {
+        fares.credit(e.bonus);
+        popEarning(e.bonus);
+        popLabel(`${letterHunt.word}!`);
+      } else shiftCard('Out of time', `${e.got} of ${e.of} letters`);
+      letterWord?.finish(e.whole);
+      haptic(e.whole ? 'perfect' : 'snap');
+    } else if (e.type === 'withdrawn') letterWord?.hide();
+  }
+  letterWord?.update(dt);
 }
 /** How long the snow called in for Santa lasts at least, in seconds: the event and a shift after. */
 const COLLECT_SNOW_HOLD = 90;
@@ -6755,7 +6857,7 @@ function shopOffered() {
     && !fares.state.gameOver && !taxi.crashed && !taxi.staged
     && !getaway() && !race?.busy() && !raceAsking()
     // A lunch rush or Santa's presents run on a clock, and the garage would spend it.
-    && !lunchRush?.active() && !santaRun?.active();
+    && !lunchRush?.active() && !santaRun?.active() && !letterHunt?.active();
 }
 
 /** A timed shift is made: to black, and what it came to. */
@@ -7791,8 +7893,11 @@ const heatEl = document.getElementById('heat-meter');
 const heatMeter = heatEl ? createHeatMeter(heatEl) : null;
 const heatOn = () => Boolean(robbery?.state.alarmed && robbery.state.heat > 0) && !fares.state.gameOver;
 /** What an off-duty event under way puts on the shift bar in place of the break's countdown. */
-const offDutyLabel = () => lunchRush?.label() ?? santaRun?.label() ?? null;
+const offDutyLabel = () => lunchRush?.label() ?? santaRun?.label() ?? letterHunt?.label() ?? null;
 const PRESENT_COLOR = new THREE.Color(PALETTE.presentWraps[0]);
+/** How far down the frame the edge arrow has to stay to clear the hunt's word, and half of itself. */
+const LETTER_WORD_FOOT = 126;
+const LETTER_COLOR = new THREE.Color(PALETTE.huntLetter);
 const offDutyAim = { offDuty: true, stage: 'riding', target: { i: 0, j: 0 }, colour: PARCEL_COLOR };
 /** The stand-in fare the edge arrow aims at while an off-duty event has marks out, or null. */
 function offDutyPointer() {
@@ -7805,9 +7910,10 @@ function offDutyPointer() {
     return offDutyAim;
   }
   const present = santaRun?.active() ? santaRun.nextMark(traffic.taxi) : null;
-  if (!present) return null;
-  offDutyAim.at = present;
-  offDutyAim.colour = PRESENT_COLOR;
+  const mark = present ?? letterHunt?.nextMark(traffic.taxi) ?? null;
+  if (!mark) return null;
+  offDutyAim.at = present ?? { ...mark, top: LETTER_WORD_FOOT };
+  offDutyAim.colour = present ? PRESENT_COLOR : LETTER_COLOR;
   return offDutyAim;
 }
 // The number and the checkers (game/shiftmeter.js), timed shifts only: with no clock there is nothing for
@@ -8545,7 +8651,12 @@ function popComboPayout(fare) {
  */
 function applyWorldPressure() {
   const delivered = fares.state.delivered;
-  if (pinnedCars === null) traffic.setCarCount(difficulty.carCount(delivered));
+  if (pinnedCars === null) {
+    // A timed shift gives its cops and robo-taxis the room they take (shiftplan.js `roomFor`).
+    if (wavesOn() && waves.timed && !PLAN_CLASSIC) {
+      traffic.fitCarCount(difficulty.carCount(delivered) - roomFor(patrolsOut(), robotaxis ? shiftFleet()?.count ?? 0 : 0));
+    } else traffic.setCarCount(difficulty.carCount(delivered));
+  }
   patrol.setCooldownRange(difficulty.policeCooldown(delivered));
 }
 
@@ -10810,21 +10921,8 @@ const titleWords = wantsTitle && TITLE_WORDS && TITLE_CAM === 'slide' && !BACKDR
     bikes: bikeLines(),
     // Not `opening`: it is made further down, and with nothing to stand by Play stood by the middle of the map.
     near: garage?.site.focus ?? null,
-    ...(() => {
-      const { withTrain, bare } = titleTrack(ltrain ? planLTrain() : null);
-      return {
-        clear: (x, y, z) => sightlineClear(x, y, z) && withTrain(x, y, z),
-        clearTrack: (x, y, z) => sightlineClear(x, y, z) && bare(x, y, z),
-      };
-    })(),
-    blocked: [
-      ...(ltrain ? (() => { const plan = planLTrain(); return plan ? plan.columns.map((a) => ({ ...plan.world(a), r: 1.2 })) : []; })() : []),
-      // Wide enough to keep a word off a parked ramp truck's stretch of street altogether: pale letters
-      // in front of a pale ramp were the one place they stopped reading.
-      ...rampTruckPlan.flatMap(({ capsule: c }) => [0, 0.33, 0.67, 1].map((u) => (
-        { x: c.ax + (c.bx - c.ax) * u, z: c.az + (c.bz - c.az) * u, r: 3.6 }))),
-      ...kerbTraffic({ burger: burger?.site, donut: donutSite }),
-    ],
+    ...lettersSeen,
+    blocked: standingInRoad,
   }) : null;
 const title = wantsTitle ? createTitleScreen(document.getElementById('title-screen'), {
   words: titleWords,
@@ -11225,6 +11323,8 @@ function resetRun({ toTitle = false } = {}) {
   parcels?.reset();
   lunchRush?.reset();
   santaRun?.reset();
+  letterHunt?.reset();
+  letterWord?.hide();
   cargoChip?.setCarrying(false);
   fences.restore();
   hydrants.restore();
@@ -12320,6 +12420,7 @@ function tick() {
   if (breakEvents.current() && (race?.active() || getaway())) breakEvents.take();
   updateLunchRush(dt);
   updateSantaRun(dt);
+  updateLetterHunt(dt);
   endBreakAfterEvent(dt);
   updateEventMark(dt);
   if (eventShut('race')) race?.withdraw();
@@ -12827,7 +12928,7 @@ function tick() {
         fareSpots: fares.occupiedSpots(),
         delivered: fares.state.delivered,
         over: fares.state.gameOver,
-        concealed: fares.concealed() || lunchHasBoard(),
+        concealed: fares.concealed() || lunchHasBoard() || Boolean(letterHunt?.offering() || letterHunt?.active()),
       })
       : NO_FARE_EVENTS)) {
     if (type === 'pickup') {
@@ -13352,7 +13453,7 @@ if (shot) {
   }
   // The billboard, aimed at the ground point its face sits over on screen: up in the air at y, it
   // shares a sightline with the ground y / 0.92 further up-screen in both x and z (VIEW_DIR).
-  // `atBillboard` is the index of the board, 1-based: the robo-taxi ad, then Dub Burger.
+  // `atBillboard` is the index of the board, 1-based: the robo-taxi ad, then the movie.
   if (billboards[(shot.atBillboard ?? 0) - 1]) {
     const { focus } = billboards[shot.atBillboard - 1].site;
     controller.state.target.set(focus.x - focus.y / 0.92, 0, focus.z - focus.y / 0.92);
@@ -14180,6 +14281,7 @@ window.__taxi = {
   breakEvents,
   lunchRush,
   santaRun,
+  letterHunt,
   offDutyBlocked,
   /**
    * The HUD's courier box, for `tools/smoke.mjs` — null whenever `parcels` is. Everything about this

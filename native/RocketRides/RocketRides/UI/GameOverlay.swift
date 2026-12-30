@@ -124,7 +124,10 @@ struct GameOverlay: View {
                 .opacity(model.garage == nil && !model.reelFull ? 1 : 0)
                 .allowsHitTesting(model.garage == nil && !model.reelFull)
                 .accessibilityHidden(model.garage != nil)
-                if let deck = model.garage { GarageMenuHost(deck: deck) }
+                if let deck = model.garage {
+                    GarageMenuHost(deck: deck).accessibilityHidden(model.driftPage)
+                    if model.driftPage { DriftPageView(layout: layout) { deck.read() } }
+                }
                 if model.reelFull { ReelFullView(layout: layout, actions: actions) }
                 ReelSharePanel(share: ReelShare.shared, layout: layout)
                 WipeView(model: model)

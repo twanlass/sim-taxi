@@ -2,6 +2,7 @@ import { partOf } from './upgrades.js';
 import { cardPicture as picture } from './itemslot.js';
 import { usd } from './garagebill.js';
 import { PACK_CSS, createOpening, packHtml } from './packopening.js';
+import { BACK_CSS, aimBack, foilBack, peelBack } from './cardback.js';
 import { tornSheet } from './newsprint.js';
 import { PALETTE } from '../palette.js';
 
@@ -146,6 +147,7 @@ const CSS = `
 #garage-ui .gc-shake { animation: gc-shake .32s ease-out; }
 @keyframes gc-shake { 20% { translate: 9px 0; } 45% { translate: -7px 0; } 70% { translate: 4px 0; } }
 ${PACK_CSS}
+${BACK_CSS}
 @media (prefers-reduced-motion: reduce) { #garage-ui *, #garage-ui { animation: none !important; transition: none !important; } }
 body.in-garage > :not(#garage-ui, canvas, #wipe, script, style) { visibility: hidden; }
 `;
@@ -188,6 +190,7 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
   let deck = [];         // top one first
   let picks = [];        // on the taxi and not paid for, in the order they went on
   let show = null;       // a pack being opened
+  let cover = null;      // what a key or a button does while a page is over all of it (game/driftpage.js)
   let have = 0;
   let paidNow = false;
   let open = false;
@@ -311,6 +314,7 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
    * in the hand or the pack itself is moved, and then its colors and its glare run across it by that much.
    */
   function shine() {
+    shineBacks();
     const c = deck.find((o) => o.id === PACK) ?? things.find((o) => o.id === PACK);
     if (!c) return;
     const x = spun.y + c.r + (c.x - plan.deck.x) * 0.12;
@@ -322,6 +326,21 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
     const [turn, glare] = look.split(' ');
     holo.style.setProperty('--turn', turn);
     holo.style.setProperty('--glare', glare);
+  }
+
+  /**
+   * The cards out of the pack have the same foil on their backs, and the same rule. Their slow bob in the air is not
+   * the player moving them, so their height is left out of it: only going sideways, tilting and turning over count.
+   */
+  function shineBacks() {
+    for (const c of things) {
+      if (c.flip === undefined) continue;
+      if (c.flip === 1) { peelBack(c.el); delete c.flip; continue; }
+      const tip = spun.y + c.r + c.flip * 60;
+      const off = c.x - plan.W / 2;
+      // Side by side they are different colors, but both rest with the glare near the middle, where it shows.
+      aimBack(c.el, (tip + off * 0.12) * 4 + spun.x * 3, 0.5 + 0.5 * Math.sin((tip + off * 0.02 + spun.x * 0.6) * 0.07));
+    }
   }
 
   // --- what is on the taxi
@@ -513,6 +532,7 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
 
   /** The same for keys and a pad: `next`, `apply`, `back` takes the last one off, `pay`, `exit`. */
   function press(what) {
+    if (cover) { cover(); return; }
     if (away() || drag) return;
     idle = 0;
     if (show?.busy) { if (what === 'exit') show.cancel(); else show.advance(); return; }
@@ -569,10 +589,21 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
       const far = drag?.kind === 'card' ? drag.card.x - (drag.x0 + drag.gx) : 0;
       if (told && clock > told) { told = 0; cash.classList.remove('no'); }
       ring.style.opacity = String(drag?.card && missing(drag.card) ? 0 : Math.max(0, Math.min(1, (far - 15) / 40)));
-      if (!away()) pad();
+      if (!away() || cover) pad();
+    },
+    /** There is a finger on it. */
+    held: () => !!drag,
+    /** A page is over the deck, and `tap` is any key or button; null once it has gone. */
+    cover(tap) {
+      cover = tap;
+      if (!tap) return;
+      if (drag?.card) drag.card.held = false;
+      drag = null;
+      ring.classList.remove('near');
     },
     open(isOpen) {
       open = isOpen;
+      cover = null;
       root.hidden = !isOpen;
       document.body.classList.toggle('in-garage', isOpen);
       listen(isOpen);
@@ -618,7 +649,7 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
       have = left;
       paidNow = paid;
       const list = rows.filter((r) => r.price !== null && !r.sold);
-      if (roll !== null) list.push({ id: PACK, name: 'Mystery cards', does: ['Two more', 'cards'], price: roll, warn: null });
+      if (roll !== null) list.push({ id: PACK, name: 'Mystery pack', does: ['Two more', 'cards'], price: roll, warn: null });
       const row = (c) => list.find((r) => r.id === c.id);
       // Paid for: into the taxi with them, one after another.
       picks.filter((c) => !row(c)).forEach((c, i) => {
@@ -631,7 +662,7 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
       const shown = things.filter((c) => deck.includes(c) || picks.includes(c));
       const fresh = list.filter((r) => !shown.some((c) => c.id === r.id) && !(r.id === PACK && show)).map((r) => make(r.id));
       for (const c of things) c.row = row(c) ?? c.row;
-      if (show?.phase === 'burst') show.deal(fresh);
+      if (show?.phase === 'burst') { for (const c of fresh) foilBack(c.el); show.deal(fresh); }
       else { deck.push(...fresh); if (!away()) for (const c of fresh) c.from = clock + 0.3; }
       words();
       cash.textContent = usd(have);

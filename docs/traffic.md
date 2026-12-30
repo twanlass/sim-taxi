@@ -56,7 +56,9 @@ violation or offered a right-on-red. Whether it may go is decided at the line by
    at every junction on the way out left 3–4 of the fleet in shot past `STAND_DOWN_TIMEOUT` on four
    seeds of five.
 2. **The box holds nobody from another street.** The same street runs both ways at once, as it did
-   on a shared green; a left across it still yields through `leftYieldBlocked`. This reads live
+   on a shared green; a left across it still yields through `leftYieldBlocked`. (Two routed
+   cars stood facing each other, both turning left, would yield for good, and two robo-taxis did: the
+   first in the fleet's order goes.) This reads live
    state, so two cars cleared on the same frame cannot both enter.
 3. **It is its turn**: no front car on another street stopped before it. First-come-first-served is
    courtesy, not safety, so a car stuck for `STOP_PATIENCE` (3s) past its dwell — a full exit lane,
@@ -2717,11 +2719,13 @@ It was a car carrier first, then a box truck with a ply ramp up its back. Tyler,
 existing flatbed truck. But make the bed tilted like a ramp (like a flat bed tow truck)". The bed is
 6.5 units long against the 3.5 of the one in traffic, which would need 40 degrees to clear the chassis.
 
-**Two a city, in the same place all run**, off the city seed, so they can be learned and planned for.
+**One a city, in the same place all run**, off the city seed, so it can be learned and planned for
+(two until Tyler, 2026-12-29: "Just one pls").
 `planRampTrucks` wants an ordinary two-way street (not a bridge) of 13 units or more, a built or
 park block beside it (landmarks have driveways and queues), the whole truck in the camera's sight,
-and a straight exit onto a street long enough to come down in. They stand at least 45 apart, and the
-ring road is used only when the inside of the city has no room. They always face up-screen (-X or
+and a straight exit onto a street long enough to come down in. It never stands at the drawbridge's own corners, where the barrier arms
+stand and the bridge is already the jump. The
+ring road is used only when the inside of the city has no room. It always faces up-screen (-X or
 -Z): the bed climbs at 27 degrees and the camera looks down at 33, so from the front there is only a
 sliver of it.
 
@@ -3040,14 +3044,12 @@ version of the repaint that fixes it — the repaint *is* the bug.
 So a robbery brings its own cars. Three things follow, and each is load-bearing:
 
 - **They live at the tail of `ambient`.** Removing a car out of the *middle* of an instance buffer
-  is the thing `setCarCount` refuses to do — every index after it shifts and the car vanishes off a
-  road it was visibly driving down. At the tail there is no index after it: the count comes down and
+  takes surgery ([below](#making-room-for-a-shift)). At the tail there is no index after it: the count comes down and
   nothing else moves. `swapAmbient` is what lets the caller choose *which* cop leaves, by moving it
   to the tail first; it is only ever used between two police cars, which are a contiguous block.
-- **`setCarCount` will not grow the fleet while they are out.** A density car appended behind the
-  police would break that contiguity and then be stranded above `mesh.count` the moment the event
-  ended — still in `cars`, still driving, still collidable, no longer drawn. The ramp catches up on
-  the next call.
+- **A density car never goes in behind them.** It would break that contiguity and then be stranded
+  above `mesh.count` the moment the event ended — still in `cars`, still driving, still collidable, no
+  longer drawn. It takes the head of the block and that cop moves to the end.
 - **`POLICE_FLEET` is buffer headroom, not density.** The vehicle meshes are sized for the
   difficulty ramp's ceiling *plus* the cop fleet, so a robbery at full density still has somewhere
   to put its cars. `game/robbery.js` imports the constant rather than keeping its own, because the
@@ -3875,3 +3877,26 @@ robbery's `raiseAlarm` clears only its own cars. A cruising patrol drives off wh
 patrol that is chasing (`busy`). And `setCarCount` no longer stops growing the city while police
 are out — the patrol is out for much of every run — but slots the new car in at the head of the
 police block, moving that cop to the end, so the block stays contiguous.
+
+### Making room for a shift
+
+Arcade's shifts set the *ordinary* traffic with `fitCarCount(n)` (police and guests left out of the count),
+where `n` is the difficulty curve's count less what the shift brings ([the shift
+plan](gameplay.md#the-shift-plan)). It moves one car a call: up as `setCarCount` does, down by `retireCar`,
+which takes the car furthest from the taxi and never one nearer than `SPAWN_CLEARANCE`, the distance cars
+arrive at. Only a car plainly driving down a lane goes (not staged, wrecked, routed, skinned or mid-pass),
+and never a truck, because the flatbed is one. The last ordinary car fills the hole in the instance buffer
+and the last cop fills that one's slot, so the police stay a block at the tail.
+
+The room a robo-taxi takes was measured headlessly: 10 cities, a taxi on Loco driving random trips for
+130 s, and how many cars were within 20 units of it at any moment.
+
+| Ordinary cars | Robo-taxis | Cars near the taxi | Traffic standing still |
+|---|---|---|---|
+| 22 | 0 | 1.27 | 14.6% |
+| 22 | 4 | 1.49 | 16.6% |
+| 18 | 4 | 1.28 | 17.2% |
+| 16 | 4 | 1.16 | 16.2% |
+
+One for one gets the crowding back to where it was with more of it stopped, so each counts for 1.5
+(`ROBO_ROOM`).

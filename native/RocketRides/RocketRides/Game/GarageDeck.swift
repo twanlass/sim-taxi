@@ -88,6 +88,8 @@ final class GarageDeck: GarageMenu {
     var payWidth = 146.0
     /// `BUY_PAPER` and `SCRAP` in garagecards.js: the Buy button as the Shop button's torn yellow scrap.
     static let BUY_PAPER = UserDefaults.standard.string(forKey: "buybutton") != "classic"
+    /// `FOIL_BACK` in cardback.js: the back of a Mystery Card in the hologram of the pack's sticker.
+    static let FOIL_BACK = UserDefaults.standard.string(forKey: "cardback") != "classic"
     static let SCRAP = (w: 168.0, h: 52.0, up: 11.0, pad: 22.0, gap: 38.0)
     var calm: () -> Bool = { false }
     /// How fast the phone is turning about the screen's own axes, radians a second.
@@ -100,6 +102,12 @@ final class GarageDeck: GarageMenu {
     private(set) var show: PackOpening?
     private(set) var isOpen = false, isAway = true
     private(set) var clock = 0.0
+    /// The page about what was just bought, over all of this (`GarageMenu.cover`): who to tell once it is read, and when it
+    /// came up. It does not hear a tap before it is down.
+    private var covered: (tapped: () -> Void, at: Double)?
+    static let LESSON_READY = 1.0
+    /// It has come up, or gone (UI/DriftPageView.swift).
+    var onCover: (Bool) -> Void = { _ in }
     /// What the counter reads, and whether it is running down.
     private(set) var cash = 0.0, counting = false
     /// How much of the counter, Exit and the button there is; and of the ring, lit up while a card is over it.
@@ -172,6 +180,12 @@ final class GarageDeck: GarageMenu {
     func shine(_ c: DeckCard) -> (turn: Double, glare: Double) {
         let x = spun.y + c.r + (c.x - plan.deckX) * 0.12, y = spun.x + (c.y - plan.deckY) * 0.12
         return ((x * 4 + y * 3).rounded(), sin((x + y * 0.6) * 0.07))
+    }
+    /// The same for the back of a card out of the pack (`shineBacks`), glare 0 to 1. Its slow bob in the air is not the
+    /// player moving it, so its height is left out: only going sideways, tilting and turning over count.
+    func shineBack(_ c: DeckCard) -> (turn: Double, glare: Double) {
+        let tip = spun.y + c.r + c.flip * 60, off = c.x - plan.W / 2
+        return (((tip + off * 0.12) * 4 + spun.x * 3).rounded(), 0.5 + 0.5 * sin((tip + off * 0.02 + spun.x * 0.6) * 0.07))
     }
     /// Where each one belongs.
     private func lay() {
@@ -307,7 +321,7 @@ final class GarageDeck: GarageMenu {
 
     /// Screen points and seconds.
     func down(_ sx: Double, _ sy: Double, at t: Double) {
-        guard drag == nil, !isAway else { return }
+        guard drag == nil, !isAway, covered == nil else { return }
         let x = sx / plan.k, y = sy / plan.k
         var d = Drag(x0: x, y0: y, lastX: sx, gx: 0, gy: 0, trail: [(t, x)])
         idle = 0
@@ -396,7 +410,7 @@ final class GarageDeck: GarageMenu {
     }
     /// The deck on the left, Exit over it, and under it a row of what is on the taxi with Buy at its end.
     func padMove(_ way: PadMove) {
-        guard let at = padSpot, !isAway, show?.busy != true else { return }
+        guard let at = padSpot, !isAway, covered == nil, show?.busy != true else { return }
         idle = 0
         switch (at, way) {
         case (.deck, .right): if deck.count > 1 { next() }
@@ -412,6 +426,7 @@ final class GarageDeck: GarageMenu {
         }
     }
     func padPick() {
+        if covered != nil { read(); return }
         guard let at = padSpot, !isAway else { return }
         idle = 0
         if let show, show.busy { show.advance(); return }
@@ -424,6 +439,7 @@ final class GarageDeck: GarageMenu {
     }
     /// The last thing put on comes off, and with nothing on, out. A pack not torn yet goes back for nothing.
     func padBack() {
+        if covered != nil { read(); return }
         guard byPad, !isAway else { return }
         idle = 0
         if let show, show.busy { show.cancel(); return }
@@ -431,6 +447,24 @@ final class GarageDeck: GarageMenu {
     }
 
     // MARK: The room's calls
+
+    var held: Bool { drag != nil }
+    func cover(_ tapped: (() -> Void)?) {
+        guard tapped != nil || covered != nil else { return }
+        covered = tapped.map { ($0, clock) }
+        if tapped != nil {
+            drag?.card?.held = false
+            drag = nil
+            near = false
+        }
+        onCover(tapped != nil)
+    }
+    /// A tap on the page, or a button.
+    func read() {
+        guard let page = covered, clock - page.at >= GarageDeck.LESSON_READY else { return }
+        cover(nil)
+        page.tapped()
+    }
 
     func open(_ open: Bool) {
         isOpen = open
@@ -476,7 +510,7 @@ final class GarageDeck: GarageMenu {
         have = sheet.cash
         paidNow = sheet.paid
         var list = sheet.rows.filter { $0.price != nil && !$0.sold }
-        if let roll = sheet.roll { list.append(GarageRow(id: GarageDeck.PACK, name: "Mystery cards", does: ["Two more", "cards"], price: roll)) }
+        if let roll = sheet.roll { list.append(GarageRow(id: GarageDeck.PACK, name: "Mystery pack", does: ["Two more", "cards"], price: roll)) }
         func row(_ c: DeckCard) -> GarageRow? { list.first { $0.id == c.id } }
         // Paid for: into the taxi with them, one after another.
         for (i, c) in picks.filter({ row($0) == nil }).enumerated() {

@@ -2,7 +2,7 @@
  * The player's settings from the title screen, remembered across visits in `localStorage`.
  *
  * All but one live here: the two volume sliders, the tutorial tips, "Always show intro story", the
- * haptics switch, the quality, the ink, the drop-off path and the difficulty.
+ * haptics switch, the quality, the ink, the drop-off path, pass assist and the difficulty.
  * **Sound on/off is not
  * one of them** — it already had a home before this screen existed (`simTaxi.muted`, owned by
  * game/sfx.js, shared with the pause screen's pill and the M key), and a second copy of it here
@@ -85,6 +85,9 @@ export const DEFAULT_SETTINGS = Object.freeze({
   // choice, the first of them: every save writes the whole object, and a default written into it
   // would outlive a change of default.
   stick: null,
+  // Pass assist (`passAssist`, game/freedrive.js): a flick with a slower car ahead is a whole pass. A row since
+  // Tyler, 2026-12-30 ("Make pass assist a settings toggle"). Live.
+  passAssist: true,
 });
 
 /**
@@ -143,6 +146,7 @@ export function cleanSettings(raw) {
     bigCity: typeof src.bigCity === 'boolean' ? src.bigCity : DEFAULT_SETTINGS.bigCity,
     dollarStore: typeof src.dollarStore === 'boolean' ? src.dollarStore : DEFAULT_SETTINGS.dollarStore,
     stick: STICK_MODES.includes(src.stick) ? src.stick : DEFAULT_SETTINGS.stick,
+    passAssist: typeof src.passAssist === 'boolean' ? src.passAssist : DEFAULT_SETTINGS.passAssist,
   };
 }
 
