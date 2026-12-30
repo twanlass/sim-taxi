@@ -79,6 +79,7 @@ export function runScenario({ file, seed = NATIVE_CITY, run = seed, out, matrice
     release(e) { const car = ref(e.car); if (car) tally(T.releaseCar(car, e.d, e.i, e.j, e.back) ? 'released' : 'releaseRefused'); },
     approachRoom(e) { sums.land += T.approachRoom(e.d, e.i, e.j); },
     carCount(e) { traffic.setCarCount(e.n); },
+    fitCount(e) { traffic.fitCarCount(e.n); },
     enterPolice(e) { tally('copsEntered', traffic.enterPolice(e.n, near(e), { behind: e.behind ?? false })); },
     copMode(e) {
       for (const cop of traffic.policeCars) {

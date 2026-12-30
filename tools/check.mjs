@@ -484,6 +484,9 @@ try {
       if (said.filter((k) => k === key).length !== 1 || said[first - 1] !== key) throw new Error(`shiftstrips: ${key} is not announced once, on shift ${first}: ${said}`);
     }
     if (said[0] !== null || said[SPECIAL_FROM_SHIFT - 1] !== 'vips' || said[SHIFT_ROBOS.from - 1] !== 'robos') throw new Error(`shiftstrips: what is new each shift: ${said}`);
+    // A shift is about one thing until it has had each of them alone: 2, 3 and 4 bring one apiece.
+    for (const n of [2, 3, 4]) if (Object.values(brings).filter((count) => count(n) > 0).length !== 1) throw new Error(`shiftplan: shift ${n} is not about one thing`);
+    if (Object.values(brings).filter((count) => count(5) > 0).length !== 2 || Object.values(brings).some((count) => !(count(6) > 0 && count(40) > 0))) throw new Error('shiftplan: two at shift 5, everything from 6');
     if (freshFor(SHIFT_ROBOS.from, { ...brings, robos: () => 0 }) !== null) throw new Error('shiftstrips: robo-taxis announced with them switched off');
     if (stripWords({ kind: 'next', shift: 2, need: 3, seconds: 120, fresh: 'cops' }).line !== 'Cops' || stripWords({ kind: 'next', shift: 5, need: 6, seconds: 120 }).line !== 'Ready?') throw new Error('shiftstrips: the line of a next shift');
   }

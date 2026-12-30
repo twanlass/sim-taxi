@@ -2192,6 +2192,11 @@ difference 0; the float32 buffers within 3.3e-16, which is the printing).
   **police included**, so while a patrol cruiser is on the map the density waits for it (the trace
   shows it). A car added while police are out takes the police block's first slot and the cop in it
   moves to the end, so the block stays at the tail of `ambient`.
+- **Arcade's shifts** use `fitCarCount` instead ([traffic.md](traffic.md#making-room-for-a-shift)): the
+  ordinary cars alone, less `ShiftPlan.room`, up or down one a call. A wreck's shell is drawn in its
+  own slot here, so when one fills the hole its whole slot is copied (`copySlot`). simtrace's `pacing`
+  scenario holds it to the web, cops, a robo-taxi and two wrecks out: no difference on runs 7 and 11.
+  `-shiftplan classic` is `?shiftplan=classic`.
 - **Play again** (`rerun`, L8797-8835): the patrols reset, `clearPolice`, `fares.reset`, then
   `trimToStart` drops every car the ramp added, and the ramp grows the fleet back from the new
   run's floor.
@@ -3432,8 +3437,8 @@ and the views. Not seen on screen.
 
 The three bodies and what a ram does to them came with #1084 ([below](#the-three-robo-taxis-port-of-1084)).
 
-`Game/RoboTaxis.swift` is game/robotaxi.js: from shift 4 (`SHIFT_ROBOS`, `shiftRobos`) one more is out
-each shift up to four, quicker and shorter at the kerb. Each hunts a waiting rider by road distance,
+`Game/RoboTaxis.swift` is game/robotaxi.js: as many are out as the shift plan says (`ShiftPlan`
+in Game/Waves.swift, `shiftRobos`), from shift 4 on quicker and shorter at the kerb each shift. Each hunts a waiting rider by road distance,
 claims them, boards, drives them to their drop-off and pays nobody. Nobody is taken off duty.
 
 - **The ram**: `CrashWire` calls `disable` on a robo-taxi the taxi hits: it stands down ten seconds with
@@ -3656,8 +3661,8 @@ The oil slick's drive, 2026-12-28: tapped every second and a half: 2,456 lines, 
 
 ## Special riders in Arcade's shifts (port of #994)
 
-The web's section is [gameplay.md](gameplay.md#special-riders). From shift 3 a shift brings a group fare,
-a thrill seeker or a celebrity.
+The web's section is [gameplay.md](gameplay.md#special-riders). The shift plan (`ShiftPlan`, Game/Waves.swift)
+says which shifts have a group fare, a thrill seeker or a celebrity.
 
 - **`Game/SpecialRiders.swift`** is game/specialriders.js: who turns up when, off a stream of its own
   (`runSeed + 59`), what each pays, and a group's friends (`FareParty`). `Fares.swift` and

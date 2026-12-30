@@ -1407,7 +1407,12 @@ final class Game {
             }
         }
         // main.js L9461 `applyWorldPressure()`: the car count and the patrol's cooldown off the curve.
-        applyCarRamp(traffic, delivered: fares?.state.delivered ?? 0)
+        var room: Int? = nil
+        if !ShiftPlan.classic, let flow, flow.wavesOn(), flow.waves.timed {
+            let n = flow.waves.state.wave
+            room = ShiftPlan.room(cops: patrolsFor(n), robos: shiftRobos(n).count)
+        }
+        applyCarRamp(traffic, delivered: fares?.state.delivered ?? 0, room: room)
         story?.applyPressure()
         // Before the traffic: the vignette *is* the taxi's physics while it runs (main.js L9457).
         opening?.update(dt)

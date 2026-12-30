@@ -21077,6 +21077,45 @@ let chopperOrder; // likewise
         && copTraffic.ambient.slice(0, firstCop).every((car) => !car.police)
         && copTraffic.policeCars.every((car) => policeOrder.has(car)),
       `${grown} cars in, police still the last ${copTraffic.policeCars.length} of ${copTraffic.ambient.length}`);
+    // `fitCarCount` going down: ordinary cars leave one a call, out of the player's sight, and the
+    // hole each leaves is closed without disturbing the police block or a wreck's collapsed slot.
+    {
+      const mTraffic = createTraffic(makeRng(seed + 830), new THREE.Scene(), 22, 22, 0.1, 1);
+      mTraffic.warmup(5);
+      mTraffic.enterPolice(3);
+      mTraffic.update(1 / 60);
+      const guest = mTraffic.enterGuest(mTraffic.taxi, { isTruck: false });
+      const lastPlain = mTraffic.ambient[mTraffic.ambient.length - 4];
+      mTraffic.wreckShell(lastPlain);
+      const police = new Set(mTraffic.policeCars);
+      const trucks = mTraffic.cars.filter((c) => c.isTruck).length;
+      const plain = () => mTraffic.cars.filter((c) => !c.police && !c.guest).length;
+      const from = plain();
+      let nearest = Infinity;
+      let mostAtOnce = 0;
+      let odd = 0;
+      const m = new THREE.Matrix4();
+      const sizeAt = (mesh, k) => { mesh.getMatrixAt(k, m); return Math.hypot(m.elements[0], m.elements[1], m.elements[2]); };
+      for (let step = 0; step < 60 * 40; step++) {
+        const was = new Map(mTraffic.cars.map((c) => [c, Math.hypot(c.x - mTraffic.taxi.x, c.z - mTraffic.taxi.z)]));
+        mTraffic.fitCarCount(from - 8);
+        const gone = [...was.keys()].filter((c) => !mTraffic.cars.includes(c));
+        mostAtOnce = Math.max(mostAtOnce, gone.length);
+        for (const c of gone) nearest = Math.min(nearest, was.get(c));
+        mTraffic.update(1 / 60);
+        const cop0 = mTraffic.ambient.length - mTraffic.policeCars.length;
+        if (!mTraffic.ambient.every((c, k) => c.instanceIndex === k && c.police === (k >= cop0))
+          || !mTraffic.policeCars.every((c, k) => c.instanceIndex === cop0 + k && police.has(c))
+          || (lastPlain.crashed && sizeAt(mTraffic.mesh, lastPlain.instanceIndex) > 0.01)) odd += 1;
+      }
+      const down = plain();
+      const kept = mTraffic.cars.includes(guest) && mTraffic.cars.includes(lastPlain)
+        && mTraffic.cars.filter((c) => c.isTruck).length === trucks && mTraffic.policeCars.length === 3;
+      for (let step = 0; step < 60 * 20; step++) { mTraffic.fitCarCount(from); mTraffic.update(1 / 60); }
+      check('fitCarCount: ordinary cars leave one at a time and out of sight, and come back',
+        down === from - 8 && plain() === from && mostAtOnce === 1 && nearest >= 50 && odd === 0 && kept,
+        `${from} to ${down} and back to ${plain()}, at most ${mostAtOnce} a frame, nearest ${nearest.toFixed(0)} units out, ${odd} frames out of order, others kept ${kept}`);
+    }
     const grownIn = new Set(copTraffic.ambient.slice(fleetBefore, firstCop));
 
     // The whole claim the feature rests on: a cop car is an ordinary car. `police` is read in two
@@ -27127,9 +27166,9 @@ let chopperOrder; // likewise
 // Timed shifts (game/waves.js SHIFT_CLOCK) and what their breaks offer (game/breakevents.js).
 {
   const ns = [1, 2, 3, 4, 5, 6, 7, 12];
-  check('timed shifts: a one-rider warm-up, then quota and cops only climb',
+  check('timed shifts: a one-rider warm-up, then the quota only climbs, and cops from shift 5 on',
     timedQuotaFor(1) === 1 && shiftClockFor(1) < shiftClockFor(2) && patrolsFor(1) === 0 && patrolsFor(99) === 3
-    && ns.every((n, k) => k === 0 || (timedQuotaFor(n) > timedQuotaFor(ns[k - 1]) && patrolsFor(n) >= patrolsFor(ns[k - 1]))),
+    && ns.every((n, k) => k === 0 || (timedQuotaFor(n) > timedQuotaFor(ns[k - 1]) && (n <= 5 || patrolsFor(n) >= patrolsFor(ns[k - 1])))),
     `quota ${ns.map(timedQuotaFor).join(',')} · cops ${ns.map(patrolsFor).join(',')}`);
 
   const w = createWaves({ timed: true });
@@ -27552,13 +27591,14 @@ let chopperOrder; // likewise
     atThree === 3 && atOne === 1, `${atThree} on at fleet 3, ${atOne} left at fleet 1`);
   for (const c of sRobos.cars()) sTraffic.retireGuest?.(c);
 
-  // Arcade's shifts (SHIFT_ROBOS): none before shift 4, then one more each shift up to the cap,
-  // each shift quicker (never past a car's cruise) and halting shorter at the stops.
+  // Arcade's shifts (SHIFT_PLAN, SHIFT_ROBOS): two on their own in shift 4, a shift off, then more up
+  // to the cap, each shift quicker (never past a car's cruise) and halting shorter at the stops.
   const plan = [1, 3, 4, 5, 6, 7, 8, 20].map(shiftRobos);
+  const on = plan.filter((p) => p.count > 0);
   const counts = plan.map((p) => p.count).join(',');
-  const keener = plan.slice(2).every((p, k, a) => k === 0 || (p.pace >= a[k - 1].pace && p.dwell <= a[k - 1].dwell));
-  check('shift robos: on from shift 4, one more and keener each shift, capped',
-    counts === '0,0,1,2,3,4,4,4' && keener && plan[7].pace <= SHIFT_ROBOS.paceMax + 1e-9
+  const keener = on.every((p, k, a) => k === 0 || (p.pace >= a[k - 1].pace && p.dwell <= a[k - 1].dwell));
+  check('shift robos: alone in shift 4, off for 5, then more and keener, capped',
+    counts === '0,0,2,0,2,3,3,4' && keener && plan[7].pace <= SHIFT_ROBOS.paceMax + 1e-9
     && plan[7].pace > plan[2].pace && plan[7].dwell < plan[2].dwell,
     `counts ${counts}, pace ${plan.map((p) => p.pace.toFixed(2)).join('/')}, dwell ${plan.map((p) => p.dwell.toFixed(2)).join('/')}`);
 
@@ -27613,7 +27653,7 @@ let chopperOrder; // likewise
     let onAtSix = 0;
     for (let step = 0; step < 60 * 40; step++) { tick(); onAtSix = Math.max(onAtSix, pRobos.cars().length); }
     check('robo spill: a rammed robo-taxi drops its rider on a kerb nearby, back on the board on the same trip',
-      onAtSix === 3 && Math.abs(pace - shiftRobos(6).pace * paceStyle) < 1e-9 && out.rode && out.disabled && out.emptied && out.offBoard
+      onAtSix === 2 && Math.abs(pace - shiftRobos(6).pace * paceStyle) < 1e-9 && out.rode && out.disabled && out.emptied && out.offBoard
       && out.landed != null && out.landed < 2.8 && out.event && out.waiting && out.d < 20 && out.stealable && out.notAtDrop,
       `${onAtSix} on at shift 6 (pace ${pace?.toFixed(2)}), ${JSON.stringify(out)}`);
     // Off duty: nobody claimed and nobody taken while the break runs.
@@ -27631,7 +27671,7 @@ let chopperOrder; // likewise
     shift = 3;
     for (let step = 0; step < 60 * 90; step++) tick();
     check('shift robos: back before shift 4 the fleet leaves the road',
-      pRobos.cars().length === 0, `${pRobos.cars().length} still on`);
+      pRobos.cars().length === 0, `${pRobos.cars().length} still on ${pRobos.state.robos.filter((r) => r.car).map((r) => `${r.phase} ${r.rides.length} aboard at ${r.car.v.toFixed(1)}`).join(', ')}`);
     for (const c of pRobos.cars()) pTraffic.retireGuest?.(c);
   }
 
@@ -27653,7 +27693,7 @@ let chopperOrder; // likewise
       qFares.state.delivered = 1;
       const qRobos = createRoboTaxis({
         rng: makeRng(seed + 842), scene: sScene, traffic: qTraffic, fares: qFares, race: () => true,
-        shiftFleet: () => shiftRobos(5), spill: true, soon: true, looks: [look],
+        shiftFleet: () => ({ ...shiftRobos(5), count: 2 }), spill: true, soon: true, looks: [look],
       });
       for (let step = 0; step < 60 * 100; step++) {
         qTraffic.update(1 / 60);
