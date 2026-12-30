@@ -5,17 +5,18 @@ import { color } from '../palette.js';
 import { clearOf } from './vetclinic.js';
 import { ADS, posterTexture } from './billboardart.js';
 import { createRoboFace, ROBOTAXI_AD_CLASSIC } from './roboboard.js';
+import { createMovieFace, MOVIE_AD_CLASSIC } from './movieboard.js';
 
 // The rooftop billboards: up to two flat roofs per city carry a big steel-legged advertising hoarding,
 // the kind that stands over a low warehouse beside an expressway. Tyler asked for "a fun little
 // billboard on a roof top" on 2026-11-04.
 //
 // **What they say.** Two ads, one board each, on two roofs at least `APART` from each other: the
-// robo-taxi company's, AUTO MATE, glowing with one of its cars parked on it (city/roboboard.js), and
-// Dub Burger, the city's own drive-through advertising itself. Its poster is vector art painted on a canvas
-// (city/billboardart.js), where the layout and why it is sized as it is live. The steel is a
-// dark bottle green so the frame stands off the grey roof, and three lamps on the catwalk throw a
-// faint beam each up onto Dub Burger's paper.
+// robo-taxi company's, AUTO MATE, with one of its cars parked on it (city/roboboard.js), and an action
+// movie's, NO BRAKES 2, with its hero and an explosion (city/movieboard.js). Both glow. Each has a classic
+// toggle for the paper poster it replaced, vector art painted on a canvas (city/billboardart.js) with three
+// lamps on a catwalk throwing a faint beam each up onto it. The steel is a dark bottle green so the
+// frame stands off the grey roof.
 //
 // **Nothing about the building changes**, exactly as with the vet clinic: `createBuildings` builds
 // every tower, and `chooseBillboardSite` picks a roof afterwards by its own rule, spending no draw.
@@ -204,8 +205,14 @@ export function chooseBillboardSite(towers, taken = []) {
 
 // --- Building it ------------------------------------------------------------------------------
 
-/** The robo-taxis' board: the same steel with no catwalk, and a face that lights itself (city/roboboard.js). */
-function roboBoard(site, steelParts, stamp, yaw) {
+/** The ads that glow, by name in `ADS`. */
+const GLOWING = {
+  ...(ROBOTAXI_AD_CLASSIC ? {} : { robotaxi: createRoboFace }),
+  ...(MOVIE_AD_CLASSIC ? {} : { movie: createMovieFace }),
+};
+
+/** A glowing board: the same steel with no catwalk, and a face that lights itself (city/glowboard.js). */
+function glowingBoard(createFace, site, steelParts, stamp, yaw) {
   const { at, w, h, y0, anchor } = site;
   steelParts.forEach(stamp);
   const shell = new THREE.Mesh(mergeGeometries(steelParts, false), propMaterial());
@@ -213,7 +220,7 @@ function roboBoard(site, steelParts, stamp, yaw) {
   shell.castShadow = true;
   shell.receiveShadow = true;
   shell.name = 'billboard-steel';
-  const { body, face, neon, spill } = createRoboFace(w, h, {
+  const { body, face, neon, spill } = createFace(w, h, {
     anchor, drop: y0 - site.deck, place: (geo) => geo.rotateY(yaw).translate(at.x, y0, at.z),
   });
   const meshes = [shell, body, face, neon, spill];
@@ -253,7 +260,7 @@ export function createBillboard(site) {
   // A cross rail behind the panel's foot, tying the posts.
   steelParts.push(strut(toWorld(at, -half, y0 + 0.2, -PANEL_D - POST * 1.5),
     toWorld(at, half, y0 + 0.2, -PANEL_D - POST * 1.5), POST * 0.7, steel));
-  if (site.ad === 'robotaxi' && !ROBOTAXI_AD_CLASSIC) return roboBoard(site, steelParts, stamp, yaw);
+  if (GLOWING[site.ad]) return glowingBoard(GLOWING[site.ad], site, steelParts, stamp, yaw);
   // The catwalk along the foot, a grate the lamps stand on, and its brackets back to the posts.
   const walk = new THREE.BoxGeometry(w * 0.96, 0.06, 0.55);
   walk.translate(0, -h / 2 - 0.08, 0.3);

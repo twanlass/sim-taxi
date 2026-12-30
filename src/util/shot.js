@@ -304,8 +304,8 @@ export const SHOTS = [
   // zoom, where only the headline has to. Appended, for the index reason.
   { name: 'billboard', description: 'the robo-taxi billboard, close', target: [0, 0], zoom: 12, warmup: 12, atBillboard: 1 },
   { name: 'billboard-far', description: 'the robo-taxi billboard at play zoom', target: [0, 0], zoom: 52, warmup: 12, atBillboard: 1 },
-  { name: 'billboard-burger', description: 'the Dub Burger billboard, close', target: [0, 0], zoom: 12, warmup: 12, atBillboard: 2 },
-  { name: 'billboard-burger-far', description: 'the Dub Burger billboard at play zoom', target: [0, 0], zoom: 52, warmup: 12, atBillboard: 2 },
+  { name: 'billboard-movie', description: 'the action movie billboard, close', target: [0, 0], zoom: 12, warmup: 12, atBillboard: 2 },
+  { name: 'billboard-movie-far', description: 'the action movie billboard at play zoom', target: [0, 0], zoom: 52, warmup: 12, atBillboard: 2 },
   // The donut shop (city/donutshop.js): the donut on the roof and the cruiser parked under it, close
   // and at play zoom, both framed on the point between the two. Appended, for the index reason.
   { name: 'donut', description: 'the donut shop and its parked cruiser, close', target: [0, 0], zoom: 13, warmup: 12, atDonut: true },

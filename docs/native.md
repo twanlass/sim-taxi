@@ -1363,6 +1363,12 @@ came with a re-bake of `city.bin` and no Swift: against the old bake only the bo
 parked cruiser (the police car's remodel, #1140) changed. The kit was not re-baked. Its `cityBlending` had the beams'
 key exchanged for the roof glow's (`billboard-spill`), and the old poster's key came out of `cityEmissiveMap`.
 `fares.json` and `street.json` were re-baked for the sightlines round the car on the board.
+**NO BRAKES 2** (city/movieboard.js, same day) replaced the Dub Burger poster the same way: `city.bin` re-baked, its
+roof glow's key in for the beams' in `cityBlending`, the poster's out of `cityEmissiveMap`, `fares.json` and
+`street.json` re-baked. Neither board had a halo in the app: the city bake runs with the bloom off and writes 0
+for every mesh. The kit now carries the boards' levels by key (`cityBloom`), and `Renderer` writes them over the
+bake's. The other standing neon (the gas station, the garage) is still at 0. `tools/nativedata.mjs` checks that
+the three lists name draws the city has.
 
 **Not done.** No night: the daylight cycle is off in the game and there is no `?night` to mirror, and
 the shadow matrices are the bake's. The lens is drawn on the AO path only. `Game.swift` still
