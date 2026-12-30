@@ -57,6 +57,7 @@ final class ShellWire {
     /// flow's `dropTutorial` (tips off, or the run reset). Nil under the stills aids and `-tutorial 0`.
     private(set) var tutorial: Tutorial?
     private(set) var coach: CoachBubble!
+    let hail = Hail()
     /// main.js `tutorialTalking`: one of the things that hold the board's clocks.
     private(set) var tutorialTalking = false
     /// main.js `locoHeld` (L5525): latched the first time Loco Mode is held past LOCO_HINT_HOLD.
@@ -274,6 +275,9 @@ final class ShellWire {
         if tutorial?.state.step == "rider", UserDefaults.standard.string(forKey: "tutorial") == "boost" { tutorial?.dismiss() }
         guard let fares = game.fares else { return }
         let over = fares.state.gameOver
+        let strips = game.shiftStrips.isUp(.next) && game.shiftStrips.card?.leaving == false
+        hail.update(dt, taxi: (game.traffic.taxi.x, game.traffic.taxi.z), fares: fares.state.fares,
+                    held: game.shiftStart.waiting || strips, over: over)
 
         // `driveThruSpeaker`: the subtitles start with the speaker and stop when the lot lets go.
         let lot = holdsTaxiInLot() || orderTalkForced()
