@@ -3,13 +3,16 @@
  *
  * Tyler, 2026-12-30, on the wave pacing: "we might want to intro things and let the shit just be about
  * that before we combine stuff. Ie intro robos but pull cops and vips that round. Wait to mix in all in
- * later rounds". So shifts 2, 3 and 4 are each about one thing, 5 puts the two older ones together, and
- * everything is out from 6. A solo shift carries more of its one thing than the old ramp did, or it
- * would be a rest: two cruisers rather than one, one special rider of each kind rather than one in all.
+ * later rounds". And the same day, playing it: "intro packages and food in a later shift (keep early shift
+ * simple)". So shifts 2 to 5 are each about one thing, the courier's jobs last of the four, 6 puts all but
+ * the robo-taxis together, and everything is out from 7. A solo shift carries more of its one thing than
+ * the old ramp did, or it would be a rest: two cruisers rather than one, one special rider of each kind
+ * rather than one in all, packages twice as often.
  *
- * waves.js `patrolsFor`, specialriders.js `perShift` and robotaxi.js `shiftRobos` all read their column
- * from here, and the strips' "New this shift" reads those. `?shiftplan=classic` is the order it replaced,
- * where each arrived and stayed: cops from 2, VIP riders from 3, robo-taxis from 4.
+ * waves.js `patrolsFor`, specialriders.js `perShift`, robotaxi.js `shiftRobos` and main.js `parcelRate`
+ * all read their column from here, and the strips' "New this shift" reads those. `?shiftplan=classic` is
+ * the order it replaced, where each arrived and stayed: packages from 1, cops from 2, VIP riders from 3,
+ * robo-taxis from 4.
  *
  * Imports nothing, so anything may import it.
  */
@@ -17,17 +20,21 @@ const asked = (typeof location !== 'undefined' ? new URLSearchParams(location.se
   ?? globalThis.process?.env?.SHIFTPLAN ?? null;
 export const PLAN_CLASSIC = asked === 'classic';
 
-/** One row a shift, from shift 1. The last row stands for every shift after it. */
+/**
+ * One row a shift, from shift 1. The last row stands for every shift after it. `cops`, `vips` and `robos`
+ * are how many; `parcels` is how fast the courier's jobs come, 1 being its own pace (parcels.js `rate`).
+ */
 export const SHIFT_PLAN = Object.freeze([
-  { cops: 0, vips: 0, robos: 0 }, // the warm-up
-  { cops: 2, vips: 0, robos: 0 },
-  { cops: 0, vips: 3, robos: 0 },
-  { cops: 0, vips: 0, robos: 2 },
-  { cops: 2, vips: 2, robos: 0 },
-  { cops: 2, vips: 2, robos: 2 },
-  { cops: 2, vips: 2, robos: 3 },
-  { cops: 3, vips: 3, robos: 3 },
-  { cops: 3, vips: 3, robos: 4 },
+  { cops: 0, vips: 0, robos: 0, parcels: 0 }, // the warm-up
+  { cops: 2, vips: 0, robos: 0, parcels: 0 },
+  { cops: 0, vips: 3, robos: 0, parcels: 0 },
+  { cops: 0, vips: 0, robos: 2, parcels: 0 },
+  { cops: 0, vips: 0, robos: 0, parcels: 2 },
+  { cops: 2, vips: 2, robos: 0, parcels: 1 },
+  { cops: 2, vips: 2, robos: 2, parcels: 1 },
+  { cops: 2, vips: 2, robos: 3, parcels: 1 },
+  { cops: 3, vips: 3, robos: 3, parcels: 1 },
+  { cops: 3, vips: 3, robos: 4, parcels: 1 },
 ].map(Object.freeze));
 
 /** The ramp before the plan, kept for `?shiftplan=classic`. */
@@ -35,9 +42,10 @@ const CLASSIC = {
   cops: (n) => Math.min(3, Math.floor(n / 2)),
   vips: (n) => (n < 3 ? 0 : Math.min(3, 1 + Math.floor((n - 3) / 3))),
   robos: (n) => (n < 4 ? 0 : Math.min(4, n - 3)),
+  parcels: () => 1,
 };
 
-/** How many of `key` ('cops', 'vips' or 'robos') shift `n` has out. */
+/** How many of `key` ('cops', 'vips', 'robos'; for 'parcels' the pace) shift `n` has out. */
 export function planned(key, n) {
   if (n < 1) return 0;
   if (PLAN_CLASSIC) return CLASSIC[key](n);

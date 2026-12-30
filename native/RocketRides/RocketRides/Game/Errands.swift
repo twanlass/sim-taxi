@@ -42,6 +42,8 @@ final class Errands {
         var delivered: () -> Int = { 0 }
         var over: () -> Bool = { false }
         var concealed: () -> Bool = { false }
+        /// main.js `parcelRate`: how fast the courier's jobs come, 0 for none.
+        var parcelRate: () -> Double = { 1 }
         var fareSpots: () -> [Spot] = { [] }
         /// `fares.charge(amount)`: what was actually taken (a till can only give what it has).
         var charge: (Double) -> Double = { _ in 0 }
@@ -374,7 +376,7 @@ final class Errands {
     /// main.js L10148, after the fare loop (and not while it is held): the courier.
     func afterFares(_ dt: Double) {
         for e in parcels.update(dt, taxi, fareSpots: board.fareSpots(), delivered: board.delivered(), over: board.over(),
-                                concealed: board.concealed()) {
+                                concealed: board.concealed(), rate: board.parcelRate()) {
             switch e {
             case .spawned(let parcel): onCue(.spawned(parcel))
             case .pickup(let parcel):
