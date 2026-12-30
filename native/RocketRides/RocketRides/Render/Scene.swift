@@ -140,6 +140,8 @@ struct SceneFile {
         let cityBlending: [String: Int]?
         /// The kit's: the bake's draws whose emissive is mapped by their colour map, by key.
         let cityEmissiveMap: [String]?
+        /// The kit's: what the rooftop billboards' draws send the bloom, by key. The bake says 0 for all of them.
+        let cityBloom: [String: Float]?
     }
 
     let header: Header

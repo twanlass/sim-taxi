@@ -501,6 +501,7 @@ final class Renderer {
         }
         let cityBlending = station.header.cityBlending ?? [:]
         let cityEmissiveMap = Set(station.header.cityEmissiveMap ?? [])
+        let cityBloom = station.header.cityBloom ?? [:]
         for (di, (pi, part, dBaked)) in all.enumerated() {
             var d = dBaked
             if pi == 0, let k = d.key, missing.contains(k) { continue }
@@ -549,6 +550,7 @@ final class Renderer {
             u.alphaTest = d.alphaTest ?? 0
             if pi == 0, let k = d.key, cityEmissiveMap.contains(k) { u.emissive.w = 1 }   // emissive x map (Shaders.metal `emap`)
             u.bloom = d.bloom ?? 0
+            if pi == 0, let k = d.key, let b = cityBloom[k] { u.bloom = b }
             if let w = d.water {
                 u.water = ["river": 1, "pond": 2, "rinkpond": 3, "lake": 4][w.kind] ?? 0
                 if let p = w.pond { u.pond = v4(p) }

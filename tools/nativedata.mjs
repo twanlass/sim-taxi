@@ -37,6 +37,17 @@ function sway(where, runs, header, draws) {
     check(`${where}: ${name}'s runs have no gap`, at === s.vertices, `${at} of ${s.vertices}`);
   }
 }
+// What the kit says of the city's draws by key: an edit to one of them moves its key and strands the entry.
+{
+  const keys = new Map(city.draws.map((d) => [d.key, d]));
+  const said = { cityBlending: Object.keys(kit.cityBlending), cityEmissiveMap: kit.cityEmissiveMap, cityBloom: Object.keys(kit.cityBloom ?? {}) };
+  for (const [what, list] of Object.entries(said)) {
+    const lost = list.filter((k) => !keys.has(k));
+    check(`${what} names draws the city has`, lost.length === 0, lost.join(' '));
+  }
+  const dark = city.draws.filter((d) => /^billboard-(neon|face)$/.test(d.name) && !(kit.cityBloom?.[d.key] > 0));
+  check('every glowing billboard blooms', dark.length === 0, dark.map((d) => `${d.name} ${d.key}`).join(' '));
+}
 sway('dry city', kit.treeSway, city, city.draws);
 
 // The app paints the mirror ball by rewriting its vertex colours. A graft lost the flag that draws them

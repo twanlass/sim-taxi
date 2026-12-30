@@ -1162,21 +1162,29 @@ picking needs the city's road network, which the bench does not have).
 ## The rooftop billboard
 
 Up to two flat roofs per city carry an advertising hoarding (`city/billboard.js`), one per ad: the
-robo-taxi company's, **AUTO MATE**, and **Dub Burger**, the city's own drive-through advertising itself (its turning sign's
-burger on the building's red, and "We take cash or Bitcoin," the speaker's line). Each stands on dark bottle-green steel (galvanised grey matched the roof and vanished)
-with raking braces. Dub Burger's has a catwalk and three lamps, which bloom as `window` and throw a faint additive
-beam each up onto the paper. The building is untouched; `chooseBillboardSite` picks roofs after the
+robo-taxi company's, **AUTO MATE**, and an action movie's, **NO BRAKES 2**. Each stands on dark bottle-green steel
+(galvanised grey matched the roof and vanished) with raking braces, and lights itself. The building is untouched; `chooseBillboardSite` picks roofs after the
 vet clinic, by rule and hash, so no draw moves. `?billboard=classic` leaves both off.
 
 **AUTO MATE** (`city/roboboard.js`) has one of the company's own cars parked on the word: the street's
 Blade (`fleetParts`, geometry/robofleet.js) at 1.7 its size and 0.42 its depth, its roof out over the
 top of the board and its nose past the right end, lit by the sun like any car. The face is dark, since a glow does
 not read off white paper at noon, with a cyan tube round it (blooms as `pod`, with the car's lamps), the face and word blooming as
-`window`, and an additive pool of the same cyan on the roof. It is all geometry and vertex colour, five meshes and no
-canvas, so the headless tools and the native bake see the whole of it. `?robotaxiad=classic` brings back the
+`window`, and an additive pool of the same cyan on the roof. `?robotaxiad=classic` brings back the
 paper poster it replaced: MONDAY under a teal band, from when Story mode opened the game and the robo-taxis arrived on a Monday.
 
-**The posters** are vector art painted on a canvas in Space Grotesk 700 (`city/billboardart.js`),
+**NO BRAKES 2** (`city/movieboard.js`), "Only in theaters," has its hero standing on the top edge in front of
+an explosion, not looking back at it. The blast is four layers of lobes: the two red ones are baked-shaded
+unlit colour with the hero (the board faces away from the sun, and lit by it they went grey), the orange and the
+core glow with the tube as `pod`. It keeps inside the board's width with nothing flying out, Tyler's
+call. `?moviead=classic` brings back **Dub Burger**, the poster it replaced: the drive-through already
+advertises itself from its own roof.
+
+The two share a face, a tube and a roof glow (`city/glowboard.js`), all geometry and vertex colour, five meshes a
+board and no canvas, so the headless tools and the native bake see the whole of them.
+
+**The old posters**, one behind each classic toggle, have a catwalk and three lamps, which bloom as `window` and throw a faint additive
+beam each up onto the paper. They are vector art painted on a canvas in Space Grotesk 700 (`city/billboardart.js`),
 used as the paper's map and, at 0.22, its emissive map, so a poster reads a step brighter than its
 roof. The lamps' light on the paper is painted into the canvas (a warm fan under each lamp) rather
 than lit, because a real light would re-resolve every program in the city. At play zoom a world
@@ -1189,9 +1197,9 @@ street it would be read at 45° and lose a third of its width. The widest decks 
 of board, never under 5.6), the posts draw in where a deck is narrow and the ends cantilever up to
 0.5 past the lip, and a ray from each corner of the face has to reach the camera past every other
 tower (`clearOf`, shared with the vet). The second board has to stand 30 units from the first, so
-the two never share a view. Over 30 seeds every city gets the robo-taxi board and 19 get Dub Burger
-as well. The steel and the poster go into the sightline field, so no fare is placed on a corner a
-board hides. Shots `billboard`/`billboard-far` frame the first, `billboard-burger`/`billboard-burger-far`
+the two never share a view. Over 30 seeds every city gets the robo-taxi board and 19 get the movie
+as well. The steel and what stands on the board go into the sightline field, so no fare is placed on a corner a
+board hides. Shots `billboard`/`billboard-far` frame the first, `billboard-movie`/`billboard-movie-far`
 the second.
 
 ## Graffiti

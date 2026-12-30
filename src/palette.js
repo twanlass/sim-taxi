@@ -1406,6 +1406,24 @@ export const PALETTE = {
   boardNight: '#0B1526',
   boardField: '#14566E',
   boardSpill: '#154452',
+  // The action movie's board (city/movieboard.js): the same scheme in red, the blast from its smoky rim
+  // in to its core, and the hero dark against it.
+  movieNight: '#1C0610',
+  movieField: '#A3121A',
+  movieNeon: '#FF7A1E',
+  movieSpill: '#6A2A06',
+  movieTitle: '#FFF3D6',
+  movieLine: '#FFB43A',
+  movieBlastRim: '#8E1F12',
+  movieBlastRed: '#FF5A14',
+  movieBlastOrange: '#FFA51E',
+  movieBlastCore: '#FFE97A',
+  heroCoat: '#2B2531',
+  heroDark: '#17141C',
+  heroSkin: '#E3A46F',
+  heroShirt: '#F3EEE4',
+  heroHair: '#5A3218',
+  heroMouth: '#7A3B2A',
   // The graffiti (city/graffiti.js): spray-can colours a notch off full saturation, so a piece
   // reads as paint on a wall in the city's own toy palette rather than as a sticker on it. Each
   // fill has a deep partner for the lower half of its letters. No white: the light outline is a
