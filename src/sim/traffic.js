@@ -655,13 +655,45 @@ const RAMP_APEX_MAX = 13.5;
 // The nose goes from the ramp's angle to the flight's over this much of the flight, or the body jerks
 // up as the wheels leave.
 const RAMP_PITCH_BLEND = 0.12;
+// Big Air off a ramp takes speed. Tyler, 2026-12-30: "Jump truck big air is really weird If you cruise off
+// the jump normal speed": at cruise (8.5) the full flight was two seconds of hang and a barrel roll off a
+// taxi that had rolled up the bed. Under this it hops the cab and comes down in front of the truck, no
+// roll, no slow-mo, no pay. The gas alone tops out at 16, so the gas held down is enough on a street.
+export const RAMP_BIG_V = 13;
+const RAMP_HOP_UP = 1.7;
+// Over the rails on the way on, and the lift of the step off them.
+const RAIL_UP = 3.2;
+const RAIL_OFF = 1.4;
+/** Whether `v` up a ramp is Big Air; onto the L (`high.need`) takes more than the gas has. */
+export const rampBig = (v, high = null) => v >= (high?.need ?? RAMP_BIG_V);
 
 /**
  * The flight off a ramp's lip `y0` up at `v`: a parabola through the lip that is back on the road `len`
  * further on. `window` is where it may come down (`{ min, max }` from the lip), as `bigAirWindow`'s.
  */
-export function planRampAir(v, y0, window = null, spin = 1) {
+export function planRampAir(v, y0, window = null, spin = 1, high = null, hop = null) {
   v = Math.max(v, HOP_MIN_V);
+  if (high?.rail && hop == null) {
+    // Onto the L's deck and along it (`railTruck` in game/ramptruck.js): up to the rails, `ride` along
+    // them, and a step off the end down into the lane. Three pieces of one hop.
+    const { y, up, ride, down } = high.rail;
+    const arc = (from, to, top, len) => {
+      const k = ((Math.sqrt(top - from) + Math.sqrt(top - to)) / len) ** 2;
+      return { top, len, k, xp: Math.sqrt((top - from) / k) };
+    };
+    const a = arc(y0, y, y + RAIL_UP, up);
+    const c = arc(y, 0, y + RAIL_OFF, down);
+    return { ramp: true, rail: { y, a, ride, c }, v, y0, apex: a.top, len: up + ride + down, k: a.k, xp: a.xp,
+      natural: up + ride + down, vy: 2 * Math.sqrt(c.top * c.k) * v, turns: 0, spin: 1 };
+  }
+  if (hop != null) {
+    // Too slow for Big Air (`rampBig`): off the lip, over the cab and down in front of the truck, level.
+    const apex = y0 + RAMP_HOP_UP;
+    const reach = Math.sqrt(apex - y0) + Math.sqrt(apex);
+    const k = (reach / hop) ** 2;
+    return { ramp: true, small: true, v, y0, apex, len: hop, k, xp: Math.sqrt((apex - y0) / k), natural: hop,
+      vy: 2 * Math.sqrt(apex * k) * v, turns: 0, spin: 1 };
+  }
   const pop = AIR_POP * Math.sqrt(v / AIR_REF_V);
   const apex = Math.min(RAMP_APEX_MAX, Math.max(RAMP_APEX_MIN, y0 + (pop * pop) / (2 * AIR_G)));
   // Up `apex - y0` and down `apex` under one gravity.
@@ -678,14 +710,24 @@ export function planRampAir(v, y0, window = null, spin = 1) {
  * Send `car` up a parked ramp: `run` is the road from here to the lip, `lip` and `y0` the ramp's own
  * length and height, `th` its angle. The whole flight is planned here, since the speed is held up it.
  */
-export function launchRamp(car, { v, run, lip, y0, th, window, spin }) {
+export function launchRamp(car, { v, run, lip, y0, th, window, spin, apex = null, hop = null }) {
   if (car.hopFrom != null) return;
-  launchHop(car, true, { v });
+  const big = rampBig(v, apex);
+  launchHop(car, big, { v });
   car.hopKind = 'ramp';
-  car.airPlan = planRampAir(v, y0, window, spin);
+  car.airPlan = planRampAir(v, y0, window, spin, apex, big ? null : hop);
   car.rampUp = { run, lip, y0, th };
   car.hopLen = run + car.airPlan.len;
 }
+
+// A train on the line: how far over the rails its roof is at (x, z), 0 with none there (`roofAt` in
+// game/ltrain.js). The taxi rides over it. Null in a tool with no train.
+let railRoof = null;
+export function setRailRoof(fn) { railRoof = fn; }
+
+/** Whether `car` is on the L's rails just now (the middle of a jump onto them). */
+export const onRails = (car) => car.hopFrom != null && car.hopKind === 'ramp' && Boolean(car.airPlan?.rail)
+  && rampPose(car).rail === 'ride';
 
 /** Is `car` still on the ramp rather than off the end of it? */
 export const onRamp = (car) => car.hopFrom != null && car.hopKind === 'ramp'
@@ -702,6 +744,28 @@ function rampPose(car) {
     return { y: (nose + tail) / 2, pitch: Math.atan2(nose - tail, CAR_LEN), u: 0, up: true };
   }
   const plan = car.airPlan;
+  if (plan.rail) {
+    const { y, a, ride, c } = plan.rail;
+    if (x < a.len) {
+      const climb = -2 * a.k * (x - a.xp);
+      const own = Math.max(-AIR_PITCH_MAX, Math.min(AIR_PITCH_MAX, AIR_PITCH_FOLLOW * Math.atan(climb)));
+      const u = x / a.len;
+      const w = Math.min(1, u / (RAMP_PITCH_BLEND * 3));
+      // Level by the time the wheels are on the rails.
+      const flat = Math.min(1, Math.max(0, (u - 0.75) / 0.25));
+      const roof = u > 0.5 && railRoof ? railRoof(car.x, car.z) : 0;
+      return { y: Math.max(a.top - a.k * (x - a.xp) ** 2, y + roof), pitch: (th + (own - th) * w) * (1 - flat), u: u * 0.5, up: false, rail: 'on' };
+    }
+    const roof = railRoof ? railRoof(car.x, car.z) : 0;
+    if (x < a.len + ride) return { y: y + roof, pitch: 0, u: 0, up: false, rail: 'ride' };
+    const s = x - a.len - ride;
+    const climb = -2 * c.k * (s - c.xp);
+    const own = Math.max(-AIR_PITCH_MAX, Math.min(AIR_PITCH_MAX, AIR_PITCH_FOLLOW * Math.atan(climb)));
+    const u = Math.min(1, s / c.len);
+    // Off a roof it steps down from the roof's height, which is gone a third of the way out.
+    const lift = roof * Math.max(0, 1 - u * 3);
+    return { y: Math.max(0, c.top - c.k * (s - c.xp) ** 2 + lift), pitch: own * Math.min(1, u / 0.3), u: 0.5 + u * 0.5, up: false, rail: 'off' };
+  }
   const u = Math.min(1, x / plan.len);
   const climb = -2 * plan.k * (x - plan.xp);
   const own = Math.max(-AIR_PITCH_MAX, Math.min(AIR_PITCH_MAX, AIR_PITCH_FOLLOW * Math.atan(climb)));

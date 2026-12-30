@@ -153,6 +153,8 @@ const BODY_H = 1.3;
 export const TRAIN_LEN = CARS * CAR_LEN + (CARS - 1) * CAR_GAP;
 /** Top of the roof, above the railhead. */
 const ROOF_TOP = 0.3 + BODY_H + 0.15;
+// The length of rail over which a car riding the rails climbs onto a train's roof, or comes down off it.
+const ROOF_EASE = 2.4;
 
 /**
  * Cruise speed in world units per second. Cars cruise at 8.5 and the boost tops out around 15, so
@@ -1450,6 +1452,18 @@ export function createLTrain(scene, rng, { sparks = null, lights = true, intro =
       ? { ...plan.world(state.x, TRACK_OFF), y: RAIL_TOP, level: state.speed / SPEED }
       : null),
     runTime,
+    /**
+     * How far above the rails a car over (x, z) rides: the roof of a train that is under it, else 0. A
+     * taxi up here off the ramp truck (game/ramptruck.js) rides over the train rather than through it.
+     * Eased over `ROOF_EASE` at each end, so it climbs on and steps off.
+     */
+    roofAt(x, z) {
+      if (state.phase !== 'run') return 0;
+      const d = Math.abs(plan.nearest(x, z).a - state.x) - TRAIN_LEN / 2;
+      if (d >= ROOF_EASE) return 0;
+      const k = d <= 0 ? 1 : 1 - d / ROOF_EASE;
+      return ROOF_TOP * k * k * (3 - 2 * k);
+    },
     /** The fade slots as `setFadePoints` left them (x, z, strength): tools/worldtrace.mjs reads them. */
     fadeSlots: () => FADE_UNIFORMS.uLFade.value,
     /**

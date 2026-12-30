@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { cityNetwork } from '../city/roadnet.js';
 import { isRiverGap } from '../city/grid.js';
 import { drawbridgeLine } from '../city/river.js';
+import { planLTrain, RAIL_TOP } from './ltrain.js';
 import { propMaterial } from '../util/geo.js';
 import { markOccluder } from './ssao.js';
 import { sightlineClear } from './sightline.js';
@@ -45,6 +46,8 @@ const KERB_GAP = 0.05;
 // The window past the far junction it may land in, as Big Air's (`AIR_LAND_*` in sim/traffic.js).
 const LAND_MIN = 0.8;
 const LAND_HOLD = 1.5;
+// A slow taxi's hop comes down this far past the truck's nose (`planRampAir`'s `hop`).
+const HOP_PAST = 2.6;
 
 // Dropped rather than set out: along the lane, and across it from the truck's middle (+ is the kerb), the
 // furthest back first. Four in an even taper read as "too perfect of a line" (Tyler, 2026-12-28). The last
@@ -59,9 +62,12 @@ const CONE_BACK = 70;          // once the taxi is this far off, somebody has st
  * Where it stands (a list, of one): `[{ lane, x, z, dx, dz, yaw, laneOff, window }]`, the toe and the way it climbs.
  * After the city's height field is built, since the ramp has to be in sight of the camera.
  */
-export function planRampTrucks(rng, blocks, { keepOut = [] } = {}) {
+export function planRampTrucks(rng, blocks, { keepOut = [], rails = true } = {}) {
   if (RAMPTRUCK_MODE === 'classic') return [];
   const net = cityNetwork();
+  // `rails: false`: a city with the L switched off (`?ltrain=classic`), and the street truck's own checks.
+  const onto = rails ? railTruck(net, keepOut) : null;
+  if (onto) return [onto];
   const candidates = [];
   const span = drawbridgeLine();
   const atDrawbridge = (n) => n.gi === span && (isRiverGap(n.gj) || isRiverGap(n.gj - 1));
@@ -129,9 +135,91 @@ export function planRampTrucks(rng, blocks, { keepOut = [] } = {}) {
   return out;
 }
 
+// --- Onto the L -----------------------------------------------------------------------
+//
+// Tyler, 2026-12-30: "place it in a way that lets the taxi land on the train tracks". (A jump over the
+// whole river was built first, from the bank at a shut crossing: "I don't like the spot".) The one
+// truck stands under the L where the line runs straight over the road for two blocks more, and at
+// speed the flight comes down on the rails, runs along them over the next junction and block, and steps
+// off the end into the lane.
+/** The least speed that reaches the rails: more than the gas alone has (16), so Loco or a drift kick. */
+const RAIL_NEED = 19;
+// The flight on, lip to rails, and the step off, rails to road, along the road.
+const RAIL_ON = 11;
+const RAIL_DOWN = 9;
+// No further along the rails than this, toe to the lane it comes down in: about four seconds up there.
+const RAIL_REACH = 100;
+
+function railTruck(net, keepOut) {
+  const line = planLTrain();
+  if (!line) return null;
+  const found = [];
+  for (const lane of net.lanes) {
+    if (lane.degenerate || lane.path?.kind !== 'line' || lane.edge.oneway || lane.length < TOE_S + RIG_LEN + 1) continue;
+    const t = lane.path.tangentAt(0);
+    const dx = Math.round(t.x);
+    const dz = Math.round(t.z);
+    // Up-screen, as every truck faces: the bed is a sliver from the front.
+    if (Math.abs(dx - t.x) + Math.abs(dz - t.z) > 1e-3 || dx + dz > 0) continue;
+    const a = net.nodeById.get(lane.edge.a);
+    const b = net.nodeById.get(lane.edge.b);
+    if (!a || !b || (a.gi === b.gi && isRiverGap(Math.min(a.gj, b.gj)))) continue;
+    const laneOff = lane.edge.halfWidth - lane.edge.laneOffset - KERB_GAP - RIG_W / 2;
+    const p = lane.path.at(TOE_S);
+    const x = p.x - dz * laneOff;
+    const z = p.z + dx * laneOff;
+    // The rails overhead, running the same way (either sense): a straight piece of the line over this road.
+    const seg = line.segs.find((s) => s.kind === 'line' && Math.abs(s.hx) === Math.abs(dx) && Math.abs(s.hz) === Math.abs(dz)
+      && Math.abs((x - s.x) * -s.hz + (z - s.z) * s.hx) < lane.edge.halfWidth);
+    if (!seg) continue;
+    const along = (px, pz) => (px - seg.x) * seg.hx + (pz - seg.z) * seg.hz;
+    const inSeg = (px, pz) => { const u = along(px, pz); return u > 4 && u < seg.a1 - seg.a0 - 4; };
+    // Where the rails are, across the truck: + is the kerb side, as `side` in game/freedrive.js.
+    const side = (seg.x - x) * -dz + (seg.z - z) * dx;
+    // Where it comes off: the furthest lane on down this road, still under the same straight piece of the
+    // line, within RAIL_REACH. What is in between is the L's business: junctions, and the river on its bridge.
+    const ahead = (l) => { const q = l.path.at(0); return (q.x - x) * dx + (q.z - z) * dz; };
+    const far = net.lanes.filter((l) => {
+      if (l === lane || l.degenerate || l.path?.kind !== 'line' || l.length < 9) return false;
+      const u = l.path.tangentAt(0);
+      const q = l.path.at(0);
+      const e = l.path.at(l.length);
+      return Math.round(u.x) === dx && Math.round(u.z) === dz && Math.abs((q.x - p.x) * -dz + (q.z - p.z) * dx) < 0.5
+        && ahead(l) > 30 && ahead(l) < RAIL_REACH && inSeg(e.x, e.z);
+    }).sort((l, m) => ahead(m) - ahead(l))[0];
+    if (!far) continue;
+    let seen = true;
+    for (const h of [0.4, RIG_LEN * 0.35, RIG_LEN * 0.65, RIG_LEN - 0.4]) {
+      if (!sightlineClear(x + dx * h, h * 0.2 + 0.5, z + dz * h)) seen = false;
+    }
+    if (!seen) continue;
+    if (keepOut.some((k) => {
+      const h = Math.max(-TOE_S, Math.min(RIG_LEN, (k.x - x) * dx + (k.z - z) * dz));
+      return Math.hypot(k.x - x - dx * h, k.z - z - dz * h) < (k.r ?? 1) + RIG_W / 2;
+    })) continue;
+    const q = far.path.at(0);
+    const start = (q.x - x) * dx + (q.z - z) * dz - RAMP_LEN;
+    const land = start + LAND_MIN + 1.5;
+    found.push({
+      capsule: capsuleOf({ x, z, dx, dz }),
+      lane, beyond: far, x, z, dx, dz, laneOff, yaw: Math.atan2(-dz, dx), rails: true,
+      apex: { need: RAIL_NEED, rail: { y: RAIL_TOP, side, up: RAIL_ON, ride: land - RAIL_ON - RAIL_DOWN, down: RAIL_DOWN } },
+      window: { min: start + LAND_MIN, max: start + Math.max(LAND_MIN, far.length - STOP_SETBACK - LAND_HOLD) },
+    });
+  }
+  // The longest ride there is.
+  // ...and of two the same, the one with a street on past its corner rather than the river's bank (the
+  // bank was where the river jump stood: "I don't like the spot").
+  const through = (c) => (c.lane.exits.some((id) => net.turnById.get(id).hand === 'straight') ? 1 : 0);
+  found.sort((a, b) => Math.round(b.apex.rail.ride - a.apex.rail.ride) || through(b) - through(a));
+  return found[0] ?? null;
+}
+
 /** What free driving launches off (`ramps` in game/freedrive.js). */
 export const rampTruckLaunches = (plan) => plan.map((p) => ({
   x: p.x, z: p.z, dx: p.dx, dz: p.dz, lip: RAMP_LEN, y0: LIP_Y, th: RAMP_TH, laneOff: p.laneOff, window: p.window, capsule: p.capsule,
+  hop: RIG_LEN - RAMP_LEN + HOP_PAST,
+  ...(p.apex ? { apex: p.apex } : {}),
 }));
 
 /** What it runs into from any other side: a capsule down the truck, flush with its flank and its ends. */

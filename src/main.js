@@ -89,7 +89,7 @@ import {
   boostCruise, locoTuning, setLocoTuning, resetLocoTuning, locoRamp, LOCO_DEFAULTS, driftTaxi, kickDrift, driftHolds, DRIFT_CHAIN,
   onDriftLaunch, hopProgress, setSpinStyle, setBarrelRoll, setMegaFlip, setBridgeStunt, setPassTurnGate, setPassPace, setHopStyle, setBigAirStyle, setAirPhysics, setLeafAir, setBridgeAir, airProgress, megaFlipsAt, setFreeTraffic, setDodge, setOvertakeStyle, setPeek, setTaxiScatter, setSuspension,
   configureSignals, setGrip, setRunningLights, setRunningLightsAt, runningLightsAt, isLaneClosed, FISHTAIL_TIME,
-  airborneHeight, setSlip,
+  airborneHeight, setSlip, setRailRoof,
 } from './sim/traffic.js';
 import { createCollisions, TAXI_HP, setCrush, setCrushSplash, impactDamage } from './sim/collisions.js';
 import { createVanish } from './game/vanish.js';
@@ -3327,10 +3327,12 @@ const keySteer = steerFree && stick && !shot ? createKeySteer({
 // here: after the height field that says what the camera can see, before free driving and before the
 // piles, props, fire and roadworks that all have to keep off its lane. `?ramptruck=classic` has none.
 const rampTruckPlan = planRampTrucks(makeRng(seed + 811), layout, {
+  rails: Boolean(ltrain),
   keepOut: [...lColumns.map((c) => ({ x: c.x, z: c.z, r: LTRAIN_DIMENSIONS.FOOTING_W })),
     ...(donutSite?.carPoints ?? []).map((p) => ({ ...p, r: 4 }))],
 });
 parkRampTrucks(rampTruckPlan);
+setRailRoof(ltrain ? (x, z) => ltrain.roofAt(x, z) : null);
 // Where big letters may stand in the street: the title's words and the letter hunt. What the camera sees
 // past, and what is already in the road.
 const lettersSeen = (() => {
