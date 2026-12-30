@@ -151,6 +151,7 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?donut=classic` | No donut shop: the corner shop it picks keeps a bare roof, and no cruiser parks outside | | ported | [city.md](city.md#the-donut-shop) |
 | `?graffiti=classic` | No graffiti: the skatepark, the river wall, the graveyard wall, the L's columns and the blind party walls stay bare | | ported | [city.md](city.md#graffiti) |
 | `?billboard=classic` | No rooftop billboards: the robo-taxi and Dub Burger roofs stay bare | | ported | [city.md](city.md#the-rooftop-billboard) |
+| `?robotaxiad=classic` | The robo-taxi billboard is the old lamp-lit paper poster, MONDAY, instead of the glowing AUTO MATE board with a car on it | | web only | [city.md](city.md#the-rooftop-billboard) |
 | `?crane=classic` | No construction crane: the mid-rise it stands on keeps a plain roof | | ported | [city.md](city.md#the-construction-crane) |
 | `?crane=shadow` | The crane's moving parts (jib, trolley, rope, beam) cast shadows too; by default only the storey and mast do | | n/a | [city.md](city.md#the-construction-crane) |
 | `?vetopen=word` | The vet's OPEN sign spells the word in red neon letters inside its blue frame, instead of one red bar | | n/a | [city.md](city.md#the-vet-clinic) |
