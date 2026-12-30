@@ -16,17 +16,31 @@ let HOLIDAY_MONTHS: Set<Int> = [12, 1]
 enum Holiday {
     /// `getHoliday()`: `-holiday on|off` decides (`?holiday=`), then `-snow` dresses (`?snow`, so a
     /// snow preview looks the way it always has), then the stills aids stay undressed (shot mode's
-    /// rule, so a still does not change with the calendar), then the device's month in local time.
+    /// rule, so a still does not change with the calendar), then the Xmas mode row in Settings (`xmas`; nil is
+    /// nobody's choice), then the device's month in local time.
     /// Read once per weather (`Game.makeWeather`), as the web reads it once per load.
-    static func season(now: Date = Date(), calendar: Calendar = .current, defaults: UserDefaults = .standard) -> Bool {
+    static func season(xmas: Bool? = nil, now: Date = Date(), calendar: Calendar = .current, defaults: UserDefaults = .standard) -> Bool {
         if let raw = defaults.object(forKey: "holiday") {
             if let s = raw as? String { return !["off", "0", "false", "no"].contains(s.lowercased()) }
             return defaults.bool(forKey: "holiday")
         }
         if defaults.object(forKey: "snow") != nil { return true }
         if ["station", "still", "steps", "pickup", "drive"].contains(where: { defaults.object(forKey: $0) != nil }) { return false }
-        return HOLIDAY_MONTHS.contains(calendar.component(.month, from: now))
+        return xmas ?? byDate(now: now, calendar: calendar)
     }
+
+    /// util/shot.js `holidayByDate`: what the calendar alone says, the Xmas mode row's own default.
+    static func byDate(now: Date = Date(), calendar: Calendar = .current) -> Bool {
+        HOLIDAY_MONTHS.contains(calendar.component(.month, from: now))
+    }
+
+    /// util/shot.js `holidayForced`: a launch argument decides, over the row.
+    static func forced(defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: "holiday") != nil || defaults.object(forKey: "snow") != nil
+    }
+
+    /// Whether the city on screen is dressed (main.js `holiday`), for the row's "(next run)". Set by `Game.makeWeather`.
+    static var built = false
 
     /// The kit's city for a run (tools/kit.mjs `cityVariants`): nil for the bake's own dry city.
     static func cityVariant(holiday: Bool, snowDay: Bool) -> String? {

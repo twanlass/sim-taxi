@@ -48,6 +48,8 @@ final class OffDuty {
                       classic: classic("lunchdrive"))
         }
         santa = classic("santaevent") || !(game.weather?.holiday ?? false) ? nil : SantaRun(rng: Rng(run + 7421))
+        // Built again when the Xmas mode row turns the season (`Game.turnHoliday`), so last time's sleigh goes.
+        game.kit?.node("santa-run")?.visible = santa != nil
         let hasLunch = lunch != nil, hasSanta = santa != nil, off = classic("breakevents")
         var names = BreakEvents.EVENTS.filter { ($0 != "lunch" || hasLunch) && ($0 != "santa" || hasSanta) }
         if let only = args.string(forKey: "breakevent"), names.contains(only) { names = [only] }

@@ -104,6 +104,7 @@ final class GameDriveActions: GameUIActions {
     func settingsChanged(_ values: GameSettingsValues) {
         game?.freeDrive?.tune.passAssist = values.passAssist ? 1 : 0
         guard let game, let flow = game.flow else { return }
+        if flow.parked() { game.turnHoliday() }       // the Xmas mode row: no run to lose under the title
         // main.js L407: a new difficulty takes effect from the next rider to spawn.
         if values.difficulty != Difficulty.getMode() { _ = Difficulty.setMode(values.difficulty) }
         game.perform(flow.settingsChanged(values))

@@ -2450,7 +2450,8 @@ no overdraw, and road, curb, lawn and bridge deck wear one coat. The only new dr
 In December and January, by the device's date (`HOLIDAY_MONTHS`/`getHoliday` in util/shot.js,
 `setHoliday`), in every mode and whatever the weather, so a dry Friday is dressed too and Sunday's
 snow lands on a city already dressed; outside those months the Snow Day is snow alone.
-`?holiday=on|off` decides for a load, `?snow` dresses it too, and shot mode stays undressed unless
+The **Xmas mode** row in Settings overrides the date (`xmas`, game/settings.js; [gameplay.md](gameplay.md#the-title-screen)).
+`?holiday=on|off` decides for a load over both, `?snow` dresses it too, and shot mode stays undressed unless
 pinned. The statue's plaza holds a 10-unit fir instead of the figure
 (`treeParts(..., { fir: true })`: four stacked cones with soft normals and a leaf-card lobe each,
 so it is drawn the way every tree is; built off a stream of its own so the rest of the park is the

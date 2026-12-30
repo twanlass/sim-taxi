@@ -693,10 +693,10 @@ const squall = squallFlag ? createSquall({
 const snowFlag = getSnow();
 const snowDay = Boolean(snowFlag);
 // The holiday dressing goes by the calendar instead, December and January (`HOLIDAY_MONTHS` in
-// util/shot.js), in every mode and whatever the weather: the fir, the lights, the rink, Santa and
+// util/shot.js) unless the Xmas mode row in Settings says otherwise, in every mode and whatever the weather: the fir, the lights, the rink, Santa and
 // the hat. It used to come with the snow and so only on Story's Sunday. Built with the city, but it
-// never changes between runs of one load, so it costs no reload.
-const holiday = getHoliday();
+// only changes between runs when that row was flipped, which costs one reload (`holidayMismatch`).
+const holiday = getHoliday(settings.get().xmas);
 // ...and the taxi wears a Santa hat for it (geometry/santahat.js), told before traffic builds the car.
 setSantaHat(holiday);
 // An Arcade run's weather (game/weather.js): a chain of spells — sun, the squall, or snow spreading
@@ -7735,6 +7735,9 @@ function snowMismatch(mode) {
   return Boolean(planDay(mode)?.snow) !== snowDay;
 }
 
+/** Whether the Xmas mode row was flipped since this page built its city, which is only undone by a reload. */
+const holidayMismatch = () => getHoliday(settings.get().xmas) !== holiday;
+
 function chooseMode(mode) {
   runMode = mode;
   try { weekStore?.setItem(MODE_KEY, mode); } catch { /* the pick just isn't remembered */ }
@@ -10873,6 +10876,8 @@ const title = wantsTitle ? createTitleScreen(document.getElementById('title-scre
   words: titleWords,
   sound: soundSwitch,
   settings,
+  // Under the title there is no run to lose, so the Xmas mode row rebuilds the city at once.
+  xmas: { built: holiday, apply: () => reloadToTitle() },
   demo,
   // One Play. `?story=classic` splits it into Story or Arcade (`chooseMode`), and with
   // `?modes=classic` as well it is the one Play again, playing whichever was last picked. Demo mode
@@ -11052,6 +11057,7 @@ const pause = shot ? null : createPause({
   canPause: () => !fares.state.gameOver && !title?.holding(),
   sound: soundSwitch,
   settings,
+  xmas: { built: holiday },
   // Quit abandons the run: a reload without the "Play again" skip flag lands back on the title —
   // but not through the logo smash again, which this player already watched on the way in.
   onQuit: () => quitToTitle(),
@@ -11173,14 +11179,17 @@ const moveExitClassic = new URLSearchParams(window.location.search).get('moveexi
 // the next; only the run is not. `?rerun=classic` is the reload, which is also a new city.
 const rerunClassic = new URLSearchParams(window.location.search).get('rerun') === 'classic';
 function playAgain() {
-  if (rerunClassic || snowMismatch(runMode)) { skipTitleNextLoad(); location.reload(); return; }
+  if (rerunClassic || snowMismatch(runMode) || holidayMismatch()) { skipTitleNextLoad(); location.reload(); return; }
   rerun();
 }
 
 /** Back to the title: the pause screen's Quit, and the front page's Main menu. */
 function quitToTitle() {
   // On the same page, like Play again (`rerun`): back under the title with the city kept.
-  if (!rerunClassic && title) { rerun({ toTitle: true }); return; }
+  if (!rerunClassic && title && !holidayMismatch()) { rerun({ toTitle: true }); return; }
+  reloadToTitle();
+}
+function reloadToTitle() {
   try { window.sessionStorage.setItem(SPLASH_SKIP_KEY, '1'); } catch { /* soft: they see the logo */ }
   location.reload();
 }
