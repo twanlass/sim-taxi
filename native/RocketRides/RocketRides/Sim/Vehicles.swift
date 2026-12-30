@@ -146,6 +146,11 @@ struct InstanceSet {
             for k in 0..<16 { p[slot * 16 + k] = Float(m[k]) }
         }
     }
+    /// `n` slots' matrices and paint from one place onto another, whichever of the two it holds.
+    mutating func copy(_ from: Int, _ to: Int, _ n: Int) {
+        for k in 0..<n * 16 where (from * 16 + k) < matrices.count && (to * 16 + k) < matrices.count { matrices[to * 16 + k] = matrices[from * 16 + k] }
+        for k in 0..<n * 3 where (from * 3 + k) < colors.count && (to * 3 + k) < colors.count { colors[to * 3 + k] = colors[from * 3 + k] }
+    }
     mutating func paint(_ slot: Int, _ c: SIMD3<Double>) {
         let need = (slot + 1) * 3
         if colors.count < need { colors += [Float](repeating: 1, count: need - colors.count) }
@@ -341,6 +346,16 @@ extension Traffic {
             // The old white cab box: the police car is a body of its own now, so it is never drawn.
             put(.carPoliceCab, car.instanceIndex, zeroMatrix)
         }
+    }
+    /// Everything drawn at one car's slot, copied onto another's (`retireCar`).
+    func copySlot(_ from: Int, _ to: Int) {
+        let per: [(Mesh, Int)] = [
+            (.cars, 1), (.carConvertible, 1), (.carWestfalia, 1), (.carConvertibleInterior, 1), (.carPolice, 1),
+            (.carWheels, frontCount), (.carPoliceWheels, frontCount), (.carBumpers, 2), (.carSirenHousing, 1), (.carPoliceCab, 1),
+            (.carBrakeLights, LIGHT_PODS), (.carTurnSignalsLeft, LIGHT_PODS), (.carTurnSignalsRight, LIGHT_PODS),
+            (.carHeadlights, LIGHT_PODS), (.carHeadlightCones, LIGHT_PODS), (.carSirenRed, LIGHT_PODS), (.carSirenBlue, LIGHT_PODS),
+        ]
+        for (mesh, n) in per { buffers[mesh.rawValue].copy(from * n, to * n, n) }
     }
     /// What wreckShell does to the wreck's own instances: collapsed where it stood.
     func collapseWreck(_ car: Car) {
