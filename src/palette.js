@@ -2022,6 +2022,10 @@ export const PALETTE = {
   titlePlaySide: '#D9961A',
   titleWord: '#F7F3E6',
   titleWordSide: '#B9B4C4',
+  // The letter hunt's letters in the street (game/letterhunt.js).
+  huntLetter: '#FFFFFF',
+  // ...and the same white in the shade, for the ones drawn on the HUD (game/letterword.js).
+  huntLetterShade: '#8E93A6',
 
   // The pixel Claude beside its name in the credits (game/titlescreen.js): Anthropic's brand Clay
   // and its near-black, so the sprite is the mascot's own colours rather than a guess at them.

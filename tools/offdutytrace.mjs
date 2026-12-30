@@ -1,7 +1,7 @@
 /**
  * The off-duty events (docs/native.md), traced for the native port: the shuffle of which event a
  * break offers (game/breakevents.js), the lunch rush (game/lunchrush.js), Santa's sleigh
- * (game/santarun.js) and the snow called in for it (game/weather.js `snowIn`).
+ * (game/santarun.js), the letter hunt (game/letterhunt.js) and the snow called in for it (game/weather.js `snowIn`).
  *
  *   node tools/offdutytrace.mjs --out offduty-web.jsonl
  *   native/RocketRides/tools/offdutytrace/build.sh
@@ -35,6 +35,8 @@ const { setHeightField } = await import('../src/game/sightline.js');
 const { createBreakEvents } = await import('../src/game/breakevents.js');
 const { createLunchRush, BAGS } = await import('../src/game/lunchrush.js');
 const { createSantaRun } = await import('../src/game/santarun.js');
+const { createLetterHunt } = await import('../src/game/letterhunt.js');
+const { intersectionCentre } = await import('../src/game/fares.js');
 const { createWeatherTurn } = await import('../src/game/weather.js');
 
 const layout = createLayout(makeRng(NATIVE_CITY));
@@ -57,7 +59,7 @@ const v = (p) => [p.x, p.y, p.z];
 
 // --- Which event ------------------------------------------------------------------------------------
 for (const seed of [1, 296, 7401, 90210]) {
-  for (const names of [['race', 'bank', 'lunch', 'santa'], ['race', 'bank'], ['bank']]) {
+  for (const names of [['race', 'bank', 'lunch', 'santa', 'letters'], ['race', 'bank'], ['bank']]) {
     let shift = 1;
     let on = false;
     const be = createBreakEvents({ rng: makeRng(seed), names, shift: () => shift, onBreak: () => on });
@@ -160,6 +162,22 @@ for (const seed of [NATIVE_CITY, 11, 4242]) {
   for (const plan of PLANS) {
     drive(santa, plan, () => santa.nextMark(taxi2), shot2, taxi2, TAKEN);
     if (plan.over) santa.reset();
+  }
+
+  // The letter hunt, in the streets baked for the app. The taxi is off the ground two seconds in four, for the bridge.
+  const { streets, bridges } = JSON.parse(readFileSync('native/RocketRides/Data/opening.json', 'utf8')).letters;
+  const hunt = createLetterHunt({ scene: new THREE.Scene(), rng: makeRng(seed + 7431), streets, bridges });
+  const taxi3 = { x: 3, z: -9 };
+  const marks = TAKEN.map(({ i, j }) => intersectionCentre(i, j));
+  const flying = { ...hunt, update: (step, taxi, o) => hunt.update(step, { ...taxi, air: f % 240 < 120 ? 2 : 0 }, o) };
+  const shot3 = (events) => emit({
+    hunt: hunt.state.phase, clock: hunt.state.clock, got: hunt.state.got.map(Number), label: hunt.label(), taxi: [taxi3.x, taxi3.z],
+    letters: hunt.letters.map((l) => (l.mesh.visible ? [...v(l.mesh.position), l.mesh.rotation.y, l.mesh.scale.x] : null)),
+    events: events.map((e) => [e.type, e.seconds ?? e.value ?? e.bonus ?? 0, e.left ?? e.got ?? 0]),
+  });
+  for (const plan of PLANS) {
+    drive(flying, plan, () => hunt.nextMark(taxi3), shot3, taxi3, marks);
+    if (plan.over) hunt.reset();
   }
 
   // The snow called in: into a fine spell, over a squall's, and into one already snowing.
