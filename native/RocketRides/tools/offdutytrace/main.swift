@@ -2,7 +2,7 @@ import Foundation
 import simd
 
 // The Swift side of tools/offdutytrace.mjs: the same seeds, the same straight-line pilot, through
-// Game/BreakEvents.swift, LunchRush.swift, SantaRun.swift and Weather.swift's `snowIn`, written in
+// Game/BreakEvents.swift, LunchRush.swift, SantaRun.swift, LetterHunt.swift and Weather.swift's `snowIn`, written in
 // the same shape. See that file's header for the run and the commands.
 
 indirect enum J {
@@ -48,7 +48,7 @@ let PILOT_SPEED = 13.0
 
 // --- Which event ------------------------------------------------------------------------------------
 for seed in [1, 296, 7401, 90210] {
-    for names in [["race", "bank", "lunch", "santa"], ["race", "bank"], ["bank"]] {
+    for names in [["race", "bank", "lunch", "santa", "letters"], ["race", "bank"], ["bank"]] {
         var shift = 1
         var on = false
         let be = BreakEvents(rng: Rng(seed), names: names, shift: { shift }, onBreak: { on })
@@ -160,6 +160,32 @@ for seed in [CITY_SEED, 11, 4242] {
                         ("paper", .a(santa.paper.matrices.map { .n((Double($0) * 1e4 + 0.5).rounded(.down)) })), ("events", .a(log))])
               })
         if plan.over >= 0 { santa.reset() }
+    }
+
+    let hunt = LetterHunt(rng: Rng(seed + 7431), streets: OpeningData.shared.letterStreets, bridges: OpeningData.shared.letterBridges)
+    var taxi3 = XZ(x: 3, z: -9)
+    let marks = TAKEN.map { intersectionCentre($0.i, $0.j) }
+    for plan in PLANS {
+        drive(plan, &taxi3, active: { hunt.active() }, offer: { hunt.offerAt() }, aim: { hunt.nextMark($0) },
+              step: { at, open, over in
+                  log = hunt.update(dt, at, air: f % 240 < 120 ? 2 : 0, open: open, taken: marks, over: over).map { e in
+                      switch e {
+                      case .offered: return evJ("offered")
+                      case .withdrawn(let got): return evJ("withdrawn", 0, got)
+                      case .started(let secs): return evJ("started", secs)
+                      case .letter(_, let value, let left, _): return evJ("letter", value, left)
+                      case .finished(let got, _, _, let bonus): return evJ("finished", bonus, got)
+                      }
+                  }
+                  return !log.isEmpty
+              },
+              shot: { at in
+                  let s = hunt.state
+                  emit([("hunt", .s(s.phase)), ("clock", .n(s.clock)), ("got", .a(s.got.map { .i($0 ? 1 : 0) })), ("label", str(hunt.label())), ("taxi", xz(at)),
+                        ("letters", .a(hunt.letters.map { l in l.shown ? .a([.n(l.at.x), .n(l.at.y), .n(l.at.z), .n(l.yaw), .n(l.scale)]) : J.null })),
+                        ("events", .a(log))])
+              })
+        if plan.over >= 0 { hunt.reset() }
     }
 
     for kind in ["sun", "squall", "snow"] {
