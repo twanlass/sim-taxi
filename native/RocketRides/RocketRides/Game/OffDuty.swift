@@ -61,6 +61,8 @@ final class OffDuty {
                       classic: classic("lunchdrive"))
         }
         santa = classic("santaevent") || !(game.weather?.holiday ?? false) ? nil : SantaRun(rng: Rng(run + 7421))
+        // Built again when the Xmas mode row turns the season (`Game.turnHoliday`), so last time's sleigh goes.
+        game.kit?.node("santa-run")?.visible = santa != nil
         let spots = OpeningData.shared
         letters = classic("letterhunt") || spots.letterStreets.isEmpty ? nil
             : LetterHunt(rng: Rng(run + 7431), streets: spots.letterStreets, bridges: spots.letterBridges)

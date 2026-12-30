@@ -1280,7 +1280,8 @@ different standing city from the bake's, and since #955 (25b43a61) they are inde
 (Story's Sunday, `-snow`: green crowns, the buildings' colours) and the holiday dressing, which goes
 by the device's month, December and January, in Story and Arcade and whatever the weather
 (`Game/Holiday.swift`, the web's `getHoliday`: `Calendar.current`, local time, read once per
-weather; `-holiday on|off` pins it). So there are four cities. The bake holds the dry, undressed one
+weather; `-holiday on|off` pins it; the Xmas mode row in Settings overrides the month, and `Game.turnHoliday`
+builds the weather and the breaks' events again for it, under the title or as the next run is staged). So there are four cities. The bake holds the dry, undressed one
 (every tool that loads the page for `Data/` or a trace now pins `&holiday=off`, or a December bake
 would dress it), and the kit carries the other three as differences: `tools/kit.mjs` loads the page
 once each with `&snow&holiday=on`, `&holiday=on` and `&snow&holiday=off`, compares every standing

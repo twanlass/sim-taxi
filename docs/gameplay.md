@@ -190,12 +190,16 @@ Play opens it on the announcer, so the music is part of what starting a run give
 (`copyrightLine()` in titlescreen.js). In the app the version and build come from the shell, so
 they match TestFlight with nothing to bump; on the web it is `BUILD_VERSION`, bumped by hand.
 
-Settings shows a player eight rows: **Sound, Music volume, SFX volume, Quality, Ink, Drop-off path, Pass
-assist and Antialiasing** (Tyler, 2026-10-25; Ink and Antialiasing joined 2026-10-26, the two before the last
-in 2026-12). The rest are there but hidden until the same
+Settings shows a player nine rows: **Sound, Music volume, SFX volume, Quality, Ink, Drop-off path, Pass
+assist, Xmas mode and Antialiasing** (Tyler, 2026-10-25; Ink and Antialiasing joined 2026-10-26, the three
+before the last in 2026-12). The rest are there but hidden until the same
 five taps on the Settings heading that reveal [Demo mode](#demo-mode): Tutorial tips, Always show
 intro story, Haptics (iOS app only), Difficulty, Renderer and Demo mode itself. Revealed, the page reads
-Sound, Music, SFX, tips, intro story, Haptics, Quality, Ink, Drop-off path, Pass assist, Antialiasing, Difficulty, Renderer, Demo mode.
+Sound, Music, SFX, tips, intro story, Haptics, Quality, Ink, Drop-off path, Pass assist, Xmas mode, Antialiasing, Difficulty, Renderer, Demo mode.
+**Xmas mode** (`xmas`; Tyler, 2026-12-30: "so I can play non Xmas") puts [the holiday
+dressing](rendering.md#the-holidays--gameholidaylightsjs-the-fir-in-citypropsjs) on or off over the calendar.
+Set to what the calendar says anyway, it goes back to following it. On the title it rebuilds the city at once (a
+reload on the web); from the pause screen it reads "(next run)" and waits for Play again or Quit, so it never costs a run.
 Renderer is read-only: `WebGPU`, `WebGPU (no AO)` after a device error dropped the frame's target,
 `WebGL (fallback)` when a failed WebGPU start reloaded the page, or `WebGL`; a tap shows the error
 behind either of the first two kinds of trouble (`rendererStatus`, util/gpu.js). Five more taps hide them again and
