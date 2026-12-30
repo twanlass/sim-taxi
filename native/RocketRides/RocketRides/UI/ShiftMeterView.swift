@@ -2,7 +2,7 @@
 //
 // The shift meter (src/game/shiftmeter.js, `.is-meter` in index.html): the seconds left as a number,
 // and beside it the shift's fares as one strip of taxi checkers with a tick between them. Short of the
-// quota the number goes red from 20 s, and at ten it turns into the 3D alarm clock. The rules and the
+// quota the number goes red from 20 s; at ten, quota in or not, it turns into the 3D alarm clock. The rules and the
 // clock's motion are Game/ShiftClock.swift.
 import SwiftUI
 import UIKit
@@ -15,8 +15,8 @@ final class ShiftMeterLive: ObservableObject {
     /// When the buzzer went: the clock breaks open on wall time, as on the web.
     private(set) var buzzedAt: Date?
 
-    func feed(_ secs: Double?, short: Bool) {
-        let now = short ? min(ShiftMeterLive.CALM, max(0, secs ?? ShiftMeterLive.CALM)) : ShiftMeterLive.CALM
+    func feed(_ secs: Double?, timed: Bool) {
+        let now = timed ? min(ShiftMeterLive.CALM, max(0, secs ?? ShiftMeterLive.CALM)) : ShiftMeterLive.CALM
         if now > 0 { buzzedAt = nil } else if buzzedAt == nil { buzzedAt = Date() }
         if left != now { left = now }
     }
@@ -38,6 +38,7 @@ struct ShiftMeterView: View {
         let k = big?.k ?? 1
         let off = bar.breakSecs > 0
         let mood = off ? ShiftMeter.Mood.none : ShiftMeter.mood(bar.clock.map(Double.init), bar.done, bar.quota)
+        let up = !off && ShiftMeter.clockUp(bar.clock.map(Double.init))
         Group {
             if mood == .none {
                 // No number off duty, or before the first shift's clock starts: words over the strip.
@@ -51,19 +52,19 @@ struct ShiftMeterView: View {
             } else {
                 HStack(spacing: ShiftMeterView.GAP * k) {
                     ShiftMeterNumber(secs: bar.clock ?? 0, mood: mood, live: live, k: k)
-                        .opacity(mood == .alarm ? 0 : big?.label ?? 1)
+                        .opacity(up ? 0 : big?.label ?? 1)
                         .frame(width: ShiftMeterView.NUMBER * k, height: 41 * k)
                         .overlay {
-                            if mood == .alarm { ShiftClockView3D(live: live, still: still) }
+                            if up { ShiftClockView3D(live: live, still: still, made: mood == .made) }
                         }
                         .zIndex(1)
                     strip(mood, off: off, k)
                 }
             }
         }
-        // The picture is made while the number is still calm, so it is there when it is wanted.
-        .onAppear { if mood == .warn || mood == .alarm { ShiftClockSheet.load() } }
-        .onChange(of: mood) { now in if now == .warn || now == .alarm { ShiftClockSheet.load() } }
+        // The picture is made well before the clock is due, so it is there when it is wanted.
+        .onAppear { if mood != .none && mood != .calm { ShiftClockSheet.load() } }
+        .onChange(of: mood) { now in if now != .none && now != .calm { ShiftClockSheet.load() } }
     }
 
     private func strip(_ mood: ShiftMeter.Mood, off: Bool, _ k: CGFloat) -> some View {
@@ -142,7 +143,7 @@ private struct ShiftMeterNumber: View {
     var body: some View {
         let text = "\(secs / 60):\(secs % 60 < 10 ? "0" : "")\(secs % 60)"
         // Out of its place in the last half second before the clock takes it.
-        let loose = mood == .warn && !still ? max(0, 1 - (live.left - ShiftClock.ALARM_SECS) / ShiftMeter.LOOSEN_SECS) : 0
+        let loose = still ? 0 : ShiftMeter.looseness(live.left)
         TimelineView(.animation(paused: still || mood == .calm)) { ctx in
             let p = ctx.date.timeIntervalSince(knock.at) / knock.secs
             let beat = still ? 1 : 1 + (knock.from - 1) * (1 - CubicBezier.rise(p))
@@ -161,10 +162,6 @@ private struct ShiftMeterNumber: View {
             .offset(x: loose * 2.5 * sin(live.left * 90))
         }
         .onChange(of: secs) { _ in if mood == .warn { knock = (Date(), 1.16, 0.45) } }
-        .onChange(of: mood) { [mood] now in
-            // A last-second quota: the clock is gone and the number is back, green.
-            if mood == .alarm && now == .made { knock = (Date(), 1.8, 0.5) }
-        }
     }
 }
 
@@ -196,6 +193,8 @@ enum ShiftClockSheet {
 struct ShiftClockView3D: View {
     @ObservedObject var live: ShiftMeterLive
     var still: Bool
+    /// The quota is in: the wedge is green, and red only while the shift is short.
+    var made: Bool
 
     var body: some View {
         let left = live.left, buzzedAt = live.buzzedAt
@@ -203,7 +202,7 @@ struct ShiftClockView3D: View {
             let over = buzzedAt.map { max(0, time.date.timeIntervalSince($0)) } ?? 0
             Canvas { ctx, size in
                 ctx.translateBy(x: size.width / 2, y: size.height / 2)
-                ShiftClockView3D.draw(&ctx, left, over, still)
+                ShiftClockView3D.draw(&ctx, left, over, still, made)
             }
         }
         .frame(width: CGFloat(ShiftClock.BOX), height: CGFloat(ShiftClock.BOX))
@@ -215,7 +214,7 @@ struct ShiftClockView3D: View {
         g.draw(ShiftClockSheet.cells[i], in: CGRect(x: -u / 2, y: y - u / 2, width: u, height: u))
     }
 
-    private static func draw(_ g: inout GraphicsContext, _ left: Double, _ over: Double, _ still: Bool) {
+    private static func draw(_ g: inout GraphicsContext, _ left: Double, _ over: Double, _ still: Bool, _ made: Bool) {
         let pose = ShiftClock.pose(left, over: over, still: still)
         if !still && left > 0 { burst(g, ShiftClock.ALARM_SECS - left) }
         guard !ShiftClockSheet.cells.isEmpty else { return }
@@ -246,7 +245,7 @@ struct ShiftClockView3D: View {
             yaw = cell.yaw
             sprite(g, cell.index, y: -ShiftClock.LIFT)
         }
-        if cos(yaw) > 0.1 { dial(g, yaw, left) }
+        if cos(yaw) > 0.1 { dial(g, yaw, left, made) }
     }
 
     private static func burst(_ g: GraphicsContext, _ age: Double) {
@@ -262,7 +261,7 @@ struct ShiftClockView3D: View {
         }
     }
 
-    private static func dial(_ g: GraphicsContext, _ yaw: Double, _ left: Double) {
+    private static func dial(_ g: GraphicsContext, _ yaw: Double, _ left: Double, _ made: Bool) {
         let m = ShiftClock.faceMatrix(yaw)
         var face = g
         face.concatenate(CGAffineTransform(a: m[0], b: m[1], c: m[2], d: m[3], tx: m[4], ty: m[5]))
@@ -276,7 +275,7 @@ struct ShiftClockView3D: View {
                 wedge.addLine(to: CGPoint(x: r * sin(a), y: -r * cos(a)))
             }
             wedge.closeSubpath()
-            face.fill(wedge, with: .color(Color(hex: UIPalette.shiftClockWedge)))
+            face.fill(wedge, with: .color(Color(hex: made ? UIPalette.shiftClockWedgeMade : UIPalette.shiftClockWedge)))
         }
         let ink = GraphicsContext.Shading.color(Color(hex: UIPalette.ink))
         for i in 0..<12 {

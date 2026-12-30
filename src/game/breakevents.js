@@ -14,7 +14,7 @@
  *
  * Pure and DOM-free. `?breakevents=classic` leaves the breaks empty.
  */
-export const EVENTS = Object.freeze(['race', 'bank', 'lunch', 'santa']);
+export const EVENTS = Object.freeze(['race', 'bank', 'lunch', 'santa', 'letters']);
 
 /**
  * @param rng     its own stream

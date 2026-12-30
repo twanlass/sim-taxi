@@ -721,6 +721,8 @@ export const FREE_TUNING = Object.freeze({
   pilot: 1,
   // The pilot cuts across open ground to the street (`CUT_FROM`); 0 waits for the corner to open.
   bankCut: 1,
+  // The corner pilot turns onto a parked ramp (`RAMP_ASK`); 0 steers round the truck.
+  rampPilot: 1,
   // A flick round the car ahead is a whole pass (`PASS_STILL`); 0 leaves it to the thumb.
   passAssist: 1,
   // The pilot flies the whole turn (`PILOT_DONE`); 0 (`?pilotown=classic`) lets go at `PILOT_FROM`.
@@ -900,6 +902,13 @@ const RAMP_CATCH = 2;
 const RAMP_FUNNEL = 14;
 // How much of the climb it takes to get to the middle of the deck.
 const RAMP_CENTRE = 0.45;
+// A push down its street from this far to either side, units, is a push for the ramp, and the corner pilot
+// flies the turn as if the truck were not there (`rampFor`). To it the truck was a wall: it held the turn, then
+// flew the open line beside it (Tyler, 2026-12-30: "check and see if pilot is steering us around the jump
+// truck"). Off the ring road onto the phone app's truck, 6 of 60 pushes got up the ramp against 25 with no
+// pilot, and 30 now. The other 30 come too late or too early for the turn to fit. It is met square, so the
+// corner is not cut (`bankCut`): the cut came in 60° across the toe.
+const RAMP_ASK = 14;
 
 /** Air between the taxi's flank and a column's shaft when it goes by, in units. */
 export const NUDGE_MARGIN = 0.05;
@@ -2295,7 +2304,26 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     const thumb = wrap(stickYaw - yaw);
     return { heading: thumb * by > 0 && Math.abs(thumb) < Math.abs(by) ? stickYaw : cut.heading, vmax: Infinity, hold: false, cut: true };
   }
+  /** The parked ramp the pilot turns onto for a push down `want` (`RAMP_ASK`), or null. */
+  function rampFor(want, speed) {
+    if (!tune.rampPilot || !tune.bigAir || speed < HOP_MIN_V) return null;
+    return ramps.find((r) => {
+      const a = (x - r.x) * r.dx + (z - r.z) * r.dz;
+      const side = (x - r.x) * -r.dz + (z - r.z) * r.dx;
+      return Math.cos(want) * r.dx - Math.sin(want) * r.dz > 0.95 && a > -RAMP_FUNNEL && a < -RAMP_REACH && Math.abs(side) < RAMP_ASK;
+    }) ?? null;
+  }
   function cornerPilot(stickYaw, speed, top, dt = 0, handsOff = false, rate = TURN_MAX) {
+    // Going up a parked ramp, the truck is not in the way: for this look only, so its flank is still a wall.
+    const ramp = ramps.length ? rampFor(streetYaw(stickYaw), speed) : null;
+    if (!ramp) return flyPilot(stickYaw, speed, top, dt, handsOff, rate, null);
+    const was = ramp.capsule.open;
+    ramp.capsule.open = true;
+    const flown = flyPilot(stickYaw, speed, top, dt, handsOff, rate, ramp);
+    ramp.capsule.open = was;
+    return flown;
+  }
+  function flyPilot(stickYaw, speed, top, dt, handsOff, rate, ramp) {
     debug.pilot = null;
     const held = pilotWant;
     pilotWant = null;
@@ -2312,7 +2340,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     if (held != null && Math.abs(wrap(stickYaw - held)) <= PILOT_KEEP) want = held;
     else if (Math.abs(wrap(stickYaw - want)) > PILOT_STICK) { endPilotTurn(); return null; }
     if (pilotTurn && Math.abs(wrap(want - pilotTurn.want)) > 1e-6) endPilotTurn();
-    if (cutting) {
+    if (cutting && !ramp) {
       const flown = flyCut(want, stickYaw, Math.max(PILOT_AIM_MIN, speed * PILOT_LOOK));
       if (flown) return flown;
     }
@@ -2436,9 +2464,9 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       if (ownLineOpen(stickYaw, speed)) return null;
       // ...and unless it is pinned against a wall (`WALL_SQUARE`).
       if (tune.wallHold && against) return null;
-      const cut = tune.bankCut ? flyCut(want, stickYaw, look) : null;
+      const cut = tune.bankCut && !ramp ? flyCut(want, stickYaw, look) : null;
       if (cut) return cut;
-      if (tune.bankCut && openGround(stickYaw, speed)) return null;
+      if (tune.bankCut && !ramp && openGround(stickYaw, speed)) return null;
       debug.pilot = { ax, az, hold: true, lane: { ax: c.ax, az: c.az, bx: c.bx, bz: c.bz } };
       pilotWant = want;
       return { heading: streetYaw(yaw), vmax: Infinity, hold: true };

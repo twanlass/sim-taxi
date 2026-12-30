@@ -2726,6 +2726,25 @@ if (SANDBAR) {
   const corners = [['1,2-2,2:f', '2,2-2,3:f'], ['0,2-1,2:r', '0,1-0,2:r'], ['4,2-5,2:f', '5,2-5,3:f']].map(([a, b]) => [over(a, b), over(a, b, { bankCut: 0 })]);
   check('push: a city corner pushed for early is cut over its pavement', corners.every(([now, was]) => now.there && now.held <= 4 && now.hit === 0 && was.held > 20),
     `held ${corners.map(([now]) => now.held).join('/')} frames, ${corners.map(([, was]) => was.held).join('/')} with ?bankcut=classic; walls ${corners.map(([now]) => now.hit).join('/')}`);
+  // The parked ramp truck (`RAMP_ASK`): turned onto off the ring road, the pilot goes up it, not round it.
+  const [truck] = JSON.parse(readFileSync(new URL('../native/RocketRides/Data/game.json', import.meta.url), 'utf8')).rampTrucks;
+  const jump = (early, tune) => {
+    const c = { x: 0, z: 0, yaw: 0, v: SPEED, travelled: 0 };
+    let yaw = -Math.PI / 2;
+    const things = capsules.map((k) => ({ ...k }));
+    const drive = createFreeDrive({ taxi: c, toScreen, live: () => true, stick: () => { const h = headingToStick(yaw, toScreen, 0); const l = Math.hypot(h.x, h.y); return { dx: (h.x / l) * 48, dy: (h.y / l) * 48, len: 48 }; },
+      boxes, posts, capsules: things, ramps: [{ ...truck, capsule: things.find((k) => k.rig === 0) }], gasHeld: () => true, locoHeld: () => false, tune: { ...FREE_TUNING, ...tune } });
+    drive.update(STEP);
+    drive.place(56, truck.z - 14, yaw);
+    c.v = 16;
+    for (let k = 0; k < 150 && c.hopKind !== 'ramp'; k++) {
+      if (k && truck.z - c.z <= early) yaw = Math.PI;
+      drive.update(STEP);
+    }
+    return c.hopKind === 'ramp';
+  };
+  const jumps = [4, 5, 7, 9, 11].map((early) => [jump(early), jump(early, { rampPilot: 0 })]);
+  check('push: turned onto the parked ramp truck, the pilot goes up it', jumps.every(([now]) => now) && !jumps.some(([, was]) => was), jumps.map((j) => j.map((b) => (b ? 'up' : 'round')).join(' from ')).join(', '));
   const tries = [1, 2, 4].flatMap((i) => [0, 6, 9].map((early) => [cut(i, early), cut(i, early, { bankCut: 0 })]));
   check('push: a bridge pushed for early is cut to over the river walk', tries.every(([now]) => now.there && now.held <= 8 && now.hit <= 3) && tries.some(([, was]) => was.held > 20),
     `held ${tries.map(([now]) => now.held).join('/')} frames, ${tries.map(([, was]) => was.held).join('/')} with ?bankcut=classic; walls ${tries.map(([now]) => now.hit).join('/')}`);

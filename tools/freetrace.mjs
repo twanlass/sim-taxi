@@ -497,6 +497,16 @@ const scriptsSource = {
       ];
     }),
   },
+  // Turned onto the parked ramp truck off the ring road (`RAMP_ASK`), pushes from late to very early.
+  rampturns: {
+    seconds: 24,
+    start: { x: 56, z: -28, yaw: -Math.PI / 2, v: 16 },
+    steps: [3, 5, 8, 11, 1, 7].flatMap((early, k) => [
+      { t: k * 4, place: { x: 56, z: -28, yaw: -Math.PI / 2, v: 16 }, aim: S, pedal: k === 5 ? 'loco' : 'gas' },
+      // On the gas it is doing 24 by there; the Loco press is the last one, from a cold button.
+      { t: k * 4 + (26 + (6.8 - early) / 0.4) / 60, aim: W },
+    ]),
+  },
   // The wheel taken away and handed back: a scripted route's hold (`live` false, the traffic model
   // drives the taxi down its lane), then a cut scene's (`staged`), each picked up again on the stick.
   handoff: {

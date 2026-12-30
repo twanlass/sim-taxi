@@ -58,13 +58,14 @@ import { createRoboTaxis, RACE, DOWN_SECONDS, shiftRobos, SHIFT_ROBOS } from '..
 import { createRideShare, fleetFor, spawnGapFor, SHARE } from '../src/game/rideshare.js';
 import { feetShort, nearMissScale, rollShort, nearMissShot, NEAR_GAP, NEAR_BEATS, NEAR_EASE } from '../src/game/nearmiss.js';
 import { shiftDoneScale, shiftDoneCount, BEATS, TOTAL_MS } from '../src/game/shiftdone.js';
-import { checkerWidth, timerMood, WARN_SECS } from '../src/game/shiftmeter.js';
+import { checkerWidth, clockUp, looseness, timerMood, WARN_SECS } from '../src/game/shiftmeter.js';
 import { ALARM_SECS, CLOCK_SHEET, clockFrames, clockPose, faceMatrix } from '../src/game/shiftclock.js';
 import { shiftStartScale, shiftStartCount, shiftStartFlight, shiftStartWords, START_BEATS, START_MS, FLY_AT } from '../src/game/shiftstart.js';
 import { createWaves, quotaFor, kerbSize, gapFor, paceFor, PATIENCE_SWING, GAP_SWING, BREAK_SECONDS, timedQuotaFor, shiftClockFor, patrolsFor } from '../src/game/waves.js';
 import { createBreakEvents, EVENTS } from '../src/game/breakevents.js';
 import { createLunchRush, offDutyCorner, BAGS, BAG_PAY, CLEAR_BONUS, lunchSeconds } from '../src/game/lunchrush.js';
 import { createSantaRun, PRESENTS, PRESENT_PAY, COLLECT_SECONDS } from '../src/game/santarun.js';
+import { createLetterHunt, letterBridges, letterStreets, blocksApart, HUNT_WORD, LETTER_PAY, WORD_BONUS, TAKE_R } from '../src/game/letterhunt.js';
 import { createWeatherTurn, coverAt as weatherCoverAt } from '../src/game/weather.js';
 import { createParty } from '../src/game/specialriders.js';
 import { createFleetMesh, FLEET_LOOKS, FLEET_LEN } from '../src/geometry/robofleet.js';
@@ -27313,9 +27314,11 @@ let chopperOrder; // likewise
     && w.state.shiftLeft === shiftClockFor(w.state.wave),
     `${START_MS} ms, clock back to ${w.state.shiftLeft}s`);
 
-  check('the shift timer: red at 20 s and a clock at 10 only while short of the quota, never once it is in',
+  check('the shift timer: a clock at 10 s every shift, and red from 20 s only while short of the quota',
     timerMood(WARN_SECS + 0.01, 3, 4) === 'calm' && timerMood(WARN_SECS, 3, 4) === 'warn' && timerMood(ALARM_SECS, 3, 4) === 'alarm'
-    && timerMood(0, 3, 4) === 'alarm' && [60, 15, 5, 0].every((s) => timerMood(s, 4, 4) === 'made') && timerMood(null, 0, 1) === 'none');
+    && timerMood(0, 3, 4) === 'alarm' && [60, 15, 5, 0].every((s) => timerMood(s, 4, 4) === 'made') && timerMood(null, 0, 1) === 'none'
+    && clockUp(ALARM_SECS) && clockUp(0) && !clockUp(ALARM_SECS + 0.01) && !clockUp(null)
+    && looseness(ALARM_SECS + 0.01) > 0.9 && looseness(ALARM_SECS) === 0 && looseness(WARN_SECS) === 0 && looseness(null) === 0);
   const cuts = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((q) => 164 / q / checkerWidth(q));
   check('the shift meter: whole pairs of checkers between every two ticks, however many fares',
     cuts.every((c) => Math.abs(c - Math.round(c)) < 1e-9 && Math.round(c) % 2 === 0) && checkerWidth(10) > 5, cuts.map(Math.round).join(' '));
@@ -27425,6 +27428,49 @@ let chopperOrder; // likewise
       near && running && santa.state.thrown === PRESENTS && lying.length === PRESENTS && offRoad.length === 0 && got === PRESENTS
         && paidBefore === PRESENTS && paid === PRESENTS * PRESENT_PAY && done?.lost === 0,
       `offer ${spot?.i},${spot?.j} from ${home.i},${home.j}; ${lying.length} lying, ${offRoad.length} off the road, ${got} collected, $${paid} at Santa; clock ${COLLECT_SECONDS}s`);
+  }
+
+  // The letter hunt (game/letterhunt.js): the first letter near the taxi, the rest in the streets round it
+  // and one over a bridge that only a taxi in the air takes; a clock that runs out pays what was collected.
+  {
+    const hunt = createLetterHunt({ scene: new THREE.Scene(), rng: makeRng(seed + 800), streets: letterStreets(), bridges: letterBridges() });
+    const taxi = { ...intersectionCentre(2, 2), air: 0 };
+    const far = { x: 9999, z: 9999, air: 0 };
+    const net = cityNetwork();
+    const wait = (secs) => { for (let t = 0; t < secs; t += 0.1) hunt.update(0.1, far); };
+    hunt.update(0.1, taxi, { open: true });
+    const offer = hunt.offerAt();
+    const near = offer && blocksApart(offer, taxi) >= 1.4 && blocksApart(offer, taxi) <= 3.2;
+    const begin = hunt.update(0.1, { ...offer, air: 0 }, { open: true });
+    const limit = hunt.state.limit;
+    wait(2);
+    const out = hunt.letters.filter((l) => l.phase === 'up');
+    const sky = out.filter((l) => l.sky);
+    // In reach of a taxi keeping to its own lane, whichever way it is going.
+    const passes = (l) => net.lanes.filter((lane) => lane.path
+      && Math.hypot(lane.path.at(lane.length / 2).x - l.x, lane.path.at(lane.length / 2).z - l.z) < TAKE_R).length;
+    const onRoad = out.filter((l) => !l.sky).every((l) => passes(l) === 2);
+    const under = sky.length ? hunt.update(0.01, { x: sky[0].x, z: sky[0].z, air: 0 }).length : -1;
+    let paid = begin.reduce((a, e) => a + (e.value ?? 0), 0);
+    let whole = null;
+    for (const l of out) {
+      for (const e of hunt.update(0.01, { x: l.x, z: l.z, air: l.sky ? 2 : 0 })) {
+        paid += (e.value ?? 0) + (e.bonus ?? 0);
+        if (e.type === 'finished') whole = e.whole;
+      }
+    }
+    check('letter hunt: first letter near the taxi, the other four out, the one over the bridge only from the air, paid per letter plus the word',
+      near && begin.map((e) => e.type).join() === 'started,letter' && out.length === HUNT_WORD.length - 1 && onRoad
+        && sky.length === 1 && under === 0 && whole === true && paid === HUNT_WORD.length * LETTER_PAY + WORD_BONUS && !hunt.active(),
+      `offer ${offer && blocksApart(offer, taxi).toFixed(1)} blocks off, ${out.length} out (${sky.length} over a bridge, ${under} taken from under it), ${limit}s, $${paid}`);
+    wait(2);
+    hunt.update(0.1, taxi, { open: true });
+    hunt.update(0.1, { ...hunt.offerAt(), air: 0 }, { open: true });
+    let cold = null;
+    for (let t = 0; t < 200 && !cold; t += 0.5) cold = hunt.update(0.5, far).find((e) => e.type === 'finished') ?? null;
+    wait(2);
+    check('letter hunt: out of time, the rest of the word goes and nothing is charged',
+      cold && !cold.whole && cold.bonus === 0 && cold.got === 1 && hunt.letters.every((l) => !l.mesh.visible), JSON.stringify(cold));
   }
 
   // Santa's snow (weather.js `snowIn`): called in with the offer, it covers the far corner of the

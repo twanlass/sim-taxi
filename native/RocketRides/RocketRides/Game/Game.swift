@@ -854,7 +854,7 @@ final class Game {
         let pin: Double? = d.object(forKey: "snow") != nil ? d.double(forKey: "snow") : nil
         let kind = d.string(forKey: "weather").flatMap { WEATHER_KINDS.contains($0) ? $0 : nil }
         // main.js L604 `holiday = getHoliday()`: the dressing by the calendar, apart from the snow.
-        let w = WeatherGlue(runSeed: Int(runSeed), snowDay: snowDay || pin != nil, holiday: Holiday.season(), kind: kind, snowPin: pin)
+        let w = WeatherGlue(runSeed: Int(runSeed), snowDay: snowDay || pin != nil, holiday: Holiday.season(xmas: GameSettings.shared.get().xmas), kind: kind, snowPin: pin)
         let taxi = traffic.taxi
         // main.js L2287 `snowTracks`: every car's tyres in the cover, the taxi's lifted while airborne.
         // `airborneHeight`, as on the web, and not the drawn pose's height: that height is the whole
@@ -873,6 +873,7 @@ final class Game {
         // a fresh hat; a season turned here settles it.
         if TaxiMesh.holiday != w.holiday { taxiMesh?.santaHat.settle() }
         TaxiMesh.holiday = w.holiday
+        Holiday.built = w.holiday
         // The holidays' and the snow's half of the boot (main.js L1286 the rink, L2827 the plow): no
         // ducks on the ice (`frozenPond ? null`) and no splash through it, at the holidays.
         snowScene?.reset()
@@ -888,6 +889,18 @@ final class Game {
                           plowSpray: fx?.ambient.color("plowSpray") ?? V3(1, 1, 1),
                           wreckSmoke: fx?.ambient.color("wreckSmoke") ?? V3(1, 1, 1),
                           blocked: { taxi.staged })
+    }
+
+    /// The Xmas mode row was flipped since the city was dressed (main.js `holidayMismatch`). The web reloads;
+    /// here the weather is built again with everything that hangs off the season, and the breaks' events, which
+    /// have Santa's sleigh among them only then. Under the title at once, and otherwise as a new run is staged.
+    func turnHoliday() {
+        guard let w = weather, w.holiday != Holiday.season(xmas: GameSettings.shared.get().xmas) else { return }
+        makeWeather(snowDay: w.snowDay)
+        if offDuty != nil {
+            offDuty?.reset()
+            offDuty = OffDuty(game: self, lunchPickup: OpeningData.shared.foodPickups["food"])
+        }
     }
 
     /// What the renderer draws the weather from (Render/WeatherRender.swift): the look, and the
@@ -1200,7 +1213,7 @@ final class Game {
                 case .holdFareClocks: holdFareClocks()
                 case .taxiRebaseline: shell?.rebaseline()
                 case .runVarsZero: shell?.resetRun(); mapCamera.reset(); resetShiftDone(); resetShiftStart(); shiftStrips.reset(); failStripAt = nil; nearMiss = nil
-                case .stageOpening: stageOpening()
+                case .stageOpening: turnHoliday(); stageOpening()
                 case .cutToDoor: opening?.cutToDoor()
                 case .offAir: titleCam.backToTitle()         // L8941: `titleFramed = false; storyCam = null`
                 case .titleReopen: titleCam.title.reopen()   // titlescreen.js `reopen`: the drift's clock from 0
