@@ -139,7 +139,10 @@ struct InstanceSet {
     var colors: [Float] = []
     /// A particle pool's per-instance alpha (the web's `aAlpha`); empty for a mesh without one.
     var alphas: [Float] = []
+    // A guest vehicle (a robo-taxi, the garbage truck, the fire engine) holds slot -1. A write there is a
+    // no-op, as the web's typed arrays have it: in Swift a negative index ends the app.
     mutating func put(_ slot: Int, _ m: M4) {
+        guard slot >= 0 else { return }
         let need = (slot + 1) * 16
         if matrices.count < need { matrices += [Float](repeating: 0, count: need - matrices.count) }
         matrices.withUnsafeMutableBufferPointer { p in
@@ -147,6 +150,7 @@ struct InstanceSet {
         }
     }
     mutating func paint(_ slot: Int, _ c: SIMD3<Double>) {
+        guard slot >= 0 else { return }
         let need = (slot + 1) * 3
         if colors.count < need { colors += [Float](repeating: 1, count: need - colors.count) }
         colors[slot * 3] = Float(c.x); colors[slot * 3 + 1] = Float(c.y); colors[slot * 3 + 2] = Float(c.z)
@@ -447,7 +451,7 @@ extension InstanceSet {
     /// `cast: false` keeps the slot out of the shadow pass: the renderer reads a negative alpha as
     /// that (Shaders.metal `vs_shadow`) and draws its magnitude.
     mutating func fade(_ slot: Int, _ alpha: Double, cast: Bool = true) {
-        guard slot < count else { return }
+        guard slot >= 0, slot < count else { return }
         if alphas.count < count { alphas += [Float](repeating: 1, count: count - alphas.count) }
         alphas[slot] = Float(cast ? alpha : -alpha)
     }
