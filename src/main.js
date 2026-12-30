@@ -3421,6 +3421,11 @@ if (freeDrive && new URLSearchParams(window.location.search).get('onepush') === 
   freeDrive.tune.onePush = 0;
   freeDrive.tune.keepHeld = 0;
 }
+// A flick inside a turn is a small correction (`FLICK_TIME` in game/freedrive.js); `?flick=classic` takes
+// it as a full push the other way.
+if (freeDrive && new URLSearchParams(window.location.search).get('flick') === 'classic') {
+  freeDrive.tune.flick = 0;
+}
 // The turn detent (`turnDetent` in game/freedrive.js) is off by default since Tyler, 2026-12-24
 // ("turn off 'turn' by default; lane and pilot feel good"): lane assist and the corner pilot square
 // a turn up between them. `?turnassist=classic` puts it back, holding a nose that comes round a corner
