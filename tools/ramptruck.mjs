@@ -7,9 +7,9 @@
 import * as THREE from 'three';
 import { makeRng } from '../src/util/rng.js';
 import { createLayout } from '../src/city/layout.js';
-import { createTraffic, boostCruise, airborneHeight, setParkedRigs, rampBig, RAMP_BIG_V, CAR_LEN, CAR_W, TRUCK_LEN, TRUCK_W, HOP_MIN_V } from '../src/sim/traffic.js';
+import { createTraffic, boostCruise, airborneHeight, setParkedRigs, rampBig, onRails, RAMP_BIG_V, CAR_LEN, CAR_W, TRUCK_LEN, TRUCK_W, HOP_MIN_V } from '../src/sim/traffic.js';
 import { createFreeDrive } from '../src/game/freedrive.js';
-import { planRampTrucks, RIVER_APEX, rampTruckLaunches, rampTruckCapsules, parkRampTrucks } from '../src/game/ramptruck.js';
+import { planRampTrucks, rampTruckLaunches, rampTruckCapsules, parkRampTrucks } from '../src/game/ramptruck.js';
 import { RIG_LEN, RIG_W, LIP_Y, RAMP_LEN } from '../src/geometry/ramptruck.js';
 
 const table = process.argv.includes('--table');
@@ -95,8 +95,8 @@ check('...which it would without the move over', straight.worst < 0, `${straight
 
 // --- The taxi.
 /** A city's truck and a taxi to drive at it. Each call builds the city, so the last one made is the one standing. */
-function stage(seed) {
-  const plan = planRampTrucks(makeRng(seed + 811), createLayout(makeRng(seed)));
+function stage(seed, { rails = false } = {}) {
+  const plan = planRampTrucks(makeRng(seed + 811), createLayout(makeRng(seed)), { rails });
   parkRampTrucks(plan);
   const traffic = createTraffic(makeRng(44), new THREE.Scene(), 1);
   const taxi = traffic.taxi;
@@ -105,7 +105,7 @@ function stage(seed) {
   const p = plan[0];
   const ramp = rampTruckLaunches(plan)[0];
   /** From `back` short of the toe, `side` off the ramp's middle, `skew` degrees off square, at `v`. */
-  function drive({ v, side = -ramp.laneOff, skew = 0, loco = true, gas = loco, back = 7, kick = 0, cruise = null }) {
+  function drive({ v, side = -ramp.laneOff, skew = 0, loco = true, gas = loco, back = 7, kick = 0, cruise = null, each = null }) {
     const fd = createFreeDrive({
       taxi, toScreen: (x, z) => ({ x, y: z }), live: () => true, stick: () => null,
       locoSpeed: () => boostCruise(), locoHeld: () => loco, gasHeld: () => gas,
@@ -128,6 +128,7 @@ function stage(seed) {
       traffic.update(STEP);
       if (process.env.DBG) console.log(((taxi.x - p.x) * p.dx + (taxi.z - p.z) * p.dz).toFixed(2), ((taxi.x - p.x) * -p.dz + (taxi.z - p.z) * p.dx).toFixed(2), taxi.v.toFixed(1), taxi.yaw.toFixed(2), p.yaw.toFixed(2), taxi.hopKind);
       const y = airborneHeight(taxi);
+      each?.(taxi, y);
       if (taxi.hopFrom != null) {
         r.kind = taxi.hopKind;
         if (lastY !== null) r.jump = Math.max(r.jump, Math.abs(y - lastY) / Math.max(taxi.v * STEP, 1e-6));
@@ -145,6 +146,7 @@ function stage(seed) {
   }
   return { p, ramp, drive };
 }
+// The street truck: Big Air into the next block.
 const { ramp, drive } = stage(11);
 const speeds = [HOP_MIN_V + 1, 12, 16, 20, 24, 31, 34, 37.6, 45];
 const runs = speeds.map((v) => ({ v, ...drive({ v, loco: true, kick: v > 25 ? v : 0 }) }));
@@ -174,20 +176,29 @@ check('at cruise it hops the cab: no Big Air, down just past the truck',
   `${cruising.top.toFixed(1)} up, ${cruising.past.toFixed(1)} past the lip, big ${cruising.land?.big}`);
 check('...and the speed that makes it Big Air is under what the gas alone reaches', RAMP_BIG_V < 16 && rampBig(16) && !rampBig(12));
 
-// --- The river jump: a city with a crossing shut inside the ring has its truck on the south bank there.
+// --- Onto the L: under a straight run of the line, the truck sends a fast taxi up onto the rails.
 {
-  const river = stage(296);
-  check('the river truck faces up-screen at a shut crossing, off the ring road',
-    river.p.river && river.p.dz === -1 && river.p.lane.edge.klass !== 'ring' && river.ramp.window.min > 40,
-    `${river.p.lane.id} to ${river.p.beyond.id}, ${river.ramp.window.min.toFixed(1)} to land`);
-  const over = river.drive({ v: 22, loco: true, back: 6 });
-  check('on Loco it clears the river and comes down in the lane on the far bank',
-    over.kind === 'ramp' && over.land?.big && over.top >= RIVER_APEX.min - 0.1
-      && over.past >= river.ramp.window.min - 0.3 && over.past <= river.ramp.window.max + 1,
-    `${over.top.toFixed(1)} up, ${over.past.toFixed(1)} past the lip (window ${river.ramp.window.min.toFixed(1)} to ${river.ramp.window.max.toFixed(1)})`);
-  const short = river.drive({ v: 15, cruise: 15, loco: false, back: 5 });
-  check('...and on less than that it hops the cab and stays on the south bank',
-    short.kind === 'ramp' && short.land && !short.land.big && short.past < 8 && !rampBig(16, RIVER_APEX),
+  const rail = stage(296, { rails: true });
+  const want = rail.ramp.apex?.rail;
+  check('with the L overhead the truck stands under it, facing up-screen',
+    rail.p.rails && rail.p.dx + rail.p.dz === -1 && want?.ride > 15 && Math.abs(want.side) > 3,
+    `${rail.p.lane.id} to ${rail.p.beyond.id}, ${want?.ride.toFixed(1)} along the rails`);
+  let onRail = 0;
+  let offLine = 0;
+  const over = rail.drive({ v: 22, loco: true, back: 6, each: (taxi, y) => {
+    if (!onRails(taxi)) return;
+    onRail += 1;
+    if (Math.abs(y - want.y) > 1e-6) offLine += 1;
+    const b = (taxi.x - rail.p.x) * -rail.p.dz + (taxi.z - rail.p.z) * rail.p.dx;
+    if (Math.abs(b - want.side) > 0.05) offLine += 1;
+  } });
+  check('on Loco it lands on the rails, runs along them and steps off into the lane beyond',
+    over.kind === 'ramp' && over.land?.big && onRail > 30 && offLine === 0
+      && over.past >= rail.ramp.window.min - 0.3 && over.past <= rail.ramp.window.max + 1 && Math.abs(over.side + rail.ramp.laneOff) < 0.2,
+    `${onRail} frames on the rails, ${offLine} off them, down ${over.past.toFixed(1)} past the lip (window ${rail.ramp.window.min.toFixed(1)} to ${rail.ramp.window.max.toFixed(1)})`);
+  const short = rail.drive({ v: 15, cruise: 15, loco: false, back: 5 });
+  check('...and on less than that it hops the cab and stays on the street',
+    short.kind === 'ramp' && short.land && !short.land.big && short.past < 8 && !rampBig(16, rail.ramp.apex),
     `${short.past.toFixed(1)} past the lip`);
 }
 

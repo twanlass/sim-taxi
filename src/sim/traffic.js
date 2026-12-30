@@ -661,7 +661,10 @@ const RAMP_PITCH_BLEND = 0.12;
 // roll, no slow-mo, no pay. The gas alone tops out at 16, so the gas held down is enough on a street.
 export const RAMP_BIG_V = 13;
 const RAMP_HOP_UP = 1.7;
-/** Whether `v` up a ramp is Big Air; the river jump (`high.need`) takes more than the gas has. */
+// Over the rails on the way on, and the lift of the step off them.
+const RAIL_UP = 3.2;
+const RAIL_OFF = 1.4;
+/** Whether `v` up a ramp is Big Air; onto the L (`high.need`) takes more than the gas has. */
 export const rampBig = (v, high = null) => v >= (high?.need ?? RAMP_BIG_V);
 
 /**
@@ -670,6 +673,19 @@ export const rampBig = (v, high = null) => v >= (high?.need ?? RAMP_BIG_V);
  */
 export function planRampAir(v, y0, window = null, spin = 1, high = null, hop = null) {
   v = Math.max(v, HOP_MIN_V);
+  if (high?.rail && hop == null) {
+    // Onto the L's deck and along it (`railTruck` in game/ramptruck.js): up to the rails, `ride` along
+    // them, and a step off the end down into the lane. Three pieces of one hop.
+    const { y, up, ride, down } = high.rail;
+    const arc = (from, to, top, len) => {
+      const k = ((Math.sqrt(top - from) + Math.sqrt(top - to)) / len) ** 2;
+      return { top, len, k, xp: Math.sqrt((top - from) / k) };
+    };
+    const a = arc(y0, y, y + RAIL_UP, up);
+    const c = arc(y, 0, y + RAIL_OFF, down);
+    return { ramp: true, rail: { y, a, ride, c }, v, y0, apex: a.top, len: up + ride + down, k: a.k, xp: a.xp,
+      natural: up + ride + down, vy: 2 * Math.sqrt(c.top * c.k) * v, turns: 0, spin: 1 };
+  }
   if (hop != null) {
     // Too slow for Big Air (`rampBig`): off the lip, over the cab and down in front of the truck, level.
     const apex = y0 + RAMP_HOP_UP;
@@ -679,10 +695,7 @@ export function planRampAir(v, y0, window = null, spin = 1, high = null, hop = n
       vy: 2 * Math.sqrt(apex * k) * v, turns: 0, spin: 1 };
   }
   const pop = AIR_POP * Math.sqrt(v / AIR_REF_V);
-  // `high`: the river jump's own heights (`RIVER_APEX` in game/ramptruck.js), over three times the road.
-  const apex = high
-    ? Math.min(high.max, Math.max(high.min, high.gain * (y0 + (pop * pop) / (2 * AIR_G))))
-    : Math.min(RAMP_APEX_MAX, Math.max(RAMP_APEX_MIN, y0 + (pop * pop) / (2 * AIR_G)));
+  const apex = Math.min(RAMP_APEX_MAX, Math.max(RAMP_APEX_MIN, y0 + (pop * pop) / (2 * AIR_G)));
   // Up `apex - y0` and down `apex` under one gravity.
   const reach = Math.sqrt(apex - y0) + Math.sqrt(apex);
   const natural = v * reach * Math.sqrt(2 / AIR_G);
@@ -707,6 +720,10 @@ export function launchRamp(car, { v, run, lip, y0, th, window, spin, apex = null
   car.hopLen = run + car.airPlan.len;
 }
 
+/** Whether `car` is on the L's rails just now (the middle of a jump onto them). */
+export const onRails = (car) => car.hopFrom != null && car.hopKind === 'ramp' && Boolean(car.airPlan?.rail)
+  && rampPose(car).rail === 'ride';
+
 /** Is `car` still on the ramp rather than off the end of it? */
 export const onRamp = (car) => car.hopFrom != null && car.hopKind === 'ramp'
   && car.travelled - car.hopFrom < car.rampUp.run;
@@ -722,6 +739,24 @@ function rampPose(car) {
     return { y: (nose + tail) / 2, pitch: Math.atan2(nose - tail, CAR_LEN), u: 0, up: true };
   }
   const plan = car.airPlan;
+  if (plan.rail) {
+    const { y, a, ride, c } = plan.rail;
+    if (x < a.len) {
+      const climb = -2 * a.k * (x - a.xp);
+      const own = Math.max(-AIR_PITCH_MAX, Math.min(AIR_PITCH_MAX, AIR_PITCH_FOLLOW * Math.atan(climb)));
+      const u = x / a.len;
+      const w = Math.min(1, u / (RAMP_PITCH_BLEND * 3));
+      // Level by the time the wheels are on the rails.
+      const flat = Math.min(1, Math.max(0, (u - 0.75) / 0.25));
+      return { y: a.top - a.k * (x - a.xp) ** 2, pitch: (th + (own - th) * w) * (1 - flat), u: u * 0.5, up: false, rail: 'on' };
+    }
+    if (x < a.len + ride) return { y, pitch: 0, u: 0, up: false, rail: 'ride' };
+    const s = x - a.len - ride;
+    const climb = -2 * c.k * (s - c.xp);
+    const own = Math.max(-AIR_PITCH_MAX, Math.min(AIR_PITCH_MAX, AIR_PITCH_FOLLOW * Math.atan(climb)));
+    const u = Math.min(1, s / c.len);
+    return { y: Math.max(0, c.top - c.k * (s - c.xp) ** 2), pitch: own * Math.min(1, u / 0.3), u: 0.5 + u * 0.5, up: false, rail: 'off' };
+  }
   const u = Math.min(1, x / plan.len);
   const climb = -2 * plan.k * (x - plan.xp);
   const own = Math.max(-AIR_PITCH_MAX, Math.min(AIR_PITCH_MAX, AIR_PITCH_FOLLOW * Math.atan(climb)));

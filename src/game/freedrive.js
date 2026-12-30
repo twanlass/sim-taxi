@@ -2454,8 +2454,13 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
         const gone = taxi.travelled + v * dt - taxi.hopFrom;
         const run = ramp.lip - a;
         const ease = (u) => { const k = Math.min(1, Math.max(0, u)); return k * k * (3 - 2 * k); };
+        const rail = taxi.airPlan.rail;
+        const air = gone - run;
         const b = gone < run ? side * (1 - ease(gone / (run * RAMP_CENTRE)))
-          : -ramp.laneOff * ease((gone - run) / taxi.airPlan.len);
+          // Onto the L: across to the rails over the middle of the road, along them, and back to the lane.
+          : rail ? (air < rail.a.len + rail.ride ? ramp.apex.rail.side * ease(air / (rail.a.len * 0.85))
+            : ramp.apex.rail.side + (-ramp.laneOff - ramp.apex.rail.side) * ease((air - rail.a.len - rail.ride) / rail.c.len))
+          : -ramp.laneOff * ease(air / taxi.airPlan.len);
         x = ramp.x + ramp.dx * (a + gone) - ramp.dz * b;
         z = ramp.z + ramp.dz * (a + gone) + ramp.dx * b;
         taxi.travelled += v * dt;
