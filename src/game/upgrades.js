@@ -203,13 +203,15 @@ export const canOpen = (parts, ids) => undealt(parts, ids).length > 0;
 /** Whether a roll could show anything that is not on the invoice already. */
 export const canReroll = (parts, ids) => PARTS.some((p) => sells(p, parts) && !ids.includes(p.id));
 
-/** A repair, by how much of the car is missing: $10 for a scratch, $40 for one on its last legs. */
-export const REPAIR_MIN = 10;
-export const REPAIR_MAX = 40;
+/**
+ * A repair, the same however much of the car is missing (Tyler, 2026-12-30). It was $10 to $40 by the damage,
+ * which charged the most after a rough shift, when there is the least to pay it with.
+ */
+export const REPAIR_COST = 25;
 export function repairPrice(health) {
   if (health >= 1) return 0;
   if (dollarStore()) return 1;
-  return Math.round((REPAIR_MIN + (REPAIR_MAX - REPAIR_MIN) * (1 - Math.max(0, health))) / 5) * 5;
+  return REPAIR_COST;
 }
 
 // What each is worth: the top step of the levels they used to have, since one buy has to be felt.

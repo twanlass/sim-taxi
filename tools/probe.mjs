@@ -4600,8 +4600,8 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     const { PARTS, OFFER, DEALT, PACKED, REPAIR_ID, partPrice, rerollPrice, repairPrice, armored, gearFor, drawOffer, drawParts, canOpen, partOf, replaces, itemOn, createTaxiParts } = await import('../src/game/upgrades.js');
     const { spendBank } = await import('../src/game/days.js');
     const { impactDamage } = await import('../src/sim/collisions.js');
-    check('garage: a repair is free on a whole car and dearer the worse it is',
-      repairPrice(1) === 0 && repairPrice(0.9) > 0 && repairPrice(0.1) > repairPrice(0.9), `$${repairPrice(0.9)} to $${repairPrice(0)}`);
+    check('garage: a repair is free on a whole car and one price on any other',
+      repairPrice(1) === 0 && repairPrice(0.9) > 0 && repairPrice(0) === repairPrice(0.9), `$${repairPrice(0)}`);
     {
       const had = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
       const set = (raw) => Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: () => raw } });
@@ -4651,7 +4651,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       const [fix, bar, disco] = rows({ on: 'disco', sold: ['bar'] });
       check('garage: the invoice prices each line, says what is paid, and what a part takes the place of',
         fix.text === `$${repairPrice(0.5)}` && bar.text === 'Paid' && disco.on && !bar.on && /goose/i.test(disco.warn) && !bar.warn
-          && rows({ health: 1 })[0].text === 'OK' && rows({ own: { bar: 1 } })[1].text === 'OK' && rows({ flat: 1 })[1].text === '$1');
+          && rows({ health: 1 })[0].text === 'OK' && rows({ health: 1 })[0].does[0] !== fix.does[0] && rows({ own: { bar: 1 } })[1].text === 'OK' && rows({ flat: 1 })[1].text === '$1');
     }
     check('garage: a roll of the dice is two useful and two fun parts, built and not owned, and a roll replaces all it can',
       honest && PARTS.every((p) => seen.has(p.id) === p.built), `${seen.size} parts on sale`);
