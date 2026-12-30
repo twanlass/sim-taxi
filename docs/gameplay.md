@@ -190,11 +190,12 @@ Play opens it on the announcer, so the music is part of what starting a run give
 (`copyrightLine()` in titlescreen.js). In the app the version and build come from the shell, so
 they match TestFlight with nothing to bump; on the web it is `BUILD_VERSION`, bumped by hand.
 
-Settings shows a player six rows: **Sound, Music volume, SFX volume, Quality, Ink and Antialiasing**
-(Tyler, 2026-10-25; the last two joined 2026-10-26). The rest are there but hidden until the same
+Settings shows a player eight rows: **Sound, Music volume, SFX volume, Quality, Ink, Drop-off path, Pass
+assist and Antialiasing** (Tyler, 2026-10-25; Ink and Antialiasing joined 2026-10-26, the two before the last
+in 2026-12). The rest are there but hidden until the same
 five taps on the Settings heading that reveal [Demo mode](#demo-mode): Tutorial tips, Always show
 intro story, Haptics (iOS app only), Difficulty, Renderer and Demo mode itself. Revealed, the page reads
-Sound, Music, SFX, tips, intro story, Haptics, Quality, Ink, Antialiasing, Difficulty, Renderer, Demo mode.
+Sound, Music, SFX, tips, intro story, Haptics, Quality, Ink, Drop-off path, Pass assist, Antialiasing, Difficulty, Renderer, Demo mode.
 Renderer is read-only: `WebGPU`, `WebGPU (no AO)` after a device error dropped the frame's target,
 `WebGL (fallback)` when a failed WebGPU start reloaded the page, or `WebGL`; a tap shows the error
 behind either of the first two kinds of trouble (`rendererStatus`, util/gpu.js). Five more taps hide them again and
@@ -1677,13 +1678,16 @@ puts back the dark blurred well and the NES B and A discs.
   out of the turn. A push against a turn that has swept 40° now turns the nose at half rate for its first
   0.25s, and a thumb back near where it was within 0.45s carries the same turn on. Held longer it is a push
   like any other. `?flick=classic` is before.
-- **The river walk's corners are there to cut** (`CUT_FROM`, `bankCut`, `cutBank`; Tyler, 2026-12-30: "I find
-  the new river walk corners hard to cut"). The pilot reads the river bank as a wall for a car on the road, so
-  an early push for a bridge does not end in the railing, and it held the nose on the road until the junction
-  opened. It now looks for the bridge within 22 units that the stick asks for and steers straight for the
-  furthest point of its lane it can reach over the grass, until the taxi is on it. Over 240 scripted turns onto
-  three bridges the hold fell from 12.7 frames a turn to 2.9, with no turn touching the railing more than
-  before. Every other corner, turns off a bridge included, is as it was. `?bankcut=classic` is before.
+- **Open ground is there to cut across** (`CUT_FROM`, `bankCut`, `cutAcross`; Tyler, 2026-12-30: "I find the
+  new river walk corners hard to cut", then "We just happen to be off the road network, and that's totally
+  fine. We shouldn't be stuck to the road"). A push made early, its usual aim behind a building or a railing,
+  used to be held on the road until the corner opened. Now, where a straight line over at least 2 units that
+  are not road reaches the street sooner, the pilot flies that: parks, plazas, lawns, wide pavements and river
+  banks alike. A corner with a building on it is cut over its pavement, as tight as the wall allows. With no
+  street to cut to and nothing solid on the stick's own line, the push is the player's. Over 1,216 early
+  pushes at every turn in the phone's city, the hold fell from 7.1 frames to 4.1 and turns made rose from 877
+  to 934, with walls touched on 77 both ways; round the river the hold fell from 7.3 to 2.8.
+  `?bankcut=classic` is before.
 - **A flick round a car is a whole pass** (`PASS_STILL`, `passAssist`; Tyler, 2026-12-30: "a gentle flick
   helps you pass around em. Today it's super hard to pull it off without over correcting"). With a slower car
   close ahead in the lane, a push up to 35° off the street, or a harder one let go within 0.25s, moves the
@@ -1691,7 +1695,8 @@ puts back the dark blurred well and the NES B and A discs.
   back into the lane. It works to either side. A thumb held out keeps it out; a push past 55° for 0.12s takes
   the wheel back. With a wall or an oncoming car in the way, or no car to pass, the push is a push, and a real
   turn steers the same with a car ahead or without. Over 384 scripted gentle flicks on four streets, 95 got by
-  cleanly before and 384 after. `?passassist=classic` is before.
+  cleanly before and 384 after. The **Pass assist** row in Settings switches it, live, on by default (Tyler,
+  2026-12-30: "Make pass assist a settings toggle"); `?passassist=classic` is off.
 - **Lane assist carries on through the Y and the V** (`LANE_THROUGH`, `throughTurn` in
   game/freedrive.js; Tyler, 2026-12-24, hands off down the V's arm and into the depot: "the lane
   assist doesn't work here"). A junction box has no lanes, and at the bent junctions the road turns
@@ -5705,7 +5710,7 @@ Anything tried on but not paid for comes off. `?garage=classic` is the visit wit
 [below](#repairs-at-the-depot), damaged cars only.
 
 The deck is the repair, **three parts drawn at random** (two useful, one fun: `DEALT`), and at the back **a sealed
-pack, "Mystery Cards", that adds two more** (one of each: `PACKED`; Tyler, 2026-12-25). Every part is a **single buy**. There are no levels.
+pack, "Mystery Pack", that adds two more** (one of each: `PACKED`; Tyler, 2026-12-25). Every part is a **single buy**. There are no levels.
 They stay on for the run, but for the three strongest, which [wear out in one shift](#parts-that-wear-out).
 
 | Part | Kind | What it does | Price |
@@ -5902,7 +5907,8 @@ still opens it by itself as a workbench.
 lofted with a fraction of the triangles, so the bonnet, the boot, the bowed cab, the bull bar, the motor
 and the wheels are the ones the player just bought. Its four doors are panels of their own (`doorParts`),
 standing off the body with a dark gap round them like the bonnet and the boot, and merged into the shell so they
-cost no draw call. When a rider gets in, the back one swings open as the same panel with an inside and a
+cost no draw call. So is what a barrel roll shows of its belly (`undersideParts`): a dark floor with a gearbox and shaft, two
+axles, red leaf springs, and an exhaust into a muffler. When a rider gets in, the back one swings open as the same panel with an inside and a
 window frame (`openDoor`), over a dark way in. Whatever has to be read at play zoom is drawn thicker
 than it is. Its proportions are the `STREET` numbers, tuned on the taxi bench (`taxibench/`, a page with
 both cars side by side and a slider each).
@@ -5978,6 +5984,9 @@ in one wider frame, the thrill seeker is the toaster, the celebrity the TV, a ro
 taxi is doing into a pose: they look about, lean out of corners, throw their arms up on Loco and in the air (the crop pulls
 back for the hands), and flinch and scowl at a hit. It is a small WebGL canvas like the cargo box's, with lights of its own
 so a face reads at midnight; the black line round each figure is the same mesh drawn eight times in black a pixel or two off.
+Getting out takes 0.66 s (`exitLift`, `exitDisc`; Tyler, 2026-12-30: "avatar pops up then down and out and circle frame radius
+shrinks to 0 center center"): they hop, drop below the frame, and the disc closes on its own middle while a load beside them
+slides over. Somebody getting in meanwhile cuts it short for their own entrance; under reduced motion there is none.
 `?riderchip=classic` keeps the flat glyph they wore on the kerb.
 
 **The extra life** (`life`, `game/extralife.js`; Tyler, 2026-12-27: "like a ghost version of you is dying and going to

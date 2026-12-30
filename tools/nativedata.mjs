@@ -10,6 +10,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { readRRSC } from './rrsc.mjs';
+import { streetParts } from '../src/geometry/streettaxi.js';
 
 const DATA = new URL('../native/RocketRides/Data/', import.meta.url).pathname;
 const files = await Promise.all(['city', 'kit'].map((n) => readRRSC(`${DATA}${n}.bin`)));
@@ -56,6 +57,16 @@ sway('dry city', kit.treeSway, city, city.draws);
   const ball = kit.draws.find((d) => d.name === 'taxi-part-disco-ball');
   check('the mirror ball draws its tiles in colour', ball?.vertexColors === true && kit.geometries[ball.geometry].color != null,
     `vertexColors ${ball?.vertexColors}`);
+}
+
+// With a set of the garage's wheels on, the app folds away the shell's vertices from `bodyCount` on: its stock rear
+// wheels. A graft that kept the old count (2026-12-30, the underside) would have folded a piece of the car too.
+{
+  const shell = kit.nodes.find((n) => n.name === 'taxi-shell');
+  const wheel = streetParts().wheel(0, 1).attributes.position.count;
+  const { vertices } = kit.geometries[kit.draws[shell.draw].geometry];
+  check('the shell ends in its two stock wheels', vertices - shell.bodyCount === wheel * 2,
+    `${vertices} vertices, ${shell.bodyCount} of body, ${wheel} a wheel`);
 }
 
 // The holiday bulbs hang on trees the kit does not name, so ambient.json says which bulb sways with which

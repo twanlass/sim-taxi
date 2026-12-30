@@ -237,6 +237,12 @@ export function settingsRows(body, { sound, settings, demo = null, header = null
     () => PATH_FORCED ?? settings.get().pathStyle, (value) => settings.set({ pathStyle: value }));
   pathRow.row.classList.toggle('is-asleep', Boolean(PATH_FORCED));
   body.append(pathRow.row);
+  // Pass assist (`passAssist`, game/freedrive.js): a flick past a slower car. Live; only there in Joystick mode.
+  const passForced = new URLSearchParams(window.location.search).get('passassist') === 'classic';
+  const passRow = toggleRow('Pass assist', () => !passForced && settings.get().passAssist,
+    (on) => settings.set({ passAssist: on }));
+  passRow.row.classList.toggle('is-asleep', passForced || !settings.get().joystick);
+  body.append(passRow.row);
   // MSAA is fixed when the WebGL context is made, so a change waits for the next launch, and the
   // row says so rather than looking like a switch that did nothing.
   const antialiasRow = toggleRow('Antialiasing', () => settings.get().antialias,
@@ -296,7 +302,7 @@ export function settingsRows(body, { sound, settings, demo = null, header = null
     (on) => settings.set({ dollarStore: on }));
   body.append(dollarStoreRow.row);
   const demoRow = demo ? toggleRow('Demo mode', () => demo.on(), (on) => demo.set(on)) : null;
-  // Everything but the sound, Quality, Ink, Drop-off path and Antialiasing rows, hidden with Demo mode's until revealed.
+  // Everything but the sound, Quality, Ink, Drop-off path, Pass assist and Antialiasing rows, hidden with Demo mode's until revealed.
   // With no `demo` there are no taps to reveal them with, so they show.
   const extraRows = [tipsRow, introRow, ...hapticRows, difficultyRow, rendererRow, joystickRow, driveButtonRow, stickRow, fastWeatherRow, bigCityRow, dollarStoreRow];
   const hideExtras = settingsLayout() === 'sound' && demo !== null;

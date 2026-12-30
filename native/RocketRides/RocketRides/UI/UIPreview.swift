@@ -69,11 +69,11 @@ final class UIPreview: GameUIActions {
             run(.arcade)
             model.item = .init(id: state == "item" ? "oil" : "siren", left: state == "item" ? nil : 0.5)
         case "ride", "ridetv", "ridegroup", "ridetrio":
-            // A rider, a celebrity or a group aboard, taken through a corner each way, Loco and a hit, over and over.
+            // A rider, a celebrity or a group aboard, taken through a corner each way, Loco, a hit and a drop-off, over and over.
             run(.arcade)
             let looks = state == "ride" ? [castLook("suit")] : state == "ridetv" ? [ObjectHeads.tv]
                 : PEOPLE_CAST.prefix(state == "ridegroup" ? 2 : 3).map(\.look)
-            model.ride = .init(glyph: "group\(looks.count)", color: 0x3ECF5A, count: looks.count)
+            let ride = HUDModel.Ride(glyph: "group\(looks.count)", color: 0x3ECF5A, count: looks.count)
             model.cargoKind = "parcel"
             let began = CACurrentMediaTime()
             var yaw = 0.0, last = began
@@ -81,7 +81,9 @@ final class UIPreview: GameUIActions {
                 let now = CACurrentMediaTime(), t = (now - began).truncatingRemainder(dividingBy: 12)
                 yaw += (t > 2 && t < 3.2 ? 2.4 : t > 4 && t < 5.2 ? -2.4 : 0) * (now - last)
                 last = now
-                model?.portrait.feed(looks, yaw: yaw, speed: 12, loco: t > 6.2 && t < 8.6, air: 0, hp: t > 10 ? 50 : 100)
+                let out = t > 11 && t < 11.9
+                model?.portrait.feed(out ? [] : looks, yaw: yaw, speed: 12, loco: t > 6.2 && t < 8.6, air: 0, hp: t > 10 ? 50 : 100)
+                model?.seat(out ? nil : ride)
             }
         case "cargo":
             run(.story)

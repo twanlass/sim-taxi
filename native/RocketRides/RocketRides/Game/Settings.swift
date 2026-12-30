@@ -38,6 +38,8 @@ struct SettingsValues: Equatable {
     var dollarStore = false
     /// How the touch stick is held (one of `STICKS`), or nil for nobody's choice: the first of them.
     var stick: String? = nil
+    /// A flick with a slower car ahead is a whole pass (FreeDrive.swift `passAssist`). Live.
+    var passAssist = true
 }
 
 struct Quality: Equatable {
@@ -95,7 +97,8 @@ final class GameSettings {
             fastWeather: src["fastWeather"].boolValue ?? d.fastWeather,
             bigCity: src["bigCity"].boolValue ?? d.bigCity,
             dollarStore: src["dollarStore"].boolValue ?? d.dollarStore,
-            stick: src["stick"].stringValue.flatMap { STICKS.contains($0) ? $0 : nil } ?? d.stick)
+            stick: src["stick"].stringValue.flatMap { STICKS.contains($0) ? $0 : nil } ?? d.stick,
+            passAssist: src["passAssist"].boolValue ?? d.passAssist)
     }
 
     /// The saved object, in `cleanSettings`'s key order (what `JSON.stringify(values)` writes).
@@ -109,6 +112,7 @@ final class GameSettings {
             JSMember(key: "driveButton", value: .bool(v.driveButton)), JSMember(key: "fastWeather", value: .bool(v.fastWeather)),
             JSMember(key: "bigCity", value: .bool(v.bigCity)), JSMember(key: "dollarStore", value: .bool(v.dollarStore)),
             JSMember(key: "stick", value: v.stick.map { .string($0) } ?? .null),
+            JSMember(key: "passAssist", value: .bool(v.passAssist)),
         ])
     }
 
