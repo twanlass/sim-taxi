@@ -2706,5 +2706,43 @@ if (SANDBAR) {
     `held ${tries.map(([now]) => now.held).join('/')} frames, ${tries.map(([, was]) => was.held).join('/')} with ?bankcut=classic; walls ${tries.map(([now]) => now.hit).join('/')}`);
 }
 
+// A gentle flick round a slower car is a whole pass (`PASS_STILL`).
+if (SANDBAR) {
+  createLayout(makeRng(NATIVE_CITY));
+  const { boxes, posts, capsules } = JSON.parse(readFileSync(new URL('../native/RocketRides/Data/game.json', import.meta.url), 'utf8'));
+  const z = lineZ(4) + 2.25;
+  const pass = (thumb, tune = {}, gap = 15) => {
+    const c = { x: 0, z: 0, yaw: 0, v: SPEED, travelled: 0 };
+    const slow = { x: -53 + gap, z, yaw: 0, v: SPEED };
+    let push = null;
+    const drive = createFreeDrive({ taxi: c, toScreen, live: () => true, stick: () => push, boxes, posts, capsules, nearby: () => [slow],
+      gasHeld: () => true, locoHeld: () => false, tune: { ...FREE_TUNING, bigAir: 0, ...tune } });
+    drive.update(STEP);
+    drive.place(-53, z, 0);
+    c.v = 16;
+    let room = Infinity;
+    const path = [];
+    for (let s = 0; s < 4; s += STEP) {
+      const deg = thumb(s);
+      const h = headingToStick((deg * Math.PI) / 180, toScreen, 0);
+      const l = Math.hypot(h.x, h.y);
+      push = { dx: (h.x / l) * 48, dy: (h.y / l) * 48, len: 48 };
+      slow.x += slow.v * STEP;
+      drive.update(STEP);
+      if (Math.abs(c.x - slow.x) < 3.6) room = Math.min(room, Math.abs(c.z - slow.z) - 1.8);
+      path.push(c.x, c.z);
+    }
+    return { by: c.x > slow.x + 4, room, off: Math.abs(c.z - z), path };
+  };
+  const flick = (deg, len) => (s) => (s > 0.3 && s < 0.3 + len ? deg : 0);
+  const flicks = [[20, 0.1], [25, 0.2], [32, 0.3]].map(([deg, len]) => pass(flick(deg, len)));
+  check('pass: a gentle flick goes round the car ahead and back into the lane', flicks.every((r) => r.by && r.room > 0 && r.off < 0.5),
+    flicks.map((r) => `${r.room.toFixed(2)} clear, ${r.off.toFixed(2)} off the lane`).join('; '));
+  const same = (thumb, gap) => { const a = pass(thumb, {}, gap).path; const b = pass(thumb, { passAssist: 0 }, gap).path; return Math.max(...a.map((v, k) => Math.abs(v - b[k]))); };
+  const turns = [45, 90, -90].map((deg) => same((s) => (s > 0.5 ? deg : 0), 12));
+  check('pass: a real turn with a car ahead is steered as without it', Math.max(...turns) === 0, turns.join('/'));
+  check('pass: nothing without the flick, nor without a car', same(() => 0, 15) === 0 && same(flick(25, 0.2), 200) === 0);
+}
+
 console.log(`${passed}/${passed + failed} checks passed`);
 process.exit(failed ? 1 : 0);

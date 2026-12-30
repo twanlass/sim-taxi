@@ -1684,6 +1684,14 @@ puts back the dark blurred well and the NES B and A discs.
   furthest point of its lane it can reach over the grass, until the taxi is on it. Over 240 scripted turns onto
   three bridges the hold fell from 12.7 frames a turn to 2.9, with no turn touching the railing more than
   before. Every other corner, turns off a bridge included, is as it was. `?bankcut=classic` is before.
+- **A flick round a car is a whole pass** (`PASS_STILL`, `passAssist`; Tyler, 2026-12-30: "a gentle flick
+  helps you pass around em. Today it's super hard to pull it off without over correcting"). With a slower car
+  close ahead in the lane, a push up to 35° off the street, or a harder one let go within 0.25s, moves the
+  taxi over by as much as the car needs plus 0.6, takes it past, on past the next one if that is as near, and
+  back into the lane. It works to either side. A thumb held out keeps it out; a push past 55° for 0.12s takes
+  the wheel back. With a wall or an oncoming car in the way, or no car to pass, the push is a push, and a real
+  turn steers the same with a car ahead or without. Over 384 scripted gentle flicks on four streets, 95 got by
+  cleanly before and 384 after. `?passassist=classic` is before.
 - **Lane assist carries on through the Y and the V** (`LANE_THROUGH`, `throughTurn` in
   game/freedrive.js; Tyler, 2026-12-24, hands off down the V's arm and into the depot: "the lane
   assist doesn't work here"). A junction box has no lanes, and at the bent junctions the road turns
