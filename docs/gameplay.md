@@ -1649,6 +1649,27 @@ puts back the dark blurred well and the NES B and A discs.
   60° wide of a side street: 48 spun round and 48 ignored at town speed (47 and 47 at Loco), now 1 and
   4 (none at Loco); what is left is on the bent streets. Once the nose is within 20° of its new street,
   moving the stick 24° starts the push again from there. `?pushturn=classic` is the old reading.
+- **Against a wall, the stick keeps the nose** (`WALL_SQUARE`, `wallHold` in game/freedrive.js; Tyler,
+  2026-12-29: "I get in a state after certain turns where the taxi spins and keeps over correcting").
+  A turn at Loco runs wide, so it often ends against the building beside the street it was for, stick
+  held still. The wall turned the nose one way (`wallTurn`) and the stick turned it back, every frame;
+  met nearly square on, the nose ended up to 88° off, the corner pilot took that for the street the
+  car was on, and it drove off sideways. Now a stick pushed within 30° of straight in holds the nose
+  where it points, and the body slides along the wall at 10 u/s to the nearest way past within 8 units
+  (none: it stops there, as before). Leaning further to one side, the nose is laid along the wall that
+  way, and the pilot no longer waits for a corner while pinned.
+  Over 624 random thumb pushes at Loco, with the reading below, the nose wandered more than 30° extra on
+  105 before and 38 after (13.7° → 6.5° on average). `?wallhold=classic` lets the wall swing it.
+- **One reading per push** (`PUSH_REST`, `onePush` in game/freedrive.js; Tyler, 2026-12-29: "It's just
+  turning in free space on the road ... It's back to the inverted stick issue too"). A push started before
+  the nose had settled on a street was still judged from a street or two back, and judged again every
+  frame: the taxi came round to a diagonal stick, sat on it, then swung up to 65° off it when that old
+  street's side street came into reach. Now a thumb that rests for 0.1s and then moves 24° is a new push,
+  judged from wherever the nose is, and a reading holds until the thumb moves. Over four sets of about 250
+  open-road pushes, the nose turned more than 25° the wrong way on 11 before and 1 after. The pilot,
+  waiting for a corner to open, straightens a half-turned nose at 1 rad/s (`PILOT_GLIDE`) rather than
+  flicking it back. And lane assist bends a *held* stick by 8° at most (`KEEP_HELD`; hands off, still `keepMax`): it swung the nose
+  12° or more past the street on 23 of 280 turns at town speed, now none. `?onepush=classic` is both as before.
 - **Lane assist carries on through the Y and the V** (`LANE_THROUGH`, `throughTurn` in
   game/freedrive.js; Tyler, 2026-12-24, hands off down the V's arm and into the depot: "the lane
   assist doesn't work here"). A junction box has no lanes, and at the bent junctions the road turns
