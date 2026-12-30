@@ -1,0 +1,18 @@
+{
+  "about": "Arcade's shifts making room (`fitCarCount`): ordinary cars leave one a call while cops and guests are out, one of them a wreck, and come back.",
+  "seconds": 150, "every": 20, "maxCars": 30, "matrices": [1500, 3600, 8400],
+  "hp": 100, "collisions": { "lethalPolice": false, "bumpStop": true, "hitType": true },
+  "autopilot": { "straight": 0.55 },
+  "events": [
+    { "t": 2, "do": "enterPolice", "n": 2 },
+    { "t": 3, "do": "enterGuest", "isTruck": false, "robo": true, "roboPace": 1.4 },
+    { "t": 5, "do": "wreck", "car": "amb:8" },
+    { "t": 6, "do": "wreck", "car": "amb:20" },
+    { "t": 10, "every": 1.5, "until": 40, "do": "fitCount", "n": 13 },
+    { "t": 45, "do": "retirePolice", "car": "cop:0" },
+    { "t": 50, "every": 1.5, "until": 80, "do": "fitCount", "n": 24 },
+    { "t": 85, "do": "enterPolice", "n": 1 },
+    { "t": 90, "every": 1.5, "until": 120, "do": "fitCount", "n": 16 },
+    { "t": 125, "do": "trim" }
+  ]
+}

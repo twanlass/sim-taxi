@@ -41,6 +41,7 @@
  */
 
 import { FARE_CYCLE } from './difficulty.js';
+import { planned } from './shiftplan.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -167,10 +168,10 @@ export const shiftClockFor = (n) => (n === 1 ? WARMUP_CLOCK : SHIFT_CLOCK);
  */
 export const timedQuotaFor = (n) => (n === 1 ? 1 : 1 + n);
 /**
- * Patrol cruisers on the streets in timed shift `n`: none in the warm-up, then one more every second
- * shift, up to the three main.js builds. In place of the Difficulty mode's own count.
+ * Patrol cruisers on the streets in timed shift `n` (shiftplan.js), up to the three main.js builds. In
+ * place of the Difficulty mode's own count.
  */
-export const patrolsFor = (n) => Math.min(3, Math.floor(n / 2));
+export const patrolsFor = (n) => planned('cops', n);
 /** Riders waiting at once in a timed shift, and the seconds between top-ups. */
 export const TIMED_KERB = 3;
 export const TIMED_GAP = 3;

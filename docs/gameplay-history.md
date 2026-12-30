@@ -1930,6 +1930,17 @@ vanished. Tyler: it "kinda reads like a badge". Five looks were drawn, then four
 newspaper look", and he took the front page. `?itempage=classic` has the button back, with today's pictures: the shop cards had been
 the oil plate and its nozzle, the faceted 🚨 with its rays, and the ghost rising, all too fine to read at that size.
 
+## Cops, then VIPs, then robo-taxis, each to stay (until 2026-12-30)
+
+[Now](gameplay.md#the-shift-plan): each has a shift alone first.
+
+Timed shifts used to stack: one cruiser from shift 2 and another every second shift up to three, a
+special rider from shift 3 and one more every three shifts, one robo-taxi from shift 4 and one more
+every shift up to four. By shift 4 all three were out at once, on top of the traffic the difficulty
+curve had already grown to 22 cars. Tyler, 2026-12-30: "When it gets congested it's less fun to drive",
+and "let the shit just be about that before we combine stuff". `?shiftplan=classic` keeps the old order
+and the old traffic.
+
 ## Shift screens on black
 
 Until 2026-12-28 a timed shift started and ended on a black screen, and a missed one went straight to the

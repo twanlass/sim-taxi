@@ -227,6 +227,7 @@ import {
   setLampSnow, SNOW_UNIFORMS, CLOUD_UNIFORMS,
 } from './util/geo.js';
 import * as difficulty from './game/difficulty.js';
+import { PLAN_CLASSIC, roomFor } from './game/shiftplan.js';
 import { createWaves, quotaFor, timedQuotaFor, shiftClockFor, patrolsFor, BREATHER } from './game/waves.js';
 import { createBreakEvents, EVENTS as BREAK_EVENTS } from './game/breakevents.js';
 import { createLunchRush, LUNCH_VISIT } from './game/lunchrush.js';
@@ -3642,8 +3643,8 @@ const roboParam = new URLSearchParams(window.location.search).get('robotaxi');
 // mode"), so its rider race is three riders, patience and walk-offs, with nobody to lock on.
 // `?arcaderobos=classic` puts them back on Arcade's road as the race had them.
 const arcadeRobos = new URLSearchParams(window.location.search).get('arcaderobos') === 'classic';
-// ...until the shifts bring them (Tyler, 2026-12-24): Arcade's shifts roll them out from shift 4,
-// one more and a little keener every shift after (robotaxi.js SHIFT_ROBOS). `?shiftrobos=classic`
+// ...until the shifts bring them (Tyler, 2026-12-24): how many is the shift's (shiftplan.js), and every
+// shift makes them a little keener (robotaxi.js SHIFT_ROBOS). `?shiftrobos=classic`
 // keeps Arcade without them, as above.
 const shiftRobosOn = new URLSearchParams(window.location.search).get('shiftrobos') !== 'classic';
 const shiftFleet = () => (shiftRobosOn && wavesOn() ? shiftRobos(waves.state.wave) : null);
@@ -8591,7 +8592,12 @@ function popComboPayout(fare) {
  */
 function applyWorldPressure() {
   const delivered = fares.state.delivered;
-  if (pinnedCars === null) traffic.setCarCount(difficulty.carCount(delivered));
+  if (pinnedCars === null) {
+    // A timed shift gives its cops and robo-taxis the room they take (shiftplan.js `roomFor`).
+    if (wavesOn() && waves.timed && !PLAN_CLASSIC) {
+      traffic.fitCarCount(difficulty.carCount(delivered) - roomFor(patrolsOut(), robotaxis ? shiftFleet()?.count ?? 0 : 0));
+    } else traffic.setCarCount(difficulty.carCount(delivered));
+  }
   patrol.setCooldownRange(difficulty.policeCooldown(delivered));
 }
 
