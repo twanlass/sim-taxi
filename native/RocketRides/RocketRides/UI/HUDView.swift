@@ -37,6 +37,13 @@ struct HUDView: View {
             }
             .frame(height: HUDLayout.HUD_ROW)
             .position(x: layout.size.width / 2, y: layout.hudTop + HUDLayout.HUD_ROW / 2)
+            // `#letter-word`: 4 below the row, or clear of the money on an upright phone.
+            Group {
+                if let row = model.letterRow { LetterWordView(row: row).transition(.opacity) }
+            }
+            .animation(.easeInOut(duration: 0.2), value: model.letterRow == nil)
+            .position(x: layout.size.width / 2,
+                      y: layout.hudTop + HUDLayout.HUD_ROW + (layout.size.width < 640 ? 52 : 4) + LetterWordView.H / 2)
             // Story's shift clock keeps running through a getaway, so there the meter hangs under it.
             if let heat = model.heat, model.shiftLeft != nil {
                 HeatMeterView(heat: heat)

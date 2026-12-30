@@ -74,6 +74,8 @@ final class HUDModel: ObservableObject {
     @Published var strikesShown = false
     /// Nil unless `wavesOn() && runBegun` (`body.waves-on`).
     @Published var shiftBar: ShiftBarState? = nil
+    /// The letter hunt's word, under the shift bar (UI/LetterWordView.swift).
+    @Published var letterRow: LetterWordRow? = nil
     /// The robbery getaway's heat (heatmeter.js), in the shift bar's place from the alarm until the
     /// police are lost. Nil otherwise.
     struct HeatState: Equatable {

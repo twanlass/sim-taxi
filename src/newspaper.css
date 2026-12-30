@@ -384,3 +384,25 @@ body.strips-up :is(#pause, #item-slot, #rider-finder-stack, #taxi-finder) { poin
 #shift-bar.is-paper.is-words .paper-page { padding-inline: 15px; font-size: 22px; }
 #shift-bar.is-paper.is-words .paper-time { width: 47px; margin-left: 6px; background: var(--press-yellow); }
 @media (max-width: 639px) { #shift-bar.is-paper { top: calc(var(--hud-row) + 2px); } }
+
+/* The letter hunt's word (game/letterword.js): a ransom note under the shift bar, faint until a letter is in. */
+#letter-word[hidden] { display: none; }
+#letter-word {
+  position: absolute; top: calc(var(--hud-row) + 4px); left: calc(50vw - var(--hud-side) - var(--safe-left));
+  translate: -50% 0; display: flex; gap: 4px; pointer-events: none; transition: opacity 0.2s ease;
+}
+@media (max-width: 639px) { #letter-word { top: calc(var(--hud-row) + 52px); } }
+#letter-word.is-leaving { opacity: 0; }
+.letter-scrap {
+  position: relative; width: 34px; height: 40px; rotate: var(--turn); opacity: 0.5; scale: 0.88; text-shadow: none;
+  animation: letter-scrap-in 0.3s calc(var(--n) * 45ms) cubic-bezier(0.3, 1.5, 0.5, 1) backwards;
+}
+.letter-scrap > svg { position: absolute; left: 0; top: 0; overflow: visible; filter: drop-shadow(0 2px 2.5px rgba(0, 0, 0, 0.45)); }
+.letter-scrap > b { position: relative; display: block; text-align: center; font: 400 31px/41px 'Anton', Impact, sans-serif; }
+.letter-scrap.is-name > b { font: 400 30px/39px 'Abril Fatface', Georgia, serif; }
+.letter-scrap.is-got { opacity: 1; scale: 1; animation: letter-scrap-got 0.34s cubic-bezier(0.3, 1.4, 0.5, 1); }
+#letter-word.is-whole .letter-scrap { animation: letter-scrap-hop 0.42s calc(var(--n) * 70ms) ease-in-out 3; }
+@keyframes letter-scrap-in { from { opacity: 0; scale: 0.3; } }
+@keyframes letter-scrap-got { from { opacity: 0.4; scale: 2.3; rotate: calc(var(--turn) - 24deg); } }
+@keyframes letter-scrap-hop { 40% { transform: translateY(-11px); } }
+@media (prefers-reduced-motion: reduce) { #letter-word .letter-scrap { animation: none; } }

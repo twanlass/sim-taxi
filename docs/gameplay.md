@@ -3499,7 +3499,7 @@ the button above), or to the event, or neither, while the 20 s count down. The v
 and offers from wherever they are, the "!" at the screen edge if need be (`?raceoffer=classic` waits for
 them to come within three blocks or into view, which one break in five never saw), the bank
 rider appears on the steps at once under the purple "!", even with a courier's package on that corner
-or the taxi close by (only a taxi level with the steps holds them back), or one of the two events built for the breaks:
+or the taxi close by (only a taxi level with the steps holds them back), or one of the three events built for the breaks:
 
 - **The lunch rush** (game/lunchrush.js; Tyler: "a busy lunch time delivery", and 2026-12-29: "it's like a
   reverse pickup situation"). A food order stands on the burger joint's own corner under the purple "!".
@@ -3528,8 +3528,19 @@ or the taxi close by (only a taxi level with the steps holds them back), or one 
   trips as you like. Whatever is still in the road or the cab after 40 s (`COLLECT_SECONDS`) sinks
   into the snow, unpaid. The shift bar reads "Presents · 4 aboard · 22" and the edge arrow points at
   the nearest present, then at Santa. `?santaevent=classic` leaves it out.
+- **The letter hunt** (game/letterhunt.js; Tyler, 2026-12-30: "collect letters in the street to spell a word
+  Tony hawk style"). The R of ROCKET stands in a street 1.4 to 3.2 blocks from the taxi under the "!". Driving
+  through it takes it and starts the clock, and the other five hop up out of the streets round it, to be taken in any
+  order. They stand on the centreline half way along ordinary two-way streets, where the camera sees the whole letter
+  (`letterStreets`: no median, nothing parked or built in the road, no closed lane), so a taxi in either lane reaches
+  them (`TAKE_R`). **One always hangs over the nearest arched bridge**, and only a taxi off the ground gets it
+  (`SKY_AIR`): Loco Mode over the hump is enough. Each letter pays $10 (`LETTER_PAY`), the word $60 more
+  (`WORD_BONUS`). The clock is 3 s a block of the shortest way round plus 10, rounded up to 5 (`huntSeconds`: 40 to
+  90 s). Out of time, the rest drop through the road at no cost. ROCKET fills in under the shift bar as torn scraps
+  (game/letterword.js), the bar reads "Grab the letters · 31", and the edge arrow points at the nearest one.
+  `?letterhunt=classic` leaves it out.
 
-The prices and clocks of both are untuned first guesses. The order is shuffled once a run and cycled,
+The prices and clocks of all three are untuned first guesses. The order is shuffled once a run and cycled,
 so no event repeats before every other has had a break. The countdown stops while the garage, a race or a
 getaway has the taxi (`errand` in fares.js, `holdBreak` in waves.js), so neither eats
 the next shift's clock. An event nobody took leaves
