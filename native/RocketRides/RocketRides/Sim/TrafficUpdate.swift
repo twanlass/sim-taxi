@@ -209,6 +209,11 @@ extension Traffic {
             return abs(m.laneS) < clearance
         }
     }
+    /// Stopped at its line with a left next on its route.
+    private func standingLeft(_ car: Car) -> Bool {
+        car.v < 0.05 && car.state == "drive" && !car.route.isEmpty && car.lane.length - car.s < STOP_SETBACK + 0.1
+            && exitToward(net, car.lane, car.route[0])?.hand == "left"
+    }
     func leftYieldBlocked(_ car: Car) -> Bool {
         if car.boost && priorityCovers(car.i, car.j) {
             return cars.contains { other in
@@ -219,6 +224,9 @@ extension Traffic {
         let oncoming = facing.flatMap { approaching[$0.id] } ?? []
         return oncoming.contains { other in
             if other.holdsLine && other.v < 0.05 { return false }
+            // Two routed lefts facing each other would yield for good: the first in the fleet's order goes.
+            if standingLeft(other), standingLeft(car),
+               let mine = cars.firstIndex(where: { $0 === car }), let theirs = cars.firstIndex(where: { $0 === other }), mine < theirs { return false }
             let otherDist = other.lane.length - other.s
             return otherDist >= 0 && otherDist < YIELD_RANGE
         }

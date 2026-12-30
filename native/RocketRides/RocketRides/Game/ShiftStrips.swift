@@ -52,8 +52,10 @@ enum Fresh: CaseIterable, Equatable {
         case .robos: return shiftRobos(n).count
         }
     }
-    /// `freshFor`: what shift `n` has that shift `n - 1` had none of.
-    static func of(_ n: Int) -> Fresh? { allCases.first { $0.count(n) > 0 && $0.count(n - 1) <= 0 } }
+    /// `freshFor`: what shift `n` has that no shift before it had.
+    static func of(_ n: Int) -> Fresh? {
+        allCases.first { key in key.count(n) > 0 && !(1..<max(1, n)).contains { key.count($0) > 0 } }
+    }
 }
 
 struct StripNews: Equatable {

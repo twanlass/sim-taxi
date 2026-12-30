@@ -3341,8 +3341,8 @@ Story already uses `shift` for its day clock (`SHIFT_SECONDS`, `#shift-clock`).
 2026-12-24: "what if instead of riders having urgency, the shift was just timed and you had to
 collect and drop off so many riders in that time period? Like just a global maximizing function").
 A shift is two minutes and a quota (`timedQuotaFor`: 3 in shift 2, then one more a shift). Shift 1 is
-a warm-up: one rider in 45 s (`WARMUP_CLOCK`). Patrol cruisers climb with it (`patrolsFor`: none in
-shift 1, one in shifts 2 and 3, two in 4 and 5, three from 6), in place of the Difficulty mode's count. Nobody on the kerb
+a warm-up: one rider in 45 s (`WARMUP_CLOCK`). What else is out comes from [the shift plan](#the-shift-plan),
+the patrol cruisers included (`patrolsFor`, in place of the Difficulty mode's count). Nobody on the kerb
 or aboard has a clock, so their pies stay full, nobody walks off and there are no strikes (the
 rings are hidden). The kerb holds three riders, topped up every 3 s (`TIMED_KERB`, `TIMED_GAP`).
 Hitting the quota early does not end the shift: the rest of the clock is for riders over it, which
@@ -3361,6 +3361,38 @@ missed quota. That player never boosts, and clears shift 1 in 30 cities of 30. W
 before it, shift 1's one rider could be anywhere, and it missed 12 of 30 (3 of 30 with `WARMUP_CLOCK`
 at 60; Tyler kept 45, 2026-12-26); now that rider is the run's easy first. The risk it carries: a rider's destination is not shown until they are aboard, so
 with no clocks the kerb choice is mostly "the nearest one", and the skill is all in the driving.
+
+#### The shift plan
+
+**Each new thing gets a shift to itself before anything is mixed** (`SHIFT_PLAN` in game/shiftplan.js;
+Tyler, 2026-12-30: "we might want to intro things and let the shit just be about that before we combine
+stuff. Ie intro robos but pull cops and vips that round. Wait to mix in all in later rounds").
+
+| Shift | Cops | VIP riders, at most | Robo-taxis | Ordinary cars taken off |
+|---|---|---|---|---|
+| 1 | | | | |
+| 2 | 2 | | | 2 |
+| 3 | | 3 | | |
+| 4 | | | 2 | 3 |
+| 5 | 2 | 2 | | 2 |
+| 6 | 2 | 2 | 2 | 5 |
+| 7 | 2 | 2 | 3 | 7 |
+| 8 | 3 | 3 | 3 | 8 |
+| 9 on | 3 | 3 | 4 | 9 |
+
+`patrolsFor`, `perShift` and `shiftRobos` each read their column, so the table is the one place to tune.
+A solo shift has more of its one thing than the old ramp gave it (one cruiser, one VIP, one robo-taxi),
+so it is not a rest; the three VIPs of shift 3 are one of each kind. A cop or robo-taxi out when a
+shift without them starts finishes what it is doing and goes: a robo-taxi was gone within 35 s in 8
+cities of 8, a good part of which is the break. An event in a break is still an event, so a robbery
+before shift 3 or 4 has its cops.
+
+**Ordinary cars make room** (`roomFor`; Tyler, same message: "when robos get added we need to adjust the
+overall traffic to account for them on the road. When it gets congested it's less fun to drive"). The
+last column comes off the difficulty curve's count: one car a cruiser and one and a half a robo-taxi,
+which halts for riders and at the all-way stops. A late shift used to run up to 29 vehicles and now
+runs about 20 ([traffic.md](traffic.md#making-room-for-a-shift)). `?shiftplan=classic` is
+[the order before it](gameplay-history.md#cops-then-vips-then-robo-taxis-each-to-stay-until-2026-12-30).
 
 **A shift missed by a few feet plays in slow motion** (game/nearmiss.js; Tyler, 2026-12-26: "a slow mo
 fail screen that shows you just coming up short"). When the rider aboard at the buzzer was the one that
@@ -3402,7 +3434,7 @@ any shift's wait for a taxi in the air to land; the clock is held at full meanwh
 **The yellow pair introduces what its shift brings for the first time** (Tyler, 2026-12-29: "intro the new
 shift elements here ... in the space where Ready? is today"). In place of "Ready?" there is a paper cut-out
 of the model, a small "New this shift" and a name: Cops on shift 2, VIP riders on 3, Robo-taxis on 4. Nothing
-names those shifts: `freshFor` asks the game's own rules which shift first has any of each (waves.js
+names those shifts: `freshFor` asks the game's own rules which shift first has any of each (ever, so what a solo shift sent away is not news when it is back) (waves.js
 `patrolsFor`, specialriders.js `perShift`, robotaxi.js `shiftRobos`, with their switches), so moving when
 one starts moves its announcement, and a shift that brings nothing new (1, and 5 onward) keeps "Ready?".
 Sideways the cut-out stands over the strip's left end with the words beside it; upright it is a sticker on
@@ -3626,8 +3658,10 @@ Every number is a first guess, for tuning by playing.
 **From shift 3 a timed shift brings a special rider** (game/specialriders.js; Tyler, 2026-12-24, on
 the wave game map: rider pick order "has proven to be a hard thing to nail and probably just isn't
 fun. Instead, we're leaning into the chaotic driving experience + special riders that maybe require
-different drive styles"). One a shift, one more every three shifts after (`perShift`), never in a
-shift's first 15 s (`SPECIAL_AFTER`), never two on the board, never the same kind twice running.
+different drive styles"). [The shift plan](#the-shift-plan) says how many at most (`perShift`): three in
+shift 3, which is about nothing else, none in shift 4, back from 5. Never in a shift's first 15 s
+(`SPECIAL_AFTER`), never two on the board, never the same kind twice running, and all three kinds before
+a shift sees one again.
 Timed shifts only: Story, `?timedshift=classic` and `?arcade=classic` never see one.
 
 **Each wears a glyph in the pie's place** (geometry/riderglyph.js, Tyler: "We'll need to give them
@@ -3727,12 +3761,12 @@ The city council's driverless cabs (game/robotaxi.js, bodies in geometry/robofle
 on the map from the first drop-off, and they **take your riders**. `?robotaxi=classic` turns them
 off; `?robotaxi=soon` brings them on from the start. In Story they stay off the road on every day of the week, because they
 roll out at Monday's buzzer ([the week](#the-week), days.js `robo`). **In Arcade the shifts bring
-them** (Tyler, 2026-12-24: "ramp them + make them more agro as time goes on"): none for the first
-three shifts, one from shift 4, and one more every shift after up to four (`SHIFT_ROBOS`,
-`shiftRobos` in game/robotaxi.js, read off `waves.state.wave` by main.js). Each shift also makes the
+them** (Tyler, 2026-12-24: "ramp them + make them more agro as time goes on"): two in shift 4,
+which is theirs alone, none in 5, then two, three, three and four ([the shift plan](#the-shift-plan),
+`shiftRobos` in game/robotaxi.js, read off `waves.state.wave` by main.js). Each shift from 4 on (`SHIFT_ROBOS`) also makes the
 whole fleet keener, the ones already out included: 0.12 more of `ROBO_SPEED` per shift from the
 race's 1.42, capped at 1.8 (an ordinary car's cruise, so they never tailgate traffic), and the
-all-way-stop halt cut by 15% of a car's a shift, down to 40% of it. Going back below shift 4 sends
+all-way-stop halt cut by 15% of a car's a shift, down to 40% of it. A shift without them sends
 them off the road the way a surplus one leaves. `?wave=4` opens Arcade on shift 4 to test them. Off duty, in the break between shifts, they cruise
 and take nobody (`offDuty`), because the break's board belongs to its race or robbery. It is a rule of the shift, never of the taxi. All
 first guesses, for tuning. `?shiftrobos=classic` is Arcade with none, as it was from 2026-12-05;

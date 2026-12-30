@@ -34,10 +34,10 @@ enum RoboK {
     static let ARC_HEX = "#BFE9FF"
 }
 
-/// SHIFT_ROBOS: they roll out at shift `from`, and every shift after brings one more and makes them
+/// SHIFT_ROBOS: they roll out at shift `from`, as many as `ShiftPlan` says, and every shift after makes them
 /// all quicker and shorter at the all-way stops.
 enum SHIFT_ROBOS {
-    static let from = 4, max = 4
+    static let from = ShiftPlan.firstShift(.robos), max = 4
     static let paceStep = 0.12, paceMax = 1.8, dwellStep = 0.15, dwellMin = 0.4
 }
 struct ShiftFleet { var count: Int; var pace: Double; var dwell: Double }
@@ -45,7 +45,7 @@ struct ShiftFleet { var count: Int; var pace: Double; var dwell: Double }
 func shiftRobos(_ n: Int) -> ShiftFleet {
     let past = n - SHIFT_ROBOS.from
     if past < 0 { return ShiftFleet(count: 0, pace: RoboK.RACE_PACE, dwell: RoboK.RACE_DWELL) }
-    return ShiftFleet(count: min(SHIFT_ROBOS.max, 1 + past),
+    return ShiftFleet(count: ShiftPlan.planned(.robos, n),
                       pace: min(SHIFT_ROBOS.paceMax, RoboK.RACE_PACE + SHIFT_ROBOS.paceStep * Double(past)),
                       dwell: RoboK.RACE_DWELL * max(SHIFT_ROBOS.dwellMin, 1 - SHIFT_ROBOS.dwellStep * Double(past)))
 }
