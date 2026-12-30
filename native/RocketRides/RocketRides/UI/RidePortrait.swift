@@ -251,7 +251,9 @@ final class RidePortraitRenderer {
             }
             let up = blockOver(((now - live.since) - Double(k) * 0.09) / RidePortrait.ENTER)
             view.across = Float(seat.x)
-            let lift = live.leftAt.map { RidePortrait.exitLift(now - $0 - Double(k) * 0.04) } ?? 0
+            // Reduced motion has no outro: they stay put while the view fades.
+            var lift = 0.0
+            if let out = live.leftAt, !UIAccessibility.isReduceMotionEnabled { lift = RidePortrait.exitLift(now - out - Double(k) * 0.04) }
             view.drop = Float(seat.home - seat.drop * (1 - up - lift))
             // Each has a third of the depth to themselves, the ones behind the far third.
             let near = Double(seats.count - 1 - k) / 3
@@ -297,13 +299,24 @@ private final class RidePortraitUIView: UIView {
         next.preferredFrameRateRange = CAFrameRateRange(minimum: 24, maximum: 30, preferred: 30)
         next.add(to: .main, forMode: .common)
         link = next
+        quick = false
     }
     override func layoutSubviews() {
         super.layoutSubviews()
         let s = metalLayer.contentsScale
         metalLayer.drawableSize = CGSize(width: (bounds.width * s).rounded(), height: (bounds.height * s).rounded())
     }
-    @objc private func step() { if let live { RidePortraitRenderer.shared?.frame(metalLayer, live) } }
+    /// 30 Hz for the ride, 60 for getting in and out, whose hops are a handful of frames.
+    private var quick = false
+    @objc private func step() {
+        guard let live else { return }
+        let hop = live.leftAt != nil || CACurrentMediaTime() - live.since < RidePortrait.ENTER + 0.2
+        if hop != quick {
+            quick = hop
+            link?.preferredFrameRateRange = hop ? CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60) : CAFrameRateRange(minimum: 24, maximum: 30, preferred: 30)
+        }
+        RidePortraitRenderer.shared?.frame(metalLayer, live)
+    }
 }
 
 private struct RidePortraitCanvas: UIViewRepresentable {

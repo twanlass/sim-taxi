@@ -3643,7 +3643,7 @@ ejector seat, as on the web. The goose is silent on both until there are recordi
 
 - **Who is aboard** is `RideChipView`, beside the cargo box: a live portrait of the riders
   ([gameplay.md](gameplay.md#what-the-taxi-is-carrying)). `UI/RidePortrait.swift` poses their own figures and draws them with
-  `Render/RidePortrait.metal` into a small layer of its own, at 30 Hz and only with somebody aboard. The crop, the pose and the
+  `Render/RidePortrait.metal` into a small layer of its own, at 30 Hz (60 as they get in and out) and only with somebody aboard. The crop, the pose and the
   lights are the web's numbers (`src/game/ridechip.js`): change both. `-uipreview ride`, `ridetv`, `ridegroup` and `ridetrio`
   take one round the same corners, Loco and hit over and over; `-riderchip classic` is the flat glyph.
 
