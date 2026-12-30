@@ -17,8 +17,8 @@ import {
 // Tyler, 2026-12-27: "traffic sort of goes around it in the lane. But of course, you being a taxi, you
 // just drive straight up and launch off the ramp").
 //
-// **Scenery that is a move.** Two of them stand in the same place all run, off the city seed, so they
-// are something the player learns and plans a line through, like the arched bridges, and a city with a
+// **Scenery that is a move.** One stands in the same place all run, off the city seed, so it
+// is something the player learns and plans a line through, like the arched bridges, and a city with a
 // far-off river still has Big Air in it. Three systems meet at one:
 //  - Traffic moves over beside it and back (`setParkedRigs` in sim/traffic.js). The lane is
 //    not closed and no light is any different.
@@ -34,9 +34,10 @@ const PARAM = typeof location !== 'undefined'
   : globalThis.process?.env?.RAMPTRUCK;
 export const RAMPTRUCK_MODE = PARAM === 'classic' ? 'classic' : 'on';
 
-const COUNT = 2;
+// One a city. It was two, and the app's city put both on one street: "Two on one road is to many", then
+// "Just one pls" (Tyler, 2026-12-29). MIN_SEP is what would keep a second one off its neighbour.
+const COUNT = 1;
 const MIN_SEP = 45;            // two blocks apart
-const SAME_ROAD = 14;          // an arterial is 12 kerb to kerb, the next road over is 23.3 away
 /** The ramp's toe, along the lane. Behind it the cones, in front of the truck a clear corner. */
 export const TOE_S = 2.6;
 const MIN_LANE = 13;           // 13.5 on an ordinary street; one beside an arterial is shorter
@@ -55,7 +56,7 @@ const CONE_G = 26;
 const CONE_BACK = 70;          // once the taxi is this far off, somebody has stood them up again
 
 /**
- * Where they stand: `[{ lane, x, z, dx, dz, yaw, laneOff, window }]`, the toe and the way it climbs.
+ * Where it stands (a list, of one): `[{ lane, x, z, dx, dz, yaw, laneOff, window }]`, the toe and the way it climbs.
  * After the city's height field is built, since the ramp has to be in sight of the camera.
  */
 export function planRampTrucks(rng, blocks, { keepOut = [] } = {}) {
@@ -122,19 +123,11 @@ export function planRampTrucks(rng, blocks, { keepOut = [] } = {}) {
   const out = [];
   for (const c of candidates) {
     if (out.length >= COUNT) break;
-    // Never two on one road, either side of it, however far apart: "Two on one road is to many" (Tyler,
-    // 2026-12-29, of two on the same street three blocks apart). Trucks only stand on straight lanes on
-    // the grid's axes, so one road is one line, and both its lanes are within SAME_ROAD of it.
-    if (out.some((o) => Math.hypot(o.x - c.x, o.z - c.z) < MIN_SEP || o.beyond === c.lane || c.beyond === o.lane
-      || sameRoad(o, c))) continue;
+    if (out.some((o) => Math.hypot(o.x - c.x, o.z - c.z) < MIN_SEP || o.beyond === c.lane || c.beyond === o.lane)) continue;
     out.push(c);
   }
   return out;
 }
-
-/** Two trucks on one street: parked along the same axis, on the same line across it. */
-export const sameRoad = (a, b) => (a.dx !== 0) === (b.dx !== 0)
-  && Math.abs(a.dx !== 0 ? a.z - b.z : a.x - b.x) < SAME_ROAD;
 
 /** What free driving launches off (`ramps` in game/freedrive.js). */
 export const rampTruckLaunches = (plan) => plan.map((p) => ({
