@@ -1280,7 +1280,8 @@ different standing city from the bake's, and since #955 (25b43a61) they are inde
 (Story's Sunday, `-snow`: green crowns, the buildings' colours) and the holiday dressing, which goes
 by the device's month, December and January, in Story and Arcade and whatever the weather
 (`Game/Holiday.swift`, the web's `getHoliday`: `Calendar.current`, local time, read once per
-weather; `-holiday on|off` pins it). So there are four cities. The bake holds the dry, undressed one
+weather; `-holiday on|off` pins it; the Xmas mode row in Settings overrides the month, and `Game.turnHoliday`
+builds the weather and the breaks' events again for it, under the title or as the next run is staged). So there are four cities. The bake holds the dry, undressed one
 (every tool that loads the page for `Data/` or a trace now pins `&holiday=off`, or a December bake
 would dress it), and the kit carries the other three as differences: `tools/kit.mjs` loads the page
 once each with `&snow&holiday=on`, `&holiday=on` and `&snow&holiday=off`, compares every standing
@@ -2770,6 +2771,7 @@ clone could not resolve the older commits.
 | `Sim/Rng.swift` | `src/util/rng.js`, `src/util/determinism.js` | b5753cb5 |
 | `Sim/Grid.swift` | `src/city/grid.js` (defaults only) | 06361d3 |
 | `Game/Sandbar.swift` | `src/city/sandbar.js`, `src/city/grid.js` (`riverBanks`, `riverRoadKerbs`) | 06361d3 |
+| `Game/LetterHunt.swift`, `UI/LetterWordView.swift`, `Game/OffDuty.swift` (`letterEvent`) | `src/game/letterhunt.js`, `letterword.js`, `src/newspaper.css` (`#letter-word`), `src/main.js` (`updateLetterHunt`) | d8064a6 |
 | `Game/Hydrants.swift`, `StreetProps.swift` (the benches), `tools/worldtrace` | `src/city/hydrants.js`, `src/game/hydrants.js`, `src/game/streetprops.js`, `src/city/riverwalk.js`, `src/main.js` (`hydrants.onSmash`) | 06361d3 |
 | `Sim/Curves.swift` | `src/city/curves.js` | b5753cb5 |
 | `Sim/RoadNet.swift` | `src/city/roadnet.js` (queries; the network is baked), `src/city/river.js` (`deckHeightAt`) | b5753cb5 |
@@ -3695,10 +3697,10 @@ any pool that does), the flashes were never posed, and `GameBridge` still pointe
 
 ## The off-duty events (port of #997)
 
-Each break between Arcade's shifts offers one of four events, as on the web
-([gameplay.md](gameplay.md#survival-waves)): the street race, the bank robbery, the lunch rush, and over the
-holidays Santa's sleigh. `Game/BreakEvents.swift` is the shuffle, `LunchRush.swift` and `SantaRun.swift` the two
-events of their own, and `OffDuty.swift` main.js's wiring of them: who is blocked, the cash, the cards, the "!",
+Each break between Arcade's shifts offers one of five events, as on the web
+([gameplay.md](gameplay.md#survival-waves)): the street race, the bank robbery, the lunch rush, the letter hunt, and over
+the holidays Santa's sleigh. `Game/BreakEvents.swift` is the shuffle, `LunchRush.swift`, `SantaRun.swift` and
+`LetterHunt.swift` the three events of their own, and `OffDuty.swift` main.js's wiring of them: who is blocked, the cash, the cards, the "!",
 the arrow and the label on the shift bar. The race and the robbery are the story's own, let through by
 `StoryWire.eventShut`; the bank rider spawns in `FareSystem.update` (`breakBank`) and goes as the next shift
 starts, and an offer nobody took drives off (`Race.withdraw`). The robbery is the
@@ -3712,11 +3714,11 @@ Out of the garage the next shift's strips come up over its shut door, before the
 (`OffDuty.arrestWatch`), and every shift starts with the police called off (`Game.callOffPolice`), in the still
 frame under its strips.
 
-`OffDuty.active()` is true while the lunch rush or Santa has the taxi: the break's countdown holds, and the Shop
+`OffDuty.active()` is true while the lunch rush, Santa or the letter hunt has the taxi: the break's countdown holds, and the Shop
 button stays away (`Game.shopOffered`).
 
-Launch arguments: `-breakevents classic`, `-lunchrush classic`, `-lunchdrive classic`, `-santaevent classic`, `-raceoffer classic` as the web's toggles, and
-`-breakevent race|bank|lunch|santa` to make every break offer that one (`-wave 2` to reach a break sooner). Santa
+Launch arguments: `-breakevents classic`, `-lunchrush classic`, `-lunchdrive classic`, `-santaevent classic`, `-letterhunt classic`, `-raceoffer classic` as the web's toggles, and
+`-breakevent race|bank|lunch|santa|letters` to make every break offer that one (`-wave 2` to reach a break sooner). Santa
 follows the device's month; `-holiday on` brings him in any other.
 
 **The lunch rush's visit.** `OffDuty.startLunch` cuts to the taxi in the lot (`BurgerRun.express`, `DriveThru.admit`),
@@ -3729,7 +3731,14 @@ board is hidden while the rush runs), a rider for whoever is waiting on each pad
 grafted: `tools/kitgraft.mjs --names santa-run --flags '&holiday=on'`, since the web builds it only over the
 holidays. `tools/kit.mjs` grafts it from its first holiday city, so a full bake keeps it.
 
-**Checked in the cloud, not on a phone.** `tools/offdutytrace.mjs` drives both events, the shuffle and the snow
+**The letter hunt.** Its five letters are the web's `letter-hunt` group, grafted (`tools/kitgraft.mjs --names letter-hunt`),
+and the streets and bridges they may stand in are baked for the app's one city as `letters` in opening.json
+(`tools/openingstate.mjs`): re-run that after moving anything that stands in the road, the parked ramp truck included.
+The word under the shift bar is `UI/LetterWordView.swift`, fed by `OffDuty.letterRow`. `offdutytrace` runs the hunt on the
+same three seeds: identical events, worst number 5e-13 apart (2026-12-30). Compiled for iPhone and Apple TV and played
+in the iPhone simulator that day (offer, four letters); the bridge jump, the bonus and the time-out are not seen there.
+
+**Checked in the cloud, not on a phone.** `tools/offdutytrace.mjs` drives the lunch rush and Santa, the shuffle and the snow
 called in for Santa on three seeds, taken, left to run out, never taken and cut off by the run's end: 1.5 million
 numbers, worst 2e-15 apart. The whole game was also run there with no
 screen, one break per event. The UI files (`HUDView`, `GameBridge`, `StoryBridge`) are not compiled there.

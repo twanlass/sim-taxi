@@ -52,7 +52,7 @@ const DRIFT_PERIOD = 46;
 const MIN_TAP = 44;
 
 /** One letter, the middle of its foot at the origin, facing +Z. */
-function letterGeometry(glyph, cap, depth, { face, side }) {
+export function letterGeometry(glyph, cap, depth, { face, side }) {
   const faceColor = new THREE.Color(face);
   const sideColor = new THREE.Color(side);
   const tris = glyphTriangles(glyph).map((t) => t.map((p) => new THREE.Vector2((p.x - glyph.w / 2) * cap, p.y * cap)));

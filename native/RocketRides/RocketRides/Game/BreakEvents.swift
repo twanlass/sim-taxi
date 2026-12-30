@@ -5,7 +5,7 @@ import Foundation
 // break, taken or not. The countdown holding while an event has the taxi is Waves.swift `holdBreak`.
 
 final class BreakEvents {
-    static let EVENTS = ["race", "bank", "lunch", "santa"]
+    static let EVENTS = ["race", "bank", "lunch", "santa", "letters"]
     private let rng: Rng
     private let names: [String]
     private let shift: () -> Int

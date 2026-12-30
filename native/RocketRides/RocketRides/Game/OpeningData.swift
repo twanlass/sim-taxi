@@ -119,6 +119,10 @@ struct OpeningData {
 
     /// Where the title's words stand, `wide` and `tall` (Game/TitleWords.swift).
     var title: [String: TitlePlan] = [:]
+    /// Where the letter hunt's letters may stand (Game/LetterHunt.swift).
+    var letterStreets: [LetterSpot] = [], letterBridges: [LetterSpot] = []
+    /// Its word's outlines, for the row on screen (UI/LetterWordView.swift).
+    var letterGlyphs: [String: LetterGlyph] = [:]
 
     /// The data every module in this slice reads; set once by `load`.
     static var shared = OpeningData()
@@ -197,6 +201,13 @@ struct OpeningData {
                 TitleSpot(key: $0["key"] as! String, axis: $0["axis"] as! String, x: d($0["x"]), z: d($0["z"]),
                           cap: d($0["cap"]), depth: d($0["depth"]), length: d($0["length"]))
             }, lanes: v["lanes"] as! [String])
+        }
+        if let letters = root["letters"] as? [String: Any] {
+            out.letterStreets = (letters["streets"] as? [[String: Any]] ?? []).map { LetterSpot(x: d($0["x"]), z: d($0["z"]), lanes: $0["lanes"] as! [String]) }
+            out.letterBridges = (letters["bridges"] as? [[String: Any]] ?? []).map { LetterSpot(x: d($0["x"]), z: d($0["z"]), y: d($0["y"]), half: d($0["half"])) }
+            for (ch, g) in letters["glyphs"] as? [String: [String: Any]] ?? [:] {
+                out.letterGlyphs[ch] = LetterGlyph(w: d(g["w"]), contours: (g["contours"] as! [[[NSNumber]]]).map { $0.map { SIMD2($0[0].doubleValue, $0[1].doubleValue) } })
+            }
         }
         out.parkBlocks = (root["parkBlocks"] as? [[NSNumber]])?.map { $0.map { $0.intValue } } ?? []
         let c = root["consts"] as! [String: Any]

@@ -2737,7 +2737,10 @@ passes is 0.15, and it would overlap by 1.35 without the move. Systems that stop
 
 **The taxi goes up it.** Free driving only: within 14 units and lined up, the collider lets go of
 the truck (`open` on its capsule, or the corner sidestep walks the taxi round it), the stick
-centres it on the bed, and it climbs. At the top of the bed `launchRamp` flies `planRampAir` over
+centres it on the bed, and it climbs. A push down its street from a side street
+or the ring road is one for the ramp: the corner pilot turns onto the bed as if the truck were not there
+(`RAMP_ASK`), where it used to steer round it (Tyler, 2026-12-30). A push too late for the turn to fit still
+goes past. At the top of the bed `launchRamp` flies `planRampAir` over
 the cab: a projectile fitted to come down past the junction in the taxi's own lane, 9 to 13.5 up over 9.5 to 45 u/s, then the ordinary Big Air
 landing, combo and roll. At a walking pace, or steered out by the centreline, it is a parked truck.
 In `?steer=classic` the taxi goes round it like everybody else.
