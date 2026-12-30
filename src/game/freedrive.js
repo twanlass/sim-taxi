@@ -441,6 +441,21 @@ const WALL_NEAR = 0.35;
 // this, rad/s: at the stick's own rate a turn that had started flicked back 33° and then round again, which
 // read as the car steering against the thumb. (Letting it go on turning instead put it into the building.)
 const PILOT_GLIDE = 1;
+// **Open ground is there to cut across** (`bankCut`; Tyler, 2026-12-30: "I find the new river walk corners hard
+// to cut", then "There's no buildings, there's nothing. We just happen to be off the road network, and that's
+// totally fine. We shouldn't be stuck to the road"). An early push whose usual aim is behind something was held
+// on the road until the corner opened. Where a straight line over ground that is not road reaches the exit lane
+// sooner, the pilot flies that instead: at the furthest point of the lane, back from the usual look in
+// `CUT_STEP`s, that it can reach, for a street within `CUT_REACH`, once that is `CUT_FROM` off the nose. Parks,
+// plazas, lawns and river banks alike: it asks what is in the way, never what the ground is. Under `CUT_GROUND`
+// units of it the corner is a street corner, and is flown as ever: cutting those too made as many turns, but at
+// Loco from 12 units out it swung wide. With no street to cut to and nothing solid on the stick's own line, the
+// push is the player's. Over 1,216 square pushes, every turn in the phone's city, 3 to 12 units early at 16 u/s
+// and Loco: held 4.1 frames a turn from 7.1, 934 made from 877, a wall touched on 77 both ways.
+const CUT_STEP = 1;
+const CUT_REACH = 22;
+const CUT_GROUND = 2;
+const CUT_FROM = (6 * Math.PI) / 180;
 // The most sideways a corner may move the body, units (`nudgeRoundCorners`): the body's own radius,
 // so a line aimed anywhere up to its centre on the corner's edge still goes by.
 export const CORNER_REACH = 1.1;
@@ -676,6 +691,8 @@ export const FREE_TUNING = Object.freeze({
   cornerReach: CORNER_REACH,
   // The corner pilot's share of the heading through a turn (`PILOT_*`), 0..1; 0 is off.
   pilot: 1,
+  // The pilot cuts across open ground to the street (`CUT_FROM`); 0 waits for the corner to open.
+  bankCut: 1,
   // The pilot flies the whole turn (`PILOT_DONE`); 0 (`?pilotown=classic`) lets go at `PILOT_FROM`.
   pilotOwn: 1,
   // The pilot does less (`PILOT_LESS`): engage only where the stick's own line meets a wall; hand off
@@ -1772,6 +1789,8 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
   let restT = 0;
   let pushSide = 0;
   let pushPick = null;
+  // The pilot is cutting across open ground (`CUT_FROM`): a river bank stays shut to it, and the cut runs on.
+  let cutting = false;
   // The turn a push is for: which way round, and the stick heading that asked for it; how long a push
   // against it has been held; and the way round a thumb back from a flick is carrying on (`FLICK_TIME`).
   let turnDir = 0;
@@ -1879,12 +1898,13 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
    * and a push toward the river with a bridge in reach means the bridge: read as open, the pilot stood
    * aside on a push 16 units short of one and the taxi stopped on the walk (4 of 10 of steer.mjs's turns
    * touched a wall, against none on the straight river). The line is where the old channel's railing
-   * stood. Not for a car already on the strip, which is there because the player drove it there.
+   * stood. Not for a car already on the strip, which is there because the player drove it there, unless the
+   * pilot is flying it over (`cutAcross`): let go halfway, the push runs it into the railing.
    */
   const strip = SANDBAR ? riverRoadKerbs() : null;
   const stripAt = (px, pz, r) => strip && pz > strip.z0 + DECK_OVERHANG - r && pz < strip.z1 - DECK_OVERHANG + r
     && !bridgeLines().some((i) => { const s = bridgeSpan(i); return Math.abs(px - s.cx) < s.outer - r; });
-  const shut = (px, pz, r) => roads.distance(px, pz) < r || (stripAt(px, pz, r) && !stripAt(x, z, r));
+  const shut = (px, pz, r) => roads.distance(px, pz) < r || (stripAt(px, pz, r) && (cutting || !stripAt(x, z, r)));
   /**
    * The player's own steering is safe without the pilot (`PILOT_LESS`): the path the car drives if it
    * is left to swing toward `stickYaw` at `rate` (its turn rate now) stays clear of walls and of
@@ -1949,6 +1969,12 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     const ox = Math.cos(stickYaw);
     const oz = -Math.sin(stickYaw);
     for (let a = 0.5; a <= own; a += 0.5) if (shut(x + ox * a, z + oz * a, R)) return false;
+    return true;
+  }
+  /** `ownLineOpen` with a river bank as the open ground it is. */
+  function openGround(stickYaw, speed) {
+    const own = Math.max(PILOT_OWN_MIN, speed * PILOT_OWN);
+    for (let a = 0.5; a <= own; a += 0.5) if (roads.distance(x + Math.cos(stickYaw) * a, z - Math.sin(stickYaw) * a) < tune.bodyR + 0.15) return false;
     return true;
   }
   /** The nearest straight lane piece running `yaw` within `PILOT_REACH`, or null. */
@@ -2057,6 +2083,61 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     if (pilotTurn) laneEase = 0;
     pilotTurn = null;
   }
+  /**
+   * The way over open ground (`CUT_FROM`) onto the nearest street ahead running `want`:
+   * `{ x, z, heading, lane }`, or null.
+   */
+  function cutAcross(want, look, R) {
+    const wx = Math.cos(want);
+    const wz = -Math.sin(want);
+    const fx = Math.cos(yaw);
+    const fz = -Math.sin(yaw);
+    let c = null;
+    let near = CUT_REACH;
+    for (const k of lanes) {
+      if (k.bent || wx * k.tx + wz * k.tz < 0.95) continue;
+      // The lane's line: how far off it the taxi is, and whether that is ahead of it.
+      const off = (k.ax - x) * k.tz - (k.az - z) * k.tx;
+      if ((off * k.tz) * fx - (off * k.tx) * fz <= 0 || Math.abs(off) >= near) continue;
+      const s = (x - k.ax) * k.tx + (z - k.az) * k.tz;
+      const len = Math.hypot(k.bx - k.ax, k.bz - k.az);
+      if (s > len || s < -look) continue;
+      near = Math.abs(off);
+      c = k;
+    }
+    if (!c) return null;
+    const along = Math.max(0, (x - c.ax) * c.tx + (z - c.az) * c.tz);
+    for (let l = look - CUT_STEP; l > 0; l -= CUT_STEP) {
+      const px = c.ax + c.tx * (along + l);
+      const pz = c.az + c.tz * (along + l);
+      const dx = px - x;
+      const dz = pz - z;
+      const d = Math.hypot(dx, dz);
+      const heading = Math.atan2(-dz, dx);
+      if (!cutting && Math.abs(wrap(heading - yaw)) < CUT_FROM) return null;
+      let open = true;
+      let ground = 0;
+      for (let a = 0.5; a < d && open; a += 0.5) {
+        const qx = x + (dx * a) / d;
+        const qz = z + (dz * a) / d;
+        open = roads.distance(qx, qz) >= R;
+        if (roads.roadDepth(qx, qz) < 0) ground += 0.5;
+      }
+      if (open) return cutting || ground >= CUT_GROUND ? { x: px, z: pz, heading, lane: { ax: c.ax, az: c.az, bx: c.bx, bz: c.bz } } : null;
+    }
+    return null;
+  }
+  /** Steers the way across (`cutAcross`), or null with none. */
+  function flyCut(want, stickYaw, look) {
+    const cut = cutAcross(want, look, tune.bodyR + 0.15);
+    if (!cut) return null;
+    debug.pilot = { ax: cut.x, az: cut.z, hold: false, cut: true, lane: cut.lane };
+    pilotWant = want;
+    // No further round than the thumb: a push for the diagonal is a cut of its own.
+    const by = wrap(cut.heading - yaw);
+    const thumb = wrap(stickYaw - yaw);
+    return { heading: thumb * by > 0 && Math.abs(thumb) < Math.abs(by) ? stickYaw : cut.heading, vmax: Infinity, hold: false, cut: true };
+  }
   function cornerPilot(stickYaw, speed, top, dt = 0, handsOff = false, rate = TURN_MAX) {
     debug.pilot = null;
     const held = pilotWant;
@@ -2074,6 +2155,10 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     if (held != null && Math.abs(wrap(stickYaw - held)) <= PILOT_KEEP) want = held;
     else if (Math.abs(wrap(stickYaw - want)) > PILOT_STICK) { endPilotTurn(); return null; }
     if (pilotTurn && Math.abs(wrap(want - pilotTurn.want)) > 1e-6) endPilotTurn();
+    if (cutting) {
+      const flown = flyCut(want, stickYaw, Math.max(PILOT_AIM_MIN, speed * PILOT_LOOK));
+      if (flown) return flown;
+    }
     // Turning by the way the car is *going*, not the nose: a slide already half round is half done.
     const off = Math.abs(wrap(want - yaw));
     // `PILOT_FROM` starts a turn; one already under way runs on below it (`PILOT_DONE`).
@@ -2194,6 +2279,9 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       if (ownLineOpen(stickYaw, speed)) return null;
       // ...and unless it is pinned against a wall (`WALL_SQUARE`).
       if (tune.wallHold && against) return null;
+      const cut = tune.bankCut ? flyCut(want, stickYaw, look) : null;
+      if (cut) return cut;
+      if (tune.bankCut && openGround(stickYaw, speed)) return null;
       debug.pilot = { ax, az, hold: true, lane: { ax: c.ax, az: c.az, bx: c.bx, bz: c.bz } };
       pilotWant = want;
       return { heading: streetYaw(yaw), vmax: Infinity, hold: true };
@@ -2785,6 +2873,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       debug.stickYaw = finishing ? null : target;
       const pilot = assist && !turnMode && !backing && !drifting && uturnLeft <= 0 && !taxi.stun && !pilotVeto && !carryOn && !flickT
         ? cornerPilot(target, speed, top, dt, finishing, rateCap) : null;
+      cutting = pilot?.cut ?? false;
       if (!pilot && pilotTurn) endPilotTurn();
       if (!assist || turnMode || backing || drifting || uturnLeft > 0 || taxi.stun || pilotVeto) pilotWant = null;
       if (pilot) {
@@ -3168,7 +3257,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     }
     // (`touched` or not: a body slid exactly along a wall sits on the last bit of `d >= R`.)
     if (pinned) {
-      const way = wayPast(debug.stickYaw, pinned);
+      const way = wayPast(debug.stickYaw ?? yaw, pinned);
       if (way) {
         const by = Math.min(WALL_SIDE * dt, Math.abs(way));
         const sx = -pinned.z * Math.sign(way);
@@ -3314,7 +3403,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     place(nx, nz, nyaw) {
       x = nx; z = nz; yaw = nyaw; slip = 0; spin = 0; lean = 0;
       // A turn the pilot was flying belonged to where the car was (`PILOT_DONE`).
-      pilotTurn = null; pilotWant = null; laneEase = 1; pilotVeto = false; stickWas = false; pushPick = null; settledStick = null; pilotDeferred = null; through = null; against = false; squareOn = null; restAt = null; endFlick();
+      pilotTurn = null; pilotWant = null; laneEase = 1; pilotVeto = false; stickWas = false; pushPick = null; settledStick = null; pilotDeferred = null; through = null; against = false; squareOn = null; restAt = null; cutting = false; endFlick();
       // On the ground: a body put down by hand is not still flying whatever arc it was on.
       taxi.hopFrom = null; taxi.hopBig = false; taxi.hopKind = null; taxi.airPlan = null; taxi.megaPlan = null; archLaunched = false;
     },
@@ -3336,7 +3425,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
      * keyframes (game/driverec.js) and tools/drivereplay.mjs, which re-runs a recording from them.
      * Nothing in the game calls either.
      */
-    state: () => structuredClone({ smashing, active, x, z, yaw, lean, slip, spin, unstagedAt, wasStaged, reverseClock, reverseArmed, drifting, unwind, brakeDownAt, brakeWas, clock, swept, kickV, kickLeft, kickSpentAt, wallSlideAt, archLaunched, archV, chainTier, chainLapse, driftT, uturnLeft, uturnDir, uturnRest, detentAt, detentSign, detentStick, driftLetGo, cornerSwept, cornerQuiet, wallWas, pilotWant, pilotTurn, laneEase, pilotVeto, stickWas, pushYaw, pushPick, settledStick, pilotDeferred, through, against, squareOn, restAt, restT, pushSide, turnDir, turnStick, turnAge, flickT, carryOn }),
-    setState(st) { smashing = st.smashing; active = st.active; x = st.x; z = st.z; yaw = st.yaw; lean = st.lean; slip = st.slip; spin = st.spin; unstagedAt = st.unstagedAt; wasStaged = st.wasStaged; reverseClock = st.reverseClock; reverseArmed = st.reverseArmed; drifting = st.drifting; unwind = st.unwind; brakeDownAt = st.brakeDownAt; brakeWas = st.brakeWas; clock = st.clock; swept = st.swept; kickV = st.kickV; kickLeft = st.kickLeft; kickSpentAt = st.kickSpentAt; wallSlideAt = st.wallSlideAt; archLaunched = st.archLaunched; archV = st.archV; chainTier = st.chainTier; chainLapse = st.chainLapse; driftT = st.driftT; uturnLeft = st.uturnLeft; uturnDir = st.uturnDir; uturnRest = st.uturnRest; detentAt = st.detentAt; detentSign = st.detentSign; detentStick = st.detentStick; driftLetGo = st.driftLetGo; cornerSwept = st.cornerSwept; cornerQuiet = st.cornerQuiet; wallWas = st.wallWas; pilotWant = st.pilotWant; pilotTurn = st.pilotTurn; laneEase = st.laneEase; pilotVeto = st.pilotVeto ?? false; stickWas = st.stickWas ?? false; pushYaw = st.pushYaw ?? 0; pushPick = st.pushPick ?? null; settledStick = st.settledStick ?? null; pilotDeferred = st.pilotDeferred ?? null; through = st.through ?? null; against = st.against ?? false; squareOn = st.squareOn ?? null; restAt = st.restAt ?? null; restT = st.restT ?? 0; pushSide = st.pushSide ?? 0; turnDir = st.turnDir ?? 0; turnStick = st.turnStick ?? null; turnAge = st.turnAge ?? 0; flickT = st.flickT ?? 0; carryOn = st.carryOn ?? 0; },
+    state: () => structuredClone({ smashing, active, x, z, yaw, lean, slip, spin, unstagedAt, wasStaged, reverseClock, reverseArmed, drifting, unwind, brakeDownAt, brakeWas, clock, swept, kickV, kickLeft, kickSpentAt, wallSlideAt, archLaunched, archV, chainTier, chainLapse, driftT, uturnLeft, uturnDir, uturnRest, detentAt, detentSign, detentStick, driftLetGo, cornerSwept, cornerQuiet, wallWas, pilotWant, pilotTurn, laneEase, pilotVeto, stickWas, pushYaw, pushPick, settledStick, pilotDeferred, through, against, squareOn, restAt, restT, pushSide, turnDir, turnStick, turnAge, flickT, carryOn, cutting }),
+    setState(st) { smashing = st.smashing; active = st.active; x = st.x; z = st.z; yaw = st.yaw; lean = st.lean; slip = st.slip; spin = st.spin; unstagedAt = st.unstagedAt; wasStaged = st.wasStaged; reverseClock = st.reverseClock; reverseArmed = st.reverseArmed; drifting = st.drifting; unwind = st.unwind; brakeDownAt = st.brakeDownAt; brakeWas = st.brakeWas; clock = st.clock; swept = st.swept; kickV = st.kickV; kickLeft = st.kickLeft; kickSpentAt = st.kickSpentAt; wallSlideAt = st.wallSlideAt; archLaunched = st.archLaunched; archV = st.archV; chainTier = st.chainTier; chainLapse = st.chainLapse; driftT = st.driftT; uturnLeft = st.uturnLeft; uturnDir = st.uturnDir; uturnRest = st.uturnRest; detentAt = st.detentAt; detentSign = st.detentSign; detentStick = st.detentStick; driftLetGo = st.driftLetGo; cornerSwept = st.cornerSwept; cornerQuiet = st.cornerQuiet; wallWas = st.wallWas; pilotWant = st.pilotWant; pilotTurn = st.pilotTurn; laneEase = st.laneEase; pilotVeto = st.pilotVeto ?? false; stickWas = st.stickWas ?? false; pushYaw = st.pushYaw ?? 0; pushPick = st.pushPick ?? null; settledStick = st.settledStick ?? null; pilotDeferred = st.pilotDeferred ?? null; through = st.through ?? null; against = st.against ?? false; squareOn = st.squareOn ?? null; restAt = st.restAt ?? null; restT = st.restT ?? 0; pushSide = st.pushSide ?? 0; turnDir = st.turnDir ?? 0; turnStick = st.turnStick ?? null; turnAge = st.turnAge ?? 0; flickT = st.flickT ?? 0; carryOn = st.carryOn ?? 0; cutting = st.cutting ?? false; },
   };
 }

@@ -1677,6 +1677,16 @@ puts back the dark blurred well and the NES B and A discs.
   out of the turn. A push against a turn that has swept 40° now turns the nose at half rate for its first
   0.25s, and a thumb back near where it was within 0.45s carries the same turn on. Held longer it is a push
   like any other. `?flick=classic` is before.
+- **Open ground is there to cut across** (`CUT_FROM`, `bankCut`, `cutAcross`; Tyler, 2026-12-30: "I find the
+  new river walk corners hard to cut", then "We just happen to be off the road network, and that's totally
+  fine. We shouldn't be stuck to the road"). A push made early, its usual aim behind a building or a railing,
+  used to be held on the road until the corner opened. Now, where a straight line over at least 2 units that
+  are not road reaches the street sooner, the pilot flies that: parks, plazas, lawns, wide pavements and river
+  banks alike. A corner with a building on it is cut over its pavement, as tight as the wall allows. With no
+  street to cut to and nothing solid on the stick's own line, the push is the player's. Over 1,216 early
+  pushes at every turn in the phone's city, the hold fell from 7.1 frames to 4.1 and turns made rose from 877
+  to 934, with walls touched on 77 both ways; round the river the hold fell from 7.3 to 2.8.
+  `?bankcut=classic` is before.
 - **Lane assist carries on through the Y and the V** (`LANE_THROUGH`, `throughTurn` in
   game/freedrive.js; Tyler, 2026-12-24, hands off down the V's arm and into the depot: "the lane
   assist doesn't work here"). A junction box has no lanes, and at the bent junctions the road turns

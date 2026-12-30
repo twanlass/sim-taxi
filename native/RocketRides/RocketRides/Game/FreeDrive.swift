@@ -336,6 +336,13 @@ private let WALL_LEAN = 0.15
 private let WALL_NEAR = 0.35
 // The corner pilot, waiting for a corner to open, straightens the nose no faster than this, rad/s.
 private let PILOT_GLIDE = 1.0
+// Open ground is there to cut across (`cutAcross`): the furthest point of the exit lane it can reach in a
+// straight line over at least `CUT_GROUND` units that are not road, back from the usual look in `CUT_STEP`s,
+// for a street within `CUT_REACH`, once that is `CUT_FROM` off the nose.
+private let CUT_GROUND = 2.0
+private let CUT_STEP = 1.0
+private let CUT_REACH = 22.0
+private let CUT_FROM = 6 * Double.pi / 180
 
 /// game/freedrive.js `throughTurn`: the turn by which `lane`'s road carries on through a bent
 /// junction (`LANE_THROUGH`), or nil. Bent: a node with a curved lane in or out. (The web also takes a
@@ -476,6 +483,8 @@ struct FreeTuning {
     var onePush = 1.0
     // A flick inside a turn is a small correction (`FLICK_TIME`); 0 is the web's `?flick=classic`.
     var flick = 1.0
+    // The pilot cuts across open ground to the street (`CUT_FROM`); 0 is the web's `?bankcut=classic`.
+    var bankCut = 1.0
     var keepHeld = 8.0
 }
 let FREE_TUNING = FreeTuning()
@@ -898,6 +907,8 @@ final class FreeDrive {
     private var turnStick: Double? = nil
     private var turnAge = 0.0
     private var flickT = 0.0
+    /// Cutting across open ground (`CUT_FROM`): a river bank stays shut to the pilot, and the cut runs on.
+    private var cutting = false
     private var carryOn = 0.0
     private var pushPick: String? = nil
     // The street a push was turning for while the pilot left the steering to it (`PILOT_LESS`).
@@ -984,13 +995,14 @@ final class FreeDrive {
     }
     /// Where the corner pilot takes the way to be shut: a wall, or the strip of riverwalk or park beside a
     /// bridge (`BANK_LAND`). That strip is open ground to drive on, but it goes nowhere except the railing,
-    /// and a push toward the river with a bridge in reach means the bridge. Not for a car already on it.
+    /// and a push toward the river with a bridge in reach means the bridge. Not for a car already on it, unless the
+    /// pilot is flying it over (`cutAcross`).
     private func stripAt(_ px: Double, _ pz: Double, _ r: Double) -> Bool {
         guard let k = riverRoadKerbs(), pz > k.z0 + River.DECK_OVERHANG - r, pz < k.z1 - River.DECK_OVERHANG + r else { return false }
         return !River.bridgeLines().contains { i in River.bridgeSpan(i).map { abs(px - $0.cx) < $0.outer - r } ?? false }
     }
     private func shut(_ px: Double, _ pz: Double, _ r: Double) -> Bool {
-        collider.distance(px, pz) < r || (stripAt(px, pz, r) && !stripAt(x, z, r))
+        collider.distance(px, pz) < r || (stripAt(px, pz, r) && (cutting || !stripAt(x, z, r)))
     }
     /// The player's own steering is safe without the pilot (`PILOT_LESS`): the path the car drives if
     /// it is left to swing toward `stickYaw` at `rate` stays clear of walls and traffic.
@@ -1047,6 +1059,16 @@ final class FreeDrive {
         var a = 0.5
         while a <= own {
             if shut(x + ox * a, z + oz * a, R) { return false }
+            a += 0.5
+        }
+        return true
+    }
+    /// `ownLineOpen` with a river bank as the open ground it is.
+    private func openGround(_ stickYaw: Double, _ speed: Double) -> Bool {
+        let own = max(PILOT_OWN_MIN, speed * PILOT_OWN)
+        var a = 0.5
+        while a <= own {
+            if collider.distance(x + jsCos(stickYaw) * a, z - jsSin(stickYaw) * a) < tune.bodyR + 0.15 { return false }
             a += 0.5
         }
         return true
@@ -1153,7 +1175,59 @@ final class FreeDrive {
         if pilotTurn != nil { laneEase = 0 }
         pilotTurn = nil
     }
-    private func cornerPilot(_ stickYaw: Double, _ speed: Double, _ top: Double, _ dt: Double, _ handsOff: Bool, _ rate: Double) -> (heading: Double, vmax: Double, hold: Bool)? {
+    /// game/freedrive.js `cutAcross`: the way over open ground onto the nearest street ahead running
+    /// `want`, or nil.
+    private func cutAcross(_ want: Double, _ look: Double, _ R: Double) -> (x: Double, z: Double, heading: Double)? {
+        var found: LaneSeg? = nil
+        var near = CUT_REACH
+        let wx = jsCos(want), wz = -jsSin(want), fx = jsCos(yaw), fz = -jsSin(yaw)
+        for k in lanes {
+            if k.bent || wx * k.tx + wz * k.tz < 0.95 { continue }
+            // The lane's line: how far off it the taxi is, and whether that is ahead of it.
+            let off = (k.ax - x) * k.tz - (k.az - z) * k.tx
+            if (off * k.tz) * fx - (off * k.tx) * fz <= 0 || abs(off) >= near { continue }
+            let s = (x - k.ax) * k.tx + (z - k.az) * k.tz
+            if s > jsHypot(k.bx - k.ax, k.bz - k.az) || s < -look { continue }
+            near = abs(off)
+            found = k
+        }
+        guard let c = found else { return nil }
+        let along = max(0, (x - c.ax) * c.tx + (z - c.az) * c.tz)
+        var l = look - CUT_STEP
+        while l > 0 {
+            let px = c.ax + c.tx * (along + l)
+            let pz = c.az + c.tz * (along + l)
+            let dx = px - x
+            let dz = pz - z
+            let d = jsHypot(dx, dz)
+            let heading = jsAtan2(-dz, dx)
+            if !cutting && abs(freeWrap(heading - yaw)) < CUT_FROM { return nil }
+            var open = true
+            var ground = 0.0
+            var a = 0.5
+            while a < d && open {
+                let qx = x + dx * a / d
+                let qz = z + dz * a / d
+                open = collider.distance(qx, qz) >= R
+                if collider.roadDepth(qx, qz) < 0 { ground += 0.5 }
+                a += 0.5
+            }
+            if open { return cutting || ground >= CUT_GROUND ? (px, pz, heading) : nil }
+            l -= CUT_STEP
+        }
+        return nil
+    }
+    /// Steers the way across (`cutAcross`), or nil with none.
+    private func flyCut(_ want: Double, _ stickYaw: Double, _ look: Double) -> (heading: Double, vmax: Double, hold: Bool, cut: Bool)? {
+        guard let cut = cutAcross(want, look, tune.bodyR + 0.15) else { return nil }
+        debug.pilot = FreeDebug.Pilot(ax: cut.x, az: cut.z, hold: false)
+        pilotWant = want
+        // No further round than the thumb: a push for the diagonal is a cut of its own.
+        let by = freeWrap(cut.heading - yaw)
+        let thumb = freeWrap(stickYaw - yaw)
+        return (thumb * by > 0 && abs(thumb) < abs(by) ? stickYaw : cut.heading, Double.infinity, false, true)
+    }
+    private func cornerPilot(_ stickYaw: Double, _ speed: Double, _ top: Double, _ dt: Double, _ handsOff: Bool, _ rate: Double) -> (heading: Double, vmax: Double, hold: Bool, cut: Bool)? {
         debug.pilot = nil
         let held = pilotWant
         pilotWant = nil
@@ -1164,6 +1238,7 @@ final class FreeDrive {
         if let held, abs(freeWrap(stickYaw - held)) <= PILOT_KEEP { want = held }
         else if abs(freeWrap(stickYaw - want)) > PILOT_STICK { endPilotTurn(); return nil }
         if let pt = pilotTurn, abs(freeWrap(want - pt.want)) > 1e-6 { endPilotTurn() }
+        if cutting, let flown = flyCut(want, stickYaw, max(PILOT_AIM_MIN, speed * PILOT_LOOK)) { return flown }
         let off = abs(freeWrap(want - yaw))
         if off > PILOT_TO || (pilotTurn == nil && off < PILOT_FROM) { endPilotTurn(); return nil }
         // The stick's own swing clear, the steering is the player's (`PILOT_LESS`). Not mid-dodge.
@@ -1241,7 +1316,7 @@ final class FreeDrive {
                 let finished = off < doneOff
                 if finished { pushYaw = freeWrap(want) }
                 endPilotTurn()
-                return finished ? (freeWrap(want), Double.infinity, false) : nil
+                return finished ? (freeWrap(want), Double.infinity, false, false) : nil
             }
         }
         let along = max(0, (x - cax) * c0.tx + (z - caz) * c0.tz)
@@ -1264,9 +1339,11 @@ final class FreeDrive {
             if ownLineOpen(stickYaw, speed) { return nil }
             // Nor pinned against a wall (`WALL_SQUARE`).
             if tune.wallHold != 0 && against { return nil }
+            if tune.bankCut != 0, let cut = flyCut(want, stickYaw, look) { return cut }
+            if tune.bankCut != 0 && openGround(stickYaw, speed) { return nil }
             debug.pilot = FreeDebug.Pilot(ax: ax, az: az, hold: true)
             pilotWant = want
-            return (streetYaw(yaw), Double.infinity, true)
+            return (streetYaw(yaw), Double.infinity, true, false)
         }
         var heading = jsAtan2(-dz, dx)
         // Never past the exit street (`pilotCap`), unless going round a car.
@@ -1285,7 +1362,7 @@ final class FreeDrive {
             pilotTurn = PilotTurn(want: want, t: 0, sign: sg != 0 ? sg : 1, offset: shift, lane: found.i,
                                   avoid: shift != 0 ? avoidRef(opening.cands?.first { $0.off == 0 }?.blockerIdx) : nil)
         }
-        return (heading, vmax, false)
+        return (heading, vmax, false, false)
     }
 
     /// The nearest way past the wall the taxi is pinned against, heading `h`: how far along the wall,
@@ -1778,6 +1855,7 @@ final class FreeDrive {
             debug.stickYaw = finishing ? nil : t
             let pilotOn = assist && !backing && !drifting && uturnLeft <= 0 && !(taxi.stun > 0) && !pilotVeto && carryOn == 0 && flickT == 0
             let pilot = pilotOn ? cornerPilot(t, speed, top, dt, finishing, rateCap) : nil
+            cutting = pilot?.cut ?? false
             if pilot == nil && pilotTurn != nil { endPilotTurn() }
             if !pilotOn { pilotWant = nil }
             if let p = pilot {
@@ -2220,7 +2298,7 @@ final class FreeDrive {
         spin = 0
         lean = 0
         // A turn the pilot was flying belonged to where the car was (`PILOT_DONE`).
-        pilotTurn = nil; pilotWant = nil; laneEase = 1; pilotVeto = false; stickWas = false; pushPick = nil; settledStick = nil; pilotDeferred = nil; through = nil; against = false; squareOn = nil; restAt = nil; endFlick()
+        pilotTurn = nil; pilotWant = nil; laneEase = 1; pilotVeto = false; stickWas = false; pushPick = nil; settledStick = nil; pilotDeferred = nil; through = nil; against = false; squareOn = nil; restAt = nil; cutting = false; endFlick()
         taxi.hopFrom = nil
         taxi.hopBig = false
         taxi.hopKind = nil
