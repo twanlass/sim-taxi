@@ -246,7 +246,7 @@ private final class PartNode: CardNode {
         let poor = deck.missing(card) > 0
         if painted == nil || painted!.0 != card.row || painted!.1 != scale || painted!.2 != poor {
             painted = (card.row, scale, poor)
-            front.contents = CardArt.front(card.row, deck.usd(card.row.price ?? 0), poor: poor, scale)
+            front.contents = CardArt.front(card.row, deck.priceText(card.row), poor: poor, scale)
         }
         under.opacity += (Float(card.shade) - under.opacity) * 0.2
         let a = (1 - card.flip) * .pi
@@ -820,7 +820,7 @@ private final class DeckElement: UIAccessibilityElement {
         get {
             if let show = deck.show, show.busy { return show.label }
             guard let r = deck.deck.first?.row else { return nil }
-            return ([r.name, deck.usd(r.price ?? 0)] + [r.does.joined(separator: " ")] + (r.warn.map { [$0] } ?? [])).joined(separator: ", ")
+            return ([r.name, deck.priceText(r)] + [r.does.joined(separator: " ")] + (r.warn.map { [$0] } ?? [])).joined(separator: ", ")
         }
         set {}
     }

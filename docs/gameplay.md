@@ -5749,7 +5749,7 @@ They stay on for the run, but for the three strongest, which [wear out in one sh
 
 | Part | Kind | What it does | Price |
 |---|---|---|---|
-| Repairs | always there | full HP, and the damage goes | $10 to $40, by how much is missing |
+| Repairs | always there | full HP, and the damage goes | $10 to $40, by how much is missing; OK with nothing wrong |
 | Ram bar `bar` | useful | double the HP, throws cars aside, a quarter of the damage from graveyard walls. **Wears out** | $40 |
 | Hot rod motor `engine` | useful | top speed +18%, pull +35%, gas and Loco both. Loco burns out of its side pipes, one flame each side | $90 |
 | Rocket engine `jet` | useful | Loco Mode alone: top speed another +14%, pull another +60%, and Big Air off the arched bridges with no drift. Only offered with the motor on | $150 |
@@ -5774,6 +5774,10 @@ They stay on for the run, but for the three strongest, which [wear out in one sh
 | Mohawk `mohawk` | fun | a shaved, studded head with seven pink spikes | $8 |
 | Fez `fez` | fun | a red Moroccan fez with a tassel that swings | $8 |
 | The pack | one a break | two more parts in the deck | $20 |
+
+**The repair is in every hand** (Tyler, 2026-12-30), damaged or not. It is the top card of a damaged taxi's. A whole
+taxi's waits behind the three parts, before the pack: "Not a scratch on it", **OK** on the tag where the price goes,
+and a swipe right only shakes it. Once bought it is gone for that visit.
 
 The stock and the draw are `game/upgrades.js`, with the reasons for each effect's shape. What matters:
 
