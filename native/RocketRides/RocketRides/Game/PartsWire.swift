@@ -104,7 +104,11 @@ final class PartsWire {
                        onOut: { [unowned game] cop in
                            guard let story = game.story else { return }
                            if !story.patrols.contains(where: { $0.spunOut(cop) }) { story.robbery?.spunOut(cop) }
-                           if let crash = game.crash { crash.reels?.spotter.lost(crash.simClock, 1) }
+                           if let crash = game.crash {
+                               crash.reels?.spotter.lost(crash.simClock, 1)
+                               // The spin itself is the better picture, with the cop in it.
+                               crash.reels?.spotter.smashed(crash.simClock + 0.35, "Oiled a cop", taxi.v, 1.15, also: XZ(x: cop.x, z: cop.z))
+                           }
                        })
         disco = Disco(taxi: taxi, rig: rig, fitted: { rig.has("disco") })
         siren = FakeSiren(taxi: taxi, fitted: { rig.has("siren") },
@@ -135,10 +139,22 @@ final class PartsWire {
 
     /// main.js `fitSavedParts`: the parts this run starts with. The saved car in Story, a stock one in Arcade.
     func fitSaved(arcade: Bool, saves: Bool) {
+        driftTaught = false
         owned.load(!arcade, save: !arcade && saves)
         owned.put(named.map { (id: $0, level: 1) })
         wear()
     }
+    /// main.js `driftLesson`: whether buying `ids` brings up the page on what the chrome wheels do, once a run. Not
+    /// where they change nothing: every drift pays, or the taxi drives by the route, whose drift never asked for
+    /// them. `-driftpage classic` buys them with nothing said.
+    func driftLesson(_ ids: [String]) -> Bool {
+        let off = { UserDefaults.standard.string(forKey: $0) == "classic" }
+        guard !driftTaught, ids.contains("tyres"), game.freeDrive != nil, !off("driftboost"), !off("driftpage") else { return false }
+        driftTaught = true
+        return true
+    }
+    private var driftTaught = false
+
     // MARK: The item slot
 
     /// itemslot.js: the one-use item in hand, `left` of it (1...0) while it is going, and how many have been used, with

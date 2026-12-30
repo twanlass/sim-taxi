@@ -11,7 +11,7 @@ import { turnPosition } from '../sim/traffic.js';
 import { DECK_SEGMENTS } from '../geometry/bridge.js';
 import { GRADE_UNIFORMS } from './colorgrade.js';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
-import { abs, attribute, cos, exp, float, floor, fract, max, min, mix, pow, sin, smoothstep, sqrt, step, varying, vec3 } from 'three/tsl';
+import { abs, attribute, clamp, cos, exp, float, floor, fract, fwidth, max, min, mix, pow, sign, sin, smoothstep, sqrt, step, varying, vec3 } from 'three/tsl';
 import { GPU } from '../util/gpu.js';
 import { liveUniforms } from '../util/gpunodes.js';
 
@@ -817,15 +817,17 @@ const glslVec3 = (c) => `vec3(${c.r.toFixed(5)}, ${c.g.toFixed(5)}, ${c.b.toFixe
 // Three waves with no common period, so no stretch repeats, and measured from the *destination*, so the
 // line stays put on the road while the car eats it from behind. LINE_STEP is a tenth of the longest wave.
 /**
- * How a ride's path is drawn, one of `DROP_PATHS` in game/settings.js: `rider` and `yellow` are the painted line
- * in the rider's colour or one yellow, `band` the lane-wide band. `?pathline=` holds one (`classic` is the band)
+ * How a ride's path is drawn, one of `DROP_PATHS` in game/settings.js: `paper` is the torn strip (`PAPER`),
+ * `rider` and `yellow` the painted line in the rider's colour or one yellow, `band` the lane-wide band. `?pathline=` holds one (`classic` is the band)
  * over the Settings row, which main.js hands on through `setPathLook`.
  */
 const PATH_PARAM = new URLSearchParams(globalThis.window?.location?.search ?? '').get('pathline');
-export const PATH_FORCED = { classic: 'band', band: 'band', yellow: 'yellow', rider: 'rider' }[PATH_PARAM] ?? null;
-let look = PATH_FORCED ?? 'rider';
+export const PATH_FORCED = { classic: 'band', band: 'band', yellow: 'yellow', rider: 'rider', paper: 'paper' }[PATH_PARAM] ?? null;
+let look = PATH_FORCED ?? 'paper';
 export const pathLook = () => look;
 export const setPathLook = (id) => { look = PATH_FORCED ?? id; };
+/** The look as `createRouteLine`'s `paint` and `setPaint` take it: `paper`, `line`, or false for the band. */
+export const pathPaint = () => (look === 'band' ? false : look === 'paper' ? 'paper' : 'line');
 export const LINE = { width: 0.18 * 4, wiggle: 0.55 };
 const LINE_STEP = 0.7;
 const LINE_ALPHA = 0.92;
@@ -834,6 +836,23 @@ const LINE_GAP = 2.9;
 // How much of a path's end `bendTo` looks for the disc in: the bend, and a junction before it.
 const BEND_REACH = 24;
 const wiggleAt = (s) => LINE.wiggle * (0.6 * Math.sin(s * 0.62) + 0.35 * Math.sin(s * 1.13 + 1.7) + 0.25 * Math.sin(s * 0.29 + 4));
+
+// The torn paper: a thin strip of yellow newspaper that comes apart into scraps toward the drop-off (Tyler,
+// 2026-12-29, picking "8. Falls apart" off the design canvas: "prototype this").
+//
+// All of it is in the shader, on a plain ribbon `half` wide either side. The path is cut into cells `pitch`
+// long, counted from the *destination*, and each holds one scrap: so a scrap never leaves its place on the
+// road. What changes as the taxi comes is how much of its cell it fills. Scraps grow, straighten and close up
+// until they are the strip, which is `strip` of the way ahead; the rest falls apart. The way ahead is the
+// distance left but never more than `reach`, about what a phone shows, so a long ride still falls apart on
+// screen instead of beyond it. `half` holds the widest scrap at its steepest tilt, with its shadow.
+export const PAPER = {
+  half: 0.95, pitch: 2.2, strip: 0.2, reach: 56, wide: 0.45, narrow: 0.32, least: 0.34, tilt: 1.1, rim: 0.05, shadow: 0.38,
+  // The frame's tone curve lifts a flat yellow to lemon (measured: #F5C130 drew as 255, 245, 28); at 0.64 of
+  // itself it lands on the yellow the HUD's paper wears.
+  tone: 0.64,
+};
+const PAPER_RIM = new THREE.Color(PALETTE.paperRouteRim);
 
 /** `path` as a hand would draw it: resampled every LINE_STEP from its far end and pushed off its own line. */
 export function wigglePath(path) {
@@ -1001,6 +1020,7 @@ export function createRouteLine(scene, { halfWidth = HALF_WIDTH, paint: painted 
       uChevron: { value: 0 },
       uCandy: { value: 0 },
       uPaint: { value: 0 },
+      uPaper: { value: 0 },
     },
     vertexShader: /* glsl */`
       attribute float aDist;
@@ -1038,6 +1058,7 @@ export function createRouteLine(scene, { halfWidth = HALF_WIDTH, paint: painted 
       uniform float uChevron;
       uniform float uCandy;
       uniform float uPaint;
+      uniform float uPaper;
       varying float vDistQ;
       varying float vPinch;
       varying float vSide;
@@ -1137,6 +1158,33 @@ export function createRouteLine(scene, { halfWidth = HALF_WIDTH, paint: painted 
           gl_FragColor = vec4(uColor, cover * (1.0 - 0.3 * fleck) * ${LINE_ALPHA.toFixed(3)} * onward);
           a = gl_FragColor.a;
         }
+        if (uPaper > 0.0) {
+          // The torn paper: see PAPER. t is the distance back from the destination, y across the road.
+          float t = uLength - vDist;
+          float y = vSide * uPaper;
+          float cell = floor(t / ${PAPER.pitch.toFixed(3)});
+          float mid = (cell + 0.5) * ${PAPER.pitch.toFixed(3)};
+          vec3 r = fract(sin(cell * vec3(12.9898, 39.346, 73.156) + vec3(1.3, 4.1, 7.7)) * 43758.5453);
+          float ahead = clamp((uLength - mid - uHeadGap) / max(min(uLength, ${PAPER.reach.toFixed(1)}) - uHeadGap, 0.1), 0.0, 1.0);
+          float apart = clamp((ahead - ${PAPER.strip.toFixed(3)}) / ${(1 - PAPER.strip).toFixed(3)}, 0.0, 1.0);
+          float torn = smoothstep(0.0, 0.07, apart);
+          float halfLen = max(${PAPER.least.toFixed(3)}, ${(PAPER.pitch / 2 - 0.14).toFixed(3)} * pow(1.0 - apart, 1.15)) + 0.35 * (1.0 - torn);
+          float halfWide = mix(${PAPER.wide.toFixed(3)}, ${PAPER.narrow.toFixed(3)}, apart) * (1.0 + (r.x - 0.5) * 0.25 * torn);
+          float turn = (r.y - 0.5) * (0.12 + ${PAPER.tilt.toFixed(3)} * apart) * torn;
+          float px = t - mid - (r.z - 0.5) * max(0.0, ${(PAPER.pitch / 2).toFixed(3)} - halfLen - 0.1);
+          float py = y - (r.x - 0.5) * 0.35 * min(1.0, apart * 2.0);
+          vec2 q = vec2(px * cos(turn) + py * sin(turn), py * cos(turn) - px * sin(turn));
+          float ragLong = 0.03 * sin(t * 5.3 + sign(q.y) * 1.9) + 0.025 * sin(t * 12.7 + sign(q.y) * 4.0);
+          float ragEnd = 0.05 * sin(y * 9.0 + r.z * 6.0) + 0.03 * sin(y * 23.0 + r.y * 6.0);
+          float d = max(abs(q.x) - halfLen + ragEnd, abs(q.y) - halfWide + ragLong);
+          d = max(d, max(uHeadGap - vDist, vDist - uReveal) + ragEnd);
+          float aa = clamp(fwidth(y), 0.01, 0.12);
+          float sheet = 1.0 - smoothstep(-aa * 0.5, aa * 0.5, d);
+          float face = 1.0 - smoothstep(-aa * 0.5, aa * 0.5, d + ${PAPER.rim.toFixed(3)});
+          float shade = (1.0 - smoothstep(-0.02, 0.16, d)) * ${PAPER.shadow.toFixed(3)} * (1.0 - sheet);
+          a = (sheet + shade) * onward;
+          gl_FragColor = vec4(mix(${glslVec3(PAPER_RIM)}, uColor, face) * ${PAPER.tone.toFixed(3)} * sheet / max(sheet + shade, 1e-3), a);
+        }
         #include <colorspace_fragment>
         #include <colorgrade_fragment>
         gl_FragColor = uMultiply > 0.5
@@ -1181,17 +1229,18 @@ export function createRouteLine(scene, { halfWidth = HALF_WIDTH, paint: painted 
     applyBlend();
   }
 
-  /** The painted line on or off. Live: the band's geometry is rebuilt every frame either way. */
-  function setPaint(on) {
-    if (paint === on) return;
-    paint = on;
+  /** `line`, `paper` or false for the band. Live: the geometry is rebuilt every frame either way. */
+  function setPaint(kind) {
+    if (paint === kind) return;
+    paint = kind;
     applyBlend();
   }
 
   function applyBlend() {
     const candy = material.uniforms.uCandy.value > 0.5;
     const line = paint && !candy;
-    material.uniforms.uPaint.value = line ? LINE.width / 2 : 0;
+    material.uniforms.uPaint.value = line && paint !== 'paper' ? LINE.width / 2 : 0;
+    material.uniforms.uPaper.value = line && paint === 'paper' ? PAPER.half : 0;
     const mode = candy || line ? ROUTE_BLENDS.normal : ROUTE_BLENDS[blendName];
     // Reset every factor first: three only reads blendSrc/blendDst under CustomBlending, but a
     // leftover pair would apply again the moment another custom mode is picked.
@@ -1310,10 +1359,11 @@ export function createRouteLine(scene, { halfWidth = HALF_WIDTH, paint: painted 
 
     let path = fixedPath ?? routePath(car, route);
     if (path.length < 2) { mesh.visible = false; return; }
-    const line = material.uniforms.uPaint.value > 0;
+    const paper = material.uniforms.uPaper.value > 0;
+    const line = paper || material.uniforms.uPaint.value > 0;
     if (line) {
       if (to) path = bendTo(path, to, to.r ?? 0);
-      path = densifyOverWater(wigglePath(path));
+      path = densifyOverWater(paper ? path : wigglePath(path));
       if (path.length < 2) { mesh.visible = false; return; }
     }
 
@@ -1348,7 +1398,7 @@ export function createRouteLine(scene, { halfWidth = HALF_WIDTH, paint: painted 
     // at 90° corners because the corner was the notch, but obvious across a ten-step arc.
     // Thickens under a grab. Rebuilt every frame anyway, so this costs nothing beyond the multiply
     // — and the mitre keeps the swell even around a bend, which a fixed offset would not.
-    const tris = bandTriangles(path, (line ? LINE.width / 2 : halfWidth) * (1 + GRAB_WIDEN * grab));
+    const tris = bandTriangles(path, (paper ? PAPER.half : line ? LINE.width / 2 : halfWidth) * (1 + GRAB_WIDEN * grab));
 
     let v = 0;
     let n = 0;
@@ -1455,7 +1505,36 @@ function routeNodeMaterial(uniforms) {
   const cover = step(0.0, end).mul(float(1).sub(smoothstep(edge.sub(0.12), edge, abs(side))));
   const fleck = step(0.93, fract(sin(floor(travel.mul(4)).mul(12.9898).add(floor(side.mul(lay).mul(4)).mul(78.233))).mul(43758.5453)));
   const isLine = step(1e-4, u.uPaint);
-  material.colorNode = mix(plainColor, u.uColor, isLine);
-  material.opacityNode = mix(plainAlpha, cover.mul(float(1).sub(fleck.mul(0.3))).mul(LINE_ALPHA).mul(onward), isLine);
+
+  // The torn paper (`uPaper` in the GLSL above).
+  const t = u.uLength.sub(dist).toVar();
+  const y = side.mul(u.uPaper).toVar();
+  const cell = floor(t.div(PAPER.pitch)).toVar();
+  const mid = cell.add(0.5).mul(PAPER.pitch).toVar();
+  const r = fract(sin(vec3(12.9898, 39.346, 73.156).mul(cell).add(vec3(1.3, 4.1, 7.7))).mul(43758.5453)).toVar();
+  const ahead = clamp(u.uLength.sub(mid).sub(u.uHeadGap).div(max(min(u.uLength, PAPER.reach).sub(u.uHeadGap), 0.1)), 0, 1);
+  const apart = clamp(ahead.sub(PAPER.strip).div(1 - PAPER.strip), 0, 1).toVar();
+  const torn = smoothstep(0.0, 0.07, apart).toVar();
+  const halfLen = max(PAPER.least, pow(float(1).sub(apart), 1.15).mul(PAPER.pitch / 2 - 0.14)).add(float(1).sub(torn).mul(0.35)).toVar();
+  const halfWide = mix(PAPER.wide, PAPER.narrow, apart).mul(r.x.sub(0.5).mul(0.25).mul(torn).add(1));
+  const turn = r.y.sub(0.5).mul(apart.mul(PAPER.tilt).add(0.12)).mul(torn).toVar();
+  const px = t.sub(mid).sub(r.z.sub(0.5).mul(max(0, float(PAPER.pitch / 2 - 0.1).sub(halfLen)))).toVar();
+  const py = y.sub(r.x.sub(0.5).mul(0.35).mul(min(1, apart.mul(2)))).toVar();
+  const qx = px.mul(cos(turn)).add(py.mul(sin(turn)));
+  const qy = py.mul(cos(turn)).sub(px.mul(sin(turn))).toVar();
+  const ragLong = sin(t.mul(5.3).add(sign(qy).mul(1.9))).mul(0.03).add(sin(t.mul(12.7).add(sign(qy).mul(4))).mul(0.025));
+  const ragEnd = sin(y.mul(9).add(r.z.mul(6))).mul(0.05).add(sin(y.mul(23).add(r.y.mul(6))).mul(0.03)).toVar();
+  const inScrap = max(abs(qx).sub(halfLen).add(ragEnd), abs(qy).sub(halfWide).add(ragLong));
+  const d = max(inScrap, max(u.uHeadGap.sub(dist), dist.sub(u.uReveal)).add(ragEnd)).toVar();
+  const aa = clamp(fwidth(y), 0.01, 0.12).mul(0.5).toVar();
+  const sheet = float(1).sub(smoothstep(aa.negate(), aa, d)).toVar();
+  const face = float(1).sub(smoothstep(aa.negate(), aa, d.add(PAPER.rim)));
+  const shade = float(1).sub(smoothstep(-0.02, 0.16, d)).mul(PAPER.shadow).mul(float(1).sub(sheet)).toVar();
+  const paperColor = mix(vec3(PAPER_RIM.r, PAPER_RIM.g, PAPER_RIM.b), u.uColor, face).mul(PAPER.tone).mul(sheet).div(max(sheet.add(shade), 1e-3));
+  const isPaper = step(1e-4, u.uPaper);
+
+  material.colorNode = mix(mix(plainColor, u.uColor, isLine), paperColor, isPaper);
+  material.opacityNode = mix(mix(plainAlpha, cover.mul(float(1).sub(fleck.mul(0.3))).mul(LINE_ALPHA).mul(onward), isLine),
+    sheet.add(shade).mul(onward), isPaper);
   return material;
 }

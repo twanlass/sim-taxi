@@ -427,12 +427,10 @@ export const HEAT_ARRIVE = 12;
  * and start running away from the taxi for a bit").
  *
  * SPOOK_CHASE is the share of a chasing cop's speed they run at: about 14 u/s, so faster than a taxi
- * at cruise and slower than one on Loco, which is what makes them worth hunting. SPOOK_BLINK is how
- * long before the end they start to blink back. SPOOK_COOL is how fast the heat falls with a scared cop
+ * at cruise and slower than one on Loco, which is what makes them worth hunting. SPOOK_COOL is how fast the heat falls with a scared cop
  * in plain sight, against 1 for out of everyone's: at full rate the orb alone won the getaway.
  */
 export const SPOOK_CHASE = 0.45;
-export const SPOOK_BLINK = 2;
 export const SPOOK_COOL = 0.5;
 
 /** Two car bodies — `{ x, z, yaw }`, the circles sim/collisions.js tests — at least `margin` apart. */
@@ -551,10 +549,10 @@ export function createRobbery({
     lost: 0,
     /** How many times a cop has taken this getaway's drop-off back — see HEAT_RESCIND. */
     respotted: 0,
-    /** Seconds the police have left of running scared — see `spook`. */
-    spook: 0,
-    /** Cops the taxi has flattened this getaway: that many fewer are sent (`wanted`). */
-    eaten: 0,
+    /** Are the police running scared? See `spook`. */
+    spook: false,
+    /** Has the taxi cleared every one of them off the road since? Nobody else is sent this getaway. */
+    cleared: false,
   };
 
   // What a run starts from, for `reset`.
@@ -836,37 +834,40 @@ export function createRobbery({
     cop.uturnWanted = false;
   }
 
+  /** One cop running scared: bar dark, off its route and any roadblock, and painted for it. */
+  function scare(cop) {
+    letGo(cop);
+    cop.spooked = true;
+    cop.siren = false;
+    cop.route = [];
+    cop.routeConsumed = false;
+    traffic.scareCop(cop, true);
+  }
+
   /**
-   * The taxi has the orb (game/spook.js): every cop in the chase runs from it for `seconds`, bar dark,
-   * shaking, and painted for it. Answers how many are running.
+   * The taxi has the orb (game/spook.js): every cop in the chase runs from it until there are none left
+   * or the robber is dropped off (Tyler, 2026-12-29; it was 8 s). Answers how many are running.
    */
-  function spook(seconds) {
+  function spook() {
     if (!state.active || !state.alarmed) return 0;
-    state.spook = seconds;
+    state.spook = true;
     partner = null;
     partnerLead = null;
     aimedAt = null;
     const scared = hunters().filter((cop) => !cop.crashed);
-    for (const cop of scared) {
-      letGo(cop);
-      cop.spooked = true;
-      cop.siren = false;
-      cop.route = [];
-      cop.routeConsumed = false;
-      traffic.scareCop(cop, true);
-    }
+    scared.forEach(scare);
     return scared.length;
   }
 
   /** Over it: the livery back, and the bar and the chase with it for all but those out of it for good. */
   function calm() {
-    state.spook = 0;
+    state.spook = false;
     aimedAt = null;
     for (const cop of fleet()) {
       if (!cop.spooked) continue;
       cop.spooked = false;
       // One that went round on the oil while it ran is as out of the chase as one that was caught.
-      const out = cop.beaten || cop.spunOut;
+      const out = cop.beaten || cop.spunOut || cop.crashed;
       cop.siren = !out;
       cop.chase = out ? 0 : 1;
       cop.uturnWanted = false;
@@ -876,8 +877,7 @@ export function createRobbery({
 
   /**
    * The boxing glove has punched one while it was scared (`eat` is the taxi's own way). It is out of the chase for good: its own paint back,
-   * its bar dark, off across town, and gone once nobody can see it go (`update`). Its replacement comes
-   * in on the ordinary gap, so every one caught is a stretch of the getaway with a car fewer on it.
+   * its bar dark, off across town, and gone once nobody can see it go (`update`).
    */
   function beat(cop) {
     if (!cop.spooked || cop.beaten) return false;
@@ -894,16 +894,11 @@ export function createRobbery({
     return true;
   }
 
-  /**
-   * The taxi has flattened one (game/spook.js, which draws it going pop): off the map on this frame, and
-   * not replaced for the rest of this getaway (`wanted`).
-   */
+  /** The taxi has flattened one (game/spook.js, which draws it going pop): off the map on this frame. */
   function eat(cop) {
     if (!cop.spooked || cop.beaten) return false;
     letGo(cop);
-    if (!traffic.retirePolice(cop)) return false;
-    state.eaten += 1;
-    return true;
+    return traffic.retirePolice(cop);
   }
 
   /**
@@ -944,12 +939,10 @@ export function createRobbery({
    */
   function steerScared() {
     const moved = !aimedAt || aimedAt.i !== taxi.i || aimedAt.j !== taxi.j || aimedAt.plan !== 'scared';
-    // Blinking back over the last SPOOK_BLINK: quicker as it runs out.
-    const left = state.spook;
-    const pink = left > SPOOK_BLINK || Math.floor(left * (left > SPOOK_BLINK / 2 ? 5 : 9)) % 2 === 0;
-    for (const cop of fleet()) {
-      if (!cop.spooked || cop.crashed) continue;
-      traffic.scareCop(cop, pink);
+    for (const cop of hunters()) {
+      if (cop.crashed) continue;
+      // One the monster wheels had flattened when the orb was taken, back up on its own.
+      if (!cop.spooked) scare(cop);
       cop.chase = SPOOK_CHASE;
       const dx = taxi.x - cop.x;
       const dz = taxi.z - cop.z;
@@ -1025,7 +1018,7 @@ export function createRobbery({
     if (eyes || state.sinceAlarm >= HEAT_ARRIVE) state.spotted = true;
     // A cop driving for its life is not looking for anybody, so a scared fleet has lost the taxi —
     // only slower than one that really has (SPOOK_COOL).
-    const scared = state.spook > 0;
+    const scared = state.spook;
     const sees = !scared && !fooled && (eyes || !state.spotted);
     if (sees || scared || !state.lastSeen) state.lastSeen = { i: taxi.i, j: taxi.j };
     // A fresh sighting re-aims the chase at the taxi on this frame rather than at the next junction.
@@ -1516,7 +1509,7 @@ export function createRobbery({
     // would begin with a cop parked across a box holding the city's traffic for the rest of its
     // `BLOCK_HOLD`.
     calm();
-    state.eaten = 0;
+    state.cleared = false;
     for (const cop of fleet()) letGo(cop);
     // **Delivered: one after the taxi, the rest after the robber.** The nearest cop becomes the
     // patrol's chase (`handOff`), and the ones near enough to the drop-off go and surround the
@@ -1640,7 +1633,7 @@ export function createRobbery({
    */
   function wanted() {
     const reached = robber ? (robber.checkpointsTotal ?? 0) - (robber.checkpoints?.length ?? 0) : 0;
-    return POLICE_CARS + Math.min(POLICE_REINFORCEMENTS, Math.max(0, reached)) - state.eaten;
+    return POLICE_CARS + Math.min(POLICE_REINFORCEMENTS, Math.max(0, reached));
   }
 
   function update(dt) {
@@ -1666,15 +1659,17 @@ export function createRobbery({
       if (state.heatChase) runHeat(dt);
       // The ones the taxi has caught, once they have driven out of sight.
       for (const cop of fleet()) {
-        if (cop.beaten && !seen(cop) && Math.hypot(cop.x - taxi.x, cop.z - taxi.z) > SPAWN_CLEARANCE) {
+        if ((cop.beaten || state.cleared) && !seen(cop) && Math.hypot(cop.x - taxi.x, cop.z - taxi.z) > SPAWN_CLEARANCE) {
           traffic.retirePolice(cop);
         }
       }
-      if (state.spook > 0) {
-        state.spook -= dt;
-        if (state.spook > 0) { steerScared(); return; }
+      if (state.spook) {
+        if (hunters().some((cop) => !cop.crashed || cop.flat)) { steerScared(); return; }
         calm();
+        state.cleared = true;
       }
+      // Every one of them eaten, punched or oiled: the taxi has beaten the police, and drives off with the money.
+      if (state.cleared) return;
       // Blind, nobody is sent in behind the taxi: a fresh car dropped on its tail would be a sighting
       // the police had not earned. The lost ones stay lost until somebody sees it again.
       if (state.heatChase && !state.seen) {
@@ -1780,6 +1775,8 @@ export function createRobbery({
       stop();
       clearFleet();
     },
+    /** A new shift is starting (main.js `callOffPolice`): the arrest and every car still about, at once. */
+    callOff() { if (!state.active) clearFleet(); },
     /** Play again on the same page (main.js `rerun`): any event dropped and the run's tallies gone. */
     reset() {
       stop();

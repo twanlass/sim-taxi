@@ -29,6 +29,9 @@ export const ORDER_LINES = [
   { at: 7.7, said: 9.1, end: 10.4, where: 'window', line: 'Here ya go. Later.' },
 ];
 
+/** Where the clip is picked up on a visit that skips the ordering (the lunch rush): "Here ya go. Later." */
+export const HANDOVER_AT = 7.6;
+
 export const ORDER_TITLE = 'Dub Burger';
 
 // Where the tags touch: the middle of the menu board and of the pickup window's surround, both on

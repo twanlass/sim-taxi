@@ -1,7 +1,7 @@
 // game/frontpage.js and src/newspaper.css: how a run of timed shifts ends. The front page of The Daily Fare
 // spins in over the city it stopped in: a headline for how it ended (Game/Headlines.swift), the run's
-// highlights playing in the photo, the riders and the cash, and the best runs with this one marked. A tap
-// anywhere but the photo and the byline starts the next run. A Story day still ends on UI/RunEndView.swift.
+// highlights playing in the photo, the riders and the cash, and the best runs with this one marked. Under it
+// stand Main menu and Play again, and nothing else leaves. A Story day still ends on UI/RunEndView.swift.
 //
 // The initials are the byline: a run that makes the table is signed with the last ones entered, and tapping
 // them changes them. The score is saved before this is up, so leaving without signing loses nothing. On the
@@ -48,6 +48,8 @@ struct FrontPageView: View {
     @State private var began = Date.distantPast
     @State private var landed = true
     @State private var ready = false
+    /// When the full screen reel last closed: the press that closed it is not also Main menu's.
+    @State private var reelShut = Date.distantPast
     @State private var entries: [HighScores.Entry] = []
     @State private var name = ""
     @State private var signed = ""
@@ -71,20 +73,20 @@ struct FrontPageView: View {
                 // screen, and only the dimming arrives.
                 TimelineView(.animation(paused: landed)) { ctx in
                     let up = landed ? 1 : min(1, max(0, ctx.date.timeIntervalSince(began) / 0.35))
-                    Color.black.opacity(paper.fromBlack ? 1 - up : 0)
-                    Color(rgb: 8, 9, 14, 0.62 * (paper.fromBlack ? 1 : up))
+                    // In a stack of their own: a TimelineView lays two colours one above the other.
+                    ZStack {
+                        Color.black.opacity(paper.fromBlack ? 1 - up : 0)
+                        Color(rgb: 8, 9, 14, 0.62 * (paper.fromBlack ? 1 : up))
+                    }
                 }
                 TimelineView(.animation(paused: landed)) { ctx in
                     let ms = landed ? 1e6 : ctx.date.timeIntervalSince(began) * 1000
                     ZStack(alignment: .topLeading) {
                         Color.clear
                         page(card, paper, ms, s)
-                        PadCopy.text(PadCopy.CONTINUE)
-                            .font(.game(14 * s.k, 600)).foregroundColor(.white)
-                            .shadow(color: .black.opacity(0.9), radius: 1.5 * s.k, y: 1 * s.k)
-                            .frame(width: s.w * s.k, height: 20 * s.k)
-                            .opacity(0.75 * CubicBezier.ease((ms - FrontPage.READY) / 280))
-                            .offset(x: s.origin.x, y: s.origin.y + (s.h - (s.tall ? 30 : 38)) * s.k)
+                        choices(s)
+                            .opacity(CubicBezier.ease((ms - FrontPage.READY) / 280))
+                            .offset(x: s.origin.x, y: s.origin.y + (s.h - (s.tall ? 52 : 44 + 6)) * s.k)
                     }
                 }
                 // Up out of the keys' way while the byline is being typed in.
@@ -94,15 +96,19 @@ struct FrontPageView: View {
         .frame(width: layout.size.width, height: layout.size.height)
         .clipped()
         .contentShape(Rectangle())
-        .onTapGesture { tapped() }
-        .onPad(cross: { if shown && !model.reelFull && !editing { tapped() } })
+        .onTapGesture { typing = false }
+        .onPad(cross: { if shown && !model.reelFull && !editing { leave { playAgain() } } })
         #if os(tvOS)
         .onReceive(Gamepad.presses.publisher(for: Gamepad.pressNote)) { note in
             guard shown, ready, !model.reelFull, let press = note.userInfo?["press"] as? Gamepad.Press else { return }
             if editing { dial(press) }
             else if press == .up && card?.reel == true { actions.openReel() }
             else if press == .down && card?.scoreRank != nil { pickUp() }
+            else if press == .back {
+                after(50) { if !model.reelFull && Date().timeIntervalSince(reelShut) > 0.3 { leave { actions.quitToTitle() } } }
+            }
         }
+        .onChange(of: model.reelFull) { _, full in if !full { reelShut = Date() } }
         #endif
         .allowsHitTesting(shown)
         .onAppear { if shown { open() } }
@@ -115,27 +121,54 @@ struct FrontPageView: View {
         })
     }
 
+    // MARK: The two ways out
+
+    /// Either side of the middle, each a thumb tall down to the stage's edge (`.paper-choices`).
+    private func choices(_ s: PressStage) -> some View {
+        // `.paper-choices`: in the bottom right corner, where the page's tilt leaves the most room under it and
+        // the words stand clear of its fold and of the screen's edge. Upright, either side of the middle.
+        HStack(spacing: (s.tall ? 20 : 0) * s.k) {
+            choice("Main menu", s, back: true) { actions.quitToTitle() }
+            choice("Play again", s, back: false) { playAgain() }
+        }
+        .padding(.trailing, (s.tall ? 0 : 20) * s.k)
+        .frame(width: s.w * s.k, height: (s.tall ? 52 : 44) * s.k, alignment: s.tall ? .center : .trailing)
+    }
+
+    @ViewBuilder private func choice(_ title: String, _ s: PressStage, back: Bool, _ way: @escaping () -> Void) -> some View {
+        let k = s.k
+        let words = Text(title).font(.game(16 * k, 600)).foregroundColor(.white)
+            .shadow(color: .black.opacity(0.9), radius: 1.5 * k, y: 1 * k)
+            .lineLimit(1).fixedSize()
+        #if os(tvOS)
+        HStack(spacing: 8 * k) { PadBadge(face: back ? .back : .confirm, size: 24 * k); words }.frame(width: 150 * k)
+        #else
+        Button {
+            // A tap away from the byline being typed in is the end of the typing, not of the page.
+            if typing { typing = false } else { leave(way) }
+        } label: { words.frame(width: (s.tall ? 150 : 120) * k, height: (s.tall ? 52 : 44) * k).contentShape(Rectangle()) }
+        .buttonStyle(.plain)
+        #endif
+    }
+
+    private func leave(_ way: () -> Void) {
+        guard shown, ready else { return }
+        ready = false
+        way()
+    }
+
+    private func playAgain() { if !actions.runEndFinale() { actions.playAgain() } }
+
     // MARK: The page
 
-    /// `paper-spin`: two turns in from nothing, a little past its size, and down.
     private func page(_ card: HUDModel.RunEnd, _ paper: HUDModel.Paper, _ ms: Double, _ s: PressStage) -> some View {
         let k = s.k, still = UIAccessibility.isReduceMotionEnabled
-        let t = still ? 1 : min(1, max(0, ms / 910))
-        let p = CubicBezier(x1: 0.2, y1: 0.6, x2: 0.3, y2: 1)(min(1, t / 0.84))
-        let scale = t < 0.84 ? 0.02 + 1.03 * p : 1.05 - 0.05 * CubicBezier.ease((t - 0.84) / 0.16)
         let marker = still ? 1 : CubicBezier(x1: 0.3, y1: 0.1, x2: 0.25, y2: 1)((ms - 1240) / 380)
         return Group {
             if s.tall { upright(card, paper, marker, s) } else { sideways(card, paper, marker, s) }
         }
-        .foregroundColor(Color(hex: Press.ink))
-        .background(Color(hex: Press.paper).contentShape(Rectangle()))
-        // The rest of the paper, folded under it.
-        .background(Color(hex: Press.fold).padding(4 * k).offset(y: 14 * k))
-        .compositingGroup()
-        .shadow(color: .black.opacity(0.5), radius: 25 * k, y: 24 * k)
-        .scaleEffect(scale)
-        .rotationEffect(.degrees(-723 + 721 * p))
-        .offset(x: s.origin.x + (s.tall ? 18 : 77) * k, y: s.origin.y + (s.tall ? 36 : 14) * k)
+        .paperPage(ms, k)
+        .offset(x: s.origin.x + (s.tall ? 18 : 77) * k, y: s.origin.y + (s.tall ? 36 : 24) * k)
     }
 
     private func sideways(_ card: HUDModel.RunEnd, _ paper: HUDModel.Paper, _ marker: Double, _ s: PressStage) -> some View {
@@ -206,6 +239,9 @@ struct FrontPageView: View {
         }
         .frame(width: w, height: h)
         .clipped()
+        .overlay(alignment: .bottomLeading) {
+            if card.reel && ReelShare.on { ReelShareButton(printed: s.k).padding(6 * s.k) }
+        }
     }
 
     private func story(_ card: HUDModel.RunEnd, _ paper: HUDModel.Paper, _ s: PressStage) -> some View {
@@ -386,13 +422,5 @@ struct FrontPageView: View {
     private func openReel() {
         typing = false
         actions.openReel()
-    }
-
-    private func tapped() {
-        guard shown, ready else { return }
-        // A tap away from the byline being typed in is the end of the typing, not of the page.
-        if typing { typing = false; return }
-        ready = false
-        if !actions.runEndFinale() { actions.playAgain() }
     }
 }

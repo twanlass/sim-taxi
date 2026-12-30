@@ -233,8 +233,9 @@ const VIP_PAYOUT = 3;
 //
 // The Snow Day's special rider (Tyler, 2026-11-26: "Add a Santa as a special rider pickup"). Once a
 // run, on a snow day only (`santaOn`, which main.js answers from the day), a rider at an ordinary
-// kerb is Santa: the coat, the beard and the toy sack (`setSanta` in geometry/person.js) and the
-// purple "!" over them. He pays SANTA_PAYOUT times the distance price, stamped at spawn like a VIP's,
+// kerb is Santa: the coat, the beard and the toy sack (`setSanta` in geometry/person.js), under the
+// same icon as anybody else. He wore the purple "!" at first, and that is for the events: "he's just a
+// fun easter egg pickup" (Tyler, 2026-12-29). He pays SANTA_PAYOUT times the distance price, stamped at spawn like a VIP's,
 // and is otherwise an ordinary fare — the ordinary clock, the ordinary miss. A VIP's cut clock is
 // what makes a VIP a gamble; Santa is a present, and the only decision is whether to go and get him.
 const SANTA_MIN_DELIVERED = 2;   // after the run is under way, never the tutorial fare
@@ -1892,7 +1893,7 @@ export function createFareSystem(rng, scene, {
       // game/robbery.js). It used to stand over every bank rider and the robbery's fairness gates
       // were read only on arrival, so a "!" rider whose robbery cooldown had not run out, or who
       // arrived with someone else on the kerb running low, just got in (Tyler, 2026-10-26).
-      quest: (robberRoll || santa) && quest(),
+      quest: robberRoll && quest(),
       santa,
       target: spot,
       // Where they were picked up. `target` moves to the drop-off at `beginRide`, so without a
@@ -2475,7 +2476,7 @@ export function createFareSystem(rng, scene, {
   function stealable({ groups = false } = {}) {
     if (state.gameOver || concealed() || state.delivered < 1) return [];
     return state.fares.filter((f) => f.stage === 'waiting' && !f.vip && !f.bank && !f.robber
-      && !f.quest && !f.stand && !f.scripted && (!f.special || (groups && f.special === 'group')));
+      && !f.quest && !f.santa && !f.stand && !f.scripted && (!f.special || (groups && f.special === 'group')));
   }
 
   /**
@@ -3192,7 +3193,8 @@ export function createFareSystem(rng, scene, {
         // out costs no strike — they walk off like a missed VIP. Once aboard they are an ordinary
         // fare with the crystal on the roof, and an ordinary strike. `?questmark=classic` keeps the
         // pie, and the strike with it.
-        if (fare.vip || (fare.quest && fare.stage === 'waiting')) {
+        // Santa left on the kerb costs nothing either: he is a present, not a rider let down.
+        if (fare.vip || ((fare.quest || fare.santa) && fare.stage === 'waiting')) {
           const missed = state.fares.indexOf(fare);
           if (missed !== -1) state.fares.splice(missed, 1);
           beginBail(fare, taxiCar);
@@ -3748,6 +3750,8 @@ export function createFareSystem(rng, scene, {
     colorOf,
     repaintDropoffs,
     carrying,
+    /** Who a fare is: the look of its rider, then of any friends (geometry/people.js). Empty under `?people=classic`. */
+    looksOf: (fare) => [fare.slot.passenger.standing?.lookNow?.(), ...(fare.party > 1 && fare.slot.party ? fare.slot.party.looks() : [])].filter(Boolean),
     waiting,
     waitingAll,
     /** Where a rider is standing: `{ x, z }` on the kerb. */

@@ -967,6 +967,9 @@ export const PALETTE = {
   // The hand-painted route line and its disc with the Drop-off path row on Yellow. Deeper than `routeLine`, which
   // was picked to be added to the road and goes pale laid on it as paint.
   dropLine: '#FFD21F',
+  // The torn paper route and its white torn edge (`PAPER` in game/routeline.js).
+  paperRoute: '#F5C130',
+  paperRouteRim: '#F7F3E8',
 
   // The crash — see game/blast.js. Three stops of one ramp rather than three separate effects:
   // every fireball puff walks core → flame → smoke over its own life, so the cluster carries the
@@ -1443,6 +1446,11 @@ export const PALETTE = {
   billboardLamp: '#FFF2CC',
   // The lamps' beams, additive: warm, and dim, because they add to whatever is behind them.
   billboardBeam: '#4A3D24',
+  // The robo-taxi company's board (city/roboboard.js): dark, so its cyan edge reads as lit at noon,
+  // teal behind the car, and the light the tubes throw on the roof, additive.
+  boardNight: '#0B1526',
+  boardField: '#14566E',
+  boardSpill: '#154452',
   // The graffiti (city/graffiti.js): spray-can colours a notch off full saturation, so a piece
   // reads as paint on a wall in the city's own toy palette rather than as a sticker on it. Each
   // fill has a deep partner for the lower half of its letters. No white: the light outline is a

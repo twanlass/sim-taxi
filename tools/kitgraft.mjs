@@ -13,6 +13,9 @@
  *     [--over]                  with --worn: the kit has the part already and its shape has changed, so it is
  *                               rewritten where it hangs on the taxi, as --swap does for a top-level node. A mesh it
  *                               no longer has stays in the kit, hidden, as `retired-...`, until the next full bake
+ *     [--again]                 with --names: the kit has them, and their tree has changed, so the old ones come out first
+ *     [--still]                 stop the game's frames before the dump: a pool the traffic writes every frame (the
+ *                               sirens, the police car) otherwise moves between the dump's two passes and comes out with no draw
  *     [--swap drawbridge]       a web change to the shape of something the kit already has: its subtree is
  *                               rewritten in place, node for node, so the two trees must match by name and order
  *
@@ -29,7 +32,7 @@
  * Needs a dev server and Playwright on NODE_PATH, as kit.mjs does.
  */
 import { NATIVE_CITY } from './nativecity.mjs';
-import { openGame, standTitleWords, dumpScene, readRRSC, writeRRSC, graft, swapSubtree, compact, standRoboFleet } from './rrsc.mjs';
+import { openGame, dropSubtree, standTitleWords, dumpScene, readRRSC, writeRRSC, graft, swapSubtree, compact, standRoboFleet } from './rrsc.mjs';
 
 function arg(name, fallback) {
   const i = process.argv.indexOf(`--${name}`);
@@ -52,7 +55,7 @@ const refuse = (list) => {
   const clash = list.filter((n) => have.has(n));
   if (clash.length) throw new Error(`the kit already has ${clash.join(', ')}: re-bake with tools/kit.mjs instead`);
 };
-refuse(names);
+if (!process.argv.includes('--again')) refuse(names);
 
 // kit.mjs's own query, so the nodes come from the same city and run the kit was baked off.
 const query = `?seed=${NATIVE_CITY}&run=${NATIVE_CITY}&dev&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1${arg('flags', '&holiday=off')}&people=classic`;
@@ -116,6 +119,10 @@ else { refuse(fitted); names.push(...fitted); }
 // `tree` for the keys too: a mesh that is hidden now (a pool util/emptypools.js hides while it is
 // empty, a part shown only while its event is on) has none otherwise. The graft keeps each node's
 // visibility as it stands, for the app to show (Game/GameFx.swift `pose`).
+if (process.argv.includes('--still')) {
+  await page.evaluate(() => { window.requestAnimationFrame = () => 0; });
+  await page.waitForTimeout(500);
+}
 const keys = await dumpScene(page, { keysOnly: true, tree: true });
 const want = new Set([...names, ...swaps]);
 const only = keys.filter((k) => want.has(k.top)).map((k) => k.key);
@@ -128,13 +135,26 @@ const rootOf = (name) => {
   return { header: part.header, blob: part.blob, root: i };
 };
 const dump = { header: kit.header, blob: Buffer.from(kit.blob) };
+if (process.argv.includes('--again')) for (const name of names) dropSubtree(dump, name);
 for (const name of swaps) {
-  const drawn = swapSubtree(dump, rootOf(name), name, { worn: fitted.includes(name) });
-  console.log(`${kitPath}: rewrote ${name} in place (${drawn} draws)`);
+  // Several top-level nodes of one name (the three police cruisers): each of the kit's is rewritten from the
+  // game's at the same place in the order. The ones done are set aside under another name for the rest.
+  const tops = (nodes) => nodes.flatMap((n, i) => (n.parent === -1 && n.name === name ? [i] : []));
+  const mine = tops(dump.header.nodes);
+  const theirs = tops(part.header.nodes);
+  const many = mine.length > 1 && mine.length === theirs.length ? mine.length : 1;
+  for (let k = 0; k < many; k++) {
+    const drawn = swapSubtree(dump, rootOf(name), name, { worn: fitted.includes(name) });
+    console.log(`${kitPath}: rewrote ${name} in place (${drawn} draws)`);
+    if (many > 1) { dump.header.nodes[mine[k]].name = `${name}\u0000`; part.header.nodes[theirs[k]].name = `${name}\u0000`; }
+  }
+  if (many > 1) for (const [nodes, list] of [[dump.header.nodes, mine], [part.header.nodes, theirs]]) for (const i of list) nodes[i].name = name;
 }
 const added = names.length ? graft(dump, names.map(rootOf), `graft-${names[0]}`, { visible: true }) : 0;
 if (added < names.length) throw new Error(`grafted ${added} draws for ${names.length} names: one of them drew nothing`);
-const cut = compact(dump);
+// The same shape built more than once among what this run wrote (the three cruisers' bodies) is kept once.
+const mine = new Set([...names, ...swaps]);
+const cut = compact(dump, { merge: (d) => mine.has(d.top) });
 if (cut) console.log(`${kitPath}: cut ${(cut / 1048576).toFixed(1)} MB no draw uses`);
 await writeRRSC(kitPath, dump.header, dump.blob);
 if (names.length) console.log(`${kitPath}: grafted ${names.join(', ')} (${added} draws), ${(dump.blob.length / 1048576).toFixed(1)} MB blob`);

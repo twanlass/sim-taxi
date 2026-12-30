@@ -77,7 +77,7 @@ export const standTitleWords = (page) => page.evaluate(async () => {
   const holder = new (scene.getObjectByName('taxi').constructor)();
   holder.name = 'title-words';
   holder.visible = false;
-  for (const key of ['play', 'settings', 'credits']) holder.add(createWordMesh(key));
+  for (const key of ['play', 'settings', 'credits', 'scores']) holder.add(createWordMesh(key));
   scene.add(holder);
 });
 
@@ -784,6 +784,31 @@ export function swapSubtree(dump, part, name, { worn = false } = {}) {
   return drawn;
 }
 
+/**
+ * Takes the subtree `name` out of the kit, with its draws and the graft group it hung in if that leaves it
+ * empty, for one whose tree has changed (`swapSubtree` wants the same tree). `compact` cuts its geometry.
+ */
+export function dropSubtree(dump, name) {
+  const h = dump.header;
+  const at = h.nodes.flatMap((n, i) => (n.name === name ? [i] : []));
+  if (at.length !== 1) throw new Error(`the kit has ${at.length || 'no'} nodes called ${name}`);
+  let [root] = at;
+  const group = h.nodes[root].parent;
+  if (h.nodes[group]?.name.startsWith('graft-') && h.nodes.filter((n) => n.parent === group).length === 1) root = group;
+  const gone = new Set([root]);
+  h.nodes.forEach((n, i) => { if (gone.has(n.parent)) gone.add(i); });
+  const map = (list, out) => { let k = 0; return list.map((x, i) => (out(x, i) ? -1 : k++)); };
+  const nodeAt = map(h.nodes, (n, i) => gone.has(i));
+  const drawAt = map(h.draws, (d) => gone.has(d.node));
+  h.nodes = h.nodes.filter((n, i) => !gone.has(i));
+  h.draws = h.draws.filter((d) => !gone.has(d.node));
+  for (const n of h.nodes) {
+    if (n.parent >= 0) n.parent = nodeAt[n.parent];
+    if (n.draw != null) n.draw = drawAt[n.draw];
+  }
+  for (const d of h.draws) d.node = nodeAt[d.node];
+}
+
 /** Writes an RRSC file. Returns the sha256 of what was written. */
 const GEOMETRY_BYTES = { position: 12, normal: 12, color: 12, uv: 8, wall: 4, mat: 16, finish: 4, alpha: 4, pane: 16 };
 
@@ -791,10 +816,24 @@ const GEOMETRY_BYTES = { position: 12, normal: 12, color: 12, uv: 8, wall: 4, ma
  * Cuts the geometries no draw uses any more out of the blob: every part grafted over (`swapSubtree`) leaves its old
  * one behind, and the kit is 6 MB short of the largest file GitHub takes. The geometries keep their numbers, empty.
  */
-export function compact(dump) {
+export function compact(dump, { merge = null } = {}) {
   const h = dump.header;
-  const used = new Set(h.draws.map((d) => d.geometry));
   const fields = (g) => [...Object.entries(GEOMETRY_BYTES).map(([k, n]) => [k, n * g.vertices]), ['index', 4 * g.indices]].filter(([k]) => g[k] != null);
+  // Two geometries with the same bytes are one: the three police cruisers each build their own copy of one car,
+  // and a graft writes all three. A draw of a later copy is pointed at the first, and the copy is cut as unused.
+  // Only among the draws `merge` passes (a graft names its own): the app bends some geometries itself, by draw.
+  const first = new Map();
+  h.geometries.forEach((g, i) => {
+    if (!merge || !g.vertices || !h.draws.some((d) => d.geometry === i) || !h.draws.every((d) => d.geometry !== i || merge(d))) return;
+    const hash = createHash('sha256');
+    const names = fields(g).map(([k]) => k);
+    hash.update(JSON.stringify({ ...g, ...Object.fromEntries(names.map((k) => [k, true])) }));
+    for (const [k, n] of fields(g)) hash.update(dump.blob.subarray(g[k], g[k] + n));
+    const key = hash.digest('hex');
+    if (!first.has(key)) { first.set(key, i); return; }
+    for (const d of h.draws) if (d.geometry === i) d.geometry = first.get(key);
+  });
+  const used = new Set(h.draws.map((d) => d.geometry));
   // A graft from before `finish` was copied points at bytes that are not its own, so what a live one reads stays.
   const live = h.geometries.flatMap((g, i) => (used.has(i) ? fields(g).map(([k, n]) => [g[k], g[k] + n]) : []));
   const holes = h.geometries.flatMap((g, i) => (used.has(i) ? [] : fields(g).map(([k, n]) => [g[k], g[k] + n + ((4 - (n % 4)) % 4)])))

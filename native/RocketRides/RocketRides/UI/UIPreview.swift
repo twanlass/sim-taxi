@@ -5,6 +5,7 @@
 // `-uibg black` puts the web reference's black canvas behind it.
 //
 // States: splash title settings credits backstory daycard playing held arcade cargo cargofly pops radio coach heat heatcool item itemused
+//         ride ridetv ridegroup ridetrio
 //         paused pausesettings iris runend runend-entry runend-board newmove selftest
 //         sirenglow robberyglow replayflash (the screen's washes, the HUD away; `-flashat <p>` holds
 //         the replay's white flash at that progress, default 0.25)
@@ -19,6 +20,7 @@ final class UIPreview: GameUIActions {
     private let store = MemoryStore()
     private var recorded: HighScores.Recorded?
     private var ticker: Timer?
+    private var portraitTicker: Timer?
     private var shiftLeft = 150.0
 
     init(model: HUDModel, state: String) {
@@ -66,6 +68,21 @@ final class UIPreview: GameUIActions {
             // The item slot: the oil in it, and the siren halfway through its ten seconds.
             run(.arcade)
             model.item = .init(id: state == "item" ? "oil" : "siren", left: state == "item" ? nil : 0.5)
+        case "ride", "ridetv", "ridegroup", "ridetrio":
+            // A rider, a celebrity or a group aboard, taken through a corner each way, Loco and a hit, over and over.
+            run(.arcade)
+            let looks = state == "ride" ? [castLook("suit")] : state == "ridetv" ? [ObjectHeads.tv]
+                : PEOPLE_CAST.prefix(state == "ridegroup" ? 2 : 3).map(\.look)
+            model.ride = .init(glyph: "group\(looks.count)", color: 0x3ECF5A, count: looks.count)
+            model.cargoKind = "parcel"
+            let began = CACurrentMediaTime()
+            var yaw = 0.0, last = began
+            portraitTicker = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak model] _ in
+                let now = CACurrentMediaTime(), t = (now - began).truncatingRemainder(dividingBy: 12)
+                yaw += (t > 2 && t < 3.2 ? 2.4 : t > 4 && t < 5.2 ? -2.4 : 0) * (now - last)
+                last = now
+                model?.portrait.feed(looks, yaw: yaw, speed: 12, loco: t > 6.2 && t < 8.6, air: 0, hp: t > 10 ? 50 : 100)
+            }
         case "cargo":
             run(.story)
             model.cargoKind = "parcel"
@@ -276,13 +293,13 @@ enum UISelfTest {
             print("[ui selftest] \(ok ? "PASS" : "FAIL") \(name) \(ok ? "" : detail)")
         }
         let layout = HUDLayout(size: CGSize(width: 874, height: 402), safe: .init(top: 0, right: 62, bottom: 20, left: 62))
-        check("boost box", layout.boost == CGRect(x: 688, y: 279, width: 100, height: 100), "\(layout.boost)")
-        check("brake box", layout.brake == CGRect(x: 610, y: 296, width: 66, height: 66), "\(layout.brake)")
-        check("stick box", layout.stick == CGRect(x: 62, y: 271, width: 116, height: 116), "\(layout.stick)")
+        check("boost box", layout.boost == CGRect(x: 712, y: 279, width: 100, height: 100), "\(layout.boost)")
+        check("brake box", layout.brake == CGRect(x: 634, y: 296, width: 66, height: 66), "\(layout.brake)")
+        check("stick box", layout.stick == CGRect(x: 62, y: 263, width: 116, height: 116), "\(layout.stick)")
         check("pause box", layout.pause == CGRect(x: 744, y: 12.5, width: 42, height: 42), "\(layout.pause)")
-        check("rider box", layout.carrying(0) == CGRect(x: 232, y: 308, width: 42, height: 42), "\(layout.carrying(0))")
+        check("rider box", layout.carrying(0) == CGRect(x: 232, y: 300, width: 42, height: 42), "\(layout.carrying(0))")
         check("cargo box beside them", layout.carrying(1).minX == 282, "\(layout.carrying(1))")
-        check("item box", layout.itemSlot == CGRect(x: 708, y: 171, width: 60, height: 60), "\(layout.itemSlot)")
+        check("item box", layout.itemSlot == CGRect(x: 732, y: 171, width: 60, height: 60), "\(layout.itemSlot)")
 
         let log = Log()
         let state = ControlsState()
@@ -300,16 +317,16 @@ enum UISelfTest {
         input.began(2, CGPoint(x: 738, y: 329))
         check("pedal with the stick held", state.heldPedal == .boost && state.stickHeld && log.events.last == "hold boost", "\(log.events)")
         // The pedal slide: off the pill, through the dead band, onto the brake, and back.
-        input.moved(2, CGPoint(x: 684, y: 329))
+        input.moved(2, CGPoint(x: 708, y: 329))
         check("still boost at its own edge", state.heldPedal == .boost)
-        input.moved(2, CGPoint(x: 677, y: 329))
+        input.moved(2, CGPoint(x: 701, y: 329))
         check("slid onto the brake", state.heldPedal == .brake && log.events.suffix(2) == ["release boost", "hold brake"], "\(log.events)")
         input.moved(2, CGPoint(x: 720, y: 329))
         check("slid back onto boost", state.heldPedal == .boost && log.events.suffix(2) == ["release brake", "hold boost"], "\(log.events)")
         // Far off the row lets go; coming back picks the pedal up again without lifting.
         input.moved(2, CGPoint(x: 720, y: 150))
         check("off the row releases", state.heldPedal == nil && log.events.last == "release boost", "\(log.events)")
-        input.moved(2, CGPoint(x: 640, y: 329))
+        input.moved(2, CGPoint(x: 664, y: 329))
         check("back on the row presses", state.heldPedal == .brake)
         input.ended(2)
         check("lift releases the pedal only", state.heldPedal == nil && state.stickHeld && log.events.last == "release brake", "\(log.events)")
@@ -346,7 +363,7 @@ enum UISelfTest {
         input.ended(3)
         // Outside every control: not taken.
         check("a touch on the city is not taken", !input.began(4, CGPoint(x: 437, y: 200)))
-        check("the dead band between the pedals starts no press", !input.claims(CGPoint(x: 682, y: 329)) && input.claims(CGPoint(x: 677, y: 329)) && input.claims(CGPoint(x: 687, y: 329)))
+        check("the dead band between the pedals starts no press", !input.claims(CGPoint(x: 706, y: 329)) && input.claims(CGPoint(x: 701, y: 329)) && input.claims(CGPoint(x: 711, y: 329)))
 
         // The stores.
         let store = MemoryStore()

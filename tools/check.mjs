@@ -11,14 +11,14 @@ import { spawnSync } from 'node:child_process';
 
 // Boot the browser-only modules in node before anything else. They construct fine outside a
 // browser, and a scope slip in scene.js shipped undetected because nothing headless imported it.
-const BOOT = ['../src/game/scene.js', '../src/game/splitshadow.js', '../src/game/debugpanel.js', '../src/game/overdraw.js', '../src/game/matedit.js', '../src/game/tunesave.js', '../src/city/proclevers.js', '../src/geometry/taxi.js', '../src/game/daycard.js', '../src/game/shiftdone.js', '../src/game/shiftstart.js', '../src/game/shiftstrips.js', '../src/game/newsprint.js', '../src/game/headlines.js', '../src/game/frontpage.js', '../src/game/shiftmeter.js', '../src/game/shiftpaper.js', '../src/game/shiftclock.js', '../src/game/nearmiss.js', '../src/game/days.js',
+const BOOT = ['../src/game/scene.js', '../src/game/splitshadow.js', '../src/game/debugpanel.js', '../src/game/overdraw.js', '../src/game/matedit.js', '../src/game/tunesave.js', '../src/city/proclevers.js', '../src/geometry/taxi.js', '../src/game/daycard.js', '../src/game/shiftdone.js', '../src/game/shiftstart.js', '../src/game/shiftstrips.js', '../src/game/newsprint.js', '../src/game/headlines.js', '../src/game/frontpage.js', '../src/game/driftpage.js', '../src/game/shiftmeter.js', '../src/game/shiftpaper.js', '../src/game/shiftclock.js', '../src/game/nearmiss.js', '../src/game/days.js',
   '../src/game/faremarker.js', '../src/geometry/person.js', '../src/geometry/people.js', '../src/geometry/blockperson.js', '../src/geometry/blockmoves.js', '../src/game/neighbors.js', '../src/game/routeline.js',
   '../src/game/pathdrag.js', '../src/game/steer.js', '../src/game/joystick.js', '../src/game/steerline.js', '../src/game/freedrive.js', '../src/game/drivetune.js', '../src/game/drivedebug.js', '../src/game/wallviz.js', '../src/game/gamepad.js', '../src/game/keysteer.js', '../src/util/orientation.js', '../src/game/steertip.js', '../src/game/sfx.js', '../src/game/audiopanel.js', '../src/game/soundrings.js',
   '../src/game/soundpins.js', '../src/game/phoneframe.js', '../src/game/quicktips.js', '../src/game/quicktips.js',
   '../src/game/dust.js', '../src/game/spray.js', '../src/game/blast.js', '../src/game/flyover.js', '../src/game/birds.js', '../src/game/ducks.js',
   '../src/city/blacktop.js', '../src/game/hoopers.js', '../src/game/rink.js', '../src/game/tubeman.js', '../src/city/carwash.js', '../src/city/gasstation.js', '../src/city/skatepark.js', '../src/city/northpark.js', '../src/city/southshore.js', '../src/city/parkshore.js', '../src/game/harborships.js', '../src/game/skaters.js', '../src/game/skatersclassic.js', '../src/game/scatter.js',
   '../src/game/clouds.js', '../src/geometry/cloud.js', '../src/game/rain.js', '../src/game/citylights.js', '../src/game/storm.js', '../src/game/squall.js', '../src/game/snow.js', '../src/game/holidaylights.js',
-  '../src/game/cityentry.js', '../src/city/garage.js', '../src/game/opening.js', '../src/game/garageroom.js', '../src/game/repairstorm.js', '../src/game/partfall.js', '../src/game/garagebill.js', '../src/game/garagecards.js', '../src/game/packopening.js',
+  '../src/game/cityentry.js', '../src/city/garage.js', '../src/game/opening.js', '../src/game/garageroom.js', '../src/game/repairstorm.js', '../src/game/partfall.js', '../src/game/garagebill.js', '../src/game/garagecards.js', '../src/game/packopening.js', '../src/game/cardback.js',
   '../src/city/burgerjoint.js', '../src/game/drivethru.js',
   '../src/city/bank.js', '../src/game/robbery.js', '../src/game/radio.js', '../src/game/radiocue.js', '../src/game/race.js', '../src/geometry/raceflag.js',
   '../src/game/robberline.js', '../src/game/bankjob.js', '../src/game/copshout.js', '../src/game/depotcall.js', '../src/game/ordertalk.js', '../src/game/patrol.js', '../src/game/bootleg.js', '../src/game/newmove.js', '../src/game/uturnclip.js', '../src/game/driftclip.js', '../src/game/moveclip.js', '../src/game/repairclip.js',
@@ -33,7 +33,7 @@ const BOOT = ['../src/game/scene.js', '../src/game/splitshadow.js', '../src/game
   '../src/game/daylight.js', '../src/game/edgefog.js', '../src/game/riderfinder.js',
   '../src/game/taxifinder.js', '../src/game/taximarker.js',
   '../src/game/farepointers.js', '../src/game/sirenglow.js', '../src/game/robberyglow.js',
-  '../src/game/vanish.js', '../src/game/wreckage.js', '../src/game/ejection.js', '../src/game/windshield.js', '../src/game/replay.js', '../src/game/runend.js', '../src/game/polaroid.js', '../src/game/iris.js', '../src/game/highlights.js', '../src/game/reelframe.js',
+  '../src/game/vanish.js', '../src/game/wreckage.js', '../src/game/ejection.js', '../src/game/windshield.js', '../src/game/replay.js', '../src/game/reelshare.js', '../src/game/runend.js', '../src/game/polaroid.js', '../src/game/iris.js', '../src/game/highlights.js', '../src/game/reelframe.js',
   '../src/game/impact.js', '../src/game/taxidamage.js', '../src/game/partloss.js', '../src/game/taxidoor.js',
   '../src/util/viewport.js',
   '../src/game/energybits.js', '../src/game/carghosts.js', '../src/game/homescreen.js',
@@ -52,7 +52,7 @@ const BOOT = ['../src/game/scene.js', '../src/game/splitshadow.js', '../src/game
   '../src/geometry/parcel.js', '../src/geometry/food.js', '../src/geometry/cargo.js',
   '../src/geometry/parcelpad.js', '../src/game/parcels.js',
   '../src/game/cargochip.js', '../src/game/chasesiren.js', '../src/game/heatmeter.js', '../src/game/spook.js', '../src/game/spookfx.js',
-  '../src/game/tutorial.js', '../src/game/titlescreen.js', '../src/game/backdrop.js', '../src/game/gpuink.js', '../src/game/inkclass.js', '../src/game/titlereel.js', '../src/game/titlewords.js', '../src/game/titlespots.js', '../src/game/creditegg.js', '../src/game/splash.js', '../src/game/splashparts.js', '../src/game/loadbar.js', '../src/game/splashsound.js', '../src/game/settings.js', '../src/game/highscores.js', '../src/game/locostash.js',
+  '../src/game/tutorial.js', '../src/game/titlescreen.js', '../src/game/backdrop.js', '../src/game/gpuink.js', '../src/game/inkclass.js', '../src/game/titlereel.js', '../src/game/titlewords.js', '../src/game/titlespots.js', '../src/game/titleanim.js', '../src/game/titletrack.js', '../src/game/creditegg.js', '../src/game/splash.js', '../src/game/splashparts.js', '../src/game/loadbar.js', '../src/game/splashsound.js', '../src/game/settings.js', '../src/game/highscores.js', '../src/game/locostash.js',
   '../src/util/platform.js', '../src/util/haptics.js',
   '../src/lab/labroad.js', '../src/lab/bendroad.js', '../src/lab/riverbend/world.js'];
 
@@ -462,14 +462,30 @@ try {
   {
     // The front page's words and the strips' beats (game/headlines.js, game/shiftstrips.js).
     const { headlineFor, MISSED } = await import('../src/game/headlines.js');
-    const { stripScale, stripCount, STRIP_BEATS } = await import('../src/game/shiftstrips.js');
+    const { stripScale, stripCount, stripsHide, STRIP_BEATS } = await import('../src/game/shiftstrips.js');
     const miss = (need, got, turn = 0) => headlineFor({ ending: 'missed', shift: 4, need, got, turn }).headline;
     if (miss(5, 4) !== 'SO CLOSE! 1 RIDER SHORT' || miss(5, 3) !== 'SO CLOSE! 2 RIDERS SHORT') throw new Error('headlines: a close miss');
     const far = [0, 1, 2, 3, 4].map((t) => miss(6, 2, t));
     if (new Set(far).size !== MISSED.length || far[4] !== far[0]) throw new Error(`headlines: the far misses do not take turns: ${far}`);
     if (headlineFor({ ending: 'busted', record: true, cash: 412 }).headline !== 'NEW RECORD: $412') throw new Error('headlines: a record is not the news');
     if (stripScale(0) !== 1 || stripScale(STRIP_BEATS.down) !== 0 || stripScale(5000, 4000) !== 1) throw new Error('shiftstrips: the sim does not stop and start again');
+    // The controls are dead for as long as they are hidden, and a quick tap that sends the strips off never drives.
+    if (!stripsHide(0) || !stripsHide(60000) || !stripsHide(4000 + STRIP_BEATS.back - 1, 4000) || stripsHide(4000 + STRIP_BEATS.back, 4000)) throw new Error('shiftstrips: the controls are not off while hidden');
     if (stripCount(0, 5, { from: 100, step: 90 }) !== 0 || stripCount(5000, 5, { from: 100, step: 90 }) !== 5) throw new Error('shiftstrips: the count');
+    // "New this shift" follows the game's own rules: each is announced on the first shift that has any, once.
+    const { freshFor, stripWords, FRESH } = await import('../src/game/shiftstrips.js');
+    const { patrolsFor } = await import('../src/game/waves.js');
+    const { perShift, SPECIAL_FROM_SHIFT } = await import('../src/game/specialriders.js');
+    const { shiftRobos, SHIFT_ROBOS } = await import('../src/game/robotaxi.js');
+    const brings = { cops: patrolsFor, vips: perShift, robos: (n) => shiftRobos(n).count };
+    const said = Array.from({ length: 12 }, (_, i) => freshFor(i + 1, brings));
+    for (const key of Object.keys(FRESH)) {
+      const first = 1 + Array.from({ length: 12 }, (_, i) => brings[key](i + 1)).findIndex((n) => n > 0);
+      if (said.filter((k) => k === key).length !== 1 || said[first - 1] !== key) throw new Error(`shiftstrips: ${key} is not announced once, on shift ${first}: ${said}`);
+    }
+    if (said[0] !== null || said[SPECIAL_FROM_SHIFT - 1] !== 'vips' || said[SHIFT_ROBOS.from - 1] !== 'robos') throw new Error(`shiftstrips: what is new each shift: ${said}`);
+    if (freshFor(SHIFT_ROBOS.from, { ...brings, robos: () => 0 }) !== null) throw new Error('shiftstrips: robo-taxis announced with them switched off');
+    if (stripWords({ kind: 'next', shift: 2, need: 3, seconds: 120, fresh: 'cops' }).line !== 'Cops' || stripWords({ kind: 'next', shift: 5, need: 6, seconds: 120 }).line !== 'Ready?') throw new Error('shiftstrips: the line of a next shift');
   }
   {
     const { reelAt, clipKeys, pickCorner, CLIP_LOOP, TAP } = await import('../src/game/driftclip.js');

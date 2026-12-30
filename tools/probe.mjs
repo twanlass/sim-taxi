@@ -63,7 +63,7 @@ import { ALARM_SECS, CLOCK_SHEET, clockFrames, clockPose, faceMatrix } from '../
 import { shiftStartScale, shiftStartCount, shiftStartFlight, shiftStartWords, START_BEATS, START_MS, FLY_AT } from '../src/game/shiftstart.js';
 import { createWaves, quotaFor, kerbSize, gapFor, paceFor, PATIENCE_SWING, GAP_SWING, BREAK_SECONDS, timedQuotaFor, shiftClockFor, patrolsFor } from '../src/game/waves.js';
 import { createBreakEvents, EVENTS } from '../src/game/breakevents.js';
-import { createLunchRush, offDutyCorner, BAGS, BAG_PAY, CLEAR_BONUS, COLD_SECONDS } from '../src/game/lunchrush.js';
+import { createLunchRush, offDutyCorner, BAGS, BAG_PAY, CLEAR_BONUS, lunchSeconds } from '../src/game/lunchrush.js';
 import { createSantaRun, PRESENTS, PRESENT_PAY, COLLECT_SECONDS } from '../src/game/santarun.js';
 import { createWeatherTurn, coverAt as weatherCoverAt } from '../src/game/weather.js';
 import { createParty } from '../src/game/specialriders.js';
@@ -74,6 +74,8 @@ import { stageCar, ROBO_SPEED } from '../src/sim/traffic.js';
 import { HOPPER_MOUTH, createGarbageTruckMesh } from '../src/geometry/garbage.js';
 import { createFireTruckMesh } from '../src/geometry/firetruck.js';
 import { truckPaint } from '../src/sim/traffic.js';
+import { CABIN_X as COP_CABIN_X } from '../src/sim/traffic.js';
+import { COP_ROOF_Y, COP_BAR_X } from '../src/geometry/copcar.js';
 import { createCarWash } from '../src/city/carwash.js';
 import { createGasStation, gasStationSite } from '../src/city/gasstation.js';
 import { gasPriceFor, GAS_PRICE, kerbFor } from '../src/game/fares.js';
@@ -150,7 +152,7 @@ import { FEZ } from '../src/geometry/rooftoys.js';
 import { crestGeometry, SPIKE_COUNT } from '../src/geometry/mohawk.js';
 import { createDisco, dancingAt, DANCE_REACH } from '../src/game/disco.js';
 import { createCollisions, TAXI_HP, bumpDamage, hitImpact, impactDamage, penetration, setCrush, setCrushSplash, CRUSH_SPLASH } from '../src/sim/collisions.js';
-import { createTaxiDamage } from '../src/game/taxidamage.js';
+import { createTaxiDamage, LAST_HIT } from '../src/game/taxidamage.js';
 import { createCarDamage } from '../src/game/cardamage.js';
 import { BODY_TOP } from '../src/geometry/damage.js';
 import { BUMPER_H as BUMPER_H_PROBE, bumperLength as bumperLengthProbe } from '../src/geometry/bumpers.js';
@@ -296,7 +298,7 @@ import {
   halfRoadX, halfRoadZ, laneOffX, laneOffZ, laneOffsetFor, medianRuns, MEDIAN_W, LANE_TO_KERB,
 } from '../src/city/grid.js';
 import { cityNetwork } from '../src/city/roadnet.js';
-import { routePath, nearestOnPath, wigglePath, bendTo, LINE, HEAD_GAP, ONWARD_LEN, ROUTE_Y } from '../src/game/routeline.js';
+import { routePath, nearestOnPath, wigglePath, bendTo, LINE, PAPER, HEAD_GAP, ONWARD_LEN, ROUTE_Y } from '../src/game/routeline.js';
 import {
   findRoute, findRouteVia, findRouteOnto, findRouteAlong, MAX_VIA_DETOUR, allIntersections, carryOn,
 } from '../src/game/route.js';
@@ -325,7 +327,7 @@ import { createCrushSlowMo, CRUSH_SLOW_MIN, CRUSH_SLOW_HOLD, CRUSH_SLOW_HOLD_MAX
 import { stillCrop, STILL_ASPECT } from '../src/game/polaroid.js';
 import { chipPaint } from '../src/geometry/taxiscratches.js';
 import { PropLambertNodeMaterial } from '../src/util/gpumaterial.js';
-import { createShelf, createSpotter, pickBest, planCuts, reelRate, CLIP_MAX } from '../src/game/highlights.js';
+import { createShelf, createSpotter, pickBest, planCuts, reelRate, CLIP_MAX, wreckMoment, REEL_MAX, END_HOLD } from '../src/game/highlights.js';
 import { irisRadius, irisZoom, IRIS_CLOSE_MS, IRIS_HOLD_MS, IRIS_SHUT_MS, IRIS_MS, IRIS_ZOOM } from '../src/game/iris.js';
 
 const seed = Number(process.argv[2] ?? 71624);
@@ -8957,6 +8959,18 @@ check('every intersection is routable from every approach', unroutable === 0,
     const passGap = Math.hypot(past.x - 54, past.z - 2.5);
     check('...where the lane runs on past the disc too', Math.abs(passGap - 3.5) < 1e-6 && past.x < 54,
       `${passGap.toFixed(2)} from its middle, at x ${past.x.toFixed(1)}`);
+    // The torn paper (`PAPER`): the ribbon it is drawn on has to hold every scrap at its steepest tilt and
+    // furthest off the middle, or the scrap is cut by the ribbon's edge; and stay inside the lane.
+    let reach = 0;
+    for (let step = 0; step <= 50; step++) {
+      const apart = step / 50;
+      const halfLen = Math.max(PAPER.least, (PAPER.pitch / 2 - 0.14) * (1 - apart) ** 1.15);
+      const turn = 0.5 * (0.12 + PAPER.tilt * apart);
+      const wide = (PAPER.wide + (PAPER.narrow - PAPER.wide) * apart) * 1.125;
+      reach = Math.max(reach, halfLen * Math.sin(turn) + wide * Math.cos(turn) + 0.175 * Math.min(1, apart * 2) + 0.08);
+    }
+    check('the torn paper route: every scrap fits on its ribbon, and the ribbon in the lane',
+      reach < PAPER.half && PAPER.half < 1.5 && PAPER.least * 2 < PAPER.pitch, `scraps reach ${reach.toFixed(2)} of ${PAPER.half}`);
   }
 
   check('the route band never re-shapes ahead of the taxi', drift < 0.05 && frames > 300,
@@ -21163,12 +21177,37 @@ let chopperOrder; // likewise
       copTraffic.policeCabMesh.getMatrixAt(index, m);
       return new THREE.Vector3().setFromMatrixScale(m).x;
     };
-    const cabbed = copTraffic.policeCars.filter((car) => cabScale(car.instanceIndex) > 0.99).length;
-    const civilianCabs = copTraffic.ambient.filter((car) =>
-      !car.police && !car.crashed && cabScale(car.instanceIndex) > 0).length;
-    check('every cop wears the white cab, and no civilian does',
-      cabbed === copTraffic.policeCars.length && civilianCabs === 0,
-      `${cabbed} of ${copTraffic.policeCars.length} cops, ${civilianCabs} civilians`);
+    // That cab is `?copcar=classic` now. A cop is the police car of geometry/copcar.js, a body mesh
+    // of its own with the white roof in it, so the cab is collapsed on everything.
+    const cabbed = copTraffic.ambient.filter((car) => !car.crashed && cabScale(car.instanceIndex) > 0).length;
+    check('no car wears the old white cab: the police car has its roof on', cabbed === 0, `${cabbed} cabs drawn`);
+    {
+      const scaleIn = (inst, index) => {
+        const m = new THREE.Matrix4();
+        inst.getMatrixAt(index, m);
+        return new THREE.Vector3().setFromMatrixScale(m).x;
+      };
+      const cop = copTraffic.classicMeshes.police;
+      const copWheels = copTraffic.classicDrawn.find((inst) => inst.name === 'carPoliceWheels');
+      const per = copTraffic.wheelsPerCar;
+      const wrong = copTraffic.ambient.filter((car) => !car.crashed && !car.skin && (
+        (scaleIn(cop, car.instanceIndex) > 0.99) !== Boolean(car.police)
+        || (scaleIn(copTraffic.mesh, car.instanceIndex) > 0.99) === Boolean(car.police)
+        || (scaleIn(copWheels, car.instanceIndex * per) > 0.99) !== Boolean(car.police)
+        || (scaleIn(copTraffic.wheelMesh, car.instanceIndex * per) > 0.99) === Boolean(car.police))).length;
+      check('every cop is drawn by the police car and its wheels, and no civilian is',
+        Boolean(cop && copWheels) && wrong === 0 && copTraffic.policeCars.length > 0,
+        `${wrong} cars on the wrong body or wheels, ${copTraffic.policeCars.length} cops`);
+      check('...and the pair is drawn to the whole fleet while a cop is out',
+        cop.count === copTraffic.ambient.length && copWheels.count === cop.count * per,
+        `${cop.count} bodies, ${copWheels.count} wheels, ${copTraffic.ambient.length} cars`);
+      // The numbers geometry/copcar.js repeats, because sim/traffic.js imports it.
+      const box = new THREE.Box3().setFromBufferAttribute(cop.geometry.attributes.position);
+      check('the police car is built to the ordinary car: its roof, its bar, its sides',
+        Math.abs(COP_ROOF_Y - CABIN_TOP) < 1e-9 && COP_BAR_X === COP_CABIN_X
+          && box.max.z < CAR_W / 2 + 0.2 && box.min.x > -CAR_LEN / 2 - 0.2 && box.max.x < CAR_LEN / 2 + 0.4,
+        `roof ${COP_ROOF_Y} against ${CABIN_TOP}, bar ${COP_BAR_X} against ${COP_CABIN_X}, x ${box.min.x.toFixed(2)}..${box.max.x.toFixed(2)}, z ${box.max.z.toFixed(2)}`);
+    }
     check('...and the cab stands proud of the glass it covers rather than on it',
       (() => {
         const cab = new THREE.Box3().setFromBufferAttribute(
@@ -22826,7 +22865,7 @@ let chopperOrder; // likewise
     }
     {
       // The easter egg (game/spook.js): the orb, the cops running from it, and catching one.
-      const { createSpook, orbSpots, SPOOK_TIME, SPOOK_PAY } = await import('../src/game/spook.js');
+      const { createSpook, orbSpots, SPOOK_PAY } = await import('../src/game/spook.js');
       const { SPOOK_COOL } = await import('../src/game/robbery.js');
       const { rob: hr, traffic: ht, boarded: [r] } = runEvent();
       const events = [];
@@ -22893,18 +22932,21 @@ let chopperOrder; // likewise
       cops[1].x = ht.taxi.x + 200;
       hr.update(1 / 60);
       check('...and is off the map once it is out of sight', !ht.policeCars.includes(cops[1]));
-      for (let f = 0; f < SPOOK_TIME * 60; f++) { put(30); tick(); }
-      check('then the rest get over it and come back for the taxi', ht.policeCars.length > 0
-        && cops.slice(2).every((c) => !c.spooked && !c.scared && c.siren && c.chase === 1));
-      for (let f = 0; f < 20 * 60; f++) { put(30); tick(); }
-      check('...and nobody is sent in place of the one that was eaten', ht.policeCars.length === cops.length - 1,
+      for (let f = 0; f < 60 * 60; f++) { put(30); tick(); }
+      check('a minute later the rest are still running, and nobody has been sent to help them', hr.state.spook
+        && ht.policeCars.length === cops.length - 2 && cops.slice(2).every((c) => c.spooked && c.scared && !c.siren),
         `${ht.policeCars.length} of ${cops.length}`);
+      for (const cop of cops.slice(2)) { cop.x = ht.taxi.x + 2; tick(); }
+      tick();
+      check('with the last one eaten it is over', !hr.state.spook && hr.state.cleared && !ht.policeCars.length);
+      for (let f = 0; f < 30 * 60; f++) tick();
+      check('...and no more are sent for the rest of the getaway', hr.state.active && !ht.policeCars.length && !r.hot);
       check('one orb a getaway', spook.state.taken && !spook.state.orb);
       check('and the light show is over with it', ['waves', 'motes', 'souls', 'shells'].every((name) => drawn(`spook-${name}`) === 0));
     }
     {
       // ...and with the traffic running, they really do get away from a taxi that is standing still.
-      const { rob: hr, traffic: ht } = runEvent();
+      const { rob: hr, traffic: ht, fares: hf, boarded: [hb] } = runEvent();
       for (let f = 0; f < 480; f++) { ht.update(1 / 60); hr.update(1 / 60); }
       ht.taxi.chompT = 0;
       let nose = 0;
@@ -22916,7 +22958,7 @@ let chopperOrder; // likewise
         && Math.abs(ht.taxiGroup.rotation.z) < 0.15, `nose ${nose.toFixed(2)}, then ${ht.taxiGroup.rotation.z.toFixed(2)}`);
       const range = () => ht.policeCars.filter((c) => c.spooked)
         .reduce((sum, c, _, all) => sum + Math.hypot(c.x - ht.taxi.x, c.z - ht.taxi.z) / all.length, 0);
-      hr.spook(6);
+      hr.spook();
       const from = range();
       for (let f = 0; f < 330; f++) { ht.update(1 / 60); hr.update(1 / 60); }
       // (Or are already most of the island away: the draw decides where the fleet is when it bites.)
@@ -22925,7 +22967,15 @@ let chopperOrder; // likewise
       const took = hr.spunOut(oiled);
       for (let f = 0; f < 60; f++) hr.update(1 / 60);
       check('...and one that spins on the oil while it runs does not come back for the taxi',
-        took && oiled.spunOut && !oiled.spooked && !oiled.siren && oiled.chase === 0);
+        took && oiled.spunOut && !oiled.siren && oiled.chase === 0);
+      hb.figure = { x: 0, z: 0, standing: null, settled: () => false, release() {} };
+      hf.state.fares.length = 0;
+      hr.update(1 / 60);
+      const arresting = hr.arrest.active();
+      check('dropping the robber off ends it: every cop back in its own paint', !hr.state.spook
+        && ht.policeCars.length > 0 && ht.policeCars.every((c) => !c.spooked && !c.scared));
+      hr.callOff();
+      check('a new shift calls off whatever is left, the arrest too', arresting && !ht.policeCars.length && !hr.arrest.active());
     }
   }
 }
@@ -24802,7 +24852,8 @@ let chopperOrder; // likewise
     // the road and lie still, nothing ends up under the ground, and the next cycle mends the arm.
     {
       const aScene = new THREE.Scene();
-      const bridge = createDrawbridge(aScene, makeRng(seed + 838));
+      const snaps = [];
+      const bridge = createDrawbridge(aScene, makeRng(seed + 838), { onSnap: (e) => snaps.push(e.arms) });
       if (!bridge?.stunt) check('the drawbridge builds for the arm snap', false);
       else {
         bridge.state.phase = 'closing';
@@ -24844,6 +24895,11 @@ let chopperOrder; // likewise
           peak > 1.3 && maxDz > 3 && under === 0 && still, `peak ${peak.toFixed(2)}, carried ${maxDz.toFixed(1)}, under ${under}, still ${still}`);
         check('...cleared away after a while, and the next cycle brings a new arm', gone && mended,
           `gone ${gone}, mended ${mended}`);
+        // What the combo is paid off: once an arm, counted from one again with the new pair.
+        bridge.stunt.knock(bridge.laneIds[1], { v: 20 });
+        bridge.stunt.knock(bridge.laneIds[0], { v: 20 });
+        bridge.stunt.knock(bridge.laneIds[0], { v: 20 });
+        check('...and each arm is told once, with how many are down this lift', snaps.join() === '1,1,2', snaps.join());
       }
       bridge?.dispose();
     }
@@ -26552,6 +26608,34 @@ let chopperOrder; // likewise
   check('the taxi beats red at 34 HP and not at 35, resting between, and stops when mended or wrecked',
     above === 0 && Math.max(...at) > 0.4 && lit > 0.2 && lit < 0.5 && Math.max(...mended) === 0 && red === 0,
     `peak ${Math.max(...at).toFixed(2)}, lit ${(lit * 100).toFixed(0)}% of the time`);
+
+  // The two reds: beats counted over the same three seconds, either side of a rear-end's 24 HP, and with
+  // the ram bar on, where that hit costs 12.
+  const beats = (hp, armor) => {
+    pTaxi.armor = armor;
+    pDamage.reset();
+    pTaxi.hp = hp;
+    pDamage.hit(1, 0.5);
+    reds(hp);
+    const run = reds(hp);
+    return run.filter((r, i) => i && r > 0.1 && run[i - 1] <= 0.1).length;
+  };
+  const counts = [beats(25, 0), beats(24, 0), beats(24, 1), beats(12, 1)];
+  check('the red beats fast once a rear-end would be the wreck: at 24 HP, or 12 behind the ram bar',
+    LAST_HIT * TAXI_HP === impactDamage(10.5) && counts[0] <= 4 && counts[1] >= 7 && counts[2] <= 4 && counts[3] >= 7
+      && counts[1] <= 9, // three a second is the photosensitivity limit
+    `beats in 3 s: ${counts.join(', ')}`);
+
+  // The bonnet, on a hit in the flank: shut above the smoke line and up from it.
+  const hoodAt = (hp, rearEnd = false) => {
+    pTaxi.armor = 0;
+    pDamage.reset();
+    pTaxi.hp = hp;
+    pDamage.hit(0.2, 1, { rearEnd });
+    return pDamage.hoodAngle() !== null;
+  };
+  check('any hit that leaves 60 HP or less pops the hood, and a rear-end pops it sooner',
+    !hoodAt(61) && hoodAt(60) && hoodAt(90, true));
 }
 
 // --- The bag piles and the garbage truck (game/garbage.js) --------------------------------------
@@ -27218,32 +27302,55 @@ let chopperOrder; // likewise
   check('break events: each comes round before any repeats, once a break, and never during a shift',
     new Set(seen).size === EVENTS.length && !again && ev.current() === null, seen.join(','));
 
-  // The lunch rush (game/lunchrush.js): offered on a corner, three pads on legal corners spread round
-  // town once the taxi reaches it, paid per pad plus the set; and binned, not charged, when cold.
+  // The lunch rush (game/lunchrush.js): offered at the joint; reaching it hands over to the drive-through, the
+  // orders load at the window and people turn up on legal corners all over town; the clock waits for the lot
+  // to let go; paid per order plus the set; and binned, not charged, when cold.
   {
     const lScene = new THREE.Scene();
     const pickup = allIntersections().find((sp) => offDutyCorner(sp));
-    const lunch = createLunchRush({ scene: lScene, rng: makeRng(seed + 798), pickup });
     const at = (sp) => intersectionCentre(sp.i, sp.j);
     const far = { x: 9999, z: 9999 };
     const kinds = (evs) => evs.map((e) => e.type);
+    const lunch = createLunchRush({ scene: lScene, rng: makeRng(seed + 798), pickup });
+    // From the offer to the taxi back on the road: the types seen, and the clock as the lot let go.
+    const visit = () => {
+      const seen = kinds(lunch.update(0.1, at(pickup), { open: true }));
+      lunch.order();
+      for (let t = 0; t < 1; t += 0.1) seen.push(...kinds(lunch.update(0.1, far, { lot: { holds: true, window: false } })));
+      for (let t = 0; t < 4; t += 0.1) seen.push(...kinds(lunch.update(0.1, far, { lot: { holds: true, window: true } })));
+      const held = lunch.state.clock;
+      lunch.update(0.1, far, { lot: { holds: false, window: true } });
+      return { seen: seen.join(), held };
+    };
     const offered = kinds(lunch.update(0.1, far, { open: true }));
-    const started = lunch.update(0.1, at(pickup), { open: true });
+    const { seen, held } = visit();
     const drops = lunch.state.drops.map(({ i, j }) => ({ i, j }));
     const legal = drops.every((d, k) => offDutyCorner(d, [pickup, ...drops.filter((_, n) => n !== k)])
-      && drops.every((o, n) => n === k || blockDistance(d, o) >= 2));
+      && blockDistance(d, pickup) >= 2 && drops.every((o, n) => n === k || blockDistance(d, o) >= 2));
     let paid = 0;
+    let giant = 0;
     for (const d of drops) {
       for (const e of lunch.update(0.1, at(d), { open: false })) paid += (e.value ?? 0) + (e.bonus ?? 0);
+      // Whoever has just been fed keeps their size through the throw and the dance.
+      for (let t = 0; t < 1; t += 0.1) {
+        lunch.update(0.1, far, { open: false });
+        for (const l of lunch.state.leaving) giant = Math.max(giant, l.pin.person.group.scale.x, l.pin.bag.group.scale.x);
+      }
     }
+    for (let t = 0; t < 4; t += 0.1) lunch.update(0.1, far, { open: false });
+    const gone = lunch.state.leaving.length === 0 && lScene.children.every((g) => !g.visible);
     lunch.update(0.1, far, { open: true });
-    lunch.update(0.1, at(pickup), { open: true });
+    visit();
     let cold = null;
-    for (let t = 0; t < COLD_SECONDS + 1 && !cold; t += 0.5) cold = lunch.update(0.5, far).find((e) => e.type === 'finished') ?? null;
-    check('lunch rush: offered at the joint, three legal spread pads, paid per bag plus the set, binned free when cold',
-      offered.join() === 'offered' && kinds(started).join() === 'started' && drops.length === BAGS && legal
-        && paid === BAGS * BAG_PAY + CLEAR_BONUS && cold && !cold.cleared && cold.bonus === 0 && lunch.state.phase === 'idle',
-      `${drops.map((d) => `${d.i},${d.j}`).join(' ')} paid $${paid}, cold ${JSON.stringify(cold)}`);
+    for (let t = 0; t < 200 && !cold; t += 0.5) cold = lunch.update(0.5, far).find((e) => e.type === 'finished') ?? null;
+    check('lunch rush: the drive-through loads five orders, people wait on legal spread corners, paid per order plus the set',
+      offered.join() === 'offered' && seen === ['reached', ...Array(BAGS).fill('loaded'), 'started'].join()
+        && drops.length === BAGS && legal && held === lunchSeconds(pickup, drops)
+        && paid === BAGS * BAG_PAY + CLEAR_BONUS && lunch.state.phase === 'idle',
+      `${drops.map((d) => `${d.i},${d.j}`).join(' ')} in ${held}s, paid $${paid}, saw ${seen}`);
+    check('lunch rush: the fed keep their size and leave, and a cold load is binned free',
+      giant <= 1.35 && gone && cold && !cold.cleared && cold.bonus === 0 && cold.cold === BAGS,
+      `largest ${giant.toFixed(2)}, all gone ${gone}, cold ${JSON.stringify(cold)}`);
   }
 
   // Santa (game/santarun.js): a present two or three blocks from the taxi; taken, the sleigh throws
@@ -27651,6 +27758,10 @@ let chopperOrder; // likewise
   // Beating a robo-taxi to its rider (the rider race) is a half step, like an overtake.
   check('snatching a robo-taxi\'s rider is Snatched!, a half step',
     comboValue('snatch')?.label === 'Snatched!' && comboValue('snatch').step === 0.5);
+
+  // The drawbridge's gate arms (main.js `onSnap`, on the first of a lift).
+  check('smashing a drawbridge gate arm is Gate Crasher, a half step',
+    comboValue('gate')?.label === 'Gate Crasher' && comboValue('gate').step === 0.5);
 
   m = createComboMeter();
   const stunt = m.land('stuntman');
@@ -29203,8 +29314,13 @@ for (const viewName of ['side', 'quarter']) {
     return { x: 18 * t, z: 0, yaw: on ? (deg * Math.PI) / 180 : 0, drifts: t >= 1 + seconds ? drifts : 0 };
   };
   const drifted = watch(3, slide(50, 0.6, 1));
+  const plain = watch(3, slide(50, 0.6, 0));
+  const late = watch(3, (t) => ({ ...slide(50, 0.6, 0)(t), drifts: t >= 1.95 ? 1 : 0, driftTier: 3, kickCharge: 2 }));
+  check('highlights: a drift that paid its boost beats one that did not, a longer chain beats both, and a kick just after the slide takes the plain one back',
+    plain.length === 1 && plain[0].kind === 'drift' && drifted.at(-1).score > plain[0].score
+    && late.at(-1).kind === 'boost' && late.at(-1).covers === late[0].peak && late.at(-1).score > drifted.at(-1).score, say(late));
   check('highlights: a paid drift counts, a normal corner\'s 10 degrees of slip does not',
-    drifted.length === 1 && drifted[0].kind === 'drift' && drifted[0].value === '50°'
+    drifted.length === 1 && drifted[0].kind === 'boost' && drifted[0].value === '50°'
     && watch(3, slide(10, 1, 0)).length === 0, drifted.map((m) => `${m.value} ${m.score.toFixed(2)}`).join());
   const drop = (t, clock) => [t, (s, now) => s.dropped(now, 24, clock)];
   const slidIn = watch(3, slide(50, 0.6, 1), null, { at: drop(1.4) });
@@ -29253,6 +29369,15 @@ for (const viewName of ['side', 'quarter']) {
   const best = pickBest(crowd);
   check('highlights: five close calls do not crowd out the one drift and the one jump',
     best.length === 4 && best.some((m) => m.kind === 'drift') && best.some((m) => m.kind === 'air'));
+  const jumps = planCuts([1, 2, 3, 4].map((k) => moment('air', 1.1, k * 5)));
+  check('highlights: four big jumps are two cuts and not four', new Set(jumps.map((c) => c.moment)).size === 2, `${jumps.length} cuts`);
+  const wreck = wreckMoment(60, 1.2, 30);
+  const laps = [[wreck], [moment('air', 1.1, 5), wreck], [...crowd, moment('boost', 1.5, 55), wreck], crowd, [moment('drop', 1.3, 5)]].map((l) => planCuts(l));
+  const long_ = laps.map((l) => l.reduce((sum, c) => sum + c.seconds, 0));
+  check('highlights: a lap is 5 to 10 seconds with the still at its end, however much there is to show',
+    long_.every((sec) => sec + END_HOLD > 5 && sec <= REEL_MAX + 1e-6 && sec + END_HOLD < 10), long_.map((v) => v.toFixed(1)).join());
+  check('highlights: a wreck that threw the driver is always the last cut, before its second angles',
+    laps.slice(1, 3).every((l) => l.at(-1).moment === wreck || (l.at(-1).tight && l.some((c) => c.moment === wreck))));
   const lifts = [];
   const shelf = createShelf({ lift: (from, to) => { lifts.push([from, to]); return { step: () => true, clip: {} }; } });
   shelf.add(moment('near', 1, 5));
@@ -29260,6 +29385,20 @@ for (const viewName of ['side', 'quarter']) {
   shelf.flush(9);
   check('highlights: a move cut short by the wreck ends where the run did, not in the fireball',
     lifts.length === 1 && lifts[0][1] === 5.3 && shelf.clips().length === 1, JSON.stringify(lifts));
+  const taped = [];
+  const last = createShelf({ lift: (from, to) => { taped.push([from, to]); return { step: () => true, clip: {} }; } });
+  last.add(wreckMoment(20, 0.9, 30));
+  last.flush(20.1);
+  const waits = last.pending() && last.clips().length === 0;
+  last.update(21);
+  const stillWaits = last.pending();
+  last.update(21.5);
+  const hurried = createShelf({ lift: (from, to) => { taped.push([from, to]); return { step: () => true, clip: {} }; } });
+  hurried.add(wreckMoment(20, 0.9, 30));
+  hurried.finish(20.8);
+  check('highlights: the wreck\'s clip waits for the driver to land, past the end of the run, and is cut short if asked for sooner',
+    waits && stillWaits && !last.pending() && last.clips().length === 1 && Math.abs(taped[0][1] - 21.35) < 1e-9
+    && hurried.clips().length === 1 && taped[1][1] === 20.8, JSON.stringify(taped));
   const chaseShelf = () => {
     const s = createShelf({ lift: () => ({ step: () => true, clip: {} }) });
     s.add(moment('near', 0.9, 5));

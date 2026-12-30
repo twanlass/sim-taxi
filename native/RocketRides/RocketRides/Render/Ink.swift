@@ -60,7 +60,7 @@ enum InkClass {
         if name == "garage-room-neon" { return card }   // a line down each side of so thin a tube left nothing of it lit
         if transparent && depthWrite != true { return 0 }
         if pools.contains(name) { return traffic }
-        if name == "carSirenHousing" || name == "carPoliceCab" { return cop }
+        if name == "carSirenHousing" || name == "carPoliceCab" || name == "carPolice" || name == "carPoliceWheels" { return cop }
         if name == "donut-sign" || name == "donut-order" { return outline }
         guard let top else { return cutout ? card : 0 }
         if top == "ground" { return ground }

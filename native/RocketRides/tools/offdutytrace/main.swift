@@ -98,12 +98,20 @@ for seed in [CITY_SEED, 11, 4242] {
     let lunch = LunchRush(rng: Rng(seed + 7411), pickup: pickup)
     var taxi = XZ(x: 3, z: -9)
     var log: [J] = []
+    // The drive-through, as far as the event sees it: four seconds in the lot, at the window from the second one on.
+    var visit: Double? = nil
     for plan in PLANS {
         drive(plan, &taxi, active: { lunch.active() }, offer: { lunch.offering() ? lunch.offerAt() : nil },
               aim: { lunch.nearestDrop($0).map { cornerFor($0.i, $0.j) } },
               step: { at, open, over in
-                  log = lunch.update(dt, at, open: open, taken: TAKEN, over: over).map { e in
+                  if visit != nil { visit! += dt }
+                  if !lunch.ordering() { visit = nil }
+                  let lot = (holds: visit.map { $0 < 4 } ?? false, window: visit.map { $0 > 1 } ?? false)
+                  var reached = false
+                  log = lunch.update(dt, at, open: open, taken: TAKEN, over: over, lot: lot).map { e in
                       switch e {
+                      case .reached: reached = true; return evJ("reached")
+                      case .loaded(let count): return evJ("loaded", Double(count))
                       case .offered: return evJ("offered")
                       case .withdrawn: return evJ("withdrawn")
                       case .started(let bags): return evJ("started", Double(bags))
@@ -111,12 +119,15 @@ for seed in [CITY_SEED, 11, 4242] {
                       case .finished(_, let bonus, _, let cold): return evJ("finished", bonus, cold)
                       }
                   }
+                  if reached && lunch.order() { visit = 0 }
                   return !log.isEmpty
               },
               shot: { at in
                   let s = lunch.state
                   emit([("lunch", .s(s.phase)), ("clock", .n(s.clock)), ("done", .i(s.delivered)), ("drops", .a(s.drops.map { spotJ($0.spot) })),
-                        ("label", str(lunch.label())), ("taxi", xz(at)), ("pins", .a(([lunch.offer] + lunch.pads).map(pinJ))), ("events", .a(log))])
+                        ("label", str(lunch.label())), ("taxi", xz(at)), ("pins", .a(([lunch.offer] + lunch.pads.map(\.pin)).map(pinJ))),
+                        ("bags", .a(lunch.pads.map { p in p.bag.visible ? .a([.n(p.bag.at.x), .n(p.bag.at.y), .n(p.bag.at.z), .n(p.bag.turn), .n(p.bag.scale)]) : J.null })),
+                        ("leaving", .i(s.leaving.count)), ("events", .a(log))])
               })
         if plan.over >= 0 { lunch.reset() }
     }

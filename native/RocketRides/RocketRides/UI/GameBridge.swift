@@ -79,7 +79,7 @@ final class GameDriveActions: GameUIActions {
     func shop() { game?.pressShop() }
     /// main.js `tapItem`: the item slot. It shakes for a no.
     func useItem() {
-        guard let game, let parts = game.parts, parts.item.id.flatMap({ partOf($0) })?.tap == true, parts.item.left == nil else { return }
+        guard let game, !game.shiftStrips.hidesControls, let parts = game.parts, parts.item.id.flatMap({ partOf($0) })?.tap == true, parts.item.left == nil else { return }
         if !parts.tapItem() { model.itemRefused += 1 }
     }
     /// The taps a run answers wherever they land, for a controller's press: past the crash replay, the
@@ -161,6 +161,7 @@ extension GameUI {
         guard preview == nil, let flow = game.flow else { return }
         actions = GameDriveActions(game: game, model: model)
         gameSound = GameSound(game: game)
+        ReelShare.shared.game = game
         game.crash?.reels?.onCut = { [weak self] moment in
             reelCuts += 1
             self?.model.reelCut = moment.map { .init(label: $0.label, value: $0.value, serial: reelCuts) }
@@ -176,6 +177,7 @@ extension GameUI {
         #if os(tvOS)
         deck.byPad = true       // Platform/Gamepad.swift works it
         #endif
+        deck.onCover = { [weak self] up in self?.model.driftPage = up }
         game.garageMenu = deck
         game.onGarage = { [weak self] up in self?.model.garage = up ? deck : nil }
         game.cutToBlack = { [weak self] atBlack in if self?.model.cut(atBlack) != true { atBlack() } }
@@ -289,6 +291,7 @@ extension GameUI {
                 model.paperCity = nil
                 model.paperPhoto = nil
                 model.reelFull = false
+                ReelShare.shared.reset()             // last run's video is not this one's
                 model.onScoreName = nil
             case .bodyClasses: model.hudAway = false
             case .labelsClear: model.clearPops()
@@ -423,9 +426,14 @@ extension GameUI {
             model.put(\.hudReady, !game.openingBusy && !(game.shell?.tutorialTalking ?? false) && !game.visitAway)
             model.put(\.pedalsReady, game.pedalsDue && !game.visitAway)
         }
+        game.titleWords?.scores = model.scoresRow
         game.titleWords?.show(model.screen == .title && model.titlePage == .menu && !model.titleTelling)
-        model.put(\.titleWords, model.titleUp ? game.titleWords?.boxes(target: game.camera.state.target, zoom: game.camera.viewZoom(),
-                                                                       width: size.width, height: size.height) : nil)
+        // Only while the title is up, and never cleared on the way out: TitleView fades for LEAVE_MS after Play, and a
+        // nil here put the flat menu and its shade up under that fade for half a second (seen in the simulator, #1129).
+        if model.titleUp {
+            model.put(\.titleWords, game.titleWords?.boxes(target: game.camera.state.target, zoom: game.camera.viewZoom(),
+                                                           width: size.width, height: size.height))
+        }
         game.titleWords?.pressed = model.titlePressed
         game.titleWords?.picked = model.titlePicked
         let s = fares.state
@@ -445,7 +453,12 @@ extension GameUI {
         model.put(\.heat, game.story?.heatShown().map { .init(fill: ($0.heat * 200).rounded() / 200, seen: $0.seen, scared: $0.scared) })
         model.put(\.item, game.parts?.item ?? PartsWire.Item())
         let aboard = game.fares?.carrying()
-        model.put(\.ride, aboard.map { .init(glyph: RiderGlyph.chip($0), color: UInt32(game.fares!.colorOf($0).dropFirst(), radix: 16) ?? 0xFFFFFF) })
+        model.put(\.ride, aboard.map { .init(glyph: RiderGlyph.chip($0), color: UInt32(game.fares!.colorOf($0).dropFirst(), radix: 16) ?? 0xFFFFFF, count: min(3, max(1, $0.party))) })
+        if RidePortrait.on {
+            let taxi = game.traffic.taxi
+            model.portrait.feed(aboard?.looks ?? [], yaw: taxi.yaw, speed: taxi.v, loco: game.boost.state.held && taxi.v > 6,
+                                air: airborneHeight(taxi), hp: taxi.hp ?? 0)
+        }
         if model.shiftDoneLive.card != game.shiftDone.card { model.shiftDoneLive.card = game.shiftDone.card }
         model.put(\.nearMissFeet, game.nearMiss.flatMap { $0.leaving ? nil : $0.feet })
         if model.shiftStartLive.card != game.shiftStart.card { model.shiftStartLive.card = game.shiftStart.card }

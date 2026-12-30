@@ -33,7 +33,7 @@ const { burgerSite } = await import('../src/city/burgerjoint.js');
 const { setTapSites, cornerFor } = await import('../src/game/fares.js');
 const { setHeightField } = await import('../src/game/sightline.js');
 const { createBreakEvents } = await import('../src/game/breakevents.js');
-const { createLunchRush } = await import('../src/game/lunchrush.js');
+const { createLunchRush, BAGS } = await import('../src/game/lunchrush.js');
 const { createSantaRun } = await import('../src/game/santarun.js');
 const { createWeatherTurn } = await import('../src/game/weather.js');
 
@@ -106,14 +106,30 @@ const TAKEN = [{ i: 1, j: 1 }, { i: 4, j: 3 }];
 
 for (const seed of [NATIVE_CITY, 11, 4242]) {
   const scene = new THREE.Scene();
-  const lunch = createLunchRush({ scene, rng: makeRng(seed + 7411), pickup });
-  const pins = scene.children.slice(0, 4);
+  const rush = createLunchRush({ scene, rng: makeRng(seed + 7411), pickup });
+  // The drive-through, as far as the event sees it: four seconds in the lot, at the window from the second one on.
+  let visit = null;
+  const lunch = {
+    ...rush,
+    update(step, taxi, o) {
+      if (visit !== null) visit += step;
+      if (!rush.ordering()) visit = null;
+      const events = rush.update(step, taxi, { ...o, lot: { holds: visit !== null && visit < 4, window: visit !== null && visit > 1 } });
+      if (events.some((e) => e.type === 'reached') && rush.order()) visit = 0;
+      return events;
+    },
+  };
+  // The order's pin, then the pads; each pad's order is a child of the scene beside it.
+  const pins = [scene.children[0], ...Array.from({ length: BAGS }, (_, k) => scene.children[1 + 2 * k])];
+  const bags = Array.from({ length: BAGS }, (_, k) => scene.children[2 + 2 * k]);
   const taxi = { x: 3, z: -9 };
   const shot = (events) => emit({
     lunch: lunch.state.phase, clock: lunch.state.clock, done: lunch.state.delivered, drops: lunch.state.drops.map((d) => [d.i, d.j]),
     label: lunch.label(), taxi: [taxi.x, taxi.z],
     pins: pins.map((g) => ({ up: g.visible, at: v(g.position), post: v(g.children[0].position), scale: g.getObjectByName('parcel-pad').scale.x })),
-    events: events.map((e) => [e.type, e.bags ?? e.value ?? e.bonus ?? 0, e.left ?? e.cold ?? 0]),
+    bags: bags.map((g) => (g.visible ? [...v(g.position), g.rotation.y, g.scale.x] : null)),
+    leaving: lunch.state.leaving.length,
+    events: events.map((e) => [e.type, e.bags ?? e.value ?? e.bonus ?? e.count ?? 0, e.left ?? e.cold ?? 0]),
   });
   for (const plan of PLANS) {
     drive(lunch, plan, () => { const d = lunch.nearestDrop(taxi); return d && cornerFor(d.i, d.j); }, shot, taxi, TAKEN);

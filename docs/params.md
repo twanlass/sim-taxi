@@ -123,17 +123,22 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?shiftdone=classic` | The end of a timed shift as the small "Shift 2 done!" card, instead of the green torn strips that count up its riders and money, and no Shop button through the break | | ported | [gameplay.md](gameplay.md#survival-waves) |
 | `?shiftstrips=classic` | A timed shift's start and end on the black screens, and no strip for a failed one, instead of the strips torn out of the newspaper | | ported | [gameplay.md](gameplay.md#survival-waves) |
 | `?frontpage=classic` | A run of timed shifts ends on the iris's black with the run-end card, instead of the front page of The Daily Fare | | ported | [gameplay.md](gameplay.md#the-front-page) |
+| `?buybutton=classic` | The garage's Buy button as a yellow pill that reads how much you are short. The default is the Shop button's torn yellow scrap, whose words go red when the total is over your cash | | ported | [gameplay.md](gameplay.md#the-garage-shop) |
+| `?driftpage=classic` | Buying the chrome wheels says nothing. The default is a page of The Daily Fare on the drift boost, once a run, in Joystick steering | | ported | [gameplay.md](gameplay.md#the-garage-shop) |
+| `?cardback=classic` | The backs of the Mystery Cards as plain navy with a yellow "?", instead of the hologram foil of the pack's price sticker | | ported | [gameplay.md](gameplay.md#the-garage-shop) |
 | `?shopbutton=classic` | The off-duty Shop button as a yellow pill with a black line round it, instead of a torn yellow scrap of the newspaper | | ported | [gameplay.md](gameplay.md#survival-waves) |
 | `?shopride=classic` | The Shop button goes through black straight into the garage, without the shot of the taxi driving in at the door | | ported | [gameplay.md](gameplay.md#survival-waves) |
 | `?nearmiss=classic` | A shift missed by one drop-off within reach ends like any other miss, without the slow motion that shows the taxi stopping just short of the ring and says how many feet it was | | ported | [gameplay.md](gameplay.md#survival-waves) |
 | `?wavebreak=classic` | Arcade survival without the break between waves: a 4 s beat with no new riders while every clock keeps running, a small "Shift N" pop instead of the clear and start cards, and no countdown on the HUD | | ported | [gameplay.md](gameplay.md#survival-waves) |
 | `?specialriders=classic` | Arcade's timed shifts without special riders: no group fares, thrill seekers or celebrities from shift 3 (same as `?special=off`) | `SPECIAL=off` | ported | [gameplay.md](gameplay.md#special-riders) |
 | `?riderpin=classic` | An ordinary rider in Arcade's timed shifts wears the pie, always full, instead of one green head | `RIDERPIN=` | ported | [gameplay.md](gameplay.md#special-riders) |
+| `?riderchip=classic` | The rider aboard as the flat green head (or heads, bolt, star) beside the stick, instead of a live portrait of them | | ported | [gameplay.md](gameplay.md#what-the-taxi-is-carrying) |
 | `?special=` | `group`, `thrill` or `celeb`: every rider from shift 1 (after the tutorial fare) is that special rider, one at a time, for testing; `off` turns special riders off | `SPECIAL=` | ported | [gameplay.md](gameplay.md#special-riders) |
 | `?breakevents=classic` | No world events in the breaks between Arcade's timed shifts (street race, bank robbery, lunch rush, Santa): the garage and nothing else | | ported | [gameplay.md](gameplay.md#survival-waves) |
 | `?breakend=classic` | The break between Arcade's timed shifts always runs its full 20 s, instead of ending when an off-duty event is over or the taxi leaves the garage with something bought | | ported | [gameplay.md](gameplay.md#survival-waves) |
 | `?raceoffer=classic` | In a break, the street racer's offer waits until they are within three blocks or on screen (default: up a second into the break, from anywhere) | | ported | [gameplay.md](gameplay.md#survival-waves) |
-| `?lunchrush=classic` | No lunch rush among the off-duty events: no three-order run from the burger joint | | ported | [gameplay.md](gameplay.md#survival-waves) |
+| `?lunchrush=classic` | No lunch rush among the off-duty events: no run of orders from the burger joint | | ported | [gameplay.md](gameplay.md#survival-waves) |
+| `?lunchdrive=classic` | The lunch rush's first build: driving onto the order takes three at once, with no drive-through visit, to three bare pads two to five blocks out on a flat 60 s, and packages stay up | | ported | [gameplay.md](gameplay.md#survival-waves) |
 | `?santaevent=classic` | No Santa's sleigh among the off-duty events at the holidays: no present to take, no sleigh, no snow called in for it | | ported | [gameplay.md](gameplay.md#survival-waves) |
 | `?story=classic` | Story and Arcade on the title, instead of the one Play that starts Arcade's shifts | | ported | [gameplay.md](gameplay.md#the-week) |
 | `?timedshift=classic` | Arcade survival on per-rider clocks instead of timed shifts: every rider has a patience pie that drains, a rider let go is a strike, three end the run, waves end on their quota rather than a two-minute clock, and the hidden tuner runs | | ported | [gameplay.md](gameplay.md#survival-waves) |
@@ -147,6 +152,7 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?donut=classic` | No donut shop: the corner shop it picks keeps a bare roof, and no cruiser parks outside | | ported | [city.md](city.md#the-donut-shop) |
 | `?graffiti=classic` | No graffiti: the skatepark, the river wall, the graveyard wall, the L's columns and the blind party walls stay bare | | ported | [city.md](city.md#graffiti) |
 | `?billboard=classic` | No rooftop billboards: the robo-taxi and Dub Burger roofs stay bare | | ported | [city.md](city.md#the-rooftop-billboard) |
+| `?robotaxiad=classic` | The robo-taxi billboard is the old lamp-lit paper poster, MONDAY, instead of the glowing AUTO MATE board with a car on it | | web only | [city.md](city.md#the-rooftop-billboard) |
 | `?crane=classic` | No construction crane: the mid-rise it stands on keeps a plain roof | | ported | [city.md](city.md#the-construction-crane) |
 | `?crane=shadow` | The crane's moving parts (jib, trolley, rope, beam) cast shadows too; by default only the storey and mast do | | n/a | [city.md](city.md#the-construction-crane) |
 | `?vetopen=word` | The vet's OPEN sign spells the word in red neon letters inside its blue frame, instead of one red bar | | n/a | [city.md](city.md#the-vet-clinic) |
@@ -163,12 +169,13 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?vehiclepaint=classic` | The plane, helicopters, boats, container ships and L train back on the plain flat material instead of the cars' paint | | ported | [rendering.md](rendering.md#every-other-vehicle) |
 | `?classics=classic` / `=0.3` | No convertibles or camper vans / that chance per car, capped at 0.5 (default 1 in 40) | #495 | ported | [traffic.md](traffic.md) |
 | `?damage=classic` | The taxi's damage ladder before the first-hit flash, grime and steam | #456 | ported | [gameplay.md](gameplay.md) |
-| `?critpulse=classic` | No red pulse on the taxi at critical health (34% or less), only the plume | | ported | [traffic.md](traffic.md) |
+| `?critpulse=classic` | No red pulse on the taxi at critical health (34% or less, and the fast one at 24% or less), only the plume | | ported | [traffic.md](traffic.md) |
 | `?wreck=flat` / `=classic` / `=quick` | The unlit ring of fire that was the default until 2026-10-20, the original fireball, or the quick cut. The default is `burn`: shaded fire, firelight on the road, the wrecks left burning | #398 | ported | [rendering.md](rendering.md#wreck--gameblastjs-gamewreckagejs) |
 | `?hits=classic` | Hits priced off closing speed alone with a 12 HP floor, every hit stalls the taxi, and the old damage lines (boot 67%, smoke 34%, plume 20%) instead of pricing by how square the hit lands, glances not stalling, and boot 80% / smoke 60% / plume 34% | | ported | [traffic.md](traffic.md#bumps-and-hit-points) |
 | `?bumpstop=classic` | After hitting a car the taxi keeps 45% of its speed and drives on into it, instead of stopping until the next press of Loco | | ported | [traffic.md](traffic.md) |
 | `?bumpresume=classic` | After a bump stalls the taxi it waits for a fresh press of Loco, instead of driving on by itself after 0.5s when Loco (or the gas) is still held | | ported | [traffic.md](traffic.md) |
 | `?capture=classic` | The old police rules: any patrol touch is "Busted!", a boosted hit on any cop is a full wreck, a getaway's cops never arrest. Default: hitting a cop costs HP like any car, and "Busted!" is being pinned by a chasing cop | #527 | ported | [gameplay.md](gameplay.md#getting-caught) |
+| `?copcar=classic` | The police car as the ordinary traffic sedan in blue under a white roof cap, with the ordinary wheels, instead of the lofted police car with white doors and the ram bar | | ported | [traffic.md](traffic.md#cop-cars-in-ambient-traffic) |
 | `?coplights=classic` | The patrol cop's bar swings red and blue while it patrols, instead of staying dark until it gives chase | | ported | [traffic.md](traffic.md#the-patrol-cruiser) |
 | `?standdown=classic` | A patrol cop that loses you goes dark and drives off the map, instead of going back on patrol | | ported | [traffic.md](traffic.md#the-life-of-a-patrol) |
 | `?cop=classic` | With `?capture=classic`: boosting into a cop is a bump rather than a full wreck | #466 | ported | [gameplay.md](gameplay.md) |
@@ -204,6 +211,7 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?titleintro=blur` | The title's city fades up out of black blurred, the menu fades in and then the blur clears, instead of a sharp city with only the menu fading in | | n/a | [gameplay.md](gameplay.md#the-title-screen) |
 | `?titleintro=classic` | The title menu and a sharp city are both on screen the moment the black lifts, with no fade at all | | ported | [gameplay.md](gameplay.md#the-title-screen) |
 | `?titlewords=classic` | The title's Play, Settings and Credits as a flat list down the left over a camera sliding across the city, instead of letters standing in its streets | | ported | [gameplay.md](gameplay.md#the-title-screen) |
+| `?titleanim=classic` | The title's words rise out of the road and sink back whole, instead of hopping out a letter at a time | | web only | [gameplay.md](gameplay.md#the-title-screen) |
 | `?titlecam=reel` | The title screen's backdrop jump cuts between landmarks (court, skatepark, L, burger joint) under the flat menu, and Play cuts to the depot | | n/a | [gameplay.md](gameplay.md#the-title-screen) |
 | `?titlecam=classic` | The flat menu, over one slow ellipse round the middle of the city | | ported | [gameplay.md](gameplay.md#the-title-screen) |
 | `?splashsound=classic` | The startup screen plays silent, as it first shipped, rather than with the landing, bounce and Loco sounds | | ported | [gameplay.md](gameplay.md#the-startup-screen) |
@@ -217,6 +225,7 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?statcount=classic` | The run-end stats' old pace: each value fades in with its label and rolls in 0.34s, in yellow, instead of appearing after the label lands and counting for 0.46s in white | | ported | [gameplay.md](gameplay.md#the-polaroid) |
 | `?runendfit=classic` | The run-end card at its old size: a bigger print and wider gaps, with no band held at the foot for "Tap to continue", which a five-row table then runs under on a phone | | ported | [gameplay.md](gameplay.md#the-polaroid) |
 | `?wreckstill=classic` | The run-end card with no picture on it: the iris closes and the card comes up with only the title and reason on its left, instead of a still of the frame the iris closed onto under them | | ported | [gameplay.md](gameplay.md#the-iris) |
+| `?reelshare=classic` | The highlight reel without its Share button | | ported | [gameplay.md](gameplay.md#sharing-the-reel) |
 | `?reel=classic` | The run-end card with only the still of the ending in its frame, instead of the run's highlights playing over it | | ported | [gameplay.md](gameplay.md#the-highlight-reel) |
 | `?iris=classic` | The run ending without the iris: the card comes straight up over the closing shot, with the polaroid of the ending over its title | | ported | [gameplay.md](gameplay.md#the-iris) |
 | `?gameover=classic` | The run-end card without the polaroid of the ending over its title, and with "Tap to continue" grey over the Play again slot instead of pulsing at the foot of the screen | | ported | [gameplay.md](gameplay.md#the-polaroid) |
@@ -316,7 +325,7 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?freestops=classic` | Joystick mode without driving into the stops: the drive-throughs and the garage only take the taxi on a tap, and the garage door stays shut until the visit | | ported | [gameplay.md](gameplay.md#steering) |
 | `?routelive=classic` | Joystick mode's route band stays fixed from the pickup rather than re-routing from the taxi as it drives | | ported | [gameplay.md](gameplay.md#steering) |
 | `?candycane=classic` | Santa's route band painted in the fare's clock colour like any other, not red and white candy cane stripes | | ported | [gameplay.md](gameplay.md#the-route-band-wears-it-too) |
-| `?pathline=classic` | The route drawn as a lane-wide glowing band with arrowheads, not one hand-painted wiggly line in the rider's color (the Drop-off path row in Settings, held) | | ported | [gameplay.md](gameplay.md#steering) |
+| `?pathline=classic` | The route drawn as a lane-wide glowing band with arrowheads, not a torn strip of yellow paper that falls apart toward the drop-off (the Drop-off path row in Settings, held) | | ported | [gameplay.md](gameplay.md#steering) |
 | `?routedir=classic` | Joystick mode's route band without the arrowheads flowing toward the drop-off | | ported | [gameplay.md](gameplay.md#steering) |
 | `?offmarkers=classic` | Joystick mode's off-screen arrows at the old size and 36px from the edge, rather than bigger and 72px in | | ported | [gameplay.md](gameplay.md#steering) |
 | `?creep=classic` | Joystick mode's stick does nothing to a car off the gas, instead of creeping it toward where the stick points | | ported | [gameplay.md](gameplay.md#steering) |
@@ -461,7 +470,7 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?painterly=classic` | Without the painterly pass at all: no road strokes even with `?roadstrokes=classic`, and no paved junction |
 | `?bloom=off` | No emissive bloom |
 | `?ink=off` / `=tone` / `=heavy` / `=yours` / `=quiet` / `=rush` | Holds one look of the comic-book ink (or none), over the Settings screen's Ink row, which sleeps meanwhile |
-| `?pathline=rider` / `=yellow` / `=band` | Holds one way of drawing the drop-off path, over the Settings screen's Drop-off path row, which sleeps meanwhile |
+| `?pathline=paper` / `=rider` / `=yellow` / `=band` | Holds one way of drawing the drop-off path, over the Settings screen's Drop-off path row, which sleeps meanwhile |
 | `?grade=<preset>` | Draw this load through one of the colour grade's bundled LUTs (`warm`, `cool`, `teal & orange` as `teal+%26+orange`, `faded film`, `bleach bypass`, `punchy`) without remembering it. See [rendering.md](rendering.md#colour-grade--gamecolorgradejs) |
 | `?grade=classic` | The neutral frame: no colour grade at all, as the game shipped before Tyler's look became the default. See [rendering.md](rendering.md#colour-grade--gamecolorgradejs) |
 | `?gradesat=<0..2>` | The colour grade's saturation for this load (1 is unchanged), on its own or with `?grade` |

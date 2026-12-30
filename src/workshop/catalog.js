@@ -197,7 +197,7 @@ export const CATALOG = [
   },
   {
     id: 'police', label: 'Police cruiser', kind: 'Vehicles',
-    source: 'src/sim/police.js · createPolice (body: carGeometry + policeCabGeometry)',
+    source: 'src/geometry/copcar.js · copCarGeometry (drawn by createPolice in src/sim/police.js)',
     build: () => {
       const cruiser = createPolice(new THREE.Group(), { lamps: false });
       // The shell is hidden until the cruiser is wearing a traffic car; on the bench it always is.

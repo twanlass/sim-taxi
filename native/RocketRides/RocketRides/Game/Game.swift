@@ -205,9 +205,24 @@ final class Game {
     var stick: StickVector?
     private(set) var brakeHeld = false
 
+    /// The shift strips take the controls off the screen, and what cannot be seen takes no input (main.js
+    /// `followControlsHidden`): the pedal comes up as they land and the stick reads as let go, a thumb's or a
+    /// pad's. One still held when the controls come back takes hold there.
+    private var controlsHidden = false
+    private var askedPedal: String?
+    private func followControlsHidden() {
+        if shiftStrips.hidesControls == controlsHidden { return }
+        controlsHidden.toggle()
+        movePedal(controlsHidden ? nil : askedPedal)
+    }
+
     /// The pedals, as main.js `holdLocoMode` / `holdBrake` take them: "gas", "brake" or nil. One
     /// thumb slides between the two, so pressing one lets go of the other.
     func setPedal(_ p: String?) {
+        askedPedal = p
+        movePedal(controlsHidden ? nil : p)
+    }
+    private func movePedal(_ p: String?) {
         if p == pedal { return }
         if p != nil && (flow?.parked() ?? false) { return }      // the title is up: pedalsLive() is false
         let taxi = traffic.taxi
@@ -287,7 +302,7 @@ final class Game {
             freeDrive = FreeDrive(
                 taxi: taxi,
                 stick: { [unowned self] in
-                    self.stick == nil || self.stick!.len < STICK_DEAD_ZONE || (self.flow?.parked() ?? false) ? nil : self.stick },
+                    self.stick == nil || self.stick!.len < STICK_DEAD_ZONE || self.controlsHidden || (self.flow?.parked() ?? false) ? nil : self.stick },
                 toScreen: { [unowned self] dx, dz in self.steerToScreen(dx, dz) },
                 live: { [unowned self] in taxi.pendingTarget == nil && !taxi.crashed && !(self.story?.race?.holdsTaxi() ?? false) },
                 assist: true, net: net, edges: g.edges, boxes: g.boxes, posts: g.posts, capsules: g.capsules,
@@ -374,7 +389,7 @@ final class Game {
             // The race from the tap to the line, the getaway to its drop-off, the garage from the door
             // in, and the off-duty events on a clock.
             o.errand = { [unowned self] in
-                (self.offDuty?.eventOn() ?? false) || (self.opening?.visiting() ?? false)
+                (self.offDuty?.eventOn() ?? false) || (self.offDuty?.arrestWatch ?? 0) > 0 || (self.opening?.visiting() ?? false)
             }
             // main.js `clockHeld`: a rider a robo-taxi has locked on to keeps their clock.
             o.clockHeld = { [unowned self] in self.robotaxis?.claimOf($0) != nil }
@@ -422,7 +437,9 @@ final class Game {
                 drawbridge = Drawbridge(net: net)
                 if let drawbridge { setBridgeStunt(drawbridge.stunt) }
                 // main.js `onSnap`: a pole going, not a trestle — the crash, half a smash's shake, a puff.
-                drawbridge?.onSnap = { [unowned self] x, z, dir in
+                drawbridge?.onSnap = { [unowned self] x, z, dir, arms in
+                    // The first arm of a lift is a half step on the meter.
+                    if arms == 1 && !(self.fares?.state.gameOver ?? false) { self.shell?.landCombo("gate") }
                     self.onSound?(.armSnap)
                     self.camera.kickShake(0.55)
                     self.fx?.dust.burst(x, z, dir > 0 ? -Double.pi / 2 : Double.pi / 2, 8, 0.6)
@@ -499,7 +516,8 @@ final class Game {
             // (`-depotcall 1` keeps the line forced, for a still).
             if let errands, let shell {
                 if !UserDefaults.standard.bool(forKey: "depotcall") { shell.canRepair = { errands.canRepair() } }
-                shell.holdsTaxiInLot = { errands.burgerHoldsTaxi() }
+                // Not on the lunch rush's visit: the words would sit over the orders coming out of the window.
+                shell.holdsTaxiInLot = { [unowned self] in errands.burgerHoldsTaxi() && !(self.offDuty?.lunch?.ordering() ?? false) }
             }
         }
     }
@@ -596,7 +614,8 @@ final class Game {
             own.put((parts?.named ?? []).map { (id: $0, level: 1) })
             let worn = own.wearOut("bench \(no)")
             room.open(ShopVisit(cash: 600, parts: own.parts(), offer: show(own.offer("bench \(no)", rng)), health: 0.5, flat: nil, worn: worn),
-                      ShopTill(onPay: { own.fit($0) }, onReroll: { _ in show(own.reroll(rng)) }, onLeave: visit, onFail: {}))
+                      ShopTill(onPay: { own.fit($0) }, onReroll: { _ in show(own.reroll(rng)) }, onLeave: visit, onFail: {},
+                               onLesson: { $0.contains("tyres") && UserDefaults.standard.string(forKey: "driftpage") != "classic" }))
         }
         visit()
     }
@@ -606,6 +625,7 @@ final class Game {
         shopOpen = true
         onSound?(.still)
         var inside = till
+        inside.onLesson = { [unowned self] in parts?.driftLesson($0) ?? false }
         inside.onLeave = { [unowned self] in
             self.shopOpen = false
             self.onGarage?(false)
@@ -627,7 +647,8 @@ final class Game {
                         burger: data.burger, gas: data.gas, foodPickups: data.foodPickups)
         e.board = Errands.Board(
             money: { fares.state.money }, delivered: { fares.state.delivered }, over: { fares.state.gameOver },
-            concealed: { fares.concealed() }, fareSpots: { fares.occupiedSpots() },
+            // main.js `lunchHasBoard`: no packages from the lunch rush's offer to its last bag.
+            concealed: { [unowned self] in fares.concealed() || (self.offDuty?.lunchHasBoard() ?? false) }, fareSpots: { fares.occupiedSpots() },
             charge: { fares.charge($0) }, credit: { fares.credit($0) }, riding: { fares.carrying() != nil },
             directRider: {
                 if let riding = fares.carrying(), !riding.veiled, !riding.hot { fares.markDirected(riding, pop: false) }
@@ -729,7 +750,7 @@ final class Game {
             // way out); its combo step, its fuel, the shake and the dust are Game/SmashPay.swift's.
             rw.onSmash { [unowned self] e in
                 self.onSound?(.roadworkSmash(stunt: !e.exit && !(self.fares?.state.gameOver ?? false)))
-                if !e.exit, let crash = self.crash { crash.reels?.spotter.smashed(crash.simClock, "Roadworks", self.traffic.taxi.v, 0.7) }
+                if !e.exit, let crash = self.crash { crash.reels?.spotter.smashed(crash.simClock, "Roadworks", self.traffic.taxi.v, 0.5) }
                 self.smashPay.roadworkSmash(e)
             }
             // For stills (`-close`): where the zone went and where its crew stands.
@@ -1264,6 +1285,7 @@ final class Game {
             if !shiftStrips.isUp(.failed) { shiftStrips.reset() }
         }
         stepStrips(wallDt * 1000)
+        followControlsHidden()
         if story?.frozen(wallDt) == true {                   // story: the robber's line, the bank job's cut, the racer's question (L9185-9214)
             onSound?(.still)
             return
@@ -1282,6 +1304,7 @@ final class Game {
             parts?.trail.wipe()
             // And a crew has been round the hydrants.
             hydrants?.restore()
+            if shiftStart.scale() == 0 || shiftStrips.isUp(.next) { story?.callOffPolice() }
             onSound?(.still)
             return
         }
@@ -1549,6 +1572,7 @@ final class Game {
         guard let fares, !fares.state.gameOver, !(flow?.parked() ?? false) else { return false }
         if story?.tap(ndc) == true { return true }   // story: the racer (L4922-4925, L4962)
         let r = camera.ray(ndc)
+        if let offDuty, offDuty.lunchHit(r.point, r.look), offDuty.startLunch() { onSound?(.haptic("pick")); return true }
         var hit = pickFare(fares, at: r.point, viewDir: r.look)
         let errandHits = errands?.hits(at: r.point, look: r.look) ?? []
         var parcel = errandHits.first { !$0.drawn }
@@ -1565,7 +1589,11 @@ final class Game {
         } else if standDepth == nil {
             return false
         }
-        if pickBuilding { return true }
+        // The joint, while the lunch rush is offered there: the one building a tap sends the taxi to.
+        if pickBuilding {
+            if building?.kind == "burger", offDuty?.startLunch() ?? false { onSound?(.haptic("pick")) }
+            return true
+        }
         // **A tap on the taxi honks it** (L4940-4954), and the car flashes the way a tapped rider
         // does: the picker takes the nearest hit, so the taxi wins only over a pin behind it. Not
         // while the opening runs: a tap there is the skip.
@@ -1682,9 +1710,11 @@ final class Game {
         // paintRouteBand (L4545): the directed job's urgency colour, or the taxi's yellow.
         // Santa's trip is a candy cane, its stripes multiplied into a white band.
         let candy = CANDY_BAND && (fares.job()?.santa ?? false)
-        routeLine.setPaint(DropPath.look != "band")
+        routeLine.setPaint(DropPath.paint)
         routeLine.setCandy(candy)
         if candy { routeLine.setColor("#FFFFFF") }
+        // The paper is always yellow; the disc it runs to still wears the rider's own colour.
+        else if drawnPath == "paper" { routeLine.setColor(PAPER_ROUTE) }
         // The line is always the rider's aboard. `directed` marks only the special ones here (the pickup event), so
         // by it alone an ordinary rider's line came out the fallback yellow over a green disc; the old band keeps that.
         else if let job = fares.directed() ?? (drawnPath == "band" ? nil : guide.rider) { routeLine.setColor(fares.colorOf(job)) }
@@ -2049,8 +2079,8 @@ extension Traffic {
             for w in 0..<truckFrontCount { out.append((.truckWheels, i * truckFrontCount + w)) }
             for e in 0..<2 { out.append((.truckBumpers, i * 2 + e)) }
         } else {
-            for m in [Mesh.cars, .carConvertible, .carWestfalia, .carConvertibleInterior, .carSirenHousing, .carPoliceCab] { out.append((m, i)) }
-            for w in 0..<frontCount { out.append((.carWheels, i * frontCount + w)) }
+            for m in [Mesh.cars, .carConvertible, .carWestfalia, .carConvertibleInterior, .carSirenHousing, .carPoliceCab, .carPolice] { out.append((m, i)) }
+            for w in 0..<frontCount { out.append((.carWheels, i * frontCount + w)); out.append((.carPoliceWheels, i * frontCount + w)) }
             for e in 0..<2 { out.append((.carBumpers, i * 2 + e)) }
         }
         return out
