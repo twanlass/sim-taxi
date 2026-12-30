@@ -5990,6 +5990,11 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
   }
   const rider = fares.carrying();
 
+  // A shift that brings no packages (shiftplan.js) puts none out, however overdue one is.
+  parcels.state.nextSpawnAt = -Infinity;
+  for (let n = 0; n < 120; n++) parcels.update(1 / 60, cTraffic.taxi, { fareSpots: fares.occupiedSpots(), delivered: 9, rate: 0 });
+  check('no package comes out in a shift that brings none', parcels.state.parcels.length === 0, `${parcels.state.parcels.length} out`);
+
   // Force a package onto the board next to the taxi and drive into it. `delivered` is faked past
   // PARCEL_MIN_DELIVERED so the spawn gate opens — this is testing the cargo slot, not the gate.
   parcels.state.nextSpawnAt = -Infinity;
@@ -27593,14 +27598,14 @@ let chopperOrder; // likewise
     atThree === 3 && atOne === 1, `${atThree} on at fleet 3, ${atOne} left at fleet 1`);
   for (const c of sRobos.cars()) sTraffic.retireGuest?.(c);
 
-  // Arcade's shifts (SHIFT_PLAN, SHIFT_ROBOS): two on their own in shift 4, a shift off, then more up
+  // Arcade's shifts (SHIFT_PLAN, SHIFT_ROBOS): two on their own in shift 4, two shifts off, then more up
   // to the cap, each shift quicker (never past a car's cruise) and halting shorter at the stops.
-  const plan = [1, 3, 4, 5, 6, 7, 8, 20].map(shiftRobos);
+  const plan = [1, 3, 4, 5, 6, 7, 8, 9, 20].map(shiftRobos);
   const on = plan.filter((p) => p.count > 0);
   const counts = plan.map((p) => p.count).join(',');
   const keener = on.every((p, k, a) => k === 0 || (p.pace >= a[k - 1].pace && p.dwell <= a[k - 1].dwell));
-  check('shift robos: alone in shift 4, off for 5, then more and keener, capped',
-    counts === '0,0,2,0,2,3,3,4' && keener && plan[7].pace <= SHIFT_ROBOS.paceMax + 1e-9
+  check('shift robos: alone in shift 4, off for 5 and 6, then more and keener, capped',
+    counts === '0,0,2,0,0,2,3,3,4' && keener && plan[7].pace <= SHIFT_ROBOS.paceMax + 1e-9
     && plan[7].pace > plan[2].pace && plan[7].dwell < plan[2].dwell,
     `counts ${counts}, pace ${plan.map((p) => p.pace.toFixed(2)).join('/')}, dwell ${plan.map((p) => p.dwell.toFixed(2)).join('/')}`);
 
@@ -27611,7 +27616,7 @@ let chopperOrder; // likewise
     for (let step = 0; step < 120; step++) pTraffic.update(1 / 60);
     const pFares = createFareSystem(makeRng(seed + 821), sScene, { race: () => true });
     pFares.state.delivered = 1;
-    let shift = 6;
+    let shift = 7;
     let offDuty = false;
     const pRobos = createRoboTaxis({
       rng: makeRng(seed + 822), scene: sScene, traffic: pTraffic, fares: pFares, race: () => true,
@@ -27651,13 +27656,13 @@ let chopperOrder; // likewise
       out.stealable = pFares.stealable().includes(fare);
       out.notAtDrop = !(fare.pickup.i === dropoff.i && fare.pickup.j === dropoff.j);
     }
-    // They arrive ENTER_GAP apart, so give the rest of shift 6's fleet time to come on.
-    let onAtSix = 0;
-    for (let step = 0; step < 60 * 40; step++) { tick(); onAtSix = Math.max(onAtSix, pRobos.cars().length); }
+    // They arrive ENTER_GAP apart, so give the rest of shift 7's fleet time to come on.
+    let onAtSeven = 0;
+    for (let step = 0; step < 60 * 40; step++) { tick(); onAtSeven = Math.max(onAtSeven, pRobos.cars().length); }
     check('robo spill: a rammed robo-taxi drops its rider on a kerb nearby, back on the board on the same trip',
-      onAtSix === 2 && Math.abs(pace - shiftRobos(6).pace * paceStyle) < 1e-9 && out.rode && out.disabled && out.emptied && out.offBoard
+      onAtSeven === 2 && Math.abs(pace - shiftRobos(7).pace * paceStyle) < 1e-9 && out.rode && out.disabled && out.emptied && out.offBoard
       && out.landed != null && out.landed < 2.8 && out.event && out.waiting && out.d < 20 && out.stealable && out.notAtDrop,
-      `${onAtSix} on at shift 6 (pace ${pace?.toFixed(2)}), ${JSON.stringify(out)}`);
+      `${onAtSeven} on at shift 7 (pace ${pace?.toFixed(2)}), ${JSON.stringify(out)}`);
     // Off duty: nobody claimed and nobody taken while the break runs.
     offDuty = true;
     const stolenBefore = pRobos.state.stolen;

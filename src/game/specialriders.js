@@ -31,8 +31,8 @@ import { firstShift, planned } from './shiftplan.js';
  * **When:** from shift SPECIAL_FROM_SHIFT, the first rider to spawn once SPECIAL_AFTER seconds of
  * the shift have gone is special, up to `perShift` of them a shift and never two on the board at
  * once (wave game map: "one per shift, then more"; "add one new thing per shift, never two").
- * How many is the shift plan's (shiftplan.js): shift 3 is about nothing else, 4 has none, and they are
- * back from 5. Which kind is a draw over KINDS that never repeats the last one, and goes through all
+ * How many is the shift plan's (shiftplan.js): shift 3 is about nothing else, 4 and 5 have none, and they are
+ * back from 6. Which kind is a draw over KINDS that never repeats the last one, and goes through all
  * three before a shift sees one again, off this module's own stream so
  * handing them out does not reshuffle where riders spawn.
  *

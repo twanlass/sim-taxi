@@ -659,7 +659,13 @@ final class Game {
             })
         // `-parcel 1`: the courier's gate opened at once, as shot mode's `untilParcel` does
         // (`delivered` faked past PARCEL_MIN_DELIVERED), for a still of a package on its pad.
-        if UserDefaults.standard.bool(forKey: "parcel") { e.board.delivered = { max(9, fares.state.delivered) } }
+        if UserDefaults.standard.bool(forKey: "parcel") { e.board.delivered = { max(9, fares.state.delivered) } } else {
+            e.board.parcelRate = { [unowned self] in    // main.js `parcelRate`: a timed shift's own
+                guard let flow = self.flow, flow.wavesOn(), flow.waves.timed else { return 1 }
+                // The break goes by the shift behind it: `wave` has already moved on.
+                return Double(ShiftPlan.planned(.parcels, flow.waves.state.wave - (flow.waves.breakLeft(fares.state.elapsed) > 0 ? 1 : 0)))
+            }
+        }
         e.hooks = Errands.Hooks(
             freeActive: { [unowned self] in self.freeDrive?.active() ?? false },
             getaway: { [unowned self] in self.story?.getaway() ?? false },
