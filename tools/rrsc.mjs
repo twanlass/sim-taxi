@@ -775,6 +775,8 @@ export function swapSubtree(dump, part, name, { worn = false } = {}) {
     }
     const node = h.nodes[inKit.get(id)];
     Object.assign(node, { position: src.position, quaternion: src.quaternion, scale: worn ? node.scale : src.scale });
+    // The taxi's shell says where its rear wheels start, and the app folds away everything after that.
+    if (src.bodyCount != null) node.bodyCount = src.bodyCount;
     if (node.draw == null) return;
     const d = fresh[src.draw - draws];
     // All of the new draw but where it hangs: the look can change as well as the shape.

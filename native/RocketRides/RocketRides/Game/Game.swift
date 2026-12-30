@@ -2070,9 +2070,11 @@ extension FareSystem: RunFares {
 extension Traffic {
     /// Every (pool, slot) a car's body is drawn at by `writeAmbient`/`writeWreckShell`: the body
     /// meshes, the wheels, the bumpers and, for a car, the police cab and siren housing. The lamps
-    /// are left out: their level already carries a fade (`skinLamps`).
+    /// are left out: their level already carries a fade (`skinLamps`). None for a guest, which has no slot:
+    /// its owner fades its wreck (Game/GuestWreck.swift). Fading slot -1 crashed the app on every guest crushed.
     func slotsOf(_ car: Car) -> [(Mesh, Int)] {
         let i = car.instanceIndex
+        guard i >= 0 else { return [] }
         var out: [(Mesh, Int)] = []
         if car.isTruck {
             out += [(.trucks, i), (.truckBoxes, i)]
