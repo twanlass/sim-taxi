@@ -422,8 +422,47 @@ function shellGeometry(T) {
   const bars = Math.max(2, Math.round(T.grille / 0.09));
   for (let i = 0; i < bars; i++) parts.push(box(0.03, 0.03, 0.66, 1.725, gy + ((i + 0.5) / bars - 0.5) * T.grille, 0, 'bumperChrome'));
   parts.push(rod(0.07, 0.3, 'x', -1.76, 0.6, -0.38, 'bumperChrome'));
+  parts.push(...undersideParts(T));
   for (const e of [1, -1]) if (T.seam > 0.003) parts.push(paint(seamGeometry(T, lidShape(T, e)), 'taxiTrim'));
   return merge(parts);
+}
+
+/**
+ * What a barrel roll shows (Tyler, 2026-12-30: "right now it has a plain yellow belly lol"): a dark floor with the
+ * running gear hung off it. Part of the shell, so it is no draw of its own.
+ *
+ * Few and fat, for the car is 40 px long when it rolls: a steel gearbox and shaft down the middle, an axle across
+ * each pair of wheels, and a bright exhaust down one side into a muffler ahead of the tailpipe. Nothing hangs
+ * under 0.4, where the sills hide it from the street camera while the car is on its wheels. The hot rod's side pipes
+ * leave from beside the gearbox, and the monster wheels' own axles hang well below all of it.
+ */
+function undersideParts(T) {
+  const parts = [];
+  const hub = T.stockR;
+  const iron = 'partIron';
+  // The floor: down the middle, and out to the sills between the wheels.
+  parts.push(box(3.24, 0.03, 0.98, 0, SILL - 0.005, 0, 'taxiTrim'));
+  for (const s of [-1, 1]) parts.push(box(0.64, 0.03, 0.32, 0, SILL - 0.005, s * 0.65, 'taxiTrim'));
+  // The sump, the bell housing tapering back to the gearbox's tail, the shaft, and a joint at each end of it.
+  parts.push(block(0.5, 0.24, 0.44, 0.05, 1.32, 0.6, 0, 'partBlock'));
+  const lathe = (profile, name) => paint(new THREE.LatheGeometry(profile.map((p) => V2(...p)), 14)
+    .rotateZ(PI / 2).translate(0, 0.61, 0), name);
+  // [radius, ahead of the middle of the car], and a turn of the lathe stands them along -x.
+  parts.push(lathe([[0.001, -0.8], [0.23, -0.8], [0.23, -0.7], [0.15, -0.5], [0.14, -0.24], [0.17, -0.22], [0.17, -0.16], [0.1, -0.1], [0.075, 0.04], [0.001, 0.04]], 'partBlock'));
+  parts.push(rod(0.05, 0.9, 'x', -0.42, 0.6, 0, 'partSteel', FINISH.METAL, 10));
+  // The axles, hub to hub, with the back one's differential.
+  for (const x of [-AXLE, AXLE]) parts.push(rod(0.06, 2 * (HALF_W + T.proud - T.tread) + 0.06, 'z', x, hub, 0, iron, FINISH.METAL, 10));
+  parts.push(paint(new THREE.SphereGeometry(0.19, 14, 10).scale(1, 0.9, 1.05).translate(-AXLE, hub, 0), 'partBlock'));
+  // A leaf spring either side of it, red as the monster wheels' coils are: in iron they were lost on the floor.
+  for (const s of [-1, 1]) {
+    parts.push(tube([[-0.5, 0.67, s * 0.42], [-0.75, 0.56, s * 0.42], [-AXLE, 0.51, s * 0.42], [-1.22, 0.56, s * 0.42], [-1.47, 0.67, s * 0.42]], 0.045, 'partRed', 6, 8));
+  }
+  // The exhaust: off the motor, through a converter, over the axle, and into the muffler the tailpipe comes out of.
+  parts.push(tube([[1.1, 0.62, -0.2], [0.85, 0.6, -0.29], [0.5, 0.59, -0.3], [-0.6, 0.59, -0.3], [-0.85, 0.68, -0.28], [-1.12, 0.67, -0.25], [-1.3, 0.6, -0.2]], 0.05, 'bumperChrome', 8, 20));
+  parts.push(block(0.42, 0.17, 0.22, 0.06, 0.2, 0.59, -0.31, 'bumperChrome'));
+  parts.push(rod(0.13, 0.72, 'z', -1.4, 0.59, -0.04, 'bumperChrome', undefined, 14));
+  parts.push(tube([[-1.45, 0.6, -0.38], [-1.55, 0.6, -0.38], [-1.66, 0.6, -0.38]], 0.055, 'bumperChrome', 8, 3));
+  return parts;
 }
 
 /** A round chrome mirror on the flank at side `s`. */

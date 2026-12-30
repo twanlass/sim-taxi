@@ -408,6 +408,16 @@ const scriptsSource = {
       { at: [X(2), Z(3)], within: 6, aim: null, pedal: null },
     ]),
   },
+  // A flick round the car ahead (`PASS_STILL`): one lane over, by it and back, and again round the next.
+  passcar: {
+    seconds: 14,
+    start: { x: X(0) + 4.75, z: Z(4) + 2.25, yaw: 0, v: 16 },
+    cars: [{ k: 0, d: 0, i: 2, j: 4, back: 8 }, { k: 1, d: 0, i: 4, j: 4, back: 9 }],
+    steps: [
+      { t: 0, aim: E, pedal: 'gas' }, { t: 0.5, aim: 25 }, { t: 0.7, aim: E },
+      { t: 3.4, aim: 25 }, { t: 3.6, aim: E }, { t: 6, aim: null }, { t: 6.4, aim: -30 }, { t: 6.6, aim: null },
+    ],
+  },
   // The bridges' railings (`RAIL_WALL`): onto the west arch off the bank road, a push late and wide
   // into its corner, across with the nose into the railing, off the far end into the bank road's
   // turn; then up the east arch the same way, from the other bank.
@@ -475,6 +485,18 @@ const scriptsSource = {
     { back: 16, v: 18 }, { rig: 1, back: 20, v: 30, off: 1.6 }, { back: 12, v: 24, yaw: 168, off: -1.4 }, { rig: 1, back: 10, v: 26, kick: [1.5, 31] },
     { back: 6, v: 3, pedal: null }, { back: 16, v: 22, off: -3.4 }, { rig: 1, back: -5, off: -5, v: 14, yaw: -90 }, { back: 14, v: 26, yaw: 150, off: -4 },
   ]),
+  // The river walk's corners cut over the grass (`CUT_FROM`): early pushes for three bridges, off both banks.
+  bankcuts: {
+    seconds: 24,
+    start: { x: X(4) + 20.5, z: 30, yaw: Math.PI, v: 16 },
+    steps: [[4, 1, 6], [2, 1, 4], [1, 1, 9], [1, -1, 6], [2, -1, 3], [4, -1, 9]].flatMap(([i, bank, early], k) => {
+      const x = X(i) + bank * (4.5 + early + 10);
+      return [
+        { t: k * 4, place: { x, z: bank > 0 ? 30 : -6.7, yaw: bank > 0 ? Math.PI : 0, v: 16 }, aim: bank > 0 ? W : E, pedal: 'gas' },
+        { t: k * 4 + 0.62, aim: bank > 0 ? N : S },
+      ];
+    }),
+  },
   // The wheel taken away and handed back: a scripted route's hold (`live` false, the traffic model
   // drives the taxi down its lane), then a cut scene's (`staged`), each picked up again on the stick.
   handoff: {
@@ -518,7 +540,7 @@ function jumps(list) {
 function ramps(list) {
   const plan = JSON.parse(readFileSync(GAME, 'utf8')).rampTrucks;
   const steps = list.flatMap(({ rig = 0, back, off = 0, v, yaw = W, pedal = 'gas', kick = null }, k) => {
-    const p = plan[rig];
+    const p = plan[rig % plan.length];
     return [{ t: k * 5, place: { x: p.x - p.dx * back - p.dz * off, z: p.z - p.dz * back + p.dx * off, yaw: (yaw * Math.PI) / 180, v }, aim: yaw, pedal,
       ...(kick && { kick }) }, { t: k * 5 + 4, pedal: null, aim: null }];
   });
