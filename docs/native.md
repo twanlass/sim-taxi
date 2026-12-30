@@ -3729,7 +3729,8 @@ holidays. `tools/kit.mjs` grafts it from its first holiday city, so a full bake 
 and the streets and bridges they may stand in are baked for the app's one city as `letters` in opening.json
 (`tools/openingstate.mjs`): re-run that after moving anything that stands in the road, the parked ramp truck included.
 The word under the shift bar is `UI/LetterWordView.swift`, fed by `OffDuty.letterRow`. `offdutytrace` runs the hunt on the
-same three seeds: identical events, worst number 5e-13 apart (2026-12-30). The view has never been compiled or seen.
+same three seeds: identical events, worst number 5e-13 apart (2026-12-30). Compiled for iPhone and Apple TV and played
+in the iPhone simulator that day (offer, four letters); the bridge jump, the bonus and the time-out are not seen there.
 
 **Checked in the cloud, not on a phone.** `tools/offdutytrace.mjs` drives the lunch rush and Santa, the shuffle and the snow
 called in for Santa on three seeds, taken, left to run out, never taken and cut off by the run's end: 1.5 million

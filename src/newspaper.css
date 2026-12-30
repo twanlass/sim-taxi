@@ -388,13 +388,13 @@ body.strips-up :is(#pause, #item-slot, #rider-finder-stack, #taxi-finder) { poin
 /* The letter hunt's word (game/letterword.js): a ransom note under the shift bar, faint until a letter is in. */
 #letter-word[hidden] { display: none; }
 #letter-word {
-  position: absolute; top: calc(var(--hud-row) + 4px); left: calc(50vw - var(--hud-side) - var(--safe-left));
+  position: absolute; top: calc(var(--hud-row) + 8px); left: calc(50vw - var(--hud-side) - var(--safe-left));
   translate: -50% 0; display: flex; gap: 4px; pointer-events: none; transition: opacity 0.2s ease;
 }
 @media (max-width: 639px) { #letter-word { top: calc(var(--hud-row) + 52px); } }
 #letter-word.is-leaving { opacity: 0; }
 .letter-scrap {
-  position: relative; width: 34px; height: 40px; rotate: var(--turn); opacity: 0.5; scale: 0.88; text-shadow: none;
+  position: relative; width: 34px; height: 40px; rotate: var(--turn); opacity: 0.65; scale: 0.88; text-shadow: none;
   animation: letter-scrap-in 0.3s calc(var(--n) * 45ms) cubic-bezier(0.3, 1.5, 0.5, 1) backwards;
 }
 .letter-scrap > svg { position: absolute; left: 0; top: 0; overflow: visible; filter: drop-shadow(0 2px 2.5px rgba(0, 0, 0, 0.45)); }

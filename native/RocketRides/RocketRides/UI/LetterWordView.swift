@@ -49,7 +49,7 @@ private struct Scrap: View {
         .frame(width: w, height: h)
         .rotationEffect(.degrees(look.turn - 24 * slap))
         .scaleEffect((up ? (got ? 1 : 0.88) : 0.3) + 1.3 * slap)
-        .opacity(up ? (got ? 1 : 0.5) : 0)
+        .opacity(up ? (got ? 1 : 0.65) : 0)
         .offset(y: hop)
         .onAppear {
             if still { up = true } else { withAnimation(.pop(0.3).delay(Double(n) * 0.045)) { up = true } }
