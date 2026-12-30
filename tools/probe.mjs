@@ -26626,9 +26626,9 @@ let chopperOrder; // likewise
     return Array.from({ length: 180 }, () => { pDamage.update(1 / 60); return red; });
   };
   pDamage.hit(1, 0.5);
-  reds(35);   // the hit's own flash
-  const above = Math.max(...reds(35));
-  const at = reds(34);
+  reds(61);   // the hit's own flash
+  const above = Math.max(...reds(61));
+  const at = reds(60);
   const lit = at.filter((r) => r > 0.02).length / at.length;
   const mended = reds(90).slice(1);
   reds(20);
@@ -26645,7 +26645,7 @@ let chopperOrder; // likewise
     `peaks ${[parked, tried, back].map((r) => Math.max(...r).toFixed(2)).join(' / ')} parked / tried on / taken off`);
   while (red < 0.3) pDamage.update(1 / 60);
   pDamage.scuff(1, 0);
-  check('the taxi beats red at 34 HP and not at 35, resting between, and stops when mended or wrecked',
+  check('the taxi beats red at 60 HP, where one hit can first wreck it, and not at 61, resting between, and stops when mended or wrecked',
     above === 0 && Math.max(...at) > 0.4 && lit > 0.2 && lit < 0.5 && Math.max(...mended) === 0 && red === 0,
     `peak ${Math.max(...at).toFixed(2)}, lit ${(lit * 100).toFixed(0)}% of the time`);
 
