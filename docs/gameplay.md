@@ -2824,6 +2824,11 @@ rather than climbing into a different slot.
 That flight is tuned against `BOARD_SECONDS = 0.9`, so the clock lands on the car a beat *before*
 the rider figure finishes climbing in. The deadline arrives, then its owner does.
 
+The boarding clock holds while the taxi is airborne (`hopFrom` set): the ride has begun and its
+meter is running, but the rider stays on the kerb until the taxi lands and runs to it then. A rider
+sprinting across the road under a taxi in mid-jump read as a rider floating, most of all slowed
+down in a highlight clip.
+
 ### The disc says it again, on the ground
 
 A waiting rider stands in a **disc in their own urgency colour** — the same hue as the crystal over
@@ -6968,7 +6973,7 @@ recording (`lift` in game/replay.js), copied four samples a frame just after the
 2.8MB each. So it is redrawn by the game from new angles: the view that sees the most of the move
 (buildings and the L's deck counted), from as low as 17° for a flight, with the playback dropping to 0.2 to 0.4 speed on the peak. The
 reel's tape also holds the drawbridge, the boats and the L, which the crash replay had no need of. The riders are on it
-too, so a drop-off has somebody getting out of it, and so are the taxi's and the racer's exhaust flames; pins and the route are hidden; rubber on the road and anything smashed are as the run left them, and a car the
+too, so a drop-off has somebody getting out of it, and so are the taxi's and the racer's exhaust flames and the crate truck's deck (a mesh riding the truck's matrix: off the tape it hung in the air where the truck had got to); pins and the route are hidden; rubber on the road and anything smashed are as the run left them, and a car the
 taxi landed on is simply gone under its fireball.
 
 *In the frame* the city is drawn to the game's own canvas behind the blackout, shrunk to 800 × 500

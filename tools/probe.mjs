@@ -26189,11 +26189,15 @@ let chopperOrder; // likewise
     odo += Math.abs(truck.v) / 60;
     flatbed.update(1 / 60, shadow, []);
     fTraffic.truckMesh.getMatrixAt(truck.instanceIndex, truckM);
+    // The deck is posed as position, turn and scale (the replay's tape records those), so its matrix is
+    // three's to compose.
+    flatbed.deck.updateMatrix();
     for (let e = 0; e < 16; e++) {
-      deckDrift = Math.max(deckDrift, Math.abs(truckM.elements[e] - flatbed.group.children[0].matrix.elements[e]));
+      deckDrift = Math.max(deckDrift, Math.abs(truckM.elements[e] - flatbed.deck.matrix.elements[e]));
     }
   }
-  check('the deck rides the truck\'s own transform', deckDrift < 1e-9, `worst element ${deckDrift}`);
+  // Through a decompose and a compose now, which costs 2.9e-8 on an element of 60 (measured).
+  check('the deck rides the truck\'s own transform', deckDrift < 1e-6, `worst element ${deckDrift}`);
   check('the whole load comes off within a few minutes of shedding', flatbed.loaded() === 0
     && landings.length === CRATES,
     `${CRATES - flatbed.loaded()} of ${CRATES} off, ${landings.length} landed, after ${(steps / 60).toFixed(1)}s`);
