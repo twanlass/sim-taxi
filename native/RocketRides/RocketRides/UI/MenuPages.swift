@@ -294,6 +294,8 @@ struct SettingsRows: View {
                     DropPath.pick(key)
                 }
             }
+            // menupage.js's Pass assist row, live (FreeDrive.swift `passAssist`).
+            toggle("Pass assist", values.passAssist) { $0.passAssist.toggle() }
             #endif
             toggle(values.antialias != settings.atLaunch().antialias ? "Antialiasing (next launch)" : "Antialiasing", values.antialias, row: 4) { $0.antialias.toggle() }
             #if os(tvOS)

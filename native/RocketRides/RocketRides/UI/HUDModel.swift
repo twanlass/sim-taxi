@@ -74,6 +74,8 @@ final class HUDModel: ObservableObject {
     @Published var strikesShown = false
     /// Nil unless `wavesOn() && runBegun` (`body.waves-on`).
     @Published var shiftBar: ShiftBarState? = nil
+    /// The letter hunt's word, under the shift bar (UI/LetterWordView.swift).
+    @Published var letterRow: LetterWordRow? = nil
     /// The robbery getaway's heat (heatmeter.js), in the shift bar's place from the alarm until the
     /// police are lost. Nil otherwise.
     struct HeatState: Equatable {
@@ -155,6 +157,8 @@ final class HUDModel: ObservableObject {
         /// while their disc is in frame.
         var edgePie = false
         var edge: FarePointers.EdgeArrow? = nil
+        /// How far down the frame it has to stay, for what hangs under the shift bar (the letter hunt's word).
+        var top = 0.0
     }
     @Published var farePointers: [FarePointer] = []
     /// `.fare-pointer.is-held`: the pointer a finger is pressing (by `id`), dipped until it lifts or
@@ -163,8 +167,18 @@ final class HUDModel: ObservableObject {
 
     /// ridechip.js: who is aboard: the color their drop-off wears, how many, and the glyph they wore on the kerb. Nil with
     /// the seat empty.
-    struct Ride: Equatable { var glyph: String; var color: UInt32; var count = 1 }
+    struct Ride: Equatable { var glyph: String; var color: UInt32; var count = 1
+        /// The portrait's: when they got in, and out.
+        var boarded = 0.0, leftAt: Double? = nil }
     @Published var ride: Ride? = nil
+    /// Who is aboard this frame. The portrait's stay on for their outro, and a load beside them moves over after it.
+    func seat(_ aboard: Ride?) {
+        var next = aboard
+        if RidePortrait.on {
+            if next != nil { next!.boarded = portrait.since } else if !portrait.gone { next = ride; next?.leftAt = portrait.leftAt }
+        }
+        put(\.ride, next)
+    }
     /// `#cargo-dock` as it stands: the load is beside the rider, or in their place with nobody aboard.
     func cargoDock(_ layout: HUDLayout) -> CGRect {
         guard let ride else { return layout.carrying(0) }

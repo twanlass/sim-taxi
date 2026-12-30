@@ -37,6 +37,13 @@ struct HUDView: View {
             }
             .frame(height: HUDLayout.HUD_ROW)
             .position(x: layout.size.width / 2, y: layout.hudTop + HUDLayout.HUD_ROW / 2)
+            // `#letter-word`: 8 below the row, or clear of the money on an upright phone.
+            Group {
+                if let row = model.letterRow { LetterWordView(row: row).transition(.opacity) }
+            }
+            .animation(.easeInOut(duration: 0.2), value: model.letterRow == nil)
+            .position(x: layout.size.width / 2,
+                      y: layout.hudTop + HUDLayout.HUD_ROW + (layout.size.width < 640 ? 52 : 8) + LetterWordView.H / 2)
             // Story's shift clock keeps running through a getaway, so there the meter hangs under it.
             if let heat = model.heat, model.shiftLeft != nil {
                 HeatMeterView(heat: heat)
@@ -421,16 +428,18 @@ struct RideChipView: View {
             if shown, let ride = model.ride {
                 Group {
                     if RidePortrait.on {
-                        RidePortraitView(live: model.portrait, count: ride.count, color: Color(hex: ride.color))
+                        RidePortraitView(live: model.portrait, count: ride.count, color: Color(hex: ride.color), leftAt: ride.leftAt)
                             .position(layout.riders(ride.count).mid)
                     } else {
                         chip(ride).position(layout.carrying(0).mid)
                     }
                 }
+                    // Somebody in while the last one is still getting out has an entrance of their own.
+                    .id(ride.boarded)
                     .transition(still ? .opacity : .asymmetric(insertion: .scale(scale: 0.3, anchor: anchor).combined(with: .opacity), removal: .opacity))
             }
         }
-        .animation(.spring(response: 0.36, dampingFraction: 0.58), value: model.ride == nil)
+        .animation(.spring(response: 0.36, dampingFraction: 0.58), value: model.ride?.boarded)
         .animation(.spring(response: 0.36, dampingFraction: 0.58), value: shown)
         // Made with the HUD, so the first pickup builds nothing.
         .onAppear { if RidePortrait.on { _ = RidePortraitRenderer.shared } }

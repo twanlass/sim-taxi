@@ -18,7 +18,7 @@ const BOOT = ['../src/game/scene.js', '../src/game/splitshadow.js', '../src/game
   '../src/game/dust.js', '../src/game/spray.js', '../src/game/blast.js', '../src/game/flyover.js', '../src/game/birds.js', '../src/game/ducks.js',
   '../src/city/blacktop.js', '../src/game/hoopers.js', '../src/game/rink.js', '../src/game/tubeman.js', '../src/city/carwash.js', '../src/city/gasstation.js', '../src/city/skatepark.js', '../src/city/northpark.js', '../src/city/southshore.js', '../src/city/parkshore.js', '../src/game/harborships.js', '../src/game/skaters.js', '../src/game/skatersclassic.js', '../src/game/scatter.js',
   '../src/game/clouds.js', '../src/geometry/cloud.js', '../src/game/rain.js', '../src/game/citylights.js', '../src/game/storm.js', '../src/game/squall.js', '../src/game/snow.js', '../src/game/holidaylights.js',
-  '../src/game/cityentry.js', '../src/city/garage.js', '../src/game/opening.js', '../src/game/garageroom.js', '../src/game/repairstorm.js', '../src/game/partfall.js', '../src/game/garagebill.js', '../src/game/garagecards.js', '../src/game/packopening.js', '../src/game/cardback.js',
+  '../src/game/cityentry.js', '../src/city/garage.js', '../src/game/opening.js', '../src/game/garageroom.js', '../src/game/repairstorm.js', '../src/game/partfall.js', '../src/game/garagebill.js', '../src/game/garagecards.js', '../src/game/packopening.js', '../src/game/cardback.js', '../src/game/letterhunt.js', '../src/game/letterword.js',
   '../src/city/burgerjoint.js', '../src/game/drivethru.js',
   '../src/city/bank.js', '../src/game/robbery.js', '../src/game/radio.js', '../src/game/radiocue.js', '../src/game/race.js', '../src/geometry/raceflag.js',
   '../src/game/robberline.js', '../src/game/bankjob.js', '../src/game/copshout.js', '../src/game/depotcall.js', '../src/game/ordertalk.js', '../src/game/patrol.js', '../src/game/bootleg.js', '../src/game/newmove.js', '../src/game/uturnclip.js', '../src/game/driftclip.js', '../src/game/moveclip.js', '../src/game/repairclip.js',
@@ -484,6 +484,9 @@ try {
       if (said.filter((k) => k === key).length !== 1 || said[first - 1] !== key) throw new Error(`shiftstrips: ${key} is not announced once, on shift ${first}: ${said}`);
     }
     if (said[0] !== null || said[SPECIAL_FROM_SHIFT - 1] !== 'vips' || said[SHIFT_ROBOS.from - 1] !== 'robos') throw new Error(`shiftstrips: what is new each shift: ${said}`);
+    // A shift is about one thing until it has had each of them alone: 2, 3 and 4 bring one apiece.
+    for (const n of [2, 3, 4]) if (Object.values(brings).filter((count) => count(n) > 0).length !== 1) throw new Error(`shiftplan: shift ${n} is not about one thing`);
+    if (Object.values(brings).filter((count) => count(5) > 0).length !== 2 || Object.values(brings).some((count) => !(count(6) > 0 && count(40) > 0))) throw new Error('shiftplan: two at shift 5, everything from 6');
     if (freshFor(SHIFT_ROBOS.from, { ...brings, robos: () => 0 }) !== null) throw new Error('shiftstrips: robo-taxis announced with them switched off');
     if (stripWords({ kind: 'next', shift: 2, need: 3, seconds: 120, fresh: 'cops' }).line !== 'Cops' || stripWords({ kind: 'next', shift: 5, need: 6, seconds: 120 }).line !== 'Ready?') throw new Error('shiftstrips: the line of a next shift');
   }
