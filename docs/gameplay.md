@@ -2824,6 +2824,11 @@ rather than climbing into a different slot.
 That flight is tuned against `BOARD_SECONDS = 0.9`, so the clock lands on the car a beat *before*
 the rider figure finishes climbing in. The deadline arrives, then its owner does.
 
+The boarding clock holds while the taxi is airborne (`hopFrom` set): the ride has begun and its
+meter is running, but the rider stays on the kerb until the taxi lands and runs to it then. A rider
+sprinting across the road under a taxi in mid-jump read as a rider floating, most of all slowed
+down in a highlight clip.
+
 ### The disc says it again, on the ground
 
 A waiting rider stands in a **disc in their own urgency colour** — the same hue as the crystal over
