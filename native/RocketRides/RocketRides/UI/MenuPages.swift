@@ -296,6 +296,14 @@ struct SettingsRows: View {
             }
             // menupage.js's Pass assist row, live (FreeDrive.swift `passAssist`).
             toggle("Pass assist", values.passAssist) { $0.passAssist.toggle() }
+            // menupage.js's Xmas mode row: the calendar's until it is flipped, and again once it is flipped back.
+            SettingsRow(label: xmasOn != Holiday.built ? "Xmas mode (next run)" : "Xmas mode", first: false, asleep: Holiday.forced()) {
+                Button {
+                    guard !Holiday.forced() else { return }
+                    let on = !xmasOn
+                    change { $0.xmas = on == Holiday.byDate() ? nil : on }
+                } label: { MenuSwitch(on: xmasOn) }.buttonStyle(.plain)
+            }
             #endif
             toggle(values.antialias != settings.atLaunch().antialias ? "Antialiasing (next launch)" : "Antialiasing", values.antialias, row: 4) { $0.antialias.toggle() }
             #if os(tvOS)
@@ -328,6 +336,8 @@ struct SettingsRows: View {
             soundOn = settings.soundOn()
         }
     }
+
+    private var xmasOn: Bool { Holiday.forced() ? Holiday.built : values.xmas ?? Holiday.byDate() }
 
     private func flipSound() {
         soundOn.toggle()

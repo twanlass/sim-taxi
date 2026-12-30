@@ -211,6 +211,7 @@ import { createTaxiMarker } from './game/taximarker.js';
 import { createCargoChip } from './game/cargochip.js';
 import { createChaseSiren } from './game/chasesiren.js';
 import { createTutorial, LOCO_HINT_HOLD } from './game/tutorial.js';
+import { createHail } from './game/hail.js';
 import { createOpening, entryPath } from './game/opening.js';
 import { createGlint } from './game/glint.js';
 import { createWipe, IN_MS as WIPE_IN_MS } from './game/wipe.js';
@@ -227,7 +228,7 @@ import {
   setLampSnow, SNOW_UNIFORMS, CLOUD_UNIFORMS,
 } from './util/geo.js';
 import * as difficulty from './game/difficulty.js';
-import { PLAN_CLASSIC, roomFor } from './game/shiftplan.js';
+import { PLAN_CLASSIC, planned, roomFor } from './game/shiftplan.js';
 import { createWaves, quotaFor, timedQuotaFor, shiftClockFor, patrolsFor, BREATHER } from './game/waves.js';
 import { createBreakEvents, EVENTS as BREAK_EVENTS } from './game/breakevents.js';
 import { createLunchRush, LUNCH_VISIT } from './game/lunchrush.js';
@@ -696,10 +697,10 @@ const squall = squallFlag ? createSquall({
 const snowFlag = getSnow();
 const snowDay = Boolean(snowFlag);
 // The holiday dressing goes by the calendar instead, December and January (`HOLIDAY_MONTHS` in
-// util/shot.js), in every mode and whatever the weather: the fir, the lights, the rink, Santa and
+// util/shot.js) unless the Xmas mode row in Settings says otherwise, in every mode and whatever the weather: the fir, the lights, the rink, Santa and
 // the hat. It used to come with the snow and so only on Story's Sunday. Built with the city, but it
-// never changes between runs of one load, so it costs no reload.
-const holiday = getHoliday();
+// only changes between runs when that row was flipped, which costs one reload (`holidayMismatch`).
+const holiday = getHoliday(settings.get().xmas);
 // ...and the taxi wears a Santa hat for it (geometry/santahat.js), told before traffic builds the car.
 setSantaHat(holiday);
 // An Arcade run's weather (game/weather.js): a chain of spells — sun, the squall, or snow spreading
@@ -1887,6 +1888,8 @@ let shiftStartDue = null;
 // ...and that shift was started on the way out of the garage, so the screen comes up over its shut door
 // with the taxi still inside (`leaveForShift`).
 let shiftAtDoor = false;
+// Shift 1 has been started by `beginFirstShift` and its strips are not up yet: `firstShiftComing`.
+let firstShiftCued = false;
 // Story's set pieces stay in Story (Tyler, 2026-12-05: "the bank robbery and the street racer, we
 // shouldn't spawn these during arcade mode"). Arcade is the kerb and nothing else: no bank rider
 // (so no robbery), no violet racer. Live, because the title picks the mode after this is built.
@@ -3104,8 +3107,9 @@ const pan = shot
     () => (isNarrow() || debugMode) && !(steerOn && !steerStick),
     releaseCameraToPlayer);
 
-// The shift strips are up, and the stick and pedals hidden: see `followControlsHidden`.
-const controlsHidden = () => Boolean(shiftStrips?.hidesControls());
+// The shift strips are up, or a run's first are on their way, and the stick and pedals hidden: see
+// `followControlsHidden`.
+const controlsHidden = () => Boolean(shiftStrips?.hidesControls()) || firstShiftComing();
 // Pac-Man steering (game/steer.js): a swipe on the map queues the taxi's next turn, and the map
 // stops panning so the same thumb can do it — the camera follows the car. Live only while the car
 // is the player's to drive: not held at the street race's line (`holdsTaxi` in game/race.js), and with
@@ -3976,6 +3980,7 @@ const reelShareClassic = new URLSearchParams(window.location.search).get('reelsh
 // is frozen for the replay, and a wake playing back behind a boat standing still is a wake coming
 // off nothing.
 let fareSlots = [];            // filled once the fare loop has built them
+let flatbedDeck = null;       // and once the crate truck has (game/flatbed.js)
 const tape = shot ? null : createTape(scene, {
   // The taxi's group and every group a car has worn in place of its instance — the cruisers, the
   // racer, the fire engine — kept by traffic as they are dressed (`wearSkin`). Live, so a skin
@@ -3995,6 +4000,9 @@ const tape = shot ? null : createTape(scene, {
       if (ltrain?.group) yield ltrain.group;
       // The riders, so a drop-off has somebody getting out of it.
       yield* fareSlots;
+      // The crate truck's deck: its crates are instances and already on the tape, the deck is a mesh
+      // that rides the truck's matrix, and off the tape it hung in the air where the truck is now.
+      if (flatbedDeck) yield flatbedDeck;
     },
   },
   exclude: (mesh) => reelClassic && mesh.name === 'boat-wake',
@@ -4513,6 +4521,7 @@ roadwork.onPlaced(({ ends }) => { fares.aimNextDropoff(ends); });
 const flatbed = createFlatbed(makeRng(runSeed + 523), scene, traffic, camera, {
   soon: new URLSearchParams(window.location.search).get('flatbed') === 'soon',
 });
+flatbedDeck = flatbed.deck;
 flatbed.onSmash(({ x, z, yaw, byTaxi }) => {
   if (byTaxi) {
     // Well under the barricade's 1.1: a crate is a lighter thing than a trestle, and it happens
@@ -4756,6 +4765,13 @@ function startLunch() {
  * No packages from the offer to the last bag (Tyler, 2026-12-29: "we should hide the package pickups as well ...
  * just food drop-offs"). One already aboard waits: its pad comes back when the rush is over.
  */
+/**
+ * How fast the courier's jobs come: a timed shift's own (shiftplan.js), none until the shift that brings
+ * them. `wave` moves on as a shift is cleared, so the break still goes by the shift behind it, or a pad
+ * would be out before "New this shift" has said a word.
+ */
+const parcelRate = () => (wavesOn() && waves.timed
+  ? planned('parcels', waves.state.wave - (waves.breakLeft(fares.state.elapsed) > 0 ? 1 : 0)) : 1);
 const lunchHasBoard = () => Boolean(lunchRush && !lunchRush.classic && (lunchRush.offering() || lunchRush.active()));
 /** The load chip back to a package that was aboard before, or to nothing. */
 function lunchChipOff() {
@@ -6936,13 +6952,23 @@ const FIRST_SHIFT_WAIT = 1100;
  * to everyone, as it was.
  */
 function beginFirstShift() {
-  if (!wavesOn() || !waves.timed || waves.begun() || !runBegun || firstRideClassic || !rodeBefore()) return;
-  if (fareLoopHeld() || cityEntry.running() || fares.state.gameOver || debugMode) return;
+  if (!firstShiftDue() || fareLoopHeld() || cityEntry.running()) return;
   tutorial?.skipRider?.();
   waves.begin();
+  firstShiftCued = Boolean(shiftStart);
   // The HUD's own cue that a shift has started, whatever it last drew (`showWaveHud`).
   waveOnBreak = true;
 }
+/** This run opens on shift 1, and has not got to it yet. */
+const firstShiftDue = () => wavesOn() && waves.timed && !waves.begun() && runBegun && !firstRideClassic
+  && !fares.state.gameOver && !debugMode && rodeBefore();
+/**
+ * From Play until shift 1's strips land. The pedals come up at the vignette's handover with its pull-back
+ * still running, and the strips only once that is over, so there was a second or so of driving that the
+ * strips then stopped dead (Tyler, 2026-12-30: "disable controls until after shift screen is shown").
+ * The controls stay hidden and dead across it instead (`controlsHidden`, `body.shift-due`).
+ */
+const firstShiftComing = () => Boolean(shiftStart && shiftStrips) && (firstShiftCued || firstShiftDue());
 
 // What each timed shift has out, by the strips' own keys, for "New this shift" on the yellow pair
 // (shiftstrips.js `freshFor`). The game's own rules and switches, so the news is only ever of what is there.
@@ -6950,22 +6976,26 @@ const SHIFT_BRINGS = {
   cops: patrolsFor,
   vips: (n) => (SPECIALS_OFF || FORCED_SPECIAL ? 0 : specialsPerShift(n)),
   robos: (n) => (shiftRobosOn && robotaxis ? shiftRobos(n).count : 0),
+  parcels: (n) => (parcels ? planned('parcels', n) : 0),
 };
 
 /** Every live frame: the start screen of a shift that has begun, once the taxi is down on the road. */
 function updateShiftStart() {
   if (shiftStartDue === null) return;
   const taxi = traffic.taxi;
-  if (fares.state.gameOver || taxi.crashed) { shiftStartDue = null; return; }
+  if (fares.state.gameOver || taxi.crashed) { shiftStartDue = null; firstShiftCued = false; return; }
   // None of the wait comes out of the shift.
   waves.rewind();
   // Out of the garage: once the street has faded in, however long the black was held for it.
   if (shiftAtDoor && wipe?.covering()) { shiftStartDue = performance.now() + WIPE_IN_MS; return; }
   if (performance.now() < shiftStartDue || taxi.hopFrom != null || (taxi.staged && !shiftAtDoor)) return;
   shiftStartDue = null;
+  firstShiftCued = false;
   const { wave } = waves.state;
   shiftStart.show({ shift: wave, first: wave === startWave, quota: timedQuotaFor(wave), seconds: shiftClockFor(wave),
     fresh: freshFor(wave, SHIFT_BRINGS) });
+  // A new player has heard it already, on the untimed ride before this.
+  if (wave === startWave && fares.state.delivered === 0) hail?.due();
 }
 
 // `?shopride=classic`: the Shop button goes through black into the room, without the drive in.
@@ -7726,6 +7756,15 @@ tutorial = shot || !wantsTutorial ? null : createTutorial({
   },
 });
 
+// "Hey! Taxi!" as shift 1's strips go, on the runs that skip the tutorial's own (game/hail.js).
+const hail = shot ? null : createHail({
+  viewport,
+  project: projectToScreen,
+  taxi: traffic.taxi,
+  fares: () => fares.state.fares,
+  placeOf: (fare) => kerbFor(fare),
+});
+
 // "Swipe to turn" over the taxi until the player has the idea, and again at a dead end — see
 // game/steertip.js. After the tutorial's pan to the first rider, which is framing somewhere else.
 // Not under free driving: it is a lesson in the queued-turn stick, and it dismisses on pushes that
@@ -7793,6 +7832,9 @@ function snowMismatch(mode) {
   if (snowForced() || !snowAllowed()) return false;
   return Boolean(planDay(mode)?.snow) !== snowDay;
 }
+
+/** Whether the Xmas mode row was flipped since this page built its city, which is only undone by a reload. */
+const holidayMismatch = () => getHoliday(settings.get().xmas) !== holiday;
 
 function chooseMode(mode) {
   runMode = mode;
@@ -9650,6 +9692,7 @@ window.addEventListener('keydown', (event) => {
 let controlsWereHidden = false;
 function followControlsHidden() {
   const hidden = controlsHidden();
+  document.body.classList.toggle('shift-due', firstShiftComing());
   if (hidden === controlsWereHidden) return;
   controlsWereHidden = hidden;
   if (hidden) {
@@ -10928,6 +10971,8 @@ const title = wantsTitle ? createTitleScreen(document.getElementById('title-scre
   words: titleWords,
   sound: soundSwitch,
   settings,
+  // Under the title there is no run to lose, so the Xmas mode row rebuilds the city at once.
+  xmas: { built: holiday, apply: () => reloadToTitle() },
   demo,
   // One Play. `?story=classic` splits it into Story or Arcade (`chooseMode`), and with
   // `?modes=classic` as well it is the one Play again, playing whichever was last picked. Demo mode
@@ -11107,6 +11152,7 @@ const pause = shot ? null : createPause({
   canPause: () => !fares.state.gameOver && !title?.holding(),
   sound: soundSwitch,
   settings,
+  xmas: { built: holiday },
   // Quit abandons the run: a reload without the "Play again" skip flag lands back on the title —
   // but not through the logo smash again, which this player already watched on the way in.
   onQuit: () => quitToTitle(),
@@ -11228,14 +11274,17 @@ const moveExitClassic = new URLSearchParams(window.location.search).get('moveexi
 // the next; only the run is not. `?rerun=classic` is the reload, which is also a new city.
 const rerunClassic = new URLSearchParams(window.location.search).get('rerun') === 'classic';
 function playAgain() {
-  if (rerunClassic || snowMismatch(runMode)) { skipTitleNextLoad(); location.reload(); return; }
+  if (rerunClassic || snowMismatch(runMode) || holidayMismatch()) { skipTitleNextLoad(); location.reload(); return; }
   rerun();
 }
 
 /** Back to the title: the pause screen's Quit, and the front page's Main menu. */
 function quitToTitle() {
   // On the same page, like Play again (`rerun`): back under the title with the city kept.
-  if (!rerunClassic && title) { rerun({ toTitle: true }); return; }
+  if (!rerunClassic && title && !holidayMismatch()) { rerun({ toTitle: true }); return; }
+  reloadToTitle();
+}
+function reloadToTitle() {
   try { window.sessionStorage.setItem(SPLASH_SKIP_KEY, '1'); } catch { /* soft: they see the logo */ }
   location.reload();
 }
@@ -11446,6 +11495,8 @@ function resetRun({ toTitle = false } = {}) {
   failStripAt = null;
   shiftStart?.reset();
   shiftStartDue = null;
+  firstShiftCued = false;
+  hail?.reset();
   shiftAtDoor = false;
   shopDue = false;
   shopVisited = 0;
@@ -12438,6 +12489,7 @@ function tick() {
   }
 
   tutorial?.update(dt);
+  hail?.update(dt, { held: Boolean(shiftStart?.waiting()), over: fares.state.gameOver });
 
   // The camera's priority list, highest first. Two of the claims trail the taxi and are
   // narrow-viewport only (see START_FOLLOW_SMOOTHING): the opening follow, which runs until the
@@ -12929,6 +12981,7 @@ function tick() {
         delivered: fares.state.delivered,
         over: fares.state.gameOver,
         concealed: fares.concealed() || lunchHasBoard() || Boolean(letterHunt?.offering() || letterHunt?.active()),
+        rate: parcelRate(),
       })
       : NO_FARE_EVENTS)) {
     if (type === 'pickup') {

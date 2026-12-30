@@ -42,6 +42,16 @@ enum ShellBridge {
             model.anchorLive.putBeside(.coach, coach.perched ? t.besidePoint().map { CGPoint(x: $0.x, y: $0.y) } : nil)
             say(model, .coach, key: "\(coach.serial)", title: coach.title, line: coach.line,
                 anchor: coach.tagged || Paper.on ? a : nil, typedOut: coach.cutShort, perched: coach.perched)
+        } else if let f = shell.hail.fare, !robberTalk {
+            // "Hey! Taxi!" as shift 1 gets going, on the same card (Game/Tutorial.swift `Hail`).
+            let k = kerbFor(f)
+            func at(_ y: Double) -> CGPoint {
+                let p = game.camera.project(SIMD3(k.x, y, k.z))
+                return CGPoint(x: (p.x + 1) / 2 * size.width, y: (1 - p.y) / 2 * size.height)
+            }
+            model.anchorLive.putBeside(.coach, at(Tutorial.RIDER_SIDE_Y))
+            say(model, .coach, key: "hail\(shell.hail.serial)", title: "", line: Tutorial.LINES.rider,
+                anchor: at(Tutorial.RIDER_TIP_Y), perched: true)
         } else {
             hush(model, .coach)
         }

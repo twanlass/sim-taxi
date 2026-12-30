@@ -130,6 +130,8 @@ check('every special kind has a mark', KINDS.every((k) => markOf({ special: k, p
   at(SPECIAL_FROM_SHIFT + 1, 30);
   check('none in the robo-taxis\' own shift', specials.draw({ wave: waves, first: false, board: [] }) === null);
   at(SPECIAL_FROM_SHIFT + 2, 30);
+  check('nor in the packages\'', specials.draw({ wave: waves, first: false, board: [] }) === null);
+  at(SPECIAL_FROM_SHIFT + 3, 30);
   check('never two on the board', specials.draw({ wave: waves, first: false, board: [{ special: 'group' }] }) === null);
   const second = specials.draw({ wave: waves, first: false, board: [] });
   check('never the same kind twice running', second && second !== dealt.at(-1), `${dealt.at(-1)} then ${second}`);

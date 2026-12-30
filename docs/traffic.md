@@ -1960,14 +1960,16 @@ play zoom on its own. Each adds a distinct ingredient rather than turning the la
    (`damageSmokeDark`) and getting faster, and the car sitting low on its damaged side and rattling
    with speed. The line is the worst single hit (`BUMP_MAX`, 60): above it no one hit can wreck the
    car, and from it one can, so smoke and an open bonnet always come before the hit that
-   ends it.
-4. **≤ 34%**: under all of that, a thin dark plume that never stops — a small puff every 0.04s,
-   standing or driving — so a car one hit from the end is never seen without it. The billows above
-   come and go; this is the one thing that is always there. From the same line the body **beats red**,
+   ends it. From the same line the body **beats red**,
    twice and then a rest, every 1.5s until it is mended (`criticalPulse`; `?critpulse=classic` for
    none). The garage runs it as well (`flash`), where the sim stands still, and it rests while a repair
    is being tried on. It is the car saying it needs a repair: a health bar over the roof was mocked up on
-   2026-12-26 and dropped, because the caret or the rider's clock is already up there.
+   2026-12-26 and dropped, because the caret or the rider's clock is already up there. It began at 34%
+   and moved up on 2026-12-30: a T-bone or a head-on crosses that whole band in one hit, so about four
+   wrecks in ten came with no red, or under three seconds of it.
+4. **≤ 34%**: under all of that, a thin dark plume that never stops — a small puff every 0.04s,
+   standing or driving — so a car one hit from the end is never seen without it. The billows above
+   come and go; this is the one thing that is always there.
 5. **≤ 24%** (12% with the ram bar on): the red **beats fast**, 2.5 times a second with no rest. 24 HP is what
    a rear-end at boost cruise costs, the cheapest square hit, so the next one is the wreck (`lastHit`); a
    clip, at 7 to 19, may not be.
@@ -2737,7 +2739,10 @@ passes is 0.15, and it would overlap by 1.35 without the move. Systems that stop
 
 **The taxi goes up it.** Free driving only: within 14 units and lined up, the collider lets go of
 the truck (`open` on its capsule, or the corner sidestep walks the taxi round it), the stick
-centres it on the bed, and it climbs. At the top of the bed `launchRamp` flies `planRampAir` over
+centres it on the bed, and it climbs. A push down its street from a side street
+or the ring road is one for the ramp: the corner pilot turns onto the bed as if the truck were not there
+(`RAMP_ASK`), where it used to steer round it (Tyler, 2026-12-30). A push too late for the turn to fit still
+goes past. At the top of the bed `launchRamp` flies `planRampAir` over
 the cab: a projectile fitted to come down past the junction in the taxi's own lane, 9 to 13.5 up over 9.5 to 45 u/s, then the ordinary Big Air
 landing, combo and roll. At a walking pace, or steered out by the centreline, it is a parked truck.
 In `?steer=classic` the taxi goes round it like everybody else.

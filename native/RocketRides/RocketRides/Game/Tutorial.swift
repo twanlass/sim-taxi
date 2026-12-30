@@ -285,3 +285,39 @@ final class Tutorial {
     /// Tips switched off mid-run: take whatever is up down, for good.
     func stop() { end() }
 }
+
+/// game/hail.js: "Hey! Taxi!" from the nearest rider on the kerb as a run's first shift gets going, on the
+/// runs that skip the tutorial's own (Tyler, 2026-12-30: "Always show it"). Only the bubble: the clock runs
+/// and the camera stays put. The UI draws it on the tutorial's channel, which is silent by then.
+final class Hail {
+    /// How long it stands, its typing (the UI's, about half a second) included.
+    static let STAND = 4.0
+    /// Moves each time it goes up.
+    private(set) var serial = 0
+    private(set) var fare: Fare?
+    private var due = false
+    private var left = 0.0
+
+    /// The next live step with a rider on the kerb says it.
+    func callOut() { due = true }
+    func reset() { due = false; fare = nil }
+    /// `held`: the shift's strips are still being read.
+    func update(_ dt: Double, taxi: (x: Double, z: Double), fares: [Fare], held: Bool, over: Bool) {
+        if over { reset(); return }
+        if due && !held {
+            let near = fares.filter { $0.stage == "waiting" }.min { a, b in
+                let p = kerbFor(a), q = kerbFor(b)
+                return hypot(p.x - taxi.x, p.z - taxi.z) < hypot(q.x - taxi.x, q.z - taxi.z)
+            }
+            guard let near else { return }
+            due = false
+            fare = near
+            serial += 1
+            left = Hail.STAND
+        }
+        guard let f = fare else { return }
+        left -= dt
+        // Answered: they are on their way over, or aboard.
+        if f.stage != "waiting" || left <= 0 { fare = nil }
+    }
+}

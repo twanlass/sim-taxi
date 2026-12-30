@@ -122,11 +122,13 @@ let NUDGE_BODY = 1.0
 let NUDGE_BODY_MONSTER = 1.56
 /// The parked ramp truck's ramp: caught from `RAMP_REACH` short of the toe and `RAMP_CATCH` off its middle;
 /// how far back a taxi lined up on it stops seeing the truck as a wall; how much of the climb it takes to
-/// get to the middle of the deck.
+/// get to the middle of the deck; and how far to either side a push down its street is one for the ramp
+/// (game/freedrive.js `RAMP_ASK`).
 private let RAMP_REACH = 2.4
 private let RAMP_CATCH = 2.0
 private let RAMP_FUNNEL = 14.0
 private let RAMP_CENTRE = 0.45
+private let RAMP_ASK = 14.0
 private let NUDGE_LEAN_RATE = 10.0
 private let NUDGE_LEAN = 0.35
 
@@ -504,6 +506,8 @@ struct FreeTuning {
     var flick = 1.0
     // The pilot cuts across open ground to the street (`CUT_FROM`); 0 is the web's `?bankcut=classic`.
     var bankCut = 1.0
+    // The corner pilot turns onto a parked ramp (`RAMP_ASK`); 0 steers round the truck.
+    var rampPilot = 1.0
     // A flick round the car ahead is a whole pass (`PASS_STILL`); 0 is the web's `?passassist=classic`.
     var passAssist = 1.0
     var keepHeld = 8.0
@@ -1377,7 +1381,24 @@ final class FreeDrive {
         let thumb = freeWrap(stickYaw - yaw)
         return (thumb * by > 0 && abs(thumb) < abs(by) ? stickYaw : cut.heading, Double.infinity, false, true)
     }
+    /// The parked ramp the pilot turns onto for a push down `want` (`RAMP_ASK`), or nil.
+    private func rampFor(_ want: Double, _ speed: Double) -> RampLaunch? {
+        if tune.rampPilot == 0 || tune.bigAir == 0 || speed < HOP_MIN_V { return nil }
+        return ramps.first { r in
+            let a = (x - r.x) * r.dx + (z - r.z) * r.dz
+            let side = (x - r.x) * -r.dz + (z - r.z) * r.dx
+            return jsCos(want) * r.dx - jsSin(want) * r.dz > 0.95 && a > -RAMP_FUNNEL && a < -RAMP_REACH && abs(side) < RAMP_ASK
+        }
+    }
     private func cornerPilot(_ stickYaw: Double, _ speed: Double, _ top: Double, _ dt: Double, _ handsOff: Bool, _ rate: Double) -> (heading: Double, vmax: Double, hold: Bool, cut: Bool)? {
+        // Going up a parked ramp, the truck is not in the way: for this look only, so its flank is still a wall.
+        guard !ramps.isEmpty, let ramp = rampFor(streetYaw(stickYaw), speed) else { return flyPilot(stickYaw, speed, top, dt, handsOff, rate, false) }
+        let was = collider.openRigs
+        collider.openRigs.insert(ramp.rig)
+        defer { collider.openRigs = was }
+        return flyPilot(stickYaw, speed, top, dt, handsOff, rate, true)
+    }
+    private func flyPilot(_ stickYaw: Double, _ speed: Double, _ top: Double, _ dt: Double, _ handsOff: Bool, _ rate: Double, _ ramp: Bool) -> (heading: Double, vmax: Double, hold: Bool, cut: Bool)? {
         debug.pilot = nil
         let held = pilotWant
         pilotWant = nil
@@ -1388,7 +1409,7 @@ final class FreeDrive {
         if let held, abs(freeWrap(stickYaw - held)) <= PILOT_KEEP { want = held }
         else if abs(freeWrap(stickYaw - want)) > PILOT_STICK { endPilotTurn(); return nil }
         if let pt = pilotTurn, abs(freeWrap(want - pt.want)) > 1e-6 { endPilotTurn() }
-        if cutting, let flown = flyCut(want, stickYaw, max(PILOT_AIM_MIN, speed * PILOT_LOOK)) { return flown }
+        if cutting, !ramp, let flown = flyCut(want, stickYaw, max(PILOT_AIM_MIN, speed * PILOT_LOOK)) { return flown }
         let off = abs(freeWrap(want - yaw))
         if off > PILOT_TO || (pilotTurn == nil && off < PILOT_FROM) { endPilotTurn(); return nil }
         // The stick's own swing clear, the steering is the player's (`PILOT_LESS`). Not mid-dodge.
@@ -1489,8 +1510,8 @@ final class FreeDrive {
             if ownLineOpen(stickYaw, speed) { return nil }
             // Nor pinned against a wall (`WALL_SQUARE`).
             if tune.wallHold != 0 && against { return nil }
-            if tune.bankCut != 0, let cut = flyCut(want, stickYaw, look) { return cut }
-            if tune.bankCut != 0 && openGround(stickYaw, speed) { return nil }
+            if tune.bankCut != 0, !ramp, let cut = flyCut(want, stickYaw, look) { return cut }
+            if tune.bankCut != 0 && !ramp && openGround(stickYaw, speed) { return nil }
             debug.pilot = FreeDebug.Pilot(ax: ax, az: az, hold: true)
             pilotWant = want
             return (streetYaw(yaw), Double.infinity, true, false)

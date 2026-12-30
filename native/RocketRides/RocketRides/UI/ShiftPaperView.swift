@@ -1,7 +1,7 @@
 // src/game/shiftpaper.js and `#shift-bar.is-paper` in src/newspaper.css: a timed shift's seconds and its fares as
 // a scrap of the front page, top centre (Tyler, 2026-12-28, off the design canvas). Colour says what words
 // used to: the time in a red box from 20 s when the quota is short, the count red under the alarm clock and in a
-// green box once the quota is in. One head stands for the count whatever a fare's size.
+// green box once the quota is in. The clock comes every shift, with a green wedge when the quota is in. One head stands for the count whatever a fare's size.
 //
 // `-shiftpaper classic` (the web's `?shiftpaper=classic`) is the number and the checker strip
 // (UI/ShiftMeterView.swift). The moods and the clock are that view's own.
@@ -20,12 +20,12 @@ struct ShiftPaperView: View {
     /// The time's box: fixed, so the page does not breathe with every second.
     private static let TIME: CGFloat = 56, LEFT: CGFloat = 47
     @State private var landed = PaperKnock()
-    @State private var back = PaperKnock()
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
         let off = bar.breakSecs > 0
         let mood = off ? ShiftMeter.Mood.none : ShiftMeter.mood(bar.clock.map(Double.init), bar.done, bar.quota)
+        let up = !off && ShiftMeter.clockUp(bar.clock.map(Double.init))
         let ink = Color(hex: Press.ink)
         HStack(spacing: 0) {
             if mood == .none {
@@ -36,16 +36,15 @@ struct ShiftPaperView: View {
                         .background(Color(hex: Press.yellow)).padding(.leading, 6)
                 }
             } else {
-                PaperTime(text: ShiftPaperView.mmss(bar.clock ?? 0), mood: mood, live: live, still: still)
+                PaperTime(text: ShiftPaperView.mmss(bar.clock ?? 0), mood: mood, up: up, live: live, still: still)
                     .frame(width: ShiftPaperView.TIME, height: 27)
                     .overlay {
                         // `scale: 0.75`, and the margin that lifts it: its bells stand up over the page's edge.
-                        if mood == .alarm { ShiftClockView3D(live: live, still: still).scaleEffect(0.75).offset(y: -12) }
+                        if up { ShiftClockView3D(live: live, still: still, made: mood == .made).scaleEffect(0.75).offset(y: -12) }
                     }
-                    .modifier(Knocking(knock: back, still: still))
                     .zIndex(1)
                 Rectangle().fill(ink).frame(width: 1.5, height: 25).padding(.leading, 7).padding(.trailing, 8)
-                    .opacity(mood == .alarm ? 0 : 1)
+                    .opacity(up ? 0 : 1)
                 PaperRider().padding(.trailing, 1)
                 line("\(bar.done)/\(bar.quota)", 26, mood == .alarm ? Press.red : Press.ink)
                     .padding(.horizontal, 3).frame(height: 27)
@@ -59,13 +58,9 @@ struct ShiftPaperView: View {
         .rotationEffect(.degrees(-0.8))
         .frame(height: 41, alignment: .top)
         .fixedSize()
-        // The picture is made while the number is still calm, so it is there when it is wanted.
-        .onAppear { if mood == .warn || mood == .alarm { ShiftClockSheet.load() } }
-        .onChange(of: mood) { [mood] now in
-            if now == .warn || now == .alarm { ShiftClockSheet.load() }
-            // A last-second quota: the clock is gone and the number is back.
-            if mood == .alarm && now == .made { back = PaperKnock(at: Date(), from: 1.6, secs: 0.5) }
-        }
+        // The picture is made well before the clock is due, so it is there when it is wanted.
+        .onAppear { if mood != .none && mood != .calm { ShiftClockSheet.load() } }
+        .onChange(of: mood) { now in if now != .none && now != .calm { ShiftClockSheet.load() } }
         // A drop-off lands on the page; a new shift's count is just there.
         .onChange(of: bar.done) { [bar] now in
             if now > bar.done && !off { landed = PaperKnock(at: Date(), from: 1.45, secs: 0.42) }
@@ -97,12 +92,13 @@ private func line(_ text: String, _ size: CGFloat, _ colour: UInt32 = Press.ink)
 private struct PaperTime: View {
     var text: String
     var mood: ShiftMeter.Mood
+    var up: Bool
     @ObservedObject var live: ShiftMeterLive
     var still: Bool
     @State private var tick = PaperKnock()
 
     var body: some View {
-        let loose = mood == .warn && !still ? max(0, 1 - (live.left - ShiftClock.ALARM_SECS) / ShiftMeter.LOOSEN_SECS) : 0
+        let loose = still ? 0 : ShiftMeter.looseness(live.left)
         line(text, 26, mood == .warn ? Press.torn : Press.ink)
             .modifier(Knocking(knock: tick, still: still))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -110,7 +106,7 @@ private struct PaperTime: View {
             .scaleEffect(1 + 0.5 * loose * loose)
             .rotationEffect(.degrees(loose * 9 * sin(live.left * 70)))
             .offset(x: loose * 2.5 * sin(live.left * 90))
-            .opacity(mood == .alarm ? 0 : 1)
+            .opacity(up ? 0 : 1)
             .onChange(of: text) { _ in if mood == .warn { tick = PaperKnock(at: Date(), from: 1.16, secs: 0.45) } }
     }
 }
