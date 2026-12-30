@@ -44,8 +44,8 @@ final class OffDuty {
     private static func window(_ site: LotSite) -> XZ { XZ(x: site.wallX1, z: site.pickupZ) }
     /// palette.js `presentWraps[0]`: the edge arrow's colour while it points at a present.
     private static let PRESENT_COLOR = UInt32(PRESENT_WRAPS[0])
-    /// palette.js `huntLetterSide`: the arrow's while it points at a letter.
-    private static let LETTER_COLOR: UInt32 = 0xD6301F
+    /// palette.js `huntLetter`: the arrow's while it points at a letter.
+    private static let LETTER_COLOR: UInt32 = 0xFFFFFF
 
     /// Launch arguments, as the web's `?` toggles: `-breakevents classic` (breaks with the garage and
     /// nothing else), `-lunchrush classic`, `-santaevent classic`, `-letterhunt classic`. `-breakevent race|bank|lunch|santa|letters`

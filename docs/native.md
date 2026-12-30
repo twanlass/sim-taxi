@@ -3725,7 +3725,7 @@ board is hidden while the rush runs), a rider for whoever is waiting on each pad
 grafted: `tools/kitgraft.mjs --names santa-run --flags '&holiday=on'`, since the web builds it only over the
 holidays. `tools/kit.mjs` grafts it from its first holiday city, so a full bake keeps it.
 
-**The letter hunt.** Its six letters are the web's `letter-hunt` group, grafted (`tools/kitgraft.mjs --names letter-hunt`),
+**The letter hunt.** Its five letters are the web's `letter-hunt` group, grafted (`tools/kitgraft.mjs --names letter-hunt`),
 and the streets and bridges they may stand in are baked for the app's one city as `letters` in opening.json
 (`tools/openingstate.mjs`): re-run that after moving anything that stands in the road, the parked ramp truck included.
 The word under the shift bar is `UI/LetterWordView.swift`, fed by `OffDuty.letterRow`. `offdutytrace` runs the hunt on the

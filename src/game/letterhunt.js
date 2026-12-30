@@ -26,23 +26,23 @@ import { letterGeometry } from './titlewords.js';
 //
 // No DOM and no money: main.js turns the events into cash, and game/letterword.js spells it on screen.
 
-export const HUNT_WORD = 'ROCKET';
-/** Cash a letter, and for the word: $120 for the lot, what Santa's twelve presents come to. Untuned. */
+export const HUNT_WORD = 'DRIFT';
+/** Cash a letter, and for the word: $110 for the lot, about what Santa's twelve presents come to. Untuned. */
 export const LETTER_PAY = 10;
 export const WORD_BONUS = 60;
 /** The clock: so much a block of the shortest way round every letter, and a flat part. On the 5 s. Untuned. */
 const SECONDS_PER_BLOCK = 3;
 const SECONDS_FLAT = 10;
 
-/** How big a letter is, in world units: about 34 px at play zoom. */
-export const LETTER_CAP = 4.4;
-export const LETTER_DEPTH = 1.3;
+/** How big a letter is, in world units: about 25 px at play zoom. All white (Tyler, 2026-12-30: "smaller and white only"). */
+export const LETTER_CAP = 3.2;
+export const LETTER_DEPTH = 0.95;
+/** Seconds a turn about its upright axis takes (Tyler, 2026-12-30: "a slow rotation on the Y axis"). */
+export const TURN_SECS = 7;
 /** Its foot over the road. Low enough to read as standing in the street, high enough to clear a bonnet. */
 const FLOAT = 0.9;
-/** Leant back to face the camera, which looks down at them: upright they lose a quarter of their height. */
-const LEAN = -0.38;
 /** ...and over the crest of the bridge: above any roof driving by, in the middle of the hop's arc. */
-export const SKY_FLOAT = 3.1;
+export const SKY_FLOAT = 3.7;
 /** How near the taxi's middle has to come. */
 export const TAKE_R = 3.4;
 /** How far off the road the taxi has to be for the one over the bridge. */
@@ -90,7 +90,7 @@ export function letterStreets({ clear = () => true, blocked = [] } = {}) {
     const z = (a.z + b.z) / 2;
     if (medians.some((m) => x > m.x0 - 1 && x < m.x1 + 1 && z > m.z0 - 1 && z < m.z1 + 1)) continue;
     if (blocked.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + LETTER_CAP / 2)) continue;
-    // Facing the camera, so it spreads along the screen's own right: (1, 0, -1).
+    // As wide as it gets, square to the camera, along the screen's own right: (1, 0, -1).
     const half = (LETTER_CAP * 0.4) * Math.SQRT1_2;
     const seen = [-half, 0, half].every((d) => [0.1, 0.5, 1].every((h) => clear(x + d, FLOAT + h * LETTER_CAP, z - d)));
     if (seen) out.push({ x, z, lanes: lanes.map((l) => l.id) });
@@ -104,26 +104,6 @@ export function letterBridges() {
     const s = bridgeSpan(i);
     return { x: s.cx, z: (s.z0 + s.z1) / 2, y: ARCH_RISE, half: s.half };
   });
-}
-
-/** A letter's flat front and back, and the walls between them, as a geometry each. */
-function splitFaces(geometry) {
-  const { position, normal } = geometry.attributes;
-  const pick = (flat) => {
-    const out = new THREE.BufferGeometry();
-    const corners = [];
-    for (let i = 0; i < position.count; i += 3) {
-      if ([0, 1, 2].every((k) => Math.abs(normal.getZ(i + k)) > 0.99) === flat) corners.push(i, i + 1, i + 2);
-    }
-    for (const [name, from] of Object.entries(geometry.attributes)) {
-      const size = from.itemSize;
-      const to = new from.array.constructor(corners.length * size);
-      corners.forEach((c, i) => { for (let k = 0; k < size; k++) to[i * size + k] = from.array[c * size + k]; });
-      out.setAttribute(name, new THREE.BufferAttribute(to, size, from.normalized));
-    }
-    return out;
-  };
-  return { face: pick(true), side: pick(false) };
 }
 
 /** Blocks driven taking the nearest next each time, from `from`. */
@@ -151,28 +131,22 @@ export function createLetterHunt({ scene, rng, streets, bridges = [], word = HUN
   const group = new THREE.Group();
   group.name = 'letter-hunt';
   scene.add(group);
-  // The camera looks at their shaded side, so the faces give off light of their own (the title's do too,
-  // game/titlewords.js). The sides do not, or the glow washes the red out of them: hence two meshes a letter.
-  const faceMaterial = propMaterial({ smooth: true });
-  faceMaterial.emissive = new THREE.Color(PALETTE.huntLetter);
-  faceMaterial.emissiveIntensity = 0.5;
-  const sideMaterial = propMaterial({ smooth: true });
-  const colours = { face: PALETTE.huntLetter, side: PALETTE.huntLetterSide };
+  // The camera looks at their shaded side, so they give off light of their own, as the title's do
+  // (game/titlewords.js): little enough that the sun still shapes them.
+  const material = propMaterial({ smooth: true });
+  material.emissive = new THREE.Color(PALETTE.huntLetter);
+  material.emissiveIntensity = 0.12;
+  const white = { face: PALETTE.huntLetter, side: PALETTE.huntLetter };
   const letters = [...word].map((ch, n) => {
-    const geometry = letterGeometry(LOGO_GLYPHS[ch], LETTER_CAP, LETTER_DEPTH, colours);
+    const geometry = letterGeometry(LOGO_GLYPHS[ch], LETTER_CAP, LETTER_DEPTH, white);
     // It turns and grows about its own middle.
     geometry.translate(0, -LETTER_CAP / 2, 0);
-    const mesh = new THREE.Group();
+    const mesh = new THREE.Mesh(geometry, material);
     mesh.name = `hunt-letter-${n}`;
-    const { face, side } = splitFaces(geometry);
-    for (const [part, material] of [[face, faceMaterial], [side, sideMaterial]]) {
-      const half = new THREE.Mesh(part, material);
-      half.castShadow = true;
-      half.receiveShadow = true;
-      half.userData.dynamicShadow = true;
-      markOccluder(half);
-      mesh.add(half);
-    }
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.userData.dynamicShadow = true;
+    markOccluder(mesh);
     mesh.visible = false;
     group.add(mesh);
     // phase: gone | up | taken | drop
@@ -266,8 +240,8 @@ export function createLetterHunt({ scene, rng, streets, bridges = [], word = HUN
     const t = state.elapsed + l.n * 0.9;
     let k = 1;
     let lift = Math.sin(t * 2.4) * 0.18;
-    // Square to the camera and swinging either way: a full spin is edge-on half the time.
-    let yaw = Math.PI / 4 + Math.sin(t * 1.7) * 0.55;
+    // Slowly round, each a little ahead of the next.
+    let yaw = Math.PI / 4 + (t / TURN_SECS) * Math.PI * 2;
     if (l.phase === 'up') {
       k = pop(age / IN);
       lift += Math.sin(Math.PI * clamp01(age / IN)) * 1.6;
@@ -282,7 +256,7 @@ export function createLetterHunt({ scene, rng, streets, bridges = [], word = HUN
       k = 1 - 0.7 * u * u;
     }
     mesh.position.set(l.x, l.y + (l.sky ? SKY_FLOAT : FLOAT) + LETTER_CAP / 2 + lift, l.z);
-    mesh.rotation.set(LEAN, yaw, 0, 'YXZ');
+    mesh.rotation.y = yaw;
     mesh.scale.setScalar(Math.max(0.001, k));
   }
 

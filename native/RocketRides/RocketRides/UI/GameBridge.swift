@@ -513,7 +513,8 @@ extension GameUI {
         } else if let aim = game.offDuty?.pointer() {
             // An off-duty event's own mark, as a drop-off's arrow (`offDutyPointer`).
             pointers.append(.init(id: OFF_DUTY_POINTER, screen: screen(aim.at.x, 0.1, aim.at.z), dropoff: true,
-                                  color: aim.color, world: SIMD2(aim.at.x, aim.at.z)))
+                                  color: aim.color, world: SIMD2(aim.at.x, aim.at.z),
+                                  top: model.letterRow == nil ? 0 : 126))   // main.js `LETTER_WORD_FOOT`
         } else if !s.gameOver {
             // farepointers.js's edge pie: each waiting rider's own crystal is slid into the pointers'
             // band while it is out of frame (`setShift`), drawn at the arrow's size there, and glides

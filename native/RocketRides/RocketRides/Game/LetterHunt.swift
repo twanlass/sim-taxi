@@ -1,7 +1,7 @@
 import Foundation
 import simd
 
-// game/letterhunt.js: the letter hunt, an off-duty event (BreakEvents.swift). ROCKET's first letter stands in a
+// game/letterhunt.js: the letter hunt, an off-duty event (BreakEvents.swift). DRIFT's first letter stands in a
 // street near the taxi; driving through it starts the clock and the rest hop up out of the streets round it, one of
 // them over the nearest arched bridge, where only a taxi in the air gets it. OffDuty.swift turns the events into cash
 // and UI/LetterWordView.swift spells the word on screen. The numbers' reasons are in the web file.
@@ -9,15 +9,15 @@ import simd
 // The meshes are the web's own `letter-hunt` group, grafted into the kit, and the streets a letter may stand in are
 // baked for the app's one city (`letters` in opening.json, tools/openingstate.mjs). `-letterhunt classic` leaves it out.
 
-let HUNT_WORD = "ROCKET"
+let HUNT_WORD = "DRIFT"
 let LETTER_PAY = 10.0
 let WORD_BONUS = 60.0
 private let SECONDS_PER_BLOCK = 3.0
 private let SECONDS_FLAT = 10.0
-private let LETTER_CAP = 4.4
+private let LETTER_CAP = 3.2
 private let FLOAT = 0.9
-private let LEAN = -0.38
-private let SKY_FLOAT = 3.1
+private let SKY_FLOAT = 3.7
+private let TURN_SECS = 7.0
 private let TAKE_R = 3.4
 private let SKY_AIR = 1.2
 private let OFFER_NEAR = 1.4
@@ -52,6 +52,12 @@ private func huntSeconds(_ from: LetterSpot, _ spots: [LetterSpot]) -> Double {
         at = left.remove(at: best)
     }
     return ((total * SECONDS_PER_BLOCK + SECONDS_FLAT) / 5).rounded(.up) * 5
+}
+
+/// A letter's outline in caps, from src/game/logoglyphs.js.
+struct LetterGlyph {
+    var w: Double
+    var contours: [[SIMD2<Double>]]
 }
 
 final class HuntLetter {
@@ -154,7 +160,7 @@ final class LetterHunt {
         let t = state.elapsed + Double(l.n) * 0.9
         var k = 1.0
         var lift = sin(t * 2.4) * 0.18
-        var yaw = Double.pi / 4 + sin(t * 1.7) * 0.55
+        var yaw = Double.pi / 4 + (t / TURN_SECS) * Double.pi * 2
         if l.phase == "up" {
             k = pop(l.age / IN)
             lift += sin(Double.pi * clamp01(l.age / IN)) * 1.6
@@ -245,7 +251,7 @@ final class LetterHunt {
             node.visible = l.shown
             if !l.shown { continue }
             node.setPosition(l.at.x, l.at.y, l.at.z)
-            node.setEuler(LEAN, l.yaw, 0, order: "YXZ")
+            node.setEuler(0, l.yaw, 0)
             node.setScale(l.scale)
         }
     }

@@ -4831,7 +4831,7 @@ function updateSantaRun(dt) {
   }
 }
 
-/** The letter hunt's frame: a dollar pop and a scrap of the word per letter. */
+/** The letter hunt's frame: a dollar pop and a letter of the word on screen for each. */
 function updateLetterHunt(dt) {
   if (!letterHunt) return;
   const taxi = traffic.taxi;
@@ -4858,6 +4858,7 @@ function updateLetterHunt(dt) {
       haptic(e.whole ? 'perfect' : 'snap');
     } else if (e.type === 'withdrawn') letterWord?.hide();
   }
+  letterWord?.update(dt);
 }
 /** How long the snow called in for Santa lasts at least, in seconds: the event and a shift after. */
 const COLLECT_SNOW_HOLD = 90;
@@ -7893,7 +7894,9 @@ const heatOn = () => Boolean(robbery?.state.alarmed && robbery.state.heat > 0) &
 /** What an off-duty event under way puts on the shift bar in place of the break's countdown. */
 const offDutyLabel = () => lunchRush?.label() ?? santaRun?.label() ?? letterHunt?.label() ?? null;
 const PRESENT_COLOR = new THREE.Color(PALETTE.presentWraps[0]);
-const LETTER_COLOR = new THREE.Color(PALETTE.huntLetterSide);
+/** How far down the frame the edge arrow has to stay to clear the hunt's word, and half of itself. */
+const LETTER_WORD_FOOT = 126;
+const LETTER_COLOR = new THREE.Color(PALETTE.huntLetter);
 const offDutyAim = { offDuty: true, stage: 'riding', target: { i: 0, j: 0 }, colour: PARCEL_COLOR };
 /** The stand-in fare the edge arrow aims at while an off-duty event has marks out, or null. */
 function offDutyPointer() {
@@ -7908,7 +7911,7 @@ function offDutyPointer() {
   const present = santaRun?.active() ? santaRun.nextMark(traffic.taxi) : null;
   const mark = present ?? letterHunt?.nextMark(traffic.taxi) ?? null;
   if (!mark) return null;
-  offDutyAim.at = mark;
+  offDutyAim.at = present ?? { ...mark, top: LETTER_WORD_FOOT };
   offDutyAim.colour = present ? PRESENT_COLOR : LETTER_COLOR;
   return offDutyAim;
 }

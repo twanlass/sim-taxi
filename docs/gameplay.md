@@ -3549,15 +3549,17 @@ or the taxi close by (only a taxi level with the steps holds them back), or one 
   into the snow, unpaid. The shift bar reads "Presents · 4 aboard · 22" and the edge arrow points at
   the nearest present, then at Santa. `?santaevent=classic` leaves it out.
 - **The letter hunt** (game/letterhunt.js; Tyler, 2026-12-30: "collect letters in the street to spell a word
-  Tony hawk style"). The R of ROCKET stands in a street 1.4 to 3.2 blocks from the taxi under the "!". Driving
-  through it takes it and starts the clock, and the other five hop up out of the streets round it, to be taken in any
+  Tony hawk style"; then DRIFT, "smaller and white only", "a slow rotation on the Y axis"). The D of DRIFT stands in a street 1.4 to 3.2 blocks from the taxi under the "!". Driving
+  through it takes it and starts the clock, and the other four hop up out of the streets round it, to be taken in any
   order. They stand on the centreline half way along ordinary two-way streets, where the camera sees the whole letter
   (`letterStreets`: no median, nothing parked or built in the road, no closed lane), so a taxi in either lane reaches
   them (`TAKE_R`). **One always hangs over the nearest arched bridge**, and only a taxi off the ground gets it
   (`SKY_AIR`): Loco Mode over the hump is enough. Each letter pays $10 (`LETTER_PAY`), the word $60 more
   (`WORD_BONUS`). The clock is 3 s a block of the shortest way round plus 10, rounded up to 5 (`huntSeconds`: 40 to
-  90 s). Out of time, the rest drop through the road at no cost. ROCKET fills in under the shift bar as torn scraps
-  (game/letterword.js), the bar reads "Grab the letters · 31", and the edge arrow points at the nearest one.
+  90 s). Out of time, the rest drop through the road at no cost. The letters are
+  solid white and turn once in 7 s (`TURN_SECS`). The same letters, small, fill in under the shift bar (game/letterword.js,
+  drawn on 2D canvases): those rock, since a full turn shows a letter's back half the time, and go once round as they are
+  taken. The bar reads "Grab the letters · 31", and the edge arrow, held below the word, points at the nearest one.
   `?letterhunt=classic` leaves it out.
 
 The prices and clocks of all three are untuned first guesses. The order is shuffled once a run and cycled,

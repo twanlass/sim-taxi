@@ -27418,7 +27418,7 @@ let chopperOrder; // likewise
         if (e.type === 'finished') whole = e.whole;
       }
     }
-    check('letter hunt: first letter near the taxi, five more out, the one over the bridge only from the air, paid per letter plus the word',
+    check('letter hunt: first letter near the taxi, the other four out, the one over the bridge only from the air, paid per letter plus the word',
       near && begin.map((e) => e.type).join() === 'started,letter' && out.length === HUNT_WORD.length - 1 && onRoad
         && sky.length === 1 && under === 0 && whole === true && paid === HUNT_WORD.length * LETTER_PAY + WORD_BONUS && !hunt.active(),
       `offer ${offer && blocksApart(offer, taxi).toFixed(1)} blocks off, ${out.length} out (${sky.length} over a bridge, ${under} taken from under it), ${limit}s, $${paid}`);
