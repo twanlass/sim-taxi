@@ -1937,8 +1937,9 @@ the oil plate and its nozzle, the faceted 🚨 with its rays, and the ghost risi
 Timed shifts used to stack: one cruiser from shift 2 and another every second shift up to three, a
 special rider from shift 3 and one more every three shifts, one robo-taxi from shift 4 and one more
 every shift up to four. By shift 4 all three were out at once, on top of the traffic the difficulty
-curve had already grown to 22 cars. Tyler, 2026-12-30: "When it gets congested it's less fun to drive",
-and "let the shit just be about that before we combine stuff". `?shiftplan=classic` keeps the old order
+curve had already grown to 22 cars. Packages and food orders were out from the first drop-off on. Tyler, 2026-12-30: "When it gets congested it's less fun to drive",
+and "let the shit just be about that before we combine stuff". The plan's first cut, for some hours, mixed from
+shift 5 and left the packages in every shift. `?shiftplan=classic` keeps the old order
 and the old traffic.
 
 ## Shift screens on black

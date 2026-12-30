@@ -35,6 +35,7 @@ export const FRESH = Object.freeze({
   cops: Object.freeze({ name: 'Cops', src: new URL('../../assets/hud/new-cops.webp', import.meta.url).href, w: 150, x: 0, y: -24, tall: 104 }),
   vips: Object.freeze({ name: 'VIP riders', src: new URL('../../assets/hud/new-vips.webp', import.meta.url).href, w: 178, x: -6, y: -15, tall: 128 }),
   robos: Object.freeze({ name: 'Robo-taxis', src: new URL('../../assets/hud/new-robos.webp', import.meta.url).href, w: 164, x: -4, y: -14, tall: 120 }),
+  parcels: Object.freeze({ name: 'Deliveries', src: new URL('../../assets/hud/new-parcels.webp', import.meta.url).href, w: 164, x: -4, y: -20, tall: 116 }),
 });
 /**
  * The key of what shift `n` has that no shift before it had, or null: a solo shift sends the others

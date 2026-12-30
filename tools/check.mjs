@@ -477,18 +477,19 @@ try {
     const { patrolsFor } = await import('../src/game/waves.js');
     const { perShift, SPECIAL_FROM_SHIFT } = await import('../src/game/specialriders.js');
     const { shiftRobos, SHIFT_ROBOS } = await import('../src/game/robotaxi.js');
-    const brings = { cops: patrolsFor, vips: perShift, robos: (n) => shiftRobos(n).count };
+    const { planned } = await import('../src/game/shiftplan.js');
+    const brings = { cops: patrolsFor, vips: perShift, robos: (n) => shiftRobos(n).count, parcels: (n) => planned('parcels', n) };
     const said = Array.from({ length: 12 }, (_, i) => freshFor(i + 1, brings));
     for (const key of Object.keys(FRESH)) {
       const first = 1 + Array.from({ length: 12 }, (_, i) => brings[key](i + 1)).findIndex((n) => n > 0);
       if (said.filter((k) => k === key).length !== 1 || said[first - 1] !== key) throw new Error(`shiftstrips: ${key} is not announced once, on shift ${first}: ${said}`);
     }
     if (said[0] !== null || said[SPECIAL_FROM_SHIFT - 1] !== 'vips' || said[SHIFT_ROBOS.from - 1] !== 'robos') throw new Error(`shiftstrips: what is new each shift: ${said}`);
-    // A shift is about one thing until it has had each of them alone: 2, 3 and 4 bring one apiece.
-    for (const n of [2, 3, 4]) if (Object.values(brings).filter((count) => count(n) > 0).length !== 1) throw new Error(`shiftplan: shift ${n} is not about one thing`);
-    if (Object.values(brings).filter((count) => count(5) > 0).length !== 2 || Object.values(brings).some((count) => !(count(6) > 0 && count(40) > 0))) throw new Error('shiftplan: two at shift 5, everything from 6');
+    // A shift is about one thing until it has had each of them alone: 2 to 5 bring one apiece.
+    for (const n of [2, 3, 4, 5]) if (Object.values(brings).filter((count) => count(n) > 0).length !== 1) throw new Error(`shiftplan: shift ${n} is not about one thing`);
+    if (Object.values(brings).filter((count) => count(6) > 0).length !== 3 || Object.values(brings).some((count) => !(count(7) > 0 && count(40) > 0))) throw new Error('shiftplan: all but robo-taxis at shift 6, everything from 7');
     if (freshFor(SHIFT_ROBOS.from, { ...brings, robos: () => 0 }) !== null) throw new Error('shiftstrips: robo-taxis announced with them switched off');
-    if (stripWords({ kind: 'next', shift: 2, need: 3, seconds: 120, fresh: 'cops' }).line !== 'Cops' || stripWords({ kind: 'next', shift: 5, need: 6, seconds: 120 }).line !== 'Ready?') throw new Error('shiftstrips: the line of a next shift');
+    if (stripWords({ kind: 'next', shift: 2, need: 3, seconds: 120, fresh: 'cops' }).line !== 'Cops' || stripWords({ kind: 'next', shift: 6, need: 7, seconds: 120 }).line !== 'Ready?') throw new Error('shiftstrips: the line of a next shift');
   }
   {
     const { reelAt, clipKeys, pickCorner, CLIP_LOOP, TAP } = await import('../src/game/driftclip.js');

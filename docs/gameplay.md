@@ -3366,21 +3366,27 @@ with no clocks the kerb choice is mostly "the nearest one", and the skill is all
 
 **Each new thing gets a shift to itself before anything is mixed** (`SHIFT_PLAN` in game/shiftplan.js;
 Tyler, 2026-12-30: "we might want to intro things and let the shit just be about that before we combine
-stuff. Ie intro robos but pull cops and vips that round. Wait to mix in all in later rounds").
+stuff. Ie intro robos but pull cops and vips that round. Wait to mix in all in later rounds"; and, playing
+it, "intro packages and food in a later shift (keep early shift simple)").
 
-| Shift | Cops | VIP riders, at most | Robo-taxis | Ordinary cars taken off |
-|---|---|---|---|---|
-| 1 | | | | |
-| 2 | 2 | | | 2 |
-| 3 | | 3 | | |
-| 4 | | | 2 | 3 |
-| 5 | 2 | 2 | | 2 |
-| 6 | 2 | 2 | 2 | 5 |
-| 7 | 2 | 2 | 3 | 7 |
-| 8 | 3 | 3 | 3 | 8 |
-| 9 on | 3 | 3 | 4 | 9 |
+| Shift | Cops | VIP riders, at most | Robo-taxis | Packages and food orders | Ordinary cars taken off |
+|---|---|---|---|---|---|
+| 1 | | | | | |
+| 2 | 2 | | | | 2 |
+| 3 | | 3 | | | |
+| 4 | | | 2 | | 3 |
+| 5 | | | | twice as often | |
+| 6 | 2 | 2 | | yes | 2 |
+| 7 | 2 | 2 | 2 | yes | 5 |
+| 8 | 2 | 2 | 3 | yes | 7 |
+| 9 | 3 | 3 | 3 | yes | 8 |
+| 10 on | 3 | 3 | 4 | yes | 9 |
 
-`patrolsFor`, `perShift` and `shiftRobos` each read their column, so the table is the one place to tune.
+`patrolsFor`, `perShift`, `shiftRobos` and main.js `parcelRate` each read their column, so the table is the
+one place to tune. The packages' column is a pace: 2 halves the waits between
+[the courier's jobs](#the-package-courier), 0 puts none out. There is still one on the board at a time. The
+break before shift 5 goes by shift 4, so no pad is out before "New this shift" has named it. The drive-through,
+the gas station and the break's lunch rush are not part of this and are open from the start.
 A solo shift has more of its one thing than the old ramp gave it (one cruiser, one VIP, one robo-taxi),
 so it is not a rest; the three VIPs of shift 3 are one of each kind. A cop or robo-taxi out when a
 shift without them starts finishes what it is doing and goes: a robo-taxi was gone within 35 s in 8
@@ -3433,10 +3439,11 @@ any shift's wait for a taxi in the air to land; the clock is held at full meanwh
 
 **The yellow pair introduces what its shift brings for the first time** (Tyler, 2026-12-29: "intro the new
 shift elements here ... in the space where Ready? is today"). In place of "Ready?" there is a paper cut-out
-of the model, a small "New this shift" and a name: Cops on shift 2, VIP riders on 3, Robo-taxis on 4. Nothing
+of the model, a small "New this shift" and a name: Cops on shift 2, VIP riders on 3, Robo-taxis on 4,
+Deliveries on 5 (the courier's box, a burger order and a donut order). Nothing
 names those shifts: `freshFor` asks the game's own rules which shift first has any of each (ever, so what a solo shift sent away is not news when it is back) (waves.js
-`patrolsFor`, specialriders.js `perShift`, robotaxi.js `shiftRobos`, with their switches), so moving when
-one starts moves its announcement, and a shift that brings nothing new (1, and 5 onward) keeps "Ready?".
+`patrolsFor`, specialriders.js `perShift`, robotaxi.js `shiftRobos`, shiftplan.js `planned` for the packages, with their switches), so moving when
+one starts moves its announcement, and a shift that brings nothing new (1, and 6 onward) keeps "Ready?".
 Sideways the cut-out stands over the strip's left end with the words beside it; upright it is a sticker on
 the right end, over the tear. The pictures are renders of the workshop's models (`assets/hud/new-*.webp`).
 
@@ -3659,7 +3666,7 @@ Every number is a first guess, for tuning by playing.
 the wave game map: rider pick order "has proven to be a hard thing to nail and probably just isn't
 fun. Instead, we're leaning into the chaotic driving experience + special riders that maybe require
 different drive styles"). [The shift plan](#the-shift-plan) says how many at most (`perShift`): three in
-shift 3, which is about nothing else, none in shift 4, back from 5. Never in a shift's first 15 s
+shift 3, which is about nothing else, none in 4 and 5, back from 6. Never in a shift's first 15 s
 (`SPECIAL_AFTER`), never two on the board, never the same kind twice running, and all three kinds before
 a shift sees one again.
 Timed shifts only: Story, `?timedshift=classic` and `?arcade=classic` never see one.
@@ -5237,6 +5244,7 @@ square against a disc is read at a glance.
   going to take anyway is collected for free and asks nothing. It is a spawn-time bias only — the
   next fare re-plans everything, and a package ending up on the new route is the "free money" case,
   which is fine and intended as the exception rather than the rule.
+- **Not in Arcade's first four timed shifts** ([the shift plan](#the-shift-plan)): shift 5 introduces them.
 - **Never before the first delivery** (`PARCEL_MIN_DELIVERED`), for a sharper version of the reason
   a VIP waits: the second tutorial beat *is* "tap that rider", and a box on the board during it
   teaches the opposite lesson — it is the one thing on the board that tapping does nothing to.

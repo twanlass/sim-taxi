@@ -227,7 +227,7 @@ import {
   setLampSnow, SNOW_UNIFORMS, CLOUD_UNIFORMS,
 } from './util/geo.js';
 import * as difficulty from './game/difficulty.js';
-import { PLAN_CLASSIC, roomFor } from './game/shiftplan.js';
+import { PLAN_CLASSIC, planned, roomFor } from './game/shiftplan.js';
 import { createWaves, quotaFor, timedQuotaFor, shiftClockFor, patrolsFor, BREATHER } from './game/waves.js';
 import { createBreakEvents, EVENTS as BREAK_EVENTS } from './game/breakevents.js';
 import { createLunchRush, LUNCH_VISIT } from './game/lunchrush.js';
@@ -4728,6 +4728,13 @@ function startLunch() {
  * No packages from the offer to the last bag (Tyler, 2026-12-29: "we should hide the package pickups as well ...
  * just food drop-offs"). One already aboard waits: its pad comes back when the rush is over.
  */
+/**
+ * How fast the courier's jobs come: a timed shift's own (shiftplan.js), none until the shift that brings
+ * them. `wave` moves on as a shift is cleared, so the break still goes by the shift behind it, or a pad
+ * would be out before "New this shift" has said a word.
+ */
+const parcelRate = () => (wavesOn() && waves.timed
+  ? planned('parcels', waves.state.wave - (waves.breakLeft(fares.state.elapsed) > 0 ? 1 : 0)) : 1);
 const lunchHasBoard = () => Boolean(lunchRush && !lunchRush.classic && (lunchRush.offering() || lunchRush.active()));
 /** The load chip back to a package that was aboard before, or to nothing. */
 function lunchChipOff() {
@@ -6892,6 +6899,7 @@ const SHIFT_BRINGS = {
   cops: patrolsFor,
   vips: (n) => (SPECIALS_OFF || FORCED_SPECIAL ? 0 : specialsPerShift(n)),
   robos: (n) => (shiftRobosOn && robotaxis ? shiftRobos(n).count : 0),
+  parcels: (n) => (parcels ? planned('parcels', n) : 0),
 };
 
 /** Every live frame: the start screen of a shift that has begun, once the taxi is down on the road. */
@@ -12877,6 +12885,7 @@ function tick() {
         delivered: fares.state.delivered,
         over: fares.state.gameOver,
         concealed: fares.concealed() || lunchHasBoard(),
+        rate: parcelRate(),
       })
       : NO_FARE_EVENTS)) {
     if (type === 'pickup') {
