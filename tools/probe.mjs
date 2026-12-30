@@ -26196,7 +26196,8 @@ let chopperOrder; // likewise
       deckDrift = Math.max(deckDrift, Math.abs(truckM.elements[e] - flatbed.deck.matrix.elements[e]));
     }
   }
-  check('the deck rides the truck\'s own transform', deckDrift < 1e-9, `worst element ${deckDrift}`);
+  // Through a decompose and a compose now, which costs 2.9e-8 on an element of 60 (measured).
+  check('the deck rides the truck\'s own transform', deckDrift < 1e-6, `worst element ${deckDrift}`);
   check('the whole load comes off within a few minutes of shedding', flatbed.loaded() === 0
     && landings.length === CRATES,
     `${CRATES - flatbed.loaded()} of ${CRATES} off, ${landings.length} landed, after ${(steps / 60).toFixed(1)}s`);
