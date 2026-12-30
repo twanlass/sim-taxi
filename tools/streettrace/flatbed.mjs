@@ -20,8 +20,7 @@
  *
  * Lines: `K0 n` a crate's fixed draws, `F` the module's state, `TR` the truck, `T` the scripted
  * taxi, `K n` a crate, `H n` a live chip, `C` a checksum of the traffic, `E land|smash|wreck`
- * events on the step they fire, then the `flatbed` group's nodes and its two pools. The deck's
- * node is printed from `deck.matrix` decomposed (the web sets the matrix itself, autoUpdate off).
+ * events on the step they fire, then the `flatbed` group's nodes and its two pools.
  */
 import * as THREE from 'three';
 import { makeRng } from '../../src/util/rng.js';
@@ -165,7 +164,6 @@ export function run({ seed, run, seconds = 170, every = 3, street, trace, scenar
     let sz = 0;
     for (const c of traffic.cars) { sx += c.x; sz += c.z; }
     trace.line(step, 'C', 'traffic', traffic.cars.length, sx, sz);
-    deck.matrix.decompose(deck.position, deck.quaternion, deck.scale);
     trace.nodes(step, roots);
     trace.pools(step, roots);
   }

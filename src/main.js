@@ -3980,6 +3980,7 @@ const reelShareClassic = new URLSearchParams(window.location.search).get('reelsh
 // is frozen for the replay, and a wake playing back behind a boat standing still is a wake coming
 // off nothing.
 let fareSlots = [];            // filled once the fare loop has built them
+let flatbedDeck = null;       // and once the crate truck has (game/flatbed.js)
 const tape = shot ? null : createTape(scene, {
   // The taxi's group and every group a car has worn in place of its instance — the cruisers, the
   // racer, the fire engine — kept by traffic as they are dressed (`wearSkin`). Live, so a skin
@@ -3999,6 +4000,9 @@ const tape = shot ? null : createTape(scene, {
       if (ltrain?.group) yield ltrain.group;
       // The riders, so a drop-off has somebody getting out of it.
       yield* fareSlots;
+      // The crate truck's deck: its crates are instances and already on the tape, the deck is a mesh
+      // that rides the truck's matrix, and off the tape it hung in the air where the truck is now.
+      if (flatbedDeck) yield flatbedDeck;
     },
   },
   exclude: (mesh) => reelClassic && mesh.name === 'boat-wake',
@@ -4517,6 +4521,7 @@ roadwork.onPlaced(({ ends }) => { fares.aimNextDropoff(ends); });
 const flatbed = createFlatbed(makeRng(runSeed + 523), scene, traffic, camera, {
   soon: new URLSearchParams(window.location.search).get('flatbed') === 'soon',
 });
+flatbedDeck = flatbed.deck;
 flatbed.onSmash(({ x, z, yaw, byTaxi }) => {
   if (byTaxi) {
     // Well under the barricade's 1.1: a crate is a lighter thing than a trestle, and it happens

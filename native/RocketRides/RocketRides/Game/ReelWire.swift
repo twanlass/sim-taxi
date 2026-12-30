@@ -78,7 +78,7 @@ final class ReelWire {
 
     private var wrappers: [Int: KitTapeNode] = [:]
     private lazy var slots: [KitNode] = (0..<(MAX_FARES + RACE_SPARE_SLOTS)).compactMap { kit?.node("fareSlot\($0)") }
-    private lazy var standing: [KitNode] = ["drawbridge", "boats", "ltrain"].compactMap { kit?.node($0) } + slots
+    private lazy var standing: [KitNode] = ["drawbridge", "boats", "ltrain", "flatbed-deck"].compactMap { kit?.node($0) } + slots
     private lazy var taxi: KitNode? = kit?.node("taxi")
     private lazy var boats: Int? = kit?.node("boats")?.index
     /// The taxi is standing in what the tape says it wore.

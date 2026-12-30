@@ -157,7 +157,6 @@ export function createFlatbed(rng, scene, traffic, camera = null, { soon = false
   // are ordinary propMaterials, so they share the program every prop in the city already linked.
   const deck = new THREE.Mesh(flatbedDeckGeometry(), propMaterial());
   deck.name = 'flatbed-deck';
-  deck.matrixAutoUpdate = false;
   deck.castShadow = true;
   deck.receiveShadow = true;
   deck.visible = false;
@@ -616,8 +615,10 @@ export function createFlatbed(rng, scene, traffic, camera = null, { soon = false
 
     if (truck) {
       readTruck();
-      deck.matrix.copy(truckMatrix);
-      deck.matrixWorldNeedsUpdate = true;
+      // As a position, a turn and a scale rather than the matrix itself: that is what the replay's
+      // tape records (game/replay.js), and the deck is on it. Left as a bare matrix it stayed where
+      // the truck stopped, so a highlight clip showed the truck somewhere else and its deck in mid-air.
+      truckMatrix.decompose(deck.position, deck.quaternion, deck.scale);
     }
 
     if (truck && state.phase === 'loaded' && state.t >= state.shedAt) {
@@ -694,6 +695,8 @@ export function createFlatbed(rng, scene, traffic, camera = null, { soon = false
 
   return {
     group,
+    /** The truck's deck, for the replay's tape. */
+    deck,
     state,
     crates,
     chips,
