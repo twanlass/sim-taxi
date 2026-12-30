@@ -75,13 +75,23 @@ extension Game {
     /// Shift 1 starts the moment the taxi is the player's, and its first rider counts. The untimed ride
     /// with its "Hey! Taxi!" is for a player who has never finished one.
     func beginFirstShift() {
-        guard let flow, let fares, flow.wavesOn(), waves.timed, !waves.begun(), flow.runBegun,
-              !ShiftStart.stills, !ShiftStart.firstRideClassic, rideFlag.get() || scoredBefore, !fares.state.gameOver,
+        guard let flow, firstShiftDue,
               !flow.fareLoopHeld(openingRunning: openingBusy, wipeCovering: wipeCovering()) else { return }
         shell?.skipRider()
         waves.begin()
+        firstShiftCued = flow.ownShiftStart
         flow.cueShift()
     }
+    /// This run opens on shift 1, and has not got to it yet.
+    private var firstShiftDue: Bool {
+        guard let flow, let fares else { return false }
+        return flow.wavesOn() && waves.timed && !waves.begun() && flow.runBegun && !ShiftStart.stills
+            && !ShiftStart.firstRideClassic && !fares.state.gameOver && (rideFlag.get() || scoredBefore)
+    }
+    /// main.js `firstShiftComing`: from Play until shift 1's strips land. The controls came up at the vignette's
+    /// handover, a second or so before the strips stopped the taxi dead; they stay hidden and dead across it
+    /// (Tyler, 2026-12-30: "disable controls until after shift screen is shown").
+    var firstShiftComing: Bool { ShiftStrips.on && ShiftStart.on && (firstShiftCued || firstShiftDue) }
 
     /// The flow's `.shiftStart`: the bar has seen a shift begin.
     func cueShiftStart() {
@@ -94,13 +104,14 @@ extension Game {
         guard let due = shiftStartDue else { return }
         let taxi = traffic.taxi
         if crash?.extraLife.waiting == true { return }
-        if taxi.crashed || fares?.state.gameOver ?? false { shiftStartDue = nil; return }
+        if taxi.crashed || fares?.state.gameOver ?? false { shiftStartDue = nil; firstShiftCued = false; return }
         // None of the wait comes out of the shift.
         waves.rewind()
         // Out of the garage: once the street has faded in, however long the black was held for it.
         if shiftAtDoor && wipeCovering() { shiftStartDue = timers.now + Game.DOOR_WAIT; return }
         if timers.now < due || taxi.hopFrom != nil || (taxi.staged && !shiftAtDoor) { return }
         shiftStartDue = nil
+        firstShiftCued = false
         let wave = waves.state.wave, seconds = Int(shiftClockFor(wave))
         if ShiftStrips.on { shiftStrips.show(StripNews(kind: .next, shift: wave, first: wave == waves.start, need: waves.quota(), seconds: seconds, fresh: Fresh.of(wave))) }
         else { shiftStart.show(shift: wave, quota: waves.quota(), seconds: seconds) }
@@ -109,6 +120,7 @@ extension Game {
     func resetShiftStart() {
         shiftStart.reset()
         shiftStartDue = nil
+        firstShiftCued = false
         shiftAtDoor = false
     }
 

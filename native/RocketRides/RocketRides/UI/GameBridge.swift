@@ -79,7 +79,7 @@ final class GameDriveActions: GameUIActions {
     func shop() { game?.pressShop() }
     /// main.js `tapItem`: the item slot. It shakes for a no.
     func useItem() {
-        guard let game, !game.shiftStrips.hidesControls, let parts = game.parts, parts.item.id.flatMap({ partOf($0) })?.tap == true, parts.item.left == nil else { return }
+        guard let game, !game.shiftStrips.hidesControls, !game.firstShiftComing, let parts = game.parts, parts.item.id.flatMap({ partOf($0) })?.tap == true, parts.item.left == nil else { return }
         if !parts.tapItem() { model.itemRefused += 1 }
     }
     /// The taps a run answers wherever they land, for a controller's press: past the crash replay, the
@@ -464,7 +464,7 @@ extension GameUI {
         model.put(\.nearMissFeet, game.nearMiss.flatMap { $0.leaving ? nil : $0.feet })
         if model.shiftStartLive.card != game.shiftStart.card { model.shiftStartLive.card = game.shiftStart.card }
         if model.shiftStripsLive.card != game.shiftStrips.card { model.shiftStripsLive.card = game.shiftStrips.card }
-        model.put(\.stripsUp, game.shiftStrips.card.map { !$0.leaving } ?? false)
+        model.put(\.stripsUp, game.firstShiftComing || (game.shiftStrips.card.map { !$0.leaving } ?? false))
         model.put(\.shiftBarAway, game.nearMiss != nil || !game.paused && (game.shiftStart.card?.ms ?? 0) >= ShiftStartBeats.blackAt)
         #if os(tvOS)
         // The question stands where the button does, and stops the step that would take it away.
