@@ -4756,6 +4756,17 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       && replaces({ goose: 1 }, 'disco') === 'goose' && replaces({ goose: 1 }, 'goose') === null && replaces({ goose: 1 }, 'sombrero') === null && replaces({ sombrero: 1 }, 'beanie') === 'sombrero' && replaces({ beanie: 1 }, 'cowboy') === 'beanie' && replaces({ cowboy: 1 }, 'dog') === 'cowboy' && replaces({ dog: 1 }, 'mohawk') === 'dog' && replaces({ mohawk: 1 }, 'fez') === 'mohawk' && replaces({ magnet: 1 }, 'eject') === 'magnet' && replaces({ engine: 1, eject: 1 }, 'jet') === 'eject' && replaces({ eject: 1 }, 'spoiler') === 'eject' && replaces({ goose: 1 }, 'eject') === null && replaces({ tyres: 1 }, 'monster') === 'tyres'
       && third.offer('next', dice).ids.length === 4);
     {
+      // Three tickets to everyone else's one: 45% of a stock taxi's decks and 62% with the pack, worked out by hand.
+      const N = 4000; let deck = 0; let both = 0;
+      for (let k = 0; k < N; k++) {
+        const ids = drawParts(dice, {}, DEALT);
+        deck += ids.includes('tyres');
+        both += [...ids, ...drawParts(dice, {}, PACKED, ids)].includes('tyres');
+      }
+      check('garage: the Chromies come up three times as readily as any other useful part',
+        Math.abs(deck / N - 0.45) < 0.03 && Math.abs(both / N - 0.62) < 0.03, `${(100 * deck / N).toFixed(1)}% of decks, ${(100 * both / N).toFixed(1)}% with the pack`);
+    }
+    {
       // The rocket engine is the step up from the motor: never dealt without it, and on Loco Mode alone.
       const dealt = (parts) => Array.from({ length: 300 }, () => drawParts(dice, parts, DEALT)).filter((ids) => ids.includes('jet')).length;
       const [bare, rod] = [dealt({}), dealt({ engine: 1 })];

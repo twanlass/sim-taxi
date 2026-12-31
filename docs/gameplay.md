@@ -5831,6 +5831,8 @@ The stock and the draw are `game/upgrades.js`, with the reasons for each effect'
   shows the same parts, less what was bought, so the only way to new ones is the pack, once.
 - **The hats share one ticket in the draw**, and a deck never holds two. They do nothing, so with a ticket each five
   in eleven of the fun cards would be a hat; sharing, it is one in seven.
+- **The Chromies have three tickets** (`odds`; Tyler, 2026-12-30), and every other useful part one, in the deck and the
+  pack alike: a stock taxi is dealt them in 45% of decks, 62% with the pack opened. On one ticket it was 20% and 30%.
 - **Short of one kind, the other fills in**, and with nothing new left to put in it there is no pack.
 - **The classic menus still roll dice** (`createTaxiParts(store, { pack: false })`): two useful parts and two fun,
   and $20, then $20 more each time, swaps them for four others.
