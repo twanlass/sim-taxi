@@ -1315,7 +1315,7 @@ fragment FOut fs_main(VOut in [[stage_in]],
         }
         // WetLighting.finish (gpuwet.js): the mirror, the ripples' sheen and the glint, after the
         // shadow tint and the paving, before the haze. Only where the map says it has rained.
-        if (useWeather && wt.here > 0.0)
+        if (useWeather && wt.here * wt.up > 0.0)   // every term of it is a multiple of `up`
             lin = wetFinish(lin, in.wpos, in.pos.xy / wu.screenSize.xy, direct, wt, wu, mirror, weatherClamp);
         if (useWater && d.water != 0) {
             float3 h = normalize(f.sunDir.xyz + normalize(f.camPos.xyz - in.wpos));
