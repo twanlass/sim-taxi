@@ -350,6 +350,12 @@ export const PALETTE = {
   burgerTrim: '#4F5259',
   // The recessed roof deck inside the parapet: a cooler, lighter slate than the trim ring (was #3A3D43, darker) so the inset reads as a surface.
   burgerRoof: '#5C6475',
+  // The kitchen's vent on that roof: galvanised steel, its flanges a step darker, a sooty mouth, and the
+  // smoke, which is `steam` gone warm and a little brown so it reads as the grill and not a manhole.
+  burgerVent: '#A6B8CC',
+  burgerVentSeam: '#7C8DA0',
+  burgerVentMouth: '#2A2B2E',
+  burgerSmoke: '#D9CEC2',
   // The glass front door: brushed aluminium frame, glass a shade lighter and bluer than `shopfront`
   // so it reads as a door and not another pane, a pale sheen standing in for the sky's reflection
   // (the same faux reflection the tower windows use), and a steel push bar.

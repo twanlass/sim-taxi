@@ -4,7 +4,7 @@
 // (`onLand` recorded) and the settle, scrubbed (`seek(at)`, before the hit, `seek()`), cleared.
 import * as THREE from 'three';
 import { makeRng } from '../../src/util/rng.js';
-import { createLayout } from '../../src/city/layout.js';
+import { nativeLayout } from '../nativelayout.mjs';
 import { lineX, lineZ, GRID_I, GRID_J } from '../../src/city/grid.js';
 import { ROAD_Y } from '../../src/sim/traffic.js';
 import { createEjection } from '../../src/game/ejection.js';
@@ -26,7 +26,7 @@ export function throws() {
 }
 
 export default function run(t) {
-  createLayout(makeRng(t.SEED));
+  nativeLayout(t.SEED);
   let lands = [];
   const scene = new THREE.Scene();
   const ejection = createEjection(scene, { roadY: ROAD_Y, onLand: (x, z, hard) => lands.push([x, z, hard]) });

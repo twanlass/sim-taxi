@@ -23,10 +23,14 @@ final class GameFx {
     let flyover: Flyover
     let chopper: Chopper
     let crane: Crane?
+    let flag = CityFlag()
     let burger: BurgerJoint?, vet: VetClinic?, garage: Garage?, graveyard: Graveyard?
     /// The gas station's pylon, which the free-driven taxi goes through and sets leaning.
     let gasSign: GasSign?
     let manholeSteam: ManholeSteam?
+    let burgerSmoke: VentSmoke?
+    /// `CLOUDS_CLASSIC` (game/clouds.js): the clouds round the island, put away by default. `-clouds classic` flies them.
+    let cloudsFlown = UserDefaults.standard.string(forKey: "clouds") == "classic"
     let leaves: Leaves
     let treeSway = TreeSway()
     /// `-treekick <s>`: the crowns shake every `s` seconds, as if a big tree had been hit, for a drive
@@ -80,6 +84,7 @@ final class GameFx {
         garage = Garage(signs["garage"], depotNeon: a.color("depotNeon"))
         graveyard = Graveyard(signs["graveyard"])
         manholeSteam = ManholeSteam(site: a.section("manholesteam"), rng: Rng(citySeed + 194), steam: a.color("steam"))
+        burgerSmoke = VentSmoke(signs["burger"], wind: manholeSteam?.wind ?? 1)
         leaves = Leaves(rng: Rng(runSeed + 337), section: a.section("leaves"), squall: nil, burstRng: Rng(runSeed + 383))
         foliage = Foliage(a)
         taxiFx.onEvent = { [unowned self] e in if case .shake(let k) = e { self.onShake(k) } }
@@ -93,7 +98,7 @@ final class GameFx {
         glint.update(dt, taxiWorld: taxiWorld)
         flyover.update(dt)
         chopper.update(dt)
-        clouds.update(dt)
+        if cloudsFlown { clouds.update(dt) }
         foliage.driveThroughFoliage(car: taxi, active: free, leaves: leaves, treeSway: treeSway)
         gasSign?.driveThrough(car: taxi, active: free, bodyR: foliage.bodyR)
         gasSign?.update(dt)
@@ -102,8 +107,10 @@ final class GameFx {
         leaves.update(dt)
         burger?.update(dt)
         vet?.update(dt)
+        flag.update(dt)
         crane?.update(dt)
         manholeSteam?.update(dt, XZ(x: taxi.x, z: taxi.z), dark)
+        burgerSmoke?.update(dt, dark)
         garage?.update(dt)
         graveyard?.update(dt, dark)
     }
@@ -149,17 +156,18 @@ final class GameFx {
                 k.materialOpacity = Float(n.opacity)
             }
         }
-        clouds.pose(kit: kit)
+        if cloudsFlown { clouds.pose(kit: kit) } else { kit.node("clouds")?.visible = false }
         flyover.pose(kit: kit)
         chopper.pose(kit: kit)
         crane?.pose(kit: kit)
         burger?.pose(kit: kit); gasSign?.pose(kit: kit); vet?.pose(kit: kit); garage?.pose(kit: kit); graveyard?.pose(kit: kit)
         manholeSteam?.pose(kit: kit)
+        burgerSmoke?.pose(kit: kit)
     }
 
     /// The kit names these pose, fill or rewrite. A name missing here means a kit baked before the web
     /// gained it: `tools/kit.mjs` again. (Tube man, chopper and crane are absent on cities without them.)
-    static let kitNames = ["clouds", "plane", "plane-trails", "helicopter", "impact-spin", "burger-sign",
+    static let kitNames = ["clouds", "plane", "plane-trails", "helicopter", "impact-spin", "burger-sign", "burger-smoke",
                            "garage-sign-pivot", "garage-exit-lamp", "graveyard-mist", "vet-dog-head",
                            "dust", "spray", "sparks", "flames", "leaves", "skid-marks", "wet-tracks",
                            "turf", "turf-tracks"]

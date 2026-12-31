@@ -3,13 +3,13 @@
 // dust are recorders: what the shop asks of them, argument for argument.
 import * as THREE from 'three';
 import { makeRng } from '../../src/util/rng.js';
-import { createLayout } from '../../src/city/layout.js';
+import { nativeLayout } from '../nativelayout.mjs';
 import { createGarage, APRON_Y } from '../../src/city/garage.js';
 import { GARAGE_OPTIONS } from '../ambientstate/signs.mjs';
 import { createRepairFx } from '../../src/game/repairfx.js';
 
 export default function run(t) {
-  const layout = createLayout(makeRng(t.SEED));
+  const layout = nativeLayout(t.SEED);
   const garage = createGarage(layout.garageBlock, makeRng(t.SEED + 99), GARAGE_OPTIONS);
   const { curtainX, doorZ, doorW } = garage.site;
   t.input({ site: { curtainX, doorZ, doorW }, apronY: APRON_Y });

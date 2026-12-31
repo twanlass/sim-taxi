@@ -143,7 +143,7 @@ function advanceTimers(dt) {
 const THREE = await import('three');
 const { makeRng } = await import('../src/util/rng.js');
 const { hash01 } = await import('../src/util/geo.js');
-const { createLayout } = await import('../src/city/layout.js');
+const { nativeLayout } = await import('./nativelayout.mjs');
 const grid = await import('../src/city/grid.js');
 const { createGarage } = await import('../src/city/garage.js');
 const { burgerSite } = await import('../src/city/burgerjoint.js');
@@ -181,7 +181,7 @@ const xz = (p) => (p ? { x: p.x, z: p.z } : null);
 const f32 = (a, n) => Array.from(a.subarray ? a.subarray(0, n) : a.slice(0, n));
 const px = (s) => (s ? (s.match(/-?\d+(\.\d+)?(e[-+]?\d+)?/g) ?? []).map(Number) : null);
 
-const layout = createLayout(makeRng(seed));
+const layout = nativeLayout(seed);
 const scene = new THREE.Scene();
 const garage = createGarage(layout.garageBlock, makeRng(seed + 99), {
   sign: 'cutout', trim: true, flames: true, driveway: 'paved', exitLamp: true,

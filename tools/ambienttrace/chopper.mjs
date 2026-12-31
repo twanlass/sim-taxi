@@ -4,13 +4,13 @@
 // for by hand. Every `onWash` call is recorded, since the dust it throws is main.js's.
 import * as THREE from 'three';
 import { makeRng } from '../../src/util/rng.js';
-import { createLayout } from '../../src/city/layout.js';
+import { nativeLayout } from '../nativelayout.mjs';
 import { createBuildings } from '../../src/city/buildings.js';
 import { createChopper, CRUISE_ALT, ROTOR_FLIGHT, WEST_MARGIN } from '../../src/game/chopper.js';
 import { HELI_SKID_DROP } from '../../src/geometry/helicopter.js';
 
 export default function run(t) {
-  const layout = createLayout(makeRng(t.SEED));
+  const layout = nativeLayout(t.SEED);
   const city = createBuildings(makeRng(t.SEED + 22), layout);
   const scene = new THREE.Scene();
   let washes = [];

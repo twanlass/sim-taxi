@@ -588,7 +588,9 @@ export function chooseDonutSite(towers, taken = [], { exclude = [] } = {}) {
     candidates.push({ tower: t, spot, car, door, open });
   }
   if (!candidates.length) return null;
-  const pool = preferLandmarkShops(candidates, towers);
+  // The block named for it by hand, if this city has one (`DONUT_BLOCKS`, city/blockswaps.js).
+  const named = candidates.filter((c) => c.tower.block.donutHere);
+  const pool = named.length ? named : preferLandmarkShops(candidates, towers);
   // Its own hash, off a different pair of primes from the vet's, so the two do not walk together.
   const sx = pool.reduce((n, c) => n + c.tower.cx, 0);
   const sz = pool.reduce((n, c) => n + c.tower.cz, 0);

@@ -98,6 +98,13 @@ square (25 blocks); the extra row is what stops the river costing the map a stre
 block's own lots are still drawn and then thrown away, the way the roadside block's are, so a swap
 moves nothing else. Only an ordinary built block can take one; `planSwaps` throws on any other.
 
+Two blocks can trade buildings (`BLOCK_TRADES`; Tyler, 2026-12-30: "Swap these two buildings (this way the cop car at
+the donut shop is visible)"). On 296 B3 and C3 do: the donut shop was behind the L train on C3, with its cruiser out of
+sight, and the three buildings with the helipad were on B3. Each lot is still built where it was, into the scratch
+array, and then again on the other block off a copy of the same draws (`rng.fork`), stretched to fit it (`tradedLot`), so
+nothing else in the city moves. `DONUT_BLOCKS` names the block the donut shop is on, since the pick by hash went
+elsewhere once the buildings had moved.
+
 A street can be bent by hand too. `ROAD_SWEEPS` in the same file names it, and `city/sweep.js` builds it:
 on 296 the street between A6 and B6 leaves its line and sweeps 45° (`angle`) into the south ring road, 9.65 units
 further along than it was. A6's park grows out to the new kerb, and B6 is rebuilt as two smaller lots. The
@@ -124,7 +131,8 @@ city's mesh (`createPoliceYard`). The sheds come from the industrial kit (`city/
 rise with it and the taxi hits them. No road reaches them, so nobody hails or is dropped off there. The fog of war
 comes in to the backs of both (`FOG_LINES`, [below](#the-fog-line)), and their roofs stand up out of it.
 
-`?handmap=classic` turns off everything placed by hand.
+`?handmap=classic` turns off everything placed by hand; `?handmap=trades` keeps only the traded blocks. The
+[native app](native.md#the-map-shaped-by-hand-port-of-1185) has all of it, baked.
 
 ### Shaping the bends in Edit mode
 
@@ -984,6 +992,14 @@ all. So `createCityEntry` grew an `objects` list: a handful of transforms scaled
 same easeOutBack over the same delay, so the sign comes up with the building under it instead of
 hanging in the air over a hole in the ground.
 
+### The kitchen vent
+
+A square steel shaft at the roof's back corner with a duct running into it (`ventParts`; Tyler, 2026-12-30: "burger shop
+needs a little metal vent shaft w/ some burger smoke coming out the top"). It is part of the shell. The smoke is the
+manholes' [steam](#manhole-covers) on a smaller quad stood on the shaft's mouth, `burgerSmoke` instead of white, leaning on the
+same wind (`createVentSmoke`, `game/manholesteam.js`): the same shader program and one more draw call. It grows with
+the building in the entrance, on the CPU. The native app draws it too (`VentSmoke`, [native.md](native.md#the-burger-joints-smoke-the-second-storey-and-no-clouds)).
+
 ## The graveyard
 
 `city/graveyard.js`. **A double block** since 2026-10-13: two blocks side by side along X and the
@@ -1328,9 +1344,9 @@ the quads with no art on them.
 
 ## The construction crane
 
-One mid-rise per city is adding floors (`city/crane.js`): its flat roof grows a bare concrete storey,
-columns and a slab in raw grey concrete a step darker than any finished wall, with the next storey's
-column stubs and rebar on top. A dusty-mustard tower crane stands up through the middle swinging a
+One mid-rise per city is adding floors (`city/crane.js`): its flat roof grows two bare concrete storeys (`STOREYS`; one
+until 2026-12-30), each columns and a slab in raw grey concrete a step darker than any finished wall, with the next
+storey's column stubs and rebar on top. A dusty-mustard tower crane stands up through the middle swinging a
 red-oxide steel beam about. Pure background; not tappable. `?crane=classic` leaves the roof a roof.
 
 **Four bars and a few struts.** The mast and the jib are each four main bars (0.17) tied by a ring of
@@ -1351,8 +1367,10 @@ The jib's underside sits 3.4 over the tallest thing in the circle it sweeps: eve
 plus 2.6 for its furniture, the bank's dome, the billboards, and the L train's car roofs (8.35).
 The lowest crane wins, because under this camera every unit of height hides 1.09 units of ground
 up-screen. The outer ring of blocks is penalised, since that is where the neighbours are lowest and the
-first cut kept choosing the fog. Every one of 40 seeds gets a crane, with the jib at 10 to 14.4.
-It stays out of the sightline field: a member under a unit across can cover a slice of a 3.5-unit kerb mark, never the whole of one.
+first cut kept choosing the fog. Every one of 40 seeds gets a crane. The roof is chosen as if one storey were going on
+it, so the second moved no crane; the jib goes up with it only where the building itself is the tallest thing under the jib.
+The mast and jib stay out of the sightline field: a member under a unit across can cover a slice of a 3.5-unit kerb mark, never the whole of one.
+The storeys go in (`solid`), because a slab is as wide as the roof: the second one hid a corner outright on one city in 41.
 
 **The motion is transforms, not geometry.** The storey and mast are one static mesh, stamped into
 the entrance wave. The slewing top (jib, counter-jib, head, cab), the trolley, the rope (a unit box

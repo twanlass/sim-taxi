@@ -46,7 +46,7 @@ import { VJUNCTION_CLASSIC, YJUNCTION_CLASSIC } from './city/yjunction.js';
 import { createGround, KERB_H } from './city/ground.js';
 import { MATROAD_CLASSIC, patchProc, tagProcSets } from './city/procmat.js';
 import { createManholes } from './city/manholes.js';
-import { createManholeSteam } from './game/manholesteam.js';
+import { createManholeSteam, createVentSmoke } from './game/manholesteam.js';
 import { createAsphaltPatches } from './city/asphaltpatch.js';
 
 import { createRiver, bridgeLines, bridgeSpan, deckHeightAt, waterEdges } from './city/river.js';
@@ -166,7 +166,7 @@ import { pondKeepOut, pondDist, POND_WATER_Y } from './city/pond.js';
 import { createSkaters } from './game/skaters.js';
 import { createClassicSkaters } from './game/skatersclassic.js';
 import { skateRect, skateSolids, skateHeight } from './city/skatepark.js';
-import { createClouds } from './game/clouds.js';
+import { createClouds, CLOUDS_CLASSIC } from './game/clouds.js';
 import { createCarGhosts } from './game/carghosts.js';
 import { createRoadwork } from './game/roadwork.js';
 import { createStreetProps, planParkBenches, planStreetProps, planSquareProps, SQUARE_KINDS } from './game/streetprops.js';
@@ -947,12 +947,14 @@ function renderFrame(cam = camera) {
 // Weather, ringing the island — see game/clouds.js. Scenery on the same terms as the aeroplane and
 // the flocks, and placed by where it lands **on screen** rather than by where it is in the world:
 // the one thing a cloud must never do under this camera is come over the city and sit on the taxi.
+// Off since 2026-12-30 (Tyler: "I think we can remove the geo 3d clouds from the map"): the fog of war is the
+// sky's edge now, and a solid cloud standing in it read as a second kind of cloud. `?clouds=classic` flies them.
 // Run seed, like the flyover: which way the sky is moving today is part of the situation.
 //
 // Built here, out of order with the rest of the scenery, because the clock below tints it: the
 // clouds are the one unlit thing in the sky and `daylight.apply()` is the only thing that moves
 // their colour over a day.
-const clouds = createClouds(scene, makeRng(runSeed + 277));
+const clouds = CLOUDS_CLASSIC ? createClouds(scene, makeRng(runSeed + 277)) : null;
 
 // The clock that drives the sky. Parked at golden hour for now — the cycle works, but the night
 // end of it needs more tuning before it earns its place, so it's off until the ⚙️ panel turns it
@@ -1559,7 +1561,7 @@ for (const board of billboards) {
 }
 // The construction crane: a mid-rise adding a storey, with a tower crane up through it swinging a
 // beam about (city/crane.js). Where is the city's; where the beam goes is the run's. Scenery only,
-// and left out of the sightline field: a lattice is see-through. Null on `?crane=classic` or a city
+// and its mast and jib are left out of the sightline field: a lattice is see-through. The storeys go in. Null on `?crane=classic` or a city
 // with no roof that fits.
 const crane = city.crane && !CRANE_CLASSIC ? createCrane(city.crane, makeRng(runSeed + 547)) : null;
 if (crane) {
@@ -1598,6 +1600,8 @@ const tubeMan = createTubeMan(scene, makeRng(runSeed + 331), roadside?.site.tube
 // Steam out of three of the manhole covers (game/manholesteam.js). Which covers is the city's (the
 // plan marks them); which way the wind leans the plumes is too, on a stream of its own.
 const manholeSteam = createManholeSteam(scene, manholes?.userData.spots, makeRng(seed + 194));
+// ...and the smoke off the burger joint's grill, out of the vent on its roof, on the same wind.
+const burgerSmoke = burger ? createVentSmoke(scene, burger.site.vent, { wind: manholeSteam.wind, clock: burger.entrySite.rand * 100 }) : null;
 
 // Which kerb corners this camera can see, settled once now that everything permanent is standing.
 // The board consults it when it places a marker — a rider, a drop-off ring or a courier pad on a
@@ -1610,6 +1614,7 @@ const occluders = setCityOccluders(
   ...(burger?.meshes ?? []), ...(graveyard?.meshes ?? []), ...(roadside?.meshes ?? []),
   ...(roadside?.sign ? [roadside.sign.shell] : []),
   ...(vet ? [vet.shell] : []), ...(donut ? [donut.sign] : []), ...billboards.flatMap((b) => b.solids),
+  ...(crane ? [crane.solid] : []),
 );
 // The same field is what the cars' paint reflects (`propMaterial({ gloss })`, util/geo.js).
 setGlossCity(occluders, SKYLINE_CEILING);
@@ -3874,7 +3879,7 @@ const cityEntry = createCityEntry({
   // The two things in the city the wave's vertex shader cannot reach, because they turn: the
   // depot's sign and the burger over the drive-through. See the `objects` note in
   // game/cityentry.js.
-  objects: [...(garage ? [garage.entryObject] : []), ...(burger ? [burger.entryObject] : []),
+  objects: [...(garage ? [garage.entryObject] : []), ...(burger ? [burger.entryObject, { ...burger.entryObject, object: burgerSmoke.mesh }] : []),
     ...(vet ? [vet.entryObject] : []), ...(donut?.entryObjects ?? []), ...(policeYard?.entryObjects ?? []), ...(crane ? [crane.entryObject] : []),
     ...(graveyard ? [graveyard.entryObject] : []),
     ...hoopers.entryObjects, ...rink.entryObjects, ...boombox.entryObjects, ...skaters.entryObjects,
@@ -4059,7 +4064,7 @@ const replay = tape && createCrashReplay({
   // The bang again on each cut, a little under the live one: it is the same crash being shown,
   // and at full gain each cut reads as another collision.
   onImpact: () => sfx?.play('crash', { gain: 0.75 }),
-  hide: [clouds.group, airTrails?.mesh].filter(Boolean),
+  hide: [clouds?.group, airTrails?.mesh].filter(Boolean),
   scrub: [ejection, windshield, struckGlass],
   lastHold: irisClassic ? null : (IRIS_HOLD_MS + IRIS_SHUT_MS + IRIS_BLACK_MS) / 1000,
 });
@@ -5379,7 +5384,7 @@ const reel = reelOn ? createReel({
   },
   // The board as the run left it (pins, the route band) and the clouds, which are placed by
   // where they land on the screen of the fixed view.
-  hide: () => [clouds.group, routeLine.mesh, rivalLine?.mesh,
+  hide: () => [clouds?.group, routeLine.mesh, rivalLine?.mesh,
     ...scene.children.filter((o) => /^(fareMarker|parcel|squawk|paparazzi-flash)/.test(o.name)),
     // Aboard, a rider's pie rides under their own slot rather than the scene.
     ...fareSlots.flatMap((o) => [o.getObjectByName('fareDestination'), o.getObjectByName('fareMarker')])],
@@ -12172,7 +12177,7 @@ function tick() {
   // Night, for the searchlight: off the sun's own power, which the day/night keys run 0 to 3.85.
   policeHeli?.update(dt, heliTarget(dt), { dark: 1 - THREE.MathUtils.smoothstep(sun.intensity, 0.3, 2.6) });
   if (!holds.heli) chopper.update(dt, { hold: Boolean(policeHeli?.busy()) });
-  clouds.update(dt);
+  clouds?.update(dt);
   rain.update(dt, camera);
   applyWeather(dt);
   if (taxiHeadlights) taxiHeadlights.group.visible = !traffic.taxi.crashed;
@@ -12212,6 +12217,7 @@ function tick() {
   policeYard?.update(dt);
   crane?.update(dt);
   manholeSteam.update(dt, traffic.taxi, 1 - THREE.MathUtils.smoothstep(sun.intensity, 0.3, 2.6));
+  burgerSmoke?.update(dt, 1 - THREE.MathUtils.smoothstep(sun.intensity, 0.3, 2.6));
   // And the sign on the depot's roof, on the same terms — see DEPOT_SPIN in city/garage.js.
   garage?.update(dt);
   // The graveyard's ground mist, thicker after dark — the same night measure as the searchlight's.
@@ -13892,7 +13898,7 @@ if (shot) {
   if (wreckStep) window.__wreckStep = (frames = 1) => { wreckStep(frames); renderFrame(); };
   // A still cannot say whether steam billows, and shot mode never draws a second frame: this steps
   // the plumes on and redraws, for filming them (shots `steam` and `steam-far`).
-  window.__steamStep = (dt = 1 / 30) => { manholeSteam.update(dt, null); renderFrame(); };
+  window.__steamStep = (dt = 1 / 30) => { manholeSteam.update(dt, null); burgerSmoke?.update(dt); renderFrame(); };
   // The skater the same way, for filming a trick or a push (shots `skatepark` and `skatepark-far`).
   // The spark pool steps with it, or a grind's sparks hang frozen where they were thrown.
   window.__skateStep = (dt = 1 / 30) => { skaters.update(dt); sparks.update(dt); renderFrame(); };
@@ -14406,7 +14412,7 @@ window.__taxi = {
   taxiFinder,
   flyover,
   chopper,
-  /** The weather ringing the island — `clouds.state` is where the band is, `clouds.clouds` the sky. */
+  /** The weather ringing the island, null without `?clouds=classic` — `clouds.state` is where the band is, `clouds.clouds` the sky. */
   clouds,
   /**
    * The taxi's depot and the vignette that comes out of it, or null on a city with nowhere to put

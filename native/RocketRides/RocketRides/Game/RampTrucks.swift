@@ -1,9 +1,9 @@
 import Foundation
 import simd
 
-// game/ramptruck.js: the parked ramp trucks. A flatbed with its bed tilted down to the road, coned off at
-// the kerb, that traffic goes round (`setParkedRigs`, Sim/Traffic.swift) and the taxi drives up and
-// launches off (`ramps` in FreeDrive.swift, `planRampAir` in Sim/Air.swift). Two a city, in the same place
+// game/ramptruck.js: the parked ramp trucks. A flatbed with its bed tilted down to the road, half up on the
+// pavement and coned off, that traffic goes round (`setParkedRigs`, Sim/Traffic.swift) and the taxi drives up and
+// launches off (`ramps` in FreeDrive.swift, `planRampAir` in Sim/Air.swift). One a city, in the same place
 // all run. Where they stand needs the built city, so the plan is baked: Data/game.json `rampTrucks`, with
 // each one's capsule in `capsules`. The trucks are the kit's own `ramp-trucks`; what runs here is the cones and the
 // amber beacon flashing on each cab (`lit`, which Game.swift's `pose` puts on the kit's `ramp-truck-beacon`s).
@@ -17,6 +17,8 @@ struct RampLaunch {
     var rig: Int
     /// The lane it stands in, and from where to where along it: what traffic goes round.
     var lane: String, s0: Double, s1: Double
+    /// How far out of the middle of its lane that is, and how far the truck leans, half up on the pavement.
+    var skirt: Double, roll: Double
 }
 
 /// geometry/roadworks.js.
@@ -24,7 +26,7 @@ private let CONE_REST_Y = 0.31
 /// The ramp's toe, along the lane.
 private let TOE_S = 2.6
 /// Along the lane, across it from the truck's middle (+ is the kerb), and whether it has been knocked over.
-private let CONES: [(s: Double, side: Double, tipped: Bool)] = [(0.4, -0.25, false), (1.95, -1.05, false), (1.45, 0.95, true)]
+private let CONES: [(s: Double, side: Double, tipped: Bool)] = [(0.4, -1.0, false), (1.95, -1.6, false), (1.3, -0.55, true)]
 private let CONE_STRAY = 0.14
 private let CONE_KNOCK = 1.65
 private let CONE_G = 26.0

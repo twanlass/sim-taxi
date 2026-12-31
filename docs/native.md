@@ -2069,7 +2069,7 @@ The web's default player is a landscape phone in Joystick mode, not in debug or 
 | Keyboard (WASD/arrows, Space/B/F pedals, M mute, Esc/P pause, the cards' keys) | Left: a desktop's input. No hardware keyboard on the phone |
 | Gamepad (gamepad.js) | Left: live only with a pad connected; a `GCController` port is its own slice |
 | Audio unlock on the first gesture, contextmenu and `touchstart` guards | Not applicable (AVAudio, UIKit) |
-| The map shaped by hand | On by default on the web and not ported: the river's bend, the curved street, the buildings put on by hand, the drawn fog line and the wall that follows it ([city.md](city.md#buildings-placed-by-hand)). The bakes turn it off (`NOT_PORTED`, tools/rrsc.mjs), so the app keeps the city as the generator made it |
+| The map shaped by hand | **Ported** ([The map shaped by hand](#the-map-shaped-by-hand-port-of-1185)) |
 | Off by default on the web, so not ported: rider chips (`?chips=on`), the taxi finder (`?taxifinder=classic`), swipe steering, the route-band drag and its double-tap (`?drag=on`), the street tap (a no-op in Joystick mode), the bank job's skip, the lock beat. There are no long-presses on the default path. | — |
 
 ## TestFlight
@@ -3841,7 +3841,8 @@ kerb without hydrants (`?sandbar=classic`, `?hydrants=classic`) are not in the a
 - **`Data/world.json`** carries where the props and hydrants stand, read back off the kit by `tools/worldstate.mjs`,
   and what each prop is told of the ground under it.
 - **`NOT_PORTED`** (tools/rrsc.mjs) is the flags every bake is made with: what the web has and the app does not.
-  Empty since the ports below. A web feature the app has yet to get goes in, and comes out with its port.
+  Only `clouds=classic` since the hand-shaped map was ported, so the kit keeps the clouds `-clouds classic` flies. A web
+  feature the app has yet to get goes in, and comes out with its port.
 
 **Proof**: `tools/worldtrace.mjs` drives a taxi through every kind of prop, a bench by the
 railing, one in a park and three hydrants, parking on the last: matrices within 9e-6, state within 1e-6 (sums of float32).
@@ -3880,11 +3881,12 @@ Blade, Arrow and Prism ([gameplay.md](gameplay.md#robo-taxis)) are the app's rob
 - **The ramp**: `planRampAir`, `launchRamp` and `rampPose` in `Sim/Air.swift`, and the launch and the lining up in
   `Game/FreeDrive.swift`. Traffic slides round a parked truck by `parkedRigs` (`Sim/Traffic.swift` `skirtAt`), and the
   roadworks, the race and the fire keep off its lane.
-- **Where the trucks stand** is baked, in `Data/game.json` `rampTrucks` (`tools/gamestate.mjs`). The web picks two spots
-  off what its camera sees; the app has one city, so it has the same two every run. Each truck's collision capsule says
-  whose it is (`rig`), and lined up behind it the taxi goes through.
-- **Not ported yet**: since 2026-12-30 the web's trucks stand half up on the pavement and lean by it (`RIG_ROLL`, game/ramptruck.js), and
-  traffic moves over less for them (`RIG_SKIRT`). The next bake of `game.json` and the city moves the trucks, so it wants the Swift side with it.
+- **Where the trucks stand** is baked, in `Data/game.json` `rampTrucks` (`tools/gamestate.mjs`). The web picks its spot
+  off what its camera sees; the app has one city, so its one truck stands in the same place every run. Its collision capsule
+  says whose it is (`rig`), and lined up behind it the taxi goes through.
+- **Half up on the pavement**: a truck's `roll` and `skirt` are in `game.json` with its place. The kit's truck
+  leans by the one, the ramp's surface leans with it (`rampLean`, `Sim/TrafficUpdate.swift`; `planRampAir`), and traffic
+  moves over by the other (`ParkedRig.skirt`).
 - **The beacon on each cab** is the kit's `ramp-truck-beacon`, shown and hidden by `RampTrucks.lit`. After a change to
   the trucks' shape: `node tools/kitgraft.mjs --swap ramp-trucks --adapter swiftshader`.
 - **`Game/RampTrucks.swift`** has the cones and the beacon, `Game/FenceSmash.swift` the fences: every slat, post and rail an instance of
@@ -3907,3 +3909,48 @@ is the same pool, and its outline is traced from the police pool. The kit's thre
 were rewritten in place (`kitgraft.mjs --swap ... --still`: a pool the traffic writes every frame has to be dumped with the
 frames stopped). Sim and Game compile on Linux; nothing was drawn on a device. The donut shop's parked cruiser is in `city.bin`
 and is still the old car until the next city bake.
+
+## The burger joint's smoke, the second storey and no clouds
+
+Four web changes of 2026-12-30, in the app the same night.
+
+- **The vent's smoke** is `VentSmoke` (`Game/ManholeSteam.swift`): the manholes' own `Effect.steam` on a mesh of its own,
+  `burger-smoke`, grafted into the kit (`tools/kitgraft.mjs --names burger-smoke`). Where its clock starts is
+  `signs.burger.smokeClock` in `ambient.json`. The vent is in `city.bin`.
+- **The crane's second storey** is in `city.bin` too. The crane on top is the kit's: `crane-slew` was lifted 2.4 in place,
+  with `crane.jibY` and `crane.roof` in `ambient.json`.
+- **The clouds are off** (`GameFx.cloudsFlown`). `-clouds classic` flies them, so they stay in the kit and in the bakes.
+- **The donut shop and the helipad's block trade places** (`BLOCK_TRADES`, city/blockswaps.js). The headless bakes and
+  traces plan it themselves (`nativeLayout`, tools/nativelayout.mjs). No road moves, so `sim.json` stands; everything read off the buildings was
+  re-baked, the helicopter's pad, the donut order's pickup and the parked cruiser's capsule among them.
+
+**The kit was not re-baked whole.** A full bake carries in web changes the app has no code for, so a scratch bake was made and
+only what the trade moves was copied over from it with `swapSubtree`: the lit windows, the lamps, the trash, the hydrants, the
+holiday lights and the snowy and holiday cities, with `litRuns` and `cityVariants`.
+
+## The map shaped by hand (port of #1185)
+
+The app's one city is seed 296, which is the one that was shaped by hand ([city.md](city.md#buildings-placed-by-hand)), so
+almost all of it is baked: the curved street, the police station, the factory, the loading bay and the land round the bend
+are in `city.bin`, and the roads in `sim.json`. The app has no switch back to the generated city.
+
+- **`tools/nativelayout.mjs`** lays the city out for every headless bake and trace, with the trades, the swept street and
+  the bend. A tool that calls `createLayout` itself gets the generated city, and its numbers match nothing.
+- **`Sim/HandMap.swift`** holds what still has to be worked out as the game runs, off `sim.json`: `RiverBend` (its two arcs
+  and the leg between), `LayBy` (the bay the taxi may drive into) and `FogLine` (the loop the fog keeps to).
+- **The river**: `Sandbar.shoreAt` answers round the bend, so the walls, the railing, the boats and their wake follow it.
+  The water shader (`Shaders.metal`) measures its gap to each bank as `waterBendGaps` does on the web.
+- **The fog line** is a 128 by 128 map of distances, made once at load and read by `kerb` in `Shaders.metal`. The invisible
+  wall (`FreeCollider`) reads the same map, 5 past the line.
+- **The flag** on the police station (`Game/CityFlag.swift`) is waved on the CPU, as on the web. A bake stops it wherever
+  the wave had it, so `layFlagFlat` (tools/rrsc.mjs) lays it flat for the kit and the app waves it from there.
+- **The tight turn** at the foot of the swept street is `Grid.tight`, from `bends.tight` in `sim.json`.
+
+**The kit was not re-baked whole**, for the reason above: a scratch bake was made and what the map moves was copied over
+from it: the lamps, the lit windows, the trash, the hydrants, the stop bars, the holiday lights, the snowy and holiday
+cities, the jump truck and the police station. The three with a new count (`streetProps`, `hydrants` and the
+station) went in as grafts. `kit.mjs --nostill` skips the picture at the end of a bake, which hangs on a software renderer.
+
+**Proof**: `freetrace` 4158 probes of the collider within 5e-13; `trace` 90 s of traffic exact, and one car one frame apart after five
+minutes (it lands on its hold line to the last bit); `worldtrace` the boats round the bend within 4e-6. Drawn on a Mac, never on a phone.
+`Shaders.metal` changed, so the 2017 Apple TV's packed pipelines want `tools/a10x.sh` run again.

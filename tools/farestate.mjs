@@ -24,8 +24,7 @@
  */
 import { NATIVE_CITY } from './nativecity.mjs';
 import { writeFileSync } from 'node:fs';
-import { makeRng } from '../src/util/rng.js';
-import { createLayout } from '../src/city/layout.js';
+import { nativeLayout } from './nativelayout.mjs';
 import {
   GRID_I, GRID_J, isParkBlock, isParkwayMid, isRiverBlock,
 } from '../src/city/grid.js';
@@ -188,7 +187,7 @@ if (!heightsNonZero(live.field.heights)) throw new Error('the field read back em
 if (live.outside !== 0) throw new Error(`the field reads ${live.outside} outside the box the gloss uniforms give`);
 
 // --- headless ------------------------------------------------------------------------------------
-createLayout(makeRng(seed));
+nativeLayout(seed);
 const parkBlocks = [];
 for (let bi = 0; bi < GRID_I; bi++) for (let bj = 0; bj < GRID_J; bj++) if (isParkBlock(bi, bj)) parkBlocks.push([bi, bj]);
 let parkwayMid = null;

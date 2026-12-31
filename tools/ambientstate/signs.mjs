@@ -29,7 +29,8 @@ export default ({ seed, layout, city, makeRng }) => {
   }
   if (layout.burgerBlock) {
     const burger = createBurgerJoint(layout.burgerBlock, makeRng(seed + 111), { driveway: 'paved' });
-    out.burger = { signYaw: burger.sign.rotation.y };
+    // `smokeClock`: where the vent's smoke starts (main.js, `createVentSmoke`).
+    out.burger = { signYaw: burger.sign.rotation.y, smokeClock: burger.entrySite.rand * 100 };
   }
   // The gas station's pylon: where the taxi drives through it, and how thick its pole is (main.js
   // `driveThroughSign`). The spring itself is constants in Signs.swift.

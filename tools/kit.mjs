@@ -10,11 +10,14 @@
  * `--nosnow` leaves out the snow's and the holidays' cities (the `cityVariants` grafts below), which
  * load the game three more times.
  *
+ * `--nostill` skips the picture of the web's own frame (`build/kit-web.png`): on a cloud box's software adapter the
+ * capture can wait for good (2026-12-31).
+ *
  * Needs `node tools/bake.mjs` first (it leaves the bake's draws out by key), a dev server, and
  * Playwright on NODE_PATH. `--list` prints the tree instead of writing it.
  */
 import { NATIVE_CITY } from './nativecity.mjs';
-import { openGame, foldBenches, standTitleWords, standRoboFleet, NOT_PORTED, lookState, dumpScene, writeRRSC, readRRSC, graft } from './rrsc.mjs';
+import { openGame, foldBenches, layFlagFlat, standTitleWords, standRoboFleet, NOT_PORTED, lookState, dumpScene, writeRRSC, readRRSC, graft } from './rrsc.mjs';
 
 function arg(name, fallback) {
   const i = process.argv.indexOf(`--${name}`);
@@ -47,6 +50,7 @@ await page.waitForFunction(() => window.__taxi?.traffic, null, { timeout: 240000
 // The warm-up shows and hides the garage's room itself, so the bake reads the scene after it.
 await page.waitForFunction(() => performance.getEntriesByName('taxi:ready').length, null, { timeout: 240000 });
 await foldBenches(page);
+await layFlagFlat(page);
 await standTitleWords(page);
 await standRoboFleet(page);
 await page.waitForTimeout(Number(arg('wait', '4000')));
@@ -239,7 +243,7 @@ const litRuns = await page.evaluate(() => {
   }
   return out;
 });
-const dump = await dumpScene(page, { except: cityKeys, look, tree: true, still: true });
+const dump = await dumpScene(page, { except: cityKeys, look, tree: true, still: !process.argv.includes('--nostill') });
 dump.header.treeSway = treeSway;
 dump.header.litRuns = litRuns;
 const baseSigs = await signatures(page);

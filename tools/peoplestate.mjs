@@ -14,7 +14,7 @@ import { NATIVE_CITY } from './nativecity.mjs';
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { makeRng } from '../src/util/rng.js';
-import { createLayout } from '../src/city/layout.js';
+import { nativeLayout } from './nativelayout.mjs';
 import { createGround } from '../src/city/ground.js';
 import { createBuildings } from '../src/city/buildings.js';
 import { createProps } from '../src/city/props.js';
@@ -29,7 +29,7 @@ const arg = (name, fallback) => {
 
 /** The city's props, built headless the way main.js builds them (the same seed offsets). */
 export function buildProps(seed) {
-  const layout = createLayout(makeRng(seed));
+  const layout = nativeLayout(seed);
   createGround(makeRng(seed + 11), layout);
   createBuildings(makeRng(seed + 22), layout);
   return { layout, props: createProps(makeRng(seed + 33), layout) };
