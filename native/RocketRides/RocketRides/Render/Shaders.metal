@@ -1244,9 +1244,7 @@ fragment FOut fs_main(VOut in [[stage_in]],
         float cloudSunK = 1.0, cloudSkyK = 1.0;
         if (useWeather) {
             // isLite: no cloud shadows (0.8 ms of the A10X's busiest view); a storm cell still darkens.
-            // Only where there is direct light for it to dim: in the shade, or turned from the sun, it multiplies nothing.
-            bool lit = ndl * sh > 0.0 || f.lights.x > 0.5 || (useWater && d.water != 0);
-            float share = !isLite && lit && wu.cloud.x > 0.0 ? cloudSunAt(nz, in.wpos.xz, wu.cloud.z, wu.cloud.x, wu.cloud.w, wu.cloudDrift.xy) : 1.0;
+            float share = !isLite && wu.cloud.x > 0.0 ? cloudSunAt(nz, in.wpos.xz, wu.cloud.z, wu.cloud.x, wu.cloud.w, wu.cloudDrift.xy) : 1.0;
             float shade = wu.cell.w > 0.5 ? cellShadeU(in.wpos.xz, wu) : 0.0;
             float flash = wu.cellMisc.z;
             cloudSunK = mix(wu.cloud.y, 1.0, share) * (1.0 - shade * 0.88 + flash * shade * 1.3);

@@ -1260,9 +1260,11 @@ panes' discard. Stills from `tools/macstill` (below): `shots/slice8-rain.jpg` (`
 `slice8-snow.jpg` (`-snow 0.8`), `slice8-bolt.jpg` (`-weather rain -strike 1`). Against the build
 before it, a fair-day still differs only where the lamp heads and the depot's windows were.
 
-**What a pixel skips** (2026-12-30; the picture is the same): the clouds' noise where no sun reaches it,
-`wetFinish` where the ground is dry or upright, the ripples where they have faded to nothing, and in the
-ink's flatten (`Render/Ink.h`) the color read across an edge it was going to throw away.
+**What a wet pixel skips** (2026-12-30; the picture is the same to the pixel): `wetFinish` where the ground
+is dry or upright, the ripples where it is not raining and the wobble in a full puddle. About 0.1 ms of a
+7.9 ms wet frame on a Mac. Tried with it and left out, as they saved nothing there: skipping the clouds'
+noise where no sun reaches, a table for the ink's taps and no color read across its edges, and a cheaper
+curve for the mirror's color.
 
 **`tools/macstill`** (`tools/macstill/build.sh`, then `build/macstill/still -still x.png ...`) draws
 the game as one still on the Mac's GPU with the app's own launch arguments, for when another
