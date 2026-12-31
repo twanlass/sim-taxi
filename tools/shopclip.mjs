@@ -28,7 +28,7 @@ const EVERY = 2, WIDTH = 672, HEIGHT = 356, QUALITY = 62;
 const CLIPS = {
   'drift-boost': { shot: 'turn' },
   'oil-slick': { shot: 'tap', item: 'oil', tap: 48, spent: 48 + 40 },
-  'fake-siren': { shot: 'tap', item: 'siren', tap: 40, lasts: 0.22 },
+  'fake-siren': { shot: 'tap', item: 'siren', tap: 48, lasts: 0.23 },
 };
 /** The button's size and its place in the corner, in the clip's pixels: 55 across on the page, and 60 in the game. */
 const SLOT = 132, SLOT_RIGHT = 28, SLOT_BOTTOM = 26;

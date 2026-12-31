@@ -51,12 +51,12 @@ export const SHOP_PAGES = Object.freeze({
   },
   siren: {
     clip: new URL('../../assets/hud/fake-siren.webp', import.meta.url).href,
-    alt: 'A thumb taps the siren button, the taxi turns police blue and the cars ahead pull over',
+    alt: 'A thumb taps the siren button, the taxi turns police blue, the cars ahead part and the police car behind gives up',
     headline: 'NEW ITEM: FAKE BACON',
-    line: 'One use. Cops leave you alone for 10 seconds.',
-    steps: ['*Tap* the siren button', 'You look like a cop', 'Traffic pulls over'],
-    at: [0.25, 0.9, 1.65],
-    loop: 3.233,
+    line: 'One use. You look like a cop for 10 seconds.',
+    steps: ['*Tap* the siren button', 'Cars clear the way', 'Cops back off'],
+    at: [0.3, 0.95, 2.1],
+    loop: 3.666,
   },
 });
 

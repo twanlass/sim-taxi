@@ -27,8 +27,8 @@ struct ShopPage {
                           steps: ["Brake into a corner", "Slide it round", "Hit the gas for a *boost*"], at: [0.3, 0.75, 1.4], spoken: "New move: drift boost."),
         "oil": ShopPage(clip: "hud/oil-slick.webp", headline: "NEW ITEM: OIL SLICK", line: "One use. Save it for a cop on your tail.",
                         steps: ["\(TAP) the oil button", "Oil pours out behind you", "Cops spin out"], at: [0.3, 0.95, 1.6], spoken: "New item: oil slick."),
-        "siren": ShopPage(clip: "hud/fake-siren.webp", headline: "NEW ITEM: FAKE BACON", line: "One use. Cops leave you alone for 10 seconds.",
-                          steps: ["\(TAP) the siren button", "You look like a cop", "Traffic pulls over"], at: [0.25, 0.9, 1.65], spoken: "New item: fake bacon."),
+        "siren": ShopPage(clip: "hud/fake-siren.webp", headline: "NEW ITEM: FAKE BACON", line: "One use. You look like a cop for 10 seconds.",
+                          steps: ["\(TAP) the siren button", "Cars clear the way", "Cops back off"], at: [0.3, 0.95, 2.1], spoken: "New item: fake bacon."),
     ]
     var label: String {
         spoken + " " + line.replacingOccurrences(of: "*", with: "") + " " + steps.map { $0.replacingOccurrences(of: "*", with: "") }.joined(separator: ", ") + "."

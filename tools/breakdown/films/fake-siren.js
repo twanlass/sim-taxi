@@ -1,17 +1,28 @@
 /**
- * The clip on the fake siren's page (game/shoppage.js): the taxi held up behind slow cars, the tap, and the street
- * pulling over for it. tools/shopclip.mjs films it, draws the button and the thumb over it, and makes the picture
- * both games ship. The same empty street and the same corner for the button, and the same pace, as `oil-slick`.
+ * The clip on the fake siren's page (game/shoppage.js): a cop on the taxi's tail, the tap, the cop's lights going out as it
+ * turns off, and the cars ahead parting to both kerbs for the taxi to drive between (Tyler, 2026-12-30: "cooler if cars
+ * parted left and right and if a cop was following you and then sirens turned off and it disengaged").
+ * tools/shopclip.mjs films it, draws the button and the thumb over it, and makes the picture both games ship.
+ *
+ * It is what the game does (`lose` in game/patrol.js, `sirenAsks` in sim/traffic.js). Only the street the cop
+ * leaves by is the film's: the next right, which is the junction in the middle of the frame. The same ring road and pace as `oil-slick`.
  */
-(()=>{const T=__taxi,K=window.K,X=56,FROM=-58,TAP=40;let place;
+(()=>{const T=__taxi,K=window.K,X=56,FROM=-39.5,TAP=48,WEST=2;let place,cop,cars;
 import('/src/sim/traffic.js').then(m=>{place=m.placeCar;});
-const S={tap:{n:196,tap:TAP,async setup(){while(!place)await new Promise(r=>setTimeout(r,50));
+const S={tap:{n:222,tap:TAP,async setup(){while(!place)await new Promise(r=>setTimeout(r,50));
   T.garageShop.wear({siren:1});
-  K.put({x:X,z:FROM,yaw:-Math.PI/2,v:13,loco:false});
-  const cars=T.traffic.cars.filter(c=>!c.isTaxi&&!c.isTruck);
-  // Two ahead of it, slow enough to be at the kerb before the junction: in one they roll on until they are over it.
-  [12,6.8].forEach((back,n)=>{const c=cars[n];if(c){place(c,1,5,2,back);c.v=3;c.speedFactor=.3;}});
- },
- f(i){if(i===TAP)T.fakeSiren.fire();return {cam:K.gcam(52.8,-40.6,17),v:i<TAP+80?.5:.8};}}};
-K.film={seed:296,extra:'cars=6&timedshift=classic&shiftstart=classic',shots:S};
+  K.put({x:X,z:FROM,yaw:-Math.PI/2,v:15,loco:false});
+  T.traffic.enterPolice(1,T.traffic.taxi);cop=T.traffic.cars.find(c=>c.police);
+  // Seven behind. Where it stands is worked out a step later, and the patrol asks now.
+  place(cop,1,5,2,8.9);cop.v=15;cop.x=X;cop.z=FROM-7;T.patrol.pursueNearest([cop]);
+  cars=T.traffic.cars.filter(c=>!c.isTaxi&&!c.isTruck&&!c.police);
+  // Nobody else on the street: a truck doesn't pull over.
+  T.traffic.cars.filter(c=>c.isTruck).concat(cars.slice(4)).forEach((c,n)=>place(c,1,1,1+n%2,3+6*(n>>1)));
+  // Over the junction: two going its way and two coming.
+  [[1,5,3,12.6],[1,5,3,7.6],[3,5,2,12.6],[3,5,2,7.6]].forEach(([d,i,j,back],n)=>{const c=cars[n];if(c){place(c,d,i,j,back);c.v=3;c.speedFactor=.3;}});},
+ f(i){if(i<TAP)for(const c of cars.slice(0,4))c.v=2;
+  if(i===TAP)T.fakeSiren.fire();
+  if(i>TAP&&cop.state==='drive'&&cop.d===1)cop.route=[WEST];
+  return {cam:K.gcam(51.6,-30.2,20),v:i<TAP+70?.5:1};}}};
+K.film={seed:296,extra:'cars=8&timedshift=classic&shiftstart=classic',shots:S};
 })();
