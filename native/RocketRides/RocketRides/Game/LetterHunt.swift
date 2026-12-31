@@ -18,6 +18,7 @@ private let LETTER_CAP = 3.2
 private let FLOAT = 0.9
 private let SKY_FLOAT = 3.7
 private let TURN_SECS = 7.0
+private let BUZZ_SECS = 1.15
 private let TAKE_R = 3.4
 private let SKY_AIR = 1.2
 private let OFFER_NEAR = 1.4
@@ -85,6 +86,8 @@ final class LetterHunt {
         /// "idle" | "offer" | "run"
         var phase = "idle"
         var clock = 0.0, limit = 0.0, elapsed = 0.0
+        /// When the time ran out, for `timer`.
+        var rung = -Double.infinity
         var got = [Bool](repeating: false, count: HUNT_WORD.count)
     }
     private(set) var state = State()
@@ -209,6 +212,7 @@ final class LetterHunt {
             state.clock = max(0, state.clock - dt)
             if let taxi { for l in up() where l.age > 0 && reached(l, taxi, air) { take(l, &events) } }
             if up().isEmpty || state.clock <= 0 {
+                if !up().isEmpty { state.rung = state.elapsed }
                 let got = end(), whole = got == letters.count
                 events.append(.finished(got: got, of: letters.count, whole: whole, bonus: whole ? WORD_BONUS : 0))
             }
@@ -230,12 +234,20 @@ final class LetterHunt {
         }
         return best
     }
+    /// The seconds the shift bar counts down in a shift's own place, and nought for `BUZZ_SECS` after they run out,
+    /// while its 3D clock springs open.
+    func timer() -> Double? {
+        if state.phase == "run" { return state.clock }
+        return state.elapsed - state.rung < BUZZ_SECS ? 0 : nil
+    }
+    /// The old bars' words while it runs.
     func label() -> String? { state.phase == "run" ? "Grab the letters · \(Int(state.clock.rounded(.up)))" : nil }
     func reset() {
         _ = update(0, nil, over: true)
         for l in letters { l.phase = "gone"; l.shown = false }
         state.got = state.got.map { _ in false }
         state.elapsed = 0
+        state.rung = -Double.infinity
     }
 
     private var group: KitNode?

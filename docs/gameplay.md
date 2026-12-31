@@ -3631,9 +3631,11 @@ or the taxi close by (only a taxi level with the steps holds them back), or one 
   (`SKY_AIR`): Loco Mode over the hump is enough. Each letter pays $10 (`LETTER_PAY`), the word $60 more
   (`WORD_BONUS`). The clock is 3 s a block of the shortest way round plus 10, rounded up to 5 (`huntSeconds`: 40 to
   90 s). Out of time, the rest drop through the road at no cost. The letters are
-  solid white and turn once in 7 s (`TURN_SECS`). The same letters, small, fill in under the shift bar (game/letterword.js,
+  solid white and turn once in 7 s (`TURN_SECS`). The same letters, small, fill in at the bottom center, in the place of the break's Shop button (game/letterword.js,
   drawn on 2D canvases): those rock, since a full turn shows a letter's back half the time, and go once round as they are
-  taken. The bar reads "Grab the letters · 31", and the edge arrow, held below the word, points at the nearest one.
+  taken. The time left stands where a shift's does, on the front page scrap with "Letters" for the
+  count (`timer` in game/shiftpaper.js; Tyler, 2026-12-30): red from 20 s, the 3D clock from 10, sprung open at nought.
+  The edge arrow points at the nearest one.
   `?letterhunt=classic` leaves it out.
 
 The prices and clocks of all three are untuned first guesses. The order is shuffled once a run and cycled,

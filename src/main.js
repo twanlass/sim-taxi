@@ -7978,8 +7978,6 @@ const heatOn = () => Boolean(robbery?.state.alarmed && robbery.state.heat > 0) &
 /** What an off-duty event under way puts on the shift bar in place of the break's countdown. */
 const offDutyLabel = () => lunchRush?.label() ?? santaRun?.label() ?? letterHunt?.label() ?? null;
 const PRESENT_COLOR = new THREE.Color(PALETTE.presentWraps[0]);
-/** How far down the frame the edge arrow has to stay to clear the hunt's word, and half of itself. */
-const LETTER_WORD_FOOT = 126;
 const LETTER_COLOR = new THREE.Color(PALETTE.huntLetter);
 const offDutyAim = { offDuty: true, stage: 'riding', target: { i: 0, j: 0 }, colour: PARCEL_COLOR };
 /** The stand-in fare the edge arrow aims at while an off-duty event has marks out, or null. */
@@ -7995,7 +7993,7 @@ function offDutyPointer() {
   const present = santaRun?.active() ? santaRun.nextMark(traffic.taxi) : null;
   const mark = present ?? letterHunt?.nextMark(traffic.taxi) ?? null;
   if (!mark) return null;
-  offDutyAim.at = present ?? { ...mark, top: LETTER_WORD_FOOT };
+  offDutyAim.at = mark;
   offDutyAim.colour = present ? PRESENT_COLOR : LETTER_COLOR;
   return offDutyAim;
 }
@@ -8037,7 +8035,7 @@ function showWaveHud() {
     const prev = Math.max(1, wave - 1);
     const quotaOf = waves.timed ? timedQuotaFor : quotaFor;
     shiftBar.set(breakLeft > 0
-      ? { shift: wave, done: quotaOf(prev), quota: quotaOf(prev), breakSecs: Math.ceil(breakLeft), event: offDutyLabel() }
+      ? { shift: wave, done: quotaOf(prev), quota: quotaOf(prev), breakSecs: Math.ceil(breakLeft), event: offDutyLabel(), timer: letterHunt?.timer() ?? null }
       : { shift: wave, done: cleared, quota: quotaOf(wave), clock, left: clock === null ? null : shiftLeft });
   }
   if (breakLeft > 0) {
