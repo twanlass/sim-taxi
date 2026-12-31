@@ -228,7 +228,7 @@ import {
   setLampSnow, SNOW_UNIFORMS, CLOUD_UNIFORMS,
 } from './util/geo.js';
 import * as difficulty from './game/difficulty.js';
-import { PLAN_CLASSIC, planned, roomFor } from './game/shiftplan.js';
+import { PLAN_CLASSIC, carsFor, planned } from './game/shiftplan.js';
 import { createWaves, quotaFor, timedQuotaFor, shiftClockFor, patrolsFor, BREATHER } from './game/waves.js';
 import { createBreakEvents, EVENTS as BREAK_EVENTS } from './game/breakevents.js';
 import { createLunchRush, LUNCH_VISIT } from './game/lunchrush.js';
@@ -8707,9 +8707,10 @@ function popComboPayout(fare) {
 function applyWorldPressure() {
   const delivered = fares.state.delivered;
   if (pinnedCars === null) {
-    // A timed shift gives its cops and robo-taxis the room they take (shiftplan.js `roomFor`).
+    // A timed shift holds the road at one number of vehicles, its cops and robo-taxis among them
+    // (shiftplan.js `carsFor`).
     if (wavesOn() && waves.timed && !PLAN_CLASSIC) {
-      traffic.fitCarCount(difficulty.carCount(delivered) - roomFor(patrolsOut(), robotaxis ? shiftFleet()?.count ?? 0 : 0));
+      traffic.fitCarCount(carsFor(difficulty.openingCars(), patrolsOut(), robotaxis ? shiftFleet()?.count ?? 0 : 0));
     } else traffic.setCarCount(difficulty.carCount(delivered));
   }
   patrol.setCooldownRange(difficulty.policeCooldown(delivered));

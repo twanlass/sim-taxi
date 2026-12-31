@@ -2204,7 +2204,7 @@ difference 0; the float32 buffers within 3.3e-16, which is the printing).
   shows it). A car added while police are out takes the police block's first slot and the cop in it
   moves to the end, so the block stays at the tail of `ambient`.
 - **Arcade's shifts** use `fitCarCount` instead ([traffic.md](traffic.md#making-room-for-a-shift)): the
-  ordinary cars alone, less `ShiftPlan.room`, up or down one a call. A wreck's shell is drawn in its
+  ordinary cars alone, to `ShiftPlan.cars` whatever the deliveries, up or down one a call. A wreck's shell is drawn in its
   own slot here, so when one fills the hole its whole slot is copied (`copySlot`). simtrace's `pacing`
   scenario holds it to the web, cops, a robo-taxi and two wrecks out: no difference on runs 7 and 11.
   `-shiftplan classic` is `?shiftplan=classic`.

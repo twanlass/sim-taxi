@@ -3382,18 +3382,18 @@ Tyler, 2026-12-30: "we might want to intro things and let the shit just be about
 stuff. Ie intro robos but pull cops and vips that round. Wait to mix in all in later rounds"; and, playing
 it, "intro packages and food in a later shift (keep early shift simple)").
 
-| Shift | Cops | VIP riders, at most | Robo-taxis | Packages and food orders | Ordinary cars taken off |
-|---|---|---|---|---|---|
-| 1 | | | | | |
-| 2 | 2 | | | | 2 |
-| 3 | | 3 | | | |
-| 4 | | | 2 | | 3 |
-| 5 | | | | twice as often | |
-| 6 | 2 | 2 | | yes | 2 |
-| 7 | 2 | 2 | 2 | yes | 5 |
-| 8 | 2 | 2 | 3 | yes | 7 |
-| 9 | 3 | 3 | 3 | yes | 8 |
-| 10 on | 3 | 3 | 4 | yes | 9 |
+| Shift | Cops | VIP riders, at most | Robo-taxis | Packages and food orders | Ordinary cars, the taxi among them | Vehicles in all |
+|---|---|---|---|---|---|---|
+| 1 | | | | | 12 | 12 |
+| 2 | 2 | | | | 10 | 12 |
+| 3 | | 3 | | | 12 | 12 |
+| 4 | | | 2 | | 10 | 12 |
+| 5 | | | | twice as often | 12 | 12 |
+| 6 | 2 | 2 | | yes | 10 | 12 |
+| 7 | 2 | 2 | 2 | yes | 8 | 12 |
+| 8 | 2 | 2 | 3 | yes | 7 | 12 |
+| 9 | 3 | 3 | 3 | yes | 6 | 12 |
+| 10 on | 3 | 3 | 4 | yes | 6 | 13 |
 
 `patrolsFor`, `perShift`, `shiftRobos` and main.js `parcelRate` each read their column, so the table is the
 one place to tune. The packages' column is a pace: 2 halves the waits between
@@ -3406,11 +3406,14 @@ shift without them starts finishes what it is doing and goes: a robo-taxi was go
 cities of 8, a good part of which is the break. An event in a break is still an event, so a robbery
 before shift 3 or 4 has its cops.
 
-**Ordinary cars make room** (`roomFor`; Tyler, same message: "when robos get added we need to adjust the
-overall traffic to account for them on the road. When it gets congested it's less fun to drive"). The
-last column comes off the difficulty curve's count: one car a cruiser and one and a half a robo-taxi,
-which halts for riders and at the all-way stops. A late shift used to run up to 29 vehicles and now
-runs about 20 ([traffic.md](traffic.md#making-room-for-a-shift)). `?shiftplan=classic` is
+**The road holds about 12 vehicles in every shift** (`carsFor`; Tyler, 2026-12-30: "i think ~12 is our
+sweet spot (and should take into account robos + cops as they are added). Shift 3 starts to feel like you're
+stuck in rush our traffic"). Each cruiser and robo-taxi stands in for one ordinary car, never below
+`MIN_CARS` (6), which is why shift 10 comes to 13. The count is the one the difficulty curve opens on
+(`carsStart`, 16 under `?city=big`), the same on Easy, Regular and Hard, and deliveries do not raise it as
+they do in the untimed modes. A fire engine, a street racer and a getaway's cops still come on top
+([traffic.md](traffic.md#making-room-for-a-shift)). What it replaced is in
+[the history](gameplay-history.md#shift-traffic-that-climbed-with-the-deliveries-until-2026-12-30). `?shiftplan=classic` is
 [the order before it](gameplay-history.md#cops-then-vips-then-robo-taxis-each-to-stay-until-2026-12-30).
 
 **A shift missed by a few feet plays in slow motion** (game/nearmiss.js; Tyler, 2026-12-26: "a slow mo
