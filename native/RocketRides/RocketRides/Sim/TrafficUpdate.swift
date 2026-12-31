@@ -1464,7 +1464,7 @@ extension Traffic {
             }
             car.posePosition = pos
             car.poseQuaternion = quat
-            var matrix = compose(pos, quat, SIMD3(1, 1, 1))
+            var matrix = compose(pos, quat, SIMD3(repeating: CAR_SCALE))
             if let wear = car.wear { wear.matrix = matrix }
             if car.skin != nil && !(car.skinRoot.map { drawnRoots.contains(ObjectIdentifier($0)) } ?? false) { unrootedSkinCount += 1 }
             if car.guest {

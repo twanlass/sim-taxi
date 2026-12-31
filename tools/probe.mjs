@@ -1974,7 +1974,7 @@ const onGrass = (city, i, j) => {
 // paid once, standing still while it is paid?
 if (GAS_MODE !== 'classic') {
   let noLane = 0, throughIsland = 0, offBlock = 0, shortMerge = 0, stopOnTurn = 0, worstClear = Infinity;
-  const halfCar = (CAR_W * 1.18) / 2;
+  const halfCar = (CAR_W * TAXI_SCALE_TOP) / 2;
   let tripSite = null;
   for (let s = 0; s < 30; s++) {
     const blocks = createLayout(makeRng(s));
@@ -1987,7 +1987,7 @@ if (GAS_MODE !== 'classic') {
     // The drawn car's footprint, swept along the whole lane, against the island and its two
     // bollards (0.25 past each end, 0.11 round): no obstacle corner inside the car, and the car's
     // outline at least 0.25 from every obstacle.
-    const halfLen = (CAR_LEN * 1.18) / 2;
+    const halfLen = (CAR_LEN * TAXI_SCALE_TOP) / 2;
     const obst = [{ x0: isl.x - 0.35, x1: isl.x + 0.35, z0: isl.z - isl.l / 2, z1: isl.z + isl.l / 2 }];
     for (const e of [-1, 1]) {
       const bz = isl.z + e * (isl.l / 2 + 0.25);
@@ -21367,7 +21367,7 @@ let chopperOrder; // likewise
       const box = new THREE.Box3().setFromObject(shell);
       const centre = box.getCenter(new THREE.Vector3());
       check('a wrecked patrol is a whole car, where the patrol was',
-        Math.abs(scale.x - 1) < 1e-6 && Math.abs(scale.y - 1) < 1e-6 && Math.abs(scale.z - 1) < 1e-6
+        [scale.x, scale.y, scale.z].every((k) => Math.abs(k - TAXI_SCALE_TOP) < 1e-6)
           && Math.hypot(centre.x - cop.x, centre.z - cop.z) < 1,
         `scale ${scale.x.toFixed(2)}, ${Math.hypot(centre.x - cop.x, centre.z - cop.z).toFixed(2)} off the car`);
       check('...with its bar on the roof', box.max.y > CABIN_TOP + 0.1,

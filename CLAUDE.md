@@ -345,12 +345,12 @@ Omit the whole section if there's nothing to note.
   that gesture lands on the origin element, so the event's target tells you nothing about what is
   under the finger — hit-test coordinates against rectangles, and measure those rectangles *before*
   the press, because both buttons scale while held.
-- **The drawn taxi is not `CAR_LEN` long.** `createTaxiMesh` puts `TAXI_SCALE = 1.18` on the group,
-  so the body on screen is 4.01 units where the simulation's constant says 3.4 — and every sim
-  number (following distance, the collision envelope, `MIN_GAP`) is in the 3.4 space, which is why
-  the discrepancy never surfaces there. It surfaces the moment anything *places* the taxi against
-  scenery: parking it in the garage by half of `CAR_LEN` put its nose a third of a unit through a
-  shut door. The drawn half-length is already exported as `TAXI_TAILPIPE_BACK`.
+- **No drawn car is `CAR_LEN` long.** Every car, the taxi included, is drawn at `CAR_SCALE = 1.09`
+  (geometry/wheels.js; `TAXI_SCALE` is the same number), so the body on screen is 3.71
+  units where the simulation's constant says 3.4 — and every sim number (following distance, the
+  collision envelope, `MIN_GAP`) is in the 3.4 space, which is why the discrepancy never surfaces
+  there. It surfaces the moment anything *places* a car against scenery: parking the taxi in the
+  garage by half of `CAR_LEN` put its nose through a shut door. The drawn half-length is already exported as `TAXI_TAILPIPE_BACK`.
 - **A face pointing at the camera is not the same as a face the camera can see.** The view is a
   fixed diagonal, so the sightline off any surface climbs 0.92 of a unit for every unit it travels
   in *both* x and z — which means it leaves the block it started on diagonally and can end up

@@ -156,7 +156,7 @@ final class BoxSpill {
            car.instanceIndex < traffic.buffers[Mesh.trucks.rawValue].count, let m = crateTruckMatrix(traffic, car) {
             if m[0] != 0 || m[2] != 0 { return m }
         }
-        return compose(SIMD3(car.x, ground(car.x, car.z), car.z), streetAxisAngle(crateUp, car.yaw), crateOne)
+        return compose(SIMD3(car.x, ground(car.x, car.z), car.z), streetAxisAngle(crateUp, car.yaw), SIMD3(repeating: CAR_SCALE))
     }
 
     private func aboard(_ car: Car) -> Int? {

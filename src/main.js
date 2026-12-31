@@ -3976,8 +3976,8 @@ const airTrails = new URLSearchParams(window.location.search).get('airtrails') =
 // The street racer's Loco Mode (Tyler: "racer should use loco, show flames out tailpipe"). Its pace is
 // its own (`RIVAL_CHASE`, a lifted cruise ceiling), so what it shows is when it is spending it: lit
 // above RACER_FLAME_SPEED, out as it brakes for a corner, the way the player's thumb goes on and off
-// the pill. Off an ordinary car body, so the pipe is at the back of CAR_LEN rather than the taxi's.
-const racerFlame = tagFx(scene, () => createLocoFlame(scene, { back: CAR_LEN / 2 + 0.05, name: 'racer-flame' }));
+// the pill. Off an ordinary car body, so the pipe is at the back of its bumper rather than the taxi's.
+const racerFlame = tagFx(scene, () => createLocoFlame(scene, { back: (CAR_LEN / 2 + 0.05) * TAXI_SCALE, name: 'racer-flame' }));
 // 1.5× ordinary cruise (8.5): well clear of anything traffic does, and reached a second or so off
 // every corner on the racer's 21.7 ceiling.
 const RACER_FLAME_SPEED = 12.75;
@@ -5645,7 +5645,7 @@ const oil = createOilSlick({
   },
 });
 // Rubber along each tire of whatever is going round, a squeal, and dust where it stops.
-const OIL_TYRES = wheelAnchors(CAR_LEN, CAR_W).map((w) => [w.x, w.z, w.front ? 0.6 : 1]);
+const OIL_TYRES = wheelAnchors(CAR_LEN, CAR_W).map((w) => [w.x * TAXI_SCALE, w.z * TAXI_SCALE, w.front ? 0.6 : 1]);
 const oilTrails = new Map();
 oil.listen('fire', () => { startItem('oil'); haptic('pick'); });
 oil.listen('spent', () => useItem('oil'));
@@ -6156,7 +6156,7 @@ collisions.onImpact(({ x, z, speed, closing, other }) => {
     keepWreck(closing);
   }
   // Its glass, out of the side the taxi came into: from its own centre (so `ahead` 0), a little
-  // lower than the taxi's screen because an ambient car is not scaled up, and carried shorter —
+  // lower than the taxi's screen because its cabin is lower, and carried shorter —
   // shoved rather than thrown. Shards that reach a pavement stay there; nothing walks this track
   // the way ejection.js walks the driver's, because a 0.3-unit plate on a kerb reads as glass.
   struckGlass.fire({ x: other.x, z: other.z, yaw, scale: 0.6, ahead: 0, drop: 0.15 });
@@ -10795,26 +10795,26 @@ function driveThruSpeaker() {
 // speed, their own overtake, and the swing into a roadblock. The rule is `copLaysRubber` in
 // sim/traffic.js; this is only the pools. Rear wheels off the anchors the ambient body is built
 // at, and per car, so spacing and the once-per-slide squeal each follow their own car.
-const COP_REAR = wheelAnchors(CAR_LEN, CAR_W).find((w) => !w.front && w.z > 0);
+const COP_REAR = wheelAnchors(CAR_LEN, CAR_W).filter((w) => !w.front && w.z > 0)
+  .map(({ x, z }) => ({ x: x * TAXI_SCALE, z: z * TAXI_SCALE }))[0];
 const copSkidAt = new WeakMap();
 const copWasSliding = new WeakSet();
 /**
  * Rubber off the street race's loser as it skids in beside the winner — the cop's stamp (`copRubber`)
- * off its two back wheels, scaled up for the taxi, whose drawn body is TAXI_SCALE longer.
+ * off its two back wheels as drawn.
  */
 function raceRubber() {
   const car = raceSkid;
   if (!car || car.v < 0.5) { raceSkidAt = -Infinity; return; }
   if (car.travelled - raceSkidAt < 0.42) return;
   raceSkidAt = car.travelled;
-  const k = car.isTaxi ? TAXI_SCALE : 1;
   const fx = Math.cos(car.yaw);
   const fz = -Math.sin(car.yaw);
   const rx = Math.sin(car.yaw);
   const rz = Math.cos(car.yaw);
   for (const side of [-1, 1]) {
-    skids.add(car.x + (fx * COP_REAR.x + rx * side * COP_REAR.z) * k,
-      car.z + (fz * COP_REAR.x + rz * side * COP_REAR.z) * k, car.yaw);
+    skids.add(car.x + fx * COP_REAR.x + rx * side * COP_REAR.z,
+      car.z + fz * COP_REAR.x + rz * side * COP_REAR.z, car.yaw);
   }
 }
 

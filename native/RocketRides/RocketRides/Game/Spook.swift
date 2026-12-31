@@ -191,10 +191,10 @@ final class Spook {
             // ...and the nose, once it is on the roof, presses it flat: down by as much as there is room for,
             // and out at the sides, with a wobble while the taxi sits on it.
             let room = g.t < 0.2 ? Double.infinity : 0.3 + (UNDER + REAR) * sin(chompPitch(g.t))
-            let tall = min(1, room / CABIN_TOP)
+            let tall = min(1, room / (CABIN_TOP * CAR_SCALE))
             let wide = 1 + 0.75 * (1 - tall) + (g.down ? 0.12 * sin((g.t - CHOMP_SHUT) * 70) : 0)
             let at = compose(V3(taxi.x + x * c + z * sn, ROAD_Y, taxi.z - x * sn + z * c),
-                             quatYXZ(g.down ? 0 : 0.12 * sin(g.t * 60), taxi.yaw + g.yaw, 0), V3(wide, tall, wide))
+                             quatYXZ(g.down ? 0 : 0.12 * sin(g.t * 60), taxi.yaw + g.yaw, 0), V3(wide, tall, wide) * CAR_SCALE)
             bodies.put(m, at)
             m += 1
             shells.put(n, at)

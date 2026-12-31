@@ -251,8 +251,8 @@ const SETTLE = 0.02;
 /**
  * How far behind the car's own origin a note appears.
  *
- * `TAXI_TAILPIPE_BACK` is the **drawn** half-length — `createTaxiMesh` puts `TAXI_SCALE` = 1.18 on
- * the group, so the body on screen is 4.01 units where the simulation's `CAR_LEN` says 3.4, and
+ * `TAXI_TAILPIPE_BACK` is the **drawn** half-length — `createTaxiMesh` puts `TAXI_SCALE` = 1.09 on
+ * the group, so the body on screen is 3.71 units where the simulation's `CAR_LEN` says 3.4, and
  * anything placing an effect against the bodywork has to use the drawn one. Emitted at the origin
  * instead, a note starts inside the car and is only carried clear by its own velocity: fine at the
  * Loco top, and at the bottom of a hold it pops out through the roof. game/locoflame.js hangs its

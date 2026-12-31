@@ -18,8 +18,9 @@ private let RATTLE = 0.75, SPRING = 0.85, GIVE_UP = 2.0
 private let BACK_AFTER = 3.0
 private let NEAR = 5.0, SHAKE = 0.09, HOP = 0.55
 private let LOW = FLAT / TALL
-private let ALONG = MONSTER.axle * TAXI_SCALE
-private let ACROSS = MONSTER.z * TAXI_SCALE
+/// At the 1.18 the climb was tuned at, not TAXI_SCALE (game/rollover.js).
+private let ALONG = MONSTER.axle * 1.18
+private let ACROSS = MONSTER.z * 1.18
 private let CLIMB = 17.0
 private let POP = 14.0
 private let KICK = 13.0

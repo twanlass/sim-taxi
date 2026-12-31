@@ -168,13 +168,15 @@ let TRUCK_CAB_BARRED: Set<Int> = [4]
 let WHEEL_R = 0.64
 let CHASSIS_LIFT = WHEEL_R - 0.32
 let KERB_H = 0.35
-let TAXI_SCALE = 1.18
+/// geometry/wheels.js `CAR_SCALE`: how much bigger than its own numbers every car is drawn, the taxi included.
+let CAR_SCALE = 1.09
+let TAXI_SCALE = CAR_SCALE
 let TAXI_DECK_Y = (1.18 + CHASSIS_LIFT) * TAXI_SCALE
 let TAXI_ROLL_PIVOT = TAXI_DECK_Y / 2
 /// The hot rod's exhaust: one pipe `side` out on each flank, turned out by `splay` radians
 /// (geometry/taxi.js `TAXI_SIDE_PIPES`, off geometry/streettaxi.js `SIDE_PIPE`).
 /// geometry/taxi.js `noseReach()`: the stock front bumper, and the ram bar's.
-let TAXI_NOSE = 2.3010000562667847, TAXI_NOSE_BAR = 2.548800101280212
+let TAXI_NOSE = 2.1255000519752505, TAXI_NOSE_BAR = 2.391324090957642
 /// `own`: what is there burns its own fire (the rocket engine, Game/Jet.swift), so the Loco plume is not drawn.
 struct SidePipes: Equatable { var back: Double, height: Double, side: Double, splay: Double, own = false }
 let TAXI_SIDE_PIPES = SidePipes(back: 0.25 * TAXI_SCALE, height: 0.575 * TAXI_SCALE, side: 0.855 * TAXI_SCALE, splay: atan(0.36))

@@ -686,6 +686,19 @@ for the same reason; the traffic meshes were the ones that never got it.
 `tools/probe.mjs` asserts both the flag and the symptom — one truck, warmed up, driven for a minute
 under a phone-shaped follow camera, checked against `WebGLRenderer.projectObject`'s own rule.
 
+### One scale for every car
+
+Every car is drawn at `CAR_SCALE` = 1.09 (geometry/wheels.js): the taxi, the traffic and its trucks,
+the police, the robo-taxis, the street racer and the paparazzi. The scale goes into the body matrix
+(`carScl`) and everything bolted to a car composes through it; the cars drawn by a mesh of their own
+wear it on their group. The simulation is unscaled, so gaps and hits are measured as they always were.
+
+The taxi used to wear 1.18 with the traffic and the police at 1, and next to a police car it read as
+a different size of vehicle. Tyler (2026-12-31) picked the midpoint for all of them, off side-by-sides
+on a real-width street: at 1 the taxi is lost in the traffic, at 1.18 the robo-taxis and trucks fill
+their lane. The fire engine, the garbage truck, the snowplow and the parked ramp truck are built to
+their own size and do not wear it.
+
 ### Box trucks
 
 A rare ambient variant — `TRUCK_CHANCE` (1/12) of a spawned car, rolled once per car in
@@ -1754,7 +1767,7 @@ lines are tried in order:
 | the far kerb (`dodgeWide`) | 5.15 (7.81) | a car further in, or a cop stopped on the taxi's side |
 
 Both kerb lines stop `CAR_W / 2` short of the kerb, which is the simulated body; the drawn taxi is
-`TAXI_SCALE` wider and hangs 0.15 over the pavement for the few units either side of the box. Using
+`TAXI_SCALE` wider and hangs 0.08 over the pavement for the few units either side of the box. Using
 the drawn width cost the roadblock cop its line: slewed to 45° on the centreline, its circles sit
 0.67 either side of the middle, 1.33 from the oncoming lane's centre and 2.48 from either kerb line
 against a 2.31 envelope (2.32 with the drawn width, inside the margin). The robbery lets a cop land

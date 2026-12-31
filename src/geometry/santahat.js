@@ -17,7 +17,7 @@
 // through the roof by `BAND_R · sin(lean)` — 0.15 at a hard brake. No geometry is rebuilt per frame.
 //
 // **Sized against the camera.** At play zoom a world unit is ~7.7px and the taxi carries
-// `TAXI_SCALE` 1.18, so the hat is ~14px tall over a ~31px car: big enough to be the first thing
+// `TAXI_SCALE` 1.09, so the hat is ~14px tall over a ~31px car: big enough to be the first thing
 // you see on the taxi, which is the joke. `HAT_SCALE` is the one knob.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';

@@ -8,7 +8,7 @@ import { FADED_SHELL } from '../game/vanish.js';
 import { PALETTE, color } from '../palette.js';
 import { KERB_H, roundedRectShape } from '../city/ground.js';
 import {
-  WHEEL_R, CHASSIS_LIFT, SILL_Y, wheelAnchors, wheelGeometry, wheelGeometries, archedBodyGeometries,
+  CAR_SCALE, WHEEL_R, CHASSIS_LIFT, SILL_Y, wheelAnchors, wheelGeometry, wheelGeometries, archedBodyGeometries,
 } from '../geometry/wheels.js';
 import {
   lightPodGeometry, brakeLightAnchors, turnSignalAnchors, turnSignalShapes, LIGHT_PODS,
@@ -38,7 +38,7 @@ import { cityNetwork } from '../city/roadnet.js';
 export { ringAxisAt, isUnsignalised };
 // Wheels and ride height live in geometry/wheels.js — see the note there on why they are not in
 // this file. Passed straight through so callers have one import for "a vehicle".
-export { WHEEL_R, CHASSIS_LIFT, wheelAnchors, wheelGeometry, wheelGeometries };
+export { CAR_SCALE, WHEEL_R, CHASSIS_LIFT, wheelAnchors, wheelGeometry, wheelGeometries };
 
 // --- Signals ----------------------------------------------------------------
 
@@ -5937,6 +5937,8 @@ export function createTraffic(
   const barrelPivot = new THREE.Vector3();
   const pos = new THREE.Vector3();
   const scl = new THREE.Vector3(1, 1, 1);
+  // The body's, which everything bolted to a car composes through (geometry/wheels.js `CAR_SCALE`).
+  const carScl = new THREE.Vector3(CAR_SCALE, CAR_SCALE, CAR_SCALE);
   const euler = new THREE.Euler();
   const ZERO_SCALE = new THREE.Vector3(0, 0, 0);
   const headColor = new THREE.Color();
@@ -9655,7 +9657,7 @@ export function createTraffic(
         pos.set(car.x + car.toss.x, ROAD_Y + car.toss.y, car.z + car.toss.z);
         quat.copy(car.toss.q);
       }
-      matrix.compose(pos, quat, scl);
+      matrix.compose(pos, quat, carScl);
       // A car the taxi has dented keeps its body pose for game/cardamage.js, which hangs its lids
       // and lamp housings off it. Before the skin below zeroes `matrix`: the cruiser is drawn by
       // its own group, and its lids still want the pose.

@@ -137,7 +137,7 @@ const clamp01 = (t) => (t < 0 ? 0 : t > 1 ? 1 : t);
  * which way the plume points, whether there is anything to draw at all — comes off the car.
  *
  * `back` and `height` place the pipe on a car that is not the taxi: the street racer burns one too
- * (game/race.js), off an ordinary car body that is CAR_LEN long rather than the taxi's scaled 4.01.
+ * (game/race.js), off an ordinary car body.
  */
 export function createLocoFlame(scene, { back: tailBack = TAXI_TAILPIPE_BACK, height: tailHeight = TAXI_TAILPIPE_HEIGHT, name = 'loco-flame' } = {}) {
   const group = new THREE.Group();
