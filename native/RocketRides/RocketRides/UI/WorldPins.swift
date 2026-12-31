@@ -7,13 +7,14 @@ import SwiftUI
 /// `#taxi-marker`: a yellow triangle held still over the cab's roof.
 struct TaxiMarkerView: View {
     @ObservedObject var model: HUDModel
+    @ObservedObject var live: PinsLive
     static let W: CGFloat = 18
     static let H: CGFloat = 15
     static let STROKE: CGFloat = 1.5
     static let GAP_PX: CGFloat = 22
 
     var body: some View {
-        if let at = model.taxiMarker, model.inRun, !model.replaying {
+        if let at = live.taxiMarker, model.inRun, !model.replaying {
             let vh = TaxiMarkerView.H + 2 * TaxiMarkerView.STROKE
             Group {
                 MarkerTriangle()
@@ -45,12 +46,13 @@ private struct MarkerTriangle: Shape {
 /// each rider waiting out of frame.
 struct FarePointersView: View {
     @ObservedObject var model: HUDModel
+    @ObservedObject var live: PointersLive
     var layout: HUDLayout
 
     var body: some View {
         if model.inRun && !model.replaying {
             ZStack(alignment: .topLeading) {
-                ForEach(Array(model.farePointers.enumerated()), id: \.element.id) { index, pointer in
+                ForEach(Array(live.pointers.enumerated()), id: \.element.id) { index, pointer in
                     if pointer.edgePie {
                         if let e = pointer.edge, !e.bare {
                             FarePointerView(pointer: pointer, aim: .init(x: e.x, y: e.y, angleDeg: e.angleDeg), index: index,
@@ -81,7 +83,8 @@ private struct FarePointerView: View {
 
     var body: some View {
         let d = edgeArrow ? edgeSize : pointer.dropoff ? FarePointers.DROPOFF_SIZE : FarePointers.PIN_SIZE
-        TimelineView(.animation) { ctx in
+        // At the game's 60, not the screen's 120: the arrow itself only moves with the frame.
+        TimelineView(.animation(minimumInterval: 1 / 60)) { ctx in
             // `fare-pointer-nudge 1.3s ease-in-out infinite`, each pointer a golden-ratio step out of phase.
             let t = ctx.date.timeIntervalSinceReferenceDate + Double(index) * FarePointers.NUDGE_PHASE_STEP
             let half = (t / 0.65).truncatingRemainder(dividingBy: 2)

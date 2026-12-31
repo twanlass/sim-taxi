@@ -1313,7 +1313,7 @@ fragment FOut fs_main(VOut in [[stage_in]],
         }
         // WetLighting.finish (gpuwet.js): the mirror, the ripples' sheen and the glint, after the
         // shadow tint and the paving, before the haze. Only where the map says it has rained.
-        if (useWeather && wt.here > 0.0)
+        if (useWeather && wt.here * wt.up > 0.0)   // every term of it is a multiple of `up`
             lin = wetFinish(lin, in.wpos, in.pos.xy / wu.screenSize.xy, direct, wt, wu, mirror, weatherClamp);
         if (useWater && d.water != 0) {
             float3 h = normalize(f.sunDir.xyz + normalize(f.camPos.xyz - in.wpos));
@@ -1489,12 +1489,12 @@ static float2 yflip(float2 p) { return float2(p.x, 1.0 - p.y); }
 // `INKED` is the ink's own pipeline (`fs_composite_ink`), so the frame without it pays for none of it.
 template <bool INKED>
 static float4 compositeOf(QOut in, constant AOU& a, constant InkU* ink, texture2d<float> frame, texture2d<float> share,
-                          texture2d<float> occlusion, texture2d<float> spill, depth2d<float> depth) {
+                          texture2d<float> occlusion, texture2d<float> spill, depth2d<float> depth, texture2d<float> near) {
     float alpha;
     float on = a.crtB.w;
     if (on < 0.5) {
         float3 plain = finishAt(a, frame, share, occlusion, spill, depth, in.uv, in.uv, in.uv, alpha);
-        if (INKED) plain = inked(*ink, a, frame, share, depth, in.uv, plain);
+        if (INKED) plain = inked(*ink, a, frame, share, depth, near, in.uv, plain);
         return float4(plain, 1.0);
     }
     float2 flipped = float2(in.uv.x, 1.0 - in.uv.y);          // y up, as screenUV flipped
@@ -1506,7 +1506,7 @@ static float4 compositeOf(QOut in, constant AOU& a, constant InkU* ink, texture2
     float2 dir = normalize(centre + 0.0001);
     float2 ab = dir * (a.crtA.w * (dot(centre, centre) * 6.0 + 1.0));
     float3 texel = finishAt(a, frame, share, occlusion, spill, depth, yflip(glass), yflip(glass - ab), yflip(glass + ab), alpha);
-    if (INKED) texel = inked(*ink, a, frame, share, depth, yflip(glass), texel);
+    if (INKED) texel = inked(*ink, a, frame, share, depth, near, yflip(glass), texel);
     float lines = a.crtA.y;
     float scan = sin(glass.y * a.crtC.x * M_PI_F) * 0.5 + 0.5;
     float stripe = fmod(floor(in.pos.x / a.crtC.y), 3.0);
@@ -1523,14 +1523,14 @@ fragment float4 fs_composite(QOut in [[stage_in]], constant AOU& a [[buffer(0)]]
                              texture2d<float> frame [[texture(0)]], texture2d<float> share [[texture(1)]],
                              texture2d<float> occlusion [[texture(2)]], texture2d<float> spill [[texture(3)]],
                              depth2d<float> depth [[texture(4)]]) {
-    return compositeOf<false>(in, a, nullptr, frame, share, occlusion, spill, depth);
+    return compositeOf<false>(in, a, nullptr, frame, share, occlusion, spill, depth, share);
 }
 
 fragment float4 fs_composite_ink(QOut in [[stage_in]], constant AOU& a [[buffer(0)]], constant InkU& ink [[buffer(1)]],
                              texture2d<float> frame [[texture(0)]], texture2d<float> share [[texture(1)]],
                              texture2d<float> occlusion [[texture(2)]], texture2d<float> spill [[texture(3)]],
-                             depth2d<float> depth [[texture(4)]]) {
-    return compositeOf<true>(in, a, &ink, frame, share, occlusion, spill, depth);
+                             depth2d<float> depth [[texture(4)]], texture2d<float> near [[texture(5)]]) {
+    return compositeOf<true>(in, a, &ink, frame, share, occlusion, spill, depth, near);
 }
 
 // --- The bloom's chain (game/gpubloom.js createGlowChain) ------------------------------------------

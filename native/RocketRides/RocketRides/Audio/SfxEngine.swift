@@ -92,9 +92,11 @@ final class SfxEngine: SfxBackend {
     private final class Voice {
         let player = AVAudioPlayerNode()
         let vari: AVAudioUnitVarispeed?
-        var busy = false
+        /// A free voice's varispeed is bypassed: one with nothing to play still costs what a sounding one
+        /// does, and ten of them were half of everything the sound engine rendered (measured offline on a Mac).
+        var busy = false { didSet { if busy != oldValue { vari?.bypass = !busy } } }
         var volume: Float = -1, pan: Float = -2, rate: Float = -1
-        init(pitched: Bool) { vari = pitched ? AVAudioUnitVarispeed() : nil }
+        init(pitched: Bool) { vari = pitched ? AVAudioUnitVarispeed() : nil; vari?.bypass = true }
     }
     private struct Request {
         let src: SfxSource

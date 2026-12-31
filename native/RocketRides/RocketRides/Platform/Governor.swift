@@ -20,6 +20,11 @@ import Foundation
 // hold for `HEAT_HOLD` before the floor lifts, because iOS can flick between nominal and fair and
 // every flick would otherwise be two drawable reallocations.
 //
+// **The iPhone's Ultra is 2x, with one step to 1.75x** (2026-12-30, RenderQuality.swift `PHONE_ULTRA`):
+// taken on late frames, or at serious heat. Fair leaves it at 2x (`easyAtFair`): the phone reaches fair
+// in its first minutes, and 2x is what a player has been looking at from there on. The rest of this
+// header is what the web does, and `-scale3x 1`.
+//
 // **Ultra never goes below 2x** (`MIN_RATIO`). Its floor was 1, and on a warm iPhone it walked
 // Ultra's 3x down to 1.5x, softer than Regular's 2x. Ultra steps 3 → 2.625 → 2.25 → 2.
 //
@@ -73,14 +78,17 @@ final class Governor {
     private let getPixelRatio: () -> Double
     /// The screen's own scale (`UIScreen.nativeScale`; the web's `devicePixelRatio`).
     private let devicePixelRatio: () -> Double
-    /// The look's cap (`budget.pixelRatioCap`): 1.7 on Regular, 3 on Ultra.
+    /// The look's cap (`budget.pixelRatioCap`): 1.7 on Regular, 3 on Ultra (2 on an iPhone).
     private let pixelRatioCap: () -> Double
     private let enabled: Bool
     private let onChange: (String) -> Void
     // `?govfloor=classic`: a cap under 2x is its own floor, as before 2026-12-05.
     private let lowCapSteps: Bool
-    // The floor's share of a cap under 2x: `LOW_CAP_FLOOR`, or the 2017 Apple TV's own.
-    private let lowCapFloor: Double
+    // The floor's share of a cap under 2x: `LOW_CAP_FLOOR`, the 2017 Apple TV's own, or the iPhone's Ultra's,
+    // whose cap of exactly 2 it is for as well.
+    private let lowCapFloor: () -> Double
+    // Fair heat holds no step down (the iPhone's Ultra).
+    private let easyAtFair: () -> Bool
     // `?thermalgov=classic`: ignore the phone's thermal state, as before 2026-12-05.
     private let thermal: Bool
     // The interval a frame is meant to take: one vsync, or two under the 30 fps cap. A capped frame
@@ -105,7 +113,8 @@ final class Governor {
 
     init(setPixelRatio: @escaping (Double) -> Void, getPixelRatio: @escaping () -> Double,
          devicePixelRatio: @escaping () -> Double, pixelRatioCap: @escaping () -> Double,
-         enabled: Bool = true, lowCapSteps: Bool = true, lowCapFloor: Double = Governor.LOW_CAP_FLOOR,
+         enabled: Bool = true, lowCapSteps: Bool = true, lowCapFloor: @escaping () -> Double = { Governor.LOW_CAP_FLOOR },
+         easyAtFair: @escaping () -> Bool = { false },
          thermal: Bool = true,
          targetMs: @escaping () -> Double = { Governor.VSYNC_MS },
          onChange: @escaping (String) -> Void = { _ in }) {
@@ -116,6 +125,7 @@ final class Governor {
         self.enabled = enabled
         self.lowCapSteps = lowCapSteps
         self.lowCapFloor = lowCapFloor
+        self.easyAtFair = easyAtFair
         self.thermal = thermal
         self.targetMs = targetMs
         self.onChange = onChange
@@ -123,7 +133,7 @@ final class Governor {
 
     private func cap() -> Double { min(devicePixelRatio(), pixelRatioCap()) }
     private func floor() -> Double {
-        cap() >= Governor.MIN_RATIO ? Governor.MIN_RATIO : lowCapSteps ? cap() * lowCapFloor : cap()
+        cap() >= Governor.MIN_RATIO && !easyAtFair() ? Governor.MIN_RATIO : lowCapSteps ? cap() * lowCapFloor() : cap()
     }
     private func ratioAt(_ l: Int) -> Double { max(floor(), cap() * Governor.STEPS[l]) }
     // The cheapest step that still lowers the ratio: on a cap of 1 there is nowhere to go at all.
@@ -132,7 +142,9 @@ final class Governor {
         while l + 1 < Governor.STEPS.count && ratioAt(l + 1) < ratioAt(l) { l += 1 }
         return l
     }
-    private func current() -> Int { min(floorLevel(), max(level, heatLevel)) }
+    private func current() -> Int { min(floorLevel(), max(level, heatFloor())) }
+    /// The step heat holds at least.
+    private func heatFloor() -> Int { easyAtFair() && heatLevel == 1 ? 0 : heatLevel }
 
     private func apply(_ next: Int, _ now: Double, _ why: String) {
         let was = current()
@@ -220,7 +232,7 @@ final class Governor {
         }
         cleanFor = share < Governor.CLEAN_BELOW ? cleanFor + Governor.WINDOW : 0
         // A clean run under a heat floor is the floor working, not room to climb into: wait for it to lift.
-        if level > heatLevel && cleanFor >= upAfter {
+        if level > heatFloor() && cleanFor >= upAfter {
             steppedUpAt = now
             apply(level - 1, now, "clean for \(Int(upAfter))s")
         }
