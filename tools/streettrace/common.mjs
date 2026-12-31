@@ -14,9 +14,7 @@
  */
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { makeRng } from '../../src/util/rng.js';
-import { createLayout } from '../../src/city/layout.js';
-import { planTrades } from '../../src/city/blockswaps.js';
+import { nativeLayout } from '../nativelayout.mjs';
 import { setHeightField } from '../../src/game/sightline.js';
 
 export const DT = 1 / 60;
@@ -109,7 +107,7 @@ export function loadStreet(path = 'native/RocketRides/Data/street.json') {
  * answer here what they answer there. Returns the layout.
  */
 export function buildWorld(seed, street) {
-  const layout = planTrades(createLayout(makeRng(seed)), seed);
+  const layout = nativeLayout(seed);
   if (street?.field) {
     const f = street.field;
     setHeightField({ ...f, heights: new Float32Array(new Uint8Array(Buffer.from(f.heights, 'base64')).buffer) });

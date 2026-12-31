@@ -31,8 +31,7 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import * as THREE from 'three';
 import { HALF_SPAN_X, HALF_SPAN_Z, PITCH, RIVER_EXTRA } from '../src/city/grid.js';
 import { makeRng } from '../src/util/rng.js';
-import { createLayout } from '../src/city/layout.js';
-import { planTrades } from '../src/city/blockswaps.js';
+import { nativeLayout } from './nativelayout.mjs';
 import { createTraffic, TRUCK_CHANCE, CLASSIC_CHANCE, setBridgeStunt, setParkedRigs, placeCar } from '../src/sim/traffic.js';
 import { createFreeDrive, headingToStick } from '../src/game/freedrive.js';
 import { createBoost, BOOST_DURATION } from '../src/game/boost.js';
@@ -713,7 +712,7 @@ function scriptedBridge(geo, timeline) {
 
 function run(script, { summary = false, pilot = null } = {}) {
   const game = JSON.parse(readFileSync(GAME, 'utf8'));
-  const layout = planTrades(createLayout(makeRng(SEED)), SEED);
+  const layout = nativeLayout(SEED);
   // The graveyard's breakable wall, the game's own (main.js L1245, `breakables`, `smashGraveWall`'s
   // `wall.smash`). Nothing else of the smash: no HP here, so `onSmash` never wrecks.
   const graveWall = layout.graveyardBlock ? createGraveyard(layout.graveyardBlock, makeRng(SEED + 131)).wall : null;
@@ -731,7 +730,7 @@ function run(script, { summary = false, pilot = null } = {}) {
   setBridgeStunt(bridge?.stunt ?? null);
   // The parked ramp trucks: traffic goes round them, and the taxi up them.
   const ramps = game.rampTrucks.map((p, k) => ({ ...p, capsule: game.capsules.find((c) => c.rig === k) }));
-  setParkedRigs(game.rampTrucks.map(({ lane, s0, s1 }) => ({ lane, s0, s1 })));
+  setParkedRigs(game.rampTrucks.map(({ lane, s0, s1, skirt }) => ({ lane, s0, s1, skirt })));
 
   let stick = null;      // { dx, dy, len } as game/joystick.js `vector()`
   let pedal = null;

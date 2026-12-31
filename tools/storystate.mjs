@@ -14,8 +14,7 @@ import { stubDom } from './storytrace/_common.mjs';
 
 stubDom();
 const { makeRng } = await import('../src/util/rng.js');
-const { createLayout } = await import('../src/city/layout.js');
-const { planTrades } = await import('../src/city/blockswaps.js');
+const { nativeLayout } = await import('./nativelayout.mjs');
 const { createBuildings } = await import('../src/city/buildings.js');
 const { bankFrontage } = await import('../src/city/bank.js');
 
@@ -26,9 +25,9 @@ const arg = (name, fallback) => {
 const seed = Number(arg('seed', NATIVE_CITY));
 const out = arg('out', 'native/RocketRides/Data/story.json');
 
-const layout = planTrades(createLayout(makeRng(seed)), seed);
+const layout = nativeLayout(seed);
 const city = createBuildings(makeRng(seed + 22), layout);   // main.js L1175
-createLayout(makeRng(seed));   // the builders are no purer than createLayout: put this city's network back
+nativeLayout(seed);   // the builders are no purer than createLayout: put this city's network back
 
 const state = { seed };
 

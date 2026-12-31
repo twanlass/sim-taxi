@@ -45,7 +45,8 @@ struct GameData {
             let w = p["window"] as? [String: Any] ?? [:]
             return RampLaunch(x: d(p["x"]), z: d(p["z"]), dx: d(p["dx"]), dz: d(p["dz"]), lip: d(p["lip"]), y0: d(p["y0"]), th: d(p["th"]),
                               laneOff: d(p["laneOff"]), window: AirWindow(min: d(w["min"]), max: d(w["max"])), rig: n,
-                              lane: p["lane"] as? String ?? "", s0: d(p["s0"]), s1: d(p["s1"]))
+                              lane: p["lane"] as? String ?? "", s0: d(p["s0"]), s1: d(p["s1"]),
+                              skirt: (p["skirt"] as? NSNumber)?.doubleValue ?? SKIRT, roll: d(p["roll"]))
         }
         g.edges = (root["edges"] as? [[String: Any]] ?? []).map {
             FreeEdge(ax: d($0["ax"]), az: d($0["az"]), bx: d($0["bx"]), bz: d($0["bz"]), halfWidth: d($0["halfWidth"]))

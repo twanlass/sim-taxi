@@ -71,6 +71,7 @@ export function createCityFlag({ x, y, z }) {
   const nor = geometry.attributes.normal;
   const mesh = new THREE.Mesh(geometry, propMaterial({ smooth: true }));
   mesh.name = 'city-flag';
+  mesh.userData.flat = flat;     // the native app waves it itself (tools/rrsc.mjs `layFlagFlat`)
   mesh.castShadow = true;
   // No shadow falls on it: with the sun behind, its own would cover the side we see.
   mesh.receiveShadow = false;

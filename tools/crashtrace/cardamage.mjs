@@ -6,7 +6,7 @@
 // the four pools.
 import * as THREE from 'three';
 import { makeRng } from '../../src/util/rng.js';
-import { createLayout } from '../../src/city/layout.js';
+import { nativeLayout } from '../nativelayout.mjs';
 import { createTraffic, TRUCK_CHANCE, CLASSIC_CHANCE, ROAD_Y } from '../../src/sim/traffic.js';
 import { createCarDamage } from '../../src/game/cardamage.js';
 
@@ -31,7 +31,7 @@ export function bumps(cars) {
 }
 
 export default function run(t) {
-  createLayout(makeRng(t.SEED));
+  nativeLayout(t.SEED);
   const scene = new THREE.Scene();
   const traffic = createTraffic(makeRng(t.SEED + 44), scene, 24, 24, TRUCK_CHANCE, 1, CLASSIC_CHANCE);
   for (let f = 0; f < 120; f++) traffic.update(t.DT);

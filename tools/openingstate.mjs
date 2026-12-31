@@ -19,8 +19,7 @@
 import { NATIVE_CITY } from './nativecity.mjs';
 import { writeFileSync } from 'node:fs';
 import { makeRng } from '../src/util/rng.js';
-import { createLayout } from '../src/city/layout.js';
-import { planTrades } from '../src/city/blockswaps.js';
+import { nativeLayout } from './nativelayout.mjs';
 import { GRID_I, GRID_J, isParkBlock } from '../src/city/grid.js';
 import { KERB_H } from '../src/city/ground.js';
 import { createGarage, PAVEMENT_Y, APRON_Y as GARAGE_APRON_Y, CUT_SWAY_RATE, DEPOT_SPIN } from '../src/city/garage.js';
@@ -48,7 +47,7 @@ const arg = (name, fallback) => {
 const seed = Number(arg('seed', NATIVE_CITY));
 const out = arg('out', 'native/RocketRides/Data/opening.json');
 
-const layout = planTrades(createLayout(makeRng(seed)), seed);
+const layout = nativeLayout(seed);
 
 const curve = (c) => {
   switch (c.kind) {
@@ -104,7 +103,7 @@ const gas = layout.roadsideBlock && roadsideKind(seed) === 'gas' ? gasStationSit
 // the sites above read, but `createLayout` is not pure, so the layout is rebuilt afterwards.
 const city = createBuildings(makeRng(seed + 22), layout);
 const donutPickup = city.donut?.pickup ?? null;
-createLayout(makeRng(seed));
+nativeLayout(seed);
 
 const parkBlocks = [];
 for (let bi = 0; bi < GRID_I; bi++) for (let bj = 0; bj < GRID_J; bj++) if (isParkBlock(bi, bj)) parkBlocks.push([bi, bj]);
@@ -121,7 +120,7 @@ const huntAt = titleCity(seed);
 const letters = { streets: letterStreets({ clear: huntAt.clearTrack, blocked: huntAt.blocked }), bridges: letterBridges(),
   glyphs: Object.fromEntries([...HUNT_WORD].map((ch) => [ch, LOGO_GLYPHS[ch]])) };
 if (!letters.streets.length) throw new Error('no street for the letter hunt');
-createLayout(makeRng(seed));
+nativeLayout(seed);
 
 const v3 = (v) => [v.x, v.y, v.z];
 const state = {

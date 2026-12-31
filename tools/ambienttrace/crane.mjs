@@ -2,13 +2,12 @@
 // six minutes of slewing, inching and dangling, with a long frame now and then, one past the 0.1 s
 // clamp and one of zero.
 import { makeRng } from '../../src/util/rng.js';
-import { createLayout } from '../../src/city/layout.js';
-import { planTrades } from '../../src/city/blockswaps.js';
+import { nativeLayout } from '../nativelayout.mjs';
 import { createBuildings } from '../../src/city/buildings.js';
 import { createCrane } from '../../src/city/crane.js';
 
 export default function run(t) {
-  const layout = planTrades(createLayout(makeRng(t.SEED)), t.SEED);
+  const layout = nativeLayout(t.SEED);
   const city = createBuildings(makeRng(t.SEED + 22), layout);
   const crane = createCrane(city.crane, makeRng(t.RUN + 547));
   const { slew } = crane;

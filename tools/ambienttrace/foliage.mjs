@@ -11,8 +11,7 @@ import * as THREE from 'three';
 import { makeRng } from '../../src/util/rng.js';
 import { PALETTE } from '../../src/palette.js';
 import { KERB_H } from '../../src/city/ground.js';
-import { createLayout } from '../../src/city/layout.js';
-import { planTrades } from '../../src/city/blockswaps.js';
+import { nativeLayout } from '../nativelayout.mjs';
 import { createLeaves } from '../../src/game/leaves.js';
 import { createTreeSway } from '../../src/game/treesway.js';
 import { FREE_TUNING } from '../../src/game/freedrive.js';
@@ -22,7 +21,7 @@ import { foliageCity } from '../ambientstate/foliagecity.js';
 const BIG_TREE_R = 0.9;
 
 export default function run(t) {
-  const layout = planTrades(createLayout(makeRng(t.SEED)), t.SEED);
+  const layout = nativeLayout(t.SEED);
   const { foliageHits } = foliageCity({ seed: t.SEED, layout });
   for (const f of foliageHits) f.inside = false;
   const scene = new THREE.Scene();

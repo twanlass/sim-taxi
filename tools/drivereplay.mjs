@@ -13,8 +13,7 @@
  * `replayWindow` with a different tune — which is what the pilot's tuning loop is for.
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { makeRng } from '../src/util/rng.js';
-import { createLayout } from '../src/city/layout.js';
+import { nativeLayout } from './nativelayout.mjs';
 import { cityNetwork } from '../src/city/roadnet.js';
 import { createFreeDrive } from '../src/game/freedrive.js';
 import { boostCruise } from '../src/sim/traffic.js';
@@ -35,7 +34,7 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** The network and collider inputs the log's game drove on. */
 export function buildWorld(header) {
-  createLayout(makeRng(header.citySeed));
+  nativeLayout(header.citySeed);
   const net = cityNetwork();
   const g = header.graveWall;
   const breakables = g ? {

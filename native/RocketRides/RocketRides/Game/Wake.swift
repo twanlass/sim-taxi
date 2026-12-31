@@ -14,6 +14,8 @@ enum WakeK {
     static let CHURN_EVERY = 2
     /// tan of the Kelvin half-angle (19.47°): how fast an arm mote leaves the track, per unit of boat speed.
     static let KELVIN = 0.354
+    /// How far an arm opens round the bend, where it cannot be held to a bank at one z.
+    static let BEND_SPREAD = 2.6
     static let ARM_OFF = 1.0
     static let ARM_SIZE = [0.38, 1.05]
     static let CHURN_SIZE = [0.6, 1.45]
@@ -36,6 +38,7 @@ final class Wake {
     private var span = [Float](repeating: 0, count: K.MAX_FOAM)
     private var x0 = [Float](repeating: 0, count: K.MAX_FOAM)
     private var z0 = [Float](repeating: 0, count: K.MAX_FOAM)
+    private var xRate = [Float](repeating: 0, count: K.MAX_FOAM)
     private var zRate = [Float](repeating: 0, count: K.MAX_FOAM)
     private var zLim = [Float](repeating: 0, count: K.MAX_FOAM)
     private var drift = [Float](repeating: 0, count: K.MAX_FOAM)
@@ -94,6 +97,19 @@ final class Wake {
         wide[slot] = Float(rng.range(0.8, 1.35))
         spin[slot] = Float(rng.range(0, .pi * 2))
         dim[slot] = Float(fade(x))
+        // Round the bend the arms open across the way the boat is heading there rather than across the map.
+        let slope = Sandbar.boatSlope(x)
+        xRate[slot] = 0
+        if slope != 0 {
+            let c = 1 / jsHypot(1, slope)
+            let off0 = Double(z0[slot]) - z
+            x0[slot] = Float(x - slope * c * off0)
+            z0[slot] = Float(z + c * off0)
+            xRate[slot] = Float(-slope * c * rate)
+            zRate[slot] = Float(c * rate)
+            zLim[slot] = rate >= 0 ? .infinity : -.infinity
+            drift[slot] = Float(Double(drift[slot]) * c)
+        }
         return slot
     }
 
@@ -144,11 +160,13 @@ final class Wake {
             age[slot] = Float(Double(age[slot]) + dt)
             let a = Double(age[slot])
             let t = min(1, a / Double(span[slot]))
-            var z = Double(z0[slot]) + Double(zRate[slot]) * a
+            let spread = xRate[slot] == 0 ? a : min(a, K.BEND_SPREAD / jsHypot(Double(xRate[slot]), Double(zRate[slot])))
+            var z = Double(z0[slot]) + Double(zRate[slot]) * spread
             z = zRate[slot] >= 0 ? min(z, Double(zLim[slot])) : max(z, Double(zLim[slot]))
             // The churn is thrown back off the screw and slows: an exponential approach, not a glide.
-            let x = drift[slot] == 0 ? Double(x0[slot])
-                : Double(x0[slot]) + Double(drift[slot]) * (1 - exp(-K.DRIFT_K * a)) / K.DRIFT_K
+            let across = Double(x0[slot]) + Double(xRate[slot]) * spread
+            let x = drift[slot] == 0 ? across
+                : across + Double(drift[slot]) * (1 - exp(-K.DRIFT_K * a)) / K.DRIFT_K
             let size = Double(from[slot]) + (Double(to[slot]) - Double(from[slot])) * t
             dummyP = SIMD3(x, River.waterHeightAt(x) + K.FOAM_LIFT + size * K.FLAT * 0.5, z)
             // rotation.set(0, spin, 0), 'XYZ': a quaternion about Y alone.
