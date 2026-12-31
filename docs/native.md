@@ -111,6 +111,7 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-warmup <s>` | Run the traffic this long before the first frame (a live still: `-still x.png -live 1 -warmup 12`) |
 | `-duration <s>`, `-tag <name>` | Timed run that prints a `SUMMARY` line and writes `Documents/summary-<tag>.json`, as the spike does |
 | `-scale <s>` | Pins the render scale's cap at `s` pixels per point, as `?dpr=` does: the Quality row's resolution half stands aside, the governor still steps below it ([Quality](#quality-antialiasing-and-the-governor-native-quality)). |
+| `-scale3x 1` | Ultra at the screen's own 3 pixels per point again, with its floor of 2, rather than the iPhone's 2 ([Quality](#quality-antialiasing-and-the-governor-native-quality)). Native only. |
 | `-fps <n>` | Pins the frame rate, as `?fps=` does: the Quality row's frame-rate half stands aside. |
 | `-shadows`, `-ao`, `-bloom` | Render knobs for A/Bs. The defaults are the game's look. |
 | `-msaa 0\|1` | As `?msaa=`: 4x MSAA on or off for this launch, beating the Antialiasing row. On means no occlusion target, so no AO, bloom or CRT screen, as on the web. |
@@ -947,7 +948,7 @@ tapped, `doorClose`, then the chase's `copSkid`s); the race (`snap` asked, `pick
 | `Audio/SfxGraph.swift` | A Web Audio shaped graph of plain objects (gain, panner, biquad, source) whose `AudioParam` is a real timeline: `setValueAtTime`, both ramps, `setTargetAtTime`, `cancelScheduledValues`, evaluated as the spec says. No audio framework in it. |
 | `Audio/Sfx.swift`, `SfxRadio.swift`, `SfxTables.swift`, `SfxMix.swift` | `src/game/sfx.js` line for line on that graph: the effects, the beds, the engine and its pitch, Loco, the siren, the rotor, the station and its queue, the dash radio's swell, mute, volumes, hold and duck. `SfxMix` reads `assets/audio/mix.json` (the mix table) as the web does. |
 | `Audio/GameAudio.swift` | main.js's sound glue: every `sfx.play` main.js makes and the haptic beside it, as one `Event` enum whose cases name their main.js lines; `placeAt`, the siren and cop-squeal levels, `ambientLevels`, `cityOneShots`, the drive-through speaker, and the per-frame `sfx.update` call. Foundation only. |
-| `Audio/SfxEngine.swift` | The backend: an `AVAudioEngine` with a pool of `AVAudioPlayerNode`s (22 plain, 10 behind a varispeed for rates off 1, 4 for the station). It plays the graph's *sources* and reads every gain on a voice's path off the params' timelines a hundred times a second. |
+| `Audio/SfxEngine.swift` | The backend: an `AVAudioEngine` with a pool of `AVAudioPlayerNode`s (22 plain, 10 behind a varispeed for rates off 1, 4 for the station). It plays the graph's *sources* and reads every gain on a voice's path off the params' timelines a hundred times a second. A varispeed with no sound on it is bypassed: idle, the ten were half of what the engine spent (27 to 14 ms of CPU per second of sound, offline on a Mac), and what comes out is the same to 3e-8. |
 | `Audio/DashRadioUnit.swift` | The dash radio (high-pass, bump, the tanh crush to 32 levels a side, low-pass) as one audio unit computed sample for sample with Web Audio's biquad formulas, plus the two synthesised sources: the AM static and the helicopter's rotor. |
 | `Audio/AppAudio.swift` | The app's one handle: builds the four pieces from the bundle and passes main.js's calls through. iOS only. |
 | `Platform/Haptics.swift`, `HapticPatterns.swift` | `util/haptics.js` on UIKit's feedback generators (held for the app's life, `prepare()`d after each fire) and Core Haptics for the combo patterns, as `ios/SimTaxi/HapticsBridge.swift` and `ComboHaptics.swift` do. |
@@ -1245,7 +1246,8 @@ feeds `fx.updateEarly` and the L train's beams (`max(runningLightsAt, dark)`), w
 `Render/WeatherRender.swift` (`WeatherLayers`) packs `WeatherU` and adds the passes:
 
 - **the mirror** (rain.js L315-455), only while `LookState.mirrorOn`: the frame's draws from
-  `Rain.mirrorCamera` into a half-size target, wet level 0, no sky, pools or route band;
+  `Rain.mirrorCamera` into a half-size target, wet level 0, no sky, pools or route band. Skipped
+  while the wet map is dry everywhere in view (`Renderer.wetInView`), when nothing would read it;
 - **the layers**, in the main pass after the transparents, each gated on the CPU on what it would
   draw: streaks, splashes, the shafts (cover over 0.08), the squall's rays, the flakes, the bolt;
 - **the lens** (gpulens.js), only while `lensOn`: the composite lands in a target of the lens's own
@@ -1255,6 +1257,10 @@ A fair day adds no pass and no draw; its cost is the branches above, and the lam
 panes' discard. Stills from `tools/macstill` (below): `shots/slice8-rain.jpg` (`-weather rain`),
 `slice8-snow.jpg` (`-snow 0.8`), `slice8-bolt.jpg` (`-weather rain -strike 1`). Against the build
 before it, a fair-day still differs only where the lamp heads and the depot's windows were.
+
+**What a pixel skips** (2026-12-30; the picture is the same): the clouds' noise where no sun reaches it,
+`wetFinish` where the ground is dry or upright, the ripples where they have faded to nothing, and in the
+ink's flatten (`Render/Ink.h`) the color read across an edge it was going to throw away.
 
 **`tools/macstill`** (`tools/macstill/build.sh`, then `build/macstill/still -still x.png ...`) draws
 the game as one still on the Mac's GPU with the app's own launch arguments, for when another
@@ -2373,19 +2379,27 @@ but referenced nowhere. What each option does is what the web's does
 
 | Option | Cap (px per pt) | Frame rate | Sharpen (RCAS) | Main pass | Governor's floor |
 |---|---|---|---|---|---|
-| Ultra | 3, never above the screen's own | 60 | off | as before | 2 |
+| Ultra (iPhone) | 2 | 60 | off | as before | 1.75, on late frames or serious heat |
+| Ultra, `-scale3x 1` | 3, never above the screen's own | 60 | off | as before | 2 |
 | Regular | 1.7 (`RENDER_SCALE`) | 30 | 0.5 | as before | 1.7 × 0.75 = 1.28 |
 | Antialiasing on | (either) | (either) | (either) | 4x MSAA, resolved on tile memory; no occlusion target, so no AO, bloom or CRT (main.js L449: `gpuAo` needs `!msaa`) | (either) |
 
+**Ultra on an iPhone is 2x, not the screen's 3x** (Tyler, 2026-12-30, for heat). In the heat test on an
+iPhone 16 Pro, 3x took 22 ms of GPU a frame against about 12 at 2x on the same warm phone, so it could
+not hold 60 and kept the GPU busy all the time; the governor had play at 2x within a couple of minutes
+regardless. A cap of 2 on the old floor of 2 would leave the governor nothing to do, so its floor is
+1.75x: 23% fewer pixels, and still above Regular's 1.7. It has that one step only, on late frames or
+serious heat. Fair does not take it, since a phone reaches fair within minutes and would then never be seen at 2x.
+The web's Ultra, `-scale` and the Apple TV are as they were.
+
 **The app's default is Ultra; the web's is Regular** (Tyler, 2026-12-16). Regular is 30 fps at
-1.7x; the app shipped at 60 and the screen's scale, and stays there until a heat check on the
-phone decides. `Game/Settings.swift` keeps the web's default (tools/modestrace diffs it against
+1.7x; the app shipped at 60 and the screen's scale. `Game/Settings.swift` keeps the web's default (tools/modestrace diffs it against
 settings.js) and the app moves it from outside before the store is first read
 (`RenderQuality.useAppDefaults`). Once per install (`simTaxi.nativeQuality`), a saved Quality other
 than Ultra is moved onto it too: the settings object is saved whole on any change, so a stored
 `regular` from before this build is the web's default written down by a volume slider, not a choice.
 
-**Measured in the simulator** (iPhone 17 Pro, 874 × 402 pt at 3x; `[quality]` and the per-second
+**Measured in the simulator, while Ultra was 3x** (iPhone 17 Pro, 874 × 402 pt at 3x; `[quality]` and the per-second
 `[native] t=… fps … drawable` lines):
 
 | Option | Drawable | fps | MSAA samples | Sharpen |
