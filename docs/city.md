@@ -2152,7 +2152,7 @@ the old one). The prop is knocked clear over the taxi: up, tumbling, down ahead 
 stops at the front of a building rather than on top of one (`solidAt`). A post box throws 64 letters off the
 hit and pours 26 more along its flight, both 1.7 times life size, because at play zoom real ones were lost in the dust;
 a cart does the same with 30 and 10 hot dogs, a newspaper box with 40 and 16 papers. There is a burst of dust off the hit, a slow cloud that hangs over the
-spot, and a puff at each landing with the bump sound. All of it scales with `hitForce`, the taxi's speed over 16 u/s
+spot, and a puff at each landing with the bump sound. The steel ones, post box and newspaper box, strike sparks on both bounces (`onLand`, game/sparks.js). All of it scales with `hitForce`, the taxi's speed over 16 u/s
 held between 0.35 and 1.25. The mail has to go up: the taxi covers the box within a tenth of a second.
 The same switch covers the trees ([gameplay.md](gameplay.md#steering)), the fences, the hydrants, the
 graveyard and the roadworks, and costs no speed or HP anywhere. No new sounds or models.

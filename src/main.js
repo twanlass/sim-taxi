@@ -4491,8 +4491,18 @@ streetProps.onSmash(({ kind }) => {
   controller.kickShake(BIG_HITS ? 1 : 0.7);
   sfx?.play('crash', { gain: BIG_HITS ? 0.42 : 0.35, rate: kind === 'cart' ? 1.35 : 1.6 });
 });
-// ...and coming down again, for one that was sent flying.
-streetProps.onLand(({ k }) => sfx?.play('bump', { gain: 0.3 * k, rate: 1.3 }));
+// ...and coming down again, for one that was sent flying. The steel boxes strike sparks off the pavement on both
+// bounces (Tyler, 2026-12-31: "when the metal boxes hit the ground, we could throw some sparks"): most of
+// them on ahead the way the box is skidding, the rest back, and higher than a wheel's so they clear the dust.
+const STEEL_PROPS = ['mailbox', 'newsbox'];
+streetProps.onLand(({ kind, x, y, z, yaw, k, first }) => {
+  if (first) sfx?.play('bump', { gain: 0.3 * k, rate: 1.3 });
+  if (!STEEL_PROPS.includes(kind)) return;
+  const n = (first ? 22 : 10) * k;
+  const spray = { reach: 1.1, lift: first ? 2.4 : 1.6 };
+  sparks.burst(x, y, z, yaw + Math.PI, Math.round(n * 0.65), 0, spray);
+  sparks.burst(x, y, z, yaw, Math.round(n * 0.35), 0, spray);
+});
 // Touchdown, off whichever ramp — the roadworks barricade or the crest of an arched bridge under
 // Loco Mode. One handler for both, because it is one event: `traffic.onTaxiLand` fires on the frame
 // the arc ends and hands over where it landed, how fast, and how high the surface under it is.

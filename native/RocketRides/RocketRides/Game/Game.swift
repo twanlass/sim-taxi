@@ -463,7 +463,14 @@ final class Game {
                 streetProps?.dustCloud = { [unowned self] x, z, yaw, count, power, linger, size in
                     self.fx?.dust.burst(x, z, yaw, count, power, linger: linger, startSize: size)
                 }
-                streetProps?.onLand.append { [unowned self] _, _, _, k in self.onSound?(.propLand(k)) }
+                // main.js `streetProps.onLand`: the bump, and sparks off the steel boxes on both bounces.
+                streetProps?.onLand.append { [unowned self] e in
+                    if e.first { self.onSound?(.propLand(e.k)) }
+                    if e.kind != "mailbox" && e.kind != "newsbox" { return }
+                    let n = (e.first ? 22 : 10) * e.k, lift = e.first ? 2.4 : 1.6
+                    self.fx?.sparks.burst(e.x, e.y, e.z, e.yaw + Double.pi, Int(jsRound(n * 0.65)), 0, reach: 1.1, lift: lift)
+                    self.fx?.sparks.burst(e.x, e.y, e.z, e.yaw, Int(jsRound(n * 0.35)), 0, reach: 1.1, lift: lift)
+                }
                 streetProps?.onSmash.append { [unowned self] kind, _, _ in
                     self.onSound?(.propSmash(cart: kind == "cart"))
                     self.smashPay.propSmash(kind: kind)

@@ -497,7 +497,8 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
     const x = hit.fx * hit.slide * along + hit.tx * 0.25 * along;
     const z = hit.fz * hit.slide * along + hit.tz * 0.25 * along;
     const rest = (prop.kind === 'bench' ? prop.half.z : prop.half.x) * scaleOf(prop.kind);
-    const floor = groundAt(prop, prop.x + x, prop.z + z) - KERB_H - 0.03;
+    const ground = groundAt(prop, prop.x + x, prop.z + z);
+    const floor = ground - KERB_H - 0.03;
     const up = 4 * hit.hop * air * (1 - air) + 4 * hit.hop * HOP_BOUNCE * after * (1 - after);
     body.position.set(x, up + rest * air + floor * air, z);
     if (prop.state !== 'falling') return;
@@ -513,7 +514,8 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
     if (down > hit.landed) {
       hit.landed = down;
       dust?.burst(prop.x + x, prop.z + z, 0, down === 1 ? 8 : 4, (down === 1 ? 0.5 : 0.3) * hit.k);
-      if (down === 1) for (const fn of landers) fn({ kind: prop.kind, x: prop.x + x, z: prop.z + z, k: hit.k });
+      const at = { kind: prop.kind, x: prop.x + x, y: ground, z: prop.z + z, yaw: Math.atan2(-hit.fz, hit.fx), k: hit.k, first: down === 1 };
+      for (const fn of landers) fn(at);
     }
   }
 

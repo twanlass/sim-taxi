@@ -193,8 +193,9 @@ final class StreetProps {
     var dust: ((Double, Double, Double, Int, Double) -> Void)?
     /// `onSmash` listeners: main.js lands the combo, the haptic, the shake and the crash sound.
     var onSmash: [(_ kind: String, _ x: Double, _ z: Double) -> Void] = []
-    /// Told where a launched prop first comes down, and how hard (`onLand`).
-    var onLand: [(_ kind: String, _ x: Double, _ z: Double, _ k: Double) -> Void] = []
+    /// Where a launched prop comes down, which way it is going and how hard: once, and again off its hop (`onLand`).
+    struct Landing { let kind: String, x: Double, y: Double, z: Double, yaw: Double, k: Double, first: Bool }
+    var onLand: [(Landing) -> Void] = []
     /// The slow half of the hit's dust: `dust.burst(…, { linger, startSize })`.
     var dustCloud: ((Double, Double, Double, Int, Double, _ linger: Double, _ startSize: Double) -> Void)?
     /// Whether a building stands at (x, z): nothing comes down on top of one.
@@ -372,7 +373,8 @@ final class StreetProps {
         let x = h.fx * h.slide * along + h.tx * 0.25 * along
         let z = h.fz * h.slide * along + h.tz * 0.25 * along
         let rest = (prop.kind == "bench" ? prop.half.z : prop.half.x) * K.scaleOf(prop.kind)
-        let floor = groundAt(prop, prop.x + x, prop.z + z) - KERB_H - 0.03
+        let ground = groundAt(prop, prop.x + x, prop.z + z)
+        let floor = ground - KERB_H - 0.03
         let up = 4 * h.hop * air * (1 - air) + 4 * h.hop * K.HOP_BOUNCE * after * (1 - after)
         prop.bodyPos = SIMD3(x, up + rest * air + floor * air, z)
         if prop.state != "falling" { return }
@@ -389,7 +391,8 @@ final class StreetProps {
         if down > h.landed {
             prop.hit!.landed = down
             dust?(prop.x + x, prop.z + z, 0, down == 1 ? 8 : 4, (down == 1 ? 0.5 : 0.3) * h.k)
-            if down == 1 { for fn in onLand { fn(prop.kind, prop.x + x, prop.z + z, h.k) } }
+            let at = Landing(kind: prop.kind, x: prop.x + x, y: ground, z: prop.z + z, yaw: atan2(-h.fz, h.fx), k: h.k, first: down == 1)
+            for fn in onLand { fn(at) }
         }
     }
 
