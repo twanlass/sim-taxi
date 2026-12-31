@@ -49,8 +49,8 @@ const turn = new THREE.Quaternion();
 const euler = new THREE.Euler();
 
 /**
- * Half length, height and width, and how much heavier than a car. The sim's size, not `CAR_SCALE`'s: the
- * throw is tuned on it, and 9% more box stopped a punched car bowling over the next one in the queue.
+ * Half length, height and width, and how much heavier than a car. The sim's size, not `CAR_SCALE`'s:
+ * the throw was tuned on it.
  */
 const SHAPES = {
   car: { l: CAR_LEN / 2, h: 0.72, w: CAR_W / 2, mass: 1 },

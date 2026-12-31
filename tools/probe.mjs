@@ -7752,7 +7752,8 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       car.up > 1.5 && car.over < 0 && car.landed >= 2 && car.down && car.lateral > 4 && truck.up < 1.2 && truck.down,
       `car ${car.up.toFixed(2)} up, leaning to ${car.over.toFixed(2)}, ${car.lateral.toFixed(2)} away, ${car.landed} knocks on the road; truck ${truck.up.toFixed(2)} up`);
     // Two standing nose to tail, off the lane model: the glove reads nothing but where they are.
-    const taxi = { x: 0, z: 0, yaw: 0, v: 14, isTaxi: true };
+    // At 16 u/s: at 14 the thrown car clears the next one or not by a tenth of a unit in where they stand.
+    const taxi = { x: 0, z: 0, yaw: 0, v: 16, isTaxi: true };
     const queue = [9, 14].map((x) => ({ x, home: x, z: 0, yaw: 0, v: 0, stun: 9 }));
     const glove = createGlove({ cars: [taxi, ...queue], taxi, fitted: () => true });
     let punched = 0;
