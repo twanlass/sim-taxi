@@ -5946,12 +5946,19 @@ Opening it costs no load: its shaders are linked with the rest at boot (`warm`).
   finger's own speed and coast for a few laps (`SPIN` in `game/garageroom.js`; Tyler, 2026-12-28: "less friction so you
   can get a good spin going"). The speed is measured by the frame: a phone sends 60 to 120 touches a second, and counting
   each as a thirtieth let go at a quarter of it.
-- **Buying the chrome wheels brings up a page on what they do** (`game/driftpage.js`; Tyler's board, 2026-12-29: "Build this!
-  Shown after a player buys chromies"): once the cards have landed and the wheels have had a second to themselves (`LESSON_AFTER`) the room dims and the garage edition of The Daily Fare spins
-  in, "NEW MOVE: DRIFT BOOST", with a clip of the move and its three steps, until a tap. Leaving first shows it on the way out.
-  Once a run, and only where the wheels change anything (`driftLesson` in `main.js`): not in tap-a-rider steering, whose drift
-  never asked for them, nor under `?driftboost=classic`. The clip is a recording, `node tools/driftclip.mjs` into
-  `assets/hud/drift-boost.webp`. `?driftpage=classic` buys them with nothing said.
+- **Buying the chrome wheels, the oil slick or the fake siren brings up a page on what it does** (`game/shoppage.js`; Tyler's
+  board, 2026-12-29: "Build this! Shown after a player buys chromies", and a day later, of the items: "a little interstitial
+  that shows you that you have to like tap it to activate it, and then show what it does"). Once the cards have landed and the
+  part has had a second to itself (`LESSON_AFTER`) the room dims and the garage edition of The Daily Fare spins in with a clip
+  and three steps, until a tap. Leaving first shows it on the way out, and two bought together come one after the other. The
+  extra life has none: it goes off by itself.
+  - The wheels' page is once a run, and only where they change anything (`lessonDue` in `main.js`): not in tap-a-rider steering,
+    whose drift never asked for them, nor under `?driftboost=classic`. `?driftpage=classic` leaves it out.
+  - An item's page comes the first time it is ever bought on the device (`simtaxi.itemstaught`). `?itemhelp=classic` leaves both out.
+  - The clips are recordings, `node tools/shopclip.mjs` into `assets/hud/`. An item's has its own button in the corner, drawn
+    from `game/itemslot.js`, with a hand coming down on it on the frame the item goes off.
+  - A clip stands on its first frame until the paper has landed (`CLIP_AT`), and a step's number is yellow while the clip is on
+    it (`at` in `SHOP_PAGES`), both Tyler's (2026-12-30: "so players can adjust their eyes / know where to look").
 - **What you can't afford says so** (Tyler, 2026-12-29: "make it clear you can't buy stuff when the cost is higher than
   your cash balance"): its price is red, counting what is already on the taxi (`missing` in `game/garagecards.js`).
   Pulled up it drags heavy and stops short (`HEAVY`), then the card and the counter shake and the counter
@@ -6048,7 +6055,8 @@ life's cards are bigger pictures with more in them (`tools/cardart/`).
 - `useItem(id)` once, when it is used up. That rips the page off and takes the part off the taxi.
 - `startItem(id, left)` before that, if it goes on for a while. `left` runs from 1 to 0 and the marker runs out with it.
 
-One the player sets off also has `tap: true`, and a line in `ITEM_FIRE` (`main.js`) that sets it off and answers whether it did.
+One the player sets off also has `tap: true`, and a line in `ITEM_FIRE` (`main.js`) that sets it off and answers whether it did,
+and a page in `SHOP_PAGES` (`game/shoppage.js`) with a clip from `tools/shopclip.mjs`. In the app its words are `ShopPage.ALL`.
 
 `itemOn(wornParts)` is the id of the one in hand. In the app they are `startItem`, `useItem` and a case in `tapItem` on
 `PartsWire`; the slot is `ItemSlotView` in `UI/HUDView.swift`, and its touches are `ControlsInput`'s.

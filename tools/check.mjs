@@ -8,10 +8,11 @@
  *   npm run check
  */
 import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 
 // Boot the browser-only modules in node before anything else. They construct fine outside a
 // browser, and a scope slip in scene.js shipped undetected because nothing headless imported it.
-const BOOT = ['../src/game/scene.js', '../src/game/splitshadow.js', '../src/game/debugpanel.js', '../src/game/overdraw.js', '../src/game/matedit.js', '../src/game/tunesave.js', '../src/city/proclevers.js', '../src/geometry/taxi.js', '../src/game/daycard.js', '../src/game/shiftdone.js', '../src/game/shiftstart.js', '../src/game/shiftstrips.js', '../src/game/newsprint.js', '../src/game/headlines.js', '../src/game/frontpage.js', '../src/game/driftpage.js', '../src/game/shiftmeter.js', '../src/game/shiftpaper.js', '../src/game/shiftclock.js', '../src/game/nearmiss.js', '../src/game/days.js',
+const BOOT = ['../src/game/scene.js', '../src/game/splitshadow.js', '../src/game/debugpanel.js', '../src/game/overdraw.js', '../src/game/matedit.js', '../src/game/tunesave.js', '../src/city/proclevers.js', '../src/geometry/taxi.js', '../src/game/daycard.js', '../src/game/shiftdone.js', '../src/game/shiftstart.js', '../src/game/shiftstrips.js', '../src/game/newsprint.js', '../src/game/headlines.js', '../src/game/frontpage.js', '../src/game/shoppage.js', '../src/game/shiftmeter.js', '../src/game/shiftpaper.js', '../src/game/shiftclock.js', '../src/game/nearmiss.js', '../src/game/days.js',
   '../src/game/faremarker.js', '../src/geometry/person.js', '../src/geometry/people.js', '../src/geometry/blockperson.js', '../src/geometry/blockmoves.js', '../src/game/neighbors.js', '../src/game/routeline.js',
   '../src/game/pathdrag.js', '../src/game/steer.js', '../src/game/joystick.js', '../src/game/steerline.js', '../src/game/freedrive.js', '../src/game/drivetune.js', '../src/game/drivedebug.js', '../src/game/wallviz.js', '../src/game/gamepad.js', '../src/game/keysteer.js', '../src/util/orientation.js', '../src/game/steertip.js', '../src/game/sfx.js', '../src/game/audiopanel.js', '../src/game/soundrings.js',
   '../src/game/soundpins.js', '../src/game/phoneframe.js', '../src/game/quicktips.js', '../src/game/quicktips.js',
@@ -454,6 +455,14 @@ try {
     if (again && Math.hypot(again.centre.x - street.centre.x, again.centre.z - street.centre.z) < 1) {
       throw new Error('uturnclip: picked a street with a car parked on it');
     }
+  }
+
+  // An item the player sets off has its page in the garage (game/shoppage.js), and every page its clip.
+  {
+    const { PARTS } = await import('../src/game/upgrades.js');
+    const { SHOP_PAGES } = await import('../src/game/shoppage.js');
+    for (const part of Object.values(PARTS)) if (part.tap && !SHOP_PAGES[part.id]) throw new Error(`shoppage: nothing says how to use ${part.id}`);
+    for (const [id, page] of Object.entries(SHOP_PAGES)) if (!existsSync(new URL(page.clip))) throw new Error(`shoppage: no clip for ${id}`);
   }
 
   // The drift's clip (game/driftclip.js): the reel has to come up the approach in its own lane, go

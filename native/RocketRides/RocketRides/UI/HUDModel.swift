@@ -491,8 +491,8 @@ final class HUDModel: ObservableObject {
     @Published var wipe: WipeCut? = nil
     /// The deck of cards while the taxi is in the garage: it has the screen to itself.
     @Published var garage: GarageDeck? = nil
-    /// The drift boost page is up over it (UI/DriftPageView.swift).
-    @Published var driftPage = false
+    /// The page about a part just bought that is up over it, by the part (UI/ShopPageView.swift).
+    @Published var shopPage: String? = nil
     /// wipe.js `covering()`.
     @Published var wipeCovering = false
 

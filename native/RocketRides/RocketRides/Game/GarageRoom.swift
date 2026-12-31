@@ -43,7 +43,7 @@ protocol GarageMenu: AnyObject {
     /// There is a finger on it.
     var held: Bool { get }
     /// The page about what was just bought is over the hand, and `tapped` once it is read. Nil takes it down.
-    func cover(_ tapped: (() -> Void)?)
+    func cover(_ part: String?, _ tapped: @escaping () -> Void)
     /// Every frame of the room.
     func tick(_ dt: Double)
 }
@@ -219,8 +219,8 @@ final class GarageRoom {
     private static let LIT = (jet: 0.3, magnet: 0.26, burn: 0.6)
     private static let ZAP = colorHex(0x8FE3FF)
     private var leaving = false, dragging = false
-    /// There is a page to show about what was just bought, once the cards have landed; and it is up.
-    private var lesson = false, paging = false
+    /// The parts just bought that have a page to show, once the cards have landed; and one is up.
+    private var lessons: [String] = [], paging = false
     /// Seconds before it comes up.
     private var wait = 0.0
     /// How far a finger has turned it since the last frame, how fast a swipe runs down, and the most radians a second.
@@ -289,7 +289,7 @@ final class GarageRoom {
         on = []; lands = []; act = nil; owed = nil
         paid = 0; clock = 0; idle = 0; revs = 0; burn = 0; zapped = -1
         leaving = false; dragging = false
-        lesson = false; paging = false
+        lessons = []; paging = false
         plate = (GarageRoom.LOW, 0, GarageRoom.LOW, GarageRoom.REST, 0, nil)
         body = (0, 0, 0, 0, 0, 0)
         room.visible = true
@@ -314,22 +314,22 @@ final class GarageRoom {
         body.airV = min(body.airV, 0)
         bump(1.2)
     }
-    /// The page about what was just bought, and then `after`.
+    /// The pages about what was just bought, one after another, and then `after`.
     private func teach(_ after: @escaping () -> Void = {}) {
-        lesson = false
+        let part = lessons.removeFirst()
         paging = true
         dragging = false
-        menu?.cover { [weak self] in
+        menu?.cover(part) { [weak self] in
             guard let self, paging else { return }
             paging = false
             idle = 0
-            after()
+            if lessons.isEmpty { after() } else { teach(after) }
         }
     }
     func leave() {
         guard visit != nil, !leaving, !paging else { return }
         // Out of the door before the cards had landed: it is read on the way.
-        if lesson { teach { [weak self] in self?.leave() }; return }
+        if !lessons.isEmpty { teach { [weak self] in self?.leave() }; return }
         leaving = true
         finish()
         menu?.away(true)
@@ -343,8 +343,8 @@ final class GarageRoom {
         fall.clear()
         on = []
         lands = []
-        lesson = false; paging = false
-        menu?.cover(nil)
+        lessons = []; paging = false
+        menu?.cover(nil) {}
         menu?.open(false)
         room.visible = false
         storm?.open(false)
@@ -405,7 +405,7 @@ final class GarageRoom {
             owed = { till?.onPay([REPAIR_ID]) }
         }
         if parts.count < ids.count { visit!.health = 1 }
-        if till?.onLesson(parts) == true { lesson = true }
+        lessons += till?.onLesson(parts) ?? []
         for id in parts {
             if let old = replaces(visit!.parts, id) { sold.removeAll { $0 == old } }
             visit!.parts = withPart(visit!.parts, id)
@@ -822,7 +822,7 @@ final class GarageRoom {
             if paid <= 0 { paid = 0; draw() }
         }
         // Read once the cards are on the car, the fight over a repair is out of the way and no card is in hand.
-        if lesson && !paging && paid <= 0 && act == nil && !leaving && menu?.held != true {
+        if !lessons.isEmpty && !paging && paid <= 0 && act == nil && !leaving && menu?.held != true {
             wait -= dt
             if wait <= 0 { teach() }
         }
