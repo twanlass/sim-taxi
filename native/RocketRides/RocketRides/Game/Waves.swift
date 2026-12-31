@@ -65,9 +65,10 @@ enum ShiftPlan {
         }
     }
     static func firstShift(_ key: Key) -> Int { (1..<99).first { planned(key, $0) > 0 } ?? 99 }
-    /// `roomFor`: ordinary cars a shift takes off the road, one a cruiser and one and a half a robo-taxi.
-    static let ROBO_ROOM = 1.5
-    static func room(cops: Int, robos: Int) -> Int { cops + Int(jsRound(Double(robos) * ROBO_ROOM)) }
+    /// `carsFor`: the ordinary cars a shift runs, the taxi among them. The road holds `total` vehicles, and
+    /// each cruiser and robo-taxi stands in for one car, down to `MIN_CARS`.
+    static let MIN_CARS = 6
+    static func cars(total: Int, cops: Int, robos: Int) -> Int { max(MIN_CARS, total - cops - robos) }
 }
 /// Patrol cruisers on the streets in timed shift `n`, in place of the Difficulty mode's count.
 func patrolsFor(_ n: Int) -> Int { ShiftPlan.planned(.cops, n) }
