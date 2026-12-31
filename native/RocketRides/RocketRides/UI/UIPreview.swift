@@ -75,6 +75,7 @@ final class UIPreview: GameUIActions {
                 : PEOPLE_CAST.prefix(state == "ridegroup" ? 2 : 3).map(\.look)
             let ride = HUDModel.Ride(glyph: "group\(looks.count)", color: 0x3ECF5A, count: looks.count)
             model.cargoKind = "parcel"
+            LoadDiscs.want(&model.loads, "parcel", 1, now: CACurrentMediaTime())
             let began = CACurrentMediaTime()
             var yaw = 0.0, last = began
             portraitTicker = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak model] _ in

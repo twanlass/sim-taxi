@@ -13,7 +13,7 @@
  */
 import * as THREE from 'three';
 import { forWebGL } from '../util/gpu.js';
-import { propMaterial, unlitMaterial } from '../util/geo.js';
+import { unlitMaterial } from '../util/geo.js';
 import { getPixelRatioCap } from '../util/shot.js';
 import { createParcel } from '../geometry/parcel.js';
 import { burgerGeometry } from '../city/burgerjoint.js';
@@ -47,7 +47,10 @@ export function drawLoads(ratio) {
   renderer.setClearColor(0x000000, 0);
   renderer.autoClear = false;
   const ink = forWebGL(() => unlitMaterial({ color: 0x000000, depthWrite: false, depthTest: false }));
-  const paint = forWebGL(() => propMaterial({ ao: false }));
+  // Three's own, less the fog chunk the city's color grade rides on (game/colorgrade.js): graded, the bun came out nearly
+  // white, and unlike the app's bake of the same picture.
+  const paint = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, fog: false });
+  paint.onBeforeCompile = (shader) => { shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>', ''); };
   const meshes = forWebGL(() => ({
     parcel: createParcel({ pickable: null }).group,
     food: new THREE.Mesh(burgerGeometry(), paint),
@@ -64,6 +67,7 @@ export function drawLoads(ratio) {
     addPortraitLights(scene);
     const mesh = meshes[kind];
     mesh.rotation.set(-lean, yaw, 0, 'YXZ');
+    mesh.traverse((m) => { if (m.isMesh) m.material = paint; });
     scene.add(mesh);
     scene.updateMatrixWorld(true);
     // Framed by what it covers on the screen, whatever size and center its mesh was built at.
