@@ -1624,7 +1624,10 @@ final class Renderer {
 
         // The wet ground's mirror (game/rain.js L315-400): the scene reflected in y = 0 at half size.
         var mirrored = false
-        if let inputs, inputs.look.mirrorOn, let wuNow = wu, let maps {
+        // Left out while the ground in view is dry: only a wet fragment reads it (`wetFinish`), and a squall
+        // is on the map for a while before and after it is on the screen.
+        if let inputs, inputs.look.mirrorOn, let wuNow = wu, let maps, wuNow.rainGround.x > 0,
+           Renderer.wetInView(inputs.wetMap, extent: wuNow.rainGround.z, f.viewProj) {
             encodeMirror(cb, f, wuNow, maps, sky: inputs.mirrorSky, w: renderW, h: renderH)
             passDone("mirror")
             mirrored = true
@@ -2303,6 +2306,38 @@ final class Renderer {
         e.setFragmentTexture(maps?.tracks ?? layers.blank, index: 7)
         e.setFragmentTexture(maps?.trail ?? layers.blank, index: 10)
     }
+
+    /// Is any texel of the wet map that this view could read above 0? The view's corners are followed
+    /// down between `WET_LOW` and `WET_HIGH`, everything that could be wet, and the map is read over
+    /// the box round where they land, a texel wider for the linear filter. A view with a corner that never comes
+    /// down (a camera near the road, looking out) is answered yes.
+    static func wetInView(_ map: [UInt8], extent: Float, _ viewProj: simd_float4x4) -> Bool {
+        let n = WET_RES
+        guard map.count == n * n else { return true }
+        let inv = viewProj.inverse
+        var lo = SIMD2<Float>(repeating: .infinity), hi = SIMD2<Float>(repeating: -.infinity)
+        for c in [SIMD2<Float>(-1, -1), SIMD2(1, -1), SIMD2(-1, 1), SIMD2(1, 1)] {
+            let a = inv * SIMD4(c.x, c.y, 0, 1), b = inv * SIMD4(c.x, c.y, 1, 1)
+            let p = SIMD3(a.x, a.y, a.z) / a.w, q = SIMD3(b.x, b.y, b.z) / b.w
+            let fall = q.y - p.y
+            guard p.y > WET_HIGH, q.y < WET_LOW, fall.isFinite else { return true }
+            for y in [WET_LOW, WET_HIGH] {
+                let at = p + (q - p) * ((y - p.y) / fall)
+                lo = simd_min(lo, SIMD2(at.x, at.z)); hi = simd_max(hi, SIMD2(at.x, at.z))
+            }
+        }
+        // Texel centres are at (i + 0.5) / n; clamped to the edge, as the sampler is.
+        func texel(_ w: Float, _ out: Float) -> Int {
+            Int(min(Float(n - 1), max(0, ((w / extent + 0.5) * Float(n) - 0.5 + out).rounded(.down))))
+        }
+        let i0 = texel(lo.x, -1), i1 = texel(hi.x, 2), j0 = texel(lo.y, -1), j1 = texel(hi.y, 2)
+        return map.withUnsafeBufferPointer { m in
+            for j in j0...j1 { for i in i0...i1 where m[j * n + i] != 0 { return true } }
+            return false
+        }
+    }
+    /// The river's bed and the tallest roof, with room to spare (world units).
+    private static let WET_LOW: Float = -6, WET_HIGH: Float = 70
 
     /// The mirror (rain.js L437-455): the frame's draws from `Rain.mirrorCamera`, into a target half
     /// the frame's size, cleared to the mood's sky. The sky dome, the lamp pools, the route band and
