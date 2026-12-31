@@ -28,8 +28,7 @@ globalThis.window = { location: { search: '' }, addEventListener() {}, removeEve
 
 const THREE = await import('three');
 const { makeRng } = await import('../src/util/rng.js');
-const { createLayout } = await import('../src/city/layout.js');
-const { planTrades } = await import('../src/city/blockswaps.js');
+const { nativeLayout } = await import('./nativelayout.mjs');
 const { burgerSite } = await import('../src/city/burgerjoint.js');
 const { setTapSites, cornerFor } = await import('../src/game/fares.js');
 const { setHeightField } = await import('../src/game/sightline.js');
@@ -40,7 +39,7 @@ const { createLetterHunt } = await import('../src/game/letterhunt.js');
 const { intersectionCentre } = await import('../src/game/fares.js');
 const { createWeatherTurn } = await import('../src/game/weather.js');
 
-const layout = planTrades(createLayout(makeRng(NATIVE_CITY)), NATIVE_CITY);
+const layout = nativeLayout(NATIVE_CITY);
 {
   const fares0 = JSON.parse(readFileSync('native/RocketRides/Data/fares.json', 'utf8'));
   const raw = Buffer.from(fares0.field.heights, 'base64');

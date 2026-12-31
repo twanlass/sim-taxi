@@ -156,7 +156,8 @@ let RAMP_APEX_MIN = 9.0
 let RAMP_APEX_MAX = 13.5
 /// The nose goes from the ramp's angle to the flight's over this much of the flight.
 let RAMP_PITCH_BLEND = 0.12
-struct RampUp { var run: Double, lip: Double, y0: Double, th: Double }
+/// `roll`: how far the truck leans, half up on the kerb.
+struct RampUp { var run: Double, lip: Double, y0: Double, th: Double, roll: Double }
 
 /// The flight off a ramp's lip `y0` up at `v`. `window` is where it may come down, from the lip.
 func planRampAir(_ v: Double, _ y0: Double, _ window: AirWindow? = nil, _ spin: Double = 1) -> AirPlan {
@@ -174,13 +175,13 @@ func planRampAir(_ v: Double, _ y0: Double, _ window: AirWindow? = nil, _ spin: 
                    y0: y0, k: k, xp: sqrt((apex - y0) / k))
 }
 /// Send `car` up a parked ramp: `run` is the road from here to the lip.
-func launchRamp(_ car: Car, v: Double, run: Double, lip: Double, y0: Double, th: Double, window: AirWindow, spin: Double) {
+func launchRamp(_ car: Car, v: Double, run: Double, lip: Double, y0: Double, th: Double, window: AirWindow, spin: Double, roll: Double = 0) {
     if car.hopFrom != nil { return }
     launchHop(car, true, v: v)
     car.hopKind = "ramp"
     let plan = planRampAir(v, y0, window, spin)
     car.airPlan = plan
-    car.rampUp = RampUp(run: run, lip: lip, y0: y0, th: th)
+    car.rampUp = RampUp(run: run, lip: lip, y0: y0, th: th, roll: roll)
     car.hopLen = run + plan.len
 }
 /// Is `car` still on the ramp rather than off the end of it?

@@ -163,7 +163,7 @@ func run(_ script: Script) -> String {
     let boost = Boost()
     let bridge = game.drawbridge.map { ScriptedBridge($0, script.bridge) }
     setBridgeStunt(bridge?.stunt)
-    parkedRigs = game.ramps.map { ParkedRig(lane: $0.lane, s0: $0.s0, s1: $0.s1) }
+    parkedRigs = game.ramps.map { ParkedRig(lane: $0.lane, s0: $0.s0, s1: $0.s1, skirt: $0.skirt) }
 
     // The graveyard's breakable wall (Game/GraveWall.swift), as tools/freetrace.mjs builds the game's
     // own: `breakables`, and `onSmash` knocking the lengths out. No HP here, so it never wrecks.

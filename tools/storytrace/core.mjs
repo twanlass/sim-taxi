@@ -44,7 +44,7 @@ const SHOT_Z = 18;
 async function world(seed, run, { robbery: withRobbery = false } = {}) {
   stubDom();
   const { makeRng } = await import('../../src/util/rng.js');
-  const { createLayout } = await import('../../src/city/layout.js');
+  const { nativeLayout } = await import('../nativelayout.mjs');
   const G = await import('../../src/city/grid.js');
   const T = await import('../../src/sim/traffic.js');
   const Rt = await import('../../src/game/route.js');
@@ -57,7 +57,7 @@ async function world(seed, run, { robbery: withRobbery = false } = {}) {
   const { arrestLog } = await import('./_arreststub.mjs');
   if (hooked !== 1) throw new Error(`core trace: the arrest stub was hooked ${hooked} times, not once`);
   arrestLog.length = 0;
-  createLayout(makeRng(seed));
+  nativeLayout(seed);
   const baked = JSON.parse(readFileSync(new URL('../../native/RocketRides/Data/fares.json', import.meta.url), 'utf8'));
   const raw = Buffer.from(baked.field.heights, 'base64');
   setHeightField({ ...baked.field, heights: new Float32Array(raw.buffer, raw.byteOffset, raw.byteLength / 4) });
@@ -435,7 +435,7 @@ async function pinAlone({ seed, run, every, emit }) {
 async function ramp({ seed, run, every, emit }, { floor = 0, mode = 'easy', seconds = 300, rerunAt = null }) {
   stubDom();
   const { makeRng } = await import('../../src/util/rng.js');
-  const { createLayout } = await import('../../src/city/layout.js');
+  const { nativeLayout } = await import('../nativelayout.mjs');
   const G = await import('../../src/city/grid.js');
   const T = await import('../../src/sim/traffic.js');
   const Rt = await import('../../src/game/route.js');
@@ -445,7 +445,7 @@ async function ramp({ seed, run, every, emit }, { floor = 0, mode = 'easy', seco
   const D = await import('../../src/game/difficulty.js');
   const { createPolice } = await import('../../src/sim/police.js');
   const { instances } = await import('./_common.mjs');
-  createLayout(makeRng(seed));
+  nativeLayout(seed);
   const baked = JSON.parse(readFileSync(new URL('../../native/RocketRides/Data/fares.json', import.meta.url), 'utf8'));
   const raw = Buffer.from(baked.field.heights, 'base64');
   setHeightField({ ...baked.field, heights: new Float32Array(raw.buffer, raw.byteOffset, raw.byteLength / 4) });

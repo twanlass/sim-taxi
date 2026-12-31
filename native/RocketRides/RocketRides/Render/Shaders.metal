@@ -86,7 +86,7 @@ struct Frame {
     float4 edgeFogSun;   // xy the sun's heading, z its strength
     float4 edgeFlags;    // x the bank on, y lit and shaded sides, z the early-out
     float4 cameraBack;   // xyz the camera's +Z in the world (towards the eye)
-    float4 fogA;         // HALF_X, HALF_Z, RADIUS, START
+    float4 fogA;         // w START; the line itself is a texture (`kerb`)
     float4 fogB;         // END, BILLOW, SLOPE, WARP
     float4 fogC;         // WARP_SPEED, LIGHT_STEP, LIGHT_GAIN, RIM_LIT
     float4 fogD;         // SHADE_IN, FLOOR_Y, BODY0, BODY1
@@ -370,14 +370,15 @@ static float fnoise(NoiseTex nz, float2 p) {
     float2 u = fr * fr * (3.0 - 2.0 * fr);
     return mix(mix(fhash(i), fhash(i + float2(1, 0)), u.x), mix(fhash(i + float2(0, 1)), fhash(i + float2(1, 1)), u.x), u.y);
 }
-static float kerb(constant Frame& f, float2 at) {
-    float2 q = abs(at) - float2(f.fogA.x - f.fogA.z, f.fogA.y - f.fogA.z);
-    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - f.fogA.z;
+/// How far past the fog's line a point is: the map of it (`FogLine`, Sim/HandMap.swift), 320 of world a side.
+static float kerb(texture2d<float> line, float2 at) {
+    constexpr sampler s(filter::linear, address::clamp_to_edge);
+    return line.sample(s, at / 320.0 + 0.5, level(0.0)).r;
 }
 
 // The haze, the fog bank and the grade (createFogNode, game/gpufog.js), on a linear colour. Returns
 // the finished display colour; `clear` is what is left of the surface, for the occlusion.
-static float3 fogDisplay(constant Frame& f, texture3d<float> lut, NoiseTex nz, float3 lin, float3 wpos, float viewZ, thread float& clear) {
+static float3 fogDisplay(constant Frame& f, texture3d<float> lut, NoiseTex nz, texture2d<float> fogLine, float3 lin, float3 wpos, float viewZ, thread float& clear) {
     float3 display = toDisplay(lin);
     float haze = smoothstep(f.haze.w, f.haze2.x, viewZ);
     display = mix(display, toDisplay(f.haze.rgb), haze);
@@ -388,7 +389,7 @@ static float3 fogDisplay(constant Frame& f, texture3d<float> lut, NoiseTex nz, f
         float3 v = f.cameraBack.xyz;
         float2 g = p - v.xz * (wpos.y / max(v.y, 0.05));
         float floorY = f.fogD.y;
-        float d = kerb(f, wpos.y < 0.0 ? g : p);
+        float d = kerb(fogLine, wpos.y < 0.0 ? g : p);
         bool on = f.edgeFog.x + f.edgeFog.y + f.edgeFog.z > 0.0;
         bool fogged = on && (d > f.fogA.w || wpos.y < floorY + 1.0);
         float bank = 0.0;
@@ -408,7 +409,7 @@ static float3 fogDisplay(constant Frame& f, texture3d<float> lut, NoiseTex nz, f
             if (f.edgeFlags.y > 0.5) {
                 float l = fnoise(nz, cp + f.edgeFogSun.xy * f.fogC.y);
                 float lit = mix(f.fogC.w, clamp((nc - l) * f.fogC.z * 2.0 * f.edgeFogSun.z + 0.5, 0.0, 1.0),
-                                smoothstep(f.fogB.x, f.fogB.x + f.fogD.x, kerb(f, g) - n * f.fogB.y));
+                                smoothstep(f.fogB.x, f.fogB.x + f.fogD.x, kerb(fogLine, g) - n * f.fogB.y));
                 color = f.edgeFog.rgb * (n * f.fogD.w + f.fogD.z) * mix(f.fogShadeDark.rgb, f.fogShadeLit.rgb, lit)
                       * mix(f.fogCool.rgb, f.fogWarm.rgb, smoothstep(0.25, 0.75, wn.x));
             }
@@ -585,6 +586,10 @@ struct Water {
     float4 k7;       // REACH_SHOULDER, ISLE_SHELF, BED_LEDGE, BED_SLOPE
     float4 k8;       // CAUSTIC_SCALE, CAUSTIC_STRETCH, FLOW_SPEED, FLOW_SHADE
     float4 k9;       // FLOW_SHEEN, FOAM, FOAM_W, ISLE_ROLL
+    float4 bend;     // the bend put in by hand: where it starts, its two radii (0 is none), what its straight covers in x
+    float4 turn;     // the sine and cosine of that straight's heading, the angle, and how long it all is
+    float4 wide;     // what it adds to the width at its start, middle and end, and how far before it that comes in
+    float4 ease;     // the south bank's way in: where it starts, how far west it runs, the two terms of its cubic
 };
 
 static float2 whash2(float2 c) {
@@ -625,7 +630,51 @@ static float waterNoise(float2 p) {
                mix(whash2(i + float2(0, 1)).x, whash2(i + float2(1, 1)).x, f.x), f.y);
 }
 
-/// The channel's two edges at this x, swells and all.
+/// How far along a ray the bend's far bank is looked for.
+constant float BEND_LOOK = 14.0;
+
+/// What the river has past its own width `s` along the middle of the bend (`RiverBend.wideAt`, Sim/HandMap.swift).
+static float waterWideAt(constant Water& W, float s) {
+    float h = W.turn.w * 0.5;
+    if (s <= 0.0) return W.wide.x * smoothstep(0.0, 1.0, 1.0 + s / W.wide.w);
+    return s < h ? mix(W.wide.x, W.wide.y, smoothstep(0.0, 1.0, s / h)) : mix(W.wide.y, W.wide.z, smoothstep(0.0, 1.0, (s - h) / h));
+}
+/// How far past its straight line the south bank is at x on its way into the bend, and how steeply.
+static float2 waterEaseAt(constant Water& W, float x) {
+    float over = max(W.ease.y, 1e-3);
+    float u = max(0.0, (W.ease.x - x) / over);
+    return float2(u * u * (W.ease.z + W.ease.w * u), u * (2.0 * W.ease.z + 3.0 * W.ease.w * u) / over);
+}
+/// The gap to the south bank, given the one the bend's own arcs would have.
+static float waterEaseGap(constant Water& W, float2 p, float arcs) {
+    float to = W.ease.x - W.ease.y;
+    if (W.ease.y <= 0.0 || p.x <= to) return arcs;
+    float2 e = waterEaseAt(W, p.x);
+    float gap = (W.edges.y + e.x - p.y) * mix(1.0, rsqrt(1.0 + e.y * e.y), smoothstep(0.0, 4.0, W.bend.x - p.x));
+    return mix(arcs, gap, smoothstep(0.0, 0.4, p.x - to));
+}
+/// How far p is off the north bank and the south round the bend, square to each.
+static float2 waterBendGaps(constant Water& W, float2 p) {
+    float r1 = W.bend.y, r2 = W.bend.z, r = (r1 + r2) * 0.5;
+    float2 v = p - float2(W.bend.x, W.edges.y + r1);
+    float2 along = float2(-W.turn.y, W.turn.x), across = -W.turn.xy;
+    if (dot(v, along) < 0.0) {
+        float e = waterWideAt(W, r * atan2(-v.x, -v.y)) * 0.5;
+        return float2(r2 - length(v) + e, waterEaseGap(W, p, length(v) - r1 + e));
+    }
+    float2 w = v - across * (r1 + r2) - along * (W.bend.w / W.turn.y);
+    if (dot(w, along) < 0.0) {
+        float e = waterWideAt(W, r * W.turn.z + dot(v, along)) * 0.5;
+        return float2(r2 - dot(v, across) + e, waterEaseGap(W, p, dot(v, across) - r1 + e));
+    }
+    float o = w.x > 0.0 ? length(w) : w.y;
+    float e = waterWideAt(W, W.turn.w - (w.x > 0.0 ? r * atan2(w.x, w.y) : 0.0)) * 0.5;
+    return float2(o - r1, r2 - o) + e;
+}
+static bool waterBends(constant Water& W, float x) { return W.bend.y > 0.0 && x < W.bend.x; }
+
+/// The channel's two edges at this x, swells and all. Round the bend a bank is no simple answer at one x:
+/// `waterBendGaps` has it.
 static float2 waterShore(constant Water& W, float x) {
     float2 e = W.edges.xy;
     for (int k = 0; k < 3; k++) {
@@ -634,12 +683,27 @@ static float2 waterShore(constant Water& W, float x) {
         float b = smoothstep(0.0, 1.0, (x - r.x) / w) * smoothstep(0.0, 1.0, (r.y - x) / w);
         e += float2(-r.z, r.w) * b;
     }
+    if (waterBends(W, x)) return float2(-1e4, 1e4);
+    if (W.bend.y > 0.0) {
+        float by = 0.5 * waterWideAt(W, W.bend.x - x);
+        e += float2(-by, W.ease.y > 0.0 ? waterEaseAt(W, x).x : by);
+    }
     return e;
 }
 
 /// How far along `d` the curving far bank is.
 static float waterFarBank(constant Water& W, float3 p, float3 d) {
     float s = 0.0;
+    // Round the bend the bank is steeper than the ray and walking onto it runs away, so it is closed in on.
+    if (waterBends(W, p.x + d.x * BEND_LOOK)) {
+        float hi = BEND_LOOK;
+        for (int k = 0; k < 7; k++) {
+            float m = (s + hi) * 0.5;
+            float2 q = p.xz + d.xz * m;
+            if ((waterBends(W, q.x) ? waterBendGaps(W, q).x : q.y - waterShore(W, q.x).x) > 0.0) s = m; else hi = m;
+        }
+        return hi < BEND_LOOK ? (s + hi) * 0.5 : 1e3;
+    }
     for (int k = 0; k < 4; k++) s = (p.z - waterShore(W, p.x + d.x * min(s, 12.0)).x) / max(-d.z, 1e-3);
     return s;
 }
@@ -704,6 +768,10 @@ static int basinHit(constant Water& W, float3 p, float3 d, thread float& best) {
 static float edgeDist(constant Water& W, float2 p) {
     float2 e = waterShore(W, p.x);
     float d = min(p.y - e.x, e.y - p.y);
+    if (waterBends(W, p.x)) {
+        float2 g = waterBendGaps(W, p);
+        d = min(g.x, g.y);
+    }
     bool atSea = W.sea.y > 0.0;
     if (atSea && p.x <= W.sea.x && d < 0.0) return 1e3;
     if (atSea && p.x > W.sea.x) {
@@ -811,6 +879,7 @@ static float3 waterFinish(constant Frame& f, constant Water& W, constant DrawU& 
         return mix(body, W.sky.rgb, fres) + spec * glint + W.sky.rgb * d.tuneB.z * (1.0 - smoothstep(0.0, d.tuneB.w, edge));
     }
     float2 bank = waterShore(W, world.x);
+    if (waterBends(W, world.x)) bank = world.z + float2(-1.0, 1.0) * waterBendGaps(W, world.xz);
     float edge = edgeDist(W, world.xz);
     float isleOut = waterIsleDist(W, world.xz);
     float shoal = smoothstep(0.0, W.k7.y, isleOut);
@@ -940,7 +1009,7 @@ fragment FOut fs_main(VOut in [[stage_in]],
                       sampler mapSampler [[sampler(0)]], sampler alphaSampler [[sampler(1)]],
                       constant Water& W [[buffer(4)]],
                       texture2d<float> roadPaint [[texture(4)]],
-                      NoiseTex nz [[texture(9)]],
+                      NoiseTex nz [[texture(9)]], texture2d<float> fogLine [[texture(11)]],
                       constant WeatherU& wu [[buffer(5), function_constant(useWeather)]],
                       texture2d<float> wetMap [[texture(5), function_constant(useWeather)]],
                       texture2d<float> mirror [[texture(6), function_constant(useWeather)]],
@@ -1329,7 +1398,7 @@ fragment FOut fs_main(VOut in [[stage_in]],
     }
     float3 display;
     float clear = 1.0;
-    if (d.flags & 256) display = fogDisplay(f, lut, nz, lin, in.wpos, viewZ, clear);
+    if (d.flags & 256) display = fogDisplay(f, lut, nz, fogLine, lin, in.wpos, viewZ, clear);
     else display = gradeDisplay(f, lut, toDisplay(lin));
     o.color = float4(display, alpha);
     // Where the haze has taken more than half of a surface its share's alpha says so, for the ink: the island's

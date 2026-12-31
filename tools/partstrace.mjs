@@ -78,7 +78,7 @@ if (process.argv.includes('--diff')) {
 // With a `location` the figure is chosen by its query and not by PEOPLE (classicpeople.mjs).
 globalThis.location ??= { search: `?people=${process.env.PEOPLE}` };
 const { makeRng } = await import('../src/util/rng.js');
-const { createLayout } = await import('../src/city/layout.js');
+const { nativeLayout } = await import('./nativelayout.mjs');
 const { nextIntersection, entryPoint, isXAxis, dirSign, dirYaw, riverBanks } = await import('../src/city/grid.js');
 const { bridgeLines, bridgeSpan, deckHeightAt } = await import('../src/city/river.js');
 const { createTraffic, placeCar, TRUCK_CHANCE, CLASSIC_CHANCE } = await import('../src/sim/traffic.js');
@@ -124,7 +124,7 @@ const quat = (q) => {
 };
 const rot = (o) => [r(o.rotation.x), r(o.rotation.y), r(o.rotation.z)];
 
-createLayout(makeRng(seed));
+nativeLayout(seed);
 const baked = JSON.parse(readFileSync(arg('fares', 'native/RocketRides/Data/fares.json'), 'utf8'));
 {
   const raw = Buffer.from(baked.field.heights, 'base64');

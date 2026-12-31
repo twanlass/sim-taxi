@@ -17,7 +17,7 @@ import { NATIVE_CITY } from './nativecity.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { makeRng } from '../src/util/rng.js';
-import { createLayout } from '../src/city/layout.js';
+import { nativeLayout } from './nativelayout.mjs';
 import { lineX, lineZ } from '../src/city/grid.js';
 import { createTraffic, TRUCK_CHANCE, CLASSIC_CHANCE } from '../src/sim/traffic.js';
 import { createArrest } from '../src/game/arrest.js';
@@ -85,7 +85,7 @@ const seed = Number(arg('seed', NATIVE_CITY));
 const every = Number(arg('every', '5'));
 const out = arg('out', 'arrest-web.jsonl');
 
-createLayout(makeRng(seed));
+nativeLayout(seed);
 const scene = new THREE.Scene();
 const traffic = createTraffic(makeRng(seed + 44), scene, 24, 24, TRUCK_CHANCE, 1, CLASSIC_CHANCE);
 const taxi = traffic.taxi;

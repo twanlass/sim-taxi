@@ -68,7 +68,7 @@ stone edge with flowers in it. Neither stands above 0.16, because the taxi drive
 **The walls shade as one curve.** Each step of the wall and of the kerb carries the curve's own normal at its two ends
 (`shoreNormal`), and there are two steps a unit rather than one.
 
-Off on `?city=big` and under `?river=classic`. The [native app](native.md) still has the straight river.
+Off on `?city=big` and under `?river=classic`. The [native app](native.md#the-map-shaped-by-hand-port-of-1185) has both.
 
 ## The bend past the west ring road (`?handmap=classic`)
 
@@ -103,7 +103,7 @@ grass grows where it has closed (`grassInFog`), and no tree stands more than 4 u
 its crown came out of the fog and its trunk did not.
 
 **Boats** keep their speed along the river, not along x, and their foam opens across the way they are heading.
-Web only: the [native app](native.md) has the straight river.
+The [native app](native.md#the-map-shaped-by-hand-port-of-1185) has the bend too: walls, water, boats and all.
 
 ## The city grew a row rather than losing one
 

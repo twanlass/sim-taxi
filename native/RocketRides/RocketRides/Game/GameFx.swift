@@ -23,6 +23,7 @@ final class GameFx {
     let flyover: Flyover
     let chopper: Chopper
     let crane: Crane?
+    let flag = CityFlag()
     let burger: BurgerJoint?, vet: VetClinic?, garage: Garage?, graveyard: Graveyard?
     /// The gas station's pylon, which the free-driven taxi goes through and sets leaning.
     let gasSign: GasSign?
@@ -106,6 +107,7 @@ final class GameFx {
         leaves.update(dt)
         burger?.update(dt)
         vet?.update(dt)
+        flag.update(dt)
         crane?.update(dt)
         manholeSteam?.update(dt, XZ(x: taxi.x, z: taxi.z), dark)
         burgerSmoke?.update(dt, dark)

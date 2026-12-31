@@ -315,7 +315,7 @@ final class Renderer {
                            "uJunctionBand", "uJunctionStyle", "uJunctionMortar", "uJunctionAt", "uJunctionBrick", "uAlbedoView"]
     private var paveBytes: [SIMD4<Float>] = []
     /// The water's uniforms, as `Water` in Shaders.metal lays them out (city/riverwater.js `waterState`).
-    private var waterBytes: [SIMD4<Float>] = Array(repeating: SIMD4<Float>(), count: 34)
+    private var waterBytes: [SIMD4<Float>] = Array(repeating: SIMD4<Float>(), count: 38)
     /// -shadowside 0|1|2: every caster drawn with that side, to test the rule (a parity aid).
     private let shadowCullTest: Int? = UserDefaults.standard.object(forKey: "shadowside") != nil ? UserDefaults.standard.integer(forKey: "shadowside") : nil
 
@@ -700,6 +700,7 @@ final class Renderer {
                 SIMD4(c("REACH_SHOULDER"), c("ISLE_SHELF"), c("BED_LEDGE"), c("BED_SLOPE")),
                 SIMD4(c("CAUSTIC_SCALE"), c("CAUSTIC_STRETCH"), c("FLOW_SPEED"), c("FLOW_SHADE")),
                 SIMD4(c("FLOW_SHEEN"), c("FOAM"), c("FOAM_W"), c("ISLE_ROLL")),
+                v4(a("uWaterBend")), v4(a("uWaterTurn")), v4(a("uWaterWide")), v4(a("uWaterEase")),
             ]
             if w.style != "smooth" { print("[native] water style \(w.style ?? "?") is not ported; drawing smooth") }
         }
@@ -1155,7 +1156,7 @@ final class Renderer {
             f.edgeFogSun = v4(e.sun)
             f.edgeFlags = SIMD4(1, e.shade ? 1 : 0, e.cost ? 1 : 0, 0)
             func c(_ k: String, _ i: Int = 0) -> Float { e.consts[k].map { i < $0.v.count ? $0.v[i] : 0 } ?? 0 }
-            f.fogA = SIMD4(c("FOG_HALF_X"), c("FOG_HALF_Z"), c("FOG_RADIUS"), c("FOG_START"))
+            f.fogA = SIMD4(0, 0, 0, c("FOG_START"))
             f.fogB = SIMD4(c("FOG_END"), c("FOG_BILLOW"), c("FOG_SLOPE"), c("FOG_WARP"))
             f.fogC = SIMD4(c("FOG_WARP_SPEED"), c("FOG_LIGHT_STEP"), c("FOG_LIGHT_GAIN"), c("FOG_RIM_LIT"))
             f.fogD = SIMD4(c("FOG_SHADE_IN"), c("FLOOR_Y"), c("FOG_BODY", 0), c("FOG_BODY", 1))
@@ -1198,6 +1199,17 @@ final class Renderer {
     /// The grade's LUT as a 3D texture (half floats: filterable everywhere). A neutral 2³ when the
     /// station has none, so the binding always exists.
     /// The value noise's lattice for `lite` (Shaders.metal `latticeNoise`), exact inside +-128.
+    /// The line the fog of war keeps to, as the map of distances `kerb` reads (`FogLine`, Sim/HandMap.swift). Made on the
+    /// first frame: the points come with Data/sim.json, which some of the tools load after the renderer.
+    private lazy var fogLine: MTLTexture = {
+        let n = FogLine.SIZE
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r16Float, width: n, height: n, mipmapped: false)
+        d.usage = .shaderRead
+        let t = device.makeTexture(descriptor: d)!
+        t.replace(region: MTLRegionMake2D(0, 0, n, n), mipmapLevel: 0, withBytes: FogLine.map.map { Float16($0) }, bytesPerRow: n * 2)
+        return t
+    }()
+
     private func makeNoise() -> MTLTexture {
         let n = lite ? 256 : 1
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rg16Unorm, width: n, height: n, mipmapped: false)
@@ -1682,6 +1694,7 @@ final class Renderer {
         e.setFragmentTexture(lut, index: 1)
         e.setFragmentTexture(roadPaint, index: 4)
         e.setFragmentTexture(noise, index: 9)
+        e.setFragmentTexture(fogLine, index: 11)
         paveBytes.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 3) }
         if let t = waterTime, waterBytes.count > 8 { waterBytes[8].w = t }
         waterBytes.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 4) }
@@ -2352,6 +2365,7 @@ final class Renderer {
         e.setFragmentTexture(lut, index: 1)
         e.setFragmentTexture(roadPaint, index: 4)
         e.setFragmentTexture(noise, index: 9)
+        e.setFragmentTexture(fogLine, index: 11)
         paveBytes.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 3) }
         waterBytes.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 4) }
         bindWeather(e, wu: &mwu, maps: maps, mirror: nil)

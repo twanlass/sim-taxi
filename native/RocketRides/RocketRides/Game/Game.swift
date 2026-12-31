@@ -321,7 +321,7 @@ final class Game {
             freeDrive?.tune.passAssist = GameSettings.shared.get().passAssist ? 1 : 0
             // The parked ramp trucks, that traffic goes round and the taxi goes up and off.
             freeDrive?.ramps = g.ramps
-            parkedRigs = g.ramps.map { ParkedRig(lane: $0.lane, s0: $0.s0, s1: $0.s1) }
+            parkedRigs = g.ramps.map { ParkedRig(lane: $0.lane, s0: $0.s0, s1: $0.s1, skirt: $0.skirt) }
             rampTrucks = RampTrucks(plan: g.ramps, rng: Rng(Int(runSeed) + 813))
             rampTrucks?.onKnock = { [unowned self] v in self.onSound?(.coneKnock(v: v)) }
             if let grave {
@@ -1058,6 +1058,7 @@ final class Game {
         var out = taxiMesh?.parts.patches(bake: bake) ?? []
         out += taxiMesh?.street?.patches(bake: bake) ?? []
         out += parts?.patches() ?? []
+        if let flag = fx?.flag.patch(bake: bake) { out.append(flag) }
         // What wore out over the shift, rusty in the garage.
         if garageMenu != nil, let room = garageRoom { out += room.fall.patches(bake: bake) }
         return out

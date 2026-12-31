@@ -34,7 +34,7 @@ import { NATIVE_CITY } from './nativecity.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { makeRng } from '../src/util/rng.js';
-import { createLayout } from '../src/city/layout.js';
+import { nativeLayout } from './nativelayout.mjs';
 import { cityNetwork } from '../src/city/roadnet.js';
 import { GRID_I, GRID_J, nextIntersection, entryPoint, isXAxis, dirSign, dirYaw } from '../src/city/grid.js';
 import { createTraffic, placeCar, TRUCK_CHANCE, CLASSIC_CHANCE } from '../src/sim/traffic.js';
@@ -141,7 +141,7 @@ const r = (x) => {
   return v === 0 ? 0 : v;
 };
 
-createLayout(makeRng(seed));
+nativeLayout(seed);
 const net = cityNetwork();
 // The sightline field and the tap sites as the live game has them, from tools/farestate.mjs: node
 // builds no city meshes to rasterise.

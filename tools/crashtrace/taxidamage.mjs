@@ -7,7 +7,7 @@
 // the mirrors, the flash and wear levels it was handed, and the group's pose after the lean.
 import * as THREE from 'three';
 import { makeRng } from '../../src/util/rng.js';
-import { createLayout } from '../../src/city/layout.js';
+import { nativeLayout } from '../nativelayout.mjs';
 import { createTraffic, TRUCK_CHANCE, CLASSIC_CHANCE, ROAD_Y } from '../../src/sim/traffic.js';
 import { TAXI_HP } from '../../src/sim/collisions.js';
 import { createTaxiDamage } from '../../src/game/taxidamage.js';
@@ -21,7 +21,7 @@ export const HITS = {
 };
 
 export default function run(t) {
-  createLayout(makeRng(t.SEED));
+  nativeLayout(t.SEED);
   const scene = new THREE.Scene();
   const traffic = createTraffic(makeRng(t.SEED + 44), scene, 24, 24, TRUCK_CHANCE, 1, CLASSIC_CHANCE);
   const { taxi, taxiGroup: group, taxiDamage: handle } = traffic;

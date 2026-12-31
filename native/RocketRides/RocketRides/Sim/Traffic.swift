@@ -375,7 +375,7 @@ let SKIRT = 1.5
 let SKIRT_WIDE = 0.35
 let SKIRT_IN = 6.5
 let SKIRT_OUT = 5.0
-struct ParkedRig { var lane: String, s0: Double, s1: Double }
+struct ParkedRig { var lane: String, s0: Double, s1: Double, skirt = SKIRT }
 var parkedRigs: [ParkedRig] = []
 /// Is there one in this lane? For whatever else wants to stop, stand or dig there.
 func isRigLane(_ id: String) -> Bool { parkedRigs.contains { $0.lane == id } }
