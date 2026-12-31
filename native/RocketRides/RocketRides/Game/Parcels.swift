@@ -461,7 +461,7 @@ final class ParcelSystem {
     /// `delivered` = `fares.state.delivered`, `over` = `fares.state.gameOver`, `concealed` =
     /// `fares.concealed()`. Returns this tick's events, in order.
     @discardableResult
-    func update(_ dt: Double, _ taxiCar: Car?, fareSpots: [Spot] = [], delivered: Int = 0, over: Bool = false, concealed: Bool = false) -> [Event] {
+    func update(_ dt: Double, _ taxiCar: Car?, fareSpots: [Spot] = [], delivered: Int = 0, over: Bool = false, concealed: Bool = false, rate: Double = 1) -> [Event] {
         state.concealed = concealed
         boardVisible = !concealed
         if over {
@@ -486,9 +486,9 @@ final class ParcelSystem {
         guard let taxiCar else { return [] }
         var events: [Event] = []
         let live = state.parcels
-        if !concealed && delivered >= PARCEL_MIN_DELIVERED && state.parcels.count < MAX_PARCELS && state.elapsed >= state.nextSpawnAt {
+        if rate > 0 && !concealed && delivered >= PARCEL_MIN_DELIVERED && state.parcels.count < MAX_PARCELS && state.elapsed >= state.nextSpawnAt {
             if let spawned = spawn(taxiCar, fareSpots) {
-                state.nextSpawnAt = state.elapsed + rng.range(PARCEL_GAP_MIN, PARCEL_GAP_MAX)
+                state.nextSpawnAt = state.elapsed + rng.range(PARCEL_GAP_MIN, PARCEL_GAP_MAX) / rate
                 events.append(.spawned(spawned))
             }
         }
@@ -503,7 +503,7 @@ final class ParcelSystem {
             } else {
                 state.delivered += 1
                 state.earned += parcel.value
-                state.nextSpawnAt = max(state.nextSpawnAt, state.elapsed + PARCEL_AFTER_DELIVERY)
+                state.nextSpawnAt = max(state.nextSpawnAt, state.elapsed + PARCEL_AFTER_DELIVERY / max(1, rate))
                 beginDrop(parcel, taxiCar)
                 events.append(.delivered(parcel))
             }

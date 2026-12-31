@@ -73,7 +73,7 @@ func garageRows(_ visit: ShopVisit, sold: [String]) -> [GarageRow] {
         let price: Double? = has || list == 0 ? nil : visit.flat ?? list
         // One that wears out only covers what is there, which comes back (`TaxiParts.wearOut`).
         let old = price == nil || part == nil || wearsOut(id) ? nil : replaces(visit.parts, id)
-        return GarageRow(id: id, name: part?.name ?? "Repairs", does: part?.does ?? ["Good as new"], price: price,
+        return GarageRow(id: id, name: part?.name ?? "Repairs", does: part?.does ?? [visit.health < 1 ? "Good as new" : "Not a scratch on it"], price: price,
                          sold: sold.contains(id), warn: old.map { "Replaces \(partOf($0)?.short ?? $0)" })
     }
 }

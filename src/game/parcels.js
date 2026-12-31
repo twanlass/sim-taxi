@@ -970,8 +970,11 @@ export function createParcelSystem(rng, scene, { foodPickups = {}, towardHud = n
    * `fareSpots` is `fares.occupiedSpots()`, `delivered` is `fares.state.delivered`, `over` is
    * `fares.state.gameOver`. Passed in per frame rather than wired up, which is what keeps the
    * dependency one-way.
+   *
+   * `rate` is how fast new packages come (shiftplan.js): 2 halves both waits, 0 puts out none. One
+   * already out or aboard is finished either way.
    */
-  function update(dt, taxiCar, { fareSpots = [], delivered = 0, over = false, concealed = false } = {}) {
+  function update(dt, taxiCar, { fareSpots = [], delivered = 0, over = false, concealed = false, rate = 1 } = {}) {
     // A getaway is running (`concealed` in game/fares.js): the courier board is off the map — no
     // pads drawn, nothing tappable, nothing collected or delivered by driving over it, nothing new
     // spawned. A package has no clock, so there is nothing to hold.
@@ -1006,12 +1009,12 @@ export function createParcelSystem(rng, scene, { foodPickups = {}, towardHud = n
     // spawned *this* frame must not also be ticked in it.
     const live = [...state.parcels];
 
-    if (!concealed && delivered >= PARCEL_MIN_DELIVERED
+    if (rate > 0 && !concealed && delivered >= PARCEL_MIN_DELIVERED
       && state.parcels.length < MAX_PARCELS
       && state.elapsed >= state.nextSpawnAt) {
       const spawned = spawn(taxiCar, fareSpots);
       if (spawned) {
-        state.nextSpawnAt = state.elapsed + rng.range(PARCEL_GAP_MIN, PARCEL_GAP_MAX);
+        state.nextSpawnAt = state.elapsed + rng.range(PARCEL_GAP_MIN, PARCEL_GAP_MAX) / rate;
         emit('spawned', spawned);
       }
     }
@@ -1040,7 +1043,7 @@ export function createParcelSystem(rng, scene, { foodPickups = {}, towardHud = n
         state.earned += parcel.value;
         // Hold the next spawn off. `max` rather than an assignment: a draw already further out than this
         // must not be pulled *in* by a delivery, which is the whole direction the hold exists to push.
-        state.nextSpawnAt = Math.max(state.nextSpawnAt, state.elapsed + PARCEL_AFTER_DELIVERY);
+        state.nextSpawnAt = Math.max(state.nextSpawnAt, state.elapsed + PARCEL_AFTER_DELIVERY / Math.max(1, rate));
         beginDrop(parcel, taxiCar);
         emit('delivered', parcel);
       }

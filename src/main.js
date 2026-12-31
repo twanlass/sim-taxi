@@ -228,7 +228,7 @@ import {
   setLampSnow, SNOW_UNIFORMS, CLOUD_UNIFORMS,
 } from './util/geo.js';
 import * as difficulty from './game/difficulty.js';
-import { PLAN_CLASSIC, roomFor } from './game/shiftplan.js';
+import { PLAN_CLASSIC, planned, roomFor } from './game/shiftplan.js';
 import { createWaves, quotaFor, timedQuotaFor, shiftClockFor, patrolsFor, BREATHER } from './game/waves.js';
 import { createBreakEvents, EVENTS as BREAK_EVENTS } from './game/breakevents.js';
 import { createLunchRush, LUNCH_VISIT } from './game/lunchrush.js';
@@ -3980,6 +3980,7 @@ const reelShareClassic = new URLSearchParams(window.location.search).get('reelsh
 // is frozen for the replay, and a wake playing back behind a boat standing still is a wake coming
 // off nothing.
 let fareSlots = [];            // filled once the fare loop has built them
+let flatbedDeck = null;       // and once the crate truck has (game/flatbed.js)
 const tape = shot ? null : createTape(scene, {
   // The taxi's group and every group a car has worn in place of its instance — the cruisers, the
   // racer, the fire engine — kept by traffic as they are dressed (`wearSkin`). Live, so a skin
@@ -3999,6 +4000,9 @@ const tape = shot ? null : createTape(scene, {
       if (ltrain?.group) yield ltrain.group;
       // The riders, so a drop-off has somebody getting out of it.
       yield* fareSlots;
+      // The crate truck's deck: its crates are instances and already on the tape, the deck is a mesh
+      // that rides the truck's matrix, and off the tape it hung in the air where the truck is now.
+      if (flatbedDeck) yield flatbedDeck;
     },
   },
   exclude: (mesh) => reelClassic && mesh.name === 'boat-wake',
@@ -4517,6 +4521,7 @@ roadwork.onPlaced(({ ends }) => { fares.aimNextDropoff(ends); });
 const flatbed = createFlatbed(makeRng(runSeed + 523), scene, traffic, camera, {
   soon: new URLSearchParams(window.location.search).get('flatbed') === 'soon',
 });
+flatbedDeck = flatbed.deck;
 flatbed.onSmash(({ x, z, yaw, byTaxi }) => {
   if (byTaxi) {
     // Well under the barricade's 1.1: a crate is a lighter thing than a trestle, and it happens
@@ -4760,6 +4765,13 @@ function startLunch() {
  * No packages from the offer to the last bag (Tyler, 2026-12-29: "we should hide the package pickups as well ...
  * just food drop-offs"). One already aboard waits: its pad comes back when the rush is over.
  */
+/**
+ * How fast the courier's jobs come: a timed shift's own (shiftplan.js), none until the shift that brings
+ * them. `wave` moves on as a shift is cleared, so the break still goes by the shift behind it, or a pad
+ * would be out before "New this shift" has said a word.
+ */
+const parcelRate = () => (wavesOn() && waves.timed
+  ? planned('parcels', waves.state.wave - (waves.breakLeft(fares.state.elapsed) > 0 ? 1 : 0)) : 1);
 const lunchHasBoard = () => Boolean(lunchRush && !lunchRush.classic && (lunchRush.offering() || lunchRush.active()));
 /** The load chip back to a package that was aboard before, or to nothing. */
 function lunchChipOff() {
@@ -6964,6 +6976,7 @@ const SHIFT_BRINGS = {
   cops: patrolsFor,
   vips: (n) => (SPECIALS_OFF || FORCED_SPECIAL ? 0 : specialsPerShift(n)),
   robos: (n) => (shiftRobosOn && robotaxis ? shiftRobos(n).count : 0),
+  parcels: (n) => (parcels ? planned('parcels', n) : 0),
 };
 
 /** Every live frame: the start screen of a shift that has begun, once the taxi is down on the road. */
@@ -12968,6 +12981,7 @@ function tick() {
         delivered: fares.state.delivered,
         over: fares.state.gameOver,
         concealed: fares.concealed() || lunchHasBoard() || Boolean(letterHunt?.offering() || letterHunt?.active()),
+        rate: parcelRate(),
       })
       : NO_FARE_EVENTS)) {
     if (type === 'pickup') {

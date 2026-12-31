@@ -57,6 +57,8 @@ final class GarageDeck: GarageMenu {
     private static let REACH = 70.0, FLICK = (v: 0.35, d: 18.0), TRAIL = 0.11, SLOP = 7.0
     /// One you can't afford comes no further than this however far it is pulled, as if on a spring.
     private static let HEAVY = (most: 40.0, over: 120.0)
+    /// `SWIPE_UP` in garagecards.js: a swipe right goes back a card, a tap or a swipe up puts the top one on.
+    static let SWIPE_UP = UserDefaults.standard.string(forKey: "shopswipe") != "classic"
     /// Seconds the counter stays red after it.
     private static let SHORT_FOR = 1.6
     /// A card sent left goes this far from the stack, then back under it once it no longer overlaps.
@@ -128,7 +130,7 @@ final class GarageDeck: GarageMenu {
     private enum Grip { case lift, pack, card, pick, none }
     private struct Drag {
         var x0, y0, lastX, gx, gy: Double
-        var tap = true, told = false, trail: [(t: Double, x: Double)], kind = Grip.lift, card: DeckCard? = nil
+        var tap = true, told = false, trail: [(t: Double, x: Double, y: Double)], kind = Grip.lift, card: DeckCard? = nil
     }
     private var drag: Drag?
 
@@ -202,8 +204,9 @@ final class GarageDeck: GarageMenu {
             if c.under { c.z = 5; c.go(plan.deckX - GarageDeck.ASIDE, plan.deckY + 12, -14, c.full); continue }
             if c.out { c.z = 95; c.go(plan.deckX - GarageDeck.ASIDE, plan.deckY + 12, -14, c.full); continue }
             let n = Double(i), by = still ? 0 : GarageDeck.TILT.top - n * GarageDeck.TILT.each
-            c.go(plan.deckX + n * 10 + (i == 0 ? lean : 0) + tanh(turned.y / GarageDeck.TILT.full) * by,
-                 plan.deckY + n * 5 + tanh(turned.x / GarageDeck.TILT.full) * by, i == 0 ? -2 + lean * 0.1 : n * 2.5, c.full * (1 - n * 0.04))
+            let lx = i != 0 || GarageDeck.SWIPE_UP ? 0 : lean, ly = i == 0 && GarageDeck.SWIPE_UP ? -lean : 0
+            c.go(plan.deckX + n * 10 + lx + tanh(turned.y / GarageDeck.TILT.full) * by,
+                 plan.deckY + n * 5 + ly + tanh(turned.x / GarageDeck.TILT.full) * by, i == 0 ? -2 + lx * 0.1 : n * 2.5, c.full * (1 - n * 0.04))
         }
         let x1 = plan.W - plan.right - (GarageDeck.BUY_PAPER ? max(GarageDeck.SCRAP.w, payWidth) + GarageDeck.SCRAP.gap : max(146, payWidth) + 46)
         let x0 = plan.wide ? plan.deckX + 172 : plan.right + 30
@@ -229,8 +232,8 @@ final class GarageDeck: GarageMenu {
         move(dt)
         let hidden = isAway || show?.busy == true
         bar = max(0, min(1, bar + (hidden ? -dt : dt) / 0.3))
-        let far = drag?.kind == .card ? drag!.card!.x - (drag!.x0 + drag!.gx) : 0
-        ring = drag?.card.map { missing($0) > 0 } == true ? 0 : max(0, min(1, (far - 15) / 40))
+        let far = drag?.kind != .card ? 0 : GarageDeck.SWIPE_UP ? drag!.y0 + drag!.gy - drag!.card!.y : drag!.card!.x - (drag!.x0 + drag!.gx)
+        ring = drag?.card.map { missing($0) > 0 || idleCard($0) } == true ? 0 : max(0, min(1, (far - 15) / 40))
         if let c = count {
             let u = min(1, (clock - c.at) / 0.5)
             cash = (c.from + (c.to - c.from) * u).rounded()
@@ -248,10 +251,13 @@ final class GarageDeck: GarageMenu {
         if picks.contains(where: { $0 === c }) { return 0 }
         return max(0, picks.reduce(c.row.price ?? 0) { $0 + (clash($1.id, c.id) ? 0 : $1.row.price ?? 0) } - have)
     }
-    /// Not enough money: the card and the counter shake, and the counter goes red for a moment.
+    /// The repair with nothing to repair: in the deck all the same, but there is nothing to put on.
+    private func idleCard(_ c: DeckCard) -> Bool { c.row.price == nil }
+    func priceText(_ row: GarageRow) -> String { row.price.map(usd) ?? "OK" }
+    /// Not enough money: the card and the counter shake, and the counter goes red for a moment. With nothing to put on, the card alone.
     private func refuse(_ c: DeckCard) {
         refused = c
-        shook.cash = clock
+        if !idleCard(c) { shook.cash = clock }
         if c.pack { shook.pack = clock } else { shook.card = clock }
     }
     /// The taxi wears every pick, and the card under the finger in place of whatever it would replace.
@@ -267,7 +273,7 @@ final class GarageDeck: GarageMenu {
         c.out = true
         c.under = false
     }
-    /// The one `next` last sent away, back on top. The app's own: a finger only ever goes forward.
+    /// The one `next` last sent away, back on top: a swipe right, or a controller's left.
     func previous() {
         guard deck.count > 1 else { return }
         let c = deck.removeLast()
@@ -277,8 +283,8 @@ final class GarageDeck: GarageMenu {
     }
     /// Put the top card on the taxi. The pack comes up to be opened instead.
     func apply() {
-        guard let c = deck.first, !isAway, show == nil else { return }
-        if missing(c) > 0 { refuse(c); return }
+        guard let c = deck.first, !c.out, !c.under, !isAway, show == nil else { return }
+        if missing(c) > 0 || idleCard(c) { refuse(c); return }
         learned = true
         if c.pack { unwrap(c); return }
         for o in picks where clash(o.id, c.id) {
@@ -323,7 +329,7 @@ final class GarageDeck: GarageMenu {
     func down(_ sx: Double, _ sy: Double, at t: Double) {
         guard drag == nil, !isAway, covered == nil else { return }
         let x = sx / plan.k, y = sy / plan.k
-        var d = Drag(x0: x, y0: y, lastX: sx, gx: 0, gy: 0, trail: [(t, x)])
+        var d = Drag(x0: x, y0: y, lastX: sx, gx: 0, gy: 0, trail: [(t, x, y)])
         idle = 0
         defer { drag = d }
         if let show, show.busy { d.kind = .pack; show.down(x, y); return }
@@ -331,7 +337,7 @@ final class GarageDeck: GarageMenu {
         if let hit, picks.contains(where: { $0 === hit }) { d.kind = .pick; d.card = hit }
         else if hit.map({ h in deck.contains { $0 === h } }) == true || (abs(x - plan.deckX) < 130 && abs(y - plan.deckY) < 190) {
             // One that is still on its way round the stack is not on top of it yet.
-            if let top = deck.first, !top.out {
+            if let top = deck.first, !top.out, !top.under {
                 d.kind = .card; d.card = top
                 d.gx = top.x - x; d.gy = top.y - y
                 top.held = true
@@ -343,18 +349,21 @@ final class GarageDeck: GarageMenu {
         guard var d = drag else { return }
         let x = sx / plan.k, y = sy / plan.k, dx = x - d.x0
         if (dx * dx + (y - d.y0) * (y - d.y0)).squareRoot() > GarageDeck.SLOP { d.tap = false }
-        d.trail.append((t, x))
+        d.trail.append((t, x, y))
         if d.kind == .lift { onDrag(sx - d.lastX, true); d.lastX = sx }
         drag = d
         if d.kind == .pack { show?.move(x, y) }
         guard d.kind == .card, let c = d.card else { return }
-        if dx > 0 && missing(c) > 0 {
-            let pull = GarageDeck.HEAVY.most * (1 - exp(-dx / GarageDeck.HEAVY.over))
-            c.go(d.x0 + d.gx + pull, y + d.gy, -2 + pull * 0.06, c.full)
-            if dx > GarageDeck.REACH && !d.told { drag?.told = true; refuse(c) }
+        // How far it has come towards the taxi: up the screen, or to the right the old way.
+        let up = GarageDeck.SWIPE_UP, on = up ? d.y0 - y : dx
+        if on > 0 && (!up || on > abs(dx)) && (missing(c) > 0 || idleCard(c)) {
+            let pull = GarageDeck.HEAVY.most * (1 - exp(-on / GarageDeck.HEAVY.over))
+            if up { c.go(x + d.gx, d.y0 + d.gy - pull, -2 + dx * 0.06, c.full) }
+            else { c.go(d.x0 + d.gx + pull, y + d.gy, -2 + pull * 0.06, c.full) }
+            if on > GarageDeck.REACH && !d.told { drag?.told = true; refuse(c) }
             return
         }
-        let over = dx > GarageDeck.REACH
+        let over = on > GarageDeck.REACH && (!up || on > abs(dx))
         c.go(x + d.gx, y + d.gy, -2 + dx * 0.06, c.full * (over ? 1.06 : 1))
         if over == c.trying { return }
         c.trying = over
@@ -365,7 +374,7 @@ final class GarageDeck: GarageMenu {
     func up(_ sx: Double, _ sy: Double, at t: Double, lifted: Bool) {
         guard let d = drag else { return }
         drag = nil
-        let x = sx / plan.k
+        let x = sx / plan.k, y = sy / plan.k
         switch d.kind {
         case .none: return
         case .pack: show?.up(x, tap: lifted && d.tap); return
@@ -380,13 +389,19 @@ final class GarageDeck: GarageMenu {
         // Speed over the last tenth of a second: the last event alone reads zero when the lift comes a beat after it.
         let trail = d.trail.filter { t - $0.t < GarageDeck.TRAIL }
         let dx = x - d.x0
-        let v = trail.count > 1 ? (x - trail[0].x) / max(16, (t - trail[0].t) * 1000) : 0
+        let span = trail.isEmpty ? 16 : max(16, (t - trail[0].t) * 1000)
+        let v = trail.count > 1 ? (x - trail[0].x) / span : 0, vy = trail.count > 1 ? (trail[0].y - y) / span : 0
         if lifted && deck.first === c {
-            if dx > GarageDeck.REACH || (v > GarageDeck.FLICK.v && dx > GarageDeck.FLICK.d) {
-                // Told once a swipe: the counter has said so already if it was pulled the whole way.
+            let dy = d.y0 - y
+            let right = dx > GarageDeck.REACH || (v > GarageDeck.FLICK.v && dx > GarageDeck.FLICK.d)
+            let left = dx < -GarageDeck.REACH || (v < -GarageDeck.FLICK.v && dx < -GarageDeck.FLICK.d)
+            // Told once a swipe: the counter has said so already if it was pulled the whole way.
+            if !GarageDeck.SWIPE_UP {
+                if right { if !d.told { apply() } } else if left { next() }
+            } else if d.tap || (dy > abs(dx) && (dy > GarageDeck.REACH || (vy > GarageDeck.FLICK.v && dy > GarageDeck.FLICK.d))) {
                 if !d.told { apply() }
-            }
-            else if dx < -GarageDeck.REACH || (v < -GarageDeck.FLICK.v && dx < -GarageDeck.FLICK.d) { next() }
+            } else if right { previous() }
+            else if left { next() }
         }
         wear()
     }
@@ -505,11 +520,13 @@ final class GarageDeck: GarageMenu {
         plan = p
         return (clear.x * p.k, clear.y * p.k, clear.w * p.k, clear.h * p.k)
     }
-    /// `rows` is the repair and then the parts for sale. What can't be bought isn't in the deck.
+    /// `rows` is the repair and then the parts for sale. What can't be bought isn't in the deck, but for the repair, which is
+    /// in every hand: on top of a damaged taxi's, behind the parts of a whole one's.
     func draw(_ sheet: GarageSheet) {
         have = sheet.cash
         paidNow = sheet.paid
         var list = sheet.rows.filter { $0.price != nil && !$0.sold }
+        if let whole = sheet.rows.first(where: { $0.id == REPAIR_ID && $0.price == nil && !$0.sold }) { list.append(whole) }
         if let roll = sheet.roll { list.append(GarageRow(id: GarageDeck.PACK, name: "Mystery pack", does: ["Two more", "cards"], price: roll)) }
         func row(_ c: DeckCard) -> GarageRow? { list.first { $0.id == c.id } }
         // Paid for: into the taxi with them, one after another.
