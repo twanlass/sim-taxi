@@ -573,6 +573,8 @@ final class CrashWire {
         let node = CrNode("wreck-shell")
         node.position = ws.position
         node.quaternion = ws.quaternion
+        // As drawn. A guest truck (fire engine, garbage truck, snowplow) is built to its own size.
+        if ws.guest == nil || !car.isTruck { node.scale = CV3(repeating: CAR_SCALE) }
         if !scorched.contains(where: { $0 === car }) { scorched.append(car) }
         let shell = Shell(car: car, node: node)
         shell.guest = ws.guest

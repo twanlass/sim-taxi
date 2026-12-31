@@ -117,9 +117,9 @@ private let STOPPED_V = 0.3
 let NUDGE_LOOK = 6.0
 let NUDGE_MARGIN = 0.05
 /// Half the taxi's drawn width, the body's radius for the columns only.
-let NUDGE_BODY = 1.0
+let NUDGE_BODY = 1.2
 /// The same on the shop's monster wheels, which stand out past the body.
-let NUDGE_BODY_MONSTER = 1.56
+let NUDGE_BODY_MONSTER = 1.44
 /// The parked ramp truck's ramp: caught from `RAMP_REACH` short of the toe and `RAMP_CATCH` off its middle;
 /// how far back a taxi lined up on it stops seeing the truck as a wall; how much of the climb it takes to
 /// get to the middle of the deck; and how far to either side a push down its street is one for the ramp

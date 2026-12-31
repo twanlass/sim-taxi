@@ -14,7 +14,7 @@ import { ARRIVE_RADIUS, blockDistance } from './fares.js';
 import { propMaterial, unlitMaterial, cloneProp, bakeColor, setFinish, FINISH, BODY_EULER_ORDER } from '../util/geo.js';
 import { warmWreckOf } from './vanish.js';
 import { color } from '../palette.js';
-import { wheelAnchors, wheelGeometry, SILL_Y, CHASSIS_LIFT } from '../geometry/wheels.js';
+import { CAR_SCALE, wheelAnchors, wheelGeometry, SILL_Y, CHASSIS_LIFT } from '../geometry/wheels.js';
 import { createTargetRing, RING_Y } from '../geometry/targetring.js';
 import { createRaceFlag } from '../geometry/raceflag.js';
 import { outlineVehicle, stripGhostOutlines, VEHICLE_RIM, WHEEL_RIM } from '../geometry/ghostoutline.js';
@@ -450,6 +450,7 @@ export function underglowGeometry() {
 export function createRivalMesh() {
   const group = new THREE.Group();
   group.name = 'race-rival';
+  group.scale.setScalar(CAR_SCALE);
   group.rotation.order = BODY_EULER_ORDER;
   const shell = new THREE.Group();
   shell.name = 'race-rival-shell';

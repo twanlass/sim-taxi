@@ -8,7 +8,7 @@ import {
   BOOT_HINGE_X, HOOD_HINGE_X, HOOD_LEN, BODY_TOP, BOOT_LEN, LAMP_WIRE, LAMP_SIZE, lampSocket, lampHang,
   bumperHinge,
 } from '../geometry/damage.js';
-import { CAR_LEN, CAR_W, TRUCK_LEN, TRUCK_W } from '../sim/traffic.js';
+import { CAR_LEN, CAR_SCALE, CAR_W, TRUCK_LEN, TRUCK_W } from '../sim/traffic.js';
 import {
   stepLid, stepLamp, looseLamp, BOOT_REST, BOOT_HIT_KICK, HOOD_REST, HOOD_POP, SPARK_MIN_V,
 } from './taxidamage.js';
@@ -147,7 +147,7 @@ export function createCarDamage({ scene, traffic, sparks, roadY, rng = Math.rand
     // Posed where the car stands until traffic writes the real body matrix on its next frame.
     posed.setFromEuler(euler.set(0, car.yaw, 0, 'YXZ'));
     const wear = {
-      matrix: new THREE.Matrix4().compose(new THREE.Vector3(car.x, roadY, car.z), posed, new THREE.Vector3(1, 1, 1)),
+      matrix: new THREE.Matrix4().compose(new THREE.Vector3(car.x, roadY, car.z), posed, new THREE.Vector3().setScalar(CAR_SCALE)),
       lamps: new Map(),
       bumper: null,
     };

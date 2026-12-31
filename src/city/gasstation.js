@@ -95,7 +95,7 @@ const REVERSE_OUT = 0.35;
  * The pump island stands along the canopy's outer (+X) edge, its columns holding up that edge
  * (Tyler, 2026-11-29: "move the roof pillars and pump stuff to the outside edge"): this far in from
  * the canopy's end. The lane passes on its −X side with 0.7 of daylight between the drawn taxi
- * (1.7 × TAXI_SCALE 1.18 wide) and the island.
+ * (1.7 × TAXI_SCALE 1.09 wide) and the island.
  */
 const ISLAND_OUT = 0.4;
 /** ...and this far in from the canopy's edge at each end, a post just inside it. 0.3 put the posts

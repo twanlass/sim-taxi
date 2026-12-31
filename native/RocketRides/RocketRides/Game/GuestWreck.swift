@@ -85,7 +85,7 @@ final class GuestWreckPainter {
 }
 
 /// One node under a guest's drawn root, as the tape reads and writes it: the owner's state behind
-/// a position, a quaternion and a visibility (scale is 1 throughout, as every guest group's is).
+/// a position, a quaternion and a visibility (its scale never moves).
 struct GuestTapePart {
     var position: () -> SIMD3<Double> = { .zero }
     var setPosition: (SIMD3<Double>) -> Void = { _ in }

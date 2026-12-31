@@ -55,7 +55,7 @@ export { LOW as SMOKE_FRACTION, MID as BOOT_FRACTION };
 export const CRITICAL = HITS_CLASSIC ? 0.2 : 0.34;
 const PLUME_EVERY = 0.04;         // s
 const PLUME_SIZE = 0.8;
-// Where the smoke comes from: just above the bonnet, which is the top of the body — TAXI_DECK_Y, 1.77
+// Where the smoke comes from: just above the bonnet, which is the top of the body — TAXI_DECK_Y, 1.64
 // with TAXI_SCALE in — and a little behind the nose. The first cut spawned it at road + 1.1, *inside*
 // the body; a puff rises well under a unit a second at this size and lives about one, so every one of
 // them faded out before it had climbed clear of the car and not a wisp was ever on screen.

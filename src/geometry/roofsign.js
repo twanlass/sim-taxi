@@ -29,7 +29,7 @@
 // the player is watching (the drop-off). One program, always.
 //
 // **Sized against the camera.** At play zoom a world unit is ~7.7px and the taxi carries
-// `TAXI_SCALE` 1.18, so the sign is ~8px long and ~3px tall. That is why the idle bob is in the
+// `TAXI_SCALE` 1.09, so the sign is ~8px long and ~3px tall. That is why the idle bob is in the
 // *scale* rather than the height — a 0.03 rise is a fifth of a pixel and reads as nothing, while a
 // 5% squash on something this squat reads as the sign breathing — and why the pop-in overshoots as
 // far as it does.

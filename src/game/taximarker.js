@@ -24,14 +24,14 @@ import { MARKER_OUTLINE_PX } from './camera.js';
 // Flat: one fill and a dark outline, no gloss (Tyler's UI rule). The yellow is the taxi's own
 // `taxiBody`, which is reserved for the taxi in palette.js — a yellow triangle can only mean one car.
 
-// Where the point sits, in world units up from the road: the roof is ~2.0 on the drawn taxi
+// Where the point sits, in world units up from the road: the roof is ~1.9 on the drawn taxi
 // (TAXI_SCALE included), and the triangle stands clear of it by a pixel gap rather than a world one
 // (GAP_PX), so the car never looks capped at any zoom.
 const ROOF_Y = 2.2;
 // Pixels between the roof and the triangle's point. 10 until 2026-12-22, when Tyler asked for it
 // "up a bit": at 10 the point sat on the roof sign, and on the holiday Santa hat it touched it.
 const GAP_PX = 22;
-// The triangle, in CSS px. The taxi is ~30px long at phone play zoom (1 unit ≈ 8.1px, 4 units long
+// The triangle, in CSS px. The taxi is ~30px long at phone play zoom (1 unit ≈ 8.1px, 3.7 units long
 // drawn), so 18 across is about half the car — big enough to find at a glance, small enough not to
 // be the biggest thing on the road.
 const W = 18;

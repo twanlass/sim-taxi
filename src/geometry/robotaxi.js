@@ -6,7 +6,7 @@ import {
 import { PALETTE, color } from '../palette.js';
 import { attribute, float, fract, materialColor, uniform, varying } from 'three/tsl';
 import { gpuMaterials } from '../util/gpu.js';
-import { SILL_Y, WHEEL_W, wheelAnchors } from './wheels.js';
+import { CAR_SCALE, SILL_Y, WHEEL_W, wheelAnchors } from './wheels.js';
 import { outlineVehicle, VEHICLE_RIM, WHEEL_RIM } from './ghostoutline.js';
 
 // The robo-taxi: a pod, not a car. An elongated rounded box — a superellipsoid, square-ish in every
@@ -23,14 +23,13 @@ import { outlineVehicle, VEHICLE_RIM, WHEEL_RIM } from './ghostoutline.js';
 // pods and steered front pair land where they do on a sedan. Taken as arguments for the same reason
 // classics.js takes them (sim/traffic.js imports the geometry modules).
 
-// Drawn at the taxi's size, not a sedan's: the group is scaled the way geometry/taxi.js scales the
-// taxi (TAXI_SCALE, 1.18 — not imported, for the same cycle reason wheels.js gives), so the pod is
-// 4.0 long and 2.5 tall on screen. At 1:1 it read as a small car; Tyler (2026-11-06) wanted "little
+// Drawn at the one scale every car wears (`CAR_SCALE`, geometry/wheels.js), so the pod is 3.7 long
+// and 2.3 tall on screen. At 1:1 it read as a small car; Tyler (2026-11-06) wanted "little
 // minivans", the taxi's size. The sim's envelope stays CAR_LEN, exactly as the taxi's does.
-export const ROBO_SCALE = 1.18;
+export const ROBO_SCALE = CAR_SCALE;
 
-// The body's half-width: 1.76 across, 2.08 drawn (ROBO_SCALE) — a touch wider than the taxi's 2.0.
-// It was 0.8 (1.89 drawn), which read narrow beside the taxi (Tyler, 2026-11-07).
+// The body's half-width: 1.76 across, 1.92 drawn (ROBO_SCALE) — a touch wider than the taxi's.
+// It was 0.8, which read narrow beside the taxi (Tyler, 2026-11-07).
 const BODY_HALF_W = 0.88;
 // Low, as a skirt round the wheels: the tyres show in their wells, not under the body.
 const FLOOR_Y = 0.32;
