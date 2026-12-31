@@ -14,7 +14,8 @@ export const SCRAP_BEATS = Object.freeze({ hold: 2050, out: 450 });
 /**
  * The two pieces in the stage's px, the second over the first's bottom right corner; `top` on its side and
  * upright. Small and high for a reason: the taxi is at the middle of the screen, still being driven, and the
- * first cut (84 tall from 74 down, the second below it) lay right over it. This ends 148 down, above its arrow.
+ * first cut (84 tall from 74 down, the second below it) lay right over it. This ends 148 down, on the
+ * arrow over the taxi and clear of the car.
  */
 const LAY = { a: { w: 320, h: 74 }, b: { w: 158, h: 36, x: 196, y: 50 }, top: { wide: 62, tall: 128 } };
 const SEED = 47;
