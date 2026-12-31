@@ -238,7 +238,7 @@ import { createBreakEvents, EVENTS as BREAK_EVENTS } from './game/breakevents.js
 import { createLunchRush, LUNCH_VISIT } from './game/lunchrush.js';
 import { createLookDeck } from './geometry/people.js';
 import { createSantaRun, PRESENT_PAY } from './game/santarun.js';
-import { createLetterHunt, letterBridges, letterStreets, HUNT_WORD } from './game/letterhunt.js';
+import { createLetterHunt, letterBridges, letterStreets, HUNT_WORD, BUZZ_SECS } from './game/letterhunt.js';
 import { createLetterWord } from './game/letterword.js';
 import { PARCEL_COLOR } from './game/urgency.js';
 import { DAYS, dayByKey, loadWeek, clearDay, resetWeek, spendBank, modeAtBoot, storyKept } from './game/days.js';
@@ -265,6 +265,7 @@ import { createGarageShop } from './game/garageshop.js';
 import { createGarageVisit } from './game/garageroom.js';
 import { createGarageBill } from './game/garagebill.js';
 import { showDayCard } from './game/daycard.js';
+import { createNewsScrap, SCRAP_BEATS } from './game/newsscrap.js';
 import { createShiftBar } from './game/shiftbar.js';
 import { createShiftMeter } from './game/shiftmeter.js';
 import { createShiftPaper } from './game/shiftpaper.js';
@@ -1956,6 +1957,9 @@ const eventShut = (name) => storyOnlyEvents() && !breakEvents.open(name);
 const breakEndClassic = new URLSearchParams(window.location.search).get('breakend') === 'classic';
 // How long an event's result gets before the shift's screen takes over: its card and its money.
 const EVENT_BEAT = 2.5;
+// ...and the letter hunt's when its time runs out, about 3.7 s: the clock springs open, and then its scrap of
+// newspaper stands and flies off, clear of the next shift's strips.
+const HUNT_BEAT = BUZZ_SECS + (SCRAP_BEATS.hold + SCRAP_BEATS.out) / 1000 + 0.05;
 // ...and a delivered robber's starts once they are in a police car, if the player stays to watch: the arrest
 // is the end of that event. About 11 s; driving off out of sight of it starts the beat there and then. This
 // is the most it waits, and ARREST_START the most with nobody at the corner yet: no car goes into a junction
@@ -2001,7 +2005,7 @@ const arrestInShot = () => {
 /** Every live frame, after the events have had theirs: one that has just ended ends the break. */
 function endBreakAfterEvent(dt) {
   const on = offDutyEventOn();
-  if (eventWasOn && !on && callBreak(EVENT_BEAT)) arrestWatch = ARREST_WATCH;
+  if (eventWasOn && !on && callBreak(huntOver ? HUNT_BEAT : EVENT_BEAT)) arrestWatch = ARREST_WATCH;
   eventWasOn = on;
   const late = arrestWatch < ARREST_WATCH - ARREST_START && robbery?.arrest.state.phase === 'converge';
   arrestWatch = arrestInShot() && !late ? Math.max(0, arrestWatch - dt) : 0;
@@ -4896,6 +4900,7 @@ function updateSantaRun(dt) {
 
 /** The hunt's "Out of time", held until the clock it would cover has sprung open and gone (`letterHunt.timer`). */
 let huntOver = null;
+const huntScrap = shiftStrips ? createNewsScrap() : null;
 /** The letter hunt's frame: a dollar pop and a letter of the word on screen for each. */
 function updateLetterHunt(dt) {
   if (!letterHunt) return;
@@ -4924,7 +4929,10 @@ function updateLetterHunt(dt) {
     } else if (e.type === 'withdrawn') letterWord?.hide();
   }
   if (huntOver && !letterHunt.timer()) {
-    if (!fares.state.gameOver) shiftCard('Out of time', huntOver);
+    if (!fares.state.gameOver) {
+      if (huntScrap) huntScrap.show('OUT OF TIME!', huntOver);
+      else shiftCard('Out of time', huntOver);
+    }
     huntOver = null;
   }
   letterWord?.update(dt);
@@ -11425,6 +11433,7 @@ function resetRun({ toTitle = false } = {}) {
   santaRun?.reset();
   letterHunt?.reset();
   huntOver = null;
+  huntScrap?.reset();
   letterWord?.hide();
   cargoChip?.setCarrying(false);
   fences.restore();

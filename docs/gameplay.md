@@ -3635,7 +3635,11 @@ or the taxi close by (only a taxi level with the steps holds them back), or one 
   drawn on 2D canvases): those rock, since a full turn shows a letter's back half the time, and go once round as they are
   taken. The time left stands where a shift's does, on the front page scrap with "Letters" for the
   count (`timer` in game/shiftpaper.js; Tyler, 2026-12-30): red from 20 s, the 3D clock from 10, sprung open at nought, and
-  "Out of time" only once it has gone, or the words cover it.
+  "Out of time" only once it has gone, or the words cover it. That is a scrap of The Daily Fare (game/newsscrap.js;
+  Tyler, 2026-12-31: "almost like a mini new shift newspaper ui"), the failed shift's red pair made small: it slaps in
+  under the timer with the letters got, stands 2 s and flies off to the right, with the taxi still being driven below
+  it. The next shift waits for it (`HUNT_BEAT`, 3.7 s against an event's usual 2.5). `?shiftstrips=classic` keeps the
+  outlined words.
   The edge arrow points at the nearest one.
   `?letterhunt=classic` leaves it out.
 

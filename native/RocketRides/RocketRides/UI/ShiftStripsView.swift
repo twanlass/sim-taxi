@@ -28,8 +28,8 @@ struct ShiftStripsView: View {
             let ms = still ? 1e6 : card.ms, out = still || !card.leaving ? -1 : card.ms - card.leftAt
             ZStack(alignment: .topLeading) {
                 Color.clear
-                strip(top(card, s, lay), lay, h: lay.a, y: lay.y, s, move(ms, out, down: true, s))
-                strip(row(card, ms, s, lay), lay, h: lay.b, y: lay.y + lay.a + lay.gap, s, move(ms - 350, out < 0 ? -1 : out - 100, down: false, s), under: card.news)
+                strip(top(card, s, lay), lay, h: lay.a, y: lay.y, s, ShiftStripsView.move(ms, out, down: true, s))
+                strip(row(card, ms, s, lay), lay, h: lay.b, y: lay.y + lay.a + lay.gap, s, ShiftStripsView.move(ms - 350, out < 0 ? -1 : out - 100, down: false, s), under: card.news)
                 if card.news.kind != .failed && !card.leaving {
                     TapLine(stage: s, ms: ms - 2100)
                 }
@@ -45,11 +45,11 @@ struct ShiftStripsView: View {
 
     // MARK: The motion
 
-    private struct Move { var dx = 0.0, dy = 0.0, turn = ShiftStripsView.TILT, scale = 1.0, alpha = 1.0 }
+    fileprivate struct Move { var dx = 0.0, dy = 0.0, turn = ShiftStripsView.TILT, scale = 1.0, alpha = 1.0 }
     private static let SLAP = CubicBezier(x1: 0.5, y1: 0, x2: 0.9, y2: 0.5), FLY = CubicBezier(x1: 0.6, y1: 0, x2: 0.9, y2: 0.5)
 
     /// `strip-slap-a`/`-b` then `strip-fly-a`/`-b`: `ms` since this strip's own start, `out` since it was sent off.
-    private func move(_ ms: Double, _ out: Double, down: Bool, _ s: PressStage) -> Move {
+    fileprivate static func move(_ ms: Double, _ out: Double, down: Bool, _ s: PressStage) -> Move {
         let k = Double(s.k), tilt = ShiftStripsView.TILT
         if out > 0 {
             let p = ShiftStripsView.FLY(min(1, out / 350))
@@ -227,5 +227,81 @@ struct ShiftStripsView: View {
             .offset(y: y * k)
             .opacity(p <= 0 ? 0 : min(1, p / 0.05))
             .padding(.vertical, s.tall ? -5 * s.k : 0)
+    }
+}
+
+/// Off every HUD view but its own, as `ShiftStripsLive`.
+final class NewsScrapLive: ObservableObject {
+    @Published var scrap: NewsScrap? = nil
+}
+
+/// game/newsscrap.js: the red pair small, slapped in under the shift timer while the game goes on, and off to
+/// the right as the big strips go. It takes no touches and hides nothing.
+struct NewsScrapView: View {
+    @ObservedObject var live: NewsScrapLive
+    var paused: Bool
+    var layout: HUDLayout
+
+    /// newsscrap.js `LAY`, the second piece's corner from the first's. It ends above the taxi, which is still being driven.
+    private static let A = CGSize(width: 320, height: 74), B = CGRect(x: 196, y: 50, width: 158, height: 36)
+    private static let TOP: CGFloat = 62, TOP_TALL: CGFloat = 128
+    private static let SEED: UInt32 = 47
+
+    var body: some View {
+        if let scrap = live.scrap, !paused {
+            let s = PressStage(layout.size), k = s.k
+            let still = UIAccessibility.isReduceMotionEnabled
+            let ms = still ? 1e6 : scrap.ms, out = still ? -1 : scrap.ms - NewsScrap.HOLD
+            let a = NewsScrapView.A, b = NewsScrapView.B
+            let x = (s.w - a.width) / 2, y = s.tall ? NewsScrapView.TOP_TALL : NewsScrapView.TOP
+            ZStack(alignment: .topLeading) {
+                Color.clear
+                piece(headline(scrap.title, k), CGRect(origin: CGPoint(x: x, y: y), size: a), Press.red, NewsScrapView.SEED, dots: true, s,
+                      ShiftStripsView.move(ms, out, down: true, s))
+                    .foregroundColor(Color(hex: Press.torn))
+                piece(PressLine(scrap.line, .name, 19 * k, b.height * k).frame(width: b.width * k), b.offsetBy(dx: x, dy: y), Press.paper, NewsScrapView.SEED + 7, dots: false, s,
+                      ShiftStripsView.move(ms - 220, out < 0 ? -1 : out - 100, down: false, s))
+                    .foregroundColor(Color(hex: Press.ink))
+            }
+            .frame(width: layout.size.width, height: layout.size.height)
+            .clipped()
+            .allowsHitTesting(false)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(scrap.title) \(scrap.line)")
+        }
+    }
+
+    private func headline(_ title: String, _ k: CGFloat) -> some View {
+        let inner = (NewsScrapView.A.width - 36) * k
+        return ZStack(alignment: .topLeading) {
+            VStack(spacing: k) {
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    PressLine("The Daily Fare", .name, 12 * k, 15 * k)
+                    Spacer(minLength: 0)
+                    Text("Bad news edition").font(.game(10 * k, 600)).lineLimit(1).fixedSize()
+                }
+                Rectangle().frame(height: 1.5 * k)
+            }
+            .frame(width: inner)
+            .offset(x: 18 * k, y: 6 * k)
+            PressLine(title, .headline, Press.fit(title, 42 * k, width: (NewsScrapView.B.minX - 22) * k), 50 * k)
+                .offset(x: 18 * k, y: 20 * k)
+        }
+    }
+
+    private func piece(_ content: some View, _ r: CGRect, _ colour: UInt32, _ seed: UInt32, dots: Bool, _ s: PressStage, _ m: ShiftStripsView.Move) -> some View {
+        let k = s.k, b = TornPaper.BLEED
+        return ZStack(alignment: .topLeading) {
+            Image(uiImage: TornPaper.sheet(r.width, r.height, colour, seed, dots: dots, dotsFrom: 24, k: k))
+                .frame(width: (r.width + 2 * b) * k, height: (r.height + 2 * b) * k)
+                .shadow(color: .black.opacity(0.45), radius: 8 * k, y: 7 * k)
+                .offset(x: -b * k, y: -b * k)
+            content
+        }
+        .frame(width: r.width * k, height: r.height * k, alignment: .topLeading)
+        .scaleEffect(m.scale)
+        .rotationEffect(.degrees(m.turn))
+        .offset(x: s.origin.x + r.minX * k + m.dx, y: s.origin.y + r.minY * k + m.dy)
+        .opacity(m.alpha)
     }
 }

@@ -2794,7 +2794,7 @@ clone could not resolve the older commits.
 | `Sim/Rng.swift` | `src/util/rng.js`, `src/util/determinism.js` | b5753cb5 |
 | `Sim/Grid.swift` | `src/city/grid.js` (defaults only) | 06361d3 |
 | `Game/Sandbar.swift` | `src/city/sandbar.js`, `src/city/grid.js` (`riverBanks`, `riverRoadKerbs`) | 06361d3 |
-| `Game/LetterHunt.swift`, `UI/LetterWordView.swift`, `Game/OffDuty.swift` (`letterEvent`) | `src/game/letterhunt.js`, `letterword.js`, `src/newspaper.css` (`#letter-word`), `src/main.js` (`updateLetterHunt`) | d8064a6 |
+| `Game/LetterHunt.swift`, `UI/LetterWordView.swift`, `Game/OffDuty.swift` (`letterEvent`, `NewsScrap`), `UI/ShiftStripsView.swift` (`NewsScrapView`) | `src/game/letterhunt.js`, `letterword.js`, `newsscrap.js`, `src/newspaper.css` (`#letter-word`), `src/main.js` (`updateLetterHunt`) | d8064a6 |
 | `Game/Hydrants.swift`, `StreetProps.swift` (the benches), `tools/worldtrace` | `src/city/hydrants.js`, `src/game/hydrants.js`, `src/game/streetprops.js`, `src/city/riverwalk.js`, `src/main.js` (`hydrants.onSmash`) | 06361d3 |
 | `Sim/Curves.swift` | `src/city/curves.js` | b5753cb5 |
 | `Sim/RoadNet.swift` | `src/city/roadnet.js` (queries; the network is baked), `src/city/river.js` (`deckHeightAt`) | b5753cb5 |

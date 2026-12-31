@@ -410,6 +410,8 @@ final class HUDModel: ObservableObject {
     let shiftStartLive = ShiftStartLive()
     /// The two torn strips that stand in for both (UI/ShiftStripsView.swift).
     let shiftStripsLive = ShiftStripsLive()
+    /// An event's bad news, the same paper small (`NewsScrapView`).
+    let newsScrapLive = NewsScrapLive()
     /// They have the screen: the HUD is off it, though the controls keep feeling the thumbs.
     @Published var stripsUp = false
     /// The shift timer's last seconds, with their fraction (UI/ShiftMeterView.swift).

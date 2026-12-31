@@ -141,6 +141,17 @@ body:is(.strips-up, .shift-due) :is(#pause, #item-slot, #rider-finder-stack, #ta
 .press-stage.is-tall .strip-row .strip-fresh .press-name { width: auto; font-size: 25px; line-height: 30px; }
 .press-stage.is-tall .strip-cut { right: -4px; top: -22px; }
 
+/* The small pair, over a game still being driven (game/newsscrap.js). */
+.news-scrap { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 26; overflow: hidden; pointer-events: none; }
+body.is-paused .news-scrap { visibility: hidden; }
+.news-scrap .strip-b { animation-delay: 0.22s; }
+.news-scrap.is-leaving .strip-b { animation-delay: 0.1s; }
+.press-stage .strip .scrap-line { position: absolute; inset: 0; text-align: center; font-size: 19px; line-height: 36px; white-space: nowrap; }
+.news-scrap .press-stage .strip-mast { left: 18px; right: 18px; top: 6px; border-bottom-width: 1.5px; padding-bottom: 1px; }
+.news-scrap .press-stage .strip-mast .press-name { font-size: 12px; line-height: 15px; }
+.news-scrap .press-stage .strip-mast span:last-child { font-size: 10px; line-height: 14px; }
+.news-scrap .press-stage .strip .press-headline { left: 18px; top: 20px; font-size: 42px; line-height: 50px; }
+
 /* --- The front page --------------------------------------------------------------------------- */
 
 /* The card's box (index.html `#run-end`), wearing a frozen, dimmed city instead of its blackout. */

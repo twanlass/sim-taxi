@@ -12,6 +12,15 @@ struct LetterWordRow: Equatable {
     var whole = false
 }
 
+/// newsscrap.js: an event's bad news on a scrap of The Daily Fare (`NewsScrapView` in UI/ShiftStripsView.swift).
+/// `ms` runs with the game, so it stands still under a pause.
+struct NewsScrap: Equatable {
+    var title: String, line: String
+    var ms = 0.0
+    /// How long it stands, and how long it takes to fly off (`SCRAP_BEATS`).
+    static let HOLD = 2050.0, OUT = 450.0
+}
+
 final class OffDuty {
     private unowned let game: Game
     let events: BreakEvents
@@ -23,11 +32,14 @@ final class OffDuty {
     private var letterRowLeft = 0.0
     /// main.js `huntOver`: "Out of time", held until the clock it would cover has sprung open and gone.
     private var huntOver: String? = nil
+    private(set) var scrap: NewsScrap? = nil
     private static let ROW_WHOLE = 2.0, ROW_SHORT = 1.1
     /// How long the snow called in for Santa lasts at least, in seconds: the event and a shift after.
     private static let SNOW_HOLD = 90.0
     /// How long an event's result gets before the shift's screen takes over: its card and its money.
     static let EVENT_BEAT = 2.5
+    /// ...and the letter hunt's when its time runs out: the clock springs open, then its scrap of newspaper stands and goes.
+    private static let HUNT_BEAT = 3.7
     /// ...and a delivered robber's starts once they are in a police car, if the player stays to watch; driving off
     /// out of sight starts it there and then. The most it waits, and the most with no car at the corner yet.
     private static let ARREST_WATCH = 14.0, ARREST_START = 8.0
@@ -183,14 +195,20 @@ final class OffDuty {
             for e in letters.update(dt, at, air: airborneHeight(taxi), open: events.open("letters") && !blocked(fares), taken: marks, over: over) {
                 letterEvent(e, letters, fares)
             }
+            if var s = scrap {
+                s.ms += dt * 1000
+                scrap = s.ms < NewsScrap.HOLD + NewsScrap.OUT ? s : nil
+            }
             if let sub = huntOver, letters.timer() == nil {
-                if !over { card("Out of time", sub) }
+                if !over {
+                    if ShiftStrips.on { scrap = NewsScrap(title: "OUT OF TIME!", line: sub) } else { card("Out of time", sub) }
+                }
                 huntOver = nil
             }
         }
         // main.js `endBreakAfterEvent`: one that has just ended ends the break.
         let on = eventOn()
-        if eventWasOn && !on && callBreak(OffDuty.EVENT_BEAT) { arrestWatch = OffDuty.ARREST_WATCH }
+        if eventWasOn && !on && callBreak(huntOver != nil ? OffDuty.HUNT_BEAT : OffDuty.EVENT_BEAT) { arrestWatch = OffDuty.ARREST_WATCH }
         eventWasOn = on
         let late = arrestWatch < OffDuty.ARREST_WATCH - OffDuty.ARREST_START && game.story?.arrestConverging == true
         arrestWatch = game.story?.arrestInShot == true && !late ? max(0, arrestWatch - dt) : 0
@@ -283,6 +301,7 @@ final class OffDuty {
         santa?.reset()
         letters?.reset()
         huntOver = nil
+        scrap = nil
         letterRow = nil
         letterRowLeft = 0
         events.reset()
