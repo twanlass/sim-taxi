@@ -18,14 +18,17 @@ struct ShiftPaperView: View {
     var live: ShiftMeterLive
 
     /// The time's box: fixed, so the page does not breathe with every second.
-    private static let TIME: CGFloat = 56, LEFT: CGFloat = 47
+    private static let TIME: CGFloat = 56, LEFT: CGFloat = 47, NAME: CGFloat = 66
     @State private var landed = PaperKnock()
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
-        let off = bar.breakSecs > 0
-        let mood = off ? ShiftMeter.Mood.none : ShiftMeter.mood(bar.clock.map(Double.init), bar.done, bar.quota)
-        let up = !off && ShiftMeter.clockUp(bar.clock.map(Double.init))
+        // An off-duty event on a clock has the shift's page, its name where the count goes, and runs short in red.
+        let event = bar.timer
+        let off = bar.breakSecs > 0 && event == nil
+        let secs = event == nil ? bar.clock : bar.timerSecs
+        let mood = off ? ShiftMeter.Mood.none : ShiftMeter.mood(secs.map(Double.init), event == nil ? bar.done : 0, event == nil ? bar.quota : 1)
+        let up = !off && ShiftMeter.clockUp(secs.map(Double.init))
         let ink = Color(hex: Press.ink)
         HStack(spacing: 0) {
             if mood == .none {
@@ -36,7 +39,7 @@ struct ShiftPaperView: View {
                         .background(Color(hex: Press.yellow)).padding(.leading, 6)
                 }
             } else {
-                PaperTime(text: ShiftPaperView.mmss(bar.clock ?? 0), mood: mood, up: up, live: live, still: still)
+                PaperTime(text: ShiftPaperView.mmss(secs ?? 0), mood: mood, up: up, live: live, still: still)
                     .frame(width: ShiftPaperView.TIME, height: 27)
                     .overlay {
                         // `scale: 0.75`, and the margin that lifts it: its bells stand up over the page's edge.
@@ -45,11 +48,16 @@ struct ShiftPaperView: View {
                     .zIndex(1)
                 Rectangle().fill(ink).frame(width: 1.5, height: 25).padding(.leading, 7).padding(.trailing, 8)
                     .opacity(up ? 0 : 1)
-                PaperRider().padding(.trailing, 1)
-                line("\(bar.done)/\(bar.quota)", 26, mood == .alarm ? Press.red : Press.ink)
-                    .padding(.horizontal, 3).frame(height: 27)
-                    .background(mood == .made ? Color(hex: Press.green) : .clear)
-                    .modifier(Knocking(knock: landed, still: still))
+                if let event {
+                    // As wide as a count, so the time stands where a shift's does.
+                    line(event, 22).frame(width: ShiftPaperView.NAME, height: 27)
+                } else {
+                    PaperRider().padding(.trailing, 1)
+                    line("\(bar.done)/\(bar.quota)", 26, mood == .alarm ? Press.red : Press.ink)
+                        .padding(.horizontal, 3).frame(height: 27)
+                        .background(mood == .made ? Color(hex: Press.green) : .clear)
+                        .modifier(Knocking(knock: landed, still: still))
+                }
             }
         }
         .padding(.horizontal, mood == .none ? 15 : 9)
@@ -66,7 +74,7 @@ struct ShiftPaperView: View {
             if now > bar.done && !off { landed = PaperKnock(at: Date(), from: 1.45, secs: 0.42) }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(off ? "Off duty: shift \(bar.shift) in \(bar.breakSecs) seconds" : "Shift \(bar.shift): \(bar.done) of \(bar.quota) fares")
+        .accessibilityLabel(event.map { "\($0): \(secs ?? 0) seconds left" } ?? (off ? "Off duty: shift \(bar.shift) in \(bar.breakSecs) seconds" : "Shift \(bar.shift): \(bar.done) of \(bar.quota) fares"))
     }
 
     /// The sheet, the one folded under it, and the rule along the top.

@@ -1,4 +1,4 @@
-// game/letterword.js and `#letter-word` in src/newspaper.css: the letter hunt's word under the shift bar, the
+// game/letterword.js and `#letter-word` in src/newspaper.css: the letter hunt's word at the bottom center, the
 // street's own solid white letters, small, faint until theirs is in the cab. A letter taken lands big and turns
 // once round, and the whole word jumps along its length. How long the row stays after the event is OffDuty.swift's.
 //

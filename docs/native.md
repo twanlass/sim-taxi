@@ -3763,7 +3763,8 @@ holidays. `tools/kit.mjs` grafts it from its first holiday city, so a full bake 
 **The letter hunt.** Its five letters are the web's `letter-hunt` group, grafted (`tools/kitgraft.mjs --names letter-hunt`),
 and the streets and bridges they may stand in are baked for the app's one city as `letters` in opening.json
 (`tools/openingstate.mjs`): re-run that after moving anything that stands in the road, the parked ramp truck included.
-The word under the shift bar is `UI/LetterWordView.swift`, fed by `OffDuty.letterRow`. `offdutytrace` runs the hunt on the
+The word at the bottom center is `UI/LetterWordView.swift`, fed by `OffDuty.letterRow`, and its time is
+`OffDuty.timer`, on `UI/ShiftPaperView.swift` and its clock. `offdutytrace` runs the hunt on the
 same three seeds: identical events, worst number 5e-13 apart (2026-12-30). Compiled for iPhone and Apple TV and played
 in the iPhone simulator that day (offer, four letters); the bridge jump, the bonus and the time-out are not seen there.
 

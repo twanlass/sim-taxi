@@ -27515,8 +27515,12 @@ let chopperOrder; // likewise
     hunt.update(0.1, taxi, { open: true });
     hunt.update(0.1, { ...hunt.offerAt(), air: 0 }, { open: true });
     let cold = null;
+    const running = hunt.timer()?.left;
     for (let t = 0; t < 200 && !cold; t += 0.5) cold = hunt.update(0.5, far).find((e) => e.type === 'finished') ?? null;
+    const buzz = hunt.timer()?.left;
     wait(2);
+    check('letter hunt: the shift bar counts it down, rings at nought, and is handed back',
+      running === hunt.state.limit && buzz === 0 && hunt.timer() === null, `${running}s, ${buzz}, ${hunt.timer()}`);
     check('letter hunt: out of time, the rest of the word goes and nothing is charged',
       cold && !cold.whole && cold.bonus === 0 && cold.got === 1 && hunt.letters.every((l) => !l.mesh.visible), JSON.stringify(cold));
   }
