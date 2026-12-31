@@ -260,7 +260,7 @@ private let PUSH_STILL = (8 * Double.pi) / 180
 /// inside `FLICK_TIME` carries the same turn on.
 private let FLICK_SWEPT = (40 * Double.pi) / 180
 private let FLICK_TIME = 0.45
-private let FLICK_SOFT = 0.25
+private let FLICK_SOFT = 0.1
 private let FLICK_RATE = 0.5
 /// ...and the turn is remembered this long past the last push for it (the thumb crosses the dead zone).
 private let FLICK_GAP = 0.2
@@ -947,10 +947,11 @@ final class FreeDrive {
     private var flicked: Flick? = nil
     private var carryOn = 0.0
     /// A thumb rolled round the rim (`ROLL_RIM`): where it and the nose were last frame, how far round it is
-    /// from the nose the way it was led there, and the way the turn it leads is going, 0 for none.
+    /// from the nose the way it was led there, how far it has rolled, and the way the turn it leads is going, 0 for none.
     private var rollStick: Double? = nil
     private var rollYaw = 0.0
     private var rollErr = 0.0
+    private var rollArc = 0.0
     private var rolled = 0.0
     private var pushPick: String? = nil
     // The street a push was turning for while the pilot left the steering to it (`PILOT_LESS`).
@@ -1154,10 +1155,14 @@ final class FreeDrive {
         if tune.thumbRoll == 0 { return }
         let moved = rollStick == nil ? 0 : freeWrap(t - rollStick!)
         rollErr += moved - freeWrap(yaw - rollYaw)
-        if rollStick == nil || len < ROLL_RIM || abs(moved) > ROLL_JUMP || abs(rollErr) > 1.9 * Double.pi { rollErr = freeWrap(t - yaw) }
+        rollArc += moved
+        if rollStick == nil || len < ROLL_RIM || abs(moved) > ROLL_JUMP || abs(rollErr) > 1.9 * Double.pi {
+            rollErr = freeWrap(t - yaw)
+            rollArc = 0
+        }
         rollStick = t
         rollYaw = yaw
-        rolled = cornerSwept * rollErr > 0 && abs(cornerSwept) >= FLICK_SWEPT ? jsSign(rollErr) : 0
+        rolled = cornerSwept * rollErr > 0 && abs(cornerSwept) >= FLICK_SWEPT && rollArc * rollErr > 0 && abs(rollArc) > PUSH_MOVED ? jsSign(rollErr) : 0
     }
     private func endFlick() { turnDir = 0; turnStick = nil; turnAge = 0; flickT = 0; carryOn = 0 }
     /// Follow the turn the stick heading `t` is for, and a flick against it (`FLICK_TIME`).

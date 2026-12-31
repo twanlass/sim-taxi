@@ -1680,7 +1680,7 @@ puts back the dark blurred well and the NES B and A discs.
   and trace around that curb"). Left round a curb, right for 0.2s, left again: the flick swung the nose back
   to the right, and the second left, landing low on the stick, was then nearer by the right, so the taxi spun
   out of the turn. A push against a turn that has swept 40° now turns the nose at half rate for its first
-  0.25s, and a thumb back near where it was within 0.45s carries the same turn on. Held longer it is a push
+  0.1s, and a thumb back near where it was within 0.45s carries the same turn on. Held longer it is a push
   like any other. `?flick=classic` is before.
 - **A thumb rolled round the rim leads the taxi** (`ROLL_RIM`, `thumbRoll`; Tyler's screen recording,
   2026-12-30: "I wanted to turn to the street next to the southwest face of the taxi depot but the car
